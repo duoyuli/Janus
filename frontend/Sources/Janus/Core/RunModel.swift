@@ -104,7 +104,8 @@ final class RunModel {
             let at = until.map { "&until=\($0)" } ?? ""
             let detail = ChatDensity.current == .detail ? "&detail=1" : ""
             // The lead's conversation is the run page's group: the team's posts in their place.
-            guard let j = try? await self.api.get("/api/runs/\(self.id)/view?lang=\(L.serverLanguage)\(at)\(detail)&group=1"),
+            let session = "&session=\(API.q(self.shownSession.label))"
+            guard let j = try? await self.api.get("/api/runs/\(self.id)/view?lang=\(L.serverLanguage)\(at)\(detail)&group=1\(session)"),
                   !Task.isCancelled, self.replayedSeq == until else { return }
             if let until {
                 self.replayState = RunState(j, events: self.events.filter { $0.seq <= until })
@@ -129,7 +130,9 @@ final class RunModel {
         }
     }
 
-    var page: RunPage = .board
+    var page: RunPage = .board {
+        didSet { if Self.shown(page: oldValue, focus: focus) != shownSession { loadServed() } }
+    }
     // Drafts: answers chosen per request key, notes, form fields, session messages.
     var picks: [String: String] = [:]
     var notes: [String: String] = [:]
@@ -147,7 +150,20 @@ final class RunModel {
     var goalOpen = false
     /// The task whose collaborator's session fills the group's place, to follow it or step in;
     /// `nil` shows the group.
-    var focus: String?
+    var focus: String? {
+        didSet { if Self.shown(page: page, focus: oldValue) != shownSession { loadServed() } }
+    }
+    /// The one session on screen, which the view is read for (`session=`): the server lays out
+    /// only it, so a big run's view is a fraction of the whole.
+    var shownSession: SessionTarget { Self.shown(page: page, focus: focus) }
+
+    nonisolated static func shown(page: RunPage, focus: String?) -> SessionTarget {
+        switch page {
+        case .task(let id): return .task(id)
+        case .agent(let id): return .agent(id)
+        case .board, .audit: return focus.map { .task($0) } ?? .agent("lead")
+        }
+    }
     var resultOpen = false
     /// The usage ledger's detail opens beside the group's header on request (W1 F3); it lasts for
     /// this opening of the run.
