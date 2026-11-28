@@ -132,13 +132,14 @@ class Ctx:
             "members": [{"role": lead_role["id"]}] + [dict({"role": r}, **({"slots": slots[m]} if slots and m in slots else {})) for m, r in roles.items()]})
         return Team(self, name, fake, repo, ws, roles, lead_conn, member_conn)
 
-    def ui(self, c, run_id, pred, what, pages=(), timeout=60):
-        """The app shows run `run_id` as `pred` expects; pictures each page in `pages`
-        (`board`, `team`, `audit`, `task:<id>`, `agent:<id>`, or a full command)."""
+    def ui(self, c, run_id, pred, what, pages=(), timeout=60, on=()):
+        """The app shows run `run_id` as `pred` expects, checked after the commands `on` (the
+        page where the person sees it: the view is read for the session on screen); pictures each
+        page in `pages` (`board`, `audit`, `task:<id>`, `agent:<id>`, or a full command)."""
         if not self.app:
             return None
         st = self.app.until(lambda s: (s.get("run") or {}).get("id") == run_id and s["run"]["loaded"] and pred(s["run"], s),
-                            what, f"open run:{run_id}", timeout=timeout)
+                            what, f"open run:{run_id}", *on, timeout=timeout)
         c(True, f"应用：{what}")
         for page in pages:
             name = run_id + "-" + "".join(ch if ch.isalnum() else "-" for ch in page).strip("-")

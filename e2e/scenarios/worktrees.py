@@ -47,7 +47,7 @@ def worktrees(ctx, c):
       f"子任务的每次执行记下 Git 信息：分支、开始时的提交和 worktree 路径（{git}）")
     ctx.ui(c, first.id, lambda r, s: any(x["id"] == "T1" and branch in (x.get("git") or "") and start[:8] in (x.get("git") or "")
                                          and os.path.basename(a) not in (x.get("git") or "") for x in r["tasks"]),
-           "子任务页显示 Git 仓库、分支和提交，不显示 Janus 放副本的路径", pages=("task:T1", "board"))
+           "子任务页显示 Git 仓库、分支和提交，不显示 Janus 放副本的路径", pages=("task:T1", "board"), on=("page task:T1",))
 
     # Both leads read the same go file, so both runs deliver now and race to the branch: the one
     # that delivers first merges, the other's change to the same a.txt conflicts with it.
