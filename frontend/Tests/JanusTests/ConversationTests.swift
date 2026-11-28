@@ -121,9 +121,14 @@ private func kinds(_ rows: [Conversation.Row]) -> [String] {
                                                     ["id": 2, "kind": "added", "text": "b", "old": .null, "new": 1]]]]])
     #expect(file.hunks[0].lines.map(\.kind) == [.removed, .added] && file.hunks[0].lines[1].new == 1 && file.hunks[0].lines[0].new == nil)
     let st = RunState(["diffs": ["4": [["path": "/w/a.js", "added": 1, "removed": 0, "lines": [["mark": "+", "text": "x"]]]]],
-                       "page": ["inspector": ["delivered": [["path": "/w/PRD.md", "name": "PRD.md", "dir": "~/w"]]]]], events: [])
+                       "page": ["inspector": ["delivered": [["path": "/w/PRD.md", "name": "PRD.md", "dir": "~/w"]]]],
+                       "docs": [["path": "/w/PRD.md", "source": "deliverable", "name": "PRD.md", "dir": "~/w"],
+                                ["path": "/w/r/FINAL_REPORT.md", "source": "mentioned", "name": "FINAL_REPORT.md", "dir": "~/w/r"],
+                                ["path": "/w/PRD.md", "source": "mentioned", "name": "PRD.md", "dir": "~/w"]]], events: [])
     #expect(st.diffs[4]?[0].lines.map(\.mark) == ["+"])
     #expect(st.page.delivered == [RunDoc(["path": "/w/PRD.md", "name": "PRD.md", "dir": "~/w"])] && st.page.delivered[0].dir == "~/w")
+    // What the agents wrote shows before any delivery; what a delivery lists shows once, there.
+    #expect(FileList.written(st).map(\.name) == ["FINAL_REPORT.md"])
     let p = LivePreview(["text": "正在写", "thought": "", "tools": ["c1": ["title": "pytest", "tool": "execute", "input": "", "output": "1 passed", "status": "in_progress"]]])
     #expect(p.text == "正在写" && p.tools["c1"]?.output == "1 passed")
     let run = Artifact(["name": "run-1.diff", "kind": "run_diff", "seq": 1, "by": "janus"])

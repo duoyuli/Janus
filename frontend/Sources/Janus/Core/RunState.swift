@@ -358,6 +358,9 @@ struct RunState {
     var lines: [Int: ServedLine] = [:]
     /// The card of each request waiting on the person, in the order they wait.
     var cards: [ServedCard] = []
+    /// The run's Markdown documents that exist (`docs`): delivered, saved by tasks, or written or
+    /// named by the agents.
+    var docs: [RunDoc] = []
     /// The run card's status, as the server words it.
     var capsule = (text: "", tone: Tone.gray)
     /// The team panel's rows, in the team's order.
@@ -416,6 +419,7 @@ struct RunState {
         diffs = Dictionary(j["diffs"].object.compactMap { k, v in Int(k).map { ($0, v.array.map(ServedDiff.init)) } }, uniquingKeysWith: { a, _ in a })
         lines = Dictionary(j["lines"].object.compactMap { k, v in Int(k).flatMap { s in ServedLine(v).map { (s, $0) } } }, uniquingKeysWith: { a, _ in a })
         cards = j["cards"].array.map(ServedCard.init)
+        docs = j["docs"].array.map(RunDoc.init)
         capsule = (j["capsule"]["text"].str, Tone(rawValue: j["capsule"]["tone"].str) ?? .gray)
         members = j["members"].array.map(MemberLine.init)
         audit = j["audit"].array.map { ($0["text"].str, $0["ok"].bool ?? false, $0["note"].str) }

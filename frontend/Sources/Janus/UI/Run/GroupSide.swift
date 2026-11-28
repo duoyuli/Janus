@@ -28,7 +28,7 @@ struct GroupSidePanel: View {
         VStack(spacing: 0) {
             Picker(L.text("查看"), selection: tab) {
                 Text(verbatim: L.text("子任务 \(st.order.count)")).tag(GroupSide.tasks)
-                Text(verbatim: L.text("文件 \(st.page.diffs.count + st.page.files.count + st.page.delivered.count)")).tag(GroupSide.files)
+                Text(verbatim: L.text("文件 \(st.page.diffs.count + st.page.files.count + st.page.delivered.count + FileList.written(st).count)")).tag(GroupSide.files)
             }
             .pickerStyle(.segmented).labelsHidden()
             .padding(12)
@@ -111,12 +111,38 @@ struct FileList: View {
                 .padding(.vertical, 8)
             }
         }
+        // What the agents wrote or named before anything is delivered: the lead's final report
+        // is one of them while it is being written.
+        let written = Self.written(st)
+        if !written.isEmpty {
+            heading(L.text("文档"))
+            ForEach(Array(written.enumerated()), id: \.element.path) { i, d in
+                if i > 0 { Divider() }
+                HStack(alignment: .top) {
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(d.name).font(.callout.weight(.medium)).lineLimit(1)
+                        Text(d.dir).font(.caption).foregroundStyle(.secondary).lineLimit(1).truncationMode(.head)
+                    }
+                    .help(L.tilde(d.path))
+                    Spacer()
+                    Button(L.text("查看")) { ArtifactWindow.open(run: run, path: d.path, title: d.name) }.buttonStyle(.link)
+                }
+                .padding(.vertical, 8)
+            }
+        }
         heading(L.text("改动"))
         artifacts(st.page.diffs, empty: L.text("还没有改动。"))
         if !st.page.files.isEmpty {
             heading(L.text("产物"))
             artifacts(st.page.files, empty: "")
         }
+    }
+
+    /// The Markdown documents the agents wrote or named, newest mention first, apart from what a
+    /// delivery already lists.
+    static func written(_ st: RunState) -> [RunDoc] {
+        let delivered = Set(st.page.delivered.map(\.path))
+        return st.docs.filter { $0.source == .mentioned && !delivered.contains($0.path) }
     }
 
     private func heading(_ s: String) -> some View {

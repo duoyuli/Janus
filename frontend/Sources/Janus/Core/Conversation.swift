@@ -230,15 +230,20 @@ struct ServedDiff: Equatable {
 
 /// A file a delivery hands over, as the side panel's 文件 page lists it (`page.inspector.delivered`).
 struct RunDoc: Equatable {
+    /// Where the server found it: a delivery handed it over, a task saved it, or an agent wrote or
+    /// named it in what it did (`backend/src/run_view/docs.rs`).
+    enum Source: String { case deliverable, artifact, mentioned }
     let path: String
     let name: String
     /// The folder it is in, with `~`.
     let dir: String
+    let source: Source
 
     init(_ j: JSON) {
         path = j["path"].str
         name = j["name"].str
         dir = j["dir"].str
+        source = Source(rawValue: j["source"].str) ?? .deliverable
     }
 }
 
