@@ -194,6 +194,8 @@ final class RunModel {
     var auditTask = ""
     var auditActor = ""
     var highlight: Int?
+    /// How many of the newest matching events the audit lists; earlier ones come a batch at a time.
+    var auditShown = AuditView.batch
 
     /// The run's Markdown files that exist, for the 文档 menu, as the server lists them.
 

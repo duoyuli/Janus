@@ -97,8 +97,19 @@ struct RunView: View {
 
     @ViewBuilder private var page: some View {
         switch run.page {
-        case .board: GroupView(run: run)
-        case .audit: AuditView(run: run)
+        // The group stays put under the audit: back on the workbench it is where it was, not built
+        // again (a big run's group took a quarter of a second, and its place was lost). Hidden, it
+        // takes no clicks and no keys.
+        case .board, .audit:
+            let board = run.page == .board
+            ZStack {
+                GroupView(run: run)
+                    .opacity(board ? 1 : 0)
+                    .allowsHitTesting(board)
+                    .accessibilityHidden(!board)
+                if !board { AuditView(run: run).background(Color.page) }
+            }
+            .onChange(of: board) { if !board { NSApp.keyWindow?.makeFirstResponder(nil) } }
         case .task(let id): TaskView(run: run, taskId: id)
         case .agent(let id): AgentView(run: run, agentId: id)
         }
