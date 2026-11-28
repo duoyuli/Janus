@@ -1,0 +1,81 @@
+import Foundation
+import Testing
+@testable import Janus
+
+/// 返回 and 前进 through the pages (docs/architecture/20261031-frontend.md#navigation). Each test has
+/// a store of its own; its API points at a closed port, and the pages used open no run.
+@MainActor
+struct NavigationTests {
+    private func store() -> AppStore { AppStore(api: API(base: URL(string: "http://127.0.0.1:9")!)) }
+
+    @Test func backAndForwardRetraceThePages() {
+        let s = store()
+        s.open(.inbox)
+        s.open(.chats)
+        s.open(.newWorkspace)
+        #expect(s.canGoBack)
+        s.back()
+        #expect(s.screen == .chats)
+        s.back()
+        #expect(s.screen == .inbox)
+        #expect(!s.canGoBack)
+        // Nowhere further back: nothing changes.
+        s.back()
+        #expect(s.screen == .inbox)
+        s.goForward()
+        #expect(s.screen == .chats)
+        s.goForward()
+        #expect(s.screen == .newWorkspace)
+        #expect(s.forwardStack.isEmpty)
+    }
+
+    @Test func goingSomewhereNewDropsTheWayForward() {
+        let s = store()
+        s.open(.inbox)
+        s.open(.chats)
+        s.back()
+        #expect(s.forwardStack == [.chats])
+        s.open(.newWorkspace)
+        #expect(s.forwardStack.isEmpty)
+        #expect(s.backStack == [.inbox])
+    }
+
+    @Test func openingThePageShownIsNoStep() {
+        let s = store()
+        s.open(.inbox)
+        s.open(.inbox)
+        #expect(s.backStack.isEmpty)
+        #expect(!s.canGoBack)
+    }
+
+    @Test func aPageThatIsGoneLeavesTheHistory() {
+        let s = store()
+        s.open(.inbox)
+        s.open(.chats)
+        s.open(.inbox)
+        s.open(.newWorkspace)
+        s.back()
+        // On the inbox, with the chats page behind it and the new workspace ahead.
+        s.leave(.chats)
+        // inbox, (chats gone), inbox: the two inboxes in a row are one step, and that step is the
+        // page shown, so there is nowhere back.
+        #expect(s.backStack.isEmpty)
+        #expect(s.forwardStack == [.newWorkspace])
+        #expect(s.screen == .inbox)
+    }
+
+    @Test func leavingThePageShownGoesBackAStep() {
+        let s = store()
+        s.open(.inbox)
+        s.open(.chats)
+        s.leave(.chats)
+        #expect(s.screen == .inbox)
+        #expect(s.backStack.isEmpty)
+    }
+
+    @Test func theHistoryStaysShort() {
+        let s = store()
+        for i in 0..<(AppStore.historyLimit + 10) { s.open(i.isMultiple(of: 2) ? .inbox : .chats) }
+        #expect(s.backStack.count == AppStore.historyLimit)
+    }
+}

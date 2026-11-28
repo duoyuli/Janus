@@ -778,7 +778,9 @@
 "运行自动化测试得到的结果" = "Result from an automated test";
 "近 30 天" = "Last 30 Days";
 "近 7 天" = "Last 7 Days";
-"返回工作台（⌘[）" = "Back to Workbench (⌘[)";
+"返回（⌘[）" = "Back (⌘[)";
+"前进" = "Forward";
+"前进（⌘]）" = "Forward (⌘])";
 "还有必填项：%@" = "Required fields remaining: %@";
 "还有数字员工不能运行" = "Some digital employees cannot run yet";
 "还没保存 · 保存后下个任务起生效" = "Unsaved · Applies from the next run once saved";

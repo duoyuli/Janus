@@ -47,12 +47,7 @@ struct RunView: View {
                         .accessibilityLabel(L.text("删除对话"))
                 }
             } else if !run.isLoop && !run.isDream {
-                if run.page.isDetail {
-                    ToolbarItem(placement: .navigation) {
-                        Button { run.show(.board) } label: { Label(L.text("返回工作台"), systemImage: "chevron.backward") }
-                            .help(L.text("返回工作台（⌘[）"))
-                    }
-                }
+                // Back from a task's or an agent's page is the window's own 返回 arrow (MainView).
                 ToolbarItem(placement: .principal) {
                     // On a task or agent page no segment is selected, so choosing 工作台 goes back.
                     Picker(L.text("视图"), selection: Binding(get: { tab }, set: { v in run.show(v == "audit" ? .audit : .board) })) {

@@ -40,6 +40,17 @@ struct MainView: View {
                 }
             }
             .animation(Motion.quick(reduceMotion), value: store.toast)
+            // One way back and forth on every page, as in Finder: ⌘[ and ⌘] do the same.
+            .toolbar {
+                ToolbarItemGroup(placement: .navigation) {
+                    Button { store.back() } label: { Label(L.text("返回"), systemImage: "chevron.backward") }
+                        .disabled(!store.canGoBack)
+                        .help(L.text("返回（⌘[）"))
+                    Button { store.goForward() } label: { Label(L.text("前进"), systemImage: "chevron.forward") }
+                        .disabled(store.forwardStack.isEmpty)
+                        .help(L.text("前进（⌘]）"))
+                }
+            }
         }
         .sheet(isPresented: Binding(get: { store.editingWorkspace != nil }, set: { if !$0 { store.editingWorkspace = nil } })) {
             if let ws = store.editingWorkspace { WorkspaceEditor(store: store, original: ws) }
