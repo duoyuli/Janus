@@ -25,18 +25,19 @@ struct GroupSidePanel: View {
     }
 
     private var lists: some View {
-        VStack(spacing: 0) {
+        let written = FileList.written(st)
+        return VStack(spacing: 0) {
             Picker(L.text("查看"), selection: tab) {
                 Text(verbatim: L.text("子任务 \(st.order.count)")).tag(GroupSide.tasks)
-                Text(verbatim: L.text("文件 \(st.page.diffs.count + st.page.files.count + st.page.delivered.count + FileList.written(st).count)")).tag(GroupSide.files)
+                Text(verbatim: L.text("文件 \(st.page.diffs.count + st.page.files.count + st.page.delivered.count + written.count)")).tag(GroupSide.files)
             }
             .pickerStyle(.segmented).labelsHidden()
             .padding(12)
             Divider()
             ScrollView {
-                VStack(alignment: .leading, spacing: 0) {
+                LazyVStack(alignment: .leading, spacing: 0) {
                     switch run.side {
-                    case .files: FileList(run: run, st: st)
+                    case .files: FileList(run: run, st: st, written: written)
                     default: TaskList(run: run, st: st)
                     }
                 }
@@ -92,6 +93,8 @@ struct TaskList: View {
 struct FileList: View {
     let run: RunModel
     let st: RunState
+    /// What the agents wrote or named (`written`), worked out once with the page's count.
+    let written: [RunDoc]
 
     var body: some View {
         let delivered = st.page.delivered
@@ -113,7 +116,6 @@ struct FileList: View {
         }
         // What the agents wrote or named before anything is delivered: the lead's final report
         // is one of them while it is being written.
-        let written = Self.written(st)
         if !written.isEmpty {
             heading(L.text("文档"))
             ForEach(Array(written.enumerated()), id: \.element.path) { i, d in
