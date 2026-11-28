@@ -15,7 +15,8 @@ struct InboxView: View {
         let working = store.attention.filter { $0["active"].truthy }
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
-                SectionHeader(title: L.text("待处理"), sub: L.text("所有工作区"), count: open.isEmpty ? nil : open.count)
+                PageHeader(title: L.text("收件箱"),
+                           subtitle: open.isEmpty ? L.text("所有工作区的待处理") : L.text("所有工作区的待处理 · \(open.count) 件"))
                 if open.isEmpty {
                     Card {
                         Text(L.text("清空了，没有待处理的事。")).font(.headline)
@@ -82,6 +83,8 @@ struct InboxView: View {
             .padding(24)
             .frame(maxWidth: 820, alignment: .leading)
             .frame(maxWidth: .infinity)
+            // An answered or put-off entry slides out instead of the rows below jumping up.
+            .animation(Motion.quick, value: open.map(\.key) + later.map(\.key))
         }
         .navigationTitle(L.text("收件箱"))
     }

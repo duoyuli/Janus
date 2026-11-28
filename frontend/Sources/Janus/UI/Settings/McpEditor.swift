@@ -37,9 +37,21 @@ struct McpEditor: View {
     @Local private var saving = false
 
     var body: some View {
-        VStack(spacing: 0) {
-            header
-            Divider()
+        SheetLayout(title: d.name.isEmpty ? (item == nil ? L.text("添加 MCP 服务器") : L.text("MCP 服务器")) : d.name,
+                    subtitle: item == nil ? L.text("填表单，或切到 JSON 贴 README 里的配置") : "") {
+            Image(systemName: d.transport == .stdio ? "terminal" : "globe")
+                .font(.system(size: 16))
+                .foregroundStyle(.secondary)
+                .frame(width: 40, height: 40)
+                .background(Color.secondary.opacity(0.1), in: RoundedRectangle(cornerRadius: 12))
+                .accessibilityHidden(true)
+        } trailing: {
+            Picker(L.text("编辑方式"), selection: Binding(get: { mode }, set: switchTo)) {
+                Text(L.text("表单")).tag(Mode.form)
+                Text("JSON").tag(Mode.json)
+            }
+            .pickerStyle(.segmented).labelsHidden().fixedSize()
+        } content: {
             VStack(alignment: .leading, spacing: 14) {
                 if !note.isEmpty { Note(text: note, tone: .blue) }
                 if mode == .json { jsonFields } else { formFields }
@@ -49,11 +61,12 @@ struct McpEditor: View {
                     }
                 }
             }
-            .padding(.horizontal, 22).padding(.vertical, 18)
-            Divider()
-            footer
+        } footer: {
+            if let remove { SheetDelete(title: L.text("从资源库删除…")) { dismiss(); remove() } }
+            SheetActions(primary: several.isEmpty ? L.text("保存") : L.text("添加 \(several.count) 个服务器"), dirty: d != start.draft || text != start.text,
+                         busy: saving, disabled: !bad.isEmpty, help: bad) { save() }
         }
-        .frame(width: 660)
+        .frame(minWidth: 620, idealWidth: 680, minHeight: 440, idealHeight: 560)
         .onAppear {
             d = start.draft
             line = start.line
@@ -63,29 +76,6 @@ struct McpEditor: View {
     }
 
     // MARK: Parts
-
-    private var header: some View {
-        HStack(spacing: 10) {
-            Image(systemName: d.transport == .stdio ? "terminal" : "globe")
-                .foregroundStyle(.secondary)
-                .frame(width: 28, height: 28)
-                .background(Color.secondary.opacity(0.1), in: RoundedRectangle(cornerRadius: 7))
-            VStack(alignment: .leading, spacing: 1) {
-                Text(d.name.isEmpty ? (item == nil ? L.text("添加 MCP 服务器") : L.text("MCP 服务器")) : d.name)
-                    .font(.headline).lineLimit(1)
-                if item == nil {
-                    Text(L.text("填表单，或切到 JSON 贴 README 里的配置")).font(.caption).foregroundStyle(.secondary)
-                }
-            }
-            Spacer()
-            Picker(L.text("编辑方式"), selection: Binding(get: { mode }, set: switchTo)) {
-                Text(L.text("表单")).tag(Mode.form)
-                Text("JSON").tag(Mode.json)
-            }
-            .pickerStyle(.segmented).labelsHidden().fixedSize()
-        }
-        .padding(.horizontal, 22).padding(.vertical, 14)
-    }
 
     @ViewBuilder private var formFields: some View {
         field(L.text("名称"), hint: L.text("字母、数字、- 和 _，Agent 用这个名字称呼它")) {
@@ -125,13 +115,7 @@ struct McpEditor: View {
                 ? L.text("兼容 Claude Code 的 .mcp.json 和 VS Code 的 servers，可以一次贴多个。")
                 : L.text("与 Claude Code 的 .mcp.json 格式相同，值也在里面。"))
             : bad, warn: !bad.isEmpty) {
-            TextEditor(text: $text)
-                .font(.system(.callout, design: .monospaced))
-                .scrollContentBackground(.hidden)
-                .padding(6)
-                .frame(height: 230)
-                .background(Color.card, in: RoundedRectangle(cornerRadius: 7))
-                .overlay(RoundedRectangle(cornerRadius: 7).strokeBorder(bad.isEmpty ? Color.line : Tone.red.color))
+            TextArea(text: $text, minHeight: 230, maxHeight: 230, mono: true, invalid: !bad.isEmpty, label: "JSON")
                 .onChange(of: text) { read() }
         }
         if !several.isEmpty {
@@ -139,21 +123,6 @@ struct McpEditor: View {
                 Note(text: L.text("JSON 里有 \(several.count) 个服务器：\(several.joined(separator: L.text("、")))。保存时全部添加，重名自动加后缀。"), tone: .blue)
             }
         }
-    }
-
-    private var footer: some View {
-        HStack(spacing: 10) {
-            if let remove {
-                Button(L.text("从资源库删除…")) { dismiss(); remove() }
-                    .buttonStyle(.link).foregroundStyle(Tone.red.color)
-            }
-            Spacer()
-            Button(L.text("取消")) { dismiss() }.keyboardShortcut(.cancelAction)
-            Button(saving ? L.text("正在保存…") : several.isEmpty ? L.text("保存") : L.text("添加 \(several.count) 个服务器")) { save() }
-                .buttonStyle(.primary).keyboardShortcut(.defaultAction)
-                .disabled(saving || !bad.isEmpty)
-        }
-        .padding(.horizontal, 22).padding(.vertical, 14)
     }
 
     /// A row of the form: the label on the left, the control and a hint under it on the right.

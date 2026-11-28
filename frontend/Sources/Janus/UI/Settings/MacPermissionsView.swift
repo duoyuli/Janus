@@ -111,29 +111,17 @@ struct MacPermissionReview: View {
     let permissions: MacPermissions
 
     var body: some View {
-        VStack(spacing: 0) {
-            HStack(alignment: .top) {
-                VStack(alignment: .leading, spacing: 6) {
-                    Text(L.text("检查 Janus 的系统权限")).font(.display(.title2))
-                    Text(L.text("首次安装或签名变化后要重新授权；同签名的更新会保留。"))
-                        .font(.callout).foregroundStyle(.secondary)
-                }
-                Spacer()
-                Button(L.text("稍后")) { permissions.dismissReview() }
-                    .keyboardShortcut(.cancelAction)
-            }
-            .padding(22)
-            Divider()
-            ScrollView { MacPermissionsView(permissions: permissions).padding(22) }
-            Divider()
-            HStack {
-                Text(L.text("之后可以在「设置 › 通用 › macOS 权限」接着来。")).font(.caption).foregroundStyle(.secondary)
-                Spacer()
-                Button(L.text("完成")) { permissions.dismissReview() }
-            }
-            .padding(16)
+        // Nothing to save: one way out, which Esc and ↩ both take.
+        SheetLayout(title: L.text("检查 Janus 的系统权限"), subtitle: L.text("首次安装或签名变化后要重新授权；同签名的更新会保留。")) {
+            MacPermissionsView(permissions: permissions)
+        } footer: {
+            Text(L.text("之后可以在「设置 › 通用 › macOS 权限」接着来。")).font(.caption).foregroundStyle(.secondary)
+            Spacer(minLength: 0)
+            Button(L.text("完成")) { permissions.dismissReview() }
+                .buttonStyle(.primary)
+                .keyboardShortcut(.defaultAction)
         }
-        .frame(width: 720, height: 620)
-        .background(Color.page)
+        .onExitCommand { permissions.dismissReview() }
+        .frame(minWidth: 640, idealWidth: 720, minHeight: 480, idealHeight: 620)
     }
 }

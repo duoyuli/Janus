@@ -112,14 +112,13 @@ struct ArtifactView: View {
                 }
                 Button { generation += 1 } label: { Label(L.text("重新读取"), systemImage: "arrow.clockwise") }
                     .labelStyle(.iconOnly).help(L.text("重新读取文件（Agent 可能还在修改它）"))
-                Menu {
+                MoreMenu(label: L.text("复制、在 Finder 中显示或用其他应用打开")) {
                     Button(L.text("复制内容")) { copyText(text ?? "") }.disabled(text == nil)
                     Button(L.text("复制路径")) { copyText(path) }
                     Divider()
                     Button(L.text("在 Finder 中显示")) { NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: path)]) }
                     Button(L.text("用默认应用打开")) { NSWorkspace.shared.open(URL(fileURLWithPath: path)) }
-                } label: { Label(L.text("更多"), systemImage: "ellipsis.circle") }
-                .menuStyle(.borderlessButton).labelStyle(.iconOnly).fixedSize().help(L.text("复制、在 Finder 中显示或用其他应用打开"))
+                }
             }
             .padding(.horizontal, 12).padding(.vertical, 8)
             Divider()

@@ -131,18 +131,14 @@ struct ConnectionRow: View {
                     Text(verbatim: L.text("\(roles.count) 个数字员工")).font(.caption).foregroundStyle(.secondary)
                 }
                 Dot(tone: tone, text: label).frame(width: 90, alignment: .leading).accessibilityElement(children: .combine)
-                Menu {
+                MoreMenu {
                     if let login { Button(String("\(c["loggedIn"].truthy ? L.text("重新登录") : L.text("登录")) \(login)")) { Task { await store.login(c["id"].str) } } }
                     Button(L.text("检查配置")) { Task { await store.testConnection(c["id"].str) } }
                     Button(L.text("编辑…"), action: edit)
                     Button(L.text("在这个 Agent 上新建数字员工…"), action: newRole)
                     Divider()
                     Button(L.text("删除…"), role: .destructive) { remove() }
-                } label: { Label(L.text("更多操作"), systemImage: "ellipsis.circle") }
-                .labelStyle(.iconOnly)
-                .menuStyle(.borderlessButton)
-                .fixedSize()
-                .help(L.text("更多操作"))
+                }
             }
             extra(login)
         }
@@ -260,28 +256,16 @@ struct ConnectionEditor: View {
         HStack(spacing: 0) {
             rail(editing)
                 .frame(width: 210)
-                .background(Color.secondary.opacity(0.05))
+                .background(Color.sidebar)
             Divider()
-            VStack(spacing: 0) {
-                HStack(spacing: 10) {
-                    Avatar(initials: k["init"].str, color: k["color"].str, size: 34)
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(editing ? L.text("编辑 \(prev?["name"].str ?? k["name"].str)") : L.text("添加 Agent")).font(.display(.title3))
-                        Text(L.catalogText(k["desc"].str)).font(.caption).foregroundStyle(.secondary)
-                    }
-                    Spacer()
-                }
-                .padding(16)
-                Divider()
-                ScrollView { form(k, prev, editing).padding(18) }
-                Divider()
-                HStack {
-                    Spacer()
-                    Button(L.text("取消")) { if !dirty || confirmDiscard() { dismiss() } }.keyboardShortcut(.cancelAction)
-                    Button(saving ? L.text("正在保存…") : editing ? L.text("保存") : L.text("创建")) { save() }.buttonStyle(.primary).keyboardShortcut(.defaultAction).disabled(saving)
-                        .help(L.text("保存后自动检查：运行时、凭据、启动、会话、一次真实回复，进度看卡片。"))
-                }
-                .padding(14)
+            SheetLayout(title: editing ? L.text("编辑 \(prev?["name"].str ?? k["name"].str)") : L.text("添加 Agent"),
+                        subtitle: L.catalogText(k["desc"].str)) {
+                Avatar(initials: k["init"].str, color: k["color"].str, size: 40)
+            } content: {
+                form(k, prev, editing)
+            } footer: {
+                SheetActions(primary: editing ? L.text("保存") : L.text("创建"), dirty: dirty, busy: saving,
+                             help: L.text("保存后自动检查：运行时、凭据、启动、会话、一次真实回复，进度看卡片。")) { save() }
             }
         }
         .frame(minWidth: 760, idealWidth: 860, minHeight: 480, idealHeight: 640)
@@ -381,7 +365,7 @@ struct ConnectionEditor: View {
                     CheckList(c: prev)
                 }
                 .padding(12)
-                .background(Color.secondary.opacity(0.06), in: RoundedRectangle(cornerRadius: 8))
+                .background(Color.soft, in: RoundedRectangle(cornerRadius: 8))
             }
             DisclosureGroup(L.text("高级设置"), isExpanded: Binding(get: { advanced || draft["prompt"].truthy || draft["bin"].truthy }, set: { advanced = $0 })) {
                 VStack(alignment: .leading, spacing: 12) {
@@ -389,7 +373,7 @@ struct ConnectionEditor: View {
                         field(L.text("运行时路径")) { TextField(k["runtime"]["detected"].truthy ? k["runtime"]["detected"].str : k["runtime"]["placeholder"].str, text: str("bin")).textFieldStyle(.roundedBorder).font(.system(.body, design: .monospaced)) }
                     }
                     field(L.text("自定义提示词"), hint: L.text("放在数字员工指令前面一起注入（Claude Code 走系统提示，Codex 走开发者指令）。")) {
-                        TextEditor(text: str("prompt")).font(.body).frame(height: 70).overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(Color.line))
+                        TextArea(text: str("prompt"), minHeight: 70, maxHeight: 160, label: L.text("自定义提示词"))
                     }
                     if !store.envAuth(draft["kind"].str, draft["auth"].str) { envField(template: "") }
                 }
@@ -448,18 +432,9 @@ struct ConnectionEditor: View {
                     .help(L.text("把模板中还没有填写的变量加到末尾，已填写的不变"))
             }
         }) {
-            TextEditor(text: str("envText"))
-                .font(.system(.callout, design: .monospaced))
-                .frame(minHeight: primary ? 155 : 70, maxHeight: 200)
-                .overlay(alignment: .topLeading) {
-                    if primary && draft["envText"].str.isEmpty {
-                        Text(verbatim: "export ANTHROPIC_BASE_URL=https://api.example.com\nexport ANTHROPIC_AUTH_TOKEN=…\nexport ANTHROPIC_MODEL=…")
-                            .font(.system(.callout, design: .monospaced)).foregroundStyle(.tertiary)
-                            .padding(.horizontal, 6).allowsHitTesting(false).accessibilityHidden(true)
-                    }
-                }
-                .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(Color.line))
-                .accessibilityLabel(L.text("环境变量"))
+            TextArea(text: str("envText"),
+                     placeholder: primary ? "export ANTHROPIC_BASE_URL=https://api.example.com\nexport ANTHROPIC_AUTH_TOKEN=…\nexport ANTHROPIC_MODEL=…" : "",
+                     minHeight: primary ? 155 : 70, maxHeight: 200, mono: true, label: L.text("环境变量"))
         }
     }
 
@@ -505,7 +480,7 @@ struct ConnectionEditor: View {
                     ForEach(p["env"].array, id: \.self) { e in HStack { Text("$" + e["name"].str).font(.system(.caption, design: .monospaced)); Text(L.text("shell 环境变量")).font(.caption).foregroundStyle(.secondary) } }
                 }
                 .padding(10)
-                .background(Color.secondary.opacity(0.06), in: RoundedRectangle(cornerRadius: 8))
+                .background(Color.soft, in: RoundedRectangle(cornerRadius: 8))
             }
         } else {
             Text(L.text("正在检查本机配置…")).font(.callout).foregroundStyle(.secondary)

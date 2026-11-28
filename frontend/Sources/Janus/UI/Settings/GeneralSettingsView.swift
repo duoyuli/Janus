@@ -27,15 +27,10 @@ struct GeneralSettingsView: View {
     }
 
     private var content: some View {
+        // The pane opens on its settings: the sidebar beside it already says which pane this is.
         VStack(alignment: .leading, spacing: 22) {
-            Text(L.text("通用"))
-                .font(.display(.title))
-                .accessibilityAddTraits(.isHeader)
-                .padding(.bottom, 6)
-            HStack(spacing: 22) {
-                settingLabel(L.text("语言"), detail: LanguageSettings.shared.selection == LanguageSettings.shared.atLaunch
-                             ? L.text("Janus 的界面语言") : L.text("Janus 的界面语言。打开文件夹等系统对话框在重新打开 Janus 后换成这个语言"))
-                Spacer(minLength: 0)
+            SettingRow(title: L.text("语言"), detail: LanguageSettings.shared.selection == LanguageSettings.shared.atLaunch
+                       ? L.text("Janus 的界面语言") : L.text("Janus 的界面语言。打开文件夹等系统对话框在重新打开 Janus 后换成这个语言")) {
                 Picker(L.text("语言"), selection: Bindable(LanguageSettings.shared).selection) {
                     ForEach(AppLanguage.allCases, id: \.self) { item in
                         Text(verbatim: item.title).tag(item)
@@ -51,19 +46,15 @@ struct GeneralSettingsView: View {
                 .id(appearance)
             }
             Divider()
-            HStack(spacing: 22) {
-                settingLabel(L.text("外观"), detail: L.text("Janus 的界面外观"))
-                Spacer(minLength: 0)
-                choice(Appearance.allCases, selected: appearance, label: L.text("外观"), title: \.title) {
+            SettingRow(title: L.text("外观"), detail: L.text("Janus 的界面外观")) {
+                ChoiceBar(items: Appearance.allCases, selected: appearance, label: L.text("外观"), title: \.title) {
                     appearance = $0
                     $0.apply()
                 }
             }
             Divider()
-            HStack(spacing: 22) {
-                settingLabel(L.text("发送消息"), detail: L.text("输入框里发送消息的按键。\(sendKey.note)"))
-                Spacer(minLength: 0)
-                choice(SendKey.allCases, selected: sendKey, label: L.text("发送消息"), title: \.title) { SendKeySetting.shared.value = $0 }
+            SettingRow(title: L.text("发送消息"), detail: L.text("输入框里发送消息的按键。\(sendKey.note)")) {
+                ChoiceBar(items: SendKey.allCases, selected: sendKey, label: L.text("发送消息"), title: \.title) { SendKeySetting.shared.value = $0 }
             }
             Divider()
             sectionTitle(L.text("更新"))
@@ -79,57 +70,12 @@ struct GeneralSettingsView: View {
             HostEnvView(store: store)
         }
         .frame(maxWidth: 760, alignment: .leading)
-        .padding(28)
+        .padding(20)
         .frame(maxWidth: .infinity, alignment: .topLeading)
     }
 
     private func sectionTitle(_ title: String) -> some View {
-        Text(title)
-            .font(.display(.title2))
-            .accessibilityAddTraits(.isHeader)
-            .padding(.top, 6)
+        SectionTitle(title: title).padding(.top, 6)
     }
 
-    private func settingLabel(_ title: String, detail: String) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Text(title).font(.headline)
-            Text(detail).font(.callout).foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
-        }
-    }
-
-    /// A row of choices, one selected: the appearance, the send key.
-    private func choice<T: Identifiable & Equatable>(
-        _ items: [T], selected current: T, label: String, title: @escaping (T) -> String, pick: @escaping (T) -> Void
-    ) -> some View {
-        HStack(spacing: 2) {
-            ForEach(items) { item in
-                let selected = item == current
-                Button {
-                    pick(item)
-                } label: {
-                    Text(title(item))
-                        .font(.body.weight(selected ? .semibold : .regular))
-                        .foregroundStyle(selected ? Color.primary : .secondary)
-                        .frame(minWidth: 56, minHeight: 28)
-                        .padding(.horizontal, 4)
-                        .background(selected ? Color.card : .clear, in: RoundedRectangle(cornerRadius: 6))
-                        .overlay {
-                            if selected {
-                                RoundedRectangle(cornerRadius: 6).strokeBorder(Color.primary.opacity(0.15))
-                            }
-                        }
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .hoverable(6)
-                .accessibilityAddTraits(selected ? .isSelected : [])
-            }
-        }
-        .padding(3)
-        .background(Color.soft, in: RoundedRectangle(cornerRadius: 9))
-        .overlay { RoundedRectangle(cornerRadius: 9).strokeBorder(Color.primary.opacity(0.12)) }
-        .accessibilityElement(children: .contain)
-        .accessibilityLabel(label)
-    }
 }

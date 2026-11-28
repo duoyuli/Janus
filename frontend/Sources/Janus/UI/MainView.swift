@@ -13,10 +13,10 @@ struct MainView: View {
             // closing them shows the screen that was there, unchanged.
             if store.showingSettings {
                 SettingsView(store: store)
-                    .transition(.opacity)
+                    .transition(reduceMotion ? .opacity : .opacity.combined(with: .scale(scale: 0.98)))
             }
         }
-        .animation(reduceMotion ? nil : .easeOut(duration: 0.15), value: store.showingSettings)
+        .animation(Motion.quick(reduceMotion), value: store.showingSettings)
         // A chat's proposal of digital employees, created once the person has looked.
         .sheet(isPresented: Binding(get: { store.proposalSheet != nil }, set: { if !$0 { store.proposalSheet = nil } })) {
             ProposalSheetView(store: store)
@@ -39,7 +39,7 @@ struct MainView: View {
                         .transition(reduceMotion ? .opacity : .move(edge: .bottom).combined(with: .opacity))
                 }
             }
-            .animation(.easeOut(duration: 0.2), value: store.toast)
+            .animation(Motion.quick(reduceMotion), value: store.toast)
         }
         .sheet(isPresented: Binding(get: { store.editingWorkspace != nil }, set: { if !$0 { store.editingWorkspace = nil } })) {
             if let ws = store.editingWorkspace { WorkspaceEditor(store: store, original: ws) }
@@ -115,6 +115,8 @@ struct Sidebar: View {
                     chatRows()
                 }
                 .padding(.bottom, 10)
+                // A workspace or chat that comes or goes slides in or out; the rest stays put.
+                .animation(Motion.quick, value: store.workspaces.map(\.id) + store.chats.map { $0["id"].str })
             }
         }
         .background(Color.sidebar.ignoresSafeArea())
@@ -219,9 +221,7 @@ struct SidebarItem<Lead: View>: View {
                 Text(title).lineLimit(1)
                 Spacer(minLength: 4)
                 if waiting > 0 {
-                    Text(verbatim: "\(waiting)")
-                        .font(.caption.monospacedDigit().weight(.medium))
-                        .foregroundStyle(Tone.amber.color)
+                    WaitingCount(n: waiting)
                 } else if live {
                     Circle().fill(Tone.green.color).frame(width: 6, height: 6).accessibilityHidden(true)
                 }
@@ -312,6 +312,7 @@ struct NoWorkspaceView: View {
             .padding(24)
             .frame(maxWidth: 860)
         }
+        .navigationTitle(L.text("新建工作区"))
     }
 }
 

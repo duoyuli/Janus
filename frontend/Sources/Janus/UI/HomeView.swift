@@ -69,7 +69,10 @@ struct HomeView: View {
             .padding(24)
             .frame(maxWidth: 960, alignment: .leading)
             .frame(maxWidth: .infinity)
+            // Something that comes to wait on the person, or is dealt with, moves in place.
+            .animation(Motion.quick, value: waiting.map(\.id))
         }
+        .navigationTitle(ws.name)
     }
 
     /// What waits on the person here, the same as the inbox and the count in the sidebar; those
@@ -77,11 +80,7 @@ struct HomeView: View {
     @ViewBuilder private func waitingBlock(_ waiting: [WaitingRow]) -> some View {
         if !waiting.isEmpty {
             VStack(alignment: .leading, spacing: 6) {
-                let n = waiting.reduce(0) { $0 + $1.entries.count }
-                HStack(alignment: .firstTextBaseline, spacing: 6) {
-                    Text(L.text("待处理")).font(.headline)
-                    Text(verbatim: "\(n)").font(.headline).foregroundStyle(Tone.amber.color).accessibilityLabel(L.text("\(n) 项"))
-                }
+                SectionTitle(title: L.text("待处理"), waiting: waiting.reduce(0) { $0 + $1.entries.count })
                 WaitingRows(store: store, rows: waiting)
             }
         }
@@ -172,17 +171,13 @@ struct HomeView: View {
     /// workspace settings, reached from the 「工作区操作」 menu beside the name (one way in, not two).
     private func identity(_ members: [(Workspace.Member, Role?)]) -> some View {
         VStack(alignment: .leading, spacing: 10) {
-            VStack(alignment: .leading, spacing: 2) {
-                HStack(alignment: .firstTextBaseline, spacing: 8) {
-                    Text(ws.name).font(.display(.largeTitle))
-                    Menu {
-                        Button(L.text("在 Finder 中显示")) { NSWorkspace.shared.open(URL(fileURLWithPath: ws.path)) }
-                        Button(L.text("工作区设置…")) { store.editingWorkspace = ws.json }
-                    } label: { Label(L.text("工作区操作"), systemImage: "ellipsis.circle") }
-                    .labelStyle(.iconOnly).menuStyle(.borderlessButton).fixedSize().help(L.text("工作区操作"))
+            PageHeader(title: ws.name, subtitle: L.tilde(ws.path)) {
+                MoreMenu(label: L.text("工作区操作")) {
+                    Button(L.text("工作区设置…")) { store.editingWorkspace = ws.json }
+                    Button(L.text("在 Finder 中显示")) { NSWorkspace.shared.open(URL(fileURLWithPath: ws.path)) }
                 }
-                Text(L.tilde(ws.path)).font(.callout).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle).help(ws.path).textSelection(.enabled)
-            }
+            } actions: {}
+            .help(ws.path)
             team(members)
         }
     }
@@ -252,8 +247,7 @@ struct KnowledgeTile<Content: View>: View {
         .accessibilityAddTraits(.isButton)
         .popover(isPresented: $shown, arrowEdge: .bottom) {
             content { shown = false }
-                .padding(14)
-                .frame(width: 380, alignment: .leading)
+                .popoverBody(width: Popover.wide)
         }
     }
 }
@@ -273,7 +267,7 @@ struct WorkspaceHistory: View {
             if let history = store.histories[workspace], !history.runs.isEmpty {
                 let shown = history.runs.filter { !hiding.contains($0["id"].str) }
                 if !shown.isEmpty {
-                    Text(L.text("任务记录")).font(.headline)
+                    SectionTitle(title: L.text("任务记录"))
                     RunRows(store: store, runs: shown, dated: true) { Task { await history.loadMore() } }
                 }
                 // Shown at the end while there is more: also reads on when every row of the page
@@ -298,10 +292,7 @@ struct PastWorkspaceView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(ws["name"].str.isEmpty ? L.text("已删除的工作区") : ws["name"].str).font(.display(.largeTitle))
-                    Text(L.tilde(ws["path"].str)).font(.callout).foregroundStyle(.secondary).textSelection(.enabled)
-                }
+                PageHeader(title: ws["name"].str.isEmpty ? L.text("已删除的工作区") : ws["name"].str, subtitle: L.tilde(ws["path"].str))
                 Note(text: L.text("工作区已删除。留下的任务记录还能查看、继续对话或删除；想在这里提新目标，新建一个工作区。"))
                 WorkspaceHistory(store: store, workspace: ws["id"].str)
             }
@@ -309,6 +300,7 @@ struct PastWorkspaceView: View {
             .frame(maxWidth: 820, alignment: .leading)
             .frame(maxWidth: .infinity)
         }
+        .navigationTitle(ws["name"].str.isEmpty ? L.text("已删除的工作区") : ws["name"].str)
     }
 }
 
@@ -445,94 +437,79 @@ struct WorkspaceEditor: View {
 
     var body: some View {
         let isNew = original["id"].str.isEmpty
-        VStack(alignment: .leading, spacing: 0) {
-            HStack {
-                Text(isNew ? L.text("新建工作区") : L.text("工作区设置 · \(original["name"].str)")).font(.display(.title2))
-                Spacer()
-            }
-            .padding(20)
-            Divider()
-            ScrollView {
-                VStack(alignment: .leading, spacing: 14) {
-                    Text(L.text("项目目录")).font(.headline)
-                    HStack {
-                        TextField("/path/to/your/repo", text: $path).textFieldStyle(.roundedBorder).font(.system(.body, design: .monospaced))
-                        Button(L.text("选择文件夹…")) { pickFolder() }
-                    }
-                    Text(inspectLine).font(.callout).foregroundStyle(inspect?["exists"].bool == false ? Tone.red.color : .secondary)
-                    TextField(L.text("名称（可选，默认用目录名）"), text: $name).textFieldStyle(.roundedBorder)
+        SheetLayout(title: isNew ? L.text("新建工作区") : L.text("工作区设置 · \(original["name"].str)")) {
+            VStack(alignment: .leading, spacing: 14) {
+                Text(L.text("项目目录")).font(.headline)
+                HStack {
+                    TextField("/path/to/your/repo", text: $path).textFieldStyle(.roundedBorder).font(.system(.body, design: .monospaced))
+                    Button(L.text("选择文件夹…")) { pickFolder() }
+                }
+                Text(inspectLine).font(.callout).foregroundStyle(inspect?["exists"].bool == false ? Tone.red.color : .secondary)
+                Text(L.text("名称")).font(.headline).padding(.top, 6)
+                TextField(L.text("可选，默认用目录名"), text: $name).textFieldStyle(.roundedBorder)
 
-
-                    HStack {
-                        Text(L.text("启用的数字员工")).font(.headline)
-                        Spacer()
-                        if store.roleGroups.count > 1 {
-                            Menu(L.text("按分组选…")) {
-                                ForEach(store.roleGroups, id: \.self) { g in Button(AppStore.groupTitle(g)) { useGroup(g) } }
-                            }
-                            .fixedSize()
-                            .help(L.text("只启用这个分组里绑定了 Agent 的数字员工，其中能担任负责人的当负责人"))
+                HStack {
+                    Text(L.text("启用的数字员工")).font(.headline)
+                    Spacer()
+                    if store.roleGroups.count > 1 {
+                        Menu(L.text("按分组选…")) {
+                            ForEach(store.roleGroups, id: \.self) { g in Button(AppStore.groupTitle(g)) { useGroup(g) } }
                         }
-                    }
-                    .padding(.top, 6)
-                    if store.roles.isEmpty { Note(text: L.text("还没有数字员工，先去「设置 › 数字员工」建一个。")) }
-                    // By group, each headed by its name when there is more than one.
-                    let ordered = store.roleSections.flatMap(\.roles)
-                    VStack(alignment: .leading, spacing: 0) {
-                        ForEach(Array(ordered.enumerated()), id: \.element) { i, r in
-                            if store.roleGroups.count > 1, i == 0 || ordered[i - 1].group != r.group {
-                                Text(AppStore.groupTitle(r.group)).font(.caption.weight(.semibold)).foregroundStyle(.secondary).padding(.top, 10).padding(.bottom, 2)
-                            }
-                            let id = r.id
-                            let c = store.connection(r.connection)
-                            HStack(spacing: 10) {
-                                Toggle(L.text("启用 \(r.name)"), isOn: Binding(get: { on.contains(id) }, set: { v in if v { on.insert(id) } else { on.remove(id); if lead == id { lead = "" } } }))
-                                    .labelsHidden().disabled(c == nil)
-                                Avatar(initials: r.displayInitials, color: r.color, size: 24, role: r.id)
-                                VStack(alignment: .leading, spacing: 1) {
-                                    Text(r.name).font(.body.weight(.medium))
-                                    Text(c.map { "\($0["name"].str) · \(r.model.isEmpty ? L.text("默认模型") : r.model)" } ?? L.text("未绑定 Agent")).font(.caption).foregroundStyle(.secondary)
-                                }
-                                Spacer()
-                                Text(r.json["permLabel"].str.isEmpty ? "—" : r.json["permLabel"].str).font(.caption).foregroundStyle(.secondary)
-                                if on.contains(id) && lead != id {
-                                    let count = min(Role.maxSlots, max(1, slots[id] ?? 1))
-                                    Stepper(value: Binding(get: { count }, set: { slots[id] = min(Role.maxSlots, max(1, $0)) }), in: 1...Role.maxSlots) {
-                                        Text(verbatim: L.text("\(count) 个分身")).font(.caption).foregroundStyle(.secondary).monospacedDigit()
-                                    }
-                                    .controlSize(.small)
-                                    .help(L.text("分身数：大于 1 时可以同时接多个子任务"))
-                                }
-                                if r.json["canLead"].bool == true {
-                                    Button { lead = id } label: {
-                                        Label(L.text("负责人"), systemImage: lead == id ? "largecircle.fill.circle" : "circle")
-                                    }
-                                    .buttonStyle(.borderless)
-                                    .disabled(!on.contains(id))
-                                    .help(!on.contains(id) ? L.text("先启用这个数字员工") : L.text("设为负责人"))
-                                    .accessibilityLabel(L.text("\(r.name) 担任负责人"))
-                                    .accessibilityAddTraits(lead == id ? .isSelected : [])
-                                }
-                            }
-                            .padding(.vertical, 7)
-                            .opacity(on.contains(id) ? 1 : 0.6)
-                            Divider()
-                        }
+                        .fixedSize()
+                        .help(L.text("只启用这个分组里绑定了 Agent 的数字员工，其中能担任负责人的当负责人"))
                     }
                 }
-                .padding(20)
-            }
-            Divider()
-            HStack {
-                if !isNew {
-                    Button(L.text("删除工作区…"), role: .destructive) { remove() }
+                .padding(.top, 6)
+                if store.roles.isEmpty { Note(text: L.text("还没有数字员工，先去「设置 › 数字员工」建一个。")) }
+                // By group, each headed by its name when there is more than one.
+                let ordered = store.roleSections.flatMap(\.roles)
+                VStack(alignment: .leading, spacing: 0) {
+                    ForEach(Array(ordered.enumerated()), id: \.element) { i, r in
+                        if store.roleGroups.count > 1, i == 0 || ordered[i - 1].group != r.group {
+                            Text(AppStore.groupTitle(r.group)).font(.caption.weight(.semibold)).foregroundStyle(.secondary).padding(.top, 10).padding(.bottom, 2)
+                        }
+                        let id = r.id
+                        let c = store.connection(r.connection)
+                        HStack(spacing: 10) {
+                            Toggle(L.text("启用 \(r.name)"), isOn: Binding(get: { on.contains(id) }, set: { v in if v { on.insert(id) } else { on.remove(id); if lead == id { lead = "" } } }))
+                                .labelsHidden().disabled(c == nil)
+                            Avatar(initials: r.displayInitials, color: r.color, size: 24, role: r.id)
+                            VStack(alignment: .leading, spacing: 1) {
+                                Text(r.name).font(.body.weight(.medium))
+                                Text(c.map { "\($0["name"].str) · \(r.model.isEmpty ? L.text("默认模型") : r.model)" } ?? L.text("未绑定 Agent")).font(.caption).foregroundStyle(.secondary)
+                            }
+                            Spacer()
+                            Text(r.json["permLabel"].str.isEmpty ? "—" : r.json["permLabel"].str).font(.caption).foregroundStyle(.secondary)
+                            if on.contains(id) && lead != id {
+                                let count = min(Role.maxSlots, max(1, slots[id] ?? 1))
+                                Stepper(value: Binding(get: { count }, set: { slots[id] = min(Role.maxSlots, max(1, $0)) }), in: 1...Role.maxSlots) {
+                                    Text(verbatim: L.text("\(count) 个分身")).font(.caption).foregroundStyle(.secondary).monospacedDigit()
+                                }
+                                .controlSize(.small)
+                                .help(L.text("分身数：大于 1 时可以同时接多个子任务"))
+                            }
+                            if r.json["canLead"].bool == true {
+                                Button { lead = id } label: {
+                                    Label(L.text("负责人"), systemImage: lead == id ? "largecircle.fill.circle" : "circle")
+                                }
+                                .buttonStyle(.borderless)
+                                .disabled(!on.contains(id))
+                                .help(!on.contains(id) ? L.text("先启用这个数字员工") : L.text("设为负责人"))
+                                .accessibilityLabel(L.text("\(r.name) 担任负责人"))
+                                .accessibilityAddTraits(lead == id ? .isSelected : [])
+                            }
+                        }
+                        .padding(.vertical, 7)
+                        .opacity(on.contains(id) ? 1 : 0.6)
+                        Divider()
+                    }
                 }
-                Spacer()
-                Button(L.text("取消")) { if !dirty || confirmDiscard() { dismiss() } }.keyboardShortcut(.cancelAction)
-                Button(saving ? L.text("正在保存…") : isNew ? L.text("创建工作区") : L.text("保存")) { save() }.buttonStyle(.primary).keyboardShortcut(.defaultAction)
-                    .disabled(saving || path.trimmingCharacters(in: .whitespaces).isEmpty || inspect?["exists"].bool == false)
             }
-            .padding(16)
+        } footer: {
+            if !isNew { SheetDelete(title: L.text("删除工作区…")) { remove() } }
+            SheetActions(primary: isNew ? L.text("创建工作区") : L.text("保存"), dirty: dirty, busy: saving,
+                         disabled: path.trimmingCharacters(in: .whitespaces).isEmpty || inspect?["exists"].bool == false,
+                         help: path.trimmingCharacters(in: .whitespaces).isEmpty ? L.text("先选一个目录") : "") { save() }
         }
         .frame(minWidth: 600, idealWidth: 640, minHeight: 440, idealHeight: 640)
         .onAppear(perform: setup)
@@ -646,32 +623,19 @@ struct BriefEditor: View {
     private var dirty: Bool { brief != saved }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            Text(L.text("共享资料 · \(original["name"].str)")).font(.display(.title2)).padding(20)
-            Divider()
-            VStack(alignment: .leading, spacing: 10) {
-                Text(L.text("产品定位、目标用户、约定、重要文件位置……每次任务都交给团队，写过的不再重复调研或问你。")).font(.callout).foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-                TextEditor(text: $brief)
-                    .font(.body)
-                    .frame(minHeight: 240)
-                    .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(brief.count > Self.limit ? Tone.red.color : Color.line))
-                    .accessibilityLabel(L.text("共享资料"))
+        SheetLayout(title: L.text("共享资料 · \(original["name"].str)"),
+                    subtitle: L.text("产品定位、目标用户、约定、重要文件位置……每次任务都交给团队，写过的不再重复调研或问你。"), scrolls: false) {
+            VStack(alignment: .leading, spacing: 8) {
+                TextArea(text: $brief, minHeight: 240, invalid: brief.count > Self.limit, label: L.text("共享资料"))
                 HStack {
                     if dirty { Text(L.text("还没保存 · 保存后下个任务起生效")).font(.caption).foregroundStyle(Tone.amber.color) }
                     Spacer()
-                    Text(verbatim: "\(brief.count) / \(Self.limit)").font(.caption).foregroundStyle(brief.count > Self.limit ? Tone.red.color : .secondary)
+                    Text(verbatim: "\(brief.count) / \(Self.limit)").font(.caption.monospacedDigit()).foregroundStyle(brief.count > Self.limit ? Tone.red.color : .secondary)
                 }
             }
-            .padding(20)
-            Divider()
-            HStack {
-                Spacer()
-                Button(L.text("取消")) { if !dirty || confirmDiscard() { dismiss() } }.keyboardShortcut(.cancelAction)
-                Button(saving ? L.text("正在保存…") : L.text("保存")) { save() }.buttonStyle(.primary).keyboardShortcut(.defaultAction)
-                    .disabled(saving || !dirty || brief.count > Self.limit)
-            }
-            .padding(16)
+        } footer: {
+            SheetActions(primary: L.text("保存"), dirty: dirty, busy: saving, disabled: !dirty || brief.count > Self.limit,
+                         help: brief.count > Self.limit ? L.text("超出 \(Self.limit) 字，删掉一些再保存") : "") { save() }
         }
         .frame(minWidth: 560, idealWidth: 600, minHeight: 420, idealHeight: 480)
         .onAppear { brief = original["brief"].str }

@@ -31,7 +31,9 @@ struct GroupSidePanel: View {
                 Text(verbatim: L.text("子任务 \(st.order.count)")).tag(GroupSide.tasks)
                 Text(verbatim: L.text("文件 \(st.page.diffs.count + st.page.files.count + st.page.delivered.count + written.count)")).tag(GroupSide.files)
             }
-            .pickerStyle(.segmented).labelsHidden()
+            // Its natural width, as every tab switch in the app, not stretched across the panel.
+            .pickerStyle(.segmented).labelsHidden().fixedSize()
+            .frame(maxWidth: .infinity, alignment: .leading)
             .padding(12)
             Divider()
             ScrollView {

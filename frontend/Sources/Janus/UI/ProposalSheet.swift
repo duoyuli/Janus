@@ -6,26 +6,16 @@ import SwiftUI
 // @project-doc docs/domains/20261120-chats.md#proposed_employees
 struct ProposalSheetView: View {
     let store: AppStore
-    @Environment(\.dismiss) private var dismiss
     @Local private var open: Set<String> = []
     @Local private var creating = false
 
     private var sheet: AppStore.ProposalSheet? { store.proposalSheet }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            VStack(alignment: .leading, spacing: 4) {
-                Text(L.text("创建数字员工")).font(.display(.title2))
-                Text(L.text("对话里提议的数字员工。看过指令，勾选要的人，选好由哪个 Agent 来做。"))
-                    .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-            }
-            .padding(20)
-            Divider()
-            ScrollView {
-                VStack(alignment: .leading, spacing: 14) { list }.padding(20)
-            }
-            Divider()
-            footer.padding(16)
+        SheetLayout(title: L.text("创建数字员工"), subtitle: L.text("对话里提议的数字员工。看过指令，勾选要的人，选好由哪个 Agent 来做。")) {
+            VStack(alignment: .leading, spacing: 14) { list }
+        } footer: {
+            footer
         }
         .frame(minWidth: 640, idealWidth: 700, minHeight: 480, idealHeight: 640)
     }
@@ -71,7 +61,7 @@ struct ProposalSheetView: View {
                 }
                 .frame(maxHeight: 220)
                 .padding(10)
-                .background(Color.primary.opacity(0.04), in: RoundedRectangle(cornerRadius: 6))
+                .background(Color.soft, in: RoundedRectangle(cornerRadius: 8))
             }
         }
         .padding(.vertical, 8)
@@ -88,17 +78,13 @@ struct ProposalSheetView: View {
             .labelsHidden()
             .frame(maxWidth: 200)
             .help(L.text("这一批都用这个 Agent 的默认模型和权限，之后可以逐个改"))
-            Spacer()
-            Button(L.text("取消")) { dismiss() }.keyboardShortcut(.cancelAction)
-            Button(creating ? L.text("正在保存…") : L.text("创建 \(picked) 位")) {
+            SheetActions(primary: L.text("创建 \(picked) 位"), busy: creating, disabled: picked == 0, help: picked == 0 ? L.text("先勾选要创建的数字员工") : "") {
                 creating = true
                 Task {
                     await store.createProposed()
                     creating = false
                 }
             }
-            .buttonStyle(.primary).keyboardShortcut(.defaultAction)
-            .disabled(picked == 0 || creating)
         }
     }
 }
