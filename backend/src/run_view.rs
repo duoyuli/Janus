@@ -39,7 +39,7 @@ use crate::status::{AgentPhase, RunKind, RunStatus};
 use crate::wire::wire_enum;
 use serde::Serialize;
 use serde_json::{Value, json};
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
 
 pub use board::BoardFacts;
 pub use card::{Pill, Tone, row_label, row_title};
@@ -1200,11 +1200,15 @@ impl Fold {
         let counts =
             |seq: i64, i: usize| self.diffs.get(&seq).and_then(|c| c.get(i)).map_or((0, 0), |c| (c.added, c.removed));
         let name = if self.state.run.kind == RunKind::Loop { words.title.clone() } else { words.name("lead") };
-        let drawn = sessions::Drawn { events: &self.shown, counts: &counts, lang: words.lang, detail, name: &name };
+        let only = layout.session.as_deref();
+        let drawn =
+            sessions::Drawn { events: &self.shown, counts: &counts, lang: words.lang, detail, name: &name, only };
         let mut sessions = sessions::sessions(&self.state, live, replaying, &drawn);
         // The group: the lead's conversation with the posts everyone should see in their place.
         let posts = self.feed.posts(&self.state, review.as_ref(), words);
-        if let Some(lead) = sessions.get_mut(&sessions::agent_key("lead")).filter(|_| layout.group) {
+        let lead_key = sessions::agent_key("lead");
+        let lead_shown = only.is_none_or(|k| k == lead_key);
+        if let Some(lead) = sessions.get_mut(&lead_key).filter(|_| layout.group && lead_shown) {
             let pushes: Vec<i64> = self
                 .shown
                 .values()
@@ -1214,7 +1218,14 @@ impl Fold {
                 .collect();
             feed::merge(&mut lead.rows, &posts, &pushes);
         }
-        let timeline = timeline::timeline(&self.state, &board, &self.stamps, replaying, words);
+        // The events of the session shown: only their lines and diffs are written out.
+        let keep: Option<HashSet<i64>> =
+            only.map(|k| sessions.get(k).map(|s| s.events.iter().copied().collect()).unwrap_or_default());
+        let timeline = if only.is_some() {
+            timeline::Timeline { tasks: vec![], milestones: vec![] }
+        } else {
+            timeline::timeline(&self.state, &board, &self.stamps, replaying, words)
+        };
         let capsule = card::capsule(&self.state, review.as_ref(), words);
         let status = self.state.run.status;
         let read_only = !live && status == Some(RunStatus::Cancelled);
@@ -1225,8 +1236,18 @@ impl Fold {
             _ => None,
         };
         let now = jiff::Timestamp::now().as_millisecond();
-        let lines = lines::lines(&lines::Ctx { st: &self.state, words, events: &self.shown, now });
+        let lines = lines::lines(&lines::Ctx { st: &self.state, words, events: &self.shown, now, only: keep.as_ref() });
         let cards = cards::cards(&self.state, &board.open, words);
+        // A waiting request's card shows its diff wherever it is answered.
+        let diffs = match &keep {
+            Some(keep) => self
+                .diffs
+                .iter()
+                .filter(|(seq, _)| keep.contains(seq) || cards.iter().any(|c| c.seq == **seq))
+                .map(|(seq, d)| (*seq, d.clone()))
+                .collect(),
+            None => self.diffs.clone(),
+        };
         let feed = feed::feed(&posts);
         RunView {
             state: self.state.clone(),
@@ -1236,7 +1257,7 @@ impl Fold {
             board,
             review,
             sessions,
-            diffs: self.diffs.clone(),
+            diffs,
             docs: vec![],
             timeline,
             capsule,
@@ -1258,8 +1279,10 @@ impl Fold {
 
     /// The run page's own lines and lists for `view` (`page`), once the service has filled in its
     /// documents and title.
-    pub fn page(&self, view: &RunView, words: &Words) -> page::Page {
-        page::page(&self.state, &self.traces, view, words)
+    /// `only`: the session the client shows (`Layout::session`); a task's trace is worked out only
+    /// for its own session, every one's without.
+    pub fn page(&self, view: &RunView, words: &Words, only: Option<&str>) -> page::Page {
+        page::page(&self.state, &self.traces, view, words, only)
     }
 
     /// Only what the inbox reads: the person's open items and the latest delivery's review,
@@ -1278,13 +1301,17 @@ impl Fold {
 }
 
 /// How a client lays the run page out.
-#[derive(Clone, Copy, Debug, Default)]
+#[derive(Clone, Debug, Default)]
 pub struct Layout {
     /// The conversations at the detail level: every tool call shown.
     pub detail: bool,
     /// The lead's conversation as the group (`feed::merge`): the posts everyone should see in
     /// their place, the board's pushes into the lead's turn left out.
     pub group: bool,
+    /// The one session the client shows (`agent:lead`, `task:T1`): only it is laid out in rows,
+    /// with its events' lines, diffs and (a task's) trace; the others keep their state without
+    /// rows, and the timeline (which only the web page draws) is left out. `None`: everything.
+    pub session: Option<String>,
 }
 
 /// What a run asks of the person, as the inbox reads it (`Fold::asks`).

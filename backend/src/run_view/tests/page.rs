@@ -14,7 +14,7 @@ fn page_of(log: &Log, lang: Lang) -> crate::run_view::page::Page {
     );
     let mut view = f.view(true, false, &words, Layout::default());
     view.title = "给 divide 增加除零保护".into();
-    f.page(&view, &words)
+    f.page(&view, &words, None)
 }
 
 fn artifact(log: &mut Log, task: &str, kind: &str, name: &str, path: &str) {

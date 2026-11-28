@@ -138,10 +138,10 @@ impl App {
         };
         let work = self.cfg.layout.run(row.kind, id).work;
         let show = |f: &Fold, replaying: bool| {
-            let mut view = f.view(live, replaying, &words, layout);
+            let mut view = f.view(live, replaying, &words, layout.clone());
             view.docs = f.docs(&work);
             view.title = words.title.clone();
-            view.page = f.page(&view, &words);
+            view.page = f.page(&view, &words, layout.session.as_deref());
             view
         };
         let mut view = match until {

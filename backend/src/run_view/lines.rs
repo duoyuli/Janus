@@ -254,6 +254,8 @@ pub(super) struct Ctx<'a> {
     pub events: &'a HashMap<i64, Event>,
     /// Now (ms), for 「今天 …」.
     pub now: i64,
+    /// Only these events get a line (the session the client shows); all without.
+    pub only: Option<&'a std::collections::HashSet<i64>>,
 }
 
 /// Every event of the run's conversations in one line, by seq.
@@ -264,7 +266,9 @@ pub(super) fn lines(c: &Ctx<'_>) -> BTreeMap<i64, Line> {
     let mut out = BTreeMap::new();
     for s in seqs {
         let e = &c.events[s];
-        if let Some(line) = line(c, e, woke) {
+        if c.only.is_none_or(|k| k.contains(s))
+            && let Some(line) = line(c, e, woke)
+        {
             out.insert(e.seq, line);
         }
         if e.kind() == EventKind::LoopWoke {

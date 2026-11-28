@@ -189,6 +189,8 @@ pub(super) struct Drawn<'a> {
     pub detail: bool,
     /// What a chat's or a Loop's composer calls the one it talks to: the employee, the Loop.
     pub name: &'a str,
+    /// The one session laid out in full (`Layout::session`); the others keep their state only.
+    pub only: Option<&'a str>,
 }
 
 /// What each session's facts come to, before the composer is chosen.
@@ -237,6 +239,8 @@ pub(super) fn sessions(st: &RunState, live: bool, replaying: bool, drawn: &Drawn
     let mut out = BTreeMap::new();
     let mut put = |key: String, events: Vec<i64>, f: Facts, task: Option<&str>, agent: Option<&str>| {
         let composer = f.composer(live, replaying);
+        // Not on the client's screen: its state, not its rows nor what sits beside them.
+        let events = if drawn.only.is_some_and(|k| k != key) { vec![] } else { events };
         let evs: Vec<&Event> = events.iter().filter_map(|s| drawn.events.get(s)).collect();
         let busy = f.open && live && !f.idle && !replaying;
         let shown = turns::shown(&evs, st, &conflicts);

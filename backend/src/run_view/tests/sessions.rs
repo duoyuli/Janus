@@ -12,7 +12,7 @@ fn sessions(st: &RunState, live: bool, replaying: bool) -> BTreeMap<String, Sess
         st,
         live,
         replaying,
-        &Drawn { events: &none, counts: &counts, lang: Lang::Zh, detail: false, name: "研究员" },
+        &Drawn { events: &none, counts: &counts, lang: Lang::Zh, detail: false, name: "研究员", only: None },
     )
 }
 use super::*;

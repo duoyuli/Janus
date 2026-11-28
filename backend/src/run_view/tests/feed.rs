@@ -39,7 +39,12 @@ fn view(log: &Log) -> RunView {
 }
 
 fn view_in(log: &Log, lang: Lang) -> RunView {
-    fold(&log.events).view(true, false, &Words::of(lang, &json!({})), Layout { detail: false, group: true })
+    fold(&log.events).view(
+        true,
+        false,
+        &Words::of(lang, &json!({})),
+        Layout { detail: false, group: true, session: None },
+    )
 }
 
 fn topic(v: &RunView, task: &str) -> Vec<String> {
@@ -231,4 +236,50 @@ fn a_run_without_tasks_keeps_its_conversation_as_it_was() {
     let v = view(&log);
     assert!(posts(&v).is_empty());
     assert!(v.feed.topics.is_empty() && v.feed.mentions.is_empty());
+}
+
+/// A client that shows one session asks for it alone: only it is laid out, with its events' lines
+/// and (a task's) trace; the others keep their state; the web's timeline is left out. Asked for
+/// nothing in particular, the view is whole.
+#[test]
+fn a_view_of_one_session_lays_out_only_that_one() {
+    let mut log = goal_run();
+    log.add(ev("agent.message").actor("lead").data(json!({ "text": "先派两件。" })));
+    log.add(
+        ev("tool.started")
+            .actor("researcher")
+            .task("T1")
+            .attempt(1)
+            .text("rg divide")
+            .data(json!({ "callId": "c1", "tool": "execute" })),
+    );
+    log.add(ev("agent.message").actor("researcher").task("T1").attempt(1).data(json!({ "text": "找到三处调用。" })));
+    let words = Words::of(Lang::Zh, &json!({}));
+    let f = fold(&log.events);
+    let at = |session: Option<&str>| {
+        let layout = Layout { detail: true, group: true, session: session.map(str::to_string) };
+        let v = f.view(true, false, &words, layout.clone());
+        let page = f.page(&v, &words, layout.session.as_deref());
+        (v, page)
+    };
+    let (whole, whole_page) = at(None);
+    let lead_seqs: Vec<i64> = whole.sessions[&agent_key("lead")].events.clone();
+    let t1_seqs: Vec<i64> = whole.sessions["task:T1"].events.clone();
+    assert!(!whole.sessions["task:T1"].rows.is_empty() && !whole_page.tasks["T1"].trace.is_empty());
+    assert!(whole.lines.keys().any(|s| t1_seqs.contains(s)) && !whole.timeline.tasks.is_empty());
+
+    let (group, page) = at(Some("agent:lead"));
+    assert_eq!(group.sessions[&agent_key("lead")].rows.len(), whole.sessions[&agent_key("lead")].rows.len());
+    let t1 = &group.sessions["task:T1"];
+    assert!(t1.rows.is_empty() && t1.events.is_empty(), "another session keeps no rows");
+    assert_eq!(t1.open, whole.sessions["task:T1"].open, "but keeps its state");
+    assert!(group.lines.keys().all(|s| lead_seqs.contains(s)), "only the lead's events get a line");
+    assert!(page.tasks["T1"].trace.is_empty(), "no trace off the task page");
+    assert!(group.timeline.tasks.is_empty());
+
+    let (task, page) = at(Some("task:T1"));
+    assert_eq!(task.sessions["task:T1"].rows.len(), whole.sessions["task:T1"].rows.len());
+    assert!(task.sessions[&agent_key("lead")].rows.is_empty());
+    assert!(task.lines.keys().all(|s| t1_seqs.contains(s)) && !task.lines.is_empty());
+    assert!(!page.tasks["T1"].trace.is_empty(), "its own trace for the task page");
 }
