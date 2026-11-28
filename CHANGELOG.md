@@ -4,6 +4,26 @@ Janus 的版本按日期命名，新版本写在最上面，每节列出这一�
 
 Janus versions are named by date, newest first. Each section lists the changes of that version: what people can see, and bug fixes, performance and stability improvements (internal ones included), in Chinese and then in English. Write the section for a version in `CHANGELOG.md` before releasing it: the `Release` workflow uses that section as the GitHub Release notes and fails when there is no `## <version>` section. A release candidate (RC) gets a section too, titled with its version (`## 2026.11.27-rc.1`); when its changes ship in a stable version, merge those RC sections into the stable one. See [CI and releases](docs/operations/20261101-ci_release.md#release) for the format and the release steps.
 
+## 2026.11.27.4-rc.3
+
+- 修复：大任务的任务页一进去就卡死（2026.11.27.4-rc.2 引入）。rc.2 为了滚动不跳，把 400 行以内的对话整段建好，一个负责人会话长到 452 行的任务打开要 1 秒、每次更新 100 多毫秒。现在只整段建好最新的 60 行；同一个任务打开约 0.24 秒、每次更新约 20 毫秒。
+- 修复：滚动对话时，每一帧都把整段对话重新算一遍：跟随底部的状态里记着「下面还有多少」，它每帧都变。现在只记「到没到底」。
+- 修复：在输入框里打字，每按一个键整段对话都重算一遍。输入框现在是独立的一块，打字只重画它自己。
+- 每个会话的内容每次更新只从全部事件里挑一遍，不再每次画面刷新都把一万多个事件过一遍。
+- 右栏「文件」页新增「文档」：Agent 写过或提到、还没被交付列出的 Markdown，最近提到的在前。交付之前，负责人正在写的最终报告在这里（rc.2 去掉工具栏的「文档」菜单后它没地方看）。
+- 修复：找文档时，「南山铝业/FINAL_REPORT.md」这种中文目录下的路径被拆坏，只剩 `FINAL_REPORT.md`，指到工作目录里以前留下的同名旧文件；`cd 某目录 && …` 里的文件名也没按那个目录算。
+
+- 内部：`LESSONS.md` 记下了大任务页面还慢的服务端原因（视图一次给全部会话、用量每次从头重算、收件箱频繁重读）和接下来的计划。
+
+- Fixed: opening a big run's page froze (introduced in 2026.11.27.4-rc.2). To keep scrolling from jumping, rc.2 built conversations of up to 400 rows whole; a run whose lead session had grown to 452 rows took a second to open and over 100 ms each update. Only the newest 60 rows are built whole now: the same run opens in about 0.24 s and updates in about 20 ms.
+- Fixed: scrolling a conversation worked the whole conversation out again on every frame: the state that follows the end kept how far the content went on below, which changes every frame. It now keeps only whether the end is reached.
+- Fixed: every key typed in the composer worked the whole conversation out again. The composer is its own part now and only it redraws.
+- Each session's events are picked out of the run once per update, not on every redraw over more than ten thousand events.
+- The side panel's Files page has Documents: Markdown files the agents wrote or named and no delivery lists yet, newest mention first. Before a delivery the lead's final report in progress is there (with rc.2's Documents menu gone it could not be found).
+- Fixed: finding documents broke a path under a Chinese folder name, such as 「南山铝业/FINAL_REPORT.md」, down to `FINAL_REPORT.md`, which then pointed to an older file of that name in the work folder; names in `cd folder && …` were not read from that folder.
+
+- Internal: `LESSONS.md` lists why a big run's page is still slow on the server side (the view carries every session, usage is worked out from the start every time, the inbox is read again often) and what comes next.
+
 ## 2026.11.27.4-rc.2
 
 - 任务页按试用意见再改一轮（Mac 应用）：
