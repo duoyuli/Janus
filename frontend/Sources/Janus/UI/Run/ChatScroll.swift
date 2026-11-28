@@ -120,15 +120,15 @@ struct ChatScroll: View {
 
     /// The live preview's row, always last.
     static let liveId = Int.min / 2
-    /// How many of the newest lines are always built (`body`): a whole conversation of a usual
-    /// size, so every row's height is known. A lazy list only estimates the rows it has not built,
-    /// and a conversation's rows run from one line to a long result card: in a big run the estimate
-    /// was off by tens of thousands of points, the content's height changed on every frame of a
-    /// scroll (the view jumped and flickered), a fast scroll landed where nothing was built yet (a
-    /// blank screen), and a frame of it took 150 ms. Built, a frame takes about 25 ms and the
-    /// content keeps its height; opening such a run takes a few hundred milliseconds longer, once.
-    /// Only a conversation longer than this keeps its oldest rows lazy.
-    static let tail = 400
+    /// How many of the newest lines are always built (`body`): their heights are known, so the
+    /// end is where it is and scrolling near it keeps its place; older rows are lazy. A lazy list
+    /// only estimates the rows it has not built, and a conversation's rows run from one line to a
+    /// long result card, so far back the estimate is off and the view can move while scrolling.
+    /// Building every row cost more than that: a lead's session of 452 rows (193 groups of tool
+    /// calls) took a second to open and over 100 ms each update with 400 built; with 60, 0.26 s
+    /// and about 20 ms. Fewer than a screen of them, macOS 15 measured the rows in view after it
+    /// last reported the content's size, and the view stopped a screen short of the end.
+    static let tail = 60
 
     /// One line of the list: a conversation row at its place, or the live preview after them all.
     struct Line: Identifiable {
