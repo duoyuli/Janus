@@ -4,6 +4,26 @@ Janus 的版本按日期命名，新版本写在最上面，每节列出这一�
 
 Janus versions are named by date, newest first. Each section lists the changes of that version: what people can see, and bug fixes, performance and stability improvements (internal ones included), in Chinese and then in English. Write the section for a version in `CHANGELOG.md` before releasing it: the `Release` workflow uses that section as the GitHub Release notes and fails when there is no `## <version>` section. A release candidate (RC) gets a section too, titled with its version (`## 2026.11.27-rc.1`); when its changes ship in a stable version, merge those RC sections into the stable one. See [CI and releases](docs/operations/20261101-ci_release.md#release) for the format and the release steps.
 
+## 2026.11.27.4-rc.4
+
+- 大任务的页面更快（按一个 1.3 万事件的真实任务量过）：
+  - 应用每次更新只向服务端要屏幕上那个会话：群聊时只要负责人的，看某个子任务的工作记录时只要那个子任务的。一次读取从 6.1 MB 降到 2.2 MB，服务端从约 34 毫秒降到约 10 毫秒。
+  - 用量不再每次从第一条事件重算：服务端随事件更新用量账本，一次读取从十几毫秒（另加读出一万多条事件）降到约 0.02 毫秒。
+  - 视图、用量和收件箱的计算放到单独的线程上，每个任务各用一把锁，一个大任务算视图时不再挡住别的请求。
+  - Agent 正在写的长回复，每帧只重新解析正在写的那一段；消息里的行内格式解析一次就记住。
+- 修复：在「工作台」和「审计与回放」之间切换会卡一下，回来时群聊的位置也丢了。现在群聊在切到审计时留着，回来就在原处；审计页一次列最新的 300 条事件，更早的点「显示更早的」再列。
+
+- 内部：视图新增 `session` 参数，不带时和原来一样（Web 客户端）。
+
+- Big runs' pages are faster (measured on a real run of 13,000 events):
+  - Each update asks the server only for the session on screen: the lead's in the group, a subtask's when its work log is open. A read went from 6.1 MB to 2.2 MB, and the server's work from about 34 ms to about 10 ms.
+  - Usage is no longer worked out from the first event every time: the server keeps the ledger up to date with the events, and a read went from over ten milliseconds (plus reading more than ten thousand events) to about 0.02 ms.
+  - The view, usage and inbox are worked out on threads of their own, with a lock per run, so a big run's view no longer holds up other requests.
+  - A long reply an agent is writing re-parses only the paragraph being written on each frame; the inline marks of messages are parsed once and kept.
+- Fixed: switching between Workbench and Audit & Replay stuttered, and the group lost its place. The group now stays while the audit shows and is where it was on return; the audit lists the newest 300 events, earlier ones under "Show earlier".
+
+- Internal: the view takes a `session` parameter; without it, it is as before (the web client).
+
 ## 2026.11.27.4-rc.3
 
 - 修复：大任务的任务页一进去就卡死（2026.11.27.4-rc.2 引入）。rc.2 为了滚动不跳，把 400 行以内的对话整段建好，一个负责人会话长到 452 行的任务打开要 1 秒、每次更新 100 多毫秒。现在只整段建好最新的 60 行；同一个任务打开约 0.24 秒、每次更新约 20 毫秒。
