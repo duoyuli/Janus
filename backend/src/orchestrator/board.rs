@@ -285,8 +285,9 @@ impl App {
     /// read the log gives an empty ledger, never an error, so nothing a person or the lead does
     /// depends on usage being available.
     pub(super) fn usage(&self, run: &Run) -> crate::usage::Ledger {
-        match self.db.events(&run.id, 0) {
-            Ok(events) => crate::usage::ledger(&events),
+        match self.usage_ledger(&run.id, None) {
+            Ok(Some(ledger)) => ledger,
+            Ok(None) => crate::usage::ledger(&[]),
             Err(err) => {
                 crate::config::log(format!("janus: usage of {} unavailable: {err:#}", run.id));
                 crate::usage::ledger(&[])

@@ -1099,6 +1099,8 @@ pub struct Fold {
     consolidated: Option<Value>,
     /// The events the group's posts are made from.
     feed: feed::FeedFold,
+    /// The usage ledger, kept up to date with the events (`/usage`).
+    pub usage: crate::usage::Running,
 }
 
 /// One file change an event carries (a tool call's edit, the edit an approval asks about), as it
@@ -1115,6 +1117,7 @@ pub struct DiffView {
 
 impl Fold {
     pub fn apply(&mut self, e: &Event) {
+        self.usage.apply(e);
         self.state.apply(e);
         self.board.apply(&self.state, e);
         self.stamps.insert(e.seq, (e.ts, e.actor.clone()));

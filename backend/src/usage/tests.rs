@@ -620,3 +620,41 @@ fn a_crashed_turn_is_counted_from_its_records() {
     let a = &l.attempts[0];
     assert_eq!((a.state, a.tokens.total, a.completeness), (AttemptState::Failed, Some(650), Completeness::Complete));
 }
+
+/// The ledger kept event by event is the ledger of the whole log: for every shared case, at every
+/// prefix. A session whose first own record comes after its prompt responses makes the running
+/// ledger stale (those responses must not count), and the one made again from the log agrees.
+#[test]
+fn the_running_ledger_is_the_ledger_of_the_whole_log() {
+    let cases: Value = serde_json::from_str(include_str!("../../testdata/usage_cases.json")).unwrap();
+    let mut stale_seen = false;
+    for case in cases.as_array().unwrap() {
+        let name = case["name"].as_str().unwrap();
+        let events: Vec<Event> =
+            case["events"].as_array().unwrap().iter().map(|v| event_from_json("case", v)).collect();
+        let mut running = Running::default();
+        for n in 0..events.len() {
+            running.apply(&events[n]);
+            let prefix = &events[..=n];
+            let got = running.ledger().unwrap_or_else(|| {
+                stale_seen = true;
+                running = Running::of(prefix);
+                running.ledger().unwrap()
+            });
+            assert_eq!(
+                serde_json::to_value(&got).unwrap(),
+                serde_json::to_value(ledger(prefix)).unwrap(),
+                "{name}: after event {}",
+                events[n].seq
+            );
+        }
+        // An event already counted (read again after a rebuild) counts once.
+        running.apply(events.last().unwrap());
+        assert_eq!(
+            serde_json::to_value(running.ledger().unwrap()).unwrap(),
+            serde_json::to_value(ledger(&events)).unwrap(),
+            "{name}"
+        );
+    }
+    assert!(stale_seen, "some case has a session whose records come after it counted responses");
+}

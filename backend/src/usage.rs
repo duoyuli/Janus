@@ -264,7 +264,7 @@ impl Cost {
     }
 }
 
-#[derive(Hash, PartialEq, Eq)]
+#[derive(Clone, Hash, PartialEq, Eq)]
 enum CostSession {
     Native(String),
     Attempt(Option<String>, Option<i64>),
@@ -288,7 +288,7 @@ fn rise<T: Copy + Default + PartialOrd + std::ops::Sub<Output = T>>(previous: &m
 /// into increments before assigning them to tasks: an increment counts for the task, attempt and
 /// time of the reading that shows it. The running scheduler and historical bills consume the same
 /// ordered events.
-#[derive(Default)]
+#[derive(Clone, Default)]
 pub(crate) struct SessionReadings {
     current: HashMap<(String, Option<String>, Option<i64>), String>,
     previous: HashMap<(String, CostSession, String), f64>,
@@ -611,6 +611,7 @@ impl Scope {
 }
 
 /// A wait for a person or the lead, with the task and member it held up.
+#[derive(Clone)]
 struct Wait {
     ms: i64,
     task: Option<String>,
@@ -729,20 +730,58 @@ impl Ledger {
 
 /// The ledger of a slice of the event log. The same events always give the same numbers.
 pub fn ledger(events: &[Event]) -> Ledger {
-    let mut scan = Scan::default();
-    // A session with records counts them alone, whether its prompt responses come before or after.
-    scan.costs.recorded = events
-        .iter()
-        .filter(|e| e.kind() == EventKind::SessionUsage)
-        .filter_map(|e| {
-            let d = e.data.as_ref().filter(|d| d["source"] == RECORDS_SOURCE)?;
-            Some((session_actor(e).to_owned(), d["session"].as_str()?.to_owned()))
-        })
-        .collect();
-    for event in events {
-        scan.event(event);
+    Running::of(events).scan.finish()
+}
+
+/// The native session (actor, session id) whose own records `e` reads, if it is such a reading.
+fn recorded_session(e: &Event) -> Option<(String, String)> {
+    if e.kind() != EventKind::SessionUsage {
+        return None;
     }
-    scan.finish()
+    let d = e.data.as_ref().filter(|d| d["source"] == RECORDS_SOURCE)?;
+    Some((session_actor(e).to_owned(), d["session"].as_str()?.to_owned()))
+}
+
+/// A run's ledger kept up to date as its events come (one per run in the view cache), so a read
+/// of the usage does not go over the whole log again. A session with records counts them alone,
+/// its prompt responses before them too: the first record of a session the pass did not know
+/// leaves it `stale`, to be made again from the whole log (`of`), once per such session.
+#[derive(Clone, Default)]
+pub struct Running {
+    scan: Scan,
+    /// The newest event counted.
+    seq: i64,
+    stale: bool,
+}
+
+impl Running {
+    /// The ledger of `events`, from the start.
+    pub fn of(events: &[Event]) -> Running {
+        let mut scan = Scan::default();
+        scan.costs.recorded = events.iter().filter_map(recorded_session).collect();
+        for e in events {
+            scan.event(e);
+        }
+        Running { scan, seq: events.last().map_or(0, |e| e.seq), stale: false }
+    }
+
+    /// Counts `e` when it is newer than what was counted.
+    pub fn apply(&mut self, e: &Event) {
+        if self.stale || e.seq <= self.seq {
+            return;
+        }
+        if recorded_session(e).is_some_and(|s| !self.scan.costs.recorded.contains(&s)) {
+            self.stale = true;
+            return;
+        }
+        self.scan.event(e);
+        self.seq = e.seq;
+    }
+
+    /// The ledger so far; `None` when it must be made again from the whole log.
+    pub fn ledger(&self) -> Option<Ledger> {
+        (!self.stale).then(|| self.scan.clone().finish())
+    }
 }
 
 /// A range's tokens in words: the number with its completeness, or 「未上报」.
@@ -884,7 +923,7 @@ fn session_actor(e: &Event) -> &str {
 }
 
 /// A session while it is being collected.
-#[derive(Default)]
+#[derive(Clone, Default)]
 struct SessionBuild {
     sid: Option<String>,
     actor: String,
@@ -901,6 +940,7 @@ struct SessionBuild {
 }
 
 /// An attempt while it is being collected.
+#[derive(Clone)]
 struct AttemptBuild {
     task: String,
     n: i64,
@@ -917,7 +957,7 @@ struct AttemptBuild {
 }
 
 /// One pass over the events.
-#[derive(Default)]
+#[derive(Clone, Default)]
 struct Scan {
     created_ms: Option<i64>,
     last_ms: Option<i64>,
