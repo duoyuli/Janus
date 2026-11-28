@@ -1384,7 +1384,10 @@ impl Consolidated {
 /// The folds of the runs someone asked about, each kept at the newest event it has seen, so the
 /// next ask reads only the events after it.
 #[derive(Default)]
-pub struct Views(std::sync::Mutex<HashMap<String, Fold>>);
+/// Each run's fold behind a lock of its own: the map's lock is held only to find it, so one run's
+/// view being worked out (a big run takes tens of milliseconds) does not hold up another's or the
+/// inbox.
+pub struct Views(std::sync::Mutex<HashMap<String, std::sync::Arc<std::sync::Mutex<Fold>>>>);
 
 impl Views {
     /// `with` over run `id`'s fold, brought up to its newest stored event by `read` (the events
@@ -1395,12 +1398,22 @@ impl Views {
         read: impl FnOnce(i64) -> anyhow::Result<Vec<Event>>,
         with: impl FnOnce(&Fold) -> R,
     ) -> anyhow::Result<R> {
-        let mut views = self.0.lock().unwrap();
-        let f = views.entry(id.to_string()).or_default();
+        self.current_mut(id, read, |f| with(f))
+    }
+
+    /// As `current`, able to change what the fold keeps (a ledger made again from the log).
+    pub fn current_mut<R>(
+        &self,
+        id: &str,
+        read: impl FnOnce(i64) -> anyhow::Result<Vec<Event>>,
+        with: impl FnOnce(&mut Fold) -> R,
+    ) -> anyhow::Result<R> {
+        let fold = self.0.lock().unwrap().entry(id.to_string()).or_default().clone();
+        let mut f = fold.lock().unwrap();
         for e in read(f.seq())? {
             f.apply(&e);
         }
-        Ok(with(f))
+        Ok(with(&mut f))
     }
 
     /// Forget the runs `keep` does not name: nobody asks about them any more.

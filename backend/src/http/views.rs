@@ -83,7 +83,7 @@ pub(super) struct InboxQuery {
 // @project-doc docs/interfaces/20261031-http_api.md#inbox
 pub(super) async fn inbox(State(app): State<Arc<App>>, Query(q): Query<InboxQuery>) -> ApiResult {
     let lang = lang_of(&app, q.lang.as_deref())?;
-    reply(json!(app.inbox(lang, crate::util::now_ms())?))
+    reply(super::blocking(move || Ok(json!(app.inbox(lang, crate::util::now_ms())?))).await?)
 }
 
 #[derive(Deserialize)]
