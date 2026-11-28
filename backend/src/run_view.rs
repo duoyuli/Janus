@@ -35,7 +35,7 @@ mod words;
 use crate::db::Event;
 use crate::events::EventKind;
 use crate::lang::Lang;
-use crate::status::{AgentPhase, RunKind, RunStatus};
+use crate::status::{AgentPhase, RunKind, RunStatus, StatusNote};
 use crate::wire::wire_enum;
 use serde::Serialize;
 use serde_json::{Value, json};
@@ -320,10 +320,27 @@ impl TaskView {
 pub struct AgentView {
     pub phase: AgentPhase,
     pub note: String,
+    /// What Janus said of it in its latest status (`data.note`) and the seat count with it, so
+    /// the member line reads in the reader's language; none once something else is noted.
+    #[serde(skip)]
+    pub said: Option<(StatusNote, u64)>,
     pub progress: Option<f64>,
     /// The time of its newest event.
     pub beat: i64,
     pub session: Option<String>,
+}
+
+impl AgentView {
+    /// What it is doing now, as an event put it.
+    fn say(&mut self, text: String) {
+        self.note = text;
+        self.said = None;
+    }
+
+    /// Its note in `lang`: Janus's own words in the reader's language, an agent's as it wrote them.
+    pub fn note_in(&self, lang: Lang) -> String {
+        self.said.map_or_else(|| self.note.clone(), |(n, seats)| n.text(lang, seats))
+    }
 }
 
 /// A message sent to a session, followed from being sent to its delivery.
@@ -549,7 +566,7 @@ impl RunState {
                     self.run.status = Some(RunStatus::Running);
                 }
             }
-            EventKind::GoalStatus => self.agent("lead").note = e.text.clone(),
+            EventKind::GoalStatus => self.agent("lead").say(e.text.clone()),
             EventKind::DecisionWithdrawn => {
                 self.drop_key(&text(&d["key"]));
                 if let Some(t) = t.as_deref().and_then(|id| self.task_mut(id))
@@ -651,7 +668,7 @@ impl RunState {
                     let a = self.agent(&agent);
                     a.session = session;
                     a.phase = AgentPhase::Thinking;
-                    a.note.clear();
+                    a.say(String::new());
                     a.progress = Some(5.0);
                 }
             }
@@ -659,7 +676,8 @@ impl RunState {
                 let single = self.run.kind.single_session();
                 let a = self.agent(&e.actor);
                 a.phase = AgentPhase::parse(&text(&d["phase"])).unwrap_or_default();
-                a.note = e.text.clone();
+                a.say(e.text.clone());
+                a.said = StatusNote::parse(&text(&d["note"])).map(|n| (n, d["seats"].as_u64().unwrap_or(0)));
                 a.progress = d["progress"].as_f64();
                 if !d["session"].is_null() {
                     a.session = d["session"].as_str().map(str::to_owned);
@@ -710,14 +728,14 @@ impl RunState {
             EventKind::ToolStarted => {
                 let a = self.agent(&e.actor);
                 a.phase = if d["tool"] == "janus.wait" { AgentPhase::WaitingForAgent } else { AgentPhase::RunningTool };
-                a.note = e.text.clone();
+                a.say(e.text.clone());
             }
             EventKind::ToolCompleted => {
                 if ["janus.wait", "janus.reply", "janus.orchestrate"].contains(&text(&d["tool"]).as_str()) {
                     let lead = e.actor == "lead";
                     let a = self.agent(&e.actor);
                     a.phase = if lead { AgentPhase::Coordinating } else { AgentPhase::Thinking };
-                    a.note = e.text.clone();
+                    a.say(e.text.clone());
                 }
             }
             EventKind::ControlTaken | EventKind::SessionInterrupted => {
@@ -797,7 +815,7 @@ impl RunState {
                     });
                     let a = self.agent(&e.actor);
                     a.phase = AgentPhase::WaitingForInput;
-                    a.note = e.text.clone();
+                    a.say(e.text.clone());
                 }
             }
             // A collaborator's question passed on to the person, or a decision the lead hands over
@@ -853,7 +871,7 @@ impl RunState {
                 });
                 let a = self.agent(&e.actor);
                 a.phase = if approval { AgentPhase::WaitingApproval } else { AgentPhase::WaitingForInput };
-                a.note = e.text.clone();
+                a.say(e.text.clone());
             }
             EventKind::InputAnswered => {
                 let key = text(&d["key"]);
@@ -919,7 +937,7 @@ impl RunState {
                 }
                 let a = self.agent("lead");
                 a.phase = AgentPhase::Idle;
-                a.note = e.text.clone();
+                a.say(e.text.clone());
             }
             EventKind::RunRecovered => {
                 self.run.status = RunStatus::parse(&text(&d["phase"]));
@@ -964,7 +982,7 @@ impl RunState {
                     let agent = x.agent.clone();
                     let a = self.agent(&agent);
                     a.phase = AgentPhase::Error;
-                    a.note = text(&d["error"]);
+                    a.say(text(&d["error"]));
                     a.progress = None;
                 }
             }
@@ -1032,7 +1050,7 @@ impl RunState {
                     let agent = x.agent.clone();
                     let a = self.agent(&agent);
                     a.phase = if agent == "lead" { AgentPhase::Coordinating } else { AgentPhase::Idle };
-                    a.note.clear();
+                    a.say(String::new());
                     a.progress = None;
                 }
             }
@@ -1049,7 +1067,7 @@ impl RunState {
                 self.run.status = Some(RunStatus::Delivered);
                 let a = self.agent("lead");
                 a.phase = AgentPhase::Idle;
-                a.note.clear();
+                a.say(String::new());
                 self.lead_turn = SessionTurn { person: false, idle: true };
                 self.drop_session(SessionTarget::Agent("lead".into()));
             }

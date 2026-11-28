@@ -55,3 +55,21 @@ fn each_member_says_what_it_is_on_and_how_its_work_went() {
     assert_eq!(r[1].stats.as_deref(), Some("本次 0/1 首次通过 · 验证没通过 1"));
     assert_eq!(r[2].line, "下一步 T2 · 等待 调度");
 }
+
+/// The lead's line says what Janus noted of it in the reader's language, until something else is
+/// noted.
+#[test]
+fn the_leads_line_reads_janus_notes_in_the_readers_language() {
+    let mut log = goal_run();
+    log.add(
+        ev("agent.status")
+            .actor("lead")
+            .text("开始推进目标")
+            .data(json!({ "phase": "thinking", "note": "goal_started" })),
+    );
+    let lead = |log: &Log, l: Lang| log.view_in(l, true, &team()).members[0].line.clone();
+    assert_eq!(lead(&log, Lang::Zh), "开始推进目标");
+    assert_eq!(lead(&log, Lang::En), "Working on the goal");
+    log.add(ev("goal.status").actor("lead").text("在看测试结果"));
+    assert_eq!(lead(&log, Lang::En), "在看测试结果", "the lead's own words replace Janus's note");
+}

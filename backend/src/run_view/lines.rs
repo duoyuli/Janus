@@ -11,7 +11,7 @@ use super::{RunState, goal_title, image_paths, list, short, text, texts, truthy,
 use crate::db::Event;
 use crate::events::EventKind;
 use crate::lang::{Lang, tr};
-use crate::status::RunKind;
+use crate::status::{RunKind, StatusNote};
 use crate::text::{date_time, duration};
 use serde::Serialize;
 use serde_json::Value;
@@ -348,9 +348,27 @@ fn line(c: &Ctx<'_>, e: &Event, woke: Option<i64>) -> Option<Line> {
             }
         },
         EventKind::AgentMessage | EventKind::AgentThought => None,
+        // A session option switched, written from its data in the reader's language.
         EventKind::SessionControl => {
             let failed = truthy(&d["failed"]);
-            note(format!("{} {}", if failed { "⚠" } else { "↺" }, e.text), failed.then_some(Tone::Amber))
+            let id = text(&d["id"]);
+            let value = d["value"].as_str().map_or_else(|| d["value"].to_string(), str::to_owned);
+            let said = if failed {
+                let why = text(&d["error"]);
+                // Written before the reason was kept apart: as it was written.
+                if why.is_empty() {
+                    e.text.clone()
+                } else {
+                    tr!(l, "切换 {id} 没有成功：{why}", "Couldn't switch {id}: {why}")
+                }
+            } else if d["by"] != "user" {
+                tr!(l, "模式切换为 {value}", "Mode switched to {value}")
+            } else if d["via"] == "mode" {
+                tr!(l, "你把模式切换为 {value}", "You switched the mode to {value}")
+            } else {
+                tr!(l, "你把 {id} 切换为 {value}", "You set {id} to {value}")
+            };
+            note(format!("{} {said}", if failed { "⚠" } else { "↺" }), failed.then_some(Tone::Amber))
         }
         EventKind::SessionPrompt => {
             let via = if text(&d["via"]) == "developer" {
@@ -607,7 +625,12 @@ fn line(c: &Ctx<'_>, e: &Event, woke: Option<i64>) -> Option<Line> {
                 }),
             })
         }
-        EventKind::AgentStatus => note(format!("◌ {}", e.text), Some(Tone::Amber)),
+        // What Janus said in the reader's language; an agent's own words as it wrote them.
+        EventKind::AgentStatus => {
+            let said = StatusNote::parse(&text(&d["note"]))
+                .map_or_else(|| e.text.clone(), |n| n.text(l, d["seats"].as_u64().unwrap_or(0)));
+            note(format!("◌ {said}"), Some(Tone::Amber))
+        }
         // A Loop's wake: when it started and why, then when it ended and when the next one is.
         EventKind::LoopWoke => {
             let n = d["n"].as_i64().unwrap_or(0);
@@ -652,7 +675,13 @@ fn line(c: &Ctx<'_>, e: &Event, woke: Option<i64>) -> Option<Line> {
                 None,
             )
         }
-        EventKind::LoopFailed => note(format!("⚠ {} · {}", when(e.ts), e.text), Some(Tone::Amber)),
+        EventKind::LoopFailed => {
+            let why = text(&d["error"]);
+            note(
+                format!("⚠ {} · {}", when(e.ts), tr!(l, "值班没能开工：{why}", "The Loop couldn't start: {why}")),
+                Some(Tone::Amber),
+            )
+        }
         // A request still waiting is answered with its card; once answered it is one line.
         EventKind::ApprovalRequested | EventKind::InputRequested => {
             let key = text(&d["key"]);

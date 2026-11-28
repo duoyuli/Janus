@@ -20,7 +20,7 @@ use crate::events::EventKind;
 use crate::evidence::{Check, Summary, TaskAcceptance, Verdict, Verification, effective_verdict};
 use crate::run_ops::{self, OpFacts, RunOp};
 use crate::seats::Asker;
-use crate::status::{AgentPhase, AttemptStatus, CommandState, RunKind, RunOrigin, RunStatus, TaskStatus};
+use crate::status::{AgentPhase, AttemptStatus, CommandState, RunKind, RunOrigin, RunStatus, StatusNote, TaskStatus};
 use crate::text::{clip, first_line, short_sha, span};
 use crate::traces::Overlap;
 use crate::util::now_ms;

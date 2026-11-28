@@ -436,7 +436,8 @@ impl BoardFold {
                 self.loop_notice = Some((e.seq, e.ts, OpenKind::LoopTouched, e.text.clone(), texts(&d["files"])))
             }
             EventKind::LoopFailed => {
-                self.loop_notice = Some((e.seq, e.ts, OpenKind::LoopFailed, e.text.clone(), vec![]))
+                // Why, as the system said it; the entry's title says what happened in the reader's language.
+                self.loop_notice = Some((e.seq, e.ts, OpenKind::LoopFailed, text(&d["error"]), vec![]))
             }
             EventKind::TaskConflict => {
                 if e.task.is_some() {

@@ -794,12 +794,13 @@ impl App {
     ) {
         if let Err(err) = self.set_control(run, conn, sid, &control, ctx).await {
             let id = &control.id;
+            let why = clip(&format!("{err:#}"), 120);
             self.show(
                 run,
                 (
                     EventKind::SessionControl,
-                    format!("切换 {id} 没有成功：{}", clip(&format!("{err:#}"), 120)),
-                    json!({ "id": id, "failed": true }),
+                    format!("切换 {id} 没有成功：{why}"),
+                    json!({ "id": id, "failed": true, "error": why }),
                 ),
                 ctx,
             );
