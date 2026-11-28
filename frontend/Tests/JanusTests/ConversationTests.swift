@@ -144,3 +144,24 @@ private func kinds(_ rows: [Conversation.Row]) -> [String] {
     let none = RunModel.Who(id: "janus", name: "Janus", initials: "JN", color: "#8a94a6", runtime: "", model: "", lead: false, m: .null)
     #expect(none.duty.isEmpty && none.setup.isEmpty)
 }
+
+/// A reply being written splits at its last blank line outside a code block: the paragraphs it
+/// finished, parsed once, and the one it is writing.
+@Test func aStreamingReplySplitsWhereItsFinishedParagraphsEnd() {
+    #expect(StreamingMarkdown.split("第一段。\n\n第二段写到一半") == ("第一段。", "第二段写到一半"))
+    #expect(StreamingMarkdown.split("只有一段") == ("", "只有一段"))
+    // A blank line inside a code block still being written is not a paragraph's end.
+    let text = "看这段：\n\n```python\nx = 1\n\ny = 2"
+    #expect(StreamingMarkdown.split(text) == ("看这段：", "```python\nx = 1\n\ny = 2"))
+    #expect(StreamingMarkdown.split(text + "\n```\n\n后面") == ("看这段：\n\n```python\nx = 1\n\ny = 2\n```", "后面"))
+}
+
+/// The view is read for the one session on screen: the group's (the lead's) on the workbench and
+/// the audit, a collaborator's opened where the group is, a task's or an agent's page.
+@Test func theViewIsReadForTheSessionOnScreen() {
+    #expect(RunModel.shown(page: .board, focus: nil) == .agent("lead"))
+    #expect(RunModel.shown(page: .audit, focus: nil) == .agent("lead"))
+    #expect(RunModel.shown(page: .board, focus: "T2") == .task("T2"))
+    #expect(RunModel.shown(page: .task("T1"), focus: "T2") == .task("T1"))
+    #expect(RunModel.shown(page: .agent("m1"), focus: nil) == .agent("m1"))
+}
