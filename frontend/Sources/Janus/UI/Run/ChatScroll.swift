@@ -252,8 +252,11 @@ struct ChatFollow: Equatable {
     var seen = 0
     /// The last measurement found the end in view.
     var atEnd = true
-    /// How far the content went on below the view at the last measurement.
-    var below: CGFloat = 0
+    /// The last measurement found the very end in view, not only within the slack. Kept as a
+    /// yes or no, not as the distance: the view's state changes only when this does, and the
+    /// distance changes on every frame of a scroll, which had the whole conversation built again
+    /// on each one.
+    private(set) var landed = true
     /// How close to the bottom still counts as being there.
     static let slack: CGFloat = 32
     /// Giving up takes both this many scrolls and `landingTime`: a busy Mac measures a tall row
@@ -269,7 +272,7 @@ struct ChatFollow: Equatable {
         let atEnd = below <= Self.slack
         let new = last != seen
         self.atEnd = atEnd
-        self.below = below
+        self.landed = below <= 1
         seen = last
         if person {
             following = atEnd
@@ -288,9 +291,6 @@ struct ChatFollow: Equatable {
         if landed { landing = 0; landingSince = nil; return false }
         return land(now: now)
     }
-
-    /// At the very end, not only within the slack.
-    var landed: Bool { below <= 1 }
 
     /// Still short of the end a moment after the last scroll, with nothing moved since (a scroll
     /// that stopped short reports no further change): true to scroll again.

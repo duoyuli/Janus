@@ -101,6 +101,19 @@ import Testing
 
 /// A conversation follows new items only while its end is in view: only the person's own scrolling
 /// lets go of the end. Scrolled up, they keep their place and what arrived is noted for the way back.
+/// Scrolling in the middle of a conversation changes how far the content runs on below the view
+/// on every frame, and nothing else: the follow state stays equal, so the conversation is not
+/// built again for each frame.
+@Test func scrollingMidwayLeavesTheFollowStateAlone() {
+    var f = ChatFollow()
+    _ = f.measured(below: 800, last: 10, person: true)
+    let before = f
+    for below in stride(from: 790, to: 200, by: -37) { _ = f.measured(below: CGFloat(below), last: 10, person: true) }
+    #expect(f == before && !f.following && !f.landed)
+    _ = f.measured(below: 0, last: 10, person: true)
+    #expect(f != before && f.following && f.landed, "reaching the end is a change")
+}
+
 @Test func aConversationFollowsOnlyFromTheBottom() {
     var f = ChatFollow()
     // Opening with the end out of view: the view goes there.

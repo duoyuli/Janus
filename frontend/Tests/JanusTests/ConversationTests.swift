@@ -80,14 +80,15 @@ private func kinds(_ rows: [Conversation.Row]) -> [String] {
 }
 
 /// What sits beside a conversation reads back as served.
-@Test func whatSitsBesideAConversationReadsBack() {
+@Test func whatSitsBesideAConversationReadsBack() throws {
     let j: JSON = ["events": [1, 5], "composer": "managed", "open": true, "busy": true,
                    "plan": [["content": "读", "status": "completed"]],
                    "controls": [["id": "mode", "name": "模式", "via": "mode", "current": "full", "label": "模式：full", "options": [["value": "ask", "name": "ask"], ["value": "full", "name": "full"]]]],
                    "usage": ["percent": 25, "meter": "25%", "labels": "本会话 上下文 25%", "help": "h"],
                    "git": "Git 仓库 /a", "notes": ["1": ["note": " · 接上原会话", "git": "Git 仓库 /a"]],
                    "pending": [["id": "m1", "text": "先别改", "delivery": "queued", "label": "排队"]], "requests": ["a-1"], "rows": served]
-    let s = SessionInfo(j, events: events)
+    // Picked out of the run's events in one pass, as the state does for every session.
+    let s = try #require(RunState.infos(["agent:lead": j], events: events)["agent:lead"])
     #expect(s.evs.map(\.seq) == [1, 5] && s.busy && s.composer == .managed)
     #expect(s.plan.map(\.content) == ["读"] && s.controls[0].label == "模式：full" && s.controls[0].options.count == 2)
     #expect(s.usage?.meter == "25%" && s.git == "Git 仓库 /a" && s.notes[1]?.note == " · 接上原会话")

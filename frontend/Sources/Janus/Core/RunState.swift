@@ -390,7 +390,11 @@ struct RunState {
     /// The newest event the server folded in.
     var seq = 0
     /// The events shown with it, the run's log up to the shown position (the app's own copy).
-    var events: [Event] = []
+    var events: [Event] = [] {
+        didSet { infos = Self.infos(sessions, events: events) }
+    }
+    /// Each session's view (`session(_:)`), from `sessions` and `events`.
+    private(set) var infos: [String: SessionInfo] = [:]
 
     init() {}
 
@@ -428,6 +432,8 @@ struct RunState {
         feed = Feed(j["feed"])
         seq = j["seq"].int ?? 0
         self.events = events
+        // An initializer sets `events` without its observer.
+        infos = Self.infos(sessions, events: events)
     }
 
     var orderedTasks: [TaskState] { order.compactMap { tasks[$0] } }
