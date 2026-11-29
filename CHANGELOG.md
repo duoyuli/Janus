@@ -4,6 +4,34 @@ Janus 的版本按日期命名，新版本写在最上面，每节列出这一�
 
 Janus versions are named by date, newest first. Each section lists the changes of that version: what people can see, and bug fixes, performance and stability improvements (internal ones included), in Chinese and then in English. Write the section for a version in `CHANGELOG.md` before releasing it: the `Release` workflow uses that section as the GitHub Release notes and fails when there is no `## <version>` section. A release candidate (RC) gets a section too, titled with its version (`## 2026.11.27-rc.1`); when its changes ship in a stable version, merge those RC sections into the stable one. See [CI and releases](docs/operations/20261101-ci_release.md#release) for the format and the release steps.
 
+## 2026.11.28.1
+
+- 合并回你的分支时卡住，交给负责人处理，不再弹一句话让你自己收拾：
+  - 冲突、做到一半的 Git 操作、分支被回退或强推、你没提交的改动和任务冲突、同名的没纳入版本的文件，都交给负责人在任务的副本里处理；该你决定的（保留哪边、要不要把你的改动并进结果），它在对话里问你。
+  - 不再「只交一次」：负责人每一轮结束都再试一次合并，直到合进去；只有它这一轮之后情况完全没变，才停下请你在对话里说怎么做。你回一句「提交好了」，它那一轮结束就自动再合，不用再点验收。
+  - 原分支被删、或者任务从 detached HEAD 开始时，结果放到新分支 `janus/<任务>`，不动你的 HEAD。
+- 你没提交的改动不再挡住合并：和任务的改动不冲突时，Janus 先在内存里试算，确认干净后暂存、快进、再放回，你的改动仍是未提交的，暂存过的还是暂存状态；内容和结果一样的没纳入版本的文件也不再挡路。暂存期间改动一直登记在 `git stash list` 里，名字是「Janus：合并 … 前暂存的改动」，服务中途退出也找得回。
+- 新建任务时，工作目录里有没提交的改动会问你：带上这些改动（默认）、不带（从最近的提交开始），或取消。带上时改动复制进任务的副本，你的目录不动；交付时同样的改动自然合在一起。Mac 和网页都有。
+- 任务页右栏最上面写着代码从哪里来、结果到哪里去：「从分支 main 的 c91e8681 切出」「交付时合并回 main」或「结果已合并到 main（…）」；右边的「…」菜单可以改成放到任务自己的新分支，或改回来，从下一次合并起生效，负责人会收到一句说明，推送也跟着改。网页的「团队与权限」页同样可以看和改。
+- 改目标时直接打断负责人正在做的这一轮，新目标立即作为下一轮发给 Claude Code 或 Codex，由它们自己的 `/goal` 换掉目标；原来要等这一轮做完，期间 Agent 还在按旧目标干活。
+- 修复：在子任务的工作记录里点「@你」没有反应。现在会回到和负责人的对话，停在等你处理的那一条。
+- 修复：交付前改目标时，新目标被包在「请结合这些信息继续推进目标：<旧目标>」里发出，Agent 当成一段话而不是新目标。
+- 创建任务前的提醒按应用的语言显示。
+- 内部：合并的停止点是类型化的 `worktrees::Stop`；新事件 `run.merge_target`，新的 Run 操作 `mergeTarget`；`GET /api/runs/preflight` 多了 `uncommitted`，`POST /api/runs` 多了 `carry`；视图的 `page.team.git` 写好来源、去向和合并目标的选项。
+
+- When bringing the result back to your branch gets stuck, the lead handles it instead of a note telling you to clean up:
+  - Conflicts, Git operations left halfway, a branch reset or force-pushed, your uncommitted changes conflicting with the run's, an untracked file of the same name: the lead deals with each in the run's copy, and asks you in the conversation where the call is yours (which side to keep, whether to fold your changes into the result).
+  - No more "only once": each of the lead's turns tries the merge again until it goes in; only a turn that leaves things exactly as they were stops and asks you what to do. Reply "committed" and the merge runs again when its turn ends, no Accept needed.
+  - When the original branch was deleted, or the run started on a detached HEAD, the result goes to a new branch `janus/<run>` and your HEAD stays where it is.
+- Your uncommitted changes no longer block the merge: when they do not conflict with the run's, Janus checks the merge in memory first, then sets them aside, fast-forwards and puts them back, still uncommitted and staged as they were; an untracked file with the same content as the result's no longer blocks it either. While set aside they are listed in `git stash list` as "Janus：合并 … 前暂存的改动", so nothing is lost if the service stops halfway.
+- Starting a run with changes not committed yet, you are asked: bring these changes (the default), start from the last commit only, or cancel. Brought changes are copied into the run's copy and your folder stays as it is; on delivery the same changes simply line up. On the Mac and on the web.
+- The top of the run page's side panel says where the code came from and where the result goes: "Made from c91e8681 on branch main", "Merged back into main on delivery" or "Result merged into main (…)". The "…" menu beside it sends the result to the run's own new branch instead, or back, from the next merge on; the lead is told, and pushes follow. The web's Team page shows and changes it too.
+- Changing the goal stops the lead's current turn and sends the new goal to Claude Code or Codex right away, which replace their goal with their own `/goal`; before, it waited for the turn to end while the agent worked on the old goal.
+- Fix: "@You" did nothing from a subtask's work log. It now goes back to the conversation with the lead, at what waits for you.
+- Fix: a goal changed before the first delivery went out wrapped in "go on with the goal: <old goal>", so the agent read it as words instead of a new goal.
+- The reminders before a run starts follow the app's language.
+- Internal: merge stops are a typed `worktrees::Stop`; new event `run.merge_target` and run action `mergeTarget`; `GET /api/runs/preflight` gains `uncommitted`, `POST /api/runs` gains `carry`; the view's `page.team.git` carries the origin, the destination and the merge target choices.
+
 ## 2026.11.28
 
 - Mac 应用的任务页（工作台）重做：
