@@ -215,7 +215,6 @@ pub struct Line {
 #[derive(Clone, Debug, Default, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct TeamNotes {
-    pub workspace: String,
     /// For a run in its own worktree: where its code came from and where it goes back.
     pub git: Option<GitPlace>,
 }
@@ -565,24 +564,8 @@ fn task_page(
 }
 
 fn team(st: &RunState, w: &Words) -> TeamNotes {
-    let l = w.lang;
     let r = &st.run;
-    let workspace = if r.git {
-        if r.workspace.is_empty() {
-            let base: String = r.base_ref.chars().take(7).collect();
-            tr!(l, "Git 仓库，基线 {base}", "Git repository, baseline {base}")
-        } else {
-            r.workspace.clone()
-        }
-    } else {
-        l.pick(
-            "不是 Git 仓库：直接改这个目录，没有 diff",
-            "Not a Git repository: work happens right in this folder, with no diff",
-        )
-        .into()
-    };
-    let git = (!r.repo.is_empty()).then(|| git_place(r, w));
-    TeamNotes { workspace, git }
+    TeamNotes { git: (!r.repo.is_empty()).then(|| git_place(r, w)) }
 }
 
 fn git_place(r: &super::RunInfo, w: &Words) -> GitPlace {

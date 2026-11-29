@@ -5,6 +5,6 @@ declare module "virtual:janus-strings" {
 }
 
 interface Window {
-  /** What the pages draw, for the end-to-end tests (`src/lib/testing.ts`). */
+  /** What the pages draw, for the end-to-end tests (`src/lib/drawn.ts`). */
   __janus?: { state: () => Record<string, unknown> };
 }

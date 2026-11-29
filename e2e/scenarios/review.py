@@ -28,7 +28,7 @@ def review(ctx, c):
                 and (r["review"]["signals"] or [{}])[0] == {"source": "lead", "text": "要不要发布？"},
                 "交付卡片的结论、要你决定的事、改的文件和子任务与服务端一致，要你决定的事排在最前", pages=("page board",))
     if st:
-        view = ctx.api("GET", f"/api/runs/{run.id}/view?group=1")
+        view = ctx.api("GET", f"/api/runs/{run.id}/view")
 
         def post(p):
             return {"seq": p["seq"], "kind": p["kind"], "by": p["by"], "task": p.get("task"), "title": p.get("title", ""),
@@ -58,9 +58,6 @@ def review(ctx, c):
         c(mention["focus"] is None and mention["side"] == "tasks" and mention["jump"] in view["feed"]["mentions"]
           and drawn(ctx.app.picture(f"{run.id}-mention")),
           f"应用：在 T1 的工作记录里点「@你」，回到和负责人的对话、跳到等你处理的那条（{mention['focus']}，{mention['jump']}，{run.id}-mention.png）")
-        plain = ctx.api("GET", f"/api/runs/{run.id}/view")
-        c(not any(r["kind"] == "post" for r in plain["sessions"]["agent:lead"]["rows"]),
-          "不要团队动态的客户端（Web）拿到的负责人对话和原来一样，没有插入的团队动态")
         members = [{"id": m["id"], "phase": m["phase"], "line": m["line"], "stats": m.get("stats")} for m in view["members"]]
         c(st["run"]["capsule"] == view["capsule"]["text"] and st["run"]["members"] == members and len(members) == 2,
           f"应用：任务标题的状态和成员栏每个成员的一行与服务端一致（{st['run']['capsule']}，{st['run']['members']}）")
@@ -98,7 +95,7 @@ def review(ctx, c):
         ctx.app.do(f"open run:{run.id}", "page board", f"goal {goal}")
         wait(lambda: any(e["data"].get("text") == f"/goal {goal}" for e in run.has("user.message")), "新目标发给负责人")
         st = ctx.app.until(lambda s: (s.get("run") or {}).get("goalNow") == goal, "应用：目标换成新目标", "goal", f"shot {run.id}-goal")
-        served = ctx.api("GET", f"/api/runs/{run.id}/view?group=1")["run"]
+        served = ctx.api("GET", f"/api/runs/{run.id}/view")["run"]
         c(served["goalNow"] == goal and served["goal"] == "写一份笔记" and st["run"]["goalOpen"]
           and drawn(ctx.app.picture(f"{run.id}-goal")),
           f"应用：新目标以 /goal 发给负责人，目标面板显示它，最初的目标还在（{served['goalNow']}，{run.id}-goal.png）")

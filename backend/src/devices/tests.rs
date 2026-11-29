@@ -194,7 +194,8 @@ async fn another_site_cannot_make_changes() {
     assert_eq!(r.status(), StatusCode::FORBIDDEN);
 }
 
-/// Unpairing a device stops its cookie and ends its open stream; a device may unpair only itself.
+/// Unpairing a device stops its cookie and ends its open stream; only the app unpairs, a device
+/// cannot, not even itself.
 #[tokio::test]
 async fn an_unpaired_device_is_out_at_once() {
     let (_app, base) = served("revoke", Via::Local).await;
@@ -209,11 +210,13 @@ async fn an_unpaired_device_is_out_at_once() {
         }
     };
     let (id_a, id_b) = (id_of(a.clone()).await, id_of(b.clone()).await);
-    assert_eq!(
-        status(page(http().delete(format!("{base}/api/devices/{id_b}")), &base, Some(&a))).await,
-        StatusCode::FORBIDDEN,
-        "not another device"
-    );
+    for target in [&id_b, &id_a] {
+        assert_eq!(
+            status(page(http().delete(format!("{base}/api/devices/{target}")), &base, Some(&a))).await,
+            StatusCode::FORBIDDEN,
+            "a device unpairs no device"
+        );
+    }
 
     let mut stream = page(http().get(format!("{base}/api/stream")), &base, Some(&a)).send().await.unwrap();
     assert_eq!(stream.status(), StatusCode::OK);
@@ -226,10 +229,7 @@ async fn an_unpaired_device_is_out_at_once() {
     assert!(ended.is_ok(), "the open stream ends");
     assert_eq!(status(page(http().get(format!("{base}/api/inbox")), &base, Some(&a))).await, StatusCode::UNAUTHORIZED);
 
-    // A device unpairs itself, and its cookie is cleared.
-    let r = page(http().delete(format!("{base}/api/devices/{id_b}")), &base, Some(&b)).send().await.unwrap();
-    assert_eq!(r.status(), StatusCode::OK);
-    assert!(r.headers()["set-cookie"].to_str().unwrap().contains("Max-Age=0"));
+    assert_eq!(status(http().delete(format!("{base}/api/devices/{id_b}"))).await, StatusCode::OK);
     assert_eq!(status(page(http().get(format!("{base}/api/inbox")), &base, Some(&b))).await, StatusCode::UNAUTHORIZED);
     let listed: Value = http().get(format!("{base}/api/devices")).send().await.unwrap().read().await;
     assert_eq!(listed, json!([]));

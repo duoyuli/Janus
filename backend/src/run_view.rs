@@ -28,7 +28,6 @@ mod sessions;
 pub mod suggest;
 #[cfg(test)]
 mod tests;
-mod timeline;
 mod turns;
 mod words;
 
@@ -459,6 +458,9 @@ pub struct RunState {
     pub deliveries: Vec<DeliveryView>,
     /// The lead's own turn in its conversation (over its events outside any task).
     pub lead_turn: SessionTurn,
+    /// The lead's newest reply in its own conversation, for a page that shows where the lead is
+    /// without its whole conversation (the web client's run page).
+    pub lead_reply: Option<LeadReply>,
     /// The newest event folded in.
     pub seq: i64,
     /// The person's messages to the lead outside any task, for the requests a round answers.
@@ -467,6 +469,14 @@ pub struct RunState {
     /// Each session's events (`sessions::target`), and each agent's own turn over its events.
     #[serde(skip)]
     sessions: sessions::SessionFold,
+}
+
+/// A reply the lead wrote (`agent.message` outside any task).
+#[derive(Clone, Debug, Serialize)]
+pub struct LeadReply {
+    pub seq: i64,
+    pub ts: i64,
+    pub text: String,
 }
 
 impl Default for SessionTurn {
@@ -545,6 +555,9 @@ impl RunState {
         self.sessions.apply(e, d);
         if e.task.is_none() && (e.actor == "lead" || e.to.as_deref() == Some("lead")) {
             self.lead_turn = self.lead_turn.after(e, d);
+        }
+        if e.kind() == EventKind::AgentMessage && e.task.is_none() && e.actor == "lead" {
+            self.lead_reply = Some(LeadReply { seq: e.seq, ts: e.ts, text: text(&d["text"]) });
         }
         if !e.actor.is_empty() && e.actor != "user" && e.actor != "janus" {
             self.agent(&e.actor).beat = e.ts;
@@ -1131,13 +1144,11 @@ impl RunState {
 }
 
 /// Everything one fold keeps: the run's state, what the board needs besides it, the events the
-/// conversations show, the lines each of their changes shows, the run's Markdown files, and each
-/// event's time and actor (for what the timeline places at an event).
+/// conversations show, the lines each of their changes shows, and the run's Markdown files.
 #[derive(Clone, Default)]
 pub struct Fold {
     pub state: RunState,
     board: board::BoardFold,
-    stamps: BTreeMap<i64, (i64, String)>,
     /// How many of each task's verifications failed (`verification.failed`).
     failed_checks: BTreeMap<String, usize>,
     audit: audit::AuditFold,
@@ -1172,7 +1183,6 @@ impl Fold {
         self.usage.apply(e);
         self.state.apply(e);
         self.board.apply(&self.state, e);
-        self.stamps.insert(e.seq, (e.ts, e.actor.clone()));
         self.audit.apply(e, e.data.as_ref().unwrap_or(&Value::Null));
         if let (EventKind::VerificationFailed, Some(t)) = (e.kind(), &e.task) {
             *self.failed_checks.entry(t.clone()).or_default() += 1;
@@ -1263,7 +1273,7 @@ impl Fold {
         let posts = self.feed.posts(&self.state, review.as_ref(), words);
         let lead_key = sessions::agent_key("lead");
         let lead_shown = only.is_none_or(|k| k == lead_key);
-        if let Some(lead) = sessions.get_mut(&lead_key).filter(|_| layout.group && lead_shown) {
+        if let Some(lead) = sessions.get_mut(&lead_key).filter(|_| lead_shown) {
             let pushes: Vec<i64> = self
                 .shown
                 .values()
@@ -1276,11 +1286,6 @@ impl Fold {
         // The events of the session shown: only their lines and diffs are written out.
         let keep: Option<HashSet<i64>> =
             only.map(|k| sessions.get(k).map(|s| s.events.iter().copied().collect()).unwrap_or_default());
-        let timeline = if only.is_some() {
-            timeline::Timeline { tasks: vec![], milestones: vec![] }
-        } else {
-            timeline::timeline(&self.state, &board, &self.stamps, replaying, words)
-        };
         let capsule = card::capsule(&self.state, review.as_ref(), words);
         let status = self.state.run.status;
         let read_only = !live && status == Some(RunStatus::Cancelled);
@@ -1314,7 +1319,6 @@ impl Fold {
             sessions,
             diffs,
             docs: vec![],
-            timeline,
             capsule,
             members: card::members(&self.state, &self.failed_checks, words),
             audit: self.audit.rules(words),
@@ -1360,12 +1364,9 @@ impl Fold {
 pub struct Layout {
     /// The conversations at the detail level: every tool call shown.
     pub detail: bool,
-    /// The lead's conversation as the group (`feed::merge`): the posts everyone should see in
-    /// their place, the board's pushes into the lead's turn left out.
-    pub group: bool,
     /// The one session the client shows (`agent:lead`, `task:T1`): only it is laid out in rows,
     /// with its events' lines, diffs and (a task's) trace; the others keep their state without
-    /// rows, and the timeline (which only the web page draws) is left out. `None`: everything.
+    /// rows. `None`: everything.
     pub session: Option<String>,
 }
 
@@ -1405,10 +1406,9 @@ pub struct RunView {
     pub sessions: std::collections::BTreeMap<String, sessions::SessionView>,
     /// The file changes the conversations' events carry, by event seq, in their order there.
     pub diffs: BTreeMap<i64, Vec<DiffView>>,
-    /// The run's Markdown files that exist (`docs`).
+    /// The run's Markdown files that exist (`docs`): what `page.inspector` lists them from.
+    #[serde(skip)]
     pub docs: Vec<docs::Doc>,
-    /// The progress timeline's rows and marks.
-    pub timeline: timeline::Timeline,
     /// The run card's status.
     pub capsule: card::Pill,
     /// The team panel: each member's row.

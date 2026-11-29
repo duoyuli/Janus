@@ -193,24 +193,15 @@ pub(super) async fn list(State(app): State<Arc<App>>) -> ApiResult {
     reply(app.devices())
 }
 
-/// Unpair a device: the app may unpair any, a device only itself (its cookie is cleared too).
+/// Unpair a device: only the app on this Mac may.
 pub(super) async fn revoke(
     State(app): State<Arc<App>>,
     Extension(client): Extension<Client>,
     UrlPath(id): UrlPath<String>,
 ) -> ApiResult {
-    if let Client::Device(me) = &client
-        && *me != id
-    {
-        return Err(ApiError::forbidden("配对的设备只能取消自己的配对，别的设备在 Mac 上的 Janus 里取消"));
-    }
+    local_app_only(&client, "取消配对")?;
     app.revoke_device(&id).map_err(|e| ApiError::not_found(format!("{e:#}")))?;
-    let mut resp = ok()?;
-    if client != Client::App {
-        let gone = format!("{COOKIE}=; Path=/; HttpOnly; SameSite=Strict; Max-Age=0");
-        resp.headers_mut().insert(header::SET_COOKIE, HeaderValue::from_str(&gone).expect("plain text"));
-    }
-    Ok(resp)
+    ok()
 }
 
 pub(super) async fn lan_access(State(app): State<Arc<App>>) -> ApiResult {

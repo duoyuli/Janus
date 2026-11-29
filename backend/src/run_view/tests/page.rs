@@ -106,10 +106,9 @@ fn a_delivery_folds_to_a_line_once_the_person_wrote_and_copies_as_text() {
 }
 
 #[test]
-fn the_team_page_says_where_the_run_works() {
+fn a_run_working_in_place_has_no_branch_of_its_own() {
     let p = page_of(&goal_run(), Lang::Zh);
-    assert!(p.team.workspace.starts_with("Git 仓库，基线"), "{}", p.team.workspace);
-    assert!(p.team.git.is_none(), "a run working in place has no branch of its own");
+    assert!(p.team.git.is_none());
 }
 
 /// A run in its own worktree says what it was made from (with the uncommitted changes it brought)

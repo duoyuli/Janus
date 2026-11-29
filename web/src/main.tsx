@@ -1,104 +1,75 @@
-// The web client's entry: the frame, the page the path names, and the service's state read once
-// and then followed on the global stream (docs/architecture/20261126-web.md).
+// The web client: follow runs from a phone and answer what holds them up
+// (docs/decisions/20261129-minimal_web_client.md). Two tabs, the inbox and the goals, a run's page,
+// a new goal, and pairing.
 
-// The shared styles come first, so a page's or a component's own rules win over the utilities
-// (`.grow`, `.row` …) at the same specificity.
-import "./styles/tokens.css";
-import "./styles/base.css";
-import "./styles/pages.css";
+import { effect } from "@preact/signals";
 import { render } from "preact";
 import { unpaired } from "./lib/api.ts";
-import "./lib/appearance.ts";
-import { lang } from "./lib/i18n.ts";
-import { route } from "./lib/router.ts";
-import { boot, readAll } from "./lib/store.ts";
-import { follow, stop } from "./lib/stream.ts";
-import "./lib/testing.ts";
-import { Shell } from "./app/Shell.tsx";
-import { ChatsPage, NewChatPage } from "./pages/chats.tsx";
-import { InboxPage } from "./pages/inbox.tsx";
-import { LoopEditor } from "./pages/loops.tsx";
-import { MemoryPage, NotePage } from "./pages/memory.tsx";
-import { MissingPage } from "./pages/misc.tsx";
-import { RunPage } from "./pages/run.tsx";
-import { SettingsPage } from "./pages/settings/index.tsx";
-import { PairPage, UnpairedPage } from "./pages/pair.tsx";
-import { BriefEditor, WorkspaceEditor } from "./pages/workspace-edit.tsx";
-import { WorkspacePage, WorkspacesPage } from "./pages/workspace.tsx";
-import { effect } from "@preact/signals";
-import icon from "../../docs/assets/icon.png";
+import { t } from "./lib/i18n.ts";
+import { connected, follow, inbox } from "./lib/live.ts";
+import { link, route } from "./lib/router.ts";
+import "./lib/drawn.ts";
+import { Inbox } from "./pages/inbox.tsx";
+import { New } from "./pages/new.tsx";
+import { Pair, Unpaired } from "./pages/pair.tsx";
+import { Run } from "./pages/run.tsx";
+import { Tasks } from "./pages/tasks.tsx";
+import { Empty } from "./ui.tsx";
+import "./styles.css";
 
 function Page() {
   const r = route.value;
   switch (r.page) {
     case "inbox":
-      return <InboxPage />;
-    case "workspaces":
-      return <WorkspacesPage />;
-    case "workspace":
-      return <WorkspacePage id={r.id} key={r.id} />;
-    case "newWorkspace":
-      return <WorkspaceEditor key="new" />;
-    case "workspaceSettings":
-      return <WorkspaceEditor id={r.id} key={r.id} />;
-    case "brief":
-      return <BriefEditor id={r.id} key={r.id} />;
-    case "memory":
-      return <MemoryPage id={r.id} key={r.id} />;
-    case "note":
-      return <NotePage id={r.id} note={r.note} key={r.note} />;
-    case "newLoop":
-      return <LoopEditor ws={r.id} key={`new-${r.id}`} />;
-    case "editLoop":
-      return <LoopEditor loopId={r.loop} key={r.loop} />;
+      return <Inbox />;
+    case "tasks":
+      return <Tasks />;
     case "run":
-      return <RunPage id={r.id} sub={r.sub} key={r.id} />;
-    case "chats":
-      return <ChatsPage />;
-    case "newChat":
-      return <NewChatPage />;
-    case "settings":
-      return <SettingsPage tab={r.tab} sub={r.sub} id={r.id} key={`${r.tab}/${r.sub ?? ""}/${r.id ?? ""}`} />;
+      return <Run id={r.id} />;
+    case "new":
+      return <New />;
     default:
-      return <MissingPage />;
+      return <Empty>{t`找不到这个页面。`}</Empty>;
   }
 }
 
 function App() {
   const r = route.value;
-  if (r.page === "pair") return <PairPage code={r.code} />;
-  if (unpaired.value) return <UnpairedPage />;
+  if (r.page === "pair") return <Pair code={r.code} />;
+  if (unpaired.value) return <Unpaired />;
+  const count = inbox.value.length;
+  const tab = r.page === "inbox" || r.page === "tasks" ? r.page : "";
   return (
-    <Shell>
-      <Page />
-    </Shell>
+    <>
+      <header class="top">
+        <a class="brand" {...link("/")}>
+          Janus
+        </a>
+        {!connected.value && <span class="meta">{t`连接中…`}</span>}
+        <a class="btn primary" {...link("/new")}>
+          {t`新任务`}
+        </a>
+      </header>
+      <main>
+        <Page />
+      </main>
+      <nav class="tabs">
+        <a class={tab === "inbox" ? "on" : ""} {...link("/")}>
+          {t`收件箱`}
+          {count > 0 && <b>{count}</b>}
+        </a>
+        <a class={tab === "tasks" ? "on" : ""} {...link("/tasks")}>
+          {t`任务`}
+        </a>
+      </nav>
+    </>
   );
 }
 
-// Not paired (any request came back 401): stop following until the pairing page pairs it again.
 effect(() => {
-  if (unpaired.value) stop();
+  const n = inbox.value.length;
+  document.title = n ? `(${n}) Janus` : "Janus";
 });
 
-// What the service words follows the interface language: everything it wrote is read again in
-// the new one (the setup, the lists, the Loops, the team memory shown, the inbox).
-let first = true;
-effect(() => {
-  document.documentElement.lang = lang.value === "en" ? "en" : "zh-Hans";
-  if (!first) void readAll();
-  first = false;
-});
-
-// The app's icon (docs/assets/icon.png, drawn by frontend/scripts/make-icon.swift) for the tab and the home screen.
-for (const rel of ["icon", "apple-touch-icon"]) {
-  const l = document.createElement("link");
-  l.rel = rel;
-  l.href = icon;
-  document.head.append(l);
-}
-
+if (route.value.page !== "pair") follow();
 render(<App />, document.getElementById("app")!);
-if (route.value.page !== "pair") {
-  void boot();
-  follow();
-}

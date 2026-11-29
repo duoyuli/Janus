@@ -12,7 +12,6 @@ mod lines;
 mod page;
 mod review;
 mod sessions;
-mod timeline;
 mod turns;
 
 use super::*;
@@ -250,7 +249,7 @@ fn a_reopened_task_drops_its_amendments() {
     assert_eq!(t1.status, TaskShown::Ready);
 }
 
-/// The progress timeline draws each attempt from its start to its end.
+/// An attempt records when it ends: when it fails, or when the run stops under it.
 #[test]
 fn attempts_record_when_they_end() {
     let mut log = goal_run();
@@ -632,4 +631,22 @@ fn a_consolidation_says_what_it_changed() {
     assert_eq!(done.text, "整理完了：改了 2 条，删了 1 条。合并了重复的笔记。");
     let en = log.view_in(Lang::En, true, &json!({})).consolidated.unwrap();
     assert_eq!(en.text, "Consolidated: 2 changed, 1 removed. 合并了重复的笔记。");
+}
+
+/// The lead's newest reply in its own conversation is the view's `leadReply`; a collaborator's
+/// reply in a task is not the lead's. Each member's row carries its name from the team snapshot.
+#[test]
+fn the_view_has_the_leads_last_reply_and_each_members_name() {
+    let mut log = goal_run();
+    assert!(log.view().state.lead_reply.is_none());
+    log.add(ev("agent.message").actor("lead").data(json!({ "text": "先派两件。" })));
+    log.add(ev("agent.message").actor("lead").data(json!({ "text": "T1 在调研。" })));
+    log.add(ev("agent.message").actor("researcher").task("T1").attempt(1).data(json!({ "text": "找到三处调用。" })));
+    let team =
+        json!({ "team": [{ "id": "lead", "name": "林黛", "lead": true }, { "id": "researcher", "name": "王研" }] });
+    let v = log.view_in(Lang::Zh, true, &team);
+    let reply = v.state.lead_reply.as_ref().unwrap();
+    assert_eq!((reply.text.as_str(), reply.seq), ("T1 在调研。", log.events[log.events.len() - 2].seq));
+    let names: Vec<(&str, &str)> = v.members.iter().map(|m| (m.id.as_str(), m.name.as_str())).collect();
+    assert_eq!(names, [("lead", "林黛"), ("researcher", "王研")]);
 }

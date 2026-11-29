@@ -39,12 +39,7 @@ fn view(log: &Log) -> RunView {
 }
 
 fn view_in(log: &Log, lang: Lang) -> RunView {
-    fold(&log.events).view(
-        true,
-        false,
-        &Words::of(lang, &json!({})),
-        Layout { detail: false, group: true, session: None },
-    )
+    fold(&log.events).view(true, false, &Words::of(lang, &json!({})), Layout { detail: false, session: None })
 }
 
 fn topic(v: &RunView, task: &str) -> Vec<String> {
@@ -219,16 +214,6 @@ fn each_delivery_is_a_post_and_the_one_awaiting_acceptance_mentions_the_person()
 }
 
 #[test]
-fn without_the_group_layout_the_conversation_is_as_it_was() {
-    let mut log = goal_run();
-    log.add(ev("session.prompt").to("lead").data(json!({ "channel": "board", "prompt": "[Janus 看板推送] …" })));
-    let v = log.view();
-    assert!(posts(&v).is_empty(), "no posts in the lead's rows");
-    assert!(group(&v).contains(&"event:5".to_string()), "the board push stays");
-    assert_eq!(topic(&v, "T1"), ["start"], "the topics are served either way");
-}
-
-#[test]
 fn a_run_without_tasks_keeps_its_conversation_as_it_was() {
     let mut log = Log::default();
     log.add(ev("run.created").actor("user").data(json!({ "kind": "chat", "goal": "" })));
@@ -239,8 +224,8 @@ fn a_run_without_tasks_keeps_its_conversation_as_it_was() {
 }
 
 /// A client that shows one session asks for it alone: only it is laid out, with its events' lines
-/// and (a task's) trace; the others keep their state; the web's timeline is left out. Asked for
-/// nothing in particular, the view is whole.
+/// and (a task's) trace; the others keep their state. Asked for nothing in particular, the view is
+/// whole.
 #[test]
 fn a_view_of_one_session_lays_out_only_that_one() {
     let mut log = goal_run();
@@ -257,7 +242,7 @@ fn a_view_of_one_session_lays_out_only_that_one() {
     let words = Words::of(Lang::Zh, &json!({}));
     let f = fold(&log.events);
     let at = |session: Option<&str>| {
-        let layout = Layout { detail: true, group: true, session: session.map(str::to_string) };
+        let layout = Layout { detail: true, session: session.map(str::to_string) };
         let v = f.view(true, false, &words, layout.clone());
         let page = f.page(&v, &words, layout.session.as_deref());
         (v, page)
@@ -266,7 +251,7 @@ fn a_view_of_one_session_lays_out_only_that_one() {
     let lead_seqs: Vec<i64> = whole.sessions[&agent_key("lead")].events.clone();
     let t1_seqs: Vec<i64> = whole.sessions["task:T1"].events.clone();
     assert!(!whole.sessions["task:T1"].rows.is_empty() && !whole_page.tasks["T1"].trace.is_empty());
-    assert!(whole.lines.keys().any(|s| t1_seqs.contains(s)) && !whole.timeline.tasks.is_empty());
+    assert!(whole.lines.keys().any(|s| t1_seqs.contains(s)));
 
     let (group, page) = at(Some("agent:lead"));
     assert_eq!(group.sessions[&agent_key("lead")].rows.len(), whole.sessions[&agent_key("lead")].rows.len());
@@ -275,7 +260,6 @@ fn a_view_of_one_session_lays_out_only_that_one() {
     assert_eq!(t1.open, whole.sessions["task:T1"].open, "but keeps its state");
     assert!(group.lines.keys().all(|s| lead_seqs.contains(s)), "only the lead's events get a line");
     assert!(page.tasks["T1"].trace.is_empty(), "no trace off the task page");
-    assert!(group.timeline.tasks.is_empty());
 
     let (task, page) = at(Some("task:T1"));
     assert_eq!(task.sessions["task:T1"].rows.len(), whole.sessions["task:T1"].rows.len());

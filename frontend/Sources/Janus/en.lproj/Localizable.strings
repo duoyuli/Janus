@@ -1,5 +1,4 @@
 /* Swift localization keys. Interpolated values use Foundation format specifiers. */
-"\n点按查看 %@ 的对话" = "\nClick to open the conversation with %@";
 " · 上下文 %@" = " · Context: %@";
 " · 峰值 %@" = " · Peak: %@";
 " · 有负责人" = " · Lead assigned";
@@ -8,8 +7,6 @@
 " · 负责人：%@" = " · Lead: %@";
 " · 验证没通过 %lld" = " · Verification failures: %lld";
 "%@\n选项：%@" = "%@\nOptions: %@";
-"%@ %@\n尝试 %lld · %@ · %@ – %@（%@）\n点按查看子任务" = "%@ %@\nAttempt %lld · %@ · %@–%@ (%@)\nClick to open subtask";
-"%@ %@\n还没开始 · %@\n点按查看子任务" = "%@ %@\nNot started · %@\nClick to open subtask";
 "%@ %@（%lld 个会话）" = "%@ %@ (%lld sessions)";
 "%@ %@：%@" = "%@ %@: %@";
 "%@ %lld 条" = "%@: %lld";
@@ -17,7 +14,6 @@
 "%@ / %@（%@）" = "%@ / %@ (%@)";
 "%@ tokens · %lld 轮" = "%@ tokens · Turns: %lld";
 "%@ tokens（%@）" = "%@ tokens (%@)";
-"%@ · %@ · %@\n%@\n点按在审计日志中查看" = "%@ · %@ · %@\n%@\nClick to view in the audit log";
 "%@ · %@，点按打开子任务页" = "%@ · %@, open subtask";
 "%@ · %lld 个会话" = "%@ · Sessions: %lld";
 "%@ · 尝试 %lld · sha256 %@…" = "%@ · Attempt %lld · SHA-256 %@…";
@@ -50,7 +46,6 @@
 "%lld 个任务在干活" = "Runs working: %lld";
 "%lld 个会话" = "Sessions: %lld";
 "%lld 个会话没上报 Token，没算进来。" = "%lld sessions reported no tokens and aren't counted.";
-"%lld 个在干活" = "Working: %lld";
 "%lld 个子任务" = "Subtasks: %lld";
 "%lld 个分身" = "Clones: %lld";
 "%lld 个数字员工" = "Digital employees: %lld";
@@ -83,12 +78,10 @@
 "Agent 上报的原值；没上报就写「未上报」，不按 Token 估算" = "As reported by the Agent; shows Not reported when missing, never estimated from tokens";
 "输入、缓存读取、缓存写入和输出；为 0 的不列" = "Input, cache reads, cache writes, and output; zeros are left out";
 "Agent 上报费用 %@" = "Agent-reported cost: %@";
-"Agent 写的文档" = "Documents Written by Agents";
 "Agent 未上报费用" = "No cost reported by agents";
 "Agent 没有权限模式" = "The Agent has no permission mode";
 "Agent 在深度思考或写大段内容，暂时没有新输出" = "The Agent is thinking hard or writing at length; no new output yet";
 "设置（⌘,）" = "Settings (⌘,)";
-"Git 仓库，基线 %@" = "Git repository, baseline %@";
 "GitHub 返回 %lld" = "GitHub returned %lld";
 "Janus %@ 可以更新" = "Janus %@ Available";
 "启动 20 秒后查一次，之后每 5 分钟一次。" = "Checks 20 seconds after launch, then every 5 minutes.";
@@ -109,7 +102,6 @@
 "update.json 不完整" = "update.json is incomplete";
 "yyyy年M月d日" = "MMM d, yyyy";
 "yyyy年M月d日 HH:mm" = "MMM d, yyyy, HH:mm";
-"◆ 决定 · 红色：等你处理 · 橙色：负责人在处理。悬停图标看是什么，点按打开" = "◆ Decision · Red needs your attention. Orange is for the lead. Hover for details or click to open.";
 "⚠ 有 %lld 个未提交改动（不会带进任务）" = "⚠ Uncommitted changes: %lld. Tasks start without them.";
 "✓ Git 仓库 · 当前分支 %@ · %@" = "✓ Git repository · Branch: %@ · %@";
 "、" = ", ";
@@ -150,7 +142,6 @@
 "产品定位、目标用户、约定、重要文件位置……每次任务都交给团队，写过的不再重复调研或问你。" = "Positioning, users, conventions, key files… The team gets this at the start of every run, so it won't re-research or ask again.";
 "产物" = "Artifacts";
 "产物 %lld" = "Artifacts %lld";
-"产物 %lld 个\n%@\n点按在审计日志中查看" = "Artifacts: %lld\n%@\nClick to view in the audit log";
 "什么时候用，例如：写发布说明时使用" = "When to use the skill, for example when writing release notes";
 "今天 %@" = "Today at %@";
 "从 %@ 复制" = "Copy from %@";
@@ -205,10 +196,8 @@
 "只写变量名的行保留原值；删掉整行就移除。" = "A name alone keeps the saved value; delete the line to remove it.";
 "由 Claude Code 在试运行时验证环境变量" = "Claude Code verifies these settings during the trial run";
 "决定" = "Decision";
-"决定与待处理" = "Decisions & Requests";
 "决策" = "Decisions";
 "凭据" = "Credentials";
-"分享" = "Share";
 "切换视图（⌘1 / ⌘2）" = "Switch view (⌘1 / ⌘2)";
 "切换这个会话的%@，立即生效" = "Change %@ for this session. Takes effect immediately.";
 "刚刚" = "Just now";
@@ -275,7 +264,6 @@
 "回放模式" = "Replay Mode";
 "回答 %@ 的提问" = "Answered %@’s question";
 "团队" = "Team";
-"团队与权限" = "Team & Permissions";
 "图片 %@" = "Image %@";
 "在 %@ 没有找到 %@ 的配置。" = "Could not find settings for %2$@ at %1$@.";
 "在用户目录里选要挡住的文件夹或文件，可以一次选多个；隐藏的文件和文件夹也显示" = "Pick folders or files in your home folder to hide; select several at once. Hidden items are shown.";
@@ -284,7 +272,6 @@
 "在 Janus 中新建" = "Created in Janus";
 "去「系统设置 › 隐私与安全性 › %@」打开 Janus。列表里没有就点 + 添加当前的 Janus.app，回来会自动检测。" = "Turn on Janus in System Settings › Privacy & Security › %@. If it isn't listed, click + and add this Janus.app; Janus checks again when you come back.";
 "在审计日志中查看" = "View in Audit Log";
-"在审计日志中查看全部" = "View All in the Audit Log";
 "在审计日志中查看这条事件" = "View this event in the audit log";
 "在审计日志中逐条核对" = "Review in the Audit Log";
 "在当前回放位置，这个子任务还不存在。" = "This subtask did not exist at the selected replay position.";
@@ -312,7 +299,6 @@
 "子任务 %lld" = "Subtasks %lld";
 "子任务 %lld / %lld" = "Subtasks: %lld / %lld";
 "子任务与成员明细" = "Subtask & Member Details";
-"子任务产物" = "Subtask Artifacts";
 "子任务里已有的改动会照常记录成 diff。" = "Existing changes will still be recorded in the diff.";
 "安装" = "Install";
 "完成" = "Done";
@@ -337,12 +323,9 @@
 "展开 %@ 的验收证据" = "Expand Acceptance Evidence for %@";
 "展开全文" = "Show Full Summary";
 "展开全部" = "Show All";
-"按时间看谁做了什么、交给了谁" = "Who did what, and handed it to whom, over time";
 "展开子任务与成员明细" = "Expand Subtask and Member Details";
-"展开用量明细" = "Expand Usage Details";
 "展开这个子任务的验收标准、证据、独立验证、痕迹和风险" = "Expand the criteria, evidence, independent reviews, trace discrepancies, and risks for this subtask";
 "展开用量：Token、费用、耗时、上下文" = "Show usage: tokens, cost, time, context";
-"展开进展" = "Expand Progress";
 "工作区" = "Workspace";
 "工作区干净" = "Clean working tree";
 "工作区 = 一个目录 + 一支数字员工团队" = "A workspace = a folder + a team of digital employees";
@@ -405,7 +388,6 @@
 "出错了" = "Error";
 "待发送 %lld" = "Pending Messages: %lld";
 "待处理" = "Pending";
-"最近活动 %@" = "Last active %@";
 "总体意见（可选）" = "Overall Feedback (optional)";
 "成功" = "Succeeded";
 "成功平均 %@ 分钟" = "Average successful run: %@ min";
@@ -463,11 +445,8 @@
 "收起" = "Collapse";
 "收起 %@ 的验收证据" = "Collapse Acceptance Evidence for %@";
 "收起子任务与成员明细" = "Collapse Subtask and Member Details";
-"收起完整目标" = "Collapse Full Goal";
 "收起明细" = "Collapse Details";
-"收起用量明细" = "Collapse Usage Details";
 "收起这个子任务的验收证据" = "Collapse the acceptance evidence for this subtask";
-"收起进展" = "Collapse Progress";
 "改了 %lld 个文件" = "Files changed: %lld";
 "改动 %lld" = "Changes %lld";
 "稍后：先放一放，到点再提醒。没人在等，推迟不会卡住任务" = "Later: set it aside until later. Nothing is waiting on it, so the run won't stall";
@@ -548,7 +527,6 @@
 "查找 Skill" = "Find Skills";
 "查看" = "View";
 "查看完整目标" = "Show Full Goal";
-"查看这个任务交付、保存或 Agent 写的 Markdown 文档" = "View Markdown documents delivered, saved, or written by agents in this run";
 "忽略" = "Ignore";
 "核对中" = "Verifying";
 "根据推理或自我判断得到的结果，不是运行得到的结果" = "Result based on reasoning or judgment without an executed check";
@@ -620,7 +598,6 @@
 "添加服务器" = "Add Server";
 "源文本" = "Source";
 "满足" = "Satisfied";
-"点按查看子任务" = "Click to open subtask";
 "独立检查变更，寻找风险与反例" = "Independently review changes for risks and counterexamples";
 "独立验证" = "Independent Verification";
 "独立验证 %@" = "Independently verifies %@";
@@ -651,7 +628,6 @@
 "稍后" = "Later";
 "稍后处理（%lld）" = "Snoozed (%lld)";
 "摸鱼中" = "Idle";
-"摸鱼 %@" = "Idle for %@";
 "立即从 models.dev 下载最新的模型价格" = "Download the latest model prices from models.dev now";
 "竞品与定位" = "Competitors & Positioning";
 "端口 %@ 被其他程序占用，改用 %@" = "Port %@ is in use. Using %@ instead.";
@@ -659,7 +635,6 @@
 "第 %lld 条，" = "Criterion %lld, ";
 "第 %lld 条，共 %lld 条" = "Event %lld of %lld";
 "第 %lld 次" = "Attempt %lld";
-"第 %lld 次 · %@" = "Attempt %lld · %@";
 "第 %lld 次尝试" = "Attempt %lld";
 "等你拍板" = "Your Call";
 "等你回答" = "Waiting for your answer";
@@ -678,7 +653,6 @@
 "结果" = "Result";
 "结果和工作目录对不上" = "Result Differs from Workspace";
 "结论" = "Findings";
-"结论 · %@\n%@\n点按在审计日志中查看" = "Findings · %@\n%@\nClick to view in the audit log";
 "结论没有得到确认" = "The findings were not confirmed";
 "%@ · ⌘V 贴截图 · %@ 发送" = "%1$@ · ⌘V to paste a screenshot · %2$@ to send";
 "继续" = "Continue";
@@ -758,7 +732,6 @@
 "要不要先问你，由 Agent 自己判断；它发来的审批、表单和链接都进「待处理」。" = "The Agent decides what to ask you first; its approvals, forms, and links land in Pending.";
 "负责人读完决定：让协作者修改、重做，或者自己处理" = "The lead reads it and decides: have the collaborator revise, redo it, or handle it directly";
 "负责人管规划和协调。" = "The lead plans and coordinates.";
-"负责人还没有派出子任务。" = "The lead has not assigned any subtasks.";
 "负责的子任务" = "Assigned Subtasks";
 "费用" = "Cost";
 "费用 %@" = "Cost: %@";
@@ -784,9 +757,6 @@
 "还有必填项：%@" = "Required fields remaining: %@";
 "还有数字员工不能运行" = "Some digital employees cannot run yet";
 "还没保存 · 保存后下个任务起生效" = "Unsaved · Applies from the next run once saved";
-"还没开始 · %@" = "Not started · %@";
-"还没有 Markdown 文档" = "No Markdown documents yet";
-"还没有产物。" = "No artifacts yet.";
 "还没有分配子任务。" = "No subtasks have been assigned.";
 "还没有填写职责" = "No responsibilities specified";
 "还没有子任务和会话。" = "No subtasks or sessions yet.";
@@ -807,7 +777,6 @@
 "这一行要怎么改" = "What should change on this line?";
 "这个 diff 是空的" = "This diff is empty";
 "这个任务" = "this run";
-"这个任务创建时的团队快照。" = "Team snapshot from when this run was created.";
 "这个任务已经结束，不能再发消息" = "This run has ended and can no longer receive messages";
 "这个任务里没有 %@。" = "There is no subtask %@ in this run.";
 "这个工作区已经删除" = "This workspace has been deleted";
@@ -815,7 +784,6 @@
 "这些数字员工正在使用它，删除后会变成未绑定，需要重新选择 Agent：%@" = "Deleting this Agent removes it from these digital employees. Assign them another Agent: %@";
 "这次任务的用量明细" = "Usage Details for This Run";
 "这次结果没有说明证据方法" = "This result does not specify an evidence method";
-"这段时间没有进展：%@" = "No activity for %@";
 "进展" = "Progress";
 "进度" = "Progress";
 "进度与工具" = "Progress & Tools";
@@ -858,7 +826,6 @@
 "风险：%@" = "Risks: %@";
 "首次安装或签名变化后要重新授权；同签名的更新会保留。" = "Grant these on first install or when the signature changes; updates with the same signature keep them.";
 "首次通过 %@" = "Passed first time: %@";
-"首次通过：第一次尝试就完成，且验证一次通过" = "Passed first time means the first attempt completed and passed verification on its first check";
 "验收标准" = "Acceptance Criteria";
 "验收通过" = "Accept Delivery";
 "验证没通过" = "Verification failed";
@@ -1495,39 +1462,18 @@
 
 /* The web client (web/src), which shares this table with the app */
 "侧栏" = "Sidebar";
-"页签" = "Tabs";
 "返回" = "Back";
-"正在连接服务…" = "Connecting to the service…";
 "Janus 服务 %@" = "Janus service %@";
-"没有这个页面。" = "There is no such page.";
-"没有这个工作区。" = "There is no such workspace.";
 "配对" = "Pairing";
-"配对没有成功" = "Pairing failed";
-"正在和 Janus 配对…" = "Pairing with Janus…";
 "这个浏览器还没有和 Janus 配对" = "This browser is not paired with Janus yet";
 "请在 Mac 上的 Janus 设置 › 手机访问 扫码配对" = "To pair it, scan the code in Janus on the Mac under Settings › Phone Access";
-"打开或关闭手机访问、配对新的设备，在 Mac 上的 Janus 里。" = "Turn phone access on or off and pair new devices in Janus on the Mac.";
-"（这台设备）" = " (this device)";
 "已交付" = "Delivered";
 "负责人上岗中" = "Lead getting started";
 "和 %@ 的新对话" = "New chat with %@";
-"按 Mac 上的时间（%@）。上次没干完就顺延；Mac 睡着错过的，醒来补一次。它也能自己约个时间再来，值班页会写明。" = "In the Mac's time (%@). If the last wake is still going, the next one waits; wakes missed while the Mac sleeps are made up once. It can also book its own extra wake, shown on the Loop page.";
-"怎样运作" = "How It Works";
-"这条笔记已经不在了。" = "This note is gone.";
 "工作区设置" = "Workspace Settings";
-"先填一个目录" = "Enter a folder first";
-"网页上不能浏览这台 Mac 的文件夹：填目录的完整路径（可以用 ~ 开头）。" = "The web can't browse the Mac's folders: enter the folder's full path (it may start with ~).";
-"图片太大，没有加上：%@" = "Images too large to add: %@";
-"可以粘贴截图" = "You can paste screenshots";
-"减少" = "Decrease";
 "增加" = "Increase";
-"Web 版随 Mac 上的 Janus 一起更新：在 Mac 上的 Janus 设置 › 通用 › 更新。" = "The web version updates with Janus on the Mac: Settings › General › Updates in Janus on the Mac.";
-"macOS 权限和本机环境只能在 Mac 上的 Janus 设置：它们决定 Agent 能用到这台 Mac 的哪些东西。" = "macOS permissions and the local environment are set only in Janus on the Mac: they decide what of this Mac agents can use.";
-"读不了这个文件" = "Could not read this file";
-"显示方式" = "Display";
 "已复制" = "Copied";
 "打开子任务" = "Open subtask";
-"文档：%@" = "Document: %@";
 "还有 %lld 条" = "%lld more";
 "收起子任务和文件" = "Hide Subtasks and Files";
 "查看子任务和文件" = "Show Subtasks and Files";
@@ -1570,11 +1516,6 @@
 "关闭设置" = "Close Settings";
 "关闭设置（Esc）" = "Close Settings (Esc)";
 "返回工作台" = "Back to Workbench";
-"选颜色，或拖张图片当头像" = "Pick a color, or drop in an image as the avatar";
-"选张图片当头像，会裁成正方形；也可以直接拖进来" = "Choose an image for the avatar; it's cropped to a square. You can also drop one in.";
-"更换头像…" = "Change Avatar…";
-"移除头像" = "Remove Avatar";
-"名称（可选，默认用目录名）" = "Name (optional, defaults to the folder name)";
 "子任务和文件" = "Subtasks and Files";
 "你和负责人 %@ 的对话：派工、交结果、返工和等你处理的事都在这里" = "Your conversation with the lead, %@: assignments, results, rework and what waits on you are all here";
 "%@ 的工作记录 · %@ %@ · %@" = "%@'s work log · %@ %@ · %@";
@@ -1584,3 +1525,12 @@
 "不带，从最近的提交开始" = "Start from the Last Commit Only";
 "结果合并到哪里" = "Where the Result Goes";
 "代码" = "Code";
+"找不到这个页面。" = "This page doesn't exist.";
+"连接中…" = "Connecting…";
+"新任务" = "New Task";
+"回复" = "Reply";
+"没有等你处理的事。" = "Nothing is waiting for you.";
+"还没有工作区，先在 Mac 上建一个。" = "No workspaces yet. Create one on the Mac first.";
+"正在配对…" = "Pairing…";
+"等你处理" = "Waiting for You";
+"还没有任务。" = "No tasks yet.";

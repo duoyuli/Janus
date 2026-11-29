@@ -21,9 +21,6 @@ pub(super) struct ViewQuery {
     /// `1`: the conversations at the detail level, every tool call shown.
     #[serde(default)]
     detail: u8,
-    /// `1`: the lead's conversation laid out as the group, with the posts in their place.
-    #[serde(default)]
-    group: u8,
     /// The one session the client shows (`agent:lead`, `task:T1`): only it in rows; all without.
     session: Option<String>,
 }
@@ -44,7 +41,7 @@ pub(super) async fn run(
     Query(q): Query<ViewQuery>,
 ) -> ApiResult {
     let lang = lang_of(&app, q.lang.as_deref())?;
-    let layout = Layout { detail: q.detail == 1, group: q.group == 1, session: q.session.clone() };
+    let layout = Layout { detail: q.detail == 1, session: q.session.clone() };
     let view = super::blocking(move || Ok(app.run_view(&id, q.until, lang, layout)?.map(|v| json!(v)))).await?;
     match view {
         Some(view) => reply(view),

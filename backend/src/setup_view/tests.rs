@@ -163,7 +163,7 @@ fn a_draft_shows_its_controls_and_whether_it_may_lead() {
           "options": [{ "value": "default" }] },
     ] } })];
     let open = role_draft(&json!({ "connection": "cx", "session": {} }), &conns, Zh);
-    assert_eq!((open["canLead"].as_bool(), open["controlsRead"].as_bool()), (Some(true), Some(true)));
+    assert_eq!(open["canLead"].as_bool(), Some(true));
     assert_eq!(open["permissions"][0]["value"], "agent-full-access");
     assert_eq!(open["others"][0]["id"], "verbose");
     assert_eq!(open["others"].as_array().map(Vec::len), Some(1), "a select with one option offers no choice");

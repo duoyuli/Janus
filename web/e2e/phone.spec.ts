@@ -1,0 +1,99 @@
+// A phone following runs: every page's drawn data is compared with what the service returns, and
+// what the tests type and tap reaches the service.
+
+import { expect, test } from "@playwright/test";
+import { data, drawn, fits, service, shot } from "./helpers.ts";
+
+test("the inbox lists what waits on the person and answers a plain choice in place", async ({ page, request }, info) => {
+  await page.goto("/");
+  const open = (await service(request, "/api/inbox?lang=zh")).open;
+  await expect.poll(async () => (await drawn(page)).pages.inbox?.map((e: any) => e.key)).toEqual(open.map((e: any) => e.key));
+  const shown = (await drawn(page)).pages.inbox;
+  for (const e of open) {
+    const row = shown.find((x: any) => x.key === e.key);
+    expect(row.title).toBe(e.title);
+    expect(row.buttons).toEqual(e.actions.length ? e.actions.map((a: any) => a.label) : ["去处理"]);
+  }
+  await expect(page.locator(".tabs b")).toHaveText(String(open.length));
+  await expect(page).toHaveTitle(`(${open.length}) Janus`);
+  await fits(page);
+  await shot(page, info, "inbox");
+
+  await page.locator(`li[data-run="${data.asked}"]`).getByRole("button", { name: "测试" }).click();
+  await expect.poll(async () => (await service(request, `/api/runs/${data.asked}`)).events.some((e: any) => e.type === "question.answered")).toBe(true);
+  await expect(page.locator(`li[data-run="${data.asked}"]`)).toHaveCount(0);
+});
+
+test("a question without choices is answered on its run page", async ({ page, request }) => {
+  await page.goto("/");
+  await page.locator(`li[data-run="${data.later}"]`).getByRole("link", { name: "去处理" }).click();
+  await expect(page).toHaveURL(new RegExp(`/runs/${data.later}$`));
+  const card = page.locator("section.request").first();
+  await card.locator("textarea").fill("中文");
+  await card.getByRole("button", { name: "提交回答" }).click();
+  await expect
+    .poll(async () => (await service(request, `/api/runs/${data.later}`)).events.find((e: any) => e.type === "question.answered")?.data?.answer)
+    .toBe("中文");
+});
+
+test("a run page shows the service's view, approves, fills a form and talks to the lead", async ({ page, request }, info) => {
+  await page.goto(`/runs/${data.goal}`);
+  const view = await service(request, `/api/runs/${data.goal}/view?lang=zh&session=agent:lead`);
+  await expect.poll(async () => (await drawn(page)).pages.run?.cards).toEqual(view.cards.map((c: any) => c.key));
+  const run = (await drawn(page)).pages.run;
+  expect(run.title).toBe(view.title);
+  expect(run.tasks).toEqual(view.tasks.map((t: any) => t.id));
+  expect(run.reply).toBe(view.leadReply?.text ?? null);
+  for (const m of view.members.filter((m: any) => !m.lead)) {
+    const task = view.tasks.find((t: any) => t.agent === m.id);
+    if (task) await expect(page.locator(".tasks li", { hasText: task.title }).getByText(m.name)).toBeVisible();
+  }
+  await fits(page);
+  await shot(page, info, "run");
+
+  const form = page.locator("section.request", { hasText: "需要你填一张表" });
+  await form.locator("textarea, input").first().fill("Ada");
+  await form.getByRole("button", { name: "提交" }).click();
+  await expect.poll(async () => (await service(request, `/api/runs/${data.goal}`)).events.some((e: any) => e.type === "input.answered" || e.type === "input.resolved")).toBe(true);
+
+  const approval = page.locator("section.request").filter({ has: page.locator(".pill", { hasText: "审批" }) });
+  const allow = view.cards.find((c: any) => c.kind === "approval").actions.find((a: any) => a.prominent);
+  await approval.getByRole("button", { name: allow.label }).click();
+  await expect.poll(async () => (await service(request, `/api/runs/${data.goal}`)).events.some((e: any) => e.type === "approval.granted")).toBe(true);
+
+  const box = page.locator("section", { hasText: "负责人" }).locator("textarea").last();
+  await box.fill("先把 T2 做完");
+  await page.getByRole("button", { name: "发给负责人" }).click();
+  await expect
+    .poll(async () => (await service(request, `/api/runs/${data.goal}`)).events.some((e: any) => e.type === "user.message" && e.data?.text === "先把 T2 做完"))
+    .toBe(true);
+});
+
+test("the tasks tab lists the newest goals as the service names them", async ({ page, request }, info) => {
+  await page.goto("/tasks");
+  const runs = (await service(request, "/api/runs?kind=goal&limit=30&lang=zh")).runs;
+  await expect.poll(async () => (await drawn(page)).pages.tasks?.map((r: any) => r.id)).toEqual(runs.map((r: any) => r.id));
+  const shown = (await drawn(page)).pages.tasks;
+  runs.forEach((r: any, i: number) => expect([shown[i].title, shown[i].label]).toEqual([r.title, r.label.text]));
+  await fits(page);
+  await shot(page, info, "tasks");
+  await page.locator(`a[href="/runs/${data.delivered}"]`).click();
+  const view = await service(request, `/api/runs/${data.delivered}/view?lang=zh&session=agent:lead`);
+  await expect(page.locator(".reply")).toHaveText(view.leadReply.text);
+  await shot(page, info, "delivered");
+});
+
+test("a new goal in one sentence goes to the lead", async ({ page, request }, info) => {
+  await page.goto("/");
+  await page.getByRole("link", { name: "新任务" }).click();
+  await expect.poll(async () => (await drawn(page)).pages.new?.workspaces).toContain(data.newWorkspace);
+  await page.locator("select").selectOption(data.newWorkspace);
+  await page.locator("textarea").fill("网页上提的目标");
+  await fits(page);
+  await shot(page, info, "new");
+  await page.getByRole("button", { name: "交给负责人" }).click();
+  await expect(page).toHaveURL(/\/runs\/[^/]+$/);
+  const id = decodeURIComponent(new URL(page.url()).pathname.split("/").pop()!);
+  const run = (await service(request, `/api/runs/${id}`)).run;
+  expect([run.goal, run.config.workspace.id]).toEqual(["网页上提的目标", data.newWorkspace]);
+});

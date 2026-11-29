@@ -4,11 +4,11 @@
 
 Builds the web client (`just web`) and the server that embeds it (cargo build),
 starts the server on a scratch Janus home at a free port of 127.0.0.1 with the stand-in agents,
-makes runs that wait on the person (questions with and without quick answers, a delivery), then
-runs the Playwright tests in web/e2e against it: Chrome is paired with a code taken as the Mac
-app takes it, then each page's drawn state (`window.__janus.state()`)
-is compared item by item with what the service returns, every page is pictured at desktop and
-phone width, and what the tests click reaches the service. Playwright drives the Chrome installed
+makes runs that wait on the person (questions with and without quick answers, a permission, a
+form, a delivery), then runs the Playwright tests in web/e2e against it: Chrome is paired with a
+code taken as the Mac app takes it, then each page's drawn state (`window.__janus.state()`) is
+compared item by item with what the service returns, every page is pictured at phone and desktop
+width, and what the tests type and click reaches the service. Playwright drives the Chrome installed
 on this Mac; it downloads no browser.
 
 Usage: e2e/web.py [--keep] [--built] [-- playwright arguments …]
@@ -45,12 +45,13 @@ def build(built):
 def prepare(ctx):
     """Runs that wait on the person, as the tests expect them (their ids go to the tests)."""
     t = ctx.team("web", members=("m1",))
+    # A question with options: answered from the inbox.
     asked = t.run("选一个部署环境")
-    lead = asked.lead()
-    text, err = lead.call("ask_user", {"question": "部署到哪个环境？", "why": "需要用户的账号", "options": ["测试", "生产"], "recommend": "测试"})
+    text, err = asked.lead().call("ask_user", {"question": "部署到哪个环境？", "why": "需要用户的账号", "options": ["测试", "生产"], "recommend": "测试"})
     if err:
         raise Failure(f"ask_user 被拒绝：{text}")
     asked.wait_event("question.escalated", actor="lead")
+    # A question without options: answered on the run page.
     later = t.run("整理一份发布说明")
     text, err = later.lead().call("ask_user", {"question": "发布说明用中文还是英文？", "why": "看读者是谁"})
     if err:
@@ -60,38 +61,17 @@ def prepare(ctx):
     delivered = ctx.team("web-notes", members=("m1",)).run("写一份笔记")
     delivered.lead()
     delivered.finish("目标已完成：笔记写好了")
-    # A goal delivered with a subtask's evidence, a diff, a document and a timeline: the run page.
-    rt = ctx.team("web-review", members=("m1",), script={"T1": ["write:notes.md"]})
-    reviewed = rt.run("写一份笔记并交付审阅")
-    reviewed.orchestrate(scenarios.task("T1", rt.member("m1")))
-    reviewed.read_board(lambda b: "[完成] T1" in b)
-    reviewed.finish("## 结论\n笔记写好了。\n\n## 需要你决定\n- 要不要发布？\n\n## 改了什么\nnotes.md 写了一份笔记")
-    # Asking before what cannot be undone, each on its own team (a lead told to finish finishes
-    # every lead of its team's agent): a goal at work to stop, a delivered one to delete, and one
-    # delivered with lines the lead suggests for the shared material.
-    stopping = ctx.team("web-stop", members=("m1",)).run("要停的任务")
-    stopping.lead()
-    gone = ctx.team("web-gone", members=("m1",)).run("要删的任务")
-    gone.lead()
-    gone.finish("目标已完成：删掉也无妨")
-    suggested = ctx.team("web-brief", members=("m1",)).run("写定价页")
-    suggested.lead()
-    suggested.finish("定价页写好了。\n\n## 建议更新共享资料\n- 定价页在 docs/pricing.md\n- 免费版限 3 个项目")
-    # Each one is in the inbox before the browser opens it.
-    wait(lambda: {asked.id, later.id, delivered.id, reviewed.id} <= {e["run"] for e in ctx.api("GET", "/api/inbox?lang=zh")["open"]},
-         "四个 Run 都进了收件箱", timeout=60)
-    # Team memory the agents kept in `web`: one note each project edits or deletes.
-    for note in ({"kind": "pitfall", "title": "端口被占用", "hook": "别用 7878", "body": "测试一律用空闲端口。"},
-                 {"kind": "howto", "title": "怎么跑测试", "hook": "先装依赖再跑测试", "body": "运行 just setup，\n再运行 just test。"},
-                 {"kind": "fact", "title": "要删的笔记", "hook": "删掉也无妨", "body": "网页上删掉它。"}):
-        text, err = lead.call("remember", note)
-        if err:
-            raise Failure(f"remember 被拒绝：{text}")
-    # A Loop on a schedule, asleep until it is called.
-    loop = ctx.api("POST", "/api/workspaces/web/loops", {"name": "看 issue", "prompt": "看看有什么新 issue", "schedule": {"cron": "0 9 * * 1-5"}, "wakeNow": False})
-    # A workspace whose lead finishes every goal: the goals the browser starts there run to
-    # delivery. Its Agents pass their check, as a person's would, so its team can run and its
-    # digital employees can be picked for a chat.
+    # A goal whose subtasks wait on the person: a permission and a form.
+    s = ctx.team("web-session", members=("m1", "m2", "m3"), files={"README.md": "e2e\n"},
+                 script={"T1": ["rich"], "T2": ["permission"], "T3": ["elicit"]})
+    goal = s.run("看得见的会话")
+    goal.lead()
+    goal.orchestrate(scenarios.task("T1", s.member("m1")), scenarios.task("T2", s.member("m2")), scenarios.task("T3", s.member("m3")))
+    goal.wait_event("task.succeeded", task="T1")
+    goal.wait_event("approval.requested", task="T2")
+    goal.wait_event("input.requested", task="T3")
+    # A workspace whose lead finishes every goal: the goal the browser starts there runs to
+    # delivery. Its Agents pass their check, as a person's would, so its team can run.
     fresh = ctx.team("web-new", members=("m1",))
     fresh.fake.touch("lead-go", "目标已完成：网页上提的目标")
     checked = (fresh.lead_conn["id"], fresh.member_conn["id"])
@@ -99,29 +79,10 @@ def prepare(ctx):
         ctx.api("POST", f"/api/connections/{c}/test")
     wait(lambda: all(x.get("phase") == "ok" for x in ctx.api("GET", "/api/setup")["connections"] if x["id"] in checked),
          "web-new 的 Agent 通过配置检查", timeout=90)
-    # Conversations: a chat with a reply, and a goal whose tasks show a whole session (thinking,
-    # plan, calls with a diff), ask for a permission and ask for a form.
-    s = ctx.team("web-session", members=("m1", "m2", "m3"), files={"README.md": "e2e\n"},
-                 script={"T1": ["rich"], "T2": ["permission"], "T3": ["elicit"]})
-    chat = ctx.api("POST", "/api/chats", {"role": s.member("m1")})["id"]
-
-    def chat_events():
-        return ctx.api("GET", f"/api/runs/{chat}")["events"]
-
-    wait(lambda: [e for e in chat_events() if e["type"] == "agent.status" and e["data"].get("turn") == "idle"], "对话打开，等用户先说", 60)
-    ctx.api("POST", f"/api/runs/{chat}/actions", {"type": "message", "agent": "lead", "text": "你好"})
-    wait(lambda: [e for e in chat_events() if e["type"] == "agent.message" and "回复：你好" in e["data"].get("text", "")], "数字员工回复", 60)
-    goal = s.run("看得见的会话")
-    goal.lead()
-    goal.orchestrate(scenarios.task("T1", s.member("m1")), scenarios.task("T2", s.member("m2")), scenarios.task("T3", s.member("m3")))
-    goal.wait_event("task.succeeded", task="T1")
-    goal.wait_event("approval.requested", task="T2")
-    goal.wait_event("input.requested", task="T3")
-    # A folder to make a workspace of from the browser.
-    folder = ctx.path("web-folder")
-    return {"workspace": "web", "asked": asked.id, "later": later.id, "delivered": delivered.id, "reviewed": reviewed.id,
-            "newWorkspace": "web-new", "newRepo": fresh.repo, "loop": loop["id"], "loopRun": loop["run"], "folder": folder,
-            "chat": chat, "goal": goal.id, "stopping": stopping.id, "gone": gone.id, "suggested": suggested.id}
+    # Each one is in the inbox before the browser opens it.
+    wait(lambda: {asked.id, later.id, delivered.id, goal.id} <= {e["run"] for e in ctx.api("GET", "/api/inbox?lang=zh")["open"]},
+         "四个 Run 都进了收件箱", timeout=60)
+    return {"asked": asked.id, "later": later.id, "delivered": delivered.id, "goal": goal.id, "newWorkspace": "web-new"}
 
 
 def main():

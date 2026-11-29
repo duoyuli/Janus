@@ -105,7 +105,7 @@ final class RunModel {
             let detail = ChatDensity.current == .detail ? "&detail=1" : ""
             // The lead's conversation is the run page's group: the team's posts in their place.
             let session = "&session=\(API.q(self.shownSession.label))"
-            guard let j = try? await self.api.get("/api/runs/\(self.id)/view?lang=\(L.serverLanguage)\(at)\(detail)&group=1\(session)"),
+            guard let j = try? await self.api.get("/api/runs/\(self.id)/view?lang=\(L.serverLanguage)\(at)\(detail)\(session)"),
                   !Task.isCancelled, self.replayedSeq == until else { return }
             if let until {
                 self.replayState = RunState(j, events: self.events.filter { $0.seq <= until })

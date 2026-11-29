@@ -326,7 +326,6 @@ pub fn role_draft(draft: &Value, connections: &[Value], lang: Lang) -> Value {
         } else {
             lang.pick("绑定 Agent 后才能担任负责人", "Bind an Agent before this employee can lead")
         },
-        "controlsRead": c.is_some_and(|c| !c["options"]["controls"].is_null()),
         "permissions": permissions,
         "others": others,
     })

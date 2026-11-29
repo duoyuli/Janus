@@ -1,6 +1,6 @@
 # ADR：任务页是一个群
 
-- 状态：部分被取代（superseded，2026-11-28）：任务页是「一个群」的说法和「把工作记录展开到群的位置」，见 [ADR：任务页是和负责人的对话，组员的工作记录各占一个标签](20261128-run_page_as_lead_conversation.md)；其余决定仍然有效。记录于 2026-11-27。只改 Mac 应用；Web 客户端暂时保留原来的版式。
+- 状态：部分被取代（superseded，2026-11-28）：任务页是「一个群」的说法和「把工作记录展开到群的位置」，见 [ADR：任务页是和负责人的对话，组员的工作记录各占一个标签](20261128-run_page_as_lead_conversation.md)；其余决定仍然有效。记录于 2026-11-27。只改 Mac 应用；Web 客户端暂时保留原来的版式。为 Web 保留的 `group` 参数和进展时间线已被 [ADR：Web 客户端只做手机上的跟进和解卡](20261129-minimal_web_client.md) 删除：负责人的会话总是插进团队动态。
 - 相关文档：[macOS 应用：任务页](../architecture/20261031-frontend.md#run_group)、[HTTP API：Run 的视图](../interfaces/20261031-http_api.md#run_view)、[共享看板](../domains/20261031-goal_mode.md#board_flow)、[ADR：由事件推导的状态只在服务端算](20261126-backend_owns_derived_state.md)、[ADR：负责人派出子任务后只做管理](20261119-lead_manages_after_delegating.md)。
 
 ## 背景
@@ -35,4 +35,4 @@
 
 - Mac 的工作台换成 `GroupView`（`UI/Run/Group.swift`、`Posts.swift`、`GroupSide.swift`），运行卡片、待处理一节、进展时间线、检查器和「团队与权限」页删除；它们的内容分别到了群标题、群里的 @你、群消息和右栏。子任务页和审计页保留。
 - 视图多了 `feed`（`topics`、`mentions`）、`run.goalNow` 和 `group` 参数；负责人会话的 `rows` 在 `group=1` 时多一种 `post` 行；Run 的操作多了 `goal`。
-- Web 的 Run 页暂时和 Mac 不同：仍是运行卡片、待处理、交付、进展时间线、负责人对话、检查器和「团队与权限」页，见 [Web 客户端：Run 页](../architecture/20261126-web.md#run_page)。
+- Web 的 Run 页暂时和 Mac 不同：仍是运行卡片、待处理、交付、进展时间线、负责人对话、检查器和「团队与权限」页，见 [Web 客户端：Run 页](../architecture/20261126-web.md)。

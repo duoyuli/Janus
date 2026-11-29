@@ -1,0 +1,284 @@
+/* One column for a phone, the same on a wide window. Light and dark follow the system. */
+:root {
+  color-scheme: light dark;
+  --bg: #f3f5f8;
+  --panel: #fff;
+  --line: #e2e6ec;
+  --text: #1d2430;
+  --muted: #687385;
+  --accent: #2f6fed;
+  --gray: #687385;
+  --blue: #2f6fed;
+  --green: #1f8a5b;
+  --amber: #a86a00;
+  --red: #c63a3a;
+  --violet: #7a4fd6;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #1e2227;
+    --panel: #272c33;
+    --line: #3a414b;
+    --text: #eef1f5;
+    --muted: #a3adbb;
+    --accent: #6f9bff;
+    --gray: #a3adbb;
+    --blue: #6f9bff;
+    --green: #5fcf98;
+    --amber: #f0b957;
+    --red: #ff8282;
+    --violet: #b79bff;
+  }
+}
+
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font: 15px/1.45 -apple-system, BlinkMacSystemFont, "PingFang SC", "Segoe UI", sans-serif;
+}
+a {
+  color: inherit;
+  text-decoration: none;
+}
+h1,
+h2 {
+  margin: 0;
+  font-size: 17px;
+}
+h2 {
+  font-size: 13px;
+  color: var(--muted);
+}
+p {
+  margin: 0;
+}
+
+.top {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: calc(10px + env(safe-area-inset-top)) 16px 10px;
+  background: var(--panel);
+  border-bottom: 1px solid var(--line);
+}
+.brand {
+  font-weight: 700;
+  flex: 1;
+}
+main {
+  max-width: 640px;
+  margin: 0 auto;
+  padding: 16px 16px calc(84px + env(safe-area-inset-bottom));
+}
+.tabs {
+  position: fixed;
+  inset: auto 0 0;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  padding: 6px 16px calc(6px + env(safe-area-inset-bottom));
+  background: var(--panel);
+  border-top: 1px solid var(--line);
+}
+.tabs a {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 44px;
+  color: var(--muted);
+  border-radius: 10px;
+}
+.tabs a.on {
+  color: var(--accent);
+  font-weight: 600;
+}
+.tabs b {
+  min-width: 20px;
+  padding: 0 6px;
+  border-radius: 10px;
+  background: var(--red);
+  color: #fff;
+  font-size: 12px;
+  text-align: center;
+}
+
+.list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 10px;
+}
+.stack {
+  display: grid;
+  gap: 10px;
+}
+.card {
+  display: grid;
+  gap: 8px;
+  padding: 14px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+.card-body {
+  display: grid;
+  gap: 4px;
+  min-height: 44px;
+}
+.row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.grow {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.text,
+.reply {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.reply {
+  max-height: 50vh;
+  overflow: auto;
+}
+.meta {
+  color: var(--muted);
+  font-size: 13px;
+}
+.empty {
+  padding: 40px 16px;
+  text-align: center;
+  color: var(--muted);
+}
+.error {
+  flex-basis: 100%;
+  color: var(--red);
+  font-size: 13px;
+}
+.code {
+  margin: 0;
+  padding: 8px 10px;
+  overflow-x: auto;
+  border-radius: 8px;
+  background: var(--bg);
+  font: 13px ui-monospace, Menlo, monospace;
+  overflow-wrap: anywhere;
+}
+
+.pill {
+  flex: none;
+  padding: 2px 8px;
+  border-radius: 99px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--c);
+  background: color-mix(in srgb, var(--c) 14%, transparent);
+}
+.tone-gray {
+  --c: var(--gray);
+}
+.tone-blue {
+  --c: var(--blue);
+}
+.tone-green {
+  --c: var(--green);
+}
+.tone-amber {
+  --c: var(--amber);
+}
+.tone-red {
+  --c: var(--red);
+}
+.tone-violet {
+  --c: var(--violet);
+}
+
+.buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.btn,
+.choice {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  padding: 0 16px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--panel);
+  color: var(--text);
+  font: inherit;
+  cursor: pointer;
+}
+.buttons .btn {
+  flex: 1;
+}
+.btn.primary {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: #fff;
+}
+.btn.danger {
+  color: var(--red);
+}
+.btn:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.top .btn {
+  min-height: 36px;
+}
+.choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.choice.on {
+  border-color: var(--accent);
+  color: var(--accent);
+  font-weight: 600;
+}
+
+textarea,
+input,
+select {
+  width: 100%;
+  min-height: 44px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--bg);
+  color: var(--text);
+  /* Safari zooms a phone page into any field under 16px. */
+  font-family: inherit;
+  font-size: 16px;
+  line-height: 1.4;
+}
+input[type="checkbox"] {
+  width: 24px;
+  min-height: 24px;
+}
+.field {
+  display: grid;
+  gap: 6px;
+}
+.tasks {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+}

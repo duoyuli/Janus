@@ -440,7 +440,7 @@
 
 **文档**
 
-- [Web 客户端](../architecture/20261126-web.md)、[一个页面一条流](../architecture/20261126-web.md#one_stream)、[明文 HTTP 下可用的浏览器接口](../architecture/20261126-web.md#plain_http)、[配对](../architecture/20261126-web.md#pairing)。
+- [Web 客户端](../architecture/20261126-web.md)、[一个页面一条流](../architecture/20261126-web.md)、[明文 HTTP 下可用的浏览器接口](../architecture/20261126-web.md#plain_http)、[配对](../architecture/20261126-web.md#pairing)。
 - [安全边界：网络暴露](../operations/20261031-security.md#network_exposure)、[配对的设备](../operations/20261031-security.md#paired_devices)、[资源库](../operations/20261031-security.md#library)、[凭据保存](../operations/20261031-security.md#secrets)、[工作目录访问](../operations/20261031-security.md#workspace_access)。
 - [目标模式：团队结构](../domains/20261031-goal_mode.md#team_structure)、[审批和表单](../domains/20261031-goal_mode.md#user_requests_in_goal_mode)、[交付](../domains/20261031-goal_mode.md#delivery_in_goal_mode)。
 - [Run 生命周期：中断与恢复](../domains/20261031-run_lifecycle.md#recovery)、[工作目录](../domains/20261031-run_lifecycle.md#workspace_model)、[重试](../domains/20261031-run_lifecycle.md#retry)。

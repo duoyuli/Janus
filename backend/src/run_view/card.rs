@@ -79,6 +79,8 @@ pub(super) fn capsule(st: &RunState, review: Option<&Review>, w: &Words) -> Pill
 #[derive(Clone, Debug, Serialize)]
 pub struct MemberLine {
     pub id: String,
+    /// Its name in the team snapshot.
+    pub name: String,
     pub lead: bool,
     /// What it is doing: a collaborator with no task in progress is idle, whatever its last
     /// status said; nobody works in a finished run.
@@ -182,7 +184,16 @@ pub(super) fn members(st: &RunState, failed_checks: &BTreeMap<String, usize>, w:
                 .filter(|c| c.status == TaskShown::Running)
                 .and_then(|_| a.and_then(|a| a.progress))
                 .filter(|p| *p > 0.0);
-            MemberLine { id: id.clone(), lead: *lead, phase, line, beat, stats: stats.flatten(), progress }
+            MemberLine {
+                id: id.clone(),
+                name: w.name(id),
+                lead: *lead,
+                phase,
+                line,
+                beat,
+                stats: stats.flatten(),
+                progress,
+            }
         })
         .collect()
 }

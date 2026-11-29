@@ -1,6 +1,6 @@
 # ADR：手机在局域网里扫码配对后访问 Janus
 
-- 状态：已采纳（accepted），记录于 2026-11-26。方案由用户在 2026-11-26 选定（「局域网 + 扫码配对」），同日补充了使用前提和 tailnet。扩大了信任边界（合并前检查第 5 条）。
+- 状态：已采纳（accepted），记录于 2026-11-26。方案由用户在 2026-11-26 选定（「局域网 + 扫码配对」），同日补充了使用前提和 tailnet。扩大了信任边界（合并前检查第 5 条）。第 6 条中「已配对的设备可以取消自己的配对」已被 [ADR：Web 客户端只做手机上的跟进和解卡](20261129-minimal_web_client.md) 取代：取消配对只在 Mac 上做。
 - 相关文档：[安全边界：网络暴露](../operations/20261031-security.md#network_exposure)、[安全边界：配对的设备](../operations/20261031-security.md#paired_devices)、[HTTP API：设备与手机访问](../interfaces/20261031-http_api.md#devices)、[ADR：由事件推导的状态只在服务端算](20261126-backend_owns_derived_state.md)。
 
 ## 背景
