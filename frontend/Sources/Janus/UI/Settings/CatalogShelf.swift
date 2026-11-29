@@ -23,13 +23,9 @@ struct CatalogShelf: View {
         let shown = query.isEmpty && !all ? Array(tiles.prefix(Self.first)) : tiles
         if !(tiles.isEmpty && !query.isEmpty) {
             VStack(alignment: .leading, spacing: 10) {
-                HStack(alignment: .firstTextBaseline, spacing: 8) {
-                    Text(L.text("推荐")).font(.headline)
-                    Pill("\(tiles.count)")
-                    Text(kind == .skill ? L.text("社区常用的 Skill，一键导入") : L.text("社区常用的 MCP 服务器，一键添加"))
-                        .font(.caption).foregroundStyle(.secondary)
-                    Spacer()
-                    Button(open ? L.text("收起") : L.text("展开")) { open.toggle() }.buttonStyle(.link).font(.callout)
+                SectionTitle(title: L.text("推荐"), count: tiles.count,
+                             note: kind == .skill ? L.text("社区常用的 Skill，一键导入") : L.text("社区常用的 MCP 服务器，一键添加")) {
+                    Button(open ? L.text("收起") : L.text("展开")) { withAnimation(Motion.quick) { open.toggle() } }.buttonStyle(.link).font(.callout)
                 }
                 .padding(.top, 6)
                 if open || !query.isEmpty {

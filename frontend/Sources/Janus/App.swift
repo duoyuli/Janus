@@ -166,8 +166,11 @@ struct JanusCommands: Commands {
         CommandGroup(before: .sidebar) {
             Button(L.text("工作台")) { run?.show(.board) }.keyboardShortcut("1").disabled(!onGoal)
             Button(L.text("审计与回放")) { run?.show(.audit) }.keyboardShortcut("2").disabled(!onGoal)
-            Button(L.text("团队与权限")) { run?.show(.team) }.keyboardShortcut("3").disabled(!onGoal)
-            Button(L.text("返回工作台")) { run?.show(.board) }.keyboardShortcut("[").disabled(!onGoal || !(run?.page.isDetail ?? false))
+            // One way back everywhere (docs/architecture/20261031-frontend.md#navigation): first out of
+            // a task's or an agent's page or a collaborator's work log in the middle, then to the
+            // page the person came from.
+            Button(L.text("返回")) { store?.back() }.keyboardShortcut("[").disabled(!(store?.canGoBack ?? false))
+            Button(L.text("前进")) { store?.goForward() }.keyboardShortcut("]").disabled(store?.forwardStack.isEmpty ?? true)
             Divider()
             Button(L.text("刷新")) { Task { await model.refresh() } }.keyboardShortcut("r").disabled(store == nil)
             Divider()
@@ -378,7 +381,7 @@ struct StartupView: View {
                 }
                 .frame(maxWidth: 640, maxHeight: 260)
                 .padding(10)
-                .background(Color.secondary.opacity(0.08), in: RoundedRectangle(cornerRadius: 8))
+                .background(Color.soft, in: RoundedRectangle(cornerRadius: 8))
                 HStack {
                     Button(L.text("打开日志目录")) { model.openLogs() }
                     Button(L.text("重试")) { Task { await model.retry() } }.buttonStyle(.primary)

@@ -4,6 +4,9 @@ import SwiftUI
 /// replays the board to that moment.
 struct AuditView: View {
     let run: RunModel
+    /// Events listed at a time: a run of ten thousand events listed whole took the page seconds to
+    /// open and redrew them all on every update.
+    static let batch = 300
 
     var body: some View {
         let full = run.state
@@ -16,7 +19,11 @@ struct AuditView: View {
                 && (run.auditActor.isEmpty || e.actor == run.auditActor || e.to == run.auditActor)
         }
         var actors: [String] = []
-        for e in events { for a in [e.actor, e.to].compactMap({ $0 }) where !a.isEmpty && !actors.contains(a) { actors.append(a) } }
+        var seen = Set<String>()
+        for e in events { for a in [e.actor, e.to].compactMap({ $0 }) where !a.isEmpty && seen.insert(a).inserted { actors.append(a) } }
+        // The newest `auditShown`, and the one replayed or selected wherever it is.
+        let from = min(max(0, rows.count - run.auditShown), run.highlight.flatMap { h in rows.firstIndex { $0.seq == h } } ?? rows.count)
+        let shown = rows[from...]
         return VStack(alignment: .leading, spacing: 12) {
             // One line when every invariant holds; the list opens on its own when one does not.
             let invs = full.audit
@@ -62,7 +69,11 @@ struct AuditView: View {
             .labelsHidden()
             ScrollViewReader { proxy in
                 List(selection: Binding(get: { run.highlight }, set: { run.highlight = $0 })) {
-                    ForEach(rows) { e in
+                    if from > 0 {
+                        Button(L.text("显示更早的 \(min(Self.batch, from)) 条（还有 \(from) 条）")) { run.auditShown += Self.batch }
+                            .buttonStyle(.link)
+                    }
+                    ForEach(shown) { e in
                         VStack(alignment: .leading, spacing: 6) {
                             HStack(spacing: 10) {
                                 Text(verbatim: "\(e.seq)").font(.system(.caption, design: .monospaced)).frame(width: 40, alignment: .trailing)
@@ -99,53 +110,5 @@ struct AuditView: View {
             }
         }
         .padding(20)
-    }
-}
-
-/// The team snapshot stored with the run, and where it works.
-struct TeamView: View {
-    let run: RunModel
-
-    var body: some View {
-        let full = run.state
-        ScrollView {
-            VStack(alignment: .leading, spacing: 14) {
-                HStack(alignment: .top) {
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text(L.text("团队与权限")).font(.display(.title2))
-                        Text(L.text("这个任务创建时的团队快照。")).font(.callout).foregroundStyle(.secondary)
-                    }
-                    Spacer()
-                    if let ws = run.store.workspace(run.workspaceId) { Button(L.text("工作区设置…")) { run.store.editingWorkspace = ws.json } }
-                }
-                Card {
-                    KV(rows: [(L.text("负责人"), run.agentName("lead")), (L.text("工作区"), full.page.workspaceNote)]
-                       + (full.page.branchNote.map { [(L.text("工作目录"), full.run.cwd), (L.text("分支"), $0)] } ?? [])
-                       + [(L.text("开始"), L.dateTime(full.run.start))])
-                }
-                LazyVGrid(columns: [GridItem(.adaptive(minimum: 320), spacing: 12, alignment: .top)], spacing: 12) {
-                    ForEach(run.team, id: \.self) { m in
-                        let id = m["id"].str
-                        let w = run.who(id)
-                        let (pl, pt) = (full.agents[id]?.phase ?? .idle).label
-                        Card {
-                            HStack(spacing: 10) {
-                                Avatar(initials: w.initials, color: w.color, size: 34, role: w.role)
-                                VStack(alignment: .leading, spacing: 2) {
-                                    Text(w.name + (w.lead ? L.text(" · 负责人") : "")).font(.headline)
-                                    Text(verbatim: "\(w.runtime) · ACP").font(.caption).foregroundStyle(.secondary)
-                                }
-                                Spacer()
-                                Pill(pl, pt)
-                            }
-                            if m["desc"].truthy { Text(m["desc"].str).font(.callout) }
-                            KV(rows: [(L.text("权限"), m["permission"].truthy ? m["permission"].str : L.text("Agent 没有权限模式")),
-                                      ("Agent", "\(w.runtime) · \(w.model.isEmpty ? L.text("默认模型") : w.model)\(m["effort"].truthy ? " · \(m["effort"].str)" : "")")])
-                        }
-                    }
-                }
-            }
-            .padding(20)
-        }
     }
 }

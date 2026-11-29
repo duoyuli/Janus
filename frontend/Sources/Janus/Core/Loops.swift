@@ -67,7 +67,7 @@ extension AppStore {
         guard confirm(L.text("删除值班「\(loop["title"].str)」？"), L.text("它的会话和记录一起删掉，找不回来；派出的任务保留。"), ok: L.text("删除")) else { return }
         do {
             try await api.delete("/api/loops/\(API.q(loop["id"].str))")
-            if run?.id == loop["run"].str { open(.home(loop["workspace"].str)) }
+            leave(.run(loop["run"].str))
             await loadLoops()
             await loadRuns()
         } catch { show(error.localizedDescription) }

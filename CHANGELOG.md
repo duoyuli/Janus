@@ -4,6 +4,126 @@ Janus 的版本按日期命名，新版本写在最上面，每节列出这一�
 
 Janus versions are named by date, newest first. Each section lists the changes of that version: what people can see, and bug fixes, performance and stability improvements (internal ones included), in Chinese and then in English. Write the section for a version in `CHANGELOG.md` before releasing it: the `Release` workflow uses that section as the GitHub Release notes and fails when there is no `## <version>` section. A release candidate (RC) gets a section too, titled with its version (`## 2026.11.27-rc.1`); when its changes ship in a stable version, merge those RC sections into the stable one. See [CI and releases](docs/operations/20261101-ci_release.md#release) for the format and the release steps.
 
+## 2026.11.27.4-rc.5
+
+- Mac 应用全面打磨，每一页用同一套骨架：
+  - 返回与前进：⌘[ / ⌘] 和窗口左上角的箭头。从收件箱点进一个任务，⌘[ 就回到收件箱；在任务里先从工作记录、子任务页回到群聊，再回到来的页面。窗口标题写着当前页面的名字。
+  - 所有编辑表单（工作区、共享资料、值班、团队记忆、数字员工、Agent、Skill、MCP 服务器）一个样子：标题和一句说明，删除在左下角、红字，有没保存的修改时「取消」和 Esc 先问一句。
+  - 「更多操作」菜单都是灰色的「…」，删除放在最后；弹出面板统一了边距和宽度。
+  - 页面标题、段落标题和分组标签各只有一种写法；待处理的件数都用橙色数字，总数用灰色数字。设置面板不再重复侧栏的名字，开关和选项都靠右对齐，外观、发送键和更新渠道用同一种选项条。
+  - 设置面板标题旁有关闭按钮，侧栏选中的样子和主窗口一致；工作区设置的名称框补上了标签；数字员工的头像颜色和图片在同一个面板里换。
+  - 展开、收起、设置面板出现、收件箱里处理掉一项时有一个很短的过渡；系统开了「减弱动态效果」时不动。
+  - 任务页右栏的「子任务 / 文件」切换按内容宽度显示。
+- 修复：英文界面里，Janus 自己写的会话状态是中文，例如交付后的「目标已完成，可以继续对话或设置新的目标」、切换会话模式的提示、值班没能开工的提示。现在按界面语言显示，Agent 自己写的状态照原文。
+
+- Mac app polish, every page on one skeleton:
+  - Back and forward: ⌘[ / ⌘] and the arrows at the window's top left. A run opened from the inbox goes back to the inbox with ⌘[; inside a run it first steps from a work log or a subtask's page back to the group, then to the page you came from. The window's title names the page.
+  - Every editor (workspace, shared context, Loop, team memory note, digital employee, agent, skill, MCP server) looks the same: a title and one line, delete at the bottom left in red, and Cancel or Esc asks first when there are unsaved edits.
+  - "More" menus are a grey "…" with delete last; popovers share one inset and width.
+  - Page titles, section titles and group labels each have one style; pending counts are amber, totals grey. Settings panes no longer repeat the sidebar's name, switches and choices line up on the right, and appearance, send key and update channel share one choice bar.
+  - The settings panel has a close button beside its title and the main window's selection style; workspace settings label the name field; a digital employee's color and picture change in one popover.
+  - Folding, the settings panel and dealing with an inbox entry move briefly; nothing moves with Reduce Motion on.
+  - The run's side panel switch (Subtasks / Files) takes the width of its labels.
+- Fixed: in the English interface, what Janus writes of a session showed in Chinese, such as "Goal done" after a delivery, a switched session mode, or a Loop that could not start. It now follows the interface language; an agent's own status keeps its words.
+
+## 2026.11.27.4-rc.4
+
+- 大任务的页面更快（按一个 1.3 万事件的真实任务量过）：
+  - 应用每次更新只向服务端要屏幕上那个会话：群聊时只要负责人的，看某个子任务的工作记录时只要那个子任务的。一次读取从 6.1 MB 降到 2.2 MB，服务端从约 34 毫秒降到约 10 毫秒。
+  - 用量不再每次从第一条事件重算：服务端随事件更新用量账本，一次读取从十几毫秒（另加读出一万多条事件）降到约 0.02 毫秒。
+  - 视图、用量和收件箱的计算放到单独的线程上，每个任务各用一把锁，一个大任务算视图时不再挡住别的请求。
+  - Agent 正在写的长回复，每帧只重新解析正在写的那一段；消息里的行内格式解析一次就记住。
+- 修复：在「工作台」和「审计与回放」之间切换会卡一下，回来时群聊的位置也丢了。现在群聊在切到审计时留着，回来就在原处；审计页一次列最新的 300 条事件，更早的点「显示更早的」再列。
+
+- 内部：视图新增 `session` 参数，不带时和原来一样（Web 客户端）。
+
+- Big runs' pages are faster (measured on a real run of 13,000 events):
+  - Each update asks the server only for the session on screen: the lead's in the group, a subtask's when its work log is open. A read went from 6.1 MB to 2.2 MB, and the server's work from about 34 ms to about 10 ms.
+  - Usage is no longer worked out from the first event every time: the server keeps the ledger up to date with the events, and a read went from over ten milliseconds (plus reading more than ten thousand events) to about 0.02 ms.
+  - The view, usage and inbox are worked out on threads of their own, with a lock per run, so a big run's view no longer holds up other requests.
+  - A long reply an agent is writing re-parses only the paragraph being written on each frame; the inline marks of messages are parsed once and kept.
+- Fixed: switching between Workbench and Audit & Replay stuttered, and the group lost its place. The group now stays while the audit shows and is where it was on return; the audit lists the newest 300 events, earlier ones under "Show earlier".
+
+- Internal: the view takes a `session` parameter; without it, it is as before (the web client).
+
+## 2026.11.27.4-rc.3
+
+- 修复：大任务的任务页一进去就卡死（2026.11.27.4-rc.2 引入）。rc.2 为了滚动不跳，把 400 行以内的对话整段建好，一个负责人会话长到 452 行的任务打开要 1 秒、每次更新 100 多毫秒。现在只整段建好最新的 60 行；同一个任务打开约 0.24 秒、每次更新约 20 毫秒。
+- 修复：滚动对话时，每一帧都把整段对话重新算一遍：跟随底部的状态里记着「下面还有多少」，它每帧都变。现在只记「到没到底」。
+- 修复：在输入框里打字，每按一个键整段对话都重算一遍。输入框现在是独立的一块，打字只重画它自己。
+- 每个会话的内容每次更新只从全部事件里挑一遍，不再每次画面刷新都把一万多个事件过一遍。
+- 右栏「文件」页新增「文档」：Agent 写过或提到、还没被交付列出的 Markdown，最近提到的在前。交付之前，负责人正在写的最终报告在这里（rc.2 去掉工具栏的「文档」菜单后它没地方看）。
+- 修复：找文档时，「南山铝业/FINAL_REPORT.md」这种中文目录下的路径被拆坏，只剩 `FINAL_REPORT.md`，指到工作目录里以前留下的同名旧文件；`cd 某目录 && …` 里的文件名也没按那个目录算。
+
+- 内部：`LESSONS.md` 记下了大任务页面还慢的服务端原因（视图一次给全部会话、用量每次从头重算、收件箱频繁重读）和接下来的计划。
+
+- Fixed: opening a big run's page froze (introduced in 2026.11.27.4-rc.2). To keep scrolling from jumping, rc.2 built conversations of up to 400 rows whole; a run whose lead session had grown to 452 rows took a second to open and over 100 ms each update. Only the newest 60 rows are built whole now: the same run opens in about 0.24 s and updates in about 20 ms.
+- Fixed: scrolling a conversation worked the whole conversation out again on every frame: the state that follows the end kept how far the content went on below, which changes every frame. It now keeps only whether the end is reached.
+- Fixed: every key typed in the composer worked the whole conversation out again. The composer is its own part now and only it redraws.
+- Each session's events are picked out of the run once per update, not on every redraw over more than ten thousand events.
+- The side panel's Files page has Documents: Markdown files the agents wrote or named and no delivery lists yet, newest mention first. Before a delivery the lead's final report in progress is there (with rc.2's Documents menu gone it could not be found).
+- Fixed: finding documents broke a path under a Chinese folder name, such as 「南山铝业/FINAL_REPORT.md」, down to `FINAL_REPORT.md`, which then pointed to an older file of that name in the work folder; names in `cd folder && …` were not read from that folder.
+
+- Internal: `LESSONS.md` lists why a big run's page is still slow on the server side (the view carries every session, usage is worked out from the start every time, the inbox is read again often) and what comes next.
+
+## 2026.11.27.4-rc.2
+
+- 任务页按试用意见再改一轮（Mac 应用）：
+  - 目标：群标题下点「目标」，页面中间弹出目标面板，整段目标直接在里面改，改完「发给负责人」，负责人这一轮结束后按新目标推进；之后面板写「现在的目标」，最初的目标还能展开看。
+  - 组员的工作记录在左边的对话区打开：右栏点一个子任务看它的话题，话题顶部点「看工作记录」，就在群的位置完整地看它每一步、插话或接管；话题留在右边，「‹ 群聊」或 ⌘[ 回去。右栏不再有「工作记录」页，话题顶部也理成三行。
+  - 进行中的大任务，页面不再跟着每个事件重排：同一批事件只读一次服务端的视图，两次至少相隔 0.3 秒，上一次读完才读下一次；以前每批事件还会先多排一遍，读到一半被取消的视图服务端也白算了。工具调用的完整输入和输出只在展开时才处理。
+  - 修复：大任务的对话滚动时跳屏、闪屏，滑得快就白屏。对话以前只建看得到的几行，其余按估算的高度排，行的高矮差得多时一边滚一边改高度；现在 400 行以内的对话整段建好，滚动时高度不变，一帧从约 150 毫秒降到约 25 毫秒，打开大任务时多花零点几秒。
+  - 修复：在群里滚动卡顿、拖动滚动条时出现大片空白。上一版为了「@你」能跳到消息，让滚动时每一帧都重新排一遍整个对话，现在只在点「@你」时才找那条消息；进行中的任务每来一批事件就要重新排一遍对话，现在你滚动期间先不排，停下后一次补上。
+  - 修复：右栏里会话的控制项（模型、推理强度、模式等）很多时，右栏被撑宽、超出窗口，内容显示不全，还盖住了群标题的按钮。现在输入框下面那一行放不下时自动换行，右栏不会再超出。
+  - 去掉群底部「谁正在跑什么命令」那一行；谁在忙看成员头像的状态点。
+  - 群的输入框只发给负责人，去掉「发给 …」：上面是负责人的会话，要直接找组员，展开它的工作记录在那里说。
+  - 「团队与权限」页去掉，右栏也不再有「成员」页：鼠标在数字员工的头像或名字上停一下（子任务列表、群消息、群标题），就弹出它的卡片：职责、Agent 和权限。工具栏只剩「工作台」和「审计与回放」（⌘1 / ⌘2）。
+  - 用量提醒不再在标题下占一整行，改成用量那一行里的一个「用量提醒」，点开在用量明细里看。
+  - 工具栏去掉「文档」和「分享」两个菜单；导出事件日志（⇧⌘E）和复制交付摘要（⇧⌘C）还在菜单栏，交付物和产物在右栏「文件」页。
+
+- Token 用量提醒的默认阈值从 50 万提高到 1 亿；单个任务占比的提醒也要 Run 到 1 亿 token 才提。
+
+- 内部：新增 Run 操作 `goal`，服务端把它写成负责人的 `/goal` 命令；视图新增 `run.goalNow`（用户最后给负责人的目标），`feed` 去掉 `typing`。产品端到端测试 `devices` 场景比较浏览器和本机读到的收件箱时，别的场景会在两次读取之间加进新的事项，偶尔失败；改为比较同一时刻的读取。
+
+- Another round on the run page from trying it (Mac app):
+  - The goal: click "Goal" under the group's title and a goal panel opens in the middle of the page, with the whole goal ready to edit; "Send to Lead" and the lead works toward the new goal once its turn ends. The panel then says "Current goal", with the first goal a click away.
+  - A collaborator's work log opens in the conversation on the left: click a subtask on the right for its topic, then "View Work Log" at its top to follow each step at full width, cut in or take over; the topic stays on the right, and "‹ Group Chat" or ⌘[ goes back. The side panel no longer has a Work Log page, and the topic's top is three tidy lines.
+  - A big run at work no longer lays the page out again for each event: a burst of events reads the server's view once, at least 0.3 s after the last read and only once it came back; before, each burst also laid the page out once more first, and the server worked out views for reads that were cancelled. A tool call's whole input and output are worked out only when it is opened.
+  - Fixed: in a big run the conversation jumped and flickered while scrolling, and went blank when scrolled fast. It used to build only the rows in view and place the rest by estimated heights, which changed as it scrolled when rows differ much in height; a conversation of up to 400 rows is now built whole, keeps its height while scrolling, and a frame takes about 25 ms instead of about 150 ms. Opening a big run takes a fraction of a second longer.
+  - Fixed: scrolling the group stuttered, and dragging the scroll bar showed large blank areas. The previous version, so that "@You" could jump to a post, had the whole conversation laid out again on every frame of a scroll; it now looks for the post only when "@You" is clicked. A run at work also laid the conversation out again with each burst of events; while you scroll, that now waits and catches up once you stop.
+  - Fixed: with many session controls (model, effort, mode …) the side panel was pushed wider than the window, its content cut off and the group's header buttons covered. The row under the composer now wraps when it does not fit, and the side panel stays inside the window.
+  - The line at the bottom of the group saying who is running which command is gone; the status dots on the members' avatars say who is busy.
+  - The group's composer only sends to the lead, without "Send to …": the conversation above is the lead's. To talk to a collaborator, expand its work log and write there.
+  - The "Team & Permissions" page is gone, and so is the side panel's Members page: rest the pointer a moment on a digital employee's picture or name (in the subtask list, the group's posts or its header) for a card with its responsibility, agent and permissions. The toolbar has Workbench and Audit & Replay (⌘1 / ⌘2).
+  - The usage reminder no longer takes a whole line under the title: it is a "Usage reminder" mark in the usage line, read in the usage details.
+  - The toolbar drops the Documents and Share menus; Export Event Log (⇧⌘E) and Copy Delivery Summary (⇧⌘C) stay in the menu bar, and deliverables and artifacts are on the side panel's Files page.
+
+- Token usage reminders start at 100 million tokens by default instead of 500,000; the one-task share reminder also waits for a run of 100 million.
+
+- Internal: a new run action `goal`, which the server sends to the lead as its `/goal` command; the view has `run.goalNow` (the latest goal the person gave the lead), and `feed` drops `typing`. The product end-to-end `devices` scenario compared the inbox a browser and the local app read while other scenarios added items between the two reads, and failed now and then; it now compares reads of the same moment.
+
+## 2026.11.27.4-rc.1
+
+- Mac 应用的任务页（工作台）改成一个群：
+  - 群里的时间线就是负责人的对话，派工、开工和交接、交结果和验证判定、返工、冲突、可能卡住、转给你的提问和审批、交付，都按发生的先后插在里面。
+  - 等你处理的消息黄底显示，卡片就地处理；标题旁的「@你 N 件 ↓」一次跳到一件。
+  - 每个子任务是一个话题：负责人派的活、组员和负责人之间的来回，旁边一页是它的工作记录，可以插话或接管。成员、子任务、文件在右栏，窗口窄时浮在群上面。
+  - 群底部一行显示谁正在干什么，输入框可以发给负责人，也可以直接发给正在干活的组员。
+  - 没有固定阶段：分批派活、返工、交付后接着改，都只是群里多几条消息。原来的运行卡片、待处理一节、进展时间线和检查器去掉了。
+  - Web 版这一版不变。
+
+- 内部：群消息、话题、正在干活的人和 @你 都在服务端算（视图的 `feed`）；客户端读视图时带 `group=1` 才在负责人的会话里拿到群消息，不带时和原来一样。README 的截图按新界面重拍。
+
+- The Mac app's run page (the workbench) is now a group chat:
+  - The lead's conversation is the group's timeline. Dispatches, starts and handoffs, results and verdicts, rework, conflicts, possible stalls, questions and approvals passed to you, and deliveries appear in it in the order they happened.
+  - What waits on you is highlighted and handled in place; "@You N ↓" beside the title jumps to each in turn.
+  - Each task is a topic: what the lead asked for and what the collaborator and the lead said about it, with its work log one tab away, where you can cut in or take over. Members, tasks and files are in the side panel, which floats over the group in a narrow window.
+  - A line above the composer shows who is doing what, and the composer can address the lead or a collaborator at work.
+  - No fixed phases: dispatching in batches, rework and changes after a delivery are just more posts. The run card, the pending section, the progress timeline and the inspector are gone.
+  - The web version is unchanged in this release.
+
+- Internal: the server writes the posts, topics, who is at work and what waits on you (the view's `feed`); a client gets the posts in the lead's session only when it asks with `group=1`, and the view is unchanged without it. The README screenshots show the new page.
+
 ## 2026.11.27.3
 
 - 修复：手机经局域网或 Tailscale 地址打开 Web 版时，点「发送」、快捷回答、继续等操作没有任何反应。这些地址走明文 HTTP，浏览器不提供 `crypto.randomUUID`，每个操作在发出请求前就出错了；复制到剪贴板在这些地址上也会失败。现在都改用明文 HTTP 下也有的接口。

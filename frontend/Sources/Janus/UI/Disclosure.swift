@@ -12,7 +12,7 @@ struct DisclosureChevron: View {
             .font(.system(size: 9, weight: .bold))
             .foregroundStyle(.secondary)
             .rotationEffect(.degrees(open ? 90 : 0))
-            .animation(reduceMotion ? nil : .easeOut(duration: 0.15), value: open)
+            .animation(Motion.quick(reduceMotion), value: open)
             .frame(width: 18, height: 18)
             .background(Color.primary.opacity(0.09), in: RoundedRectangle(cornerRadius: 5))
             .accessibilityHidden(true)
@@ -25,7 +25,8 @@ struct RowDisclosureStyle: DisclosureGroupStyle {
     func makeBody(configuration: Configuration) -> some View {
         let open = configuration.isExpanded
         VStack(alignment: .leading, spacing: 0) {
-            Button { configuration.isExpanded.toggle() } label: {
+            // The content folds open in the app's quick motion, so the eye follows where it went.
+            Button { withAnimation(Motion.quick) { configuration.isExpanded.toggle() } } label: {
                 HStack(spacing: 8) {
                     DisclosureChevron(open: open)
                     configuration.label
@@ -40,6 +41,7 @@ struct RowDisclosureStyle: DisclosureGroupStyle {
             .accessibilityValue(open ? L.text("已展开") : L.text("已收起"))
             if open {
                 configuration.content.padding(.leading, 26)
+                    .transition(.opacity.combined(with: .move(edge: .top)))
             }
         }
     }

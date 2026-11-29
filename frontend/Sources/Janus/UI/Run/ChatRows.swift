@@ -188,7 +188,7 @@ struct LiveRow: View {
                     .frame(maxWidth: ChatRhythm.reading, alignment: .leading)
             }
             if !session.text.isEmpty {
-                MarkdownText(text: session.text)
+                StreamingMarkdown(text: session.text)
                     .frame(maxWidth: ChatRhythm.reading, alignment: .leading)
             }
         }

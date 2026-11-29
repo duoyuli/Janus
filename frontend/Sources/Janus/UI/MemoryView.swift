@@ -99,13 +99,7 @@ struct MemoryEditor: View {
     private var valid: Bool { ![title, hook, text].contains { $0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty } }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            VStack(alignment: .leading, spacing: 4) {
-                Text(L.text("团队记忆")).font(.display(.title2))
-                Text(MemoryText.source(original)).font(.callout).foregroundStyle(.secondary)
-            }
-            .padding(20)
-            Divider()
+        SheetLayout(title: L.text("团队记忆"), subtitle: MemoryText.source(original), scrolls: false) {
             VStack(alignment: .leading, spacing: 10) {
                 HStack(spacing: 8) {
                     Picker(L.text("类型"), selection: $kind) {
@@ -115,28 +109,18 @@ struct MemoryEditor: View {
                     TextField(L.text("标题"), text: $title).textFieldStyle(.roundedBorder)
                 }
                 TextField(L.text("一句话摘要：之后的任务检索到这条时先看到这一行"), text: $hook).textFieldStyle(.roundedBorder)
-                TextEditor(text: $text)
-                    .font(.body)
-                    .frame(minHeight: 200)
-                    .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(Color.line))
-                    .accessibilityLabel(L.text("正文"))
+                TextArea(text: $text, minHeight: 200, label: L.text("正文"))
                 Text(L.text("这是 Agent 记的笔记，之后的任务读到后会先核对再用。要团队必须遵守，加入共享资料。"))
                     .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             }
-            .padding(20)
-            Divider()
-            HStack {
-                Button(L.text("删除…"), role: .destructive) {
-                    Task { if await store.deleteMemory(original) { dismiss() } }
-                }
-                Button(L.text("加入共享资料…")) { addToBrief() }
-                    .help(L.text("把这条笔记作为一行加进共享资料，保存后每个任务都按它来"))
-                Spacer()
-                Button(L.text("取消")) { dismiss() }.keyboardShortcut(.cancelAction)
-                Button(saving ? L.text("正在保存…") : L.text("保存")) { save() }.buttonStyle(.primary).keyboardShortcut(.defaultAction)
-                    .disabled(saving || !dirty || !valid)
+        } footer: {
+            SheetDelete(title: L.text("删除…")) {
+                Task { if await store.deleteMemory(original) { dismiss() } }
             }
-            .padding(16)
+            Button(L.text("加入共享资料…")) { addToBrief() }
+                .help(L.text("把这条笔记作为一行加进共享资料，保存后每个任务都按它来"))
+            SheetActions(primary: L.text("保存"), dirty: dirty, busy: saving, disabled: !dirty || !valid,
+                         help: valid ? "" : L.text("标题、摘要和正文都要写")) { save() }
         }
         .frame(minWidth: 560, idealWidth: 600, minHeight: 440, idealHeight: 500)
         .onAppear {

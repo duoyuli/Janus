@@ -51,9 +51,9 @@ struct SessionInfo {
     /// Keys of its approvals and forms waiting on the person, oldest first.
     var requests: [String]
 
-    init(_ j: JSON, events: [Event]) {
-        let seqs = Set(j["events"].array.compactMap(\.int))
-        evs = events.filter { seqs.contains($0.seq) }
+    /// `evs`: the session's own events, picked out once for all sessions (`RunState.infos`).
+    init(_ j: JSON, evs: [Event]) {
+        self.evs = evs
         open = j["open"].bool ?? false
         human = j["human"].bool ?? false
         idle = j["idle"].bool ?? false
@@ -77,7 +77,21 @@ extension RunState {
     /// The conversation of `target`: a task's attempts, or everything an agent did in the run (the
     /// lead's is a chat's or a Loop's one session).
     func session(_ target: SessionTarget) -> SessionInfo {
-        SessionInfo(sessions[target.label] ?? .null, events: events)
+        infos[target.label] ?? SessionInfo(.null, evs: [])
+    }
+
+    /// Every session as the server served it, with its events picked out in one pass over the run:
+    /// read on every redraw, so worked out once per update instead of a pass per read.
+    static func infos(_ sessions: [String: JSON], events: [Event]) -> [String: SessionInfo] {
+        var of: [Int: [String]] = [:]
+        for (key, j) in sessions {
+            for seq in j["events"].array.compactMap(\.int) { of[seq, default: []].append(key) }
+        }
+        var evs: [String: [Event]] = [:]
+        for e in events {
+            for key in of[e.seq] ?? [] { evs[key, default: []].append(e) }
+        }
+        return sessions.reduce(into: [:]) { out, s in out[s.key] = SessionInfo(s.value, evs: evs[s.key] ?? []) }
     }
 }
 
@@ -118,75 +132,56 @@ struct ChatCard: View {
     let title: String
     let info: SessionInfo
     let target: SessionTarget
+    /// Drawn as a card with its own header; the run page draws it bare, under its own header.
+    var chrome = true
+    /// A row to bring into view.
+    var jump: RunModel.Jump?
     /// How much of the agent's work to show (`ChatDensity`). One choice for all conversations,
     /// remembered on this Mac.
     @AppStorage("janus.chatDensity", store: .janus) private var density = ChatDensity.summary
-    private var sendKey: SendKey { SendKeySetting.shared.value }
     /// Counts the person's messages: sending one brings the conversation to its newest item.
     @Local private var sent = 0
-    /// The slash commands or files offered above the composer, and the one the keys are on.
-    @Local private var picker = SuggestionPicker()
-
-    /// Requests of this session still waiting for the person, oldest first.
-    private var requests: [ServedCard] {
-        info.requests.compactMap { k in st.cards.first { $0.key == k } }
-    }
-
-    /// Requests sit above the composer while the person can act on them here.
-    private var docked: Bool { run.canAct }
 
     var body: some View {
-        let live = run.canAct
-        let (state, tone, buttons, placeholder, enabled) = mode(live)
-        VStack(alignment: .leading, spacing: 0) {
-            HStack {
-                Text(title).font(.headline)
-                Spacer()
-                // Only while its turn runs: a turn that ended waits for the person, it is not quiet.
-                if info.busy { QuietNote(last: info.evs.last?.ts ?? 0) }
-                Picker(L.text("显示"), selection: $density) {
-                    Text(L.text("详细")).tag(ChatDensity.detail)
-                    Text(L.text("摘要")).tag(ChatDensity.summary)
+        let card = VStack(alignment: .leading, spacing: 0) {
+            if chrome {
+                HStack {
+                    Text(title).font(.headline)
+                    Spacer()
+                    // Only while its turn runs: a turn that ended waits for the person, it is not quiet.
+                    if info.busy { QuietNote(last: info.evs.last?.ts ?? 0) }
+                    Picker(L.text("显示"), selection: $density) {
+                        Text(L.text("详细")).tag(ChatDensity.detail)
+                        Text(L.text("摘要")).tag(ChatDensity.summary)
+                    }
+                    .pickerStyle(.segmented).labelsHidden().controlSize(.small).fixedSize()
+                    .help(L.text("详细：每次工具调用都显示；摘要：只看对话、请求和结果"))
+                    Pill(info.mode.state, info.mode.tone)
                 }
-                .pickerStyle(.segmented).labelsHidden().controlSize(.small).fixedSize()
-                .help(L.text("详细：每次工具调用都显示；摘要：只看对话、请求和结果"))
-                Pill(state, tone)
+                .padding(12)
+                Divider()
             }
-            .padding(12)
-            Divider()
             PlanStrip(steps: info.plan)
-            ChatScroll(run: run, st: st, rows: Self.rows(run: run, st: st, info: info, target: target), target: target, empty: info.evs.isEmpty, last: info.evs.last?.seq ?? 0, sent: sent, density: density, docked: docked) { id, open in
+            ChatScroll(run: run, st: st, rows: Self.rows(run: run, st: st, info: info, target: target), target: target, empty: info.evs.isEmpty, last: info.evs.last?.seq ?? 0, sent: sent, density: density, docked: run.canAct, jump: jump) { id, open in
                 run.chatOpen[target, default: [:]][id] = open
             }
                 // Each conversation keeps its own place; another task's session opens at its newest.
                 .id(target)
             PendingTray(pending: info.pending)
             Divider()
-            VStack(alignment: .trailing, spacing: 8) {
-                // What the agent waits on sits right above where the person answers, as in Lody;
-                // the conversation keeps one line where it was asked.
-                if docked, let first = requests.first {
-                    VStack(alignment: .leading, spacing: 4) {
-                        if requests.count > 1 { Text(verbatim: L.text("1 / \(requests.count) 个请求")).font(.caption).foregroundStyle(.secondary) }
-                        RequestCard(run: run, st: st, card: first)
-                    }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                }
-                let draft = Binding(get: { run.sessionDrafts[target] ?? "" }, set: { run.sessionDrafts[target] = $0 })
-                if enabled { Suggestions(run: run, target: target, draft: draft, picker: picker) }
-                Composer(text: draft, images: Binding(get: { run.sessionImages[target] ?? [] }, set: { run.sessionImages[target] = $0 }), placeholder: placeholder, disabled: !enabled, minHeight: 44, focus: target == .agent("lead") ? run.leadFocus : 0,
-                         onNavigate: { picker.handle($0, draft: draft) }, ghost: run.suggestions[target].flatMap { $0.draft == draft.wrappedValue ? $0.ghost : nil }) { send(.message) }
-                HStack(spacing: 10) {
-                    if live && (info.open || info.converse) { SessionControls(run: run, target: target, controls: info.controls) }
-                    if let u = info.usage { ContextMeter(usage: u) }
-                    Spacer()
-                    buttons
-                }
-            }
-            .padding(12)
+            // Its own view: what the person types is read there, so a key press redraws the
+            // composer and not the conversation above it.
+            ComposerArea(run: run, st: st, info: info, target: target, chrome: chrome) { sent += 1 }
         }
-        .background(Color.card, in: RoundedRectangle(cornerRadius: 12))
-        .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(Color.line.opacity(0.6)))
+        Group {
+            if chrome {
+                card
+                    .background(Color.card, in: RoundedRectangle(cornerRadius: 12))
+                    .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(Color.line.opacity(0.6)))
+            } else {
+                card
+            }
+        }
         // A new level applies to every turn: what the person opened or folded by hand gives way to
         // it, and the server lays the conversations out again at that level.
         .onChange(of: density) {
@@ -195,15 +190,84 @@ struct ChatCard: View {
         }
     }
 
-    /// The composer as the server works it out: the state's pill, the buttons, the placeholder (with
-    /// how to paste and send on this Mac when the server says so), and whether it takes a message.
-    private func mode(_ live: Bool) -> (String, Tone, AnyView, String, Bool) {
+    /// The conversation in turns as the server laid it out at the display level, with what the
+    /// person opened or folded by hand.
+    static func rows(run: RunModel, st: RunState, info: SessionInfo, target: SessionTarget) -> [Conversation.Row] {
+        Conversation.rows(info.rows, events: st.event, open: run.chatOpen[target] ?? [:])
+    }
+}
+
+/// Under a conversation: what waits on the person, the composer with its suggestions, the
+/// session's settings and the buttons the server offers. The only part that reads the draft.
+struct ComposerArea: View {
+    let run: RunModel
+    let st: RunState
+    let info: SessionInfo
+    let target: SessionTarget
+    let chrome: Bool
+    /// A message went out.
+    let sent: () -> Void
+    private var sendKey: SendKey { SendKeySetting.shared.value }
+    /// The slash commands or files offered above the composer, and the one the keys are on.
+    @Local private var picker = SuggestionPicker()
+
+    /// Requests of the session still waiting for the person, oldest first.
+    private var requests: [ServedCard] {
+        info.requests.compactMap { k in st.cards.first { $0.key == k } }
+    }
+
+    var body: some View {
+        let live = run.canAct
         let m = info.mode
         let placeholder = m.keys ? L.text("\(m.placeholder) · ⌘V 贴截图 · \(sendKey.symbol) 发送") : m.placeholder
-        let buttons = AnyView(HStack {
+        VStack(alignment: .trailing, spacing: 8) {
+            // What the agent waits on sits right above where the person answers, as in Lody;
+            // the conversation keeps one line where it was asked.
+            if live, let first = requests.first {
+                VStack(alignment: .leading, spacing: 4) {
+                    if requests.count > 1 { Text(verbatim: L.text("1 / \(requests.count) 个请求")).font(.caption).foregroundStyle(.secondary) }
+                    RequestCard(run: run, st: st, card: first)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            let to = target
+            let draft = Binding(get: { run.sessionDrafts[to] ?? "" }, set: { run.sessionDrafts[to] = $0 })
+            if m.enabled { Suggestions(run: run, target: to, draft: draft, picker: picker) }
+            Composer(text: draft, images: Binding(get: { run.sessionImages[to] ?? [] }, set: { run.sessionImages[to] = $0 }), placeholder: placeholder, disabled: !m.enabled, minHeight: 44, focus: to == .agent("lead") ? run.leadFocus : 0,
+                     onNavigate: { picker.handle($0, draft: draft) }, ghost: run.suggestions[to].flatMap { $0.draft == draft.wrappedValue ? $0.ghost : nil }) { send(.message) }
+            // One row while it fits; narrower, the session's settings wrap and the buttons get
+            // their own row, so nothing pushes the conversation wider than its place.
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 10) {
+                    settings(live)
+                    Spacer()
+                    if !chrome { Pill(m.state, m.tone) }
+                    buttons(m)
+                }
+                VStack(alignment: .leading, spacing: 8) {
+                    FlowLayout(spacing: 10) { settings(live) }
+                    HStack(spacing: 10) {
+                        if !chrome { Pill(m.state, m.tone) }
+                        Spacer(minLength: 0)
+                        buttons(m)
+                    }
+                }
+            }
+        }
+        .padding(12)
+    }
+
+    /// The session's own settings and its context.
+    @ViewBuilder private func settings(_ live: Bool) -> some View {
+        if live && (info.open || info.converse) { SessionControls(run: run, target: target, controls: info.controls) }
+        if let u = info.usage { ContextMeter(usage: u) }
+    }
+
+    /// The buttons as the server works them out.
+    private func buttons(_ m: Conversation.Mode) -> some View {
+        HStack {
             ForEach(Array(m.buttons.enumerated()), id: \.offset) { _, b in btn(b) }
-        })
-        return (m.state, m.tone, buttons, placeholder, m.enabled)
+        }
     }
 
     private func btn(_ b: Conversation.Mode.Button) -> some View {
@@ -239,7 +303,7 @@ struct ChatCard: View {
             let key = target
             run.sessionDrafts[key] = ""
             run.sessionImages[key] = []
-            sent += 1
+            sent()
             // A message that did not go out comes back into the composer, unless the person has
             // started another one meanwhile.
             Task {
@@ -250,12 +314,6 @@ struct ChatCard: View {
                 }
             }
         }
-    }
-
-    /// The conversation in turns as the server laid it out at the display level, with what the
-    /// person opened or folded by hand.
-    static func rows(run: RunModel, st: RunState, info: SessionInfo, target: SessionTarget) -> [Conversation.Row] {
-        Conversation.rows(info.rows, events: st.event, open: run.chatOpen[target] ?? [:])
     }
 }
 

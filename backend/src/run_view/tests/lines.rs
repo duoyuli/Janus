@@ -208,3 +208,72 @@ fn a_loops_session_marks_when_each_wake_starts_and_ends() {
     // No time ahead: it waits to be called.
     assert!(note_of(&v, 6).ends_with("收工（1 秒）· 下次等你叫它"), "{}", note_of(&v, 6));
 }
+
+/// What Janus says of a session (`agent.status` with `data.note`) reads in the reader's language,
+/// with the seat count where it has one; an agent's own status keeps its words.
+#[test]
+fn janus_status_reads_in_the_readers_language() {
+    let mut log = goal_run();
+    log.add(
+        ev("agent.status")
+            .actor("lead")
+            .text("目标已完成，可以继续对话或设置新的目标")
+            .data(json!({ "phase": "waiting_for_input", "turn": "idle", "note": "goal_done" })),
+    );
+    let done = log.events.len() as i64;
+    // Written before notes were typed: shown as it was written.
+    log.add(
+        ev("agent.status")
+            .actor("lead")
+            .text("这一轮已结束，等待你的消息")
+            .data(json!({ "phase": "waiting_for_input", "turn": "idle" })),
+    );
+    let plain = log.events.len() as i64;
+
+    let zh = log.view();
+    assert_eq!(note_of(&zh, done), "◌ 目标已完成，可以继续对话或设置新的目标");
+    let en = log.view_in(Lang::En, true, &json!({}));
+    assert_eq!(note_of(&en, done), "◌ Goal done: keep talking or set a new goal");
+    assert_eq!(note_of(&en, plain), "◌ 这一轮已结束，等待你的消息", "a status without a note keeps its words");
+    use crate::status::StatusNote;
+    assert_eq!(StatusNote::SeatsFull.text(Lang::En, 12), "All 12 agent seats are taken, waiting for one");
+    assert_eq!(StatusNote::SeatsFull.text(Lang::Zh, 12), "同时开着的 Agent 已满（12 个），等空位");
+    // Every note Janus writes has both languages.
+    for n in StatusNote::ALL {
+        assert!(n.text(Lang::En, 3).is_ascii() && !n.text(Lang::Zh, 3).is_ascii(), "{n}");
+    }
+}
+
+/// A switched session option and a Loop that could not start read in the reader's language, from
+/// their data; the reason stays as the system gave it.
+#[test]
+fn session_switches_and_loop_failures_read_in_the_readers_language() {
+    let mut log = chat_opened();
+    let add = |log: &mut Log, text: &str, d: Value| {
+        log.add(ev("session.control").actor("lead").to("lead").text(text).data(d));
+        log.events.len() as i64
+    };
+    let agent = add(&mut log, "模式切换为 plan", json!({ "id": "mode", "value": "plan", "via": "mode" }));
+    let mode =
+        add(&mut log, "你把模式切换为 ask", json!({ "id": "mode", "value": "ask", "via": "mode", "by": "user" }));
+    let option = add(
+        &mut log,
+        "你把 model 切换为 opus",
+        json!({ "id": "model", "value": "opus", "via": "config", "by": "user" }),
+    );
+    let failed = add(&mut log, "切换 model 没有成功：busy", json!({ "id": "model", "failed": true, "error": "busy" }));
+    let old = add(&mut log, "切换 model 没有成功：旧的", json!({ "id": "model", "failed": true }));
+    log.add(ev("loop.failed").actor("janus").text("值班没能开工：no agent").data(json!({ "error": "no agent" })));
+    let loop_failed = log.events.len() as i64;
+
+    let zh = log.view();
+    assert_eq!(note_of(&zh, agent), "↺ 模式切换为 plan");
+    assert_eq!(note_of(&zh, option), "↺ 你把 model 切换为 opus");
+    let en = log.view_in(Lang::En, true, &json!({}));
+    assert_eq!(note_of(&en, agent), "↺ Mode switched to plan");
+    assert_eq!(note_of(&en, mode), "↺ You switched the mode to ask");
+    assert_eq!(note_of(&en, option), "↺ You set model to opus");
+    assert_eq!(note_of(&en, failed), "⚠ Couldn't switch model: busy");
+    assert_eq!(note_of(&en, old), "⚠ 切换 model 没有成功：旧的", "written before the reason was kept apart");
+    assert!(note_of(&en, loop_failed).ends_with("The Loop couldn't start: no agent"), "{}", note_of(&en, loop_failed));
+}

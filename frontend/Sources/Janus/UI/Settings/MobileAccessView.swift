@@ -31,17 +31,8 @@ struct MobileAccessView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
-                Text(L.text("手机访问"))
-                    .font(.display(.title))
-                    .accessibilityAddTraits(.isHeader)
-                HStack(spacing: 22) {
-                    VStack(alignment: .leading, spacing: 6) {
-                        Text(L.text("允许局域网里的手机访问")).font(.headline)
-                        Text(L.text("打开后，同一局域网或同一 Tailscale 里的手机扫码配对后能用 Janus 的 Web 版。局域网里是明文传输，只在家里、公司这类可信的网络上打开；在外面经 Tailscale 连回来，不要把端口转发到外网。"))
-                            .font(.callout).foregroundStyle(.secondary)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
-                    Spacer(minLength: 0)
+                SettingRow(title: L.text("允许局域网里的手机访问"),
+                           detail: L.text("打开后，同一局域网或同一 Tailscale 里的手机扫码配对后能用 Janus 的 Web 版。局域网里是明文传输，只在家里、公司这类可信的网络上打开；在外面经 Tailscale 连回来，不要把端口转发到外网。")) {
                     Toggle(L.text("允许局域网里的手机访问"), isOn: Binding(get: { on }, set: { v in Task { await toggle(v) } }))
                         .labelsHidden()
                         .toggleStyle(.switch)
@@ -57,13 +48,7 @@ struct MobileAccessView: View {
                     qrSection
                 }
                 Divider()
-                HStack(spacing: 22) {
-                    VStack(alignment: .leading, spacing: 6) {
-                        Text(L.text("在这台 Mac 的浏览器里用")).font(.headline)
-                        Text(L.text("用默认浏览器打开 Web 版，并配对这个浏览器。"))
-                            .font(.callout).foregroundStyle(.secondary)
-                    }
-                    Spacer(minLength: 0)
+                SettingRow(title: L.text("在这台 Mac 的浏览器里用"), detail: L.text("用默认浏览器打开 Web 版，并配对这个浏览器。")) {
                     Button(L.text("在浏览器中打开")) { Task { await openInBrowser() } }
                 }
                 Divider()

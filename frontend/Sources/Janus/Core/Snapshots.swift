@@ -9,6 +9,7 @@ import SwiftUI
 ///     workspace <id> | brief <id> (its settings, or its shared material) | loop-new <id> | host-hide <path> on|off | host-defaults | host-try <command>
 ///     role <id> | agent-edit <id>|new | mcp-edit new|<name>|catalog:<pick> [json] | close-sheet | doc <path> | size <w>x<h> | shot <name>
 ///     snooze-first | wake-all | ignore <entry key> | close-window | state <name> (writes <name>.json: inbox and Dock state)
+///     back | forward (the toolbar's arrows, ⌘[ and ⌘]) | shot-frame <name> (the main window with its title bar and toolbar)
 ///     reload (settings, library and runs read again)
 ///     appearance light|dark|system | review <task> | window <title prefix> (which window `shot` takes)
 ///     inbox-act <entry key>:<action> (clicks a quick answer of that inbox entry, actions from 0) | density detail|summary | draft task:<id>|agent:<id> <text>
@@ -86,13 +87,36 @@ enum Snapshots {
             guard let r = store.run else { return }
             switch kv.first {
             case "audit": r.page = .audit
-            case "team": r.page = .team
             case "task": r.page = .task(kv.last ?? "")
             case "agent": r.page = .agent(kv.last ?? "")
             case "replay": r.replay = Int(kv.last ?? "") ?? 1; r.page = .board
             default: r.page = .board; r.replay = nil
             }
-        // Open or close the board's folded parts (`fold usage|progress|review|tasks|all|T3 open|closed`),
+        // The group's side panel (`side tasks|files|topic:T1`) and 「@你」 (`mention`),
+        // as the person clicks them.
+        case "side":
+            guard let r = store.run else { return }
+            switch kv.first {
+            case "files": r.side = .files
+            case "topic": r.side = .topic(kv.last ?? "")
+            default: r.side = .tasks
+            }
+            r.sideShown = true
+        // A collaborator's session in the group's place (`focus T2`), or the group again (`focus`).
+        case "focus":
+            // As a session tab does: a task's work log with its topic, or the lead's with the lists.
+            guard let r = store.run else { return }
+            r.showSession(arg.isEmpty ? nil : arg)
+        // The goal's popover (`goal`), and a new goal sent from it (`goal 只加除法`).
+        case "goal":
+            guard let r = store.run else { return }
+            if arg.isEmpty { r.goalOpen = true } else { await r.act(.goal(arg)) }
+        case "mention":
+            guard let r = store.run, !r.shown.feed.mentions.isEmpty else { return }
+            let ids = r.shown.feed.mentions
+            let n = (r.jump?.n ?? -1) + 1
+            r.jump = RunModel.Jump(row: ids[n % ids.count], n: n)
+        // Open or close the board's folded parts (`fold usage|review|tasks|all|T3 open|closed`),
         // which a picture alone cannot reach.
         case "fold":
             guard let r = store.run else { return }
@@ -100,11 +124,10 @@ enum Snapshots {
             let open = p.count < 2 || p[1] != "closed"
             switch p.first {
             case "usage": r.usageOpen = open
-            case "progress": r.progressOpen = open
             case "review": r.reviewOpen = open
             case "tasks": for t in r.shown.orderedTasks { r.taskOpen[t.id] = open }
             case "all":
-                r.usageOpen = open; r.progressOpen = open; r.reviewOpen = open
+                r.usageOpen = open; r.reviewOpen = open
                 for t in r.shown.orderedTasks { r.taskOpen[t.id] = open }
             case let id? where !id.isEmpty: r.taskOpen[id] = open
             default: break
@@ -181,6 +204,8 @@ enum Snapshots {
         case "wake-all": for e in store.inbox.later { await store.inbox.wake(e.key, store: store) }
         case "ignore": await store.inbox.ignore(arg, store: store)
         case "close-window": NSApp.windows.first { $0.isVisible && $0.canBecomeMain }?.close()
+        case "back": store.back()
+        case "forward": store.goForward()
         // Look at both appearances without changing the system's.
         case "appearance": NSApp.appearance = arg == "light" ? NSAppearance(named: .aqua) : arg == "dark" ? NSAppearance(named: .darkAqua) : nil
         case "state":
@@ -194,6 +219,9 @@ enum Snapshots {
             let ids = { (xs: [JSON]) in JSON.array(xs.map { ["id": $0["id"], "phase": $0["phase"], "status": $0["status"], "label": JSON(runLabel($0).0), "origin": $0["origin"], "loopId": $0["loopId"]] }) }
             var j: JSON = [
                 "screen": JSON(String(describing: store.screen)), "settings": JSON(store.showingSettings),
+                // 返回 and 前进: the pages each way, as the screen above is written.
+                "history": ["back": JSON.array(store.backStack.map { JSON(String(describing: Optional($0))) }),
+                            "forward": JSON.array(store.forwardStack.map { JSON(String(describing: Optional($0))) }), "canGoBack": JSON(store.canGoBack)],
                 "settingsTab": JSON(store.settingsTab.rawValue),
                 // Which sheet of a workspace is open: its settings or its shared material.
                 "editingWorkspace": store.editingWorkspace?["id"] ?? .null, "editingBrief": store.editingBrief?["id"] ?? .null,
@@ -319,26 +347,32 @@ enum Snapshots {
                 let proposal: JSON = r.proposal?.json ?? .null
                 j["run"] = [
                     "id": JSON(r.id), "loaded": JSON(r.loaded), "live": JSON(r.live), "readOnly": .bool(r.readOnly), "page": JSON(String(describing: r.page)),
-                    // What the run's menu and card offer, as the server allows at the shown position.
+                    // What the run's menu and the group's header offer, as the server allows at the shown position.
                     "allowed": .object(r.shown.allowed.answers.mapValues { .bool($0["ok"].bool ?? false) }),
                     "resumeNote": JSON(r.shown.resumeNote),
                     // The audit page's system rules, kept or not.
                     "audit": JSON.array(r.state.audit.map { ["text": JSON($0.0), "ok": .bool($0.1), "note": JSON($0.2)] }),
-                    // The run card's status and the team panel's rows, as drawn.
+                    // The group header's status and the members' rows, as drawn.
                     "capsule": JSON(r.shown.capsule.text),
                     "members": JSON.array(r.shown.members.map { ["id": JSON($0.id), "phase": JSON($0.phase.rawValue), "line": JSON($0.line), "stats": JSON($0.stats)] }),
-                    // The progress timeline's rows and the lane above, as the app decoded them.
-                    "timeline": [
-                        "tasks": JSON.array(r.shown.timeline["tasks"].array.map { TimelineTask($0, now: 0) }.map {
-                            ["id": JSON($0.id), "bars": JSON($0.bars.count), "waiting": JSON($0.waiting), "result": JSON($0.result?.title)]
-                        }),
-                        "milestones": JSON.array(r.shown.timeline["milestones"].array.map(TimelineMark.init).map { JSON("\($0.kind.rawValue):\($0.title)") }),
-                    ],
+                    // The group as drawn: each post in the lead's conversation (kind, by, task, text,
+                    // whether it waits on the person), each task's topic, who is at work, and the
+                    // composer's addressee (docs/architecture/20261031-frontend.md#run_group).
+                    "group": JSON.array(ChatCard.rows(run: r, st: r.shown, info: r.shown.session(.agent("lead")), target: .agent("lead")).compactMap { row -> JSON? in
+                        guard case .post(_, let p, _) = row else { return nil }
+                        return Self.post(p)
+                    }),
+                    "topics": .object(r.shown.feed.topics.mapValues { JSON.array($0.map(Self.post)) }),
+                    "mentions": JSON(r.shown.feed.mentions.count),
+                    "side": JSON(String(describing: r.side)),
+                    "focus": r.focus.map(JSON.init) ?? .null,
+                    "goalNow": r.shown.run.goalNow.map(JSON.init) ?? .null,
+                    "goalOpen": JSON(r.goalOpen),
                     "chat": JSON(r.isChat), "dream": JSON(r.isDream),
                     "proposal": proposal,
                     "proposalShown": .bool(r.proposal != nil),
-                    // The inspector's 交付物 under 产物 (the 文档 menu's deliverables).
-                    "deliverables": JSON.array(r.documents.filter { $0.source == .deliverable }.map { JSON($0.path) }),
+                    // The side panel's 交付物 under 文件.
+                    "deliverables": JSON.array(r.shown.page.delivered.map { JSON($0.path) }),
                     // A consolidation's outcome as its page shows it.
                     "consolidated": s.consolidated,
                     // A Loop's page as shown: its Loop, the count in its header and the dispatched runs listed.
@@ -475,6 +509,13 @@ enum Snapshots {
                 v.cacheDisplay(in: v.bounds, to: rep)
                 try? rep.representation(using: .png, properties: [:])?.write(to: url)
             }
+        // The main window with its title bar and toolbar (the back and forward arrows), drawn by the
+        // app itself, so it needs no screen recording rights.
+        case "shot-frame":
+            guard let frame = NSApp.windows.first(where: { $0.isVisible && $0.canBecomeMain })?.contentView?.superview,
+                  let rep = frame.bitmapImageRepForCachingDisplay(in: frame.bounds) else { return }
+            frame.cacheDisplay(in: frame.bounds, to: rep)
+            try? rep.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: dir).appendingPathComponent("\(arg.isEmpty ? "frame" : arg).png"))
         default: break
         }
     }
@@ -482,6 +523,12 @@ enum Snapshots {
     /// The first composer of the key window (or the first visible one).
     /// A block as the state names it: its kind, and for a table its header, for code its language.
     /// One conversation row as the test reads it: its kind, and what it shows in words.
+    /// A post as the end-to-end test compares it with the server's.
+    static func post(_ p: Post) -> JSON {
+        ["seq": JSON(p.seq), "kind": JSON(p.kind.rawValue), "by": JSON(p.by), "task": JSON(p.task), "title": JSON(p.title),
+         "text": JSON(p.text), "you": .bool(p.you), "settled": JSON(p.settled)]
+    }
+
     static func row(_ r: Conversation.Row) -> JSON {
         switch r {
         case .section(let e, let injected, _): return ["kind": "section", "type": JSON(e.type.rawValue), "injected": JSON.array(injected.map { JSON($0.data["channel"].string ?? $0.type.rawValue) })]
@@ -491,6 +538,7 @@ enum Snapshots {
         case .activity(_, let es, let open, _, _): return ["kind": "activity", "calls": JSON(es.count), "open": open.map { JSON.bool($0) } ?? .null]
         case .text(_, let es, let reply, _): return ["kind": reply ? "reply" : "text", "text": JSON(es.map { $0.data["text"].str }.joined())]
         case .edits(_, let files, _): return ["kind": "edits", "files": JSON.array(files.map { ["path": JSON($0.path), "added": JSON($0.added), "removed": JSON($0.removed)] })]
+        case .post(_, let p, _): return ["kind": "post", "post": post(p)]
         }
     }
 

@@ -400,14 +400,14 @@ impl App {
             self.take_peeked_notes(run, "lead", &note_ids);
             let (sid, applied, controls) = main_session_ready(&conn, &session, &lead, &resources).await?;
             let opened = match (resumed, loaded) {
-                (false, _) => "开始推进目标",
-                (true, true) => "恢复了原来的会话，从中断处继续推进目标",
-                (true, false) => "新开会话，从中断处继续推进目标",
+                (false, _) => StatusNote::GoalStarted,
+                (true, true) => StatusNote::GoalResumed,
+                (true, false) => StatusNote::GoalReopened,
             };
             self.emit(
                 run,
-                ev(EventKind::AgentStatus, "lead", opened)
-                    .data(json!({ "phase": AgentPhase::Thinking, "session": sid, "config": applied })),
+                ev(EventKind::AgentStatus, "lead", opened.text(Lang::Zh, 0))
+                    .data(json!({ "phase": AgentPhase::Thinking, "session": sid, "config": applied, "note": opened })),
             );
             {
                 let mut st = run.st.lock().unwrap();
@@ -483,8 +483,9 @@ impl App {
                     run.wake.notify_one();
                     self.emit(
                         run,
-                        ev(EventKind::AgentStatus, "lead", "目标已完成，可以继续对话或设置新的目标")
-                            .data(json!({ "phase": AgentPhase::WaitingForInput, "turn": "idle" })),
+                        ev(EventKind::AgentStatus, "lead", StatusNote::GoalDone.text(Lang::Zh, 0)).data(
+                            json!({ "phase": AgentPhase::WaitingForInput, "turn": "idle", "note": StatusNote::GoalDone }),
+                        ),
                     );
                 } else {
                     self.turn_after_delivery(run, &text, goal_turn);
@@ -718,8 +719,8 @@ impl App {
     pub(super) fn lead_turn_idle(&self, run: &Run) {
         self.emit(
             run,
-            ev(EventKind::AgentStatus, "lead", "这一轮已结束，等待你的消息")
-                .data(json!({ "phase": AgentPhase::WaitingForInput, "turn": "idle" })),
+            ev(EventKind::AgentStatus, "lead", StatusNote::TurnOver.text(Lang::Zh, 0))
+                .data(json!({ "phase": AgentPhase::WaitingForInput, "turn": "idle", "note": StatusNote::TurnOver })),
         );
     }
 }

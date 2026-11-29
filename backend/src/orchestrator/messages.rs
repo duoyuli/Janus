@@ -2,6 +2,7 @@
 //! queueing.
 
 use super::*;
+use crate::lang::Lang;
 
 wire_enum! {
     /// How a sent message went into a session (`message.routed`, `data.delivery`).
@@ -131,9 +132,9 @@ impl App {
         let (agent, task, n) = (ctx.agent, ctx.task.unwrap_or_default(), ctx.attempt.unwrap_or(0));
         self.emit(
             run,
-            ev(EventKind::AgentStatus, agent, "这一轮已结束，等待你的消息（人工接管中）")
-                .scope(ctx)
-                .data(json!({ "phase": AgentPhase::WaitingForInput, "turn": "idle" })),
+            ev(EventKind::AgentStatus, agent, StatusNote::TurnOverTakenOver.text(Lang::Zh, 0)).scope(ctx).data(
+                json!({ "phase": AgentPhase::WaitingForInput, "turn": "idle", "note": StatusNote::TurnOverTakenOver }),
+            ),
         );
         loop {
             match ctl.rx.recv().await {

@@ -244,7 +244,7 @@ impl TraceFold {
 }
 
 /// The run page's lines and lists for `view` once it has its documents and title.
-pub(super) fn page(st: &RunState, traces: &TraceFold, view: &super::RunView, w: &Words) -> Page {
+pub(super) fn page(st: &RunState, traces: &TraceFold, view: &super::RunView, w: &Words, only: Option<&str>) -> Page {
     let (review, delivery, docs, title, sessions) =
         (view.review.as_ref(), view.delivery.as_ref(), &view.docs, view.title.as_str(), &view.sessions);
     let result = st.result().filter(|_| !st.run.kind.single_session());
@@ -265,8 +265,9 @@ pub(super) fn page(st: &RunState, traces: &TraceFold, view: &super::RunView, w: 
             .tasks
             .iter()
             .map(|t| {
-                let notes = sessions.get(&format!("task:{}", t.id)).map(|v| &v.notes);
-                (t.id.clone(), task_page(st, traces, notes, &t.id, w))
+                let key = format!("task:{}", t.id);
+                let notes = sessions.get(&key).map(|v| &v.notes);
+                (t.id.clone(), task_page(st, traces, notes, &t.id, only.is_none_or(|k| k == key), w))
             })
             .collect(),
         team: team(st, w),
@@ -322,7 +323,7 @@ fn review_line(r: &DeliveryView, stage: ReviewStage, w: &Words) -> Option<String
             line
         }
         ReviewStage::Stopped => {
-            l.pick("交付之后任务停下了，见上面的运行卡片。", "The run stopped after this delivery; see the run card above.").into()
+            l.pick("交付之后任务停下了，原因写在页面顶部。", "The run stopped after this delivery; the top of the page says why.").into()
         }
     };
     Some(line)
@@ -469,6 +470,7 @@ fn task_page(
     traces: &TraceFold,
     notes: Option<&BTreeMap<i64, SectionNote>>,
     id: &str,
+    with_trace: bool,
     w: &Words,
 ) -> TaskPage {
     let l = w.lang;
@@ -509,6 +511,7 @@ fn task_page(
         trace: traces
             .events
             .get(id)
+            .filter(|_| with_trace)
             .map(|evs| evs.iter().map(|e| trace_row(e, notes.and_then(|n| n.get(&e.seq)), w)).collect())
             .unwrap_or_default(),
         downstream: st.tasks.iter().filter(|x| x.deps.iter().any(|d| d == id)).map(|x| x.id.clone()).collect(),

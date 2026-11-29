@@ -56,7 +56,7 @@ struct RolesSection: View {
                 Text(AppStore.groupTitle(g)).font(.headline)
                 Text(verbatim: "\(members.count)").font(.caption).foregroundStyle(.secondary).monospacedDigit()
                 Spacer()
-                Menu {
+                MoreMenu(label: L.text("\(AppStore.groupTitle(g)) 的整组操作")) {
                     Menu(L.text("整组改用 Agent")) {
                         ForEach(store.connections, id: \.self) { c in
                             Button(c["name"].str) { Task { await store.bindRoleGroup(g, connection: c["id"].str) } }
@@ -67,10 +67,7 @@ struct RolesSection: View {
                         Button(L.text("重命名…")) { newName = g; renaming = g }
                         Button(L.text("导出为文件…")) { Task { await store.exportRoleGroup(g) } }
                     }
-                } label: { Image(systemName: "ellipsis.circle") }
-                .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
-                .help(L.text("\(AppStore.groupTitle(g)) 的整组操作"))
-                .accessibilityLabel(L.text("\(AppStore.groupTitle(g)) 的整组操作"))
+                }
             }
             VStack(spacing: 0) {
                 ForEach(members, id: \.self) { r in row(r); Divider() }
@@ -139,17 +136,18 @@ struct RoleEditor: View {
     var body: some View {
         let c = store.connection(r["connection"].str)
         let opt = c?["options"] ?? .null
-        VStack(spacing: 0) {
-            HStack(spacing: 10) {
-                Button { colors.toggle() } label: {
-                    Avatar(initials: Role.initials(r["init"].str, name: r["name"].str), color: r["color"].str, size: 34,
-                           role: picture == .remove ? "" : r["id"].str, picture: chosen)
-                }
-                .buttonStyle(.plain).help(L.text("选颜色，或拖张图片当头像")).accessibilityLabel(L.text("数字员工头像"))
-                .dropDestination(for: URL.self) { urls, _ in choose(urls.first) }
-                .popover(isPresented: $colors) {
-                    VStack(alignment: .leading, spacing: 10) {
-                    Text(L.text("没有头像图片时，显示这个颜色和文字。")).font(.caption).foregroundStyle(.secondary)
+        SheetLayout(title: r["id"].truthy ? L.text("编辑数字员工") : L.text("新建数字员工"),
+                    subtitle: store.roleStats["roles"][r["id"].str]["line"].str) {
+            // The picture and the color in one place: a click opens both, an image dropped on it is taken.
+            Button { colors.toggle() } label: {
+                Avatar(initials: Role.initials(r["init"].str, name: r["name"].str), color: r["color"].str, size: 40,
+                       role: picture == .remove ? "" : r["id"].str, picture: chosen)
+            }
+            .buttonStyle(.plain).hoverable(12).help(L.text("换头像：选颜色或图片，也可以直接把图片拖进来")).accessibilityLabel(L.text("数字员工头像"))
+            .dropDestination(for: URL.self) { urls, _ in choose(urls.first) }
+            .popover(isPresented: $colors, arrowEdge: .bottom) {
+                VStack(alignment: .leading, spacing: 10) {
+                    Text(L.text("头像")).font(.headline)
                     HStack(spacing: 8) {
                         ForEach(AppStore.roleColors, id: \.self) { col in
                             Button { r["color"] = JSON(col); colors = false } label: {
@@ -162,26 +160,17 @@ struct RoleEditor: View {
                             .accessibilityAddTraits(r["color"].str == col ? .isSelected : [])
                         }
                     }
-                    }
-                    .padding(12)
-                }
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(r["id"].truthy ? L.text("编辑数字员工") : L.text("新建数字员工")).font(.display(.title3))
-                    HStack(spacing: 12) {
-                        Button(L.text("更换头像…")) { pickPicture() }
-                            .help(L.text("选张图片当头像，会裁成正方形；也可以直接拖进来"))
-                        if hasPicture { Button(L.text("移除头像")) { picture = .remove } }
-                    }
-                    .buttonStyle(.link).font(.caption)
-                    if let line = store.roleStats["roles"][r["id"].str]["line"].string {
-                        Text(line).font(.caption).foregroundStyle(.secondary).help(L.text("首次通过：第一次尝试就完成，且验证一次通过"))
+                    Text(L.text("没有头像图片时，显示这个颜色和文字。")).font(.caption).foregroundStyle(.secondary)
+                    Divider()
+                    HStack(spacing: 8) {
+                        Button(L.text("选择图片…")) { colors = false; pickPicture() }
+                            .help(L.text("选张图片当头像，会裁成正方形"))
+                        if hasPicture { Button(L.text("移除图片")) { picture = .remove; colors = false } }
                     }
                 }
-                Spacer()
+                .popoverBody()
             }
-            .padding(16)
-            Divider()
-            ScrollView {
+        } content: {
                 VStack(alignment: .leading, spacing: 14) {
                     if store.offersRecruiter(r) {
                         // The shortcut from adding someone by hand to having them designed in a chat.
@@ -193,7 +182,7 @@ struct RoleEditor: View {
                             Button(L.text("找招聘顾问")) { recruit() }
                         }
                         .padding(10)
-                        .background(Color.primary.opacity(0.04), in: RoundedRectangle(cornerRadius: 8))
+                        .background(Color.soft, in: RoundedRectangle(cornerRadius: 8))
                     }
                     labeled(L.text("名称")) { TextField("Reviewer", text: bind("name")).textFieldStyle(.roundedBorder) }
                     labeled(L.text("职责")) {
@@ -206,39 +195,28 @@ struct RoleEditor: View {
                             TextField(L.text("不分组"), text: bind("group")).textFieldStyle(.roundedBorder)
                             Menu {
                                 ForEach(store.roleGroups.filter { !$0.isEmpty }, id: \.self) { g in Button(g) { r["group"] = JSON(g) } }
-                            } label: { Image(systemName: "chevron.down") }
-                            .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
+                            } label: { Image(systemName: "chevron.down").foregroundStyle(.secondary) }
+                            .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize().hoverable(5)
                             .disabled(store.roleGroups.allSatisfy(\.isEmpty))
                             .help(L.text("选一个已有的分组"))
                             .accessibilityLabel(L.text("选一个已有的分组"))
                         }
                         Text(L.text("按团队或行业归类，只用来管理，负责人看不到。")).font(.caption).foregroundStyle(.secondary)
                     }
-                    Toggle(isOn: Binding(get: { r["lead"].truthy }, set: { r["lead"] = JSON($0) })) {
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(L.text("可以担任负责人"))
-                            Text(judged["leadNote"].str).font(.caption).foregroundStyle(.secondary)
-                        }
+                    // Switches line up at the trailing edge, as on the settings panes.
+                    SettingRow(title: L.text("可以担任负责人"), detail: judged["leadNote"].str, font: .body) {
+                        Toggle(L.text("可以担任负责人"), isOn: Binding(get: { r["lead"].truthy }, set: { r["lead"] = JSON($0) }))
+                            .labelsHidden().toggleStyle(.switch)
+                            .disabled(!judged["canLead"].truthy)
                     }
-                    .toggleStyle(.switch)
-                    .disabled(!judged["canLead"].truthy)
-                    Toggle(isOn: Binding(get: { r["hires"].truthy }, set: { r["hires"] = JSON($0) })) {
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(L.text("可以在对话里提议数字员工"))
-                            Text(L.text("在对话里为你设计数字员工，你看过、勾选后才创建")).font(.caption).foregroundStyle(.secondary)
-                        }
+                    SettingRow(title: L.text("可以在对话里提议数字员工"), detail: L.text("在对话里为你设计数字员工，你看过、勾选后才创建"), font: .body) {
+                        Toggle(L.text("可以在对话里提议数字员工"), isOn: Binding(get: { r["hires"].truthy }, set: { r["hires"] = JSON($0) }))
+                            .labelsHidden().toggleStyle(.switch)
                     }
-                    .toggleStyle(.switch)
 
                     section(L.text("指令"))
-                    TextEditor(text: bind("prompt"))
-                        .font(.body)
-                        .accessibilityLabel(L.text("指令"))
-                        .frame(minHeight: 120, maxHeight: 260)
-                        .overlay(alignment: .topLeading) {
-                            if !r["prompt"].truthy { Text(L.text("告诉这个数字员工怎么做事，例如：先读相关代码和已有测试；重点检查边界条件、错误处理和测试覆盖。")).foregroundStyle(.tertiary).padding(6).allowsHitTesting(false) }
-                        }
-                        .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(Color.line))
+                    TextArea(text: bind("prompt"), placeholder: L.text("告诉这个数字员工怎么做事，例如：先读相关代码和已有测试；重点检查边界条件、错误处理和测试覆盖。"),
+                             minHeight: 120, maxHeight: 260, label: L.text("指令"))
                     Text(L.text("作为系统提示词交给 Agent，整个会话都有效。")).font(.caption).foregroundStyle(.secondary)
                     seedUpdate("prompt", L.text("默认指令有新版本。你改过这一项，所以升级时没有替换。"))
 
@@ -280,18 +258,11 @@ struct RoleEditor: View {
                     }
                     otherControls(c)
                 }
-                .padding(18)
-            }
-            Divider()
-            HStack {
-                if r["id"].truthy { Button(L.text("删除…"), role: .destructive) { remove() } }
-                Spacer()
-                Button(L.text("取消")) { if r == original || confirmDiscard() { dismiss() } }.keyboardShortcut(.cancelAction)
-                Button(saving ? L.text("正在保存…") : r["id"].truthy ? L.text("保存") : L.text("创建")) { save() }.buttonStyle(.primary).keyboardShortcut(.defaultAction)
-                    .disabled(saving || r["name"].str.trimmingCharacters(in: .whitespaces).isEmpty)
-                    .help(r["name"].str.trimmingCharacters(in: .whitespaces).isEmpty ? L.text("先填写名称") : "")
-            }
-            .padding(14)
+        } footer: {
+            if r["id"].truthy { SheetDelete(title: L.text("删除…")) { remove() } }
+            let unnamed = r["name"].str.trimmingCharacters(in: .whitespaces).isEmpty
+            SheetActions(primary: r["id"].truthy ? L.text("保存") : L.text("创建"), dirty: r != original || picture != .unchanged, busy: saving,
+                         disabled: unnamed, help: unnamed ? L.text("先填写名称") : "") { save() }
         }
         .frame(minWidth: 620, idealWidth: 680, minHeight: 480, idealHeight: 760)
         .onAppear { r = original }
@@ -537,7 +508,7 @@ struct AdapterLine: View {
                     .buttonStyle(.link).font(.caption)
                     // One element to reach and open the popover from the keyboard or VoiceOver.
                     .accessibilityLabel(line["state"].str == "installFailed" ? L.text("安装没成功，查看原因") : L.text("更新没成功，查看原因"))
-                    .popover(isPresented: $why) { reason }
+                    .popover(isPresented: $why, arrowEdge: .bottom) { reason }
             }
             Spacer(minLength: 8)
             if shown {
@@ -655,7 +626,6 @@ struct AdapterLine: View {
                 .buttonStyle(.link)
             }
         }
-        .padding(12)
-        .frame(width: 420)
+        .popoverBody(width: Popover.wide)
     }
 }

@@ -38,8 +38,31 @@ private func kinds(_ rows: [Conversation.Row]) -> [String] {
         case .activity(_, let es, let open, _, _): return "activity:\(es.count):\(open.map { $0 ? "open" : "folded" } ?? "-")"
         case .text(_, let es, let reply, _): return "text:\(es.count)\(reply ? ":reply" : "")"
         case .edits(_, let files, _): return "edits:\(files.count)"
+        case .post(_, let p, _): return "post:\(p.kind.rawValue)"
         }
     }
+}
+
+/// The group's posts come in the lead's rows as the server put them, and never fold with a turn;
+/// the topics, who is at work and what waits on the person decode beside them.
+@Test func groupPostsDecodeInPlaceAndBesideTheRows() {
+    let events = (1...6).map { Event(["seq": .number(Double($0)), "ts": .number(Double($0) * 1000), "type": "agent.message", "actor": "lead", "text": "", "data": ["text": "x"]]) }
+    let post: JSON = ["seq": 2, "ts": 2000, "kind": "dispatch", "by": "lead", "group": true, "title": "派了 2 件事",
+                      "tasks": [["id": "T1", "scope": ""], ["id": "T2", "scope": "依赖 T1"]], "you": false]
+    let ask: JSON = ["seq": 5, "ts": 5000, "kind": "ask", "by": "lead", "task": "T2", "group": true, "key": "q1", "text": "上限多少？", "you": true]
+    let rows: JSON = [
+        ["kind": "head", "id": -9, "turn": 1, "agent": "lead", "running": false, "open": false, "start": 0, "end": 0, "stats": "", "summary": "工作了 1 分", "gap": "none"],
+        ["kind": "post", "id": -20, "post": post, "gap": "round"],
+        ["kind": "activity", "id": -26, "events": [3, 4], "open": .null, "summary": "", "turn": 1, "fold": true, "sole": false, "gap": "block"],
+        ["kind": "post", "id": -44, "post": ask, "gap": "round"],
+    ]
+    let shown = Conversation.rows(rows, events: { s in events.first { $0.seq == s } }, open: [:])
+    #expect(kinds(shown) == ["head:folded", "post:dispatch", "post:ask"], "the folded turn's work is left out, the posts stay")
+    guard case .post(let id, let p, _) = shown[1] else { Issue.record("no post"); return }
+    #expect(id == -20 && p.tasks.map(\.id) == ["T1", "T2"] && p.tasks[1].scope == "依赖 T1" && p.group)
+    let feed = Feed(["topics": ["T2": [ask]], "mentions": [-44]])
+    #expect(feed.topics["T2"]?.first?.key == "q1" && feed.topics["T2"]?.first?.you == true)
+    #expect(feed.mentions == [-44])
 }
 
 /// A folded turn leaves out what folds with it; opening it shows its work; a click on the group
@@ -57,14 +80,15 @@ private func kinds(_ rows: [Conversation.Row]) -> [String] {
 }
 
 /// What sits beside a conversation reads back as served.
-@Test func whatSitsBesideAConversationReadsBack() {
+@Test func whatSitsBesideAConversationReadsBack() throws {
     let j: JSON = ["events": [1, 5], "composer": "managed", "open": true, "busy": true,
                    "plan": [["content": "读", "status": "completed"]],
                    "controls": [["id": "mode", "name": "模式", "via": "mode", "current": "full", "label": "模式：full", "options": [["value": "ask", "name": "ask"], ["value": "full", "name": "full"]]]],
                    "usage": ["percent": 25, "meter": "25%", "labels": "本会话 上下文 25%", "help": "h"],
                    "git": "Git 仓库 /a", "notes": ["1": ["note": " · 接上原会话", "git": "Git 仓库 /a"]],
                    "pending": [["id": "m1", "text": "先别改", "delivery": "queued", "label": "排队"]], "requests": ["a-1"], "rows": served]
-    let s = SessionInfo(j, events: events)
+    // Picked out of the run's events in one pass, as the state does for every session.
+    let s = try #require(RunState.infos(["agent:lead": j], events: events)["agent:lead"])
     #expect(s.evs.map(\.seq) == [1, 5] && s.busy && s.composer == .managed)
     #expect(s.plan.map(\.content) == ["读"] && s.controls[0].label == "模式：full" && s.controls[0].options.count == 2)
     #expect(s.usage?.meter == "25%" && s.git == "Git 仓库 /a" && s.notes[1]?.note == " · 接上原会话")
@@ -89,19 +113,55 @@ private func kinds(_ rows: [Conversation.Row]) -> [String] {
     #expect(picker.open(for: "/ren"))
 }
 
-/// The run's diff, documents and live previews read back as served; a diff artifact says whose
-/// changes it holds.
+/// The run's diff, what a delivery hands over and live previews read back as served; a diff
+/// artifact says whose changes it holds.
 @Test func diffsDocumentsAndPreviewsReadBack() {
     let file = DiffFile(["id": 0, "path": "pay.js", "added": 1, "removed": 1, "untracked": false, "hunks": [
         ["id": 0, "header": "@@ -1 +1 @@", "lines": [["id": 1, "kind": "removed", "text": "a", "old": 1, "new": .null],
                                                     ["id": 2, "kind": "added", "text": "b", "old": .null, "new": 1]]]]])
     #expect(file.hunks[0].lines.map(\.kind) == [.removed, .added] && file.hunks[0].lines[1].new == 1 && file.hunks[0].lines[0].new == nil)
     let st = RunState(["diffs": ["4": [["path": "/w/a.js", "added": 1, "removed": 0, "lines": [["mark": "+", "text": "x"]]]]],
-                       "docs": [["path": "/w/PRD.md", "source": "deliverable", "seq": 6, "label": "PRD.md", "name": "PRD.md", "dir": "~/w"]]], events: [])
+                       "page": ["inspector": ["delivered": [["path": "/w/PRD.md", "name": "PRD.md", "dir": "~/w"]]]],
+                       "docs": [["path": "/w/PRD.md", "source": "deliverable", "name": "PRD.md", "dir": "~/w"],
+                                ["path": "/w/r/FINAL_REPORT.md", "source": "mentioned", "name": "FINAL_REPORT.md", "dir": "~/w/r"],
+                                ["path": "/w/PRD.md", "source": "mentioned", "name": "PRD.md", "dir": "~/w"]]], events: [])
     #expect(st.diffs[4]?[0].lines.map(\.mark) == ["+"])
-    #expect(st.docs[0].source == .deliverable && st.docs[0].label == "PRD.md")
+    #expect(st.page.delivered == [RunDoc(["path": "/w/PRD.md", "name": "PRD.md", "dir": "~/w"])] && st.page.delivered[0].dir == "~/w")
+    // What the agents wrote shows before any delivery; what a delivery lists shows once, there.
+    #expect(FileList.written(st).map(\.name) == ["FINAL_REPORT.md"])
     let p = LivePreview(["text": "正在写", "thought": "", "tools": ["c1": ["title": "pytest", "tool": "execute", "input": "", "output": "1 passed", "status": "in_progress"]]])
     #expect(p.text == "正在写" && p.tools["c1"]?.output == "1 passed")
     let run = Artifact(["name": "run-1.diff", "kind": "run_diff", "seq": 1, "by": "janus"])
     #expect(run.isDiff && run.ofRun)
+}
+
+/// A member's card says what it is responsible for and how it runs; the person and Janus have none.
+@Test func aMembersCardSaysItsDutyAndSetup() {
+    let m: JSON = ["id": "m1", "name": "何嘉言", "desc": "负责三表分析", "permission": "Bypass permissions", "effort": "high"]
+    let w = RunModel.Who(id: "m1", name: "何嘉言", initials: "财", color: "#8a5a2b", runtime: "Claude", model: "", lead: false, m: m)
+    #expect(w.duty == "负责三表分析")
+    #expect(w.setup == "Claude · \(L.text("默认模型")) · high · Bypass permissions")
+    let none = RunModel.Who(id: "janus", name: "Janus", initials: "JN", color: "#8a94a6", runtime: "", model: "", lead: false, m: .null)
+    #expect(none.duty.isEmpty && none.setup.isEmpty)
+}
+
+/// A reply being written splits at its last blank line outside a code block: the paragraphs it
+/// finished, parsed once, and the one it is writing.
+@Test func aStreamingReplySplitsWhereItsFinishedParagraphsEnd() {
+    #expect(StreamingMarkdown.split("第一段。\n\n第二段写到一半") == ("第一段。", "第二段写到一半"))
+    #expect(StreamingMarkdown.split("只有一段") == ("", "只有一段"))
+    // A blank line inside a code block still being written is not a paragraph's end.
+    let text = "看这段：\n\n```python\nx = 1\n\ny = 2"
+    #expect(StreamingMarkdown.split(text) == ("看这段：", "```python\nx = 1\n\ny = 2"))
+    #expect(StreamingMarkdown.split(text + "\n```\n\n后面") == ("看这段：\n\n```python\nx = 1\n\ny = 2\n```", "后面"))
+}
+
+/// The view is read for the one session on screen: the group's (the lead's) on the workbench and
+/// the audit, a collaborator's opened where the group is, a task's or an agent's page.
+@Test func theViewIsReadForTheSessionOnScreen() {
+    #expect(RunModel.shown(page: .board, focus: nil) == .agent("lead"))
+    #expect(RunModel.shown(page: .audit, focus: nil) == .agent("lead"))
+    #expect(RunModel.shown(page: .board, focus: "T2") == .task("T2"))
+    #expect(RunModel.shown(page: .task("T1"), focus: "T2") == .task("T1"))
+    #expect(RunModel.shown(page: .agent("m1"), focus: nil) == .agent("m1"))
 }

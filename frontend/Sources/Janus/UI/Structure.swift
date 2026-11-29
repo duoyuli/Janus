@@ -1,0 +1,168 @@
+import AppKit
+import SwiftUI
+
+// The three levels of text that head things, the same on every page
+// (docs/architecture/20261031-frontend.md#hierarchy): a page's title, a section's title, and a
+// group's label inside a section (`.headline`, no component of its own).
+
+/// The head of a page in the window: its title in the display face, at most one line of what it is
+/// under it, and the page's own actions at the trailing edge.
+// @project-doc docs/architecture/20261031-frontend.md#hierarchy
+struct PageHeader<Accessory: View, Actions: View>: View {
+    let title: String
+    var subtitle = ""
+    /// Beside the title, such as a workspace's 「…」 menu.
+    @ViewBuilder var accessory: Accessory
+    @ViewBuilder var actions: Actions
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 12) {
+            VStack(alignment: .leading, spacing: 4) {
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    Text(title).font(.display(.largeTitle)).lineLimit(1).accessibilityAddTraits(.isHeader)
+                    accessory
+                }
+                if !subtitle.isEmpty {
+                    Text(subtitle).font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            Spacer(minLength: 12)
+            actions
+        }
+    }
+}
+
+extension PageHeader where Accessory == EmptyView {
+    init(title: String, subtitle: String = "", @ViewBuilder actions: () -> Actions) {
+        self.init(title: title, subtitle: subtitle, accessory: { EmptyView() }, actions: actions)
+    }
+}
+
+extension PageHeader where Accessory == EmptyView, Actions == EmptyView {
+    init(title: String, subtitle: String = "") {
+        self.init(title: title, subtitle: subtitle, accessory: { EmptyView() }, actions: { EmptyView() })
+    }
+}
+
+/// A section of a page or of a settings pane: its title in the display face, how many things in
+/// it wait on the person (the same amber number as the sidebar's), a quiet note, and the section's
+/// own actions (an `IconButton` 「+」) at the trailing edge.
+// @project-doc docs/architecture/20261031-frontend.md#hierarchy
+struct SectionTitle<Actions: View>: View {
+    let title: String
+    /// Things that wait on the person; nothing shows at zero.
+    var waiting = 0
+    /// How many things the section holds: a quiet grey number, apart from the amber of `waiting`.
+    var count: Int?
+    var note = ""
+    @ViewBuilder var actions: Actions
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+            Text(title).font(.display(.title3)).accessibilityAddTraits(.isHeader)
+            if waiting > 0 { WaitingCount(n: waiting, font: .display(.title3)) }
+            if let count { Text(verbatim: "\(count)").font(.callout.monospacedDigit()).foregroundStyle(.secondary) }
+            if !note.isEmpty { Text(note).font(.caption).foregroundStyle(.secondary) }
+            Spacer(minLength: 8)
+            actions
+        }
+    }
+}
+
+extension SectionTitle where Actions == EmptyView {
+    init(title: String, waiting: Int = 0, count: Int? = nil, note: String = "") {
+        self.init(title: title, waiting: waiting, count: count, note: note, actions: { EmptyView() })
+    }
+}
+
+/// One setting: what it is and one line on what it does at the leading edge, its control (a
+/// switch, a menu, a choice, a button) at the trailing edge, so every control lines up down a page.
+// @project-doc docs/architecture/20261031-frontend.md#hierarchy
+struct SettingRow<Control: View>: View {
+    let title: String
+    var detail = ""
+    /// `.headline` on a settings pane; `.body` inside a form, where the field labels are smaller.
+    var font: Font = .headline
+    @ViewBuilder var control: Control
+
+    var body: some View {
+        HStack(alignment: .center, spacing: 22) {
+            VStack(alignment: .leading, spacing: 4) {
+                Text(title).font(font)
+                if !detail.isEmpty {
+                    Text(detail).font(font == .headline ? .callout : .caption).foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            Spacer(minLength: 0)
+            control
+        }
+        .accessibilityElement(children: .contain)
+    }
+}
+
+/// One of a few values for a setting (the appearance, the send key, the update channel): the
+/// chosen one on a card in a well. Drawn by the app, so it follows a change of appearance at once,
+/// the appearance it changes included. Switching what a page shows (tabs) uses the system's
+/// segmented control instead.
+// @project-doc docs/architecture/20261031-frontend.md#hierarchy
+struct ChoiceBar<T: Identifiable & Equatable>: View {
+    let items: [T]
+    let selected: T
+    let label: String
+    let title: (T) -> String
+    let pick: (T) -> Void
+    @Environment(\.isEnabled) private var enabled
+
+    var body: some View {
+        HStack(spacing: 2) {
+            ForEach(items) { item in
+                let on = item == selected
+                Button { pick(item) } label: {
+                    Text(title(item))
+                        .font(.body.weight(on ? .semibold : .regular))
+                        .foregroundStyle(on ? Color.primary : .secondary)
+                        .frame(minWidth: 56, minHeight: 28)
+                        .padding(.horizontal, 6)
+                        .background(on ? Color.card : .clear, in: RoundedRectangle(cornerRadius: 6))
+                        .overlay { if on { RoundedRectangle(cornerRadius: 6).strokeBorder(Color.primary.opacity(0.15)) } }
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .hoverable(6)
+                .accessibilityAddTraits(on ? .isSelected : [])
+            }
+        }
+        .padding(3)
+        .background(Color.soft, in: RoundedRectangle(cornerRadius: 9))
+        .overlay { RoundedRectangle(cornerRadius: 9).strokeBorder(Color.line) }
+        .opacity(enabled ? 1 : 0.5)
+        .fixedSize()
+        .animation(Motion.quick, value: selected)
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(label)
+    }
+}
+
+/// The app's one motion for things that appear, fold open or float in (settings, a toast, a fold):
+/// short and easing out, so the result is there before the eye waits for it; none with Reduce
+/// Motion. Pages swap without motion: going somewhere is instant.
+// @project-doc docs/architecture/20261031-frontend.md#motion
+enum Motion {
+    static func quick(_ reduce: Bool) -> Animation? { reduce ? nil : .easeOut(duration: 0.18) }
+    /// For places without the SwiftUI environment at hand (styles, actions).
+    static var quick: Animation? { quick(NSWorkspace.shared.accessibilityDisplayShouldReduceMotion) }
+}
+
+/// How many things wait on the person: an amber number, wherever it is counted.
+struct WaitingCount: View {
+    let n: Int
+    var font: Font = .caption.weight(.medium)
+
+    var body: some View {
+        Text(verbatim: "\(n)")
+            .font(font.monospacedDigit())
+            .foregroundStyle(Tone.amber.color)
+            .accessibilityLabel(L.text("\(n) 件待处理"))
+    }
+}

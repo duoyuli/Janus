@@ -110,7 +110,7 @@ pub(super) fn members(st: &RunState, failed_checks: &BTreeMap<String, usize>, w:
             let next = mine.iter().find(|t| t.status.is_waiting_to_start());
             let said = if finished { AgentPhase::Idle } else { a.map(|a| a.phase).unwrap_or_default() };
             let phase = if !lead && cur.is_none() && said != AgentPhase::Error { AgentPhase::Idle } else { said };
-            let note = a.map(|a| a.note.as_str()).unwrap_or("");
+            let note = a.map(|a| a.note_in(l)).unwrap_or_default();
             let line = if *lead {
                 if !st.inbox.is_empty() {
                     let n = st.inbox.len();

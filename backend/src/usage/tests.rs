@@ -390,26 +390,31 @@ fn a_replay_prefix_gives_the_numbers_of_that_point() {
 
 #[test]
 fn reminders_carry_their_numbers() {
-    let mut e = vec![];
-    created(&mut e);
-    e.push(ev(2, 2_000, "agent.status", "lead", None, None, json!({ "session": "lead-1" })));
-    usage(&mut e, 3, 3_000, "lead", None, None, json!({ "used": 4000, "size": 200000 }));
-    started(&mut e, 4, 4_000, "m1", "T1", 1, "s1");
-    usage(&mut e, 5, 5_000, "m1", Some("T1"), Some(1), json!({ "totalTokens": 520_000 }));
-    let l = ledger(&e);
+    let run = |total: i64| {
+        let mut e = vec![];
+        created(&mut e);
+        e.push(ev(2, 2_000, "agent.status", "lead", None, None, json!({ "session": "lead-1" })));
+        usage(&mut e, 3, 3_000, "lead", None, None, json!({ "used": 4000, "size": 200000 }));
+        started(&mut e, 4, 4_000, "m1", "T1", 1, "s1");
+        usage(&mut e, 5, 5_000, "m1", Some("T1"), Some(1), json!({ "totalTokens": total }));
+        ledger(&e)
+    };
+    let l = run(120_000_000);
     assert_eq!(l.run.completeness, Completeness::Partial, "the lead reported context but no tokens");
     assert_eq!(
         l.reminders,
         [
-            Reminder::Tokens { total: 520_000, threshold: TOKEN_REMINDER },
-            Reminder::OneTask { task: "T1".into(), total: 520_000, share: 1.0 },
+            Reminder::Tokens { total: 120_000_000, threshold: TOKEN_REMINDER },
+            Reminder::OneTask { task: "T1".into(), total: 120_000_000, share: 1.0 },
             Reminder::CostUnknown,
         ]
     );
     assert_eq!(
         serde_json::to_value(&l.reminders[1]).unwrap(),
-        json!({ "kind": "oneTask", "task": "T1", "total": 520000, "share": 1.0 })
+        json!({ "kind": "oneTask", "task": "T1", "total": 120000000, "share": 1.0 })
     );
+    // Six million tokens are an ordinary run's: only the missing cost is worth a word.
+    assert_eq!(run(6_000_000).reminders, [Reminder::CostUnknown]);
 }
 
 #[test]
@@ -614,4 +619,42 @@ fn a_crashed_turn_is_counted_from_its_records() {
     let l = ledger(&e);
     let a = &l.attempts[0];
     assert_eq!((a.state, a.tokens.total, a.completeness), (AttemptState::Failed, Some(650), Completeness::Complete));
+}
+
+/// The ledger kept event by event is the ledger of the whole log: for every shared case, at every
+/// prefix. A session whose first own record comes after its prompt responses makes the running
+/// ledger stale (those responses must not count), and the one made again from the log agrees.
+#[test]
+fn the_running_ledger_is_the_ledger_of_the_whole_log() {
+    let cases: Value = serde_json::from_str(include_str!("../../testdata/usage_cases.json")).unwrap();
+    let mut stale_seen = false;
+    for case in cases.as_array().unwrap() {
+        let name = case["name"].as_str().unwrap();
+        let events: Vec<Event> =
+            case["events"].as_array().unwrap().iter().map(|v| event_from_json("case", v)).collect();
+        let mut running = Running::default();
+        for n in 0..events.len() {
+            running.apply(&events[n]);
+            let prefix = &events[..=n];
+            let got = running.ledger().unwrap_or_else(|| {
+                stale_seen = true;
+                running = Running::of(prefix);
+                running.ledger().unwrap()
+            });
+            assert_eq!(
+                serde_json::to_value(&got).unwrap(),
+                serde_json::to_value(ledger(prefix)).unwrap(),
+                "{name}: after event {}",
+                events[n].seq
+            );
+        }
+        // An event already counted (read again after a rebuild) counts once.
+        running.apply(events.last().unwrap());
+        assert_eq!(
+            serde_json::to_value(running.ledger().unwrap()).unwrap(),
+            serde_json::to_value(ledger(&events)).unwrap(),
+            "{name}"
+        );
+    }
+    assert!(stale_seen, "some case has a session whose records come after it counted responses");
 }

@@ -43,9 +43,7 @@ struct LoopSection: View {
     var body: some View {
         let loops = store.loops(of: ws.id)
         VStack(alignment: .leading, spacing: 6) {
-            HStack(alignment: .firstTextBaseline) {
-                Text(L.text("值班")).font(.headline)
-                Spacer()
+            SectionTitle(title: L.text("值班")) {
                 IconButton(symbol: "plus", label: L.text("新建值班")) { store.editingLoop = AppStore.blankLoop(ws.id) }
             }
             // What a Loop is, until there is one to show it.
@@ -136,20 +134,14 @@ struct LoopEditor: View {
         let isNew = original["id"].str.isEmpty
         let ws = store.workspace(original["workspace"].str)
         let lead = ws.flatMap { store.role($0.lead) }
-        VStack(alignment: .leading, spacing: 18) {
-            VStack(alignment: .leading, spacing: 4) {
-                Text(isNew ? L.text("新建值班") : L.text("编辑值班")).font(.display(.title2))
-                if let ws {
-                    let place = ws.name
-                    let who = lead?.name ?? ""
-                    Text(who.isEmpty ? L.text("在「\(place)」值班") : L.text("在「\(place)」值班，由负责人「\(who)」来跑"))
-                        .font(.callout).foregroundStyle(.secondary)
-                }
-                // How a Loop works, under the title: read before writing what it should do.
-                Text(L.text("它自己不改文件，要改的事派成任务，结果到收件箱。"))
-                    .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-            }
-
+        // Where it runs and how a Loop works, under the title: read before writing what it should do.
+        let place = ws.map { w in
+            let who = lead?.name ?? ""
+            return who.isEmpty ? L.text("在「\(w.name)」值班") : L.text("在「\(w.name)」值班，由负责人「\(who)」来跑")
+        }
+        SheetLayout(title: isNew ? L.text("新建值班") : L.text("编辑值班"),
+                    subtitle: [place, L.text("它自己不改文件，要改的事派成任务，结果到收件箱。")].compactMap { $0 }.joined(separator: "\n")) {
+          VStack(alignment: .leading, spacing: 18) {
             VStack(alignment: .leading, spacing: 8) {
                 Text(L.text("名字")).font(.headline)
                 TextField(L.text("不填就用提示的第一行"), text: $name)
@@ -158,21 +150,8 @@ struct LoopEditor: View {
 
             VStack(alignment: .leading, spacing: 8) {
                 Text(L.text("要它做什么")).font(.headline)
-                ZStack(alignment: .topLeading) {
-                    TextEditor(text: $prompt)
-                        .font(.body)
-                        .scrollContentBackground(.hidden)
-                        .padding(8)
-                    if prompt.isEmpty {
-                        Text(L.text("每次开工都把这段话交给它。写清楚看哪里、什么情况派成任务、什么情况问你。"))
-                            .foregroundStyle(.tertiary)
-                            .padding(.horizontal, 13).padding(.vertical, 8)
-                            .allowsHitTesting(false)
-                    }
-                }
-                .frame(minHeight: 150)
-                .background(Color.primary.opacity(0.03), in: RoundedRectangle(cornerRadius: 8))
-                .overlay(RoundedRectangle(cornerRadius: 8).stroke(Color.primary.opacity(0.12)))
+                TextArea(text: $prompt, placeholder: L.text("每次开工都把这段话交给它。写清楚看哪里、什么情况派成任务、什么情况问你。"),
+                         minHeight: 150, label: L.text("要它做什么"))
                 HStack(spacing: 6) {
                     Text(L.text("从示例开始：")).font(.caption).foregroundStyle(.secondary)
                     ForEach(Self.examples, id: \.0) { name, text in
@@ -226,23 +205,15 @@ struct LoopEditor: View {
                 }
             }
             .task(id: scheduled ? schedule.cron : "") { await check() }
-
-            HStack {
-                Spacer()
-                Button(L.text("取消"), role: .cancel) { dismiss() }.keyboardShortcut(.cancelAction)
-                if isNew {
-                    Button(L.text("只创建")) { save(wakeNow: false) }.disabled(!valid || saving)
-                    Button(L.text("创建并马上开工")) { save(wakeNow: true) }
-                        .buttonStyle(.primary).keyboardShortcut(.defaultAction).disabled(!valid || saving)
-                } else {
-                    Button(L.text("保存")) { save(wakeNow: false) }
-                        .buttonStyle(.primary).keyboardShortcut(.defaultAction).disabled(!valid || saving)
-                }
-            }
+          }
+        } footer: {
+            // A new Loop can also be made without starting it; the main action starts it at once.
+            SheetActions(primary: isNew ? L.text("创建并马上开工") : L.text("保存"), dirty: dirty, busy: saving, disabled: !valid,
+                         help: valid ? "" : invalidReason,
+                         secondary: isNew ? (L.text("只创建"), { save(wakeNow: false) }) : nil) { save(wakeNow: isNew) }
         }
-        .padding(24)
-        .frame(width: 600)
-        .onAppear { load() }
+        .frame(minWidth: 560, idealWidth: 620, minHeight: 480, idealHeight: 640)
+        .onAppear { load(); initial = snapshot }
     }
 
     /// One of the two choices of when it wakes, as a radio button.
@@ -359,6 +330,16 @@ struct LoopEditor: View {
             : L.text("只在你点「现在开工」或回答它时开工；它也能自己约一次，值班页会写明。")
     }
 
+    /// Edits not saved yet, so Cancel and Esc ask before throwing them away.
+    private var dirty: Bool { initial.map { $0 != snapshot } ?? false }
+    private var snapshot: [String] { [name, prompt, scheduled ? schedule.cron : ""] }
+    @Local private var initial: [String]?
+
+    /// Why it can't be saved yet, for the main action's hover help.
+    private var invalidReason: String {
+        prompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? L.text("先写要它做什么") : (problem ?? L.text("时间表还没读出来"))
+    }
+
     private var valid: Bool {
         !prompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && (!scheduled || (problem == nil && !upcoming.isEmpty))
     }
@@ -411,12 +392,11 @@ struct LoopView: View {
                     Button(L.text("暂停")) { Task { await run.store.loopAction(loop, "pause") } }
                         .help(L.text("停下它的时间表；暂停时仍可以叫它开工"))
                 }
-                Menu {
+                MoreMenu(label: L.text("值班操作")) {
                     Button(L.text("编辑…")) { run.store.editingLoop = loop }
+                    Divider()
                     Button(L.text("删除值班…"), role: .destructive) { Task { await run.store.deleteLoop(loop) } }
-                } label: { Image(systemName: "ellipsis.circle") }
-                    .menuStyle(.borderlessButton).fixedSize()
-                    .accessibilityLabel(L.text("更多"))
+                }
             }
             if loop["status"]["watchesFiles"] == .bool(false) {
                 Note(text: L.text("不是 Git 仓库：值班直接改你的目录，Janus 看不出它改了什么，也就没法提醒你。"), tone: .amber)
@@ -477,6 +457,21 @@ struct LoopView: View {
         .task(id: [loop["id"], loop["status"]["dispatched"]]) {
             let page = await run.store.dispatched(by: loop["id"].str)
             (run.loopDispatched, run.loopMore) = (page.runs, page.next)
+        }
+    }
+}
+
+/// What waits on the person in a Loop's session, each with its card.
+struct InboxSection: View {
+    let run: RunModel
+    let st: RunState
+
+    var body: some View {
+        let open = st.cards
+        // Nothing to do shows nothing; the toolbar's 工作台 count says the same.
+        if !open.isEmpty {
+            SectionTitle(title: L.text("待处理"), waiting: open.count)
+            ForEach(open, id: \.seq) { card in RequestCard(run: run, st: st, card: card) }
         }
     }
 }

@@ -1,0 +1,187 @@
+import SwiftUI
+
+/// Every editor sheet looks and closes the same way: a title (and at most one line under it), the
+/// form scrolling between two hairlines, and one footer with what removes the thing at the leading
+/// edge and Cancel (Esc) and the main action (↩) at the trailing edge
+/// (docs/architecture/20261031-frontend.md#overlays).
+// @project-doc docs/architecture/20261031-frontend.md#overlays
+struct SheetLayout<Lead: View, Trailing: View, Content: View, Footer: View>: View {
+    let title: String
+    var subtitle = ""
+    /// False for a form that fills the sheet itself (a text editor that grows with the sheet).
+    var scrolls = true
+    /// Before the title: what the sheet edits, as a picture (an avatar, an icon).
+    @ViewBuilder var lead: Lead
+    /// After the title: a switch of how the sheet edits it (form or JSON).
+    @ViewBuilder var trailing: Trailing
+    @ViewBuilder var content: Content
+    @ViewBuilder var footer: Footer
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(alignment: .center, spacing: 12) {
+                lead
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(title).font(.display(.title2)).lineLimit(1)
+                    if !subtitle.isEmpty {
+                        Text(subtitle).font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+                Spacer(minLength: 0)
+                trailing
+            }
+            .padding(.horizontal, Sheet.inset).padding(.top, 18).padding(.bottom, 14)
+            Divider()
+            Group {
+                if scrolls {
+                    ScrollView {
+                        content.frame(maxWidth: .infinity, alignment: .leading).padding(Sheet.inset)
+                    }
+                } else {
+                    content.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading).padding(Sheet.inset)
+                }
+            }
+            Divider()
+            HStack(spacing: 10) { footer }
+                .padding(.horizontal, Sheet.inset).padding(.vertical, 14)
+        }
+        // A card of the app's own palette in both appearances, so the wells of its fields read as
+        // inset, as they do on the pages.
+        .background(Color.card)
+    }
+}
+
+extension SheetLayout where Trailing == EmptyView {
+    init(title: String, subtitle: String = "", scrolls: Bool = true, @ViewBuilder lead: () -> Lead,
+         @ViewBuilder content: () -> Content, @ViewBuilder footer: () -> Footer) {
+        self.init(title: title, subtitle: subtitle, scrolls: scrolls, lead: lead, trailing: { EmptyView() }, content: content, footer: footer)
+    }
+}
+
+extension SheetLayout where Lead == EmptyView, Trailing == EmptyView {
+    init(title: String, subtitle: String = "", scrolls: Bool = true, @ViewBuilder content: () -> Content, @ViewBuilder footer: () -> Footer) {
+        self.init(title: title, subtitle: subtitle, scrolls: scrolls, lead: { EmptyView() }, trailing: { EmptyView() }, content: content, footer: footer)
+    }
+}
+
+enum Sheet {
+    /// The inset of a sheet's title, form and footer.
+    static let inset: CGFloat = 20
+}
+
+/// The trailing end of a sheet's footer: Cancel (Esc), which asks before edits that were not saved
+/// go, and the main action (↩), which says it is at work while it saves.
+struct SheetActions: View {
+    let primary: String
+    var dirty = false
+    var busy = false
+    var disabled = false
+    /// Why the main action can't run yet, or what it does.
+    var help = ""
+    /// A second way to finish, between Cancel and the main action (「只创建」 beside 「创建并马上开工」).
+    var secondary: (title: String, action: () -> Void)?
+    let action: () -> Void
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        Spacer(minLength: 0)
+        Button(L.text("取消")) { if !dirty || confirmDiscard() { dismiss() } }
+            .keyboardShortcut(.cancelAction)
+        if let secondary {
+            Button(secondary.title, action: secondary.action).disabled(busy || disabled)
+        }
+        Button(busy ? L.text("正在保存…") : primary, action: action)
+            .buttonStyle(.primary)
+            .keyboardShortcut(.defaultAction)
+            .disabled(busy || disabled)
+            .help(help)
+    }
+}
+
+/// What removes the thing a sheet edits: the leading end of its footer, in red, asking first
+/// through its own action. One look in every sheet.
+struct SheetDelete: View {
+    let title: String
+    let action: () -> Void
+
+    var body: some View {
+        // The color on the label itself: a bordered button ignores a style set around it.
+        Button(role: .destructive, action: action) { Text(title).foregroundStyle(Tone.red.color) }
+    }
+}
+
+/// The inside of a popover: one inset and one of two widths, so every popover reads as one family.
+/// Popovers open under what they belong to (`arrowEdge: .bottom`).
+enum Popover {
+    static let width: CGFloat = 360
+    /// For text to read, such as the shared material or a log.
+    static let wide: CGFloat = 420
+}
+
+extension View {
+    // @project-doc docs/architecture/20261031-frontend.md#overlays
+    func popoverBody(width: CGFloat = Popover.width) -> some View {
+        padding(14).frame(width: width, alignment: .leading)
+    }
+}
+
+/// A multi-line text box: the same inset well as the composers (darker than a card, a hairline
+/// round it), red round it when what is in it can't be saved, and grey text in it while empty.
+struct TextArea: View {
+    @Binding var text: String
+    var placeholder = ""
+    var minHeight: CGFloat = 120
+    var maxHeight: CGFloat = .infinity
+    var mono = false
+    var invalid = false
+    /// What VoiceOver calls it.
+    var label = ""
+
+    var body: some View {
+        let font: Font = mono ? .system(.callout, design: .monospaced) : .body
+        ZStack(alignment: .topLeading) {
+            TextEditor(text: $text)
+                .font(font)
+                .scrollContentBackground(.hidden)
+                .accessibilityLabel(label.isEmpty ? placeholder : label)
+            if text.isEmpty && !placeholder.isEmpty {
+                // TextEditor insets its text by 5 points; the hint starts where typing does.
+                Text(verbatim: placeholder).font(font).foregroundStyle(.tertiary)
+                    .padding(.leading, 5)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .allowsHitTesting(false).accessibilityHidden(true)
+            }
+        }
+        .padding(8)
+        .frame(minHeight: minHeight, maxHeight: maxHeight)
+        .background(Color.soft, in: RoundedRectangle(cornerRadius: 8))
+        .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(invalid ? Tone.red.color : Color.line))
+    }
+}
+
+/// The actions of a thing that don't need a button of their own: one quiet 「…」 in a fixed place,
+/// a native menu (Tab reaches it, Space opens it, Esc closes it). What removes the thing goes last,
+/// under a separator.
+// @project-doc docs/architecture/20261031-frontend.md#overlays
+struct MoreMenu<Items: View>: View {
+    /// What VoiceOver and the hover help call it, such as 「工作区操作」.
+    var label = L.text("更多操作")
+    @ViewBuilder var items: Items
+
+    var body: some View {
+        Menu { items } label: {
+            Image(systemName: "ellipsis.circle")
+                .font(.system(size: 14, weight: .regular))
+                .foregroundStyle(.secondary)
+                .frame(width: 24, height: 24)
+                .contentShape(Rectangle())
+        }
+        .menuStyle(.button)
+        .buttonStyle(.plain)
+        .menuIndicator(.hidden)
+        .fixedSize()
+        .hoverable(5)
+        .help(label)
+        .accessibilityLabel(label)
+    }
+}

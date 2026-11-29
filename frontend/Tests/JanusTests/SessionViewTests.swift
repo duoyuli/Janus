@@ -72,9 +72,9 @@ import Testing
         try data.write(to: dir.appendingPathComponent(name))
         return data.count
     }
-    let runCard = try render("run-card-light.png", dark: false, RunCard(run: run, st: st, width: 620))
-    let runCardDark = try render("run-card-dark.png", dark: true, RunCard(run: run, st: st, width: 620))
-    let runCardNarrow = try render("run-card-narrow-light.png", dark: false, RunCard(run: run, st: st, width: 560).frame(width: 560))
+    let runCard = try render("group-header-light.png", dark: false, GroupHeader(run: run, st: st))
+    let runCardDark = try render("group-header-dark.png", dark: true, GroupHeader(run: run, st: st))
+    let runCardNarrow = try render("group-header-narrow-light.png", dark: false, GroupHeader(run: run, st: st, wide: false).frame(width: 560))
     let detail = try render("run-usage-detail-light.png", dark: false, Card { UsageSection(run: run, st: st) })
     // The session card's header is the other place the numbers appear: it labels them 本会话/上一轮.
     let chat = ChatCard(run: run, st: st, title: "调研者", info: st.session(.task("T1")), target: .task("T1"))
@@ -101,6 +101,19 @@ import Testing
 
 /// A conversation follows new items only while its end is in view: only the person's own scrolling
 /// lets go of the end. Scrolled up, they keep their place and what arrived is noted for the way back.
+/// Scrolling in the middle of a conversation changes how far the content runs on below the view
+/// on every frame, and nothing else: the follow state stays equal, so the conversation is not
+/// built again for each frame.
+@Test func scrollingMidwayLeavesTheFollowStateAlone() {
+    var f = ChatFollow()
+    _ = f.measured(below: 800, last: 10, person: true)
+    let before = f
+    for below in stride(from: 790, to: 200, by: -37) { _ = f.measured(below: CGFloat(below), last: 10, person: true) }
+    #expect(f == before && !f.following && !f.landed)
+    _ = f.measured(below: 0, last: 10, person: true)
+    #expect(f != before && f.following && f.landed, "reaching the end is a change")
+}
+
 @Test func aConversationFollowsOnlyFromTheBottom() {
     var f = ChatFollow()
     // Opening with the end out of view: the view goes there.

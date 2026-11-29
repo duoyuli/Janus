@@ -5,7 +5,7 @@
 use super::super::lines::Line;
 
 use super::super::aside::{self, compact};
-use super::super::docs::{DocsFold, Moved, Source, paths_in};
+use super::super::docs::{DocsFold, Moved, Source, mentions};
 use super::super::preview::Previews;
 use super::super::suggest::{self, Asking};
 use super::*;
@@ -294,6 +294,42 @@ fn run_documents_come_from_deliverables_artifacts_and_mentions() {
 
 /// A delivery in a folder without Git delivers no diff: the documents the round changed are its
 /// deliverables, relative to the run's folder.
+/// The paths written in a text, as the fold reads them.
+fn paths_in(text: &str) -> Vec<String> {
+    mentions(text).into_iter().map(|m| m.path).collect()
+}
+
+/// A name read off the end of a longer path stands for that path: when the path is there, a file
+/// of the same name in the run's folder (an older report from an earlier run) is not listed,
+/// unless an agent also wrote the bare name on its own.
+#[test]
+fn a_name_read_off_a_longer_path_does_not_pick_an_older_file() {
+    let mut log = Log::default();
+    log.add(ev("tool.call").actor("lead").data(json!({ "input": "写好了 南山铝业/FINAL_REPORT.md" })));
+    log.add(ev("tool.call").actor("lead").data(json!({ "input": "改 南山铝业/BRIEF.md" })));
+    log.add(ev("tool.call").actor("lead").data(json!({ "input": "head BRIEF.md" })));
+    log.add(ev("tool.call").actor("lead").data(json!({ "input": "cd /w/南山铝业 && python3 check.py FACTS.md" })));
+    let mut docs = DocsFold::default();
+    for e in &log.events {
+        docs.apply(e, e.data.as_ref().unwrap());
+    }
+    let exist = [
+        "/w/南山铝业/FINAL_REPORT.md",
+        "/w/FINAL_REPORT.md",
+        "/w/南山铝业/BRIEF.md",
+        "/w/BRIEF.md",
+        "/w/南山铝业/FACTS.md",
+        "/w/FACTS.md",
+    ];
+    let mut found: Vec<_> = docs.existing("/w", None, |p| exist.contains(&p)).into_iter().map(|d| d.path).collect();
+    found.sort();
+    // `head BRIEF.md` named the folder's own BRIEF.md; `cd … && … FACTS.md` the one it went to.
+    assert_eq!(found, ["/w/BRIEF.md", "/w/南山铝业/BRIEF.md", "/w/南山铝业/FACTS.md", "/w/南山铝业/FINAL_REPORT.md"]);
+    // The full path is not there: the name it ends in is the guess, as for 「生成README.md」.
+    let found: Vec<_> = docs.existing("/w", None, |p| p == "/w/FINAL_REPORT.md").into_iter().map(|d| d.path).collect();
+    assert_eq!(found, ["/w/FINAL_REPORT.md"]);
+}
+
 #[test]
 fn the_files_a_delivery_changed_are_its_deliverables() {
     let mut log = Log::default();
@@ -335,4 +371,6 @@ fn markdown_paths_are_found_in_prose() {
     assert_eq!(paths_in("a.md/b.md"), ["a.md/b.md", "a.md", "b.md"]);
     assert_eq!(paths_in("guide.markdown, x.mdx"), ["guide.markdown"]);
     assert!(paths_in("没有文档").is_empty());
+    assert_eq!(paths_in("写好了 南山铝业/FINAL_REPORT.md"), ["南山铝业/FINAL_REPORT.md", "FINAL_REPORT.md"]);
+    assert_eq!(paths_in("cd docs; cat a.md /x/b.md"), ["/x/b.md", "docs/a.md"]);
 }

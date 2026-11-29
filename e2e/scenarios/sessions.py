@@ -74,7 +74,9 @@ def conversation_in_turns(ctx, c, run):
         head = next((r for r in rows if r["kind"] == "head"), None)
         return conv(s)["suggestions"] and head and head["open"] is ("reply" not in [r["kind"] for r in rows])
 
-    st = ctx.app.until(summary, "摘要档的会话和 / 的建议", f"open run:{run.id}", "density summary", "draft task:T1 /")
+    # T1's session as the person reads it: its work log opened where the group is (the view is
+    # read for the session on screen only).
+    st = ctx.app.until(summary, "摘要档的会话和 / 的建议", f"open run:{run.id}", "page board", "focus T1", "density summary", "draft task:T1 /")
     rows = conv(st)["rows"]
     kinds = [r["kind"] for r in rows]
     c(kinds[0] == "section" and "system" in rows[0]["injected"],

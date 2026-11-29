@@ -17,11 +17,7 @@ struct ChatsView: View {
         let chosen = Self.chosen(store.chatRole, in: roles)
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(L.text("新对话")).font(.display(.largeTitle))
-                    Text(L.text("选一名数字员工一对一聊。它带着自己的指令和资源库，在专属目录里干活，不带团队和看板。"))
-                        .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-                }
+                PageHeader(title: L.text("新对话"), subtitle: L.text("选一名数字员工一对一聊。它带着自己的指令和资源库，在专属目录里干活，不带团队和看板。"))
                 if roles.isEmpty {
                     HStack {
                         Note(text: L.text("还没有数字员工。"), tone: .amber)
@@ -67,6 +63,7 @@ struct ChatsView: View {
             .frame(maxWidth: 820, alignment: .leading)
             .frame(maxWidth: .infinity)
         }
+        .navigationTitle(L.text("新对话"))
     }
 
     /// The employee a new chat is with: the one picked last if it can still run, otherwise the
@@ -169,19 +166,18 @@ struct ChatView: View {
             }
             if let p = run.proposal {
                 let names = p.roles.map(\.name)
-                HStack(spacing: 10) {
-                    Image(systemName: "person.crop.rectangle.stack").foregroundStyle(.secondary)
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(L.text("\(me.name) 提议了 \(names.count) 位数字员工")).font(.callout).fontWeight(.semibold)
-                        Text(verbatim: names.joined(separator: L.text("、"))).font(.caption).foregroundStyle(.secondary).lineLimit(2)
+                Card(padding: 10) {
+                    HStack(spacing: 10) {
+                        Image(systemName: "person.crop.rectangle.stack").foregroundStyle(.secondary)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(L.text("\(me.name) 提议了 \(names.count) 位数字员工")).font(.callout).fontWeight(.semibold)
+                            Text(verbatim: names.joined(separator: L.text("、"))).font(.caption).foregroundStyle(.secondary).lineLimit(2)
+                        }
+                        Spacer()
+                        Button(L.text("不用了")) { Task { await run.store.declineProposal(run) } }
+                        Button(L.text("查看并创建…")) { Task { await run.store.openProposal(run) } }.buttonStyle(.primary)
                     }
-                    Spacer()
-                    Button(L.text("不用了")) { Task { await run.store.declineProposal(run) } }
-                    Button(L.text("查看并创建…")) { Task { await run.store.openProposal(run) } }.buttonStyle(.primary)
                 }
-                .padding(10)
-                .background(Color.card, in: RoundedRectangle(cornerRadius: 10))
-                .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Color.line.opacity(0.6)))
             }
             ChatCard(run: run, st: st, title: me.name, info: info, target: .agent("lead"))
                 .frame(maxHeight: .infinity)

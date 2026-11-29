@@ -27,6 +27,8 @@ struct ChatScroll: View {
     let density: ChatDensity
     /// Waiting requests are answered above the composer, not in the conversation.
     let docked: Bool
+    /// A row to bring into view, once per new value.
+    var jump: RunModel.Jump?
     /// The person opened or folded a turn or a group of calls (row id, open).
     let toggle: (Int, Bool) -> Void
     @Local private var follow = ChatFollow()
@@ -41,76 +43,92 @@ struct ChatScroll: View {
     var body: some View {
         let all = lines
         let split = max(0, all.count - Self.tail)
-        ScrollView {
-            VStack(alignment: .leading, spacing: 0) {
-                // Older rows are built lazily: a lead's session runs to thousands of events.
-                LazyVStack(alignment: .leading, spacing: 0) {
-                    if empty { Text(L.text("开跑后，对话和工具调用会实时出现在这里")).foregroundStyle(.secondary) }
-                    ForEach(all[..<split]) { line($0) }
-                }
-                // The newest rows and what the agent is writing right now are always built: their
-                // heights are known, not estimated, so the bottom edge is where the end really is.
-                // A lazy list's estimate of a tall reply it had not built left the view short of the
-                // end, or past it on nothing.
+        // A reader rather than scroll targets for 「@你」: targets would have the position follow
+        // the top row on every frame of a scroll, and the whole conversation built again with it.
+        ScrollViewReader { proxy in
+            ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
-                    ForEach(all[split...]) { line($0) }
+                    // Only rows older than `tail` are built lazily: a long session runs to thousands.
+                    LazyVStack(alignment: .leading, spacing: 0) {
+                        if empty { Text(L.text("开跑后，对话和工具调用会实时出现在这里")).foregroundStyle(.secondary) }
+                        ForEach(all[..<split]) { line($0) }
+                    }
+                    // The newest rows and what the agent is writing right now are always built: their
+                    // heights are known, not estimated, so scrolling keeps its place and the bottom
+                    // edge is where the end really is (`tail`).
+                    VStack(alignment: .leading, spacing: 0) {
+                        ForEach(all[split...]) { line($0) }
+                    }
                 }
             }
+            // A margin of the scroll view, not padding around the rows, so that scrolling to the newest
+            // row leaves the margin below it in view.
+            .contentMargins(12, for: .scrollContent)
+            .modifier(ChatProbe.Scroll(following: follow.following))
+            .scrollPosition($position)
+            // Opens at the newest item. While following, content that grows or shrinks keeps the
+            // bottom where it is, so a streaming reply needs no scroll of its own; scrolled up, the
+            // person's place stays put.
+            .defaultScrollAnchor(.bottom, for: .initialOffset)
+            .defaultScrollAnchor(follow.following ? .bottom : nil, for: .sizeChanges)
+            .onScrollPhaseChange { _, phase in
+                let now = phase == .tracking || phase == .interacting || phase == .decelerating
+                if now != person { person = now }
+                if run.scrolling != now { run.scrolling = now }
+            }
+            // Gone in the middle of a scroll (another page, another task): updates go on.
+            .onDisappear { if person { run.scrolling = false } }
+            // Where the end is, as an offset of the content: what the scroll to the end goes to. The
+            // largest offset there is, margin included, which is where the bottom edge puts the view
+            // too: two ends a few points apart had the view bounce between them as a reply streamed.
+            .onScrollGeometryChange(for: CGFloat.self) { g in
+                g.contentSize.height + g.contentInsets.bottom - g.containerSize.height
+            } action: { _, end in endOffset = end }
+            // How much content lies below the visible area, reported on every scroll and every change
+            // of the content's size; the state changes only when the answer does.
+            .onScrollGeometryChange(for: CGFloat.self) { g in
+                g.contentSize.height - g.visibleRect.maxY
+            } action: { _, below in
+                var again = false
+                update { again = $0.measured(below: below, last: last, person: person) }
+                // To the newest row again, on the next turn of the main loop.
+                if again { DispatchQueue.main.async { toNewest() } }
+            }
+            // A new reply while following: go to it at once; the measurements above finish the landing.
+            .onChange(of: last) { if follow.following && !person { toEnd() } }
+            .onChange(of: sent) { toEnd() }
+            .onChange(of: density) { if follow.following { toEnd() } }
+            // A scroll that stopped short of the end moves nothing more, so nothing above asks again:
+            // look once more a moment later while following.
+            .task(id: follow) {
+                guard follow.following, !follow.landed, !person else { return }
+                try? await Task.sleep(nanoseconds: 150_000_000)
+                guard !Task.isCancelled, !person else { return }
+                var again = false
+                update { again = $0.retry() }
+                if again { toNewest() }
+            }
+            .overlay(alignment: .bottom) { if !follow.following { back } }
+            // Taken to a row further up (「@你」): the person reads there, so the view lets go of the end.
+            .onChange(of: jump) {
+                guard let jump else { return }
+                update { $0.left() }
+                proxy.scrollTo(jump.row, anchor: .top)
+            }
         }
-        // A margin of the scroll view, not padding around the rows, so that scrolling to the newest
-        // row leaves the margin below it in view.
-        .contentMargins(12, for: .scrollContent)
-        .modifier(ChatProbe.Scroll(following: follow.following))
-        .scrollPosition($position)
-        // Opens at the newest item. While following, content that grows or shrinks keeps the
-        // bottom where it is, so a streaming reply needs no scroll of its own; scrolled up, the
-        // person's place stays put.
-        .defaultScrollAnchor(.bottom, for: .initialOffset)
-        .defaultScrollAnchor(follow.following ? .bottom : nil, for: .sizeChanges)
-        .onScrollPhaseChange { _, phase in
-            let now = phase == .tracking || phase == .interacting || phase == .decelerating
-            if now != person { person = now }
-        }
-        // Where the end is, as an offset of the content: what the scroll to the end goes to. The
-        // largest offset there is, margin included, which is where the bottom edge puts the view
-        // too: two ends a few points apart had the view bounce between them as a reply streamed.
-        .onScrollGeometryChange(for: CGFloat.self) { g in
-            g.contentSize.height + g.contentInsets.bottom - g.containerSize.height
-        } action: { _, end in endOffset = end }
-        // How much content lies below the visible area, reported on every scroll and every change
-        // of the content's size; the state changes only when the answer does.
-        .onScrollGeometryChange(for: CGFloat.self) { g in
-            g.contentSize.height - g.visibleRect.maxY
-        } action: { _, below in
-            var again = false
-            update { again = $0.measured(below: below, last: last, person: person) }
-            // To the newest row again, on the next turn of the main loop.
-            if again { DispatchQueue.main.async { toNewest() } }
-        }
-        // A new reply while following: go to it at once; the measurements above finish the landing.
-        .onChange(of: last) { if follow.following && !person { toEnd() } }
-        .onChange(of: sent) { toEnd() }
-        .onChange(of: density) { if follow.following { toEnd() } }
-        // A scroll that stopped short of the end moves nothing more, so nothing above asks again:
-        // look once more a moment later while following.
-        .task(id: follow) {
-            guard follow.following, !follow.landed, !person else { return }
-            try? await Task.sleep(nanoseconds: 150_000_000)
-            guard !Task.isCancelled, !person else { return }
-            var again = false
-            update { again = $0.retry() }
-            if again { toNewest() }
-        }
-        .overlay(alignment: .bottom) { if !follow.following { back } }
     }
 
     /// The live preview's row, always last.
     static let liveId = Int.min / 2
-    /// How many of the newest lines are always built (`body`): more than a screen of them, so no
-    /// lazily estimated row is in view at the end. With fewer, macOS 15 measured the rows in view
-    /// after it last reported the content's size, and the view stopped about a screen short of the
-    /// end, sure it was there.
-    static let tail = 30
+    /// How many of the newest lines are always built (`body`): their heights are known, so the
+    /// end is where it is and scrolling near it keeps its place; older rows are lazy. A lazy list
+    /// only estimates the rows it has not built, and a conversation's rows run from one line to a
+    /// long result card, so far back the estimate is off and the view can move while scrolling.
+    /// Building every row cost more than that: a lead's session of 452 rows (193 groups of tool
+    /// calls) took a second to open and over 100 ms each update with 400 built; with 60, 0.26 s
+    /// and about 20 ms. Fewer than a screen of them, macOS 15 measured the rows in view after it
+    /// last reported the content's size, and the view stopped a screen short of the end.
+    static let tail = 60
 
     /// One line of the list: a conversation row at its place, or the live preview after them all.
     struct Line: Identifiable {
@@ -156,6 +174,7 @@ struct ChatScroll: View {
         case .activity(_, let es, let open, let summary, _): ActivityRow(run: run, events: es, open: open, summary: summary, st: st) { toggle(r.id, !(open ?? true)) }
         case .text(_, let es, let reply, _): TextRow(events: es, reply: reply)
         case .edits(_, let files, _): EditsCard(files: files, diffs: st.diffs, cwd: cwd)
+        case .post(_, let p, _): PostRow(run: run, st: st, post: p)
         }
     }
 
@@ -233,8 +252,11 @@ struct ChatFollow: Equatable {
     var seen = 0
     /// The last measurement found the end in view.
     var atEnd = true
-    /// How far the content went on below the view at the last measurement.
-    var below: CGFloat = 0
+    /// The last measurement found the very end in view, not only within the slack. Kept as a
+    /// yes or no, not as the distance: the view's state changes only when this does, and the
+    /// distance changes on every frame of a scroll, which had the whole conversation built again
+    /// on each one.
+    private(set) var landed = true
     /// How close to the bottom still counts as being there.
     static let slack: CGFloat = 32
     /// Giving up takes both this many scrolls and `landingTime`: a busy Mac measures a tall row
@@ -250,7 +272,7 @@ struct ChatFollow: Equatable {
         let atEnd = below <= Self.slack
         let new = last != seen
         self.atEnd = atEnd
-        self.below = below
+        self.landed = below <= 1
         seen = last
         if person {
             following = atEnd
@@ -269,9 +291,6 @@ struct ChatFollow: Equatable {
         if landed { landing = 0; landingSince = nil; return false }
         return land(now: now)
     }
-
-    /// At the very end, not only within the slack.
-    var landed: Bool { below <= 1 }
 
     /// Still short of the end a moment after the last scroll, with nothing moved since (a scroll
     /// that stopped short reports no further change): true to scroll again.
@@ -292,6 +311,13 @@ struct ChatFollow: Equatable {
             return false
         }
         return true
+    }
+
+    /// The view is taken to a row further up: it no longer follows the end.
+    mutating func left() {
+        following = false
+        landing = 0
+        landingSince = nil
     }
 
     /// The view is sent to the newest item: sending a message, the button, a new display level.

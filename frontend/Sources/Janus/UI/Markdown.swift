@@ -76,8 +76,14 @@ enum MD {
     }()
 
     /// Inline marks of a one-line note (evidence, risks) as an AttributedString: bold, code, and
-    /// local links shown as code.
+    /// local links shown as code. Drawn again on every update, so kept by its text.
     static func inline(_ s: String) -> AttributedString {
+        inlines.value(s) { marked(s) }
+    }
+
+    private static let inlines = AttributedCache()
+
+    private static func marked(_ s: String) -> AttributedString {
         var out = AttributedString()
         let ns = s as NSString
         var pos = 0
@@ -323,6 +329,13 @@ enum MDInline {
     /// Inline Markdown (emphasis, code, links, strikethrough) with links resolved against the
     /// document; code spans take the monospaced form of `font`.
     static func text(_ s: String, base: URL?, font: Font) -> AttributedString {
+        // Every paragraph of every message on screen comes here on each update: kept by what makes it.
+        cache.value("\(font.hashValue)|\(base?.absoluteString ?? "")|\(s)") { parse(s, base: base, font: font) }
+    }
+
+    private static let cache = AttributedCache()
+
+    private static func parse(_ s: String, base: URL?, font: Font) -> AttributedString {
         let options = AttributedString.MarkdownParsingOptions(interpretedSyntax: .inlineOnlyPreservingWhitespace, failurePolicy: .returnPartiallyParsedIfPossible)
         var a = (try? AttributedString(markdown: s, options: options, baseURL: base)) ?? AttributedString(s)
         // Text draws bold and links itself; code, italics and strikethrough are set here.
@@ -337,5 +350,65 @@ enum MDInline {
             if intent.contains(.strikethrough) { a[r].swiftUI.strikethroughStyle = Text.LineStyle(pattern: .solid) }
         }
         return a
+    }
+}
+
+/// Attributed text kept by the key it was made from, bounded: text drawn again on every update
+/// is made once.
+final class AttributedCache: @unchecked Sendable {
+    private final class Box {
+        let value: AttributedString
+        init(_ value: AttributedString) { self.value = value }
+    }
+
+    private let cache: NSCache<NSString, Box> = {
+        let c = NSCache<NSString, Box>()
+        c.countLimit = 2000
+        c.totalCostLimit = 4 << 20
+        return c
+    }()
+
+    func value(_ key: String, make: () -> AttributedString) -> AttributedString {
+        if let hit = cache.object(forKey: key as NSString) { return hit.value }
+        let made = make()
+        cache.setObject(Box(made), forKey: key as NSString, cost: key.utf16.count)
+        return made
+    }
+}
+
+/// A reply still being written: the paragraphs it finished, which stay the same from one frame to
+/// the next and are parsed once, then the one it is writing, the only part parsed again each
+/// frame. A long reply used to be parsed whole ten times a second.
+struct StreamingMarkdown: View {
+    let text: String
+
+    var body: some View {
+        let (done, writing) = Self.split(text)
+        VStack(alignment: .leading, spacing: MDStyle.prose.spacing) {
+            if !done.isEmpty { MarkdownText(text: done) }
+            if !writing.isEmpty { MarkdownText(text: writing) }
+        }
+    }
+
+    /// `text` at its last blank line outside a code block: what is finished, and what is not.
+    static func split(_ text: String) -> (String, String) {
+        var cut: String.Index?
+        var fenced = false
+        var i = text.startIndex
+        var lineStart = true
+        while i < text.endIndex {
+            if lineStart && text[i...].hasPrefix("```") { fenced.toggle() }
+            let c = text[i]
+            if c == "\n" {
+                let next = text.index(after: i)
+                if !fenced && next < text.endIndex && text[next] == "\n" { cut = next }
+                lineStart = true
+            } else if lineStart && c != " " {
+                lineStart = false
+            }
+            i = text.index(after: i)
+        }
+        guard let cut else { return ("", text) }
+        return (String(text[..<cut]).trimmingCharacters(in: .newlines), String(text[cut...]).trimmingCharacters(in: .newlines))
     }
 }

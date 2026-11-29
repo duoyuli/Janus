@@ -90,15 +90,16 @@ impl App {
         let result = async {
             let (sid, applied, controls) = main_session_ready(&conn, &session, &lead, &resources).await?;
             let opened = match (chat, loaded || old_session.is_some()) {
-                (true, false) => "开始对话",
-                (true, true) if loaded => "恢复了之前的会话",
-                (true, true) => "新开会话，带上之前的对话",
-                (false, _) => "继续之前的对话",
+                (true, false) => StatusNote::ChatStarted,
+                (true, true) if loaded => StatusNote::ChatResumed,
+                (true, true) => StatusNote::ChatReopened,
+                (false, _) => StatusNote::ChatContinued,
             };
             self.emit(
                 run,
-                ev(EventKind::AgentStatus, "lead", opened)
-                    .data(json!({ "phase": AgentPhase::Thinking, "session": sid, "config": applied, "mode": "chat" })),
+                ev(EventKind::AgentStatus, "lead", opened.text(Lang::Zh, 0)).data(
+                    json!({ "phase": AgentPhase::Thinking, "session": sid, "config": applied, "mode": "chat", "note": opened }),
+                ),
             );
             {
                 let mut st = run.st.lock().unwrap();
@@ -142,8 +143,9 @@ impl App {
                     // A new chat, or one reopened without a message waiting: the person writes first.
                     self.emit(
                         run,
-                        ev(EventKind::AgentStatus, "lead", "会话已打开，等待你的消息")
-                            .data(json!({ "phase": AgentPhase::WaitingForInput, "turn": "idle" })),
+                        ev(EventKind::AgentStatus, "lead", StatusNote::SessionOpen.text(Lang::Zh, 0)).data(
+                            json!({ "phase": AgentPhase::WaitingForInput, "turn": "idle", "note": StatusNote::SessionOpen }),
+                        ),
                     );
                 }
                 match self.wait_for_lead_message(run, &conn, &mut rx, &sid, &mut ctl, &ctx).await? {

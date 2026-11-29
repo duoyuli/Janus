@@ -261,6 +261,8 @@ struct InboxItem: Identifiable {
 struct RunInfo {
     var status = RunStatus.unknown
     var goal = ""
+    /// The goal the lead works toward now, when the person gave it a new one since `goal`.
+    var goalNow: String?
     /// Stored paths of the images pasted with the goal.
     var images: [String] = []
     var start: Double = 0
@@ -294,6 +296,7 @@ struct RunInfo {
     init(_ j: JSON) {
         status = RunStatus(j["status"].str)
         goal = j["goal"].str
+        goalNow = j["goalNow"].string
         images = j["images"].strings
         start = j["start"].double ?? 0
         now = j["now"].double ?? 0
@@ -355,10 +358,9 @@ struct RunState {
     var lines: [Int: ServedLine] = [:]
     /// The card of each request waiting on the person, in the order they wait.
     var cards: [ServedCard] = []
-    /// The run's Markdown documents that exist.
+    /// The run's Markdown documents that exist (`docs`): delivered, saved by tasks, or written or
+    /// named by the agents.
     var docs: [RunDoc] = []
-    /// The progress timeline's rows and marks, as the server lays out what is on it.
-    var timeline: JSON = .null
     /// The run card's status, as the server words it.
     var capsule = (text: "", tone: Tone.gray)
     /// The team panel's rows, in the team's order.
@@ -386,10 +388,16 @@ struct RunState {
     var page = ServedPage()
     /// The checks events carry (a result, a verification), by seq, as the server writes them.
     var checks: [Int: [CheckView]] = [:]
+    /// Each task's topic, who is at work and what waits on the person, beside the group.
+    var feed = Feed()
     /// The newest event the server folded in.
     var seq = 0
     /// The events shown with it, the run's log up to the shown position (the app's own copy).
-    var events: [Event] = []
+    var events: [Event] = [] {
+        didSet { infos = Self.infos(sessions, events: events) }
+    }
+    /// Each session's view (`session(_:)`), from `sessions` and `events`.
+    private(set) var infos: [String: SessionInfo] = [:]
 
     init() {}
 
@@ -409,10 +417,9 @@ struct RunState {
         review = j["review"].isNull ? nil : ServedReview(j["review"])
         sessions = j["sessions"].object
         diffs = Dictionary(j["diffs"].object.compactMap { k, v in Int(k).map { ($0, v.array.map(ServedDiff.init)) } }, uniquingKeysWith: { a, _ in a })
-        docs = j["docs"].array.map(RunDoc.init)
         lines = Dictionary(j["lines"].object.compactMap { k, v in Int(k).flatMap { s in ServedLine(v).map { (s, $0) } } }, uniquingKeysWith: { a, _ in a })
         cards = j["cards"].array.map(ServedCard.init)
-        timeline = j["timeline"]
+        docs = j["docs"].array.map(RunDoc.init)
         capsule = (j["capsule"]["text"].str, Tone(rawValue: j["capsule"]["tone"].str) ?? .gray)
         members = j["members"].array.map(MemberLine.init)
         audit = j["audit"].array.map { ($0["text"].str, $0["ok"].bool ?? false, $0["note"].str) }
@@ -426,8 +433,11 @@ struct RunState {
         resumeNote = j["resumeNote"].string
         page = ServedPage(j["page"])
         checks = Dictionary(j["checks"].object.compactMap { k, v in Int(k).map { ($0, CheckView.list(v)) } }, uniquingKeysWith: { a, _ in a })
+        feed = Feed(j["feed"])
         seq = j["seq"].int ?? 0
         self.events = events
+        // An initializer sets `events` without its observer.
+        infos = Self.infos(sessions, events: events)
     }
 
     var orderedTasks: [TaskState] { order.compactMap { tasks[$0] } }
@@ -527,7 +537,7 @@ struct QuickAction: Equatable {
 }
 
 /// What the shared board holds up, as the server words it; the board's results, handoffs and
-/// decisions reach the app laid out on the timeline (`RunState.timeline`).
+/// decisions reach the app as the group's posts (`Feed`).
 struct BoardFacts {
     var open: [OpenFact] = []
 
@@ -559,8 +569,6 @@ struct ServedPage {
     var files: [Artifact] = []
     var delivered: [RunDoc] = []
     var tasks: [String: TaskPage] = [:]
-    var workspaceNote = ""
-    var branchNote: String?
 
     init() {}
 
@@ -578,8 +586,6 @@ struct ServedPage {
             TaskPage(trace: t["trace"].array.map(TraceRow.init), downstream: t["downstream"].strings, structure: t["structure"].str,
                      env: t["env"].array.map { ($0["label"].str, $0["value"].str) })
         }
-        workspaceNote = j["team"]["workspace"].str
-        branchNote = j["team"]["branch"].string
     }
 }
 

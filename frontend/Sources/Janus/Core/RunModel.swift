@@ -3,7 +3,7 @@ import Observation
 
 /// Pages inside an open run.
 enum RunPage: Hashable {
-    case board, audit, team, task(String), agent(String)
+    case board, audit, task(String), agent(String)
     /// A task or agent page, which goes back to the workbench.
     var isDetail: Bool { switch self { case .task, .agent: return true; default: return false } }
 }
@@ -90,16 +90,29 @@ final class RunModel {
         let until = replayedSeq
         let last = until ?? events.last?.seq ?? 0
         viewTask?.cancel()
+        if until == nil { reading = true; lastRead = Date.timeIntervalSinceReferenceDate }
         viewTask = Task { [weak self] in
             guard let self else { return }
+            defer {
+                // A read that ended, answered or not, lets the next one go; one replaced by a newer
+                // read leaves that to the newer one.
+                if until == nil, !Task.isCancelled {
+                    self.reading = false
+                    if self.again { self.again = false; self.scheduleLoad() }
+                }
+            }
             let at = until.map { "&until=\($0)" } ?? ""
             let detail = ChatDensity.current == .detail ? "&detail=1" : ""
-            guard let j = try? await self.api.get("/api/runs/\(self.id)/view?lang=\(L.serverLanguage)\(at)\(detail)"),
+            // The lead's conversation is the run page's group: the team's posts in their place.
+            let session = "&session=\(API.q(self.shownSession.label))"
+            guard let j = try? await self.api.get("/api/runs/\(self.id)/view?lang=\(L.serverLanguage)\(at)\(detail)&group=1\(session)"),
                   !Task.isCancelled, self.replayedSeq == until else { return }
             if let until {
                 self.replayState = RunState(j, events: self.events.filter { $0.seq <= until })
                 return
             }
+            // Read while the person started scrolling: read again once they stop.
+            if self.scrolling { self.held = true; return }
             let before = self.state.run.status
             self.state = RunState(j, events: self.events)
             // The sidebar lists run statuses; refresh it when this one's changes.
@@ -117,7 +130,9 @@ final class RunModel {
         }
     }
 
-    var page: RunPage = .board
+    var page: RunPage = .board {
+        didSet { if Self.shown(page: oldValue, focus: focus) != shownSession { loadServed() } }
+    }
     // Drafts: answers chosen per request key, notes, form fields, session messages.
     var picks: [String: String] = [:]
     var notes: [String: String] = [:]
@@ -131,12 +146,28 @@ final class RunModel {
     /// Images pasted into each session's composer, by the same key as the drafts.
     var sessionImages: [SessionTarget: [PastedImage]] = [:]
     // Board view state
+    /// The goal's panel in the middle of the page, where the person reads it whole and changes it.
     var goalOpen = false
+    /// The task whose collaborator's work log is open in the middle (its session tab), to follow it
+    /// or step in; `nil` shows the conversation with the lead.
+    var focus: String? {
+        didSet { if Self.shown(page: page, focus: oldValue) != shownSession { loadServed() } }
+    }
+    /// The one session on screen, which the view is read for (`session=`): the server lays out
+    /// only it, so a big run's view is a fraction of the whole.
+    var shownSession: SessionTarget { Self.shown(page: page, focus: focus) }
+
+    nonisolated static func shown(page: RunPage, focus: String?) -> SessionTarget {
+        switch page {
+        case .task(let id): return .task(id)
+        case .agent(let id): return .agent(id)
+        case .board, .audit: return focus.map { .task($0) } ?? .agent("lead")
+        }
+    }
     var resultOpen = false
-    /// The usage ledger's detail, and the progress timeline, are folded in the run card and above
-    /// the conversation until opened here (W1 F3, F8). They last for this opening of the run.
+    /// The usage ledger's detail opens beside the run's header on request (W1 F3); it lasts for
+    /// this opening of the run.
     var usageOpen = false
-    var progressOpen = false
     /// Each acceptance row's own switch; a task without an entry uses its default.
     var taskOpen: [String: Bool] = [:]
     /// The delivery folded to one line (the lead at work, the team at work…) is opened to read.
@@ -146,17 +177,27 @@ final class RunModel {
     /// Turns and groups of calls the person opened or folded in each conversation (by session,
     /// then row id), for this opening of the run.
     var chatOpen: [SessionTarget: [Int: Bool]] = [:]
-    /// The inspector tab chosen for this opening; nil until the board first appears.
-    var inspectorTab: String?
+    /// What the run page's side panel shows: the team's lists, or one task's topic.
+    var side = GroupSide.tasks
+    /// A window too narrow for the side panel shows it over the conversation on request.
+    var sideShown = false
+    /// Whom the group's composer sends to: the lead, or the task a collaborator works on.
+    /// Bumped to bring a row of the group into view: 「@你」 goes through what waits on the person.
+    var jump: Jump?
+    struct Jump: Equatable {
+        let row: Int
+        let n: Int
+    }
     // Audit view state
     var invariantsOpen = false
     var auditCat = "all"
     var auditTask = ""
     var auditActor = ""
     var highlight: Int?
+    /// How many of the newest matching events the audit lists; earlier ones come a batch at a time.
+    var auditShown = AuditView.batch
 
     /// The run's Markdown files that exist, for the 文档 menu, as the server lists them.
-    var documents: [RunDoc] { state.docs }
 
     /// What each conversation's session is writing and running right now, before it is on record,
     /// by `SessionTarget.label`, as the run's stream sends it.
@@ -168,6 +209,19 @@ final class RunModel {
     @ObservationIgnored private var streamTask: Task<Void, Never>?
     @ObservationIgnored private var suggestTasks: [SessionTarget: Task<Void, Never>] = [:]
     @ObservationIgnored private var batchTask: Task<Void, Never>?
+    /// The person is scrolling a conversation. A live run's updates wait until they stop: taking one
+    /// in lays the conversation out again on the main thread, and under a scroll that is a stutter
+    /// and blank space where the rows were not drawn yet. What came meanwhile is read once at the end.
+    @ObservationIgnored var scrolling = false {
+        didSet { if !scrolling && held { held = false; scheduleLoad() } }
+    }
+    /// An update came while the person scrolled.
+    @ObservationIgnored private var held = false
+    /// A read of the live view is on its way; `again`: events came meanwhile, read once more after it.
+    @ObservationIgnored private var reading = false
+    @ObservationIgnored private var again = false
+    /// When the last read of the live view set out (`Date.timeIntervalSinceReferenceDate`).
+    @ObservationIgnored private var lastRead = 0.0
     @ObservationIgnored private var viewTask: Task<Void, Never>?
     @ObservationIgnored private var usageTask: Task<Void, Never>?
 
@@ -278,17 +332,28 @@ final class RunModel {
         Task { [weak self] in await self?.read() }
     }
 
-    /// Events arrive in bursts; ask the server once per burst. The events themselves show at once.
+    /// Events arrive in bursts: ask the server once per burst, at most every `spacing`, and only
+    /// after the last answer came. Each answer lays the page out again on the main thread, tens of
+    /// milliseconds for a big run, so a busy run asked for one per event and the page stuttered; a
+    /// request cancelled for the next one only had the server work out views nobody read.
     private func scheduleLoad() {
+        if scrolling { held = true; return }
+        if reading { again = true; return }
         guard batchTask == nil else { return }
+        let wait = max(Self.burst, Self.spacing - (Date.timeIntervalSinceReferenceDate - lastRead))
         batchTask = Task { [weak self] in
-            try? await Task.sleep(nanoseconds: 60_000_000)
+            try? await Task.sleep(nanoseconds: UInt64(wait * 1_000_000_000))
             guard let self, !Task.isCancelled else { return }
             self.batchTask = nil
-            self.state.events = self.events
+            if self.scrolling { self.held = true; return }
             self.loadServed()
         }
     }
+
+    /// Events closer together than this are one burst (seconds).
+    static let burst = 0.06
+    /// The least time between two reads of a live run's view (seconds).
+    static let spacing = 0.3
 
     /// A Run action (docs/interfaces/20261031-http_api.md#run_actions): de-duplicated by `commandId`,
     /// guarded by `expectedSequence`; a 409 refreshes once and tries again.
@@ -324,6 +389,17 @@ final class RunModel {
         let id, name, initials, color, runtime, model: String; let lead: Bool; let m: JSON
         /// The digital employee it was made from, whose picture it shows; none for the person and Janus.
         var role = ""
+
+        /// What it is responsible for (the team snapshot's `desc`).
+        var duty: String { m["desc"].str }
+        /// How it runs: the agent, the model, the effort and the permission mode; empty for the
+        /// person and Janus.
+        var setup: String {
+            guard m != .null else { return "" }
+            let agent = [runtime, model.isEmpty ? L.text("默认模型") : model, m["effort"].str].filter { !$0.isEmpty }
+            let permission = m["permission"].truthy ? m["permission"].str : L.text("Agent 没有权限模式")
+            return (agent + [permission]).joined(separator: " · ")
+        }
     }
 
     func who(_ id: String) -> Who {
@@ -349,13 +425,5 @@ final class RunModel {
     func agentName(_ id: String) -> String {
         let w = who(id)
         return w.runtime.isEmpty ? w.name : "\(w.name) · \(w.runtime)"
-    }
-
-    /// The inspector tab a run opens on: the last one the person chose, otherwise by state —
-    /// team before any task exists, tasks afterwards. It is resolved once per opening, so tasks
-    /// appearing later do not switch the tab under the person (W1 U2/A15).
-    static func initialInspectorTab(saved: String?, hasTasks: Bool) -> String {
-        guard let saved, !saved.isEmpty else { return hasTasks ? "tasks" : "team" }
-        return saved
     }
 }

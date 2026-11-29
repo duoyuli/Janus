@@ -5,6 +5,7 @@ use super::{ApiError, ApiResult, ok, reply};
 use crate::db::InboxMark;
 use crate::lang::Lang;
 use crate::orchestrator::App;
+use crate::run_view::Layout;
 use axum::Json;
 use axum::extract::{Path as UrlPath, Query, State};
 use serde::Deserialize;
@@ -20,6 +21,11 @@ pub(super) struct ViewQuery {
     /// `1`: the conversations at the detail level, every tool call shown.
     #[serde(default)]
     detail: u8,
+    /// `1`: the lead's conversation laid out as the group, with the posts in their place.
+    #[serde(default)]
+    group: u8,
+    /// The one session the client shows (`agent:lead`, `task:T1`): only it in rows; all without.
+    session: Option<String>,
 }
 
 /// The language a request asks for, or the app's.
@@ -38,8 +44,10 @@ pub(super) async fn run(
     Query(q): Query<ViewQuery>,
 ) -> ApiResult {
     let lang = lang_of(&app, q.lang.as_deref())?;
-    match app.run_view(&id, q.until, lang, q.detail == 1)? {
-        Some(view) => reply(json!(view)),
+    let layout = Layout { detail: q.detail == 1, group: q.group == 1, session: q.session.clone() };
+    let view = super::blocking(move || Ok(app.run_view(&id, q.until, lang, layout)?.map(|v| json!(v)))).await?;
+    match view {
+        Some(view) => reply(view),
         None => Err(ApiError::not_found("任务不存在")),
     }
 }
@@ -79,7 +87,7 @@ pub(super) struct InboxQuery {
 // @project-doc docs/interfaces/20261031-http_api.md#inbox
 pub(super) async fn inbox(State(app): State<Arc<App>>, Query(q): Query<InboxQuery>) -> ApiResult {
     let lang = lang_of(&app, q.lang.as_deref())?;
-    reply(json!(app.inbox(lang, crate::util::now_ms())?))
+    reply(super::blocking(move || Ok(json!(app.inbox(lang, crate::util::now_ms())?))).await?)
 }
 
 #[derive(Deserialize)]

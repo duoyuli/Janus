@@ -18,6 +18,7 @@ mod cards;
 pub mod checks;
 pub mod docs;
 mod evidence;
+pub mod feed;
 mod inbox;
 pub mod lines;
 mod page;
@@ -34,11 +35,11 @@ mod words;
 use crate::db::Event;
 use crate::events::EventKind;
 use crate::lang::Lang;
-use crate::status::{AgentPhase, RunKind, RunStatus};
+use crate::status::{AgentPhase, RunKind, RunStatus, StatusNote};
 use crate::wire::wire_enum;
 use serde::Serialize;
 use serde_json::{Value, json};
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
 
 pub use board::BoardFacts;
 pub use card::{Pill, Tone, row_label, row_title};
@@ -155,6 +156,9 @@ pub struct RunInfo {
     /// `None` before the run's first event.
     pub status: Option<RunStatus>,
     pub goal: String,
+    /// The goal the lead works toward now, when the person has given it a new one since
+    /// (the `goal` action, a `/goal` message to the lead): the newest, without the command.
+    pub goal_now: Option<String>,
     /// Stored paths of the images pasted with the goal.
     pub images: Vec<String>,
     pub start: i64,
@@ -316,10 +320,27 @@ impl TaskView {
 pub struct AgentView {
     pub phase: AgentPhase,
     pub note: String,
+    /// What Janus said of it in its latest status (`data.note`) and the seat count with it, so
+    /// the member line reads in the reader's language; none once something else is noted.
+    #[serde(skip)]
+    pub said: Option<(StatusNote, u64)>,
     pub progress: Option<f64>,
     /// The time of its newest event.
     pub beat: i64,
     pub session: Option<String>,
+}
+
+impl AgentView {
+    /// What it is doing now, as an event put it.
+    fn say(&mut self, text: String) {
+        self.note = text;
+        self.said = None;
+    }
+
+    /// Its note in `lang`: Janus's own words in the reader's language, an agent's as it wrote them.
+    pub fn note_in(&self, lang: Lang) -> String {
+        self.said.map_or_else(|| self.note.clone(), |(n, seats)| n.text(lang, seats))
+    }
 }
 
 /// A message sent to a session, followed from being sent to its delivery.
@@ -545,7 +566,7 @@ impl RunState {
                     self.run.status = Some(RunStatus::Running);
                 }
             }
-            EventKind::GoalStatus => self.agent("lead").note = e.text.clone(),
+            EventKind::GoalStatus => self.agent("lead").say(e.text.clone()),
             EventKind::DecisionWithdrawn => {
                 self.drop_key(&text(&d["key"]));
                 if let Some(t) = t.as_deref().and_then(|id| self.task_mut(id))
@@ -647,7 +668,7 @@ impl RunState {
                     let a = self.agent(&agent);
                     a.session = session;
                     a.phase = AgentPhase::Thinking;
-                    a.note.clear();
+                    a.say(String::new());
                     a.progress = Some(5.0);
                 }
             }
@@ -655,7 +676,8 @@ impl RunState {
                 let single = self.run.kind.single_session();
                 let a = self.agent(&e.actor);
                 a.phase = AgentPhase::parse(&text(&d["phase"])).unwrap_or_default();
-                a.note = e.text.clone();
+                a.say(e.text.clone());
+                a.said = StatusNote::parse(&text(&d["note"])).map(|n| (n, d["seats"].as_u64().unwrap_or(0)));
                 a.progress = d["progress"].as_f64();
                 if !d["session"].is_null() {
                     a.session = d["session"].as_str().map(str::to_owned);
@@ -706,14 +728,14 @@ impl RunState {
             EventKind::ToolStarted => {
                 let a = self.agent(&e.actor);
                 a.phase = if d["tool"] == "janus.wait" { AgentPhase::WaitingForAgent } else { AgentPhase::RunningTool };
-                a.note = e.text.clone();
+                a.say(e.text.clone());
             }
             EventKind::ToolCompleted => {
                 if ["janus.wait", "janus.reply", "janus.orchestrate"].contains(&text(&d["tool"]).as_str()) {
                     let lead = e.actor == "lead";
                     let a = self.agent(&e.actor);
                     a.phase = if lead { AgentPhase::Coordinating } else { AgentPhase::Thinking };
-                    a.note = e.text.clone();
+                    a.say(e.text.clone());
                 }
             }
             EventKind::ControlTaken | EventKind::SessionInterrupted => {
@@ -734,6 +756,9 @@ impl RunState {
                 if let Some(id) = d["id"].as_str() {
                     if e.actor == "user" && e.to.as_deref() == Some("lead") && e.task.is_none() {
                         self.lead_asks.push((e.seq, visible_text(&text(&d["text"]))));
+                        if let Some(goal) = text(&d["text"]).trim_start().strip_prefix("/goal ") {
+                            self.run.goal_now = Some(goal.trim().to_string());
+                        }
                     }
                     self.msgs.push(MsgView {
                         id: id.into(),
@@ -790,7 +815,7 @@ impl RunState {
                     });
                     let a = self.agent(&e.actor);
                     a.phase = AgentPhase::WaitingForInput;
-                    a.note = e.text.clone();
+                    a.say(e.text.clone());
                 }
             }
             // A collaborator's question passed on to the person, or a decision the lead hands over
@@ -846,7 +871,7 @@ impl RunState {
                 });
                 let a = self.agent(&e.actor);
                 a.phase = if approval { AgentPhase::WaitingApproval } else { AgentPhase::WaitingForInput };
-                a.note = e.text.clone();
+                a.say(e.text.clone());
             }
             EventKind::InputAnswered => {
                 let key = text(&d["key"]);
@@ -912,7 +937,7 @@ impl RunState {
                 }
                 let a = self.agent("lead");
                 a.phase = AgentPhase::Idle;
-                a.note = e.text.clone();
+                a.say(e.text.clone());
             }
             EventKind::RunRecovered => {
                 self.run.status = RunStatus::parse(&text(&d["phase"]));
@@ -957,7 +982,7 @@ impl RunState {
                     let agent = x.agent.clone();
                     let a = self.agent(&agent);
                     a.phase = AgentPhase::Error;
-                    a.note = text(&d["error"]);
+                    a.say(text(&d["error"]));
                     a.progress = None;
                 }
             }
@@ -1025,7 +1050,7 @@ impl RunState {
                     let agent = x.agent.clone();
                     let a = self.agent(&agent);
                     a.phase = if agent == "lead" { AgentPhase::Coordinating } else { AgentPhase::Idle };
-                    a.note.clear();
+                    a.say(String::new());
                     a.progress = None;
                 }
             }
@@ -1042,7 +1067,7 @@ impl RunState {
                 self.run.status = Some(RunStatus::Delivered);
                 let a = self.agent("lead");
                 a.phase = AgentPhase::Idle;
-                a.note.clear();
+                a.say(String::new());
                 self.lead_turn = SessionTurn { person: false, idle: true };
                 self.drop_session(SessionTarget::Agent("lead".into()));
             }
@@ -1090,6 +1115,10 @@ pub struct Fold {
     checks: BTreeMap<i64, Vec<Value>>,
     /// What a consolidation of the team memory changed, as its last `memory.consolidated` says.
     consolidated: Option<Value>,
+    /// The events the group's posts are made from.
+    feed: feed::FeedFold,
+    /// The usage ledger, kept up to date with the events (`/usage`).
+    pub usage: crate::usage::Running,
 }
 
 /// One file change an event carries (a tool call's edit, the edit an approval asks about), as it
@@ -1106,6 +1135,7 @@ pub struct DiffView {
 
 impl Fold {
     pub fn apply(&mut self, e: &Event) {
+        self.usage.apply(e);
         self.state.apply(e);
         self.board.apply(&self.state, e);
         self.stamps.insert(e.seq, (e.ts, e.actor.clone()));
@@ -1117,6 +1147,7 @@ impl Fold {
         let d = e.data.as_ref().unwrap_or(&null);
         self.docs.apply(e, d);
         self.traces.apply(e, d);
+        self.feed.apply(e);
         if e.kind() == EventKind::MemoryConsolidated {
             self.consolidated = Some(d.clone());
         }
@@ -1176,10 +1207,11 @@ impl Fold {
         self.state.seq
     }
 
-    /// What the run page shows, written in `words`. `live`: the run is in the service's memory;
-    /// without it no lead session is there to work or to be held, whatever the last events said.
-    /// `replaying`: a past position, where nothing can be sent.
-    pub fn view(&self, live: bool, replaying: bool, words: &Words, detail: bool) -> RunView {
+    /// What the run page shows, written in `words` and laid out as `layout` asks. `live`: the run
+    /// is in the service's memory; without it no lead session is there to work or to be held,
+    /// whatever the last events said. `replaying`: a past position, where nothing can be sent.
+    pub fn view(&self, live: bool, replaying: bool, words: &Words, layout: Layout) -> RunView {
+        let detail = layout.detail;
         let mut board = self.board.facts(&self.state);
         words.board(&mut board, &self.state);
         let mut review = review::review(&self.state, live);
@@ -1189,9 +1221,32 @@ impl Fold {
         let counts =
             |seq: i64, i: usize| self.diffs.get(&seq).and_then(|c| c.get(i)).map_or((0, 0), |c| (c.added, c.removed));
         let name = if self.state.run.kind == RunKind::Loop { words.title.clone() } else { words.name("lead") };
-        let drawn = sessions::Drawn { events: &self.shown, counts: &counts, lang: words.lang, detail, name: &name };
-        let sessions = sessions::sessions(&self.state, live, replaying, &drawn);
-        let timeline = timeline::timeline(&self.state, &board, &self.stamps, replaying, words);
+        let only = layout.session.as_deref();
+        let drawn =
+            sessions::Drawn { events: &self.shown, counts: &counts, lang: words.lang, detail, name: &name, only };
+        let mut sessions = sessions::sessions(&self.state, live, replaying, &drawn);
+        // The group: the lead's conversation with the posts everyone should see in their place.
+        let posts = self.feed.posts(&self.state, review.as_ref(), words);
+        let lead_key = sessions::agent_key("lead");
+        let lead_shown = only.is_none_or(|k| k == lead_key);
+        if let Some(lead) = sessions.get_mut(&lead_key).filter(|_| layout.group && lead_shown) {
+            let pushes: Vec<i64> = self
+                .shown
+                .values()
+                .filter(|e| e.kind() == EventKind::SessionPrompt && e.task.is_none())
+                .filter(|e| e.data.as_ref().is_some_and(|d| d["channel"] == "board"))
+                .map(|e| e.seq)
+                .collect();
+            feed::merge(&mut lead.rows, &posts, &pushes);
+        }
+        // The events of the session shown: only their lines and diffs are written out.
+        let keep: Option<HashSet<i64>> =
+            only.map(|k| sessions.get(k).map(|s| s.events.iter().copied().collect()).unwrap_or_default());
+        let timeline = if only.is_some() {
+            timeline::Timeline { tasks: vec![], milestones: vec![] }
+        } else {
+            timeline::timeline(&self.state, &board, &self.stamps, replaying, words)
+        };
         let capsule = card::capsule(&self.state, review.as_ref(), words);
         let status = self.state.run.status;
         let read_only = !live && status == Some(RunStatus::Cancelled);
@@ -1202,8 +1257,19 @@ impl Fold {
             _ => None,
         };
         let now = jiff::Timestamp::now().as_millisecond();
-        let lines = lines::lines(&lines::Ctx { st: &self.state, words, events: &self.shown, now });
+        let lines = lines::lines(&lines::Ctx { st: &self.state, words, events: &self.shown, now, only: keep.as_ref() });
         let cards = cards::cards(&self.state, &board.open, words);
+        // A waiting request's card shows its diff wherever it is answered.
+        let diffs = match &keep {
+            Some(keep) => self
+                .diffs
+                .iter()
+                .filter(|(seq, _)| keep.contains(seq) || cards.iter().any(|c| c.seq == **seq))
+                .map(|(seq, d)| (*seq, d.clone()))
+                .collect(),
+            None => self.diffs.clone(),
+        };
+        let feed = feed::feed(&posts);
         RunView {
             state: self.state.clone(),
             lines,
@@ -1212,7 +1278,7 @@ impl Fold {
             board,
             review,
             sessions,
-            diffs: self.diffs.clone(),
+            diffs,
             docs: vec![],
             timeline,
             capsule,
@@ -1228,13 +1294,16 @@ impl Fold {
             resume_note,
             consolidated: self.consolidated.as_ref().map(|d| Consolidated::of(d, words)),
             page: page::Page::default(),
+            feed,
         }
     }
 
     /// The run page's own lines and lists for `view` (`page`), once the service has filled in its
     /// documents and title.
-    pub fn page(&self, view: &RunView, words: &Words) -> page::Page {
-        page::page(&self.state, &self.traces, view, words)
+    /// `only`: the session the client shows (`Layout::session`); a task's trace is worked out only
+    /// for its own session, every one's without.
+    pub fn page(&self, view: &RunView, words: &Words, only: Option<&str>) -> page::Page {
+        page::page(&self.state, &self.traces, view, words, only)
     }
 
     /// Only what the inbox reads: the person's open items and the latest delivery's review,
@@ -1250,6 +1319,20 @@ impl Fold {
         }
         Asks { open, review, result: self.state.result().cloned() }
     }
+}
+
+/// How a client lays the run page out.
+#[derive(Clone, Debug, Default)]
+pub struct Layout {
+    /// The conversations at the detail level: every tool call shown.
+    pub detail: bool,
+    /// The lead's conversation as the group (`feed::merge`): the posts everyone should see in
+    /// their place, the board's pushes into the lead's turn left out.
+    pub group: bool,
+    /// The one session the client shows (`agent:lead`, `task:T1`): only it is laid out in rows,
+    /// with its events' lines, diffs and (a task's) trace; the others keep their state without
+    /// rows, and the timeline (which only the web page draws) is left out. `None`: everything.
+    pub session: Option<String>,
 }
 
 /// What a run asks of the person, as the inbox reads it (`Fold::asks`).
@@ -1323,6 +1406,9 @@ pub struct RunView {
     pub consolidated: Option<Consolidated>,
     /// The run page's lines and lists around the board (`page`).
     pub page: page::Page,
+    /// The group's topics and who is at work (`feed`); the group itself is the lead's
+    /// conversation in `sessions`.
+    pub feed: feed::Feed,
 }
 
 /// What a consolidation of the team memory changed (`memory.consolidated`), as its page says it.
@@ -1346,7 +1432,10 @@ impl Consolidated {
 /// The folds of the runs someone asked about, each kept at the newest event it has seen, so the
 /// next ask reads only the events after it.
 #[derive(Default)]
-pub struct Views(std::sync::Mutex<HashMap<String, Fold>>);
+/// Each run's fold behind a lock of its own: the map's lock is held only to find it, so one run's
+/// view being worked out (a big run takes tens of milliseconds) does not hold up another's or the
+/// inbox.
+pub struct Views(std::sync::Mutex<HashMap<String, std::sync::Arc<std::sync::Mutex<Fold>>>>);
 
 impl Views {
     /// `with` over run `id`'s fold, brought up to its newest stored event by `read` (the events
@@ -1357,12 +1446,22 @@ impl Views {
         read: impl FnOnce(i64) -> anyhow::Result<Vec<Event>>,
         with: impl FnOnce(&Fold) -> R,
     ) -> anyhow::Result<R> {
-        let mut views = self.0.lock().unwrap();
-        let f = views.entry(id.to_string()).or_default();
+        self.current_mut(id, read, |f| with(f))
+    }
+
+    /// As `current`, able to change what the fold keeps (a ledger made again from the log).
+    pub fn current_mut<R>(
+        &self,
+        id: &str,
+        read: impl FnOnce(i64) -> anyhow::Result<Vec<Event>>,
+        with: impl FnOnce(&mut Fold) -> R,
+    ) -> anyhow::Result<R> {
+        let fold = self.0.lock().unwrap().entry(id.to_string()).or_default().clone();
+        let mut f = fold.lock().unwrap();
         for e in read(f.seq())? {
             f.apply(&e);
         }
-        Ok(with(f))
+        Ok(with(&mut f))
     }
 
     /// Forget the runs `keep` does not name: nobody asks about them any more.

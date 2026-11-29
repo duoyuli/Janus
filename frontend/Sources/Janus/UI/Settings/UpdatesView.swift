@@ -10,30 +10,14 @@ struct UpdatesView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
-            HStack(spacing: 22) {
-                VStack(alignment: .leading, spacing: 6) {
-                    Text(L.text("自动更新")).font(.headline)
-                    Text(L.text("有新版本就自动下载，没有任务和对话在跑时重开换上。"))
-                        .font(.callout).foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-                Spacer(minLength: 0)
+            SettingRow(title: L.text("自动更新"), detail: L.text("有新版本就自动下载，没有任务和对话在跑时重开换上。")) {
                 Toggle(L.text("自动更新"), isOn: $updater.automatic)
                     .labelsHidden().toggleStyle(.switch)
                     .disabled(!updater.enabled)
             }
-            HStack(spacing: 22) {
-                VStack(alignment: .leading, spacing: 6) {
-                    Text(L.text("更新渠道")).font(.headline)
-                    Text(channelNote).font(.callout).foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-                Spacer(minLength: 0)
-                Picker(L.text("更新渠道"), selection: $updater.channel) {
-                    ForEach(Updater.Channel.allCases) { Text($0.title).tag($0) }
-                }
-                .pickerStyle(.segmented).labelsHidden().fixedSize()
-                .disabled(!updater.enabled)
+            SettingRow(title: L.text("更新渠道"), detail: channelNote) {
+                ChoiceBar(items: Updater.Channel.allCases, selected: updater.channel, label: L.text("更新渠道"), title: \.title) { updater.channel = $0 }
+                    .disabled(!updater.enabled)
             }
             Card(padding: 22) {
                 HStack(alignment: .top, spacing: 12) {

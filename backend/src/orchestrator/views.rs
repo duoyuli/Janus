@@ -7,7 +7,9 @@ use crate::db::{InboxMark, RunRow, RunsPage};
 use crate::lang::Lang;
 use crate::run_ops;
 use crate::run_ops::RunOp;
-use crate::run_view::{Candidate, Fold, InboxEntry, Pill, RunView, Words, fold, inbox_entries, row_label, row_title};
+use crate::run_view::{
+    Candidate, Fold, InboxEntry, Layout, Pill, RunView, Words, fold, inbox_entries, row_label, row_title,
+};
 use crate::status::{RunKind, RunStatus};
 use anyhow::Result;
 use serde::Serialize;
@@ -121,9 +123,9 @@ impl App {
         Ok(out)
     }
 
-    /// Run `id`'s view written in `lang`, up to and including seq `until` (all of it without);
-    /// its conversations at the display level `detail`. `None` when there is no such run.
-    pub fn run_view(&self, id: &str, until: Option<i64>, lang: Lang, detail: bool) -> Result<Option<RunView>> {
+    /// Run `id`'s view written in `lang`, up to and including seq `until` (all of it without),
+    /// laid out as `layout` asks. `None` when there is no such run.
+    pub fn run_view(&self, id: &str, until: Option<i64>, lang: Lang, layout: Layout) -> Result<Option<RunView>> {
         let Some(row) = self.db.run(id)? else { return Ok(None) };
         let mut words = Words::of(lang, &row.config);
         words.title = row_title(&row, lang);
@@ -136,10 +138,10 @@ impl App {
         };
         let work = self.cfg.layout.run(row.kind, id).work;
         let show = |f: &Fold, replaying: bool| {
-            let mut view = f.view(live, replaying, &words, detail);
+            let mut view = f.view(live, replaying, &words, layout.clone());
             view.docs = f.docs(&work);
             view.title = words.title.clone();
-            view.page = f.page(&view, &words);
+            view.page = f.page(&view, &words, layout.session.as_deref());
             view
         };
         let mut view = match until {
@@ -148,6 +150,32 @@ impl App {
         };
         view.actions = run_ops::answers(&facts, until.is_some(), lang);
         Ok(Some(view))
+    }
+
+    /// Run `id`'s usage ledger, up to and including seq `until` (all of it without); `None` when
+    /// there is no such run. The whole log is read only for a replayed position, or when the
+    /// running ledger must be made again (`usage::Running`).
+    pub fn usage_ledger(&self, id: &str, until: Option<i64>) -> Result<Option<crate::usage::Ledger>> {
+        if self.db.run(id)?.is_none() {
+            return Ok(None);
+        }
+        if let Some(until) = until {
+            let mut events = self.db.events(id, 0)?;
+            events.retain(|e| e.seq <= until);
+            return Ok(Some(crate::usage::ledger(&events)));
+        }
+        let ledger = self.views.current_mut(
+            id,
+            |after| self.db.events(id, after),
+            |f| -> Result<crate::usage::Ledger> {
+                if let Some(l) = f.usage.ledger() {
+                    return Ok(l);
+                }
+                f.usage = crate::usage::Running::of(&self.db.events(id, 0)?);
+                Ok(f.usage.ledger().expect("a ledger made from the whole log is not stale"))
+            },
+        )??;
+        Ok(Some(ledger))
     }
 
     /// Run `id`'s fold up to and including seq `until`.

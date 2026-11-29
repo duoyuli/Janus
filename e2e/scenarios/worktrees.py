@@ -47,7 +47,7 @@ def worktrees(ctx, c):
       f"子任务的每次执行记下 Git 信息：分支、开始时的提交和 worktree 路径（{git}）")
     ctx.ui(c, first.id, lambda r, s: any(x["id"] == "T1" and branch in (x.get("git") or "") and start[:8] in (x.get("git") or "")
                                          and os.path.basename(a) not in (x.get("git") or "") for x in r["tasks"]),
-           "子任务页显示 Git 仓库、分支和提交，不显示 Janus 放副本的路径", pages=("task:T1", "board"))
+           "子任务页显示 Git 仓库、分支和提交，不显示 Janus 放副本的路径", pages=("task:T1", "board"), on=("page task:T1",))
 
     # Both leads read the same go file, so both runs deliver now and race to the branch: the one
     # that delivers first merges, the other's change to the same a.txt conflicts with it.
@@ -68,7 +68,7 @@ def worktrees(ctx, c):
       "工作区目录里有了结果，用户没提交的 draft.md 原样保留，还在原来的分支上")
     c(not _git(t.repo, "branch", "--list", "janus/*").strip(), "不新建 janus/ 分支")
     ctx.ui(c, won.id, lambda r, s: r["status"] == "delivered" and r.get("branch") == branch and r.get("merged"),
-           "应用显示结果已合并到哪个分支", pages=("board", "team"))
+           "应用显示结果已合并到哪个分支", pages=("board",))
 
     # The other run changed the same file: its result conflicts with what the first brought back.
     told = lambda: [e for e in lost.has("user.message", actor="janus") if "a.txt" in e["data"].get("text", "")]

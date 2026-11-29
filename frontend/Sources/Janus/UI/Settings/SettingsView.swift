@@ -40,9 +40,15 @@ struct SettingsView: View {
 
     private var sidebar: some View {
         VStack(alignment: .leading, spacing: 0) {
-            Text(L.text("设置"))
-                .font(.display(.title2))
-                .padding(.horizontal, 16).padding(.top, 18).padding(.bottom, 10)
+            // The way out in sight beside the title, besides Esc and a click outside; never over a pane.
+            HStack(alignment: .center) {
+                Text(L.text("设置")).font(.display(.title2))
+                Spacer(minLength: 0)
+                IconButton(symbol: "xmark", label: L.text("关闭设置"), size: 12, color: .secondary, help: L.text("关闭设置（Esc）")) {
+                    store.showingSettings = false
+                }
+            }
+            .padding(.leading, 16).padding(.trailing, 10).padding(.top, 18).padding(.bottom, 10)
             VStack(spacing: 2) {
                 nav(.general, L.text("通用"), "gearshape")
                 nav(.agents, L.text("数字员工"), "person.2")
@@ -59,25 +65,13 @@ struct SettingsView: View {
 
     private func nav(_ id: AppStore.SettingsTab, _ title: String, _ icon: String, updates: Int = 0) -> some View {
         let selected = store.settingsTab == id
-        return Button { store.settingsTab = id } label: {
-            HStack(spacing: 8) {
-                Image(systemName: icon)
-                    .frame(width: 18)
-                    .foregroundStyle(selected ? Color.accent : Color.secondary)
-                Text(title)
-                Spacer(minLength: 4)
-                if updates > 0 { Pill("\(updates)", .amber) }
-            }
-            .font(.callout)
-            .foregroundStyle(Color.primary)
-            .padding(.horizontal, 8).padding(.vertical, 6)
-            .background(selected ? Color.accent.opacity(0.12) : .clear, in: RoundedRectangle(cornerRadius: 7))
-            .contentShape(RoundedRectangle(cornerRadius: 7))
+        // The same item as the window's sidebar: a line icon, the name, an amber count, and the open
+        // one on a white card.
+        return SidebarItem(title: title, selected: selected, waiting: updates, help: updates > 0 ? L.text("\(updates) 个来源有更新") : "",
+                           action: { store.settingsTab = id }) {
+            Image(systemName: icon).foregroundStyle(selected ? Color.primary : Color.secondary)
         }
-        .buttonStyle(.plain)
-        .hoverable(7)
-        .help(updates > 0 ? L.text("\(updates) 个来源有更新") : "")
-        .accessibilityAddTraits(selected ? .isSelected : [])
+        .padding(.horizontal, -10)
     }
 
     @ViewBuilder private var pane: some View {

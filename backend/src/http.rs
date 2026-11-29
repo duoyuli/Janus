@@ -77,6 +77,15 @@ impl IntoResponse for ApiError {
 
 type ApiResult = Result<Response, ApiError>;
 
+/// `work` on a thread meant for blocking work: reading SQLite and working out a run's view or its
+/// ledger take milliseconds to tens of them, and done on the async workers they held up every other
+/// request (the event streams, the app's other reads) meanwhile.
+async fn blocking<T: Send + 'static>(
+    work: impl FnOnce() -> Result<T, ApiError> + Send + 'static,
+) -> Result<T, ApiError> {
+    tokio::task::spawn_blocking(work).await.map_err(|e| ApiError::from(anyhow::Error::from(e)))?
+}
+
 /// `v` as the JSON body of a 200 response.
 fn reply(v: impl serde::Serialize) -> ApiResult {
     Ok(Json(v).into_response())

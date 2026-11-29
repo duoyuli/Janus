@@ -143,17 +143,14 @@ pub(super) async fn usage(
     UrlPath(id): UrlPath<String>,
     Query(q): Query<Until>,
 ) -> ApiResult {
-    let mut events = app.db.events(&id, 0)?;
-    if events.is_empty() {
-        return Err(ApiError::not_found("任务不存在"));
-    }
-    if let Some(until) = q.until {
-        events.retain(|e| e.seq <= until);
-    }
     let lang = super::views::lang_of(&app, q.lang.as_deref())?;
-    let ledger = usage::ledger(&events);
-    let mut j = serde_json::to_value(&ledger).map_err(anyhow::Error::from)?;
-    j["words"] = serde_json::to_value(usage::words::words(&ledger, lang)).map_err(anyhow::Error::from)?;
+    let j = super::blocking(move || {
+        let Some(ledger) = app.usage_ledger(&id, q.until)? else { return Err(ApiError::not_found("任务不存在")) };
+        let mut j = serde_json::to_value(&ledger).map_err(anyhow::Error::from)?;
+        j["words"] = serde_json::to_value(usage::words::words(&ledger, lang)).map_err(anyhow::Error::from)?;
+        Ok(j)
+    })
+    .await?;
     reply(j)
 }
 

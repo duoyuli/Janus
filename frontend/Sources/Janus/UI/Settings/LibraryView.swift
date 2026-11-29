@@ -159,7 +159,7 @@ struct LibraryView: View {
                     offerSelection(preview, imported: importedNames(preview), selection: $folderPicks) { importFolder(preview, $0) }
                 }
                 .padding(10)
-                .background(Color.secondary.opacity(0.05), in: RoundedRectangle(cornerRadius: 8))
+                .background(Color.soft, in: RoundedRectangle(cornerRadius: 8))
                 .disabled(folder.busy)
             }
             if shown.isEmpty {
@@ -172,14 +172,7 @@ struct LibraryView: View {
 
     /// A part's title: what it holds, how many, a word on how it is laid out, and its actions.
     private func sectionHeader(_ title: String, count: Int, caption: String, @ViewBuilder actions: () -> some View) -> some View {
-        HStack(alignment: .firstTextBaseline, spacing: 8) {
-            Text(title).font(.headline)
-            Pill("\(count)")
-            Text(caption).font(.caption).foregroundStyle(.secondary)
-            Spacer()
-            actions()
-        }
-        .padding(.top, 6)
+        SectionTitle(title: title, count: count, note: caption, actions: actions).padding(.top, 6)
     }
 
     /// The main way a skill arrives: a GitHub link, dropped on the field or pasted into it.
@@ -433,7 +426,6 @@ struct LibraryView: View {
     private func row(_ i: JSON) -> some View {
         let id = i["id"].str
         let open = expanded.contains(id)
-        let mcp = i["kind"].str == "mcp"
         let warning = i["warning"].str
         return VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 8) {
@@ -722,25 +714,20 @@ struct SkillEditor: View {
 
     var body: some View {
         let editing = d["id"].truthy
-        VStack(alignment: .leading, spacing: 10) {
-            Text(editing ? L.text("编辑 Skill") : L.text("新建 Skill")).font(.display(.title3))
-            TextField(L.text("名称：小写字母、数字和 -，例如 release-notes"), text: field("name")).textFieldStyle(.roundedBorder)
-            if !editing {
-                TextField(L.text("什么时候用，例如：写发布说明时使用"), text: field("description")).textFieldStyle(.roundedBorder)
+        let unnamed = d["name"].str.trimmingCharacters(in: .whitespaces).isEmpty
+        SheetLayout(title: editing ? L.text("编辑 Skill") : L.text("新建 Skill"), scrolls: false) {
+            VStack(alignment: .leading, spacing: 10) {
+                TextField(L.text("名称：小写字母、数字和 -，例如 release-notes"), text: field("name")).textFieldStyle(.roundedBorder)
+                if !editing {
+                    TextField(L.text("什么时候用，例如：写发布说明时使用"), text: field("description")).textFieldStyle(.roundedBorder)
+                }
+                Text(editing ? L.text("SKILL.md（名称以上面填写的为准）") : L.text("正文：Agent 使用这个 Skill 时读到的说明")).font(.caption).foregroundStyle(.secondary)
+                TextArea(text: field("content"), minHeight: 260, mono: true, label: editing ? "SKILL.md" : L.text("正文"))
             }
-            Text(editing ? L.text("SKILL.md（名称以上面填写的为准）") : L.text("正文：Agent 使用这个 Skill 时读到的说明")).font(.caption).foregroundStyle(.secondary)
-            TextEditor(text: field("content"))
-                .font(.system(.body, design: .monospaced))
-                .frame(minHeight: 260)
-                .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(Color.line))
-            HStack {
-                Spacer()
-                Button(L.text("取消")) { dismiss() }.keyboardShortcut(.cancelAction)
-                Button(saving ? L.text("正在保存…") : L.text("保存")) { save() }.buttonStyle(.primary).keyboardShortcut(.defaultAction).disabled(saving)
-            }
+        } footer: {
+            SheetActions(primary: L.text("保存"), dirty: d != draft, busy: saving, disabled: unnamed, help: unnamed ? L.text("先填写名称") : "") { save() }
         }
-        .padding(18)
-        .frame(width: 620)
+        .frame(minWidth: 580, idealWidth: 640, minHeight: 460, idealHeight: 560)
         .onAppear { d = draft }
     }
 

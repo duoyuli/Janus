@@ -12,14 +12,14 @@ fn sessions(st: &RunState, live: bool, replaying: bool) -> BTreeMap<String, Sess
         st,
         live,
         replaying,
-        &Drawn { events: &none, counts: &counts, lang: Lang::Zh, detail: false, name: "研究员" },
+        &Drawn { events: &none, counts: &counts, lang: Lang::Zh, detail: false, name: "研究员", only: None },
     )
 }
 use super::*;
 
 /// The conversation `key` of `log` at its end: `live` in the service's memory, or `replaying`.
 fn session(log: &Log, key: &str, live: bool, replaying: bool) -> SessionView {
-    fold(&log.events).view(live, replaying, &Words::of(Lang::Zh, &json!({})), false).sessions[key].clone()
+    fold(&log.events).view(live, replaying, &Words::of(Lang::Zh, &json!({})), Layout::default()).sessions[key].clone()
 }
 
 /// A chat's composer: a plain message while the session waits, cutting in while it works, and a

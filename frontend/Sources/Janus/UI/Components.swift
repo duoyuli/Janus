@@ -169,21 +169,6 @@ struct Card<Content: View>: View {
     }
 }
 
-struct SectionHeader: View {
-    let title: String
-    var sub: String = ""
-    var count: Int?
-    var body: some View {
-        HStack(alignment: .center, spacing: 8) {
-            Text(title).font(.display(.title3))
-            if let count { Pill("\(count)", .amber) }
-            Spacer()
-            if !sub.isEmpty { Text(sub).font(.caption).foregroundStyle(.secondary) }
-        }
-        .padding(.top, 6)
-    }
-}
-
 struct KV: View {
     let rows: [(String, String)]
     var mono = false
@@ -748,8 +733,7 @@ struct HowItWorks: View {
                     }
                 }
                 .font(.callout)
-                .padding(14)
-                .frame(width: 360, alignment: .leading)
+                .popoverBody()
             }
     }
 }
