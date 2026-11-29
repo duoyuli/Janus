@@ -181,12 +181,15 @@ final class RunModel {
     var side = GroupSide.tasks
     /// A window too narrow for the side panel shows it over the conversation on request.
     var sideShown = false
-    /// Whom the group's composer sends to: the lead, or the task a collaborator works on.
-    /// Bumped to bring a row of the group into view: 「@你」 goes through what waits on the person.
+    /// Bumped to bring a row of the conversation with the lead into view: 「@你」 goes through what
+    /// waits on the person (`nextMention`).
     var jump: Jump?
     struct Jump: Equatable {
         let row: Int
         let n: Int
+        /// When it was asked for: a conversation that opens because of it (from a collaborator's
+        /// tab) goes there on appearing, one opened later does not.
+        let at = Date()
     }
     // Audit view state
     var invariantsOpen = false

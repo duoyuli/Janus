@@ -112,10 +112,9 @@ enum Snapshots {
             guard let r = store.run else { return }
             if arg.isEmpty { r.goalOpen = true } else { await r.act(.goal(arg)) }
         case "mention":
-            guard let r = store.run, !r.shown.feed.mentions.isEmpty else { return }
-            let ids = r.shown.feed.mentions
-            let n = (r.jump?.n ?? -1) + 1
-            r.jump = RunModel.Jump(row: ids[n % ids.count], n: n)
+            // As the button does, from any tab.
+            guard let r = store.run else { return }
+            r.nextMention(r.shown.feed.mentions)
         // Open or close the board's folded parts (`fold usage|review|tasks|all|T3 open|closed`),
         // which a picture alone cannot reach.
         case "fold":
@@ -366,6 +365,7 @@ enum Snapshots {
                     "mentions": JSON(r.shown.feed.mentions.count),
                     "side": JSON(String(describing: r.side)),
                     "focus": r.focus.map(JSON.init) ?? .null,
+                    "jump": r.jump.map { JSON($0.row) } ?? .null,
                     "goalNow": r.shown.run.goalNow.map(JSON.init) ?? .null,
                     "goalOpen": JSON(r.goalOpen),
                     "chat": JSON(r.isChat), "dream": JSON(r.isDream),

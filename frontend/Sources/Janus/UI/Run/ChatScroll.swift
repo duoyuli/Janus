@@ -110,10 +110,18 @@ struct ChatScroll: View {
             }
             .overlay(alignment: .bottom) { if !follow.following { back } }
             // Taken to a row further up (「@你」): the person reads there, so the view lets go of the end.
-            .onChange(of: jump) {
-                guard let jump else { return }
+            .onChange(of: jump) { go(to: jump, proxy) }
+            // Opened by it (「@你」 from a collaborator's tab): it stops following the end at once, so
+            // the landing at the newest row does not take the view back down, and goes there once
+            // the rows are laid out, then once more after the lazy rows above it were measured.
+            .task {
+                guard let jump, Date().timeIntervalSince(jump.at) < 1 else { return }
                 update { $0.left() }
-                proxy.scrollTo(jump.row, anchor: .top)
+                for wait: UInt64 in [80_000_000, 200_000_000] {
+                    try? await Task.sleep(nanoseconds: wait)
+                    guard !Task.isCancelled else { return }
+                    proxy.scrollTo(jump.row, anchor: .top)
+                }
             }
         }
     }
@@ -193,6 +201,12 @@ struct ChatScroll: View {
         .padding(.bottom, 10)
         .help(L.text("回到最新的消息，之后的新消息会继续显示在底部"))
         .accessibilityLabel(follow.unseen ? L.text("有新消息，回到最新") : L.text("回到最新"))
+    }
+
+    private func go(to jump: RunModel.Jump?, _ proxy: ScrollViewProxy) {
+        guard let jump else { return }
+        update { $0.left() }
+        proxy.scrollTo(jump.row, anchor: .top)
     }
 
     private func toEnd() {

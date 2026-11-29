@@ -212,10 +212,7 @@ struct GroupHeader: View {
     @ViewBuilder private var mentions: some View {
         let ids = st.feed.mentions
         if !ids.isEmpty {
-            Button {
-                let n = (run.jump?.n ?? -1) + 1
-                run.jump = RunModel.Jump(row: ids[n % ids.count], n: n)
-            } label: {
+            Button { run.nextMention(ids) } label: {
                 Text(verbatim: L.text("@你 \(ids.count) 件 ↓"))
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(.white)
@@ -336,6 +333,15 @@ extension RunModel {
         } else if case .topic = side {
             side = .tasks
         }
+    }
+
+    /// 「@你」: back to the conversation with the lead from whichever tab is open, at the next post
+    /// waiting on the person (`ids`, in order), round and round.
+    func nextMention(_ ids: [Int]) {
+        guard !ids.isEmpty else { return }
+        showSession(nil)
+        let n = (jump?.n ?? -1) + 1
+        jump = Jump(row: ids[n % ids.count], n: n)
     }
 }
 

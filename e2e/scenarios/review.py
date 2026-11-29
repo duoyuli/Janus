@@ -43,8 +43,8 @@ def review(ctx, c):
           f"应用：T1 的话题和服务端一致：开工、交结果（{[p['kind'] for p in st['run']['topics'].get('T1', [])]}）")
         c(st["run"]["mentions"] == len(view["feed"]["mentions"]) == 1, "应用：「@你」只有等你验收的这一件")
         side = ctx.app.do(f"open run:{run.id}", "page board", "side topic:T1", "mention", f"shot {run.id}-group")["run"]
-        c(side["side"] == 'topic("T1")' and drawn(ctx.app.picture(f"{run.id}-group")),
-          f"应用：点开 T1 的话题、跳到等你处理的消息，和负责人的对话画出来了（{side['side']}，{run.id}-group.png）")
+        c(side["side"] == "tasks" and side["jump"] == view["feed"]["mentions"][0] and drawn(ctx.app.picture(f"{run.id}-group")),
+          f"应用：点「@你」跳到等你处理的消息，右栏回到子任务列表，和负责人的对话画出来了（{side['side']}，{run.id}-group.png）")
         # The session tabs: T1's tab shows its work log with its topic beside it, the lead's tab the
         # conversation with the lead and the task list again.
         focus = ctx.app.do("focus T1", f"shot {run.id}-focus")["run"]
@@ -52,6 +52,12 @@ def review(ctx, c):
           f"应用：点 T1 的标签，中间是它的工作记录，话题在旁边（{focus['focus']}，{focus['side']}，{run.id}-focus.png）")
         back = ctx.app.do("focus")["run"]
         c(back["focus"] is None and back["side"] == "tasks", f"应用：点负责人的标签，回到和负责人的对话，右栏回到子任务列表（{back['side']}）")
+        # 「@你」 from a collaborator's tab: back to the conversation with the lead, at what waits.
+        ctx.app.do("focus T1")
+        mention = ctx.app.do("mention", f"shot {run.id}-mention")["run"]
+        c(mention["focus"] is None and mention["side"] == "tasks" and mention["jump"] in view["feed"]["mentions"]
+          and drawn(ctx.app.picture(f"{run.id}-mention")),
+          f"应用：在 T1 的工作记录里点「@你」，回到和负责人的对话、跳到等你处理的那条（{mention['focus']}，{mention['jump']}，{run.id}-mention.png）")
         plain = ctx.api("GET", f"/api/runs/{run.id}/view")
         c(not any(r["kind"] == "post" for r in plain["sessions"]["agent:lead"]["rows"]),
           "不要团队动态的客户端（Web）拿到的负责人对话和原来一样，没有插入的团队动态")
