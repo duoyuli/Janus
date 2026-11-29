@@ -209,7 +209,7 @@ async fn goal_mode_orchestrates_through_the_board() {
 
     // The lead finishes; the run is delivered with its summary.
     std::fs::write(h.dir.join("fake/lead-go"), "目标已完成：笔记写好了").unwrap();
-    wait_until(&h.app, &run, "delivery", |e| has(e, "run.delivered")).await;
+    wait_delivered(&h.app, &run).await;
     let evs = events(&h.app, &run);
     let delivered = evs.iter().find(|e| e.kind.as_str() == "run.delivered").unwrap();
     assert!(delivered.data.as_ref().unwrap()["summary"].as_str().unwrap().contains("笔记写好了"));
@@ -246,7 +246,7 @@ async fn questions_left_by_the_lead_go_to_the_person() {
     assert!(!has(&evs, "run.delivered"), "the run waits for the answer");
     let key = evs.iter().find(|e| e.kind.as_str() == "question.asked").unwrap().data.as_ref().unwrap()["key"].clone();
     act(&h, &run, json!({ "type": "answer", "key": key, "task": "T1", "answer": "beta" }));
-    wait_until(&h.app, &run, "delivery", |e| has(e, "run.delivered")).await;
+    wait_delivered(&h.app, &run).await;
     let evs = events(&h.app, &run);
     assert_eq!(evs.iter().filter(|e| e.kind.as_str() == "question.escalated").count(), 1);
     assert!(
@@ -361,7 +361,7 @@ async fn goal_mode_resumes_the_leads_own_session() {
     let (board, _) = tool(&app2, &run, "lead", "wait", json!({ "timeout_sec": 1 })).await;
     assert!(board.contains("[完成] T2"), "only what is new: {board}");
     std::fs::write(h.dir.join("fake/lead-go"), "两步都完成了").unwrap();
-    wait_until(&app2, &run, "delivery", |e| has(e, "run.delivered")).await;
+    wait_delivered(&app2, &run).await;
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 
@@ -415,7 +415,7 @@ async fn goal_mode_resumes_in_a_new_session_when_the_lead_cannot_load() {
     assert_eq!(app2.at_work(), vec![run.clone()]);
 
     std::fs::write(h.dir.join("fake/lead-go"), "两步都完成了").unwrap();
-    wait_until(&app2, &run, "delivery", |e| has(e, "run.delivered")).await;
+    wait_delivered(&app2, &run).await;
     // Delivered, its lead waiting for the person: nothing an update would cut off.
     for _ in 0..50 {
         if app2.at_work().is_empty() {
@@ -477,7 +477,7 @@ async fn board_events_are_pushed_into_a_steerable_lead() {
     assert!(!err, "{text}");
     wait_until(&h.app, &run, "T1", |e| task_event(e, "task.succeeded", "T1")).await;
     finish_lead(&h);
-    wait_until(&h.app, &run, "delivery", |e| has(e, "run.delivered")).await;
+    wait_delivered(&h.app, &run).await;
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 
@@ -497,7 +497,7 @@ async fn a_goal_that_never_settles_is_confirmed_with_the_lead() {
     })
     .await;
     finish_lead(&h);
-    wait_until(&h.app, &run, "delivery", |e| has(e, "run.delivered")).await;
+    wait_delivered(&h.app, &run).await;
     let calls = std::fs::read_to_string(h.dir.join("fake/calls.log")).unwrap();
     assert!(calls.contains("goal check") && calls.contains("goal clear"), "{calls}");
     let evs = events(&h.app, &run);
@@ -536,7 +536,7 @@ async fn a_silent_lead_is_reported_to_the_person() {
     tokio::time::sleep(Duration::from_millis(2500)).await;
     assert_eq!(stalls(&events(&h.app, &run), false), 1, "one report per quiet spell");
     finish_lead(&h);
-    wait_until(&h.app, &run, "delivery", |e| has(e, "run.delivered")).await;
+    wait_delivered(&h.app, &run).await;
     assert_eq!(stalls(&events(&h.app, &run), true), 1, "withdrawn once the lead moves");
     let _ = std::fs::remove_dir_all(&h.dir);
 }

@@ -187,6 +187,24 @@ fn status(app: &App, run: &str) -> String {
     serde_json::to_value(app.db.run(run).unwrap().unwrap()).unwrap()["status"].as_str().unwrap().to_string()
 }
 
+/// Wait for a delivery: its event, then the run's stored status, which is set just after the
+/// event, so a test that only saw the event may still read the status from before.
+async fn wait_delivered(app: &App, run: &str) {
+    wait_until(app, run, "delivery", |e| has(e, "run.delivered")).await;
+    wait_status(app, run, "delivered").await;
+}
+
+/// Wait for the run's stored status.
+async fn wait_status(app: &App, run: &str, want: &str) {
+    for _ in 0..600 {
+        if status(app, run) == want {
+            return;
+        }
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+    panic!("{run} is {} and not {want}", status(app, run));
+}
+
 /// Start a run and play its lead: submit `tasks` as one orchestration through the board.
 /// The scripted lead keeps working until `finish_lead`.
 async fn start(h: &Harness, tasks: Value) -> String {

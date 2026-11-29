@@ -91,7 +91,7 @@ async fn a_run_that_is_not_live_comes_back_once() {
     let run = start(&h, json!([task("T1", "m1", json!({}))])).await;
     wait_until(&h.app, &run, "T1", |e| has(e, "task.succeeded")).await;
     finish_lead(&h);
-    wait_until(&h.app, &run, "delivery", |e| has(e, "run.delivered")).await;
+    wait_delivered(&h.app, &run).await;
 
     // Only the event log is left, as after a restart.
     let old = h.app.runs.lock().unwrap().remove(&run).unwrap();
@@ -139,7 +139,7 @@ async fn status_changes_reach_the_global_stream() {
     let run = start(&h, json!([task("T1", "m1", json!({}))])).await;
     wait_until(&h.app, &run, "T1", |e| has(e, "task.succeeded")).await;
     finish_lead(&h);
-    wait_until(&h.app, &run, "delivery", |e| has(e, "run.delivered")).await;
+    wait_delivered(&h.app, &run).await;
     act(&h, &run, json!({ "type": "accept" }));
     let mut seen = vec![];
     while let Ok(c) = rx.try_recv() {

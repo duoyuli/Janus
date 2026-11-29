@@ -57,7 +57,7 @@ async fn a_task_never_touches_the_decisions_of_a_task_whose_id_extends_its_own()
     assert!(!err, "{text}");
     wait_until(&h.app, &run, "api-1 succeeds", succeeded("api-1")).await;
     finish_lead(&h);
-    wait_until(&h.app, &run, "delivery", |e| has(e, "run.delivered")).await;
+    wait_delivered(&h.app, &run).await;
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 
@@ -80,6 +80,6 @@ async fn a_task_called_lead_is_not_the_lead() {
     })
     .await;
     finish_lead(&h);
-    wait_until(&h.app, &run, "delivery", |e| has(e, "run.delivered")).await;
+    wait_delivered(&h.app, &run).await;
     let _ = std::fs::remove_dir_all(&h.dir);
 }

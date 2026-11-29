@@ -68,6 +68,6 @@ async fn a_skill_found_in_the_catalog_is_read_recorded_and_counted() {
     assert!(md.find("- notes: ").unwrap() < md.find("- alpha: ").unwrap(), "{md}");
 
     finish_lead(&h);
-    wait_until(&h.app, &run, "delivery", |e| has(e, "run.delivered")).await;
+    wait_delivered(&h.app, &run).await;
     let _ = std::fs::remove_dir_all(&h.dir);
 }

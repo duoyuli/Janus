@@ -100,7 +100,7 @@ async fn a_goal_lead_is_parked_only_after_delivery() {
     tokio::time::sleep(Duration::from_millis(900)).await;
     assert!(!has(&events(&h.app, &run), "session.parked"), "the lead works on its goal, past the idle time");
     finish_lead(&h);
-    wait_until(&h.app, &run, "delivery", |e| has(e, "run.delivered")).await;
+    wait_delivered(&h.app, &run).await;
     wait_until(&h.app, &run, "the delivered lead parked", |e| parked(e, "idle")).await;
     gone(&h, &run).await;
     assert_eq!(status(&h.app, &run), "delivered", "parking keeps a goal's status");

@@ -70,7 +70,7 @@ async fn usage_ledger_covers_a_run_and_survives_a_restart() {
     assert!(!err && text.contains("未上报") && !text.contains("0 tokens"), "{text}");
 
     finish_lead(&h);
-    wait_until(&h.app, &run, "delivery", |e| has(e, "run.delivered")).await;
+    wait_delivered(&h.app, &run).await;
     let evs = events(&h.app, &run);
 
     // The same events, read back by a new process, give the same ledger.

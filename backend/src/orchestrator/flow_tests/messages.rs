@@ -69,7 +69,7 @@ async fn messages_are_shown_then_routed_and_delivered() {
         "the note is in T2's prompt"
     );
     finish_lead(&h);
-    wait_until(&h.app, &run, "delivery", |e| has(e, "run.delivered")).await;
+    wait_delivered(&h.app, &run).await;
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 
@@ -81,7 +81,7 @@ async fn a_delivered_goal_stays_open_for_the_next_instruction() {
     let run = start(&h, json!([task("T1", "m1", json!({}))])).await;
     wait_until(&h.app, &run, "T1", |e| has(e, "task.succeeded")).await;
     finish_lead(&h);
-    wait_until(&h.app, &run, "delivery", |e| has(e, "run.delivered")).await;
+    wait_delivered(&h.app, &run).await;
 
     act(&h, &run, json!({ "type": "message", "agent": "lead", "text": "再看看 README" }));
     wait_until(&h.app, &run, "follow-up prompt", |evs| {
@@ -110,7 +110,7 @@ async fn an_accepted_goal_still_takes_instructions() {
     let run = start(&h, json!([task("T1", "m1", json!({}))])).await;
     wait_until(&h.app, &run, "T1", |e| has(e, "task.succeeded")).await;
     finish_lead(&h);
-    wait_until(&h.app, &run, "delivery", |e| has(e, "run.delivered")).await;
+    wait_delivered(&h.app, &run).await;
     act(&h, &run, json!({ "type": "accept" }));
     wait_until(&h.app, &run, "accepted", |e| has(e, "risk.accepted")).await;
 
@@ -135,7 +135,7 @@ async fn a_historical_delivered_run_reopens_for_chat() {
     let run = start(&h, json!([task("T1", "m1", json!({}))])).await;
     wait_until(&h.app, &run, "T1", |e| has(e, "task.succeeded")).await;
     finish_lead(&h);
-    wait_until(&h.app, &run, "delivery", |e| has(e, "run.delivered")).await;
+    wait_delivered(&h.app, &run).await;
 
     // Only the event log survives: the live Run is gone.
     h.app.runs.lock().unwrap().remove(&run);
@@ -166,7 +166,7 @@ async fn a_delivered_goal_takes_a_new_slash_command() {
     let run = start(&h, json!([task("T1", "m1", json!({}))])).await;
     wait_until(&h.app, &run, "T1", |e| has(e, "task.succeeded")).await;
     finish_lead(&h);
-    wait_until(&h.app, &run, "delivery", |e| has(e, "run.delivered")).await;
+    wait_delivered(&h.app, &run).await;
 
     act(&h, &run, json!({ "type": "message", "agent": "lead", "text": "/goal 新目标" }));
     wait_until(&h.app, &run, "new goal prompt", |evs| {
@@ -192,7 +192,7 @@ async fn a_follow_up_goal_keeps_questions_with_the_lead_while_it_works() {
     let run = start(&h, json!([task("T1", "m1", json!({}))])).await;
     wait_until(&h.app, &run, "T1", |e| has(e, "task.succeeded")).await;
     finish_lead(&h);
-    wait_until(&h.app, &run, "delivery", |e| has(e, "run.delivered")).await;
+    wait_delivered(&h.app, &run).await;
 
     // The fake lead works on a goal until `lead-go` appears again.
     std::fs::remove_file(h.dir.join("fake/lead-go")).unwrap();
@@ -275,7 +275,7 @@ async fn lead_reply_does_not_wait_for_a_long_turn() {
     .await;
 
     finish_lead(&h);
-    wait_until(&h.app, &run, "delivery", |e| has(e, "run.delivered")).await;
+    wait_delivered(&h.app, &run).await;
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 

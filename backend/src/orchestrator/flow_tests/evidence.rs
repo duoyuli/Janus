@@ -69,7 +69,7 @@ async fn evidence_methods_are_summarised_and_survive_a_restart() {
     assert!(detail.contains("证据方法：测试 1 条、命令 1 条、检查 1 条、推理判断 1 条、未核实 1 条"), "{detail}");
 
     finish_lead(&h);
-    wait_until(&app2, &run, "delivery", |e| has(e, "run.delivered")).await;
+    wait_delivered(&app2, &run).await;
     let d = events(&app2, &run).into_iter().find(|e| e.kind.as_str() == "run.delivered").unwrap().data.unwrap();
     let t1 = d["acceptance"].as_array().unwrap().iter().find(|a| a["task"] == "T1").unwrap().clone();
     assert_eq!((t1["criteria"].as_u64(), t1["passed"].as_u64()), (Some(5), Some(5)), "{t1}");

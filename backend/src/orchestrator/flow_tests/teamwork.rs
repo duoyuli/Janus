@@ -18,7 +18,7 @@ async fn shared_material_reaches_everyone_and_suggestions_come_back() {
         "做完了。\n\n## Suggested Updates to Shared Context\n- 定价页在 docs/pricing.md\n- 免费版限 3 个项目",
     )
     .unwrap();
-    wait_until(&h.app, &run, "delivery", |e| has(e, "run.delivered")).await;
+    wait_delivered(&h.app, &run).await;
     let evs = events(&h.app, &run);
     let prompts: Vec<String> = evs
         .iter()
@@ -78,7 +78,7 @@ async fn amended_conclusions_reach_downstream_tasks() {
             .contains("负责人修订了这个结论，以修订为准：改用经典 8 邻域规则")
     );
     finish_lead(&h);
-    wait_until(&h.app, &run, "delivery", |e| has(e, "run.delivered")).await;
+    wait_delivered(&h.app, &run).await;
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 
@@ -149,7 +149,7 @@ async fn verifiers_check_others_work_and_cannot_be_waved_through() {
     assert!(err && text.contains("janus.amend 不能改"), "{text}");
 
     finish_lead(&h);
-    wait_until(&h.app, &run, "delivery", |e| has(e, "run.delivered")).await;
+    wait_delivered(&h.app, &run).await;
     // The delivery says a verifier whose verdict rejected the work did not confirm the task.
     let d = events(&h.app, &run).into_iter().find(|e| e.kind.as_str() == "run.delivered").unwrap().data.unwrap();
     let t1 = d["acceptance"].as_array().unwrap().iter().find(|a| a["task"] == "T1").unwrap().clone();
@@ -205,7 +205,7 @@ async fn conflicting_edits_reach_the_lead_and_both_sides() {
     let (full, _) = tool(&h.app, &run, "T2", "board", json!({ "task": "T1" })).await;
     assert!(full.contains("验收标准"), "{full}");
     finish_lead(&h);
-    wait_until(&h.app, &run, "delivery", |e| has(e, "run.delivered")).await;
+    wait_delivered(&h.app, &run).await;
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 
@@ -298,6 +298,6 @@ async fn traces_check_results_and_mark_stale_conclusions() {
     let (peers, _) = tool(&app2, &run, "T4", "board", json!({})).await;
     assert!(peers.contains("完成后 a.txt 又被改过"), "{peers}");
     finish_lead(&h);
-    wait_until(&app2, &run, "delivery", |e| has(e, "run.delivered")).await;
+    wait_delivered(&app2, &run).await;
     let _ = std::fs::remove_dir_all(&h.dir);
 }

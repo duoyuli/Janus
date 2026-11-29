@@ -9,7 +9,7 @@ async fn delivered(h: &Harness) -> String {
     let run = start(h, json!([task("T1", "m1", json!({}))])).await;
     wait_until(&h.app, &run, "T1", |e| has(e, "task.succeeded")).await;
     finish_lead(h);
-    wait_until(&h.app, &run, "delivery", |e| has(e, "run.delivered")).await;
+    wait_delivered(&h.app, &run).await;
     run
 }
 
@@ -40,7 +40,8 @@ async fn work_after_acceptance_is_delivered_again() {
         e.iter().filter(|x| x.kind.as_str() == "run.delivered").count() == 2
     })
     .await;
-    assert_eq!(status(&h.app, &run), "delivered", "the new work waits for acceptance");
+    // The new work waits for acceptance.
+    wait_status(&h.app, &run, "delivered").await;
     // The second delivery is this round alone: no subtask worked in it, the lead wrote one file.
     let second =
         events(&h.app, &run).into_iter().filter(|e| e.kind.as_str() == "run.delivered").nth(1).unwrap().data.unwrap();
@@ -246,7 +247,7 @@ async fn questions_nobody_waits_on_are_withdrawn() {
     };
     assert!(!withdrawn(&events(&h.app, &run), &asked), "the lead still works on its goal");
     finish_lead(&h);
-    wait_until(&h.app, &run, "delivery", |e| has(e, "run.delivered")).await;
+    wait_delivered(&h.app, &run).await;
     wait_until(&h.app, &run, "the question withdrawn", |e| withdrawn(e, &asked)).await;
     let late = h
         .app
@@ -286,7 +287,7 @@ async fn a_cancelled_last_task_leaves_the_newest_reply_delivered() {
     let (cancelled, err) = tool(&h.app, &run, "lead", "cancel", json!({ "tasks": ["T2"], "reason": "换个做法" })).await;
     assert!(!err, "{cancelled}");
     finish_lead(&h);
-    wait_until(&h.app, &run, "delivery", |e| has(e, "run.delivered")).await;
+    wait_delivered(&h.app, &run).await;
     let evs = events(&h.app, &run);
     let d = evs.iter().find(|e| e.kind.as_str() == "run.delivered").unwrap().data.clone().unwrap();
     let names: Vec<&str> = d["deliverables"].as_array().unwrap().iter().filter_map(|a| a["name"].as_str()).collect();

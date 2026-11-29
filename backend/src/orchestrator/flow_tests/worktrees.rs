@@ -41,7 +41,7 @@ async fn runs_work_apart_and_delivering_brings_the_result_back_to_the_branch() {
     assert!(cwd.join("notes.md").exists() && !other_cwd.join("notes.md").exists() && !h.repo.join("notes.md").exists());
 
     finish_lead(&h);
-    wait_until(&h.app, &run, "delivery", |e| has(e, "run.delivered")).await;
+    wait_delivered(&h.app, &run).await;
     delivered(&h, &run).await;
     let evs = events(&h.app, &run);
     let merged = evs.iter().find(|e| e.kind.as_str() == "run.merged").unwrap();
@@ -182,7 +182,7 @@ async fn the_runs_whole_diff_and_work_after_a_delivery_are_delivered() {
     let run = start(&h, json!([task("T1", "m1", json!({}))])).await;
     wait_until(&h.app, &run, "T1", |e| task_event(e, "task.succeeded", "T1")).await;
     finish_lead(&h);
-    wait_until(&h.app, &run, "delivery", |e| has(e, "run.delivered")).await;
+    wait_delivered(&h.app, &run).await;
     delivered(&h, &run).await;
     let evs = events(&h.app, &run);
     let d = evs.iter().find(|e| e.kind.as_str() == "run.delivered").unwrap().data.clone().unwrap();
@@ -233,7 +233,7 @@ async fn a_conflict_at_delivery_goes_to_the_lead() {
     sh(&h.repo, &["commit", "-q", "-m", "mine"]);
     let tip = git_out(&h.repo, &["rev-parse", "HEAD"]).trim().to_string();
     finish_lead(&h);
-    wait_until(&h.app, &run, "delivery", |e| has(e, "run.delivered")).await;
+    wait_delivered(&h.app, &run).await;
     delivered(&h, &run).await;
     let merge = |n: usize| {
         let d = events(&h.app, &run).into_iter().filter(|e| e.kind.as_str() == "run.delivered").nth(n).unwrap();
@@ -287,7 +287,7 @@ async fn deleting_a_run_keeps_its_uncommitted_work_as_a_patch() {
     let run = start(&h, json!([task("T1", "m1", json!({}))])).await;
     wait_until(&h.app, &run, "T1", |e| task_event(e, "task.succeeded", "T1")).await;
     finish_lead(&h);
-    wait_until(&h.app, &run, "delivery", |e| has(e, "run.delivered")).await;
+    wait_delivered(&h.app, &run).await;
     // Only a finished run can go.
     delivered(&h, &run).await;
     let cwd = cwd_of(&h, &run);
@@ -391,7 +391,7 @@ async fn a_workspace_folder_inside_a_repository_is_where_sessions_start() {
     wait_until(&h.app, &run, "T1", |e| task_event(e, "task.succeeded", "T1")).await;
     assert!(cwd.join("notes.md").exists(), "the task writes in the folder");
     finish_lead(&h);
-    wait_until(&h.app, &run, "delivery", |e| has(e, "run.delivered")).await;
+    wait_delivered(&h.app, &run).await;
     delivered(&h, &run).await;
     assert!(sub.join("notes.md").exists(), "delivering brings it back into the folder");
 
@@ -416,7 +416,7 @@ async fn tasks_work_in_the_runs_own_worktree() {
     assert!(!h.repo.join("notes.md").exists(), "the person's checkout is untouched while it works");
     let head = git_out(&h.repo, &["rev-parse", "HEAD"]).trim().to_string();
     finish_lead(&h);
-    wait_until(&h.app, &run, "delivery", |e| has(e, "run.delivered")).await;
+    wait_delivered(&h.app, &run).await;
     let evs = events(&h.app, &run);
     let created = evs.iter().find(|e| e.kind.as_str() == "run.created").unwrap().data.clone().unwrap();
     assert_eq!(created["worktree"]["repo"], json!(h.repo.canonicalize().unwrap()), "{created}");
@@ -472,7 +472,7 @@ async fn work_after_acceptance_committed_or_cut_off_is_delivered_again() {
     let run = start(&h, json!([task("T1", "m1", json!({}))])).await;
     wait_until(&h.app, &run, "T1", |e| task_event(e, "task.succeeded", "T1")).await;
     finish_lead(&h);
-    wait_until(&h.app, &run, "delivery", |e| has(e, "run.delivered")).await;
+    wait_delivered(&h.app, &run).await;
     delivered(&h, &run).await;
     act(&h, &run, json!({ "type": "accept" }));
     let cwd = cwd_of(&h, &run);

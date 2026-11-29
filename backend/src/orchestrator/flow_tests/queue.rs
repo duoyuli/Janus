@@ -9,16 +9,6 @@ async fn new_run(app: &Arc<App>, goal: &str) -> String {
     app.create_run(NewRun { goal: goal.into(), workspace: "ws".into(), ..Default::default() }).await.unwrap()
 }
 
-async fn wait_status(app: &App, run: &str, want: &str) {
-    for _ in 0..300 {
-        if status(app, run) == want {
-            return;
-        }
-        tokio::time::sleep(Duration::from_millis(100)).await;
-    }
-    panic!("{run} is {} and not {want}", status(app, run));
-}
-
 async fn wait_live(app: &App, run: &str) {
     for _ in 0..300 {
         if app.run(run).is_some_and(|r| r.st.lock().unwrap().status == RunStatus::Running) {

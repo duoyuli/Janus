@@ -71,7 +71,7 @@ async fn wait_wakes_immediately_on_board_event_and_reports_live_pulse_on_timeout
     assert!(woke.contains("[完成] T1"), "{woke}");
 
     finish_lead(&h);
-    wait_until(&h.app, &run, "delivery", |e| has(e, "run.delivered")).await;
+    wait_delivered(&h.app, &run).await;
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 
@@ -102,7 +102,7 @@ async fn wait_holds_informational_entries_until_something_needs_the_lead() {
 
     wait_until(&h.app, &run, "T2 finished", |e| task_event(e, "task.succeeded", "T2")).await;
     finish_lead(&h);
-    wait_until(&h.app, &run, "delivery", |e| has(e, "run.delivered")).await;
+    wait_delivered(&h.app, &run).await;
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 
@@ -117,7 +117,7 @@ async fn steady_edits_of_one_file_are_not_reported_as_a_loop() {
     assert!(evs.iter().filter(|e| e.kind.as_str() == "tool.call" && e.task.as_deref() == Some("T1")).count() >= 15);
     assert!(!evs.iter().any(|e| e.kind.as_str() == "task.stalled"), "no stall for steady work");
     finish_lead(&h);
-    wait_until(&h.app, &run, "delivery", |e| has(e, "run.delivered")).await;
+    wait_delivered(&h.app, &run).await;
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 
@@ -267,7 +267,7 @@ async fn verifier_receives_targeted_evidence_and_drives_warm_fix_and_reverify() 
     assert!(calls.contains(&format!("load {t1_sid}")), "{calls}");
 
     finish_lead(&h);
-    wait_until(&h.app, &run, "delivery", |e| has(e, "run.delivered")).await;
+    wait_delivered(&h.app, &run).await;
     let d = events(&h.app, &run).into_iter().find(|e| e.kind.as_str() == "run.delivered").unwrap().data.unwrap();
     let t2_acc = d["acceptance"].as_array().unwrap().iter().find(|a| a["task"] == "T2").unwrap();
     assert_eq!(t2_acc["verifications"][0]["verdict"], "approved");
@@ -381,7 +381,7 @@ async fn session_continuation_falls_back_cleanly_on_high_context_or_no_load() {
     assert_eq!(t2_a2["continuation"]["fallback"], "unsupported", "{t2_a2}");
 
     finish_lead(&h);
-    wait_until(&h.app, &run, "delivery", |e| has(e, "run.delivered")).await;
+    wait_delivered(&h.app, &run).await;
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 
@@ -465,7 +465,7 @@ async fn alternating_tool_loops_and_lead_edit_conflicts_reach_the_board() {
     assert!(t4_prompt.contains("api.rs（负责人 改）"), "{t4_prompt}");
 
     finish_lead(&h);
-    wait_until(&h.app, &run, "delivery", |e| has(e, "run.delivered")).await;
+    wait_delivered(&h.app, &run).await;
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 
@@ -520,7 +520,7 @@ async fn role_slots_and_concurrency_cap_schedule_parallel_work_safely() {
     })
     .await;
     finish_lead(&h);
-    wait_until(&h.app, &run, "delivery", |e| has(e, "run.delivered")).await;
+    wait_delivered(&h.app, &run).await;
 
     let stats = h.app.role_stats().unwrap();
     assert_eq!(stats["roles"]["dev"]["tasks"], 2, "{stats}");
@@ -567,7 +567,7 @@ async fn token_reference_keeps_usage_visible_and_downstream_work_running() {
     assert!(h.app.usage(&live).run.tokens.total.unwrap() >= 1_200);
     assert_eq!(serde_json::to_value(h.app.db.run(&run).unwrap().unwrap()).unwrap()["config"]["tokenLimit"], 1_000);
     finish_lead(&h);
-    wait_until(&h.app, &run, "delivery", |e| has(e, "run.delivered")).await;
+    wait_delivered(&h.app, &run).await;
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 
@@ -647,7 +647,7 @@ async fn collaborator_split_request_wakes_lead_and_refuses_verifiers() {
     assert!(!err);
     wait_until(&h.app, &run, "V1 done", |e| task_event(e, "task.succeeded", "V1")).await;
     finish_lead(&h);
-    wait_until(&h.app, &run, "delivery", |e| has(e, "run.delivered")).await;
+    wait_delivered(&h.app, &run).await;
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 
@@ -685,7 +685,7 @@ async fn tokens_come_from_the_agents_records_even_when_the_turn_crashes() {
     assert_eq!(bill[0].turns, 1);
 
     finish_lead(&h);
-    wait_until(&h.app, &run, "delivery", |e| has(e, "run.delivered")).await;
+    wait_delivered(&h.app, &run).await;
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 
@@ -787,7 +787,7 @@ async fn rework_goes_back_into_the_original_session_and_is_rechecked() {
     }
 
     finish_lead(&h);
-    wait_until(&h.app, &run, "delivery", |e| has(e, "run.delivered")).await;
+    wait_delivered(&h.app, &run).await;
     let d = events(&h.app, &run).into_iter().find(|e| e.kind.as_str() == "run.delivered").unwrap().data.unwrap();
     let t1 = d["acceptance"].as_array().unwrap().iter().find(|a| a["task"] == "T1").unwrap();
     assert_eq!(t1["verifications"][0]["verdict"], "approved", "{t1}");
@@ -900,7 +900,7 @@ async fn a_rework_names_the_tasks_built_on_the_old_result() {
         "the finished downstream task is not redone without the lead"
     );
     finish_lead(&h);
-    wait_until(&h.app, &run, "delivery", |e| has(e, "run.delivered")).await;
+    wait_delivered(&h.app, &run).await;
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 
@@ -930,7 +930,7 @@ async fn continuing_a_task_that_never_had_a_session_says_so() {
     );
     assert!(started["prompt"].as_str().unwrap().contains("你的子任务 T2"), "a new session gets the whole task");
     finish_lead(&h);
-    wait_until(&h.app, &run, "delivery", |e| has(e, "run.delivered")).await;
+    wait_delivered(&h.app, &run).await;
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 
@@ -974,7 +974,7 @@ async fn the_lead_only_manages_once_it_delegates() {
     assert!(board.contains("[失败] T1") && !board.contains("自己做"), "{board}");
 
     finish_lead(&h);
-    wait_until(&h.app, &run, "delivery", |e| has(e, "run.delivered")).await;
+    wait_delivered(&h.app, &run).await;
     let d = events(&h.app, &run).into_iter().find(|e| e.kind.as_str() == "run.delivered").unwrap().data.unwrap();
     assert_eq!(d["leadEdits"], json!(["api.rs", "small.rs"]), "what the lead changed itself goes on the delivery");
     let _ = std::fs::remove_dir_all(&h.dir);
@@ -1004,7 +1004,7 @@ async fn the_delivery_marks_changes_without_an_independent_verification() {
     })
     .await;
     finish_lead(&h);
-    wait_until(&h.app, &run, "delivery", |e| has(e, "run.delivered")).await;
+    wait_delivered(&h.app, &run).await;
     let d = events(&h.app, &run).into_iter().find(|e| e.kind.as_str() == "run.delivered").unwrap().data.unwrap();
     let unverified = |id: &str| {
         d["acceptance"].as_array().unwrap().iter().find(|a| a["task"] == id).unwrap()["unverified"].as_bool().unwrap()
@@ -1041,7 +1041,7 @@ async fn the_lead_hears_when_the_person_steps_into_a_collaborators_session() {
     let (board, _) = tool(&h.app, &run, "lead", "wait", json!({ "timeout_sec": 1 })).await;
     assert!(board.contains("用户让 m1 以当前结果结束这个子任务"), "{board}");
     finish_lead(&h);
-    wait_until(&h.app, &run, "delivery", |e| has(e, "run.delivered")).await;
+    wait_delivered(&h.app, &run).await;
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 
@@ -1072,7 +1072,7 @@ async fn ending_a_held_session_is_on_record_for_the_lead() {
     let (board, _) = tool(&h.app, &run, "lead", "wait", json!({ "timeout_sec": 1 })).await;
     assert!(board.contains("用户打断了 m1 这一轮") && board.contains("用户让 m1 以当前结果结束这个子任务"), "{board}");
     finish_lead(&h);
-    wait_until(&h.app, &run, "delivery", |e| has(e, "run.delivered")).await;
+    wait_delivered(&h.app, &run).await;
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 
@@ -1123,6 +1123,6 @@ async fn a_verification_of_an_old_result_checks_again_after_the_rework() {
         "the reopen is on record, so a restart rebuilds it"
     );
     finish_lead(&h);
-    wait_until(&h.app, &run, "delivery", |e| has(e, "run.delivered")).await;
+    wait_delivered(&h.app, &run).await;
     let _ = std::fs::remove_dir_all(&h.dir);
 }
