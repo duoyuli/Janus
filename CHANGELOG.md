@@ -4,6 +4,16 @@ Janus 的版本按日期命名，新版本写在最上面，每节列出这一�
 
 Janus versions are named by date, newest first. Each section lists the changes of that version: what people can see, and bug fixes, performance and stability improvements (internal ones included), in Chinese and then in English. Write the section for a version in `CHANGELOG.md` before releasing it: the `Release` workflow uses that section as the GitHub Release notes and fails when there is no `## <version>` section. A release candidate (RC) gets a section too, titled with its version (`## 2026.11.27-rc.1`); when its changes ship in a stable version, merge those RC sections into the stable one. See [CI and releases](docs/operations/20261101-ci_release.md#release) for the format and the release steps.
 
+## 2026.11.29.6
+
+- Web 版重做成手机上的跟进和解卡页面，不再和 Mac 应用功能对齐。现在只有：收件箱（能直接点的回答就在卡片上点，其余点「去处理」）、最新的任务、任务页（等你处理的审批、提问和表单，负责人在做什么和它最新的一条回复，每个子任务由谁在做、到哪一步，给负责人发一句话或打断它）、一句话新建任务，以及扫码配对。验收、diff、会话记录、设置和值班都回到 Mac 上做。页面一列排开，手机和电脑上一样。
+- 取消配对只在 Mac 的「设置 › 手机访问」里做，浏览器不能再自己取消配对。
+- 内部：Web 客户端从约 1 万行重写到约 1150 行；任务视图新增负责人最新的回复（`leadReply`）和每个成员的名字；只有旧 Web 用的服务端代码删掉了：进展时间线、`group` 参数（负责人的会话总是插进团队动态）、`/api/stream?run=`、视图顶层的 `docs`、`page.team.workspace`、数字员工草稿的 `controlsRead`，以及没人再用的翻译。
+
+- The web version is rebuilt as a phone page for following runs and unblocking them, no longer matching the Mac app feature for feature. It has the inbox (answers you can tap right on the card, 去处理 (Handle) for the rest), the newest tasks, a task page (approvals, questions and forms waiting for you, what the lead is doing and its latest reply, who is on each subtask and how far it is, and a word to the lead or a stop), a new task in one sentence, and pairing by QR code. Acceptance, diffs, conversations, settings and Loops are back on the Mac. The page is a single column, the same on a phone and a computer.
+- Unpairing is done only on the Mac under Settings › Phone Access; a browser can no longer unpair itself.
+- Internal: the web client is rewritten from about 10,000 lines to about 1,150; the task view adds the lead's latest reply (`leadReply`) and each member's name; server code only the old web client used is gone: the progress timeline, the `group` parameter (the lead's conversation always carries the team's posts), `/api/stream?run=`, the view's top-level `docs`, `page.team.workspace`, the role draft's `controlsRead`, and translations nothing uses any more.
+
 ## 2026.11.29.5
 
 - 修复：数字员工编辑器里 Codex 的「Collaboration mode」只有一个 Default 选项，看起来关不掉。Janus 不让 Agent 进入 Plan 模式，去掉 Plan 后这一项已经没有可选的，现在编辑器和会话卡片一样不再显示只剩一个选项的设置；会话以 Plan 开始时仍会切回 Default。
