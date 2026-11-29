@@ -4,6 +4,14 @@ Janus 的版本按日期命名，新版本写在最上面，每节列出这一�
 
 Janus versions are named by date, newest first. Each section lists the changes of that version: what people can see, and bug fixes, performance and stability improvements (internal ones included), in Chinese and then in English. Write the section for a version in `CHANGELOG.md` before releasing it: the `Release` workflow uses that section as the GitHub Release notes and fails when there is no `## <version>` section. A release candidate (RC) gets a section too, titled with its version (`## 2026.11.27-rc.1`); when its changes ship in a stable version, merge those RC sections into the stable one. See [CI and releases](docs/operations/20261101-ci_release.md#release) for the format and the release steps.
 
+## 2026.11.29.1
+
+- 默认数字员工里的五位改用中国企业家的名字：负责人张一鸣、市场运营李彦宏、产品经理张小龙、研发工程师求伯君、质量工程师张瑞敏；头像换成按公开照片绘制的卡通画像，职责和指令不变。升级后，名字仍是旧默认值的默认角色一起换成新名字；自己改过名字的保留，新 id 被自己建的角色占用时留在旧 id。「老友」和「招聘顾问」不变。
+- 内部：这五位的 id 改成名字的拼音（`zhang-yiming`、`li-yanhong`、`zhang-xiaolong`、`qiu-bojun`、`zhang-ruimin`），旧数据升级时角色记录、工作区的负责人和成员、历史任务和对话的成员、头像目录一起改。
+
+- Five of the default digital employees now carry the names of Chinese entrepreneurs: Zhang Yiming (lead), Li Yanhong (marketing), Zhang Xiaolong (product), Qiu Bojun (engineering) and Zhang Ruimin (quality), with cartoon portraits drawn from public photos; their duties and instructions are unchanged. On upgrade, default roles still carrying their old names take the new ones, while names the person chose stay, and a default whose new id is taken keeps its old id. The 老友 chat companion and the recruiter are unchanged.
+- Internal: those five ids are now the pinyin of their names (`zhang-yiming`, `li-yanhong`, `zhang-xiaolong`, `qiu-bojun`, `zhang-ruimin`); upgrading also renames the role records, workspace leads and members, past runs' members and the portrait folders.
+
 ## 2026.11.29
 
 - 内部：端到端测试不再打扰正在用这台 Mac 的人。测试启动的 Janus 不激活自己、不出 Dock 图标和菜单栏图标、不发系统通知，窗口全透明且不接收鼠标，照常排版和响应测试；截图由应用自己绘制，不再向系统请求屏幕录制。实测一轮产品端到端测试，同时带 Dock 图标的测试应用从 12 个降到 0 个，可见的测试窗口从 13 个降到 0 个。要看着测试跑时设置 `JANUS_E2E_VISIBLE=1`，拍 README 截图时自动这样运行。
