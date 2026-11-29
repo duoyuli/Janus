@@ -138,6 +138,12 @@ fn is_ancestor(dir: &Path, older: &str, newer: &str) -> bool {
     read(dir, &["merge-base", "--is-ancestor", older, newer]).is_some()
 }
 
+/// The run's own new branch, where its result goes when there is no branch of the person's to bring
+/// it back to (it started on a detached `HEAD`, or that branch is gone), or when they choose so.
+pub fn own_branch(run_id: &str) -> String {
+    format!("janus/{run_id}")
+}
+
 /// Whether the branch `name` is in `repo`.
 pub fn has_branch(repo: &Path, name: &str) -> bool {
     rev(repo, &format!("refs/heads/{name}")).is_some()

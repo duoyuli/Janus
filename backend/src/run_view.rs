@@ -172,6 +172,16 @@ pub struct RunInfo {
     pub branch: String,
     /// Set once an acceptance or a delivery merged a result back.
     pub merged: bool,
+    /// The branch the last merge-back went to and the commit holding the result there; empty
+    /// before one.
+    pub merged_into: String,
+    pub merged_at: String,
+    /// The branch the result goes to when chosen (`run.merge_target`); empty for where it started.
+    pub target: String,
+    /// The run's own new branch (`worktrees::own_branch`), for a run in a worktree.
+    pub own_branch: String,
+    /// How many files with uncommitted changes the run started from.
+    pub carried: usize,
     pub git: bool,
     pub base_ref: String,
     pub workspace: String,
@@ -180,6 +190,19 @@ pub struct RunInfo {
 }
 
 impl RunInfo {
+    /// A merge-back's record (`run.merged`, `risk.accepted`): where the result is now.
+    fn merged_back(&mut self, d: &Value) {
+        if let Some(result) = d["result"].as_str() {
+            self.merged_into = text(&d["branch"]);
+            self.merged_at = result.to_string();
+        }
+    }
+
+    /// Where the result goes: the branch chosen, else the one it started on, else its own.
+    pub fn merge_target(&self) -> &str {
+        [&self.target, &self.branch, &self.own_branch].into_iter().find(|b| !b.is_empty()).map_or("", String::as_str)
+    }
+
     fn is_done(&self) -> bool {
         matches!(self.status, Some(RunStatus::Delivered | RunStatus::Accepted))
     }
@@ -545,6 +568,10 @@ impl RunState {
                 self.run.cwd = text(&d["cwd"]);
                 self.run.repo = text(&d["worktree"]["repo"]);
                 self.run.branch = text(&d["worktree"]["branch"]);
+                self.run.carried = list(&d["worktree"]["carried"]).len();
+                if !self.run.repo.is_empty() {
+                    self.run.own_branch = crate::worktrees::own_branch(&e.run_id);
+                }
                 self.run.git = truthy(&d["git"]);
                 self.run.base_ref = text(&d["baseRef"]);
                 self.run.workspace = text(&d["workspace"]);
@@ -1079,9 +1106,16 @@ impl RunState {
                 if d["commit"].is_string() {
                     self.run.merged = true;
                 }
+                self.run.merged_back(d);
             }
             // A delivery brought the result to the person's branch.
-            EventKind::RunMerged if d["commit"].is_string() => self.run.merged = true,
+            EventKind::RunMerged => {
+                if d["commit"].is_string() {
+                    self.run.merged = true;
+                }
+                self.run.merged_back(d);
+            }
+            EventKind::RunMergeTarget => self.run.target = text(&d["branch"]),
             _ => {}
         }
     }

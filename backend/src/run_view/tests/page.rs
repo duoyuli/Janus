@@ -82,7 +82,37 @@ fn a_delivery_folds_to_a_line_once_the_person_wrote_and_copies_as_text() {
 fn the_team_page_says_where_the_run_works() {
     let p = page_of(&goal_run(), Lang::Zh);
     assert!(p.team.workspace.starts_with("Git 仓库，基线"), "{}", p.team.workspace);
-    assert_eq!(p.team.branch, None, "a run working in place has no branch of its own");
+    assert!(p.team.git.is_none(), "a run working in place has no branch of its own");
+}
+
+/// A run in its own worktree says what it was made from (with the uncommitted changes it brought)
+/// and where its result goes, follows the person's choice of where, and then where the last
+/// merge-back put it.
+#[test]
+fn the_team_page_says_where_the_code_comes_from_and_goes() {
+    let mut log = Log::default();
+    log.add(ev("run.created").actor("user").data(json!({
+        "goal": "g", "cwd": "/h/work/runs/r1", "git": true, "baseRef": "af85866d1234",
+        "worktree": { "repo": "/code/app", "branch": "main", "carried": ["a.md", "b.md"] },
+    })));
+    let git = |log: &Log| page_of(log, Lang::Zh).team.git.expect("in a worktree");
+    let g = git(&log);
+    assert_eq!(g.from, "从分支 main 的 af85866d 切出，带上了 2 个没提交的文件");
+    assert_eq!(g.to, "交付时合并回 main");
+    let chosen: Vec<(String, bool)> = g.targets.iter().map(|t| (t.label.clone(), t.chosen)).collect();
+    assert_eq!(chosen, [("合并回原分支 main".to_string(), true), ("放到新分支 janus/r1".to_string(), false)]);
+    assert_eq!(g.targets[1].body, json!({ "type": "mergeTarget", "branch": "janus/r1" }));
+
+    log.add(ev("run.merged").data(json!({ "branch": "main", "commit": "d2db2731", "result": "d2db2731" })));
+    assert_eq!(git(&log).to, "结果已合并到 main（d2db2731）");
+    log.add(ev("run.merge_target").actor("user").data(json!({ "branch": "janus/r1" })));
+    let g = git(&log);
+    assert_eq!(g.to, "交付时放到新分支 janus/r1", "the last merge-back went elsewhere");
+    assert!(g.targets[1].chosen && !g.targets[0].chosen);
+    assert_eq!(
+        page_of(&log, Lang::En).team.git.unwrap().from,
+        "Made from af85866d on branch main, with 2 uncommitted files"
+    );
 }
 
 #[test]

@@ -136,6 +136,32 @@ async fn the_persons_files_in_the_way_go_to_the_lead_who_asks_them() {
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 
+/// The person chooses where the result goes: the branch the run started on or its own new branch,
+/// nothing else. With the new branch chosen, the delivery puts the result there and leaves their
+/// branch and checkout as they were.
+#[tokio::test(flavor = "multi_thread")]
+async fn the_person_chooses_where_the_result_goes() {
+    let h = harness("worktree-target", &[("lead", false), ("m1", true)], json!({ "T1": ["write:notes.md"] }));
+    let start_at = git_out(&h.repo, &["rev-parse", "HEAD"]).trim().to_string();
+    let run = start(&h, json!([task("T1", "m1", json!({}))])).await;
+    let choose = |branch: &str| req(json!({ "type": "mergeTarget", "branch": branch }));
+    assert!(h.app.request_action(&run, &choose("elsewhere")).await.is_err(), "only its own two places");
+    let own = format!("janus/{run}");
+    h.app.request_action(&run, &choose(&own)).await.ok().unwrap();
+    let chosen = events(&h.app, &run).into_iter().rfind(|e| e.kind.as_str() == "run.merge_target").unwrap();
+    assert_eq!((chosen.actor.as_str(), chosen.data.unwrap()["branch"].clone()), ("user", json!(own)));
+
+    wait_until(&h.app, &run, "T1", |e| task_event(e, "task.succeeded", "T1")).await;
+    finish_lead(&h);
+    wait_until(&h.app, &run, "merged", |e| has(e, "run.merged")).await;
+    let merged = events(&h.app, &run).into_iter().find(|e| e.kind.as_str() == "run.merged").unwrap().data.unwrap();
+    assert_eq!(merged["branch"], json!(own));
+    assert_eq!(git_out(&h.repo, &["rev-parse", "HEAD"]).trim(), start_at, "their branch did not move");
+    assert!(!h.repo.join("notes.md").exists(), "nor their checkout");
+    assert_eq!(git_out(&h.repo, &["show", &format!("{own}:notes.md")]), "T1\n", "the result is on the new branch");
+    let _ = std::fs::remove_dir_all(&h.dir);
+}
+
 /// The whole run's diff (`run_diff`) comes with the delivery and keeps up with the lead's own
 /// edits, which no task's diff has; an edit after the delivery is delivered and merged again.
 #[tokio::test(flavor = "multi_thread")]

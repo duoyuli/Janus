@@ -57,6 +57,10 @@ test("the audit log, the team, a subtask, a diff and a document follow the servi
 
   await page.goto(`/runs/${id}/team`);
   await expect.poll(async () => (await drawn(page)).pages.team?.workspace).toBe(view.page.team.workspace);
+  // Where the code came from and where the result goes, with the choice of where, as served.
+  expect(view.page.team.git?.from).toBeTruthy();
+  await expect.poll(async () => (await drawn(page)).pages.team?.git).toEqual(view.page.team.git);
+  await expect(page.getByRole("group", { name: "结果合并到哪里" }).getByRole("button")).toHaveCount(view.page.team.git.targets.length);
   await shot(page, info, "run-team");
 
   const task = view.tasks[0].id;

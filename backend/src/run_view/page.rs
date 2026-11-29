@@ -16,7 +16,7 @@ use crate::db::Event;
 use crate::events::EventKind;
 use crate::lang::tr;
 use serde::Serialize;
-use serde_json::Value;
+use serde_json::{Value, json};
 use std::collections::BTreeMap;
 
 /// The run page's own lines and lists (`RunView::page`).
@@ -212,7 +212,31 @@ pub struct Line {
 #[serde(rename_all = "camelCase")]
 pub struct TeamNotes {
     pub workspace: String,
-    pub branch: Option<String>,
+    /// For a run in its own worktree: where its code came from and where it goes back.
+    pub git: Option<GitPlace>,
+}
+
+/// Where a run's worktree was made from and where its result goes, for the person to read, with
+/// the places it can go instead.
+// @project-doc docs/architecture/20261031-frontend.md#run_group
+#[derive(Clone, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct GitPlace {
+    /// 「从分支 main 的 af85866 切出」, and the uncommitted changes it started from.
+    pub from: String,
+    /// 「交付时合并到 main」, or where the last merge-back put it.
+    pub to: String,
+    /// The branch it started on and its own new one, the one in use chosen; empty when only one.
+    pub targets: Vec<TargetChoice>,
+}
+
+#[derive(Clone, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TargetChoice {
+    pub label: String,
+    pub chosen: bool,
+    /// The request body of `POST /api/runs/{id}/actions` that chooses it.
+    pub body: Value,
 }
 
 /// The events that belong to each task's trace, collected as they are folded.
@@ -545,15 +569,48 @@ fn team(st: &RunState, w: &Words) -> TeamNotes {
         )
         .into()
     };
-    let branch = (!r.repo.is_empty()).then(|| {
-        let source = if r.branch.is_empty() { "detached HEAD".to_string() } else { r.branch.clone() };
-        if r.merged {
-            tr!(l, "已合并到 {source}", "Merged into {source}")
-        } else {
-            tr!(l, "交付时合并到 {source}", "Merged into {source} on delivery")
-        }
-    });
-    TeamNotes { workspace, branch }
+    let git = (!r.repo.is_empty()).then(|| git_place(r, w));
+    TeamNotes { workspace, git }
+}
+
+fn git_place(r: &super::RunInfo, w: &Words) -> GitPlace {
+    let l = w.lang;
+    let base: String = r.base_ref.chars().take(8).collect();
+    let mut from = if r.branch.is_empty() {
+        tr!(l, "从提交 {base} 切出", "Made from commit {base}")
+    } else {
+        let b = &r.branch;
+        tr!(l, "从分支 {b} 的 {base} 切出", "Made from {base} on branch {b}")
+    };
+    if r.carried > 0 {
+        let n = r.carried;
+        from += &tr!(l, "，带上了 {n} 个没提交的文件", ", with {n} uncommitted files");
+    }
+    let target = r.merge_target();
+    let own = target == r.own_branch;
+    let to = if r.merged_into == target && !r.merged_at.is_empty() {
+        let at: String = r.merged_at.chars().take(8).collect();
+        tr!(l, "结果已合并到 {target}（{at}）", "Result merged into {target} ({at})")
+    } else if own {
+        tr!(l, "交付时放到新分支 {target}", "Goes to the new branch {target} on delivery")
+    } else {
+        tr!(l, "交付时合并回 {target}", "Merged back into {target} on delivery")
+    };
+    let choice = |b: &str, label: String| TargetChoice {
+        label,
+        chosen: b == target,
+        body: json!({ "type": "mergeTarget", "branch": b }),
+    };
+    let targets = if r.branch.is_empty() {
+        vec![]
+    } else {
+        let (b, o) = (&r.branch, &r.own_branch);
+        vec![
+            choice(b, tr!(l, "合并回原分支 {b}", "Back into branch {b}")),
+            choice(o, tr!(l, "放到新分支 {o}", "Onto the new branch {o}")),
+        ]
+    };
+    GitPlace { from, to, targets }
 }
 
 /// A string cut to `n` characters with an ellipsis (the apps' `L.short`).

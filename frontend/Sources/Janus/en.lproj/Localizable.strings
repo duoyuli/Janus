@@ -929,7 +929,6 @@
 "Git 仓库 %@" = "Git repository %@";
 "分支 %@" = "branch %@";
 "提交 %@" = "commit %@";
-"分支" = "Branch";
 "已合并到 %@" = "Merged into %@";
 "交付时合并到 %@" = "Merged into %@ on delivery";
 "继续执行？" = "Continue anyway?";
@@ -1583,3 +1582,5 @@
 "带上还没提交的改动吗？" = "Bring the Changes Not Committed Yet?";
 "带上这些改动" = "Bring These Changes";
 "不带，从最近的提交开始" = "Start from the Last Commit Only";
+"结果合并到哪里" = "Where the Result Goes";
+"代码" = "Code";

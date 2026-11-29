@@ -113,6 +113,29 @@ def worktrees(ctx, c):
       "验收后负责人按要求提交，再次交付时它的提交直接出现在用户的分支和目录里；用户目录里内容相同、没纳入版本的 more.md 不挡路")
     c(len(won.has("run.merged")) == 2, "第二次交付也记一条 run.merged")
 
+    # Where the code came from and where it goes, as the server words it, beside the run's lists;
+    # then the person sends the result to the run's own new branch instead.
+    def place(run):
+        g = ctx.api("GET", f"/api/runs/{run.id}/view")["page"]["team"]["git"]
+        return {"from": g["from"], "to": g["to"], "targets": [{"label": t["label"], "chosen": t["chosen"]} for t in g["targets"]]}
+    served = place(won)
+    c(served["from"].startswith(f"从分支 {branch} 的 {start[:8]} 切出") and served["to"].startswith(f"结果已合并到 {branch}")
+      and [t["chosen"] for t in served["targets"]] == [True, False],
+      f"服务端写好来源和去向：{served['from']} · {served['to']}")
+    ctx.ui(c, won.id, lambda r, s: r.get("git") == served, "右栏上方的来源和去向、合并目标的选项与服务端一致", pages=("board",))
+    own = f"janus/{won.id}"
+    won.act("mergeTarget", branch=own)
+    before = _git(t.repo, "rev-parse", "HEAD").strip()
+    won.act("message", agent="lead", text="再写一份 [write extra.md]")
+    wait(lambda: len(won.has("run.merged")) == 3, "改了合并目标后的交付合并到新分支", 60)
+    c(won.has("run.merged")[2]["data"]["branch"] == own and _git(t.repo, "rev-parse", "HEAD").strip() == before
+      and not os.path.exists(f"{t.repo}/extra.md") and _git(t.repo, "show", f"{own}:extra.md"),
+      f"选了新分支 {own}：结果放在新分支上，用户的 {branch} 和目录都没动")
+    after = place(won)
+    c(after["to"].startswith(f"结果已合并到 {own}") and [x["chosen"] for x in after["targets"]] == [False, True],
+      f"去向改成新分支：{after['to']}")
+    ctx.ui(c, won.id, lambda r, s: r.get("git") == after, "应用显示结果已放到新分支")
+
     # Outside git there is no worktree: the person is reminded of a run still working there.
     plain = ctx.team("plain", members=("m1",), script={"P1": ["slow"]})
     shutil.rmtree(os.path.join(plain.repo, ".git"))

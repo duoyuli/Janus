@@ -27,6 +27,10 @@ struct GroupSidePanel: View {
     private var lists: some View {
         let written = FileList.written(st)
         return VStack(spacing: 0) {
+            if let git = st.page.git {
+                GitPlaceRow(run: run, git: git)
+                Divider()
+            }
             Picker(L.text("查看"), selection: tab) {
                 Text(verbatim: L.text("子任务 \(st.order.count)")).tag(GroupSide.tasks)
                 Text(verbatim: L.text("文件 \(st.page.diffs.count + st.page.files.count + st.page.delivered.count + written.count)")).tag(GroupSide.files)
@@ -46,6 +50,37 @@ struct GroupSidePanel: View {
                 .padding(.horizontal, 12).padding(.vertical, 6)
             }
         }
+    }
+}
+
+/// Where the run's code was made from and where its result goes, as the server words it, and the
+/// choice of where: the branch it started on or its own new one.
+// @project-doc docs/architecture/20261031-frontend.md#run_group
+struct GitPlaceRow: View {
+    let run: RunModel
+    let git: ServedPage.GitPlace
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 8) {
+            VStack(alignment: .leading, spacing: 4) {
+                Label { Text(verbatim: git.from) } icon: { Image(systemName: "arrow.triangle.branch") }
+                Label { Text(verbatim: git.to) } icon: { Image(systemName: "arrow.turn.down.right") }
+            }
+            .font(.caption).foregroundStyle(.secondary)
+            .textSelection(.enabled)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            if git.targets.count > 1 {
+                MoreMenu(label: L.text("结果合并到哪里")) {
+                    ForEach(git.targets, id: \.label) { t in
+                        Button { Task { await run.act(.served(t.body)) } } label: {
+                            if t.chosen { Label(t.label, systemImage: "checkmark") } else { Text(verbatim: t.label) }
+                        }
+                        .disabled(t.chosen)
+                    }
+                }
+            }
+        }
+        .padding(.horizontal, 12).padding(.vertical, 10)
     }
 }
 

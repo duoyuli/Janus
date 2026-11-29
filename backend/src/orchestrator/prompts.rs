@@ -128,7 +128,7 @@ fn last_failure(err: &str, lang: Lang) -> String {
 /// The branch the run's result goes back to: the one the user was on, or, from a detached `HEAD`,
 /// the run's own new branch.
 fn result_branch(run: &Run, w: &WorktreeOf) -> String {
-    w.branch.clone().unwrap_or_else(|| super::merge::own_branch(&run.id))
+    w.branch.clone().unwrap_or_else(|| crate::worktrees::own_branch(&run.id))
 }
 
 /// Where the run's result goes back to, for the lead.

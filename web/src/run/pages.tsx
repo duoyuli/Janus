@@ -377,9 +377,10 @@ export function TeamPage({ run }: { run: RunModel }) {
   const full = run.view.value;
   const team: Json[] = run.run.value?.config?.team ?? [];
   const ws = run.run.value?.config?.workspace?.id;
-  useDrawn("team", () => ({ members: team.map((m) => m.id), workspace: full?.page?.team?.workspace ?? "", branch: full?.page?.team?.branch ?? null }));
+  useDrawn("team", () => ({ members: team.map((m) => m.id), workspace: full?.page?.team?.workspace ?? "", git: full?.page?.team?.git ?? null }));
   if (!full) return null;
   const notes = full.page?.team ?? {};
+  const git = notes.git;
   return (
     <div class="team-page">
       <div class="row-inline">
@@ -393,9 +394,19 @@ export function TeamPage({ run }: { run: RunModel }) {
         <KV rows={[
           [t`负责人`, who(run, "lead").name],
           [t`工作区`, notes.workspace ?? ""],
-          ...(notes.branch ? ([[t`工作目录`, full.run?.cwd ?? ""], [t`分支`, notes.branch]] as [string, string][]) : []),
+          ...(git ? ([[t`工作目录`, full.run?.cwd ?? ""], [t`代码`, git.from], [t`结果`, git.to]] as [string, string][]) : []),
           [t`开始`, dateTime(full.run?.start ?? 0)],
         ]} />
+        {git?.targets?.length > 1 && (
+          // Where the result goes from the next merge-back on (Mac: `GitPlaceRow`).
+          <div class="row-inline" role="group" aria-label={t`结果合并到哪里`}>
+            {git.targets.map((o: Json) => (
+              <button type="button" class={"btn " + (o.chosen ? "btn-primary" : "btn-bordered")} aria-pressed={o.chosen} disabled={o.chosen} onClick={() => void run.act(o.body)}>
+                {o.label}
+              </button>
+            ))}
+          </div>
+        )}
       </Card>
       <div class="grid-cards">
         {team.map((m) => {

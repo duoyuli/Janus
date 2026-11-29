@@ -366,6 +366,8 @@ enum Snapshots {
                     "side": JSON(String(describing: r.side)),
                     "focus": r.focus.map(JSON.init) ?? .null,
                     "jump": r.jump.map { JSON($0.row) } ?? .null,
+                    "git": r.shown.page.git.map { g in .object(["from": JSON(g.from), "to": JSON(g.to),
+                        "targets": .array(g.targets.map { .object(["label": JSON($0.label), "chosen": .bool($0.chosen)]) })]) } ?? .null,
                     "goalNow": r.shown.run.goalNow.map(JSON.init) ?? .null,
                     "goalOpen": JSON(r.goalOpen),
                     "chat": JSON(r.isChat), "dream": JSON(r.isDream),

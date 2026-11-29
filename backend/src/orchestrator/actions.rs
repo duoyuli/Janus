@@ -92,6 +92,10 @@ pub enum RunAction {
     Accept,
     /// Continue an interrupted, failed or finished run where it was.
     ResumeRun,
+    /// Where the result goes from the next merge-back on (`App::set_merge_target`).
+    MergeTarget {
+        branch: String,
+    },
 }
 
 /// The session an action is for: an agent's open session, or a task's.
@@ -153,6 +157,7 @@ impl RunAction {
             RunAction::Cancel => "cancel",
             RunAction::Accept => "accept",
             RunAction::ResumeRun => "resumeRun",
+            RunAction::MergeTarget { .. } => "mergeTarget",
         }
     }
 }
@@ -231,6 +236,10 @@ impl App {
             }
         }
         let action = &req.action;
+        // Only a record of where the result goes: the run needs no session for it.
+        if let RunAction::MergeTarget { branch } = action {
+            return Ok(self.set_merge_target(run_id, branch)?);
+        }
         let run = match self.run(run_id) {
             // The service holds it: `action` asks the rule with what the service knows.
             Some(run) => run,
@@ -391,6 +400,7 @@ impl App {
             RunAction::Accept => self.accept_live(run),
             // The rule above refuses both for a live run.
             RunAction::Start | RunAction::ResumeRun => unreachable!("a live run neither starts nor resumes"),
+            RunAction::MergeTarget { branch } => self.set_merge_target(&run.id, branch),
         }
     }
 

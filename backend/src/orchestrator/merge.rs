@@ -66,11 +66,7 @@ impl DeliveryMerge {
     }
 }
 
-/// The run's own new branch, where its result goes when there is no branch of the person's to
-/// bring it back to: it started on a detached `HEAD`, or that branch is gone.
-pub(super) fn own_branch(run_id: &str) -> String {
-    format!("janus/{run_id}")
-}
+use crate::worktrees::own_branch;
 
 /// A branch of the repository, as the person reads it in a message.
 fn on_branch(w: &WorktreeOf, branch: &str) -> String {
@@ -87,6 +83,31 @@ impl App {
             d["branch"].as_str().map(str::to_owned)
         });
         chosen.or_else(|| w.branch.clone()).unwrap_or_else(|| own_branch(run_id))
+    }
+
+    /// The person chooses where the run's result goes from its next merge-back on: the branch it
+    /// started on, or its own new branch (`run.merge_target`). Any time, live or not.
+    // @project-doc docs/domains/20261031-run_lifecycle.md#workspace_model
+    pub(super) fn set_merge_target(&self, run_id: &str, branch: &str) -> Result<()> {
+        let row = self.db.run(run_id)?.context("run not found")?;
+        let Some(w) = WorktreeOf::of_config(&row.config) else {
+            bail!("这个任务不在 Git 仓库的独立副本里，没有合并目标");
+        };
+        let own = own_branch(run_id);
+        if branch != own && w.branch.as_deref() != Some(branch) {
+            let start = w.branch.as_deref().map(|b| format!("任务开始时的分支 {b} 或")).unwrap_or_default();
+            bail!("只能合并到{start}新分支 {own}");
+        }
+        if self.merge_target(run_id, &w) == branch {
+            return Ok(());
+        }
+        let text = if branch == own {
+            format!("结果改放到新分支 {own}")
+        } else {
+            format!("结果改合并回分支 {branch}")
+        };
+        self.note(run_id, ev(EventKind::RunMergeTarget, "user", text).data(json!({ "branch": branch })))?;
+        Ok(())
     }
 
     /// Bring the result of the run in worktree `w` back to its merge target, committing what is
@@ -106,7 +127,7 @@ impl App {
         let own = own_branch(run_id);
         if branch != own && !crate::worktrees::has_branch(&w.repo, &branch) {
             let text = format!("分支 {branch} 已经不存在，结果改放到新分支 {own}");
-            self.record(
+            self.note(
                 run_id,
                 ev(EventKind::RunMergeTarget, "janus", text).data(json!({ "branch": own, "gone": branch })),
             )?;
