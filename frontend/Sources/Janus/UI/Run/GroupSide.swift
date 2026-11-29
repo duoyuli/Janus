@@ -25,15 +25,14 @@ struct GroupSidePanel: View {
     }
 
     private var lists: some View {
-        let written = FileList.written(st)
-        return VStack(spacing: 0) {
+        VStack(spacing: 0) {
             if let git = st.page.git {
                 GitPlaceRow(run: run, git: git)
                 Divider()
             }
             Picker(L.text("查看"), selection: tab) {
                 Text(verbatim: L.text("子任务 \(st.order.count)")).tag(GroupSide.tasks)
-                Text(verbatim: L.text("文件 \(st.page.diffs.count + st.page.files.count + st.page.delivered.count + written.count)")).tag(GroupSide.files)
+                Text(verbatim: L.text("文件 \(st.page.diffs.count + st.page.files.count + st.page.delivered.count + st.page.written.count)")).tag(GroupSide.files)
             }
             // Its natural width, as every tab switch in the app, not stretched across the panel.
             .pickerStyle(.segmented).labelsHidden().fixedSize()
@@ -43,7 +42,7 @@ struct GroupSidePanel: View {
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 0) {
                     switch run.side {
-                    case .files: FileList(run: run, st: st, written: written)
+                    case .files: FileList(run: run, st: st)
                     default: TaskList(run: run, st: st)
                     }
                 }
@@ -125,16 +124,15 @@ struct TaskList: View {
     }
 }
 
-/// The run's changes and files: the whole run's diff first, each task's newest; what the
-/// deliveries hand over; each task's own files.
+/// The run's changes and files: what the deliveries hand over; outside Git, the documents the
+/// agents wrote; the whole run's diff first, each task's newest; each task's own files. Files the
+/// agents only read are not listed.
 struct FileList: View {
     let run: RunModel
     let st: RunState
-    /// What the agents wrote or named (`written`), worked out once with the page's count.
-    let written: [RunDoc]
 
     var body: some View {
-        let delivered = st.page.delivered
+        let delivered = st.page.delivered, written = st.page.written
         if !delivered.isEmpty {
             heading(L.text("交付物"))
             ForEach(Array(delivered.enumerated()), id: \.element.path) { i, d in
@@ -151,8 +149,8 @@ struct FileList: View {
                 .padding(.vertical, 8)
             }
         }
-        // What the agents wrote or named before anything is delivered: the lead's final report
-        // is one of them while it is being written.
+        // What the agents wrote before it is delivered, outside Git: the lead's final report is
+        // one of them while it is being written. In Git the diffs below show it once a task is done.
         if !written.isEmpty {
             heading(L.text("文档"))
             ForEach(Array(written.enumerated()), id: \.element.path) { i, d in
@@ -175,13 +173,6 @@ struct FileList: View {
             heading(L.text("产物"))
             artifacts(st.page.files, empty: "")
         }
-    }
-
-    /// The Markdown documents the agents wrote or named, newest mention first, apart from what a
-    /// delivery already lists.
-    static func written(_ st: RunState) -> [RunDoc] {
-        let delivered = Set(st.page.delivered.map(\.path))
-        return st.docs.filter { $0.source == .mentioned && !delivered.contains($0.path) }
     }
 
     private func heading(_ s: String) -> some View {

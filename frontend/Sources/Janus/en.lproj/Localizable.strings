@@ -83,7 +83,7 @@
 "Agent 上报的原值；没上报就写「未上报」，不按 Token 估算" = "As reported by the Agent; shows Not reported when missing, never estimated from tokens";
 "输入、缓存读取、缓存写入和输出；为 0 的不列" = "Input, cache reads, cache writes, and output; zeros are left out";
 "Agent 上报费用 %@" = "Agent-reported cost: %@";
-"Agent 写过或提到的文档" = "Documents Written or Mentioned by Agents";
+"Agent 写的文档" = "Documents Written by Agents";
 "Agent 未上报费用" = "No cost reported by agents";
 "Agent 没有权限模式" = "The Agent has no permission mode";
 "Agent 在深度思考或写大段内容，暂时没有新输出" = "The Agent is thinking hard or writing at length; no new output yet";
@@ -548,7 +548,7 @@
 "查找 Skill" = "Find Skills";
 "查看" = "View";
 "查看完整目标" = "Show Full Goal";
-"查看这个任务交付、保存或提到的 Markdown 文档" = "View Markdown documents delivered, saved, or mentioned in this run";
+"查看这个任务交付、保存或 Agent 写的 Markdown 文档" = "View Markdown documents delivered, saved, or written by agents in this run";
 "忽略" = "Ignore";
 "核对中" = "Verifying";
 "根据推理或自我判断得到的结果，不是运行得到的结果" = "Result based on reasoning or judgment without an executed check";

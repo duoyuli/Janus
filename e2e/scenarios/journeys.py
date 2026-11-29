@@ -113,6 +113,8 @@ def goal_codex(ctx, c):
         # The documents the round changed are deliverables too: the side panel lists notes.md under 交付物.
         st = ctx.ui(c, run.id, lambda r, s: any(p.endswith("/notes.md") for p in r["deliverables"]), "右栏「文件」的交付物列出这一轮改的文档")
         c(delivered["data"]["changed"] == ["notes.md"], f"交付记录里这一轮改的文件：{delivered['data']['changed']}（应用显示 {st['run']['deliverables']}）")
+        # In Git the 文件 page shows changes as diffs, not each file an agent wrote or read.
+        c(st["run"]["written"] == [], f"Git 仓库里右栏「文件」不逐个列 Agent 写或读过的文件（{st['run']['written']}）")
     ctx.ui(c, run.id, lambda r, s: {x["id"]: x["status"] for x in r["tasks"]} == {"T1": "succeeded", "T2": "succeeded"}
            and r["delivered"] and r["accepted"], "T1、T2 已完成，Run 已交付并验收",
            pages=("board", "audit", "task:T2", "agent:lead"))

@@ -58,6 +58,33 @@ fn the_inspector_keeps_each_tasks_newest_and_the_whole_runs_diff_first() {
     assert_eq!(p.inspector.files.len(), 1);
 }
 
+/// The 文件 page lists what the agents wrote, not what they only read; in a Git repository it
+/// waits for the diffs instead of listing files as they are written.
+#[test]
+fn the_inspector_lists_written_documents_outside_git_only() {
+    let dir = std::env::temp_dir().join(format!("janus-written-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    for f in ["NOTES.md", "README.md"] {
+        std::fs::write(dir.join(f), "x").unwrap();
+    }
+    let written = |git: bool| {
+        let mut log = Log::default();
+        log.add(ev("run.created").actor("user").data(json!({ "goal": "g", "cwd": dir, "git": git })));
+        log.add(ev("tool.call").actor("lead").data(json!({ "input": "{\"file_path\":\"README.md\"}" })));
+        log.add(ev("tool.call").actor("lead").data(json!({ "paths": ["NOTES.md"] })));
+        // The view's documents, as the service reads them before the page (`Fold::docs`).
+        let f = fold(&log.events);
+        let words = Words::of(Lang::Zh, &json!({ "team": [] }));
+        let mut view = f.view(true, false, &words, Layout::default());
+        view.docs = f.docs(&dir);
+        let p = f.page(&view, &words, None);
+        p.inspector.written.iter().map(|d| d.name.clone()).collect::<Vec<_>>()
+    };
+    assert_eq!(written(false), ["NOTES.md"], "the file read is not listed");
+    assert!(written(true).is_empty(), "in Git the diffs show it once a task is done");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 #[test]
 fn a_delivery_folds_to_a_line_once_the_person_wrote_and_copies_as_text() {
     let mut log = goal_run();

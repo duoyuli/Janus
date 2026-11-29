@@ -184,13 +184,13 @@ function useDelete(run: RunModel, title: string, why?: Json) {
   };
 }
 
-/** The run's Markdown files, one click away: deliverables, artifacts, documents the agents wrote or mentioned. */
+/** The run's Markdown files, one click away: deliverables, artifacts, documents the agents wrote. */
 function DocumentsMenu({ run, docs }: { run: RunModel; docs: Json[] }) {
   const [open, setOpen] = useState(false);
   const groups = docGroups(docs);
   return (
     <div class="menu">
-      <button type="button" class="icon-btn" aria-label={t`文档`} title={t`查看这个任务交付、保存或提到的 Markdown 文档`} aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(!open)}>
+      <button type="button" class="icon-btn" aria-label={t`文档`} title={t`查看这个任务交付、保存或 Agent 写的 Markdown 文档`} aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(!open)}>
         <Icon name="doc.richtext" />
       </button>
       {open && (

@@ -1,6 +1,8 @@
-//! The Markdown files of a run, for the Mac app's 文件 page and the web client's 文档 menu: what the
-//! lead delivered, the artifacts Janus saved, and files the agents wrote or mentioned (absolute
-//! paths, paths relative to the run's directory, or to where a command `cd`s first). The fold only collects candidates as events go by; the view lists those
+//! The Markdown files of a run: what the lead delivered, the artifacts Janus saved, files the
+//! agents' tool calls wrote, and files the agents only mentioned or read (absolute paths, paths
+//! relative to the run's directory, or to where a command `cd`s first). Lists of the run's files
+//! (the Mac app's 文件 page, the web client's 文档 menu) leave out what was only mentioned; those
+//! stay openable from the conversation that names them. The fold only collects candidates as events go by; the view lists those
 //! that exist. These are also the only files of the workspace a client may read through the run
 //! (`GET /api/runs/{id}/doc`).
 // @project-doc docs/architecture/20261031-frontend.md#markdown_viewer
@@ -21,7 +23,9 @@ crate::wire::wire_enum! {
         Deliverable = "deliverable",
         /// An artifact Janus saved for a task.
         Artifact = "artifact",
-        /// An agent wrote or mentioned it.
+        /// An agent's tool call edited or created it.
+        Written = "written",
+        /// An agent mentioned it, or only read it.
         Mentioned = "mentioned",
     }
 }
@@ -75,6 +79,12 @@ impl DocsFold {
             EventKind::ArtifactCreated => {
                 self.add(&text(&d["path"]), Source::Artifact, e.seq, None);
                 return;
+            }
+            // The files a tool call edited (`paths`); a read names its file only in its text.
+            EventKind::ToolCall => {
+                for p in super::texts(&d["paths"]) {
+                    self.add(&p, Source::Written, e.seq, None);
+                }
             }
             // Janus's own prompts quote instructions, not files the team produced; status lines
             // repeat tool calls.

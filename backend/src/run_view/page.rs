@@ -70,6 +70,10 @@ pub struct Inspector {
     pub diffs: Vec<ArtifactView>,
     pub files: Vec<ArtifactView>,
     pub delivered: Vec<Doc>,
+    /// Markdown files the agents' tool calls wrote, not delivered yet, outside Git: in a Git
+    /// repository the diffs show what changed once a task is done. Files the agents only read or
+    /// mentioned are not the run's files.
+    pub written: Vec<Doc>,
 }
 
 #[derive(Clone, Debug, Default, Serialize)]
@@ -486,7 +490,15 @@ fn inspector(st: &RunState, docs: &[Doc]) -> Inspector {
         .filter(|d| d.source == Source::Deliverable && !files.iter().any(|f| f.path == d.path))
         .cloned()
         .collect();
-    Inspector { diffs, files, delivered }
+    let written = if st.run.git {
+        vec![]
+    } else {
+        docs.iter()
+            .filter(|d| d.source == Source::Written && !files.iter().any(|f| f.path == d.path))
+            .cloned()
+            .collect()
+    };
+    Inspector { diffs, files, delivered, written }
 }
 
 fn task_page(

@@ -1,5 +1,5 @@
 // A run's Markdown document (Mac: UI/DocumentViewer.swift), read through the service: one the run
-// delivered, saved or mentioned (`GET /api/runs/{id}/doc?path=`), or one such a document links to
+// delivered, saved, written or mentioned (`GET /api/runs/{id}/doc?path=`), or one such a document links to
 // (`/doc/asset?doc=&path=`), whose images come the same way. Shown rendered or as its source.
 
 import { useEffect, useState } from "preact/hooks";
@@ -89,8 +89,9 @@ export function DocPage({ run, path, from }: { run: RunModel; path: string; from
   );
 }
 
-/** The run's documents by where they come from, for the 「文档」 menu. */
+/** The run's documents by where they come from, for the 「文档」 menu: what the agents only read or
+ *  mentioned is not one of the run's files, and opens from the conversation that names it. */
 export function docGroups(docs: Json[]): [string, Json[]][] {
-  const title: Record<string, string> = { deliverable: t`交付物`, artifact: t`子任务产物`, mentioned: t`Agent 写过或提到的文档` };
-  return ["deliverable", "artifact", "mentioned"].map((s) => [title[s]!, docs.filter((d) => d.source === s)] as [string, Json[]]).filter(([, g]) => g.length > 0);
+  const title: Record<string, string> = { deliverable: t`交付物`, artifact: t`子任务产物`, written: t`Agent 写的文档` };
+  return ["deliverable", "artifact", "written"].map((s) => [title[s]!, docs.filter((d) => d.source === s)] as [string, Json[]]).filter(([, g]) => g.length > 0);
 }

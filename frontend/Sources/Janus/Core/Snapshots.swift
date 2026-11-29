@@ -375,6 +375,7 @@ enum Snapshots {
                     "proposalShown": .bool(r.proposal != nil),
                     // The side panel's 交付物 under 文件.
                     "deliverables": JSON.array(r.shown.page.delivered.map { JSON($0.path) }),
+                    "written": JSON.array(r.shown.page.written.map { JSON($0.path) }),
                     // A consolidation's outcome as its page shows it.
                     "consolidated": s.consolidated,
                     // A Loop's page as shown: its Loop, the count in its header and the dispatched runs listed.
