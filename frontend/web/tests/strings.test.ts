@@ -8,7 +8,7 @@ import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { fill, keyOf, parseStrings } from "../src/lib/strings.ts";
 
-const STRINGS = fileURLToPath(new URL("../../frontend/Sources/Janus/en.lproj/Localizable.strings", import.meta.url));
+const STRINGS = fileURLToPath(new URL("../../macos/Sources/Janus/en.lproj/Localizable.strings", import.meta.url));
 const SRC = fileURLToPath(new URL("../src", import.meta.url));
 const english = parseStrings(readFileSync(STRINGS, "utf8"));
 

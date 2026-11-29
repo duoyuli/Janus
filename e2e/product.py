@@ -37,17 +37,17 @@ def build(packaged):
     if packaged:
         app = os.path.join(ROOT, "dist", "Janus.app")
         say("打包 dist/Janus.app（just app）…")
-        run([os.path.join(ROOT, "frontend", "scripts", "package.sh"), "--no-dmg"], cwd=ROOT)
+        run([os.path.join(ROOT, "frontend", "macos", "scripts", "package.sh"), "--no-dmg"], cwd=ROOT)
         return (os.path.join(app, "Contents", "MacOS", "janus-server"), os.path.join(app, "Contents", "MacOS", "Janus"),
                 os.path.join(app, "Contents", "Resources", "node", "bin", "node"))
     say("构建服务（cargo build）和应用（swift build）…")
     # Neither needs the other: they build side by side.
     with concurrent.futures.ThreadPoolExecutor(2) as pool:
         builds = [pool.submit(run, ["cargo", "build", "--locked", "-q"], cwd=os.path.join(ROOT, "backend")),
-                  pool.submit(run, ["swift", "build", "-q"], cwd=os.path.join(ROOT, "frontend"))]
+                  pool.submit(run, ["swift", "build", "-q"], cwd=os.path.join(ROOT, "frontend", "macos"))]
         for b in builds:
             b.result()
-    app_bin = subprocess.run(["swift", "build", "--show-bin-path"], cwd=os.path.join(ROOT, "frontend"),
+    app_bin = subprocess.run(["swift", "build", "--show-bin-path"], cwd=os.path.join(ROOT, "frontend", "macos"),
                              capture_output=True, text=True, check=True).stdout.strip()
     return os.path.join(ROOT, "backend", "target", "debug", "janus"), os.path.join(app_bin, "Janus"), real_node()
 

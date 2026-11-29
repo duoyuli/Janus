@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Creates the self-signed code-signing certificate Janus releases are signed with, once.
 #
-#   frontend/scripts/make-signing-cert.sh [output dir, default ~/.config/janus/signing]
+#   frontend/macos/scripts/make-signing-cert.sh [output dir, default ~/.config/janus/signing]
 #
 # Every release signed with the same certificate is the same app to macOS: permissions granted
 # to Janus survive updates, and the in-app updater accepts only updates signed with it. It is

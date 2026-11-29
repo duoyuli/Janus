@@ -55,7 +55,7 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
         if: steps.claim.outputs.work == 'true' && runner.environment == 'github-hosted'
       # Node.js for building the web client the server embeds (package.sh runs `npm ci` from
-      # web/package-lock.json, without install scripts); the local runner uses the machine's own.
+      # frontend/web/package-lock.json, without install scripts); the local runner uses the machine's own.
       - uses: actions/setup-node@v7
         if: steps.claim.outputs.work == 'true' && runner.environment == 'github-hosted'
         with:
@@ -76,7 +76,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: .github/scripts/release-channel.sh "${GITHUB_REF_NAME}" "${GITHUB_SHA}"
 
-      # The self-signed certificate (frontend/scripts/make-signing-cert.sh) gives every release the
+      # The self-signed certificate (frontend/macos/scripts/make-signing-cert.sh) gives every release the
       # same identity; without the secrets the app is signed ad hoc.
       - name: Signing certificate
         if: steps.claim.outputs.work == 'true'
@@ -105,7 +105,7 @@ jobs:
 
       - name: Package
         if: steps.claim.outputs.work == 'true'
-        run: frontend/scripts/package.sh --version "${{ steps.v.outputs.version }}"
+        run: frontend/macos/scripts/package.sh --version "${{ steps.v.outputs.version }}"
 
       - name: Check the app
         if: steps.claim.outputs.work == 'true'

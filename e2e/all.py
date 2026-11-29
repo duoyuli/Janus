@@ -5,7 +5,7 @@
 Five steps share nothing but the machine, so they run at once instead of one after another: the
 static checks and the orchestrator's tests (one cargo step: they share a build directory), the
 app's tests, the product end-to-end test, the data upgrade test and the web client's checks and
-end-to-end test. The web client is built first, alone: every cargo build embeds web/dist, which
+end-to-end test. The web client is built first, alone: every cargo build embeds frontend/web/dist, which
 must not change under one. Each writes its own log in a
 temporary directory; this prints each step as it ends, with its time, the end of the log of any
 that failed, and the product test's summary. Arguments go to the product test.

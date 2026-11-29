@@ -3,7 +3,7 @@
 # serves, inside) and Janus-<version>.dmg into dist/. Used by `just app` / `just dmg` and by the
 # release workflow.
 #
-#   frontend/scripts/package.sh [--version 2026.11.01] [--no-dmg]
+#   frontend/macos/scripts/package.sh [--version 2026.11.01] [--no-dmg]
 #
 # Janus.app is for Apple silicon only and is built on an Apple silicon Mac. Node.js (NODE_VERSION,
 # an official nodejs.org build checked against its SHASUMS256.txt) goes into
@@ -19,7 +19,7 @@
 # @project-doc docs/operations/20261031-deployment.md#macos_app
 set -euo pipefail
 
-root="$(cd "$(dirname "$0")/../.." && pwd)"
+root="$(cd "$(dirname "$0")/../../.." && pwd)"
 # Node.js for the ACP adapters: an LTS release of at least 22.19 (the minimum Janus accepts).
 NODE_VERSION="${NODE_VERSION:-24.22.0}"
 version=""
@@ -44,22 +44,22 @@ work="$out/work"
 rm -rf "$work" "$out/Janus.app"
 mkdir -p "$work"
 
-# The server embeds the web client (web/dist), so it is built first. `just e2e` builds it once
+# The server embeds the web client (frontend/web/dist), so it is built first. `just e2e` builds it once
 # before its steps and sets JANUS_WEB_BUILT, so a packaged test does not rebuild it under the others.
 if [ -z "${JANUS_WEB_BUILT:-}" ]; then
   echo "==> Janus Web"
-  (cd "$root/web" && npm ci --ignore-scripts --no-audit --no-fund && npm run build) >"$work/web.log" 2>&1 \
+  (cd "$root/frontend/web" && npm ci --ignore-scripts --no-audit --no-fund && npm run build) >"$work/web.log" 2>&1 \
     || { echo "==> Janus Web failed to build:" >&2; cat "$work/web.log" >&2; exit 1; }
   tail -n 1 "$work/web.log"
 fi
-[ -f "$root/web/dist/index.html" ] || { echo "web/dist 不存在：先运行 just web" >&2; exit 1; }
+[ -f "$root/frontend/web/dist/index.html" ] || { echo "frontend/web/dist 不存在：先运行 just web" >&2; exit 1; }
 
 # The server and the app do not depend on each other: build them side by side, each into its own
 # log, shown when it fails (and its last line when it does not).
 echo "==> Janus server (Rust) and Janus app (SwiftUI)"
 (cd "$root/backend" && JANUS_VERSION="$version" cargo build --release --locked) >"$work/server.log" 2>&1 &
 server=$!
-(cd "$root/frontend" && swift build -c release) >"$work/app.log" 2>&1 &
+(cd "$root/frontend/macos" && swift build -c release) >"$work/app.log" 2>&1 &
 app=$!
 failed=0
 for part in server app; do
@@ -74,7 +74,7 @@ for part in server app; do
 done
 [ "$failed" = 0 ] || exit 1
 cp "$root/backend/target/release/janus" "$work/janus-server"
-bin_dir="$(cd "$root/frontend" && swift build -c release --show-bin-path)"
+bin_dir="$(cd "$root/frontend/macos" && swift build -c release --show-bin-path)"
 
 echo "==> Node.js $NODE_VERSION"
 cache="$out/cache"
@@ -103,7 +103,7 @@ ln -s ../lib/node_modules/npm/bin/npx-cli.js "$node_dir/bin/npx"
 PATH="$node_dir/bin:/usr/bin:/bin" "$node_dir/bin/npm" --version
 
 echo "==> Icon"
-swift "$root/frontend/scripts/make-icon.swift" "$work/AppIcon.iconset"
+swift "$root/frontend/macos/scripts/make-icon.swift" "$work/AppIcon.iconset"
 iconutil -c icns -o "$work/AppIcon.icns" "$work/AppIcon.iconset"
 
 # What the bundled Node.js is, file by file: an update downloads Node.js only when this changes.
@@ -118,9 +118,9 @@ mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
 cp "$bin_dir/Janus" "$app/Contents/MacOS/Janus"
 cp "$work/janus-server" "$app/Contents/MacOS/janus-server"
 cp "$work/AppIcon.icns" "$app/Contents/Resources/AppIcon.icns"
-cp -R "$root/frontend/Sources/Janus/"*.lproj "$app/Contents/Resources/"
+cp -R "$root/frontend/macos/Sources/Janus/"*.lproj "$app/Contents/Resources/"
 cp -R "$node_dir" "$app/Contents/Resources/node"
-sed -e "s/__VERSION__/$version/" -e "s/__BUILD__/$build/" -e "s#__UPDATE_REPO__#$update_repo#" "$root/frontend/Info.plist" >"$app/Contents/Info.plist"
+sed -e "s/__VERSION__/$version/" -e "s/__BUILD__/$build/" -e "s#__UPDATE_REPO__#$update_repo#" "$root/frontend/macos/Info.plist" >"$app/Contents/Info.plist"
 printf 'APPL????' >"$app/Contents/PkgInfo"
 printf '{"version":"%s","node":"%s"}\n' "$version" "$node_hash" >"$app/Contents/Resources/update-parts.json"
 # Signatures, inner code first.

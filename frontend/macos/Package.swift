@@ -1,7 +1,7 @@
 // swift-tools-version:5.9
 // Janus for macOS: the workbench. It runs the Rust orchestrator (`janus`) it ships with, talks to
 // it over its HTTP API, and renders every view in SwiftUI.
-// Build and package with `just app` / `just dmg` (frontend/scripts/package.sh).
+// Build and package with `just app` / `just dmg` (frontend/macos/scripts/package.sh).
 import PackageDescription
 
 let package = Package(

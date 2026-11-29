@@ -5,7 +5,7 @@
 Builds the web client (`just web`) and the server that embeds it (cargo build),
 starts the server on a scratch Janus home at a free port of 127.0.0.1 with the stand-in agents,
 makes runs that wait on the person (questions with and without quick answers, a permission, a
-form, a delivery), then runs the Playwright tests in web/e2e against it: Chrome is paired with a
+form, a delivery), then runs the Playwright tests in frontend/web/e2e against it: Chrome is paired with a
 code taken as the Mac app takes it, then each page's drawn state (`window.__janus.state()`) is
 compared item by item with what the service returns, every page is pictured at phone and desktop
 width, and what the tests type and click reaches the service. Playwright drives the Chrome installed
@@ -29,7 +29,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from lib import ADDR, ROOT, Failure, Registry, Server, real_node, run, say, stand_in_adapters, wait  # noqa: E402
 import scenarios  # noqa: E402
 
-WEB = os.path.join(ROOT, "web")
+WEB = os.path.join(ROOT, "frontend", "web")
 
 
 def build(built):
@@ -88,7 +88,7 @@ def prepare(ctx):
 def main():
     p = argparse.ArgumentParser()
     p.add_argument("--keep", action="store_true", help="keep the scratch home")
-    p.add_argument("--built", action="store_true", help="web/dist is already built (just e2e builds it first)")
+    p.add_argument("--built", action="store_true", help="frontend/web/dist is already built (just e2e builds it first)")
     p.add_argument("playwright", nargs="*", help="arguments for playwright test (after --)")
     a = p.parse_args()
     server_bin = build(a.built)

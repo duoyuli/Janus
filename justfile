@@ -54,23 +54,23 @@ lint:
 # @project-doc docs/operations/20261031-deployment.md#macos_app
 # 从源码运行 macOS 原生应用（连接已在运行的 Janus，否则启动 JANUS_HOME/bin/janus）
 mac:
-    cd frontend && swift run Janus
+    cd frontend/macos && swift run Janus
 
 # @project-doc docs/architecture/20261126-web.md#build
-# 构建 Web 版到 web/dist：按 package-lock.json 安装依赖（不执行安装脚本），类型检查后打包；之后构建的 Janus 服务把它嵌进去
+# 构建 Web 版到 frontend/web/dist：按 package-lock.json 安装依赖（不执行安装脚本），类型检查后打包；之后构建的 Janus 服务把它嵌进去
 web:
     #!/usr/bin/env bash
     set -euo pipefail
     command -v npm >/dev/null || { echo "找不到 npm：Web 版的构建需要 Node.js 22.18 以上"; exit 1; }
-    cd web && npm ci --ignore-scripts --no-audit --no-fund && npm run build
+    cd frontend/web && npm ci --ignore-scripts --no-audit --no-fund && npm run build
 
 # Web 版的开发服务器：改了代码就刷新，/api 转给 JANUS_ADDR（默认 127.0.0.1:7878）上的 Janus 服务
 web-dev:
-    cd web && npm run dev
+    cd frontend/web && npm run dev
 
 # Web 版的类型检查和单元测试（不需要服务和浏览器）
 test-web:
-    cd web && { [ -d node_modules ] || npm ci --ignore-scripts --no-audit --no-fund; } && npm run check && npm test
+    cd frontend/web && { [ -d node_modules ] || npm ci --ignore-scripts --no-audit --no-fund; } && npm run check && npm test
 
 # Web 版的端到端测试：在嵌着 Web 版的真实服务上，用本机的 Chrome 按桌面和手机宽度核对每个页面（--keep 留下临时目录）
 e2e-web *args:
@@ -79,15 +79,15 @@ e2e-web *args:
 # macOS 应用的测试（Swift Testing）
 # 只装了命令行工具、没有 Xcode 时，Swift Testing 的宏插件要显式加载：参数由 swift-test-flags.sh 给出，CI 也用它
 test-mac:
-    cd frontend && swift test $(scripts/swift-test-flags.sh)
+    cd frontend/macos && swift test $(scripts/swift-test-flags.sh)
 
 # 构建 dist/Janus.app（原生界面 + 内置服务和 Node.js，不打 DMG）
 app:
-    frontend/scripts/package.sh --no-dmg
+    frontend/macos/scripts/package.sh --no-dmg
 
 # 构建 dist/Janus.app 和 dist/Janus-<版本>.dmg（Apple 芯片，内置 Janus 服务和 Node.js）；正式发布由 CI 构建
 dmg:
-    frontend/scripts/package.sh
+    frontend/macos/scripts/package.sh
 
 # @project-doc docs/operations/20261031-deployment.md#install
 # 构建 release 二进制并安装到 JANUS_HOME/bin/janus（升级 Janus 也用它，之后 just restart）

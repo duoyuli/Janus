@@ -1460,7 +1460,7 @@
 "配对于 %@ · 最近使用 %@" = "Paired %@ · last used %@";
 "取消配对" = "Unpair";
 
-/* The web client (web/src), which shares this table with the app */
+/* The web client (frontend/web/src), which shares this table with the app */
 "侧栏" = "Sidebar";
 "返回" = "Back";
 "Janus 服务 %@" = "Janus service %@";

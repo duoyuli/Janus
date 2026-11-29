@@ -49,7 +49,7 @@ jobs:
         working-directory: backend
         run: cargo test --locked
 
-  # The web client (web/): its packages exactly as package-lock.json names them, without their
+  # The web client (frontend/web/): its packages exactly as package-lock.json names them, without their
   # install scripts; type checks, unit tests and the build the service embeds. Its end-to-end test
   # needs Chrome and the service and runs in `just e2e` (docs/operations/20261031-testing.md#web_e2e).
   web:
@@ -61,18 +61,18 @@ jobs:
         with:
           node-version: 24
           cache: npm
-          cache-dependency-path: web/package-lock.json
+          cache-dependency-path: frontend/web/package-lock.json
       - name: Install
-        working-directory: web
+        working-directory: frontend/web
         run: npm ci --ignore-scripts --no-audit --no-fund
       - name: Check
-        working-directory: web
+        working-directory: frontend/web
         run: npm run check
       - name: Test
-        working-directory: web
+        working-directory: frontend/web
         run: npm test
       - name: Build
-        working-directory: web
+        working-directory: frontend/web
         run: npx vite build
 
   # Two legs of one job: GitHub's Mac, and the maintainer's own Mac when GitHub has none for five
@@ -104,11 +104,11 @@ jobs:
       # (the local runner); on GitHub's machine, which has Xcode, there are none.
       - name: Build
         if: steps.claim.outputs.work == 'true'
-        working-directory: frontend
+        working-directory: frontend/macos
         run: swift build --build-tests $(scripts/swift-test-flags.sh)
       - name: Test
         if: steps.claim.outputs.work == 'true'
-        working-directory: frontend
+        working-directory: frontend/macos
         run: swift test --skip-build $(scripts/swift-test-flags.sh)
 
   # The one answer to "did CI pass for this commit": the orchestrator's checks, and the app's tests

@@ -90,9 +90,9 @@
 | `backups/` | 确认新版本正常后可以 | 退回旧版本或升级出问题时用，见[升级](#upgrade) |
 | `bin/`、`config.toml` | | 程序和配置，配置项见[配置](../interfaces/20261031-configuration.md#settings) |
 
-代码中的路径全部来自后端 `backend/src/layout.rs` 的 `Layout`（`App.cfg.layout`），应用中来自 `JanusHome`（`frontend/Sources/Janus/Core/JanusHome.swift`），两处的名字一致。删除 Run、对话、Agent 或资源时，删除的是 `Layout` 列出的属于它的全部路径（`RunDirs`、`agent_paths`、`item_paths`），删除 Run 时还删掉 Agent 自己存下的会话记录，见[删除](../interfaces/20261031-http_api.md#run_delete)。
+代码中的路径全部来自后端 `backend/src/layout.rs` 的 `Layout`（`App.cfg.layout`），应用中来自 `JanusHome`（`frontend/macos/Sources/Janus/Core/JanusHome.swift`），两处的名字一致。删除 Run、对话、Agent 或资源时，删除的是 `Layout` 列出的属于它的全部路径（`RunDirs`、`agent_paths`、`item_paths`），删除 Run 时还删掉 Agent 自己存下的会话记录，见[删除](../interfaces/20261031-http_api.md#run_delete)。
 
-仓库中的 `backend/target/`、`frontend/.build/` 和 `dist/` 是构建输出，都在 `.gitignore` 中，运行时不会写入仓库。删除仓库不影响任何数据。
+仓库中的 `backend/target/`、`frontend/macos/.build/` 和 `dist/` 是构建输出，都在 `.gitignore` 中，运行时不会写入仓库。删除仓库不影响任何数据。
 
 <a id="new_files"></a>
 ## 新增文件放在哪里
@@ -143,7 +143,7 @@
 | `just dmg` | 构建 `dist/Janus.app` 和 `dist/Janus-<版本>.dmg` |
 | `just test-mac` | 运行应用的测试，需要 Xcode 或命令行工具 |
 
-`frontend/scripts/package.sh` 只在 Apple 芯片的 Mac 上运行，依次：同时构建 release 服务和应用（各自的输出写进 `dist/work/server.log`、`app.log`，失败时打印出来）、下载 Node.js（`NODE_VERSION`，默认 24.22.0，按 nodejs.org 的 SHASUMS256.txt 校验，缓存在 `dist/cache/`）、生成图标、组装 `Janus.app`、ad-hoc 签名、用 `hdiutil` 打成带「应用程序」快捷方式的 DMG。发布由 CI 完成，见 [CI 与发布](20261101-ci_release.md)。
+`frontend/macos/scripts/package.sh` 只在 Apple 芯片的 Mac 上运行，依次：同时构建 release 服务和应用（各自的输出写进 `dist/work/server.log`、`app.log`，失败时打印出来）、下载 Node.js（`NODE_VERSION`，默认 24.22.0，按 nodejs.org 的 SHASUMS256.txt 校验，缓存在 `dist/cache/`）、生成图标、组装 `Janus.app`、ad-hoc 签名、用 `hdiutil` 打成带「应用程序」快捷方式的 DMG。发布由 CI 完成，见 [CI 与发布](20261101-ci_release.md)。
 
 `Janus.app` 的内容：
 
@@ -151,7 +151,7 @@
 | --- | --- |
 | `Contents/MacOS/Janus` | 应用 |
 | `Contents/MacOS/janus-server` | Janus 服务（release 构建的 `janus`） |
-| `Contents/Resources/{en,zh-Hans}.lproj/` | 打包脚本从 `frontend/Sources/Janus/` 原样复制语言目录，保留语言标识的大小写，供 macOS 选择应用语言和本地化权限用途说明 |
+| `Contents/Resources/{en,zh-Hans}.lproj/` | 打包脚本从 `frontend/macos/Sources/Janus/` 原样复制语言目录，保留语言标识的大小写，供 macOS 选择应用语言和本地化权限用途说明 |
 | `Contents/Resources/node/` | Node.js 的 `node`、`npm`、`npx`，供 ACP 适配器运行和安装 |
 
 <a id="prerequisites"></a>

@@ -65,7 +65,7 @@ struct MenuBarLabel: View {
 }
 
 /// Janus's gate as a menu bar template image: an arch with a seam and two eyes, the same mark as
-/// the app icon (frontend/scripts/make-icon.swift).
+/// the app icon (frontend/macos/scripts/make-icon.swift).
 enum MenuBarMark {
     static let image: NSImage = {
         let side: CGFloat = 18
