@@ -4,6 +4,14 @@ Janus 的版本按日期命名，新版本写在最上面，每节列出这一�
 
 Janus versions are named by date, newest first. Each section lists the changes of that version: what people can see, and bug fixes, performance and stability improvements (internal ones included), in Chinese and then in English. Write the section for a version in `CHANGELOG.md` before releasing it: the `Release` workflow uses that section as the GitHub Release notes and fails when there is no `## <version>` section. A release candidate (RC) gets a section too, titled with its version (`## 2026.11.27-rc.1`); when its changes ship in a stable version, merge those RC sections into the stable one. See [CI and releases](docs/operations/20261101-ci_release.md#release) for the format and the release steps.
 
+## 2026.11.29.4
+
+- 修复：任务页右栏的「文件」把 Agent 读过的 Markdown 文件都列了出来。现在只列这个任务改出来的东西：交付物、改动（子任务完成后的 diff、整个任务的 diff）、子任务保存的产物，以及不在 Git 仓库时 Agent 写了、还没交付的文档；在 Git 仓库里不逐个列正在写的文件，子任务做完后看 diff。会话里点到的文件照样能打开。网页的「文档」菜单同样不再列只读过或提到的文档。
+- 内部：服务端区分 Agent 写的文档（工具调用改过或新建的文件，视图 `docs` 的 `source` 为 `written`）和只提到或读过的（`mentioned`），「文件」页的清单由服务端给出（`page.inspector.written`）；后端测试等交付时同时等事件和 Run 状态，修掉 CI 上偶发失败的 `work_after_acceptance_is_delivered_again`。
+
+- Fixed: the 文件 (Files) side panel of a run listed every Markdown file an agent had read. It now lists only what the run produced: deliverables, changes (each finished subtask's diff and the whole run's), artifacts saved for subtasks, and, outside Git, documents the agents wrote that are not delivered yet; in a Git repository files are not listed one by one while they are written, the diffs show them once a subtask is done. Files named in the conversation still open from there. The web client's 文档 menu likewise no longer lists documents only read or mentioned.
+- Internal: the server tells documents the agents wrote (files a tool call edited or created, `source` `written` in the view's `docs`) from those only mentioned or read (`mentioned`), and gives the Files page its list (`page.inspector.written`); backend tests wait for both a delivery's event and the run's status, fixing the intermittent CI failure of `work_after_acceptance_is_delivered_again`.
+
 ## 2026.11.29.3
 
 - 默认的质量工程师从张瑞敏改名雷军，头像换成按公开照片绘制的雷军卡通画像，职责和指令不变。升级后，名字还是「张瑞敏」的默认角色跟着换；自己改过名字的保留。
