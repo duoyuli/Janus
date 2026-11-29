@@ -4,6 +4,14 @@ Janus 的版本按日期命名，新版本写在最上面，每节列出这一�
 
 Janus versions are named by date, newest first. Each section lists the changes of that version: what people can see, and bug fixes, performance and stability improvements (internal ones included), in Chinese and then in English. Write the section for a version in `CHANGELOG.md` before releasing it: the `Release` workflow uses that section as the GitHub Release notes and fails when there is no `## <version>` section. A release candidate (RC) gets a section too, titled with its version (`## 2026.11.27-rc.1`); when its changes ship in a stable version, merge those RC sections into the stable one. See [CI and releases](docs/operations/20261101-ci_release.md#release) for the format and the release steps.
 
+## 2026.11.29.5
+
+- 修复：数字员工编辑器里 Codex 的「Collaboration mode」只有一个 Default 选项，看起来关不掉。Janus 不让 Agent 进入 Plan 模式，去掉 Plan 后这一项已经没有可选的，现在编辑器和会话卡片一样不再显示只剩一个选项的设置；会话以 Plan 开始时仍会切回 Default。
+- 内部：端到端测试的替身 Agent 也像 Codex 一样声明带 Plan 的 Collaboration mode，设置场景核对编辑器不显示它。
+
+- Fixed: Codex's Collaboration mode in the digital employee editor offered only Default and looked impossible to turn off. Janus never lets an agent into Plan mode, so once Plan is taken out there is nothing to choose; the editor now leaves out settings with a single option, as the session card already did, and a session that starts in Plan still moves to Default.
+- Internal: the end-to-end stand-in agent declares a Codex-like Collaboration mode with Plan, and the setup scenario checks the editor leaves it out.
+
 ## 2026.11.29.4
 
 - 修复：任务页右栏的「文件」把 Agent 读过的 Markdown 文件都列了出来。现在只列这个任务改出来的东西：交付物、改动（子任务完成后的 diff、整个任务的 diff）、子任务保存的产物，以及不在 Git 仓库时 Agent 写了、还没交付的文档；在 Git 仓库里不逐个列正在写的文件，子任务做完后看 diff。会话里点到的文件照样能打开。网页的「文档」菜单同样不再列只读过或提到的文档。
