@@ -4,6 +4,28 @@ Janus 的版本按日期命名，新版本写在最上面，每节列出这一�
 
 Janus versions are named by date, newest first. Each section lists the changes of that version: what people can see, and bug fixes, performance and stability improvements (internal ones included), in Chinese and then in English. Write the section for a version in `CHANGELOG.md` before releasing it: the `Release` workflow uses that section as the GitHub Release notes and fails when there is no `## <version>` section. A release candidate (RC) gets a section too, titled with its version (`## 2026.11.27-rc.1`); when its changes ship in a stable version, merge those RC sections into the stable one. See [CI and releases](docs/operations/20261101-ci_release.md#release) for the format and the release steps.
 
+## 2026.11.27.4-rc.5
+
+- Mac 应用全面打磨，每一页用同一套骨架：
+  - 返回与前进：⌘[ / ⌘] 和窗口左上角的箭头。从收件箱点进一个任务，⌘[ 就回到收件箱；在任务里先从工作记录、子任务页回到群聊，再回到来的页面。窗口标题写着当前页面的名字。
+  - 所有编辑表单（工作区、共享资料、值班、团队记忆、数字员工、Agent、Skill、MCP 服务器）一个样子：标题和一句说明，删除在左下角、红字，有没保存的修改时「取消」和 Esc 先问一句。
+  - 「更多操作」菜单都是灰色的「…」，删除放在最后；弹出面板统一了边距和宽度。
+  - 页面标题、段落标题和分组标签各只有一种写法；待处理的件数都用橙色数字，总数用灰色数字。设置面板不再重复侧栏的名字，开关和选项都靠右对齐，外观、发送键和更新渠道用同一种选项条。
+  - 设置面板标题旁有关闭按钮，侧栏选中的样子和主窗口一致；工作区设置的名称框补上了标签；数字员工的头像颜色和图片在同一个面板里换。
+  - 展开、收起、设置面板出现、收件箱里处理掉一项时有一个很短的过渡；系统开了「减弱动态效果」时不动。
+  - 任务页右栏的「子任务 / 文件」切换按内容宽度显示。
+- 修复：英文界面里，Janus 自己写的会话状态是中文，例如交付后的「目标已完成，可以继续对话或设置新的目标」、切换会话模式的提示、值班没能开工的提示。现在按界面语言显示，Agent 自己写的状态照原文。
+
+- Mac app polish, every page on one skeleton:
+  - Back and forward: ⌘[ / ⌘] and the arrows at the window's top left. A run opened from the inbox goes back to the inbox with ⌘[; inside a run it first steps from a work log or a subtask's page back to the group, then to the page you came from. The window's title names the page.
+  - Every editor (workspace, shared context, Loop, team memory note, digital employee, agent, skill, MCP server) looks the same: a title and one line, delete at the bottom left in red, and Cancel or Esc asks first when there are unsaved edits.
+  - "More" menus are a grey "…" with delete last; popovers share one inset and width.
+  - Page titles, section titles and group labels each have one style; pending counts are amber, totals grey. Settings panes no longer repeat the sidebar's name, switches and choices line up on the right, and appearance, send key and update channel share one choice bar.
+  - The settings panel has a close button beside its title and the main window's selection style; workspace settings label the name field; a digital employee's color and picture change in one popover.
+  - Folding, the settings panel and dealing with an inbox entry move briefly; nothing moves with Reduce Motion on.
+  - The run's side panel switch (Subtasks / Files) takes the width of its labels.
+- Fixed: in the English interface, what Janus writes of a session showed in Chinese, such as "Goal done" after a delivery, a switched session mode, or a Loop that could not start. It now follows the interface language; an agent's own status keeps its words.
+
 ## 2026.11.27.4-rc.4
 
 - 大任务的页面更快（按一个 1.3 万事件的真实任务量过）：
