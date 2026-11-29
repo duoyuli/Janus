@@ -378,7 +378,11 @@ impl App {
         // @project-doc docs/domains/20261031-goal_mode.md#lead_brief
         let (notes, note_ids) = self.peek_notes(run, "lead");
         let resume = if resumed { resume_brief(&board, &broke, &events, run.lang) } else { String::new() };
-        let brief = format!("{}{resume}{}{notes}", goal_brief(run), self.memory_section(run, MemoryAccess::Write));
+        let brief = format!(
+            "{}{resume}{}{notes}",
+            goal_brief(run, &self.run_merge_target(run)),
+            self.memory_section(run, MemoryAccess::Write)
+        );
         let system = system_layer(&[&brief, &standing]);
         let old_session = if resumed { last_lead_session(&events) } else { None };
         let old = old_session.as_deref().map(|sid| {
@@ -555,11 +559,11 @@ impl App {
 /// What the lead knows about its team and how to work with it. Everything it learns about
 /// the collaborators comes from here (and `janus.board`, which repeats it).
 // @project-doc docs/domains/20261031-goal_mode.md#lead_brief
-pub(super) fn goal_brief(run: &Run) -> String {
+pub(super) fn goal_brief(run: &Run, target: &str) -> String {
     let lang = run.lang;
     let cwd = run.cwd.display();
     let team = team_lines(run);
-    let (workdir, commit) = (workdir_brief(run), commit_rule(run));
+    let (workdir, commit) = (workdir_brief(run, target), commit_rule(run, target));
     let (heading, headline, decisions) =
         (BRIEF_HEADING.in_(lang), HEADLINE_HEADING.in_(lang), DECISIONS_HEADING.in_(lang));
     let brief = brief_section(&run.brief, Wins::Goal, lang);

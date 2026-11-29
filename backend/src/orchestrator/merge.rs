@@ -107,7 +107,22 @@ impl App {
             format!("结果改合并回分支 {branch}")
         };
         self.note(run_id, ev(EventKind::RunMergeTarget, "user", text).data(json!({ "branch": branch })))?;
+        // The lead's brief says where the result goes and where to push: an open session hears
+        // of the change now, a new one has it in its brief.
+        if let Some(run) = self.run(run_id) {
+            let m = self.post_message(&run, "janus", "lead", "", &merge_target_note(&w, branch, run.lang), &[]);
+            if let Err(err) = self.send_steer(&run, "lead", "", Steer::Message(m)) {
+                crate::config::log(format!(
+                    "janus: run {run_id}: could not tell the lead the new merge target: {err:#}"
+                ));
+            }
+        }
         Ok(())
+    }
+
+    /// `merge_target` of a live run; empty for one outside a worktree.
+    pub(super) fn run_merge_target(&self, run: &Run) -> String {
+        run.worktree.as_ref().map(|w| self.merge_target(&run.id, w)).unwrap_or_default()
     }
 
     /// Bring the result of the run in worktree `w` back to its merge target, committing what is

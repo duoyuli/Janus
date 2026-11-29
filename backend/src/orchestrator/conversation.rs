@@ -55,7 +55,7 @@ impl App {
         let guide = match run.kind {
             RunKind::Goal => format!(
                 "{}{}{}",
-                goal_brief(run),
+                goal_brief(run, &self.run_merge_target(run)),
                 conversation_brief(run, &events),
                 self.memory_section(run, MemoryAccess::Write)
             ),

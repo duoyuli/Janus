@@ -125,31 +125,50 @@ fn last_failure(err: &str, lang: Lang) -> String {
     )
 }
 
-/// The branch the run's result goes back to: the one the user was on, or, from a detached `HEAD`,
-/// the run's own new branch.
-fn result_branch(run: &Run, w: &WorktreeOf) -> String {
-    w.branch.clone().unwrap_or_else(|| crate::worktrees::own_branch(&run.id))
+/// Where the run's result goes (`target`, `App::merge_target`), for the lead: the user's branch,
+/// or the run's own new one.
+fn result_home(w: &WorktreeOf, target: &str, lang: Lang) -> String {
+    match (w.branch.as_deref() == Some(target), lang) {
+        (true, Lang::Zh) => format!("用户的 {target} 分支"),
+        (true, Lang::En) => format!("the user's branch {target}"),
+        (false, Lang::Zh) => format!("新分支 {target}"),
+        (false, Lang::En) => format!("the new branch {target}"),
+    }
 }
 
-/// Where the run's result goes back to, for the lead.
-fn result_home(run: &Run, w: &WorktreeOf, lang: Lang) -> String {
-    let b = result_branch(run, w);
-    match (&w.branch, lang) {
-        (Some(_), Lang::Zh) => format!("用户的 {b} 分支"),
-        (Some(_), Lang::En) => format!("the user's branch {b}"),
-        (None, Lang::Zh) => format!("新分支 {b}"),
-        (None, Lang::En) => format!("the new branch {b}"),
+/// How the lead pushes when the user asks: onto the latest of the user's branch, or, for the run's
+/// own new branch (which may not exist yet), straight to it.
+fn push_rule(w: &WorktreeOf, target: &str, lang: Lang) -> String {
+    if w.branch.as_deref() == Some(target) {
+        tr!(
+            lang,
+            "先 git rebase {target}（有冲突就解决并重新检查），再 git push origin HEAD:{target}",
+            "first git rebase {target} (resolving any conflict and checking again), then git push origin HEAD:{target}"
+        )
+    } else {
+        format!("git push origin HEAD:{target}")
     }
+}
+
+/// What the lead is told when the person sends the result somewhere else from the next merge-back
+/// on (`App::set_merge_target`).
+pub(super) fn merge_target_note(w: &WorktreeOf, target: &str, lang: Lang) -> String {
+    let (home, push) = (result_home(w, target, lang), push_rule(w, target, lang));
+    tr!(
+        lang,
+        "[Janus] 用户改了这个任务结果的去向：从下一次交付起，Janus 把结果合并到{home}。用户要求推送时，{push}。",
+        "[Janus] The user changed where this run's result goes: from the next delivery on, Janus merges it into {home}. When the user asks to push, {push}."
+    )
 }
 
 /// What the lead is told about the run's working directory, after its path: a worktree is the
 /// run's own checkout, which delivery brings back to the user's branch.
 // @project-doc docs/domains/20261031-run_lifecycle.md#workspace_model
-pub(super) fn workdir_brief(run: &Run) -> String {
+pub(super) fn workdir_brief(run: &Run, target: &str) -> String {
     let lang = run.lang;
     match &run.worktree {
         Some(w) => {
-            let (repo, home) = (w.repo.display(), result_home(run, w, lang));
+            let (repo, home) = (w.repo.display(), result_home(w, target, lang));
             tr!(
                 lang,
                 "这是为这个任务单独建的 Git worktree，处于 detached HEAD；依赖和构建产物不在这里，运行前按项目的方式准备。交付时 Janus 把结果提交并合并回{home}。不要切换分支，也不要在用户的仓库目录 {repo} 里运行 git。",
@@ -164,20 +183,18 @@ pub(super) fn workdir_brief(run: &Run) -> String {
 /// When the lead commits, pushes, deploys or releases: only as far as the user asked. In a
 /// worktree, a commit or merge the user asks for is what delivery does, and a push goes out from
 /// the latest branch.
-pub(super) fn commit_rule(run: &Run) -> String {
+pub(super) fn commit_rule(run: &Run, target: &str) -> String {
     let lang = run.lang;
     let rule = lang.pick(
         "只有用户要求时（在目标里、回答里或之后的消息里）才 commit、push、部署或发布，并且只做到要求的程度：要求提交不等于要求推送。照做时不再询问；子任务要做其中一件时，写进它的说明。",
         "Commit, push, deploy, or release only when the user asks (in the goal, an answer, or a later message), and only as far as asked: a request to commit is not one to push. Carry it out without asking again; when a subtask is to do one of them, say so in its instructions.",
     );
     let Some(w) = &run.worktree else { return rule.into() };
-    let (home, target) = (result_home(run, w, lang), result_branch(run, w));
+    let (home, push) = (result_home(w, target, lang), push_rule(w, target, lang));
     match lang {
-        Lang::Zh => format!(
-            "{rule}要求提交或合并时，做完并交付即可，交付会把结果合并到{home}；要求推送时，先 git rebase {target}（有冲突就解决并重新检查），再 git push origin HEAD:{target}。"
-        ),
+        Lang::Zh => format!("{rule}要求提交或合并时，做完并交付即可，交付会把结果合并到{home}；要求推送时，{push}。"),
         Lang::En => format!(
-            "{rule} When asked to commit or merge, finish and deliver: delivery merges the result into {home}. When asked to push, first git rebase {target} (resolving any conflict and checking again), then git push origin HEAD:{target}."
+            "{rule} When asked to commit or merge, finish and deliver: delivery merges the result into {home}. When asked to push, {push}."
         ),
     }
 }

@@ -137,8 +137,8 @@ async fn the_persons_files_in_the_way_go_to_the_lead_who_asks_them() {
 }
 
 /// The person chooses where the result goes: the branch the run started on or its own new branch,
-/// nothing else. With the new branch chosen, the delivery puts the result there and leaves their
-/// branch and checkout as they were.
+/// nothing else. The lead hears of it, with where to push now. With the new branch chosen, the
+/// delivery puts the result there and leaves their branch and checkout as they were.
 #[tokio::test(flavor = "multi_thread")]
 async fn the_person_chooses_where_the_result_goes() {
     let h = harness("worktree-target", &[("lead", false), ("m1", true)], json!({ "T1": ["write:notes.md"] }));
@@ -150,6 +150,18 @@ async fn the_person_chooses_where_the_result_goes() {
     h.app.request_action(&run, &choose(&own)).await.ok().unwrap();
     let chosen = events(&h.app, &run).into_iter().rfind(|e| e.kind.as_str() == "run.merge_target").unwrap();
     assert_eq!((chosen.actor.as_str(), chosen.data.unwrap()["branch"].clone()), ("user", json!(own)));
+    // The lead's session is open: it hears where the result goes now and where to push.
+    let told = events(&h.app, &run)
+        .into_iter()
+        .filter(|e| e.kind.as_str() == "user.message" && e.actor == "janus" && e.to.as_deref() == Some("lead"))
+        .filter_map(|e| e.data.and_then(|d| d["text"].as_str().map(str::to_owned)))
+        .collect::<Vec<_>>();
+    assert!(
+        told.len() == 1
+            && told[0].contains(&format!("新分支 {own}"))
+            && told[0].contains(&format!("git push origin HEAD:{own}")),
+        "{told:?}"
+    );
 
     wait_until(&h.app, &run, "T1", |e| task_event(e, "task.succeeded", "T1")).await;
     finish_lead(&h);
