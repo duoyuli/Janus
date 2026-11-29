@@ -1,4 +1,5 @@
-//! The run page as a group chat: what the team said and did, as posts in the order it happened.
+//! The team's updates on the run page: what the team said and did, as posts in the order it
+//! happened, put into the person's conversation with the lead and into each task's topic.
 //! The group is the lead's conversation with the posts everyone should see put in at their place
 //! (`merge`): tasks dispatched, started and handed over, results and verdicts, rework, conflicts,
 //! what got stuck, what waits on the person, and each delivery. Each task's topic holds everything
@@ -73,7 +74,7 @@ pub struct Post {
     /// The other task a conflict is about: its topic shows it too.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub other: Option<String>,
-    /// In the group too, not only in its task's topic.
+    /// In the conversation with the lead too, not only in its task's topic.
     pub group: bool,
     /// What it is, in a few words: 「交了结果」「验证没通过 T2」. Empty for plain words.
     #[serde(skip_serializing_if = "String::is_empty")]
@@ -109,12 +110,12 @@ fn is_zero(n: &usize) -> bool {
     *n == 0
 }
 
-/// The posts besides the group: each task's topic, and what waits on the person.
+/// The posts beside the conversation with the lead: each task's topic, and what waits on the person.
 #[derive(Clone, Debug, Default, Serialize)]
 pub struct Feed {
     /// Everything said about each task, by its id, oldest first.
     pub topics: BTreeMap<String, Vec<Post>>,
-    /// The posts in the group that wait on the person, oldest first: where 「@你」 jumps.
+    /// The posts in the conversation with the lead that wait on the person, oldest first: where 「@你」 jumps.
     pub mentions: Vec<i64>,
 }
 
@@ -605,9 +606,9 @@ fn short(t: &str) -> String {
     super::short(t.trim(), 200)
 }
 
-/// The rows of the lead's conversation with the group's posts put in at their place: before the
+/// The rows of the lead's conversation with the team's posts put in at their place: before the
 /// first row that starts after them. A post stands apart like a turn, and so does the row after it.
-/// The board's pushes into the lead's turn say again what the posts say, so the group leaves them
+/// The board's pushes into the lead's turn say again what the posts say, so the conversation leaves them
 /// out (`pushes`: their seqs).
 pub(super) fn merge(rows: &mut Vec<Row>, posts: &[Post], pushes: &[i64]) {
     if posts.iter().all(|p| !p.group) {
@@ -676,7 +677,7 @@ fn set_gap(r: &mut Row, to: Gap) {
     }
 }
 
-/// The feed beside the group: each task's topic and the posts waiting on the person.
+/// The feed beside the conversation with the lead: each task's topic and the posts waiting on the person.
 pub(super) fn feed(posts: &[Post]) -> Feed {
     let mut topics: BTreeMap<String, Vec<Post>> = BTreeMap::new();
     for p in posts {

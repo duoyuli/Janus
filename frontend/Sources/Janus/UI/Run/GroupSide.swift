@@ -1,7 +1,7 @@
 import SwiftUI
 
-// Beside the group, as a chat's info panel: the tasks and the files; or one task's
-// topic, with what was said about it
+// Beside the conversation: the tasks and the files while the lead's tab is open; a task's topic,
+// with what was said about it, while its tab is open
 // (docs/architecture/20261031-frontend.md#run_group).
 
 struct GroupSidePanel: View {
@@ -176,8 +176,8 @@ struct FileList: View {
     }
 }
 
-/// One task as a topic: what it is, then everything said about it. Its collaborator's session
-/// opens on the left, where the group is.
+/// One task as a topic: what it is, then everything said about it. Its collaborator's work log
+/// opens in the middle, as its tab does.
 struct TopicView: View {
     let run: RunModel
     let st: RunState
@@ -191,11 +191,9 @@ struct TopicView: View {
                     Button { run.side = .tasks } label: { Label(L.text("全部子任务"), systemImage: "chevron.backward").font(.caption) }
                         .buttonStyle(.link)
                     Spacer()
-                    // The collaborator's session opens where the group is, wide enough to follow it
-                    // and step in; the topic stays here beside it.
-                    if focused {
-                        Button(L.text("回到群聊")) { run.focus = nil }.controlSize(.small)
-                    } else {
+                    // The collaborator's work log opens in the middle column, as its tab does, wide
+                    // enough to follow it and step in; the topic stays here beside it.
+                    if !focused {
                         Button(L.text("看工作记录")) { run.focus = taskId }
                             .controlSize(.small)
                             .help(L.text("在左边打开 \(taskId) 的工作记录：看它每一步，插话或接管"))
@@ -235,7 +233,7 @@ struct TopicView: View {
         }
     }
 
-    /// Its work log is open where the group was.
+    /// Its work log is open in the middle.
     private var focused: Bool { run.focus == taskId }
 
     /// What the lead asked for: the brief, the criteria, what the task covers.

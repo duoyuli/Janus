@@ -148,8 +148,8 @@ final class RunModel {
     // Board view state
     /// The goal's panel in the middle of the page, where the person reads it whole and changes it.
     var goalOpen = false
-    /// The task whose collaborator's session fills the group's place, to follow it or step in;
-    /// `nil` shows the group.
+    /// The task whose collaborator's work log is open in the middle (its session tab), to follow it
+    /// or step in; `nil` shows the conversation with the lead.
     var focus: String? {
         didSet { if Self.shown(page: page, focus: oldValue) != shownSession { loadServed() } }
     }
@@ -165,7 +165,7 @@ final class RunModel {
         }
     }
     var resultOpen = false
-    /// The usage ledger's detail opens beside the group's header on request (W1 F3); it lasts for
+    /// The usage ledger's detail opens beside the run's header on request (W1 F3); it lasts for
     /// this opening of the run.
     var usageOpen = false
     /// Each acceptance row's own switch; a task without an entry uses its default.
@@ -177,9 +177,9 @@ final class RunModel {
     /// Turns and groups of calls the person opened or folded in each conversation (by session,
     /// then row id), for this opening of the run.
     var chatOpen: [SessionTarget: [Int: Bool]] = [:]
-    /// What the group's side panel shows: the team's lists, or one task's topic.
+    /// What the run page's side panel shows: the team's lists, or one task's topic.
     var side = GroupSide.tasks
-    /// A window too narrow for the side panel shows it over the group on request.
+    /// A window too narrow for the side panel shows it over the conversation on request.
     var sideShown = false
     /// Whom the group's composer sends to: the lead, or the task a collaborator works on.
     /// Bumped to bring a row of the group into view: 「@你」 goes through what waits on the person.

@@ -71,7 +71,7 @@ flowchart LR
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/assets/screenshots/delivery-zh-dark.png">
-    <img src="docs/assets/screenshots/delivery-zh-light.png" width="880" alt="Janus 里一个已交付的任务：负责人在群里 @你 验收，交付卡片写着改了什么、每个子任务的验收标准怎样核对，右边列着 4 个已完成的子任务">
+    <img src="docs/assets/screenshots/delivery-zh-light.png" width="880" alt="Janus 里一个已交付的任务：负责人在对话里 @你 验收，交付卡片写着改了什么、每个子任务的验收标准怎样核对，右边列着 4 个已完成的子任务">
   </picture>
 </p>
 <p align="center"><sub>一次交付：结论、验收标准是怎么核对的、需要你看的事（标明是谁提出的），以及改了什么。</sub></p>
@@ -80,15 +80,15 @@ flowchart LR
 
 技术选型和取舍由负责人 Agent 自己定。审批、负责人 Agent 交给你的决定、等验收的交付，都从各个工作区汇总到收件箱。选择题直接在收件箱里回答，没有人在等的可以稍后再看，不想管的可以忽略。
 
-每个任务就是一个群。负责人怎样派活、谁开了工、交了什么、哪里返工、哪里卡住，都按时间出现在群里；组员和负责人之间的来回留在每个子任务的话题里，不在群里刷屏。等你处理的事在群里 @你，就地处理。你随时可以把任何一名协作者的工作记录展开到整个页面，插话或接管，里面能看到它的计划、思考、每一次工具调用和上下文用了多少。
+每个任务的中间是你和负责人的对话。负责人怎样派活、谁开了工、交了什么、哪里返工、哪里卡住，都按时间插在这段对话里；组员和负责人之间的来回留在每个子任务的话题里，不在对话里刷屏。等你处理的事 @你，就地处理。每名协作者的工作记录各占一个标签，点一下就能看它干活、插话或接管，里面能看到它的计划、思考、每一次工具调用和上下文用了多少。
 
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/assets/screenshots/session-zh-dark.png">
-    <img src="docs/assets/screenshots/session-zh-light.png" width="880" alt="Janus 里一个任务，质量工程师的工作记录展开在群的位置：计划完成了三分之二，测试正在运行，下方是插话和接管的按钮；右边是这个子任务的话题，写着负责人派的活和验收标准">
+    <img src="docs/assets/screenshots/session-zh-light.png" width="880" alt="Janus 里一个任务，打开了质量工程师的标签，中间是它的工作记录：计划完成了三分之二，测试正在运行，下方是插话和接管的按钮；右边是这个子任务的话题，写着负责人派的活和验收标准">
   </picture>
 </p>
-<p align="center"><sub>从话题展开一名协作者 Agent 的工作记录：它正在做独立验证，可以插话，也可以接管。</sub></p>
+<p align="center"><sub>点开一名协作者 Agent 的标签看它的工作记录：它正在做独立验证，可以插话，也可以接管。</sub></p>
 
 ### 从任务到值班
 

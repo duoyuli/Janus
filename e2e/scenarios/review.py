@@ -37,24 +37,27 @@ def review(ctx, c):
         kinds = [p["kind"] for p in served]
         c(st["run"]["group"] == served and kinds[:2] == ["dispatch", "start"] and "result" in kinds
           and kinds[-1] == "delivery" and served[-1]["you"],
-          f"应用：群里的消息（派工、开工、交结果、等你验收的交付）和服务端排的一致，按事件顺序插在负责人的对话里（{kinds}）")
+          f"应用：团队动态（派工、开工、交结果、等你验收的交付）和服务端排的一致，按事件顺序插在负责人的对话里（{kinds}）")
         topics = {k: [post(p) for p in v] for k, v in view["feed"]["topics"].items()}
         c(st["run"]["topics"] == topics and [p["kind"] for p in topics["T1"]] == ["start", "result"],
           f"应用：T1 的话题和服务端一致：开工、交结果（{[p['kind'] for p in st['run']['topics'].get('T1', [])]}）")
         c(st["run"]["mentions"] == len(view["feed"]["mentions"]) == 1, "应用：「@你」只有等你验收的这一件")
         side = ctx.app.do(f"open run:{run.id}", "page board", "side topic:T1", "mention", f"shot {run.id}-group")["run"]
         c(side["side"] == 'topic("T1")' and drawn(ctx.app.picture(f"{run.id}-group")),
-          f"应用：点开 T1 的话题、跳到等你处理的消息，群聊页画出来了（{side['side']}，{run.id}-group.png）")
+          f"应用：点开 T1 的话题、跳到等你处理的消息，和负责人的对话画出来了（{side['side']}，{run.id}-group.png）")
+        # The session tabs: T1's tab shows its work log with its topic beside it, the lead's tab the
+        # conversation with the lead and the task list again.
         focus = ctx.app.do("focus T1", f"shot {run.id}-focus")["run"]
         c(focus["focus"] == "T1" and focus["side"] == 'topic("T1")' and drawn(ctx.app.picture(f"{run.id}-focus")),
-          f"应用：展开 T1 的工作记录，它占了群聊的位置，话题在旁边（{focus['focus']}，{focus['side']}，{run.id}-focus.png）")
-        c(ctx.app.do("focus")["run"]["focus"] is None, "应用：回到群聊")
+          f"应用：点 T1 的标签，中间是它的工作记录，话题在旁边（{focus['focus']}，{focus['side']}，{run.id}-focus.png）")
+        back = ctx.app.do("focus")["run"]
+        c(back["focus"] is None and back["side"] == "tasks", f"应用：点负责人的标签，回到和负责人的对话，右栏回到子任务列表（{back['side']}）")
         plain = ctx.api("GET", f"/api/runs/{run.id}/view")
         c(not any(r["kind"] == "post" for r in plain["sessions"]["agent:lead"]["rows"]),
-          "不要群聊布局的客户端（Web）拿到的负责人对话和原来一样，没有群消息")
+          "不要团队动态的客户端（Web）拿到的负责人对话和原来一样，没有插入的团队动态")
         members = [{"id": m["id"], "phase": m["phase"], "line": m["line"], "stats": m.get("stats")} for m in view["members"]]
         c(st["run"]["capsule"] == view["capsule"]["text"] and st["run"]["members"] == members and len(members) == 2,
-          f"应用：群标题的状态和成员栏每个成员的一行与服务端一致（{st['run']['capsule']}，{st['run']['members']}）")
+          f"应用：任务标题的状态和成员栏每个成员的一行与服务端一致（{st['run']['capsule']}，{st['run']['members']}）")
         c(st["run"]["audit"] == view["audit"] and len(view["audit"]) == 5 and all(r["ok"] for r in view["audit"]),
           f"应用：审计页的五条系统规则与服务端一致，都满足（{[r['note'] for r in st['run']['audit']]}）")
         rows = [{"task": t["task"], "metrics": t["metrics"], "markers": t["markers"], "open": t["needsAttention"],

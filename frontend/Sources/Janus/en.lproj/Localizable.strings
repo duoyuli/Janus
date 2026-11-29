@@ -1531,8 +1531,6 @@
 "打开子任务" = "Open subtask";
 "文档：%@" = "Document: %@";
 "还有 %lld 条" = "%lld more";
-"群聊" = "Group Chat";
-"群信息" = "Group Info";
 "收起子任务和文件" = "Hide Subtasks and Files";
 "查看子任务和文件" = "Show Subtasks and Files";
 "完整目标" = "Full Goal";
@@ -1555,11 +1553,9 @@
 "目标" = "Goal";
 "查看完整目标，或者给负责人一个新目标" = "Read the whole goal, or give the lead a new one";
 "用量提醒" = "Usage reminder";
-"回到群聊（⌘[）" = "Back to the group (⌘[)";
 "现在的目标" = "Current goal";
 "发给负责人" = "Send to Lead";
 "最初的目标" = "First goal";
-"回到群聊" = "Back to the Group";
 "看工作记录" = "View Work Log";
 "全部子任务" = "All Subtasks";
 "在左边打开 %@ 的工作记录：看它每一步，插话或接管" = "Open %@'s work log on the left: follow each step, cut in or take over";
@@ -1581,3 +1577,7 @@
 "更换头像…" = "Change Avatar…";
 "移除头像" = "Remove Avatar";
 "名称（可选，默认用目录名）" = "Name (optional, defaults to the folder name)";
+"子任务和文件" = "Subtasks and Files";
+"你和负责人 %@ 的对话：派工、交结果、返工和等你处理的事都在这里" = "Your conversation with the lead, %@: assignments, results, rework and what waits on you are all here";
+"%@ 的工作记录 · %@ %@ · %@" = "%@'s work log · %@ %@ · %@";
+"%@ 的工作记录" = "%@'s Work Log";

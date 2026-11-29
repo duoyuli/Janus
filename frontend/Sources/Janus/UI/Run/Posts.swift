@@ -1,6 +1,6 @@
 import SwiftUI
 
-// One post of the group or of a task's topic, as the server wrote it (`Post`): who says it and
+// One team update in the conversation with the lead or in a task's topic, as the server wrote it (`Post`): who says it and
 // when, then what it is. Janus's own lines about a task starting are one quiet line; what waits on
 // the person is drawn as a mention with its card in place
 // (docs/architecture/20261031-frontend.md#run_group).

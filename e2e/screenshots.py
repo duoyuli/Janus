@@ -3,8 +3,8 @@
 
 Stages demonstration data on a scratch Janus home with the end-to-end test's drivers, in English
 and in Chinese, and pictures four pages of the app in the light and the dark appearance: the
-inbox, a delivered run's group with its tasks beside it, the group while a collaborator works
-with its session open beside it, and a workspace. The scripted agent
+inbox, a delivered run's conversation with the lead with its tasks beside it, a collaborator's work log while it works,
+with its topic beside it, and a workspace. The scripted agent
 says and writes what `content.json` gives it, so the pages show plausible work, not test strings.
 The pictures are converted to sRGB and reduced to 256 colours with ImageMagick.
 
@@ -433,7 +433,7 @@ def stage(lang, server_bin, app_bin, node, raw):
 
         app = App(app_bin, home, addr, raw, os.path.join(logs, "app.log"), settings={"janus.language": t["language"]})
         app.until(lambda s: s.get("connections") is not None, "应用连上服务", timeout=90)
-        # The window keeps the size of its last launch. Wide enough for the group's side panel.
+        # The window keeps the size of its last launch. Wide enough for the run page's side panel.
         app.do("size 1280x800")
 
         def shoot(page, *commands):

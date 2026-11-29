@@ -1,15 +1,15 @@
 import SwiftUI
 
-// The run page as a team's group chat: the goal and who is in it at the top, the lead's
-// conversation with the team's posts in their place in the middle, and beside it the team, the
-// tasks and the files, or one task's topic. No phases: what it says comes from what happened
-// (docs/architecture/20261031-frontend.md#run_group).
+// The run page: the goal and who is in it at the top; in the middle, the person's conversation
+// with the lead, with the team's updates in their place, and a tab for each collaborator's work
+// log; beside it the tasks and the files, or one task's topic. No phases: what it says comes from
+// what happened (docs/architecture/20261031-frontend.md#run_group).
 
-/// The run's 工作台: the group.
+/// The run's 工作台. (Named `GroupView` after its first design as a team's group chat.)
 // @project-doc docs/architecture/20261031-frontend.md#run_group
 struct GroupView: View {
     let run: RunModel
-    /// Narrower than this, the side panel shows over the group on request.
+    /// Narrower than this, the side panel shows over the conversation on request.
     static let wide: CGFloat = 940
     /// The side panel's width: a collaborator's session with its controls fits in it.
     static let side: CGFloat = 400
@@ -22,12 +22,18 @@ struct GroupView: View {
                 VStack(spacing: 0) {
                     GroupHeader(run: run, st: st, wide: wide)
                     Divider()
+                    // One tab per conversation: the person's with the lead first, then each
+                    // collaborator's work log; one click switches, and the side panel follows.
+                    if !st.order.isEmpty {
+                        SessionTabs(run: run, st: st)
+                        Divider()
+                    }
                     if let id = run.focus, st.tasks[id] != nil {
-                        FocusBar(run: run, st: st, taskId: id)
+                        WorkLogBar(run: run, st: st, taskId: id)
                         Divider()
                         ChatCard(run: run, st: st, title: run.who(st.tasks[id]?.agent ?? "").name, info: st.session(.task(id)), target: .task(id), chrome: false)
                     } else {
-                        ChatCard(run: run, st: st, title: L.text("群聊"), info: st.session(.agent("lead")), target: .agent("lead"),
+                        ChatCard(run: run, st: st, title: run.who("lead").name, info: st.session(.agent("lead")), target: .agent("lead"),
                                  chrome: false, jump: run.jump)
                     }
                 }
@@ -75,7 +81,7 @@ struct GroupView: View {
 struct GroupHeader: View {
     let run: RunModel
     let st: RunState
-    /// The side panel is beside the group, not behind a button.
+    /// The side panel is beside the conversation, not behind a button.
     var wide = true
     @AppStorage("janus.chatDensity", store: .janus) private var density = ChatDensity.summary
 
@@ -92,7 +98,7 @@ struct GroupHeader: View {
                 Pill(st.capsule.text, st.capsule.tone)
                 actions
                 if !wide {
-                    Button { run.sideShown.toggle() } label: { Label(L.text("群信息"), systemImage: "sidebar.right") }
+                    Button { run.sideShown.toggle() } label: { Label(L.text("子任务和文件"), systemImage: "sidebar.right") }
                         .labelStyle(.iconOnly).buttonStyle(.borderless)
                         .help(run.sideShown ? L.text("收起子任务和文件") : L.text("查看子任务和文件"))
                 }
@@ -120,7 +126,7 @@ struct GroupHeader: View {
         .background(Color.page)
     }
 
-    /// Who is in the group, each with a dot for what it is doing; a hover says who it is, what it
+    /// Who is in the team, each with a dot for what it is doing; a hover says who it is, what it
     /// is responsible for and what it is at.
     private var faces: some View {
         HStack(spacing: -6) {
@@ -243,9 +249,99 @@ struct GroupHeader: View {
     }
 }
 
-/// Above a collaborator's session in the group's place: whose it is and how the task stands, and
-/// the way back to the group.
-struct FocusBar: View {
+/// The run's conversations as tabs over the middle column: the person's with the lead first,
+/// then each task's collaborator in the order the lead put them on the board, each with who it
+/// is and a dot for how it stands. A click shows that conversation, and the side panel follows:
+/// the lead's shows the tasks and files, a task's shows its topic beside its work log.
+// @project-doc docs/architecture/20261031-frontend.md#run_group
+struct SessionTabs: View {
+    let run: RunModel
+    let st: RunState
+
+    var body: some View {
+        let lead = run.who("lead")
+        let leadPhase = st.members.first { $0.id == "lead" }?.phase.label ?? ("", .gray)
+        // The open tab is always in sight, however many tasks there are.
+        ScrollViewReader { proxy in
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 4) {
+                tab(selected: run.focus == nil, help: L.text("你和负责人 \(lead.name) 的对话：派工、交结果、返工和等你处理的事都在这里")) {
+                    Avatar(initials: lead.initials, color: lead.color, size: 18, role: lead.role)
+                    Text(lead.name).font(.callout.weight(.medium)).lineLimit(1)
+                    Text(L.text("负责人")).font(.caption).foregroundStyle(.secondary)
+                    dot(leadPhase.1)
+                } action: {
+                    run.showSession(nil)
+                }
+                .id(Self.leadTab)
+                Divider().frame(height: 18).padding(.horizontal, 4)
+                ForEach(st.orderedTasks, id: \.id) { t in
+                    let w = run.who(t.agent)
+                    let (label, tone) = t.status.label
+                    tab(selected: run.focus == t.id, help: L.text("\(w.name) 的工作记录 · \(t.id) \(t.title) · \(label)")) {
+                        Avatar(initials: w.initials, color: w.color, size: 18, role: w.role)
+                        TaskTag(id: t.id)
+                        Text(w.name).font(.callout).lineLimit(1)
+                        dot(tone)
+                    } action: {
+                        run.showSession(t.id)
+                    }
+                    .id(t.id)
+                }
+            }
+            .padding(.horizontal, 12).padding(.vertical, 6)
+        }
+        .onAppear { proxy.scrollTo(run.focus ?? Self.leadTab, anchor: .center) }
+        .onChange(of: run.focus) { _, now in withAnimation(Motion.quick) { proxy.scrollTo(now ?? Self.leadTab, anchor: .center) } }
+        }
+        .background(Color.page)
+        .animation(Motion.quick, value: run.focus)
+    }
+
+    /// The lead's tab's place in the strip; tasks' tabs go by their ids, which never start with a space.
+    private static let leadTab = " lead"
+
+    /// A status dot: the tone of how it stands, grey while idle.
+    private func dot(_ tone: Tone) -> some View {
+        Circle().fill(tone == .gray ? Color.secondary.opacity(0.5) : tone.color).frame(width: 7, height: 7).accessibilityHidden(true)
+    }
+
+    /// One tab, selected the way every list in the app is: on a card with a faint shadow.
+    private func tab<Label: View>(selected: Bool, help: String, @ViewBuilder label: () -> Label, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: 6) { label() }
+                .foregroundStyle(selected ? Color.primary : Color.primary.opacity(0.75))
+                .padding(.horizontal, 10).padding(.vertical, 5)
+                .background {
+                    if selected {
+                        RoundedRectangle(cornerRadius: 8).fill(Color.card).shadow(color: .black.opacity(0.08), radius: 1.5, y: 1)
+                    }
+                }
+                .contentShape(RoundedRectangle(cornerRadius: 8))
+        }
+        .buttonStyle(.plain)
+        .hoverable(8)
+        .help(help)
+        .accessibilityAddTraits(selected ? [.isSelected, .isButton] : .isButton)
+    }
+}
+
+extension RunModel {
+    /// What a session tab does: `task`'s work log in the middle with its topic beside it, or (nil)
+    /// the conversation with the lead with the tasks and files beside it.
+    func showSession(_ task: String?) {
+        focus = task
+        if let task {
+            side = .topic(task)
+        } else if case .topic = side {
+            side = .tasks
+        }
+    }
+}
+
+/// Over a collaborator's work log: an edge in its color and whose log it is, so it is never taken
+/// for the conversation with the lead, then how the task stands and the way to its page.
+struct WorkLogBar: View {
     let run: RunModel
     let st: RunState
     let taskId: String
@@ -254,30 +350,26 @@ struct FocusBar: View {
         let t = st.tasks[taskId]
         let w = run.who(t?.agent ?? "")
         HStack(spacing: 10) {
-            Button { run.focus = nil } label: { Label(L.text("群聊"), systemImage: "chevron.backward").font(.callout) }
-                .buttonStyle(.link)
-                .help(L.text("回到群聊（⌘[）"))
-            Divider().frame(height: 16)
+            Avatar(initials: w.initials, color: w.color, size: 18, role: w.role)
+                .memberHover(w)
+            Text(verbatim: L.text("\(w.name) 的工作记录")).font(.callout.weight(.semibold)).lineLimit(1)
             TaskTag(id: taskId)
-            Text(t?.title ?? taskId).font(.callout.weight(.semibold)).lineLimit(1).truncationMode(.tail)
-            HStack(spacing: 10) {
-                Avatar(initials: w.initials, color: w.color, size: 18, role: w.role)
-                Text(w.name).font(.caption).foregroundStyle(.secondary).lineLimit(1)
-            }
-            .padding(.vertical, 3).padding(.trailing, 6)
-            .memberHover(w)
+            Text(t?.title ?? taskId).font(.callout).foregroundStyle(.secondary).lineLimit(1).truncationMode(.tail)
+            Spacer(minLength: 8)
             if let t {
                 let (label, tone) = t.status.label
                 Pill(label, tone)
                 if t.attempts.count > 1 { Pill(L.text("第 \(t.attempts.count) 次")) }
             }
-            Spacer(minLength: 8)
             Button(L.text("子任务详情")) { run.show(.task(taskId)) }
                 .buttonStyle(.link).font(.caption)
                 .help(L.text("验收证据、执行轨迹、产物和运行环境"))
         }
         .padding(.horizontal, 18).padding(.vertical, 8)
         .background(Color.page)
+        .overlay(alignment: .leading) {
+            Rectangle().fill(Color(hex: Avatar.neutral.contains(w.color.lowercased()) ? Avatar.slate : w.color)).frame(width: 3)
+        }
     }
 }
 

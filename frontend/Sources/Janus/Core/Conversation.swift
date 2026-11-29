@@ -56,7 +56,7 @@ enum Conversation {
         /// The agent's text, `reply` when it ended the turn.
         case text(id: Int, events: [Event], reply: Bool, gap: Gap)
         case edits(id: Int, files: [EditedFile], gap: Gap)
-        /// One of the group's posts, in the lead's conversation at its place (`Feed`).
+        /// A team update, in the lead's conversation at its place (`Feed`).
         case post(id: Int, Post, gap: Gap)
 
         var id: Int {

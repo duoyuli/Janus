@@ -6,7 +6,7 @@ import SwiftUI
 /// The card: picture, name, what it is doing now when known, its responsibility and how it runs.
 struct MemberCard: View {
     let who: RunModel.Who
-    /// What it is doing now (the group header's faces know it).
+    /// What it is doing now (the run header's faces know it).
     var now: String?
 
     var body: some View {

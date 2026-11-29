@@ -352,3 +352,64 @@ fn a_steered_message_is_shown_once() {
     let shown: Vec<i64> = turns::shown(&evs, &st, &[]).iter().map(|e| e.seq).collect();
     assert_eq!(shown, [2, 4], "the wake, and the message where it was inserted");
 }
+
+/// The lead's rounds that only waited on the team are one folded line, under the first round's
+/// id, in either level; it opens to every call. A round that says something, a lone wait and the
+/// running round stay as they are.
+#[test]
+fn rounds_that_only_wait_on_the_team_are_one_line() {
+    let mut l = Log::default();
+    let lead = |l: &mut Log, kind: &str, d: Value| l.add(ev(kind).actor("lead").data(d));
+    let prompt = |l: &mut Log| l.add(ev("session.prompt").to("lead").data(json!({ "prompt": "看板有新进展" })));
+    let wait = |l: &mut Log, n: usize| {
+        lead(l, "tool.call", json!({ "callId": format!("w{n}"), "tool": "janus.wait", "status": "completed" }));
+    };
+    l.add(ev("user.message").actor("user").to("lead").data(json!({ "text": "开工" })));
+    lead(&mut l, "agent.message", json!({ "text": "派好了。" }));
+    for n in 0..3 {
+        prompt(&mut l);
+        wait(&mut l, n);
+        lead(&mut l, "tool.call", json!({ "callId": format!("b{n}"), "tool": "janus.board", "status": "completed" }));
+    }
+    prompt(&mut l);
+    lead(&mut l, "agent.message", json!({ "text": "T1 交了，接着等。" }));
+    // A lone wait between two rounds that said something.
+    prompt(&mut l);
+    wait(&mut l, 9);
+    prompt(&mut l);
+    lead(&mut l, "agent.message", json!({ "text": "都交了。" }));
+    // The running round only waits, and is not folded into anything.
+    prompt(&mut l);
+    wait(&mut l, 10);
+
+    for detail in [false, true] {
+        let rows = rows_of(&l, detail, true, "");
+        let heads: Vec<(i64, String, Option<bool>)> = rows
+            .iter()
+            .filter_map(|r| match r {
+                Row::Head { turn, summary, open, .. } => Some((*turn, summary.clone(), *open)),
+                _ => None,
+            })
+            .collect();
+        let waited = heads.iter().find(|h| h.1.starts_with("等组员进展")).expect("one line for the waits");
+        assert_eq!(waited.0, 3, "under the first waiting round's id");
+        assert_eq!(waited.1, "等组员进展 · 3 轮 · 用看板 6 次");
+        assert_eq!(waited.2, Some(false), "folded in both levels");
+        assert_eq!(
+            heads.iter().filter(|h| h.1.starts_with("等组员进展")).count(),
+            1,
+            "a lone wait and the running round are not folded"
+        );
+        let shown = shown_rows(&rows, &HashMap::new());
+        assert!(!shown.iter().any(|r| matches!(r, Row::Activity { turn: 3, .. })), "folded: none of its calls show");
+        let opened = shown_rows(&rows, &HashMap::from([(turns::head_id(3), true)]));
+        let calls: usize = opened
+            .iter()
+            .filter_map(|r| match r {
+                Row::Activity { turn: 3, events, .. } => Some(events.len()),
+                _ => None,
+            })
+            .sum();
+        assert_eq!(calls, 6, "opened: every call of the three rounds");
+    }
+}

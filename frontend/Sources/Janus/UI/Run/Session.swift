@@ -132,7 +132,7 @@ struct ChatCard: View {
     let title: String
     let info: SessionInfo
     let target: SessionTarget
-    /// Drawn as a card with its own header; the group draws it bare, under its own header.
+    /// Drawn as a card with its own header; the run page draws it bare, under its own header.
     var chrome = true
     /// A row to bring into view.
     var jump: RunModel.Jump?

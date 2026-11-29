@@ -330,7 +330,7 @@ pub enum Row {
     /// The files the turn changed.
     #[serde(rename_all = "camelCase")]
     Edits { id: i64, turn: i64, files: Vec<EditedFile>, gap: Gap },
-    /// One of the group's posts in the lead's conversation (`feed::merge`): it stands apart like a
+    /// A team update in the lead's conversation (`feed::merge`): it stands apart like a
     /// turn and never folds.
     #[serde(rename_all = "camelCase")]
     Post { id: i64, post: Box<super::feed::Post>, gap: Gap },
@@ -460,22 +460,99 @@ pub(super) fn rows(evs: &[&Event], o: &Options<'_>) -> Vec<Row> {
     let parts = parts(evs);
     let last_turn = parts.iter().rposition(|p| matches!(p, Part::Turn(_)));
     let mut rows: Vec<Row> = vec![];
+    // Finished turns that only waited on the team, gathered until something else happens.
+    let mut waits: Vec<Turn<'_>> = vec![];
     for (k, p) in parts.into_iter().enumerate() {
-        match p {
-            Part::Section(e, injected) => rows.push(Row::Section {
+        let running = o.busy && Some(k) == last_turn;
+        if let Part::Turn(t) = p {
+            if !running && waits_only(&t) {
+                waits.push(t);
+                continue;
+            }
+            flush_waits(&mut rows, &mut waits, o);
+            turn_rows(&mut rows, t, running, o);
+            continue;
+        }
+        flush_waits(&mut rows, &mut waits, o);
+        if let Part::Section(e, injected) = p {
+            rows.push(Row::Section {
                 id: e.seq,
                 seq: e.seq,
                 injected: injected.iter().map(|x| x.seq).collect(),
                 gap: Gap::Round,
-            }),
-            Part::Turn(t) => {
-                let running = o.busy && Some(k) == last_turn;
-                turn_rows(&mut rows, t, running, o);
-            }
+            });
         }
     }
+    flush_waits(&mut rows, &mut waits, o);
     gaps(&mut rows, evs);
     rows
+}
+
+/// A finished turn that only waited on the team: Janus woke it or it went on by itself (no
+/// message from the person opened it), it only called `janus.wait` and `janus.board`, said nothing
+/// and asked nothing. A lead between dispatching and the results does many of these.
+fn waits_only(t: &Turn<'_>) -> bool {
+    if t.opener.is_some_and(|o| o.kind() != EventKind::SessionPrompt) {
+        return false;
+    }
+    let mut waited = false;
+    for e in &t.items {
+        let quiet = match role(e) {
+            Role::Tool => {
+                waited = true;
+                matches!(text(&data(e)["tool"]).as_str(), "janus.wait" | "janus.board")
+            }
+            Role::Injected => true,
+            Role::Opener => e.kind() == EventKind::SessionPrompt,
+            Role::Work => e.kind() == EventKind::AgentThought,
+            // Its status, and what Janus pushed into the wait (the team's posts say it).
+            Role::Pinned => {
+                e.kind() == EventKind::AgentStatus
+                    || (e.kind() == EventKind::SessionPrompt && data(e)["channel"] == "board")
+            }
+            Role::Message | Role::Section => false,
+        };
+        if !quiet {
+            return false;
+        }
+    }
+    waited
+}
+
+/// Turns that only waited (`waits_only`): two or more in a row are one folded line,
+/// 「等组员进展 · 14 轮 · 用看板 20 次」, under the first one's id so the place stays put; one alone
+/// is shown as it is. Opened, the line shows every call.
+fn flush_waits(rows: &mut Vec<Row>, waits: &mut Vec<Turn<'_>>, o: &Options<'_>) {
+    if waits.len() < 2 {
+        for t in waits.drain(..) {
+            turn_rows(rows, t, false, o);
+        }
+        return;
+    }
+    let turns: Vec<Turn<'_>> = std::mem::take(waits);
+    let (id, start, end, agent) = (turns[0].id, turns[0].start, turns[turns.len() - 1].end, turns[0].agent());
+    let all: Vec<&Event> = turns.iter().flat_map(|t| t.items.iter().copied()).collect();
+    let stats = Stats::of(&all, o.cwd).text(o.lang);
+    let n = turns.len();
+    let head = tr!(o.lang, "等组员进展 · {n} 轮", "Waited for the team · {n} rounds");
+    rows.push(Row::Head {
+        id: head_id(id),
+        turn: id,
+        agent,
+        running: false,
+        open: Some(false),
+        start,
+        end,
+        summary: if stats.is_empty() { head } else { format!("{head} · {stats}") },
+        stats,
+        gap: Gap::None,
+    });
+    for t in &turns {
+        if let Some(opener) = t.opener {
+            rows.push(item(opener, Some(id), true));
+        }
+        rows.extend(work_rows(&t.items, id, false, o));
+    }
 }
 
 fn item(e: &Event, turn: Option<i64>, fold: bool) -> Row {

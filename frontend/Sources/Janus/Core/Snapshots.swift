@@ -104,9 +104,9 @@ enum Snapshots {
             r.sideShown = true
         // A collaborator's session in the group's place (`focus T2`), or the group again (`focus`).
         case "focus":
+            // As a session tab does: a task's work log with its topic, or the lead's with the lists.
             guard let r = store.run else { return }
-            r.focus = arg.isEmpty ? nil : arg
-            if let id = r.focus { r.side = .topic(id) }
+            r.showSession(arg.isEmpty ? nil : arg)
         // The goal's popover (`goal`), and a new goal sent from it (`goal 只加除法`).
         case "goal":
             guard let r = store.run else { return }
