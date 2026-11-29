@@ -1,10 +1,10 @@
 ---
-id: developer
-name: 研发工程师
+id: qiu-bojun
+name: 求伯君
 desc: 写方案、写代码、修 bug、补测试；改代码和配置的活儿交给它
 group: 产品研发
 color: "#11845a"
-init: RD
+init: 伯君
 lead: false
 ---
 

@@ -1,10 +1,10 @@
 ---
-id: pmo
-name: PMO
+id: zhang-yiming
+name: 张一鸣
 desc: 负责人：拆目标、排顺序、派活、盯进度和风险、汇总交付；不替专业角色拍板
 group: 产品研发
 color: "#5452e8"
-init: LD
+init: 一鸣
 lead: true
 ---
 

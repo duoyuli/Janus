@@ -123,6 +123,7 @@ $JANUS_HOME（默认 ~/.janus，权限 0700）
 | 29 | 资源和 Run 快照里命令启动的 MCP 服务器去掉 `process`（`drop_mcp_process`）：MCP 路由同一个 Run 只运行每个服务器一次，见 [ADR：MCP 路由照 magpie 只给三个工具](../decisions/20261126-mcp_router_three_tools.md)。数据版本 8 加上的这个字段由它撤回 |
 | 30 | 值班自己的会话 Run 不再记 `loop_id`，这一列只表示派出这个目标 Run 的值班；会话的值班由 `LoopDef.run` 找到（`loop_of`） |
 | 31 | 新表 `inbox_marks`：收件箱的推迟和忽略记在服务端，每个客户端看到同一个收件箱。以前记在应用本机设置（`janus.inbox.snoozed`、`janus.inbox.ignored`）里的不搬过来，升级后推迟过的条目回到「待处理」 |
+| 32 | 产品研发组的 5 个默认数字员工以中国企业家的名字命名，id 改为名字的拼音：`pmo`→`zhang-yiming`、`marketing`→`li-yanhong`、`product-manager`→`zhang-xiaolong`、`developer`→`qiu-bojun`、`qa`→`zhang-ruimin`（`NAMED_AFTER_PEOPLE`）。名字和头像字仍是旧默认值的默认角色一起换，用户改过名字的保留；新 id 像数据版本 17 一样改到角色记录、工作区的负责人和成员、历史任务和对话的成员、头像目录。见[默认角色](../domains/20261031-agents_and_roles.md#product_launch_roles) |
 
 <a id="snapshots"></a>
 ## Run 快照

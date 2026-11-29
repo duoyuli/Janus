@@ -130,8 +130,10 @@ fn old_data_upgrades_with_a_backup_and_ends_in_the_latest_shape() {
         conn.query_row("SELECT data FROM configs WHERE kind = 'workspace'", [], |r| r.get(0)).unwrap();
     // Version 17 renames the default roles it names; nothing else in it changes.
     let mut expected: Value = serde_json::from_str(&workspace_before).unwrap();
-    expected["lead"] = json!("pmo");
-    for (m, now) in expected["members"].as_array_mut().unwrap().iter_mut().zip(["pmo", "developer", "qa"]) {
+    expected["lead"] = json!("zhang-yiming");
+    for (m, now) in
+        expected["members"].as_array_mut().unwrap().iter_mut().zip(["zhang-yiming", "qiu-bojun", "zhang-ruimin"])
+    {
         m["role"] = json!(now);
     }
     assert_eq!(
@@ -150,7 +152,7 @@ fn old_data_upgrades_with_a_backup_and_ends_in_the_latest_shape() {
     let members: Vec<crate::orchestrator::Member> =
         serde_json::from_value(team["team"].clone()).unwrap_or_else(|e| panic!("the past run's team reads: {e}"));
     assert!(!members.is_empty());
-    for id in ["pmo", "marketing", "product-manager", "developer", "qa", "friend", "recruiter"] {
+    for id in ["zhang-yiming", "li-yanhong", "zhang-xiaolong", "qiu-bojun", "zhang-ruimin", "friend", "recruiter"] {
         assert_eq!(config(&conn, "role", id)["seed"]["id"], id, "{id} knows its origin");
     }
     drop(conn);
@@ -206,7 +208,7 @@ fn every_item_is_for_everyone() {
     // Version 29: every server runs once per run; none says how.
     assert!(config(&conn, "library_item", "i-mcp")["server"].get("process").is_none());
     assert!(team["team"][0]["resources"][0]["server"].get("process").is_none());
-    assert!(config(&conn, "role", "pmo").get("resources").is_none(), "roles no longer pick items");
+    assert!(config(&conn, "role", "zhang-yiming").get("resources").is_none(), "roles no longer pick items");
     assert_eq!(problems(&conn).unwrap(), Vec::<String>::new());
 }
 
@@ -357,7 +359,7 @@ fn default_roles_take_ids_that_name_what_they_do() {
 
     open(&path).unwrap();
     let conn = Connection::open(&path).unwrap();
-    for (then, now) in [("researcher", "marketing"), ("implementer", "developer"), ("reviewer", "qa")] {
+    for (then, now) in [("researcher", "li-yanhong"), ("implementer", "qiu-bojun"), ("reviewer", "zhang-ruimin")] {
         assert!(
             conn.query_row("SELECT 1 FROM configs WHERE kind = 'role' AND id = ?1", [then], |_| Ok(())).is_err(),
             "{then} is gone"
@@ -371,12 +373,12 @@ fn default_roles_take_ids_that_name_what_they_do() {
     let ws: Value = serde_json::from_str(&ws).unwrap();
     assert_eq!(ws["lead"], "coordinator");
     let members: Vec<&str> = ws["members"].as_array().unwrap().iter().map(|m| m["role"].as_str().unwrap()).collect();
-    assert_eq!(&members[..3], ["coordinator", "developer", "qa"]);
+    assert_eq!(&members[..3], ["coordinator", "qiu-bojun", "zhang-ruimin"]);
     let team: String = conn.query_row("SELECT config FROM runs WHERE id = 'run-old'", [], |r| r.get(0)).unwrap();
     let team: Value = serde_json::from_str(&team).unwrap();
     let roles: Vec<&str> = team["team"].as_array().unwrap().iter().map(|m| m["role_id"].as_str().unwrap()).collect();
-    assert_eq!(roles, ["coordinator", "developer"], "past runs show the roles they came from");
-    assert!(!picture.exists() && home.join("data/roles/developer/avatar.png").exists(), "the picture follows its role");
+    assert_eq!(roles, ["coordinator", "qiu-bojun"], "past runs show the roles they came from");
+    assert!(!picture.exists() && home.join("data/roles/qiu-bojun/avatar.png").exists(), "the picture follows its role");
     assert_eq!(problems(&conn).unwrap(), Vec::<String>::new());
 }
 
@@ -627,6 +629,72 @@ fn shared_host_paths_go() {
     assert_eq!(left, 0);
 }
 
+/// Version 32: the five defaults of the 产品研发 group take the names of the people they stand
+/// for, and the pinyin of those names as their ids, everywhere they are named. A name the person
+/// chose stays, and a default whose new id is taken keeps its old one.
+#[test]
+fn default_roles_take_the_names_of_their_people() {
+    let path = old_database("people");
+    let home = home_of(&path).to_path_buf();
+    open(&path).unwrap();
+    let conn = Connection::open(&path).unwrap();
+    // Back to what version 31 left: the ids, names and initials of that release.
+    for (now, then, name, init) in [
+        ("zhang-yiming", "pmo", "PMO", "LD"),
+        ("li-yanhong", "marketing", "市场运营", "MK"),
+        ("zhang-xiaolong", "product-manager", "产品经理", "PD"),
+        ("qiu-bojun", "developer", "研发工程师", "RD"),
+        ("zhang-ruimin", "qa", "质量工程师", "QA"),
+    ] {
+        conn.execute(
+            "UPDATE configs SET id = ?1, data = json_set(data, '$.id', ?1, '$.seed.id', ?1, '$.name', ?2, '$.init', ?3)
+             WHERE kind = 'role' AND id = ?4",
+            params![then, name, init, now],
+        )
+        .unwrap();
+    }
+    // One the person renamed keeps its name; another's new id is taken by a role of their own.
+    conn.execute(
+        "UPDATE configs SET data = json_set(data, '$.name', '我的 PMO') WHERE kind = 'role' AND id = 'pmo'",
+        [],
+    )
+    .unwrap();
+    let mine = crate::agents::test_role("zhang-ruimin", json!({ "name": "我的质量" }));
+    conn.execute(
+        "INSERT INTO configs (kind, id, data, updated_at) VALUES ('role', 'zhang-ruimin', ?1, 0)",
+        params![mine.to_string()],
+    )
+    .unwrap();
+    std::fs::create_dir_all(home.join("data/roles/developer")).unwrap();
+    std::fs::write(home.join("data/roles/developer/avatar.png"), b"png").unwrap();
+    conn.pragma_update(None, "user_version", 31).unwrap();
+    drop(conn);
+    open(&path).unwrap();
+
+    let conn = Connection::open(&path).unwrap();
+    for (id, name, init) in [
+        ("zhang-yiming", "我的 PMO", "LD"),
+        ("li-yanhong", "李彦宏", "彦宏"),
+        ("zhang-xiaolong", "张小龙", "小龙"),
+        ("qiu-bojun", "求伯君", "伯君"),
+    ] {
+        let role = config(&conn, "role", id);
+        assert_eq!((role["name"].as_str(), role["init"].as_str()), (Some(name), Some(init)), "{id}");
+        assert_eq!(role["seed"]["id"], id, "{id} knows its origin");
+    }
+    for then in ["pmo", "marketing", "product-manager", "developer"] {
+        assert!(
+            conn.query_row("SELECT 1 FROM configs WHERE kind = 'role' AND id = ?1", [then], |_| Ok(())).is_err(),
+            "{then} is gone"
+        );
+    }
+    assert!(home.join("data/roles/qiu-bojun/avatar.png").exists(), "the picture follows its role");
+    // The new id of QA was taken, so that default stays where it was, name and all.
+    assert_eq!(config(&conn, "role", "qa")["name"], "质量工程师");
+    assert_eq!(config(&conn, "role", "zhang-ruimin")["name"], "我的质量");
+    assert_eq!(problems(&conn).unwrap(), Vec::<String>::new());
+}
+
 /// Digital employees are listed by group: the default ones join the group they ship in, the
 /// person's own start in none.
 #[test]
@@ -634,7 +702,9 @@ fn default_roles_join_their_groups() {
     let path = old_database("groups");
     open(&path).unwrap();
     let conn = Connection::open(&path).unwrap();
-    for (id, group) in [("pmo", "产品研发"), ("qa", "产品研发"), ("rmwm60uas", ""), ("recruiter", "对话")] {
+    for (id, group) in
+        [("zhang-yiming", "产品研发"), ("zhang-ruimin", "产品研发"), ("rmwm60uas", ""), ("recruiter", "对话")]
+    {
         assert_eq!(config(&conn, "role", id)["group"], group, "{id}");
     }
     assert_eq!(config(&conn, "role", "recruiter")["seed"]["id"], "recruiter", "招聘顾问 arrives as a default role");
@@ -647,7 +717,7 @@ fn only_the_recruiter_proposes_employees() {
     let path = old_database("hires");
     open(&path).unwrap();
     let conn = Connection::open(&path).unwrap();
-    for (id, hires) in [("recruiter", true), ("pmo", false), ("rmwm60uas", false)] {
+    for (id, hires) in [("recruiter", true), ("zhang-yiming", false), ("rmwm60uas", false)] {
         assert_eq!(config(&conn, "role", id)["hires"], hires, "{id}");
     }
     let teams: Vec<String> = conn
@@ -725,7 +795,7 @@ fn the_general_worker_leaves_the_defaults() {
 
     let (conn, picture) = at_27("generalist-unused", general(seed_prompt), None);
     assert!(!exists(&conn) && !picture.exists(), "unused and untouched: it goes, picture and all");
-    assert_eq!(config(&conn, "role", "pmo")["group"], "产品研发");
+    assert_eq!(config(&conn, "role", "zhang-yiming")["group"], "产品研发");
     assert_eq!(config(&conn, "role", "mine")["group"], "产品研发", "the person's own in the group move along");
     assert_eq!(problems(&conn).unwrap(), Vec::<String>::new());
 

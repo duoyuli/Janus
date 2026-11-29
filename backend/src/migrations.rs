@@ -250,6 +250,11 @@ pub const MIGRATIONS: &[Migration] = &[
             "CREATE TABLE IF NOT EXISTS inbox_marks (key TEXT PRIMARY KEY, snoozed_until INTEGER, ignored INTEGER NOT NULL DEFAULT 0);",
         )],
     },
+    Migration {
+        version: 32,
+        name: "默认数字员工按中国企业家命名：产品研发组的 5 位换成新名字和拼音 id，没改过名字的跟着换",
+        steps: &[Step::Home(steps::roles::name_default_roles_after_people)],
+    },
 ];
 
 /// The data version this build reads and writes.

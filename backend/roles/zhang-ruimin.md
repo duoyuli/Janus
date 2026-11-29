@@ -1,10 +1,10 @@
 ---
-id: qa
-name: 质量工程师
+id: zhang-ruimin
+name: 张瑞敏
 desc: 设计和跑测试、独立验证别人的改动、给出质量结论；验证时只看不改
 group: 产品研发
 color: "#b0670a"
-init: QA
+init: 瑞敏
 lead: false
 ---
 

@@ -71,10 +71,30 @@ const RENAMED: &[(&str, &str)] = &[
     ("inner-grill", "friend"),
 ];
 
+/// Default roles that took a person's name in data version 32: the id and name they shipped with
+/// before, the id and name they ship with now. The id is the pinyin of the name.
+const NAMED_AFTER_PEOPLE: &[(&str, &str, &str, &str)] = &[
+    ("pmo", "zhang-yiming", "PMO", "LD"),
+    ("marketing", "li-yanhong", "市场运营", "MK"),
+    ("product-manager", "zhang-xiaolong", "产品经理", "PD"),
+    ("developer", "qiu-bojun", "研发工程师", "RD"),
+    ("qa", "zhang-ruimin", "质量工程师", "QA"),
+];
+
 /// The default role that went by `id` at some data version: older migrations name roles as they
 /// were then, and get today's text.
 pub(crate) fn seed_once_named(id: &str) -> Option<&'static RoleSeed> {
-    let now = RENAMED.iter().find(|(then, _)| *then == id).map_or(id, |(_, now)| *now);
+    let next = |id: &str| -> Option<&'static str> {
+        RENAMED
+            .iter()
+            .find(|(then, _)| *then == id)
+            .map(|(_, now)| *now)
+            .or_else(|| NAMED_AFTER_PEOPLE.iter().find(|(then, ..)| *then == id).map(|(_, now, ..)| *now))
+    };
+    let mut now = id;
+    while let Some(next) = next(now) {
+        now = next;
+    }
     SEEDS.iter().find(|r| r.file.id == now)
 }
 
@@ -106,8 +126,40 @@ pub(crate) fn add_old_friend(tx: &rusqlite::Transaction) -> Result<usize> {
 /// person's own under an old id, or one whose new id is taken, is left as it is.
 // @project-doc docs/architecture/20261031-data_model.md#migrations
 pub(crate) fn rename_default_roles(tx: &rusqlite::Transaction, home: Option<&Path>) -> Result<usize> {
+    rename_roles(tx, home, RENAMED, |_, _, _| {})
+}
+
+/// Data version 32: the five defaults of the 产品研发 group are named after the people they stand
+/// for (`NAMED_AFTER_PEOPLE`). Their ids and file names become the pinyin of those names; a
+/// default role still carrying the name and initials it shipped with takes the new ones, while a
+/// name the person chose stays. Like version 17, the new id reaches every place the role is named.
+// @project-doc docs/architecture/20261031-data_model.md#migrations
+pub(crate) fn name_default_roles_after_people(tx: &rusqlite::Transaction, home: Option<&Path>) -> Result<usize> {
+    let map: Vec<(&str, &str)> = NAMED_AFTER_PEOPLE.iter().map(|(then, now, ..)| (*then, *now)).collect();
+    rename_roles(tx, home, &map, |then, now, role| {
+        let Some(&(_, _, old_name, old_init)) = NAMED_AFTER_PEOPLE.iter().find(|(id, ..)| *id == then) else {
+            return;
+        };
+        let Some(r) = SEEDS.iter().find(|r| r.file.id == now) else { return };
+        if role["name"] == old_name {
+            role["name"] = json!(r.file.name);
+            if role["init"] == old_init {
+                role["init"] = json!(r.file.init);
+            }
+        }
+    })
+}
+
+/// Move each default role in `map` (the id it has first, the one it takes second) to its new id
+/// everywhere it is named, giving it `edit` on the way.
+fn rename_roles(
+    tx: &rusqlite::Transaction,
+    home: Option<&Path>,
+    map: &[(&str, &str)],
+    edit: impl Fn(&str, &str, &mut Value),
+) -> Result<usize> {
     let mut moved = vec![];
-    for &(then, now) in RENAMED {
+    for &(then, now) in map {
         let row = |id: &str| -> Result<Option<Value>> {
             let data: Option<String> = tx
                 .query_row(
@@ -124,6 +176,7 @@ pub(crate) fn rename_default_roles(tx: &rusqlite::Transaction, home: Option<&Pat
         }
         role["id"] = json!(now);
         role["seed"]["id"] = json!(now);
+        edit(then, now, &mut role);
         tx.execute(
             "DELETE FROM configs WHERE kind = ?1 AND id = ?2",
             rusqlite::params![ConfigKind::Role.as_str(), then],
@@ -222,7 +275,7 @@ pub(crate) fn add_role_groups(tx: &rusqlite::Transaction) -> Result<usize> {
             return false;
         }
         let seed = role.get("seed").and_then(|s| s["id"].as_str());
-        let group = seed.and_then(|id| SEEDS.iter().find(|r| r.file.id == id)).map_or("", |r| r.file.group.as_str());
+        let group = seed.and_then(seed_once_named).map_or("", |r| r.file.group.as_str());
         role.insert("group".into(), json!(group));
         true
     })
