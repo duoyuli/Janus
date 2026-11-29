@@ -255,6 +255,11 @@ pub const MIGRATIONS: &[Migration] = &[
         name: "默认数字员工按中国企业家命名：产品研发组的 5 位换成新名字和拼音 id，没改过名字的跟着换",
         steps: &[Step::Home(steps::roles::name_default_roles_after_people)],
     },
+    Migration {
+        version: 33,
+        name: "默认的质量工程师改名雷军：id 换成 lei-jun，名字还是张瑞敏的跟着换",
+        steps: &[Step::Home(steps::roles::rename_people)],
+    },
 ];
 
 /// The data version this build reads and writes.

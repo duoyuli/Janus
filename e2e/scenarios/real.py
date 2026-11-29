@@ -75,9 +75,9 @@ def real(ctx, c):
         roles = {r["id"]: r for r in api("GET", "/api/setup")["roles"]}
         api("POST", "/api/setup/roles", dict(roles["zhang-yiming"], connection=ids[lead], lead=True))
         api("POST", "/api/setup/roles", dict(roles["qiu-bojun"], connection=ids["claude"]))
-        api("POST", "/api/setup/roles", dict(roles["zhang-ruimin"], connection=ids["claude"]))
+        api("POST", "/api/setup/roles", dict(roles["lei-jun"], connection=ids["claude"]))
         api("POST", "/api/setup/workspaces", {"id": "calc", "name": "calc", "path": repo, "lead": "zhang-yiming",
-                                              "members": [{"role": "zhang-yiming"}, {"role": "qiu-bojun"}, {"role": "zhang-ruimin"}]})
+                                              "members": [{"role": "zhang-yiming"}, {"role": "qiu-bojun"}, {"role": "lei-jun"}]})
         # Outside the workspace and the agent's own temp dir: a sandboxed lead would have to ask.
         mark = os.path.join(ctx.path("real", "outside"), "lead-ran")
         run = api("POST", "/api/runs", {"goal": GOAL.format(mark=mark), "workspace": "calc"})["id"]

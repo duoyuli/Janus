@@ -42,9 +42,10 @@ check = Checks("升级")
 
 
 # Default roles whose id changed in data version 17 (`RENAMED` in backend/src/agents/roles.rs),
-# and the ids the product group took in data version 32 (`NAMED_AFTER_PEOPLE`).
+# the ids the product group took in data version 32 (`NAMED_AFTER_PEOPLE`) and the one that took
+# another person's name in data version 33 (`RENAMED_PEOPLE`).
 RENAMED = {"coordinator": "pmo", "researcher": "marketing", "implementer": "developer", "reviewer": "qa", "inner-grill": "friend"}
-PEOPLE = {"pmo": "zhang-yiming", "marketing": "li-yanhong", "product-manager": "zhang-xiaolong", "developer": "qiu-bojun", "qa": "zhang-ruimin"}
+PEOPLE = {"pmo": "zhang-yiming", "marketing": "li-yanhong", "product-manager": "zhang-xiaolong", "developer": "qiu-bojun", "qa": "zhang-ruimin", "zhang-ruimin": "lei-jun"}
 
 
 def current_id(role_id):
@@ -298,8 +299,8 @@ def upgrade_from(tag, tmp, new_bin, latest, current_seeds, dump):
         recruiter = roles.get("recruiter") or {}
         check(recruiter.get("seed", {}).get("id") == "recruiter" and (recruiter.get("desc"), recruiter.get("prompt")) == current_seeds["recruiter"][1:],
               "升级后有默认的数字员工「招聘顾问」，文本是当前版本的")
-        groups = {rid: roles[rid].get("group") for rid in ("zhang-yiming", "zhang-ruimin", "friend", "recruiter", tester["id"])}
-        check(groups == {"zhang-yiming": "产品研发", "zhang-ruimin": "产品研发", "friend": "对话", "recruiter": "对话", tester["id"]: ""},
+        groups = {rid: roles[rid].get("group") for rid in ("zhang-yiming", "lei-jun", "friend", "recruiter", tester["id"])}
+        check(groups == {"zhang-yiming": "产品研发", "lei-jun": "产品研发", "friend": "对话", "recruiter": "对话", tester["id"]: ""},
               f"升级后默认数字员工只在「产品研发」和「对话」两个组，自己建的不分组（{groups}）")
         # The general digital worker left the defaults: gone when nothing used it, else the person's own.
         general = roles.get("generalist")
@@ -309,13 +310,13 @@ def upgrade_from(tag, tmp, new_bin, latest, current_seeds, dump):
         hires = {rid: r.get("hires") for rid, r in roles.items()}
         check(hires.get("recruiter") is True and not any(v for rid, v in hires.items() if rid != "recruiter"),
               f"升级后只有招聘顾问能在对话里提议数字员工（{hires}）")
-        rv = roles["zhang-ruimin"]
+        rv = roles["lei-jun"]
         check(rv["prompt"] == "我自己写的质量要求：先跑全部测试。", "改过指令的 reviewer 保留用户的文本")
-        check(rv["desc"] == current_seeds["zhang-ruimin"][1], "reviewer 没改过的职责换成当前默认文本")
+        check(rv["desc"] == current_seeds["lei-jun"][1], "reviewer 没改过的职责换成当前默认文本")
         # Data from before data version 2 does not say which default an edited field started from,
         # so the current default is offered once; later, only a changed default is offered.
-        if old_seeds["zhang-ruimin"][2] != current_seeds["zhang-ruimin"][2] or old_version < 2:
-            check(rv.get("seedUpdates", {}).get("prompt") == current_seeds["zhang-ruimin"][2], "reviewer 提示有新版默认指令")
+        if old_seeds["lei-jun"][2] != current_seeds["lei-jun"][2] or old_version < 2:
+            check(rv.get("seedUpdates", {}).get("prompt") == current_seeds["lei-jun"][2], "reviewer 提示有新版默认指令")
         else:
             check("seedUpdates" not in rv, "默认指令没有新版本时 reviewer 不提示")
         t = roles[tester["id"]]
@@ -354,8 +355,8 @@ def upgrade_from(tag, tmp, new_bin, latest, current_seeds, dump):
         check(worktree == {"repo": ws, "branch": branch}, f"worktree 中的旧 Run 记下验收时合并回的分支 {branch}：{worktree}")
         check(all("role" not in m and "model_label" not in m for m in team) and team[0]["role_id"] == "zhang-yiming",
               "Run 快照的成员去掉了定位和模型标签，其余不变")
-        kept = api("POST", "/api/roles/zhang-ruimin/seed", {"field": "prompt", "adopt": False})
-        check(kept["prompt"] == rv["prompt"] and "seedUpdates" not in {r["id"]: r for r in api("GET", "/api/setup")["roles"]}["zhang-ruimin"],
+        kept = api("POST", "/api/roles/lei-jun/seed", {"field": "prompt", "adopt": False})
+        check(kept["prompt"] == rv["prompt"] and "seedUpdates" not in {r["id"]: r for r in api("GET", "/api/setup")["roles"]}["lei-jun"],
               "选择「保留我的」后不再提示")
     finally:
         new.stop()

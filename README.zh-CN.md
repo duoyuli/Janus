@@ -85,7 +85,7 @@ flowchart LR
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/assets/screenshots/session-zh-dark.png">
-    <img src="docs/assets/screenshots/session-zh-light.png" width="880" alt="Janus 里一个任务，打开了张瑞敏的标签，中间是它的工作记录：计划完成了三分之二，测试正在运行，下方是插话和接管的按钮；右边是这个子任务的话题，写着负责人派的活和验收标准">
+    <img src="docs/assets/screenshots/session-zh-light.png" width="880" alt="Janus 里一个任务，打开了雷军的标签，中间是它的工作记录：计划完成了三分之二，测试正在运行，下方是插话和接管的按钮；右边是这个子任务的话题，写着负责人派的活和验收标准">
   </picture>
 </p>
 <p align="center"><sub>点开一名协作者 Agent 的标签看它的工作记录：它正在做独立验证，可以插话，也可以接管。</sub></p>

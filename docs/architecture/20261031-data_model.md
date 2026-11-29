@@ -124,6 +124,7 @@ $JANUS_HOME（默认 ~/.janus，权限 0700）
 | 30 | 值班自己的会话 Run 不再记 `loop_id`，这一列只表示派出这个目标 Run 的值班；会话的值班由 `LoopDef.run` 找到（`loop_of`） |
 | 31 | 新表 `inbox_marks`：收件箱的推迟和忽略记在服务端，每个客户端看到同一个收件箱。以前记在应用本机设置（`janus.inbox.snoozed`、`janus.inbox.ignored`）里的不搬过来，升级后推迟过的条目回到「待处理」 |
 | 32 | 产品研发组的 5 个默认数字员工以中国企业家的名字命名，id 改为名字的拼音：`pmo`→`zhang-yiming`、`marketing`→`li-yanhong`、`product-manager`→`zhang-xiaolong`、`developer`→`qiu-bojun`、`qa`→`zhang-ruimin`（`NAMED_AFTER_PEOPLE`）。名字和头像字仍是旧默认值的默认角色一起换，用户改过名字的保留；新 id 像数据版本 17 一样改到角色记录、工作区的负责人和成员、历史任务和对话的成员、头像目录。见[默认角色](../domains/20261031-agents_and_roles.md#product_launch_roles) |
+| 33 | 默认的质量工程师从张瑞敏改名雷军，id `zhang-ruimin`→`lei-jun`（`RENAMED_PEOPLE`），做法和数据版本 32 相同：名字和头像字仍是「张瑞敏」「瑞敏」的一起换成「雷军」，用户改过名字的保留；新 id 改到角色记录、工作区的负责人和成员、历史任务和对话的成员、头像目录。数据版本 32 直接取今天的名字，从更早版本升级的不会经过「张瑞敏」。见[默认角色](../domains/20261031-agents_and_roles.md#product_launch_roles) |
 
 <a id="snapshots"></a>
 ## Run 快照

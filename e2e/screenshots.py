@@ -137,19 +137,19 @@ TEXTS = {
         "roles": {
             "zhang-yiming": ("Zhang Yiming", "Lead: breaks the goal down, sequences and assigns the work, tracks progress and risk, delivers"),
             "qiu-bojun": ("Qiu Bojun", "Designs, writes code, fixes bugs and adds tests; code and configuration changes go here"),
-            "zhang-ruimin": ("Zhang Ruimin", "Designs and runs tests and independently verifies others' changes; reads, never edits, while verifying"),
+            "lei-jun": ("Lei Jun", "Designs and runs tests and independently verifies others' changes; reads, never edits, while verifying"),
         },
         "brief": "Python 3.12 with pytest. Money is Decimal, never float. Public API changes need an entry in docs/api.md.",
         "old_goal": "Fix rounding in tax totals",
         "old_report": "## Conclusion\nTax totals now round half-up per line before summing; the three invoices from the bug report come out right.",
         "goal": "Add CSV export for invoices, with tests and API docs",
         "report": ("## Conclusion\nInvoices can now be exported as CSV: `GET /invoices/export` streams the file, with tests and API docs. "
-                   "Zhang Ruimin verified it independently on the result.\n\n"
+                   "Lei Jun verified it independently on the result.\n\n"
                    "## Needs Your Decision\n- Exports are capped at 10,000 rows per request. Keep the cap, or add paging for larger ranges?\n\n"
                    "## What was done\n\n- **T1** Qiu Bojun added the CSV serializer in `ledger/export.py`, with unit tests.\n"
                    "- **T2** Qiu Bojun exposed `GET /invoices/export`; it streams rows and rejects oversized ranges with 422.\n"
                    "- **T3** Qiu Bojun documented the endpoint and added a changelog entry.\n"
-                   "- **V1** Zhang Ruimin ran the full suite and checked a real export against the database.\n"),
+                   "- **V1** Lei Jun ran the full suite and checked a real export against the database.\n"),
         "tasks": [
             {"id": "T1", "title": "CSV serializer for invoices", "assignee": "qiu-bojun", "owns": ["ledger/export.py", "tests/test_export.py"],
              "instructions": "Add ledger/export.py that turns invoices into CSV rows, as a generator so the endpoint can stream it.",
@@ -160,7 +160,7 @@ TEXTS = {
             {"id": "T3", "title": "API docs and changelog", "assignee": "qiu-bojun", "deps": ["T2"], "owns": ["docs/api.md", "CHANGELOG.md"],
              "instructions": "Document the new endpoint in docs/api.md and add a changelog entry.",
              "accept": ["docs/api.md lists the parameters, the columns and the 422 error", "CHANGELOG.md has an entry under Unreleased"]},
-            {"id": "V1", "title": "Independent verification of the export", "assignee": "zhang-ruimin", "verifies": "T2",
+            {"id": "V1", "title": "Independent verification of the export", "assignee": "lei-jun", "verifies": "T2",
              "instructions": "Verify the export on your own: run the suite and check a real export against the data.",
              "accept": ["The full test suite passes", "An exported file has the right columns and amounts"]},
         ],
@@ -218,7 +218,7 @@ TEXTS = {
         "hand_tasks": [
             {"id": "H1", "title": "Fix broken links", "assignee": "qiu-bojun", "owns": ["docs/onboarding.md"],
              "instructions": "Find and fix the broken links in docs/onboarding.md.", "accept": ["The link checker reports no broken links"]},
-            {"id": "H2", "title": "Verify the links", "assignee": "zhang-ruimin", "verifies": "H1",
+            {"id": "H2", "title": "Verify the links", "assignee": "lei-jun", "verifies": "H1",
              "instructions": "Check every link in the guide yourself.", "accept": ["Every link in the guide resolves"]},
         ],
         "hand_results": {
@@ -235,12 +235,12 @@ TEXTS = {
         "old_goal": "修复税额合计的舍入",
         "old_report": "## 结论\n税额现在逐行四舍五入后再求和，缺陷报告里的三张发票都算对了。",
         "goal": "给发票加上 CSV 导出，补上测试和接口文档",
-        "report": ("## 结论\n发票可以导出成 CSV 了：`GET /invoices/export` 以流的方式返回文件，测试和接口文档都已补上，张瑞敏在结果上做了独立验证。\n\n"
+        "report": ("## 结论\n发票可以导出成 CSV 了：`GET /invoices/export` 以流的方式返回文件，测试和接口文档都已补上，雷军在结果上做了独立验证。\n\n"
                    "## 需要你决定\n- 导出每次最多 10,000 行。保留这个上限，还是给更大的范围加分页？\n\n"
                    "## 做了什么\n\n- **T1** 求伯君在 `ledger/export.py` 里加了 CSV 序列化，带单元测试。\n"
                    "- **T2** 求伯君加了 `GET /invoices/export`，逐行输出，范围过大时返回 422。\n"
                    "- **T3** 求伯君写了接口文档和更新记录。\n"
-                   "- **V1** 张瑞敏跑了全部测试，并把一次真实导出和数据库逐行比对。\n"),
+                   "- **V1** 雷军跑了全部测试，并把一次真实导出和数据库逐行比对。\n"),
         "tasks": [
             {"id": "T1", "title": "发票的 CSV 序列化", "assignee": "qiu-bojun", "owns": ["ledger/export.py", "tests/test_export.py"],
              "instructions": "新增 ledger/export.py，把发票转成 CSV 行；写成生成器，接口可以直接流式输出。",
@@ -251,7 +251,7 @@ TEXTS = {
             {"id": "T3", "title": "接口文档和更新记录", "assignee": "qiu-bojun", "deps": ["T2"], "owns": ["docs/api.md", "CHANGELOG.md"],
              "instructions": "在 docs/api.md 里写明新接口，并在更新记录里加一条。",
              "accept": ["docs/api.md 写明参数、各列和 422 错误", "CHANGELOG.md 的 Unreleased 下有一条记录"]},
-            {"id": "V1", "title": "独立验证导出", "assignee": "zhang-ruimin", "verifies": "T2",
+            {"id": "V1", "title": "独立验证导出", "assignee": "lei-jun", "verifies": "T2",
              "instructions": "自己验证导出：跑全部测试，再拿一次真实导出和数据比对。",
              "accept": ["全部测试通过", "导出的文件列和金额都正确"]},
         ],
@@ -308,7 +308,7 @@ TEXTS = {
         "hand_tasks": [
             {"id": "H1", "title": "修复失效链接", "assignee": "qiu-bojun", "owns": ["docs/onboarding.md"],
              "instructions": "找出并修好 docs/onboarding.md 里的失效链接。", "accept": ["链接检查不再报失效链接"]},
-            {"id": "H2", "title": "验证链接", "assignee": "zhang-ruimin", "verifies": "H1",
+            {"id": "H2", "title": "验证链接", "assignee": "lei-jun", "verifies": "H1",
              "instructions": "自己把指南里的每个链接检查一遍。", "accept": ["指南里的每个链接都能打开"]},
         ],
         "hand_results": {
@@ -384,12 +384,12 @@ def stage(lang, server_bin, app_bin, node, raw):
             api("POST", f"/api/connections/{c}/test")
         wait(lambda: all(c.get("phase") == "ok" for c in api("GET", "/api/setup")["connections"]), "两个 Agent 的配置检查通过", 90)
         roles = {r["id"]: r for r in api("GET", "/api/setup")["roles"]}
-        for rid, conn in (("zhang-yiming", "codex"), ("qiu-bojun", "claude"), ("zhang-ruimin", "claude")):
+        for rid, conn in (("zhang-yiming", "codex"), ("qiu-bojun", "claude"), ("lei-jun", "claude")):
             r = dict(roles[rid], connection=conn, lead=rid == "zhang-yiming")
             if rid in t["roles"]:
                 r["name"], r["desc"] = t["roles"][rid]
             api("POST", "/api/setup/roles", r)
-        members = [{"role": "zhang-yiming"}, {"role": "qiu-bojun"}, {"role": "zhang-ruimin"}]
+        members = [{"role": "zhang-yiming"}, {"role": "qiu-bojun"}, {"role": "lei-jun"}]
         for name, files, brief in (("ledger", LEDGER_FILES, t["brief"]),
                                    ("storefront", {"README.md": "# storefront\n", "config/flags.yaml": "{}\n"}, ""),
                                    ("handbook", {"README.md": "# handbook\n", "docs/onboarding.md": "# Onboarding\n"}, "")):

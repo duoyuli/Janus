@@ -1,6 +1,7 @@
 //! The default roles' data versions: where a default came from (2), defaults added after the
 //! person's data was seeded (15, 26), the defaults' new ids (17), groups (25), who proposes digital
-//! employees (27) and the general digital worker leaving the defaults (28, which undoes 6). Defaults are named as they
+//! employees (27), the general digital worker leaving the defaults (28, which undoes 6) and the
+//! defaults named after people (32, 33). Defaults are named as they
 //! were at each version and get today's text (`seed_once_named`).
 
 use crate::agents::{RoleSeed, SEEDS, text_hash};
@@ -81,6 +82,10 @@ const NAMED_AFTER_PEOPLE: &[(&str, &str, &str, &str)] = &[
     ("qa", "zhang-ruimin", "质量工程师", "QA"),
 ];
 
+/// Default roles that took another person's name in data version 33: the id, name and initials
+/// they had, then the id they have now. The name and initials now are the default's own.
+const RENAMED_PEOPLE: &[(&str, &str, &str, &str)] = &[("zhang-ruimin", "张瑞敏", "瑞敏", "lei-jun")];
+
 /// The default role that went by `id` at some data version: older migrations name roles as they
 /// were then, and get today's text.
 pub(crate) fn seed_once_named(id: &str) -> Option<&'static RoleSeed> {
@@ -90,6 +95,7 @@ pub(crate) fn seed_once_named(id: &str) -> Option<&'static RoleSeed> {
             .find(|(then, _)| *then == id)
             .map(|(_, now)| *now)
             .or_else(|| NAMED_AFTER_PEOPLE.iter().find(|(then, ..)| *then == id).map(|(_, now, ..)| *now))
+            .or_else(|| RENAMED_PEOPLE.iter().find(|(then, ..)| *then == id).map(|(.., now)| *now))
     };
     let mut now = id;
     while let Some(next) = next(now) {
@@ -140,14 +146,34 @@ pub(crate) fn name_default_roles_after_people(tx: &rusqlite::Transaction, home: 
         let Some(&(_, _, old_name, old_init)) = NAMED_AFTER_PEOPLE.iter().find(|(id, ..)| *id == then) else {
             return;
         };
-        let Some(r) = SEEDS.iter().find(|r| r.file.id == now) else { return };
-        if role["name"] == old_name {
-            role["name"] = json!(r.file.name);
-            if role["init"] == old_init {
-                role["init"] = json!(r.file.init);
-            }
-        }
+        // The default's name today: a later version may have renamed it again (`seed_once_named`).
+        let Some(r) = seed_once_named(now) else { return };
+        take_name(role, old_name, old_init, r);
     })
+}
+
+/// Data version 33: 张瑞敏 becomes 雷军 (`RENAMED_PEOPLE`), the same way as version 32: a default
+/// role still carrying the old name and initials takes the new ones, a name the person chose
+/// stays, and the new id reaches every place the role is named.
+// @project-doc docs/architecture/20261031-data_model.md#migrations
+pub(crate) fn rename_people(tx: &rusqlite::Transaction, home: Option<&Path>) -> Result<usize> {
+    let map: Vec<(&str, &str)> = RENAMED_PEOPLE.iter().map(|(then, .., now)| (*then, *now)).collect();
+    rename_roles(tx, home, &map, |then, now, role| {
+        let Some(&(_, old_name, old_init, _)) = RENAMED_PEOPLE.iter().find(|(id, ..)| *id == then) else { return };
+        let Some(r) = seed_once_named(now) else { return };
+        take_name(role, old_name, old_init, r);
+    })
+}
+
+/// Give a default role the default's name, and its initials too, when it still carries the old
+/// ones it shipped with; a name the person chose stays.
+fn take_name(role: &mut Value, old_name: &str, old_init: &str, r: &RoleSeed) {
+    if role["name"] == old_name {
+        role["name"] = json!(r.file.name);
+        if role["init"] == old_init {
+            role["init"] = json!(r.file.init);
+        }
+    }
 }
 
 /// Move each default role in `map` (the id it has first, the one it takes second) to its new id

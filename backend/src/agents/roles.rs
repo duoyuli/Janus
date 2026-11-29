@@ -483,7 +483,7 @@ const ROLE_FILES: &[(&str, &str, &[u8])] = &[
     ("li-yanhong", include_str!("../../roles/li-yanhong.md"), include_bytes!("../../roles/li-yanhong.png")),
     ("zhang-xiaolong", include_str!("../../roles/zhang-xiaolong.md"), include_bytes!("../../roles/zhang-xiaolong.png")),
     ("qiu-bojun", include_str!("../../roles/qiu-bojun.md"), include_bytes!("../../roles/qiu-bojun.png")),
-    ("zhang-ruimin", include_str!("../../roles/zhang-ruimin.md"), include_bytes!("../../roles/zhang-ruimin.png")),
+    ("lei-jun", include_str!("../../roles/lei-jun.md"), include_bytes!("../../roles/lei-jun.png")),
     ("friend", include_str!("../../roles/friend.md"), include_bytes!("../../roles/friend.png")),
     ("recruiter", include_str!("../../roles/recruiter.md"), include_bytes!("../../roles/recruiter.png")),
 ];
@@ -609,7 +609,7 @@ mod seed_tests {
         app.db.put_config(ConfigKind::Role, "qiu-bojun", &old, 1).unwrap();
         std::fs::remove_file(app.cfg.layout.role_avatar("qiu-bojun")).unwrap();
         // One the person took back to initials, one they gave their own picture.
-        app.set_role_avatar("zhang-ruimin", None).unwrap();
+        app.set_role_avatar("lei-jun", None).unwrap();
         let mine = picture(64, 64, image::ImageFormat::Png);
         app.set_role_avatar("zhang-yiming", Some(&base64::engine::general_purpose::STANDARD.encode(&mine))).unwrap();
         let mine = app.role_avatar("zhang-yiming").unwrap();
@@ -621,7 +621,7 @@ mod seed_tests {
             json!(shipped("qiu-bojun")),
             "an older role gets its picture"
         );
-        assert_eq!(role(&app, "zhang-ruimin").unwrap()["avatar"], "", "a removed picture stays removed");
+        assert_eq!(role(&app, "lei-jun").unwrap()["avatar"], "", "a removed picture stays removed");
         assert_eq!(app.role_avatar("zhang-yiming").unwrap(), mine, "the person's own picture stays");
         let _ = std::fs::remove_dir_all(&dir);
     }
@@ -670,9 +670,9 @@ mod seed_tests {
             assert_eq!(role["hires"], r.file.id == "recruiter", "only 招聘顾问 proposes employees: {}", r.file.id);
         }
         // A deleted default role stays deleted on the next start.
-        app.db.delete_config(ConfigKind::Role, "zhang-ruimin").unwrap();
+        app.db.delete_config(ConfigKind::Role, "lei-jun").unwrap();
         app.sync_seeds().unwrap();
-        assert!(role(&app, "zhang-ruimin").is_none());
+        assert!(role(&app, "lei-jun").is_none());
         let _ = std::fs::remove_dir_all(&dir);
     }
 
@@ -694,7 +694,7 @@ mod seed_tests {
         app.sync_seeds().unwrap();
         let developer = SEEDS.iter().find(|r| r.file.id == "qiu-bojun").unwrap();
         given(&app, "qiu-bojun", "旧职责", "旧指令");
-        given(&app, "zhang-ruimin", "旧职责", "我改过的指令");
+        given(&app, "lei-jun", "旧职责", "我改过的指令");
         app.sync_seeds().unwrap();
 
         let r = role(&app, "qiu-bojun").unwrap();
@@ -703,33 +703,33 @@ mod seed_tests {
             (developer.file.desc.as_str(), developer.file.prompt.as_str())
         );
         assert!(seed_updates(&crate::agents::input(r.clone())).is_empty());
-        let qa = SEEDS.iter().find(|r| r.file.id == "zhang-ruimin").unwrap();
-        let r = role(&app, "zhang-ruimin").unwrap();
+        let qa = SEEDS.iter().find(|r| r.file.id == "lei-jun").unwrap();
+        let r = role(&app, "lei-jun").unwrap();
         assert_eq!(r["prompt"], "我改过的指令", "edited text is the person's");
         assert_eq!(r["desc"], qa.file.desc, "the untouched field still moves");
         assert_eq!(Value::Object(seed_updates(&crate::agents::input(r.clone()))), json!({ "prompt": qa.file.prompt }));
-        let listed = app.roles().unwrap().into_iter().find(|r| r["id"] == "zhang-ruimin").unwrap();
+        let listed = app.roles().unwrap().into_iter().find(|r| r["id"] == "lei-jun").unwrap();
         assert_eq!(listed["seedUpdates"]["prompt"], qa.file.prompt, "the app is offered the new text");
 
         // Saving from the editor keeps the origin; the editor cannot set it.
         let mut body = r.clone();
         body["seed"] = json!({ "id": "qiu-bojun" });
         app.save_role(&crate::agents::input(body)).unwrap();
-        assert_eq!(role(&app, "zhang-ruimin").unwrap()["seed"], r["seed"]);
+        assert_eq!(role(&app, "lei-jun").unwrap()["seed"], r["seed"]);
 
         // Keeping the person's text stops the offer; a later start leaves it alone.
-        let kept = app.seed_choice("zhang-ruimin", "prompt", false).unwrap();
+        let kept = app.seed_choice("lei-jun", "prompt", false).unwrap();
         assert_eq!(kept.prompt, "我改过的指令");
         app.sync_seeds().unwrap();
-        let r = role(&app, "zhang-ruimin").unwrap();
+        let r = role(&app, "lei-jun").unwrap();
         assert_eq!(r["prompt"], "我改过的指令");
         assert!(seed_updates(&crate::agents::input(r.clone())).is_empty());
 
         // Taking the new text replaces it.
-        given(&app, "zhang-ruimin", &qa.file.desc, "又改了一次");
-        let taken = app.seed_choice("zhang-ruimin", "prompt", true).unwrap();
+        given(&app, "lei-jun", &qa.file.desc, "又改了一次");
+        let taken = app.seed_choice("lei-jun", "prompt", true).unwrap();
         assert_eq!(taken.prompt, qa.file.prompt);
-        assert!(app.seed_choice("zhang-ruimin", "name", true).is_err(), "only desc and prompt have default text");
+        assert!(app.seed_choice("lei-jun", "name", true).is_err(), "only desc and prompt have default text");
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

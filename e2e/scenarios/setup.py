@@ -26,7 +26,7 @@ def setup(ctx, c):
 
     setup_ = ctx.api("GET", "/api/setup")
     seeded = {r["id"] for r in setup_["roles"]}
-    c({"zhang-yiming", "li-yanhong", "zhang-xiaolong", "qiu-bojun", "zhang-ruimin", "friend", "recruiter"} <= seeded
+    c({"zhang-yiming", "li-yanhong", "zhang-xiaolong", "qiu-bojun", "lei-jun", "friend", "recruiter"} <= seeded
       and "generalist" not in seeded,
       "首次启动写入 7 个默认数字员工：产品研发组的负责人和 4 个专职角色，对话组的「老友」和「招聘顾问」；没有通用数字员工")
     default_groups = {r["group"] for r in setup_["roles"] if r.get("seed")}
@@ -122,11 +122,11 @@ def setup(ctx, c):
     roles = {r["id"]: r for r in ctx.api("GET", "/api/setup")["roles"]}
     ctx.api("POST", "/api/setup/roles", dict(roles["zhang-yiming"], connection="setup-codex", lead=True))
     ctx.api("POST", "/api/setup/roles", dict(roles["qiu-bojun"], connection="setup-claude"))
-    ctx.api("POST", "/api/setup/roles", dict(roles["zhang-ruimin"], connection="setup-claude"))
+    ctx.api("POST", "/api/setup/roles", dict(roles["lei-jun"], connection="setup-claude"))
     roles = {r["id"]: r for r in ctx.api("GET", "/api/setup")["roles"]}
     c(not any("resources" in r for r in roles.values()), "数字员工不再选资源")
     ws = ctx.api("POST", "/api/setup/workspaces", {"id": "setup", "name": "默认团队", "path": repo, "lead": "zhang-yiming", "brief": "共享资料：用 Python 3。",
-                                                   "members": [{"role": "zhang-yiming"}, {"role": "qiu-bojun"}, {"role": "zhang-ruimin"}]})
+                                                   "members": [{"role": "zhang-yiming"}, {"role": "qiu-bojun"}, {"role": "lei-jun"}]})
     c(ws["path"] == repo, "工作区保存规范化的绝对路径")
     insp = ctx.api("GET", f"/api/inspect?path={repo}&lang=zh")
     c(insp.get("git") is True and insp.get("text", "").startswith("✓ Git 仓库 · 当前分支 "), f"检查目录识别出 Git 仓库，并写好一行说明：{insp}")
@@ -135,12 +135,12 @@ def setup(ctx, c):
     code, _ = ctx.api_error("DELETE", "/api/setup/roles/qiu-bojun")
     c(code == 400, "被工作区使用的数字员工不能删除")
 
-    team = Team(ctx, "setup", fake, repo, ws, {"qiu-bojun": "qiu-bojun", "zhang-ruimin": "zhang-ruimin"}, cs["setup-codex"], cs["setup-claude"])
+    team = Team(ctx, "setup", fake, repo, ws, {"qiu-bojun": "qiu-bojun", "lei-jun": "lei-jun"}, cs["setup-codex"], cs["setup-claude"])
     fake.script({"T1": ["write:hello.py"], "V1": ["approve"]})
     run = team.run("写一个 hello.py")
     fake.wait_call("goal 写一个 hello.py")
     c(True, "负责人（Codex 替身）收到 /goal")
-    run.orchestrate(task("T1", "qiu-bojun", owns=["hello.py"]), task("V1", "zhang-ruimin", verifies="T1"))
+    run.orchestrate(task("T1", "qiu-bojun", owns=["hello.py"]), task("V1", "lei-jun", verifies="T1"))
     board = run.read_board(lambda b: "[完成] V1" in b)
     c("[完成] T1" in board and "[完成] V1" in board, "研发完成，质量工程师（Claude 替身）独立验证完成")
     sessions = [line for line in fake.calls().splitlines() if line.startswith("mcp ") and f"/mcp/{run.id}/" in line and '/T1"' in line]
@@ -266,7 +266,7 @@ def setup_editors(ctx, c):
         c(_drawn(ctx, shot), f"应用：MCP 编辑器 {cmd} 画出来了")
     # Digital employees' pictures: the default ones come with theirs; one of your own, cropped
     # and scaled by the app, replaces it; removing it shows the initials again.
-    defaults = {"zhang-yiming", "li-yanhong", "zhang-xiaolong", "qiu-bojun", "zhang-ruimin", "friend", "recruiter"}
+    defaults = {"zhang-yiming", "li-yanhong", "zhang-xiaolong", "qiu-bojun", "lei-jun", "friend", "recruiter"}
     st = ctx.app.until(lambda s: defaults <= set(s.get("avatars") or {}), "应用读到默认数字员工的头像", "reload")
     c(all(st["avatars"][r] == 256 for r in defaults), f"应用：7 位默认数字员工都带着 256 像素的头像（{st['avatars']}）")
     code, _ = ctx.api_error("PUT", "/api/roles/qiu-bojun/avatar", {"data": base64.b64encode(b"GIF89a not a png").decode()})
