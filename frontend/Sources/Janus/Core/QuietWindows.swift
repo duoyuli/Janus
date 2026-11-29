@@ -1,4 +1,5 @@
 import AppKit
+import ObjectiveC
 
 /// A test drives the app (`Snapshots.active`) while the person keeps working: the app stays out of
 /// their way. It never becomes active, has no Dock icon, menus or menu bar icon, and every window it
@@ -18,7 +19,9 @@ enum QuietWindows {
     /// `NSWindow`'s methods would miss.
     static func install() {
         guard on else { return }
-        NSApp.setActivationPolicy(.prohibited)
+        // An accessory has no Dock icon or menus and is never activated here; a background-only
+        // app (`.prohibited`) would not get its main window shown at all once it is in a bundle.
+        NSApp.setActivationPolicy(.accessory)
         let hide = CFRunLoopObserverCreateWithHandler(nil, CFRunLoopActivity.beforeWaiting.rawValue, true, 0) { _, _ in
             MainActor.assumeIsolated {
                 for w in NSApp.windows where w.alphaValue != 0 || !w.ignoresMouseEvents {
@@ -28,11 +31,23 @@ enum QuietWindows {
             }
         }
         CFRunLoopAddObserver(CFRunLoopGetMain(), hide, .commonModes)
+        // A popover fades in by setting its window's alpha frame by frame: whatever sets it, it is 0.
+        if let set = class_getInstanceMethod(NSWindow.self, #selector(setter: NSWindow.alphaValue)),
+           let quiet = class_getInstanceMethod(NSWindow.self, #selector(NSWindow.janusQuietSetAlpha(_:))) {
+            method_exchangeImplementations(set, quiet)
+        }
     }
 
     /// Bring the app forward for the person (a click on the menu bar icon or a notification); not
     /// while a test drives it.
     static func activate() {
         if !on { NSApp.activate(ignoringOtherApps: true) }
+    }
+}
+
+extension NSWindow {
+    /// `alphaValue`'s setter once `QuietWindows.install` swapped them: the original, always with 0.
+    @objc fileprivate func janusQuietSetAlpha(_ alpha: CGFloat) {
+        janusQuietSetAlpha(0)
     }
 }
