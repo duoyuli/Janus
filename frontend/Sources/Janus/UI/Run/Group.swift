@@ -93,6 +93,12 @@ struct GroupHeader: View {
                     .font(.display(.title3)).lineLimit(1).truncationMode(.tail)
                     .help(st.title)
                     .textSelection(.enabled)
+                // The title is the goal's first line; the whole goal opens beside it.
+                Button { run.goalOpen.toggle() } label: {
+                    Label(L.text("目标"), systemImage: "square.and.pencil")
+                }
+                .labelStyle(.iconOnly).buttonStyle(.borderless)
+                .help(L.text("查看完整目标，或者给负责人一个新目标"))
                 Spacer(minLength: 8)
                 faces
                 Pill(st.capsule.text, st.capsule.tone)
@@ -104,11 +110,6 @@ struct GroupHeader: View {
                 }
             }
             HStack(alignment: .firstTextBaseline, spacing: 10) {
-                Button { run.goalOpen.toggle() } label: {
-                    Label(L.text("目标"), systemImage: "pin").font(.caption)
-                }
-                .buttonStyle(.link)
-                .help(L.text("查看完整目标，或者给负责人一个新目标"))
                 summary
                 Spacer(minLength: 8)
                 Picker(L.text("显示"), selection: $density) {
@@ -406,13 +407,16 @@ struct GoalPanel: View {
                     .help(L.text("关闭（esc）"))
             }
             if editable {
-                TextEditor(text: Binding(get: { text }, set: { draft = $0 }))
-                    .font(.body)
-                    .scrollContentBackground(.hidden)
-                    .padding(8)
-                    .frame(height: 300)
-                    .background(Color.soft, in: RoundedRectangle(cornerRadius: 8))
-                Text(L.text("改完发给负责人：它把这当作新的目标，正在忙的话，这一轮结束后收到。"))
+                // The composer's field, not a TextEditor: the page redraws while the lead works,
+                // and a TextEditor then writes the old text back over an input method's composition.
+                ComposerField(text: Binding(get: { text }, set: { draft = $0 }), height: .constant(0), disabled: sending,
+                              sendKey: .commandReturn, focusOnAppear: true) {
+                    if !sending && changed && !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { send(text) }
+                }
+                .padding(8)
+                .frame(height: 300)
+                .background(Color.soft, in: RoundedRectangle(cornerRadius: 8))
+                Text(L.text("改完发给负责人：它把这当作新的目标；正在忙的话，先打断这一轮再交给它。"))
                     .font(.caption).foregroundStyle(.secondary)
             } else {
                 ScrollView { MarkdownText(text: now).frame(maxWidth: .infinity, alignment: .leading) }

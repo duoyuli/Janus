@@ -1557,7 +1557,7 @@
 "看工作记录" = "View Work Log";
 "全部子任务" = "All Subtasks";
 "在左边打开 %@ 的工作记录：看它每一步，插话或接管" = "Open %@'s work log on the left: follow each step, cut in or take over";
-"改完发给负责人：它把这当作新的目标，正在忙的话，这一轮结束后收到。" = "Send it to the lead when done: it takes this as its new goal, and if it is busy, it gets it when this turn ends.";
+"改完发给负责人：它把这当作新的目标；正在忙的话，先打断这一轮再交给它。" = "Send it to the lead when done: it takes this as its new goal; if it is busy, its current turn is interrupted first.";
 "关闭（esc）" = "Close (esc)";
 "显示更早的 %lld 条（还有 %lld 条）" = "Show %lld earlier (%lld more)";
 "超出 %lld 字，删掉一些再保存" = "Over %lld characters: cut some before saving";
