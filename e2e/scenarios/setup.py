@@ -60,6 +60,10 @@ def setup(ctx, c):
         c(x.get("phase") == "ok", f"配置检查通过：{body['name']}（{x.get('phase')} {x.get('error') or ''}）")
         controls = [o["id"] for o in (x.get("options") or {}).get("controls", [])]
         c("mode" in controls, f"{body['name']} 的会话控制项读进来了：{controls}")
+        draft = ctx.api("POST", "/api/roles/draft?lang=zh", {"connection": body["id"], "session": {}})
+        shown = [o["id"] for o in draft["permissions"] + draft["others"]]
+        c("collaboration_mode" in controls and "collaboration_mode" not in shown and "mode" in shown,
+          f"{body['name']}：去掉 Plan 后只剩 Default 的 Collaboration mode 不出现在数字员工编辑器里：{shown}")
     c(SECRET not in json.dumps(ctx.api("GET", "/api/setup")), "设置接口不返回凭据的值")
     c("unknown ok" in fake.calls(), "配置检查发出了试运行消息")
 

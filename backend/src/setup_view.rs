@@ -301,7 +301,8 @@ pub fn stat_line(x: &Value, runs: i64, lang: Lang) -> Option<String> {
 /// whether it may lead (it is bound to an Agent: Codex and Claude Code both pursue goals with
 /// /goal) and the line under that switch, and its Agent's session controls split into permission
 /// modes and other options, each with the value the draft gives it (the control's default when the
-/// draft leaves it open).
+/// draft leaves it open). A select left with one option (Codex's Collaboration mode once Plan is
+/// taken out) offers no choice and is not shown, as in a session's controls.
 pub fn role_draft(draft: &Value, connections: &[Value], lang: Lang) -> Value {
     let c = connections.iter().find(|c| c["id"] == draft["connection"] && !s(&draft["connection"]).is_empty());
     let with_value = |x: &&Value| {
@@ -310,7 +311,12 @@ pub fn role_draft(draft: &Value, connections: &[Value], lang: Lang) -> Value {
         x["value"] = if chosen.is_null() { x["default"].clone() } else { chosen.clone() };
         x
     };
-    let all = c.map(controls).unwrap_or_default();
+    let all: Vec<&Value> = c
+        .map(controls)
+        .unwrap_or_default()
+        .into_iter()
+        .filter(|x| x["type"] == "boolean" || x["options"].as_array().is_some_and(|o| o.len() > 1))
+        .collect();
     let permissions: Vec<Value> = all.iter().filter(|x| is_permission(x)).map(with_value).collect();
     let others: Vec<Value> = all.iter().filter(|x| !is_permission(x)).map(with_value).collect();
     json!({

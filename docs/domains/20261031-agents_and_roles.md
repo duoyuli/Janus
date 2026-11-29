@@ -92,7 +92,7 @@ Janus 不定义自己的权限模型，而是使用每个 Agent 在 ACP 会话�
 
 Janus 不让任何 Agent 进入 Plan 模式。Plan 模式只出方案、不执行，而 Janus 的任务要真正完成；Codex 负责人在 Plan 模式下还会跳过 `/goal` 的自动推进（日志为 `skipping goal continuation ... reason=PlanMode`），Run 会一直停在「目标进行中」。
 
-- `session_options` 把 id 含 `plan` 的控制项（`is_plan_toggle`，例如 Codex 的 `plan-mode` 是 on / off 下拉，也可能是布尔开关）从 `controls` 中移到 `planToggles`，并从所有下拉控制项中去掉值为 `plan` 的选项（`is_plan_value`，例如 Claude Code 的 Plan 权限模式和旧版 Agent 的 `plan` session mode）。连接检查保存的就是过滤后的选项，角色编辑器因此看不到它们，应用不再另行过滤。
+- `session_options` 把 id 含 `plan` 的控制项（`is_plan_toggle`，例如 Codex 的 `plan-mode` 是 on / off 下拉，也可能是布尔开关）从 `controls` 中移到 `planToggles`，并从所有下拉控制项中去掉值为 `plan` 的选项（`is_plan_value`，例如 Claude Code 的 Plan 权限模式和旧版 Agent 的 `plan` session mode）。连接检查保存的就是过滤后的选项，角色编辑器因此看不到它们，应用不再另行过滤。去掉 Plan 后只剩一个选项的下拉控制项（例如 Codex 的 Collaboration mode 只剩 Default）没有可选的，角色编辑器（`role_draft`）和会话卡片都不显示它，但它仍留在 `controls` 中，会话以 Plan 开始时照样改成剩下的那个选项。
 - `role_session` 丢弃角色中与 Plan 有关的值：保存角色时清掉，启动会话时也不使用。
 - 打开会话时，`configure_session` 把仍处于开启状态的 Plan 控制项设为关闭值（`plan_off_value`：布尔为 `false`，下拉为 `off` 一类的选项）；下拉控制项的当前值是 `plan` 且角色没有指定时，改为第一个其他选项。关闭失败时会话以错误结束，不会带着 Plan 模式运行。
 

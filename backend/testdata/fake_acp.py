@@ -243,7 +243,7 @@ def log(line):
 
 
 # A `plan-on` file in FAKE_DIR starts sessions in Plan mode, as an agent whose own default is Plan would.
-CONFIG = {"mode": "ask", "plan_mode": os.path.exists(os.path.join(DIR, "plan-on"))}
+CONFIG = {"mode": "ask", "plan_mode": os.path.exists(os.path.join(DIR, "plan-on")), "collaboration_mode": "default"}
 TASKS = {}  # session id -> task id, for follow-up prompts that do not repeat the task
 
 
@@ -252,6 +252,10 @@ def config_options():
         {"id": "mode", "name": "Mode", "category": "mode", "type": "select", "currentValue": CONFIG["mode"],
          "options": [{"value": v, "name": v.title()} for v in ("read-only", "ask", "agent", "full")]},
         {"id": "plan_mode", "name": "Plan", "type": "boolean", "currentValue": CONFIG["plan_mode"]},
+        # As Codex declares it: once Janus takes Plan out, Default is all that is left.
+        {"id": "collaboration_mode", "name": "Collaboration mode", "category": "collaboration_mode", "type": "select",
+         "currentValue": CONFIG["collaboration_mode"],
+         "options": [{"value": "default", "name": "Default"}, {"value": "plan", "name": "Plan"}]},
     ]
 
 

@@ -155,13 +155,18 @@ fn a_stat_line_counts_what_went_well_and_what_did_not() {
 #[test]
 fn a_draft_shows_its_controls_and_whether_it_may_lead() {
     let conns = vec![json!({ "id": "cx", "options": { "controls": [
-        { "id": "mode", "type": "select", "permission": true, "current": "agent", "default": "agent-full-access" },
+        { "id": "mode", "type": "select", "permission": true, "current": "agent", "default": "agent-full-access",
+          "options": [{ "value": "agent" }, { "value": "agent-full-access" }] },
         { "id": "verbose", "type": "boolean", "permission": false, "default": false },
+        // Codex's Collaboration mode, Plan taken out: nothing left to choose.
+        { "id": "collaboration_mode", "type": "select", "permission": false, "current": "default",
+          "options": [{ "value": "default" }] },
     ] } })];
     let open = role_draft(&json!({ "connection": "cx", "session": {} }), &conns, Zh);
     assert_eq!((open["canLead"].as_bool(), open["controlsRead"].as_bool()), (Some(true), Some(true)));
     assert_eq!(open["permissions"][0]["value"], "agent-full-access");
     assert_eq!(open["others"][0]["id"], "verbose");
+    assert_eq!(open["others"].as_array().map(Vec::len), Some(1), "a select with one option offers no choice");
     let chosen =
         role_draft(&json!({ "connection": "cx", "session": { "mode": "agent", "verbose": true } }), &conns, En);
     assert_eq!(
