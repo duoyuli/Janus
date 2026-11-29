@@ -27,7 +27,8 @@ struct JanusApp: App {
         // Janus stays in the menu bar, next to the clock and battery; the Dock icon and the app's
         // menus show only while one of its windows is open (see `AppDelegate.followWindows`).
         // Settings are a panel over the main window (⌘,), not a window of their own.
-        MenuBarExtra {
+        // Not while a test drives the app: each instance would add its own (`QuietWindows`).
+        MenuBarExtra(isInserted: .constant(!QuietWindows.on)) {
             StatusMenu(model: delegate.model)
                 .environment(\.locale, L.locale)
         } label: {
@@ -56,7 +57,7 @@ struct MenuBarLabel: View {
         .onAppear {
             Notifier.shared.onOpen = { run in
                 openWindow(id: "main")
-                NSApp.activate(ignoringOtherApps: true)
+                QuietWindows.activate()
                 model.store?.open(.run(run))
             }
         }
@@ -127,7 +128,7 @@ struct StatusMenu: View {
 
     private func show() {
         openWindow(id: "main")
-        NSApp.activate(ignoringOtherApps: true)
+        QuietWindows.activate()
     }
 }
 
@@ -269,9 +270,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // The appearance chosen in settings outlives the session; the window opens at launch, so
         // start with the Dock icon and the menus.
         Appearance.saved.apply()
-        NSApp.setActivationPolicy(.regular)
-        followWindows()
-        NSApp.activate(ignoringOtherApps: true)
+        // Driven by a test, it stays out of the person's way instead (`QuietWindows`).
+        if QuietWindows.on {
+            QuietWindows.install()
+        } else {
+            NSApp.setActivationPolicy(.regular)
+            followWindows()
+            NSApp.activate(ignoringOtherApps: true)
+        }
         Task { await model.start() }
         Updater.shared.onQuit = { [weak model] in model?.backend.stop() }
         // An automatic update waits until the server has no run at work. Not connected yet counts as busy.

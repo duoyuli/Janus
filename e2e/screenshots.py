@@ -431,7 +431,10 @@ def stage(lang, server_bin, app_bin, node, raw):
         lead(store, "ask_user", t["store_ask"])
         wait(lambda: any(e["type"] == "approval.requested" for e in events(store)), "storefront 的审批请求", 90)
 
-        app = App(app_bin, home, addr, raw, os.path.join(logs, "app.log"), settings={"janus.language": t["language"]})
+        # Shown as the person sees it: the README's pictures are the window server's, with the
+        # translucent fills a test's quiet, transparent window cannot give (QuietWindows).
+        app = App(app_bin, home, addr, raw, os.path.join(logs, "app.log"), settings={"janus.language": t["language"]},
+                  env={"JANUS_E2E_VISIBLE": "1"})
         app.until(lambda s: s.get("connections") is not None, "应用连上服务", timeout=90)
         # The window keeps the size of its last launch. Wide enough for the run page's side panel.
         app.do("size 1280x800")

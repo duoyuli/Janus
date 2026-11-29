@@ -505,7 +505,9 @@ enum Snapshots {
             // The window server's picture of our own window is what is really on screen;
             // cacheDisplay is the fallback and loses translucent fills.
             // Without screen recording rights the window server may hand back a blank picture.
-            if let cg = windowImage(w.windowNumber), !blank(cg) {
+            // A quiet test's windows are transparent, and asking the window server could prompt
+            // for screen recording: it draws them itself.
+            if !QuietWindows.on, let cg = windowImage(w.windowNumber), !blank(cg) {
                 try? NSBitmapImageRep(cgImage: cg).representation(using: .png, properties: [:])?.write(to: url)
             } else if let rep = v.bitmapImageRepForCachingDisplay(in: v.bounds) {
                 v.cacheDisplay(in: v.bounds, to: rep)

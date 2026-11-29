@@ -24,7 +24,8 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
     func update(_ open: [InboxEntry]) {
         let fresh = Self.fresh(open, seen: seen)
         seen = Set(open.map(\.key))
-        guard !fresh.isEmpty, !NSApp.isActive, let center else { return }
+        // A test's app is never active: it would post (and ask leave to) on every new entry.
+        guard !fresh.isEmpty, !NSApp.isActive, !Snapshots.active, let center else { return }
         center.delegate = self
         let requests = fresh.map { e in
             let c = UNMutableNotificationContent()
