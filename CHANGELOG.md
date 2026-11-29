@@ -4,6 +4,14 @@ Janus 的版本按日期命名，新版本写在最上面，每节列出这一�
 
 Janus versions are named by date, newest first. Each section lists the changes of that version: what people can see, and bug fixes, performance and stability improvements (internal ones included), in Chinese and then in English. Write the section for a version in `CHANGELOG.md` before releasing it: the `Release` workflow uses that section as the GitHub Release notes and fails when there is no `## <version>` section. A release candidate (RC) gets a section too, titled with its version (`## 2026.11.27-rc.1`); when its changes ship in a stable version, merge those RC sections into the stable one. See [CI and releases](docs/operations/20261101-ci_release.md#release) for the format and the release steps.
 
+## 2026.11.29.2
+
+- 修复：负责人正在干活时改目标，用中文输入法打字会吞字。目标面板的编辑框改用和对话输入框相同的输入控件，页面刷新不再打断正在组的字；在框里按 ⌘↩ 也能发出。面板下的说明改成实际的行为：负责人正在忙时，先打断这一轮再交给它。
+- 打开目标面板的按钮从标题下的用量一行移到标题后面，是一个编辑图标。
+
+- Fixed: typing with a Chinese input method in the goal panel while the lead was working lost characters. The panel's text box is now the same field as the conversation's, so the page redrawing no longer breaks off what is being composed; ⌘↩ in the box sends too. The note under it now says what happens: a busy lead's current turn is interrupted first.
+- The button that opens the goal panel moves from the usage line to an edit icon after the title.
+
 ## 2026.11.29.1
 
 - 默认数字员工里的五位改用中国企业家的名字：负责人张一鸣、市场运营李彦宏、产品经理张小龙、研发工程师求伯君、质量工程师张瑞敏；头像换成按公开照片绘制的卡通画像，职责和指令不变。升级后，名字仍是旧默认值的默认角色一起换成新名字；自己改过名字的保留，新 id 被自己建的角色占用时留在旧 id。「老友」和「招聘顾问」不变。
