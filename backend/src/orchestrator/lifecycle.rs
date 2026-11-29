@@ -1,40 +1,48 @@
 //! Creating and driving a run: the scheduler loop, the watchdog and the delivery.
 
 use super::*;
+use crate::lang::tr;
 
 impl App {
     /// What the person is reminded of before a run starts in `workspace`; they may go ahead
-    /// anyway. A git repository's run starts from `HEAD` in its own worktree, without the changes
-    /// not committed yet; a directory outside git has no worktree, so another run still working
-    /// there would edit the same files.
+    /// anyway. A git repository's run starts in its own worktree from `HEAD`, and from the changes
+    /// not committed yet only when the person chooses to bring them (`Preflight::uncommitted`); a
+    /// directory outside git has no worktree, so another run still working there would edit the
+    /// same files.
     // @project-doc docs/interfaces/20261031-http_api.md#run_preflight
-    pub async fn preflight(&self, workspace: &str) -> Result<Vec<String>> {
+    pub async fn preflight(&self, workspace: &str) -> Result<Preflight> {
         let ws = self.workspace(workspace)?;
         let (cwd, _) = self.team_for(&ws)?;
         if crate::git::query(&cwd, &["rev-parse", "--verify", "HEAD"]).await.is_ok() {
-            let changed = crate::worktrees::uncommitted(&cwd);
-            if changed.is_empty() {
-                return Ok(vec![]);
+            let uncommitted = crate::worktrees::uncommitted(&cwd);
+            if uncommitted.is_empty() {
+                return Ok(Preflight::default());
             }
-            let shown: Vec<&str> = changed.iter().take(5).map(String::as_str).collect();
-            let more =
-                if changed.len() > shown.len() { format!(" 等 {} 个文件", changed.len()) } else { String::new() };
-            return Ok(vec![format!(
-                "工作目录里有还没提交的改动（{}{more}）。这些改动不会带进这个任务：任务从最近一次提交开始，在单独的副本里进行。",
-                shown.join("、")
-            )]);
+            let l = self.language();
+            let n = uncommitted.len();
+            let shown = uncommitted.iter().take(5).map(String::as_str).collect::<Vec<_>>().join(l.pick("、", ", "));
+            let more = if n > 5 { tr!(l, " 等 {n} 个文件", " and more, {n} files in all") } else { String::new() };
+            let warnings = vec![tr!(
+                l,
+                "工作目录里有还没提交的改动（{shown}{more}）。任务在单独的副本里进行，可以带上这些改动开始；不带时从最近一次提交开始。",
+                "The working directory has changes not committed yet ({shown}{more}). The run works in its own copy: it can start with these changes, or from the last commit only."
+            )];
+            return Ok(Preflight { warnings, uncommitted });
         }
-        Ok(self
+        let warnings = self
             .db
             .active_runs_in(&cwd.to_string_lossy())?
             .iter()
             .map(|r| {
-                format!(
-                    "这个目录上有一个正在运行的任务「{}」。这个目录不是 Git 仓库，两个任务会直接改同一批文件。",
-                    r.goal.as_str().lines().next().unwrap_or("")
+                let goal = r.goal.as_str().lines().next().unwrap_or("");
+                tr!(
+                    self.language(),
+                    "这个目录上有一个正在运行的任务「{goal}」。这个目录不是 Git 仓库，两个任务会直接改同一批文件。",
+                    "A run is still working in this directory: “{goal}”. It is not a Git repository, so both runs would edit the same files."
                 )
             })
-            .collect())
+            .collect();
+        Ok(Preflight { warnings, uncommitted: vec![] })
     }
 
     pub(super) fn launch(self: &Arc<Self>, run: Arc<Run>, phase: Phase) {
@@ -111,10 +119,11 @@ impl App {
     pub(super) async fn drive(self: &Arc<Self>, run: &Arc<Run>) -> Result<()> {
         let workspace_note = match &run.worktree {
             Some(w) => format!(
-                "Git 仓库 {} 的独立副本，从{} {} 开始",
+                "Git 仓库 {} 的独立副本，从{} {} 开始{}",
                 w.repo.display(),
                 w.branch.as_deref().map(|b| format!("分支 {b} 的")).unwrap_or_default(),
-                short_sha(&run.base_ref)
+                short_sha(&run.base_ref),
+                if w.carried.is_empty() { "" } else { "，带上了还没提交的改动" }
             ),
             None => "非 Git 目录：子任务直接在这个目录中执行，没有 diff".to_string(),
         };
@@ -123,7 +132,8 @@ impl App {
             "images": run.goal_images
         });
         if let Some(w) = &run.worktree {
-            data["worktree"] = json!({ "repo": w.repo, "included": w.included, "branch": w.branch });
+            data["worktree"] =
+                json!({ "repo": w.repo, "included": w.included, "carried": w.carried, "branch": w.branch });
         }
         self.emit(run, ev(EventKind::RunCreated, "user", format!("创建目标：{}", run.goal)).data(data));
         self.goal(run, false).await

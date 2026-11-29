@@ -16,9 +16,14 @@ export type Question = {
   destructive?: boolean;
   /** A key under which 「不再提醒」 is remembered; once set, the answer is yes without asking. */
   dontAskAgain?: string;
+  /** A second way to go ahead, between 取消 and `ok` (`choose`). */
+  other?: string;
 };
 
-export type Asking = Question & { answer: (yes: boolean, dontAskAgain: boolean) => void };
+/** What the person picked: `ok`, `other`, or neither (取消, Esc, a click outside). */
+export type Choice = "ok" | "other" | null;
+
+export type Asking = Question & { answer: (choice: Choice, dontAskAgain: boolean) => void };
 
 /** The question on screen, if any. */
 export const asking = signal<Asking | null>(null);
@@ -26,14 +31,19 @@ export const asking = signal<Asking | null>(null);
 /** Ask, and resolve with the person's answer. A second question waits for the first to be answered. */
 export async function confirm(q: Question): Promise<boolean> {
   if (q.dontAskAgain && load(q.dontAskAgain, false)) return true;
+  return (await choose(q)) === "ok";
+}
+
+/** Ask with up to two ways to go ahead (`ok`, `other`), and resolve with the one picked (Mac: `choose`). */
+export async function choose(q: Question): Promise<Choice> {
   while (asking.value) await new Promise<void>((done) => setTimeout(done, 50));
-  return new Promise<boolean>((resolve) => {
+  return new Promise<Choice>((resolve) => {
     asking.value = {
       ...q,
-      answer: (yes, dontAskAgain) => {
+      answer: (choice, dontAskAgain) => {
         asking.value = null;
-        if (yes && dontAskAgain && q.dontAskAgain) save(q.dontAskAgain, true);
-        resolve(yes);
+        if (choice === "ok" && dontAskAgain && q.dontAskAgain) save(q.dontAskAgain, true);
+        resolve(choice);
       },
     };
   });

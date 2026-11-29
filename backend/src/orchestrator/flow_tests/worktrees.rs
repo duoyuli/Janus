@@ -262,24 +262,43 @@ async fn deleting_a_run_keeps_its_uncommitted_work_as_a_patch() {
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 
-/// Before a run starts the person is reminded of what a git repository leaves out (changes not
-/// committed) and, outside git, of a run still working in the same directory.
+/// Before a run starts the person is reminded of the changes not committed in a git repository,
+/// which the run can start from too: then its worktree has them (a tracked file's edit, a new
+/// file) and the person's checkout keeps them as they are. Outside git the person is reminded of
+/// a run still working in the same directory.
 #[tokio::test(flavor = "multi_thread")]
-async fn the_person_is_reminded_before_a_run_starts() {
+async fn the_person_is_reminded_before_a_run_starts_and_can_bring_their_changes() {
     let h = harness("worktree-preflight", &[("lead", false), ("m1", true)], json!({ "T1": ["slow"] }));
-    assert!(h.app.preflight("ws").await.unwrap().is_empty(), "a clean checkout needs no reminder");
+    let clean = h.app.preflight("ws").await.unwrap();
+    assert!(clean.warnings.is_empty() && clean.uncommitted.is_empty(), "a clean checkout needs no reminder");
     std::fs::write(h.repo.join("draft.md"), "half done\n").unwrap();
-    let warnings = h.app.preflight("ws").await.unwrap();
-    assert!(
-        warnings.len() == 1 && warnings[0].contains("draft.md") && warnings[0].contains("不会带进"),
-        "{warnings:?}"
-    );
+    std::fs::write(h.repo.join("README.md"), "edited\n").unwrap();
+    let dirty = h.app.preflight("ws").await.unwrap();
+    assert!(dirty.warnings.len() == 1 && dirty.warnings[0].contains("draft.md"), "{:?}", dirty.warnings);
+    assert_eq!(dirty.uncommitted, ["README.md", "draft.md"]);
+
+    let carried = h
+        .app
+        .create_run(NewRun { goal: "带上改动".into(), workspace: "ws".into(), carry: true, ..Default::default() })
+        .await
+        .unwrap();
+    wait_until(&h.app, &carried, "created", |e| has(e, "run.created")).await;
+    let cwd = cwd_of(&h, &carried);
+    assert_eq!(std::fs::read_to_string(cwd.join("draft.md")).unwrap(), "half done\n");
+    assert_eq!(std::fs::read_to_string(cwd.join("README.md")).unwrap(), "edited\n");
+    let created = events(&h.app, &carried).into_iter().find(|e| e.kind.as_str() == "run.created").unwrap();
+    assert_eq!(created.data.unwrap()["worktree"]["carried"], json!(["README.md", "draft.md"]));
+    assert_eq!(std::fs::read_to_string(h.repo.join("README.md")).unwrap(), "edited\n", "theirs stays");
+    assert_eq!(git_out(&h.repo, &["status", "--porcelain"]).lines().count(), 2, "still not committed");
+    let plain = start(&h, json!([task("T1", "m1", json!({}))])).await;
+    assert!(!cwd_of(&h, &plain).join("draft.md").exists(), "without asking, from the last commit only");
 
     std::fs::remove_dir_all(h.repo.join(".git")).unwrap();
     let run = start(&h, json!([task("T1", "m1", json!({}))])).await;
     assert_eq!(cwd_of(&h, &run), h.repo.canonicalize().unwrap(), "outside git a run works in place");
-    let warnings = h.app.preflight("ws").await.unwrap();
-    assert!(warnings.len() == 1 && warnings[0].contains("正在运行的任务"), "{warnings:?}");
+    let outside = h.app.preflight("ws").await.unwrap();
+    assert!(outside.warnings.len() == 1 && outside.warnings[0].contains("正在运行的任务"), "{:?}", outside.warnings);
+    assert!(outside.uncommitted.is_empty());
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 

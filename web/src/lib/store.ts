@@ -7,7 +7,7 @@
 
 import { computed, signal } from "@preact/signals";
 import { api, type Json } from "./api.ts";
-import { confirm, confirmDeleteRun } from "./confirm.ts";
+import { choose, confirm, confirmDeleteRun } from "./confirm.ts";
 import { serverLang, tr } from "./i18n.ts";
 import { RunPager } from "./pager.ts";
 import { randomId } from "./plain-http.ts";
@@ -250,9 +250,16 @@ export async function deleteSetup(kind: "workspaces" | "roles" | "connections", 
 /** Start a goal in a workspace and return its id; first say what the person should know before it starts. */
 export async function createRun(goal: string, ws: string, images: Json[]): Promise<string | null> {
   try {
-    const warnings: string[] = (await api.get(`/api/runs/preflight?workspace=${encodeURIComponent(ws)}`)).warnings ?? [];
-    if (warnings.length && !(await confirm({ title: tr("继续执行？"), text: warnings.join("\n\n"), ok: tr("继续"), destructive: false }))) return null;
-    const r = await api.post("/api/runs", { goal, workspace: ws, images });
+    const pre = await api.get(`/api/runs/preflight?workspace=${encodeURIComponent(ws)}`);
+    const warnings: string[] = pre.warnings ?? [];
+    let carry = false;
+    if ((pre.uncommitted ?? []).length) {
+      // Changes not committed yet: the run can start from them too (Mac: `createRun`).
+      const picked = await choose({ title: tr("带上还没提交的改动吗？"), text: warnings.join("\n\n"), ok: tr("带上这些改动"), other: tr("不带，从最近的提交开始"), destructive: false });
+      if (!picked) return null;
+      carry = picked === "ok";
+    } else if (warnings.length && !(await confirm({ title: tr("继续执行？"), text: warnings.join("\n\n"), ok: tr("继续"), destructive: false }))) return null;
+    const r = await api.post("/api/runs", { goal, workspace: ws, images, carry });
     await loadRuns();
     return r.id;
   } catch (e) {

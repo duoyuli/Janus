@@ -1580,3 +1580,6 @@
 "你和负责人 %@ 的对话：派工、交结果、返工和等你处理的事都在这里" = "Your conversation with the lead, %@: assignments, results, rework and what waits on you are all here";
 "%@ 的工作记录 · %@ %@ · %@" = "%@'s work log · %@ %@ · %@";
 "%@ 的工作记录" = "%@'s Work Log";
+"带上还没提交的改动吗？" = "Bring the Changes Not Committed Yet?";
+"带上这些改动" = "Bring These Changes";
+"不带，从最近的提交开始" = "Start from the Last Commit Only";

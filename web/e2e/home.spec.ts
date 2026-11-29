@@ -3,11 +3,13 @@
 // the service. The runs, notes and Loop come from e2e/web.py (`JANUS_WEB_DATA`).
 // See docs/operations/20261031-testing.md#web_e2e.
 
+import { writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { expect, test, type TestInfo } from "@playwright/test";
 import { data, drawn, service, shot } from "./helpers.ts";
 
 const phone = (info: TestInfo) => info.project.name === "phone";
-const extra = data as typeof data & { newWorkspace: string; loop: string; loopRun: string; folder: string };
+const extra = data as typeof data & { newWorkspace: string; newRepo: string; loop: string; loopRun: string; folder: string };
 
 test("the workspace page draws what the service says of it", async ({ page, request }, info) => {
   await page.goto(`/workspaces/${extra.workspace}`);
@@ -40,17 +42,27 @@ test("the list of workspaces marks those at work and the deleted ones as the ser
   expect((await drawn(page)).pages.workspaces.past).toEqual(listed.workspaces.filter((w: any) => w.deleted).map((w: any) => w.id));
 });
 
-test("a goal started on the web runs to delivery", async ({ page, request }, info) => {
+test("a goal started on the web brings the changes not committed yet and runs to delivery", async ({ page, request }, info) => {
   const goal = `网页上提的目标（${info.project.name}）`;
   await page.goto(`/workspaces/${extra.newWorkspace}`);
   const box = page.getByRole("textbox", { name: "想要什么结果？" });
   await box.fill(goal);
   await shot(page, info, "home-goal");
+  // A change not committed yet in the workspace: asked whether to bring it, it comes along.
+  const draft = `draft-${info.project.name}.md`;
+  writeFileSync(join(extra.newRepo, draft), "half done\n");
   await page.getByRole("button", { name: "交给负责人" }).click();
+  const dialog = page.getByRole("alertdialog");
+  await expect(dialog).toContainText("带上还没提交的改动吗？");
+  await expect(dialog).toContainText(draft);
+  await shot(page, info, "home-carry");
+  await dialog.getByRole("button", { name: "带上这些改动" }).click();
   await expect.poll(async () => (await drawn(page)).route.page).toBe("run");
   const id = decodeURIComponent(new URL(page.url()).pathname.split("/")[2]!);
   const run = await service(request, `/api/runs/${id}`);
   expect(run.run.goal).toBe(goal);
+  const created = run.events.find((e: any) => e.type === "run.created");
+  expect(created.data.worktree.carried).toContain(draft);
   expect(run.run.config.workspace.id).toBe(extra.newWorkspace);
   await expect.poll(async () => (await service(request, `/api/runs/${id}`)).run.status, { timeout: 60_000 }).toBe("delivered");
 });

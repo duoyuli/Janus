@@ -906,7 +906,7 @@ Decisions:
         let source = args["source_url"].as_str().map(str::trim).filter(|s| !s.is_empty());
         let app = self.me.upgrade().with_context(|| tr!(lang, "服务正在退出", "Janus is shutting down"))?;
         let origin = Origin::Loop { id: def.id.clone(), key: key.to_string(), source: source.map(str::to_owned) };
-        let id = match app.enqueue(&def.workspace, goal, &[], None, origin).await {
+        let id = match app.enqueue(&def.workspace, goal, &[], None, false, origin).await {
             Ok(id) => id,
             Err(err) => match self.db.dispatched(&def.workspace, key)? {
                 Some((id, _)) => return self.dispatched_again(def, &id, key, goal, lang),

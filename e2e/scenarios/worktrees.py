@@ -15,16 +15,24 @@ def _git(repo, *args):
 
 @scenario("worktrees")
 def worktrees(ctx, c):
-    """worktree：同一个仓库上的两个任务各自在 worktree 里改同一个文件互不干扰、.worktreeinclude 带上被忽略的文件、未提交改动的提醒、交付时合并回任务开始时的分支、验收后负责人按要求做的提交再次交付并合并、冲突时不动用户目录并交给负责人一次；非 Git 目录上有任务在跑时提醒"""
+    """worktree：同一个仓库上的两个任务各自在 worktree 里改同一个文件互不干扰、.worktreeinclude 带上被忽略的文件、未提交改动的提醒和带上它们开始、交付时合并回任务开始时的分支、验收后负责人按要求做的提交再次交付并合并、冲突时不动用户目录并交给负责人一次；非 Git 目录上有任务在跑时提醒"""
     t = ctx.team("worktrees", members=("m1", "m2"), script={"T1": ["write:a.txt"], "T2": ["write:a.txt"]},
                  files={"README.md": "wt\n", ".gitignore": ".env\n", ".worktreeinclude": ".env\n"})
     with open(os.path.join(t.repo, ".env"), "w") as f:
         f.write("KEY=1\n")
     with open(os.path.join(t.repo, "draft.md"), "w") as f:
         f.write("half done\n")
-    warnings = ctx.api("GET", f"/api/runs/preflight?workspace={t.ws['id']}")["warnings"]
-    c(len(warnings) == 1 and "draft.md" in warnings[0] and "不会带进" in warnings[0],
-      f"创建前提醒：未提交的 draft.md 不会带进任务（{warnings[0][:40] if warnings else '没有提醒'}）")
+    pre = ctx.api("GET", f"/api/runs/preflight?workspace={t.ws['id']}")
+    warnings = pre["warnings"]
+    c(len(warnings) == 1 and "draft.md" in warnings[0] and pre["uncommitted"] == ["draft.md"],
+      f"创建前提醒：有未提交的 draft.md，可以带进任务（{warnings[0][:40] if warnings else '没有提醒'}，{pre['uncommitted']}）")
+    # Brought along at the person's choice: the run's copy has it, theirs stays as it was.
+    carried = t.run("带上改动的任务", carry=True)
+    created = carried.wait_event("run.created")["data"]
+    c(read_file(f"{carried.cwd()}/draft.md") == "half done\n" and created["worktree"]["carried"] == ["draft.md"]
+      and read_file(f"{t.repo}/draft.md") == "half done\n",
+      "选了带上改动：任务的副本里有 draft.md，run.created 记下带上的文件，用户目录里的原样不动")
+    carried.act("cancel")
 
     branch = _git(t.repo, "branch", "--show-current").strip()
     start = _git(t.repo, "rev-parse", "HEAD").strip()

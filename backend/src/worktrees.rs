@@ -78,6 +78,35 @@ pub fn ensure(repo: &Path, path: &Path, from: &str, run_id: &str) -> Result<bool
     Ok(true)
 }
 
+/// Bring the person's uncommitted changes in `repo` into the new worktree at `path`, leaving theirs
+/// as they are: tracked changes through a commit of them made without touching anything (`git
+/// stash create`), applied in the worktree; files not tracked and not ignored copied over (regular
+/// files only, nothing there overwritten). Returns the files it brought. When the run's result
+/// comes back, the same changes still in the person's checkout merge with it cleanly
+/// (`set_aside`).
+pub fn carry(repo: &Path, path: &Path) -> Result<Vec<String>> {
+    let files = uncommitted(repo);
+    if files.is_empty() {
+        return Ok(files);
+    }
+    let saved = write(repo, &["stash", "create"])?.trim().to_string();
+    if !saved.is_empty() {
+        write(path, &["stash", "apply", "-q", &saved]).context("把还没提交的改动带进任务的副本失败")?;
+    }
+    let untracked = read(repo, &["ls-files", "--others", "--exclude-standard", "-z"]).unwrap_or_default();
+    for f in untracked.split('\0').filter(|f| !f.is_empty()) {
+        let (from, to) = (repo.join(f), path.join(f));
+        if !std::fs::symlink_metadata(&from).is_ok_and(|m| m.is_file()) || to.exists() {
+            continue;
+        }
+        if let Some(parent) = to.parent() {
+            std::fs::create_dir_all(parent)?;
+        }
+        std::fs::copy(&from, &to).with_context(|| format!("复制 {f} 失败"))?;
+    }
+    Ok(files)
+}
+
 /// `git worktree add --detach`, lock it for the run and bring the `.worktreeinclude` files; when a
 /// later step fails, the worktree goes again.
 fn add(repo: &Path, path: &Path, from: &str, run_id: &str) -> Result<Vec<String>> {

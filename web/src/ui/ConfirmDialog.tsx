@@ -1,6 +1,6 @@
-// The dialog for `lib/confirm.ts`: the question, what follows, and two buttons; the one that goes
-// ahead names its action and is red when it cannot be undone (Mac: NSAlert with a destructive
-// button). Centered on a wide screen, a sheet from the bottom on a phone. Esc or a click outside
+// The dialog for `lib/confirm.ts`: the question, what follows, and two buttons (three with a
+// second way to go ahead, `other`); the one that goes ahead names its action and is red when it
+// cannot be undone (Mac: NSAlert with a destructive button). Centered on a wide screen, a sheet from the bottom on a phone. Esc or a click outside
 // cancels; focus starts on 取消 for a destructive question, as on the Mac, and stays in the dialog.
 
 import { useEffect, useRef, useState } from "preact/hooks";
@@ -21,7 +21,7 @@ export function ConfirmDialog() {
     const key = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
         e.preventDefault();
-        q.answer(false, false);
+        q.answer(null, false);
       } else if (e.key === "Tab") {
         // Keep focus in the dialog.
         const all = Array.from(box.current?.querySelectorAll<HTMLElement>("button, input") ?? []);
@@ -41,7 +41,7 @@ export function ConfirmDialog() {
   if (!q) return null;
   const destructive = q.destructive ?? true;
   return (
-    <div class="confirm-backdrop" onPointerDown={(e) => e.target === e.currentTarget && q.answer(false, false)}>
+    <div class="confirm-backdrop" onPointerDown={(e) => e.target === e.currentTarget && q.answer(null, false)}>
       <div class="confirm-box" role="alertdialog" aria-modal="true" aria-labelledby="confirm-title" aria-describedby={q.text ? "confirm-text" : undefined} ref={box}>
         <div id="confirm-title" class="confirm-title">
           {q.title}
@@ -58,10 +58,15 @@ export function ConfirmDialog() {
           </label>
         )}
         <div class="confirm-buttons">
-          <button type="button" class="btn btn-bordered" ref={cancel} onClick={() => q.answer(false, false)}>
+          <button type="button" class="btn btn-bordered" ref={cancel} onClick={() => q.answer(null, false)}>
             {t`取消`}
           </button>
-          <button type="button" class={"btn " + (destructive ? "btn-destructive" : "btn-primary")} ref={ok} onClick={() => q.answer(true, dontAsk)}>
+          {q.other && (
+            <button type="button" class="btn btn-bordered" onClick={() => q.answer("other", dontAsk)}>
+              {q.other}
+            </button>
+          )}
+          <button type="button" class={"btn " + (destructive ? "btn-destructive" : "btn-primary")} ref={ok} onClick={() => q.answer("ok", dontAsk)}>
             {q.ok ?? t`继续`}
           </button>
         </div>

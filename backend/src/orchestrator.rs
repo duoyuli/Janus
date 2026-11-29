@@ -254,6 +254,20 @@ pub struct NewRun {
     /// Optional display-only token reference overriding `Config.run_token_budget`.
     #[serde(default, rename = "maxTokens")]
     pub max_tokens: Option<i64>,
+    /// Start from the person's uncommitted changes too, not only from their last commit
+    /// (`crate::worktrees::carry`); the preflight offers it when there are any.
+    #[serde(default)]
+    pub carry: bool,
+}
+
+/// What the person should know before a run starts in a workspace (`App::preflight`).
+#[derive(Serialize, Default)]
+pub struct Preflight {
+    /// Reminders, each a sentence.
+    pub warnings: Vec<String>,
+    /// The files with changes not committed yet in a Git repository, which the run can start
+    /// from too (`NewRun::carry`); empty outside one.
+    pub uncommitted: Vec<String>,
 }
 
 /// A conversation with one digital employee: who it is with. The person writes the first message
@@ -899,6 +913,8 @@ struct WorktreeOf {
     /// The ignored files `.worktreeinclude` brought along when the worktree was made (only known
     /// then; a resumed run has none listed).
     included: Vec<String>,
+    /// The person's uncommitted changes it started from, when they chose so (only known then).
+    carried: Vec<String>,
 }
 
 impl WorktreeOf {
@@ -910,6 +926,7 @@ impl WorktreeOf {
             repo: w["repo"].as_str()?.into(),
             branch: w["branch"].as_str().map(str::to_owned),
             included: vec![],
+            carried: vec![],
         })
     }
 }

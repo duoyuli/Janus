@@ -57,7 +57,7 @@ impl App {
             "" => "按附图完成",
             g => g,
         };
-        self.enqueue(&req.workspace, goal, &req.images, req.max_tokens, Origin::User).await
+        self.enqueue(&req.workspace, goal, &req.images, req.max_tokens, req.carry, Origin::User).await
     }
 
     /// Put a goal on the queue of `workspace`. What can be checked now is checked now (the
@@ -70,6 +70,7 @@ impl App {
         goal: &str,
         images: &[Value],
         max_tokens: Option<i64>,
+        carry: bool,
         origin: Origin,
     ) -> Result<String> {
         let ws = self.workspace(workspace)?;
@@ -84,6 +85,9 @@ impl App {
         let mut config = json!({ "workspace": ws, "goalImages": goal_images, "lang": self.language() });
         if token_limit > 0 {
             config["tokenLimit"] = json!(token_limit);
+        }
+        if carry {
+            config["carry"] = json!(true);
         }
         let first = ev(EventKind::RunQueued, origin.actor(), format!("排队：{goal}"))
             .data(json!({
@@ -275,19 +279,31 @@ impl App {
             let top = checkout.top.clone();
             let path = self.worktree_dir(id);
             let branch = crate::worktrees::current_branch(&top);
-            let included = {
+            let (included, carried) = {
                 let _writing = self.gates.worktree_writes.lock().unwrap_or_else(|p| p.into_inner());
                 // A start the service did not finish (it stopped) left its worktree: begin again
                 // from a clean one.
                 if path.exists() {
                     crate::worktrees::remove(&top, &self.worktree_root(id), &self.cfg.layout.deleted_runs(), id)?;
                 }
-                crate::worktrees::create(&top, &path, &base_ref, id)?
+                let included = crate::worktrees::create(&top, &path, &base_ref, id)?;
+                let carried = if queued["carry"] == true {
+                    crate::worktrees::carry(&top, &path).inspect_err(|_| {
+                        if let Err(err) =
+                            crate::worktrees::remove(&top, &self.worktree_root(id), &self.cfg.layout.deleted_runs(), id)
+                        {
+                            crate::config::log(format!("janus: could not take back the worktree of {id}: {err:#}"));
+                        }
+                    })?
+                } else {
+                    vec![]
+                };
+                (included, carried)
             };
             // The path the agents' own tools report (`/private/var/…` for `/var/…` on macOS), so
             // the files they edit resolve against it.
             let start = checkout.start_in(path.canonicalize().unwrap_or(path));
-            (start, Some(WorktreeOf { repo: top, branch, included }))
+            (start, Some(WorktreeOf { repo: top, branch, included, carried }))
         } else {
             (cwd, None)
         };

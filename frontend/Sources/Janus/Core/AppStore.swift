@@ -639,11 +639,19 @@ final class AppStore {
 
     func createRun(goal: String, workspace: String, images: [PastedImage] = []) async {
         do {
-            // What the person should know before it starts (changes a worktree leaves out, another
-            // run in a directory outside git); they may go ahead anyway.
-            let warnings = try await api.get("/api/runs/preflight?workspace=\(workspace.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? workspace)")["warnings"].strings
-            if !warnings.isEmpty, !confirm(L.text("继续执行？"), warnings.joined(separator: "\n\n"), ok: L.text("继续"), destructive: false) { return }
-            let r = try await api.post("/api/runs", ["goal": JSON(goal), "workspace": JSON(workspace), "images": .array(images.map(\.json))], timeout: images.isEmpty ? nil : 120)
+            // What the person should know before it starts (changes not committed yet, which the
+            // run can start from too; another run in a directory outside git); they may go ahead.
+            let pre = try await api.get("/api/runs/preflight?workspace=\(workspace.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? workspace)")
+            let warnings = pre["warnings"].strings
+            var carry = false
+            if !pre["uncommitted"].strings.isEmpty {
+                guard let picked = choose(L.text("带上还没提交的改动吗？"), warnings.joined(separator: "\n\n"),
+                                          [L.text("带上这些改动"), L.text("不带，从最近的提交开始")]) else { return }
+                carry = picked == 0
+            } else if !warnings.isEmpty, !confirm(L.text("继续执行？"), warnings.joined(separator: "\n\n"), ok: L.text("继续"), destructive: false) {
+                return
+            }
+            let r = try await api.post("/api/runs", ["goal": JSON(goal), "workspace": JSON(workspace), "images": .array(images.map(\.json)), "carry": .bool(carry)], timeout: images.isEmpty ? nil : 120)
             goalDraft = ""
             goalImages = []
             await loadRuns()

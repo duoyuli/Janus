@@ -120,7 +120,7 @@ def prepare(ctx):
     # A folder to make a workspace of from the browser.
     folder = ctx.path("web-folder")
     return {"workspace": "web", "asked": asked.id, "later": later.id, "delivered": delivered.id, "reviewed": reviewed.id,
-            "newWorkspace": "web-new", "loop": loop["id"], "loopRun": loop["run"], "folder": folder,
+            "newWorkspace": "web-new", "newRepo": fresh.repo, "loop": loop["id"], "loopRun": loop["run"], "folder": folder,
             "chat": chat, "goal": goal.id, "stopping": stopping.id, "gone": gone.id, "suggested": suggested.id}
 
 

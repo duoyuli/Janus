@@ -88,7 +88,7 @@ pub(super) struct PreflightQuery {
 /// What to remind the person of before a run starts in a workspace (they may go ahead anyway).
 // @project-doc docs/interfaces/20261031-http_api.md#run_preflight
 pub(super) async fn preflight(State(app): State<Arc<App>>, Query(q): Query<PreflightQuery>) -> ApiResult {
-    reply(json!({ "warnings": app.preflight(&q.workspace).await? }))
+    reply(json!(app.preflight(&q.workspace).await?))
 }
 
 pub(super) async fn create(State(app): State<Arc<App>>, Json(req): Json<NewRun>) -> ApiResult {

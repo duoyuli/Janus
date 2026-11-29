@@ -643,6 +643,19 @@ func confirm(
     return confirmed
 }
 
+/// A question with more than one way to go on: the index of the option chosen (the first is the
+/// default, on Return), or `nil` for Cancel (Esc).
+func choose(_ title: String, _ message: String, _ options: [String]) -> Int? {
+    let a = NSAlert()
+    a.messageText = title
+    a.informativeText = message
+    a.alertStyle = .informational
+    for o in options { a.addButton(withTitle: o) }
+    a.addButton(withTitle: L.text("取消")).keyEquivalent = "\u{1b}"
+    let picked = a.runModal().rawValue - NSApplication.ModalResponse.alertFirstButtonReturn.rawValue
+    return picked < options.count ? picked : nil
+}
+
 /// The one warning before a run and everything Janus kept for it go away. The workspace's files
 /// are not touched, so they are not part of the warning's promise.
 @MainActor
