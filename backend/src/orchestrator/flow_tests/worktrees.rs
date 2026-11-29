@@ -93,36 +93,46 @@ async fn delivered(h: &Harness, run: &str) {
     }
 }
 
-/// Bringing the result back never overwrites the person's uncommitted work: the delivery says what
-/// is in the way and their file stays, and so does accepting until it is out of the way; then
-/// accepting brings the result back.
+/// Bringing the result back never overwrites the person's files: a file the run created that is
+/// in their checkout untracked stops it, and the lead is told to ask them; its turn ending without
+/// that changing is not handed over again. Once the person moved it away and told the lead, the
+/// lead's turn delivers again and the result comes back.
 #[tokio::test(flavor = "multi_thread")]
-async fn the_persons_uncommitted_work_in_the_way_waits_for_them() {
+async fn the_persons_files_in_the_way_go_to_the_lead_who_asks_them() {
     let h = harness("worktree-dirty", &[("lead", false), ("m1", true)], json!({ "T1": ["write:notes.md"] }));
     let run = start(&h, json!([task("T1", "m1", json!({}))])).await;
     wait_until(&h.app, &run, "T1", |e| task_event(e, "task.succeeded", "T1")).await;
     std::fs::write(h.repo.join("notes.md"), "mine\n").unwrap();
     finish_lead(&h);
-    wait_until(&h.app, &run, "delivery", |e| has(e, "run.delivered")).await;
-    delivered(&h, &run).await;
+    wait_until(&h.app, &run, "delivered twice", |evs| {
+        evs.iter().filter(|e| e.kind.as_str() == "run.delivered").count() == 2
+    })
+    .await;
+    lead_idle(&h, &run).await;
     let evs = events(&h.app, &run);
-    let merge = evs.iter().find(|e| e.kind.as_str() == "run.delivered").unwrap().data.clone().unwrap()["merge"].clone();
-    assert_eq!(merge["state"], "blocked", "{merge}");
-    assert!(merge["note"].as_str().unwrap().contains("先移走或改名"), "{merge}");
+    let merges: Vec<Value> = evs
+        .iter()
+        .filter(|e| e.kind.as_str() == "run.delivered")
+        .map(|e| e.data.clone().unwrap()["merge"].clone())
+        .collect();
+    assert_eq!(merges[0]["state"], "resolving", "{merges:?}");
+    assert!(merges[0]["note"].as_str().unwrap().contains("notes.md"), "{merges:?}");
+    assert_eq!(merges[1]["state"], "conflict", "the lead's turn left it as it was: {merges:?}");
+    let told: Vec<&Event> = evs.iter().filter(|e| e.kind.as_str() == "user.message" && e.actor == "janus").collect();
+    let text = told[0].data.as_ref().unwrap()["text"].as_str().unwrap();
+    assert!(told.len() == 1 && text.contains("notes.md") && text.contains("ask_user"), "{text}");
     assert!(!has(&evs, "run.merged"));
-    assert!(!has(&evs, "user.message"), "nothing for the lead to resolve");
-    assert_eq!(std::fs::read_to_string(h.repo.join("notes.md")).unwrap(), "mine\n", "theirs stays");
-    let live = h.app.run(&run).unwrap();
-    let err = format!("{:#}", h.app.action(&live, &action_of(json!({ "type": "accept" }))).unwrap_err());
-    assert!(err.contains("notes.md") && err.contains("先移走或改名"), "{err}");
-    assert_eq!(status(&h.app, &run), "delivered");
-    assert!(!has(&events(&h.app, &run), "risk.accepted"));
     assert_eq!(std::fs::read_to_string(h.repo.join("notes.md")).unwrap(), "mine\n", "theirs stays");
 
+    // The person moves theirs away and tells the lead: its turn delivers again, which merges.
     std::fs::remove_file(h.repo.join("notes.md")).unwrap();
-    act(&h, &run, json!({ "type": "accept" }));
+    h.app
+        .request_action(&run, &req(json!({ "type": "message", "agent": "lead", "text": "移走了" })))
+        .await
+        .ok()
+        .unwrap();
+    wait_until(&h.app, &run, "merged", |evs| has(evs, "run.merged")).await;
     assert_eq!(std::fs::read_to_string(h.repo.join("notes.md")).unwrap(), "T1\n");
-    assert_eq!(status(&h.app, &run), "accepted");
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 
@@ -172,10 +182,10 @@ async fn the_runs_whole_diff_and_work_after_a_delivery_are_delivered() {
 
 /// A delivery that runs into the branch's new commits changes nothing on the person's side: the
 /// conflict goes to the lead with what it needs to resolve it, and the turn that deals with it
-/// delivers the run again. A lead that did not resolve it is not handed it again by that delivery;
-/// the person's accept hands it over once more.
+/// delivers the run again. A lead whose turn left the same conflict is not handed it again by that
+/// delivery; the person's accept hands it over once more.
 #[tokio::test(flavor = "multi_thread")]
-async fn a_conflict_at_delivery_goes_to_the_lead_once() {
+async fn a_conflict_at_delivery_goes_to_the_lead() {
     let h = harness("worktree-conflict", &[("lead", false), ("m1", true)], json!({ "T1": ["write:notes.md"] }));
     let run = start(&h, json!([task("T1", "m1", json!({}))])).await;
     wait_until(&h.app, &run, "T1", |e| task_event(e, "task.succeeded", "T1")).await;
@@ -193,7 +203,7 @@ async fn a_conflict_at_delivery_goes_to_the_lead_once() {
         (m["state"].as_str().unwrap().to_string(), m["note"].as_str().unwrap().to_string())
     };
     assert_eq!(merge(0).0, "resolving");
-    assert!(merge(0).1.contains("负责人正在任务的副本里解决"), "{}", merge(0).1);
+    assert!(merge(0).1.contains("负责人正在处理"), "{}", merge(0).1);
     assert!(!has(&events(&h.app, &run), "run.merged"));
     assert_eq!(std::fs::read_to_string(h.repo.join("notes.md")).unwrap(), "mine\n", "the person's side is as it was");
     assert_eq!(git_out(&h.repo, &["rev-parse", "HEAD"]).trim(), tip);
@@ -216,7 +226,7 @@ async fn a_conflict_at_delivery_goes_to_the_lead_once() {
     .await;
     lead_idle(&h, &run).await;
     assert_eq!(merge(1).0, "conflict");
-    assert!(merge(1).1.contains("仍然冲突"), "{}", merge(1).1);
+    assert!(merge(1).1.contains("负责人这一轮之后仍是这样"), "{}", merge(1).1);
     assert_eq!(told(&events(&h.app, &run)).len(), 1, "not handed over again by its own delivery");
     assert!(
         h.app.request_action(&run, &req(json!({ "type": "accept" }))).await.is_ok(),

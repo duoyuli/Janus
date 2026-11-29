@@ -381,17 +381,20 @@ impl App {
         let since = self.last_delivery_seq(&run.id);
         // Listed before the merge below takes them onto the branch.
         let unmerged = run.worktree.as_ref().map(|w| self.unmerged_files(&run.id, w, &run.base_ref));
-        // A run in a worktree brings its result to its branch now; what stops that in the
-        // worktree goes to the lead, once, and the rest to the person.
+        // A run in a worktree brings its result to its branch now; what takes judgement goes to
+        // the lead, unless its last turn left the same stop as it was.
         let merge = run.worktree.as_ref().map(|w| {
             let merge = self.merge_at_delivery(&run.id, w, &run.base_ref, &run.goal);
             let again = {
                 let mut st = run.st.lock().unwrap();
-                let again = st.lead.merge_handed_back;
-                if matches!(merge, DeliveryMerge::Merged { .. } | DeliveryMerge::Nothing) {
-                    st.lead.merge_handed_back = false;
+                match &merge {
+                    DeliveryMerge::HandBack(h) => st.lead.merge_stop.as_deref() == Some(h.key.as_str()),
+                    DeliveryMerge::Merged { .. } | DeliveryMerge::Nothing => {
+                        st.lead.merge_stop = None;
+                        false
+                    }
+                    DeliveryMerge::Failed(_) => false,
                 }
-                again
             };
             if let DeliveryMerge::Merged { text, data } = &merge {
                 self.emit(run, ev(EventKind::RunMerged, "janus", text.clone()).data(data.clone()));
@@ -399,7 +402,7 @@ impl App {
             let note = self.delivery_note(&run.id, w, &merge, again);
             let state = merge.state(again);
             let hand_back = match merge {
-                DeliveryMerge::HandBack(prompt) if !again => Some(prompt),
+                DeliveryMerge::HandBack(hand) if !again => Some(hand),
                 _ => None,
             };
             (json!({ "state": state, "note": note }), hand_back)
@@ -560,8 +563,8 @@ impl App {
         };
         self.emit(run, ev(EventKind::RunDelivered, "janus", "负责人完成了目标，交付结果已准备好").data(result));
         self.set_status(run, RunStatus::Delivered);
-        if let Some((_, Some(prompt))) = merge
-            && let Err(err) = self.hand_merge_to_lead(run, &prompt)
+        if let Some((_, Some(hand))) = merge
+            && let Err(err) = self.hand_merge_to_lead(run, &hand)
         {
             crate::config::log(format!("janus: run {}: could not hand the merge to the lead: {err:#}", run.id));
         }

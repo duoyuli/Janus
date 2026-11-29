@@ -189,7 +189,7 @@ impl App {
             // Accepting stopped on something in the run's worktree (the branch's new commits
             // conflict, an operation left unfinished there): the lead resolves that, not the person.
             Err(Refused::Invalid(err)) => match merge_handback(&err, MergeAt::Acceptance, self.run_lang(run_id)) {
-                Some(prompt) => self.hand_back_to_lead(run_id, &prompt).await,
+                Some(hand) => self.hand_back_to_lead(run_id, &hand).await,
                 None => Err(Refused::Invalid(err)),
             },
             done => done,
@@ -204,28 +204,22 @@ impl App {
         done.map(|()| ActionReply::Done)
     }
 
-    /// Accepting stopped on something in the run's worktree: the branch the run goes back to moved
-    /// on with commits that conflict with the run's, or an operation is left unfinished there.
-    /// Nothing changed on the person's side, so the run stays delivered and its lead resolves it
-    /// (`hand_merge_to_lead`).
+    /// Accepting stopped on something that takes judgement (`crate::worktrees::Stop`). Nothing
+    /// changed on the person's side, so the run stays delivered and its lead deals with it
+    /// (`hand_merge_to_lead`), as often as the person accepts.
     // @project-doc docs/domains/20261031-run_lifecycle.md#workspace_model
-    async fn hand_back_to_lead(self: &Arc<Self>, run_id: &str, prompt: &str) -> Result<(), Refused> {
+    async fn hand_back_to_lead(self: &Arc<Self>, run_id: &str, hand: &HandBack) -> Result<(), Refused> {
         let run = self.resume_run(run_id).await?;
-        self.hand_merge_to_lead(&run, prompt)?;
+        self.hand_merge_to_lead(&run, hand)?;
         Ok(())
     }
 
-    /// Bringing the result back stopped on something in the worktree: the lead resolves it there
-    /// (`prompt` says how) and tells the person how, and that turn delivers the run again, which
-    /// merges. `lead.merge_handed_back` keeps one that did not resolve it from being handed the
-    /// same thing again by its own delivery.
-    pub(super) fn hand_merge_to_lead(&self, run: &Run, prompt: &str) -> Result<()> {
-        {
-            let mut st = run.st.lock().unwrap();
-            st.lead.redeliver = true;
-            st.lead.merge_handed_back = true;
-        }
-        let m = self.post_message(run, "janus", "lead", "", prompt, &[]);
+    /// Bringing the result back stopped on something that takes judgement: the lead deals with it
+    /// (`hand.prompt` says how), asking the person where the choice is theirs, and each of its
+    /// turns delivers the run again until one merges (`lead.merge_stop`).
+    pub(super) fn hand_merge_to_lead(&self, run: &Run, hand: &HandBack) -> Result<()> {
+        run.st.lock().unwrap().lead.merge_stop = Some(hand.key.clone());
+        let m = self.post_message(run, "janus", "lead", "", &hand.prompt, &[]);
         self.send_steer(run, "lead", "", Steer::Message(m))
     }
 

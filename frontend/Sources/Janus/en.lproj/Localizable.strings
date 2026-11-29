@@ -1356,7 +1356,6 @@
 "交还负责人，它接着做你交代的事" = "Hand the lead back; it goes on with what you asked";
 "按现在的样子交付" = "Deliver As It Is";
 "这一轮做到哪里就交付到哪里，交付时合并" = "Deliver this turn's work as far as it got; delivering merges it";
-"合并到你的分支时冲突了，你的目录和分支都没动。负责人在任务的副本里解决，解决后再次交付。" = "Merging into your branch conflicted; your folder and branch are untouched. The lead is resolving it in the run's copy and will deliver again.";
 "负责人在处理你的消息，处理完再验收。" = "The lead is working on your message. Accept once it is done.";
 "负责人派了新的子任务，做完后再次交付。" = "The lead handed out new subtasks; it delivers again when they are done.";
 "有事等你回答，见上面的「待处理」。回答后负责人接着做。" = "Something waits for your answer under Needs You above. The lead goes on once you answer.";

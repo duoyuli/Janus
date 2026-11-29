@@ -125,13 +125,20 @@ fn last_failure(err: &str, lang: Lang) -> String {
     )
 }
 
-/// Where the run's result goes back to: the branch the user was on, or the commit they were at.
-fn result_home(w: &WorktreeOf, lang: Lang) -> String {
+/// The branch the run's result goes back to: the one the user was on, or, from a detached `HEAD`,
+/// the run's own new branch.
+fn result_branch(run: &Run, w: &WorktreeOf) -> String {
+    w.branch.clone().unwrap_or_else(|| super::merge::own_branch(&run.id))
+}
+
+/// Where the run's result goes back to, for the lead.
+fn result_home(run: &Run, w: &WorktreeOf, lang: Lang) -> String {
+    let b = result_branch(run, w);
     match (&w.branch, lang) {
-        (Some(b), Lang::Zh) => format!("用户的 {b} 分支"),
-        (Some(b), Lang::En) => format!("the user's branch {b}"),
-        (None, Lang::Zh) => "用户所在的提交（detached HEAD）".into(),
-        (None, Lang::En) => "the commit the user is on (a detached HEAD)".into(),
+        (Some(_), Lang::Zh) => format!("用户的 {b} 分支"),
+        (Some(_), Lang::En) => format!("the user's branch {b}"),
+        (None, Lang::Zh) => format!("新分支 {b}"),
+        (None, Lang::En) => format!("the new branch {b}"),
     }
 }
 
@@ -142,7 +149,7 @@ pub(super) fn workdir_brief(run: &Run) -> String {
     let lang = run.lang;
     match &run.worktree {
         Some(w) => {
-            let (repo, home) = (w.repo.display(), result_home(w, lang));
+            let (repo, home) = (w.repo.display(), result_home(run, w, lang));
             tr!(
                 lang,
                 "这是为这个任务单独建的 Git worktree，处于 detached HEAD；依赖和构建产物不在这里，运行前按项目的方式准备。交付时 Janus 把结果提交并合并回{home}。不要切换分支，也不要在用户的仓库目录 {repo} 里运行 git。",
@@ -164,7 +171,7 @@ pub(super) fn commit_rule(run: &Run) -> String {
         "Commit, push, deploy, or release only when the user asks (in the goal, an answer, or a later message), and only as far as asked: a request to commit is not one to push. Carry it out without asking again; when a subtask is to do one of them, say so in its instructions.",
     );
     let Some(w) = &run.worktree else { return rule.into() };
-    let (home, target) = (result_home(w, lang), w.branch.as_deref().unwrap_or("<branch>"));
+    let (home, target) = (result_home(run, w, lang), result_branch(run, w));
     match lang {
         Lang::Zh => format!(
             "{rule}要求提交或合并时，做完并交付即可，交付会把结果合并到{home}；要求推送时，先 git rebase {target}（有冲突就解决并重新检查），再 git push origin HEAD:{target}。"
@@ -436,7 +443,7 @@ pub(super) fn result_from_json(d: &Value) -> TaskResult {
     }
 }
 
-/// When bringing the run's result back stopped on something the lead resolves. Either way the lead
+/// When bringing the result back stopped on something that takes judgement. Either way the lead
 /// hears it as a message, and the turn that deals with it delivers the run again, which merges.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum MergeAt {
@@ -446,12 +453,24 @@ pub(super) enum MergeAt {
     Acceptance,
 }
 
-/// What the lead is told when bringing the result back stopped on something in its worktree: the
-/// branch's new commits conflict with the run's (replay the run onto the branch and resolve it),
-/// or an operation is left unfinished there (finish or abort it). `None` for any other failure,
-/// which concerns the person's own directory or branch and goes back to them.
+/// A stop handed to the lead.
+pub(super) struct HandBack {
+    /// What the lead is told.
+    pub(super) prompt: String,
+    /// What tells this stop from the next (`crate::worktrees::Stop::key`).
+    pub(super) key: String,
+    /// What stopped it, for the person.
+    pub(super) why: String,
+}
+
+/// What the lead is told when bringing the result back stopped on something that takes judgement
+/// (`crate::worktrees::Stop`): what happened, what to run in the worktree, and that a choice that
+/// is the person's goes to them with `ask_user`. `None` for any other failure (the worktree or the
+/// repository gone, git failing), which nobody in the run can deal with.
 // @project-doc docs/domains/20261031-run_lifecycle.md#workspace_model
-pub(super) fn merge_handback(err: &anyhow::Error, at: MergeAt, lang: Lang) -> Option<String> {
+pub(super) fn merge_handback(err: &anyhow::Error, at: MergeAt, lang: Lang) -> Option<HandBack> {
+    use crate::worktrees::Stop;
+    let stop = err.downcast_ref::<Stop>()?;
     let opening = match at {
         MergeAt::Delivery => lang.pick(
             "[Janus] 交付时没能把结果合并到用户的分支",
@@ -463,23 +482,29 @@ pub(super) fn merge_handback(err: &anyhow::Error, at: MergeAt, lang: Lang) -> Op
         ),
     };
     let then = lang.pick(
-        "最后用几句话告诉用户发生了什么、怎么处理的。这一轮结束后 Janus 会再次交付，并把结果合并到用户的分支。",
-        "Then tell the user in a few sentences what happened and how you resolved it. After this turn Janus delivers again and merges the result into the user's branch.",
+        "需要用户决定的（保留哪一边、丢不丢某些改动），用 ask_user 问用户，不要替用户选。最后用几句话告诉用户发生了什么、怎么处理的。这一轮结束后 Janus 会再次交付并合并。",
+        "Anything that is the user's call (which side to keep, whether to drop some changes) goes to the user with ask_user; do not choose for them. Then tell the user in a few sentences what happened and how you handled it. After this turn Janus delivers again and merges.",
     );
     let resolve = lang.pick(
-        "- 逐个解决冲突：按两边的意图合在一起，不要丢掉任何一边；拿不准保留哪边时问用户。",
-        "- Resolve each conflict by combining what both sides meant to do; do not drop either side. When unsure which to keep, ask the user.",
+        "- 逐个解决冲突：按两边的意图合在一起，不要丢掉任何一边。",
+        "- Resolve each conflict by combining what both sides meant to do; do not drop either side.",
     );
-    if let Some(c) = err.downcast_ref::<crate::worktrees::Conflict>() {
-        let files = match (c.files.is_empty(), lang) {
-            (true, _) => String::new(),
-            (false, Lang::Zh) => format!("（{}）", c.files.join("、")),
-            (false, Lang::En) => format!(" ({})", c.files.join(", ")),
-        };
-        let (branch, head, onto) = (&c.branch, &c.head[..c.head.len().min(8)], &c.onto);
-        return Some(tr!(
-            lang,
-            "{opening}：分支 {branch} 在任务开始后有了新的提交，和这个任务的改动冲突{files}。用户的目录和分支都没有动；任务的结果已由 Janus 提交在这个 worktree 的 {head}。
+    let list = |files: &[String]| match lang {
+        Lang::Zh => files.join("、"),
+        Lang::En => files.join(", "),
+    };
+    let short = |sha: &str| sha[..sha.len().min(8)].to_string();
+    let prompt = match stop {
+        Stop::Conflict { branch, onto, head, files } => {
+            let files = match (files.is_empty(), lang) {
+                (true, _) => String::new(),
+                (false, Lang::Zh) => format!("（{}）", list(files)),
+                (false, Lang::En) => format!(" ({})", list(files)),
+            };
+            let head = short(head);
+            tr!(
+                lang,
+                "{opening}：分支 {branch} 在任务开始后有了新的提交，和这个任务的改动冲突{files}。用户的目录和分支都没有动；任务的结果已由 Janus 提交在这个 worktree 的 {head}。
 
 在这个 worktree 里：
 - 把任务自己的提交重放到 {branch} 的最新提交上：`GIT_EDITOR=true git rebase {onto}`
@@ -487,7 +512,7 @@ pub(super) fn merge_handback(err: &anyhow::Error, at: MergeAt, lang: Lang) -> Op
 - 变基完成后，跑和这些文件相关的检查。不要改 {branch}，也不要把它 merge 进来。
 
 {then}",
-            "{opening}: branch {branch} got new commits after the run started, and they conflict with this run's changes{files}. The user's directory and branch are untouched; Janus has committed the run's result in this worktree at {head}.
+                "{opening}: branch {branch} got new commits after the run started, and they conflict with this run's changes{files}. The user's directory and branch are untouched; Janus has committed the run's result in this worktree at {head}.
 
 In this worktree:
 - Replay the run's own commits onto the latest commit of {branch}: `GIT_EDITOR=true git rebase {onto}`
@@ -495,18 +520,18 @@ In this worktree:
 - When the rebase is done, run the checks that concern these files. Do not change {branch} and do not merge it in.
 
 {then}"
-        ));
-    }
-    let u = err.downcast_ref::<crate::worktrees::Unfinished>()?;
-    let files = match (u.files.is_empty(), lang) {
-        (true, _) => String::new(),
-        (false, Lang::Zh) => format!("（还有冲突的文件：{}）", u.files.join("、")),
-        (false, Lang::En) => format!(" (files still in conflict: {})", u.files.join(", ")),
-    };
-    let what = u.what.label(lang);
-    Some(tr!(
-        lang,
-        "{opening}：这个 worktree 里还有没做完的{what}{files}，Janus 没有提交，也没有动用户的目录和分支。
+            )
+        }
+        Stop::Unfinished { what, files } => {
+            let files = match (files.is_empty(), lang) {
+                (true, _) => String::new(),
+                (false, Lang::Zh) => format!("（还有冲突的文件：{}）", list(files)),
+                (false, Lang::En) => format!(" (files still in conflict: {})", list(files)),
+            };
+            let what = what.label(lang);
+            tr!(
+                lang,
+                "{opening}：这个 worktree 里还有没做完的{what}{files}，Janus 没有提交，也没有动用户的目录和分支。
 
 在这个 worktree 里：
 - 先把它做完，直到 git status 不再显示进行中的操作；确实做不下去时中止它（git rebase --abort 或 git merge --abort），改动仍在提交里。
@@ -514,7 +539,7 @@ In this worktree:
 - 然后跑和这些文件相关的检查。
 
 {then}",
-        "{opening}: this worktree has an unfinished {what}{files}. Janus committed nothing and left the user's directory and branch alone.
+                "{opening}: this worktree has an unfinished {what}{files}. Janus committed nothing and left the user's directory and branch alone.
 
 In this worktree:
 - Finish it first, until git status shows no operation in progress; if it really cannot be done, abort it (git rebase --abort or git merge --abort), and the changes stay in the commits.
@@ -522,5 +547,90 @@ In this worktree:
 - Then run the checks that concern these files.
 
 {then}"
-    ))
+            )
+        }
+        Stop::Rewritten { branch, onto, since, head } => {
+            let (since8, head) = (short(since), short(head));
+            tr!(
+                lang,
+                "{opening}：分支 {branch} 被改写过（回退、强推或重新建过），不再包含上次合并到的提交 {since8}。用户的目录和分支都没有动；任务的结果在这个 worktree 的 {head}。
+
+在这个 worktree 里：
+- 先看 {branch} 丢掉了什么：`git log --oneline {onto}..{since}`。看起来是用户有意丢掉的（例如这个任务之前合并的结果），先问用户还要不要把这次的改动合回去。
+- 要合回去时，只把任务在 {since8} 之后的提交接到 {branch} 现在的提交上：`GIT_EDITOR=true git rebase --onto {onto} {since}`
+{resolve}
+- 然后跑相关的检查。不要改 {branch}。
+
+{then}",
+                "{opening}: branch {branch} was rewritten (reset, force-pushed or made again) and no longer has {since8}, where the last merge left it. The user's directory and branch are untouched; the run's result is in this worktree at {head}.
+
+In this worktree:
+- First see what {branch} dropped: `git log --oneline {onto}..{since}`. If it looks like the user dropped it on purpose (such as this run's earlier result), ask the user whether this round should still go back.
+- To bring it back, put only the run's commits after {since8} onto {branch} as it is now: `GIT_EDITOR=true git rebase --onto {onto} {since}`
+{resolve}
+- Then run the related checks. Do not change {branch}.
+
+{then}"
+            )
+        }
+        Stop::WorktreeRewritten { branch, onto, since, head } => {
+            let (since8, head) = (short(since), short(head));
+            tr!(
+                lang,
+                "{opening}：这个 worktree 的历史被改写过（回退或重写了提交），不再包含任务开始时（或上次合并时）的提交 {since8}；任务的结果在 {head}。用户的目录和分支都没有动。
+
+在这个 worktree 里：
+- 把要交付的改动放到 {branch} 的最新提交上：`GIT_EDITOR=true git rebase {onto}`，只留下这个任务自己的改动。
+{resolve}
+- 然后跑相关的检查。
+
+{then}",
+                "{opening}: this worktree's history was rewritten (commits reset or rewritten) and no longer has {since8}, where the run started (or last merged); the run's result is at {head}. The user's directory and branch are untouched.
+
+In this worktree:
+- Put what is to be delivered onto the latest commit of {branch}: `GIT_EDITOR=true git rebase {onto}`, keeping only this run's own changes.
+{resolve}
+- Then run the related checks.
+
+{then}"
+            )
+        }
+        Stop::Uncommitted { dir, files } => {
+            let (dir, files) = (dir.display(), list(files));
+            tr!(
+                lang,
+                "{opening}：用户的目录 {dir} 里这些文件有还没提交的改动，任务也改了它们：{files}。Janus 不覆盖用户没提交的改动，用户的目录和分支都没有动。
+
+- 看用户的改动：`git -C {dir} diff HEAD -- <文件>`（只读；不要在那里运行会改东西的 git 命令）。
+- 问用户怎么处理：用户自己先提交或暂存这些改动，处理完回复你，再合并。
+
+{then}",
+                "{opening}: these files in the user's directory {dir} have changes not committed yet, and the run changed them too: {files}. Janus does not overwrite the user's uncommitted changes; the user's directory and branch are untouched.
+
+- See the user's changes: `git -C {dir} diff HEAD -- <file>` (read only; run nothing there that changes anything).
+- Ask the user how to go on: they commit or stash these changes themselves and tell you when done, then it merges.
+
+{then}"
+            )
+        }
+        Stop::Untracked { dir, files } => {
+            let (dir, files) = (dir.display(), list(files));
+            tr!(
+                lang,
+                "{opening}：用户的目录 {dir} 里有这些没纳入版本管理的文件（包括被忽略的），任务也新建了它们：{files}。Janus 不覆盖它们，用户的目录和分支都没有动。
+
+- 对比两边（只读）。
+- 问用户怎么处理：用户把自己的文件移走或改名，处理完回复你，再合并；或者用户的版本才是要的，你在这个 worktree 里把文件改成和它一样，用户再移走自己的那份。
+
+{then}",
+                "{opening}: the user's directory {dir} has these files not under version control (ignored ones included), and the run created them too: {files}. Janus does not overwrite them; the user's directory and branch are untouched.
+
+- Compare the two (read only).
+- Ask the user how to go on: they move or rename their files and tell you when done, then it merges; or theirs is what is wanted, so you make the file in this worktree the same and they move theirs away.
+
+{then}"
+            )
+        }
+    };
+    Some(HandBack { prompt, key: stop.key(), why: stop.to_string() })
 }

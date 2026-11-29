@@ -824,14 +824,12 @@ struct LeadState {
     /// Its session is closing to free its seat (`park`): the run leaves memory soon, and the next
     /// message opens it anew.
     parked: bool,
-    /// Bringing the result back stopped on something in the worktree (a conflict with the
-    /// branch's new commits, an operation left unfinished) and Janus handed it to the lead: the
-    /// turn that resolves it delivers the run again (`hand_merge_to_lead`).
-    redeliver: bool,
-    /// The lead was handed such a stop and no delivery has merged since: a delivery that stops
-    /// again leaves it to the person instead of handing it over once more, so a lead that cannot
-    /// resolve it is not sent round in circles.
-    merge_handed_back: bool,
+    /// Bringing the result back stopped on something that takes judgement and Janus handed it to
+    /// the lead (`hand_merge_to_lead`): what tells that stop (`worktrees::Stop::key`). Until a
+    /// delivery merges, each of the lead's turns delivers the run again, and a delivery that stops
+    /// on the same thing is not handed over once more: the lead's turn left it as it was, so the
+    /// person says what to do instead of the lead going round in circles.
+    merge_stop: Option<String>,
 }
 
 impl LeadState {
@@ -894,8 +892,9 @@ impl Driving {
 #[derive(Clone, Debug)]
 struct WorktreeOf {
     repo: PathBuf,
-    /// The branch checked out in `repo` when the run started, where accepting brings the result
-    /// back; `None` when `repo` was on a detached `HEAD`.
+    /// The branch checked out in `repo` when the run started, where its result goes back unless
+    /// the person chose another (`App::merge_target`); `None` when `repo` was on a detached
+    /// `HEAD`, whose result goes to the run's own new branch.
     branch: Option<String>,
     /// The ignored files `.worktreeinclude` brought along when the worktree was made (only known
     /// then; a resumed run has none listed).
@@ -912,14 +911,6 @@ impl WorktreeOf {
             branch: w["branch"].as_str().map(str::to_owned),
             included: vec![],
         })
-    }
-
-    /// Where accepting brings the result back, for the person to read.
-    fn source(&self) -> String {
-        match &self.branch {
-            Some(b) => format!("{} 的分支 {b}", self.repo.display()),
-            None => format!("{} 当前的 detached HEAD", self.repo.display()),
-        }
     }
 }
 

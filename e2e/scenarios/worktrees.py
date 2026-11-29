@@ -73,14 +73,14 @@ def worktrees(ctx, c):
     # The other run changed the same file: its result conflicts with what the first brought back.
     told = lambda: [e for e in lost.has("user.message", actor="janus") if "a.txt" in e["data"].get("text", "")]
     c(told() and "git rebase" in told()[0]["data"]["text"] and lost.has("run.delivered")[0]["data"]["merge"]["state"] == "resolving"
-      and "负责人正在任务的副本里解决" in lost.has("run.delivered")[0]["data"]["merge"]["note"],
-      "后交付的任务冲突：Janus 把冲突的文件和解决步骤交给负责人，交付说明负责人在解决")
+      and "负责人正在处理" in lost.has("run.delivered")[0]["data"]["merge"]["note"],
+      "后交付的任务冲突：Janus 把冲突的文件和解决步骤交给负责人，交付说明负责人在处理")
     c(read_file(f"{t.repo}/a.txt") == text and not _git(t.repo, "status", "--porcelain", "--untracked-files=no").strip()
       and not lost.has("run.merged"),
       "冲突时用户的分支不动，目录里没有半合并的状态")
     wait(lambda: len(lost.has("run.delivered")) == 2, "负责人处理冲突的一轮结束后再次交付", 60)
-    c(lost.has("run.delivered")[1]["data"]["merge"]["state"] == "conflict" and "仍然冲突" in lost.has("run.delivered")[1]["data"]["merge"]["note"] and len(told()) == 1,
-      "负责人没解决时再次交付说明仍然冲突，不再自动交给负责人")
+    c(lost.has("run.delivered")[1]["data"]["merge"]["state"] == "conflict" and "负责人这一轮之后仍是这样" in lost.has("run.delivered")[1]["data"]["merge"]["note"] and len(told()) == 1,
+      "负责人这一轮没解决时再次交付说明仍是这样，同一个冲突不再自动交给负责人")
     lost.wait_status("delivered")
     lost.act("accept")
     c(not lost.has("risk.accepted") and lost.status() == "delivered" and len(told()) == 2,

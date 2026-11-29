@@ -11,11 +11,13 @@ enum MergeState: String {
     case merged
     /// Nothing new since the last merge-back.
     case nothing
-    /// It conflicted with new commits on the branch; the lead resolves it in the run's worktree.
+    /// Something that takes judgement (a conflict, the person's uncommitted changes in the way);
+    /// the lead is dealing with it.
     case resolving
-    /// Still conflicting after the lead tried once: the person hands it back by accepting.
+    /// The same stop again after the lead's turn: the person tells the lead what to do, or
+    /// accepts to hand it back.
     case conflict
-    /// Something on the person's side is in the way (their uncommitted work, a rewritten branch).
+    /// Nobody in the run can deal with it (the worktree or the repository gone).
     case blocked
     /// Not a Git repository: the run changed the person's folder directly.
     case inPlace

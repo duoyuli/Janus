@@ -1,12 +1,12 @@
 //! Each run on a git repository works in its own worktree under `<Janus home>/work/runs`, so runs
 //! on one repository do not write over each other. The worktree starts from the person's `HEAD`,
-//! detached, and each delivery brings the run's result back where it came from (`accept`, called
-//! by `orchestrator/merge.rs`; accepting does it for a delivery that could not): one commit, after
-//! any the run made itself, fast-forwarded onto the branch the person was on (or their detached
-//! `HEAD`). Janus never leaves a half-done merge in the person's checkout and never overwrites
-//! their uncommitted changes: when that would happen, nothing is merged and the result stays in
-//! the run's commit. Nothing is pushed by Janus and the repository's hooks never run on Janus's
-//! writes.
+//! detached, and each delivery brings the run's result back (`accept`, called by
+//! `orchestrator/merge.rs`; accepting does it for a delivery that could not): one commit, after any
+//! the run made itself, fast-forwarded onto the branch the person was on (or the run's own new
+//! branch). Janus never leaves a half-done merge in the person's checkout and never overwrites
+//! their uncommitted changes: when that would happen, nothing is merged, the result stays in the
+//! run's commit and the lead deals with it (`Stop`). Nothing is pushed by Janus and the
+//! repository's hooks never run on Janus's writes.
 // @project-doc docs/domains/20261031-run_lifecycle.md#workspace_model
 // @project-doc docs/operations/20261031-security.md#workspace_access
 
@@ -108,10 +108,14 @@ fn is_ancestor(dir: &Path, older: &str, newer: &str) -> bool {
     read(dir, &["merge-base", "--is-ancestor", older, newer]).is_some()
 }
 
-/// Where an accepted result goes: the tip it builds on, and what moves to bring it there.
+/// Whether the branch `name` is in `repo`.
+pub fn has_branch(repo: &Path, name: &str) -> bool {
+    rev(repo, &format!("refs/heads/{name}")).is_some()
+}
+
+/// Where an accepted result goes: the branch's tip it builds on, and what moves to bring it there.
 struct Source {
-    /// How the person knows it, in messages.
-    name: String,
+    branch: String,
     tip: String,
     at: Place,
 }
@@ -120,82 +124,45 @@ enum Place {
     /// A checkout that has it checked out: its files move with it.
     Checkout(PathBuf),
     /// A branch checked out nowhere: only the ref moves.
-    Ref(String),
+    Ref,
 }
 
 impl Source {
-    /// The run's `branch` as it is now, or with `None`, the detached `HEAD` of the person's
-    /// checkout at `repo`, which must still be at `since` (where the run started, or where the last
-    /// acceptance left it): a checkout the person moved elsewhere, back to a parent included, is
-    /// theirs. `head` is the run's result, named when it cannot go back.
-    fn of(repo: &Path, branch: Option<&str>, since: &str, head: &str) -> Result<Source> {
-        let Some(b) = branch else {
-            if let Some(now) = current_branch(repo) {
-                bail!(
-                    "没有合并：这个任务要合并回 {} 的 detached HEAD，但那里现在检出的是分支 {now}。任务的结果在提交 {}，可以自己合并。",
-                    repo.display(),
-                    short_sha(head)
-                );
-            }
-            let tip = rev(repo, "HEAD").context("读取工作目录的 HEAD 失败")?;
-            if tip != since {
-                bail!(
-                    "没有合并：{} 的 detached HEAD 在任务开始后移动过（从 {} 到 {}）。任务的结果在提交 {}，可以自己合并。",
-                    repo.display(),
-                    short_sha(since),
-                    short_sha(&tip),
-                    short_sha(head)
-                );
-            }
-            return Ok(Source { name: format!("{} 的 HEAD", repo.display()), tip, at: Place::Checkout(repo.into()) });
-        };
-        let Some(tip) = rev(repo, &format!("refs/heads/{b}")) else {
-            bail!("没有合并：分支 {b} 已经不存在。任务的结果在提交 {}，可以自己合并。", short_sha(head));
-        };
-        let at = match checked_out_at(repo, b) {
+    /// The branch `name` as it is now; `None` when there is no such branch.
+    fn of(repo: &Path, name: &str) -> Option<Source> {
+        let tip = rev(repo, &format!("refs/heads/{name}"))?;
+        let at = match checked_out_at(repo, name) {
             Some(dir) => Place::Checkout(dir),
-            None => Place::Ref(format!("refs/heads/{b}")),
+            None => Place::Ref,
         };
-        Ok(Source { name: format!("分支 {b}"), tip, at })
+        Some(Source { branch: name.to_string(), tip, at })
     }
 
-    /// Move the source forward to `head`, which has its tip in its history. A checked-out branch
-    /// moves with its files; git refuses (and nothing changes) when that would overwrite the
-    /// person's uncommitted changes, and Janus refuses first when it would overwrite a file there
-    /// that is not tracked (git replaces ignored ones without a word).
+    /// Move the branch forward to `head`, which has its tip in its history. A checked-out branch
+    /// moves with its files, keeping the person's uncommitted changes to other files; their
+    /// uncommitted changes to files the result changes too, and a file there that is not tracked
+    /// where the result adds one (git replaces ignored ones without a word), stop it with nothing
+    /// changed ([`Stop`]).
     fn advance(&self, repo: &Path, head: &str) -> Result<()> {
         let dir = match &self.at {
             Place::Checkout(dir) => dir,
-            Place::Ref(r) => {
-                write(repo, &["update-ref", r, head, &self.tip])?;
+            Place::Ref => {
+                write(repo, &["update-ref", &format!("refs/heads/{}", self.branch), head, &self.tip])?;
                 return Ok(());
             }
         };
         let in_the_way = untracked_in_the_way(dir, &self.tip, head);
         if !in_the_way.is_empty() {
-            bail!(
-                "没有合并到{}：{} 里有这些没纳入版本管理的文件（包括被忽略的），任务也新建了它们：{}。先移走或改名，再验收；任务的结果在提交 {}。",
-                self.name,
-                dir.display(),
-                in_the_way.join("、"),
-                short_sha(head)
-            );
+            return Err(Stop::Untracked { dir: dir.clone(), files: in_the_way }.into());
         }
-        if let Err(err) = write(dir, &["merge", "--ff-only", "-q", head]) {
-            let touched = read(dir, &["diff", "--name-only", &self.tip, head]).unwrap_or_default();
-            let overlap: Vec<String> =
-                uncommitted(dir).into_iter().filter(|f| touched.lines().any(|t| t == f)).collect();
-            if overlap.is_empty() {
-                bail!("没有合并到{}：{err:#}。任务的结果在提交 {}。", self.name, short_sha(head));
-            }
-            bail!(
-                "没有合并到{}：{} 里这些文件有还没提交的改动，任务也改了它们：{}。先提交或暂存这些改动，再验收。",
-                self.name,
-                dir.display(),
-                overlap.join("、")
-            );
+        let touched = read(dir, &["diff", "--name-only", &self.tip, head]).unwrap_or_default();
+        let overlap: Vec<String> = uncommitted(dir).into_iter().filter(|f| touched.lines().any(|t| t == f)).collect();
+        if !overlap.is_empty() {
+            return Err(Stop::Uncommitted { dir: dir.clone(), files: overlap }.into());
         }
-        Ok(())
+        write(dir, &["merge", "--ff-only", "-q", head])
+            .map(|_| ())
+            .with_context(|| format!("没有合并到分支 {}，任务的结果在提交 {}", self.branch, short_sha(head)))
     }
 }
 
@@ -222,60 +189,91 @@ fn untracked_in_the_way(dir: &Path, tip: &str, head: &str) -> Vec<String> {
         .collect()
 }
 
-/// Accepting stopped because the source branch moved on with commits that conflict with the
-/// run's: nothing changed on the person's side, and the run's result is committed in its worktree.
-/// The run's lead can replay its commits onto `onto` there (`git rebase <onto>`) and resolve the
-/// conflict.
+/// Bringing the result back stopped on something that takes judgement: nothing changed on the
+/// person's side, and the run's result is committed in its worktree. The run's lead deals with it
+/// there (`orchestrator::prompts::merge_handback`), asking the person when the choice is theirs,
+/// and its next delivery brings the result back.
 #[derive(Debug)]
-pub struct Conflict {
-    /// The branch, as the person knows it (`main`).
-    pub branch: String,
-    /// The branch's tip now.
-    pub onto: String,
-    /// The commit holding the run's result.
-    pub head: String,
-    /// The files the replay conflicted on.
-    pub files: Vec<String>,
+pub enum Stop {
+    /// The branch moved on with commits that conflict with the run's: replay the run's own commits
+    /// onto `onto` (`git rebase <onto>`) and resolve it.
+    Conflict { branch: String, onto: String, head: String, files: Vec<String> },
+    /// git is in the middle of something in the worktree: a rebase, merge, cherry-pick or revert
+    /// left unfinished, or files still in conflict (the lead resolving a conflict was cut off, or
+    /// stopped halfway). Committing now would record half of it, so nothing was committed.
+    Unfinished { what: GitOp, files: Vec<String> },
+    /// The branch no longer has where the run's last merge-back (or its start) left it: reset,
+    /// force-pushed or made again. The run's own commits since `since` go onto `onto` (`git rebase
+    /// --onto <onto> <since>`), unless the person dropped that work on purpose.
+    Rewritten { branch: String, onto: String, since: String, head: String },
+    /// The worktree's history no longer has where the run started (or last merged): its commits
+    /// were reset or rewritten there. They go onto the branch (`git rebase <onto>`).
+    WorktreeRewritten { branch: String, onto: String, since: String, head: String },
+    /// The person's uncommitted changes in `dir` touch these files, which the result changes too.
+    Uncommitted { dir: PathBuf, files: Vec<String> },
+    /// Files the result adds are in `dir` already, not tracked (ignored ones too).
+    Untracked { dir: PathBuf, files: Vec<String> },
 }
 
-impl std::fmt::Display for Conflict {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(
-            f,
-            "没有合并：分支 {} 在任务开始后有了新的提交，和任务的改动冲突{}。任务的结果在提交 {}。",
-            self.branch,
-            listed(&self.files),
-            short_sha(&self.head)
-        )
+impl Stop {
+    /// What tells one stop from another: a delivery that stops on the same one again after the
+    /// lead's turn is not handed back once more.
+    pub fn key(&self) -> String {
+        match self {
+            Stop::Conflict { onto, head, files, .. } => format!("conflict {onto} {head} {}", files.join(",")),
+            Stop::Unfinished { what, files } => format!("unfinished {what:?} {}", files.join(",")),
+            Stop::Rewritten { onto, since, head, .. } => format!("rewritten {onto} {since} {head}"),
+            Stop::WorktreeRewritten { onto, since, head, .. } => format!("worktree {onto} {since} {head}"),
+            Stop::Uncommitted { files, .. } => format!("uncommitted {}", files.join(",")),
+            Stop::Untracked { files, .. } => format!("untracked {}", files.join(",")),
+        }
     }
 }
 
-impl std::error::Error for Conflict {}
-
-/// Accepting found git in the middle of something in the worktree: a rebase, merge, cherry-pick
-/// or revert left unfinished, or files still in conflict (the lead resolving a conflict was cut
-/// off, or stopped halfway). Committing now would record half of it on a half-replayed history, so
-/// nothing is committed or merged; the lead finishes or aborts it there.
-#[derive(Debug)]
-pub struct Unfinished {
-    /// What is unfinished.
-    pub what: GitOp,
-    /// The files still in conflict.
-    pub files: Vec<String>,
-}
-
-impl std::fmt::Display for Unfinished {
+impl std::fmt::Display for Stop {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(
-            f,
-            "没有合并：任务的副本里还有没做完的{}{}，Janus 没有提交，也没有动用户的目录和分支。",
-            self.what.label(crate::lang::Lang::Zh),
-            listed(&self.files)
-        )
+        match self {
+            Stop::Conflict { branch, head, files, .. } => write!(
+                f,
+                "没有合并：分支 {branch} 在任务开始后有了新的提交，和任务的改动冲突{}。任务的结果在提交 {}。",
+                listed(files),
+                short_sha(head)
+            ),
+            Stop::Unfinished { what, files } => write!(
+                f,
+                "没有合并：任务的副本里还有没做完的{}{}，Janus 没有提交，也没有动用户的目录和分支。",
+                what.label(crate::lang::Lang::Zh),
+                listed(files)
+            ),
+            Stop::Rewritten { branch, since, head, .. } => write!(
+                f,
+                "没有合并：分支 {branch} 被改写过（回退、强推或重新建过），不再包含上次合并到的提交 {}。任务的结果在提交 {}。",
+                short_sha(since),
+                short_sha(head)
+            ),
+            Stop::WorktreeRewritten { since, head, .. } => write!(
+                f,
+                "没有合并：任务副本里的历史被改写过，不再包含任务开始时（或上次合并时）的提交 {}。任务的结果在提交 {}。",
+                short_sha(since),
+                short_sha(head)
+            ),
+            Stop::Uncommitted { dir, files } => write!(
+                f,
+                "没有合并：{} 里这些文件有还没提交的改动，任务也改了它们：{}。",
+                dir.display(),
+                files.join("、")
+            ),
+            Stop::Untracked { dir, files } => write!(
+                f,
+                "没有合并：{} 里有这些没纳入版本管理的文件（包括被忽略的），任务也新建了它们：{}。",
+                dir.display(),
+                files.join("、")
+            ),
+        }
     }
 }
 
-impl std::error::Error for Unfinished {}
+impl std::error::Error for Stop {}
 
 /// A git operation left halfway in a worktree.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -315,7 +313,7 @@ fn conflicted(dir: &Path) -> Vec<String> {
 }
 
 /// The operation git is in the middle of in the worktree at `path`, if any.
-fn unfinished(path: &Path) -> Option<Unfinished> {
+fn unfinished(path: &Path) -> Option<Stop> {
     let there = |name: &str| {
         read(path, &["rev-parse", "--path-format=absolute", "--git-path", name])
             .is_some_and(|p| Path::new(p.trim()).exists())
@@ -334,47 +332,41 @@ fn unfinished(path: &Path) -> Option<Unfinished> {
     } else {
         return None;
     };
-    Some(Unfinished { what, files })
+    Some(Stop::Unfinished { what, files })
 }
 
 /// What accepting a run came to.
 #[derive(Debug, PartialEq)]
 pub struct Accepted {
-    /// The commit holding the run's result, which the source has now: where its worktree comes
-    /// back from, and where the source must still be (or have moved on from) next time.
+    /// The commit holding the run's result, which the branch has now: where its worktree comes
+    /// back from, and where the branch must still be (or have moved on from) next time.
     pub result: String,
-    /// Whether accepting moved the source to it; `false` when the source had it already.
+    /// Whether accepting moved the branch to it (or made the branch); `false` when the branch had
+    /// it already.
     pub brought: bool,
 }
 
 /// Accept a run: commit everything it changed in its worktree, and bring the result back to
-/// `branch` (where the person's checkout was when the run started; `None` for a detached `HEAD`)
-/// as one fast-forward. `since` is where the run started, or the result it last brought back: the
-/// source must still be there or have moved on from it, and so must the worktree. When the branch
-/// moved on, the commits of the worktree the branch does not have are replayed onto it first, so
-/// history stays linear; commits of the branch the worktree took in meanwhile (a conflict the lead
-/// resolved, the branch merged or rebased onto at the person's request) are not replayed again. A
-/// conflict there ([`Conflict`]), an operation left unfinished in the worktree ([`Unfinished`]), a
-/// branch rewritten behind the run (reset, force-pushed, made again), a detached `HEAD` that moved,
-/// or files in the person's checkout the result would overwrite leave the person's side as it was
-/// and fail, with the result kept in the worktree. A worktree that is gone is not "nothing new": it
-/// fails, and the run stays delivered. With `remove` (no session works there) the worktree goes
-/// afterwards; that failing is logged, the result is back.
-pub fn accept(
-    repo: &Path,
-    path: &Path,
-    branch: Option<&str>,
-    since: &str,
-    message: &str,
-    remove: bool,
-) -> Result<Accepted> {
+/// `branch` as one fast-forward, making the branch at the result when there is none (a run's own
+/// new branch). `since` is where the run started, or the result it last brought to this branch:
+/// commits from there on are the run's. When the branch moved on, those commits of the worktree
+/// the branch does not have are replayed onto it first, so history stays linear; commits of the
+/// branch the worktree took in meanwhile (a conflict the lead resolved, the branch merged or
+/// rebased onto at the person's request) are not replayed again. What takes judgement stops it
+/// with the person's side as it was and the result kept in the worktree ([`Stop`]): a conflict
+/// there, an operation left unfinished in the worktree, a branch or worktree history rewritten
+/// behind the run, the person's uncommitted changes or untracked files where the result changes.
+/// A worktree that is gone is not "nothing new": it fails, and the run stays delivered. With
+/// `remove` (no session works there) the worktree goes afterwards; that failing is logged, the
+/// result is back.
+pub fn accept(repo: &Path, path: &Path, branch: &str, since: &str, message: &str, remove: bool) -> Result<Accepted> {
     if !path.exists() {
         bail!(
             "没有合并：这个任务的独立副本不在了，无法核对它的结果。删除任务时没提交的改动存在 Janus 目录下的 data/deleted-runs/。"
         );
     }
-    if let Some(unfinished) = unfinished(path) {
-        return Err(unfinished.into());
+    if let Some(stop) = unfinished(path) {
+        return Err(stop.into());
     }
     write(path, &["add", "-A"])?;
     let staged =
@@ -383,57 +375,53 @@ pub fn accept(
         write(path, &["commit", "-q", "-m", message]).context("提交失败：请确认 git 配置了 user.name 和 user.email")?;
     }
     let mut head = rev(path, "HEAD").context("读取任务副本的提交失败")?;
-    if !is_ancestor(path, since, &head) {
-        bail!(
-            "没有合并：任务副本里的历史被改写过（回退或重写了提交），不再包含任务开始时（或上次合并时）的提交 {}。任务的结果在提交 {}。",
-            short_sha(since),
-            short_sha(&head)
-        );
-    }
-    let source = Source::of(repo, branch, since, &head)?;
-    if !is_ancestor(path, since, &source.tip) {
-        bail!(
-            "没有合并：{} 在任务开始后被改写过（回退、强推或重新建过），不再包含任务开始时的提交 {}。任务的结果在提交 {}，可以自己合并。",
-            source.name,
-            short_sha(since),
-            short_sha(&head)
-        );
-    }
     let done = |result: String, brought: bool| {
         if remove && let Err(err) = drop_worktree(repo, path) {
             crate::config::log(format!("janus: could not remove the accepted worktree {}: {err:#}", path.display()));
         }
         Accepted { result, brought }
     };
-    if is_ancestor(path, &head, &source.tip) {
-        // Nothing the source does not have already.
+    let Some(source) = Source::of(repo, branch) else {
+        if head == since {
+            // Nothing to put on a branch of its own.
+            return Ok(done(head, false));
+        }
+        write(repo, &["update-ref", &format!("refs/heads/{branch}"), &head, ""])?;
+        return Ok(done(head, true));
+    };
+    let tip = source.tip.clone();
+    if is_ancestor(path, &head, &tip) {
+        // Nothing the branch does not have already.
         return Ok(done(head, false));
     }
-    if !is_ancestor(path, &source.tip, &head) {
-        if branch.is_none() {
-            bail!(
-                "没有合并：{} 在任务开始后移动过。任务的结果在提交 {}，可以自己合并。",
-                source.name,
-                short_sha(&head)
-            );
+    let since_in_head = is_ancestor(path, since, &head);
+    let tip_in_head = is_ancestor(path, &tip, &head);
+    if !is_ancestor(path, since, &tip) {
+        // The branch lost where the run last left it. Moving it forward is safe only once the
+        // run's commits were put onto it as it is now (the lead did, `Stop::Rewritten`): then
+        // they no longer build on that commit, and the branch's tip is under them.
+        if since_in_head || !tip_in_head {
+            return Err(Stop::Rewritten { branch: branch.into(), onto: tip, since: since.into(), head }.into());
         }
-        // Only what the branch does not have: `since` is in both (checked above), so this is the
-        // run's own work, without the branch's commits the worktree took in meanwhile.
-        if let Err(err) = write(path, &["rebase", "-q", &source.tip]) {
+    } else if !tip_in_head {
+        if !since_in_head {
+            return Err(Stop::WorktreeRewritten { branch: branch.into(), onto: tip, since: since.into(), head }.into());
+        }
+        // Only what the branch does not have: `since` is in both, so this is the run's own work,
+        // without the branch's commits the worktree took in meanwhile.
+        if let Err(err) = write(path, &["rebase", "-q", &tip]) {
             let files = conflicted(path);
             if let Err(abort) = write(path, &["rebase", "--abort"]) {
                 crate::config::log(format!("janus: could not abort the replay in {}: {abort:#}", path.display()));
             }
-            crate::config::log(format!("janus: replaying {} onto {} failed: {err:#}", short_sha(&head), source.name));
-            return Err(
-                Conflict { branch: branch.unwrap_or_default().to_string(), onto: source.tip, head, files }.into()
-            );
+            crate::config::log(format!("janus: replaying {} onto {branch} failed: {err:#}", short_sha(&head)));
+            return Err(Stop::Conflict { branch: branch.into(), onto: tip, head, files }.into());
         }
         head = rev(path, "HEAD").context("读取任务副本的提交失败")?;
-    }
-    // A replay finds nothing new when the person already brought the same change over.
-    if head == source.tip {
-        return Ok(done(head, false));
+        // A replay finds nothing new when the person already brought the same change over.
+        if head == tip {
+            return Ok(done(head, false));
+        }
     }
     source.advance(repo, &head)?;
     Ok(done(head, true))
@@ -551,9 +539,8 @@ pub fn moved_on(path: &Path, result: &str) -> bool {
 /// `branch` have, when that is `since` (where the run started, or its last merge-back) or after
 /// it; otherwise `since`. Commits of the branch the worktree took in (resolving a conflict,
 /// rebasing onto it) are not the run's: what accepting would bring is the diff from here.
-pub fn fork_point(path: &Path, branch: Option<&str>, since: &str) -> String {
-    branch
-        .and_then(|b| read(path, &["merge-base", "HEAD", &format!("refs/heads/{b}")]))
+pub fn fork_point(path: &Path, branch: &str, since: &str) -> String {
+    read(path, &["merge-base", "HEAD", &format!("refs/heads/{branch}")])
         .map(|m| m.trim().to_string())
         .filter(|m| is_ancestor(path, since, m))
         .unwrap_or_else(|| since.to_string())
@@ -726,7 +713,7 @@ mod tests {
         create(&r, &w, &base, "r2").unwrap();
         std::fs::write(w.join("new.txt"), "from the run\n").unwrap();
         std::fs::write(r.join("README.md"), "the person's own edit\n").unwrap();
-        let commit = accept(&r, &w, Some(&branch), &base, "Janus 任务 r2", false).unwrap();
+        let commit = accept(&r, &w, &branch, &base, "Janus 任务 r2", false).unwrap();
         assert!(commit.brought);
         let commit = commit.result;
         assert_eq!(head(&r), commit, "the branch moved forward");
@@ -741,10 +728,10 @@ mod tests {
         assert!(read(&r, &["branch", "--list", "janus/*"]).unwrap().trim().is_empty(), "no branch of its own");
 
         // Nothing new: nothing to bring back. More work later is one more commit on the branch.
-        let again = accept(&r, &w, Some(&branch), &commit, "Janus 任务 r2", false).unwrap();
+        let again = accept(&r, &w, &branch, &commit, "Janus 任务 r2", false).unwrap();
         assert_eq!(again, Accepted { result: commit.clone(), brought: false });
         std::fs::write(w.join("second.txt"), "more work\n").unwrap();
-        let second = accept(&r, &w, Some(&branch), &commit, "Janus 任务 r2", true).unwrap().result;
+        let second = accept(&r, &w, &branch, &commit, "Janus 任务 r2", true).unwrap().result;
         assert_eq!(read(&r, &["rev-parse", "HEAD^"]).unwrap().trim(), commit);
         assert!(!w.exists(), "removed when no session works there");
         // Working again brings the worktree back where the last acceptance left the result.
@@ -772,32 +759,33 @@ mod tests {
         git(&r, &["commit", "-q", "-m", "mine"]);
         let mine = head(&r);
 
-        let a = accept(&r, &w1, Some(&branch), &base, "a", false).unwrap().result;
+        let a = accept(&r, &w1, &branch, &base, "a", false).unwrap().result;
         assert_eq!(head(&r), a);
         assert_eq!(read(&r, &["rev-parse", "HEAD^"]).unwrap().trim(), mine, "replayed on the person's commit");
         assert_eq!(read(&r, &["rev-list", "--merges", "--count", "HEAD"]).unwrap().trim(), "0");
         assert_eq!(head(&w1), a, "the worktree holds what the branch has");
 
-        let err = accept(&r, &w2, Some(&branch), &base, "b", true).unwrap_err();
+        let err = accept(&r, &w2, &branch, &base, "b", true).unwrap_err();
         assert!(err.to_string().contains("冲突"), "{err}");
         // What the run's lead needs to replay its commits there itself.
-        let c = err.downcast_ref::<Conflict>().expect("a conflict");
-        assert_eq!((c.branch.as_str(), c.onto.as_str()), (branch.as_str(), a.as_str()));
-        assert_eq!(c.files, ["a.txt"]);
-        assert_eq!(c.head, head(&w2), "the run's result, committed in its worktree");
+        let Some(Stop::Conflict { branch: b, onto, head: result, files }) = err.downcast_ref::<Stop>() else {
+            panic!("a conflict: {err}")
+        };
+        assert_eq!((b.as_str(), onto.as_str()), (branch.as_str(), a.as_str()));
+        assert_eq!(files, &["a.txt"]);
+        assert_eq!(result, &head(&w2), "the run's result, committed in its worktree");
+        let onto = onto.clone();
         assert_eq!(head(&r), a, "the branch did not move");
         assert_eq!(file(&r, "a.txt").as_deref(), Some("run a\n"));
         assert!(read(&r, &["status", "--porcelain"]).unwrap().trim().is_empty(), "nothing half-merged");
         assert!(w2.exists(), "kept with its result: a failed acceptance changes nothing");
         assert_eq!(read(&w2, &["show", "HEAD:a.txt"]).unwrap(), "run b\n", "the result is committed there");
         // The lead replays the run's commits onto the branch and resolves the conflict.
-        assert!(
-            Command::new("git").args(["rebase", "-q", &c.onto]).current_dir(&w2).status().unwrap().code() != Some(0)
-        );
+        assert!(Command::new("git").args(["rebase", "-q", &onto]).current_dir(&w2).status().unwrap().code() != Some(0));
         std::fs::write(w2.join("a.txt"), "run a\nrun b\n").unwrap();
         git(&w2, &["add", "a.txt"]);
         git(&w2, &["-c", "core.editor=true", "rebase", "--continue"]);
-        let b = accept(&r, &w2, Some(&branch), &base, "b", true).unwrap();
+        let b = accept(&r, &w2, &branch, &base, "b", true).unwrap();
         assert!(b.brought);
         assert_eq!(read(&r, &["rev-parse", "HEAD^"]).unwrap().trim(), a, "on top of run a");
         assert_eq!(file(&r, "a.txt").as_deref(), Some("run a\nrun b\n"));
@@ -826,14 +814,15 @@ mod tests {
         git(&r, &["commit", "-q", "-am", "x"]);
         let x = head(&r);
 
-        let c = accept(&r, &w, Some(&branch), &base, "e", false).unwrap_err().downcast::<Conflict>().unwrap();
-        assert_eq!(c.onto, x);
+        let err = accept(&r, &w, &branch, &base, "e", false).unwrap_err();
+        let Some(Stop::Conflict { onto, .. }) = err.downcast_ref::<Stop>() else { panic!("a conflict: {err}") };
+        assert_eq!(onto, &x);
         // The lead starts the replay and stops halfway: accepting now commits nothing.
         let halfway = head(&w);
-        assert!(!Command::new("git").args(["rebase", "-q", &c.onto]).current_dir(&w).status().unwrap().success());
-        let err = accept(&r, &w, Some(&branch), &base, "e", false).unwrap_err();
-        let u = err.downcast_ref::<Unfinished>().expect("unfinished");
-        assert_eq!((u.what, u.files.as_slice()), (GitOp::Rebase, ["a.txt".to_string()].as_slice()), "{err}");
+        assert!(!Command::new("git").args(["rebase", "-q", &x]).current_dir(&w).status().unwrap().success());
+        let err = accept(&r, &w, &branch, &base, "e", false).unwrap_err();
+        let Some(Stop::Unfinished { what, files }) = err.downcast_ref::<Stop>() else { panic!("unfinished: {err}") };
+        assert_eq!((*what, files.as_slice()), (GitOp::Rebase, ["a.txt".to_string()].as_slice()), "{err}");
         assert_eq!(head(&r), x, "the branch did not move");
         assert!(
             read(&w, &["rev-parse", "--verify", "-q", "REBASE_HEAD"]).is_some(),
@@ -843,13 +832,13 @@ mod tests {
         std::fs::write(w.join("a.txt"), "mine\nrun\n").unwrap();
         git(&w, &["add", "a.txt"]);
         git(&w, &["-c", "core.editor=true", "rebase", "--continue"]);
-        assert_eq!(fork_point(&w, Some(&branch), &base), x, "the run's own changes start at the branch's commit");
+        assert_eq!(fork_point(&w, &branch, &base), x, "the run's own changes start at the branch's commit");
 
         // The branch changes the file of its own commit again before the person accepts.
         std::fs::write(r.join("c.txt"), "c2\n").unwrap();
         git(&r, &["commit", "-q", "-am", "y"]);
         let y = head(&r);
-        let done = accept(&r, &w, Some(&branch), &base, "e", false).unwrap();
+        let done = accept(&r, &w, &branch, &base, "e", false).unwrap();
         assert!(done.brought);
         assert_eq!(read(&r, &["rev-parse", "HEAD^"]).unwrap().trim(), y, "the run's commit alone, on top");
         assert_eq!((file(&r, "a.txt").as_deref(), file(&r, "c.txt").as_deref()), (Some("mine\nrun\n"), Some("c2\n")));
@@ -880,7 +869,7 @@ mod tests {
         git(&r, &["commit", "-q", "-m", "mine"]);
         let mine = head(&r);
 
-        let result = accept(&r, &w, Some(&branch), &base, "Janus 任务 c", false).unwrap();
+        let result = accept(&r, &w, &branch, &base, "Janus 任务 c", false).unwrap();
         assert!(result.brought);
         assert_eq!(head(&r), result.result);
         let log = read(&r, &["log", "--format=%s", &format!("{mine}..HEAD")]).unwrap();
@@ -901,65 +890,52 @@ mod tests {
         create(&r, &w, &base, "d").unwrap();
         std::fs::write(w.join("README.md"), "from the run\n").unwrap();
         std::fs::write(r.join("README.md"), "the person's draft\n").unwrap();
-        let err = accept(&r, &w, Some(&branch), &base, "d", false).unwrap_err().to_string();
-        assert!(err.contains("README.md") && err.contains("先提交或暂存"), "{err}");
+        let err = accept(&r, &w, &branch, &base, "d", false).unwrap_err();
+        let Some(Stop::Uncommitted { dir: at, files }) = err.downcast_ref::<Stop>() else { panic!("{err}") };
+        assert_eq!(
+            (at.canonicalize().unwrap(), files.as_slice()),
+            (r.canonicalize().unwrap(), ["README.md".to_string()].as_slice())
+        );
         assert_eq!(head(&r), base);
         assert_eq!(file(&r, "README.md").as_deref(), Some("the person's draft\n"));
 
         // The person moves to another branch: theirs is checked out nowhere, so only it moves.
         git(&r, &["checkout", "-q", "-b", "elsewhere"]);
-        let commit = accept(&r, &w, Some(&branch), &base, "d", false).unwrap().result;
+        let commit = accept(&r, &w, &branch, &base, "d", false).unwrap().result;
         assert_eq!(read(&r, &["rev-parse", &branch]).unwrap().trim(), commit);
         assert_eq!(head(&r), base, "the checkout on the other branch did not move");
         assert_eq!(file(&r, "README.md").as_deref(), Some("the person's draft\n"));
         let _ = std::fs::remove_dir_all(&dir);
     }
 
-    /// A run started on a detached `HEAD` brings its result back to it while the checkout is still
-    /// there, and refuses once it moved.
+    /// A result for a branch that is not there (the run's own, `janus/<run>`) makes it at the
+    /// result, leaving the person's checkout as it is, and later results move it forward; a run
+    /// that changed nothing makes none. A worktree that is gone fails instead of passing as
+    /// "nothing new".
     #[test]
-    fn a_detached_head_moves_forward_only_from_where_it_was() {
-        let dir = repo("detached");
-        let (r, w1, w2) = (dir.join("repo"), dir.join("home/work/runs/x"), dir.join("home/work/runs/y"));
+    fn a_branch_that_is_not_there_is_made_at_the_result() {
+        let dir = repo("own-branch");
+        let (r, w, idle) = (dir.join("repo"), dir.join("home/work/runs/x"), dir.join("home/work/runs/y"));
         git(&r, &["checkout", "-q", "--detach"]);
         let base = head(&r);
-        assert!(current_branch(&r).is_none());
-        create(&r, &w1, &base, "x").unwrap();
-        create(&r, &w2, &base, "y").unwrap();
-        std::fs::write(w1.join("x.txt"), "x\n").unwrap();
-        std::fs::write(w2.join("y.txt"), "y\n").unwrap();
-        let x = accept(&r, &w1, None, &base, "x", false).unwrap().result;
-        assert_eq!(head(&r), x);
-        assert!(current_branch(&r).is_none() && file(&r, "x.txt").is_some());
-        let err = accept(&r, &w2, None, &base, "y", false).unwrap_err().to_string();
-        assert!(err.contains("移动过"), "{err}");
-        assert_eq!(head(&r), x);
-        let _ = std::fs::remove_dir_all(&dir);
-    }
+        create(&r, &w, &base, "x").unwrap();
+        create(&r, &idle, &base, "y").unwrap();
+        assert!(!accept(&r, &idle, "janus/y", &base, "y", false).unwrap().brought);
+        assert!(read(&r, &["rev-parse", "--verify", "-q", "refs/heads/janus/y"]).is_none(), "nothing to put there");
 
-    /// A detached `HEAD` the person moved back to a parent of where the run started is theirs too:
-    /// accepting leaves it there. A worktree that is gone fails instead of passing as "nothing new".
-    #[test]
-    fn a_detached_head_moved_back_and_a_missing_worktree_are_refused() {
-        let dir = repo("detached-back");
-        let r = dir.join("repo");
-        std::fs::write(r.join("b.txt"), "b\n").unwrap();
-        git(&r, &["add", "-A"]);
-        git(&r, &["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "-m", "b"]);
-        git(&r, &["checkout", "-q", "--detach"]);
-        let base = head(&r);
-        let w = dir.join("home/work/runs/z");
-        create(&r, &w, &base, "z").unwrap();
-        std::fs::write(w.join("z.txt"), "z\n").unwrap();
-        git(&r, &["checkout", "-q", "HEAD~1"]);
-        let parent = head(&r);
-        let err = accept(&r, &w, None, &base, "z", false).unwrap_err().to_string();
-        assert!(err.contains("移动过"), "{err}");
-        assert_eq!(head(&r), parent, "the person's choice stays");
-        assert!(file(&r, "b.txt").is_none());
+        std::fs::write(w.join("x.txt"), "x\n").unwrap();
+        let x = accept(&r, &w, "janus/x", &base, "x", false).unwrap();
+        assert!(x.brought);
+        assert_eq!(read(&r, &["rev-parse", "janus/x"]).unwrap().trim(), x.result);
+        assert_eq!(head(&r), base, "the person's checkout did not move");
+        assert!(current_branch(&r).is_none() && file(&r, "x.txt").is_none());
+        std::fs::write(w.join("x.txt"), "x2\n").unwrap();
+        let again = accept(&r, &w, "janus/x", &x.result, "x", false).unwrap();
+        assert_eq!(read(&r, &["rev-parse", "janus/x^"]).unwrap().trim(), x.result, "moved forward");
+        assert!(again.brought);
 
         drop_worktree(&r, &w).unwrap();
-        let err = accept(&r, &w, None, &base, "z", false).unwrap_err().to_string();
+        let err = accept(&r, &w, "janus/x", &again.result, "x", false).unwrap_err().to_string();
         assert!(err.contains("不在了"), "{err}");
         let _ = std::fs::remove_dir_all(&dir);
     }
@@ -993,7 +969,7 @@ mod tests {
         let base = head(&r);
         let branch = current_branch(&r).unwrap();
         create(&r, &w, &base, "r3").unwrap();
-        assert!(!accept(&r, &w, Some(&branch), &base, "r3", false).unwrap().brought);
+        assert!(!accept(&r, &w, &branch, &base, "r3", false).unwrap().brought);
         assert_eq!(head(&r), base);
         std::fs::write(w.join("more.txt"), "unfinished\n").unwrap();
         let kept = remove(&r, &w, &dir.join("home/data/deleted-runs"), "r3").unwrap().unwrap();
@@ -1040,9 +1016,10 @@ mod tests {
     }
 
     /// Accepting moves the branch only forward from where the run started: a branch the person
-    /// reset (or rewrote) behind it is refused, so history they removed does not come back.
+    /// reset (or rewrote) behind it stops it, so history they removed does not come back, until
+    /// the run's own commits are put onto the branch as it is now.
     #[test]
-    fn a_branch_rewritten_behind_the_run_is_refused() {
+    fn a_branch_rewritten_behind_the_run_takes_only_the_runs_commits_on_top() {
         let dir = repo("rewritten");
         let r = dir.join("repo");
         let first = head(&r);
@@ -1055,10 +1032,18 @@ mod tests {
         create(&r, &w, &base, "rw").unwrap();
         std::fs::write(w.join("run.txt"), "run\n").unwrap();
         git(&r, &["reset", "-q", "--hard", &first]);
-        let err = accept(&r, &w, Some(&branch), &base, "rw", false).unwrap_err().to_string();
-        assert!(err.contains("改写过"), "{err}");
+        let err = accept(&r, &w, &branch, &base, "rw", false).unwrap_err();
+        let Some(Stop::Rewritten { onto, since, .. }) = err.downcast_ref::<Stop>() else { panic!("{err}") };
+        assert_eq!((onto, since), (&first, &base));
         assert_eq!(head(&r), first, "what the person removed stays removed");
         assert!(file(&r, "b.txt").is_none());
+        // The lead puts the run's own commits onto the branch as it is now; then it goes back,
+        // without what the person removed.
+        git(&w, &["rebase", "-q", "--onto", &first, &base]);
+        let done = accept(&r, &w, &branch, &base, "rw", false).unwrap();
+        assert!(done.brought);
+        assert_eq!(read(&r, &["rev-parse", "HEAD^"]).unwrap().trim(), first);
+        assert!(file(&r, "run.txt").is_some() && file(&r, "b.txt").is_none());
         let _ = std::fs::remove_dir_all(&dir);
     }
 
@@ -1073,7 +1058,7 @@ mod tests {
         create(&r, &w, &base, "i").unwrap();
         std::fs::write(w.join(".secret"), "from the run\n").unwrap();
         git(&w, &["add", "-f", ".secret"]);
-        let err = accept(&r, &w, Some(&branch), &base, "i", false).unwrap_err().to_string();
+        let err = accept(&r, &w, &branch, &base, "i", false).unwrap_err().to_string();
         assert!(err.contains(".secret") && err.contains("没纳入版本管理"), "{err}");
         assert_eq!(file(&r, ".secret").as_deref(), Some("no\n"));
         assert_eq!(head(&r), base);
@@ -1095,7 +1080,7 @@ mod tests {
         let result = head(&w);
         git(&r, &["merge", "-q", "--ff-only", &result]);
         assert_eq!(
-            accept(&r, &w, Some(&branch), &base, "g", true).unwrap(),
+            accept(&r, &w, &branch, &base, "g", true).unwrap(),
             Accepted { result: result.clone(), brought: false }
         );
         assert!(ensure(&r, &w, &result, "g").unwrap());
@@ -1116,7 +1101,7 @@ mod tests {
         create(&r, &w, &base, "s").unwrap();
         std::fs::write(w.join("s.txt"), "s\n").unwrap();
         std::fs::remove_dir_all(&other).unwrap();
-        let got = accept(&r, &w, Some("feat"), &base, "s", false).unwrap();
+        let got = accept(&r, &w, "feat", &base, "s", false).unwrap();
         assert!(got.brought);
         assert_eq!(read(&r, &["rev-parse", "feat"]).unwrap().trim(), got.result);
         let _ = std::fs::remove_dir_all(&dir);

@@ -287,8 +287,8 @@ fn review_line(r: &DeliveryView, stage: ReviewStage, w: &Words) -> Option<String
         ReviewStage::Awaiting | ReviewStage::Blocked => return None,
         ReviewStage::Resolving => l
             .pick(
-                "合并到你的分支时冲突了，你的目录和分支都没动。负责人在任务的副本里解决，解决后再次交付。",
-                "Merging into your branch conflicted; your folder and branch are untouched. The lead is resolving it in the run's copy and will deliver again.",
+                "结果没能直接合并到你的分支，你的目录和分支都没动。负责人在处理，需要你决定时会在对话里问你，处理完再次交付。",
+                "The result could not go straight onto your branch; your folder and branch are untouched. The lead is handling it, asks you in the conversation when it is your call, and delivers again.",
             )
             .into(),
         ReviewStage::LeadWorking => {

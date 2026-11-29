@@ -20,6 +20,7 @@ wire_enum! {
         RunDelivered = "run.delivered",
         RiskAccepted = "risk.accepted",
         RunMerged = "run.merged",
+        RunMergeTarget = "run.merge_target",
         RunFailed = "run.failed",
         RunCancelled = "run.cancelled",
         RunInterrupted = "run.interrupted",
@@ -149,6 +150,7 @@ impl EventKind {
                 | ApprovalDenied
                 | RiskAccepted
                 | RunMerged
+                | RunMergeTarget
                 | RunPaused
                 | RunResumed
                 | RunCancelled
@@ -197,6 +199,7 @@ mod tests {
             ("approval.denied", "decisions"),
             ("risk.accepted", "decisions"),
             ("run.merged", "decisions"),
+            ("run.merge_target", "decisions"),
             ("run.paused", "decisions"),
             ("run.resumed", "decisions"),
             ("run.cancelled", "decisions"),

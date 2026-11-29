@@ -189,8 +189,8 @@ impl App {
     /// delivery, or resolved what stopped bringing its result back.
     // @project-doc docs/domains/20261031-run_lifecycle.md#delivery_conditions
     fn delivers_again(&self, run: &Run) -> bool {
-        let resolved = std::mem::take(&mut run.st.lock().unwrap().lead.redeliver);
-        resolved || self.changed_since_delivery(run)
+        let resolving = run.st.lock().unwrap().lead.merge_stop.is_some();
+        resolving || self.changed_since_delivery(run)
     }
 
     /// A turn of the lead ended: keep what the whole run changed so far, before a delivery lists

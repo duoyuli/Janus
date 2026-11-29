@@ -56,7 +56,7 @@ pub(super) fn capsule(st: &RunState, review: Option<&Review>, w: &Words) -> Pill
             return pill(l.pick("结果没进你的分支", "The result is not on your branch"), Tone::Amber);
         }
         Some(ReviewStage::Resolving) => {
-            return pill(l.pick("负责人在解决合并冲突", "Lead resolving a merge conflict"), Tone::Blue);
+            return pill(l.pick("负责人在处理合并", "Lead handling the merge"), Tone::Blue);
         }
         Some(ReviewStage::LeadWorking) => {
             return pill(l.pick("负责人在处理你的消息", "Lead working on your message"), Tone::Blue);

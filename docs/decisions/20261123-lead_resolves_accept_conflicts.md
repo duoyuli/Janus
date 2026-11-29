@@ -3,6 +3,7 @@
 - 状态：已采纳（accepted），记录于 2026-11-23。
 - 取代：[ADR：验收时把结果合并回任务开始时的分支](20261120-merge_back_on_accept.md) 第 4 条中的「变基冲突」一项，和取舍中的「冲突时失败，而不是交给负责人解决」。
 - 修订：[ADR：交付时把结果合并回分支](20261123-merge_back_on_delivery.md)：交付时的冲突同样交给负责人，同一个冲突只自动交一次；命令改为 `git rebase <分支现在的提交>`；没做完的变基、合并也交给负责人。
+- 部分取代：第 4 条「其他失败仍交给用户」被 [ADR：合并不下去时由负责人处理](20261128-lead_handles_merge_back.md) 取代（superseded，2026-11-28）：用户目录里的改动、同名文件、被改写的分支也交给负责人，需要用户决定的由它在对话里问；源分支被删、从 detached HEAD 开始时结果放到新分支 `janus/<run>`。
 - 相关文档：[Run 生命周期](../domains/20261031-run_lifecycle.md#workspace_model)、[交付条件](../domains/20261031-run_lifecycle.md#delivery_conditions)、[Run 操作](../interfaces/20261031-http_api.md#run_actions)、[安全边界](../operations/20261031-security.md#workspace_access)。
 
 ## 背景
