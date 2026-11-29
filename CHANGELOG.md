@@ -4,6 +4,14 @@ Janus 的版本按日期命名，新版本写在最上面，每节列出这一�
 
 Janus versions are named by date, newest first. Each section lists the changes of that version: what people can see, and bug fixes, performance and stability improvements (internal ones included), in Chinese and then in English. Write the section for a version in `CHANGELOG.md` before releasing it: the `Release` workflow uses that section as the GitHub Release notes and fails when there is no `## <version>` section. A release candidate (RC) gets a section too, titled with its version (`## 2026.11.27-rc.1`); when its changes ship in a stable version, merge those RC sections into the stable one. See [CI and releases](docs/operations/20261101-ci_release.md#release) for the format and the release steps.
 
+## 2026.11.29.3
+
+- 默认的质量工程师从张瑞敏改名雷军，头像换成按公开照片绘制的雷军卡通画像，职责和指令不变。升级后，名字还是「张瑞敏」的默认角色跟着换；自己改过名字的保留。
+- 内部：这位的 id 从 `zhang-ruimin` 改成 `lei-jun`（数据版本 33），旧数据升级时角色记录、工作区的负责人和成员、历史任务和对话的成员、头像目录一起改。这一版按要求没有在本机跑测试和端到端验证，发布前由 CI 检查。
+
+- The default QA engineer is renamed from Zhang Ruimin to Lei Jun, with a cartoon portrait drawn from public photos; duties and instructions are unchanged. On upgrade, a default role still named 张瑞敏 takes the new name, while a name the person chose stays.
+- Internal: its id changes from `zhang-ruimin` to `lei-jun` (data version 33); upgrading also renames the role record, workspace leads and members, past runs' members and the portrait folder. As asked, this version skipped the local tests and end-to-end checks; CI checks it before release.
+
 ## 2026.11.29.2
 
 - 修复：负责人正在干活时改目标，用中文输入法打字会吞字。目标面板的编辑框改用和对话输入框相同的输入控件，页面刷新不再打断正在组的字；在框里按 ⌘↩ 也能发出。面板下的说明改成实际的行为：负责人正在忙时，先打断这一轮再交给它。
