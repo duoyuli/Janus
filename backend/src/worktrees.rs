@@ -3,9 +3,10 @@
 //! detached, and each delivery brings the run's result back (`accept`, called by
 //! `orchestrator/merge.rs`; accepting does it for a delivery that could not): one commit, after any
 //! the run made itself, fast-forwarded onto the branch the person was on (or the run's own new
-//! branch). Janus never leaves a half-done merge in the person's checkout and never overwrites
-//! their uncommitted changes: when that would happen, nothing is merged, the result stays in the
-//! run's commit and the lead deals with it (`Stop`). Nothing is pushed by Janus and the
+//! branch). Janus never leaves a half-done merge in the person's checkout and never loses their
+//! uncommitted changes: changes that merge cleanly with the result are set aside and put back on
+//! it; when they would not, nothing is merged, the result stays in the run's commit and the lead
+//! deals with it (`Stop`). Nothing is pushed by Janus and the
 //! repository's hooks never run on Janus's writes.
 // @project-doc docs/domains/20261031-run_lifecycle.md#workspace_model
 // @project-doc docs/operations/20261031-security.md#workspace_access
@@ -139,10 +140,10 @@ impl Source {
     }
 
     /// Move the branch forward to `head`, which has its tip in its history. A checked-out branch
-    /// moves with its files, keeping the person's uncommitted changes to other files; their
-    /// uncommitted changes to files the result changes too, and a file there that is not tracked
-    /// where the result adds one (git replaces ignored ones without a word), stop it with nothing
-    /// changed ([`Stop`]).
+    /// moves with its files: the person's uncommitted changes stay as they are, merged with the
+    /// result where they touch the same files when that merges cleanly (`carry_over`); what would
+    /// not, and a file there that is not tracked and differs from the result's (git replaces
+    /// ignored ones without a word), stop it with nothing changed ([`Stop`]).
     fn advance(&self, repo: &Path, head: &str) -> Result<()> {
         let dir = match &self.at {
             Place::Checkout(dir) => dir,
@@ -151,18 +152,86 @@ impl Source {
                 return Ok(());
             }
         };
-        let in_the_way = untracked_in_the_way(dir, &self.tip, head);
-        if !in_the_way.is_empty() {
-            return Err(Stop::Untracked { dir: dir.clone(), files: in_the_way }.into());
+        let (same, differ) = untracked_in_the_way(dir, &self.tip, head);
+        if !differ.is_empty() {
+            return Err(Stop::Untracked { dir: dir.clone(), files: differ }.into());
         }
         let touched = read(dir, &["diff", "--name-only", &self.tip, head]).unwrap_or_default();
-        let overlap: Vec<String> = uncommitted(dir).into_iter().filter(|f| touched.lines().any(|t| t == f)).collect();
-        if !overlap.is_empty() {
-            return Err(Stop::Uncommitted { dir: dir.clone(), files: overlap }.into());
+        let overlap: Vec<String> =
+            uncommitted(dir).into_iter().filter(|f| touched.lines().any(|t| t == f) && !same.contains(f)).collect();
+        let saved = if overlap.is_empty() { None } else { set_aside(dir, &self.tip, head, overlap)? };
+        // The same file as the result's: the fast-forward writes it again.
+        for f in &same {
+            std::fs::remove_file(dir.join(f)).with_context(|| format!("移走 {f} 失败"))?;
         }
-        write(dir, &["merge", "--ff-only", "-q", head])
+        let moved = write(dir, &["merge", "--ff-only", "-q", head]);
+        if moved.is_err() {
+            for f in &same {
+                let shown = crate::git::read_only(dir, &["show", &format!("{head}:{f}")]).output();
+                if let Err(err) = shown.and_then(|o| std::fs::write(dir.join(f), o.stdout)) {
+                    crate::config::log(format!("janus: could not put back {f} in {}: {err}", dir.display()));
+                }
+            }
+        }
+        if let Some(saved) = saved {
+            put_back(dir, &saved);
+        }
+        moved
             .map(|_| ())
             .with_context(|| format!("没有合并到分支 {}，任务的结果在提交 {}", self.branch, short_sha(head)))
+    }
+}
+
+/// The person's uncommitted changes in `dir` touch `files`, which the result changes too: when
+/// they merge cleanly with it (`git merge-tree` over the stash of them, nothing written), they
+/// are put in the stash list (so a crash leaves them there, named) and the checkout is clean for
+/// the fast-forward; otherwise nothing changes and it stops. Returns the stash commit; `None`
+/// when there is nothing to put away (only untracked files, which the fast-forward leaves be).
+fn set_aside(dir: &Path, tip: &str, head: &str, files: Vec<String>) -> Result<Option<String>> {
+    let saved = write(dir, &["stash", "create"])?.trim().to_string();
+    if saved.is_empty() {
+        return Ok(None);
+    }
+    let conflicts = crate::git::command(dir)
+        .args(["merge-tree", "--write-tree", "--name-only", "--no-messages", &format!("--merge-base={tip}"), head])
+        .arg(&saved)
+        .output()
+        .context("运行 git 失败")?;
+    match conflicts.status.code() {
+        Some(0) => {}
+        Some(1) => {
+            // The tree, then the files in conflict.
+            let out = String::from_utf8_lossy(&conflicts.stdout);
+            let mut lines = out.lines().skip(1).filter(|l| !l.is_empty()).map(str::to_owned).collect::<Vec<_>>();
+            lines.dedup();
+            return Err(
+                Stop::Uncommitted { dir: dir.into(), files: if lines.is_empty() { files } else { lines } }.into()
+            );
+        }
+        _ => bail!("合并前核对未提交的改动失败：{}", String::from_utf8_lossy(&conflicts.stderr).trim()),
+    }
+    write(dir, &["stash", "store", "-m", &format!("Janus：合并 {} 前暂存的改动", short_sha(head)), &saved])?;
+    write(dir, &["reset", "-q", "--hard"])?;
+    Ok(Some(saved))
+}
+
+/// The changes `set_aside` put away go back, staged as they were where that still applies; once
+/// back, out of the stash list. Failing that, they stay there and the log says so.
+fn put_back(dir: &Path, saved: &str) {
+    let back = write(dir, &["stash", "apply", "-q", "--index", saved])
+        .or_else(|_| write(dir, &["stash", "apply", "-q", saved]));
+    if let Err(err) = back {
+        crate::config::log(format!(
+            "janus: could not put back the changes set aside in {} (stash {saved}): {err:#}",
+            dir.display()
+        ));
+        return;
+    }
+    let list = read(dir, &["stash", "list", "--format=%H"]).unwrap_or_default();
+    if let Some(n) = list.lines().position(|h| h.trim() == saved)
+        && let Err(err) = write(dir, &["stash", "drop", "-q", &format!("stash@{{{n}}}")])
+    {
+        crate::config::log(format!("janus: could not drop the stash {saved} in {}: {err:#}", dir.display()));
     }
 }
 
@@ -179,14 +248,19 @@ fn checked_out_at(repo: &Path, branch: &str) -> Option<PathBuf> {
     })
 }
 
-/// The files `head` adds over `tip` that are in `dir` already without being tracked there.
-fn untracked_in_the_way(dir: &Path, tip: &str, head: &str) -> Vec<String> {
+/// The files `head` adds over `tip` that are in `dir` already without being tracked there: those
+/// the same as the result's, and those that differ.
+fn untracked_in_the_way(dir: &Path, tip: &str, head: &str) -> (Vec<String>, Vec<String>) {
     read(dir, &["diff", "--name-only", "-z", "--no-renames", "--diff-filter=A", tip, head])
         .unwrap_or_default()
         .split('\0')
         .filter(|f| !f.is_empty() && std::fs::symlink_metadata(dir.join(f)).is_ok())
         .map(str::to_owned)
-        .collect()
+        .partition(|f| {
+            let theirs = read(dir, &["hash-object", "--", f]);
+            let ours = read(dir, &["rev-parse", &format!("{head}:{f}")]);
+            theirs.is_some() && theirs == ours
+        })
 }
 
 /// Bringing the result back stopped on something that takes judgement: nothing changed on the
@@ -209,9 +283,9 @@ pub enum Stop {
     /// The worktree's history no longer has where the run started (or last merged): its commits
     /// were reset or rewritten there. They go onto the branch (`git rebase <onto>`).
     WorktreeRewritten { branch: String, onto: String, since: String, head: String },
-    /// The person's uncommitted changes in `dir` touch these files, which the result changes too.
+    /// The person's uncommitted changes in `dir` and the result conflict on these files.
     Uncommitted { dir: PathBuf, files: Vec<String> },
-    /// Files the result adds are in `dir` already, not tracked (ignored ones too).
+    /// Files the result adds are in `dir` already, not tracked and different (ignored ones too).
     Untracked { dir: PathBuf, files: Vec<String> },
 }
 
@@ -259,13 +333,13 @@ impl std::fmt::Display for Stop {
             ),
             Stop::Uncommitted { dir, files } => write!(
                 f,
-                "没有合并：{} 里这些文件有还没提交的改动，任务也改了它们：{}。",
+                "没有合并：{} 里这些文件有还没提交的改动，和任务的改动冲突：{}。",
                 dir.display(),
                 files.join("、")
             ),
             Stop::Untracked { dir, files } => write!(
                 f,
-                "没有合并：{} 里有这些没纳入版本管理的文件（包括被忽略的），任务也新建了它们：{}。",
+                "没有合并：{} 里有这些没纳入版本管理的文件（包括被忽略的），任务也新建了它们，内容不同：{}。",
                 dir.display(),
                 files.join("、")
             ),
@@ -355,7 +429,7 @@ pub struct Accepted {
 /// rebased onto at the person's request) are not replayed again. What takes judgement stops it
 /// with the person's side as it was and the result kept in the worktree ([`Stop`]): a conflict
 /// there, an operation left unfinished in the worktree, a branch or worktree history rewritten
-/// behind the run, the person's uncommitted changes or untracked files where the result changes.
+/// behind the run, the person's uncommitted changes or untracked files at odds with the result.
 /// A worktree that is gone is not "nothing new": it fails, and the run stays delivered. With
 /// `remove` (no session works there) the worktree goes afterwards; that failing is logged, the
 /// result is back.
@@ -898,6 +972,7 @@ mod tests {
         );
         assert_eq!(head(&r), base);
         assert_eq!(file(&r, "README.md").as_deref(), Some("the person's draft\n"));
+        assert!(read(&r, &["stash", "list"]).unwrap().trim().is_empty(), "nothing set aside");
 
         // The person moves to another branch: theirs is checked out nowhere, so only it moves.
         git(&r, &["checkout", "-q", "-b", "elsewhere"]);
@@ -905,6 +980,42 @@ mod tests {
         assert_eq!(read(&r, &["rev-parse", &branch]).unwrap().trim(), commit);
         assert_eq!(head(&r), base, "the checkout on the other branch did not move");
         assert_eq!(file(&r, "README.md").as_deref(), Some("the person's draft\n"));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// The person's uncommitted changes to files the result changes too, when they merge cleanly
+    /// with it, are set aside and put back on top: their edits stay, uncommitted and staged as they
+    /// were, next to the run's, and nothing is left in the stash list. A file the result adds that
+    /// is in their checkout untracked with the same content comes back with it.
+    #[test]
+    fn uncommitted_changes_that_merge_cleanly_stay_on_top_of_the_result() {
+        let dir = repo("clean-overlap");
+        let (r, w) = (dir.join("repo"), dir.join("home/work/runs/o"));
+        std::fs::write(r.join("notes.txt"), "one\ntwo\nthree\nfour\nfive\n").unwrap();
+        git(&r, &["add", "notes.txt"]);
+        git(&r, &["commit", "-q", "-m", "notes"]);
+        let base = head(&r);
+        let branch = current_branch(&r).unwrap();
+        create(&r, &w, &base, "o").unwrap();
+        std::fs::write(w.join("notes.txt"), "one\ntwo\nthree\nfour\nFIVE by the run\n").unwrap();
+        std::fs::write(w.join("same.txt"), "same\n").unwrap();
+        std::fs::write(r.join("notes.txt"), "ONE by the person\ntwo\nthree\nfour\nfive\n").unwrap();
+        std::fs::write(r.join("README.md"), "staged by the person\n").unwrap();
+        git(&r, &["add", "README.md"]);
+        std::fs::write(r.join("same.txt"), "same\n").unwrap();
+
+        let done = accept(&r, &w, &branch, &base, "o", false).unwrap();
+        assert!(done.brought);
+        assert_eq!(head(&r), done.result, "the branch and the checkout moved");
+        assert_eq!(
+            file(&r, "notes.txt").as_deref(),
+            Some("ONE by the person\ntwo\nthree\nfour\nFIVE by the run\n"),
+            "both edits"
+        );
+        assert_eq!(read(&r, &["diff", "--cached", "--name-only"]).unwrap().trim(), "README.md", "still staged");
+        assert_eq!(read(&r, &["diff", "--name-only"]).unwrap().trim(), "notes.txt", "still not committed");
+        assert_eq!(file(&r, "same.txt").as_deref(), Some("same\n"));
+        assert!(read(&r, &["stash", "list"]).unwrap().trim().is_empty(), "nothing left in the stash list");
         let _ = std::fs::remove_dir_all(&dir);
     }
 

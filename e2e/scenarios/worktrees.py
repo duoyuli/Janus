@@ -93,12 +93,16 @@ def worktrees(ctx, c):
       "验收时结果已经在分支里，不再提交")
     # After the acceptance the person asks the lead for more and for a commit: committed in the
     # worktree, it is delivered again, and that delivery brings the lead's commit to the branch.
+    # The person already has the same more.md, not committed: it is no reason to stop.
+    with open(f"{t.repo}/more.md", "w") as f:
+        f.write("follow-up\n")
     won.act("message", agent="lead", text="再补一份说明 [write more.md] 并提交 [commit]")
     wait(lambda: len(won.has("run.delivered")) == 2, "验收后负责人提交的改动再次交付", 60)
     won.wait_status("delivered")
     c(not _git(won_cwd, "status", "--porcelain").strip() and read_file(f"{t.repo}/more.md") == "follow-up\n"
-      and _git(t.repo, "log", "-1", "--format=%s").strip() == "follow-up",
-      "验收后负责人按要求提交，再次交付时它的提交直接出现在用户的分支和目录里")
+      and _git(t.repo, "log", "-1", "--format=%s").strip() == "follow-up"
+      and not _git(t.repo, "status", "--porcelain", "more.md").strip(),
+      "验收后负责人按要求提交，再次交付时它的提交直接出现在用户的分支和目录里；用户目录里内容相同、没纳入版本的 more.md 不挡路")
     c(len(won.has("run.merged")) == 2, "第二次交付也记一条 run.merged")
 
     # Outside git there is no worktree: the person is reminded of a run still working there.

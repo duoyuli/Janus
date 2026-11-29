@@ -599,16 +599,16 @@ In this worktree:
             let (dir, files) = (dir.display(), list(files));
             tr!(
                 lang,
-                "{opening}：用户的目录 {dir} 里这些文件有还没提交的改动，任务也改了它们：{files}。Janus 不覆盖用户没提交的改动，用户的目录和分支都没有动。
+                "{opening}：用户的目录 {dir} 里这些文件有还没提交的改动，和任务的改动冲突：{files}。Janus 不覆盖用户没提交的改动，用户的目录和分支都没有动（和任务改动不冲突的未提交改动，Janus 合并时会原样保留）。
 
 - 看用户的改动：`git -C {dir} diff HEAD -- <文件>`（只读；不要在那里运行会改东西的 git 命令）。
-- 问用户怎么处理：用户自己先提交或暂存这些改动，处理完回复你，再合并。
+- 问用户怎么处理，例如：把用户的这些改动并进任务的结果一起提交（你在这个 worktree 里把它们合进这些文件，两边的意图都保留；合并后用户目录里的这些文件就是结果，不再有未提交的改动）；或者用户自己先提交或暂存，处理完回复你，再合并。
 
 {then}",
-                "{opening}: these files in the user's directory {dir} have changes not committed yet, and the run changed them too: {files}. Janus does not overwrite the user's uncommitted changes; the user's directory and branch are untouched.
+                "{opening}: these files in the user's directory {dir} have changes not committed yet that conflict with the run's: {files}. Janus does not overwrite the user's uncommitted changes; the user's directory and branch are untouched (uncommitted changes that do not conflict with the run's are kept as they are when Janus merges).
 
 - See the user's changes: `git -C {dir} diff HEAD -- <file>` (read only; run nothing there that changes anything).
-- Ask the user how to go on: they commit or stash these changes themselves and tell you when done, then it merges.
+- Ask the user how to go on, for example: fold their changes into the run's result and commit them with it (you combine them into these files in this worktree, keeping what both sides meant; after the merge these files in their directory are the result, with nothing left uncommitted); or they commit or stash the changes themselves and tell you when done, then it merges.
 
 {then}"
             )
@@ -617,13 +617,13 @@ In this worktree:
             let (dir, files) = (dir.display(), list(files));
             tr!(
                 lang,
-                "{opening}：用户的目录 {dir} 里有这些没纳入版本管理的文件（包括被忽略的），任务也新建了它们：{files}。Janus 不覆盖它们，用户的目录和分支都没有动。
+                "{opening}：用户的目录 {dir} 里有这些没纳入版本管理的文件（包括被忽略的），任务也新建了它们，内容不同：{files}。Janus 不覆盖它们，用户的目录和分支都没有动（内容相同的 Janus 会直接合并）。
 
 - 对比两边（只读）。
 - 问用户怎么处理：用户把自己的文件移走或改名，处理完回复你，再合并；或者用户的版本才是要的，你在这个 worktree 里把文件改成和它一样，用户再移走自己的那份。
 
 {then}",
-                "{opening}: the user's directory {dir} has these files not under version control (ignored ones included), and the run created them too: {files}. Janus does not overwrite them; the user's directory and branch are untouched.
+                "{opening}: the user's directory {dir} has these files not under version control (ignored ones included), and the run created them too, with other content: {files}. Janus does not overwrite them; the user's directory and branch are untouched (ones with the same content Janus merges as they are).
 
 - Compare the two (read only).
 - Ask the user how to go on: they move or rename their files and tell you when done, then it merges; or theirs is what is wanted, so you make the file in this worktree the same and they move theirs away.
