@@ -4,6 +4,12 @@ Janus 的版本按日期命名，新版本写在最上面，每节列出这一�
 
 Janus versions are named by date, newest first. Each section lists the changes of that version: what people can see, and bug fixes, performance and stability improvements (internal ones included), in Chinese and then in English. Write the section for a version in `CHANGELOG.md` before releasing it: the `Release` workflow uses that section as the GitHub Release notes and fails when there is no `## <version>` section. A release candidate (RC) gets a section too, titled with its version (`## 2026.11.27-rc.1`); when its changes ship in a stable version, merge those RC sections into the stable one. See [CI and releases](docs/operations/20261101-ci_release.md#release) for the format and the release steps.
 
+## 2026.11.29
+
+- 内部：端到端测试不再打扰正在用这台 Mac 的人。测试启动的 Janus 不激活自己、不出 Dock 图标和菜单栏图标、不发系统通知，窗口全透明且不接收鼠标，照常排版和响应测试；截图由应用自己绘制，不再向系统请求屏幕录制。实测一轮产品端到端测试，同时带 Dock 图标的测试应用从 12 个降到 0 个，可见的测试窗口从 13 个降到 0 个。要看着测试跑时设置 `JANUS_E2E_VISIBLE=1`，拍 README 截图时自动这样运行。
+
+- Internal: the end-to-end tests no longer get in the way of whoever is using the Mac. The Janus they start never activates itself, shows no Dock or menu bar icon and posts no notifications, and its windows are fully transparent and let the pointer through while they lay out and respond to the test as usual; pictures are drawn by the app itself, without asking for screen recording. Over a product run, test apps with a Dock icon went from 12 at once to none, and visible test windows from 13 to none. Set `JANUS_E2E_VISIBLE=1` to watch a test; the README's screenshots are taken that way.
+
 ## 2026.11.28.1
 
 - 合并回你的分支时卡住，交给负责人处理，不再弹一句话让你自己收拾：
