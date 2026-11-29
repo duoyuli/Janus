@@ -146,9 +146,17 @@ impl App {
                         None => return Err(Cancelled.into()),
                         Some(cmd) => self.steer_turn(run, conn, sid, c, cmd, ctx).await?,
                     }
-                    // Following an active goal there is no prompt in flight to wait for: what
-                    // could not join the agent's own turn goes in now as a prompt of its own,
-                    // instead of waiting until the goal settles.
+                    // Following an active goal there is no prompt in flight to wait for: a new goal
+                    // goes in now, as the prompt it is (and the turn follows it as before)...
+                    if following && !c.held_by_person() && let Some(g) = c.goal.take() {
+                        c.interrupted = false;
+                        let next = self.take_goal(run, ctx, g);
+                        self.flush_message(run, &out, &mut flushed, ctx);
+                        prompt = send(&next);
+                        following = false;
+                    }
+                    // ...and what could not join the agent's own turn goes in now as a prompt of
+                    // its own, instead of waiting until the goal settles.
                     if following && !c.held_by_person() && !c.queued.is_empty() {
                         let next = self.take_queued(run, c, ctx, |n| format!("目标仍在进行，把 {n} 条消息立即发给 {}", ctx.agent));
                         self.flush_message(run, &out, &mut flushed, ctx);
@@ -269,6 +277,24 @@ impl App {
                     );
                     c.queued.push(m);
                 }
+            }
+            // A new goal: the turn on the old one stops, and the goal is the next prompt. Under
+            // takeover the person decides when the agent goes on, so it waits there.
+            Steer::Goal(m) => {
+                let held = c.held_by_person();
+                if !held {
+                    conn.notify("session/cancel", json!({ "sessionId": sid })).await?;
+                    c.interrupted = true;
+                }
+                self.route_message(
+                    run,
+                    agent,
+                    task,
+                    n,
+                    &m.id,
+                    if held { Delivery::Queued } else { Delivery::Interrupt },
+                );
+                c.goal = Some(m);
             }
             Steer::Interrupt | Steer::Finish => {
                 let finish = matches!(cmd, Steer::Finish);
@@ -951,7 +977,7 @@ impl App {
                             self.withdraw(run, &key, task, n, "会话已结束，撤回这个请求");
                             return Err(Cancelled.into());
                         }
-                        Some(cmd @ (Steer::Interrupt | Steer::Finish)) => {
+                        Some(cmd @ (Steer::Interrupt | Steer::Finish | Steer::Goal(_))) => {
                             self.withdraw(run, &key, task, n, "这一轮被打断，撤回这个请求");
                             self.steer_turn(run, conn, sid, c, cmd, ctx).await?;
                             return Ok(cancelled_reply(method));

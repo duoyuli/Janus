@@ -191,6 +191,10 @@ impl App {
                             .to("lead"),
                     );
                 }
+                if !ctl.held_by_person() && let Some(g) = ctl.goal.take() {
+                    next = self.take_goal(run, &ctx, g);
+                    continue;
+                }
                 if !ctl.held_by_person() && !ctl.queued.is_empty() {
                     next = self.take_queued(run, &mut ctl, &ctx, |n| format!("这一轮结束，把 {n} 条消息发给负责人"));
                     continue;
@@ -398,7 +402,7 @@ impl App {
             tokio::select! {
                 cmd = ctl.rx.recv() => match cmd {
                     None => return Err(Cancelled.into()),
-                    Some(Steer::Message(m)) => {
+                    Some(Steer::Message(m) | Steer::Goal(m)) => {
                         self.route_message(run, "lead", "", 0, &m.id, Delivery::Prompt);
                         return Ok(Some(m.text));
                     }

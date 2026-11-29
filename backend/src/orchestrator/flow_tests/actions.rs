@@ -205,10 +205,11 @@ async fn an_orchestration_that_could_not_be_stored_does_not_start() {
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 
-/// A new goal goes to the lead as its own `/goal` command, waiting its turn as any message, and
-/// the view reads it back as the goal now; an empty one, or one for a chat, is refused.
+/// A new goal stops the lead's running turn on the old one and goes to the agent at once as its
+/// own `/goal` command, alone, and the view reads it back as the goal now; an empty one, or one for
+/// a chat, is refused.
 #[tokio::test(flavor = "multi_thread")]
-async fn a_new_goal_goes_to_the_lead_as_its_goal_command() {
+async fn a_new_goal_stops_the_leads_turn_and_goes_in_as_its_goal_command() {
     let h = harness("actions-goal", &[("lead", false), ("m1", true)], json!({ "T1": ["ok"] }));
     let run = start(&h, json!([task("T1", "m1", json!({}))])).await;
     wait_until(&h.app, &run, "T1", |e| has(e, "task.succeeded")).await;
@@ -221,6 +222,24 @@ async fn a_new_goal_goes_to_the_lead_as_its_goal_command() {
         .filter_map(|e| e.data.as_ref().map(|d| d["text"].as_str().unwrap_or_default().to_string()))
         .collect();
     assert_eq!(sent, ["/goal 只加除法， 先不做乘方"], "one line, as the first goal went");
+    // The fake lead was still on its first goal (no lead-go yet): that turn is stopped, and the
+    // agent gets the new goal as a prompt of its own.
+    let calls = h.dir.join("fake/calls.log");
+    for _ in 0..100 {
+        if std::fs::read_to_string(&calls).unwrap_or_default().contains("goal 只加除法， 先不做乘方") {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+    let log = std::fs::read_to_string(&calls).unwrap_or_default();
+    assert!(
+        log.lines().any(|l| l == "goal 只加除法， 先不做乘方"),
+        "the agent's own /goal, not words in a message: {log}"
+    );
+    let evs = events(&h.app, &run);
+    let routed = evs.iter().find(|e| e.kind.as_str() == "message.routed" && e.to.as_deref() == Some("lead")).unwrap();
+    assert_eq!(routed.data.as_ref().unwrap()["delivery"], "interrupt", "it did not wait for the turn to end");
+    assert!(evs.iter().any(|e| e.kind.as_str() == "message.delivered" && e.text.contains("新目标")));
     let view = h.app.run_view(&run, None, crate::lang::Lang::Zh, crate::run_view::Layout::default()).unwrap().unwrap();
     assert_eq!(view.state.run.goal_now.as_deref(), Some("只加除法， 先不做乘方"));
     assert_ne!(view.state.run.goal, "只加除法， 先不做乘方", "the run's first goal stays as it was");

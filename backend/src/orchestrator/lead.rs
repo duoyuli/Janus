@@ -447,6 +447,11 @@ impl App {
                 if let Some(reason) = goal_refused(&text) {
                     return Err(GoalRefused(format!("{} 拒绝了 /goal：{reason}", lead.connection_name)).into());
                 }
+                // A new goal stopped the turn: it is the next prompt, the goal from now on.
+                if !ctl.held_by_person() && let Some(g) = ctl.goal.take() {
+                    prompt = self.take_goal(run, &ctx, g);
+                    continue;
+                }
                 if !ctl.held_by_person() && !ctl.queued.is_empty() {
                     let next =
                         self.take_queued(run, &mut ctl, &ctx, |n| format!("这一轮结束，把 {n} 条消息发给负责人"));

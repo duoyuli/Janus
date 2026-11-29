@@ -298,7 +298,7 @@ impl App {
                     None
                 }
                 // No open session: keep the message for this agent's next one.
-                (None, Steer::Message(m)) if !agent.is_empty() => {
+                (None, Steer::Message(m) | Steer::Goal(m)) if !agent.is_empty() => {
                     let id = m.id.clone();
                     st.notes.entry(agent.to_string()).or_default().push(Note::new(m, task));
                     Some(id)
@@ -370,8 +370,9 @@ impl App {
                 let m = self.post_message(run, "user", &recipient, &to.task, &text, &images);
                 self.send_steer(run, &to.agent, &to.task, Steer::Message(m))
             }
-            // The lead's own command for a goal, in a message to it: it waits its turn as any other,
-            // and the view reads the goal from it (`RunInfo::goal_now`).
+            // The lead's own command for a goal, in a message to it: it stops the lead's running
+            // turn and goes in at once (`Steer::Goal`), and the view reads the goal from it
+            // (`RunInfo::goal_now`).
             RunAction::Goal { text } => {
                 let text = text.trim();
                 if text.is_empty() {
@@ -382,7 +383,7 @@ impl App {
                 }
                 let m =
                     self.post_message(run, "user", "lead", "", &format!("/goal {}", lead::goal_condition(text)), &[]);
-                self.send_steer(run, "lead", "", Steer::Message(m))
+                self.send_steer(run, "lead", "", Steer::Goal(m))
             }
             RunAction::Control { id, value, via, to } => {
                 let id = id.trim();

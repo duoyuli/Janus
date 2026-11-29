@@ -323,6 +323,9 @@ pub enum Steer {
     Park,
     /// Switch one of the session's controls.
     Control(SessionControl),
+    /// The person's new goal for the lead (`/goal …`): it stops the running turn and is the next
+    /// prompt, alone, so the agent takes it as its own `/goal` (`Control::goal`).
+    Goal(Msg),
 }
 
 /// A control the person switches in an open session: its id, the new value, and how the agent
@@ -393,12 +396,15 @@ struct Control {
     /// Cleared when the turn returns.
     interrupted: bool,
     queued: Vec<Msg>,
+    /// A new goal that stopped the running turn: the next prompt, on its own and before the
+    /// messages queued (a command joined to other words is not one).
+    goal: Option<Msg>,
     owner: Owner,
 }
 
 impl Control {
     fn new(rx: mpsc::UnboundedReceiver<Steer>, steering: bool, owner: Owner) -> Control {
-        Control { rx, steering, hold: Hold::Agent, interrupted: false, queued: vec![], owner }
+        Control { rx, steering, hold: Hold::Agent, interrupted: false, queued: vec![], goal: None, owner }
     }
 
     fn held_by_person(&self) -> bool {

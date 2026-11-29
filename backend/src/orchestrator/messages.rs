@@ -104,6 +104,19 @@ impl App {
         msgs.iter().map(|m| m.text.as_str()).collect::<Vec<_>>().join("\n\n")
     }
 
+    /// The new goal that stopped the turn (`Control::goal`) goes in now: on record as delivered,
+    /// and its text is the next prompt.
+    pub(super) fn take_goal(&self, run: &Run, ctx: &Ctx<'_>, goal: Msg) -> String {
+        self.emit(
+            run,
+            ev(EventKind::MessageDelivered, "janus", format!("把新目标发给 {}", ctx.agent))
+                .to(ctx.agent)
+                .scope(ctx)
+                .data(json!({ "ids": [goal.id] })),
+        );
+        goal.text
+    }
+
     /// The person ends the task with the result so far while no turn is running (it holds the
     /// session, or the agent waits on a question): on record like ending a running turn, so the
     /// audit log and the lead's board show it.
@@ -139,7 +152,8 @@ impl App {
         loop {
             match ctl.rx.recv().await {
                 None => return Err(Cancelled.into()),
-                Some(Steer::Message(m)) => {
+                // The person's word (a new goal too) is the next prompt.
+                Some(Steer::Message(m) | Steer::Goal(m)) => {
                     self.route_message(run, agent, task, n, &m.id, Delivery::Prompt);
                     return Ok(Some(m.text));
                 }
@@ -150,6 +164,10 @@ impl App {
                 }
                 Some(Steer::Release) => {
                     ctl.set_hold(run, Hold::Agent);
+                    // A new goal set while the person held the session goes first, on its own.
+                    if let Some(g) = ctl.goal.take() {
+                        return Ok(Some(self.take_goal(run, ctx, g)));
+                    }
                     let name = run.member(agent).map(|m| m.name.as_str()).unwrap_or(agent);
                     let text = if ctx.task.is_some() {
                         format!("交还托管：{name} 继续自主完成子任务")

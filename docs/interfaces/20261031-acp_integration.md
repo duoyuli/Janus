@@ -215,6 +215,8 @@ Agent 声明了 `_meta.steering.supported` 时，会话正在进行的一轮可�
 
 负责人跟随进行中的目标（`session/prompt` 已经返回、目标仍是 `active`）时没有可以等待的一轮：插不进去的消息立即作为新的一轮发送，不等目标结束。
 
+用户给负责人新的目标（`goal` 操作，`Steer::Goal`）时不插话也不排队：Janus 发 `session/cancel` 打断这一轮（`message.routed` 的 `delivery: "interrupt"`），这一轮返回后 `/goal <新目标>` 单独作为下一轮发出，排在已经排队的消息前面；负责人跟随进行中的目标时同样先 `session/cancel`，再立即发出。Claude Code 和 Codex 都按自己的 `/goal` 换掉目标，目标状态照常从 `session_info_update` 读（`goal.status`）。
+
 `idleBehavior: "promptRequired"` 表示没有正在进行的一轮时不替客户端开始新一轮：Agent 返回 `promptRequired`，Janus 把消息留在队列里，按正常的 `session/prompt` 流程发送，完成和用量仍归那一轮。
 
 <a id="background_tasks"></a>
