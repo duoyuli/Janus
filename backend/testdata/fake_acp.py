@@ -52,7 +52,7 @@ A consolidation of a workspace's team memory (its system layer says "consolidati
 「整理这个工作区的团队记忆」 in Chinese)
 logs "dream prompt <json>" and keeps its one turn going until FAKE_DIR/dream-go exists, then ends it with that file's
 text (and removes it), so a test can call the memory tools meanwhile.
-With a `content.json` in FAKE_DIR the agent says and writes what the file gives it (e2e/screenshots.py stages
+With a `content.json` in FAKE_DIR the agent says and writes what the file gives it (frontend/macos/e2e/screenshots.py stages
 demonstration data this way): the outcome "content" works on its task as `tasks.<task id>` describes (`thought`, `plan`,
 `files` it writes and reports as edits with diffs, `commands` of which the last stays in progress while it works,
 `context` and `cost` for a usage snapshot, `permission` to ask for first, `hold` naming a file in FAKE_DIR to wait for,

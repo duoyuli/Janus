@@ -1,4 +1,4 @@
-// The web client's end-to-end tests, run by e2e/web.py against a server it started
+// The web client's end-to-end tests, run by web.py (beside it) against a server it started
 // (docs/operations/20261031-testing.md#web_e2e). The Chrome installed on this Mac drives them;
 // nothing is downloaded. Results and pictures go to the run's report directory, never the repository.
 //

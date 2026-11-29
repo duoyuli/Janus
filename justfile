@@ -24,20 +24,20 @@ test:
 # 参数交给产品端到端测试：--packaged 测打包的 Janus.app（发布前），--real 加跑真实 Agent（发布前、改了 ACP 或适配器时）
 # 端到端验证，每个需求完成后运行：静态检查和后端测试、应用测试、产品端到端测试、数据升级测试，四步同时跑，都跑完再汇总
 e2e *args:
-    python3 -I e2e/all.py {{args}}
+    python3 -I backend/e2e/all.py {{args}}
 
 # 产品端到端测试：真实的服务和应用，替身 Agent 跑完每条用户旅程（--only <场景>、--list、--no-app、--keep）
 e2e-product *args:
-    python3 -I e2e/product.py {{args}}
+    python3 -I frontend/macos/e2e/product.py {{args}}
 
 # 数据升级的端到端测试：从最近 3 个发布版本写入数据，再用当前版本升级并逐项核对（可加 --from <标签>）
 e2e-upgrade *args:
-    python3 -I e2e/upgrade.py {{args}}
+    python3 -I backend/e2e/upgrade.py {{args}}
 
 # @project-doc docs/operations/20261031-testing.md#screenshots
 # 重拍 docs/assets/screenshots 里的界面截图：演示数据，中英文、浅色和深色各一套（--lang en|zh、--out <目录>、--keep）；需要 ImageMagick
 screenshots *args:
-    python3 -I e2e/screenshots.py {{args}}
+    python3 -I frontend/macos/e2e/screenshots.py {{args}}
 
 # 改了存储的数据结构并加了迁移后，更新 backend/testdata/data_shape.json
 data-shape:
@@ -74,7 +74,7 @@ test-web:
 
 # Web 版的端到端测试：在嵌着 Web 版的真实服务上，用本机的 Chrome 按桌面和手机宽度核对每个页面（--keep 留下临时目录）
 e2e-web *args:
-    python3 -I e2e/web.py {{args}}
+    python3 -I frontend/web/e2e/web.py {{args}}
 
 # macOS 应用的测试（Swift Testing）
 # 只装了命令行工具、没有 Xcode 时，Swift Testing 的宏插件要显式加载：参数由 swift-test-flags.sh 给出，CI 也用它

@@ -1,4 +1,4 @@
-// What the web client's end-to-end tests share: the runs e2e/web.py made, the page's drawn state,
+// What the web client's end-to-end tests share: the runs web.py made, the page's drawn state,
 // the service read as the Mac app reads it, pairing, and pictures.
 
 import { expect, type APIRequestContext, type Page, type TestInfo } from "@playwright/test";

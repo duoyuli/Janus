@@ -1,0 +1,115 @@
+"""The product end-to-end scenarios and what they share (docs/operations/20261031-testing.md#product_e2e).
+
+A scenario is a function `(ctx, c)` registered with `@scenario`: `ctx` is the running server (and
+app), `c` records checks. Each one builds its own team (agents, digital employees, workspace and
+a scripted agent directory) so scenarios run side by side on one server, each driving an app of
+its own; the ones that restart a server or need other settings bring a server of their own
+(`ctx.private`) and run from the start beside the rest.
+"""
+
+import contextlib
+import copy
+import os
+import shutil
+import threading
+
+import lib
+from app import App, drawn
+from lib import Server, free_addr, stand_in_adapters
+
+
+class Scenario:
+    def __init__(self, fn, name, first, real, own, needs):
+        self.fn, self.name, self.first, self.real, self.own, self.needs = fn, name, first, real, own, needs
+        self.doc = (fn.__doc__ or "").strip().splitlines()[0]
+
+
+SCENARIOS = []
+
+
+def scenario(name, first=False, real=False, own=False, needs=None):
+    """Register a scenario. `first` runs before all others (setup that others may rely on); `own`
+    from the start, beside everything else (it brings its own server and app, `ctx.private`, and
+    uses neither of the shared ones); `real` only with --real; `needs` names a scenario whose data
+    it reads, chosen along with it."""
+    def add(fn):
+        SCENARIOS.append(Scenario(fn, name, first, real, own, needs))
+        return fn
+    return add
+
+
+class Ctx(lib.Ctx):
+    """The shared server with the Mac app beside it: a scenario checks what the app shows."""
+
+    def __init__(self, **kw):
+        super().__init__(**kw)
+        self.app = None
+        self.lock = threading.Lock()
+
+    @contextlib.contextmanager
+    def private(self, name, settings=None, **env):
+        """A Janus home, server and app of this scenario's own, set up like the shared ones but
+        for `env` (and the app's local `settings`): for a scenario that restarts its server or needs
+        other settings, so it runs beside the others instead of after them. Its pictures join the
+        others in report/app."""
+        home = self.path(name, "home")
+        stand_in_adapters(home, self.python)
+        addr = free_addr()
+        server = Server(self.server_bin, home, os.path.join(self.report, f"janus-{name}.log"), addr=addr, env=dict(self.server_env, **env))
+        app = None
+        try:
+            server.start()
+            if not self.no_app:
+                app = App(self.app_bin, home, addr, os.path.join(self.report, f"app-{name}"), os.path.join(self.report, f"app-{name}.log"),
+                          settings=settings)
+                app.until(lambda s: s.get("connections") is not None, "应用连上服务", timeout=90)
+            c = copy.copy(self)
+            c.home, c.addr, c.server, c.app = home, addr, server, app
+            yield c
+        finally:
+            if app:
+                app.quit()
+                shots = os.path.join(self.report, "app")
+                os.makedirs(shots, exist_ok=True)
+                for f in os.listdir(app.dir):
+                    if f.endswith(".png"):
+                        shutil.move(os.path.join(app.dir, f), os.path.join(shots, f))
+                shutil.rmtree(app.dir, ignore_errors=True)
+            server.stop()
+
+    def with_app(self, app):
+        """This context for one scenario, driving `app`: scenarios side by side each drive an app
+        of their own, so what one leaves open (a sheet, a page) never meets another."""
+        c = copy.copy(self)
+        c.app = app
+        return c
+
+    def ui(self, c, run_id, pred, what, pages=(), timeout=60, on=()):
+        """The app shows run `run_id` as `pred` expects, checked after the commands `on` (the
+        page where the person sees it: the view is read for the session on screen); pictures each
+        page in `pages` (`board`, `audit`, `task:<id>`, `agent:<id>`, or a full command)."""
+        if not self.app:
+            return None
+        st = self.app.until(lambda s: (s.get("run") or {}).get("id") == run_id and s["run"]["loaded"] and pred(s["run"], s),
+                            what, f"open run:{run_id}", *on, timeout=timeout)
+        c(True, f"应用：{what}")
+        for page in pages:
+            name = run_id + "-" + "".join(ch if ch.isalnum() else "-" for ch in page).strip("-")
+            cmd = page if " " in page else f"page {page}"
+            self.app.do(f"open run:{run_id}", cmd, f"shot {name}")
+            c(drawn(self.app.picture(name)), f"应用：{page} 页画出来了（{name}.png）")
+        return st
+
+
+def same_actions(ctx, c, st, run_id, what):
+    """The run menu and card offer what the server's view allows (`actions`), and the note above
+    the card is the server's, item by item."""
+    view = ctx.api("GET", f"/api/runs/{run_id}/view")
+    served = {k: v["ok"] for k, v in view["actions"].items()}
+    c(st["run"]["allowed"] == served and st["run"]["resumeNote"] == view.get("resumeNote"),
+      f"应用：{what}能做的操作和任务标题下的提示与服务端一致（应用 {st['run']['allowed']}，服务端 {served}）")
+    return served
+
+
+# The scenario modules register themselves on import, in this order.
+from scenarios import setup, journeys, review, decisions, failures, controls, sessions, chats, roles, skills, adapters, worktrees, queue, seats, loops, memory, host_env, devices, restart, app_server, language, navigation, real  # noqa: E402,F401
