@@ -114,6 +114,22 @@ def chats(ctx, c):
         c(len(trail) > 10 and not back,
           f"应用：回复一边写一边跟着往下，没有往回跳（{len(trail)} 个位置，往回跳 {len(back)} 次：{back[:3]}）")
 
+        # An agent at work as real ones are: step after step it thinks, runs a command and says
+        # something, and each goes on record while the turn goes on. A preview gives way to its record
+        # in the same redraw, and thinking is one line at the end of the conversation, so while the
+        # turn runs the view only goes down (it shrank and grew back at every step, and jumped).
+        start = int(time.time() * 1000)
+        ctx.api("POST", f"/api/runs/{chat}/actions", {"type": "message", "agent": "lead", "text": "[work] 一步一步干"})
+        time.sleep(2.5)
+        ctx.app.do(f"open run:{chat}", f"shot {chat}-working")
+        end = wait(lambda: replied("[work] 一步一步干"), "数字员工一步一步干完活", 60)[0]["ts"]
+        st = ctx.app.until(lambda s: (s.get("run") or {}).get("id") == chat and _settled(s["run"]["conversation"]), "干完活，停在最新一行")
+        trail = [p for p in st["run"]["conversation"]["trail"] if start <= p[0] < end]
+        back = [(a, b) for a, b in zip(trail, trail[1:]) if a[3] and b[3] and b[1] < a[1] - 1]
+        c(len(trail) > 10 and not back,
+          f"应用：Agent 边想边做时，会话只往下走，没有跳回去（{len(trail)} 个位置，往回跳 {len(back)} 次：{back[:3]}）")
+        c(drawn(ctx.app.picture(f"{chat}-working")), f"应用：干活时会话最后一行是一行思考（{chat}-working.png）")
+
     ctx.ui(c, chat, lambda r, s: r.get("chat") and r["status"] == "running" and any(x["id"] == chat for x in s["chats"]),
            "对话页打开，侧栏的对话列表里有它", pages=("draft agent:lead 第三条", "open chats"))
 

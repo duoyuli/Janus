@@ -39,7 +39,9 @@ A prompt that is not a task's and names "[write <file>]" appends to that file in
 edit as a tool call and ends the turn (a lead asked for more work after delivery); with "[commit]" in it too, the agent commits everything there first.
 A chat with one digital employee (a session in a `/chats/` directory) logs "chat session <cwd>" and answers every
 prompt "回复：<prompt>" ("[slow]" in it keeps the turn going until it is cancelled; "[stream]" writes the reply in 40
-lines, one chunk every 0.15 s, as an agent writing a long answer does; "[team]" first proposes the
+lines, one chunk every 0.15 s, as an agent writing a long answer does; "[work]" first works in five steps of
+thinking, running a command and saying something, pausing after each so its words go on record mid-turn;
+"[team]" first proposes the
 employees in FAKE_DIR/team.json with janus.propose_employees, as 招聘顾问 hands over the team it designed, and logs
 "propose taken|refused").
 A workspace Loop's session (its system layer opens "You are the Loop of the workspace", or 「你是工作区…的值班」 in Chinese) logs "loop wake <n>" for each wake
@@ -298,6 +300,34 @@ def wait_cancel(seconds):
     return False
 
 
+def work(sid):
+    """"[work]" in a chat: works the way a real agent does, a few steps of thinking, running a
+    command and saying something, with a pause after each, so its thought and its reply go on record
+    while the turn goes on. True when cancelled."""
+    def upd(u):
+        send({"jsonrpc": "2.0", "method": "session/update", "params": {"sessionId": sid, "update": u}})
+
+    for i in range(5):
+        for j in range(4):
+            upd({"sessionUpdate": "agent_thought_chunk", "content": {"type": "text", "text": f"第 {i + 1} 步，想法 {j + 1}：先看看再动手。\n"}})
+            if wait_cancel(0.12):
+                return True
+        call = f"work-{i}"
+        upd({"sessionUpdate": "tool_call", "toolCallId": call, "title": f"ls step{i + 1}", "kind": "execute",
+             "status": "in_progress", "rawInput": {"command": ["ls", f"step{i + 1}"]}})
+        if wait_cancel(0.4):
+            return True
+        upd({"sessionUpdate": "tool_call_update", "toolCallId": call, "status": "completed", "rawOutput": f"step{i + 1}.txt"})
+        for j in range(4):
+            say(sid, f"第 {i + 1} 步看过了，第 {j + 1} 句：这一步的结果写在这里，接着做下一步。\n\n")
+            if wait_cancel(0.12):
+                return True
+        # A pause longer than Janus waits before it puts the reply so far on record.
+        if wait_cancel(1.4):
+            return True
+    return False
+
+
 def content_turn(sid, task, d):
     """One turn on `task` as its entry `d` of content.json describes (see the module comment)."""
     def upd(u):
@@ -413,6 +443,8 @@ def prompt(msg):
                 say(sid, f"第 {i + 1} 行：一边写一边出现在会话里，视图跟着往下走。\n\n")
                 if wait_cancel(0.15):
                     return {"stopReason": "cancelled"}
+        if "[work]" in text and work(sid):
+            return {"stopReason": "cancelled"}
         if "[team]" in text and os.path.isfile(os.path.join(DIR, "team.json")):
             # As 招聘顾问 does: the team it designed, handed to the person to create.
             with open(os.path.join(DIR, "team.json")) as f:

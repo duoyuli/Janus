@@ -115,6 +115,9 @@ final class RunModel {
             if self.scrolling { self.held = true; return }
             let before = self.state.run.status
             self.state = RunState(j, events: self.events)
+            // In the same redraw: a preview whose text went on record gives way to the record here.
+            self.viewSeq = last
+            self.showPreviews()
             // The sidebar lists run statuses; refresh it when this one's changes.
             if self.state.run.status != before { await self.store.loadRuns() }
             // The server holds the run now but this page read it when it did not (a run that left
@@ -200,11 +203,14 @@ final class RunModel {
     /// How many of the newest matching events the audit lists; earlier ones come a batch at a time.
     var auditShown = AuditView.batch
 
-    /// The run's Markdown files that exist, for the 文档 menu, as the server lists them.
-
     /// What each conversation's session is writing and running right now, before it is on record,
     /// by `SessionTarget.label`, as the run's stream sends it.
     var preview: [String: LivePreview] = [:]
+    /// Previews the stream sent for an event the view shown does not cover yet, the newest of each
+    /// conversation with that event's seq: they go in with the view that does (`showPreviews`).
+    @ObservationIgnored private var nextPreview: [String: (seq: Int, preview: LivePreview?)] = [:]
+    /// The newest event the view shown covers.
+    @ObservationIgnored private var viewSeq = 0
 
     /// What each composer offers for its draft, as the server answered.
     var suggestions: [SessionTarget: Conversation.Suggestions] = [:]
@@ -258,6 +264,7 @@ final class RunModel {
             events = data["events"].array.map(Event.init)
             // The stream starts again from here and sends each preview anew.
             preview = [:]
+            nextPreview = [:]
             // A batch scheduled before this read would land on the events it replaced.
             batchTask?.cancel()
             batchTask = nil
@@ -295,7 +302,9 @@ final class RunModel {
                         self.reload()
                         return
                     case .named("live", let f):
-                        for (key, p) in f["previews"].object { self.preview[key] = p.isNull ? nil : LivePreview(p) }
+                        let seq = f["seq"].int ?? 0
+                        for (key, p) in f["previews"].object { self.nextPreview[key] = (seq, p.isNull ? nil : LivePreview(p)) }
+                        self.showPreviews()
                     case .named: continue
                     case .event(let j):
                         let e = Event(j)
@@ -326,6 +335,17 @@ final class RunModel {
                   let j = try? await self.api.get("/api/runs/\(self.id)/suggest?key=\(API.q(target.label))&draft=\(API.q(draft))&lang=\(L.serverLanguage)"),
                   !Task.isCancelled else { return }
             self.suggestions[target] = Conversation.Suggestions(j, draft: draft)
+        }
+    }
+
+    /// Put in place each preview whose event the view shown covers. A preview cleared because its
+    /// text went on record waits for the view that has the record: cleared at once, the conversation
+    /// shrank for the moment the view took to come and grew back, and jumped while an agent worked.
+    // @project-doc docs/architecture/20261031-frontend.md#live_preview
+    private func showPreviews() {
+        for (key, next) in nextPreview where next.seq <= viewSeq {
+            if preview[key] != next.preview { preview[key] = next.preview }
+            nextPreview[key] = nil
         }
     }
 

@@ -20,6 +20,8 @@ struct ChatScroll: View {
     let rows: [Conversation.Row]
     let target: SessionTarget
     let empty: Bool
+    /// The session's turn runs.
+    let busy: Bool
     /// The session's last event: it changes whenever anything arrives.
     let last: Int
     /// Bumped when the person sends a message, which brings them to the newest.
@@ -152,7 +154,7 @@ struct ChatScroll: View {
             let gap: CGFloat = l.index == 0 ? 0 : Self.points(r.gap)
             row(r).padding(.top, gap).modifier(ChatProbe.Row(id: r.id, order: l.index))
         } else {
-            LiveSlot(run: run, target: target)
+            LiveSlot(run: run, target: target, busy: busy)
         }
     }
 
@@ -232,17 +234,33 @@ struct ChatScroll: View {
     }
 }
 
-/// The newest row of a conversation: what its session is writing or thinking right now. Reads
-/// the run's live previews itself, so a frame redraws this row and nothing else.
+/// The newest row of a conversation: the reply its session is writing right now, and while its
+/// turn runs, a line that it is at work (`WorkingLine`). Reads the run's live previews itself, so
+/// a frame redraws this row and nothing else.
+// @project-doc docs/architecture/20261031-frontend.md#live_preview
 struct LiveSlot: View {
     let run: RunModel
     let target: SessionTarget
+    /// The session's turn runs.
+    let busy: Bool
 
     var body: some View {
-        if !run.isReplaying, let s = run.preview[target.label], !(s.text.isEmpty && s.thought.isEmpty) {
-            LiveRow(session: s).padding(.top, ChatRhythm.block)
-        } else {
-            Color.clear.frame(height: 1)
+        let live = !run.isReplaying
+        let s = live ? run.preview[target.label] : nil
+        let text = s?.text ?? ""
+        let working = live && busy
+        VStack(alignment: .leading, spacing: 0) {
+            if !text.isEmpty {
+                // The space the server puts above text written while a turn runs, so the record
+                // that takes its place sits exactly where it was.
+                StreamingMarkdown(text: text)
+                    .frame(maxWidth: ChatRhythm.reading, alignment: .leading)
+                    .padding(.top, ChatScroll.points(.loose))
+            }
+            if working {
+                WorkingLine(thought: text.isEmpty ? s?.thought ?? "" : "").padding(.top, ChatRhythm.block)
+            }
+            if text.isEmpty && !working { Color.clear.frame(height: 1) }
         }
     }
 }

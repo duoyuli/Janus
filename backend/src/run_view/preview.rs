@@ -165,14 +165,17 @@ impl Previews {
     }
 
     /// The `live` frame a stream sends for conversations `keys`: each one's whole preview, or
-    /// null for one with nothing to preview any more.
-    pub fn frame(&self, keys: &[String]) -> Option<Value> {
+    /// null for one with nothing to preview any more, going with event `seq`. The app puts it in
+    /// place once the view it shows covers that event: a preview cleared because its text went on
+    /// record goes in the same redraw as the record, not a moment before, which had the conversation
+    /// shrink and grow back.
+    pub fn frame(&self, keys: &[String], seq: i64) -> Option<Value> {
         if keys.is_empty() {
             return None;
         }
         let unique: BTreeSet<&String> = keys.iter().collect();
         let previews: serde_json::Map<String, Value> =
             unique.into_iter().map(|k| (k.clone(), self.of(k).map_or(Value::Null, |p| json!(p)))).collect();
-        Some(json!({ "previews": previews }))
+        Some(json!({ "previews": previews, "seq": seq }))
     }
 }

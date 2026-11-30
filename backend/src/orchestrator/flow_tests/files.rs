@@ -114,7 +114,7 @@ async fn a_run_serves_its_conversations_and_only_its_files() {
 }
 
 /// The run's stream sends each conversation's whole preview as it changes, and null once the
-/// record holds what it previewed.
+/// record holds what it previewed; each frame names the newest event it goes with.
 #[tokio::test(flavor = "multi_thread")]
 async fn the_stream_sends_each_conversations_preview() {
     let h = harness("previews", &[("lead", false), ("m1", true)], json!({ "T1": ["done"] }));
@@ -136,6 +136,7 @@ async fn the_stream_sends_each_conversations_preview() {
     let f: Value = serde_json::from_str(data.trim_start_matches("data:").trim()).unwrap();
     assert_eq!(f["previews"]["task:T1"]["text"], "正在写");
     assert_eq!(f["previews"]["agent:m1"]["text"], "正在写");
+    assert_eq!(f["seq"], last, "the newest event sent when the frame went out");
     finish_lead(&h);
     let _ = std::fs::remove_dir_all(&h.dir);
 }

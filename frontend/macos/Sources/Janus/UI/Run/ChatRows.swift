@@ -176,22 +176,21 @@ struct TextRow: View {
     }
 }
 
-/// What a session is writing or thinking right now, before it is on record.
-struct LiveRow: View {
-    let session: LivePreview
+/// While a session's turn runs, the last line of its conversation: a spinner, and the newest line
+/// of the agent's thinking while it thinks. One line whatever it holds: a thought shown in full
+/// grew and then went away when it went on record (the summary level does not show recorded
+/// thoughts), and the conversation jumped at every step of the agent's work.
+// @project-doc docs/architecture/20261031-frontend.md#live_preview
+struct WorkingLine: View {
+    let thought: String
 
     var body: some View {
-        VStack(alignment: .leading, spacing: ChatRhythm.line) {
-            if !session.thought.isEmpty && session.text.isEmpty {
-                let lines = session.thought.trimmingCharacters(in: .whitespacesAndNewlines).components(separatedBy: "\n").suffix(3).joined(separator: "\n")
-                Text(verbatim: lines).font(.callout).italic().foregroundStyle(.secondary).lineLimit(3)
-                    .frame(maxWidth: ChatRhythm.reading, alignment: .leading)
-            }
-            if !session.text.isEmpty {
-                StreamingMarkdown(text: session.text)
-                    .frame(maxWidth: ChatRhythm.reading, alignment: .leading)
-            }
+        let line = thought.trimmingCharacters(in: .whitespacesAndNewlines).components(separatedBy: "\n").last ?? ""
+        HStack(spacing: 6) {
+            ProgressView().controlSize(.mini)
+            Text(verbatim: line).font(.callout).italic().foregroundStyle(.secondary).lineLimit(1)
         }
+        .frame(maxWidth: ChatRhythm.reading, minHeight: 18, maxHeight: 18, alignment: .leading)
     }
 }
 

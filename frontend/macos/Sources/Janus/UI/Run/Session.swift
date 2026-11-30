@@ -162,7 +162,7 @@ struct ChatCard: View {
                 Divider()
             }
             PlanStrip(steps: info.plan)
-            ChatScroll(run: run, st: st, rows: Self.rows(run: run, st: st, info: info, target: target), target: target, empty: info.evs.isEmpty, last: info.evs.last?.seq ?? 0, sent: sent, density: density, docked: run.canAct, jump: jump) { id, open in
+            ChatScroll(run: run, st: st, rows: Self.rows(run: run, st: st, info: info, target: target), target: target, empty: info.evs.isEmpty, busy: info.busy, last: info.evs.last?.seq ?? 0, sent: sent, density: density, docked: run.canAct, jump: jump) { id, open in
                 run.chatOpen[target, default: [:]][id] = open
             }
                 // Each conversation keeps its own place; another task's session opens at its newest.

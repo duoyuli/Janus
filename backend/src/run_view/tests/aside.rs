@@ -239,7 +239,7 @@ fn live_previews_give_way_to_the_record() {
     add(&mut log, "tool.call", json!({ "callId": "c9", "tool": "execute", "status": "completed" }));
     p.recorded(&log.events[2]);
     assert!(p.of("task:T1").is_none());
-    assert_eq!(p.frame(&["task:T1".into()]).unwrap(), json!({ "previews": { "task:T1": null } }));
+    assert_eq!(p.frame(&["task:T1".into()], 3).unwrap(), json!({ "previews": { "task:T1": null }, "seq": 3 }));
     assert!(p.apply(&tool).is_empty(), "a late frame of a finished call");
     p.apply(&say(3, "还在写"));
     p.apply(&json!({ "kind": "end", "actor": "m1", "task": "T1", "seq": 3 }));

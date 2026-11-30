@@ -26,8 +26,9 @@ fn lagged() -> Result<SseEvent, Infallible> {
 /// A run's events from `after` on: the backlog, then each new one as it is stored. Beside them,
 /// `live` frames preview what its conversations are writing and running before it is on record
 /// (`run_view::preview`): each frame holds the whole preview of the conversations it changed, or
-/// null for one with nothing left to preview. A frame missed is not worth a reload, so they never
-/// ask for one.
+/// null for one with nothing left to preview, and the seq of the newest event it goes with: the app
+/// puts it in place once its view covers that event, so a preview gives way to its record in one
+/// redraw. A frame missed is not worth a reload, so they never ask for one.
 // @project-doc docs/interfaces/20261031-acp_integration.md#live_frames
 pub(super) async fn run(
     State(app): State<Arc<App>>,
@@ -59,6 +60,9 @@ fn run_events(app: &Arc<App>, id: String, after: i64, lang: Lang) -> ReceiverStr
                 return;
             }
         }
+        // The newest event this stream has sent: a frame goes with it, or with a newer one the
+        // frame was made after.
+        let mut newest = last;
         loop {
             let sent = tokio::select! {
                 _ = out.closed() => return,
@@ -66,7 +70,8 @@ fn run_events(app: &Arc<App>, id: String, after: i64, lang: Lang) -> ReceiverStr
                     Ok(e) if e.run_id == id && e.seq > last => {
                         let keys = previews.recorded(&e);
                         let ok = out.send(to_sse(&e)).await.is_ok();
-                        match previews.frame(&keys) {
+                        newest = newest.max(e.seq);
+                        match previews.frame(&keys, newest) {
                             Some(f) if ok => out.send(live(f)).await.is_ok(),
                             _ => ok,
                         }
@@ -78,7 +83,7 @@ fn run_events(app: &Arc<App>, id: String, after: i64, lang: Lang) -> ReceiverStr
                 msg = frames.recv() => match msg {
                     Ok(f) if f.run == id => {
                         let keys = previews.apply(&f.data);
-                        match previews.frame(&keys) {
+                        match previews.frame(&keys, newest.max(f.data["seq"].as_i64().unwrap_or(0))) {
                             Some(f) => out.send(live(f)).await.is_ok(),
                             None => true,
                         }
