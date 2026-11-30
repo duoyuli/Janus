@@ -223,12 +223,16 @@ struct ComposerArea: View {
         VStack(alignment: .trailing, spacing: 8) {
             // What the agent waits on sits right above where the person answers, as in Lody;
             // the conversation keeps one line where it was asked.
+            // A long one (an approval with a big diff) scrolls in its place instead of pushing the
+            // conversation and the composer out of the window.
             if live, let first = requests.first {
-                VStack(alignment: .leading, spacing: 4) {
-                    if requests.count > 1 { Text(verbatim: L.text("1 / \(requests.count) 个请求")).font(.caption).foregroundStyle(.secondary) }
-                    RequestCard(run: run, st: st, card: first)
+                Yielding {
+                    VStack(alignment: .leading, spacing: 4) {
+                        if requests.count > 1 { Text(verbatim: L.text("1 / \(requests.count) 个请求")).font(.caption).foregroundStyle(.secondary) }
+                        RequestCard(run: run, st: st, card: first)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
             }
             let to = target
             let draft = Binding(get: { run.sessionDrafts[to] ?? "" }, set: { run.sessionDrafts[to] = $0 })
@@ -326,12 +330,17 @@ struct PendingTray: View {
         if !list.isEmpty {
             VStack(alignment: .leading, spacing: 6) {
                 Text(verbatim: L.text("待发送 \(list.count)")).font(.caption.weight(.semibold)).foregroundStyle(.secondary)
-                ForEach(list, id: \.id) { m in
-                    HStack(spacing: 8) {
-                        if m.delivery == .pending { ProgressView().controlSize(.mini) }
-                        Pill(m.label, m.delivery.trayTone)
-                        Text(m.text).font(.callout).lineLimit(2)
+                Yielding {
+                    VStack(alignment: .leading, spacing: 6) {
+                        ForEach(list, id: \.id) { m in
+                            HStack(spacing: 8) {
+                                if m.delivery == .pending { ProgressView().controlSize(.mini) }
+                                Pill(m.label, m.delivery.trayTone)
+                                Text(m.text).font(.callout).lineLimit(2)
+                            }
+                        }
                     }
+                    .frame(maxWidth: .infinity, alignment: .leading)
                 }
             }
             .padding(.horizontal, 12).padding(.vertical, 8)

@@ -24,16 +24,22 @@ struct PlanStrip: View {
                 }
                 .buttonStyle(.plain)
                 .accessibilityValue(open ? L.text("已展开") : L.text("已收起"))
+                // A long plan scrolls in its place, below the conversation's share of the card.
                 if open {
-                    ForEach(Array(steps.enumerated()), id: \.offset) { _, s in
-                        HStack(alignment: .firstTextBaseline, spacing: 7) {
-                            Image(systemName: s.status == "completed" ? "checkmark.circle.fill" : s.status == "in_progress" ? "circle.dotted" : "circle")
-                                .font(.caption).foregroundStyle(s.status == "completed" ? Color.secondary : s.status == "in_progress" ? Color.accent : Color.secondary.opacity(0.6))
-                                .accessibilityLabel(s.status == "completed" ? L.text("已完成") : s.status == "in_progress" ? L.text("进行中") : L.text("未开始"))
-                            Text(s.content).font(.callout)
-                                .strikethrough(s.status == "completed", color: .secondary)
-                                .foregroundStyle(s.status == "completed" ? Color.secondary : Color.primary)
+                    Yielding {
+                        VStack(alignment: .leading, spacing: 4) {
+                            ForEach(Array(steps.enumerated()), id: \.offset) { _, s in
+                                HStack(alignment: .firstTextBaseline, spacing: 7) {
+                                    Image(systemName: s.status == "completed" ? "checkmark.circle.fill" : s.status == "in_progress" ? "circle.dotted" : "circle")
+                                        .font(.caption).foregroundStyle(s.status == "completed" ? Color.secondary : s.status == "in_progress" ? Color.accent : Color.secondary.opacity(0.6))
+                                        .accessibilityLabel(s.status == "completed" ? L.text("已完成") : s.status == "in_progress" ? L.text("进行中") : L.text("未开始"))
+                                    Text(s.content).font(.callout)
+                                        .strikethrough(s.status == "completed", color: .secondary)
+                                        .foregroundStyle(s.status == "completed" ? Color.secondary : Color.primary)
+                                }
+                            }
                         }
+                        .frame(maxWidth: .infinity, alignment: .leading)
                     }
                 }
             }

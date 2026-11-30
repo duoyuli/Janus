@@ -407,14 +407,16 @@ struct LoopView: View {
             HStack(alignment: .top, spacing: 14) {
                 ChatCard(run: run, st: st, title: loop["title"].str, info: info, target: .agent("lead"))
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
-                VStack(alignment: .leading, spacing: 10) {
-                    // Its questions are answered here, with the same cards as the inbox.
-                    InboxSection(run: run, st: st)
-                    Text(L.text("派出的任务")).font(.headline)
-                    if run.loopDispatched.isEmpty {
-                        Text(L.text("还没有派出过任务")).font(.callout).foregroundStyle(.secondary)
-                    } else {
-                        ScrollView {
+                // One scroll for the whole column: a request with a long diff scrolls with the
+                // dispatched tasks instead of pushing the page past the window.
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 10) {
+                        // Its questions are answered here, with the same cards as the inbox.
+                        InboxSection(run: run, st: st)
+                        Text(L.text("派出的任务")).font(.headline)
+                        if run.loopDispatched.isEmpty {
+                            Text(L.text("还没有派出过任务")).font(.callout).foregroundStyle(.secondary)
+                        } else {
                             VStack(alignment: .leading, spacing: 2) {
                                 ForEach(run.loopDispatched, id: \.self) { r in
                                     let (l, t) = runLabel(r)
@@ -445,7 +447,9 @@ struct LoopView: View {
                             }
                         }
                     }
+                    .frame(maxWidth: .infinity, alignment: .topLeading)
                 }
+                .scrollBounceBehavior(.basedOnSize)
                 .frame(width: 280, alignment: .topLeading)
             }
             .frame(maxHeight: .infinity)

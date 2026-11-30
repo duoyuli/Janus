@@ -805,3 +805,22 @@ struct AdaptiveColumns: Layout {
         }
     }
 }
+
+/// Content at its own height while the page has room for it, scrolling inside when it does not:
+/// a part of a page beside the conversation (a request waiting above the composer, the plan, the
+/// messages not sent yet) must never push the page past the window. Its height is what the content
+/// measures inside the scroll view, so the room the page gives it never feeds back into it; the
+/// page's stack then gives it at most a fair share of the room left, the conversation the rest.
+// @project-doc docs/architecture/20261031-frontend.md#constraints
+struct Yielding<Content: View>: View {
+    @ViewBuilder var content: Content
+    @Local private var height: CGFloat = 0
+
+    var body: some View {
+        ScrollView {
+            content.onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height = $0 }
+        }
+        .scrollBounceBehavior(.basedOnSize)
+        .frame(minHeight: min(height, 80), maxHeight: height)
+    }
+}

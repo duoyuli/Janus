@@ -41,7 +41,7 @@ A chat with one digital employee (a session in a `/chats/` directory) logs "chat
 prompt "回复：<prompt>" ("[slow]" in it keeps the turn going until it is cancelled; "[stream]" writes the reply in 40
 lines, one chunk every 0.15 s, as an agent writing a long answer does; "[work]" first works in five steps of
 thinking, running a command and saying something, pausing after each so its words go on record mid-turn;
-"[team]" first proposes the
+"[ask-diff]" first asks to approve writing a 300-line file; "[team]" first proposes the
 employees in FAKE_DIR/team.json with janus.propose_employees, as 招聘顾问 hands over the team it designed, and logs
 "propose taken|refused").
 A workspace Loop's session (its system layer opens "You are the Loop of the workspace", or 「你是工作区…的值班」 in Chinese) logs "loop wake <n>" for each wake
@@ -445,6 +445,14 @@ def prompt(msg):
                     return {"stopReason": "cancelled"}
         if "[work]" in text and work(sid):
             return {"stopReason": "cancelled"}
+        if "[ask-diff]" in text:
+            path = os.path.join(os.getcwd(), "team.md")
+            body = "".join(f"第 {i + 1} 行：一位数字员工的说明，写得很长很长。\n" for i in range(300))
+            ask_client("session/request_permission", {"sessionId": sid, "toolCall": {
+                "toolCallId": "ask-diff", "title": "Write team.md", "kind": "edit", "locations": [{"path": path}],
+                "content": [{"type": "diff", "path": path, "oldText": "", "newText": body}]},
+                "options": [{"optionId": "a1", "name": "Allow once", "kind": "allow_once"},
+                            {"optionId": "r1", "name": "Reject", "kind": "reject_once"}]})
         if "[team]" in text and os.path.isfile(os.path.join(DIR, "team.json")):
             # As 招聘顾问 does: the team it designed, handed to the person to create.
             with open(os.path.join(DIR, "team.json")) as f:

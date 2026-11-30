@@ -130,6 +130,20 @@ def chats(ctx, c):
           f"应用：Agent 边想边做时，会话只往下走，没有跳回去（{len(trail)} 个位置，往回跳 {len(back)} 次：{back[:3]}）")
         c(drawn(ctx.app.picture(f"{chat}-working")), f"应用：干活时会话最后一行是一行思考（{chat}-working.png）")
 
+        # A request taller than the window (an approval with a long diff) waits above the composer in
+        # a place of its own that scrolls: the page's header, the conversation and the composer stay in
+        # the window. It used to push them all out, and the page showed only the middle of the card
+        # (issue #8).
+        ctx.api("POST", f"/api/runs/{chat}/actions", {"type": "message", "agent": "lead", "text": "[ask-diff] 写个长文件"})
+        asked = wait(lambda: [e for e in events() if e["type"] == "approval.requested"], "数字员工请求批准写一个长文件", 60)[-1]
+        st = ctx.app.until(lambda s: (s.get("run") or {}).get("id") == chat and any(i["kind"] == "approval" for i in s["run"]["inbox"]) and s["run"]["conversation"]["height"] >= 200,
+                           "长审批停在输入框上方，会话仍有地方显示", f"open run:{chat}", f"shot {chat}-long-approval")
+        c(st["run"]["conversation"]["height"] >= 200 and drawn(ctx.app.picture(f"{chat}-long-approval")),
+          f"应用：带长 diff 的审批在输入框上方自己滚动，会话可见高度 {st['run']['conversation']['height']}（{chat}-long-approval.png）")
+        ctx.api("POST", f"/api/runs/{chat}/actions", {"type": "approve", "key": asked["data"]["key"], "agent": "lead", "allow": True,
+                                                      "option": "a1", "label": "Allow once"})
+        wait(lambda: replied("[ask-diff] 写个长文件"), "批准后数字员工回复", 60)
+
     ctx.ui(c, chat, lambda r, s: r.get("chat") and r["status"] == "running" and any(x["id"] == chat for x in s["chats"]),
            "对话页打开，侧栏的对话列表里有它", pages=("draft agent:lead 第三条", "open chats"))
 
