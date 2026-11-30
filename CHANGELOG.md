@@ -4,6 +4,14 @@ Janus 的版本按日期命名，新版本写在最上面，每节列出这一�
 
 Janus versions are named by date, newest first. Each section lists the changes of that version: what people can see, and bug fixes, performance and stability improvements (internal ones included), in Chinese and then in English. Write the section for a version in `CHANGELOG.md` before releasing it: the `Release` workflow uses that section as the GitHub Release notes and fails when there is no `## <version>` section. A release candidate (RC) gets a section too, titled with its version (`## 2026.11.27-rc.1`); when its changes ship in a stable version, merge those RC sections into the stable one. See [CI and releases](docs/operations/20261101-ci_release.md#release) for the format and the release steps.
 
+## 2026.11.30
+
+- 修复：长会话里 Agent 输出时（值班里跑长命令时最明显），滚动条一直上下跳，往上翻一点整页闪，有时界面转圈卡住一分多钟。原因是会话较早的行没建出来，高度靠估算，估得差很远，而且 Agent 一有输出就重估一次。现在会话只建最新的一段，每一行都量过真实高度；更早的点顶部的「显示更早的」一批批加上。往上翻着看的时候，新内容只加在底部，你看的地方不会被挤动。
+- 内部：端到端测试新增 `long-chats` 场景：长会话里跑一个持续输出的命令，核对会话总高度只往上长、跟随时视图只往下走，以及「显示更早的」多建一批行；`chats` 场景的对话分页检查改成一直读到最后一页，不再因为别的场景同时新建对话而失败；后端测试 `a_run_that_never_got_set_up_queues_again` 在负载下偶发失败（服务重启后的继续抢在测试改坏 Agent 之前派出了 Run），改为先改坏再继续。
+
+- Fixed: in a long conversation, while an agent wrote (most of all running a long command in a Loop), the scroll bar kept jumping up and down, scrolling up a little made the whole page flicker, and at times the app hung with a spinning cursor for over a minute. Older rows were not built and their height was estimated, far off and estimated again whenever the agent wrote. A conversation now builds only its newest part, every row measured; older rows come a batch at a time from 显示更早的 (Show earlier) at the top. While you read further up, new content is added at the bottom and does not move what you are reading.
+- Internal: the end-to-end test adds a long-chats scenario (a command whose output streams in a long conversation, checking the content only grows and the view only moves down while following, and that 显示更早的 builds a batch more); the chats scenario walks the chat list's pages to the end, so chats other scenarios open at the same time no longer fail it; the backend test `a_run_that_never_got_set_up_queues_again` failed now and then under load (continuing after the restart dispatched the run before the test broke its agent), and now breaks the agent first.
+
 ## 2026.11.29.7
 
 - 修复：Agent 干活时（值班里尤其明显），会话内容不停上下跳。正在写的回复和思考在写成记录时会先从会话里消失，等一下记录才出现，会话先变矮再变高。现在预览和取代它的记录在同一次刷新里交接；一轮进行中时，会话最后一行是一行「在干活」（转圈和最新的一行思考），不再是先长出来、再消失的三行思考。
