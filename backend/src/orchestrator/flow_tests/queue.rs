@@ -141,16 +141,17 @@ async fn a_run_that_never_got_set_up_queues_again() {
     restarted.recover().unwrap();
     assert_eq!(status(&restarted, &first), "interrupted");
     assert_eq!(status(&restarted, &second), "queued", "back on the queue, not interrupted");
-    restarted.continue_after_restart();
-    assert!(has(&events(&restarted, &second), "run.requeued"));
-
-    // Its workspace's agent cannot run now: it fails to start, and stays failed.
+    // Its workspace's agent cannot run now: it fails to start, and stays failed. Broken before
+    // continuing, whose own pump may take the run off the queue at once: broken after, the run
+    // sometimes started with the agent that still worked and never failed.
     let mut conn = restarted.db.get_config(ConfigKind::Connection, "fake").unwrap().unwrap();
     conn["bin"] = json!("/nonexistent/claude-acp");
     restarted.db.put_config(ConfigKind::Connection, "fake", &conn, now_ms()).unwrap();
     let mut ws = restarted.db.get_config(ConfigKind::Workspace, "ws").unwrap().unwrap();
     ws["path"] = json!(h.dir.join("gone").to_string_lossy());
     restarted.db.put_config(ConfigKind::Workspace, "ws", &ws, now_ms()).unwrap();
+    restarted.continue_after_restart();
+    assert!(has(&events(&restarted, &second), "run.requeued"));
     restarted.pump();
     wait_status(&restarted, &second, "failed").await;
     let talk =
