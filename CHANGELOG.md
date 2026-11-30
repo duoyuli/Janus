@@ -4,6 +4,16 @@ Janus 的版本按日期命名，新版本写在最上面，每节列出这一�
 
 Janus versions are named by date, newest first. Each section lists the changes of that version: what people can see, and bug fixes, performance and stability improvements (internal ones included), in Chinese and then in English. Write the section for a version in `CHANGELOG.md` before releasing it: the `Release` workflow uses that section as the GitHub Release notes and fails when there is no `## <version>` section. A release candidate (RC) gets a section too, titled with its version (`## 2026.11.27-rc.1`); when its changes ship in a stable version, merge those RC sections into the stable one. See [CI and releases](docs/operations/20261101-ci_release.md#release) for the format and the release steps.
 
+## 2026.11.29.7
+
+- 修复：Agent 干活时（值班里尤其明显），会话内容不停上下跳。正在写的回复和思考在写成记录时会先从会话里消失，等一下记录才出现，会话先变矮再变高。现在预览和取代它的记录在同一次刷新里交接；一轮进行中时，会话最后一行是一行「在干活」（转圈和最新的一行思考），不再是先长出来、再消失的三行思考。
+- 修复：输入框上方等你处理的请求太高时（比如带几百行 diff 的审批），把整页撑得比窗口还高：标题、会话和输入框都出了窗口，只看到一片空白或卡片的中段（#8）。现在这类请求、计划和待发送的消息在原地滚动，会话和输入框始终留在窗口里；值班页右边一栏整栏滚动。
+- 内部：Run 事件流的实时帧带上它对应的事件序号（`seq`），应用等视图覆盖了这条事件再换上预览；端到端测试的替身 Agent 新增「边想边做」和「请求批准一个长文件」两种做法，对话场景核对 Agent 边想边做时会话只往下走（变矮也算往回跳），以及长审批不把会话挤出窗口。
+
+- Fixed: while an agent worked (most of all in a Loop), the conversation kept jumping up and down. A reply or thought being written left the conversation the moment it went on record and its record showed up a moment later, so the conversation shrank and grew back. The preview now gives way to its record in the same redraw, and while a turn runs the conversation ends in one "at work" line (a spinner and the newest line of thinking) instead of three lines of thinking that grew and then vanished.
+- Fixed: a request waiting above the composer that was taller than the window (an approval with a diff of hundreds of lines, say) pushed the whole page past the window: the header, the conversation and the composer went out of view, leaving a blank area or the middle of the card (#8). Such requests, the plan and the messages not sent yet now scroll in their place, so the conversation and the composer stay in the window; the right column of a Loop's page scrolls as a whole.
+- Internal: the live frames of a run's event stream carry the event they go with (`seq`), and the app puts a preview in place once its view covers that event; the end-to-end stand-in agent can work step by step and ask to approve a long file, and the chats scenario checks that the conversation only moves down while the agent works (shrinking counts as moving back) and that a long approval keeps the conversation in the window.
+
 ## 2026.11.29.6
 
 - Web 版重做成手机上的跟进和解卡页面，不再和 Mac 应用功能对齐。现在只有：收件箱（能直接点的回答就在卡片上点，其余点「去处理」）、最新的任务、任务页（等你处理的审批、提问和表单，负责人在做什么和它最新的一条回复，每个子任务由谁在做、到哪一步，给负责人发一句话或打断它）、一句话新建任务，以及扫码配对。验收、diff、会话记录、设置和值班都回到 Mac 上做。页面一列排开，手机和电脑上一样。
