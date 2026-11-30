@@ -15,7 +15,7 @@ private var screenLocked: Bool {
 @MainActor func aConversationKeepsThePlaceThePersonScrolledTo() async throws {
     func reply(_ n: Int) -> Event {
         // Messages to the lead alternate with its replies, so each is its own row. Some replies
-        // are much longer, so the lazy list's estimates of rows it has not built are far off.
+        // are much longer, so rows differ in height as a real session's do.
         n % 2 == 0
             ? Event(["seq": JSON(n), "ts": JSON(n * 1000), "type": "user.message", "actor": "user", "to": "lead", "text": "", "data": ["text": JSON("第 \(n) 条消息"), "delivery": "prompt"]])
             : Event(["seq": JSON(n), "ts": JSON(n * 1000), "type": "agent.message", "actor": "lead", "text": "", "data": ["text": JSON("第 \(n) 条回复\n\n" + Array(repeating: "- 一行", count: n % 7 == 1 ? 40 : 2).joined(separator: "\n"))]])
@@ -108,10 +108,8 @@ private var screenLocked: Bool {
     #expect(abs(clip.bounds.origin.y - place) < 2, "scrolled up, new replies do not move the view")
     #expect(gapBelow() > 100)
 
-    // Back down to the end, and the next replies are followed.
-    // Unmeasured rows below are estimates: each swipe down measures some and the content grows
-    // while the person scrolls, more on a slow machine (GitHub's macOS 15 runner once needed more
-    // than 60 swipes), so swipe until the end, with a cap far above what the content needs.
+    // Back down to the end, and the next replies are followed. Swipe until the end, with a cap
+    // far above what the content needs: a slow machine lays the rows out over more passes.
     for _ in 0..<300 where gapBelow() > 1 { try await swipe(-400) }
     #expect(gapBelow() < 2)
     for n in 205...208 { events.append(reply(n)); host.rootView = view(); await settle() }

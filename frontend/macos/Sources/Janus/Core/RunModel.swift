@@ -180,6 +180,9 @@ final class RunModel {
     /// Turns and groups of calls the person opened or folded in each conversation (by session,
     /// then row id), for this opening of the run.
     var chatOpen: [SessionTarget: [Int: Bool]] = [:]
+    /// Each conversation's first row built, by id, once the person loaded older rows or scrolled
+    /// up (`ChatWindow`); none shows the newest batch.
+    var chatFrom: [SessionTarget: Int] = [:]
     /// What the run page's side panel shows: the team's lists, or one task's topic.
     var side = GroupSide.tasks
     /// A window too narrow for the side panel shows it over the conversation on request.

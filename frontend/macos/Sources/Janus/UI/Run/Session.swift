@@ -186,6 +186,7 @@ struct ChatCard: View {
         // it, and the server lays the conversations out again at that level.
         .onChange(of: density) {
             run.chatOpen = [:]
+            run.chatFrom = [:]
             run.loadServed()
         }
     }

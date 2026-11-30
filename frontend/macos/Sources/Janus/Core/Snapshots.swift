@@ -451,6 +451,12 @@ enum Snapshots {
             try? j.data(pretty: true).write(to: URL(fileURLWithPath: dir).appendingPathComponent("\(arg.isEmpty ? "state" : arg).json"))
         case "doc": if let run = store.run { ArtifactWindow.open(run: run, path: arg, title: (arg as NSString).lastPathComponent) } else { ArtifactWindow.open(path: arg) }
         case "window": target = arg.isEmpty ? nil : arg
+        // 「显示更早的」 above the conversation on screen: a batch more of its older rows built.
+        case "earlier":
+            guard let r = store.run else { return }
+            let t = r.shownSession
+            let rows = ChatCard.rows(run: r, st: r.shown, info: r.shown.session(t), target: t)
+            r.chatFrom[t] = ChatWindow.earlier(ChatScroll.ids(rows), from: r.chatFrom[t])
         // The display level, as the conversation's picker sets it: the server lays the open run's
         // conversations out again at it.
         case "density":
@@ -609,8 +615,8 @@ enum ChatProbe {
     static var trail: [(at: Double, offset: CGFloat, content: CGFloat, following: Bool)] = []
 
     /// Rows in the conversation's order (`order`; a row's id is its first event's sequence number,
-    /// negative for a turn's own rows). A row the lazy list keeps aside after it scrolled away may
-    /// report where it last was, so only the rows in view are sure to be where they are drawn.
+    /// negative for a turn's own rows). Every row built reports where it is; rows taken out of the
+    /// conversation's window drop out.
     static var json: JSON {
         let built = rows.sorted { (order[$0.key] ?? 0) < (order[$1.key] ?? 0) }
         let trail = JSON.array(trail.map { JSON.array([JSON(Int($0.at)), JSON(Int($0.offset.rounded())), JSON(Int($0.content.rounded())), .bool($0.following)]) })

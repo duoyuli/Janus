@@ -11,8 +11,8 @@ enum ChatDensity: String {
 
 /// The conversation itself, newest at the bottom. While the person is at the bottom it follows what
 /// arrives; once they scroll up it stays where they are, and a button takes them back to the
-/// newest. Older rows are built lazily (a lead's session runs to thousands of events); the newest
-/// few are always built, so the bottom edge is measured, not estimated.
+/// newest. Only the newest rows are built, and every row built is measured, never estimated
+/// (`ChatWindow`): older ones come a batch at a time from a button at the top.
 // @project-doc docs/architecture/20261031-frontend.md#session_view
 struct ChatScroll: View {
     let run: RunModel
@@ -44,23 +44,20 @@ struct ChatScroll: View {
 
     var body: some View {
         let all = lines
-        let split = max(0, all.count - Self.tail)
+        let start = ChatWindow.start(all.map(\.id), from: run.chatFrom[target])
         // A reader rather than scroll targets for 「@你」: targets would have the position follow
         // the top row on every frame of a scroll, and the whole conversation built again with it.
         ScrollViewReader { proxy in
             ScrollView {
+                // Every row here is built and measured: the content's height is what it is, so the
+                // scroll bar and the place the person reads at never move by themselves. Rows the
+                // lazy list had not built were estimated, far off for rows that run from one line to
+                // a long result card, and the estimate changed while an agent wrote: the scroll bar
+                // jumped, scrolling up flickered, and the relayout could take the whole main thread.
                 VStack(alignment: .leading, spacing: 0) {
-                    // Only rows older than `tail` are built lazily: a long session runs to thousands.
-                    LazyVStack(alignment: .leading, spacing: 0) {
-                        if empty { Text(L.text("开跑后，对话和工具调用会实时出现在这里")).foregroundStyle(.secondary) }
-                        ForEach(all[..<split]) { line($0) }
-                    }
-                    // The newest rows and what the agent is writing right now are always built: their
-                    // heights are known, not estimated, so scrolling keeps its place and the bottom
-                    // edge is where the end really is (`tail`).
-                    VStack(alignment: .leading, spacing: 0) {
-                        ForEach(all[split...]) { line($0) }
-                    }
+                    if empty { Text(L.text("开跑后，对话和工具调用会实时出现在这里")).foregroundStyle(.secondary) }
+                    if start > 0 { earlier(start) }
+                    ForEach(all[start...]) { line($0) }
                 }
             }
             // A margin of the scroll view, not padding around the rows, so that scrolling to the newest
@@ -98,6 +95,30 @@ struct ChatScroll: View {
             }
             // A new reply while following: go to it at once; the measurements above finish the landing.
             .onChange(of: last) { if follow.following && !person { toEnd() } }
+            // Rows the person loaded stay while they read; back at the newest, the window shrinks
+            // to the newest batch again once it grew well past it (out of view above the end).
+            .onChange(of: rows.count) {
+                guard follow.following, !person, let from = run.chatFrom[target] else { return }
+                let ids = lines.map(\.id)
+                if ids.count - ChatWindow.start(ids, from: from) > 2 * ChatWindow.batch { run.chatFrom[target] = nil }
+            }
+            // Leaving the end, the window holds still: new rows at the bottom no longer push the
+            // oldest ones out at the top, which would move what the person reads.
+            .onChange(of: follow.following) { _, now in
+                guard !now, run.chatFrom[target] == nil else { return }
+                let ids = lines.map(\.id)
+                run.chatFrom[target] = ids[ChatWindow.start(ids, from: nil)]
+            }
+            // Older rows loaded above: the row that was first stays where the person saw it.
+            .onChange(of: run.chatFrom[target]) { old, new in
+                let ids = lines.map(\.id)
+                let was = ChatWindow.start(ids, from: old)
+                guard !follow.following, ChatWindow.start(ids, from: new) < was else { return }
+                let keep = ids[was]
+                DispatchQueue.main.async { proxy.scrollTo(keep, anchor: .top) }
+            }
+            // Another session, or this one opened again: it starts from the newest batch.
+            .onAppear { run.chatFrom[target] = nil }
             .onChange(of: sent) { toEnd() }
             .onChange(of: density) { if follow.following { toEnd() } }
             // A scroll that stopped short of the end moves nothing more, so nothing above asks again:
@@ -115,13 +136,14 @@ struct ChatScroll: View {
             .onChange(of: jump) { go(to: jump, proxy) }
             // Opened by it (「@你」 from a collaborator's tab): it stops following the end at once, so
             // the landing at the newest row does not take the view back down, and goes there once
-            // the rows are laid out, then once more after the lazy rows above it were measured.
+            // the rows are laid out, then once more after they were measured.
             .task {
                 guard let jump, Date().timeIntervalSince(jump.at) < 1 else { return }
                 update { $0.left() }
                 for wait: UInt64 in [80_000_000, 200_000_000] {
                     try? await Task.sleep(nanoseconds: wait)
                     guard !Task.isCancelled else { return }
+                    reveal(jump.row)
                     proxy.scrollTo(jump.row, anchor: .top)
                 }
             }
@@ -130,15 +152,9 @@ struct ChatScroll: View {
 
     /// The live preview's row, always last.
     static let liveId = Int.min / 2
-    /// How many of the newest lines are always built (`body`): their heights are known, so the
-    /// end is where it is and scrolling near it keeps its place; older rows are lazy. A lazy list
-    /// only estimates the rows it has not built, and a conversation's rows run from one line to a
-    /// long result card, so far back the estimate is off and the view can move while scrolling.
-    /// Building every row cost more than that: a lead's session of 452 rows (193 groups of tool
-    /// calls) took a second to open and over 100 ms each update with 400 built; with 60, 0.26 s
-    /// and about 20 ms. Fewer than a screen of them, macOS 15 measured the rows in view after it
-    /// last reported the content's size, and the view stopped a screen short of the end.
-    static let tail = 60
+
+    /// The ids of a conversation's lines (`lines`): its rows, then the live preview.
+    static func ids(_ rows: [Conversation.Row]) -> [Int] { rows.map(\.id) + [liveId] }
 
     /// One line of the list: a conversation row at its place, or the live preview after them all.
     struct Line: Identifiable {
@@ -148,6 +164,22 @@ struct ChatScroll: View {
     }
 
     private var lines: [Line] { rows.enumerated().map { Line(index: $0.offset, row: $0.element) } + [Line(index: rows.count, row: nil)] }
+
+    /// Above the rows built: the older ones, a batch more at a time.
+    private func earlier(_ start: Int) -> some View {
+        Button(L.text("显示更早的 \(min(ChatWindow.batch, start)) 条（还有 \(start) 条）")) {
+            run.chatFrom[target] = ChatWindow.earlier(lines.map(\.id), from: run.chatFrom[target])
+        }
+        .buttonStyle(.link)
+        .padding(.bottom, ChatRhythm.round)
+    }
+
+    /// Loads the rows down from `id` when it is older than the rows built.
+    private func reveal(_ id: Int) {
+        let ids = lines.map(\.id)
+        guard let i = ids.firstIndex(of: id), i < ChatWindow.start(ids, from: run.chatFrom[target]) else { return }
+        run.chatFrom[target] = id
+    }
 
     @ViewBuilder private func line(_ l: Line) -> some View {
         if let r = l.row {
@@ -208,17 +240,21 @@ struct ChatScroll: View {
     private func go(to jump: RunModel.Jump?, _ proxy: ScrollViewProxy) {
         guard let jump else { return }
         update { $0.left() }
-        proxy.scrollTo(jump.row, anchor: .top)
+        reveal(jump.row)
+        // Once a row just loaded for it is laid out.
+        DispatchQueue.main.async { proxy.scrollTo(jump.row, anchor: .top) }
     }
 
     private func toEnd() {
         update { $0.jumped() }
+        // Back to the newest batch: what is dropped above is out of view on the way to the end.
+        if run.chatFrom[target] != nil { run.chatFrom[target] = nil }
         toNewest()
     }
 
-    /// To the end: the bottom edge. The newest rows are always built (`tail`), so the edge is
-    /// measured, not estimated; scrolling to a row of a lazy list by its id landed where its
-    /// estimate put it, short of the end, and the same position again did nothing.
+    /// To the end: the bottom edge. Every row shown is built, so the edge is measured, not
+    /// estimated; scrolling to a row of a lazy list by its id landed where its estimate put it,
+    /// short of the end, and the same position again did nothing.
     private func toNewest() {
         // The same position again does nothing: alternate two ways of saying the end, so a try
         // after rows above were measured (which moves the end) is a scroll too. The offset is the
@@ -231,6 +267,29 @@ struct ChatScroll: View {
         var f = follow
         change(&f)
         if f != follow { follow = f }
+    }
+}
+
+/// Which rows of a conversation are built: the newest batch, or from an earlier row on once the
+/// person loaded older ones or scrolled up (`RunModel.chatFrom`, that row's id). A whole session
+/// built cost too much: a lead's session of 452 rows (193 groups of tool calls) took a second to
+/// open and over 100 ms each update with 400 rows built; with 60, 0.26 s and about 20 ms.
+// @project-doc docs/architecture/20261031-frontend.md#session_view
+enum ChatWindow {
+    static let batch = 60
+
+    /// Where the rows built start among lines `ids`: the newest `batch`, or from row `from` when
+    /// that is earlier.
+    static func start(_ ids: [Int], from: Int?) -> Int {
+        let newest = max(0, ids.count - batch)
+        guard let from, let i = ids.firstIndex(of: from) else { return newest }
+        return min(i, newest)
+    }
+
+    /// The first row once a batch more is loaded above the rows built.
+    static func earlier(_ ids: [Int], from: Int?) -> Int? {
+        let s = start(ids, from: from)
+        return s > 0 ? ids[max(0, s - batch)] : from
     }
 }
 
@@ -274,9 +333,9 @@ struct ChatFollow: Equatable {
     var following = true
     /// Something arrived while the person was reading further up.
     var unseen = false
-    /// Scrolls to the end made since the view set out for it. A lazy list only estimates the rows
-    /// it has not built, and on macOS 15 SwiftUI moves the offset while it measures them, so the end
-    /// moves while the view goes there.
+    /// Scrolls to the end made since the view set out for it. Rows are measured over a few passes
+    /// (more on a busy Mac), and on macOS 15 SwiftUI moves the offset while it measures them, so the
+    /// end moves while the view goes there.
     var landing = 0
     /// When the view set out for the end (seconds), while it has not got there.
     var landingSince: Double?

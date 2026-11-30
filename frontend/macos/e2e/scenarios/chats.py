@@ -103,8 +103,7 @@ def chats(ctx, c):
                            f"open run:{chat}", f"shot {chat}-long-reply")
         cv = st["run"]["conversation"]
         rows = cv["rows"]
-        # The reply and the status line under it: the rows in view. A row the lazy list keeps aside
-        # after it scrolled away may still report where it last was, so older rows are not compared.
+        # The reply and the status line under it, the newest two rows.
         c(len(rows) >= 2 and rows[-1]["top"] >= rows[-2]["bottom"] - 0.5, f"应用：最后的回复和它下面的状态行不重叠（{rows[-2:]}）")
         c(cv["following"] and _settled(cv),
           f"应用：长回复之后停在最新一行，仍在跟随（{cv['following']}，最后一行底边 {rows[-1]['bottom'] if rows else None} / 可见高度 {cv['height']}）")
@@ -178,6 +177,54 @@ def chats(ctx, c):
     c(not os.path.exists(cwd) and not left, f"删除对话时它的工作目录、资源包和日志都删除：{left}")
     code, _ = ctx.api_error("GET", f"/api/runs/{chat}")
     c(code == 404, f"删除后对话不存在（{code}）")
+
+
+@scenario("long-chats")
+def long_chats(ctx, c):
+    """长对话：只建最新一批行，每行都量过真实高度，更早的点「显示更早的」一批批加上；Agent 跑一个持续输出的命令时，会话总高度只往上长，跟随时视图只往下走"""
+    if not ctx.app:
+        return
+    t = ctx.team("long-chats", members=("m1",))
+    chat = ctx.api("POST", "/api/chats", {"role": t.member("m1")})["id"]
+
+    def events():
+        return ctx.api("GET", f"/api/runs/{chat}")["events"]
+
+    def replied(text):
+        return [e for e in events() if e["type"] == "agent.message" and f"回复：{text}" in e["data"].get("text", e["text"])]
+
+    wait(lambda: [e for e in events() if e["type"] == "agent.status" and e["data"].get("turn") == "idle"], "会话打开后等用户先说", 60)
+    # A conversation much longer than one batch of rows, its replies many lines each.
+    body = "\n".join(f"第 {i + 1} 行：一段比较长的回复，把会话撑得比一批行还长。" for i in range(8))
+    for i in range(40):
+        ctx.api("POST", f"/api/runs/{chat}/actions", {"type": "message", "agent": "lead", "text": f"第 {i + 1} 条\n{body}"})
+        wait(lambda: replied(f"第 {i + 1} 条"), f"数字员工回复第 {i + 1} 条", 60)
+    st = ctx.app.until(lambda s: (s.get("run") or {}).get("id") == chat and _settled(s["run"]["conversation"]), "长对话打开，停在最新一行",
+                       "size 1000x800", "density summary", f"open run:{chat}")
+    served = len(ctx.api("GET", f"/api/runs/{chat}/view?session=agent:lead")["sessions"]["agent:lead"]["rows"])
+    built = len(st["run"]["conversation"]["rows"])
+    c(served > 60 and built <= 60, f"应用：长对话只建最新的一批行（建了 {built} 行，会话共 {served} 行）")
+
+    # An agent running a command whose output streams in: every row built is measured, so the
+    # conversation only grows and, following, the view only goes down. Older rows a lazy list had not
+    # built were estimated, and the estimate changed while the output came: the scroll bar jumped and
+    # the content moved by a thousand points at a time.
+    start = int(time.time() * 1000)
+    ctx.api("POST", f"/api/runs/{chat}/actions", {"type": "message", "agent": "lead", "text": "[run-long] 跑测试"})
+    end = wait(lambda: replied("[run-long] 跑测试"), "命令跑完，数字员工回复", 90)[0]["ts"]
+    st = ctx.app.until(lambda s: (s.get("run") or {}).get("id") == chat and _settled(s["run"]["conversation"]), "命令跑完，停在最新一行")
+    trail = [p for p in st["run"]["conversation"]["trail"] if start <= p[0] < end and p[3]]
+    shrank = [(a, b) for a, b in zip(trail, trail[1:]) if b[2] < a[2]]
+    back = [(a, b) for a, b in zip(trail, trail[1:]) if b[1] < a[1] - 1]
+    c(len(trail) > 10 and not shrank and not back,
+      f"应用：命令输出期间会话只往上长、视图只往下走（{len(trail)} 个位置，变矮 {len(shrank)} 次 {shrank[:2]}，往回 {len(back)} 次 {back[:2]}）")
+
+    # 「显示更早的」 builds a batch more above; at the end, the view stays there.
+    st = ctx.app.until(lambda s: len(s["run"]["conversation"]["rows"]) > built, "加上更早的一批行", "earlier", f"open run:{chat}")
+    st = ctx.app.until(lambda s: _settled(s["run"]["conversation"]), "加上更早的行之后仍停在最新一行", f"shot {chat}-earlier")
+    cv = st["run"]["conversation"]
+    c(len(cv["rows"]) > built and cv["following"] and drawn(ctx.app.picture(f"{chat}-earlier")),
+      f"应用：「显示更早的」多建一批行（{built} → {len(cv['rows'])} 行），仍停在最新一行（{chat}-earlier.png）")
 
 
 def _long_reply():

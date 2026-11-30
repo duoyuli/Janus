@@ -41,7 +41,8 @@ A chat with one digital employee (a session in a `/chats/` directory) logs "chat
 prompt "回复：<prompt>" ("[slow]" in it keeps the turn going until it is cancelled; "[stream]" writes the reply in 40
 lines, one chunk every 0.15 s, as an agent writing a long answer does; "[work]" first works in five steps of
 thinking, running a command and saying something, pausing after each so its words go on record mid-turn;
-"[ask-diff]" first asks to approve writing a 300-line file; "[team]" first proposes the
+"[ask-diff]" first asks to approve writing a 300-line file; "[run-long]" first runs a command for
+about 16 s whose output streams in; "[team]" first proposes the
 employees in FAKE_DIR/team.json with janus.propose_employees, as 招聘顾问 hands over the team it designed, and logs
 "propose taken|refused").
 A workspace Loop's session (its system layer opens "You are the Loop of the workspace", or 「你是工作区…的值班」 in Chinese) logs "loop wake <n>" for each wake
@@ -328,6 +329,25 @@ def work(sid):
     return False
 
 
+def run_long(sid):
+    """"[run-long]" in a chat: runs a command for about 16 s whose output grows by a line every
+    0.2 s, some lines long enough to wrap, as a test suite does. True when cancelled."""
+    def upd(u):
+        send({"jsonrpc": "2.0", "method": "session/update", "params": {"sessionId": sid, "update": u}})
+
+    upd({"sessionUpdate": "tool_call", "toolCallId": "run-long", "title": "just e2e", "kind": "execute",
+         "status": "in_progress", "rawInput": {"command": ["just", "e2e"]}})
+    out = ""
+    for i in range(80):
+        out += f"第 {i + 1} 行输出" + "，一行很长的输出会折到下一行去" * (i % 4) + "\n"
+        upd({"sessionUpdate": "tool_call_update", "toolCallId": "run-long", "status": "in_progress",
+             "content": [{"type": "content", "content": {"type": "text", "text": out}}]})
+        if wait_cancel(0.2):
+            return True
+    upd({"sessionUpdate": "tool_call_update", "toolCallId": "run-long", "status": "completed", "rawOutput": out})
+    return False
+
+
 def content_turn(sid, task, d):
     """One turn on `task` as its entry `d` of content.json describes (see the module comment)."""
     def upd(u):
@@ -444,6 +464,8 @@ def prompt(msg):
                 if wait_cancel(0.15):
                     return {"stopReason": "cancelled"}
         if "[work]" in text and work(sid):
+            return {"stopReason": "cancelled"}
+        if "[run-long]" in text and run_long(sid):
             return {"stopReason": "cancelled"}
         if "[ask-diff]" in text:
             path = os.path.join(os.getcwd(), "team.md")
