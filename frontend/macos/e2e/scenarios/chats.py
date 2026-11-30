@@ -57,11 +57,18 @@ def chats(ctx, c):
     code, _ = ctx.api_error("GET", "/api/runs?kind=bogus")
     c(code == 400, f"未知的类型被拒绝（{code}）")
     # Lists come a page at a time, so every chat can be reached however many there are.
+    # Other scenarios open chats meanwhile, so the pages are walked to the end, not counted.
     other = ctx.api("POST", "/api/chats", {"role": role})["id"]
-    first = ctx.api("GET", "/api/runs?kind=chat&limit=1")
-    second = ctx.api("GET", f"/api/runs?kind=chat&limit=1&cursor={first['next']}")
-    c([r["id"] for r in first["runs"]] == [other] and [r["id"] for r in second["runs"]] == [chat] and second["next"] is None,
-      "对话列表按页读取：一页一个，第二页接着第一页，最后一页没有 next")
+    page, pages = ctx.api("GET", "/api/runs?kind=chat&limit=1"), []
+    while True:
+        pages.append([r["id"] for r in page["runs"]])
+        if page["next"] is None or len(pages) > 200:
+            break
+        page = ctx.api("GET", f"/api/runs?kind=chat&limit=1&cursor={page['next']}")
+    ids = [i for p in pages for i in p]
+    c(all(len(p) == 1 for p in pages) and len(ids) == len(set(ids)) and other in ids and chat in ids
+      and ids.index(other) < ids.index(chat) and page["next"] is None,
+      f"对话列表按页读取：一页一个，下一页接着上一页，新的在前，最后一页没有 next（{len(pages)} 页）")
     code, _ = ctx.api_error("GET", "/api/runs?kind=chat&cursor=nonsense")
     c(code == 400, f"不对的 cursor 被拒绝（{code}）")
     ctx.api("DELETE", f"/api/runs/{other}")
