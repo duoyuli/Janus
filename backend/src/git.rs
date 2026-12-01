@@ -94,10 +94,15 @@ pub struct FilesState {
 /// cost more than the reruns it saves.
 const STATE_FILES: usize = 2000;
 
+/// A hash of what file `path` holds; `None` when it cannot be read.
+pub fn file_hash(path: &Path) -> Option<String> {
+    use sha2::{Digest, Sha256};
+    std::fs::read(path).ok().map(|bytes| Sha256::digest(&bytes).iter().map(|b| format!("{b:02x}")).collect())
+}
+
 impl FilesState {
     /// The state of `cwd` now; `None` when it is not a Git working tree or changes too many files.
     pub fn of(cwd: &Path) -> Option<FilesState> {
-        use sha2::{Digest, Sha256};
         let head = read(cwd, &["rev-parse", "HEAD"])?.trim().to_string();
         let listed = read(cwd, &["ls-files", "-z", "--modified", "--deleted", "--others", "--exclude-standard"])?;
         let paths: std::collections::BTreeSet<&str> = listed.split('\0').filter(|p| !p.is_empty()).collect();
@@ -107,10 +112,7 @@ impl FilesState {
         let files = paths
             .into_iter()
             .map(|p| {
-                let hash = match std::fs::read(cwd.join(p)) {
-                    Ok(bytes) => Sha256::digest(&bytes).iter().map(|b| format!("{b:02x}")).collect(),
-                    Err(_) => "deleted".to_string(),
-                };
+                let hash = file_hash(&cwd.join(p)).unwrap_or_else(|| "deleted".to_string());
                 (p.to_string(), hash)
             })
             .collect();

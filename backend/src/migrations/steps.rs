@@ -8,3 +8,23 @@ pub(super) mod library;
 pub(super) mod roles;
 pub(super) mod runs;
 pub(super) mod settings;
+
+use anyhow::Result;
+use rusqlite::Transaction;
+
+/// Add the columns `columns` (name, type) a table does not have yet, so a version that adds them
+/// can run again; how many it added.
+fn add_columns(tx: &Transaction, table: &str, columns: &[(&str, &str)]) -> Result<usize> {
+    let has: Vec<String> = tx
+        .prepare(&format!("SELECT name FROM pragma_table_info('{table}')"))?
+        .query_map([], |r| r.get(0))?
+        .collect::<rusqlite::Result<_>>()?;
+    let mut added = 0;
+    for (column, ty) in columns {
+        if !has.iter().any(|c| c == column) {
+            tx.execute_batch(&format!("ALTER TABLE {table} ADD COLUMN {column} {ty};"))?;
+            added += 1;
+        }
+    }
+    Ok(added)
+}

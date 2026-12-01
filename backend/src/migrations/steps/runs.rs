@@ -42,22 +42,16 @@ pub(crate) fn record_source_branch(tx: &rusqlite::Transaction) -> Result<usize> 
 /// dispatch key and source, the key unique in its workspace. Columns already there are left alone,
 /// so it can run again.
 pub(crate) fn add_run_origin(tx: &Transaction) -> Result<usize> {
-    let has: Vec<String> = tx
-        .prepare("SELECT name FROM pragma_table_info('runs')")?
-        .query_map([], |r| r.get(0))?
-        .collect::<rusqlite::Result<_>>()?;
-    let mut added = 0;
-    for (column, ty) in [
-        ("origin", "TEXT NOT NULL DEFAULT 'user'"),
-        ("loop_id", "TEXT"),
-        ("dispatch_key", "TEXT"),
-        ("source_url", "TEXT"),
-    ] {
-        if !has.iter().any(|c| c == column) {
-            tx.execute_batch(&format!("ALTER TABLE runs ADD COLUMN {column} {ty};"))?;
-            added += 1;
-        }
-    }
+    let added = super::add_columns(
+        tx,
+        "runs",
+        &[
+            ("origin", "TEXT NOT NULL DEFAULT 'user'"),
+            ("loop_id", "TEXT"),
+            ("dispatch_key", "TEXT"),
+            ("source_url", "TEXT"),
+        ],
+    )?;
     tx.execute_batch(
         "CREATE UNIQUE INDEX IF NOT EXISTS runs_dispatch_key ON runs (json_extract(config, '$.workspace.id'), dispatch_key)
            WHERE dispatch_key IS NOT NULL;
