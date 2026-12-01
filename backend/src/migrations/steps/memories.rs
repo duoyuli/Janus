@@ -1,0 +1,44 @@
+//! The team memory's data versions: where a note came from and what it rests on (34).
+
+use anyhow::Result;
+use rusqlite::Transaction;
+
+/// Data version 34: a note records the files it rests on (`refs`) and whether its writer had read
+/// outside content (`external`); the versions a note had before a rewrite, and the notes a
+/// consolidation took out, are kept in `memory_revisions`. Notes so far rest on no file, are not
+/// marked and have no earlier versions. What is there already is left alone, so it can run again.
+// @project-doc docs/architecture/20261031-data_model.md#migrations
+pub(crate) fn add_note_history(tx: &Transaction) -> Result<usize> {
+    let added = super::add_columns(
+        tx,
+        "memories",
+        &[("refs", "TEXT NOT NULL DEFAULT '[]'"), ("external", "INTEGER NOT NULL DEFAULT 0")],
+    )?;
+    tx.execute_batch(
+        "CREATE TABLE IF NOT EXISTS memory_revisions (
+           seq INTEGER PRIMARY KEY,
+           memory_id TEXT NOT NULL,
+           workspace TEXT NOT NULL,
+           kind TEXT NOT NULL,
+           title TEXT NOT NULL,
+           hook TEXT NOT NULL,
+           body TEXT NOT NULL,
+           refs TEXT NOT NULL,
+           external INTEGER NOT NULL,
+           run_id TEXT,
+           who TEXT NOT NULL,
+           author TEXT NOT NULL,
+           created_at INTEGER NOT NULL,
+           written_at INTEGER NOT NULL,
+           change TEXT NOT NULL,
+           changed_at INTEGER NOT NULL,
+           changed_in TEXT,
+           reason TEXT NOT NULL,
+           into_id TEXT
+         );
+         CREATE INDEX IF NOT EXISTS memory_revisions_memory ON memory_revisions (memory_id, seq);
+         CREATE INDEX IF NOT EXISTS memory_revisions_workspace ON memory_revisions (workspace, change);
+         CREATE INDEX IF NOT EXISTS memory_revisions_changed_in ON memory_revisions (changed_in);",
+    )?;
+    Ok(added)
+}

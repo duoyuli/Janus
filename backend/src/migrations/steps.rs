@@ -5,6 +5,7 @@
 
 pub(super) mod agents;
 pub(super) mod library;
+pub(super) mod memories;
 pub(super) mod roles;
 pub(super) mod runs;
 pub(super) mod settings;

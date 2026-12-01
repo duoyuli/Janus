@@ -867,3 +867,28 @@ fn the_general_worker_leaves_the_defaults() {
     open(&path).unwrap();
     assert!(!exists(&Connection::open(&path).unwrap()));
 }
+
+/// Version 34: notes rest on no file and are not marked as written after outside content; their
+/// earlier versions get a table of their own. Run again, it changes nothing.
+#[test]
+fn notes_keep_their_sources_and_versions() {
+    let path = temp_path("note-history");
+    drop(open(&path).unwrap());
+    let conn = Connection::open(&path).unwrap();
+    conn.execute(
+        "INSERT INTO memories (id, workspace, kind, title, hook, body, run_id, who, author, created_at, updated_at)
+         VALUES ('m1', 'ws', 'fact', 't', 'h', 'b', NULL, 'lead', 'lead', 0, 0)",
+        [],
+    )
+    .unwrap();
+    conn.pragma_update(None, "user_version", 33).unwrap();
+    drop(conn);
+    open(&path).unwrap();
+    let conn = Connection::open(&path).unwrap();
+    let (refs, external): (String, bool) = conn
+        .query_row("SELECT refs, external FROM memories WHERE id = 'm1'", [], |r| Ok((r.get(0)?, r.get(1)?)))
+        .unwrap();
+    assert_eq!((refs.as_str(), external), ("[]", false));
+    let versions: i64 = conn.query_row("SELECT COUNT(*) FROM memory_revisions", [], |r| r.get(0)).unwrap();
+    assert_eq!(versions, 0);
+}

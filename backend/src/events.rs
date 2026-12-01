@@ -40,8 +40,10 @@ wire_enum! {
         LoopResumed = "loop.resumed",
         // Team memory
         MemorySaved = "memory.saved",
+        MemoryRecalled = "memory.recalled",
         MemoryForgotten = "memory.forgotten",
         MemoryConsolidated = "memory.consolidated",
+        MemoryUndone = "memory.undone",
         // The lead and its goal
         GoalStatus = "goal.status",
         LeadFailed = "lead.failed",

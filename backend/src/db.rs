@@ -13,7 +13,7 @@ use std::sync::Mutex;
 mod inbox_marks;
 mod memories;
 pub use inbox_marks::InboxMark;
-pub use memories::{Memory, MemoryKind, MemoryWrite};
+pub use memories::{ChangeBy, Memory, MemoryChange, MemoryKind, MemoryRevision, MemoryWrite, NoteRef};
 
 #[derive(Serialize, Clone, Debug)]
 pub struct Event {

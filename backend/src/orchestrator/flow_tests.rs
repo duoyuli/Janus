@@ -18,6 +18,7 @@ mod library_router;
 mod live;
 mod loops;
 mod memory;
+mod memory_history;
 mod messages;
 mod owners;
 mod queue;

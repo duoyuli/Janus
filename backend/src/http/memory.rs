@@ -43,6 +43,53 @@ pub(super) async fn update(
     }
 }
 
+/// A note's versions, newest first: as it is now (none when a consolidation took it out) and each
+/// earlier one with what ended it.
+pub(super) async fn history(
+    State(app): State<Arc<App>>,
+    UrlPath(id): UrlPath<String>,
+    Query(q): Query<MemoriesQuery>,
+) -> ApiResult {
+    let lang = super::views::lang_of(&app, q.lang.as_deref())?;
+    match app.memory_history(&id, lang)? {
+        Some(versions) => reply(versions),
+        None => Err(ApiError::not_found(format!("笔记 {id} 不存在"))),
+    }
+}
+
+#[derive(Deserialize)]
+pub(super) struct RestoreBody {
+    /// The version to put back; none brings back a note a consolidation took out.
+    seq: Option<i64>,
+}
+
+/// Put a version of a note back, or bring back a note a consolidation took out.
+pub(super) async fn restore(
+    State(app): State<Arc<App>>,
+    UrlPath(id): UrlPath<String>,
+    Json(body): Json<RestoreBody>,
+) -> ApiResult {
+    match app.restore_memory(&id, body.seq)? {
+        Some(note) => reply(note),
+        None => Err(ApiError::not_found(format!("笔记 {id} 没有这个版本"))),
+    }
+}
+
+/// What a consolidation changed, note by note, and whether it can be undone.
+pub(super) async fn changes(
+    State(app): State<Arc<App>>,
+    UrlPath(run): UrlPath<String>,
+    Query(q): Query<MemoriesQuery>,
+) -> ApiResult {
+    let lang = super::views::lang_of(&app, q.lang.as_deref())?;
+    reply(app.consolidation_changes(&run, lang)?)
+}
+
+/// Undo a consolidation: the notes it changed that nobody changed since go back.
+pub(super) async fn undo(State(app): State<Arc<App>>, UrlPath(run): UrlPath<String>) -> ApiResult {
+    reply(app.undo_consolidation(&run)?)
+}
+
 pub(super) async fn remove(State(app): State<Arc<App>>, UrlPath(id): UrlPath<String>) -> ApiResult {
     if !app.delete_memory(&id)? {
         return Err(ApiError::not_found(format!("笔记 {id} 不存在")));

@@ -1,30 +1,34 @@
 //! A workspace's team memory: members keep notes through the `janus` tools, every session of the
 //! workspace is handed their index, a note never crosses to another workspace, only a
-//! consolidation removes notes, and enough delivered runs start one.
+//! consolidation removes notes, and enough delivered runs start one. What a consolidation changed,
+//! the versions of a note and bringing them back are in `memory_history`.
 
 use super::*;
 use crate::db::{MemoryKind, MemoryWrite};
 use crate::lang::Lang;
 
-fn note(h: &Harness, workspace: &str, id: &str, title: &str) {
+/// A note the lead of no run in particular wrote.
+pub(super) fn note(h: &Harness, workspace: &str, id: &str, title: &str) {
     let write = MemoryWrite {
         kind: MemoryKind::Fact,
         title,
         hook: "一句话",
         body: "正文",
+        refs: &[],
+        external: false,
         run: None,
-        who: "user",
-        author: "你",
+        who: "lead",
+        author: "负责人",
     };
     h.app.db.insert_memory(id, workspace, &write, now_ms()).unwrap();
 }
 
-fn remember(title: &str) -> Value {
+pub(super) fn remember(title: &str) -> Value {
     json!({ "kind": "howto", "title": title, "hook": "跑测试之前先装依赖", "body": "先运行 just setup，再运行 just test。" })
 }
 
 /// The system layer a session of `task` (empty: the lead) of `run` was opened with.
-fn layer(h: &Harness, run: &str, task: Option<&str>) -> String {
+pub(super) fn layer(h: &Harness, run: &str, task: Option<&str>) -> String {
     events(&h.app, run)
         .iter()
         .find(|e| {
@@ -72,6 +76,87 @@ async fn members_keep_notes_for_later_runs_and_never_for_another_workspace() {
     assert_eq!(h.app.db.memories("ws").unwrap().len(), 2);
     assert_eq!(h.app.db.memory(&member_note.id).unwrap().unwrap().hook, "别用 7878");
 
+    // The person's requests are a kind of their own.
+    let (said, err) = tool(
+        &h.app,
+        &run,
+        "lead",
+        "remember",
+        json!({ "kind": "preference", "title": "先给用户看计划", "hook": "用户 11-30 说：动手前先给我看计划", "body": "用户在这次任务开始时说「先给我看计划」，适用于改代码之前。" }),
+    )
+    .await;
+    assert!(!err, "{said}");
+    let pref = h.app.db.memories("ws").unwrap().into_iter().find(|m| m.kind == MemoryKind::Preference).unwrap();
+
+    // A note rests on files of the working directory; reading it says whether they changed since.
+    let cwd = h.app.run(&run).unwrap().cwd.clone();
+    std::fs::write(cwd.join("ports.md"), "测试用空闲端口\n").unwrap();
+    std::fs::write(cwd.join("hosts.md"), "127.0.0.1\n").unwrap();
+    let (said, err) = tool(
+        &h.app,
+        &run,
+        "T1",
+        "remember",
+        json!({ "id": member_note.id, "kind": "pitfall", "title": "端口被占用", "hook": "别用 7878", "body": "测试一律用空闲端口。", "refs": ["ports.md", "./hosts.md"] }),
+    )
+    .await;
+    assert!(!err, "{said}");
+    let (text, _) = tool(&h.app, &run, "lead", "recall", json!({ "id": member_note.id })).await;
+    assert!(text.contains("依据：ports.md（没变）、hosts.md（没变）"), "{text}");
+    std::fs::write(cwd.join("ports.md"), "测试用 7979\n").unwrap();
+    std::fs::remove_file(cwd.join("hosts.md")).unwrap();
+    let (text, _) = tool(&h.app, &run, "lead", "recall", json!({ "id": member_note.id })).await;
+    assert!(text.contains("依据：ports.md（和写下时不一样了）、hosts.md（不在了）"), "{text}");
+    for bad in [json!(["../outside.md"]), json!(["missing.md"]), json!("ports.md")] {
+        let (text, err) = tool(
+            &h.app,
+            &run,
+            "lead",
+            "remember",
+            json!({ "kind": "fact", "title": "t", "hook": "h", "body": "b", "refs": bad }),
+        )
+        .await;
+        assert!(err && text.contains("refs"), "{text}");
+    }
+    // Updated without refs, a note keeps the files it rested on and their hashes from then.
+    let (said, err) = tool(&h.app, &run, "T1", "remember", json!({ "id": member_note.id, "kind": "pitfall", "title": "端口被占用", "hook": "别用 7878", "body": "测试一律用空闲端口。" })).await;
+    assert!(!err, "{said}");
+    let (text, _) = tool(&h.app, &run, "lead", "recall", json!({ "id": member_note.id })).await;
+    assert!(text.contains("ports.md（和写下时不一样了）"), "{text}");
+    std::fs::remove_file(cwd.join("ports.md")).unwrap();
+
+    // A session that read the web marks what it writes after; the others do not.
+    h.app.emit(
+        &h.app.run(&run).unwrap(),
+        ev(EventKind::ToolCall, "m1", "Fetch https://example.com")
+            .task("T1")
+            .data(json!({ "tool": "fetch", "status": "completed" })),
+    );
+    let (said, err) = tool(&h.app, &run, "T1", "remember", json!({ "kind": "fact", "title": "示例网站的接口", "hook": "example.com 的接口限流", "body": "每分钟 60 次。" })).await;
+    assert!(!err, "{said}");
+    let outside = h.app.db.memories("ws").unwrap().into_iter().find(|m| m.title == "示例网站的接口").unwrap();
+    assert!(outside.external && !h.app.db.memory(&lead_note.id).unwrap().unwrap().external);
+    let (text, _) = tool(&h.app, &run, "lead", "recall", json!({ "id": outside.id })).await;
+    assert!(text.contains("读过外部内容") && text.contains("核实后再用"), "{text}");
+
+    // A new note close to one already there is pointed at it, and kept all the same.
+    let (said, err) = tool(&h.app, &run, "lead", "remember", json!({ "kind": "pitfall", "title": "测试端口被占用", "hook": "7878 端口被占用时测试失败", "body": "换空闲端口。" })).await;
+    assert!(!err && said.contains("主题和它相近") && said.contains(&member_note.id), "{said}");
+    let near = h.app.db.memories("ws").unwrap().into_iter().find(|m| m.title == "测试端口被占用").unwrap();
+    let (said, _) = tool(
+        &h.app,
+        &run,
+        "lead",
+        "remember",
+        json!({ "kind": "decision", "title": "数据库选型", "hook": "用 SQLite", "body": "本地优先。" }),
+    )
+    .await;
+    assert!(!said.contains("相近"), "{said}");
+    let db_note = h.app.db.memories("ws").unwrap().into_iter().find(|m| m.title == "数据库选型").unwrap();
+    for id in [&pref.id, &outside.id, &near.id, &db_note.id] {
+        h.app.delete_memory(id).unwrap();
+    }
+
     // Reading: by id, by what one wants to know (ranked, any word counts, Chinese without spaces
     // too), and the list of notes.
     let (text, err) = tool(&h.app, &run, "T1", "recall", json!({ "id": lead_note.id })).await;
@@ -87,6 +172,27 @@ async fn members_keep_notes_for_later_runs_and_never_for_another_workspace() {
     assert!(text.contains("没有和「部署 回滚」相关的笔记"), "{text}");
     let (text, _) = tool(&h.app, &run, "T1", "recall", json!({})).await;
     assert!(text.starts_with("共 2 条笔记") && text.contains(&lead_note.id) && text.contains("端口被占用"), "{text}");
+    // What a session was handed in full is on record, the listing aside; the app says how often.
+    let recalled: Vec<Event> =
+        events(&h.app, &run).into_iter().filter(|e| e.kind.as_str() == "memory.recalled").collect();
+    assert!(recalled.iter().all(|e| !e.data.as_ref().unwrap()["ids"].as_array().unwrap().is_empty()));
+    assert!(
+        recalled
+            .iter()
+            .any(|e| e.task.as_deref() == Some("T1") && e.data.as_ref().unwrap()["ids"] == json!([lead_note.id]))
+    );
+    let usage = |id: &str| {
+        let view = h.app.memories("ws", Lang::Zh).unwrap();
+        view["memories"].as_array().unwrap().iter().find(|m| m["id"] == id).unwrap()["usage"]
+            .as_str()
+            .unwrap()
+            .to_string()
+    };
+    let times = recalled
+        .iter()
+        .filter(|e| e.data.as_ref().unwrap()["ids"].as_array().unwrap().contains(&json!(member_note.id)))
+        .count();
+    assert!(usage(&member_note.id).starts_with(&format!("被检索 {times} 次，最近 ")), "{}", usage(&member_note.id));
 
     // What a note must not be: empty, of no known kind, or carrying a credential.
     let (text, err) =
@@ -194,8 +300,14 @@ async fn a_consolidation_merges_and_prunes_notes_in_one_turn() {
     note(&h, "ws", "m-a", "测试命令");
     note(&h, "ws", "m-b", "测试命令（重复）");
     note(&h, "ws", "m-c", "上周换了数据库");
+    // The person's own note, and one they deleted: neither is the consolidation's to touch.
+    note(&h, "ws", "m-u", "发布要先打标签");
+    h.app.edit_memory("m-u", &json!({ "body": "发布前先打日期标签" })).unwrap();
+    note(&h, "ws", "m-d", "旧的部署方式");
+    h.app.delete_memory("m-d").unwrap();
 
     let dream = h.app.consolidate("ws").await.unwrap();
+    assert!(h.app.db.user_deleted_memories("ws").unwrap().is_empty(), "told once, then let go");
     let row = serde_json::to_value(h.app.db.run(&dream).unwrap().unwrap()).unwrap();
     assert_eq!((row["kind"].as_str(), row["config"]["workspace"]["id"].as_str()), (Some("dream"), Some("ws")));
     let again = h.app.consolidate("ws").await.unwrap_err();
@@ -207,13 +319,24 @@ async fn a_consolidation_merges_and_prunes_notes_in_one_turn() {
     assert!(err && text.contains("没有这个工具"), "{text}");
     let (said, err) = tool(&h.app, &dream, "lead", "forget", json!({ "id": "m-b" })).await;
     assert!(err && said.contains("reason"), "a removal says why: {said}");
-    let (said, err) = tool(&h.app, &dream, "lead", "forget", json!({ "id": "m-b", "reason": "和 m-a 重复" })).await;
-    assert!(!err, "{said}");
+    let (said, err) =
+        tool(&h.app, &dream, "lead", "forget", json!({ "id": "m-b", "reason": "和 m-a 重复", "into": "m-b" })).await;
+    assert!(err && said.contains("into"), "not into itself: {said}");
+    let (said, err) =
+        tool(&h.app, &dream, "lead", "forget", json!({ "id": "m-b", "reason": "和 m-a 重复", "into": "m-a" })).await;
+    assert!(!err && said.contains("并进了 m-a"), "{said}");
     let mut merged = remember("测试命令");
     merged["id"] = json!("m-c");
     merged["title"] = json!("2026-11-16 换成了 Postgres");
     let (said, err) = tool(&h.app, &dream, "lead", "remember", merged).await;
     assert!(!err, "{said}");
+    let mut over = remember("改写用户的笔记");
+    over["id"] = json!("m-u");
+    for (name, args) in [("remember", over), ("forget", json!({ "id": "m-u", "reason": "过时" }))] {
+        let (said, err) = tool(&h.app, &dream, "lead", name, args).await;
+        assert!(err && said.contains("用户改过"), "{name}: {said}");
+    }
+    assert_eq!(h.app.db.memory("m-u").unwrap().unwrap().body, "发布前先打日期标签");
 
     // Its layer lists every note; its prompt says it should consolidate.
     // The session records its layer once it is open, which a slow machine may not have done yet.
@@ -223,8 +346,13 @@ async fn a_consolidation_merges_and_prunes_notes_in_one_turn() {
         layer.contains("你在整理这个工作区的团队记忆") && layer.contains("m-a") && layer.contains("m-c"),
         "{layer}"
     );
+    assert!(layer.contains("发布要先打标签 — 一句话［用户改过］ · 还没被检索过 · 写于 "), "{layer}");
     let sent = events(&h.app, &dream).into_iter().find(|e| e.kind.as_str() == "user.message").unwrap();
-    assert!(sent.data.unwrap()["text"].as_str().unwrap().starts_with("现在整理团队记忆。"));
+    let prompt = sent.data.unwrap()["text"].as_str().unwrap().to_string();
+    assert!(
+        prompt.starts_with("现在整理团队记忆。") && prompt.ends_with("（不要再写回来）：\n- 旧的部署方式"),
+        "{prompt}"
+    );
 
     // One turn: on record with what changed, delivered, its session closed.
     std::fs::write(h.dir.join("fake/dream-go"), "合并了 1 条，改正了 1 条\n- m-b 并入 m-a").unwrap();
@@ -235,16 +363,33 @@ async fn a_consolidation_merges_and_prunes_notes_in_one_turn() {
     assert_eq!(done["summary"], "合并了 1 条，改正了 1 条");
     wait_until(&h.app, &dream, "it is delivered", |_| status(&h.app, &dream) == "delivered").await;
     let ids: Vec<String> = h.app.db.memories("ws").unwrap().into_iter().map(|m| m.id).collect();
-    assert!(ids.contains(&"m-a".to_string()) && !ids.contains(&"m-b".to_string()) && ids.len() == 2);
+    assert!(ids.contains(&"m-a".to_string()) && !ids.contains(&"m-b".to_string()) && ids.len() == 3);
     let view = h.app.memories("ws", Lang::Zh).unwrap();
     assert!(view["consolidation"]["running"].is_null());
     assert_eq!(view["consolidation"]["last"]["run"], dream.as_str());
-    // What the clients show of the notes is written here.
-    assert_eq!(view["status"], "2 条笔记");
-    let a = view["memories"].as_array().unwrap().iter().find(|m| m["id"] == "m-a").unwrap().clone();
-    assert_eq!((a["kindLabel"].as_str(), a["source"].as_str()), (Some("事实"), Some("你")));
+    // What the clients show of the notes is written here: where each first came from, the notes
+    // merged into it, and the notes taken out that can still come back.
+    assert_eq!(view["status"], "3 条笔记");
+    let shown = |id: &str| view["memories"].as_array().unwrap().iter().find(|m| m["id"] == id).unwrap().clone();
+    let (a, c, u) = (shown("m-a"), shown("m-c"), shown("m-u"));
+    assert_eq!((a["kindLabel"].as_str(), a["origin"].as_str()), (Some("事实"), Some("整理时并入了 1 条")));
     assert_eq!(a["briefLine"].as_str().map(|l| l.ends_with("：正文")), Some(true));
-    assert_eq!(h.app.memories("ws", Lang::En).unwrap()["status"], "2 notes");
+    assert!(
+        c["source"].as_str().unwrap().ends_with(" · 整理团队记忆")
+            && c["origin"].as_str().unwrap().starts_with("最初由 负责人写下（"),
+        "{c}"
+    );
+    assert!(u["source"] == "你" && u["origin"].as_str().unwrap().starts_with("最初由 负责人写下（"), "{u}");
+    let out = view["takenOut"].as_array().unwrap();
+    assert_eq!(out.len(), 1);
+    assert!(
+        out[0]["id"] == "m-b"
+            && out[0]["takenOut"].as_str().unwrap().ends_with("整理把它并进「测试命令」：和 m-a 重复"),
+        "{}",
+        out[0]
+    );
+    assert!(out[0]["keptUntil"].as_str().unwrap().ends_with("前可以恢复"));
+    assert_eq!(h.app.memories("ws", Lang::En).unwrap()["status"], "3 notes");
     // It is one turn: it does not go on as a conversation.
     assert!(h.app.resume_run(&dream).await.is_err());
     let _ = std::fs::remove_dir_all(&h.dir);
@@ -270,6 +415,17 @@ async fn enough_delivered_runs_start_a_consolidation() {
     tokio::time::sleep(Duration::from_millis(500)).await;
     assert!(dreams(&h)["running"].is_null(), "four runs are not enough");
     let fifth = delivered(4);
+    // What was said along the way: the person's words, rework the lead asked for, a failed check.
+    for e in [
+        ev(EventKind::UserMessage, "user", "先给我看计划").to("lead").data(json!({ "text": "先给我看计划" })),
+        ev(EventKind::UserMessage, "janus", "继续").to("lead").data(json!({ "text": "Janus 的提醒" })),
+        ev(EventKind::TaskReopened, "lead", "返工").task("T1").data(json!({ "instructions": "改用空闲端口" })),
+        ev(EventKind::VerificationFailed, "janus", "T1 没有通过")
+            .task("T1")
+            .data(json!({ "failures": ["cargo test 失败"] })),
+    ] {
+        h.app.record(&fifth, e).unwrap();
+    }
     h.app.run_delivered(&fifth, RunStatus::Delivered);
     for _ in 0..100 {
         if !dreams(&h)["running"].is_null() {
@@ -284,7 +440,14 @@ async fn enough_delivered_runs_start_a_consolidation() {
         }
         tokio::time::sleep(Duration::from_millis(100)).await;
     };
-    assert!(sent.data.unwrap()["text"].as_str().unwrap().contains("r-done-4"), "it is told the runs since");
+    let prompt = sent.data.unwrap()["text"].as_str().unwrap().to_string();
+    assert!(prompt.contains("r-done-4"), "it is told the runs since: {prompt}");
+    assert!(
+        prompt.contains(
+            "过程中：\n  · 用户说：先给我看计划\n  · 负责人要求返工：改用空闲端口\n  · 核对没通过：cargo test 失败"
+        ) && !prompt.contains("Janus 的提醒"),
+        "{prompt}"
+    );
     std::fs::write(h.dir.join("fake/dream-go"), "没有要改的").unwrap();
     wait_until(&h.app, &dream, "it ends", |_| status(&h.app, &dream) == "delivered").await;
     // Another delivered run soon after does not start another: the last one is less than a day old.
@@ -334,7 +497,7 @@ async fn a_run_in_english_hears_about_its_notes_in_english() {
     let (text, err) =
         tool(&h.app, &run, "lead", "remember", json!({ "kind": "rumor", "title": "t", "hook": "h", "body": "b" }))
             .await;
-    assert!(err && text == "kind is one of fact, decision, pitfall or howto", "{text}");
+    assert!(err && text == "kind is one of fact, decision, pitfall, howto or preference", "{text}");
     let recall = MemoryTool::Recall.definition(live.lang);
     assert!(recall["description"].as_str().unwrap().contains("before you start"), "{recall}");
 

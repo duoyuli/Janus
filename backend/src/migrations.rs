@@ -260,6 +260,11 @@ pub const MIGRATIONS: &[Migration] = &[
         name: "默认的质量工程师改名雷军：id 换成 lei-jun，名字还是张瑞敏的跟着换",
         steps: &[Step::Home(steps::roles::rename_people)],
     },
+    Migration {
+        version: 34,
+        name: "团队记忆：笔记记下依据的文件和写的时候读没读过外部内容，改写和整理删掉的旧版本留在修订历史里（memory_revisions）",
+        steps: &[Step::Custom(steps::memories::add_note_history)],
+    },
 ];
 
 /// The data version this build reads and writes.
