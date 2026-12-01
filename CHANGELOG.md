@@ -4,6 +4,22 @@ Janus 的版本按日期命名，新版本写在最上面，每节列出这一�
 
 Janus versions are named by date, newest first. Each section lists the changes of that version: what people can see, and bug fixes, performance and stability improvements (internal ones included), in Chinese and then in English. Write the section for a version in `CHANGELOG.md` before releasing it: the `Release` workflow uses that section as the GitHub Release notes and fails when there is no `## <version>` section. A release candidate (RC) gets a section too, titled with its version (`## 2026.11.27-rc.1`); when its changes ship in a stable version, merge those RC sections into the stable one. See [CI and releases](docs/operations/20261101-ci_release.md#release) for the format and the release steps.
 
+## 2026.11.30.2
+
+- 团队记忆写明依据、留下每个版本：Agent 记笔记时可以写上依据的文件，之后读到这条笔记时会看到这些文件「没变」「和写下时不一样了」还是「不在了」，以及它写于哪天、之后交付了几个任务。改写前的每个版本都留着，在笔记里点「历史版本…」可以恢复其中一个；整理合并、改正之后，仍能看到最初是谁在哪个任务里写的、并进来了几条。
+- 整理可以逐条看、整次撤销：整理页列出它改过的每条笔记，展开看改之前和改之后；「撤销这次整理…」把它改写的笔记改回去、删掉的恢复，之后又被改过的不动。整理删掉的笔记 30 天内可以在团队记忆的「整理删掉的」里恢复。
+- 整理不再改写或删除你改过的笔记；你删掉的笔记，下一次整理会被告知不要再写回来。整理还会读每个交付的任务里你说过的话、负责人要求的返工和没通过的核对，补上漏记的。
+- 新的笔记类型「偏好」：记你提过的要求和纠正，写明原话、场合和适用范围，只说过一次的不当成长期偏好。
+- 每条笔记写着被检索过几次；长期没被检索的交给整理判断，不会自动删。写之前读过网页或资源库工具的笔记带地球图标，Agent 读到时会被提醒先核实。新记的笔记和已有的相近时，Agent 会被提示并进那一条。
+- 内部：数据升级到第 34 版（`memories` 加 `refs`、`external`，新表 `memory_revisions`）；新事件 `memory.recalled`、`memory.undone`；`orchestrator/memory.rs` 按职责拆成 tools、dream、history、refs 四个子模块；新增 ADR 和调研报告《Agent 记忆的做法》；团队记忆的端到端场景核对依据、历史版本、恢复、合并来源、整理的逐条改动和撤销；修复整理页在撤销后仍写「之后又改过」、整理新写又并掉的笔记只显示 id。
+
+- Team memory says what a note rests on and keeps every version: an agent can name the files a note rests on, and whoever reads it later sees whether they are unchanged, changed since or gone, along with the day it was written and how many runs were delivered since. Every earlier version is kept, and History… in a note puts one back; after a consolidation merges or corrects a note, who first wrote it in which run, and how many notes were merged into it, are still there.
+- A consolidation can be looked at note by note and undone as a whole: its page lists each note it changed, before and after when opened, and Undo This Consolidation… puts back what it rewrote and brings back what it removed, leaving notes changed since. Notes a consolidation removed can be brought back for 30 days from Removed by consolidation in the team memory.
+- A consolidation no longer rewrites or removes notes you changed, and is told not to write back the notes you deleted. It also reads what you said in each delivered run, the rework the lead asked for and the checks that failed, and adds what the notes missed.
+- A new kind of note, Preference, keeps what you asked for or corrected, in your words, when you said it and how far it reaches; something said once is not taken as a lasting preference.
+- Each note says how often it was found; notes never found for a long time are put to the consolidation to judge, never removed by themselves. A note written after reading web pages or library tools carries a globe, and agents reading it are told to verify it first. When a new note is close to one already there, the agent is pointed at that one.
+- Internal: data version 34 (`memories` gains `refs` and `external`, new table `memory_revisions`); new events `memory.recalled` and `memory.undone`; `orchestrator/memory.rs` is split into tools, dream, history and refs; a new ADR and the research report on agent memory practices; the team memory end-to-end scenario checks refs, versions, restoring, merged sources and a consolidation's changes and undo; fixed the consolidation page saying "changed since" after an undo and showing only the id of a note the consolidation wrote and then merged.
+
 ## 2026.11.30
 
 - 修复：长会话里 Agent 输出时（值班里跑长命令时最明显），滚动条一直上下跳，往上翻一点整页闪，有时界面转圈卡住一分多钟。原因是会话较早的行没建出来，高度靠估算，估得差很远，而且 Agent 一有输出就重估一次。现在会话只建最新的一段，每一行都量过真实高度；更早的点顶部的「显示更早的」一批批加上。往上翻着看的时候，新内容只加在底部，你看的地方不会被挤动。
