@@ -1,6 +1,7 @@
 //! One prompt turn in an ACP session: streaming its updates into events, steering, controls and the
 //! agent's requests.
 
+use super::messages::Taken;
 use super::*;
 use crate::lang::tr;
 
@@ -218,6 +219,47 @@ impl App {
         );
     }
 
+    /// Stop the running turn for the person: they hold the session after it (a chat has no
+    /// takeover and just waits for the next message), or, with `finish`, the task ends with the
+    /// result so far.
+    async fn stop_turn(
+        &self,
+        run: &Run,
+        conn: &AcpConn,
+        sid: &str,
+        c: &mut Control,
+        ctx: &Ctx<'_>,
+        finish: bool,
+    ) -> Result<()> {
+        let (agent, task, n) = (ctx.agent, ctx.task.unwrap_or_default(), ctx.attempt.unwrap_or(0));
+        conn.notify("session/cancel", json!({ "sessionId": sid })).await?;
+        c.interrupted = true;
+        // A chat has no takeover: stopping its turn leaves it waiting for the next message.
+        let chat = run.kind.single_session();
+        if finish {
+            c.set_hold(run, Hold::Finish);
+        } else if !chat && !c.held_by_person() {
+            c.set_hold(run, Hold::Person);
+        }
+        let name = run.member(agent).map(|m| m.name.as_str()).unwrap_or(agent);
+        let text = if finish {
+            format!("停止 {name} 这一轮，并以当前结果完成子任务")
+        } else if chat {
+            format!("停止 {name} 这一轮")
+        } else {
+            format!("打断 {name} 这一轮，转为人工接管")
+        };
+        self.emit(
+            run,
+            ev(EventKind::SessionInterrupted, "user", text)
+                .task(task)
+                .attempt(n)
+                .to(agent)
+                .data(json!({ "finish": finish })),
+        );
+        Ok(())
+    }
+
     /// Apply one session command while a turn is running.
     // @project-doc docs/interfaces/20261031-acp_integration.md#steering
     pub(super) async fn steer_turn(
@@ -238,8 +280,9 @@ impl App {
                 // request).
                 // A slash command runs only as a prompt of its own: cut into a turn, the agent
                 // would read it as words. It waits for the turn to end like any queued message.
-                let injected =
-                    c.steering && !is_command(&m.text) && self.steer_into_turn(run, conn, sid, &m.text).await;
+                let injected = c.steering
+                    && !crate::text::is_command(&m.text)
+                    && self.steer_into_turn(run, conn, sid, &m.text).await;
                 self.route_message(
                     run,
                     agent,
@@ -296,33 +339,17 @@ impl App {
                 );
                 c.goal = Some(m);
             }
-            Steer::Interrupt | Steer::Finish => {
-                let finish = matches!(cmd, Steer::Finish);
-                conn.notify("session/cancel", json!({ "sessionId": sid })).await?;
-                c.interrupted = true;
-                // A chat has no takeover: stopping its turn leaves it waiting for the next message.
-                let chat = run.kind.single_session();
-                if finish {
-                    c.set_hold(run, Hold::Finish);
-                } else if !chat && !c.held_by_person() {
-                    c.set_hold(run, Hold::Person);
+            Steer::Interrupt => self.stop_turn(run, conn, sid, c, ctx, false).await?,
+            Steer::Finish => self.stop_turn(run, conn, sid, c, ctx, true).await?,
+            // Still waiting for the turn to end, the message just leaves the queue. The agent
+            // already has it (it started this turn or was cut into it, or an earlier turn read it):
+            // the turn stops, as with Interrupt, and the person's next message says to go by it.
+            Steer::Retract(id) => {
+                if self.unqueue(run, c, ctx, &id) {
+                    return Ok(());
                 }
-                let name = run.member(agent).map(|m| m.name.as_str()).unwrap_or(agent);
-                let text = if finish {
-                    format!("停止 {name} 这一轮，并以当前结果完成子任务")
-                } else if chat {
-                    format!("停止 {name} 这一轮")
-                } else {
-                    format!("打断 {name} 这一轮，转为人工接管")
-                };
-                self.emit(
-                    run,
-                    ev(EventKind::SessionInterrupted, "user", text)
-                        .task(task)
-                        .attempt(n)
-                        .to(agent)
-                        .data(json!({ "finish": finish })),
-                );
+                self.stop_turn(run, conn, sid, c, ctx, false).await?;
+                self.retracted(run, ctx.agent, task, n, Taken { id: &id, read: true, stopped: true });
             }
             // In a turn the session is not idle.
             Steer::Park => {}
@@ -977,7 +1004,9 @@ impl App {
                             self.withdraw(run, &key, task, n, "会话已结束，撤回这个请求");
                             return Err(Cancelled.into());
                         }
-                        Some(cmd @ (Steer::Interrupt | Steer::Finish | Steer::Goal(_))) => {
+                        // A message still queued behind this request just leaves the queue.
+                        Some(Steer::Retract(id)) if self.unqueue(run, c, ctx, &id) => {}
+                        Some(cmd @ (Steer::Interrupt | Steer::Finish | Steer::Goal(_) | Steer::Retract(_))) => {
                             self.withdraw(run, &key, task, n, "这一轮被打断，撤回这个请求");
                             self.steer_turn(run, conn, sid, c, cmd, ctx).await?;
                             return Ok(cancelled_reply(method));
@@ -1097,14 +1126,6 @@ pub(super) fn unwrap_output(s: &str) -> String {
     }
 }
 
-/// A message that is a slash command (`/compact`, `/review main`): `/` and a name, not a path.
-pub(super) fn is_command(text: &str) -> bool {
-    let Some(name) = text.trim_start().strip_prefix('/').and_then(|t| t.split_whitespace().next()) else {
-        return false;
-    };
-    name.chars().next().is_some_and(|c| c.is_ascii_alphabetic()) && !name.contains('/')
-}
-
 /// Tells the app a turn's preview is over when the turn ends, however it ends.
 struct LiveEnd<'a> {
     app: &'a App,
@@ -1146,21 +1167,5 @@ fn tool_phase(kind: &str, title: &str) -> AgentPhase {
         "edit" | "delete" | "move" => AgentPhase::Editing,
         _ if title.contains("test") || title.contains("测试") => AgentPhase::RunningTest,
         _ => AgentPhase::RunningTool,
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::is_command;
-
-    #[test]
-    fn a_command_is_a_slash_and_a_name() {
-        assert!(is_command("/compact"));
-        assert!(is_command("  /review main"));
-        assert!(is_command("/mcp:fetch url"));
-        assert!(!is_command("/Users/me/notes.md is wrong"), "a path is words");
-        assert!(!is_command("/ 这里"));
-        assert!(!is_command("compact /now"));
-        assert!(!is_command("/1 不算"));
     }
 }

@@ -679,6 +679,10 @@ impl BoardFold {
                 ArtFact { a: a.clone(), old, used_by }
             })
             .collect();
+        // A message the person took back is no longer something they decided.
+        f.decisions.retain(|d| {
+            d.kind != DecisionKind::Message || !st.msgs.iter().any(|m| m.seq == d.seq && m.retracted.is_some())
+        });
         f.open = self.yours(st);
         self.lead_facts(st, &mut f.open);
         // Once the run is over, a message that never arrived is marked on its decision card.

@@ -95,6 +95,7 @@ wire_enum! {
         UserMessage = "user.message",
         MessageRouted = "message.routed",
         MessageDelivered = "message.delivered",
+        MessageRetracted = "message.retracted",
         SessionParked = "session.parked",
         SessionInterrupted = "session.interrupted",
         ControlTaken = "control.taken",
@@ -159,7 +160,7 @@ impl EventKind {
         ) {
             AuditCategory::Decisions
         } else if matches!(family, "question" | "answer" | "control" | "session")
-            || matches!(self, ApprovalRequested | InputRequested | UserMessage | MessageDelivered)
+            || matches!(self, ApprovalRequested | InputRequested | UserMessage | MessageDelivered | MessageRetracted)
         {
             AuditCategory::Messages
         } else if self == AgentMessage {
@@ -212,6 +213,7 @@ mod tests {
             ("answer.delivered", "messages"),
             ("user.message", "messages"),
             ("message.delivered", "messages"),
+            ("message.retracted", "messages"),
             ("control.taken", "messages"),
             ("session.prompt", "messages"),
             ("session.usage", "messages"),

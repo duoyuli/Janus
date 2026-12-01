@@ -485,7 +485,8 @@ struct ComposerField: NSViewRepresentable {
         func syncText(_ text: String) {
             guard string != text, !hasMarkedText() else { return }
             let length = (text as NSString).length
-            let caret = selectedRange().location
+            // Words put into an empty field (a message taken back) are there to go on with.
+            let caret = string.isEmpty ? NSNotFound : selectedRange().location
             string = text
             setSelectedRange(NSRange(location: caret == NSNotFound ? length : min(caret, length), length: 0))
         }

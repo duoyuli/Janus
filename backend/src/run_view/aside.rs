@@ -5,7 +5,7 @@
 //! conversation shows.
 // @project-doc docs/architecture/20261031-frontend.md#session_view
 
-use super::{RunState, list, text, truthy};
+use super::{MsgView, RunState, list, text, truthy};
 use crate::db::Event;
 use crate::events::EventKind;
 use crate::lang::{Lang, tr};
@@ -320,8 +320,22 @@ pub struct Pending {
     pub label: String,
 }
 
-/// The messages to a conversation still on their way, oldest first: to the task (or routed to
-/// it), or to an agent; a message to a task's agent naming no task waits in that task's tray too.
+/// Whether message `m` belongs to a conversation: to the task (or routed to it), or to an agent;
+/// a message to a task's agent naming no task belongs to that task's conversation too.
+fn in_session(st: &RunState, m: &MsgView, task: Option<&str>, agent: Option<&str>) -> bool {
+    match (task, agent) {
+        (Some(t), _) => {
+            let task_agent = st.task(t).map(|t| t.agent.as_str());
+            m.task.as_deref().or(m.routed_task.as_deref()) == Some(t)
+                || (m.task.is_none() && m.routed_task.is_none() && Some(m.to.as_str()) == task_agent)
+        }
+        (None, Some(a)) => m.to == a,
+        _ => false,
+    }
+}
+
+/// The messages to a conversation still on their way, oldest first; one the person took back is
+/// not on its way any more.
 pub(super) fn pending(st: &RunState, task: Option<&str>, agent: Option<&str>, l: Lang) -> Vec<Pending> {
     let label = |d: &str| -> Option<&'static str> {
         Some(match d {
@@ -332,19 +346,11 @@ pub(super) fn pending(st: &RunState, task: Option<&str>, agent: Option<&str>, l:
             _ => return None,
         })
     };
-    let task_agent = task.and_then(|t| st.task(t)).map(|t| t.agent.as_str());
     let mut out: Vec<(i64, Pending)> = st
         .msgs
         .iter()
-        .filter(|m| m.delivered_seq.is_none())
-        .filter(|m| match (task, agent) {
-            (Some(t), _) => {
-                m.task.as_deref().or(m.routed_task.as_deref()) == Some(t)
-                    || (m.task.is_none() && m.routed_task.is_none() && Some(m.to.as_str()) == task_agent)
-            }
-            (None, Some(a)) => m.to == a,
-            _ => false,
-        })
+        .filter(|m| m.delivered_seq.is_none() && m.retracted.is_none())
+        .filter(|m| in_session(st, m, task, agent))
         .filter_map(|m| {
             let label = label(&m.delivery)?;
             Some((
@@ -355,6 +361,38 @@ pub(super) fn pending(st: &RunState, task: Option<&str>, agent: Option<&str>, l:
         .collect();
     out.sort_by_key(|(seq, _)| *seq);
     out.into_iter().map(|(_, p)| p).collect()
+}
+
+/// The person's newest message to a conversation, taken back or not: no other message of theirs
+/// came after it.
+pub fn last_from_person<'a>(st: &'a RunState, task: Option<&str>, agent: Option<&str>) -> Option<&'a MsgView> {
+    st.msgs.iter().filter(|m| m.by == "user" && in_session(st, m, task, agent)).max_by_key(|m| m.seq)
+}
+
+/// The message the person can take back in a conversation: their newest one there, unless they
+/// already took it back or it is a slash command (which runs as a turn of its own, and a new goal
+/// that stops the turn). Esc in the composer takes it back (`retract`), whether or not the agent
+/// has it yet; the view offers it (`SessionView::retract`) and the action checks the same rule.
+// @project-doc docs/domains/20261031-run_lifecycle.md#retract
+pub fn retractable<'a>(st: &'a RunState, task: Option<&str>, agent: Option<&str>) -> Option<&'a MsgView> {
+    last_from_person(st, task, agent).filter(|m| m.retracted.is_none() && !crate::text::is_command(&m.text))
+}
+
+/// What taking back a conversation's message puts back in its composer: the words as the person
+/// wrote them, and the images sent with them (stored paths, read back with
+/// `GET /api/runs/{id}/image`).
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct Retract {
+    pub id: String,
+    pub text: String,
+    pub images: Vec<String>,
+}
+
+impl Retract {
+    pub(super) fn of(m: &MsgView) -> Retract {
+        let text = if m.images.is_empty() { m.text.clone() } else { super::visible_text(&m.text) };
+        Retract { id: m.id.clone(), text, images: m.images.clone() }
+    }
 }
 
 /// The keys of this conversation's approvals and forms still waiting for the person, oldest

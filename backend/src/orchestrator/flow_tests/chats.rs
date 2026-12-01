@@ -7,7 +7,7 @@ fn calls(h: &Harness) -> String {
     std::fs::read_to_string(h.dir.join("fake").join("calls.log")).unwrap_or_default()
 }
 
-fn replied(evs: &[Event], text: &str) -> bool {
+pub(super) fn replied(evs: &[Event], text: &str) -> bool {
     evs.iter().any(|e| e.kind.as_str() == "agent.message" && e.text.contains(&format!("回复：{text}")))
 }
 
@@ -19,7 +19,7 @@ async fn with_library_server(h: &Harness) {
 }
 
 /// Start a chat with `role` and send it `text` once its session is open, as the app does.
-async fn chat(h: &Harness, role: &str, text: &str) -> String {
+pub(super) async fn chat(h: &Harness, role: &str, text: &str) -> String {
     let id = h.app.create_chat(NewChat { role: role.into() }).await.unwrap();
     act(h, &id, json!({ "type": "message", "agent": "lead", "text": text }));
     id
@@ -214,7 +214,7 @@ fn with_instructions(h: &Harness, role: &str) {
 }
 
 /// Lose the chat's live session the way a restart does: only the event log survives.
-async fn restart(h: &Harness, id: &str) {
+pub(super) async fn restart(h: &Harness, id: &str) {
     let old = h.app.runs.lock().unwrap().remove(id).unwrap();
     let conns: Vec<_> = old.st.lock().unwrap().conns.values().cloned().collect();
     for c in conns {

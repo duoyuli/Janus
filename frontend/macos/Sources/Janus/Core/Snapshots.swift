@@ -13,7 +13,7 @@ import SwiftUI
 ///     reload (settings, library and runs read again)
 ///     appearance light|dark|system | review <task> | window <title prefix> (which window `shot` takes)
 ///     inbox-act <entry key>:<action> (clicks a quick answer of that inbox entry, actions from 0) | density detail|summary | draft task:<id>|agent:<id> <text>
-///     send-key commandReturn|return | press return|shift-return|command-return (into the first composer) | update-channel stable|rc
+///     send-key commandReturn|return | press return|shift-return|command-return|escape (into the first composer) | update-channel stable|rc
 @MainActor
 enum Snapshots {
     /// The window `shot` pictures when set: the first visible one whose title starts with it.
@@ -239,6 +239,8 @@ enum Snapshots {
                 // The open agent editor's environment text, as the person sees it.
                 "agentEditorEnv": store.agentEditorEnv.map(JSON.init) ?? .null,
                 "chats": ids(store.chats),
+                // Each chat's title as the sidebar has it (its first message; empty before one).
+                "chatTitles": .object(Dictionary(store.chats.map { ($0["id"].str, $0["goal"]) }, uniquingKeysWith: { a, _ in a })),
                 // Every workspace's Loops as the app shows them: what each is doing and how it reads.
                 "loops": JSON.array(store.loops.map {
                     ["id": $0["id"], "run": $0["run"], "workspace": $0["workspace"], "name": $0["name"], "phase": $0["status"]["phase"],
@@ -405,6 +407,7 @@ enum Snapshots {
                     }() : .null,
                     // What each session's composer holds, by session (`task:T1`, `agent:lead`).
                     "drafts": .object(Dictionary(uniqueKeysWithValues: r.sessionDrafts.map { ($0.key.label, JSON($0.value)) })),
+                    "draftImages": .object(Dictionary(uniqueKeysWithValues: r.sessionImages.map { ($0.key.label, JSON($0.value.count)) })),
                     // Each task's conversation and the lead's, as their cards lay them out: the rows in
                     // turns at the display level chosen, what the composer suggests for its draft and the
                     // live preview (docs/architecture/20261031-frontend.md#session_turns).
@@ -417,6 +420,12 @@ enum Snapshots {
                             "rows": JSON.array(ChatCard.rows(run: r, st: s, info: info, target: target).map(Self.row)),
                             "suggestions": JSON.array((offered?.rows ?? []).map { ["label": JSON($0.label), "group": $0.group.map(JSON.init) ?? .null] }),
                             "ghost": offered?.ghost.map(JSON.init) ?? .null,
+                            // The message Esc takes back, and the label under each message bubble shown.
+                            "retract": info.retract.map { JSON($0.id) } ?? .null,
+                            "bubbles": JSON.array(ChatCard.rows(run: r, st: s, info: info, target: target).flatMap { row -> [JSON] in
+                                guard case .item(let e, _) = row, case .bubbles(let items)? = s.lines[e.seq] else { return [] }
+                                return items.map { ["text": JSON($0.text), "via": JSON($0.via)] }
+                            }),
                             "preview": ["text": JSON(live?.text ?? ""), "tools": JSON(live?.tools.count ?? 0)],
                         ] as JSON)
                     })),
@@ -482,8 +491,9 @@ enum Snapshots {
         // A key press in the first composer of the key window, through the same handler as typing.
         case "press":
             let flags: NSEvent.ModifierFlags = arg == "shift-return" ? .shift : arg == "command-return" ? .command : []
+            let (key, code): (String, UInt16) = arg == "escape" ? ("\u{1b}", 53) : ("\r", 36)
             if let v = composer(), let e = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: flags, timestamp: 0, windowNumber: v.window?.windowNumber ?? 0,
-                                                             context: nil, characters: "\r", charactersIgnoringModifiers: "\r", isARepeat: false, keyCode: 36) {
+                                                             context: nil, characters: key, charactersIgnoringModifiers: key, isARepeat: false, keyCode: code) {
                 v.window?.makeFirstResponder(v)
                 v.keyDown(with: e)
             }

@@ -1,8 +1,10 @@
 //! Messages from the person and the lead to a session: posting, routing into a live turn or
 //! queueing.
 
+use super::actions::SessionTarget;
 use super::*;
 use crate::lang::Lang;
+use crate::run_view::{MsgView, Retraction};
 
 wire_enum! {
     /// How a sent message went into a session (`message.routed`, `data.delivery`).
@@ -39,7 +41,6 @@ impl Delivery {
 }
 
 impl App {
-    /// Messages left for an agent while it had no open session, handed over with its next prompt.
     /// Record a message the moment it is sent, before any session has picked it up.
     // @project-doc docs/interfaces/20261031-events.md#message_flow
     pub(super) fn post_message(
@@ -51,22 +52,31 @@ impl App {
         text: &str,
         images: &[Value],
     ) -> Msg {
-        let id = crate::util::new_id("m");
-        let mut data = json!({ "id": id, "text": text, "delivery": "pending" });
-        if !images.is_empty() {
-            data["images"] = json!(images);
-        }
-        let label = if images.is_empty() {
-            clip(text, 80)
-        } else {
-            format!("{}（附 {} 张图片）", clip(text.lines().next().unwrap_or(""), 60), images.len())
-        };
-        let mut e = ev(EventKind::UserMessage, actor, label).to(to).data(data);
-        if !task.is_empty() {
-            e = e.task(task);
-        }
+        let (id, e) = message_event(actor, to, task, text, images);
         self.emit(run, e);
         Msg { id, text: text.to_string() }
+    }
+
+    /// `post_message` for the person's message after they took back one the agent had read
+    /// (`taken`: that one's id and text). The agent reads first that it is to go by this one
+    /// (`after_retract`); the conversation shows the message as written, and `data.replaces`
+    /// keeps which one it follows, so a restart that brings it back as a note says the same.
+    // @project-doc docs/domains/20261031-run_lifecycle.md#retract
+    pub(super) fn post_retold(
+        &self,
+        run: &Run,
+        to: &str,
+        task: &str,
+        text: &str,
+        images: &[Value],
+        taken: (&str, &str),
+    ) -> Msg {
+        let (id, mut e) = message_event("user", to, task, text, images);
+        if let Some(d) = e.data.as_mut() {
+            d["replaces"] = json!(taken.0);
+        }
+        self.emit(run, e);
+        Msg { id, text: format!("{}{text}", after_retract(taken.1, run.lang)) }
     }
 
     /// How a sent message went in.
@@ -188,10 +198,121 @@ impl App {
                     return Ok(None);
                 }
                 Some(Steer::Control(c)) => self.apply_control(run, session.conn, session.sid, c, ctx).await,
+                Some(Steer::Retract(id)) => self.retract_between_turns(run, ctl, ctx, &id),
                 // The person holds this session: it is not idle.
                 Some(Steer::TakeOver | Steer::Interrupt | Steer::Park) => {}
             }
         }
+    }
+
+    /// The person takes back their newest message to a session (`aside::retractable` says which,
+    /// and the app sends its id). An open session handles it (`Steer::Retract`): queued, the
+    /// message leaves the queue; the agent has it, its running turn stops. Without an open session
+    /// a note left for it is taken back. A chat's title goes with its first message.
+    // @project-doc docs/domains/20261031-run_lifecycle.md#retract
+    pub(super) fn retract(&self, run: &Run, id: &str, to: &SessionTarget) -> Result<()> {
+        let (m, first) = self.check_retract(&run.id, id, to)?;
+        let recipient = m.to.clone();
+        let left = {
+            let mut st = run.st.lock().unwrap();
+            // A session closing to free its seat (`park`) is between turns: nothing to stop, and
+            // it may close before it reads the command.
+            let closing = st.lead.parked && to.task.is_empty() && to.agent == "lead";
+            match st.session_for(&to.agent, &to.task).filter(|_| !closing) {
+                Some(tx) => {
+                    tx.send(Steer::Retract(id.to_string())).map_err(|_| anyhow!("这个会话已经结束"))?;
+                    None
+                }
+                None => {
+                    let notes = st.notes.get_mut(&recipient);
+                    let before = notes.as_ref().map_or(0, |n| n.len());
+                    let left = notes.map(|n| {
+                        n.retain(|x| x.msg.id != id);
+                        n.len()
+                    });
+                    Some(left.is_some_and(|n| n < before))
+                }
+            }
+        };
+        if let Some(unread) = left {
+            self.retracted(run, &recipient, &to.task, 0, Taken { id, read: !unread, stopped: false });
+        }
+        if first {
+            self.db.set_run_goal(&run.id, "")?;
+        }
+        Ok(())
+    }
+
+    /// `retract` for a run the service does not hold (a chat whose session closed, a run
+    /// delivered before a restart): on record only. A note it left waits in the log, and the run
+    /// leaves it out when it comes back; the agent had it otherwise.
+    pub(super) async fn retract_stored(&self, run_id: &str, id: &str, to: &SessionTarget) -> Result<()> {
+        let _turn = self.gates.revival.lock().await;
+        // Brought back meanwhile: taken back as a live run.
+        if let Some(run) = self.run(run_id) {
+            return self.retract(&run, id, to);
+        }
+        let (m, first) = self.check_retract(run_id, id, to)?;
+        let read = m.delivered_seq.is_some() || Delivery::reached_turn(&m.delivery);
+        self.record(run_id, retracted_event(&m.to, &m.to, &to.task, 0, Taken { id, read, stopped: false }))?;
+        if first {
+            self.db.set_run_goal(run_id, "")?;
+        }
+        Ok(())
+    }
+
+    /// The message `id` the person takes back from a session, when the rule lets them
+    /// (`aside::retractable`), and whether it is the first thing they said in a run titled by it.
+    fn check_retract(&self, run_id: &str, id: &str, to: &SessionTarget) -> Result<(MsgView, bool)> {
+        let (task, agent) = to.conversation();
+        let found = self.with_fold(run_id, None, |f| {
+            let m = crate::run_view::retractable(&f.state, task, agent).filter(|m| m.id == id).cloned();
+            // What titles a chat is the first message the person did not take back.
+            let first = m.as_ref().is_some_and(|m| {
+                f.state.msgs.iter().all(|x| x.by != "user" || x.seq >= m.seq || x.retracted.is_some())
+            });
+            m.map(|m| (m, first))
+        })?;
+        let Some(Some((m, first))) = found else { bail!("只能撤回你在这个会话里最近发的一条消息") };
+        let titled = self.db.run(run_id)?.is_some_and(|r| r.kind.titled_by_first_message());
+        Ok((m, first && titled))
+    }
+
+    /// The message the person took back from session `to` after its agent read it, while it is
+    /// still the newest they wrote there: its id and text, for their next message
+    /// (`post_retold`).
+    pub(super) fn read_and_taken_back(&self, run_id: &str, to: &SessionTarget) -> Result<Option<(String, String)>> {
+        let (task, agent) = to.conversation();
+        let taken = self.with_fold(run_id, None, |f| {
+            crate::run_view::last_from_person(&f.state, task, agent)
+                .filter(|m| m.retracted == Some(Retraction::Read))
+                .map(|m| (m.id.clone(), m.text.clone()))
+        })?;
+        Ok(taken.flatten())
+    }
+
+    /// Take message `id` out of the queue of messages waiting for the turn to end; false when it
+    /// is not there (the agent has it).
+    pub(super) fn unqueue(&self, run: &Run, c: &mut Control, ctx: &Ctx<'_>, id: &str) -> bool {
+        let Some(i) = c.queued.iter().position(|m| m.id == id) else { return false };
+        c.queued.remove(i);
+        self.retracted(run, ctx.agent, ctx.task.unwrap_or_default(), ctx.attempt.unwrap_or(0), Taken::unread(id));
+        true
+    }
+
+    /// The person takes back a message while no turn runs: one still queued leaves the queue;
+    /// the agent read the rest, and the person's next message says to go by that one instead.
+    pub(super) fn retract_between_turns(&self, run: &Run, c: &mut Control, ctx: &Ctx<'_>, id: &str) {
+        if !self.unqueue(run, c, ctx, id) {
+            let taken = Taken { id, read: true, stopped: false };
+            self.retracted(run, ctx.agent, ctx.task.unwrap_or_default(), ctx.attempt.unwrap_or(0), taken);
+        }
+    }
+
+    /// On record: the person took back a message to `agent` in its session (`task`, attempt `n`).
+    pub(super) fn retracted(&self, run: &Run, agent: &str, task: &str, n: i64, taken: Taken<'_>) {
+        let name = run.member(agent).map(|m| m.name.as_str()).unwrap_or(agent);
+        self.emit(run, retracted_event(agent, name, task, n, taken));
     }
 
     /// Take the notes for an agent's session working on `task`; notes about its other tasks stay.
@@ -247,6 +368,70 @@ impl App {
                 .data(json!({ "ids": ids })),
         );
     }
+}
+
+/// `user.message` for a message as it is sent, and its id.
+fn message_event(actor: &str, to: &str, task: &str, text: &str, images: &[Value]) -> (String, Ev) {
+    let id = crate::util::new_id("m");
+    let mut data = json!({ "id": id, "text": text, "delivery": "pending" });
+    if !images.is_empty() {
+        data["images"] = json!(images);
+    }
+    let label = if images.is_empty() {
+        clip(text, 80)
+    } else {
+        format!("{}（附 {} 张图片）", clip(text.lines().next().unwrap_or(""), 60), images.len())
+    };
+    let mut e = ev(EventKind::UserMessage, actor, label).to(to).data(data);
+    if !task.is_empty() {
+        e = e.task(task);
+    }
+    (id, e)
+}
+
+/// A message the person took back: whether its agent had read it, and whether that stopped the
+/// agent's running turn.
+pub(super) struct Taken<'a> {
+    pub id: &'a str,
+    pub read: bool,
+    pub stopped: bool,
+}
+
+impl<'a> Taken<'a> {
+    fn unread(id: &'a str) -> Self {
+        Taken { id, read: false, stopped: false }
+    }
+}
+
+/// `message.retracted`: the person took back a message to `agent` (called `name`).
+fn retracted_event(agent: &str, name: &str, task: &str, n: i64, taken: Taken<'_>) -> Ev {
+    let Taken { id, read, stopped } = taken;
+    let text = match (read, stopped) {
+        (false, _) => format!("撤回了还没送到 {name} 的消息"),
+        (true, true) => format!("撤回了 {name} 已读到的消息，停下这一轮"),
+        (true, false) => format!("撤回了 {name} 已读到的消息"),
+    };
+    let mut e = ev(EventKind::MessageRetracted, "user", text)
+        .to(agent)
+        .data(json!({ "id": id, "read": read, "stopped": stopped }));
+    if !task.is_empty() {
+        e = e.task(task);
+        if n > 0 {
+            e = e.attempt(n);
+        }
+    }
+    e
+}
+
+/// What goes before the person's next message to an agent that read the one they took back
+/// (`taken`): to go by the new one instead.
+pub(super) fn after_retract(taken: &str, lang: crate::lang::Lang) -> String {
+    let taken = clip(&crate::run_view::visible_text(taken), 300);
+    crate::lang::tr!(
+        lang,
+        "（我撤回了上一条消息，不要再按它做：「{taken}」。以下面这条为准。）\n\n",
+        "(I took back my previous message; do not act on it any more: \"{taken}\". Go by this one instead.)\n\n"
+    )
 }
 
 fn notes_text(notes: &[Msg], lang: crate::lang::Lang) -> String {

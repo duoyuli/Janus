@@ -80,6 +80,12 @@ pub enum RunAction {
         #[serde(flatten)]
         to: SessionTarget,
     },
+    /// Take back the person's newest message to a session (`id`), to edit and send again.
+    Retract {
+        id: String,
+        #[serde(flatten)]
+        to: SessionTarget,
+    },
     Interrupt(SessionTarget),
     Takeover(SessionTarget),
     Release(SessionTarget),
@@ -105,6 +111,13 @@ pub struct SessionTarget {
     pub agent: String,
     #[serde(default)]
     pub task: String,
+}
+
+impl SessionTarget {
+    /// The conversation it names in the run's view: a task's, or else an agent's.
+    pub fn conversation(&self) -> (Option<&str>, Option<&str>) {
+        if self.task.is_empty() { (None, Some(self.agent.as_str())) } else { (Some(self.task.as_str()), None) }
+    }
 }
 
 wire_enum! {
@@ -147,6 +160,7 @@ impl RunAction {
             RunAction::Message { .. } => "message",
             RunAction::Goal { .. } => "goal",
             RunAction::Control { .. } => "control",
+            RunAction::Retract { .. } => "retract",
             RunAction::Interrupt(_) => "interrupt",
             RunAction::Takeover(_) => "takeover",
             RunAction::Release(_) => "release",
@@ -268,6 +282,9 @@ impl App {
                     _ => {
                         run_ops::gate(&facts)?;
                         match action {
+                            // Nothing has to run to take a message back: on record, it never
+                            // reaches the agent, or its next message says to go by the new one.
+                            RunAction::Retract { id, to } => return Ok(self.retract_stored(run_id, id, to).await?),
                             // Talking to an agent brings an interrupted run back first, and so does
                             // answering a Loop's question: they outlive its session.
                             RunAction::Message { .. } | RunAction::Goal { .. } => self.resume_run(run_id).await?,
@@ -291,8 +308,7 @@ impl App {
         // chosen, or finds the message among the notes it takes when it starts.
         let left = {
             let mut st = run.st.lock().unwrap();
-            let key = if task.is_empty() { st.live_agent.get(agent).cloned() } else { Some(SessionKey::task(task)) };
-            match (key.and_then(|k| st.live.get(&k).cloned()), cmd) {
+            match (st.session_for(agent, task), cmd) {
                 (Some(tx), cmd) => {
                     tx.send(cmd).map_err(|_| anyhow!("这个会话已经结束"))?;
                     None
@@ -367,7 +383,13 @@ impl App {
                 let text = crate::attachments::with_lines(text, &images);
                 // Shown the moment it is sent; its session routes it once it can.
                 let recipient = if to.agent.is_empty() { self.assignee(run, &to.task) } else { to.agent.clone() };
-                let m = self.post_message(run, "user", &recipient, &to.task, &text, &images);
+                // After taking back a message the agent read, this one says to go by it instead; a
+                // slash command runs on its own, as typed.
+                let taken = if crate::text::is_command(&text) { None } else { self.read_and_taken_back(&run.id, to)? };
+                let m = match &taken {
+                    Some((id, said)) => self.post_retold(run, &recipient, &to.task, &text, &images, (id, said)),
+                    None => self.post_message(run, "user", &recipient, &to.task, &text, &images),
+                };
                 self.send_steer(run, &to.agent, &to.task, Steer::Message(m))
             }
             // The lead's own command for a goal, in a message to it: it stops the lead's running
@@ -394,6 +416,7 @@ impl App {
                     SessionControl { id: id.to_string(), value: value.clone(), via: via.unwrap_or(ControlVia::Config) };
                 self.send_steer(run, &to.agent, &to.task, Steer::Control(control))
             }
+            RunAction::Retract { id, to } => self.retract(run, id, to),
             RunAction::Interrupt(to) => self.send_steer(run, &to.agent, &to.task, Steer::Interrupt),
             RunAction::Takeover(to) => self.send_steer(run, &to.agent, &to.task, Steer::TakeOver),
             RunAction::Release(to) => self.send_steer(run, &to.agent, &to.task, Steer::Release),
@@ -862,8 +885,16 @@ impl App {
             }
         }
         // Messages that were sent, queued or left for an agent but never reached it survive the
-        // restart: every message not delivered and not joined into a turn (steer / prompt).
+        // restart: every message not delivered, not joined into a turn (steer / prompt) and not
+        // taken back. One sent after taking back a message the agent read says so again.
         {
+            let taken = taken_back(&events);
+            let said = |id: &str| {
+                events.iter().find_map(|e| {
+                    let d = e.data.as_ref()?;
+                    (e.kind() == EventKind::UserMessage && d["id"] == id).then(|| text_of(d))
+                })
+            };
             let mut st = run.st.lock().unwrap();
             for (i, e) in events.iter().enumerate() {
                 let Some(agent) = e.to.as_deref() else {
@@ -874,8 +905,11 @@ impl App {
                     continue;
                 }
                 let Some(id) = d["id"].as_str() else { continue };
-                if !reached_agent(id, &events[i + 1..]) {
-                    let text = d["text"].as_str().unwrap_or_default().to_string();
+                if !reached_agent(id, &events[i + 1..]) && !taken.contains(id) {
+                    let text = match d["replaces"].as_str().and_then(said) {
+                        Some(before) => format!("{}{}", super::messages::after_retract(&before, run.lang), text_of(&d)),
+                        None => text_of(&d),
+                    };
                     let msg = Msg { id: id.to_string(), text };
                     st.notes
                         .entry(agent.to_string())
@@ -1114,6 +1148,19 @@ impl From<run_ops::Why> for Refused {
 /// A goal run that left the queue but never got its snapshot (`config.team`).
 fn never_started(row: &RunRow) -> bool {
     row.kind.delivers() && row.config["team"].is_null()
+}
+
+/// The ids of the messages the person took back (`message.retracted`).
+pub(super) fn taken_back(events: &[Event]) -> HashSet<&str> {
+    events
+        .iter()
+        .filter(|e| e.kind() == EventKind::MessageRetracted)
+        .filter_map(|e| e.data.as_ref().and_then(|d| d["id"].as_str()))
+        .collect()
+}
+
+fn text_of(d: &Value) -> String {
+    d["text"].as_str().unwrap_or_default().to_string()
 }
 
 /// Whether the person's message `id` reached its agent according to the events after it: joined

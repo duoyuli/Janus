@@ -86,6 +86,7 @@ enum EventKind: String {
     case userMessage = "user.message"
     case messageRouted = "message.routed"
     case messageDelivered = "message.delivered"
+    case messageRetracted = "message.retracted"
     case sessionParked = "session.parked"
     case sessionInterrupted = "session.interrupted"
     case controlTaken = "control.taken"

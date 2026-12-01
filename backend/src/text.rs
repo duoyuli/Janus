@@ -104,6 +104,14 @@ pub fn date_time(ms: i64, now: i64, lang: Lang) -> String {
     }
 }
 
+/// A message that is a slash command (`/compact`, `/review main`): `/` and a name, not a path.
+pub fn is_command(text: &str) -> bool {
+    let Some(name) = text.trim_start().strip_prefix('/').and_then(|t| t.split_whitespace().next()) else {
+        return false;
+    };
+    name.chars().next().is_some_and(|c| c.is_ascii_alphabetic()) && !name.contains('/')
+}
+
 /// A name made for a file or an id: lowercase ASCII letters, digits and single `-`, at most `max`
 /// characters. None when nothing usable is left (a name in another script).
 pub fn slug(raw: &str, max: usize) -> Option<String> {
@@ -124,6 +132,17 @@ pub fn slug(raw: &str, max: usize) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_command_is_a_slash_and_a_name() {
+        assert!(is_command("/compact"));
+        assert!(is_command("  /review main"));
+        assert!(is_command("/mcp:fetch url"));
+        assert!(!is_command("/Users/me/notes.md is wrong"), "a path is words");
+        assert!(!is_command("/ 这里"));
+        assert!(!is_command("compact /now"));
+        assert!(!is_command("/1 不算"));
+    }
 
     #[test]
     fn cuts_are_counted_in_characters_and_marked() {

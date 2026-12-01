@@ -47,12 +47,13 @@ private func backendEnum(_ name: String) throws -> Set<String> {
     let lead = SessionTarget.agent("lead")
     let all: [RunAction] = [.answer(key: "", task: "", answer: "", note: ""), .served(["type": "approve"]),
                             .input(key: "", task: "", agent: "", action: "accept", content: [:]), .message(lead, text: "hi", images: []),
-                            .goal("只加除法"), .control(lead, id: "mode", value: "plan", via: "mode"), .interrupt(lead), .takeover(lead), .release(lead), .finish(lead),
+                            .retract(lead, id: "m1"), .goal("只加除法"), .control(lead, id: "mode", value: "plan", via: "mode"), .interrupt(lead), .takeover(lead), .release(lead), .finish(lead),
                             .pause, .resume, .start, .cancel, .accept, .resumeRun,
                             // Where the result goes: the body the server writes (`page.team.git`).
                             .served(["type": "mergeTarget", "branch": "janus/r1"])]
     #expect(Set(all.map(\.name)) == names)
     #expect(RunAction.message(.task("T1"), text: "hi", images: []).body == ["type": "message", "task": "T1", "agent": "", "text": "hi"])
     #expect(RunAction.goal("只加除法").body == ["type": "goal", "text": "只加除法"])
+    #expect(RunAction.retract(.task("T1"), id: "m1").body == ["type": "retract", "task": "T1", "agent": "", "id": "m1"])
     #expect(RunAction.release(lead).body == ["type": "release", "task": "", "agent": "lead"])
 }

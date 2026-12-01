@@ -11,6 +11,7 @@
 // @project-doc docs/architecture/20261031-frontend.md#event_derivation
 
 mod aside;
+pub use aside::{last_from_person, retractable};
 mod audit;
 mod board;
 mod card;
@@ -382,6 +383,18 @@ pub struct MsgView {
     pub routed_task: Option<String>,
     pub routed_seq: Option<i64>,
     pub delivered_seq: Option<i64>,
+    /// The person took it back (`message.retracted`), and whether the agent had read it by then.
+    pub retracted: Option<Retraction>,
+}
+
+wire_enum! {
+    /// When the person took a message back (`message.retracted`, `data.read`).
+    pub enum Retraction {
+        /// Before it reached the agent: it never will.
+        Unread = "unread",
+        /// The agent had it: the person's next message tells it to go by that one instead.
+        Read = "read",
+    }
 }
 
 impl MsgView {
@@ -812,6 +825,7 @@ impl RunState {
                         routed_task: None,
                         routed_seq: None,
                         delivered_seq: None,
+                        retracted: None,
                     });
                 } else if d["delivery"] == "prompt" {
                     self.prompted(e, d);
@@ -828,6 +842,11 @@ impl RunState {
                 }
                 if delivery == "prompt" {
                     self.prompted(e, d);
+                }
+            }
+            EventKind::MessageRetracted => {
+                if let Some(m) = self.msg_mut(&text(&d["id"])) {
+                    m.retracted = Some(if truthy(&d["read"]) { Retraction::Read } else { Retraction::Unread });
                 }
             }
             EventKind::MessageDelivered => {
@@ -1139,7 +1158,9 @@ impl RunState {
         if r.n <= 1 {
             return vec![];
         }
-        self.lead_asks.iter().filter(|(seq, _)| *seq > r.since && *seq < r.seq).cloned().collect()
+        // A message the person took back is not something this round answers.
+        let taken_back = |seq: i64| self.msgs.iter().any(|m| m.seq == seq && m.retracted.is_some());
+        self.lead_asks.iter().filter(|(seq, _)| *seq > r.since && *seq < r.seq && !taken_back(*seq)).cloned().collect()
     }
 }
 

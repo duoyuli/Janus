@@ -183,6 +183,19 @@ enum Conversation {
         let label: String
     }
 
+    /// The person's message Esc takes back into the composer: its words as written and the
+    /// stored paths of its images (`backend/src/run_view/aside.rs`, `Retract`).
+    struct Retract: Equatable {
+        let id: String
+        let text: String
+        let images: [String]
+
+        init?(_ j: JSON) {
+            guard !j.isNull else { return nil }
+            id = j["id"].str; text = j["text"].str; images = j["images"].strings
+        }
+    }
+
     /// What the composer offers for a draft (`GET /api/runs/{id}/suggest`).
     struct Suggestions: Equatable {
         struct Row: Equatable {

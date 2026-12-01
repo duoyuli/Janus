@@ -466,6 +466,9 @@ fn post(e: &Event, d: &Value, st: &RunState, handed: &mut HashMap<String, Vec<St
             p.kind = PostKind::Message;
             p.group = e.actor == "user";
             p.text = visible_text(&d["text"].as_str().map(str::to_owned).unwrap_or_else(|| e.text.clone()));
+            if st.msgs.iter().any(|m| d["id"] == m.id.as_str() && m.retracted.is_some()) {
+                p.lines = vec![l.pick("已撤回", "Taken back").into()];
+            }
         }
         EventKind::QuestionEscalated => {
             p.kind = PostKind::Ask;

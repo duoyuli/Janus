@@ -275,13 +275,24 @@ Run 快照中的工作区带着开始时的[共享资料](20261031-agents_and_ro
 用户通过 `POST /api/runs/{id}/actions` 操作 Run，参数见 [HTTP API](../interfaces/20261031-http_api.md#run_actions)：
 
 - **回答与审批**：`answer`、`approve`、`input`。
-- **介入会话**：`message`、`interrupt`、`takeover`、`release`、`finish`。会话正在运行时，消息通过 ACP 实时插入（支持 `_session/steering` 时，见[插话](../interfaces/20261031-acp_integration.md#steering)）或排队到这一轮结束；会话已结束时，消息保留到这个 Agent 下一次开始工作。每条消息发出时立即记录，之后再记录它的去向和送达时刻，见[消息的流转](../interfaces/20261031-events.md#message_flow)。
+- **介入会话**：`message`、`retract`、`interrupt`、`takeover`、`release`、`finish`。`retract` 撤回用户在这个会话里最近发的一条消息，见[撤回消息](#retract)。会话正在运行时，消息通过 ACP 实时插入（支持 `_session/steering` 时，见[插话](../interfaces/20261031-acp_integration.md#steering)）或排队到这一轮结束；会话已结束时，消息保留到这个 Agent 下一次开始工作。每条消息发出时立即记录，之后再记录它的去向和送达时刻，见[消息的流转](../interfaces/20261031-events.md#message_flow)。
 - **控制 Run**：`pause`、`resume`、`cancel`（界面上叫「停止」）、`accept`、`resumeRun`。交付过一次之后 `cancel` 返回错误：结果已经在用户的分支或目录里，停止只会关掉负责人的对话、把 Run 记为已取消，撤不回结果；要停下负责人这一轮用 `interrupt`，不想要这个结果就让负责人回退（新的一轮）。
 - **删除 Run**：应用里删除一个已结束的 Run（`DELETE /api/runs/{id}`，见 [HTTP API](../interfaces/20261031-http_api.md#run_delete)）。删除会移除它的事件、派生索引，以及 `~/.janus` 下的产物、日志、附件和成员资源包，不可恢复；工作目录中的文件不动。`planning`、`running` 的 Run 不能删除，要先停止；排队中的 Run 可以删除，先离开队列（记 `run.cancelled`），不会在删除期间开始。删除不是取消，也不影响其他 Run。
 
 取消 Run（`run.cancelled`）和取消任务（`task.skipped_by_decision`）在用量账本里的范围不同：前者把取消时刻仍在跑的所有尝试记「已取消」，备注「任务被取消」；后者只影响那个任务的尝试，备注「负责人取消了这个子任务」，同一个 Run 里其他任务的尝试保持「未完成」。两者都不改动取消前已经结束的尝试（失败、验证没通过、过期保持原状态），已经上报的用量照常计入。Janus 不为这两类取消写尝试级事件，杀连接后可能还有一条失败事件，也不算真的失败。见[用量口径](../interfaces/20261031-events.md#usage_accounting)。
 
 任务的重试、接受和取消由负责人通过看板处理，用户不直接操作任务；用户可以给负责人发消息提出要求。
+
+<a id="retract"></a>
+## 撤回消息
+
+用户可以撤回自己在一个会话里最近发的一条消息，改好再发（`retract` 操作，`App::retract`，`backend/src/orchestrator/messages.rs`）。对话、负责人和协作者的会话、值班的会话都可以，只要这个会话的输入框还能发消息。
+
+- **哪一条**：用户在这个会话里最新的一条消息（`aside::retractable`）：之后没有再发过、还没撤回过、不是斜杠命令（命令单独作为一轮发出，新目标还会打断这一轮）。视图的 `retract` 给出它，操作按同一条规则检查，不是这一条时返回 400。
+- **还没送到**：排在这一轮之后的（`queued`）从队列里拿掉，正在进行的这一轮不受影响；留给下次会话的（`next`）从留言里拿掉。Agent 不会收到它，服务重启后也不恢复为留言。
+- **已经送到**：作为新一轮发出、插进这一轮或已经送达的消息，Agent 已经读到。会话正在进行一轮时先停下这一轮，和「停止这一轮」「打断并接管」相同：对话等下一条消息，目标 Run 和子任务的会话转为人工接管；一轮已经结束的只记录。用户在这个会话里发的下一条消息前面，Janus 加一句「我撤回了上一条消息，不要再按它做：「…」。以下面这条为准。」（按 Run 的语言，`after_retract`），会话里显示的仍是用户写的原话；`user.message` 的 `data.replaces` 记着它接替的是哪一条，服务重启后它作为留言恢复时同样带上这句。下一条是斜杠命令时不加。撤回之后、下一条消息之前，Agent 因为别的原因开始新的一轮（看板推送、值班开工）时，它还不知道这条被撤回了。
+- **记录与显示**：写 `message.retracted`（`data.read`、`data.stopped`，见[事件参考](../interfaces/20261031-events.md#message_flow)）。会话里这条消息标「已撤回」，不再出现在待发送的消息里；它不算交付审阅里这一轮的要求，不进看板的决定记录，团队动态里给协作者的话标「已撤回」；新会话带上的最近对话（`recent_exchanges`）不含它。撤回的是对话的第一条消息时，对话的标题清空，下一条消息成为新的标题。
+- **会话不在服务里**：对话的会话闲置后关掉、服务重启后已交付的 Run 等，撤回只写记录，不重新打开会话（`retract_stored`）。
 
 <a id="recovery"></a>
 ## 中断与恢复
@@ -297,7 +308,7 @@ Run 快照中的工作区带着开始时的[共享资料](20261031-agents_and_ro
 自动继续、用户「从中断处继续」（`resumeRun`），或直接给某个 Agent 发消息时，`resume_run_by` 从 `runs.config` 重建团队，从事件日志重建任务；在 worktree 中的 Run，worktree 不在了就先重建。恢复、验收历史交付（`accept_archived`）和删除一个不在运行的 Run 先拿 `App.revival`，一次只做一件：两条消息同时发给已中断或已交付的 Run 时，第二条等第一条把 Run 恢复好，再发进同一个 Run，不会各自恢复出一个负责人会话；恢复期间到达的验收按运行中的 Run 处理：
 
 - 从所有 `orchestration.accepted` 事件重建看板任务（含 `owns`、`verifies`、`continues`）。编排事件的 `plannedSeq` 保存任务加入看板时的事件序号，恢复后沿用同一序号判断依赖的验证结论。旧事件缺少该字段时采用接纳前的序号，若已有明确的验证阻塞记录则保留该阻塞。Token 参考值只用于显示。已成功的任务从它的 `task.succeeded` 读回完整结果（摘要、`handoff`、验证判定 `verdict`、证据、风险、`traceGaps`、`checks` 及每条的证据方法，负责人用 `amend` 接受的还有接受理由），证据方法计数和提醒随之重建，所以重启后看板、`board` 的任务详情和交付给出的证据汇总不变；没有完成的任务读回最后一次 `result.submitted`。失败和阻塞的任务保持原状态，被连带取消的任务记住是因哪个上游取消的，未完成的任务重新开始（负责人重试时选的会话和 `from`、复审的对象都从最后一条 `task.reopened` 重建，复审对象被加回验证的依赖）；重启前仍在进行的尝试，Agent 支持 `session/load` 时重新打开原会话。协作者和负责人的文件改动痕迹（`Actor::Task` 与 `Actor::Lead`）及已报告的冲突一并从事件日志恢复。
-- 排队但还没送达的消息保留下来。
+- 排队但还没送达的消息保留下来，用户撤回的除外。
 - 负责人接着推进目标（`lead_goal`，看板的状况在调度重新开始任务之前取下，`board_on_resume`）。Agent 支持 `loadSession` 时用 `session/load` 加载负责人原来的会话，用的是它打开时的那份系统层（`recorded_system`，和交付后的对话相同，见[恢复会话时的系统层](../interfaces/20261031-acp_integration.md#reload_system_layer)），不再发 `/goal`：目标随会话保留（Claude Code 从会话记录中恢复），Janus 按目标进行中跟随会话。第一条提示（`session.prompt`，`channel: "resume"`）告诉它编排器重启过、之前的上下文都在、不要重做已完成的部分，列出重启时看板上每个子任务的状况，附上这期间留给它的消息。加载失败或不支持时新建会话，重新发 `/goal`，负责人说明中写明这是新会话、之前做过和读过的都不在了，列出同样的看板状况和最近与用户的对话（`recent_exchanges`）。
 - 看板状况逐个子任务写：已完成的写摘要（独立验证带判定）；未完成的写负责人 `retry` 发回的会话选择、依据哪个验证和 `note`，或在复审谁，重启时是否正在执行（接回自己的会话继续，不能加载时新开），以及更早一次尝试的结果（标明是更早的，不是现在的状态）；还没结束的子任务附上负责人最后一次对它说的话。
 

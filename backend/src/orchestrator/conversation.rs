@@ -3,7 +3,7 @@
 //! person's messages turn by turn and closes when the run leaves memory.
 // @project-doc docs/domains/20261120-chats.md#chat_session
 
-use super::actions::reached_agent;
+use super::actions::{reached_agent, taken_back};
 use super::chat::chat_brief;
 use super::*;
 use crate::lang::{Lang, tr};
@@ -407,6 +407,7 @@ impl App {
                         return Ok(Some(m.text));
                     }
                     Some(Steer::Control(c)) => self.apply_control(run, conn, sid, c, ctx).await,
+                    Some(Steer::Retract(id)) => self.retract_between_turns(run, ctl, ctx, &id),
                     Some(Steer::Finish) => return Ok(None),
                     Some(Steer::Park) if self.parkable(run) => {
                         self.park(run, parking::Parked::Full);
@@ -534,9 +535,14 @@ pub(super) fn recent_exchanges(events: &[Event], speakers: Speakers, lang: Lang)
     };
     let user = lang.pick("用户：", "User: ");
     // A message still waiting for the agent is not history: it is the prompt the new session gets.
+    // One the person took back is not either: they wanted it gone.
+    let taken = taken_back(events);
     let waiting = |i: usize, e: &Event| {
         e.kind() == EventKind::UserMessage
-            && e.data.as_ref().and_then(|d| d["id"].as_str()).is_some_and(|id| !reached_agent(id, &events[i + 1..]))
+            && e.data
+                .as_ref()
+                .and_then(|d| d["id"].as_str())
+                .is_some_and(|id| taken.contains(id) || !reached_agent(id, &events[i + 1..]))
     };
     let mut recent: Vec<String> = events
         .iter()

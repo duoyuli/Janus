@@ -326,6 +326,9 @@ pub enum Steer {
     /// The person's new goal for the lead (`/goal …`): it stops the running turn and is the next
     /// prompt, alone, so the agent takes it as its own `/goal` (`Control::goal`).
     Goal(Msg),
+    /// The person takes back their message with this id: still queued, it leaves the queue; the
+    /// agent already has it, the running turn stops (`App::retract`).
+    Retract(String),
 }
 
 /// A control the person switches in an open session: its id, the new value, and how the agent
@@ -802,6 +805,12 @@ struct RunState {
 }
 
 impl RunState {
+    /// The control channel of the session a message to `agent` (or to `task`) goes to now.
+    fn session_for(&self, agent: &str, task: &str) -> Option<mpsc::UnboundedSender<Steer>> {
+        let key = if task.is_empty() { self.live_agent.get(agent).cloned() } else { Some(SessionKey::task(task)) };
+        key.and_then(|k| self.live.get(&k).cloned())
+    }
+
     /// Cancelling is the run's status, not a flag of its own: nothing leaves `Cancelled`.
     fn cancelled(&self) -> bool {
         self.status == RunStatus::Cancelled

@@ -4,7 +4,7 @@
 //! conversation that any message reopens.
 // @project-doc docs/architecture/20261031-frontend.md#session_view
 
-use super::aside::{self, Command, Control, Pending, SectionNote, Step, Usage};
+use super::aside::{self, Command, Control, Pending, Retract, SectionNote, Step, Usage};
 use super::card::Tone;
 use super::turns::{self, Row};
 use super::{RunState, SessionTurn, text};
@@ -176,6 +176,9 @@ pub struct SessionView {
     /// Messages on their way to it, and the keys of its requests waiting on the person.
     pub pending: Vec<Pending>,
     pub requests: Vec<String>,
+    /// The person's message Esc in the composer takes back (`aside::retractable`), while the
+    /// composer takes a message; `None` when there is none.
+    pub retract: Option<Retract>,
     /// The conversation in turns (`turns`).
     pub rows: Vec<Row>,
 }
@@ -247,6 +250,7 @@ pub(super) fn sessions(st: &RunState, live: bool, replaying: bool, drawn: &Drawn
         let options = turns::Options { detail: drawn.detail, busy, cwd: &st.run.cwd, lang: l, counts: drawn.counts };
         let notes = evs.iter().filter_map(|e| aside::section_note(e, l).map(|n| (e.seq, n))).collect();
         let mode = mode(&f, composer, live, st.run.kind, drawn.name, l);
+        let retract = if mode.enabled { aside::retractable(st, task, agent).map(Retract::of) } else { None };
         out.insert(
             key,
             SessionView {
@@ -266,6 +270,7 @@ pub(super) fn sessions(st: &RunState, live: bool, replaying: bool, drawn: &Drawn
                 mode,
                 pending: aside::pending(st, task, agent, l),
                 requests: aside::requests(&evs, st),
+                retract,
                 rows: turns::rows(&shown, &options),
                 events,
             },

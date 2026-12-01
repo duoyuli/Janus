@@ -7,7 +7,7 @@
 
 use super::card::{Pill, Tone};
 use super::words::Words;
-use super::{RunState, goal_title, image_paths, list, short, text, texts, truthy, visible_text};
+use super::{MsgView, RunState, goal_title, image_paths, list, short, text, texts, truthy, visible_text};
 use crate::db::Event;
 use crate::events::EventKind;
 use crate::lang::{Lang, tr};
@@ -557,15 +557,11 @@ fn line(c: &Ctx<'_>, e: &Event, woke: Option<i64>) -> Option<Line> {
                         "Steered into this turn · read after the current step",
                     )
                 };
-                bubble(&m.text, m.images.clone(), format!("{who} · {state}"), true)
+                bubble(&m.text, m.images.clone(), taken_back(m, l).unwrap_or(format!("{who} · {state}")), true)
             } else {
                 let by = if lead { l.pick("负责人 · ", "Lead · ") } else { "" };
-                bubble(
-                    &m.text,
-                    m.images.clone(),
-                    format!("{by}{}", l.pick("作为新一轮发送", "Sent as a new turn")),
-                    false,
-                )
+                let via = format!("{by}{}", l.pick("作为新一轮发送", "Sent as a new turn"));
+                bubble(&m.text, m.images.clone(), taken_back(m, l).unwrap_or(via), false)
             };
             Some(Line::Bubbles { items: vec![item] })
         }
@@ -583,10 +579,27 @@ fn line(c: &Ctx<'_>, e: &Event, woke: Option<i64>) -> Option<Line> {
                         }
                         _ => l.pick("排队 · 这一轮结束后发送", "Queued · Sends after this turn"),
                     };
-                    bubble(&m.text, m.images.clone(), format!("{by}{how}"), false)
+                    bubble(&m.text, m.images.clone(), taken_back(m, l).unwrap_or(format!("{by}{how}")), false)
                 })
                 .collect();
             Some(Line::Bubbles { items })
+        }
+        EventKind::MessageRetracted => {
+            let who = w.name(e.to.as_deref().unwrap_or_default());
+            let said = match (truthy(&d["read"]), truthy(&d["stopped"])) {
+                (false, _) => tr!(l, "撤回了还没送到 {who} 的消息", "Took back a message before it reached {who}"),
+                (true, true) => tr!(
+                    l,
+                    "撤回了 {who} 已读到的消息，停下这一轮；下一条消息会告诉它以新的为准",
+                    "Took back a message {who} had read and stopped this turn; the next message tells it to go by the new one"
+                ),
+                (true, false) => tr!(
+                    l,
+                    "撤回了 {who} 已读到的消息；下一条消息会告诉它以新的为准",
+                    "Took back a message {who} had read; the next message tells it to go by the new one"
+                ),
+            };
+            note(format!("↶ {said}"), Some(Tone::Gray))
         }
         EventKind::MessageDelivered => {
             let (icon, tone) = mark(kind);
@@ -708,6 +721,11 @@ fn line(c: &Ctx<'_>, e: &Event, woke: Option<i64>) -> Option<Line> {
             note(tr!(l, "{icon} {who}：{said}", "{icon} {who}: {said}"), tone)
         }
     }
+}
+
+/// What a bubble says under a message the person took back, in place of how it went in.
+fn taken_back(m: &MsgView, l: Lang) -> Option<String> {
+    m.retracted.map(|_| l.pick("已撤回", "Taken back").to_string())
 }
 
 fn bubble(t: &str, images: Vec<String>, via: String, insert: bool) -> Bubble {

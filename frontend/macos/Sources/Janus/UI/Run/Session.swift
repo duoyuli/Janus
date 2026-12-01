@@ -50,6 +50,8 @@ struct SessionInfo {
     var pending: [Conversation.Pending]
     /// Keys of its approvals and forms waiting on the person, oldest first.
     var requests: [String]
+    /// The person's newest message here that Esc in an empty composer takes back.
+    var retract: Conversation.Retract?
 
     /// `evs`: the session's own events, picked out once for all sessions (`RunState.infos`).
     init(_ j: JSON, evs: [Event]) {
@@ -69,6 +71,7 @@ struct SessionInfo {
         notes = Dictionary(j["notes"].object.compactMap { k, v in Int(k).map { ($0, Conversation.Note(note: v["note"].str, git: v["git"].string)) } }, uniquingKeysWith: { a, _ in a })
         pending = j["pending"].array.map { Conversation.Pending(id: $0["id"].str, text: $0["text"].str, delivery: MessageDelivery($0["delivery"].str) ?? .pending, label: $0["label"].str) }
         requests = j["requests"].strings
+        retract = Conversation.Retract(j["retract"])
         mode = Conversation.Mode(j["mode"])
     }
 }
@@ -220,7 +223,8 @@ struct ComposerArea: View {
     var body: some View {
         let live = run.canAct
         let m = info.mode
-        let placeholder = m.keys ? L.text("\(m.placeholder) · ⌘V 贴截图 · \(sendKey.symbol) 发送") : m.placeholder
+        let typed = m.keys ? L.text("\(m.placeholder) · ⌘V 贴截图 · \(sendKey.symbol) 发送") : m.placeholder
+        let placeholder = canTakeBack ? L.text("\(typed) · Esc 撤回上一条") : typed
         VStack(alignment: .trailing, spacing: 8) {
             // What the agent waits on sits right above where the person answers, as in Lody;
             // the conversation keeps one line where it was asked.
@@ -239,7 +243,7 @@ struct ComposerArea: View {
             let draft = Binding(get: { run.sessionDrafts[to] ?? "" }, set: { run.sessionDrafts[to] = $0 })
             if m.enabled { Suggestions(run: run, target: to, draft: draft, picker: picker) }
             Composer(text: draft, images: Binding(get: { run.sessionImages[to] ?? [] }, set: { run.sessionImages[to] = $0 }), placeholder: placeholder, disabled: !m.enabled, minHeight: 44, focus: to == .agent("lead") ? run.leadFocus : 0,
-                     onNavigate: { picker.handle($0, draft: draft) }, ghost: run.suggestions[to].flatMap { $0.draft == draft.wrappedValue ? $0.ghost : nil }) { send(.message) }
+                     onNavigate: { picker.handle($0, draft: draft) || ($0 == .dismiss && takeBack()) }, ghost: run.suggestions[to].flatMap { $0.draft == draft.wrappedValue ? $0.ghost : nil }) { send(.message) }
             // One row while it fits; narrower, the session's settings wrap and the buttons get
             // their own row, so nothing pushes the conversation wider than its place.
             ViewThatFits(in: .horizontal) {
@@ -290,6 +294,29 @@ struct ComposerArea: View {
 
     private var draft: String { (run.sessionDrafts[target] ?? "").trimmingCharacters(in: .whitespacesAndNewlines) }
     private var images: [PastedImage] { run.sessionImages[target] ?? [] }
+
+    /// Esc in the empty composer takes back the newest message the server offers.
+    private var canTakeBack: Bool { info.retract != nil && info.mode.enabled && draft.isEmpty && images.isEmpty }
+
+    /// Take back the newest message: once the server has it, its words and images come back into
+    /// the composer to edit; anything typed meanwhile stays after them. False when there is
+    /// nothing to take back, so Esc does what it did.
+    private func takeBack() -> Bool {
+        guard canTakeBack, let r = info.retract else { return false }
+        let key = target
+        Task {
+            guard await run.act(.retract(key, id: r.id)) else { return }
+            var pics: [PastedImage] = []
+            for path in r.images {
+                let data = try? await run.api.data("/api/runs/\(run.id)/image?path=\(API.q(path))")
+                if let p = Attach.prepare(data, name: (path as NSString).lastPathComponent) { pics.append(p) }
+            }
+            let typed = run.sessionDrafts[key] ?? ""
+            run.sessionDrafts[key] = typed.isEmpty ? r.text : r.text + "\n" + typed
+            run.sessionImages[key] = Array((pics + (run.sessionImages[key] ?? [])).prefix(Attach.maxImages))
+        }
+        return true
+    }
 
     private func send(_ verb: Conversation.Mode.Act) {
         switch verb {

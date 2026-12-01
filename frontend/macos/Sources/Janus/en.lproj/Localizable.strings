@@ -655,6 +655,7 @@
 "结论" = "Findings";
 "结论没有得到确认" = "The findings were not confirmed";
 "%@ · ⌘V 贴截图 · %@ 发送" = "%1$@ · ⌘V to paste a screenshot · %2$@ to send";
+"%@ · Esc 撤回上一条" = "%@ · Esc to take back your last message";
 "继续" = "Continue";
 "继续提示" = "Resume Prompt";
 "继续调度子任务（⇧⌘P）" = "Resume scheduling subtasks (⇧⌘P)";

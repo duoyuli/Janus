@@ -326,10 +326,12 @@ final class AppStore {
     }
 
     /// Whether an event changes what the lists show: a run they do not have yet, or a chat's first
-    /// message (its title). Status changes come as their own notices.
+    /// message (its title), which goes again when the person takes it back. Status changes come as
+    /// their own notices.
     static func listChanges(_ type: EventKind, run: String, store: AppStore) -> Bool {
         if type == .runCreated { return true }
         if type == .userMessage, let chat = store.chats.first(where: { $0["id"].str == run }) { return chat["goal"].str.isEmpty }
+        if type == .messageRetracted, let chat = store.chats.first(where: { $0["id"].str == run }) { return !chat["goal"].str.isEmpty }
         return !store.attention.contains { $0["id"].str == run } && !store.chats.contains { $0["id"].str == run } && !store.runs.contains { $0["id"].str == run }
             && !store.loops.contains { $0["run"].str == run }
     }

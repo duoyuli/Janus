@@ -1,6 +1,7 @@
 //! One attempt of a task: its session, its result check, the changes it made and its artifacts.
 
 use super::hand_in::Handed;
+use super::messages::Taken;
 use super::*;
 use crate::lang::{Lang, tr};
 
@@ -681,42 +682,53 @@ impl App {
                 }
                 // The question card and the session both reach the same agent; whichever you use first wins.
                 let _held = run.held(&owner.session, n);
-                tokio::select! {
-                    answer = self.wait_for(run, &key, owner.clone(), Ask::Question) => {
-                        let (answer, note) = match answer? {
-                            Decision::Answer { answer, note } => (answer, note),
-                            other => bail!("提问收到的不是回答：{other:?}"),
-                        };
-                        let note = if note.is_empty() { String::new() } else {
-                            tr!(lang, "\n补充说明：{note}", "\nNote: {note}")
-                        };
-                        next = Some(tr!(
-                            lang,
-                            "你的问题已得到回答：{answer}{note}\n请据此继续完成子任务。",
-                            "Your question has been answered: {answer}{note}\nGo on with the subtask accordingly."
-                        ));
-                    }
-                    cmd = ctl.rx.recv() => {
-                        run.st.lock().unwrap().pending.remove(&key);
-                        let reply = match cmd {
-                            None => return Err(Cancelled.into()),
-                            Some(Steer::Message(m) | Steer::Redirect(m)) => {
-                                self.route_message(run, &agent, id, n, &m.id, Delivery::Prompt);
-                                next = Some(m.text.clone());
-                                m.text
+                let answer = self.wait_for(run, &key, owner.clone(), Ask::Question);
+                tokio::pin!(answer);
+                loop {
+                    tokio::select! {
+                        answer = &mut answer => {
+                            let (answer, note) = match answer? {
+                                Decision::Answer { answer, note } => (answer, note),
+                                other => bail!("提问收到的不是回答：{other:?}"),
+                            };
+                            let note = if note.is_empty() { String::new() } else {
+                                tr!(lang, "\n补充说明：{note}", "\nNote: {note}")
+                            };
+                            next = Some(tr!(
+                                lang,
+                                "你的问题已得到回答：{answer}{note}\n请据此继续完成子任务。",
+                                "Your question has been answered: {answer}{note}\nGo on with the subtask accordingly."
+                            ));
+                            break;
+                        }
+                        cmd = ctl.rx.recv() => {
+                            // Taking back a message the agent already read leaves the question open.
+                            if let Some(Steer::Retract(m)) = &cmd {
+                                self.retract_between_turns(run, &mut ctl, &ctx, m);
+                                continue;
                             }
-                            Some(Steer::Finish) => {
-                                ctl.set_hold(run, Hold::Finish);
-                                self.record_finish(run, &ctx);
-                                "（直接以当前结果完成）".into()
-                            }
-                            Some(_) => {
-                                ctl.set_hold(run, Hold::Person);
-                                self.emit(run, ev(EventKind::ControlTaken, "user", format!("接管 {} 的会话", run.member(&agent).map(|m| m.name.as_str()).unwrap_or(&agent))).task(id).attempt(n).to(&agent));
-                                "（转为人工接管，在会话中继续）".into()
-                            }
-                        };
-                        self.emit(run, ev(EventKind::QuestionAnswered, "user", format!("在会话中回答：{}", clip(&reply, 40))).task(id).to(&agent).data(json!({ "key": key, "answer": reply, "via": "session" })));
+                            run.st.lock().unwrap().pending.remove(&key);
+                            let reply = match cmd {
+                                None => return Err(Cancelled.into()),
+                                Some(Steer::Message(m) | Steer::Redirect(m)) => {
+                                    self.route_message(run, &agent, id, n, &m.id, Delivery::Prompt);
+                                    next = Some(m.text.clone());
+                                    m.text
+                                }
+                                Some(Steer::Finish) => {
+                                    ctl.set_hold(run, Hold::Finish);
+                                    self.record_finish(run, &ctx);
+                                    "（直接以当前结果完成）".into()
+                                }
+                                Some(_) => {
+                                    ctl.set_hold(run, Hold::Person);
+                                    self.emit(run, ev(EventKind::ControlTaken, "user", format!("接管 {} 的会话", run.member(&agent).map(|m| m.name.as_str()).unwrap_or(&agent))).task(id).attempt(n).to(&agent));
+                                    "（转为人工接管，在会话中继续）".into()
+                                }
+                            };
+                            self.emit(run, ev(EventKind::QuestionAnswered, "user", format!("在会话中回答：{}", clip(&reply, 40))).task(id).to(&agent).data(json!({ "key": key, "answer": reply, "via": "session" })));
+                            break;
+                        }
                     }
                 }
             };
@@ -865,14 +877,24 @@ impl App {
     pub(super) fn check_aborted(&self, run: &Run, id: &str, ctl: &mut Control) -> Result<()> {
         // The lead's replies are about this task; the person's messages are for the agent.
         let mut late = vec![];
+        // Taken back: one that came late never goes anywhere; the agent read the others.
+        let mut taken: Vec<(String, bool)> = vec![];
         while let Ok(cmd) = ctl.rx.try_recv() {
             match cmd {
                 Steer::Redirect(m) => late.push(Note::new(m, id)),
                 Steer::Message(m) => late.push(Note::new(m, "")),
+                Steer::Retract(m) => {
+                    let before = late.len();
+                    late.retain(|n| n.msg.id != m);
+                    taken.push((m, late.len() == before));
+                }
                 _ => {}
             }
         }
         if let Some(agent) = run.st.lock().unwrap().tasks.iter().find(|t| t.def.id == id).map(|t| t.agent.clone()) {
+            for (m, read) in &taken {
+                self.retracted(run, &agent, id, 0, Taken { id: m, read: *read, stopped: false });
+            }
             for n in &late {
                 self.route_message(run, &agent, id, 0, &n.msg.id, Delivery::Next);
             }
