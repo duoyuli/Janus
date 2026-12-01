@@ -31,8 +31,10 @@ enum EventKind: String {
     case loopResumed = "loop.resumed"
     // Team memory
     case memorySaved = "memory.saved"
+    case memoryRecalled = "memory.recalled"
     case memoryForgotten = "memory.forgotten"
     case memoryConsolidated = "memory.consolidated"
+    case memoryUndone = "memory.undone"
     // The lead and its goal
     case goalStatus = "goal.status"
     case leadFailed = "lead.failed"

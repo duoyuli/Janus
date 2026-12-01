@@ -49,6 +49,41 @@ extension AppStore {
         }
     }
 
+    /// The versions of a note, newest first (`GET /api/memories/{id}/history`): as it is now, and
+    /// each earlier one with what ended it.
+    func memoryHistory(_ id: String) async -> JSON? {
+        try? await api.get("/api/memories/\(API.q(id))/history?lang=\(L.serverLanguage)")
+    }
+
+    /// Put version `seq` of a note back, or with none bring back a note a consolidation took out.
+    func restoreMemory(_ id: String, workspace: String, seq: Int? = nil) async -> Bool {
+        do {
+            _ = try await api.post("/api/memories/\(API.q(id))/restore", seq.map { ["seq": JSON($0)] } ?? [:])
+            await loadMemories(workspace)
+            return true
+        } catch {
+            show(L.text("恢复笔记失败：\(error.localizedDescription)"))
+            return false
+        }
+    }
+
+    /// What consolidation `run` changed, note by note, and whether it can be undone
+    /// (`GET /api/memories/consolidations/{run}`); read when its page shows, and again when the team
+    /// memory changes.
+    func loadDreamChanges(_ run: String) async {
+        if let r = try? await api.get("/api/memories/consolidations/\(API.q(run))?lang=\(L.serverLanguage)"), dreamChanges[run] != r { dreamChanges[run] = r }
+    }
+
+    /// Undo consolidation `run`: the notes it changed that nobody changed since go back.
+    func undoConsolidation(_ run: String) async {
+        guard confirm(L.text("撤销这次整理？"), L.text("它改写的笔记回到整理之前，删掉的恢复，新写的移到「整理删掉的」。之后又被改过的笔记不动。"), ok: L.text("撤销")) else { return }
+        do {
+            let r = try await api.post("/api/memories/consolidations/\(API.q(run))/undo", [:])
+            await loadDreamChanges(run)
+            show(r["text"].str)
+        } catch { show(error.localizedDescription) }
+    }
+
     /// Consolidate a workspace's notes now, and open the consolidation.
     func consolidate(_ workspace: String) async {
         do {
@@ -64,4 +99,20 @@ extension AppStore {
 enum MemoryText {
     /// Who wrote a note last and where (`source`), and when.
     static func source(_ m: JSON) -> String { "\(m["source"].str) · \(L.dateTime(m["updatedAt"].double ?? 0))" }
+
+    /// What the server says beside a note, one line each: where it first came from, how often it
+    /// was found, the files it rests on and how they are now, and whether its writer had read
+    /// outside content. Empty lines are left out.
+    static func facts(_ m: JSON) -> [String] {
+        ["origin", "usage", "refsLine", "externalLabel"].map { m[$0].str }.filter { !$0.isEmpty }
+    }
+
+    /// The color of a note's kind: a trap stands out, a request of the person's reads as theirs.
+    static func tone(_ m: JSON) -> Tone {
+        switch m["kind"].str {
+        case "pitfall": .amber
+        case "preference": .violet
+        default: .gray
+        }
+    }
 }

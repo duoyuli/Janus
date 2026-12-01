@@ -54,6 +54,9 @@ final class AppStore {
     /// Each workspace's team memory whose page has shown (`loadMemories`): its notes and its
     /// consolidation, read again when the global stream says it changed.
     var memories: [String: JSON] = [:]
+    /// What each consolidation whose page has shown changed, note by note (`loadDreamChanges`),
+    /// read again when the team memory changes.
+    var dreamChanges: [String: JSON] = [:]
     /// Every workspace goal runs were made in, as their snapshots name it (`GET /api/runs/workspaces`).
     var runWorkspaces: [JSON] = []
     /// Workspaces deleted since, whose runs stay (`deleted` as the server marks them): listed after
@@ -299,7 +302,9 @@ final class AppStore {
                             if let loop = c["loop"].string, !loop.isEmpty { await self.loadLoops() }
                         case .named("loop", _): await self.loadLoops()
                         // A workspace's team memory changed: read it again if its page has shown.
-                        case .named("memory", let c): if self.memories[c["workspace"].str] != nil { await self.loadMemories(c["workspace"].str) }
+                        case .named("memory", let c):
+                            if self.memories[c["workspace"].str] != nil { await self.loadMemories(c["workspace"].str) }
+                            for run in self.dreamChanges.keys { await self.loadDreamChanges(run) }
                         // The library moved on by itself (a skill an agent saved, a server prepared,
                         // the sources checked): read it again if it has shown.
                         case .named("library", _): if self.library != nil { await self.loadLibrary() }
@@ -344,6 +349,7 @@ final class AppStore {
         await loadSetup()
         await readAll()
         for ws in memories.keys { await loadMemories(ws) }
+        for run in dreamChanges.keys { await loadDreamChanges(run) }
     }
 
     private func readAll() async {

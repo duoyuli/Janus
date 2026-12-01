@@ -14,6 +14,7 @@ struct MemoryPanel: View {
     let ws: Workspace
     var leave: () -> Void = {}
     @Local private var all = false
+    @Local private var showTaken = false
     private static let shown = 5
 
     var body: some View {
@@ -27,10 +28,10 @@ struct MemoryPanel: View {
                     Text(verbatim: "\(notes.count)").font(.headline).foregroundStyle(.secondary).accessibilityLabel(L.text("\(notes.count) 条"))
                 }
                 HowItWorks(title: L.text("团队记忆"), lines: [
-                    L.text("Agent 写的：负责人、协作者和值班在任务里记下之后还用得上的事（怎么跑测试、踩过的坑、为什么这样做），每条记着谁在哪个任务里写的。"),
-                    L.text("不会塞进每个任务的说明里：Agent 只知道这里有多少条，需要时按关键词检索，拿到最相关的几条。它是笔记不是规则：用之前先核对，和共享资料冲突时以共享资料为准。"),
-                    L.text("攒够 5 个交付的任务、且距上次超过一天，负责人自动整理一次：合并重复的、改正过时的、删掉没用的；也可以点右上角现在整理。"),
-                    L.text("你可以改、删，或把一条加进共享资料，让它变成团队必须遵守的规则。"),
+                    L.text("Agent 写的：负责人、协作者和值班在任务里记下之后还用得上的事（怎么跑测试、踩过的坑、为什么这样做、你提过的要求），每条记着谁在哪个任务里写的、依据哪些文件；写之前读过网页等外部内容的会标出来。"),
+                    L.text("不会塞进每个任务的说明里：Agent 只知道这里有多少条，需要时按关键词检索，拿到最相关的几条，并看到依据的文件之后改没改过。每条记着被检索过几次。它是笔记不是规则：用之前先核对，和共享资料冲突时以共享资料为准。"),
+                    L.text("攒够 5 个交付的任务、且距上次超过一天，负责人自动整理一次：合并重复的、改正过时的、删掉没用的；也可以点右上角现在整理。整理改了什么可以逐条看、整次撤销，删掉的 30 天内可以恢复。"),
+                    L.text("你可以改、删、恢复更早的版本，或把一条加进共享资料，让它变成团队必须遵守的规则。"),
                 ])
                 Spacer()
                 if let running = c["running"].string {
@@ -49,24 +50,33 @@ struct MemoryPanel: View {
                         ForEach(rows, id: \.self) { m in
                             Button { leave(); store.editingMemory = m } label: {
                                 HStack(spacing: 6) {
-                                    Pill(m["kindLabel"].str, m["kind"].str == "pitfall" ? .amber : .gray)
+                                    Pill(m["kindLabel"].str, MemoryText.tone(m))
                                     Text(m["title"].str).font(.callout).lineLimit(1).truncationMode(.tail)
                                     Spacer(minLength: 0)
+                                    if !m["externalLabel"].str.isEmpty {
+                                        Image(systemName: "globe").font(.caption).foregroundStyle(.secondary).accessibilityLabel(m["externalLabel"].str)
+                                    }
                                 }
                                 .padding(.vertical, 5)
                                 .contentShape(Rectangle())
                                 .hoverable(5)
                             }
                             .buttonStyle(.plain)
-                            .help("\(m["hook"].str)\n\(MemoryText.source(m))")
+                            .help(([m["hook"].str, MemoryText.source(m)] + MemoryText.facts(m)).joined(separator: "\n"))
                             if m != rows.last { Divider() }
                         }
                     }
                 }
                 .frame(maxHeight: 360)
+                if showTaken { TakenOutNotes(store: store, workspace: id) }
                 HStack {
                     if notes.count > Self.shown {
                         Button(all ? L.text("收起") : L.text("展开全部（\(notes.count)）")) { all.toggle() }.buttonStyle(.link)
+                    }
+                    let taken = store.memories[id]?["takenOut"].array.count ?? 0
+                    if taken > 0 {
+                        Button(showTaken ? L.text("收起整理删掉的") : L.text("整理删掉的（\(taken)）")) { showTaken.toggle() }.buttonStyle(.link)
+                            .help(L.text("整理删掉的笔记，30 天内可以恢复"))
                     }
                     Spacer()
                     if c["running"].string == nil, let last = c["last"]["run"].string {
@@ -92,6 +102,7 @@ struct MemoryEditor: View {
     @Local private var hook = ""
     @Local private var text = ""
     @Local private var saving = false
+    @Local private var showHistory = false
 
     private var dirty: Bool {
         kind != original["kind"].str || title != original["title"].str || hook != original["hook"].str || text != original["body"].str
@@ -110,6 +121,9 @@ struct MemoryEditor: View {
                 }
                 TextField(L.text("一句话摘要：之后的任务检索到这条时先看到这一行"), text: $hook).textFieldStyle(.roundedBorder)
                 TextArea(text: $text, minHeight: 200, label: L.text("正文"))
+                ForEach(MemoryText.facts(original), id: \.self) { line in
+                    Text(line).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                }
                 Text(L.text("这是 Agent 记的笔记，之后的任务读到后会先核对再用。要团队必须遵守，加入共享资料。"))
                     .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             }
@@ -117,6 +131,11 @@ struct MemoryEditor: View {
             SheetDelete(title: L.text("删除…")) {
                 Task { if await store.deleteMemory(original) { dismiss() } }
             }
+            Button(L.text("历史版本…")) { showHistory = true }
+                .help(L.text("这条笔记以前的版本，可以恢复其中一个"))
+                .popover(isPresented: $showHistory, arrowEdge: .top) {
+                    MemoryHistory(store: store, note: original) { showHistory = false; dismiss() }
+                }
             Button(L.text("加入共享资料…")) { addToBrief() }
                 .help(L.text("把这条笔记作为一行加进共享资料，保存后每个任务都按它来"))
             SheetActions(primary: L.text("保存"), dirty: dirty, busy: saving, disabled: !dirty || !valid,
@@ -183,11 +202,154 @@ struct DreamView: View {
             } else if st.run.status == .failed || st.run.status == .interrupted {
                 Note(text: L.text("这次整理没有完成：\(st.run.error.isEmpty ? L.text("会话中断了") : st.run.error)。已经改的笔记保留，可以在工作区页重新整理。"), tone: .amber)
             }
+            DreamChanges(store: run.store, run: run.id)
             ChatCard(run: run, st: st, title: me.name, info: info, target: .agent("lead"))
                 .frame(maxHeight: .infinity)
         }
         .padding(20)
         .frame(maxWidth: 980, maxHeight: .infinity, alignment: .topLeading)
         .frame(maxWidth: .infinity)
+    }
+}
+
+/// The notes a consolidation took out that can still be brought back, under the workspace's notes.
+struct TakenOutNotes: View {
+    let store: AppStore
+    let workspace: String
+
+    var body: some View {
+        let rows = store.memories[workspace]?["takenOut"].array ?? []
+        VStack(alignment: .leading, spacing: 0) {
+            ForEach(rows, id: \.self) { m in
+                HStack(alignment: .firstTextBaseline, spacing: 6) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(m["title"].str).font(.callout).lineLimit(1)
+                        Text(m["takenOut"].str).font(.caption).foregroundStyle(.secondary).lineLimit(2)
+                    }
+                    Spacer(minLength: 6)
+                    Button(L.text("恢复")) { Task { _ = await store.restoreMemory(m["id"].str, workspace: workspace) } }
+                        .help(m["keptUntil"].str)
+                }
+                .padding(.vertical, 5)
+                if m != rows.last { Divider() }
+            }
+        }
+        .padding(8)
+        .background(Color.secondary.opacity(0.06), in: RoundedRectangle(cornerRadius: 8))
+    }
+}
+
+/// The versions of a note, newest first, in a popover of its sheet: each with what ended it, and
+/// a button that puts it back (`restored` then closes the sheet, whose fields hold the old text).
+struct MemoryHistory: View {
+    let store: AppStore
+    let note: JSON
+    var restored: () -> Void = {}
+    @Local private var history: JSON?
+
+    var body: some View {
+        let versions = history?["versions"].array ?? []
+        VStack(alignment: .leading, spacing: 10) {
+            Text(L.text("历史版本")).font(.headline)
+            if history == nil {
+                ProgressView().controlSize(.small)
+            } else if versions.isEmpty {
+                Text(L.text("这条笔记还没有改过。")).font(.callout).foregroundStyle(.secondary)
+            } else {
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 0) {
+                        ForEach(versions, id: \.self) { v in
+                            VStack(alignment: .leading, spacing: 3) {
+                                HStack(alignment: .firstTextBaseline) {
+                                    Text(v["ended"].str).font(.caption).foregroundStyle(.secondary)
+                                    Spacer(minLength: 8)
+                                    Button(L.text("恢复这一版")) {
+                                        Task {
+                                            if await store.restoreMemory(note["id"].str, workspace: note["workspace"].str, seq: v["seq"].int) { restored() }
+                                        }
+                                    }
+                                }
+                                Text(v["title"].str).font(.callout.weight(.medium))
+                                Text(v["body"].str).font(.callout).foregroundStyle(.secondary).lineLimit(6)
+                                Text(MemoryText.source(v)).font(.caption2).foregroundStyle(.tertiary)
+                            }
+                            .padding(.vertical, 8)
+                            if v != versions.last { Divider() }
+                        }
+                    }
+                }
+                .frame(maxHeight: 380)
+            }
+        }
+        .padding(14)
+        .frame(width: 420)
+        .task { history = await store.memoryHistory(note["id"].str) ?? [:] }
+    }
+}
+
+/// What a consolidation changed, note by note, on its page: what it did and why, the note before
+/// and after when opened, and undoing the whole consolidation.
+struct DreamChanges: View {
+    let store: AppStore
+    let run: String
+
+    var body: some View {
+        let view = store.dreamChanges[run] ?? .null
+        let changes = view["changes"].array
+        VStack(alignment: .leading, spacing: 8) {
+            if !changes.isEmpty {
+                HStack {
+                    Text(L.text("改了的笔记")).font(.headline)
+                    Text(verbatim: "\(changes.count)").font(.headline).foregroundStyle(.secondary)
+                    Spacer()
+                    if view["canUndo"].bool == true {
+                        Button(L.text("撤销这次整理…")) { Task { await store.undoConsolidation(run) } }
+                            .help(L.text("改写的笔记回到整理之前，删掉的恢复；之后又改过的不动"))
+                    }
+                }
+                if let undone = view["undone"].string { Note(text: undone) }
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 0) {
+                        ForEach(changes, id: \.self) { c in
+                            DisclosureGroup {
+                                HStack(alignment: .top, spacing: 12) {
+                                    side(L.text("之前"), c["before"])
+                                    side(L.text("之后"), c["after"])
+                                }
+                                .padding(.vertical, 4)
+                            } label: {
+                                HStack(spacing: 6) {
+                                    Pill(c["did"].str, c["after"].isNull ? .red : .blue)
+                                    Text(c["title"].str).font(.callout).lineLimit(1)
+                                    if !c["reason"].str.isEmpty {
+                                        Text(c["reason"].str).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                                    }
+                                    Spacer(minLength: 0)
+                                    if !c["state"].str.isEmpty { Text(c["state"].str).font(.caption).foregroundStyle(Tone.amber.color) }
+                                }
+                            }
+                            .padding(.vertical, 4)
+                            if c != changes.last { Divider() }
+                        }
+                    }
+                }
+                .frame(maxHeight: 240)
+            }
+        }
+        .task { await store.loadDreamChanges(run) }
+    }
+
+    /// One side of a change: the note's title and body, or that there was none.
+    private func side(_ name: String, _ m: JSON) -> some View {
+        VStack(alignment: .leading, spacing: 3) {
+            Text(name).font(.caption.weight(.medium)).foregroundStyle(.secondary)
+            if m.isNull {
+                Text(L.text("（没有）")).font(.callout).foregroundStyle(.tertiary)
+            } else {
+                Text(m["title"].str).font(.callout.weight(.medium))
+                Text(m["body"].str).font(.callout).foregroundStyle(.secondary).textSelection(.enabled)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 }

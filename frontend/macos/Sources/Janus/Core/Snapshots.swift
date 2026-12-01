@@ -271,12 +271,21 @@ enum Snapshots {
                     JSON(img.representations.first.map { $0.pixelsWide } ?? 0)
                 }),
                 // Each workspace's team memory as its page shows it: the notes (kind, title, the
-                // line under them) and the consolidation, by workspace.
+                // line under them, the lines beside them), the notes a consolidation took out, and
+                // the consolidation, by workspace.
                 "memories": .object(store.memories.mapValues { m in
                     ["notes": JSON.array(m["memories"].array.map {
-                        ["id": $0["id"], "kind": $0["kindLabel"], "title": $0["title"], "hook": $0["hook"], "source": JSON(MemoryText.source($0))]
+                        ["id": $0["id"], "kind": $0["kindLabel"], "title": $0["title"], "hook": $0["hook"], "source": JSON(MemoryText.source($0)),
+                         "facts": JSON.array(MemoryText.facts($0).map(JSON.init))]
                      }),
+                     "takenOut": JSON.array(m["takenOut"].array.map { $0["id"] }),
                      "running": m["consolidation"]["running"], "last": m["consolidation"]["last"]["run"]]
+                }),
+                // What each consolidation page shown lists: the notes it changed (what it did,
+                // whether still so), whether it can be undone and what undoing it did.
+                "dreamChanges": .object(store.dreamChanges.mapValues { d in
+                    ["changes": JSON.array(d["changes"].array.map { ["id": $0["id"], "did": $0["did"], "still": $0["still"]] }),
+                     "canUndo": d["canUndo"], "undone": d["undone"]]
                 }),
                 "editingMemory": store.editingMemory?["id"] ?? .null,
                 // The task records each workspace page read, by workspace.
