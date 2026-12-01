@@ -4,6 +4,16 @@ Janus 的版本按日期命名，新版本写在最上面，每节列出这一�
 
 Janus versions are named by date, newest first. Each section lists the changes of that version: what people can see, and bug fixes, performance and stability improvements (internal ones included), in Chinese and then in English. Write the section for a version in `CHANGELOG.md` before releasing it: the `Release` workflow uses that section as the GitHub Release notes and fails when there is no `## <version>` section. A release candidate (RC) gets a section too, titled with its version (`## 2026.11.27-rc.1`); when its changes ship in a stable version, merge those RC sections into the stable one. See [CI and releases](docs/operations/20261101-ci_release.md#release) for the format and the release steps.
 
+## 2026.12.01
+
+- 撤回最近一条消息再改（issue #9）：输入框为空时按 Esc，撤回你在这个会话里最近发的一条消息，正文和图片回到输入框，改好再发。和数字员工的对话、任务里负责人和协作者的会话、值班的会话都能用；有可以撤回的消息时，占位文字后面会提示「Esc 撤回上一条」。
+- 消息还没送到时直接拿掉，Agent 永远收不到；Agent 已经读到、正在处理时先停下这一轮（任务里的会话和「打断并接管」一样转为人工接管），你改好再发时，它先读到「我撤回了上一条消息……以下面这条为准」，会话里显示的仍是你写的原话。撤回的消息标着「已撤回」，不算交付审阅里这一轮的要求，也不进看板的决定记录；只能撤回最近一条，斜杠命令不能撤回。撤回对话的第一条消息时，对话标题清空，下一条消息成为新标题。
+- 内部：新事件 `message.retracted`，`user.message` 新增 `data.replaces`，新操作 `retract`，会话视图新增 `retract`；视图和操作用同一条规则判断能撤回哪一条；会话已关掉时只写记录、不重新打开；服务重启后撤回的消息不会恢复为留言，新会话带上的最近对话也不含它。新增 6 个后端流程测试和产品端到端场景 `retract`；应用的测试驱动可以按 Esc。
+
+- Take back your last message and edit it (issue #9): with the composer empty, Esc takes back the newest message you sent in that conversation, and its words and images come back into the composer to edit and send again. It works in chats with a digital employee, in a run's lead and collaborator sessions, and in Loops; when there is a message to take back, the placeholder ends with "Esc to take back your last message".
+- A message that has not reached the agent is simply removed and never arrives. One the agent already read stops the turn working on it (a run's session is taken over, as with Interrupt and Take Over), and when you send the corrected one the agent first reads that you took the last one back and to go by this one; the conversation shows only what you wrote. A message taken back is marked Taken back, and no longer counts as a request in the delivery review or a decision on the board. Only the newest message can be taken back, and not a slash command. Taking back a chat's first message clears its title, and the next message names it.
+- Internal: new event `message.retracted`, `data.replaces` on `user.message`, the `retract` action and `retract` in each session of the run view; the view and the action share one rule for which message can be taken back; a conversation whose session is closed only records it, without reopening; a message taken back is not restored as a note after a restart and is left out of the history a new session gets. Six new backend flow tests and the `retract` product scenario; the app's test driver can press Esc.
+
 ## 2026.11.30.2
 
 - 团队记忆写明依据、留下每个版本：Agent 记笔记时可以写上依据的文件，之后读到这条笔记时会看到这些文件「没变」「和写下时不一样了」还是「不在了」，以及它写于哪天、之后交付了几个任务。改写前的每个版本都留着，在笔记里点「历史版本…」可以恢复其中一个；整理合并、改正之后，仍能看到最初是谁在哪个任务里写的、并进来了几条。
