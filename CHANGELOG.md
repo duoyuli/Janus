@@ -4,6 +4,20 @@ Janus 的版本按日期命名，新版本写在最上面，每节列出这一�
 
 Janus versions are named by date, newest first. Each section lists the changes of that version: what people can see, and bug fixes, performance and stability improvements (internal ones included), in Chinese and then in English. Write the section for a version in `CHANGELOG.md` before releasing it: the `Release` workflow uses that section as the GitHub Release notes and fails when there is no `## <version>` section. A release candidate (RC) gets a section too, titled with its version (`## 2026.11.27-rc.1`); when its changes ship in a stable version, merge those RC sections into the stable one. See [CI and releases](docs/operations/20261101-ci_release.md#release) for the format and the release steps.
 
+## 2026.12.02
+
+- 招聘顾问提议的数字员工现在是对话里的一张卡片，就在它提出的那一轮，不再是会话上方的横幅。卡片列出每一位的名字、职责和负责人标记，下面是「不用了」和「查看并创建…」；这一轮收起时卡片仍然留着。
+- 创建前可以改：点卡片上的某一位，确认表单直接停在这一位，可以改名字、职责、分组、能否担任负责人和指令，改过的标「已修改」，「还原」撤回。关掉表单再打开同一批，改动和勾选都还在。服务端按提议时的同一套规则核对改动，有一位不合格就一个也不创建，并说明是第几位。
+- 处理过的卡片留在对话里，写明「已创建 2 位：……」（点名字去设置里打开）、「没有创建这一批」或「已被新的一批替换」。
+- 修复：点旧卡片可能打开新的一批；两台设备同时「创建」和「不用了」、两批同时建同名的人时可能都算数；一位都不勾也能「创建」并把这一批用掉；「已有同名」的提示不跟着改名；在别的设备上创建后，这台 Mac 上的设置链接点不动。
+- 内部：`POST /api/runs/{id}/proposal` 可以带 `edits`，`roles.created` 记下 `data.edited`；视图的 `lines` 多一种 `proposal`，删除 `proposalSeq`。
+
+- The employees the recruiter proposes are now a card in the conversation, in the turn where it proposed them, instead of a banner above the conversation. The card lists each one's name, duty and lead mark, with No Thanks and Review and Create… below; it stays when the turn is folded.
+- Edit before creating: click someone on the card and the confirmation sheet opens on them, to change their name, duty, group, whether they can lead, and instructions. Changed ones are marked Changed, and Undo Changes puts them back. Closing the sheet and opening the same batch again keeps your changes and picks. The server checks the changes by the same rules as the proposal and creates nobody if one fails, naming which one.
+- A settled card stays in the conversation and says who was created (click a name to open them in Settings), that nobody was, or that a newer batch replaced it.
+- Fixed: clicking an old card could open the newer batch; Create and No Thanks from two devices at once, or two batches creating the same name at once, could both go through; Create with nobody picked used up the batch; the Name Taken note didn't follow a rename; the Settings link stayed disabled on this Mac after another device created the employees.
+- Internal: `POST /api/runs/{id}/proposal` takes `edits`, `roles.created` records `data.edited`; the view's `lines` gain a `proposal` kind and `proposalSeq` is gone.
+
 ## 2026.12.01.3
 
 - 进任务马上就能往上翻：以前在「详细」档打开一个大任务，要先等一两秒才翻得上去，因为应用还在往会话上面分步补行，补一步就把视图拉回底部。现在补到够两屏高就停，你一往上翻也立刻停下，已经建出的行不再变，更早的内容从顶部「显示更早的」加载；跟随新内容时只滚到底，不会把你翻开的那段换掉。
