@@ -2,7 +2,7 @@
 //! writing a file whole, hex digits and the system's random bytes.
 
 use anyhow::{Context, Result};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -11,11 +11,12 @@ pub fn now_ms() -> i64 {
     SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_millis() as i64
 }
 
-/// A path with a leading `~` resolved against `HOME`.
-pub fn expand_home(p: &str) -> String {
-    match (p.strip_prefix("~"), std::env::var("HOME")) {
-        (Some(rest), Ok(home)) => format!("{home}{rest}"),
-        _ => p.to_string(),
+/// A path the person wrote, with a leading `~` resolved against their home (`Config::host_home`,
+/// never the process's `HOME`: tests point it at a stand-in).
+pub fn expand_home(p: &str, home: &Path) -> PathBuf {
+    match p.strip_prefix("~") {
+        Some(rest) => home.join(rest.trim_start_matches('/')),
+        None => PathBuf::from(p),
     }
 }
 

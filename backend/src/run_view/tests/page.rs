@@ -76,7 +76,7 @@ fn the_inspector_lists_written_documents_outside_git_only() {
         let f = fold(&log.events);
         let words = Words::of(Lang::Zh, &json!({ "team": [] }), jiff::tz::TimeZone::system());
         let mut view = f.view(true, false, &words, Layout::default());
-        view.docs = f.docs(&dir);
+        view.docs = f.docs(&dir, &dir);
         let p = f.page(&view, &words, None);
         p.inspector.written.iter().map(|d| d.name.clone()).collect::<Vec<_>>()
     };

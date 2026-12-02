@@ -128,8 +128,8 @@ impl Setting for Settings {
     }
 }
 
-/// A directory of session records and the agent whose they are; each agent's files are read
-/// differently.
+/// A directory of session records (an absolute path, `~` already resolved) and the agent whose
+/// they are; each agent's files are read differently.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Records {
     pub of: crate::agents::Runtime,

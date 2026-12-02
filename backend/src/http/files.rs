@@ -48,7 +48,7 @@ fn run_doc(app: &App, row: &RunRow, path: &str) -> Result<PathBuf, ApiError> {
         return Ok(real);
     }
     let work = app.cfg.layout.run(row.kind, &row.id).work;
-    let docs = app.with_fold(&row.id, None, |f| f.docs(&work))?.unwrap_or_default();
+    let docs = app.with_fold(&row.id, None, |f| f.docs(&work, &app.cfg.host_home))?.unwrap_or_default();
     let listed = docs.iter().any(|d| Path::new(&d.path).canonicalize().is_ok_and(|p| p == real));
     if !listed {
         return Err(ApiError::forbidden("只能读取这个任务交付、保存或提到的文档"));
@@ -162,12 +162,12 @@ pub(crate) fn link_targets(text: &str) -> Vec<String> {
     out
 }
 
-/// Where link `target` of document `doc` leads: from the document's folder, `~` from the home
-/// directory, `%20` and the like decoded, without a `#heading` or `?query`.
-fn resolve(doc: &Path, target: &str) -> PathBuf {
+/// Where link `target` of document `doc` leads: from the document's folder, `~` from the person's
+/// `home`, `%20` and the like decoded, without a `#heading` or `?query`.
+fn resolve(doc: &Path, target: &str, home: &Path) -> PathBuf {
     let t = decode(target.split(['#', '?']).next().unwrap_or(""));
     if t.starts_with("~/") {
-        PathBuf::from(crate::util::expand_home(&t))
+        crate::util::expand_home(&t, home)
     } else if t.starts_with('/') {
         PathBuf::from(&t)
     } else {
@@ -188,7 +188,9 @@ pub(super) async fn doc_asset(
     let doc = run_doc(&app, &row, &q.doc)?;
     let real = real_file(Path::new(&q.path))?;
     let source = std::fs::read_to_string(&doc).unwrap_or_default();
-    let linked = link_targets(&source).iter().any(|t| resolve(&doc, t).canonicalize().is_ok_and(|p| p == real));
+    let linked = link_targets(&source)
+        .iter()
+        .any(|t| resolve(&doc, t, &app.cfg.host_home).canonicalize().is_ok_and(|p| p == real));
     if !linked {
         return Err(ApiError::forbidden("文档里没有链到这个文件"));
     }

@@ -203,8 +203,8 @@ impl App {
             return Ok(None);
         }
         let runtime = Runtime::of(str_of(c, "base"))?;
-        let src = local_source(runtime, str_of(c, "source"));
-        let (copied, env) = import_local(runtime, &src, home)?;
+        let src = local_source(runtime, str_of(c, "source"), &self.cfg.host_home);
+        let (copied, env) = import_local(runtime, &src, home, &self.cfg.host_home)?;
         if copied.is_empty() && env.is_empty() {
             bail!("在 {} 和你的 shell 环境中都没有找到可以复制的配置", src.display());
         }
@@ -288,7 +288,7 @@ impl App {
         }
         env.push((runtime.config_dir_var().to_string(), home));
         // The adapter bundles the agent's CLI. A path chosen on the agent overrides it.
-        if let (Some(b), Some(var)) = (configured_bin(&c), runtime.bin_var()) {
+        if let (Some(b), Some(var)) = (configured_bin(&c, &self.cfg.host_home), runtime.bin_var()) {
             env.push((var.to_string(), b));
         }
         env.extend(runtime.launch_env(&c, secret).into_iter().map(|(k, v)| (k.to_string(), v)));

@@ -12,7 +12,6 @@ use axum::http::header;
 use axum::response::IntoResponse;
 use serde::Deserialize;
 use serde_json::{Value, json};
-use std::path::PathBuf;
 use std::sync::Arc;
 
 wire_enum! {
@@ -274,8 +273,8 @@ pub(super) struct PreviewQuery {
     source: Option<String>,
 }
 
-pub(super) async fn local_preview(Query(q): Query<PreviewQuery>) -> ApiResult {
-    reply(agents::local_preview(&q.kind, q.source.as_deref().unwrap_or(""))?)
+pub(super) async fn local_preview(State(app): State<Arc<App>>, Query(q): Query<PreviewQuery>) -> ApiResult {
+    reply(agents::local_preview(&q.kind, q.source.as_deref().unwrap_or(""), &app.cfg.host_home)?)
 }
 
 /// The ACP adapters: installed versions, the newest known one, and any install in progress.
@@ -338,7 +337,7 @@ pub(super) struct InspectQuery {
 pub(super) async fn inspect(State(app): State<Arc<App>>, Query(q): Query<InspectQuery>) -> ApiResult {
     use crate::lang::tr;
     let l = super::views::lang_of(&app, q.lang.as_deref())?;
-    let path = PathBuf::from(expand_home(q.path.trim()));
+    let path = expand_home(q.path.trim(), &app.cfg.host_home);
     if !path.is_dir() {
         return reply(
             json!({ "exists": false, "path": path, "text": l.pick("目录不存在", "Directory does not exist") }),

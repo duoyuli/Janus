@@ -70,7 +70,7 @@ impl App {
 
     // @project-doc docs/domains/20261031-agents_and_roles.md#workspaces
     pub fn save_workspace(&self, input: &WorkspaceInput) -> Result<Workspace> {
-        let path = PathBuf::from(expand_home(&input.path));
+        let path = expand_home(&input.path, &self.cfg.host_home);
         if !path.is_dir() {
             bail!("目录不存在：{}", path.display());
         }
@@ -248,6 +248,25 @@ mod workspace_tests {
         let lines = vec!["用 pnpm".to_string(), " 测试先跑 lint ".to_string()];
         assert_eq!(brief_with("  规则一\n", &lines), "规则一\n- 用 pnpm\n- 测试先跑 lint");
         assert_eq!(brief_with("", &lines), "- 用 pnpm\n- 测试先跑 lint");
+    }
+
+    /// `~` in a folder the person typed is their home as Janus knows it (`host_home`), not the
+    /// process's `HOME`.
+    #[test]
+    fn a_workspace_folder_with_tilde_is_in_the_persons_home() {
+        let dir = crate::scratch::dir("workspace-tilde");
+        let app = test_app(&dir);
+        std::fs::create_dir_all(app.cfg.host_home.join("proj")).unwrap();
+        let err = |path: &str| {
+            app.save_workspace(&crate::agents::input(json!({ "name": "W", "path": path }))).unwrap_err().to_string()
+        };
+        // The folder is found there; what stops this workspace is that it has no lead yet.
+        assert!(err("~/proj").contains("负责人"), "{}", err("~/proj"));
+        let missing = err("~/elsewhere");
+        assert!(
+            missing.contains(&format!("目录不存在：{}", app.cfg.host_home.join("elsewhere").display())),
+            "{missing}"
+        );
     }
 
     /// The runtime alone is not enough: the role must also allow being the lead.

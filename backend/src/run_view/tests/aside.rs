@@ -277,7 +277,7 @@ fn run_documents_come_from_deliverables_artifacts_and_mentions() {
         "/w/docs/设计说明.md",
         "/w/IGNORED.md",
     ];
-    let found = docs.existing("/w", None, |p| exist.contains(&p));
+    let found = docs.existing("/w", std::path::Path::new("/h"), None, |p| exist.contains(&p));
     assert_eq!(
         found.iter().map(|d| d.path.as_str()).collect::<Vec<_>>(),
         [
@@ -322,12 +322,20 @@ fn a_name_read_off_a_longer_path_does_not_pick_an_older_file() {
         "/w/南山铝业/FACTS.md",
         "/w/FACTS.md",
     ];
-    let mut found: Vec<_> = docs.existing("/w", None, |p| exist.contains(&p)).into_iter().map(|d| d.path).collect();
+    let mut found: Vec<_> = docs
+        .existing("/w", std::path::Path::new("/h"), None, |p| exist.contains(&p))
+        .into_iter()
+        .map(|d| d.path)
+        .collect();
     found.sort();
     // `head BRIEF.md` named the folder's own BRIEF.md; `cd … && … FACTS.md` the one it went to.
     assert_eq!(found, ["/w/BRIEF.md", "/w/南山铝业/BRIEF.md", "/w/南山铝业/FACTS.md", "/w/南山铝业/FINAL_REPORT.md"]);
     // The full path is not there: the name it ends in is the guess, as for 「生成README.md」.
-    let found: Vec<_> = docs.existing("/w", None, |p| p == "/w/FINAL_REPORT.md").into_iter().map(|d| d.path).collect();
+    let found: Vec<_> = docs
+        .existing("/w", std::path::Path::new("/h"), None, |p| p == "/w/FINAL_REPORT.md")
+        .into_iter()
+        .map(|d| d.path)
+        .collect();
     assert_eq!(found, ["/w/FINAL_REPORT.md"]);
 }
 
@@ -340,7 +348,7 @@ fn the_files_a_delivery_changed_are_its_deliverables() {
     );
     let mut docs = DocsFold::default();
     docs.apply(&log.events[0], log.events[0].data.as_ref().unwrap());
-    let found = docs.existing("/w", None, |_| true);
+    let found = docs.existing("/w", std::path::Path::new("/h"), None, |_| true);
     assert_eq!(
         found.iter().map(|d| d.path.as_str()).collect::<Vec<_>>(),
         ["/w/FINAL_REPORT.md", "/w/data/raw/README.md"]
@@ -359,7 +367,7 @@ fn documents_of_a_gone_worktree_are_read_in_the_repository() {
     log.add(ev("agent.message").actor("lead").text("写好了 docs/manual.md"));
     let mut docs = DocsFold::default();
     docs.apply(&log.events[0], &Value::Null);
-    let found = docs.existing(cwd, Some(&moved), |_| true);
+    let found = docs.existing(cwd, std::path::Path::new("/h"), Some(&moved), |_| true);
     assert_eq!(found[0].path, "/Users/me/src/app/apps/client/docs/manual.md");
     assert!(Moved::of(cwd, "/Users/me/src/app", work, |_| true).is_none(), "a worktree still there is read as is");
 }

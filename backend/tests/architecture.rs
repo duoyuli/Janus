@@ -1,7 +1,7 @@
 //! The repository's rules that a reader could check by eye, checked by `cargo test` instead, so CI
 //! keeps them: the merge checklist in `AGENTS.md` (file size, no silenced lints, no placeholder
 //! bindings) and the single entry points the modules document (`git.rs` runs every `git`,
-//! `adapters.rs` every `npm`, `util.rs` writes hex and reads randomness, `text.rs` writes numbers,
+//! `adapters.rs` every `npm`, `config.rs` reads `HOME`, `util.rs` writes hex and reads randomness, `text.rs` writes numbers,
 //! event kinds are matched as `EventKind`, the foundation modules do not reach for `App`), and the
 //! facts written in more than one place that must agree (the Node.js floor). Each rule reads the source as text; a rule
 //! that needs an exception names it here, with the reason.
@@ -200,6 +200,26 @@ fn event_kinds_are_matched_as_eventkind() {
         }
     }
     assert!(strings.is_empty(), "match crate::events::EventKind, not its string:\n{}", strings.join("\n"));
+}
+
+/// The person's home is `Config::host_home` (`JANUS_HOST_HOME`, default `HOME`), read once in
+/// `config.rs`: a path the person wrote with `~` resolves against it (`util::expand_home` takes it),
+/// so tests that point it at a stand-in never reach the real home.
+#[test]
+fn only_config_rs_reads_home() {
+    let mut direct = Vec::new();
+    for path in sources("backend/src", &["rs"]) {
+        if rel(&path) == "backend/src/config.rs" {
+            continue;
+        }
+        let text = fs::read_to_string(&path).unwrap();
+        for (i, line) in production(&path, &text).lines().enumerate() {
+            if line.contains("env::var(\"HOME\")") || line.contains("env::var_os(\"HOME\")") {
+                direct.push(format!("{}:{}", rel(&path), i + 1));
+            }
+        }
+    }
+    assert!(direct.is_empty(), "take the person's home from app.cfg.host_home:\n{}", direct.join("\n"));
 }
 
 /// A test's files go in `scratch::dir`, which keeps one folder per test process and removes the

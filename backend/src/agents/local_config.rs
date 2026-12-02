@@ -42,11 +42,12 @@ pub(super) fn claude_env_kept(k: &str) -> bool {
         || matches!(k, "API_TIMEOUT_MS" | "CLAUDE_CODE_MAX_OUTPUT_TOKENS" | "MAX_THINKING_TOKENS")
 }
 
-/// Keep only the allowed keys; a referenced model catalog is copied into `home` and re-pointed there.
-pub(super) fn sanitize_codex(text: &str, home: &Path) -> Result<String> {
+/// Keep only the allowed keys; a referenced model catalog (`~` is the `person`'s home) is copied
+/// into `home` and re-pointed there.
+pub(super) fn sanitize_codex(text: &str, home: &Path, person: &Path) -> Result<String> {
     let mut t: toml::Table = text.parse().context("config.toml 不是有效的 TOML")?;
     t.retain(|k, _| CODEX_KEEP.contains(&k));
-    if let Some(path) = t.get("model_catalog_json").and_then(|v| v.as_str()).map(|p| PathBuf::from(expand_home(p))) {
+    if let Some(path) = t.get("model_catalog_json").and_then(|v| v.as_str()).map(|p| expand_home(p, person)) {
         if path.starts_with(home) {
         } else if path.is_file() {
             let local = home.join("model-catalog.json");
@@ -72,7 +73,7 @@ pub(super) fn sanitize_json(text: &str, keep: &[&str], what: &str) -> Result<Str
 
 /// Bring an agent home in line with the rules above, on import: files that are not
 /// configuration-for-a-model are removed.
-fn sanitize_home(runtime: Runtime, home: &Path) -> Result<()> {
+fn sanitize_home(runtime: Runtime, home: &Path, person: &Path) -> Result<()> {
     let rewrite = |name: &str, f: &dyn Fn(&str) -> Result<String>| -> Result<()> {
         let p = home.join(name);
         if p.is_file() {
@@ -82,7 +83,7 @@ fn sanitize_home(runtime: Runtime, home: &Path) -> Result<()> {
         Ok(())
     };
     match runtime {
-        Runtime::Codex => rewrite("config.toml", &|t| sanitize_codex(t, home))?,
+        Runtime::Codex => rewrite("config.toml", &|t| sanitize_codex(t, home, person))?,
         Runtime::Claude => rewrite("settings.json", &|t| sanitize_json(t, CLAUDE_KEEP, "settings.json"))?,
         Runtime::Pi => rewrite("settings.json", &|t| sanitize_json(t, PI_KEEP, "settings.json"))?,
     }
@@ -92,9 +93,10 @@ fn sanitize_home(runtime: Runtime, home: &Path) -> Result<()> {
     Ok(())
 }
 
-pub(super) fn local_source(runtime: Runtime, source: &str) -> PathBuf {
+/// The folder to copy an agent's setup from: `source`, or the agent's own folder in the `person`'s home.
+pub(super) fn local_source(runtime: Runtime, source: &str, person: &Path) -> PathBuf {
     let source = source.trim();
-    PathBuf::from(expand_home(if source.is_empty() { runtime.user_config_dir() } else { source }))
+    expand_home(if source.is_empty() { runtime.user_config_dir() } else { source }, person)
 }
 
 /// Claude Code keeps its login in the macOS keychain; Claude Code itself reads it through `security`.
@@ -196,7 +198,7 @@ pub(super) fn credential_vars(runtime: Runtime, src: &Path) -> Vec<String> {
 }
 
 /// What a migration would copy, described without secrets.
-pub(super) fn plan_import(runtime: Runtime, src: &Path) -> Vec<(String, String)> {
+pub(super) fn plan_import(runtime: Runtime, src: &Path, person: &Path) -> Vec<(String, String)> {
     let has = |f: &str| src.join(f).is_file();
     let mut out = vec![];
     let mut add = |name: &str, note: String| out.push((name.to_string(), note));
@@ -233,7 +235,7 @@ pub(super) fn plan_import(runtime: Runtime, src: &Path) -> Vec<(String, String)>
             if has(".credentials.json") {
                 add(".credentials.json", "登录令牌".into());
             } else if cfg!(target_os = "macos")
-                && src == PathBuf::from(expand_home(runtime.user_config_dir()))
+                && src == local_source(runtime, "", person)
                 && claude_keychain_credentials().is_some()
             {
                 add(".credentials.json", "登录令牌（来自钥匙串）".into());
@@ -255,12 +257,12 @@ pub(super) fn plan_import(runtime: Runtime, src: &Path) -> Vec<(String, String)>
 }
 
 /// Preview for the provider dialog: which files and shell variables would be copied, never their values.
-pub fn local_preview(kind: &str, source: &str) -> Result<Value> {
+pub fn local_preview(kind: &str, source: &str, person: &Path) -> Result<Value> {
     let base = kinds().as_array().unwrap().iter().find(|k| k["id"] == kind).map(|k| str_of(k, "base").to_string());
     let runtime = Runtime::of(&base.unwrap_or_default())?;
-    let src = local_source(runtime, source);
+    let src = local_source(runtime, source, person);
     let files: Vec<Value> =
-        plan_import(runtime, &src).into_iter().map(|(f, n)| json!({ "file": f, "note": n })).collect();
+        plan_import(runtime, &src, person).into_iter().map(|(f, n)| json!({ "file": f, "note": n })).collect();
     let shell = shell_env();
     let env: Vec<Value> = credential_vars(runtime, &src)
         .into_iter()
@@ -275,8 +277,9 @@ pub(super) fn import_local(
     runtime: Runtime,
     src: &Path,
     home: &Path,
+    person: &Path,
 ) -> Result<(Vec<String>, serde_json::Map<String, Value>)> {
-    let plan = plan_import(runtime, src);
+    let plan = plan_import(runtime, src, person);
     let shell = shell_env();
     let env: serde_json::Map<String, Value> = credential_vars(runtime, src)
         .into_iter()
@@ -308,7 +311,7 @@ pub(super) fn import_local(
         };
         crate::util::write_whole(&home.join(file), &body)?;
     }
-    sanitize_home(runtime, home)?;
+    sanitize_home(runtime, home, person)?;
     Ok((plan.into_iter().map(|(f, _)| f).collect(), env))
 }
 
@@ -329,12 +332,12 @@ mod tests {
         let settings = r#"{ "defaultProvider": "anthropic", "defaultModel": "m", "packages": ["npm:x"], "extensions": ["./e.ts"], "defaultProjectTrust": "always" }"#;
         std::fs::write(src.join("settings.json"), settings).unwrap();
         std::fs::write(src.join("extensions/e.ts"), "export default () => {}").unwrap();
-        let plan: Vec<String> = plan_import(Runtime::Pi, &src).into_iter().map(|(f, _)| f).collect();
+        let plan: Vec<String> = plan_import(Runtime::Pi, &src, &src).into_iter().map(|(f, _)| f).collect();
         assert_eq!(plan, ["auth.json", "models.json", "settings.json"]);
         for f in &plan {
             std::fs::copy(src.join(f), home.join(f)).unwrap();
         }
-        sanitize_home(Runtime::Pi, &home).unwrap();
+        sanitize_home(Runtime::Pi, &home, &src).unwrap();
         let kept: Value = serde_json::from_str(&std::fs::read_to_string(home.join("settings.json")).unwrap()).unwrap();
         assert_eq!(kept, json!({ "defaultProvider": "anthropic", "defaultModel": "m" }));
         assert!(credential_vars(Runtime::Pi, &src).contains(&"ANTHROPIC_API_KEY".to_string()));

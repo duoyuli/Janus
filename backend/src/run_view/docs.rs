@@ -105,9 +105,15 @@ impl DocsFold {
     /// first in each. Relative paths are read from `cwd`; `moved` maps a worktree that is gone (a
     /// run accepted before a restart) to the repository its result was brought back to, so files
     /// in it are found where they are now (FL-19).
-    pub(super) fn existing(&self, cwd: &str, moved: Option<&Moved>, exists: impl Fn(&str) -> bool) -> Vec<Doc> {
+    pub(super) fn existing(
+        &self,
+        cwd: &str,
+        home: &Path,
+        moved: Option<&Moved>,
+        exists: impl Fn(&str) -> bool,
+    ) -> Vec<Doc> {
         let at = |raw: &str| {
-            let p = normalize(raw, cwd);
+            let p = normalize(raw, cwd, home);
             moved.map_or(p.clone(), |m| m.apply(&p))
         };
         let mut docs: BTreeMap<String, (Source, i64)> = BTreeMap::new();
@@ -203,11 +209,11 @@ pub fn is_markdown(path: &str) -> bool {
         .is_some_and(|e| e.eq_ignore_ascii_case("md") || e.eq_ignore_ascii_case("markdown"))
 }
 
-/// `~/x` from the home directory, a relative path from `cwd`, with `.` and `..` worked out.
-pub fn normalize(path: &str, cwd: &str) -> String {
+/// `~/x` from the person's `home`, a relative path from `cwd`, with `.` and `..` worked out.
+pub fn normalize(path: &str, cwd: &str, home: &Path) -> String {
     let mut p = PathBuf::from(path);
     if path.starts_with("~/") {
-        p = PathBuf::from(crate::util::expand_home(path));
+        p = crate::util::expand_home(path, home);
     } else if !path.starts_with('/') && !cwd.is_empty() {
         p = Path::new(cwd).join(path);
     }

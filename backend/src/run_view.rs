@@ -1257,12 +1257,13 @@ impl Fold {
         }
     }
 
-    /// The run's Markdown files that exist now (`docs`); `work` is where its worktree is or was.
-    pub fn docs(&self, work: &std::path::Path) -> Vec<docs::Doc> {
+    /// The run's Markdown files that exist now (`docs`); `work` is where its worktree is or was,
+    /// `home` the person's (`~/x` in a message).
+    pub fn docs(&self, work: &std::path::Path, home: &std::path::Path) -> Vec<docs::Doc> {
         let run = &self.state.run;
         let exists = |p: &str| std::path::Path::new(p).exists();
         let moved = docs::Moved::of(&run.cwd, &run.repo, work, exists);
-        self.docs.existing(&run.cwd, moved.as_ref(), exists)
+        self.docs.existing(&run.cwd, home, moved.as_ref(), exists)
     }
 
     /// The commands the agent of conversation `key` offered, for the composer's suggestions

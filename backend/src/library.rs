@@ -126,8 +126,8 @@ fn imported_offer(path: &str, item: &Item) -> Value {
     json!({ "path": path, "item": item.id, "name": item.name })
 }
 
-fn resolve_skill_folder(path: &str) -> Result<PathBuf> {
-    let dir = PathBuf::from(expand_home(path)).canonicalize().context("文件夹不存在")?;
+fn resolve_skill_folder(path: &str, home: &Path) -> Result<PathBuf> {
+    let dir = expand_home(path, home).canonicalize().context("文件夹不存在")?;
     if !dir.is_dir() {
         bail!("请选择文件夹");
     }
@@ -301,12 +301,12 @@ impl App {
     /// Copy a skill folder the person picked into the library.
     pub async fn import_skill_folder(&self, path: &str) -> Result<Item> {
         let _guard = self.library.lock.lock().await;
-        self.import_local_skill(&resolve_skill_folder(path.trim())?)
+        self.import_local_skill(&resolve_skill_folder(path.trim(), &self.cfg.host_home)?)
     }
 
     /// Preview the skills in a selected local folder without copying them.
     pub fn scan_skill_folder(&self, path: &str) -> Result<Value> {
-        let root = resolve_skill_folder(path)?;
+        let root = resolve_skill_folder(path, &self.cfg.host_home)?;
         let (offers, warnings) = offers::discover(&root, &root);
         if offers.is_empty() && warnings.is_empty() {
             bail!("所选文件夹中没有找到 Skill（SKILL.md）");
@@ -322,7 +322,7 @@ impl App {
     /// Copy the selected skills. A failed copy is reported separately so it can be retried.
     pub async fn import_skill_selection(&self, path: &str, paths: &[String]) -> Result<Value> {
         let _guard = self.library.lock.lock().await;
-        let root = resolve_skill_folder(path)?;
+        let root = resolve_skill_folder(path, &self.cfg.host_home)?;
         if paths.is_empty() {
             bail!("请至少选择一个 Skill");
         }
@@ -501,7 +501,7 @@ impl App {
                 if parts.first().is_none_or(|c| c.is_empty()) {
                     bail!("MCP {name} 没有启动命令");
                 }
-                let command = expand_home(&parts.remove(0));
+                let command = expand_home(&parts.remove(0), &self.cfg.host_home).to_string_lossy().into_owned();
                 McpServer::Stdio { command, args: parts, env_keys: keys }
             }
             transport => McpServer::remote(transport, str_of(body, "url").to_string(), keys)?,

@@ -129,7 +129,7 @@ fn record_files(records: &Records) -> Vec<(PathBuf, i64)> {
     }
     let mut out = vec![];
     let (_, depth) = records.of.session_records();
-    walk(Path::new(&crate::util::expand_home(&records.path)), depth, records.of, &mut out);
+    walk(Path::new(&records.path), depth, records.of, &mut out);
     out.sort_by_key(|f| std::cmp::Reverse(f.1));
     out.truncate(SESSIONS_MAX);
     out
@@ -222,8 +222,8 @@ struct RecordsAsked {
 /// records in it (`Runtime::records_from`, `Runtime::fits`). An empty `sessions` folder could be
 /// Codex's or Pi's: its path says whose (`.codex`, `.pi`).
 // @project-doc docs/domains/20261202-assistant.md#sources
-fn records_dir(r: RecordsAsked) -> Result<Records> {
-    let p = PathBuf::from(crate::util::expand_home(r.path.trim()));
+fn records_dir(r: RecordsAsked, home: &Path) -> Result<Records> {
+    let p = crate::util::expand_home(r.path.trim(), home);
     if !p.is_absolute() || !p.is_dir() {
         anyhow::bail!("目录 {} 不存在", p.display());
     }
@@ -409,7 +409,7 @@ impl App {
         }
         if source.kind == SourceKind::Folder {
             if let Some(path) = body["path"].as_str() {
-                let p = PathBuf::from(crate::util::expand_home(path.trim()));
+                let p = crate::util::expand_home(path.trim(), &self.cfg.host_home);
                 if !p.is_absolute() || !p.is_dir() {
                     anyhow::bail!("文件夹 {} 不存在", p.display());
                 }
@@ -427,7 +427,7 @@ impl App {
                 serde_json::from_value(body["records"].clone()).context("会话记录的目录写得不对")?;
             source.records = vec![];
             for r in asked {
-                let r = records_dir(r)?;
+                let r = records_dir(r, &self.cfg.host_home)?;
                 if !source.records.contains(&r) {
                     source.records.push(r);
                 }

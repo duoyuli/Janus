@@ -69,9 +69,10 @@ export CLAUDE_CODE_AUTO_COMPACT_WINDOW=786432";
 
 /// The runtime binary the person chose for this agent, if any. The built-in adapters ship their
 /// own CLI, so an empty value means "use the bundled one" rather than "look on PATH".
-pub(super) fn configured_bin(c: &Value) -> Option<String> {
+/// `~` in it is the `person`'s home.
+pub(super) fn configured_bin(c: &Value, person: &Path) -> Option<String> {
     let bin = str_of(c, "bin");
-    (!bin.trim().is_empty()).then(|| expand_home(bin.trim()))
+    (!bin.trim().is_empty()).then(|| expand_home(bin.trim(), person).to_string_lossy().into_owned())
 }
 
 /// A configured variable replaces any default of the same name; an empty value removes it.
