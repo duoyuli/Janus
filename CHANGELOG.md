@@ -4,6 +4,32 @@ Janus 的版本按日期命名，新版本写在最上面，每节列出这一�
 
 Janus versions are named by date, newest first. Each section lists the changes of that version: what people can see, and bug fixes, performance and stability improvements (internal ones included), in Chinese and then in English. Write the section for a version in `CHANGELOG.md` before releasing it: the `Release` workflow uses that section as the GitHub Release notes and fails when there is no `## <version>` section. A release candidate (RC) gets a section too, titled with its version (`## 2026.11.27-rc.1`); when its changes ship in a stable version, merge those RC sections into the stable one. See [CI and releases](docs/operations/20261101-ci_release.md#release) for the format and the release steps.
 
+## 2026.12.02.9
+
+- 个人助理可以按固定间隔自己整理新收到的信息：「简报」页旁的「时间安排」面板里，除了每日简报的时间，还能选每 1、2、4、8 或 12 小时整理一次（默认只在写简报时整理）；没有新信息时不会唤醒它。
+- 助理的设置（信息源、模型、名字等）移进全局的「设置」，单独一页「助理」；助理页本身只留功能和时间安排。
+- 值班和每日简报的时间只按 Janus 的时区算：选的是 Janus 时区里的钟点，应用不再按这台 Mac 的时区换算，值班的下次开工、「接下来」的时刻都由服务端按 Janus 的时区写好。
+- 导入 Agent 会话时选任意一个根目录即可（例如 `~/.claude`、`~/.codex`、`~/.pi`，或它们换了位置的 profile），Janus 自己认出是哪个 Agent 的、会话在哪一层；各处都列出 Codex、Claude Code 和 Pi 三个。
+- 用量账单按 Janus 的时区从午夜到午夜分天：跨夏令时切换的那个月不再差一小时。
+- 修复：Pi 的 Agent 没有挡住它自己的配置目录变量（`PI_CODING_AGENT_DIR`），Agent 的环境变量能把它指到别处；Pi 的私有环境变量为空时，升级后的数据检查不再报它不符合。
+- 修复：保存凭据文件改为先写临时文件再改名，写到一半失败时旧凭据还在，已有文件的权限也收紧为只有你能读。
+- 修复：Web 版提交操作时的错误跟随页面的语言（原来总是中文）；Mac 应用的任务列表也按应用的语言写。
+- Agent 卡片的状态、检查结束时的提示，值班能否「现在开工」，工作区的分身上限和共享资料的字数上限，都改由服务端给出，Mac 应用和服务端不会再说得不一样。
+- 内部：后端测试不再在系统临时目录里留下文件夹（原来每个测试每次运行都留一个）；`architecture.rs` 增加检查：事件类型只按 `EventKind` 匹配、只有一个 Node.js 最低版本（22.19）、测试的文件夹只经 `scratch::dir`、十六进制和随机数只在 `util.rs`、写给人看的数字只在 `text.rs`。
+- 内部：数据版本 40 给助理的设置加上整理间隔（`organizeEvery`，已有的为 0：只在写简报时整理）。
+
+- The assistant can tidy what came in on a schedule of its own: the Schedule panel beside Briefs now offers organizing every 1, 2, 4, 8 or 12 hours (by default it organizes only when writing the brief) besides the daily brief's time; it is not woken when nothing new came in.
+- The assistant's settings (sources, model, name and so on) move into Settings as their own Assistant pane; the assistant's page keeps only its features and the schedule.
+- Loops and the daily brief go by Janus's time zone alone: the time you pick is a time in Janus's zone, the app no longer converts it through this Mac's zone, and a Loop's next wake and its upcoming times are written by the server in Janus's zone.
+- Importing agent sessions takes any root folder (`~/.claude`, `~/.codex`, `~/.pi`, or a profile moved elsewhere): Janus works out whose sessions it holds and where they are; Codex, Claude Code and Pi are listed everywhere.
+- The usage bill splits days from midnight to midnight in Janus's time zone, so a month across a clock change is no longer an hour off.
+- Fix: a Pi agent did not keep its own config-folder variable (`PI_CODING_AGENT_DIR`) out of the agent's environment, so it could be pointed elsewhere; an empty private variable of Pi no longer fails the data check after an upgrade.
+- Fix: credentials files are written to a temporary file and renamed, so a failed write keeps the old credentials, and an existing file is tightened to be readable by you only.
+- Fix: errors from actions in the web version follow the page's language (they were always Chinese); the Mac app's run list is worded in the app's language too.
+- An agent card's status and the note when its check ends, whether a Loop can be woken now, and a workspace's limits on copies and on its shared material all come from the server, so the Mac app and the server cannot disagree.
+- Internal: the backend tests no longer leave a folder in the system's temporary folder for every test and run; `architecture.rs` now also checks that event kinds are matched as `EventKind`, that one Node.js floor (22.19) is named, that tests take their folders from `scratch::dir`, that hex and randomness live in `util.rs` and that numbers for people are written in `text.rs`.
+- Internal: data version 40 adds the organize interval to the assistant's settings (`organizeEvery`; existing settings get 0, organizing only with the brief).
+
 ## 2026.12.02.8
 
 - 个人助理的对话可以一键清空：输入框旁的「清空对话」确认后删掉你说过的话和它的回答，之后再问它不会带上这些；它记下的「关于我」、待办、整理方案和简报都留着。它正在回答时不能清空，等回完再清。
