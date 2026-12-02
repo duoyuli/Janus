@@ -1,7 +1,7 @@
 //! The repository's rules that a reader could check by eye, checked by `cargo test` instead, so CI
 //! keeps them: the merge checklist in `AGENTS.md` (file size, no silenced lints, no placeholder
 //! bindings) and the single entry points the modules document (`git.rs` runs every `git`,
-//! the foundation modules do not reach for `App`). Each rule reads the source as text; a rule
+//! `util.rs` writes hex and reads randomness, the foundation modules do not reach for `App`). Each rule reads the source as text; a rule
 //! that needs an exception names it here, with the reason.
 // @project-doc docs/architecture/20261116-modules.md#enforced_rules
 
@@ -121,6 +121,25 @@ fn only_git_rs_runs_git() {
         }
     }
     assert!(direct.is_empty(), "run git through crate::git:\n{}", direct.join("\n"));
+}
+
+/// `util.rs` is where bytes become hex digits and where the system's random bytes are read: one
+/// encoding for every hash and token, one place that fails when there is no randomness.
+#[test]
+fn only_util_rs_writes_hex_and_reads_randomness() {
+    let mut elsewhere = Vec::new();
+    for path in sources("backend/src", &["rs"]) {
+        if rel(&path) == "backend/src/util.rs" {
+            continue;
+        }
+        let text = fs::read_to_string(&path).unwrap();
+        for (i, line) in production(&path, &text).lines().enumerate() {
+            if line.contains(":02x}") || line.contains("/dev/urandom") {
+                elsewhere.push(format!("{}:{}", rel(&path), i + 1));
+            }
+        }
+    }
+    assert!(elsewhere.is_empty(), "use crate::util::hex and crate::util::random_bytes:\n{}", elsewhere.join("\n"));
 }
 
 /// The foundation: modules that know nothing of `App`, the database or the orchestrator, so each

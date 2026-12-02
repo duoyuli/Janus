@@ -8,7 +8,7 @@
 
 use crate::db::{ConfigKind, Setting};
 use crate::orchestrator::{App, Change};
-use crate::util::now_ms;
+use crate::util::{hex, now_ms, random_bytes};
 use anyhow::{Context, Result, bail};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -107,20 +107,6 @@ pub enum ClaimRefused {
     Invalid(String),
     /// The code is wrong, used or old, or too many wrong ones voided it.
     BadCode,
-}
-
-/// `n` bytes from the system's random source; without it there is no secret worth the name.
-fn random_bytes<const N: usize>() -> Result<[u8; N]> {
-    use std::io::Read;
-    let mut b = [0u8; N];
-    std::fs::File::open("/dev/urandom")
-        .and_then(|mut f| f.read_exact(&mut b))
-        .context("读取系统随机数失败，无法配对设备")?;
-    Ok(b)
-}
-
-fn hex(bytes: &[u8]) -> String {
-    bytes.iter().map(|b| format!("{b:02x}")).collect()
 }
 
 fn hash(token: &str) -> String {
@@ -244,7 +230,7 @@ impl App {
     /// A new pairing code, good once for `CODE_TTL_MS`, and the addresses a device can open it at:
     /// the local network's while the switch is on, then this Mac's own.
     pub fn new_pairing(&self) -> Result<Value> {
-        let bytes = random_bytes::<CODE_LEN>()?;
+        let bytes = random_bytes::<CODE_LEN>().context("无法配对设备")?;
         let code: String = bytes.iter().map(|b| CODE_LETTERS[*b as usize % CODE_LETTERS.len()] as char).collect();
         let expires = now_ms() + CODE_TTL_MS;
         self.with_devices(|inner| {
@@ -313,7 +299,10 @@ impl App {
         if !good {
             return Err(ClaimRefused::BadCode);
         }
-        let token = random_bytes::<32>().map(|b| hex(&b)).map_err(|e| ClaimRefused::Invalid(format!("{e:#}")))?;
+        let token = random_bytes::<32>()
+            .context("无法配对设备")
+            .map(|b| hex(&b))
+            .map_err(|e| ClaimRefused::Invalid(format!("{e:#}")))?;
         let device = Device { id: crate::util::new_id("d"), name, created_at: now, last_seen_at: now };
         let file = DeviceFile { device: device.clone(), token_sha256: hash(&token) };
         self.write_device(&file).map_err(|e| ClaimRefused::Invalid(format!("保存设备失败：{e:#}")))?;

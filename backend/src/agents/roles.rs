@@ -468,13 +468,13 @@ pub(super) fn square_png(bytes: &[u8]) -> Result<Vec<u8>> {
 
 fn avatar_hash(bytes: &[u8]) -> String {
     use sha2::{Digest, Sha256};
-    Sha256::digest(bytes).iter().take(8).map(|b| format!("{b:02x}")).collect()
+    crate::util::hex(&Sha256::digest(bytes)[..8])
 }
 
 /// The hash a default text is remembered by: the first 16 hex digits of its SHA-256.
 pub(crate) fn text_hash(text: &str) -> String {
     use sha2::{Digest, Sha256};
-    Sha256::digest(text.as_bytes()).iter().take(8).map(|b| format!("{b:02x}")).collect()
+    crate::util::hex(&Sha256::digest(text.as_bytes())[..8])
 }
 
 /// A default role, created on a first start with no agent bound yet.

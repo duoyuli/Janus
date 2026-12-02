@@ -16,18 +16,13 @@ pub(super) const INVALID_PARAMS: i64 = -32602;
 /// it only opens the board as that member.
 pub(super) fn session_token(run_token: &str, seat: &SessionKey) -> String {
     let seat = seat.path();
-    Sha256::digest(format!("{run_token}\0{seat}").as_bytes())[..16].iter().map(|x| format!("{x:02x}")).collect()
+    crate::util::hex(&Sha256::digest(format!("{run_token}\0{seat}").as_bytes())[..16])
 }
 
 /// The run's board secret, from the system's random source. Without one there is no secret
 /// worth the name, so the session does not start (AT-18).
 pub(super) fn random_token() -> Result<String> {
-    use std::io::Read;
-    let mut b = [0u8; 16];
-    std::fs::File::open("/dev/urandom")
-        .and_then(|mut f| f.read_exact(&mut b))
-        .context("读取系统随机数失败，无法生成看板令牌")?;
-    Ok(b.iter().map(|x| format!("{x:02x}")).collect())
+    Ok(crate::util::hex(&crate::util::random_bytes::<16>().context("无法生成看板令牌")?))
 }
 
 /// The answer to `initialize`: the protocol version both sides speak, tools only, and what the

@@ -179,8 +179,7 @@ pub(super) fn routed_name(server: &str, tool: &str) -> String {
     if name == plain && name.len() <= NAME_MAX && !server.contains(SEP) && !server.ends_with('_') {
         return name;
     }
-    let hash: String =
-        Sha256::digest(format!("{server}\0{tool}").as_bytes()).iter().take(4).map(|b| format!("{b:02x}")).collect();
+    let hash = crate::util::hex(&Sha256::digest(format!("{server}\0{tool}").as_bytes())[..4]);
     format!("{}_{hash}", &name[..name.len().min(NAME_MAX - hash.len() - 1)])
 }
 

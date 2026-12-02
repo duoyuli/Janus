@@ -34,7 +34,7 @@ pub fn version() -> String {
         h.update(part.as_bytes());
         h.update([0]);
     }
-    h.finalize().iter().take(6).map(|b| format!("{b:02x}")).collect()
+    crate::util::hex(&h.finalize()[..6])
 }
 
 /// Where the sidecar's process is and how its install is going.

@@ -64,7 +64,7 @@ pub(super) fn hash(files: &[(String, PathBuf)]) -> Result<String> {
         h.update((bytes.len() as u64).to_le_bytes());
         h.update(&bytes);
     }
-    Ok(h.finalize().iter().map(|b| format!("{b:02x}")).collect())
+    Ok(crate::util::hex(&h.finalize()))
 }
 
 /// Store a skill folder and return its hash. Storing the same content twice keeps one copy.

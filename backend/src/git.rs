@@ -100,7 +100,7 @@ const STATE_FILES: usize = 2000;
 /// A hash of what file `path` holds; `None` when it cannot be read.
 pub fn file_hash(path: &Path) -> Option<String> {
     use sha2::{Digest, Sha256};
-    std::fs::read(path).ok().map(|bytes| Sha256::digest(&bytes).iter().map(|b| format!("{b:02x}")).collect())
+    std::fs::read(path).ok().map(|bytes| crate::util::hex(&Sha256::digest(&bytes)))
 }
 
 impl FilesState {

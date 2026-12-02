@@ -1124,7 +1124,7 @@ impl App {
         // What the delivery brings: since the last merge-back, without the branch's own commits.
         let from = self.run_changes_from(run);
         let diff = working_diff(&run.cwd, &from, &[]);
-        let hash: String = Sha256::digest(diff.as_bytes()).iter().map(|b| format!("{b:02x}")).collect();
+        let hash = crate::util::hex(&Sha256::digest(diff.as_bytes()));
         let name = format!("run-{}.diff", &hash[..12]);
         // After a restart nothing is remembered: the same diff saved before is already there.
         let saved = match &run.st.lock().unwrap().run_diff {
@@ -1175,7 +1175,7 @@ impl App {
         std::fs::create_dir_all(&dir)?;
         let path = dir.join(name);
         std::fs::write(&path, bytes)?;
-        let sha: String = Sha256::digest(bytes).iter().map(|b| format!("{b:02x}")).collect();
+        let sha = crate::util::hex(&Sha256::digest(bytes));
         self.db.insert_artifact(&ArtifactRow {
             run_id: &run.id,
             // The table's column has no empty value of its own: the whole run's has kind `run_diff`.

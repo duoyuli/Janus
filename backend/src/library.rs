@@ -164,7 +164,7 @@ pub(crate) fn reserved_mcp_name(name: &str) -> bool {
 
 fn mcp_revision(server: &McpServer) -> String {
     use sha2::{Digest, Sha256};
-    Sha256::digest(serde_json::to_vec(server).unwrap_or_default()).iter().map(|b| format!("{b:02x}")).collect()
+    crate::util::hex(&Sha256::digest(serde_json::to_vec(server).unwrap_or_default()))
 }
 
 impl App {

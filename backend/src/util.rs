@@ -1,5 +1,5 @@
-//! Small facts every part of Janus asks for: the time, ids made from it, the person's home, and
-//! writing a file whole.
+//! Small facts every part of Janus asks for: the time, ids made from it, the person's home,
+//! writing a file whole, hex digits and the system's random bytes.
 
 use anyhow::{Context, Result};
 use std::path::Path;
@@ -57,6 +57,20 @@ pub fn to_base36(mut n: u64) -> String {
     }
     out.reverse();
     String::from_utf8(out).unwrap()
+}
+
+/// Bytes as lowercase hex digits: every hash and token Janus writes as text comes from here.
+pub fn hex(bytes: &[u8]) -> String {
+    bytes.iter().map(|b| format!("{b:02x}")).collect()
+}
+
+/// `N` bytes from the system's random source; without it there is no secret worth the name, so
+/// the caller says what could not be made.
+pub fn random_bytes<const N: usize>() -> Result<[u8; N]> {
+    use std::io::Read;
+    let mut b = [0u8; N];
+    std::fs::File::open("/dev/urandom").and_then(|mut f| f.read_exact(&mut b)).context("读取系统随机数失败")?;
+    Ok(b)
 }
 
 #[cfg(test)]
