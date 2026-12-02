@@ -215,7 +215,14 @@ fn sql_kinds(kinds: &[EventKind]) -> String {
 
 /// An `events` row.
 fn event_row(r: &rusqlite::Row<'_>) -> rusqlite::Result<Event> {
-    Ok(Event {
+    let (e, data) = raw_event_row(r)?;
+    Ok(with_data(e, data))
+}
+
+/// An event row with its `data` still as stored: parsed after the connection is let go
+/// (`Db::read_events`).
+fn raw_event_row(r: &rusqlite::Row<'_>) -> rusqlite::Result<(Event, Option<String>)> {
+    let e = Event {
         run_id: r.get(0)?,
         seq: r.get(1)?,
         ts: r.get(2)?,
@@ -225,8 +232,14 @@ fn event_row(r: &rusqlite::Row<'_>) -> rusqlite::Result<Event> {
         task: r.get(6)?,
         attempt: r.get(7)?,
         text: r.get(8)?,
-        data: r.get::<_, Option<String>>(9)?.and_then(|s| serde_json::from_str(&s).ok()),
-    })
+        data: None,
+    };
+    Ok((e, r.get(9)?))
+}
+
+fn with_data(mut e: Event, data: Option<String>) -> Event {
+    e.data = data.and_then(|s| serde_json::from_str(&s).ok());
+    e
 }
 
 /// Who a goal run is for, as `runs` records it: the person's own, or a Loop's dispatch.
@@ -414,24 +427,41 @@ impl Db {
     }
 
     pub fn events(&self, run_id: &str, after: i64) -> Result<Vec<Event>> {
-        let conn = self.0.lock().unwrap();
-        let mut stmt = conn.prepare(
-            "SELECT run_id, seq, ts, type, actor, to_agent, task, attempt, text, data
-             FROM events WHERE run_id = ?1 AND seq > ?2 ORDER BY seq",
-        )?;
-        let rows = stmt.query_map(params![run_id, after], event_row)?;
-        Ok(rows.collect::<rusqlite::Result<_>>()?)
+        self.read_events("seq > ?2", params![run_id, after])
+    }
+
+    /// A run's events up to and including `until`, oldest first: a replayed position reads no
+    /// further than it.
+    pub fn events_until(&self, run_id: &str, until: i64) -> Result<Vec<Event>> {
+        self.read_events("seq <= ?2", params![run_id, until])
     }
 
     /// The events of type `kind` in a run after `after` (a sequence number), oldest first.
     pub fn events_of(&self, run_id: &str, kind: EventKind, after: i64) -> Result<Vec<Event>> {
-        let conn = self.0.lock().unwrap();
-        let mut stmt = conn.prepare(
-            "SELECT run_id, seq, ts, type, actor, to_agent, task, attempt, text, data
-             FROM events WHERE run_id = ?1 AND type = ?2 AND seq > ?3 ORDER BY seq",
-        )?;
-        let rows = stmt.query_map(params![run_id, kind.as_str(), after], event_row)?;
-        Ok(rows.collect::<rusqlite::Result<_>>()?)
+        self.read_events("type = ?2 AND seq > ?3", params![run_id, kind.as_str(), after])
+    }
+
+    /// A run's events of the types `kinds`, oldest first: what a summary over many runs reads
+    /// (`role_stats`), without their conversations.
+    pub fn events_of_kinds(&self, run_id: &str, kinds: &[EventKind]) -> Result<Vec<Event>> {
+        let kinds = serde_json::to_string(&kinds.iter().map(|k| k.as_str()).collect::<Vec<_>>())?;
+        self.read_events("type IN (SELECT value FROM json_each(?2))", params![run_id, kinds])
+    }
+
+    /// Run `?1`'s events that also match `filter`, oldest first. The rows are read under the
+    /// connection's lock and their JSON parsed after it is let go: a long run's log took the one
+    /// connection for as long as it took to parse every event, and held every other query up.
+    fn read_events(&self, filter: &str, params: impl rusqlite::Params) -> Result<Vec<Event>> {
+        let raw: Vec<(Event, Option<String>)> = {
+            let conn = self.0.lock().unwrap();
+            let mut stmt = conn.prepare_cached(&format!(
+                "SELECT run_id, seq, ts, type, actor, to_agent, task, attempt, text, data
+                 FROM events WHERE run_id = ?1 AND {filter} ORDER BY seq"
+            ))?;
+            let rows = stmt.query_map(params, raw_event_row)?;
+            rows.collect::<rusqlite::Result<_>>()?
+        };
+        Ok(raw.into_iter().map(|(e, data)| with_data(e, data)).collect())
     }
 
     /// The requests for the person (a question handed over, an approval, a form) in every run that
@@ -890,6 +920,41 @@ mod tests {
         assert!(!db.runs(RunKind::Goal).unwrap().iter().any(|r| r.id == "r0"), "the oldest is not on the list");
         assert_eq!(serde_json::to_value(db.run("r0").unwrap().unwrap()).unwrap()["createdAt"], 0);
         assert!(db.run("nope").unwrap().is_none());
+        let _ = std::fs::remove_dir_all(path);
+    }
+
+    /// A run's log read up to a position, or only some kinds of it, is the whole log cut the same
+    /// way, data included.
+    #[test]
+    fn a_log_is_read_up_to_a_position_or_by_kind() {
+        let (db, path) = temp_db("event-reads");
+        db.insert_run("r1", RunKind::Goal, "test", "/tmp", &json!({}), 1).unwrap();
+        db.insert_run("r2", RunKind::Goal, "test", "/tmp", &json!({}), 1).unwrap();
+        let kinds = ["run.created", "agent.thought", "task.assigned", "agent.thought", "task.succeeded"];
+        for (i, kind) in kinds.iter().enumerate() {
+            for run in ["r1", "r2"] {
+                let e = Event {
+                    run_id: run.into(),
+                    seq: 0,
+                    ts: i as i64,
+                    kind: (*kind).into(),
+                    actor: "lead".into(),
+                    to: None,
+                    task: Some("T1".into()),
+                    attempt: None,
+                    text: String::new(),
+                    data: Some(json!({ "n": i })),
+                };
+                db.insert_event(&e).unwrap();
+            }
+        }
+        let all = db.events("r1", 0).unwrap();
+        let seqs = |es: &[Event]| es.iter().map(|e| (e.seq, e.data.clone())).collect::<Vec<_>>();
+        assert_eq!(all.len(), 5);
+        assert_eq!(seqs(&db.events_until("r1", 3).unwrap()), seqs(&all[..3]));
+        let picked = db.events_of_kinds("r1", &[EventKind::TaskAssigned, EventKind::TaskSucceeded]).unwrap();
+        assert_eq!(seqs(&picked), seqs(&[all[2].clone(), all[4].clone()]));
+        assert_eq!(seqs(&db.events_of("r1", EventKind::AgentThought, 2).unwrap()), seqs(&all[3..4]));
         let _ = std::fs::remove_dir_all(path);
     }
 

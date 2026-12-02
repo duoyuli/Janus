@@ -20,7 +20,7 @@ impl App {
                 .filter(|m| m["lead"] != true)
                 .filter_map(|m| Some((m["id"].as_str()?.to_string(), m["role_id"].as_str()?.to_string())))
                 .collect();
-            let events = self.db.events(run_id, 0)?;
+            let events = self.db.events_of_kinds(run_id, OUTCOME_EVENTS)?;
             for stat in task_outcomes(&events).into_values() {
                 let Some(role) = stat.agent.as_ref().and_then(|a| role_of.get(a)) else { continue };
                 let s = out.entry(role.clone()).or_default();
@@ -77,6 +77,16 @@ pub(super) struct TaskOutcome {
     /// Some(true) succeeded, Some(false) failed or cancelled after trying, None never finished.
     outcome: Option<bool>,
 }
+
+/// The events `task_outcomes` reads: a run's conversations are most of its log and none of these.
+const OUTCOME_EVENTS: &[EventKind] = &[
+    EventKind::TaskAssigned,
+    EventKind::AttemptStarted,
+    EventKind::VerificationFailed,
+    EventKind::TaskSucceeded,
+    EventKind::TaskFailed,
+    EventKind::TaskReopened,
+];
 
 pub(super) fn task_outcomes(events: &[Event]) -> HashMap<String, TaskOutcome> {
     let mut out: HashMap<String, TaskOutcome> = HashMap::new();

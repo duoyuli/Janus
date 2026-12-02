@@ -144,12 +144,26 @@ pub struct Mark {
 /// The most lines an edit shows.
 const SHOWN_LINES: usize = 400;
 
-/// What an edit from `old` to `new` changed: the lines removed and added, each with three lines
-/// of context around it, the rest left out.
-pub fn inline(old: &str, new: &str) -> Vec<Mark> {
+/// An edit from `old` to `new` as a conversation shows it: the lines removed and added, each with
+/// three lines of context around it, the rest left out; and how many lines it added and removed
+/// (`line_counts`). One search for the shortest edit serves both: it costs the square of the
+/// differences, and a long rewrite was searched twice.
+pub fn edit(old: &str, new: &str) -> (Vec<Mark>, (usize, usize)) {
     let a: Vec<&str> = old.split('\n').collect();
     let b: Vec<&str> = new.split('\n').collect();
     let (removed, inserted) = changes(&a, &b);
+    let counts = if old.is_empty() || new.is_empty() {
+        // An empty text is no lines to count, and one empty line to show.
+        line_counts(old, new)
+    } else {
+        (inserted.iter().filter(|&&x| x).count(), removed.iter().filter(|&&x| x).count())
+    };
+    (marks(&a, &b, &removed, &inserted), counts)
+}
+
+/// The lines of an edit from `a` to `b` that removed and inserted the lines marked, each with
+/// three lines of context around it, the rest left out.
+fn marks(a: &[&str], b: &[&str], removed: &[bool], inserted: &[bool]) -> Vec<Mark> {
     let mut out: Vec<(&'static str, &str)> = vec![];
     let (mut i, mut j) = (0, 0);
     while i < a.len() || j < b.len() {

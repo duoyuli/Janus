@@ -204,18 +204,16 @@ impl App {
         if let Some(ledger) = ledger {
             return Ok(Some(ledger));
         }
-        let mut events = self.db.events(id, 0)?;
-        if let Some(until) = until {
-            events.retain(|e| e.seq <= until);
-        }
+        let events = match until {
+            Some(until) => self.db.events_until(id, until)?,
+            None => self.db.events(id, 0)?,
+        };
         Ok(Some(crate::usage::ledger(&events)))
     }
 
     /// Run `id`'s fold up to and including seq `until`.
     fn fold_until(&self, id: &str, until: i64) -> Result<Fold> {
-        let mut events = self.db.events(id, 0)?;
-        events.retain(|e| e.seq <= until);
-        Ok(fold(&events))
+        Ok(fold(&self.db.events_until(id, until)?))
     }
 
     /// `with` over run `id`'s fold now, or at seq `until`; `None` when there is no such run.

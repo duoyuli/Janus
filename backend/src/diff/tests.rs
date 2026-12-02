@@ -98,7 +98,7 @@ fn review_comments_become_one_message() {
 }
 
 fn marks(old: &str, new: &str) -> Vec<String> {
-    inline(old, new).into_iter().map(|m| format!("{}{}", m.mark, m.text)).collect()
+    edit(old, new).0.into_iter().map(|m| format!("{}{}", m.mark, m.text)).collect()
 }
 
 /// An edit shows what it removed and added, with three lines of context, the rest left out.
@@ -118,4 +118,10 @@ fn line_counts_are_the_shortest_edit() {
     assert_eq!(line_counts("", "x"), (1, 0));
     assert_eq!(line_counts("a\nb\nc", "a\nb\nc"), (0, 0));
     assert_eq!(line_counts("a\nb\nc\nd", "b\nd\ne"), (1, 2));
+    // The edit a conversation shows counts the same, from the same one search, empty sides too.
+    for (old, new) in
+        [("a\nb", "a\nc\nd"), ("", "x"), ("x\ny", ""), ("", ""), ("a\nb\nc\nd", "b\nd\ne"), ("a\n", "a\nb\n")]
+    {
+        assert_eq!(edit(old, new).1, line_counts(old, new), "{old:?} → {new:?}");
+    }
 }

@@ -1240,8 +1240,8 @@ impl Fold {
                 .into_iter()
                 .map(|x| {
                     let (a, b) = (text(&x[old]), text(&x[new]));
-                    let (added, removed) = crate::diff::line_counts(&a, &b);
-                    DiffView { path: text(&x["path"]), added, removed, lines: crate::diff::inline(&a, &b) }
+                    let (lines, (added, removed)) = crate::diff::edit(&a, &b);
+                    DiffView { path: text(&x["path"]), added, removed, lines }
                 })
                 .collect();
             if !changes.is_empty() {
