@@ -220,15 +220,42 @@ def assistant(ctx, c):
     c(drawn(app.picture("assistant-memory")) and drawn(app.picture("assistant-briefs")),
       "应用：「关于我」和简报页画出来了（assistant-memory.png、assistant-briefs.png）")
 
-    # The daily brief's time is set on the briefs page, not with the model.
-    app.do("open assistant", "assistant-page briefs", "assistant-brief-at 07:45")
-    st = same("应用改了简报时间，和服务端一致", lambda a: a["setup"]["briefAt"])
-    c(st["assistant"]["setup"]["briefAt"] == "07:45", "在简报页把每天写简报的时间改成 07:45，服务端存下了")
+    # The daily brief's settings: a button on the briefs page saying how it stands opens a panel
+    # with the switch and the time, saved by 「保存」.
+    app.do("open assistant", "assistant-page briefs", "assistant-brief-settings open")
+    st = app.until(lambda s: s.get("assistantBriefSettings") is True, "简报设置的面板打开了", "open assistant")
+    app.do("open assistant", "shot assistant-brief-settings")
+    c(drawn(app.picture("assistant-brief-settings")) and st["assistant"]["setup"]["briefLine"] == "每天 08:30",
+      "应用：简报页的按钮写着「每天 08:30」，点开是开关和时间（assistant-brief-settings.png）")
+    app.do("open assistant", "assistant-brief-at 07:45", "assistant-brief-settings")
+    st = same("应用改了简报时间，和服务端一致", lambda a: (a["setup"]["briefAt"], a["setup"]["briefLine"]))
+    c(st["assistant"]["setup"]["briefAt"] == "07:45" and st["assistant"]["setup"]["briefLine"] == "每天 07:45",
+      "在简报设置里把每天写简报的时间改成 07:45 并保存，服务端存下了，按钮跟着改")
     app.do("open assistant", "assistant-page briefs", "shot assistant-brief-time")
     c(drawn(app.picture("assistant-brief-time")), "应用：简报页标题旁写着每天几点写（assistant-brief-time.png）")
     app.do("open assistant", "assistant-brief-at off")
-    st = same("应用关掉了每日简报，和服务端一致", lambda a: a["setup"]["briefAt"])
-    c(st["assistant"]["setup"]["briefAt"] == "", "简报页能关掉每日简报")
+    st = same("应用关掉了每日简报，和服务端一致", lambda a: (a["setup"]["briefAt"], a["setup"]["briefLine"]))
+    c(st["assistant"]["setup"]["briefAt"] == "" and st["assistant"]["setup"]["briefLine"] == "每日简报已关闭", "简报设置能关掉每日简报，按钮写「每日简报已关闭」")
+
+    # A brief deleted from the briefs page is gone, but What It Did still says it was written.
+    app.do("open assistant", "assistant-page briefs", f"assistant-drop-brief {brief['id']}")
+    st = same("应用删了简报，和服务端一致", lambda a: (a["briefs"], a["brief"]))
+    view = ctx.api("GET", "/api/assistant?lang=zh")
+    wrote = [r for d in view["log"] for r in d["rows"] if r["kind"] == "简报"]
+    c(st["assistant"]["briefs"] == [] and wrote and wrote[0]["line"].endswith("（已删除）") and wrote[0]["action"] is None,
+      f"在简报页删掉了今天的简报，「它做过的事」里还记着：{wrote[0]['line'] if wrote else None}")
+
+    # Clearing the conversation: its messages go and are not sent again; what it kept stays.
+    kept = len(view["memory"]["topics"])
+    app.do("open assistant", "assistant-page home", "assistant-clear")
+    st = same("应用清空了对话，和服务端一致", lambda a: a["messages"])
+    view = ctx.api("GET", "/api/assistant?lang=zh")
+    c(st["assistant"]["messages"] == [] and len(view["memory"]["topics"]) == kept and kept > 0,
+      f"清空了对话，「关于我」还在（{kept} 个主题）")
+    ask(ctx, "清空之后的第一句")
+    history = json.load(open(os.path.join(ctx.home, "tmp", "assistant", "start.json")))["history"]
+    c(all("周四要给客户演示" not in h["text"] and "季度报表" not in h["text"] for h in history),
+      f"清空之后再问，之前的对话不再带上（带了 {len(history)} 条）")
 
     # Its name, set in the settings: the sidebar and its pages say it; emptied, it is Janus again.
     app.do("open assistant", "assistant-page sources", "assistant-name 小周")

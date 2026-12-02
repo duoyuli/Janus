@@ -4,55 +4,77 @@ import SwiftUI
 // person (关于我), and what it did. Each is the server's view; the page only lays it out.
 // @project-doc docs/architecture/20261031-frontend.md#assistant
 
-/// Whether a brief is written every day, and at what time: a switch, and while it is on the
-/// system's time picker beside it, in Janus's time zone. A change is saved once the person stops
-/// changing it.
+/// The daily brief's settings, behind a button on the briefs page that says how it stands (「每天
+/// 08:30」, 「每日简报已关闭」, the server's words): a panel with the switch and the time, saved
+/// only by 「保存」; 「取消」 leaves them as they were. The time is in Janus's time zone.
 struct AssistantBriefTime: View {
     let store: AppStore
     /// `HH:MM`, or empty for none.
     let at: String
     /// The time it takes when switched back on (the server's default).
     let fallback: String
+    /// What the button says.
+    let line: String
+    @Local private var on = true
     @Local private var time = Date()
-    @Local private var saving: Task<Void, Never>?
+    @Local private var saving = false
 
     var body: some View {
-        HStack(spacing: 8) {
-            Toggle(L.text("每日简报"), isOn: Binding(get: { !at.isEmpty }, set: { on in save(on ? fallback : "") }))
-                .toggleStyle(.switch).controlSize(.small)
-            if !at.isEmpty {
-                DatePicker(L.text("每天几点写简报"), selection: $time, displayedComponents: .hourAndMinute)
-                    .labelsHidden().datePickerStyle(.stepperField)
-                    .onChange(of: time) {
-                        let hm = Calendar.current.dateComponents([.hour, .minute], from: time)
-                        let text = String(format: "%02d:%02d", hm.hour ?? 0, hm.minute ?? 0)
-                        if text != at { save(text, after: 0.8) }
-                    }
-            }
+        let open = Binding(get: { store.assistantBriefSettings }, set: { store.assistantBriefSettings = $0 })
+        Button { open.wrappedValue = true } label: {
+            Label(line, systemImage: at.isEmpty ? "bell.slash" : "alarm")
         }
-        .help(L.text("每天按 Janus 的时区在这个时间写一份简报；关掉就不写"))
-        .onAppear(perform: reset)
-        .onChange(of: at) { reset() }
+        .help(L.text("每日简报：开关和每天几点写"))
+        .popover(isPresented: open, arrowEdge: .bottom) {
+            VStack(alignment: .leading, spacing: 12) {
+                Text(L.text("每日简报")).font(.headline)
+                HStack {
+                    Text(L.text("每天写一份"))
+                    Spacer()
+                    Toggle(L.text("每天写一份"), isOn: $on).toggleStyle(.switch).labelsHidden().controlSize(.small)
+                }
+                if on {
+                    HStack {
+                        Text(L.text("时间"))
+                        Spacer()
+                        DatePicker(L.text("每天几点写简报"), selection: $time, displayedComponents: .hourAndMinute)
+                            .labelsHidden().datePickerStyle(.stepperField)
+                    }
+                }
+                Text(L.text("按 Janus 的时区（\(store.timeZone?["using"].string ?? NSTimeZone.default.identifier)）"))
+                    .font(.caption).foregroundStyle(.secondary)
+                HStack {
+                    Spacer()
+                    Button(L.text("取消")) { open.wrappedValue = false }.keyboardShortcut(.cancelAction)
+                    Button(L.text("保存")) { save() }.buttonStyle(.primary).keyboardShortcut(.defaultAction).disabled(saving)
+                }
+            }
+            .padding(16).frame(width: 260)
+            .onAppear(perform: reset)
+        }
     }
 
-    /// The picker shows the saved time, today.
+    /// The panel starts from what is saved: off, or on at the saved time (the default when off).
     private func reset() {
-        let parts = at.split(separator: ":").compactMap { Int($0) }
+        on = !at.isEmpty
+        let parts = (at.isEmpty ? fallback : at).split(separator: ":").compactMap { Int($0) }
         guard parts.count == 2 else { return }
         time = Calendar.current.date(bySettingHour: parts[0], minute: parts[1], second: 0, of: Date()) ?? time
     }
 
-    private func save(_ value: String, after seconds: Double = 0) {
-        saving?.cancel()
-        saving = Task {
-            if seconds > 0 { try? await Task.sleep(nanoseconds: UInt64(seconds * 1_000_000_000)) }
-            if !Task.isCancelled { await store.setAssistantBriefTime(value) }
+    private func save() {
+        let hm = Calendar.current.dateComponents([.hour, .minute], from: time)
+        let value = on ? String(format: "%02d:%02d", hm.hour ?? 0, hm.minute ?? 0) : ""
+        saving = true
+        Task {
+            if await store.setAssistantBriefTime(value) { store.assistantBriefSettings = false }
+            saving = false
         }
     }
 }
 
-/// The briefs, every one kept: the days on the left, the one picked on the right with what it
-/// read, what it did, and what happened after it, for looking back.
+/// The briefs, kept until the person deletes them: the days on the left, the one picked on the
+/// right with what it read, what it did, and what happened after it, for looking back.
 struct AssistantBriefs: View {
     let store: AppStore
     let view: JSON
@@ -60,8 +82,9 @@ struct AssistantBriefs: View {
     var body: some View {
         let briefs = view["briefs"].array
         let b = view["brief"]
-        PageHeader(title: L.text("简报"), subtitle: L.text("每一份都留着")) {
-            AssistantBriefTime(store: store, at: view["setup"]["briefAt"].str, fallback: view["setup"]["briefDefault"].str)
+        PageHeader(title: L.text("简报"), subtitle: L.text("按日期留着，不要的可以删掉")) {
+            AssistantBriefTime(store: store, at: view["setup"]["briefAt"].str, fallback: view["setup"]["briefDefault"].str,
+                               line: view["setup"]["briefLine"].str)
             Button(L.text("现在写一份")) { Task { await store.showAssistantBrief(nil); await store.assistantBrief() } }
                 .disabled(view["working"].string != nil || view["sources"].array.isEmpty)
                 .help(L.text("先收一遍新内容，再写一份新的简报"))
@@ -91,6 +114,9 @@ struct AssistantBriefs: View {
                             .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
+                        .contextMenu {
+                            Button(L.text("删除这份简报…"), role: .destructive) { drop(day["id"].str, title: day["day"].str) }
+                        }
                     }
                 }
                 .frame(width: 220)
@@ -111,15 +137,25 @@ struct AssistantBriefs: View {
                     ForEach(after.map(\.str), id: \.self) { line in
                         Text(line).font(.callout).fixedSize(horizontal: false, vertical: true)
                     }
-                    Button(L.text("就这份问它…")) {
-                        store.assistantDraft = L.text("关于\(b["title"].str)：")
-                        store.assistantPage = .home
+                    HStack {
+                        Button(L.text("就这份问它…")) {
+                            store.assistantDraft = L.text("关于\(b["title"].str)：")
+                            store.assistantPage = .home
+                        }
+                        .help(L.text("回到对话，带上这份简报接着问"))
+                        Spacer()
+                        Button(L.text("删除"), role: .destructive) { drop(b["id"].str, title: b["title"].str) }
+                            .help(L.text("删掉这份简报；「它做过的事」里仍记着写过它"))
                     }
-                    .help(L.text("回到对话，带上这份简报接着问"))
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
         }
+    }
+
+    private func drop(_ id: String, title: String) {
+        guard confirm(L.text("删除「\(title)」？"), L.text("删了就找不回来；今天的删了，今天也不会再写一份。")) else { return }
+        Task { await store.dropAssistantBrief(id) }
     }
 }
 

@@ -311,6 +311,14 @@ pub const MIGRATIONS: &[Migration] = &[
             "UPDATE configs SET data = json_remove(data, '$.schedule.tz') WHERE kind = 'loop' AND json_type(data, '$.schedule') = 'object';",
         )],
     },
+    Migration {
+        version: 39,
+        name: "助理写的每份简报在「它做过的事」里各记一行，删掉简报后这一行还在，当天也不再重写",
+        steps: &[Step::Sql(
+            "INSERT OR IGNORE INTO assistant_log (id, kind, data, at, undone_at)
+             SELECT 'l' || id, 'brief', json_object('brief', id), at, NULL FROM assistant_messages WHERE kind = 'brief';",
+        )],
+    },
 ];
 
 /// The data version this build reads and writes.

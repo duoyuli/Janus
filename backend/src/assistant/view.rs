@@ -92,6 +92,8 @@ fn log_line(e: &LogEntry, l: Lang) -> (String, bool) {
         LogKind::Collected => {
             (tr!(l, "从「{}」收进 {} 条新内容", "Collected {1} new from \"{0}\"", s(&d["name"]), d["count"]), false)
         }
+        // The brief's title needs the clock: `log_page` writes this row.
+        LogKind::Brief => (String::new(), false),
     }
 }
 
@@ -176,6 +178,7 @@ fn kind_label(kind: LogKind, l: Lang) -> Option<String> {
         LogKind::Todo => tr!(l, "待办", "Todo"),
         LogKind::Proposed => tr!(l, "整理方案", "Proposal"),
         LogKind::Applied => tr!(l, "整理文件夹", "Folder"),
+        LogKind::Brief => tr!(l, "简报", "Brief"),
         LogKind::Collected => return None,
     })
 }
@@ -353,6 +356,11 @@ impl App {
                 "briefAt": s.brief_at,
                 // The time the daily brief takes when it is turned back on.
                 "briefDefault": super::Settings::default().brief_at,
+                // The briefs page's button that opens the daily brief's settings.
+                "briefLine": match s.brief_at.as_str() {
+                    "" => tr!(l, "每日简报已关闭", "Daily brief off"),
+                    at => tr!(l, "每天 {at}", "Daily at {at}"),
+                },
             },
             "working": working,
             "failure": failure,
@@ -454,15 +462,26 @@ impl App {
         }))
     }
 
-    /// 它做过的事: what it did, by day, newest first, with its briefs; each row with what can be
-    /// done about it (undo it, see the brief, see the proposal while it waits).
+    /// 它做过的事: what it did, by day, newest first, with the briefs it wrote; each row with what
+    /// can be done about it (undo it, see the brief while it is kept, see the proposal while it
+    /// waits).
     fn log_page(&self, entries: &[LogEntry], briefs: &[crate::db::Message], c: &Clock, l: Lang) -> Result<Value> {
         let open: Vec<String> = self.db.open_proposals()?.into_iter().map(|p| p.id).collect();
-        let oldest = if entries.len() < LOG_MAX { i64::MIN } else { entries.last().map(|e| e.at).unwrap_or(i64::MIN) };
-        let mut rows: Vec<(i64, Value)> = entries
+        let rows: Vec<(i64, Value)> = entries
             .iter()
             .filter_map(|e| {
                 let kind = kind_label(e.kind, l)?;
+                if e.kind == LogKind::Brief {
+                    let id = e.data["brief"].as_str().unwrap_or_default();
+                    let wrote = tr!(l, "写了{}", "Wrote {}", super::review::title(e.at, c, l).to_lowercase());
+                    let kept = briefs.iter().any(|b| b.id == id);
+                    let line = if kept { wrote } else { tr!(l, "{wrote}（已删除）", "{wrote} (deleted)") };
+                    return Some((
+                        e.at,
+                        json!({ "id": e.id, "at": c.time(e.at), "kind": kind, "line": line,
+                                "action": kept.then_some("brief"), "target": kept.then_some(id), "undone": false }),
+                    ));
+                }
                 let (line, can_undo) = log_line(e, l);
                 let proposal =
                     e.data["proposal"].as_str().filter(|p| e.kind == LogKind::Proposed && open.iter().any(|o| o == p));
@@ -478,15 +497,6 @@ impl App {
                 ))
             })
             .collect();
-        for b in briefs.iter().filter(|b| b.at >= oldest) {
-            let line = tr!(l, "写了{}", "Wrote {}", super::review::title(b.at, c, l).to_lowercase());
-            rows.push((
-                b.at,
-                json!({ "id": b.id, "at": c.time(b.at), "kind": tr!(l, "简报", "Brief"), "line": line,
-                        "action": "brief", "target": b.id, "undone": false }),
-            ));
-        }
-        rows.sort_by_key(|r| std::cmp::Reverse(r.0));
         let mut days: Vec<(String, Vec<Value>)> = vec![];
         for (at, row) in rows {
             let day = c.day(at, l);

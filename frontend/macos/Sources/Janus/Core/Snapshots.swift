@@ -285,6 +285,13 @@ enum Snapshots {
         case "assistant-name": await store.setAssistantName(arg)
         // The daily brief's time as the briefs page sets it (`assistant-brief-at 07:45`, `off`).
         case "assistant-brief-at": await store.setAssistantBriefTime(arg == "off" ? "" : arg)
+        // The daily brief's settings panel opened or closed as its button and 「取消」 do
+        // (`assistant-brief-settings open`, `assistant-brief-settings`).
+        case "assistant-brief-settings": store.assistantBriefSettings = arg == "open"
+        // A brief deleted, and the conversation cleared, as their buttons do once confirmed
+        // (`assistant-drop-brief <id>`, `assistant-clear`).
+        case "assistant-drop-brief": await store.dropAssistantBrief(arg)
+        case "assistant-clear": await store.clearAssistantMessages()
         case "assistant-approve":
             let p = arg.split(separator: " ").map(String.init)
             await store.approveProposal(p.first ?? "", changes: (p.count > 1 ? p[1] : "").split(separator: ",").compactMap { Int($0) })
@@ -341,7 +348,7 @@ enum Snapshots {
                 // The assistant's page as the app last read it, and the tab shown.
                 "assistant": store.assistant ?? .null, "assistantPage": JSON(store.assistantPage.rawValue),
                 "assistantSettingsTab": JSON(store.assistantSettingsTab.rawValue), "assistantProposal": store.assistantProposal.map { JSON($0) } ?? .null,
-                "assistantDraft": JSON(store.assistantDraft), "assistantTest": store.assistantTest ?? .null,
+                "assistantDraft": JSON(store.assistantDraft), "assistantBriefSettings": JSON(store.assistantBriefSettings), "assistantTest": store.assistantTest ?? .null,
                 "notificationApps": .object(store.notificationApps),
                 // Settings › 通用 › 时区 as read from the server, and the zone the app writes its own dates in.
                 "timeZone": store.timeZone ?? .null, "timeZoneMatches": store.timeZonePicker ? JSON.array(TimeZoneSearch.matches(store.timeZone?["zones"].array ?? [], store.timeZoneQuery.trimmingCharacters(in: .whitespaces)).map { $0["id"] }) : .null, "appZone": JSON(NSTimeZone.default.identifier),

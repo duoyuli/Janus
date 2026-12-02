@@ -509,6 +509,37 @@ async fn the_brief_comes_at_its_time_once_a_day() {
     assert!(brief.text.starts_with("今日简报：") && brief.text.contains("meeting.md"), "{}", brief.text);
     app.assistant_tick().await.unwrap();
     assert_eq!(app.db.messages(0).unwrap().len(), 1, "once a day");
+
+    // Deleted, it is gone from the list but not written again today; the log still says it was.
+    assert!(app.drop_assistant_brief(&brief.id).unwrap());
+    assert!(!app.drop_assistant_brief(&brief.id).unwrap(), "no brief to delete twice");
+    app.assistant_tick().await.unwrap();
+    assert!(app.db.latest_brief().unwrap().is_none(), "a deleted brief is not written again the same day");
+    let view = app.assistant_view(Lang::Zh, None).unwrap();
+    assert!(view["briefs"].as_array().unwrap().is_empty(), "{view}");
+    let row = &view["log"][0]["rows"][0];
+    assert!(row["line"].as_str().unwrap().ends_with("（已删除）") && row["action"].is_null(), "{row}");
+}
+
+#[tokio::test]
+async fn clearing_the_conversation_leaves_what_it_kept_and_sends_no_history() {
+    let (app, _d) = ready("clear");
+    say(&app, r#"call remember {"topic":"日程","text":"周五去上海"}"#).await;
+    app.assistant_brief().await.unwrap();
+    say(&app, "第二句").await;
+    assert_eq!(started(&app)["history"].as_array().unwrap().len(), 3, "the earlier message, its reply and the brief");
+
+    app.clear_assistant_messages().unwrap();
+    let view = app.assistant_view(Lang::Zh, None).unwrap();
+    assert!(view["messages"].as_array().unwrap().is_empty(), "{view}");
+    assert_eq!(view["briefs"].as_array().unwrap().len(), 1, "briefs are not the conversation");
+    assert_eq!(app.db.assistant_memory().unwrap().len(), 1, "what it kept stays");
+    say(&app, "重新开始").await;
+    let history = started(&app)["history"].clone();
+    assert!(
+        history.as_array().unwrap().iter().all(|m| !m["text"].as_str().unwrap().contains("第二句")),
+        "the cleared conversation is not sent again: {history}"
+    );
 }
 
 #[tokio::test]

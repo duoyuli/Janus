@@ -113,6 +113,9 @@ wire_enum! {
         Applied = "applied",
         /// A source's collection found new items (`source`, `count`).
         Collected = "collected",
+        /// The assistant wrote a brief (`brief`); the row stays when the person deletes the brief,
+        /// and it is what says today's brief was written.
+        Brief = "brief",
     }
 }
 
@@ -410,7 +413,23 @@ impl Db {
             .optional()?)
     }
 
-    /// Every brief, newest first: they are all kept, for looking back.
+    /// Delete one brief; whether there was one.
+    pub fn drop_brief(&self, id: &str) -> Result<bool> {
+        let n = self
+            .0
+            .lock()
+            .unwrap()
+            .execute("DELETE FROM assistant_messages WHERE id = ?1 AND kind = 'brief'", params![id])?;
+        Ok(n > 0)
+    }
+
+    /// Delete the conversation: the person's messages and the replies, not the briefs.
+    pub fn clear_conversation(&self) -> Result<()> {
+        self.0.lock().unwrap().execute("DELETE FROM assistant_messages WHERE kind IN ('user', 'reply')", [])?;
+        Ok(())
+    }
+
+    /// Every brief, newest first, until the person deletes it.
     pub fn briefs(&self) -> Result<Vec<Message>> {
         let conn = self.0.lock().unwrap();
         let mut stmt =

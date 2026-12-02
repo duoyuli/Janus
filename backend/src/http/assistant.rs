@@ -7,7 +7,7 @@ use crate::orchestrator::App;
 use axum::extract::{Extension, Path as UrlPath, Query, Request, State};
 use axum::middleware::Next;
 use axum::response::{IntoResponse, Response};
-use axum::routing::{get, post, put};
+use axum::routing::{delete, get, post, put};
 use axum::{Json, Router};
 use serde::Deserialize;
 use serde_json::Value;
@@ -29,7 +29,8 @@ pub(super) fn routes() -> Router<Arc<App>> {
         .route("/api/assistant/test", post(test))
         .route("/api/assistant/collect", post(collect))
         .route("/api/assistant/brief", post(brief))
-        .route("/api/assistant/messages", post(message))
+        .route("/api/assistant/briefs/{id}", delete(drop_brief))
+        .route("/api/assistant/messages", post(message).delete(clear_messages))
         .route("/api/assistant/sources", post(add_source))
         .route("/api/assistant/sources/{id}", put(update_source).delete(remove_source))
         .route("/api/assistant/sources/{id}/apps", get(apps))
@@ -80,6 +81,17 @@ async fn brief(State(app): State<Arc<App>>) -> ApiResult {
 
 async fn message(State(app): State<Arc<App>>, Json(body): Json<Value>) -> ApiResult {
     reply(app.assistant_message(&body).await?)
+}
+
+async fn clear_messages(State(app): State<Arc<App>>) -> ApiResult {
+    reply(app.clear_assistant_messages()?)
+}
+
+async fn drop_brief(State(app): State<Arc<App>>, UrlPath(id): UrlPath<String>) -> ApiResult {
+    match app.drop_assistant_brief(&id)? {
+        true => reply(serde_json::json!({ "ok": true })),
+        false => Err(ApiError::not_found(format!("简报 {id} 不存在"))),
+    }
 }
 
 async fn add_source(State(app): State<Arc<App>>, Json(body): Json<Value>) -> ApiResult {

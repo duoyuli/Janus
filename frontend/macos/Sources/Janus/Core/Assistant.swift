@@ -167,6 +167,17 @@ extension AppStore {
         await assistantDo("POST", "/memory", ["topic": JSON(topic), "text": JSON(text)], failed: L.text("没存上")) != nil
     }
 
+    /// Delete a brief; the page goes on with the latest. The button asks first.
+    func dropAssistantBrief(_ id: String) async {
+        if assistantBrief == id { assistantBrief = nil }
+        await assistantDo("DELETE", "/briefs/\(API.q(id))", failed: L.text("没删掉"))
+    }
+
+    /// Clear the conversation; what the assistant kept from it stays. The button asks first.
+    func clearAssistantMessages() async {
+        await assistantDo("DELETE", "/messages", failed: L.text("没清空"))
+    }
+
     /// Show brief `id` (none: the latest) on the briefs page.
     func showAssistantBrief(_ id: String?) async {
         assistantBrief = id

@@ -126,6 +126,13 @@ struct AssistantConversation: View {
                      placeholder: L.text("补充信息、让它整理，或者问点什么…"), disabled: sending || !view["talkable"].truthy, minHeight: 44) { send() } footer: {
                 Text(L.text("你说的它会记进「关于我」，随时能改")).font(.caption).foregroundStyle(.secondary)
                 Spacer()
+                Button(L.text("清空对话")) {
+                    if confirm(L.text("清空和助理的对话？"), L.text("对话里的消息都删掉，之后问它时不再带上；它已经记下的「关于我」、待办和简报都留着。"), ok: L.text("清空")) {
+                        Task { await store.clearAssistantMessages() }
+                    }
+                }
+                .disabled(sending || messages.isEmpty)
+                .help(L.text("删掉对话里的消息，之后问它时不再带上"))
                 Button(L.text("发送")) { send() }.buttonStyle(.primary).disabled(sending || empty || !view["talkable"].truthy)
             }
             .padding(.horizontal, 24).padding(.bottom, 16)

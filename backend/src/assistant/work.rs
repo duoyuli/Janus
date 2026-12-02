@@ -88,8 +88,37 @@ impl App {
         let text = self.wake(Job::Brief, Some(&id), prompts::brief(l, &since), vec![]).await?;
         let m = Message { id, kind: MessageKind::Brief, text, at: now_ms() };
         self.db.add_message(&m)?;
+        self.db.add_log(&LogEntry {
+            id: new_id("l"),
+            kind: LogKind::Brief,
+            data: json!({ "brief": m.id }),
+            at: m.at,
+            undone_at: None,
+        })?;
         self.assistant_changed();
         Ok(json!({ "id": m.id }))
+    }
+
+    /// Delete a brief the person no longer wants; its row in the log stays, so today's is not
+    /// written again. Whether there was one.
+    pub fn drop_assistant_brief(&self, id: &str) -> Result<bool> {
+        let dropped = self.db.drop_brief(id)?;
+        if dropped {
+            self.assistant_changed();
+        }
+        Ok(dropped)
+    }
+
+    /// Clear the conversation: its messages are deleted and no later answer is given them as
+    /// history. What the assistant kept from it (memory, todos) and the briefs stay. Not while it
+    /// is answering, or the answer would come back to a cleared conversation.
+    pub fn clear_assistant_messages(&self) -> Result<Value> {
+        if *self.assistant.doing.lock().unwrap() == Some(Job::Reply) {
+            bail!("它正在回复，等回完再清空");
+        }
+        self.db.clear_conversation()?;
+        self.assistant_changed();
+        Ok(json!({ "ok": true }))
     }
 
     /// The person writes to the assistant; its answer comes back once written. Today's
@@ -139,7 +168,8 @@ impl App {
             return Ok(());
         }
         let (midnight, minute) = self.clock().today();
-        let done_today = self.db.latest_brief()?.is_some_and(|b| b.at >= midnight);
+        // Written today, even if the person deleted it since.
+        let done_today = self.db.log_between(midnight, i64::MAX)?.iter().any(|e| e.kind == LogKind::Brief);
         // A failed brief is not retried every minute: the next try is tomorrow, or by hand.
         let failed = self.assistant.failure.lock().unwrap().is_some();
         if minute >= at && !done_today && !failed {
@@ -249,7 +279,7 @@ impl App {
                 let done: Vec<FolderOp> = serde_json::from_value(e.data["done"].clone())?;
                 changes::undo(Path::new(&source.path), &done)
             }
-            LogKind::Proposed | LogKind::Collected => bail!("这一步没有可以撤销的"),
+            LogKind::Proposed | LogKind::Collected | LogKind::Brief => bail!("这一步没有可以撤销的"),
         };
         self.db.set_log_undone(id, now_ms())?;
         self.assistant_changed();

@@ -915,3 +915,34 @@ fn the_assistant_gets_a_name() {
     assert_eq!((s["name"].as_str(), s["model"].as_str()), (Some(""), Some("m")));
     assert_eq!(problems(&conn).unwrap(), Vec::<String>::new());
 }
+
+/// Version 39: every brief written before has its row in the assistant's log, which says today's
+/// brief was written even once the person deletes it; the conversation gets none.
+#[test]
+fn briefs_get_their_log_rows() {
+    let path = temp_path("brief-log");
+    drop(open(&path).unwrap());
+    let conn = Connection::open(&path).unwrap();
+    conn.execute_batch(
+        "INSERT INTO assistant_messages (id, kind, text, at) VALUES ('b1', 'brief', '今日简报', 100);
+         INSERT INTO assistant_messages (id, kind, text, at) VALUES ('a1', 'reply', '好的', 200);",
+    )
+    .unwrap();
+    conn.pragma_update(None, "user_version", 38).unwrap();
+    drop(conn);
+    open(&path).unwrap();
+    let conn = Connection::open(&path).unwrap();
+    let rows: Vec<(String, String, i64)> = conn
+        .prepare("SELECT kind, data, at FROM assistant_log")
+        .unwrap()
+        .query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))
+        .unwrap()
+        .collect::<rusqlite::Result<_>>()
+        .unwrap();
+    assert_eq!(rows.len(), 1, "{rows:?}");
+    let (kind, data, at) = &rows[0];
+    assert_eq!(
+        (kind.as_str(), serde_json::from_str::<Value>(data).unwrap(), *at),
+        ("brief", json!({ "brief": "b1" }), 100)
+    );
+}
