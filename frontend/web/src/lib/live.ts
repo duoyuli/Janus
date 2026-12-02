@@ -5,7 +5,7 @@
 // See docs/architecture/20261126-web.md#live.
 
 import { signal } from "@preact/signals";
-import { type Json, get, unpaired, worded } from "./api.ts";
+import { type Json, get, unpaired } from "./api.ts";
 
 /** The inbox's open entries (`GET /api/inbox`), newest first. */
 export const inbox = signal<Json[]>([]);
@@ -19,11 +19,11 @@ export const connected = signal(false);
 export const touched = signal<{ run: string; n: number }>({ run: "", n: 0 });
 
 export async function loadInbox() {
-  inbox.value = (await get(worded("/api/inbox"))).open;
+  inbox.value = (await get("/api/inbox")).open;
 }
 
 export async function loadRuns() {
-  runs.value = (await get(worded("/api/runs?kind=goal&limit=30"))).runs;
+  runs.value = (await get("/api/runs?kind=goal&limit=30")).runs;
 }
 
 export async function loadWorkspaces() {

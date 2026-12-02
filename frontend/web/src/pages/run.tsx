@@ -4,7 +4,7 @@
 // Acceptance, diffs, conversations and the board stay in the Mac app.
 
 import { useEffect, useState } from "preact/hooks";
-import { type Json, act, get, worded } from "../lib/api.ts";
+import { type Json, act, get } from "../lib/api.ts";
 import { useDrawn } from "../lib/drawn.ts";
 import { t } from "../lib/i18n.ts";
 import { loadInbox, touched } from "../lib/live.ts";
@@ -15,7 +15,7 @@ export function Run({ id }: { id: string }) {
   const [view, setView] = useState<Json>(null);
   const [error, setError] = useState("");
   const load = () =>
-    get(worded(`/api/runs/${encodeURIComponent(id)}/view?session=agent:lead`)).then(
+    get(`/api/runs/${encodeURIComponent(id)}/view?session=agent:lead`).then(
       (v) => (setView(v), setError("")),
       (e: Error) => setError(e.message),
     );

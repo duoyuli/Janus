@@ -10,30 +10,18 @@ export type Json = any;
 /** This browser has no valid pairing. */
 export const unpaired = signal(false);
 
-export class ApiError extends Error {
-  readonly status: number;
-  constructor(status: number, message: string) {
-    super(message);
-    this.status = status;
-  }
-}
-
+/** `method` on `path`, with the language the service writes its words and errors in. */
 async function call(method: string, path: string, body?: unknown): Promise<Json> {
   const init: RequestInit = { method, credentials: "same-origin" };
   if (body !== undefined) {
     init.headers = { "content-type": "application/json" };
     init.body = JSON.stringify(body);
   }
-  const res = await fetch(path, init);
+  const res = await fetch(`${path}${path.includes("?") ? "&" : "?"}lang=${lang}`, init);
   if (res.status === 401) unpaired.value = true;
   const text = await res.text();
-  if (!res.ok) throw new ApiError(res.status, text.trim() || `${res.status}`);
+  if (!res.ok) throw new Error(text.trim() || `${res.status}`);
   return text ? JSON.parse(text) : null;
-}
-
-/** `path` with the language the service writes its words in. */
-export function worded(path: string): string {
-  return `${path}${path.includes("?") ? "&" : "?"}lang=${lang}`;
 }
 
 export const get = (path: string) => call("GET", path);
