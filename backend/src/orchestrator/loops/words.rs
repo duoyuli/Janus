@@ -161,6 +161,8 @@ pub fn shown(mut view: Value, lang: Lang, clock: &Clock) -> Value {
     });
     view["asked"] = json!(asked);
     view["dispatchedCount"] = json!(dispatched);
+    // A wake asked for while it works only queues another: 「现在开工」 waits for it to rest.
+    view["canWake"] = json!(s["phase"] != "awake");
     view
 }
 
@@ -221,5 +223,8 @@ mod tests {
         assert_eq!(paused["pill"]["text"], "Paused");
         assert!(paused["wakes"].is_null());
         assert_eq!(paused["phaseLine"], "Paused");
+        assert!(paused["canWake"] == true && v["canWake"] == true, "a resting loop can be woken");
+        let working = shown(json!({ "schedule": null, "status": { "phase": "awake" } }), Lang::Zh, &clock);
+        assert_eq!(working["canWake"], false, "not while it works");
     }
 }

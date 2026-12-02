@@ -366,7 +366,7 @@ struct LoopView: View {
                 }
                 Spacer()
                 Button(L.text("现在开工")) { Task { await run.store.loopAction(loop, "wake") } }
-                    .disabled(loop["status"]["phase"].str == "awake")
+                    .disabled(!loop["canWake"].truthy)
                     .help(L.text("不等时间表，叫它现在就干一次活"))
                 if loop["state"].str == "paused" {
                     Button(L.text("继续")) { Task { await run.store.loopAction(loop, "resume") } }
