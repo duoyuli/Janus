@@ -658,3 +658,79 @@ fn the_running_ledger_is_the_ledger_of_the_whole_log() {
     }
     assert!(stale_seen, "some case has a session whose records come after it counted responses");
 }
+
+/// The sessions of a log read only for `SESSION_KINDS` are the sessions of the whole log, so a
+/// bill over many runs (`bill::period`) reads no more of each: for every shared case, and for a
+/// log where everything else the ledger reads (tasks, attempts' ends, requests, cancels, the
+/// conversation) falls between the session's own events.
+#[test]
+fn sessions_are_made_of_their_kinds_alone() {
+    let mut e = vec![];
+    created(&mut e);
+    let mut seq = 1;
+    let mut push = |e: &mut Vec<Event>, ts: i64, kind: &str, actor: &str, task: Option<&str>, data: Value| {
+        seq += 1;
+        e.push(ev(seq, ts, kind, actor, task, task.map(|_| 1), data));
+    };
+    push(&mut e, 1_100, "orchestration.accepted", "lead", None, json!({ "tasks": [{ "id": "T1", "agent": "m1" }] }));
+    push(&mut e, 1_200, "agent.status", "lead", None, json!({ "phase": "thinking", "session": "lead-1" }));
+    push(&mut e, 1_300, "session.controls", "lead", None, json!({ "model": { "current": "gpt-6" } }));
+    push(&mut e, 1_400, "agent.message", "lead", None, json!({ "text": "开始" }));
+    push(
+        &mut e,
+        1_500,
+        "session.usage",
+        "lead",
+        None,
+        json!({ "inputTokens": 90, "outputTokens": 10, "totalTokens": 100 }),
+    );
+    push(&mut e, 1_600, "session.control", "lead", None, json!({ "id": "model", "value": "gpt-6-mini" }));
+    push(&mut e, 1_700, "session.usage", "lead", None, json!({ "totalTokens": 30 }));
+    push(&mut e, 2_000, "attempt.started", "janus", Some("T1"), json!({ "session": "s1" }));
+    // Janus starts it for m1.
+    e.last_mut().unwrap().to = Some("m1".into());
+    push(&mut e, 2_100, "tool.call", "m1", Some("T1"), json!({ "title": "跑测试" }));
+    push(&mut e, 2_200, "session.control", "m1", Some("T1"), json!({ "id": "model", "value": "opus" }));
+    push(&mut e, 2_300, "question.asked", "m1", Some("T1"), json!({ "key": "q1" }));
+    push(&mut e, 2_400, "session.usage", "m1", Some("T1"), records("s1", false, &[("opus", 400)]));
+    push(&mut e, 2_500, "question.answered", "lead", Some("T1"), json!({ "key": "q1" }));
+    push(
+        &mut e,
+        2_600,
+        "session.usage",
+        "m1",
+        Some("T1"),
+        json!({ "totalTokens": 50, "cost": { "amount": 0.2, "currency": "USD" } }),
+    );
+    push(&mut e, 2_700, "session.usage", "m1", Some("T1"), records("s1", true, &[("opus", 900)]));
+    push(&mut e, 2_800, "verification.failed", "m2", Some("T1"), json!({ "failures": ["没跑测试"] }));
+    push(&mut e, 2_900, "attempt.failed", "m1", Some("T1"), json!({ "error": "超时" }));
+    push(
+        &mut e,
+        3_000,
+        "session.usage",
+        "m1",
+        Some("T1"),
+        json!({ "used": 900, "size": 200000, "cost": { "amount": 0.5, "currency": "USD" } }),
+    );
+    push(&mut e, 3_100, "task.skipped_by_decision", "lead", Some("T1"), json!({}));
+    push(&mut e, 3_200, "run.cancelled", "user", None, json!({}));
+    let cases: Value = serde_json::from_str(include_str!("../../testdata/usage_cases.json")).unwrap();
+    let mut logs: Vec<(String, Vec<Event>)> = cases
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|c| {
+            let events = c["events"].as_array().unwrap().iter().map(|v| event_from_json("case", v)).collect();
+            (c["name"].as_str().unwrap().to_string(), events)
+        })
+        .collect();
+    logs.push(("interleaved".into(), e));
+    for (name, events) in logs {
+        let some: Vec<Event> = events.iter().filter(|e| SESSION_KINDS.contains(&e.kind())).cloned().collect();
+        assert!(some.len() < events.len() || name != "interleaved", "{name}: the log has other kinds");
+        let (whole, part) = (ledger(&events).sessions, ledger(&some).sessions);
+        assert!(!whole.is_empty(), "{name}: sessions");
+        assert_eq!(format!("{whole:?}"), format!("{part:?}"), "{name}");
+    }
+}

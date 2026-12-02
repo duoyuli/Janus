@@ -729,6 +729,18 @@ impl Ledger {
     }
 }
 
+/// The kinds of event a ledger's sessions are made of: where each session ran, its model, its
+/// tokens and its cost readings. The sessions of a log read only for these are those of the whole
+/// log, which is all a bill over many runs needs (`bill::period`); a run's attempts, tasks and
+/// waits need the rest. A kind `Scan::event` starts to read for a session goes here too.
+pub const SESSION_KINDS: [EventKind; 5] = [
+    EventKind::AttemptStarted,
+    EventKind::AgentStatus,
+    EventKind::SessionUsage,
+    EventKind::SessionControls,
+    EventKind::SessionControl,
+];
+
 /// The ledger of a slice of the event log. The same events always give the same numbers.
 pub fn ledger(events: &[Event]) -> Ledger {
     Running::of(events).scan.finish()

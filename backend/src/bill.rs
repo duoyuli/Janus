@@ -3,6 +3,8 @@
 //! what happened inside it: the turns in the period, and the part of each session's running cost
 //! reached in the period. Payers are Agents (a member's runtime, such as Codex or Claude Code),
 //! each with its models. Read-only, computed from the event log on request; nothing is stored.
+//! It reads of each run only the events sessions are made of (`usage::SESSION_KINDS`), not the
+//! conversations around them.
 //! See `docs/interfaces/20261031-http_api.md#usage_bill`.
 
 use crate::db::Db;
@@ -49,7 +51,7 @@ pub fn period(db: &Db, from: i64, to: i64, zone: &TimeZone, prices: Option<&Tabl
     let mut bill = PeriodBill { from, to, days: span.max(0) as usize, ..Default::default() };
     let mut days: HashSet<Date> = HashSet::new();
     for (run, config) in db.runs_with_usage(from, to)? {
-        let ledger = usage::ledger(&db.events(&run, 0)?);
+        let ledger = usage::ledger(&db.events_of_kinds(&run, &usage::SESSION_KINDS)?);
         let mut counted = false;
         for s in &ledger.sessions {
             let spend: Vec<&usage::Spend> = s.spend.iter().filter(|x| x.ts >= from && x.ts < to).collect();
