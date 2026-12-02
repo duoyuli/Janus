@@ -431,3 +431,36 @@ fn phone_access_listens_on_every_interface_by_default() {
     assert_eq!(crate::http::lan::addrs(None), every);
     assert_eq!(crate::http::lan::addrs(Some(Ipv6Addr::LOCALHOST.into())), [IpAddr::from(Ipv6Addr::LOCALHOST)]);
 }
+
+/// The personal assistant holds the person's most private material: a paired phone or browser
+/// gets none of it, on the network or on this Mac, and cannot approve its folder changes; the app
+/// on this Mac can.
+#[tokio::test]
+async fn the_assistant_answers_the_app_on_this_mac_only() {
+    let (app, local) = served("assistant", Via::Local).await;
+    app.pretend_lan_listening();
+    let lan = serve(&app, Via::Lan).await;
+    let (_, token) = claim(&lan, &code(&local).await).await;
+    let phone = |req: reqwest::RequestBuilder| req.header("cookie", format!("janus_device={token}"));
+    assert_eq!(status(phone(http().get(format!("{lan}/api/inbox")))).await, StatusCode::OK, "the phone is paired");
+    for (method, path) in [
+        ("GET", "/api/assistant"),
+        ("PUT", "/api/assistant/settings"),
+        ("POST", "/api/assistant/messages"),
+        ("POST", "/api/assistant/proposals/p1/approve"),
+        ("POST", "/api/assistant/log/l1/undo"),
+        ("DELETE", "/api/assistant"),
+    ] {
+        let m = reqwest::Method::from_bytes(method.as_bytes()).unwrap();
+        let r = phone(http().request(m.clone(), format!("{lan}{path}"))).json_body(&json!({})).send().await.unwrap();
+        assert_eq!(r.status(), StatusCode::FORBIDDEN, "{method} {path} from the phone");
+        let r = page(http().request(m, format!("{local}{path}")), &local, Some(&token))
+            .json_body(&json!({}))
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(r.status(), StatusCode::FORBIDDEN, "{method} {path} from a paired page on this Mac");
+    }
+    let view: Value = http().get(format!("{local}/api/assistant")).send().await.unwrap().read().await;
+    assert_eq!(view["setup"]["step"], "model", "the app reads it");
+}

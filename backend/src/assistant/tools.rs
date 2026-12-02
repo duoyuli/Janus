@@ -1,0 +1,337 @@
+//! The assistant's tools: the only things its agent can do, each at a fixed level of autonomy that
+//! this code enforces, whatever the model was told or read.
+//!
+//! | Tool | Level | What it does |
+//! | --- | --- | --- |
+//! | `search_items`, `read_item`, `memory`, `list_folder` | read | read items, its memory, a folder |
+//! | `remember`, `forget` | automatic | keep, rewrite or drop a memory entry; logged, can be restored |
+//! | `add_todo` | done then reported | note a todo; logged, can be taken back |
+//! | `propose_folder_changes` | approved first | list changes to a folder; nothing changes until the person approves |
+//!
+//! There is no tool to send, publish, delete or pay.
+// @project-doc docs/domains/20261202-assistant.md#tools
+
+use super::{Source, SourceKind, changes};
+use crate::db::{FolderOp, Item, LogEntry, LogKind, MemoryEntry, Proposal, ProposalStatus, Todo};
+use crate::lang::{Lang, tr};
+use crate::orchestrator::App;
+use crate::util::{new_id, now_ms};
+use anyhow::{Context, Result, bail};
+use serde_json::{Value, json};
+use std::path::Path;
+
+/// The most items a search returns, and how much of an item's text a search shows.
+const FOUND_MAX: usize = 20;
+const SNIPPET: usize = 200;
+/// How much of one item `read_item` returns.
+const READ_MAX: usize = 8000;
+/// The longest memory entry, and how many the assistant keeps.
+const MEMORY_TEXT: usize = 400;
+const MEMORY_MAX: usize = 200;
+
+/// The tools' definitions, as the sidecar hands them to the model.
+pub fn definitions(l: Lang) -> Value {
+    let tool = |name: &str, description: String, properties: Value, required: &[&str]| {
+        json!({
+            "name": name,
+            "description": description,
+            "parameters": { "type": "object", "properties": properties, "required": required, "additionalProperties": false },
+        })
+    };
+    json!([
+        tool(
+            "search_items",
+            tr!(
+                l,
+                "在信息源收集的条目里找：words 里的每个词都要出现（不分大小写），按时间从新到旧；不给 words 就列最新的。sinceDays 只看最近几天。",
+                "Search the items the sources collected: every word in `words` must appear (any case), newest first; without words, the newest. `sinceDays` keeps the last days only."
+            ),
+            json!({
+                "words": { "type": "string", "description": tr!(l, "空格分开的词", "Words separated by spaces") },
+                "sinceDays": { "type": "integer", "minimum": 1 },
+            }),
+            &[],
+        ),
+        tool(
+            "read_item",
+            tr!(l, "读一个条目的全文。", "Read one item in full."),
+            json!({ "id": { "type": "string" } }),
+            &["id"],
+        ),
+        tool(
+            "memory",
+            tr!(l, "列出你记下的关于用户的全部条目。", "List everything you keep about the person."),
+            json!({}),
+            &[],
+        ),
+        tool(
+            "remember",
+            tr!(
+                l,
+                "记下或改写一条关于用户的长期信息（身份、工作、偏好、关系、习惯）。改写已有的条目时给 id。只记有依据的，basis 写依据的条目 id。",
+                "Keep or rewrite a lasting fact about the person (who they are, work, preferences, people, habits). Give `id` to rewrite an entry. Keep only what items support; `basis` lists those item ids."
+            ),
+            json!({
+                "id": { "type": "string" },
+                "topic": { "type": "string", "description": tr!(l, "几个字的主题，例如 工作、偏好、家人", "A topic in a word or two, e.g. work, preferences, family") },
+                "text": { "type": "string" },
+                "basis": { "type": "array", "items": { "type": "string" } },
+            }),
+            &["topic", "text"],
+        ),
+        tool(
+            "forget",
+            tr!(l, "删掉一条不再成立或记错了的记忆。", "Drop a memory entry that no longer holds or was wrong."),
+            json!({ "id": { "type": "string" } }),
+            &["id"],
+        ),
+        tool(
+            "add_todo",
+            tr!(
+                l,
+                "给用户记一条待办（例如对别人许下的承诺、要回复的消息）。due 可选，写成 YYYY-MM-DD 或 YYYY-MM-DD HH:MM。",
+                "Note a todo for the person (a promise they made, a message to answer). `due` is optional: YYYY-MM-DD or YYYY-MM-DD HH:MM."
+            ),
+            json!({ "text": { "type": "string" }, "due": { "type": "string" } }),
+            &["text"],
+        ),
+        tool(
+            "list_folder",
+            tr!(
+                l,
+                "列出一个文件夹信息源里某个子文件夹的内容（文件夹名后面带 /）。path 相对于这个信息源的文件夹，不给就是最上层。",
+                "List a folder inside a folder source (folders end in /). `path` is relative to the source's folder; none lists its top."
+            ),
+            json!({ "source": { "type": "string" }, "path": { "type": "string" } }),
+            &["source"],
+        ),
+        tool(
+            "propose_folder_changes",
+            tr!(
+                l,
+                "提出整理一个文件夹信息源的改动方案：新建文件夹（mkdir）或移动、改名文件（move）。路径相对于信息源的文件夹。方案交给用户逐项审批，批准前什么都不会改；不能删除或覆盖文件。只在用户允许整理的文件夹上能用。",
+                "Propose changes to a folder source: new folders (`mkdir`) or moving and renaming files (`move`). Paths are relative to the source's folder. The person approves them one by one; nothing changes before. Nothing can be deleted or overwritten. Only folders the person lets you organize."
+            ),
+            json!({
+                "source": { "type": "string" },
+                "title": { "type": "string", "description": tr!(l, "一句话说明要做什么", "What it does, in one line") },
+                "why": { "type": "string", "description": tr!(l, "为什么要这样改，依据是什么", "Why, and what it rests on") },
+                "changes": {
+                    "type": "array",
+                    "items": {
+                        "type": "object",
+                        "properties": {
+                            "op": { "type": "string", "enum": ["mkdir", "move"] },
+                            "path": { "type": "string" },
+                            "from": { "type": "string" },
+                            "to": { "type": "string" },
+                        },
+                        "required": ["op"],
+                    },
+                },
+            }),
+            &["source", "title", "why", "changes"],
+        ),
+    ])
+}
+
+/// When an item happened, for the agent: the date and time in the person's time zone.
+fn when(ms: i64) -> String {
+    jiff::Timestamp::from_millisecond(ms)
+        .map(|t| t.to_zoned(jiff::tz::TimeZone::system()).strftime("%Y-%m-%d %H:%M").to_string())
+        .unwrap_or_default()
+}
+
+fn item_line(it: &Item, sources: &[Source]) -> String {
+    let source = sources.iter().find(|s| s.id == it.source).map(|s| s.name.as_str()).unwrap_or("?");
+    let snippet = crate::text::one_line(&it.body, SNIPPET);
+    format!("[{}] {} · {} · {}\n  {}", it.id, when(it.at), source, it.title, snippet)
+}
+
+fn log(app: &App, kind: LogKind, data: Value) -> Result<()> {
+    app.db.add_log(&LogEntry { id: new_id("l"), kind, data, at: now_ms(), undone_at: None })
+}
+
+/// Text that looks like a credential, which the assistant never keeps in its memory.
+fn looks_secret(text: &str) -> bool {
+    const MARKS: &[&str] = &["-----BEGIN", "sk-ant-", "ghp_", "github_pat_", "xoxb-", "xoxp-", "AKIA", "AIza"];
+    MARKS.iter().any(|m| text.contains(m))
+        || text
+            .split(|c: char| c.is_whitespace() || "=:'\"`,;".contains(c))
+            .any(|w| w.starts_with("sk-") && w.len() > 30)
+}
+
+/// A due date as the agent writes it, in the person's time zone.
+fn due_ms(raw: &str) -> Result<i64> {
+    let raw = raw.trim();
+    let text = if raw.len() == 10 { format!("{raw} 09:00") } else { raw.to_string() };
+    let dt =
+        jiff::civil::DateTime::strptime("%Y-%m-%d %H:%M", &text).with_context(|| format!("看不懂日期「{raw}」"))?;
+    Ok(dt.to_zoned(jiff::tz::TimeZone::system())?.timestamp().as_millisecond())
+}
+
+impl App {
+    /// Do tool `name` for the agent; the text it reads comes back, and whether it is an error.
+    pub(crate) fn assistant_tool(&self, name: &str, args: &Value, l: Lang) -> (String, bool) {
+        match self.assistant_tool_inner(name, args, l) {
+            Ok(text) => (text, false),
+            Err(e) => (format!("{e:#}"), true),
+        }
+    }
+
+    fn assistant_tool_inner(&self, name: &str, args: &Value, l: Lang) -> Result<String> {
+        let s = |k: &str| args[k].as_str().map(str::trim).unwrap_or_default().to_string();
+        match name {
+            "search_items" => {
+                let words: Vec<String> = s("words").split_whitespace().map(str::to_string).collect();
+                let since = args["sinceDays"].as_i64().map(|d| now_ms() - d * 24 * 3600 * 1000);
+                let found = self.db.find_items(&words, since, FOUND_MAX)?;
+                if found.is_empty() {
+                    return Ok(tr!(l, "没有找到。", "Nothing found."));
+                }
+                let sources = self.db.list::<Source>()?;
+                Ok(found.iter().map(|it| item_line(it, &sources)).collect::<Vec<_>>().join("\n"))
+            }
+            "read_item" => {
+                let it = self.db.item(&s("id"))?.context("没有这个条目")?;
+                Ok(format!("{} · {}\n\n{}", when(it.at), it.title, crate::text::clip(&it.body, READ_MAX)))
+            }
+            "memory" => {
+                let all = self.db.assistant_memory()?;
+                if all.is_empty() {
+                    return Ok(tr!(l, "还没有记下任何东西。", "Nothing kept yet."));
+                }
+                Ok(all.iter().map(|m| format!("[{}] {}：{}", m.id, m.topic, m.text)).collect::<Vec<_>>().join("\n"))
+            }
+            "remember" => {
+                let (topic, text) = (s("topic"), s("text"));
+                if topic.is_empty() || text.is_empty() {
+                    bail!("topic 和 text 都要写");
+                }
+                if text.chars().count() > MEMORY_TEXT {
+                    bail!("一条记忆最多 {MEMORY_TEXT} 个字，拆开或写短一点");
+                }
+                if looks_secret(&text) {
+                    bail!("记忆里不能放密钥或令牌");
+                }
+                let basis: Vec<String> = args["basis"]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .filter_map(|v| v.as_str().map(str::to_string))
+                    .collect();
+                let id = s("id");
+                let before = if id.is_empty() {
+                    None
+                } else {
+                    Some(self.db.assistant_memory_entry(&id)?.context("没有这条记忆")?)
+                };
+                if before.is_none() && self.db.assistant_memory()?.len() >= MEMORY_MAX {
+                    bail!("记忆已经有 {MEMORY_MAX} 条了：先合并或删掉过时的");
+                }
+                let now = now_ms();
+                let entry = MemoryEntry {
+                    id: before.as_ref().map(|b| b.id.clone()).unwrap_or_else(|| new_id("m")),
+                    topic,
+                    text,
+                    basis,
+                    created_at: before.as_ref().map(|b| b.created_at).unwrap_or(now),
+                    updated_at: now,
+                };
+                self.db.put_assistant_memory(&entry)?;
+                log(
+                    self,
+                    LogKind::Memory,
+                    json!({ "before": before.as_ref().map(memory_json), "after": memory_json(&entry) }),
+                )?;
+                Ok(tr!(l, "已记下（{}）。", "Kept ({}).", entry.id))
+            }
+            "forget" => {
+                let before = self.db.assistant_memory_entry(&s("id"))?.context("没有这条记忆")?;
+                self.db.drop_assistant_memory(&before.id)?;
+                log(self, LogKind::Memory, json!({ "before": memory_json(&before), "after": null }))?;
+                Ok(tr!(l, "已删掉。", "Dropped."))
+            }
+            "add_todo" => {
+                let text = s("text");
+                if text.is_empty() {
+                    bail!("text 要写");
+                }
+                let due = match s("due").as_str() {
+                    "" => None,
+                    raw => Some(due_ms(raw)?),
+                };
+                let todo = Todo {
+                    id: new_id("t"),
+                    text: crate::text::clip(&text, 300),
+                    due,
+                    done_at: None,
+                    created_at: now_ms(),
+                };
+                self.db.put_todo(&todo)?;
+                log(self, LogKind::Todo, json!({ "todo": todo.id, "text": todo.text }))?;
+                Ok(tr!(l, "已记进待办，用户能看到也能撤回。", "Noted; the person sees it and can take it back."))
+            }
+            "list_folder" => {
+                let source = self.folder_source(&s("source"))?;
+                let names = changes::list(Path::new(&source.path), &s("path"), 300)?;
+                Ok(if names.is_empty() { tr!(l, "（空）", "(empty)") } else { names.join("\n") })
+            }
+            "propose_folder_changes" => {
+                let source = self.folder_source(&s("source"))?;
+                if !source.organize {
+                    bail!("用户没有允许整理这个文件夹，不能提改动");
+                }
+                let ops: Vec<FolderOp> = args["changes"]
+                    .as_array()
+                    .context("changes 要是一个数组")?
+                    .iter()
+                    .map(|c| {
+                        let f = |k: &str| c[k].as_str().unwrap_or_default().to_string();
+                        match c["op"].as_str() {
+                            Some("mkdir") => Ok(FolderOp::Mkdir { path: f("path") }),
+                            Some("move") => Ok(FolderOp::Move { from: f("from"), to: f("to") }),
+                            _ => bail!("op 只能是 mkdir 或 move"),
+                        }
+                    })
+                    .collect::<Result<_>>()?;
+                changes::check(Path::new(&source.path), &ops)?;
+                let (title, why) = (s("title"), s("why"));
+                if title.is_empty() || why.is_empty() {
+                    bail!("title 和 why 都要写");
+                }
+                let p = Proposal {
+                    id: new_id("p"),
+                    source: source.id.clone(),
+                    title: crate::text::clip(&title, 120),
+                    why: crate::text::clip(&why, 600),
+                    ops,
+                    status: ProposalStatus::Open,
+                    created_at: now_ms(),
+                    decided_at: None,
+                };
+                self.db.put_proposal(&p)?;
+                log(self, LogKind::Proposed, json!({ "proposal": p.id, "title": p.title, "count": p.ops.len() }))?;
+                Ok(tr!(
+                    l,
+                    "方案已交给用户审批。用户批准前文件夹里什么都不会改，可能只批准其中几项，也可能不批准。",
+                    "The proposal is with the person. Nothing in the folder changes before they approve; they may approve some of it, or none."
+                ))
+            }
+            other => bail!("没有这个工具：{other}"),
+        }
+    }
+
+    /// A folder source by id.
+    fn folder_source(&self, id: &str) -> Result<Source> {
+        let source = self.db.get::<Source>(id)?.context("没有这个信息源")?;
+        if source.kind != SourceKind::Folder || !source.enabled {
+            bail!("这不是一个开着的文件夹信息源");
+        }
+        Ok(source)
+    }
+}
+
+pub(crate) fn memory_json(m: &MemoryEntry) -> Value {
+    json!({ "id": m.id, "topic": m.topic, "text": m.text, "basis": m.basis, "createdAt": m.created_at })
+}

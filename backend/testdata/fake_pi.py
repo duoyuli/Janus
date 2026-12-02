@@ -1,0 +1,51 @@
+#!/usr/bin/env python3
+"""A stand-in for the assistant's sidecar (backend/assistant/sidecar.mjs) in tests: it speaks the
+same lines on stdin and stdout, and does what the prompt says instead of asking a model.
+
+- Each prompt line `call <tool> <json args>` calls that tool and waits for Janus's answer.
+- A prompt line `fail <words>` ends with an error.
+- The brief's prompt (it names search_items) searches the newest items and briefs the first.
+- The wake ends with `done`, its text the answers it got, one a line (or `收到` with none).
+
+The start line is written to `start.json` in the working directory, for tests to read.
+"""
+import json
+import sys
+
+
+def send(obj):
+    sys.stdout.write(json.dumps(obj, ensure_ascii=False) + "\n")
+    sys.stdout.flush()
+
+
+def call(n, name, args):
+    send({"type": "tool", "id": f"c{n}", "name": name, "args": args})
+    while True:
+        msg = json.loads(sys.stdin.readline())
+        if msg.get("type") == "result" and msg.get("id") == f"c{n}":
+            return msg
+
+
+start = json.loads(sys.stdin.readline())
+with open("start.json", "w") as f:
+    json.dump(start, f, ensure_ascii=False)
+answers = []
+n = 0
+prompt = start.get("prompt", "")
+if "search_items" in prompt:
+    n += 1
+    r = call(n, "search_items", {})
+    first = r["text"].splitlines()[0] if r["text"] else ""
+    send({"type": "done", "text": "今日简报：" + first})
+    sys.exit(0)
+for line in prompt.splitlines():
+    line = line.strip()
+    if line.startswith("fail "):
+        send({"type": "error", "message": line[5:]})
+        sys.exit(0)
+    if line.startswith("call "):
+        _, name, *rest = line.split(" ", 2)
+        n += 1
+        r = call(n, name, json.loads(rest[0]) if rest else {})
+        answers.append(("错误：" if r.get("error") else "") + r["text"])
+send({"type": "done", "text": "\n".join(answers) or "收到"})

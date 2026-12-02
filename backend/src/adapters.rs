@@ -531,7 +531,7 @@ impl App {
         self.adapter_note(id, &format!("开始安装 {}", version.unwrap_or("最新版本")));
         let built = (|| -> Result<String> {
             let node = &self.cfg.node;
-            check_node(node, d)?;
+            check_node(node, d.name)?;
             std::fs::create_dir_all(&staging)?;
             std::fs::write(staging.join("package.json"), r#"{ "name": "janus-adapter", "private": true }"#)?;
             let specs: Vec<String> = match &d.fixed {
@@ -680,10 +680,11 @@ fn prune(dir: &Path, current: &str, previous: Option<&str>, state: &AdapterState
     }
 }
 
-/// Node must be new enough for the adapters. The floor is 22.19, Pi's minimum.
-fn check_node(node: &str, d: &AdapterDef) -> Result<()> {
+/// Whether `node` is new enough for a runtime component of `what` (an adapter, the assistant).
+/// The floor is 22.19, Pi's minimum.
+pub(crate) fn check_node(node: &str, what: &str) -> Result<()> {
     let out = run_text(Command::new(node).arg("--version"))
-        .with_context(|| format!("找不到 Node（{node}），安装 {} 的运行组件需要它", d.name))?;
+        .with_context(|| format!("找不到 Node（{node}），安装 {what} 的运行组件需要它"))?;
     let v: Vec<u64> = out.trim().trim_start_matches('v').split('.').filter_map(|x| x.parse().ok()).collect();
     let old = match v.as_slice() {
         [major, minor, ..] => *major < 22 || (*major == 22 && *minor < 19),
@@ -706,7 +707,7 @@ fn run_text(cmd: &mut Command) -> Result<String> {
 /// Run a step of an install with its output appended to the adapter's log. The command line and
 /// what it prints stay in the log (the person can open it from the failure popover); the error
 /// itself names no tool or package, because the app shows it in the interface.
-fn logged(cmd: &mut Command, log: &Path) -> Result<()> {
+pub(crate) fn logged(cmd: &mut Command, log: &Path) -> Result<()> {
     let line = format!(
         "$ {:?} {}",
         cmd.get_program(),

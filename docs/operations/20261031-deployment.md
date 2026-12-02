@@ -31,6 +31,7 @@
 │   ├── janus.db                     # SQLite：Agent、角色、工作区、Run、事件
 │   ├── secrets/                     # 0700，Janus 保存的全部凭据，文件 0600
 │   │   ├── agents/<agent>.json      # Agent 的凭据字段和环境变量中的私有值
+│   │   ├── assistant/key.json       # 个人助理的模型密钥，保存时写、清空或删除助理的数据时删
 │   │   ├── devices/<设备>.json      # 配对的浏览器和手机：名字、时间和设备令牌的 SHA-256，取消配对时删除
 │   │   └── library/<资源>.json      # 资源库 MCP 服务器的环境变量和 HTTP header 值
 │   ├── roles/<数字员工>/avatar.png  # 数字员工的头像，256×256 PNG，删除数字员工时一起删
@@ -60,11 +61,13 @@
 ├── cache/                           # 停止 Janus 后可以整个删掉，用到时重新生成
 │   ├── adapters/<id>/<版本>/        # ACP 适配器，按需下载，自动升级时保留旧版本
 │   ├── adapters/<id>/pinned          # 用户切回并固定的版本号，自动升级不再动它
+│   ├── assistant/<版本>/            # 个人助理的 sidecar（pi SDK，按 lockfile 安装），第一次唤醒时装，装新版本时删掉旧的
 │   ├── prices.json                  # 从 models.dev 同步的模型价格，每天更新
 │   ├── mcp-tools/<资源>/<revision>.json  # MCP 服务器的名片：最近一次说的标题、用途和列出的工具，只留当前 revision
 │   └── updates/                     # 应用内更新：<版本>/ 下载中的新版本，previous/ 上一个版本（应用写）
 ├── tmp/                             # 每次启动 Janus 时清空
 │   ├── agents/<agent>/              # Agent 的 TMPDIR，配置检查用的空目录
+│   ├── assistant/                   # 个人助理 sidecar 的工作目录、HOME 和 TMPDIR
 │   ├── host-probe/                  # 设置里「试一条命令」以 Agent 的方式运行的沙箱（home/ 镜像用户目录，tmp/）
 │   └── servers/<资源>/              # MCP 服务器的 TMPDIR，预先准备时的工作目录
 └── logs/
@@ -72,6 +75,7 @@
     ├── janus.out.log                # 以服务方式运行或由应用启动时，进程的标准输出和错误
     ├── update.log                   # 应用内更新替换应用包的记录（应用写）
     ├── adapters/<id>.log            # 适配器的安装和升级记录
+    ├── assistant.log                # 个人助理 sidecar 的安装输出和每次唤醒的 stderr，追加
     ├── agents/<agent>/              # 配置检查（test.log）和登录（login.log）的输出
     ├── library/<资源>.log           # 预先准备命令服务器时它的 stderr
     ├── runs/<run>/                  # 每个 ACP 子进程的 stderr，MCP 路由启动的服务器的 mcp-<资源名>.log

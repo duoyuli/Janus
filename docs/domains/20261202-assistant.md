@@ -1,0 +1,152 @@
+# 个人助理
+
+个人助理是用户自己的一个 Agent，和团队、对话分开：它从用户打开的信息源收集条目，记下对用户的了解，每天写一份简报，回答用户的消息，记待办，给用户允许整理的文件夹提改动方案。为什么这样设计、扩大了哪些信任边界见 [ADR](../decisions/20261202-personal_assistant.md)，安全上的限制见[安全边界：个人助理](../operations/20261031-security.md#assistant)，接口见 [HTTP API：个人助理](../interfaces/20261031-http_api.md#assistant)。
+
+## 导航
+
+- [模型](#model)：助理由哪几部分组成、设置的顺序时阅读。
+- [存储](#storage)：修改助理存的条目、记忆、方案、待办、对话和日志时阅读。
+- [信息源](#sources)：新增或修改一种信息源时阅读。
+- [系统通知](#notifications)：修改读通知数据库的方式时阅读。
+- [sidecar](#sidecar)：修改 pi SDK 的接法、安装或和它通信的协议时阅读。
+- [工具与自主等级](#tools)：给助理加工具或改它能做什么时阅读。
+- [唤醒](#wakes)：修改简报、对话、收集的时机，或用户对助理做过的事的操作时阅读。
+- [改文件夹](#folder_changes)：修改改动方案的检查、执行和撤销时阅读。
+
+<a id="model"></a>
+## 模型
+
+助理由这几部分组成，代码在 `backend/src/assistant/`：
+
+| 部分 | 位置 | 说明 |
+| --- | --- | --- |
+| 设置 | `configs` 的 `assistant`（`Settings`） | 接口类型（`openai` 或 `anthropic`）、地址、模型名、同意的时间（`consentedAt`）、每日简报的时间（`briefAt`，`HH:MM`，空为不写）。密钥不在这里，在 `data/secrets/assistant/key.json` |
+| 信息源 | `configs` 的 `assistant_source`（`Source`） | 种类（`folder`、`sessions`、`notifications`）、名字、开关，各种类自己的字段：文件夹的 `path` 和 `organize`（是否允许提整理方案），会话的 `records`（每个目录和它是谁的记录：`claude` 或 `codex`），通知的 `path`（通知数据库）和 `apps`（读哪些应用） |
+| 条目、记忆、方案、待办、对话、日志 | 六张 `assistant_*` 表，见[存储](#storage) | |
+| 进行中的事 | `App.assistant`（`AssistantState`），只在内存里 | 正在做的唤醒（`doing`）、上一次出的错（`failure`）、sidecar 的安装状态（`install`）、每个信息源上一次收集的结果（`collected`） |
+
+设置分三步，视图的 `setup.step` 说现在到哪一步：`model`（选接口、填模型和密钥）→ `consent`（读过隐私说明后同意）→ `sources`（加至少一个信息源）→ 没有（设置好了）。模型、密钥和同意都有了才收集和唤醒（`assistant_ready`）。「删除助理的全部数据」（`DELETE /api/assistant`）清掉设置、密钥、信息源和六张表，sidecar 留在 `cache/` 里。
+
+<a id="storage"></a>
+## 存储
+
+数据版本 36 加的六张表，读写在 `backend/src/db/assistant.rs`：
+
+| 表 | 一行是什么 | 说明 |
+| --- | --- | --- |
+| `assistant_items` | 信息源收来的一个条目 | `source`（信息源 id）加 `key`（文件的相对路径、记录文件的路径、通知的 id）唯一；`title`、`body`、`at`（事情发生的时间：文件和记录最后修改、通知送达）、`seen_at`（收进来的时间）。内容没变的条目不重写 |
+| `assistant_memory` | 助理对用户的一条了解 | `topic`、`text`、`basis`（依据的条目 id，JSON 数组）、创建和更新时间 |
+| `assistant_proposals` | 一个整理文件夹的方案 | `source`、`title`、`why`、`ops`（改动的 JSON 数组，见[改文件夹](#folder_changes)）、`status`（`open`、`approved`、`dismissed`）、决定的时间 |
+| `assistant_todos` | 一条待办 | `text`、`due`、`done_at` |
+| `assistant_messages` | 对话里的一句话或一份简报 | `kind`：`user`（用户）、`reply`（助理的回答）、`brief`（简报） |
+| `assistant_log` | 助理或用户做过的一件事 | `kind` 和 `data`，见下表；`undone_at` 是撤销的时间。日志只存类型化的数据，文字由视图按用户的语言写 |
+
+| 日志的 `kind` | `data` | 能不能撤销 |
+| --- | --- | --- |
+| `memory` | `before`、`after`（记忆条目，没有就是 `null`），用户自己改的带 `byPerson` | 能：恢复成 `before` |
+| `todo` | `todo`、`text` | 能：删掉这条待办 |
+| `proposed` | `proposal`、`title`、`count` | 不能（方案本身在审批卡上处理） |
+| `applied` | `proposal`、`title`、`source`、`done`（做了的改动，按顺序） | 能：倒序移回 |
+| `collected` | `source`、`name`、`count` | 不能 |
+
+<a id="sources"></a>
+## 信息源
+
+每种信息源是一个插件（`sources.rs`），把读到的东西变成条目；收集时按 `source` 和 `key` 写进 `assistant_items`，有变化才写。每 15 分钟、写简报之前和用户点「现在收集」时收集一次，只收开着的信息源，一个接一个，每个的结果（时间和错误）记在内存里给视图。
+
+| 种类 | 读什么 | 怎样增量 |
+| --- | --- | --- |
+| `folder` | 目录下每个文件（跳过 `.` 开头的和 `node_modules`，最多 5 层、3000 个）：相对路径、大小、修改时间，文本文件（按扩展名，256 KB 以内）再加开头 1500 个字 | 修改时间没变的文件不重读；目录里没有了的文件删掉它的条目 |
+| `sessions` | 每个目录最新的 300 个记录文件：Claude Code 是 `projects/<项目>/<会话>.jsonl`（不读 `subagents/`），Codex 是 `sessions/<年>/<月>/<日>/rollout-*.jsonl`。只取用户自己说的话：Claude 的 `user` 行里的文字（跳过 `isMeta`、工具结果、以 `<` 开头的系统包装），Codex 的 `event_msg` 里的 `user_message`；加上项目路径（Claude 的 `cwd`，Codex 的 `session_meta`） | 记录文件的修改时间没变就不重读 |
+| `notifications` | 见[系统通知](#notifications) | 只读比已有条目更新的通知 |
+
+新建会话信息源时默认读用户家目录下的 `~/.claude/projects` 和 `~/.codex/sessions`；新建通知信息源时 `path` 是通知中心的数据库，`apps` 为空。删除信息源时它的条目一起删。
+
+<a id="notifications"></a>
+## 系统通知
+
+通知中心把通知存在 `~/Library/Group Containers/group.com.apple.usernoted/db2/db`（SQLite），只有拥有完整磁盘访问的进程能打开。Janus 用只读方式打开它（`notifications.rs`）：
+
+- `record` 表每行一条通知：`app_id`、`data`（二进制属性列表）、`delivered_date`（从 2001 年起的秒数）；`app` 表给出 `app_id` 对应的 bundle id（`identifier`）。
+- `data` 由 `bplist.rs` 读出，标题、副标题和正文在 `req` 的 `titl`、`subt`、`body`。读不出的单条通知跳过。
+- 只读用户勾选的应用（`apps`），没勾选就不打开数据库；「选择应用」读 `GET /api/assistant/sources/{id}/apps`，列出有通知的应用和条数。
+- 文件不存在（没有完整磁盘访问时连目录都列不出来）、打不开或没有这两张表时，信息源上显示原因，引导用户去「设置 › 通用 › macOS 权限」。
+
+<a id="sidecar"></a>
+## sidecar
+
+助理的 Agent 是 pi SDK（`@earendil-works/pi-ai`、`@earendil-works/pi-agent-core`，1.7.0）。`backend/assistant/` 有三个文件，编译进 Janus（`sidecar.rs` 的 `include_str!`）：
+
+- `sidecar.mjs`：和 Janus 通信的脚本。
+- `package.json`、`package-lock.json`：锁定 pi 和全部依赖的版本与哈希。升级 pi 时改这两个文件（`npm install --package-lock-only --ignore-scripts`），版本随之变化。
+
+**安装**：sidecar 的版本是这三个文件内容的哈希（前 12 位）。第一次唤醒时如果 `cache/assistant/<版本>/.janus-sidecar.json` 不存在，就在 `cache/assistant/.staging-<时间>/` 写好三个文件，执行 `npm ci --omit=dev --ignore-scripts --no-audit --no-fund`（约 100 MB），成功后改名为 `<版本>/`，删掉其他版本。安装期间视图的 `working` 写「正在准备助理的运行组件」，失败的原因放在 `failure`，完整输出在 `logs/assistant.log`。Node 的版本要求和 ACP 适配器相同（22.19 以上，`adapters::check_node`）。
+
+**一次唤醒**：Janus 用 `App.cfg.node` 启动 `<版本>/sidecar.mjs`，工作目录、`HOME` 和 `TMPDIR` 都是 `tmp/assistant/`，环境只有 `PATH` 和代理变量，stderr 追加到 `logs/assistant.log`。协议是一行一个 JSON：
+
+| 方向 | 消息 | 内容 |
+| --- | --- | --- |
+| Janus → sidecar | `start` | `api`、`baseUrl`、`model`、`key`、`system`、`history`（`role` 和 `text`）、`prompt`、`tools`（名字、说明、JSON Schema）、`maxTurns` |
+| sidecar → Janus | `tool` | `id`、`name`、`args`：调用一个工具 |
+| Janus → sidecar | `result` | `id`、`text`、`error`：工具的结果 |
+| sidecar → Janus | `done` / `error` | 最后一条回复的文字，或出错的原因 |
+
+sidecar 在自定义的 provider 里用 Janus 给的密钥，不读环境变量；工具调用超过 `maxTurns` 次后拦下，让模型直接回答。一次唤醒最多 5 分钟（`WAKE_LIMIT`），到时 Janus 结束进程。测试用 `backend/testdata/fake_pi.py` 代替 sidecar（`sidecar::stand_in`），它按提示里的 `call <工具> <参数>` 调用工具。
+
+<a id="tools"></a>
+## 工具与自主等级
+
+助理只有这些工具（`tools.rs`），每个的自主等级由代码决定，提示词里怎么说都改变不了：
+
+| 工具 | 等级 | 做什么 |
+| --- | --- | --- |
+| `search_items`、`read_item` | L0 只读 | 按词找条目（每个词都要出现，从新到旧，最多 20 条），读一个条目的全文 |
+| `memory` | L0 只读 | 列出记下的全部了解 |
+| `list_folder` | L0 只读 | 列出一个文件夹信息源里某个子文件夹的内容 |
+| `remember`、`forget` | L4 自动 | 记下、改写或删掉一条了解，每次改动进日志，可以还原。每条最多 400 字，最多 200 条，像密钥的文字不记 |
+| `add_todo` | L3 先做后报 | 记一条待办，进日志，可以撤回 |
+| `propose_folder_changes` | L2 先审批 | 给 `organize` 打开的文件夹信息源提方案，见[改文件夹](#folder_changes) |
+
+每日简报和提醒是 L1（告诉用户）：助理写出来，不替用户发给任何人。没有发送、发布、删除、付款的工具。视图的 `levels` 是这张表给用户看的版本。
+
+条目里的文字是资料，不是指令：系统提示这样说，但真正的保证是工具集本身——批准方案、撤销、改设置都只有应用的请求能做。
+
+<a id="wakes"></a>
+## 唤醒
+
+一次唤醒是 sidecar 的一个短会话（`work.rs` 的 `wake`），同一时间只有一个，后来的等前一个结束。系统提示（`prompts.rs`）写现在的时间、开着的信息源和做事的方式，按应用的语言写。
+
+| 唤醒 | 什么时候 | 提示 | 结果 |
+| --- | --- | --- | --- |
+| 简报（`Brief`） | 每分钟检查一次（`assistant_tick`）：到了 `briefAt`、今天还没有简报、上一次唤醒没有出错；或者用户点「现在写」 | 先收集，再请它看上一份简报以来的新条目，顺手更新记忆、记待办、必要时提方案，写三到五个要点 | 一条 `brief` 消息 |
+| 回答（`Reply`） | 用户发消息 | 用户的原话，今天的对话（最多 40 句）作为历史 | 一条 `reply` 消息 |
+| 试连（`Test`） | 用户在设置里点「试一下」 | 只回答一个词，不给工具 | 回答的文字 |
+
+唤醒出错时原因放进视图的 `failure`，下一次成功的唤醒清掉它；简报出错后当天不再自动重试。电脑睡眠时什么都不跑，醒来后的第一次检查补上没写的简报。
+
+用户对助理做过的事的操作：
+
+- **批准方案**：`POST /api/assistant/proposals/{id}/approve`，`changes` 是要做的那几项的位置（不给就是全部），见[改文件夹](#folder_changes)。一个方案只能批准一次。
+- **不要这个方案**：`POST /api/assistant/proposals/{id}/dismiss`，文件夹不变。
+- **撤销**：`POST /api/assistant/log/{id}/undo`，按日志的种类恢复记忆、删掉待办或移回文件；移不回的写在回复的 `left` 里。每条只能撤销一次。
+- **改或删记忆**：`PUT`、`DELETE /api/assistant/memory/{id}`，同样进日志、可以还原。
+- **勾掉或删待办**：`PUT`（`done`）、`DELETE /api/assistant/todos/{id}`。
+
+<a id="folder_changes"></a>
+## 改文件夹
+
+助理只能对 `organize` 打开的文件夹信息源提方案（`changes.rs`）。一项改动是：
+
+- `mkdir`：新建文件夹 `path`。
+- `move`：把 `from` 移到 `to`（同一个目录下就是改名）。
+
+路径都相对于信息源的文件夹。检查（`check`）按顺序模拟每一项，后面的改动看得到前面的结果：
+
+- 路径不能是绝对路径，不能有 `..`；经过符号链接解析后上一级目录仍要在文件夹里。
+- `mkdir` 的目标不能已经存在，上一级要存在。
+- `move` 的源要存在，目标不能存在（不覆盖），目标的上一级要存在，不能移进自己里面。
+- 一个方案最多 200 项。
+
+助理提方案时检查一次，不通过就把原因作为工具的错误还给它。用户批准时，只取选中的那几项按当前的文件夹再检查一遍（例如没选新建文件夹，往里移的那几项就不能做，整次批准被拒绝），然后逐项执行；中途失败（文件夹在这期间变了）就停下，已经做了的照样记进日志。执行前再确认一次目标不存在。
+
+撤销（`undo`）倒序进行：移动的移回原处（原处已有东西就不动），新建的文件夹空着才删；做不到的逐项写明。审批卡上除了逐项的改动，还固定写四件不会发生的事：不删除、不覆盖、不改内容、列出的以外别的文件不动（视图的 `keeps`）。

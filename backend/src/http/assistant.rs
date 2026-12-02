@@ -1,0 +1,134 @@
+//! The personal assistant, for the app on this Mac only: what it holds is the person's most
+//! private material, so no paired browser or phone reaches any of these routes.
+// @project-doc docs/interfaces/20261031-http_api.md#assistant
+
+use super::{ApiError, ApiResult, Client, local_app_only, reply};
+use crate::orchestrator::App;
+use axum::extract::{Extension, Path as UrlPath, Query, Request, State};
+use axum::middleware::Next;
+use axum::response::{IntoResponse, Response};
+use axum::routing::{get, post, put};
+use axum::{Json, Router};
+use serde::Deserialize;
+use serde_json::Value;
+use std::sync::Arc;
+
+/// Every request of these routes comes from the app on this Mac.
+async fn app_only(Extension(client): Extension<Client>, req: Request, next: Next) -> Response {
+    match local_app_only(&client, "个人助理") {
+        Ok(()) => next.run(req).await,
+        Err(e) => e.into_response(),
+    }
+}
+
+pub(super) fn routes() -> Router<Arc<App>> {
+    Router::new()
+        .route("/api/assistant", get(view).delete(forget))
+        .route("/api/assistant/settings", put(settings))
+        .route("/api/assistant/consent", post(consent))
+        .route("/api/assistant/test", post(test))
+        .route("/api/assistant/collect", post(collect))
+        .route("/api/assistant/brief", post(brief))
+        .route("/api/assistant/messages", post(message))
+        .route("/api/assistant/sources", post(add_source))
+        .route("/api/assistant/sources/{id}", put(update_source).delete(remove_source))
+        .route("/api/assistant/sources/{id}/apps", get(apps))
+        .route("/api/assistant/proposals/{id}/approve", post(approve))
+        .route("/api/assistant/proposals/{id}/dismiss", post(dismiss))
+        .route("/api/assistant/log/{id}/undo", post(undo))
+        .route("/api/assistant/memory/{id}", put(edit_memory).delete(drop_memory))
+        .route("/api/assistant/todos/{id}", put(edit_todo).delete(drop_todo))
+        .route_layer(axum::middleware::from_fn(app_only))
+}
+
+#[derive(Deserialize)]
+pub(super) struct LangQuery {
+    lang: Option<String>,
+}
+
+async fn view(State(app): State<Arc<App>>, Query(q): Query<LangQuery>) -> ApiResult {
+    let lang = super::views::lang_of(&app, q.lang.as_deref())?;
+    reply(app.assistant_view(lang)?)
+}
+
+async fn forget(State(app): State<Arc<App>>) -> ApiResult {
+    reply(app.forget_assistant()?)
+}
+
+async fn settings(State(app): State<Arc<App>>, Json(body): Json<Value>) -> ApiResult {
+    reply(app.save_assistant_settings(&body)?)
+}
+
+async fn consent(State(app): State<Arc<App>>, Json(body): Json<Value>) -> ApiResult {
+    reply(app.assistant_consent(&body)?)
+}
+
+async fn test(State(app): State<Arc<App>>) -> ApiResult {
+    reply(app.test_assistant().await?)
+}
+
+async fn collect(State(app): State<Arc<App>>) -> ApiResult {
+    reply(app.collect_assistant().await?)
+}
+
+async fn brief(State(app): State<Arc<App>>) -> ApiResult {
+    reply(app.assistant_brief().await?)
+}
+
+async fn message(State(app): State<Arc<App>>, Json(body): Json<Value>) -> ApiResult {
+    reply(app.assistant_message(&body).await?)
+}
+
+async fn add_source(State(app): State<Arc<App>>, Json(body): Json<Value>) -> ApiResult {
+    reply(app.add_assistant_source(&body)?)
+}
+
+async fn update_source(
+    State(app): State<Arc<App>>,
+    UrlPath(id): UrlPath<String>,
+    Json(body): Json<Value>,
+) -> ApiResult {
+    match app.update_assistant_source(&id, &body)? {
+        Some(s) => reply(s),
+        None => Err(ApiError::not_found(format!("信息源 {id} 不存在"))),
+    }
+}
+
+async fn remove_source(State(app): State<Arc<App>>, UrlPath(id): UrlPath<String>) -> ApiResult {
+    match app.remove_assistant_source(&id)? {
+        true => reply(serde_json::json!({ "ok": true })),
+        false => Err(ApiError::not_found(format!("信息源 {id} 不存在"))),
+    }
+}
+
+async fn apps(State(app): State<Arc<App>>, UrlPath(id): UrlPath<String>) -> ApiResult {
+    reply(app.notification_apps(&id)?)
+}
+
+async fn approve(State(app): State<Arc<App>>, UrlPath(id): UrlPath<String>, Json(body): Json<Value>) -> ApiResult {
+    reply(app.approve_proposal(&id, &body)?)
+}
+
+async fn dismiss(State(app): State<Arc<App>>, UrlPath(id): UrlPath<String>) -> ApiResult {
+    reply(app.dismiss_proposal(&id)?)
+}
+
+async fn undo(State(app): State<Arc<App>>, UrlPath(id): UrlPath<String>) -> ApiResult {
+    reply(app.undo_assistant(&id)?)
+}
+
+async fn edit_memory(State(app): State<Arc<App>>, UrlPath(id): UrlPath<String>, Json(body): Json<Value>) -> ApiResult {
+    reply(app.edit_assistant_memory(&id, Some(&body))?)
+}
+
+async fn drop_memory(State(app): State<Arc<App>>, UrlPath(id): UrlPath<String>) -> ApiResult {
+    reply(app.edit_assistant_memory(&id, None)?)
+}
+
+async fn edit_todo(State(app): State<Arc<App>>, UrlPath(id): UrlPath<String>, Json(body): Json<Value>) -> ApiResult {
+    reply(app.edit_assistant_todo(&id, Some(&body))?)
+}
+
+async fn drop_todo(State(app): State<Arc<App>>, UrlPath(id): UrlPath<String>) -> ApiResult {
+    reply(app.edit_assistant_todo(&id, None)?)
+}

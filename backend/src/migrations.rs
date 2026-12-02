@@ -273,6 +273,30 @@ pub const MIGRATIONS: &[Migration] = &[
              CREATE INDEX IF NOT EXISTS runs_queue ON runs (status, created_at, id);",
         )],
     },
+    Migration {
+        version: 36,
+        name: "个人助理：信息源收集的条目、它对用户的记忆、整理文件夹的方案、待办、对话和简报、它做过的事",
+        steps: &[Step::Sql(
+            "CREATE TABLE IF NOT EXISTS assistant_items (
+                 id TEXT PRIMARY KEY, source TEXT NOT NULL, key TEXT NOT NULL, title TEXT NOT NULL,
+                 body TEXT NOT NULL, at INTEGER NOT NULL, seen_at INTEGER NOT NULL, UNIQUE (source, key));
+             CREATE INDEX IF NOT EXISTS assistant_items_at ON assistant_items (at);
+             CREATE TABLE IF NOT EXISTS assistant_memory (
+                 id TEXT PRIMARY KEY, topic TEXT NOT NULL, text TEXT NOT NULL, basis TEXT NOT NULL,
+                 created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL);
+             CREATE TABLE IF NOT EXISTS assistant_proposals (
+                 id TEXT PRIMARY KEY, source TEXT NOT NULL, title TEXT NOT NULL, why TEXT NOT NULL, ops TEXT NOT NULL,
+                 status TEXT NOT NULL, created_at INTEGER NOT NULL, decided_at INTEGER);
+             CREATE TABLE IF NOT EXISTS assistant_todos (
+                 id TEXT PRIMARY KEY, text TEXT NOT NULL, due INTEGER, done_at INTEGER, created_at INTEGER NOT NULL);
+             CREATE TABLE IF NOT EXISTS assistant_messages (
+                 id TEXT PRIMARY KEY, kind TEXT NOT NULL, text TEXT NOT NULL, at INTEGER NOT NULL);
+             CREATE INDEX IF NOT EXISTS assistant_messages_at ON assistant_messages (at);
+             CREATE TABLE IF NOT EXISTS assistant_log (
+                 id TEXT PRIMARY KEY, kind TEXT NOT NULL, data TEXT NOT NULL, at INTEGER NOT NULL, undone_at INTEGER);
+             CREATE INDEX IF NOT EXISTS assistant_log_at ON assistant_log (at);",
+        )],
+    },
 ];
 
 /// The data version this build reads and writes.

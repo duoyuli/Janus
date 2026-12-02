@@ -1281,6 +1281,8 @@ pub struct App {
     me: std::sync::Weak<App>,
     /// When each workspace Loop wakes next (`loops.rs`).
     loops: loops::LoopClock,
+    /// What the personal assistant is doing and how its sources last went (`assistant`).
+    pub assistant: crate::assistant::AssistantState,
 }
 
 /// Something the app lists changed, as the global stream tells it (`GET /api/stream`) besides each
@@ -1306,6 +1308,8 @@ pub enum Change {
     Inbox,
     /// A device was paired or unpaired, or the network switch turned (`devices`).
     Devices,
+    /// The personal assistant: its settings, sources, what it did or is doing (`assistant`).
+    Assistant,
 }
 
 /// Builder for an event before the orchestrator stamps it with seq and time.
@@ -1432,6 +1436,7 @@ impl App {
             continuing: Default::default(),
             me: me.clone(),
             loops: Default::default(),
+            assistant: Default::default(),
         })
     }
 

@@ -1,0 +1,240 @@
+//! The personal assistant: one agent of the person's own, apart from teams and chats. Sources the
+//! person turns on (a folder, the records of their Claude Code and Codex sessions, the
+//! notifications of chosen apps) are collected into items in Janus's database; the assistant reads
+//! them through its tools, keeps what it learns about the person (`memory`), writes a daily brief,
+//! answers in its conversation, notes todos and proposes changes to a folder.
+//!
+//! The agent is the pi SDK in a Node.js sidecar (`sidecar`), with the model, endpoint and key the
+//! person configured; it runs one short session per wake (a brief, a message) and has no tools but
+//! the assistant's own (`tools`). What it may do is decided here, not in its prompt:
+//!
+//! - reading items and its memory, and keeping its memory, it just does (memory changes are
+//!   logged and can be restored);
+//! - a todo it notes is done then reported, and can be taken back;
+//! - a change to a folder the person configured is only ever a proposal: each move and new folder
+//!   listed, nothing done until the person approves the ones they keep (`changes`), and undone
+//!   from the log afterwards. Nothing the assistant reads (an item's text) can approve anything:
+//!   only the app's request does.
+//!
+//! Nothing here runs before the person has configured a model and accepted, in words, that what
+//! the sources hold is sent to that model (`consented_at`).
+// @project-doc docs/domains/20261202-assistant.md#model
+
+use crate::db::{ConfigKind, Setting};
+use crate::orchestrator::{App, Change};
+use crate::util::now_ms;
+use crate::wire::wire_enum;
+use anyhow::{Context, Result, bail};
+use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
+use std::collections::HashMap;
+use std::sync::Mutex;
+
+mod bplist;
+mod changes;
+mod notifications;
+mod prompts;
+pub mod sidecar;
+mod sources;
+mod tools;
+mod view;
+pub mod work;
+
+#[cfg(test)]
+mod tests;
+
+wire_enum! {
+    /// The kind of model endpoint the person configured.
+    #[derive(Default)]
+    pub enum ApiKind {
+        /// An OpenAI-compatible chat completions endpoint (OpenAI, OpenRouter, DeepSeek, a local
+        /// server…).
+        #[default]
+        OpenAi = "openai",
+        /// The Anthropic Messages API, or an endpoint compatible with it.
+        Anthropic = "anthropic",
+    }
+}
+
+wire_enum! {
+    /// What a source collects from.
+    pub enum SourceKind {
+        /// A folder the person chose: its files.
+        Folder = "folder",
+        /// The records Claude Code and Codex keep of the person's sessions: what the person said.
+        Sessions = "sessions",
+        /// The notifications macOS delivered, of the apps the person picked.
+        Notifications = "notifications",
+    }
+}
+
+wire_enum! {
+    /// Whose session records a directory holds; their files are read differently.
+    pub enum RecordsOf {
+        Claude = "claude",
+        Codex = "codex",
+    }
+}
+
+/// The assistant's settings: one row of `ConfigKind::Assistant`. The key is not here: it is in
+/// `data/secrets/assistant/key.json` (`Layout::assistant_key`).
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Settings {
+    pub api: ApiKind,
+    /// The endpoint's base URL; empty for the provider's own.
+    pub base_url: String,
+    pub model: String,
+    /// When the person accepted that what the sources hold is sent to the model; none until then,
+    /// and nothing is collected or sent before it.
+    pub consented_at: Option<i64>,
+    /// The local time of the daily brief, `HH:MM`; empty for none.
+    pub brief_at: String,
+}
+
+impl Setting for Settings {
+    const KIND: ConfigKind = ConfigKind::Assistant;
+    fn id(&self) -> &str {
+        "assistant"
+    }
+}
+
+/// A directory of session records and whose they are.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Records {
+    pub of: RecordsOf,
+    pub path: String,
+}
+
+/// A source the person turned on: one row of `ConfigKind::AssistantSource`.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Source {
+    pub id: String,
+    pub kind: SourceKind,
+    pub name: String,
+    pub enabled: bool,
+    /// A folder source's directory; empty for the other kinds.
+    pub path: String,
+    /// A sessions source's record directories; empty for the other kinds.
+    pub records: Vec<Records>,
+    /// A notifications source's apps (bundle ids) whose notifications are read; none reads none.
+    pub apps: Vec<String>,
+    /// Whether the assistant may propose changes to a folder source; every one is approved first.
+    pub organize: bool,
+    pub created_at: i64,
+}
+
+impl Setting for Source {
+    const KIND: ConfigKind = ConfigKind::AssistantSource;
+    fn id(&self) -> &str {
+        &self.id
+    }
+}
+
+/// What the assistant is doing now and how each source's last collection went: kept in memory,
+/// since a restart ends both.
+#[derive(Default)]
+pub struct AssistantState {
+    /// The work the assistant's agent is at (`work::Job`), one at a time.
+    pub(crate) busy: tokio::sync::Mutex<()>,
+    pub(crate) doing: Mutex<Option<work::Job>>,
+    /// How installing the sidecar went (`sidecar`).
+    pub(crate) install: Mutex<sidecar::Install>,
+    /// The last thing that went wrong with the agent, until the next job goes well.
+    pub(crate) failure: Mutex<Option<String>>,
+    /// How each source's last collection went, by source id.
+    pub(crate) collected: Mutex<HashMap<String, sources::Collected>>,
+}
+
+impl App {
+    /// The assistant's settings; the defaults until the person saves some.
+    pub fn assistant_settings(&self) -> Result<Settings> {
+        Ok(self.db.get::<Settings>("assistant")?.unwrap_or_default())
+    }
+
+    /// Whether a key for the model is saved.
+    fn assistant_key_set(&self) -> bool {
+        self.cfg.layout.assistant_key().exists()
+    }
+
+    /// The key for the model, read when a session starts; never returned by any route.
+    fn assistant_key(&self) -> Result<String> {
+        let text = std::fs::read_to_string(self.cfg.layout.assistant_key()).context("还没有填写模型的 API Key")?;
+        let v: Value = serde_json::from_str(&text)?;
+        Ok(v["key"].as_str().unwrap_or_default().to_string())
+    }
+
+    /// Save the model settings: `api`, `baseUrl`, `model`, `briefAt`, and `key` when given (an
+    /// empty one removes it).
+    pub fn save_assistant_settings(&self, body: &Value) -> Result<Value> {
+        let mut s = self.assistant_settings()?;
+        if let Some(api) = body.get("api").and_then(Value::as_str) {
+            s.api = ApiKind::parse(api).with_context(|| format!("未知的接口类型：{api}"))?;
+        }
+        if let Some(url) = body.get("baseUrl").and_then(Value::as_str) {
+            let url = url.trim();
+            if !url.is_empty() && !(url.starts_with("https://") || url.starts_with("http://")) {
+                bail!("接口地址要以 https:// 或 http:// 开头");
+            }
+            s.base_url = url.trim_end_matches('/').to_string();
+        }
+        if let Some(model) = body.get("model").and_then(Value::as_str) {
+            s.model = model.trim().to_string();
+        }
+        if let Some(at) = body.get("briefAt").and_then(Value::as_str) {
+            let at = at.trim();
+            if !at.is_empty() && work::brief_minute(at).is_none() {
+                bail!("简报时间要写成 HH:MM，例如 08:30");
+            }
+            s.brief_at = at.to_string();
+        }
+        if let Some(key) = body.get("key").and_then(Value::as_str) {
+            let file = self.cfg.layout.assistant_key();
+            if key.trim().is_empty() {
+                crate::layout::remove(&file);
+            } else {
+                crate::agents::write_secrets(&file, &json!({ "key": key.trim() }))?;
+            }
+        }
+        self.db.put(&s, now_ms())?;
+        self.assistant_changed();
+        Ok(json!({ "ok": true }))
+    }
+
+    /// The person accepts (`agree: true`) or withdraws their consent to sending what the sources
+    /// hold to the model. Withdrawing stops collecting and waking; what was collected stays until
+    /// they remove it.
+    pub fn assistant_consent(&self, body: &Value) -> Result<Value> {
+        let mut s = self.assistant_settings()?;
+        s.consented_at = body["agree"].as_bool().unwrap_or(false).then(now_ms);
+        self.db.put(&s, now_ms())?;
+        self.assistant_changed();
+        Ok(json!({ "ok": true }))
+    }
+
+    /// Whether the assistant may collect and wake: a model is configured and the person consented.
+    fn assistant_ready(&self, s: &Settings) -> bool {
+        s.consented_at.is_some() && !s.model.is_empty() && self.assistant_key_set()
+    }
+
+    /// Tell the app's global stream the assistant changed; the app reads its view again.
+    pub(crate) fn assistant_changed(&self) {
+        let _ = self.changes.send(Change::Assistant);
+    }
+
+    /// Remove everything the assistant keeps: settings, key, sources, items, memory, proposals,
+    /// todos, messages and log. Its sidecar stays installed (it is cache).
+    pub fn forget_assistant(&self) -> Result<Value> {
+        for s in self.db.list::<Source>()? {
+            self.db.delete_config(ConfigKind::AssistantSource, &s.id)?;
+        }
+        self.db.delete_config(ConfigKind::Assistant, "assistant")?;
+        crate::layout::remove(&self.cfg.layout.assistant_key());
+        self.db.forget_assistant()?;
+        self.assistant.collected.lock().unwrap().clear();
+        *self.assistant.failure.lock().unwrap() = None;
+        self.assistant_changed();
+        Ok(json!({ "ok": true }))
+    }
+}

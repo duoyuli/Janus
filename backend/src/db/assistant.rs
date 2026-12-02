@@ -1,0 +1,451 @@
+//! What the assistant keeps in Janus's database, besides its settings and sources (`configs`):
+//! the items its sources collected, its memory of the person, the folder changes it proposed, the
+//! todos it noted, its conversation and briefs, and the log of everything it did.
+// @project-doc docs/domains/20261202-assistant.md#storage
+
+use super::Db;
+use crate::wire::wire_enum;
+use anyhow::Result;
+use rusqlite::{OptionalExtension, params};
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+
+/// One thing a source collected: a file, a session's words, a notification.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Item {
+    pub id: String,
+    pub source: String,
+    /// What names it within its source: a file's path, a record file's path, a notification's id.
+    pub key: String,
+    pub title: String,
+    pub body: String,
+    /// When it happened: the file's or record's last change, the notification's delivery.
+    pub at: i64,
+}
+
+/// One thing the assistant keeps about the person.
+#[derive(Clone, Debug, PartialEq)]
+pub struct MemoryEntry {
+    pub id: String,
+    /// What it is about, in a few words: "工作", "偏好", "家人"…
+    pub topic: String,
+    pub text: String,
+    /// The items it rests on.
+    pub basis: Vec<String>,
+    pub created_at: i64,
+    pub updated_at: i64,
+}
+
+/// One change in a folder: a new folder, or a file or folder moved (a rename is a move in place).
+/// Paths are relative to the source's folder.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "op", rename_all = "camelCase")]
+pub enum FolderOp {
+    Mkdir { path: String },
+    Move { from: String, to: String },
+}
+
+wire_enum! {
+    /// Where a proposal is: waiting for the person, approved (some or all of its changes made),
+    /// or set aside.
+    pub enum ProposalStatus {
+        Open = "open",
+        Approved = "approved",
+        Dismissed = "dismissed",
+    }
+}
+
+/// Folder changes the assistant proposed, waiting for the person.
+#[derive(Clone, Debug)]
+pub struct Proposal {
+    pub id: String,
+    pub source: String,
+    pub title: String,
+    pub why: String,
+    pub ops: Vec<FolderOp>,
+    pub status: ProposalStatus,
+    pub created_at: i64,
+    pub decided_at: Option<i64>,
+}
+
+/// A todo the assistant noted for the person.
+#[derive(Clone, Debug)]
+pub struct Todo {
+    pub id: String,
+    pub text: String,
+    pub due: Option<i64>,
+    pub done_at: Option<i64>,
+    pub created_at: i64,
+}
+
+wire_enum! {
+    /// Who wrote a message of the assistant's conversation.
+    pub enum MessageKind {
+        /// The person.
+        User = "user",
+        /// The assistant, answering.
+        Reply = "reply",
+        /// The assistant's brief of the day.
+        Brief = "brief",
+    }
+}
+
+#[derive(Clone, Debug)]
+pub struct Message {
+    pub id: String,
+    pub kind: MessageKind,
+    pub text: String,
+    pub at: i64,
+}
+
+wire_enum! {
+    /// What a log entry records. Its data has what the view writes it with and what undoing it
+    /// needs.
+    pub enum LogKind {
+        /// The assistant kept, rewrote or dropped a memory entry (`before`, `after`).
+        Memory = "memory",
+        /// The assistant noted a todo (`todo`, `text`).
+        Todo = "todo",
+        /// The assistant proposed folder changes (`proposal`, `title`, `count`).
+        Proposed = "proposed",
+        /// The person approved some of a proposal's changes, and they were made (`proposal`,
+        /// `title`, `done`: the changes made, in order).
+        Applied = "applied",
+        /// A source's collection found new items (`source`, `count`).
+        Collected = "collected",
+    }
+}
+
+#[derive(Clone, Debug)]
+pub struct LogEntry {
+    pub id: String,
+    pub kind: LogKind,
+    pub data: Value,
+    pub at: i64,
+    pub undone_at: Option<i64>,
+}
+
+fn item_of(r: &rusqlite::Row) -> rusqlite::Result<Item> {
+    Ok(Item { id: r.get(0)?, source: r.get(1)?, key: r.get(2)?, title: r.get(3)?, body: r.get(4)?, at: r.get(5)? })
+}
+
+const ITEM: &str = "SELECT id, source, key, title, body, at FROM assistant_items";
+
+fn memory_of(r: &rusqlite::Row) -> rusqlite::Result<MemoryEntry> {
+    let basis: String = r.get(3)?;
+    Ok(MemoryEntry {
+        id: r.get(0)?,
+        topic: r.get(1)?,
+        text: r.get(2)?,
+        basis: serde_json::from_str(&basis).unwrap_or_default(),
+        created_at: r.get(4)?,
+        updated_at: r.get(5)?,
+    })
+}
+
+fn proposal_of(r: &rusqlite::Row) -> rusqlite::Result<Proposal> {
+    let ops: String = r.get(4)?;
+    let status: String = r.get(5)?;
+    Ok(Proposal {
+        id: r.get(0)?,
+        source: r.get(1)?,
+        title: r.get(2)?,
+        why: r.get(3)?,
+        ops: serde_json::from_str(&ops).unwrap_or_default(),
+        status: ProposalStatus::parse(&status).unwrap_or(ProposalStatus::Dismissed),
+        created_at: r.get(6)?,
+        decided_at: r.get(7)?,
+    })
+}
+
+fn log_of(r: &rusqlite::Row) -> rusqlite::Result<LogEntry> {
+    let kind: String = r.get(1)?;
+    let data: String = r.get(2)?;
+    Ok(LogEntry {
+        id: r.get(0)?,
+        kind: LogKind::parse(&kind).unwrap_or(LogKind::Collected),
+        data: serde_json::from_str(&data).unwrap_or(Value::Null),
+        at: r.get(3)?,
+        undone_at: r.get(4)?,
+    })
+}
+
+impl Db {
+    /// Keep item `it`, replacing the one its source already has under the same key. Whether it is
+    /// new or changed comes back: an unchanged item is left alone.
+    pub fn put_item(&self, it: &Item) -> Result<bool> {
+        let conn = self.0.lock().unwrap();
+        let had: Option<(String, i64, String)> = conn
+            .query_row(
+                "SELECT body, at, title FROM assistant_items WHERE source = ?1 AND key = ?2",
+                params![it.source, it.key],
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+            )
+            .optional()?;
+        if had.as_ref().is_some_and(|(body, at, title)| *body == it.body && *at == it.at && *title == it.title) {
+            return Ok(false);
+        }
+        conn.execute(
+            "INSERT INTO assistant_items (id, source, key, title, body, at, seen_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)
+             ON CONFLICT(source, key) DO UPDATE SET title = ?4, body = ?5, at = ?6, seen_at = ?7",
+            params![it.id, it.source, it.key, it.title, it.body, it.at, crate::util::now_ms()],
+        )?;
+        Ok(true)
+    }
+
+    /// The keys a source's items have, with when each happened.
+    pub fn item_keys(&self, source: &str) -> Result<std::collections::HashMap<String, i64>> {
+        let conn = self.0.lock().unwrap();
+        let mut stmt = conn.prepare("SELECT key, at FROM assistant_items WHERE source = ?1")?;
+        let rows = stmt.query_map(params![source], |r| Ok((r.get(0)?, r.get(1)?)))?;
+        Ok(rows.collect::<rusqlite::Result<_>>()?)
+    }
+
+    /// Drop a source's items under `keys` (files gone from its folder).
+    pub fn drop_items(&self, source: &str, keys: &[String]) -> Result<()> {
+        let conn = self.0.lock().unwrap();
+        for k in keys {
+            conn.execute("DELETE FROM assistant_items WHERE source = ?1 AND key = ?2", params![source, k])?;
+        }
+        Ok(())
+    }
+
+    /// Drop every item of a source (it was removed).
+    pub fn drop_source_items(&self, source: &str) -> Result<()> {
+        self.0.lock().unwrap().execute("DELETE FROM assistant_items WHERE source = ?1", params![source])?;
+        Ok(())
+    }
+
+    /// How many items each source has.
+    pub fn item_counts(&self) -> Result<std::collections::HashMap<String, i64>> {
+        let conn = self.0.lock().unwrap();
+        let mut stmt = conn.prepare("SELECT source, COUNT(*) FROM assistant_items GROUP BY source")?;
+        let rows = stmt.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?;
+        Ok(rows.collect::<rusqlite::Result<_>>()?)
+    }
+
+    /// The latest time a source's items happened at, for collecting only what is newer.
+    pub fn latest_item_at(&self, source: &str) -> Result<Option<i64>> {
+        let conn = self.0.lock().unwrap();
+        Ok(conn.query_row("SELECT MAX(at) FROM assistant_items WHERE source = ?1", params![source], |r| r.get(0))?)
+    }
+
+    pub fn item(&self, id: &str) -> Result<Option<Item>> {
+        let conn = self.0.lock().unwrap();
+        Ok(conn.query_row(&format!("{ITEM} WHERE id = ?1"), params![id], item_of).optional()?)
+    }
+
+    /// Items whose title or text holds every one of `words` (any case), newest first; with none,
+    /// the newest items. `since` keeps only those that happened after it.
+    pub fn find_items(&self, words: &[String], since: Option<i64>, limit: usize) -> Result<Vec<Item>> {
+        let conn = self.0.lock().unwrap();
+        let mut sql = format!("{ITEM} WHERE at >= ?1");
+        let mut args: Vec<rusqlite::types::Value> = vec![since.unwrap_or(0).into()];
+        for w in words {
+            args.push(format!("%{}%", w.replace('\\', "\\\\").replace('%', "\\%").replace('_', "\\_")).into());
+            let n = args.len();
+            sql.push_str(&format!(" AND (title LIKE ?{n} ESCAPE '\\' OR body LIKE ?{n} ESCAPE '\\')"));
+        }
+        sql.push_str(&format!(" ORDER BY at DESC LIMIT {limit}"));
+        let mut stmt = conn.prepare(&sql)?;
+        let rows = stmt.query_map(rusqlite::params_from_iter(args), item_of)?;
+        Ok(rows.collect::<rusqlite::Result<_>>()?)
+    }
+
+    pub fn assistant_memory(&self) -> Result<Vec<MemoryEntry>> {
+        let conn = self.0.lock().unwrap();
+        let mut stmt = conn.prepare(
+            "SELECT id, topic, text, basis, created_at, updated_at FROM assistant_memory ORDER BY topic, updated_at DESC",
+        )?;
+        let rows = stmt.query_map([], memory_of)?;
+        Ok(rows.collect::<rusqlite::Result<_>>()?)
+    }
+
+    pub fn assistant_memory_entry(&self, id: &str) -> Result<Option<MemoryEntry>> {
+        let conn = self.0.lock().unwrap();
+        Ok(conn
+            .query_row(
+                "SELECT id, topic, text, basis, created_at, updated_at FROM assistant_memory WHERE id = ?1",
+                params![id],
+                memory_of,
+            )
+            .optional()?)
+    }
+
+    pub fn put_assistant_memory(&self, m: &MemoryEntry) -> Result<()> {
+        self.0.lock().unwrap().execute(
+            "INSERT INTO assistant_memory (id, topic, text, basis, created_at, updated_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6)
+             ON CONFLICT(id) DO UPDATE SET topic = ?2, text = ?3, basis = ?4, updated_at = ?6",
+            params![m.id, m.topic, m.text, serde_json::to_string(&m.basis)?, m.created_at, m.updated_at],
+        )?;
+        Ok(())
+    }
+
+    pub fn drop_assistant_memory(&self, id: &str) -> Result<()> {
+        self.0.lock().unwrap().execute("DELETE FROM assistant_memory WHERE id = ?1", params![id])?;
+        Ok(())
+    }
+
+    pub fn put_proposal(&self, p: &Proposal) -> Result<()> {
+        self.0.lock().unwrap().execute(
+            "INSERT INTO assistant_proposals (id, source, title, why, ops, status, created_at, decided_at)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)
+             ON CONFLICT(id) DO UPDATE SET status = ?6, decided_at = ?8",
+            params![
+                p.id,
+                p.source,
+                p.title,
+                p.why,
+                serde_json::to_string(&p.ops)?,
+                p.status.as_str(),
+                p.created_at,
+                p.decided_at
+            ],
+        )?;
+        Ok(())
+    }
+
+    pub fn proposal(&self, id: &str) -> Result<Option<Proposal>> {
+        let conn = self.0.lock().unwrap();
+        Ok(conn
+            .query_row(
+                "SELECT id, source, title, why, ops, status, created_at, decided_at FROM assistant_proposals WHERE id = ?1",
+                params![id],
+                proposal_of,
+            )
+            .optional()?)
+    }
+
+    /// Proposals still waiting for the person, oldest first.
+    pub fn open_proposals(&self) -> Result<Vec<Proposal>> {
+        let conn = self.0.lock().unwrap();
+        let mut stmt = conn.prepare(
+            "SELECT id, source, title, why, ops, status, created_at, decided_at FROM assistant_proposals
+             WHERE status = 'open' ORDER BY created_at",
+        )?;
+        let rows = stmt.query_map([], proposal_of)?;
+        Ok(rows.collect::<rusqlite::Result<_>>()?)
+    }
+
+    pub fn put_todo(&self, t: &Todo) -> Result<()> {
+        self.0.lock().unwrap().execute(
+            "INSERT INTO assistant_todos (id, text, due, done_at, created_at) VALUES (?1, ?2, ?3, ?4, ?5)
+             ON CONFLICT(id) DO UPDATE SET text = ?2, due = ?3, done_at = ?4",
+            params![t.id, t.text, t.due, t.done_at, t.created_at],
+        )?;
+        Ok(())
+    }
+
+    pub fn drop_todo(&self, id: &str) -> Result<()> {
+        self.0.lock().unwrap().execute("DELETE FROM assistant_todos WHERE id = ?1", params![id])?;
+        Ok(())
+    }
+
+    /// Todos not done, and those done in the last day, the open ones first.
+    pub fn todos(&self, done_since: i64) -> Result<Vec<Todo>> {
+        let conn = self.0.lock().unwrap();
+        let mut stmt = conn.prepare(
+            "SELECT id, text, due, done_at, created_at FROM assistant_todos
+             WHERE done_at IS NULL OR done_at >= ?1 ORDER BY done_at IS NOT NULL, COALESCE(due, created_at)",
+        )?;
+        let rows = stmt.query_map(params![done_since], |r| {
+            Ok(Todo { id: r.get(0)?, text: r.get(1)?, due: r.get(2)?, done_at: r.get(3)?, created_at: r.get(4)? })
+        })?;
+        Ok(rows.collect::<rusqlite::Result<_>>()?)
+    }
+
+    pub fn todo(&self, id: &str) -> Result<Option<Todo>> {
+        let conn = self.0.lock().unwrap();
+        Ok(conn
+            .query_row(
+                "SELECT id, text, due, done_at, created_at FROM assistant_todos WHERE id = ?1",
+                params![id],
+                |r| {
+                    Ok(Todo {
+                        id: r.get(0)?,
+                        text: r.get(1)?,
+                        due: r.get(2)?,
+                        done_at: r.get(3)?,
+                        created_at: r.get(4)?,
+                    })
+                },
+            )
+            .optional()?)
+    }
+
+    pub fn add_message(&self, m: &Message) -> Result<()> {
+        self.0.lock().unwrap().execute(
+            "INSERT INTO assistant_messages (id, kind, text, at) VALUES (?1, ?2, ?3, ?4)",
+            params![m.id, m.kind.as_str(), m.text, m.at],
+        )?;
+        Ok(())
+    }
+
+    /// The conversation's messages since `since`, oldest first.
+    pub fn messages(&self, since: i64) -> Result<Vec<Message>> {
+        let conn = self.0.lock().unwrap();
+        let mut stmt =
+            conn.prepare("SELECT id, kind, text, at FROM assistant_messages WHERE at >= ?1 ORDER BY at, id")?;
+        let rows = stmt.query_map(params![since], |r| {
+            let kind: String = r.get(1)?;
+            Ok(Message {
+                id: r.get(0)?,
+                kind: MessageKind::parse(&kind).unwrap_or(MessageKind::Reply),
+                text: r.get(2)?,
+                at: r.get(3)?,
+            })
+        })?;
+        Ok(rows.collect::<rusqlite::Result<_>>()?)
+    }
+
+    /// The latest brief, if any.
+    pub fn latest_brief(&self) -> Result<Option<Message>> {
+        let conn = self.0.lock().unwrap();
+        Ok(conn
+            .query_row(
+                "SELECT id, text, at FROM assistant_messages WHERE kind = 'brief' ORDER BY at DESC LIMIT 1",
+                [],
+                |r| Ok(Message { id: r.get(0)?, kind: MessageKind::Brief, text: r.get(1)?, at: r.get(2)? }),
+            )
+            .optional()?)
+    }
+
+    pub fn add_log(&self, e: &LogEntry) -> Result<()> {
+        self.0.lock().unwrap().execute(
+            "INSERT INTO assistant_log (id, kind, data, at, undone_at) VALUES (?1, ?2, ?3, ?4, ?5)",
+            params![e.id, e.kind.as_str(), e.data.to_string(), e.at, e.undone_at],
+        )?;
+        Ok(())
+    }
+
+    pub fn log_entry(&self, id: &str) -> Result<Option<LogEntry>> {
+        let conn = self.0.lock().unwrap();
+        Ok(conn
+            .query_row("SELECT id, kind, data, at, undone_at FROM assistant_log WHERE id = ?1", params![id], log_of)
+            .optional()?)
+    }
+
+    pub fn set_log_undone(&self, id: &str, at: i64) -> Result<()> {
+        self.0.lock().unwrap().execute("UPDATE assistant_log SET undone_at = ?2 WHERE id = ?1", params![id, at])?;
+        Ok(())
+    }
+
+    /// The newest log entries, newest first.
+    pub fn log(&self, limit: usize) -> Result<Vec<LogEntry>> {
+        let conn = self.0.lock().unwrap();
+        let mut stmt = conn.prepare(&format!(
+            "SELECT id, kind, data, at, undone_at FROM assistant_log ORDER BY at DESC, id DESC LIMIT {limit}"
+        ))?;
+        let rows = stmt.query_map([], log_of)?;
+        Ok(rows.collect::<rusqlite::Result<_>>()?)
+    }
+
+    /// Remove everything the assistant keeps in the database's own tables.
+    pub fn forget_assistant(&self) -> Result<()> {
+        self.0.lock().unwrap().execute_batch(
+            "DELETE FROM assistant_items; DELETE FROM assistant_memory; DELETE FROM assistant_proposals;
+             DELETE FROM assistant_todos; DELETE FROM assistant_messages; DELETE FROM assistant_log;",
+        )?;
+        Ok(())
+    }
+}
