@@ -353,10 +353,7 @@ mod tests {
     use super::*;
 
     fn dir(name: &str) -> PathBuf {
-        let d = std::env::temp_dir().join(format!("janus-records-{name}-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&d);
-        std::fs::create_dir_all(&d).unwrap();
-        d
+        crate::scratch::dir(&format!("records-{name}"))
     }
 
     fn claude_line(id: &str, request: &str, model: &str, input: i64, output: i64, read: i64, write: i64) -> String {

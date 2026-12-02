@@ -253,9 +253,7 @@ mod workspace_tests {
     /// The runtime alone is not enough: the role must also allow being the lead.
     #[test]
     fn only_a_role_that_may_lead_can_be_the_workspace_lead() {
-        let dir = std::env::temp_dir().join(format!("janus-workspace-lead-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(&dir).unwrap();
+        let dir = crate::scratch::dir("workspace-lead");
         let app = test_app(&dir);
         // A connection written directly: copying the user's own agent config is not the subject.
         app.db
@@ -345,9 +343,7 @@ mod workspace_tests {
 
     #[test]
     fn collaborator_slots_expand_with_shared_role_id_and_avoid_id_collisions() {
-        let dir = std::env::temp_dir().join(format!("janus-workspace-slots-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(&dir).unwrap();
+        let dir = crate::scratch::dir("workspace-slots");
         let app = test_app(&dir);
         app.db
             .put_config(

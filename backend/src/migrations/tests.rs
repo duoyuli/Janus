@@ -6,8 +6,7 @@ use serde_json::json;
 
 /// Where the database of a fresh home for `name` is (`data/janus.db`).
 fn temp_path(name: &str) -> PathBuf {
-    let dir = std::env::temp_dir().join(format!("janus-migrate-{name}-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
+    let dir = crate::scratch::dir(&format!("migrate-{name}"));
     let db = Layout::new(&dir).db();
     std::fs::create_dir_all(db.parent().unwrap()).unwrap();
     db

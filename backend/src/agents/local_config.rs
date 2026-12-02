@@ -320,8 +320,7 @@ mod tests {
     /// run or instruct it: packages, extensions and skills stay behind.
     #[test]
     fn a_pi_import_takes_how_to_reach_a_model_only() {
-        let dir = std::env::temp_dir().join(format!("janus-pi-import-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
+        let dir = crate::scratch::dir("pi-import");
         let (src, home) = (dir.join("agent"), dir.join("home"));
         std::fs::create_dir_all(src.join("extensions")).unwrap();
         std::fs::create_dir_all(&home).unwrap();

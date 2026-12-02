@@ -189,6 +189,25 @@ fn event_kinds_are_matched_as_eventkind() {
     assert!(strings.is_empty(), "match crate::events::EventKind, not its string:\n{}", strings.join("\n"));
 }
 
+/// A test's files go in `scratch::dir`, which keeps one folder per test process and removes the
+/// ones of runs that have ended: a folder made straight in the system's temporary folder stays
+/// there for good (thousands did, one per test and run). The upgrade dry run removes its copy.
+#[test]
+fn tests_take_their_folders_from_scratch() {
+    let mut direct = Vec::new();
+    for path in sources("backend/src", &["rs"]) {
+        if ["backend/src/scratch.rs", "backend/src/migrations.rs"].contains(&rel(&path).as_str()) {
+            continue;
+        }
+        for (i, line) in fs::read_to_string(&path).unwrap().lines().enumerate() {
+            if line.contains("temp_dir()") {
+                direct.push(format!("{}:{}", rel(&path), i + 1));
+            }
+        }
+    }
+    assert!(direct.is_empty(), "take a test's folder from crate::scratch::dir:\n{}", direct.join("\n"));
+}
+
 /// One Node.js floor: the adapters, the assistant and the web build run on the same Node, so the
 /// check in `adapters::check_node`, `package.json`, the scripts and the current docs name one
 /// version. ADRs and reviews are records of their day and keep theirs.

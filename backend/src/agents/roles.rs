@@ -537,9 +537,7 @@ mod seed_tests {
     use std::sync::Arc;
 
     fn app(name: &str) -> (Arc<App>, PathBuf) {
-        let dir = std::env::temp_dir().join(format!("janus-seed-{name}-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(&dir).unwrap();
+        let dir = crate::scratch::dir(&format!("seed-{name}"));
         (test_app(&dir), dir)
     }
 
@@ -760,9 +758,7 @@ mod id_tests {
     /// workspace is saved, and deleting a role by such an id touches nothing outside.
     #[test]
     fn ids_that_could_leave_their_folder_are_refused() {
-        let dir = std::env::temp_dir().join(format!("janus-ids-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(&dir).unwrap();
+        let dir = crate::scratch::dir("ids");
         let app = test_app(&dir);
         // `<home>/../outside.json`, should an id ever name a path.
         let outside = dir.join("outside.json");

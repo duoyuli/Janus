@@ -755,8 +755,7 @@ mod tests {
     use std::process::Command;
 
     fn repo(name: &str) -> PathBuf {
-        let dir = std::env::temp_dir().join(format!("janus-worktrees-{name}-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
+        let dir = crate::scratch::dir(&format!("worktrees-{name}"));
         std::fs::create_dir_all(dir.join("repo")).unwrap();
         let r = dir.join("repo");
         let git = |args: &[&str]| assert!(Command::new("git").args(args).current_dir(&r).status().unwrap().success());

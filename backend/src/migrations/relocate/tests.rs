@@ -5,9 +5,7 @@ use rusqlite::{Connection, params};
 use serde_json::{Value, json};
 
 fn temp_home(name: &str) -> PathBuf {
-    let dir = std::env::temp_dir().join(format!("janus-relocate-{name}-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    std::fs::create_dir_all(&dir).unwrap();
+    let dir = crate::scratch::dir(&format!("relocate-{name}"));
     // Recorded paths are resolved ones (`/private/var/…` for `/var/…`), as a worktree's is.
     dir.canonicalize().unwrap()
 }

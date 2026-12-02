@@ -404,9 +404,7 @@ mod tests {
     /// longer reads as testing or logging in, and the next login is not taken for one running.
     #[test]
     fn a_restart_ends_a_check_or_login_left_running() {
-        let dir = std::env::temp_dir().join(format!("janus-stale-checks-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(&dir).unwrap();
+        let dir = crate::scratch::dir("stale-checks");
         let app = test_app(&dir);
         let login = json!({ "auth": "chatgpt", "login": { "state": "running", "at": 1 } });
         let check = json!({ "status": "testing", "testStartedAt": 1 });
@@ -440,8 +438,7 @@ mod tests {
     /// asking starts a new one. A check that a save or a newer check replaced records nothing.
     #[tokio::test]
     async fn only_the_latest_check_of_a_connection_records_its_result() {
-        let dir = std::env::temp_dir().join(format!("janus-check-owner-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
+        let dir = crate::scratch::dir("check-owner");
         let app = test_app(&dir);
         // An agent that never answers the handshake keeps its check running: the scripted agent,
         // told to stay mute.

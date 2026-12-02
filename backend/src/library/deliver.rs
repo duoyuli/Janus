@@ -194,8 +194,7 @@ mod tests {
     /// copy is the member's own: what an agent does to it stays in the bundle.
     #[test]
     fn skills_go_through_janus_skills() {
-        let root = std::env::temp_dir().join(format!("janus-skill-router-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&root);
+        let root = crate::scratch::dir("skill-router");
         let (store, src) = (root.join("store"), root.join("src"));
         std::fs::create_dir_all(&src).unwrap();
         std::fs::write(src.join("SKILL.md"), "---\nname: original\ndescription: d\n---\nBody").unwrap();

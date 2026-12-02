@@ -216,8 +216,7 @@ mod tests {
     }
 
     fn router_in(tag: &str, skills: &[(String, String)], lang: Lang) -> std::path::PathBuf {
-        let dir = std::env::temp_dir().join(format!("janus-skill-router-{tag}-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
+        let dir = crate::scratch::dir(&format!("skill-router-{tag}"));
         for (name, md) in skills {
             let d = dir.join(".skills").join(name);
             std::fs::create_dir_all(&d).unwrap();
@@ -357,8 +356,7 @@ mod tests {
     /// The skills used most come first, in the catalog and in the description.
     #[test]
     fn the_most_used_come_first() {
-        let dir = std::env::temp_dir().join(format!("janus-skill-router-uses-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
+        let dir = crate::scratch::dir("skill-router-uses");
         let items: Vec<Item> = ["alpha", "beta", "gamma"].map(item).into_iter().collect();
         for i in &items {
             let d = dir.join(".skills").join(&i.name);

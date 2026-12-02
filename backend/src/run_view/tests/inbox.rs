@@ -263,8 +263,7 @@ fn a_consolidation_asks_to_be_looked_at() {
 /// is gone; the marks of entries that are no longer there are forgotten.
 #[test]
 fn the_service_keeps_what_the_person_did_with_each_entry() {
-    let dir = std::env::temp_dir().join(format!("janus-inbox-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
+    let dir = crate::scratch::dir("inbox");
     let app = crate::orchestrator::test_app(&dir);
     let db = &app.db;
     db.insert_run("r1", RunKind::Goal, "上线支付页", "/tmp/x", &team(), 1_000_000).unwrap();

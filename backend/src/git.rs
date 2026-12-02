@@ -187,9 +187,7 @@ mod tests {
     use std::path::PathBuf;
 
     fn repo(name: &str) -> PathBuf {
-        let dir = std::env::temp_dir().join(format!("janus-git-{name}-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(&dir).unwrap();
+        let dir = crate::scratch::dir(&format!("git-{name}"));
         let git = |args: &[&str]| {
             let ok = Command::new("git")
                 .args(["-c", "user.name=t", "-c", "user.email=t@t"])

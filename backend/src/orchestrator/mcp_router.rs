@@ -645,9 +645,7 @@ mod tests {
     /// The sweep stops a server left unused for `IDLE` and leaves one in use.
     #[tokio::test]
     async fn idle_servers_stop() {
-        let dir = std::env::temp_dir().join(format!("janus-sweep-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(&dir).unwrap();
+        let dir = crate::scratch::dir("sweep");
         let script = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("testdata/fake_mcp.py");
         let server = McpServer::Stdio {
             command: "python3".into(),

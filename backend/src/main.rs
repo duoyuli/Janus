@@ -29,6 +29,8 @@ mod prices;
 mod run_ops;
 mod run_view;
 mod schedule;
+#[cfg(test)]
+mod scratch;
 mod seats;
 mod setup_view;
 mod status;
@@ -238,9 +240,7 @@ mod lock_tests {
     /// A second holder of one home is refused while the first lives; the lock goes with its holder.
     #[test]
     fn one_janus_per_home() {
-        let home = std::env::temp_dir().join(format!("janus-lock-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&home);
-        std::fs::create_dir_all(&home).unwrap();
+        let home = crate::scratch::dir("lock");
         let home = crate::layout::Layout::new(home);
         let first = super::lock_home(&home).unwrap();
         assert_eq!(std::fs::read_to_string(home.pid_file()).unwrap(), std::process::id().to_string());

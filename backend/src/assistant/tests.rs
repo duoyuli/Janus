@@ -9,10 +9,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 fn dir(name: &str) -> PathBuf {
-    let d = std::env::temp_dir().join(format!("janus-assistant-{name}-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&d);
-    std::fs::create_dir_all(&d).unwrap();
-    d
+    crate::scratch::dir(&format!("assistant-{name}"))
 }
 
 /// An app with the stand-in sidecar installed.

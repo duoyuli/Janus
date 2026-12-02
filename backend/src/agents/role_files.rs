@@ -214,10 +214,7 @@ mod tests {
     use crate::orchestrator::test_app;
 
     fn dir(name: &str) -> PathBuf {
-        let dir = std::env::temp_dir().join(format!("janus-role-files-{name}-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(&dir).unwrap();
-        dir
+        crate::scratch::dir(&format!("role-files-{name}"))
     }
 
     #[test]

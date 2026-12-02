@@ -92,7 +92,7 @@ mod tests {
 
     #[test]
     fn a_note_rests_on_files_inside_the_working_directory_and_sees_them_change() {
-        let root = std::env::temp_dir().join(format!("janus-refs-{}", std::process::id()));
+        let root = crate::scratch::dir("refs");
         std::fs::create_dir_all(root.join("src")).unwrap();
         std::fs::write(root.join("src/a.rs"), "fn a() {}").unwrap();
         std::fs::write(root.join("b.md"), "# b").unwrap();

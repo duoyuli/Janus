@@ -107,8 +107,7 @@ pub(super) async fn stop(app: &App) {
 
 /// `harness` with some of the app's settings changed by `set`.
 fn harness_with(name: &str, members: &[(&str, bool)], script: Value, set: impl FnOnce(&mut Config)) -> Harness {
-    let dir = std::env::temp_dir().join(format!("janus-flow-{name}-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
+    let dir = crate::scratch::dir(&format!("flow-{name}"));
     let (repo, fake) = (dir.join("repo"), dir.join("fake"));
     std::fs::create_dir_all(&repo).unwrap();
     std::fs::create_dir_all(&fake).unwrap();

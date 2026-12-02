@@ -124,9 +124,7 @@ mod tests {
 
     #[test]
     fn images_are_stored_named_and_sent_only_from_attachments() {
-        let home = std::env::temp_dir().join(format!("janus-attachments-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&home);
-        std::fs::create_dir_all(&home).unwrap();
+        let home = crate::scratch::dir("attachments");
         let layout = Layout::new(&home);
         let (r1, r2) = (layout.run(crate::status::RunKind::Goal, "r1"), layout.run(crate::status::RunKind::Chat, "r2"));
         let data = STANDARD.encode(PNG);

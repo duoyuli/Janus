@@ -671,8 +671,7 @@ fn pruning_the_folds_keeps_the_runs_last_asked_about() {
 /// after the position asked for, it is still the ledger at exactly that position.
 #[test]
 fn the_ledger_at_a_position_counts_exactly_the_events_up_to_it() {
-    let dir = std::env::temp_dir().join(format!("janus-ledger-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
+    let dir = crate::scratch::dir("ledger");
     let app = crate::orchestrator::test_app(&dir);
     app.db.insert_run("r1", RunKind::Goal, "上线支付页", "/tmp/x", &json!({}), 1_000_000).unwrap();
     let mut log = goal_run();

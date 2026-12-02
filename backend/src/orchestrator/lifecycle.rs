@@ -903,8 +903,7 @@ mod delete_tests {
     use super::*;
 
     fn finished_app(name: &str) -> (Arc<App>, PathBuf) {
-        let dir = std::env::temp_dir().join(format!("janus-delete-{name}-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
+        let dir = crate::scratch::dir(&format!("delete-{name}"));
         let app = test_app(&dir);
         app.db.insert_run("r1", RunKind::Goal, "g", "/tmp", &json!({}), 1).unwrap();
         app.db.set_run_status("r1", RunStatus::Cancelled).unwrap();

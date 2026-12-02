@@ -833,8 +833,7 @@ mod tests {
     use serde_json::json;
 
     fn temp_db(name: &str) -> (Db, std::path::PathBuf) {
-        let home = std::env::temp_dir().join(format!("janus-{name}-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&home);
+        let home = crate::scratch::dir(&format!("db-{name}"));
         (Db::open(&crate::layout::Layout::new(&home)).unwrap().0, home)
     }
 

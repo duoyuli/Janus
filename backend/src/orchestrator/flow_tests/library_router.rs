@@ -474,8 +474,7 @@ fn routed_names_fit_and_stay_apart() {
 /// start, or answers in a protocol version Janus doesn't speak, says why.
 #[tokio::test(flavor = "multi_thread")]
 async fn servers_are_prepared_when_added() {
-    let dir = std::env::temp_dir().join(format!("janus-warm-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
+    let dir = crate::scratch::dir("warm");
     let app = crate::orchestrator::test_app(&dir);
     let script = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("testdata/fake_mcp.py");
     let starts = dir.join("starts.log");

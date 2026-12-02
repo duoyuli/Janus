@@ -128,8 +128,7 @@ mod tests {
 
     #[test]
     fn a_period_bill_counts_only_its_turns_and_its_part_of_the_cost() {
-        let path = std::env::temp_dir().join(format!("janus-bill-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&path);
+        let path = crate::scratch::dir("bill");
         let db = Db::open(&crate::layout::Layout::new(&path)).unwrap().0;
         let day = DAY_MS;
         db.insert_run("r1", RunKind::Goal, "g", "/tmp", &team(), 0).unwrap();
@@ -254,8 +253,7 @@ mod tests {
     /// the way the run's own ledger counts it (FL-16).
     #[test]
     fn a_session_that_reported_nothing_counts_as_not_reported() {
-        let path = std::env::temp_dir().join(format!("janus-bill-silent-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&path);
+        let path = crate::scratch::dir("bill-silent");
         let db = Db::open(&crate::layout::Layout::new(&path)).unwrap().0;
         db.insert_run("r1", RunKind::Chat, "", "/tmp", &team(), 0).unwrap();
         let t = 10 * DAY_MS;

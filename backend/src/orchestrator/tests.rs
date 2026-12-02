@@ -18,8 +18,7 @@ fn member_with(kind: Runtime, provider: &str, role: &str) -> Member {
 /// never with their values; a reload gets the same opening.
 #[tokio::test]
 async fn sessions_open_with_the_members_resources() {
-    let dir = std::env::temp_dir().join(format!("janus-opening-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
+    let dir = crate::scratch::dir("opening");
     let app = test_app(&dir);
     let docs = json!({ "name": "docs", "transport": "http", "url": "https://d.example/mcp", "vars": [{ "name": "Authorization", "value": "Bearer t" }] });
     let server = app.save_mcp(None, &docs).await.unwrap();
@@ -311,8 +310,7 @@ fn the_lead_summary_joins_the_last_reply_back_together() {
 /// Both official adapters report /goal under `_meta.jetbrains.air`.
 #[test]
 fn goal_status_comes_from_the_air_metadata() {
-    let dir = std::env::temp_dir().join(format!("janus-goal-meta-{}", std::process::id()));
-    std::fs::create_dir_all(&dir).unwrap();
+    let dir = crate::scratch::dir("goal-meta");
     let app = test_app(&dir);
     let run = test_run(1);
     let ctx = Ctx { agent: "lead", task: None, attempt: None, goal: true };
@@ -400,9 +398,7 @@ fn the_lead_is_told_each_collaborator() {
 /// the app treats a gap as missed events.
 #[test]
 fn concurrent_events_are_broadcast_in_seq_order() {
-    let dir = std::env::temp_dir().join(format!("janus-unit-emit-order-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    std::fs::create_dir_all(&dir).unwrap();
+    let dir = crate::scratch::dir("unit-emit-order");
     let app = test_app(&dir);
     let run = Arc::new(test_run(2));
     app.db.insert_run(&run.id, RunKind::Goal, &run.goal, "/tmp", &json!({}), 1).unwrap();
@@ -428,9 +424,7 @@ fn concurrent_events_are_broadcast_in_seq_order() {
 /// sees is always in the log.
 #[test]
 fn events_are_numbered_where_they_are_stored_and_a_refused_one_is_not_broadcast() {
-    let dir = std::env::temp_dir().join(format!("janus-store-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    std::fs::create_dir_all(&dir).unwrap();
+    let dir = crate::scratch::dir("store");
     let app = test_app(&dir);
     app.db.insert_run("r1", RunKind::Goal, "g", "/tmp", &json!({}), 1).unwrap();
     let mut rx = app.tx.subscribe();
@@ -481,8 +475,7 @@ async fn a_run_has_one_driver_and_its_end_can_be_awaited() {
 /// A cancelled run is cancelled by its status alone, and takes no new pending decisions.
 #[test]
 fn cancelling_is_the_status() {
-    let dir = std::env::temp_dir().join(format!("janus-cancel-status-{}", std::process::id()));
-    std::fs::create_dir_all(&dir).unwrap();
+    let dir = crate::scratch::dir("cancel-status");
     let app = test_app(&dir);
     let run = test_run(1);
     let owner = Owner { session: SessionKey::Lead, attempt: 0 };
@@ -497,9 +490,7 @@ fn cancelling_is_the_status() {
 /// the trailing list keeps marking them as new files.
 #[test]
 fn untracked_files_come_with_their_content() {
-    let dir = std::env::temp_dir().join(format!("janus-untracked-diff-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    std::fs::create_dir_all(&dir).unwrap();
+    let dir = crate::scratch::dir("untracked-diff");
     let git = |args: &[&str]| {
         let ok = std::process::Command::new("git")
             .args(["-c", "user.name=t", "-c", "user.email=t@t"])

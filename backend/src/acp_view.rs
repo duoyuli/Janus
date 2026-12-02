@@ -371,8 +371,7 @@ mod tests {
     fn diffs_and_mentions() {
         let entry = json!({ "content": [{ "type": "diff", "path": "/w/a.rs", "oldText": "a", "newText": "b" }, { "type": "content", "content": { "type": "text", "text": "x" } }] });
         assert_eq!(diffs(&entry), vec![json!({ "path": "/w/a.rs", "old": "a", "new": "b" })]);
-        let dir = std::env::temp_dir().join(format!("janus-acp-view-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
+        let dir = crate::scratch::dir("acp-view");
         std::fs::create_dir_all(dir.join("src")).unwrap();
         std::fs::write(dir.join("src/main.rs"), "").unwrap();
         let links = resource_links("看一下 @src/main.rs， 还有 @missing.rs 和 @../etc/passwd @src/main.rs", &dir);

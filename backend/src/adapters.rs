@@ -729,8 +729,7 @@ mod tests {
 
     #[test]
     fn versions_switch_atomically_and_old_ones_are_pruned() {
-        let dir = std::env::temp_dir().join(format!("janus-adapters-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
+        let dir = crate::scratch::dir("adapters");
         for v in ["1.0.0", "1.1.0", "1.2.0"] {
             std::fs::create_dir_all(dir.join(v)).unwrap();
             std::fs::write(dir.join(v).join(".janus-adapter.json"), "{}").unwrap();
@@ -751,8 +750,7 @@ mod tests {
     /// the version before it: it is the one the menu switches back to.
     #[test]
     fn a_pinned_version_is_not_pruned() {
-        let dir = std::env::temp_dir().join(format!("janus-adapters-keep-pinned-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
+        let dir = crate::scratch::dir("adapters-keep-pinned");
         for v in ["1.0.0", "1.1.0", "1.2.0"] {
             std::fs::create_dir_all(dir.join(v)).unwrap();
             std::fs::write(dir.join(v).join(".janus-adapter.json"), "{}").unwrap();
@@ -767,8 +765,7 @@ mod tests {
     /// once that session ends.
     #[test]
     fn a_version_in_use_is_not_pruned() {
-        let dir = std::env::temp_dir().join(format!("janus-adapters-pin-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
+        let dir = crate::scratch::dir("adapters-pin");
         for v in ["1.0.0", "1.1.0", "1.2.0"] {
             std::fs::create_dir_all(dir.join(v)).unwrap();
             std::fs::write(dir.join(v).join(".janus-adapter.json"), "{}").unwrap();
@@ -816,8 +813,7 @@ mod tests {
     /// logs, and a pinned adapter is left alone.
     #[test]
     fn a_later_version_is_installed_automatically() {
-        let dir = std::env::temp_dir().join(format!("janus-adapter-updates-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
+        let dir = crate::scratch::dir("adapter-updates");
         let app = crate::orchestrator::test_app(&dir);
         // The test app's stand-in adapters are installed as 9.9.9; remove one to see it skipped.
         std::fs::remove_file(app.adapters_dir().join("codex").join("current")).unwrap();
@@ -868,8 +864,7 @@ mod tests {
     /// job, for the card to show; it is not retried until the next check.
     #[test]
     fn a_failed_automatic_install_keeps_the_version_and_records_the_failure() {
-        let dir = std::env::temp_dir().join(format!("janus-adapter-auto-failed-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
+        let dir = crate::scratch::dir("adapter-auto-failed");
         let app = crate::orchestrator::test_app(&dir);
         app.check_adapter_updates_with(
             |d| Ok(if d.id == "claude" { "10.0.0" } else { "9.9.9" }.into()),
@@ -888,8 +883,7 @@ mod tests {
     /// adapter is listed as not pinned and a newer version installs as usual.
     #[test]
     fn a_pin_naming_a_missing_version_is_ignored() {
-        let dir = std::env::temp_dir().join(format!("janus-adapter-stale-pin-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
+        let dir = crate::scratch::dir("adapter-stale-pin");
         let app = crate::orchestrator::test_app(&dir);
         std::fs::write(app.cfg.layout.adapter_pin("claude"), "8.0.0").unwrap();
         assert_eq!(listed(&app, "claude")["pinned"], false);
@@ -909,8 +903,7 @@ mod tests {
     /// one never overlap.
     #[test]
     fn an_adapter_with_a_job_running_is_not_checked() {
-        let dir = std::env::temp_dir().join(format!("janus-adapter-busy-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
+        let dir = crate::scratch::dir("adapter-busy");
         let app = crate::orchestrator::test_app(&dir);
         app.adapter_state.begin("claude", JobAction::Install).unwrap();
         let asked = Mutex::new(vec![]);
@@ -930,8 +923,7 @@ mod tests {
     /// a restart reads the pin back from disk.
     #[test]
     fn a_version_the_person_picked_is_pinned_and_survives_a_restart() {
-        let dir = std::env::temp_dir().join(format!("janus-adapter-pinned-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
+        let dir = crate::scratch::dir("adapter-pinned");
         let app = crate::orchestrator::test_app(&dir);
         add_version(&app, "claude", "10.0.0");
         app.use_adapter_version("claude", "9.9.9").unwrap();
@@ -964,8 +956,7 @@ mod tests {
     /// version already on disk is switched to, without downloading it again.
     #[test]
     fn install_resumes_automatic_updates_from_the_newest_installed_version() {
-        let dir = std::env::temp_dir().join(format!("janus-adapter-resume-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
+        let dir = crate::scratch::dir("adapter-resume");
         let app = crate::orchestrator::test_app(&dir);
         add_version(&app, "claude", "10.0.0");
         app.use_adapter_version("claude", "9.9.9").unwrap();
@@ -991,8 +982,7 @@ mod tests {
     /// the command line for `查看日志`.
     #[test]
     fn a_failed_install_keeps_internal_names_out_of_the_reason() {
-        let dir = std::env::temp_dir().join(format!("janus-adapter-safe-reason-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
+        let dir = crate::scratch::dir("adapter-safe-reason");
         let app = crate::orchestrator::test_app(&dir);
         // The test app runs `python3` as the runtime, and its version check refuses it.
         app.start_adapter_install("claude", Some("10.0.0".into())).unwrap();
@@ -1022,8 +1012,7 @@ mod tests {
     /// cannot switch it, and one an older Janus installed reads as due for an update.
     #[test]
     fn a_fixed_adapter_starts_only_from_its_own_version() {
-        let dir = std::env::temp_dir().join(format!("janus-adapter-fixed-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
+        let dir = crate::scratch::dir("adapter-fixed");
         let app = crate::orchestrator::test_app(&dir);
         let fixed = def("pi").unwrap().fixed.as_ref().unwrap();
         let (entry, _pin) = app.adapter_entry("pi").unwrap();
@@ -1052,9 +1041,7 @@ mod tests {
     #[test]
     fn a_fixed_adapter_gets_janus_files() {
         use std::os::unix::fs::PermissionsExt;
-        let dir = std::env::temp_dir().join(format!("janus-adapter-files-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(&dir).unwrap();
+        let dir = crate::scratch::dir("adapter-files");
         write_fixed_files(def("pi").unwrap().fixed.as_ref().unwrap(), &dir).unwrap();
         let mode = |f: &str| std::fs::metadata(dir.join(f)).unwrap().permissions().mode() & 0o111;
         assert_ne!(mode("janus-pi"), 0, "pi-acp runs it as a command");
@@ -1065,7 +1052,7 @@ mod tests {
 
     #[test]
     fn entry_comes_from_the_package_bin() {
-        let dir = std::env::temp_dir().join(format!("janus-adapter-entry-{}", std::process::id()));
+        let dir = crate::scratch::dir("adapter-entry");
         let d = def("claude").unwrap();
         let pkg = dir.join("node_modules").join(d.package);
         std::fs::create_dir_all(pkg.join("dist")).unwrap();

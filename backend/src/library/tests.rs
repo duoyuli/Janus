@@ -5,8 +5,7 @@ use crate::orchestrator::test_app;
 use std::sync::Arc;
 
 fn app(name: &str) -> (Arc<App>, PathBuf) {
-    let dir = std::env::temp_dir().join(format!("janus-library-{name}-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
+    let dir = crate::scratch::dir(&format!("library-{name}"));
     (test_app(&dir), dir)
 }
 

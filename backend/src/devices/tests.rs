@@ -10,8 +10,7 @@ use std::sync::Arc;
 
 /// A fresh app, its routes served on a loopback port as `via`; and that port's base URL.
 async fn served(name: &str, via: Via) -> (Arc<App>, String) {
-    let dir = std::env::temp_dir().join(format!("janus-devices-{name}-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
+    let dir = crate::scratch::dir(&format!("devices-{name}"));
     let app = test_app(&dir);
     let base = serve(&app, via).await;
     (app, base)
@@ -286,8 +285,7 @@ async fn the_network_listener_asks_everyone_for_a_cookie() {
 async fn the_switch_opens_and_closes_the_network_listener() {
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let addr = listener.local_addr().unwrap();
-    let dir = std::env::temp_dir().join(format!("janus-devices-switch-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
+    let dir = crate::scratch::dir("devices-switch");
     let app = crate::orchestrator::test_app_with(&dir, |cfg| cfg.addr = addr.to_string());
     let service = router(app.clone(), Via::Local).into_make_service_with_connect_info::<std::net::SocketAddr>();
     tokio::spawn(async move {

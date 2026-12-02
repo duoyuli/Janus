@@ -376,8 +376,7 @@ mod tests {
     /// The table in use belongs to one Janus: another home has none until it syncs its own.
     #[test]
     fn each_janus_reads_its_own_price_table() {
-        let base = std::env::temp_dir().join(format!("janus-prices-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&base);
+        let base = crate::scratch::dir("prices");
         let (one, other) =
             (crate::orchestrator::test_app(&base.join("a")), crate::orchestrator::test_app(&base.join("b")));
         let file = one.cfg.layout.prices();

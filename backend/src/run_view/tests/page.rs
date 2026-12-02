@@ -63,8 +63,7 @@ fn the_inspector_keeps_each_tasks_newest_and_the_whole_runs_diff_first() {
 /// waits for the diffs instead of listing files as they are written.
 #[test]
 fn the_inspector_lists_written_documents_outside_git_only() {
-    let dir = std::env::temp_dir().join(format!("janus-written-{}", std::process::id()));
-    std::fs::create_dir_all(&dir).unwrap();
+    let dir = crate::scratch::dir("written");
     for f in ["NOTES.md", "README.md"] {
         std::fs::write(dir.join(f), "x").unwrap();
     }
