@@ -61,7 +61,7 @@
 | `sessions` | 每个目录最新的 300 个记录文件：Claude Code 是 `projects/<项目>/<会话>.jsonl`（不读 `subagents/`），Codex 是 `sessions/<年>/<月>/<日>/rollout-*.jsonl`，Pi 是 `sessions/<项目>/<时间>_<会话>.jsonl`（位置和深度见 `Runtime::session_records`）。只取用户自己说的话：Claude 的 `user` 行里的文字（跳过 `isMeta`、工具结果、以 `<` 开头的系统包装），Codex 的 `event_msg` 里的 `user_message`，Pi 的 `message` 行里 `role` 为 `user` 的文字（同样跳过以 `<` 开头的）；加上项目路径（Claude 的 `cwd`，Codex 的 `session_meta`，Pi 第一行 `session` 的 `cwd`）。见 [ADR：个人助理也读 Pi 的会话记录](../decisions/20261202-assistant_reads_pi_sessions.md) | 记录文件的修改时间没变就不重读 |
 | `notifications` | 见[系统通知](#notifications) | 只读比已有条目更新的通知 |
 
-新建会话信息源时默认读用户家目录下的 `~/.claude/projects`、`~/.codex/sessions` 和 `~/.pi/agent/sessions` 里存在的那几个；用户有多个账号或 profile 时（`CLAUDE_CONFIG_DIR`、`CODEX_HOME`、`PI_CODING_AGENT_DIR` 指向别的目录）再加目录：每个目录要存在，给的是 profile 自己的目录、里面有 `projects`（Claude Code）或 `sessions`（Codex、Pi）时读里面那个，重复的只留一个；不再读的目录，从它收进来的条目一起删。新建通知信息源时 `path` 是通知中心的数据库，`apps` 为空。删除信息源时它的条目一起删。
+新建会话信息源时默认读用户家目录下的 `~/.claude/projects`、`~/.codex/sessions` 和 `~/.pi/agent/sessions` 里存在的那几个；用户再加目录时（另一个账号或 profile，`CLAUDE_CONFIG_DIR`、`CODEX_HOME`、`PI_CODING_AGENT_DIR` 指向的目录）只选目录，不用说是哪个 Agent 的，服务端认（`records_dir`）：目录要存在；按每种 Agent 看它可能存记录的位置（`Runtime::records_from`：目录里的 `projects` 或 `sessions`，Pi 还有 `agent/sessions`，或者选的就是这个目录），再看里面的样子（`Runtime::fits`）：Codex 按年份分目录，Claude Code 和 Pi 一个项目一个目录；只有文件的（Claude Code 自己的 `sessions`）不算，空目录哪个 Agent 都可能。有记录的优先于空目录；还认不出唯一一个时看路径里有没有 `.claude`、`.codex`、`.pi`，再认不出就拒绝，说要选哪几种 Agent 的目录。所以 `~/.claude`、`~/.codex`、`~/.pi`、profile 自己的目录和存记录的目录都能直接选。已经存下的目录带着 `of`，只在这一种 Agent 里找。重复的只留一个；不再读的目录，从它收进来的条目一起删。新建通知信息源时 `path` 是通知中心的数据库，`apps` 为空。删除信息源时它的条目一起删。
 
 <a id="notifications"></a>
 ## 系统通知

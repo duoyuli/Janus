@@ -20,7 +20,7 @@ struct AssistantSources: View {
                 .help(L.text("马上从各个信息源收一遍新内容；平时每 15 分钟自动收一次"))
             Menu {
                 Button(L.text("文件夹…")) { addFolder() }
-                Button(L.text("Agent 会话（Claude Code、Codex）")) { Task { await store.addAssistantSource(["kind": "sessions"]) } }
+                Button(view["sessions"]["add"].str) { Task { await store.addAssistantSource(["kind": "sessions"]) } }
                     .disabled(sources.contains { $0["kind"].str == "sessions" })
                 Button(L.text("系统通知")) { Task { await store.addAssistantSource(["kind": "notifications"]) } }
                     .disabled(sources.contains { $0["kind"].str == "notifications" })
@@ -101,9 +101,10 @@ struct AssistantSourceCard: View {
     }
 }
 
-/// The folders a sessions source reads, each to remove, and a menu to add another: a second
-/// profile's (`CLAUDE_CONFIG_DIR`, `CODEX_HOME`, `PI_CODING_AGENT_DIR`), picked as the profile's
-/// own folder or the records in it. Which agents, and their names, come from the server.
+/// The folders a sessions source reads, each to remove, and a button to add another: any agent's
+/// root, a second profile's (`CLAUDE_CONFIG_DIR`, `CODEX_HOME`, `PI_CODING_AGENT_DIR`) or the
+/// records themselves. The server works out whose it is and where the records are; the words
+/// come from it.
 // @project-doc docs/domains/20261202-assistant.md#sources
 struct SessionFolders: View {
     let store: AppStore
@@ -126,31 +127,27 @@ struct SessionFolders: View {
             HStack {
                 Text(L.text("多个账号或 profile 时，把它们的目录也加进来")).font(.caption).foregroundStyle(.secondary)
                 Spacer()
-                Menu {
-                    ForEach(store.assistant?["sessionAgents"].array ?? [], id: \.self) { a in
-                        Button(L.text("\(a["agent"].str) 的目录…")) { add(a, records) }
-                    }
-                } label: {
-                    Text(L.text("添加目录"))
-                }
-                .fixedSize()
-                .help(L.text("选 profile 的目录（CLAUDE_CONFIG_DIR、CODEX_HOME、PI_CODING_AGENT_DIR 指向的）或其中存会话记录的目录"))
+                Button(L.text("添加目录…")) { add(records) }
+                    .help(pick)
             }
             .padding(.top, 4)
         }
     }
 
-    private func add(_ agent: JSON, _ records: [JSON]) {
+    private var pick: String { store.assistant?["sessions"]["pick"].str ?? "" }
+
+    private func add(_ records: [JSON]) {
         let p = NSOpenPanel()
         p.canChooseDirectories = true
         p.canChooseFiles = false
         // Profiles live in hidden folders (~/.claude-work, ~/.codex-2).
         p.showsHiddenFiles = true
         p.directoryURL = URL(fileURLWithPath: NSHomeDirectory())
-        p.message = L.text("选 \(agent["agent"].str) 的 profile 目录，或其中存会话记录的目录")
+        p.message = pick
         p.prompt = L.text("添加")
         guard p.runModal() == .OK, let url = p.url else { return }
-        Task { await save(records + [["of": agent["of"], "path": JSON(url.path)]]) }
+        // A new folder goes without its agent: the server works it out.
+        Task { await save(records + [["path": JSON(url.path)]]) }
     }
 
     private func save(_ records: [JSON]) async {

@@ -12,10 +12,11 @@
 // @project-doc docs/domains/20261202-assistant.md#sources
 
 use super::{Records, Source, SourceKind, notifications};
-use crate::agents::Runtime;
+use crate::agents::{Fit, Runtime};
 use crate::db::{Item, LogEntry, LogKind};
 use crate::orchestrator::App;
 use anyhow::{Context, Result};
+use serde::Deserialize;
 use serde_json::{Value, json};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -191,17 +192,65 @@ fn said(of: Runtime, file: &Path) -> (Vec<String>, String) {
     (said, project)
 }
 
-/// A directory the person gave for session records, as it is read: an existing directory, and
-/// for a profile's own directory (what `CLAUDE_CONFIG_DIR`, `CODEX_HOME` or `PI_CODING_AGENT_DIR`
-/// names) the records inside it (`projects`, `sessions`).
-fn records_dir(r: Records) -> Result<Records> {
+/// The agents a sessions source reads, by name, as the app words its buttons: every one, so a
+/// new agent shows up in them by itself.
+// @project-doc docs/domains/20261202-assistant.md#sources
+pub(super) fn sessions_words(l: crate::lang::Lang) -> Value {
+    let sep = l.pick("、", ", ");
+    let all = Runtime::ALL.iter().map(|r| r.product_name()).collect::<Vec<_>>().join(sep);
+    let homes = Runtime::ALL.iter().map(|r| format!("~/{}", r.home_folder())).collect::<Vec<_>>().join(sep);
+    json!({
+        "add": crate::lang::tr!(l, "Agent 会话（{all}）", "Agent sessions ({all})"),
+        "pick": crate::lang::tr!(
+            l,
+            "选 {all} 的目录（如 {homes}），另一个账号或 profile 的目录，或其中存会话记录的目录",
+            "Pick the folder of {all} (like {homes}), another account's or profile's, or the session records in it"
+        ),
+    })
+}
+
+/// A folder of session records as the app sends it: one already read names its agent (`of`); one
+/// the person just picked does not, and is worked out from the folder.
+#[derive(Deserialize)]
+struct RecordsAsked {
+    of: Option<Runtime>,
+    path: String,
+}
+
+/// A folder the person gave for session records, as it is read: whichever agent's folder it is
+/// (Claude Code's, Codex's or Pi's root, a profile's folder, or the records folder itself), the
+/// records in it (`Runtime::records_from`, `Runtime::fits`). An empty `sessions` folder could be
+/// Codex's or Pi's: its path says whose (`.codex`, `.pi`).
+// @project-doc docs/domains/20261202-assistant.md#sources
+fn records_dir(r: RecordsAsked) -> Result<Records> {
     let p = PathBuf::from(crate::util::expand_home(r.path.trim()));
     if !p.is_absolute() || !p.is_dir() {
         anyhow::bail!("目录 {} 不存在", p.display());
     }
-    let inner = p.join(r.of.session_records().0);
-    let p = if inner.is_dir() { inner } else { p };
-    Ok(Records { of: r.of, path: p.to_string_lossy().into_owned() })
+    let agents = r.of.map_or_else(|| Runtime::ALL.to_vec(), |of| vec![of]);
+    let found: Vec<(Runtime, PathBuf, Fit)> = agents
+        .into_iter()
+        .flat_map(|of| of.records_from(&p).into_iter().map(move |d| (of, d.clone(), of.fits(&d))))
+        .collect();
+    // Records laid out as an agent's win over an empty folder that could be anyone's.
+    let best = found.iter().map(|f| f.2).max().unwrap_or(Fit::No);
+    let found: Vec<(Runtime, PathBuf)> =
+        found.into_iter().filter(|f| best > Fit::No && f.2 == best).map(|(of, d, _)| (of, d)).collect();
+    let pick = match found.as_slice() {
+        [one] => Some(one.clone()),
+        many => many.iter().find(|(of, d)| d.components().any(|c| c.as_os_str() == of.home_folder())).cloned(),
+    };
+    let (of, dir) = match (pick, r.of) {
+        (Some(found), _) => found,
+        // A folder read before keeps its agent, laid out as it may be.
+        (None, Some(of)) => (of, p),
+        (None, None) => anyhow::bail!(
+            "认不出 {} 是哪个 Agent 的会话目录：{}",
+            p.display(),
+            sessions_words(crate::lang::Lang::Zh)["pick"].as_str().unwrap_or_default()
+        ),
+    };
+    Ok(Records { of, path: dir.to_string_lossy().into_owned() })
 }
 
 fn sessions(source: &Source, known: &std::collections::HashMap<String, i64>) -> Vec<Item> {
@@ -314,11 +363,11 @@ impl App {
             SourceKind::Sessions => {
                 source.records = Runtime::ALL
                     .iter()
-                    .map(|&of| {
-                        (of, home.join(of.user_config_dir().trim_start_matches("~/")).join(of.session_records().0))
+                    .flat_map(|&of| {
+                        of.records_from(&home.join(of.user_config_dir().trim_start_matches("~/")))
+                            .into_iter()
+                            .map(move |p| Records { of, path: p.to_string_lossy().into_owned() })
                     })
-                    .filter(|(_, p)| p.is_dir())
-                    .map(|(of, p)| Records { of, path: p.to_string_lossy().into_owned() })
                     .collect();
             }
             SourceKind::Notifications => {
@@ -374,7 +423,7 @@ impl App {
             }
         }
         if source.kind == SourceKind::Sessions && body.get("records").is_some() {
-            let asked: Vec<Records> =
+            let asked: Vec<RecordsAsked> =
                 serde_json::from_value(body["records"].clone()).context("会话记录的目录写得不对")?;
             source.records = vec![];
             for r in asked {

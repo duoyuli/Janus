@@ -15,7 +15,7 @@ Pi 把每个会话存成 `~/.pi/agent/sessions/<项目>/<时间>_<会话 ID>.jso
 
 1. **Pi 和另外两种同样读**：新建会话信息源时，`~/.pi/agent/sessions` 存在就默认读它；用户也可以在会话卡片上加 Pi 别的 profile 的目录（给 profile 自己的目录时读其中的 `sessions/`）。
 2. **只取用户说的话**：只读 `role` 为 `user` 的消息里的文字（跳过以 `<` 开头的包装，例如别的工具派来的任务），加上第一行的 `cwd`；不取 Pi 的回复、工具输出和系统提示。只读，不改这个目录，不读 `auth.json`、`models.json` 等别的文件。
-3. **会话记录是谁的，用 `Runtime` 表示**：信息源里每个目录的 `of` 直接用 Agent 的 `Runtime`（`claude`、`codex`、`pi`），不再另有一份只列两种的枚举；每种 Agent 的名字、配置目录里存会话记录的位置和深度都写在 `Runtime` 里，应用加目录的菜单和每个目录的名字由服务端给出（视图的 `sessionAgents` 和 `records[].agent`）。存着的取值不变，不需要数据迁移。
+3. **会话记录是谁的，用 `Runtime` 表示**：信息源里每个目录的 `of` 直接用 Agent 的 `Runtime`（`claude`、`codex`、`pi`），不再另有一份只列两种的枚举；每种 Agent 的名字、配置目录里存会话记录的位置和深度都写在 `Runtime` 里，每个目录的名字由服务端给出（`records[].agent`）。（后来加目录改成只选目录、由服务端认是谁的，应用不再按 Agent 列菜单，见 [个人助理](../domains/20261202-assistant.md#sources)。）存着的取值不变，不需要数据迁移。
 
 ## 取舍
 

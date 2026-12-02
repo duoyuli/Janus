@@ -45,7 +45,7 @@ use local_config::*;
 pub(crate) use role_files::RoleFile;
 pub use roles::Role;
 pub(crate) use roles::{RoleSeed, SEEDS, text_hash};
-pub use runtime::{InstructionChannel, Runtime};
+pub use runtime::{Fit, InstructionChannel, Runtime};
 use session_options::*;
 pub use session_options::{is_plan_value, plan_off_value, session_label, session_options};
 pub use workspaces::{BRIEF_LIMIT, Workspace};

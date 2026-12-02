@@ -1640,7 +1640,6 @@
 "全部批准" = "Approve All";
 "批准选中的 %lld 项" = "Approve %lld Selected";
 "文件夹…" = "Folder…";
-"Agent 会话（Claude Code、Codex）" = "Agent sessions (Claude Code, Codex)";
 "系统通知" = "System notifications";
 "加为信息源" = "Add as Source";
 "读这个信息源" = "Read this source";
@@ -1665,10 +1664,7 @@
 "不再读这个目录" = "Stop reading this folder";
 "不再读这个目录，从它收进来的内容一起删掉" = "Stop reading this folder; what was collected from it goes too";
 "多个账号或 profile 时，把它们的目录也加进来" = "With more than one account or profile, add their folders too";
-"%@ 的目录…" = "%@ Folder…";
-"添加目录" = "Add Folder";
-"选 profile 的目录（CLAUDE_CONFIG_DIR、CODEX_HOME、PI_CODING_AGENT_DIR 指向的）或其中存会话记录的目录" = "Pick a profile's folder (where CLAUDE_CONFIG_DIR, CODEX_HOME or PI_CODING_AGENT_DIR points) or the folder in it that keeps session records";
-"选 %@ 的 profile 目录，或其中存会话记录的目录" = "Pick a %@ profile folder, or the folder in it that keeps session records";
+"添加目录…" = "Add Folder…";
 "再读一次" = "Read Again";
 "读哪些应用的通知（只读勾上的）" = "Whose notifications to read (only the ticked ones)";
 "这个方案已经处理过了" = "This proposal has already been handled";

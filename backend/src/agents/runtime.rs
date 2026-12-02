@@ -30,6 +30,16 @@ wire_enum! {
     }
 }
 
+/// How a folder fits an agent's session records (`Runtime::fits`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Fit {
+    No,
+    /// Empty: it could be this agent's, before any session.
+    Empty,
+    /// Laid out as this agent keeps its records.
+    Records,
+}
+
 impl Runtime {
     /// The runtime of a connection's `base`.
     pub fn of(base: &str) -> Result<Runtime> {
@@ -122,6 +132,48 @@ impl Runtime {
             Runtime::Claude => ("projects", 1),
             Runtime::Pi => ("sessions", 1),
         }
+    }
+
+    /// The folder in the home folder that is all this agent's (`.codex`, `.claude`, `.pi`): its
+    /// config folder, or for Pi the one above it.
+    pub fn home_folder(self) -> &'static str {
+        let dir = self.user_config_dir().trim_start_matches("~/");
+        dir.split('/').next().unwrap_or(dir)
+    }
+
+    /// Where this agent's session records could be, from a folder the person picked: the records
+    /// folder itself, inside the agent's config folder or a profile's (`projects`, `sessions`), and
+    /// for Pi also inside its own root (`~/.pi`, whose config folder is `agent`). Only those that
+    /// exist.
+    // @project-doc docs/domains/20261202-assistant.md#sources
+    pub fn records_from(self, picked: &std::path::Path) -> Vec<std::path::PathBuf> {
+        let (name, _) = self.session_records();
+        let mut places = vec![picked.join(name)];
+        if self == Runtime::Pi {
+            places.push(picked.join("agent").join(name));
+        }
+        if picked.file_name().is_some_and(|n| n == name) {
+            places.push(picked.to_path_buf());
+        }
+        places.into_iter().filter(|p| p.is_dir()).collect()
+    }
+
+    /// How a folder fits this agent's records: Codex keeps them by year (`2026/…`), Claude Code
+    /// and Pi one folder per project. An empty folder could be any agent's; one with only files
+    /// (Claude Code's own `sessions`) is none's.
+    pub fn fits(self, records: &std::path::Path) -> Fit {
+        let Ok(entries) = std::fs::read_dir(records) else { return Fit::No };
+        let names: Vec<(String, bool)> = entries
+            .flatten()
+            .map(|e| (e.file_name().to_string_lossy().into_owned(), e.path().is_dir()))
+            .filter(|(n, _)| !n.starts_with('.'))
+            .collect();
+        if names.is_empty() {
+            return Fit::Empty;
+        }
+        let by_year = |n: &str| n.len() == 4 && n.chars().all(|c| c.is_ascii_digit());
+        let laid_out = names.iter().any(|(n, dir)| *dir && (self == Runtime::Codex) == by_year(n));
+        if laid_out { Fit::Records } else { Fit::No }
     }
 
     /// The variable that runs a CLI chosen on the agent instead of the one its adapter bundles.

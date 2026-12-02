@@ -208,7 +208,7 @@ async fn sessions_keep_only_what_the_person_said() {
     let agents: Vec<&str> =
         view["sources"][0]["records"].as_array().unwrap().iter().map(|r| r["agent"].as_str().unwrap()).collect();
     assert_eq!(agents, ["Claude Code", "Codex", "Pi"], "{view}");
-    assert_eq!(view["sessionAgents"].as_array().unwrap().len(), 3, "{view}");
+    assert_eq!(view["sessions"]["add"], "Agent 会话（Codex、Claude Code、Pi）", "{view}");
 }
 
 #[tokio::test]
@@ -268,6 +268,53 @@ async fn session_folders_can_be_another_profiles_and_a_removed_one_takes_its_ite
     app.update_assistant_source(&id, &json!({ "records": [{ "of": "codex", "path": d.join("codex-home") }] })).unwrap();
     let left = app.db.find_items(&[], None, 10).unwrap();
     assert!(left.len() == 1 && left[0].body.contains("另一个账号"), "the removed folder's items go: {left:?}");
+}
+
+#[tokio::test]
+async fn a_picked_folder_finds_whose_sessions_it_holds() {
+    let (app, d) = ready("picked");
+    let id = app.add_assistant_source(&json!({ "kind": "sessions" })).unwrap()["id"].as_str().unwrap().to_string();
+    let dirs = |p: &[&str]| p.iter().for_each(|p| std::fs::create_dir_all(d.join(p)).unwrap());
+    // Each agent's root as it is on disk: Claude Code's beside its own `sessions` of files, Codex's
+    // by year, Pi's root above its config folder.
+    dirs(&[
+        "root-claude/projects/-shop",
+        "root-claude/sessions",
+        "root-codex/sessions/2026/12",
+        "root-pi/agent/sessions/--notes--",
+    ]);
+    std::fs::write(d.join("root-claude/sessions/1.json"), "{}").unwrap();
+    dirs(&["records-only/sessions/2026", "new/.pi/agent/sessions", "elsewhere/notes"]);
+    let picked = |paths: &[&str]| {
+        let records: Vec<Value> = paths.iter().map(|p| json!({ "path": d.join(p) })).collect();
+        app.update_assistant_source(&id, &json!({ "records": records }))
+    };
+    picked(&["root-claude", "root-codex", "root-pi", "records-only/sessions", "new/.pi"]).unwrap();
+    let found: Vec<(String, String)> = app
+        .db
+        .get::<Source>(&id)
+        .unwrap()
+        .unwrap()
+        .records
+        .iter()
+        .map(|r| (r.of.as_str().to_string(), r.path.strip_prefix(&*d.to_string_lossy()).unwrap().to_string()))
+        .collect();
+    let want = [
+        ("claude", "/root-claude/projects"),
+        ("codex", "/root-codex/sessions"),
+        ("pi", "/root-pi/agent/sessions"),
+        ("codex", "/records-only/sessions"),
+        ("pi", "/new/.pi/agent/sessions"),
+    ];
+    assert_eq!(
+        found,
+        want.map(|(a, p)| (a.to_string(), p.to_string())),
+        "each folder is worked out from what it holds"
+    );
+
+    let err = picked(&["elsewhere"]).unwrap_err();
+    assert!(format!("{err:#}").contains("认不出"), "{err:#}");
+    assert_eq!(app.db.get::<Source>(&id).unwrap().unwrap().records.len(), 5, "a folder of no agent's is refused");
 }
 
 #[tokio::test]

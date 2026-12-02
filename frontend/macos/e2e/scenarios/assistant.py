@@ -121,18 +121,27 @@ def assistant(ctx, c):
     reply = ctx.api("GET", "/api/assistant?lang=zh")["messages"][-1]["text"]
     c("深色" in reply and "周报整理成表格" in reply and "/work/notes" in reply and reply.count("没有找到") == 2,
       f"Claude Code 和 Pi 的会话只收用户说的话，两个 Agent 的回复都搜不到：{reply[:120]}")
-    # A second Claude Code profile (`CLAUDE_CONFIG_DIR`), added on the sessions card by its own folder.
+    # A second Claude Code profile (`CLAUDE_CONFIG_DIR`) and a second Codex (`CODEX_HOME`), added on
+    # the sessions card as the app does, by their own folders and without saying whose: the server
+    # works it out from what they hold.
     profile = os.path.join(ctx.host_home, ".claude-work")
     os.makedirs(os.path.join(profile, "projects", "-work-api"), exist_ok=True)
     with open(os.path.join(profile, "projects", "-work-api", "s2.jsonl"), "w") as f:
         f.write(json.dumps({"type": "user", "cwd": "/work/api", "message": {"role": "user", "content": "工作账号：周三前把接口文档发给小李"}}, ensure_ascii=False) + "\n")
+    codex = os.path.join(ctx.host_home, "codex-work")
+    os.makedirs(os.path.join(codex, "sessions", "2026", "12", "02"), exist_ok=True)
+    with open(os.path.join(codex, "sessions", "2026", "12", "02", "rollout-w.jsonl"), "w") as f:
+        f.write(json.dumps({"type": "event_msg", "payload": {"type": "user_message", "message": "另一个 Codex：给支付回调补日志"}}, ensure_ascii=False) + "\n")
     sessions = next(s for s in ctx.api("GET", "/api/assistant?lang=zh")["sources"] if s["kind"] == "sessions")
-    records = [{"of": r["of"], "path": r["path"]} for r in sessions["records"]] + [{"of": "claude", "path": profile}]
+    records = [{"of": r["of"], "path": r["path"]} for r in sessions["records"]] + [{"path": profile}, {"path": codex}]
     app.do("open assistant", "assistant-page sources", f"assistant-source {sessions['id']} {json.dumps({'records': records}, ensure_ascii=False)}")
-    wait(lambda: len(next(s for s in ctx.api("GET", "/api/assistant?lang=zh")["sources"] if s["kind"] == "sessions")["records"]) == 3, "加上第二个 profile", 30)
-    paths = [r["path"] for r in next(s for s in ctx.api("GET", "/api/assistant?lang=zh")["sources"] if s["kind"] == "sessions")["records"]]
-    c(paths == [os.path.join(ctx.host_home, ".claude", "projects"), os.path.join(ctx.host_home, ".pi", "agent", "sessions"), os.path.join(profile, "projects")],
-      f"在应用里给 Agent 会话加了另一个 profile 的目录，读的是其中的 projects：{paths}")
+    wait(lambda: len(next(s for s in ctx.api("GET", "/api/assistant?lang=zh")["sources"] if s["kind"] == "sessions")["records"]) == 4, "加上另两个目录", 30)
+    found = [(r["agent"], r["path"]) for r in next(s for s in ctx.api("GET", "/api/assistant?lang=zh")["sources"] if s["kind"] == "sessions")["records"]]
+    c(found == [("Claude Code", os.path.join(ctx.host_home, ".claude", "projects")), ("Pi", os.path.join(ctx.host_home, ".pi", "agent", "sessions")),
+                ("Claude Code", os.path.join(profile, "projects")), ("Codex", os.path.join(codex, "sessions"))],
+      f"在应用里加了另一个 Claude Code 和另一个 Codex 的根目录，没说是谁的，服务端认出了是谁、会话记录在哪：{found}")
+    code, text = ctx.api_error("PUT", f"/api/assistant/sources/{sessions['id']}", {"records": [{"path": folder}]})
+    c(code == 400 and "认不出" in text and "Pi" in text, f"选了一个不是 Agent 的目录，服务端拒绝并说要选哪三个的目录（{code}：{text[:80]}）")
 
     # System notifications: the card lists the apps Notification Center has notifications of; only
     # the ticked one is read.
@@ -154,10 +163,11 @@ def assistant(ctx, c):
     counts = {s["kind"]: s["count"] for s in view["sources"]}
     ask(ctx, call("search_items", {"words": "季度报表"}), call("search_items", {"words": "验证码"}), call("search_items", {"words": "接口文档"}))
     reply = ctx.api("GET", "/api/assistant?lang=zh")["messages"][-1]["text"]
-    c(counts["notifications"] == 2 and counts["sessions"] == 3 and "王总" in reply and "验证码" not in reply.split("\n")[1] and "工作账号" in reply,
-      f"只收了勾上的微信的通知，没勾的信息没收；第二个 profile 的会话也收进来了（{counts}）")
+    c(counts["notifications"] == 2 and counts["sessions"] == 4 and "王总" in reply and "验证码" not in reply.split("\n")[1] and "工作账号" in reply,
+      f"只收了勾上的微信的通知，没勾的信息没收；另两个目录的会话也收进来了（{counts}）")
     same("应用的信息源和服务端一致", lambda a: [(s["id"], s["count"], s["line"], s["records"], s["apps"]) for s in a["sources"]])
-    same("应用能加目录的 Agent 和服务端一致", lambda a: [x["agent"] for x in a["sessionAgents"]])
+    st = same("应用「添加」菜单和选目录的说明列出全部三个 Agent，和服务端一致", lambda a: a["sessions"])
+    c(all(n in st["assistant"]["sessions"]["add"] for n in ("Claude Code", "Codex", "Pi")), f"「添加」菜单写着：{st['assistant']['sessions']['add']}")
     app.do("open assistant", "assistant-page sources", "shot assistant-sources")
     c(drawn(app.picture("assistant-sources")), "应用：信息源页画出来了（assistant-sources.png）")
     # Trying the model: the answer and how long it took beside the button, not a toast.

@@ -374,8 +374,7 @@ impl App {
             "briefs": super::review::brief_list(&briefs, &c, l),
             "messages": messages,
             "sources": source_rows,
-            // The agents whose session folders can be added to a sessions source.
-            "sessionAgents": crate::agents::Runtime::ALL.iter().map(|r| json!({ "of": r, "agent": r.product_name() })).collect::<Vec<_>>(),
+            "sessions": super::sources::sessions_words(l),
             "memory": self.memory_page(&entries, midnight, &names, &c, l)?,
             "log": self.log_page(&entries, &briefs, &c, l)?,
             "levels": levels(l),
