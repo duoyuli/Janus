@@ -4,6 +4,20 @@ Janus 的版本按日期命名，新版本写在最上面，每节列出这一�
 
 Janus versions are named by date, newest first. Each section lists the changes of that version: what people can see, and bug fixes, performance and stability improvements (internal ones included), in Chinese and then in English. Write the section for a version in `CHANGELOG.md` before releasing it: the `Release` workflow uses that section as the GitHub Release notes and fails when there is no `## <version>` section. A release candidate (RC) gets a section too, titled with its version (`## 2026.11.27-rc.1`); when its changes ship in a stable version, merge those RC sections into the stable one. See [CI and releases](docs/operations/20261101-ci_release.md#release) for the format and the release steps.
 
+## 2026.12.02.4-rc.4
+
+- 助理在侧栏有了自己的一组「助理」，在团队和对话上面。这一行写助理的名字：在助理的设置里起名字，不起就叫 Janus；页头、返回链接和它对自己的称呼都跟着变。
+- 助理主页的右栏只留「等你处理」和「待办」。简报在「简报」页看，做过的事在「它做过的事」页看，入口都在页头。
+- 每天几点写简报改到「简报」页标题旁设置，也可以在那里关掉；没设过时每天 08:30 写。模型设置里不再有这一项。
+- 「试连」的结果写在按钮左边：等待时按 0.1 秒计时，结束后写模型回了什么和用了几秒，或者没连上的原因。
+- 内部：数据版本 37 给助理的设置加上名字（`name`），已有的为空。助理视图多了 `name`，`today` 去掉 `did`。
+
+- The assistant has a section of its own in the sidebar, 助理, above the teams and chats. Its row shows the assistant's name: set one in the assistant's settings, or it is called Janus; the page header, the back links and what it calls itself follow.
+- The assistant's home keeps only what waits for you and the todos on the right. Briefs are read on the briefs page and what it did on its own page, both linked from the header.
+- When the daily brief is written is now set beside the briefs page's title, where it can also be turned off; until set, it is written at 08:30 every day. The model settings no longer have it.
+- Trying the model shows the result left of the button: a count in tenths of a second while it waits, then what the model answered and how many seconds it took, or why it could not connect.
+- Internal: data version 37 adds a name (`name`) to the assistant's settings, empty for existing ones. The assistant's view gains `name`, and `today` drops `did`.
+
 ## 2026.12.02.4-rc.3
 
 - 助理页改版：6 个页签合成一个主页。左边是完整的对话，用来补充信息、让它整理或者问它；右边从上往下是简报、等你处理、待办和今天替你做了什么。简报不再混在对话里，‹ › 可以翻前几天的。
