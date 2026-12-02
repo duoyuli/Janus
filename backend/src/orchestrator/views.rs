@@ -193,11 +193,10 @@ impl App {
                 if let Some(l) = f.usage.ledger() {
                     return Ok(Some(l));
                 }
-                // Made again from the log, the ledger may take in events written since `until`.
-                if until.is_some() {
-                    return Ok(None);
-                }
-                f.usage = crate::usage::Running::of(&self.db.events(id, 0)?);
+                // Made again from the log up to the fold's own position, and kept: exactly the
+                // ledger asked for, and the next ask (the live page's always names a position)
+                // reads it instead of the whole log again.
+                f.usage = crate::usage::Running::of(&self.db.events_until(id, f.seq())?);
                 Ok(f.usage.ledger())
             },
         )??;

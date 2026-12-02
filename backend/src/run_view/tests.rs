@@ -677,6 +677,20 @@ fn the_ledger_at_a_position_counts_exactly_the_events_up_to_it() {
     app.db.insert_event(log.events.last().unwrap()).unwrap();
     assert_eq!(at(Some(newest as i64)), counted(&log, newest), "an event written since does not count");
     assert_eq!(at(Some(newest as i64 + 1)), counted(&log, newest + 1));
+    // A session's first record leaves the running ledger to be made again: the live page's next
+    // ask (with its position) makes it again from the log and keeps it, so the one after reads the
+    // kept ledger; both are exact.
+    log.add(
+        ev("session.usage").actor("lead").data(json!({ "source": "records", "session": "s-9", "inputTokens": 50 })),
+    );
+    app.db.insert_event(log.events.last().unwrap()).unwrap();
+    let kept =
+        || app.views.current_mut("r1", |after| app.db.events("r1", after), |f| f.usage.ledger().is_some()).unwrap();
+    let last = log.events.len();
+    assert!(!kept(), "the record made it stale");
+    assert_eq!(at(Some(last as i64)), counted(&log, last));
+    assert!(kept(), "made again and kept");
+    assert_eq!(at(Some(last as i64)), counted(&log, last));
     let _ = std::fs::remove_dir_all(&dir);
 }
 
