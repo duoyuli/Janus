@@ -441,13 +441,12 @@ fn numbers_and_durations_read_the_way_the_app_writes_them() {
     );
 }
 
-/// Live aggregation stays linear on a large log (measured instead of adding an index).
-#[test]
-fn aggregating_a_large_log_stays_fast() {
+/// A log of `tasks` tasks, three attempts each, every attempt reporting usage 400 times.
+fn large_log(tasks: usize) -> Vec<Event> {
     let mut e = Vec::new();
     created(&mut e);
     let mut seq = 2;
-    for task in 0..40 {
+    for task in 0..tasks {
         let id = format!("T{task}");
         for attempt in 1..=3 {
             started(&mut e, seq, 2_000 + seq * 10, "m1", &id, attempt, &format!("s{task}-{attempt}"));
@@ -466,12 +465,30 @@ fn aggregating_a_large_log_stays_fast() {
             }
         }
     }
-    let began = std::time::Instant::now();
-    let l = ledger(&e);
-    let elapsed = began.elapsed();
-    println!("usage::ledger over {} events took {elapsed:?}", e.len());
+    e
+}
+
+/// Live aggregation stays linear on a large log (measured instead of adding an index): four
+/// times the events cost about four times as much, not sixteen. The cost is this thread's CPU
+/// time, which other work on a loaded machine does not stretch as it does the wall clock, and
+/// the ratio holds on a slow machine and in a debug build alike.
+#[test]
+fn aggregating_a_large_log_stays_fast() {
+    let cpu = || {
+        let t = rustix::time::clock_gettime(rustix::time::ClockId::ThreadCPUTime);
+        std::time::Duration::new(t.tv_sec as u64, t.tv_nsec as u32)
+    };
+    let cost = |e: &[Event]| {
+        let began = cpu();
+        let l = ledger(e);
+        (l, cpu() - began)
+    };
+    let (small, large) = (large_log(10), large_log(40));
+    let (_, base) = cost(&small);
+    let (l, elapsed) = cost(&large);
+    println!("usage::ledger over {} events took {elapsed:?} of CPU, {} events {base:?}", large.len(), small.len());
     assert_eq!((l.tasks.len(), l.attempts.len()), (40, 120));
-    assert!(elapsed.as_secs() < 5, "{elapsed:?}");
+    assert!(elapsed < base * 8, "{elapsed:?} for four times the events of {base:?}");
 }
 
 /// Each attempt's time goes to work, verification or rework: a verification's attempts are all
