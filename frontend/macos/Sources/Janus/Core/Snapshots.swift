@@ -7,7 +7,7 @@ import SwiftUI
 ///
 ///     open inbox | open assistant | open run:<id> | open home:<ws> | open settings:<tab> (library:skill|library:mcp for the library's tabs; permissions|updates|host-env for a section of 通用) | page board|audit|team|task:<id>|agent:<id>
 ///     workspace <id> | brief <id> (its settings, or its shared material) | loop-new <id> | host-hide <path> on|off | host-defaults | host-try <command>
-///     role <id> | agent-edit <id>|new | mcp-edit new|<name>|catalog:<pick> [json] | close-sheet | doc <path> | size <w>x<h> | shot <name>
+///     role <id> | agent-edit <id>|new | mcp-edit new|<name>|catalog:<pick> [json] | close-sheet (done once no sheet is left) | doc <path> | size <w>x<h> | shot <name>
 ///     fold usage|review|tasks|all|<task>|row:<id> [open|closed]
 ///     snooze-first | wake-all | ignore <entry key> | close-window | state <name> (writes <name>.json: inbox and Dock state)
 ///     back | forward (the toolbar's arrows, ⌘[ and ⌘]) | shot-frame <name> (the main window with its title bar and toolbar)
@@ -24,6 +24,9 @@ enum Snapshots {
             return nil
         }.first
     }
+
+    /// Windows with a sheet on them, as AppKit has it: a sheet still closing is counted.
+    private static var sheets: Int { NSApp.windows.filter { $0.attachedSheet != nil }.count }
 
     /// The window `shot` pictures when set: the first visible one whose title starts with it.
     private static var target: String?
@@ -252,6 +255,12 @@ enum Snapshots {
         case "close-sheet":
             store.closeRoleEditor(); store.closeProposal(); store.editingWorkspace = nil; store.editingBrief = nil; store.editingLoop = nil; store.editingMemory = nil; store.editingMcp = nil; store.showingSettings = false
             model.permissions.dismissReview()
+            // Done once the sheets are off the windows: a window shows one sheet at a time, and the
+            // next command (`role <id>` above all) opened its own while the last one was still
+            // closing on a loaded Mac, and it never showed. A sheet whose view went with the
+            // settings (the agent editor) closes only once the settings are gone.
+            let end = Date().addingTimeInterval(10)
+            while sheets > 0, Date() < end { try? await Task.sleep(nanoseconds: 20_000_000) }
         case "snooze-first":
             if let e = store.inbox.open.first(where: \.canWait) { await store.inbox.snooze(e.key, until: Date().addingTimeInterval(3600), store: store) }
         case "wake-all": for e in store.inbox.later { await store.inbox.wake(e.key, store: store) }
@@ -333,6 +342,8 @@ enum Snapshots {
                 "hostTry": store.hostTry ?? .null, "permissionsReview": JSON(model.permissions.reviewPresented),
                 "open": entries(store.inbox.open), "later": entries(store.inbox.later),
                 "dock": JSON(NSApp.activationPolicy() == .regular),
+                // Windows with a sheet on them (`close-sheet` waits for none).
+                "sheets": JSON(sheets),
                 "windows": JSON(NSApp.windows.filter { $0.isVisible && $0.canBecomeMain }.count),
                 "connections": ids(store.connections), "roles": ids(store.roles.map(\.json)), "workspaces": ids(store.workspaces.map(\.json)), "runs": ids(store.runs),
                 "claudeEnvironments": .object(Dictionary(uniqueKeysWithValues: store.connections.filter {
