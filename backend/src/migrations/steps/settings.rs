@@ -11,7 +11,7 @@ use serde_json::Value;
 /// comes round on the clock now (every 30 minutes: on the hour and the half hour); a self-paced
 /// Loop wakes every 30 minutes and can still ask for another time; a manual one has none.
 pub(crate) fn rhythm_to_schedule(tx: &Transaction) -> Result<usize> {
-    let tz = crate::schedule::local_zone();
+    let tz = crate::prefs::zone_name(&jiff::tz::TimeZone::system());
     edit_configs(tx, ConfigKind::Loop, |_, o| {
         let Some(rhythm) = o.remove("rhythm") else { return false };
         let cron = match rhythm["kind"].as_str() {

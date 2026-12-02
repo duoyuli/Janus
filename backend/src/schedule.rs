@@ -63,11 +63,6 @@ pub fn local(ms: i64, zone: &TimeZone) -> String {
     }
 }
 
-/// The service's time zone name, `UTC` when the system's has none.
-pub fn local_zone() -> String {
-    TimeZone::system().iana_name().unwrap_or("UTC").to_string()
-}
-
 /// The values each field allows, as bit sets.
 struct Fields {
     minutes: u64,
