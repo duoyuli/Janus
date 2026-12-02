@@ -103,7 +103,7 @@ pub(super) async fn suggest(
     let lang = lang_of(&app, q.lang.as_deref())?;
     // Listing a workspace's files is blocking work: on the threads kept for it, not the server's.
     let s = super::blocking(move || {
-        let row = app.db.run(&id)?.ok_or_else(|| ApiError::not_found("任务不存在"))?;
+        let row = super::runs::stored_run(&app, &id)?;
         let cwd = std::path::PathBuf::from(&row.cwd);
         // The run's fold only for the agent's commands: a workspace listed after `@` does not
         // hold up the run's view.

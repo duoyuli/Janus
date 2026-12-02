@@ -205,12 +205,6 @@ pub(crate) fn write_private(path: &Path, bytes: &[u8]) -> Result<()> {
     Ok(())
 }
 
-fn tail(path: &Path, lines: usize) -> String {
-    let text = std::fs::read_to_string(path).unwrap_or_default();
-    let all: Vec<&str> = text.lines().collect();
-    all[all.len().saturating_sub(lines)..].join("\n")
-}
-
 /// A connection with every field a saved one has, plus `extra`, for tests that write one directly.
 #[cfg(test)]
 pub(crate) fn test_connection(id: &str, kind: &str, base: &str, extra: Value) -> Value {

@@ -5,6 +5,7 @@
 //! and of Janus home, is refused (docs/operations/20261031-security.md#run_files).
 // @project-doc docs/interfaces/20261031-http_api.md#run_files_read
 
+use super::runs::stored_run;
 use super::setup::PathQuery;
 use super::{ApiError, ApiResult, reply};
 use crate::db::RunRow;
@@ -17,10 +18,6 @@ use serde::Deserialize;
 use serde_json::json;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
-
-fn stored_run(app: &App, id: &str) -> Result<RunRow, ApiError> {
-    app.db.run(id)?.ok_or_else(|| ApiError::not_found("任务不存在"))
-}
 
 /// `path` with links resolved, when it is a file.
 fn real_file(path: &Path) -> Result<PathBuf, ApiError> {
@@ -169,8 +166,8 @@ pub(crate) fn link_targets(text: &str) -> Vec<String> {
 /// directory, `%20` and the like decoded, without a `#heading` or `?query`.
 fn resolve(doc: &Path, target: &str) -> PathBuf {
     let t = decode(target.split(['#', '?']).next().unwrap_or(""));
-    if let Some(rest) = t.strip_prefix("~/") {
-        PathBuf::from(std::env::var("HOME").unwrap_or_default()).join(rest)
+    if t.starts_with("~/") {
+        PathBuf::from(crate::util::expand_home(&t))
     } else if t.starts_with('/') {
         PathBuf::from(&t)
     } else {

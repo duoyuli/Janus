@@ -78,7 +78,9 @@ impl App {
                 c["loggedIn"] = json!(config.join("auth.json").exists());
             }
             if !c["login"].is_null() {
-                c["loginLog"] = json!(self.redact(&id, &tail(&self.cfg.layout.agent_logs(&id).join("login.log"), 12)));
+                c["loginLog"] = json!(
+                    self.redact(&id, &crate::util::file_tail(&self.cfg.layout.agent_logs(&id).join("login.log"), 12))
+                );
             }
             c["phase"] = json!(connection_phase(c));
             mark_defaults(c);

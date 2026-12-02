@@ -295,7 +295,10 @@ impl App {
                     .unwrap_or_else(|| auth_hint(&format!("{err:#}")));
                 set_check(
                     &mut c,
-                    ConnCheck::Error { error: self.redact(id, &failed), log: self.redact(id, &tail(&log, 15)) },
+                    ConnCheck::Error {
+                        error: self.redact(id, &failed),
+                        log: self.redact(id, &crate::util::file_tail(&log, 15)),
+                    },
                 );
             }
         }

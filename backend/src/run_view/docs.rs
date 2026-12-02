@@ -206,8 +206,8 @@ pub fn is_markdown(path: &str) -> bool {
 /// `~/x` from the home directory, a relative path from `cwd`, with `.` and `..` worked out.
 pub fn normalize(path: &str, cwd: &str) -> String {
     let mut p = PathBuf::from(path);
-    if let Some(rest) = path.strip_prefix("~/") {
-        p = PathBuf::from(std::env::var("HOME").unwrap_or_default()).join(rest);
+    if path.starts_with("~/") {
+        p = PathBuf::from(crate::util::expand_home(path));
     } else if !path.starts_with('/') && !cwd.is_empty() {
         p = Path::new(cwd).join(path);
     }

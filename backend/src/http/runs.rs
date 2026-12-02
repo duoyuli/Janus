@@ -111,7 +111,7 @@ pub(super) struct After {
 }
 
 /// The stored record of run `id`, or 404.
-fn stored_run(app: &App, id: &str) -> Result<db::RunRow, ApiError> {
+pub(super) fn stored_run(app: &App, id: &str) -> Result<db::RunRow, ApiError> {
     app.db.run(id)?.ok_or_else(|| ApiError::not_found("任务不存在"))
 }
 

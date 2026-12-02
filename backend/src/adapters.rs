@@ -314,7 +314,7 @@ impl App {
                     "fixed": d.fixed.is_some(),
                     "latest": newest, "checkedAt": checked,
                     "updateAvailable": update,
-                    "job": job, "log": tail(&self.adapter_log(d.id), 15),
+                    "job": job, "log": crate::util::file_tail(&self.adapter_log(d.id), 15),
                 })
             })
             .collect();
@@ -721,12 +721,6 @@ pub(crate) fn logged(cmd: &mut Command, log: &Path) -> Result<()> {
         bail!("安装命令失败（exit {}），详见 {}", status.code().unwrap_or(-1), log.display());
     }
     Ok(())
-}
-
-fn tail(path: &Path, lines: usize) -> String {
-    let text = std::fs::read_to_string(path).unwrap_or_default();
-    let all: Vec<&str> = text.lines().collect();
-    all[all.len().saturating_sub(lines)..].join("\n")
 }
 
 #[cfg(test)]
