@@ -54,7 +54,10 @@ fn setting_up_goes_model_then_consent_then_sources_and_the_key_stays_secret() {
     let (app, _d) = app("setup");
     let step = |app: &App| app.assistant_view(Lang::Zh, None).unwrap()["setup"]["step"].clone();
     assert_eq!(step(&app), "model");
+    let brief_at = |app: &App| app.assistant_view(Lang::Zh, None).unwrap()["setup"]["briefAt"].clone();
+    assert_eq!(brief_at(&app), "08:30", "a brief every morning unless the person changes it");
     app.save_assistant_settings(&json!({ "model": "gpt-x", "key": "sk-very-secret-value" })).unwrap();
+    assert_eq!(brief_at(&app), "08:30", "saving the model keeps the brief's time");
     assert_eq!(step(&app), "consent");
     app.assistant_consent(&json!({ "agree": true })).unwrap();
     assert_eq!(step(&app), "sources");
@@ -71,6 +74,8 @@ fn setting_up_goes_model_then_consent_then_sources_and_the_key_stays_secret() {
 
     assert!(app.save_assistant_settings(&json!({ "baseUrl": "ftp://x" })).is_err());
     assert!(app.save_assistant_settings(&json!({ "briefAt": "25:00" })).is_err());
+    app.save_assistant_settings(&json!({ "briefAt": "" })).unwrap();
+    assert_eq!(brief_at(&app), "", "turned off, it stays off");
     app.save_assistant_settings(&json!({ "key": "" })).unwrap();
     assert!(!app.cfg.layout.assistant_key().exists(), "an emptied key is removed");
 }
@@ -350,7 +355,6 @@ async fn a_todo_is_done_then_reported_and_can_be_taken_back() {
     say(&app, r#"call add_todo {"text":"周五前回复王总的报价","due":"2026-12-05"}"#).await;
     let view = app.assistant_view(Lang::Zh, None).unwrap();
     assert_eq!(view["today"]["todos"][0]["text"], "周五前回复王总的报价");
-    assert!(view["today"]["did"] == "记了 1 条待办", "{view}");
     // The reply says what it kept, right under it.
     let reply = view["messages"].as_array().unwrap().iter().find(|m| m["kind"] == "reply").unwrap();
     let kept = &reply["kept"][0];
@@ -493,7 +497,7 @@ async fn every_brief_is_kept_with_what_it_did_and_what_happened_after() {
 
     let view = app.assistant_view(Lang::Zh, None).unwrap();
     let b = &view["brief"];
-    assert!(b["id"] == first.id.as_str() && b["title"] == "今天的简报" && b["latest"] == true, "{b}");
+    assert!(b["id"] == first.id.as_str() && b["title"] == "今天的简报", "{b}");
     assert_eq!(b["result"], "这份简报记了 1 条待办", "{b}");
     assert!(b["meta"].as_str().unwrap().contains("收进了 notes 1 条"), "{b}");
     assert!(view["messages"].as_array().unwrap().iter().all(|m| m["kind"] != "brief"), "briefs have their own place");
@@ -511,11 +515,20 @@ async fn every_brief_is_kept_with_what_it_did_and_what_happened_after() {
     app.assistant_brief().await.unwrap();
     let view = app.assistant_view(Lang::Zh, None).unwrap();
     assert_eq!(view["briefs"].as_array().unwrap().len(), 2);
-    assert_eq!(view["brief"]["older"], first.id.as_str());
+    assert_ne!(view["brief"]["id"], first.id.as_str(), "the latest shows by default");
     let back = app.assistant_view(Lang::Zh, Some(&first.id)).unwrap()["brief"].clone();
-    assert!(back["latest"] == false && back["newer"].is_string() && back["older"].is_null(), "{back}");
+    assert_eq!(back["id"], first.id.as_str(), "{back}");
     assert!(
         view["log"][0]["rows"].as_array().unwrap().iter().any(|r| r["action"] == "brief"),
         "the log names its briefs"
     );
+}
+
+#[tokio::test]
+async fn trying_the_model_says_how_long_it_took() {
+    let (app, _d) = ready("try");
+    let r = app.test_assistant().await.unwrap();
+    let took = r["took"].as_str().unwrap();
+    assert!(took.starts_with("用时 ") && took.ends_with(" 秒") && took.contains('.'), "{r}");
+    assert!(!r["reply"].as_str().unwrap().is_empty(), "{r}");
 }

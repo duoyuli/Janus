@@ -1,8 +1,8 @@
 import SwiftUI
 
 /// The personal assistant's page: setting it up (the model, then consent to send what the sources
-/// hold to it), then its home: the conversation, with today's brief, what waits for approval, the
-/// todos and what it did today beside it. What it wrote (the briefs, 关于我, what it did) has a
+/// hold to it), then its home: the conversation, with what waits for approval and the todos
+/// beside it. What it wrote (the briefs, 关于我, what it did) has a
 /// page each; the settings hold only what the person set. Everything shown is the server's view
 /// (`GET /api/assistant`); the page only lays it out and sends what the person does.
 // @project-doc docs/architecture/20261031-frontend.md#assistant
@@ -186,8 +186,8 @@ struct AssistantMessage: View {
     }
 }
 
-/// Beside the conversation, from the top: the brief (today's, or the one picked), what waits for
-/// approval, the todos, and what it did today.
+/// Beside the conversation, from the top: what waits for approval, the todos, and what it did
+/// today. The briefs have their own page: a brief here would push all of that out of sight.
 struct AssistantRail: View {
     let store: AppStore
     let view: JSON
@@ -202,7 +202,6 @@ struct AssistantRail: View {
                     Button(L.text("去加信息源")) { store.assistantSettingsTab = .sources; store.assistantPage = .settings }.buttonStyle(.primary)
                 }
             }
-            AssistantBriefCard(store: store, view: view)
             let proposals = t["proposals"].array
             if !proposals.isEmpty {
                 VStack(alignment: .leading, spacing: 8) {
@@ -219,15 +218,6 @@ struct AssistantRail: View {
                 }
             }
             todos(t["todos"].array)
-            if let did = t["did"].string {
-                VStack(alignment: .leading, spacing: 4) {
-                    SectionTitle(title: L.text("今天替你"))
-                    HStack(spacing: 4) {
-                        Text(did).font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-                        Button(L.text("查看")) { store.assistantPage = .log }.buttonStyle(.link).font(.callout)
-                    }
-                }
-            }
         }
     }
 
@@ -250,54 +240,6 @@ struct AssistantRail: View {
                     }
                     IconButton(symbol: "xmark", label: L.text("删掉这条待办"), size: 9, color: .secondary) {
                         Task { await store.dropAssistantTodo(todo["id"].str) }
-                    }
-                }
-                .font(.callout)
-            }
-        }
-    }
-}
-
-/// The brief on the home page: today's (or the one picked with ‹ ›), what its wake did, and the
-/// ways to all briefs and to a new one.
-struct AssistantBriefCard: View {
-    let store: AppStore
-    let view: JSON
-
-    var body: some View {
-        let b = view["brief"]
-        Card(tint: .accent) {
-            if b.isNull {
-                Text(L.text("简报")).font(.display(.title3))
-                Text(view["noBrief"].str).font(.callout).foregroundStyle(.secondary)
-                Button(L.text("现在写一份")) { Task { await store.assistantBrief() } }
-                    .disabled(view["working"].string != nil || view["sources"].array.isEmpty)
-            } else {
-                HStack(alignment: .firstTextBaseline, spacing: 8) {
-                    Text(b["title"].str).font(.display(.title3))
-                    Text(b["at"].str).font(.caption).foregroundStyle(.secondary)
-                    Spacer()
-                    IconButton(symbol: "chevron.left", label: L.text("前一份"), size: 10, color: .secondary) {
-                        Task { await store.showAssistantBrief(b["older"].string) }
-                    }
-                    .disabled(b["older"].isNull)
-                    IconButton(symbol: "chevron.right", label: L.text("后一份"), size: 10, color: .secondary) {
-                        Task { await store.showAssistantBrief(b["newer"].string) }
-                    }
-                    .disabled(b["newer"].isNull)
-                }
-                MarkdownText(text: b["text"].str)
-                if let r = b["result"].string {
-                    Text(r).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-                }
-                HStack(spacing: 14) {
-                    Button(L.text("所有简报")) { store.assistantPage = .briefs }.buttonStyle(.link)
-                    if b["latest"].truthy {
-                        Button(L.text("重新写一份")) { Task { await store.assistantBrief() } }.buttonStyle(.link)
-                            .disabled(view["working"].string != nil)
-                            .help(L.text("先收一遍新内容，再写一份新的简报"))
-                    } else {
-                        Button(L.text("回到最新的")) { Task { await store.showAssistantBrief(nil) } }.buttonStyle(.link)
                     }
                 }
                 .font(.callout)
@@ -352,11 +294,10 @@ struct AssistantModelForm: View {
     @Local private var baseUrl = ""
     @Local private var model = ""
     @Local private var key = ""
-    @Local private var briefAt = ""
     @Local private var saving = false
 
     private var dirty: Bool {
-        api != setup["api"].str || baseUrl != setup["baseUrl"].str || model != setup["model"].str || !key.isEmpty || briefAt != setup["briefAt"].str
+        api != setup["api"].str || baseUrl != setup["baseUrl"].str || model != setup["model"].str || !key.isEmpty
     }
 
     var body: some View {
@@ -380,20 +321,27 @@ struct AssistantModelForm: View {
                 SecureField(setup["keySet"].truthy ? L.text("已保存，留空不改") : L.text("API 密钥"), text: $key)
                     .textFieldStyle(.roundedBorder).frame(width: 320)
             }
-            SettingRow(title: L.text("每天的简报"), detail: L.text("几点写，留空不写"), font: .body) {
-                TextField("08:30", text: $briefAt).textFieldStyle(.roundedBorder).frame(width: 80)
-            }
             HStack {
                 Spacer()
                 if setup["consented"].string != nil && setup["keySet"].truthy && !setup["model"].str.isEmpty {
+                    if let testing = store.assistantTesting {
+                        // A running count, so the person sees how fast the model answers.
+                        TimelineView(.periodic(from: testing, by: 0.1)) { ctx in
+                            Text(L.text("正在试连… \(String(format: "%.1f", ctx.date.timeIntervalSince(testing))) 秒"))
+                                .font(.callout.monospacedDigit()).foregroundStyle(.secondary)
+                        }
+                    } else if let tried = store.assistantTest {
+                        Text(tried["text"].str).font(.callout).foregroundStyle(tried["ok"].truthy ? Tone.green.color : Tone.red.color)
+                            .lineLimit(2).textSelection(.enabled)
+                    }
                     Button(L.text("试连")) { Task { await store.testAssistant() } }
-                        .disabled(dirty)
-                        .help(L.text("让模型回一句话，看设置对不对"))
+                        .disabled(dirty || store.assistantTesting != nil)
+                        .help(L.text("让模型回一句话，看设置对不对、有多快"))
                 }
                 Button(L.text("保存")) {
                     saving = true
                     Task {
-                        var body: JSON = ["api": JSON(api), "baseUrl": JSON(baseUrl), "model": JSON(model), "briefAt": JSON(briefAt)]
+                        var body: JSON = ["api": JSON(api), "baseUrl": JSON(baseUrl), "model": JSON(model)]
                         if !key.isEmpty { body["key"] = JSON(key) }
                         if await store.saveAssistantSettings(body) { key = "" }
                         saving = false
@@ -411,7 +359,6 @@ struct AssistantModelForm: View {
         api = setup["api"].str.isEmpty ? "openai" : setup["api"].str
         baseUrl = setup["baseUrl"].str
         model = setup["model"].str
-        briefAt = setup["briefAt"].str
     }
 }
 

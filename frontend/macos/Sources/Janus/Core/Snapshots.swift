@@ -272,6 +272,10 @@ enum Snapshots {
         case "assistant-brief": await store.showAssistantBrief(arg == "latest" ? nil : arg)
         case "assistant-proposal": store.assistantProposal = arg.isEmpty ? nil : arg
         case "assistant-draft": store.assistantDraft = arg
+        // Trying the model as the button does (`assistant-test`).
+        case "assistant-test": await store.testAssistant()
+        // The daily brief's time as the briefs page sets it (`assistant-brief-at 07:45`, `off`).
+        case "assistant-brief-at": await store.setAssistantBriefTime(arg == "off" ? "" : arg)
         case "assistant-approve":
             let p = arg.split(separator: " ").map(String.init)
             await store.approveProposal(p.first ?? "", changes: (p.count > 1 ? p[1] : "").split(separator: ",").compactMap { Int($0) })
@@ -328,7 +332,7 @@ enum Snapshots {
                 // The assistant's page as the app last read it, and the tab shown.
                 "assistant": store.assistant ?? .null, "assistantPage": JSON(store.assistantPage.rawValue),
                 "assistantSettingsTab": JSON(store.assistantSettingsTab.rawValue), "assistantProposal": store.assistantProposal.map { JSON($0) } ?? .null,
-                "assistantDraft": JSON(store.assistantDraft),
+                "assistantDraft": JSON(store.assistantDraft), "assistantTest": store.assistantTest ?? .null,
                 "notificationApps": .object(store.notificationApps),
                 "sendKey": JSON(SendKeySetting.shared.value.rawValue),
                 // Settings › 通用 › 更新: whether updates install themselves.

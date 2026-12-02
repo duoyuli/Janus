@@ -69,10 +69,25 @@ extension AppStore {
         await assistantDo("PUT", "/settings", body, failed: L.text("保存失败")) != nil
     }
 
+    /// When the daily brief is written: `HH:MM`, or empty for none. Whether the server took it.
+    @discardableResult
+    func setAssistantBriefTime(_ at: String) async -> Bool {
+        await saveAssistantSettings(["briefAt": JSON(at)])
+    }
+
+    /// Try the model; what came back is shown beside the button, not as a toast: the answer and
+    /// how long it took, or why it failed (`assistantTest`); `assistantTesting` while it runs.
     func testAssistant() async {
-        if let r = await assistantDo("POST", "/test", timeout: Self.wakeTimeout, failed: L.text("模型没连上")) {
-            show(L.text("模型回了：\(r["reply"].str)"))
+        assistantTesting = Date()
+        assistantTest = nil
+        do {
+            let r = try await api.post("/api/assistant/test", [:], timeout: Self.wakeTimeout)
+            assistantTest = ["ok": true, "text": JSON(L.text("模型回了「\(r["reply"].str)」· \(r["took"].str)"))]
+        } catch {
+            assistantTest = ["ok": false, "text": JSON(L.text("没连上：\(error.localizedDescription)"))]
         }
+        assistantTesting = nil
+        await loadAssistant()
     }
 
     func assistantConsent(_ agree: Bool) async {
@@ -143,7 +158,7 @@ extension AppStore {
         await assistantDo("POST", "/memory", ["topic": JSON(topic), "text": JSON(text)], failed: L.text("没存上")) != nil
     }
 
-    /// Show brief `id` (none: the latest), on the home page's card and the briefs page.
+    /// Show brief `id` (none: the latest) on the briefs page.
     func showAssistantBrief(_ id: String?) async {
         assistantBrief = id
         await loadAssistant()

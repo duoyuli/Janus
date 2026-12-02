@@ -4,6 +4,42 @@ import SwiftUI
 // person (关于我), and what it did. Each is the server's view; the page only lays it out.
 // @project-doc docs/architecture/20261031-frontend.md#assistant
 
+/// When the daily brief is written, set where the briefs are read: a button saying the time that
+/// opens a field to change it, or to stop writing one.
+struct AssistantBriefTime: View {
+    let store: AppStore
+    /// `HH:MM`, or empty for none.
+    let at: String
+    @Local private var open = false
+    @Local private var draft = ""
+
+    var body: some View {
+        Button(at.isEmpty ? L.text("不写每日简报") : L.text("每天 \(at) 写")) {
+            draft = at.isEmpty ? "08:30" : at
+            open = true
+        }
+        .help(L.text("改每天写简报的时间"))
+        .popover(isPresented: $open, arrowEdge: .bottom) {
+            VStack(alignment: .leading, spacing: 10) {
+                Text(L.text("每天几点写简报")).font(.headline)
+                TextField("08:30", text: $draft).textFieldStyle(.roundedBorder).frame(width: 120)
+                    .onSubmit { save(draft) }
+                HStack {
+                    if !at.isEmpty { Button(L.text("不写了")) { save("") } }
+                    Spacer()
+                    Button(L.text("保存")) { save(draft) }.buttonStyle(.primary)
+                        .disabled(draft.trimmingCharacters(in: .whitespaces).isEmpty)
+                }
+            }
+            .padding(16).frame(width: 240)
+        }
+    }
+
+    private func save(_ value: String) {
+        Task { if await store.setAssistantBriefTime(value) { open = false } }
+    }
+}
+
 /// The briefs, every one kept: the days on the left, the one picked on the right with what it
 /// read, what it did, and what happened after it, for looking back.
 struct AssistantBriefs: View {
@@ -13,8 +49,15 @@ struct AssistantBriefs: View {
     var body: some View {
         let briefs = view["briefs"].array
         let b = view["brief"]
-        PageHeader(title: L.text("简报"), subtitle: view["setup"]["briefAt"].str.isEmpty
-            ? L.text("每一份都留着") : L.text("每天 \(view["setup"]["briefAt"].str) 写一份，每一份都留着"))
+        PageHeader(title: L.text("简报"), subtitle: L.text("每一份都留着")) {
+            AssistantBriefTime(store: store, at: view["setup"]["briefAt"].str)
+            Button(L.text("现在写一份")) { Task { await store.showAssistantBrief(nil); await store.assistantBrief() } }
+                .disabled(view["working"].string != nil || view["sources"].array.isEmpty)
+                .help(L.text("先收一遍新内容，再写一份新的简报"))
+        }
+        if let w = view["working"].string {
+            HStack(spacing: 8) { ProgressView().controlSize(.small); Text(w).font(.callout).foregroundStyle(.secondary) }
+        }
         if briefs.isEmpty {
             Card { Text(view["noBrief"].str).foregroundStyle(.secondary) }
         } else {

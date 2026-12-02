@@ -9,6 +9,7 @@
 
 use super::{Source, changes, prompts, tools};
 use crate::db::{FolderOp, LogEntry, LogKind, MemoryEntry, Message, MessageKind, ProposalStatus};
+use crate::lang::tr;
 use crate::orchestrator::App;
 use crate::util::{new_id, now_ms};
 use anyhow::{Context, Result, bail};
@@ -133,10 +134,14 @@ impl App {
         Ok(json!({ "id": m.id }))
     }
 
-    /// Try the model settings with one short answer.
+    /// Try the model settings with one short answer: the answer, and how long it took, to the
+    /// tenth of a second, so the person sees how fast the model is.
     pub async fn test_assistant(self: &Arc<Self>) -> Result<Value> {
-        let text = self.wake(Job::Test, None, prompts::test(self.language()), vec![]).await?;
-        Ok(json!({ "reply": text }))
+        let l = self.language();
+        let start = std::time::Instant::now();
+        let text = self.wake(Job::Test, None, prompts::test(l), vec![]).await?;
+        let secs = start.elapsed().as_secs_f64();
+        Ok(json!({ "reply": text, "took": tr!(l, "用时 {secs:.1} 秒", "took {secs:.1} s") }))
     }
 
     /// Every minute: write the daily brief once its time has come and today has none yet.

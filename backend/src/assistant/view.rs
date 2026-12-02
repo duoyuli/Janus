@@ -158,27 +158,6 @@ pub(super) fn joined(parts: Vec<(usize, String)>, l: Lang) -> Option<String> {
     (!parts.is_empty()).then(|| parts.join(&tr!(l, "、", ", ")))
 }
 
-/// What the assistant did today, in one line under 「今天替你」: how many todos it noted, how many things about the
-/// person it kept or changed, how many times it changed a folder as approved. None when nothing.
-fn did_line(log: &[LogEntry], midnight: i64, l: Lang) -> Option<String> {
-    let today = || log.iter().filter(|e| e.at >= midnight && e.undone_at.is_none());
-    let todos = today().filter(|e| e.kind == LogKind::Todo).count();
-    let memory = today().filter(|e| e.kind == LogKind::Memory && e.data["byPerson"] != true).count();
-    let applied = today().filter(|e| e.kind == LogKind::Applied).count();
-    joined(
-        vec![
-            (todos, tr!(l, "记了 {todos} 条待办", "noted {todos} todos")),
-            (memory, tr!(l, "更新了 {memory} 条关于你的记忆", "updated {memory} things about you")),
-            (applied, tr!(l, "按你的批准整理了 {applied} 次文件夹", "tidied folders {applied} times as you approved")),
-        ],
-        l,
-    )
-    .map(|s| match l {
-        Lang::Zh => s,
-        Lang::En => s[..1].to_uppercase() + &s[1..],
-    })
-}
-
 /// The line under the page's title: how many sources it watches and when it last looked.
 fn glance(enabled: usize, last: Option<i64>, now: i64, l: Lang) -> String {
     match (enabled, last) {
@@ -381,7 +360,6 @@ impl App {
             "today": {
                 "proposals": proposals,
                 "todos": todos,
-                "did": did_line(&entries, midnight, l),
             },
             "brief": self.brief_detail(&briefs, brief, &names, now, l)?,
             "noBrief": no_brief,

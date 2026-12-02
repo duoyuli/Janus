@@ -79,7 +79,7 @@ wire_enum! {
 
 /// The assistant's settings: one row of `ConfigKind::Assistant`. The key is not here: it is in
 /// `data/secrets/assistant/key.json` (`Layout::assistant_key`).
-#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+#[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Settings {
     pub api: ApiKind,
@@ -91,6 +91,20 @@ pub struct Settings {
     pub consented_at: Option<i64>,
     /// The local time of the daily brief, `HH:MM`; empty for none.
     pub brief_at: String,
+}
+
+/// Before anything is saved: a brief every morning at 08:30, changed or turned off on the briefs
+/// page; the rest is filled in when the assistant is set up.
+impl Default for Settings {
+    fn default() -> Self {
+        Settings {
+            api: ApiKind::default(),
+            base_url: String::new(),
+            model: String::new(),
+            consented_at: None,
+            brief_at: "08:30".into(),
+        }
+    }
 }
 
 impl Setting for Settings {

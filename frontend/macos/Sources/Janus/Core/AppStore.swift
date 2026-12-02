@@ -70,6 +70,10 @@ final class AppStore {
     var assistantProposal: String?
     /// What the person is writing to the assistant, kept while they look at other pages.
     var assistantDraft = ""
+    /// When the try of the assistant's model under way started, and how the last one went
+    /// (`ok`, `text`), shown beside the button.
+    var assistantTesting: Date?
+    var assistantTest: JSON?
     /// The apps Notification Center has notifications of, by notifications source, as its card
     /// last read them (`GET /api/assistant/sources/{id}/apps`): `apps`, or why they can't be read
     /// (`error`).

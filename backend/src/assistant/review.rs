@@ -174,9 +174,6 @@ impl App {
             "text": b.text,
             "result": result,
             "after": lines,
-            "newer": newer.map(|n| n.id.clone()),
-            "older": older.map(|o| o.id.clone()),
-            "latest": i == 0,
         }))
     }
 }

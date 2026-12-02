@@ -5,6 +5,7 @@ through its tools, and approving folder changes, with a stand-in sidecar in plac
 import hashlib
 import json
 import os
+import re
 import plistlib
 import sqlite3
 
@@ -64,18 +65,19 @@ def call(tool, args):
 
 @scenario("assistant")
 def assistant(ctx, c):
-    """个人助理：应用里先选模型、再同意读取，密钥不出现在任何返回里；加文件夹和 Agent 会话两个信息源并收集，会话只收用户说的话；助理经工具记下关于用户的一条记忆、一条待办和一个整理方案，回答下列出记下的，点开审批逐项列出会改什么和不会动的；在应用里只批准其中两项，文件夹里只做了这两项，再从「它做过的事」撤销后原样移回；简报放在右栏、留在简报页；应用显示的每一块都和服务端的视图一致"""
+    """个人助理：应用里先选模型、再同意读取，密钥不出现在任何返回里；加文件夹和 Agent 会话两个信息源并收集，会话只收用户说的话；助理经工具记下关于用户的一条记忆、一条待办和一个整理方案，回答下列出记下的，点开审批逐项列出会改什么和不会动的；在应用里只批准其中两项，文件夹里只做了这两项，再从「它做过的事」撤销后原样移回；简报在简报页看，每天几点写也在简报页改；应用显示的每一块都和服务端的视图一致"""
     stand_in_sidecar(ctx.home, ctx.python)
     app = ctx.app
     same = lambda what, pick: app.until(lambda s: s.get("assistant") is not None and pick(s["assistant"]) == pick(ctx.api("GET", "/api/assistant?lang=zh")), what, "open assistant")
 
     st = same("应用的助理页从第一步开始", lambda a: a["setup"]["step"])
     c(st["assistant"]["setup"]["step"] == "model" and "assistant" in st["screen"], "应用打开助理页，先选模型")
+    c(st["assistant"]["setup"]["briefAt"] == "08:30", "没设过时默认每天 08:30 写简报（选模型这一步不再问）")
     app.do("open assistant", "shot assistant-model")
     c(drawn(app.picture("assistant-model")), "应用：选模型这一步画出来了（assistant-model.png）")
 
     key = "sk-e2e-assistant-0123456789"
-    ctx.api("PUT", "/api/assistant/settings", {"api": "openai", "baseUrl": "http://127.0.0.1:9/v1", "model": "stand-in", "key": key, "briefAt": "08:30"})
+    ctx.api("PUT", "/api/assistant/settings", {"api": "openai", "baseUrl": "http://127.0.0.1:9/v1", "model": "stand-in", "key": key})
     view = ctx.api("GET", "/api/assistant?lang=zh")
     c(view["setup"]["step"] == "consent" and view["setup"]["keySet"] and key not in json.dumps(view), "存了模型和密钥后到「同意读取」；视图只说密钥已保存，不带密钥本身")
     c(ctx.api_error("POST", "/api/assistant/collect")[0] == 400, "没同意之前不收集")
@@ -145,6 +147,11 @@ def assistant(ctx, c):
     same("应用的信息源和服务端一致", lambda a: [(s["id"], s["count"], s["line"], s["records"], s["apps"]) for s in a["sources"]])
     app.do("open assistant", "assistant-page sources", "shot assistant-sources")
     c(drawn(app.picture("assistant-sources")), "应用：信息源页画出来了（assistant-sources.png）")
+    # Trying the model: the answer and how long it took beside the button, not a toast.
+    st = app.until(lambda s: (s.get("assistantTest") or {}).get("ok") is True, "试连有结果", "open assistant", "assistant-page model", "assistant-test")
+    c(re.fullmatch(r"模型回了「.+」· 用时 \d+\.\d 秒", st["assistantTest"]["text"]) is not None, f"应用：试连的结果写在按钮旁边，带用时：{st['assistantTest']['text']}")
+    app.do("open assistant", "assistant-page model", "shot assistant-model-test")
+    c(drawn(app.picture("assistant-model-test")), "应用：模型与隐私页画出来了（assistant-model-test.png）")
 
     ask(ctx,
         call("remember", {"topic": "工作", "text": "周四要给客户演示网站首页", "basis": []}),
@@ -179,7 +186,6 @@ def assistant(ctx, c):
     applied = next(r for d in view["log"] for r in d["rows"] if r["kind"] == "整理文件夹")
     c(not view["today"]["proposals"] and applied["action"] == "undo",
       f"方案处理完离开「等你处理」，「它做过的事」记下：{applied['line']}")
-    c("按你的批准整理了 1 次文件夹" in (view["today"]["did"] or ""), f"右栏「今天替你」：{view['today']['did']}")
     same("应用的「它做过的事」和服务端一致", lambda a: a["log"])
     app.do("open assistant", "assistant-page log", "shot assistant-log")
     c(drawn(app.picture("assistant-log")), "应用：「它做过的事」画出来了（assistant-log.png）")
@@ -194,10 +200,19 @@ def assistant(ctx, c):
     brief = view["brief"] or {}
     c(brief.get("text", "").startswith("今日简报：") and brief.get("title") == "今天的简报" and len(view["briefs"]) == 1,
       f"写了今天的简报，在简报列表里：{brief.get('text', '')[:60]}")
-    c(all(m["kind"] != "brief" for m in view["messages"]), "简报不进对话，放在右栏")
+    c(all(m["kind"] != "brief" for m in view["messages"]), "简报不进对话，在简报页看")
     c(any(r["action"] == "brief" and r["target"] == brief.get("id") for r in view["log"][0]["rows"]), "「它做过的事」里有写简报这一行，能点过去看")
     same("应用的简报和服务端一致", lambda a: (a["brief"], a["briefs"]))
-    app.do("open assistant", "assistant-page memory", "shot assistant-memory", "assistant-page briefs", "shot assistant-briefs",
-           "assistant-page home", "shot assistant-brief")
-    c(drawn(app.picture("assistant-memory")) and drawn(app.picture("assistant-briefs")) and drawn(app.picture("assistant-brief")),
-      "应用：「关于我」、简报回顾和右栏的简报画出来了（assistant-memory.png、assistant-briefs.png、assistant-brief.png）")
+    app.do("open assistant", "assistant-page memory", "shot assistant-memory", "assistant-page briefs", "shot assistant-briefs")
+    c(drawn(app.picture("assistant-memory")) and drawn(app.picture("assistant-briefs")),
+      "应用：「关于我」和简报页画出来了（assistant-memory.png、assistant-briefs.png）")
+
+    # The daily brief's time is set on the briefs page, not with the model.
+    app.do("open assistant", "assistant-page briefs", "assistant-brief-at 07:45")
+    st = same("应用改了简报时间，和服务端一致", lambda a: a["setup"]["briefAt"])
+    c(st["assistant"]["setup"]["briefAt"] == "07:45", "在简报页把每天写简报的时间改成 07:45，服务端存下了")
+    app.do("open assistant", "assistant-page briefs", "shot assistant-brief-time")
+    c(drawn(app.picture("assistant-brief-time")), "应用：简报页标题旁写着每天几点写（assistant-brief-time.png）")
+    app.do("open assistant", "assistant-brief-at off")
+    st = same("应用关掉了每日简报，和服务端一致", lambda a: a["setup"]["briefAt"])
+    c(st["assistant"]["setup"]["briefAt"] == "", "简报页能关掉每日简报")

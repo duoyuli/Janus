@@ -21,7 +21,7 @@
 
 | 部分 | 位置 | 说明 |
 | --- | --- | --- |
-| 设置 | `configs` 的 `assistant`（`Settings`） | 接口类型（`openai` 或 `anthropic`）、地址、模型名、同意的时间（`consentedAt`）、每日简报的时间（`briefAt`，`HH:MM`，空为不写）。密钥不在这里，在 `data/secrets/assistant/key.json` |
+| 设置 | `configs` 的 `assistant`（`Settings`） | 接口类型（`openai` 或 `anthropic`）、地址、模型名、同意的时间（`consentedAt`）、每日简报的时间（`briefAt`，`HH:MM`，空为不写；没存过设置时是 `08:30`，在简报页改）。密钥不在这里，在 `data/secrets/assistant/key.json` |
 | 信息源 | `configs` 的 `assistant_source`（`Source`） | 种类（`folder`、`sessions`、`notifications`）、名字、开关，各种类自己的字段：文件夹的 `path` 和 `organize`（是否允许提整理方案），会话的 `records`（每个目录和它是谁的记录：`claude` 或 `codex`），通知的 `path`（通知数据库）和 `apps`（读哪些应用） |
 | 条目、记忆、方案、待办、对话、日志 | 六张 `assistant_*` 表，见[存储](#storage) | |
 | 进行中的事 | `App.assistant`（`AssistantState`），只在内存里 | 正在做的唤醒（`doing`）、上一次出的错（`failure`）、sidecar 的安装状态（`install`）、每个信息源上一次收集的结果（`collected`） |
@@ -157,7 +157,7 @@ sidecar 在自定义的 provider 里用 Janus 给的密钥，不读环境变量�
 <a id="briefs"></a>
 ## 简报回顾
 
-每一份简报都留着（`assistant_messages` 里 `kind` 为 `brief` 的消息），不进对话。视图一次给一份（`review.rs` 的 `brief_detail`）：请求带 `brief` 时是那一份，否则是最新的；`newer`、`older` 是前后两份的 id，主页右栏的 ‹ › 和简报页的列表都换这个参数。一份简报写：
+每一份简报都留着（`assistant_messages` 里 `kind` 为 `brief` 的消息），不进对话。视图一次给一份（`review.rs` 的 `brief_detail`）：请求带 `brief` 时是那一份，否则是最新的；简报页的列表换这个参数。简报只在简报页看，不放在主页：它一长就把右栏的待处理和待办挤到看不见的地方。一份简报写：
 
 - `meta`：星期和时间，以及从上一份简报到这一份之间收进了哪些信息源的多少条（日志里的 `collected`）。
 - `result`：它这次唤醒做的事（`by` 是这份简报的日志）：记了几条待办、更新了几条记忆、提了几个方案、几个还在等批准。
