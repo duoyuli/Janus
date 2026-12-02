@@ -4,7 +4,7 @@ Janus 的版本按日期命名，新版本写在最上面，每节列出这一�
 
 Janus versions are named by date, newest first. Each section lists the changes of that version: what people can see, and bug fixes, performance and stability improvements (internal ones included), in Chinese and then in English. Write the section for a version in `CHANGELOG.md` before releasing it: the `Release` workflow uses that section as the GitHub Release notes and fails when there is no `## <version>` section. A release candidate (RC) gets a section too, titled with its version (`## 2026.11.27-rc.1`); when its changes ship in a stable version, merge those RC sections into the stable one. See [CI and releases](docs/operations/20261101-ci_release.md#release) for the format and the release steps.
 
-## 2026.12.02.4-rc.4
+## 2026.12.02.4-rc.5
 
 - 助理在侧栏有了自己的一组「助理」，在团队和对话上面。这一行写助理的名字：在助理的设置里起名字，不起就叫 Janus；页头、返回链接和它对自己的称呼都跟着变。
 - 助理主页的右栏只留「等你处理」和「待办」。简报在「简报」页看，做过的事在「它做过的事」页看，入口都在页头。
