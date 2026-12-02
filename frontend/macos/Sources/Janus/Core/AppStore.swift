@@ -62,7 +62,14 @@ final class AppStore {
     /// shown; read again when the global stream says the assistant changed.
     var assistant: JSON?
     /// The part of the assistant's page shown.
-    var assistantTab: AssistantTab = .today
+    var assistantPage: AssistantPage = .home
+    var assistantSettingsTab: AssistantSettingsTab = .sources
+    /// The brief the assistant's page shows; none for the latest.
+    var assistantBrief: String?
+    /// The proposal opened for approval, over the home page.
+    var assistantProposal: String?
+    /// What the person is writing to the assistant, kept while they look at other pages.
+    var assistantDraft = ""
     /// The apps Notification Center has notifications of, by notifications source, as its card
     /// last read them (`GET /api/assistant/sources/{id}/apps`): `apps`, or why they can't be read
     /// (`error`).

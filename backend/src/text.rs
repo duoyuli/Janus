@@ -121,30 +121,60 @@ pub fn duration(ms: i64, lang: Lang) -> String {
     }
 }
 
-/// A moment as the person reads it, in this machine's time zone: 「今天 20:16」, 「昨天 …」,
-/// 「明天 …」, else the day (with the year when it is not `now`'s), as the app wrote it (`L.dateTime`).
-pub fn date_time(ms: i64, now: i64, lang: Lang) -> String {
+/// A moment in this machine's time zone, and how many days it is from `now`'s day.
+fn local(ms: i64, now: i64) -> Option<(jiff::Zoned, jiff::Zoned, i32)> {
     use jiff::{Timestamp, tz::TimeZone};
     let zone = TimeZone::system();
-    let (Ok(at), Ok(now)) = (Timestamp::from_millisecond(ms), Timestamp::from_millisecond(now)) else {
-        return String::new();
-    };
-    let (at, now) = (at.to_zoned(zone.clone()), now.to_zoned(zone));
-    let time = format!("{:02}:{:02}", at.hour(), at.minute());
+    let at = Timestamp::from_millisecond(ms).ok()?.to_zoned(zone.clone());
+    let now = Timestamp::from_millisecond(now).ok()?.to_zoned(zone);
     let days = (at.date() - now.date()).get_days();
+    Some((at, now, days))
+}
+
+const MONTHS: [&str; 12] = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+
+/// A day as the person reads it: 「今天」, 「昨天」, 「明天」, else the date (with the year when
+/// it is not `now`'s).
+pub fn day(ms: i64, now: i64, lang: Lang) -> String {
+    let Some((at, now, days)) = local(ms, now) else { return String::new() };
     match days {
-        0 => return tr!(lang, "今天 {time}", "Today at {time}"),
-        -1 => return tr!(lang, "昨天 {time}", "Yesterday at {time}"),
-        1 => return tr!(lang, "明天 {time}", "Tomorrow at {time}"),
+        0 => return lang.pick("今天", "Today").into(),
+        -1 => return lang.pick("昨天", "Yesterday").into(),
+        1 => return lang.pick("明天", "Tomorrow").into(),
         _ => {}
     }
-    const MONTHS: [&str; 12] = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
     let (y, m, d) = (at.year(), at.month(), at.day());
     let mon = MONTHS[(m - 1) as usize];
     if at.year() == now.year() {
-        tr!(lang, "{m}月{d}日 {time}", "{mon} {d}, {time}")
+        tr!(lang, "{m}月{d}日", "{mon} {d}")
     } else {
-        tr!(lang, "{y}年{m}月{d}日 {time}", "{mon} {d}, {y}, {time}")
+        tr!(lang, "{y}年{m}月{d}日", "{mon} {d}, {y}")
+    }
+}
+
+/// The day of the week of a moment: 「周三」, "Wed".
+pub fn weekday(ms: i64, lang: Lang) -> String {
+    const ZH: [&str; 7] = ["周一", "周二", "周三", "周四", "周五", "周六", "周日"];
+    const EN: [&str; 7] = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+    let Some((at, _, _)) = local(ms, ms) else { return String::new() };
+    let i = (at.weekday().to_monday_zero_offset()) as usize;
+    lang.pick(ZH[i], EN[i]).into()
+}
+
+/// The time of day of a moment, `HH:MM`.
+pub fn clock(ms: i64) -> String {
+    local(ms, ms).map(|(at, _, _)| format!("{:02}:{:02}", at.hour(), at.minute())).unwrap_or_default()
+}
+
+/// A moment as the person reads it, in this machine's time zone: 「今天 20:16」, 「昨天 …」,
+/// 「明天 …」, else the day (with the year when it is not `now`'s), as the app wrote it (`L.dateTime`).
+pub fn date_time(ms: i64, now: i64, lang: Lang) -> String {
+    let Some((_, _, days)) = local(ms, now) else { return String::new() };
+    let (day, time) = (day(ms, now, lang), clock(ms));
+    match (lang, days) {
+        (Lang::Zh, _) => format!("{day} {time}"),
+        (_, -1..=1) => format!("{day} at {time}"),
+        _ => format!("{day}, {time}"),
     }
 }
 

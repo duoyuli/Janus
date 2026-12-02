@@ -1,8 +1,9 @@
 import AppKit
 import SwiftUI
 
-// The assistant page's other tabs: its sources, what it keeps about the person, its log, and its
-// settings (the model, consent, the levels of autonomy, deleting everything).
+// The assistant's settings page: only what the person set — its sources, and the model, consent,
+// the levels of autonomy and deleting everything. What the assistant wrote is elsewhere
+// (`AssistantPages`).
 // @project-doc docs/architecture/20261031-frontend.md#assistant
 
 /// The sources: each with how much it holds and when it last collected (or why it could not), a
@@ -14,6 +15,9 @@ struct AssistantSources: View {
     var body: some View {
         let sources = view["sources"].array
         SectionTitle(title: L.text("信息源"), count: sources.count) {
+            Button(L.text("现在看一遍")) { Task { await store.collectAssistant() } }
+                .disabled(sources.isEmpty)
+                .help(L.text("马上从各个信息源收一遍新内容；平时每 15 分钟自动收一次"))
             Menu {
                 Button(L.text("文件夹…")) { addFolder() }
                 Button(L.text("Agent 会话（Claude Code、Codex）")) { Task { await store.addAssistantSource(["kind": "sessions"]) } }
@@ -25,10 +29,10 @@ struct AssistantSources: View {
             }
             .fixedSize()
         }
-        Text(L.text("都只读。会话只取你自己说的话；系统通知要给 Janus 完整磁盘访问，只读你勾选的应用。"))
+        Text(L.text("都只读，每 15 分钟看一遍，写简报前也看一遍。会话只取你自己说的话；系统通知要给 Janus 完整磁盘访问，只读你勾选的应用。"))
             .font(.caption).foregroundStyle(.secondary)
         if sources.isEmpty {
-            Card { Text(L.text("还没有信息源。从右上角加一个。")).foregroundStyle(.secondary) }
+            Card { Text(L.text("还没有信息源。从「添加」加一个。")).foregroundStyle(.secondary) }
         }
         // A card is its source, whatever its line says: collecting rewrites the line, and must not
         // build the card anew under the person's hand.
@@ -202,80 +206,20 @@ struct NotificationApps: View {
     }
 }
 
-/// What the assistant keeps about the person: each entry to rewrite or delete, and its recent
-/// changes, each of which can be undone.
-struct AssistantMemory: View {
+/// The settings page: the sources, or the model and privacy.
+struct AssistantSettingsPage: View {
     let store: AppStore
     let view: JSON
-    @Local private var editing: String?
-    @Local private var text = ""
 
     var body: some View {
-        let memory = view["memory"].array
-        SectionTitle(title: L.text("关于我"), count: memory.count, note: L.text("助理自己记、自己改，你可以改、删、还原"))
-        Card(padding: memory.isEmpty ? 14 : 6) {
-            if memory.isEmpty {
-                Text(L.text("还没有。助理读了信息源后，会把你的身份、工作、偏好这类长期的事记在这里。")).foregroundStyle(.secondary)
-            }
-            ForEach(memory, id: \.self) { m in
-                let id = m["id"].str
-                VStack(alignment: .leading, spacing: 4) {
-                    HStack(alignment: .firstTextBaseline, spacing: 8) {
-                        if !m["topic"].str.isEmpty { Pill(m["topic"].str, .violet) }
-                        if editing == id {
-                            TextField(L.text("内容"), text: $text, axis: .vertical).textFieldStyle(.roundedBorder)
-                                .onSubmit { save(id) }
-                            Button(L.text("保存")) { save(id) }.buttonStyle(.primary)
-                            Button(L.text("取消")) { editing = nil }
-                        } else {
-                            Text(m["text"].str).fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
-                            Spacer()
-                            IconButton(symbol: "pencil", label: L.text("改这条"), size: 11, color: .secondary) { text = m["text"].str; editing = id }
-                            IconButton(symbol: "trash", label: L.text("删掉这条"), size: 11, color: .secondary) { Task { await store.dropAssistantMemory(id) } }
-                        }
-                    }
-                    Text(L.text("\(m["updated"].str) · 依据 \(m["basis"].int ?? 0) 条")).font(.caption).foregroundStyle(.secondary)
-                }
-                .padding(.horizontal, 8).padding(.vertical, 6)
-                if m != memory.last { Divider() }
-            }
+        PageHeader(title: L.text("设置"), subtitle: L.text("只有你自己定的：读哪些地方、用哪个模型。助理写的简报、关于我和它做过的事不在这里。"))
+        Picker(L.text("设置的页面"), selection: Binding(get: { store.assistantSettingsTab }, set: { store.assistantSettingsTab = $0 })) {
+            ForEach(AssistantSettingsTab.allCases) { t in Text(t.title).tag(t) }
         }
-        let changes = view["memoryLog"].array
-        if !changes.isEmpty {
-            SectionTitle(title: L.text("最近的改动"))
-            AssistantLog(store: store, entries: changes, empty: "")
-        }
-    }
-
-    private func save(_ id: String) {
-        Task { if await store.editAssistantMemory(id, text: text) { editing = nil } }
-    }
-}
-
-/// Log entries: what was done and when, with 撤销 where it can be undone.
-struct AssistantLog: View {
-    let store: AppStore
-    let entries: [JSON]
-    let empty: String
-
-    var body: some View {
-        Card(padding: entries.isEmpty ? 14 : 6) {
-            if entries.isEmpty { Text(empty).foregroundStyle(.secondary) }
-            ForEach(entries, id: \.self) { e in
-                HStack(alignment: .firstTextBaseline, spacing: 8) {
-                    Text(e["line"].str).strikethrough(e["undone"].truthy).foregroundStyle(e["undone"].truthy ? .secondary : .primary)
-                        .fixedSize(horizontal: false, vertical: true)
-                    Spacer(minLength: 8)
-                    Text(e["at"].str).font(.caption).foregroundStyle(.secondary)
-                    if e["undone"].truthy {
-                        Text(L.text("已撤销")).font(.caption).foregroundStyle(.secondary)
-                    } else if e["canUndo"].truthy {
-                        Button(L.text("撤销")) { Task { await store.undoAssistant(e["id"].str) } }.controlSize(.small)
-                    }
-                }
-                .padding(.horizontal, 8).padding(.vertical, 5)
-                if e != entries.last { Divider() }
-            }
+        .pickerStyle(.segmented).labelsHidden().fixedSize()
+        switch store.assistantSettingsTab {
+        case .sources: AssistantSources(store: store, view: view)
+        case .model: AssistantSettings(store: store, view: view)
         }
     }
 }

@@ -256,10 +256,22 @@ enum Snapshots {
         case "wake-all": for e in store.inbox.later { await store.inbox.wake(e.key, store: store) }
         case "ignore": await store.inbox.ignore(arg, store: store)
         case "close-window": NSApp.windows.first { $0.isVisible && $0.canBecomeMain }?.close()
-        // The assistant's page as the person uses it: a tab (`assistant-tab today|chat|sources|memory|log|settings`),
-        // approving some changes of a proposal (`assistant-approve <id> 0,2`), undoing a log entry
-        // (`assistant-undo <id>`), ticking a todo (`assistant-todo <id>`), changing a source (`assistant-source`).
-        case "assistant-tab": store.assistantTab = AssistantTab(rawValue: arg) ?? .today
+        // The assistant's page as the person uses it: a page (`assistant-page home|briefs|memory|log`,
+        // or `sources|model` of the settings), a brief (`assistant-brief <id>`, `latest`), a proposal
+        // opened for approval (`assistant-proposal <id>`), approving some of its changes
+        // (`assistant-approve <id> 0,2`), undoing a log entry (`assistant-undo <id>`), ticking a todo
+        // (`assistant-todo <id>`), changing a source (`assistant-source`), writing in the field
+        // (`assistant-draft <text>`).
+        case "assistant-page":
+            if let tab = AssistantSettingsTab(rawValue: arg) {
+                store.assistantSettingsTab = tab
+                store.assistantPage = .settings
+            } else {
+                store.assistantPage = AssistantPage(rawValue: arg) ?? .home
+            }
+        case "assistant-brief": await store.showAssistantBrief(arg == "latest" ? nil : arg)
+        case "assistant-proposal": store.assistantProposal = arg.isEmpty ? nil : arg
+        case "assistant-draft": store.assistantDraft = arg
         case "assistant-approve":
             let p = arg.split(separator: " ").map(String.init)
             await store.approveProposal(p.first ?? "", changes: (p.count > 1 ? p[1] : "").split(separator: ",").compactMap { Int($0) })
@@ -314,7 +326,9 @@ enum Snapshots {
                      "schedule": JSON(LoopText.schedule($0)), "asked": LoopText.asked($0).map(JSON.init) ?? .null]
                 }),
                 // The assistant's page as the app last read it, and the tab shown.
-                "assistant": store.assistant ?? .null, "assistantTab": JSON(store.assistantTab.rawValue),
+                "assistant": store.assistant ?? .null, "assistantPage": JSON(store.assistantPage.rawValue),
+                "assistantSettingsTab": JSON(store.assistantSettingsTab.rawValue), "assistantProposal": store.assistantProposal.map { JSON($0) } ?? .null,
+                "assistantDraft": JSON(store.assistantDraft),
                 "notificationApps": .object(store.notificationApps),
                 "sendKey": JSON(SendKeySetting.shared.value.rawValue),
                 // Settings › 通用 › 更新: whether updates install themselves.

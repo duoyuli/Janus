@@ -5,7 +5,7 @@ same lines on stdin and stdout, and does what the prompt says instead of asking 
 - Each prompt line `call <tool> <json args>` calls that tool and waits for Janus's answer.
 - A prompt line `fail <words>` ends with an error.
 - The brief's prompt (it names search_items and calls nothing) searches the newest items and
-  briefs the first.
+  briefs the first; when an item holds a promise (「答应」), it notes a todo.
 - The wake ends with `done`, its text the answers it got, one a line (or `收到` with none).
 
 The start line is written to `start.json` in the working directory, for tests to read.
@@ -37,6 +37,10 @@ if "search_items" in prompt and not any(line.strip().startswith("call ") for lin
     n += 1
     r = call(n, "search_items", {})
     first = r["text"].splitlines()[0] if r["text"] else ""
+    # A promise among the items becomes a todo, as a real brief would note it.
+    if "答应" in r["text"]:
+        n += 1
+        call(n, "add_todo", {"text": "回复答应过的事"})
     send({"type": "done", "text": "今日简报：" + first})
     sys.exit(0)
 for line in prompt.splitlines():

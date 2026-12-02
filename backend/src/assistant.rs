@@ -34,6 +34,7 @@ mod bplist;
 mod changes;
 mod notifications;
 mod prompts;
+mod review;
 pub mod sidecar;
 mod sources;
 mod tools;
@@ -139,6 +140,9 @@ pub struct AssistantState {
     /// The work the assistant's agent is at (`work::Job`), one at a time.
     pub(crate) busy: tokio::sync::Mutex<()>,
     pub(crate) doing: Mutex<Option<work::Job>>,
+    /// The message the wake under way will write (its brief, or its reply): what it logs carries
+    /// it as `by`, so the page can say what each brief and reply did.
+    pub(crate) wake: Mutex<Option<String>>,
     /// How installing the sidecar went (`sidecar`).
     pub(crate) install: Mutex<sidecar::Install>,
     /// The last thing that went wrong with the agent, until the next job goes well.

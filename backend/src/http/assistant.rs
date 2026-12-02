@@ -36,19 +36,22 @@ pub(super) fn routes() -> Router<Arc<App>> {
         .route("/api/assistant/proposals/{id}/approve", post(approve))
         .route("/api/assistant/proposals/{id}/dismiss", post(dismiss))
         .route("/api/assistant/log/{id}/undo", post(undo))
+        .route("/api/assistant/memory", post(add_memory))
         .route("/api/assistant/memory/{id}", put(edit_memory).delete(drop_memory))
         .route("/api/assistant/todos/{id}", put(edit_todo).delete(drop_todo))
         .route_layer(axum::middleware::from_fn(app_only))
 }
 
 #[derive(Deserialize)]
-pub(super) struct LangQuery {
+pub(super) struct ViewQuery {
     lang: Option<String>,
+    /// The brief the page shows; the latest when none.
+    brief: Option<String>,
 }
 
-async fn view(State(app): State<Arc<App>>, Query(q): Query<LangQuery>) -> ApiResult {
+async fn view(State(app): State<Arc<App>>, Query(q): Query<ViewQuery>) -> ApiResult {
     let lang = super::views::lang_of(&app, q.lang.as_deref())?;
-    reply(app.assistant_view(lang)?)
+    reply(app.assistant_view(lang, q.brief.as_deref())?)
 }
 
 async fn forget(State(app): State<Arc<App>>) -> ApiResult {
@@ -115,6 +118,10 @@ async fn dismiss(State(app): State<Arc<App>>, UrlPath(id): UrlPath<String>) -> A
 
 async fn undo(State(app): State<Arc<App>>, UrlPath(id): UrlPath<String>) -> ApiResult {
     reply(app.undo_assistant(&id)?)
+}
+
+async fn add_memory(State(app): State<Arc<App>>, Json(body): Json<Value>) -> ApiResult {
+    reply(app.add_assistant_memory(&body)?)
 }
 
 async fn edit_memory(State(app): State<Arc<App>>, UrlPath(id): UrlPath<String>, Json(body): Json<Value>) -> ApiResult {

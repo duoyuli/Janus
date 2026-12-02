@@ -37,7 +37,7 @@ pub fn brief_minute(at: &str) -> Option<i64> {
 }
 
 /// Midnight of today in the person's time zone, and the minute of the day now.
-fn today() -> (i64, i64) {
+pub(super) fn today() -> (i64, i64) {
     let now = jiff::Zoned::now();
     let start = now.start_of_day().map(|d| d.timestamp().as_millisecond()).unwrap_or(0);
     (start, i64::from(now.hour()) * 60 + i64::from(now.minute()))
@@ -48,9 +48,9 @@ fn now_text() -> String {
 }
 
 impl App {
-    /// Run one wake of the agent for `job`; its last words come back. One at a time: a second
-    /// waits for the first.
-    async fn wake(self: &Arc<Self>, job: Job, prompt: String, history: Vec<Value>) -> Result<String> {
+    /// Run one wake of the agent for `job`, which writes message `by` (none for a test); its last
+    /// words come back. One at a time: a second waits for the first.
+    async fn wake(self: &Arc<Self>, job: Job, by: Option<&str>, prompt: String, history: Vec<Value>) -> Result<String> {
         let settings = self.assistant_settings()?;
         if !self.assistant_ready(&settings) {
             bail!("助理还没有设置好：先选模型、填密钥，并同意读取信息");
@@ -58,6 +58,7 @@ impl App {
         let key = self.assistant_key()?;
         let _one = self.assistant.busy.lock().await;
         *self.assistant.doing.lock().unwrap() = Some(job);
+        *self.assistant.wake.lock().unwrap() = by.map(str::to_string);
         self.assistant_changed();
         let result = async {
             let app = self.clone();
@@ -80,6 +81,7 @@ impl App {
         }
         .await;
         *self.assistant.doing.lock().unwrap() = None;
+        *self.assistant.wake.lock().unwrap() = None;
         *self.assistant.failure.lock().unwrap() = result.as_ref().err().map(|e| format!("{e:#}"));
         self.assistant_changed();
         result
@@ -94,8 +96,9 @@ impl App {
             .to_zoned(jiff::tz::TimeZone::system())
             .strftime("%Y-%m-%d %H:%M")
             .to_string();
-        let text = self.wake(Job::Brief, prompts::brief(l, &since), vec![]).await?;
-        let m = Message { id: new_id("b"), kind: MessageKind::Brief, text, at: now_ms() };
+        let id = new_id("b");
+        let text = self.wake(Job::Brief, Some(&id), prompts::brief(l, &since), vec![]).await?;
+        let m = Message { id, kind: MessageKind::Brief, text, at: now_ms() };
         self.db.add_message(&m)?;
         self.assistant_changed();
         Ok(json!({ "id": m.id }))
@@ -122,8 +125,9 @@ impl App {
             .collect();
         self.db.add_message(&Message { id: new_id("u"), kind: MessageKind::User, text: text.clone(), at: now_ms() })?;
         self.assistant_changed();
-        let reply = self.wake(Job::Reply, text, history).await?;
-        let m = Message { id: new_id("a"), kind: MessageKind::Reply, text: reply, at: now_ms() };
+        let id = new_id("a");
+        let reply = self.wake(Job::Reply, Some(&id), text, history).await?;
+        let m = Message { id, kind: MessageKind::Reply, text: reply, at: now_ms() };
         self.db.add_message(&m)?;
         self.assistant_changed();
         Ok(json!({ "id": m.id }))
@@ -131,7 +135,7 @@ impl App {
 
     /// Try the model settings with one short answer.
     pub async fn test_assistant(self: &Arc<Self>) -> Result<Value> {
-        let text = self.wake(Job::Test, prompts::test(self.language()), vec![]).await?;
+        let text = self.wake(Job::Test, None, prompts::test(self.language()), vec![]).await?;
         Ok(json!({ "reply": text }))
     }
 
@@ -294,6 +298,28 @@ impl App {
         })?;
         self.assistant_changed();
         Ok(json!({ "ok": true }))
+    }
+
+    /// The person writes an entry of their own (`topic`, `text`); logged like the others, so it
+    /// can be taken back.
+    pub fn add_assistant_memory(&self, body: &Value) -> Result<Value> {
+        let text = body["text"].as_str().map(str::trim).unwrap_or_default().to_string();
+        if text.is_empty() {
+            bail!("内容是空的");
+        }
+        let topic = body["topic"].as_str().map(str::trim).filter(|t| !t.is_empty()).unwrap_or("其他").to_string();
+        let now = now_ms();
+        let m = MemoryEntry { id: new_id("m"), topic, text, basis: vec![], created_at: now, updated_at: now };
+        self.db.put_assistant_memory(&m)?;
+        self.db.add_log(&LogEntry {
+            id: new_id("l"),
+            kind: LogKind::Memory,
+            data: json!({ "before": null, "after": tools::memory_json(&m), "byPerson": true }),
+            at: now,
+            undone_at: None,
+        })?;
+        self.assistant_changed();
+        Ok(json!({ "id": m.id }))
     }
 
     /// Tick off a todo (`done: true`) or bring it back; with no body, drop it.

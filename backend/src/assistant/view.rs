@@ -7,7 +7,7 @@
 use super::sidecar::Install;
 use super::work::Job;
 use super::{Source, SourceKind};
-use crate::db::{FolderOp, LogEntry, LogKind};
+use crate::db::{FolderOp, LogEntry, LogKind, MessageKind};
 use crate::lang::{Lang, tr};
 use crate::orchestrator::App;
 use crate::util::now_ms;
@@ -53,7 +53,8 @@ fn log_line(e: &LogEntry, l: Lang) -> (String, bool) {
             let by_person = d["byPerson"] == true;
             let (before, after) = (&d["before"], &d["after"]);
             let line = match (before.is_object(), after.is_object(), by_person) {
-                (false, true, _) => tr!(l, "记下：{}", "Kept: {}", s(&after["text"])),
+                (false, true, false) => tr!(l, "记下：{}", "Kept: {}", s(&after["text"])),
+                (false, true, true) => tr!(l, "你写了：{}", "You wrote: {}", s(&after["text"])),
                 (true, true, false) => {
                     tr!(l, "改写：{} → {}", "Rewrote: {} → {}", s(&before["text"]), s(&after["text"]))
                 }
@@ -151,9 +152,91 @@ fn levels(l: Lang) -> Value {
     ])
 }
 
+/// Counts in words, the ones above zero joined: 「记了 2 条待办、提了 1 个整理方案」.
+pub(super) fn joined(parts: Vec<(usize, String)>, l: Lang) -> Option<String> {
+    let parts: Vec<String> = parts.into_iter().filter(|(n, _)| *n > 0).map(|(_, s)| s).collect();
+    (!parts.is_empty()).then(|| parts.join(&tr!(l, "、", ", ")))
+}
+
+/// What the assistant did today, in one line under 「今天替你」: how many todos it noted, how many things about the
+/// person it kept or changed, how many times it changed a folder as approved. None when nothing.
+fn did_line(log: &[LogEntry], midnight: i64, l: Lang) -> Option<String> {
+    let today = || log.iter().filter(|e| e.at >= midnight && e.undone_at.is_none());
+    let todos = today().filter(|e| e.kind == LogKind::Todo).count();
+    let memory = today().filter(|e| e.kind == LogKind::Memory && e.data["byPerson"] != true).count();
+    let applied = today().filter(|e| e.kind == LogKind::Applied).count();
+    joined(
+        vec![
+            (todos, tr!(l, "记了 {todos} 条待办", "noted {todos} todos")),
+            (memory, tr!(l, "更新了 {memory} 条关于你的记忆", "updated {memory} things about you")),
+            (applied, tr!(l, "按你的批准整理了 {applied} 次文件夹", "tidied folders {applied} times as you approved")),
+        ],
+        l,
+    )
+    .map(|s| match l {
+        Lang::Zh => s,
+        Lang::En => s[..1].to_uppercase() + &s[1..],
+    })
+}
+
+/// The line under the page's title: how many sources it watches and when it last looked.
+fn glance(enabled: usize, last: Option<i64>, now: i64, l: Lang) -> String {
+    match (enabled, last) {
+        (0, _) => tr!(l, "还没有在读的信息源", "No source is read yet"),
+        (n, Some(at)) => {
+            tr!(
+                l,
+                "看着 {n} 个信息源 · {}看过一遍",
+                "Watching {n} sources · looked {}",
+                crate::text::date_time(at, now, l)
+            )
+        }
+        (n, None) => tr!(l, "看着 {n} 个信息源", "Watching {n} sources"),
+    }
+}
+
+/// What a log entry is about, as the log page's column names it; none for a collection.
+fn kind_label(kind: LogKind, l: Lang) -> Option<String> {
+    Some(match kind {
+        LogKind::Memory => tr!(l, "关于我", "About me"),
+        LogKind::Todo => tr!(l, "待办", "Todo"),
+        LogKind::Proposed => tr!(l, "整理方案", "Proposal"),
+        LogKind::Applied => tr!(l, "整理文件夹", "Folder"),
+        LogKind::Collected => return None,
+    })
+}
+
+/// What one wake kept, as a reply shows it under its text: each memory and todo change, each
+/// proposal, to undo where it can be.
+fn kept(entries: &[&LogEntry], l: Lang) -> Vec<Value> {
+    entries
+        .iter()
+        .filter_map(|e| {
+            let label = kind_label(e.kind, l)?;
+            let d = &e.data;
+            let text = match e.kind {
+                LogKind::Memory => d["after"]["text"].as_str().map(str::to_string).unwrap_or_else(|| {
+                    tr!(l, "删掉「{}」", "Dropped \"{}\"", d["before"]["text"].as_str().unwrap_or_default())
+                }),
+                LogKind::Todo => d["text"].as_str().unwrap_or_default().to_string(),
+                _ => d["title"].as_str().unwrap_or_default().to_string(),
+            };
+            let (_, can_undo) = log_line(e, l);
+            Some(json!({
+                "id": e.id,
+                "label": label,
+                "text": text,
+                "canUndo": can_undo && e.undone_at.is_none(),
+                "undone": e.undone_at.is_some(),
+            }))
+        })
+        .collect()
+}
+
 impl App {
-    /// Everything the app's assistant page shows.
-    pub fn assistant_view(&self, l: Lang) -> Result<Value> {
+    /// Everything the app's assistant page shows; `brief` picks the brief it shows (the latest
+    /// when none or unknown).
+    pub fn assistant_view(&self, l: Lang, brief: Option<&str>) -> Result<Value> {
         let now = now_ms();
         let s = self.assistant_settings()?;
         let key_set = self.assistant_key_set();
@@ -226,36 +309,34 @@ impl App {
                 })
             })
             .collect();
-        let log: Vec<Value> = self
+        let (midnight, _) = super::work::today();
+        let entries = self.db.log(LOG_MAX)?;
+
+        // The conversation: the person's messages and the replies, each reply with what its wake
+        // kept. Briefs are not in it: they have their own place.
+        let since = now - MESSAGES_DAYS * DAY_MS;
+        let week = self.db.log_between(since, i64::MAX)?;
+        let messages: Vec<Value> = self
             .db
-            .log(LOG_MAX)?
+            .messages(since)?
             .iter()
-            .map(|e| {
-                let (line, can_undo) = log_line(e, l);
+            .filter(|m| m.kind != MessageKind::Brief)
+            .map(|m| {
+                let by: Vec<&LogEntry> = week.iter().filter(|e| e.data["by"] == m.id.as_str()).collect();
                 json!({
-                    "id": e.id,
-                    "kind": e.kind,
-                    "line": line,
-                    "at": crate::text::date_time(e.at, now, l),
-                    "today": now - e.at < DAY_MS,
-                    "canUndo": can_undo && e.undone_at.is_none(),
-                    "undone": e.undone_at.is_some(),
+                    "id": m.id,
+                    "kind": m.kind,
+                    "text": m.text,
+                    "at": crate::text::clock(m.at),
+                    "day": crate::text::day(m.at, now, l),
+                    "kept": kept(&by, l),
                 })
             })
             .collect();
-        let brief = self
-            .db
-            .latest_brief()?
-            .map(|b| json!({ "id": b.id, "text": b.text, "at": crate::text::date_time(b.at, now, l) }));
-        let messages: Vec<Value> = self
-            .db
-            .messages(now - MESSAGES_DAYS * DAY_MS)?
-            .iter()
-            .map(|m| json!({ "id": m.id, "kind": m.kind, "text": m.text, "at": crate::text::date_time(m.at, now, l) }))
-            .collect();
+
         let counts = self.db.item_counts()?;
         let collected = self.assistant.collected.lock().unwrap().clone();
-        let sources: Vec<Value> = sources
+        let source_rows: Vec<Value> = sources
             .iter()
             .map(|s| {
                 let count = counts.get(&s.id).copied().unwrap_or(0);
@@ -274,21 +355,16 @@ impl App {
                 })
             })
             .collect();
-        let memory: Vec<Value> = self
-            .db
-            .assistant_memory()?
+        let last_look = sources
             .iter()
-            .map(|m| {
-                json!({
-                    "id": m.id,
-                    "topic": m.topic,
-                    "text": m.text,
-                    "basis": m.basis.len(),
-                    "updated": crate::text::date_time(m.updated_at, now, l),
-                })
-            })
-            .collect();
-        let memory_log: Vec<&Value> = log.iter().filter(|e| e["kind"] == LogKind::Memory.as_str()).take(20).collect();
+            .filter(|s| s.enabled)
+            .filter_map(|s| collected.get(&s.id).filter(|c| c.error.is_none()).map(|c| c.at))
+            .max();
+        let briefs = self.db.briefs()?;
+        let no_brief = match s.brief_at.as_str() {
+            "" => tr!(l, "还没有简报", "No brief yet"),
+            at => tr!(l, "还没有简报，每天 {at} 写一份", "No brief yet; one is written daily at {at}"),
+        };
         Ok(json!({
             "setup": {
                 "step": step,
@@ -301,19 +377,144 @@ impl App {
             },
             "working": working,
             "failure": failure,
+            "glance": glance(sources.iter().filter(|s| s.enabled).count(), last_look, now, l),
             "today": {
-                "brief": brief,
                 "proposals": proposals,
                 "todos": todos,
-                "done": log.iter().filter(|e| e["today"] == true && e["kind"] != LogKind::Collected.as_str() && e["kind"] != LogKind::Proposed.as_str()).collect::<Vec<_>>(),
+                "did": did_line(&entries, midnight, l),
             },
+            "brief": self.brief_detail(&briefs, brief, &names, now, l)?,
+            "noBrief": no_brief,
+            "briefs": super::review::brief_list(&briefs, now, l),
             "messages": messages,
-            "sources": sources,
-            "memory": memory,
-            "memoryLog": memory_log,
-            "log": log,
+            "sources": source_rows,
+            "memory": self.memory_page(&entries, midnight, &names, now, l)?,
+            "log": self.log_page(&entries, &briefs, now, l)?,
             "levels": levels(l),
             "talkable": step.is_none() || step == Some("sources"),
         }))
+    }
+
+    /// 关于我: the entries by topic, each with where it came from, when, and whether it is new or
+    /// changed today (with what it was).
+    fn memory_page(
+        &self,
+        entries: &[LogEntry],
+        midnight: i64,
+        names: &std::collections::HashMap<&str, &str>,
+        now: i64,
+        l: Lang,
+    ) -> Result<Value> {
+        let memory = self.db.assistant_memory()?;
+        let mut topics: Vec<(String, Vec<Value>)> = vec![];
+        let (mut new, mut changed) = (0, 0);
+        for m in &memory {
+            let mut from: Vec<&str> = vec![];
+            for id in &m.basis {
+                if let Some(name) = self.db.item(id)?.and_then(|it| names.get(it.source.as_str()).copied())
+                    && !from.contains(&name)
+                {
+                    from.push(name);
+                }
+            }
+            let from = match (m.basis.is_empty(), from.is_empty()) {
+                (true, _) => tr!(l, "你说的", "You said"),
+                (false, true) => tr!(l, "依据的内容已经不在了", "What it rested on is gone"),
+                (false, false) => from.join(&tr!(l, "、", ", ")),
+            };
+            // What it was before today's first change, from the log.
+            let was = entries
+                .iter()
+                .rev()
+                .find(|e| {
+                    e.kind == LogKind::Memory
+                        && e.at >= midnight
+                        && e.data["after"]["id"] == m.id.as_str()
+                        && e.data["before"].is_object()
+                })
+                .and_then(|e| e.data["before"]["text"].as_str())
+                .filter(|t| *t != m.text);
+            let tag = if m.created_at >= midnight {
+                new += 1;
+                Some(tr!(l, "今天", "Today"))
+            } else if m.updated_at >= midnight {
+                changed += 1;
+                Some(tr!(l, "今天改过", "Changed today"))
+            } else {
+                None
+            };
+            let row = json!({
+                "id": m.id,
+                "topic": m.topic,
+                "text": m.text,
+                "from": from,
+                "at": crate::text::date_time(m.updated_at, now, l),
+                "tag": tag,
+                "was": was.map(|w| tr!(l, "原来是「{w}」", "Was \"{w}\"")),
+            });
+            match topics.iter_mut().find(|(t, _)| *t == m.topic) {
+                Some((_, rows)) => rows.push(row),
+                None => topics.push((m.topic.clone(), vec![row])),
+            }
+        }
+        let today = joined(
+            vec![
+                (new, tr!(l, "今天新记 {new} 条", "{new} new today")),
+                (changed, tr!(l, "今天改了 {changed} 条", "{changed} changed today")),
+            ],
+            l,
+        );
+        let line = match today {
+            Some(t) => tr!(l, "{} 条 · {t}", "{} entries · {t}", memory.len()),
+            None => tr!(l, "{} 条", "{} entries", memory.len()),
+        };
+        Ok(json!({
+            "line": line,
+            "topics": topics.into_iter().map(|(topic, entries)| json!({ "topic": topic, "entries": entries })).collect::<Vec<_>>(),
+        }))
+    }
+
+    /// 它做过的事: what it did, by day, newest first, with its briefs; each row with what can be
+    /// done about it (undo it, see the brief, see the proposal while it waits).
+    fn log_page(&self, entries: &[LogEntry], briefs: &[crate::db::Message], now: i64, l: Lang) -> Result<Value> {
+        let open: Vec<String> = self.db.open_proposals()?.into_iter().map(|p| p.id).collect();
+        let oldest = if entries.len() < LOG_MAX { i64::MIN } else { entries.last().map(|e| e.at).unwrap_or(i64::MIN) };
+        let mut rows: Vec<(i64, Value)> = entries
+            .iter()
+            .filter_map(|e| {
+                let kind = kind_label(e.kind, l)?;
+                let (line, can_undo) = log_line(e, l);
+                let proposal =
+                    e.data["proposal"].as_str().filter(|p| e.kind == LogKind::Proposed && open.iter().any(|o| o == p));
+                let (action, target) = match (can_undo && e.undone_at.is_none(), proposal) {
+                    (true, _) => (Some("undo"), Some(e.id.clone())),
+                    (false, Some(p)) => (Some("proposal"), Some(p.to_string())),
+                    _ => (None, None),
+                };
+                Some((
+                    e.at,
+                    json!({ "id": e.id, "at": crate::text::clock(e.at), "kind": kind, "line": line,
+                            "action": action, "target": target, "undone": e.undone_at.is_some() }),
+                ))
+            })
+            .collect();
+        for b in briefs.iter().filter(|b| b.at >= oldest) {
+            let line = tr!(l, "写了{}", "Wrote {}", super::review::title(b.at, now, l).to_lowercase());
+            rows.push((
+                b.at,
+                json!({ "id": b.id, "at": crate::text::clock(b.at), "kind": tr!(l, "简报", "Brief"), "line": line,
+                        "action": "brief", "target": b.id, "undone": false }),
+            ));
+        }
+        rows.sort_by_key(|r| std::cmp::Reverse(r.0));
+        let mut days: Vec<(String, Vec<Value>)> = vec![];
+        for (at, row) in rows {
+            let day = crate::text::day(at, now, l);
+            match days.last_mut() {
+                Some((d, rows)) if *d == day => rows.push(row),
+                _ => days.push((day, vec![row])),
+            }
+        }
+        Ok(json!(days.into_iter().map(|(day, rows)| json!({ "day": day, "rows": rows })).collect::<Vec<_>>()))
     }
 }

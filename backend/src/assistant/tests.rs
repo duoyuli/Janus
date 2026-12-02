@@ -52,7 +52,7 @@ async fn say(app: &Arc<App>, text: &str) -> String {
 #[test]
 fn setting_up_goes_model_then_consent_then_sources_and_the_key_stays_secret() {
     let (app, _d) = app("setup");
-    let step = |app: &App| app.assistant_view(Lang::Zh).unwrap()["setup"]["step"].clone();
+    let step = |app: &App| app.assistant_view(Lang::Zh, None).unwrap()["setup"]["step"].clone();
     assert_eq!(step(&app), "model");
     app.save_assistant_settings(&json!({ "model": "gpt-x", "key": "sk-very-secret-value" })).unwrap();
     assert_eq!(step(&app), "consent");
@@ -61,7 +61,7 @@ fn setting_up_goes_model_then_consent_then_sources_and_the_key_stays_secret() {
     folder(&app, &dir("setup-folder"), false);
     assert_eq!(step(&app), Value::Null);
 
-    let view = app.assistant_view(Lang::Zh).unwrap().to_string();
+    let view = app.assistant_view(Lang::Zh, None).unwrap().to_string();
     assert!(!view.contains("sk-very-secret-value"), "the view never carries the key");
     let row = app.db.get_config(crate::db::ConfigKind::Assistant, "assistant").unwrap().unwrap();
     assert!(!row.to_string().contains("sk-very-secret-value"), "nor does the database");
@@ -121,7 +121,7 @@ async fn a_folder_is_collected_file_by_file_and_follows_changes() {
 
     std::fs::remove_dir_all(&f).unwrap();
     app.collect_assistant().await.unwrap();
-    let view = app.assistant_view(Lang::Zh).unwrap();
+    let view = app.assistant_view(Lang::Zh, None).unwrap();
     assert!(view["sources"][0]["error"].as_str().unwrap().contains("不存在"), "{view}");
 }
 
@@ -240,7 +240,7 @@ async fn notifications_are_read_only_for_the_apps_picked() {
     assert!(v["path"].as_str().unwrap().ends_with("group.com.apple.usernoted/db2/db"), "{v}");
     // Nothing picked, nothing read, not even the database.
     app.collect_assistant().await.unwrap();
-    let view = app.assistant_view(Lang::Zh).unwrap();
+    let view = app.assistant_view(Lang::Zh, None).unwrap();
     assert_eq!(view["sources"][0]["line"], "还没选读哪些应用的通知", "{view}");
     // The database missing reads as the Mac refusing it without Full Disk Access.
     let err = format!("{:#}", app.notification_apps(&id).unwrap_err());
@@ -294,8 +294,8 @@ async fn a_message_wakes_the_agent_with_the_model_the_history_and_only_its_own_t
     let reply = say(&app, "call approve_proposal {\"id\":\"p1\"}").await;
     assert!(reply.contains("没有这个工具"), "{reply}");
     app.assistant_message(&json!({ "text": "fail 模型不可用" })).await.unwrap_err();
-    assert!(app.assistant_view(Lang::Zh).unwrap()["failure"].as_str().unwrap().contains("模型不可用"));
-    assert!(!app.assistant_view(Lang::Zh).unwrap().to_string().contains("sk-secret-key-123"));
+    assert!(app.assistant_view(Lang::Zh, None).unwrap()["failure"].as_str().unwrap().contains("模型不可用"));
+    assert!(!app.assistant_view(Lang::Zh, None).unwrap().to_string().contains("sk-secret-key-123"));
 }
 
 #[tokio::test]
@@ -321,22 +321,42 @@ async fn it_keeps_its_memory_by_itself_and_every_change_can_be_restored() {
     let id = app.db.assistant_memory().unwrap()[0].id.clone();
     app.edit_assistant_memory(&id, None).unwrap();
     assert!(app.db.assistant_memory().unwrap().is_empty());
-    let view = app.assistant_view(Lang::Zh).unwrap();
-    assert!(view["memoryLog"][0]["line"].as_str().unwrap().starts_with("你删了"), "{view}");
-    app.undo_assistant(view["memoryLog"][0]["id"].as_str().unwrap()).unwrap();
+    let view = app.assistant_view(Lang::Zh, None).unwrap();
+    let row = &view["log"][0]["rows"][0];
+    assert!(row["line"].as_str().unwrap().starts_with("你删了") && row["kind"] == "关于我", "{view}");
+    assert_eq!(row["action"], "undo");
+    app.undo_assistant(row["target"].as_str().unwrap()).unwrap();
     assert_eq!(app.db.assistant_memory().unwrap().len(), 1, "the person's own change can be restored too");
+
+    // 关于我: by topic, where each came from, and what changed today.
+    let page = &app.assistant_view(Lang::Zh, None).unwrap()["memory"];
+    let entry = &page["topics"][0]["entries"][0];
+    assert_eq!(page["topics"][0]["topic"], "工作");
+    assert_eq!(entry["from"], "你说的", "{page}");
+    assert_eq!(entry["tag"], "今天", "{page}");
+    assert!(page["line"].as_str().unwrap().contains("今天新记 1 条"), "{page}");
+
+    // The person writes one of their own.
+    app.add_assistant_memory(&json!({ "topic": "偏好", "text": "简报要短" })).unwrap();
+    assert!(app.add_assistant_memory(&json!({ "text": " " })).is_err());
+    let page = &app.assistant_view(Lang::Zh, None).unwrap()["memory"];
+    let mine = page["topics"].as_array().unwrap().iter().find(|t| t["topic"] == "偏好").unwrap();
+    assert_eq!(mine["entries"][0]["text"], "简报要短", "{page}");
 }
 
 #[tokio::test]
 async fn a_todo_is_done_then_reported_and_can_be_taken_back() {
     let (app, _d) = ready("todo");
     say(&app, r#"call add_todo {"text":"周五前回复王总的报价","due":"2026-12-05"}"#).await;
-    let view = app.assistant_view(Lang::Zh).unwrap();
+    let view = app.assistant_view(Lang::Zh, None).unwrap();
     assert_eq!(view["today"]["todos"][0]["text"], "周五前回复王总的报价");
-    let done = &view["today"]["done"][0];
-    assert!(done["line"].as_str().unwrap().contains("记了一条待办") && done["canUndo"] == true, "{view}");
-    app.undo_assistant(done["id"].as_str().unwrap()).unwrap();
-    assert!(app.assistant_view(Lang::Zh).unwrap()["today"]["todos"].as_array().unwrap().is_empty());
+    assert!(view["today"]["did"] == "记了 1 条待办", "{view}");
+    // The reply says what it kept, right under it.
+    let reply = view["messages"].as_array().unwrap().iter().find(|m| m["kind"] == "reply").unwrap();
+    let kept = &reply["kept"][0];
+    assert!(kept["label"] == "待办" && kept["text"] == "周五前回复王总的报价" && kept["canUndo"] == true, "{view}");
+    app.undo_assistant(kept["id"].as_str().unwrap()).unwrap();
+    assert!(app.assistant_view(Lang::Zh, None).unwrap()["today"]["todos"].as_array().unwrap().is_empty());
 }
 
 #[tokio::test]
@@ -358,7 +378,7 @@ async fn folder_changes_wait_for_approval_and_only_the_approved_ones_are_made() 
     app.update_assistant_source(&read_only, &json!({ "organize": true })).unwrap();
     say(&app, &propose(&read_only)).await;
 
-    let view = app.assistant_view(Lang::Zh).unwrap();
+    let view = app.assistant_view(Lang::Zh, None).unwrap();
     let card = &view["today"]["proposals"][0];
     let lines: Vec<&str> = card["changes"].as_array().unwrap().iter().map(|c| c["line"].as_str().unwrap()).collect();
     assert_eq!(lines, ["新建文件夹 发票/", "invoice-1.pdf → 发票/invoice-1.pdf", "invoice-2.pdf → 发票/invoice-2.pdf"]);
@@ -374,10 +394,15 @@ async fn folder_changes_wait_for_approval_and_only_the_approved_ones_are_made() 
     assert!(f.join("发票/invoice-1.pdf").exists() && f.join("invoice-2.pdf").exists(), "only the approved ones");
     assert!(app.approve_proposal(id, &json!({})).is_err(), "a proposal is approved once");
 
-    let view = app.assistant_view(Lang::Zh).unwrap();
-    let applied = view["today"]["done"].as_array().unwrap().iter().find(|e| e["kind"] == "applied").unwrap().clone();
-    assert!(applied["canUndo"] == true);
-    app.undo_assistant(applied["id"].as_str().unwrap()).unwrap();
+    let view = app.assistant_view(Lang::Zh, None).unwrap();
+    let rows = view["log"][0]["rows"].as_array().unwrap();
+    let applied = rows.iter().find(|e| e["kind"] == "整理文件夹").unwrap().clone();
+    assert!(applied["action"] == "undo", "{applied}");
+    assert!(
+        rows.iter().all(|e| e["kind"] != "整理方案" || e["action"].is_null()),
+        "a decided proposal has nothing to open"
+    );
+    app.undo_assistant(applied["target"].as_str().unwrap()).unwrap();
     assert!(
         f.join("invoice-1.pdf").exists() && !f.join("发票").exists(),
         "undone: moved back, the folder made is gone"
@@ -453,5 +478,44 @@ async fn forgetting_the_assistant_removes_everything_it_keeps() {
     assert!(app.db.list::<Source>().unwrap().is_empty());
     assert!(app.db.item_counts().unwrap().is_empty() && app.db.assistant_memory().unwrap().is_empty());
     assert!(app.db.messages(0).unwrap().is_empty() && app.db.log(10).unwrap().is_empty());
-    assert_eq!(app.assistant_view(Lang::Zh).unwrap()["setup"]["step"], "model");
+    assert_eq!(app.assistant_view(Lang::Zh, None).unwrap()["setup"]["step"], "model");
+}
+
+#[tokio::test]
+async fn every_brief_is_kept_with_what_it_did_and_what_happened_after() {
+    let (app, d) = ready("review");
+    let f = d.join("notes");
+    std::fs::create_dir_all(&f).unwrap();
+    std::fs::write(f.join("promise.md"), "答应小李周五前回复接口文档").unwrap();
+    folder(&app, &f, false);
+    app.assistant_brief().await.unwrap();
+    let first = app.db.latest_brief().unwrap().unwrap();
+
+    let view = app.assistant_view(Lang::Zh, None).unwrap();
+    let b = &view["brief"];
+    assert!(b["id"] == first.id.as_str() && b["title"] == "今天的简报" && b["latest"] == true, "{b}");
+    assert_eq!(b["result"], "这份简报记了 1 条待办", "{b}");
+    assert!(b["meta"].as_str().unwrap().contains("收进了 notes 1 条"), "{b}");
+    assert!(view["messages"].as_array().unwrap().iter().all(|m| m["kind"] != "brief"), "briefs have their own place");
+
+    // After it: the person adds something in the conversation and ticks the todo off.
+    say(&app, r#"call remember {"topic":"日程","text":"下周三到周五在上海出差"}"#).await;
+    let todo = app.db.todos(0).unwrap()[0].id.clone();
+    app.edit_assistant_todo(&todo, Some(&json!({ "done": true }))).unwrap();
+    let after = app.assistant_view(Lang::Zh, None).unwrap()["brief"]["after"].clone();
+    let after: Vec<&str> = after.as_array().unwrap().iter().map(|l| l.as_str().unwrap()).collect();
+    assert_eq!(after, ["待办：记了 1 条，完成 1 条、还开着 0 条", "你在对话里补充了 1 件事：下周三到周五在上海出差"]);
+
+    // A second brief: the list keeps both, and the first is still there to look back at.
+    std::thread::sleep(std::time::Duration::from_millis(5));
+    app.assistant_brief().await.unwrap();
+    let view = app.assistant_view(Lang::Zh, None).unwrap();
+    assert_eq!(view["briefs"].as_array().unwrap().len(), 2);
+    assert_eq!(view["brief"]["older"], first.id.as_str());
+    let back = app.assistant_view(Lang::Zh, Some(&first.id)).unwrap()["brief"].clone();
+    assert!(back["latest"] == false && back["newer"].is_string() && back["older"].is_null(), "{back}");
+    assert!(
+        view["log"][0]["rows"].as_array().unwrap().iter().any(|r| r["action"] == "brief"),
+        "the log names its briefs"
+    );
 }

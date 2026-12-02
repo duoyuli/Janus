@@ -148,7 +148,9 @@ fn item_line(it: &Item, sources: &[Source]) -> String {
     format!("[{}] {} · {} · {}\n  {}", it.id, when(it.at), source, it.title, snippet)
 }
 
-fn log(app: &App, kind: LogKind, data: Value) -> Result<()> {
+/// Log what a tool did, with the message of the wake that did it (`by`).
+fn log(app: &App, kind: LogKind, mut data: Value) -> Result<()> {
+    data["by"] = json!(*app.assistant.wake.lock().unwrap());
     app.db.add_log(&LogEntry { id: new_id("l"), kind, data, at: now_ms(), undone_at: None })
 }
 

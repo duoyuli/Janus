@@ -1,18 +1,32 @@
 import Foundation
 
-/// The parts of the assistant's page, as its tabs name them.
-enum AssistantTab: String, CaseIterable, Identifiable {
-    case today, chat, sources, memory, log, settings
+/// The assistant's pages: home (the conversation, and today's brief, approvals and todos beside
+/// it), the briefs to look back at, what it keeps about the person, what it did, and the settings
+/// the person made.
+enum AssistantPage: String, CaseIterable, Identifiable {
+    case home, briefs, memory, log, settings
     var id: String { rawValue }
 
     var title: String {
         switch self {
-        case .today: L.text("今天")
-        case .chat: L.text("对话")
-        case .sources: L.text("信息源")
+        case .home: L.text("助理")
+        case .briefs: L.text("简报")
         case .memory: L.text("关于我")
-        case .log: L.text("操作日志")
+        case .log: L.text("它做过的事")
         case .settings: L.text("设置")
+        }
+    }
+}
+
+/// The settings page's tabs: what the person set, nothing the assistant wrote.
+enum AssistantSettingsTab: String, CaseIterable, Identifiable {
+    case sources, model
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .sources: L.text("信息源")
+        case .model: L.text("模型与隐私")
         }
     }
 }
@@ -24,7 +38,8 @@ enum AssistantTab: String, CaseIterable, Identifiable {
 // @project-doc docs/interfaces/20261031-http_api.md#assistant
 extension AppStore {
     func loadAssistant() async {
-        if let r = try? await api.get("/api/assistant?lang=\(L.serverLanguage)"), assistant != r { assistant = r }
+        let brief = assistantBrief.map { "&brief=\(API.q($0))" } ?? ""
+        if let r = try? await api.get("/api/assistant?lang=\(L.serverLanguage)\(brief)"), assistant != r { assistant = r }
     }
 
     /// One request of the assistant's; a refusal shows as a toast. The view is read again at once,
@@ -107,7 +122,7 @@ extension AppStore {
     /// Approve the changes of a proposal at `changes` (their `index`).
     func approveProposal(_ id: String, changes: [Int]) async {
         guard let r = await assistantDo("POST", "/proposals/\(API.q(id))/approve", ["changes": JSON.array(changes.map { JSON($0) })], failed: L.text("没整理成")) else { return }
-        if let e = r["error"].string { show(L.text("做了 \(r["done"].int ?? 0) 项，后面的停下了：\(e)")) } else { show(L.text("整理好了：\(r["done"].int ?? 0) 项，可以在操作日志里撤销")) }
+        if let e = r["error"].string { show(L.text("做了 \(r["done"].int ?? 0) 项，后面的停下了：\(e)")) } else { show(L.text("整理好了：\(r["done"].int ?? 0) 项，可以在「它做过的事」里撤销")) }
     }
 
     func dismissProposal(_ id: String) async {
@@ -122,6 +137,16 @@ extension AppStore {
 
     func editAssistantMemory(_ id: String, text: String) async -> Bool {
         await assistantDo("PUT", "/memory/\(API.q(id))", ["text": JSON(text)], failed: L.text("没存上")) != nil
+    }
+
+    func addAssistantMemory(topic: String, text: String) async -> Bool {
+        await assistantDo("POST", "/memory", ["topic": JSON(topic), "text": JSON(text)], failed: L.text("没存上")) != nil
+    }
+
+    /// Show brief `id` (none: the latest), on the home page's card and the briefs page.
+    func showAssistantBrief(_ id: String?) async {
+        assistantBrief = id
+        await loadAssistant()
     }
 
     func dropAssistantMemory(_ id: String) async {
@@ -139,6 +164,7 @@ extension AppStore {
     func forgetAssistant() async {
         guard confirm(L.text("删除助理的全部数据？"), L.text("模型设置、密钥、信息源、收进来的内容、关于你的记忆、待办、对话和日志都删掉，删了就找不回来。原来的文件不受影响。"), ok: L.text("全部删除")) else { return }
         await assistantDo("DELETE", "", failed: L.text("没删掉"))
-        assistantTab = .today
+        assistantPage = .home
+        assistantBrief = nil
     }
 }

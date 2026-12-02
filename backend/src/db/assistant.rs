@@ -410,6 +410,17 @@ impl Db {
             .optional()?)
     }
 
+    /// Every brief, newest first: they are all kept, for looking back.
+    pub fn briefs(&self) -> Result<Vec<Message>> {
+        let conn = self.0.lock().unwrap();
+        let mut stmt =
+            conn.prepare("SELECT id, text, at FROM assistant_messages WHERE kind = 'brief' ORDER BY at DESC, id DESC")?;
+        let rows = stmt.query_map([], |r| {
+            Ok(Message { id: r.get(0)?, kind: MessageKind::Brief, text: r.get(1)?, at: r.get(2)? })
+        })?;
+        Ok(rows.collect::<rusqlite::Result<_>>()?)
+    }
+
     pub fn add_log(&self, e: &LogEntry) -> Result<()> {
         self.0.lock().unwrap().execute(
             "INSERT INTO assistant_log (id, kind, data, at, undone_at) VALUES (?1, ?2, ?3, ?4, ?5)",
@@ -437,6 +448,16 @@ impl Db {
             "SELECT id, kind, data, at, undone_at FROM assistant_log ORDER BY at DESC, id DESC LIMIT {limit}"
         ))?;
         let rows = stmt.query_map([], log_of)?;
+        Ok(rows.collect::<rusqlite::Result<_>>()?)
+    }
+
+    /// The log entries from `from` until before `to`, oldest first.
+    pub fn log_between(&self, from: i64, to: i64) -> Result<Vec<LogEntry>> {
+        let conn = self.0.lock().unwrap();
+        let mut stmt = conn.prepare(
+            "SELECT id, kind, data, at, undone_at FROM assistant_log WHERE at >= ?1 AND at < ?2 ORDER BY at, id",
+        )?;
+        let rows = stmt.query_map(params![from, to], log_of)?;
         Ok(rows.collect::<rusqlite::Result<_>>()?)
     }
 

@@ -64,7 +64,7 @@ def call(tool, args):
 
 @scenario("assistant")
 def assistant(ctx, c):
-    """个人助理：应用里先选模型、再同意读取，密钥不出现在任何返回里；加文件夹和 Agent 会话两个信息源并收集，会话只收用户说的话；助理经工具记下关于用户的一条记忆、一条待办和一个整理方案，应用的「今天」逐项列出会改什么和不会动的；在应用里只批准其中两项，文件夹里只做了这两项，再从操作日志撤销后原样移回；简报写进「今天」；应用显示的每一块都和服务端的视图一致"""
+    """个人助理：应用里先选模型、再同意读取，密钥不出现在任何返回里；加文件夹和 Agent 会话两个信息源并收集，会话只收用户说的话；助理经工具记下关于用户的一条记忆、一条待办和一个整理方案，回答下列出记下的，点开审批逐项列出会改什么和不会动的；在应用里只批准其中两项，文件夹里只做了这两项，再从「它做过的事」撤销后原样移回；简报放在右栏、留在简报页；应用显示的每一块都和服务端的视图一致"""
     stand_in_sidecar(ctx.home, ctx.python)
     app = ctx.app
     same = lambda what, pick: app.until(lambda s: s.get("assistant") is not None and pick(s["assistant"]) == pick(ctx.api("GET", "/api/assistant?lang=zh")), what, "open assistant")
@@ -114,7 +114,7 @@ def assistant(ctx, c):
         f.write(json.dumps({"type": "user", "cwd": "/work/api", "message": {"role": "user", "content": "工作账号：周三前把接口文档发给小李"}}, ensure_ascii=False) + "\n")
     sessions = next(s for s in ctx.api("GET", "/api/assistant?lang=zh")["sources"] if s["kind"] == "sessions")
     records = [{"of": r["of"], "path": r["path"]} for r in sessions["records"]] + [{"of": "claude", "path": profile}]
-    app.do("open assistant", "assistant-tab sources", f"assistant-source {sessions['id']} {json.dumps({'records': records}, ensure_ascii=False)}")
+    app.do("open assistant", "assistant-page sources", f"assistant-source {sessions['id']} {json.dumps({'records': records}, ensure_ascii=False)}")
     wait(lambda: len(next(s for s in ctx.api("GET", "/api/assistant?lang=zh")["sources"] if s["kind"] == "sessions")["records"]) == 2, "加上第二个 profile", 30)
     paths = [r["path"] for r in next(s for s in ctx.api("GET", "/api/assistant?lang=zh")["sources"] if s["kind"] == "sessions")["records"]]
     c(paths == [os.path.join(ctx.host_home, ".claude", "projects"), os.path.join(profile, "projects")],
@@ -130,7 +130,7 @@ def assistant(ctx, c):
     note = ctx.api("POST", "/api/assistant/sources", {"kind": "notifications"})
     served = ctx.api("GET", f"/api/assistant/sources/{note['id']}/apps")["apps"]
     st = app.until(lambda s: (s.get("notificationApps") or {}).get(note["id"], {}).get("apps") is not None,
-                   "系统通知的卡片读出有通知的应用", "open assistant", "assistant-tab sources")
+                   "系统通知的卡片读出有通知的应用", "open assistant", "assistant-page sources")
     c(st["notificationApps"][note["id"]]["apps"] == served == [{"app": "com.tencent.xinwechat", "count": 2}, {"app": "com.apple.mobilesms", "count": 1}],
       f"应用：系统通知的卡片直接列出有通知的应用和条数，和服务端一致：{served}")
     app.do("open assistant", f"assistant-source {note['id']} {json.dumps({'apps': ['com.tencent.xinwechat']})}")
@@ -143,7 +143,7 @@ def assistant(ctx, c):
     c(counts["notifications"] == 2 and counts["sessions"] == 2 and "王总" in reply and "验证码" not in reply.split("\n")[1] and "工作账号" in reply,
       f"只收了勾上的微信的通知，没勾的信息没收；第二个 profile 的会话也收进来了（{counts}）")
     same("应用的信息源和服务端一致", lambda a: [(s["id"], s["count"], s["line"], s["records"], s["apps"]) for s in a["sources"]])
-    app.do("open assistant", "assistant-tab sources", "shot assistant-sources")
+    app.do("open assistant", "assistant-page sources", "shot assistant-sources")
     c(drawn(app.picture("assistant-sources")), "应用：信息源页画出来了（assistant-sources.png）")
 
     ask(ctx,
@@ -154,34 +154,50 @@ def assistant(ctx, c):
                                                     {"op": "move", "from": "合同草稿.txt", "to": "文档/合同草稿.txt"}]}))
     view = ctx.api("GET", "/api/assistant?lang=zh")
     proposal = view["today"]["proposals"][0]
-    c(len(view["memory"]) == 1 and len(view["today"]["todos"]) == 1 and [x["line"] for x in proposal["changes"]] ==
+    entries = [e for t in view["memory"]["topics"] for e in t["entries"]]
+    c(len(entries) == 1 and entries[0]["from"] == "你说的" and len(view["today"]["todos"]) == 1 and [x["line"] for x in proposal["changes"]] ==
       ["新建文件夹 文档/", "季度报表.txt → 文档/季度报表.txt", "合同草稿.txt → 文档/合同草稿.txt"] and "不删除任何文件" in proposal["keeps"],
       "助理记下一条记忆、一条待办，提的整理方案逐项写明会改什么，并列出不会动的")
+    kept = [(k["label"], k["text"]) for k in view["messages"][-1]["kept"]]
+    c(kept == [("关于我", "周四要给客户演示网站首页"), ("待办", "周五前把第三季度营收报表发给王总"), ("整理方案", "把下载里的文档归档")],
+      f"回复下面列出这次记下的：{kept}")
     c(os.path.exists(os.path.join(folder, "季度报表.txt")) and not os.path.exists(os.path.join(folder, "文档")), "批准之前文件夹里什么都没改")
-    st = same("应用的「今天」和服务端一致", lambda a: (a["today"]["proposals"], a["today"]["todos"], a["memory"]))
+    st = same("应用的主页（对话、等你处理、待办、关于我）和服务端一致",
+              lambda a: (a["messages"], a["today"]["proposals"], a["today"]["todos"], a["memory"], a["glance"]))
     c(st["assistant"]["today"]["proposals"][0]["changes"] == proposal["changes"], "应用：审批卡逐项列出的改动和服务端一致")
-    app.do("open assistant", "assistant-tab today", "shot assistant-today")
-    c(drawn(app.picture("assistant-today")), "应用：「今天」的审批卡画出来了（assistant-today.png）")
+    app.do("open assistant", "assistant-page home", "shot assistant-home")
+    c(drawn(app.picture("assistant-home")), "应用：主页（对话和右栏）画出来了（assistant-home.png）")
+    st = app.until(lambda s: s.get("assistantProposal") == proposal["id"], "打开审批", "open assistant", f"assistant-proposal {proposal['id']}", "shot assistant-approve")
+    c(drawn(app.picture("assistant-approve")), "应用：点「看看再批」打开逐项审批（assistant-approve.png）")
+    app.do("assistant-proposal")
 
     app.do("open assistant", f"assistant-approve {proposal['id']} 0,1")
     wait(lambda: os.path.exists(os.path.join(folder, "文档", "季度报表.txt")), "批准的两项做完", 30)
     c(os.path.exists(os.path.join(folder, "合同草稿.txt")) and not os.path.exists(os.path.join(folder, "文档", "合同草稿.txt")),
       "应用里只批准了前两项：新建了「文档」、移了报表，没批准的合同草稿没动")
     view = ctx.api("GET", "/api/assistant?lang=zh")
-    applied = next(e for e in view["log"] if e["kind"] == "applied")
-    c(not view["today"]["proposals"] and applied["canUndo"], f"方案处理完离开「今天」，操作日志记下：{applied['line']}")
-    same("应用的操作日志和服务端一致", lambda a: [(e["id"], e["line"], e["canUndo"]) for e in a["log"]])
-    app.do("open assistant", "assistant-tab log", "shot assistant-log")
-    c(drawn(app.picture("assistant-log")), "应用：操作日志画出来了（assistant-log.png）")
+    applied = next(r for d in view["log"] for r in d["rows"] if r["kind"] == "整理文件夹")
+    c(not view["today"]["proposals"] and applied["action"] == "undo",
+      f"方案处理完离开「等你处理」，「它做过的事」记下：{applied['line']}")
+    c("按你的批准整理了 1 次文件夹" in (view["today"]["did"] or ""), f"右栏「今天替你」：{view['today']['did']}")
+    same("应用的「它做过的事」和服务端一致", lambda a: a["log"])
+    app.do("open assistant", "assistant-page log", "shot assistant-log")
+    c(drawn(app.picture("assistant-log")), "应用：「它做过的事」画出来了（assistant-log.png）")
 
-    app.do("open assistant", f"assistant-undo {applied['id']}")
+    app.do("open assistant", f"assistant-undo {applied['target']}")
     wait(lambda: os.path.exists(os.path.join(folder, "季度报表.txt")) and not os.path.exists(os.path.join(folder, "文档")), "撤销后移回", 30)
     c(True, "在应用里撤销：报表移回原处，新建的空文件夹删掉")
-    same("应用显示这一步已撤销", lambda a: [(e["id"], e["undone"]) for e in a["log"]])
+    same("应用显示这一步已撤销", lambda a: [(r["id"], r["undone"]) for d in a["log"] for r in d["rows"]])
 
     ctx.api("POST", "/api/assistant/brief", timeout=120)
     view = ctx.api("GET", "/api/assistant?lang=zh")
-    c((view["today"]["brief"] or {}).get("text", "").startswith("今日简报："), f"写了今天的简报：{(view['today']['brief'] or {}).get('text', '')[:60]}")
-    same("应用的简报和服务端一致", lambda a: a["today"]["brief"])
-    app.do("open assistant", "assistant-tab memory", "shot assistant-memory", "assistant-tab today", "shot assistant-brief")
-    c(drawn(app.picture("assistant-memory")) and drawn(app.picture("assistant-brief")), "应用：「关于我」和简报画出来了（assistant-memory.png、assistant-brief.png）")
+    brief = view["brief"] or {}
+    c(brief.get("text", "").startswith("今日简报：") and brief.get("title") == "今天的简报" and len(view["briefs"]) == 1,
+      f"写了今天的简报，在简报列表里：{brief.get('text', '')[:60]}")
+    c(all(m["kind"] != "brief" for m in view["messages"]), "简报不进对话，放在右栏")
+    c(any(r["action"] == "brief" and r["target"] == brief.get("id") for r in view["log"][0]["rows"]), "「它做过的事」里有写简报这一行，能点过去看")
+    same("应用的简报和服务端一致", lambda a: (a["brief"], a["briefs"]))
+    app.do("open assistant", "assistant-page memory", "shot assistant-memory", "assistant-page briefs", "shot assistant-briefs",
+           "assistant-page home", "shot assistant-brief")
+    c(drawn(app.picture("assistant-memory")) and drawn(app.picture("assistant-briefs")) and drawn(app.picture("assistant-brief")),
+      "应用：「关于我」、简报回顾和右栏的简报画出来了（assistant-memory.png、assistant-briefs.png、assistant-brief.png）")
