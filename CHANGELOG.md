@@ -4,6 +4,30 @@ Janus 的版本按日期命名，新版本写在最上面，每节列出这一�
 
 Janus versions are named by date, newest first. Each section lists the changes of that version: what people can see, and bug fixes, performance and stability improvements (internal ones included), in Chinese and then in English. Write the section for a version in `CHANGELOG.md` before releasing it: the `Release` workflow uses that section as the GitHub Release notes and fails when there is no `## <version>` section. A release candidate (RC) gets a section too, titled with its version (`## 2026.11.27-rc.1`); when its changes ship in a stable version, merge those RC sections into the stable one. See [CI and releases](docs/operations/20261101-ci_release.md#release) for the format and the release steps.
 
+## 2026.12.02.4-rc.3
+
+- 助理页改版：6 个页签合成一个主页。左边是完整的对话，用来补充信息、让它整理或者问它；右边从上往下是简报、等你处理、待办和今天替你做了什么。简报不再混在对话里，‹ › 可以翻前几天的。
+- 助理每次回复下面列出这次记下的东西（关于我、待办、整理方案），能撤销的当场撤销。整理类的回答末尾写一行「依据：」，说明来自哪些信息源。
+- 整理方案在右栏只占一行，点「看看再批」打开逐项审批，规则不变。
+- 新的「简报」页：每份简报都留着，按日期翻看。每份写读了哪些信息源的多少条、这份简报记了什么，以及「那天之后」：待办完成了几条、按批准整理过几次文件夹、你在对话里补充了什么；「就这份问它…」回到对话接着聊。
+- 「关于我」和「它做过的事」（原来的操作日志）从设置里拿出来，各成一页，入口在页头。关于我按主题分组，写明每条来自哪里、今天新记或改过的、改之前是什么，也可以自己写一条。设置只剩你自己定的：信息源（「现在看一遍」在这里）和模型与隐私。
+- 新增 Agent 类型 Pi：在「设置 › 数字员工 › 添加 Agent」选 Pi，可以复制本机 `~/.pi/agent` 的登录凭据、自定义模型和默认模型（不带扩展和 Skill），也可以把模型厂商的 API Key 写成环境变量。Pi 的数字员工做协作者、做对话，和 Codex、Claude Code 一样拿到看板、资源库的 Skill 和 MCP，以及数字员工的指令。（#13）
+- Pi 没有 `/goal`，不能担任负责人：数字员工编辑器里「可以担任负责人」关着并写明原因，已经开着的仍可以关掉；保存数字员工、工作区和创建任务时都会检查。以后只有提供 `/goal` 的 Agent 能带队。
+- Pi 没有权限模式，命令和改文件都不经确认；仓库里 `.pi` 的扩展、设置、MCP 和 Skill 不加载（`--no-approve`）。
+- Pi 的运行组件（`pi-acp` 0.0.35 和 Pi 1.7.0）由 Janus 锁定版本，第一次检查时从 npm 安装，不自动升级、不能切换，随 Janus 升级。
+- 内部：会话开场（看板、Skill、系统层）在启动 Pi 时经 Janus 自己的启动器和扩展交给它，不写配置文件；丢掉 `pi-acp` 的启动横幅；和某个选项取值相同的会话模式不再重复显示为权限；`GET /api/adapters` 多 `fixed`。助理视图改了形状（`brief`、`briefs`、`memory.topics`、按天的 `log`、回答的 `kept`），多了 `POST /api/assistant/memory`；助理唤醒写的日志带上 `by`。数据版本仍是 36。
+
+- The assistant's page is reworked: six tabs become one home page. On the left is the whole conversation, to add things, ask it to sort things out, or ask questions; on the right, from the top, are the brief, what waits for you, the todos and what it did for you today. Briefs are no longer mixed into the conversation, and ‹ › goes back through earlier ones.
+- Under each reply the assistant lists what it kept this time (About Me, todos, proposals), to undo right there. An answer that sorts things out ends with a "Based on:" line naming its sources.
+- A proposal takes one line on the right; Review opens the item-by-item approval, with the same rules.
+- New Briefs page: every brief is kept, by date. Each says how much it took in from which sources, what it noted, and After It: how many of its todos are done, the folder changes you approved, and what you added in the conversation. Ask About This… goes back to the conversation with it.
+- About Me and What It Did (the former Log) leave the settings for pages of their own, opened from the page's head. About Me groups entries by topic and says where each came from, which are new or changed today and what they were before, and takes one you write yourself. Settings keep only what you set: sources (with Look Now) and Model and Privacy.
+- New agent kind Pi: in Settings › Digital Employees › Add Agent pick Pi, then copy your local `~/.pi/agent` logins, custom models and default model (without extensions or skills), or set a model provider's API key as an environment variable. Pi employees collaborate and chat, with the board, the library's skills and MCP servers, and their instructions, like Codex and Claude Code. (#13)
+- Pi has no `/goal`, so it can't lead: the employee editor keeps Can Be Lead off and says why (one already on can still be turned off), and saving an employee or a workspace and starting a run check it. From now on only agents with `/goal` can lead.
+- Pi has no permission modes: it runs commands and changes files without asking. A repository's `.pi` extensions, settings, MCP servers and skills are not loaded (`--no-approve`).
+- Pi's runtime (`pi-acp` 0.0.35 and Pi 1.7.0) is fixed by Janus: installed from npm on the first check, never updated or switched by itself, and moved forward with Janus releases.
+- Internal: a session's opening (board, skills, system layer) reaches Pi when it starts, through Janus's own launcher and extension, with no config file written; `pi-acp`'s startup banner is dropped; session modes that repeat a config option's values are no longer shown again as permissions; `GET /api/adapters` gains `fixed`. The assistant's view changes shape (`brief`, `briefs`, `memory.topics`, `log` by day, a reply's `kept`), `POST /api/assistant/memory` is new, and the assistant's wakes log their `by`. Data version stays 36.
+
 ## 2026.12.02.4-rc.2
 
 - 助理的「Agent 会话」可以读多个账号或 profile 的会话：卡片上列出在读的每个目录，可以去掉，「添加目录」选 Claude Code 或 Codex 的另一个目录。选 profile 本身的目录（`CLAUDE_CONFIG_DIR`、`CODEX_HOME` 指向的）就行，会读其中的 `projects` 或 `sessions`；去掉的目录，收进来的内容一起删。新建时默认的两个目录只加存在的。
