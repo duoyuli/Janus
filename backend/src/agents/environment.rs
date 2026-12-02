@@ -148,6 +148,31 @@ mod tests {
     }
 
     #[test]
+    fn no_agent_can_be_pointed_at_a_config_folder_of_its_own_choosing() {
+        let dir = tempfile::tempdir().unwrap();
+        let app = crate::orchestrator::test_app(dir.path());
+        // Every agent's config folder variable, set on every kind of agent: none gets through.
+        let text: Vec<String> = Runtime::ALL.iter().map(|r| format!("{}=/outside", r.config_dir_var())).collect();
+        for kind in Runtime::ALL {
+            let id = format!("own-{}", kind.as_str());
+            // Each with the credential it asks for, as the e2e tests' agents have.
+            let key = match kind {
+                Runtime::Codex => "",
+                Runtime::Claude => "\nANTHROPIC_AUTH_TOKEN=test-token",
+                Runtime::Pi => "\nANTHROPIC_API_KEY=test-key",
+            };
+            let env_text = text.join("\n") + "\nOWN=mine" + key;
+            let body =
+                json!({ "id": id, "kind": kind.as_str(), "auth": "apikey", "apiKey": "sk-test", "envText": env_text });
+            app.save_connection(&body).unwrap();
+            let env = app.spec_for(&id).unwrap().env;
+            assert!(env.iter().any(|(k, v)| k == "OWN" && v == "mine"), "{kind:?}: its own variables still go");
+            let outside: Vec<&String> = env.iter().filter(|(_, v)| v == "/outside").map(|(k, _)| k).collect();
+            assert!(outside.is_empty(), "{kind:?} launched with {outside:?} pointing outside");
+        }
+    }
+
+    #[test]
     fn claude_gives_up_on_a_silent_model_request_after_two_minutes_unless_the_agent_says_otherwise() {
         let dir = tempfile::tempdir().unwrap();
         let app = crate::orchestrator::test_app(dir.path());

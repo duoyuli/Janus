@@ -113,12 +113,18 @@ pub fn check(kind: ConfigKind, data: &Value) -> Vec<String> {
             let extra = if kind == ConfigKind::Connection { connection_fields() } else { vec![] };
             let extra: Vec<&str> = extra.iter().map(String::as_str).collect();
             let mut problems = fields(data, shape.required, &[shape.optional, &extra].concat());
+            // A private variable is kept as its name with a null value, by the runtimes whose
+            // environment holds secrets (`Runtime::env_holds_secrets`: Claude Code and Pi).
+            let private_ok = data["base"]
+                .as_str()
+                .and_then(|b| crate::agents::Runtime::of(b).ok())
+                .is_some_and(crate::agents::Runtime::env_holds_secrets);
             if kind == ConfigKind::Connection
                 && !data["env"]
                     .as_object()
-                    .is_some_and(|env| env.values().all(|v| v.is_string() || (data["kind"] == "claude" && v.is_null())))
+                    .is_some_and(|env| env.values().all(|v| v.is_string() || (private_ok && v.is_null())))
             {
-                problems.push("env 的值必须是字符串，Claude 的私有变量用 null 记录变量名".into());
+                problems.push("env 的值必须是字符串，Claude Code 和 Pi 的私有变量用 null 记录变量名".into());
             }
             if kind == ConfigKind::Workspace {
                 for m in data["members"].as_array().into_iter().flatten() {

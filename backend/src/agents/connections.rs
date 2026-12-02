@@ -344,18 +344,11 @@ pub(crate) fn sandbox_vars(sandbox: &crate::layout::Sandbox) -> Result<Vec<(Stri
 pub(super) const HOST_ENV: &[&str] =
     &["PATH", "LANG", "LC_ALL", "LC_CTYPE", "LC_MESSAGES", "TERM", "USER", "LOGNAME", "SHELL", "TZ", "SSH_AUTH_SOCK"];
 
-/// Variables that only Janus may set; an agent's own environment settings cannot override them.
+/// Variables that only Janus may set; an agent's own environment settings cannot override them:
+/// the sandbox's folders, and every agent's config folder (`Runtime::config_dir_var`), so none can
+/// be pointed back at the person's own.
 pub(crate) fn is_sandbox_var(k: &str) -> bool {
-    matches!(
-        k,
-        "HOME"
-            | "XDG_CONFIG_HOME"
-            | "XDG_DATA_HOME"
-            | "XDG_STATE_HOME"
-            | "XDG_CACHE_HOME"
-            | "TMPDIR"
-            | "PATH"
-            | "CODEX_HOME"
-            | "CLAUDE_CONFIG_DIR"
-    ) || k.starts_with("JANUS_")
+    matches!(k, "HOME" | "XDG_CONFIG_HOME" | "XDG_DATA_HOME" | "XDG_STATE_HOME" | "XDG_CACHE_HOME" | "TMPDIR" | "PATH")
+        || Runtime::ALL.iter().any(|r| r.config_dir_var() == k)
+        || k.starts_with("JANUS_")
 }
