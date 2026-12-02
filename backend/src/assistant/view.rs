@@ -351,6 +351,8 @@ impl App {
                 "step": step,
                 "api": s.api,
                 "baseUrl": s.base_url,
+                // The time the daily brief takes when it is turned back on.
+                "briefDefault": super::Settings::default().brief_at,
                 "model": s.model,
                 "keySet": key_set,
                 "consented": s.consented_at.map(|t| crate::text::date_time(t, now, l)),

@@ -4,39 +4,50 @@ import SwiftUI
 // person (关于我), and what it did. Each is the server's view; the page only lays it out.
 // @project-doc docs/architecture/20261031-frontend.md#assistant
 
-/// When the daily brief is written, set where the briefs are read: a button saying the time that
-/// opens a field to change it, or to stop writing one.
+/// Whether a brief is written every day, and at what time: a switch, and while it is on the
+/// system's time picker beside it, in Janus's time zone. A change is saved once the person stops
+/// changing it.
 struct AssistantBriefTime: View {
     let store: AppStore
     /// `HH:MM`, or empty for none.
     let at: String
-    @Local private var open = false
-    @Local private var draft = ""
+    /// The time it takes when switched back on (the server's default).
+    let fallback: String
+    @Local private var time = Date()
+    @Local private var saving: Task<Void, Never>?
 
     var body: some View {
-        Button(at.isEmpty ? L.text("不写每日简报") : L.text("每天 \(at) 写")) {
-            draft = at.isEmpty ? "08:30" : at
-            open = true
-        }
-        .help(L.text("改每天写简报的时间"))
-        .popover(isPresented: $open, arrowEdge: .bottom) {
-            VStack(alignment: .leading, spacing: 10) {
-                Text(L.text("每天几点写简报")).font(.headline)
-                TextField("08:30", text: $draft).textFieldStyle(.roundedBorder).frame(width: 120)
-                    .onSubmit { save(draft) }
-                HStack {
-                    if !at.isEmpty { Button(L.text("不写了")) { save("") } }
-                    Spacer()
-                    Button(L.text("保存")) { save(draft) }.buttonStyle(.primary)
-                        .disabled(draft.trimmingCharacters(in: .whitespaces).isEmpty)
-                }
+        HStack(spacing: 8) {
+            Toggle(L.text("每日简报"), isOn: Binding(get: { !at.isEmpty }, set: { on in save(on ? fallback : "") }))
+                .toggleStyle(.switch).controlSize(.small)
+            if !at.isEmpty {
+                DatePicker(L.text("每天几点写简报"), selection: $time, displayedComponents: .hourAndMinute)
+                    .labelsHidden().datePickerStyle(.stepperField)
+                    .onChange(of: time) {
+                        let hm = Calendar.current.dateComponents([.hour, .minute], from: time)
+                        let text = String(format: "%02d:%02d", hm.hour ?? 0, hm.minute ?? 0)
+                        if text != at { save(text, after: 0.8) }
+                    }
             }
-            .padding(16).frame(width: 240)
         }
+        .help(L.text("每天按 Janus 的时区在这个时间写一份简报；关掉就不写"))
+        .onAppear(perform: reset)
+        .onChange(of: at) { reset() }
     }
 
-    private func save(_ value: String) {
-        Task { if await store.setAssistantBriefTime(value) { open = false } }
+    /// The picker shows the saved time, today.
+    private func reset() {
+        let parts = at.split(separator: ":").compactMap { Int($0) }
+        guard parts.count == 2 else { return }
+        time = Calendar.current.date(bySettingHour: parts[0], minute: parts[1], second: 0, of: Date()) ?? time
+    }
+
+    private func save(_ value: String, after seconds: Double = 0) {
+        saving?.cancel()
+        saving = Task {
+            if seconds > 0 { try? await Task.sleep(nanoseconds: UInt64(seconds * 1_000_000_000)) }
+            if !Task.isCancelled { await store.setAssistantBriefTime(value) }
+        }
     }
 }
 
@@ -50,7 +61,7 @@ struct AssistantBriefs: View {
         let briefs = view["briefs"].array
         let b = view["brief"]
         PageHeader(title: L.text("简报"), subtitle: L.text("每一份都留着")) {
-            AssistantBriefTime(store: store, at: view["setup"]["briefAt"].str)
+            AssistantBriefTime(store: store, at: view["setup"]["briefAt"].str, fallback: view["setup"]["briefDefault"].str)
             Button(L.text("现在写一份")) { Task { await store.showAssistantBrief(nil); await store.assistantBrief() } }
                 .disabled(view["working"].string != nil || view["sources"].array.isEmpty)
                 .help(L.text("先收一遍新内容，再写一份新的简报"))

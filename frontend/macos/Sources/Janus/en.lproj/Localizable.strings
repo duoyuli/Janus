@@ -1693,11 +1693,7 @@
 "侧栏和页面上都用这个名字，它自己也这么称呼自己；留空用默认的" = "Shown in the sidebar and on its pages, and what it calls itself. Leave empty for the default";
 "设置的页面" = "Settings page";
 "每一份都留着" = "Every one is kept";
-"每天 %@ 写" = "Daily at %@";
-"不写每日简报" = "No daily brief";
-"改每天写简报的时间" = "Change when the daily brief is written";
 "每天几点写简报" = "Write the brief daily at";
-"不写了" = "Turn off";
 "那天之后" = "After It";
 "之后还没有别的动静。" = "Nothing else has happened since.";
 "就这份问它…" = "Ask About This…";
@@ -1718,3 +1714,5 @@
 "没连上：%@" = "Couldn't reach it: %@";
 "正在试连… %@ 秒" = "Trying… %@ s";
 "让模型回一句话，看设置对不对、有多快" = "Have the model answer one line, to check the settings and how fast it is";
+"每日简报" = "Daily brief";
+"每天按 Janus 的时区在这个时间写一份简报；关掉就不写" = "A brief is written every day at this time, in Janus's time zone; turned off, none is written";
