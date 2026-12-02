@@ -30,16 +30,7 @@ def restart(ctx, c):
         paused.act("pause")
         paused.wait_event("run.paused")
         h = ctx.team("restart-chat", members=("m1",))
-        chat = ctx.api("POST", "/api/chats", {"role": h.member("m1")})["id"]
-        ctx.api("POST", f"/api/runs/{chat}/actions", {"type": "message", "agent": "lead", "text": "重启前说的话"})
-
-        def chat_events():
-            return ctx.api("GET", f"/api/runs/{chat}")["events"]
-
-        def chat_replied(text):
-            return [e for e in chat_events() if e["type"] == "agent.message" and f"回复：{text}" in e["text"]]
-
-        wait(lambda: chat_replied("重启前说的话"), "对话在重启前回复了一条", 60)
+        chat = ctx.chat(h.member("m1"), "重启前说的话")
 
         ctx.server.stop()
         meta = ctx.server.start()
@@ -139,11 +130,11 @@ def restart(ctx, c):
           "恢复的负责人会话没有再注入任何系统层内容（没有交付摘要、之前的对话和第二份指令）")
 
         # A chat opened before the restart: the next message loads its session, which hears nothing again.
-        before = max(e["seq"] for e in chat_events())
+        before = max(e["seq"] for e in ctx.api("GET", f"/api/runs/{chat}")["events"])
         ctx.api("POST", f"/api/runs/{chat}/actions", {"type": "message", "agent": "lead", "text": "重启后还在吗"})
-        wait(lambda: chat_replied("重启后还在吗"), "重新打开的对话回复", 60)
+        wait(lambda: ctx.replied(chat, "重启后还在吗"), "重新打开的对话回复", 60)
         kept_layer(c, h.fake.calls(), "重启前的对话")
-        c(not [e for e in chat_events() if e["seq"] > before and e["type"] == "session.prompt" and e["data"].get("via")],
+        c(not [e for e in ctx.api("GET", f"/api/runs/{chat}")["events"] if e["seq"] > before and e["type"] == "session.prompt" and e["data"].get("via")],
           "恢复的对话没有注入之前的对话，也没有第二份数字员工的指令")
         ctx.ui(c, chat, lambda r, s: r.get("chat") and r["status"] == "running", "重启后重新打开的对话", pages=("density detail",))
         ctx.ui(c, run.id, lambda r, s: r["status"] == "delivered" and all(x["status"] == "succeeded" for x in r["tasks"]),

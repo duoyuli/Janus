@@ -36,9 +36,7 @@ def chats(ctx, c):
     ctx.api("POST", f"/api/runs/{chat}/actions", {"type": "message", "agent": "lead", "text": "你好"})
 
     def replied(text):
-        evs = ctx.api("GET", f"/api/runs/{chat}")["events"]
-        # The event's own text is a summary of a long message; the whole of it is in data.text.
-        return [e for e in evs if e["type"] == "agent.message" and f"回复：{text}" in e["data"].get("text", e["text"])]
+        return ctx.replied(chat, text)
 
     wait(lambda: replied("你好"), "数字员工回复第一条消息", 60)
     detail = ctx.api("GET", f"/api/runs/{chat}")
@@ -193,7 +191,7 @@ def long_chats(ctx, c):
         return ctx.api("GET", f"/api/runs/{chat}")["events"]
 
     def replied(text):
-        return [e for e in events() if e["type"] == "agent.message" and f"回复：{text}" in e["data"].get("text", e["text"])]
+        return ctx.replied(chat, text)
 
     wait(lambda: [e for e in events() if e["type"] == "agent.status" and e["data"].get("turn") == "idle"], "会话打开后等用户先说", 60)
     # A conversation much longer than one batch of rows, its replies many lines each: long enough

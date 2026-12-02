@@ -84,6 +84,19 @@ class Ctx(lib.Ctx):
         c.app = app
         return c
 
+    def replied(self, run_id, text):
+        """The stand-in agent's replies to `text` in run `run_id` (it answers 「回复：<text>」). An
+        event's own text is a summary of a long message; the whole of it is in `data.text`."""
+        evs = self.api("GET", f"/api/runs/{run_id}")["events"]
+        return [e for e in evs if e["type"] == "agent.message" and f"回复：{text}" in e["data"].get("text", e["text"])]
+
+    def chat(self, role, text):
+        """A new conversation with `role`, `text` said in it and answered; its run id."""
+        run_id = self.api("POST", "/api/chats", {"role": role})["id"]
+        self.api("POST", f"/api/runs/{run_id}/actions", {"type": "message", "agent": "lead", "text": text})
+        lib.wait(lambda: self.replied(run_id, text), f"对话回复「{text}」", 60)
+        return run_id
+
     def ui(self, c, run_id, pred, what, pages=(), timeout=60, on=()):
         """The app shows run `run_id` as `pred` expects, checked after the commands `on` (the
         page where the person sees it: the view is read for the session on screen); pictures each

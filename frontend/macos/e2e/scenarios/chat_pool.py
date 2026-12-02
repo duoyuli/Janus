@@ -16,23 +16,14 @@ def chat_pool(ctx, c):
         def run(r):
             return ctx.api("GET", f"/api/runs/{r}")
 
-        def replied(r, text):
-            return [e for e in run(r)["events"] if e["type"] == "agent.message" and f"回复：{text}" in e["data"].get("text", e["text"])]
-
         def parked(r):
             return [e["data"]["reason"] for e in run(r)["events"] if e["type"] == "session.parked"]
-
-        def chat(text):
-            r = ctx.api("POST", "/api/chats", {"role": role})["id"]
-            ctx.api("POST", f"/api/runs/{r}/actions", {"type": "message", "agent": "lead", "text": text})
-            wait(lambda: replied(r, text), f"对话回复「{text}」", 60)
-            return r
 
         def lead(r):
             return ctx.api("GET", f"/api/runs/{r}/view?session=agent:lead")["sessions"]["agent:lead"]
 
-        first = chat("一")
-        second = chat("二")
+        first = ctx.chat(role, "一")
+        second = ctx.chat(role, "二")
         wait(lambda: run(first)["run"]["status"] == "interrupted", "超过上限时第一个对话关掉 Agent 进程", 30)
         c(parked(first) == ["chats"] and parked(second) == [], f"只关掉最久没用的那一个（{parked(first)} / {parked(second)}）")
         closed = lead(first)
