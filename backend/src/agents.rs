@@ -197,14 +197,6 @@ pub(crate) fn str_of<'a>(v: &'a Value, key: &str) -> &'a str {
     v[key].as_str().map(str::trim).unwrap_or("")
 }
 
-pub(crate) fn write_private(path: &Path, bytes: &[u8]) -> Result<()> {
-    use std::io::Write;
-    use std::os::unix::fs::OpenOptionsExt;
-    let mut f = std::fs::OpenOptions::new().create(true).write(true).truncate(true).mode(0o600).open(path)?;
-    f.write_all(bytes)?;
-    Ok(())
-}
-
 /// A connection with every field a saved one has, plus `extra`, for tests that write one directly.
 #[cfg(test)]
 pub(crate) fn test_connection(id: &str, kind: &str, base: &str, extra: Value) -> Value {

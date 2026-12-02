@@ -219,12 +219,7 @@ impl App {
     }
 
     fn write_device(&self, d: &DeviceFile) -> Result<()> {
-        let dir = self.cfg.layout.devices();
-        std::fs::create_dir_all(&dir)?;
-        use std::os::unix::fs::PermissionsExt;
-        std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o700))?;
-        // The temporary file `write_whole` writes through is owner-only, and so is the file.
-        crate::util::write_whole(&self.cfg.layout.device(&d.device.id), serde_json::to_string_pretty(d)?.as_bytes())
+        crate::util::write_private(&self.cfg.layout.device(&d.device.id), serde_json::to_string_pretty(d)?.as_bytes())
     }
 
     /// A new pairing code, good once for `CODE_TTL_MS`, and the addresses a device can open it at:

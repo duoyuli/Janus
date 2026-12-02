@@ -3,8 +3,7 @@
 
 use super::*;
 use serde_json::Map;
-use std::io::{ErrorKind, Write};
-use std::os::unix::fs::DirBuilderExt;
+use std::io::ErrorKind;
 
 /// An agent's secrets file (`Layout::agent_secrets`); none yet reads as empty.
 pub(crate) fn read_secrets(file: &Path) -> Result<Value> {
@@ -15,16 +14,10 @@ pub(crate) fn read_secrets(file: &Path) -> Result<Value> {
     }
 }
 
+/// Save a secrets file (an agent's, the assistant's key) as JSON, owner-only and whole, so a failed
+/// write never truncates the previous credentials.
 pub(crate) fn write_secrets(file: &Path, secrets: &Value) -> Result<()> {
-    // Rename a complete 0600 file in an owner-only folder. A failed write must never truncate
-    // the previous credentials.
-    let dir = file.parent().context("凭据文件没有所在目录")?;
-    std::fs::DirBuilder::new().recursive(true).mode(0o700).create(dir)?;
-    let mut tmp = tempfile::NamedTempFile::new_in(dir)?;
-    serde_json::to_writer_pretty(&mut tmp, secrets)?;
-    tmp.flush()?;
-    tmp.persist(file)?;
-    Ok(())
+    crate::util::write_private(file, &serde_json::to_vec_pretty(secrets)?)
 }
 
 /// Keep the API key in its original private slot, including after restoring an older database

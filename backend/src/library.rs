@@ -22,7 +22,7 @@ pub use mcp::{McpServer, McpValues};
 pub use skill_router::skills_read;
 pub use sources::{CHECK_EVERY, Source};
 
-use crate::agents::{str_of, write_private};
+use crate::agents::str_of;
 use crate::db::ConfigKind;
 use crate::orchestrator::App;
 use crate::util::new_id;
@@ -223,11 +223,7 @@ impl App {
             let _ = std::fs::remove_file(&path);
             return Ok(());
         }
-        let dir = path.parent().unwrap();
-        std::fs::create_dir_all(dir)?;
-        use std::os::unix::fs::PermissionsExt;
-        std::fs::set_permissions(dir, std::fs::Permissions::from_mode(0o700))?;
-        write_private(&path, serde_json::to_string_pretty(values)?.as_bytes())
+        crate::util::write_private(&path, serde_json::to_string_pretty(values)?.as_bytes())
     }
 
     fn check_free_name(&self, kind: ItemKind, name: &str, except: Option<&str>) -> Result<()> {

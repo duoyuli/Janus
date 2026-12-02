@@ -36,7 +36,8 @@ pub fn new_id(prefix: &str) -> String {
 }
 
 /// Write `file` whole: into a hidden temporary file beside it, then renamed over it, so whoever
-/// reads it meanwhile sees the old content or the new, never half of it.
+/// reads it meanwhile sees the old content or the new, never half of it, and a failed write leaves
+/// the old one. The temporary file is owner-only (0600), and so is the file.
 pub fn write_whole(file: &Path, bytes: &[u8]) -> Result<()> {
     use std::io::Write;
     let dir = file.parent().with_context(|| format!("{} 没有所在目录", file.display()))?;
@@ -45,6 +46,17 @@ pub fn write_whole(file: &Path, bytes: &[u8]) -> Result<()> {
     tmp.write_all(bytes)?;
     tmp.persist(file)?;
     Ok(())
+}
+
+/// Write a file of credentials whole (`write_whole`, 0600) in a folder only the owner can enter
+/// (0700, made so if it already was there): every secrets file Janus keeps.
+// @project-doc docs/operations/20261031-security.md#secrets
+pub fn write_private(file: &Path, bytes: &[u8]) -> Result<()> {
+    use std::os::unix::fs::PermissionsExt;
+    let dir = file.parent().with_context(|| format!("{} 没有所在目录", file.display()))?;
+    std::fs::create_dir_all(dir)?;
+    std::fs::set_permissions(dir, std::fs::Permissions::from_mode(0o700))?;
+    write_whole(file, bytes)
 }
 
 /// `n` in base 36, lowercase: run ids are `r` plus the time in it.
@@ -83,6 +95,25 @@ pub fn file_tail(path: &Path, lines: usize) -> String {
 
 #[cfg(test)]
 mod tests {
+    use std::os::unix::fs::PermissionsExt;
+
+    /// A file written whole is owner-only, even over one that was not; a private one's folder too.
+    #[test]
+    fn written_files_are_the_owners_only() {
+        let d = tempfile::tempdir().unwrap();
+        let mode = |p: &std::path::Path| std::fs::metadata(p).unwrap().permissions().mode() & 0o777;
+        let f = d.path().join("open.json");
+        std::fs::write(&f, "old").unwrap();
+        std::fs::set_permissions(&f, std::fs::Permissions::from_mode(0o644)).unwrap();
+        super::write_whole(&f, b"new").unwrap();
+        assert_eq!((std::fs::read_to_string(&f).unwrap().as_str(), mode(&f)), ("new", 0o600));
+        let dir = d.path().join("secrets");
+        std::fs::create_dir(&dir).unwrap();
+        std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o755)).unwrap();
+        super::write_private(&dir.join("k.json"), b"{}").unwrap();
+        assert_eq!((mode(&dir), mode(&dir.join("k.json"))), (0o700, 0o600));
+    }
+
     /// Ids made in the same millisecond still differ.
     #[test]
     fn ids_made_together_differ() {

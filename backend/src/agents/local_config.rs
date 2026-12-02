@@ -50,7 +50,7 @@ pub(super) fn sanitize_codex(text: &str, home: &Path) -> Result<String> {
         if path.starts_with(home) {
         } else if path.is_file() {
             let local = home.join("model-catalog.json");
-            write_private(&local, &std::fs::read(&path)?)?;
+            crate::util::write_whole(&local, &std::fs::read(&path)?)?;
             t.insert("model_catalog_json".into(), toml::Value::String(local.to_string_lossy().to_string()));
         } else {
             t.remove("model_catalog_json");
@@ -77,7 +77,7 @@ fn sanitize_home(runtime: Runtime, home: &Path) -> Result<()> {
         let p = home.join(name);
         if p.is_file() {
             let out = f(&std::fs::read_to_string(&p)?)?;
-            write_private(&p, out.as_bytes())?;
+            crate::util::write_whole(&p, out.as_bytes())?;
         }
         Ok(())
     };
@@ -306,7 +306,7 @@ pub(super) fn import_local(
             }
             _ => std::fs::read(&from)?,
         };
-        write_private(&home.join(file), &body)?;
+        crate::util::write_whole(&home.join(file), &body)?;
     }
     sanitize_home(runtime, home)?;
     Ok((plan.into_iter().map(|(f, _)| f).collect(), env))
