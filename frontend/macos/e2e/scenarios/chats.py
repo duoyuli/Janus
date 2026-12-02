@@ -1,5 +1,6 @@
 """Chats with one digital employee (docs/domains/20261120-chats.md)."""
 
+import ctypes
 import os
 import subprocess
 import time
@@ -212,7 +213,7 @@ def long_chats(ctx, c):
     # button. (It went on building, and took the view back down for a second or two.)
     if _screen_locked():
         # A locked screen gives windows no display cycles: a scroll never runs (as in ChatScrollTests).
-        c(True, "屏幕已锁定，窗口不滚动：跳过「打开后马上往上滑」，解锁后重跑 long-chats")
+        c(True, "屏幕已锁定或显示器睡着，窗口不滚动：跳过「打开后马上往上滑」，解锁后重跑 long-chats")
     else:
         ctx.app.do("open inbox", f"open run:{chat}")
         # Tall enough to go up, and down at its newest already: the swipe starts from there.
@@ -279,9 +280,16 @@ def _long_reply():
 
 
 def _screen_locked():
-    """The login session's screen is locked: windows then get no display cycles."""
+    """The login session's screen is locked, or the display asleep (it sleeps before an idle screen
+    locks): windows then get no display cycles."""
     out = subprocess.run(["ioreg", "-n", "Root", "-d1", "-a"], capture_output=True, text=True).stdout
-    return "CGSSessionScreenIsLocked" in out
+    if "CGSSessionScreenIsLocked" in out:
+        return True
+    cg = ctypes.cdll.LoadLibrary("/System/Library/Frameworks/CoreGraphics.framework/CoreGraphics")
+    cg.CGMainDisplayID.restype = ctypes.c_uint32
+    cg.CGDisplayIsAsleep.argtypes = [ctypes.c_uint32]
+    cg.CGDisplayIsAsleep.restype = ctypes.c_bool
+    return cg.CGDisplayIsAsleep(cg.CGMainDisplayID())
 
 
 def _settled(cv):
