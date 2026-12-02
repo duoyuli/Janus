@@ -590,12 +590,12 @@ fn loop_rhythms_become_schedules() {
     drop(conn);
     open(&path).unwrap();
     let conn = Connection::open(&path).unwrap();
-    let tz = crate::schedule::local_zone();
     for (id, cron) in
         [("half", "*/30 * * * *"), ("hours", "0 */2 * * *"), ("day", "0 0 * * *"), ("self", "*/30 * * * *")]
     {
         let def = config(&conn, "loop", id);
-        assert_eq!(def["schedule"], json!({ "cron": cron, "tz": tz }), "{id}");
+        // Version 20 wrote the service's zone with it; version 38 drops it for Janus's.
+        assert_eq!(def["schedule"], json!({ "cron": cron }), "{id}");
         assert!(def.get("rhythm").is_none());
         assert!(
             crate::data_shape::check(ConfigKind::Loop, &def).is_empty(),

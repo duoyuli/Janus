@@ -37,7 +37,8 @@ impl App {
 
     /// What ended a version, in a line: 「2026-12-02 整理时并入「怎么跑测试」：重复」.
     fn ended_words(&self, r: &MemoryRevision, lang: Lang) -> String {
-        let (day, who) = (date(r.changed_at), self.changed_by(r.changed_in.as_deref(), lang));
+        let (day, who) =
+            (self.clock().format(r.changed_at, "%Y-%m-%d"), self.changed_by(r.changed_in.as_deref(), lang));
         let into = r.into.as_deref().and_then(|i| self.db.memory(i).ok().flatten()).map(|m| m.title);
         let what = match r.change {
             MemoryChange::Rewritten => tr!(lang, "{who}改写", "{who} rewrote it"),
@@ -59,7 +60,7 @@ impl App {
     /// A note a consolidation took out, as the person sees it to bring it back.
     pub(super) fn taken_out_view(&self, r: &MemoryRevision, lang: Lang) -> Value {
         let mut v = note_view(&r.note, lang);
-        let until = date(r.changed_at + KEEP_TAKEN_OUT_MS);
+        let until = self.clock().format(r.changed_at + KEEP_TAKEN_OUT_MS, "%Y-%m-%d");
         v["takenOut"] = json!(self.ended_words(r, lang));
         v["keptUntil"] = json!(tr!(lang, "{until} 前可以恢复", "Can be brought back until {until}"));
         v

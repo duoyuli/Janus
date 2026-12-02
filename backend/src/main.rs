@@ -38,6 +38,7 @@ mod usage;
 mod util;
 mod wire;
 mod worktrees;
+mod zone;
 
 use anyhow::Result;
 use orchestrator::{App, Config};

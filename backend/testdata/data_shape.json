@@ -1,5 +1,5 @@
 {
-  "dataVersion": 37,
+  "dataVersion": 38,
   "tables": [
     "CREATE INDEX assistant_items_at ON assistant_items (at)",
     "CREATE INDEX assistant_log_at ON assistant_log (at)",
@@ -72,6 +72,12 @@
     "language": {
       "required": [
         "language"
+      ],
+      "optional": []
+    },
+    "time_zone": {
+      "required": [
+        "zone"
       ],
       "optional": []
     },

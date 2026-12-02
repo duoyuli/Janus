@@ -137,6 +137,7 @@ pub(super) async fn all(
         Ok(Change::Inbox) => Ok(SseEvent::default().event("inbox").data("{}")),
         Ok(Change::Devices) => Ok(SseEvent::default().event("devices").data("{}")),
         Ok(Change::Assistant) => Ok(SseEvent::default().event("assistant").data("{}")),
+        Ok(Change::TimeZone) => Ok(SseEvent::default().event("timeZone").data("{}")),
         Err(_) => lagged(),
     });
     let ready = tokio_stream::once(Ok(SseEvent::default().event("ready").data("{}")));

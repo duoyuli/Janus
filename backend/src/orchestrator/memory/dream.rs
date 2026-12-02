@@ -148,7 +148,12 @@ impl App {
         data["runs"] = json!(runs.len());
         self.emit(&run, ev(EventKind::RunCreated, "janus", "开始整理团队记忆").data(data));
         self.open_single_member_run(run.clone());
-        let told = Told { delivery: &|r| self.delivery_of(r), said: &|r| self.said_in(r) };
+        let clock = self.clock();
+        let told = Told {
+            day: &|t| clock.format(t, "%Y-%m-%d"),
+            delivery: &|r| self.delivery_of(r),
+            said: &|r| self.said_in(r),
+        };
         let m = self.post_message(&run, "janus", "lead", "", &dream_prompt(&runs, &told, &deleted, run.lang), &[]);
         self.send_steer(&run, "lead", "", Steer::Message(m))?;
         self.db.forget_user_deleted_memories(workspace)?;
@@ -451,6 +456,8 @@ impl Speaker {
 
 /// What a consolidation's prompt reads of each delivered run: its delivery and what was said in it.
 struct Told<'a> {
+    /// The day a run was created, in Janus's time zone.
+    day: &'a dyn Fn(i64) -> String,
     delivery: &'a dyn Fn(&str) -> String,
     said: &'a dyn Fn(&str) -> Vec<(Speaker, String)>,
 }
@@ -468,7 +475,7 @@ fn dream_prompt(runs: &[crate::db::RunRow], told: &Told<'_>, deleted: &[String],
         for r in runs.iter().take(PROMPT_RUNS) {
             let id = r.id.as_str();
             let (day, goal, delivered) =
-                (date(r.created_at), clip(r.goal.as_str(), 200), clip(&(told.delivery)(id), 600));
+                ((told.day)(r.created_at), clip(r.goal.as_str(), 200), clip(&(told.delivery)(id), 600));
             p.push_str(&tr!(
                 lang,
                 "\n- {id}（{day}）：{goal}\n  交付：{delivered}",
@@ -527,7 +534,7 @@ mod tests {
         let said = |_: &str| {
             vec![(Speaker::Person, "先给我看计划".to_string()), (Speaker::Check, "cargo test 失败".to_string())]
         };
-        let told = Told { delivery: &|_| "Added mod with tests".into(), said: &said };
+        let told = Told { day: &|_| "2026-12-02".into(), delivery: &|_| "Added mod with tests".into(), said: &said };
         let p = dream_prompt(&runs, &told, &["持仓成本".into()], Lang::Zh);
         assert!(p.starts_with("现在整理团队记忆。"), "{p}");
         assert!(
@@ -536,7 +543,7 @@ mod tests {
         );
         assert!(p.contains("过程中：\n  · 用户说：先给我看计划\n  · 核对没通过：cargo test 失败"), "{p}");
         assert!(p.ends_with("用户删掉的笔记（不要再写回来）：\n- 持仓成本"), "{p}");
-        let quiet = Told { delivery: &|_| String::new(), said: &|_| vec![] };
+        let quiet = Told { day: &|_| "2026-12-02".into(), delivery: &|_| String::new(), said: &|_| vec![] };
         assert!(dream_prompt(&[], &quiet, &[], Lang::Zh).contains("上次整理以来没有交付的任务"));
         let en = dream_prompt(&runs, &told, &[], Lang::En);
         assert!(
@@ -552,7 +559,7 @@ mod tests {
     #[test]
     fn a_consolidation_is_told_the_latest_runs_only() {
         let runs: Vec<_> = (0..PROMPT_RUNS + 2).map(|i| delivered(&format!("r{i}"), "目标")).collect();
-        let quiet = Told { delivery: &|_| String::new(), said: &|_| vec![] };
+        let quiet = Told { day: &|_| "2026-12-02".into(), delivery: &|_| String::new(), said: &|_| vec![] };
         let p = dream_prompt(&runs, &quiet, &[], Lang::Zh);
         assert!(p.contains(&format!("r{}", PROMPT_RUNS - 1)) && !p.contains(&format!("r{}（", PROMPT_RUNS)), "{p}");
         assert!(p.ends_with("还有 2 个更早的任务没有列出。"), "{p}");

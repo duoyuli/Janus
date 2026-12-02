@@ -1327,12 +1327,12 @@ impl Fold {
             Some(RunStatus::Failed) => Some(words.resume_note(false)),
             _ => None,
         };
-        let now = jiff::Timestamp::now().as_millisecond();
+        let clock = crate::text::Clock { now: jiff::Timestamp::now().as_millisecond(), zone: words.zone.clone() };
         let lines = lines::lines(&lines::Ctx {
             st: &self.state,
             words,
             events: &self.shown,
-            now,
+            clock,
             only: in_view.as_ref().or(keep.as_ref()),
         });
         let cards = cards::cards(&self.state, &board.open, words);

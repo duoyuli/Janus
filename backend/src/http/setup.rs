@@ -139,6 +139,17 @@ pub(super) async fn save_language(State(app): State<Arc<App>>, Json(body): Json<
     reply(app.save_language(&body)?)
 }
 
+/// The time zone Janus keeps time in, and the zones to choose from.
+// @project-doc docs/domains/20261202-time_zone.md#rules
+pub(super) async fn time_zone(State(app): State<Arc<App>>, Query(q): Query<SetupQuery>) -> ApiResult {
+    let lang = super::views::lang_of(&app, q.lang.as_deref())?;
+    reply(app.time_zone_view(lang)?)
+}
+
+pub(super) async fn save_time_zone(State(app): State<Arc<App>>, Json(body): Json<Value>) -> ApiResult {
+    reply(app.save_time_zone(&body)?)
+}
+
 pub(super) async fn save_host_env(
     State(app): State<Arc<App>>,
     Extension(client): Extension<Client>,

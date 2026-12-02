@@ -274,6 +274,8 @@ enum Snapshots {
         case "assistant-draft": store.assistantDraft = arg
         // Trying the model as the button does (`assistant-test`).
         case "assistant-test": await store.testAssistant()
+        // Janus's time zone as Settings › 通用 chooses it (`time-zone Asia/Tokyo`, `time-zone` for the system's).
+        case "time-zone": await store.setTimeZone(arg)
         // The assistant's name as the settings set it (`assistant-name 小周`, `assistant-name` for the default).
         case "assistant-name": await store.setAssistantName(arg)
         // The daily brief's time as the briefs page sets it (`assistant-brief-at 07:45`, `off`).
@@ -336,6 +338,8 @@ enum Snapshots {
                 "assistantSettingsTab": JSON(store.assistantSettingsTab.rawValue), "assistantProposal": store.assistantProposal.map { JSON($0) } ?? .null,
                 "assistantDraft": JSON(store.assistantDraft), "assistantTest": store.assistantTest ?? .null,
                 "notificationApps": .object(store.notificationApps),
+                // Settings › 通用 › 时区 as read from the server, and the zone the app writes its own dates in.
+                "timeZone": store.timeZone ?? .null, "appZone": JSON(NSTimeZone.default.identifier),
                 "sendKey": JSON(SendKeySetting.shared.value.rawValue),
                 // Settings › 通用 › 更新: whether updates install themselves.
                 "autoUpdate": JSON(Updater.shared.automatic),

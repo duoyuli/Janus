@@ -1310,6 +1310,8 @@ pub enum Change {
     Devices,
     /// The personal assistant: its settings, sources, what it did or is doing (`assistant`).
     Assistant,
+    /// The time zone Janus keeps time in was chosen (`zone`).
+    TimeZone,
 }
 
 /// Builder for an event before the orchestrator stamps it with seq and time.

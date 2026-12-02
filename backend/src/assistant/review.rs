@@ -7,6 +7,7 @@ use super::view::joined;
 use crate::db::{LogEntry, LogKind, Message, MessageKind};
 use crate::lang::{Lang, tr};
 use crate::orchestrator::App;
+use crate::text::Clock;
 use anyhow::Result;
 use serde_json::{Value, json};
 use std::collections::HashMap;
@@ -14,16 +15,16 @@ use std::collections::HashMap;
 const DAY_MS: i64 = 24 * 3600 * 1000;
 
 /// A brief's name by its day: 「今天的简报」, 「12月1日的简报」.
-pub(super) fn title(at: i64, now: i64, l: Lang) -> String {
-    let day = crate::text::day(at, now, l);
-    if crate::text::day(now, now, l) == day {
+pub(super) fn title(at: i64, c: &Clock, l: Lang) -> String {
+    let day = c.day(at, l);
+    if c.day(c.now, l) == day {
         return tr!(l, "今天的简报", "Today's brief");
     }
     tr!(l, "{day}的简报", "The brief of {day}")
 }
 
 /// The list of briefs, newest first: the day, the weekday, and its first line.
-pub(super) fn brief_list(briefs: &[Message], now: i64, l: Lang) -> Vec<Value> {
+pub(super) fn brief_list(briefs: &[Message], c: &Clock, l: Lang) -> Vec<Value> {
     briefs
         .iter()
         .map(|b| {
@@ -35,8 +36,8 @@ pub(super) fn brief_list(briefs: &[Message], now: i64, l: Lang) -> Vec<Value> {
                 .unwrap_or_default();
             json!({
                 "id": b.id,
-                "day": crate::text::day(b.at, now, l),
-                "weekday": crate::text::weekday(b.at, l),
+                "day": c.day(b.at, l),
+                "weekday": c.weekday(b.at, l),
                 "first": crate::text::one_line(first, 60),
             })
         })
@@ -50,7 +51,7 @@ impl App {
         briefs: &[Message],
         id: Option<&str>,
         names: &HashMap<&str, &str>,
-        now: i64,
+        c: &Clock,
         l: Lang,
     ) -> Result<Value> {
         let Some(i) = id.and_then(|id| briefs.iter().position(|b| b.id == id)).or((!briefs.is_empty()).then_some(0))
@@ -161,15 +162,15 @@ impl App {
             ));
         }
 
-        let when = format!("{} {}", crate::text::weekday(b.at, l), crate::text::clock(b.at));
+        let when = format!("{} {}", c.weekday(b.at, l), c.time(b.at));
         let meta = match read {
             Some(r) => format!("{when} · {r}"),
             None => when,
         };
         Ok(json!({
             "id": b.id,
-            "title": title(b.at, now, l),
-            "at": crate::text::clock(b.at),
+            "title": title(b.at, c, l),
+            "at": c.time(b.at),
             "meta": meta,
             "text": b.text,
             "result": result,

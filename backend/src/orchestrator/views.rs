@@ -149,7 +149,7 @@ impl App {
     /// laid out as `layout` asks. `None` when there is no such run.
     pub fn run_view(&self, id: &str, until: Option<i64>, lang: Lang, layout: Layout) -> Result<Option<RunView>> {
         let Some(row) = self.db.run(id)? else { return Ok(None) };
-        let mut words = Words::of(lang, &row.config);
+        let mut words = Words::of(lang, &row.config, self.time_zone());
         words.title = row_title(&row, lang);
         let held = self.run(id);
         // A replayed position has no live session to work or to be held.
@@ -274,7 +274,7 @@ impl App {
                 names.get(&ws).cloned().unwrap_or_else(|| crate::run_view::text(&row.config["workspace"]["name"]))
             };
             let c = Candidate { row, workspace_name };
-            let words = Words::of(lang, &row.config);
+            let words = Words::of(lang, &row.config, self.time_zone());
             let asks = if c.reads_events() {
                 read.insert(row.id.clone());
                 let live = self.run(&row.id).is_some();

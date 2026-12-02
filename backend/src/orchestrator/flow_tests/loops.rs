@@ -8,9 +8,9 @@ fn count(evs: &[Event], kind: &str) -> usize {
     evs.iter().filter(|e| e.kind == kind).count()
 }
 
-/// A schedule in UTC.
+/// A schedule, read in Janus's time zone.
 fn cron(expr: &str) -> Value {
-    json!({ "cron": expr, "tz": "UTC" })
+    json!({ "cron": expr })
 }
 
 async fn new_loop(h: &Harness, prompt: &str, schedule: Value, wake_now: bool) -> (String, String) {
@@ -372,6 +372,37 @@ async fn a_restart_keeps_when_it_wakes_after_a_new_schedule_or_a_pause() {
     assert!(next_after_restart().is_i64());
     h.app.update_loop(&id, &json!({ "prompt": "巡检", "schedule": null })).unwrap();
     assert!(next_after_restart().is_null());
+    let _ = std::fs::remove_dir_all(&h.dir);
+}
+
+/// Every Loop's clock is read in Janus's time zone: choosing another moves each next wake to that
+/// zone's wall clock, and an unknown zone is refused.
+#[tokio::test(flavor = "multi_thread")]
+async fn loops_wake_by_janus_time_zone() {
+    let h = harness("loops-zone", &[("lead", false), ("m1", false)], json!({}));
+    h.app.save_time_zone(&json!({ "zone": "Etc/UTC" })).unwrap();
+    let (id, _) = new_loop(&h, "早报", cron("0 9 * * *"), false).await;
+    let next = || h.app.loop_view(&h.app.loop_def(&id).unwrap()).unwrap()["status"]["nextWakeAt"].as_i64().unwrap();
+    let wall = |zone: &str| {
+        jiff::Timestamp::from_millisecond(next()).unwrap().to_zoned(jiff::tz::TimeZone::get(zone).unwrap()).time()
+    };
+    assert_eq!(wall("UTC"), jiff::civil::time(9, 0, 0, 0));
+    h.app.save_time_zone(&json!({ "zone": "Asia/Shanghai" })).unwrap();
+    assert_eq!(wall("Asia/Shanghai"), jiff::civil::time(9, 0, 0, 0), "nine in Shanghai now");
+    let view = h.app.time_zone_view(crate::lang::Lang::Zh).unwrap();
+    assert_eq!((view["zone"].as_str(), view["using"].as_str()), (Some("Asia/Shanghai"), Some("Asia/Shanghai")));
+    assert!(view["zones"].as_array().unwrap().iter().any(|z| z["label"] == "GMT+08:00 Asia/Shanghai"), "{view}");
+    assert!(h.app.save_time_zone(&json!({ "zone": "Mars/Olympus" })).is_err(), "no such zone");
+    assert_eq!(
+        h.app.time_zone_view(crate::lang::Lang::Zh).unwrap()["zone"],
+        "Asia/Shanghai",
+        "a refused zone changes nothing"
+    );
+    h.app.save_time_zone(&json!({ "zone": "" })).unwrap();
+    assert_eq!(
+        h.app.time_zone_view(crate::lang::Lang::Zh).unwrap()["using"],
+        crate::zone::name(&jiff::tz::TimeZone::system())
+    );
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 

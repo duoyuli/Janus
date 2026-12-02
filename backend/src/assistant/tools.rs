@@ -15,6 +15,7 @@ use super::{Source, SourceKind, changes};
 use crate::db::{FolderOp, Item, LogEntry, LogKind, MemoryEntry, Proposal, ProposalStatus, Todo};
 use crate::lang::{Lang, tr};
 use crate::orchestrator::App;
+use crate::text::Clock;
 use crate::util::{new_id, now_ms};
 use anyhow::{Context, Result, bail};
 use serde_json::{Value, json};
@@ -135,17 +136,15 @@ pub fn definitions(l: Lang) -> Value {
     ])
 }
 
-/// When an item happened, for the agent: the date and time in the person's time zone.
-fn when(ms: i64) -> String {
-    jiff::Timestamp::from_millisecond(ms)
-        .map(|t| t.to_zoned(jiff::tz::TimeZone::system()).strftime("%Y-%m-%d %H:%M").to_string())
-        .unwrap_or_default()
+/// When an item happened, for the agent: the date and time in Janus's time zone.
+fn when(ms: i64, c: &Clock) -> String {
+    c.format(ms, "%Y-%m-%d %H:%M")
 }
 
-fn item_line(it: &Item, sources: &[Source]) -> String {
+fn item_line(it: &Item, sources: &[Source], c: &Clock) -> String {
     let source = sources.iter().find(|s| s.id == it.source).map(|s| s.name.as_str()).unwrap_or("?");
     let snippet = crate::text::one_line(&it.body, SNIPPET);
-    format!("[{}] {} · {} · {}\n  {}", it.id, when(it.at), source, it.title, snippet)
+    format!("[{}] {} · {} · {}\n  {}", it.id, when(it.at, c), source, it.title, snippet)
 }
 
 /// Log what a tool did, with the message of the wake that did it (`by`).
@@ -163,13 +162,13 @@ fn looks_secret(text: &str) -> bool {
             .any(|w| w.starts_with("sk-") && w.len() > 30)
 }
 
-/// A due date as the agent writes it, in the person's time zone.
-fn due_ms(raw: &str) -> Result<i64> {
+/// A due date as the agent writes it, in Janus's time zone.
+fn due_ms(raw: &str, zone: &jiff::tz::TimeZone) -> Result<i64> {
     let raw = raw.trim();
     let text = if raw.len() == 10 { format!("{raw} 09:00") } else { raw.to_string() };
     let dt =
         jiff::civil::DateTime::strptime("%Y-%m-%d %H:%M", &text).with_context(|| format!("看不懂日期「{raw}」"))?;
-    Ok(dt.to_zoned(jiff::tz::TimeZone::system())?.timestamp().as_millisecond())
+    Ok(dt.to_zoned(zone.clone())?.timestamp().as_millisecond())
 }
 
 impl App {
@@ -192,11 +191,17 @@ impl App {
                     return Ok(tr!(l, "没有找到。", "Nothing found."));
                 }
                 let sources = self.db.list::<Source>()?;
-                Ok(found.iter().map(|it| item_line(it, &sources)).collect::<Vec<_>>().join("\n"))
+                let c = self.clock();
+                Ok(found.iter().map(|it| item_line(it, &sources, &c)).collect::<Vec<_>>().join("\n"))
             }
             "read_item" => {
                 let it = self.db.item(&s("id"))?.context("没有这个条目")?;
-                Ok(format!("{} · {}\n\n{}", when(it.at), it.title, crate::text::clip(&it.body, READ_MAX)))
+                Ok(format!(
+                    "{} · {}\n\n{}",
+                    when(it.at, &self.clock()),
+                    it.title,
+                    crate::text::clip(&it.body, READ_MAX)
+                ))
             }
             "memory" => {
                 let all = self.db.assistant_memory()?;
@@ -261,7 +266,7 @@ impl App {
                 }
                 let due = match s("due").as_str() {
                     "" => None,
-                    raw => Some(due_ms(raw)?),
+                    raw => Some(due_ms(raw, &self.time_zone())?),
                 };
                 let todo = Todo {
                     id: new_id("t"),

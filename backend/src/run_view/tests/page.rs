@@ -11,6 +11,7 @@ fn page_of(log: &Log, lang: Lang) -> crate::run_view::page::Page {
         &json!({ "team": [
             { "id": "researcher", "name": "研究员", "connection_name": "Codex" },
         ]}),
+        jiff::tz::TimeZone::system(),
     );
     let mut view = f.view(true, false, &words, Layout::default());
     view.title = "给 divide 增加除零保护".into();
@@ -74,7 +75,7 @@ fn the_inspector_lists_written_documents_outside_git_only() {
         log.add(ev("tool.call").actor("lead").data(json!({ "paths": ["NOTES.md"] })));
         // The view's documents, as the service reads them before the page (`Fold::docs`).
         let f = fold(&log.events);
-        let words = Words::of(Lang::Zh, &json!({ "team": [] }));
+        let words = Words::of(Lang::Zh, &json!({ "team": [] }), jiff::tz::TimeZone::system());
         let mut view = f.view(true, false, &words, Layout::default());
         view.docs = f.docs(&dir);
         let p = f.page(&view, &words, None);

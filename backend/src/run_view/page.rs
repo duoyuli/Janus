@@ -340,7 +340,7 @@ fn review_line(r: &DeliveryView, stage: ReviewStage, w: &Words) -> Option<String
             )
             .into(),
         ReviewStage::Accepted => {
-            let when = r.accepted.map(clock).unwrap_or_default();
+            let when = r.accepted.map(|t| clock(t, &w.zone)).unwrap_or_default();
             let mut line = tr!(l, "你已于 {when} 验收了这次交付。", "You accepted this delivery at {when}.");
             let note = text(&r.d["merge"]["note"]);
             if !note.is_empty() {
@@ -356,11 +356,9 @@ fn review_line(r: &DeliveryView, stage: ReviewStage, w: &Words) -> Option<String
     Some(line)
 }
 
-/// A time of day on this machine's clock, to the second (the app's `L.clock`).
-fn clock(ms: i64) -> String {
-    jiff::Timestamp::from_millisecond(ms)
-        .map(|t| t.to_zoned(jiff::tz::TimeZone::system()).strftime("%H:%M:%S").to_string())
-        .unwrap_or_default()
+/// A time of day in the reader's zone, to the second (the app's `L.clock`).
+fn clock(ms: i64, zone: &jiff::tz::TimeZone) -> String {
+    crate::text::Clock { now: ms, zone: zone.clone() }.format(ms, "%H:%M:%S")
 }
 
 /// The delivery under review as text: the conclusion, what needs looking at, where the result is,

@@ -37,17 +37,6 @@ pub fn brief_minute(at: &str) -> Option<i64> {
     ((0..24).contains(&h) && (0..60).contains(&m)).then_some(h * 60 + m)
 }
 
-/// Midnight of today in the person's time zone, and the minute of the day now.
-pub(super) fn today() -> (i64, i64) {
-    let now = jiff::Zoned::now();
-    let start = now.start_of_day().map(|d| d.timestamp().as_millisecond()).unwrap_or(0);
-    (start, i64::from(now.hour()) * 60 + i64::from(now.minute()))
-}
-
-fn now_text() -> String {
-    jiff::Zoned::now().strftime("%Y-%m-%d %H:%M %Z").to_string()
-}
-
 impl App {
     /// Run one wake of the agent for `job`, which writes message `by` (none for a test); its last
     /// words come back. One at a time: a second waits for the first.
@@ -65,6 +54,7 @@ impl App {
             let app = self.clone();
             let dir = tokio::task::spawn_blocking(move || app.ensure_sidecar()).await??;
             let l = self.language();
+            let c = self.clock();
             let sources = self.db.list::<Source>()?;
             let start = json!({
                 "type": "start",
@@ -72,7 +62,7 @@ impl App {
                 "baseUrl": settings.base_url,
                 "model": settings.model,
                 "key": key,
-                "system": prompts::system(l, settings.name(), &sources, &now_text()),
+                "system": prompts::system(l, settings.name(), &sources, &c.format(c.now, "%Y-%m-%d %H:%M %Z")),
                 "history": history,
                 "prompt": prompt,
                 "tools": if job == Job::Test { json!([]) } else { tools::definitions(l) },
@@ -93,10 +83,7 @@ impl App {
         self.collect_assistant().await?;
         let l = self.language();
         let since = self.db.latest_brief()?.map(|b| b.at).unwrap_or_else(|| now_ms() - 24 * 3600 * 1000);
-        let since = jiff::Timestamp::from_millisecond(since)?
-            .to_zoned(jiff::tz::TimeZone::system())
-            .strftime("%Y-%m-%d %H:%M")
-            .to_string();
+        let since = self.clock().format(since, "%Y-%m-%d %H:%M");
         let id = new_id("b");
         let text = self.wake(Job::Brief, Some(&id), prompts::brief(l, &since), vec![]).await?;
         let m = Message { id, kind: MessageKind::Brief, text, at: now_ms() };
@@ -112,7 +99,7 @@ impl App {
         if text.is_empty() {
             bail!("消息是空的");
         }
-        let (midnight, _) = today();
+        let (midnight, _) = self.clock().today();
         let earlier = self.db.messages(midnight)?;
         let history: Vec<Value> = earlier
             .iter()
@@ -151,7 +138,7 @@ impl App {
         if !self.assistant_ready(&s) || self.assistant.doing.lock().unwrap().is_some() {
             return Ok(());
         }
-        let (midnight, minute) = today();
+        let (midnight, minute) = self.clock().today();
         let done_today = self.db.latest_brief()?.is_some_and(|b| b.at >= midnight);
         // A failed brief is not retried every minute: the next try is tomorrow, or by hand.
         let failed = self.assistant.failure.lock().unwrap().is_some();

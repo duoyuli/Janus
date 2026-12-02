@@ -42,7 +42,7 @@ fn view_in(log: &Log, lang: Lang) -> RunView {
     fold(&log.events).view(
         true,
         false,
-        &Words::of(lang, &json!({})),
+        &Words::of(lang, &json!({}), jiff::tz::TimeZone::system()),
         Layout { detail: false, session: None, events: false, open: vec![] },
     )
 }
@@ -244,7 +244,7 @@ fn a_view_of_one_session_lays_out_only_that_one() {
             .data(json!({ "callId": "c1", "tool": "execute" })),
     );
     log.add(ev("agent.message").actor("researcher").task("T1").attempt(1).data(json!({ "text": "找到三处调用。" })));
-    let words = Words::of(Lang::Zh, &json!({}));
+    let words = Words::of(Lang::Zh, &json!({}), jiff::tz::TimeZone::system());
     let f = fold(&log.events);
     let at = |session: Option<&str>| {
         let layout = Layout { detail: true, session: session.map(str::to_string), events: false, open: vec![] };
@@ -301,7 +301,7 @@ fn a_result_in_the_group_shows_its_opening_in_the_summary() {
     let detail = fold(&log.events).view(
         true,
         false,
-        &Words::of(Lang::Zh, &json!({})),
+        &Words::of(Lang::Zh, &json!({}), jiff::tz::TimeZone::system()),
         Layout { detail: true, session: None, events: false, open: vec![] },
     );
     assert!(folds(&detail).iter().all(|f| *f == (None, None)));

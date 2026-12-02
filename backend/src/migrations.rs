@@ -304,6 +304,13 @@ pub const MIGRATIONS: &[Migration] = &[
             "UPDATE configs SET data = json_set(data, '$.name', '') WHERE kind = 'assistant' AND json_extract(data, '$.name') IS NULL;",
         )],
     },
+    Migration {
+        version: 38,
+        name: "值班的时间表不再各存时区，都按 Janus 的时区（通用设置里选，默认跟随系统）到点",
+        steps: &[Step::Sql(
+            "UPDATE configs SET data = json_remove(data, '$.schedule.tz') WHERE kind = 'loop' AND json_type(data, '$.schedule') = 'object';",
+        )],
+    },
 ];
 
 /// The data version this build reads and writes.

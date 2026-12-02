@@ -6,15 +6,15 @@ import Foundation
 extension AppStore {
     static func blankLoop(_ workspace: String) -> JSON {
         ["id": "", "workspace": JSON(workspace), "name": "", "prompt": "",
-         "schedule": ["cron": JSON(LoopSchedule.daily(hour: 9, minute: 0).cron), "tz": JSON(TimeZone.current.identifier)],
+         "schedule": ["cron": JSON(LoopSchedule.daily(hour: 9, minute: 0).cron)],
          "scheduleShape": ["kind": "daily", "hour": 9, "minute": 0]]
     }
 
-    /// When a schedule comes round next (`times`, ms), as the server reads it in this Mac's time
+    /// When a schedule comes round next (`times`, ms), as the server reads it in Janus's time
     /// zone; `error` says why it is not a schedule.
     func preview(cron: String) async -> (times: [Double], error: String?) {
         do {
-            let r = try await api.get("/api/loops/schedule?cron=\(API.q(cron))&tz=\(API.q(TimeZone.current.identifier))")
+            let r = try await api.get("/api/loops/schedule?cron=\(API.q(cron))")
             return (r["next"].array.compactMap(\.double), nil)
         } catch let e as APIError {
             return ([], e.message)

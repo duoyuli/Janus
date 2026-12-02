@@ -70,6 +70,8 @@ wire_enum! {
         /// Whether phones on the local network may reach Janus (`enabled`), one row; none means
         /// off.
         LanAccess = "lan_access",
+        /// The time zone Janus keeps time in (`zone`), one row; none follows the system.
+        TimeZone = "time_zone",
         /// The personal assistant's settings (`assistant::Settings`), one row.
         Assistant = "assistant",
         /// A source of the personal assistant (`assistant::Source`).

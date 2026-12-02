@@ -10,7 +10,7 @@ use super::{Source, SourceKind};
 use crate::db::{FolderOp, LogEntry, LogKind, MessageKind};
 use crate::lang::{Lang, tr};
 use crate::orchestrator::App;
-use crate::util::now_ms;
+use crate::text::Clock;
 use anyhow::Result;
 use serde_json::{Value, json};
 
@@ -95,11 +95,11 @@ fn log_line(e: &LogEntry, l: Lang) -> (String, bool) {
     }
 }
 
-fn source_line(s: &Source, count: i64, collected: Option<&super::sources::Collected>, l: Lang, now: i64) -> String {
+fn source_line(s: &Source, count: i64, collected: Option<&super::sources::Collected>, l: Lang, c: &Clock) -> String {
     if !s.enabled {
         return tr!(l, "已暂停", "Paused");
     }
-    if let Some(e) = collected.and_then(|c| c.error.as_ref()) {
+    if let Some(e) = collected.and_then(|got| got.error.as_ref()) {
         return e.clone();
     }
     if s.kind == SourceKind::Notifications && s.apps.is_empty() {
@@ -109,7 +109,7 @@ fn source_line(s: &Source, count: i64, collected: Option<&super::sources::Collec
         return tr!(l, "还没有会话目录，加一个", "No session folders yet; add one");
     }
     match collected {
-        Some(c) => tr!(l, "{count} 条 · {}收集", "{count} items · collected {}", crate::text::date_time(c.at, now, l)),
+        Some(got) => tr!(l, "{count} 条 · {}收集", "{count} items · collected {}", c.date_time(got.at, l)),
         None => tr!(l, "{count} 条", "{count} items"),
     }
 }
@@ -159,16 +159,11 @@ pub(super) fn joined(parts: Vec<(usize, String)>, l: Lang) -> Option<String> {
 }
 
 /// The line under the page's title: how many sources it watches and when it last looked.
-fn glance(enabled: usize, last: Option<i64>, now: i64, l: Lang) -> String {
+fn glance(enabled: usize, last: Option<i64>, c: &Clock, l: Lang) -> String {
     match (enabled, last) {
         (0, _) => tr!(l, "还没有在读的信息源", "No source is read yet"),
         (n, Some(at)) => {
-            tr!(
-                l,
-                "看着 {n} 个信息源 · {}看过一遍",
-                "Watching {n} sources · looked {}",
-                crate::text::date_time(at, now, l)
-            )
+            tr!(l, "看着 {n} 个信息源 · {}看过一遍", "Watching {n} sources · looked {}", c.date_time(at, l))
         }
         (n, None) => tr!(l, "看着 {n} 个信息源", "Watching {n} sources"),
     }
@@ -216,7 +211,8 @@ impl App {
     /// Everything the app's assistant page shows; `brief` picks the brief it shows (the latest
     /// when none or unknown).
     pub fn assistant_view(&self, l: Lang, brief: Option<&str>) -> Result<Value> {
-        let now = now_ms();
+        let c = self.clock();
+        let now = c.now;
         let s = self.assistant_settings()?;
         let key_set = self.assistant_key_set();
         let sources = self.db.list::<Source>()?;
@@ -268,7 +264,7 @@ impl App {
                     "title": p.title,
                     "why": p.why,
                     "source": names.get(p.source.as_str()).copied().unwrap_or_default(),
-                    "at": crate::text::date_time(p.created_at, now, l),
+                    "at": c.date_time(p.created_at, l),
                     "changes": changes,
                     "keeps": keeps(l),
                 })
@@ -283,12 +279,12 @@ impl App {
                     "id": t.id,
                     "text": t.text,
                     "done": t.done_at.is_some(),
-                    "due": t.due.map(|d| crate::text::date_time(d, now, l)),
+                    "due": t.due.map(|d| c.date_time(d, l)),
                     "overdue": t.done_at.is_none() && t.due.is_some_and(|d| d < now),
                 })
             })
             .collect();
-        let (midnight, _) = super::work::today();
+        let (midnight, _) = c.today();
         let entries = self.db.log(LOG_MAX)?;
 
         // The conversation: the person's messages and the replies, each reply with what its wake
@@ -306,8 +302,8 @@ impl App {
                     "id": m.id,
                     "kind": m.kind,
                     "text": m.text,
-                    "at": crate::text::clock(m.at),
-                    "day": crate::text::day(m.at, now, l),
+                    "at": c.time(m.at),
+                    "day": c.day(m.at, l),
                     "kept": kept(&by, l),
                 })
             })
@@ -329,7 +325,7 @@ impl App {
                     "apps": s.apps,
                     "organize": s.organize,
                     "count": count,
-                    "line": source_line(s, count, collected.get(&s.id), l, now),
+                    "line": source_line(s, count, collected.get(&s.id), l, &c),
                     "error": collected.get(&s.id).and_then(|c| c.error.clone()),
                 })
             })
@@ -351,27 +347,27 @@ impl App {
                 "step": step,
                 "api": s.api,
                 "baseUrl": s.base_url,
-                // The time the daily brief takes when it is turned back on.
-                "briefDefault": super::Settings::default().brief_at,
                 "model": s.model,
                 "keySet": key_set,
-                "consented": s.consented_at.map(|t| crate::text::date_time(t, now, l)),
+                "consented": s.consented_at.map(|t| c.date_time(t, l)),
                 "briefAt": s.brief_at,
+                // The time the daily brief takes when it is turned back on.
+                "briefDefault": super::Settings::default().brief_at,
             },
             "working": working,
             "failure": failure,
-            "glance": glance(sources.iter().filter(|s| s.enabled).count(), last_look, now, l),
+            "glance": glance(sources.iter().filter(|s| s.enabled).count(), last_look, &c, l),
             "today": {
                 "proposals": proposals,
                 "todos": todos,
             },
-            "brief": self.brief_detail(&briefs, brief, &names, now, l)?,
+            "brief": self.brief_detail(&briefs, brief, &names, &c, l)?,
             "noBrief": no_brief,
-            "briefs": super::review::brief_list(&briefs, now, l),
+            "briefs": super::review::brief_list(&briefs, &c, l),
             "messages": messages,
             "sources": source_rows,
-            "memory": self.memory_page(&entries, midnight, &names, now, l)?,
-            "log": self.log_page(&entries, &briefs, now, l)?,
+            "memory": self.memory_page(&entries, midnight, &names, &c, l)?,
+            "log": self.log_page(&entries, &briefs, &c, l)?,
             "levels": levels(l),
             "talkable": step.is_none() || step == Some("sources"),
         }))
@@ -384,7 +380,7 @@ impl App {
         entries: &[LogEntry],
         midnight: i64,
         names: &std::collections::HashMap<&str, &str>,
-        now: i64,
+        c: &Clock,
         l: Lang,
     ) -> Result<Value> {
         let memory = self.db.assistant_memory()?;
@@ -430,7 +426,7 @@ impl App {
                 "topic": m.topic,
                 "text": m.text,
                 "from": from,
-                "at": crate::text::date_time(m.updated_at, now, l),
+                "at": c.date_time(m.updated_at, l),
                 "tag": tag,
                 "was": was.map(|w| tr!(l, "原来是「{w}」", "Was \"{w}\"")),
             });
@@ -458,7 +454,7 @@ impl App {
 
     /// 它做过的事: what it did, by day, newest first, with its briefs; each row with what can be
     /// done about it (undo it, see the brief, see the proposal while it waits).
-    fn log_page(&self, entries: &[LogEntry], briefs: &[crate::db::Message], now: i64, l: Lang) -> Result<Value> {
+    fn log_page(&self, entries: &[LogEntry], briefs: &[crate::db::Message], c: &Clock, l: Lang) -> Result<Value> {
         let open: Vec<String> = self.db.open_proposals()?.into_iter().map(|p| p.id).collect();
         let oldest = if entries.len() < LOG_MAX { i64::MIN } else { entries.last().map(|e| e.at).unwrap_or(i64::MIN) };
         let mut rows: Vec<(i64, Value)> = entries
@@ -475,23 +471,23 @@ impl App {
                 };
                 Some((
                     e.at,
-                    json!({ "id": e.id, "at": crate::text::clock(e.at), "kind": kind, "line": line,
+                    json!({ "id": e.id, "at": c.time(e.at), "kind": kind, "line": line,
                             "action": action, "target": target, "undone": e.undone_at.is_some() }),
                 ))
             })
             .collect();
         for b in briefs.iter().filter(|b| b.at >= oldest) {
-            let line = tr!(l, "写了{}", "Wrote {}", super::review::title(b.at, now, l).to_lowercase());
+            let line = tr!(l, "写了{}", "Wrote {}", super::review::title(b.at, c, l).to_lowercase());
             rows.push((
                 b.at,
-                json!({ "id": b.id, "at": crate::text::clock(b.at), "kind": tr!(l, "简报", "Brief"), "line": line,
+                json!({ "id": b.id, "at": c.time(b.at), "kind": tr!(l, "简报", "Brief"), "line": line,
                         "action": "brief", "target": b.id, "undone": false }),
             ));
         }
         rows.sort_by_key(|r| std::cmp::Reverse(r.0));
         let mut days: Vec<(String, Vec<Value>)> = vec![];
         for (at, row) in rows {
-            let day = crate::text::day(at, now, l);
+            let day = c.day(at, l);
             match days.last_mut() {
                 Some((d, rows)) if *d == day => rows.push(row),
                 _ => days.push((day, vec![row])),

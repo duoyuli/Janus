@@ -61,6 +61,8 @@ final class AppStore {
     /// The personal assistant's page as the server writes it (`GET /api/assistant`), once it has
     /// shown; read again when the global stream says the assistant changed.
     var assistant: JSON?
+    /// The time zone Janus keeps time in, with the zones to choose from (`GET /api/time-zone`).
+    var timeZone: JSON?
     /// The part of the assistant's page shown.
     var assistantPage: AssistantPage = .home
     var assistantSettingsTab: AssistantSettingsTab = .sources
@@ -319,6 +321,7 @@ final class AppStore {
                         switch item {
                         case .named("ready", _):
                             await self.sendLanguage()
+                            await self.loadTimeZone()
                             await self.readAll()
                         case .lagged: await self.readAll()
                         case .named("run", let c):
@@ -339,6 +342,7 @@ final class AppStore {
                         case .named("inbox", _): await self.inbox.refresh(self)
                         case .named("devices", _): if self.lanAccess != nil { _ = await self.loadDevices() }
                         case .named("assistant", _): if self.assistant != nil { await self.loadAssistant() }
+                        case .named("timeZone", _): await self.timeZoneChanged()
                         case .named("event", let n): self.note(lists: Self.listChanges(EventKind(wire: n["type"].str), run: n["run"].str, store: self))
                         default: break
                         }
@@ -378,6 +382,37 @@ final class AppStore {
         await readAll()
         for ws in memories.keys { await loadMemories(ws) }
         for run in dreamChanges.keys { await loadDreamChanges(run) }
+    }
+
+    /// Read the time zone Janus keeps time in and make it the app's own (`NSTimeZone.default`), so
+    /// the dates the app writes itself are in that zone too, like the ones the server writes.
+    /// `DateFormatter` and `Calendar.current` follow it; `TimeZone.current` and `Date.FormatStyle`
+    /// stay on the system's, so the app reads `NSTimeZone.default` instead of them.
+    // @project-doc docs/architecture/20261031-frontend.md#ui_time_zone
+    func loadTimeZone() async {
+        guard let j = try? await api.get("/api/time-zone?lang=\(L.serverLanguage)") else { return }
+        timeZone = j
+        if let zone = TimeZone(identifier: j["using"].str) { NSTimeZone.default = zone }
+    }
+
+    /// Choose the zone (`""` follows the system). Whether the server took it; the stream's
+    /// `timeZone` notice then reads everything again in it.
+    @discardableResult
+    func setTimeZone(_ zone: String) async -> Bool {
+        do {
+            _ = try await api.put("/api/time-zone", ["zone": .string(zone)])
+            return true
+        } catch {
+            show(L.text("改时区失败：\(error.localizedDescription)"))
+            return false
+        }
+    }
+
+    /// The zone changed (here or from another client): read again what has times in it.
+    private func timeZoneChanged() async {
+        await loadTimeZone()
+        await readAll()
+        for ws in memories.keys { await loadMemories(ws) }
     }
 
     private func readAll() async {

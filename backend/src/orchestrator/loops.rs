@@ -10,6 +10,7 @@ use super::queue::Origin;
 use super::*;
 use crate::lang::{Lang, tr};
 use crate::schedule::Schedule;
+use jiff::tz::TimeZone;
 
 pub mod words;
 
@@ -125,13 +126,13 @@ impl LoopDef {
         clip(self.prompt.lines().map(str::trim).find(|l| !l.is_empty()).unwrap_or(""), 30)
     }
 
-    /// When it wakes by itself next after `now`: its schedule, or `chosen` (a time it asked for)
-    /// if that comes first. Nothing while it is paused.
-    fn next_wake(&self, now: i64, chosen: Option<i64>) -> Option<(i64, WakeReason)> {
+    /// When it wakes by itself next after `now`: its schedule in `zone`, or `chosen` (a time it
+    /// asked for) if that comes first. Nothing while it is paused.
+    fn next_wake(&self, now: i64, chosen: Option<i64>, zone: &TimeZone) -> Option<(i64, WakeReason)> {
         if self.state == LoopState::Paused {
             return None;
         }
-        let scheduled = self.schedule.as_ref().and_then(|s| s.next_after(now)).map(|t| (t, WakeReason::Timer));
+        let scheduled = self.schedule.as_ref().and_then(|s| s.next_after(now, zone)).map(|t| (t, WakeReason::Timer));
         match (scheduled, chosen) {
             (Some(s), Some(c)) if c >= s.0 => Some(s),
             (_, Some(c)) => Some((c, WakeReason::Chosen)),
@@ -216,7 +217,7 @@ impl App {
     /// otherwise its schedule says when.
     // @project-doc docs/domains/20261121-loops.md#loop_model
     pub async fn create_loop(self: &Arc<Self>, workspace: &str, body: &Value) -> Result<Value> {
-        let (name, prompt, schedule) = loop_fields(body)?;
+        let (name, prompt, schedule) = loop_fields(body, &self.time_zone())?;
         let ws = self.workspace(workspace)?;
         let role = self.db.get::<Role>(&ws.lead)?.context("工作区没有负责人，先在工作区设置里选一名负责人")?;
         let member = self.single_member(&role)?;
@@ -258,14 +259,14 @@ impl App {
         if body["wakeNow"] == true {
             self.wake_loop_later(&id, WakeReason::Manual);
         } else {
-            self.set_timer(&def, def.next_wake(now_ms(), None));
+            self.set_timer(&def, def.next_wake(now_ms(), None, &self.time_zone()));
         }
         self.loop_view(&def)
     }
 
     /// Change a Loop's name, prompt or schedule. A time it asked for stays.
     pub fn update_loop(&self, id: &str, body: &Value) -> Result<Value> {
-        let (name, prompt, schedule) = loop_fields(body)?;
+        let (name, prompt, schedule) = loop_fields(body, &self.time_zone())?;
         let _edits = self.loops.edits.lock().unwrap_or_else(|p| p.into_inner());
         let mut def = self.loop_def(id)?;
         let schedule_changed = schedule != def.schedule;
@@ -274,7 +275,7 @@ impl App {
         self.save_loop(&def)?;
         if schedule_changed && def.state == LoopState::Active {
             let kept = self.loops.timers.lock().unwrap().get(id).and_then(asked);
-            self.set_timer(&def, def.next_wake(now_ms(), kept));
+            self.set_timer(&def, def.next_wake(now_ms(), kept, &self.time_zone()));
         }
         self.loop_view(&def)
     }
@@ -294,7 +295,7 @@ impl App {
                 if pause { "暂停值班" } else { "继续值班" },
             ),
         );
-        self.set_timer(&def, def.next_wake(now_ms(), None));
+        self.set_timer(&def, def.next_wake(now_ms(), None, &self.time_zone()));
         self.loop_view(&def)
     }
 
@@ -347,6 +348,23 @@ impl App {
         let _ = self.changes.send(Change::Loop(def.id.clone()));
     }
 
+    /// Work out every active Loop's next wake again, as when Janus's time zone changes: a time it
+    /// asked for stays; one awake gets its next time when this wake ends, from the new zone too.
+    pub(crate) fn reschedule_loops(&self) {
+        let Ok(defs) = self.db.list::<LoopDef>() else { return };
+        let zone = self.time_zone();
+        for def in defs.into_iter().filter(|d| d.state == LoopState::Active) {
+            let (awake, kept) = {
+                let timers = self.loops.timers.lock().unwrap();
+                let t = timers.get(&def.id);
+                (t.is_some_and(|t| t.wake.is_some()), t.and_then(asked))
+            };
+            if !awake {
+                self.set_timer(&def, def.next_wake(now_ms(), kept, &zone));
+            }
+        }
+    }
+
     /// Wake Loop `id` in the background.
     pub(crate) fn wake_loop_later(&self, id: &str, reason: WakeReason) {
         let Some(app) = self.me.upgrade() else { return };
@@ -370,6 +388,7 @@ impl App {
         {
             return Ok(());
         }
+        let zone = self.time_zone();
         {
             let mut timers = self.loops.timers.lock().unwrap();
             let t = timers.entry(id.to_string()).or_default();
@@ -380,7 +399,7 @@ impl App {
             t.wake = Some(Wake::default());
             // Its schedule goes on while it is awake: a time that comes meanwhile wakes it again
             // once this wake ends. A time it asked for stays until it comes.
-            t.next = def.next_wake(now_ms(), asked(t));
+            t.next = def.next_wake(now_ms(), asked(t), &zone);
         }
         self.loops.bell.notify_one();
         let _ = self.changes.send(Change::Loop(id.to_string()));
@@ -621,7 +640,7 @@ impl App {
             &def.run,
             ev(EventKind::LoopFailed, "janus", format!("值班没能开工：{error}")).data(json!({ "error": error })),
         );
-        self.set_timer(def, def.next_wake(now_ms(), kept));
+        self.set_timer(def, def.next_wake(now_ms(), kept, &self.time_zone()));
         if let Some(reason) = pending {
             self.wake_loop_later(&def.id, reason);
         }
@@ -678,7 +697,7 @@ impl App {
         let now = now_ms();
         // The time it asked for in this turn, or one it asked for before that has not come yet.
         let chosen = wake.chosen_secs.map(|s| now + s * 1000).into_iter().chain(kept).min();
-        let next = def.next_wake(now, chosen);
+        let next = def.next_wake(now, chosen, &self.time_zone());
         // What the wake did: the first line of its last message (the ones before it are progress).
         let woke = self.db.latest_event(&run.id, EventKind::LoopWoke).ok().flatten().map_or(0, |e| e.seq);
         let summary = self
@@ -722,7 +741,7 @@ impl App {
                 Some(d) => d["until"]
                     .as_i64()
                     .map(|t| (t, WakeReason::parse(d["reason"].as_str().unwrap_or("")).unwrap_or(WakeReason::Timer))),
-                None => def.next_wake(now_ms(), None),
+                None => def.next_wake(now_ms(), None, &self.time_zone()),
             };
             self.loops.timers.lock().unwrap().entry(def.id.clone()).or_default().next = next;
         }
@@ -866,8 +885,10 @@ Decisions:
                             "This is not a wake: only a wake's turn can set when to wake next"
                         ));
                     };
-                    if let Some((at, WakeReason::Timer)) = def.next_wake(now, Some(now + secs * 1000)) {
-                        let at = def.schedule.as_ref().map(|s| s.local(at)).unwrap_or_default();
+                    if let Some((at, WakeReason::Timer)) =
+                        def.next_wake(now, Some(now + secs * 1000), &self.time_zone())
+                    {
+                        let at = crate::schedule::local(at, &self.time_zone());
                         return Ok(tr!(
                             lang,
                             "不用约：按时间表你在 {at} 就会醒，比这更早。",
@@ -996,7 +1017,7 @@ fn deleted(lang: Lang) -> String {
 
 /// The name, prompt and schedule of a Loop from a request, checked. The name is optional: the
 /// first line of its prompt stands in for it.
-fn loop_fields(body: &Value) -> Result<(String, String, Option<Schedule>)> {
+fn loop_fields(body: &Value, zone: &TimeZone) -> Result<(String, String, Option<Schedule>)> {
     let name = clip(body["name"].as_str().unwrap_or("").lines().next().unwrap_or("").trim(), 40);
     let prompt = body["prompt"].as_str().unwrap_or("").trim().to_string();
     if prompt.is_empty() {
@@ -1004,10 +1025,7 @@ fn loop_fields(body: &Value) -> Result<(String, String, Option<Schedule>)> {
     }
     let schedule = match &body["schedule"] {
         Value::Null => None,
-        s => Some(Schedule::new(
-            s["cron"].as_str().context("schedule 要有 cron，或者为 null（只在叫它时醒）")?,
-            s["tz"].as_str(),
-        )?),
+        s => Some(Schedule::new(s["cron"].as_str().context("schedule 要有 cron，或者为 null（只在叫它时醒）")?, zone)?),
     };
     Ok((name, prompt, schedule))
 }
@@ -1172,20 +1190,20 @@ mod tests {
             workspace: "w".into(),
             name: String::new(),
             prompt: "p".into(),
-            schedule: Some(Schedule::new("0 * * * *", Some("UTC")).unwrap()),
+            schedule: Some(Schedule::new("0 * * * *", &TimeZone::UTC).unwrap()),
             state: LoopState::Active,
             run: "r".into(),
         };
         let now = 1_795_000_000_000 - 1_795_000_000_000 % 3_600_000 + 600_000; // ten past an hour
         let hour = now + 50 * 60_000;
-        assert_eq!(def.next_wake(now, None), Some((hour, WakeReason::Timer)));
-        assert_eq!(def.next_wake(now, Some(now + 60_000)), Some((now + 60_000, WakeReason::Chosen)));
-        assert_eq!(def.next_wake(now, Some(hour + 1)), Some((hour, WakeReason::Timer)));
+        assert_eq!(def.next_wake(now, None, &TimeZone::UTC), Some((hour, WakeReason::Timer)));
+        assert_eq!(def.next_wake(now, Some(now + 60_000), &TimeZone::UTC), Some((now + 60_000, WakeReason::Chosen)));
+        assert_eq!(def.next_wake(now, Some(hour + 1), &TimeZone::UTC), Some((hour, WakeReason::Timer)));
         def.schedule = None;
-        assert_eq!(def.next_wake(now, None), None);
-        assert_eq!(def.next_wake(now, Some(hour + 1)), Some((hour + 1, WakeReason::Chosen)));
+        assert_eq!(def.next_wake(now, None, &TimeZone::UTC), None);
+        assert_eq!(def.next_wake(now, Some(hour + 1), &TimeZone::UTC), Some((hour + 1, WakeReason::Chosen)));
         def.state = LoopState::Paused;
-        assert_eq!(def.next_wake(now, Some(now + 60_000)), None);
+        assert_eq!(def.next_wake(now, Some(now + 60_000), &TimeZone::UTC), None);
     }
 
     /// A wake's prompt adds what happened since the last wake in the run's language.

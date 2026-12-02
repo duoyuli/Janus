@@ -36,7 +36,7 @@ fn entries_in(log: &Log, status: RunStatus, lang: Lang) -> Vec<InboxEntry> {
     let r = row("r1", RunKind::Goal, status);
     let c = Candidate { row: &r, workspace_name: "商城".into() };
     // What the service reads for the inbox: the person's items only, not the whole view.
-    let words = Words::of(lang, &team());
+    let words = Words::of(lang, &team(), jiff::tz::TimeZone::system());
     let asks = fold(&log.events).asks(true, &words);
     // The run page's 「需要你处理」 says the same.
     let view = log.view_in(lang, true, &team());
@@ -52,7 +52,7 @@ fn entries_in(log: &Log, status: RunStatus, lang: Lang) -> Vec<InboxEntry> {
 fn row_entries(id: &str, kind: RunKind, status: RunStatus) -> Vec<InboxEntry> {
     let r = row(id, kind, status);
     let c = Candidate { row: &r, workspace_name: "W".into() };
-    inbox_entries(&c, None, &Words::of(Lang::Zh, &team()))
+    inbox_entries(&c, None, &Words::of(Lang::Zh, &team(), jiff::tz::TimeZone::system()))
 }
 
 fn kinds(e: &[InboxEntry]) -> Vec<&str> {
@@ -238,7 +238,7 @@ fn plain_choices_can_be_answered_from_the_inbox() {
 
 #[test]
 fn permission_options_without_options_allow_or_reject_once() {
-    let w = Words::of(Lang::Zh, &json!({}));
+    let w = Words::of(Lang::Zh, &json!({}), jiff::tz::TimeZone::system());
     let opts = w.permission_options(&Value::Null);
     assert_eq!(opts.iter().map(|o| o.label.as_str()).collect::<Vec<_>>(), ["允许一次", "拒绝"]);
     assert!(opts.iter().all(|o| o.id.is_empty()));

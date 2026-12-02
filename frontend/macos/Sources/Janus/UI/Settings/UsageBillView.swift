@@ -63,7 +63,7 @@ struct UsageBillView: View {
     }
 
     private func load() async {
-        let offset = TimeZone.current.secondsFromGMT(for: Date()) / 60
+        let offset = NSTimeZone.default.secondsFromGMT(for: Date()) / 60
         do {
             let j = try await store.api.get("/api/usage/receipt?period=\(period.rawValue)&offset=\(offset)&lang=\(L.serverLanguage)")
             bill = UsageBill(j["receipt"])

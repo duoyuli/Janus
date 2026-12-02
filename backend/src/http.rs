@@ -183,6 +183,7 @@ pub fn router(app: Arc<App>, via: Via) -> Router {
         .route("/api/roles/draft", post(setup::role_draft))
         .route("/api/host-env", get(setup::host_env).put(setup::save_host_env))
         .route("/api/language", get(setup::language).put(setup::save_language))
+        .route("/api/time-zone", get(setup::time_zone).put(setup::save_time_zone))
         .route("/api/host-env/try", post(setup::try_host_command))
         .route("/api/setup", get(setup::setup))
         .route("/api/setup/{kind}", post(setup::save))

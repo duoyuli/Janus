@@ -84,6 +84,8 @@ fn looks_secret(text: &str) -> bool {
 /// delivered (when each began), each changed note's first version, and how many notes were merged
 /// into each.
 struct NoteFacts {
+    /// Janus's time zone, for the days written.
+    zone: jiff::tz::TimeZone,
     recalls: HashMap<String, (usize, i64)>,
     delivered: Vec<i64>,
     first: HashMap<String, MemoryRevision>,
@@ -103,6 +105,11 @@ fn writer(m: &Memory, lang: Lang) -> String {
 }
 
 impl NoteFacts {
+    /// A day, as notes and prompts write it: absolute, so it stays true.
+    fn date(&self, ms: i64) -> String {
+        crate::text::Clock { now: ms, zone: self.zone.clone() }.format(ms, "%Y-%m-%d")
+    }
+
     /// How many goal runs were delivered after `at`.
     fn delivered_after(&self, at: i64) -> usize {
         self.delivered.iter().filter(|t| **t > at).count()
@@ -118,7 +125,7 @@ impl NoteFacts {
         match self.recalled(&m.id) {
             (0, _) | (_, None) => lang.pick("还没被检索过", "never found yet").to_string(),
             (n, Some(at)) => {
-                let day = date(at);
+                let day = self.date(at);
                 tr!(lang, "被检索 {n} 次，最近 {day}", "found {n} times, last {day}")
             }
         }
@@ -129,7 +136,7 @@ impl NoteFacts {
     fn written(&self, m: &Memory, lang: Lang, now: i64) -> String {
         let (who, day, days, runs) = (
             writer(m, lang),
-            date(m.updated_at),
+            self.date(m.updated_at),
             (now - m.updated_at).max(0) / DAY_MS,
             self.delivered_after(m.updated_at),
         );
@@ -148,7 +155,7 @@ impl NoteFacts {
         if let Some(first) = self.first.get(&m.id).map(|r| &r.note)
             && (first.who != m.who || first.run != m.run)
         {
-            let (who, day) = (writer(first, lang), date(first.updated_at));
+            let (who, day) = (writer(first, lang), self.date(first.updated_at));
             parts.push(tr!(lang, "最初由 {who}写下（{day}）", "first written by {who} ({day})"));
         }
         if let Some(n) = self.merged.get(&m.id) {
@@ -192,6 +199,7 @@ impl App {
             limit: 500,
         })?;
         Ok(NoteFacts {
+            zone: self.time_zone(),
             recalls: self.db.memory_recalls()?,
             delivered: delivered.iter().map(|r| r.created_at).collect(),
             first: self.db.first_memory_versions(workspace)?,
@@ -297,7 +305,8 @@ impl App {
             if facts.unused(m, now) {
                 out.push_str(lang.pick("［一直没被用到］", " [never of use]"));
             }
-            let (usage, day, runs) = (facts.usage(m, lang), date(m.updated_at), facts.delivered_after(m.updated_at));
+            let (usage, day, runs) =
+                (facts.usage(m, lang), facts.date(m.updated_at), facts.delivered_after(m.updated_at));
             out.push_str(&tr!(
                 lang,
                 " · {usage} · 写于 {day}，之后交付了 {runs} 个任务",
@@ -396,13 +405,6 @@ fn on_same_topic(title: &str, hook: &str, m: &Memory) -> bool {
     let there = format!("{} {}", m.title, m.hook).to_lowercase();
     let hits = terms.iter().filter(|t| there.contains(t.as_str())).count();
     hits >= 2 && hits * 3 >= terms.len()
-}
-
-/// A day, as notes and prompts write it: absolute, so it stays true.
-fn date(ms: i64) -> String {
-    jiff::Timestamp::from_millisecond(ms)
-        .map(|t| t.to_zoned(jiff::tz::TimeZone::system()).strftime("%Y-%m-%d").to_string())
-        .unwrap_or_default()
 }
 
 // @project-doc docs/interfaces/20261031-board_mcp.md#memory_tools
@@ -517,6 +519,7 @@ mod tests {
             into: None,
         };
         let facts = NoteFacts {
+            zone: jiff::tz::TimeZone::UTC,
             recalls: HashMap::new(),
             delivered: (0..6).map(|i| now - (30 - i) * DAY_MS).collect(),
             first: HashMap::from([("m1".to_string(), rev)]),

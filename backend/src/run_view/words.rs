@@ -21,16 +21,18 @@ pub struct Words {
     pub team: Vec<(String, bool)>,
     /// What the run is called in the lists (`row_title`), when the service knows its record.
     pub title: String,
+    /// The time zone the reader's times are written in (`App::time_zone`).
+    pub zone: jiff::tz::TimeZone,
 }
 
 impl Words {
-    /// For a run whose snapshot is `config` (its `team`).
-    pub fn of(lang: Lang, config: &Value) -> Words {
+    /// For a run whose snapshot is `config` (its `team`), read in `zone`.
+    pub fn of(lang: Lang, config: &Value, zone: jiff::tz::TimeZone) -> Words {
         let members = super::list(&config["team"]);
         let names = members.iter().map(|m| (text(&m["id"]), text(&m["name"]))).collect();
         let runtimes = members.iter().map(|m| (text(&m["id"]), text(&m["connection_name"]))).collect();
         let team = members.iter().map(|m| (text(&m["id"]), super::truthy(&m["lead"]))).collect();
-        Words { lang, names, runtimes, team, title: String::new() }
+        Words { lang, names, runtimes, team, title: String::new(), zone }
     }
 
     /// Who an id is: the person, Janus, or a member by its name.

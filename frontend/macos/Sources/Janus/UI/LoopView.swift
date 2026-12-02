@@ -326,7 +326,7 @@ struct LoopEditor: View {
 
     private var scheduleNote: String {
         scheduled
-            ? L.text("按本机时间（\(TimeZone.current.identifier)）。上次没干完就顺延；Mac 睡着错过的，醒来补一次。它也能自己约个时间再来，值班页会写明。")
+            ? L.text("按 Janus 的时区（\(store.timeZone?["using"].string ?? NSTimeZone.default.identifier)），在设置 › 通用里改。上次没干完就顺延；Mac 睡着错过的，醒来补一次。它也能自己约个时间再来，值班页会写明。")
             : L.text("只在你点「现在开工」或回答它时开工；它也能自己约一次，值班页会写明。")
     }
 
@@ -346,7 +346,7 @@ struct LoopEditor: View {
 
     private func save(wakeNow: Bool) {
         saving = true
-        let when: JSON = scheduled ? ["cron": JSON(schedule.cron), "tz": JSON(TimeZone.current.identifier)] : .null
+        let when: JSON = scheduled ? ["cron": JSON(schedule.cron)] : .null
         let body: JSON = ["name": JSON(name), "prompt": JSON(prompt), "schedule": when, "wakeNow": JSON(wakeNow)]
         Task {
             if await store.saveLoop(original, body) { dismiss() }

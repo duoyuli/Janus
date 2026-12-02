@@ -12,7 +12,7 @@ use crate::db::Event;
 use crate::events::EventKind;
 use crate::lang::{Lang, tr};
 use crate::status::{RunKind, StatusNote};
-use crate::text::{date_time, duration};
+use crate::text::{Clock, duration};
 use serde::Serialize;
 use serde_json::Value;
 use std::collections::{BTreeMap, HashMap};
@@ -296,8 +296,8 @@ pub(super) struct Ctx<'a> {
     pub words: &'a Words,
     /// The run's events in its conversations, by seq.
     pub events: &'a HashMap<i64, Event>,
-    /// Now (ms), for 「今天 …」.
-    pub now: i64,
+    /// Now, in the reader's zone, for 「今天 …」.
+    pub clock: Clock,
     /// Only these events get a line (the session the client shows); all without.
     pub only: Option<&'a std::collections::HashSet<i64>>,
 }
@@ -335,7 +335,7 @@ fn line(c: &Ctx<'_>, e: &Event, woke: Option<i64>) -> Option<Line> {
     let and = w.and();
     let st = c.st;
     let kind = e.kind();
-    let when = |ms: i64| date_time(ms, c.now, l);
+    let when = |ms: i64| c.clock.date_time(ms, l);
     let task = e.task.clone().unwrap_or_default();
     match kind {
         EventKind::AttemptStarted => {

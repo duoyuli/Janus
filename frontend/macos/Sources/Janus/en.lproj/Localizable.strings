@@ -1225,7 +1225,7 @@
 "%lld 日" = "Day %lld";
 "分 时 日 月 星期" = "min hour day month weekday";
 "写一条 5 段的 cron 表达式：分 时 日 月 星期" = "Write a five-field cron expression: minute hour day month weekday";
-"按本机时间（%@）。上次没干完就顺延；Mac 睡着错过的，醒来补一次。它也能自己约个时间再来，值班页会写明。" = "In this Mac's time (%@). If the last wake is still going, the next one waits; wakes missed while the Mac sleeps are made up once. It can also book its own extra wake, shown on the Loop page.";
+"按 Janus 的时区（%@），在设置 › 通用里改。上次没干完就顺延；Mac 睡着错过的，醒来补一次。它也能自己约个时间再来，值班页会写明。" = "In Janus's time zone (%@), set in Settings › General. If the last wake is still going, the next one waits; wakes missed while the Mac sleeps are made up once. It can also book its own extra wake, shown on the Loop page.";
 "只在你点「现在开工」或回答它时开工；它也能自己约一次，值班页会写明。" = "Wakes only when you click Wake Now or answer it; it can also book one wake itself, shown on the Loop page.";
 "每天 %@" = "Every day at %@";
 "工作日 %@" = "Weekdays at %@";
@@ -1716,3 +1716,6 @@
 "让模型回一句话，看设置对不对、有多快" = "Have the model answer one line, to check the settings and how fast it is";
 "每日简报" = "Daily brief";
 "每天按 Janus 的时区在这个时间写一份简报；关掉就不写" = "A brief is written every day at this time, in Janus's time zone; turned off, none is written";
+"时区" = "Time zone";
+"值班按时间表开工、助理写简报，以及界面上的时间都按这个时区" = "Loops wake on their schedules, the assistant writes its brief, and times are shown in this zone";
+"改时区失败：%@" = "Couldn't change the time zone: %@";

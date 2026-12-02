@@ -45,6 +45,8 @@ pub const SHAPES: &[Shape] = &[
     Shape { kind: ConfigKind::HostEnv, required: &["paths"], optional: &[] },
     // The language the app is used in (`lang`), one row; none means Chinese.
     Shape { kind: ConfigKind::Language, required: &["language"], optional: &[] },
+    // The time zone Janus keeps time in (`zone`, empty for the system's), one row; none follows the system.
+    Shape { kind: ConfigKind::TimeZone, required: &["zone"], optional: &[] },
     // The MCP router's code mode (`run_code`), one row; none means on.
     Shape { kind: ConfigKind::McpRouter, required: &["code"], optional: &[] },
     // Whether phones on the local network may reach Janus (`devices`), one row; none means off.
@@ -103,6 +105,7 @@ pub fn check(kind: ConfigKind, data: &Value) -> Vec<String> {
         | ConfigKind::Workspace
         | ConfigKind::HostEnv
         | ConfigKind::Language
+        | ConfigKind::TimeZone
         | ConfigKind::McpRouter
         | ConfigKind::LanAccess
         | ConfigKind::Connection => {

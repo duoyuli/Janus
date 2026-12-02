@@ -81,11 +81,16 @@ impl Log {
 
     /// The view as the person reads it in Chinese, members named by their ids.
     pub(super) fn view(&self) -> RunView {
-        fold(&self.events).view(true, false, &Words::of(Lang::Zh, &json!({})), Layout::default())
+        fold(&self.events).view(
+            true,
+            false,
+            &Words::of(Lang::Zh, &json!({}), jiff::tz::TimeZone::system()),
+            Layout::default(),
+        )
     }
 
     pub(super) fn view_in(&self, lang: Lang, live: bool, config: &Value) -> RunView {
-        fold(&self.events).view(live, false, &Words::of(lang, config), Layout::default())
+        fold(&self.events).view(live, false, &Words::of(lang, config, jiff::tz::TimeZone::system()), Layout::default())
     }
 
     pub(super) fn last_ts(&self) -> i64 {
@@ -609,11 +614,21 @@ fn a_kept_fold_brought_up_to_date_equals_a_fresh_one() {
     assert_eq!(first.seq(), 2);
     let all = views.current("r1", |after| Ok(log.events[after as usize..].to_vec()), Fold::clone).unwrap();
     assert_eq!(all.seq(), log.events.len() as i64);
-    let fresh =
-        serde_json::to_value(fold(&log.events).view(true, false, &Words::of(Lang::Zh, &json!({})), Layout::default()))
-            .unwrap();
+    let fresh = serde_json::to_value(fold(&log.events).view(
+        true,
+        false,
+        &Words::of(Lang::Zh, &json!({}), jiff::tz::TimeZone::system()),
+        Layout::default(),
+    ))
+    .unwrap();
     assert_eq!(
-        serde_json::to_value(all.view(true, false, &Words::of(Lang::Zh, &json!({})), Layout::default())).unwrap(),
+        serde_json::to_value(all.view(
+            true,
+            false,
+            &Words::of(Lang::Zh, &json!({}), jiff::tz::TimeZone::system()),
+            Layout::default()
+        ))
+        .unwrap(),
         fresh
     );
 }
@@ -735,7 +750,7 @@ fn the_view_brings_the_events_its_conversation_is_drawn_from() {
     log.add(ev("agent.thought").actor("lead").data(json!({ "text": "先想想" })));
     log.add(ev("agent.message").actor("lead").data(json!({ "text": "先派两件。" })));
     log.add(ev("agent.message").actor("researcher").task("T1").attempt(1).data(json!({ "text": "找到三处调用。" })));
-    let words = Words::of(Lang::Zh, &json!({}));
+    let words = Words::of(Lang::Zh, &json!({}), jiff::tz::TimeZone::system());
     let layout = |events| Layout { detail: false, session: Some("agent:lead".into()), events, open: vec![] };
     let v = fold(&log.events).view(true, false, &words, layout(true));
     let lead = &v.sessions["agent:lead"];
@@ -798,7 +813,7 @@ fn opening_rows_brings_only_what_they_draw() {
     log.add(ev("agent.message").actor("lead").data(json!({ "text": "好了。" })));
     log.add(ev("session.prompt").to("lead").data(json!({ "channel": "goal", "prompt": "再做" })));
     log.add(ev("agent.message").actor("lead").data(json!({ "text": "又好了。" })));
-    let words = Words::of(Lang::Zh, &json!({}));
+    let words = Words::of(Lang::Zh, &json!({}), jiff::tz::TimeZone::system());
     let f = fold(&log.events);
     let view = |open: Vec<i64>| {
         f.view(false, false, &words, Layout { detail: false, session: Some("agent:lead".into()), events: true, open })

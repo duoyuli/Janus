@@ -26,20 +26,20 @@ pub(super) struct LangQuery {
 #[derive(Deserialize)]
 pub(super) struct ScheduleQuery {
     cron: String,
-    tz: Option<String>,
     lang: Option<String>,
 }
 
-/// A schedule checked as a Loop would take it (`?cron=&tz=`), with the next three times it comes
-/// round, its shape and its words, so the clients show them without reading cron themselves; 400
+/// A schedule checked as a Loop would take it (`?cron=`), with the zone it is read in (Janus's),
+/// the next three times it comes round, its shape and its words, so the clients show them without reading cron themselves; 400
 /// with the reason when it is wrong.
 pub(super) async fn schedule(State(app): State<Arc<App>>, Query(q): Query<ScheduleQuery>) -> ApiResult {
     let lang = super::views::lang_of(&app, q.lang.as_deref())?;
-    let s = Schedule::new(&q.cron, q.tz.as_deref())?;
-    let next = s.upcoming(crate::util::now_ms(), 3);
+    let zone = app.time_zone();
+    let s = Schedule::new(&q.cron, &zone)?;
+    let next = s.upcoming(crate::util::now_ms(), 3, &zone);
     let shape = loop_words::shape(&s.cron);
     let words = loop_words::words(&shape, lang);
-    reply(json!({ "cron": s.cron, "tz": s.tz, "next": next, "shape": shape, "words": words }))
+    reply(json!({ "cron": s.cron, "tz": crate::zone::name(&zone), "next": next, "shape": shape, "words": words }))
 }
 
 /// Every Loop (of one workspace with `?workspace=`), with what each is doing now and what the
@@ -51,8 +51,8 @@ pub(super) async fn list(State(app): State<Arc<App>>, Query(q): Query<LoopsQuery
     reply(json!({ "loops": loops }))
 }
 
-/// A new Loop in a workspace, run by its lead: `prompt`, `schedule` (`{cron, tz}`, or null for
-/// only when called) and `wakeNow`.
+/// A new Loop in a workspace, run by its lead: `prompt`, `schedule` (`{cron}`, read in Janus's
+/// time zone, or null for only when called) and `wakeNow`.
 pub(super) async fn create(
     State(app): State<Arc<App>>,
     UrlPath(workspace): UrlPath<String>,

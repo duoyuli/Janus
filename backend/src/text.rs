@@ -121,60 +121,83 @@ pub fn duration(ms: i64, lang: Lang) -> String {
     }
 }
 
-/// A moment in this machine's time zone, and how many days it is from `now`'s day.
-fn local(ms: i64, now: i64) -> Option<(jiff::Zoned, jiff::Zoned, i32)> {
-    use jiff::{Timestamp, tz::TimeZone};
-    let zone = TimeZone::system();
-    let at = Timestamp::from_millisecond(ms).ok()?.to_zoned(zone.clone());
-    let now = Timestamp::from_millisecond(now).ok()?.to_zoned(zone);
-    let days = (at.date() - now.date()).get_days();
-    Some((at, now, days))
+/// Now, and the time zone the person reads times in (`App::clock`): what writing a moment for
+/// them takes.
+pub struct Clock {
+    pub now: i64,
+    pub zone: jiff::tz::TimeZone,
 }
 
 const MONTHS: [&str; 12] = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
-/// A day as the person reads it: 「今天」, 「昨天」, 「明天」, else the date (with the year when
-/// it is not `now`'s).
-pub fn day(ms: i64, now: i64, lang: Lang) -> String {
-    let Some((at, now, days)) = local(ms, now) else { return String::new() };
-    match days {
-        0 => return lang.pick("今天", "Today").into(),
-        -1 => return lang.pick("昨天", "Yesterday").into(),
-        1 => return lang.pick("明天", "Tomorrow").into(),
-        _ => {}
+impl Clock {
+    /// A moment in the zone, and how many days it is from now's day.
+    fn local(&self, ms: i64) -> Option<(jiff::Zoned, jiff::Zoned, i32)> {
+        use jiff::Timestamp;
+        let at = Timestamp::from_millisecond(ms).ok()?.to_zoned(self.zone.clone());
+        let now = Timestamp::from_millisecond(self.now).ok()?.to_zoned(self.zone.clone());
+        let days = (at.date() - now.date()).get_days();
+        Some((at, now, days))
     }
-    let (y, m, d) = (at.year(), at.month(), at.day());
-    let mon = MONTHS[(m - 1) as usize];
-    if at.year() == now.year() {
-        tr!(lang, "{m}月{d}日", "{mon} {d}")
-    } else {
-        tr!(lang, "{y}年{m}月{d}日", "{mon} {d}, {y}")
+
+    /// A day as the person reads it: 「今天」, 「昨天」, 「明天」, else the date (with the year when
+    /// it is not this year).
+    pub fn day(&self, ms: i64, lang: Lang) -> String {
+        let Some((at, now, days)) = self.local(ms) else { return String::new() };
+        match days {
+            0 => return lang.pick("今天", "Today").into(),
+            -1 => return lang.pick("昨天", "Yesterday").into(),
+            1 => return lang.pick("明天", "Tomorrow").into(),
+            _ => {}
+        }
+        let (y, m, d) = (at.year(), at.month(), at.day());
+        let mon = MONTHS[(m - 1) as usize];
+        if at.year() == now.year() {
+            tr!(lang, "{m}月{d}日", "{mon} {d}")
+        } else {
+            tr!(lang, "{y}年{m}月{d}日", "{mon} {d}, {y}")
+        }
     }
-}
 
-/// The day of the week of a moment: 「周三」, "Wed".
-pub fn weekday(ms: i64, lang: Lang) -> String {
-    const ZH: [&str; 7] = ["周一", "周二", "周三", "周四", "周五", "周六", "周日"];
-    const EN: [&str; 7] = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
-    let Some((at, _, _)) = local(ms, ms) else { return String::new() };
-    let i = (at.weekday().to_monday_zero_offset()) as usize;
-    lang.pick(ZH[i], EN[i]).into()
-}
+    /// The day of the week of a moment: 「周三」, "Wed".
+    pub fn weekday(&self, ms: i64, lang: Lang) -> String {
+        const ZH: [&str; 7] = ["周一", "周二", "周三", "周四", "周五", "周六", "周日"];
+        const EN: [&str; 7] = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+        let Some((at, _, _)) = self.local(ms) else { return String::new() };
+        let i = (at.weekday().to_monday_zero_offset()) as usize;
+        lang.pick(ZH[i], EN[i]).into()
+    }
 
-/// The time of day of a moment, `HH:MM`.
-pub fn clock(ms: i64) -> String {
-    local(ms, ms).map(|(at, _, _)| format!("{:02}:{:02}", at.hour(), at.minute())).unwrap_or_default()
-}
+    /// The time of day of a moment, `HH:MM`.
+    pub fn time(&self, ms: i64) -> String {
+        self.format(ms, "%H:%M")
+    }
 
-/// A moment as the person reads it, in this machine's time zone: 「今天 20:16」, 「昨天 …」,
-/// 「明天 …」, else the day (with the year when it is not `now`'s), as the app wrote it (`L.dateTime`).
-pub fn date_time(ms: i64, now: i64, lang: Lang) -> String {
-    let Some((_, _, days)) = local(ms, now) else { return String::new() };
-    let (day, time) = (day(ms, now, lang), clock(ms));
-    match (lang, days) {
-        (Lang::Zh, _) => format!("{day} {time}"),
-        (_, -1..=1) => format!("{day} at {time}"),
-        _ => format!("{day}, {time}"),
+    /// A moment as `strftime` writes it in the zone, e.g. `%Y-%m-%d`.
+    pub fn format(&self, ms: i64, how: &str) -> String {
+        jiff::Timestamp::from_millisecond(ms)
+            .map(|t| t.to_zoned(self.zone.clone()).strftime(how).to_string())
+            .unwrap_or_default()
+    }
+
+    /// A moment as the person reads it: 「今天 20:16」, 「昨天 …」, 「明天 …」, else the day (with the
+    /// year when it is not this year), as the app wrote it (`L.dateTime`).
+    pub fn date_time(&self, ms: i64, lang: Lang) -> String {
+        let Some((_, _, days)) = self.local(ms) else { return String::new() };
+        let (day, time) = (self.day(ms, lang), self.time(ms));
+        match (lang, days) {
+            (Lang::Zh, _) => format!("{day} {time}"),
+            (_, -1..=1) => format!("{day} at {time}"),
+            _ => format!("{day}, {time}"),
+        }
+    }
+
+    /// Midnight of today in the zone, and the minute of the day now.
+    pub fn today(&self) -> (i64, i64) {
+        let Ok(now) = jiff::Timestamp::from_millisecond(self.now) else { return (0, 0) };
+        let now = now.to_zoned(self.zone.clone());
+        let start = now.start_of_day().map(|d| d.timestamp().as_millisecond()).unwrap_or(0);
+        (start, i64::from(now.hour()) * 60 + i64::from(now.minute()))
     }
 }
 
@@ -257,8 +280,15 @@ mod tests {
         assert_eq!(duration(65_000, Lang::Zh), "1 分 05 秒");
         assert_eq!(duration(44_600, Lang::Zh), "45 秒");
         let now = jiff::Timestamp::now().as_millisecond();
-        assert!(date_time(now, now, Lang::Zh).starts_with("今天 "));
-        assert!(date_time(now - 86_400_000, now, Lang::En).starts_with("Yesterday at "));
+        let c = Clock { now, zone: jiff::tz::TimeZone::system() };
+        assert!(c.date_time(now, Lang::Zh).starts_with("今天 "));
+        assert!(c.date_time(now - 86_400_000, Lang::En).starts_with("Yesterday at "));
+        // The same moment in two zones: Shanghai is eight hours ahead of UTC.
+        let noon = "2026-12-02T12:00:00Z".parse::<jiff::Timestamp>().unwrap().as_millisecond();
+        let utc = Clock { now: noon, zone: jiff::tz::TimeZone::UTC };
+        let sh = Clock { now: noon, zone: jiff::tz::TimeZone::get("Asia/Shanghai").unwrap() };
+        assert_eq!((utc.time(noon), sh.time(noon)), ("12:00".to_string(), "20:00".to_string()));
+        assert_eq!(sh.today().1, 20 * 60);
         assert_eq!(duration(3_840_000, Lang::Zh), "1 小时 4 分");
         assert_eq!(duration(400, Lang::Zh), "不到 1 秒");
         assert_eq!(duration(65_000, Lang::En), "1 min 05 s");

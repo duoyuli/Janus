@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Settings › 通用: language, appearance and the send key, then the update section and 权限: the macOS
+/// Settings › 通用: language, time zone, appearance and the send key, then the update section and 权限: the macOS
 /// permissions Janus needs, and what of the person's home folder agents may use (本机环境). Other places
 /// (the update badge, "Check for Updates…") open this pane at a section through `AppStore.generalSection`.
 // @project-doc docs/architecture/20261031-frontend.md#screens
@@ -46,6 +46,8 @@ struct GeneralSettingsView: View {
                 .id(appearance)
             }
             Divider()
+            TimeZoneRow(store: store)
+            Divider()
             SettingRow(title: L.text("外观"), detail: L.text("Janus 的界面外观")) {
                 ChoiceBar(items: Appearance.allCases, selected: appearance, label: L.text("外观"), title: \.title) {
                     appearance = $0
@@ -78,4 +80,29 @@ struct GeneralSettingsView: View {
         SectionTitle(title: title).padding(.top, 6)
     }
 
+}
+
+/// The time zone Janus keeps time in: following the system, or one chosen. Loops wake, the
+/// assistant writes its brief and every time is shown by it.
+// @project-doc docs/architecture/20261031-frontend.md#ui_time_zone
+struct TimeZoneRow: View {
+    let store: AppStore
+
+    var body: some View {
+        let tz = store.timeZone ?? .null
+        SettingRow(title: L.text("时区"), detail: L.text("值班按时间表开工、助理写简报，以及界面上的时间都按这个时区")) {
+            Picker(L.text("时区"), selection: Binding(get: { tz["zone"].str }, set: { z in Task { await store.setTimeZone(z) } })) {
+                Text(tz["system"].str).tag("")
+                Divider()
+                ForEach(tz["zones"].array, id: \.["id"].str) { z in
+                    Text(verbatim: z["label"].str).tag(z["id"].str)
+                }
+            }
+            .labelsHidden()
+            .pickerStyle(.menu)
+            .frame(width: 300)
+            .disabled(store.timeZone == nil)
+        }
+        .task { if store.timeZone == nil { await store.loadTimeZone() } }
+    }
 }

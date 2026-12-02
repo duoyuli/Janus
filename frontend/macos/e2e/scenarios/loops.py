@@ -12,12 +12,13 @@ def loops(ctx, c):
     """工作区值班：时间表由服务端检查并算出接下来的时刻；新建后醒来一次并按时间表睡到下一个整点，第一次开工自己起名，开工的消息只有值班的提示；会话只有值班的工具，凭据不能冒充别的会话；派发按 key 只派一次，派出的任务带来源；值班只能给自己派出、进行中的任务转话；派出的任务结束时以 dispatch 唤醒值班，结果写进醒来的提示；提问进收件箱和值班页，在应用里回答后唤醒它，回答写进醒来的提示；暂停、手动唤醒、删除；应用的工作区页（待处理里的值班、不重复的任务记录）、侧栏的数字和值班页（派出的任务和数量、会话里每次开工和收工的时刻）都与服务端一致"""
     t = ctx.team("loops", members=("m1",))
     ws = t.ws["id"]
-    preview = ctx.api("GET", "/api/loops/schedule?cron=0+9+*+*+1-5&tz=Asia/Shanghai")
-    c(len(preview["next"]) == 3 and preview["tz"] == "Asia/Shanghai", f"时间表由服务端算出接下来三次（{preview['next']}）")
+    preview = ctx.api("GET", "/api/loops/schedule?cron=0+9+*+*+1-5")
+    zone = ctx.api("GET", "/api/time-zone")["using"]
+    c(len(preview["next"]) == 3 and preview["tz"] == zone, f"时间表由服务端按 Janus 的时区（{zone}）算出接下来三次（{preview['next']}）")
     code, why = ctx.api_error("GET", "/api/loops/schedule?cron=0+9+*+*")
     c(code == 400 and "5 段" in str(why), f"不是 5 段的 cron 被拒绝，说明原因（{code}）")
     made = ctx.api("POST", f"/api/workspaces/{ws}/loops",
-                   {"prompt": "看看有什么新 issue", "schedule": {"cron": "0 * * * *", "tz": "UTC"}, "wakeNow": True})
+                   {"prompt": "看看有什么新 issue", "schedule": {"cron": "0 * * * *"}, "wakeNow": True})
     loop_id, run = made["id"], made["run"]
     c(made["name"] == "" and made["title"] == "看看有什么新 issue", "新建时不填名字：醒来之前用指令的第一行")
 

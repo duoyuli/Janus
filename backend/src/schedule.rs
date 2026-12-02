@@ -1,5 +1,5 @@
 //! A Loop's schedule: a standard five-field cron expression (minute, hour, day of month, month,
-//! day of week) read in a named time zone. Times are wall-clock times in that zone, so `0 9 * * 1-5`
+//! day of week) read in Janus's time zone. Times are wall-clock times in that zone, so `0 9 * * 1-5`
 //! is nine in the morning on weekdays there, also across a change of daylight saving time.
 // @project-doc docs/domains/20261121-loops.md#schedule
 
@@ -9,12 +9,11 @@ use jiff::tz::TimeZone;
 use jiff::{Timestamp, ToSpan};
 use serde::{Deserialize, Serialize};
 
-/// When a Loop wakes by itself, as stored with it.
+/// When a Loop wakes by itself, as stored with it. It is read in Janus's time zone
+/// (`App::time_zone`), so changing that zone moves every Loop's clock with it.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Schedule {
     pub cron: String,
-    /// An IANA time zone name, e.g. `Asia/Shanghai`.
-    pub tz: String,
 }
 
 /// How far ahead `next_after` looks for a time that matches: long enough for 29 February.
@@ -22,52 +21,45 @@ const SEARCH_DAYS: i32 = 8 * 366;
 
 impl Schedule {
     /// A schedule from what a request gave, checked: the expression parses and comes round at
-    /// least once. Without a zone it is the service's own.
-    pub fn new(cron: &str, tz: Option<&str>) -> Result<Schedule> {
+    /// least once in `zone`.
+    pub fn new(cron: &str, zone: &TimeZone) -> Result<Schedule> {
         let cron = cron.split_whitespace().collect::<Vec<_>>().join(" ");
-        let tz = match tz.map(str::trim).filter(|t| !t.is_empty()) {
-            Some(t) => t.to_string(),
-            None => local_zone(),
-        };
-        let s = Schedule { cron, tz };
-        let (fields, zone) = s.parsed()?;
-        if next(&fields, &zone, Timestamp::now()).is_none() {
+        let s = Schedule { cron };
+        if next(&s.fields()?, zone, Timestamp::now()).is_none() {
             bail!("这个时间表永远不会到点：{}", s.cron);
         }
         Ok(s)
     }
 
-    /// The first time after `after_ms` (milliseconds since the epoch) it comes round.
-    pub fn next_after(&self, after_ms: i64) -> Option<i64> {
-        let (fields, zone) = self.parsed().ok()?;
+    /// The first time after `after_ms` (milliseconds since the epoch) it comes round in `zone`.
+    pub fn next_after(&self, after_ms: i64, zone: &TimeZone) -> Option<i64> {
+        let fields = self.fields().ok()?;
         let after = Timestamp::from_millisecond(after_ms).ok()?;
-        next(&fields, &zone, after).map(|t| t.as_millisecond())
+        next(&fields, zone, after).map(|t| t.as_millisecond())
     }
 
-    /// The next `n` times after `after_ms` it comes round.
-    pub fn upcoming(&self, after_ms: i64, n: usize) -> Vec<i64> {
+    /// The next `n` times after `after_ms` it comes round in `zone`.
+    pub fn upcoming(&self, after_ms: i64, n: usize, zone: &TimeZone) -> Vec<i64> {
         let mut out = vec![];
         let mut at = after_ms;
         while out.len() < n {
-            let Some(t) = self.next_after(at) else { break };
+            let Some(t) = self.next_after(at, zone) else { break };
             out.push(t);
             at = t;
         }
         out
     }
 
-    /// A time as the schedule's zone writes it, e.g. `2026-11-22T09:00:00+08:00[Asia/Shanghai]`.
-    pub fn local(&self, ms: i64) -> String {
-        match (Timestamp::from_millisecond(ms), TimeZone::get(&self.tz)) {
-            (Ok(t), Ok(zone)) => t.to_zoned(zone).to_string(),
-            _ => crate::config::utc(ms),
-        }
+    fn fields(&self) -> Result<Fields> {
+        Fields::parse(&self.cron)
     }
+}
 
-    fn parsed(&self) -> Result<(Fields, TimeZone)> {
-        let fields = Fields::parse(&self.cron)?;
-        let zone = TimeZone::get(&self.tz).with_context(|| format!("没有这个时区：{}", self.tz))?;
-        Ok((fields, zone))
+/// A time as `zone` writes it, e.g. `2026-11-22T09:00:00+08:00[Asia/Shanghai]`.
+pub fn local(ms: i64, zone: &TimeZone) -> String {
+    match Timestamp::from_millisecond(ms) {
+        Ok(t) => t.to_zoned(zone.clone()).to_string(),
+        Err(_) => crate::config::utc(ms),
     }
 }
 
@@ -192,44 +184,52 @@ mod tests {
         s.parse::<jiff::Zoned>().unwrap().timestamp().as_millisecond()
     }
 
+    fn shanghai() -> TimeZone {
+        TimeZone::get("Asia/Shanghai").unwrap()
+    }
+
     fn sh(cron: &str) -> Schedule {
-        Schedule::new(cron, Some("Asia/Shanghai")).unwrap()
+        Schedule::new(cron, &shanghai()).unwrap()
     }
 
     #[test]
     fn it_comes_round_on_the_wall_clock_of_its_zone() {
         let now = at("2026-11-21T08:59:30+08:00[Asia/Shanghai]");
-        assert_eq!(sh("0 9 * * *").next_after(now), Some(at("2026-11-21T09:00:00+08:00[Asia/Shanghai]")));
+        assert_eq!(sh("0 9 * * *").next_after(now, &shanghai()), Some(at("2026-11-21T09:00:00+08:00[Asia/Shanghai]")));
         // Strictly after: at nine sharp the next is tomorrow's.
         let nine = at("2026-11-21T09:00:00+08:00[Asia/Shanghai]");
-        assert_eq!(sh("0 9 * * *").next_after(nine), Some(at("2026-11-22T09:00:00+08:00[Asia/Shanghai]")));
+        assert_eq!(sh("0 9 * * *").next_after(nine, &shanghai()), Some(at("2026-11-22T09:00:00+08:00[Asia/Shanghai]")));
         // Every 30 minutes is on the hour and the half hour, not counted from now.
         assert_eq!(
-            sh("*/30 * * * *").upcoming(at("2026-11-21T10:07:00+08:00[Asia/Shanghai]"), 2),
+            sh("*/30 * * * *").upcoming(at("2026-11-21T10:07:00+08:00[Asia/Shanghai]"), 2, &shanghai()),
             vec![at("2026-11-21T10:30:00+08:00[Asia/Shanghai]"), at("2026-11-21T11:00:00+08:00[Asia/Shanghai]")]
         );
         // 2026-11-21 is a Saturday: weekdays at nine is Monday.
-        assert_eq!(sh("0 9 * * 1-5").next_after(now), Some(at("2026-11-23T09:00:00+08:00[Asia/Shanghai]")));
-        assert_eq!(sh("0 9 * * MON-FRI"), Schedule { cron: "0 9 * * MON-FRI".into(), tz: "Asia/Shanghai".into() });
-        assert_eq!(sh("0 9 * * 0").next_after(now), sh("0 9 * * 7").next_after(now));
-        assert_eq!(sh("30 8 1 * *").next_after(now), Some(at("2026-12-01T08:30:00+08:00[Asia/Shanghai]")));
+        assert_eq!(
+            sh("0 9 * * 1-5").next_after(now, &shanghai()),
+            Some(at("2026-11-23T09:00:00+08:00[Asia/Shanghai]"))
+        );
+        assert_eq!(sh("0 9 * * MON-FRI"), Schedule { cron: "0 9 * * MON-FRI".into() });
+        assert_eq!(sh("0 9 * * 0").next_after(now, &shanghai()), sh("0 9 * * 7").next_after(now, &shanghai()));
+        assert_eq!(sh("30 8 1 * *").next_after(now, &shanghai()), Some(at("2026-12-01T08:30:00+08:00[Asia/Shanghai]")));
         // Day of month and day of week both given: either one.
-        assert_eq!(sh("0 9 1 * 1").next_after(now), Some(at("2026-11-23T09:00:00+08:00[Asia/Shanghai]")));
-        assert_eq!(sh("0 0 29 2 *").next_after(now), Some(at("2028-02-29T00:00:00+08:00[Asia/Shanghai]")));
-        assert_eq!(sh("0 9-18/3,20 * * *").upcoming(now, 6).len(), 6);
+        assert_eq!(sh("0 9 1 * 1").next_after(now, &shanghai()), Some(at("2026-11-23T09:00:00+08:00[Asia/Shanghai]")));
+        assert_eq!(sh("0 0 29 2 *").next_after(now, &shanghai()), Some(at("2028-02-29T00:00:00+08:00[Asia/Shanghai]")));
+        assert_eq!(sh("0 9-18/3,20 * * *").upcoming(now, 6, &shanghai()).len(), 6);
     }
 
     #[test]
     fn daylight_saving_time_keeps_the_wall_clock() {
-        let ny = Schedule::new("30 2 * * *", Some("America/New_York")).unwrap();
+        let zone = TimeZone::get("America/New_York").unwrap();
+        let ny = Schedule::new("30 2 * * *", &zone).unwrap();
         // 2026-03-08 skips 02:00–03:00 there: 02:30 comes as 03:30.
         let before = at("2026-03-07T12:00:00-05:00[America/New_York]");
         assert_eq!(
-            ny.upcoming(before, 2),
+            ny.upcoming(before, 2, &zone),
             vec![at("2026-03-08T03:30:00-04:00[America/New_York]"), at("2026-03-09T02:30:00-04:00[America/New_York]")]
         );
-        let nine = Schedule::new("0 9 * * *", Some("America/New_York")).unwrap();
-        assert_eq!(nine.next_after(before), Some(at("2026-03-08T09:00:00-04:00[America/New_York]")));
+        let nine = Schedule::new("0 9 * * *", &zone).unwrap();
+        assert_eq!(nine.next_after(before, &zone), Some(at("2026-03-08T09:00:00-04:00[America/New_York]")));
     }
 
     #[test]
@@ -244,12 +244,9 @@ mod tests {
             ("0 9 * * MONDAY", "不是数字"),
             ("0 0 30 2 *", "永远不会到点"),
         ] {
-            let err = format!("{:#}", Schedule::new(cron, Some("UTC")).unwrap_err());
+            let err = format!("{:#}", Schedule::new(cron, &TimeZone::UTC).unwrap_err());
             assert!(err.contains(why), "{cron}: {err}");
         }
-        let err = Schedule::new("0 9 * * *", Some("Mars/Olympus")).unwrap_err();
-        assert!(format!("{err:#}").contains("没有这个时区"));
-        assert!(!Schedule::new("0  9 * *  *", None).unwrap().tz.is_empty());
-        assert_eq!(Schedule::new("0  9 * *  *", None).unwrap().cron, "0 9 * * *");
+        assert_eq!(Schedule::new("0  9 * *  *", &TimeZone::UTC).unwrap().cron, "0 9 * * *");
     }
 }
