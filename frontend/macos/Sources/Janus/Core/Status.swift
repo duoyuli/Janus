@@ -32,46 +32,11 @@ enum TaskStatus: String {
 
     /// A status the server sent (a delivery's acceptance record); an unknown one reads as pending.
     init(_ raw: String) { self = TaskStatus(rawValue: raw) ?? .pending }
-
-    /// No more work happens on it without a retry.
-    var isEnded: Bool { [.succeeded, .failed, .cancelled, .skippedByDecision].contains(self) }
-    /// Its attempt waits for the person to answer or approve.
-    var waitsOnPerson: Bool { self == .waitingInput || self == .waitingApproval }
-    /// Not started yet: waiting for its dependencies or the scheduler.
-    var isWaitingToStart: Bool { [.pending, .ready, .assigned, .blocked].contains(self) }
-    /// Its agent is on it: assigned, working, or waiting on the person in its session.
-    var isBusy: Bool { [.assigned, .running, .waitingInput, .waitingApproval].contains(self) }
-
-    var label: (String, Tone) {
-        switch self {
-        case .pending: return (L.text("等上游"), .gray)
-        case .ready: return (L.text("待开工"), .gray)
-        case .assigned: return (L.text("已派活"), .blue)
-        case .running: return (L.text("干活中"), .blue)
-        case .waitingInput: return (L.text("等你回答"), .amber)
-        case .waitingApproval: return (L.text("等你审批"), .amber)
-        case .blocked: return (L.text("上游出错"), .amber)
-        case .skippedByDecision: return (L.text("负责人取消"), .gray)
-        case .verifying: return (L.text("核对中"), .violet)
-        case .verificationFailed: return (L.text("验收没通过"), .red)
-        case .succeeded: return (L.text("已完成"), .green)
-        case .failed: return (L.text("失败"), .red)
-        case .cancelled: return (L.text("已取消"), .gray)
-        }
-    }
 }
 
 /// One attempt as the app follows it: running until it fails or its task succeeds.
 enum AttemptStatus: String {
     case running, succeeded, failed
-
-    var label: (String, Tone) {
-        switch self {
-        case .running: return (L.text("进行中"), .blue)
-        case .succeeded: return (L.text("成功"), .green)
-        case .failed: return (L.text("失败"), .red)
-        }
-    }
 }
 
 /// What a run is (`backend/src/status.rs`, `RunKind`, `runs.kind`): a goal the lead pursues
@@ -107,23 +72,6 @@ enum AgentPhase: String, CaseIterable {
     case error
 
     init(_ raw: String) { self = AgentPhase(rawValue: raw) ?? .idle }
-
-    var label: (String, Tone) {
-        switch self {
-        case .idle: return (L.text("摸鱼中"), .gray)
-        case .thinking: return (L.text("思考中"), .blue)
-        case .coordinating: return (L.text("协调中"), .blue)
-        case .readingFiles: return (L.text("翻文件"), .blue)
-        case .editing: return (L.text("改文件"), .blue)
-        case .runningTool: return (L.text("用工具"), .blue)
-        case .runningTest: return (L.text("跑测试"), .blue)
-        case .waitingForInput: return (L.text("等你输入"), .amber)
-        case .waitingForAgent: return (L.text("等队友"), .amber)
-        case .waitingApproval: return (L.text("等你审批"), .amber)
-        case .waitingForSeat: return (L.text("等空位"), .amber)
-        case .error: return (L.text("出错了"), .red)
-        }
-    }
 }
 
 /// How a sent message went into a session (`message.routed` / `user.message`, `data.delivery`;

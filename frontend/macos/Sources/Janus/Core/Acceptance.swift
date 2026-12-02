@@ -76,7 +76,7 @@ struct VerificationRecord: Identifiable {
 
     init(_ j: JSON) {
         task = j["task"].str
-        label = TaskStatus(rawValue: j["status"].str)?.label.0 ?? j["label"].str
+        label = j["label"].str
         verdict = j["verdict"].string.flatMap(Verdict.init(rawValue:))
         passed = j["passed"].bool ?? false
         summary = j["summary"].str

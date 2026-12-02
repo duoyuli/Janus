@@ -412,9 +412,7 @@ fn summary(
                     if v["passed"] == true {
                         tr!(l, "{task} 通过", "{task} passed")
                     } else {
-                        let label = TaskShown::parse(&text(&v["status"]))
-                            .map(|s| w.task_status(s))
-                            .unwrap_or_else(|| text(&v["label"]));
+                        let label = text(&v["label"]);
                         tr!(l, "{task} 未确认（{label}）", "{task} unconfirmed ({label})")
                     }
                 })

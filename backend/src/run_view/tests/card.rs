@@ -1,7 +1,7 @@
 //! The run card's status and the team panel's rows.
 
 use super::*;
-use crate::run_view::card::Tone;
+use crate::run_view::card::{Pill, Tone};
 
 fn team() -> Value {
     json!({ "team": [
@@ -72,4 +72,35 @@ fn the_leads_line_reads_janus_notes_in_the_readers_language() {
     assert_eq!(lead(&log, Lang::En), "Working on the goal");
     log.add(ev("goal.status").actor("lead").text("在看测试结果"));
     assert_eq!(lead(&log, Lang::En), "在看测试结果", "the lead's own words replace Janus's note");
+}
+
+/// Every status a client draws comes worded and coloured from the view, in the reader's language:
+/// each task's, each attempt's and each member's. The clients keep no table of their own.
+#[test]
+fn tasks_attempts_and_members_come_with_their_pills() {
+    let log = goal_run();
+    let pills = |l: Lang| {
+        let v = log.view_in(l, true, &team());
+        let pill = |p: &Option<Pill>| p.as_ref().map(|p| (p.text.clone(), p.tone)).unwrap();
+        let t1 = v.state.tasks.iter().find(|t| t.id == "T1").unwrap();
+        let t2 = v.state.tasks.iter().find(|t| t.id == "T2").unwrap();
+        let researcher = v.members.iter().find(|m| m.id == "researcher").unwrap();
+        (
+            pill(&t1.pill),
+            pill(&t1.attempts[0].pill),
+            pill(&t2.pill),
+            (researcher.pill.text.clone(), researcher.pill.tone),
+        )
+    };
+    let s = |x: &str| x.to_string();
+    let zh = pills(Lang::Zh);
+    assert_eq!(zh.0, (s("干活中"), Tone::Blue));
+    assert_eq!(zh.1, (s("进行中"), Tone::Blue));
+    assert_eq!(zh.2, (s("等上游"), Tone::Gray));
+    let en = pills(Lang::En);
+    assert_eq!(en.0, (s("Working"), Tone::Blue));
+    assert_eq!(en.1, (s("In Progress"), Tone::Blue));
+    assert_eq!(en.2, (s("Waiting on upstream"), Tone::Gray));
+    assert_eq!(zh.3.1, en.3.1, "the colour does not depend on the language");
+    assert!(!zh.3.0.is_empty() && zh.3.0 != en.3.0);
 }

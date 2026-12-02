@@ -24,6 +24,9 @@ extension NSRegularExpression {
 /// Display tones shared by pills, dots and event icons.
 enum Tone: String { case gray, blue, green, amber, red, violet }
 
+/// A status as the server words it (`{text, tone}`, `backend/src/run_view/card.rs`, `Pill`).
+func servedPill(_ j: JSON) -> (String, Tone) { (j["text"].str, Tone(rawValue: j["tone"].str) ?? .gray) }
+
 /// Labels and small formatting helpers.
 enum L {
     /// The audit filter's choices; which one each event kind shows under is the server's

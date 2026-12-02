@@ -136,12 +136,12 @@ struct GroupHeader: View {
                 Avatar(initials: w.initials, color: w.color, size: 26, role: w.role)
                     .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(Color.page, lineWidth: 2))
                     .overlay(alignment: .bottomTrailing) {
-                        Circle().fill(m.phase.label.1 == .gray ? Color.secondary : m.phase.label.1.color)
+                        Circle().fill(m.pill.1 == .gray ? Color.secondary : m.pill.1.color)
                             .frame(width: 8, height: 8)
                             .overlay(Circle().strokeBorder(Color.page, lineWidth: 1.5))
                             .offset(x: 2, y: 2)
                     }
-                    .memberHover(w, now: "\(m.phase.label.0) · \(m.line)")
+                    .memberHover(w, now: "\(m.pill.0) · \(m.line)")
             }
         }
         .accessibilityElement(children: .ignore)
@@ -258,7 +258,7 @@ struct SessionTabs: View {
 
     var body: some View {
         let lead = run.who("lead")
-        let leadPhase = st.members.first { $0.id == "lead" }?.phase.label ?? ("", .gray)
+        let leadPhase = st.members.first { $0.id == "lead" }?.pill ?? ("", .gray)
         // The open tab is always in sight, however many tasks there are.
         ScrollViewReader { proxy in
         ScrollView(.horizontal, showsIndicators: false) {
@@ -275,7 +275,7 @@ struct SessionTabs: View {
                 Divider().frame(height: 18).padding(.horizontal, 4)
                 ForEach(st.orderedTasks, id: \.id) { t in
                     let w = run.who(t.agent)
-                    let (label, tone) = t.status.label
+                    let (label, tone) = t.pill
                     tab(selected: run.focus == t.id, help: L.text("\(w.name) 的工作记录 · \(t.id) \(t.title) · \(label)")) {
                         Avatar(initials: w.initials, color: w.color, size: 18, role: w.role)
                         TaskTag(id: t.id)
@@ -364,7 +364,7 @@ struct WorkLogBar: View {
             Text(t?.title ?? taskId).font(.callout).foregroundStyle(.secondary).lineLimit(1).truncationMode(.tail)
             Spacer(minLength: 8)
             if let t {
-                let (label, tone) = t.status.label
+                let (label, tone) = t.pill
                 Pill(label, tone)
                 if t.attempts.count > 1 { Pill(L.text("第 \(t.attempts.count) 次")) }
             }

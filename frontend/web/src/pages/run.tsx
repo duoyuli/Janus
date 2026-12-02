@@ -11,27 +11,6 @@ import { loadInbox, touched } from "../lib/live.ts";
 import { Act, Empty, Pill, ago } from "../ui.tsx";
 import { Card } from "./cards.tsx";
 
-/** A subtask's status in the Mac app's words (`TaskStatus.label`). */
-function status(s: string): { text: string; tone: string } {
-  const named: Record<string, [string, string]> = {
-    pending: [t`等上游`, "gray"],
-    ready: [t`待开工`, "gray"],
-    assigned: [t`已派活`, "blue"],
-    running: [t`干活中`, "blue"],
-    waiting_input: [t`等你回答`, "amber"],
-    waiting_approval: [t`等你审批`, "amber"],
-    blocked: [t`上游出错`, "amber"],
-    skipped_by_decision: [t`负责人取消`, "gray"],
-    verifying: [t`核对中`, "violet"],
-    verification_failed: [t`验收没通过`, "red"],
-    succeeded: [t`已完成`, "green"],
-    failed: [t`失败`, "red"],
-    cancelled: [t`已取消`, "gray"],
-  };
-  const [text, tone] = named[s] ?? named.pending!;
-  return { text, tone };
-}
-
 export function Run({ id }: { id: string }) {
   const [view, setView] = useState<Json>(null);
   const [error, setError] = useState("");
@@ -97,7 +76,7 @@ export function Run({ id }: { id: string }) {
                   {x.id} {x.title}
                   <span class="meta"> · {names.get(x.agent) ?? x.agent}</span>
                 </span>
-                <Pill label={status(x.status)} />
+                <Pill label={x.pill} />
               </li>
             ))}
           </ul>

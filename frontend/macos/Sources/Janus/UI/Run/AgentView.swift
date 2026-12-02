@@ -30,7 +30,7 @@ struct AgentView: View {
                     HStack { Text(L.text("负责的子任务")).font(.headline); Spacer(); Text(verbatim: L.text("\(tasks.count) 个")).font(.caption).foregroundStyle(.secondary) }
                     if tasks.isEmpty { Text(agentId == "lead" ? L.text("负责人管规划和协调。") : L.text("还没有分配子任务。")).font(.callout).foregroundStyle(.secondary) }
                     ForEach(tasks, id: \.id) { t in
-                        let (l, tone) = t.status.label
+                        let (l, tone) = t.pill
                         HStack {
                             Button(String("\(t.id) \(t.title)")) { run.show(.task(t.id)) }.buttonStyle(.link).lineLimit(2)
                             Spacer()

@@ -46,6 +46,8 @@ pub struct TaskEvidence {
 pub struct VerificationView {
     pub task: String,
     pub status: TaskShown,
+    /// `status` in the reader's words.
+    pub label: String,
     /// Its verdict once its review is done: the one it gave, or what its checks come to.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub verdict: Option<Verdict>,
@@ -175,7 +177,7 @@ fn rows(accept: &[String], checks: &[Value], l: crate::lang::Lang) -> Vec<CheckR
     out
 }
 
-fn verification(v: &TaskView, l: crate::lang::Lang) -> VerificationView {
+fn verification(v: &TaskView, w: &Words) -> VerificationView {
     let verdict = (v.status == TaskShown::Succeeded).then(|| {
         let given = v.verdict.as_deref().and_then(Verdict::parse);
         effective_verdict(given, v.accept.len(), &checks_of(&v.checks))
@@ -183,11 +185,12 @@ fn verification(v: &TaskView, l: crate::lang::Lang) -> VerificationView {
     VerificationView {
         task: v.id.clone(),
         status: v.status,
+        label: w.task_status(v.status),
         verdict,
         passed: verdict == Some(Verdict::Approved),
         summary: v.summary.clone(),
         checks: v.checks.clone(),
-        lines: checks::lines(&v.checks, l),
+        lines: checks::lines(&v.checks, w.lang),
         evidence: v.evidence.clone(),
         risks: v.risks.clone(),
     }
@@ -200,7 +203,7 @@ pub(super) fn tasks(st: &RunState, w: &Words) -> BTreeMap<String, TaskEvidence> 
         .iter()
         .map(|t| {
             let s = Summary::of_in(&t.accept, &checks_of(&t.checks), l);
-            let verifications = st.tasks.iter().filter(|v| v.verifies == t.id).map(|v| verification(v, l)).collect();
+            let verifications = st.tasks.iter().filter(|v| v.verifies == t.id).map(|v| verification(v, w)).collect();
             let e = TaskEvidence {
                 criteria: s.criteria,
                 passed: s.passed,
@@ -254,6 +257,11 @@ fn acceptance_row(r: &Value, w: &Words) -> AcceptanceRow {
             let passed = v["passed"].as_bool().unwrap_or(v["verdict"] == "approved");
             v["passed"] = passed.into();
             v["lines"] = serde_json::to_value(checks::lines(list(&v["checks"]), l)).unwrap_or_default();
+            // The record keeps the label it was delivered with, in Chinese; a known status is
+            // worded again in the reader's language.
+            if let Some(s) = TaskShown::parse(&text(&v["status"])) {
+                v["label"] = w.task_status(s).into();
+            }
             v
         })
         .collect();

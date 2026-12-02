@@ -39,6 +39,8 @@ struct Attempt {
     let workspace: String
     let start: Double
     let status: AttemptStatus
+    /// Its status in the server's words and colour.
+    let pill: (String, Tone)
     let seq: Int
     let error: String?
     /// When the attempt stopped running (succeeded, failed, cancelled, interrupted); nil while it runs.
@@ -50,6 +52,7 @@ struct Attempt {
         workspace = j["workspace"].str
         start = j["start"].double ?? 0
         status = AttemptStatus(rawValue: j["status"].str) ?? .running
+        pill = servedPill(j["pill"])
         seq = j["seq"].int ?? 0
         error = j["error"].string
         end = j["end"].double
@@ -123,6 +126,8 @@ struct TaskState {
     let deps: [String]
     let accept: [String]
     let status: TaskStatus
+    /// Its status in the server's words and colour.
+    let pill: (String, Tone)
     let attempts: [Attempt]
     let progress: Double
     let artifacts: [Artifact]
@@ -158,6 +163,7 @@ struct TaskState {
         deps = j["deps"].strings
         accept = j["accept"].strings
         status = TaskStatus(j["status"].str)
+        pill = servedPill(j["pill"])
         attempts = j["attempts"].array.map(Attempt.init)
         progress = j["progress"].double ?? 0
         artifacts = j["artifacts"].array.map(Artifact.init)
@@ -417,7 +423,7 @@ struct RunState {
         diffs = Dictionary(j["diffs"].object.compactMap { k, v in Int(k).map { ($0, v.array.map(ServedDiff.init)) } }, uniquingKeysWith: { a, _ in a })
         lines = Dictionary(j["lines"].object.compactMap { k, v in Int(k).flatMap { s in ServedLine(v).map { (s, $0) } } }, uniquingKeysWith: { a, _ in a })
         cards = j["cards"].array.map(ServedCard.init)
-        capsule = (j["capsule"]["text"].str, Tone(rawValue: j["capsule"]["tone"].str) ?? .gray)
+        capsule = servedPill(j["capsule"])
         members = j["members"].array.map(MemberLine.init)
         audit = j["audit"].array.map { ($0["text"].str, $0["ok"].bool ?? false, $0["note"].str) }
         evidence = j["evidence"].object.mapValues(TaskEvidence.init)
@@ -472,6 +478,8 @@ struct MemberLine {
     let id: String
     let lead: Bool
     let phase: AgentPhase
+    /// What it is doing, in the server's words and colour.
+    let pill: (String, Tone)
     let line: String
     /// Its newest event while it works.
     let beat: Double?
@@ -483,6 +491,7 @@ struct MemberLine {
         id = j["id"].str
         lead = j["lead"].bool ?? false
         phase = AgentPhase(j["phase"].str)
+        pill = servedPill(j["pill"])
         line = j["line"].str
         beat = j["beat"].double
         stats = j["stats"].string

@@ -85,6 +85,8 @@ pub struct MemberLine {
     /// What it is doing: a collaborator with no task in progress is idle, whatever its last
     /// status said; nobody works in a finished run.
     pub phase: AgentPhase,
+    /// `phase` in the reader's words and colour.
+    pub pill: Pill,
     /// What it is on, or what it waits for next.
     pub line: String,
     /// Its newest event while it works (ms), for 「最近活动」.
@@ -189,6 +191,7 @@ pub(super) fn members(st: &RunState, failed_checks: &BTreeMap<String, usize>, w:
                 name: w.name(id),
                 lead: *lead,
                 phase,
+                pill: w.phase_pill(phase),
                 line,
                 beat,
                 stats: stats.flatten(),

@@ -5,9 +5,11 @@
 // @project-doc docs/architecture/20261031-frontend.md#event_derivation
 
 use super::board::{BoardFacts, DecisionKind, HandoffKind, OpenFact, OpenKind, QuickAction};
+use super::card::{Pill, Tone};
 use super::review::{Signal, SignalKind};
 use super::{RunState, text};
 use crate::lang::{Lang, tr};
+use crate::status::AgentPhase;
 use serde_json::{Value, json};
 use std::collections::HashMap;
 
@@ -79,6 +81,63 @@ impl Words {
             Cancelled => l.pick("已取消", "Cancelled"),
         }
         .into()
+    }
+
+    /// A task's status pill: its word (`task_status`) and colour.
+    pub fn task_pill(&self, s: super::TaskShown) -> Pill {
+        use super::TaskShown::*;
+        let tone = match s {
+            Pending | Ready | SkippedByDecision | Cancelled => Tone::Gray,
+            Assigned | Running => Tone::Blue,
+            WaitingInput | WaitingApproval | Blocked => Tone::Amber,
+            Verifying => Tone::Violet,
+            VerificationFailed | Failed => Tone::Red,
+            Succeeded => Tone::Green,
+        };
+        Pill { text: self.task_status(s), tone }
+    }
+
+    /// An attempt's status pill.
+    pub fn attempt_pill(&self, s: super::AttemptShown) -> Pill {
+        use super::AttemptShown::*;
+        let l = self.lang;
+        let (text, tone) = match s {
+            Running => (l.pick("进行中", "In Progress"), Tone::Blue),
+            Succeeded => (l.pick("成功", "Succeeded"), Tone::Green),
+            Failed => (l.pick("失败", "Failed"), Tone::Red),
+        };
+        Pill { text: text.into(), tone }
+    }
+
+    /// What a member is doing, as its pill on the team panel reads.
+    pub fn phase_pill(&self, p: AgentPhase) -> Pill {
+        use AgentPhase::*;
+        let l = self.lang;
+        let (text, tone) = match p {
+            Idle => (l.pick("摸鱼中", "Idle"), Tone::Gray),
+            Thinking => (l.pick("思考中", "Thinking"), Tone::Blue),
+            Coordinating => (l.pick("协调中", "Coordinating"), Tone::Blue),
+            ReadingFiles => (l.pick("翻文件", "Reading files"), Tone::Blue),
+            Editing => (l.pick("改文件", "Editing files"), Tone::Blue),
+            RunningTool => (l.pick("用工具", "Using tools"), Tone::Blue),
+            RunningTest => (l.pick("跑测试", "Running tests"), Tone::Blue),
+            WaitingForInput => (l.pick("等你输入", "Waiting for you"), Tone::Amber),
+            WaitingForAgent => (l.pick("等队友", "Waiting on a teammate"), Tone::Amber),
+            WaitingApproval => (l.pick("等你审批", "Waiting for approval"), Tone::Amber),
+            WaitingForSeat => (l.pick("等空位", "Waiting for a Seat"), Tone::Amber),
+            Error => (l.pick("出错了", "Error"), Tone::Red),
+        };
+        Pill { text: text.into(), tone }
+    }
+
+    /// Each task's and attempt's pill on a copy of the state the view sends.
+    pub fn pills(&self, st: &mut RunState) {
+        for t in &mut st.tasks {
+            t.pill = Some(self.task_pill(t.status));
+            for a in &mut t.attempts {
+                a.pill = Some(self.attempt_pill(a.status));
+            }
+        }
     }
 
     /// What a finished consolidation of the team memory did, on its page.

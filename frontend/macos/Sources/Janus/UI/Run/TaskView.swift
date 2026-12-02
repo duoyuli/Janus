@@ -20,7 +20,7 @@ struct TaskView: View {
     }
 
     private func content(_ st: RunState, _ t: TaskState) -> some View {
-        let (label, tone) = t.status.label
+        let (label, tone) = t.pill
         let page = st.page.tasks[t.id] ?? ServedPage.TaskPage()
         let trace = page.trace
         let w = run.who(t.agent)
@@ -128,7 +128,7 @@ struct TaskView: View {
                                 Text(L.text("尝试")).font(.callout).foregroundStyle(.secondary)
                                 ForEach(t.attempts.indices, id: \.self) { i in
                                     let a = t.attempts[i]
-                                    let (al, at) = a.status.label
+                                    let (al, at) = a.pill
                                     VStack(alignment: .leading, spacing: 4) {
                                         HStack {
                                             Text(verbatim: "#\(a.n)").fontWeight(.semibold)

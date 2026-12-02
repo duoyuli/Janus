@@ -91,7 +91,7 @@ struct TaskList: View {
     var body: some View {
         ForEach(Array(st.orderedTasks.enumerated()), id: \.element.id) { i, t in
             if i > 0 { Divider() }
-            let (label, tone) = t.status.label
+            let (label, tone) = t.pill
             let w = run.who(t.agent)
             Button { run.side = .topic(t.id) } label: {
                 VStack(alignment: .leading, spacing: 4) {
@@ -231,7 +231,7 @@ struct TopicView: View {
                 }
                 if let t {
                     let w = run.who(t.agent)
-                    let (label, tone) = t.status.label
+                    let (label, tone) = t.pill
                     HStack(spacing: 6) {
                         HStack(spacing: 6) {
                             Avatar(initials: w.initials, color: w.color, size: 16, role: w.role)

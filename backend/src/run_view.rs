@@ -234,6 +234,9 @@ pub struct AttemptView {
     pub workspace: String,
     pub start: i64,
     pub status: AttemptShown,
+    /// Its status in the reader's words and colour; the view fills it in (`Words::pills`).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub pill: Option<Pill>,
     pub seq: i64,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
@@ -279,6 +282,9 @@ pub struct TaskView {
     pub deps: Vec<String>,
     pub accept: Vec<String>,
     pub status: TaskShown,
+    /// Its status in the reader's words and colour; the view fills it in (`Words::pills`).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub pill: Option<Pill>,
     pub attempts: Vec<AttemptView>,
     pub progress: f64,
     pub artifacts: Vec<ArtifactView>,
@@ -315,6 +321,7 @@ impl TaskView {
             deps: texts(&x["deps"]),
             accept: texts(&x["accept"]),
             status: TaskShown::Pending,
+            pill: None,
             attempts: vec![],
             progress: 0.0,
             artifacts: vec![],
@@ -714,6 +721,7 @@ impl RunState {
                         workspace: text(&d["workspace"]),
                         start: e.ts,
                         status: AttemptShown::Running,
+                        pill: None,
                         seq: e.seq,
                         error: None,
                         end: None,
@@ -1352,8 +1360,10 @@ impl Fold {
             seqs.sort_unstable();
             seqs.iter().filter_map(|q| self.shown.get(q).cloned()).collect::<Vec<_>>()
         });
+        let mut state = self.state.clone();
+        words.pills(&mut state);
         RunView {
-            state: self.state.clone(),
+            state,
             lines,
             cards,
             checks: self.checks.iter().map(|(seq, c)| (*seq, checks::lines(c, words.lang))).collect(),

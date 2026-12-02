@@ -129,7 +129,7 @@ struct PostRow: View {
 
     private func dispatched(_ id: String, scope: String) -> some View {
         let t = st.tasks[id]
-        let (label, tone) = t?.status.label ?? (L.text("等上游"), .gray)
+        let (label, tone) = t?.pill ?? ("", .gray)
         let w = run.who(t?.agent ?? "")
         let said = st.feed.topics[id]?.count ?? 0
         return Button { open(id) } label: {
