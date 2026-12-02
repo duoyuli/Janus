@@ -235,41 +235,36 @@ impl crate::orchestrator::App {
             return Ok(t);
         }
         let file = self.cfg.layout.prices();
-        let table = Arc::new(tokio::task::spawn_blocking(move || fetch(&file, now)).await??);
+        let bytes = download(SOURCE).await?;
+        let table = Arc::new(tokio::task::spawn_blocking(move || keep(&file, &bytes, now)).await??);
         *self.prices.0.write().unwrap() = Some(table.clone());
         crate::config::log(format!("janus: model prices from {SOURCE}: {} models", table.models.len()));
         Ok(table)
     }
 }
 
-/// `curl` over HTTPS only, with a time and a size limit, next to the table's `file`; the new table
-/// replaces the old one in a single rename.
-fn fetch(file: &Path, now: i64) -> Result<Table> {
-    let dir = file.parent().context("价格表没有所在目录")?;
-    std::fs::create_dir_all(dir)?;
-    let raw = dir.join("models-dev.json.part");
-    let status = std::process::Command::new("curl")
-        .args([
-            "-fsSL",
-            "--proto",
-            "=https",
-            "--tlsv1.2",
-            "--max-time",
-            "120",
-            "--max-filesize",
-            &MAX_BYTES.to_string(),
-            "-o",
-        ])
-        .arg(&raw)
-        .arg(SOURCE)
-        .status()
-        .context("运行 curl 失败")?;
-    let bytes = std::fs::read(&raw);
-    let _ = std::fs::remove_file(&raw);
-    if !status.success() {
-        bail!("下载 {SOURCE} 失败（curl {status}）");
+/// `url`'s body, over HTTPS only (its redirects too), within two minutes and `MAX_BYTES`.
+async fn download(url: &str) -> Result<Vec<u8>> {
+    let client = reqwest::Client::builder()
+        .https_only(true)
+        .min_tls_version(reqwest::tls::Version::TLS_1_2)
+        .timeout(Duration::from_secs(120))
+        .build()?;
+    let failed = || format!("下载 {url} 失败");
+    let mut res = client.get(url).send().await.with_context(failed)?.error_for_status().with_context(failed)?;
+    let mut body = Vec::new();
+    while let Some(chunk) = res.chunk().await.with_context(failed)? {
+        body.extend_from_slice(&chunk);
+        if body.len() as u64 > MAX_BYTES {
+            bail!("{url} 超过 {} MB，不再下载", MAX_BYTES / 1024 / 1024);
+        }
     }
-    let api: Value = serde_json::from_slice(&bytes?).context("models.dev 返回的不是 JSON")?;
+    Ok(body)
+}
+
+/// The table read from models.dev's `bytes`, written over the one in `file` in a single rename.
+fn keep(file: &Path, bytes: &[u8], now: i64) -> Result<Table> {
+    let api: Value = serde_json::from_slice(bytes).context("models.dev 返回的不是 JSON")?;
     let table = Table::from_models_dev(&api, now);
     if table.models.is_empty() {
         bail!("models.dev 的列表里没有读到任何价格");
@@ -281,6 +276,26 @@ fn fetch(file: &Path, now: i64) -> Result<Table> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The list comes over HTTPS only: a plain-HTTP address is refused before anything is sent.
+    #[tokio::test]
+    async fn prices_download_over_https_only() {
+        let err = download("http://127.0.0.1:9/api.json").await.unwrap_err();
+        assert!(format!("{err:#}").contains("下载 http://127.0.0.1:9/api.json 失败"), "{err:#}");
+        assert!(format!("{err:#}").contains("URL scheme is not allowed"), "refused as not HTTPS: {err:#}");
+    }
+
+    /// A list without prices, or not JSON, leaves the table in use alone.
+    #[test]
+    fn a_list_without_prices_is_not_kept() {
+        let dir = crate::scratch::dir("prices-keep");
+        let file = dir.join("prices.json");
+        assert!(keep(&file, b"<html>", 1).is_err());
+        assert!(keep(&file, br#"{"openai": {"models": {}}}"#, 1).is_err());
+        assert!(!file.exists());
+        assert_eq!(keep(&file, api().to_string().as_bytes(), 1).unwrap().fetched_at, 1);
+        assert!(file.exists());
+    }
     use crate::usage::ModelLine;
     use serde_json::json;
 
