@@ -220,6 +220,7 @@ impl App {
                     }
                 };
                 let sid = session["sessionId"].as_str().context("session/new 没有返回 sessionId")?.to_string();
+                conn.skip_startup_banner(&mut rx, &session).await;
                 let options = session_options(&session);
                 let models = options["model"]["options"].as_array().map(|a| a.len()).unwrap_or(0);
                 let perms: Vec<String> = options["controls"].as_array().cloned().unwrap_or_default().iter().filter(|c| c["permission"] == true).map(|c| match c["options"].as_array() {

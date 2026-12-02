@@ -64,6 +64,9 @@ pub struct AcpConn {
     /// The place this process takes among the open agent processes (`seats`), given back when it is
     /// killed or dropped.
     seat: StdMutex<Option<crate::seats::Seat>>,
+    /// Where its messages go, for one taken out that was not the startup banner. Weak: the
+    /// orchestrator learns the session ended when every sender is gone (`kill` aborts the reader).
+    incoming: mpsc::WeakUnboundedSender<Incoming>,
 }
 
 /// A log file to append to, made with its folder when missing: where a started process writes
@@ -108,6 +111,7 @@ impl AcpConn {
         let (tx, rx) = mpsc::unbounded_channel();
         let (ready_tx, ready_rx) = oneshot::channel();
         let transport = ByteStreams::new(stdin.compat_write(), stdout.compat());
+        let incoming = tx.downgrade();
         let request_tx = tx.clone();
         let notification_tx = tx.clone();
         let handler_pending = pending.clone();
@@ -203,8 +207,31 @@ impl AcpConn {
             steering: init["_meta"]["steering"]["supported"] == true,
             _pin: spec.pin.clone(),
             seat: StdMutex::new(None),
+            incoming,
         };
         Ok((Arc::new(conn), rx))
+    }
+
+    /// Swallow the startup banner an adapter sends right after `session/new` (`session`, its
+    /// response): `pi-acp` names it in `_meta.piAcp.startupInfo` and sends it as the agent's text
+    /// before anything else. It describes the adapter's own setup (Pi's version, its context
+    /// files, an update notice), not the agent's work, so it is neither part of the first turn's
+    /// reply nor a sign that the model answered. Anything else that comes first goes back, behind
+    /// whatever arrived meanwhile: `pi-acp` sends the banner before anything else, so that does
+    /// not happen with it.
+    // @project-doc docs/interfaces/20261031-acp_integration.md#pi_launch
+    pub async fn skip_startup_banner(&self, rx: &mut mpsc::UnboundedReceiver<Incoming>, session: &Value) {
+        let Some(banner) = session["_meta"]["piAcp"]["startupInfo"].as_str().filter(|t| !t.is_empty()) else {
+            return;
+        };
+        let Ok(Some(next)) = tokio::time::timeout(std::time::Duration::from_secs(5), rx.recv()).await else {
+            return;
+        };
+        let banner_came = matches!(&next, Incoming::Notification { params, .. }
+            if params["update"]["sessionUpdate"] == "agent_message_chunk" && params["update"]["content"]["text"] == banner);
+        if !banner_came && let Some(tx) = self.incoming.upgrade() {
+            let _ = tx.send(next);
+        }
     }
 
     pub async fn request(&self, method: &str, params: Value) -> Result<Value> {

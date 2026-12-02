@@ -2,7 +2,7 @@
 
 use super::*;
 
-/// Provider types for the "New provider" dialog: Codex and Claude Code.
+/// Provider types for the "New provider" dialog: Codex, Claude Code and Pi.
 // @project-doc docs/domains/20261031-agents_and_roles.md#providers
 pub fn kinds() -> Value {
     let runtime = |cmd: &str| json!({ "cmd": cmd, "placeholder": format!("/path/to/{cmd}"), "detected": which(cmd) });
@@ -32,9 +32,28 @@ pub fn kinds() -> Value {
                 { "id": "apikey", "label": "自定义 API", "desc": "Anthropic API，或兼容 Anthropic API 的网关：用环境变量设置地址、令牌和模型。",
                   "env": true, "template": CLAUDE_API_TEMPLATE, "fields": [] }
             ]
+        },
+        // Pi runs the version installed with its adapter: no runtime path to choose. It cannot
+        // lead a goal (`Runtime::can_lead`), and has no permission modes.
+        // @project-doc docs/domains/20261031-agents_and_roles.md#providers
+        {
+            "id": "pi", "base": "pi", "name": "Pi", "desc": "Pi coding agent", "color": "#4c4f9e", "init": "PI",
+            "isolation": Runtime::Pi.config_dir_var(),
+            "note": "Pi 不能担任负责人，只做协作者和对话。它没有权限模式：命令和改文件都不经批准。",
+            "auths": [
+                { "id": "import", "label": "复制本机配置", "desc": "复制 Pi 的登录凭据、自定义模型和默认模型，不带扩展和 Skill。",
+                  "fields": [{ "key": "source", "label": "来源目录", "type": "text", "placeholder": "~/.pi/agent" }] },
+                { "id": "apikey", "label": "API Key", "desc": "用环境变量填模型厂商的 API Key，Pi 自动选用有 Key 的厂商。",
+                  "env": true, "template": PI_API_TEMPLATE, "fields": [] }
+            ]
         }
     ])
 }
+
+/// Pi's API keys, one variable per provider; any of the ones Pi reads will do.
+const PI_API_TEMPLATE: &str = "export ANTHROPIC_API_KEY=sk-ant-xxx
+# export OPENAI_API_KEY=sk-xxx
+# export DEEPSEEK_API_KEY=sk-xxx";
 
 /// The environment of Claude's custom API, as a gateway in front of another model expects it.
 const CLAUDE_API_TEMPLATE: &str = "export ANTHROPIC_BASE_URL=https://xxx.xxx.com

@@ -296,7 +296,8 @@ impl App {
         if let Some((sid, kept)) = old {
             let (conn, mut rx, ctl) = self.start_conversation_agent(run, lead, kept, log).await?;
             if conn.capabilities["loadSession"] == true {
-                let opening = self.conversation_opening(run, lead, &conn, channel, kept);
+                let http = lead.runtime.takes_http_mcp(&conn.capabilities);
+                let opening = self.conversation_opening(run, lead, http, channel, kept);
                 let params = opening.load_params(sid, &run.cwd);
                 if let Ok(Ok(session)) =
                     tokio::time::timeout(STARTUP_TIMEOUT, load_session(&conn, &mut rx, params, sid)).await
@@ -305,18 +306,19 @@ impl App {
                     return Ok(Conversation { conn, rx, ctl, session, loaded: true, resources });
                 }
             }
-            if *channel == InstructionChannel::Developer && kept != fresh {
+            if lead.runtime.system_at_launch() && kept != fresh {
                 self.close_session(run, &owner, Some(&conn), "重新打开会话，撤回这个请求").await;
             } else {
                 started = Some((conn, rx, ctl));
             }
         }
-        let (conn, rx, ctl) = match started {
+        let (conn, mut rx, ctl) = match started {
             Some(started) => started,
             None => self.start_conversation_agent(run, lead, fresh, log).await?,
         };
-        let opening = self.conversation_opening(run, lead, &conn, channel, fresh);
-        let session = tokio::time::timeout(STARTUP_TIMEOUT, new_session(&conn, &run.cwd, &opening))
+        let http = lead.runtime.takes_http_mcp(&conn.capabilities);
+        let opening = self.conversation_opening(run, lead, http, channel, fresh);
+        let session = tokio::time::timeout(STARTUP_TIMEOUT, new_session(&conn, &mut rx, &run.cwd, &opening))
             .await
             .map_err(|_| anyhow!("负责人打开会话超过 {} 分钟没有完成", STARTUP_TIMEOUT.as_secs() / 60))
             .and_then(|r| r);
@@ -338,7 +340,7 @@ impl App {
         system: &str,
         log: &str,
     ) -> Result<(Arc<AcpConn>, mpsc::UnboundedReceiver<Incoming>, Control)> {
-        let spec = member_spec(self.spec_for(&lead.connection)?, lead, system);
+        let mut spec = member_spec(self.spec_for(&lead.connection)?, lead, system);
         if lead.runtime.trusts_workspaces() {
             // Claude Code only runs /goal in a workspace it trusts, in a chat too.
             self.trust_claude_workspace(&lead.connection, &run.cwd)?;
@@ -350,6 +352,10 @@ impl App {
             if st.mcp_token.is_empty() {
                 st.mcp_token = token;
             }
+        }
+        if lead.runtime.opens_at_launch() {
+            let channel = lead.runtime.instruction_channel();
+            spec = self.conversation_opening(run, lead, true, &channel, system).at_launch(lead.runtime, spec);
         }
         let log = self.dirs(run).log(log);
         let who = if run.kind.single_session() { lead.name.as_str() } else { "负责人" };
@@ -364,13 +370,11 @@ impl App {
         &self,
         run: &Run,
         lead: &Member,
-        conn: &AcpConn,
+        http: bool,
         channel: &InstructionChannel,
         system: &str,
     ) -> Opening {
-        let board = if Caller::of_run(run, &SessionKey::Lead).is_some()
-            && conn.capabilities["mcpCapabilities"]["http"] == true
-        {
+        let board = if Caller::of_run(run, &SessionKey::Lead).is_some() && http {
             vec![self.mcp_server(run, &SessionKey::Lead)]
         } else {
             vec![]
@@ -379,7 +383,7 @@ impl App {
             run,
             &SessionKey::Lead,
             lead,
-            &conn.capabilities,
+            http,
             board,
             (*channel == InstructionChannel::System).then_some(system),
         )

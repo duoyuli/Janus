@@ -21,6 +21,7 @@ mod memory;
 mod memory_history;
 mod messages;
 mod owners;
+mod pi;
 mod queue;
 mod retract;
 mod seats;

@@ -100,6 +100,7 @@ impl App {
         if !bound {
             bail!("负责人「{}」还没有绑定 Agent", lead_role.name);
         }
+        self.check_lead_runtime(&lead_role.name, &lead_role.connection)?;
         if members.len() < 2 {
             bail!("除了负责人，至少还需要一名成员");
         }
@@ -155,6 +156,9 @@ impl App {
             let lead = m.role == ws.lead;
             if lead && !role.lead {
                 bail!("数字员工「{}」没有开启「可以担任负责人」，请在工作区里换一个负责人", role.name);
+            }
+            if lead {
+                self.check_lead_runtime(&role.name, &role.connection)?;
             }
             let base = self.role_member(&role, &library, lead)?;
             let slots = if lead { 1 } else { m.slots() as usize };
@@ -299,6 +303,43 @@ mod workspace_tests {
         .unwrap();
         let err = app.team_for(&saved).unwrap_err().to_string();
         assert!(err.contains("没有开启「可以担任负责人」"), "{err}");
+
+        // An Agent without /goal (Pi) never leads: the editor refuses the switch, and a role
+        // recorded with it anyway (written straight to the database) leads neither a workspace
+        // nor a run.
+        let pi = test_connection("pi-1", "pi", "pi", json!({ "name": "Pi", "options": { "controls": [] } }));
+        app.db.put_config(ConfigKind::Connection, "pi-1", &pi, now_ms()).unwrap();
+        let err = app
+            .save_role(&crate::agents::input(
+                json!({ "id": "pi-lead", "name": "派", "connection": "pi-1", "lead": true }),
+            ))
+            .unwrap_err()
+            .to_string();
+        assert!(err.contains("不支持 /goal"), "{err}");
+        let member = app
+            .save_role(&crate::agents::input(
+                json!({ "id": "pi-lead", "name": "派", "connection": "pi-1", "lead": false }),
+            ))
+            .unwrap();
+        app.db.put(&crate::agents::Role { lead: true, ..member }, now_ms()).unwrap();
+        let members = json!([{ "role": "pi-lead" }, { "role": cannot.id }]);
+        let err = app
+            .save_workspace(&crate::agents::input(
+                json!({ "name": "W3", "path": dir.to_string_lossy(), "members": members, "lead": "pi-lead" }),
+            ))
+            .unwrap_err()
+            .to_string();
+        assert!(err.contains("不支持 /goal"), "{err}");
+        let ws = Workspace {
+            lead: "pi-lead".into(),
+            members: vec![
+                WorkspaceMember { role: "pi-lead".into(), slots: None },
+                WorkspaceMember { role: cannot.id.clone(), slots: None },
+            ],
+            ..saved
+        };
+        let err = app.team_for(&ws).unwrap_err().to_string();
+        assert!(err.contains("不支持 /goal"), "{err}");
         let _ = std::fs::remove_dir_all(&dir);
     }
 

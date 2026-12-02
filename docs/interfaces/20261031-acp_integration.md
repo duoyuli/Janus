@@ -15,6 +15,7 @@
 - [会话中切换控制项](#session_controls)：修改中途切换模型或模式时阅读。
 - [目标状态](#goal_status)：修改 `/goal` 的状态跟随时阅读。
 - [插话](#steering)：修改插话时阅读。
+- [Pi 的启动](#pi_launch)：修改 Pi 怎样拿到看板、Skill 和系统层，或它的启动信息时阅读。
 - [Claude Code 会话的环境默认值](#background_tasks)：修改 Claude Code 的环境变量时阅读。
 - [用户请求的回复](#user_request_replies)：修改审批、表单的回复时阅读。
 
@@ -118,6 +119,7 @@ Janus 编写的说明、段落标签、工具说明和看板消息按 Run 的语
 | Agent | 通道 | 做法 |
 | --- | --- | --- |
 | Claude Code | 系统提示 | `session/new`、`session/load` 的 `_meta.systemPrompt.append` |
+| Pi | 系统提示 | Janus 的启动器给 Pi 加上 `--append-system-prompt`，见 [Pi 的启动](#pi_launch) |
 | Codex | 开发者指令 | 适配器启动时读取环境变量 `CODEX_CONFIG`（JSON），合并进 `thread/start` 和 `thread/resume` 的配置。Janus 每个会话启动一个适配器进程，把 `developer_instructions` 写进这个进程的 `CODEX_CONFIG`，与网关配置合并；成员权限模式对应的线程审批和沙箱设置也一起写进去（`member_spec`，见[会话控制项与权限模式](../domains/20261031-agents_and_roles.md#permission_modes)） |
 
 Janus 把注入的内容记成 `session.prompt` 事件，都带 `via`（`system` 或 `developer`），会话页可以展开查看。Agent Team 的会话记两条：协作指令（`channel` 为 `system`，负责人说明或协作约定，会话页标为「团队协作指令」）和用户的长期要求（`channel` 为 `instructions`，会话页标为「数字员工的指令」）。对话只记数字员工的指令；新开会话接着之前的对话时，最近的对话另记一条（`channel` 为 `history`，标为「之前的对话」）。
@@ -127,7 +129,7 @@ Janus 把注入的内容记成 `session.prompt` 事件，都带 `via`（`system`
 
 `session/load` 恢复的会话已经有自己的系统层，Janus 原样交回它打开时的那一份，不重新拼：`recorded_system` 从事件日志中取这个会话最近一次记下的各段（带 `via` 的 `session.prompt`），按原顺序拼回。系统层一变，适配器就会把它当作新的指令再交给模型（codex-acp 在 `thread/resume` 时把不同的 `developer_instructions` 当作修改系统提示词），所以恢复时只要有一个字不同，Agent 就会收到第二份指令。恢复成功时 Janus 不记新的 `session.prompt`，会话页不会出现第二份注入。
 
-负责人的目标会话在编排器重启后从中断处继续时同样这样加载（`lead_goal` 和对话共用 `open_conversation`）。只有新开会话才用新拼的系统层：对话和交付后负责人的对话在这里带上之前的对话（`chat_brief`、`conversation_brief`），重启后新开的负责人会话带上看板状况和最近的对话（`resume_brief`）。Codex 的系统层在适配器启动时就定了，所以 `lead_conversation` 先用原会话的系统层启动适配器去加载；加载失败要新开、而新系统层和原来不同时，关掉这个适配器，用新的系统层重新启动（`open_conversation`）。Claude Code 的系统层随 `session/new` 传入，用同一个适配器新开即可。任务的尝试恢复会话（从中断处继续、`continues`、回到原会话返工）时，成员和协作约定都没变，系统层和原来相同，同样不再记录。
+负责人的目标会话在编排器重启后从中断处继续时同样这样加载（`lead_goal` 和对话共用 `open_conversation`）。只有新开会话才用新拼的系统层：对话和交付后负责人的对话在这里带上之前的对话（`chat_brief`、`conversation_brief`），重启后新开的负责人会话带上看板状况和最近的对话（`resume_brief`）。Codex 和 Pi 的系统层在适配器启动时就定了（`Runtime::system_at_launch`），所以 `lead_conversation` 先用原会话的系统层启动适配器去加载；加载失败要新开、而新系统层和原来不同时，关掉这个适配器，用新的系统层重新启动（`open_conversation`）。Claude Code 的系统层随 `session/new` 传入，用同一个适配器新开即可。任务的尝试恢复会话（从中断处继续、`continues`、回到原会话返工）时，成员和协作约定都没变，系统层和原来相同，同样不再记录。
 
 Skill、MCP 和权限模式本身不属于系统层，它们按各 Agent 自己的机制生效，系统层只指出 Skill 目录在哪里，见[资源库](../domains/20261116-resource_library.md#delivery)。
 
@@ -219,6 +221,19 @@ Agent 声明了 `_meta.steering.supported` 时，会话正在进行的一轮可�
 用户给负责人新的目标（`goal` 操作，`Steer::Goal`）时不插话也不排队：Janus 发 `session/cancel` 打断这一轮（`message.routed` 的 `delivery: "interrupt"`），这一轮返回后 `/goal <新目标>` 单独作为下一轮发出，排在已经排队的消息前面；负责人跟随进行中的目标时同样先 `session/cancel`，再立即发出。Claude Code 和 Codex 都按自己的 `/goal` 换掉目标，目标状态照常从 `session_info_update` 读（`goal.status`）。
 
 `idleBehavior: "promptRequired"` 表示没有正在进行的一轮时不替客户端开始新一轮：Agent 返回 `promptRequired`，Janus 把消息留在队列里，按正常的 `session/prompt` 流程发送，完成和用量仍归那一轮。
+
+<a id="pi_launch"></a>
+## Pi 的启动
+
+Pi 的适配器 `pi-acp` 忽略 `session/new` 的 `mcpServers` 和 `_meta`，`initialize` 也不声明 HTTP MCP。所以 Pi 会话的开场在启动进程时交给它（`Runtime::opens_at_launch`），而不是在 `session/new` 里：
+
+1. 启动适配器前，Janus 把这个会话的 MCP 服务器（看板、`janus-tools`，ACP 的 `mcpServers` 格式）、资源包里的 Skill 目录（`<资源包>/skills`）和系统层写成 JSON，放进适配器进程的环境变量 `JANUS_PI_LAUNCH`（`Runtime::launch_opening`、`Opening::at_launch`）。同时设 `PI_ACP_PI_COMMAND` 指向版本目录里的启动器 `janus-pi`，`JANUS_NODE` 是 Janus 用的 Node（`Fixed::env`）。
+2. `pi-acp` 用 `--mode rpc` 启动 `janus-pi`。启动器读出并删除 `JANUS_PI_LAUNCH`，把 MCP 服务器放进进程内的全局变量，加上 `--no-approve -e janus-pi-ext.mjs --skill <目录> --append-system-prompt <系统层>`，在同一个进程里运行版本目录中的 Pi。
+3. Janus 的扩展 `janus-pi-ext.mjs` 把服务器逐个注册进 Pi 自带的 MCP（`registerMcpServer`，`exposure: "direct"`），工具名是 `mcp__<服务器>__<工具>`。
+
+启动器和扩展在 `backend/adapters/pi/`，安装时写进 Pi 的版本目录，见[锁定版本的适配器](../architecture/20261031-adapters.md#fixed_versions)。不写任何配置文件。一个进程只开一个会话，开场随进程定下：对话和负责人对话恢复时系统层变了，就像 Codex 一样重启进程（见[恢复会话时的系统层](#reload_system_layer)）。
+
+`pi-acp` 在 `session/new` 返回时带 `_meta.piAcp.startupInfo`，随后把同一段文字（Pi 的版本、加载的上下文文件、可能的更新提示）作为第一段 `agent_message_chunk` 发出。Janus 在打开会话和配置检查的试运行时等下一条消息（最多 5 秒），正好是这段文字就丢掉，别的消息照常交回（`AcpConn::skip_startup_banner`），所以它不会成为 Agent 的第一句话。
 
 <a id="background_tasks"></a>
 ## Claude Code 会话的环境默认值

@@ -2,7 +2,7 @@
 
 use super::*;
 
-/// Codex and Claude Code adapters that run the scripted agent (`testdata/fake_acp.py`, driven by
+/// Codex, Claude Code and Pi adapters that run the scripted agent (`testdata/fake_acp.py`, driven by
 /// the `FAKE_DIR` its connection sets) instead of the real one. Janus starts a runtime as
 /// `<node> <bin of the adapter package>` from `cache/adapters/<id>/current`; tests run Python in
 /// place of Node, so the bin is the script itself and the launch path is the real one.
@@ -10,19 +10,20 @@ use super::*;
 fn stand_in_adapters(layout: &crate::layout::Layout) {
     let script = Path::new(env!("CARGO_MANIFEST_DIR")).join("testdata/fake_acp.py");
     for a in crate::adapters::ADAPTERS {
+        // A fixed adapter (Pi) starts only from the version this Janus installs.
+        let v = a.fixed.as_ref().map_or("9.9.9", |f| f.version);
         let dir = layout.adapters().join(a.id);
-        let pkg = dir.join("9.9.9").join("node_modules").join(a.package);
+        let pkg = dir.join(v).join("node_modules").join(a.package);
         std::fs::create_dir_all(&pkg).unwrap();
         std::fs::write(pkg.join("package.json"), json!({ "name": a.package, "bin": "fake_acp.py" }).to_string())
             .unwrap();
         std::fs::write(
-            dir.join("9.9.9").join(".janus-adapter.json"),
-            json!({ "id": a.id, "version": "9.9.9", "ref": "9.9.9", "package": a.package, "installedAt": 1 })
-                .to_string(),
+            dir.join(v).join(".janus-adapter.json"),
+            json!({ "id": a.id, "version": v, "ref": v, "package": a.package, "installedAt": 1 }).to_string(),
         )
         .unwrap();
         let _ = std::os::unix::fs::symlink(&script, pkg.join("fake_acp.py"));
-        let _ = std::os::unix::fs::symlink("9.9.9", dir.join("current"));
+        let _ = std::os::unix::fs::symlink(v, dir.join("current"));
     }
 }
 

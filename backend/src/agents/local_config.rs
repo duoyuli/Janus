@@ -22,6 +22,17 @@ pub(super) const CODEX_KEEP: &[&str] = &[
 
 pub(super) const CLAUDE_KEEP: &[&str] = &["env", "model"];
 
+/// Pi's `settings.json`: which model it starts with. Packages, extensions, skills and project
+/// trust stay behind.
+pub(super) const PI_KEEP: &[&str] = &[
+    "defaultProvider",
+    "defaultModel",
+    "defaultThinkingLevel",
+    "modelThinkingLevels",
+    "thinkingBudgets",
+    "enabledModels",
+];
+
 /// Claude `settings.json` env entries that configure the model endpoint; anything else is user preference.
 pub(super) fn claude_env_kept(k: &str) -> bool {
     k.starts_with("ANTHROPIC_")
@@ -73,6 +84,7 @@ fn sanitize_home(runtime: Runtime, home: &Path) -> Result<()> {
     match runtime {
         Runtime::Codex => rewrite("config.toml", &|t| sanitize_codex(t, home))?,
         Runtime::Claude => rewrite("settings.json", &|t| sanitize_json(t, CLAUDE_KEEP, "settings.json"))?,
+        Runtime::Pi => rewrite("settings.json", &|t| sanitize_json(t, PI_KEEP, "settings.json"))?,
     }
     for global in ["AGENTS.md", "CLAUDE.md"] {
         let _ = std::fs::remove_file(home.join(global));
@@ -142,6 +154,28 @@ pub(super) fn credential_vars(runtime: Runtime, src: &Path) -> Vec<String> {
             "ANTHROPIC_VERTEX_PROJECT_ID",
             "CLOUD_ML_REGION",
         ],
+        // The keys Pi reads for its built-in providers.
+        Runtime::Pi => vec![
+            "AI_GATEWAY_API_KEY",
+            "ANTHROPIC_API_KEY",
+            "ANTHROPIC_OAUTH_TOKEN",
+            "CEREBRAS_API_KEY",
+            "COPILOT_GITHUB_TOKEN",
+            "DEEPSEEK_API_KEY",
+            "FIREWORKS_API_KEY",
+            "GEMINI_API_KEY",
+            "GROQ_API_KEY",
+            "HF_TOKEN",
+            "KIMI_API_KEY",
+            "MINIMAX_API_KEY",
+            "MISTRAL_API_KEY",
+            "MOONSHOT_API_KEY",
+            "OPENAI_API_KEY",
+            "OPENROUTER_API_KEY",
+            "TOGETHER_API_KEY",
+            "XAI_API_KEY",
+            "ZAI_API_KEY",
+        ],
     }
     .into_iter()
     .map(str::to_owned)
@@ -205,6 +239,17 @@ pub(super) fn plan_import(runtime: Runtime, src: &Path) -> Vec<(String, String)>
                 add(".credentials.json", "登录令牌（来自钥匙串）".into());
             }
         }
+        Runtime::Pi => {
+            if has("auth.json") {
+                add("auth.json", "登录凭据和 API Key".into());
+            }
+            if has("models.json") {
+                add("models.json", "自定义的模型和接入点".into());
+            }
+            if has("settings.json") {
+                add("settings.json", "默认模型".into());
+            }
+        }
     }
     out
 }
@@ -265,4 +310,35 @@ pub(super) fn import_local(
     }
     sanitize_home(runtime, home)?;
     Ok((plan.into_iter().map(|(f, _)| f).collect(), env))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Copying Pi's setup brings its sign-ins, custom models and default model, nothing that would
+    /// run or instruct it: packages, extensions and skills stay behind.
+    #[test]
+    fn a_pi_import_takes_how_to_reach_a_model_only() {
+        let dir = std::env::temp_dir().join(format!("janus-pi-import-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let (src, home) = (dir.join("agent"), dir.join("home"));
+        std::fs::create_dir_all(src.join("extensions")).unwrap();
+        std::fs::create_dir_all(&home).unwrap();
+        std::fs::write(src.join("auth.json"), r#"{ "anthropic": { "type": "api_key", "key": "k" } }"#).unwrap();
+        std::fs::write(src.join("models.json"), r#"{ "providers": {} }"#).unwrap();
+        let settings = r#"{ "defaultProvider": "anthropic", "defaultModel": "m", "packages": ["npm:x"], "extensions": ["./e.ts"], "defaultProjectTrust": "always" }"#;
+        std::fs::write(src.join("settings.json"), settings).unwrap();
+        std::fs::write(src.join("extensions/e.ts"), "export default () => {}").unwrap();
+        let plan: Vec<String> = plan_import(Runtime::Pi, &src).into_iter().map(|(f, _)| f).collect();
+        assert_eq!(plan, ["auth.json", "models.json", "settings.json"]);
+        for f in &plan {
+            std::fs::copy(src.join(f), home.join(f)).unwrap();
+        }
+        sanitize_home(Runtime::Pi, &home).unwrap();
+        let kept: Value = serde_json::from_str(&std::fs::read_to_string(home.join("settings.json")).unwrap()).unwrap();
+        assert_eq!(kept, json!({ "defaultProvider": "anthropic", "defaultModel": "m" }));
+        assert!(credential_vars(Runtime::Pi, &src).contains(&"ANTHROPIC_API_KEY".to_string()));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 }

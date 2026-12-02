@@ -30,9 +30,16 @@ pub fn session_options(session: &Value) -> Value {
             "options": select_choices(&o["options"])
         });
     }
-    // Agents without config options report permission modes as ACP session modes.
+    // Agents without config options report permission modes as ACP session modes. An agent that
+    // offers the same choices as a config option already (pi-acp's thinking levels, both as
+    // `thought_level` and as modes) has said it once.
     let modes = &session["modes"]["availableModes"];
-    if !controls.iter().any(|c| c["category"] == "mode") && modes.as_array().is_some_and(|m| !m.is_empty()) {
+    let mode_ids: Vec<&Value> = modes.as_array().into_iter().flatten().map(|m| &m["id"]).collect();
+    let repeated = session["configOptions"].as_array().into_iter().flatten().any(|o| {
+        let values: Vec<&Value> = o["options"].as_array().into_iter().flatten().map(|x| &x["value"]).collect();
+        !values.is_empty() && values == mode_ids
+    });
+    if !repeated && !controls.iter().any(|c| c["category"] == "mode") && !mode_ids.is_empty() {
         controls.push(json!({
             "id": "mode", "name": "Mode", "desc": "", "category": "mode", "type": "select", "via": "mode",
             "current": session["modes"]["currentModeId"], "permission": true,
@@ -273,6 +280,18 @@ mod session_option_tests {
             1,
             "the plan session mode is not offered"
         );
+
+        // pi-acp offers its thinking levels twice, as `thought_level` and as modes: they are the
+        // effort, not a permission mode.
+        let levels =
+            |key: &str| json!([{ key: "off", "name": "Thinking: off" }, { key: "high", "name": "Thinking: high" }]);
+        let pi = session_options(&json!({
+            "configOptions": [{ "type": "select", "id": "thought_level", "category": "thought_level", "name": "Thinking",
+                "currentValue": "off", "options": levels("value") }],
+            "modes": { "currentModeId": "off", "availableModes": levels("id") },
+        }));
+        assert_eq!(pi["effort"]["current"], "off");
+        assert_eq!((pi["controls"].clone(), pi["mode"].clone()), (json!([]), Value::Null));
 
         // An agent that declares nothing.
         assert_eq!(session_options(&json!({ "configOptions": [] }))["controls"], json!([]));

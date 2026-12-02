@@ -22,6 +22,17 @@ impl Opening {
     pub(super) fn load_params(&self, session: &str, cwd: &Path) -> Value {
         json!({ "sessionId": session, "cwd": cwd, "mcpServers": self.mcp_servers, "_meta": self.meta })
     }
+
+    /// The adapter of a session whose agent takes its opening when it starts (Pi,
+    /// `Runtime::opens_at_launch`) starts with it in its environment; any other adapter as it is.
+    // @project-doc docs/interfaces/20261031-acp_integration.md#pi_launch
+    pub(super) fn at_launch(&self, runtime: Runtime, mut spec: crate::acp::RuntimeSpec) -> crate::acp::RuntimeSpec {
+        if let Some((k, v)) = runtime.launch_opening(&self.meta, &self.mcp_servers) {
+            spec.env.retain(|(n, _)| n != k);
+            spec.env.push((k.to_string(), v));
+        }
+        spec
+    }
 }
 
 impl App {
@@ -161,28 +172,35 @@ pub(super) async fn load_session(
     Ok(session)
 }
 
-pub(super) async fn new_session(conn: &AcpConn, cwd: &Path, opening: &Opening) -> Result<Value> {
+pub(super) async fn new_session(
+    conn: &AcpConn,
+    rx: &mut mpsc::UnboundedReceiver<Incoming>,
+    cwd: &Path,
+    opening: &Opening,
+) -> Result<Value> {
     let r = conn.request("session/new", opening.new_params(cwd)).await?;
     r["sessionId"].as_str().context("session/new 没有返回 sessionId")?;
+    conn.skip_startup_banner(rx, &r).await;
     Ok(r)
 }
 
 impl App {
-    /// The opening of a member's session. `caps` are what its agent declared in `initialize`;
-    /// `system` is the system layer: Janus's instructions for this session, then the person's
-    /// standing rules. Claude Code takes it in `_meta.systemPrompt.append`; Codex has it in its
-    /// process environment already (`with_standing`).
+    /// The opening of a member's session. `http` says whether its agent reaches HTTP MCP servers
+    /// (`Runtime::takes_http_mcp`); `system` is the system layer: Janus's instructions for this
+    /// session, then the person's standing rules. Claude Code takes it in
+    /// `_meta.systemPrompt.append`, Pi from Janus's launcher (`Opening::at_launch`); Codex has it
+    /// in its process environment already (`member_spec`).
     pub(super) fn opening(
         &self,
         run: &Run,
         seat: &SessionKey,
         m: &Member,
-        caps: &Value,
+        http: bool,
         extra: Vec<Value>,
         system: Option<&str>,
     ) -> Opening {
         let bundle = self.dirs(run).bundle(&m.id);
-        let launch = crate::library::launch(m.runtime, &m.resources, caps, &bundle, self.tools_server(run, seat));
+        let launch = crate::library::launch(m.runtime, &m.resources, http, &bundle, self.tools_server(run, seat));
         let mut meta = launch.meta;
         m.runtime.open_meta(&mut meta, system);
         let mut mcp_servers = launch.mcp_servers;

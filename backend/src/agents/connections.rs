@@ -286,11 +286,12 @@ impl App {
         }
         env.push((runtime.config_dir_var().to_string(), home));
         // The adapter bundles the agent's CLI. A path chosen on the agent overrides it.
-        if let Some(b) = configured_bin(&c) {
-            env.push((runtime.bin_var().to_string(), b));
+        if let (Some(b), Some(var)) = (configured_bin(&c), runtime.bin_var()) {
+            env.push((var.to_string(), b));
         }
         env.extend(runtime.launch_env(&c, secret).into_iter().map(|(k, v)| (k.to_string(), v)));
         let (entry, version) = self.adapter_entry(runtime.as_str())?;
+        env.extend(self.adapter_env(runtime.as_str(), &entry));
         Ok(RuntimeSpec {
             id: id.to_string(),
             kind: runtime,

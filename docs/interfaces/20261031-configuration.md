@@ -63,6 +63,7 @@ Agent 子进程的环境由 `spec_for` 完整构造，按以下顺序叠加，�
 | 运行时 | 变量 |
 | --- | --- |
 | Codex | `CODEX_HOME`、`CODEX_PATH`；自定义 API 时 `OPENAI_API_KEY`，填写 Base URL 时还有 `CODEX_CONFIG`、`MODEL_PROVIDER` |
+| Pi | `PI_CODING_AGENT_DIR`；`PI_ACP_PI_COMMAND`（Janus 的启动器）、`JANUS_NODE` 和这个会话的 `JANUS_PI_LAUNCH`，见 [Pi 的启动](20261031-acp_integration.md#pi_launch)。「API Key」的厂商 Key（如 `ANTHROPIC_API_KEY`、`OPENAI_API_KEY`）取自第 3 步 |
 | Claude Code | `CLAUDE_CONFIG_DIR`、`CLAUDE_CODE_EXECUTABLE`、`CLAUDE_CODE_DISABLE_BACKGROUND_TASKS=1`、`CLAUDE_CODE_DISABLE_AUTO_MEMORY=1`。订阅登录时设置 `CLAUDE_CODE_OAUTH_TOKEN`。选择「自定义 API」时，服务地址、模型和凭据均取自第 3 步，可使用 `ANTHROPIC_AUTH_TOKEN` 或 `ANTHROPIC_API_KEY` |
 
 <a id="adapter_paths"></a>

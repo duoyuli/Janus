@@ -1,0 +1,4 @@
+#!/bin/sh
+# Janus's launcher for Pi. pi-acp runs it in place of `pi` (PI_ACP_PI_COMMAND); it runs the Node
+# Janus uses on the script beside it. See docs/interfaces/20261031-acp_integration.md#pi_launch.
+exec "$JANUS_NODE" "$(dirname "$0")/janus-pi.mjs" "$@"

@@ -18,6 +18,9 @@
 //! every few hours (`check_adapter_updates`); a newer one is installed and made current without
 //! asking anyone. A version the person switched to by hand is pinned in
 //! `cache/adapters/<id>/pinned`: automatic updates leave it alone until they resume them.
+//!
+//! Pi's adapter is the exception (`Fixed`): `pi-acp` and Pi run in the versions Janus tested
+//! together, with Janus's launcher and extension beside them, and change only with Janus.
 
 use crate::orchestrator::{App, Change};
 use crate::util::now_ms;
@@ -41,13 +44,50 @@ pub struct AdapterDef {
     pub name: &'static str,
     /// The npm package name. Its `bin` entry is the adapter's script.
     pub package: &'static str,
+    /// For an adapter that does not follow npm: what Janus installs instead.
+    pub fixed: Option<Fixed>,
+}
+
+/// An adapter installed in the versions Janus tested, never updated from npm: a new combination
+/// comes with a new Janus release (docs/decisions/20261202-pi_runtime.md).
+// @project-doc docs/architecture/20261031-adapters.md#fixed_versions
+pub struct Fixed {
+    /// The name of its version directory, and the version the app shows. It changes whenever any
+    /// part below does, so a new release installs afresh instead of keeping an older directory.
+    pub version: &'static str,
+    /// Every package installed, `name@version`, the adapter's first.
+    pub packages: &'static [&'static str],
+    /// Janus's own files written beside them: (name, content, executable).
+    pub files: &'static [(&'static str, &'static str, bool)],
+    /// Variables a session of it starts with, given the version directory and Janus's Node.
+    pub env: fn(&Path, &str) -> Vec<(String, String)>,
 }
 
 // @project-doc docs/architecture/20261031-adapters.md#catalog
 pub const ADAPTERS: &[AdapterDef] = &[
-    AdapterDef { id: "codex", name: "Codex", package: "@agentclientprotocol/codex-acp" },
-    AdapterDef { id: "claude", name: "Claude Code", package: "@agentclientprotocol/claude-agent-acp" },
+    AdapterDef { id: "codex", name: "Codex", package: "@agentclientprotocol/codex-acp", fixed: None },
+    AdapterDef { id: "claude", name: "Claude Code", package: "@agentclientprotocol/claude-agent-acp", fixed: None },
+    AdapterDef { id: "pi", name: "Pi", package: "pi-acp", fixed: Some(PI) },
 ];
+
+/// `pi-acp` starts `pi` with fixed arguments; Janus's launcher (`janus-pi`, run in its place)
+/// adds the session's skills, instructions and MCP servers and runs the Pi installed beside it.
+// @project-doc docs/interfaces/20261031-acp_integration.md#pi_launch
+const PI: Fixed = Fixed {
+    version: "0.0.35-pi1.7.0-j1",
+    packages: &["pi-acp@0.0.35", "@earendil-works/pi-coding-agent@1.7.0"],
+    files: &[
+        ("janus-pi", include_str!("../adapters/pi/janus-pi"), true),
+        ("janus-pi.mjs", include_str!("../adapters/pi/janus-pi.mjs"), false),
+        ("janus-pi-ext.mjs", include_str!("../adapters/pi/janus-pi-ext.mjs"), false),
+    ],
+    env: |dir, node| {
+        vec![
+            ("PI_ACP_PI_COMMAND".into(), dir.join("janus-pi").to_string_lossy().to_string()),
+            ("JANUS_NODE".into(), node.to_string()),
+        ]
+    },
+};
 
 /// The adapter of a connection's `base`; none for a base Janus doesn't run.
 pub fn for_base(base: &str) -> Option<&'static AdapterDef> {
@@ -193,8 +233,17 @@ impl App {
         let d = def(id)?;
         let dir = self
             .adapter_current(id)
+            .filter(|dir| d.fixed.as_ref().is_none_or(|f| dir.ends_with(f.version)))
             .ok_or_else(|| anyhow!("{} 的运行组件还没有安装：在「设置 › 数字员工」中检查 Agent 会自动安装", d.name))?;
         Ok((entry_in(d, &dir)?, self.adapter_state.pin(dir)))
+    }
+
+    /// The variables a session of adapter `id` needs from the version it starts from (`entry`, as
+    /// `adapter_entry` gave it): only a fixed adapter has any.
+    pub fn adapter_env(&self, id: &str, entry: &Path) -> Vec<(String, String)> {
+        let Ok(d) = def(id) else { return vec![] };
+        let (Some(f), Some(dir)) = (&d.fixed, version_dir(entry)) else { return vec![] };
+        (f.env)(dir, &self.cfg.node)
     }
 
     /// The version the person switched to by hand, if they did: automatic updates leave it alone.
@@ -249,16 +298,22 @@ impl App {
                     .collect();
                 versions.sort_by_key(|v| std::cmp::Reverse(v["installedAt"].as_i64().unwrap_or(0)));
                 let job = jobs.get(d.id).map(|j| json!({ "state": j.state.as_str(), "action": j.action.as_str(), "detail": j.detail, "started": j.started, "ended": j.ended }));
-                let (newest, checked) = latest.get(d.id).cloned().map(|(v, t)| (json!(v), json!(t))).unwrap_or((Value::Null, Value::Null));
+                let (newest, checked) = match &d.fixed {
+                    Some(f) => (json!(f.version), Value::Null),
+                    None => latest.get(d.id).cloned().map(|(v, t)| (json!(v), json!(t))).unwrap_or((Value::Null, Value::Null)),
+                };
+                let update = match (&current, newest.as_str()) {
+                    (Some(c), Some(n)) if d.fixed.is_some() => c != n,
+                    (Some(c), Some(n)) => newer(n, c),
+                    _ => false,
+                };
                 json!({
                     "id": d.id, "name": d.name, "package": d.package,
                     "source": json!({ "kind": "npm", "package": d.package }),
                     "current": current, "versions": versions, "pinned": pinned_now,
+                    "fixed": d.fixed.is_some(),
                     "latest": newest, "checkedAt": checked,
-                    "updateAvailable": match (&current, newest.as_str()) {
-                        (Some(c), Some(n)) => newer(n, c),
-                        _ => false,
-                    },
+                    "updateAvailable": update,
                     "job": job, "log": tail(&self.adapter_log(d.id), 15),
                 })
             })
@@ -297,6 +352,9 @@ impl App {
     /// An install the person asked for, blocking. Any install ends a pin: the person went back to
     /// following the newest version (or picked one, which a later release still replaces).
     fn install_requested(&self, id: &str, version: Option<&str>) -> Result<String> {
+        if let Some(f) = &def(id)?.fixed {
+            return self.install_adapter(id, Some(f.version));
+        }
         let resume = version.is_none() && self.adapter_pinned(id).is_some();
         self.unpin_adapter(id);
         if resume { self.resume_auto_updates(id) } else { self.install_adapter(id, version) }
@@ -353,7 +411,9 @@ impl App {
     /// Make an installed version current again (roll back, or forward) and pin it: the person chose
     /// it, so automatic updates leave it alone until they resume them.
     pub fn use_adapter_version(&self, id: &str, version: &str) -> Result<()> {
-        def(id)?;
+        if def(id)?.fixed.is_some() {
+            bail!("这个运行组件的版本由 Janus 锁定，随 Janus 升级");
+        }
         if self.adapter_state.running(id) {
             bail!("运行组件正在更新，等它结束后再切换");
         }
@@ -374,12 +434,13 @@ impl App {
     /// Install the adapter now unless it is there already; for the connection check, which an
     /// agent needs to pass before it is used.
     pub fn ensure_adapter(&self, id: &str) -> Result<Option<String>> {
-        def(id)?;
-        if self.adapter_current(id).is_some() {
+        let d = def(id)?;
+        let want = d.fixed.as_ref().map(|f| f.version);
+        if self.adapter_current(id).is_some_and(|dir| want.is_none_or(|v| dir.ends_with(v))) {
             return Ok(None);
         }
         self.adapter_begin(id, JobAction::Install)?;
-        let r = self.install_adapter(id, None);
+        let r = self.install_adapter(id, want);
         self.adapter_finish(id, r.as_ref().map(|v| format!("已安装 {v}")).map_err(|e| anyhow!("{e:#}")));
         r.map(Some)
     }
@@ -411,7 +472,21 @@ impl App {
     /// tries again.
     // @project-doc docs/architecture/20261031-adapters.md#update_check
     pub fn check_adapter_updates(&self) {
+        self.refresh_fixed_adapters();
         self.check_adapter_updates_with(npm_latest, |id, version| self.install_adapter(id, Some(version)));
+    }
+
+    /// A fixed adapter that an older Janus installed is replaced by this one's versions, as an
+    /// automatic update; nothing is asked of npm.
+    fn refresh_fixed_adapters(&self) {
+        for d in ADAPTERS.iter().filter(|d| !self.adapter_state.running(d.id)) {
+            let (Some(f), Some(current)) = (&d.fixed, self.adapter_version(d.id)) else { continue };
+            if current == f.version || self.adapter_begin(d.id, JobAction::Auto).is_err() {
+                continue;
+            }
+            let done = self.install_adapter(d.id, Some(f.version));
+            self.adapter_finish(d.id, done.map(|v| format!("已自动更新到 {v}")));
+        }
     }
 
     fn check_adapter_updates_with(
@@ -419,7 +494,10 @@ impl App {
         newest: impl Fn(&AdapterDef) -> Result<String>,
         install: impl Fn(&str, &str) -> Result<String>,
     ) {
-        for d in ADAPTERS.iter().filter(|d| self.adapter_current(d.id).is_some() && !self.adapter_state.running(d.id)) {
+        for d in ADAPTERS
+            .iter()
+            .filter(|d| d.fixed.is_none() && self.adapter_current(d.id).is_some() && !self.adapter_state.running(d.id))
+        {
             let current = self.adapter_version(d.id).unwrap_or_default();
             match newest(d) {
                 Ok(v) => {
@@ -456,15 +534,23 @@ impl App {
             check_node(node, d)?;
             std::fs::create_dir_all(&staging)?;
             std::fs::write(staging.join("package.json"), r#"{ "name": "janus-adapter", "private": true }"#)?;
-            let spec = format!("{}@{}", d.package, version.unwrap_or("latest"));
+            let specs: Vec<String> = match &d.fixed {
+                Some(f) => f.packages.iter().map(|p| p.to_string()).collect(),
+                None => vec![format!("{}@{}", d.package, version.unwrap_or("latest"))],
+            };
             // npm lifecycle scripts are not part of the ACP protocol: skip them so an adapter
             // update does not execute package-provided code at install time.
             logged(
                 Command::new("npm")
-                    .args(["install", "--omit=dev", "--ignore-scripts", "--no-audit", "--no-fund", &spec])
+                    .args(["install", "--omit=dev", "--ignore-scripts", "--no-audit", "--no-fund"])
+                    .args(&specs)
                     .current_dir(&staging),
                 &log_path,
             )?;
+            if let Some(f) = &d.fixed {
+                write_fixed_files(f, &staging)?;
+                return Ok(f.version.to_string());
+            }
             let installed: Value = serde_json::from_str(&std::fs::read_to_string(
                 staging.join("node_modules").join(d.package).join("package.json"),
             )?)?;
@@ -503,6 +589,24 @@ impl App {
         self.adapter_note(id, &format!("已安装 {v} 并设为当前版本"));
         Ok(v)
     }
+}
+
+/// Janus's own files of a fixed adapter, written into its staged version directory.
+fn write_fixed_files(f: &Fixed, dir: &Path) -> Result<()> {
+    use std::os::unix::fs::PermissionsExt;
+    for (name, body, executable) in f.files {
+        let path = dir.join(name);
+        std::fs::write(&path, body)?;
+        if *executable {
+            std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755))?;
+        }
+    }
+    Ok(())
+}
+
+/// The version directory an adapter's entry script sits in: `<version>/node_modules/<package>/…`.
+fn version_dir(entry: &Path) -> Option<&Path> {
+    entry.ancestors().find(|a| a.file_name().is_some_and(|n| n == "node_modules")).and_then(Path::parent)
 }
 
 /// The adapter's script inside an installed (or staged) version directory, from its package.json
@@ -576,8 +680,7 @@ fn prune(dir: &Path, current: &str, previous: Option<&str>, state: &AdapterState
     }
 }
 
-/// Node must be new enough for the adapters. The floor is 22.19: it was the Pi adapter's minimum
-/// and has not been lowered since Pi was dropped.
+/// Node must be new enough for the adapters. The floor is 22.19, Pi's minimum.
 fn check_node(node: &str, d: &AdapterDef) -> Result<()> {
     let out = run_text(Command::new(node).arg("--version"))
         .with_context(|| format!("找不到 Node（{node}），安装 {} 的运行组件需要它", d.name))?;
@@ -916,6 +1019,52 @@ mod tests {
         assert!(notes.iter().any(|l| l.contains("开始安装 10.0.0")), "the step is in the log: {notes:?}");
         assert!(!notes.iter().any(|l| l.to_lowercase().contains("npm") || l.contains("@agentclientprotocol")));
         assert_eq!(listed(&app, "claude")["current"], "9.9.9", "the working version stays current");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// Pi's adapter runs only in the versions this Janus fixed: a session starts from that
+    /// version directory, with Janus's launcher in place of `pi`, and from no other; the person
+    /// cannot switch it, and one an older Janus installed reads as due for an update.
+    #[test]
+    fn a_fixed_adapter_starts_only_from_its_own_version() {
+        let dir = std::env::temp_dir().join(format!("janus-adapter-fixed-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let app = crate::orchestrator::test_app(&dir);
+        let fixed = def("pi").unwrap().fixed.as_ref().unwrap();
+        let (entry, _pin) = app.adapter_entry("pi").unwrap();
+        let version = app.adapters_dir().join("pi").join(fixed.version).canonicalize().unwrap();
+        let env: HashMap<String, String> = app.adapter_env("pi", &entry).into_iter().collect();
+        assert_eq!(env["PI_ACP_PI_COMMAND"], version.join("janus-pi").to_string_lossy());
+        assert_eq!(env["JANUS_NODE"], app.cfg.node);
+        assert!(app.adapter_env("claude", &app.adapter_entry("claude").unwrap().0).is_empty());
+        let pi = listed(&app, "pi");
+        assert_eq!((pi["fixed"].as_bool(), pi["updateAvailable"].as_bool()), (Some(true), Some(false)));
+
+        // A version an older Janus installed: not started, offered as the update to this one's.
+        let old = app.adapters_dir().join("pi").join("0.0.1");
+        std::fs::create_dir_all(&old).unwrap();
+        std::fs::write(old.join(".janus-adapter.json"), "{}").unwrap();
+        switch_current(&app.adapters_dir().join("pi"), "0.0.1").unwrap();
+        assert!(app.adapter_entry("pi").unwrap_err().to_string().contains("还没有安装"));
+        let pi = listed(&app, "pi");
+        assert_eq!((pi["latest"].as_str(), pi["updateAvailable"].as_bool()), (Some(fixed.version), Some(true)));
+        let err = app.use_adapter_version("pi", fixed.version).unwrap_err().to_string();
+        assert!(err.contains("由 Janus 锁定"), "{err}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// Janus's launcher and extension go into the version directory, the launcher runnable.
+    #[test]
+    fn a_fixed_adapter_gets_janus_files() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = std::env::temp_dir().join(format!("janus-adapter-files-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        write_fixed_files(def("pi").unwrap().fixed.as_ref().unwrap(), &dir).unwrap();
+        let mode = |f: &str| std::fs::metadata(dir.join(f)).unwrap().permissions().mode() & 0o111;
+        assert_ne!(mode("janus-pi"), 0, "pi-acp runs it as a command");
+        assert!(std::fs::read_to_string(dir.join("janus-pi.mjs")).unwrap().contains("--no-approve"));
+        assert!(std::fs::read_to_string(dir.join("janus-pi-ext.mjs")).unwrap().contains("registerMcpServer"));
         let _ = std::fs::remove_dir_all(&dir);
     }
 

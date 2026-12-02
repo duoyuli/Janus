@@ -385,8 +385,15 @@ impl App {
         // @project-doc docs/domains/20261031-goal_mode.md#collaborator_rules
         let rules = format!("{}{}", collaborator_rules(run.lang), self.memory_section(run, MemoryAccess::Write));
         let system_text = system_layer(&[&rules, &standing]);
-        let spec = member_spec(self.spec_for(&member.connection)?, &member, &system_text);
         let system = (channel == InstructionChannel::System).then_some(system_text.as_str());
+        let seat = SessionKey::Task(id.to_string());
+        // Collaborators hand in their result and questions with the board's tools, an HTTP MCP
+        // server: an agent that cannot reach one could never hand anything in.
+        let opening = || self.opening(run, &seat, &member, true, vec![self.mcp_server(run, &seat)], system);
+        let mut spec = member_spec(self.spec_for(&member.connection)?, &member, &system_text);
+        if member.runtime.opens_at_launch() {
+            spec = opening().at_launch(member.runtime, spec);
+        }
         let started_ms = now_ms();
         self.db.start_attempt(&run.id, id, n, &agent, &spec.id, started_ms)?;
 
@@ -421,13 +428,10 @@ impl App {
             let mut resumed: Option<BrokeOff> = None;
             let mut followup_from: Option<String> = None;
             let mut continuation: Option<Continuation> = None;
-            // Collaborators hand in their result and questions with the board's tools, an HTTP MCP
-            // server: an agent that cannot reach one could never hand anything in.
-            if conn.capabilities["mcpCapabilities"]["http"] != true {
+            if !member.runtime.takes_http_mcp(&conn.capabilities) {
                 bail!("{agent} 的 Agent 不支持 HTTP MCP，没法用 janus.submit 交结果");
             }
-            let board = vec![self.mcp_server(run, &SessionKey::Task(id.to_string()))];
-            let opening = self.opening(run, &SessionKey::Task(id.to_string()), &member, &conn.capabilities, board, system);
+            let opening = opening();
             let session = match resume {
                 // A session a failure broke off is only worth going back to with room left in it;
                 // one a restart broke off was working fine and goes on whatever its size.
@@ -435,7 +439,7 @@ impl App {
                     if matches!(broke, BrokeOff::Failure(_)) && self.session_too_full(run, &old).is_some() =>
                 {
                     continuation = Some(Continuation::new_session(id, Some(&old), Fallback::ContextOverLimit));
-                    new_session(&conn, &workspace, &opening).await?
+                    new_session(&conn, &mut rx, &workspace, &opening).await?
                 }
                 Some(SessionResume::BrokeOff(Reload { session: old, broke })) if conn.capabilities["loadSession"] == true => {
                     // The reload replays history as updates; it is already in the event log.
@@ -444,7 +448,7 @@ impl App {
                             resumed = Some(broke);
                             r
                         }
-                        Err(_) => new_session(&conn, &workspace, &opening).await?,
+                        Err(_) => new_session(&conn, &mut rx, &workspace, &opening).await?,
                     }
                 }
                 Some(SessionResume::Followup { from, session: old }) => {
@@ -458,7 +462,7 @@ impl App {
                     match unloaded {
                         Some(why) => {
                             continuation = Some(Continuation::new_session(&from, Some(&old), why));
-                            new_session(&conn, &workspace, &opening).await?
+                            new_session(&conn, &mut rx, &workspace, &opening).await?
                         }
                         None => match load_session(&conn, &mut rx, opening.load_params(&old, &workspace), &old).await {
                             Ok(r) => {
@@ -468,16 +472,16 @@ impl App {
                             }
                             Err(_) => {
                                 continuation = Some(Continuation::new_session(&from, Some(&old), Fallback::LoadFailed));
-                                new_session(&conn, &workspace, &opening).await?
+                                new_session(&conn, &mut rx, &workspace, &opening).await?
                             }
                         },
                     }
                 }
                 Some(SessionResume::Missing { from }) => {
                     continuation = Some(Continuation::new_session(&from, None, Fallback::NoSession));
-                    new_session(&conn, &workspace, &opening).await?
+                    new_session(&conn, &mut rx, &workspace, &opening).await?
                 }
-                _ => new_session(&conn, &workspace, &opening).await?,
+                _ => new_session(&conn, &mut rx, &workspace, &opening).await?,
             };
             let mut applied = configure_session(&conn, &session, &member).await?;
             applied["resources"] = json!(opening.resources);

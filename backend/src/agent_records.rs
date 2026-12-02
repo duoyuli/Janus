@@ -138,6 +138,8 @@ impl Reader {
         let totals = match runtime {
             Runtime::Claude => Totals::Claude(HashMap::new()),
             Runtime::Codex => Totals::Codex { last: None, model: String::new(), by_model: BTreeMap::new() },
+            // Janus does not read Pi's session files: its usage is what its adapter reports.
+            Runtime::Pi => return None,
         };
         Some(Reader { config, sid: sid.into(), files: vec![], totals, anonymous: 0, shown: None })
     }
@@ -222,7 +224,7 @@ impl Reader {
                     follow(&mut self.files, p);
                 }
             }
-            Runtime::Codex => {}
+            Runtime::Codex | Runtime::Pi => {}
         }
     }
 

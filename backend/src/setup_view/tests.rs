@@ -150,11 +150,12 @@ fn a_stat_line_counts_what_went_well_and_what_did_not() {
     );
 }
 
-/// The editor's draft: it may lead once bound to an Agent, and each control shows the draft's value
-/// or, left open, the default the server marks (Codex: Full access), not the agent's current mode.
+/// The editor's draft: it may lead once bound to an Agent that runs /goal, and each control shows
+/// the draft's value or, left open, the default the server marks (Codex: Full access), not the
+/// agent's current mode.
 #[test]
 fn a_draft_shows_its_controls_and_whether_it_may_lead() {
-    let conns = vec![json!({ "id": "cx", "options": { "controls": [
+    let conns = vec![json!({ "id": "cx", "base": "codex", "options": { "controls": [
         { "id": "mode", "type": "select", "permission": true, "current": "agent", "default": "agent-full-access",
           "options": [{ "value": "agent" }, { "value": "agent-full-access" }] },
         { "id": "verbose", "type": "boolean", "permission": false, "default": false },
@@ -172,6 +173,13 @@ fn a_draft_shows_its_controls_and_whether_it_may_lead() {
     assert_eq!(
         (chosen["permissions"][0]["value"].as_str(), chosen["others"][0]["value"].as_bool()),
         (Some("agent"), Some(true))
+    );
+    // Pi has no /goal: bound to it, the employee only collaborates and chats.
+    let pi = [json!({ "id": "pi", "base": "pi", "options": { "controls": [] } })];
+    let on_pi = role_draft(&json!({ "connection": "pi" }), &pi, Zh);
+    assert_eq!(
+        (on_pi["canLead"].as_bool(), on_pi["leadNote"].as_str()),
+        (Some(false), Some("这个 Agent 不支持 /goal，不能担任负责人，只做协作者和对话"))
     );
     let unbound = role_draft(&json!({ "connection": "" }), &conns, Zh);
     assert_eq!(

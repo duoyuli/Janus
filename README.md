@@ -56,7 +56,7 @@ flowchart LR
     inbox -->|"accept, or ask for changes"| lead
 ```
 
-1. **You give a goal** in a workspace: a local directory and a team of digital employees, one of them the lead agent. Each employee is bound to Codex or Claude Code, and one team can mix the two.
+1. **You give a goal** in a workspace: a local directory and a team of digital employees, one of them the lead agent. Each employee is bound to Codex, Claude Code or Pi, and one team can mix them.
 2. **The lead agent drives the goal** with `/goal`. If the goal is small, it does the work in its own session. Otherwise it submits subtasks, with an assignee, dependencies and acceptance criteria for each, and Janus validates them before they run.
 3. **Collaborator agents do the subtasks**, each in its own session. Progress, blockers and questions go on the shared board. They do not message each other; everything goes through the lead agent. Once it has delegated, the lead agent only coordinates: it sends work back, reassigns it, or checks the results, and never takes the work over.
 4. **The lead agent delivers.** You accept the result, or ask the lead agent for changes and get a new delivery.
@@ -109,7 +109,7 @@ Runs never depend on each other, and there is no time or token budget. Tokens, c
 
 - **Your machine stays yours.** Janus never writes your own agent configuration. On a Git repository, each run works in its own worktree, started from your `HEAD`, and each delivery fast-forwards the branch you were on to its result. Janus never leaves a half-done merge in your checkout or loses your uncommitted changes: those that fit with the result stay as they are, and when something does not fit, the lead asks you about it in the conversation. Agents see a mirror of your home directory, so `gh`, SSH and your other tools keep working, while the paths you hide (by default, other agents' configuration and high-risk credentials) stay out of reach.
 - **Replayable by default.** Every session, orchestration step, approval, artifact and delivery is an event, so a run can be inspected and resumed instead of reconstructed from memory. The audit log replays a run to any event.
-- **Native permissions.** Each agent keeps its own permission modes. Janus adds no second switchboard. An employee with no mode set starts in Codex's Full access or Claude Code's Bypass permissions, so goals run without stopping for approvals.
+- **Native permissions.** Each agent keeps its own permission modes. Janus adds no second switchboard. An employee with no mode set starts in Codex's Full access or Claude Code's Bypass permissions, so goals run without stopping for approvals; Pi has no permission modes and never stops for one.
 - **A team that learns the project.** A workspace has shared context that every run starts from, and a team memory: notes agents keep in one run for the runs after them, each marked with who wrote it and where.
 - **One library for skills and MCP servers.** Skills and MCP servers are kept once and reach every employee through a single skill and a single MCP server per session. No agent configuration file is written.
 
@@ -121,9 +121,9 @@ Janus is developed by agents. Its own changes are written, reviewed and merged b
 
 | Concept | What it means |
 | --- | --- |
-| Agent | A launchable coding agent, Codex or Claude Code in this version, with its own configuration directory and credentials. |
+| Agent | A launchable coding agent, Codex, Claude Code or Pi in this version, with its own configuration directory and credentials. |
 | Employee | A digital employee: an agent bound to a name, avatar, responsibilities, instructions, model, reasoning effort and permission mode. Its instructions go into the agent's system layer. Employees are managed in groups: move a whole group to another agent, export it as Markdown files, or ask the default Recruiter to design a group with you in a chat. |
-| Lead agent | The agent in charge, played by an employee with **Can Be Lead** turned on and bound to Codex or Claude Code. It drives the goal with `/goal`, decides what to do itself and what to delegate to collaborator agents, checks the results and delivers. Loops are run by it too. |
+| Lead agent | The agent in charge, played by an employee with **Can Be Lead** turned on and bound to Codex or Claude Code (Pi has no `/goal`, so it only collaborates and chats). It drives the goal with `/goal`, decides what to do itself and what to delegate to collaborator agents, checks the results and delivers. Loops are run by it too. |
 | Collaborator agent | Any other employee on the team. It takes the subtasks the lead agent delegates. |
 | Library | Skills and MCP servers, kept once and given to every employee. Each session gets one skill, `janus-skills`, a catalog the agent searches when it needs a skill, and one MCP server, `janus-tools`, which starts or connects the real servers on first use. No agent configuration file is written. Import skills from a GitHub repository, copy them from a local folder, or write them in the app; add MCP servers with a form or pasted JSON, or in one click from Recommended. |
 | Workspace | A local directory, a team of employees with one lead agent, and shared context: background that every run and Loop in the workspace starts from. |
@@ -142,7 +142,7 @@ Janus is built for one machine and one person. Runs change the directory you cho
 
 ### The macOS app (recommended)
 
-Janus needs an Apple silicon Mac (M series) on macOS 15 or later; it supports the three latest major versions of macOS (15, 26 and 27). The app bundles the Janus service and Node.js, so neither Rust nor Node is required, and the Codex and Claude Code adapters bundle their CLIs.
+Janus needs an Apple silicon Mac (M series) on macOS 15 or later; it supports the three latest major versions of macOS (15, 26 and 27). The app bundles the Janus service and Node.js, so neither Rust nor Node is required, and the Codex, Claude Code and Pi adapters bundle their CLIs.
 
 1. Download `Janus-<version>.dmg` from [GitHub Releases](https://github.com/duoyuli/Janus/releases) and drag Janus into Applications.
 2. On first launch, macOS may say the developer cannot be verified (the package is not signed with an Apple certificate). Open System Settings › Privacy & Security and choose Open Anyway.
@@ -160,7 +160,7 @@ The permission checklist appears after the first installation, and again when Ja
 
 - The Rust toolchain and Cargo (edition 2024), Swift 6 (Xcode or the Command Line Tools), and [just](https://github.com/casey/just).
 - Node.js 22.19 or later, and the npm that ships with it.
-- Built-in adapters bundle the Codex and Claude Code CLIs.
+- Built-in adapters bundle the Codex, Claude Code and Pi CLIs. Pi's version is fixed by Janus and moves with Janus releases.
 - The first use of an agent needs network access to download its ACP adapter.
 
 #### Install and start

@@ -205,6 +205,9 @@ impl App {
                 id.to_string()
             }
         };
+        if input.lead {
+            self.check_lead_runtime(name, &input.connection)?;
+        }
         // The session controls this role chose, checked against what its agent declares.
         let session = match input.connection.as_str() {
             "" => json!({}),
@@ -235,6 +238,20 @@ impl App {
         };
         self.db.put(&role, now_ms())?;
         Ok(role)
+    }
+
+    /// A digital employee may lead only on an Agent that runs `/goal` (`Runtime::can_lead`); one
+    /// bound to nothing yet is checked once it is bound.
+    // @project-doc docs/domains/20261031-agents_and_roles.md#lead_capable
+    pub(super) fn check_lead_runtime(&self, name: &str, connection: &str) -> Result<()> {
+        if connection.is_empty() {
+            return Ok(());
+        }
+        let runtime = Runtime::of(str_of(&self.connection(connection)?, "base"))?;
+        if !runtime.can_lead() {
+            bail!("数字员工「{name}」的 Agent 不支持 /goal，不能担任负责人：先关掉「可以担任负责人」");
+        }
+        Ok(())
     }
 
     pub fn delete_role(&self, id: &str) -> Result<()> {

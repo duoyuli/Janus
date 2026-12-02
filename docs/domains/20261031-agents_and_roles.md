@@ -7,6 +7,7 @@
 ## 导航
 
 - [Agent 类型](#providers)：加一种 Agent 或改它的登录方式时阅读。
+- [能担任负责人的 Agent](#lead_capable)：判断哪些 Agent 能带队，或接入新 Agent 时阅读。
 - [配置检查](#connection_check)：排查 Agent 测试不通过时阅读。
 - [会话控制项与权限模式](#permission_modes)：修改模型、权限模式等会话选项时阅读。
 - [角色](#roles)：修改数字员工的字段和默认数字员工时阅读。
@@ -26,8 +27,9 @@
 | --- | --- | --- | --- |
 | `codex` | `codex` | 复制本机配置、ChatGPT 登录、自定义 API（OpenAI 或兼容 Responses API 的网关） | `CODEX_HOME` |
 | `claude` | `claude` | 复制本机配置、Claude 订阅 OAuth Token、自定义 API（Anthropic API 或兼容的网关，用环境变量设置） | `CLAUDE_CONFIG_DIR` |
+| `pi` | `pi` | 复制本机配置（`~/.pi/agent`）、API Key（模型厂商的 Key 写成环境变量，Pi 自动选用有 Key 的厂商） | `PI_CODING_AGENT_DIR` |
 
-只有这两种：不能用启动命令接入其他 ACP Agent，见 [ADR：去掉「自定义命令」](../decisions/20261120-codex_and_claude_code_only.md)。
+只有这三种：不能用启动命令接入其他 ACP Agent，见 [ADR：去掉「自定义命令」](../decisions/20261120-codex_and_claude_code_only.md)。Pi 不能担任负责人，也没有权限模式（命令和改文件都不经确认），Agent 编辑器顶部写着这两点（类型的 `note`）；它怎样拿到看板、Skill 和系统层见 [Pi 的启动](../interfaces/20261031-acp_integration.md#pi_launch)，取舍见 [ADR：加入 Pi](../decisions/20261202-pi_runtime.md)。
 
 规则：
 
@@ -35,7 +37,17 @@
 - 内置运行时通过 ACP 适配器启动。适配器在第一次检查用到它的 Agent 时自动安装，见 [ACP 适配器管理](../architecture/20261031-adapters.md#on_demand)。
 - 有正在运行的任务使用某个 Agent 时，不能删除它。
 - 「复制本机配置」只复制与模型接入有关的配置项和凭据，见[安全边界](../operations/20261031-security.md#local_config_import)。
+- Pi 的运行组件版本由 Janus 锁定，Agent 上不能另指 Pi 的路径（`Runtime::bin_var` 为空），见[锁定版本的适配器](../architecture/20261031-adapters.md#fixed_versions)。
 - 通过 Anthropic API 或兼容网关接入 Claude Code 时，选择「自定义 API」（`apikey`），在环境变量中整段粘贴服务地址、凭据和模型设置；「填入模板」把 catalog 中这种认证方式的模板（`template`）里还没有填写的变量加到末尾，已填写的不变。网关可使用 `ANTHROPIC_AUTH_TOKEN`，Anthropic API 可使用 `ANTHROPIC_API_KEY`。旧连接中单独填写的 API Key 在数据版本 13 升级为该 Agent 的 `ANTHROPIC_API_KEY`。
+
+<a id="lead_capable"></a>
+### 能担任负责人的 Agent
+
+负责人用 Agent 自己的 `/goal` 推进目标，所以只有提供 `/goal` 的 Agent 能担任负责人（`Runtime::can_lead`）：现在是 Codex 和 Claude Code，Pi 不能。以后接入的 Agent 同样按这条判断。
+
+- 数字员工编辑器读 `POST /api/roles/draft` 的 `canLead` 和 `leadNote`：Agent 不支持 `/goal` 时「可以担任负责人」关掉，下面写明原因；已经开启的仍可以关掉。
+- 保存数字员工（`save_role`）、保存工作区和创建 Run（`save_workspace`、`team_for`）时都检查（`check_lead_runtime`），换了 Agent 后还开着「可以担任负责人」的数字员工在这些地方被拒绝，提示先关掉它。
+- 和这样的数字员工对话、让它做协作者和值班以外的会话都不受影响：[对话](20261120-chats.md)不要求「可以担任负责人」。
 
 <a id="agent_env"></a>
 ### 环境变量
@@ -81,7 +93,7 @@ Janus 不定义自己的权限模型，而是使用每个 Agent 在 ACP 会话�
 - `category` 是 `mode` 或 `_permission`。
 - id（`-` 视为 `_`）是 `mode`、`permission_mode`、`plan_mode`、`approval_policy` 或 `sandbox`。
 
-各 Agent 声明的典型权限模式：Codex 的沙箱预设（Read-only / Agent / Full access 等）、Claude Code 的权限模式（Manual / Accept edits / Auto / Bypass 等）。具体选项以 Agent 实际声明为准。
+各 Agent 声明的典型权限模式：Codex 的沙箱预设（Read-only / Agent / Full access 等）、Claude Code 的权限模式（Manual / Accept edits / Auto / Bypass 等）。Pi 没有权限模式：它的适配器把思考强度同时报成 `thought_level` 选项和 session modes，模式的取值和某个选项的取值完全相同时不再转换成 `mode` 控制项，所以 Pi 的「权限」区域是空的。具体选项以 Agent 实际声明为准。
 
 角色没有选择权限模式时，Codex 默认用 Full access（`agent-full-access`），Claude Code 默认用 Bypass permissions（`bypassPermissions`），由 `Runtime::default_mode` 指定；Agent 不提供这个选项时，沿用 Agent 自己的当前模式（`control_default`）。默认值不写进角色：创建 Run 时 `member_session` 把它补进成员的 `session`，设置接口返回的连接给每个控制项带上 `default`，角色编辑器按它选中并标注「默认」，选回默认值时去掉角色中的这一项。设计取舍见 [ADR：Codex 和 Claude Code 默认不受限运行](../decisions/20261118-unrestricted_default_mode.md)。
 
@@ -108,7 +120,7 @@ Janus 不从权限模式推导成员「会修改文件 / 只读」：应用只�
 | `connection` | 绑定的 Agent ID |
 | `model`、`effort` | 模型和推理强度；留空表示使用 Agent 默认值 |
 | `session` | 选定的会话控制项值，`{控制项 id: 值}`；没有选择的控制项用它的默认值，见[会话控制项与权限模式](#permission_modes) |
-| `prompt` | 角色指令，作为用户的长期要求注入：Claude Code 是系统提示，Codex 是开发者指令，见 [ACP 集成](../interfaces/20261031-acp_integration.md#standing_instructions) |
+| `prompt` | 角色指令，作为用户的长期要求注入：Claude Code 和 Pi 是系统提示，Codex 是开发者指令，见 [ACP 集成](../interfaces/20261031-acp_integration.md#standing_instructions) |
 | `lead` | 是否可以担任负责人 |
 | `hires` | 是否可以在对话里提议数字员工：打开时，和它的[对话](20261120-chats.md#proposed_employees)有 `propose_employees` 工具。只由用户在编辑器里打开，对话提议的人不带它；默认数字员工里只有招聘顾问打开（数据版本 27） |
 | `seed` | 只有默认角色有：来自哪个默认角色（`id`），以及用户最后拿到的默认职责和指令的哈希（`desc`、`prompt`，SHA-256 前 16 位）。由 Janus 维护，保存角色时沿用已存的值，编辑器传来的不生效 |
@@ -226,7 +238,7 @@ lead: false
 
 规则：
 
-- 负责人必须是开启了「可以担任负责人」（角色字段 `lead`）并绑定 Claude Code 或 Codex 的角色，见[目标模式](20261031-goal_mode.md#lead_role)。
+- 负责人必须是开启了「可以担任负责人」（角色字段 `lead`）并绑定提供 `/goal` 的 Agent（Claude Code 或 Codex）的角色，见[能担任负责人的 Agent](#lead_capable) 和[目标模式](20261031-goal_mode.md#lead_role)。
 - 除负责人外至少还要有一名成员。
 - Run 创建时，负责人的成员 id 变为 `lead`；如果某个角色的 id 本身是 `lead` 但不是负责人，改为 `lead-role`。
 - 协作者 `slots > 1` 时，`team_for` 把它展开为多个独立的 `Member` 实例（例如 `<id>-1`、`<id>-2`，若与工作区中已有角色 id 冲突则顺延后缀），各自拥有独立的看板身份和资源快照目录，但共享同一个 `role_id`，统计仍归到原角色。见 [ADR：角色并发槽位与全局并发上限](../decisions/20261118-role_slots_and_concurrency_cap.md)。

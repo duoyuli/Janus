@@ -1,16 +1,18 @@
 //! What an agent runs on, and everything Janus does differently for each runtime. The rest of
-//! Janus asks a `Runtime` what to do instead of matching on it, so a difference between Codex and
-//! Claude Code is written down once, here.
+//! Janus asks a `Runtime` what to do instead of matching on it, so a difference between Codex,
+//! Claude Code and Pi is written down once, here.
 
 use crate::wire::wire_enum;
 use anyhow::{Result, anyhow};
 use serde_json::{Value, json};
 
 wire_enum! {
-    /// What an agent runs on: Codex or Claude Code, each started through its official ACP adapter.
+    /// What an agent runs on: Codex or Claude Code, each started through its official ACP adapter,
+    /// or Pi, started through `pi-acp` and Janus's launcher (docs/decisions/20261202-pi_runtime.md).
     pub enum Runtime {
         Codex = "codex",
         Claude = "claude",
+        Pi = "pi",
     }
 }
 
@@ -20,7 +22,8 @@ wire_enum! {
     /// they go in the system layer wherever the agent offers one (`session.prompt`, `data.via`).
     // @project-doc docs/interfaces/20261031-acp_integration.md#standing_instructions
     pub enum InstructionChannel {
-        /// Claude Code: `session/new` / `session/load` `_meta.systemPrompt.append`.
+        /// Claude Code: `session/new` / `session/load` `_meta.systemPrompt.append`. Pi: its
+        /// `--append-system-prompt`, which Janus's launcher adds (`Runtime::launch_opening`).
         System = "system",
         /// Codex: `developer_instructions` in the adapter's `CODEX_CONFIG`.
         Developer = "developer",
@@ -35,12 +38,22 @@ impl Runtime {
 
     /// The permission mode a session starts in when its role leaves the mode open: Codex's Full
     /// access and Claude Code's Bypass permissions, so goals run without stopping for approvals.
+    /// Pi has no permission modes: it never asks.
     // @project-doc docs/domains/20261031-agents_and_roles.md#permission_modes
     pub fn default_mode(self) -> &'static str {
         match self {
             Runtime::Codex => "agent-full-access",
             Runtime::Claude => "bypassPermissions",
+            Runtime::Pi => "",
         }
+    }
+
+    /// Whether a member on this runtime can lead a goal: the lead drives a goal with the agent's
+    /// own `/goal`, which only Codex and Claude Code run. Any other runtime only collaborates and
+    /// chats.
+    // @project-doc docs/domains/20261031-agents_and_roles.md#lead_capable
+    pub fn can_lead(self) -> bool {
+        matches!(self, Runtime::Codex | Runtime::Claude)
     }
 
     /// The settings a session's agent starts with for permission mode `mode`, on top of the mode
@@ -76,6 +89,7 @@ impl Runtime {
         match self {
             Runtime::Codex => "CODEX_HOME",
             Runtime::Claude => "CLAUDE_CONFIG_DIR",
+            Runtime::Pi => "PI_CODING_AGENT_DIR",
         }
     }
 
@@ -85,14 +99,17 @@ impl Runtime {
         match self {
             Runtime::Codex => "~/.codex",
             Runtime::Claude => "~/.claude",
+            Runtime::Pi => "~/.pi/agent",
         }
     }
 
     /// The variable that runs a CLI chosen on the agent instead of the one its adapter bundles.
-    pub fn bin_var(self) -> &'static str {
+    /// Pi always runs the version installed with its adapter, the one Janus tested.
+    pub fn bin_var(self) -> Option<&'static str> {
         match self {
-            Runtime::Codex => "CODEX_PATH",
-            Runtime::Claude => "CLAUDE_CODE_EXECUTABLE",
+            Runtime::Codex => Some("CODEX_PATH"),
+            Runtime::Claude => Some("CLAUDE_CODE_EXECUTABLE"),
+            Runtime::Pi => None,
         }
     }
 
@@ -100,7 +117,7 @@ impl Runtime {
     // @project-doc docs/interfaces/20261031-acp_integration.md#request_timeout
     pub fn default_env(self) -> Vec<(&'static str, &'static str)> {
         match self {
-            Runtime::Codex => vec![],
+            Runtime::Codex | Runtime::Pi => vec![],
             // Claude Code waits 10 minutes for a model response by default. A gateway that took
             // the request and never answers would hold the session that long before a retry.
             Runtime::Claude => vec![("API_TIMEOUT_MS", "120000")],
@@ -140,6 +157,8 @@ impl Runtime {
                     env.push(("CLAUDE_CODE_OAUTH_TOKEN", secret("token")));
                 }
             }
+            // Pi's keys are environment lines (`env_holds_secrets`) or its own auth.json.
+            Runtime::Pi => {}
         }
         env
     }
@@ -148,22 +167,23 @@ impl Runtime {
     /// API is set as environment lines), so the ones that are not plainly settings are kept with
     /// the secrets instead of in the stored connection.
     pub fn env_holds_secrets(self) -> bool {
-        self == Runtime::Claude
+        matches!(self, Runtime::Claude | Runtime::Pi)
     }
 
     /// How Janus's instructions reach this runtime's system layer.
     pub fn instruction_channel(self) -> InstructionChannel {
         match self {
-            Runtime::Claude => InstructionChannel::System,
+            Runtime::Claude | Runtime::Pi => InstructionChannel::System,
             Runtime::Codex => InstructionChannel::Developer,
         }
     }
 
     /// Where the runtime reads a bundle's skills, relative to the bundle: Claude Code loads the
-    /// bundle as a local plugin, Codex reads `.agents/skills` under each additional root.
+    /// bundle as a local plugin, Codex reads `.agents/skills` under each additional root, Pi takes
+    /// the folder with `--skill`.
     pub fn skills_dir(self) -> &'static str {
         match self {
-            Runtime::Claude => "skills",
+            Runtime::Claude | Runtime::Pi => "skills",
             Runtime::Codex => ".agents/skills",
         }
     }
@@ -180,6 +200,7 @@ impl Runtime {
                 json!({ "claudeCode": { "options": { "plugins": [{ "type": "local", "path": path }] } } })
             }
             Runtime::Codex => json!({ "additionalRoots": [path] }),
+            Runtime::Pi => json!({ "pi": { "skills": [format!("{path}/{}", self.skills_dir())] } }),
         }
     }
 
@@ -187,6 +208,12 @@ impl Runtime {
     /// that Janus's own board tools need no approval, and takes `system` (Janus's instructions for
     /// the session, when its channel is the system prompt) appended to its own system prompt.
     pub fn open_meta(self, meta: &mut Value, system: Option<&str>) {
+        if self == Runtime::Pi {
+            if let Some(text) = system {
+                meta["pi"]["system"] = json!(text);
+            }
+            return;
+        }
         if self != Runtime::Claude {
             return;
         }
@@ -205,5 +232,41 @@ impl Runtime {
     /// (Claude Code), so Janus records the trust in the agent's isolated config first.
     pub fn trusts_workspaces(self) -> bool {
         self == Runtime::Claude
+    }
+
+    /// Whether a session's opening (its MCP servers, skills and system layer) goes to the agent
+    /// when its process starts rather than in `session/new`: `pi-acp` takes no MCP server and no
+    /// `_meta`, so Janus's launcher hands them to Pi itself (`launch_opening`).
+    // @project-doc docs/interfaces/20261031-acp_integration.md#pi_launch
+    pub fn opens_at_launch(self) -> bool {
+        self == Runtime::Pi
+    }
+
+    /// Whether the system layer goes into the agent's process when it starts (Codex's developer
+    /// instructions, Pi's launcher), so a session reopened with other instructions needs a new
+    /// process.
+    pub fn system_at_launch(self) -> bool {
+        self.instruction_channel() == InstructionChannel::Developer || self.opens_at_launch()
+    }
+
+    /// Whether a session of this runtime reaches HTTP MCP servers, the board's and the library
+    /// router's: what the agent declared in `initialize` (`caps`), or for Pi what Janus's
+    /// extension registers with Pi's own MCP support whatever `pi-acp` declares.
+    pub fn takes_http_mcp(self, caps: &Value) -> bool {
+        self == Runtime::Pi || caps["mcpCapabilities"]["http"] == true
+    }
+
+    /// The variable Janus's launcher reads a session's opening from (`launch_opening`).
+    pub const PI_LAUNCH_VAR: &'static str = "JANUS_PI_LAUNCH";
+
+    /// A session's opening for an agent that takes it at launch (`opens_at_launch`), as Janus's
+    /// launcher reads it: the system layer, the skill folders and the MCP servers in ACP's shape.
+    pub fn launch_opening(self, meta: &Value, mcp_servers: &[Value]) -> Option<(&'static str, String)> {
+        if !self.opens_at_launch() {
+            return None;
+        }
+        let pi = &meta["pi"];
+        let launch = json!({ "system": pi["system"], "skills": pi["skills"], "mcpServers": mcp_servers });
+        Some((Self::PI_LAUNCH_VAR, launch.to_string()))
     }
 }

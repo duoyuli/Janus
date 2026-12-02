@@ -67,6 +67,11 @@ A session's task and criteria are kept in FAKE_DIR (`session-<id>.json`), so a s
 continues its task. Session setup (session/new `mcpServers`, set_config_option) and the image blocks of each
 prompt are appended to calls.log; it declares HTTP MCP support and image input. Counters live in FAKE_DIR so the
 script carries across the separate processes of separate attempts.
+
+Started with JANUS_PI_LAUNCH in its environment it behaves as pi-acp does in front of Pi: it declares no HTTP MCP,
+takes nothing from session/new's `mcpServers` and `_meta`, and has its servers, system layer and skill folders from
+what Janus's launcher would hand Pi (`as_pi`); a new session's response names a startup banner
+(`_meta.piAcp.startupInfo`), which it then sends as its first text (logged "pi launch <servers>").
 """
 
 import fcntl
@@ -78,6 +83,9 @@ import sys
 
 # @project-doc docs/operations/20261031-testing.md#fake_agent
 DIR = os.environ["FAKE_DIR"]
+# What Janus's launcher would have handed Pi: the session's opening (docs/interfaces/20261031-acp_integration.md#pi_launch).
+PI = json.loads(os.environ["JANUS_PI_LAUNCH"]) if os.environ.get("JANUS_PI_LAUNCH") else None
+PI_BANNER = "pi v0.0.0-fake\n---\n\n## Context\n- AGENTS.md\n"
 
 
 def content():
@@ -811,6 +819,18 @@ def bundles(params):
     return [p["path"] for p in plugins if p.get("path")] + list(meta.get("additionalRoots") or [])
 
 
+def as_pi(params):
+    """The session as Pi has it: pi-acp drops `mcpServers` and `_meta`, and Janus's launcher gave Pi the
+    servers, the system layer (as Claude Code's append, for `system_layer`) and the skill folders (their bundle
+    roots, for `bundles`)."""
+    if PI is None:
+        return params
+    roots = [os.path.dirname(s.rstrip("/")) for s in PI.get("skills") or []]
+    log("pi launch " + json.dumps(sorted(x["name"] for x in PI.get("mcpServers") or [])))
+    return dict(params, mcpServers=PI.get("mcpServers") or [],
+                _meta={"systemPrompt": {"append": PI.get("system") or ""}, "additionalRoots": roots})
+
+
 def log_layer(method, sid, params):
     """The system layer a session was opened or loaded with, on one line ("layer <new|load> <sid> <json>")."""
     log(f"layer {method} {sid} {json.dumps(system_layer(params))}")
@@ -839,13 +859,14 @@ for line in sys.stdin:
             if os.path.exists(os.path.join(DIR, "mute")):
                 import time
                 time.sleep(3600)
-            caps = {"mcpCapabilities": {"http": True}, "promptCapabilities": {"image": True}}
+            caps = {"mcpCapabilities": {"http": PI is None}, "promptCapabilities": {"image": True}}
             if not os.path.exists(os.path.join(DIR, "no-load")):
                 caps["loadSession"] = True
             res = {"protocolVersion": 1, "agentInfo": {"name": "fake"}, "agentCapabilities": caps}
             if os.path.exists(os.path.join(DIR, "steer")):
                 res["_meta"] = {"steering": {"supported": True}}
         elif method == "session/new":
+            msg["params"] = as_pi(msg["params"])
             chat = log_brief(msg["params"])
             log("mcp " + json.dumps(msg["params"].get("mcpServers", []), sort_keys=True))
             res = {"sessionId": "s-" + str(os.getpid()), "configOptions": config_options()}
@@ -859,6 +880,7 @@ for line in sys.stdin:
             if os.path.exists(os.path.join(DIR, "fail-load")):
                 raise RuntimeError("session load failed")
             sid = msg["params"]["sessionId"]
+            msg["params"] = as_pi(msg["params"])
             log(f"load {sid}")
             SYSTEM[sid] = system_layer(msg["params"])
             BUNDLE[sid] = bundles(msg["params"])
@@ -890,6 +912,10 @@ for line in sys.stdin:
             res = prompt(msg)
         else:
             res = {}
+        if PI is not None and method == "session/new":
+            res["_meta"] = {"piAcp": {"startupInfo": PI_BANNER}}
         send({"jsonrpc": "2.0", "id": mid, "result": res})
+        if PI is not None and method == "session/new":
+            say(res["sessionId"], PI_BANNER)
     except Exception as err:  # noqa: BLE001 - scripted failures are reported as JSON-RPC errors
         send({"jsonrpc": "2.0", "id": mid, "error": {"code": -32000, "message": str(err)}})

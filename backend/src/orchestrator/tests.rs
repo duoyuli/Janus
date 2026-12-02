@@ -27,14 +27,13 @@ async fn sessions_open_with_the_members_resources() {
     let run = test_run(1);
     let mut m = member_with(Runtime::Claude, "", "");
     m.resources = vec![skill, server];
-    let caps = json!({ "mcpCapabilities": { "http": true } });
     let board = json!({ "type": "http", "name": "janus", "url": "http://board" });
-    let o = app.opening(&run, &SessionKey::Lead, &m, &caps, vec![board.clone()], Some("规则"));
+    let o = app.opening(&run, &SessionKey::Lead, &m, true, vec![board.clone()], Some("规则"));
     let bundle = app.dirs(&run).bundle(&m.id);
     assert_eq!(o.meta["claudeCode"]["options"]["plugins"], json!([{ "type": "local", "path": bundle }]));
     assert_eq!(o.meta["claudeCode"]["options"]["settings"]["permissions"]["allow"], json!(["mcp__janus"]));
     assert_eq!(o.meta["systemPrompt"]["append"], "规则");
-    assert_eq!(o.mcp_servers, vec![app.tools_server(&run, &SessionKey::Lead), board]);
+    assert_eq!(o.mcp_servers, vec![app.tools_server(&run, &SessionKey::Lead), board.clone()]);
     let load = o.load_params("s1", Path::new("/w"));
     assert_eq!(
         (load["sessionId"].as_str(), &load["_meta"], &load["mcpServers"]),
@@ -44,8 +43,31 @@ async fn sessions_open_with_the_members_resources() {
     assert!(!opened.contains("Bearer t"), "values reach neither the session nor the record");
 
     m.runtime = Runtime::Codex;
-    let o = app.opening(&run, &SessionKey::Lead, &m, &caps, vec![], Some("规则"));
+    let o = app.opening(&run, &SessionKey::Lead, &m, true, vec![], Some("规则"));
     assert_eq!(o.meta, json!({ "additionalRoots": [bundle] }), "Codex has its system layer in its environment");
+
+    // Pi takes all of it when its process starts: Janus's launcher reads it from the environment.
+    m.runtime = Runtime::Pi;
+    let o = app.opening(&run, &SessionKey::Lead, &m, true, vec![board.clone()], Some("规则"));
+    let spec = crate::acp::RuntimeSpec {
+        id: "pi".into(),
+        kind: Runtime::Pi,
+        name: "Pi".into(),
+        program: "node".into(),
+        args: vec![],
+        env: vec![("JANUS_PI_LAUNCH".into(), "stale".into())],
+        pin: None,
+    };
+    let spec = o.at_launch(Runtime::Pi, spec);
+    let launch: Vec<&String> = spec.env.iter().filter(|(k, _)| k == "JANUS_PI_LAUNCH").map(|(_, v)| v).collect();
+    assert_eq!(launch.len(), 1, "one opening, the session's own");
+    let launch: Value = serde_json::from_str(launch[0]).unwrap();
+    assert_eq!(launch["system"], "规则");
+    assert_eq!(launch["skills"], json!([format!("{}/skills", bundle.display())]));
+    assert_eq!(launch["mcpServers"], json!([app.tools_server(&run, &SessionKey::Lead), board]));
+    assert!(!launch.to_string().contains("Bearer t"), "values stay behind the router");
+    let codex = o.at_launch(Runtime::Codex, crate::acp::RuntimeSpec { env: vec![], ..spec });
+    assert!(codex.env.is_empty(), "other agents take their opening in session/new");
     let _ = std::fs::remove_dir_all(&dir);
 }
 
@@ -120,6 +142,8 @@ fn a_delivery_reads_as_its_conclusion_report_and_merge() {
 fn standing_instructions_go_in_the_system_layer() {
     assert_eq!(Runtime::Claude.instruction_channel(), InstructionChannel::System);
     assert_eq!(Runtime::Codex.instruction_channel(), InstructionChannel::Developer);
+    assert_eq!(Runtime::Pi.instruction_channel(), InstructionChannel::System);
+    assert!(Runtime::Pi.system_at_launch() && Runtime::Codex.system_at_launch() && !Runtime::Claude.system_at_launch());
     let m = member_with(Runtime::Codex, "用中文回答", "只报有依据的问题");
     assert_eq!(
         standing_instructions(&m, Lang::En),

@@ -55,7 +55,7 @@ flowchart LR
     inbox -->|"验收，或让它再改"| lead
 ```
 
-1. **你提出目标**。目标提在工作区里：一个本机目录，加上一支数字员工团队，其中一名是负责人 Agent。每名数字员工绑定 Codex 或 Claude Code，同一支团队里可以两种都有。
+1. **你提出目标**。目标提在工作区里：一个本机目录，加上一支数字员工团队，其中一名是负责人 Agent。每名数字员工绑定 Codex、Claude Code 或 Pi，同一支团队里可以混用。
 2. **负责人 Agent 推进目标**。它用 `/goal` 推进：目标小，在自己的会话里直接做完；目标大，就提交子任务，写明由谁做、依赖和验收标准，Janus 先校验再执行。
 3. **协作者 Agent 做子任务**，每个子任务一个会话。进展、阻塞和提问写在共享看板上。协作者 Agent 之间不直接通讯，一切都经过负责人 Agent。派出子任务后，负责人 Agent 只做调度：打回返工、改派，或者检查结果，不再自己接手。
 4. **负责人 Agent 交付**。你验收结果，或者让负责人 Agent 再改，改完再交付一次。
@@ -108,7 +108,7 @@ flowchart LR
 
 - **不动你的环境。** Janus 从不改你自己的 Agent 配置。在 Git 仓库上，每个任务在自己的 worktree 里进行，从你的 `HEAD` 开始；每次交付时把你原来所在的分支快进到结果。Janus 不会在你的目录里留下做了一半的合并，也不会丢掉你没提交的改动：能和结果合在一起的照样留着，合不下去时交给负责人在对话里问你。Agent 看到的是你用户目录的镜像，`gh`、SSH 和其他工具照常能用；你挡住的路径（默认是其他 Agent 的配置和高危凭据）它们看不到。
 - **默认可回放。** 每一次会话、编排、审批、产物和交付都是事件，任务可以检查和从中断处继续，不用靠记忆重建。审计日志可以把任务回放到任意一条事件。
-- **原生权限。** 每个 Agent 保留自己的权限模式，Janus 不再叠加一套开关。没有指定模式的数字员工，Codex 以 Full access、Claude Code 以 Bypass permissions 启动，目标执行中不会停下来等审批。
+- **原生权限。** 每个 Agent 保留自己的权限模式，Janus 不再叠加一套开关。没有指定模式的数字员工，Codex 以 Full access、Claude Code 以 Bypass permissions 启动，目标执行中不会停下来等审批；Pi 没有权限模式，从不等审批。
 - **越用越懂项目的团队。** 工作区有共享资料，每个任务都从它开始；还有团队记忆：Agent 在一个任务中记下、之后的任务会读到的笔记，每条记着是谁在哪个任务里写的。
 - **Skill 和 MCP 只保存一份。** 资源库里的 Skill 和 MCP 服务器给所有数字员工，每个会话只经一个 Skill 和一个 MCP 服务器拿到它们，不写任何 Agent 的配置文件。
 
@@ -120,9 +120,9 @@ Janus 由 Agent 开发：仓库的改动由编码 Agent 按 [AGENTS.md](AGENTS.m
 
 | 概念 | 说明 |
 | --- | --- |
-| Agent | 一个可启动的编码 Agent，当前版本是 Codex 或 Claude Code，各有独立的配置目录和凭据。 |
+| Agent | 一个可启动的编码 Agent，当前版本是 Codex、Claude Code 或 Pi，各有独立的配置目录和凭据。 |
 | 数字员工 | 绑定一个 Agent，指定名字、头像、职责、指令、模型、推理强度和权限模式。指令放在 Agent 的系统层。数字员工按分组管理，可以整组换 Agent、导出成 Markdown 文件，也可以请默认的「招聘顾问」在对话里为你设计一组。 |
-| 负责人 Agent | 带队的 Agent，由一名开启「可以担任负责人」的数字员工担任，绑定 Codex 或 Claude Code。它用 `/goal` 推进目标，决定自己做还是派给协作者 Agent，检查结果后交付。值班也由它执行。 |
+| 负责人 Agent | 带队的 Agent，由一名开启「可以担任负责人」的数字员工担任，绑定 Codex 或 Claude Code（Pi 没有 `/goal`，只做协作者和对话）。它用 `/goal` 推进目标，决定自己做还是派给协作者 Agent，检查结果后交付。值班也由它执行。 |
 | 协作者 Agent | 团队里负责人 Agent 以外的数字员工，接负责人 Agent 派出的子任务。 |
 | 资源库 | Skill 和 MCP 服务器只保存一份，给所有数字员工。每个会话只拿到一个 Skill `janus-skills`（一份目录，Agent 需要时在里面查找）和一个 MCP 服务器 `janus-tools`（背后的服务器在第一次用到时由 Janus 启动或连接），不写任何 Agent 的配置文件。Skill 可以从 GitHub 仓库导入、从本机文件夹复制或在应用中写；MCP 服务器填写表单、粘贴 JSON，或从「推荐」一键添加。 |
 | 工作区 | 一个本机目录，加上一支数字员工团队（其中一名是负责人 Agent）和共享资料。共享资料是工作区的长期背景，这个工作区里的每个任务和值班都从它开始。 |
@@ -141,7 +141,7 @@ Janus 是单机、单用户的工具。任务修改你选择的目录（或者�
 
 ### 用 macOS 应用（推荐）
 
-需要 Apple 芯片（M 系列）的 Mac、macOS 15 以上：Janus 只支持最近三个 macOS 大版本（15、26、27）。安装包自带 Janus 服务和 Node.js，不需要 Rust 和 Node；Codex 和 Claude Code 的适配器自带对应的 CLI。
+需要 Apple 芯片（M 系列）的 Mac、macOS 15 以上：Janus 只支持最近三个 macOS 大版本（15、26、27）。安装包自带 Janus 服务和 Node.js，不需要 Rust 和 Node；Codex、Claude Code 和 Pi 的适配器自带对应的 CLI。
 
 1. 在 [GitHub Releases](https://github.com/duoyuli/Janus/releases) 下载 `Janus-<版本>.dmg`，把 Janus 拖进「应用程序」。
 2. 第一次打开时，macOS 会提示无法验证开发者（安装包没有用 Apple 证书签名）：到「系统设置 › 隐私与安全性」点「仍要打开」。
@@ -159,7 +159,7 @@ Janus 是单机、单用户的工具。任务修改你选择的目录（或者�
 
 - Rust 工具链和 Cargo（edition 2024）、Swift 6（Xcode 或命令行工具），以及 [just](https://github.com/casey/just)。
 - Node.js 22.19 或更高，以及随它安装的 npm。
-- 内置适配器自带 Codex 和 Claude Code 的 CLI。
+- 内置适配器自带 Codex、Claude Code 和 Pi 的 CLI。Pi 的版本由 Janus 锁定，随 Janus 升级。
 - 第一次使用某个 Agent 时需要网络，用来下载它的 ACP 适配器。
 
 #### 安装并启动

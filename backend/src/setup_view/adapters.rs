@@ -98,13 +98,20 @@ pub fn line(a: &Value, now: f64, lang: Lang) -> Value {
         };
         menu.push(json!({ "action": "install", "label": label }));
     }
-    for v in others(a) {
+    // A fixed adapter (Pi) runs the versions this Janus tested: there is nothing to switch to.
+    let fixed = a["fixed"] == true;
+    for v in others(a).into_iter().filter(|_| !fixed) {
         menu.push(json!({ "action": "use", "version": v, "label": tr!(lang, "切回 {v}", "Switch to {v}") }));
     }
     let hover = if !has_current(a) {
         lang.pick(
             "第一次检查 Agent 时会自动装。装不上时可以在这里再来一次。",
             "It installs the first time you check the Agent. If that doesn't work, try again here.",
+        )
+    } else if fixed {
+        lang.pick(
+            "Janus 用它启动 Agent。版本由 Janus 锁定，随 Janus 升级；正在跑的会话不受影响。",
+            "Janus uses it to start Agents. Janus fixes its version and updates it with Janus; sessions already running keep their version.",
         )
     } else if a["pinned"] == true {
         lang.pick(
@@ -193,6 +200,17 @@ mod tests {
             (Some(true), Some("Installation Didn't Finish"))
         );
         assert_eq!(missing["detail"], "网络不通");
+    }
+
+    /// Pi's adapter runs the versions Janus fixed: no older one to switch back to, and the hover
+    /// says why.
+    #[test]
+    fn a_fixed_adapter_offers_no_versions() {
+        let mut a = adapter(json!({ "state": "ok" }));
+        a["fixed"] = json!(true);
+        let l = line(&a, 0.0, Zh);
+        assert_eq!(l["menu"], json!([]));
+        assert!(l["hover"].as_str().unwrap().contains("版本由 Janus 锁定"), "{}", l["hover"]);
     }
 
     #[test]

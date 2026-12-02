@@ -87,17 +87,16 @@ pub struct Launch {
     pub delivered: Vec<Delivery>,
 }
 
-/// The resources of a session of `runtime`, given the capabilities its agent declared in
-/// `initialize`. `router` is the run's MCP router entry for this session: every MCP server of the
-/// member goes through it, so the session gets that one entry whatever the library holds. An agent
-/// that takes no HTTP MCP gets no router and so no server.
-pub fn launch(runtime: Runtime, items: &[Item], caps: &Value, bundle: &Path, router: Value) -> Launch {
+/// The resources of a session of `runtime`; `http` says whether it reaches HTTP MCP servers
+/// (`Runtime::takes_http_mcp`). `router` is the run's MCP router entry for this session: every MCP
+/// server of the member goes through it, so the session gets that one entry whatever the library
+/// holds. An agent that takes no HTTP MCP gets no router and so no server.
+pub fn launch(runtime: Runtime, items: &[Item], http: bool, bundle: &Path, router: Value) -> Launch {
     let mut out = Launch { mcp_servers: vec![], meta: json!({}), delivered: vec![] };
     if skills(items).next().is_some() {
         let path = bundle.to_string_lossy();
         out.meta = runtime.bundle_meta(&path);
     }
-    let http = caps["mcpCapabilities"]["http"] == true;
     let mut router_used = false;
     for item in items {
         let via = match &item.body {
@@ -160,32 +159,33 @@ mod tests {
     /// grow with the library. Values never reach the session or the record.
     #[test]
     fn every_server_goes_through_the_router() {
-        let caps = json!({ "mcpCapabilities": { "http": true, "sse": false } });
-        for runtime in [Runtime::Claude, Runtime::Codex] {
-            let l = launch(runtime, &items(), &caps, Path::new("/b"), router());
+        for runtime in [Runtime::Claude, Runtime::Codex, Runtime::Pi] {
+            let l = launch(runtime, &items(), true, Path::new("/b"), router());
             assert_eq!(l.mcp_servers, vec![router()], "{runtime:?}");
             assert!(l.delivered[1..].iter().all(|d| d.via == Via::McpRouter), "{:?}", l.delivered);
         }
-        let skills_only = launch(Runtime::Claude, &items()[..1], &caps, Path::new("/b"), router());
+        let skills_only = launch(Runtime::Claude, &items()[..1], true, Path::new("/b"), router());
         assert!(skills_only.mcp_servers.is_empty(), "no server, no router");
-        let no_http = launch(Runtime::Claude, &items(), &json!({}), Path::new("/b"), router());
+        let no_http = launch(Runtime::Claude, &items(), false, Path::new("/b"), router());
         assert!(no_http.mcp_servers.is_empty());
         assert!(matches!(no_http.delivered[2].via, Via::Skipped(_)));
     }
 
-    /// The bundle reaches Claude Code as a local plugin and Codex as an additional root.
+    /// The bundle reaches Claude Code as a local plugin, Codex as an additional root and Pi as a
+    /// skill folder its launcher passes with `--skill`.
     #[test]
     fn the_bundle_follows_the_runtime() {
-        let caps = json!({ "mcpCapabilities": { "http": true } });
-        let claude = launch(Runtime::Claude, &items(), &caps, Path::new("/runs/r1/members/lead/bundle"), router());
+        let claude = launch(Runtime::Claude, &items(), true, Path::new("/runs/r1/members/lead/bundle"), router());
         assert_eq!(
             claude.meta,
             json!({ "claudeCode": { "options": { "plugins": [{ "type": "local", "path": "/runs/r1/members/lead/bundle" }] } } })
         );
         assert_eq!(claude.delivered[0].via, Via::SkillRouter);
-        let codex = launch(Runtime::Codex, &items(), &caps, Path::new("/b"), router());
+        let codex = launch(Runtime::Codex, &items(), true, Path::new("/b"), router());
         assert_eq!(codex.meta, json!({ "additionalRoots": ["/b"] }));
-        let none = launch(Runtime::Codex, &items()[1..], &caps, Path::new("/b"), router());
+        let pi = launch(Runtime::Pi, &items(), true, Path::new("/b"), router());
+        assert_eq!(pi.meta, json!({ "pi": { "skills": ["/b/skills"] } }));
+        let none = launch(Runtime::Codex, &items()[1..], true, Path::new("/b"), router());
         assert_eq!(none.meta, json!({}), "no skill, no bundle");
     }
 
@@ -215,6 +215,9 @@ mod tests {
         let md = std::fs::read_to_string(claude.join("skills/janus-skills/.skills/pdf/SKILL.md")).unwrap();
         assert!(md.starts_with("---\nname: pdf\n"), "the library's name: {md}");
         assert!(!claude.join("skills/pdf").exists() && !claude.join("skills/docx").exists());
+        let pi = root.join("pi");
+        bundle(&store, Runtime::Pi, &list[..1], &HashMap::new(), &pi, Lang::Zh).unwrap();
+        assert!(pi.join("skills/janus-skills/.skills/pdf/SKILL.md").is_file() && !pi.join(".claude-plugin").exists());
         let codex = root.join("codex");
         bundle(&store, Runtime::Codex, &list[..1], &HashMap::new(), &codex, Lang::Zh).unwrap();
         let copy = codex.join(".agents/skills/janus-skills/.skills/pdf/SKILL.md");
