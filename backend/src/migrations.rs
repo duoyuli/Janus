@@ -319,6 +319,15 @@ pub const MIGRATIONS: &[Migration] = &[
              SELECT 'l' || id, 'brief', json_object('brief', id), at, NULL FROM assistant_messages WHERE kind = 'brief';",
         )],
     },
+    Migration {
+        version: 40,
+        name: "助理可以每隔几小时整理一次新内容：设置加 organizeEvery，已有的为 0（只在写简报时整理）",
+        steps: &[Step::Add {
+            at: Target::Config(ConfigKind::Assistant),
+            field: "organizeEvery",
+            default: || serde_json::json!(0),
+        }],
+    },
 ];
 
 /// The data version this build reads and writes.

@@ -58,6 +58,15 @@ pub fn brief(l: Lang, since: &str) -> String {
     )
 }
 
+/// The prompt of an organizing wake: what came in, kept in memory and todos; nothing to write.
+pub fn organize(l: Lang, since: &str) -> String {
+    tr!(
+        l,
+        "整理一下新内容。用 search_items 看 {since} 以来的新条目，需要时读全文；更新你对用户的记忆，记下新的待办；如果有允许整理的文件夹明显需要整理，提一个方案。不用写简报，做完回一句话说做了什么。",
+        "Look over what came in. Look at the new items since {since} with search_items and read what you need in full; update what you keep about the person and note new todos; if a folder you may organize clearly needs it, propose changes. No brief: when done, say in one sentence what you did."
+    )
+}
+
 /// The prompt of a test of the model settings.
 pub fn test(l: Lang) -> String {
     tr!(l, "只回答「好的」两个字。", "Answer with just the word OK.")

@@ -237,13 +237,14 @@ impl App {
                 "First use: getting the assistant ready (about 100 MB)…"
             )),
             (_, Some(Job::Brief)) => Some(tr!(l, "正在写今天的简报…", "Writing today's brief…")),
+            (_, Some(Job::Organize)) => Some(tr!(l, "正在整理新内容…", "Looking over what came in…")),
             (_, Some(Job::Reply)) => Some(tr!(l, "正在想…", "Thinking…")),
             (_, Some(Job::Test)) => Some(tr!(l, "正在试连模型…", "Trying the model…")),
             _ => None,
         };
         let failure = match &install {
             Install::Failed(e) => Some(e.clone()),
-            _ => self.assistant.failure.lock().unwrap().clone(),
+            _ => self.assistant.failure.lock().unwrap().as_ref().map(|(_, e)| e.clone()),
         };
 
         let names: std::collections::HashMap<&str, &str> =
@@ -360,6 +361,20 @@ impl App {
                 "briefLine": match s.brief_at.as_str() {
                     "" => tr!(l, "每日简报已关闭", "Daily brief off"),
                     at => tr!(l, "每天 {at}", "Daily at {at}"),
+                },
+                "organizeEvery": s.organize_every,
+                // The choices of how often it looks over what came in, worded.
+                "organizeChoices": super::Settings::ORGANIZE_CHOICES.iter().map(|&h| json!({ "hours": h, "label": organize_label(h, l) })).collect::<Vec<_>>(),
+                // The button on the assistant's page that opens when it works: the brief, and the
+                // organizing when on.
+                "scheduleLine": match (s.brief_at.as_str(), s.organize_every) {
+                    ("", 0) => tr!(l, "每日简报已关闭", "Daily brief off"),
+                    ("", h) => organize_label(h, l),
+                    (at, 0) => tr!(l, "每天 {at} 写简报", "Brief daily at {at}"),
+                    (at, h) => {
+                        let o = organize_label(h, l);
+                        tr!(l, "每天 {at} 写简报 · {o}", "Brief daily at {at} · {o}")
+                    }
                 },
             },
             "working": working,
@@ -505,5 +520,14 @@ impl App {
             }
         }
         Ok(json!(days.into_iter().map(|(day, rows)| json!({ "day": day, "rows": rows })).collect::<Vec<_>>()))
+    }
+}
+
+/// How often it looks over what came in, as the choices and the button say it.
+fn organize_label(hours: u32, l: Lang) -> String {
+    match hours {
+        0 => tr!(l, "只在写简报时整理", "Only with the brief"),
+        1 => tr!(l, "每小时整理一次", "Organizes hourly"),
+        h => tr!(l, "每 {h} 小时整理一次", "Organizes every {h} hours"),
     }
 }

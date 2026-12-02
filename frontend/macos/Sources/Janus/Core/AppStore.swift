@@ -71,8 +71,8 @@ final class AppStore {
     var assistantSettingsTab: AssistantSettingsTab = .sources
     /// The brief the assistant's page shows; none for the latest.
     var assistantBrief: String?
-    /// The daily brief's settings panel is open on the briefs page.
-    var assistantBriefSettings = false
+    /// The panel of when it works (the daily brief, the organizing interval) is open.
+    var assistantScheduleOpen = false
     /// The proposal opened for approval, over the home page.
     var assistantProposal: String?
     /// What the person is writing to the assistant, kept while they look at other pages.

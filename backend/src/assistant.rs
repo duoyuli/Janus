@@ -86,6 +86,9 @@ pub struct Settings {
     pub consented_at: Option<i64>,
     /// The local time of the daily brief, `HH:MM`; empty for none.
     pub brief_at: String,
+    /// Every how many hours it looks at what came in and keeps its memory and todos up to date,
+    /// besides the brief; 0 for never (one of `Settings::ORGANIZE_CHOICES`).
+    pub organize_every: u32,
 }
 
 /// Before anything is saved: a brief every morning at 08:30, changed or turned off on the briefs
@@ -99,6 +102,7 @@ impl Default for Settings {
             model: String::new(),
             consented_at: None,
             brief_at: "08:30".into(),
+            organize_every: 0,
         }
     }
 }
@@ -106,6 +110,9 @@ impl Default for Settings {
 impl Settings {
     /// The longest name the person may give the assistant, in characters.
     const NAME_MAX: usize = 20;
+    /// The hours the person can choose between organizing wakes; 0 is never. Each wake costs a
+    /// model call, so it is off until the person turns it on.
+    pub const ORGANIZE_CHOICES: [u32; 6] = [0, 1, 2, 4, 8, 12];
 
     /// The assistant's name, as the sidebar, its pages and its prompt say it: the person's, or
     /// Janus.
@@ -167,8 +174,12 @@ pub struct AssistantState {
     pub(crate) wake: Mutex<Option<String>>,
     /// How installing the sidecar went (`sidecar`).
     pub(crate) install: Mutex<sidecar::Install>,
-    /// The last thing that went wrong with the agent, until the next job goes well.
-    pub(crate) failure: Mutex<Option<String>>,
+    /// The last thing that went wrong with the agent and in which job, until the next job goes
+    /// well.
+    pub(crate) failure: Mutex<Option<(work::Job, String)>>,
+    /// When it last looked over what came in (a brief or an organizing wake); none since the
+    /// service started, when the first wake waits a whole interval.
+    pub(crate) organized: Mutex<Option<i64>>,
     /// How each source's last collection went, by source id.
     pub(crate) collected: Mutex<HashMap<String, sources::Collected>>,
 }
@@ -191,8 +202,8 @@ impl App {
         Ok(v["key"].as_str().unwrap_or_default().to_string())
     }
 
-    /// Save the model settings: `api`, `baseUrl`, `model`, `briefAt`, and `key` when given (an
-    /// empty one removes it).
+    /// Save the settings: `name`, `api`, `baseUrl`, `model`, `briefAt`, `organizeEvery`, and `key`
+    /// when given (an empty one removes it).
     pub fn save_assistant_settings(&self, body: &Value) -> Result<Value> {
         let mut s = self.assistant_settings()?;
         if let Some(name) = body.get("name").and_then(Value::as_str) {
@@ -221,6 +232,15 @@ impl App {
                 bail!("简报时间要写成 HH:MM，例如 08:30");
             }
             s.brief_at = at.to_string();
+        }
+        if let Some(every) = body.get("organizeEvery") {
+            let every = every.as_u64().and_then(|n| u32::try_from(n).ok());
+            match every.filter(|n| Settings::ORGANIZE_CHOICES.contains(n)) {
+                Some(n) => s.organize_every = n,
+                None => bail!("整理间隔只能是 {:?} 小时之一（0 是不整理）", Settings::ORGANIZE_CHOICES),
+            }
+            // The first wake is a whole interval from now.
+            *self.assistant.organized.lock().unwrap() = Some(now_ms());
         }
         if let Some(key) = body.get("key").and_then(Value::as_str) {
             let file = self.cfg.layout.assistant_key();

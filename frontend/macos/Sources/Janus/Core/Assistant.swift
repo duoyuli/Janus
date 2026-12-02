@@ -78,10 +78,14 @@ extension AppStore {
         await saveAssistantSettings(["name": JSON(name)])
     }
 
-    /// When the daily brief is written: `HH:MM`, or empty for none. Whether the server took it.
+    /// When it works: the daily brief's time (`HH:MM`, or empty for none) and every how many hours
+    /// it looks over what came in (0 for never); either left out stays. Whether the server took it.
     @discardableResult
-    func setAssistantBriefTime(_ at: String) async -> Bool {
-        await saveAssistantSettings(["briefAt": JSON(at)])
+    func setAssistantSchedule(briefAt: String? = nil, organizeEvery: Int? = nil) async -> Bool {
+        var body: [String: JSON] = [:]
+        if let briefAt { body["briefAt"] = JSON(briefAt) }
+        if let organizeEvery { body["organizeEvery"] = JSON(organizeEvery) }
+        return await saveAssistantSettings(JSON.object(body))
     }
 
     /// Try the model; what came back is shown beside the button, not as a toast: the answer and

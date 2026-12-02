@@ -1,6 +1,7 @@
 //! When the assistant wakes and what the person does with what it did. A wake is one short session
-//! of the agent: the daily brief at the person's time, an answer to their message, or a test of
-//! the model settings; one at a time. Collecting runs every quarter hour and before a brief.
+//! of the agent: the daily brief at the person's time, looking over what came in every few hours
+//! when the person asks for it, an answer to their message, or a test of the model settings; one
+//! at a time. Collecting runs every quarter hour and before a brief or a look.
 //!
 //! The person's actions: approve some changes of a proposal (they are made and logged), set one
 //! aside, undo a logged action (a memory change restored, a todo taken back, folder changes moved
@@ -26,6 +27,8 @@ const HISTORY_MAX: usize = 40;
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Job {
     Brief,
+    /// Looking over what came in: memory and todos, no brief.
+    Organize,
     Reply,
     Test,
 }
@@ -73,7 +76,7 @@ impl App {
         .await;
         *self.assistant.doing.lock().unwrap() = None;
         *self.assistant.wake.lock().unwrap() = None;
-        *self.assistant.failure.lock().unwrap() = result.as_ref().err().map(|e| format!("{e:#}"));
+        *self.assistant.failure.lock().unwrap() = result.as_ref().err().map(|e| (job, format!("{e:#}")));
         self.assistant_changed();
         result
     }
@@ -81,6 +84,8 @@ impl App {
     /// Write the brief now: collect, then wake the agent with what came in since the last brief.
     pub async fn assistant_brief(self: &Arc<Self>) -> Result<Value> {
         self.collect_assistant().await?;
+        // A brief looks over what came in too: the next organizing wake is an interval from now.
+        *self.assistant.organized.lock().unwrap() = Some(now_ms());
         let l = self.language();
         let since = self.db.latest_brief()?.map(|b| b.at).unwrap_or_else(|| now_ms() - 24 * 3600 * 1000);
         let since = self.clock().format(since, "%Y-%m-%d %H:%M");
@@ -160,21 +165,47 @@ impl App {
         Ok(json!({ "reply": text, "took": tr!(l, "用时 {secs:.1} 秒", "took {secs:.1} s") }))
     }
 
-    /// Every minute: write the daily brief once its time has come and today has none yet.
+    /// Every minute: write the daily brief once its time has come and today has none yet; else
+    /// look over what came in once the person's interval has passed.
     pub async fn assistant_tick(self: &Arc<Self>) -> Result<()> {
         let s = self.assistant_settings()?;
-        let Some(at) = brief_minute(&s.brief_at) else { return Ok(()) };
         if !self.assistant_ready(&s) || self.assistant.doing.lock().unwrap().is_some() {
             return Ok(());
         }
-        let (midnight, minute) = self.clock().today();
-        // Written today, even if the person deleted it since.
-        let done_today = self.db.log_between(midnight, i64::MAX)?.iter().any(|e| e.kind == LogKind::Brief);
-        // A failed brief is not retried every minute: the next try is tomorrow, or by hand.
-        let failed = self.assistant.failure.lock().unwrap().is_some();
-        if minute >= at && !done_today && !failed {
-            self.assistant_brief().await?;
+        if let Some(at) = brief_minute(&s.brief_at) {
+            let (midnight, minute) = self.clock().today();
+            // Written today, even if the person deleted it since.
+            let done_today = self.db.log_between(midnight, i64::MAX)?.iter().any(|e| e.kind == LogKind::Brief);
+            // A failed brief is not retried every minute: the next try is tomorrow, or by hand.
+            let failed = matches!(*self.assistant.failure.lock().unwrap(), Some((Job::Brief, _)));
+            if minute >= at && !done_today && !failed {
+                self.assistant_brief().await?;
+                return Ok(());
+            }
         }
+        if s.organize_every > 0 {
+            let every = i64::from(s.organize_every) * 3600 * 1000;
+            let last = *self.assistant.organized.lock().unwrap().get_or_insert_with(now_ms);
+            if now_ms() - last >= every {
+                self.assistant_organize(last).await?;
+            }
+        }
+        Ok(())
+    }
+
+    /// Look over what came in since `since`: collect, and when anything is new, wake the agent to
+    /// keep its memory and todos up to date (and propose folder changes it may). No brief is
+    /// written; what it kept is logged as always. A failure is not retried before the next
+    /// interval.
+    pub async fn assistant_organize(self: &Arc<Self>, since: i64) -> Result<()> {
+        *self.assistant.organized.lock().unwrap() = Some(now_ms());
+        self.collect_assistant().await?;
+        if self.db.find_items(&[], Some(since), 1)?.is_empty() {
+            return Ok(());
+        }
+        let l = self.language();
+        let since = self.clock().format(since, "%Y-%m-%d %H:%M");
+        self.wake(Job::Organize, None, prompts::organize(l, &since), vec![]).await?;
         Ok(())
     }
 

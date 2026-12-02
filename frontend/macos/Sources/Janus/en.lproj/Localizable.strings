@@ -1677,7 +1677,7 @@
 "现在写一份" = "Write One Now";
 "先收一遍新内容，再写一份新的简报" = "Collect what is new, then write a new brief";
 "现在看一遍" = "Look Now";
-"都只读，每 15 分钟看一遍，写简报前也看一遍。会话只取你自己说的话；系统通知要给 Janus 完整磁盘访问，只读你勾选的应用。" = "All read only, looked at every 15 minutes and before each brief. Sessions give only what you said; notifications need Full Disk Access for Janus and are read only for the apps you tick.";
+"都只读，每 15 分钟看一遍，写简报和整理前也看一遍。会话只取你自己说的话；系统通知要给 Janus 完整磁盘访问，只读你勾选的应用。" = "All read only, looked at every 15 minutes and before each brief or look. Sessions give only what you said; notifications need Full Disk Access for Janus and are read only for the apps you tick.";
 "还没有信息源。从「添加」加一个。" = "No sources yet. Add one with Add.";
 "只有你自己定的：叫它什么、读哪些地方、用哪个模型。助理写的简报、关于我和它做过的事不在这里。" = "Only what you set: what to call it, where it reads, which model. What the assistant writes (briefs, About me, what it did) is not here.";
 "侧栏和页面上都用这个名字，它自己也这么称呼自己；留空用默认的" = "Shown in the sidebar and on its pages, and what it calls itself. Leave empty for the default";
@@ -1706,7 +1706,10 @@
 "时区" = "Time zone";
 "值班按时间表开工、助理写简报，以及界面上的时间都按这个时区" = "Loops wake on their schedules, the assistant writes its brief, and times are shown in this zone";
 "改时区失败：%@" = "Couldn't change the time zone: %@";
-"每日简报：开关和每天几点写" = "Daily brief: on or off, and when";
+"什么时候干活：每日简报，和平时多久整理一次新内容" = "When it works: the daily brief, and how often it looks over what came in";
+"平时整理" = "Between briefs";
+"多久一次" = "How often";
+"看看新收进来的内容，更新关于我和待办，不写简报；没有新内容就不叫模型。每次都要调用一次模型。" = "Looks at what came in and updates About Me and the todos, without a brief; nothing new, no model call. Each look is one model call.";
 "每天写一份" = "Write one every day";
 "时间" = "Time";
 "按 Janus 的时区（%@）" = "In Janus's time zone (%@)";
