@@ -187,6 +187,19 @@ final class ShimmerView: NSView {
 struct ActivityRow: View {
     let run: RunModel
     let events: [Event]
+    /// The calls drawn at first, the newest: at the detail level a session has many groups, some
+    /// of hundreds of calls, and building them held the run page as it opened and as the person
+    /// switched sessions (a task's twelve groups: 157 ms longest stall with 40, 96 ms with 6). A
+    /// group only a couple longer shows whole rather than behind a button for two calls.
+    static let shown = 6
+    static let slack = 2
+
+    /// How many of a group's `count` calls wait behind the button, unless the person asked for
+    /// `all` of them.
+    static func hidden(_ count: Int, all: Bool) -> Int {
+        all || count <= shown + slack ? 0 : count - shown
+    }
+    @Local private var all = false
     /// Nil: every call shows, under no line of its own.
     let open: Bool?
     /// `运行 2 条命令 · 读 1 个文件 · 思考`, as the server wrote it.
@@ -230,7 +243,11 @@ struct ActivityRow: View {
                 Text(L.text("正在读取…")).font(.callout).foregroundStyle(.secondary)
             }
         } else {
-            ForEach(events) { line($0) }
+            let hidden = Self.hidden(events.count, all: all)
+            if hidden > 0 {
+                Button(L.text("显示更早的 \(hidden) 次调用")) { all = true }.buttonStyle(.link).font(.callout)
+            }
+            ForEach(events[hidden...]) { line($0) }
         }
     }
 

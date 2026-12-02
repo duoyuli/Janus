@@ -59,7 +59,9 @@ struct ChatScroll: View {
                 // jumped, scrolling up flickered, and the relayout could take the whole main thread.
                 VStack(alignment: .leading, spacing: 0) {
                     if empty { Text(L.text("开跑后，对话和工具调用会实时出现在这里")).foregroundStyle(.secondary) }
-                    if start > 0 && step >= ChatWindow.steps.count { earlier(start) }
+                    // While it opens, rows above come by themselves; once the person scrolled, or
+                    // when the batch is built, they come from the button.
+                    if start > 0 && (step >= ChatWindow.steps.count || run.chatFrom[target] != nil) { earlier(start) }
                     ForEach(all[start...]) { line($0) }
                 }
             }
@@ -86,6 +88,15 @@ struct ChatScroll: View {
             .onScrollGeometryChange(for: CGFloat.self) { g in
                 g.contentSize.height + g.contentInsets.bottom - g.containerSize.height
             } action: { _, end in endOffset = end }
+            // While it opens: once what is built covers the view twice over, the opening stops
+            // there, as when the person scrolls away; older rows come from the button.
+            .onScrollGeometryChange(for: Bool.self) { g in
+                ChatWindow.fills(content: g.contentSize.height, view: g.containerSize.height)
+            } action: { _, now in
+                guard now, step < ChatWindow.steps.count, run.chatFrom[target] == nil else { return }
+                let ids = lines.map(\.id)
+                run.chatFrom[target] = ids[ChatWindow.start(ids, from: nil, step: step)]
+            }
             // How much content lies below the visible area, reported on every scroll and every change
             // of the content's size; the state changes only when the answer does.
             .onScrollGeometryChange(for: CGFloat.self) { g in
@@ -97,20 +108,25 @@ struct ChatScroll: View {
                 if again { DispatchQueue.main.async { toNewest() } }
             }
             // A new reply while following: go to it at once; the measurements above finish the landing.
-            .onChange(of: last) { if follow.following && !person { toEnd() } }
+            // Keeping up with what arrives is not a way back to the newest batch: the rows built
+            // stay (the window frozen while it opened would otherwise grow to the batch at once).
+            .onChange(of: last) { if follow.following && !person { update { $0.jumped() }; toNewest() } }
             // Rows the person loaded stay while they read; back at the newest, the window shrinks
             // to the newest batch again once it grew well past it (out of view above the end).
             .onChange(of: rows.count) {
                 guard follow.following, !person, let from = run.chatFrom[target] else { return }
                 let ids = lines.map(\.id)
-                if ids.count - ChatWindow.start(ids, from: from) > 2 * ChatWindow.batch { run.chatFrom[target] = nil }
+                // Back to the newest batch: the opening is over by then.
+                if ids.count - ChatWindow.start(ids, from: from) > 2 * ChatWindow.batch { step = ChatWindow.steps.count; run.chatFrom[target] = nil }
             }
             // Leaving the end, the window holds still: new rows at the bottom no longer push the
             // oldest ones out at the top, which would move what the person reads.
+            // (Also while it opens: the rows built so far stay, and none more are put above what
+            // the person reads.)
             .onChange(of: follow.following) { _, now in
                 guard !now, run.chatFrom[target] == nil else { return }
                 let ids = lines.map(\.id)
-                run.chatFrom[target] = ids[ChatWindow.start(ids, from: nil)]
+                run.chatFrom[target] = ids[ChatWindow.start(ids, from: nil, step: step)]
             }
             // Older rows loaded above: the row that was first stays where the person saw it.
             .onChange(of: run.chatFrom[target]) { old, new in
@@ -126,7 +142,7 @@ struct ChatScroll: View {
             // Counted from the first rows, not from the view's appearing: the run page appears
             // before its conversation is read.
             .task(id: rows.isEmpty) {
-                while !rows.isEmpty, step < ChatWindow.steps.count {
+                while !rows.isEmpty, step < ChatWindow.steps.count, run.chatFrom[target] == nil {
                     try? await Task.sleep(nanoseconds: ChatWindow.settle)
                     if Task.isCancelled { return }
                     step += 1
@@ -263,7 +279,7 @@ struct ChatScroll: View {
     private func toEnd() {
         update { $0.jumped() }
         // Back to the newest batch: what is dropped above is out of view on the way to the end.
-        if run.chatFrom[target] != nil { run.chatFrom[target] = nil }
+        if run.chatFrom[target] != nil { step = ChatWindow.steps.count; run.chatFrom[target] = nil }
         toNewest()
     }
 
@@ -291,22 +307,29 @@ struct ChatScroll: View {
 /// open and over 100 ms each update with 400 rows built; with 60, 0.26 s and about 20 ms.
 /// A conversation that opens builds only its newest few rows, what the view shows at its bottom,
 /// and the rest of the batch in steps once they are drawn (`steps`): long replies and result cards
-/// out of view held the first frame of a finished run for half a second.
+/// out of view held the first frame of a finished run for half a second. The person scrolling up
+/// stops the steps where they are: rows put above what they read moved it, and while the view
+/// still followed the end it was taken back down, so a run seemed stuck for a second or two.
 // @project-doc docs/architecture/20261031-frontend.md#session_view
 enum ChatWindow {
     static let batch = 60
     /// How many of the newest rows an opening conversation builds at each step before `batch`.
-    static let steps = [4, 16]
+    static let steps = [4, 8, 16, 32]
     /// How long the rows of a step have to be drawn before the next step is built (nanoseconds).
     static let settle: UInt64 = 30_000_000
 
-    /// Where the rows built start among lines `ids`: the newest `batch` (the newest of `steps` at
-    /// `step` while the conversation opens), or from row `from` when that is earlier.
+    /// Rows `content` points tall fill a view `view` points tall twice over: the opening steps stop,
+    /// as what is built covers the view and a scroll's worth above it. A run's newest few rows
+    /// are often a long report and its delivery, and building the batch of 60 under them only
+    /// held the page (a session switch settled in half the time without it).
+    static func fills(content: CGFloat, view: CGFloat) -> Bool { view > 0 && content >= 2 * view }
+
+    /// Where the rows built start among lines `ids`: from row `from` when there is one (the person
+    /// loaded older rows or scrolled away from the end), else the newest `batch` (the newest of
+    /// `steps` at `step` while the conversation opens).
     static func start(_ ids: [Int], from: Int?, step: Int = steps.count) -> Int {
-        let built = from == nil && step < steps.count ? steps[step] : batch
-        let newest = max(0, ids.count - built)
-        guard let from, let i = ids.firstIndex(of: from) else { return newest }
-        return min(i, newest)
+        if let from, let i = ids.firstIndex(of: from) { return i }
+        return max(0, ids.count - (step < steps.count ? steps[step] : batch))
     }
 
     /// The first row once a batch more is loaded above the rows built.

@@ -1558,3 +1558,4 @@
 "显示完整内容" = "Show all of it";
 "显示全文" = "Show all";
 "正在读取事件…" = "Reading the events…";
+"显示更早的 %lld 次调用" = "Show %lld earlier calls";

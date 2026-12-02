@@ -172,6 +172,8 @@ private func kinds(_ rows: [Conversation.Row]) -> [String] {
     #expect(ChatWindow.start(ids, from: nil, step: 1) == 200 - ChatWindow.steps[1])
     #expect(ChatWindow.start(ids, from: nil) == 200 - ChatWindow.batch)
     #expect(ChatWindow.start(ids, from: 51, step: 0) == 50)
+    // Scrolled away while it opened: the rows built stay as they are, none put above.
+    #expect(ChatWindow.start(ids, from: 197, step: 0) == 196 && ChatWindow.start(ids, from: 197) == 196)
     #expect(ChatWindow.start(Array(1...3), from: nil, step: 0) == 0)
 }
 
@@ -204,4 +206,13 @@ private func kinds(_ rows: [Conversation.Row]) -> [String] {
     #expect(id == -42 && events.isEmpty && open == false && summary == "运行 2 条命令")
     #expect(RunModel.opened([-42: true, -9: false, 7: true]) == [-42, 7])
     #expect(RunModel.opened(nil).isEmpty)
+}
+
+/// An opening conversation stops building once its rows fill the view twice over; a group of calls
+/// shows its newest few, all of them when only a couple more.
+@Test func anOpeningConversationStopsOnceItFillsTheView() {
+    #expect(ChatWindow.fills(content: 1800, view: 900) && !ChatWindow.fills(content: 1799, view: 900))
+    #expect(!ChatWindow.fills(content: 500, view: 0), "no view yet")
+    #expect(ActivityRow.hidden(312, all: false) == 306 && ActivityRow.hidden(312, all: true) == 0)
+    #expect(ActivityRow.hidden(8, all: false) == 0 && ActivityRow.hidden(9, all: false) == 3)
 }

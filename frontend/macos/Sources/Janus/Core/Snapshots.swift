@@ -11,7 +11,7 @@ import SwiftUI
 ///     fold usage|review|tasks|all|<task>|row:<id> [open|closed]
 ///     snooze-first | wake-all | ignore <entry key> | close-window | state <name> (writes <name>.json: inbox and Dock state)
 ///     back | forward (the toolbar's arrows, ⌘[ and ⌘]) | shot-frame <name> (the main window with its title bar and toolbar)
-///     reload (settings, library and runs read again)
+///     reload (settings, library and runs read again) | swipe <dy> | wheel <notches> (a trackpad swipe or a mouse wheel on the conversation, up when positive)
 ///     appearance light|dark|system | review <task> | window <title prefix> (which window `shot` takes)
 ///     inbox-act <entry key>:<action> (clicks a quick answer of that inbox entry, actions from 0) | density detail|summary | draft task:<id>|agent:<id> <text>
 ///     send-key commandReturn|return | press return|shift-return|command-return|escape (into the first composer) | update-channel stable|rc
@@ -134,6 +134,35 @@ enum Snapshots {
                 if let row = Int(id.dropFirst(4)) { r.chatOpen[r.shownSession, default: [:]][row] = open }
             case let id? where !id.isEmpty: r.taskOpen[id] = open
             default: break
+            }
+        // The person's own scrolling on the conversation on screen: one trackpad swipe of `dy`
+        // points, up when positive, sent as the gesture's phases (`swipe`); or a mouse wheel turned
+        // `dy` notches, which has no phases (`wheel`).
+        case "swipe", "wheel":
+            guard let dy = Int32(arg).map({ max(-2000, min(2000, $0)) }),
+                  let content = NSApp.windows.first(where: { $0.isVisible && $0.canBecomeMain })?.contentView else { return }
+            // The conversation is what lies under the middle of the page, right of the sidebar; the
+            // tallest scroll view is the fallback (a short conversation can be shorter than the
+            // sidebar's list).
+            func scrollViews(_ v: NSView) -> [NSScrollView] { (v as? NSScrollView).map { [$0] } ?? [] + v.subviews.flatMap(scrollViews) }
+            var hit = content.hitTest(NSPoint(x: content.bounds.width * 0.45, y: content.bounds.height * 0.5))
+            while let v = hit, !(v is NSScrollView) { hit = v.superview }
+            guard let chat = (hit as? NSScrollView)
+                ?? scrollViews(content).max(by: { ($0.documentView?.frame.height ?? 0) < ($1.documentView?.frame.height ?? 0) }) else { return }
+            if parts[0] == "wheel" {
+                for _ in 0..<abs(dy) {
+                    guard let cg = CGEvent(scrollWheelEvent2Source: nil, units: .line, wheelCount: 1, wheel1: dy > 0 ? 3 : -3, wheel2: 0, wheel3: 0) else { return }
+                    if let e = NSEvent(cgEvent: cg) { chat.scrollWheel(with: e) }
+                    try? await Task.sleep(nanoseconds: 16_000_000)
+                }
+                return
+            }
+            for (phase, delta) in [(CGScrollPhase.began, Int32(0)), (.changed, dy / 2), (.changed, dy - dy / 2), (.ended, 0)] {
+                guard let cg = CGEvent(scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 1, wheel1: delta, wheel2: 0, wheel3: 0) else { return }
+                cg.setIntegerValueField(.scrollWheelEventIsContinuous, value: 1)
+                cg.setIntegerValueField(.scrollWheelEventScrollPhase, value: Int64(phase.rawValue))
+                if let e = NSEvent(cgEvent: cg) { chat.scrollWheel(with: e) }
+                try? await Task.sleep(nanoseconds: 16_000_000)
             }
         // Read settings, the library and the run list again, as a fresh launch would: what a test
         // wrote through the API (instead of the app's own editors) shows up.

@@ -1,6 +1,7 @@
 """Chats with one digital employee (docs/domains/20261120-chats.md)."""
 
 import os
+import subprocess
 import time
 
 from app import drawn
@@ -206,6 +207,28 @@ def long_chats(ctx, c):
     built = len(st["run"]["conversation"]["rows"])
     c(served > 60 and built <= 60, f"应用：长对话只建最新的一批行（建了 {built} 行，会话共 {served} 行）")
 
+    # Scrolling up while the conversation is still building its newest rows: the view stays where
+    # the person took it, nothing more is put above what they read, and older rows come from the
+    # button. (It went on building, and took the view back down for a second or two.)
+    if _screen_locked():
+        # A locked screen gives windows no display cycles: a scroll never runs (as in ChatScrollTests).
+        c(True, "屏幕已锁定，窗口不滚动：跳过「打开后马上往上滑」，解锁后重跑 long-chats")
+    else:
+        ctx.app.do("open inbox", f"open run:{chat}")
+        # Tall enough to go up, and down at its newest already: the swipe starts from there.
+        before = ctx.app.until(lambda s: (lambda cv: cv["content"] > cv["height"] + 400
+                                          and cv["offset"] + cv["height"] >= cv["content"] - 50)(s["run"]["conversation"]),
+                               "会话停在最新一行、可以往上翻了")["run"]["conversation"]
+        moved = ctx.app.do("swipe 400")["run"]["conversation"]
+        time.sleep(1.5)
+        later = ctx.app.do()["run"]["conversation"]
+        c(moved["offset"] < before["offset"] - 100 and not later["following"] and later["offset"] == moved["offset"]
+          and len(later["rows"]) == len(moved["rows"]),
+          f"应用：打开后马上往上滑，停在滑到的位置，上方不再自动加行（{len(moved['rows'])} 行，位置 {before['offset']} → {moved['offset']} → {later['offset']}，"
+          f"跟随 {moved['following']} → {later['following']}，内容高 {moved['content']}，可见高 {moved['height']}）")
+        # Opened afresh, the conversation starts at its newest again for what follows.
+    ctx.app.until(lambda s: _settled(s["run"]["conversation"]), "重新打开后回到最新一行", "open inbox", f"open run:{chat}")
+
     # The summary shows each earlier long reply in brief: the opening the server cut, closed; the
     # newest reply whole. A click opens one whole and leaves the others as they were.
     view = ctx.api("GET", f"/api/runs/{chat}/view?session=agent:lead")["sessions"]["agent:lead"]["rows"]
@@ -253,6 +276,12 @@ def _long_reply():
     items = "\n".join(f"- 第 {n} 项：`/api/v1/admin/ops/item-{n}?filter=all&page=1` 记录了这一项的请求和结论，按时间顺序列出。" for n in range(1, 9))
     return (f"结论先说：**三个服务都正常返回，没有出现别的模型。**\n\n## 调用情况\n\n| 编号 | 名称 | 地址 | 请求 | 结论 |\n|---|---|---|---|---|\n{rows}\n\n"
             f"## 依据\n\n{items}\n\n## 顺带发现\n\n1. **配置矛盾**：一项回退规则指向不允许的协议，触发时会被拒绝。\n2. **刷屏**：一个不支持的端点被反复调用。\n\n今天没有触发告警。")
+
+
+def _screen_locked():
+    """The login session's screen is locked: windows then get no display cycles."""
+    out = subprocess.run(["ioreg", "-n", "Root", "-d1", "-a"], capture_output=True, text=True).stdout
+    return "CGSSessionScreenIsLocked" in out
 
 
 def _settled(cv):

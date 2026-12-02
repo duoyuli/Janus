@@ -82,7 +82,8 @@ private var screenLocked: Bool {
     await settleAtEnd()
     // A swipe on a view with nothing to scroll is taken as a navigation swipe, whose tracking waits
     // for gesture events that never come: fail here instead of hanging below.
-    try #require((chat.documentView?.frame.height ?? 0) > clip.bounds.height * 3,
+    // The opening builds rows until they fill the window twice over (`ChatWindow.fills`).
+    try #require(ChatWindow.fills(content: chat.documentView?.frame.height ?? 0, view: clip.bounds.height),
                  "the conversation must be much taller than its window (the fixture's rows were not drawn)")
     #expect(gapBelow() < 2, "a conversation opens at its newest item")
 
