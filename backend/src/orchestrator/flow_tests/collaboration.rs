@@ -507,18 +507,21 @@ async fn role_slots_and_concurrency_cap_schedule_parallel_work_safely() {
         task_event(e, "tool.started", "T1") && task_event(e, "tool.started", "T2")
     })
     .await;
-    // While `T1` and `T2` occupy both concurrency slots, `T3` stays `Pending`.
-    assert!(
-        !task_event(&events(&h.app, &run), "attempt.started", "T3"),
-        "T3 must wait for a concurrency slot to free up"
-    );
-
     wait_until(&h.app, &run, "all three finish", |e| {
         task_event(e, "task.succeeded", "T1")
             && task_event(e, "task.succeeded", "T2")
             && task_event(e, "task.succeeded", "T3")
     })
     .await;
+    // While `T1` and `T2` occupy both concurrency slots, `T3` stays `Pending`: it starts only after
+    // one of them handed in its result. Read from the log, not from a moment of it, so a slow
+    // machine where `T1` is done before `T2` starts cannot fail it.
+    let evs = events(&h.app, &run);
+    let seq = |kind: &str, task: &str| {
+        evs.iter().find(|e| e.kind == kind && e.task.as_deref() == Some(task)).map(|e| e.seq).unwrap()
+    };
+    let freed = seq("result.submitted", "T1").min(seq("result.submitted", "T2"));
+    assert!(seq("attempt.started", "T3") > freed, "T3 must wait for a concurrency slot to free up");
     finish_lead(&h);
     wait_delivered(&h.app, &run).await;
 
