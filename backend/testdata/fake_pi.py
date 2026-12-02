@@ -4,7 +4,8 @@ same lines on stdin and stdout, and does what the prompt says instead of asking 
 
 - Each prompt line `call <tool> <json args>` calls that tool and waits for Janus's answer.
 - A prompt line `fail <words>` ends with an error.
-- The brief's prompt (it names search_items) searches the newest items and briefs the first.
+- The brief's prompt (it names search_items and calls nothing) searches the newest items and
+  briefs the first.
 - The wake ends with `done`, its text the answers it got, one a line (or `收到` with none).
 
 The start line is written to `start.json` in the working directory, for tests to read.
@@ -32,7 +33,7 @@ with open("start.json", "w") as f:
 answers = []
 n = 0
 prompt = start.get("prompt", "")
-if "search_items" in prompt:
+if "search_items" in prompt and not any(line.strip().startswith("call ") for line in prompt.splitlines()):
     n += 1
     r = call(n, "search_items", {})
     first = r["text"].splitlines()[0] if r["text"] else ""
