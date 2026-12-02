@@ -618,6 +618,68 @@ fn a_kept_fold_brought_up_to_date_equals_a_fresh_one() {
     );
 }
 
+/// Asked whether run `id`'s fold is kept: the read it makes starts after the events it has seen.
+fn kept(views: &Views, id: &str) -> bool {
+    let mut from = -1;
+    views
+        .current(
+            id,
+            |after| {
+                from = after;
+                Ok(vec![])
+            },
+            |_| (),
+        )
+        .unwrap();
+    views.forget(id);
+    from > 0
+}
+
+/// Pruning to the runs the inbox reads keeps the `RECENT` last asked about besides: a finished
+/// run whose page is open is not folded from its first event at every read of the inbox.
+#[test]
+fn pruning_the_folds_keeps_the_runs_last_asked_about() {
+    let log = goal_run();
+    let views = Views::default();
+    let ids: Vec<String> = (0..=Views::RECENT).map(|i| format!("r{i}")).collect();
+    for id in ids.iter().chain(["inbox".to_string()].iter()) {
+        views.current(id, |after| Ok(log.events[after as usize..].to_vec()), |_| ()).unwrap();
+    }
+    views.keep_only(&std::collections::HashSet::from(["inbox".to_string()]));
+    assert!(kept(&views, "inbox"), "a run the inbox reads stays");
+    assert!(!kept(&views, "r0"), "the one asked about longest ago goes");
+    assert!(ids[1..].iter().all(|id| kept(&views, id)), "the {} last asked about stay", Views::RECENT);
+}
+
+/// The usage ledger at the newest event, the live page's ask, is the kept fold's running ledger,
+/// and the same as the one counted over the log; at an earlier position, and once events came
+/// after the position asked for, it is still the ledger at exactly that position.
+#[test]
+fn the_ledger_at_a_position_counts_exactly_the_events_up_to_it() {
+    let dir = std::env::temp_dir().join(format!("janus-ledger-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    let app = crate::orchestrator::test_app(&dir);
+    app.db.insert_run("r1", RunKind::Goal, "上线支付页", "/tmp/x", &json!({}), 1_000_000).unwrap();
+    let mut log = goal_run();
+    let usage = |n: i64| ev("session.usage").actor("lead").data(json!({ "used": n, "size": 1000, "inputTokens": n }));
+    log.add(usage(100));
+    log.add(usage(300));
+    for e in &log.events {
+        app.db.insert_event(e).unwrap();
+    }
+    let at = |until: Option<i64>| serde_json::to_value(app.usage_ledger("r1", until).unwrap().unwrap()).unwrap();
+    let counted = |log: &Log, n: usize| serde_json::to_value(crate::usage::ledger(&log.events[..n])).unwrap();
+    let newest = log.events.len();
+    assert_eq!(at(Some(newest as i64)), counted(&log, newest));
+    assert_eq!(at(None), counted(&log, newest));
+    assert_eq!(at(Some(newest as i64 - 1)), counted(&log, newest - 1));
+    log.add(usage(900));
+    app.db.insert_event(log.events.last().unwrap()).unwrap();
+    assert_eq!(at(Some(newest as i64)), counted(&log, newest), "an event written since does not count");
+    assert_eq!(at(Some(newest as i64 + 1)), counted(&log, newest + 1));
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 /// A consolidation's page says what it changed, as its last `memory.consolidated` says, in the
 /// person's language; before it finishes there is nothing to say.
 #[test]

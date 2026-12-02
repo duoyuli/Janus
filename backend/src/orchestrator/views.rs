@@ -154,28 +154,39 @@ impl App {
 
     /// Run `id`'s usage ledger, up to and including seq `until` (all of it without); `None` when
     /// there is no such run. The whole log is read only for a replayed position, or when the
-    /// running ledger must be made again (`usage::Running`).
+    /// running ledger must be made again (`usage::Running`). A live page asks with `until` its
+    /// newest event: that is the kept fold's position, and its running ledger answers.
     pub fn usage_ledger(&self, id: &str, until: Option<i64>) -> Result<Option<crate::usage::Ledger>> {
         if self.db.run(id)?.is_none() {
             return Ok(None);
         }
-        if let Some(until) = until {
-            let mut events = self.db.events(id, 0)?;
-            events.retain(|e| e.seq <= until);
-            return Ok(Some(crate::usage::ledger(&events)));
-        }
         let ledger = self.views.current_mut(
             id,
             |after| self.db.events(id, after),
-            |f| -> Result<crate::usage::Ledger> {
+            |f| -> Result<Option<crate::usage::Ledger>> {
+                // Events written since the position asked for: the ledger at it is not this one.
+                if until.is_some_and(|until| until != f.seq()) {
+                    return Ok(None);
+                }
                 if let Some(l) = f.usage.ledger() {
-                    return Ok(l);
+                    return Ok(Some(l));
+                }
+                // Made again from the log, the ledger may take in events written since `until`.
+                if until.is_some() {
+                    return Ok(None);
                 }
                 f.usage = crate::usage::Running::of(&self.db.events(id, 0)?);
-                Ok(f.usage.ledger().expect("a ledger made from the whole log is not stale"))
+                Ok(f.usage.ledger())
             },
         )??;
-        Ok(Some(ledger))
+        if let Some(ledger) = ledger {
+            return Ok(Some(ledger));
+        }
+        let mut events = self.db.events(id, 0)?;
+        if let Some(until) = until {
+            events.retain(|e| e.seq <= until);
+        }
+        Ok(Some(crate::usage::ledger(&events)))
     }
 
     /// Run `id`'s fold up to and including seq `until`.

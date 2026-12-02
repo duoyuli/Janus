@@ -1490,9 +1490,24 @@ impl Consolidated {
 /// Each run's fold behind a lock of its own: the map's lock is held only to find it, so one run's
 /// view being worked out (a big run takes tens of milliseconds) does not hold up another's or the
 /// inbox.
-pub struct Views(std::sync::Mutex<HashMap<String, std::sync::Arc<std::sync::Mutex<Fold>>>>);
+pub struct Views {
+    kept: std::sync::Mutex<HashMap<String, Kept>>,
+    /// Counts the asks, so the last one is the highest.
+    asks: std::sync::atomic::AtomicU64,
+}
+
+/// A run's fold and which ask last asked about it.
+struct Kept {
+    fold: std::sync::Arc<std::sync::Mutex<Fold>>,
+    used: u64,
+}
 
 impl Views {
+    /// Runs kept besides the ones the inbox reads: the last asked about, such as a finished run
+    /// whose page is open. Forgotten at every read of the inbox, such a run's next view folded its
+    /// whole log again, six times the time of the kept fold's.
+    pub const RECENT: usize = 8;
+
     /// `with` over run `id`'s fold, brought up to its newest stored event by `read` (the events
     /// after a seq) first. The fold is not copied.
     pub fn current<R>(
@@ -1511,7 +1526,13 @@ impl Views {
         read: impl FnOnce(i64) -> anyhow::Result<Vec<Event>>,
         with: impl FnOnce(&mut Fold) -> R,
     ) -> anyhow::Result<R> {
-        let fold = self.0.lock().unwrap().entry(id.to_string()).or_default().clone();
+        let fold = {
+            let mut map = self.kept.lock().unwrap();
+            let now = self.asks.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+            let kept = map.entry(id.to_string()).or_insert_with(|| Kept { fold: Default::default(), used: now });
+            kept.used = now;
+            kept.fold.clone()
+        };
         let mut f = fold.lock().unwrap();
         for e in read(f.seq())? {
             f.apply(&e);
@@ -1519,14 +1540,20 @@ impl Views {
         Ok(with(&mut f))
     }
 
-    /// Forget the runs `keep` does not name: nobody asks about them any more.
+    /// Forget the runs `keep` does not name, but for the `RECENT` last asked about.
     pub fn keep_only(&self, keep: &std::collections::HashSet<String>) {
-        self.0.lock().unwrap().retain(|id, _| keep.contains(id));
+        let mut map = self.kept.lock().unwrap();
+        let mut others: Vec<(u64, String)> =
+            map.iter().filter(|(id, _)| !keep.contains(*id)).map(|(id, k)| (k.used, id.clone())).collect();
+        others.sort_by_key(|a| std::cmp::Reverse(a.0));
+        let recent: std::collections::HashSet<String> =
+            others.into_iter().take(Self::RECENT).map(|(_, id)| id).collect();
+        map.retain(|id, _| keep.contains(id) || recent.contains(id));
     }
 
     /// Forget run `id` (deleted).
     pub fn forget(&self, id: &str) {
-        self.0.lock().unwrap().remove(id);
+        self.kept.lock().unwrap().remove(id);
     }
 }
 
