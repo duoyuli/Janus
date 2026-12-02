@@ -62,7 +62,7 @@ mod resume;
 use chat::ChatTool;
 use loops::LoopTool;
 use memory::{MemoryAccess, MemoryTool};
-use merge::{DeliveryMerge, MergeState};
+use merge::DeliveryMerge;
 mod messages;
 mod parking;
 mod prompts;

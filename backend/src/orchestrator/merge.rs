@@ -30,28 +30,6 @@ pub(super) enum DeliveryMerge {
     Failed(String),
 }
 
-wire_enum! {
-    /// How a delivery's result reached the person's branch, for the app (`run.delivered`
-    /// `merge.state`).
-    // @project-doc docs/interfaces/20261031-events.md#event_types
-    pub(super) enum MergeState {
-        /// On the branch now.
-        Merged = "merged",
-        /// Nothing new since the last merge-back.
-        Nothing = "nothing",
-        /// Something that takes judgement (a conflict, the person's uncommitted changes in the
-        /// way) that the lead is dealing with now.
-        Resolving = "resolving",
-        /// The same stop again after the lead's turn: the person tells the lead what to do, or
-        /// accepts to hand it back.
-        Conflict = "conflict",
-        /// Nobody in the run can deal with it (the worktree or the repository gone).
-        Blocked = "blocked",
-        /// Not a Git repository: the run changed the person's folder directly.
-        InPlace = "inPlace",
-    }
-}
-
 impl DeliveryMerge {
     /// How the delivery reached the person's branch; `again` when the lead was already handed the
     /// same stop.
@@ -66,6 +44,7 @@ impl DeliveryMerge {
     }
 }
 
+use crate::status::MergeState;
 use crate::worktrees::own_branch;
 
 /// A branch of the repository, as the person reads it in a message.

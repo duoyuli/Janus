@@ -3,7 +3,7 @@
 // @project-doc docs/architecture/20261031-frontend.md#review
 
 use super::{DeliveryView, RequestKind, RunState, SessionTurn, list, text, texts, truthy};
-use crate::status::RunStatus;
+use crate::status::{MergeState, RunStatus};
 use serde::Serialize;
 
 crate::wire::wire_enum! {
@@ -130,8 +130,8 @@ fn stage(s: &RunState, r: &DeliveryView, live: bool) -> (ReviewStage, bool) {
     if asking {
         return (ReviewStage::Asking, false);
     }
-    let merge = text(&r.d["merge"]["state"]);
-    if merge == "resolving" {
+    let merge = MergeState::parse(&text(&r.d["merge"]["state"]));
+    if merge == Some(MergeState::Resolving) {
         return (ReviewStage::Resolving, false);
     }
     // Without the run in memory no lead session is there: a restart cut its turn off.
@@ -145,8 +145,8 @@ fn stage(s: &RunState, r: &DeliveryView, live: bool) -> (ReviewStage, bool) {
     if s.run.status == Some(RunStatus::Accepted) {
         return (ReviewStage::Accepted, false);
     }
-    if merge == "conflict" || merge == "blocked" {
-        return (ReviewStage::Blocked, merge == "conflict");
+    if let Some(m @ (MergeState::Conflict | MergeState::Blocked)) = merge {
+        return (ReviewStage::Blocked, m == MergeState::Conflict);
     }
     (ReviewStage::Awaiting, false)
 }

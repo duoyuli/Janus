@@ -2,6 +2,7 @@
 
 use super::*;
 use crate::lang::tr;
+use crate::status::MergeState;
 
 impl App {
     /// What the person is reminded of before a run starts in `workspace`; they may go ahead
