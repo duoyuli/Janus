@@ -75,10 +75,19 @@ pub(super) async fn suggest(
     Query(q): Query<SuggestQuery>,
 ) -> ApiResult {
     let lang = lang_of(&app, q.lang.as_deref())?;
-    let row = app.db.run(&id)?.ok_or_else(|| ApiError::not_found("任务不存在"))?;
-    let cwd = std::path::PathBuf::from(&row.cwd);
-    let files = |q: &str| crate::acp_view::workspace_files(&cwd, q, 20);
-    let s = app.with_fold(&id, None, |f| f.suggest(&q.key, &q.draft, lang, files))?.unwrap_or_default();
+    // Listing a workspace's files is blocking work: on the threads kept for it, not the server's.
+    let s = super::blocking(move || {
+        let row = app.db.run(&id)?.ok_or_else(|| ApiError::not_found("任务不存在"))?;
+        let cwd = std::path::PathBuf::from(&row.cwd);
+        // The run's fold only for the agent's commands: a workspace listed after `@` does not
+        // hold up the run's view.
+        let Some(commands) = app.with_fold(&id, None, |f| f.commands(&q.key))? else {
+            return Ok(Default::default());
+        };
+        let files = |q: &str| app.files.search(&cwd, q, 20);
+        Ok(crate::run_view::suggest::suggestions(&commands, &q.draft, lang, files))
+    })
+    .await?;
     reply(json!(s))
 }
 

@@ -4,7 +4,7 @@
 use super::{ApiError, ApiResult, ok, reply};
 use crate::orchestrator::{ActionReply, ActionRequest, App, NewChat, NewRun};
 use crate::status::{RunKind, RunStatus};
-use crate::{acp_view, bill, db, prices, usage};
+use crate::{bill, db, prices, usage};
 use axum::Json;
 use axum::extract::{Path as UrlPath, Query, State};
 use axum::http::header;
@@ -228,7 +228,9 @@ pub(super) async fn files(
 ) -> ApiResult {
     let run = stored_run(&app, &id)?;
     let cwd = PathBuf::from(&run.cwd);
-    reply(json!({ "files": acp_view::workspace_files(&cwd, q.q.as_deref().unwrap_or(""), 20) }))
+    // Listing the workspace is blocking work: on the threads kept for it.
+    let files = super::blocking(move || Ok(app.files.search(&cwd, q.q.as_deref().unwrap_or(""), 20))).await?;
+    reply(json!({ "files": files }))
 }
 
 #[derive(Deserialize)]

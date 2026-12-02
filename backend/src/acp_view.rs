@@ -213,22 +213,75 @@ pub fn resource_links(text: &str, cwd: &Path) -> Vec<Value> {
     out
 }
 
-/// Files in the workspace whose path contains `q`, for the `@` menu: Git's tracked and
-/// untracked (not ignored) files, through the read-only probe.
-pub fn workspace_files(cwd: &Path, q: &str, limit: usize) -> Vec<String> {
-    let out = crate::git::read_only(cwd, &["ls-files", "--cached", "--others", "--exclude-standard"]).output();
-    let text = out.map(|o| String::from_utf8_lossy(&o.stdout).into_owned()).unwrap_or_default();
+/// The files of each workspace the composer's `@` menu searched lately (`App::files`), kept for
+/// `FileIndex::FRESH`: a draft asks again at every pause in typing, and listing a big repository
+/// each time (`git ls-files`) and lowering every path cost more than the search itself.
+#[derive(Default)]
+pub struct FileIndex(std::sync::Mutex<HashMap<std::path::PathBuf, (std::time::Instant, Listing)>>);
+
+/// A workspace's paths, each with its lowercase form.
+type Listing = std::sync::Arc<Vec<(String, String)>>;
+
+impl FileIndex {
+    /// How long a listing stands for the workspace: agents add files as they work.
+    pub const FRESH: std::time::Duration = std::time::Duration::from_secs(3);
+
+    /// Files in the workspace at `cwd` whose path contains `q`, for the `@` menu: Git's tracked
+    /// and untracked (not ignored) files, through the read-only probe.
+    pub fn search(&self, cwd: &Path, q: &str, limit: usize) -> Vec<String> {
+        search(&self.files(cwd), q, limit)
+    }
+
+    /// The listing of `cwd`, listed again once it is `FRESH` no more. The lock is held only to look
+    /// it up and to keep a new one: listing a big repository must not hold up another workspace's
+    /// ask. A listing that failed is not kept.
+    fn files(&self, cwd: &Path) -> Listing {
+        {
+            let mut kept = self.0.lock().unwrap();
+            kept.retain(|_, (at, _)| at.elapsed() < Self::FRESH);
+            if let Some((_, files)) = kept.get(cwd) {
+                return files.clone();
+            }
+        }
+        let out = crate::git::read_only(cwd, &["ls-files", "--cached", "--others", "--exclude-standard"]).output();
+        let Some(text) =
+            out.ok().filter(|o| o.status.success()).map(|o| String::from_utf8_lossy(&o.stdout).into_owned())
+        else {
+            return Listing::default();
+        };
+        let files: Listing = std::sync::Arc::new(text.lines().map(|l| (l.to_owned(), l.to_lowercase())).collect());
+        self.0.lock().unwrap().insert(cwd.to_path_buf(), (std::time::Instant::now(), files.clone()));
+        files
+    }
+}
+
+/// The paths of `files` (each with its lowercase form) that contain `q`, the file named `q…` and
+/// shorter paths first: the file named is more likely than one deep under a same-named folder.
+fn search(files: &[(String, String)], q: &str, limit: usize) -> Vec<String> {
     let q = q.to_lowercase();
-    let mut hits: Vec<&str> = text.lines().filter(|l| l.to_lowercase().contains(&q)).collect();
-    // Shorter paths first: the file named is more likely than one deep under a same-named folder.
-    hits.sort_by_key(|l| (!l.rsplit('/').next().unwrap_or(l).to_lowercase().starts_with(&q), l.len()));
+    let mut hits: Vec<&(String, String)> = files.iter().filter(|(_, low)| low.contains(&q)).collect();
+    hits.sort_by_key(|(path, low)| (!low.rsplit('/').next().unwrap_or(low).starts_with(&q), path.len()));
     hits.dedup();
-    hits.into_iter().take(limit).map(str::to_owned).collect()
+    hits.into_iter().take(limit).map(|(path, _)| path.clone()).collect()
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The `@` menu finds paths in any case, the file named so first, then shorter paths, at most
+    /// `limit`.
+    #[test]
+    fn the_at_menu_finds_files_by_name_first() {
+        let files: Vec<(String, String)> =
+            ["src/Ledger/models.py", "ledger.md", "docs/old/ledger/notes.md", "tests/test_api.py"]
+                .iter()
+                .map(|p| (p.to_string(), p.to_lowercase()))
+                .collect();
+        assert_eq!(search(&files, "LEDGER", 10), ["ledger.md", "src/Ledger/models.py", "docs/old/ledger/notes.md"]);
+        assert_eq!(search(&files, "ledger", 1), ["ledger.md"]);
+        assert!(search(&files, "nothing", 10).is_empty());
+    }
 
     #[test]
     fn updates_become_events_once() {

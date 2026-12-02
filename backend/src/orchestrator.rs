@@ -1250,6 +1250,8 @@ pub struct App {
     pub runs: StdMutex<HashMap<String, Arc<Run>>>,
     /// What each run's log comes to for the person, kept at the newest event read (`run_view`).
     pub views: crate::run_view::Views,
+    /// The workspaces' files the composer's `@` menu searched lately (`acp_view::FileIndex`).
+    pub files: crate::acp_view::FileIndex,
     /// Browsers and phones paired with Janus, and the network listener (`devices`).
     pub devices: crate::devices::DeviceState,
     /// One change of a kind at a time (`Gates`).
@@ -1412,6 +1414,7 @@ impl App {
             live,
             runs: Default::default(),
             views: Default::default(),
+            files: Default::default(),
             devices: Default::default(),
             gates: Default::default(),
             adapter_state: Default::default(),

@@ -1259,18 +1259,13 @@ impl Fold {
         self.docs.existing(&run.cwd, moved.as_ref(), exists)
     }
 
-    /// The suggestions for a draft in conversation `key` (`suggest`); `files` finds the workspace
-    /// files matching what follows `@`.
-    pub fn suggest(
-        &self,
-        key: &str,
-        draft: &str,
-        lang: Lang,
-        files: impl FnOnce(&str) -> Vec<String>,
-    ) -> suggest::Suggestions {
+    /// The commands the agent of conversation `key` offered, for the composer's suggestions
+    /// (`suggest::suggestions`), worked out outside the fold: finding files after `@` may list
+    /// the workspace.
+    pub fn commands(&self, key: &str) -> Vec<aside::Command> {
         let seqs = self.state.sessions.events_of(key);
         let evs: Vec<&Event> = seqs.iter().filter_map(|s| self.shown.get(s)).collect();
-        suggest::suggestions(&aside::commands(&evs), draft, lang, files)
+        aside::commands(&evs)
     }
 
     /// The newest event folded in.
