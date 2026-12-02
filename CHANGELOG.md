@@ -4,6 +4,20 @@ Janus 的版本按日期命名，新版本写在最上面，每节列出这一�
 
 Janus versions are named by date, newest first. Each section lists the changes of that version: what people can see, and bug fixes, performance and stability improvements (internal ones included), in Chinese and then in English. Write the section for a version in `CHANGELOG.md` before releasing it: the `Release` workflow uses that section as the GitHub Release notes and fails when there is no `## <version>` section. A release candidate (RC) gets a section too, titled with its version (`## 2026.11.27-rc.1`); when its changes ship in a stable version, merge those RC sections into the stable one. See [CI and releases](docs/operations/20261101-ci_release.md#release) for the format and the release steps.
 
+## 2026.12.01.2
+
+- 打开大任务快得多：打开任务页不再先下载整份事件记录，会话只带一开始看得见的内容，点开收起的一轮或一组调用时再补上（补上之前写「正在读取…」），整份记录只在「审计与回放」用到时才读。一个约 1.5 万条事件的任务，打开时要传的数据从约 9 MB 降到 0.85 MB，会话出现从 2.3 秒到 0.6 秒，界面最长一次卡住从 1.7 秒到 0.3 秒，内存从 525 MB 到 200 MB。
+- 「摘要」档更清爽：更早几轮里负责人的长回复只显示开头一段，团队交的结果先收起逐条验证和交接，点「显示全文」展开、「收起」收回；最新一条回复、等你处理的内容和没通过的验证照常完整显示。
+- 任务执行中更省电：会话里「正在工作」那道扫光交给系统动画，不再每秒把整个窗口重画 20 次，任务进行时应用的 CPU 占用约减半，没有新进展时从约 19% 降到 3%。
+- 打开任务页时先画最底下看得见的几行，其余分步补上；长回复里的文字在鼠标第一次移上去时才变成可选中（排版快约三倍），表格的列宽和行高只量一次；目标截图的缩略图在后台解码。
+- 内部：实时用量直接用随事件更新的账本，不再每次从头重算；收件箱刷新时保留最近查看的任务的计算结果；任务列表和排队名次加了索引（数据升级到第 35 版，2000 个排队任务时一页列表从约 0.6 秒到 10 毫秒以内），列表每行只带显示需要的团队信息；交付时新文件的改动不再每个文件起一个 git 进程（500 个新文件从 3 秒到 20 毫秒，输出和 git 逐字节一致）；同一处改动只做一次对比；回放和角色统计只读需要的事件，读事件时不再占着数据库。新增后端和应用测试，端到端场景核对摘要档的简要版、打开任务不读整份记录和点开时补齐调用。
+
+- Big runs open much faster: a run page no longer downloads the whole event log first. The conversation comes with what is in view at first, and a folded turn or group of calls brings its content when you open it (showing "Reading…" meanwhile); the whole log is read only for Audit and Replay. For a run of about 15,000 events, opening it now transfers 0.85 MB instead of about 9 MB, shows the conversation in 0.6 s instead of 2.3 s, its longest freeze is 0.3 s instead of 1.7 s, and it takes 200 MB of memory instead of 525 MB.
+- A cleaner Summary level: the lead's long replies in earlier turns show their first paragraph, and the team's results fold their checks and handoffs; Show all opens one and Collapse folds it again. The newest reply, what waits on you and failed verifications always show in full.
+- Less CPU while a run works: the "working" shimmer is drawn by the system's animation instead of redrawing the whole window 20 times a second, roughly halving the app's CPU while a run works and taking an idle run page from about 19% to 3%.
+- A run page draws the rows you see at the bottom first and adds the rest in steps; text in long replies becomes selectable the first time the pointer reaches it (laying out about three times faster); a table measures its columns and rows once; a goal's screenshot thumbnail is decoded in the background.
+- Internal: live usage reads the ledger kept up to date with the events instead of recounting the whole log; reading the inbox keeps the work done for runs you looked at recently; the run list and queue positions are indexed (data version 35; a page of the list with 2000 queued runs went from about 0.6 s to under 10 ms), and listed runs carry only the team details a list shows; a delivery's new files no longer start one git process each (500 new files: 3 s to 20 ms, byte for byte what git prints); each change is compared once; replays and role stats read only the events they need, and reading events no longer holds the database. New backend and app tests; end-to-end scenarios check the Summary level's brief replies and results, that opening a run reads no whole log, and that opening a folded group brings its calls.
+
 ## 2026.12.01
 
 - 撤回最近一条消息再改（issue #9）：输入框为空时按 Esc，撤回你在这个会话里最近发的一条消息，正文和图片回到输入框，改好再发。和数字员工的对话、任务里负责人和协作者的会话、值班的会话都能用；有可以撤回的消息时，占位文字后面会提示「Esc 撤回上一条」。
