@@ -110,6 +110,15 @@ fn a_dressed_agent_carries_its_lines_and_permission_icons() {
     let mut ok = json!({ "id": "c3", "kind": "claude", "auth": "apikey", "status": "ok" });
     dress_connection(&mut ok, &crate::agents::kinds(), crate::lang::Lang::En);
     assert_eq!(ok["pill"], json!({ "text": "Ready", "tone": "green" }));
+    assert!(c["checkNote"].as_str().unwrap().contains("检查没有完成"), "an agent never checked reads as not finished");
+    let mut failed =
+        json!({ "id": "c4", "name": "CX", "kind": "claude", "auth": "apikey", "status": "error", "error": "401" });
+    dress_connection(&mut failed, &crate::agents::kinds(), Zh);
+    assert_eq!(failed["checkNote"], "CX 检查未通过：401");
+    assert_eq!(ok["checkNote"].as_str().map(|t| t.ends_with("passed the check")), Some(true));
+    let mut testing = json!({ "id": "c5", "kind": "claude", "auth": "apikey", "status": "testing" });
+    dress_connection(&mut testing, &crate::agents::kinds(), Zh);
+    assert!(testing["checkNote"].is_null(), "nothing to say while it runs");
 }
 
 #[test]

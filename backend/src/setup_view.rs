@@ -204,10 +204,28 @@ fn login_log(log: &str) -> (String, Vec<String>) {
     (clean, urls)
 }
 
+/// How the agent's last check ended, for the app to say when a check it watched stops running:
+/// passed, failed and why, or cut off (a save of the agent or a restart); none while it runs.
+fn check_note(c: &Value, lang: Lang) -> Option<String> {
+    let name = s(&c["name"]);
+    let error = s(&c["error"]);
+    match s(&c["status"]) {
+        "testing" => None,
+        "ok" => Some(tr!(lang, "{name} 检查通过", "{name} passed the check")),
+        "error" => Some(tr!(lang, "{name} 检查未通过：{error}", "{name} failed the check: {error}")),
+        _ => Some(tr!(
+            lang,
+            "{name} 的检查没有完成，需要时重新检查",
+            "The check of {name} did not finish. Check again if needed."
+        )),
+    }
+}
+
 /// Add what the setup screens show of an agent (`c`, as `App::connections` gives it).
 pub fn dress_connection(c: &mut Value, kinds: &Value, lang: Lang) {
     let kind = kinds.as_array().and_then(|k| k.iter().find(|k| k["id"] == c["kind"]));
     c["pill"] = json!(crate::agents::connection_phase(c).pill(lang));
+    c["checkNote"] = json!(check_note(c, lang));
     c["summary"] = json!(connection_summary(c, kind, lang));
     c["checks"] = json!(check_steps(c, lang));
     c["envText"] = json!(env_text(&c["env"]));

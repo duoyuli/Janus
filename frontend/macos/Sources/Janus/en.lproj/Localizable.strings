@@ -22,9 +22,6 @@
 "%@ 担任负责人" = "Make %@ the lead";
 "%@ 提供" = "Provided by %@";
 "%@ 未确认（%@）" = "%@ unconfirmed (%@)";
-"%@ 检查未通过：%@" = "%@ failed the check: %@";
-"%@ 检查通过" = "%@ passed the check";
-"%@ 的检查没有完成，需要时重新检查" = "The check of %@ did not finish. Check again if needed.";
 "%@ 没有变化" = "%@ is unchanged";
 "%@ 没有权限模式：工具直接执行，不经审批，能改工作目录里的文件。" = "%@ has no permission modes: tools run without approval and can change files in the working directory.";
 "%@ 的权限模式" = "Permission modes for %@";

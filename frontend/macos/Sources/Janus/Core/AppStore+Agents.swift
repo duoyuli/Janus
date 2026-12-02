@@ -21,14 +21,8 @@ extension AppStore {
         let before = connection(id)
         await loadSetup()
         guard let c = connection(id) else { loggingIn.remove(id); return }
-        if before?["status"].str == "testing" && c["status"].str != "testing" {
-            switch c["status"].str {
-            case "ok": show(L.text("\(c["name"].str) 检查通过"))
-            case "error": show(L.text("\(c["name"].str) 检查未通过：\(c["error"].str)"))
-            // Replaced by a save of the connection, or cut off by a restart: no result.
-            default: show(L.text("\(c["name"].str) 的检查没有完成，需要时重新检查"))
-            }
-        }
+        // The server words how the check ended (`checkNote`).
+        if before?["status"].str == "testing", let note = c["checkNote"].string { show(note) }
         if loggingIn.contains(id) && c["login"]["state"].str != "running" {
             loggingIn.remove(id)
             if c["loggedIn"].truthy { await testConnection(id) }
