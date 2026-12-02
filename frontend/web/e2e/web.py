@@ -20,7 +20,6 @@ import os
 import shutil
 import subprocess
 import sys
-import tempfile
 import time
 
 sys.dont_write_bytecode = True
@@ -28,7 +27,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 # The server harness every part's end-to-end tests share (backend/e2e/lib.py).
 sys.path[:0] = [HERE, os.path.join(HERE, "..", "..", "..", "backend", "e2e")]
 
-from lib import ADDR, ROOT, Ctx, Failure, Registry, Server, real_node, run, say, stand_in_adapters, task, wait  # noqa: E402
+from lib import ADDR, ROOT, Ctx, Failure, Registry, Server, real_node, run, say, scratch, stand_in_adapters, task, wait  # noqa: E402
 
 WEB = os.path.join(ROOT, "frontend", "web")
 
@@ -93,7 +92,7 @@ def main():
     p.add_argument("playwright", nargs="*", help="arguments for playwright test (after --)")
     a = p.parse_args()
     server_bin = build(a.built)
-    tmp = tempfile.mkdtemp(prefix="janus-web-e2e-")
+    tmp = scratch("janus-web-e2e-")
     report = os.path.join(tmp, "report")
     home = os.path.join(tmp, "home")
     os.makedirs(report)

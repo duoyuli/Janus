@@ -20,7 +20,6 @@ import queue
 import shutil
 import subprocess
 import sys
-import tempfile
 import time
 
 # Imports from e2e/ must not leave __pycache__ in the checkout (AGENTS.md rule 9).
@@ -30,7 +29,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path[:0] = [HERE, os.path.join(HERE, "..", "..", "..", "backend", "e2e")]
 
 from app import App, run_scenario, write_report  # noqa: E402
-from lib import ADDR, ROOT, Failure, Registry, Server, real_node, run, say, stand_in_adapters  # noqa: E402
+from lib import ADDR, ROOT, Failure, Registry, Server, real_node, run, say, scratch, stand_in_adapters  # noqa: E402
 import scenarios  # noqa: E402
 from scenarios import SCENARIOS  # noqa: E402
 
@@ -153,7 +152,7 @@ def main():
         sys.exit(f"没有这些场景：{', '.join(sorted(unknown))}（--list 列出全部）")
 
     server_bin, app_bin, node = build(a.packaged)
-    tmp = tempfile.mkdtemp(prefix="janus-e2e-")
+    tmp = scratch("janus-e2e-")
     report_dir = os.path.join(tmp, "report")
     os.makedirs(report_dir)
     home = os.path.join(tmp, "home")

@@ -8,10 +8,12 @@ snapshot command channel. Only the standard library: the scripts run with `pytho
 
 import json
 import os
+import re
 import shutil
 import signal
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 import urllib.error
@@ -60,6 +62,20 @@ def foreign(home):
     return sorted(set(os.listdir(home)) - HOME_TOP - {".DS_Store"})
 
 _print = threading.Lock()
+
+
+def scratch(prefix):
+    """A new folder for one run, `<tmp>/<prefix>` and mkdtemp's eight characters. Its report stays
+    there for the person to look at; this kind's folders more than a day old are removed first, so
+    they do not pile up (only names mkdtemp made: `janus-e2e-builds` is a cache, not a run)."""
+    base = tempfile.gettempdir()
+    made = re.compile(re.escape(prefix) + r"[A-Za-z0-9_]{8}")
+    cutoff = time.time() - 24 * 3600
+    for name in os.listdir(base):
+        path = os.path.join(base, name)
+        if made.fullmatch(name) and os.path.isdir(path) and os.path.getmtime(path) < cutoff:
+            shutil.rmtree(path, ignore_errors=True)
+    return tempfile.mkdtemp(prefix=prefix)
 
 
 def say(msg):

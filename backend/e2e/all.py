@@ -16,14 +16,13 @@ Usage: just e2e [product test arguments …]
 import os
 import subprocess
 import sys
-import tempfile
 import threading
 import time
 
 sys.dont_write_bytecode = True
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-from lib import ROOT  # noqa: E402
+from lib import ROOT, scratch  # noqa: E402
 
 
 def main():
@@ -38,7 +37,7 @@ def main():
         ("数据升级测试", "just e2e-upgrade"),
         ("Web 端到端测试", "just test-web && just e2e-web --built"),
     ]
-    logs = tempfile.mkdtemp(prefix="janus-e2e-all-")
+    logs = scratch("janus-e2e-all-")
     print(f"同时运行 {len(steps)} 步，日志在 {logs}", flush=True)
     results, lock, t0 = {}, threading.Lock(), time.time()
 
