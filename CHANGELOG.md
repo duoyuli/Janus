@@ -4,6 +4,22 @@ Janus 的版本按日期命名，新版本写在最上面，每节列出这一�
 
 Janus versions are named by date, newest first. Each section lists the changes of that version: what people can see, and bug fixes, performance and stability improvements (internal ones included), in Chinese and then in English. Write the section for a version in `CHANGELOG.md` before releasing it: the `Release` workflow uses that section as the GitHub Release notes and fails when there is no `## <version>` section. A release candidate (RC) gets a section too, titled with its version (`## 2026.11.27-rc.1`); when its changes ship in a stable version, merge those RC sections into the stable one. See [CI and releases](docs/operations/20261101-ci_release.md#release) for the format and the release steps.
 
+## 2026.12.02.4-rc.1
+
+- 新增个人助理（预览，只在测试版）：侧栏「收件箱」下面的「助理」，和团队、对话分开。它用你自己配置的模型接口（OpenAI 兼容或 Anthropic，填地址、模型和密钥）读你指定的本机信息：文件夹（文件名和文本文件的开头）、你在 Claude Code 和 Codex 会话里说的话（不取 Agent 的回复）、你勾选的应用的系统通知（要完整磁盘访问）。每 15 分钟收一次新内容。
+- 先同意再用：设置的第二步说明信息源里有大量隐私、会发给你配置的模型接口、存在本机不加密，同意之后才收集和干活；随时可以撤回，或在「设置」里删除助理的全部数据。
+- 它每天按你定的时间写一份简报，发现你答应了别人的事记成待办（可以勾掉、撤回），把对你的了解记在「关于我」（自己记、自己改，你可以改、删、还原）；「对话」里可以直接问它。
+- 改文件夹只能提方案：审批卡逐项列出会新建什么、移动什么，以及不会删除、覆盖、改内容；你可以只批准其中几项，批准时按文件夹当时的样子再查一遍，做完的改动在「操作日志」里能撤销。它没有发消息、删除、付款的能力。
+- 助理的 Agent 是 pi SDK（`@earendil-works/pi-ai`、`pi-agent-core` 1.7.0），第一次用时用 Janus 自带的 Node.js 按锁定的版本和哈希安装（约 100 MB），不执行安装脚本、不自动升级。助理的接口只回答这台 Mac 上的应用，配对的手机和浏览器读不到。
+- 内部：数据版本 36，新增六张 `assistant_*` 表和 `configs` 的 `assistant`、`assistant_source`；新增 `/api/assistant` 下的接口和全局事件流的 `assistant` 通知。
+
+- New personal assistant (preview, release candidates only): Assistant in the sidebar under Inbox, apart from teams and chats. With a model endpoint you configure (OpenAI-compatible or Anthropic: URL, model and key) it reads what you point it at on your Mac: folders (file names and the start of text files), what you said in Claude Code and Codex sessions (not the agents' replies), and the system notifications of apps you tick (needs Full Disk Access). It collects new items every 15 minutes.
+- Consent first: the second setup step says the sources hold a lot that is private, that it goes to the model endpoint you configured, and that it is kept unencrypted on this Mac. Nothing is collected or sent before you agree; you can withdraw at any time, or delete all of the assistant's data in its Settings.
+- It writes a brief every day at the time you set, notes promises you made as todos (tick them off or take them back), and keeps what it learns about you in About Me (it keeps it up itself; you can edit, delete or restore). Ask it anything in Chat.
+- It can only propose changes to a folder: the approval card lists each folder it would create and each move, and that nothing is deleted, overwritten or edited. Approve some of them or all; they are checked again against the folder as it is, and every change made can be undone from the Log. It cannot send, delete or pay.
+- The assistant's agent is the pi SDK (`@earendil-works/pi-ai`, `pi-agent-core` 1.7.0), installed on first use with Janus's own Node.js at locked versions and hashes (about 100 MB), with no install scripts and no automatic updates. Its API answers only the app on this Mac; paired phones and browsers can't read it.
+- Internal: data version 36 adds six `assistant_*` tables and the `assistant` and `assistant_source` configs, plus the `/api/assistant` routes and an `assistant` notice on the global stream.
+
 ## 2026.12.02.3
 
 - 对话的控件不再时有时无：在侧栏点开一个对话，它的会话关着时就自动重新打开，不用先发消息；输入框下的模型、推理强度、Fast mode、模式一直显示，会话还在打开时按上次的值变灰显示，打开后就能切换。
