@@ -4,6 +4,14 @@ Janus 的版本按日期命名，新版本写在最上面，每节列出这一�
 
 Janus versions are named by date, newest first. Each section lists the changes of that version: what people can see, and bug fixes, performance and stability improvements (internal ones included), in Chinese and then in English. Write the section for a version in `CHANGELOG.md` before releasing it: the `Release` workflow uses that section as the GitHub Release notes and fails when there is no `## <version>` section. A release candidate (RC) gets a section too, titled with its version (`## 2026.11.27-rc.1`); when its changes ship in a stable version, merge those RC sections into the stable one. See [CI and releases](docs/operations/20261101-ci_release.md#release) for the format and the release steps.
 
+## 2026.12.02.4-rc.2
+
+- 助理的「Agent 会话」可以读多个账号或 profile 的会话：卡片上列出在读的每个目录，可以去掉，「添加目录」选 Claude Code 或 Codex 的另一个目录。选 profile 本身的目录（`CLAUDE_CONFIG_DIR`、`CODEX_HOME` 指向的）就行，会读其中的 `projects` 或 `sessions`；去掉的目录，收进来的内容一起删。新建时默认的两个目录只加存在的。
+- 修复：系统通知的「选应用…」点开后选不了（列表可能显示不出来，后台收集时弹出框还会被关掉）。现在应用直接列在系统通知的卡片里，勾一下就保存。
+
+- The assistant's Agent Sessions can read more than one account or profile: the card lists each folder it reads, each can be removed, and Add Folder picks another Claude Code or Codex folder. Picking a profile's own folder (where `CLAUDE_CONFIG_DIR` or `CODEX_HOME` points) is enough; the `projects` or `sessions` in it is read. Removing a folder removes what was collected from it. A new source starts with the usual folders that exist.
+- Fixed: Pick Apps… on System Notifications didn't let you pick (the list could fail to show, and collecting closed the popover). The apps are now listed right on the card, and a tick is saved at once.
+
 ## 2026.12.02.4-rc.1
 
 - 新增个人助理（预览，只在测试版）：侧栏「收件箱」下面的「助理」，和团队、对话分开。它用你自己配置的模型接口（OpenAI 兼容或 Anthropic，填地址、模型和密钥）读你指定的本机信息：文件夹（文件名和文本文件的开头）、你在 Claude Code 和 Codex 会话里说的话（不取 Agent 的回复）、你勾选的应用的系统通知（要完整磁盘访问）。每 15 分钟收一次新内容。
