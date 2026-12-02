@@ -67,14 +67,6 @@ export CLAUDE_CODE_SUBAGENT_MODEL=deepseek-v4.1-flash
 export CLAUDE_CODE_EFFORT_LEVEL=max
 export CLAUDE_CODE_AUTO_COMPACT_WINDOW=786432";
 
-/// The runtime binary the person chose for this agent, if any. The built-in adapters ship their
-/// own CLI, so an empty value means "use the bundled one" rather than "look on PATH".
-/// `~` in it is the `person`'s home.
-pub(super) fn configured_bin(c: &Value, person: &Path) -> Option<String> {
-    let bin = str_of(c, "bin");
-    (!bin.trim().is_empty()).then(|| expand_home(bin.trim(), person).to_string_lossy().into_owned())
-}
-
 /// A configured variable replaces any default of the same name; an empty value removes it.
 pub(super) fn override_env(env: &mut Vec<(String, String)>, k: &str, v: &str) {
     env.retain(|(name, _)| name != k);
@@ -87,8 +79,8 @@ pub(super) fn override_env(env: &mut Vec<(String, String)>, k: &str, v: &str) {
 pub(super) fn parse_env<'a>(
     text: &str,
     saved: impl Fn(&str) -> Option<&'a str>,
-) -> Result<serde_json::Map<String, Value>> {
-    let mut out = serde_json::Map::new();
+) -> Result<std::collections::BTreeMap<String, Option<String>>> {
+    let mut out = std::collections::BTreeMap::new();
     for (i, line) in text.lines().enumerate() {
         let line = line.trim();
         if line.is_empty() || line.starts_with('#') {
@@ -97,7 +89,7 @@ pub(super) fn parse_env<'a>(
         let line = line.strip_prefix("export ").map(str::trim).unwrap_or(line);
         let Some((k, v)) = line.split_once('=') else {
             let stored = saved(line).with_context(|| format!("环境变量第 {} 行缺少 =", i + 1))?;
-            out.insert(line.to_string(), json!(stored));
+            out.insert(line.to_string(), Some(stored.to_string()));
             continue;
         };
         let k = k.trim();
@@ -109,7 +101,7 @@ pub(super) fn parse_env<'a>(
             (Some(q @ ('"' | '\'')), Some(e)) if q == e && v.len() >= 2 => &v[1..v.len() - 1],
             _ => v,
         };
-        out.insert(k.to_string(), json!(v));
+        out.insert(k.to_string(), Some(v.to_string()));
     }
     Ok(out)
 }
@@ -125,10 +117,4 @@ pub(super) fn auth_hint(msg: &str) -> String {
     } else {
         msg.to_string()
     }
-}
-
-/// Whether Janus drives this agent's account login itself: Codex with a ChatGPT account, which
-/// keeps its credentials in `<home>/auth.json`.
-pub(super) fn account_login(c: &Value) -> bool {
-    c["base"] == "codex" && c["auth"] == "chatgpt"
 }

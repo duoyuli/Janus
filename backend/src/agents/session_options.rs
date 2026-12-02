@@ -121,8 +121,7 @@ pub(super) fn session_control(o: &Value, via: &str) -> Option<Value> {
 
 /// What a session should be opened with for a role: its chosen control values, keeping only the
 /// ones that still match a control the agent declares.
-pub fn role_session(chosen: &Value, conn: &Value) -> Value {
-    let controls = conn["options"]["controls"].as_array().cloned().unwrap_or_default();
+pub fn role_session(chosen: &Value, controls: &[Value]) -> Value {
     let mut out = serde_json::Map::new();
     for (k, v) in chosen.as_object().cloned().unwrap_or_default() {
         // Plan modes are never chosen, whatever a role or a probe asks for.
@@ -145,18 +144,18 @@ pub fn role_session(chosen: &Value, conn: &Value) -> Value {
 /// The value a control takes when a role leaves it open: the runtime's default mode for the agent's
 /// mode control when the agent offers it, otherwise the agent's own current value.
 // @project-doc docs/domains/20261031-agents_and_roles.md#permission_modes
-pub fn control_default(c: &Value, kind: Option<Runtime>) -> Value {
-    let preferred = kind.map(Runtime::default_mode).filter(|_| c["category"] == "mode");
+pub fn control_default(c: &Value, kind: Runtime) -> Value {
+    let preferred = (c["category"] == "mode").then_some(kind.default_mode());
     match preferred {
         Some(v) if c["options"].as_array().is_some_and(|o| o.iter().any(|x| x["value"] == v)) => json!(v),
         _ => c["current"].clone(),
     }
 }
 
-/// Marks each of a connection's controls with `default`, the value it takes when a role leaves it open.
-pub fn mark_defaults(conn: &mut Value) {
-    let kind = Runtime::of(str_of(conn, "base")).ok();
-    if let Some(controls) = conn["options"]["controls"].as_array_mut() {
+/// Marks each of an agent's controls (in its session `options`) with `default`, the value it
+/// takes when a role leaves it open.
+pub fn mark_defaults(options: &mut Value, kind: Runtime) {
+    if let Some(controls) = options["controls"].as_array_mut() {
         for c in controls {
             c["default"] = control_default(c, kind);
         }
@@ -165,12 +164,11 @@ pub fn mark_defaults(conn: &mut Value) {
 
 /// The control values a member's sessions open with: the role's choices, plus the default for any
 /// control the role left open whose default differs from the agent's current value.
-pub fn member_session(chosen: &Value, conn: &Value) -> Value {
-    let mut session = role_session(chosen, conn);
-    let kind = Runtime::of(str_of(conn, "base")).ok();
-    for c in conn["options"]["controls"].as_array().into_iter().flatten() {
+pub fn member_session(chosen: &Value, conn: &Connection) -> Value {
+    let mut session = role_session(chosen, conn.controls());
+    for c in conn.controls() {
         let id = str_of(c, "id");
-        let default = control_default(c, kind);
+        let default = control_default(c, conn.base);
         if session.get(id).is_none() && default != c["current"] {
             session[id] = default;
         }
@@ -179,8 +177,7 @@ pub fn member_session(chosen: &Value, conn: &Value) -> Value {
 }
 
 /// A human label for a role's permission choices, e.g. "Agent · Plan 开启".
-pub fn session_label(session: &Value, conn: &Value) -> String {
-    let controls = conn["options"]["controls"].as_array().cloned().unwrap_or_default();
+pub fn session_label(session: &Value, controls: &[Value]) -> String {
     let mut parts = vec![];
     for c in controls.iter().filter(|c| c["permission"] == true && !is_plan_toggle(c)) {
         let v = session.get(c["id"].as_str().unwrap_or_default()).unwrap_or(&c["current"]);
@@ -201,19 +198,6 @@ pub fn session_label(session: &Value, conn: &Value) -> String {
 #[cfg(test)]
 mod session_option_tests {
     use super::*;
-
-    #[test]
-    fn a_connection_has_one_phase() {
-        let codex = |status: &str, login: &str, logged_in: bool| json!({ "base": "codex", "auth": "chatgpt", "status": status, "login": { "state": login }, "loggedIn": logged_in });
-        assert_eq!(connection_phase(&codex("ok", "done", true)), ConnPhase::Ok);
-        assert_eq!(connection_phase(&codex("ok", "running", false)), ConnPhase::LoggingIn);
-        assert_eq!(connection_phase(&codex("ok", "done", false)), ConnPhase::LoggedOut);
-        assert_eq!(connection_phase(&codex("error", "done", true)), ConnPhase::Error);
-        assert_eq!(
-            connection_phase(&json!({ "base": "openai", "auth": "key", "status": "untested" })),
-            ConnPhase::Untested
-        );
-    }
 
     #[test]
     fn the_agents_variables_replace_or_unset_earlier_ones() {
@@ -242,16 +226,16 @@ mod session_option_tests {
         assert!(c.iter().all(|c| c["permission"] == true));
         assert_eq!(toggles["model"]["current"], "m-4");
         let role = json!({ "session": { "permission_mode": "always-approve", "plan_mode": "yes", "gone": "x" } });
-        let conn = json!({ "options": toggles });
-        assert_eq!(role_session(&role["session"], &conn), json!({ "permission_mode": "always-approve" }));
-        assert_eq!(session_label(&role_session(&role["session"], &conn), &conn), "Always Approve");
+        let controls = toggles["controls"].as_array().unwrap();
+        assert_eq!(role_session(&role["session"], controls), json!({ "permission_mode": "always-approve" }));
+        assert_eq!(session_label(&role_session(&role["session"], controls), controls), "Always Approve");
         // Claude Code's Plan permission mode is not offered, and a role that chose it loses it.
         let claude = session_options(
             &json!({ "configOptions": [{ "id": "mode", "category": "mode", "type": "select", "currentValue": "default",
             "options": [{ "value": "default" }, { "value": "acceptEdits" }, { "value": "plan" }] }] }),
         );
         assert_eq!(claude["controls"][0]["options"].as_array().unwrap().len(), 2);
-        assert_eq!(role_session(&json!({ "mode": "plan" }), &json!({ "options": claude })), json!({}));
+        assert_eq!(role_session(&json!({ "mode": "plan" }), claude["controls"].as_array().unwrap()), json!({}));
         // Codex: Plan mode is an on/off select; it is switched off, never offered.
         let codex_plan = session_options(
             &json!({ "configOptions": [{ "id": "plan-mode", "name": "Plan mode", "type": "select", "currentValue": "on",
@@ -308,24 +292,27 @@ mod session_option_tests {
                 "currentValue": current, "options": values.iter().map(|v| json!({ "value": v, "name": v })).collect::<Vec<_>>() }] }),
             )
         };
-        let codex = json!({ "base": "codex", "options": mode("agent", &["read-only", "agent", "agent-full-access"]) });
-        let claude = json!({ "base": "claude", "options": mode("auto", &["default", "acceptEdits", "auto", "bypassPermissions"]) });
+        let on = |base: &str, options: Value| -> Connection {
+            crate::agents::input(crate::agents::test_connection(base, base, base, json!({ "options": options })))
+        };
+        let codex = on("codex", mode("agent", &["read-only", "agent", "agent-full-access"]));
+        let claude = on("claude", mode("auto", &["default", "acceptEdits", "auto", "bypassPermissions"]));
         assert_eq!(member_session(&json!({}), &codex), json!({ "mode": "agent-full-access" }));
         assert_eq!(member_session(&json!({}), &claude), json!({ "mode": "bypassPermissions" }));
-        assert_eq!(session_label(&member_session(&json!({}), &codex), &codex), "agent-full-access");
+        assert_eq!(session_label(&member_session(&json!({}), &codex), codex.controls()), "agent-full-access");
         // A role's own choice wins, and is what it keeps when saved.
         let manual = json!({ "session": { "mode": "default" } });
         assert_eq!(member_session(&manual["session"], &claude), json!({ "mode": "default" }));
-        assert_eq!(role_session(&json!({}), &claude), json!({}), "an open mode stays open on the role");
+        assert_eq!(role_session(&json!({}), claude.controls()), json!({}), "an open mode stays open on the role");
         // An agent that does not offer the default keeps its own current value.
-        let older = json!({ "base": "codex", "options": mode("agent", &["read-only", "agent"]) });
+        let older = on("codex", mode("agent", &["read-only", "agent"]));
         assert_eq!(member_session(&json!({}), &older), json!({}));
         // The connections the app sees carry the same default, so the role editor selects it.
-        let mut shown = codex.clone();
-        mark_defaults(&mut shown);
-        assert_eq!(shown["options"]["controls"][0]["default"], "agent-full-access");
-        let mut shown = older.clone();
-        mark_defaults(&mut shown);
-        assert_eq!(shown["options"]["controls"][0]["default"], "agent");
+        let mut shown = codex.options.clone().unwrap();
+        mark_defaults(&mut shown, Runtime::Codex);
+        assert_eq!(shown["controls"][0]["default"], "agent-full-access");
+        let mut shown = older.options.clone().unwrap();
+        mark_defaults(&mut shown, Runtime::Codex);
+        assert_eq!(shown["controls"][0]["default"], "agent");
     }
 }

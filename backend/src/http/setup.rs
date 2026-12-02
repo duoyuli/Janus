@@ -176,7 +176,7 @@ pub(super) async fn save(
     Json(body): Json<Value>,
 ) -> ApiResult {
     reply(match SetupKind::of(&kind)? {
-        SetupKind::Connections => app.save_connection(&body)?,
+        SetupKind::Connections => json!(app.save_connection(&input(body)?)?),
         SetupKind::Roles => json!(app.save_role(&input(body)?)?),
         SetupKind::Workspaces => json!(app.save_workspace(&input(body)?)?),
     })

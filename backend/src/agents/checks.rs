@@ -7,18 +7,18 @@ use std::sync::Mutex as StdMutex;
 impl App {
     /// Start a configuration check in the background, so it finishes even if the app that asked
     /// goes away. Asking again while it runs returns the running check.
-    pub fn start_check(self: &Arc<Self>, id: &str) -> Result<Value> {
+    pub fn start_check(self: &Arc<Self>, id: &str) -> Result<Connection> {
         let mut running = self.checks.0.lock().unwrap();
         let mut c = self.connection(id)?;
-        if let ConnCheck::Testing { started } = check_state(&c)
+        if let ConnCheck::Testing { started } = c.check_state()
             && running.get(id) == Some(&started)
         {
             return Ok(c);
         }
         let started = now_ms();
-        set_check(&mut c, ConnCheck::Testing { started });
-        c["check"] = json!([]);
-        self.put_connection(id, &c)?;
+        c.set_check(ConnCheck::Testing { started });
+        c.check = Some(vec![]);
+        self.put_connection(&c)?;
         running.insert(id.to_string(), started);
         drop(running);
         let app = self.clone();
@@ -36,54 +36,45 @@ impl App {
     /// went with the old process (and `kill_on_drop` took the login command with it). The check
     /// reads as "not tested" again and the login as failed, so the next login starts a new one.
     pub fn reset_stale_checks(&self) -> Result<()> {
-        for mut c in self.db.list_config(ConfigKind::Connection)? {
-            let testing = matches!(check_state(&c), ConnCheck::Testing { .. });
-            let logging_in = login_state(&c) == LoginState::Running;
+        for mut c in self.db.list::<Connection>()? {
+            let testing = matches!(c.check_state(), ConnCheck::Testing { .. });
+            let logging_in = c.login_state() == Some(LoginState::Running);
             if !testing && !logging_in {
                 continue;
             }
             if testing {
-                set_check(&mut c, ConnCheck::Untested);
+                c.set_check(ConnCheck::Untested);
             }
             if logging_in {
-                set_login(&mut c, LoginState::Failed);
+                c.set_login(LoginState::Failed);
             }
-            self.put_connection(str_of(&c, "id"), &c)?;
+            self.put_connection(&c)?;
         }
         Ok(())
     }
 
     /// Record one step of the check so the app can show progress while it runs.
     fn check_step(&self, id: &str, check: &mut Check, name: &str, ok: Option<bool>, detail: String) {
-        check.steps.retain(|s| s["step"] != name);
-        check.steps.push(json!({ "step": name, "ok": ok, "detail": self.redact(id, &detail) }));
+        check.steps.retain(|s| s.step != name);
+        check.steps.push(CheckStep { step: name.into(), ok, detail: self.redact(id, &detail) });
         if let Ok(mut c) = self.connection(id)
             && check.owns(&c)
         {
-            c["check"] = json!(check.steps);
-            let _ = self.put_connection(id, &c);
+            c.check = Some(check.steps.clone());
+            let _ = self.put_connection(&c);
         }
     }
 
     /// What the chosen auth method needs before the agent can start, checked without launching it.
-    pub(super) fn credential_check(&self, c: &Value) -> (bool, String) {
-        let id = str_of(c, "id");
-        let home = self.agent_config(id);
-        let secrets = match super::environment::read_secrets(&self.cfg.layout.agent_secrets(id)) {
+    pub(super) fn credential_check(&self, c: &Connection) -> (bool, String) {
+        let home = self.agent_config(&c.id);
+        let secrets = match super::environment::read_secrets(&self.cfg.layout.agent_secrets(&c.id)) {
             Ok(s) => s,
             Err(_) => return (false, "无法读取 Agent 凭据文件".into()),
         };
         let has = |k: &str| secrets[k].as_str().is_some_and(|v| !v.is_empty());
-        let desc = kinds().as_array().unwrap().iter().find(|k| k["id"] == c["kind"]).cloned().unwrap_or(Value::Null);
-        if !desc["token"].is_null() {
-            return if has("token") {
-                (true, format!("已保存 {}", desc["token"]["label"].as_str().unwrap_or("token")))
-            } else {
-                (false, format!("没有填写 {}", desc["token"]["label"].as_str().unwrap_or("token")))
-            };
-        }
-        match (str_of(c, "base"), str_of(c, "auth")) {
-            (_, "import") => {
+        match (c.base, c.auth) {
+            (_, AuthMethod::Import) => {
                 let files: Vec<String> = std::fs::read_dir(&home)
                     .map(|d| {
                         d.flatten()
@@ -117,7 +108,7 @@ impl App {
                     )
                 }
             }
-            (_, "chatgpt") | (_, "account") => {
+            (_, AuthMethod::Chatgpt) => {
                 if home.join("auth.json").exists() {
                     (true, "已登录".into())
                 } else {
@@ -126,22 +117,23 @@ impl App {
             }
             // Claude's custom API is its environment; a gateway may name its credential anything,
             // so only the trial run can tell whether it works.
-            ("claude", "apikey") => (true, "由 Claude Code 在试运行时验证环境变量".into()),
-            ("codex", "apikey") => {
+            (Runtime::Claude, AuthMethod::Apikey) => (true, "由 Claude Code 在试运行时验证环境变量".into()),
+            (Runtime::Codex, AuthMethod::Apikey) => {
                 if has("apiKey") {
                     (true, "已保存 API Key".into())
                 } else {
                     (false, "没有填写 API Key".into())
                 }
             }
-            (_, "oauth") => {
+            (_, AuthMethod::Oauth) => {
                 if has("token") {
                     (true, "已保存 OAuth Token".into())
                 } else {
                     (false, "没有填写 OAuth Token".into())
                 }
             }
-            _ => (true, "无需凭据".into()),
+            // Pi's keys are its environment lines, which the trial run tries.
+            (Runtime::Pi, AuthMethod::Apikey) => (true, "无需凭据".into()),
         }
     }
 
@@ -158,9 +150,9 @@ impl App {
         let mut check = Check { started, steps: vec![] };
         let c0 = self.connection(id)?;
 
-        let outcome: Result<Value> = async {
+        let outcome: Result<Found> = async {
             // An agent's runtime is installed the first time it is needed: here, before the check uses it.
-            if let Some(adapter) = crate::adapters::for_base(str_of(&c0, "base")) {
+            if let Some(adapter) = crate::adapters::for_base(c0.base.as_str()) {
                 self.check_step(id, &mut check, "运行组件", None, "检查运行组件…".into());
                 let app = self.clone();
                 let installed = tokio::task::spawn_blocking(move || app.ensure_adapter(adapter.id)).await?;
@@ -206,7 +198,7 @@ impl App {
             };
             self.check_step(id, &mut check, "启动 Agent", Some(true), format!("{} {}", conn.agent_info["name"].as_str().unwrap_or("agent"), conn.agent_info["version"].as_str().unwrap_or("")));
 
-            let result: Result<Value> = async {
+            let result: Result<Found> = async {
                 self.check_step(id, &mut check, "打开会话", None, "读取模型列表…".into());
                 let session = match tokio::time::timeout(Duration::from_secs(60), conn.request("session/new", json!({ "cwd": probe, "mcpServers": [] }))).await {
                     Ok(r) => r,
@@ -264,7 +256,7 @@ impl App {
                     bail!("Agent 没有返回任何内容");
                 }
                 self.check_step(id, &mut check, "试运行", Some(true), format!("回复：{}", crate::text::clip(reply.trim(), 40)));
-                Ok(json!({ "agentInfo": conn.agent_info, "options": options, "reply": reply.trim() }))
+                Ok(Found { agent_info: conn.agent_info.clone(), options, reply: reply.trim().to_string() })
             }
             .await;
             conn.kill().await;
@@ -276,33 +268,30 @@ impl App {
         if !check.owns(&c) {
             return Ok(());
         }
-        c["checkedAt"] = json!(now_ms());
-        c["elapsedMs"] = json!(now_ms() - started);
-        c["check"] = json!(check.steps);
+        c.checked_at = Some(now_ms());
+        c.elapsed_ms = Some(now_ms() - started);
+        c.check = Some(check.steps.clone());
         match outcome {
             Ok(found) => {
-                set_check(&mut c, ConnCheck::Ok);
-                c["agentInfo"] = found["agentInfo"].clone();
-                c["options"] = found["options"].clone();
-                c["reply"] = json!(crate::text::clip(&self.redact(id, found["reply"].as_str().unwrap_or("")), 80));
+                c.set_check(ConnCheck::Ok);
+                c.agent_info = Some(found.agent_info);
+                c.options = Some(found.options);
+                c.reply = Some(crate::text::clip(&self.redact(id, &found.reply), 80));
             }
             Err(err) => {
                 let failed = check
                     .steps
                     .iter()
-                    .find(|s| s["ok"] == false)
-                    .map(|s| format!("{}：{}", str_of(s, "step"), str_of(s, "detail")))
+                    .find(|s| s.ok == Some(false))
+                    .map(|s| format!("{}：{}", s.step, s.detail))
                     .unwrap_or_else(|| auth_hint(&format!("{err:#}")));
-                set_check(
-                    &mut c,
-                    ConnCheck::Error {
-                        error: self.redact(id, &failed),
-                        log: self.redact(id, &crate::util::file_tail(&log, 15)),
-                    },
-                );
+                c.set_check(ConnCheck::Error {
+                    error: self.redact(id, &failed),
+                    log: self.redact(id, &crate::util::file_tail(&log, 15)),
+                });
             }
         }
-        self.put_connection(id, &c)?;
+        self.put_connection(&c)?;
         Ok(())
     }
 
@@ -310,10 +299,10 @@ impl App {
     /// CODEX_HOME. `codex login` opens the browser itself.
     pub fn start_login(self: &Arc<Self>, id: &str) -> Result<()> {
         let mut c = self.connection(id)?;
-        if !account_login(&c) {
+        if !c.account_login() {
             bail!("这个 Provider 的认证方式不需要登录");
         }
-        if login_state(&c) == LoginState::Running {
+        if c.login_state() == Some(LoginState::Running) {
             return Ok(());
         }
         let spec = self.spec_for(id)?;
@@ -334,8 +323,8 @@ impl App {
             .kill_on_drop(true)
             .spawn()
             .context("启动登录命令失败")?;
-        set_login(&mut c, LoginState::Running);
-        self.put_connection(id, &c)?;
+        c.set_login(LoginState::Running);
+        self.put_connection(&c)?;
         let app = self.clone();
         let id = id.to_string();
         tokio::spawn(async move {
@@ -349,9 +338,9 @@ impl App {
                 }
             };
             if let Ok(mut c) = app.connection(&id) {
-                set_login(&mut c, state);
-                set_check(&mut c, ConnCheck::Untested);
-                let _ = app.put_connection(&id, &c);
+                c.set_login(state);
+                c.set_check(ConnCheck::Untested);
+                let _ = app.put_connection(&c);
             }
         });
         Ok(())
@@ -369,13 +358,20 @@ pub struct CheckState(StdMutex<HashMap<String, i64>>);
 /// a newer check writes its own: either way this one stops recording.
 struct Check {
     started: i64,
-    steps: Vec<Value>,
+    steps: Vec<CheckStep>,
 }
 
 impl Check {
-    fn owns(&self, c: &Value) -> bool {
-        c["testStartedAt"].as_i64() == Some(self.started)
+    fn owns(&self, c: &Connection) -> bool {
+        c.test_started_at() == Some(self.started)
     }
+}
+
+/// What a passing check found: the agent's handshake, its session options and its reply.
+struct Found {
+    agent_info: Value,
+    options: Value,
+    reply: String,
 }
 
 /// Takes a check off the running list when it ends, also when it panics.
@@ -454,11 +450,11 @@ mod tests {
         app.db.put_config(ConfigKind::Connection, "slow", &slow, 1).unwrap();
         let first = app.start_check("slow").unwrap();
         let again = app.start_check("slow").unwrap();
-        assert_eq!(again["testStartedAt"], first["testStartedAt"], "the running check is returned");
+        assert_eq!(again.test_started_at(), first.test_started_at(), "the running check is returned");
         app.checks.0.lock().unwrap().clear();
         std::thread::sleep(Duration::from_millis(2));
         let fresh = app.start_check("slow").unwrap();
-        assert_ne!(fresh["testStartedAt"], first["testStartedAt"], "a check no longer running is started anew");
+        assert_ne!(fresh.test_started_at(), first.test_started_at(), "a check no longer running is started anew");
 
         // An agent that exits at once (the scripted agent without its FAKE_DIR) ends its check
         // quickly; the record now belongs to another.
@@ -471,9 +467,12 @@ mod tests {
         app.db.put_config(ConfigKind::Connection, "gone", &gone, 1).unwrap();
         app.test_connection("gone", 1).await.unwrap();
         let after = app.connection("gone").unwrap();
-        assert_eq!((after["status"].as_str(), after["check"].clone()), (Some("testing"), json!([])), "untouched");
+        assert_eq!((after.check_state(), after.check), (ConnCheck::Testing { started: 2 }, Some(vec![])), "untouched");
         app.test_connection("gone", 2).await.unwrap();
-        assert_eq!(app.connection("gone").unwrap()["status"], "error", "its own check records the result");
+        assert!(
+            matches!(app.connection("gone").unwrap().check_state(), ConnCheck::Error { .. }),
+            "its own check records the result"
+        );
         let _ = std::fs::remove_dir_all(&dir);
     }
 
@@ -481,17 +480,18 @@ mod tests {
     /// pass clears the reason of an earlier failure.
     #[test]
     fn a_check_state_is_written_whole() {
-        let mut c = json!({ "id": "x" });
-        set_check(&mut c, ConnCheck::Testing { started: 5 });
-        assert_eq!(check_state(&c), ConnCheck::Testing { started: 5 });
-        set_check(&mut c, ConnCheck::Error { error: "凭据：401".into(), log: "tail".into() });
-        assert_eq!(connection_phase(&c), ConnPhase::Error);
-        set_check(&mut c, ConnCheck::Ok);
-        assert!(c["error"].is_null() && c["errorLog"].is_null(), "no old reason after a pass: {c}");
-        assert_eq!(c["testStartedAt"], 5, "the latest check's start stays, telling late writes apart");
-        set_login(&mut c, LoginState::Running);
-        assert_eq!((login_state(&c), connection_phase(&c)), (LoginState::Running, ConnPhase::LoggingIn));
-        set_login(&mut c, LoginState::Timeout);
-        assert_eq!(login_state(&c), LoginState::Timeout);
+        let mut c: Connection = input(crate::agents::test_connection("x", "claude", "claude", json!({})));
+        c.set_check(ConnCheck::Testing { started: 5 });
+        assert_eq!(c.check_state(), ConnCheck::Testing { started: 5 });
+        c.set_check(ConnCheck::Error { error: "凭据：401".into(), log: "tail".into() });
+        assert_eq!(c.phase(false), ConnPhase::Error);
+        c.set_check(ConnCheck::Ok);
+        let stored = json!(c);
+        assert!(stored["error"].is_null() && stored["errorLog"].is_null(), "no old reason after a pass: {stored}");
+        assert_eq!(stored["testStartedAt"], 5, "the latest check's start stays, telling late writes apart");
+        c.set_login(LoginState::Running);
+        assert_eq!((c.login_state(), c.phase(false)), (Some(LoginState::Running), ConnPhase::LoggingIn));
+        c.set_login(LoginState::Timeout);
+        assert_eq!(c.login_state(), Some(LoginState::Timeout));
     }
 }

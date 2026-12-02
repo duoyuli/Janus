@@ -211,7 +211,7 @@ impl App {
         // The session controls this role chose, checked against what its agent declares.
         let session = match input.connection.as_str() {
             "" => json!({}),
-            c => role_session(&input.session, &self.connection(c)?),
+            c => role_session(&input.session, self.connection(c)?.controls()),
         };
         let init = match input.init.as_str() {
             "" => name.chars().filter(|c| !c.is_whitespace()).take(2).collect::<String>().to_uppercase(),
@@ -247,7 +247,7 @@ impl App {
         if connection.is_empty() {
             return Ok(());
         }
-        let runtime = Runtime::of(str_of(&self.connection(connection)?, "base"))?;
+        let runtime = self.connection(connection)?.base;
         if !runtime.can_lead() {
             bail!("数字员工「{name}」的 Agent 不支持 /goal，不能担任负责人：先关掉「可以担任负责人」");
         }
@@ -776,7 +776,9 @@ mod id_tests {
         assert_eq!(std::fs::read_to_string(&outside).unwrap(), "keep", "nothing outside Janus home is removed");
         // An agent's id names the folder its deletion removes.
         let err = app
-            .save_connection(&json!({ "id": "../x", "kind": "claude", "name": "A", "auth": "apikey", "apiKey": "k" }))
+            .save_connection(&crate::agents::input(
+                json!({ "id": "../x", "kind": "claude", "name": "A", "auth": "apikey", "apiKey": "k" }),
+            ))
             .unwrap_err()
             .to_string();
         assert!(err.contains("不合法"), "{err}");

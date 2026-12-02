@@ -309,8 +309,7 @@ pub(super) fn str_of_value<'a>(v: &'a Value, fallback: &'a str) -> &'a str {
 
 /// "Agent · Plan 关闭": the permission controls a session actually runs with, by display name.
 pub(super) fn applied_label(opts: &Value, values: &Value) -> String {
-    let conn = json!({ "options": opts });
-    crate::agents::session_label(values, &conn)
+    crate::agents::session_label(values, opts["controls"].as_array().map(Vec::as_slice).unwrap_or_default())
 }
 
 /// What limits this session, as shown with the attempt: only the agent's own permission mode.

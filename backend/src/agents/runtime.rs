@@ -200,13 +200,13 @@ impl Runtime {
     /// The variables this runtime's sessions get on top of the isolation: the credentials of the
     /// connection's sign-in method (`secret` reads one of its saved secrets) and the settings Janus
     /// relies on.
-    pub fn launch_env(self, conn: &Value, secret: impl Fn(&str) -> String) -> Vec<(&'static str, String)> {
+    pub fn launch_env(self, conn: &super::Connection, secret: impl Fn(&str) -> String) -> Vec<(&'static str, String)> {
         let mut env = vec![];
         match self {
             Runtime::Codex => {
-                if conn["auth"] == "apikey" {
+                if conn.auth == super::AuthMethod::Apikey {
                     env.push(("OPENAI_API_KEY", secret("apiKey")));
-                    let base_url = conn["baseUrl"].as_str().unwrap_or_default();
+                    let base_url = conn.base_url.as_deref().unwrap_or_default();
                     if !base_url.is_empty() {
                         let provider = json!({
                             "model_provider": "janus",
@@ -226,7 +226,7 @@ impl Runtime {
                 // its own: what a run learns goes to the workspace's team memory instead.
                 // @project-doc docs/domains/20261123-team_memory.md#native_memory
                 env.push(("CLAUDE_CODE_DISABLE_AUTO_MEMORY", "1".into()));
-                if conn["auth"] == "oauth" {
+                if conn.auth == super::AuthMethod::Oauth {
                     env.push(("CLAUDE_CODE_OAUTH_TOKEN", secret("token")));
                 }
             }

@@ -96,7 +96,7 @@ impl App {
         if !lead_role.lead {
             bail!("数字员工「{}」没有开启「可以担任负责人」", lead_role.name);
         }
-        let bound = self.connection(&lead_role.connection).and_then(|c| Runtime::of(str_of(&c, "base"))).is_ok();
+        let bound = self.connection(&lead_role.connection).is_ok();
         if !bound {
             bail!("负责人「{}」还没有绑定 Agent", lead_role.name);
         }
@@ -199,7 +199,7 @@ impl App {
         }
         let conn = self.connection(conn_id)?;
         let session = member_session(&role.session, &conn);
-        let permission = session_label(&session, &conn);
+        let permission = session_label(&session, conn.controls());
         Ok(Member {
             id: if lead { "lead".into() } else { role.id.clone() },
             name: role.name.clone(),
@@ -212,12 +212,12 @@ impl App {
             effort: role.effort.clone(),
             session,
             permission,
-            runtime: Runtime::of(str_of(&conn, "base"))?,
-            prompt: str_of(&conn, "prompt").into(),
+            runtime: conn.base,
+            prompt: conn.prompt.clone(),
             role_prompt: role.prompt.clone(),
             resources: library.to_vec(),
             role_id: role.id.clone(),
-            connection_name: str_of(&conn, "name").into(),
+            connection_name: conn.name,
             hires: role.hires,
         })
     }

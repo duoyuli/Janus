@@ -1,8 +1,325 @@
-//! Agent connections: saving and deleting them, their isolated homes and secrets, and the sandboxed
-//! command and environment a session of one runs with.
+//! Agent connections: the stored record, saving and deleting them, their isolated homes and
+//! secrets, and the sandboxed command and environment a session of one runs with.
 
 use super::environment::{private_env_value, protect_claude_env, read_secrets, write_secrets};
 use super::*;
+use crate::db::Setting;
+use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
+
+crate::wire::wire_enum! {
+    /// How an agent signs in to its model: the ids of the catalog's sign-in methods (`kinds`).
+    /// Copying this machine's setup, a ChatGPT account (Codex), a Claude subscription's OAuth token,
+    /// or a custom API (a key for Codex, environment lines for Claude Code and Pi).
+    pub(crate) enum AuthMethod {
+        Import = "import",
+        Chatgpt = "chatgpt",
+        Oauth = "oauth",
+        Apikey = "apikey",
+    }
+}
+
+crate::wire::wire_enum! {
+    /// The stored `status` of a connection's check; `ConnCheck` is what it reads as.
+    enum CheckStatus {
+        Untested = "untested",
+        Testing = "testing",
+        Ok = "ok",
+        Error = "error",
+    }
+}
+
+/// Where a connection's configuration check is. Stored as the connection's `status` (with
+/// `testStartedAt`, `error` and `errorLog`), read and written only through `Connection::check`
+/// and `set_check`, so a check never reads as running without its start or as failed without its
+/// reason, and a passing check leaves no old error behind.
+// @project-doc docs/domains/20261031-agents_and_roles.md#connection_check
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum ConnCheck {
+    Untested,
+    Testing { started: i64 },
+    Ok,
+    Error { error: String, log: String },
+}
+
+crate::wire::wire_enum! {
+    /// Where an account login (Codex with ChatGPT) is: stored as the connection's `login.state`,
+    /// with when it changed. A login cut off by a timeout or a restart reads as `Failed`/`Timeout`,
+    /// and the next login starts afresh.
+    pub(crate) enum LoginState {
+        Running = "running",
+        Done = "done",
+        Failed = "failed",
+        Timeout = "timeout",
+    }
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug)]
+struct Login {
+    state: LoginState,
+    at: i64,
+}
+
+/// One step of a check as it is recorded: its name (`运行组件`, `运行时`, `凭据`, `启动 Agent`,
+/// `打开会话`, `试运行`; a record left by an older Janus may name a step it no longer takes),
+/// whether it passed (`None` while it runs) and what it found.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+pub(crate) struct CheckStep {
+    pub step: String,
+    pub ok: Option<bool>,
+    pub detail: String,
+}
+
+/// An agent connection, as stored (`configs` kind `connection`). Its secrets (an API key, a
+/// token, private environment values) are in its secrets file (`Layout::agent_secrets`), never
+/// here; a private variable is here by name only.
+// @project-doc docs/architecture/20261031-data_model.md#sqlite_tables
+#[derive(Serialize, Deserialize, Clone, Debug)]
+#[serde(rename_all = "camelCase")]
+pub struct Connection {
+    pub id: String,
+    /// The catalog entry it was made from (`kinds`); an agent never changes kind.
+    pub kind: String,
+    pub base: Runtime,
+    pub name: String,
+    pub auth: AuthMethod,
+    /// The runtime binary chosen for it; empty for the one its adapter bundles (`configured_bin`).
+    pub bin: String,
+    /// Standing instructions for every session on it.
+    pub prompt: String,
+    pub created_at: i64,
+    status: CheckStatus,
+    /// The reason and the log tail of a failed check; null otherwise.
+    #[serde(default)]
+    error: Option<String>,
+    #[serde(default)]
+    error_log: Option<String>,
+    /// The plain fields of the sign-in methods (the catalog's `fields` that are not `secret`):
+    /// where "复制本机配置" copies from, and Codex's custom API endpoint.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub source: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub base_url: Option<String>,
+    /// Its own environment variables; `None` for a private value, kept in its secrets file
+    /// (`Runtime::env_holds_secrets`).
+    pub env: BTreeMap<String, Option<String>>,
+    /// The names of the credential variables "复制本机配置" found in the person's shell; their
+    /// values are secrets.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub imported_env: Option<Vec<String>>,
+    /// When the latest check started; kept after it ends, to tell its late writes apart.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    test_started_at: Option<i64>,
+    /// The latest check's steps so far.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub check: Option<Vec<CheckStep>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub checked_at: Option<i64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub elapsed_ms: Option<i64>,
+    /// What the agent said it is in the last passing check's ACP handshake.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub agent_info: Option<Value>,
+    /// The session options the last passing check read (`session_options`): what roles choose from.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub options: Option<Value>,
+    /// The last passing check's reply to its trial prompt, clipped and redacted.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reply: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    login: Option<Login>,
+}
+
+impl Setting for Connection {
+    const KIND: ConfigKind = ConfigKind::Connection;
+    fn id(&self) -> &str {
+        &self.id
+    }
+}
+
+impl Connection {
+    /// A connection just saved: not checked yet, nothing found about it.
+    fn new(id: String, kind: String, base: Runtime, name: String, auth: AuthMethod, created_at: i64) -> Connection {
+        Connection {
+            id,
+            kind,
+            base,
+            name,
+            auth,
+            bin: String::new(),
+            prompt: String::new(),
+            created_at,
+            status: CheckStatus::Untested,
+            error: None,
+            error_log: None,
+            source: None,
+            base_url: None,
+            env: BTreeMap::new(),
+            imported_env: None,
+            test_started_at: None,
+            check: None,
+            checked_at: None,
+            elapsed_ms: None,
+            agent_info: None,
+            options: None,
+            reply: None,
+            login: None,
+        }
+    }
+
+    pub(crate) fn check_state(&self) -> ConnCheck {
+        match self.status {
+            CheckStatus::Untested => ConnCheck::Untested,
+            CheckStatus::Testing => ConnCheck::Testing { started: self.test_started_at.unwrap_or_default() },
+            CheckStatus::Ok => ConnCheck::Ok,
+            CheckStatus::Error => ConnCheck::Error {
+                error: self.error.clone().unwrap_or_default(),
+                log: self.error_log.clone().unwrap_or_default(),
+            },
+        }
+    }
+
+    pub(crate) fn set_check(&mut self, to: ConnCheck) {
+        self.status = match to {
+            ConnCheck::Untested => CheckStatus::Untested,
+            ConnCheck::Testing { .. } => CheckStatus::Testing,
+            ConnCheck::Ok => CheckStatus::Ok,
+            ConnCheck::Error { .. } => CheckStatus::Error,
+        };
+        (self.error, self.error_log) = match &to {
+            ConnCheck::Error { error, log } => (Some(error.clone()), Some(log.clone())),
+            _ => (None, None),
+        };
+        // The start of the latest check stays after it ends: a late write from an older check, which
+        // started at another time, is told apart by it (`Check::owns`).
+        if let ConnCheck::Testing { started } = to {
+            self.test_started_at = Some(started);
+        }
+    }
+
+    /// When the latest check started, if one ever did.
+    pub(crate) fn test_started_at(&self) -> Option<i64> {
+        self.test_started_at
+    }
+
+    /// Where its account login is; `None` before any.
+    pub(crate) fn login_state(&self) -> Option<LoginState> {
+        self.login.as_ref().map(|l| l.state)
+    }
+
+    pub(crate) fn set_login(&mut self, to: LoginState) {
+        self.login = Some(Login { state: to, at: now_ms() });
+    }
+
+    /// Whether Janus drives this agent's account login itself: Codex with a ChatGPT account, which
+    /// keeps its credentials in `<home>/auth.json`.
+    pub(crate) fn account_login(&self) -> bool {
+        self.base == Runtime::Codex && self.auth == AuthMethod::Chatgpt
+    }
+
+    /// One value for the UI to switch on, instead of combining `status` with `login` and
+    /// `loggedIn` (whether the account's credentials are in its home). The order is the order a
+    /// person has to clear them: log in, then test the configuration.
+    pub(crate) fn phase(&self, logged_in: bool) -> ConnPhase {
+        if self.login_state() == Some(LoginState::Running) {
+            ConnPhase::LoggingIn
+        } else if self.account_login() && !logged_in {
+            ConnPhase::LoggedOut
+        } else {
+            match self.status {
+                CheckStatus::Untested => ConnPhase::Untested,
+                CheckStatus::Testing => ConnPhase::Testing,
+                CheckStatus::Ok => ConnPhase::Ok,
+                CheckStatus::Error => ConnPhase::Error,
+            }
+        }
+    }
+
+    /// The session controls the agent declared in its last passing check; none before one.
+    pub(crate) fn controls(&self) -> &[Value] {
+        self.options.as_ref().and_then(|o| o["controls"].as_array()).map(Vec::as_slice).unwrap_or_default()
+    }
+
+    /// The runtime binary the person chose for this agent, if any. The built-in adapters ship their
+    /// own CLI, so an empty value means "use the bundled one" rather than "look on PATH".
+    /// `~` in it is the `person`'s home.
+    pub(super) fn configured_bin(&self, person: &Path) -> Option<String> {
+        let bin = self.bin.trim();
+        (!bin.is_empty()).then(|| expand_home(bin, person).to_string_lossy().into_owned())
+    }
+
+    /// Set a plain field of its sign-in method (`kinds`, a field that is not `secret`).
+    fn set_field(&mut self, key: &str, value: &str) -> Result<()> {
+        let slot = match key {
+            "source" => &mut self.source,
+            "baseUrl" => &mut self.base_url,
+            _ => bail!("Agent 没有字段 {key}"),
+        };
+        *slot = Some(value.to_string());
+        Ok(())
+    }
+}
+
+/// A connection as the editor sends it (`POST /api/setup/connections`): what the person sets,
+/// including the secrets of its sign-in method, which are stored apart. The editor may send the
+/// whole connection it is editing; what is not here is ignored.
+#[derive(Deserialize, Default)]
+#[serde(default, rename_all = "camelCase")]
+pub struct ConnectionInput {
+    /// The agent being edited; empty for a new one.
+    pub id: String,
+    /// The id the person chose for a new agent; empty to make one up from its kind and name.
+    pub new_id: String,
+    pub kind: String,
+    pub name: String,
+    /// A sign-in method of the kind; another value takes the kind's first.
+    pub auth: String,
+    pub bin: String,
+    pub prompt: String,
+    /// The environment as the editor's text (`parse_env`).
+    pub env_text: String,
+    pub source: String,
+    pub base_url: String,
+    pub api_key: String,
+    pub token: String,
+}
+
+impl ConnectionInput {
+    /// The value the person gave a field of the sign-in method (`kinds`).
+    fn field(&self, key: &str) -> Result<&str> {
+        Ok(match key {
+            "source" => &self.source,
+            "baseUrl" => &self.base_url,
+            "apiKey" => &self.api_key,
+            "token" => &self.token,
+            _ => bail!("Agent 没有字段 {key}"),
+        }
+        .trim())
+    }
+}
+
+/// A connection as the setup screens see it: the record with what is found beside it, never a
+/// secret value.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct ConnectionView {
+    #[serde(flatten)]
+    conn: Connection,
+    /// The names of what its secrets file holds.
+    secrets_set: Vec<String>,
+    /// Its configuration directory.
+    home: PathBuf,
+    /// For an account login, whether the account's credentials are in its home.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    logged_in: Option<bool>,
+    /// The tail of its login command's output, once it has logged in.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    login_log: Option<String>,
+    phase: ConnPhase,
+    /// Its session options with each control's `default` (`mark_defaults`). Always there: before
+    /// the first passing check its `controls` is null, which the summary reads as not loaded.
+    options: Value,
+}
 
 impl App {
     /// What Janus keeps for one agent (`Layout::agent`): its configuration directory and HOME.
@@ -51,45 +368,47 @@ impl App {
     pub fn connection_env(&self, id: &str) -> Result<Value> {
         let c = self.connection(id)?;
         let secrets = read_secrets(&self.cfg.layout.agent_secrets(id))?;
-        let env: serde_json::Map<String, Value> = c["env"]
-            .as_object()
-            .into_iter()
-            .flatten()
-            .map(|(k, v)| (k.clone(), json!(v.as_str().or_else(|| private_env_value(&secrets, k)).unwrap_or_default())))
+        let env: BTreeMap<&String, &str> = c
+            .env
+            .iter()
+            .map(|(k, v)| (k, v.as_deref().or_else(|| private_env_value(&secrets, k)).unwrap_or_default()))
             .collect();
         Ok(json!({ "env": env }))
     }
 
-    pub fn connection(&self, id: &str) -> Result<Value> {
-        self.db.get_config(ConfigKind::Connection, id)?.ok_or_else(|| anyhow!("Provider {id} 不存在"))
+    pub fn connection(&self, id: &str) -> Result<Connection> {
+        self.db.get::<Connection>(id)?.ok_or_else(|| anyhow!("Provider {id} 不存在"))
     }
 
-    /// Connections as the UI sees them: config plus derived state, never secret values.
+    /// Connections as the UI sees them (`ConnectionView`): the record plus derived state, never
+    /// secret values.
     pub fn connections(&self) -> Result<Vec<Value>> {
-        let mut out = self.db.list_config(ConfigKind::Connection)?;
-        for c in out.iter_mut() {
-            let id = str_of(c, "id").to_string();
+        let mut out = vec![];
+        for mut conn in self.db.list::<Connection>()? {
+            let id = conn.id.clone();
             let secrets = read_secrets(&self.cfg.layout.agent_secrets(&id))?;
-            c["secretsSet"] =
-                json!(secrets.as_object().map(|m| m.keys().cloned().collect::<Vec<_>>()).unwrap_or_default());
-            let config = self.agent_config(&id);
-            c["home"] = json!(config);
-            if account_login(c) {
-                c["loggedIn"] = json!(config.join("auth.json").exists());
-            }
-            if !c["login"].is_null() {
-                c["loginLog"] = json!(
-                    self.redact(&id, &crate::util::file_tail(&self.cfg.layout.agent_logs(&id).join("login.log"), 12))
-                );
-            }
-            c["phase"] = json!(connection_phase(c));
-            mark_defaults(c);
+            let home = self.agent_config(&id);
+            let logged_in = conn.account_login().then(|| home.join("auth.json").exists());
+            let login_log = conn.login_state().is_some().then(|| {
+                self.redact(&id, &crate::util::file_tail(&self.cfg.layout.agent_logs(&id).join("login.log"), 12))
+            });
+            let mut options = conn.options.take().unwrap_or_default();
+            mark_defaults(&mut options, conn.base);
+            out.push(json!(ConnectionView {
+                secrets_set: secrets.as_object().map(|m| m.keys().cloned().collect()).unwrap_or_default(),
+                home,
+                phase: conn.phase(logged_in == Some(true)),
+                logged_in,
+                login_log,
+                options,
+                conn,
+            }));
         }
         Ok(out)
     }
 
-    pub fn save_connection(&self, body: &Value) -> Result<Value> {
-        let kind = str_of(body, "kind");
+    pub fn save_connection(&self, input: &ConnectionInput) -> Result<Connection> {
+        let kind = input.kind.trim();
         let desc = kinds()
             .as_array()
             .unwrap()
@@ -98,14 +417,17 @@ impl App {
             .cloned()
             .ok_or_else(|| anyhow!("不支持的 Provider 类型：{kind}"))?;
         let auths = desc["auths"].as_array().cloned().unwrap_or_default();
-        let auth_desc = match auths.iter().find(|a| a["id"] == body["auth"]).or(auths.first()) {
-            Some(a) => a.clone(),
-            None => json!({ "id": "", "fields": [] }),
-        };
+        let auth_desc = auths
+            .iter()
+            .find(|a| a["id"] == input.auth.as_str())
+            .or(auths.first())
+            .cloned()
+            .ok_or_else(|| anyhow!("{kind} 没有登录方式"))?;
+        let auth = AuthMethod::parse(str_of(&auth_desc, "id")).context("Agent 目录里有不认识的登录方式")?;
         // Editing keeps its id; a new agent gets a readable one that also names its folder.
-        let id = match str_of(body, "id") {
-            "" => match str_of(body, "newId") {
-                "" => self.suggest_agent_id(kind, str_of(body, "name"))?,
+        let id = match input.id.trim() {
+            "" => match input.new_id.trim() {
+                "" => self.suggest_agent_id(kind, input.name.trim())?,
                 wanted => {
                     check_id(wanted)?;
                     if self.db.get_config(ConfigKind::Connection, wanted)?.is_some() || self.agent_dir(wanted).exists()
@@ -120,13 +442,13 @@ impl App {
                 id.to_string()
             }
         };
-        let prev = self.db.get_config(ConfigKind::Connection, &id)?;
+        let prev = self.db.get::<Connection>(&id)?;
         if let Some(p) = &prev
-            && p["kind"] != kind
+            && p.kind != kind
         {
             bail!("不能修改已有 Provider 的类型");
         }
-        let name = match str_of(body, "name") {
+        let name = match input.name.trim() {
             "" => desc["name"].as_str().unwrap().to_string(),
             n => n.to_string(),
         };
@@ -134,22 +456,20 @@ impl App {
         let secrets_file = self.cfg.layout.agent_secrets(&id);
         let mut secrets = read_secrets(&secrets_file)?;
         let runtime = Runtime::of(str_of(&desc, "base"))?;
-        let mut env = parse_env(body["envText"].as_str().unwrap_or(""), |name| {
+        let mut env = parse_env(&input.env_text, |name| {
             if runtime.env_holds_secrets() { private_env_value(&secrets, name) } else { None }
         })?;
-        let mut config = json!({
-            "id": id, "kind": kind, "base": desc["base"], "name": name, "auth": auth_desc["id"],
-            "bin": str_of(body, "bin"), "prompt": body["prompt"].as_str().unwrap_or("").trim(),
-            "createdAt": prev.as_ref().map(|p| p["createdAt"].clone()).unwrap_or(json!(now_ms())),
-        });
         // A saved agent is checked again before it runs (`start_check`).
-        set_check(&mut config, ConnCheck::Untested);
+        let created = prev.map_or_else(now_ms, |p| p.created_at);
+        let mut config = Connection::new(id.clone(), kind.to_string(), runtime, name, auth, created);
+        config.bin = input.bin.trim().to_string();
+        config.prompt = input.prompt.trim().to_string();
 
         // Plain fields are stored as config; secret fields go to the provider's own directory.
         let fields: Vec<Value> = auth_desc["fields"].as_array().cloned().unwrap_or_default();
         for f in &fields {
             let key = f["key"].as_str().unwrap();
-            let value = str_of(body, key);
+            let value = input.field(key)?;
             if f["type"] == "secret" {
                 if !value.is_empty() {
                     secrets[key] = json!(value);
@@ -161,7 +481,7 @@ impl App {
                 if f["required"] == true && value.is_empty() {
                     bail!("请填写 {}", f["label"].as_str().unwrap());
                 }
-                config[key] = json!(value);
+                config.set_field(key, value)?;
             }
         }
         // Drop secrets the chosen auth method does not use, so switching methods leaves nothing behind.
@@ -172,7 +492,7 @@ impl App {
         if runtime.env_holds_secrets() {
             protect_claude_env(&mut env, &mut secrets);
         }
-        config["env"] = Value::Object(env);
+        config.env = env;
         let home = self.agent_config(&id);
         std::fs::create_dir_all(&home)?;
         {
@@ -180,31 +500,30 @@ impl App {
             std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o700))?;
         }
         if let Some(env) = self.prepare_home(&config, &home)? {
-            config["importedEnv"] = json!(env.keys().collect::<Vec<_>>());
+            config.imported_env = Some(env.keys().cloned().collect());
             secrets["importedEnv"] = Value::Object(env);
         }
         write_secrets(&secrets_file, &secrets)?;
-        self.put_connection(&id, &config)?;
+        self.put_connection(&config)?;
         Ok(config)
     }
 
     /// Write a connection's record and tell the app it changed: a check or a login moves on in
     /// the background, and the app reads the connection again when it hears.
-    pub(super) fn put_connection(&self, id: &str, c: &Value) -> Result<()> {
-        self.db.put_config(ConfigKind::Connection, id, c, now_ms())?;
-        let _ = self.changes.send(crate::orchestrator::Change::Connection(id.to_string()));
+    pub(super) fn put_connection(&self, c: &Connection) -> Result<()> {
+        self.db.put(c, now_ms())?;
+        let _ = self.changes.send(crate::orchestrator::Change::Connection(c.id.clone()));
         Ok(())
     }
 
     /// "复制本机配置": copy the agent's own setup into its isolated home. Returns the credential
     /// variables found in the person's shell, which are stored as secrets.
-    pub(super) fn prepare_home(&self, c: &Value, home: &Path) -> Result<Option<serde_json::Map<String, Value>>> {
-        if str_of(c, "auth") != "import" {
+    pub(super) fn prepare_home(&self, c: &Connection, home: &Path) -> Result<Option<serde_json::Map<String, Value>>> {
+        if c.auth != AuthMethod::Import {
             return Ok(None);
         }
-        let runtime = Runtime::of(str_of(c, "base"))?;
-        let src = local_source(runtime, str_of(c, "source"), &self.cfg.host_home);
-        let (copied, env) = import_local(runtime, &src, home, &self.cfg.host_home)?;
+        let src = local_source(c.base, c.source.as_deref().unwrap_or_default(), &self.cfg.host_home);
+        let (copied, env) = import_local(c.base, &src, home, &self.cfg.host_home)?;
         if copied.is_empty() && env.is_empty() {
             bail!("在 {} 和你的 shell 环境中都没有找到可以复制的配置", src.display());
         }
@@ -263,7 +582,7 @@ impl App {
     // @project-doc docs/interfaces/20261031-configuration.md#agent_env
     pub fn spec_for(&self, id: &str) -> Result<RuntimeSpec> {
         let c = self.connection(id)?;
-        if !kinds().as_array().unwrap().iter().any(|k| k["id"] == c["kind"]) {
+        if !kinds().as_array().unwrap().iter().any(|k| k["id"] == c.kind.as_str()) {
             bail!("未知的 Provider 类型");
         }
         let s = read_secrets(&self.cfg.layout.agent_secrets(id))?;
@@ -273,12 +592,12 @@ impl App {
         // (an empty value unsets one), then its isolation and credentials, so nothing the user
         // typed can point the agent back at the host's own directories.
         // @project-doc docs/domains/20261031-agents_and_roles.md#agent_env
-        let runtime = Runtime::of(str_of(&c, "base"))?;
+        let runtime = c.base;
         let mut env = self.sandbox_env(id)?;
         env.extend(runtime.default_env().into_iter().map(|(k, v)| (k.to_string(), v.to_string())));
-        for (k, v) in c["env"].as_object().into_iter().flatten().filter(|(k, _)| !is_sandbox_var(k)) {
+        for (k, v) in c.env.iter().filter(|(k, _)| !is_sandbox_var(k)) {
             let value = v
-                .as_str()
+                .as_deref()
                 .or_else(|| private_env_value(&s, k))
                 .with_context(|| format!("请在环境变量中重新填写 {k}"))?;
             override_env(&mut env, k, value);
@@ -288,7 +607,7 @@ impl App {
         }
         env.push((runtime.config_dir_var().to_string(), home));
         // The adapter bundles the agent's CLI. A path chosen on the agent overrides it.
-        if let (Some(b), Some(var)) = (configured_bin(&c, &self.cfg.host_home), runtime.bin_var()) {
+        if let (Some(b), Some(var)) = (c.configured_bin(&self.cfg.host_home), runtime.bin_var()) {
             env.push((var.to_string(), b));
         }
         env.extend(runtime.launch_env(&c, secret).into_iter().map(|(k, v)| (k.to_string(), v)));
@@ -297,7 +616,7 @@ impl App {
         Ok(RuntimeSpec {
             id: id.to_string(),
             kind: runtime,
-            name: str_of(&c, "name").to_string(),
+            name: c.name.clone(),
             program: self.cfg.node.clone(),
             args: vec![entry.to_string_lossy().to_string()],
             env,
@@ -353,4 +672,105 @@ pub(crate) fn is_sandbox_var(k: &str) -> bool {
     matches!(k, "HOME" | "XDG_CONFIG_HOME" | "XDG_DATA_HOME" | "XDG_STATE_HOME" | "XDG_CACHE_HOME" | "TMPDIR" | "PATH")
         || Runtime::ALL.iter().any(|r| r.config_dir_var() == k)
         || k.starts_with("JANUS_")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Connections as Janus wrote them while it kept them as JSON (`testdata/connections.json`):
+    /// every sign-in method of every kind, private variables by name, a check running, failed
+    /// (with a step an older Janus took) and passed, and a login running and done.
+    fn written_as_json() -> Vec<Value> {
+        serde_json::from_str(include_str!("../../testdata/connections.json")).unwrap()
+    }
+
+    /// The record reads into `Connection` and writes back as the same JSON, so the app and the web
+    /// client, which read it by key, see what they saw before.
+    #[test]
+    fn a_stored_connection_writes_back_as_it_was_read() {
+        let stored = written_as_json();
+        let auths: std::collections::BTreeSet<(String, String)> =
+            stored.iter().map(|c| (str_of(c, "base").to_string(), str_of(c, "auth").to_string())).collect();
+        assert_eq!(auths.len(), 8, "every sign-in method of every kind: {auths:?}");
+        for c in stored {
+            let typed: Connection = serde_json::from_value(c.clone()).unwrap();
+            assert_eq!(json!(typed), c, "{} changed on the way through", c["id"]);
+            assert!(crate::data_shape::check(ConfigKind::Connection, &json!(typed)).is_empty());
+        }
+        // A record from before a check wrote its reason reads, the reason empty.
+        let old = json!({ "id": "claude", "kind": "claude", "base": "claude", "name": "Claude", "auth": "apikey",
+            "bin": "", "prompt": "", "env": {}, "status": "untested", "createdAt": 1 });
+        let typed: Connection = serde_json::from_value(old).unwrap();
+        let back = json!(typed);
+        assert_eq!(
+            (typed.check_state(), back["error"].clone(), back["errorLog"].clone()),
+            (ConnCheck::Untested, Value::Null, Value::Null)
+        );
+    }
+
+    /// What `GET /api/setup` and the app read of a connection: the record unchanged, plus what is
+    /// found beside it and its phase; the session options carry each control's default, and are
+    /// there before the first check with no controls read.
+    #[test]
+    fn the_setup_screens_read_the_record_with_its_phase() {
+        let dir = tempfile::tempdir().unwrap();
+        let app = crate::orchestrator::test_app(dir.path());
+        let stored = written_as_json();
+        for c in &stored {
+            app.db.put_config(ConfigKind::Connection, str_of(c, "id"), c, 1).unwrap();
+        }
+        let views = app.connections().unwrap();
+        for (c, v) in stored.iter().zip(&views) {
+            for (k, value) in c.as_object().unwrap().iter().filter(|(k, _)| *k != "options") {
+                assert_eq!(&v[k], value, "{} {k}", c["id"]);
+            }
+            assert_eq!(v["home"], json!(app.agent_config(str_of(c, "id"))));
+            assert_eq!(v["secretsSet"], json!([]));
+            match c["options"]["controls"].as_array() {
+                Some(controls) => {
+                    assert_eq!(v["options"]["controls"].as_array().unwrap().len(), controls.len());
+                    assert!(v["options"]["controls"].as_array().unwrap().iter().all(|x| !x["default"].is_null()));
+                }
+                None => assert_eq!(v["options"], json!({ "controls": null })),
+            }
+        }
+        let phases: Vec<(&str, &str)> = views.iter().map(|v| (str_of(v, "id"), str_of(v, "phase"))).collect();
+        assert_eq!(
+            phases,
+            [
+                ("cx-chatgpt", "logging_in"),
+                ("cx-api", "testing"),
+                ("cx-import", "untested"),
+                ("cc-oauth", "ok"),
+                ("cc-api", "error"),
+                ("cc-import", "untested"),
+                ("pi-api", "untested"),
+                ("pi-import", "untested"),
+            ]
+        );
+        let chatgpt = &views[0];
+        assert_eq!((chatgpt["loggedIn"].clone(), chatgpt["loginLog"].clone()), (json!(false), json!("")));
+        assert!(views[1].get("loggedIn").is_none() && views[1].get("loginLog").is_none(), "no account, no login");
+    }
+
+    /// Every field the catalog's sign-in methods ask for is one the editor can send and, unless it
+    /// is a secret, one the record keeps.
+    #[test]
+    fn every_sign_in_field_has_a_place() {
+        let mut conn: Connection = input(crate::agents::test_connection("x", "codex", "codex", json!({})));
+        for kind in kinds().as_array().unwrap() {
+            for auth in kind["auths"].as_array().unwrap() {
+                assert!(AuthMethod::parse(str_of(auth, "id")).is_some(), "{auth}");
+                for f in auth["fields"].as_array().unwrap() {
+                    let key = str_of(f, "key");
+                    assert!(ConnectionInput::default().field(key).is_ok(), "the editor's {key}");
+                    if f["type"] != "secret" {
+                        conn.set_field(key, "v").unwrap();
+                        assert_eq!(json!(conn)[key], "v", "the record's {key}");
+                    }
+                }
+            }
+        }
+    }
 }

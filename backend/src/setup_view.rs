@@ -224,7 +224,8 @@ fn check_note(c: &Value, lang: Lang) -> Option<String> {
 /// Add what the setup screens show of an agent (`c`, as `App::connections` gives it).
 pub fn dress_connection(c: &mut Value, kinds: &Value, lang: Lang) {
     let kind = kinds.as_array().and_then(|k| k.iter().find(|k| k["id"] == c["kind"]));
-    c["pill"] = json!(crate::agents::connection_phase(c).pill(lang));
+    let phase = crate::agents::ConnPhase::parse(s(&c["phase"])).unwrap_or(crate::agents::ConnPhase::Untested);
+    c["pill"] = json!(phase.pill(lang));
     c["checkNote"] = json!(check_note(c, lang));
     c["summary"] = json!(connection_summary(c, kind, lang));
     c["checks"] = json!(check_steps(c, lang));

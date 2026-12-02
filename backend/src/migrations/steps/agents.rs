@@ -5,6 +5,7 @@ use crate::agents::{check_id, private_env_value, protect_claude_env, read_secret
 use crate::db::ConfigKind;
 use anyhow::{Context, Result};
 use serde_json::{Value, json};
+use std::collections::BTreeMap;
 use std::path::Path;
 
 /// Data version 7: the presets over Claude Code are gone. An agent made from one becomes a Claude
@@ -114,13 +115,16 @@ pub(crate) fn migrate_claude_env(tx: &rusqlite::Transaction, home: Option<&Path>
         };
         let before = secrets.clone();
         let api_auth = c["auth"] == "apikey";
-        let env = c.get_mut("env").and_then(Value::as_object_mut).context("Claude Agent 环境变量格式无效")?;
-        let original = env.clone();
+        let original: BTreeMap<String, Option<String>> =
+            serde_json::from_value(c.get("env").cloned().unwrap_or_default())
+                .context("Claude Agent 环境变量格式无效")?;
+        let mut env = original.clone();
         if api_auth && let Some(key) = private_env_value(&secrets, "ANTHROPIC_API_KEY").filter(|s| !s.is_empty()) {
-            env.insert("ANTHROPIC_API_KEY".into(), json!(key));
+            env.insert("ANTHROPIC_API_KEY".into(), Some(key.to_string()));
         }
-        protect_claude_env(env, &mut secrets);
-        let changed = *env != original;
+        protect_claude_env(&mut env, &mut secrets);
+        let changed = env != original;
+        c.insert("env".into(), json!(env));
         if secrets != before
             && let Some(file) = &file
         {

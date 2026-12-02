@@ -1,0 +1,214 @@
+[
+  {
+    "id": "cx-chatgpt",
+    "kind": "codex",
+    "base": "codex",
+    "name": "C1",
+    "auth": "chatgpt",
+    "bin": "",
+    "prompt": "",
+    "createdAt": 1796241671984,
+    "status": "untested",
+    "error": null,
+    "errorLog": null,
+    "env": {},
+    "login": {
+      "state": "running",
+      "at": 7
+    }
+  },
+  {
+    "id": "cx-api",
+    "kind": "codex",
+    "base": "codex",
+    "name": "C2",
+    "auth": "apikey",
+    "bin": "/opt/codex",
+    "prompt": "be brief",
+    "createdAt": 1796241671991,
+    "status": "testing",
+    "error": null,
+    "errorLog": null,
+    "baseUrl": "https://gw.example/v1",
+    "env": {
+      "A": "1",
+      "B": "two words"
+    },
+    "testStartedAt": 11,
+    "check": [
+      {
+        "step": "运行组件",
+        "ok": true,
+        "detail": "已安装 1"
+      },
+      {
+        "step": "运行时",
+        "ok": null,
+        "detail": "…"
+      }
+    ]
+  },
+  {
+    "id": "cx-import",
+    "kind": "codex",
+    "base": "codex",
+    "name": "Codex",
+    "auth": "import",
+    "bin": "",
+    "prompt": "",
+    "createdAt": 1796241671997,
+    "status": "untested",
+    "error": null,
+    "errorLog": null,
+    "source": "",
+    "env": {},
+    "importedEnv": []
+  },
+  {
+    "id": "cc-oauth",
+    "kind": "claude",
+    "base": "claude",
+    "name": "Claude",
+    "auth": "oauth",
+    "bin": "",
+    "prompt": "",
+    "createdAt": 1796241672071,
+    "status": "ok",
+    "error": null,
+    "errorLog": null,
+    "env": {},
+    "testStartedAt": 13,
+    "checkedAt": 21,
+    "elapsedMs": 9,
+    "agentInfo": {
+      "name": "claude-agent-acp",
+      "version": "1.0"
+    },
+    "options": {
+      "controls": [
+        {
+          "id": "mode",
+          "name": "Mode",
+          "desc": null,
+          "category": "mode",
+          "type": "select",
+          "via": "mode",
+          "current": "default",
+          "permission": true,
+          "options": [
+            {
+              "value": "default",
+              "name": "Default",
+              "desc": null
+            },
+            {
+              "value": "bypassPermissions",
+              "name": "Bypass",
+              "desc": null
+            }
+          ]
+        }
+      ],
+      "planToggles": [],
+      "model": {
+        "id": "model",
+        "current": "opus",
+        "options": [
+          {
+            "value": "opus",
+            "name": "Opus",
+            "desc": null
+          }
+        ]
+      }
+    },
+    "reply": "PONG",
+    "login": {
+      "state": "done",
+      "at": 3
+    }
+  },
+  {
+    "id": "cc-api",
+    "kind": "claude",
+    "base": "claude",
+    "name": "Claude",
+    "auth": "apikey",
+    "bin": "",
+    "prompt": "",
+    "createdAt": 1796241672077,
+    "status": "error",
+    "error": "凭据：401",
+    "errorLog": "tail",
+    "env": {
+      "ANTHROPIC_BASE_URL": "https://gw.example",
+      "ANTHROPIC_AUTH_TOKEN": null,
+      "ANTHROPIC_MODEL": "m1",
+      "ANTHROPIC_API_KEY": null
+    },
+    "testStartedAt": 12,
+    "checkedAt": 20,
+    "elapsedMs": 8,
+    "check": [
+      {
+        "step": "ACP 适配器",
+        "ok": true,
+        "detail": "old"
+      },
+      {
+        "step": "凭据",
+        "ok": false,
+        "detail": "401"
+      }
+    ]
+  },
+  {
+    "id": "cc-import",
+    "kind": "claude",
+    "base": "claude",
+    "name": "Claude",
+    "auth": "import",
+    "bin": "",
+    "prompt": "",
+    "createdAt": 1796241672083,
+    "status": "untested",
+    "error": null,
+    "errorLog": null,
+    "source": "~/.claude",
+    "env": {},
+    "importedEnv": []
+  },
+  {
+    "id": "pi-api",
+    "kind": "pi",
+    "base": "pi",
+    "name": "Pi",
+    "auth": "apikey",
+    "bin": "",
+    "prompt": "",
+    "createdAt": 1796241672177,
+    "status": "untested",
+    "error": null,
+    "errorLog": null,
+    "env": {
+      "ANTHROPIC_API_KEY": null,
+      "PI_X": null
+    }
+  },
+  {
+    "id": "pi-import",
+    "kind": "pi",
+    "base": "pi",
+    "name": "Pi",
+    "auth": "import",
+    "bin": "",
+    "prompt": "",
+    "createdAt": 1796241672183,
+    "status": "untested",
+    "error": null,
+    "errorLog": null,
+    "source": "",
+    "env": {},
+    "importedEnv": []
+  }
+]

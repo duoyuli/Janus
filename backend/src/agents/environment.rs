@@ -3,6 +3,7 @@
 
 use super::*;
 use serde_json::Map;
+use std::collections::BTreeMap;
 use std::io::ErrorKind;
 
 /// An agent's secrets file (`Layout::agent_secrets`); none yet reads as empty.
@@ -56,17 +57,18 @@ fn is_public(name: &str, value: &str) -> bool {
 }
 
 // @project-doc docs/operations/20261031-security.md#secrets
-pub(crate) fn protect_claude_env(env: &mut Map<String, Value>, secrets: &mut Value) {
+pub(crate) fn protect_claude_env(env: &mut BTreeMap<String, Option<String>>, secrets: &mut Value) {
     let mut private = Map::new();
     for (name, value) in env {
-        if let Some(s) = value.as_str()
+        if let Some(s) = value.as_deref()
             && !s.is_empty()
             && !is_public(name, s)
         {
+            let s = json!(value.take());
             if name == "ANTHROPIC_API_KEY" {
-                secrets["apiKey"] = value.take();
+                secrets["apiKey"] = s;
             } else {
-                private.insert(name.clone(), value.take());
+                private.insert(name.clone(), s);
             }
         }
     }
@@ -97,10 +99,11 @@ mod tests {
         ];
         let mut body = json!({ "kind":"claude", "auth":"apikey", "newId":"gateway",
             "envText":exports.map(|(k,v)| format!("export {k}={v}")).join("\n") });
-        let saved = app.save_connection(&body).unwrap();
+        let saved = app.save_connection(&input(body.clone())).unwrap();
         let id = "gateway";
-        assert_eq!(saved["id"], id);
+        assert_eq!(saved.id, id);
         assert!(app.credential_check(&saved).0);
+        let saved = json!(saved);
         let env: HashMap<_, _> = app.spec_for(id).unwrap().env.into_iter().collect();
         for (k, v) in exports {
             assert_eq!(env[k], v);
@@ -108,7 +111,7 @@ mod tests {
         assert!(!env.contains_key("ANTHROPIC_API_KEY"));
         assert_eq!(saved["env"].get("ANTHROPIC_AUTH_TOKEN"), Some(&Value::Null));
         assert_eq!(saved["env"]["ANTHROPIC_MODEL"], "deepseek-v4.1-flash");
-        for value in [saved, app.connection(id).unwrap(), json!(app.connections().unwrap())] {
+        for value in [saved, json!(app.connection(id).unwrap()), json!(app.connections().unwrap())] {
             assert!(!value.to_string().contains("test-token-value"));
         }
         // The editor reads every value back, the private one included.
@@ -121,20 +124,20 @@ mod tests {
 
         body["id"] = json!(id);
         body["envText"] = json!("ANTHROPIC_AUTH_TOKEN\nANTHROPIC_MODEL=other");
-        app.save_connection(&body).unwrap();
+        app.save_connection(&input(body.clone())).unwrap();
         let launched = || app.spec_for(id).unwrap().env.into_iter().collect::<HashMap<_, _>>();
         assert_eq!(launched()["ANTHROPIC_AUTH_TOKEN"], "test-token-value");
         body["envText"] = json!("ANTHROPIC_AUTH_TOKEN=");
-        app.save_connection(&body).unwrap();
+        app.save_connection(&input(body.clone())).unwrap();
         assert!(!launched().contains_key("ANTHROPIC_AUTH_TOKEN"));
         body["envText"] = json!("ANTHROPIC_AUTH_TOKEN");
-        assert!(app.save_connection(&body).is_err(), "an absent value cannot be retained");
+        assert!(app.save_connection(&input(body.clone())).is_err(), "an absent value cannot be retained");
         body["envText"] = json!("export ANTHROPIC_API_KEY='new-test-key'\nHOME=/outside");
-        app.save_connection(&body).unwrap();
+        app.save_connection(&input(body.clone())).unwrap();
         assert_eq!(launched()["ANTHROPIC_API_KEY"], "new-test-key");
         assert_ne!(launched()["HOME"], "/outside");
         body["envText"] = json!("MY_GATEWAY_SECRET=private-value");
-        let saved = app.save_connection(&body).unwrap();
+        let saved = json!(app.save_connection(&input(body.clone())).unwrap());
         assert!(!launched().contains_key("ANTHROPIC_API_KEY"), "deleting a line removes its value");
         assert!(!saved.to_string().contains("private-value"));
         assert!(!std::fs::read_to_string(&file).unwrap().contains("new-test-key"));
@@ -157,7 +160,7 @@ mod tests {
             let env_text = text.join("\n") + "\nOWN=mine" + key;
             let body =
                 json!({ "id": id, "kind": kind.as_str(), "auth": "apikey", "apiKey": "sk-test", "envText": env_text });
-            app.save_connection(&body).unwrap();
+            app.save_connection(&input(body.clone())).unwrap();
             let env = app.spec_for(&id).unwrap().env;
             assert!(env.iter().any(|(k, v)| k == "OWN" && v == "mine"), "{kind:?}: its own variables still go");
             let outside: Vec<&String> = env.iter().filter(|(_, v)| v == "/outside").map(|(k, _)| k).collect();
@@ -171,7 +174,7 @@ mod tests {
         let app = crate::orchestrator::test_app(dir.path());
         let timeout = |env_text: &str| {
             let body = json!({ "id": "gateway", "kind": "claude", "auth": "apikey", "envText": env_text });
-            app.save_connection(&body).unwrap();
+            app.save_connection(&input(body.clone())).unwrap();
             let env: HashMap<_, _> = app.spec_for("gateway").unwrap().env.into_iter().collect();
             env.get("API_TIMEOUT_MS").cloned()
         };
