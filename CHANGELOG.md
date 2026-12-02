@@ -4,6 +4,14 @@ Janus 的版本按日期命名，新版本写在最上面，每节列出这一�
 
 Janus versions are named by date, newest first. Each section lists the changes of that version: what people can see, and bug fixes, performance and stability improvements (internal ones included), in Chinese and then in English. Write the section for a version in `CHANGELOG.md` before releasing it: the `Release` workflow uses that section as the GitHub Release notes and fails when there is no `## <version>` section. A release candidate (RC) gets a section too, titled with its version (`## 2026.11.27-rc.1`); when its changes ship in a stable version, merge those RC sections into the stable one. See [CI and releases](docs/operations/20261101-ci_release.md#release) for the format and the release steps.
 
+## 2026.12.02.6
+
+- 个人助理的「Agent 会话」也读 Pi 的会话了：新建时 `~/.pi/agent/sessions` 存在就默认读它，会话卡片的「添加目录」可以加 Pi 别的 profile 的目录（`PI_CODING_AGENT_DIR` 指向的）。和 Claude Code、Codex 一样只收你说的话和项目路径，不收 Pi 的回复、工具输出和系统提示。
+- 内部：会话目录是谁的直接用 Agent 的 `Runtime`（`claude`、`codex`、`pi`，存的取值不变，不需要数据迁移）；助理视图的会话目录多 `agent`（Agent 的名字），另有 `sessionAgents`（能加目录的 Agent），应用按它们显示。
+
+- The assistant's Agent Sessions source reads Pi's sessions too: a new one reads `~/.pi/agent/sessions` when it is there, and Add Folder on the sessions card can add another Pi profile's folder (where `PI_CODING_AGENT_DIR` points). As with Claude Code and Codex, only what you said and the project's path are kept, not Pi's replies, tool output or system prompt.
+- Internal: whose records a session folder holds is the agent's `Runtime` (`claude`, `codex`, `pi`; the stored values are unchanged, so there is no migration); the assistant view's session folders gain `agent` (the agent's name), and `sessionAgents` lists the agents a folder can be added for, which the app shows.
+
 ## 2026.12.02.5
 
 - 新增个人助理（预览）：侧栏单独一组「助理」，在团队和对话上面，这一行写助理的名字（在助理的设置里起，不起就叫 Janus）。它用你自己配置的模型接口（OpenAI 兼容或 Anthropic，填地址、模型和密钥）读你指定的本机信息：文件夹（文件名和文本文件的开头）、你在 Claude Code 和 Codex 会话里说的话（不取 Agent 的回复，可以加多个账号或 profile 的目录）、你勾选的应用的系统通知（要完整磁盘访问，应用直接在卡片里勾）。每 15 分钟收一次新内容，写简报前和点「现在看一遍」时也收。
