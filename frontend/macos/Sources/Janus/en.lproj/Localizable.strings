@@ -1666,9 +1666,6 @@
 "读这个信息源" = "Read this source";
 "移除…" = "Remove…";
 "允许提整理方案（每次都要你逐项批准）" = "May propose tidying (you approve each change every time)";
-"还没选应用" = "No apps picked yet";
-"选应用…" = "Pick Apps…";
-"读哪些应用的通知" = "Whose notifications to read";
 "打开权限设置" = "Open Permissions";
 "通知中心里还没有通知" = "Notification Center has no notifications yet";
 "助理自己记、自己改，你可以改、删、还原" = "The assistant keeps it up itself; you can edit, delete or restore";
@@ -1690,3 +1687,13 @@
 "全部删除…" = "Delete All…";
 "你的个人助理：简报、待办和整理方案" = "Your personal assistant: briefs, todos and tidying proposals";
 "%lld 个整理方案等你审批" = "%lld tidying proposals waiting for your approval";
+"不再读这个目录" = "Stop reading this folder";
+"不再读这个目录，从它收进来的内容一起删掉" = "Stop reading this folder; what was collected from it goes too";
+"多个账号或 profile 时，把它们的目录也加进来" = "With more than one account or profile, add their folders too";
+"Claude Code 的目录…" = "Claude Code Folder…";
+"Codex 的目录…" = "Codex Folder…";
+"添加目录" = "Add Folder";
+"选 profile 的目录（CLAUDE_CONFIG_DIR、CODEX_HOME 指向的）或其中的 projects、sessions" = "Pick a profile's folder (where CLAUDE_CONFIG_DIR or CODEX_HOME points) or the projects or sessions folder in it";
+"选 %@ 的 profile 目录，或其中存会话记录的目录" = "Pick a %@ profile folder, or the folder in it that keeps session records";
+"再读一次" = "Read Again";
+"读哪些应用的通知（只读勾上的）" = "Whose notifications to read (only the ticked ones)";

@@ -30,7 +30,9 @@ struct AssistantSources: View {
         if sources.isEmpty {
             Card { Text(L.text("还没有信息源。从右上角加一个。")).foregroundStyle(.secondary) }
         }
-        ForEach(sources, id: \.self) { s in AssistantSourceCard(store: store, source: s) }
+        // A card is its source, whatever its line says: collecting rewrites the line, and must not
+        // build the card anew under the person's hand.
+        ForEach(sources, id: \.["id"].str) { s in AssistantSourceCard(store: store, source: s) }
     }
 
     private func addFolder() {
@@ -47,7 +49,6 @@ struct AssistantSources: View {
 struct AssistantSourceCard: View {
     let store: AppStore
     let source: JSON
-    @Local private var picking = false
 
     var body: some View {
         let id = source["id"].str
@@ -80,19 +81,9 @@ struct AssistantSourceCard: View {
                 }
                 .toggleStyle(.checkbox).font(.callout)
             case "sessions":
-                ForEach(source["records"].array, id: \.self) { r in
-                    Text("\(r["of"].str == "claude" ? "Claude Code" : "Codex")：\(L.tilde(r["path"].str))").font(.caption).foregroundStyle(.secondary)
-                }
+                SessionFolders(store: store, source: source)
             default:
-                HStack {
-                    let apps = source["apps"].array.map(\.str)
-                    Text(apps.isEmpty ? L.text("还没选应用") : apps.joined(separator: L.text("、"))).font(.caption).foregroundStyle(.secondary).lineLimit(2)
-                    Spacer()
-                    Button(L.text("选应用…")) { picking = true }
-                        .popover(isPresented: $picking, arrowEdge: .bottom) {
-                            NotificationApps(store: store, source: source) { picking = false }
-                        }
-                }
+                NotificationApps(store: store, source: source)
             }
         }
     }
@@ -106,57 +97,108 @@ struct AssistantSourceCard: View {
     }
 }
 
-/// The apps whose notifications Notification Center holds, to tick the ones the assistant reads.
+/// The folders a sessions source reads, each to remove, and a menu to add another: a second
+/// profile's (`CLAUDE_CONFIG_DIR`, `CODEX_HOME`), picked as the profile's own folder or the
+/// records in it.
+// @project-doc docs/domains/20261202-assistant.md#sources
+struct SessionFolders: View {
+    let store: AppStore
+    let source: JSON
+
+    var body: some View {
+        let records = source["records"].array
+        VStack(alignment: .leading, spacing: 2) {
+            ForEach(records, id: \.self) { r in
+                HStack(spacing: 6) {
+                    Text(verbatim: "\(Self.agent(r["of"].str))：\(L.tilde(r["path"].str))").font(.caption).foregroundStyle(.secondary)
+                        .lineLimit(1).truncationMode(.middle).textSelection(.enabled)
+                    Spacer(minLength: 4)
+                    IconButton(symbol: "minus.circle", label: L.text("不再读这个目录"), size: 10, color: .secondary,
+                               help: L.text("不再读这个目录，从它收进来的内容一起删掉")) {
+                        Task { await save(records.filter { $0 != r }) }
+                    }
+                }
+            }
+            HStack {
+                Text(L.text("多个账号或 profile 时，把它们的目录也加进来")).font(.caption).foregroundStyle(.secondary)
+                Spacer()
+                Menu {
+                    Button(L.text("Claude Code 的目录…")) { add("claude", records) }
+                    Button(L.text("Codex 的目录…")) { add("codex", records) }
+                } label: {
+                    Text(L.text("添加目录"))
+                }
+                .fixedSize()
+                .help(L.text("选 profile 的目录（CLAUDE_CONFIG_DIR、CODEX_HOME 指向的）或其中的 projects、sessions"))
+            }
+            .padding(.top, 4)
+        }
+    }
+
+    static func agent(_ of: String) -> String { of == "claude" ? "Claude Code" : "Codex" }
+
+    private func add(_ of: String, _ records: [JSON]) {
+        let p = NSOpenPanel()
+        p.canChooseDirectories = true
+        p.canChooseFiles = false
+        // Profiles live in hidden folders (~/.claude-work, ~/.codex-2).
+        p.showsHiddenFiles = true
+        p.directoryURL = URL(fileURLWithPath: NSHomeDirectory())
+        p.message = L.text("选 \(Self.agent(of)) 的 profile 目录，或其中存会话记录的目录")
+        p.prompt = L.text("添加")
+        guard p.runModal() == .OK, let url = p.url else { return }
+        Task { await save(records + [["of": JSON(of), "path": JSON(url.path)]]) }
+    }
+
+    private func save(_ records: [JSON]) async {
+        await store.updateAssistantSource(source["id"].str, ["records": JSON.array(records.map { ["of": $0["of"], "path": $0["path"]] })])
+    }
+}
+
+/// The apps Notification Center has notifications of, right on the notifications card: each
+/// ticked one is read, and a tick is saved at once. Read when the card shows; when they can't be
+/// read, why, and the way to the permission.
+// @project-doc docs/architecture/20261031-frontend.md#assistant
 struct NotificationApps: View {
     let store: AppStore
     let source: JSON
-    let done: () -> Void
-    @Local private var apps: [JSON]?
-    @Local private var error: String?
-    @Local private var picked: Set<String> = []
+    @Local private var all = false
+    private static let shown = 8
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text(L.text("读哪些应用的通知")).font(.headline)
-            if let error {
+        let id = source["id"].str
+        let read = store.notificationApps[id]
+        let picked = Set(source["apps"].array.map(\.str))
+        VStack(alignment: .leading, spacing: 4) {
+            if let error = read?["error"].string {
                 Text(error).font(.callout).foregroundStyle(Tone.red.color).fixedSize(horizontal: false, vertical: true)
-                Button(L.text("打开权限设置")) { done(); store.openSettings(.permissions) }
-            } else if let apps {
-                if apps.isEmpty { Text(L.text("通知中心里还没有通知")).foregroundStyle(.secondary) }
-                ScrollView {
-                    VStack(alignment: .leading, spacing: 4) {
-                        ForEach(apps, id: \.self) { a in
-                            let app = a["app"].str
-                            Toggle(isOn: Binding(get: { picked.contains(app) }, set: { on in if on { picked.insert(app) } else { picked.remove(app) } })) {
-                                Text("\(app) · \(a["count"].int ?? 0)").font(.callout)
-                            }
-                            .toggleStyle(.checkbox)
-                        }
-                    }
-                }
-                .frame(maxHeight: 320)
                 HStack {
-                    Spacer()
-                    Button(L.text("保存")) {
-                        Task {
-                            await store.updateAssistantSource(source["id"].str, ["apps": JSON.array(picked.sorted().map(JSON.init))])
-                            done()
-                        }
+                    Button(L.text("打开权限设置")) { store.openSettings(.permissions) }
+                    Button(L.text("再读一次")) { Task { await store.loadNotificationApps(id) } }
+                }
+            } else if let apps = read?["apps"].array {
+                Text(apps.isEmpty ? L.text("通知中心里还没有通知") : L.text("读哪些应用的通知（只读勾上的）"))
+                    .font(.caption).foregroundStyle(.secondary)
+                // The ones ticked stay in sight even when they have no notification left.
+                let names = apps.map { $0["app"].str } + picked.sorted().filter { p in !apps.contains { $0["app"].str == p } }
+                let counts = Dictionary(apps.map { ($0["app"].str, $0["count"].int ?? 0) }, uniquingKeysWith: { a, _ in a })
+                ForEach(all ? names : Array(names.prefix(Self.shown)), id: \.self) { app in
+                    Toggle(isOn: Binding(get: { picked.contains(app) }, set: { on in
+                        let next = on ? picked.union([app]) : picked.subtracting([app])
+                        Task { await store.updateAssistantSource(id, ["apps": JSON.array(next.sorted().map { JSON($0) })]) }
+                    })) {
+                        Text(verbatim: "\(app) · \(counts[app] ?? 0)").font(.callout)
                     }
-                    .buttonStyle(.primary)
+                    .toggleStyle(.checkbox)
+                }
+                if names.count > Self.shown {
+                    Button(all ? L.text("收起") : L.text("展开全部（\(names.count)）")) { all.toggle() }.buttonStyle(.link).font(.caption)
                 }
             } else {
-                ProgressView().frame(maxWidth: .infinity)
+                ProgressView().controlSize(.small)
             }
         }
-        .popoverBody(width: 380)
-        .task {
-            picked = Set(source["apps"].array.map(\.str))
-            switch await store.notificationApps(source["id"].str) {
-            case .success(let list): apps = list
-            case .failure(let e): error = e.message
-            }
-        }
+        .task(id: id) { await store.loadNotificationApps(id) }
     }
 }
 

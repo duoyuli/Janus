@@ -258,13 +258,17 @@ enum Snapshots {
         case "close-window": NSApp.windows.first { $0.isVisible && $0.canBecomeMain }?.close()
         // The assistant's page as the person uses it: a tab (`assistant-tab today|chat|sources|memory|log|settings`),
         // approving some changes of a proposal (`assistant-approve <id> 0,2`), undoing a log entry
-        // (`assistant-undo <id>`), ticking a todo (`assistant-todo <id>`).
+        // (`assistant-undo <id>`), ticking a todo (`assistant-todo <id>`), changing a source (`assistant-source`).
         case "assistant-tab": store.assistantTab = AssistantTab(rawValue: arg) ?? .today
         case "assistant-approve":
             let p = arg.split(separator: " ").map(String.init)
             await store.approveProposal(p.first ?? "", changes: (p.count > 1 ? p[1] : "").split(separator: ",").compactMap { Int($0) })
         case "assistant-undo": await store.undoAssistant(arg)
         case "assistant-todo": await store.tickAssistantTodo(arg, done: true)
+        // A source changed as its card does (`assistant-source <id> <json>`), such as its session folders.
+        case "assistant-source":
+            let p = arg.split(separator: " ", maxSplits: 1).map(String.init)
+            if p.count == 2, let body = try? JSON.parse(Data(p[1].utf8)) { await store.updateAssistantSource(p[0], body) }
         case "back": store.back()
         case "forward": store.goForward()
         // Look at both appearances without changing the system's.
@@ -311,6 +315,7 @@ enum Snapshots {
                 }),
                 // The assistant's page as the app last read it, and the tab shown.
                 "assistant": store.assistant ?? .null, "assistantTab": JSON(store.assistantTab.rawValue),
+                "notificationApps": .object(store.notificationApps),
                 "sendKey": JSON(SendKeySetting.shared.value.rawValue),
                 // Settings › 通用 › 更新: whether updates install themselves.
                 "autoUpdate": JSON(Updater.shared.automatic),
