@@ -1,9 +1,9 @@
 //! The repository's rules that a reader could check by eye, checked by `cargo test` instead, so CI
 //! keeps them: the merge checklist in `AGENTS.md` (file size, no silenced lints, no placeholder
 //! bindings) and the single entry points the modules document (`git.rs` runs every `git`,
-//! `util.rs` writes hex and reads randomness, `text.rs` writes numbers, the foundation modules do
-//! not reach for `App`). Each rule reads the source as text; a rule
-//! that needs an exception names it here, with the reason.
+//! `util.rs` writes hex and reads randomness, `text.rs` writes numbers, event kinds are matched
+//! as `EventKind`, the foundation modules do not reach for `App`). Each rule reads the source as
+//! text; a rule that needs an exception names it here, with the reason.
 // @project-doc docs/architecture/20261116-modules.md#enforced_rules
 
 use std::fs;
@@ -160,6 +160,32 @@ fn only_text_rs_writes_numbers_for_people() {
         }
     }
     assert!(elsewhere.is_empty(), "use crate::text::{{num, compact, money}}:\n{}", elsewhere.join("\n"));
+}
+
+/// An event's kind is `EventKind` everywhere but where it is declared: a kind matched as a string
+/// would quietly stop matching when it is renamed or misspelt, as a variant cannot.
+#[test]
+fn event_kinds_are_matched_as_eventkind() {
+    let declared = fs::read_to_string(root().join("backend/src/events.rs")).unwrap();
+    let kinds: Vec<String> = declared
+        .lines()
+        .filter_map(|l| l.split_once(" = \"").and_then(|(_, r)| r.split_once('"')).map(|(k, _)| format!("\"{k}\"")))
+        .filter(|k| k.contains('.'))
+        .collect();
+    assert!(kinds.len() > 50, "read the kinds from events.rs: {kinds:?}");
+    let mut strings = Vec::new();
+    for path in sources("backend/src", &["rs"]) {
+        if rel(&path) == "backend/src/events.rs" {
+            continue;
+        }
+        let text = fs::read_to_string(&path).unwrap();
+        for (i, line) in production(&path, &text).lines().enumerate() {
+            if let Some(k) = kinds.iter().find(|k| line.contains(k.as_str())) {
+                strings.push(format!("{}:{}: {k}", rel(&path), i + 1));
+            }
+        }
+    }
+    assert!(strings.is_empty(), "match crate::events::EventKind, not its string:\n{}", strings.join("\n"));
 }
 
 /// The foundation: modules that know nothing of `App`, the database or the orchestrator, so each

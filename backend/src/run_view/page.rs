@@ -141,67 +141,84 @@ pub struct EventMark {
 }
 
 /// The symbol and colour of an event of `kind` (the apps' `L.icon`, `L.tone(of:)`).
-pub fn event_mark(kind: &str) -> EventMark {
+pub fn event_mark(kind: EventKind) -> EventMark {
     let icon = match kind {
-        "run.created" => "created",
-        "run.cancelled" | "run.interrupted" => "stop",
-        "run.paused" => "pause",
-        "run.resumed" | "attempt.started" => "start",
-        "task.ready" => "next",
-        "task.assigned" => "assign",
-        "attempt.failed" | "approval.denied" | "task.failed" | "verification.failed" | "run.failed" => "fail",
-        "task.retry_scheduled" | "run.recovered" | "control.released" => "retry",
-        "task.reopened" => "reopen",
-        "result.submitted" => "submit",
-        "task.succeeded"
-        | "approval.granted"
-        | "risk.accepted"
-        | "run.merged"
-        | "verification.passed"
-        | "tool.completed" => "done",
-        "artifact.created" => "artifact",
-        "context.handoff" => "handoff",
-        "question.asked" => "question",
-        "question.escalated" => "escalate",
-        "question.answered" | "input.requested" | "result.amended" | "user.message" => "write",
-        "answer.delivered" | "input.answered" | "decision.withdrawn" => "reply",
-        "approval.requested" => "flag",
-        "run.delivered" => "delivered",
-        "task.blocked" => "blocked",
-        "task.skipped_by_decision" | "session.prompt" => "forward",
-        "verification.started" | "session.parked" => "waiting",
-        "tool.call" | "tool.started" => "tool",
-        "message.routed" | "message.delivered" => "route",
-        "agent.message" => "quote",
-        "control.taken" => "hand",
-        "session.interrupted" => "interrupt",
-        "task.conflict" => "warning",
-        "lead.stalled" | "task.stalled" => "stall",
-        "task.split_requested" => "split",
+        EventKind::RunCreated => "created",
+        EventKind::RunCancelled | EventKind::RunInterrupted => "stop",
+        EventKind::RunPaused => "pause",
+        EventKind::RunResumed | EventKind::AttemptStarted => "start",
+        EventKind::TaskReady => "next",
+        EventKind::TaskAssigned => "assign",
+        EventKind::AttemptFailed
+        | EventKind::ApprovalDenied
+        | EventKind::TaskFailed
+        | EventKind::VerificationFailed
+        | EventKind::RunFailed => "fail",
+        EventKind::TaskRetryScheduled | EventKind::RunRecovered | EventKind::ControlReleased => "retry",
+        EventKind::TaskReopened => "reopen",
+        EventKind::ResultSubmitted => "submit",
+        EventKind::TaskSucceeded
+        | EventKind::ApprovalGranted
+        | EventKind::RiskAccepted
+        | EventKind::RunMerged
+        | EventKind::VerificationPassed
+        | EventKind::ToolCompleted => "done",
+        EventKind::ArtifactCreated => "artifact",
+        EventKind::ContextHandoff => "handoff",
+        EventKind::QuestionAsked => "question",
+        EventKind::QuestionEscalated => "escalate",
+        EventKind::QuestionAnswered | EventKind::InputRequested | EventKind::ResultAmended | EventKind::UserMessage => {
+            "write"
+        }
+        EventKind::AnswerDelivered | EventKind::InputAnswered | EventKind::DecisionWithdrawn => "reply",
+        EventKind::ApprovalRequested => "flag",
+        EventKind::RunDelivered => "delivered",
+        EventKind::TaskBlocked => "blocked",
+        EventKind::TaskSkippedByDecision | EventKind::SessionPrompt => "forward",
+        EventKind::VerificationStarted | EventKind::SessionParked => "waiting",
+        EventKind::ToolCall | EventKind::ToolStarted => "tool",
+        EventKind::MessageRouted | EventKind::MessageDelivered => "route",
+        EventKind::AgentMessage => "quote",
+        EventKind::ControlTaken => "hand",
+        EventKind::SessionInterrupted => "interrupt",
+        EventKind::TaskConflict => "warning",
+        EventKind::LeadStalled | EventKind::TaskStalled => "stall",
+        EventKind::TaskSplitRequested => "split",
         _ => "dot",
     };
-    let tone =
-        match kind {
-            "task.succeeded" | "approval.granted" | "input.answered" | "run.delivered" | "risk.accepted"
-            | "run.merged" => Some(Tone::Green),
-            "question.asked"
-            | "question.escalated"
-            | "approval.requested"
-            | "input.requested"
-            | "run.paused"
-            | "control.taken"
-            | "session.interrupted"
-            | "user.message"
-            | "task.conflict"
-            | "lead.stalled"
-            | "task.stalled"
-            | "task.split_requested" => Some(Tone::Amber),
-            "attempt.failed" | "approval.denied" | "run.cancelled" | "task.failed" | "run.failed"
-            | "run.interrupted" => Some(Tone::Red),
-            "agent.status" | "tool.call" | "tool.completed" | "task.ready" | "session.parked" => Some(Tone::Gray),
-            "tool.started" | "session.prompt" => Some(Tone::Blue),
-            _ => None,
-        };
+    let tone = match kind {
+        EventKind::TaskSucceeded
+        | EventKind::ApprovalGranted
+        | EventKind::InputAnswered
+        | EventKind::RunDelivered
+        | EventKind::RiskAccepted
+        | EventKind::RunMerged => Some(Tone::Green),
+        EventKind::QuestionAsked
+        | EventKind::QuestionEscalated
+        | EventKind::ApprovalRequested
+        | EventKind::InputRequested
+        | EventKind::RunPaused
+        | EventKind::ControlTaken
+        | EventKind::SessionInterrupted
+        | EventKind::UserMessage
+        | EventKind::TaskConflict
+        | EventKind::LeadStalled
+        | EventKind::TaskStalled
+        | EventKind::TaskSplitRequested => Some(Tone::Amber),
+        EventKind::AttemptFailed
+        | EventKind::ApprovalDenied
+        | EventKind::RunCancelled
+        | EventKind::TaskFailed
+        | EventKind::RunFailed
+        | EventKind::RunInterrupted => Some(Tone::Red),
+        EventKind::AgentStatus
+        | EventKind::ToolCall
+        | EventKind::ToolCompleted
+        | EventKind::TaskReady
+        | EventKind::SessionParked => Some(Tone::Gray),
+        EventKind::ToolStarted | EventKind::SessionPrompt => Some(Tone::Blue),
+        _ => None,
+    };
     EventMark { icon, tone }
 }
 
@@ -614,8 +631,8 @@ fn trace_row(e: &Event, note: Option<&SectionNote>, w: &Words) -> TraceRow {
     let l = w.lang;
     let null = Value::Null;
     let d = e.data.as_ref().unwrap_or(&null);
-    let kind = e.kind.as_str();
-    let attempt = (kind == "attempt.started").then(|| {
+    let kind = e.kind();
+    let attempt = (kind == EventKind::AttemptStarted).then(|| {
         let n = e.attempt.unwrap_or(0);
         AttemptHead {
             title: tr!(l, "尝试 {n}", "Attempt {n}"),
@@ -626,33 +643,33 @@ fn trace_row(e: &Event, note: Option<&SectionNote>, w: &Words) -> TraceRow {
     });
     let plain = |kind: &'static str, text: String, tone: Tone| Some(Detail { kind, text, tone, checks: vec![] });
     let detail = match kind {
-        "tool.call" | "tool.started" | "tool.completed" => {
-            let after = if kind == "tool.started" {
+        EventKind::ToolCall | EventKind::ToolStarted | EventKind::ToolCompleted => {
+            let after = if kind == EventKind::ToolStarted {
                 l.pick("等待返回…", "Waiting for the result…").to_string()
             } else {
                 format!("→ {}", short(&text(&d["output"]), 200))
             };
             plain("call", format!("{} {}\n{after}", text(&d["tool"]), short(&text(&d["input"]), 200)), Tone::Gray)
         }
-        "question.asked" => {
+        EventKind::QuestionAsked => {
             let (q, options) = (text(&d["question"]), texts(&d["options"]).join(" / "));
             plain("note", tr!(l, "{q}\n选项：{options}", "{q}\nOptions: {options}"), Tone::Gray)
         }
-        "question.answered" if !text(&d["note"]).is_empty() => {
+        EventKind::QuestionAnswered if !text(&d["note"]).is_empty() => {
             let n = text(&d["note"]);
             plain("note", tr!(l, "补充说明：{n}", "Note: {n}"), Tone::Gray)
         }
-        "attempt.failed" => plain("note", text(&d["error"]), Tone::Red),
-        "task.retry_scheduled" => {
+        EventKind::AttemptFailed => plain("note", text(&d["error"]), Tone::Red),
+        EventKind::TaskRetryScheduled => {
             let s = text(&d["strategy"]);
             plain("note", tr!(l, "重试策略：{s}", "Retry strategy: {s}"), Tone::Gray)
         }
-        "artifact.created" => plain(
+        EventKind::ArtifactCreated => plain(
             "note",
             format!("{}\n{} · sha256 {}…", text(&d["desc"]), tilde(&text(&d["path"])), text(&d["hash"])),
             Tone::Gray,
         ),
-        "result.submitted" => {
+        EventKind::ResultSubmitted => {
             let risks = texts(&d["risks"]);
             let text = if risks.is_empty() {
                 String::new()
@@ -662,7 +679,7 @@ fn trace_row(e: &Event, note: Option<&SectionNote>, w: &Words) -> TraceRow {
             };
             Some(Detail { kind: "checks", text, tone: Tone::Amber, checks: checks::lines(list(&d["checks"]), l) })
         }
-        "approval.requested" => plain("code", format!("$ {}", text(&d["command"])), Tone::Gray),
+        EventKind::ApprovalRequested => plain("code", format!("$ {}", text(&d["command"])), Tone::Gray),
         _ => None,
     };
     TraceRow {
