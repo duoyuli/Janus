@@ -75,18 +75,110 @@ struct Shimmer: View {
         if reduceMotion {
             label.foregroundStyle(.secondary)
         } else {
-            TimelineView(.animation(minimumInterval: 1 / 20)) { ctx in
-                let phase = ctx.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 1.6) / 1.6
-                label.foregroundStyle(
-                    LinearGradient(
-                        stops: [
-                            .init(color: .secondary, location: max(0, phase - 0.25)),
-                            .init(color: .primary, location: phase),
-                            .init(color: .secondary, location: min(1, phase + 0.25)),
-                        ],
-                        startPoint: .leading, endPoint: .trailing))
+            // The light moves in Core Animation, not in SwiftUI: a frame redrawn by SwiftUI walks
+            // the whole window's display list, and a light at 20 frames a second kept a busy run
+            // page at a fifth of a core while nothing else changed.
+            // The SwiftUI text, unseen, gives the size and the place, so the line lays out and
+            // truncates as any other; the light is drawn over it, a little wider so that the
+            // two typesetters never part by a fraction of a point.
+            label.hidden()
+                .overlay(alignment: .leading) { ShimmerLabel(text: text).padding(.trailing, -4) }
+                .accessibilityElement().accessibilityLabel(text)
+        }
+    }
+}
+
+/// `Shimmer`'s moving light: the text in the secondary color, and over it the same text in the
+/// primary color behind a gradient mask that Core Animation sweeps across, so no frame of it
+/// runs on the main thread.
+private struct ShimmerLabel: NSViewRepresentable {
+    let text: String
+
+    func makeNSView(context: Context) -> ShimmerView { ShimmerView() }
+
+    func updateNSView(_ view: ShimmerView, context: Context) { view.text = text }
+
+    /// The place `Shimmer`'s unseen text holds.
+    func sizeThatFits(_ proposal: ProposedViewSize, nsView: ShimmerView, context: Context) -> CGSize? {
+        proposal.replacingUnspecifiedDimensions()
+    }
+}
+
+/// Layers this view owns (a layer-hosting view): the text twice, and the mask on the second.
+// @project-doc docs/architecture/20261031-frontend.md#session_turns
+final class ShimmerView: NSView {
+    private let base = CATextLayer()
+    private let lit = CATextLayer()
+    private let band = CAGradientLayer()
+    /// How long the light takes to cross (seconds).
+    static let period: CFTimeInterval = 1.6
+
+    var text = "" {
+        didSet { if text != oldValue { paint() } }
+    }
+
+    init() {
+        super.init(frame: .zero)
+        layer = CALayer()
+        wantsLayer = true
+        for t in [base, lit] {
+            t.truncationMode = .end
+            t.isWrapped = false
+            t.alignmentMode = .left
+            layer?.addSublayer(t)
+        }
+        band.colors = [NSColor.clear.cgColor, NSColor.black.cgColor, NSColor.clear.cgColor]
+        band.startPoint = CGPoint(x: 0, y: 0.5)
+        band.endPoint = CGPoint(x: 1, y: 0.5)
+        band.locations = [0, 0, 0]
+        lit.mask = band
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
+
+    /// The text in the two colors of the appearance it shows in, at the screen's scale.
+    private func paint() {
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        let font = NSFont.preferredFont(forTextStyle: .callout)
+        let scale = window?.backingScaleFactor ?? 2
+        effectiveAppearance.performAsCurrentDrawingAppearance {
+            for (t, color) in [(base, NSColor.secondaryLabelColor), (lit, NSColor.labelColor)] {
+                t.string = NSAttributedString(string: text, attributes: [.font: font, .foregroundColor: color])
+                t.contentsScale = scale
             }
         }
+        CATransaction.commit()
+    }
+
+    /// SwiftUI sizes the view without asking it to lay out: the layers follow here.
+    override func setFrameSize(_ newSize: NSSize) {
+        super.setFrameSize(newSize)
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        for l in [base, lit, band] { l.frame = bounds }
+        CATransaction.commit()
+    }
+
+    override func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        paint()
+    }
+
+    /// The sweep runs while the view is in a window; a layer leaving one drops its animations.
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        band.removeAllAnimations()
+        guard window != nil else { return }
+        paint()
+        let sweep = CABasicAnimation(keyPath: "locations")
+        sweep.fromValue = [-0.25, 0, 0.25]
+        sweep.toValue = [0.75, 1, 1.25]
+        sweep.duration = Self.period
+        sweep.repeatCount = .infinity
+        sweep.isRemovedOnCompletion = false
+        band.add(sweep, forKey: "sweep")
     }
 }
 
