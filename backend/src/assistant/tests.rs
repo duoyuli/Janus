@@ -458,8 +458,9 @@ async fn the_brief_comes_at_its_time_once_a_day() {
     std::fs::create_dir_all(&f).unwrap();
     std::fs::write(f.join("meeting.md"), "周三 15:00 和设计评审").unwrap();
     folder(&app, &f, false);
+    app.save_assistant_settings(&json!({ "briefAt": "" })).unwrap();
     app.assistant_tick().await.unwrap();
-    assert!(app.db.latest_brief().unwrap().is_none(), "no time set, no brief");
+    assert!(app.db.latest_brief().unwrap().is_none(), "turned off, no brief");
     app.save_assistant_settings(&json!({ "briefAt": "00:00" })).unwrap();
     app.assistant_tick().await.unwrap();
     let brief = app.db.latest_brief().unwrap().unwrap();
