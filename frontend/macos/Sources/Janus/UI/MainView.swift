@@ -72,6 +72,8 @@ struct MainView: View {
             InboxView(store: store)
         case .chats:
             ChatsView(store: store)
+        case .assistant:
+            AssistantView(store: store)
         case .home(let id):
             if let ws = store.workspace(id) { HomeView(store: store, ws: ws).id(id) }
             else if let past = store.pastWorkspaces.first(where: { $0["id"].str == id }) { PastWorkspaceView(store: store, ws: past) }
@@ -103,6 +105,7 @@ struct Sidebar: View {
         // item, the open one on a white card.
         VStack(alignment: .leading, spacing: 0) {
             InboxButton(store: store).padding(.top, 10)
+            AssistantButton(store: store)
             ScrollView {
                 VStack(alignment: .leading, spacing: 1) {
                     // Every workspace, one row each: a click opens it (its task records are on its
@@ -385,6 +388,28 @@ struct InboxButton: View {
                     action: { store.open(.inbox) }) {
             Image(systemName: "tray").foregroundStyle(on ? Color.primary : Color.secondary)
         }
+    }
+}
+
+/// The personal assistant, under the inbox: its own place, apart from teams and chats. Its
+/// proposals waiting for approval are counted; the dot shows while it is at work.
+struct AssistantButton: View {
+    let store: AppStore
+
+    private var on: Bool {
+        if case .assistant = store.screen { return true }
+        return false
+    }
+
+    var body: some View {
+        let n = store.assistant?["today"]["proposals"].array.count ?? 0
+        SidebarItem(title: L.text("助理"), selected: on, waiting: n, live: store.assistant?["working"].string != nil,
+                    help: L.text("你的个人助理：简报、待办和整理方案"),
+                    accessibility: n > 0 ? L.text("\(n) 个整理方案等你审批") : "",
+                    action: { store.open(.assistant) }) {
+            Image(systemName: "person.crop.circle").foregroundStyle(on ? Color.primary : Color.secondary)
+        }
+        .task { if store.assistant == nil { await store.loadAssistant() } }
     }
 }
 
