@@ -11,7 +11,7 @@
 - [版本号](#versioning)：确定新版本号时阅读。
 - [更新部分](#update_parts)：修改增量更新包时阅读。
 - [签名](#signing)：修改签名证书和流程时阅读。
-- [本机运行器](#local_runner)：macOS 任务排不到 GitHub 的机器、安装或撤掉本机运行器时阅读。
+- [本机运行器](#local_runner)：macOS 任务在哪台机器上跑、安装或撤掉本机运行器时阅读。
 
 <a id="ci"></a>
 ## 持续集成
@@ -22,7 +22,7 @@
 | --- | --- | --- |
 | Orchestrator | `ubuntu-latest` | `cargo fmt --check`（按 `backend/rustfmt.toml`，格式不一致就失败）、`cargo clippy --all-targets --locked -- -D warnings`（没有诊断才通过），然后 `cargo test --locked`（Rust 编排器的全部测试，含 `flow_tests`） |
 | Web client | `ubuntu-latest` | Node.js 24（`actions/setup-node`，按 `frontend/web/package-lock.json` 缓存 npm 下载），`npm ci --ignore-scripts`、类型检查（`npm run check`）、单元测试（`npm test`）和打包（`vite build`），见 [Web 客户端](../architecture/20261126-web.md#build)。浏览器端到端测试要 Chrome 和服务，在 `just e2e` 里跑 |
-| macOS app (hosted) / (local) | `macos-15` / 本机运行器 | `swift build --build-tests`、`swift test --skip-build`（应用的构建和 Swift Testing 测试，只编译一次）。两条腿只有一条真的干活，见[本机运行器](#local_runner)；Pull Request 只有 `hosted` |
+| macOS app (local) / (hosted) | 本机运行器 / `macos-15` | `swift build --build-tests`、`swift test --skip-build`（应用的构建和 Swift Testing 测试，只编译一次）。两条腿只有一条真的干活，本机在线时是本机，见[本机运行器](#local_runner)；Pull Request 只有 `hosted` |
 | CI result | `ubuntu-latest` | CI 的结论：Orchestrator 和 Web client 通过，并且有一条腿通过了应用测试。Release 等的是它 |
 
 编排器的前两步本地用 `just lint` 执行，`just fmt` 按配置格式化；Web 的检查和测试本地用 `just test-web`。
@@ -171,16 +171,17 @@ Node.js 部分的 `content` 是它所有文件内容和符号链接的哈希，�
 <a id="local_runner"></a>
 ## 本机运行器
 
-GitHub 托管的 macOS arm64 运行器容量不足时，任务排约 15 分钟后被 GitHub 取消。为了不卡住 CI 和发布，维护者的 Mac 上常驻一个自托管运行器，托管机器 5 分钟没接单就由它接手。决策和取舍见 [ADR](../decisions/20261124-local_runner_fallback.md)，风险见[安全边界：本机运行器](20261031-security.md#local_runner)。
+GitHub 托管的 macOS arm64 运行器常常要排几分钟，容量不足时排约 15 分钟后被 GitHub 取消。维护者的 Mac 上常驻一个自托管运行器，几秒就能接单：macOS 任务先在它上面跑，它离线时才由托管机器接手。一次 CI 因此从约 7 分钟（其中 5 分钟在等托管机器）降到约 2.5 分钟。决策和取舍见 [ADR：本机运行器](../decisions/20261124-local_runner_fallback.md)和 [ADR：本机先跑](../decisions/20261202-local_runner_first.md)，风险见[安全边界：本机运行器](20261031-security.md#local_runner)。
 
 **两条腿**：CI 的 `macos-app` 和 Release 的 `dmg` 都用矩阵从同一份步骤生成两个任务，`hosted`（`macos-15`）和 `local`（`[self-hosted, macOS, ARM64, janus-local]`）。检出之后的第一步是 `.github/scripts/claim-runner.sh`，它决定这条腿干不干活（输出 `work`），后面每一步都带 `if: steps.claim.outputs.work == 'true'`：
 
-- `local` 立刻开始，每 10 秒看一次 `hosted`：5 分钟内它开始执行（或已经结束）就让出；否则接手，执行名为「Take over」的步骤。
-- `hosted` 的机器到了以后，看 `local` 有没有成功的「Take over」步骤：有就让出，没有就干活。
-- 托管机器恰好在本机接手的那一刻到达时，两条腿都会干活：测试跑两遍，安装包发布两次（后一次覆盖前一次），结果相同。
+- `local` 一开始就干活，只在 `hosted` 已经有成功的「Take over」步骤时让出（本机运行器离线期间托管机器做完了，它后来才上线）。
+- `hosted` 的机器到了以后看 `local`：已经开始执行或已经结束（成功或失败）就让出；还在排队（本机运行器离线）、被取消，或这次运行没有 `local`（Pull Request）就接手，执行名为「Take over」的步骤。
+- 两条腿让出的条件不同，不会都让出。托管机器恰好在本机开始的那一刻到达时，两条腿都会干活：测试跑两遍，安装包发布两次（后一次覆盖前一次），结果相同。
+- 读这次运行的任务状态失败时（GitHub API 偶尔重置连接）最多试 5 次，还读不到这一步才失败。
 - CI 里推送到 `main` 的运行和手动运行有 `local`；Pull Request 的运行只有 `hosted`，排不到就和原来一样失败。手动运行时 `leg` 选 `local` 只跑本机这条腿，用来单独试本机运行器上的应用测试（`gh workflow run ci.yml -f leg=local`）。
 
-**结论看「CI result」**：`hosted` 一直排不到时，GitHub 最后会取消它，整次运行显示失败，即使 `local` 已经通过。任务「CI result」是唯一的判定：Orchestrator 通过，并且某条腿的「Test」步骤成功；某条腿失败，或者所有腿都结束了却没有一条测过，就失败。Release 的「Wait for CI on this commit」读的是这个任务。Release 自己的运行在同样的情况下也会显示失败，安装包是否发出以 Release 页面和 `local` 那条腿为准。
+**结论看「CI result」**：本机已经做完时，`hosted` 的机器一到就让出；它一直排不到时，GitHub 最后会取消它，整次运行显示失败，即使 `local` 已经通过。任务「CI result」是唯一的判定：Orchestrator 通过，并且某条腿的「Test」步骤成功；某条腿失败，或者所有腿都结束了却没有一条测过，就失败。Release 的「Wait for CI on this commit」读的是这个任务。Release 自己的运行在同样的情况下也会显示失败，安装包是否发出以 Release 页面和 `local` 那条腿为准。
 
 **本机这条腿和托管的差别**：不装 Rust 工具链（`dtolnay/rust-toolchain` 会改掉维护者的默认工具链），用机器上已有的 Rust、Swift、Node.js 和 `gh`；机器上只有命令行工具、没有 Xcode 时，Swift Testing 的宏插件要显式指定路径，构建和测试两步的额外参数由 `frontend/macos/scripts/swift-test-flags.sh` 给出（`just test-mac` 用的是同一个脚本，GitHub 的机器装了 Xcode，参数为空）；签名步骤改过的钥匙串搜索列表在最后一步恢复。打出的安装包用的是本机的 SDK 和编译器，和 `macos-15` 上打出的不完全一样，最低系统版本和签名相同。
 
@@ -208,4 +209,4 @@ plutil -replace SessionCreate -bool false ~/Library/LaunchAgents/actions.runner.
 
 运行器启动时的 `PATH` 在 `config.sh` 运行时记进 `.path`，要包含 `cargo`、`swift`、`node`、`gh` 和 `python3`。查看状态用 `./svc.sh status` 或 `gh api repos/duoyuli/Janus/actions/runners`。
 
-**撤掉**：`./svc.sh stop && ./svc.sh uninstall`，再用 `./config.sh remove --token <移除令牌>` 注销（令牌来自 `gh api -X POST repos/duoyuli/Janus/actions/runners/remove-token`），最后删除目录。运行器不在线时，`local` 这条腿一直排队，`hosted` 照常工作；`hosted` 也排不到时，和没有本机运行器时一样失败。
+**撤掉**：`./svc.sh stop && ./svc.sh uninstall`，再用 `./config.sh remove --token <移除令牌>` 注销（令牌来自 `gh api -X POST repos/duoyuli/Janus/actions/runners/remove-token`），最后删除目录。运行器不在线时，`local` 这条腿一直排队，`hosted` 的机器到了就接手；`hosted` 也排不到时，和没有本机运行器时一样失败。

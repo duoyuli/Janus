@@ -1,42 +1,53 @@
 #!/usr/bin/env bash
 # Decides whether this leg of a macOS job does the work. A macOS job has two legs from one
-# definition: `hosted` on GitHub's runner and `local` on the maintainer's own Mac
-# (docs/operations/20261101-ci_release.md#local_runner). GitHub's arm64 Macs can be out of capacity
-# for longer than GitHub keeps a job queued, so:
+# definition: `local` on the maintainer's own Mac and `hosted` on GitHub's runner
+# (docs/operations/20261101-ci_release.md#local_runner). The local runner picks a job up in
+# seconds, while GitHub's arm64 Macs often queue for minutes, so the local leg goes first and the
+# hosted one is the fallback for when the local runner is offline:
 #
-#   local   starts at once and gives the hosted leg five minutes to get a machine. If one arrives
-#           it stands down; otherwise it takes the job over (the step named "Take over").
-#   hosted  works when its machine arrives, unless the local leg has taken the job over by then.
+#   local   works at once, unless the hosted leg has already taken the job over (its step named
+#           "Take over"): the local runner came back online after the hosted machine did the work.
+#   hosted  takes the job over (the step "Take over") only when the local leg has not started:
+#           the local runner is offline, or the run has no local leg (pull requests). Otherwise it
+#           stands down.
+#
+# The legs stand down on different conditions, so they never both stand down; at worst both work
+# (the hosted machine arrives in the moment the local leg starts), which only repeats the work.
 #
 # Usage: claim-runner.sh <hosted|local> <name of the other leg's job>   (needs GH_TOKEN)
 # Writes `work=true|false` to $GITHUB_OUTPUT; every later step of the job runs only when it is true.
 set -euo pipefail
 me="$1" other="$2"
-# The jobs of this attempt of this run, through a jq filter.
+# The jobs of this attempt of this run, through a jq filter; tried again when the API call fails
+# (a reset connection once failed a whole release).
 jobs() {
-  gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}/attempts/${GITHUB_RUN_ATTEMPT}/jobs?per_page=100" --jq "$1"
+  local i
+  for i in 1 2 3 4 5; do
+    gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}/attempts/${GITHUB_RUN_ATTEMPT}/jobs?per_page=100" --jq "$1" && return 0
+    echo "Reading this run's jobs failed (try ${i} of 5)" >&2
+    sleep $((i * 3))
+  done
+  return 1
 }
 work=true
-if [ "$me" = hosted ]; then
+if [ "$me" = local ]; then
   took="$(jobs ".jobs[] | select(.name == \"${other}\") | .steps[]? | select(.name == \"Take over\" and .conclusion == \"success\") | .name")"
   if [ -n "$took" ]; then
-    echo "The local runner took this job over while no hosted machine was available: nothing to do here."
+    echo "A hosted machine took this job over while the local runner was offline: nothing to do here."
     work=false
+  else
+    echo "The local runner does the job."
   fi
 else
-  for _ in $(seq 1 30); do
-    state="$(jobs ".jobs[] | select(.name == \"${other}\") | \"\(.status) \(.conclusion)\"")"
-    # No hosted leg in this run (the release tried on the local runner alone): nothing to wait for.
-    [ -n "$state" ] || break
-    case "$state" in
-      in_progress*|"completed success"|"completed failure")
-        echo "A hosted machine took the job (${state}): the local runner stands down."
-        work=false
-        break
-        ;;
-    esac
-    sleep 10
-  done
-  [ "$work" = true ] && echo "No hosted machine (${state:-this run has no hosted leg}): the local runner takes over."
+  state="$(jobs ".jobs[] | select(.name == \"${other}\") | \"\(.status) \(.conclusion)\"")"
+  case "$state" in
+    in_progress*|"completed success"|"completed failure")
+      echo "The local runner has the job (${state}): the hosted machine stands down."
+      work=false
+      ;;
+    *)
+      echo "The local runner has not started (${state:-this run has no local leg}): the hosted machine takes the job over."
+      ;;
+  esac
 fi
 echo "work=${work}" >>"$GITHUB_OUTPUT"

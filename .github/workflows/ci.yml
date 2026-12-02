@@ -11,7 +11,7 @@ on:
   workflow_dispatch:
     inputs:
       leg:
-        description: "both: GitHub's Mac, the local runner after five minutes. local: the local runner alone, to try it"
+        description: "both: the local runner, GitHub's Mac when it is offline. local: the local runner alone, to try it"
         type: choice
         options: [both, local]
         default: both
@@ -75,9 +75,9 @@ jobs:
         working-directory: frontend/web
         run: npx vite build
 
-  # Two legs of one job: GitHub's Mac, and the maintainer's own Mac when GitHub has none for five
-  # minutes (.github/scripts/claim-runner.sh). A pull request gets the hosted leg only: it never
-  # runs on the maintainer's machine.
+  # Two legs of one job: the maintainer's own Mac, which picks a job up in seconds, and GitHub's Mac
+  # for when it is offline (.github/scripts/claim-runner.sh). A pull request gets the hosted leg
+  # only: it never runs on the maintainer's machine.
   macos-app:
     name: macOS app (${{ matrix.where }})
     strategy:
@@ -91,10 +91,10 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: .github/scripts/claim-runner.sh "${{ matrix.where }}" "${{ matrix.other }}"
-      # The hosted leg reads this step to know the job was taken over.
+      # The local leg reads this step to know the job was taken over while it was offline.
       - name: Take over
-        if: matrix.where == 'local' && steps.claim.outputs.work == 'true'
-        run: echo "Building and testing on the local runner"
+        if: matrix.where == 'hosted' && steps.claim.outputs.work == 'true'
+        run: echo "Building and testing on GitHub's Mac"
       - name: Swift version
         if: steps.claim.outputs.work == 'true'
         run: swift --version

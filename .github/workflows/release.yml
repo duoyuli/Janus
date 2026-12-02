@@ -16,7 +16,7 @@ on:
         required: true
         default: "0.0.0-dev"
       leg:
-        description: "both: GitHub's Mac, the local runner after five minutes. local: the local runner alone, to try it"
+        description: "both: the local runner, GitHub's Mac when it is offline. local: the local runner alone, to try it"
         type: choice
         options: [both, local]
         default: both
@@ -27,8 +27,8 @@ permissions:
   actions: read
 
 jobs:
-  # Two legs of one job: GitHub's Mac, and the maintainer's own Mac when GitHub has none for five
-  # minutes (.github/scripts/claim-runner.sh). Only one of them builds and publishes.
+  # Two legs of one job: the maintainer's own Mac, which picks a job up in seconds, and GitHub's Mac
+  # for when it is offline (.github/scripts/claim-runner.sh). Only one of them builds and publishes.
   dmg:
     name: Build Janus.dmg (${{ matrix.where }})
     strategy:
@@ -44,10 +44,10 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: .github/scripts/claim-runner.sh "${{ matrix.where }}" "${{ matrix.other }}"
-      # The hosted leg reads this step to know the job was taken over.
+      # The local leg reads this step to know the job was taken over while it was offline.
       - name: Take over
-        if: matrix.where == 'local' && steps.claim.outputs.work == 'true'
-        run: echo "Packaging on the local runner"
+        if: matrix.where == 'hosted' && steps.claim.outputs.work == 'true'
+        run: echo "Packaging on GitHub's Mac"
       # No Rust cache: caches saved on a tag are visible to that tag only, so the next release could
       # never use one, and main's (debug) cache does not help a release build.
       # The local runner builds with the toolchain the machine has: installing one would change the
@@ -127,7 +127,7 @@ jobs:
         if: steps.claim.outputs.work == 'true'
         with:
           name: Janus-${{ steps.v.outputs.version }}
-          # Both legs work only when a hosted machine arrives in the moment the local one takes over.
+          # Both legs work only when a hosted machine arrives in the moment the local leg starts.
           overwrite: true
           path: |
             dist/Janus-*.dmg

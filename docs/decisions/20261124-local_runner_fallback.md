@@ -1,6 +1,6 @@
 # ADR：GitHub 的 macOS 运行器排不到时，改在维护者的本机运行器上跑
 
-- 状态：已采纳（accepted），记录于 2026-11-24。
+- 状态：已采纳（accepted），记录于 2026-11-24；第 2 条（托管先、本机等 5 分钟再接手）已被 [ADR：macOS 任务先在本机运行器上跑，GitHub 的机器兜底](20261202-local_runner_first.md) 取代（2026-12-02），其余各条仍有效。
 - 相关文档：[CI 与发布：本机运行器](../operations/20261101-ci_release.md#local_runner)、[安全边界：本机运行器](../operations/20261031-security.md#local_runner)。
 
 ## 背景
