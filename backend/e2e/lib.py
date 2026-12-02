@@ -33,6 +33,9 @@ FAKE_AGENT = os.path.join(ROOT, "backend", "testdata", "fake_acp.py")
 # The npm packages Janus runs for the built-in runtimes (backend/src/adapters.rs `ADAPTERS`).
 ADAPTER_PACKAGES = {"codex": "@agentclientprotocol/codex-acp", "claude": "@agentclientprotocol/claude-agent-acp"}
 STAND_IN_VERSION = "9.9.9"
+# Adapters whose version Janus fixes (`Fixed` in backend/src/adapters.rs): the stand-in sits in the
+# directory of that very version, since Janus starts nothing else.
+FIXED_ADAPTERS = {"pi": ("pi-acp", "0.0.35-pi1.7.0-j1")}
 # The names that may stand at the top of Janus home: `layout::TOP` in backend/src/layout.rs
 # (docs/operations/20261031-deployment.md#layout).
 HOME_TOP = {"config.toml", "janus.pid", "bin", "data", "work", "cache", "tmp", "logs", "backups"}
@@ -354,27 +357,27 @@ def git_repo(path, files=None):
 
 
 def stand_in_adapters(home, python):
-    """Codex and Claude Code adapters that run the scripted agent instead of the real one.
+    """Codex, Claude Code and Pi adapters that run the scripted agent instead of the real one.
 
     Janus starts a built-in runtime as `node <bin of the npm package>` from
     `<home>/cache/adapters/<id>/current`; here that script hands stdio to fake_acp.py, so the release
     build's own launch path (adapter lookup, Node, isolation, lead rules) runs unchanged."""
-    for id_, package in ADAPTER_PACKAGES.items():
+    stand_ins = {id_: (package, STAND_IN_VERSION) for id_, package in ADAPTER_PACKAGES.items()}
+    for id_, (package, version) in {**stand_ins, **FIXED_ADAPTERS}.items():
         d = os.path.join(home, "cache", "adapters", id_)
-        pkg = os.path.join(d, STAND_IN_VERSION, "node_modules", package)
+        pkg = os.path.join(d, version, "node_modules", package)
         os.makedirs(pkg, exist_ok=True)
         with open(os.path.join(pkg, "package.json"), "w") as f:
-            json.dump({"name": package, "version": STAND_IN_VERSION, "bin": {package.split("/")[-1]: "shim.js"}}, f)
+            json.dump({"name": package, "version": version, "bin": {package.split("/")[-1]: "shim.js"}}, f)
         with open(os.path.join(pkg, "shim.js"), "w") as f:
             f.write(stand_in_shim(python))
         # What Janus writes after a real install: a version without it is not listed and cannot be
         # switched to.
-        with open(os.path.join(d, STAND_IN_VERSION, ".janus-adapter.json"), "w") as f:
-            json.dump({"id": id_, "version": STAND_IN_VERSION, "ref": STAND_IN_VERSION,
-                       "package": package, "installedAt": 1}, f)
+        with open(os.path.join(d, version, ".janus-adapter.json"), "w") as f:
+            json.dump({"id": id_, "version": version, "ref": version, "package": package, "installedAt": 1}, f)
         link = os.path.join(d, "current")
         if not os.path.islink(link):
-            os.symlink(STAND_IN_VERSION, link)
+            os.symlink(version, link)
 
 
 def real_node():
@@ -415,10 +418,10 @@ class Ctx:
         os.makedirs(p, exist_ok=True)
         return p
 
-    def team(self, name, lead="codex", members=("m1",), script=None, files=None, brief="", slots=None, fake_files=()):
+    def team(self, name, lead="codex", members=("m1",), script=None, files=None, brief="", slots=None, fake_files=(), member_kind="claude"):
         """A workspace with a lead on a stand-in `lead` adapter (codex or claude) and collaborators
-        on the stand-in Claude Code adapter, all the scripted agent sharing one FAKE_DIR. Role ids
-        are `<name>-<member>`."""
+        on the stand-in `member_kind` adapter (Claude Code unless told), all the scripted agent
+        sharing one FAKE_DIR. Role ids are `<name>-<member>`."""
         fake = Fake(self.path(name, "fake"), script)
         for f in fake_files:
             fake.touch(f)
@@ -426,11 +429,12 @@ class Ctx:
         env = f"FAKE_DIR={fake.dir}"
         def connection(suffix, kind):
             auth = ({"auth": "apikey", "envText": env + "\nexport ANTHROPIC_AUTH_TOKEN=e2e-token"} if kind == "claude"
+                    else {"auth": "apikey", "envText": env + "\nexport ANTHROPIC_API_KEY=e2e-token"} if kind == "pi"
                     else {"auth": "apikey", "apiKey": "sk-e2e-not-a-key", "envText": env})
             return self.api("POST", "/api/setup/connections", {"id": f"{name}-{suffix}", "kind": kind,
                                                                "name": f"{name} {suffix}", **auth})
         lead_conn = connection(lead, lead)
-        member_conn = connection("fake", "claude")
+        member_conn = connection("fake", member_kind)
         lead_role = self.api("POST", "/api/setup/roles", {
             "id": f"{name}-lead", "name": f"{name} 负责人", "desc": "负责人", "connection": lead_conn["id"], "lead": True})
         roles = {}

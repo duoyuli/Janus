@@ -500,6 +500,9 @@ final class AppStore {
     var agentEditorRequest: AgentEditorRequest?
     /// The environment text of the agent editor while it is open, for the end-to-end state.
     var agentEditorEnv: String?
+    /// What the server said of the draft in the digital employee editor while it is open
+    /// (`POST /api/roles/draft`), for the end-to-end state.
+    var roleEditorJudged: JSON?
 
     func editAgent(_ request: AgentEditorRequest) {
         agentEditorRequest = request

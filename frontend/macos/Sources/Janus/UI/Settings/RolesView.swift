@@ -207,7 +207,8 @@ struct RoleEditor: View {
                     SettingRow(title: L.text("可以担任负责人"), detail: judged["leadNote"].str, font: .body) {
                         Toggle(L.text("可以担任负责人"), isOn: Binding(get: { r["lead"].truthy }, set: { r["lead"] = JSON($0) }))
                             .labelsHidden().toggleStyle(.switch)
-                            .disabled(!judged["canLead"].truthy)
+                            // One that may no longer lead (its Agent changed) can still be switched off.
+                            .disabled(!judged["canLead"].truthy && !r["lead"].truthy)
                     }
                     SettingRow(title: L.text("可以在对话里提议数字员工"), detail: L.text("在对话里为你设计数字员工，你看过、勾选后才创建"), font: .body) {
                         Toggle(L.text("可以在对话里提议数字员工"), isOn: Binding(get: { r["hires"].truthy }, set: { r["hires"] = JSON($0) }))
@@ -267,9 +268,10 @@ struct RoleEditor: View {
         .frame(minWidth: 620, idealWidth: 680, minHeight: 480, idealHeight: 760)
         .onAppear { r = original }
         .task(id: "\(r["connection"].str)|\(r["session"])|\(c?["options"] ?? .null)") {
-            if let j = try? await store.api.post("/api/roles/draft?lang=\(L.serverLanguage)", r) { judged = j }
+            if let j = try? await store.api.post("/api/roles/draft?lang=\(L.serverLanguage)", r) { judged = j; store.roleEditorJudged = j }
         }
         .task { await store.loadLibrary() }
+        .onDisappear { store.roleEditorJudged = nil }
     }
 
     private func bind(_ k: String) -> Binding<String> {

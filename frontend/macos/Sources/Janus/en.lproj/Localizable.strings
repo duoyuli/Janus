@@ -1036,7 +1036,7 @@
 "推荐" = "Recommended";
 "还没有 Skill。拖个 GitHub 链接进来，或者从文件夹导入、新建、挑个推荐。" = "No skills yet. Drop in a GitHub link, import a folder, create one, or pick a recommendation.";
 "用 API Key 或其他方式添加" = "Add with an API key or another sign-in";
-"放在数字员工指令前面一起注入（Claude Code 走系统提示，Codex 走开发者指令）。" = "Goes in ahead of the digital employee's instructions (a system prompt for Claude Code, developer instructions for Codex).";
+"放在数字员工指令前面一起注入（Claude Code 和 Pi 走系统提示，Codex 走开发者指令）。" = "Goes in ahead of the digital employee's instructions (a system prompt for Claude Code and Pi, developer instructions for Codex).";
 "负责人「%@」还没有绑定 Agent" = "The lead %@ isn't bound to an Agent yet";
 
 /* Every library item for every digital worker, only through the routers. */
@@ -1569,3 +1569,6 @@
 "在设置里打开" = "Open in Settings";
 "这一批数字员工已经处理过，或者被新的一批替换了" = "These digital employees were already handled, or a newer proposal replaced them";
 "找不到这位数字员工，可能已经删除" = "This digital employee can't be found; it may have been deleted";
+"Pi 不能担任负责人，只做协作者和对话。它没有权限模式：命令和改文件都不经批准。" = "Pi can't lead; it works as a collaborator and in chats. It has no permission modes: it runs commands and changes files without asking.";
+"复制 Pi 的登录凭据、自定义模型和默认模型，不带扩展和 Skill。" = "Copies Pi's logins, custom models and default model, without extensions or skills.";
+"用环境变量填模型厂商的 API Key，Pi 自动选用有 Key 的厂商。" = "Set a model provider's API key as an environment variable; Pi picks a provider that has a key.";

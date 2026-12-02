@@ -39,15 +39,15 @@ struct AgentsSection: View {
                     Text(L.text("还没有接入 Agent")).font(.display(.title3))
                     Text(L.text("把本机在用的 Agent 搬过来，配置和凭据一起带上。")).foregroundStyle(.secondary)
                     HStack {
-                        ForEach(["codex", "claude"].compactMap { store.kind($0) }, id: \.self) { k in
+                        ForEach(store.meta["kinds"].array, id: \.self) { k in
                             Button { editing = newDraft(k["id"].str) } label: {
                                 HStack {
                                     Avatar(initials: k["init"].str, color: k["color"].str, size: 28)
-                                    VStack(alignment: .leading) { Text(k["name"].str).fontWeight(.semibold); Text(L.text("复制本机配置")).font(.caption).foregroundStyle(.secondary) }
+                                    VStack(alignment: .leading) { Text(L.catalogText(k["name"].str)).fontWeight(.semibold); Text(L.text("复制本机配置")).font(.caption).foregroundStyle(.secondary) }
                                 }
                                 .padding(8)
                             }
-                            .help(L.text("复制本机 \(k["name"].str) 的配置和凭据"))
+                            .help(L.text("复制本机 \(L.catalogText(k["name"].str)) 的配置和凭据"))
                         }
                     }
                     Button(L.text("用 API Key 或其他方式添加")) { editing = newDraft("codex") }.buttonStyle(.link)
@@ -327,6 +327,13 @@ struct ConnectionEditor: View {
         let auths = k["auths"].array
         let auth = auths.first { $0["id"].str == draft["auth"].str } ?? auths.first
         VStack(alignment: .leading, spacing: 14) {
+            // What this kind of Agent can't do in Janus, as the server words it (`note` of the kind).
+            if k["note"].truthy {
+                Label(L.catalogText(k["note"].str), systemImage: "info.circle")
+                    .font(.callout).foregroundStyle(.secondary)
+                    .padding(10).frame(maxWidth: .infinity, alignment: .leading)
+                    .background(Color.soft, in: RoundedRectangle(cornerRadius: 8))
+            }
             HStack(alignment: .top, spacing: 12) {
                 field(L.text("名称")) { TextField(L.catalogText(k["name"].str), text: str("name")).textFieldStyle(.roundedBorder) }
                 field("ID", hint: store.meta["agentsDir"].str + "/" + (editing ? draft["id"].str : draft["newId"].str)) {
@@ -372,7 +379,7 @@ struct ConnectionEditor: View {
                     if k["runtime"].truthy {
                         field(L.text("运行时路径")) { TextField(k["runtime"]["detected"].truthy ? k["runtime"]["detected"].str : k["runtime"]["placeholder"].str, text: str("bin")).textFieldStyle(.roundedBorder).font(.system(.body, design: .monospaced)) }
                     }
-                    field(L.text("自定义提示词"), hint: L.text("放在数字员工指令前面一起注入（Claude Code 走系统提示，Codex 走开发者指令）。")) {
+                    field(L.text("自定义提示词"), hint: L.text("放在数字员工指令前面一起注入（Claude Code 和 Pi 走系统提示，Codex 走开发者指令）。")) {
                         TextArea(text: str("prompt"), minHeight: 70, maxHeight: 160, label: L.text("自定义提示词"))
                     }
                     if !store.envAuth(draft["kind"].str, draft["auth"].str) { envField(template: "") }

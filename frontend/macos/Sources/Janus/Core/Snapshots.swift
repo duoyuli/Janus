@@ -306,8 +306,11 @@ enum Snapshots {
                 // Whether this app would update itself: never while a test drives it.
                 "updateEnabled": JSON(Updater.shared.enabled),
                 // Settings › 数字员工 as listed: each group's title and its employees, in order.
-                // The digital employee being edited, and whether its editor offers 招聘顾问 (a new one).
-                "editingRole": store.editingRole.map { ["id": $0["id"], "offersRecruiter": JSON(store.offersRecruiter($0))] } ?? .null,
+                // The digital employee being edited, whether its editor offers 招聘顾问 (a new one), and
+                // what it shows of leading: whether it may and the line under the switch.
+                "editingRole": store.editingRole.map { ["id": $0["id"], "offersRecruiter": JSON(store.offersRecruiter($0)),
+                                                        "canLead": store.roleEditorJudged?["canLead"] ?? .null,
+                                                        "leadNote": store.roleEditorJudged?["leadNote"] ?? .null] } ?? .null,
                 // The new-chat page and the workspace editor list them the same way.
                 "roleGroups": JSON.array(store.servedRoleGroups.map { g in
                     ["group": g["group"], "title": g["title"], "roles": g["roles"]]
