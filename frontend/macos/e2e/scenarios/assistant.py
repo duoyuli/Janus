@@ -5,6 +5,8 @@ through its tools, and approving folder changes, with a stand-in sidecar in plac
 import hashlib
 import json
 import os
+import plistlib
+import sqlite3
 
 from app import drawn
 from lib import ROOT, wait
@@ -32,6 +34,23 @@ def stand_in_sidecar(home, python):
                 "process.exit(r.status === null ? 1 : r.status);\n")
     with open(os.path.join(d, ".janus-sidecar.json"), "w") as f:
         f.write("{}")
+
+
+def notification_db(path, rows):
+    """Notification Center's database as macOS keeps it (the tables and columns Janus reads; each
+    notification a binary property list): `rows` are (app, title, body)."""
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    db = sqlite3.connect(path)
+    db.executescript("CREATE TABLE app (app_id INTEGER PRIMARY KEY, identifier VARCHAR);"
+                     "CREATE TABLE record (rec_id INTEGER PRIMARY KEY, app_id INTEGER, uuid BLOB, data BLOB, request_date REAL,"
+                     " request_last_date REAL, delivered_date REAL, presented Bool, style INTEGER, snooze_fire_date REAL);")
+    for i, (app, title, body) in enumerate(rows):
+        row = db.execute("SELECT app_id FROM app WHERE identifier = ?", (app,)).fetchone()
+        app_id = row[0] if row else db.execute("INSERT INTO app (identifier) VALUES (?)", (app,)).lastrowid
+        data = plistlib.dumps({"app": app, "req": {"titl": title, "body": body}}, fmt=plistlib.FMT_BINARY)
+        db.execute("INSERT INTO record (app_id, data, delivered_date) VALUES (?, ?, ?)", (app_id, data, 786000000.0 + i))
+    db.commit()
+    db.close()
 
 
 def ask(ctx, *lines):
@@ -88,7 +107,42 @@ def assistant(ctx, c):
     ask(ctx, call("search_items", {"words": "演示"}), call("search_items", {"words": "AGENT-REPLY-NOT-COLLECTED"}))
     reply = ctx.api("GET", "/api/assistant?lang=zh")["messages"][-1]["text"]
     c("深色" in reply and "没有找到" in reply, f"会话只收用户说的话，Agent 的回复搜不到：{reply[:80]}")
-    same("应用的信息源和服务端一致", lambda a: [(s["id"], s["count"], s["line"]) for s in a["sources"]])
+    # A second Claude Code profile (`CLAUDE_CONFIG_DIR`), added on the sessions card by its own folder.
+    profile = os.path.join(ctx.host_home, ".claude-work")
+    os.makedirs(os.path.join(profile, "projects", "-work-api"), exist_ok=True)
+    with open(os.path.join(profile, "projects", "-work-api", "s2.jsonl"), "w") as f:
+        f.write(json.dumps({"type": "user", "cwd": "/work/api", "message": {"role": "user", "content": "工作账号：周三前把接口文档发给小李"}}, ensure_ascii=False) + "\n")
+    sessions = next(s for s in ctx.api("GET", "/api/assistant?lang=zh")["sources"] if s["kind"] == "sessions")
+    records = [{"of": r["of"], "path": r["path"]} for r in sessions["records"]] + [{"of": "claude", "path": profile}]
+    app.do("open assistant", "assistant-tab sources", f"assistant-source {sessions['id']} {json.dumps({'records': records}, ensure_ascii=False)}")
+    wait(lambda: len(next(s for s in ctx.api("GET", "/api/assistant?lang=zh")["sources"] if s["kind"] == "sessions")["records"]) == 2, "加上第二个 profile", 30)
+    paths = [r["path"] for r in next(s for s in ctx.api("GET", "/api/assistant?lang=zh")["sources"] if s["kind"] == "sessions")["records"]]
+    c(paths == [os.path.join(ctx.host_home, ".claude", "projects"), os.path.join(profile, "projects")],
+      f"在应用里给 Agent 会话加了另一个 profile 的目录，读的是其中的 projects：{paths}")
+
+    # System notifications: the card lists the apps Notification Center has notifications of; only
+    # the ticked one is read.
+    notification_db(os.path.join(ctx.host_home, "Library", "Group Containers", "group.com.apple.usernoted", "db2", "db"), [
+        ("com.tencent.xinwechat", "王总", "明天上午十点开会，带上季度报表"),
+        ("com.tencent.xinwechat", "小李", "接口文档收到了吗"),
+        ("com.apple.mobilesms", "银行", "验证码 123456"),
+    ])
+    note = ctx.api("POST", "/api/assistant/sources", {"kind": "notifications"})
+    served = ctx.api("GET", f"/api/assistant/sources/{note['id']}/apps")["apps"]
+    st = app.until(lambda s: (s.get("notificationApps") or {}).get(note["id"], {}).get("apps") is not None,
+                   "系统通知的卡片读出有通知的应用", "open assistant", "assistant-tab sources")
+    c(st["notificationApps"][note["id"]]["apps"] == served == [{"app": "com.tencent.xinwechat", "count": 2}, {"app": "com.apple.mobilesms", "count": 1}],
+      f"应用：系统通知的卡片直接列出有通知的应用和条数，和服务端一致：{served}")
+    app.do("open assistant", f"assistant-source {note['id']} {json.dumps({'apps': ['com.tencent.xinwechat']})}")
+    wait(lambda: next(s for s in ctx.api("GET", "/api/assistant?lang=zh")["sources"] if s["id"] == note["id"])["apps"] == ["com.tencent.xinwechat"], "勾上微信", 30)
+    ctx.api("POST", "/api/assistant/collect", timeout=60)
+    view = ctx.api("GET", "/api/assistant?lang=zh")
+    counts = {s["kind"]: s["count"] for s in view["sources"]}
+    ask(ctx, call("search_items", {"words": "季度报表"}), call("search_items", {"words": "验证码"}), call("search_items", {"words": "接口文档"}))
+    reply = ctx.api("GET", "/api/assistant?lang=zh")["messages"][-1]["text"]
+    c(counts["notifications"] == 2 and counts["sessions"] == 2 and "王总" in reply and "验证码" not in reply.split("\n")[1] and "工作账号" in reply,
+      f"只收了勾上的微信的通知，没勾的信息没收；第二个 profile 的会话也收进来了（{counts}）")
+    same("应用的信息源和服务端一致", lambda a: [(s["id"], s["count"], s["line"], s["records"], s["apps"]) for s in a["sources"]])
     app.do("open assistant", "assistant-tab sources", "shot assistant-sources")
     c(drawn(app.picture("assistant-sources")), "应用：信息源页画出来了（assistant-sources.png）")
 

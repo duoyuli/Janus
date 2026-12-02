@@ -174,6 +174,56 @@ async fn sessions_keep_only_what_the_person_said() {
 }
 
 #[tokio::test]
+async fn session_folders_can_be_another_profiles_and_a_removed_one_takes_its_items() {
+    let (app, d) = ready("profiles");
+    // Nothing at the usual places: the source starts with no folder.
+    let id = app.add_assistant_source(&json!({ "kind": "sessions" })).unwrap()["id"].as_str().unwrap().to_string();
+    assert!(app.db.get::<Source>(&id).unwrap().unwrap().records.is_empty());
+    // A second Claude Code profile (`CLAUDE_CONFIG_DIR`), given as its own directory.
+    let work = d.join("claude-work");
+    std::fs::create_dir_all(work.join("projects/-site")).unwrap();
+    std::fs::write(
+        work.join("projects/-site/s.jsonl"),
+        json!({ "type": "user", "cwd": "/site", "message": { "role": "user", "content": "工作账号：发布新版首页" } })
+            .to_string(),
+    )
+    .unwrap();
+    let codex = d.join("codex-home/sessions/2026/12/02");
+    std::fs::create_dir_all(&codex).unwrap();
+    std::fs::write(
+        codex.join("rollout-x.jsonl"),
+        json!({ "type": "event_msg", "payload": { "type": "user_message", "message": "Codex 的另一个账号" } })
+            .to_string(),
+    )
+    .unwrap();
+    let records = json!([
+        { "of": "claude", "path": work },
+        { "of": "claude", "path": work.join("projects") },
+        { "of": "codex", "path": d.join("codex-home") },
+    ]);
+    app.update_assistant_source(&id, &json!({ "records": records })).unwrap();
+    let s = app.db.get::<Source>(&id).unwrap().unwrap();
+    assert_eq!(
+        s.records,
+        vec![
+            Records { of: RecordsOf::Claude, path: work.join("projects").to_string_lossy().into_owned() },
+            Records { of: RecordsOf::Codex, path: d.join("codex-home/sessions").to_string_lossy().into_owned() },
+        ],
+        "a profile's directory reads the records inside it, once"
+    );
+    assert_eq!(app.collect_assistant().await.unwrap()["new"], 2);
+
+    let missing = json!({ "records": [{ "of": "claude", "path": d.join("nowhere") }] });
+    let err = app.update_assistant_source(&id, &missing).unwrap_err();
+    assert!(format!("{err:#}").contains("不存在"), "{err:#}");
+    assert_eq!(app.db.get::<Source>(&id).unwrap().unwrap().records.len(), 2, "a refused change keeps the folders");
+
+    app.update_assistant_source(&id, &json!({ "records": [{ "of": "codex", "path": d.join("codex-home") }] })).unwrap();
+    let left = app.db.find_items(&[], None, 10).unwrap();
+    assert!(left.len() == 1 && left[0].body.contains("另一个账号"), "the removed folder's items go: {left:?}");
+}
+
+#[tokio::test]
 async fn notifications_are_read_only_for_the_apps_picked() {
     let (app, d) = ready("notifications");
     let db = d.join("usernoted/db");

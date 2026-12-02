@@ -104,6 +104,9 @@ fn source_line(s: &Source, count: i64, collected: Option<&super::sources::Collec
     if s.kind == SourceKind::Notifications && s.apps.is_empty() {
         return tr!(l, "还没选读哪些应用的通知", "No apps picked yet");
     }
+    if s.kind == SourceKind::Sessions && s.records.is_empty() {
+        return tr!(l, "还没有会话目录，加一个", "No session folders yet; add one");
+    }
     match collected {
         Some(c) => tr!(l, "{count} 条 · {}收集", "{count} items · collected {}", crate::text::date_time(c.at, now, l)),
         None => tr!(l, "{count} 条", "{count} items"),

@@ -60,7 +60,7 @@
 | `sessions` | 每个目录最新的 300 个记录文件：Claude Code 是 `projects/<项目>/<会话>.jsonl`（不读 `subagents/`），Codex 是 `sessions/<年>/<月>/<日>/rollout-*.jsonl`。只取用户自己说的话：Claude 的 `user` 行里的文字（跳过 `isMeta`、工具结果、以 `<` 开头的系统包装），Codex 的 `event_msg` 里的 `user_message`；加上项目路径（Claude 的 `cwd`，Codex 的 `session_meta`） | 记录文件的修改时间没变就不重读 |
 | `notifications` | 见[系统通知](#notifications) | 只读比已有条目更新的通知 |
 
-新建会话信息源时默认读用户家目录下的 `~/.claude/projects` 和 `~/.codex/sessions`；新建通知信息源时 `path` 是通知中心的数据库，`apps` 为空。删除信息源时它的条目一起删。
+新建会话信息源时默认读用户家目录下的 `~/.claude/projects` 和 `~/.codex/sessions` 里存在的那几个；用户有多个账号或 profile 时（`CLAUDE_CONFIG_DIR`、`CODEX_HOME` 指向别的目录）再加目录：每个目录要存在，给的是 profile 自己的目录、里面有 `projects`（Claude Code）或 `sessions`（Codex）时读里面那个，重复的只留一个；不再读的目录，从它收进来的条目一起删。新建通知信息源时 `path` 是通知中心的数据库，`apps` 为空。删除信息源时它的条目一起删。
 
 <a id="notifications"></a>
 ## 系统通知

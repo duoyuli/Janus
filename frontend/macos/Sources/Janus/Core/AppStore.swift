@@ -63,6 +63,10 @@ final class AppStore {
     var assistant: JSON?
     /// The part of the assistant's page shown.
     var assistantTab: AssistantTab = .today
+    /// The apps Notification Center has notifications of, by notifications source, as its card
+    /// last read them (`GET /api/assistant/sources/{id}/apps`): `apps`, or why they can't be read
+    /// (`error`).
+    var notificationApps: [String: JSON] = [:]
     /// Every workspace goal runs were made in, as their snapshots name it (`GET /api/runs/workspaces`).
     var runWorkspaces: [JSON] = []
     /// Workspaces deleted since, whose runs stay (`deleted` as the server marks them): listed after

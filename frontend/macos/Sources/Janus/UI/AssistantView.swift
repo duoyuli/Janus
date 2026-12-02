@@ -229,7 +229,7 @@ struct AssistantToday: View {
         let proposals = t["proposals"].array
         if !proposals.isEmpty {
             SectionTitle(title: L.text("等你审批"), waiting: proposals.count)
-            ForEach(proposals, id: \.self) { p in AssistantProposalCard(store: store, proposal: p) }
+            ForEach(proposals, id: \.["id"].str) { p in AssistantProposalCard(store: store, proposal: p) }
         }
         SectionTitle(title: L.text("今天的简报"), note: t["brief"]["at"].str)
         Card {

@@ -92,16 +92,16 @@ extension AppStore {
         await assistantDo("DELETE", "/sources/\(API.q(s["id"].str))", failed: L.text("没移除"))
     }
 
-    /// The apps whose notifications Notification Center holds, most first; the reason when it
-    /// cannot be read (no Full Disk Access).
-    func notificationApps(_ source: String) async -> Result<[JSON], APIError> {
+    /// Read again which apps Notification Center has notifications of, most first, or why it
+    /// can't be read (no Full Disk Access).
+    func loadNotificationApps(_ source: String) async {
+        let r: JSON
         do {
-            return .success(try await api.get("/api/assistant/sources/\(API.q(source))/apps")["apps"].array)
-        } catch let e as APIError {
-            return .failure(e)
+            r = ["apps": .array(try await api.get("/api/assistant/sources/\(API.q(source))/apps")["apps"].array)]
         } catch {
-            return .failure(APIError(status: 0, message: error.localizedDescription))
+            r = ["error": JSON(error.localizedDescription)]
         }
+        if notificationApps[source] != r { notificationApps[source] = r }
     }
 
     /// Approve the changes of a proposal at `changes` (their `index`).

@@ -6,7 +6,8 @@
 //!   thousand files): its path, size and time, and the beginning of a text file. A file gone from
 //!   the folder is dropped.
 //! - Sessions: what the person said in each Claude Code and Codex session (not the agent's replies
-//!   nor tools' output), with the project it was in.
+//!   nor tools' output), with the project it was in; from the usual directories and any other the
+//!   person adds (another profile's).
 //! - Notifications: see `notifications`.
 // @project-doc docs/domains/20261202-assistant.md#sources
 
@@ -183,6 +184,22 @@ fn said(of: RecordsOf, file: &Path) -> (Vec<String>, String) {
     (said, project)
 }
 
+/// A directory the person gave for session records, as it is read: an existing directory, and
+/// for a profile's own directory (what `CLAUDE_CONFIG_DIR` or `CODEX_HOME` names) the records
+/// inside it (`projects`, `sessions`).
+fn records_dir(r: Records) -> Result<Records> {
+    let p = PathBuf::from(crate::util::expand_home(r.path.trim()));
+    if !p.is_absolute() || !p.is_dir() {
+        anyhow::bail!("目录 {} 不存在", p.display());
+    }
+    let inner = p.join(match r.of {
+        RecordsOf::Claude => "projects",
+        RecordsOf::Codex => "sessions",
+    });
+    let p = if inner.is_dir() { inner } else { p };
+    Ok(Records { of: r.of, path: p.to_string_lossy().into_owned() })
+}
+
 fn sessions(source: &Source, known: &std::collections::HashMap<String, i64>) -> Vec<Item> {
     let mut items = vec![];
     for records in &source.records {
@@ -292,14 +309,14 @@ impl App {
         };
         match kind {
             SourceKind::Folder => {}
+            // The usual places, where they are; others (another profile's) the person adds.
             SourceKind::Sessions => {
-                source.records = vec![
-                    Records {
-                        of: RecordsOf::Claude,
-                        path: home.join(".claude/projects").to_string_lossy().into_owned(),
-                    },
-                    Records { of: RecordsOf::Codex, path: home.join(".codex/sessions").to_string_lossy().into_owned() },
-                ];
+                source.records = [(RecordsOf::Claude, ".claude/projects"), (RecordsOf::Codex, ".codex/sessions")]
+                    .into_iter()
+                    .map(|(of, rel)| (of, home.join(rel)))
+                    .filter(|(_, p)| p.is_dir())
+                    .map(|(of, p)| Records { of, path: p.to_string_lossy().into_owned() })
+                    .collect();
             }
             SourceKind::Notifications => {
                 source.path = notifications::default_path(home).to_string_lossy().into_owned();
@@ -317,6 +334,16 @@ impl App {
         let Some(mut source) = self.db.get::<Source>(id)? else { return Ok(None) };
         self.edit_source(&mut source, body)?;
         self.db.put(&source, crate::util::now_ms())?;
+        // What came from a directory no longer read goes with it.
+        if source.kind == SourceKind::Sessions {
+            let gone: Vec<String> = self
+                .db
+                .item_keys(&source.id)?
+                .into_keys()
+                .filter(|k| !source.records.iter().any(|r| Path::new(k).starts_with(&r.path)))
+                .collect();
+            self.db.drop_items(&source.id, &gone)?;
+        }
         self.assistant_changed();
         Ok(Some(serde_json::to_value(&source)?))
     }
@@ -344,7 +371,15 @@ impl App {
             }
         }
         if source.kind == SourceKind::Sessions && body.get("records").is_some() {
-            source.records = serde_json::from_value(body["records"].clone()).context("会话记录的目录写得不对")?;
+            let asked: Vec<Records> =
+                serde_json::from_value(body["records"].clone()).context("会话记录的目录写得不对")?;
+            source.records = vec![];
+            for r in asked {
+                let r = records_dir(r)?;
+                if !source.records.contains(&r) {
+                    source.records.push(r);
+                }
+            }
         }
         if source.kind == SourceKind::Notifications && body.get("apps").is_some() {
             source.apps = serde_json::from_value(body["apps"].clone()).context("应用列表写得不对")?;
