@@ -163,3 +163,14 @@ private func kinds(_ rows: [Conversation.Row]) -> [String] {
     #expect(RunModel.shown(page: .task("T1"), focus: "T2") == .task("T1"))
     #expect(RunModel.shown(page: .agent("m1"), focus: nil) == .agent("m1"))
 }
+
+/// An opening conversation builds its newest rows first, a step a frame up to the batch; rows
+/// the person loaded (or a row 「@你」 goes to) are built whatever the step.
+@Test func anOpeningConversationBuildsItsNewestRowsFirst() {
+    let ids = Array(1...200)
+    #expect(ChatWindow.start(ids, from: nil, step: 0) == 200 - ChatWindow.steps[0])
+    #expect(ChatWindow.start(ids, from: nil, step: 1) == 200 - ChatWindow.steps[1])
+    #expect(ChatWindow.start(ids, from: nil) == 200 - ChatWindow.batch)
+    #expect(ChatWindow.start(ids, from: 51, step: 0) == 50)
+    #expect(ChatWindow.start(Array(1...3), from: nil, step: 0) == 0)
+}

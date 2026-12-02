@@ -41,10 +41,13 @@ struct ChatScroll: View {
     @Local private var endOffset: CGFloat = 0
     /// The person is scrolling: dragging, swiping, or the swipe running on.
     @Local private var person = false
+    /// How far the opening conversation got in building its newest batch, a step a frame
+    /// (`ChatWindow.steps`).
+    @Local private var step = 0
 
     var body: some View {
         let all = lines
-        let start = ChatWindow.start(all.map(\.id), from: run.chatFrom[target])
+        let start = ChatWindow.start(all.map(\.id), from: run.chatFrom[target], step: step)
         // A reader rather than scroll targets for 「@你」: targets would have the position follow
         // the top row on every frame of a scroll, and the whole conversation built again with it.
         ScrollViewReader { proxy in
@@ -56,7 +59,7 @@ struct ChatScroll: View {
                 // jumped, scrolling up flickered, and the relayout could take the whole main thread.
                 VStack(alignment: .leading, spacing: 0) {
                     if empty { Text(L.text("开跑后，对话和工具调用会实时出现在这里")).foregroundStyle(.secondary) }
-                    if start > 0 { earlier(start) }
+                    if start > 0 && step >= ChatWindow.steps.count { earlier(start) }
                     ForEach(all[start...]) { line($0) }
                 }
             }
@@ -117,8 +120,18 @@ struct ChatScroll: View {
                 let keep = ids[was]
                 DispatchQueue.main.async { proxy.scrollTo(keep, anchor: .top) }
             }
-            // Another session, or this one opened again: it starts from the newest batch.
+            // Another session, or this one opened again: it starts from the newest batch, the rows
+            // the person sees first, the rest of the batch a step a frame after them.
             .onAppear { run.chatFrom[target] = nil }
+            // Counted from the first rows, not from the view's appearing: the run page appears
+            // before its conversation is read.
+            .task(id: rows.isEmpty) {
+                while !rows.isEmpty, step < ChatWindow.steps.count {
+                    try? await Task.sleep(nanoseconds: ChatWindow.settle)
+                    if Task.isCancelled { return }
+                    step += 1
+                }
+            }
             .onChange(of: sent) { toEnd() }
             .onChange(of: density) { if follow.following { toEnd() } }
             // A scroll that stopped short of the end moves nothing more, so nothing above asks again:
@@ -274,14 +287,22 @@ struct ChatScroll: View {
 /// person loaded older ones or scrolled up (`RunModel.chatFrom`, that row's id). A whole session
 /// built cost too much: a lead's session of 452 rows (193 groups of tool calls) took a second to
 /// open and over 100 ms each update with 400 rows built; with 60, 0.26 s and about 20 ms.
+/// A conversation that opens builds only its newest few rows, what the view shows at its bottom,
+/// and the rest of the batch in steps once they are drawn (`steps`): long replies and result cards
+/// out of view held the first frame of a finished run for half a second.
 // @project-doc docs/architecture/20261031-frontend.md#session_view
 enum ChatWindow {
     static let batch = 60
+    /// How many of the newest rows an opening conversation builds at each step before `batch`.
+    static let steps = [4, 16]
+    /// How long the rows of a step have to be drawn before the next step is built (nanoseconds).
+    static let settle: UInt64 = 30_000_000
 
-    /// Where the rows built start among lines `ids`: the newest `batch`, or from row `from` when
-    /// that is earlier.
-    static func start(_ ids: [Int], from: Int?) -> Int {
-        let newest = max(0, ids.count - batch)
+    /// Where the rows built start among lines `ids`: the newest `batch` (the newest of `steps` at
+    /// `step` while the conversation opens), or from row `from` when that is earlier.
+    static func start(_ ids: [Int], from: Int?, step: Int = steps.count) -> Int {
+        let built = from == nil && step < steps.count ? steps[step] : batch
+        let newest = max(0, ids.count - built)
         guard let from, let i = ids.firstIndex(of: from) else { return newest }
         return min(i, newest)
     }

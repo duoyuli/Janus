@@ -114,3 +114,12 @@ private func board() -> NSPasteboard { NSPasteboard(name: .init("janus-test-\(UU
     #expect(Attach.visibleText("普通消息\n附图在后面") == "普通消息\n附图在后面", "text without image lines is unchanged")
     #expect(Attach.paths(["images": [["path": "/a.png"], ["path": ""]]]) == ["/a.png"])
 }
+
+
+/// A stored picture is cut down to its thumbnail's size, its shape kept, before it is drawn.
+@Test func aThumbnailIsCutDownToItsSize() throws {
+    let thumb = try #require(Thumbnails.make(png(2000, 1000), side: 48))
+    let px = try #require(thumb.cgImage(forProposedRect: nil, context: nil, hints: nil))
+    #expect(px.width == 96 && px.height == 48 && thumb.size == NSSize(width: 48, height: 24))
+    #expect(Thumbnails.make(Data("not a picture".utf8), side: 48) == nil)
+}

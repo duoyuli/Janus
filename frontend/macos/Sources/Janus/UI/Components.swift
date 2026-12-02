@@ -1,4 +1,5 @@
 import AppKit
+import ImageIO
 import SwiftUI
 
 /// `@State` is a macro in recent SDKs whose plugin ships only with Xcode; the property wrapper it
@@ -417,8 +418,26 @@ private struct StoredImage: View {
         Button { NSWorkspace.shared.open(URL(fileURLWithPath: path)) } label: { Thumb(image: image, size: size) }
             .buttonStyle(.plain).help(L.text("在预览中打开")).accessibilityLabel(L.text("图片 \((path as NSString).lastPathComponent)"))
             .task(id: path) {
-                image = (try? await run.api.data("/api/runs/\(run.id)/image?path=\(API.q(path))")).flatMap(NSImage.init(data:))
+                guard let data = try? await run.api.data("/api/runs/\(run.id)/image?path=\(API.q(path))") else { return }
+                let side = size
+                image = await Task.detached(priority: .userInitiated) { Thumbnails.make(data, side: side) }.value
             }
+    }
+}
+
+enum Thumbnails {
+    /// `data` cut down to `side` points at a Retina screen's scale, for a thread other than the
+    /// main one. A goal's screenshot is thousands of pixels wide, and drawn into a 48-point
+    /// thumbnail it was decoded whole on the main thread while the run page drew its first frame.
+    static func make(_ data: Data, side: CGFloat) -> NSImage? {
+        guard let source = CGImageSourceCreateWithData(data as CFData, nil) else { return nil }
+        let options: [CFString: Any] = [
+            kCGImageSourceCreateThumbnailFromImageAlways: true,
+            kCGImageSourceCreateThumbnailWithTransform: true,
+            kCGImageSourceThumbnailMaxPixelSize: Int(side * 2),
+        ]
+        guard let cg = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) else { return nil }
+        return NSImage(cgImage: cg, size: NSSize(width: cg.width / 2, height: cg.height / 2))
     }
 }
 
