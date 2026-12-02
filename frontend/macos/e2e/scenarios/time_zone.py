@@ -10,7 +10,7 @@ from scenarios import scenario
 
 @scenario("time-zone", own=True)
 def time_zone(ctx, c):
-    """时区：默认跟随系统；在设置 › 通用里选一个时区，服务端存下，应用自己写的日期也换到这个时区；值班按这个时区的钟点到点，换时区后下次开工跟着换；不认识的时区被拒绝；选回「跟随系统」"""
+    """时区：默认跟随系统；在设置 › 通用里选一个时区，服务端存下，应用自己写的日期也换到这个时区；值班按这个时区的钟点到点，换时区后下次开工跟着换；用量账单按这个时区分天；不认识的时区被拒绝；选回「跟随系统」"""
     with ctx.private("time-zone") as ctx:
         app = ctx.app
         same = lambda what: app.until(lambda s: s.get("timeZone") is not None and s["timeZone"] == ctx.api("GET", "/api/time-zone?lang=zh"), what, "open settings:general")
@@ -40,6 +40,9 @@ def time_zone(ctx, c):
             labelled = lambda s: any(l["id"] == loop_id and l["label"] == shown["phaseLine"] for l in s.get("loops", []))
             c(labelled(app.until(labelled, "应用读到值班的开工时刻", "open settings:general")),
               f"应用照服务端写的显示开工时刻（{shown['phaseLine']}），不按这台 Mac 的时区换算")
+            bill = ctx.api("GET", "/api/usage/receipt?period=lastMonth")["bill"]
+            ends = [datetime.fromtimestamp(bill[k] / 1000, ZoneInfo(zone)).strftime("%d %H:%M") for k in ("from", "to")]
+            c(ends == ["01 00:00", "01 00:00"], f"上个月的用量账单从 {zone} 的月初午夜到这个月初的午夜（{ends}）")
         app.do("open settings:general", "shot time-zone")
         c(drawn(app.picture("time-zone")), "应用：设置 › 通用里的时区一行画出来了（time-zone.png）")
 

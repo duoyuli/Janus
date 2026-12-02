@@ -9,11 +9,12 @@ use crate::db::Db;
 use crate::prices::{Estimate, Table};
 use crate::usage::{self, BillGroup, Cost, Tokens};
 use anyhow::Result;
+use jiff::Timestamp;
+use jiff::civil::Date;
+use jiff::tz::TimeZone;
 use serde::Serialize;
 use serde_json::Value;
 use std::collections::HashSet;
-
-const DAY_MS: i64 = 24 * 60 * 60 * 1000;
 
 /// The bill of `[from, to)`.
 #[derive(Debug, Default, Serialize)]
@@ -28,7 +29,7 @@ pub struct PeriodBill {
     /// Sessions active in the period, and those of them that reported no tokens in it.
     pub sessions: usize,
     pub unreported_sessions: usize,
-    /// Days with at least one turn, counted in the person's time zone, out of the period's days.
+    /// Days with at least one turn, counted in Janus's time zone, out of the period's days.
     pub active_days: usize,
     pub days: usize,
     pub tokens: Tokens,
@@ -39,12 +40,14 @@ pub struct PeriodBill {
     pub estimate: Option<Estimate>,
 }
 
-/// The bill of `[from, to)` (milliseconds), priced with `prices` when there are any. `offset_minutes`
-/// is the person's time zone, east of UTC, so active days are their days.
+/// The bill of `[from, to)` (milliseconds), priced with `prices` when there are any. Its days are
+/// the days of `zone` (Janus's time zone) that it touches, and so are the active days.
 // @project-doc docs/interfaces/20261031-http_api.md#usage_bill
-pub fn period(db: &Db, from: i64, to: i64, offset_minutes: i64, prices: Option<&Table>) -> Result<PeriodBill> {
-    let mut bill = PeriodBill { from, to, days: ((to - from + DAY_MS - 1) / DAY_MS) as usize, ..Default::default() };
-    let mut days: HashSet<i64> = HashSet::new();
+pub fn period(db: &Db, from: i64, to: i64, zone: &TimeZone, prices: Option<&Table>) -> Result<PeriodBill> {
+    let day = |ms: i64| Timestamp::from_millisecond(ms).ok().map(|t| t.to_zoned(zone.clone()).date());
+    let span = day(from).zip(day(to - 1)).and_then(|(a, b)| b.since(a).ok()).map_or(0, |s| s.get_days() + 1);
+    let mut bill = PeriodBill { from, to, days: span.max(0) as usize, ..Default::default() };
+    let mut days: HashSet<Date> = HashSet::new();
     for (run, config) in db.runs_with_usage(from, to)? {
         let ledger = usage::ledger(&db.events(&run, 0)?);
         let mut counted = false;
@@ -68,7 +71,7 @@ pub fn period(db: &Db, from: i64, to: i64, offset_minutes: i64, prices: Option<&
                 bill.agents[i].spend(x);
                 bill.tokens.add(&x.tokens);
                 bill.turns += usize::from(x.first);
-                days.insert((x.ts + offset_minutes * 60_000).div_euclid(DAY_MS));
+                days.extend(day(x.ts));
                 counted = true;
             }
             bill.agents[i].cost.add(&cost);
@@ -99,6 +102,8 @@ fn agent_of(config: &Value, actor: &str) -> (String, String) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    const DAY_MS: i64 = 24 * 60 * 60 * 1000;
     use crate::db::Event;
     use crate::status::RunKind;
     use serde_json::json;
@@ -201,7 +206,7 @@ mod tests {
         })
         .unwrap();
 
-        let bill = period(&db, day, 8 * day, 0, None).unwrap();
+        let bill = period(&db, day, 8 * day, &TimeZone::UTC, None).unwrap();
         assert!(bill.estimate.is_none(), "no prices synced yet");
         assert_eq!((bill.runs, bill.days, bill.active_days, bill.turns), (1, 7, 2, 2));
         assert_eq!(
@@ -227,20 +232,20 @@ mod tests {
         assert!((bill.cache_hit_rate.unwrap() - 1100.0 / 1380.0).abs() < 1e-9, "{:?}", bill.cache_hit_rate);
 
         // A later period starts from the running cost reached before it, and a time zone moves days.
-        let late = period(&db, 3 * day + 35, 8 * day, 0, None).unwrap();
+        let late = period(&db, 3 * day + 35, 8 * day, &TimeZone::UTC, None).unwrap();
         assert!(
             (late.cost.lines[0].amount - 0.3).abs() < 1e-9,
             "0.8 reached in it minus 0.5 before it: {:?}",
             late.cost
         );
         assert_eq!(late.tokens.total, None, "no turn in it");
-        assert_eq!(period(&db, day, 8 * day, 23 * 60, None).unwrap().active_days, 2);
+        assert_eq!(period(&db, day, 8 * day, &TimeZone::fixed(jiff::tz::offset(23)), None).unwrap().active_days, 2);
         // With prices, each model line is priced at its list price and the rest are counted.
         let table = Table::from_models_dev(
             &json!({ "anthropic": { "models": { "opus": { "cost": { "input": 5, "output": 25, "cache_read": 0.5 } } } } }),
             1,
         );
-        let priced = period(&db, day, 8 * day, 0, Some(&table)).unwrap();
+        let priced = period(&db, day, 8 * day, &TimeZone::UTC, Some(&table)).unwrap();
         let e = priced.estimate.unwrap();
         let opus = (100.0 * 5.0 + 100.0 * 25.0 + 300.0 * 0.5) / 1e6;
         assert!((e.amount - opus).abs() < 1e-12, "{e:?}");
@@ -274,7 +279,7 @@ mod tests {
             db.insert_event(&e).unwrap();
         }
         let ledger = crate::usage::ledger(&db.events("r1", 0).unwrap());
-        let bill = period(&db, t - DAY_MS, t + DAY_MS, 0, None).unwrap();
+        let bill = period(&db, t - DAY_MS, t + DAY_MS, &TimeZone::UTC, None).unwrap();
         assert_eq!(ledger.sessions.len(), 1, "the run's own ledger has the session");
         assert_eq!((bill.sessions, bill.unreported_sessions), (1, 1), "and so does the bill, as not reported");
         let _ = std::fs::remove_dir_all(path);

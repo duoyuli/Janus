@@ -168,8 +168,6 @@ pub(super) async fn usage(
 pub(super) struct Period {
     from: i64,
     to: i64,
-    /// The person's time zone in minutes east of UTC, so active days are their days.
-    offset: Option<i64>,
 }
 
 /// The usage bill over a period, across runs (`backend/src/bill.rs`).
@@ -179,15 +177,13 @@ pub(super) async fn usage_bill(State(app): State<Arc<App>>, Query(p): Query<Peri
         return Err(ApiError::bad_request(format!("区间要在 1 毫秒到 {MAX_DAYS} 天之间")));
     }
     let prices = app.prices();
-    reply(bill::period(&app.db, p.from, p.to, p.offset.unwrap_or(0), prices.as_deref())?)
+    reply(bill::period(&app.db, p.from, p.to, &app.time_zone(), prices.as_deref())?)
 }
 
 #[derive(Deserialize)]
 pub(super) struct ReceiptQuery {
-    /// `week`, `days30`, `thisMonth` or `lastMonth`, in the person's calendar.
+    /// `week`, `days30`, `thisMonth` or `lastMonth`, in Janus's time zone.
     period: String,
-    /// The person's time zone in minutes east of UTC.
-    offset: Option<i64>,
     lang: Option<String>,
 }
 
@@ -197,13 +193,13 @@ pub(super) struct ReceiptQuery {
 pub(super) async fn usage_receipt(State(app): State<Arc<App>>, Query(q): Query<ReceiptQuery>) -> ApiResult {
     use crate::setup_view::bill as receipt;
     let lang = super::views::lang_of(&app, q.lang.as_deref())?;
-    let offset = q.offset.unwrap_or(0);
+    let zone = app.time_zone();
     let now = crate::util::now_ms();
-    let (from, to) = receipt::range(&q.period, now, offset)
+    let (from, to) = receipt::range(&q.period, now, &zone)
         .ok_or_else(|| ApiError::bad_request(format!("没有这个区间：{}", q.period)))?;
     let prices = app.prices();
-    let raw = json!(bill::period(&app.db, from, to, offset, prices.as_deref())?);
-    reply(json!({ "receipt": receipt::receipt(&raw, now, offset, lang), "bill": raw }))
+    let raw = json!(bill::period(&app.db, from, to, &zone, prices.as_deref())?);
+    reply(json!({ "receipt": receipt::receipt(&raw, now, &zone, lang), "bill": raw }))
 }
 
 /// Download the models.dev list now instead of waiting for the daily sync: where it came from,

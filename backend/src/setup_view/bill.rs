@@ -1,4 +1,4 @@
-//! The usage bill of Settings › 用量账单 as a receipt: the period in the person's calendar, the
+//! The usage bill of Settings › 用量账单 as a receipt: the period in Janus's time zone, the
 //! headline (an estimate at list prices, or the token total), the stats, each Agent with its models,
 //! the token parts, the notes and the whole bill as text to copy. Built from `bill::period`; the
 //! clients draw the lines (`GET /api/usage/receipt`).
@@ -6,9 +6,10 @@
 
 use crate::lang::{Lang, tr};
 use crate::text::{compact, money, num};
+use jiff::civil::Date;
+use jiff::tz::TimeZone;
+use jiff::{Span, Timestamp};
 use serde_json::{Value, json};
-
-const DAY: i64 = 24 * 60 * 60 * 1000;
 
 /// `$6,389.62`, `$0.35`, `<$0.01`: an estimate in US dollars.
 pub fn usd(v: f64) -> String {
@@ -46,32 +47,28 @@ fn cost_detail(cost: &Value, lang: Lang) -> Option<String> {
     Some(parts.join(lang.pick("；", "; ")))
 }
 
-/// The days a period covers in the person's calendar (`offset`: minutes east of UTC): `[from, to)`,
-/// whole days, the last of them today (or the last day of last month).
-pub fn range(period: &str, now: i64, offset: i64) -> Option<(i64, i64)> {
-    let shift = offset * 60 * 1000;
-    let local = now + shift;
-    let today = local.div_euclid(DAY) * DAY;
-    let tomorrow = today + DAY;
-    let date = jiff::civil::Date::new(1970, 1, 1).ok()?.checked_add(jiff::Span::new().days(today / DAY)).ok()?;
-    let month = date.first_of_month();
-    let day_ms = |d: jiff::civil::Date| -> Option<i64> {
-        Some(d.since(jiff::civil::Date::new(1970, 1, 1).ok()?).ok()?.get_days() as i64 * DAY)
-    };
+/// The days a period covers in Janus's time zone: `[from, to)`, whole days from midnight to
+/// midnight (a day across a clock change is 23 or 25 hours), the last of them today (or the last
+/// day of last month).
+pub fn range(period: &str, now: i64, zone: &TimeZone) -> Option<(i64, i64)> {
+    let today = Timestamp::from_millisecond(now).ok()?.to_zoned(zone.clone()).date();
+    let tomorrow = today.tomorrow().ok()?;
+    let month = today.first_of_month();
+    let days = |n: i64| tomorrow.checked_sub(Span::new().days(n)).ok();
     let (from, to) = match period {
-        "week" => (tomorrow - 7 * DAY, tomorrow),
-        "days30" => (tomorrow - 30 * DAY, tomorrow),
-        "thisMonth" => (day_ms(month)?, tomorrow),
-        "lastMonth" => (day_ms(month.checked_sub(jiff::Span::new().months(1)).ok()?)?, day_ms(month)?),
+        "week" => (days(7)?, tomorrow),
+        "days30" => (days(30)?, tomorrow),
+        "thisMonth" => (month, tomorrow),
+        "lastMonth" => (month.checked_sub(Span::new().months(1)).ok()?, month),
         _ => return None,
     };
-    Some((from - shift, to - shift))
+    let midnight = |d: Date| d.to_zoned(zone.clone()).ok().map(|z| z.timestamp().as_millisecond());
+    Some((midnight(from)?, midnight(to)?))
 }
 
-/// A date in `lang`'s pattern, in the person's calendar: 2026年11月26日, Nov 26, 2026.
-fn date(ms: i64, offset: i64, lang: Lang, time: bool) -> String {
-    let at = jiff::Timestamp::from_millisecond(ms + offset * 60 * 1000).unwrap_or_default();
-    let dt = at.to_zoned(jiff::tz::TimeZone::UTC).datetime();
+/// A date in `lang`'s pattern, in Janus's time zone: 2026年11月26日, Nov 26, 2026.
+fn date(ms: i64, zone: &TimeZone, lang: Lang, time: bool) -> String {
+    let dt = Timestamp::from_millisecond(ms).unwrap_or_default().to_zoned(zone.clone()).datetime();
     const MONTHS: [&str; 12] = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
     let (y, m, d) = (dt.year(), dt.month(), dt.day());
     let clock = format!("{:02}:{:02}", dt.hour(), dt.minute());
@@ -103,7 +100,7 @@ fn amount(estimate: Option<f64>, tokens: &Value, turns: i64, lang: Lang) -> Valu
 }
 
 /// The receipt of `bill` (as `bill::period` returns it), issued at `issued`.
-pub fn receipt(bill: &Value, issued: i64, offset: i64, lang: Lang) -> Value {
+pub fn receipt(bill: &Value, issued: i64, zone: &TimeZone, lang: Lang) -> Value {
     let tokens = &bill["tokens"];
     let total = tokens["total"].as_i64();
     let estimate = &bill["estimate"];
@@ -128,9 +125,9 @@ pub fn receipt(bill: &Value, issued: i64, offset: i64, lang: Lang) -> Value {
     let meta = vec![
         row(
             lang.pick("区间", "Period"),
-            format!("{} – {}", date(from, offset, lang, false), date(to - 1, offset, lang, false)),
+            format!("{} – {}", date(from, zone, lang, false), date(to - 1, zone, lang, false)),
         ),
-        row(lang.pick("生成于", "Generated"), date(issued, offset, lang, true)),
+        row(lang.pick("生成于", "Generated"), date(issued, zone, lang, true)),
     ];
     let n = |k: &str| bill[k].as_i64().unwrap_or(0);
     let (runs, sessions, active, days) = (n("runs"), n("sessions"), n("activeDays"), n("days"));
@@ -154,7 +151,7 @@ pub fn receipt(bill: &Value, issued: i64, offset: i64, lang: Lang) -> Value {
             )
             .to_string();
         if let Some(at) = estimate["fetchedAt"].as_i64() {
-            let when = date(at, offset, lang, true);
+            let when = date(at, zone, lang, true);
             first += &tr!(lang, "价格更新于 {when}。", " Prices updated {when}.");
         }
         notes.push(first);
@@ -264,6 +261,8 @@ pub fn receipt(bill: &Value, issued: i64, offset: i64, lang: Lang) -> Value {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    const DAY: i64 = 24 * 60 * 60 * 1000;
     use crate::lang::Lang::{En, Zh};
 
     #[test]
@@ -275,18 +274,31 @@ mod tests {
     }
 
     #[test]
-    fn a_period_is_whole_days_in_the_persons_calendar() {
-        // 2026-11-26 10:00 in UTC+8 is 02:00 UTC.
+    fn a_period_is_whole_days_in_janus_time_zone() {
+        // 2026-11-26 10:00 in Shanghai is 02:00 UTC.
         let now = jiff::Timestamp::from_second(1_795_658_400).unwrap().as_millisecond();
-        let (from, to) = range("week", now, 480).unwrap();
+        let sh = TimeZone::get("Asia/Shanghai").unwrap();
+        let (from, to) = range("week", now, &sh).unwrap();
         assert_eq!(to - from, 7 * DAY);
-        assert_eq!(date(to - 1, 480, Zh, false), date(now, 480, Zh, false), "the last day is today");
-        let (from, to) = range("lastMonth", now, 480).unwrap();
-        assert_eq!(date(from, 480, En, false), "Oct 1, 2026");
-        assert_eq!(date(to - 1, 480, Zh, false), "2026年10月31日");
-        let (from, _) = range("thisMonth", now, 480).unwrap();
-        assert_eq!(date(from, 480, Zh, true), "2026年11月1日 00:00");
-        assert!(range("year", now, 0).is_none());
+        assert_eq!(date(to - 1, &sh, Zh, false), date(now, &sh, Zh, false), "the last day is today");
+        let (from, to) = range("lastMonth", now, &sh).unwrap();
+        assert_eq!(date(from, &sh, En, false), "Oct 1, 2026");
+        assert_eq!(date(to - 1, &sh, Zh, false), "2026年10月31日");
+        let (from, _) = range("thisMonth", now, &sh).unwrap();
+        assert_eq!(date(from, &sh, Zh, true), "2026年11月1日 00:00");
+        assert!(range("year", now, &TimeZone::UTC).is_none());
+        // New York's clocks go back on 2026-11-01: last month ends at its midnight, an hour later
+        // in UTC than a fixed offset from the start of the month would put it.
+        let ny = TimeZone::get("America/New_York").unwrap();
+        let (from, to) = range("lastMonth", now, &ny).unwrap();
+        assert_eq!(
+            (date(from, &ny, Zh, true), date(to, &ny, Zh, true)),
+            ("2026年10月1日 00:00".into(), "2026年11月1日 00:00".into())
+        );
+        let (from, to) = range("week", now, &ny).unwrap();
+        assert_eq!(to - from, 7 * DAY, "the week after the change has no short day");
+        let (from, to) = range("days30", now, &ny).unwrap();
+        assert_eq!(to - from, 30 * DAY + 60 * 60 * 1000, "thirty days across the change are an hour longer");
     }
 
     #[test]
@@ -299,7 +311,7 @@ mod tests {
             "agents": [{ "name": "Claude", "tokens": { "total": 15_400 }, "turns": 3, "estimate": 1.5, "cost": {},
                 "models": [{ "model": "opus", "tokens": { "total": 15_400 }, "turns": 3, "estimate": 1.5 }] }],
         });
-        let r = receipt(&bill, 0, 0, Zh);
+        let r = receipt(&bill, 0, &TimeZone::UTC, Zh);
         assert_eq!((r["headline"].as_str(), r["priced"].as_bool()), (Some("$77.04"), Some(true)));
         assert_eq!(r["headlineDetail"], "3,111,893 tokens · Agent 上报费用 0.25 USD（2 个会话）");
         assert_eq!(r["meta"][0]["value"], "1970年1月1日 – 1970年1月1日");
@@ -315,7 +327,7 @@ mod tests {
         assert_eq!(totals, ["Token 总量", "输入", "缓存读取", "输出", "缓存命中率"]);
         assert_eq!(r["totals"][4]["value"], "75%");
         assert!(r["text"].as_str().unwrap().contains("Claude：15,400\n  · opus：15,400"));
-        let plain = receipt(&json!({ "tokens": {}, "estimate": null, "cost": {} }), 0, 0, En);
+        let plain = receipt(&json!({ "tokens": {}, "estimate": null, "cost": {} }), 0, &TimeZone::UTC, En);
         assert_eq!(
             (plain["headline"].as_str(), plain["headlineCaption"].as_str()),
             (Some("Not reported"), Some("Total Tokens"))
