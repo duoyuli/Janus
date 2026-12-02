@@ -1,0 +1,190 @@
+//! The repository's rules that a reader could check by eye, checked by `cargo test` instead, so CI
+//! keeps them: the merge checklist in `AGENTS.md` (file size, no silenced lints, no placeholder
+//! bindings) and the single entry points the modules document (`git.rs` runs every `git`,
+//! the foundation modules do not reach for `App`). Each rule reads the source as text; a rule
+//! that needs an exception names it here, with the reason.
+// @project-doc docs/architecture/20261116-modules.md#enforced_rules
+
+use std::fs;
+use std::path::{Path, PathBuf};
+
+/// The repository root: this crate lives in `backend/`.
+fn root() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap().to_path_buf()
+}
+
+/// Every file under `dir` (relative to the root) whose extension is one of `exts`, skipping
+/// build output and installed dependencies.
+fn sources(dir: &str, exts: &[&str]) -> Vec<PathBuf> {
+    fn walk(dir: &Path, exts: &[&str], out: &mut Vec<PathBuf>) {
+        let Ok(entries) = fs::read_dir(dir) else { return };
+        for entry in entries.flatten() {
+            let path = entry.path();
+            let name = entry.file_name().to_string_lossy().to_string();
+            if path.is_dir() {
+                if !matches!(name.as_str(), "target" | ".build" | "node_modules" | "dist" | "__pycache__") {
+                    walk(&path, exts, out);
+                }
+            } else if path.extension().is_some_and(|e| exts.contains(&e.to_string_lossy().as_ref())) {
+                out.push(path);
+            }
+        }
+    }
+    let mut out = Vec::new();
+    walk(&root().join(dir), exts, &mut out);
+    out.sort();
+    out
+}
+
+fn rel(path: &Path) -> String {
+    path.strip_prefix(root()).unwrap_or(path).display().to_string()
+}
+
+/// A Rust file's service code: none for a file of tests (`tests.rs`, `testkit.rs`, the files under
+/// a `tests/` or `flow_tests/` directory), the code before the first `#[cfg(test)]` otherwise.
+/// Tests may do what the service may not (run `git` directly to set up a repository).
+fn production<'a>(path: &Path, text: &'a str) -> &'a str {
+    let r = rel(path);
+    let test_file =
+        ["/tests.rs", "/testkit.rs", "/tests/", "/flow_tests/", "/flow_tests.rs"].iter().any(|t| r.contains(t));
+    if test_file { "" } else { text.find("#[cfg(test)]").map_or(text, |at| &text[..at]) }
+}
+
+/// Rule 4 of the merge checklist: no source file over 2000 lines, in any language.
+#[test]
+fn no_source_file_is_over_2000_lines() {
+    let mut long = Vec::new();
+    for dir in ["backend", "frontend", ".github"] {
+        for path in sources(dir, &["rs", "swift", "ts", "tsx", "py", "js", "sh"]) {
+            let lines = fs::read_to_string(&path).unwrap_or_default().lines().count();
+            if lines > 2000 {
+                long.push(format!("{} has {lines} lines", rel(&path)));
+            }
+        }
+    }
+    assert!(long.is_empty(), "split these by responsibility first (AGENTS.md rule 4):\n{}", long.join("\n"));
+}
+
+/// Rule 2: a lint is fixed, not silenced. An `allow` or `expect` that is truly needed says why
+/// on the line above.
+#[test]
+fn no_lint_is_silenced_without_a_reason() {
+    let mut silenced = Vec::new();
+    for path in sources("backend", &["rs"]) {
+        let text = fs::read_to_string(&path).unwrap();
+        let lines: Vec<&str> = text.lines().collect();
+        for (i, line) in lines.iter().enumerate() {
+            let t = line.trim_start();
+            let attr = ["#[allow(", "#![allow(", "#[expect(", "#![expect("].iter().any(|a| t.starts_with(a));
+            let reason = i > 0 && lines[i - 1].trim_start().starts_with("//");
+            if attr && !reason {
+                silenced.push(format!("{}:{}: {t}", rel(&path), i + 1));
+            }
+        }
+    }
+    assert!(silenced.is_empty(), "fix the lint or say why above it (AGENTS.md rule 2):\n{}", silenced.join("\n"));
+}
+
+/// Rule 7: unused code is deleted, not kept alive with `let _ = name;`. Discarding a value a call
+/// returns (`let _ = tx.send(..)`) is a different thing and stays allowed.
+#[test]
+fn no_binding_is_kept_alive_with_a_placeholder() {
+    let mut kept = Vec::new();
+    for path in sources("backend", &["rs"]) {
+        for (i, line) in fs::read_to_string(&path).unwrap().lines().enumerate() {
+            let t = line.trim();
+            if let Some(name) = t.strip_prefix("let _ = ").and_then(|r| r.strip_suffix(';'))
+                && !name.is_empty()
+                && name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '&')
+            {
+                kept.push(format!("{}:{}: {t}", rel(&path), i + 1));
+            }
+        }
+    }
+    assert!(kept.is_empty(), "delete what is not used (AGENTS.md rule 7):\n{}", kept.join("\n"));
+}
+
+/// `git.rs` is where the service runs `git`: its `command` clears the variables that point
+/// elsewhere, never waits for a terminal and keeps out of the agents' `index.lock`.
+#[test]
+fn only_git_rs_runs_git() {
+    let mut direct = Vec::new();
+    for path in sources("backend/src", &["rs"]) {
+        if rel(&path) == "backend/src/git.rs" {
+            continue;
+        }
+        let text = fs::read_to_string(&path).unwrap();
+        for (i, line) in production(&path, &text).lines().enumerate() {
+            if line.contains("Command::new(\"git\")") {
+                direct.push(format!("{}:{}", rel(&path), i + 1));
+            }
+        }
+    }
+    assert!(direct.is_empty(), "run git through crate::git:\n{}", direct.join("\n"));
+}
+
+/// The foundation: modules that know nothing of `App`, the database or the orchestrator, so each
+/// can be read and tested alone and the rest of the service builds on them. A foundation module
+/// uses only other foundation modules; something that needs `App` (a setting the person keeps, a
+/// route) lives in a module above, as the language setting does in `prefs.rs`.
+const FOUNDATION: &[&str] = &[
+    "coderun",
+    "config",
+    "diff",
+    "events",
+    "evidence",
+    "front_matter",
+    "git",
+    "goal_settle",
+    "lang",
+    "layout",
+    "run_ops",
+    "schedule",
+    "seats",
+    "status",
+    "text",
+    "util",
+    "wire",
+    "worktrees",
+];
+
+/// The top-level modules a piece of Rust names through `crate::`, including the ones inside a
+/// grouped `use crate::{a, b::c}`.
+fn crate_modules(text: &str) -> Vec<String> {
+    let mut found = Vec::new();
+    let mut rest = text;
+    while let Some(at) = rest.find("crate::") {
+        rest = &rest[at + "crate::".len()..];
+        if let Some(group) = rest.strip_prefix('{') {
+            let end = group.find('}').unwrap_or(group.len());
+            for part in group[..end].split(',') {
+                let name: String = part.trim().chars().take_while(|c| c.is_ascii_alphanumeric() || *c == '_').collect();
+                found.push(name);
+            }
+        } else {
+            found.push(rest.chars().take_while(|c| c.is_ascii_alphanumeric() || *c == '_').collect());
+        }
+    }
+    found.retain(|n| !n.is_empty());
+    found
+}
+
+#[test]
+fn the_foundation_does_not_reach_above_itself() {
+    let mut up = Vec::new();
+    for module in FOUNDATION {
+        let mut files = sources(&format!("backend/src/{module}"), &["rs"]);
+        files.push(root().join(format!("backend/src/{module}.rs")));
+        for path in files.into_iter().filter(|p| p.exists()) {
+            let text = fs::read_to_string(&path).unwrap();
+            for used in crate_modules(production(&path, &text)) {
+                if used != *module && !FOUNDATION.contains(&used.as_str()) {
+                    up.push(format!("{} uses crate::{used}", rel(&path)));
+                }
+            }
+        }
+    }
+    up.sort();
+    up.dedup();
+    assert!(up.is_empty(), "a foundation module uses a module above it:\n{}", up.join("\n"));
+}
