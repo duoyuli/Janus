@@ -23,6 +23,14 @@ enum SessionTarget: Hashable {
 /// shows, whether its session is open, whose turn it is, what its composer offers, its rows in
 /// turns and what sits beside it (`Conversation`).
 // @project-doc docs/architecture/20261031-frontend.md#session_view
+/// Whether a session's controls show under its composer and can be switched now
+/// (`backend/src/run_view/sessions.rs`, `ControlsState`).
+enum ControlsState: String {
+    case hidden, ready
+    /// A chat's session that is not open yet: shown greyed with their last values.
+    case opening
+}
+
 struct SessionInfo {
     var evs: [Event]
     var open: Bool
@@ -40,6 +48,8 @@ struct SessionInfo {
     var rows: JSON
     var plan: [Conversation.Step]
     var controls: [Conversation.Control]
+    /// Whether the controls show and can be switched now, as the server says (`ControlsState`).
+    var controlsState: ControlsState
     var usage: Conversation.Usage?
     /// A task's latest attempt's Git facts in one line.
     var git: String?
@@ -66,6 +76,7 @@ struct SessionInfo {
         rows = j["rows"]
         plan = j["plan"].array.map { Conversation.Step(content: $0["content"].str, status: $0["status"].str) }
         controls = j["controls"].array.map(Conversation.Control.init)
+        controlsState = ControlsState(rawValue: j["controlsState"].str) ?? .hidden
         usage = j["usage"].isNull ? nil : Conversation.Usage(j["usage"])
         git = j["git"].string
         notes = Dictionary(j["notes"].object.compactMap { k, v in Int(k).map { ($0, Conversation.Note(note: v["note"].str, git: v["git"].string)) } }, uniquingKeysWith: { a, _ in a })
@@ -266,9 +277,11 @@ struct ComposerArea: View {
         .padding(12)
     }
 
-    /// The session's own settings and its context.
+    /// The session's own settings, as the server says to show them, and its context.
     @ViewBuilder private func settings(_ live: Bool) -> some View {
-        if live && (info.open || info.converse) { SessionControls(run: run, target: target, controls: info.controls) }
+        if info.controlsState != .hidden {
+            SessionControls(run: run, target: target, controls: info.controls, ready: live && info.controlsState == .ready)
+        }
         if let u = info.usage { ContextMeter(usage: u) }
     }
 

@@ -319,8 +319,8 @@ pub enum Steer {
     Release,
     Finish,
     /// Close the session's agent if it is idle and nothing in its run needs it (`park`); ignored
-    /// in a turn. The next message or wake opens it again.
-    Park,
+    /// in a turn, for the reason given. The next message or wake opens it again.
+    Park(parking::Parked),
     /// Switch one of the session's controls.
     Control(SessionControl),
     /// The person's new goal for the lead (`/goal …`): it stops the running turn and is the next
@@ -1204,6 +1204,8 @@ pub struct Config {
     pub max_running_runs: usize,
     /// Agent processes open at the same time (`seats`); raised to `max_running_runs + 1` if lower.
     pub max_agent_sessions: usize,
+    /// Chats whose sessions stay open at the same time; one more closes the one used longest ago.
+    pub max_open_chats: usize,
     /// How long a session waits idle before its agent process is closed (`IDLE_AFTER`).
     pub idle_after: Duration,
     /// Default reference shown alongside reported token usage.

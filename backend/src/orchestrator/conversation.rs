@@ -397,6 +397,10 @@ impl App {
         ctx: &Ctx<'_>,
     ) -> Result<Option<String>> {
         run.st.lock().unwrap().lead.idle_since = now_ms();
+        // A chat that has just opened or answered is the one used last: one beyond the limit closes.
+        if run.kind == RunKind::Chat {
+            self.trim_chats(run);
+        }
         let mut idle = Box::pin(tokio::time::sleep(self.cfg.idle_after));
         loop {
             tokio::select! {
@@ -409,14 +413,14 @@ impl App {
                     Some(Steer::Control(c)) => self.apply_control(run, conn, sid, c, ctx).await,
                     Some(Steer::Retract(id)) => self.retract_between_turns(run, ctl, ctx, &id),
                     Some(Steer::Finish) => return Ok(None),
-                    Some(Steer::Park) if self.parkable(run) => {
-                        self.park(run, parking::Parked::Full);
+                    Some(Steer::Park(why)) if self.parkable(run) => {
+                        self.park(run, why);
                         return Ok(None);
                     }
-                    Some(Steer::Park | Steer::TakeOver | Steer::Interrupt | Steer::Release | Steer::Redirect(_)) => {}
+                    Some(Steer::Park(_) | Steer::TakeOver | Steer::Interrupt | Steer::Release | Steer::Redirect(_)) => {}
                 },
                 () = &mut idle => {
-                    if self.parkable(run) {
+                    if run.kind.closes_when_idle() && self.parkable(run) {
                         self.park(run, parking::Parked::Idle);
                         return Ok(None);
                     }

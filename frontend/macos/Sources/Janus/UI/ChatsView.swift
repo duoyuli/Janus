@@ -170,6 +170,9 @@ struct ChatView: View {
         .padding(20)
         .frame(maxWidth: 980, maxHeight: .infinity, alignment: .topLeading)
         .frame(maxWidth: .infinity)
+        // Opening a chat opens its session if it was closed, so its controls are there before
+        // anything is sent (docs/domains/20261120-chats.md#chat_session).
+        .task(id: run.id) { await run.act(.open) }
     }
 }
 

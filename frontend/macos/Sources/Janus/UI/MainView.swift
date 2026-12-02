@@ -165,15 +165,15 @@ struct Sidebar: View {
         return false
     }
 
-    /// The chats: who each one is with, its first message, and whether its session is open. Every
-    /// one of them: scrolling to the last reads the next page.
+    /// The chats: who each one is with, its first message, and a count when something waits on
+    /// the person; not whether its session is open, which comes and goes (issue #12). Every one
+    /// of them: scrolling to the last reads the next page.
     @ViewBuilder private func chatRows() -> some View {
         ForEach(store.chats, id: \.self) { c in
             let member = c["config"]["team"][0]
             let waiting = store.inbox.open.filter { $0.run == c["id"].str }.count
-            let open = c["active"].truthy
             let (label, _) = runLabel(c)
-            SidebarItem(title: c["title"].str, selected: shown(c["id"].str), waiting: waiting, live: open,
+            SidebarItem(title: c["title"].str, selected: shown(c["id"].str), waiting: waiting,
                         help: "\(member["name"].str) · \(label) · \(L.dateTime(c["createdAt"].double ?? 0))",
                         accessibility: L.text("和 \(member["name"].str) 的对话，\(label)"),
                         action: { store.open(.run(c["id"].str)) }) {

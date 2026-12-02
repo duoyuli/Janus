@@ -136,6 +136,8 @@ struct SessionControls: View {
     let run: RunModel
     let target: SessionTarget
     let controls: [Conversation.Control]
+    /// The session is open to switch them; otherwise they show greyed while it opens.
+    var ready = true
 
     /// One menu each, laid out by the row they are in.
     var body: some View {
@@ -150,7 +152,8 @@ struct SessionControls: View {
                 Text(verbatim: c.label).font(.caption)
             }
             .menuStyle(.borderlessButton).fixedSize()
-            .help(L.text("切换这个会话的\(c.name)，立即生效"))
+            .disabled(!ready)
+            .help(ready ? L.text("切换这个会话的\(c.name)，立即生效") : L.text("会话正在打开，打开后可以切换"))
         }
     }
 

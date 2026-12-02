@@ -1,7 +1,7 @@
 //! Each conversation's events and composer, as the app's session tests had them (`chatSession`,
 //! `agentSession`, `taskSession`, `SessionComposer`).
 
-use super::super::sessions::{self, Composer, Drawn, SessionView};
+use super::super::sessions::{self, Composer, ControlsState, Drawn, SessionView};
 use std::collections::{BTreeMap, HashMap};
 
 /// The conversations of a state alone, without their events' rows.
@@ -82,6 +82,38 @@ fn a_new_chat_takes_the_first_message_while_it_opens() {
     let s = &sessions(&st, true, false)["agent:lead"];
     assert!(s.open && s.idle);
     assert_eq!(s.composer, Composer::Converse);
+}
+
+/// A chat's controls are there whenever it is looked at (issue #12): switchable while its session
+/// is open, greyed with their last values while it is closed and opening again; never while
+/// replaying, nor once the chat is stopped. A goal's lead shows them only while live.
+#[test]
+fn a_chats_controls_stay_and_grey_while_its_session_opens() {
+    let mut log = chat_opened();
+    assert_eq!(session(&log, "agent:lead", true, false).controls_state, ControlsState::Ready);
+    assert_eq!(session(&log, "agent:lead", true, true).controls_state, ControlsState::Hidden, "a past position");
+
+    log.add(
+        ev("session.parked").actor("janus").to("lead").text("同时开着的对话满了").data(json!({ "reason": "chats" })),
+    );
+    log.add(ev("run.interrupted").text("关掉 Agent 进程"));
+    assert_eq!(session(&log, "agent:lead", false, false).controls_state, ControlsState::Opening, "closed: greyed");
+    // Opening it again: in memory, its record still says interrupted until the session is open.
+    assert_eq!(session(&log, "agent:lead", true, false).controls_state, ControlsState::Opening);
+    log.add(
+        ev("agent.status")
+            .actor("lead")
+            .text("恢复了之前的会话")
+            .data(json!({ "phase": "thinking", "session": "s1", "mode": "chat" })),
+    );
+    assert_eq!(session(&log, "agent:lead", true, false).controls_state, ControlsState::Ready, "open again");
+
+    log.add(ev("run.cancelled").actor("user").text("停止对话"));
+    assert_eq!(session(&log, "agent:lead", false, false).controls_state, ControlsState::Hidden, "stopped");
+
+    let goal =
+        RunState { run: RunInfo { status: Some(RunStatus::Interrupted), ..RunInfo::default() }, ..RunState::default() };
+    assert_eq!(sessions(&goal, false, false)["agent:lead"].controls_state, ControlsState::Hidden, "not a chat");
 }
 
 /// A goal's lead conversation keeps its own composer: an open lead session is still managed.

@@ -1,6 +1,6 @@
 # ADR：Agent 进程按座位限量，闲着的会话关掉进程
 
-- 状态：已采纳（accepted），记录于 2026-11-22。
+- 状态：已采纳（accepted），记录于 2026-11-22。第 1 条中对话的闲置回收由 [ADR：打开对话就打开会话，同时开着的对话有上限](20261202-chat_session_pool.md) 修改：对话不再按闲置回收，改为按对话池限量。
 - 相关文档：[Run 生命周期：Agent 进程的上限与闲置回收](../domains/20261031-run_lifecycle.md#agent_seats)、[派发队列](../domains/20261031-run_lifecycle.md#dispatch_queue)、[配置](../interfaces/20261031-configuration.md#settings)、[对话](../domains/20261120-chats.md)、[值班](../domains/20261121-loops.md)。
 
 ## 背景

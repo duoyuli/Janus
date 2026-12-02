@@ -155,6 +155,7 @@ async fn main() -> Result<()> {
             max_concurrent_attempts: settings.max_concurrent_attempts,
             max_running_runs: settings.max_running_runs,
             max_agent_sessions: settings.max_agent_sessions,
+            max_open_chats: settings.max_open_chats,
             idle_after: orchestrator::IDLE_AFTER,
             run_token_budget: settings.run_token_budget,
             host_home: settings.host_home.clone(),

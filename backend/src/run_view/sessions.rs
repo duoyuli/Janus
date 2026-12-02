@@ -126,6 +126,20 @@ impl SessionFold {
 }
 
 crate::wire::wire_enum! {
+    /// Whether the session's controls (`controls`) show under its composer, and whether they can
+    /// be switched now.
+    pub enum ControlsState {
+        /// Not shown: a past position, or no session to switch them in.
+        Hidden = "hidden",
+        /// Shown, and switching one applies to the open session.
+        Ready = "ready",
+        /// A chat's session that is not open yet: shown with their last values, not switchable
+        /// until it opens (opening the chat opens it).
+        Opening = "opening",
+    }
+}
+
+crate::wire::wire_enum! {
     /// What a conversation's composer offers.
     pub enum Composer {
         /// A past position: nothing can be sent.
@@ -167,6 +181,7 @@ pub struct SessionView {
     /// usage (`aside`).
     pub plan: Vec<Step>,
     pub controls: Vec<Control>,
+    pub controls_state: ControlsState,
     pub commands: Vec<Command>,
     pub usage: Option<Usage>,
     /// A task's latest attempt's Git facts in one line.
@@ -210,6 +225,21 @@ struct Facts {
 }
 
 impl Facts {
+    /// A chat's controls are always there, as the person left them, greyed until its session
+    /// opens; any other session's show while it is live and open or taking messages.
+    // @project-doc docs/domains/20261120-chats.md#chat_app
+    fn controls(&self, live: bool, replaying: bool, chat: bool) -> ControlsState {
+        if replaying {
+            ControlsState::Hidden
+        } else if chat {
+            if self.open { ControlsState::Ready } else { ControlsState::Opening }
+        } else if live && (self.open || self.converse) {
+            ControlsState::Ready
+        } else {
+            ControlsState::Hidden
+        }
+    }
+
     fn composer(&self, live: bool, replaying: bool) -> Composer {
         if replaying {
             Composer::Replay
@@ -244,6 +274,9 @@ pub(super) fn sessions(st: &RunState, live: bool, replaying: bool, drawn: &Drawn
     let mut out = BTreeMap::new();
     let mut put = |key: String, events: Vec<i64>, f: Facts, task: Option<&str>, agent: Option<&str>| {
         let composer = f.composer(live, replaying);
+        // A stopped chat has no session to come back to.
+        let chat = f.chat && st.run.kind == RunKind::Chat && status != Some(RunStatus::Cancelled);
+        let controls_state = f.controls(live, replaying, chat);
         // Not on the client's screen: its state, not its rows nor what sits beside them.
         let events = if drawn.only.is_some_and(|k| k != key) { vec![] } else { events };
         let evs: Vec<&Event> = events.iter().filter_map(|s| drawn.events.get(s)).collect();
@@ -265,6 +298,7 @@ pub(super) fn sessions(st: &RunState, live: bool, replaying: bool, drawn: &Drawn
                 busy,
                 plan: aside::plan(&evs),
                 controls: aside::controls(&evs, l),
+                controls_state,
                 commands: aside::commands(&evs),
                 usage: aside::usage(&evs, l),
                 git: task.and_then(|t| aside::task_git(&evs, t, l)),

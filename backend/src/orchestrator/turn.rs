@@ -352,7 +352,7 @@ impl App {
                 self.retracted(run, ctx.agent, task, n, Taken { id: &id, read: true, stopped: true });
             }
             // In a turn the session is not idle.
-            Steer::Park => {}
+            Steer::Park(_) => {}
             Steer::TakeOver => {
                 if !c.held_by_person() {
                     c.set_hold(run, Hold::Person);

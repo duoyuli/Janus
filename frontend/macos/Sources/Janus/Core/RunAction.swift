@@ -18,6 +18,8 @@ enum RunAction: Equatable {
     case control(SessionTarget, id: String, value: String, via: String)
     case interrupt(SessionTarget), takeover(SessionTarget), release(SessionTarget), finish(SessionTarget)
     case pause, resume, start, cancel, accept, resumeRun
+    /// The person opened a chat: its session opens if it is closed.
+    case open
     /// A request body the server prepared (a quick answer, `QuickAction.body`), sent as it is.
     case served(JSON)
 
@@ -40,6 +42,7 @@ enum RunAction: Equatable {
         case .cancel: return "cancel"
         case .accept: return "accept"
         case .resumeRun: return "resumeRun"
+        case .open: return "open"
         case .served(let b): return b["type"].str
         }
     }
@@ -47,7 +50,7 @@ enum RunAction: Equatable {
     /// Whether it brings a run that is not live back to work: continuing it, or talking to it.
     var reopens: Bool {
         switch self {
-        case .resumeRun, .message, .goal: return true
+        case .resumeRun, .message, .goal, .open: return true
         default: return false
         }
     }
@@ -73,7 +76,7 @@ enum RunAction: Equatable {
             b["id"] = JSON(id); b["value"] = JSON(value); b["via"] = JSON(via)
         case .interrupt(let to), .takeover(let to), .release(let to), .finish(let to):
             b = to.body
-        case .pause, .resume, .start, .cancel, .accept, .resumeRun:
+        case .pause, .resume, .start, .cancel, .accept, .resumeRun, .open:
             b = [:]
         case .served(let body):
             return body

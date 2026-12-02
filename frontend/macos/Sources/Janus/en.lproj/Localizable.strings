@@ -200,6 +200,7 @@
 "凭据" = "Credentials";
 "切换视图（⌘1 / ⌘2）" = "Switch view (⌘1 / ⌘2)";
 "切换这个会话的%@，立即生效" = "Change %@ for this session. Takes effect immediately.";
+"会话正在打开，打开后可以切换" = "The session is opening. You can change this once it is open.";
 "刚刚" = "Just now";
 "创建" = "Create";
 "创建失败：%@" = "Could not create: %@";

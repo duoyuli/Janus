@@ -486,7 +486,8 @@ final class RunModel {
                 // Resuming (or messaging an interrupted run) makes it live again: reconnect.
                 if !live, action.reopens {
                     await read()
-                    store.show(action == .resumeRun ? L.text("已从中断处继续") : L.text("正在接上会话"))
+                    // Opening a chat is the person looking at it: nothing to tell them.
+                    if action != .open { store.show(action == .resumeRun ? L.text("已从中断处继续") : L.text("正在接上会话")) }
                 }
                 return true
             } catch let err as APIError where err.status == 409 && attempt == 0 {

@@ -200,7 +200,7 @@ impl App {
                 Some(Steer::Control(c)) => self.apply_control(run, session.conn, session.sid, c, ctx).await,
                 Some(Steer::Retract(id)) => self.retract_between_turns(run, ctl, ctx, &id),
                 // The person holds this session: it is not idle.
-                Some(Steer::TakeOver | Steer::Interrupt | Steer::Park) => {}
+                Some(Steer::TakeOver | Steer::Interrupt | Steer::Park(_)) => {}
             }
         }
     }

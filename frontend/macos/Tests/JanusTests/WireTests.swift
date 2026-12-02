@@ -48,7 +48,7 @@ private func backendEnum(_ name: String) throws -> Set<String> {
     let all: [RunAction] = [.answer(key: "", task: "", answer: "", note: ""), .served(["type": "approve"]),
                             .input(key: "", task: "", agent: "", action: "accept", content: [:]), .message(lead, text: "hi", images: []),
                             .retract(lead, id: "m1"), .goal("只加除法"), .control(lead, id: "mode", value: "plan", via: "mode"), .interrupt(lead), .takeover(lead), .release(lead), .finish(lead),
-                            .pause, .resume, .start, .cancel, .accept, .resumeRun,
+                            .pause, .resume, .start, .cancel, .accept, .resumeRun, .open,
                             // Where the result goes: the body the server writes (`page.team.git`).
                             .served(["type": "mergeTarget", "branch": "janus/r1"])]
     #expect(Set(all.map(\.name)) == names)
@@ -56,4 +56,5 @@ private func backendEnum(_ name: String) throws -> Set<String> {
     #expect(RunAction.goal("只加除法").body == ["type": "goal", "text": "只加除法"])
     #expect(RunAction.retract(.task("T1"), id: "m1").body == ["type": "retract", "task": "T1", "agent": "", "id": "m1"])
     #expect(RunAction.release(lead).body == ["type": "release", "task": "", "agent": "lead"])
+    #expect(RunAction.open.body == ["type": "open"])
 }

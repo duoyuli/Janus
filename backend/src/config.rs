@@ -24,6 +24,9 @@ pub struct Settings {
     /// Agent processes open at the same time across goal runs, chats and Loops (`1..=64`, default
     /// `12`); never fewer than `max_running_runs + 1` (`seats`).
     pub max_agent_sessions: usize,
+    /// Chats whose sessions stay open at the same time (`1..=64`, default `8`); opening one more
+    /// closes the one used longest ago (`App::trim_chats`).
+    pub max_open_chats: usize,
     /// Optional reference for displaying reported token usage.
     pub run_token_budget: Option<i64>,
     /// The person's own home folder, which agents' and MCP servers' HOME mirrors but for what is hidden
@@ -46,6 +49,7 @@ pub fn lan_host(raw: Option<&str>) -> Result<Option<std::net::IpAddr>, String> {
 pub const DEFAULT_MAX_CONCURRENT_ATTEMPTS: usize = 3;
 pub const DEFAULT_MAX_RUNNING_RUNS: usize = 8;
 pub const DEFAULT_MAX_AGENT_SESSIONS: usize = 12;
+pub const DEFAULT_MAX_OPEN_CHATS: usize = 8;
 
 /// A count from 1 to `max` from the environment, else `config.toml`, else `default`.
 fn parse_count(env: Option<&str>, toml_val: Option<&toml::Value>, default: usize, max: i64) -> usize {
@@ -100,6 +104,12 @@ static SETTINGS: LazyLock<Settings> = LazyLock::new(|| {
         DEFAULT_MAX_AGENT_SESSIONS,
         64,
     );
+    let max_open_chats = parse_count(
+        std::env::var("JANUS_MAX_OPEN_CHATS").ok().as_deref(),
+        file.get("max_open_chats"),
+        DEFAULT_MAX_OPEN_CHATS,
+        64,
+    );
     let run_token_budget =
         parse_positive_i64(std::env::var("JANUS_RUN_TOKEN_BUDGET").ok().as_deref(), file.get("run_token_budget"));
     Settings {
@@ -109,6 +119,7 @@ static SETTINGS: LazyLock<Settings> = LazyLock::new(|| {
         max_concurrent_attempts,
         max_running_runs,
         max_agent_sessions,
+        max_open_chats,
         run_token_budget,
         host_home: std::env::var("JANUS_HOST_HOME")
             .ok()

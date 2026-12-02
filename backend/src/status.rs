@@ -129,6 +129,13 @@ impl RunKind {
         self.single_session() || !lead_needed
     }
 
+    /// Whether its main session's agent closes after `idle_after` with nothing to do. A chat's
+    /// stays open while the person may be looking at it: chats are limited by how many are open
+    /// (`max_open_chats`) and by the seats instead.
+    pub fn closes_when_idle(self) -> bool {
+        self != RunKind::Chat
+    }
+
     /// Whether a run that is not live can be brought back after it ended `previous`, or why not.
     pub fn resumable(self, previous: RunStatus) -> Result<bool, &'static str> {
         match self {

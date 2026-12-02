@@ -98,6 +98,8 @@ pub enum RunAction {
     Accept,
     /// Continue an interrupted, failed or finished run where it was.
     ResumeRun,
+    /// The person opened a chat in the app: its session opens if it is closed (`App::open_chat`).
+    Open,
     /// Where the result goes from the next merge-back on (`App::set_merge_target`).
     MergeTarget {
         branch: String,
@@ -171,6 +173,7 @@ impl RunAction {
             RunAction::Cancel => "cancel",
             RunAction::Accept => "accept",
             RunAction::ResumeRun => "resumeRun",
+            RunAction::Open => "open",
             RunAction::MergeTarget { .. } => "mergeTarget",
         }
     }
@@ -253,6 +256,10 @@ impl App {
         // Only a record of where the result goes: the run needs no session for it.
         if let RunAction::MergeTarget { branch } = action {
             return Ok(self.set_merge_target(run_id, branch)?);
+        }
+        // Opening a chat looks at its record and its session, live or not.
+        if let RunAction::Open = action {
+            return self.open_chat(run_id).await;
         }
         let run = match self.run(run_id) {
             // The service holds it: `action` asks the rule with what the service knows.
@@ -424,6 +431,8 @@ impl App {
             RunAction::Accept => self.accept_live(run),
             // The rule above refuses both for a live run.
             RunAction::Start | RunAction::ResumeRun => unreachable!("a live run neither starts nor resumes"),
+            // Answered from the chat's record before a run is chosen (`open_chat`).
+            RunAction::Open => unreachable!("opening a chat does not go through a live run"),
             RunAction::MergeTarget { branch } => self.set_merge_target(&run.id, branch),
         }
     }

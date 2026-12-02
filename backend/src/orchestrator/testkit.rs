@@ -48,6 +48,7 @@ pub(crate) fn test_app_with(dir: &Path, set: impl FnOnce(&mut Config)) -> Arc<Ap
         max_concurrent_attempts: crate::config::DEFAULT_MAX_CONCURRENT_ATTEMPTS,
         max_running_runs: crate::config::DEFAULT_MAX_RUNNING_RUNS,
         max_agent_sessions: crate::config::DEFAULT_MAX_AGENT_SESSIONS,
+        max_open_chats: crate::config::DEFAULT_MAX_OPEN_CHATS,
         idle_after: IDLE_AFTER,
         run_token_budget: None,
         host_home: dir.join("host-home"),

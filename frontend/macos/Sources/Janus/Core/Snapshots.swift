@@ -488,6 +488,10 @@ enum Snapshots {
                             "preview": ["text": JSON(live?.text ?? ""), "tools": JSON(live?.tools.count ?? 0)],
                             // The context meter beside the session's controls, as drawn.
                             "meter": info.usage.map { JSON($0.meter) } ?? .null,
+                            // The controls under the composer as drawn: their labels, and whether
+                            // they show and can be switched (`ControlsState`).
+                            "controls": JSON.array(info.controls.map { JSON($0.label) }),
+                            "controlsState": JSON(info.controlsState.rawValue),
                         ] as JSON)
                     })),
                     "status": JSON(s.run.status.rawValue), "paused": JSON(s.run.paused), "delivered": JSON(s.result != nil),
