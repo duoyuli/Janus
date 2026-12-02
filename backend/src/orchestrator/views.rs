@@ -13,6 +13,7 @@ use crate::run_view::{
 use crate::status::{RunKind, RunStatus};
 use anyhow::Result;
 use serde::Serialize;
+use serde_json::Value;
 use std::collections::{BTreeMap, HashMap, HashSet};
 
 /// The inbox as `GET /api/inbox` serves it.
@@ -67,6 +68,25 @@ pub struct ListedRun {
     pub workspace: Option<String>,
 }
 
+/// What a list shows of a run's snapshot (`config`): its workspace, and who is in its team by name
+/// and face. The whole snapshot, every member's instructions and resources, is the run page's
+/// (`GET /api/runs/{id}`); a page of thirty runs with it came to hundreds of kilobytes.
+// @project-doc docs/interfaces/20261031-http_api.md#run_list
+fn listed_config(config: &Value) -> Value {
+    let pick = |v: &Value, keys: &[&str]| -> Value {
+        Value::Object(keys.iter().filter_map(|k| v.get(*k).map(|x| (k.to_string(), x.clone()))).collect())
+    };
+    let mut out = serde_json::Map::new();
+    if config.get("workspace").is_some() {
+        out.insert("workspace".into(), pick(&config["workspace"], &["id", "name", "path"]));
+    }
+    if let Some(team) = config["team"].as_array() {
+        let members = team.iter().map(|m| pick(m, &["id", "name", "role_id", "color", "init", "lead"])).collect();
+        out.insert("team".into(), Value::Array(members));
+    }
+    Value::Object(out)
+}
+
 /// The workspace run `row` is one of: the one its record names, or (an older record that names
 /// none) the one working in its folder. Every client groups runs by it.
 // @project-doc docs/architecture/20261031-frontend.md#screens
@@ -92,7 +112,9 @@ impl App {
                 let delete = run_ops::answer(&facts, RunOp::Delete, lang);
                 let workspace = workspace_of(&row, &workspaces);
                 let active = row.status.is_active();
-                ListedRun { title: row_title(&row, lang), label: row_label(&row, lang), row, delete, active, workspace }
+                let (title, label) = (row_title(&row, lang), row_label(&row, lang));
+                let row = RunRow { config: listed_config(&row.config), ..row };
+                ListedRun { title, label, row, delete, active, workspace }
             })
             .collect()
     }

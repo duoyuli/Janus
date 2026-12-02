@@ -265,6 +265,14 @@ pub const MIGRATIONS: &[Migration] = &[
         name: "团队记忆：笔记记下依据的文件和写的时候读没读过外部内容，改写和整理删掉的旧版本留在修订历史里（memory_revisions）",
         steps: &[Step::Custom(steps::memories::add_note_history)],
     },
+    Migration {
+        version: 35,
+        name: "Run 表加索引：列表按类型和创建时间读，排队名次按状态和创建时间数，不再每次扫整张表",
+        steps: &[Step::Sql(
+            "CREATE INDEX IF NOT EXISTS runs_listed ON runs (kind, created_at, id);
+             CREATE INDEX IF NOT EXISTS runs_queue ON runs (status, created_at, id);",
+        )],
+    },
 ];
 
 /// The data version this build reads and writes.

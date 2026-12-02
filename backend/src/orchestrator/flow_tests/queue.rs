@@ -56,6 +56,14 @@ async fn goal_runs_wait_for_a_free_slot_in_order() {
     assert_eq!(view.actions["delete"].why.as_deref(), Some("This run is still at work; stop it before deleting it"));
     let listed = app.listed(vec![app.db.run(&first).unwrap().unwrap()], Lang::Zh);
     assert!(!listed[0].delete.ok, "the run list says the same");
+    // A list shows the snapshot's workspace and who is in the team, not each member's setup.
+    let full = app.db.run(&first).unwrap().unwrap().config;
+    let shown = &listed[0].row.config;
+    assert_eq!(shown["workspace"]["id"], full["workspace"]["id"]);
+    assert_eq!(shown["team"].as_array().map(Vec::len), full["team"].as_array().map(Vec::len));
+    let keys: Vec<&String> = shown["team"][0].as_object().unwrap().keys().collect();
+    assert!(keys.iter().all(|k| ["id", "name", "role_id", "color", "init", "lead"].contains(&k.as_str())), "{keys:?}");
+    assert!(full["team"][0].as_object().unwrap().len() > keys.len(), "the record keeps the whole member");
     let queued = app.listed(vec![app.db.run(&second).unwrap().unwrap()], Lang::En);
     assert_eq!((queued[0].title.as_str(), queued[0].label.text.as_str()), ("第二个", "Queued · #1"));
     assert_eq!(app.listed(vec![app.db.run(&first).unwrap().unwrap()], Lang::Zh)[0].label.text, "干活中");
