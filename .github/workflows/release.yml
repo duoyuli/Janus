@@ -143,9 +143,11 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          # CI's newest runs, picked by commit and event here: GitHub's filters (head_sha, event, branch)
+          # read an index that can lag a new run by more than ten minutes.
           for i in $(seq 1 120); do
-            run="$(gh run list --repo "$GITHUB_REPOSITORY" --workflow CI --commit "$GITHUB_SHA" --event push --limit 1 \
-                    --json databaseId,url --jq '.[0] // empty | "\(.databaseId) \(.url)"')"
+            run="$(gh api "repos/${GITHUB_REPOSITORY}/actions/workflows/ci.yml/runs?per_page=50" \
+                    --jq "first(.workflow_runs[] | select(.head_sha == \"${GITHUB_SHA}\" and .event == \"push\")) | \"\(.id) \(.html_url)\"" || true)"
             set -- $run
             if [ -n "${1:-}" ]; then
               r="$(gh api "repos/${GITHUB_REPOSITORY}/actions/runs/$1/jobs?per_page=100" \
