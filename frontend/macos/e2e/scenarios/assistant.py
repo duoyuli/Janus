@@ -77,6 +77,11 @@ def assistant(ctx, c):
     app.do("open assistant", "shot assistant-model")
     c(drawn(app.picture("assistant-model")), "应用：选模型这一步画出来了（assistant-model.png）")
 
+    # The service writes the daily brief by itself once the assistant is set up, it is past 08:30
+    # and today has none (checked every minute, from 90 s after it starts). In a full run the
+    # server has been up for minutes, so that brief could land beside the one asked for below;
+    # it stays off until today's brief is written, and 08:30 comes back for the briefs page.
+    ctx.api("PUT", "/api/assistant/settings", {"briefAt": ""})
     key = "sk-e2e-assistant-0123456789"
     ctx.api("PUT", "/api/assistant/settings", {"api": "openai", "baseUrl": "http://127.0.0.1:9/v1", "model": "stand-in", "key": key})
     view = ctx.api("GET", "/api/assistant?lang=zh")
@@ -220,6 +225,7 @@ def assistant(ctx, c):
     same("应用显示这一步已撤销", lambda a: [(r["id"], r["undone"]) for d in a["log"] for r in d["rows"]])
 
     ctx.api("POST", "/api/assistant/brief", timeout=120)
+    ctx.api("PUT", "/api/assistant/settings", {"briefAt": "08:30"})
     view = ctx.api("GET", "/api/assistant?lang=zh")
     brief = view["brief"] or {}
     c(brief.get("text", "").startswith("今日简报：") and brief.get("title") == "今天的简报" and len(view["briefs"]) == 1,
