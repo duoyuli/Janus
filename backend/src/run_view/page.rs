@@ -6,7 +6,6 @@
 
 use super::aside::SectionNote;
 use super::card::Tone;
-use super::checks::{self, CheckLine};
 use super::docs::{Doc, Source, tilde};
 use super::evidence::DeliveryEvidence;
 use super::review::{Review, ReviewStage};
@@ -121,15 +120,14 @@ pub struct AttemptHead {
 }
 
 /// What a trace row shows under its text: the call and its answer (`call`), a note in a tone
-/// (`note`), a command (`code`), or the checks of a result with its risks (`checks`).
+/// (`note`), a command (`code`), or the checks of a result with its risks (`checks`: the result's
+/// lines are the view's `checks` at the row's seq).
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Detail {
     pub kind: &'static str,
     pub text: String,
     pub tone: Tone,
-    #[serde(skip_serializing_if = "Vec::is_empty")]
-    pub checks: Vec<CheckLine>,
 }
 
 /// An event kind as a symbol and a colour: a name both clients draw their own way, and no colour
@@ -641,7 +639,7 @@ fn trace_row(e: &Event, note: Option<&SectionNote>, w: &Words) -> TraceRow {
             place: note.and_then(|x| x.git.clone()).unwrap_or_else(|| text(&d["workspace"])),
         }
     });
-    let plain = |kind: &'static str, text: String, tone: Tone| Some(Detail { kind, text, tone, checks: vec![] });
+    let plain = |kind: &'static str, text: String, tone: Tone| Some(Detail { kind, text, tone });
     let detail = match kind {
         EventKind::ToolCall | EventKind::ToolStarted | EventKind::ToolCompleted => {
             let after = if kind == EventKind::ToolStarted {
@@ -677,7 +675,7 @@ fn trace_row(e: &Event, note: Option<&SectionNote>, w: &Words) -> TraceRow {
                 let r = risks.join(l.pick("；", " · "));
                 tr!(l, "风险：{r}", "Risks: {r}")
             };
-            Some(Detail { kind: "checks", text, tone: Tone::Amber, checks: checks::lines(list(&d["checks"]), l) })
+            Some(Detail { kind: "checks", text, tone: Tone::Amber })
         }
         EventKind::ApprovalRequested => plain("code", format!("$ {}", text(&d["command"])), Tone::Gray),
         _ => None,

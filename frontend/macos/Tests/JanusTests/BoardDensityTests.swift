@@ -43,7 +43,7 @@ import Testing
                                   "counts": "测试 1 条、命令 2 条", "metrics": "通过 4 / 5 条 · 测试 1 条、命令 2 条",
                                   "markers": ["提醒 1 条"], "needsAttention": true,
                                   "strength": ["ran": 3, "read": 0, "said": 1, "text": "运行 3 · 只是说法 1"],
-                                  "verifications": [["task": "V1", "status": "succeeded", "verdict": "rejected", "passed": false]]])
+                                  "verifications": [["task": "V1", "status": "succeeded", "verdict": "rejected", "passed": false]]], lines: [])
     #expect(row.needsAttention && row.strength.total == 4 && row.verifications.first?.passed == false)
     #expect(row.voice(open: true) == expectedCopy("T3，清理旧构建，通过 4 / 5 条，测试 1 条、命令 2 条，已展开，提醒 1 条", "T3, 清理旧构建, Passed 4 of 5, 测试 1 条、命令 2 条, Expanded, 提醒 1 条"))
 }

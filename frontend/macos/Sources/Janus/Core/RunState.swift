@@ -389,7 +389,8 @@ struct RunState {
     var resumeNote: String?
     /// The run page's own lines and lists around the board, as the server writes them.
     var page = ServedPage()
-    /// The checks events carry (a result, a verification), by seq, as the server writes them.
+    /// The checks events carry (a result, a verification), by seq, as the server writes them
+    /// (the view's `checks`, lines of its `checkLines`).
     var checks: [Int: [CheckView]] = [:]
     /// Each task's topic, who is at work and what waits on the person, beside the group.
     var feed = Feed()
@@ -426,8 +427,9 @@ struct RunState {
         capsule = servedPill(j["capsule"])
         members = j["members"].array.map(MemberLine.init)
         audit = j["audit"].array.map { ($0["text"].str, $0["ok"].bool ?? false, $0["note"].str) }
-        evidence = j["evidence"].object.mapValues(TaskEvidence.init)
-        delivery = j["delivery"].isNull ? nil : DeliveryEvidence(j["delivery"])
+        let lines = CheckView.table(j)
+        evidence = j["evidence"].object.mapValues { TaskEvidence($0, lines: lines) }
+        delivery = j["delivery"].isNull ? nil : DeliveryEvidence(j["delivery"], lines: lines)
         allowed = RunActions(answers: j["actions"].object)
         readOnly = j["readOnly"].bool ?? false
         atWork = j["active"].bool ?? false
@@ -435,7 +437,7 @@ struct RunState {
         title = j["title"].str
         resumeNote = j["resumeNote"].string
         page = ServedPage(j["page"])
-        checks = Dictionary(j["checks"].object.compactMap { k, v in Int(k).map { ($0, CheckView.list(v)) } }, uniquingKeysWith: { a, _ in a })
+        checks = Dictionary(j["checks"].object.compactMap { k, v in Int(k).map { ($0, CheckView.list(v, in: lines)) } }, uniquingKeysWith: { a, _ in a })
         feed = Feed(j["feed"])
         seq = j["seq"].int ?? 0
         events = j["events"].array.map(Event.init)
@@ -635,7 +637,8 @@ struct ServedPage {
 /// text and what it shows under that.
 struct TraceRow: Identifiable {
     struct Attempt { let title, runtime, session, place: String }
-    struct Detail { let kind, text: String; let tone: Tone; let checks: [CheckView] }
+    /// Under the row: `checks` shows the view's `checks` at the row's seq, with the risks as `text`.
+    struct Detail { let kind, text: String; let tone: Tone }
 
     let seq: Int
     let ts: Double
@@ -655,7 +658,7 @@ struct TraceRow: Identifiable {
         who = j["who"].str
         text = j["text"].str
         let d = j["detail"]
-        detail = d.isNull ? nil : Detail(kind: d["kind"].str, text: d["text"].str, tone: Tone(rawValue: d["tone"].str) ?? .gray, checks: CheckView.list(d["checks"]))
+        detail = d.isNull ? nil : Detail(kind: d["kind"].str, text: d["text"].str, tone: Tone(rawValue: d["tone"].str) ?? .gray)
     }
 }
 

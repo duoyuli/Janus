@@ -143,25 +143,59 @@ fn the_team_page_says_where_the_code_comes_from_and_goes() {
 
 #[test]
 fn a_check_reads_as_the_apps_drew_it() {
-    use crate::run_view::checks::{Mark, line};
-    let none = line(Some(2), "有除零保护", None, Lang::Zh);
+    use crate::run_view::checks::{CheckLine, CheckTable, Mark, MethodTag};
+    fn written(
+        t: &mut CheckTable,
+        n: Option<usize>,
+        criterion: &str,
+        check: Option<&Value>,
+        l: Lang,
+    ) -> (MethodTag, CheckLine) {
+        let at = t.line(n, criterion, check, l);
+        let line = t.check_lines[at].clone();
+        (t.check_methods[line.method].clone(), line)
+    }
+    let mut t = CheckTable::default();
+    let mut line = |n, criterion, check: Option<&Value>, l| written(&mut t, n, criterion, check, l);
+    let (method, none) = line(Some(2), "有除零保护", None, Lang::Zh);
     assert_eq!(
-        (none.mark, none.method.text.as_str(), none.voice.as_str()),
+        (none.mark, method.text.as_str(), none.voice.as_str()),
         (Mark::Unchecked, "未核对", "第 2 条，未核对，有除零保护")
     );
-    let ran =
+    let (method, ran) =
         line(None, "", Some(&json!({ "passed": true, "method": "test", "evidence": "cargo test 通过" })), Lang::En);
     assert_eq!(
-        (ran.mark, ran.method.text.as_str(), ran.method.icon, ran.criterion.as_str()),
+        (ran.mark, method.text.as_str(), method.icon, ran.criterion.as_str()),
         (Mark::Passed, "Test", "checkmark.seal", "(No criterion specified)")
     );
-    let odd = line(Some(1), "x", Some(&json!({ "passed": false, "method": "vibes", "evidence": "" })), Lang::Zh);
+    let (method, odd) =
+        line(Some(1), "x", Some(&json!({ "passed": false, "method": "vibes", "evidence": "" })), Lang::Zh);
     assert_eq!(
-        (odd.mark, odd.method.text.as_str(), odd.no_evidence.as_deref()),
+        (odd.mark, method.text.as_str(), odd.no_evidence.as_deref()),
         (Mark::Failed, "证据方法「vibes」不认识（没说明）", Some("没有给出证据"))
     );
     assert!(
-        line(None, "x", Some(&json!({ "passed": true, "evidence": "a\nb" })), Lang::Zh).folds,
+        line(None, "x", Some(&json!({ "passed": true, "evidence": "a\nb" })), Lang::Zh).1.folds,
         "several lines fold"
+    );
+}
+
+/// A line the view shows in several places is written once, and so is a method many lines name.
+#[test]
+fn the_same_check_line_and_method_are_written_once_per_view() {
+    use crate::run_view::checks::CheckTable;
+    let mut t = CheckTable::default();
+    let checks = [
+        json!({ "criterion": "测试通过", "passed": true, "evidence": "cargo test", "method": "test" }),
+        json!({ "criterion": "能处理空输入", "passed": true, "evidence": "pytest -k empty", "method": "test" }),
+    ];
+    let result = t.lines(&checks, Lang::Zh);
+    assert_eq!(t.lines(&checks, Lang::Zh), result, "the same checks again are the same lines");
+    assert_eq!(t.line(Some(1), "测试通过", Some(&checks[0]), Lang::Zh), result[0], "a criterion's row is that line");
+    assert_eq!((t.check_lines.len(), t.check_methods.len()), (2, 1), "two lines, both by test");
+    assert_ne!(
+        t.line(Some(2), "测试通过", Some(&checks[0]), Lang::Zh),
+        result[0],
+        "another place reads out differently"
     );
 }

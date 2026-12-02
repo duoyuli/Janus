@@ -31,14 +31,25 @@ fn a_tasks_checks_pair_with_its_criteria_and_its_verifier_concludes_on_it() {
     let e = &v.evidence["T2"];
     assert_eq!((e.criteria, e.passed), (2, 1));
     assert_eq!(e.counts, "测试 1 条、推理判断 1 条、未说明 1 条");
+    let row = |r: &crate::run_view::evidence::CheckRow| v.check_table.check_lines[r.line].clone();
     assert_eq!(
-        e.rows.iter().map(|r| (r.n, r.criterion.as_str())).collect::<Vec<_>>(),
-        [(1, "测试通过"), (2, "有除零保护"), (3, "多写的一条")]
+        e.rows.iter().map(|r| (r.n, row(r).criterion)).collect::<Vec<_>>(),
+        [(1, "测试通过".to_string()), (2, "有除零保护".to_string()), (3, "多写的一条".to_string())]
+    );
+    assert_eq!(
+        e.rows.iter().map(|r| r.line).collect::<Vec<_>>(),
+        v.checks
+            [&log.events.iter().find(|e| e.kind == "task.succeeded" && e.task.as_deref() == Some("T2")).unwrap().seq],
+        "the task page's rows are the lines of its result, not copies of them"
     );
     assert_eq!(e.reminders.len(), 2, "reasoning and no method remind, they do not fail: {:?}", e.reminders);
     let ver = &e.verifications[0];
     assert_eq!((ver.task.as_str(), ver.verdict, ver.passed), ("V2", Some(crate::evidence::Verdict::Approved), true));
-    assert!(v.evidence["T1"].rows[0].check.is_none(), "a criterion nothing answered yet still has its row");
+    assert_eq!(
+        row(&v.evidence["T1"].rows[0]).mark,
+        crate::run_view::checks::Mark::Unchecked,
+        "a criterion nothing answered yet still has its row"
+    );
 }
 
 #[test]
@@ -64,6 +75,13 @@ fn the_delivery_rows_say_what_needs_attention_and_the_round_comes_to_one_line() 
     assert_eq!(row.markers, ["自述风险 1 条", "提醒 1 条"]);
     assert!(row.needs_attention, "a criterion failed and the verifier did not confirm it");
     assert_eq!(row.verifications[0]["passed"], false);
+    let lines: Vec<_> = row.lines.iter().map(|&i| v.check_table.check_lines[i].criterion.as_str()).collect();
+    assert_eq!(lines, ["测试通过", "有除零保护", "多的"], "the row's checks are lines of the view's table");
+    assert_eq!(
+        (&row.verifications[0]["lines"], row.verifications[0].get("checks")),
+        (&json!([]), None),
+        "a verification's checks come as lines too, not again as recorded"
+    );
     assert_eq!((row.strength.bands.ran, row.strength.bands.read, row.strength.bands.said), (1, 1, 1));
     assert_eq!(row.strength.text, "运行 1 · 检查 1 · 只是说法 1");
     assert_eq!(d.facts, "子任务 1/1 完成 · 验收标准 1/2 达到 · 运行 1 · 检查 1 · 只是说法 1 · 改了 2 个文件");

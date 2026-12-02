@@ -1363,11 +1363,15 @@ impl Fold {
         });
         let mut state = self.state.clone();
         words.pills(&mut state);
+        let mut check_table = checks::CheckTable::default();
+        let checks = self.checks.iter().map(|(seq, c)| (*seq, check_table.lines(c, words.lang))).collect();
+        let evidence = evidence::tasks(&self.state, words, &mut check_table);
+        let delivery = evidence::delivery(&self.state, words, &mut check_table);
         RunView {
             state,
             lines,
             cards,
-            checks: self.checks.iter().map(|(seq, c)| (*seq, checks::lines(c, words.lang))).collect(),
+            checks,
             board,
             review,
             sessions,
@@ -1376,8 +1380,9 @@ impl Fold {
             capsule,
             members: card::members(&self.state, &self.failed_checks, words),
             audit: self.audit.rules(words),
-            evidence: evidence::tasks(&self.state, words),
-            delivery: evidence::delivery(&self.state, words),
+            evidence,
+            delivery,
+            check_table,
             live,
             active: status.is_some_and(RunStatus::is_active),
             actions: BTreeMap::new(),
@@ -1517,8 +1522,11 @@ pub struct RunView {
     pub lines: BTreeMap<i64, lines::Line>,
     /// The card each request waiting on the person is answered with, in the order they wait.
     pub cards: Vec<cards::RequestCard>,
-    /// The checks events carry (a result, a verification), by seq, as the person reads them.
-    pub checks: BTreeMap<i64, Vec<checks::CheckLine>>,
+    /// The checks events carry (a result, a verification), by seq: each a line of `check_table`.
+    pub checks: BTreeMap<i64, Vec<usize>>,
+    /// Every check line `checks`, `evidence` and `delivery` show, each once, and their methods.
+    #[serde(flatten)]
+    pub check_table: checks::CheckTable,
     pub board: BoardFacts,
     pub review: Option<Review>,
     /// Each conversation's events and what its composer offers, by `task:<id>` or `agent:<id>`.

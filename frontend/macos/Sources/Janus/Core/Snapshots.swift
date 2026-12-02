@@ -570,6 +570,17 @@ enum Snapshots {
                                 "tasks": strings((s.delivery?.tasks ?? []).map(\.task)), "facts": JSON(s.delivery?.facts ?? ""),
                                 "rows": JSON.array((s.delivery?.tasks ?? []).map { ["task": JSON($0.task), "metrics": JSON($0.metrics), "markers": strings($0.markers), "open": .bool($0.needsAttention), "strength": JSON($0.strength.text)] })]
                     } ?? .null,
+                    // The check lines as the app holds them where they show: each event's (a result
+                    // card, the audit page, a task's trace), each task page's rows and its independent
+                    // verifications', and each delivery row's (docs/interfaces/20261031-http_api.md#run_view).
+                    "checkLines": [
+                        "byEvent": .object(Dictionary(uniqueKeysWithValues: s.checks.map { (String($0.key), JSON.array($0.value.map(Self.check))) })),
+                        "evidence": .object(s.evidence.mapValues { e in
+                            ["rows": JSON.array(e.rows.map { Self.check($0.line) }),
+                             "verifications": JSON.array(e.verifications.map { JSON.array($0.checks.map(Self.check)) })] as JSON
+                        }),
+                        "delivery": .object(Dictionary(uniqueKeysWithValues: (s.delivery?.tasks ?? []).map { ($0.task, JSON.array($0.checks.map(Self.check))) })),
+                    ],
                     "tasks": JSON.array(s.orderedTasks.map { t in
                         ["id": JSON(t.id), "status": JSON(t.status.rawValue), "agent": JSON(t.agent), "attempts": JSON(t.attempts.count),
                          "verdict": JSON(t.verdict?.rawValue), "question": JSON(t.question?.question),
@@ -684,6 +695,12 @@ enum Snapshots {
     static func post(_ p: Post) -> JSON {
         ["seq": JSON(p.seq), "kind": JSON(p.kind.rawValue), "by": JSON(p.by), "task": JSON(p.task), "title": JSON(p.title),
          "text": JSON(p.text), "you": .bool(p.you), "settled": JSON(p.settled)]
+    }
+
+    /// A check line as the end-to-end test compares it with the server's.
+    static func check(_ c: CheckView) -> JSON {
+        ["mark": JSON(c.mark.rawValue), "method": JSON(c.method.text), "help": JSON(c.method.help), "criterion": JSON(c.criterion),
+         "evidence": JSON(c.evidence), "voice": JSON(c.voice)]
     }
 
     static func row(_ r: Conversation.Row) -> JSON {

@@ -55,7 +55,7 @@ struct TaskView: View {
                             Card {
                                 DisclosureGroup {
                                     // Lazy: a long task has hundreds of events, built only as they scroll into view.
-                                    LazyVStack(alignment: .leading, spacing: 8) { ForEach(trace) { r in TimelineRow(run: run, row: r) } }.padding(.top, 6)
+                                    LazyVStack(alignment: .leading, spacing: 8) { ForEach(trace) { r in TimelineRow(run: run, row: r, checks: st.checks[r.seq] ?? []) } }.padding(.top, 6)
                                 } label: {
                                     HStack { Text(L.text("执行轨迹")).font(.headline); Text(verbatim: L.text("\(trace.count) 条事件")).font(.caption).foregroundStyle(.secondary) }
                                 }
@@ -183,6 +183,8 @@ struct TaskView: View {
 struct TimelineRow: View {
     let run: RunModel
     let row: TraceRow
+    /// The checks of the row's event (the view's `checks` at its seq), shown under a result.
+    let checks: [CheckView]
 
     var body: some View {
         if let a = row.attempt {
@@ -217,7 +219,7 @@ struct TimelineRow: View {
         case "call": Text(verbatim: d.text).font(.system(.caption, design: .monospaced)).foregroundStyle(.secondary)
         case "code": CodeBlock(text: d.text)
         case "checks":
-            CheckLines(lines: d.checks, dense: true)
+            CheckLines(lines: checks, dense: true)
             if !d.text.isEmpty { Note(text: d.text, tone: .amber) }
         default: Note(text: d.text, tone: d.tone)
         }

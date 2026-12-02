@@ -1,7 +1,10 @@
 //! A criterion with the check that answered it, as the person reads it (the apps' `CheckLine`
 //! and `MethodTag`): passed, failed or not checked; how it was checked, in a word, a colour, a
 //! symbol and what that means; the evidence, and whether it is long enough to fold; and the whole
-//! line read out. Written once here for every client.
+//! line read out. Written once here for every client, and once per view (`CheckTable`): the same
+//! criteria come in a result, its check and the task's success, and again in the task's evidence
+//! and the delivery, so everything that shows a line names it by its place in the table.
+// @project-doc docs/interfaces/20261031-http_api.md#run_view
 // @project-doc docs/architecture/20261031-frontend.md#evidence_methods
 
 use super::card::Tone;
@@ -10,6 +13,7 @@ use crate::evidence::Method;
 use crate::lang::{Lang, tr};
 use serde::Serialize;
 use serde_json::Value;
+use std::collections::HashMap;
 
 crate::wire::wire_enum! {
     /// How a check came out.
@@ -22,7 +26,7 @@ crate::wire::wire_enum! {
 }
 
 /// How a check says it was verified.
-#[derive(Clone, Debug, Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize)]
 pub struct MethodTag {
     pub text: String,
     pub tone: Tone,
@@ -32,11 +36,12 @@ pub struct MethodTag {
     pub help: String,
 }
 
-#[derive(Clone, Debug, Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct CheckLine {
     pub mark: Mark,
-    pub method: MethodTag,
+    /// How it was checked: its place in `CheckTable::check_methods`.
+    pub method: usize,
     /// The criterion, or that none was written.
     pub criterion: String,
     /// The evidence as given; empty when none was (`no_evidence` then says so).
@@ -117,51 +122,75 @@ fn method(check: Option<&Value>, l: Lang) -> MethodTag {
     }
 }
 
-/// Criterion `criterion` (the `n`th, when it has a place) with `check`, the check that answered it.
-pub fn line(n: Option<usize>, criterion: &str, check: Option<&Value>, l: Lang) -> CheckLine {
-    let method = method(check, l);
-    let mark = match check {
-        None => Mark::Unchecked,
-        Some(c) if c["passed"] == true => Mark::Passed,
-        Some(_) => Mark::Failed,
-    };
-    let evidence = check.map(|c| text(&c["evidence"]).trim().to_string()).unwrap_or_default();
-    let criterion = if criterion.is_empty() {
-        l.pick("（没有写明标准）", "(No criterion specified)").to_string()
-    } else {
-        criterion.to_string()
-    };
-    let head = n.map(|n| tr!(l, "第 {n} 条，", "Criterion {n}, ")).unwrap_or_default();
-    let voice = match mark {
-        Mark::Unchecked => tr!(l, "{head}未核对，{criterion}", "{head}not checked, {criterion}"),
-        _ => {
-            let state = if mark == Mark::Passed { l.pick("通过", "Passed") } else { l.pick("没通过", "Failed") };
-            let m = &method.text;
-            let said = if evidence.is_empty() {
-                l.pick("，没有给出证据", ", no evidence provided").to_string()
-            } else {
-                tr!(l, "，证据：{evidence}", ", evidence: {evidence}")
-            };
-            tr!(
-                l,
-                "{head}{state}，证据方法：{m}，{criterion}{said}",
-                "{head}{state}, Evidence method: {m}, {criterion}{said}"
-            )
-        }
-    };
-    CheckLine {
-        folds: evidence.chars().count() > 120 || evidence.contains('\n'),
-        no_evidence: (check.is_some() && evidence.is_empty())
-            .then(|| l.pick("没有给出证据", "No evidence provided").to_string()),
-        mark,
-        method,
-        criterion,
-        evidence,
-        voice,
-    }
+/// The check lines of one view, each written once, and the methods they name, each once.
+#[derive(Debug, Default, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CheckTable {
+    pub check_lines: Vec<CheckLine>,
+    pub check_methods: Vec<MethodTag>,
+    #[serde(skip)]
+    lines_at: HashMap<CheckLine, usize>,
+    #[serde(skip)]
+    methods_at: HashMap<MethodTag, usize>,
 }
 
-/// The checks of a record as lines, numbered in their order.
-pub fn lines(checks: &[Value], l: Lang) -> Vec<CheckLine> {
-    checks.iter().enumerate().map(|(i, c)| line(Some(i + 1), &text(&c["criterion"]), Some(c), l)).collect()
+impl CheckTable {
+    /// Criterion `criterion` (the `n`th, when it has a place) with `check`, the check that
+    /// answered it: the line's place in `check_lines`.
+    pub fn line(&mut self, n: Option<usize>, criterion: &str, check: Option<&Value>, l: Lang) -> usize {
+        let tag = method(check, l);
+        let mark = match check {
+            None => Mark::Unchecked,
+            Some(c) if c["passed"] == true => Mark::Passed,
+            Some(_) => Mark::Failed,
+        };
+        let evidence = check.map(|c| text(&c["evidence"]).trim().to_string()).unwrap_or_default();
+        let criterion = if criterion.is_empty() {
+            l.pick("（没有写明标准）", "(No criterion specified)").to_string()
+        } else {
+            criterion.to_string()
+        };
+        let head = n.map(|n| tr!(l, "第 {n} 条，", "Criterion {n}, ")).unwrap_or_default();
+        let voice = match mark {
+            Mark::Unchecked => tr!(l, "{head}未核对，{criterion}", "{head}not checked, {criterion}"),
+            _ => {
+                let state =
+                    if mark == Mark::Passed { l.pick("通过", "Passed") } else { l.pick("没通过", "Failed") };
+                let m = &tag.text;
+                let said = if evidence.is_empty() {
+                    l.pick("，没有给出证据", ", no evidence provided").to_string()
+                } else {
+                    tr!(l, "，证据：{evidence}", ", evidence: {evidence}")
+                };
+                tr!(
+                    l,
+                    "{head}{state}，证据方法：{m}，{criterion}{said}",
+                    "{head}{state}, Evidence method: {m}, {criterion}{said}"
+                )
+            }
+        };
+        let method = *self.methods_at.entry(tag).or_insert_with_key(|tag| {
+            self.check_methods.push(tag.clone());
+            self.check_methods.len() - 1
+        });
+        let line = CheckLine {
+            folds: evidence.chars().count() > 120 || evidence.contains('\n'),
+            no_evidence: (check.is_some() && evidence.is_empty())
+                .then(|| l.pick("没有给出证据", "No evidence provided").to_string()),
+            mark,
+            method,
+            criterion,
+            evidence,
+            voice,
+        };
+        *self.lines_at.entry(line).or_insert_with_key(|line| {
+            self.check_lines.push(line.clone());
+            self.check_lines.len() - 1
+        })
+    }
+
+    /// The checks of a record as lines, numbered in their order.
+    pub fn lines(&mut self, checks: &[Value], l: Lang) -> Vec<usize> {
+        checks.iter().enumerate().map(|(i, c)| self.line(Some(i + 1), &text(&c["criterion"]), Some(c), l)).collect()
+    }
 }

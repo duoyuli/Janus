@@ -69,18 +69,18 @@ private func servedTask(_ id: String, agent: String = "m1", status: String = "ru
 /// A task's evidence reads as the server pairs and counts it, its independent verifier apart with
 /// its own conclusion; a completed negative review is not an approval.
 @Test func aTasksEvidenceAndItsVerifierReadAsServed() throws {
+    // Each line once, by place; the rows, the verification and the result's checks name them.
     let st = RunState(["tasks": [servedTask("T2", status: "succeeded", ["checks": [["criterion": "测试通过", "passed": true, "method": "test", "evidence": "ok"]], "risks": ["没有覆盖负数"]])],
+                       "checkMethods": [["text": "测试", "tone": "green", "icon": "checkmark.seal", "help": "h"],
+                                        ["text": "未核对", "tone": "gray", "icon": "minus.circle", "help": "h"],
+                                        ["text": "命令", "tone": "blue", "icon": "terminal", "help": "h"]],
+                       "checkLines": [["mark": "passed", "method": 0, "criterion": "测试通过", "evidence": "", "noEvidence": "没有给出证据", "folds": false, "voice": "v"],
+                                      ["mark": "unchecked", "method": 1, "criterion": "有保护", "evidence": "", "folds": false, "voice": "v"],
+                                      ["mark": "failed", "method": 2, "criterion": "边界通过", "evidence": "panic", "folds": false, "voice": "v"]],
+                       "checks": ["4": [0]],
                        "evidence": ["T2": ["criteria": 2, "passed": 1, "counts": "测试 1 条", "reminders": [],
-                                           "rows": [["n": 1, "criterion": "测试通过", "check": ["criterion": "测试通过", "passed": true, "method": "test"],
-                                                     "line": ["mark": "passed", "method": ["text": "测试", "tone": "green", "icon": "checkmark.seal", "help": "h"],
-                                                              "criterion": "测试通过", "evidence": "", "noEvidence": "没有给出证据", "folds": false, "voice": "v"]],
-                                                    ["n": 2, "criterion": "有保护", "check": .null,
-                                                     "line": ["mark": "unchecked", "method": ["text": "未核对", "tone": "gray", "icon": "minus.circle", "help": "h"],
-                                                              "criterion": "有保护", "evidence": "", "folds": false, "voice": "v"]]],
-                                           "verifications": [["task": "V1", "status": "succeeded", "verdict": "rejected", "passed": false,
-                                                              "checks": [["criterion": "边界通过", "passed": false, "method": "command", "evidence": "panic"]],
-                                                              "lines": [["mark": "failed", "method": ["text": "命令", "tone": "blue", "icon": "terminal", "help": "h"],
-                                                                         "criterion": "边界通过", "evidence": "panic", "folds": false, "voice": "v"]]]]]]],
+                                           "rows": [["n": 1, "line": 0], ["n": 2, "line": 1]],
+                                           "verifications": [["task": "V1", "status": "succeeded", "verdict": "rejected", "passed": false, "lines": [2]]]]]],
                       events: [])
     #expect(st.tasks["T2"]?.checks.first?["method"].str == "test" && st.tasks["T2"]?.risks == ["没有覆盖负数"])
     let e = try #require(st.evidence["T2"])
@@ -89,6 +89,7 @@ private func servedTask(_ id: String, agent: String = "m1", status: String = "ru
     let v = try #require(e.verifications.first)
     #expect(v.task == "V1" && v.verdict == .rejected && !v.passed, "completed negative review is not an approval")
     #expect(v.checks.first?.method.text == "命令" && v.checks.first?.mark == .failed, "a verifier's checks are the lines the server wrote")
+    #expect(st.checks[4] == [e.rows[0].line], "the result's checks and the task's first row are the same line")
 }
 
 /// A run's row shows the label the server wrote; a queued run is not finished (whether it is at

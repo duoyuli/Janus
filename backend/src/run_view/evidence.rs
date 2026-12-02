@@ -5,7 +5,7 @@
 //! groups what was recorded (`crate::evidence` holds the rules).
 // @project-doc docs/architecture/20261031-frontend.md#evidence_methods
 
-use super::checks::{self, CheckLine};
+use super::checks::CheckTable;
 use super::words::Words;
 use super::{RunState, TaskShown, TaskView, list, text, texts, truthy};
 use crate::evidence::{Check, Method, MethodCount, Summary, Verdict, effective_verdict};
@@ -20,11 +20,8 @@ use std::collections::BTreeMap;
 #[derive(Clone, Debug, Serialize)]
 pub struct CheckRow {
     pub n: usize,
-    pub criterion: String,
-    /// The check as recorded; `None` for a criterion nothing answered yet.
-    pub check: Option<Value>,
-    /// The two as the person reads them.
-    pub line: CheckLine,
+    /// The two as the person reads them: a line of the view's `CheckTable`.
+    pub line: usize,
 }
 
 /// One task's evidence, as its page shows it.
@@ -54,9 +51,8 @@ pub struct VerificationView {
     /// It confirmed the task's conclusion.
     pub passed: bool,
     pub summary: String,
-    pub checks: Vec<Value>,
-    /// Its checks as the person reads them.
-    pub lines: Vec<CheckLine>,
+    /// Its checks as the person reads them: lines of the view's `CheckTable`.
+    pub lines: Vec<usize>,
     pub evidence: Vec<String>,
     pub risks: Vec<String>,
 }
@@ -140,10 +136,10 @@ pub struct AcceptanceRow {
     /// Starts open: a criterion failed, a trace gap exists, or an independent verification did not
     /// confirm it. The executor's own risks and reminders only mark the row.
     pub needs_attention: bool,
-    pub checks: Vec<Value>,
-    /// Its checks as the person reads them.
-    pub lines: Vec<CheckLine>,
-    /// Each independent verification as recorded, with `passed` filled in.
+    /// Its checks as the person reads them: lines of the view's `CheckTable`.
+    pub lines: Vec<usize>,
+    /// Each independent verification as recorded, with `passed` filled in and its checks as
+    /// `lines` of the view's `CheckTable` instead of as recorded.
     pub verifications: Vec<Value>,
     pub unverified: bool,
     pub trace_gaps: Vec<String>,
@@ -163,21 +159,19 @@ fn checks_of(v: &[Value]) -> Vec<Check> {
 }
 
 /// Every criterion with the check at its place, then the checks beyond the criteria.
-fn rows(accept: &[String], checks: &[Value], l: crate::lang::Lang) -> Vec<CheckRow> {
-    let row = |n: usize, criterion: String, check: Option<&Value>| CheckRow {
-        line: checks::line(Some(n), &criterion, check, l),
+fn rows(accept: &[String], checks: &[Value], l: crate::lang::Lang, table: &mut CheckTable) -> Vec<CheckRow> {
+    let mut row = |n: usize, criterion: &str, check: Option<&Value>| CheckRow {
+        line: table.line(Some(n), criterion, check, l),
         n,
-        criterion,
-        check: check.cloned(),
     };
-    let mut out: Vec<CheckRow> = accept.iter().enumerate().map(|(i, c)| row(i + 1, c.clone(), checks.get(i))).collect();
+    let mut out: Vec<CheckRow> = accept.iter().enumerate().map(|(i, c)| row(i + 1, c, checks.get(i))).collect();
     for (i, c) in checks.iter().enumerate().skip(accept.len()) {
-        out.push(row(i + 1, text(&c["criterion"]), Some(c)));
+        out.push(row(i + 1, &text(&c["criterion"]), Some(c)));
     }
     out
 }
 
-fn verification(v: &TaskView, w: &Words) -> VerificationView {
+fn verification(v: &TaskView, w: &Words, table: &mut CheckTable) -> VerificationView {
     let verdict = (v.status == TaskShown::Succeeded).then(|| {
         let given = v.verdict.as_deref().and_then(Verdict::parse);
         effective_verdict(given, v.accept.len(), &checks_of(&v.checks))
@@ -189,27 +183,27 @@ fn verification(v: &TaskView, w: &Words) -> VerificationView {
         verdict,
         passed: verdict == Some(Verdict::Approved),
         summary: v.summary.clone(),
-        checks: v.checks.clone(),
-        lines: checks::lines(&v.checks, w.lang),
+        lines: table.lines(&v.checks, w.lang),
         evidence: v.evidence.clone(),
         risks: v.risks.clone(),
     }
 }
 
-/// Each task's evidence, by its id.
-pub(super) fn tasks(st: &RunState, w: &Words) -> BTreeMap<String, TaskEvidence> {
+/// Each task's evidence, by its id, its lines written into `table`.
+pub(super) fn tasks(st: &RunState, w: &Words, table: &mut CheckTable) -> BTreeMap<String, TaskEvidence> {
     let l = w.lang;
     st.tasks
         .iter()
         .map(|t| {
             let s = Summary::of_in(&t.accept, &checks_of(&t.checks), l);
-            let verifications = st.tasks.iter().filter(|v| v.verifies == t.id).map(|v| verification(v, w)).collect();
+            let verifications =
+                st.tasks.iter().filter(|v| v.verifies == t.id).map(|v| verification(v, w, table)).collect();
             let e = TaskEvidence {
                 criteria: s.criteria,
                 passed: s.passed,
                 counts: s.counts(l),
                 reminders: s.reminders,
-                rows: rows(&t.accept, &t.checks, l),
+                rows: rows(&t.accept, &t.checks, l, table),
                 verifications,
             };
             (t.id.clone(), e)
@@ -243,8 +237,8 @@ fn recorded_summary(r: &Value, checks: &[Check], w: &Words) -> Summary {
     }
 }
 
-/// One task's row, from the acceptance record the delivery wrote.
-fn acceptance_row(r: &Value, w: &Words) -> AcceptanceRow {
+/// One task's row, from the acceptance record the delivery wrote, its lines written into `table`.
+fn acceptance_row(r: &Value, w: &Words, table: &mut CheckTable) -> AcceptanceRow {
     let l = w.lang;
     let checks = checks_of(list(&r["checks"]));
     let s = recorded_summary(r, &checks, w);
@@ -256,7 +250,10 @@ fn acceptance_row(r: &Value, w: &Words) -> AcceptanceRow {
             let mut v = v.clone();
             let passed = v["passed"].as_bool().unwrap_or(v["verdict"] == "approved");
             v["passed"] = passed.into();
-            v["lines"] = serde_json::to_value(checks::lines(list(&v["checks"]), l)).unwrap_or_default();
+            v["lines"] = table.lines(list(&v["checks"]), l).into();
+            if let Some(o) = v.as_object_mut() {
+                o.remove("checks");
+            }
             // The record keeps the label it was delivered with, in Chinese; a known status is
             // worded again in the reader's language.
             if let Some(s) = TaskShown::parse(&text(&v["status"])) {
@@ -300,8 +297,7 @@ fn acceptance_row(r: &Value, w: &Words) -> AcceptanceRow {
         strength: StrengthView { bands: strength, text: strength.text(w) },
         markers,
         needs_attention,
-        checks: list(&r["checks"]).to_vec(),
-        lines: checks::lines(list(&r["checks"]), l),
+        lines: table.lines(list(&r["checks"]), l),
         verifications,
         unverified,
         trace_gaps,
@@ -309,12 +305,15 @@ fn acceptance_row(r: &Value, w: &Words) -> AcceptanceRow {
     }
 }
 
-/// The latest delivery's evidence, when there is one.
-pub(super) fn delivery(st: &RunState, w: &Words) -> Option<DeliveryEvidence> {
+/// The latest delivery's evidence, when there is one, its lines written into `table`.
+pub(super) fn delivery(st: &RunState, w: &Words, table: &mut CheckTable) -> Option<DeliveryEvidence> {
     let l = w.lang;
     let d = &st.result()?.d;
-    let tasks: Vec<AcceptanceRow> =
-        list(&d["acceptance"]).iter().filter(|r| !text(&r["task"]).is_empty()).map(|r| acceptance_row(r, w)).collect();
+    let tasks: Vec<AcceptanceRow> = list(&d["acceptance"])
+        .iter()
+        .filter(|r| !text(&r["task"]).is_empty())
+        .map(|r| acceptance_row(r, w, table))
+        .collect();
     let mut parts = vec![];
     if tasks.is_empty() {
         parts.push(l.pick("没有子任务，负责人自己完成", "No subtasks, the lead did it itself").to_string());

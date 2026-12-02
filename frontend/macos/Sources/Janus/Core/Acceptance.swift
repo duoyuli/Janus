@@ -9,6 +9,8 @@ import Foundation
 /// A criterion with the check that answered it, as the server writes it (`CheckLine`,
 /// `backend/src/run_view/checks.rs`): how it came out, how it was checked (a word, a colour, a
 /// symbol and what it means), the evidence and whether it folds, and the whole line read out.
+/// The view writes each line once (`checkLines`, their methods in `checkMethods`); the places that
+/// show one name it by its place there.
 struct CheckView: Equatable {
     enum Mark: String { case passed, failed, unchecked }
     struct Method: Equatable { let text: String; let tone: Tone; let icon: String; let help: String }
@@ -21,10 +23,9 @@ struct CheckView: Equatable {
     let folds: Bool
     let voice: String
 
-    init(_ j: JSON) {
+    init(_ j: JSON, methods: [Method]) {
         mark = Mark(rawValue: j["mark"].str) ?? .unchecked
-        let m = j["method"]
-        method = Method(text: m["text"].str, tone: Tone(rawValue: m["tone"].str) ?? .gray, icon: m["icon"].str, help: m["help"].str)
+        method = j["method"].int.flatMap { methods.indices.contains($0) ? methods[$0] : nil } ?? Method([:])
         criterion = j["criterion"].str
         evidence = j["evidence"].str
         noEvidence = j["noEvidence"].string
@@ -32,7 +33,22 @@ struct CheckView: Equatable {
         voice = j["voice"].str
     }
 
-    static func list(_ j: JSON) -> [CheckView] { j.array.map(CheckView.init) }
+    /// A view's check lines (`checkLines`, `checkMethods`), by their places.
+    static func table(_ view: JSON) -> [CheckView] {
+        let methods = view["checkMethods"].array.map(Method.init)
+        return view["checkLines"].array.map { CheckView($0, methods: methods) }
+    }
+
+    /// The line at place `j` of `table`.
+    static func at(_ j: JSON, in table: [CheckView]) -> CheckView? { j.int.flatMap { table.indices.contains($0) ? table[$0] : nil } }
+
+    /// The lines at the places `j` lists.
+    static func list(_ j: JSON, in table: [CheckView]) -> [CheckView] { j.array.compactMap { at($0, in: table) } }
+}
+
+extension CheckView.Method {
+    /// A method as `checkMethods` writes it once for every line it names.
+    init(_ j: JSON) { self.init(text: j["text"].str, tone: Tone(rawValue: j["tone"].str) ?? .gray, icon: j["icon"].str, help: j["help"].str) }
 }
 
 /// A criterion with the check that answered it, as the server pairs them: every criterion has a
@@ -42,9 +58,10 @@ struct CriterionCheck: Identifiable {
     let line: CheckView
     var id: Int { n }
 
-    init(_ j: JSON) {
+    init?(_ j: JSON, lines: [CheckView]) {
+        guard let line = CheckView.at(j["line"], in: lines) else { return nil }
         n = j["n"].int ?? 0
-        line = CheckView(j["line"])
+        self.line = line
     }
 }
 
@@ -74,13 +91,13 @@ struct VerificationRecord: Identifiable {
     let risks: [String]
     var id: String { task }
 
-    init(_ j: JSON) {
+    init(_ j: JSON, lines: [CheckView]) {
         task = j["task"].str
         label = j["label"].str
         verdict = j["verdict"].string.flatMap(Verdict.init(rawValue:))
         passed = j["passed"].bool ?? false
         summary = j["summary"].str
-        checks = CheckView.list(j["lines"])
+        checks = CheckView.list(j["lines"], in: lines)
         evidence = j["evidence"].strings
         risks = j["risks"].strings
     }
@@ -98,13 +115,14 @@ struct TaskEvidence {
 
     init() {}
 
-    init(_ j: JSON) {
+    /// One task's evidence in a view whose check lines are `lines`.
+    init(_ j: JSON, lines: [CheckView]) {
         criteria = j["criteria"].int ?? 0
         passed = j["passed"].int ?? 0
         counts = j["counts"].str
         reminders = j["reminders"].strings
-        rows = j["rows"].array.map(CriterionCheck.init)
-        verifications = j["verifications"].array.map(VerificationRecord.init)
+        rows = j["rows"].array.compactMap { CriterionCheck($0, lines: lines) }
+        verifications = j["verifications"].array.map { VerificationRecord($0, lines: lines) }
     }
 }
 
@@ -154,7 +172,7 @@ struct DeliveryAcceptance: Identifiable {
     let risks: [String]
     var id: String { task }
 
-    init(_ j: JSON) {
+    init(_ j: JSON, lines: [CheckView]) {
         task = j["task"].str
         title = j["title"].str
         status = TaskStatus(j["status"].str)
@@ -166,8 +184,8 @@ struct DeliveryAcceptance: Identifiable {
         metrics = j["metrics"].str
         markers = j["markers"].strings
         needsAttention = j["needsAttention"].bool ?? false
-        checks = CheckView.list(j["lines"])
-        verifications = j["verifications"].array.map(VerificationRecord.init)
+        checks = CheckView.list(j["lines"], in: lines)
+        verifications = j["verifications"].array.map { VerificationRecord($0, lines: lines) }
         unverified = j["unverified"].truthy
         traceGaps = j["traceGaps"].strings
         risks = j["risks"].strings
@@ -189,8 +207,9 @@ struct DeliveryEvidence {
 
     init() {}
 
-    init(_ j: JSON) {
+    /// The delivery in a view whose check lines are `lines`.
+    init(_ j: JSON, lines: [CheckView]) {
         facts = j["facts"].str
-        tasks = j["tasks"].array.map(DeliveryAcceptance.init)
+        tasks = j["tasks"].array.map { DeliveryAcceptance($0, lines: lines) }
     }
 }
