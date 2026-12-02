@@ -67,10 +67,18 @@ async fn taking_back_the_message_at_work_stops_the_turn() {
     assert!(has(&events(&h.app, &id), "session.interrupted"), "the turn stopped");
     assert!(offered(&h, &id, "agent:lead").is_null(), "taken back once");
     assert_eq!(h.app.db.run(&id).unwrap().unwrap().goal, "", "the chat's title went with its first message");
+    // The message's bubble in the conversation, wherever it falls: the session may have opened
+    // before the message was sent, with a line of its own first.
     let view = serde_json::to_value(h.app.run_view(&id, None, Lang::Zh, Layout::default()).unwrap().unwrap()).unwrap();
-    let bubble = view["sessions"]["agent:lead"]["rows"][1]["seq"].to_string();
-    assert_eq!(
-        view["lines"][&bubble]["items"][0]["via"], "已撤回",
+    let bubbles: Vec<&Value> = view["sessions"]["agent:lead"]["rows"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|r| &view["lines"][r["seq"].to_string()])
+        .filter(|l| l["kind"] == "bubbles" && l["items"][0]["text"] == "[slow] 写错了")
+        .collect();
+    assert!(
+        bubbles.len() == 1 && bubbles[0]["items"][0]["via"] == "已撤回",
         "the bubble says it was taken back: {}",
         view["lines"]
     );
