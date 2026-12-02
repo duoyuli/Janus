@@ -413,3 +413,30 @@ fn rounds_that_only_wait_on_the_team_are_one_line() {
         assert_eq!(calls, 6, "opened: every call of the three rounds");
     }
 }
+
+/// In the summary, an earlier turn's long reply shows its opening until it is opened; the newest
+/// reply, a short one and every reply at the detail level show whole.
+#[test]
+fn an_earlier_long_reply_shows_its_opening_in_the_summary() {
+    let long = format!("\n\n## 结论\n\n导出功能已经加好，测试全部通过。\n\n{}", "细节说明。".repeat(80));
+    let mut l = turn();
+    add(&mut l, "agent.message", json!({ "text": long }));
+    l.add(ev("session.prompt").to("m1").task("T1").data(json!({ "channel": "goal", "prompt": "再改一下" })));
+    add(&mut l, "agent.message", json!({ "text": long }));
+    let briefs = |rows: &[Row]| -> Vec<(Option<String>, Option<bool>)> {
+        rows.iter()
+            .filter_map(|r| match r {
+                Row::Text { reply: true, brief, open, .. } => Some((brief.clone(), *open)),
+                _ => None,
+            })
+            .collect()
+    };
+    let summary = briefs(&rows_of(&l, false, false, "/w"));
+    assert_eq!(summary, [(Some("导出功能已经加好，测试全部通过。".into()), Some(false)), (None, None)]);
+    assert!(briefs(&rows_of(&l, true, false, "/w")).iter().all(|b| *b == (None, None)));
+    // A reply about as short as its opening has nothing to fold.
+    l = turn();
+    l.add(ev("session.prompt").to("m1").task("T1").data(json!({ "channel": "goal", "prompt": "再改一下" })));
+    add(&mut l, "agent.message", json!({ "text": "好了。" }));
+    assert!(briefs(&rows_of(&l, false, false, "/w")).iter().all(|b| *b == (None, None)));
+}

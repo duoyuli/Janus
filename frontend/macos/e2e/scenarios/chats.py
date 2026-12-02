@@ -194,8 +194,9 @@ def long_chats(ctx, c):
         return [e for e in events() if e["type"] == "agent.message" and f"回复：{text}" in e["data"].get("text", e["text"])]
 
     wait(lambda: [e for e in events() if e["type"] == "agent.status" and e["data"].get("turn") == "idle"], "会话打开后等用户先说", 60)
-    # A conversation much longer than one batch of rows, its replies many lines each.
-    body = "\n".join(f"第 {i + 1} 行：一段比较长的回复，把会话撑得比一批行还长。" for i in range(8))
+    # A conversation much longer than one batch of rows, its replies many lines each: long enough
+    # that the summary shows the earlier ones in brief.
+    body = "\n".join(f"第 {i + 1} 行：一段比较长的回复，把会话撑得比一批行还长。" for i in range(12))
     for i in range(40):
         ctx.api("POST", f"/api/runs/{chat}/actions", {"type": "message", "agent": "lead", "text": f"第 {i + 1} 条\n{body}"})
         wait(lambda: replied(f"第 {i + 1} 条"), f"数字员工回复第 {i + 1} 条", 60)
@@ -204,6 +205,23 @@ def long_chats(ctx, c):
     served = len(ctx.api("GET", f"/api/runs/{chat}/view?session=agent:lead")["sessions"]["agent:lead"]["rows"])
     built = len(st["run"]["conversation"]["rows"])
     c(served > 60 and built <= 60, f"应用：长对话只建最新的一批行（建了 {built} 行，会话共 {served} 行）")
+
+    # The summary shows each earlier long reply in brief: the opening the server cut, closed; the
+    # newest reply whole. A click opens one whole and leaves the others as they were.
+    view = ctx.api("GET", f"/api/runs/{chat}/view?session=agent:lead")["sessions"]["agent:lead"]["rows"]
+    served_briefs = {r["id"]: r.get("brief") for r in view if r["kind"] == "text" and r.get("reply")}
+    replies = [r for r in st["run"]["conversations"]["agent:lead"]["rows"] if r["kind"] == "reply"]
+    shown = [(r["folded"] or {}).get("brief") for r in replies]
+    c(len(replies) > 2 and shown == [served_briefs.get(r["id"]) for r in replies] and shown[-1] is None
+      and all(b and r["folded"]["open"] is False for b, r in zip(shown[:-1], replies[:-1])),
+      f"应用：摘要档里更早的长回复显示服务端截好的开头一段，最新一条完整（{len(replies)} 条回复，开头：{shown[0]!r}）")
+    first = replies[0]["id"]
+    st = ctx.app.until(lambda s: next(r for r in s["run"]["conversations"]["agent:lead"]["rows"] if r.get("id") == first)["folded"]["open"],
+                       "点开一条回复", f"fold row:{first} open")
+    rows = {r.get("id"): r for r in st["run"]["conversations"]["agent:lead"]["rows"]}
+    c(rows[first]["folded"]["open"] and rows[replies[1]["id"]]["folded"]["open"] is False,
+      "应用：点开一条回复看到全文，别的回复仍是开头一段")
+    ctx.app.do(f"fold row:{first} closed")
 
     # An agent running a command whose output streams in: every row built is measured, so the
     # conversation only grows and, following, the view only goes down. Older rows a lazy list had not

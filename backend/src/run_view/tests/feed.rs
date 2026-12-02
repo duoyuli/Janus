@@ -267,3 +267,37 @@ fn a_view_of_one_session_lays_out_only_that_one() {
     assert!(task.lines.keys().all(|s| t1_seqs.contains(s)) && !task.lines.is_empty());
     assert!(!page.tasks["T1"].trace.is_empty(), "its own trace for the task page");
 }
+
+/// In the summary, a result in the group shows its opening and its numbers until it is opened;
+/// a verdict that did not pass shows whole, and so does every result at the detail level.
+#[test]
+fn a_result_in_the_group_shows_its_opening_in_the_summary() {
+    let mut log = goal_run();
+    let long = format!("调用方都列好了，共 12 处，分布在三个模块。\n\n{}", "每一处的细节。".repeat(60));
+    log.add(ev("task.succeeded").task("T1").attempt(1).data(json!({
+        "summary": long, "handoff": "看 calls.md",
+        "checks": [{ "criterion": "列出调用方", "passed": true, "method": "inspection" }],
+    })));
+    log.add(ev("task.succeeded").task("T2").attempt(1).data(json!({ "summary": "没过", "verdict": "rejected" })));
+    let folds = |v: &RunView| -> Vec<(Option<String>, Option<bool>)> {
+        v.sessions[&agent_key("lead")]
+            .rows
+            .iter()
+            .filter_map(|r| match r {
+                Row::Post { post, brief, open, .. } if post.kind == PostKind::Result => Some((brief.clone(), *open)),
+                _ => None,
+            })
+            .collect()
+    };
+    assert_eq!(
+        folds(&view(&log)),
+        [(Some("调用方都列好了，共 12 处，分布在三个模块。".into()), Some(false)), (None, None)]
+    );
+    let detail = fold(&log.events).view(
+        true,
+        false,
+        &Words::of(Lang::Zh, &json!({})),
+        Layout { detail: true, session: None },
+    );
+    assert!(folds(&detail).iter().all(|f| *f == (None, None)));
+}

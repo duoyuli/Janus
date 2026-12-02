@@ -1303,6 +1303,9 @@ impl Fold {
                 .map(|e| e.seq)
                 .collect();
             feed::merge(&mut lead.rows, &posts, &pushes);
+            if !detail {
+                feed::brief_results(&mut lead.rows, |seq| self.checks.contains_key(&seq));
+            }
         }
         // The events of the session shown: only their lines and diffs are written out.
         let keep: Option<HashSet<i64>> =

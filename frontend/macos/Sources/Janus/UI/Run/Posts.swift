@@ -11,6 +11,9 @@ struct PostRow: View {
     let post: Post
     /// In a task's topic: the topic it is from goes without saying.
     var inTopic = false
+    /// A result the summary shows in brief: its opening and numbers until the person opens it.
+    var folded: Conversation.Folded?
+    var toggle: () -> Void = {}
 
     var body: some View {
         if post.kind == .start {
@@ -170,10 +173,15 @@ struct PostRow: View {
                     Text(t.title).font(.caption).foregroundStyle(.secondary).lineLimit(1)
                 }
             }
-            if !post.text.isEmpty { MarkdownText(text: post.text) }
+            let brief = folded.map { !$0.open } ?? false
+            let words = brief ? folded?.text ?? post.text : post.text
+            if !words.isEmpty { MarkdownText(text: words) }
             if !post.meta.isEmpty { Text(verbatim: post.meta).font(.caption).foregroundStyle(.secondary) }
-            if verifies && !checks.isEmpty { CheckLines(lines: checks, dense: true) }
-            lines
+            if !brief {
+                if verifies && !checks.isEmpty { CheckLines(lines: checks, dense: true) }
+                lines
+            }
+            if let folded { WholeToggle(open: folded.open, action: toggle) }
         }
     }
 

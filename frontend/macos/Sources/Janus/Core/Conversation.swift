@@ -43,6 +43,14 @@ enum Conversation {
         let summary: String
     }
 
+    /// A long reply or a result the summary shows in brief: the opening the server cut (`text`;
+    /// none for a result whose own words are short, which then hides only its checks and lines),
+    /// and whether the person opened it whole.
+    struct Folded: Equatable {
+        let text: String?
+        let open: Bool
+    }
+
     /// One row as it shows now. Ids are the server's: stable while events arrive.
     enum Row: Identifiable, Equatable {
         /// A section's opening event and what Janus injected under it.
@@ -53,22 +61,23 @@ enum Conversation {
         case head(id: Int, Head, open: Bool?, gap: Gap)
         /// Calls and thinking in a row under one line (`summary`); `open` nil: no line of their own.
         case activity(id: Int, events: [Event], open: Bool?, summary: String, gap: Gap)
-        /// The agent's text, `reply` when it ended the turn.
-        case text(id: Int, events: [Event], reply: Bool, gap: Gap)
+        /// The agent's text, `reply` when it ended the turn; `folded` when the summary shows it in brief.
+        case text(id: Int, events: [Event], reply: Bool, folded: Folded?, gap: Gap)
         case edits(id: Int, files: [EditedFile], gap: Gap)
-        /// A team update, in the lead's conversation at its place (`Feed`).
-        case post(id: Int, Post, gap: Gap)
+        /// A team update, in the lead's conversation at its place (`Feed`); `folded` when the
+        /// summary shows a result in brief.
+        case post(id: Int, Post, folded: Folded?, gap: Gap)
 
         var id: Int {
             switch self {
             case .section(let e, _, _), .item(let e, _): return e.seq
-            case .head(let id, _, _, _), .activity(let id, _, _, _, _), .text(let id, _, _, _), .edits(let id, _, _), .post(let id, _, _): return id
+            case .head(let id, _, _, _), .activity(let id, _, _, _, _), .text(let id, _, _, _, _), .edits(let id, _, _), .post(let id, _, _, _): return id
             }
         }
 
         var gap: Gap {
             switch self {
-            case .section(_, _, let g), .item(_, let g), .head(_, _, _, let g), .activity(_, _, _, _, let g), .text(_, _, _, let g), .edits(_, _, let g), .post(_, _, let g): return g
+            case .section(_, _, let g), .item(_, let g), .head(_, _, _, let g), .activity(_, _, _, _, let g), .text(_, _, _, _, let g), .edits(_, _, let g), .post(_, _, _, let g): return g
             }
         }
     }
@@ -80,6 +89,8 @@ enum Conversation {
     static func rows(_ served: JSON, events: @escaping (Int) -> Event?, open: [Int: Bool]) -> [Row] {
         let all = served.array
         let evs = { (j: JSON) in j.array.compactMap { $0.int.flatMap(events) } }
+        // A row the summary shows in brief, as the person left it.
+        let inBrief = { (r: JSON, id: Int) in r["open"].bool.map { Folded(text: r["brief"].string, open: open[id] ?? $0) } }
         // Each turn's line as it stands: the person's click, else how it starts.
         var folded = Set<Int>()
         for r in all where r["kind"].str == "head" {
@@ -116,16 +127,18 @@ enum Conversation {
                         state = clicked
                     }
                 }
-                guard !shown.isEmpty else { continue }
+                // A folded group shows its own line without its calls, which the view brings once
+                // the group is opened (`RunModel.viewPath`); meanwhile it is drawn without them.
+                guard !shown.isEmpty || !r["events"].array.isEmpty else { continue }
                 out.append(.activity(id: id, events: shown, open: state, summary: r["summary"].str, gap: gap))
             case "text":
                 let shown = evs(r["events"])
                 guard !shown.isEmpty else { continue }
-                out.append(.text(id: id, events: shown, reply: r["reply"].bool ?? false, gap: gap))
+                out.append(.text(id: id, events: shown, reply: r["reply"].bool ?? false, folded: inBrief(r, id), gap: gap))
             case "edits":
                 out.append(.edits(id: id, files: r["files"].array.map(EditedFile.init), gap: gap))
             case "post":
-                out.append(.post(id: id, Post(r["post"]), gap: gap))
+                out.append(.post(id: id, Post(r["post"]), folded: inBrief(r, id), gap: gap))
             default:
                 continue
             }

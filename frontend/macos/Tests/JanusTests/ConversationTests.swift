@@ -36,9 +36,9 @@ private func kinds(_ rows: [Conversation.Row]) -> [String] {
         case .item(let e, _): return "item:\(e.seq)"
         case .head(_, _, let open, _): return "head:\(open.map { $0 ? "open" : "folded" } ?? "-")"
         case .activity(_, let es, let open, _, _): return "activity:\(es.count):\(open.map { $0 ? "open" : "folded" } ?? "-")"
-        case .text(_, let es, let reply, _): return "text:\(es.count)\(reply ? ":reply" : "")"
+        case .text(_, let es, let reply, _, _): return "text:\(es.count)\(reply ? ":reply" : "")"
         case .edits(_, let files, _): return "edits:\(files.count)"
-        case .post(_, let p, _): return "post:\(p.kind.rawValue)"
+        case .post(_, let p, _, _): return "post:\(p.kind.rawValue)"
         }
     }
 }
@@ -58,7 +58,7 @@ private func kinds(_ rows: [Conversation.Row]) -> [String] {
     ]
     let shown = Conversation.rows(rows, events: { s in events.first { $0.seq == s } }, open: [:])
     #expect(kinds(shown) == ["head:folded", "post:dispatch", "post:ask"], "the folded turn's work is left out, the posts stay")
-    guard case .post(let id, let p, _) = shown[1] else { Issue.record("no post"); return }
+    guard case .post(let id, let p, _, _) = shown[1] else { Issue.record("no post"); return }
     #expect(id == -20 && p.tasks.map(\.id) == ["T1", "T2"] && p.tasks[1].scope == "依赖 T1" && p.group)
     let feed = Feed(["topics": ["T2": [ask]], "mentions": [-44]])
     #expect(feed.topics["T2"]?.first?.key == "q1" && feed.topics["T2"]?.first?.you == true)
@@ -173,4 +173,24 @@ private func kinds(_ rows: [Conversation.Row]) -> [String] {
     #expect(ChatWindow.start(ids, from: nil) == 200 - ChatWindow.batch)
     #expect(ChatWindow.start(ids, from: 51, step: 0) == 50)
     #expect(ChatWindow.start(Array(1...3), from: nil, step: 0) == 0)
+}
+
+/// A reply and a result the summary shows in brief read back with their opening, closed until the
+/// person opens them; a click opens one whole and leaves the other as it was.
+@Test func repliesAndResultsInBriefOpenOnAClick() {
+    let reply = Event(["seq": 9, "ts": 1, "type": "agent.message", "actor": "lead", "text": "", "data": ["text": "很长的回复"]])
+    let served: JSON = [
+        ["kind": "text", "id": 9, "events": [9], "reply": true, "brief": "开头一段", "open": false, "gap": "none"],
+        ["kind": "post", "id": -100, "post": ["seq": 12, "kind": "result", "by": "m1", "text": "列好了"], "open": false, "gap": "round"],
+        ["kind": "text", "id": 13, "events": [9], "reply": true, "gap": "none"],
+    ]
+    let rows = { (open: [Int: Bool]) in Conversation.rows(served, events: { $0 == 9 ? reply : nil }, open: open) }
+    guard case .text(_, _, _, let text?, _) = rows([:])[0], case .post(_, _, let post?, _) = rows([:])[1],
+          case .text(_, _, _, nil, _) = rows([:])[2] else { Issue.record("rows"); return }
+    #expect(text == .init(text: "开头一段", open: false))
+    #expect(post == .init(text: nil, open: false), "a short result hides only its checks and lines")
+    guard case .text(_, _, _, let opened?, _) = rows([9: true])[0], case .post(_, _, let still?, _) = rows([9: true])[1] else {
+        Issue.record("clicked"); return
+    }
+    #expect(opened.open && !still.open)
 }

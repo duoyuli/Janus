@@ -14,6 +14,50 @@ pub fn clip(s: &str, n: usize) -> String {
     format!("{}…", cut.trim_end())
 }
 
+/// The opening of Markdown prose, for the summary of a long reply or result: its first paragraph
+/// or list (no heading, table, code block or rule; one too short to say anything, such as a lone
+/// marker, is passed over), clipped to `n` characters. `None` when that is nearly all of it, so
+/// folding it to the opening would hide next to nothing.
+// @project-doc docs/architecture/20261031-frontend.md#session_turns
+pub fn excerpt(md: &str, n: usize) -> Option<String> {
+    let mut para: Vec<&str> = vec![];
+    let mut fence = false;
+    for line in md.lines() {
+        let t = line.trim();
+        if t.starts_with("```") || t.starts_with("~~~") {
+            fence = !fence;
+        }
+        let prose = !fence
+            && !(t.is_empty()
+                || t.starts_with("```")
+                || t.starts_with("~~~")
+                || t.starts_with('#')
+                || t.starts_with('|')
+                || t.chars().all(|c| matches!(c, '-' | '*' | '_' | ' ')));
+        if prose {
+            para.push(line);
+        } else if !para.is_empty() {
+            if para.join("\n").trim().chars().count() >= EXCERPT_LEAST {
+                break;
+            }
+            para.clear();
+        }
+    }
+    let first = para.join("\n");
+    let first = first.trim();
+    if first.chars().count() < EXCERPT_LEAST {
+        return None;
+    }
+    let shown = first.chars().count().min(n);
+    if md.trim().chars().count() <= shown + n / 4 {
+        return None;
+    }
+    Some(clip(first, n))
+}
+
+/// The fewest characters an excerpt's paragraph has.
+const EXCERPT_LEAST: usize = 16;
+
 /// `s` on one line (every run of whitespace a single space), clipped to `n` characters.
 pub fn one_line(s: &str, n: usize) -> String {
     clip(&squash(s), n)
@@ -142,6 +186,24 @@ mod tests {
         assert!(!is_command("/ 这里"));
         assert!(!is_command("compact /now"));
         assert!(!is_command("/1 不算"));
+    }
+
+    /// A long reply's opening is its first paragraph of prose, past headings, markers, tables and
+    /// code; a reply about as short as its opening has none.
+    #[test]
+    fn an_excerpt_is_the_first_paragraph_of_prose() {
+        let body = "目标已达成：北京文化报 **3.35 元**，明天可以小仓位试网格。";
+        let long = format!(
+            "GOAL_DONE\n\n## 结论\n\n{body}\n第二行。\n\n| a | b |\n|---|---|\n| 1 | 2 |\n\n{}",
+            "其余".repeat(200)
+        );
+        assert_eq!(excerpt(&long, 200).as_deref(), Some(format!("{body}\n第二行。").as_str()));
+        assert_eq!(excerpt(&long, 10).as_deref(), Some("目标已达成：北京文化…"));
+        let code =
+            format!("```\nlet x = 1;\n\nlet y = 2;\n```\n\n- 第一项说明了很多事情\n- 第二项\n\n{}", "尾".repeat(300));
+        assert_eq!(excerpt(&code, 200).as_deref(), Some("- 第一项说明了很多事情\n- 第二项"));
+        assert_eq!(excerpt(&format!("{body}\n\n补一句。"), 200), None, "nearly all of it");
+        assert_eq!(excerpt("## 只有标题\n\n| a |\n|---|", 200), None);
     }
 
     #[test]

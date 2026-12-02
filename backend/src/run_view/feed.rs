@@ -626,7 +626,13 @@ pub(super) fn merge(rows: &mut Vec<Row>, posts: &[Post], pushes: &[i64]) {
             Row::Post { post, .. } => post.seq,
         }
     };
-    let row = |p: &Post| Row::Post { id: super::turns::post_id(p.seq), post: Box::new(p.clone()), gap: Gap::Round };
+    let row = |p: &Post| Row::Post {
+        id: super::turns::post_id(p.seq),
+        post: Box::new(p.clone()),
+        brief: None,
+        open: None,
+        gap: Gap::Round,
+    };
     let mut out = Vec::with_capacity(rows.len() + posts.len());
     let mut it = posts.iter().filter(|p| p.group).peekable();
     for mut r in rows.drain(..) {
@@ -646,6 +652,24 @@ pub(super) fn merge(rows: &mut Vec<Row>, posts: &[Post], pushes: &[i64]) {
         set_gap(first, Gap::None);
     }
     *rows = out;
+}
+
+/// In the summary, a result or a verdict in the lead's conversation shows its title, the opening
+/// of what it says (`brief`) and its numbers; its checks, handoffs and risks wait until the person
+/// opens it. One that did not pass shows whole: it is what the person reads it for. `checked`:
+/// the post's event carries checks.
+// @project-doc docs/architecture/20261031-frontend.md#run_group
+pub(super) fn brief_results(rows: &mut [Row], checked: impl Fn(i64) -> bool) {
+    for r in rows {
+        let Row::Post { post, brief, open, .. } = r else { continue };
+        if post.kind != PostKind::Result || post.tone == Some(Tone::Red) {
+            continue;
+        }
+        *brief = crate::text::excerpt(&post.text, super::turns::BRIEF);
+        if brief.is_some() || !post.lines.is_empty() || checked(post.seq) {
+            *open = Some(false);
+        }
+    }
 }
 
 /// The row after a post stands apart from it: at least a block's space above it.

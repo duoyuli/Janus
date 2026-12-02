@@ -8,6 +8,7 @@ import SwiftUI
 ///     open inbox | open run:<id> | open home:<ws> | open settings:<tab> (library:skill|library:mcp for the library's tabs; permissions|updates|host-env for a section of 通用) | page board|audit|team|task:<id>|agent:<id>
 ///     workspace <id> | brief <id> (its settings, or its shared material) | loop-new <id> | host-hide <path> on|off | host-defaults | host-try <command>
 ///     role <id> | agent-edit <id>|new | mcp-edit new|<name>|catalog:<pick> [json] | close-sheet | doc <path> | size <w>x<h> | shot <name>
+///     fold usage|review|tasks|all|<task>|row:<id> [open|closed]
 ///     snooze-first | wake-all | ignore <entry key> | close-window | state <name> (writes <name>.json: inbox and Dock state)
 ///     back | forward (the toolbar's arrows, ⌘[ and ⌘]) | shot-frame <name> (the main window with its title bar and toolbar)
 ///     reload (settings, library and runs read again)
@@ -116,7 +117,8 @@ enum Snapshots {
             guard let r = store.run else { return }
             r.nextMention(r.shown.feed.mentions)
         // Open or close the board's folded parts (`fold usage|review|tasks|all|T3 open|closed`),
-        // which a picture alone cannot reach.
+        // or a row of the conversation on screen by its id (`fold row:-25 open`), which a picture
+        // alone cannot reach.
         case "fold":
             guard let r = store.run else { return }
             let p = arg.split(separator: " ", maxSplits: 1).map(String.init)
@@ -128,6 +130,8 @@ enum Snapshots {
             case "all":
                 r.usageOpen = open; r.reviewOpen = open
                 for t in r.shown.orderedTasks { r.taskOpen[t.id] = open }
+            case let id? where id.hasPrefix("row:"):
+                if let row = Int(id.dropFirst(4)) { r.chatOpen[r.shownSession, default: [:]][row] = open }
             case let id? where !id.isEmpty: r.taskOpen[id] = open
             default: break
             }
@@ -369,7 +373,7 @@ enum Snapshots {
                     // whether it waits on the person), each task's topic, who is at work, and the
                     // composer's addressee (docs/architecture/20261031-frontend.md#run_group).
                     "group": JSON.array(ChatCard.rows(run: r, st: r.shown, info: r.shown.session(.agent("lead")), target: .agent("lead")).compactMap { row -> JSON? in
-                        guard case .post(_, let p, _) = row else { return nil }
+                        guard case .post(_, let p, _, _) = row else { return nil }
                         return Self.post(p)
                     }),
                     "topics": .object(r.shown.feed.topics.mapValues { JSON.array($0.map(Self.post)) }),
@@ -563,13 +567,19 @@ enum Snapshots {
         switch r {
         case .section(let e, let injected, _): return ["kind": "section", "type": JSON(e.type.rawValue), "injected": JSON.array(injected.map { JSON($0.data["channel"].string ?? $0.type.rawValue) })]
         case .item(let e, _): return ["kind": "item", "type": JSON(e.type.rawValue), "seq": JSON(e.seq)]
-        case .head(_, let t, let open, _):
-            return ["kind": "head", "agent": JSON(t.agent), "open": open.map { JSON.bool($0) } ?? .null, "running": JSON(t.running), "stats": JSON(t.stats)]
-        case .activity(_, let es, let open, _, _): return ["kind": "activity", "calls": JSON(es.count), "open": open.map { JSON.bool($0) } ?? .null]
-        case .text(_, let es, let reply, _): return ["kind": reply ? "reply" : "text", "text": JSON(es.map { $0.data["text"].str }.joined())]
+        case .head(let id, let t, let open, _):
+            return ["kind": "head", "id": JSON(id), "agent": JSON(t.agent), "open": open.map { JSON.bool($0) } ?? .null, "running": JSON(t.running), "stats": JSON(t.stats)]
+        case .activity(let id, let es, let open, _, _): return ["kind": "activity", "id": JSON(id), "calls": JSON(es.count), "open": open.map { JSON.bool($0) } ?? .null]
+        case .text(let id, let es, let reply, let folded, _):
+            return ["kind": reply ? "reply" : "text", "id": JSON(id), "text": JSON(es.map { $0.data["text"].str }.joined()), "folded": Self.folded(folded)]
         case .edits(_, let files, _): return ["kind": "edits", "files": JSON.array(files.map { ["path": JSON($0.path), "added": JSON($0.added), "removed": JSON($0.removed)] })]
-        case .post(_, let p, _): return ["kind": "post", "post": post(p)]
+        case .post(let id, let p, let folded, _): return ["kind": "post", "id": JSON(id), "post": post(p), "folded": Self.folded(folded)]
         }
+    }
+
+    /// How the summary shows a row in brief: its opening and whether it is open; null when whole.
+    static func folded(_ f: Conversation.Folded?) -> JSON {
+        f.map { ["brief": JSON($0.text), "open": .bool($0.open)] } ?? .null
     }
 
     private static func block(_ n: MDDoc.Node) -> String {

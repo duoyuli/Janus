@@ -324,16 +324,37 @@ pub enum Row {
         part_of: Option<i64>,
         gap: Gap,
     },
-    /// The agent's text, `reply` when it is what ended the turn.
+    /// The agent's text, `reply` when it is what ended the turn. In the summary, an earlier turn's
+    /// long reply shows its opening (`brief`) until the person opens it (`open` how it starts).
     #[serde(rename_all = "camelCase")]
-    Text { id: i64, events: Vec<i64>, reply: bool, turn: i64, fold: bool, gap: Gap },
+    Text {
+        id: i64,
+        events: Vec<i64>,
+        reply: bool,
+        turn: i64,
+        fold: bool,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        brief: Option<String>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        open: Option<bool>,
+        gap: Gap,
+    },
     /// The files the turn changed.
     #[serde(rename_all = "camelCase")]
     Edits { id: i64, turn: i64, files: Vec<EditedFile>, gap: Gap },
     /// A team update in the lead's conversation (`feed::merge`): it stands apart like a
-    /// turn and never folds.
+    /// turn and never folds with one. In the summary, a result shows its opening (`brief`) and its
+    /// numbers until the person opens it (`feed::brief_results`).
     #[serde(rename_all = "camelCase")]
-    Post { id: i64, post: Box<super::feed::Post>, gap: Gap },
+    Post {
+        id: i64,
+        post: Box<super::feed::Post>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        brief: Option<String>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        open: Option<bool>,
+        gap: Gap,
+    },
 }
 
 // Rows made of several events take negative ids from the seq they start at, one slot of eight per
@@ -484,8 +505,34 @@ pub(super) fn rows(evs: &[&Event], o: &Options<'_>) -> Vec<Row> {
         }
     }
     flush_waits(&mut rows, &mut waits, o);
+    if !o.detail {
+        brief_replies(&mut rows, evs);
+    }
     gaps(&mut rows, evs);
     rows
+}
+
+/// How many characters of a long reply or result the summary shows before it is opened.
+pub const BRIEF: usize = 200;
+
+/// In the summary, each earlier turn's long reply shows its opening, worked out here once
+/// (`text::excerpt`); the newest reply shows whole. A finished run's conversation is mostly the
+/// lead's long reports, and drawing every one whole made its page slow to open.
+// @project-doc docs/architecture/20261031-frontend.md#session_turns
+fn brief_replies(rows: &mut [Row], evs: &[&Event]) {
+    let newest = rows.iter().rposition(|r| matches!(r, Row::Text { reply: true, .. }));
+    let by_seq: std::collections::HashMap<i64, &Event> = evs.iter().map(|e| (e.seq, *e)).collect();
+    for (k, r) in rows.iter_mut().enumerate() {
+        let Row::Text { events, reply: true, brief, open, .. } = r else { continue };
+        if Some(k) == newest {
+            continue;
+        }
+        let words: String = events.iter().filter_map(|s| by_seq.get(s)).map(|e| text(&data(e)["text"])).collect();
+        if let Some(b) = crate::text::excerpt(&words, BRIEF) {
+            *brief = Some(b);
+            *open = Some(false);
+        }
+    }
 }
 
 /// A finished turn that only waited on the team: Janus woke it or it went on by itself (no
@@ -609,6 +656,8 @@ fn turn_rows(rows: &mut Vec<Row>, mut t: Turn<'_>, running: bool, o: &Options<'_
                     reply: true,
                     turn: t.id,
                     fold: false,
+                    brief: None,
+                    open: None,
                     gap: Gap::None,
                 });
                 texts.clear();
@@ -680,6 +729,8 @@ fn work_rows(work: &[&Event], turn: i64, running: bool, o: &Options<'_>) -> Vec<
                 reply: false,
                 turn,
                 fold: true,
+                brief: None,
+                open: None,
                 gap: Gap::None,
             });
             text.clear();

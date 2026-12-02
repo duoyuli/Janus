@@ -227,9 +227,11 @@ struct ChatScroll: View {
         case .item(let e, _): ChatItem(run: run, st: st, e: e, docked: docked)
         case .head(_, let t, let open, _): TurnHead(run: run, turn: t, open: open) { toggle(r.id, !(open ?? false)) }
         case .activity(_, let es, let open, let summary, _): ActivityRow(run: run, events: es, open: open, summary: summary, st: st) { toggle(r.id, !(open ?? true)) }
-        case .text(_, let es, let reply, _): TextRow(events: es, reply: reply)
+        case .text(_, let es, let reply, let folded, _):
+            TextRow(events: es, reply: reply, folded: folded) { toggle(r.id, !(folded?.open ?? true)) }
         case .edits(_, let files, _): EditsCard(files: files, diffs: st.diffs, cwd: cwd)
-        case .post(_, let p, _): PostRow(run: run, st: st, post: p)
+        case .post(_, let p, let folded, _):
+            PostRow(run: run, st: st, post: p, folded: folded) { toggle(r.id, !(folded?.open ?? true)) }
         }
     }
 

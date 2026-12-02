@@ -256,15 +256,35 @@ struct ThoughtLine: View {
 struct TextRow: View {
     let events: [Event]
     let reply: Bool
+    /// An earlier turn's long reply in the summary: its opening until the person opens it.
+    var folded: Conversation.Folded?
+    var toggle: () -> Void = {}
 
     var body: some View {
         // Pieces keep their own whitespace (code blocks may be cut anywhere): join them as they came.
-        let words = events.map { $0.data["text"].str }.joined().trimmingCharacters(in: .whitespacesAndNewlines)
+        let words = folded.flatMap { $0.open ? nil : $0.text }
+            ?? events.map { $0.data["text"].str }.joined().trimmingCharacters(in: .whitespacesAndNewlines)
         if !words.isEmpty {
-            MarkdownText(text: words)
-                .foregroundStyle(reply ? Color.primary : Color.secondary)
-                .frame(maxWidth: ChatRhythm.reading, alignment: .leading)
+            VStack(alignment: .leading, spacing: 4) {
+                MarkdownText(text: words)
+                    .foregroundStyle(reply ? Color.primary : Color.secondary)
+                if let folded { WholeToggle(open: folded.open, action: toggle) }
+            }
+            .frame(maxWidth: ChatRhythm.reading, alignment: .leading)
         }
+    }
+}
+
+/// Under a reply or a result the summary shows in brief: 「显示全文」, and once open, 「收起」.
+// @project-doc docs/architecture/20261031-frontend.md#session_turns
+struct WholeToggle: View {
+    let open: Bool
+    let action: () -> Void
+
+    var body: some View {
+        Button(open ? L.text("收起") : L.text("显示全文"), action: action)
+            .buttonStyle(.link).font(.callout)
+            .help(open ? L.text("收回到开头一段") : L.text("显示完整内容"))
     }
 }
 

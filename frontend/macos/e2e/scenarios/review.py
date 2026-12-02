@@ -39,6 +39,24 @@ def review(ctx, c):
         c(st["run"]["group"] == served and kinds[:2] == ["dispatch", "start"] and "result" in kinds
           and kinds[-1] == "delivery" and served[-1]["you"],
           f"应用：团队动态（派工、开工、交结果、等你验收的交付）和服务端排的一致，按事件顺序插在负责人的对话里（{kinds}）")
+        # The run page reads its record and the view, which brings the events its conversation is
+        # drawn from; the whole log only for the audit page.
+        record = ctx.api("GET", f"/api/runs/{run.id}?events=0")
+        log = ctx.api("GET", f"/api/runs/{run.id}")["events"]
+        drawn_view = ctx.api("GET", f"/api/runs/{run.id}/view?session=agent:lead&events=1")
+        c(record["events"] == [] and record["seq"] == log[-1]["seq"] and st["run"]["log"] is None
+          and 0 < len(drawn_view["events"]) < len(log),
+          f"打开 Run 不读整份日志：记录只带最新序号 {record['seq']}，视图带上会话用到的 {len(drawn_view['events'])} 条事件（共 {len(log)} 条），应用没读日志")
+        audit = ctx.app.until(lambda s: s["run"]["log"] is not None, "审计页读到整份日志", f"open run:{run.id}", "page audit")["run"]
+        c(audit["log"] >= len(log), f"应用：审计页读到整份日志（{audit['log']} 条，服务端 {len(log)} 条）")
+        ctx.app.do("page board")
+        # The summary shows a result in brief, its checks and handoffs a click away, as the server says.
+        served_folds = {r["id"]: (r.get("brief"), r.get("open")) for r in view["sessions"]["agent:lead"]["rows"] if r["kind"] == "post"}
+        drawn_folds = {r["id"]: ((r["folded"] or {}).get("brief"), (r["folded"] or {}).get("open"))
+                       for r in st["run"]["conversations"]["agent:lead"]["rows"] if r["kind"] == "post"}
+        result = next(r["id"] for r in view["sessions"]["agent:lead"]["rows"] if r["kind"] == "post" and r["post"]["kind"] == "result")
+        c(drawn_folds == served_folds and served_folds[result][1] is False,
+          f"应用：摘要档里交结果的卡片先收起逐条验证，和服务端一致（{served_folds[result]}）")
         topics = {k: [post(p) for p in v] for k, v in view["feed"]["topics"].items()}
         c(st["run"]["topics"] == topics and [p["kind"] for p in topics["T1"]] == ["start", "result"],
           f"应用：T1 的话题和服务端一致：开工、交结果（{[p['kind'] for p in st['run']['topics'].get('T1', [])]}）")
