@@ -1718,3 +1718,5 @@
 "时区" = "Time zone";
 "值班按时间表开工、助理写简报，以及界面上的时间都按这个时区" = "Loops wake on their schedules, the assistant writes its brief, and times are shown in this zone";
 "改时区失败：%@" = "Couldn't change the time zone: %@";
+"搜索时区，比如 Shanghai、+08" = "Search time zones, like Shanghai or +08";
+"没有找到这个时区" = "No such time zone";

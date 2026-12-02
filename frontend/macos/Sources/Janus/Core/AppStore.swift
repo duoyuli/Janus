@@ -63,6 +63,9 @@ final class AppStore {
     var assistant: JSON?
     /// The time zone Janus keeps time in, with the zones to choose from (`GET /api/time-zone`).
     var timeZone: JSON?
+    /// The time zone panel of Settings › 通用 is open, and what is typed in its search.
+    var timeZonePicker = false
+    var timeZoneQuery = ""
     /// The part of the assistant's page shown.
     var assistantPage: AssistantPage = .home
     var assistantSettingsTab: AssistantSettingsTab = .sources

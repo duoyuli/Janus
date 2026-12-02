@@ -276,6 +276,11 @@ enum Snapshots {
         case "assistant-test": await store.testAssistant()
         // Janus's time zone as Settings › 通用 chooses it (`time-zone Asia/Tokyo`, `time-zone` for the system's).
         case "time-zone": await store.setTimeZone(arg)
+        // The time zone panel opened with something typed in its search (`time-zone-search shang`),
+        // or closed (`time-zone-search`).
+        case "time-zone-search":
+            store.timeZoneQuery = arg
+            store.timeZonePicker = !arg.isEmpty
         // The assistant's name as the settings set it (`assistant-name 小周`, `assistant-name` for the default).
         case "assistant-name": await store.setAssistantName(arg)
         // The daily brief's time as the briefs page sets it (`assistant-brief-at 07:45`, `off`).
@@ -339,7 +344,7 @@ enum Snapshots {
                 "assistantDraft": JSON(store.assistantDraft), "assistantTest": store.assistantTest ?? .null,
                 "notificationApps": .object(store.notificationApps),
                 // Settings › 通用 › 时区 as read from the server, and the zone the app writes its own dates in.
-                "timeZone": store.timeZone ?? .null, "appZone": JSON(NSTimeZone.default.identifier),
+                "timeZone": store.timeZone ?? .null, "timeZoneMatches": store.timeZonePicker ? JSON.array(TimeZoneSearch.matches(store.timeZone?["zones"].array ?? [], store.timeZoneQuery.trimmingCharacters(in: .whitespaces)).map { $0["id"] }) : .null, "appZone": JSON(NSTimeZone.default.identifier),
                 "sendKey": JSON(SendKeySetting.shared.value.rawValue),
                 // Settings › 通用 › 更新: whether updates install themselves.
                 "autoUpdate": JSON(Updater.shared.automatic),
@@ -631,10 +636,11 @@ enum Snapshots {
                 w.setFrame(NSRect(x: 40, y: 40, width: wh[0], height: wh[1]), display: true)
             }
         case "shot":
-            // A sheet is its own window; picture the frontmost one.
+            // A sheet is its own window, and so is an open popover; picture the frontmost one.
             let wins = NSApp.windows.filter { $0.isVisible && $0.contentView != nil }
             let named = target.flatMap { t in wins.first { $0.title.hasPrefix(t) } }
-            guard let w = named ?? wins.first(where: { $0.isSheet }) ?? wins.first(where: { $0.isKeyWindow })
+            let popover = wins.first { String(describing: type(of: $0)).contains("Popover") }
+            guard let w = named ?? wins.first(where: { $0.isSheet }) ?? popover ?? wins.first(where: { $0.isKeyWindow })
                 ?? wins.first(where: { $0.canBecomeMain }) ?? wins.first, let v = w.contentView else { return }
             let url = URL(fileURLWithPath: dir).appendingPathComponent("\(arg.isEmpty ? "shot" : arg).png")
             // The window server's picture of our own window is what is really on screen;

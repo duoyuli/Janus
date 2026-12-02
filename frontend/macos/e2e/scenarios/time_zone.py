@@ -37,6 +37,20 @@ def time_zone(ctx, c):
         app.do("open settings:general", "shot time-zone")
         c(drawn(app.picture("time-zone")), "应用：设置 › 通用里的时区一行画出来了（time-zone.png）")
 
+        # The panel finds a zone by part of its name or its offset.
+        app.do("open settings:general", "time-zone-search shang")
+        st = app.until(lambda s: s.get("timeZoneMatches") is not None, "时区面板打开了", "open settings:general")
+        c(st["timeZoneMatches"] == ["Asia/Shanghai"], f"在时区面板里输入「shang」，只剩上海：{st['timeZoneMatches']}")
+        app.do("open settings:general", "shot time-zone-search")
+        c(drawn(app.picture("time-zone-search")), "应用：时区面板画出来了，有搜索框和找到的时区（time-zone-search.png）")
+        app.do("open settings:general", "time-zone-search new york")
+        st = app.until(lambda s: s.get("timeZoneMatches") == ["America/New_York"], "按名字找到纽约", "open settings:general")
+        app.do("open settings:general", "time-zone-search +05:30")
+        st = app.until(lambda s: "Asia/Kolkata" in (s.get("timeZoneMatches") or []), "按偏移找到印度", "open settings:general")
+        c(all("+05:30" in z["label"] for z in ctx.api("GET", "/api/time-zone")["zones"] if z["id"] in st["timeZoneMatches"]),
+          f"空格当下划线（new york 找到纽约），也能按偏移找（+05:30：{st['timeZoneMatches']}）")
+        app.do("open settings:general", "time-zone-search")
+
         code, _ = ctx.api_error("PUT", "/api/time-zone", {"zone": "Mars/Olympus"})
         c(code == 400 and ctx.api("GET", "/api/time-zone")["zone"] == "Asia/Tokyo", "不认识的时区被拒绝，原来的不变")
         app.do("open settings:general", "time-zone")

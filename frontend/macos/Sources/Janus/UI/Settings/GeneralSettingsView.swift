@@ -90,19 +90,81 @@ struct TimeZoneRow: View {
 
     var body: some View {
         let tz = store.timeZone ?? .null
+        let chosen = tz["zone"].str
+        let label = chosen.isEmpty ? tz["system"].str : tz["zones"].array.first(where: { $0["id"].str == chosen })?["label"].str ?? chosen
+        let open = Binding(get: { store.timeZonePicker }, set: { store.timeZonePicker = $0 })
         SettingRow(title: L.text("时区"), detail: L.text("值班按时间表开工、助理写简报，以及界面上的时间都按这个时区")) {
-            Picker(L.text("时区"), selection: Binding(get: { tz["zone"].str }, set: { z in Task { await store.setTimeZone(z) } })) {
-                Text(tz["system"].str).tag("")
-                Divider()
-                ForEach(tz["zones"].array, id: \.["id"].str) { z in
-                    Text(verbatim: z["label"].str).tag(z["id"].str)
+            Button { open.wrappedValue = true } label: {
+                HStack {
+                    Text(verbatim: label).lineLimit(1)
+                    Spacer()
+                    Image(systemName: "chevron.up.chevron.down").font(.caption).foregroundStyle(.secondary)
                 }
+                .frame(width: 280)
             }
-            .labelsHidden()
-            .pickerStyle(.menu)
-            .frame(width: 300)
             .disabled(store.timeZone == nil)
+            .popover(isPresented: open, arrowEdge: .bottom) { TimeZoneSearch(store: store, zone: tz) }
         }
         .task { if store.timeZone == nil { await store.loadTimeZone() } }
+    }
+}
+
+/// The zones to choose from, found by typing: a part of the name (`shang`, `New_York`) or of the
+/// offset (`+08`). 「跟随系统」 is first while nothing is typed. Choosing one saves it.
+struct TimeZoneSearch: View {
+    let store: AppStore
+    let zone: JSON
+    @FocusState private var focused: Bool
+
+    var body: some View {
+        let query = store.timeZoneQuery.trimmingCharacters(in: .whitespaces)
+        let matches = TimeZoneSearch.matches(zone["zones"].array, query)
+        VStack(alignment: .leading, spacing: 8) {
+            TextField(L.text("搜索时区，比如 Shanghai、+08"), text: Binding(get: { store.timeZoneQuery }, set: { store.timeZoneQuery = $0 }))
+                .textFieldStyle(.roundedBorder).focused($focused)
+                .onSubmit { if let first = matches.first, !query.isEmpty { choose(first["id"].str) } }
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: 0) {
+                    if query.isEmpty {
+                        row(zone["system"].str, id: "")
+                        Divider().padding(.vertical, 4)
+                    }
+                    ForEach(matches, id: \.["id"].str) { z in row(z["label"].str, id: z["id"].str) }
+                    if matches.isEmpty {
+                        Text(L.text("没有找到这个时区")).font(.callout).foregroundStyle(.secondary).padding(8)
+                    }
+                }
+            }
+            .frame(height: 300)
+        }
+        .padding(12).frame(width: 340)
+        .onAppear { focused = true }
+    }
+
+    /// The zones whose label holds what was typed, case and `_` aside.
+    static func matches(_ zones: [JSON], _ query: String) -> [JSON] {
+        let key = { (s: String) in s.lowercased().replacingOccurrences(of: "_", with: " ") }
+        let q = key(query)
+        return q.isEmpty ? zones : zones.filter { key($0["label"].str).contains(q) }
+    }
+
+    private func row(_ label: String, id: String) -> some View {
+        let picked = id == zone["zone"].str
+        return Button { choose(id) } label: {
+            HStack {
+                Text(verbatim: label).lineLimit(1)
+                Spacer()
+                if picked { Image(systemName: "checkmark").foregroundStyle(Color.accentColor) }
+            }
+            .padding(.horizontal, 8).padding(.vertical, 5)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+
+    private func choose(_ id: String) {
+        store.timeZonePicker = false
+        store.timeZoneQuery = ""
+        Task { await store.setTimeZone(id) }
     }
 }
