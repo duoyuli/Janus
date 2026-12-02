@@ -14,7 +14,7 @@ extension AppStore {
     /// (「接下来：今天 09:00 · …」); `error` says why it is not a schedule.
     func preview(cron: String) async -> (next: String, error: String?) {
         do {
-            let r = try await api.get("/api/loops/schedule?cron=\(API.q(cron))&lang=\(L.serverLanguage)")
+            let r = try await api.get("/api/loops/schedule?cron=\(API.q(cron))")
             return (r["upcoming"].str, nil)
         } catch let e as APIError {
             return ("", e.message)
