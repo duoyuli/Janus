@@ -79,6 +79,9 @@ struct ChatScroll: View {
                 let now = phase == .tracking || phase == .interacting || phase == .decelerating
                 if now != person { person = now }
                 if run.scrolling != now { run.scrolling = now }
+                // The person takes the view: it stops going to the end by itself until it is sent
+                // there (`ChatFollow.held`).
+                if now { update { $0.grabbed() } }
             }
             // Gone in the middle of a scroll (another page, another task): updates go on.
             .onDisappear { if person { run.scrolling = false } }
@@ -104,13 +107,20 @@ struct ChatScroll: View {
             } action: { _, below in
                 var again = false
                 update { again = $0.measured(below: below, last: last, person: person) }
-                // To the newest row again, on the next turn of the main loop.
-                if again { DispatchQueue.main.async { toNewest() } }
+                // To the newest row again, on the next turn of the main loop, unless the person took
+                // the view meanwhile.
+                if again { DispatchQueue.main.async { if follow.following && !follow.held && !person { toNewest() } } }
             }
             // A new reply while following: go to it at once; the measurements above finish the landing.
             // Keeping up with what arrives is not a way back to the newest batch: the rows built
             // stay (the window frozen while it opened would otherwise grow to the batch at once).
-            .onChange(of: last) { if follow.following && !person { update { $0.jumped() }; toNewest() } }
+            // After the person scrolled, the view still goes to it, but where the view ends up
+            // decides as before: a swipe still being applied is not undone.
+            .onChange(of: last) {
+                guard follow.following && !person else { return }
+                if !follow.held { update { $0.jumped() } }
+                toNewest()
+            }
             // Rows the person loaded stay while they read; back at the newest, the window shrinks
             // to the newest batch again once it grew well past it (out of view above the end).
             .onChange(of: rows.count) {
@@ -377,6 +387,12 @@ struct LiveSlot: View {
 struct ChatFollow: Equatable {
     /// The newest item is in view, so what moves the end is followed.
     var following = true
+    /// The person took the view, and nothing has sent it to the end since: the view does not go
+    /// to the end by itself, and where it is measured decides whether it follows. The scroll view
+    /// applies a swipe on the display's frames, so on a busy main thread (a conversation still
+    /// opening, a loaded Mac) the move is measured only after the scroll phase said the gesture
+    /// was over; taken for the end moving by itself, it had the view go back to the end.
+    private(set) var held = false
     /// Something arrived while the person was reading further up.
     var unseen = false
     /// Scrolls to the end made since the view set out for it. Rows are measured over a few passes
@@ -411,7 +427,7 @@ struct ChatFollow: Equatable {
         self.atEnd = atEnd
         self.landed = below <= 1
         seen = last
-        if person {
+        if person || held {
             following = atEnd
             if atEnd { unseen = false } else if new { unseen = true }
             landing = 0
@@ -432,7 +448,7 @@ struct ChatFollow: Equatable {
     /// Still short of the end a moment after the last scroll, with nothing moved since (a scroll
     /// that stopped short reports no further change): true to scroll again.
     mutating func retry(now: Double = Date.timeIntervalSinceReferenceDate) -> Bool {
-        guard following, !landed else { return false }
+        guard following, !held, !landed else { return false }
         return land(now: now)
     }
 
@@ -450,6 +466,13 @@ struct ChatFollow: Equatable {
         return true
     }
 
+    /// The person began to scroll.
+    mutating func grabbed() {
+        held = true
+        landing = 0
+        landingSince = nil
+    }
+
     /// The view is taken to a row further up: it no longer follows the end.
     mutating func left() {
         following = false
@@ -460,6 +483,7 @@ struct ChatFollow: Equatable {
     /// The view is sent to the newest item: sending a message, the button, a new display level.
     mutating func jumped() {
         following = true
+        held = false
         unseen = false
         landing = 0
         landingSince = nil

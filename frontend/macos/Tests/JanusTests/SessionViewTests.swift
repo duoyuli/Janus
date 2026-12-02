@@ -140,6 +140,40 @@ import Testing
     #expect(!again && f.following && !f.unseen)
 }
 
+/// A swipe the scroll view applies after SwiftUI reported it over (a busy main thread, a
+/// conversation still opening): measured late, the move is still the person's, and the view stays
+/// where they took it instead of going back to the end. Until the view is sent to the end again,
+/// where it is measured decides whether it follows, and it never goes to the end by itself.
+@Test func aSwipeMeasuredLateIsNotUndone() {
+    var f = ChatFollow()
+    // Still landing as the conversation opens.
+    var again = f.measured(below: 113, last: 3, person: false)
+    #expect(again && f.following)
+    // The swipe's phase comes and goes before its move is measured; the landing under way ends.
+    f.grabbed()
+    again = f.measured(below: 0, last: 3, person: false)
+    #expect(!again && f.following)
+    again = f.measured(below: 400, last: 3, person: false)
+    #expect(!again && !f.following, "the swipe up is not undone")
+    again = f.retry()
+    #expect(!again)
+    // Something arrives: noted for the way back, the view stays.
+    again = f.measured(below: 700, last: 4, person: false)
+    #expect(!again && !f.following && f.unseen)
+    // Back down to the end, measured late: following again.
+    again = f.measured(below: 0, last: 4, person: false)
+    #expect(!again && f.following && !f.unseen)
+    // A new reply below it: the view is sent there (`toNewest`), but does not chase the end by itself
+    // until it is sent to the newest item.
+    again = f.measured(below: 300, last: 5, person: false)
+    #expect(!again && !f.following && f.held)
+    again = f.retry()
+    #expect(!again)
+    f.jumped()
+    again = f.measured(below: 300, last: 5, person: false)
+    #expect(again && f.following && !f.held)
+}
+
 /// Sent to the newest item, the view keeps going while the lazy list measures the rows on the
 /// way; an end it never reaches is let go after a few scrolls and seconds, and the button takes the
 /// person back. Many quick passes (a busy Mac measuring a tall reply) do not use the time up.
