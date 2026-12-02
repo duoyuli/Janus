@@ -162,12 +162,34 @@ async fn sessions_keep_only_what_the_person_said() {
         rollout.iter().map(|l| l.to_string()).collect::<Vec<_>>().join("\n"),
     )
     .unwrap();
-    app.add_assistant_source(&json!({
-        "kind": "sessions",
-        "records": [{ "of": "claude", "path": d.join("claude/projects") }, { "of": "codex", "path": d.join("codex/sessions") }],
-    }))
+    // Pi: the first line says where the session ran; the person's words are `user` messages.
+    let pi = d.join("pi/agent/sessions/--Users-me-notes--");
+    std::fs::create_dir_all(&pi).unwrap();
+    let session = [
+        json!({ "type": "session", "version": 3, "id": "p1", "cwd": "/Users/me/notes" }),
+        json!({ "type": "message", "message": { "role": "system", "content": "You are an expert coding assistant" } }),
+        json!({ "type": "message", "message": { "role": "user", "content": [{ "type": "text", "text": "把周报整理成表格" }] } }),
+        json!({ "type": "message", "message": { "role": "assistant", "content": [{ "type": "text", "text": "整理好了" }] } }),
+        json!({ "type": "message", "message": { "role": "toolResult", "content": [{ "type": "text", "text": "wrote table.md" }] } }),
+        json!({ "type": "message", "message": { "role": "user", "content": "<hc from=\"lead\">派来的任务</hc>" } }),
+    ];
+    std::fs::write(
+        pi.join("2026-12-02T08-00-00-000Z_p1.jsonl"),
+        session.iter().map(|l| l.to_string()).collect::<Vec<_>>().join("\n"),
+    )
     .unwrap();
-    assert_eq!(app.collect_assistant().await.unwrap()["new"], 2);
+    let v = app
+        .add_assistant_source(&json!({
+            "kind": "sessions",
+            "records": [
+                { "of": "claude", "path": d.join("claude/projects") },
+                { "of": "codex", "path": d.join("codex/sessions") },
+                { "of": "pi", "path": d.join("pi/agent") },
+            ],
+        }))
+        .unwrap();
+    assert_eq!(v["records"][2]["path"], json!(d.join("pi/agent/sessions")), "Pi's own directory reads its sessions");
+    assert_eq!(app.collect_assistant().await.unwrap()["new"], 3);
     let items = app.db.find_items(&[], None, 10).unwrap();
     let c = items.iter().find(|i| i.title.starts_with("Claude Code")).unwrap();
     assert!(c.body.contains("/Users/me/shop") && c.body.contains("结账页") && c.body.contains("顺便把测试补上"));
@@ -176,6 +198,17 @@ async fn sessions_keep_only_what_the_person_said() {
     }
     let x = items.iter().find(|i| i.title.starts_with("Codex")).unwrap();
     assert!(x.body.contains("/Users/me/blog") && x.body.contains("Rust 异步") && !x.body.contains("draft"));
+    let p = items.iter().find(|i| i.title.starts_with("Pi")).unwrap();
+    assert!(p.body.contains("/Users/me/notes") && p.body.contains("周报整理成表格"), "{}", p.body);
+    for not in ["expert coding assistant", "整理好了", "wrote table.md", "派来的任务"] {
+        assert!(!p.body.contains(not), "{not} is not the person's words: {}", p.body);
+    }
+    // The app names each folder's agent and the agents a folder can be added for.
+    let view = app.assistant_view(Lang::Zh, None).unwrap();
+    let agents: Vec<&str> =
+        view["sources"][0]["records"].as_array().unwrap().iter().map(|r| r["agent"].as_str().unwrap()).collect();
+    assert_eq!(agents, ["Claude Code", "Codex", "Pi"], "{view}");
+    assert_eq!(view["sessionAgents"].as_array().unwrap().len(), 3, "{view}");
 }
 
 #[tokio::test]
@@ -184,6 +217,12 @@ async fn session_folders_can_be_another_profiles_and_a_removed_one_takes_its_ite
     // Nothing at the usual places: the source starts with no folder.
     let id = app.add_assistant_source(&json!({ "kind": "sessions" })).unwrap()["id"].as_str().unwrap().to_string();
     assert!(app.db.get::<Source>(&id).unwrap().unwrap().records.is_empty());
+    // Where an agent keeps its sessions is there, a new source reads it.
+    let pi = app.cfg.host_home.join(".pi/agent/sessions");
+    std::fs::create_dir_all(&pi).unwrap();
+    let usual = app.add_assistant_source(&json!({ "kind": "sessions" })).unwrap();
+    assert_eq!(usual["records"], json!([{ "of": "pi", "path": pi }]), "{usual}");
+    app.remove_assistant_source(usual["id"].as_str().unwrap()).unwrap();
     // A second Claude Code profile (`CLAUDE_CONFIG_DIR`), given as its own directory.
     let work = d.join("claude-work");
     std::fs::create_dir_all(work.join("projects/-site")).unwrap();
@@ -211,8 +250,11 @@ async fn session_folders_can_be_another_profiles_and_a_removed_one_takes_its_ite
     assert_eq!(
         s.records,
         vec![
-            Records { of: RecordsOf::Claude, path: work.join("projects").to_string_lossy().into_owned() },
-            Records { of: RecordsOf::Codex, path: d.join("codex-home/sessions").to_string_lossy().into_owned() },
+            Records { of: crate::agents::Runtime::Claude, path: work.join("projects").to_string_lossy().into_owned() },
+            Records {
+                of: crate::agents::Runtime::Codex,
+                path: d.join("codex-home/sessions").to_string_lossy().into_owned()
+            },
         ],
         "a profile's directory reads the records inside it, once"
     );

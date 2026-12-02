@@ -103,6 +103,27 @@ impl Runtime {
         }
     }
 
+    /// The agent's name where the person reads it: the assistant's session items and folders.
+    pub fn product_name(self) -> &'static str {
+        match self {
+            Runtime::Codex => "Codex",
+            Runtime::Claude => "Claude Code",
+            Runtime::Pi => "Pi",
+        }
+    }
+
+    /// Where, inside its config directory (`user_config_dir` or a profile's), the agent keeps the
+    /// records of the person's sessions, and how many folders deep the record files are below it:
+    /// Claude Code and Pi one folder per project, Codex by year, month and day.
+    // @project-doc docs/domains/20261202-assistant.md#sources
+    pub fn session_records(self) -> (&'static str, u8) {
+        match self {
+            Runtime::Codex => ("sessions", 4),
+            Runtime::Claude => ("projects", 1),
+            Runtime::Pi => ("sessions", 1),
+        }
+    }
+
     /// The variable that runs a CLI chosen on the agent instead of the one its adapter bundles.
     /// Pi always runs the version installed with its adapter, the one Janus tested.
     pub fn bin_var(self) -> Option<&'static str> {

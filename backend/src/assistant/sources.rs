@@ -5,13 +5,14 @@
 //! - Folder: every file under it (hidden ones and `node_modules` aside, a few levels deep, a few
 //!   thousand files): its path, size and time, and the beginning of a text file. A file gone from
 //!   the folder is dropped.
-//! - Sessions: what the person said in each Claude Code and Codex session (not the agent's replies
-//!   nor tools' output), with the project it was in; from the usual directories and any other the
-//!   person adds (another profile's).
+//! - Sessions: what the person said in each Claude Code, Codex and Pi session (not the agent's
+//!   replies nor tools' output), with the project it was in; from the usual directories and any
+//!   other the person adds (another profile's).
 //! - Notifications: see `notifications`.
 // @project-doc docs/domains/20261202-assistant.md#sources
 
-use super::{Records, RecordsOf, Source, SourceKind, notifications};
+use super::{Records, Source, SourceKind, notifications};
+use crate::agents::Runtime;
 use crate::db::{Item, LogEntry, LogKind};
 use crate::orchestrator::App;
 use anyhow::{Context, Result};
@@ -110,7 +111,7 @@ fn folder(source: &Source, known: &std::collections::HashMap<String, i64>) -> Re
 
 /// The record files of a directory, newest first.
 fn record_files(records: &Records) -> Vec<(PathBuf, i64)> {
-    fn walk(dir: &Path, depth: u8, of: RecordsOf, out: &mut Vec<(PathBuf, i64)>) {
+    fn walk(dir: &Path, depth: u8, of: Runtime, out: &mut Vec<(PathBuf, i64)>) {
         let Ok(entries) = std::fs::read_dir(dir) else { return };
         for e in entries.flatten() {
             let Ok(meta) = e.metadata() else { continue };
@@ -120,16 +121,13 @@ fn record_files(records: &Records) -> Vec<(PathBuf, i64)> {
                 if depth > 0 && name != "subagents" {
                     walk(&e.path(), depth - 1, of, out);
                 }
-            } else if name.ends_with(".jsonl") && (of == RecordsOf::Claude || name.starts_with("rollout-")) {
+            } else if name.ends_with(".jsonl") && (of != Runtime::Codex || name.starts_with("rollout-")) {
                 out.push((e.path(), mtime_ms(&meta)));
             }
         }
     }
     let mut out = vec![];
-    let depth = match records.of {
-        RecordsOf::Claude => 1,
-        RecordsOf::Codex => 4,
-    };
+    let (_, depth) = records.of.session_records();
     walk(Path::new(&crate::util::expand_home(&records.path)), depth, records.of, &mut out);
     out.sort_by_key(|f| std::cmp::Reverse(f.1));
     out.truncate(SESSIONS_MAX);
@@ -145,34 +143,43 @@ fn typed(text: &str) -> Option<String> {
     Some(crate::text::clip(t, SAID_TEXT))
 }
 
+/// The text parts of a message's content the person typed: Claude Code's and Pi's messages hold
+/// a string or a list of parts.
+fn typed_parts(content: &Value) -> Vec<String> {
+    match content {
+        Value::String(s) => typed(s).into_iter().collect(),
+        Value::Array(parts) => {
+            parts.iter().filter(|p| p["type"] == "text").filter_map(|p| p["text"].as_str()).filter_map(typed).collect()
+        }
+        _ => vec![],
+    }
+}
+
 /// What the person said in one session record, and the project it was in.
-fn said(of: RecordsOf, file: &Path) -> (Vec<String>, String) {
+fn said(of: Runtime, file: &Path) -> (Vec<String>, String) {
     let text = std::fs::read_to_string(file).unwrap_or_default();
     let mut said = vec![];
     let mut project = String::new();
     for line in text.lines() {
         let Ok(v) = serde_json::from_str::<Value>(line) else { continue };
         match of {
-            RecordsOf::Claude => {
+            Runtime::Claude => {
                 if project.is_empty() {
                     project = v["cwd"].as_str().unwrap_or_default().to_string();
                 }
-                if v["type"] != "user" || v["isMeta"] == true || v["message"]["role"] != "user" {
-                    continue;
-                }
-                match &v["message"]["content"] {
-                    Value::String(s) => said.extend(typed(s)),
-                    Value::Array(parts) => said.extend(
-                        parts
-                            .iter()
-                            .filter(|p| p["type"] == "text")
-                            .filter_map(|p| p["text"].as_str())
-                            .filter_map(typed),
-                    ),
-                    _ => {}
+                if v["type"] == "user" && v["isMeta"] != true && v["message"]["role"] == "user" {
+                    said.extend(typed_parts(&v["message"]["content"]));
                 }
             }
-            RecordsOf::Codex => {
+            // The first line says where the session ran; a tool's output is a `toolResult`.
+            Runtime::Pi => {
+                if v["type"] == "session" {
+                    project = v["cwd"].as_str().unwrap_or_default().to_string();
+                } else if v["type"] == "message" && v["message"]["role"] == "user" {
+                    said.extend(typed_parts(&v["message"]["content"]));
+                }
+            }
+            Runtime::Codex => {
                 if v["type"] == "session_meta" {
                     project = v["payload"]["cwd"].as_str().unwrap_or_default().to_string();
                 } else if v["type"] == "event_msg" && v["payload"]["type"] == "user_message" {
@@ -185,17 +192,14 @@ fn said(of: RecordsOf, file: &Path) -> (Vec<String>, String) {
 }
 
 /// A directory the person gave for session records, as it is read: an existing directory, and
-/// for a profile's own directory (what `CLAUDE_CONFIG_DIR` or `CODEX_HOME` names) the records
-/// inside it (`projects`, `sessions`).
+/// for a profile's own directory (what `CLAUDE_CONFIG_DIR`, `CODEX_HOME` or `PI_CODING_AGENT_DIR`
+/// names) the records inside it (`projects`, `sessions`).
 fn records_dir(r: Records) -> Result<Records> {
     let p = PathBuf::from(crate::util::expand_home(r.path.trim()));
     if !p.is_absolute() || !p.is_dir() {
         anyhow::bail!("目录 {} 不存在", p.display());
     }
-    let inner = p.join(match r.of {
-        RecordsOf::Claude => "projects",
-        RecordsOf::Codex => "sessions",
-    });
+    let inner = p.join(r.of.session_records().0);
     let p = if inner.is_dir() { inner } else { p };
     Ok(Records { of: r.of, path: p.to_string_lossy().into_owned() })
 }
@@ -203,10 +207,7 @@ fn records_dir(r: Records) -> Result<Records> {
 fn sessions(source: &Source, known: &std::collections::HashMap<String, i64>) -> Vec<Item> {
     let mut items = vec![];
     for records in &source.records {
-        let agent = match records.of {
-            RecordsOf::Claude => "Claude Code",
-            RecordsOf::Codex => "Codex",
-        };
+        let agent = records.of.product_name();
         for (file, at) in record_files(records) {
             let key = file.to_string_lossy().into_owned();
             if known.get(&key) == Some(&at) {
@@ -291,7 +292,7 @@ impl App {
     }
 
     /// Add a source from the app: `kind` and its fields. A sessions source without `records`
-    /// reads Claude Code's and Codex's usual places in the person's home; a notifications source
+    /// reads each agent's usual place in the person's home that is there; a notifications source
     /// reads Notification Center's database.
     pub fn add_assistant_source(&self, body: &Value) -> Result<Value> {
         let kind = body["kind"].as_str().and_then(SourceKind::parse).context("未知的信息源类型")?;
@@ -311,9 +312,11 @@ impl App {
             SourceKind::Folder => {}
             // The usual places, where they are; others (another profile's) the person adds.
             SourceKind::Sessions => {
-                source.records = [(RecordsOf::Claude, ".claude/projects"), (RecordsOf::Codex, ".codex/sessions")]
-                    .into_iter()
-                    .map(|(of, rel)| (of, home.join(rel)))
+                source.records = Runtime::ALL
+                    .iter()
+                    .map(|&of| {
+                        (of, home.join(of.user_config_dir().trim_start_matches("~/")).join(of.session_records().0))
+                    })
                     .filter(|(_, p)| p.is_dir())
                     .map(|(of, p)| Records { of, path: p.to_string_lossy().into_owned() })
                     .collect();

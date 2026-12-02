@@ -321,7 +321,7 @@ impl App {
                     "name": s.name,
                     "enabled": s.enabled,
                     "path": s.path,
-                    "records": s.records,
+                    "records": s.records.iter().map(|r| json!({ "of": r.of, "path": r.path, "agent": r.of.product_name() })).collect::<Vec<_>>(),
                     "apps": s.apps,
                     "organize": s.organize,
                     "count": count,
@@ -366,6 +366,8 @@ impl App {
             "briefs": super::review::brief_list(&briefs, &c, l),
             "messages": messages,
             "sources": source_rows,
+            // The agents whose session folders can be added to a sessions source.
+            "sessionAgents": crate::agents::Runtime::ALL.iter().map(|r| json!({ "of": r, "agent": r.product_name() })).collect::<Vec<_>>(),
             "memory": self.memory_page(&entries, midnight, &names, &c, l)?,
             "log": self.log_page(&entries, &briefs, &c, l)?,
             "levels": levels(l),

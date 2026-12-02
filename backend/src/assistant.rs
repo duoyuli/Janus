@@ -62,18 +62,11 @@ wire_enum! {
     pub enum SourceKind {
         /// A folder the person chose: its files.
         Folder = "folder",
-        /// The records Claude Code and Codex keep of the person's sessions: what the person said.
+        /// The records Claude Code, Codex and Pi keep of the person's sessions: what the person
+        /// said.
         Sessions = "sessions",
         /// The notifications macOS delivered, of the apps the person picked.
         Notifications = "notifications",
-    }
-}
-
-wire_enum! {
-    /// Whose session records a directory holds; their files are read differently.
-    pub enum RecordsOf {
-        Claude = "claude",
-        Codex = "codex",
     }
 }
 
@@ -128,10 +121,11 @@ impl Setting for Settings {
     }
 }
 
-/// A directory of session records and whose they are.
+/// A directory of session records and the agent whose they are; each agent's files are read
+/// differently.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Records {
-    pub of: RecordsOf,
+    pub of: crate::agents::Runtime,
     pub path: String,
 }
 

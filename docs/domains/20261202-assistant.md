@@ -22,7 +22,7 @@
 | 部分 | 位置 | 说明 |
 | --- | --- | --- |
 | 设置 | `configs` 的 `assistant`（`Settings`） | 名字（`name`，空为默认的 Janus；侧栏、助理的页面和它的系统提示都用它）、接口类型（`openai` 或 `anthropic`）、地址、模型名、同意的时间（`consentedAt`）、每日简报的时间（`briefAt`，`HH:MM`，按 [Janus 的时区](20261202-time_zone.md)，空为不写；没存过设置时是 `08:30`，在简报页的「每日简报」开关旁改）。密钥不在这里，在 `data/secrets/assistant/key.json` |
-| 信息源 | `configs` 的 `assistant_source`（`Source`） | 种类（`folder`、`sessions`、`notifications`）、名字、开关，各种类自己的字段：文件夹的 `path` 和 `organize`（是否允许提整理方案），会话的 `records`（每个目录和它是谁的记录：`claude` 或 `codex`），通知的 `path`（通知数据库）和 `apps`（读哪些应用） |
+| 信息源 | `configs` 的 `assistant_source`（`Source`） | 种类（`folder`、`sessions`、`notifications`）、名字、开关，各种类自己的字段：文件夹的 `path` 和 `organize`（是否允许提整理方案），会话的 `records`（每个目录和它是哪个 Agent 的记录：`Runtime` 的 `claude`、`codex` 或 `pi`），通知的 `path`（通知数据库）和 `apps`（读哪些应用） |
 | 条目、记忆、方案、待办、对话、日志 | 六张 `assistant_*` 表，见[存储](#storage) | |
 | 进行中的事 | `App.assistant`（`AssistantState`），只在内存里 | 正在做的唤醒（`doing`）、上一次出的错（`failure`）、sidecar 的安装状态（`install`）、每个信息源上一次收集的结果（`collected`） |
 
@@ -58,10 +58,10 @@
 | 种类 | 读什么 | 怎样增量 |
 | --- | --- | --- |
 | `folder` | 目录下每个文件（跳过 `.` 开头的和 `node_modules`，最多 5 层、3000 个）：相对路径、大小、修改时间，文本文件（按扩展名，256 KB 以内）再加开头 1500 个字 | 修改时间没变的文件不重读；目录里没有了的文件删掉它的条目 |
-| `sessions` | 每个目录最新的 300 个记录文件：Claude Code 是 `projects/<项目>/<会话>.jsonl`（不读 `subagents/`），Codex 是 `sessions/<年>/<月>/<日>/rollout-*.jsonl`。只取用户自己说的话：Claude 的 `user` 行里的文字（跳过 `isMeta`、工具结果、以 `<` 开头的系统包装），Codex 的 `event_msg` 里的 `user_message`；加上项目路径（Claude 的 `cwd`，Codex 的 `session_meta`） | 记录文件的修改时间没变就不重读 |
+| `sessions` | 每个目录最新的 300 个记录文件：Claude Code 是 `projects/<项目>/<会话>.jsonl`（不读 `subagents/`），Codex 是 `sessions/<年>/<月>/<日>/rollout-*.jsonl`，Pi 是 `sessions/<项目>/<时间>_<会话>.jsonl`（位置和深度见 `Runtime::session_records`）。只取用户自己说的话：Claude 的 `user` 行里的文字（跳过 `isMeta`、工具结果、以 `<` 开头的系统包装），Codex 的 `event_msg` 里的 `user_message`，Pi 的 `message` 行里 `role` 为 `user` 的文字（同样跳过以 `<` 开头的）；加上项目路径（Claude 的 `cwd`，Codex 的 `session_meta`，Pi 第一行 `session` 的 `cwd`）。见 [ADR：个人助理也读 Pi 的会话记录](../decisions/20261202-assistant_reads_pi_sessions.md) | 记录文件的修改时间没变就不重读 |
 | `notifications` | 见[系统通知](#notifications) | 只读比已有条目更新的通知 |
 
-新建会话信息源时默认读用户家目录下的 `~/.claude/projects` 和 `~/.codex/sessions` 里存在的那几个；用户有多个账号或 profile 时（`CLAUDE_CONFIG_DIR`、`CODEX_HOME` 指向别的目录）再加目录：每个目录要存在，给的是 profile 自己的目录、里面有 `projects`（Claude Code）或 `sessions`（Codex）时读里面那个，重复的只留一个；不再读的目录，从它收进来的条目一起删。新建通知信息源时 `path` 是通知中心的数据库，`apps` 为空。删除信息源时它的条目一起删。
+新建会话信息源时默认读用户家目录下的 `~/.claude/projects`、`~/.codex/sessions` 和 `~/.pi/agent/sessions` 里存在的那几个；用户有多个账号或 profile 时（`CLAUDE_CONFIG_DIR`、`CODEX_HOME`、`PI_CODING_AGENT_DIR` 指向别的目录）再加目录：每个目录要存在，给的是 profile 自己的目录、里面有 `projects`（Claude Code）或 `sessions`（Codex、Pi）时读里面那个，重复的只留一个；不再读的目录，从它收进来的条目一起删。新建通知信息源时 `path` 是通知中心的数据库，`apps` 为空。删除信息源时它的条目一起删。
 
 <a id="notifications"></a>
 ## 系统通知

@@ -1670,10 +1670,9 @@
 "不再读这个目录" = "Stop reading this folder";
 "不再读这个目录，从它收进来的内容一起删掉" = "Stop reading this folder; what was collected from it goes too";
 "多个账号或 profile 时，把它们的目录也加进来" = "With more than one account or profile, add their folders too";
-"Claude Code 的目录…" = "Claude Code Folder…";
-"Codex 的目录…" = "Codex Folder…";
+"%@ 的目录…" = "%@ Folder…";
 "添加目录" = "Add Folder";
-"选 profile 的目录（CLAUDE_CONFIG_DIR、CODEX_HOME 指向的）或其中的 projects、sessions" = "Pick a profile's folder (where CLAUDE_CONFIG_DIR or CODEX_HOME points) or the projects or sessions folder in it";
+"选 profile 的目录（CLAUDE_CONFIG_DIR、CODEX_HOME、PI_CODING_AGENT_DIR 指向的）或其中存会话记录的目录" = "Pick a profile's folder (where CLAUDE_CONFIG_DIR, CODEX_HOME or PI_CODING_AGENT_DIR points) or the folder in it that keeps session records";
 "选 %@ 的 profile 目录，或其中存会话记录的目录" = "Pick a %@ profile folder, or the folder in it that keeps session records";
 "再读一次" = "Read Again";
 "读哪些应用的通知（只读勾上的）" = "Whose notifications to read (only the ticked ones)";

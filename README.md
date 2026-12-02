@@ -121,7 +121,7 @@ The Janus service serves the web version itself, so there is nothing else to ins
 
 ### A personal assistant (preview)
 
-The Assistant, in a section of its own in the sidebar, belongs to no team and works for you alone. With a model endpoint you configure (OpenAI-compatible or Anthropic), it reads what you point it at on your Mac: folders, what you said in Claude Code and Codex sessions (not the agents' replies), and system notifications from the apps you pick. Before it collects anything it explains that this information is sent to your model endpoint and stored unencrypted on this Mac, and starts only once you agree; you can withdraw at any time or delete all its data.
+The Assistant, in a section of its own in the sidebar, belongs to no team and works for you alone. With a model endpoint you configure (OpenAI-compatible or Anthropic), it reads what you point it at on your Mac: folders, what you said in Claude Code, Codex and Pi sessions (not the agents' replies), and system notifications from the apps you pick. Before it collects anything it explains that this information is sent to your model endpoint and stored unencrypted on this Mac, and starts only once you agree; you can withdraw at any time or delete all its data.
 
 - **Conversation**: tell it more, ask it to tidy up, or ask it a question. Under each reply is what it noted this time, and what can be undone is undone right there.
 - **Briefs**: one a day, at 08:30 by default; change the time or turn it off. Every brief is kept, so you can page back by date to see what it read, what it noted and what came of it afterwards.
