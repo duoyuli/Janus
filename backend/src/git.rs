@@ -5,6 +5,9 @@
 
 use anyhow::{Context, Result, bail};
 use std::path::Path;
+
+mod new_files;
+pub use new_files::new_file_diffs;
 use std::process::Command;
 use std::time::Duration;
 

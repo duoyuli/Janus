@@ -1214,26 +1214,11 @@ pub(super) fn working_diff(cwd: &Path, against: &str, scope: &[String]) -> Strin
     // `diff-index`, not `diff`: porcelain `git diff` refreshes the index even with optional locks
     // off (see `git_probe`).
     let mut diff = crate::git::scoped_output(cwd, &["diff-index", "-p", against], scope);
-    // Untracked files have no `diff-index` entry. Diff each against /dev/null so the artifact
-    // carries their content, then list them so a review can mark them as new files.
+    // Untracked files have no `diff-index` entry. Each is a diff against an empty file so the
+    // artifact carries its content, then they are listed so a review can mark them as new files.
     let untracked = crate::git::scoped_output(cwd, &["ls-files", "--others", "--exclude-standard", "-z"], scope);
-    for path in untracked.split('\0').filter(|p| !p.is_empty()) {
-        diff.push_str(&crate::git::output(
-            cwd,
-            &[
-                "-c",
-                "core.quotePath=false",
-                "diff",
-                "--no-index",
-                "--no-color",
-                "--no-ext-diff",
-                "--no-textconv",
-                "--",
-                "/dev/null",
-                path,
-            ],
-        ));
-    }
+    let paths: Vec<&str> = untracked.split('\0').filter(|p| !p.is_empty()).collect();
+    diff.push_str(&crate::git::new_file_diffs(cwd, &paths));
     if !untracked.trim().is_empty() {
         diff.push_str(&format!("\n# 未跟踪的新文件\n{}", untracked.replace('\0', "\n")));
     }
