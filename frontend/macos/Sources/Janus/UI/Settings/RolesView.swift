@@ -268,7 +268,7 @@ struct RoleEditor: View {
         .frame(minWidth: 620, idealWidth: 680, minHeight: 480, idealHeight: 760)
         .onAppear { r = original }
         .task(id: "\(r["connection"].str)|\(r["session"])|\(c?["options"] ?? .null)") {
-            if let j = try? await store.api.post("/api/roles/draft?lang=\(L.serverLanguage)", r) { judged = j; store.roleEditorJudged = j }
+            if let j = try? await store.api.post("/api/roles/draft", r) { judged = j; store.roleEditorJudged = j }
         }
         .task { await store.loadLibrary() }
         .onDisappear { store.roleEditorJudged = nil }

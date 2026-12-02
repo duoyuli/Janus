@@ -73,6 +73,6 @@ extension AppStore {
         var body: JSON = ["draft": d.wire]
         if let line { body["line"] = JSON(line) }
         if let text { body["text"] = JSON(text) }
-        return McpEdit(try await api.post("/api/library/mcp/draft?lang=\(L.serverLanguage)", body))
+        return McpEdit(try await api.post("/api/library/mcp/draft", body))
     }
 }

@@ -68,7 +68,7 @@ final class InboxModel {
     func refresh(_ store: AppStore) async {
         refreshGeneration += 1
         let generation = refreshGeneration
-        guard let j = try? await store.api.get("/api/inbox?lang=\(L.serverLanguage)"), generation == refreshGeneration else { return }
+        guard let j = try? await store.api.get("/api/inbox"), generation == refreshGeneration else { return }
         let open = j["open"].array.map(InboxEntry.init), later = j["later"].array.map(InboxEntry.init)
         // Unchanged entries leave the views that show them alone.
         if open != self.open { self.open = open }

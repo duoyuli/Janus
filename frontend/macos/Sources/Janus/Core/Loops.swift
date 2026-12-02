@@ -27,7 +27,7 @@ extension AppStore {
     /// whenever the global stream names one: a change of what it is doing can move it in that
     /// order, and a Loop gone from the server goes here too.
     func loadLoops() async {
-        if let r = try? await api.get("/api/loops?lang=\(L.serverLanguage)"), r["loops"].array != loops { loops = r["loops"].array }
+        if let r = try? await api.get("/api/loops"), r["loops"].array != loops { loops = r["loops"].array }
     }
 
     func loops(of workspace: String) -> [JSON] { loops.filter { $0["workspace"].str == workspace } }
@@ -77,7 +77,7 @@ extension AppStore {
     func dispatched(by loop: String, before: String? = nil) async -> (runs: [JSON], next: String?) {
         guard !loop.isEmpty else { return ([], nil) }
         let cursor = before.map { "&cursor=\(API.q($0))" } ?? ""
-        let r = try? await api.get("/api/runs?loop=\(API.q(loop))&limit=100&lang=\(L.serverLanguage)\(cursor)")
+        let r = try? await api.get("/api/runs?loop=\(API.q(loop))&limit=100\(cursor)")
         return (r?["runs"].array ?? [], r?["next"].string)
     }
 }

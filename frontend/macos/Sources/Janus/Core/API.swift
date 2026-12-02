@@ -26,7 +26,12 @@ final class API: Sendable {
         streams = URLSession(configuration: long)
     }
 
-    func url(_ path: String) -> URL { URL(string: base.absoluteString + path)! }
+    /// The address of `path`, in the app's language: the server writes every view's words in the
+    /// `lang` it is asked in, so every request says it, here and nowhere else.
+    func url(_ path: String) -> URL {
+        let sep = path.contains("?") ? "&" : "?"
+        return URL(string: base.absoluteString + path + "\(sep)lang=\(L.serverLanguage)")!
+    }
 
     static func q(_ s: String) -> String {
         var allowed = CharacterSet.urlQueryAllowed
@@ -98,7 +103,7 @@ final class API: Sendable {
 
     /// A run's events (`GET /api/runs/{id}/stream?after=`), its running calls worded in the app's language.
     func stream(run: String, after: Int) -> AsyncThrowingStream<StreamItem, Error> {
-        stream(path: "/api/runs/\(run)/stream?after=\(after)&lang=\(L.serverLanguage)")
+        stream(path: "/api/runs/\(run)/stream?after=\(after)")
     }
 
     /// News of every run (`GET /api/stream`): a notice per new event and per status change.

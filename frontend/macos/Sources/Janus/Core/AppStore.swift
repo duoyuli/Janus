@@ -189,10 +189,10 @@ final class AppStore {
         if let r = try? await api.get("/api/runs"), r["runs"].array != runs { runs = r["runs"].array }
         await chatList.refresh()
         for pager in histories.values { await pager.refresh() }
-        if let r = try? await api.get("/api/runs?attention=1&limit=500&lang=\(L.serverLanguage)"), r["runs"].array != attention { attention = r["runs"].array }
-        if let r = try? await api.get("/api/runs?kind=\(RunKind.chat.rawValue)&attention=1&limit=500&lang=\(L.serverLanguage)"), r["runs"].array != chatAttention { chatAttention = r["runs"].array }
-        if let r = try? await api.get("/api/runs?kind=\(RunKind.loop.rawValue)&attention=1&limit=500&lang=\(L.serverLanguage)"), r["runs"].array != loopAttention { loopAttention = r["runs"].array }
-        if let r = try? await api.get("/api/runs?kind=\(RunKind.dream.rawValue)&attention=1&limit=500&lang=\(L.serverLanguage)"), r["runs"].array != dreamAttention { dreamAttention = r["runs"].array }
+        if let r = try? await api.get("/api/runs?attention=1&limit=500"), r["runs"].array != attention { attention = r["runs"].array }
+        if let r = try? await api.get("/api/runs?kind=\(RunKind.chat.rawValue)&attention=1&limit=500"), r["runs"].array != chatAttention { chatAttention = r["runs"].array }
+        if let r = try? await api.get("/api/runs?kind=\(RunKind.loop.rawValue)&attention=1&limit=500"), r["runs"].array != loopAttention { loopAttention = r["runs"].array }
+        if let r = try? await api.get("/api/runs?kind=\(RunKind.dream.rawValue)&attention=1&limit=500"), r["runs"].array != dreamAttention { dreamAttention = r["runs"].array }
         if let r = try? await api.get("/api/runs/workspaces") {
             if r["workspaces"].array != runWorkspaces { runWorkspaces = r["workspaces"].array }
             let working = Set(r["working"].strings)
@@ -225,7 +225,7 @@ final class AppStore {
 
     func loadSetup() async {
         do {
-            let s = try await api.get("/api/setup?lang=\(L.serverLanguage)")
+            let s = try await api.get("/api/setup")
             connections = s["connections"].array
             roles = s["roles"].array.map(Role.init)
             workspaces = s["workspaces"].array.map(Workspace.init)
@@ -235,7 +235,7 @@ final class AppStore {
         } catch { show(L.text("读取设置失败：\(error.localizedDescription)")) }
         await AvatarImages.shared.sync(roles, api: api)
         // How each role's tasks went in recent runs; the list works without it.
-        roleStats = (try? await api.get("/api/stats/roles?lang=\(L.serverLanguage)")) ?? .null
+        roleStats = (try? await api.get("/api/stats/roles")) ?? .null
     }
 
     // MARK: Resource library
@@ -244,9 +244,9 @@ final class AppStore {
     var librarySources: [JSON] { library?["sources"].array ?? [] }
 
     func loadLibrary() async {
-        if let l = try? await api.get("/api/library?lang=\(L.serverLanguage)") { library = l }
+        if let l = try? await api.get("/api/library") { library = l }
         else if library == nil { library = ["items": [], "sources": []] }
-        picks = (try? await api.get("/api/library/picks?lang=\(L.serverLanguage)")) ?? picks
+        picks = (try? await api.get("/api/library/picks")) ?? picks
     }
 
     /// Sources whose remote moved on since the last fetch (the server checks every few hours).
@@ -395,7 +395,7 @@ final class AppStore {
     /// stay on the system's, so the app reads `NSTimeZone.default` instead of them.
     // @project-doc docs/architecture/20261031-frontend.md#ui_time_zone
     func loadTimeZone() async {
-        guard let j = try? await api.get("/api/time-zone?lang=\(L.serverLanguage)") else { return }
+        guard let j = try? await api.get("/api/time-zone") else { return }
         timeZone = j
         if let zone = TimeZone(identifier: j["using"].str) { NSTimeZone.default = zone }
     }
@@ -598,7 +598,7 @@ final class AppStore {
                 editingMcp = McpEditing(edit: try await mcpEdit(McpDraft()), item: nil, json: json)
                 return
             }
-            let start = try await api.get("/api/library/mcp/\(item["id"].str)/draft?lang=\(L.serverLanguage)")
+            let start = try await api.get("/api/library/mcp/\(item["id"].str)/draft")
             editingMcp = McpEditing(edit: McpEdit(start), item: item, json: json)
         } catch { show(error.localizedDescription) }
     }
@@ -610,7 +610,7 @@ final class AppStore {
     /// for a server that needs a key.
     func addPick(_ kind: String, _ id: String) async {
         do {
-            let r = try await api.post("/api/library/picks/add?lang=\(L.serverLanguage)", ["kind": JSON(kind), "id": JSON(id)], timeout: 240)
+            let r = try await api.post("/api/library/picks/add", ["kind": JSON(kind), "id": JSON(id)], timeout: 240)
             if r["editor"].exists {
                 editingMcp = McpEditing(edit: McpEdit(r["editor"]), item: nil, note: r["editor"]["note"].str)
                 return

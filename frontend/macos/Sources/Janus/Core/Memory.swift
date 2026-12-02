@@ -7,7 +7,7 @@ import Foundation
 extension AppStore {
     func loadMemories(_ workspace: String) async {
         guard !workspace.isEmpty else { return }
-        if let r = try? await api.get("/api/workspaces/\(API.q(workspace))/memories?lang=\(L.serverLanguage)"), memories[workspace] != r { memories[workspace] = r }
+        if let r = try? await api.get("/api/workspaces/\(API.q(workspace))/memories"), memories[workspace] != r { memories[workspace] = r }
     }
 
     func notes(of workspace: String) -> [JSON] { memories[workspace]?["memories"].array ?? [] }
@@ -52,7 +52,7 @@ extension AppStore {
     /// The versions of a note, newest first (`GET /api/memories/{id}/history`): as it is now, and
     /// each earlier one with what ended it.
     func memoryHistory(_ id: String) async -> JSON? {
-        try? await api.get("/api/memories/\(API.q(id))/history?lang=\(L.serverLanguage)")
+        try? await api.get("/api/memories/\(API.q(id))/history")
     }
 
     /// Put version `seq` of a note back, or with none bring back a note a consolidation took out.
@@ -71,7 +71,7 @@ extension AppStore {
     /// (`GET /api/memories/consolidations/{run}`); read when its page shows, and again when the team
     /// memory changes.
     func loadDreamChanges(_ run: String) async {
-        if let r = try? await api.get("/api/memories/consolidations/\(API.q(run))?lang=\(L.serverLanguage)"), dreamChanges[run] != r { dreamChanges[run] = r }
+        if let r = try? await api.get("/api/memories/consolidations/\(API.q(run))"), dreamChanges[run] != r { dreamChanges[run] = r }
     }
 
     /// Undo consolidation `run`: the notes it changed that nobody changed since go back.

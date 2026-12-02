@@ -140,7 +140,7 @@ final class RunModel {
         usageTask?.cancel()
         usageTask = Task { [weak self] in
             guard let self, last > 0 else { return }
-            guard let j = try? await self.api.get("/api/runs/\(self.id)/usage?until=\(last)&lang=\(L.serverLanguage)"),
+            guard let j = try? await self.api.get("/api/runs/\(self.id)/usage?until=\(last)"),
                   !Task.isCancelled, self.replayedSeq == until else { return }
             self.usage = UsageLedger.server(j)
         }
@@ -154,7 +154,7 @@ final class RunModel {
         let detail = ChatDensity.current == .detail ? "&detail=1" : ""
         let opened = Self.opened(chatOpen[shownSession]).map(String.init).joined(separator: ",")
         let open = opened.isEmpty ? "" : "&open=\(opened)"
-        return "/api/runs/\(id)/view?lang=\(L.serverLanguage)\(at)\(detail)&session=\(API.q(shownSession.label))&events=1\(open)"
+        return "/api/runs/\(id)/view?session=\(API.q(shownSession.label))&events=1\(at)\(detail)\(open)"
     }
 
     var page: RunPage = .board {
@@ -426,7 +426,7 @@ final class RunModel {
         suggestTasks[target] = Task { [weak self] in
             try? await Task.sleep(nanoseconds: 120_000_000)
             guard let self, !Task.isCancelled,
-                  let j = try? await self.api.get("/api/runs/\(self.id)/suggest?key=\(API.q(target.label))&draft=\(API.q(draft))&lang=\(L.serverLanguage)"),
+                  let j = try? await self.api.get("/api/runs/\(self.id)/suggest?key=\(API.q(target.label))&draft=\(API.q(draft))"),
                   !Task.isCancelled else { return }
             self.suggestions[target] = Conversation.Suggestions(j, draft: draft)
         }

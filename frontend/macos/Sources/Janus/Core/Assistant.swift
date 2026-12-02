@@ -37,8 +37,8 @@ enum AssistantSettingsTab: String, CaseIterable, Identifiable {
 // @project-doc docs/interfaces/20261031-http_api.md#assistant
 extension AppStore {
     func loadAssistant() async {
-        let brief = assistantBrief.map { "&brief=\(API.q($0))" } ?? ""
-        if let r = try? await api.get("/api/assistant?lang=\(L.serverLanguage)\(brief)"), assistant != r { assistant = r }
+        let brief = assistantBrief.map { "?brief=\(API.q($0))" } ?? ""
+        if let r = try? await api.get("/api/assistant\(brief)"), assistant != r { assistant = r }
     }
 
     /// One request of the assistant's; a refusal shows as a toast. The view is read again at once,
