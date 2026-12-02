@@ -7,6 +7,9 @@ same lines on stdin and stdout, and does what the prompt says instead of asking 
 - The brief's prompt (it names search_items and calls nothing) searches the newest items and
   briefs the first; when an item holds a promise (「答应」), it notes a todo.
 - The wake ends with `done`, its text the answers it got, one a line (or `收到` with none).
+- With a lines file as its argument (a JSON list of `{"when", "calls", "say"}`), a prompt holding
+  some `when` calls that entry's tools (`[name, args]` each) and answers with its `say` instead:
+  plausible words for the README's pictures (frontend/macos/e2e/screenshots.py).
 
 The start line is written to `start.json` in the working directory, for tests to read.
 """
@@ -33,6 +36,17 @@ with open("start.json", "w") as f:
 answers = []
 n = 0
 prompt = start.get("prompt", "")
+lines = []
+if len(sys.argv) > 1:
+    with open(sys.argv[1]) as f:
+        lines = json.load(f)
+for entry in lines:
+    if entry["when"] in prompt:
+        for name, args in entry.get("calls", []):
+            n += 1
+            call(n, name, args)
+        send({"type": "done", "text": entry["say"]})
+        sys.exit(0)
 if "search_items" in prompt and not any(line.strip().startswith("call ") for line in prompt.splitlines()):
     n += 1
     r = call(n, "search_items", {})

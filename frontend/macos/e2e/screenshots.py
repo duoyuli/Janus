@@ -2,10 +2,12 @@
 """The screenshots in docs/assets/screenshots (docs/operations/20261031-testing.md#screenshots).
 
 Stages demonstration data on a scratch Janus home with the end-to-end test's drivers, in English
-and in Chinese, and pictures four pages of the app in the light and the dark appearance: the
+and in Chinese, and pictures five pages of the app in the light and the dark appearance: the
 inbox, a delivered run's conversation with the lead with its tasks beside it, a collaborator's work log while it works,
-with its topic beside it, and a workspace. The scripted agent
-says and writes what `content.json` gives it, so the pages show plausible work, not test strings.
+with its topic beside it, a workspace, and the personal assistant's home; then the web version at a
+phone's width, its inbox and a run waiting on the person side by side (frontend/web/e2e/screenshots.ts).
+The scripted agent says and writes what `content.json` gives it, and the stand-in assistant what
+its lines file gives it, so the pages show plausible work, not test strings.
 The pictures are converted to sRGB and reduced to 256 colours with ImageMagick.
 
 Usage: frontend/macos/e2e/screenshots.py [--lang en|zh ...] [--out DIR] [--keep]
@@ -26,8 +28,9 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path[:0] = [HERE, os.path.join(HERE, "..", "..", "..", "backend", "e2e")]
 
 from app import App  # noqa: E402
-from lib import ROOT, Fake, Failure, Registry, Server, free_addr, git_repo, http, say, stand_in_adapters, wait  # noqa: E402
+from lib import ROOT, Fake, Failure, Registry, Server, free_addr, git_repo, http, run, say, stand_in_adapters, wait  # noqa: E402
 from product import build  # noqa: E402
+from scenarios.assistant import stand_in_sidecar  # noqa: E402
 
 # Workspace paths show in the pictures, so the scratch directory is a short one that names nobody.
 BASE = "/tmp/demo"
@@ -36,6 +39,12 @@ SRGB = "/System/Library/ColorSync/Profiles/sRGB Profile.icc"
 # The English delivery stops under "To Look At": the merge line below it is written by the server and
 # is still Chinese in the English interface. Pixel rows kept, the last 40 fading out.
 CUT = {("delivery", "en"): 880}
+# Each picture: the app's own, or the web version's two phone pages side by side.
+PAGES = ("inbox", "delivery", "session", "workspace", "assistant", "web")
+WEB_PAGES = ("web-inbox", "web-run")
+# Around each phone page, and between the two.
+WEB_BORDER = {"light": "#d0d7de", "dark": "#3d444d"}
+WEB_GAP = 48
 
 EXPORT_PY = '''"""Invoices as CSV rows."""
 import csv
@@ -230,6 +239,31 @@ TEXTS = {
             "H2": {"summary": "All 23 links resolve.", "verdict": "approved", "checks": [{"method": "command", "evidence": "lychee docs/onboarding.md: 23 OK, 0 errors"}],
                    "evidence": ["lychee docs/onboarding.md: 23 OK, 0 errors"]},
         },
+        # The personal assistant: a Downloads folder it may organize, what the person said in Claude
+        # Code, and three exchanges. `files` are the folder's; `said` the person's session lines.
+        "assistant": {
+            "folder": "Downloads",
+            "files": {"Q3 revenue report.xlsx": "", "Contract draft - Northwind.docx": "", "Invoice 2026-11.pdf": "",
+                      "notes from the offsite.txt": "Offsite notes: hire a second QA engineer, move the release to Thursdays."},
+            "said": ["I promised Maria the Q3 revenue report by Friday", "Tell Sam the API docs will be ready Wednesday"],
+            "brief": "## Today\n- Maria is waiting on the **Q3 revenue report**; you promised it by Friday.\n- Sam asked about the API docs; you said Wednesday.\n- Your Downloads folder has two documents worth filing.",
+            "talk": [
+                ("Who is waiting on me this week?",
+                 [("add_todo", {"text": "Send Maria the Q3 revenue report by Friday"}),
+                  ("add_todo", {"text": "Send Sam the API docs by Wednesday"})],
+                 "Two people:\n\n- **Maria** is waiting on the Q3 revenue report; you promised it by Friday.\n- **Sam** asked about the API docs; you said Wednesday.\n\nBoth are on your todos.\n\nBased on: Agent sessions, 2 items"),
+                ("My Downloads folder is a mess, can you tidy it up?",
+                 [("propose_folder_changes", {"title": "File the documents in Downloads", "why": "Reports and contracts are mixed with everything else; a Documents folder keeps them together.",
+                                              "changes": [{"op": "mkdir", "path": "Documents"},
+                                                          {"op": "move", "from": "Q3 revenue report.xlsx", "to": "Documents/Q3 revenue report.xlsx"},
+                                                          {"op": "move", "from": "Contract draft - Northwind.docx", "to": "Documents/Contract draft - Northwind.docx"},
+                                                          {"op": "move", "from": "Invoice 2026-11.pdf", "to": "Documents/Invoice 2026-11.pdf"}]})],
+                 "I proposed a new Documents folder for the report, the contract and the invoice. Approve the moves you want on the right; nothing is deleted or overwritten."),
+                ("I'm in Berlin Tuesday to Thursday next week",
+                 [("remember", {"topic": "Schedule", "text": "In Berlin Tuesday to Thursday next week"})],
+                 "Noted."),
+            ],
+        },
     },
     "zh": {
         "language": "zh-Hans",
@@ -320,6 +354,29 @@ TEXTS = {
             "H2": {"summary": "23 个链接都能打开。", "verdict": "approved", "checks": [{"method": "command", "evidence": "lychee docs/onboarding.md：23 OK，0 errors"}],
                    "evidence": ["lychee docs/onboarding.md：23 OK，0 errors"]},
         },
+        "assistant": {
+            "folder": "下载",
+            "files": {"第三季度营收报表.xlsx": "", "合作合同草稿-星河.docx": "", "发票-2026-11.pdf": "",
+                      "团建会议记录.txt": "团建会议记录：再招一名测试，发布改到每周四。"},
+            "said": ["我答应王总周五前把第三季度营收报表发给他", "跟小李说接口文档周三前给他"],
+            "brief": "## 今天\n- 王总在等**第三季度营收报表**，你答应了周五前发。\n- 小李问接口文档，你说周三前给他。\n- 下载文件夹里有两份文档值得归档。",
+            "talk": [
+                ("这周有谁在等我回复？",
+                 [("add_todo", {"text": "周五前把第三季度营收报表发给王总"}),
+                  ("add_todo", {"text": "周三前把接口文档发给小李"})],
+                 "有两位：\n\n- **王总**在等第三季度营收报表，你答应了周五前发。\n- **小李**问接口文档，你说周三前给他。\n\n都记成了待办。\n\n依据：Agent 会话 2 条"),
+                ("下载文件夹有点乱，帮我理一下",
+                 [("propose_folder_changes", {"title": "把下载里的文档归档", "why": "报表、合同和发票混在下载里，放进「文档」好找。",
+                                              "changes": [{"op": "mkdir", "path": "文档"},
+                                                          {"op": "move", "from": "第三季度营收报表.xlsx", "to": "文档/第三季度营收报表.xlsx"},
+                                                          {"op": "move", "from": "合作合同草稿-星河.docx", "to": "文档/合作合同草稿-星河.docx"},
+                                                          {"op": "move", "from": "发票-2026-11.pdf", "to": "文档/发票-2026-11.pdf"}]})],
+                 "提了一个方案：新建「文档」，把报表、合同和发票移进去。在右边逐项批准，不删除、不覆盖任何文件。"),
+                ("下周二到周四我在上海出差",
+                 [("remember", {"topic": "日程", "text": "下周二到周四在上海出差"})],
+                 "记下了。"),
+            ],
+        },
     },
 }
 
@@ -351,6 +408,36 @@ def content(t):
     }
 
 
+def assistant(api, t, lines):
+    """The personal assistant set up on the demonstration data, its lines file written to `lines`:
+    a brief, and three exchanges that leave todos, a folder proposal and a memory."""
+    a = t["assistant"]
+    folder = os.path.join(BASE, "host", a["folder"])
+    os.makedirs(folder)
+    for name, text in a["files"].items():
+        with open(os.path.join(folder, name), "w") as f:
+            f.write(text)
+    projects = os.path.join(BASE, "host", ".claude", "projects", "-work-ledger")
+    os.makedirs(projects)
+    with open(os.path.join(projects, "s1.jsonl"), "w") as f:
+        for said in a["said"]:
+            f.write(json.dumps({"type": "user", "cwd": "/work/ledger", "message": {"role": "user", "content": said}}, ensure_ascii=False) + "\n")
+    api("PUT", "/api/assistant/settings", {"api": "anthropic", "baseUrl": "https://api.anthropic.com", "model": "claude-haiku-5-5", "key": "demo-not-a-key"})
+    api("POST", "/api/assistant/consent", {"agree": True})
+    source = api("POST", "/api/assistant/sources", {"kind": "folder", "path": folder, "organize": True})["id"]
+    api("POST", "/api/assistant/sources", {"kind": "sessions"})
+    # The brief's prompt is in the language the Mac app gives agents.
+    script = [{"when": when, "say": a["brief"]} for when in ("写今天的简报", "Write today's brief")]
+    for said, calls, reply in a["talk"]:
+        script.append({"when": said, "say": reply,
+                       "calls": [[name, dict(args, source=source) if name == "propose_folder_changes" else args] for name, args in calls]})
+    with open(lines, "w") as f:
+        json.dump(script, f, ensure_ascii=False)
+    api("POST", "/api/assistant/brief", None, 120)
+    for said, _, _ in a["talk"]:
+        api("POST", "/api/assistant/messages", {"text": said}, 120)
+
+
 def stage(lang, server_bin, app_bin, node, raw):
     """Stage the data for `lang` on a scratch Janus home and picture the pages into `raw`."""
     t = TEXTS[lang]
@@ -363,6 +450,8 @@ def stage(lang, server_bin, app_bin, node, raw):
         os.makedirs(d)
     open(MARK, "w").close()
     stand_in_adapters(home, sys.executable)
+    lines = os.path.join(BASE, "assistant-lines.json")
+    stand_in_sidecar(home, sys.executable, lines)
     addr = free_addr()
     env = {"JANUS_NODE": node, "npm_config_registry": Registry().url, "JANUS_MAX_RUNNING_RUNS": "32", "JANUS_HOST_HOME": host}
     server = Server(server_bin, home, os.path.join(logs, "janus.log"), addr=addr, env=env)
@@ -370,8 +459,8 @@ def stage(lang, server_bin, app_bin, node, raw):
     try:
         server.start()
 
-        def api(method, path, body=None):
-            return http(addr, method, path, body)
+        def api(method, path, body=None, timeout=30):
+            return http(addr, method, path, body, timeout)
 
         fake = Fake(os.path.join(BASE, "agent"))
         given = content(t)
@@ -476,6 +565,13 @@ def stage(lang, server_bin, app_bin, node, raw):
         shoot("delivery", f"open run:{main_run}", "page board", "focus", "side tasks", "mention")
         shoot("workspace", "open home:ledger")
         shoot("inbox", "open inbox")
+
+        assistant(api, t, lines)
+        shoot("assistant", "open assistant", "assistant-page home")
+
+        # The web version on a phone: the inbox, and the storefront's run with its approval and question.
+        run([node, os.path.join("e2e", "screenshots.ts"), f"http://{addr}", lang, store, raw], cwd=os.path.join(ROOT, "frontend", "web"))
+        say(f"  {lang}：web")
     finally:
         if app:
             app.quit()
@@ -484,7 +580,16 @@ def stage(lang, server_bin, app_bin, node, raw):
 
 def publish(raw, out, lang):
     """The pictures of `lang` in `raw`, converted to sRGB and made small, into `out`."""
-    for page in ("inbox", "delivery", "session", "workspace"):
+    for look in ("light", "dark"):
+        # The two phone pages side by side, each framed, on a transparent ground.
+        cmd = ["magick", "-background", "none"]
+        for page in WEB_PAGES:
+            cmd += ["(", os.path.join(raw, f"{page}-{lang}-{look}.png"), "-bordercolor", WEB_BORDER[look], "-border", "2", ")"]
+        cmd += ["-splice", f"{WEB_GAP}x0", "+append", "-gravity", "west", "-chop", f"{WEB_GAP}x0", os.path.join(raw, f"web-{lang}-{look}.png")]
+        done = subprocess.run(cmd, capture_output=True, text=True)
+        if done.returncode != 0:
+            raise Failure(f"magick 拼 web-{lang}-{look}.png 失败：{done.stderr.strip()[-400:]}")
+    for page in PAGES:
         for look in ("light", "dark"):
             name = f"{page}-{lang}-{look}.png"
             # A capture of the window that came back tiny (seen once: 98×66) would be published as
@@ -518,6 +623,8 @@ def main():
         sys.exit("需要 ImageMagick（brew install imagemagick）：截图用它转成 sRGB 并压缩")
     out = os.path.abspath(a.out)
     os.makedirs(out, exist_ok=True)
+    # The service embeds the web version as built: built first, as `just install` does.
+    run(["just", "web"], cwd=ROOT)
     server_bin, app_bin, node = build(False)
     try:
         for lang in a.lang or sorted(TEXTS):
