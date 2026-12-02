@@ -306,6 +306,8 @@ async fn goal_mode_resumes_the_leads_own_session() {
             .any(|e| e.kind.as_str() == "attempt.started" && e.task.as_deref() == Some("T1") && e.attempt == Some(2))
     })
     .await;
+    // At work: stopped before it read the prompt, its agent would not know the session's task.
+    wait_logged(&h, "T1 hold:t1-go").await;
     act(&h, &run, json!({ "type": "message", "agent": "lead", "text": "先别急着交付" }));
 
     // The process goes away while the lead and T1 are still working.

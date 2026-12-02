@@ -181,6 +181,21 @@ async fn wait_until(app: &App, run: &str, what: &str, f: impl Fn(&[Event]) -> bo
     panic!("timed out waiting for {what}:\n{}", tail.join("\n"));
 }
 
+/// Wait until the scripted agent's `calls.log` has `line`, for example the step it took ("T3 slow"):
+/// an attempt is on record as started before its agent reads the prompt, so the agent of an
+/// attempt stopped right after `attempt.started` may not have taken its step yet, and the next
+/// attempt takes it instead.
+async fn wait_logged(h: &Harness, line: &str) {
+    let calls = h.dir.join("fake/calls.log");
+    for _ in 0..600 {
+        if std::fs::read_to_string(&calls).unwrap_or_default().lines().any(|l| l == line) {
+            return;
+        }
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+    panic!("not logged: {line}\n{}", std::fs::read_to_string(&calls).unwrap_or_default());
+}
+
 fn has(evs: &[Event], kind: &str) -> bool {
     evs.iter().any(|e| e.kind == kind)
 }
@@ -427,7 +442,9 @@ async fn lead_resolves_failed_tasks() {
     )
     .await;
     assert!(!err, "{text}");
-    wait_until(&h.app, &run, "T3 running", |e| task_event(e, "attempt.started", "T3")).await;
+    // At work on its first step: cancelled before it read the prompt, its agent would leave that
+    // step to the retry, which would then never end.
+    wait_logged(&h, "T3 slow").await;
     let (text, err) = tool(&h.app, &run, "lead", "cancel", json!({ "tasks": ["T3"], "reason": "换个做法" })).await;
     assert!(!err && text.contains("T3") && text.contains("T4"), "{text}");
     wait_until(&h.app, &run, "T4 dropped", |e| task_event(e, "task.skipped_by_decision", "T4")).await;
