@@ -389,7 +389,8 @@ struct RunState {
     var feed = Feed()
     /// The newest event the server folded in.
     var seq = 0
-    /// The events shown with it, the run's log up to the shown position (the app's own copy).
+    /// The events the conversation on screen is drawn from, in seq order, as the view brings them
+    /// (`events=1`): not the run's whole log (`RunModel.log`).
     var events: [Event] = [] {
         didSet { infos = Self.infos(sessions, events: events) }
     }
@@ -398,7 +399,10 @@ struct RunState {
 
     init() {}
 
-    init(_ j: JSON, events: [Event]) {
+    /// The newest event about digital employees a chat proposed: its proposal is read again when it moves.
+    var proposalSeq = 0
+
+    init(_ j: JSON) {
         run = RunInfo(j["run"])
         let ts = j["tasks"].array.map(TaskState.init)
         order = ts.map(\.id)
@@ -431,7 +435,8 @@ struct RunState {
         checks = Dictionary(j["checks"].object.compactMap { k, v in Int(k).map { ($0, CheckView.list(v)) } }, uniquingKeysWith: { a, _ in a })
         feed = Feed(j["feed"])
         seq = j["seq"].int ?? 0
-        self.events = events
+        proposalSeq = j["proposalSeq"].int ?? 0
+        events = j["events"].array.map(Event.init)
         // An initializer sets `events` without its observer.
         infos = Self.infos(sessions, events: events)
     }
@@ -441,7 +446,15 @@ struct RunState {
     func actions(of item: InboxItem) -> [QuickAction] {
         board.open.first { $0.you && $0.seq == item.seq && $0.kind == item.kind }?.actions ?? []
     }
-    func event(_ seq: Int) -> Event? { seq >= 1 && seq <= events.count && events[seq - 1].seq == seq ? events[seq - 1] : events.first { $0.seq == seq } }
+    /// The event `seq` among those the view brought: they are in seq order.
+    func event(_ seq: Int) -> Event? {
+        var lo = 0, hi = events.count
+        while lo < hi {
+            let mid = (lo + hi) / 2
+            if events[mid].seq < seq { lo = mid + 1 } else { hi = mid }
+        }
+        return lo < events.count && events[lo].seq == seq ? events[lo] : nil
+    }
 
     var active: Bool { !run.goal.isEmpty && !run.status.isFinished }
 }

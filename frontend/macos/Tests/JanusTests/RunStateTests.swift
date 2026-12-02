@@ -5,6 +5,15 @@ import Testing
 // The run's state is the server's (`GET /api/runs/{id}/view`, `backend/src/run_view.rs`); what it
 // works out is tested there. These tests read the served shape and the app's own display code.
 
+extension RunState {
+    /// A served view that brings `events` (`events=1`), as the run page asks for it.
+    init(_ j: JSON, events: [Event]) {
+        var j = j
+        j["events"] = .array(events.map(\.raw))
+        self.init(j)
+    }
+}
+
 /// Builds an event log the way the orchestrator records one.
 private struct Log {
     var events: [Event] = []
@@ -194,4 +203,16 @@ private func servedTask(_ id: String, agent: String = "m1", status: String = "ru
     // The time menu offers every five minutes and keeps a minute a Loop already has.
     #expect(LoopSchedule.minuteMarks(keeping: 0) == Array(stride(from: 0, to: 60, by: 5)))
     #expect(LoopSchedule.minuteMarks(keeping: 7) == [0, 5, 7, 10, 15, 20, 25, 30, 35, 40, 45, 50, 55])
+}
+
+/// The run page reads its conversation's events from the view, not the run's whole log: they are
+/// found by seq, a seq the view did not bring is none, and the proposal's mark reads back.
+@Test func theViewBringsTheEventsItsConversationIsDrawnFrom() {
+    let e = { (seq: Int) -> JSON in ["seq": JSON(seq), "ts": JSON(seq * 1000), "type": "agent.message", "actor": "lead", "text": "", "data": ["text": JSON("第 \(seq) 条")]] }
+    let st = RunState(["seq": 40, "proposalSeq": 12, "events": [e(3), e(7), e(31)],
+                       "sessions": ["agent:lead": ["events": [3, 5, 7, 31], "rows": []]]])
+    #expect(st.event(7)?.data["text"].str == "第 7 条" && st.event(31)?.seq == 31 && st.event(3)?.seq == 3)
+    #expect(st.event(5) == nil && st.event(40) == nil && st.event(0) == nil)
+    #expect(st.session(.agent("lead")).evs.map(\.seq) == [3, 7, 31])
+    #expect(st.proposalSeq == 12 && st.seq == 40)
 }

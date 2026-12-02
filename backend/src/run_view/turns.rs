@@ -357,6 +357,42 @@ pub enum Row {
     },
 }
 
+/// The events a client draws of `rows` as they start, with the rows the person opened (`open`, by
+/// id): what is in a folded turn, and the calls of a folded group (which shows one line of its
+/// own), are not drawn until they are opened. A group of one call is that call's line.
+// @project-doc docs/interfaces/20261031-http_api.md#run_view
+pub fn in_view(rows: &[Row], open: &[i64]) -> HashSet<i64> {
+    let opened = |id: &i64, start: Option<bool>| open.contains(id) || start != Some(false);
+    let folded: HashSet<i64> = rows
+        .iter()
+        .filter_map(|r| match r {
+            Row::Head { id, turn, open: start, .. } if !opened(id, *start) => Some(*turn),
+            _ => None,
+        })
+        .collect();
+    let mut out = HashSet::new();
+    for r in rows {
+        match r {
+            Row::Section { seq, injected, .. } => out.extend(std::iter::once(*seq).chain(injected.iter().copied())),
+            Row::Item { seq, turn, fold, .. } if !(*fold && turn.is_some_and(|t| folded.contains(&t))) => {
+                out.insert(*seq);
+            }
+            Row::Text { events, turn, fold, .. } if !(*fold && folded.contains(turn)) => {
+                out.extend(events.iter().copied())
+            }
+            Row::Activity { id, events, whole, open: start, turn, fold, .. } if !(*fold && folded.contains(turn)) => {
+                if open.contains(id) {
+                    out.extend(whole.as_ref().unwrap_or(events).iter().copied());
+                } else if events.len() == 1 || opened(id, *start) {
+                    out.extend(events.iter().copied());
+                }
+            }
+            _ => {}
+        }
+    }
+    out
+}
+
 // Rows made of several events take negative ids from the seq they start at, one slot of eight per
 // seq, so they never meet an event's own (positive) seq or each other.
 pub fn head_id(turn: i64) -> i64 {

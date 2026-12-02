@@ -115,16 +115,26 @@ fn stored_run(app: &App, id: &str) -> Result<db::RunRow, ApiError> {
     app.db.run(id)?.ok_or_else(|| ApiError::not_found("任务不存在"))
 }
 
-/// One run and its events; with `after`, only the events past that seq, so a client that already
-/// holds the rest (the app's inbox) reads just what is new.
+#[derive(Deserialize)]
+pub(super) struct RunQuery {
+    after: Option<i64>,
+    /// `0`: the run without its events (the app's run page reads what it draws with the view).
+    events: Option<u8>,
+}
+
+/// One run, the seq of its newest event and its events; with `after`, only the events past that
+/// seq, so a client that already holds the rest (the app's inbox) reads just what is new; with
+/// `events=0`, none.
+// @project-doc docs/interfaces/20261031-http_api.md#runs
 pub(super) async fn get(
     State(app): State<Arc<App>>,
     UrlPath(id): UrlPath<String>,
-    Query(q): Query<After>,
+    Query(q): Query<RunQuery>,
 ) -> ApiResult {
     let run = stored_run(&app, &id)?;
-    let events = app.db.events(&id, q.after.unwrap_or(0).max(0))?;
-    reply(json!({ "run": run, "events": events, "live": app.run(&id).is_some() }))
+    let seq = app.db.max_seq(&id)?;
+    let events = if q.events == Some(0) { vec![] } else { app.db.events(&id, q.after.unwrap_or(0).max(0))? };
+    reply(json!({ "run": run, "seq": seq, "events": events, "live": app.run(&id).is_some() }))
 }
 
 #[derive(Deserialize)]

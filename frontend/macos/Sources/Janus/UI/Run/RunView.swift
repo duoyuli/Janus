@@ -185,9 +185,11 @@ extension RunModel {
 struct ReplayBar: View {
     let run: RunModel
     var body: some View {
-        let n = run.events.count
+        let n = run.lastSeq
         let pos = run.replay ?? n
-        let e = pos >= 1 && pos <= n ? run.events[pos - 1] : nil
+        // The log is read for the bar (`loadLog`); until then it shows the position alone.
+        let log = run.log ?? []
+        let e = pos >= 1 && pos <= log.count ? log[pos - 1] : nil
         HStack(spacing: 10) {
             Text(L.text("回放模式")).font(.headline)
             Text(L.text("只读 · 当时的状态")).font(.caption).foregroundStyle(.secondary)
@@ -203,6 +205,7 @@ struct ReplayBar: View {
         }
         .padding(.horizontal, 16).padding(.vertical, 8)
         .background(Tone.violet.color.opacity(0.1))
+        .task { run.loadLog() }
     }
 }
 

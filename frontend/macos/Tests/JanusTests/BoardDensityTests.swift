@@ -81,7 +81,6 @@ import Testing
     var fresh: [Event] = []
     fresh.append(Event(["seq": 1, "ts": 1_000_000, "type": "run.created", "actor": "user", "text": "", "data": ["goal": "刚创建的目标"]]))
     let freshRun = RunModel(id: "fresh", store: testStore)
-    freshRun.events = fresh
     freshRun.replay = fresh.count
     let freshState = RunState(["run": ["status": "running", "goal": "刚创建的目标", "start": 1_000_000, "now": 1_000_000]], events: fresh)
     try render("group-header-fresh-light", dark: false, width: 1100, GroupHeader(run: freshRun, st: freshState))
@@ -140,7 +139,6 @@ import Testing
     ]
     add("run.delivered", actor: "lead", ts: 1_200_000, data: deliveredData)
     let run = RunModel(id: "delivery", store: testStore)
-    run.events = events
     run.replay = events.count
     // The view the server serves for these events: the delivery awaits review, with what to look at.
     let st = RunState([

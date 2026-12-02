@@ -183,7 +183,7 @@ struct ChatView: View {
                 .frame(maxHeight: .infinity)
         }
         // Read again from the server when the chat proposes or the person acts on a proposal.
-        .task(id: "\(run.id)|\(run.state.events.filter { [.rolesProposed, .rolesCreated, .rolesDeclined].contains($0.type) }.count)") {
+        .task(id: "\(run.id)|\(run.state.proposalSeq)") {
             await run.loadProposal()
         }
         .padding(20)

@@ -24,7 +24,6 @@ private var screenLocked: Bool {
     events += (2...200).map(reply)
     let run = RunModel(id: "scroll", store: testStore)
     func view() -> AnyView {
-        run.events = events
         run.replay = events.count
         // The view the server serves at the replayed position: everything is the lead's conversation.
         // The server words each message in a bubble (`lines`); a reply is the agent's own text.

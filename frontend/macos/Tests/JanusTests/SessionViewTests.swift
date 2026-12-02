@@ -40,7 +40,6 @@ import Testing
         ["id": "researcher", "name": "调研者", "color": "#6a42d6"],
         ["id": "implementer", "name": "实现者"],
     ]]]
-    run.events = events
     run.replay = events.count
     // The ledger the server would compute for these events (`serverLedger`, a partial run).
     run.usage = UsageLedger.server(serverLedger)

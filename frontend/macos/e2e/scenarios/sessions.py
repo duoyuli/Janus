@@ -92,6 +92,20 @@ def conversation_in_turns(ctx, c, run):
     c({f["path"] for f in files} == edited and files[0]["added"] == 1, f"「改了 N 个文件」和服务端的 diff 一致：{files}")
     labels = [x["label"] for x in conv(st)["suggestions"]]
     c(labels == ["/" + n for n in commands], f"输入 / 列出 Agent 的斜杠命令：{labels}")
+    # The view brings the calls of a folded turn's groups only once they are opened: the turn's
+    # groups show their lines, a group opened shows every call the server has in it.
+    if replied:
+        served = ctx.api("GET", f"/api/runs/{run.id}/view?session=task:T1&events=1")
+        st = ctx.app.until(lambda s: any(r["kind"] == "activity" for r in conv(s)["rows"]), "点开收起的一轮", f"fold row:{head['id']} open")
+        group = next(r for r in conv(st)["rows"] if r["kind"] == "activity")
+        want = len(next(r for r in served["sessions"]["task:T1"]["rows"] if r.get("id") == group["id"])["events"])
+        st = ctx.app.until(lambda s: next(r for r in conv(s)["rows"] if r.get("id") == group["id"])["calls"] == want,
+                           "点开一组调用，调用随视图补齐", f"fold row:{group['id']} open")
+        brought = {e["seq"] for e in served["events"]}
+        seqs = next(r for r in served["sessions"]["task:T1"]["rows"] if r.get("id") == group["id"])["events"]
+        c(group["calls"] in (0, want) and (want == 1 or not any(q in brought for q in seqs)),
+          f"应用：收起的一组调用先不带事件，点开后补齐 {want} 次调用（点开前 {group['calls']} 次）")
+        ctx.app.do(f"fold row:{group['id']} closed", f"fold row:{head['id']} closed")
 
     st = ctx.app.until(lambda s: conv(s)["ghost"] and any(r["kind"] == "head" and r["open"] for r in conv(s)["rows"]),
                        "详细档的会话和选中命令的参数", "density detail", "draft task:T1 /review ")

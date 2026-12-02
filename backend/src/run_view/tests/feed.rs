@@ -39,7 +39,12 @@ fn view(log: &Log) -> RunView {
 }
 
 fn view_in(log: &Log, lang: Lang) -> RunView {
-    fold(&log.events).view(true, false, &Words::of(lang, &json!({})), Layout { detail: false, session: None })
+    fold(&log.events).view(
+        true,
+        false,
+        &Words::of(lang, &json!({})),
+        Layout { detail: false, session: None, events: false, open: vec![] },
+    )
 }
 
 fn topic(v: &RunView, task: &str) -> Vec<String> {
@@ -242,7 +247,7 @@ fn a_view_of_one_session_lays_out_only_that_one() {
     let words = Words::of(Lang::Zh, &json!({}));
     let f = fold(&log.events);
     let at = |session: Option<&str>| {
-        let layout = Layout { detail: true, session: session.map(str::to_string) };
+        let layout = Layout { detail: true, session: session.map(str::to_string), events: false, open: vec![] };
         let v = f.view(true, false, &words, layout.clone());
         let page = f.page(&v, &words, layout.session.as_deref());
         (v, page)
@@ -297,7 +302,7 @@ fn a_result_in_the_group_shows_its_opening_in_the_summary() {
         true,
         false,
         &Words::of(Lang::Zh, &json!({})),
-        Layout { detail: true, session: None },
+        Layout { detail: true, session: None, events: false, open: vec![] },
     );
     assert!(folds(&detail).iter().all(|f| *f == (None, None)));
 }

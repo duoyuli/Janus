@@ -474,6 +474,9 @@ pub struct RunState {
     /// The lead's newest reply in its own conversation, for a page that shows where the lead is
     /// without its whole conversation (the web client's run page).
     pub lead_reply: Option<LeadReply>,
+    /// The newest event about digital employees a chat proposed (`roles.proposed`, `roles.created`,
+    /// `roles.declined`), 0 for none: a client reads the proposal again when it moves.
+    pub proposal_seq: i64,
     /// The newest event folded in.
     pub seq: i64,
     /// The person's messages to the lead outside any task, for the requests a round answers.
@@ -571,6 +574,9 @@ impl RunState {
         }
         if e.kind() == EventKind::AgentMessage && e.task.is_none() && e.actor == "lead" {
             self.lead_reply = Some(LeadReply { seq: e.seq, ts: e.ts, text: text(&d["text"]) });
+        }
+        if matches!(e.kind(), EventKind::RolesProposed | EventKind::RolesCreated | EventKind::RolesDeclined) {
+            self.proposal_seq = e.seq;
         }
         if !e.actor.is_empty() && e.actor != "user" && e.actor != "janus" {
             self.agent(&e.actor).beat = e.ts;
@@ -1310,6 +1316,15 @@ impl Fold {
         // The events of the session shown: only their lines and diffs are written out.
         let keep: Option<HashSet<i64>> =
             only.map(|k| sessions.get(k).map(|s| s.events.iter().copied().collect()).unwrap_or_default());
+        // With the events (`Layout::events`): only the rows in view at first, and those the person
+        // opened, are drawn, so only their events and lines come; a long run's conversation is
+        // mostly work folded away. The newest event says how long the session has been quiet.
+        let in_view: Option<HashSet<i64>> = only.filter(|_| layout.events).map(|k| {
+            let s = sessions.get(k);
+            let mut seqs = turns::in_view(s.map_or(&[][..], |s| &s.rows), &layout.open);
+            seqs.extend(s.and_then(|s| s.events.last()));
+            seqs
+        });
         let capsule = card::capsule(&self.state, review.as_ref(), words);
         let status = self.state.run.status;
         let read_only = !live && status == Some(RunStatus::Cancelled);
@@ -1320,7 +1335,13 @@ impl Fold {
             _ => None,
         };
         let now = jiff::Timestamp::now().as_millisecond();
-        let lines = lines::lines(&lines::Ctx { st: &self.state, words, events: &self.shown, now, only: keep.as_ref() });
+        let lines = lines::lines(&lines::Ctx {
+            st: &self.state,
+            words,
+            events: &self.shown,
+            now,
+            only: in_view.as_ref().or(keep.as_ref()),
+        });
         let cards = cards::cards(&self.state, &board.open, words);
         // A waiting request's card shows its diff wherever it is answered.
         let diffs = match &keep {
@@ -1333,6 +1354,11 @@ impl Fold {
             None => self.diffs.clone(),
         };
         let feed = feed::feed(&posts);
+        let events = in_view.map(|seqs| {
+            let mut seqs: Vec<i64> = seqs.into_iter().collect();
+            seqs.sort_unstable();
+            seqs.iter().filter_map(|q| self.shown.get(q).cloned()).collect::<Vec<_>>()
+        });
         RunView {
             state: self.state.clone(),
             lines,
@@ -1357,6 +1383,7 @@ impl Fold {
             consolidated: self.consolidated.as_ref().map(|d| Consolidated::of(d, words)),
             page: page::Page::default(),
             feed,
+            events,
         }
     }
 
@@ -1392,6 +1419,12 @@ pub struct Layout {
     /// with its events' lines, diffs and (a task's) trace; the others keep their state without
     /// rows. `None`: everything.
     pub session: Option<String>,
+    /// With the events the shown session's rows are made of (`RunView::events`), so a client
+    /// draws the conversation without reading the run's whole log.
+    pub events: bool,
+    /// The rows of the shown session the person opened (by id): what they show comes with the
+    /// events too.
+    pub open: Vec<i64>,
 }
 
 /// What a run asks of the person, as the inbox reads it (`Fold::asks`).
@@ -1467,6 +1500,10 @@ pub struct RunView {
     /// The group's topics and who is at work (`feed`); the group itself is the lead's
     /// conversation in `sessions`.
     pub feed: feed::Feed,
+    /// Asked for (`Layout::events`) with a session: the events its rows are made of and its newest
+    /// one, by seq. A long run's log is megabytes, its conversation's rows a fraction of it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub events: Option<Vec<Event>>,
 }
 
 /// What a consolidation of the team memory changed (`memory.consolidated`), as its page says it.

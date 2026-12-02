@@ -364,6 +364,8 @@ enum Snapshots {
                     // What the run's menu and the group's header offer, as the server allows at the shown position.
                     "allowed": .object(r.shown.allowed.answers.mapValues { .bool($0["ok"].bool ?? false) }),
                     "resumeNote": JSON(r.shown.resumeNote),
+                    // How much of the run's whole log the app read: none until a page needs it.
+                    "log": r.log.map { JSON($0.count) } ?? .null,
                     // The audit page's system rules, kept or not.
                     "audit": JSON.array(r.state.audit.map { ["text": JSON($0.0), "ok": .bool($0.1), "note": JSON($0.2)] }),
                     // The group header's status and the members' rows, as drawn.
@@ -435,7 +437,7 @@ enum Snapshots {
                     })),
                     "status": JSON(s.run.status.rawValue), "paused": JSON(s.run.paused), "delivered": JSON(s.result != nil),
                     "goal": JSON(s.run.goal), "queuePosition": r.queuePosition.map { JSON($0) } ?? .null,
-                    "accepted": JSON(s.result?.accepted != nil), "events": JSON(s.events.count),
+                    "accepted": JSON(s.result?.accepted != nil), "events": JSON(r.replay ?? r.lastSeq),
                     // The delivery under review as its card shows it (docs/architecture/20261031-frontend.md#review).
                     "review": s.result.map { res -> JSON in
                         let d = Delivery(res)

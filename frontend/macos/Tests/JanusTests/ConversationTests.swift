@@ -194,3 +194,14 @@ private func kinds(_ rows: [Conversation.Row]) -> [String] {
     }
     #expect(opened.open && !still.open)
 }
+
+/// A folded group's calls are not in the view until it is opened: its own line still shows, and
+/// the rows the person opened are what the view is asked to bring the calls of.
+@Test func aFoldedGroupShowsItsLineBeforeItsCallsCome() {
+    let served: JSON = [["kind": "activity", "id": -42, "events": [5, 6], "open": false, "summary": "运行 2 条命令", "turn": 3, "fold": true, "gap": "none"]]
+    let rows = Conversation.rows(served, events: { _ in nil }, open: [:])
+    guard case .activity(let id, let events, let open, let summary, _)? = rows.first else { Issue.record("no group"); return }
+    #expect(id == -42 && events.isEmpty && open == false && summary == "运行 2 条命令")
+    #expect(RunModel.opened([-42: true, -9: false, 7: true]) == [-42, 7])
+    #expect(RunModel.opened(nil).isEmpty)
+}

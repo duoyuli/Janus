@@ -198,7 +198,7 @@ struct ActivityRow: View {
         if events.count == 1, let e = events.first {
             line(e)
         } else if open == nil {
-            VStack(alignment: .leading, spacing: ChatRhythm.line) { ForEach(events) { line($0) } }
+            VStack(alignment: .leading, spacing: ChatRhythm.line) { calls }
         } else {
             let open = open ?? true
             VStack(alignment: .leading, spacing: ChatRhythm.line) {
@@ -214,13 +214,23 @@ struct ActivityRow: View {
                 .buttonStyle(.plain)
                 .accessibilityValue(open ? L.text("已展开") : L.text("已收起"))
                 if open {
-                    VStack(alignment: .leading, spacing: ChatRhythm.line) {
-                        ForEach(events) { line($0) }
-                    }
+                    VStack(alignment: .leading, spacing: ChatRhythm.line) { calls }
                     .padding(.leading, 12)
                     .overlay(alignment: .leading) { Rectangle().fill(Color.line).frame(width: 1).padding(.leading, 8) }
                 }
             }
+        }
+    }
+
+    /// Its calls, or while the view that brings them is on its way (just opened), a line saying so.
+    @ViewBuilder private var calls: some View {
+        if events.isEmpty {
+            HStack(spacing: 6) {
+                ProgressView().controlSize(.mini)
+                Text(L.text("正在读取…")).font(.callout).foregroundStyle(.secondary)
+            }
+        } else {
+            ForEach(events) { line($0) }
         }
     }
 

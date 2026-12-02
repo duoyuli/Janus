@@ -21,7 +21,13 @@ final class RunModel {
     var api: API { store.api }
 
     var runJSON: JSON = .null
-    var events: [Event] = []
+    /// The seq of the run's newest event: where its stream goes on from, the position an action
+    /// is guarded with, and how many events a replay goes through (seqs run from 1 without gaps).
+    private(set) var lastSeq = 0
+    /// The run's whole log, read only when a page needs every event (the audit, a replay's bar;
+    /// `loadLog`): the conversation on screen comes with the events it is drawn from in the view.
+    /// A long run's log is megabytes, and the page waited for all of it to open.
+    private(set) var log: [Event]?
     /// Reading the run: still reading, failed the first read (a later failed reload keeps what was
     /// read), or read, and then whether it runs in this orchestrator (live) or is read-only.
     enum Load: Equatable {
@@ -78,17 +84,19 @@ final class RunModel {
     }
 
     /// The seq of the last event at the replayed position; nil while live.
-    private var replayedSeq: Int? { replay.map { n in events.prefix(n).last?.seq ?? 0 } }
+    private var replayedSeq: Int? { replay }
 
     /// Read what the server works out at the shown position: the run's view
     /// (`GET /api/runs/{id}/view`, in the app's language, its conversations at the display level
     /// chosen) and its usage ledger. Asked when the run is read, after each burst of new events,
     /// when the replay position moves, when the language or the display level changes; an answer
     /// for a position no longer shown is dropped.
+    /// `early`: the live view at `path`, asked for while the run's record was still on its way
+    /// (`read`); used while it is still the view the page shows.
     // @project-doc docs/architecture/20261031-frontend.md#event_derivation
-    func loadServed() {
+    func loadServed(early: (path: String, view: Task<JSON?, Never>)? = nil) {
         let until = replayedSeq
-        let last = until ?? events.last?.seq ?? 0
+        let last = until ?? lastSeq
         viewTask?.cancel()
         if until == nil { reading = true; lastRead = Date.timeIntervalSinceReferenceDate }
         viewTask = Task { [weak self] in
@@ -101,20 +109,19 @@ final class RunModel {
                     if self.again { self.again = false; self.scheduleLoad() }
                 }
             }
-            let at = until.map { "&until=\($0)" } ?? ""
-            let detail = ChatDensity.current == .detail ? "&detail=1" : ""
-            // The lead's conversation is the run page's group: the team's posts in their place.
-            let session = "&session=\(API.q(self.shownSession.label))"
-            guard let j = try? await self.api.get("/api/runs/\(self.id)/view?lang=\(L.serverLanguage)\(at)\(detail)\(session)"),
-                  !Task.isCancelled, self.replayedSeq == until else { return }
-            if let until {
-                self.replayState = RunState(j, events: self.events.filter { $0.seq <= until })
+            let path = self.viewPath(until: until)
+            let asked = until == nil && early?.path == path ? early?.view : nil
+            var answer = await asked?.value
+            if answer == nil { answer = try? await self.api.get(path) }
+            guard let j = answer, !Task.isCancelled, self.replayedSeq == until else { return }
+            if until != nil {
+                self.replayState = RunState(j)
                 return
             }
             // Read while the person started scrolling: read again once they stop.
             if self.scrolling { self.held = true; return }
             let before = self.state.run.status
-            self.state = RunState(j, events: self.events)
+            self.state = RunState(j)
             // In the same redraw: a preview whose text went on record gives way to the record here.
             self.viewSeq = last
             self.showPreviews()
@@ -122,7 +129,10 @@ final class RunModel {
             if self.state.run.status != before { await self.store.loadRuns() }
             // The server holds the run now but this page read it when it did not (a run that left
             // the queue, a chat or a Loop whose session opened): read it again to follow it live.
-            if !self.live, j["live"].bool == true { await self.read() }
+            if !self.live, j["live"].bool == true { await self.read(); return }
+            // A view asked for beside the run's record covers another position than the record's
+            // newest event (events were written between the two answers): once more, at that one.
+            if asked != nil, self.state.seq != last { self.again = true }
         }
         usageTask?.cancel()
         usageTask = Task { [weak self] in
@@ -131,6 +141,17 @@ final class RunModel {
                   !Task.isCancelled, self.replayedSeq == until else { return }
             self.usage = UsageLedger.server(j)
         }
+    }
+
+    /// The view's address at position `until` (live without), in the app's language, at the display
+    /// level chosen, for the one session on screen (the lead's conversation is the run page's
+    /// group, the team's posts in their place), with the events its rows are drawn from.
+    private func viewPath(until: Int?) -> String {
+        let at = until.map { "&until=\($0)" } ?? ""
+        let detail = ChatDensity.current == .detail ? "&detail=1" : ""
+        let opened = Self.opened(chatOpen[shownSession]).map(String.init).joined(separator: ",")
+        let open = opened.isEmpty ? "" : "&open=\(opened)"
+        return "/api/runs/\(id)/view?lang=\(L.serverLanguage)\(at)\(detail)&session=\(API.q(shownSession.label))&events=1\(open)"
     }
 
     var page: RunPage = .board {
@@ -178,8 +199,16 @@ final class RunModel {
     /// Bumped to put the cursor in the lead's composer (「让负责人改…」).
     var leadFocus = 0
     /// Turns and groups of calls the person opened or folded in each conversation (by session,
-    /// then row id), for this opening of the run.
-    var chatOpen: [SessionTarget: [Int: Bool]] = [:]
+    /// then row id), for this opening of the run. Opening one reads the view again: what it shows
+    /// comes with it (`viewPath`).
+    var chatOpen: [SessionTarget: [Int: Bool]] = [:] {
+        didSet { if Self.opened(chatOpen[shownSession]) != Self.opened(oldValue[shownSession]) { loadServed() } }
+    }
+
+    /// The rows opened by hand, in a stable order: what the view is asked to bring the events of.
+    nonisolated static func opened(_ clicks: [Int: Bool]?) -> [Int] {
+        (clicks ?? [:]).filter(\.value).map(\.key).sorted()
+    }
     /// Each conversation's first row built, by id, once the person loaded older rows or scrolled
     /// up (`ChatWindow`); none shows the newest batch.
     var chatFrom: [SessionTarget: Int] = [:]
@@ -235,6 +264,7 @@ final class RunModel {
     /// When the last read of the live view set out (`Date.timeIntervalSinceReferenceDate`).
     @ObservationIgnored private var lastRead = 0.0
     @ObservationIgnored private var viewTask: Task<Void, Never>?
+    @ObservationIgnored private var logTask: Task<Void, Never>?
     @ObservationIgnored private var usageTask: Task<Void, Never>?
 
     init(id: String, store: AppStore) {
@@ -261,10 +291,15 @@ final class RunModel {
 
     func read(keepPage: Bool = true) async {
         streamTask?.cancel()
+        // The view goes out with the run's record, not after it.
+        let path = viewPath(until: nil)
+        let early = replay == nil ? (path: path, view: Task { [api] in try? await api.get(path) }) : nil
         do {
-            let data = try await api.get("/api/runs/\(id)")
+            let data = try await api.get("/api/runs/\(id)?events=0")
             runJSON = data["run"]
-            events = data["events"].array.map(Event.init)
+            lastSeq = data["seq"].int ?? 0
+            // A log read before may have missed events: read it again for the page that shows it.
+            if log != nil { log = nil; loadLog() }
             // The stream starts again from here and sends each preview anew.
             preview = [:]
             nextPreview = [:]
@@ -272,11 +307,11 @@ final class RunModel {
             batchTask?.cancel()
             batchTask = nil
             load = .loaded(live: data["live"].bool ?? false)
-            state.events = events
-            if let r = replay, r > events.count { replay = nil } else { loadServed() }
+            if let r = replay, r > lastSeq { early?.view.cancel(); replay = nil } else { loadServed(early: early) }
             if !workspaceId.isEmpty, store.workspace(workspaceId) != nil { store.rememberWorkspace(workspaceId) }
             subscribe()
         } catch {
+            early?.view.cancel()
             if !loaded { load = .failed(error.localizedDescription) }
         }
     }
@@ -288,14 +323,34 @@ final class RunModel {
 
     func close() {
         streamTask?.cancel()
+        logTask?.cancel()
         batchTask?.cancel()
         viewTask?.cancel()
         usageTask?.cancel()
     }
 
+    /// Read the run's whole log for a page that lists or steps through every event, once.
+    func loadLog() {
+        guard log == nil, logTask == nil else { return }
+        logTask = Task { [weak self] in
+            guard let self else { return }
+            defer { self.logTask = nil }
+            guard var all = try? await self.api.get("/api/runs/\(self.id)")["events"].array.map(Event.init) else { return }
+            // Events that streamed in while it was read are appended to it from here on; read the
+            // ones before that.
+            let read = all.last?.seq ?? 0
+            if read < self.lastSeq, let more = try? await self.api.get("/api/runs/\(self.id)?after=\(read)")["events"].array {
+                all += more.map(Event.init).filter { $0.seq > read && $0.seq <= self.lastSeq }
+            }
+            guard !Task.isCancelled else { return }
+            self.log = all
+            // Still short of the stream (events came after the second read): read it again.
+            if (all.last?.seq ?? 0) < self.lastSeq { self.log = nil; Task { self.loadLog() } }
+        }
+    }
+
     private func subscribe() {
-        let after = events.last?.seq ?? 0
-        let stream = api.stream(run: id, after: after)
+        let stream = api.stream(run: id, after: lastSeq)
         streamTask = Task { [weak self] in
             do {
                 for try await item in stream {
@@ -311,11 +366,11 @@ final class RunModel {
                     case .named: continue
                     case .event(let j):
                         let e = Event(j)
-                        let last = self.events.last?.seq ?? 0
-                        if e.seq <= last { continue }
-                        // A gap means something was missed: read the whole run again.
-                        if e.seq != last + 1 { self.reload(); return }
-                        self.events.append(e)
+                        if e.seq <= self.lastSeq { continue }
+                        // A gap means something was missed: read the run again.
+                        if e.seq != self.lastSeq + 1 { self.reload(); return }
+                        self.lastSeq = e.seq
+                        if self.log?.last.map({ $0.seq == e.seq - 1 }) == true { self.log?.append(e) }
                         self.scheduleLoad()
                     }
                 }
@@ -389,7 +444,7 @@ final class RunModel {
         var body = action.body
         body["commandId"] = JSON(UUID().uuidString)
         for attempt in 0..<2 {
-            body["expectedSequence"] = JSON(events.last?.seq ?? 0)
+            body["expectedSequence"] = JSON(lastSeq)
             do {
                 _ = try await api.post("/api/runs/\(id)/actions", body)
                 // Resuming (or messaging an interrupted run) makes it live again: reconnect.

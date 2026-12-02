@@ -712,3 +712,37 @@ fn the_view_has_the_leads_last_reply_and_each_members_name() {
     let names: Vec<(&str, &str)> = v.members.iter().map(|m| (m.id.as_str(), m.name.as_str())).collect();
     assert_eq!(names, [("lead", "林黛"), ("researcher", "王研")]);
 }
+
+/// Asked with a session and `events`, the view brings the events that session's rows are drawn
+/// from and its newest one, in seq order, and nothing of the other sessions; without, none.
+#[test]
+fn the_view_brings_the_events_its_conversation_is_drawn_from() {
+    let mut log = goal_run();
+    log.add(ev("agent.thought").actor("lead").data(json!({ "text": "先想想" })));
+    log.add(ev("agent.message").actor("lead").data(json!({ "text": "先派两件。" })));
+    log.add(ev("agent.message").actor("researcher").task("T1").attempt(1).data(json!({ "text": "找到三处调用。" })));
+    let words = Words::of(Lang::Zh, &json!({}));
+    let layout = |events| Layout { detail: false, session: Some("agent:lead".into()), events, open: vec![] };
+    let v = fold(&log.events).view(true, false, &words, layout(true));
+    let lead = &v.sessions["agent:lead"];
+    let mut drawn: std::collections::BTreeSet<i64> = super::turns::in_view(&lead.rows, &[]).into_iter().collect();
+    drawn.extend(lead.events.last());
+    let brought: Vec<i64> = v.events.as_ref().unwrap().iter().map(|e| e.seq).collect();
+    assert_eq!(brought, drawn.into_iter().collect::<Vec<_>>());
+    assert!(!brought.is_empty() && brought.windows(2).all(|w| w[0] < w[1]));
+    assert!(v.events.as_ref().unwrap().iter().all(|e| e.task.is_none()), "nothing of a task's session");
+    assert!(fold(&log.events).view(true, false, &words, layout(false)).events.is_none());
+}
+
+/// The view says which event last touched a chat's proposal, so a client reads it again then.
+#[test]
+fn the_view_says_when_the_proposal_last_moved() {
+    let mut log = goal_run();
+    assert_eq!(log.view().state.proposal_seq, 0);
+    log.add(ev("roles.proposed").actor("lead").data(json!({ "roles": [] })));
+    let proposed = log.events.last().unwrap().seq;
+    log.add(ev("agent.message").actor("lead").data(json!({ "text": "看看这几位。" })));
+    assert_eq!(log.view().state.proposal_seq, proposed);
+    log.add(ev("roles.declined").actor("user"));
+    assert_eq!(log.view().state.proposal_seq, log.events.last().unwrap().seq);
+}

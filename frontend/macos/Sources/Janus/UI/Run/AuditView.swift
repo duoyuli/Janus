@@ -10,7 +10,8 @@ struct AuditView: View {
 
     var body: some View {
         let full = run.state
-        let events = full.events
+        // The whole log, read when the page opens (`RunModel.loadLog`).
+        let events = run.log ?? []
         // Which filter each kind shows under is the server's (`auditCategories` of `GET /api/meta`).
         let categories = run.store.meta["auditCategories"]
         let rows = events.filter { e in
@@ -44,7 +45,7 @@ struct AuditView: View {
                 HStack(spacing: 6) {
                     Image(systemName: broken == 0 ? "checkmark.seal" : "exclamationmark.triangle.fill").foregroundStyle(broken == 0 ? Tone.green.color : Tone.red.color).accessibilityHidden(true)
                     Text(broken == 0 ? L.text("系统规则全部满足") : L.text("\(broken) 条系统规则没满足")).font(.callout.weight(.medium))
-                    Text(verbatim: L.text("\(invs.count) 条，基于 \(events.count) 条事件")).font(.caption).foregroundStyle(.secondary)
+                    Text(verbatim: L.text("\(invs.count) 条，基于 \(run.lastSeq) 条事件")).font(.caption).foregroundStyle(.secondary)
                 }
             }
             .help(L.text("工作台的状态都由这些事件推出。选中一条看原文，点「回放到这里」看当时的样子。"))
@@ -69,6 +70,12 @@ struct AuditView: View {
             .labelsHidden()
             ScrollViewReader { proxy in
                 List(selection: Binding(get: { run.highlight }, set: { run.highlight = $0 })) {
+                    if run.log == nil {
+                        HStack(spacing: 8) {
+                            ProgressView().controlSize(.small)
+                            Text(L.text("正在读取事件…")).font(.callout).foregroundStyle(.secondary)
+                        }
+                    }
                     if from > 0 {
                         Button(L.text("显示更早的 \(min(Self.batch, from)) 条（还有 \(from) 条）")) { run.auditShown += Self.batch }
                             .buttonStyle(.link)
@@ -110,5 +117,6 @@ struct AuditView: View {
             }
         }
         .padding(20)
+        .task { run.loadLog() }
     }
 }

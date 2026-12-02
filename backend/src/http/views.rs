@@ -23,6 +23,12 @@ pub(super) struct ViewQuery {
     detail: u8,
     /// The one session the client shows (`agent:lead`, `task:T1`): only it in rows; all without.
     session: Option<String>,
+    /// `1`: with the events the shown session's rows are made of (`events`).
+    #[serde(default)]
+    events: u8,
+    /// The ids of the rows the person opened, comma-separated: their events come too.
+    #[serde(default)]
+    open: String,
 }
 
 /// The language a request asks for, or the app's.
@@ -41,7 +47,8 @@ pub(super) async fn run(
     Query(q): Query<ViewQuery>,
 ) -> ApiResult {
     let lang = lang_of(&app, q.lang.as_deref())?;
-    let layout = Layout { detail: q.detail == 1, session: q.session.clone() };
+    let open = q.open.split(',').filter_map(|id| id.trim().parse().ok()).collect();
+    let layout = Layout { detail: q.detail == 1, session: q.session.clone(), events: q.events == 1, open };
     let view = super::blocking(move || Ok(app.run_view(&id, q.until, lang, layout)?.map(|v| json!(v)))).await?;
     match view {
         Some(view) => reply(view),

@@ -440,3 +440,36 @@ fn an_earlier_long_reply_shows_its_opening_in_the_summary() {
     add(&mut l, "agent.message", json!({ "text": "好了。" }));
     assert!(briefs(&rows_of(&l, false, false, "/w")).iter().all(|b| *b == (None, None)));
 }
+
+/// What a client draws of the summary at first: the reply and what stays in view, not the work of
+/// a folded turn; opening the turn brings its groups' lines, opening a group brings its calls.
+#[test]
+fn only_what_is_in_view_is_drawn_until_it_is_opened() {
+    let l = turn();
+    let rows = rows_of(&l, false, false, "/w");
+    let seq = |kind: &str, text: &str| {
+        l.events
+            .iter()
+            .find(|e| e.kind == kind && e.data.as_ref().is_some_and(|d| d.to_string().contains(text)))
+            .unwrap()
+            .seq
+    };
+    let (thought, test, reply) =
+        (seq("agent.thought", "先跑测试"), seq("tool.call", "c1"), seq("agent.message", "导出加好了"));
+    let head = rows.iter().find_map(|r| if let Row::Head { id, .. } = r { Some(*id) } else { None }).unwrap();
+    let group = rows
+        .iter()
+        .find_map(
+            |r| if let Row::Activity { id, events, .. } = r { events.contains(&test).then_some(*id) } else { None },
+        )
+        .unwrap();
+    let first = turns::in_view(&rows, &[]);
+    assert!(first.contains(&reply) && !first.contains(&test) && !first.contains(&thought), "{first:?}");
+    let turn_open = turns::in_view(&rows, &[head]);
+    assert!(!turn_open.contains(&test), "the turn's groups show their lines, not their calls");
+    let group_open = turns::in_view(&rows, &[head, group]);
+    assert!(group_open.contains(&test) && group_open.contains(&thought) && group_open.contains(&reply));
+    // At the detail level everything is open from the start.
+    let detail = rows_of(&l, true, false, "/w");
+    assert!(turns::in_view(&detail, &[]).contains(&test));
+}
