@@ -18,7 +18,7 @@ dev:
 
 # 运行全部测试
 test:
-    cd backend && cargo test
+    cd backend && cargo test --locked
 
 # @project-doc docs/operations/20261031-testing.md#e2e
 # 参数交给产品端到端测试：--packaged 测打包的 Janus.app（发布前），--real 加跑真实 Agent（发布前、改了 ACP 或适配器时）
