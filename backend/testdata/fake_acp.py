@@ -270,11 +270,38 @@ def config_options():
     ]
 
 
+class Stdin:
+    """The client's messages, one JSON object per line, read straight from the descriptor. Python's
+    own `sys.stdin` reads ahead: a steer that arrives with the prompt before it would sit in its
+    buffer, where a `select` during the turn never sees it."""
+
+    def __init__(self):
+        self.buf = b""
+
+    def ready(self, timeout):
+        return b"\n" in self.buf or bool(select.select([0], [], [], timeout)[0])
+
+    def readline(self):
+        while b"\n" not in self.buf:
+            chunk = os.read(0, 65536)
+            if not chunk:
+                return b""
+            self.buf += chunk
+        line, self.buf = self.buf.split(b"\n", 1)
+        return line + b"\n"
+
+    def __iter__(self):
+        return iter(self.readline, b"")
+
+
+STDIN = Stdin()
+
+
 def ask_client(method, params):
     """Send a request to the client and block until its response arrives."""
     rid = f"fake-{method}"
     send({"jsonrpc": "2.0", "id": rid, "method": method, "params": params})
-    for line in sys.stdin:
+    for line in STDIN:
         msg = json.loads(line)
         if msg.get("id") == rid and "method" not in msg:
             return msg.get("result")
@@ -286,9 +313,8 @@ def wait_cancel(seconds):
     import time
     end = time.time() + seconds
     while time.time() < end:
-        ready, _, _ = select.select([sys.stdin], [], [], 0.1)
-        if ready:
-            line = sys.stdin.readline()
+        if STDIN.ready(0.1):
+            line = STDIN.readline()
             if not line:
                 sys.exit(0)
             msg = json.loads(line)
@@ -849,7 +875,7 @@ def log_brief(params):
     return False
 
 
-for line in sys.stdin:
+for line in STDIN:
     msg = json.loads(line)
     method, mid = msg.get("method"), msg.get("id")
     if mid is None:
