@@ -60,8 +60,26 @@ WORKERS = 6
 
 class Apps:
     """The apps the scenarios drive: the first one for the scenarios that run alone, and one per
-    worker for those side by side, so no scenario sees a page or sheet another one left open.
-    Their pictures end up in one folder, `report/app`."""
+    worker for those side by side. An app goes from one scenario to the next, so each is handed
+    over reset (`reset`): no scenario sees a page, panel or sheet another one left open. Their
+    pictures end up in one folder, `report/app`."""
+
+    # What a scenario can leave open or changed, put back: sheets and the settings panel (closed
+    # once no sheet is left), the time zone search, the assistant's schedule panel and proposal,
+    # the window pictures are taken of, the conversation's display level, the send key and the
+    # update channel; then the inbox.
+    RESET = ("close-sheet", "time-zone-search", "assistant-schedule", "assistant-proposal", "window",
+             "density summary", "send-key commandReturn", "update-channel stable", "open inbox")
+
+    @staticmethod
+    def reset(app):
+        """Put `app` back as a scenario expects to find it, checked from its state."""
+        st = app.do(*Apps.RESET)
+        left = {k: st.get(k) for k in ("sheets", "settings", "screen", "timeZoneMatches", "assistantScheduleOpen", "assistantProposal",
+                                       "sendKey", "updateChannel")}
+        if left != {"sheets": 0, "settings": False, "screen": "Optional(Janus.Screen.inbox)", "timeZoneMatches": None, "assistantScheduleOpen": False,
+                    "assistantProposal": None, "sendKey": "commandReturn", "updateChannel": "stable"}:
+            raise Failure(f"应用没能回到干净的状态：{left}")
 
     def __init__(self, binary, home, report, workers):
         self.binary, self.home, self.report, self.workers = binary, home, report, workers
@@ -101,8 +119,13 @@ class Apps:
                     say(f"  ✗ 多开的应用没能启动：{e}")
             self.starting = []
         app = self.idle.get()
+
+        def fresh(ctx, c):
+            Apps.reset(app)
+            s.fn(ctx, c)
+
         try:
-            return run_scenario(s.fn, ctx.with_app(app), s.name)
+            return run_scenario(fresh, ctx.with_app(app), s.name)
         finally:
             if app.proc.poll() is not None:
                 # A scenario that crashed its app leaves the next one a fresh app, not a dead one.
