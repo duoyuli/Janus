@@ -538,15 +538,7 @@ impl App {
                 Some(f) => f.packages.iter().map(|p| p.to_string()).collect(),
                 None => vec![format!("{}@{}", d.package, version.unwrap_or("latest"))],
             };
-            // npm lifecycle scripts are not part of the ACP protocol: skip them so an adapter
-            // update does not execute package-provided code at install time.
-            logged(
-                Command::new("npm")
-                    .args(["install", "--omit=dev", "--ignore-scripts", "--no-audit", "--no-fund"])
-                    .args(&specs)
-                    .current_dir(&staging),
-                &log_path,
-            )?;
+            npm_install(&staging, Npm::Packages(&specs), &log_path)?;
             if let Some(f) = &d.fixed {
                 write_fixed_files(f, &staging)?;
                 return Ok(f.version.to_string());
@@ -704,10 +696,30 @@ fn run_text(cmd: &mut Command) -> Result<String> {
     Ok(String::from_utf8_lossy(&out.stdout).to_string())
 }
 
+/// What `npm_install` installs into its folder.
+pub(crate) enum Npm<'a> {
+    /// Exactly what the folder's `package-lock.json` pins (`npm ci`).
+    Lockfile,
+    /// These package specs (`npm install`).
+    Packages(&'a [String]),
+}
+
+/// Every npm install Janus runs: production dependencies only, and never a package's install or
+/// lifecycle scripts (they are not what Janus runs, and an update would otherwise execute
+/// package-provided code at install time). Output goes to `log`, as with `logged`.
+pub(crate) fn npm_install(dir: &Path, what: Npm, log: &Path) -> Result<()> {
+    let mut cmd = Command::new("npm");
+    match what {
+        Npm::Lockfile => cmd.arg("ci"),
+        Npm::Packages(specs) => cmd.arg("install").args(specs),
+    };
+    logged(cmd.args(["--omit=dev", "--ignore-scripts", "--no-audit", "--no-fund"]).current_dir(dir), log)
+}
+
 /// Run a step of an install with its output appended to the adapter's log. The command line and
 /// what it prints stay in the log (the person can open it from the failure popover); the error
 /// itself names no tool or package, because the app shows it in the interface.
-pub(crate) fn logged(cmd: &mut Command, log: &Path) -> Result<()> {
+fn logged(cmd: &mut Command, log: &Path) -> Result<()> {
     let line = format!(
         "$ {:?} {}",
         cmd.get_program(),

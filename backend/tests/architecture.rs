@@ -1,9 +1,9 @@
 //! The repository's rules that a reader could check by eye, checked by `cargo test` instead, so CI
 //! keeps them: the merge checklist in `AGENTS.md` (file size, no silenced lints, no placeholder
 //! bindings) and the single entry points the modules document (`git.rs` runs every `git`,
-//! `util.rs` writes hex and reads randomness, `text.rs` writes numbers, event kinds are matched
-//! as `EventKind`, the foundation modules do not reach for `App`), and the facts written in more
-//! than one place that must agree (the Node.js floor). Each rule reads the source as text; a rule
+//! `adapters.rs` every `npm`, `util.rs` writes hex and reads randomness, `text.rs` writes numbers,
+//! event kinds are matched as `EventKind`, the foundation modules do not reach for `App`), and the
+//! facts written in more than one place that must agree (the Node.js floor). Each rule reads the source as text; a rule
 //! that needs an exception names it here, with the reason.
 // @project-doc docs/architecture/20261116-modules.md#enforced_rules
 
@@ -110,19 +110,32 @@ fn no_binding_is_kept_alive_with_a_placeholder() {
 /// elsewhere, never waits for a terminal and keeps out of the agents' `index.lock`.
 #[test]
 fn only_git_rs_runs_git() {
+    only_one_file_runs("git", "backend/src/git.rs", "run git through crate::git");
+}
+
+/// npm installs never run a package's install scripts: every install goes through
+/// `adapters::npm_install`, which adds `--ignore-scripts`.
+#[test]
+fn only_adapters_rs_runs_npm() {
+    only_one_file_runs("npm", "backend/src/adapters.rs", "install with crate::adapters::npm_install");
+}
+
+/// The service code outside `file` that starts `program` itself.
+fn only_one_file_runs(program: &str, file: &str, fix: &str) {
+    let started = format!("Command::new(\"{program}\")");
     let mut direct = Vec::new();
     for path in sources("backend/src", &["rs"]) {
-        if rel(&path) == "backend/src/git.rs" {
+        if rel(&path) == file {
             continue;
         }
         let text = fs::read_to_string(&path).unwrap();
         for (i, line) in production(&path, &text).lines().enumerate() {
-            if line.contains("Command::new(\"git\")") {
+            if line.contains(&started) {
                 direct.push(format!("{}:{}", rel(&path), i + 1));
             }
         }
     }
-    assert!(direct.is_empty(), "run git through crate::git:\n{}", direct.join("\n"));
+    assert!(direct.is_empty(), "{fix}:\n{}", direct.join("\n"));
 }
 
 /// `util.rs` is where bytes become hex digits and where the system's random bytes are read: one

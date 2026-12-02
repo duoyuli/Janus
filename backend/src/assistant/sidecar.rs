@@ -100,13 +100,8 @@ impl App {
             std::fs::write(staging.join("sidecar.mjs"), SCRIPT)?;
             std::fs::write(staging.join("package.json"), PACKAGE)?;
             std::fs::write(staging.join("package-lock.json"), LOCK)?;
-            // The lockfile pins every package and its hash; install scripts never run.
-            crate::adapters::logged(
-                std::process::Command::new("npm")
-                    .args(["ci", "--omit=dev", "--ignore-scripts", "--no-audit", "--no-fund"])
-                    .current_dir(&staging),
-                &log,
-            )?;
+            // The lockfile pins every package and its hash.
+            crate::adapters::npm_install(&staging, crate::adapters::Npm::Lockfile, &log)?;
             std::fs::write(
                 staging.join(MARKER),
                 json!({ "version": version(), "installedAt": crate::util::now_ms() }).to_string(),
