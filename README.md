@@ -21,7 +21,7 @@
 
 > A gate has two faces. One looks forward, to what can be built. The other looks back, at what must hold.
 
-Janus turns your coding agents into a team that works on your Mac. You give a goal to a lead agent. It does the work itself or splits it among digital employees, checks what comes back, and delivers. Only the decisions that are yours to make reach you, and every session, subtask, approval and delivery is recorded as an event you can replay.
+Janus turns your coding agents into a team that works on your Mac. You give a goal to a lead agent. It does the work itself or splits it among digital employees, checks what comes back, and delivers. Only the decisions that are yours to make reach you, and you can handle them from your phone when you are away from the Mac. Every session, subtask, approval and delivery is recorded as an event you can replay. Apart from the teams, a personal assistant works for you alone.
 
 <p align="center">
   <picture>
@@ -81,7 +81,7 @@ The delivery puts the lead agent's conclusion first, then counts what was run an
 
 The lead agent settles technical choices and trade-offs itself. Approvals, decisions the lead agent hands to you, and deliveries waiting for acceptance reach your inbox, from every workspace. Choices are answered in place, what nobody is blocked on can wait until later, and anything can be ignored.
 
-At the middle of each run is your conversation with the lead agent. How it hands out work, who starts what, what comes back, what gets reworked and what gets stuck appear in that conversation as they happen; the back and forth between a collaborator and the lead agent stays in that subtask's topic. What needs you mentions you there, and you handle it in place. Each collaborator's work log has a tab of its own: one click to watch it work, steer it or take over. It shows the agent's plan, its thinking, each tool call and how much of its context is used.
+At the middle of each run is your conversation with the lead agent. How it hands out work, who starts what, what comes back, what gets reworked and what gets stuck appear in that conversation as they happen; the back and forth between a collaborator and the lead agent stays in that subtask's topic. What needs you mentions you there, and you handle it in place. To change a message you just sent, press Esc in an empty composer to take it back, edit it and send again. Each collaborator's work log has a tab of its own: one click to watch it work, steer it or take over. It shows the agent's plan, its thinking, each tool call and how much of its context is used.
 
 <p align="center">
   <picture>
@@ -105,14 +105,46 @@ Runs never depend on each other, and there is no time or token budget. Tokens, c
 </p>
 <p align="center"><sub>A workspace: its team, the goal box, what is pending, its Loops and the run history.</sub></p>
 
+### Unblock it from your phone
+
+Open Settings › Phone Access on the Mac, and a phone on the same local network or Tailscale network scans a QR code to pair and use Janus on the web. The web version does what you need while away: read the inbox and answer with a tap; see what the lead agent is doing in the latest runs and who is on each subtask and how far along; handle the approvals, questions and forms a run is stopped on; send the lead agent a line or interrupt it; start a run with one sentence. Acceptance, diffs, settings and Loops stay on the Mac.
+
+The Janus service serves the web version itself, so there is nothing else to install. Every paired device is listed in the Mac's settings, and unpairing one cuts it off at once. Traffic on the local network is plain HTTP, so turn this on only on a network you trust; when away, connect back through Tailscale, and never forward the port to the Internet.
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/screenshots/web-en-dark.png">
+    <img src="docs/assets/screenshots/web-en-light.png" width="560" alt="Janus on the web on a phone: the inbox on the left, with a delivery to accept, a command waiting for approval and a choice from the lead agent; on the right a run page where the lead agent's question and a collaborator's approval are handled in place">
+  </picture>
+</p>
+<p align="center"><sub>The web version on a phone: answer choices from the inbox, and handle questions and approvals on the run page.</sub></p>
+
+### A personal assistant (preview)
+
+The Assistant, in a section of its own in the sidebar, belongs to no team and works for you alone. With a model endpoint you configure (OpenAI-compatible or Anthropic), it reads what you point it at on your Mac: folders, what you said in Claude Code and Codex sessions (not the agents' replies), and system notifications from the apps you pick. Before it collects anything it explains that this information is sent to your model endpoint and stored unencrypted on this Mac, and starts only once you agree; you can withdraw at any time or delete all its data.
+
+- **Conversation**: tell it more, ask it to tidy up, or ask it a question. Under each reply is what it noted this time, and what can be undone is undone right there.
+- **Briefs**: one a day, at 08:30 by default; change the time or turn it off. Every brief is kept, so you can page back by date to see what it read, what it noted and what came of it afterwards.
+- **About me and todos**: About me keeps what it learns about you by topic, each item with where it came from, and you can edit, delete or restore it; promises you make to others become todos.
+- **Folder changes need your approval**: it can only propose, listing each folder it would create and each file it would move. Approve some or all of them, and undo any of them later from What It Did. It cannot send messages, delete files or pay for anything.
+
+The assistant's API answers only the app on this Mac; paired phones and browsers cannot read it.
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/screenshots/assistant-en-dark.png">
+    <img src="docs/assets/screenshots/assistant-en-light.png" width="880" alt="The Janus personal assistant: three exchanges on the left, each reply listing the todos, folder proposal and About me entry it noted; on the right the folder proposal waiting for approval and two todos">
+  </picture>
+</p>
+<p align="center"><sub>The personal assistant: what it noted is listed under each reply, and its plan for the Downloads folder waits on the right for your approval.</sub></p>
+
 ### And the rest
 
-- **Your machine stays yours.** Janus never writes your own agent configuration. On a Git repository, each run works in its own worktree, started from your `HEAD`, and each delivery fast-forwards the branch you were on to its result. Janus never leaves a half-done merge in your checkout or loses your uncommitted changes: those that fit with the result stay as they are, and when something does not fit, the lead asks you about it in the conversation. Agents see a mirror of your home directory, so `gh`, SSH and your other tools keep working, while the paths you hide (by default, other agents' configuration and high-risk credentials) stay out of reach.
+- **Your machine stays yours.** Janus never writes your own agent configuration. On a Git repository, each run works in its own worktree, started from your `HEAD`; if you have uncommitted changes, a new run asks whether to bring them along. Each delivery fast-forwards the branch you were on to its result, or, if you choose so on the run page, goes to a new branch of the run's own. Janus never leaves a half-done merge in your checkout or loses your uncommitted changes: those that fit with the result stay as they are, and when something does not fit, the lead asks you about it in the conversation. Agents see a mirror of your home directory, so `gh`, SSH and your other tools keep working, while the paths you hide (by default, other agents' configuration and high-risk credentials) stay out of reach.
 - **Replayable by default.** Every session, orchestration step, approval, artifact and delivery is an event, so a run can be inspected and resumed instead of reconstructed from memory. The audit log replays a run to any event.
 - **Native permissions.** Each agent keeps its own permission modes. Janus adds no second switchboard. An employee with no mode set starts in Codex's Full access or Claude Code's Bypass permissions, so goals run without stopping for approvals; Pi has no permission modes and never stops for one.
 - **A team that learns the project.** A workspace has shared context that every run starts from, and a team memory: notes agents keep in one run for the runs after them, each marked with who wrote it and where.
 - **One library for skills and MCP servers.** Skills and MCP servers are kept once and reach every employee through a single skill and a single MCP server per session. No agent configuration file is written.
-- **A personal assistant (preview).** Apart from the teams, an assistant reads what you point it at on your Mac (folders, what you said in Claude Code and Codex sessions, system notifications) with a model you configure, writes a daily brief, notes todos and keeps what it learns about you. It changes a folder only after you approve each change, and every change can be undone.
 
 ## Built the same way
 
@@ -123,7 +155,7 @@ Janus is developed by agents. Its own changes are written, reviewed and merged b
 | Concept | What it means |
 | --- | --- |
 | Agent | A launchable coding agent, Codex, Claude Code or Pi in this version, with its own configuration directory and credentials. |
-| Employee | A digital employee: an agent bound to a name, avatar, responsibilities, instructions, model, reasoning effort and permission mode. Its instructions go into the agent's system layer. Employees are managed in groups: move a whole group to another agent, export it as Markdown files, or ask the default Recruiter to design a group with you in a chat. |
+| Employee | A digital employee: an agent bound to a name, avatar, responsibilities, instructions, model, reasoning effort and permission mode. Its instructions go into the agent's system layer. The defaults are a team of five (lead, product, engineering, quality, marketing) plus an Old Friend and the Recruiter. Employees are managed in groups: move a whole group to another agent, export it as Markdown files, or ask the Recruiter to design a group with you in a chat; the employees it proposes appear as a card in the chat, and you can edit them before creating them. |
 | Lead agent | The agent in charge, played by an employee with **Can Be Lead** turned on and bound to Codex or Claude Code (Pi has no `/goal`, so it only collaborates and chats). It drives the goal with `/goal`, decides what to do itself and what to delegate to collaborator agents, checks the results and delivers. Loops are run by it too. |
 | Collaborator agent | Any other employee on the team. It takes the subtasks the lead agent delegates. |
 | Library | Skills and MCP servers, kept once and given to every employee. Each session gets one skill, `janus-skills`, a catalog the agent searches when it needs a skill, and one MCP server, `janus-tools`, which starts or connects the real servers on first use. No agent configuration file is written. Import skills from a GitHub repository, copy them from a local folder, or write them in the app; add MCP servers with a form or pasted JSON, or in one click from Recommended. |
@@ -132,12 +164,14 @@ Janus is developed by agents. Its own changes are written, reviewed and merged b
 | Run | A goal submitted in a workspace, followed from creation through delivery and acceptance. |
 | Subtasks and board | The work the lead agent delegates, each with an assignee, dependencies and acceptance criteria. Janus validates them before they run. Progress, blockers and questions go on the shared board. |
 | Loop | A workspace's lead agent on a schedule: presets or any standard five-field cron expression, in your time zone. It dispatches runs and asks you questions, and both land in the inbox. |
-| Chat | A one-to-one conversation with a single employee, outside any workspace, in a fresh directory that is deleted with the chat. It uses the same session view as a run: steer, take over, approve, paste images, switch model and mode. |
+| Chat | A one-to-one conversation with a single employee, outside any workspace, in a fresh directory that is deleted with the chat. It uses the same session view as a run: steer, take over, approve, paste images, switch model and mode. Up to 8 chats keep their sessions open; opening another closes the one unused longest, which reopens when you open it again. |
 | Inbox | Everything waiting on you across all workspaces. Choices are answered in place, what nobody is blocked on can wait until later, and anything can be ignored. |
+| Phone access | Phones and browsers paired from the Mac with a QR code use the web version to follow runs and answer what a run is stopped on. |
+| Assistant | A personal assistant (preview) that works for you alone: it reads what you point it at on your Mac, writes briefs, notes todos and what it learns about you, and changes a folder only after you approve each change. |
 
 ## Scope
 
-Janus is built for one machine and one person. Runs change the directory you choose (or a worktree that is merged back into your branch when the run is delivered). Agents can read and write everything in your home directory except the paths you hide, the service lets in only the Janus app on this Mac and the browsers and phones you paired from it (plain HTTP on the local network), and there is no OS-level sandbox. Read the [security boundaries](docs/operations/20261031-security.md) before pointing it at a real project.
+Janus is built for one machine and one person. Runs change the directory you choose (or a worktree that is merged back into your branch when the run is delivered). Agents can read and write everything in your home directory except the paths you hide, the service lets in only the Janus app on this Mac and the browsers and phones you paired from it (plain HTTP on the local network), and there is no OS-level sandbox. The personal assistant sends what you point it at to the model endpoint you configure. Read the [security boundaries](docs/operations/20261031-security.md) before pointing it at a real project.
 
 ## Quick start
 
@@ -149,7 +183,7 @@ Janus needs an Apple silicon Mac (M series) on macOS 15 or later; it supports th
 2. On first launch, macOS may say the developer cannot be verified (the package is not signed with an Apple certificate). Open System Settings › Privacy & Security and choose Open Anyway.
 3. Follow the macOS permission checklist Janus shows. One button starts sequential guidance for Full Disk Access, App Management and Screen Recording; you still switch each one on in macOS, and Janus detects the status of all three.
 
-The app ships with its own Janus service and works out of the box. If you already run Janus with `just start`, the app connects to that service. See [Deployment](docs/operations/20261031-deployment.md#macos_app). Later releases install from Settings › General › Updates: only the changed parts download, and the app restarts into the new version.
+The app ships with its own Janus service and works out of the box. If you already run Janus with `just start`, the app connects to that service. See [Deployment](docs/operations/20261031-deployment.md#macos_app). Later releases install from Settings › General › Updates: only the changed parts download, and the app restarts into the new version. The app follows stable releases by default; to try features still in testing, set the update channel to Release candidates (RC), and newer stable releases still arrive.
 
 Press ⌘, to open Janus Settings. In General › Language, choose Follow System, 简体中文, or English. Changes take effect immediately and persist across launches.
 
@@ -160,7 +194,7 @@ The permission checklist appears after the first installation, and again when Ja
 #### Prerequisites
 
 - The Rust toolchain and Cargo (edition 2024), Swift 6 (Xcode or the Command Line Tools), and [just](https://github.com/casey/just).
-- Node.js 22.19 or later, and the npm that ships with it.
+- Node.js 22.19 or later, and the npm that ships with it: ACP adapters run on it, and building the web version uses it.
 - Built-in adapters bundle the Codex, Claude Code and Pi CLIs. Pi's version is fixed by Janus and moves with Janus releases.
 - The first use of an agent needs network access to download its ACP adapter.
 
@@ -169,7 +203,7 @@ The permission checklist appears after the first installation, and again when Ja
 From the repository root:
 
 ```sh
-just install   # build and install to ~/.janus/bin/janus
+just install   # build the web version, then the service (which embeds it), and install to ~/.janus/bin/janus
 just start     # run as a service: starts automatically at login (macOS); just run runs it in the foreground
 ```
 
@@ -181,7 +215,8 @@ Then `just mac` runs the app from source and connects it to this service; `just 
    To connect Claude through an API, select **Custom API** under authentication, then click **Insert Template** or paste your `export KEY=value` lines for the endpoint, token, and models.
 2. Bind employees to agents on the same page, choose a model and permission mode, and turn on **Can Be Lead** for the ones that should lead. If the default employees don't fit your work, choose **Ask the Recruiter…**, talk through your trade and what needs doing, and create the employees it designs once you have reviewed them in the chat.
 3. Create a workspace: choose a directory, pick its team, and choose its lead agent.
-4. Enter a goal on the workspace home page and choose **Send to Lead**.
+4. Enter a goal on the workspace home page and choose **Send to Lead**. If the directory has uncommitted changes, Janus asks whether to bring them along.
+5. To follow runs from your phone, turn on Settings › Phone Access and scan the QR code with the phone.
 
 The repository holds code only. Janus data, adapters, configuration, and logs live in `~/.janus`; see [Deployment](docs/operations/20261031-deployment.md).
 
@@ -193,8 +228,8 @@ Engineering documentation starts at [docs/index.md](docs/index.md) and is organi
 
 | Area | Contents |
 | --- | --- |
-| [Architecture](docs/architecture/index.md) | Components and process model, storage layout, ACP adapter management, macOS app |
-| [Domains](docs/domains/index.md) | Run lifecycle, goal mode and shared board, agents / employees / workspaces and permission modes, resource library |
+| [Architecture](docs/architecture/index.md) | Components and data flow, modules and startup order, storage layout, ACP adapter management, macOS app, web client |
+| [Domains](docs/domains/index.md) | What the lead agent, collaborators and orchestrator each do, run lifecycle, goal mode and shared board, agents / employees / workspaces and permission modes, chats, Loops, team memory, resource library, personal assistant |
 | [Interfaces](docs/interfaces/index.md) | HTTP API, events, board MCP tools, ACP integration, configuration |
 | [Operations](docs/operations/index.md) | Deployment, CI and releases, runbook, testing, security boundaries |
 | [Decisions](docs/decisions/index.md) | Architecture decision records (ADRs) |
