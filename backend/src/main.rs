@@ -158,6 +158,7 @@ async fn main() -> Result<()> {
             idle_after: orchestrator::IDLE_AFTER,
             run_token_budget: settings.run_token_budget,
             host_home: settings.host_home.clone(),
+            lan_host: settings.lan_host.clone().map_err(anyhow::Error::msg)?,
         },
     );
     app.recover()?;

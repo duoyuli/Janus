@@ -1,9 +1,7 @@
 """Pairing a browser or a phone, and phone access over the local network
 (docs/operations/20261031-security.md#paired_devices)."""
 
-import errno
 import socket
-import urllib.parse
 
 from app import drawn
 from lib import ApiError, http, wait
@@ -28,17 +26,14 @@ def refused(fn):
     return 200
 
 
-def wildcard_taken(port):
-    """Something listens on every interface at `port`."""
-    s = socket.socket()
-    s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+def answers(addr):
+    """Something takes connections at `addr` (`[host]:port`)."""
+    host, port = addr.rsplit(":", 1)
     try:
-        s.bind(("0.0.0.0", port))
+        socket.create_connection((host.strip("[]"), int(port)), timeout=2).close()
+        return True
+    except OSError:
         return False
-    except OSError as e:
-        return e.errno == errno.EADDRINUSE
-    finally:
-        s.close()
 
 
 @scenario("devices")
@@ -96,18 +91,14 @@ def devices(ctx, c):
     c([link["network"] for link in paired_on["links"]] == nets and all(link["url"].endswith(f"/pair/{paired_on['code']}") for link in paired_on["links"]),
       "配对链接覆盖同样的网络")
     c(refused(lambda: browser(ctx, "PUT", "/api/lan-access", {"enabled": False}, cookie=token)) == 403, "配对的设备不能拨开关")
-    c(wildcard_taken(port), "同一端口在所有接口上有人监听")
-    lan = [urllib.parse.urlparse(u).netloc for u in on["urls"][:-1]]
-    if lan:
-        try:
-            code_lan = refused(lambda: http(lan[0], "GET", "/api/inbox", headers={"Host": f"127.0.0.1:{port}"}, timeout=5))
-            c(code_lan == 401, f"局域网地址上自称本机的请求也要 cookie（{lan[0]}，{code_lan}）")
-            got = browser(ctx, "GET", "/api/inbox", cookie=token, addr=lan[0], timeout=5)
-            c("open" in got, "手机带 cookie 从局域网地址读到收件箱")
-        except OSError as e:
-            # A server binary built just now waits on the macOS firewall's question before it takes
-            # connections from the network; the listener itself was checked above.
-            c(True, f"局域网连接被 macOS 防火墙挡着（{e}），只核对了监听")
+    # The server under test listens for phones on [::1] (`JANUS_LAN_HOST`, set by `lib.Server`):
+    # on every interface, each new build would wait on the macOS firewall's question. What arrives
+    # there goes through the network's rules, as a phone's request does.
+    net = f"[::1]:{port}"
+    code_lan = refused(lambda: http(net, "GET", "/api/inbox", headers={"Host": f"127.0.0.1:{port}"}, timeout=5))
+    c(code_lan == 401, f"网络一侧自称本机的请求也要 cookie（{net}，{code_lan}）")
+    got = browser(ctx, "GET", "/api/inbox", cookie=token, addr=net, timeout=5)
+    c("open" in got, "手机带 cookie 从网络一侧读到收件箱")
     if ctx.app:
         st = ctx.app.until(lambda s: (s.get("lanAccess") or {}).get("listening") is True,
                            "应用的手机访问页跟着打开，显示配对二维码", "open settings:devices", "shot devices-lan")
@@ -118,7 +109,7 @@ def devices(ctx, c):
       and refused(lambda: browser(ctx, "GET", env, cookie=token)) == 401, "取消配对后 cookie 立即失效，也读不到凭据")
     off = ctx.api("PUT", "/api/lan-access", {"enabled": False})
     c(not off["enabled"] and not off["listening"], "关掉手机访问")
-    wait(lambda: not wildcard_taken(port), "局域网上不再监听", 10)
+    c(wait(lambda: not answers(net), "网络一侧不再监听", 5), "关掉后网络一侧不再接受连接")
     c(True, "局域网上不再监听")
     if ctx.app:
         ctx.app.until(lambda s: not any(d["name"] == "e2e 手机" for d in s.get("devices") or []) and not (s.get("lanAccess") or {}).get("enabled"),

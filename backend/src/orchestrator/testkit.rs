@@ -51,6 +51,9 @@ pub(crate) fn test_app_with(dir: &Path, set: impl FnOnce(&mut Config)) -> Arc<Ap
         idle_after: IDLE_AFTER,
         run_token_budget: None,
         host_home: dir.join("host-home"),
+        // Phone access on the loopback: a test binary listening on the network waits on the macOS
+        // firewall's question, asked again for every build.
+        lan_host: Some(std::net::Ipv6Addr::LOCALHOST.into()),
     };
     set(&mut cfg);
     App::new(Db::open(&cfg.layout).unwrap().0, cfg)

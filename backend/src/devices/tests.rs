@@ -278,10 +278,10 @@ async fn the_network_listener_asks_everyone_for_a_cookie() {
     assert_eq!(status(phone(http().get(&inbox))).await, StatusCode::FORBIDDEN);
 }
 
-/// The switch starts a listener on every interface beside the loopback one, on the same port, and
-/// stops it again. (Linux refuses the wildcard beside a listening loopback socket; Janus runs on
-/// macOS, which gives each connection to the most specific address bound.)
-#[cfg(target_os = "macos")]
+/// The switch starts the network listener beside the loopback one, on the same port, and stops it
+/// again. Tests put it on `[::1]` (`Config::lan_host`): on every interface a new test binary would
+/// wait on the macOS firewall's question at each build; there it takes connections, which go
+/// through the network's rules like a phone's.
 #[tokio::test]
 async fn the_switch_opens_and_closes_the_network_listener() {
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
@@ -315,13 +315,14 @@ async fn the_switch_opens_and_closes_the_network_listener() {
     );
     // The app on this Mac still reaches the loopback listener as before.
     assert_eq!(status(http().get(format!("{base}/api/inbox"))).await, StatusCode::OK);
-    // The network side of the port is taken: by Janus. (Connecting to it from here would wait on
-    // the macOS firewall, which asks before a new binary accepts connections from the network.)
-    let wildcard = || std::net::TcpListener::bind(("0.0.0.0", addr.port()));
-    assert!(wildcard().is_err(), "Janus listens on every interface");
+    // The network listener answers on the same port, and asks for a device: a request that says
+    // it is this Mac's is not taken at its word there.
+    let network = format!("http://[::1]:{}", addr.port());
+    let asked = http().get(format!("{network}/api/inbox")).header("Host", addr.to_string());
+    assert_eq!(status(asked).await, StatusCode::UNAUTHORIZED);
     http().put(format!("{base}/api/lan-access")).json_body(&json!({ "enabled": false })).send().await.unwrap();
     let freed = tokio::time::timeout(std::time::Duration::from_secs(5), async {
-        while wildcard().is_err() {
+        while std::net::TcpStream::connect(("::1", addr.port())).is_ok() {
             tokio::time::sleep(std::time::Duration::from_millis(50)).await;
         }
     })
@@ -420,4 +421,13 @@ fn networks_are_told_apart() {
     for ip in ["8.8.8.8", "100.63.255.255", "100.128.0.1", "2001:4860::8888", "::ffff:8.8.8.8"] {
         assert_eq!(of(ip), None, "{ip}");
     }
+}
+
+/// Without an address set, phone access listens on every interface, dual-stack first.
+#[test]
+fn phone_access_listens_on_every_interface_by_default() {
+    use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
+    let every: [IpAddr; 2] = [Ipv6Addr::UNSPECIFIED.into(), Ipv4Addr::UNSPECIFIED.into()];
+    assert_eq!(crate::http::lan::addrs(None), every);
+    assert_eq!(crate::http::lan::addrs(Some(Ipv6Addr::LOCALHOST.into())), [IpAddr::from(Ipv6Addr::LOCALHOST)]);
 }

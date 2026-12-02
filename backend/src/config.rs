@@ -29,6 +29,18 @@ pub struct Settings {
     /// The person's own home folder, which agents' and MCP servers' HOME mirrors but for what is hidden
     /// (`host_env`): `JANUS_HOST_HOME`, default `$HOME`.
     pub host_home: PathBuf,
+    /// The one address phone access listens on instead of every interface: `JANUS_LAN_HOST`, for
+    /// tests (`::1`), so a build made a moment ago never waits on the macOS firewall's question.
+    /// A value that is not an address is an error, not every interface (`lan_host`).
+    pub lan_host: Result<Option<std::net::IpAddr>, String>,
+}
+
+/// `JANUS_LAN_HOST` read: unset or empty is every interface; anything else must be an address.
+pub fn lan_host(raw: Option<&str>) -> Result<Option<std::net::IpAddr>, String> {
+    match raw.map(str::trim).filter(|v| !v.is_empty()) {
+        None => Ok(None),
+        Some(v) => v.parse().map(Some).map_err(|_| format!("JANUS_LAN_HOST 不是 IP 地址：{v}")),
+    }
 }
 
 pub const DEFAULT_MAX_CONCURRENT_ATTEMPTS: usize = 3;
@@ -103,6 +115,8 @@ static SETTINGS: LazyLock<Settings> = LazyLock::new(|| {
             .filter(|v| !v.is_empty())
             .map(PathBuf::from)
             .unwrap_or_else(|| PathBuf::from(std::env::var("HOME").unwrap_or_default())),
+        // Read lossily: a value that is not text fails as an address instead of reading as unset.
+        lan_host: lan_host(std::env::var_os("JANUS_LAN_HOST").map(|v| v.to_string_lossy().into_owned()).as_deref()),
     }
 });
 
@@ -146,6 +160,16 @@ pub fn utc(ms: i64) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Phone access listens on every interface unless an address is given; a value that is not
+    /// one is an error, never every interface.
+    #[test]
+    fn the_lan_host_is_an_address_or_every_interface() {
+        assert_eq!(lan_host(None), Ok(None));
+        assert_eq!(lan_host(Some("  ")), Ok(None));
+        assert_eq!(lan_host(Some("::1")), Ok(Some(std::net::Ipv6Addr::LOCALHOST.into())));
+        assert!(lan_host(Some("localhost")).is_err());
+    }
 
     #[test]
     fn utc_formats_unix_time() {

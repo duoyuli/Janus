@@ -11,7 +11,7 @@
 
 use super::{Via, router};
 use crate::orchestrator::{App, Change};
-use std::net::SocketAddr;
+use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};
 use std::sync::Arc;
 
 /// Start or stop the listener to match the switch. A port someone else holds on the network side
@@ -21,7 +21,7 @@ pub fn apply(app: &Arc<App>) {
     {
         let mut lan = app.devices.lan.lock().unwrap();
         if want && lan.stop.is_none() {
-            match bind(app.port()) {
+            match bind(app.cfg.lan_host, app.port()) {
                 Ok(listener) => {
                     let (stop, mut stopped) = tokio::sync::watch::channel(false);
                     lan.stop = Some(stop);
@@ -49,11 +49,25 @@ pub fn apply(app: &Arc<App>) {
     let _ = app.changes.send(Change::Devices);
 }
 
-fn bind(port: u16) -> Result<tokio::net::TcpListener, String> {
+/// Where the listener goes: `host` when one is set (`Config::lan_host`, tests), else every
+/// interface, dual-stack first.
+pub fn addrs(host: Option<IpAddr>) -> Vec<IpAddr> {
+    match host {
+        Some(h) => vec![h],
+        None => vec![Ipv6Addr::UNSPECIFIED.into(), Ipv4Addr::UNSPECIFIED.into()],
+    }
+}
+
+fn bind(host: Option<IpAddr>, port: u16) -> Result<tokio::net::TcpListener, String> {
     let taken = |e: std::io::Error| format!("没能在局域网上监听端口 {port}：{e}");
-    let listener = std::net::TcpListener::bind(("::", port))
-        .or_else(|_| std::net::TcpListener::bind(("0.0.0.0", port)))
-        .map_err(taken)?;
+    let mut tried = Err(std::io::Error::other("no address"));
+    for ip in addrs(host) {
+        tried = std::net::TcpListener::bind((ip, port));
+        if tried.is_ok() {
+            break;
+        }
+    }
+    let listener = tried.map_err(taken)?;
     listener.set_nonblocking(true).map_err(taken)?;
     tokio::net::TcpListener::from_std(listener).map_err(taken)
 }

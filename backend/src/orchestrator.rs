@@ -1210,6 +1210,8 @@ pub struct Config {
     pub run_token_budget: Option<i64>,
     /// The person's own home folder, mirrored into every sandbox's HOME but what is hidden (`host_env`).
     pub host_home: PathBuf,
+    /// The one address phone access listens on; every interface without (`http::lan`).
+    pub lan_host: Option<std::net::IpAddr>,
 }
 
 /// Locks that each let one kind of change happen at a time, held by `App`. Each says what it

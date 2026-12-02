@@ -230,7 +230,9 @@ class Server:
         self.proc = None
 
     def start(self):
-        env = dict(os.environ, JANUS_HOME=self.home, JANUS_ADDR=self.addr, **self.env)
+        # Phone access listens on the loopback (`JANUS_LAN_HOST`): on every interface, each build
+        # of the server would wait on the macOS firewall's "accept incoming connections?" dialog.
+        env = dict(os.environ, JANUS_HOME=self.home, JANUS_ADDR=self.addr, JANUS_LAN_HOST="::1", **self.env)
         self.proc = subprocess.Popen([self.binary], env=env, stdout=open(self.log, "a"), stderr=subprocess.STDOUT)
         for _ in range(300):
             if self.proc.poll() is not None:
