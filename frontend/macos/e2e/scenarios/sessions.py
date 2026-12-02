@@ -113,4 +113,9 @@ def conversation_in_turns(ctx, c, run):
     c("activity" in kinds and next(r for r in conv(st)["rows"] if r["kind"] == "head")["open"] is True, f"详细档：每一轮都展开：{kinds}")
     c(conv(st)["ghost"] == hint, f"选中命令后灰字显示它的参数：{conv(st)['ghost']}")
     c(conv(st)["preview"] == {"text": "", "tools": 0}, "会话结束后没有残留的实时预览")
+    # The context meter gives the share and the window it is of (issue #11): as the server words it,
+    # from the agent's last snapshot (52,000 of 200,000).
+    usage = ctx.api("GET", f"/api/runs/{run.id}/view?session=task:T1")["sessions"]["task:T1"]["usage"]
+    c(usage["meter"] == "26% · 52K / 200K" and conv(st)["meter"] == usage["meter"],
+      f"输入框下的上下文用量写出比例、已用和上限，和服务端一致：{conv(st)['meter']}")
     ctx.app.do("draft task:T1 ")

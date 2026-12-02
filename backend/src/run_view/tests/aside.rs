@@ -52,13 +52,13 @@ fn session_state_comes_from_the_latest_events() {
     assert_eq!(aside::commands(&evs)[0].name, "compact");
     let u = aside::usage(&evs, Lang::Zh).unwrap();
     assert_eq!((u.percent, u.tokens), (Some(25), Some(1500)));
-    assert_eq!(u.labels, "本会话 上下文 25% · 上一轮 1,500 tokens");
-    assert_eq!(u.meter, "25%");
+    assert_eq!(u.labels, "本会话 上下文 25%（50K / 200K） · 上一轮 1,500 tokens");
+    assert_eq!(u.meter, "25% · 50K / 200K", "the share and the numbers behind it");
+    assert_eq!(u.help, "本会话 上下文 25%（50K / 200K） · 上一轮 1,500 tokens\n本会话的数字不计入任务累计用量");
     assert_eq!(
-        u.help,
-        "本会话 上下文 25% · 上一轮 1,500 tokens · 上下文已用 50K · 共 200K\n本会话的数字不计入任务累计用量"
+        aside::usage(&evs, Lang::En).unwrap().labels,
+        "Session context: 25% (50K / 200K) · Last turn: 1,500 tokens"
     );
-    assert_eq!(aside::usage(&evs, Lang::En).unwrap().labels, "Session context: 25% · Last turn: 1,500 tokens");
     assert!(aside::usage(&[], Lang::Zh).is_none());
 }
 
@@ -71,7 +71,12 @@ fn session_usage_is_labelled_apart_from_the_run_total() {
     add(&mut log, "session.usage", json!({ "used": 21000, "size": 200000 }));
     let c = aside::usage(&task_events(&log), Lang::Zh).unwrap();
     assert_eq!((c.tokens, c.percent), (None, Some(10)));
-    assert_eq!(c.labels, "本会话 上下文 10%");
+    assert_eq!(c.labels, "本会话 上下文 10%（21K / 200K）");
+    assert_eq!(c.meter, "10% · 21K / 200K");
+    let mut log = Log::default();
+    add(&mut log, "session.usage", json!({ "used": 21000 }));
+    let n = aside::usage(&task_events(&log), Lang::Zh).unwrap();
+    assert_eq!((n.percent, n.meter.as_str()), (None, "21K tokens"), "no size, no share and no window");
     let mut log = Log::default();
     add(&mut log, "session.usage", json!({ "totalTokens": 700 }));
     let t = aside::usage(&task_events(&log), Lang::Zh).unwrap();

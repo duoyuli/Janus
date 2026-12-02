@@ -140,9 +140,10 @@ pub struct Usage {
     /// Tokens of the last turn.
     pub tokens: Option<i64>,
     pub percent: Option<i64>,
-    /// What the meter in the composer's row shows: `26%`, or `15.4K tokens` without a size.
+    /// What the meter in the composer's row shows: `26% · 52K / 200K` (the share, then what is
+    /// used of how big the window is), or `15.4K tokens` without a size.
     pub meter: String,
-    /// `本会话 上下文 26% · 上一轮 1,500 tokens`.
+    /// `本会话 上下文 26%（52K / 200K） · 上一轮 1,500 tokens`.
     pub labels: String,
     /// The meter's help: the labels, the raw numbers, and that they are not the run's total.
     pub help: String,
@@ -171,19 +172,24 @@ pub(super) fn usage(evs: &[&Event], l: Lang) -> Option<Usage> {
         _ => None,
     };
     let num = crate::usage::num;
-    let context = used.map(|u| match percent {
-        Some(p) => tr!(l, "本会话 上下文 {p}%", "Session context: {p}%"),
-        None => tr!(l, "本会话 上下文 {}", "Session context: {}", num(u)),
+    let context = used.map(|u| match (percent, size) {
+        (Some(p), Some(s)) => {
+            tr!(l, "本会话 上下文 {p}%（{} / {}）", "Session context: {p}% ({} / {})", compact(u), compact(s))
+        }
+        _ => tr!(l, "本会话 上下文 {}", "Session context: {}", num(u)),
     });
     let turn = tokens.map(|t| tr!(l, "上一轮 {} tokens", "Last turn: {} tokens", num(t)));
     let labels = [context, turn].into_iter().flatten().collect::<Vec<_>>().join(" · ");
-    let meter = match percent {
-        Some(p) => format!("{p}%"),
-        None => format!("{} tokens", compact(tokens.or(used).unwrap_or(0))),
+    let meter = match (percent, used, size) {
+        (Some(p), Some(u), Some(s)) => format!("{p}% · {} / {}", compact(u), compact(s)),
+        _ => format!("{} tokens", compact(tokens.or(used).unwrap_or(0))),
     };
+    // The labels already give the window when there is a share; without one, its numbers follow.
     let mut help: Vec<String> = vec![labels.clone()];
-    help.extend(used.map(|u| tr!(l, "上下文已用 {}", "Context used: {}", compact(u))));
-    help.extend(size.map(|s| tr!(l, "共 {}", "Total: {}", compact(s))));
+    if percent.is_none() {
+        help.extend(used.map(|u| tr!(l, "上下文已用 {}", "Context used: {}", compact(u))));
+        help.extend(size.map(|s| tr!(l, "共 {}", "Total: {}", compact(s))));
+    }
     let help = help.join(" · ")
         + l.pick("\n本会话的数字不计入任务累计用量", "\nSession context is excluded from cumulative run usage");
     Some(Usage { used, size, tokens, percent, meter, labels, help })

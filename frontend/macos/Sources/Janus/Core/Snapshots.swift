@@ -486,6 +486,8 @@ enum Snapshots {
                                 return items.map { ["text": JSON($0.text), "via": JSON($0.via)] }
                             }),
                             "preview": ["text": JSON(live?.text ?? ""), "tools": JSON(live?.tools.count ?? 0)],
+                            // The context meter beside the session's controls, as drawn.
+                            "meter": info.usage.map { JSON($0.meter) } ?? .null,
                         ] as JSON)
                     })),
                     "status": JSON(s.run.status.rawValue), "paused": JSON(s.run.paused), "delivered": JSON(s.result != nil),
