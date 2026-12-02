@@ -1,0 +1,144 @@
+import Foundation
+
+/// The parts of the assistant's page, as its tabs name them.
+enum AssistantTab: String, CaseIterable, Identifiable {
+    case today, chat, sources, memory, log, settings
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .today: L.text("今天")
+        case .chat: L.text("对话")
+        case .sources: L.text("信息源")
+        case .memory: L.text("关于我")
+        case .log: L.text("操作日志")
+        case .settings: L.text("设置")
+        }
+    }
+}
+
+/// The personal assistant (`/api/assistant`): everything its page shows comes in one view the
+/// server writes in the app's language; the app reads it when the page first shows, and again
+/// when the global stream says the assistant changed. Every action is one request, after which
+/// the stream brings the new view.
+// @project-doc docs/interfaces/20261031-http_api.md#assistant
+extension AppStore {
+    func loadAssistant() async {
+        if let r = try? await api.get("/api/assistant?lang=\(L.serverLanguage)"), assistant != r { assistant = r }
+    }
+
+    /// One request of the assistant's; a refusal shows as a toast. The view is read again at once,
+    /// rather than wait for the stream.
+    @discardableResult
+    func assistantDo(_ method: String, _ path: String, _ body: JSON = [:], timeout: TimeInterval? = nil, failed: String) async -> JSON? {
+        do {
+            let r: JSON
+            switch method {
+            case "PUT": r = try await api.put("/api/assistant\(path)", body)
+            case "DELETE": try await api.delete("/api/assistant\(path)"); r = [:]
+            default: r = try await api.post("/api/assistant\(path)", body, timeout: timeout)
+            }
+            await loadAssistant()
+            return r
+        } catch {
+            show(L.text("\(failed)：\(error.localizedDescription)"))
+            await loadAssistant()
+            return nil
+        }
+    }
+
+    /// A wake lasts up to five minutes on the server; the request waits for it.
+    private static let wakeTimeout: TimeInterval = 330
+
+    func saveAssistantSettings(_ body: JSON) async -> Bool {
+        await assistantDo("PUT", "/settings", body, failed: L.text("保存失败")) != nil
+    }
+
+    func testAssistant() async {
+        if let r = await assistantDo("POST", "/test", timeout: Self.wakeTimeout, failed: L.text("模型没连上")) {
+            show(L.text("模型回了：\(r["reply"].str)"))
+        }
+    }
+
+    func assistantConsent(_ agree: Bool) async {
+        if !agree, !confirm(L.text("撤回同意？"), L.text("助理会停下，不再收集和唤醒；已经收进来的内容留着，要删去「设置」里删。"), ok: L.text("撤回")) { return }
+        await assistantDo("POST", "/consent", ["agree": JSON(agree)], failed: L.text("没存上"))
+    }
+
+    func collectAssistant() async {
+        if let r = await assistantDo("POST", "/collect", timeout: 120, failed: L.text("收集失败")) {
+            show(L.text("收进 \(r["new"].int ?? 0) 条新内容"))
+        }
+    }
+
+    func assistantBrief() async {
+        await assistantDo("POST", "/brief", timeout: Self.wakeTimeout, failed: L.text("简报没写成"))
+    }
+
+    func askAssistant(_ text: String) async -> Bool {
+        await assistantDo("POST", "/messages", ["text": JSON(text)], timeout: Self.wakeTimeout, failed: L.text("助理没回上")) != nil
+    }
+
+    func addAssistantSource(_ body: JSON) async {
+        await assistantDo("POST", "/sources", body, failed: L.text("没加上"))
+    }
+
+    func updateAssistantSource(_ id: String, _ body: JSON) async {
+        await assistantDo("PUT", "/sources/\(API.q(id))", body, failed: L.text("没改成"))
+    }
+
+    func removeAssistantSource(_ s: JSON) async {
+        guard confirm(L.text("移除「\(s["name"].str)」？"), L.text("从它收进来的内容一起删掉，原来的文件不受影响。"), ok: L.text("移除")) else { return }
+        await assistantDo("DELETE", "/sources/\(API.q(s["id"].str))", failed: L.text("没移除"))
+    }
+
+    /// The apps whose notifications Notification Center holds, most first; the reason when it
+    /// cannot be read (no Full Disk Access).
+    func notificationApps(_ source: String) async -> Result<[JSON], APIError> {
+        do {
+            return .success(try await api.get("/api/assistant/sources/\(API.q(source))/apps")["apps"].array)
+        } catch let e as APIError {
+            return .failure(e)
+        } catch {
+            return .failure(APIError(status: 0, message: error.localizedDescription))
+        }
+    }
+
+    /// Approve the changes of a proposal at `changes` (their `index`).
+    func approveProposal(_ id: String, changes: [Int]) async {
+        guard let r = await assistantDo("POST", "/proposals/\(API.q(id))/approve", ["changes": JSON.array(changes.map { JSON($0) })], failed: L.text("没整理成")) else { return }
+        if let e = r["error"].string { show(L.text("做了 \(r["done"].int ?? 0) 项，后面的停下了：\(e)")) } else { show(L.text("整理好了：\(r["done"].int ?? 0) 项，可以在操作日志里撤销")) }
+    }
+
+    func dismissProposal(_ id: String) async {
+        await assistantDo("POST", "/proposals/\(API.q(id))/dismiss", failed: L.text("没存上"))
+    }
+
+    func undoAssistant(_ id: String) async {
+        guard let r = await assistantDo("POST", "/log/\(API.q(id))/undo", failed: L.text("没撤销成")) else { return }
+        let left = r["left"].array.map(\.str)
+        show(left.isEmpty ? L.text("已撤销") : L.text("撤销了，这些没能移回：\(left.joined(separator: L.text("、")))"))
+    }
+
+    func editAssistantMemory(_ id: String, text: String) async -> Bool {
+        await assistantDo("PUT", "/memory/\(API.q(id))", ["text": JSON(text)], failed: L.text("没存上")) != nil
+    }
+
+    func dropAssistantMemory(_ id: String) async {
+        await assistantDo("DELETE", "/memory/\(API.q(id))", failed: L.text("没删掉"))
+    }
+
+    func tickAssistantTodo(_ id: String, done: Bool) async {
+        await assistantDo("PUT", "/todos/\(API.q(id))", ["done": JSON(done)], failed: L.text("没存上"))
+    }
+
+    func dropAssistantTodo(_ id: String) async {
+        await assistantDo("DELETE", "/todos/\(API.q(id))", failed: L.text("没删掉"))
+    }
+
+    func forgetAssistant() async {
+        guard confirm(L.text("删除助理的全部数据？"), L.text("模型设置、密钥、信息源、收进来的内容、关于你的记忆、待办、对话和日志都删掉，删了就找不回来。原来的文件不受影响。"), ok: L.text("全部删除")) else { return }
+        await assistantDo("DELETE", "", failed: L.text("没删掉"))
+        assistantTab = .today
+    }
+}

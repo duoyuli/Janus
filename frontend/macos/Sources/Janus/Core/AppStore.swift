@@ -7,6 +7,7 @@ import SwiftUI
 enum Screen: Hashable {
     case inbox                 // what every run waits on the person for
     case chats                 // talk with one digital employee: start a chat, the recent ones
+    case assistant             // the personal assistant, apart from teams and chats
     case home(String)          // workspace id
     case run(String)           // run id
     case newWorkspace
@@ -57,6 +58,11 @@ final class AppStore {
     /// What each consolidation whose page has shown changed, note by note (`loadDreamChanges`),
     /// read again when the team memory changes.
     var dreamChanges: [String: JSON] = [:]
+    /// The personal assistant's page as the server writes it (`GET /api/assistant`), once it has
+    /// shown; read again when the global stream says the assistant changed.
+    var assistant: JSON?
+    /// The part of the assistant's page shown.
+    var assistantTab: AssistantTab = .today
     /// Every workspace goal runs were made in, as their snapshots name it (`GET /api/runs/workspaces`).
     var runWorkspaces: [JSON] = []
     /// Workspaces deleted since, whose runs stay (`deleted` as the server marks them): listed after
@@ -317,6 +323,7 @@ final class AppStore {
                         // Another client put an inbox entry off, brought it back or ignored it.
                         case .named("inbox", _): await self.inbox.refresh(self)
                         case .named("devices", _): if self.lanAccess != nil { _ = await self.loadDevices() }
+                        case .named("assistant", _): if self.assistant != nil { await self.loadAssistant() }
                         case .named("event", let n): self.note(lists: Self.listChanges(EventKind(wire: n["type"].str), run: n["run"].str, store: self))
                         default: break
                         }
@@ -362,6 +369,7 @@ final class AppStore {
         await loadLoops()
         await loadRuns()
         await inbox.refresh(self)
+        if assistant != nil { await loadAssistant() }
     }
 
     private func note(lists: Bool) {

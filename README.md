@@ -112,6 +112,7 @@ Runs never depend on each other, and there is no time or token budget. Tokens, c
 - **Native permissions.** Each agent keeps its own permission modes. Janus adds no second switchboard. An employee with no mode set starts in Codex's Full access or Claude Code's Bypass permissions, so goals run without stopping for approvals; Pi has no permission modes and never stops for one.
 - **A team that learns the project.** A workspace has shared context that every run starts from, and a team memory: notes agents keep in one run for the runs after them, each marked with who wrote it and where.
 - **One library for skills and MCP servers.** Skills and MCP servers are kept once and reach every employee through a single skill and a single MCP server per session. No agent configuration file is written.
+- **A personal assistant (preview).** Apart from the teams, an assistant reads what you point it at on your Mac (folders, what you said in Claude Code and Codex sessions, system notifications) with a model you configure, writes a daily brief, notes todos and keeps what it learns about you. It changes a folder only after you approve each change, and every change can be undone.
 
 ## Built the same way
 

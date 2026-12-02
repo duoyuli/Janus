@@ -5,7 +5,7 @@ import SwiftUI
 /// `<dir>/cmd` and saves pictures of its own window, so screens can be checked without screen
 /// recording rights (docs/operations/20261031-testing.md#macos_app).
 ///
-///     open inbox | open run:<id> | open home:<ws> | open settings:<tab> (library:skill|library:mcp for the library's tabs; permissions|updates|host-env for a section of 通用) | page board|audit|team|task:<id>|agent:<id>
+///     open inbox | open assistant | open run:<id> | open home:<ws> | open settings:<tab> (library:skill|library:mcp for the library's tabs; permissions|updates|host-env for a section of 通用) | page board|audit|team|task:<id>|agent:<id>
 ///     workspace <id> | brief <id> (its settings, or its shared material) | loop-new <id> | host-hide <path> on|off | host-defaults | host-try <command>
 ///     role <id> | agent-edit <id>|new | mcp-edit new|<name>|catalog:<pick> [json] | close-sheet | doc <path> | size <w>x<h> | shot <name>
 ///     fold usage|review|tasks|all|<task>|row:<id> [open|closed]
@@ -78,6 +78,7 @@ enum Snapshots {
             case "run": store.open(.run(kv.last ?? ""))
             case "inbox": store.open(.inbox)
             case "chats": store.open(.chats)
+            case "assistant": store.open(.assistant)
             case "home": store.open(.home(kv.last ?? ""))
             case "settings":
                 // Permissions and updates are sections of the general pane, not tabs.
@@ -255,6 +256,15 @@ enum Snapshots {
         case "wake-all": for e in store.inbox.later { await store.inbox.wake(e.key, store: store) }
         case "ignore": await store.inbox.ignore(arg, store: store)
         case "close-window": NSApp.windows.first { $0.isVisible && $0.canBecomeMain }?.close()
+        // The assistant's page as the person uses it: a tab (`assistant-tab today|chat|sources|memory|log|settings`),
+        // approving some changes of a proposal (`assistant-approve <id> 0,2`), undoing a log entry
+        // (`assistant-undo <id>`), ticking a todo (`assistant-todo <id>`).
+        case "assistant-tab": store.assistantTab = AssistantTab(rawValue: arg) ?? .today
+        case "assistant-approve":
+            let p = arg.split(separator: " ").map(String.init)
+            await store.approveProposal(p.first ?? "", changes: (p.count > 1 ? p[1] : "").split(separator: ",").compactMap { Int($0) })
+        case "assistant-undo": await store.undoAssistant(arg)
+        case "assistant-todo": await store.tickAssistantTodo(arg, done: true)
         case "back": store.back()
         case "forward": store.goForward()
         // Look at both appearances without changing the system's.
@@ -299,6 +309,8 @@ enum Snapshots {
                      "wakes": $0["status"]["wakes"], "label": JSON(LoopText.phase($0).0),
                      "schedule": JSON(LoopText.schedule($0)), "asked": LoopText.asked($0).map(JSON.init) ?? .null]
                 }),
+                // The assistant's page as the app last read it, and the tab shown.
+                "assistant": store.assistant ?? .null, "assistantTab": JSON(store.assistantTab.rawValue),
                 "sendKey": JSON(SendKeySetting.shared.value.rawValue),
                 // Settings › 通用 › 更新: whether updates install themselves.
                 "autoUpdate": JSON(Updater.shared.automatic),
