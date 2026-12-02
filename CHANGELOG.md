@@ -4,6 +4,18 @@ Janus 的版本按日期命名，新版本写在最上面，每节列出这一�
 
 Janus versions are named by date, newest first. Each section lists the changes of that version: what people can see, and bug fixes, performance and stability improvements (internal ones included), in Chinese and then in English. Write the section for a version in `CHANGELOG.md` before releasing it: the `Release` workflow uses that section as the GitHub Release notes and fails when there is no `## <version>` section. A release candidate (RC) gets a section too, titled with its version (`## 2026.11.27-rc.1`); when its changes ship in a stable version, merge those RC sections into the stable one. See [CI and releases](docs/operations/20261101-ci_release.md#release) for the format and the release steps.
 
+## 2026.12.02.3
+
+- 对话的控件不再时有时无：在侧栏点开一个对话，它的会话关着时就自动重新打开，不用先发消息；输入框下的模型、推理强度、Fast mode、模式一直显示，会话还在打开时按上次的值变灰显示，打开后就能切换。
+- 对话不再闲置 10 分钟就关掉。改为同时最多开着 8 个对话（`JANUS_MAX_OPEN_CHATS` 或 `config.toml` 的 `max_open_chats` 可调），再打开一个时关掉最久没用过的那个；正在处理、或有审批和提问等你的对话不关。被关掉的对话再点开就重新打开。
+- 侧栏的对话行尾去掉了表示「会话开着」的绿点，只在有事等你处理时显示数量。
+- 内部：新增 Run 操作 `open`（只对对话有效）；会话视图多一个 `controlsState`（`ready`、`opening`、`hidden`）；`session.parked` 的 `data.reason` 多一种 `chats`。
+
+- A chat's controls no longer come and go: opening a chat in the sidebar opens its session again when it was closed, without sending anything first. Model, effort, Fast mode and mode always show under the composer, greyed with their last values while the session opens, and switchable once it is open.
+- Chats no longer close after ten idle minutes. Instead, at most eight chats stay open at once (`JANUS_MAX_OPEN_CHATS` or `max_open_chats` in `config.toml`), and opening one more closes the one used longest ago; a chat at work or waiting on your approval or answer is never closed. A closed chat opens again when you open it.
+- The sidebar no longer marks chats whose session is open with a green dot; a chat's row shows only a count when something waits on you.
+- Internal: a new run action `open` (chats only); the session view gains `controlsState` (`ready`, `opening`, `hidden`); `session.parked` gains the reason `chats`.
+
 ## 2026.12.02.2
 
 - 会话输入框下的上下文用量写出具体数字：以前只有一个比例（例如「4%」），现在是「4% · 8K / 200K」，即已用多少、上下文窗口多大；悬停提示和读屏标签写同样的数字。Agent 不报窗口大小时仍显示 token 数。
