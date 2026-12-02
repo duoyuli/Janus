@@ -47,7 +47,7 @@ pub(super) async fn schedule(State(app): State<Arc<App>>, Query(q): Query<Schedu
         tr!(lang, "接下来：{times}", "Next: {times}")
     });
     reply(json!({
-        "cron": s.cron, "tz": crate::zone::name(&zone), "next": next, "upcoming": upcoming, "shape": shape, "words": words,
+        "cron": s.cron, "tz": crate::prefs::zone_name(&zone), "next": next, "upcoming": upcoming, "shape": shape, "words": words,
     }))
 }
 

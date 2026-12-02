@@ -1,12 +1,9 @@
-//! The language Janus speaks to agents in: the language the person uses the app in. The app tells
-//! the service (`PUT /api/language`), which keeps it as a setting; each run takes it when it is
-//! created and keeps it, so a run's sessions never change language halfway.
+//! The language Janus speaks to agents in, and `tr!` that picks a text's version in it. Which
+//! language that is, is the person's choice kept in `prefs`; each run takes it when it is created
+//! and keeps it, so a run's sessions never change language halfway.
 // @project-doc docs/domains/20261031-goal_mode.md#prompt_language
 
-use crate::db::ConfigKind;
-use crate::orchestrator::App;
-use anyhow::Result;
-use serde_json::{Value, json};
+use serde_json::Value;
 
 crate::wire::wire_enum! {
     /// A language Janus writes what it tells agents in.
@@ -51,44 +48,10 @@ macro_rules! tr {
 }
 pub(crate) use tr;
 
-/// The language the app is used in: the one row of `ConfigKind::Language`.
-#[derive(serde::Serialize, serde::Deserialize)]
-struct AppLanguage {
-    language: Lang,
-}
-
-impl crate::db::Setting for AppLanguage {
-    const KIND: ConfigKind = ConfigKind::Language;
-    fn id(&self) -> &str {
-        "app"
-    }
-}
-
-impl App {
-    /// The language the person last used the app in; Chinese until the app says.
-    pub fn language(&self) -> Lang {
-        self.db.get::<AppLanguage>("app").ok().flatten().map(|s| s.language).unwrap_or_default()
-    }
-
-    /// The language run `run_id` was created in, from its record.
-    pub fn run_lang(&self, run_id: &str) -> Lang {
-        self.db.run(run_id).ok().flatten().map(|r| Lang::of_config(&r.config)).unwrap_or_default()
-    }
-
-    /// Keep the app's language for the runs created from now on.
-    pub fn save_language(&self, body: &Value) -> Result<Value> {
-        let lang = body["language"]
-            .as_str()
-            .and_then(Lang::parse)
-            .ok_or_else(|| anyhow::anyhow!("language 只能是 zh 或 en"))?;
-        self.db.put(&AppLanguage { language: lang }, crate::util::now_ms())?;
-        Ok(json!({ "language": lang }))
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
+    use serde_json::json;
 
     #[test]
     fn tr_picks_the_version_and_captures_names() {

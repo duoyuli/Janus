@@ -24,6 +24,7 @@ mod layout;
 mod library;
 mod migrations;
 mod orchestrator;
+mod prefs;
 mod prices;
 mod run_ops;
 mod run_view;
@@ -38,7 +39,6 @@ mod usage;
 mod util;
 mod wire;
 mod worktrees;
-mod zone;
 
 use anyhow::Result;
 use orchestrator::{App, Config};
