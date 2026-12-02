@@ -216,6 +216,8 @@ Agent 声明了 `_meta.steering.supported` 时，会话正在进行的一轮可�
 3. Agent 拒绝（例如这一轮正在结束）或没有声明插话时，用户的消息排队到这一轮结束；负责人的回复打断这一轮后立即发送。
 4. 用户的消息是斜杠命令（`/` 加一个以字母开头、不含 `/` 的名字，例如 `/compact`、`/review main`；`/Users/...` 这样的路径不算，`is_command`）时不插话，直接排队到这一轮结束，作为单独的一轮发出：插进正在进行的一轮，Agent 只会把它当成一段文字读到，不会执行命令。
 
+会话还在打开时（Agent 已经启动，第一轮还没开始）用户发的消息，等第一轮开始就插进去。这一轮的 `session/prompt` 在开始跟随这一轮时就发出（`AcpConn::send_request` 调用时即发出请求，不等第一次等待回复），所以插话总在提示之后到达 Agent，有这一轮可以加入，不会被当作空闲会话的插话拒绝、排到这一轮结束。
+
 负责人跟随进行中的目标（`session/prompt` 已经返回、目标仍是 `active`）时没有可以等待的一轮：插不进去的消息立即作为新的一轮发送，不等目标结束。
 
 用户给负责人新的目标（`goal` 操作，`Steer::Goal`）时不插话也不排队：Janus 发 `session/cancel` 打断这一轮（`message.routed` 的 `delivery: "interrupt"`），这一轮返回后 `/goal <新目标>` 单独作为下一轮发出，排在已经排队的消息前面；负责人跟随进行中的目标时同样先 `session/cancel`，再立即发出。Claude Code 和 Codex 都按自己的 `/goal` 换掉目标，目标状态照常从 `session_info_update` 读（`goal.status`）。

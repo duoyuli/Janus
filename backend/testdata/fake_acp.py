@@ -34,7 +34,8 @@ With a `lead-exit` file the lead's process exits once on its "/goal" prompt (the
 with a `lead-dies` file it exits on every "/goal" and every Janus resume prompt.
 With a `mute` file in FAKE_DIR it never answers `initialize`, like an agent that hangs at startup.
 With a `steer` file in FAKE_DIR it declares `_session/steering`: a steer that arrives during
-a prompt is logged ("steer <text>") and answered "injected".
+a prompt is logged ("steer <text>") and answered "injected". While an `open-hold` file exists, a
+session that is not a lead's waits in session/new (a session still opening).
 A prompt that is not a task's and names "[write <file>]" appends to that file in the session's directory, reports the
 edit as a tool call and ends the turn (a lead asked for more work after delivery); with "[commit]" in it too, the agent commits everything there first.
 A chat with one digital employee (a session in a `/chats/` directory) logs "chat session <cwd>" and answers every
@@ -862,11 +863,18 @@ def log_layer(method, sid, params):
     log(f"layer {method} {sid} {json.dumps(system_layer(params))}")
 
 
+def lead_session(params):
+    """Whether the session opening is a lead's: its brief is in the system layer, Claude Code's
+    `_meta.systemPrompt.append`."""
+    system = ((params.get("_meta") or {}).get("systemPrompt") or {}).get("append", "")
+    return "你是 Janus 团队的负责人" in system or "You are the lead of the Janus team" in system
+
+
 def log_brief(params):
     """A lead's brief arrives in the system layer: Claude Code's `_meta.systemPrompt.append`. A chat's
     session is logged with its working directory ("chat session <cwd>")."""
     system = ((params.get("_meta") or {}).get("systemPrompt") or {}).get("append", "")
-    if "你是 Janus 团队的负责人" in system or "You are the lead of the Janus team" in system:
+    if lead_session(params):
         log("brief ok" + (" resumed" if "从中断处继续：" in system or "Resuming after an interruption:" in system else ""))
     if "/chats/" in params.get("cwd", ""):
         # A chat: Janus adds no instructions of its own; the role's, if any, follow.
@@ -893,6 +901,11 @@ for line in STDIN:
                 res["_meta"] = {"steering": {"supported": True}}
         elif method == "session/new":
             msg["params"] = as_pi(msg["params"])
+            if not lead_session(msg["params"]):
+                # A collaborator's session still opening, while a test acts on it.
+                import time
+                while os.path.exists(os.path.join(DIR, "open-hold")):
+                    time.sleep(0.05)
             chat = log_brief(msg["params"])
             log("mcp " + json.dumps(msg["params"].get("mcpServers", []), sort_keys=True))
             res = {"sessionId": "s-" + str(os.getpid()), "configOptions": config_options()}

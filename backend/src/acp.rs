@@ -246,15 +246,30 @@ impl AcpConn {
         params: Value,
         timeout: Option<std::time::Duration>,
     ) -> Result<Value> {
-        let sent = self.cx.send_request(UntypedMessage::new(method, params)?);
-        let waited = match timeout {
-            Some(limit) => tokio::time::timeout(limit, sent.block_task()).await.map_err(|_| limit),
-            None => Ok(sent.block_task().await),
-        };
-        match waited {
-            Err(limit) => Err(anyhow!("{method}: ACP 请求超时（{} 秒）", limit.as_secs())),
-            Ok(Ok(result)) => Ok(result),
-            Ok(Err(err)) => Err(request_error(method, err)),
+        self.send_request(method, params, timeout).await
+    }
+
+    /// `request_timeout`, but the request goes out now, not when the answer is first awaited:
+    /// whatever is sent after this call reaches the agent after it.
+    pub fn send_request(
+        &self,
+        method: &str,
+        params: Value,
+        timeout: Option<std::time::Duration>,
+    ) -> impl Future<Output = Result<Value>> + Send + 'static {
+        let method = method.to_string();
+        let sent = UntypedMessage::new(&method, params).map(|m| self.cx.send_request(m));
+        async move {
+            let sent = sent?;
+            let waited = match timeout {
+                Some(limit) => tokio::time::timeout(limit, sent.block_task()).await.map_err(|_| limit),
+                None => Ok(sent.block_task().await),
+            };
+            match waited {
+                Err(limit) => Err(anyhow!("{method}: ACP 请求超时（{} 秒）", limit.as_secs())),
+                Ok(Ok(result)) => Ok(result),
+                Ok(Err(err)) => Err(request_error(&method, err)),
+            }
         }
     }
 

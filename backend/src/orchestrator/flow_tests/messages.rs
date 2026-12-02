@@ -362,20 +362,9 @@ async fn a_slash_command_waits_for_the_turn() {
     std::fs::write(h.dir.join("fake/steer"), "").unwrap();
     let run = start(&h, json!([task("T1", "m1", json!({}))])).await;
     wait_until(&h.app, &run, "T1 started", |e| task_event(e, "attempt.started", "T1")).await;
-    let r = h.app.run(&run).unwrap();
-    for _ in 0..100 {
-        if r.st.lock().unwrap().steerable.contains(&SessionKey::task("T1")) {
-            break;
-        }
-        tokio::time::sleep(Duration::from_millis(100)).await;
-    }
+    wait_steerable(&h, &run, "T1").await;
     act(&h, &run, json!({ "type": "message", "task": "T1", "text": "先看 README" }));
     act(&h, &run, json!({ "type": "message", "task": "T1", "text": "/compact" }));
-    let routed = |e: &[Event], delivery: &str| {
-        e.iter()
-            .filter(|e| e.kind.as_str() == "message.routed" && e.data.as_ref().unwrap()["delivery"] == delivery)
-            .count()
-    };
     wait_until(&h.app, &run, "both routed", |e| routed(e, "steer") + routed(e, "queued") == 2).await;
     let evs = events(&h.app, &run);
     assert_eq!((routed(&evs, "steer"), routed(&evs, "queued")), (1, 1), "text steers, the command waits");
@@ -387,4 +376,47 @@ async fn a_slash_command_waits_for_the_turn() {
     })
     .await;
     let _ = std::fs::remove_dir_all(&h.dir);
+}
+
+/// A message the person sends while the agent's session is still opening joins the first turn:
+/// the prompt reaches the agent before the steer, which then has a turn to join, not an idle
+/// session that turns it down.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_message_sent_while_the_session_opens_joins_the_first_turn() {
+    let h = harness("steer-opening", &[("lead", false), ("m1", true)], json!({ "T1": ["hold:go", "ok"] }));
+    std::fs::write(h.dir.join("fake/steer"), "").unwrap();
+    let hold = h.dir.join("fake/open-hold");
+    std::fs::write(&hold, "").unwrap();
+    let run = start(&h, json!([task("T1", "m1", json!({}))])).await;
+    // The agent is up and its session not open yet: the message waits for the turn to start.
+    wait_steerable(&h, &run, "T1").await;
+    act(&h, &run, json!({ "type": "message", "task": "T1", "text": "先看 README" }));
+    assert!(!task_event(&events(&h.app, &run), "attempt.started", "T1"), "still opening");
+    std::fs::remove_file(&hold).unwrap();
+    wait_until(&h.app, &run, "routed", |e| routed(e, "steer") + routed(e, "queued") == 1).await;
+    assert_eq!(routed(&events(&h.app, &run), "steer"), 1, "it joined the turn");
+    let calls = std::fs::read_to_string(h.dir.join("fake/calls.log")).unwrap();
+    assert!(calls.contains("steer 先看 README"), "{calls}");
+    std::fs::write(h.dir.join("fake/go"), "").unwrap();
+    wait_until(&h.app, &run, "T1 done", |e| task_event(e, "task.succeeded", "T1")).await;
+    let _ = std::fs::remove_dir_all(&h.dir);
+}
+
+/// Wait until `task`'s agent is up and takes steering (its session may still be opening).
+async fn wait_steerable(h: &Harness, run: &str, task: &str) {
+    let r = h.app.run(run).unwrap();
+    for _ in 0..600 {
+        if r.st.lock().unwrap().steerable.contains(&SessionKey::task(task)) {
+            return;
+        }
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+    panic!("{task} never took steering");
+}
+
+/// How many messages went in as `delivery` (`message.routed`).
+fn routed(evs: &[Event], delivery: &str) -> usize {
+    evs.iter()
+        .filter(|e| e.kind.as_str() == "message.routed" && e.data.as_ref().unwrap()["delivery"] == delivery)
+        .count()
 }

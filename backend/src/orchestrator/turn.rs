@@ -20,10 +20,12 @@ impl App {
         let (conn, sid) = (*conn, *sid);
         // A turn takes as long as the work does: no ACP request timeout. A session that stops
         // showing signs of work is reported by the watchdog, and the lead or the person decides.
+        // The prompt goes out here, before the loop first waits on it: a message the person sent
+        // while the session opened is steered right away, and must reach the agent after the
+        // prompt it joins, not as a steer into an idle session that the agent turns down.
         let send = |text: &str| {
             let params = json!({ "sessionId": sid, "prompt": self.prompt_blocks(run, conn, text) });
-            let conn = conn.clone();
-            Box::pin(async move { conn.request_timeout("session/prompt", params, None).await })
+            Box::pin(conn.send_request("session/prompt", params, None))
         };
         let mut prompt = send(text);
         let mut out = String::new();
