@@ -4,6 +4,12 @@ Janus 的版本按日期命名，新版本写在最上面，每节列出这一�
 
 Janus versions are named by date, newest first. Each section lists the changes of that version: what people can see, and bug fixes, performance and stability improvements (internal ones included), in Chinese and then in English. Write the section for a version in `CHANGELOG.md` before releasing it: the `Release` workflow uses that section as the GitHub Release notes and fails when there is no `## <version>` section. A release candidate (RC) gets a section too, titled with its version (`## 2026.11.27-rc.1`); when its changes ship in a stable version, merge those RC sections into the stable one. See [CI and releases](docs/operations/20261101-ci_release.md#release) for the format and the release steps.
 
+## 2026.12.02.2
+
+- 会话输入框下的上下文用量写出具体数字：以前只有一个比例（例如「4%」），现在是「4% · 8K / 200K」，即已用多少、上下文窗口多大；悬停提示和读屏标签写同样的数字。Agent 不报窗口大小时仍显示 token 数。
+
+- The context meter under a session's composer now gives the numbers: it used to show only a share (such as "4%"), and now reads "4% · 8K / 200K", what is used of how big the context window is; its help and VoiceOver label say the same. When the agent doesn't report the window's size it still shows tokens.
+
 ## 2026.12.02
 
 - 招聘顾问提议的数字员工现在是对话里的一张卡片，就在它提出的那一轮，不再是会话上方的横幅。卡片列出每一位的名字、职责和负责人标记，下面是「不用了」和「查看并创建…」；这一轮收起时卡片仍然留着。
