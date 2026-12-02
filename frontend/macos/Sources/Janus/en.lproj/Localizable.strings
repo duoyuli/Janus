@@ -242,7 +242,6 @@
 "只读 · 这个任务已停止" = "Read-only · This run was stopped";
 "可以继续对话" = "Conversation can continue";
 "可以担任负责人" = "Can Be Lead";
-"可用" = "Ready";
 "可能卡住了" = "May Be Stuck";
 "同步价格" = "Sync Prices";
 "同步价格失败：%@" = "Could not sync prices: %@";
@@ -505,8 +504,6 @@
 "未核实" = "Unverified";
 "未核对" = "Not checked";
 "未检测到授权" = "No Authorization Detected";
-"未检查" = "Not checked";
-"未登录" = "Signed Out";
 "未知" = "Unknown";
 "未绑定 Agent" = "No Agent Assigned";
 "未说明" = "Unspecified";
@@ -642,7 +639,6 @@
 "等你审批" = "Waiting for approval";
 "等上游" = "Waiting on upstream";
 "等队友" = "Waiting on a teammate";
-"等待登录" = "Waiting for sign-in";
 "等你输入" = "Waiting for you";
 "等待返回" = "Waiting for result";
 "等待返回…" = "Waiting for result…";

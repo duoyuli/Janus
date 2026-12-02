@@ -488,12 +488,12 @@ mod tests {
         set_check(&mut c, ConnCheck::Testing { started: 5 });
         assert_eq!(check_state(&c), ConnCheck::Testing { started: 5 });
         set_check(&mut c, ConnCheck::Error { error: "凭据：401".into(), log: "tail".into() });
-        assert_eq!(connection_phase(&c), "error");
+        assert_eq!(connection_phase(&c), ConnPhase::Error);
         set_check(&mut c, ConnCheck::Ok);
         assert!(c["error"].is_null() && c["errorLog"].is_null(), "no old reason after a pass: {c}");
         assert_eq!(c["testStartedAt"], 5, "the latest check's start stays, telling late writes apart");
         set_login(&mut c, LoginState::Running);
-        assert_eq!((login_state(&c), connection_phase(&c)), (LoginState::Running, "logging_in"));
+        assert_eq!((login_state(&c), connection_phase(&c)), (LoginState::Running, ConnPhase::LoggingIn));
         set_login(&mut c, LoginState::Timeout);
         assert_eq!(login_state(&c), LoginState::Timeout);
     }

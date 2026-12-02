@@ -207,6 +207,7 @@ fn login_log(log: &str) -> (String, Vec<String>) {
 /// Add what the setup screens show of an agent (`c`, as `App::connections` gives it).
 pub fn dress_connection(c: &mut Value, kinds: &Value, lang: Lang) {
     let kind = kinds.as_array().and_then(|k| k.iter().find(|k| k["id"] == c["kind"]));
+    c["pill"] = json!(crate::agents::connection_phase(c).pill(lang));
     c["summary"] = json!(connection_summary(c, kind, lang));
     c["checks"] = json!(check_steps(c, lang));
     c["envText"] = json!(env_text(&c["env"]));

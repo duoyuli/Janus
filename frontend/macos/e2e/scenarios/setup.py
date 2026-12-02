@@ -206,7 +206,9 @@ def setup_settings(ctx, c):
         return
     st = ctx.app.until(lambda s: {x["id"]: x["phase"] for x in s["connections"]}.get("setup-codex") == "ok"
                        and "setup" in [w["id"] for w in s["workspaces"]], "应用读到 Agent、数字员工和工作区", "reload", "open home:setup")
-    c(True, "应用：设置里的 Agent 状态与服务一致（检查通过）")
+    pill = {x["id"]: x["pill"] for x in st["connections"]}.get("setup-codex")
+    served = {x["id"]: x["pill"] for x in ctx.api("GET", "/api/setup")["connections"]}.get("setup-codex")
+    c(pill == served == {"text": "可用", "tone": "green"}, f"应用：设置里的 Agent 状态与服务一致（检查通过，{pill}）")
     c({"zhang-yiming", "qiu-bojun"} <= {r["id"] for r in st["roles"]}, "应用：读到默认数字员工")
     for tab in ("general", "agents", "library:skill", "library:mcp", "usage", "permissions", "updates"):
         shot = "settings-" + tab.replace(":", "-")

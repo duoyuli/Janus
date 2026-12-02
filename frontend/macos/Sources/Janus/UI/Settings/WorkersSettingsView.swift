@@ -169,17 +169,10 @@ struct ConnectionRow: View {
         }
     }
 
-    /// The backend's single `phase` combines the check status with the account login, so the
-    /// label cannot disagree with the buttons below it.
+    /// The server's pill for the agent's `phase` (its sign-in, then its check), so the label
+    /// cannot disagree with the buttons below it.
     private var status: (String, Tone) {
-        switch c["phase"].str {
-        case "logging_in": return (L.text("等待登录"), .amber)
-        case "logged_out": return (L.text("未登录"), .amber)
-        case "testing": return (L.text("检查中…"), .blue)
-        case "ok": return (L.text("可用"), .green)
-        case "error": return (L.text("失败"), .red)
-        default: return (L.text("未检查"), .gray)
-        }
+        (c["pill"]["text"].str, Tone(rawValue: c["pill"]["tone"].str) ?? .gray)
     }
 
     private func remove() {

@@ -14,6 +14,7 @@
 
 use crate::acp::{AcpConn, Incoming, RuntimeSpec};
 use crate::db::ConfigKind;
+use crate::lang::Lang;
 use crate::orchestrator::{App, Member};
 use crate::util::{expand_home, new_id, now_ms};
 use anyhow::{Context, Result, anyhow, bail};
@@ -99,12 +100,45 @@ pub(crate) enum ConnCheck {
 
 impl ConnCheck {
     fn status(&self) -> &'static str {
+        self.phase().as_str()
+    }
+
+    fn phase(&self) -> ConnPhase {
         match self {
-            ConnCheck::Untested => "untested",
-            ConnCheck::Testing { .. } => "testing",
-            ConnCheck::Ok => "ok",
-            ConnCheck::Error { .. } => "error",
+            ConnCheck::Untested => ConnPhase::Untested,
+            ConnCheck::Testing { .. } => ConnPhase::Testing,
+            ConnCheck::Ok => ConnPhase::Ok,
+            ConnCheck::Error { .. } => ConnPhase::Error,
         }
+    }
+}
+
+crate::wire::wire_enum! {
+    /// Where an agent stands for the person, in the order they clear it: signing in, then the
+    /// check of its configuration (`ConnCheck`). The agent's card shows it as one pill.
+    pub(crate) enum ConnPhase {
+        LoggingIn = "logging_in",
+        LoggedOut = "logged_out",
+        Untested = "untested",
+        Testing = "testing",
+        Ok = "ok",
+        Error = "error",
+    }
+}
+
+impl ConnPhase {
+    /// The agent card's status pill.
+    pub(crate) fn pill(self, l: Lang) -> crate::run_view::Pill {
+        use crate::run_view::Tone;
+        let (zh, en, tone) = match self {
+            ConnPhase::LoggingIn => ("等待登录", "Waiting for sign-in", Tone::Amber),
+            ConnPhase::LoggedOut => ("未登录", "Signed out", Tone::Amber),
+            ConnPhase::Untested => ("未检查", "Not checked", Tone::Gray),
+            ConnPhase::Testing => ("检查中…", "Checking…", Tone::Blue),
+            ConnPhase::Ok => ("可用", "Ready", Tone::Green),
+            ConnPhase::Error => ("失败", "Failed", Tone::Red),
+        };
+        crate::run_view::Pill { text: l.pick(zh, en).into(), tone }
     }
 }
 
@@ -170,13 +204,13 @@ pub(crate) fn set_login(c: &mut Value, to: LoginState) {
 
 /// One value for the UI to switch on, instead of combining `status` with `login` and `loggedIn`.
 /// The order is the order a person has to clear them: log in, then test the configuration.
-pub(crate) fn connection_phase(c: &Value) -> &'static str {
+pub(crate) fn connection_phase(c: &Value) -> ConnPhase {
     if login_state(c) == LoginState::Running {
-        "logging_in"
+        ConnPhase::LoggingIn
     } else if account_login(c) && c["loggedIn"].as_bool() != Some(true) {
-        "logged_out"
+        ConnPhase::LoggedOut
     } else {
-        check_state(c).status()
+        check_state(c).phase()
     }
 }
 

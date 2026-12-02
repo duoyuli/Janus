@@ -93,7 +93,7 @@ fn a_sign_in_log_loses_its_colors_and_gives_its_links() {
 #[test]
 fn a_dressed_agent_carries_its_lines_and_permission_icons() {
     let mut c = json!({
-        "id": "cx", "kind": "codex", "auth": "chatgpt", "env": { "K": "v" }, "loginLog": "\u{1b}[0mgo https://x.io",
+        "id": "cx", "kind": "codex", "base": "codex", "auth": "chatgpt", "env": { "K": "v" }, "loginLog": "\u{1b}[0mgo https://x.io",
         "options": { "controls": [{ "id": "mode", "permission": true, "name": "Mode", "options": [{ "value": "read-only", "name": "Read" }] }] },
     });
     dress_connection(&mut c, &crate::agents::kinds(), Zh);
@@ -105,6 +105,11 @@ fn a_dressed_agent_carries_its_lines_and_permission_icons() {
     let mut api = json!({ "id": "c2", "kind": "claude", "auth": "apikey" });
     dress_connection(&mut api, &crate::agents::kinds(), Zh);
     assert!(api["loginLabel"].is_null(), "no account sign-in");
+    assert_eq!(c["pill"], json!({ "text": "未登录", "tone": "amber" }), "signing in comes before the check");
+    assert_eq!(api["pill"], json!({ "text": "未检查", "tone": "gray" }));
+    let mut ok = json!({ "id": "c3", "kind": "claude", "auth": "apikey", "status": "ok" });
+    dress_connection(&mut ok, &crate::agents::kinds(), crate::lang::Lang::En);
+    assert_eq!(ok["pill"], json!({ "text": "Ready", "tone": "green" }));
 }
 
 #[test]

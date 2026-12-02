@@ -205,11 +205,14 @@ mod session_option_tests {
     #[test]
     fn a_connection_has_one_phase() {
         let codex = |status: &str, login: &str, logged_in: bool| json!({ "base": "codex", "auth": "chatgpt", "status": status, "login": { "state": login }, "loggedIn": logged_in });
-        assert_eq!(connection_phase(&codex("ok", "done", true)), "ok");
-        assert_eq!(connection_phase(&codex("ok", "running", false)), "logging_in");
-        assert_eq!(connection_phase(&codex("ok", "done", false)), "logged_out");
-        assert_eq!(connection_phase(&codex("error", "done", true)), "error");
-        assert_eq!(connection_phase(&json!({ "base": "openai", "auth": "key", "status": "untested" })), "untested");
+        assert_eq!(connection_phase(&codex("ok", "done", true)), ConnPhase::Ok);
+        assert_eq!(connection_phase(&codex("ok", "running", false)), ConnPhase::LoggingIn);
+        assert_eq!(connection_phase(&codex("ok", "done", false)), ConnPhase::LoggedOut);
+        assert_eq!(connection_phase(&codex("error", "done", true)), ConnPhase::Error);
+        assert_eq!(
+            connection_phase(&json!({ "base": "openai", "auth": "key", "status": "untested" })),
+            ConnPhase::Untested
+        );
     }
 
     #[test]
