@@ -61,7 +61,7 @@ mac:
 web:
     #!/usr/bin/env bash
     set -euo pipefail
-    command -v npm >/dev/null || { echo "找不到 npm：Web 版的构建需要 Node.js 22.18 以上"; exit 1; }
+    command -v npm >/dev/null || { echo "找不到 npm：Web 版的构建需要 Node.js 22.19 以上"; exit 1; }
     cd frontend/web && npm ci --ignore-scripts --no-audit --no-fund && npm run build
 
 # Web 版的开发服务器：改了代码就刷新，/api 转给 JANUS_ADDR（默认 127.0.0.1:7878）上的 Janus 服务

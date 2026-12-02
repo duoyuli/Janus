@@ -2,8 +2,9 @@
 //! keeps them: the merge checklist in `AGENTS.md` (file size, no silenced lints, no placeholder
 //! bindings) and the single entry points the modules document (`git.rs` runs every `git`,
 //! `util.rs` writes hex and reads randomness, `text.rs` writes numbers, event kinds are matched
-//! as `EventKind`, the foundation modules do not reach for `App`). Each rule reads the source as
-//! text; a rule that needs an exception names it here, with the reason.
+//! as `EventKind`, the foundation modules do not reach for `App`), and the facts written in more
+//! than one place that must agree (the Node.js floor). Each rule reads the source as text; a rule
+//! that needs an exception names it here, with the reason.
 // @project-doc docs/architecture/20261116-modules.md#enforced_rules
 
 use std::fs;
@@ -186,6 +187,45 @@ fn event_kinds_are_matched_as_eventkind() {
         }
     }
     assert!(strings.is_empty(), "match crate::events::EventKind, not its string:\n{}", strings.join("\n"));
+}
+
+/// One Node.js floor: the adapters, the assistant and the web build run on the same Node, so the
+/// check in `adapters::check_node`, `package.json`, the scripts and the current docs name one
+/// version. ADRs and reviews are records of their day and keep theirs.
+#[test]
+fn every_place_names_one_node_floor() {
+    let mut files: Vec<PathBuf> = ["README.md", "README.zh-CN.md", "justfile", "frontend/web/package.json"]
+        .iter()
+        .map(|f| root().join(f))
+        .collect();
+    files.extend(sources("backend/src", &["rs"]));
+    files.extend(sources("backend/e2e", &["py"]));
+    files.extend(sources("frontend/macos/scripts", &["sh"]));
+    files.extend(
+        sources("docs", &["md"])
+            .into_iter()
+            .filter(|p| !["docs/decisions/", "docs/review/", "docs/research/"].iter().any(|d| rel(p).starts_with(d))),
+    );
+    let mut floors = std::collections::BTreeMap::<String, Vec<String>>::new();
+    for path in files {
+        for (i, line) in fs::read_to_string(&path).unwrap().lines().enumerate() {
+            if !line.to_lowercase().contains("node") {
+                continue;
+            }
+            for (at, _) in line.match_indices("22.") {
+                let before = line[..at].chars().next_back();
+                if before.is_some_and(|c| c.is_ascii_digit() || c == '.') {
+                    continue;
+                }
+                let minor: String = line[at + 3..].chars().take_while(char::is_ascii_digit).collect();
+                if !minor.is_empty() {
+                    floors.entry(format!("22.{minor}")).or_default().push(format!("{}:{}", rel(&path), i + 1));
+                }
+            }
+        }
+    }
+    assert!(floors.contains_key("22.19"), "the floor adapters::check_node holds: {floors:?}");
+    assert_eq!(floors.len(), 1, "name the Node.js floor once, as adapters::check_node does: {floors:#?}");
 }
 
 /// The foundation: modules that know nothing of `App`, the database or the orchestrator, so each

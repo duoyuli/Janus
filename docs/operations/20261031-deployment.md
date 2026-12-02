@@ -179,7 +179,7 @@
 just install
 ```
 
-`just install` 先构建 Web 客户端（`just web`，需要 Node.js 22.18 以上和 npm），再执行 `cargo build --release --locked`，把二进制安装到 `~/.janus/bin/janus`。Web 客户端编译时嵌进二进制，服务在它监听的地址上直接提供，见 [Web 客户端](../architecture/20261126-web.md#serving)。安装时先写到临时文件再改名，不会把正在运行的服务替换成写了一半的文件。
+`just install` 先构建 Web 客户端（`just web`，需要 Node.js 22.19 以上和 npm），再执行 `cargo build --release --locked`，把二进制安装到 `~/.janus/bin/janus`。Web 客户端编译时嵌进二进制，服务在它监听的地址上直接提供，见 [Web 客户端](../architecture/20261126-web.md#serving)。安装时先写到临时文件再改名，不会把正在运行的服务替换成写了一半的文件。
 
 安装后的服务不需要仓库。开发时用 `just dev`（等于 `cargo run`）启动服务，用 `just mac` 从源码运行应用，用 `just web-dev` 运行 Web 客户端的开发服务器（改了代码页面自己刷新，接口转给 `just dev` 的服务）。
 

@@ -4,7 +4,7 @@
   "type": "module",
   "description": "Janus's web client: draws what the Janus service works out (docs/architecture/20261126-web.md).",
   "engines": {
-    "node": ">=22.18"
+    "node": ">=22.19"
   },
   "scripts": {
     "dev": "vite",
