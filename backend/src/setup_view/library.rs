@@ -63,19 +63,6 @@ fn usage(item: &Value, lang: Lang) -> String {
     }
 }
 
-/// A count with thousands separated, as English writes it: 1,700.
-fn grouped(n: i64) -> String {
-    let digits = n.abs().to_string();
-    let mut out = String::new();
-    for (i, c) in digits.chars().enumerate() {
-        if i > 0 && (digits.len() - i).is_multiple_of(3) {
-            out.push(',');
-        }
-        out.push(c);
-    }
-    if n < 0 { format!("-{out}") } else { out }
-}
-
 /// One hint on how findable a skill is, in words.
 fn hint(h: &Value, lang: Lang) -> String {
     match s(&h["kind"]) {
@@ -95,7 +82,7 @@ fn hint(h: &Value, lang: Lang) -> String {
             let n = |k: &str| h[k].as_i64().unwrap_or(0);
             let (chars, kept) = match lang {
                 Lang::Zh => (n("chars").to_string(), n("kept").to_string()),
-                Lang::En => (grouped(n("chars")), grouped(n("kept"))),
+                Lang::En => (crate::text::num(n("chars")), crate::text::num(n("kept"))),
             };
             tr!(
                 lang,

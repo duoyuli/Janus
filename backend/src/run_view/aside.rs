@@ -9,6 +9,7 @@ use super::{MsgView, RunState, list, text, truthy};
 use crate::db::Event;
 use crate::events::EventKind;
 use crate::lang::{Lang, tr};
+use crate::text::{compact, num};
 use serde::Serialize;
 use serde_json::Value;
 
@@ -171,7 +172,6 @@ pub(super) fn usage(evs: &[&Event], l: Lang) -> Option<Usage> {
         (Some(u), Some(s)) if s > 0 => Some((u * 100 / s).min(100)),
         _ => None,
     };
-    let num = crate::usage::num;
     let context = used.map(|u| match (percent, size) {
         (Some(p), Some(s)) => {
             tr!(l, "本会话 上下文 {p}%（{} / {}）", "Session context: {p}% ({} / {})", compact(u), compact(s))
@@ -193,29 +193,6 @@ pub(super) fn usage(evs: &[&Event], l: Lang) -> Option<Usage> {
     let help = help.join(" · ")
         + l.pick("\n本会话的数字不计入任务累计用量", "\nSession context is excluded from cumulative run usage");
     Some(Usage { used, size, tokens, percent, meter, labels, help })
-}
-
-/// `15.4K`, `21.4M`, `6.45B`: three significant digits.
-pub fn compact(n: i64) -> String {
-    for (unit_size, unit) in [(1e9, "B"), (1e6, "M"), (1e3, "K")] {
-        if (n.abs() as f64) < unit_size {
-            continue;
-        }
-        let v = n as f64 / unit_size;
-        let digits = if v.abs() >= 100.0 {
-            0
-        } else if v.abs() >= 10.0 {
-            1
-        } else {
-            2
-        };
-        let mut s = format!("{v:.digits$}");
-        if s.contains('.') {
-            s = s.trim_end_matches('0').trim_end_matches('.').to_string();
-        }
-        return s + unit;
-    }
-    crate::usage::num(n)
 }
 
 /// The Git facts a session works with, in one line: the repository, the branch accepting merges

@@ -4,7 +4,7 @@
 
 use super::super::lines::Line;
 
-use super::super::aside::{self, compact};
+use super::super::aside;
 use super::super::docs::{DocsFold, Moved, Source, mentions};
 use super::super::preview::Previews;
 use super::super::suggest::{self, Asking};
@@ -81,10 +81,6 @@ fn session_usage_is_labelled_apart_from_the_run_total() {
     add(&mut log, "session.usage", json!({ "totalTokens": 700 }));
     let t = aside::usage(&task_events(&log), Lang::Zh).unwrap();
     assert_eq!((t.labels.as_str(), t.meter.as_str()), ("上一轮 700 tokens", "700 tokens"));
-    assert_eq!(
-        (compact(15_400), compact(21_400_000), compact(6_450_000_000), compact(999)),
-        ("15.4K".into(), "21.4M".into(), "6.45B".into(), "999".into())
-    );
 }
 
 /// An attempt's header says which session it is in and why it runs again, and where it works.

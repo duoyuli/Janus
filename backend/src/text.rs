@@ -226,9 +226,69 @@ pub fn slug(raw: &str, max: usize) -> Option<String> {
     (!out.is_empty()).then_some(out)
 }
 
+/// `1,234,567`: a count with thousands separators, as both languages write it. Every number Janus
+/// writes in full comes from here.
+pub fn num(n: i64) -> String {
+    let digits = n.unsigned_abs().to_string();
+    let mut out = String::new();
+    for (i, c) in digits.chars().enumerate() {
+        if i > 0 && (digits.len() - i).is_multiple_of(3) {
+            out.push(',');
+        }
+        out.push(c);
+    }
+    if n < 0 { format!("-{out}") } else { out }
+}
+
+/// `15.4K`, `21.4M`, `6.45B`: a count in three significant digits, for where there is little room.
+pub fn compact(n: i64) -> String {
+    for (size, unit) in [(1e9, "B"), (1e6, "M"), (1e3, "K")] {
+        if (n.unsigned_abs() as f64) >= size {
+            let v = n as f64 / size;
+            let digits = if v.abs() >= 100.0 {
+                0
+            } else if v.abs() >= 10.0 {
+                1
+            } else {
+                2
+            };
+            let mut s = format!("{v:.digits$}");
+            if s.contains('.') {
+                s = s.trim_end_matches('0').trim_end_matches('.').to_string();
+            }
+            return s + unit;
+        }
+    }
+    num(n)
+}
+
+/// An amount as an agent reported it, to four decimals at most: `0.25`, `3`, `0.1235`.
+pub fn money(v: f64) -> String {
+    let r = (v * 10_000.0).round() / 10_000.0;
+    if r == r.round() && r.abs() < 1e15 {
+        return format!("{}", r as i64);
+    }
+    format!("{r:.4}").trim_end_matches('0').to_string()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Every number Janus writes: in full, in little room, and as an agent reported an amount.
+    #[test]
+    fn numbers_are_written_one_way() {
+        assert_eq!((num(3_111_893), num(0), num(-1234)), ("3,111,893".into(), "0".into(), "-1,234".into()));
+        assert_eq!(
+            (compact(15_400), compact(21_400_000), compact(6_450_000_000), compact(999)),
+            ("15.4K".into(), "21.4M".into(), "6.45B".into(), "999".into())
+        );
+        assert_eq!(
+            (compact(120_000), compact(2_000_000), compact(123_456)),
+            ("120K".into(), "2M".into(), "123K".into())
+        );
+        assert_eq!((money(0.25), money(3.0), money(0.123456)), ("0.25".into(), "3".into(), "0.1235".into()));
+    }
 
     #[test]
     fn a_command_is_a_slash_and_a_name() {

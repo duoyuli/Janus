@@ -26,6 +26,7 @@
 use crate::db::Event;
 use crate::events::EventKind;
 use crate::lang::{Lang, tr};
+use crate::text::{money, num};
 use serde::Serialize;
 use serde_json::Value;
 use std::collections::{BTreeMap, HashMap, HashSet};
@@ -882,24 +883,6 @@ fn duration_text(ms: Option<i64>, lang: Lang) -> String {
         }
         None => lang.pick("没有时长记录", "no time recorded").into(),
     }
-}
-
-/// A number with thousands separators; a missing number is written in words by the caller.
-pub fn num(n: i64) -> String {
-    let digits = n.unsigned_abs().to_string();
-    let mut out = String::new();
-    for (i, c) in digits.chars().enumerate() {
-        if i > 0 && (digits.len() - i).is_multiple_of(3) {
-            out.push(',');
-        }
-        out.push(c);
-    }
-    if n < 0 { format!("-{out}") } else { out }
-}
-
-/// An amount as reported, to four decimals at most.
-fn money(v: f64) -> String {
-    format!("{}", (v * 10_000.0).round() / 10_000.0)
 }
 
 fn percent(ratio: f64) -> String {

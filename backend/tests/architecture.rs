@@ -1,7 +1,8 @@
 //! The repository's rules that a reader could check by eye, checked by `cargo test` instead, so CI
 //! keeps them: the merge checklist in `AGENTS.md` (file size, no silenced lints, no placeholder
 //! bindings) and the single entry points the modules document (`git.rs` runs every `git`,
-//! `util.rs` writes hex and reads randomness, the foundation modules do not reach for `App`). Each rule reads the source as text; a rule
+//! `util.rs` writes hex and reads randomness, `text.rs` writes numbers, the foundation modules do
+//! not reach for `App`). Each rule reads the source as text; a rule
 //! that needs an exception names it here, with the reason.
 // @project-doc docs/architecture/20261116-modules.md#enforced_rules
 
@@ -140,6 +141,25 @@ fn only_util_rs_writes_hex_and_reads_randomness() {
         }
     }
     assert!(elsewhere.is_empty(), "use crate::util::hex and crate::util::random_bytes:\n{}", elsewhere.join("\n"));
+}
+
+/// `text.rs` writes numbers for people (`num`, `compact`, `money`): a count reads the same on the
+/// run card, the bill and the library.
+#[test]
+fn only_text_rs_writes_numbers_for_people() {
+    let mut elsewhere = Vec::new();
+    for path in sources("backend/src", &["rs"]) {
+        if rel(&path) == "backend/src/text.rs" {
+            continue;
+        }
+        let text = fs::read_to_string(&path).unwrap();
+        for (i, line) in production(&path, &text).lines().enumerate() {
+            if line.contains("is_multiple_of(3)") || line.contains("(1e9, \"B\")") {
+                elsewhere.push(format!("{}:{}", rel(&path), i + 1));
+            }
+        }
+    }
+    assert!(elsewhere.is_empty(), "use crate::text::{{num, compact, money}}:\n{}", elsewhere.join("\n"));
 }
 
 /// The foundation: modules that know nothing of `App`, the database or the orchestrator, so each

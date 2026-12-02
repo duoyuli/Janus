@@ -3,8 +3,9 @@
 //! here for every client (docs/architecture/20261031-frontend.md#usage_ledger); a missing number is
 //! a word, never 0.
 
-use super::{Completeness, Cost, Ledger, Reminder, Scope, TimeSplit, num};
+use super::{Completeness, Cost, Ledger, Reminder, Scope, TimeSplit};
 use crate::lang::{Lang, tr};
+use crate::text::{money, num};
 use serde::Serialize;
 
 /// What `GET /api/runs/{id}/usage?lang=` adds to the ledger (`words`).
@@ -113,7 +114,7 @@ pub fn words(ledger: &Ledger, lang: Lang) -> UsageWords {
 fn card(run: &Scope, compact: bool, l: Lang) -> (Vec<String>, usize) {
     let mut parts = vec![];
     if let Some(total) = run.tokens.total {
-        let n = if compact { compact_num(total) } else { num(total) };
+        let n = if compact { crate::text::compact(total) } else { num(total) };
         let how = completeness(run.completeness, l);
         parts.push(tr!(l, "用量 {n} tokens（{how}）", "Usage: {n} tokens ({how})"));
     }
@@ -395,44 +396,9 @@ pub fn dur(ms: i64, l: Lang) -> String {
     }
 }
 
-/// `15.4K`, `2.1M`: a count in a few characters, for the run card.
-fn compact_num(n: i64) -> String {
-    for (size, unit) in [(1e9, "B"), (1e6, "M"), (1e3, "K")] {
-        if (n.unsigned_abs() as f64) >= size {
-            let v = n as f64 / size;
-            let digits = if v.abs() >= 100.0 {
-                0
-            } else if v.abs() >= 10.0 {
-                1
-            } else {
-                2
-            };
-            let mut s = format!("{v:.digits$}");
-            if s.contains('.') {
-                s = s.trim_end_matches('0').trim_end_matches('.').to_string();
-            }
-            return s + unit;
-        }
-    }
-    num(n)
-}
-
 /// `26%`.
 fn percent(ratio: f64) -> String {
     format!("{}%", (ratio * 100.0).round() as i64)
-}
-
-/// An amount exactly as the agent gave it, to four decimals at most.
-fn money(v: f64) -> String {
-    let rounded = (v * 10_000.0).round() / 10_000.0;
-    if rounded == rounded.round() && rounded.abs() < 1e15 {
-        return format!("{}", rounded as i64);
-    }
-    let mut s = format!("{rounded:.4}");
-    while s.ends_with('0') {
-        s.pop();
-    }
-    s
 }
 
 #[cfg(test)]
@@ -442,13 +408,6 @@ mod tests {
 
     #[test]
     fn numbers_are_written_as_the_apps_wrote_them() {
-        assert_eq!(compact_num(15_400), "15.4K");
-        assert_eq!(compact_num(999), "999");
-        assert_eq!(compact_num(2_000_000), "2M");
-        assert_eq!(compact_num(123_456), "123K");
-        assert_eq!(money(0.25), "0.25");
-        assert_eq!(money(3.0), "3");
-        assert_eq!(money(0.123456), "0.1235");
         assert_eq!(percent(0.26), "26%");
         assert_eq!(dur(65_000, Lang::Zh), "1 分 05 秒");
         assert_eq!(dur(500, Lang::En), "Under 1 sec");

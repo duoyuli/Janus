@@ -5,44 +5,10 @@
 // @project-doc docs/architecture/20261031-frontend.md#usage_bill
 
 use crate::lang::{Lang, tr};
+use crate::text::{compact, money, num};
 use serde_json::{Value, json};
 
 const DAY: i64 = 24 * 60 * 60 * 1000;
-
-/// `1,234,567`.
-pub fn num(n: i64) -> String {
-    let digits = n.unsigned_abs().to_string();
-    let mut out = String::new();
-    for (i, c) in digits.chars().enumerate() {
-        if i > 0 && (digits.len() - i).is_multiple_of(3) {
-            out.push(',');
-        }
-        out.push(c);
-    }
-    if n < 0 { format!("-{out}") } else { out }
-}
-
-/// `15.4K`, `21.4M`, `6.45B`: three significant digits.
-pub fn compact(n: i64) -> String {
-    for (size, unit) in [(1e9, "B"), (1e6, "M"), (1e3, "K")] {
-        if (n.abs() as f64) >= size {
-            let v = n as f64 / size;
-            let digits = if v.abs() >= 100.0 {
-                0
-            } else if v.abs() >= 10.0 {
-                1
-            } else {
-                2
-            };
-            let mut s = format!("{v:.digits$}");
-            if s.contains('.') {
-                s = s.trim_end_matches('0').trim_end_matches('.').to_string();
-            }
-            return s + unit;
-        }
-    }
-    num(n)
-}
 
 /// `$6,389.62`, `$0.35`, `<$0.01`: an estimate in US dollars.
 pub fn usd(v: f64) -> String {
@@ -51,15 +17,6 @@ pub fn usd(v: f64) -> String {
     }
     let cents = (v * 100.0).round() as i64;
     format!("${}.{:02}", num(cents / 100), cents % 100)
-}
-
-/// A reported amount as the agent gave it, to four decimals at most.
-fn money(v: f64) -> String {
-    let r = (v * 10_000.0).round() / 10_000.0;
-    if r == r.round() && r.abs() < 1e15 {
-        return format!("{}", r as i64);
-    }
-    format!("{r:.4}").trim_end_matches('0').to_string()
 }
 
 /// Each reported amount with its currency and how many sessions it sums; never added across
@@ -310,18 +267,11 @@ mod tests {
     use crate::lang::Lang::{En, Zh};
 
     #[test]
-    fn numbers_read_as_the_receipt_writes_them() {
-        assert_eq!((num(3_111_893), num(0), num(-1234)), ("3,111,893".into(), "0".into(), "-1,234".into()));
-        assert_eq!(
-            (compact(15_400), compact(21_400_000), compact(6_450_000_000), compact(999)),
-            ("15.4K".into(), "21.4M".into(), "6.45B".into(), "999".into())
-        );
-        assert_eq!(compact(120_000), "120K");
+    fn dollars_read_as_the_receipt_writes_them() {
         assert_eq!(
             (usd(6389.62), usd(0.35), usd(0.001), usd(0.0)),
             ("$6,389.62".into(), "$0.35".into(), "<$0.01".into(), "$0.00".into())
         );
-        assert_eq!((money(0.25), money(3.0), money(0.123456)), ("0.25".into(), "3".into(), "0.1235".into()));
     }
 
     #[test]
