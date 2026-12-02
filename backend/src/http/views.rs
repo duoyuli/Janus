@@ -29,6 +29,13 @@ pub(super) struct ViewQuery {
     /// The ids of the rows the person opened, comma-separated: their events come too.
     #[serde(default)]
     open: String,
+    /// `drawn` only: the rows open before, whose events the client has already.
+    #[serde(default)]
+    had: String,
+}
+
+fn ids(list: &str) -> Vec<i64> {
+    list.split(',').filter_map(|id| id.trim().parse().ok()).collect()
 }
 
 /// The language a request asks for, or the app's.
@@ -47,11 +54,30 @@ pub(super) async fn run(
     Query(q): Query<ViewQuery>,
 ) -> ApiResult {
     let lang = lang_of(&app, q.lang.as_deref())?;
-    let open = q.open.split(',').filter_map(|id| id.trim().parse().ok()).collect();
-    let layout = Layout { detail: q.detail == 1, session: q.session.clone(), events: q.events == 1, open };
+    let layout =
+        Layout { detail: q.detail == 1, session: q.session.clone(), events: q.events == 1, open: ids(&q.open) };
     let view = super::blocking(move || Ok(app.run_view(&id, q.until, lang, layout)?.map(|v| json!(v)))).await?;
     match view {
         Some(view) => reply(view),
+        None => Err(ApiError::not_found("任务不存在")),
+    }
+}
+
+/// What rows the person just opened in the shown session bring, besides what was open before
+/// (`had`): their events and lines, so the client adds them without reading the whole view again.
+// @project-doc docs/interfaces/20261031-http_api.md#run_view
+pub(super) async fn drawn(
+    State(app): State<Arc<App>>,
+    UrlPath(id): UrlPath<String>,
+    Query(q): Query<ViewQuery>,
+) -> ApiResult {
+    let lang = lang_of(&app, q.lang.as_deref())?;
+    let Some(session) = q.session.clone() else { return Err(ApiError::bad_request("缺少 session")) };
+    let layout = Layout { detail: q.detail == 1, session: Some(session), events: true, open: ids(&q.open) };
+    let had = ids(&q.had);
+    let drawn = super::blocking(move || Ok(app.drawn(&id, q.until, lang, layout, &had)?.map(|d| json!(d)))).await?;
+    match drawn {
+        Some(d) => reply(d),
         None => Err(ApiError::not_found("任务不存在")),
     }
 }

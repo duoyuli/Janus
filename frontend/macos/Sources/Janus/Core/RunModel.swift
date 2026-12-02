@@ -110,6 +110,8 @@ final class RunModel {
                 }
             }
             let path = self.viewPath(until: until)
+            // The rows open in the session it is read for: what the view will have drawn.
+            let drawnAs = (session: self.shownSession, open: Self.opened(self.chatOpen[self.shownSession]))
             let asked = until == nil && early?.path == path ? early?.view : nil
             var answer = await asked?.value
             if answer == nil { answer = try? await self.api.get(path) }
@@ -122,6 +124,10 @@ final class RunModel {
             if self.scrolling { self.held = true; return }
             let before = self.state.run.status
             self.state = RunState(j)
+            self.generation += 1
+            self.hydrated = Drawing(session: drawnAs.session, open: drawnAs.open, generation: self.generation)
+            // Rows opened while it was on its way are not in it: bring them now.
+            self.bringOpened()
             // In the same redraw: a preview whose text went on record gives way to the record here.
             self.viewSeq = last
             self.showPreviews()
@@ -202,7 +208,40 @@ final class RunModel {
     /// then row id), for this opening of the run. Opening one reads the view again: what it shows
     /// comes with it (`viewPath`).
     var chatOpen: [SessionTarget: [Int: Bool]] = [:] {
-        didSet { if Self.opened(chatOpen[shownSession]) != Self.opened(oldValue[shownSession]) { loadServed() } }
+        didSet { if Self.opened(chatOpen[shownSession]) != Self.opened(oldValue[shownSession]) { bringOpened() } }
+    }
+
+    /// What the live view shown holds drawn (`Drawing`); none before one is read.
+    @ObservationIgnored private var hydrated: Drawing?
+    /// Counts the live views put in place: a delta asked for under one does not go into another.
+    @ObservationIgnored private var generation = 0
+
+    /// Bring what the rows open now draw beyond what the view shown has (`GET /api/runs/{id}/drawn`):
+    /// their events and lines go into it. Reading the whole view again for it sent half a megabyte,
+    /// and the usage too, to add a few kilobytes. Folding rows draws less: nothing to read. A
+    /// replayed position, or a view not yet read for this session, is read whole.
+    private func bringOpened() {
+        let want = Self.opened(chatOpen[shownSession])
+        guard replay == nil, let had = hydrated, had.session == shownSession else {
+            if replay != nil { loadServed() }
+            return
+        }
+        guard had.lacks(want) else { return }
+        let path = viewPath(until: nil).replacingOccurrences(of: "/view?", with: "/drawn?")
+            + "&had=" + had.open.map(String.init).joined(separator: ",")
+        Task { [weak self] in
+            guard let self else { return }
+            let answer = try? await self.api.get(path)
+            // The page moved to another session meanwhile: its own view is on its way, left alone.
+            guard self.replay == nil, self.shownSession == had.session, let now = self.hydrated else { return }
+            switch now.answered(had, want: want, seq: answer?["seq"].int, shown: self.state.seq) {
+            case .merge(let next):
+                if let j = answer { self.state.add(drawn: j) }
+                self.hydrated = next
+            case .reread: self.loadServed()
+            case .stale: break
+            }
+        }
     }
 
     /// The rows opened by hand, in a stable order: what the view is asked to bring the events of.
@@ -506,5 +545,37 @@ final class RunModel {
     func agentName(_ id: String) -> String {
         let w = who(id)
         return w.runtime.isEmpty ? w.name : "\(w.name) · \(w.runtime)"
+    }
+}
+
+/// What the live view shown holds drawn: the session it was read for and the rows whose drawing it
+/// holds, those open when it was read or the ones last brought since (`RunModel.bringOpened`).
+/// Exactly those, not every row ever opened: a group opened inside a turn folded then came without
+/// its calls. Opening rows only draws more, so rows within these need nothing read.
+struct Drawing: Equatable {
+    let session: SessionTarget
+    let open: [Int]
+    /// Which view put in place it belongs to (`RunModel.generation`).
+    let generation: Int
+
+    /// Whether the rows `want` open draw something this does not hold.
+    func lacks(_ want: [Int]) -> Bool { !Set(want).isSubset(of: open) }
+
+    enum Answer: Equatable {
+        /// Goes in; then this is held.
+        case merge(Drawing)
+        /// Read the view whole: it brings what is open.
+        case reread
+        /// Asked under a view since replaced, which brings what is open itself.
+        case stale
+    }
+
+    /// What to do with the delta asked under `asked` for rows `want`, answered at event `seq` (none:
+    /// unanswered) while this is held and the view shown is at `shown`. One worked out at another
+    /// event may group rows otherwise than the view shown.
+    func answered(_ asked: Drawing, want: [Int], seq: Int?, shown: Int) -> Answer {
+        guard generation == asked.generation, session == asked.session else { return .stale }
+        guard seq == shown else { return .reread }
+        return .merge(Drawing(session: session, open: want, generation: generation))
     }
 }

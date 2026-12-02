@@ -8,7 +8,7 @@ use crate::lang::Lang;
 use crate::run_ops;
 use crate::run_ops::RunOp;
 use crate::run_view::{
-    Candidate, Fold, InboxEntry, Layout, Pill, RunView, Words, fold, inbox_entries, row_label, row_title,
+    Candidate, Drawn, Fold, InboxEntry, Layout, Pill, RunView, Words, fold, inbox_entries, row_label, row_title,
 };
 use crate::status::{RunKind, RunStatus};
 use anyhow::Result;
@@ -172,6 +172,20 @@ impl App {
         };
         view.actions = run_ops::answers(&facts, until.is_some(), lang);
         Ok(Some(view))
+    }
+
+    /// What opening the rows `layout.open` of the shown session brings besides the rows `had`
+    /// open before: their events and lines (`run_view::Drawn`); `None` when there is no such run.
+    pub fn drawn(
+        &self,
+        id: &str,
+        until: Option<i64>,
+        lang: Lang,
+        layout: Layout,
+        had: &[i64],
+    ) -> Result<Option<Drawn>> {
+        let key = layout.session.clone().unwrap_or_default();
+        Ok(self.run_view(id, until, lang, layout)?.map(|view| Drawn::of(view, &key, had)))
     }
 
     /// Run `id`'s usage ledger, up to and including seq `until` (all of it without); `None` when

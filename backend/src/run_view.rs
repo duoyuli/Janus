@@ -1440,6 +1440,30 @@ pub fn fold(events: &[Event]) -> Fold {
     f
 }
 
+/// What rows the person just opened bring (`GET /api/runs/{id}/drawn`): the events and lines of
+/// the shown session that the view now draws and did not with the rows open before.
+#[derive(Serialize)]
+pub struct Drawn {
+    /// The newest event the view was worked out at.
+    pub seq: i64,
+    pub events: Vec<Event>,
+    pub lines: BTreeMap<i64, lines::Line>,
+}
+
+impl Drawn {
+    /// What `view` (worked out with the rows open now, `Layout::events`) draws of session `key`
+    /// beyond what it drew with the rows `had` open.
+    pub fn of(view: RunView, key: &str, had: &[i64]) -> Drawn {
+        let before = view.sessions.get(key).map(|s| turns::in_view(&s.rows, had)).unwrap_or_default();
+        let new = |seq: &i64| !before.contains(seq);
+        Drawn {
+            seq: view.state.seq,
+            events: view.events.unwrap_or_default().into_iter().filter(|e| new(&e.seq)).collect(),
+            lines: view.lines.into_iter().filter(|(seq, _)| new(seq)).collect(),
+        }
+    }
+}
+
 /// What `GET /api/runs/{id}/view` serves: the state, the board and the review at one position.
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]

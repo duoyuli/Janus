@@ -441,6 +441,17 @@ struct RunState {
         infos = Self.infos(sessions, events: events)
     }
 
+    /// What rows just opened draw (`GET /api/runs/{id}/drawn`): their events, in seq order with
+    /// those the view brought, and their lines; what the view has already stays as it is (it may
+    /// be newer than the answer).
+    mutating func add(drawn j: JSON) {
+        let more = j["events"].array.map(Event.init).filter { event($0.seq) == nil }
+        if !more.isEmpty { events = (events + more).sorted { $0.seq < $1.seq } }
+        for (k, v) in j["lines"].object {
+            if let seq = Int(k), lines[seq] == nil, let line = ServedLine(v) { lines[seq] = line }
+        }
+    }
+
     var orderedTasks: [TaskState] { order.compactMap { tasks[$0] } }
     /// The one-click answers the server gives for request `item`.
     func actions(of item: InboxItem) -> [QuickAction] {

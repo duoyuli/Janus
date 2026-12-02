@@ -231,6 +231,7 @@ pub fn router(app: Arc<App>, via: Via) -> Router {
         .route("/api/runs/{id}/export", get(runs::export))
         .route("/api/runs/{id}/usage", get(runs::usage))
         .route("/api/runs/{id}/view", get(views::run))
+        .route("/api/runs/{id}/drawn", get(views::drawn))
         .route("/api/inbox", get(views::inbox))
         .route("/api/inbox/marks", post(views::mark))
         .route("/api/runs/{id}/files", get(runs::files))

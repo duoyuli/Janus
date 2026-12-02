@@ -760,3 +760,52 @@ fn the_view_says_when_the_proposal_last_moved() {
     log.add(ev("roles.declined").actor("user"));
     assert_eq!(log.view().state.proposal_seq, log.events.last().unwrap().seq);
 }
+
+/// Opening rows brings what they draw beyond what was drawn: with what the view brought at first,
+/// it is what a view read with those rows open brings.
+#[test]
+fn opening_rows_brings_only_what_they_draw() {
+    let mut log = goal_run();
+    log.add(ev("session.prompt").to("lead").data(json!({ "channel": "goal", "prompt": "做" })));
+    log.add(ev("agent.thought").actor("lead").data(json!({ "text": "想想" })));
+    for c in ["c1", "c2"] {
+        log.add(
+            ev("tool.call")
+                .actor("lead")
+                .data(json!({ "callId": c, "tool": "execute", "input": "ls", "status": "completed" })),
+        );
+    }
+    log.add(ev("agent.message").actor("lead").data(json!({ "text": "好了。" })));
+    log.add(ev("session.prompt").to("lead").data(json!({ "channel": "goal", "prompt": "再做" })));
+    log.add(ev("agent.message").actor("lead").data(json!({ "text": "又好了。" })));
+    let words = Words::of(Lang::Zh, &json!({}));
+    let f = fold(&log.events);
+    let view = |open: Vec<i64>| {
+        f.view(false, false, &words, Layout { detail: false, session: Some("agent:lead".into()), events: true, open })
+    };
+    let seqs =
+        |v: &RunView| v.events.as_ref().unwrap().iter().map(|e| e.seq).collect::<std::collections::BTreeSet<_>>();
+    let first = view(vec![]);
+    let rows = &first.sessions["agent:lead"].rows;
+    let head = rows
+        .iter()
+        .find_map(|r| if let super::turns::Row::Head { id, open: Some(false), .. } = r { Some(*id) } else { None })
+        .unwrap();
+    let group = rows
+        .iter()
+        .find_map(|r| if let super::turns::Row::Activity { id, .. } = r { Some(*id) } else { None })
+        .unwrap();
+    let opened = view(vec![head, group]);
+    let drawn = Drawn::of(view(vec![head, group]), "agent:lead", &[]);
+    let brought: std::collections::BTreeSet<i64> = drawn.events.iter().map(|e| e.seq).collect();
+    let calls: Vec<i64> = log.events.iter().filter(|e| e.kind == "tool.call").map(|e| e.seq).collect();
+    assert!(calls.iter().all(|c| brought.contains(c) && !seqs(&first).contains(c)), "{brought:?}");
+    let together: std::collections::BTreeSet<i64> = seqs(&first).union(&brought).copied().collect();
+    assert_eq!(together, seqs(&opened));
+    assert!(
+        brought
+            .iter()
+            .filter(|s| !seqs(&first).contains(s))
+            .all(|s| drawn.lines.contains_key(s) || !opened.lines.contains_key(s))
+    );
+}

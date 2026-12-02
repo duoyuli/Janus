@@ -216,3 +216,45 @@ private func servedTask(_ id: String, agent: String = "m1", status: String = "ru
     #expect(st.session(.agent("lead")).evs.map(\.seq) == [3, 7, 31])
     #expect(st.proposalSeq == 12 && st.seq == 40)
 }
+
+/// What rows just opened bring goes into the view shown: their events in seq order with those it
+/// had, none twice, and their lines.
+@Test func openedRowsAddTheirEventsAndLines() {
+    let e = { (seq: Int) -> JSON in ["seq": JSON(seq), "ts": JSON(seq * 1000), "type": "tool.call", "actor": "lead", "text": "", "data": ["callId": JSON("c\(seq)")]] }
+    var st = RunState(["seq": 9, "events": [e(3), e(7)], "sessions": ["agent:lead": ["events": [3, 5, 6, 7], "rows": []]],
+                       "lines": ["7": ["kind": "note", "text": "现在的说法"]]])
+    st.add(drawn: ["seq": 8, "events": [e(5), e(6), e(7)], "lines": ["5": ["kind": "tool", "verb": "运行", "what": "ls"],
+                                                                     "7": ["kind": "note", "text": "更早的说法"]]])
+    guard case .note(let kept, _)? = st.lines[7] else { Issue.record("no note"); return }
+    #expect(kept == "现在的说法", "a line the view has stays as it is")
+    #expect(st.events.map(\.seq) == [3, 5, 6, 7])
+    #expect(st.event(6)?.data["callId"].str == "c6")
+    #expect(st.session(.agent("lead")).evs.map(\.seq) == [3, 5, 6, 7], "the session's events follow")
+    guard case .tool(let t)? = st.lines[5] else { Issue.record("no line"); return }
+    #expect(t.verb == "运行" && t.what == "ls")
+}
+
+/// What the view shown holds drawn (`Drawing`): exactly the rows last brought, so a group opened
+/// inside a turn folded then is asked for again; a delta goes only into the view it was asked
+/// under, and only when worked out at the same event.
+@Test func aViewHoldsTheRowsItWasDrawnWith() {
+    let lead = SessionTarget.agent("lead")
+    // Read with group G (2) open inside turn H (1) folded: G's calls are not in it.
+    let read = Drawing(session: lead, open: [2], generation: 1)
+    #expect(!read.lacks([]) && !read.lacks([2]) && read.lacks([1]))
+    // H opened, G folded: what comes is H's turn, still without G's calls.
+    guard case .merge(let held) = read.answered(read, want: [1], seq: 40, shown: 40) else {
+        Issue.record("a delta at the view's event goes in"); return
+    }
+    #expect(held == Drawing(session: lead, open: [1], generation: 1))
+    // G opened again: its calls were never brought, so they are asked for.
+    #expect(held.lacks([1, 2]))
+    // Worked out at a newer event, or unanswered: the view is read whole.
+    #expect(read.answered(read, want: [1], seq: 41, shown: 40) == .reread)
+    #expect(read.answered(read, want: [1], seq: nil, shown: 40) == .reread)
+    // Asked under a view since replaced, or for another session: left alone.
+    let next = Drawing(session: lead, open: [2], generation: 2)
+    #expect(next.answered(read, want: [1], seq: 40, shown: 40) == .stale)
+    let other = Drawing(session: .task("T1"), open: [], generation: 1)
+    #expect(other.answered(read, want: [1], seq: 40, shown: 40) == .stale)
+}
