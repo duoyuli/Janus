@@ -3,6 +3,7 @@ mod acp_view;
 mod adapters;
 mod agent_records;
 mod agents;
+mod assistant;
 mod attachments;
 mod bill;
 mod coderun;
@@ -180,6 +181,16 @@ async fn main() -> Result<()> {
         |app| async move { Ok(tokio::task::spawn_blocking(move || app.check_adapter_updates()).await?) },
     );
     // Model prices: check every hour, download models.dev's list again once a day.
+    periodic(&app, "assistant brief not written", Duration::from_secs(90), Duration::from_secs(60), |app| async move {
+        app.assistant_tick().await
+    });
+    periodic(
+        &app,
+        "assistant sources not collected",
+        Duration::from_secs(120),
+        assistant::work::COLLECT_EVERY,
+        |app| async move { app.assistant_collect_tick().await },
+    );
     periodic(&app, "model prices not synced", Duration::from_secs(60), prices::CHECK_EVERY, |app| async move {
         app.sync_prices(false).await.map(drop)
     });

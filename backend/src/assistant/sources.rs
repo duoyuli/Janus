@@ -1,0 +1,381 @@
+//! Collecting from the sources: each kind is a plugin that turns what it reads into items, and
+//! collection keeps them in the database. A folder's files and the session records are read
+//! again when they changed; notifications are read from the last one kept on.
+//!
+//! - Folder: every file under it (hidden ones and `node_modules` aside, a few levels deep, a few
+//!   thousand files): its path, size and time, and the beginning of a text file. A file gone from
+//!   the folder is dropped.
+//! - Sessions: what the person said in each Claude Code and Codex session (not the agent's replies
+//!   nor tools' output), with the project it was in.
+//! - Notifications: see `notifications`.
+// @project-doc docs/domains/20261202-assistant.md#sources
+
+use super::{Records, RecordsOf, Source, SourceKind, notifications};
+use crate::db::{Item, LogEntry, LogKind};
+use crate::orchestrator::App;
+use anyhow::{Context, Result};
+use serde_json::{Value, json};
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+
+/// How a source's last collection went.
+#[derive(Clone, Debug)]
+pub struct Collected {
+    pub at: i64,
+    pub error: Option<String>,
+}
+
+/// How deep and how much of a folder is read.
+const FOLDER_DEPTH: usize = 5;
+const FOLDER_FILES: usize = 3000;
+/// The beginning of a text file kept, in characters, and the largest file read for it.
+const TEXT_HEAD: usize = 1500;
+const TEXT_MAX_BYTES: u64 = 256 * 1024;
+/// The files read as text.
+const TEXT_EXTENSIONS: &[&str] =
+    &["md", "markdown", "txt", "text", "org", "csv", "tsv", "json", "yaml", "yml", "toml", "html", "htm", "log"];
+/// The newest session records read per directory, what is kept of each, and of each thing said.
+const SESSIONS_MAX: usize = 300;
+const SESSION_TEXT: usize = 6000;
+const SAID_TEXT: usize = 1200;
+
+fn mtime_ms(meta: &std::fs::Metadata) -> i64 {
+    meta.modified()
+        .ok()
+        .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+        .map(|d| d.as_millis() as i64)
+        .unwrap_or(0)
+}
+
+/// A file's size in a few characters: `812 B`, `14 KB`, `3.2 MB`.
+fn size_text(n: u64) -> String {
+    match n {
+        0..1024 => format!("{n} B"),
+        1024..1_048_576 => format!("{} KB", n / 1024),
+        _ => format!("{:.1} MB", n as f64 / 1_048_576.0),
+    }
+}
+
+/// Every file of a folder, as items, with a file's text head only when it changed since `known`.
+fn folder(source: &Source, known: &std::collections::HashMap<String, i64>) -> Result<Vec<Item>> {
+    let root = PathBuf::from(&source.path);
+    if !root.is_dir() {
+        anyhow::bail!("文件夹 {} 不存在", root.display());
+    }
+    let mut items = vec![];
+    let mut stack = vec![(root.clone(), 0usize)];
+    while let Some((dir, depth)) = stack.pop() {
+        let Ok(entries) = std::fs::read_dir(&dir) else { continue };
+        for e in entries.flatten() {
+            let name = e.file_name().to_string_lossy().into_owned();
+            if name.starts_with('.') || name == "node_modules" {
+                continue;
+            }
+            let Ok(meta) = e.metadata() else { continue };
+            let path = e.path();
+            if meta.is_dir() {
+                if depth + 1 < FOLDER_DEPTH {
+                    stack.push((path, depth + 1));
+                }
+                continue;
+            }
+            if items.len() >= FOLDER_FILES {
+                return Ok(items);
+            }
+            let rel = path.strip_prefix(&root).unwrap_or(&path).to_string_lossy().into_owned();
+            let at = mtime_ms(&meta);
+            let ext = path.extension().map(|x| x.to_string_lossy().to_lowercase()).unwrap_or_default();
+            let size = size_text(meta.len());
+            let head = if known.get(&rel) == Some(&at) {
+                None
+            } else if TEXT_EXTENSIONS.contains(&ext.as_str()) && meta.len() <= TEXT_MAX_BYTES {
+                std::fs::read(&path).ok().map(|b| crate::text::clip(&String::from_utf8_lossy(&b), TEXT_HEAD))
+            } else {
+                Some(String::new())
+            };
+            items.push(Item {
+                id: crate::util::new_id("i"),
+                source: source.id.clone(),
+                key: rel.clone(),
+                title: rel.clone(),
+                // An unchanged file keeps the text it has; `collect` leaves it alone.
+                body: head.map(|h| format!("{rel}\n{size}\n{h}").trim_end().to_string()).unwrap_or_default(),
+                at,
+            });
+        }
+    }
+    Ok(items)
+}
+
+/// The record files of a directory, newest first.
+fn record_files(records: &Records) -> Vec<(PathBuf, i64)> {
+    fn walk(dir: &Path, depth: u8, of: RecordsOf, out: &mut Vec<(PathBuf, i64)>) {
+        let Ok(entries) = std::fs::read_dir(dir) else { return };
+        for e in entries.flatten() {
+            let Ok(meta) = e.metadata() else { continue };
+            let name = e.file_name().to_string_lossy().into_owned();
+            if meta.is_dir() {
+                // A Claude session's subagents are the agent talking to itself, not the person.
+                if depth > 0 && name != "subagents" {
+                    walk(&e.path(), depth - 1, of, out);
+                }
+            } else if name.ends_with(".jsonl") && (of == RecordsOf::Claude || name.starts_with("rollout-")) {
+                out.push((e.path(), mtime_ms(&meta)));
+            }
+        }
+    }
+    let mut out = vec![];
+    let depth = match records.of {
+        RecordsOf::Claude => 1,
+        RecordsOf::Codex => 4,
+    };
+    walk(Path::new(&crate::util::expand_home(&records.path)), depth, records.of, &mut out);
+    out.sort_by_key(|f| std::cmp::Reverse(f.1));
+    out.truncate(SESSIONS_MAX);
+    out
+}
+
+/// Text the person typed, not what a tool or the agent put in their turn.
+fn typed(text: &str) -> Option<String> {
+    let t = text.trim();
+    if t.is_empty() || t.starts_with('<') || t.starts_with("Caveat:") || t.starts_with("[Request interrupted") {
+        return None;
+    }
+    Some(crate::text::clip(t, SAID_TEXT))
+}
+
+/// What the person said in one session record, and the project it was in.
+fn said(of: RecordsOf, file: &Path) -> (Vec<String>, String) {
+    let text = std::fs::read_to_string(file).unwrap_or_default();
+    let mut said = vec![];
+    let mut project = String::new();
+    for line in text.lines() {
+        let Ok(v) = serde_json::from_str::<Value>(line) else { continue };
+        match of {
+            RecordsOf::Claude => {
+                if project.is_empty() {
+                    project = v["cwd"].as_str().unwrap_or_default().to_string();
+                }
+                if v["type"] != "user" || v["isMeta"] == true || v["message"]["role"] != "user" {
+                    continue;
+                }
+                match &v["message"]["content"] {
+                    Value::String(s) => said.extend(typed(s)),
+                    Value::Array(parts) => said.extend(
+                        parts
+                            .iter()
+                            .filter(|p| p["type"] == "text")
+                            .filter_map(|p| p["text"].as_str())
+                            .filter_map(typed),
+                    ),
+                    _ => {}
+                }
+            }
+            RecordsOf::Codex => {
+                if v["type"] == "session_meta" {
+                    project = v["payload"]["cwd"].as_str().unwrap_or_default().to_string();
+                } else if v["type"] == "event_msg" && v["payload"]["type"] == "user_message" {
+                    said.extend(v["payload"]["message"].as_str().and_then(typed));
+                }
+            }
+        }
+    }
+    (said, project)
+}
+
+fn sessions(source: &Source, known: &std::collections::HashMap<String, i64>) -> Vec<Item> {
+    let mut items = vec![];
+    for records in &source.records {
+        let agent = match records.of {
+            RecordsOf::Claude => "Claude Code",
+            RecordsOf::Codex => "Codex",
+        };
+        for (file, at) in record_files(records) {
+            let key = file.to_string_lossy().into_owned();
+            if known.get(&key) == Some(&at) {
+                continue;
+            }
+            let (said, project) = said(records.of, &file);
+            let Some(first) = said.first() else { continue };
+            let body = format!("{agent} · {project}\n\n{}", said.join("\n---\n"));
+            items.push(Item {
+                id: crate::util::new_id("i"),
+                source: source.id.clone(),
+                key,
+                title: format!("{agent} · {}", crate::text::one_line(first, 80)),
+                body: crate::text::clip(&body, SESSION_TEXT),
+                at,
+            });
+        }
+    }
+    items
+}
+
+impl App {
+    /// Collect every enabled source now, one after the other; how each went is kept for the view.
+    /// Nothing is collected before the person consented.
+    pub async fn collect_assistant(self: &Arc<Self>) -> Result<Value> {
+        let settings = self.assistant_settings()?;
+        if settings.consented_at.is_none() {
+            anyhow::bail!("还没有同意助理读取这些信息");
+        }
+        let mut total = 0;
+        for source in self.db.list::<Source>()?.into_iter().filter(|s| s.enabled) {
+            let app = self.clone();
+            let s = source.clone();
+            let result = tokio::task::spawn_blocking(move || app.collect_source(&s)).await?;
+            let collected = match result {
+                Ok(n) => {
+                    total += n;
+                    Collected { at: crate::util::now_ms(), error: None }
+                }
+                Err(e) => Collected { at: crate::util::now_ms(), error: Some(format!("{e:#}")) },
+            };
+            self.assistant.collected.lock().unwrap().insert(source.id.clone(), collected);
+        }
+        self.assistant_changed();
+        Ok(json!({ "new": total }))
+    }
+
+    /// Collect one source: keep what is new or changed, drop a folder's files that are gone. How
+    /// many items are new or changed comes back.
+    fn collect_source(&self, source: &Source) -> Result<usize> {
+        let known = self.db.item_keys(&source.id)?;
+        let items = match source.kind {
+            SourceKind::Folder => {
+                let items = folder(source, &known)?;
+                let present: std::collections::HashSet<&str> = items.iter().map(|i| i.key.as_str()).collect();
+                let gone: Vec<String> = known.keys().filter(|k| !present.contains(k.as_str())).cloned().collect();
+                self.db.drop_items(&source.id, &gone)?;
+                items.into_iter().filter(|i| !i.body.is_empty()).collect()
+            }
+            SourceKind::Sessions => sessions(source, &known),
+            SourceKind::Notifications => {
+                let since = self.db.latest_item_at(&source.id)?.unwrap_or(0);
+                notifications::read(&source.id, Path::new(&source.path), &source.apps, since)?
+            }
+        };
+        let mut new = 0;
+        for it in &items {
+            if self.db.put_item(it).context("保存条目失败")? {
+                new += 1;
+            }
+        }
+        if new > 0 {
+            self.db.add_log(&LogEntry {
+                id: crate::util::new_id("l"),
+                kind: LogKind::Collected,
+                data: json!({ "source": source.id, "name": source.name, "count": new }),
+                at: crate::util::now_ms(),
+                undone_at: None,
+            })?;
+        }
+        Ok(new)
+    }
+
+    /// Add a source from the app: `kind` and its fields. A sessions source without `records`
+    /// reads Claude Code's and Codex's usual places in the person's home; a notifications source
+    /// reads Notification Center's database.
+    pub fn add_assistant_source(&self, body: &Value) -> Result<Value> {
+        let kind = body["kind"].as_str().and_then(SourceKind::parse).context("未知的信息源类型")?;
+        let home = &self.cfg.host_home;
+        let mut source = Source {
+            id: crate::util::new_id("s"),
+            kind,
+            name: String::new(),
+            enabled: true,
+            path: String::new(),
+            records: vec![],
+            apps: vec![],
+            organize: false,
+            created_at: crate::util::now_ms(),
+        };
+        match kind {
+            SourceKind::Folder => {}
+            SourceKind::Sessions => {
+                source.records = vec![
+                    Records {
+                        of: RecordsOf::Claude,
+                        path: home.join(".claude/projects").to_string_lossy().into_owned(),
+                    },
+                    Records { of: RecordsOf::Codex, path: home.join(".codex/sessions").to_string_lossy().into_owned() },
+                ];
+            }
+            SourceKind::Notifications => {
+                source.path = notifications::default_path(home).to_string_lossy().into_owned();
+            }
+        }
+        self.edit_source(&mut source, body)?;
+        self.db.put(&source, crate::util::now_ms())?;
+        self.assistant_changed();
+        Ok(serde_json::to_value(&source)?)
+    }
+
+    /// Change a source: any of `name`, `enabled`, `path` (a folder's), `records`, `apps`,
+    /// `organize`.
+    pub fn update_assistant_source(&self, id: &str, body: &Value) -> Result<Option<Value>> {
+        let Some(mut source) = self.db.get::<Source>(id)? else { return Ok(None) };
+        self.edit_source(&mut source, body)?;
+        self.db.put(&source, crate::util::now_ms())?;
+        self.assistant_changed();
+        Ok(Some(serde_json::to_value(&source)?))
+    }
+
+    fn edit_source(&self, source: &mut Source, body: &Value) -> Result<()> {
+        if let Some(name) = body["name"].as_str() {
+            source.name = name.trim().to_string();
+        }
+        if let Some(on) = body["enabled"].as_bool() {
+            source.enabled = on;
+        }
+        if source.kind == SourceKind::Folder {
+            if let Some(path) = body["path"].as_str() {
+                let p = PathBuf::from(crate::util::expand_home(path.trim()));
+                if !p.is_absolute() || !p.is_dir() {
+                    anyhow::bail!("文件夹 {} 不存在", p.display());
+                }
+                source.path = p.to_string_lossy().into_owned();
+            }
+            if let Some(on) = body["organize"].as_bool() {
+                source.organize = on;
+            }
+            if source.path.is_empty() {
+                anyhow::bail!("要选一个文件夹");
+            }
+        }
+        if source.kind == SourceKind::Sessions && body.get("records").is_some() {
+            source.records = serde_json::from_value(body["records"].clone()).context("会话记录的目录写得不对")?;
+        }
+        if source.kind == SourceKind::Notifications && body.get("apps").is_some() {
+            source.apps = serde_json::from_value(body["apps"].clone()).context("应用列表写得不对")?;
+        }
+        if source.name.is_empty() {
+            source.name = match source.kind {
+                SourceKind::Folder => {
+                    Path::new(&source.path).file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default()
+                }
+                SourceKind::Sessions => "Agent 会话".into(),
+                SourceKind::Notifications => "系统通知".into(),
+            };
+        }
+        Ok(())
+    }
+
+    /// Remove a source and every item it collected.
+    pub fn remove_assistant_source(&self, id: &str) -> Result<bool> {
+        if self.db.get::<Source>(id)?.is_none() {
+            return Ok(false);
+        }
+        self.db.delete_config(crate::db::ConfigKind::AssistantSource, id)?;
+        self.db.drop_source_items(id)?;
+        self.assistant.collected.lock().unwrap().remove(id);
+        self.assistant_changed();
+        Ok(true)
+    }
+
+    /// The apps with notifications, for picking which a notifications source reads.
+    pub fn notification_apps(&self, id: &str) -> Result<Value> {
+        let source = self.db.get::<Source>(id)?.context("没有这个信息源")?;
+        Ok(json!({ "apps": notifications::apps(Path::new(&source.path))? }))
+    }
+}

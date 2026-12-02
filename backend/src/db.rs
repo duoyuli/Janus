@@ -10,8 +10,12 @@ use serde::Serialize;
 use serde_json::Value;
 use std::sync::Mutex;
 
+mod assistant;
 mod inbox_marks;
 mod memories;
+pub use assistant::{
+    FolderOp, Item, LogEntry, LogKind, MemoryEntry, Message, MessageKind, Proposal, ProposalStatus, Todo,
+};
 pub use inbox_marks::InboxMark;
 pub use memories::{ChangeBy, Memory, MemoryChange, MemoryKind, MemoryRevision, MemoryWrite, NoteRef};
 
@@ -66,6 +70,10 @@ wire_enum! {
         /// Whether phones on the local network may reach Janus (`enabled`), one row; none means
         /// off.
         LanAccess = "lan_access",
+        /// The personal assistant's settings (`assistant::Settings`), one row.
+        Assistant = "assistant",
+        /// A source of the personal assistant (`assistant::Source`).
+        AssistantSource = "assistant_source",
         /// Janus's own marks, such as `seeded` once the default roles were written.
         Meta = "meta",
     }

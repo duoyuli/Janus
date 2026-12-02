@@ -1,0 +1,312 @@
+//! When the assistant wakes and what the person does with what it did. A wake is one short session
+//! of the agent: the daily brief at the person's time, an answer to their message, or a test of
+//! the model settings; one at a time. Collecting runs every quarter hour and before a brief.
+//!
+//! The person's actions: approve some changes of a proposal (they are made and logged), set one
+//! aside, undo a logged action (a memory change restored, a todo taken back, folder changes moved
+//! back), change or drop a memory entry, tick off or drop a todo.
+// @project-doc docs/domains/20261202-assistant.md#wakes
+
+use super::{Source, changes, prompts, tools};
+use crate::db::{FolderOp, LogEntry, LogKind, MemoryEntry, Message, MessageKind, ProposalStatus};
+use crate::orchestrator::App;
+use crate::util::{new_id, now_ms};
+use anyhow::{Context, Result, bail};
+use serde_json::{Value, json};
+use std::path::Path;
+use std::sync::Arc;
+
+/// How often sources are collected while the assistant is set up.
+pub const COLLECT_EVERY: std::time::Duration = std::time::Duration::from_secs(15 * 60);
+/// How much of today's conversation a wake gets as history.
+const HISTORY_MAX: usize = 40;
+
+/// What the agent is at.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Job {
+    Brief,
+    Reply,
+    Test,
+}
+
+/// The minute of the day `HH:MM` names.
+pub fn brief_minute(at: &str) -> Option<i64> {
+    let (h, m) = at.split_once(':')?;
+    let (h, m): (i64, i64) = (h.parse().ok()?, m.parse().ok()?);
+    ((0..24).contains(&h) && (0..60).contains(&m)).then_some(h * 60 + m)
+}
+
+/// Midnight of today in the person's time zone, and the minute of the day now.
+fn today() -> (i64, i64) {
+    let now = jiff::Zoned::now();
+    let start = now.start_of_day().map(|d| d.timestamp().as_millisecond()).unwrap_or(0);
+    (start, i64::from(now.hour()) * 60 + i64::from(now.minute()))
+}
+
+fn now_text() -> String {
+    jiff::Zoned::now().strftime("%Y-%m-%d %H:%M %Z").to_string()
+}
+
+impl App {
+    /// Run one wake of the agent for `job`; its last words come back. One at a time: a second
+    /// waits for the first.
+    async fn wake(self: &Arc<Self>, job: Job, prompt: String, history: Vec<Value>) -> Result<String> {
+        let settings = self.assistant_settings()?;
+        if !self.assistant_ready(&settings) {
+            bail!("助理还没有设置好：先选模型、填密钥，并同意读取信息");
+        }
+        let key = self.assistant_key()?;
+        let _one = self.assistant.busy.lock().await;
+        *self.assistant.doing.lock().unwrap() = Some(job);
+        self.assistant_changed();
+        let result = async {
+            let app = self.clone();
+            let dir = tokio::task::spawn_blocking(move || app.ensure_sidecar()).await??;
+            let l = self.language();
+            let sources = self.db.list::<Source>()?;
+            let start = json!({
+                "type": "start",
+                "api": settings.api,
+                "baseUrl": settings.base_url,
+                "model": settings.model,
+                "key": key,
+                "system": prompts::system(l, &sources, &now_text()),
+                "history": history,
+                "prompt": prompt,
+                "tools": if job == Job::Test { json!([]) } else { tools::definitions(l) },
+                "maxTurns": 16,
+            });
+            self.run_sidecar(&dir, &start, |name, args| self.assistant_tool(name, args, l)).await
+        }
+        .await;
+        *self.assistant.doing.lock().unwrap() = None;
+        *self.assistant.failure.lock().unwrap() = result.as_ref().err().map(|e| format!("{e:#}"));
+        self.assistant_changed();
+        result
+    }
+
+    /// Write the brief now: collect, then wake the agent with what came in since the last brief.
+    pub async fn assistant_brief(self: &Arc<Self>) -> Result<Value> {
+        self.collect_assistant().await?;
+        let l = self.language();
+        let since = self.db.latest_brief()?.map(|b| b.at).unwrap_or_else(|| now_ms() - 24 * 3600 * 1000);
+        let since = jiff::Timestamp::from_millisecond(since)?
+            .to_zoned(jiff::tz::TimeZone::system())
+            .strftime("%Y-%m-%d %H:%M")
+            .to_string();
+        let text = self.wake(Job::Brief, prompts::brief(l, &since), vec![]).await?;
+        let m = Message { id: new_id("b"), kind: MessageKind::Brief, text, at: now_ms() };
+        self.db.add_message(&m)?;
+        self.assistant_changed();
+        Ok(json!({ "id": m.id }))
+    }
+
+    /// The person writes to the assistant; its answer comes back once written. Today's
+    /// conversation goes along as history.
+    pub async fn assistant_message(self: &Arc<Self>, body: &Value) -> Result<Value> {
+        let text = body["text"].as_str().map(str::trim).unwrap_or_default().to_string();
+        if text.is_empty() {
+            bail!("消息是空的");
+        }
+        let (midnight, _) = today();
+        let earlier = self.db.messages(midnight)?;
+        let history: Vec<Value> = earlier
+            .iter()
+            .rev()
+            .take(HISTORY_MAX)
+            .rev()
+            .map(|m| {
+                let role = if m.kind == MessageKind::User { "user" } else { "assistant" };
+                json!({ "role": role, "text": m.text })
+            })
+            .collect();
+        self.db.add_message(&Message { id: new_id("u"), kind: MessageKind::User, text: text.clone(), at: now_ms() })?;
+        self.assistant_changed();
+        let reply = self.wake(Job::Reply, text, history).await?;
+        let m = Message { id: new_id("a"), kind: MessageKind::Reply, text: reply, at: now_ms() };
+        self.db.add_message(&m)?;
+        self.assistant_changed();
+        Ok(json!({ "id": m.id }))
+    }
+
+    /// Try the model settings with one short answer.
+    pub async fn test_assistant(self: &Arc<Self>) -> Result<Value> {
+        let text = self.wake(Job::Test, prompts::test(self.language()), vec![]).await?;
+        Ok(json!({ "reply": text }))
+    }
+
+    /// Every minute: write the daily brief once its time has come and today has none yet.
+    pub async fn assistant_tick(self: &Arc<Self>) -> Result<()> {
+        let s = self.assistant_settings()?;
+        let Some(at) = brief_minute(&s.brief_at) else { return Ok(()) };
+        if !self.assistant_ready(&s) || self.assistant.doing.lock().unwrap().is_some() {
+            return Ok(());
+        }
+        let (midnight, minute) = today();
+        let done_today = self.db.latest_brief()?.is_some_and(|b| b.at >= midnight);
+        // A failed brief is not retried every minute: the next try is tomorrow, or by hand.
+        let failed = self.assistant.failure.lock().unwrap().is_some();
+        if minute >= at && !done_today && !failed {
+            self.assistant_brief().await?;
+        }
+        Ok(())
+    }
+
+    /// Every quarter hour: collect, while the assistant is set up.
+    pub async fn assistant_collect_tick(self: &Arc<Self>) -> Result<()> {
+        let s = self.assistant_settings()?;
+        if self.assistant_ready(&s) {
+            self.collect_assistant().await?;
+        }
+        Ok(())
+    }
+
+    /// Approve the changes of proposal `id` at `changes` (their positions; all when none are
+    /// named): they are made in order, and what was made is logged so it can be undone.
+    pub fn approve_proposal(&self, id: &str, body: &Value) -> Result<Value> {
+        let mut p = self.db.proposal(id)?.context("没有这个方案")?;
+        if p.status != ProposalStatus::Open {
+            bail!("这个方案已经处理过了");
+        }
+        let source = self.db.get::<Source>(&p.source)?.context("这个方案的文件夹信息源已经删了")?;
+        let picked: Vec<FolderOp> = match body["changes"].as_array() {
+            Some(at) => {
+                let mut idx: Vec<usize> = at.iter().filter_map(|v| v.as_u64().map(|n| n as usize)).collect();
+                idx.sort_unstable();
+                idx.dedup();
+                idx.iter().map(|i| p.ops.get(*i).cloned().context("没有这一项改动")).collect::<Result<_>>()?
+            }
+            None => p.ops.clone(),
+        };
+        if picked.is_empty() {
+            bail!("一项都没有选");
+        }
+        let (done, error) = changes::apply(Path::new(&source.path), &picked);
+        if !done.is_empty() {
+            p.status = ProposalStatus::Approved;
+            p.decided_at = Some(now_ms());
+            self.db.put_proposal(&p)?;
+            self.db.add_log(&LogEntry {
+                id: new_id("l"),
+                kind: LogKind::Applied,
+                data: json!({ "proposal": p.id, "title": p.title, "source": source.id, "done": done }),
+                at: now_ms(),
+                undone_at: None,
+            })?;
+        }
+        self.assistant_changed();
+        match error {
+            Some(e) if done.is_empty() => Err(e),
+            Some(e) => Ok(json!({ "done": done.len(), "error": format!("{e:#}") })),
+            None => Ok(json!({ "done": done.len() })),
+        }
+    }
+
+    /// Set proposal `id` aside: nothing in the folder changes.
+    pub fn dismiss_proposal(&self, id: &str) -> Result<Value> {
+        let mut p = self.db.proposal(id)?.context("没有这个方案")?;
+        if p.status != ProposalStatus::Open {
+            bail!("这个方案已经处理过了");
+        }
+        p.status = ProposalStatus::Dismissed;
+        p.decided_at = Some(now_ms());
+        self.db.put_proposal(&p)?;
+        self.assistant_changed();
+        Ok(json!({ "ok": true }))
+    }
+
+    /// Undo logged action `id`: restore a memory entry as it was, take a todo back, move folder
+    /// changes back. What could not be undone is named in `left`.
+    pub fn undo_assistant(&self, id: &str) -> Result<Value> {
+        let e = self.db.log_entry(id)?.context("没有这条记录")?;
+        if e.undone_at.is_some() {
+            bail!("这一步已经撤销过了");
+        }
+        let left = match e.kind {
+            LogKind::Memory => {
+                let now_id = e.data["after"]["id"].as_str().or(e.data["before"]["id"].as_str()).unwrap_or_default();
+                match e.data["before"].as_object() {
+                    Some(b) => {
+                        let b = Value::Object(b.clone());
+                        self.db.put_assistant_memory(&MemoryEntry {
+                            id: b["id"].as_str().unwrap_or_default().to_string(),
+                            topic: b["topic"].as_str().unwrap_or_default().to_string(),
+                            text: b["text"].as_str().unwrap_or_default().to_string(),
+                            basis: serde_json::from_value(b["basis"].clone()).unwrap_or_default(),
+                            created_at: b["createdAt"].as_i64().unwrap_or_else(now_ms),
+                            updated_at: now_ms(),
+                        })?;
+                    }
+                    None => self.db.drop_assistant_memory(now_id)?,
+                }
+                vec![]
+            }
+            LogKind::Todo => {
+                self.db.drop_todo(e.data["todo"].as_str().unwrap_or_default())?;
+                vec![]
+            }
+            LogKind::Applied => {
+                let source = self
+                    .db
+                    .get::<Source>(e.data["source"].as_str().unwrap_or_default())?
+                    .context("这个文件夹信息源已经删了，没法撤销")?;
+                let done: Vec<FolderOp> = serde_json::from_value(e.data["done"].clone())?;
+                changes::undo(Path::new(&source.path), &done)
+            }
+            LogKind::Proposed | LogKind::Collected => bail!("这一步没有可以撤销的"),
+        };
+        self.db.set_log_undone(id, now_ms())?;
+        self.assistant_changed();
+        Ok(json!({ "left": left }))
+    }
+
+    /// The person rewrites a memory entry (`text`, `topic`) or drops it (`DELETE`); logged like the
+    /// assistant's own changes, so it can be restored too.
+    pub fn edit_assistant_memory(&self, id: &str, body: Option<&Value>) -> Result<Value> {
+        let before = self.db.assistant_memory_entry(id)?.context("没有这条记忆")?;
+        let after = match body {
+            None => {
+                self.db.drop_assistant_memory(id)?;
+                None
+            }
+            Some(b) => {
+                let mut m = before.clone();
+                if let Some(t) = b["text"].as_str() {
+                    m.text = t.trim().to_string();
+                }
+                if let Some(t) = b["topic"].as_str() {
+                    m.topic = t.trim().to_string();
+                }
+                if m.text.is_empty() {
+                    bail!("内容是空的");
+                }
+                m.updated_at = now_ms();
+                self.db.put_assistant_memory(&m)?;
+                Some(m)
+            }
+        };
+        self.db.add_log(&LogEntry {
+            id: new_id("l"),
+            kind: LogKind::Memory,
+            data: json!({ "before": tools::memory_json(&before), "after": after.as_ref().map(tools::memory_json), "byPerson": true }),
+            at: now_ms(),
+            undone_at: None,
+        })?;
+        self.assistant_changed();
+        Ok(json!({ "ok": true }))
+    }
+
+    /// Tick off a todo (`done: true`) or bring it back; with no body, drop it.
+    pub fn edit_assistant_todo(&self, id: &str, body: Option<&Value>) -> Result<Value> {
+        let mut t = self.db.todo(id)?.context("没有这条待办")?;
+        match body {
+            None => self.db.drop_todo(id)?,
+            Some(b) => {
+                t.done_at = b["done"].as_bool().unwrap_or(true).then(now_ms);
+                self.db.put_todo(&t)?;
+            }
+        }
+        self.assistant_changed();
+        Ok(json!({ "ok": true }))
+    }
+}

@@ -273,6 +273,30 @@ impl Layout {
         self.cache().join("prices.json")
     }
 
+    // ---- The personal assistant (`assistant`)
+
+    /// The personal assistant's model key (`0600`), written when the person saves it, removed
+    /// when they clear it or forget the assistant.
+    pub fn assistant_key(&self) -> PathBuf {
+        self.secrets().join("assistant").join("key.json")
+    }
+
+    /// The assistant's sidecar, one directory per version (`<version>/` with its `node_modules`),
+    /// installed the first time the assistant wakes; installing a new version removes the others.
+    pub fn assistant_sidecar(&self) -> PathBuf {
+        self.cache().join("assistant")
+    }
+
+    /// The assistant's sidecar's working directory and `HOME`; empty, emptied with `tmp/`.
+    pub fn assistant_tmp(&self) -> PathBuf {
+        self.tmp().join("assistant")
+    }
+
+    /// The sidecar's install output and its processes' stderr, appended.
+    pub fn assistant_log(&self) -> PathBuf {
+        self.logs().join("assistant.log")
+    }
+
     // ---- The macOS app's own (`JanusHome` writes them; the service only moves them)
 
     /// The app's own records, such as whether the macOS permission guidance was dealt with.

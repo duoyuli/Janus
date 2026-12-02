@@ -96,6 +96,9 @@ pub fn check(kind: ConfigKind, data: &Value) -> Vec<String> {
         // A workspace Loop (`orchestrator/loops.rs`).
         ConfigKind::Loop => round_trip::<crate::orchestrator::LoopDef>(data),
         ConfigKind::Meta => vec![],
+        // The personal assistant (`assistant`).
+        ConfigKind::Assistant => round_trip::<crate::assistant::Settings>(data),
+        ConfigKind::AssistantSource => round_trip::<crate::assistant::Source>(data),
         ConfigKind::Role
         | ConfigKind::Workspace
         | ConfigKind::HostEnv

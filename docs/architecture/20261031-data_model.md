@@ -21,6 +21,7 @@ $JANUS_HOME（默认 ~/.janus，权限 0700）
 │   ├── janus.db                          # SQLite（WAL 模式）
 │   ├── secrets/                          # 0700
 │   │   ├── agents/<agent-id>.json        # Agent 的凭据字段和环境变量中的私有值，权限 0600
+│   │   ├── assistant/key.json            # 个人助理的模型密钥，权限 0600
 │   │   └── library/<item-id>.json        # 资源库 MCP 服务器的环境变量和 HTTP header 值，权限 0600
 │   ├── roles/<role-id>/avatar.png        # 数字员工的头像，256×256 PNG
 │   ├── agents/<agent-id>/
@@ -62,10 +63,11 @@ $JANUS_HOME（默认 ~/.janus，权限 0700）
 | `events` | `(run_id, seq)` | 事件日志，Run 的唯一事实来源 |
 | `attempts` | `(run_id, task, n)` | 每次尝试的执行者、运行时、会话、工作目录、状态、错误、起止时间 |
 | `artifacts` | 无 | 产物的路径、类型、SHA-256、大小 |
-| `configs` | `(kind, id)` | 设置对象，种类是 `db.rs` 的枚举 `ConfigKind`；数字员工（`Role`）、工作区（`Workspace`）、值班（`LoopDef`）、资源库的资源和来源、应用的语言和 MCP 路由的设置按结构体读写（`Setting`：`Db::get`、`list`、`put`），Agent 连接的字段由 Agent 目录（`kinds`）和配置检查决定，仍按 JSON 读写：`connection`、`role`、`workspace`、`loop`（[工作区值班](../domains/20261121-loops.md#loop_model)，按 `LoopDef` 读写），资源库的 `library_item`、`library_source`，应用的语言 `language`（一行，见[注入的语言](../domains/20261031-goal_mode.md#prompt_language)），MCP 路由的设置 `mcp_router`（一行 `{"code"}`，代码模式是否打开；没有这一行时为打开，见 [MCP 路由](../domains/20261116-resource_library.md#mcp_router)），本机环境里挡住的路径 `host_env`（见[本机环境](20261031-frontend.md#host_env)），手机访问的开关 `lan_access`（一行 `{"enabled"}`；没有这一行时为关，见[配对的设备](../operations/20261031-security.md#paired_devices)），以及 `meta` 中的标记（例如默认角色已经写入过的标记 `seeded`）；各类的字段登记在 `data_shape.rs` |
+| `configs` | `(kind, id)` | 设置对象，种类是 `db.rs` 的枚举 `ConfigKind`；数字员工（`Role`）、工作区（`Workspace`）、值班（`LoopDef`）、资源库的资源和来源、应用的语言和 MCP 路由的设置按结构体读写（`Setting`：`Db::get`、`list`、`put`），Agent 连接的字段由 Agent 目录（`kinds`）和配置检查决定，仍按 JSON 读写：`connection`、`role`、`workspace`、`loop`（[工作区值班](../domains/20261121-loops.md#loop_model)，按 `LoopDef` 读写），资源库的 `library_item`、`library_source`，应用的语言 `language`（一行，见[注入的语言](../domains/20261031-goal_mode.md#prompt_language)），MCP 路由的设置 `mcp_router`（一行 `{"code"}`，代码模式是否打开；没有这一行时为打开，见 [MCP 路由](../domains/20261116-resource_library.md#mcp_router)），本机环境里挡住的路径 `host_env`（见[本机环境](20261031-frontend.md#host_env)），手机访问的开关 `lan_access`（一行 `{"enabled"}`；没有这一行时为关，见[配对的设备](../operations/20261031-security.md#paired_devices)），个人助理的设置 `assistant`（一行，`assistant::Settings`）和信息源 `assistant_source`（`assistant::Source`，见[个人助理](../domains/20261202-assistant.md#model)），以及 `meta` 中的标记（例如默认角色已经写入过的标记 `seeded`）；各类的字段登记在 `data_shape.rs` |
 | `verifications` | `(run_id, task, attempt, attempt_id)` | 每次验证的结果和细节 |
 | `memories` | `id` | 工作区的[团队记忆](../domains/20261123-team_memory.md#memory_model)：`workspace`、`kind`（`fact`、`decision`、`pitfall`、`howto`、`preference`）、`title`、`hook`、`body`、`refs`（依据的文件和内容哈希，JSON）、`external`（写的时候读过外部内容），这一版的 `run_id`、`who`（成员 id，用户是 `user`）和 `author`，`created_at`、`updated_at`；删除工作区时一并删除 |
 | `memory_revisions` | `seq` | 笔记的[历史版本](../domains/20261123-team_memory.md#memory_history)：每次改写前的版本和整理删掉的笔记（`memory_id`、`workspace` 和这一版的全部字段，`written_at` 是它的修改时间），以及结束它的 `change`（`rewritten`、`merged`、`removed`、`restored`、`user_deleted`）、`changed_at`、`changed_in`（哪个 Run，用户为空）、`reason`、`into_id`；用户删除的笔记只留一行标题，整理开始时清掉；整理删掉 30 天后连同历史清掉；删除工作区时一并删除 |
+| `assistant_items`、`assistant_memory`、`assistant_proposals`、`assistant_todos`、`assistant_messages`、`assistant_log` | `id` | [个人助理](../domains/20261202-assistant.md#storage)：信息源收来的条目（`source` 加 `key` 唯一）、它对用户的了解、整理文件夹的方案、待办、对话和简报、做过的事；删除信息源时删它的条目，「删除助理的全部数据」清空六张表 |
 | `inbox_marks` | `key` | 用户对[收件箱](20261031-frontend.md#inbox)条目做的事：`snoozed_until`（推迟到的时刻，毫秒）和 `ignored`（不再提醒）。`key` 是条目的 `<run id>/<什么>`；条目消失时它的这一行一并删掉（`Db::keep_inbox_marks`），见 [HTTP API：收件箱](../interfaces/20261031-http_api.md#inbox) |
 | `commands` | `(run_id, command_id)` | 已占用的 Run 操作 id：执行前写入（`state` 为 `running`），生效后改为 `done`，失败时删除；服务启动时把还是 `running` 的改为 `interrupted`（`CommandState`）。用于按 `commandId` 只执行一次 |
 
@@ -127,6 +129,7 @@ $JANUS_HOME（默认 ~/.janus，权限 0700）
 | 31 | 新表 `inbox_marks`：收件箱的推迟和忽略记在服务端，每个客户端看到同一个收件箱。以前记在应用本机设置（`janus.inbox.snoozed`、`janus.inbox.ignored`）里的不搬过来，升级后推迟过的条目回到「待处理」 |
 | 32 | 产品研发组的 5 个默认数字员工以中国企业家的名字命名，id 改为名字的拼音：`pmo`→`zhang-yiming`、`marketing`→`li-yanhong`、`product-manager`→`zhang-xiaolong`、`developer`→`qiu-bojun`、`qa`→`zhang-ruimin`（`NAMED_AFTER_PEOPLE`）。名字和头像字仍是旧默认值的默认角色一起换，用户改过名字的保留；新 id 像数据版本 17 一样改到角色记录、工作区的负责人和成员、历史任务和对话的成员、头像目录。见[默认角色](../domains/20261031-agents_and_roles.md#product_launch_roles) |
 | 33 | 默认的质量工程师从张瑞敏改名雷军，id `zhang-ruimin`→`lei-jun`（`RENAMED_PEOPLE`），做法和数据版本 32 相同：名字和头像字仍是「张瑞敏」「瑞敏」的一起换成「雷军」，用户改过名字的保留；新 id 改到角色记录、工作区的负责人和成员、历史任务和对话的成员、头像目录。数据版本 32 直接取今天的名字，从更早版本升级的不会经过「张瑞敏」。见[默认角色](../domains/20261031-agents_and_roles.md#product_launch_roles) |
+| 36 | 个人助理：新表 `assistant_items`、`assistant_memory`、`assistant_proposals`、`assistant_todos`、`assistant_messages`、`assistant_log` 和它们的索引；`configs` 多两种类型 `assistant`、`assistant_source`。已有的数据不变。见 [ADR：个人助理](../decisions/20261202-personal_assistant.md) |
 | 34 | 团队记忆：`memories` 加 `refs`（已有的为 `[]`）和 `external`（已有的为 `0`），新表 `memory_revisions` 和它的索引（`add_note_history`）；已有的笔记没有更早的版本。见 [ADR：团队记忆记下依据和每个版本](../decisions/20261130-memory_sources_and_versions.md) |
 
 <a id="snapshots"></a>

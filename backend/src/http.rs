@@ -13,6 +13,7 @@ use axum::{Json, Router};
 use serde_json::json;
 use std::sync::Arc;
 
+mod assistant;
 mod devices;
 mod files;
 pub mod lan;
@@ -244,6 +245,7 @@ pub fn router(app: Arc<App>, via: Via) -> Router {
         // Every other path is the web client: its files, or its page.
         .fallback(web::serve)
         // Goals and messages carry pasted images as base64 (10 images of up to 10 MB each).
+        .merge(assistant::routes())
         .layer(axum::extract::DefaultBodyLimit::max(160 * 1024 * 1024))
         .layer(axum::middleware::from_fn_with_state((app.clone(), via), devices::guard))
         .with_state(app)
