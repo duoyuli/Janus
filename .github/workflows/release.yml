@@ -28,7 +28,7 @@ permissions:
 
 jobs:
   # Two legs of one job: the maintainer's own Mac, which picks a job up in seconds, and GitHub's Mac
-  # for when it is offline (.github/scripts/claim-runner.sh). Only one of them builds and publishes.
+  # for when it is offline (.github/scripts/claim-runner.sh). Only one of them builds and uploads the package.
   dmg:
     name: Build Janus.dmg (${{ matrix.where }})
     strategy:
@@ -135,11 +135,37 @@ jobs:
             dist/update.json
             dist/SHA256SUMS.txt
 
-      # The tests are CI's, for the same commit (pushed to main with the tag), running while this
+      # GitHub's machine is thrown away after the job; the maintainer's is not.
+      - name: Put the keychain list back
+        if: always() && runner.environment == 'self-hosted'
+        run: |
+          [ -f "$RUNNER_TEMP/keychains.before" ] || exit 0
+          security list-keychains -d user -s $(cat "$RUNNER_TEMP/keychains.before")
+          security delete-keychain "$RUNNER_TEMP/signing.keychain-db" 2>/dev/null || true
+          rm -f "$RUNNER_TEMP/keychains.before"
+
+  # Waiting for CI and publishing hold no Mac: CI's own macOS job needs the same local runner, and a
+  # dmg leg that waited for CI there waited on itself (2026.12.02.9, LESSONS.md). The dmg job ends
+  # once the package is uploaded; this job takes it from the run's artifacts.
+  publish:
+    name: Publish
+    if: github.ref_type == 'tag'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      # The same check the dmg job ran before building; here for the channel.
+      - name: Channel
+        id: ch
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: .github/scripts/release-channel.sh "${GITHUB_REF_NAME}" "${GITHUB_SHA}"
+
+      # The tests are CI's, for the same commit (pushed to main with the tag), running while the dmg job
       # packages: publish only once they passed there. CI's answer is its job "CI result", not the
       # run's conclusion: a hosted leg that never got a machine fails the run after the tests passed.
       - name: Wait for CI on this commit
-        if: steps.claim.outputs.work == 'true' && github.ref_type == 'tag'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -163,13 +189,32 @@ jobs:
           done
           echo "CI for ${GITHUB_SHA} did not finish within 40 minutes."; exit 1
 
+      # The package comes from this run's dmg job, whichever leg built it.
+      - name: Wait for the package
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          name="Janus-${GITHUB_REF_NAME#v}"
+          for i in $(seq 1 120); do
+            n="$(gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}/artifacts?per_page=100" \
+                  --jq "[.artifacts[] | select(.name == \"$name\")] | length" || echo 0)"
+            if [ "$n" -gt 0 ]; then
+              gh run download "${GITHUB_RUN_ID}" --repo "${GITHUB_REPOSITORY}" --name "$name" --dir dist
+              ls dist; exit 0
+            fi
+            failed="$(gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}/jobs?per_page=100" \
+                  --jq '[.jobs[] | select((.name | startswith("Build Janus.dmg")) and .conclusion == "failure")] | length' || echo 0)"
+            if [ "$failed" -gt 0 ]; then echo "Building Janus.dmg failed: see the dmg job of this run."; exit 1; fi
+            sleep 20
+          done
+          echo "No package ${name} within 40 minutes."; exit 1
+
       - name: Publish release
-        if: steps.claim.outputs.work == 'true' && github.ref_type == 'tag'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           tag="${GITHUB_REF_NAME}"
-          version="${{ steps.v.outputs.version }}"
+          version="${GITHUB_REF_NAME#v}"
           # The change log is written before tagging: the section "## <version>" in CHANGELOG.md.
           notes="$(awk -v h="## ${version}" '
             $0 == h { on = 1; next }
@@ -198,12 +243,3 @@ jobs:
           else
             gh release create "$tag" dist/Janus-*.dmg dist/Janus-*.tar.gz dist/update.json dist/SHA256SUMS.txt --title "Janus ${version}" --notes "$body" "${flags[@]}"
           fi
-
-      # GitHub's machine is thrown away after the job; the maintainer's is not.
-      - name: Put the keychain list back
-        if: always() && runner.environment == 'self-hosted'
-        run: |
-          [ -f "$RUNNER_TEMP/keychains.before" ] || exit 0
-          security list-keychains -d user -s $(cat "$RUNNER_TEMP/keychains.before")
-          security delete-keychain "$RUNNER_TEMP/signing.keychain-db" 2>/dev/null || true
-          rm -f "$RUNNER_TEMP/keychains.before"

@@ -34,15 +34,16 @@
 <a id="release"></a>
 ## 发布
 
-`.github/workflows/release.yml` 在推送 `v*` 标签时运行：
+`.github/workflows/release.yml` 在推送 `v*` 标签时运行两个任务：Mac 上的 `dmg` 打包并上传为工作流产物（第 1 到 7 步），GitHub Linux 机器上的 `publish` 等 CI 和这个产物，再发布（第 8 步）。等 CI 不占 Mac：CI 的应用测试也要同一台本机运行器，2026.12.02.9 时 `dmg` 在本机上等 CI，CI 又在等这台机器，两边一直等到 40 分钟上限。
 
 1. 判断标签属于哪个渠道、能不能发布（`.github/scripts/release-channel.sh`），不行就在打包之前失败，见[发布渠道](#channels)。
 2. 安装 Rust 和 Node.js 24（Node.js 用来构建嵌进服务的 Web 客户端；本机运行器用机器自己的 Rust 和 Node.js）。运行环境 `macos-15` 是 Apple 芯片，构建出的都是 arm64。不用 Rust 缓存：标签上存的缓存只有这个标签自己能读，下一次发布用不上，main 上的缓存是 debug 的，对 release 构建没用。
-3. 不在这里跑测试：测试是 CI 的，标签指向的提交推到 main 时 CI 已经在跑，和这里的打包同时进行；发布前一步等这个提交在 main 上的 CI 给出结论（任务「CI result」，见[本机运行器](#local_runner)），没通过（失败、被取消）或找不到这个提交的 CI 时不发布。找 CI 时读 CI 工作流最新的 50 次运行，自己按提交和 `push` 挑，不用 GitHub 按提交、分支或事件过滤的查询：那份索引会比新的运行落后十几分钟，2026.12.02.7 因此在 CI 已经通过时判成「找不到 CI」而没发出去。测试版的提交推到 `rc/` 分支时同样会跑 CI。
+3. 不在这里跑测试：测试是 CI 的，标签指向的提交推到 main 时 CI 已经在跑，和这里的打包同时进行；发布前一步等这个提交在 main 上的 CI 给出结论（任务「CI result」，见[本机运行器](#local_runner)），没通过（失败、被取消）或找不到这个提交的 CI 时不发布（`publish` 的「Wait for CI on this commit」）。找 CI 时读 CI 工作流最新的 50 次运行，自己按提交和 `push` 挑，不用 GitHub 按提交、分支或事件过滤的查询：那份索引会比新的运行落后十几分钟，2026.12.02.7 因此在 CI 已经通过时判成「找不到 CI」而没发出去。测试版的提交推到 `rc/` 分支时同样会跑 CI。
 4. 有 `MACOS_SIGNING_P12` secret 时，把证书导入临时钥匙串，设置 `JANUS_SIGN_IDENTITY` 和 `JANUS_SIGN_KEYCHAIN`，见[签名](#signing)；没有时用 ad-hoc 签名。
 5. 执行 `frontend/macos/scripts/package.sh --version <标签去掉 v>`（先按 lockfile 构建 Web 客户端，服务编译时把它嵌进去；服务和应用互不依赖，同时编译），得到 `dist/Janus.app`、`dist/Janus-<版本>.dmg` 和[更新部分](#update_parts)。
 6. 检查应用、服务和内置 Node.js 都是 arm64，校验签名；把两个更新部分重新拼装成应用再校验一次签名（更新器就是这样拼装的）；计算 SHA-256 写入 `SHA256SUMS.txt`（只写文件名，下载后在同一目录执行 `shasum -a 256 -c SHA256SUMS.txt` 即可核对）。
-7. 上传为工作流产物；等这个提交的 CI 通过（见第 3 步）后创建同名的 GitHub Release（测试版是 prerelease；已存在时覆盖上传并刷新说明），附上 DMG、更新部分、`update.json` 和校验和。Release 说明由 `CHANGELOG.md` 中「`## <版本>`」一节（中英双语）加上中英文的首次打开步骤和系统权限提示组成；找不到这一节时工作流失败。首次打开的 Gatekeeper 放行与资源访问授权分别说明，升级后可在「设置 › 通用 › macOS 权限」处理后者。
+7. 上传为工作流产物（`Janus-<版本>`），`dmg` 到此结束，本机运行器空出来。
+8. `publish` 用 `release-channel.sh` 再取一次渠道，等这个提交的 CI 通过（见第 3 步），再等这次运行出现 `Janus-<版本>` 产物并下载（哪条腿打的包都行；`dmg` 有一条腿失败、又没有产物时停下），然后创建同名的 GitHub Release（测试版是 prerelease；已存在时覆盖上传并刷新说明），附上 DMG、更新部分、`update.json` 和校验和。Release 说明由 `CHANGELOG.md` 中「`## <版本>`」一节（中英双语）加上中英文的首次打开步骤和系统权限提示组成；找不到这一节时工作流失败。首次打开的 Gatekeeper 放行与资源访问授权分别说明，升级后可在「设置 › 通用 › macOS 权限」处理后者。
 
 发布一个稳定版本或测试版的完整操作见[发布步骤](#release_steps)。
 
@@ -93,7 +94,7 @@
 3. **验证**：`just e2e` 必须通过。发布前还要按合并前检查第 12 条运行 `just e2e --packaged --real`；用户明确说不跑时不跑，并在 change log 提交的说明里写明跳过了它、之前跑过哪些检查。只在 CI 满载时偶发、单独重跑能通过的失败，对照 `LESSONS.md` 的未解决项判断，新出现的记进去。
 4. **写 change log**：在 `CHANGELOG.md` 最上面写这一版的一节（规则见[发布](#release)），单独一个提交，提交说明是 `Write the change log for <版本>`。
 5. **先推提交，再打标签**：推送前再 `git fetch`，main 动过就先 rebase。标签推上去之后不要再推 main：新的推送会取消上一个提交还在跑的 CI，而 Release 要等标签所在提交的 CI。
-6. **看到结果再收尾**：`gh run list` 找到这次的 CI 和 Release，等 Release 结束（它先等 CI 的「CI result」通过，再打包发布），用 `gh release view <标签>` 确认附件齐全（5 个）。CI 的结论只看「CI result」任务：托管机器没排到时，那条腿显示失败或没有结论，不影响结论。
+6. **看到结果再收尾**：`gh run list` 找到这次的 CI 和 Release，等 Release 结束（它打包的同时等 CI 的「CI result」通过，两样都好了再发布），用 `gh release view <标签>` 确认附件齐全（5 个）。CI 的结论只看「CI result」任务：托管机器没排到时，那条腿显示失败或没有结论，不影响结论。
 
 ### 稳定版
 
@@ -133,7 +134,7 @@
 ### 发布失败时
 
 - **CI 没通过，Release 等不到它**：在 main（测试版在 `rc/` 分支）上修好再发。推送过的标签不再用，改用下一个序号；用 `gh release view <标签>` 确认那个标签没有 Release，用户同意后删掉它（`git push origin --delete <标签>`）；没发布出去的那一节 change log 并入新版本的一节，提交说明里写明原因。
-- **偶发失败**：先看是不是 `LESSONS.md` 未解决项里记过的，或单独重跑能通过。重跑 CI 失败的任务用 `gh run rerun <CI 的 run id> --failed`；Release 已经因为等 CI 失败而结束时，CI 通过后再 `gh run rerun <Release 的 run id>`。
+- **偶发失败**：先看是不是 `LESSONS.md` 未解决项里记过的，或单独重跑能通过。重跑 CI 失败的任务用 `gh run rerun <CI 的 run id> --failed`；Release 已经因为等 CI 失败而结束时，CI 通过后再 `gh run rerun <Release 的 run id> --failed`：只重跑没成功的任务，`publish` 用的还是这次运行已经上传的安装包，不重新打包（被取消的托管腿也会重跑，机器到了看到本机已经做完就让出）。
 - **`release-channel.sh` 拒绝了标签**：按它的提示改（稳定版不在 main 上、测试版不比稳定版新、测试版改了迁移却不在最新的 main 上），用新的标签名重发。
 
 <a id="versioning"></a>
@@ -181,7 +182,7 @@ GitHub 托管的 macOS arm64 运行器常常要排几分钟，容量不足时排
 - 读这次运行的任务状态失败时（GitHub API 偶尔重置连接）最多试 5 次，还读不到这一步才失败。
 - CI 里推送到 `main` 的运行和手动运行有 `local`；Pull Request 的运行只有 `hosted`，排不到就和原来一样失败。手动运行时 `leg` 选 `local` 只跑本机这条腿，用来单独试本机运行器上的应用测试（`gh workflow run ci.yml -f leg=local`）。
 
-**结论看「CI result」**：本机已经做完时，`hosted` 的机器一到就让出；它一直排不到时，GitHub 最后会取消它，整次运行显示失败，即使 `local` 已经通过。任务「CI result」是唯一的判定：Orchestrator 通过，并且某条腿的「Test」步骤成功；某条腿失败，或者所有腿都结束了却没有一条测过，就失败。Release 的「Wait for CI on this commit」读的是这个任务。Release 自己的运行在同样的情况下也会显示失败，安装包是否发出以 Release 页面和 `local` 那条腿为准。
+**结论看「CI result」**：本机已经做完时，`hosted` 的机器一到就让出；它一直排不到时，GitHub 最后会取消它，整次运行显示失败，即使 `local` 已经通过。任务「CI result」是唯一的判定：Orchestrator 通过，并且某条腿的「Test」步骤成功；某条腿失败，或者所有腿都结束了却没有一条测过，就失败。Release 的「Wait for CI on this commit」读的是这个任务。Release 自己的运行在同样的情况下也会显示失败，安装包是否发出以 Release 页面和 `publish` 任务为准。
 
 **本机这条腿和托管的差别**：不装 Rust 工具链（`dtolnay/rust-toolchain` 会改掉维护者的默认工具链），用机器上已有的 Rust、Swift、Node.js 和 `gh`；机器上只有命令行工具、没有 Xcode 时，Swift Testing 的宏插件要显式指定路径，构建和测试两步的额外参数由 `frontend/macos/scripts/swift-test-flags.sh` 给出（`just test-mac` 用的是同一个脚本，GitHub 的机器装了 Xcode，参数为空）；签名步骤改过的钥匙串搜索列表在最后一步恢复。打出的安装包用的是本机的 SDK 和编译器，和 `macos-15` 上打出的不完全一样，最低系统版本和签名相同。
 
