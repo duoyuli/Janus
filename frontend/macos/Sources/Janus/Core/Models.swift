@@ -66,10 +66,6 @@ struct Role: Hashable, Identifiable {
     static func initials(_ given: String, name: String) -> String {
         given.isEmpty ? String(name.replacingOccurrences(of: " ", with: "").prefix(2)).uppercased() : given
     }
-
-    /// How many of one digital employee a workspace's team may run at once
-    /// (`backend/src/agents/workspaces.rs`, `MAX_SLOTS`).
-    static let maxSlots = 8
 }
 
 /// A workspace: a folder, its shared material and its team (`backend/src/agents/workspaces.rs`).

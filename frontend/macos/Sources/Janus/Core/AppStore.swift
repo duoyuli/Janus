@@ -222,6 +222,11 @@ final class AppStore {
     /// (`roleGroups`), as `GET /api/setup` says.
     var setupSteps: [JSON] = []
     var servedRoleGroups: [JSON] = []
+    /// The server's limits on a workspace (`GET /api/setup` `limits`): how many of one digital
+    /// employee its team runs at once, and how long its shared material may be.
+    var setupLimits: JSON = .null
+    var maxSlots: Int { setupLimits["slots"].int ?? 1 }
+    var briefLimit: Int { setupLimits["brief"].int ?? .max }
 
     func loadSetup() async {
         do {
@@ -232,6 +237,7 @@ final class AppStore {
             defaultTeam = s["team"]
             setupSteps = s["onboarding"].array
             servedRoleGroups = s["roleGroups"].array
+            setupLimits = s["limits"]
         } catch { show(L.text("读取设置失败：\(error.localizedDescription)")) }
         await AvatarImages.shared.sync(roles, api: api)
         // How each role's tasks went in recent runs; the list works without it.

@@ -223,7 +223,7 @@ impl App {
     }
 }
 
-pub(super) const MAX_SLOTS: i64 = 8;
+pub const MAX_SLOTS: i64 = 8;
 
 /// The most a workspace's shared material may hold: it goes into every session's prompt.
 pub const BRIEF_LIMIT: usize = 8000;

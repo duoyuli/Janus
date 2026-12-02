@@ -369,6 +369,7 @@ enum Snapshots {
                                                         "canLead": store.roleEditorJudged?["canLead"] ?? .null,
                                                         "leadNote": store.roleEditorJudged?["leadNote"] ?? .null] } ?? .null,
                 // The new-chat page and the workspace editor list them the same way.
+                "setupLimits": ["slots": JSON(store.maxSlots), "brief": JSON(store.briefLimit)],
                 "roleGroups": JSON.array(store.servedRoleGroups.map { g in
                     ["group": g["group"], "title": g["title"], "roles": g["roles"]]
                 }),

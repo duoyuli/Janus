@@ -481,8 +481,8 @@ struct WorkspaceEditor: View {
                             Spacer()
                             Text(r.json["permLabel"].str.isEmpty ? "—" : r.json["permLabel"].str).font(.caption).foregroundStyle(.secondary)
                             if on.contains(id) && lead != id {
-                                let count = min(Role.maxSlots, max(1, slots[id] ?? 1))
-                                Stepper(value: Binding(get: { count }, set: { slots[id] = min(Role.maxSlots, max(1, $0)) }), in: 1...Role.maxSlots) {
+                                let count = min(store.maxSlots, max(1, slots[id] ?? 1))
+                                Stepper(value: Binding(get: { count }, set: { slots[id] = min(store.maxSlots, max(1, $0)) }), in: 1...store.maxSlots) {
                                     Text(verbatim: L.text("\(count) 个分身")).font(.caption).foregroundStyle(.secondary).monospacedDigit()
                                 }
                                 .controlSize(.small)
@@ -529,7 +529,7 @@ struct WorkspaceEditor: View {
     /// Edits not saved yet, so Cancel and Esc ask before throwing them away.
     private var dirty: Bool { initial.map { $0 != snapshot } ?? false }
     private var snapshot: [String] {
-        let slotSpec = on.sorted().map { id in "\(id):\(lead == id ? 1 : min(Role.maxSlots, max(1, slots[id] ?? 1)))" }.joined(separator: ",")
+        let slotSpec = on.sorted().map { id in "\(id):\(lead == id ? 1 : min(store.maxSlots, max(1, slots[id] ?? 1)))" }.joined(separator: ",")
         return [name, path, lead, slotSpec]
     }
     @Local private var initial: [String]?
@@ -543,7 +543,7 @@ struct WorkspaceEditor: View {
         let members = rawMembers.map { $0["role"].str }
         var loadedSlots: [String: Int] = [:]
         for m in rawMembers {
-            loadedSlots[m["role"].str] = min(Role.maxSlots, max(1, m["slots"].int ?? 1))
+            loadedSlots[m["role"].str] = min(store.maxSlots, max(1, m["slots"].int ?? 1))
         }
         slots = loadedSlots
         // A new workspace starts with the team the server proposes (the lead's group).
@@ -575,7 +575,7 @@ struct WorkspaceEditor: View {
     private func save() {
         saving = true
         let members = store.roles.map(\.id).filter { on.contains($0) }.map { id -> JSON in
-            let n = lead == id ? 1 : min(Role.maxSlots, max(1, slots[id] ?? 1))
+            let n = lead == id ? 1 : min(store.maxSlots, max(1, slots[id] ?? 1))
             return n > 1 ? JSON.object(["role": JSON(id), "slots": JSON(n)]) : JSON.object(["role": JSON(id)])
         }
         // The workspace is saved whole: keep its shared material as saved now.
@@ -615,9 +615,6 @@ struct BriefEditor: View {
     @Local private var brief = ""
     @Local private var saving = false
 
-    /// The backend's `BRIEF_LIMIT`: the shared material goes into every session's prompt.
-    static let limit = 8000
-
     /// What is saved now; the sheet may have opened with lines added to it.
     private var saved: String { store.workspace(original["id"].str)?.brief ?? original["brief"].str }
     private var dirty: Bool { brief != saved }
@@ -626,16 +623,16 @@ struct BriefEditor: View {
         SheetLayout(title: L.text("共享资料 · \(original["name"].str)"),
                     subtitle: L.text("产品定位、目标用户、约定、重要文件位置……每次任务都交给团队，写过的不再重复调研或问你。"), scrolls: false) {
             VStack(alignment: .leading, spacing: 8) {
-                TextArea(text: $brief, minHeight: 240, invalid: brief.count > Self.limit, label: L.text("共享资料"))
+                TextArea(text: $brief, minHeight: 240, invalid: brief.count > store.briefLimit, label: L.text("共享资料"))
                 HStack {
                     if dirty { Text(L.text("还没保存 · 保存后下个任务起生效")).font(.caption).foregroundStyle(Tone.amber.color) }
                     Spacer()
-                    Text(verbatim: "\(brief.count) / \(Self.limit)").font(.caption.monospacedDigit()).foregroundStyle(brief.count > Self.limit ? Tone.red.color : .secondary)
+                    Text(verbatim: "\(brief.count) / \(store.briefLimit)").font(.caption.monospacedDigit()).foregroundStyle(brief.count > store.briefLimit ? Tone.red.color : .secondary)
                 }
             }
         } footer: {
-            SheetActions(primary: L.text("保存"), dirty: dirty, busy: saving, disabled: !dirty || brief.count > Self.limit,
-                         help: brief.count > Self.limit ? L.text("超出 \(Self.limit) 字，删掉一些再保存") : "") { save() }
+            SheetActions(primary: L.text("保存"), dirty: dirty, busy: saving, disabled: !dirty || brief.count > store.briefLimit,
+                         help: brief.count > store.briefLimit ? L.text("超出 \(store.briefLimit) 字，删掉一些再保存") : "") { save() }
         }
         .frame(minWidth: 560, idealWidth: 600, minHeight: 420, idealHeight: 480)
         .onAppear { brief = original["brief"].str }

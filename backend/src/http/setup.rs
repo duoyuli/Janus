@@ -119,6 +119,7 @@ pub(super) async fn setup(State(app): State<Arc<App>>, Query(q): Query<SetupQuer
     reply(json!({
         "connections": connections, "roles": roles, "workspaces": workspaces, "team": team,
         "onboarding": onboarding, "roleGroups": role_groups,
+        "limits": { "slots": agents::MAX_SLOTS, "brief": agents::BRIEF_LIMIT },
     }))
 }
 
