@@ -78,7 +78,8 @@ enum Snapshots {
             case "run": store.open(.run(kv.last ?? ""))
             case "inbox": store.open(.inbox)
             case "chats": store.open(.chats)
-            case "assistant": store.open(.assistant)
+            // The settings panel covers the window: the person closes it before going elsewhere.
+            case "assistant": store.showingSettings = false; store.open(.assistant)
             case "home": store.open(.home(kv.last ?? ""))
             case "settings":
                 // Permissions and updates are sections of the general pane, not tabs.
@@ -257,7 +258,7 @@ enum Snapshots {
         case "ignore": await store.inbox.ignore(arg, store: store)
         case "close-window": NSApp.windows.first { $0.isVisible && $0.canBecomeMain }?.close()
         // The assistant's page as the person uses it: a page (`assistant-page home|briefs|memory|log`,
-        // or `sources|model` of the settings), a brief (`assistant-brief <id>`, `latest`), a proposal
+        // or `sources|model` of Settings › 助理), a brief (`assistant-brief <id>`, `latest`), a proposal
         // opened for approval (`assistant-proposal <id>`), approving some of its changes
         // (`assistant-approve <id> 0,2`), undoing a log entry (`assistant-undo <id>`), ticking a todo
         // (`assistant-todo <id>`), changing a source (`assistant-source`), writing in the field
@@ -265,8 +266,9 @@ enum Snapshots {
         case "assistant-page":
             if let tab = AssistantSettingsTab(rawValue: arg) {
                 store.assistantSettingsTab = tab
-                store.assistantPage = .settings
+                store.openSettings(.assistant)
             } else {
+                store.showingSettings = false
                 store.assistantPage = AssistantPage(rawValue: arg) ?? .home
             }
         case "assistant-brief": await store.showAssistantBrief(arg == "latest" ? nil : arg)

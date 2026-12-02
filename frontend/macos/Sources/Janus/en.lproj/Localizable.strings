@@ -1679,7 +1679,7 @@
 "现在看一遍" = "Look Now";
 "都只读，每 15 分钟看一遍，写简报和整理前也看一遍。会话只取你自己说的话；系统通知要给 Janus 完整磁盘访问，只读你勾选的应用。" = "All read only, looked at every 15 minutes and before each brief or look. Sessions give only what you said; notifications need Full Disk Access for Janus and are read only for the apps you tick.";
 "还没有信息源。从「添加」加一个。" = "No sources yet. Add one with Add.";
-"只有你自己定的：叫它什么、读哪些地方、用哪个模型。助理写的简报、关于我和它做过的事不在这里。" = "Only what you set: what to call it, where it reads, which model. What the assistant writes (briefs, About me, what it did) is not here.";
+"只有你自己定的：叫它什么、读哪些地方、用哪个模型。什么时候写简报、多久整理一次在助理的页面上。" = "Only what you decide: what it is called, what it reads, which model it uses. When it writes the brief and how often it looks over what came in are on the assistant's page.";
 "侧栏和页面上都用这个名字，它自己也这么称呼自己；留空用默认的" = "Shown in the sidebar and on its pages, and what it calls itself. Leave empty for the default";
 "设置的页面" = "Settings page";
 "那天之后" = "After It";

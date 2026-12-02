@@ -168,8 +168,9 @@ def assistant(ctx, c):
     same("应用的信息源和服务端一致", lambda a: [(s["id"], s["count"], s["line"], s["records"], s["apps"]) for s in a["sources"]])
     st = same("应用「添加」菜单和选目录的说明列出全部三个 Agent，和服务端一致", lambda a: a["sessions"])
     c(all(n in st["assistant"]["sessions"]["add"] for n in ("Claude Code", "Codex", "Pi")), f"「添加」菜单写着：{st['assistant']['sessions']['add']}")
-    app.do("open assistant", "assistant-page sources", "shot assistant-sources")
-    c(drawn(app.picture("assistant-sources")), "应用：信息源页画出来了（assistant-sources.png）")
+    st = app.do("open assistant", "assistant-page sources", "shot assistant-sources")
+    c(drawn(app.picture("assistant-sources")) and st["settings"] is True and st["settingsTab"] == "assistant" and st["assistantPage"] != "settings",
+      "应用：助理的信息源在全局设置的「助理」一栏里，不在助理页上（assistant-sources.png）")
     # Trying the model: the answer and how long it took beside the button, not a toast.
     st = app.until(lambda s: (s.get("assistantTest") or {}).get("ok") is True, "试连有结果", "open assistant", "assistant-page model", "assistant-test")
     c(re.fullmatch(r"模型回了「.+」· 用时 \d+\.\d 秒", st["assistantTest"]["text"]) is not None, f"应用：试连的结果写在按钮旁边，带用时：{st['assistantTest']['text']}")
@@ -283,6 +284,7 @@ def assistant(ctx, c):
     c(st["assistant"]["name"] == "小周", "设置里把助理改名「小周」，服务端存下了")
     app.do("open assistant", "assistant-page sources", "shot assistant-name")
     c(drawn(app.picture("assistant-name")), "应用：侧栏「助理」组和设置页都写着「小周」（assistant-name.png）")
+    c(app.do("open assistant", "assistant-page home")["settings"] is False, "回到助理页时设置面板关上了")
     app.do("open assistant", "assistant-name")
     st = same("应用里助理的名字清空，和服务端一致", lambda a: a["name"])
     c(st["assistant"]["name"] == "Janus", "名字清空后又叫 Janus")

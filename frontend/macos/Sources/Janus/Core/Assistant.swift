@@ -1,10 +1,10 @@
 import Foundation
 
-/// The assistant's pages: home (the conversation, and today's brief, approvals and todos beside
-/// it), the briefs to look back at, what it keeps about the person, what it did, and the settings
-/// the person made.
+/// The assistant's pages: home (the conversation, and approvals and todos beside it), the briefs to
+/// look back at, what it keeps about the person and what it did. Its settings are a pane of
+/// Settings (`SettingsTab.assistant`).
 enum AssistantPage: String, CaseIterable, Identifiable {
-    case home, briefs, memory, log, settings
+    case home, briefs, memory, log
     var id: String { rawValue }
 
     var title: String {
@@ -13,12 +13,11 @@ enum AssistantPage: String, CaseIterable, Identifiable {
         case .briefs: L.text("简报")
         case .memory: L.text("关于我")
         case .log: L.text("它做过的事")
-        case .settings: L.text("设置")
         }
     }
 }
 
-/// The settings page's tabs: what the person set, nothing the assistant wrote.
+/// The tabs of Settings › 助理: what the person set, nothing the assistant wrote.
 enum AssistantSettingsTab: String, CaseIterable, Identifiable {
     case sources, model
     var id: String { rawValue }

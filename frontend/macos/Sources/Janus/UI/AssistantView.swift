@@ -3,7 +3,7 @@ import SwiftUI
 /// The personal assistant's page: setting it up (the model, then consent to send what the sources
 /// hold to it), then its home: the conversation, with what waits for approval and the todos
 /// beside it. What it wrote (the briefs, 关于我, what it did) has a
-/// page each; the settings hold only what the person set. Everything shown is the server's view
+/// page each; what the person set (name, sources, model) is in Settings › 助理. Everything shown is the server's view
 /// (`GET /api/assistant`); the page only lays it out and sends what the person does.
 // @project-doc docs/architecture/20261031-frontend.md#assistant
 struct AssistantView: View {
@@ -61,7 +61,8 @@ struct AssistantView: View {
         .task { await store.loadAssistant() }
     }
 
-    /// The home page's head: what the assistant watches, its pages, and the settings.
+    /// The home page's head: what the assistant watches, when it works, its pages, and the way to
+    /// its settings.
     private func header(_ a: JSON) -> some View {
         PageHeader(title: store.assistantName, subtitle: a["glance"].str) {
             HStack(spacing: 16) {
@@ -69,7 +70,7 @@ struct AssistantView: View {
                 ForEach([AssistantPage.memory, .briefs, .log], id: \.self) { p in
                     Button(p.title) { store.assistantPage = p }.buttonStyle(.link)
                 }
-                Button { store.assistantPage = .settings } label: { Label(L.text("设置"), systemImage: "gearshape") }
+                Button { store.openSettings(.assistant) } label: { Label(L.text("设置"), systemImage: "gearshape") }
                     .help(L.text("信息源、模型与隐私：只有你自己定的"))
             }
         }
@@ -80,7 +81,6 @@ struct AssistantView: View {
         case .briefs: AssistantBriefs(store: store, view: a)
         case .memory: AssistantMemory(store: store, view: a)
         case .log: AssistantLog(store: store, view: a)
-        case .settings: AssistantSettingsPage(store: store, view: a)
         case .home: EmptyView()
         }
     }
@@ -207,7 +207,7 @@ struct AssistantRail: View {
                 Card(tint: .accent) {
                     Text(L.text("还没有信息源")).font(.headline)
                     Text(L.text("加一个文件夹、Agent 会话或系统通知，助理才有东西可读。")).font(.callout).foregroundStyle(.secondary)
-                    Button(L.text("去加信息源")) { store.assistantSettingsTab = .sources; store.assistantPage = .settings }.buttonStyle(.primary)
+                    Button(L.text("去加信息源")) { store.assistantSettingsTab = .sources; store.openSettings(.assistant) }.buttonStyle(.primary)
                 }
             }
             let proposals = t["proposals"].array

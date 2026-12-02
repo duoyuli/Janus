@@ -538,7 +538,7 @@ final class AppStore {
 
     /// The settings panel's panes.
     enum SettingsTab: String, CaseIterable {
-        case general, agents, library, usage, devices
+        case general, agents, assistant, library, usage, devices
     }
 
     /// The settings page's pane. The last one opened comes back.

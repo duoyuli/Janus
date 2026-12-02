@@ -1,9 +1,9 @@
 import AppKit
 import SwiftUI
 
-// The assistant's settings page: only what the person set — its sources, and the model, consent,
-// the levels of autonomy and deleting everything. What the assistant wrote is elsewhere
-// (`AssistantPages`).
+// The assistant's pane of Settings (Settings › 助理): only what the person set — its name, its
+// sources, and the model, consent, the levels of autonomy and deleting everything. When it works
+// (the brief, the organizing) is on its own page, with what it wrote (`AssistantPages`).
 // @project-doc docs/architecture/20261031-frontend.md#assistant
 
 /// The sources: each with how much it holds and when it last collected (or why it could not), a
@@ -202,22 +202,34 @@ struct NotificationApps: View {
     }
 }
 
-/// The settings page: the sources, or the model and privacy.
-struct AssistantSettingsPage: View {
+/// Settings › 助理: its name, then the sources, or the model and privacy. The view is the
+/// assistant's own (`GET /api/assistant`), read when the pane shows if the page has not yet.
+// @project-doc docs/architecture/20261031-frontend.md#assistant
+struct AssistantSettingsPane: View {
     let store: AppStore
-    let view: JSON
 
     var body: some View {
-        PageHeader(title: L.text("设置"), subtitle: L.text("只有你自己定的：叫它什么、读哪些地方、用哪个模型。助理写的简报、关于我和它做过的事不在这里。"))
-        Card { AssistantNameRow(store: store, name: view["setup"]["name"].str, shown: view["name"].str) }
-        Picker(L.text("设置的页面"), selection: Binding(get: { store.assistantSettingsTab }, set: { store.assistantSettingsTab = $0 })) {
-            ForEach(AssistantSettingsTab.allCases) { t in Text(t.title).tag(t) }
+        ScrollView {
+            VStack(alignment: .leading, spacing: 16) {
+                if let view = store.assistant {
+                    Text(L.text("只有你自己定的：叫它什么、读哪些地方、用哪个模型。什么时候写简报、多久整理一次在助理的页面上。"))
+                        .font(.callout).foregroundStyle(.secondary)
+                    Card { AssistantNameRow(store: store, name: view["setup"]["name"].str, shown: view["name"].str) }
+                    Picker(L.text("设置的页面"), selection: Binding(get: { store.assistantSettingsTab }, set: { store.assistantSettingsTab = $0 })) {
+                        ForEach(AssistantSettingsTab.allCases) { t in Text(t.title).tag(t) }
+                    }
+                    .pickerStyle(.segmented).labelsHidden().fixedSize()
+                    switch store.assistantSettingsTab {
+                    case .sources: AssistantSources(store: store, view: view)
+                    case .model: AssistantSettings(store: store, view: view)
+                    }
+                } else {
+                    ProgressView().frame(maxWidth: .infinity)
+                }
+            }
+            .padding(20)
         }
-        .pickerStyle(.segmented).labelsHidden().fixedSize()
-        switch store.assistantSettingsTab {
-        case .sources: AssistantSources(store: store, view: view)
-        case .model: AssistantSettings(store: store, view: view)
-        }
+        .task { if store.assistant == nil { await store.loadAssistant() } }
     }
 }
 
