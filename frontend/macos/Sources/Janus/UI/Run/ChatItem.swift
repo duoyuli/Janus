@@ -19,14 +19,14 @@ struct ChatItem: View {
             else if e.type == .agentThought { ThoughtLine(text: d["text"].str) }
         case .divider(let text, let sub, let git, let images)?:
             divider(text)
-            if let sub { Text(verbatim: sub).font(.caption).foregroundStyle(.secondary).textSelection(.enabled) }
-            if let git { Text(verbatim: git).font(.caption).foregroundStyle(.secondary).textSelection(.enabled) }
+            if let sub { Text(verbatim: sub).font(.caption).foregroundStyle(.secondary).selectable() }
+            if let git { Text(verbatim: git).font(.caption).foregroundStyle(.secondary).selectable() }
             StoredImages(run: run, paths: images, size: 56)
         case .attempt(let title, let git, let brief)?:
             VStack(alignment: .leading, spacing: 4) {
                 Divider()
                 Text(verbatim: title).font(.caption.weight(.semibold)).foregroundStyle(.secondary)
-                if let git { Text(verbatim: git).font(.caption).foregroundStyle(.secondary).textSelection(.enabled) }
+                if let git { Text(verbatim: git).font(.caption).foregroundStyle(.secondary).selectable() }
                 DisclosureGroup(brief) { CodeBlock(text: d["prompt"].str, maxHeight: 360) }.font(.caption)
             }
         case .note(let text, let tone)?:
@@ -80,7 +80,7 @@ struct ChatItem: View {
     }
 
     private func note(_ t: String, _ tone: Tone?) -> some View {
-        Text(t).font(.callout).foregroundStyle(tone?.color ?? .secondary).textSelection(.enabled)
+        Text(t).font(.callout).foregroundStyle(tone?.color ?? .secondary).selectable()
             .frame(maxWidth: ChatRhythm.reading, alignment: .leading)
     }
 
@@ -90,7 +90,7 @@ struct ChatItem: View {
             VStack(alignment: .trailing, spacing: 4) {
                 if b.insert { Text("↪ " + b.via).font(.caption.weight(.semibold)).foregroundStyle(Color.accent) }
                 StoredImages(run: run, paths: b.images)
-                if !b.text.isEmpty { Text(b.text).textSelection(.enabled) }
+                if !b.text.isEmpty { Text(b.text).selectable() }
                 if !b.insert && !b.via.isEmpty { Text(b.via).font(.caption).foregroundStyle(.secondary) }
             }
             .padding(10)
@@ -150,7 +150,7 @@ struct ToolRow: View {
                 .padding(8)
                 .frame(maxWidth: ChatRhythm.reading, alignment: .leading)
                 .background(Color.soft, in: RoundedRectangle(cornerRadius: 6))
-                .textSelection(.enabled)
+                .selectable()
             }
         })
     }

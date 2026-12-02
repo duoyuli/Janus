@@ -700,6 +700,25 @@ struct Hoverable: ViewModifier {
 
 extension View {
     func hoverable(_ cornerRadius: CGFloat = 8) -> some View { modifier(Hoverable(cornerRadius: cornerRadius)) }
+
+    /// Text the person can select, once the pointer has come over it. Selectable text lays out
+    /// about three times slower than plain text (a long reply: 37 ms against 12), and a run page
+    /// is mostly text: drawn plain, it opens in a fraction of the time, and the first time the
+    /// pointer reaches it, it turns selectable for good.
+    func selectable() -> some View { modifier(Selectable()) }
+}
+
+/// See `View.selectable()`.
+// @project-doc docs/architecture/20261031-frontend.md#constraints
+private struct Selectable: ViewModifier {
+    @Local private var on = false
+
+    func body(content: Content) -> some View {
+        Group {
+            if on { content.textSelection(.enabled) } else { content }
+        }
+        .onHover { inside in if inside && !on { on = true } }
+    }
 }
 
 /// A small action beside a heading or an item (add, edit, remove): a glyph, not a word. What it

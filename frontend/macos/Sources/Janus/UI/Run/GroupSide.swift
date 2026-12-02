@@ -66,7 +66,7 @@ struct GitPlaceRow: View {
                 Label { Text(verbatim: git.to) } icon: { Image(systemName: "arrow.turn.down.right") }
             }
             .font(.caption).foregroundStyle(.secondary)
-            .textSelection(.enabled)
+            .selectable()
             .frame(maxWidth: .infinity, alignment: .leading)
             if git.targets.count > 1 {
                 MoreMenu(label: L.text("结果合并到哪里")) {
@@ -275,10 +275,10 @@ struct TopicView: View {
             if !t.accept.isEmpty {
                 Text(L.text("验收标准")).font(.caption).foregroundStyle(.secondary)
                 ForEach(Array(t.accept.enumerated()), id: \.offset) { _, a in
-                    Text(MD.inline("· " + a)).font(.callout).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
+                    Text(MD.inline("· " + a)).font(.callout).selectable().fixedSize(horizontal: false, vertical: true)
                 }
             }
-            if !structure.isEmpty { Text(verbatim: structure).font(.caption).foregroundStyle(.secondary).textSelection(.enabled) }
+            if !structure.isEmpty { Text(verbatim: structure).font(.caption).foregroundStyle(.secondary).selectable() }
         }
         .padding(10)
         .frame(maxWidth: .infinity, alignment: .leading)

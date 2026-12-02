@@ -179,7 +179,7 @@ struct InlineDiff: View {
         }
         .background(Color.soft, in: RoundedRectangle(cornerRadius: 6))
         .clipShape(RoundedRectangle(cornerRadius: 6))
-        .textSelection(.enabled)
+        .selectable()
     }
 }
 

@@ -245,7 +245,7 @@ struct ThoughtLine: View {
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .textSelection(.enabled)
+        .selectable()
         .help(open ? L.text("收起思考") : L.text("展开思考"))
         .accessibilityLabel(L.text("思考"))
     }

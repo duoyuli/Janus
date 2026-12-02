@@ -44,14 +44,14 @@ struct CheckLine: View {
                     MethodTag(method: line.method)
                     Text(line.criterion)
                         .font(dense ? .footnote.weight(.medium) : .callout.weight(.medium))
-                        .textSelection(.enabled)
+                        .selectable()
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 if !line.evidence.isEmpty {
                     Text(MD.inline(line.evidence))
                         .font(.caption).foregroundStyle(.secondary)
                         .lineLimit(whole ? nil : 2)
-                        .textSelection(.enabled)
+                        .selectable()
                         .fixedSize(horizontal: false, vertical: true)
                     if line.folds {
                         Button(whole ? L.text("收起") : L.text("全文")) { whole.toggle() }
@@ -105,11 +105,11 @@ struct VerificationList: View {
                     Text(v.passed ? L.text("已确认这个子任务的结论") : L.text("结论没有得到确认"))
                         .font(.caption).foregroundStyle(v.passed ? .secondary : Tone.amber.color)
                 }
-                if !v.summary.isEmpty { Text(MD.inline(v.summary)).font(.callout).textSelection(.enabled).fixedSize(horizontal: false, vertical: true) }
+                if !v.summary.isEmpty { Text(MD.inline(v.summary)).font(.callout).selectable().fixedSize(horizontal: false, vertical: true) }
                 CheckLines(lines: v.checks, dense: true)
                 ForEach(v.evidence.indices, id: \.self) { i in
                     Text(MD.inline(v.evidence[i])).font(.caption).foregroundStyle(.secondary)
-                        .textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
+                        .selectable().fixedSize(horizontal: false, vertical: true)
                 }
                 RiskList(risks: v.risks, font: .caption)
             }
@@ -126,7 +126,7 @@ struct RiskList: View {
         ForEach(risks.indices, id: \.self) { i in
             HStack(alignment: .firstTextBaseline, spacing: 5) {
                 Text("⚠").foregroundStyle(Tone.amber.color).accessibilityHidden(true)
-                Text(MD.inline(risks[i])).font(font).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
+                Text(MD.inline(risks[i])).font(font).selectable().fixedSize(horizontal: false, vertical: true)
             }
         }
     }
@@ -174,7 +174,7 @@ struct DeliveryTaskView: View {
         HStack(alignment: .firstTextBaseline, spacing: 6) {
             // The id stays whole; the title gives way first.
             TaskTag(id: record.task).fixedSize()
-            Text(record.title).font(.callout.weight(.semibold)).textSelection(.enabled)
+            Text(record.title).font(.callout.weight(.semibold)).selectable()
                 .lineLimit(titleLimit).truncationMode(.tail)
             if !BoardLayout.deliveryRowStacks(width) {
                 Text(verbatim: row.metrics).font(.caption).foregroundStyle(.secondary)
@@ -223,10 +223,10 @@ struct DeliveryTaskView: View {
     @ViewBuilder private var expanded: some View {
         VStack(alignment: .leading, spacing: 6) {
             // The row title was shortened to one line; the body starts with the whole one.
-            Text(record.title).font(.callout.weight(.semibold)).textSelection(.enabled)
+            Text(record.title).font(.callout.weight(.semibold)).selectable()
                 .fixedSize(horizontal: false, vertical: true)
             Text(verbatim: L.text("证据：\(record.counts)"))
-                .font(.caption).foregroundStyle(.secondary).textSelection(.enabled)
+                .font(.caption).foregroundStyle(.secondary).selectable()
             CheckLines(lines: record.checks)
             EvidenceReminders(reminders: record.reminders)
             if !record.verifications.isEmpty {

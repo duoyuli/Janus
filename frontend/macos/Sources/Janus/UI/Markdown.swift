@@ -39,7 +39,7 @@ struct MarkdownText: View {
 
     var body: some View {
         MDBlocks(nodes: MD.blocks(text), base: Self.root, style: .prose)
-            .textSelection(.enabled)
+            .selectable()
     }
 }
 
@@ -237,14 +237,34 @@ struct MDTableLayout: Layout {
     /// Cells come row by row, the header first.
     let columns: Int
 
-    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
-        let w = widths(subviews, proposal.width)
-        return CGSize(width: w.reduce(0, +), height: heights(subviews, w).reduce(0, +))
+    /// What the cells measured, kept while they stay the same: SwiftUI asks a table its size several
+    /// times in one pass (every stack above it does), and each answer measured every cell's text
+    /// twice, once for its own width and once for its height in its column.
+    struct Cache {
+        /// Each column's own width: its widest cell.
+        var ideal: [CGFloat]
+        /// Each row's height, by the column widths it was measured at.
+        var heights: [[CGFloat]: [CGFloat]] = [:]
     }
 
-    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
-        let w = widths(subviews, bounds.width)
-        let h = heights(subviews, w)
+    func makeCache(subviews: Subviews) -> Cache {
+        Cache(ideal: (0..<columns).map { c in
+            stride(from: c, to: subviews.count, by: columns).map { subviews[$0].sizeThatFits(.unspecified).width }.max() ?? 0
+        })
+    }
+
+    func updateCache(_ cache: inout Cache, subviews: Subviews) {
+        cache = makeCache(subviews: subviews)
+    }
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout Cache) -> CGSize {
+        let w = Self.share(cache.ideal, proposal.width)
+        return CGSize(width: w.reduce(0, +), height: heights(subviews, w, &cache).reduce(0, +))
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout Cache) {
+        let w = Self.share(cache.ideal, bounds.width)
+        let h = heights(subviews, w, &cache)
         var y = bounds.minY
         for (r, height) in h.enumerated() {
             var x = bounds.minX
@@ -254,15 +274,6 @@ struct MDTableLayout: Layout {
             }
             y += height
         }
-    }
-
-    /// Column widths for the width offered (none or unbounded: each column's own width).
-    func widths(_ subviews: Subviews, _ offered: CGFloat?) -> [CGFloat] {
-        guard columns > 0 else { return [] }
-        let ideal = (0..<columns).map { c in
-            stride(from: c, to: subviews.count, by: columns).map { subviews[$0].sizeThatFits(.unspecified).width }.max() ?? 0
-        }
-        return Self.share(ideal, offered)
     }
 
     /// The widths for columns whose content wants `ideal`, within `offered`.
@@ -277,11 +288,14 @@ struct MDTableLayout: Layout {
         return zip(floor, wants).map { $0 + (more > 0 ? rest * $1 / more : 0) }
     }
 
-    private func heights(_ subviews: Subviews, _ widths: [CGFloat]) -> [CGFloat] {
+    private func heights(_ subviews: Subviews, _ widths: [CGFloat], _ cache: inout Cache) -> [CGFloat] {
         guard columns > 0 else { return [] }
-        return stride(from: 0, to: subviews.count, by: columns).map { start in
+        if let known = cache.heights[widths] { return known }
+        let h = stride(from: 0, to: subviews.count, by: columns).map { start in
             (0..<columns).map { subviews[start + $0].sizeThatFits(ProposedViewSize(width: widths[$0], height: nil)).height }.max() ?? 0
         }
+        cache.heights[widths] = h
+        return h
     }
 }
 

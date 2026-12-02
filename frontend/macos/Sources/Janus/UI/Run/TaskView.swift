@@ -38,10 +38,10 @@ struct TaskView: View {
                             Pill(label, tone)
                             if t.attempts.count > 1 { Pill(L.text("第 \(t.attempts.count) 次尝试")) }
                         }
-                        Text(t.title).font(.display(.title2)).textSelection(.enabled)
-                        if !t.desc.isEmpty { Text(t.desc).foregroundStyle(.secondary).textSelection(.enabled) }
-                        if !page.structure.isEmpty { Text(verbatim: page.structure).font(.caption).foregroundStyle(.secondary).textSelection(.enabled) }
-                        if let git = session.git { Text(verbatim: git).font(.caption).foregroundStyle(.secondary).textSelection(.enabled) }
+                        Text(t.title).font(.display(.title2)).selectable()
+                        if !t.desc.isEmpty { Text(t.desc).foregroundStyle(.secondary).selectable() }
+                        if !page.structure.isEmpty { Text(verbatim: page.structure).font(.caption).foregroundStyle(.secondary).selectable() }
+                        if let git = session.git { Text(verbatim: git).font(.caption).foregroundStyle(.secondary).selectable() }
                     }
                     Spacer()
                     Button(L.text("在审计日志中查看")) { run.auditCat = "all"; run.auditTask = t.id; run.auditActor = ""; run.highlight = nil; run.show(.audit) }
@@ -85,7 +85,7 @@ struct TaskView: View {
                                     CheckLine(line: row.line)
                                 }
                                 if !t.checks.isEmpty {
-                                    Text(verbatim: L.text("证据：\(summary.counts)")).font(.caption).foregroundStyle(.secondary).textSelection(.enabled)
+                                    Text(verbatim: L.text("证据：\(summary.counts)")).font(.caption).foregroundStyle(.secondary).selectable()
                                 }
                                 EvidenceReminders(reminders: summary.reminders)
                                 if !t.verificationFailures.isEmpty {
@@ -96,7 +96,7 @@ struct TaskView: View {
                                     Text(L.text("协作者提交的其他证据")).font(.callout).foregroundStyle(.secondary)
                                     VStack(alignment: .leading, spacing: 3) {
                                         ForEach(t.evidence.indices, id: \.self) { i in
-                                            Text(MD.inline(t.evidence[i])).font(.callout).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
+                                            Text(MD.inline(t.evidence[i])).font(.callout).selectable().fixedSize(horizontal: false, vertical: true)
                                         }
                                     }
                                 }
@@ -114,7 +114,7 @@ struct TaskView: View {
                                     Divider()
                                     VStack(alignment: .leading, spacing: 3) {
                                         Text(L.text("结果")).font(.callout).foregroundStyle(.secondary)
-                                        Text(MD.inline(t.summary)).font(.callout).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
+                                        Text(MD.inline(t.summary)).font(.callout).selectable().fixedSize(horizontal: false, vertical: true)
                                     }
                                 }
                             }
@@ -202,7 +202,7 @@ struct TimelineRow: View {
             HStack(alignment: .top, spacing: 10) {
                 EventIcon(mark: row.mark)
                 VStack(alignment: .leading, spacing: 4) {
-                    (Text(row.who).fontWeight(.semibold) + Text("　" + row.text)).font(.callout).textSelection(.enabled)
+                    (Text(row.who).fontWeight(.semibold) + Text("　" + row.text)).font(.callout).selectable()
                     if let d = row.detail { detail(d) }
                 }
                 Spacer()

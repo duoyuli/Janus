@@ -94,7 +94,7 @@ struct UsageRow: View {
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 12) {
             Text(label).foregroundStyle(.secondary).font(.callout).frame(width: 56, alignment: .leading)
-            Text(value).font(.callout).textSelection(.enabled)
+            Text(value).font(.callout).selectable()
                 .fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: .infinity, alignment: .leading)
         }
@@ -121,7 +121,7 @@ struct UsageReceipt: View {
                 Text(bill.headlineDetail).font(.caption).foregroundStyle(.secondary).multilineTextAlignment(.center)
             }
             .frame(maxWidth: .infinity)
-            .textSelection(.enabled)
+            .selectable()
             .accessibilityElement(children: .combine)
             ReceiptRule()
             ForEach(bill.stats) { ReceiptRow(line: $0) }
@@ -173,7 +173,7 @@ private struct ReceiptGroup: View {
                 .accessibilityElement(children: .combine)
             }
         }
-        .textSelection(.enabled)
+        .selectable()
     }
 }
 
@@ -204,7 +204,7 @@ private struct ReceiptRow: View {
         HStack(alignment: .firstTextBaseline, spacing: 12) {
             Text(line.label).foregroundStyle(.secondary)
             Spacer(minLength: 8)
-            Text(line.value).monospacedDigit().multilineTextAlignment(.trailing).textSelection(.enabled)
+            Text(line.value).monospacedDigit().multilineTextAlignment(.trailing).selectable()
                 .fixedSize(horizontal: false, vertical: true)
         }
         .font(.callout)

@@ -126,9 +126,9 @@ struct QueuedView: View {
                         Pill(run.queuePosition.map { L.text("排队中 · 第 \($0) 位") } ?? L.text("排队中"), .gray)
                         Spacer()
                     }
-                    Text(run.state.title).font(.display(.title2)).textSelection(.enabled)
+                    Text(run.state.title).font(.display(.title2)).selectable()
                     if run.state.run.goal.contains("\n") {
-                        Text(run.state.run.goal).font(.callout).foregroundStyle(.secondary).textSelection(.enabled)
+                        Text(run.state.run.goal).font(.callout).foregroundStyle(.secondary).selectable()
                     }
                     StoredImages(run: run, paths: run.state.run.images, size: 64)
                     Text(L.text("并行任务已满，排队中。前面的任务结束或暂停后自动开始。"))
@@ -228,7 +228,7 @@ struct BriefSuggestions: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             Text(L.text("负责人建议写入共享资料")).font(.callout.weight(.semibold))
-            ForEach(lines.indices, id: \.self) { i in Text("· \(lines[i])").font(.callout).textSelection(.enabled) }
+            ForEach(lines.indices, id: \.self) { i in Text("· \(lines[i])").font(.callout).selectable() }
             HStack {
                 Text(L.text("采纳后，这个工作区之后的任务都能看到。")).font(.caption).foregroundStyle(.secondary)
                 Spacer()

@@ -115,7 +115,7 @@ struct ReviewBody: View {
             VStack(alignment: .leading, spacing: 4) {
                 Text(L.text("你在交付后的要求")).font(.caption).foregroundStyle(.secondary)
                 ForEach(asked, id: \.seq) { m in
-                    Text(m.text).font(.callout).lineLimit(4).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
+                    Text(m.text).font(.callout).lineLimit(4).selectable().fixedSize(horizontal: false, vertical: true)
                 }
             }
             .padding(.leading, 10)
@@ -129,12 +129,12 @@ struct ReviewBody: View {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
                 Text(L.text("负责人")).font(.caption).foregroundStyle(.secondary)
                     .padding(.horizontal, 5).overlay(RoundedRectangle(cornerRadius: 4).strokeBorder(Color.line))
-                Text(MD.inline(d.headline)).font(.title3).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
+                Text(MD.inline(d.headline)).font(.title3).selectable().fixedSize(horizontal: false, vertical: true)
             }
         } else if !d.summary.isEmpty {
             let long = d.summary.count > 360
             if long && !run.resultOpen {
-                Text(MD.inline(d.summary)).lineLimit(8).textSelection(.enabled)
+                Text(MD.inline(d.summary)).lineLimit(8).selectable()
                     .fixedSize(horizontal: false, vertical: true)
                     .frame(maxWidth: .infinity, alignment: .leading)
                 Button(L.text("展开全文")) { run.resultOpen.toggle() }.buttonStyle(.link)
@@ -148,7 +148,7 @@ struct ReviewBody: View {
     /// One line of numbers for the round, as the server writes it: subtasks done, criteria met, how
     /// the evidence was got, files changed.
     @ViewBuilder private func facts(_ evidence: DeliveryEvidence) -> some View {
-        Text(verbatim: evidence.facts).font(.callout).foregroundStyle(.secondary).textSelection(.enabled)
+        Text(verbatim: evidence.facts).font(.callout).foregroundStyle(.secondary).selectable()
             .fixedSize(horizontal: false, vertical: true)
     }
 
@@ -166,9 +166,9 @@ struct ReviewBody: View {
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
                     Text(s.source == .lead ? "?" : "⚠").foregroundStyle(s.source == .lead ? Color.accent : Tone.amber.color).accessibilityHidden(true)
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(MD.inline(s.text)).font(.callout).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
+                        Text(MD.inline(s.text)).font(.callout).selectable().fixedSize(horizontal: false, vertical: true)
                         if !s.detail.isEmpty {
-                            Text(s.detail).font(.caption).foregroundStyle(.secondary).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
+                            Text(s.detail).font(.caption).foregroundStyle(.secondary).selectable().fixedSize(horizontal: false, vertical: true)
                         }
                     }
                     Spacer(minLength: 4)
@@ -195,7 +195,7 @@ struct ReviewBody: View {
             if !d.mergeNote.isEmpty {
                 Text(d.mergeNote).font(.callout)
                     .foregroundStyle(d.merge?.waitsOnPerson == true ? Tone.amber.color : Color.secondary)
-                    .textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
+                    .selectable().fixedSize(horizontal: false, vertical: true)
             }
             if !d.changed.isEmpty {
                 HStack(spacing: 6) {
@@ -292,7 +292,7 @@ struct ReviewBody: View {
         let isTag = parts.count == 2 && Self.taskId.found(in: parts[0])
         return HStack(alignment: .firstTextBaseline, spacing: 6) {
             if isTag { TaskTag(id: parts[0]) }
-            Text(MD.inline(isTag ? parts[1] : x)).font(.callout).textSelection(.enabled)
+            Text(MD.inline(isTag ? parts[1] : x)).font(.callout).selectable()
         }
     }
 }

@@ -103,7 +103,7 @@ struct QuestionAsk: View {
         let options = card.options
         let empty = run.picks[card.key] == nil && (decision ? note.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty : true)
         AskShell(run: run, card: card) {
-            if !card.text.isEmpty { Text(card.text).font(.body).textSelection(.enabled) }
+            if !card.text.isEmpty { Text(card.text).font(.body).selectable() }
             if !card.reason.isEmpty { Text(verbatim: card.reason).font(.callout).foregroundStyle(.secondary) }
         } controls: {
             if !options.isEmpty {
@@ -320,7 +320,7 @@ struct CodeBlock: View {
         ScrollView {
             Text(text)
                 .font(.system(size: 11.5, design: .monospaced))
-                .textSelection(.enabled)
+                .selectable()
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(10)
         }

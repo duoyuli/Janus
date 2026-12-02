@@ -92,7 +92,7 @@ struct GroupHeader: View {
                 Text(st.title.isEmpty ? L.text("正在连接 Janus 服务…") : st.title)
                     .font(.display(.title3)).lineLimit(1).truncationMode(.tail)
                     .help(st.title)
-                    .textSelection(.enabled)
+                    .selectable()
                 // The title is the goal's first line; the whole goal opens beside it.
                 Button { run.goalOpen.toggle() } label: {
                     Label(L.text("目标"), systemImage: "square.and.pencil")

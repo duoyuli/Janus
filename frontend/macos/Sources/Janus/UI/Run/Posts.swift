@@ -100,7 +100,7 @@ struct PostRow: View {
         if !post.lines.isEmpty {
             VStack(alignment: .leading, spacing: 2) {
                 ForEach(Array(post.lines.enumerated()), id: \.offset) { _, l in
-                    Text(MD.inline("· " + l)).font(.callout).foregroundStyle(.secondary).textSelection(.enabled)
+                    Text(MD.inline("· " + l)).font(.callout).foregroundStyle(.secondary).selectable()
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }
@@ -179,13 +179,13 @@ struct PostRow: View {
 
     /// What waits on the person: its card while open, else how it was settled.
     @ViewBuilder private var ask: some View {
-        if !post.text.isEmpty && !post.you { Text(MD.inline(post.text)).font(.callout).foregroundStyle(.secondary).textSelection(.enabled) }
+        if !post.text.isEmpty && !post.you { Text(MD.inline(post.text)).font(.callout).foregroundStyle(.secondary).selectable() }
         if post.you, let card = st.cards.first(where: { $0.key == post.key && !post.key.isEmpty }) {
             RequestCard(run: run, st: st, card: card)
         } else if !post.settled.isEmpty {
             HStack(spacing: 6) {
                 Image(systemName: "checkmark.circle").foregroundStyle(.secondary).accessibilityHidden(true)
-                Text(verbatim: post.settled).font(.callout).foregroundStyle(.secondary).textSelection(.enabled)
+                Text(verbatim: post.settled).font(.callout).foregroundStyle(.secondary).selectable()
             }
         }
     }
