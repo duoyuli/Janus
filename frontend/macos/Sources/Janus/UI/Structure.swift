@@ -166,3 +166,31 @@ struct WaitingCount: View {
             .accessibilityLabel(L.text("\(n) 件待处理"))
     }
 }
+
+/// A time of day as Janus keeps it: an hour and a minute in Janus's time zone, picked as two
+/// numbers and never as a `Date`, so nothing converts it through this Mac's own zone (a Loop's
+/// time, the daily brief's). Two menus rather than AppKit's typed time field, which took a pause
+/// between two digits as the end of the hour, so a slowly typed 18 became 08 (issue #3).
+struct ClockPicker: View {
+    @Binding var hour: Int
+    @Binding var minute: Int
+
+    var body: some View {
+        HStack(spacing: 4) {
+            Picker(L.text("时"), selection: $hour) {
+                ForEach(0..<24, id: \.self) { h in Text(String(format: "%02d", h)).tag(h) }
+            }
+            .labelsHidden().fixedSize()
+            Text(":")
+            Picker(L.text("分"), selection: $minute) {
+                ForEach(Self.minuteMarks(keeping: minute), id: \.self) { m in Text(String(format: "%02d", m)).tag(m) }
+            }
+            .labelsHidden().fixedSize()
+        }
+    }
+
+    /// The minutes the menu offers: every five, and the one already chosen.
+    static func minuteMarks(keeping minute: Int) -> [Int] {
+        Set(stride(from: 0, to: 60, by: 5)).union([minute]).sorted()
+    }
+}

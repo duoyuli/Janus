@@ -34,6 +34,12 @@ def time_zone(ctx, c):
                            f"应用里选了 {zone}", "open settings:general")
             c(ctx.api("GET", "/api/time-zone")["using"] == zone, f"设置 › 通用选了 {zone}，服务端存下，应用自己的日期也用它")
             c(wakes_at(zone) == "09:00", f"每天 9 点的值班按 {zone} 的 9 点开工")
+            shown = next(l for l in ctx.api("GET", f"/api/loops?workspace={t.ws['id']}&lang=zh")["loops"] if l["id"] == loop_id)
+            c(shown["wakes"].endswith("09:00 开工") and shown["phaseLine"] == f"摸鱼中 · {shown['wakes']}",
+              f"服务端按 {zone} 写出开工的时刻：{shown['wakes']}")
+            labelled = lambda s: any(l["id"] == loop_id and l["label"] == shown["phaseLine"] for l in s.get("loops", []))
+            c(labelled(app.until(labelled, "应用读到值班的开工时刻", "open settings:general")),
+              f"应用照服务端写的显示开工时刻（{shown['phaseLine']}），不按这台 Mac 的时区换算")
         app.do("open settings:general", "shot time-zone")
         c(drawn(app.picture("time-zone")), "应用：设置 › 通用里的时区一行画出来了（time-zone.png）")
 

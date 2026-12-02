@@ -3,6 +3,7 @@
 // @project-doc docs/interfaces/20261031-http_api.md#loops
 
 use super::{ApiResult, ok, reply};
+use crate::lang::tr;
 use crate::orchestrator::{App, WakeReason, loop_words};
 use crate::schedule::Schedule;
 use axum::Json;
@@ -39,7 +40,15 @@ pub(super) async fn schedule(State(app): State<Arc<App>>, Query(q): Query<Schedu
     let next = s.upcoming(crate::util::now_ms(), 3, &zone);
     let shape = loop_words::shape(&s.cron);
     let words = loop_words::words(&shape, lang);
-    reply(json!({ "cron": s.cron, "tz": crate::zone::name(&zone), "next": next, "shape": shape, "words": words }))
+    let clock = app.clock();
+    let times: Vec<String> = next.iter().map(|at| clock.date_time(*at, lang)).collect();
+    let upcoming = (!times.is_empty()).then(|| {
+        let times = times.join(" · ");
+        tr!(lang, "接下来：{times}", "Next: {times}")
+    });
+    reply(json!({
+        "cron": s.cron, "tz": crate::zone::name(&zone), "next": next, "upcoming": upcoming, "shape": shape, "words": words,
+    }))
 }
 
 /// Every Loop (of one workspace with `?workspace=`), with what each is doing now and what the
@@ -47,7 +56,7 @@ pub(super) async fn schedule(State(app): State<Arc<App>>, Query(q): Query<Schedu
 pub(super) async fn list(State(app): State<Arc<App>>, Query(q): Query<LoopsQuery>) -> ApiResult {
     let lang = super::views::lang_of(&app, q.lang.as_deref())?;
     let loops: Vec<Value> =
-        app.loops(q.workspace.as_deref())?.into_iter().map(|l| loop_words::shown(l, lang)).collect();
+        app.loops(q.workspace.as_deref())?.into_iter().map(|l| loop_words::shown(l, lang, &app.clock())).collect();
     reply(json!({ "loops": loops }))
 }
 
@@ -67,7 +76,7 @@ pub(super) async fn get(
     Query(q): Query<LangQuery>,
 ) -> ApiResult {
     let lang = super::views::lang_of(&app, q.lang.as_deref())?;
-    reply(loop_words::shown(app.loop_view(&app.loop_def(&id)?)?, lang))
+    reply(loop_words::shown(app.loop_view(&app.loop_def(&id)?)?, lang, &app.clock()))
 }
 
 /// Change a Loop's `name`, `prompt` and `schedule`.

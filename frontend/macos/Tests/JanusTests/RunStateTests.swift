@@ -99,18 +99,18 @@ private func servedTask(_ id: String, agent: String = "m1", status: String = "ru
     #expect(runLabel([:]).1 == .gray)
 }
 
-/// A Loop's schedule and phase read as the server words them, with times in this Mac's words.
+/// A Loop's schedule, phase and times read as the server words them, times included: the app
+/// writes none of them in this Mac's time zone.
 @Test func aLoopsScheduleAndPhaseReadAsShown() {
-    let loop: JSON = ["scheduleText": "每 2 小时", "pill": ["text": "已暂停", "tone": "gray"]]
+    let loop: JSON = ["scheduleText": "每 2 小时", "pill": ["text": "已暂停", "tone": "gray"], "phaseLine": "已暂停"]
     #expect(LoopText.schedule(loop) == "每 2 小时")
     #expect(LoopText.phase(loop) == ("已暂停", .gray))
-    // A time it asked for says so, with why.
-    let at = JSON(floatLiteral: L.nowMs() + 600_000)
-    let asked: JSON = ["pill": ["text": "摸鱼中", "tone": "gray"], "wakesAt": at, "asked": ["at": at, "why": "等 CI"]]
-    #expect(LoopText.asked(asked)?.hasSuffix(expectedCopy("再看一次：等 CI", ": 等 CI")) == true)
+    let asked: JSON = ["pill": ["text": "摸鱼中", "tone": "gray"], "phaseLine": "摸鱼中 · 明天 09:00 开工",
+                       "asked": ["at": 1, "why": "等 CI", "text": "它约了 明天 09:00 再看一次：等 CI"]]
+    #expect(LoopText.asked(asked) == "它约了 明天 09:00 再看一次：等 CI")
     #expect(LoopText.asked(loop) == nil)
     // The narrow column's pill keeps to the state; when it wakes goes on the line below.
-    #expect(LoopText.phase(asked).0.hasPrefix(expectedCopy("摸鱼中 · ", "Idle · ")))
+    #expect(LoopText.phase(asked).0 == "摸鱼中 · 明天 09:00 开工")
     #expect(LoopText.phase(asked, short: true).0 == "摸鱼中")
 }
 
@@ -201,8 +201,8 @@ private func servedTask(_ id: String, agent: String = "m1", status: String = "ru
     #expect(LoopSchedule.weekly(day: 0, hour: 20, minute: 5).cron == "5 20 * * 0")
     #expect(LoopSchedule.monthly(day: 1, hour: 8, minute: 0).cron == "0 8 1 * *")
     // The time menu offers every five minutes and keeps a minute a Loop already has.
-    #expect(LoopSchedule.minuteMarks(keeping: 0) == Array(stride(from: 0, to: 60, by: 5)))
-    #expect(LoopSchedule.minuteMarks(keeping: 7) == [0, 5, 7, 10, 15, 20, 25, 30, 35, 40, 45, 50, 55])
+    #expect(ClockPicker.minuteMarks(keeping: 0) == Array(stride(from: 0, to: 60, by: 5)))
+    #expect(ClockPicker.minuteMarks(keeping: 7) == [0, 5, 7, 10, 15, 20, 25, 30, 35, 40, 45, 50, 55])
 }
 
 /// The run page reads its conversation's events from the view, not the run's whole log: they are

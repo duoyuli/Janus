@@ -10,16 +10,16 @@ extension AppStore {
          "scheduleShape": ["kind": "daily", "hour": 9, "minute": 0]]
     }
 
-    /// When a schedule comes round next (`times`, ms), as the server reads it in Janus's time
-    /// zone; `error` says why it is not a schedule.
-    func preview(cron: String) async -> (times: [Double], error: String?) {
+    /// When a schedule comes round next, as the server reads it in Janus's time zone and words it
+    /// (「接下来：今天 09:00 · …」); `error` says why it is not a schedule.
+    func preview(cron: String) async -> (next: String, error: String?) {
         do {
-            let r = try await api.get("/api/loops/schedule?cron=\(API.q(cron))")
-            return (r["next"].array.compactMap(\.double), nil)
+            let r = try await api.get("/api/loops/schedule?cron=\(API.q(cron))&lang=\(L.serverLanguage)")
+            return (r["upcoming"].str, nil)
         } catch let e as APIError {
-            return ([], e.message)
+            return ("", e.message)
         } catch {
-            return ([], error.localizedDescription)
+            return ("", error.localizedDescription)
         }
     }
 
@@ -101,10 +101,6 @@ enum LoopSchedule: Equatable {
     static let minuteChoices = [5, 10, 15, 20, 30]
     static let hourChoices = [1, 2, 3, 4, 6, 8, 12]
 
-    /// The minutes the time menu offers: every five, and the one a Loop already has.
-    static func minuteMarks(keeping minute: Int) -> [Int] {
-        Set(stride(from: 0, to: 60, by: 5)).union([minute]).sorted()
-    }
 
     var cron: String {
         switch self {

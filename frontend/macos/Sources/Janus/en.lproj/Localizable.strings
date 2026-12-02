@@ -705,7 +705,6 @@
 "需要时检索" = "Searched when needed";
 "还没写" = "Empty";
 "还没有笔记" = "No notes yet";
-"%@ 开工" = "wakes %@";
 "%lld 条笔记" = "%lld notes";
 "从已安装的 Janus.app 打开这页。源码运行时权限可能记在终端名下。" = "Open this page from the installed Janus.app. From source, permissions may belong to the terminal.";
 "用安装包里的 Janus" = "Use the Installed App";
@@ -1163,7 +1162,6 @@
 "跳过排队，马上开工" = "Skip the queue and start now";
 "每 %lld 小时" = "Every %lld hours";
 "每 %lld 分钟" = "Every %lld minutes";
-"摸鱼中 · %@ 开工" = "Idle · wakes %@";
 "值班" = "Loop";
 "按时间表开工：看一眼、做判断，要改的事派成任务" = "Wakes on a schedule, takes a look, decides, and dispatches what needs changing as runs";
 "上次：%@" = "Last time: %@";
@@ -1204,8 +1202,6 @@
 "它自己不改文件，要改的事派成任务，结果到收件箱。" = "It does not change files itself; what needs changing is dispatched as runs, and results come to the inbox.";
 "更早的任务…" = "Earlier runs…";
 "只在你叫它时" = "Only when you call it";
-"它约了 %@ 再看一次" = "It asked to look again at %@";
-"它约了 %@ 再看一次：%@" = "It asked to look again at %1$@: %2$@";
 "什么时候开工" = "When It Wakes";
 "按时间表" = "On a schedule";
 "频率" = "Frequency";
@@ -1215,7 +1211,6 @@
 "每周" = "Weekly";
 "每月" = "Monthly";
 "写 cron 表达式" = "Write a cron expression";
-"接下来：%@" = "Next: %@";
 "分钟" = "Minutes";
 "小时" = "Hours";
 "时" = "Hour";
@@ -1691,7 +1686,6 @@
 "只有你自己定的：叫它什么、读哪些地方、用哪个模型。助理写的简报、关于我和它做过的事不在这里。" = "Only what you set: what to call it, where it reads, which model. What the assistant writes (briefs, About me, what it did) is not here.";
 "侧栏和页面上都用这个名字，它自己也这么称呼自己；留空用默认的" = "Shown in the sidebar and on its pages, and what it calls itself. Leave empty for the default";
 "设置的页面" = "Settings page";
-"每天几点写简报" = "Write the brief daily at";
 "那天之后" = "After It";
 "之后还没有别的动静。" = "Nothing else has happened since.";
 "就这份问它…" = "Ask About This…";

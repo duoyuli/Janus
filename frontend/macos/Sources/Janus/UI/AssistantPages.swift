@@ -16,7 +16,8 @@ struct AssistantBriefTime: View {
     /// What the button says.
     let line: String
     @Local private var on = true
-    @Local private var time = Date()
+    @Local private var hour = 8
+    @Local private var minute = 30
     @Local private var saving = false
 
     var body: some View {
@@ -37,8 +38,7 @@ struct AssistantBriefTime: View {
                     HStack {
                         Text(L.text("时间"))
                         Spacer()
-                        DatePicker(L.text("每天几点写简报"), selection: $time, displayedComponents: .hourAndMinute)
-                            .labelsHidden().datePickerStyle(.stepperField)
+                        ClockPicker(hour: $hour, minute: $minute)
                     }
                 }
                 Text(L.text("按 Janus 的时区（\(store.timeZone?["using"].string ?? NSTimeZone.default.identifier)）"))
@@ -59,12 +59,11 @@ struct AssistantBriefTime: View {
         on = !at.isEmpty
         let parts = (at.isEmpty ? fallback : at).split(separator: ":").compactMap { Int($0) }
         guard parts.count == 2 else { return }
-        time = Calendar.current.date(bySettingHour: parts[0], minute: parts[1], second: 0, of: Date()) ?? time
+        (hour, minute) = (parts[0], parts[1])
     }
 
     private func save() {
-        let hm = Calendar.current.dateComponents([.hour, .minute], from: time)
-        let value = on ? String(format: "%02d:%02d", hm.hour ?? 0, hm.minute ?? 0) : ""
+        let value = on ? String(format: "%02d:%02d", hour, minute) : ""
         saving = true
         Task {
             if await store.setAssistantBriefTime(value) { store.assistantBriefSettings = false }

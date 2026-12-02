@@ -4,20 +4,14 @@ import SwiftUI
 /// and its page (its session and what it dispatched).
 // @project-doc docs/architecture/20261031-frontend.md#loops
 
-/// What the app says about a Loop: its schedule and what it is doing now, as the server words it
-/// (`GET /api/loops`, `backend/src/orchestrator/loops/words.rs`); times in this Mac's words.
+/// What the app says about a Loop: its schedule, what it is doing now and when it wakes, as the
+/// server words it (`GET /api/loops`, `backend/src/orchestrator/loops/words.rs`). Its times are
+/// written there in Janus's time zone; the app converts none of them through this Mac's.
 enum LoopText {
     static func schedule(_ l: JSON) -> String { l["scheduleText"].str }
 
-    /// When it wakes next, to the minute: today, tomorrow or the day.
-    static func when(_ at: Double) -> String { L.dateTime(at) }
-
     /// The time it asked for itself (`next_wake`) and why, when that is what wakes it next.
-    static func asked(_ l: JSON) -> String? {
-        guard let at = l["asked"]["at"].double else { return nil }
-        let why = l["asked"]["why"].str
-        return why.isEmpty ? L.text("它约了 \(when(at)) 再看一次") : L.text("它约了 \(when(at)) 再看一次：\(why)")
-    }
+    static func asked(_ l: JSON) -> String? { l["asked"]["text"].string }
 
     /// How many runs it dispatched.
     static func dispatchedCount(_ l: JSON) -> Int { l["dispatchedCount"].int ?? 0 }
@@ -25,8 +19,7 @@ enum LoopText {
     /// The phase as a pill: idle (with when it wakes, unless `short`), working, paused, error.
     static func phase(_ l: JSON, short: Bool = false) -> (String, Tone) {
         let tone = Tone(rawValue: l["pill"]["tone"].str) ?? .gray
-        if !short, let at = l["wakesAt"].double { return (L.text("摸鱼中 · \(when(at)) 开工"), tone) }
-        return (l["pill"]["text"].str, tone)
+        return (short ? l["pill"]["text"].str : l["phaseLine"].str, tone)
     }
 }
 
@@ -72,7 +65,7 @@ struct LoopSection: View {
     /// said last; one line each. The column is narrow, so the pill keeps to the state alone.
     private func row(_ l: JSON) -> some View {
         let (label, tone) = LoopText.phase(l, short: true)
-        let wakes = l["wakesAt"].double.map { L.text("\(LoopText.when($0)) 开工") }
+        let wakes = l["wakes"].string
         let schedule = [LoopText.schedule(l), wakes].compactMap { $0 }.joined(separator: " · ")
         let last = l["status"]["lastSummary"].str
         return Button { store.open(.run(l["run"].str)) } label: {
@@ -119,7 +112,8 @@ struct LoopEditor: View {
     @Local private var weekday = 1
     @Local private var monthDay = 1
     @Local private var cronText = ""
-    @Local private var upcoming: [Double] = []
+    /// 「接下来：…」, as the server writes when the schedule comes round; empty while unknown.
+    @Local private var upcoming = ""
     @Local private var problem: String?
     @Local private var saving = false
 
@@ -190,7 +184,7 @@ struct LoopEditor: View {
                             if let problem {
                                 Text(problem).foregroundStyle(.red)
                             } else if !upcoming.isEmpty {
-                                Text(L.text("接下来：\(upcoming.map(LoopText.when).joined(separator: " · "))"))
+                                Text(verbatim: upcoming)
                             }
                         }
                         .font(.caption).fixedSize(horizontal: false, vertical: true)
@@ -234,19 +228,7 @@ struct LoopEditor: View {
     /// The controls of the chosen shape: how many minutes or hours, which day, what time, or the
     /// expression itself.
     @ViewBuilder private var shapeControls: some View {
-        // The time as two menus like the rest of the row: AppKit's typed time field took a pause
-        // between two digits as the end of the hour, so a slowly typed 18 became 08 (issue #3).
-        let timePicker = HStack(spacing: 4) {
-            Picker(L.text("时"), selection: $hour) {
-                ForEach(0..<24, id: \.self) { h in Text(String(format: "%02d", h)).tag(h) }
-            }
-            .labelsHidden().fixedSize()
-            Text(":")
-            Picker(L.text("分"), selection: $minute) {
-                ForEach(LoopSchedule.minuteMarks(keeping: minute), id: \.self) { m in Text(String(format: "%02d", m)).tag(m) }
-            }
-            .labelsHidden().fixedSize()
-        }
+        let timePicker = ClockPicker(hour: $hour, minute: $minute)
         switch shape {
         case "minutes":
             Picker(L.text("分钟"), selection: $minutes) {
@@ -314,14 +296,14 @@ struct LoopEditor: View {
 
     /// Ask the server when the schedule comes round, a moment after the person stops changing it.
     private func check() async {
-        guard scheduled else { (upcoming, problem) = ([], nil); return }
+        guard scheduled else { (upcoming, problem) = ("", nil); return }
         try? await Task.sleep(for: .milliseconds(300))
         if Task.isCancelled { return }
         let cron = schedule.cron
-        if cron.isEmpty { (upcoming, problem) = ([], L.text("写一条 5 段的 cron 表达式：分 时 日 月 星期")); return }
-        let (times, error) = await store.preview(cron: cron)
+        if cron.isEmpty { (upcoming, problem) = ("", L.text("写一条 5 段的 cron 表达式：分 时 日 月 星期")); return }
+        let (next, error) = await store.preview(cron: cron)
         if Task.isCancelled { return }
-        (upcoming, problem) = (times, error)
+        (upcoming, problem) = (next, error)
     }
 
     private var scheduleNote: String {
