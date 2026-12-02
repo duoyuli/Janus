@@ -18,7 +18,7 @@ struct MainView: View {
         }
         .animation(Motion.quick(reduceMotion), value: store.showingSettings)
         // A chat's proposal of digital employees, created once the person has looked.
-        .sheet(isPresented: Binding(get: { store.proposalSheet != nil }, set: { if !$0 { store.proposalSheet = nil } })) {
+        .sheet(isPresented: Binding(get: { store.proposalSheet != nil }, set: { if !$0 { store.closeProposal() } })) {
             ProposalSheetView(store: store)
         }
         .tint(Color.accent)

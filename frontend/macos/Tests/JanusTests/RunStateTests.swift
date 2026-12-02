@@ -206,15 +206,15 @@ private func servedTask(_ id: String, agent: String = "m1", status: String = "ru
 }
 
 /// The run page reads its conversation's events from the view, not the run's whole log: they are
-/// found by seq, a seq the view did not bring is none, and the proposal's mark reads back.
+/// found by seq, and a seq the view did not bring is none.
 @Test func theViewBringsTheEventsItsConversationIsDrawnFrom() {
     let e = { (seq: Int) -> JSON in ["seq": JSON(seq), "ts": JSON(seq * 1000), "type": "agent.message", "actor": "lead", "text": "", "data": ["text": JSON("第 \(seq) 条")]] }
-    let st = RunState(["seq": 40, "proposalSeq": 12, "events": [e(3), e(7), e(31)],
+    let st = RunState(["seq": 40, "events": [e(3), e(7), e(31)],
                        "sessions": ["agent:lead": ["events": [3, 5, 7, 31], "rows": []]]])
     #expect(st.event(7)?.data["text"].str == "第 7 条" && st.event(31)?.seq == 31 && st.event(3)?.seq == 3)
     #expect(st.event(5) == nil && st.event(40) == nil && st.event(0) == nil)
     #expect(st.session(.agent("lead")).evs.map(\.seq) == [3, 7, 31])
-    #expect(st.proposalSeq == 12 && st.seq == 40)
+    #expect(st.seq == 40)
 }
 
 /// What rows just opened bring goes into the view shown: their events in seq order with those it

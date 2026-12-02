@@ -399,9 +399,6 @@ struct RunState {
 
     init() {}
 
-    /// The newest event about digital employees a chat proposed: its proposal is read again when it moves.
-    var proposalSeq = 0
-
     init(_ j: JSON) {
         run = RunInfo(j["run"])
         let ts = j["tasks"].array.map(TaskState.init)
@@ -435,7 +432,6 @@ struct RunState {
         checks = Dictionary(j["checks"].object.compactMap { k, v in Int(k).map { ($0, CheckView.list(v)) } }, uniquingKeysWith: { a, _ in a })
         feed = Feed(j["feed"])
         seq = j["seq"].int ?? 0
-        proposalSeq = j["proposalSeq"].int ?? 0
         events = j["events"].array.map(Event.init)
         // An initializer sets `events` without its observer.
         infos = Self.infos(sessions, events: events)

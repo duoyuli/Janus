@@ -95,23 +95,62 @@ def roles(ctx, c):
     c([r["name"] for r in proposal["roles"]] == ["店铺负责人", "文案", "客服"] and [r["n"] for r in proposal["roles"]] == ["1", "2", "3"],
       "服务端记下这一批，按顺序编号")
     c(not any(r["group"] == "电商运营" for r in ctx.api("GET", "/api/setup")["roles"]), "用户确认之前一个也没有创建")
+    def card():
+        """The proposal's card in the conversation, as the server words it."""
+        return ctx.api("GET", f"/api/runs/{chat}/view?session=agent:lead")["lines"][str(proposal["proposal"])]
+
+    def drawn_card(r):
+        return next((p for p in r.get("proposals", []) if p["proposal"] == proposal["proposal"]), None)
+
+    served = card()
+    c(served["kind"] == "proposal" and served["state"] == "open" and [x["name"] for x in served["roles"]] == ["店铺负责人", "文案", "客服"],
+      f"提议是对话里的一张卡片，还没处理（{served['title']}）")
+    # The person changes the shop's lead before creating it: a new name and other instructions.
+    edited = {"name": "店长", "prompt": "你是店长，负责店铺运营。"}
     if ctx.app:
-        ctx.ui(c, chat, lambda r, s: [x["name"] for x in (r.get("proposal") or {}).get("roles", [])] == ["店铺负责人", "文案", "客服"],
-               "对话页显示服务端给的这一批：店铺负责人、文案、客服", pages=("density detail",))
-        st = ctx.app.do("proposal-open", f"proposal-agent {t.member_conn['id']}", "proposal-toggle 3", "shot proposal-sheet")
+        st = ctx.ui(c, chat, lambda r, s: (lambda p: p is not None and p["state"] == "open" and p["roles"] == ["店铺负责人", "文案", "客服"]
+                                           and p["title"] == served["title"])(drawn_card(r)),
+                    "提议画在对话里，卡片列出服务端给的这一批：店铺负责人、文案、客服", pages=("density detail",))
+        if st:
+            ctx.app.do(f"shot {chat}-proposal-card")
+            c(drawn(ctx.app.picture(f"{chat}-proposal-card")), f"应用：对话里的提议卡片画出来了（{chat}-proposal-card.png）")
+        st = ctx.app.do("proposal-edit 1", f"proposal-set 1 name {edited['name']}", f"proposal-set 1 prompt {edited['prompt']}",
+                        f"proposal-agent {t.member_conn['id']}", "proposal-toggle 3", "shot proposal-sheet")
         sheet = st["proposalSheet"]
-        c(sheet["chat"] == chat and [r["name"] for r in sheet["roles"]] == ["店铺负责人", "文案", "客服"] and sheet["picked"] == ["1", "2"],
-          "应用：确认表单列出这一批，去掉客服后勾选两位")
-        served = ctx.api("GET", f"/api/runs/{chat}/proposal?lang=zh")["groups"]
-        c(sheet["groups"] == [{"title": g["title"], "roles": g["roles"]} for g in served],
+        c(sheet["chat"] == chat and sheet["focus"] == "1" and [r["name"] for r in sheet["roles"]] == ["店铺负责人", "文案", "客服"]
+          and sheet["picked"] == ["1", "2"], "应用：点卡片上的店铺负责人，确认表单打开在它上面；去掉客服后勾选两位")
+        mine = sheet["edits"].get("1", {})
+        c(mine.get("name") == edited["name"] and mine.get("prompt") == edited["prompt"] and mine.get("group") == "电商运营" and mine.get("lead") is True,
+          f"应用：改了名字和指令，分组和负责人照旧（{mine}）")
+        groups = ctx.api("GET", f"/api/runs/{chat}/proposal?lang=zh")["groups"]
+        c(sheet["groups"] == [{"title": g["title"], "roles": g["roles"]} for g in groups],
           "应用：确认表单按服务端给的分组列出")
         c(drawn(ctx.app.picture("proposal-sheet")), "应用：确认表单画出来了（proposal-sheet.png）")
+        # Closed and opened again on the same proposal, the changes are still there.
+        st = ctx.app.do("close-sheet", "proposal-open")
+        c((st["proposalSheet"] or {}).get("edits", {}).get("1", {}).get("name") == edited["name"] and st["proposalSheet"]["picked"] == ["1", "2"],
+          "应用：关掉表单再打开，改过的和勾选的都还在")
         ctx.app.do("proposal-create")
-        ctx.ui(c, chat, lambda r, s: r.get("proposal") is None and s.get("proposalSheet") is None, "创建后对话页的提议消失，表单关闭")
+        st = ctx.ui(c, chat, lambda r, s: (drawn_card(r) or {}).get("state") == "created" and s.get("proposalSheet") is None,
+                    "创建后卡片留在对话里，写明创建了谁，表单关闭")
+        if st:
+            after = card()
+            mine = drawn_card(st["run"])
+            c(mine["status"] == after["status"] and mine["created"] == [x["name"] for x in after["created"]] and "店长" in mine["status"],
+              f"应用：卡片的结果和服务端一致（{mine['status']}）")
+            ctx.app.do(f"shot {chat}-proposal-created")
+            c(drawn(ctx.app.picture(f"{chat}-proposal-created")), f"应用：创建后的卡片画出来了（{chat}-proposal-created.png）")
     else:
-        ctx.api("POST", f"/api/runs/{chat}/proposal", {"proposal": proposal["proposal"], "picks": ["1", "2"], "connection": t.member_conn["id"]})
+        lead = next(r for r in proposal["roles"] if r["n"] == "1")
+        change = {k: lead[k] for k in ("name", "desc", "group", "color", "init", "lead", "prompt")} | edited
+        ctx.api("POST", f"/api/runs/{chat}/proposal",
+                {"proposal": proposal["proposal"], "picks": ["1", "2"], "edits": {"1": change}, "connection": t.member_conn["id"]})
+    made = [e for e in ctx.api("GET", f"/api/runs/{chat}")["events"] if e["type"] == "roles.created"]
+    c(len(made) == 1 and made[0]["data"]["edited"] == ["1"], "服务端记下用户改过哪一位")
+    c(card()["state"] == "created", "对话里的卡片写明已经创建")
     shop = [r for r in ctx.api("GET", "/api/setup")["roles"] if r["group"] == "电商运营"]
-    c(sorted(r["name"] for r in shop) == ["店铺负责人", "文案"], "勾选的两位成为「电商运营」组，没勾选的客服没有创建")
+    c(sorted(r["name"] for r in shop) == ["店长", "文案"], "勾选的两位成为「电商运营」组，没勾选的客服没有创建")
+    c(next(r for r in shop if r["name"] == "店长")["prompt"] == edited["prompt"], "店铺负责人按改过的名字和指令创建")
     c(all(r["connection"] == t.member_conn["id"] and not r["hires"] for r in shop) and any(r["lead"] for r in shop),
       "创建的人用选定的 Agent，负责人保留，没有提议数字员工的能力")
     code, text = ctx.api_error("POST", f"/api/runs/{chat}/proposal", {"proposal": proposal["proposal"], "picks": ["3"], "connection": t.member_conn["id"]})

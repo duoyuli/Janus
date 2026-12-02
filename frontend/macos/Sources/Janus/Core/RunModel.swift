@@ -15,9 +15,6 @@ enum RunPage: Hashable {
 final class RunModel {
     let id: String
     unowned let store: AppStore
-    /// For a chat: the digital employees its digital employee proposed that the person has not
-    /// acted on yet (`GET /api/runs/{id}/proposal`), as the server tells it; `nil` for none.
-    var proposal: Proposal?
     var api: API { store.api }
 
     var runJSON: JSON = .null

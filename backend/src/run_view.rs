@@ -474,9 +474,9 @@ pub struct RunState {
     /// The lead's newest reply in its own conversation, for a page that shows where the lead is
     /// without its whole conversation (the web client's run page).
     pub lead_reply: Option<LeadReply>,
-    /// The newest event about digital employees a chat proposed (`roles.proposed`, `roles.created`,
-    /// `roles.declined`), 0 for none: a client reads the proposal again when it moves.
-    pub proposal_seq: i64,
+    /// What became of each proposal of digital employees, for its card in the conversation.
+    #[serde(skip)]
+    pub proposals: Proposals,
     /// The newest event folded in.
     pub seq: i64,
     /// The person's messages to the lead outside any task, for the requests a round answers.
@@ -575,9 +575,7 @@ impl RunState {
         if e.kind() == EventKind::AgentMessage && e.task.is_none() && e.actor == "lead" {
             self.lead_reply = Some(LeadReply { seq: e.seq, ts: e.ts, text: text(&d["text"]) });
         }
-        if matches!(e.kind(), EventKind::RolesProposed | EventKind::RolesCreated | EventKind::RolesDeclined) {
-            self.proposal_seq = e.seq;
-        }
+        self.proposals.apply(e, d);
         if !e.actor.is_empty() && e.actor != "user" && e.actor != "janus" {
             self.agent(&e.actor).beat = e.ts;
         }
@@ -1460,6 +1458,40 @@ impl Drawn {
             seq: view.state.seq,
             events: view.events.unwrap_or_default().into_iter().filter(|e| new(&e.seq)).collect(),
             lines: view.lines.into_iter().filter(|(seq, _)| new(seq)).collect(),
+        }
+    }
+}
+
+/// What became of a chat's proposals of digital employees (`roles.proposed`): the newest one, and
+/// each one the person created from or declined, by its seq. Only the newest one still open can be
+/// acted on (`App::open_proposal`); an older one open was replaced.
+#[derive(Clone, Debug, Default)]
+pub struct Proposals {
+    pub newest: i64,
+    pub settled: HashMap<i64, Settled>,
+}
+
+/// How the person settled a proposal.
+#[derive(Clone, Debug)]
+pub enum Settled {
+    /// The employees made from it, `(id, name)`.
+    Created(Vec<(String, String)>),
+    Declined,
+}
+
+impl Proposals {
+    fn apply(&mut self, e: &Event, d: &Value) {
+        let of = d["proposal"].as_i64().unwrap_or_default();
+        match e.kind() {
+            EventKind::RolesProposed => self.newest = e.seq,
+            EventKind::RolesCreated => {
+                let made = list(&d["roles"]).iter().map(|r| (text(&r["id"]), text(&r["name"]))).collect();
+                self.settled.insert(of, Settled::Created(made));
+            }
+            EventKind::RolesDeclined => {
+                self.settled.insert(of, Settled::Declined);
+            }
+            _ => {}
         }
     }
 }

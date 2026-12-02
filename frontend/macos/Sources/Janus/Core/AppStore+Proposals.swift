@@ -3,46 +3,94 @@ import Foundation
 /// What 招聘顾问 proposes in a chat: the sheet the person creates the digital employees from.
 extension AppStore {
     /// The sheet for a chat's proposal: the proposal as the server gave it, which employees are
-    /// ticked (by number) and the agent they will run on.
+    /// ticked (by number), the person's changes to some of them (`edits`, by number) and the agent
+    /// they will run on.
     struct ProposalSheet {
         var chat: String
         var proposal: Proposal
         var connection: String
         var picked: Set<String> = []
+        var edits: [String: RoleDraft] = [:]
+        /// The employee the person clicked on its card: the sheet opens on it, being changed.
+        var focus: String?
         var error: String?
         var roles: [ProposedRole] { proposal.roles }
     }
 
-    /// Open the sheet on the digital employees chat `run` proposed, as the server has them now;
-    /// those whose name is taken start unticked.
+    /// Open the sheet on proposal `proposal` (its event's seq) of chat `run`, as the server has it
+    /// now; those whose name is taken start unticked. `edit`: the employee clicked on the card,
+    /// opened to be changed. A proposal already acted on or replaced since the card was drawn does
+    /// not open, nor does a click overtaken by a later one. A sheet closed before Create comes back
+    /// as it was left, while the proposal is the same.
     // @project-doc docs/domains/20261120-chats.md#proposed_employees
-    func openProposal(_ run: RunModel) async {
-        await run.loadProposal()
-        guard let p = run.proposal else { return }
-        proposalSheet = ProposalSheet(chat: run.id, proposal: p, connection: okConnections.first?["id"].str ?? "",
-                                      picked: Set(p.roles.filter { !$0.existing }.map(\.n)))
+    func openProposal(_ run: RunModel, _ proposal: Int, edit: String? = nil) async {
+        proposalAsks += 1
+        let ask = proposalAsks
+        let j = try? await api.get("/api/runs/\(API.q(run.id))/proposal?lang=\(L.serverLanguage)")
+        guard ask == proposalAsks, self.run?.id == run.id else { return }
+        guard let p = j.flatMap(Proposal.init), p.id.int == proposal else {
+            show(L.text("这一批数字员工已经处理过，或者被新的一批替换了"))
+            return
+        }
+        let kept = proposalDrafts[run.id].flatMap { $0.proposal.id == p.id ? $0 : nil }
+        var sheet = kept
+            ?? ProposalSheet(chat: run.id, proposal: p, connection: okConnections.first?["id"].str ?? "",
+                             picked: Set(p.roles.filter { !$0.existing }.map(\.n)))
+        sheet.proposal = p
+        sheet.error = nil
+        sheet.focus = edit
+        if let edit, sheet.edits[edit] == nil, let r = p.roles.first(where: { $0.n == edit }) { sheet.edits[edit] = r.draft }
+        proposalSheet = sheet
     }
 
-    /// Create the ticked employees of the open proposal; closes the sheet and says so when it
-    /// worked. They stay out of the way: the person is in the chat.
+    /// Close the sheet without creating anyone; what the person ticked and changed is kept for
+    /// the next time it opens on the same proposal.
+    func closeProposal() {
+        if let sheet = proposalSheet { proposalDrafts[sheet.chat] = sheet }
+        proposalSheet = nil
+    }
+
+    /// Whether `sheet` is still the one open: what comes back for it touches nothing else.
+    private func showing(_ sheet: ProposalSheet) -> Bool {
+        proposalSheet?.chat == sheet.chat && proposalSheet?.proposal.id == sheet.proposal.id
+    }
+
+    /// Drop chat `chat`'s kept sheet when it was for proposal `proposal`.
+    private func forget(_ chat: String, _ proposal: JSON) {
+        if proposalDrafts[chat]?.proposal.id == proposal { proposalDrafts[chat] = nil }
+    }
+
+    /// Create the ticked employees of the open proposal, with the person's changes; closes the
+    /// sheet and says so when it worked. They stay out of the way: the person is in the chat.
     func createProposed() async {
         guard let sheet = proposalSheet else { return }
         let picks = JSON.array(sheet.roles.map(\.n).filter { sheet.picked.contains($0) }.map { JSON($0) })
+        let edits = JSON.object(sheet.edits.mapValues(\.json))
         do {
-            let made = try await api.post("/api/runs/\(API.q(sheet.chat))/proposal", ["proposal": sheet.proposal.id, "picks": picks, "connection": JSON(sheet.connection)])
+            let made = try await api.post("/api/runs/\(API.q(sheet.chat))/proposal",
+                                          ["proposal": sheet.proposal.id, "picks": picks, "edits": edits, "connection": JSON(sheet.connection)])
+            forget(sheet.chat, sheet.proposal.id)
+            if showing(sheet) { proposalSheet = nil }
             await loadSetup()
-            proposalSheet = nil
             show(L.text("已创建 \(made.array.count) 位数字员工，在「设置 › 数字员工」里可以改"))
-        } catch { proposalSheet?.error = error.localizedDescription }
+        } catch {
+            if showing(sheet) { proposalSheet?.error = error.localizedDescription }
+        }
     }
 
-    /// Create none of what chat `run` proposed.
-    func declineProposal(_ run: RunModel) async {
-        guard let p = run.proposal else { return }
+    /// Create none of proposal `proposal` (its event's seq) of chat `run`.
+    func declineProposal(_ run: RunModel, proposal: Int) async {
         do {
-            _ = try await api.post("/api/runs/\(API.q(run.id))/proposal/decline", ["proposal": p.id])
-            await run.loadProposal()
+            _ = try await api.post("/api/runs/\(API.q(run.id))/proposal/decline", ["proposal": JSON(proposal)])
+            forget(run.id, JSON(proposal))
         } catch { show(error.localizedDescription) }
+    }
+
+    /// Open digital employee `id` in its editor, reading the settings first when this app has not
+    /// seen it yet (made from another device's confirmation).
+    func editRole(id: String) async {
+        if role(id) == nil { await loadSetup() }
+        if let r = role(id) { editRole(r.json) } else { show(L.text("找不到这位数字员工，可能已经删除")) }
     }
 
     /// The default digital employee who designs teams in a chat (`backend/roles/recruiter.md`).

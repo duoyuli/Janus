@@ -17,6 +17,14 @@ import SwiftUI
 ///     send-key commandReturn|return | press return|shift-return|command-return|escape (into the first composer) | update-channel stable|rc
 @MainActor
 enum Snapshots {
+    /// The proposal whose card in run `r` is still open, as a click on that card names it.
+    @MainActor private static func openProposal(_ r: RunModel) -> Int? {
+        r.shown.lines.values.lazy.compactMap { line -> Int? in
+            if case .proposal(let p) = line, p.state == .open { return p.proposal }
+            return nil
+        }.first
+    }
+
     /// The window `shot` pictures when set: the first visible one whose title starts with it.
     private static var target: String?
 
@@ -210,15 +218,26 @@ enum Snapshots {
                 if p[1] == "none" || image != nil { try? await store.setAvatar(p[0], image: image) }
             }
         // The open chat's proposal of digital employees, driven as the person does:
-        // `proposal-open` opens the sheet, `proposal-toggle <n>` ticks or unticks one,
-        // `proposal-agent <id>` picks the agent, `proposal-create` creates the ticked ones,
-        // `proposal-decline` creates none.
-        case "proposal-open": if let r = store.run { await store.openProposal(r) }
+        // `proposal-open` opens the sheet, `proposal-edit <n>` clicks employee n on the card (the
+        // sheet opens on it, being changed), `proposal-set <n> name|desc|group|prompt <text>`
+        // types into its field, `proposal-revert <n>` drops the change, `proposal-toggle <n>`
+        // ticks or unticks one, `proposal-agent <id>` picks the agent, `proposal-create` creates
+        // the ticked ones, `proposal-decline` declines the card still open.
+        case "proposal-open": if let r = store.run, let open = openProposal(r) { await store.openProposal(r, open) }
+        case "proposal-edit": if let r = store.run, let open = openProposal(r) { await store.openProposal(r, open, edit: arg) }
+        case "proposal-set":
+            let p = arg.split(separator: " ", maxSplits: 2).map(String.init)
+            let keys: [String: WritableKeyPath<RoleDraft, String>] = ["name": \.name, "desc": \.desc, "group": \.group, "prompt": \.prompt]
+            if p.count == 3, let key = keys[p[1]] {
+                if store.proposalSheet?.edits[p[0]] == nil, let r = store.proposalSheet?.roles.first(where: { $0.n == p[0] }) { store.proposalSheet?.edits[p[0]] = r.draft }
+                store.proposalSheet?.edits[p[0]]?[keyPath: key] = p[2]
+            }
+        case "proposal-revert": store.proposalSheet?.edits[arg] = nil
         case "proposal-toggle":
             if store.proposalSheet?.picked.contains(arg) == true { store.proposalSheet?.picked.remove(arg) } else { store.proposalSheet?.picked.insert(arg) }
         case "proposal-agent": store.proposalSheet?.connection = arg
         case "proposal-create": await store.createProposed()
-        case "proposal-decline": if let r = store.run { await store.declineProposal(r) }
+        case "proposal-decline": if let r = store.run, let open = openProposal(r) { await store.declineProposal(r, proposal: open) }
         // A group's menu: `group-bind <group>|<agent>`, `group-rename <from>|<to>`.
         case "group-bind":
             let p = arg.components(separatedBy: "|")
@@ -229,7 +248,7 @@ enum Snapshots {
         // Settings › 数字员工 › 找招聘顾问….
         case "recruiter-chat": await store.chatWithRecruiter()
         case "close-sheet":
-            store.closeRoleEditor(); store.proposalSheet = nil; store.editingWorkspace = nil; store.editingBrief = nil; store.editingLoop = nil; store.editingMemory = nil; store.editingMcp = nil; store.showingSettings = false
+            store.closeRoleEditor(); store.closeProposal(); store.editingWorkspace = nil; store.editingBrief = nil; store.editingLoop = nil; store.editingMemory = nil; store.editingMcp = nil; store.showingSettings = false
             model.permissions.dismissReview()
         case "snooze-first":
             if let e = store.inbox.open.first(where: \.canWait) { await store.inbox.snooze(e.key, until: Date().addingTimeInterval(3600), store: store) }
@@ -297,7 +316,8 @@ enum Snapshots {
                 // the name is taken), the groups they are listed under and which are ticked.
                 "proposalSheet": store.proposalSheet.map { p in
                     ["chat": JSON(p.chat), "error": p.error.map(JSON.init) ?? .null, "connection": JSON(p.connection),
-                     "picked": JSON.array(p.picked.sorted().map(JSON.init)),
+                     "picked": JSON.array(p.picked.sorted().map(JSON.init)), "focus": p.focus.map(JSON.init) ?? .null,
+                     "edits": .object(p.edits.mapValues(\.json)),
                      "roles": JSON.array(p.roles.map { r -> JSON in ["n": JSON(r.n), "name": JSON(r.name), "lead": JSON(r.lead), "existing": JSON(r.existing)] }),
                      "groups": JSON.array(p.proposal.groups.map { g -> JSON in ["title": JSON(g.title), "roles": JSON.array(g.roles.map(JSON.init))] })]
                 } ?? .null,
@@ -386,8 +406,13 @@ enum Snapshots {
             ]
             if let r = store.run {
                 let s = r.state
-                // A chat's open proposal of digital employees, as the server gave it.
-                let proposal: JSON = r.proposal?.json ?? .null
+                // The proposals of digital employees drawn in the lead's conversation, as their
+                // cards read: where each stands, who is on it and who was made from it.
+                let proposals = JSON.array(ChatCard.rows(run: r, st: r.shown, info: r.shown.session(.agent("lead")), target: .agent("lead")).compactMap { row -> JSON? in
+                    guard case .item(let e, _) = row, case .proposal(let p)? = r.shown.lines[e.seq] else { return nil }
+                    return ["proposal": JSON(p.proposal), "title": JSON(p.title), "state": JSON(p.state.rawValue), "status": JSON(p.status),
+                            "roles": JSON.array(p.roles.map { JSON($0.name) }), "created": JSON.array(p.created.map { JSON($0.name) })]
+                })
                 j["run"] = [
                     "id": JSON(r.id), "loaded": JSON(r.loaded), "live": JSON(r.live), "readOnly": .bool(r.readOnly), "page": JSON(String(describing: r.page)),
                     // What the run's menu and the group's header offer, as the server allows at the shown position.
@@ -417,8 +442,7 @@ enum Snapshots {
                     "goalNow": r.shown.run.goalNow.map(JSON.init) ?? .null,
                     "goalOpen": JSON(r.goalOpen),
                     "chat": JSON(r.isChat), "dream": JSON(r.isDream),
-                    "proposal": proposal,
-                    "proposalShown": .bool(r.proposal != nil),
+                    "proposals": proposals,
                     // The side panel's 交付物 under 文件.
                     "deliverables": JSON.array(r.shown.page.delivered.map { JSON($0.path) }),
                     "written": JSON.array(r.shown.page.written.map { JSON($0.path) }),

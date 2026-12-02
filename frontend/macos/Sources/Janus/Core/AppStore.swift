@@ -98,6 +98,10 @@ final class AppStore {
     var hostTry: JSON?
     /// The sheet that creates the digital employees a chat proposed, while it is open.
     var proposalSheet: ProposalSheet?
+    /// Each chat's sheet as the person left it without creating (`closeProposal`).
+    @ObservationIgnored var proposalDrafts: [String: ProposalSheet] = [:]
+    /// Counts the clicks that open a proposal's sheet: only the latest one opens it.
+    @ObservationIgnored var proposalAsks = 0
     /// Automatic updates already shown: leaving the settings page and coming back does not show
     /// "已自动更新" again (docs/architecture/20261031-adapters.md#update_check).
     var autoUpdateSeen: Set<String> = []

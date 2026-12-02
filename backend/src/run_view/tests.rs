@@ -748,17 +748,37 @@ fn the_view_brings_the_events_its_conversation_is_drawn_from() {
     assert!(fold(&log.events).view(true, false, &words, layout(false)).events.is_none());
 }
 
-/// The view says which event last touched a chat's proposal, so a client reads it again then.
+/// A chat's proposal is a card where it was made, and says what became of it: open while it is the
+/// newest one nobody acted on, then created, declined or replaced.
 #[test]
-fn the_view_says_when_the_proposal_last_moved() {
+fn a_proposal_is_a_card_in_the_conversation() {
     let mut log = goal_run();
-    assert_eq!(log.view().state.proposal_seq, 0);
-    log.add(ev("roles.proposed").actor("lead").data(json!({ "roles": [] })));
-    let proposed = log.events.last().unwrap().seq;
-    log.add(ev("agent.message").actor("lead").data(json!({ "text": "看看这几位。" })));
-    assert_eq!(log.view().state.proposal_seq, proposed);
-    log.add(ev("roles.declined").actor("user"));
-    assert_eq!(log.view().state.proposal_seq, log.events.last().unwrap().seq);
+    let employee = json!({ "name": "律师", "desc": "看合同", "group": "律所", "lead": false, "prompt": "你是律师。" });
+    let card = |log: &Log, seq: i64| {
+        let v = log.view();
+        let rows = &v.sessions["agent:lead"].rows;
+        assert!(
+            rows.iter().any(|r| matches!(r, super::turns::Row::Item { seq: s, fold: false, .. } if *s == seq)),
+            "a row of its own"
+        );
+        json!(v.lines[&seq])
+    };
+    log.add(ev("roles.proposed").actor("lead").data(json!({ "employees": [employee] })));
+    let first = log.events.last().unwrap().seq;
+    let open = card(&log, first);
+    assert_eq!((open["kind"].as_str(), open["state"].as_str()), (Some("proposal"), Some("open")));
+    assert_eq!(open["roles"][0]["n"], "1");
+    log.add(ev("roles.proposed").actor("lead").data(json!({ "employees": [employee, employee] })));
+    let second = log.events.last().unwrap().seq;
+    assert_eq!(card(&log, first)["state"], "replaced");
+    log.add(
+        ev("roles.created")
+            .actor("user")
+            .data(json!({ "proposal": second, "roles": [{ "id": "lawyer", "name": "律师" }] })),
+    );
+    let made = card(&log, second);
+    assert_eq!((made["state"].as_str(), made["status"].as_str()), (Some("created"), Some("已创建 1 位：律师")));
+    assert_eq!(made["created"], json!([{ "id": "lawyer", "name": "律师" }]));
 }
 
 /// Opening rows brings what they draw beyond what was drawn: with what the view brought at first,

@@ -50,6 +50,8 @@ const SHOWN: &[EventKind] = &[
     EventKind::AttemptFailed,
     EventKind::LeadEdited,
     EventKind::LeadRouted,
+    // Digital employees a chat proposed: a card where it proposed them.
+    EventKind::RolesProposed,
 ];
 
 /// Janus's own events that belong in the lead's conversation: the run it works on and a Loop's

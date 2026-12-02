@@ -1416,8 +1416,7 @@
 "正在保存…" = "Saving…";
 "创建 %lld 位" = "Create (%lld)";
 "创建数字员工" = "Create Digital Employees";
-"对话里提议的数字员工。看过指令，勾选要的人，选好由哪个 Agent 来做。" = "Digital employees proposed in the chat. Read their instructions, tick the ones you want and choose the Agent that runs them.";
-"%@ 提议了 %lld 位数字员工" = "%1$@ proposed %2$lld digital employees";
+"对话里提议的数字员工。看过指令，需要时改一改，勾选要的人，选好由哪个 Agent 来做。" = "Digital employees proposed in the chat. Read their instructions, change them if you like, tick the ones you want and choose the Agent that runs them.";
 "不用了" = "No Thanks";
 "查看并创建…" = "Review and Create…";
 "已创建 %lld 位数字员工，在「设置 › 数字员工」里可以改" = "Created %lld digital employees; change them in Settings › Digital Employees";
@@ -1559,3 +1558,13 @@
 "显示全文" = "Show all";
 "正在读取事件…" = "Reading the events…";
 "显示更早的 %lld 次调用" = "Show %lld earlier calls";
+"已修改" = "Changed";
+"修改" = "Change";
+"创建前改它的名字、职责、分组或指令" = "Change its name, responsibilities, group or instructions before creating it";
+"还原" = "Undo changes";
+"放弃修改，按提议的样子创建" = "Drop your changes and create it as proposed";
+"一句话说清它做什么" = "What it does, in one sentence";
+"点开修改 %@" = "Click to change %@";
+"在设置里打开" = "Open in Settings";
+"这一批数字员工已经处理过，或者被新的一批替换了" = "These digital employees were already handled, or a newer proposal replaced them";
+"找不到这位数字员工，可能已经删除" = "This digital employee can't be found; it may have been deleted";

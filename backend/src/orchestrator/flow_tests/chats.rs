@@ -2,6 +2,7 @@
 //! docs/domains/20261120-chats.md).
 
 use super::*;
+use crate::agents::RoleFile;
 
 fn calls(h: &Harness) -> String {
     std::fs::read_to_string(h.dir.join("fake").join("calls.log")).unwrap_or_default()
@@ -183,19 +184,44 @@ async fn a_hiring_chat_proposes_employees_the_person_creates() {
     let groups: Vec<(String, String, Vec<String>)> =
         newer.groups(crate::lang::Lang::Zh).into_iter().map(|g| (g.group, g.title, g.roles)).collect();
     assert_eq!(groups, [("律所".to_string(), "律所".to_string(), vec!["1".to_string(), "2".to_string()])]);
-    assert!(h.app.create_proposed(&id, open.proposal, &["1".into()], "fake").is_err(), "a replaced proposal");
-    assert!(h.app.create_proposed(&id, newer.proposal, &["3".into()], "fake").is_err(), "no third employee");
+    let none = HashMap::new();
+    assert!(h.app.create_proposed(&id, open.proposal, &["1".into()], &none, "fake").is_err(), "a replaced proposal");
+    assert!(h.app.create_proposed(&id, newer.proposal, &["3".into()], &none, "fake").is_err(), "no third employee");
 
-    let made = h.app.create_proposed(&id, newer.proposal, &["2".into(), "1".into()], "fake").unwrap();
+    // The person's changes are checked as the proposal was: one that does not pass, or one to an
+    // employee not in it, creates nobody.
+    let proposed = |n: usize| newer.roles[n].role.clone();
+    let blank = HashMap::from([("1".to_string(), RoleFile { prompt: " ".into(), ..proposed(0) })]);
+    let err = h.app.create_proposed(&id, newer.proposal, &["1".into()], &blank, "fake").unwrap_err().to_string();
+    assert!(err.contains("第 1 位：没有指令正文"), "{err}");
+    let stray = HashMap::from([("7".to_string(), proposed(0))]);
+    assert!(h.app.create_proposed(&id, newer.proposal, &["1".into()], &stray, "fake").is_err(), "no seventh employee");
+    let unticked = HashMap::from([("2".to_string(), RoleFile { prompt: String::new(), ..proposed(1) })]);
+    let err = h.app.create_proposed(&id, newer.proposal, &["1".into()], &unticked, "fake").unwrap_err().to_string();
+    assert!(err.contains("第 2 位：没有指令正文"), "a change to someone left unticked is checked too: {err}");
+    let err = h.app.create_proposed(&id, newer.proposal, &[], &none, "fake").unwrap_err().to_string();
+    assert!(err.contains("没有勾选"), "creating nobody is declining: {err}");
+    assert!(
+        h.app.open_proposal(&id).unwrap().is_some() && !h.app.roles().unwrap().iter().any(|r| r["group"] == "律所")
+    );
+
+    // The partner renamed and told otherwise; the lawyer's form sent back as it was.
+    let edits = HashMap::from([
+        ("1".to_string(), RoleFile { name: "主办合伙人".into(), prompt: "你是主办合伙人。".into(), ..proposed(0) }),
+        ("2".to_string(), proposed(1)),
+    ]);
+    let made = h.app.create_proposed(&id, newer.proposal, &["2".into(), "1".into()], &edits, "fake").unwrap();
     let names: Vec<&str> = made.iter().map(|r| r.name.as_str()).collect();
-    assert_eq!(names, ["律师", "合伙人"]);
+    assert_eq!(names, ["律师", "主办合伙人"]);
     let partner = h.app.role(&made[1].id).unwrap();
     assert!(partner.lead && !partner.hires && partner.group == "律所" && partner.connection == "fake");
-    assert_eq!(partner.prompt, "你是合伙人。");
+    assert_eq!(partner.prompt, "你是主办合伙人。");
     assert!(h.app.open_proposal(&id).unwrap().is_none(), "acted on");
-    assert!(h.app.create_proposed(&id, newer.proposal, &["1".into()], "fake").is_err(), "created once");
+    assert!(h.app.create_proposed(&id, newer.proposal, &["1".into()], &none, "fake").is_err(), "created once");
     let created = events(&h.app, &id).into_iter().find(|e| e.kind.as_str() == "roles.created").unwrap();
-    assert_eq!(created.data.unwrap()["proposal"], newer.proposal);
+    let data = created.data.unwrap();
+    assert_eq!(data["proposal"], newer.proposal);
+    assert_eq!(data["edited"], json!(["1"]), "only what the person changed");
 
     let (_, err) = call("propose_employees", json!({ "employees": [employee("助理", false)] })).await;
     assert!(!err);
@@ -204,6 +230,50 @@ async fn a_hiring_chat_proposes_employees_the_person_creates() {
     assert!(h.app.open_proposal(&id).unwrap().is_none());
     assert!(h.app.decline_proposed(&id, third.proposal).is_err(), "declined once");
     assert!(!h.app.roles().unwrap().iter().any(|r| r["name"] == "助理"));
+
+    // Each proposal is a card in the conversation where it was made, saying what became of it.
+    let layout = crate::run_view::Layout { session: Some("agent:lead".into()), ..Default::default() };
+    let view = json!(h.app.run_view(&id, None, crate::lang::Lang::Zh, layout).unwrap().unwrap());
+    let cards: Vec<&Value> = view["sessions"]["agent:lead"]["rows"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|r| r["kind"] == "item")
+        .map(|r| &view["lines"][r["seq"].to_string()])
+        .filter(|l| l["kind"] == "proposal")
+        .collect();
+    let states: Vec<(&str, &str)> =
+        cards.iter().map(|c| (c["state"].as_str().unwrap(), c["status"].as_str().unwrap_or(""))).collect();
+    assert_eq!(
+        states,
+        [
+            ("replaced", "已被新的一批替换"),
+            ("created", "已创建 2 位：律师、主办合伙人"),
+            ("declined", "没有创建这一批")
+        ]
+    );
+    assert_eq!(cards[0]["title"], "提议了 2 位数字员工");
+    assert_eq!(cards[1]["roles"][0]["name"], "合伙人", "the card shows what was proposed");
+    assert_eq!(cards[1]["created"][1], json!({ "id": made[1].id, "name": "主办合伙人" }));
+
+    // Created and declined at the same moment (two devices): it is settled once.
+    let (_, err) = call("propose_employees", json!({ "employees": [employee("顾问", false)] })).await;
+    assert!(!err);
+    let fourth = h.app.open_proposal(&id).unwrap().unwrap().proposal;
+    let (made, declined) = std::thread::scope(|s| {
+        let a = s.spawn(|| h.app.create_proposed(&id, fourth, &["1".into()], &none, "fake").is_ok());
+        let b = s.spawn(|| h.app.decline_proposed(&id, fourth).is_ok());
+        (a.join().unwrap(), b.join().unwrap())
+    });
+    assert!(made != declined, "one of them settles it");
+    let settled = events(&h.app, &id)
+        .into_iter()
+        .filter(|e| {
+            matches!(e.kind.as_str(), "roles.created" | "roles.declined")
+                && e.data.as_ref().unwrap()["proposal"] == fourth
+        })
+        .count();
+    assert_eq!(settled, 1);
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 

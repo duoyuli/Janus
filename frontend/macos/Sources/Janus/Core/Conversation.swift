@@ -325,6 +325,7 @@ enum ServedLine {
     case result(title: String, pills: [(String, Tone)], evidence: String?, risks: String?)
     case request(key: String, open: Bool, text: String, tone: Tone?, docked: String)
     case tool(Tool)
+    case proposal(ProposalLine)
 
     init?(_ j: JSON) {
         let tone = Tone(rawValue: j["tone"].str)
@@ -342,6 +343,7 @@ enum ServedLine {
             self = .tool(Tool(board: j["board"].bool ?? false, tag: j["tag"].str, verb: j["verb"].str, what: j["what"].str, mono: j["mono"].bool ?? false,
                               running: j["running"].bool ?? false, failed: j["failed"].bool ?? false, waiting: j["waiting"].bool ?? false,
                               summary: j["summary"].str, files: j["files"].str))
+        case "proposal": self = .proposal(ProposalLine(j))
         default: return nil
         }
     }
@@ -443,5 +445,41 @@ extension Conversation {
             keys = j["keys"].bool ?? false
             enabled = j["enabled"].bool ?? false
         }
+    }
+}
+
+/// Digital employees a chat proposed, as their card in the conversation reads (`Line::Proposal`):
+/// who they are, and whether the person still has them to create or what became of them.
+// @project-doc docs/domains/20261120-chats.md#proposed_employees
+struct ProposalLine {
+    enum State: String { case open, created, declined, replaced }
+    struct Employee: Identifiable {
+        let n: String
+        let name: String
+        let desc: String
+        let initials: String
+        let color: String
+        let lead: Bool
+        var id: String { n }
+    }
+    /// The `roles.proposed` event: creating or declining names it.
+    let proposal: Int
+    let title: String
+    let roles: [Employee]
+    let state: State
+    let status: String
+    /// Those made from it, `(id, name)`.
+    let created: [(id: String, name: String)]
+
+    init(_ j: JSON) {
+        proposal = j["proposal"].int ?? 0
+        title = j["title"].str
+        roles = j["roles"].array.map {
+            Employee(n: $0["n"].str, name: $0["name"].str, desc: $0["desc"].str, initials: Role.initials($0["init"].str, name: $0["name"].str),
+                     color: $0["color"].truthy ? $0["color"].str : "#64748b", lead: $0["lead"].truthy)
+        }
+        state = State(rawValue: j["state"].str) ?? .replaced
+        status = j["status"].str
+        created = j["created"].array.map { (id: $0["id"].str, name: $0["name"].str) }
     }
 }

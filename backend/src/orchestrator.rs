@@ -1252,6 +1252,10 @@ pub struct App {
     pub views: crate::run_view::Views,
     /// The workspaces' files the composer's `@` menu searched lately (`acp_view::FileIndex`).
     pub files: crate::acp_view::FileIndex,
+    /// Held while a chat's proposal is acted on: checking it is still open, making its digital
+    /// employees (each id found free) and recording what became of it go one at a time, so two
+    /// clicks never settle it twice nor give two employees one id.
+    pub settling: std::sync::Mutex<()>,
     /// Browsers and phones paired with Janus, and the network listener (`devices`).
     pub devices: crate::devices::DeviceState,
     /// One change of a kind at a time (`Gates`).
@@ -1415,6 +1419,7 @@ impl App {
             runs: Default::default(),
             views: Default::default(),
             files: Default::default(),
+            settling: Default::default(),
             devices: Default::default(),
             gates: Default::default(),
             adapter_state: Default::default(),

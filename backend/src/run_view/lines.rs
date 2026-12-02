@@ -76,6 +76,50 @@ pub enum Line {
         docked: String,
     },
     Tool(ToolLine),
+    /// Digital employees a chat proposed (`roles.proposed`), as a card in the conversation: who
+    /// they are, and whether the person still has them to create (`state`) or what became of them
+    /// (`status`, with those created).
+    Proposal {
+        proposal: i64,
+        title: String,
+        roles: Vec<ProposedLine>,
+        state: ProposalState,
+        #[serde(skip_serializing_if = "String::is_empty")]
+        status: String,
+        #[serde(skip_serializing_if = "Vec::is_empty")]
+        created: Vec<CreatedRole>,
+    },
+}
+
+/// One proposed employee on its card, by its number in the proposal (`n`); the instructions are
+/// read with the proposal (`GET /api/runs/{id}/proposal`).
+#[derive(Clone, Debug, Serialize)]
+pub struct ProposedLine {
+    pub n: String,
+    pub name: String,
+    pub desc: String,
+    pub group: String,
+    pub color: String,
+    pub init: String,
+    pub lead: bool,
+}
+
+/// An employee made from a proposal.
+#[derive(Clone, Debug, Serialize)]
+pub struct CreatedRole {
+    pub id: String,
+    pub name: String,
+}
+
+/// Where a proposal stands: still to be acted on, created from, declined, or replaced by a newer
+/// one before the person acted.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum ProposalState {
+    Open,
+    Created,
+    Declined,
+    Replaced,
 }
 
 /// A message to the agent in its bubble.
@@ -606,6 +650,7 @@ fn line(c: &Ctx<'_>, e: &Event, woke: Option<i64>) -> Option<Line> {
             note(format!("{icon} {}", e.text), tone)
         }
         // One line in the conversation; each criterion is a click away (and on the task page).
+        EventKind::RolesProposed => Some(proposal(e, d, st, w)),
         EventKind::ResultSubmitted => {
             let checks = list(&d["checks"]);
             let passed = checks.iter().filter(|c| truthy(&c["passed"])).count();
@@ -839,5 +884,50 @@ fn janus_label(w: &Words, call: &str, a: &Value, out: &str) -> (String, String) 
             (tr!(l, "写回看板：{said}", "Post to the board: {said}"), String::new())
         }
         _ => (format!("janus.{call}"), first),
+    }
+}
+
+/// The card of the proposal `e` (`Line::Proposal`).
+// @project-doc docs/domains/20261120-chats.md#proposed_employees
+fn proposal(e: &Event, d: &Value, st: &RunState, w: &Words) -> Line {
+    let l = w.lang;
+    let roles: Vec<ProposedLine> = list(&d["employees"])
+        .iter()
+        .enumerate()
+        .map(|(i, r)| ProposedLine {
+            n: (i + 1).to_string(),
+            name: text(&r["name"]),
+            desc: text(&r["desc"]),
+            group: text(&r["group"]),
+            color: text(&r["color"]),
+            init: text(&r["init"]),
+            lead: truthy(&r["lead"]),
+        })
+        .collect();
+    let n = roles.len();
+    let (state, created) = match st.proposals.settled.get(&e.seq) {
+        Some(super::Settled::Created(made)) => (
+            ProposalState::Created,
+            made.iter().map(|(id, name)| CreatedRole { id: id.clone(), name: name.clone() }).collect(),
+        ),
+        Some(super::Settled::Declined) => (ProposalState::Declined, vec![]),
+        None if st.proposals.newest == e.seq => (ProposalState::Open, vec![]),
+        None => (ProposalState::Replaced, vec![]),
+    };
+    let names = created.iter().map(|r| r.name.as_str()).collect::<Vec<_>>().join(w.and());
+    let k = created.len();
+    let status = match state {
+        ProposalState::Open => String::new(),
+        ProposalState::Created => tr!(l, "已创建 {k} 位：{names}", "Created {k}: {names}"),
+        ProposalState::Declined => l.pick("没有创建这一批", "None of them were created").into(),
+        ProposalState::Replaced => l.pick("已被新的一批替换", "Replaced by a newer proposal").into(),
+    };
+    Line::Proposal {
+        proposal: e.seq,
+        title: tr!(l, "提议了 {n} 位数字员工", "Proposed {n} digital employees"),
+        roles,
+        state,
+        status,
+        created,
     }
 }

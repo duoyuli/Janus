@@ -164,27 +164,8 @@ struct ChatView: View {
             if st.run.status == .failed && !st.run.error.isEmpty {
                 Note(text: L.text("会话已结束：\(st.run.error)"), tone: .amber)
             }
-            if let p = run.proposal {
-                let names = p.roles.map(\.name)
-                Card(padding: 10) {
-                    HStack(spacing: 10) {
-                        Image(systemName: "person.crop.rectangle.stack").foregroundStyle(.secondary)
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(L.text("\(me.name) 提议了 \(names.count) 位数字员工")).font(.callout).fontWeight(.semibold)
-                            Text(verbatim: names.joined(separator: L.text("、"))).font(.caption).foregroundStyle(.secondary).lineLimit(2)
-                        }
-                        Spacer()
-                        Button(L.text("不用了")) { Task { await run.store.declineProposal(run) } }
-                        Button(L.text("查看并创建…")) { Task { await run.store.openProposal(run) } }.buttonStyle(.primary)
-                    }
-                }
-            }
             ChatCard(run: run, st: st, title: me.name, info: info, target: .agent("lead"))
                 .frame(maxHeight: .infinity)
-        }
-        // Read again from the server when the chat proposes or the person acts on a proposal.
-        .task(id: "\(run.id)|\(run.state.proposalSeq)") {
-            await run.loadProposal()
         }
         .padding(20)
         .frame(maxWidth: 980, maxHeight: .infinity, alignment: .topLeading)
@@ -193,15 +174,6 @@ struct ChatView: View {
 }
 
 extension RunModel {
-    /// The chat's open proposal, as the server has it.
-    // @project-doc docs/domains/20261120-chats.md#chat_app
-    func loadProposal() async {
-        guard let p = try? await api.get("/api/runs/\(API.q(id))/proposal?lang=\(L.serverLanguage)") else { return }
-        let open = Proposal(p)
-        // Set only on a change: every set redraws the chat, which would pull it off where it follows.
-        if proposal != open { proposal = open }
-    }
-
     /// A chat's title, as the server names it: its first message, otherwise who it is with.
     var chatTitle: String { state.title }
 }

@@ -206,34 +206,59 @@ impl App {
     }
 
     /// The person creates the employees `picks` (their numbers) of the chat's open proposal
-    /// `proposal`, all on the agent `connection`, and the chat records it.
+    /// `proposal`, all on the agent `connection`, and the chat records it. `edits` are the person's
+    /// changes to some of them, by number, checked as the proposal itself was: one that does not
+    /// pass creates nobody.
     // @project-doc docs/domains/20261120-chats.md#proposed_employees
     pub fn create_proposed(
         &self,
         run_id: &str,
         proposal: i64,
         picks: &[String],
+        edits: &HashMap<String, RoleFile>,
         connection: &str,
     ) -> Result<Vec<Role>> {
+        if picks.is_empty() {
+            bail!("没有勾选要创建的数字员工；一个也不要时选「不用了」");
+        }
+        let _one = self.settling.lock().unwrap_or_else(|e| e.into_inner());
         let mut open = self.still_open(run_id, proposal)?.roles;
+        // Every change is checked, also one to someone left unticked: one that does not pass
+        // creates nobody.
+        let mut changed = HashMap::new();
+        for (n, edit) in edits {
+            if !open.iter().any(|r| &r.n == n) {
+                bail!("这一批里没有第 {n} 位");
+            }
+            let role =
+                RoleFile { id: String::new(), ..edit.clone() }.checked().map_err(|why| anyhow!("第 {n} 位：{why}"))?;
+            changed.insert(n.as_str(), role);
+        }
+        let mut edited = vec![];
         let picked = picks
             .iter()
             .map(|n| {
                 let at = open.iter().position(|r| &r.n == n).ok_or_else(|| anyhow!("这一批里没有第 {n} 位"))?;
-                Ok(open.swap_remove(at).role)
+                let proposed = open.swap_remove(at).role;
+                let Some(role) = changed.remove(n.as_str()) else { return Ok(proposed) };
+                if role != proposed {
+                    edited.push(n.clone());
+                }
+                Ok(role)
             })
             .collect::<Result<Vec<_>>>()?;
         let made = self.make_roles(picked, connection)?;
         let names = made.iter().map(|r| r.name.as_str()).collect::<Vec<_>>().join("、");
         let created: Vec<Value> = made.iter().map(|r| json!({ "id": r.id, "name": r.name })).collect();
         let e = ev(EventKind::RolesCreated, "user", format!("创建了 {} 位数字员工：{names}", made.len()))
-            .data(json!({ "proposal": proposal, "roles": created }));
+            .data(json!({ "proposal": proposal, "roles": created, "edited": edited }));
         self.note(run_id, e)?;
         Ok(made)
     }
 
     /// The person creates none of the chat's open proposal `proposal`.
     pub fn decline_proposed(&self, run_id: &str, proposal: i64) -> Result<()> {
+        let _one = self.settling.lock().unwrap_or_else(|e| e.into_inner());
         self.still_open(run_id, proposal)?;
         self.note(
             run_id,

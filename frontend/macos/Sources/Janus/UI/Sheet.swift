@@ -10,6 +10,8 @@ struct SheetLayout<Lead: View, Trailing: View, Content: View, Footer: View>: Vie
     var subtitle = ""
     /// False for a form that fills the sheet itself (a text editor that grows with the sheet).
     var scrolls = true
+    /// The row (by its `.id`) the form opens scrolled to, at the top: what the person came to edit.
+    var opensAt: AnyHashable?
     /// Before the title: what the sheet edits, as a picture (an avatar, an icon).
     @ViewBuilder var lead: Lead
     /// After the title: a switch of how the sheet edits it (form or JSON).
@@ -34,8 +36,11 @@ struct SheetLayout<Lead: View, Trailing: View, Content: View, Footer: View>: Vie
             Divider()
             Group {
                 if scrolls {
-                    ScrollView {
-                        content.frame(maxWidth: .infinity, alignment: .leading).padding(Sheet.inset)
+                    ScrollViewReader { proxy in
+                        ScrollView {
+                            content.frame(maxWidth: .infinity, alignment: .leading).padding(Sheet.inset)
+                        }
+                        .onAppear { if let opensAt { proxy.scrollTo(opensAt, anchor: .top) } }
                     }
                 } else {
                     content.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading).padding(Sheet.inset)
@@ -59,8 +64,10 @@ extension SheetLayout where Trailing == EmptyView {
 }
 
 extension SheetLayout where Lead == EmptyView, Trailing == EmptyView {
-    init(title: String, subtitle: String = "", scrolls: Bool = true, @ViewBuilder content: () -> Content, @ViewBuilder footer: () -> Footer) {
-        self.init(title: title, subtitle: subtitle, scrolls: scrolls, lead: { EmptyView() }, trailing: { EmptyView() }, content: content, footer: footer)
+    init(title: String, subtitle: String = "", scrolls: Bool = true, opensAt: AnyHashable? = nil,
+         @ViewBuilder content: () -> Content, @ViewBuilder footer: () -> Footer) {
+        self.init(title: title, subtitle: subtitle, scrolls: scrolls, opensAt: opensAt, lead: { EmptyView() }, trailing: { EmptyView() },
+                  content: content, footer: footer)
     }
 }
 

@@ -72,6 +72,8 @@ struct ChatItem: View {
             }
         case .tool?:
             ToolRow(run: run, st: st, e: e)
+        case .proposal(let p)?:
+            ProposalCard(run: run, card: p)
         }
     }
 
