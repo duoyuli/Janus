@@ -4,7 +4,7 @@ Janus 的版本按日期命名，新版本写在最上面，每节列出这一�
 
 Janus versions are named by date, newest first. Each section lists the changes of that version: what people can see, and bug fixes, performance and stability improvements (internal ones included), in Chinese and then in English. Write the section for a version in `CHANGELOG.md` before releasing it: the `Release` workflow uses that section as the GitHub Release notes and fails when there is no `## <version>` section. A release candidate (RC) gets a section too, titled with its version (`## 2026.11.27-rc.1`); when its changes ship in a stable version, merge those RC sections into the stable one. See [CI and releases](docs/operations/20261101-ci_release.md#release) for the format and the release steps.
 
-## 2026.12.02.7
+## 2026.12.02.8
 
 - 个人助理的对话可以一键清空：输入框旁的「清空对话」确认后删掉你说过的话和它的回答，之后再问它不会带上这些；它记下的「关于我」、待办、整理方案和简报都留着。它正在回答时不能清空，等回完再清。
 - 简报可以删除：「简报」页每份简报有「删除」，列表里右键也有「删除这份简报…」。删掉的简报在「它做过的事」里写作「（已删除）」；今天的删了，今天也不会再写一份。
@@ -12,6 +12,7 @@ Janus versions are named by date, newest first. Each section lists the changes o
 - 「设置 › 通用 › 时区」可以打字找：点开后输入城市、地区或时差（如 `shanghai`、`new york`、`+08`），按回车选第一个匹配的。
 - 内部：数据版本 39 给已有的简报在助理的日志里补上「写了简报」一行；新增 `DELETE /api/assistant/messages` 和 `DELETE /api/assistant/briefs/{id}`。
 - 内部：macOS 的 CI 和 Release 打包先在维护者的本机运行器上跑，它离线时才由 GitHub 的 Mac 接手，不再先等托管机器 5 分钟；一次 CI 从约 7 分钟降到约 2.5 分钟。读 GitHub API 失败时重试。
+- 内部：Release 改为在 CI 工作流最新的运行里找这个提交的 CI，不用 GitHub 按提交过滤的列表（它的索引会比新的运行落后十几分钟）；2026.12.02.7 因此没有发出去，它的改动随这一版发布。
 
 - The assistant's conversation can be cleared in one go: Clear Conversation beside the input deletes what you said and its replies, once you confirm, and later questions no longer carry them; what it kept (About Me, todos, tidy-up plans) and the briefs stay. It cannot be cleared while a reply is being written.
 - Briefs can be deleted: each brief on the Briefs page has Delete, and Delete This Brief… is in the list's context menu. A deleted brief shows as "(deleted)" in What It Did; deleting today's brief does not make it write another one today.
@@ -19,6 +20,7 @@ Janus versions are named by date, newest first. Each section lists the changes o
 - Settings › General › Time Zone can be searched by typing a city, region or offset (`shanghai`, `new york`, `+08`); Return picks the first match.
 - Internal: data version 39 gives existing briefs their "wrote the brief" row in the assistant's log; new `DELETE /api/assistant/messages` and `DELETE /api/assistant/briefs/{id}`.
 - Internal: the macOS jobs of CI and of the Release packaging run on the maintainer's local runner first and fall back to GitHub's Mac only when it is offline, instead of waiting five minutes for a hosted machine; a CI run goes from about 7 minutes to about 2.5. Reading the GitHub API is retried when it fails.
+- Internal: the Release finds its commit's CI run in the CI workflow's newest runs instead of GitHub's filtered run list, whose index can lag a new run by more than ten minutes; 2026.12.02.7 was not published because of it, and its changes ship in this version.
 
 ## 2026.12.02.6
 
