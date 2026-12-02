@@ -105,9 +105,11 @@ struct Sidebar: View {
         // item, the open one on a white card.
         VStack(alignment: .leading, spacing: 0) {
             InboxButton(store: store).padding(.top, 10)
-            AssistantButton(store: store)
             ScrollView {
                 VStack(alignment: .leading, spacing: 1) {
+                    // The person's own assistant: a section of its own, apart from teams and chats.
+                    SidebarHeading(title: L.text("助理"))
+                    AssistantButton(store: store)
                     // Every workspace, one row each: a click opens it (its task records are on its
                     // page), the plus makes a new one.
                     SidebarHeading(title: L.text("团队"), plus: L.text("新建工作区…")) {
@@ -391,7 +393,7 @@ struct InboxButton: View {
     }
 }
 
-/// The personal assistant, under the inbox: its own place, apart from teams and chats. Its
+/// The personal assistant, by its name, in a section of its own above the teams. Its
 /// proposals waiting for approval are counted; the dot shows while it is at work.
 struct AssistantButton: View {
     let store: AppStore
@@ -403,7 +405,7 @@ struct AssistantButton: View {
 
     var body: some View {
         let n = store.assistant?["today"]["proposals"].array.count ?? 0
-        SidebarItem(title: L.text("助理"), selected: on, waiting: n, live: store.assistant?["working"].string != nil,
+        SidebarItem(title: store.assistantName, selected: on, waiting: n, live: store.assistant?["working"].string != nil,
                     help: L.text("你的个人助理：简报、待办和整理方案"),
                     accessibility: n > 0 ? L.text("\(n) 个整理方案等你审批") : "",
                     action: { store.open(.assistant) }) {

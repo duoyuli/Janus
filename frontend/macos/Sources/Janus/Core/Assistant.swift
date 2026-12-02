@@ -69,6 +69,15 @@ extension AppStore {
         await assistantDo("PUT", "/settings", body, failed: L.text("保存失败")) != nil
     }
 
+    /// The assistant's name, as the server says it (the person's, or Janus); 助理 until it is read.
+    var assistantName: String { assistant?["name"].string ?? L.text("助理") }
+
+    /// What the person calls the assistant; empty for the default. Whether the server took it.
+    @discardableResult
+    func setAssistantName(_ name: String) async -> Bool {
+        await saveAssistantSettings(["name": JSON(name)])
+    }
+
     /// When the daily brief is written: `HH:MM`, or empty for none. Whether the server took it.
     @discardableResult
     func setAssistantBriefTime(_ at: String) async -> Bool {

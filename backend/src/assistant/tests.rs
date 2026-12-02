@@ -532,3 +532,18 @@ async fn trying_the_model_says_how_long_it_took() {
     assert!(took.starts_with("用时 ") && took.ends_with(" 秒") && took.contains('.'), "{r}");
     assert!(!r["reply"].as_str().unwrap().is_empty(), "{r}");
 }
+
+#[tokio::test]
+async fn the_assistant_is_called_janus_until_the_person_names_it() {
+    let (app, _d) = ready("name");
+    let name = |app: &App| app.assistant_view(Lang::Zh, None).unwrap()["name"].clone();
+    assert_eq!(name(&app), "Janus");
+    app.save_assistant_settings(&json!({ "name": "  小周 " })).unwrap();
+    assert_eq!(name(&app), "小周");
+    assert_eq!(app.assistant_view(Lang::Zh, None).unwrap()["setup"]["name"], "小周", "the form gets what was saved");
+    say(&app, "你好").await;
+    assert!(started(&app)["system"].as_str().unwrap().contains("名字叫 小周"), "it knows its name");
+    assert!(app.save_assistant_settings(&json!({ "name": "一".repeat(21) })).is_err(), "too long");
+    app.save_assistant_settings(&json!({ "name": "" })).unwrap();
+    assert_eq!(name(&app), "Janus", "emptied, it is Janus again");
+}

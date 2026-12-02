@@ -65,7 +65,7 @@ def call(tool, args):
 
 @scenario("assistant")
 def assistant(ctx, c):
-    """个人助理：应用里先选模型、再同意读取，密钥不出现在任何返回里；加文件夹和 Agent 会话两个信息源并收集，会话只收用户说的话；助理经工具记下关于用户的一条记忆、一条待办和一个整理方案，回答下列出记下的，点开审批逐项列出会改什么和不会动的；在应用里只批准其中两项，文件夹里只做了这两项，再从「它做过的事」撤销后原样移回；简报在简报页看，每天几点写也在简报页改；应用显示的每一块都和服务端的视图一致"""
+    """个人助理：应用里先选模型、再同意读取，密钥不出现在任何返回里；加文件夹和 Agent 会话两个信息源并收集，会话只收用户说的话；助理经工具记下关于用户的一条记忆、一条待办和一个整理方案，回答下列出记下的，点开审批逐项列出会改什么和不会动的；在应用里只批准其中两项，文件夹里只做了这两项，再从「它做过的事」撤销后原样移回；简报在简报页看，每天几点写也在简报页改；名字在设置里改，没起名字叫 Janus；应用显示的每一块都和服务端的视图一致"""
     stand_in_sidecar(ctx.home, ctx.python)
     app = ctx.app
     same = lambda what, pick: app.until(lambda s: s.get("assistant") is not None and pick(s["assistant"]) == pick(ctx.api("GET", "/api/assistant?lang=zh")), what, "open assistant")
@@ -73,6 +73,7 @@ def assistant(ctx, c):
     st = same("应用的助理页从第一步开始", lambda a: a["setup"]["step"])
     c(st["assistant"]["setup"]["step"] == "model" and "assistant" in st["screen"], "应用打开助理页，先选模型")
     c(st["assistant"]["setup"]["briefAt"] == "08:30", "没设过时默认每天 08:30 写简报（选模型这一步不再问）")
+    c(st["assistant"]["name"] == "Janus", "没起名字时助理叫 Janus")
     app.do("open assistant", "shot assistant-model")
     c(drawn(app.picture("assistant-model")), "应用：选模型这一步画出来了（assistant-model.png）")
 
@@ -216,3 +217,13 @@ def assistant(ctx, c):
     app.do("open assistant", "assistant-brief-at off")
     st = same("应用关掉了每日简报，和服务端一致", lambda a: a["setup"]["briefAt"])
     c(st["assistant"]["setup"]["briefAt"] == "", "简报页能关掉每日简报")
+
+    # Its name, set in the settings: the sidebar and its pages say it; emptied, it is Janus again.
+    app.do("open assistant", "assistant-page sources", "assistant-name 小周")
+    st = same("应用里助理改了名字，和服务端一致", lambda a: (a["name"], a["setup"]["name"]))
+    c(st["assistant"]["name"] == "小周", "设置里把助理改名「小周」，服务端存下了")
+    app.do("open assistant", "assistant-page sources", "shot assistant-name")
+    c(drawn(app.picture("assistant-name")), "应用：侧栏「助理」组和设置页都写着「小周」（assistant-name.png）")
+    app.do("open assistant", "assistant-name")
+    st = same("应用里助理的名字清空，和服务端一致", lambda a: a["name"])
+    c(st["assistant"]["name"] == "Janus", "名字清空后又叫 Janus")

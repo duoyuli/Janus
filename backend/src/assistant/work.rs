@@ -72,7 +72,7 @@ impl App {
                 "baseUrl": settings.base_url,
                 "model": settings.model,
                 "key": key,
-                "system": prompts::system(l, &sources, &now_text()),
+                "system": prompts::system(l, settings.name(), &sources, &now_text()),
                 "history": history,
                 "prompt": prompt,
                 "tools": if job == Job::Test { json!([]) } else { tools::definitions(l) },

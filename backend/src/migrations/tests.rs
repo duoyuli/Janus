@@ -892,3 +892,26 @@ fn notes_keep_their_sources_and_versions() {
     let versions: i64 = conn.query_row("SELECT COUNT(*) FROM memory_revisions", [], |r| r.get(0)).unwrap();
     assert_eq!(versions, 0);
 }
+
+/// Version 37: the assistant's settings get a name, empty (Janus) for the ones saved before it.
+#[test]
+fn the_assistant_gets_a_name() {
+    let path = temp_path("assistant-name");
+    drop(open(&path).unwrap());
+    let conn = Connection::open(&path).unwrap();
+    conn.execute(
+        "INSERT INTO configs (kind, id, data, updated_at) VALUES ('assistant', 'assistant', ?1, 0)",
+        params![
+            json!({ "api": "openai", "baseUrl": "", "model": "m", "consentedAt": null, "briefAt": "08:30" })
+                .to_string()
+        ],
+    )
+    .unwrap();
+    conn.pragma_update(None, "user_version", 36).unwrap();
+    drop(conn);
+    open(&path).unwrap();
+    let conn = Connection::open(&path).unwrap();
+    let s = config(&conn, "assistant", "assistant");
+    assert_eq!((s["name"].as_str(), s["model"].as_str()), (Some(""), Some("m")));
+    assert_eq!(problems(&conn).unwrap(), Vec::<String>::new());
+}

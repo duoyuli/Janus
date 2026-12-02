@@ -82,6 +82,8 @@ wire_enum! {
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Settings {
+    /// What the person calls the assistant; empty for the default (`Settings::name`).
+    pub name: String,
     pub api: ApiKind,
     /// The endpoint's base URL; empty for the provider's own.
     pub base_url: String,
@@ -98,12 +100,24 @@ pub struct Settings {
 impl Default for Settings {
     fn default() -> Self {
         Settings {
+            name: String::new(),
             api: ApiKind::default(),
             base_url: String::new(),
             model: String::new(),
             consented_at: None,
             brief_at: "08:30".into(),
         }
+    }
+}
+
+impl Settings {
+    /// The longest name the person may give the assistant, in characters.
+    const NAME_MAX: usize = 20;
+
+    /// The assistant's name, as the sidebar, its pages and its prompt say it: the person's, or
+    /// Janus.
+    pub fn name(&self) -> &str {
+        if self.name.is_empty() { "Janus" } else { &self.name }
     }
 }
 
@@ -187,6 +201,13 @@ impl App {
     /// empty one removes it).
     pub fn save_assistant_settings(&self, body: &Value) -> Result<Value> {
         let mut s = self.assistant_settings()?;
+        if let Some(name) = body.get("name").and_then(Value::as_str) {
+            let name = name.trim();
+            if name.chars().count() > Settings::NAME_MAX {
+                bail!("名字最多 {} 个字", Settings::NAME_MAX);
+            }
+            s.name = name.to_string();
+        }
         if let Some(api) = body.get("api").and_then(Value::as_str) {
             s.api = ApiKind::parse(api).with_context(|| format!("未知的接口类型：{api}"))?;
         }

@@ -21,7 +21,7 @@
 
 | 部分 | 位置 | 说明 |
 | --- | --- | --- |
-| 设置 | `configs` 的 `assistant`（`Settings`） | 接口类型（`openai` 或 `anthropic`）、地址、模型名、同意的时间（`consentedAt`）、每日简报的时间（`briefAt`，`HH:MM`，空为不写；没存过设置时是 `08:30`，在简报页改）。密钥不在这里，在 `data/secrets/assistant/key.json` |
+| 设置 | `configs` 的 `assistant`（`Settings`） | 名字（`name`，空为默认的 Janus；侧栏、助理的页面和它的系统提示都用它）、接口类型（`openai` 或 `anthropic`）、地址、模型名、同意的时间（`consentedAt`）、每日简报的时间（`briefAt`，`HH:MM`，空为不写；没存过设置时是 `08:30`，在简报页改）。密钥不在这里，在 `data/secrets/assistant/key.json` |
 | 信息源 | `configs` 的 `assistant_source`（`Source`） | 种类（`folder`、`sessions`、`notifications`）、名字、开关，各种类自己的字段：文件夹的 `path` 和 `organize`（是否允许提整理方案），会话的 `records`（每个目录和它是谁的记录：`claude` 或 `codex`），通知的 `path`（通知数据库）和 `apps`（读哪些应用） |
 | 条目、记忆、方案、待办、对话、日志 | 六张 `assistant_*` 表，见[存储](#storage) | |
 | 进行中的事 | `App.assistant`（`AssistantState`），只在内存里 | 正在做的唤醒（`doing`）、上一次出的错（`failure`）、sidecar 的安装状态（`install`）、每个信息源上一次收集的结果（`collected`） |

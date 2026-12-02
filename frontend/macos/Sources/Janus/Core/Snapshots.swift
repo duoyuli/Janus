@@ -274,6 +274,8 @@ enum Snapshots {
         case "assistant-draft": store.assistantDraft = arg
         // Trying the model as the button does (`assistant-test`).
         case "assistant-test": await store.testAssistant()
+        // The assistant's name as the settings set it (`assistant-name 小周`, `assistant-name` for the default).
+        case "assistant-name": await store.setAssistantName(arg)
         // The daily brief's time as the briefs page sets it (`assistant-brief-at 07:45`, `off`).
         case "assistant-brief-at": await store.setAssistantBriefTime(arg == "off" ? "" : arg)
         case "assistant-approve":

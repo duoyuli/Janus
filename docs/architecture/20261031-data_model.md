@@ -129,8 +129,10 @@ $JANUS_HOME（默认 ~/.janus，权限 0700）
 | 31 | 新表 `inbox_marks`：收件箱的推迟和忽略记在服务端，每个客户端看到同一个收件箱。以前记在应用本机设置（`janus.inbox.snoozed`、`janus.inbox.ignored`）里的不搬过来，升级后推迟过的条目回到「待处理」 |
 | 32 | 产品研发组的 5 个默认数字员工以中国企业家的名字命名，id 改为名字的拼音：`pmo`→`zhang-yiming`、`marketing`→`li-yanhong`、`product-manager`→`zhang-xiaolong`、`developer`→`qiu-bojun`、`qa`→`zhang-ruimin`（`NAMED_AFTER_PEOPLE`）。名字和头像字仍是旧默认值的默认角色一起换，用户改过名字的保留；新 id 像数据版本 17 一样改到角色记录、工作区的负责人和成员、历史任务和对话的成员、头像目录。见[默认角色](../domains/20261031-agents_and_roles.md#product_launch_roles) |
 | 33 | 默认的质量工程师从张瑞敏改名雷军，id `zhang-ruimin`→`lei-jun`（`RENAMED_PEOPLE`），做法和数据版本 32 相同：名字和头像字仍是「张瑞敏」「瑞敏」的一起换成「雷军」，用户改过名字的保留；新 id 改到角色记录、工作区的负责人和成员、历史任务和对话的成员、头像目录。数据版本 32 直接取今天的名字，从更早版本升级的不会经过「张瑞敏」。见[默认角色](../domains/20261031-agents_and_roles.md#product_launch_roles) |
-| 36 | 个人助理：新表 `assistant_items`、`assistant_memory`、`assistant_proposals`、`assistant_todos`、`assistant_messages`、`assistant_log` 和它们的索引；`configs` 多两种类型 `assistant`、`assistant_source`。已有的数据不变。见 [ADR：个人助理](../decisions/20261202-personal_assistant.md) |
 | 34 | 团队记忆：`memories` 加 `refs`（已有的为 `[]`）和 `external`（已有的为 `0`），新表 `memory_revisions` 和它的索引（`add_note_history`）；已有的笔记没有更早的版本。见 [ADR：团队记忆记下依据和每个版本](../decisions/20261130-memory_sources_and_versions.md) |
+| 35 | `runs` 加索引 `runs_listed`（类型、创建时间、id：列表按类型和创建时间读）和 `runs_queue`（状态、创建时间、id：排队名次）。已有的数据不变 |
+| 36 | 个人助理：新表 `assistant_items`、`assistant_memory`、`assistant_proposals`、`assistant_todos`、`assistant_messages`、`assistant_log` 和它们的索引；`configs` 多两种类型 `assistant`、`assistant_source`。已有的数据不变。见 [ADR：个人助理](../decisions/20261202-personal_assistant.md) |
+| 37 | 助理的设置（`configs` 的 `assistant`）加 `name`，已有的为空，即默认的 Janus |
 
 <a id="snapshots"></a>
 ## Run 快照

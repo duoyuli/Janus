@@ -18,7 +18,7 @@ struct AssistantView: View {
             } else if step == "model" || step == "consent" {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 16) {
-                        PageHeader(title: L.text("助理"), subtitle: L.text("读你这台电脑上的信息，每天写简报、记待办、提整理方案"))
+                        PageHeader(title: store.assistantName, subtitle: L.text("读你这台电脑上的信息，每天写简报、记待办、提整理方案"))
                         AssistantSetup(store: store, view: a)
                     }
                     .padding(24).frame(maxWidth: 860, alignment: .leading).frame(maxWidth: .infinity)
@@ -37,14 +37,14 @@ struct AssistantView: View {
             } else {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 16) {
-                        Button(L.text("‹ 助理")) { store.assistantPage = .home }.buttonStyle(.link)
+                        Button("‹ " + store.assistantName) { store.assistantPage = .home }.buttonStyle(.link)
                         page(a)
                     }
                     .padding(24).frame(maxWidth: 860, alignment: .leading).frame(maxWidth: .infinity)
                 }
             }
         }
-        .navigationTitle(L.text("助理"))
+        .navigationTitle(store.assistantName)
         .sheet(isPresented: Binding(get: { store.assistantProposal != nil }, set: { if !$0 { store.assistantProposal = nil } })) {
             if let p = a["today"]["proposals"].array.first(where: { $0["id"].str == store.assistantProposal }) {
                 AssistantProposalCard(store: store, proposal: p) { store.assistantProposal = nil }
@@ -63,7 +63,7 @@ struct AssistantView: View {
 
     /// The home page's head: what the assistant watches, its pages, and the settings.
     private func header(_ a: JSON) -> some View {
-        PageHeader(title: L.text("助理"), subtitle: a["glance"].str) {
+        PageHeader(title: store.assistantName, subtitle: a["glance"].str) {
             HStack(spacing: 16) {
                 ForEach([AssistantPage.memory, .briefs, .log], id: \.self) { p in
                     Button(p.title) { store.assistantPage = p }.buttonStyle(.link)

@@ -297,6 +297,13 @@ pub const MIGRATIONS: &[Migration] = &[
              CREATE INDEX IF NOT EXISTS assistant_log_at ON assistant_log (at);",
         )],
     },
+    Migration {
+        version: 37,
+        name: "助理可以改名字：设置加 name，已有的为空（叫 Janus）",
+        steps: &[Step::Sql(
+            "UPDATE configs SET data = json_set(data, '$.name', '') WHERE kind = 'assistant' AND json_extract(data, '$.name') IS NULL;",
+        )],
+    },
 ];
 
 /// The data version this build reads and writes.

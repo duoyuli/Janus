@@ -345,7 +345,9 @@ impl App {
             at => tr!(l, "还没有简报，每天 {at} 写一份", "No brief yet; one is written daily at {at}"),
         };
         Ok(json!({
+            "name": s.name(),
             "setup": {
+                "name": s.name,
                 "step": step,
                 "api": s.api,
                 "baseUrl": s.base_url,

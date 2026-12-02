@@ -212,7 +212,8 @@ struct AssistantSettingsPage: View {
     let view: JSON
 
     var body: some View {
-        PageHeader(title: L.text("设置"), subtitle: L.text("只有你自己定的：读哪些地方、用哪个模型。助理写的简报、关于我和它做过的事不在这里。"))
+        PageHeader(title: L.text("设置"), subtitle: L.text("只有你自己定的：叫它什么、读哪些地方、用哪个模型。助理写的简报、关于我和它做过的事不在这里。"))
+        Card { AssistantNameRow(store: store, name: view["setup"]["name"].str, shown: view["name"].str) }
         Picker(L.text("设置的页面"), selection: Binding(get: { store.assistantSettingsTab }, set: { store.assistantSettingsTab = $0 })) {
             ForEach(AssistantSettingsTab.allCases) { t in Text(t.title).tag(t) }
         }
@@ -221,6 +222,33 @@ struct AssistantSettingsPage: View {
         case .sources: AssistantSources(store: store, view: view)
         case .model: AssistantSettings(store: store, view: view)
         }
+    }
+}
+
+/// What the person calls the assistant: the sidebar and its pages say it, and so does it. Empty
+/// means the default, which the field shows greyed (`shown`).
+struct AssistantNameRow: View {
+    let store: AppStore
+    /// What the person saved; empty for none.
+    let name: String
+    /// The name in use.
+    let shown: String
+    @Local private var draft = ""
+
+    var body: some View {
+        SettingRow(title: L.text("名字"), detail: L.text("侧栏和页面上都用这个名字，它自己也这么称呼自己；留空用默认的"), font: .body) {
+            HStack {
+                TextField(shown, text: $draft).textFieldStyle(.roundedBorder).frame(width: 200)
+                    .onSubmit(save)
+                Button(L.text("保存"), action: save).disabled(draft.trimmingCharacters(in: .whitespaces) == name)
+            }
+        }
+        .onAppear { draft = name }
+        .onChange(of: name) { draft = name }
+    }
+
+    private func save() {
+        Task { await store.setAssistantName(draft) }
     }
 }
 
