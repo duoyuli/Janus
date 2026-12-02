@@ -4,67 +4,33 @@ Janus 的版本按日期命名，新版本写在最上面，每节列出这一�
 
 Janus versions are named by date, newest first. Each section lists the changes of that version: what people can see, and bug fixes, performance and stability improvements (internal ones included), in Chinese and then in English. Write the section for a version in `CHANGELOG.md` before releasing it: the `Release` workflow uses that section as the GitHub Release notes and fails when there is no `## <version>` section. A release candidate (RC) gets a section too, titled with its version (`## 2026.11.27-rc.1`); when its changes ship in a stable version, merge those RC sections into the stable one. See [CI and releases](docs/operations/20261101-ci_release.md#release) for the format and the release steps.
 
-## 2026.12.02.4-rc.5
+## 2026.12.02.4
 
-- 助理在侧栏有了自己的一组「助理」，在团队和对话上面。这一行写助理的名字：在助理的设置里起名字，不起就叫 Janus；页头、返回链接和它对自己的称呼都跟着变。
-- 助理主页的右栏只留「等你处理」和「待办」。简报在「简报」页看，做过的事在「它做过的事」页看，入口都在页头。
-- 每天几点写简报改到「简报」页标题旁设置，也可以在那里关掉；没设过时每天 08:30 写。模型设置里不再有这一项。
-- 「试连」的结果写在按钮左边：等待时按 0.1 秒计时，结束后写模型回了什么和用了几秒，或者没连上的原因。
-- 内部：数据版本 37 给助理的设置加上名字（`name`），已有的为空。助理视图多了 `name`，`today` 去掉 `did`。
-
-- The assistant has a section of its own in the sidebar, 助理, above the teams and chats. Its row shows the assistant's name: set one in the assistant's settings, or it is called Janus; the page header, the back links and what it calls itself follow.
-- The assistant's home keeps only what waits for you and the todos on the right. Briefs are read on the briefs page and what it did on its own page, both linked from the header.
-- When the daily brief is written is now set beside the briefs page's title, where it can also be turned off; until set, it is written at 08:30 every day. The model settings no longer have it.
-- Trying the model shows the result left of the button: a count in tenths of a second while it waits, then what the model answered and how many seconds it took, or why it could not connect.
-- Internal: data version 37 adds a name (`name`) to the assistant's settings, empty for existing ones. The assistant's view gains `name`, and `today` drops `did`.
-
-## 2026.12.02.4-rc.3
-
-- 助理页改版：6 个页签合成一个主页。左边是完整的对话，用来补充信息、让它整理或者问它；右边从上往下是简报、等你处理、待办和今天替你做了什么。简报不再混在对话里，‹ › 可以翻前几天的。
-- 助理每次回复下面列出这次记下的东西（关于我、待办、整理方案），能撤销的当场撤销。整理类的回答末尾写一行「依据：」，说明来自哪些信息源。
-- 整理方案在右栏只占一行，点「看看再批」打开逐项审批，规则不变。
-- 新的「简报」页：每份简报都留着，按日期翻看。每份写读了哪些信息源的多少条、这份简报记了什么，以及「那天之后」：待办完成了几条、按批准整理过几次文件夹、你在对话里补充了什么；「就这份问它…」回到对话接着聊。
-- 「关于我」和「它做过的事」（原来的操作日志）从设置里拿出来，各成一页，入口在页头。关于我按主题分组，写明每条来自哪里、今天新记或改过的、改之前是什么，也可以自己写一条。设置只剩你自己定的：信息源（「现在看一遍」在这里）和模型与隐私。
+- 新增个人助理（预览）：侧栏单独一组「助理」，在团队和对话上面，这一行写助理的名字（在助理的设置里起，不起就叫 Janus）。它用你自己配置的模型接口（OpenAI 兼容或 Anthropic，填地址、模型和密钥）读你指定的本机信息：文件夹（文件名和文本文件的开头）、你在 Claude Code 和 Codex 会话里说的话（不取 Agent 的回复，可以加多个账号或 profile 的目录）、你勾选的应用的系统通知（要完整磁盘访问，应用直接在卡片里勾）。每 15 分钟收一次新内容，写简报前和点「现在看一遍」时也收。
+- 先同意再用：设置的第二步说明信息源里有大量隐私、会发给你配置的模型接口、存在本机不加密，同意之后才收集和干活；随时可以撤回，或在设置里删除助理的全部数据。
+- 助理的主页左边是和它的对话：补充信息、让它整理、或者问它。每次回复下面列出这次记下的东西（关于我、待办、整理方案），能撤销的当场撤销；整理类的回答末尾写一行「依据：」。右边是等你处理的整理方案和待办（可以勾掉、撤回），它会把你答应别人的事记成待办。
+- 它每天写一份简报，默认 08:30，在「简报」页标题旁改时间或关掉。每份简报都留着，按日期翻看：读了哪些信息源的多少条、记了什么，以及「那天之后」待办完成了几条、按批准整理过几次文件夹、你补充了什么；「就这份问它…」回到对话接着聊。
+- 「关于我」和「它做过的事」各一页，入口在页头。关于我按主题分组，写明每条来自哪里、今天新记或改过的、改之前是什么，你可以改、删、还原，也可以自己写一条；它做过的事按天列出，能撤销的可以撤销。设置只放你自己定的：名字、信息源、模型与隐私；「试连」在按钮旁计时，结束后写模型回了什么、用了几秒。
+- 改文件夹只能提方案：审批逐项列出会新建什么、移动什么，以及不会删除、覆盖、改内容；你可以只批准其中几项，批准时按文件夹当时的样子再查一遍，做完的在「它做过的事」里能撤销。它没有发消息、删除、付款的能力。
+- 助理的 Agent 是 pi SDK（`@earendil-works/pi-ai`、`pi-agent-core` 1.7.0），第一次用时用 Janus 自带的 Node.js 按锁定的版本和哈希安装（约 100 MB），不执行安装脚本、不自动升级。助理的接口只回答这台 Mac 上的应用，配对的手机和浏览器读不到。
 - 新增 Agent 类型 Pi：在「设置 › 数字员工 › 添加 Agent」选 Pi，可以复制本机 `~/.pi/agent` 的登录凭据、自定义模型和默认模型（不带扩展和 Skill），也可以把模型厂商的 API Key 写成环境变量。Pi 的数字员工做协作者、做对话，和 Codex、Claude Code 一样拿到看板、资源库的 Skill 和 MCP，以及数字员工的指令。（#13）
 - Pi 没有 `/goal`，不能担任负责人：数字员工编辑器里「可以担任负责人」关着并写明原因，已经开着的仍可以关掉；保存数字员工、工作区和创建任务时都会检查。以后只有提供 `/goal` 的 Agent 能带队。
 - Pi 没有权限模式，命令和改文件都不经确认；仓库里 `.pi` 的扩展、设置、MCP 和 Skill 不加载（`--no-approve`）。
 - Pi 的运行组件（`pi-acp` 0.0.35 和 Pi 1.7.0）由 Janus 锁定版本，第一次检查时从 npm 安装，不自动升级、不能切换，随 Janus 升级。
-- 内部：会话开场（看板、Skill、系统层）在启动 Pi 时经 Janus 自己的启动器和扩展交给它，不写配置文件；丢掉 `pi-acp` 的启动横幅；和某个选项取值相同的会话模式不再重复显示为权限；`GET /api/adapters` 多 `fixed`。助理视图改了形状（`brief`、`briefs`、`memory.topics`、按天的 `log`、回答的 `kept`），多了 `POST /api/assistant/memory`；助理唤醒写的日志带上 `by`。数据版本仍是 36。
+- 内部：数据版本 36 新增六张 `assistant_*` 表和 `configs` 的 `assistant`、`assistant_source`，数据版本 37 给助理的设置加上名字（`name`）；新增 `/api/assistant` 下的接口和全局事件流的 `assistant` 通知。会话开场（看板、Skill、系统层）在启动 Pi 时经 Janus 自己的启动器和扩展交给它，不写配置文件；丢掉 `pi-acp` 的启动横幅；和某个选项取值相同的会话模式不再重复显示为权限；`GET /api/adapters` 多 `fixed`。
 
-- The assistant's page is reworked: six tabs become one home page. On the left is the whole conversation, to add things, ask it to sort things out, or ask questions; on the right, from the top, are the brief, what waits for you, the todos and what it did for you today. Briefs are no longer mixed into the conversation, and ‹ › goes back through earlier ones.
-- Under each reply the assistant lists what it kept this time (About Me, todos, proposals), to undo right there. An answer that sorts things out ends with a "Based on:" line naming its sources.
-- A proposal takes one line on the right; Review opens the item-by-item approval, with the same rules.
-- New Briefs page: every brief is kept, by date. Each says how much it took in from which sources, what it noted, and After It: how many of its todos are done, the folder changes you approved, and what you added in the conversation. Ask About This… goes back to the conversation with it.
-- About Me and What It Did (the former Log) leave the settings for pages of their own, opened from the page's head. About Me groups entries by topic and says where each came from, which are new or changed today and what they were before, and takes one you write yourself. Settings keep only what you set: sources (with Look Now) and Model and Privacy.
+- New personal assistant (preview): a section of its own in the sidebar, 助理, above the teams and chats; its row shows the assistant's name (set in its settings, or Janus). With a model endpoint you configure (OpenAI-compatible or Anthropic: URL, model and key) it reads what you point it at on your Mac: folders (file names and the start of text files), what you said in Claude Code and Codex sessions (not the agents' replies; folders of more accounts or profiles can be added), and the system notifications of apps you tick on the card (needs Full Disk Access). It collects new items every 15 minutes, and before a brief or when you click Look Now.
+- Consent first: the second setup step says the sources hold a lot that is private, that it goes to the model endpoint you configured, and that it is kept unencrypted on this Mac. Nothing is collected or sent before you agree; you can withdraw at any time, or delete all of the assistant's data in its settings.
+- The assistant's home has the conversation on the left: add things, ask it to sort things out, or ask questions. Under each reply it lists what it kept this time (About Me, todos, proposals), to undo right there; an answer that sorts things out ends with a "Based on:" line. On the right are the proposals waiting for you and the todos (tick them off or take them back); promises you made to others become todos.
+- It writes a brief every day, at 08:30 unless you change the time or turn it off beside the briefs page's title. Every brief is kept, by date: how much it took in from which sources, what it noted, and After It: todos done since, folder changes you approved, what you added. Ask About This… goes back to the conversation with it.
+- About Me and What It Did have a page each, opened from the page's head. About Me groups entries by topic and says where each came from, which are new or changed today and what they were before; you can edit, delete or restore them, or write one yourself. What It Did lists its actions by day, with undo where it can. Settings keep only what you set: the name, sources, model and privacy; Try counts the time beside the button, then shows what the model answered and how long it took.
+- It can only propose changes to a folder: the approval lists each folder it would create and each move, and that nothing is deleted, overwritten or edited. Approve some of them or all; they are checked again against the folder as it is, and what was done can be undone from What It Did. It cannot send, delete or pay.
+- The assistant's agent is the pi SDK (`@earendil-works/pi-ai`, `pi-agent-core` 1.7.0), installed on first use with Janus's own Node.js at locked versions and hashes (about 100 MB), with no install scripts and no automatic updates. Its API answers only the app on this Mac; paired phones and browsers can't read it.
 - New agent kind Pi: in Settings › Digital Employees › Add Agent pick Pi, then copy your local `~/.pi/agent` logins, custom models and default model (without extensions or skills), or set a model provider's API key as an environment variable. Pi employees collaborate and chat, with the board, the library's skills and MCP servers, and their instructions, like Codex and Claude Code. (#13)
 - Pi has no `/goal`, so it can't lead: the employee editor keeps Can Be Lead off and says why (one already on can still be turned off), and saving an employee or a workspace and starting a run check it. From now on only agents with `/goal` can lead.
 - Pi has no permission modes: it runs commands and changes files without asking. A repository's `.pi` extensions, settings, MCP servers and skills are not loaded (`--no-approve`).
 - Pi's runtime (`pi-acp` 0.0.35 and Pi 1.7.0) is fixed by Janus: installed from npm on the first check, never updated or switched by itself, and moved forward with Janus releases.
-- Internal: a session's opening (board, skills, system layer) reaches Pi when it starts, through Janus's own launcher and extension, with no config file written; `pi-acp`'s startup banner is dropped; session modes that repeat a config option's values are no longer shown again as permissions; `GET /api/adapters` gains `fixed`. The assistant's view changes shape (`brief`, `briefs`, `memory.topics`, `log` by day, a reply's `kept`), `POST /api/assistant/memory` is new, and the assistant's wakes log their `by`. Data version stays 36.
-
-## 2026.12.02.4-rc.2
-
-- 助理的「Agent 会话」可以读多个账号或 profile 的会话：卡片上列出在读的每个目录，可以去掉，「添加目录」选 Claude Code 或 Codex 的另一个目录。选 profile 本身的目录（`CLAUDE_CONFIG_DIR`、`CODEX_HOME` 指向的）就行，会读其中的 `projects` 或 `sessions`；去掉的目录，收进来的内容一起删。新建时默认的两个目录只加存在的。
-- 修复：系统通知的「选应用…」点开后选不了（列表可能显示不出来，后台收集时弹出框还会被关掉）。现在应用直接列在系统通知的卡片里，勾一下就保存。
-
-- The assistant's Agent Sessions can read more than one account or profile: the card lists each folder it reads, each can be removed, and Add Folder picks another Claude Code or Codex folder. Picking a profile's own folder (where `CLAUDE_CONFIG_DIR` or `CODEX_HOME` points) is enough; the `projects` or `sessions` in it is read. Removing a folder removes what was collected from it. A new source starts with the usual folders that exist.
-- Fixed: Pick Apps… on System Notifications didn't let you pick (the list could fail to show, and collecting closed the popover). The apps are now listed right on the card, and a tick is saved at once.
-
-## 2026.12.02.4-rc.1
-
-- 新增个人助理（预览，只在测试版）：侧栏「收件箱」下面的「助理」，和团队、对话分开。它用你自己配置的模型接口（OpenAI 兼容或 Anthropic，填地址、模型和密钥）读你指定的本机信息：文件夹（文件名和文本文件的开头）、你在 Claude Code 和 Codex 会话里说的话（不取 Agent 的回复）、你勾选的应用的系统通知（要完整磁盘访问）。每 15 分钟收一次新内容。
-- 先同意再用：设置的第二步说明信息源里有大量隐私、会发给你配置的模型接口、存在本机不加密，同意之后才收集和干活；随时可以撤回，或在「设置」里删除助理的全部数据。
-- 它每天按你定的时间写一份简报，发现你答应了别人的事记成待办（可以勾掉、撤回），把对你的了解记在「关于我」（自己记、自己改，你可以改、删、还原）；「对话」里可以直接问它。
-- 改文件夹只能提方案：审批卡逐项列出会新建什么、移动什么，以及不会删除、覆盖、改内容；你可以只批准其中几项，批准时按文件夹当时的样子再查一遍，做完的改动在「操作日志」里能撤销。它没有发消息、删除、付款的能力。
-- 助理的 Agent 是 pi SDK（`@earendil-works/pi-ai`、`pi-agent-core` 1.7.0），第一次用时用 Janus 自带的 Node.js 按锁定的版本和哈希安装（约 100 MB），不执行安装脚本、不自动升级。助理的接口只回答这台 Mac 上的应用，配对的手机和浏览器读不到。
-- 内部：数据版本 36，新增六张 `assistant_*` 表和 `configs` 的 `assistant`、`assistant_source`；新增 `/api/assistant` 下的接口和全局事件流的 `assistant` 通知。
-
-- New personal assistant (preview, release candidates only): Assistant in the sidebar under Inbox, apart from teams and chats. With a model endpoint you configure (OpenAI-compatible or Anthropic: URL, model and key) it reads what you point it at on your Mac: folders (file names and the start of text files), what you said in Claude Code and Codex sessions (not the agents' replies), and the system notifications of apps you tick (needs Full Disk Access). It collects new items every 15 minutes.
-- Consent first: the second setup step says the sources hold a lot that is private, that it goes to the model endpoint you configured, and that it is kept unencrypted on this Mac. Nothing is collected or sent before you agree; you can withdraw at any time, or delete all of the assistant's data in its Settings.
-- It writes a brief every day at the time you set, notes promises you made as todos (tick them off or take them back), and keeps what it learns about you in About Me (it keeps it up itself; you can edit, delete or restore). Ask it anything in Chat.
-- It can only propose changes to a folder: the approval card lists each folder it would create and each move, and that nothing is deleted, overwritten or edited. Approve some of them or all; they are checked again against the folder as it is, and every change made can be undone from the Log. It cannot send, delete or pay.
-- The assistant's agent is the pi SDK (`@earendil-works/pi-ai`, `pi-agent-core` 1.7.0), installed on first use with Janus's own Node.js at locked versions and hashes (about 100 MB), with no install scripts and no automatic updates. Its API answers only the app on this Mac; paired phones and browsers can't read it.
-- Internal: data version 36 adds six `assistant_*` tables and the `assistant` and `assistant_source` configs, plus the `/api/assistant` routes and an `assistant` notice on the global stream.
+- Internal: data version 36 adds six `assistant_*` tables and the `assistant` and `assistant_source` configs, and data version 37 adds a name (`name`) to the assistant's settings; the `/api/assistant` routes and an `assistant` notice on the global stream are new. A session's opening (board, skills, system layer) reaches Pi when it starts, through Janus's own launcher and extension, with no config file written; `pi-acp`'s startup banner is dropped; session modes that repeat a config option's values are no longer shown again as permissions; `GET /api/adapters` gains `fixed`.
 
 ## 2026.12.02.3
 
