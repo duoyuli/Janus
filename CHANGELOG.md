@@ -4,6 +4,22 @@ Janus 的版本按日期命名，新版本写在最上面，每节列出这一�
 
 Janus versions are named by date, newest first. Each section lists the changes of that version: what people can see, and bug fixes, performance and stability improvements (internal ones included), in Chinese and then in English. Write the section for a version in `CHANGELOG.md` before releasing it: the `Release` workflow uses that section as the GitHub Release notes and fails when there is no `## <version>` section. A release candidate (RC) gets a section too, titled with its version (`## 2026.11.27-rc.1`); when its changes ship in a stable version, merge those RC sections into the stable one. See [CI and releases](docs/operations/20261101-ci_release.md#release) for the format and the release steps.
 
+## 2026.12.01.3
+
+- 进任务马上就能往上翻：以前在「详细」档打开一个大任务，要先等一两秒才翻得上去，因为应用还在往会话上面分步补行，补一步就把视图拉回底部。现在补到够两屏高就停，你一往上翻也立刻停下，已经建出的行不再变，更早的内容从顶部「显示更早的」加载；跟随新内容时只滚到底，不会把你翻开的那段换掉。
+- 展开的一组工具调用先只画最新的 6 个，上面是「显示更早的 N 次调用」，只多一两个时直接全部显示；打开任务和切换会话标签时卡得更少。
+- 点开收起的一轮或一组调用时只取它新带来的内容（几 KB），不再重读整份视图和用量（约 0.5 MB）。
+- 输入框里 `@` 找文件更快：工作区的文件清单留 3 秒，边打字边找时不再每次列一遍整个仓库（5 万个文件：首次约 39 毫秒，之后约 1 毫秒），列文件时也不再挡住这个任务页的刷新。
+- 跑测试不再每次弹出「是否允许 janus-server 接受传入的网络连接」：测试里的服务只在本机回环地址上开手机访问（新的测试用配置 `JANUS_LAN_HOST`，填的不是 IP 地址时服务不启动）。正式使用时手机访问照旧在所有网络接口上监听。
+- 内部：实时用量账本需要重建时重建一次就留下，之后直接用（约 7.8 毫秒到 0.34 毫秒）；新增 `GET /api/runs/{id}/drawn`；测试驱动可以在会话上滑动和转滚轮，`long-chats` 场景核对打开后马上往上滑会停在滑到的位置。
+
+- Scroll up as soon as a run opens: opening a big run at the Detail level used to take a second or two before you could scroll up, because the app was still adding rows above the conversation in steps and took the view back to the bottom at each one. It now stops once the rows fill two screens, or as soon as you scroll; the rows built stay as they are, and earlier ones come from Show Earlier at the top. Following new output only scrolls to the bottom and keeps the stretch you opened.
+- An opened group of tool calls draws its newest six first, under "Show N earlier calls", or all of them when only one or two more; opening a run and switching session tabs stall less.
+- Opening a folded turn or group of calls reads only what it adds (a few KB) instead of the whole view and usage again (about 0.5 MB).
+- Faster `@` file search in the composer: a workspace's file list is kept for three seconds instead of listing the whole repository on every keystroke (50,000 files: about 39 ms the first time, then about 1 ms), and listing it no longer holds up the run page.
+- Running the tests no longer asks each time whether janus-server may accept incoming connections: the test server opens phone access on loopback only (the new test setting `JANUS_LAN_HOST`; a value that is not an IP address stops the server). In normal use phone access still listens on every network interface.
+- Internal: a live usage ledger that has to be rebuilt is rebuilt once and kept (about 7.8 ms to 0.34 ms); new `GET /api/runs/{id}/drawn`; the test driver can swipe and turn the wheel on a conversation, and the `long-chats` scenario checks that scrolling up right after opening stays where it went.
+
 ## 2026.12.01.2
 
 - 打开大任务快得多：打开任务页不再先下载整份事件记录，会话只带一开始看得见的内容，点开收起的一轮或一组调用时再补上（补上之前写「正在读取…」），整份记录只在「审计与回放」用到时才读。一个约 1.5 万条事件的任务，打开时要传的数据从约 9 MB 降到 0.85 MB，会话出现从 2.3 秒到 0.6 秒，界面最长一次卡住从 1.7 秒到 0.3 秒，内存从 525 MB 到 200 MB。
