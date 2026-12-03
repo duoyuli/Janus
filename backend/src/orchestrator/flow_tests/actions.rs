@@ -171,6 +171,23 @@ async fn a_stopped_run_lets_its_connection_go() {
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 
+/// A driver that decided its next status before the person cancelled cannot undo the cancel: the
+/// run stays cancelled, in memory and in the database.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_move_decided_before_a_cancel_does_not_undo_it() {
+    let h = harness("actions-cancel-race", &[("lead", false), ("m1", false)], json!({ "T1": ["slow"] }));
+    let run = start(&h, json!([task("T1", "m1", json!({}))])).await;
+    wait_until(&h.app, &run, "T1 running", |e| task_event(e, "attempt.started", "T1")).await;
+    act(&h, &run, json!({ "type": "cancel" }));
+    let r = h.app.run(&run).unwrap();
+    for late in [RunStatus::Running, RunStatus::Delivered, RunStatus::Failed] {
+        h.app.set_status(&r, late);
+        assert_eq!(r.st.lock().unwrap().status, RunStatus::Cancelled, "{late:?}");
+        assert_eq!(h.app.db.run(&run).unwrap().unwrap().status, RunStatus::Cancelled, "{late:?}");
+    }
+    let _ = std::fs::remove_dir_all(&h.dir);
+}
+
 /// When the orchestration cannot be written to the event log, the lead is told it did not take
 /// effect and nothing starts; the same orchestration sent again runs each task once (FL-08).
 #[tokio::test(flavor = "multi_thread")]

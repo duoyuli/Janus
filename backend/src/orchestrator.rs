@@ -1544,6 +1544,12 @@ impl App {
     fn set_status(&self, run: &Run, status: RunStatus) {
         let changed = {
             let mut st = run.st.lock().unwrap();
+            // Nothing leaves `Cancelled`. A driver decides its next status (running again, delivered,
+            // failed) from the state it read before letting go of the lock; when the person cancelled
+            // in between, the driver lost that race and its move is dropped, so the cancel stands.
+            if st.cancelled() {
+                return;
+            }
             let changed = st.status != status;
             if !st.status.can_transition_to(status) {
                 crate::config::log(format!("run {}: illegal status {:?} -> {:?}", run.id, st.status, status));

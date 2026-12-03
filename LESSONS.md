@@ -419,7 +419,6 @@ Agent 分析出四项改进后提议先做第一项，其余以后再做（其�
 - 2026-12-03 Web 版的待处理卡片自己拼回答的请求体（`request.task`、`request.agent`、卡片的 `key`），也自己判断「没有选项的决定用文字回答」「必填字段没填不能提交」；Mac 应用有同样的判断。应由服务端在卡片里给出回答的骨架和这两条规则（[L-48](#l48)），两个客户端只填值、只读 `ok`。要同时改两个客户端和产品、Web 的端到端测试，没在架构治理这一批里做。
 - 2026-12-03 `POST /api/library/picks/add` 的处理函数里有 60 行业务逻辑（找来源、导入、判断要不要填值），应挪进 `App`。推荐的清单在 `setup_view::picks`，资源库模块不该反过来依赖视图模块，要先把清单挪到资源库这边再挪逻辑。
 - 2026-12-03 端到端测试的辅助函数还有重复：几个场景各自开对话、等 Run 就绪（`RunH`、`open_chat`），应用就绪和收截图（`App.ready`、`collect_shots`），`RunH.pending` 和驱动脚本各自读服务端的待处理请求。
-- 2026-12-03 整套 `cargo test` 时 `flow_tests::actions::a_stopped_run_lets_its_connection_go` 偶发一次 `debug_assert` 报 Run 状态的非法转移（`orchestrator.rs` 的 `set_run_status`），单独跑和之后的三次整套都通过，没能复现，记下等下次出现时看转移的两端。
 
 - 2026-12-02 `release.yml` 的 `publish` 还没遇到过 `gh run rerun <Release 的 run id> --failed`：重跑时它读的是这次运行已经上传的产物（`runs/{id}/artifacts`），这条路径还没有实际跑过。下一次 Release 因为等 CI 失败而结束、按[发布步骤](docs/operations/20261101-ci_release.md#release)重跑时确认 `publish` 找到并下载了上一次尝试的产物，确认后删掉这一条。
 
