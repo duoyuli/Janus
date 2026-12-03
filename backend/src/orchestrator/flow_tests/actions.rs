@@ -188,6 +188,23 @@ async fn a_move_decided_before_a_cancel_does_not_undo_it() {
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 
+/// A cancel that comes after the driver stopped the run itself (failed) is refused by the rule
+/// read under the same lock the status changes in: the run stays failed and no cancel is recorded.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_cancel_after_the_driver_stopped_the_run_is_refused() {
+    let h = harness("actions-cancel-after", &[("lead", false), ("m1", false)], json!({ "T1": ["slow"] }));
+    let run = start(&h, json!([task("T1", "m1", json!({}))])).await;
+    wait_until(&h.app, &run, "T1 running", |e| task_event(e, "attempt.started", "T1")).await;
+    let r = h.app.run(&run).unwrap();
+    h.app.set_status(&r, RunStatus::Failed);
+    let refused = h.app.action(&r, &action_of(json!({ "type": "cancel" }))).unwrap_err();
+    assert!(format!("{refused:#}").contains("不能停止"), "{refused:#}");
+    assert_eq!(h.app.db.run(&run).unwrap().unwrap().status, RunStatus::Failed);
+    let events = h.app.db.events(&run, 0).unwrap();
+    assert!(!events.iter().any(|e| e.kind == "run.cancelled"), "no cancel on record");
+    let _ = std::fs::remove_dir_all(&h.dir);
+}
+
 /// When the orchestration cannot be written to the event log, the lead is told it did not take
 /// effect and nothing starts; the same orchestration sent again runs each task once (FL-08).
 #[tokio::test(flavor = "multi_thread")]

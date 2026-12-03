@@ -337,7 +337,8 @@ impl App {
 
     // @project-doc docs/interfaces/20261031-http_api.md#run_actions
     pub fn action(self: &Arc<Self>, run: &Arc<Run>, action: &RunAction) -> Result<()> {
-        if let Some(op) = action.op() {
+        // Cancelling asks the rule itself, under the lock it changes the status in.
+        if let Some(op) = action.op().filter(|op| *op != RunOp::Cancel) {
             run_ops::allowed(&self.live_facts(run), op)?;
         }
         match action {
@@ -506,17 +507,22 @@ impl App {
 
     /// Stop a live run the rule lets stop (`run_ops::allowed`).
     fn cancel(&self, run: &Run) -> Result<()> {
-        let conns: Vec<Arc<AcpConn>> = {
+        let delivered = self.last_delivery_seq(&run.id) > 0;
+        let (conns, moved) = {
+            // Asked and changed under one lock: a driver's own move (failed, interrupted,
+            // delivered) comes wholly before, and the rule sees it, or after, and is dropped.
             let mut st = run.st.lock().unwrap();
+            run_ops::allowed(&facts_in(run, &st, delivered), RunOp::Cancel)?;
             st.pending.clear();
             st.live.clear();
-            st.conns.drain().map(|(_, c)| c).collect()
+            let conns: Vec<Arc<AcpConn>> = st.conns.drain().map(|(_, c)| c).collect();
+            self.emit(run, ev(EventKind::RunCancelled, "user", "取消这个目标"));
+            (conns, self.move_status(run, &mut st, RunStatus::Cancelled))
         };
         for c in conns {
             tokio::spawn(async move { c.kill().await });
         }
-        self.emit(run, ev(EventKind::RunCancelled, "user", "取消这个目标"));
-        self.set_status(run, RunStatus::Cancelled);
+        self.status_moved(run, RunStatus::Cancelled, moved);
         run.board_wake.notify_waiters();
         run.lead_nudge.notify_one();
         run.wake.notify_one();
@@ -556,16 +562,7 @@ impl App {
     /// What the run-action rule reads about a run the service holds: its memory of it.
     pub(crate) fn live_facts(&self, run: &Run) -> OpFacts {
         let delivered = self.last_delivery_seq(&run.id) > 0;
-        let st = run.st.lock().unwrap();
-        OpFacts {
-            status: st.status,
-            kind: run.kind,
-            live: true,
-            delivered,
-            never_started: false,
-            lead_busy: st.lead.in_turn,
-            asking: !st.pending.is_empty(),
-        }
+        facts_in(run, &run.st.lock().unwrap(), delivered)
     }
 
     /// What the run-action rule reads about a run the service does not hold: its record.
@@ -1186,4 +1183,18 @@ pub(super) fn reached_agent(id: &str, later: &[Event]) -> bool {
             x.kind() == EventKind::MessageDelivered
                 && x.data.as_ref().is_some_and(|x| x["ids"].as_array().is_some_and(|ids| ids.iter().any(|v| v == id)))
         })
+}
+
+/// What the run-action rule reads about a run the service holds, from its state `st`, held by
+/// the caller.
+fn facts_in(run: &Run, st: &RunState, delivered: bool) -> OpFacts {
+    OpFacts {
+        status: st.status,
+        kind: run.kind,
+        live: true,
+        delivered,
+        never_started: false,
+        lead_busy: st.lead.in_turn,
+        asking: !st.pending.is_empty(),
+    }
 }
