@@ -4,6 +4,34 @@ Janus 的版本按日期命名，新版本写在最上面，每节列出这一�
 
 Janus versions are named by date, newest first. Each section lists the changes of that version: what people can see, and bug fixes, performance and stability improvements (internal ones included), in Chinese and then in English. Write the section for a version in `CHANGELOG.md` before releasing it: the `Release` workflow uses that section as the GitHub Release notes and fails when there is no `## <version>` section. A release candidate (RC) gets a section too, titled with its version (`## 2026.11.27-rc.1`); when its changes ship in a stable version, merge those RC sections into the stable one. See [CI and releases](docs/operations/20261101-ci_release.md#release) for the format and the release steps.
 
+## 2026.12.02.10
+
+- 打开会话后马上往上滑，停在滑到的位置，不再被拉回最底下。
+- 任务列表上每个任务的待处理提示写作「N 件待处理」，工作区的待处理数和各处状态的颜色由服务端算好，Mac 应用和 Web 版说的一样。
+- 个人助理的整理方案改在一张表单里回答：勾选要批准的改动，按「全部批准」（或「批准选中的 N 项」）、「不用了」或「取消」。
+- 删除简报的确认按钮写作「删除」；从「关于我」删除助理记下的一条之前先确认。
+- 卡片、弹出面板、标签、空状态、表单字段和提示条统一成一套外观：同样的圆角和细边线。
+- 修复：会话还在启动时发给它的消息，可能比第一轮的提示先到；现在先发提示，这条消息并入第一轮。
+- 修复：路径里的 `~` 按 Janus 认识的你的主目录展开（`JANUS_HOST_HOME`），不再按服务进程的 `$HOME`。
+- 性能：用量账单只读会话的事件，一次读的数据从约 9.1 MB 降到约 0.7 MB；任务视图里的检查结果每条只写一次，一个真实任务的视图从约 263 KB 降到约 49 KB。
+- 模型价格改用服务内置的 HTTPS 客户端下载（只走 HTTPS、TLS 1.2 以上、限时限大小），不再启动 `curl` 进程。
+- 内部：Release 工作流在 Mac 上打完包、上传产物就结束，等 CI 和发布改在 GitHub 的 Linux 机器上做，不再占着本机运行器。
+- 内部：所有 npm 安装经同一个函数，始终不运行安装脚本；Agent 连接存为类型化的结构；Token 用量参考值的文字由服务端写；`architecture.rs` 增加检查：只有 `adapters.rs` 运行 npm、只有 `config.rs` 读主目录。
+- 内部：修好几处偶发失败的测试（编排器测试等 Agent 真正开工再取消或重启、用量账本按 CPU 时间判断线性、模拟 Agent 直接读标准输入）；端到端测试开始前删掉一天前留下的运行目录，复用的应用交给下一个场景前先复位。
+
+- Swiping up right after opening a conversation stays where you swiped instead of being pulled back to the bottom.
+- Each run in the run list reads "N pending" for what waits on you, and a workspace's pending count and the colours of statuses are worked out by the server, so the Mac app and the web version say the same.
+- The assistant's proposal is answered in a sheet: tick the changes to approve and choose Approve All (or Approve N Selected), No Thanks or Cancel.
+- Deleting a brief is confirmed with a Delete button; deleting a memory from About me now asks first.
+- Cards, popovers, chips, empty states, form fields and banners share one look: the same corner radius and hairline.
+- Fix: a message sent to a session while it was still starting could arrive before the first turn's prompt; the prompt now goes first and the message joins the first turn.
+- Fix: `~` in a path is expanded against your home folder as Janus knows it (`JANUS_HOST_HOME`), not the service process's `$HOME`.
+- Performance: the usage bill reads only the sessions' events, about 0.7 MB instead of about 9.1 MB; a run view writes each check result once, so a real run's view shrinks from about 263 KB to about 49 KB.
+- Model prices are downloaded with the service's own HTTPS client (HTTPS only, TLS 1.2 or later, with a time and size limit) instead of a `curl` process.
+- Internal: the Release workflow ends on the Mac once the package is built and uploaded; waiting for CI and publishing move to GitHub's Linux machine, so the local runner is no longer held.
+- Internal: every npm install goes through one function that never runs install scripts; agent connections are kept as a typed struct; the token reference's wording is written by the server; `architecture.rs` now also checks that only `adapters.rs` runs npm and only `config.rs` reads the home folder.
+- Internal: several flaky tests are fixed (the orchestrator tests cancel or restart an attempt only once its agent is at work, the usage ledger is checked as linear by CPU time, the scripted agent reads stdin straight from the descriptor); end-to-end runs remove run folders more than a day old before starting, and a pooled app is reset before the next scenario gets it.
+
 ## 2026.12.02.9
 
 - 个人助理可以按固定间隔自己整理新收到的信息：「简报」页旁的「时间安排」面板里，除了每日简报的时间，还能选每 1、2、4、8 或 12 小时整理一次（默认只在写简报时整理）；没有新信息时不会唤醒它。
