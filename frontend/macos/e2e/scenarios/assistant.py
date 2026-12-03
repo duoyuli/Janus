@@ -38,10 +38,10 @@ def stand_in_sidecar(home, python, lines=None):
         f.write("{}")
 
 
-def notification_db(path, rows):
+def notification_db(path, rows, ago=300):
     """Notification Center's database as macOS keeps it (the tables and columns Janus reads; each
     notification a binary property list, with its own id): `rows` are (app, title, body),
-    delivered a few minutes ago, a second apart; added to the rows already there."""
+    delivered `ago` seconds ago, a second apart; added to the rows already there."""
     os.makedirs(os.path.dirname(path), exist_ok=True)
     db = sqlite3.connect(path)
     db.executescript("CREATE TABLE IF NOT EXISTS app (app_id INTEGER PRIMARY KEY, identifier VARCHAR);"
@@ -51,7 +51,7 @@ def notification_db(path, rows):
         row = db.execute("SELECT app_id FROM app WHERE identifier = ?", (app,)).fetchone()
         app_id = row[0] if row else db.execute("INSERT INTO app (identifier) VALUES (?)", (app,)).lastrowid
         data = plistlib.dumps({"app": app, "req": {"titl": title, "body": body}}, fmt=plistlib.FMT_BINARY)
-        delivered = time.time() - 978307200 - 300 + i
+        delivered = time.time() - 978307200 - ago + i
         db.execute("INSERT INTO record (app_id, uuid, data, delivered_date) VALUES (?, ?, ?, ?)", (app_id, os.urandom(16), data, delivered))
     db.commit()
     db.close()
@@ -68,7 +68,7 @@ def call(tool, args):
 
 @scenario("assistant")
 def assistant(ctx, c):
-    """个人助理：应用里先选模型、再同意读取，密钥不出现在任何返回里；加文件夹和 Agent 会话两个信息源并收集，会话只收用户说的话；助理经工具记下关于用户的一条记忆、一条待办和一个整理方案，回答下列出记下的，点开审批逐项列出会改什么和不会动的；在应用里只批准其中两项，文件夹里只做了这两项，再从「它做过的事」撤销后原样移回；简报在简报页看，每天几点写也在简报页改；名字在设置里改，没起名字叫 Janus；应用显示的每一块都和服务端的视图一致"""
+    """个人助理：应用里先选模型、再同意读取，密钥不出现在任何返回里；加文件夹和 Agent 会话两个信息源并收集，会话只收用户说的话；助理经工具记下关于用户的一条记忆、一条待办和一个整理方案，回答下列出记下的，点开审批逐项列出会改什么和不会动的；在应用里只批准其中两项，文件夹里只做了这两项，再从「它做过的事」撤销后原样移回；简报在简报页看，每天几点写也在简报页改；名字在设置里改，没起名字叫 Janus；系统通知的应用设成「主动判断」后，用户空闲时助理判断来的事，急的主动告诉、其余不打扰，「它看到的事」列出每件的状态；应用显示的每一块都和服务端的视图一致"""
     stand_in_sidecar(ctx.home, ctx.python)
     app = ctx.app
     same = lambda what, pick: app.until(lambda s: s.get("assistant") is not None and pick(s["assistant"]) == pick(ctx.api("GET", "/api/assistant?lang=zh")), what, "open assistant")
@@ -178,7 +178,7 @@ def assistant(ctx, c):
                    "系统通知的卡片读出有通知的应用", "open assistant", "assistant-page sources")
     c(st["notificationApps"][note["id"]]["apps"] == served == [{"app": "com.tencent.xinwechat", "count": 2}, {"app": "com.apple.mobilesms", "count": 1}],
       f"应用：系统通知的卡片直接列出有通知的应用和条数，和服务端一致，没有 Janus 自己：{served}")
-    app.do("open assistant", f"assistant-notice-app {note['id']} com.tencent.xinwechat on")
+    app.do("open assistant", f"assistant-notice-app {note['id']} com.tencent.xinwechat collect")
     wait(lambda: [(a["app"], a["tier"]) for a in next(s for s in ctx.api("GET", "/api/assistant?lang=zh")["sources"] if s["id"] == note["id"])["apps"]]
          == [("com.tencent.xinwechat", "collect")], "勾上微信：只收集", 30)
     ctx.api("POST", "/api/assistant/collect", timeout=60)
@@ -334,3 +334,46 @@ def assistant(ctx, c):
     app.do("open assistant", "assistant-name")
     st = same("应用里助理的名字清空，和服务端一致", lambda a: a["name"])
     c(st["assistant"]["name"] == "Janus", "名字清空后又叫 Janus")
+
+    # Proactive judging (3.1b): WeChat put on 「主动判断」 in the app; what comes in after is judged
+    # once the person has left the assistant alone for 3 minutes and the first notification has
+    # waited a minute. The stand-in tells what says 「急」 and lets the rest be.
+    st = same("应用的档位和说明和服务端一致", lambda a: (a["setup"]["tiers"], a["setup"]["tierNote"], a["setup"]["proactive"]))
+    tiers = [t["label"] for t in st["assistant"]["setup"]["tiers"]]
+    c(tiers == ["不读", "只收集", "主动判断", "主动判断（安静时段也）"] and st["assistant"]["setup"]["proactive"] is True
+      and "stand-in" in st["assistant"]["setup"]["tierNote"] and "1500" in st["assistant"]["setup"]["tierNote"],
+      f"系统通知的每个应用有四档 {tiers}，说明写着发哪些字段、发给哪个模型；主动提醒默认开着")
+    app.do("open assistant", "assistant-quiet 00:00 00:00")
+    same("应用把安静时段设成没有，和服务端一致", lambda a: (a["setup"]["quietFrom"], a["setup"]["quietTo"]))
+    app.do("open assistant", f"assistant-notice-app {note['id']} com.tencent.xinwechat judge")
+    wait(lambda: [(a["app"], a["tier"]) for a in next(s for s in ctx.api("GET", "/api/assistant?lang=zh")["sources"] if s["id"] == note["id"])["apps"]]
+         == [("com.tencent.xinwechat", "judge")], "微信改成主动判断", 30)
+    app.do("open assistant", "assistant-page sources", "scroll-end", "shot assistant-tiers")
+    c(drawn(app.picture("assistant-tiers")), "应用：系统通知卡片里每个应用一个档位菜单，下面写着会发什么（assistant-tiers.png）")
+    notification_db(usernoted, [("com.tencent.xinwechat", "王总", "急：合同今天下班前要签字"), ("com.tencent.xinwechat", "群聊", "周末一起吃饭吗")], ago=0)
+    seen = lambda: ctx.api("GET", "/api/assistant?lang=zh")["seen"]
+    wait(lambda: len(seen()["events"]) == 2, "微信的两条新通知成了要判断的事", 120)
+    c(wait(lambda: {e["state"] for e in seen()["events"]} == {"told", "skipped"}, "空闲后判断完两件事", 330),
+      "会话静默 3 分钟、第一件事等满 1 分钟后，助理判断了两件事，没有人点什么")
+    view = ctx.api("GET", "/api/assistant?lang=zh")
+    told = next(e for e in view["seen"]["events"] if e["state"] == "told")
+    skipped = next(e for e in view["seen"]["events"] if e["state"] == "skipped")
+    tell = next(m for m in view["messages"] if m["id"] == told["message"])
+    c(tell["kind"] == "tell" and tell["parts"]["title"] == "有件急事要你看" and "合同今天下班前要签字" in tell["parts"]["fact"]
+      and tell["parts"]["next"] == "看一眼" and told["pill"] == {"text": "告诉了", "tone": "violet"},
+      f"写「急」的那条告诉了用户：对话里一条「主动告诉你」，标题和下一步是模型交的，出处是 Rust 从证据里写的（{tell['parts']['fact']}）")
+    c(skipped["pill"] == {"text": "没打扰", "tone": "gray"} and skipped["message"] is None and view["seen"]["skippedLine"] == "没打扰的 1 件折叠了",
+      f"另一条没打扰，折叠起来，写着为什么：{skipped['why']}")
+    c(next(t["n"] for t in view["seen"]["today"] if t["label"] == "告诉你") >= 1, f"今天的数字：{[(t['label'], t['n']) for t in view['seen']['today']]}")
+    st = same("应用的「它看到的事」、今天的数字和主动告诉你的消息和服务端一致", lambda a: (a["seen"], [(m["id"], m["kind"], m["parts"]) for m in a["messages"]]))
+    app.do("open assistant", "assistant-page seen", "shot assistant-seen", "assistant-page home", "shot assistant-tell")
+    c(drawn(app.picture("assistant-seen")) and drawn(app.picture("assistant-tell")),
+      "应用：「它看到的事」页列出两件事和状态（assistant-seen.png），主页对话里是「主动告诉你」的卡片、右栏有今天的数字（assistant-tell.png）")
+    app.do("open assistant", "assistant-page sources", "shot assistant-proactive")
+    c(drawn(app.picture("assistant-proactive")), "应用：信息源页签有主动提醒的开关和安静时段（assistant-proactive.png）")
+    # Switched off, nothing is judged any more and judged apps stay as they were.
+    app.do("open assistant", "assistant-proactive off")
+    st = same("应用关掉了主动提醒，和服务端一致", lambda a: a["setup"]["proactive"])
+    c(st["assistant"]["setup"]["proactive"] is False, "关掉主动提醒，服务端存下了")
+    app.do("open assistant", "assistant-proactive on", "assistant-quiet 22:00 08:00")
+    same("主动提醒和安静时段改回默认，和服务端一致", lambda a: (a["setup"]["proactive"], a["setup"]["quietFrom"], a["setup"]["quietTo"]))

@@ -1,0 +1,111 @@
+"""The assistant's real sidecar (`--real`): Janus installs `backend/assistant` and the pi SDK from
+npm, the versions its lock file fixes, and judges a notification with it (docs/domains/20261202-assistant.md#judging).
+The model is a stand-in on 127.0.0.1 that speaks OpenAI's chat completions, so no tokens are spent;
+it records every request, which shows how many reached the model per attempt: one when the model
+fails (the SDK does not retry), two when the first hand-in is wrong and corrected, never more."""
+
+import copy
+import json
+import os
+import re
+import threading
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+from lib import wait
+from scenarios import scenario
+from scenarios.assistant import notification_db
+
+APP = "com.example.e2e-chat"
+
+
+class Model:
+    """An OpenAI-compatible model for judging: the first request fails (HTTP 500); after that a
+    batch is first handed in with nothing decided, and once the error comes back, with every event
+    told in one group."""
+
+    def __init__(self):
+        self.requests = []
+        model = self
+
+        class Handler(BaseHTTPRequestHandler):
+            def log_message(self, *args):
+                pass
+
+            def do_POST(self):
+                body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+                model.requests.append(body)
+                if len(model.requests) == 1:
+                    self.send_response(500)
+                    self.send_header("Content-Type", "application/json")
+                    self.end_headers()
+                    self.wfile.write(b'{"error": {"message": "stand-in model down"}}')
+                    return
+                self.send_response(200)
+                self.send_header("Content-Type", "text/event-stream")
+                self.end_headers()
+                text = "\n".join(m["content"] if isinstance(m["content"], str) else "".join(p.get("text", "") for p in m["content"] or [])
+                                 for m in body["messages"] if m["role"] == "user")
+                batch = re.search(r"batch[:：]\s*(\S+)", text).group(1)
+                events = re.findall(r'<event id="([^"]+)" evidence="([^"]+)"', text)
+                if body["messages"][-1]["role"] == "tool":
+                    args = {"batch": batch, "skips": [],
+                            "tells": [{"events": [e for e, _ in events], "title": "合同今天要签", "evidence": [events[0][1]], "next": "看一眼"}]}
+                else:
+                    args = {"batch": batch, "tells": [], "skips": []}
+                call = {"index": 0, "id": f"call_{len(model.requests)}", "type": "function",
+                        "function": {"name": "submit_decisions", "arguments": json.dumps(args, ensure_ascii=False)}}
+                for data in ({"role": "assistant", "tool_calls": [call]}, None):
+                    choice = {"index": 0, "delta": data or {}, "finish_reason": None if data else "tool_calls"}
+                    chunk = {"id": "c1", "object": "chat.completion.chunk", "model": "stand-in", "choices": [choice]}
+                    self.wfile.write(f"data: {json.dumps(chunk, ensure_ascii=False)}\n\n".encode())
+                self.wfile.write(b"data: [DONE]\n\n")
+
+        self.httpd = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+        self.url = f"http://127.0.0.1:{self.httpd.server_address[1]}/v1"
+        threading.Thread(target=self.httpd.serve_forever, daemon=True).start()
+
+
+@scenario("real-assistant", own=True, real=True)
+def real_assistant(ctx, c):
+    """助理的真实 sidecar：从 npm 安装锁定版本的 pi SDK，判断一条设成「主动判断」的应用的通知；模型出错的那次尝试只发了一次请求（SDK 不自动重试），重试时先交错、改正后交对，共两次请求，交对后不再请求；判断会话只有 submit_decisions 一个工具"""
+    model = Model()
+    # A server of its own that installs from npm, as the person's would, with a home folder of its
+    # own for Notification Center's database.
+    real = copy.copy(ctx)
+    real.server_env = {k: v for k, v in ctx.server_env.items() if k != "npm_config_registry"}
+    real.host_home = ctx.path("real-assistant", "host-home")
+    with real.private("real-assistant") as ctx:
+        try:
+            ctx.api("PUT", "/api/assistant/settings", {"briefAt": "", "api": "openai", "baseUrl": model.url, "model": "stand-in", "key": "sk-e2e-not-a-key",
+                                                       "quietFrom": "00:00", "quietTo": "00:00"})
+            ctx.api("POST", "/api/assistant/consent", {"agree": True})
+            usernoted = os.path.join(real.host_home, "Library", "Group Containers", "group.com.apple.usernoted", "db2", "db")
+            notification_db(usernoted, [(APP, "王总", "旧的一条，打开主动判断之前收到的")])
+            note = ctx.api("POST", "/api/assistant/sources", {"kind": "notifications"})
+            ctx.api("PUT", f"/api/assistant/sources/{note['id']}", {"apps": [{"app": APP, "tier": "judge"}]})
+            notification_db(usernoted, [(APP, "王总", "合同今天下班前要签字")], ago=0)
+            ctx.api("POST", "/api/assistant/collect", timeout=60)
+            seen = lambda: ctx.api("GET", "/api/assistant?lang=zh")["seen"]["events"]
+            # A look of the minute's own that began before the app was put on judge reads past the
+            # new row; the next look's rescan of the last 30 minutes keeps it.
+            events = wait(seen, "新来的那条成了要判断的事", 90)
+            c.must(len(events) == 1 and events[0]["state"] == "queued",
+                   f"只有打开主动判断之后来的那条成了要判断的事（{[(e['what'], e['state']) for e in events]}）")
+            # The first attempt installs the sidecar from npm and meets the model's error; the
+            # next tick, a minute on, tries the same batch again.
+            told = wait(lambda: [e for e in seen() if e["state"] == "told"], "真实 sidecar 判断完这件事", 600, every=5)
+            c(told, "真实的 sidecar 第二次尝试判断完，告诉了用户")
+            asked = model.requests
+            tools = [sorted(t["function"]["name"] for t in b.get("tools", [])) for b in asked]
+            c(len(asked) == 3, f"模型共收到 3 次请求：出错的那次尝试 1 次（SDK 没有自动重试），重试的那次先交错、改正后交对共 2 次，交对后不再请求（{len(asked)} 次）")
+            c(all(t == ["submit_decisions"] for t in tools), f"每次请求只带 submit_decisions 一个工具（{tools}）")
+            c(len(asked) == 3 and asked[2]["messages"][-1]["role"] == "tool" and "empty" in json.dumps(asked[2]["messages"][-1], ensure_ascii=False),
+              "第二次请求带着 Janus 退回的错误码（交了空的决定）")
+            view = ctx.api("GET", "/api/assistant?lang=zh")
+            tell = next((m for m in view["messages"] if m["id"] == told[0]["message"]), None)
+            c(tell is not None and tell["parts"]["title"] == "合同今天要签" and "合同今天下班前要签字" in tell["parts"]["fact"],
+              f"对话里一条「主动告诉你」，出处是 Rust 从证据写的（{tell and tell['parts']['fact']}）")
+            sent = json.dumps(asked, ensure_ascii=False)
+            c("旧的一条" not in sent and "sk-e2e-not-a-key" not in sent, "打开之前收到的那条没发给模型；密钥只在请求头里，不在请求体里")
+        finally:
+            model.httpd.shutdown()

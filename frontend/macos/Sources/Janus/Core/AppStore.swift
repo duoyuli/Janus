@@ -68,6 +68,8 @@ final class AppStore {
     var timeZoneQuery = ""
     /// The part of the assistant's page shown.
     var assistantPage: AssistantPage = .home
+    /// The message of the assistant's conversation to bring into view once its page shows (「看消息」).
+    var assistantFocus: String?
     var assistantSettingsTab: AssistantSettingsTab = .sources
     /// The brief the assistant's page shows; none for the latest.
     var assistantBrief: String?

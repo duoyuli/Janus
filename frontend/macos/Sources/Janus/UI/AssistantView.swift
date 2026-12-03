@@ -66,7 +66,7 @@ struct AssistantView: View {
         PageHeader(title: store.assistantName, subtitle: a["glance"].str) {
             HStack(spacing: 16) {
                 AssistantSchedule(store: store, setup: a["setup"])
-                ForEach([AssistantPage.memory, .briefs, .log], id: \.self) { p in
+                ForEach([AssistantPage.memory, .briefs, .seen, .log], id: \.self) { p in
                     Button(p.title) { store.assistantPage = p }.buttonStyle(.link)
                 }
             }
@@ -77,6 +77,7 @@ struct AssistantView: View {
         switch store.assistantPage {
         case .briefs: AssistantBriefs(store: store, view: a)
         case .memory: AssistantMemory(store: store, view: a)
+        case .seen: AssistantSeen(store: store, view: a)
         case .log: AssistantLog(store: store, view: a)
         case .home: EmptyView()
         }
@@ -116,7 +117,14 @@ struct AssistantConversation: View {
                     }
                     .padding(.horizontal, 24).padding(.vertical, 16)
                 }
-                .onAppear { proxy.scrollTo("end", anchor: .bottom) }
+                .onAppear {
+                    if let id = store.assistantFocus {
+                        proxy.scrollTo(id, anchor: .center)
+                        store.assistantFocus = nil
+                    } else {
+                        proxy.scrollTo("end", anchor: .bottom)
+                    }
+                }
                 .onChange(of: messages.count) { withAnimation { proxy.scrollTo("end", anchor: .bottom) } }
             }
             let empty = store.assistantDraft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
@@ -136,7 +144,16 @@ struct AssistantConversation: View {
             .padding(.horizontal, 24).padding(.bottom, 16)
         }
         .frame(maxWidth: .infinity)
+        // While a draft waits in the field, say so every 30 seconds: no judgment starts under it.
+        .task(id: drafting) {
+            while drafting, !Task.isCancelled {
+                await store.assistantTyping()
+                try? await Task.sleep(for: .seconds(25))
+            }
+        }
     }
+
+    private var drafting: Bool { !store.assistantDraft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
 
     private func send() {
         let text = store.assistantDraft.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -150,14 +167,26 @@ struct AssistantConversation: View {
     }
 }
 
-/// One message: the person's on the right; a reply on the left, with what it kept under it.
+/// One message: the person's on the right; a reply on the left, with what it kept under it; what
+/// it told unasked, or what was held for the person, as a card with its parts.
 struct AssistantMessage: View {
     let store: AppStore
     let message: JSON
 
     var body: some View {
+        if message["parts"].isNull {
+            plain
+        } else {
+            HStack {
+                AssistantTellCard(store: store, kind: message["kind"].str, parts: message["parts"]).help(message["at"].str)
+                Spacer(minLength: 80)
+            }
+        }
+    }
+
+    private var plain: some View {
         let mine = message["kind"].str == "user"
-        HStack {
+        return HStack {
             if mine { Spacer(minLength: 80) }
             VStack(alignment: .leading, spacing: 8) {
                 if mine { Text(message["text"].str).textSelection(.enabled) } else { MarkdownText(text: message["text"].str) }
@@ -200,6 +229,7 @@ struct AssistantRail: View {
 
     var body: some View {
         let t = view["today"]
+        let seen = view["seen"]
         VStack(alignment: .leading, spacing: 18) {
             if view["sources"].array.isEmpty {
                 EmptyState(title: L.text("还没有信息源"), detail: L.text("加一个文件夹、Agent 会话或系统通知，助理才有东西可读。"), tint: .accent) {
@@ -222,6 +252,9 @@ struct AssistantRail: View {
                 }
             }
             todos(t["todos"].array)
+            if seen["on"].truthy || !seen["events"].array.isEmpty {
+                AssistantToday(store: store, seen: seen)
+            }
         }
     }
 

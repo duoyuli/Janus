@@ -266,7 +266,7 @@ enum Snapshots {
         case "wake-all": for e in store.inbox.later { await store.inbox.wake(e.key, store: store) }
         case "ignore": await store.inbox.ignore(arg, store: store)
         case "close-window": NSApp.windows.first { $0.isVisible && $0.canBecomeMain }?.close()
-        // The assistant's page as the person uses it: a page (`assistant-page home|briefs|memory|log`,
+        // The assistant's page as the person uses it: a page (`assistant-page home|briefs|memory|seen|log`,
         // or `sources|model|weixin` of Settings › 助理), a brief (`assistant-brief <id>`, `latest`), a proposal
         // opened for approval (`assistant-proposal <id>`), approving some of its changes
         // (`assistant-approve <id> 0,2`), undoing a log entry (`assistant-undo <id>`), ticking a todo
@@ -300,6 +300,12 @@ enum Snapshots {
         // (`assistant-brief-at 07:45`, `off`; `assistant-organize-every 2`, `0`).
         case "assistant-brief-at": await store.setAssistantBrief(at: arg == "off" ? "" : arg)
         case "assistant-organize-minutes": await store.setAssistantOrganize(minutes: Int(arg) ?? 0)
+        // Proactive reminders switched as their switch does once confirmed (`assistant-proactive on|off`),
+        // and the quiet hours saved (`assistant-quiet 22:00 08:00`).
+        case "assistant-proactive": await store.setAssistantProactive(arg == "on")
+        case "assistant-quiet":
+            let p = arg.split(separator: " ").map(String.init)
+            if p.count == 2 { await store.setAssistantQuiet(from: p[0], to: p[1]) }
         // The schedule panel opened or closed as its button and 「取消」 do
         // (`assistant-schedule open`, `assistant-schedule`).
         case "assistant-schedule": store.assistantScheduleOpen = arg == "open"
@@ -327,12 +333,12 @@ enum Snapshots {
         case "assistant-source":
             let p = arg.split(separator: " ", maxSplits: 1).map(String.init)
             if p.count == 2, let body = try? JSON.parse(Data(p[1].utf8)) { await store.updateAssistantSource(p[0], body) }
-        // An app ticked or unticked on a notifications card, as its checkbox does
-        // (`assistant-notice-app <source id> <bundle id> on|off`).
+        // An app of a notifications card put in a tier, as its menu does
+        // (`assistant-notice-app <source id> <bundle id> off|collect|judge|judge_always`).
         case "assistant-notice-app":
             let p = arg.split(separator: " ").map(String.init)
             if p.count == 3, let source = store.assistant?["sources"].array.first(where: { $0["id"].str == p[0] }) {
-                await store.tickNotificationApp(source, p[1], p[2] == "on")
+                await store.setNotificationTier(source, p[1], p[2])
             }
         case "back": store.back()
         case "forward": store.goForward()
@@ -648,6 +654,13 @@ enum Snapshots {
             try? j.data(pretty: true).write(to: URL(fileURLWithPath: dir).appendingPathComponent("\(arg.isEmpty ? "state" : arg).json"))
         case "doc": if let run = store.run { ArtifactWindow.open(run: run, path: arg, title: (arg as NSString).lastPathComponent) } else { ArtifactWindow.open(path: arg) }
         case "window": target = arg.isEmpty ? nil : arg
+        // The longest scroll view on screen scrolled to its end, as the person scrolls to what is
+        // below the fold (the last cards of Settings › 助理).
+        case "scroll-end":
+            if let v = longestScroll(), let d = v.documentView {
+                v.contentView.scroll(to: NSPoint(x: 0, y: d.isFlipped ? max(0, d.frame.height - v.contentView.bounds.height) : 0))
+                v.reflectScrolledClipView(v.contentView)
+            }
         // 「显示更早的」 above the conversation on screen: a batch more of its older rows built.
         case "earlier":
             guard let r = store.run else { return }
@@ -784,6 +797,13 @@ enum Snapshots {
         let wins = NSApp.windows.filter { $0.isVisible && $0.contentView != nil }
         func find(_ v: NSView) -> ComposerField.TextView? { (v as? ComposerField.TextView) ?? v.subviews.lazy.compactMap(find).first }
         return (wins.filter(\.isKeyWindow) + wins.filter { !$0.isKeyWindow }).lazy.compactMap { $0.contentView.flatMap(find) }.first
+    }
+
+    /// The scroll view with the most to scroll through in the visible windows.
+    private static func longestScroll() -> NSScrollView? {
+        func all(_ v: NSView) -> [NSScrollView] { ((v as? NSScrollView).map { [$0] } ?? []) + v.subviews.flatMap(all) }
+        let views = NSApp.windows.filter(\.isVisible).compactMap(\.contentView).flatMap(all)
+        return views.max { ($0.documentView?.frame.height ?? 0) < ($1.documentView?.frame.height ?? 0) }
     }
 
     /// A picture of one flat colour: what the window server returns when it may not show the window.

@@ -1,10 +1,10 @@
 import Foundation
 
 /// The assistant's pages: home (the conversation, and approvals and todos beside it), the briefs to
-/// look back at, what it keeps about the person and what it did. Its settings are a pane of
-/// Settings (`SettingsTab.assistant`).
+/// look back at, what it keeps about the person, what came in and where it went, and what it did.
+/// Its settings are a pane of Settings (`SettingsTab.assistant`).
 enum AssistantPage: String, CaseIterable, Identifiable {
-    case home, briefs, memory, log
+    case home, briefs, memory, seen, log
     var id: String { rawValue }
 
     var title: String {
@@ -12,6 +12,7 @@ enum AssistantPage: String, CaseIterable, Identifiable {
         case .home: L.text("助理")
         case .briefs: L.text("简报")
         case .memory: L.text("关于我")
+        case .seen: L.text("它看到的事")
         case .log: L.text("它做过的事")
         }
     }
@@ -132,12 +133,26 @@ extension AppStore {
         await assistantDo("PUT", "/sources/\(API.q(id))", body, failed: L.text("没改成"))
     }
 
-    /// Tick (`on`) or untick an app on a notifications source's card: a ticked app is collected,
-    /// the others are off.
-    func tickNotificationApp(_ source: JSON, _ app: String, _ on: Bool) async {
-        let picked = Set(source["apps"].array.map { $0["app"].str })
-        let next = on ? picked.union([app]) : picked.subtracting([app])
-        await updateAssistantSource(source["id"].str, ["apps": JSON.array(next.sorted().map { ["app": JSON($0), "tier": "collect"] })])
+    /// Put an app of a notifications source in a tier (`off`, `collect`, `judge`, `judge_always`):
+    /// only that app changes.
+    func setNotificationTier(_ source: JSON, _ app: String, _ tier: String) async {
+        await updateAssistantSource(source["id"].str, ["app": ["app": JSON(app), "tier": JSON(tier)]])
+    }
+
+    /// Proactive judging on or off. Off, what waits to be judged is dropped.
+    func setAssistantProactive(_ on: Bool) async {
+        await saveAssistantSettings(["proactive": JSON(on)])
+    }
+
+    /// The quiet hours, `HH:MM` each. Whether the server took them.
+    @discardableResult
+    func setAssistantQuiet(from: String, to: String) async -> Bool {
+        await saveAssistantSettings(["quietFrom": JSON(from), "quietTo": JSON(to)])
+    }
+
+    /// The person is writing to the assistant: no judgment starts for the next 30 seconds.
+    func assistantTyping() async {
+        _ = try? await api.post("/api/assistant/typing", [:])
     }
 
     func removeAssistantSource(_ s: JSON) async {
