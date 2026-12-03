@@ -240,6 +240,18 @@ fn a_delivery_is_accepted() {
     assert!(s.result().unwrap().accepted.is_some());
 }
 
+/// A driver that had decided before the person cancelled may still write its run's end; the run
+/// stays cancelled, as its stored status does.
+#[test]
+fn an_end_written_after_a_cancel_leaves_the_run_cancelled() {
+    for late in ["run.failed", "run.delivered", "run.interrupted"] {
+        let mut log = goal_run();
+        log.add(ev("run.cancelled").actor("user"));
+        log.add(ev(late).data(json!({ "error": "晚到" })));
+        assert_eq!(log.state().run.status, Some(RunStatus::Cancelled), "{late}");
+    }
+}
+
 #[test]
 fn a_reopened_task_drops_its_amendments() {
     let mut log = goal_run();

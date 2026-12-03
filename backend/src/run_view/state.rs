@@ -160,6 +160,15 @@ impl RunInfo {
         [&self.target, &self.branch, &self.own_branch].into_iter().find(|b| !b.is_empty()).map_or("", String::as_str)
     }
 
+    /// The status an event moves the run to. Nothing leaves `Cancelled`: an event a driver wrote
+    /// after the person cancelled (it had decided before the cancel) leaves it cancelled, as
+    /// `App::set_status` does.
+    fn move_to(&mut self, status: RunStatus) {
+        if self.status != Some(RunStatus::Cancelled) {
+            self.status = Some(status);
+        }
+    }
+
     pub(super) fn is_done(&self) -> bool {
         matches!(self.status, Some(RunStatus::Delivered | RunStatus::Accepted))
     }
@@ -547,15 +556,15 @@ impl RunState {
         let mut t = task.clone();
         match e.kind() {
             EventKind::RunQueued => {
-                self.run.status = Some(RunStatus::Queued);
+                self.run.move_to(RunStatus::Queued);
                 self.run.goal = text(&d["goal"]);
                 self.run.images = image_paths(d);
                 self.run.start = e.ts;
             }
-            EventKind::RunStarting => self.run.status = Some(RunStatus::Planning),
-            EventKind::RunRequeued => self.run.status = Some(RunStatus::Queued),
+            EventKind::RunStarting => self.run.move_to(RunStatus::Planning),
+            EventKind::RunRequeued => self.run.move_to(RunStatus::Queued),
             EventKind::RunCreated => {
-                self.run.status = Some(RunStatus::Running);
+                self.run.move_to(RunStatus::Running);
                 self.run.goal = text(&d["goal"]);
                 self.run.images = image_paths(d);
                 self.run.start = e.ts;
@@ -584,7 +593,7 @@ impl RunState {
                 // New work after a delivery: the run is running again until it is delivered anew,
                 // so the earlier delivery is not offered for acceptance meanwhile (FL-10).
                 if self.run.is_done() {
-                    self.run.status = Some(RunStatus::Running);
+                    self.run.move_to(RunStatus::Running);
                 }
             }
             EventKind::GoalStatus => self.agent("lead").say(e.text.clone()),
@@ -597,7 +606,7 @@ impl RunState {
                 }
             }
             EventKind::RunCancelled => {
-                self.run.status = Some(RunStatus::Cancelled);
+                self.run.move_to(RunStatus::Cancelled);
                 self.inbox.clear();
                 for x in &mut self.tasks {
                     x.session = None;
@@ -710,7 +719,7 @@ impl RunState {
                 // A chat's session opened (again): the conversation is going, whatever ended the
                 // last one.
                 if single && !d["session"].is_null() {
-                    self.run.status = Some(RunStatus::Running);
+                    self.run.move_to(RunStatus::Running);
                     self.run.error.clear();
                 }
                 // A chat (or a Loop) waiting for the next message is its normal state, not
@@ -936,11 +945,11 @@ impl RunState {
                 }
             }
             EventKind::RunFailed => {
-                self.run.status = Some(RunStatus::Failed);
+                self.run.move_to(RunStatus::Failed);
                 self.run.error = d["error"].as_str().map(str::to_owned).unwrap_or_else(|| e.text.clone());
             }
             EventKind::RunInterrupted => {
-                self.run.status = Some(RunStatus::Interrupted);
+                self.run.move_to(RunStatus::Interrupted);
                 // A Loop's questions outlive its session: the answer wakes it whenever it comes.
                 if self.run.kind == RunKind::Loop {
                     self.inbox.retain(|r| r.kind == RequestKind::Question);
@@ -961,7 +970,7 @@ impl RunState {
             // reads as closed, as after a restart; a goal keeps its status.
             EventKind::SessionParked => {
                 if matches!(self.run.kind, RunKind::Chat | RunKind::Loop) {
-                    self.run.status = Some(RunStatus::Interrupted);
+                    self.run.move_to(RunStatus::Interrupted);
                 }
                 let a = self.agent("lead");
                 a.phase = AgentPhase::Idle;
@@ -1048,7 +1057,7 @@ impl RunState {
                         }
                     }
                     if self.run.is_done() {
-                        self.run.status = Some(RunStatus::Running);
+                        self.run.move_to(RunStatus::Running);
                     }
                 }
             }
@@ -1092,7 +1101,7 @@ impl RunState {
                     n: self.deliveries.len() + 1,
                     since,
                 });
-                self.run.status = Some(RunStatus::Delivered);
+                self.run.move_to(RunStatus::Delivered);
                 let a = self.agent("lead");
                 a.phase = AgentPhase::Idle;
                 a.say(String::new());
@@ -1100,7 +1109,7 @@ impl RunState {
                 self.drop_session(SessionTarget::Agent("lead".into()));
             }
             EventKind::RiskAccepted => {
-                self.run.status = Some(RunStatus::Accepted);
+                self.run.move_to(RunStatus::Accepted);
                 if let Some(r) = self.deliveries.last_mut() {
                     r.accepted = Some(e.ts);
                 }
