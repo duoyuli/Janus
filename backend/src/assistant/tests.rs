@@ -117,7 +117,12 @@ async fn a_folder_is_collected_file_by_file_and_follows_changes() {
     let photo = items.iter().find(|i| i.key == "photo.jpg").unwrap();
     assert!(photo.body.contains("2 KB") && !photo.body.contains('\0'));
 
-    assert_eq!(app.collect_assistant().await.unwrap()["new"], 0, "nothing changed, nothing new");
+    let again = app.collect_assistant().await.unwrap();
+    assert_eq!(
+        (again["new"].as_i64(), again["note"].as_str()),
+        (Some(0), Some("没有新内容")),
+        "nothing changed, nothing new"
+    );
     std::fs::remove_file(f.join("photo.jpg")).unwrap();
     app.collect_assistant().await.unwrap();
     assert_eq!(app.db.item_keys(&id).unwrap().len(), 1, "a file gone from the folder is dropped");

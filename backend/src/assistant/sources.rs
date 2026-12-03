@@ -306,7 +306,10 @@ impl App {
             self.assistant.collected.lock().unwrap().insert(source.id.clone(), collected);
         }
         self.assistant_changed();
-        let note = crate::lang::tr!(self.language(), "收进 {total} 条新内容", "Collected {total} new items");
+        let note = match total {
+            0 => crate::lang::tr!(self.language(), "没有新内容", "Nothing new"),
+            _ => crate::lang::tr!(self.language(), "收进 {total} 条新内容", "Collected {total} new items"),
+        };
         Ok(json!({ "new": total, "note": note }))
     }
 

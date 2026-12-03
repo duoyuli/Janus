@@ -282,7 +282,7 @@ def assistant(ctx, c):
 
     # What the app tells the person comes in at the top right, worded by the server.
     st = app.do("open assistant", "assistant-page sources", "assistant-collect", "shot assistant-notice")
-    c(re.fullmatch(r"收进 \d+ 条新内容", st.get("toast") or "") is not None and drawn(app.picture("assistant-notice")),
+    c(re.fullmatch(r"收进 \d+ 条新内容|没有新内容", st.get("toast") or "") is not None and drawn(app.picture("assistant-notice")),
       f"「现在看一遍」之后右上角的通知写着服务端给的「{st.get('toast')}」（assistant-notice.png）")
     app.do("open assistant", "assistant-brief-at 07:45")
     st = same("应用改了简报时间，和服务端一致", lambda a: (a["setup"]["briefAt"], a["setup"]["briefLine"]))
