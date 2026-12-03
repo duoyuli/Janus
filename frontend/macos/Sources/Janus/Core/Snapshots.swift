@@ -722,7 +722,8 @@ enum Snapshots {
                 ?? wins.first(where: { $0.canBecomeMain }) ?? wins.first, let v = w.contentView else { return }
             let url = URL(fileURLWithPath: dir).appendingPathComponent("\(arg.isEmpty ? "shot" : arg).png")
             // The window server's picture of our own window is what is really on screen;
-            // cacheDisplay is the fallback and loses translucent fills.
+            // cacheDisplay is the fallback and loses translucent fills (laid on the window
+            // background instead).
             // Without screen recording rights the window server may hand back a blank picture.
             // A quiet test's windows are transparent, and asking the window server could prompt
             // for screen recording: it draws them itself.
@@ -730,7 +731,7 @@ enum Snapshots {
                 try? NSBitmapImageRep(cgImage: cg).representation(using: .png, properties: [:])?.write(to: url)
             } else if let rep = v.bitmapImageRepForCachingDisplay(in: v.bounds) {
                 v.cacheDisplay(in: v.bounds, to: rep)
-                try? rep.representation(using: .png, properties: [:])?.write(to: url)
+                try? opaque(rep, as: w.effectiveAppearance).representation(using: .png, properties: [:])?.write(to: url)
             }
         // The main window with its title bar and toolbar (the back and forward arrows), drawn by the
         // app itself, so it needs no screen recording rights.
@@ -738,7 +739,7 @@ enum Snapshots {
             guard let frame = NSApp.windows.first(where: { $0.isVisible && $0.canBecomeMain })?.contentView?.superview,
                   let rep = frame.bitmapImageRepForCachingDisplay(in: frame.bounds) else { return }
             frame.cacheDisplay(in: frame.bounds, to: rep)
-            try? rep.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: dir).appendingPathComponent("\(arg.isEmpty ? "frame" : arg).png"))
+            try? opaque(rep, as: frame.effectiveAppearance).representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: dir).appendingPathComponent("\(arg.isEmpty ? "frame" : arg).png"))
         default: break
         }
     }
@@ -804,6 +805,22 @@ enum Snapshots {
         func all(_ v: NSView) -> [NSScrollView] { ((v as? NSScrollView).map { [$0] } ?? []) + v.subviews.flatMap(all) }
         let views = NSApp.windows.filter(\.isVisible).compactMap(\.contentView).flatMap(all)
         return views.max { ($0.documentView?.frame.height ?? 0) < ($1.documentView?.frame.height ?? 0) }
+    }
+
+    /// A view's own drawing laid on the window background of its appearance. A popover's (and a
+    /// sidebar's) material is the window server's, so cacheDisplay leaves it transparent: the
+    /// popover's text, white in dark mode, then shows on whatever the picture is viewed on.
+    private static func opaque(_ rep: NSBitmapImageRep, as appearance: NSAppearance) -> NSBitmapImageRep {
+        guard let image = rep.cgImage, let space = CGColorSpace(name: CGColorSpace.sRGB),
+              let ctx = CGContext(data: nil, width: image.width, height: image.height, bitsPerComponent: 8, bytesPerRow: 0,
+                                  space: space, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return rep }
+        let all = CGRect(x: 0, y: 0, width: image.width, height: image.height)
+        var ground = CGColor.white
+        appearance.performAsCurrentDrawingAppearance { ground = NSColor.windowBackgroundColor.cgColor }
+        ctx.setFillColor(ground)
+        ctx.fill(all)
+        ctx.draw(image, in: all)
+        return ctx.makeImage().map(NSBitmapImageRep.init(cgImage:)) ?? rep
     }
 
     /// A picture of one flat colour: what the window server returns when it may not show the window.
