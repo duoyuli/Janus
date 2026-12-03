@@ -380,7 +380,9 @@ mod tests {
     #[test]
     fn a_group_is_ended_even_when_its_leader_goes_first() {
         let mut leader = std::process::Command::new("/bin/sh")
-            .args(["-c", "(trap '' TERM; exec sleep 30) & echo $!; wait"])
+            // The child says its pid only once it ignores TERM: `echo $!` could be read, and TERM
+            // sent, before the subshell had set its trap.
+            .args(["-c", "(trap '' TERM; exec /bin/sh -c 'echo $$; exec sleep 30') & wait"])
             .stdout(std::process::Stdio::piped())
             .process_group(0)
             .spawn()
