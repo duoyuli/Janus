@@ -111,14 +111,14 @@ mod tests {
     /// A file written whole is owner-only, even over one that was not; a private one's folder too.
     #[test]
     fn written_files_are_the_owners_only() {
-        let d = tempfile::tempdir().unwrap();
+        let d = crate::scratch::dir("written_files_are_the_owners_only");
         let mode = |p: &std::path::Path| std::fs::metadata(p).unwrap().permissions().mode() & 0o777;
-        let f = d.path().join("open.json");
+        let f = d.join("open.json");
         std::fs::write(&f, "old").unwrap();
         std::fs::set_permissions(&f, std::fs::Permissions::from_mode(0o644)).unwrap();
         super::write_whole(&f, b"new").unwrap();
         assert_eq!((std::fs::read_to_string(&f).unwrap().as_str(), mode(&f)), ("new", 0o600));
-        let dir = d.path().join("secrets");
+        let dir = d.join("secrets");
         std::fs::create_dir(&dir).unwrap();
         std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o755)).unwrap();
         super::write_private(&dir.join("k.json"), b"{}").unwrap();

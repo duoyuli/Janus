@@ -168,8 +168,8 @@ async fn a_full_house_parks_the_idlest_session() {
 /// their collaborators wait for.
 #[test]
 fn working_leads_never_take_every_seat() {
-    let dir = tempfile::tempdir().unwrap();
-    let app = test_app_with(dir.path(), |c| {
+    let dir = crate::scratch::dir("working_leads_never_take_every_seat");
+    let app = test_app_with(&dir, |c| {
         c.max_running_runs = 8;
         c.max_agent_sessions = 3;
     });

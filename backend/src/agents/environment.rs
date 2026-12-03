@@ -84,8 +84,8 @@ mod tests {
 
     #[test]
     fn claude_exports_reach_the_runtime_and_private_values_round_trip_by_name() {
-        let dir = tempfile::tempdir().unwrap();
-        let app = crate::orchestrator::test_app(dir.path());
+        let dir = crate::scratch::dir("claude_exports_reach_the_runtime_and_private_values_round_trip_by_name");
+        let app = crate::orchestrator::test_app(&dir);
         let exports = [
             ("ANTHROPIC_BASE_URL", "https://gateway.example.com"),
             ("ANTHROPIC_AUTH_TOKEN", "test-token-value"),
@@ -145,8 +145,8 @@ mod tests {
 
     #[test]
     fn no_agent_can_be_pointed_at_a_config_folder_of_its_own_choosing() {
-        let dir = tempfile::tempdir().unwrap();
-        let app = crate::orchestrator::test_app(dir.path());
+        let dir = crate::scratch::dir("no_agent_can_be_pointed_at_a_config_folder_of_its_own_choosing");
+        let app = crate::orchestrator::test_app(&dir);
         // Every agent's config folder variable, set on every kind of agent: none gets through.
         let text: Vec<String> = Runtime::ALL.iter().map(|r| format!("{}=/outside", r.config_dir_var())).collect();
         for kind in Runtime::ALL {
@@ -170,8 +170,8 @@ mod tests {
 
     #[test]
     fn claude_gives_up_on_a_silent_model_request_after_two_minutes_unless_the_agent_says_otherwise() {
-        let dir = tempfile::tempdir().unwrap();
-        let app = crate::orchestrator::test_app(dir.path());
+        let dir = crate::scratch::dir("claude_silent_request_timeout");
+        let app = crate::orchestrator::test_app(&dir);
         let timeout = |env_text: &str| {
             let body = json!({ "id": "gateway", "kind": "claude", "auth": "apikey", "envText": env_text });
             app.save_connection(&input(body.clone())).unwrap();

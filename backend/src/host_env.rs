@@ -421,8 +421,8 @@ mod tests {
     /// the person's is hidden; links to what is gone or hidden are taken back.
     #[test]
     fn a_sandbox_mirrors_home_but_what_is_hidden() {
-        let dir = tempfile::tempdir().unwrap();
-        let (home, sandbox) = (dir.path().join("home"), dir.path().join("sandbox"));
+        let dir = crate::scratch::dir("a_sandbox_mirrors_home_but_what_is_hidden");
+        let (home, sandbox) = (dir.join("home"), dir.join("sandbox"));
         for d in [
             ".config/gh",
             ".config/claude",
@@ -480,8 +480,8 @@ mod tests {
     /// mirror it; Janus home is always hidden; one path inside another is refused.
     #[test]
     fn the_hidden_list_starts_as_the_defaults_and_applies_everywhere() {
-        let dir = tempfile::tempdir().unwrap();
-        let app = crate::orchestrator::test_app_with(&dir.path().join("janus"), |_| {});
+        let dir = crate::scratch::dir("the_hidden_list_starts_as_the_defaults_and_applies_everywhere");
+        let app = crate::orchestrator::test_app_with(&dir.join("janus"), |_| {});
         let home = app.cfg.host_home.clone();
         for p in [".codex", ".aws", ".config/gh", KEYCHAIN] {
             std::fs::create_dir_all(home.join(p)).unwrap();
@@ -523,9 +523,9 @@ mod tests {
     /// A Janus home inside the home folder is never mirrored into the sandboxes it holds.
     #[test]
     fn janus_home_is_always_hidden() {
-        let dir = tempfile::tempdir().unwrap();
-        let app = crate::orchestrator::test_app_with(&dir.path().join("host-home/.janus"), |c| {
-            c.host_home = dir.path().join("host-home");
+        let dir = crate::scratch::dir("janus_home_is_always_hidden");
+        let app = crate::orchestrator::test_app_with(&dir.join("host-home/.janus"), |c| {
+            c.host_home = dir.join("host-home");
         });
         assert_eq!(app.host_hidden().unwrap().last().unwrap(), ".janus");
         let agent = app.cfg.layout.agent_sandbox("a1");
@@ -538,8 +538,8 @@ mod tests {
     /// A command tried from the settings runs as the person and as an agent, each with its output.
     #[tokio::test]
     async fn a_command_runs_as_the_person_and_as_an_agent() {
-        let dir = tempfile::tempdir().unwrap();
-        let app = crate::orchestrator::test_app(dir.path());
+        let dir = crate::scratch::dir("a_command_runs_as_the_person_and_as_an_agent");
+        let app = crate::orchestrator::test_app(&dir);
         std::fs::create_dir_all(app.cfg.host_home.join(".aws")).unwrap();
         std::fs::write(app.cfg.host_home.join(".aws/config"), "aws").unwrap();
         std::fs::write(app.cfg.host_home.join(".gitconfig"), "git").unwrap();

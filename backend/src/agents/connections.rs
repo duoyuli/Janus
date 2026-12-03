@@ -714,8 +714,8 @@ mod tests {
     /// there before the first check with no controls read.
     #[test]
     fn the_setup_screens_read_the_record_with_its_phase() {
-        let dir = tempfile::tempdir().unwrap();
-        let app = crate::orchestrator::test_app(dir.path());
+        let dir = crate::scratch::dir("the_setup_screens_read_the_record_with_its_phase");
+        let app = crate::orchestrator::test_app(&dir);
         let stored = written_as_json();
         for c in &stored {
             app.db.put_config(ConfigKind::Connection, str_of(c, "id"), c, 1).unwrap();

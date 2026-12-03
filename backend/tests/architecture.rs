@@ -424,7 +424,8 @@ fn only_config_rs_reads_home() {
 
 /// A test's files go in `scratch::dir`, which keeps one folder per test process and removes the
 /// ones of runs that have ended: a folder made straight in the system's temporary folder stays
-/// there for good (thousands did, one per test and run). The upgrade dry run removes its copy.
+/// there for good (thousands did, one per test and run), and one from `tempfile::tempdir` is gone
+/// before a failing test's files can be looked at. The upgrade dry run removes its copy.
 #[test]
 fn tests_take_their_folders_from_scratch() {
     let mut direct = Vec::new();
@@ -433,7 +434,7 @@ fn tests_take_their_folders_from_scratch() {
             continue;
         }
         for (i, line) in fs::read_to_string(&path).unwrap().lines().enumerate() {
-            if line.contains("temp_dir()") {
+            if line.contains("temp_dir()") || line.contains("tempfile::tempdir") {
                 direct.push(format!("{}:{}", rel(&path), i + 1));
             }
         }
