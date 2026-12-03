@@ -32,7 +32,7 @@
 │   ├── secrets/                     # 0700，Janus 保存的全部凭据，文件 0600
 │   │   ├── agents/<agent>.json      # Agent 的凭据字段和环境变量中的私有值
 │   │   ├── assistant/key.json       # 个人助理的模型密钥，保存时写、清空或删除助理的数据时删
-│   │   ├── assistant/weixin.json    # 个人助理连着的微信 ClawBot 的 bot_token，连上时写，断开、撤回同意或删除助理的数据时删
+│   │   ├── assistant/weixin.json    # 个人助理连着的微信 ClawBot 的 bot_token 和最近一条消息的 context_token，连上时写、收消息时更新，断开、撤回同意或删除助理的数据时删
 │   │   ├── devices/<设备>.json      # 配对的浏览器和手机：名字、时间和设备令牌的 SHA-256，取消配对时删除
 │   │   └── library/<资源>.json      # 资源库 MCP 服务器的环境变量和 HTTP header 值
 │   ├── roles/<数字员工>/avatar.png  # 数字员工的头像，256×256 PNG，删除数字员工时一起删

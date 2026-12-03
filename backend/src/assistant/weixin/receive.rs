@@ -36,12 +36,14 @@ pub(crate) struct Conn {
     pub token: String,
 }
 
-/// What to send back for one message the person wrote.
+/// What to send to the person: back for one message they wrote, or a brief.
 pub(super) enum Reply {
     /// Their words or pictures, kept in the conversation: fetch the pictures, then answer.
     Answer { said: Message, pictures: Vec<Media>, context: String, at: i64 },
     /// A file or video: say only words and pictures are read for now.
     NotText { context: String, at: i64 },
+    /// Brief `id`, in `context` of the person's message sent at `at` (`brief`).
+    Brief { id: String, context: String, at: i64 },
 }
 
 impl App {
@@ -152,15 +154,27 @@ impl App {
             return Ok(None);
         };
         let mut replies = vec![];
+        let mut latest: Option<(String, i64)> = None;
         for ((_, said, m), fresh) in kept.into_iter().zip(fresh) {
             if !fresh {
                 continue;
             }
             let (context, at) = (m.context.clone(), m.at);
+            if latest.as_ref().is_none_or(|(_, t)| at >= *t) {
+                latest = Some((context.clone(), at));
+            }
             replies.push(match said {
                 Some(said) => Reply::Answer { said, pictures: m.pictures.clone(), context, at },
                 None => Reply::NotText { context, at },
             });
+        }
+        // The person wrote: their latest context is kept for the briefs, and a brief still
+        // waiting goes before the answers.
+        if let Some((context, at)) = latest {
+            self.keep_weixin_context(conn, &context, at);
+            if let Some(brief) = self.weixin_brief_to_catch_up(&context, at) {
+                replies.insert(0, brief);
+            }
         }
         if last_in.is_some() {
             self.assistant_changed();
@@ -181,6 +195,7 @@ impl App {
                     );
                     self.send_weixin(&conn, &text, &context, at).await;
                 }
+                Reply::Brief { id, context, at } => self.send_weixin_brief(&conn, &id, &context, at).await,
                 Reply::Answer { mut said, pictures, context, at } => {
                     let outcome = if self.weixin_pictures(&conn, &mut said, &pictures).await {
                         self.answer_one(&conn, &said, &context, at).await

@@ -1,5 +1,5 @@
 {
-  "dataVersion": 47,
+  "dataVersion": 48,
   "tables": [
     "CREATE INDEX assistant_attempts_batch ON assistant_attempts (batch)",
     "CREATE INDEX assistant_batch_members_event ON assistant_batch_members (event)",
@@ -37,6 +37,7 @@
     "CREATE TABLE assistant_tells ( message TEXT PRIMARY KEY, title TEXT NOT NULL, next TEXT, evidence TEXT NOT NULL)",
     "CREATE TABLE assistant_todos ( id TEXT PRIMARY KEY, text TEXT NOT NULL, due INTEGER, done_at INTEGER, created_at INTEGER NOT NULL)",
     "CREATE TABLE assistant_weixin ( id TEXT PRIMARY KEY, bot_id TEXT NOT NULL, user_id TEXT NOT NULL, base_url TEXT NOT NULL, protocol TEXT NOT NULL, consented_at INTEGER NOT NULL, connected_at INTEGER NOT NULL, cursor TEXT NOT NULL, last_in INTEGER, lapse TEXT, lapsed_at INTEGER)",
+    "CREATE TABLE assistant_weixin_briefs ( brief TEXT PRIMARY KEY, outcome TEXT NOT NULL, at INTEGER NOT NULL)",
     "CREATE TABLE assistant_weixin_replies ( said TEXT PRIMARY KEY, reply TEXT, outcome TEXT NOT NULL, at INTEGER NOT NULL)",
     "CREATE TABLE assistant_weixin_seen (id TEXT PRIMARY KEY, at INTEGER NOT NULL)",
     "CREATE TABLE attempts ( run_id TEXT NOT NULL REFERENCES runs(id), task TEXT NOT NULL, n INTEGER NOT NULL, agent TEXT NOT NULL, runtime TEXT NOT NULL, session TEXT, workspace TEXT, status TEXT NOT NULL, error TEXT, started_at INTEGER NOT NULL, ended_at INTEGER, PRIMARY KEY (run_id, task, n) )",

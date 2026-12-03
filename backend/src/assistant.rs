@@ -186,6 +186,8 @@ pub struct Settings {
     pub consented_at: Option<i64>,
     /// The local time of the daily brief, `HH:MM`; empty for none.
     pub brief_at: String,
+    /// Whether each brief also goes to the person's WeChat, within WeChat's 24 hours.
+    pub brief_weixin: bool,
     /// Every how many minutes it looks at what came in and keeps its memory and todos up to date,
     /// besides the brief (one of `Settings::ORGANIZE_CHOICES`).
     pub organize_minutes: u32,
@@ -212,6 +214,7 @@ impl Default for Settings {
             model: String::new(),
             consented_at: None,
             brief_at: "08:30".into(),
+            brief_weixin: false,
             organize_minutes: 1440,
             proactive: true,
             quiet_from: "22:00".into(),
@@ -362,7 +365,7 @@ impl App {
         Ok(v["key"].as_str().unwrap_or_default().to_string())
     }
 
-    /// Save the settings: `name`, `api`, `baseUrl`, `model`, `briefAt`, `organizeMinutes`,
+    /// Save the settings: `name`, `api`, `baseUrl`, `model`, `briefAt`, `briefWeixin`, `organizeMinutes`,
     /// `proactive`, `quietFrom`, `quietTo`, and `key` when given (an empty one removes it). Read
     /// and written under `acting`, as the consent is: a save never writes back a consent withdrawn
     /// while it was under way. A change to what may be sent where (the endpoint, model, key,
@@ -397,6 +400,16 @@ impl App {
                 bail!("简报时间要写成 HH:MM，例如 08:30");
             }
             s.brief_at = at.to_string();
+        }
+        if let Some(on) = body.get("briefWeixin").and_then(Value::as_bool) {
+            if on && !before.brief_weixin && self.db.weixin_link()?.is_none() {
+                bail!("先在「微信」页签连上微信，再让简报发到微信");
+            }
+            if !on {
+                // What waited to go is not sent.
+                self.db.forget_unsent_weixin_briefs()?;
+            }
+            s.brief_weixin = on;
         }
         if let Some(every) = body.get("organizeMinutes") {
             let every = every.as_u64().and_then(|n| u32::try_from(n).ok());

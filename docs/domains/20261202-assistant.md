@@ -15,7 +15,7 @@
 - [主动判断](#judging)：修改事件、批次、授权代际、判断会话、提交、用户优先、留下的事或「它看到的事」时阅读。
 - [改文件夹](#folder_changes)：修改改动方案的检查、执行和撤销时阅读。
 - [简报回顾](#briefs)：修改简报的保留、回顾页和「那天之后」怎样算时阅读。
-- [微信](#weixin)：修改助理和微信的连接、收发消息、只认谁、回复期限或连接失效时阅读。
+- [微信](#weixin)：修改助理和微信的连接、收发消息、只认谁、回复期限、简报发到微信或连接失效时阅读。
 
 <a id="model"></a>
 ## 模型
@@ -24,7 +24,7 @@
 
 | 部分 | 位置 | 说明 |
 | --- | --- | --- |
-| 设置 | `configs` 的 `assistant`（`Settings`） | 名字（`name`，空为默认的 Janus；侧栏、助理的页面和它的系统提示都用它）、接口类型（`openai` 是 OpenAI Chat Completions，请求「地址/chat/completions」；`openai_responses` 是 OpenAI Responses，请求「地址/responses」；`anthropic` 是 Anthropic Messages，请求「地址/messages」）、地址、模型名、同意的时间（`consentedAt`）、每日简报的时间（`briefAt`，`HH:MM`，按 [Janus 的时区](20261202-time_zone.md)，空为不写；没存过设置时是 `08:30`）、每隔多少分钟整理一次（`organizeMinutes`，`Settings::ORGANIZE_CHOICES` 之一：5、10、30、60、120、240、480、1440，默认 1440 即每天；没有新条目时不调用模型）、主动提醒的总开关（`proactive`，默认开）、安静时段（`quietFrom`、`quietTo`，`HH:MM`，默认 22:00–08:00，按 Janus 的时区，两个相同表示没有），见[主动判断](#judging)；密钥的版本（`keyVersion`，每存一次新密钥换一个，和密钥文件里的版本对上才用这把密钥；升级前存的密钥两边都是空）。简报时间在助理主页和简报页的简报按钮面板里改，整理间隔在「设置 › 助理」的信息源页签里改。密钥不在这里，在 `data/secrets/assistant/key.json` |
+| 设置 | `configs` 的 `assistant`（`Settings`） | 名字（`name`，空为默认的 Janus；侧栏、助理的页面和它的系统提示都用它）、接口类型（`openai` 是 OpenAI Chat Completions，请求「地址/chat/completions」；`openai_responses` 是 OpenAI Responses，请求「地址/responses」；`anthropic` 是 Anthropic Messages，请求「地址/messages」）、地址、模型名、同意的时间（`consentedAt`）、每日简报的时间（`briefAt`，`HH:MM`，按 [Janus 的时区](20261202-time_zone.md)，空为不写；没存过设置时是 `08:30`）、简报要不要同时发到微信（`briefWeixin`，默认不发，见[简报发到微信](#brief_weixin)）、每隔多少分钟整理一次（`organizeMinutes`，`Settings::ORGANIZE_CHOICES` 之一：5、10、30、60、120、240、480、1440，默认 1440 即每天；没有新条目时不调用模型）、主动提醒的总开关（`proactive`，默认开）、安静时段（`quietFrom`、`quietTo`，`HH:MM`，默认 22:00–08:00，按 Janus 的时区，两个相同表示没有），见[主动判断](#judging)；密钥的版本（`keyVersion`，每存一次新密钥换一个，和密钥文件里的版本对上才用这把密钥；升级前存的密钥两边都是空）。简报时间在助理主页和简报页的简报按钮面板里改，整理间隔在「设置 › 助理」的信息源页签里改。密钥不在这里，在 `data/secrets/assistant/key.json` |
 | 信息源 | `configs` 的 `assistant_source`（`Source`） | 种类（`folder`、`sessions`、`notifications`）、名字、开关，各种类自己的字段：文件夹的 `path` 和 `organize`（是否允许提整理方案），会话的 `records`（每个目录和它是哪个 Agent 的记录：`Runtime` 的 `claude`、`codex` 或 `pi`），通知的 `path`（通知数据库）和 `apps`（读哪些应用，每个一档，见[系统通知](#notifications)） |
 | 条目、记忆、方案、待办、对话、日志 | 六张 `assistant_*` 表，见[存储](#storage) | |
 | 进行中的事 | `App.assistant`（`AssistantState`），只在内存里 | 正在做的唤醒（`doing`）、每种唤醒上一次出的错（`failure`，按 `Job` 各存一条）、正在跑的判断（`judging`，结束它的进程用）、正在回答的用户消息数（`foreground`）、应用上一次说用户在写的时间（`typing_at`）、sidecar 的安装状态（`install`）、每个信息源上一次收集的结果（`collected`）、每个信息源一把收集的锁（`collecting`）、微信的连接和收消息（`weixin`，见[微信](#weixin)） |
@@ -35,7 +35,7 @@
 <a id="storage"></a>
 ## 存储
 
-数据版本 36 加的六张表，读写在 `backend/src/db/assistant.rs`；数据版本 43 加的三张存通知的证据，读写在 `backend/src/db/evidence.rs`，见[通知的证据](#evidence)；数据版本 44 加的三张存微信的连接和收发，读写在 `backend/src/db/weixin.rs`，见[微信](#weixin)；数据版本 45 加的九张存主动判断，读写在 `backend/src/db/judge.rs`，见[主动判断](#judging)：
+数据版本 36 加的六张表，读写在 `backend/src/db/assistant.rs`；数据版本 43 加的三张存通知的证据，读写在 `backend/src/db/evidence.rs`，见[通知的证据](#evidence)；数据版本 44 加的三张存微信的连接和收发，读写在 `backend/src/db/weixin.rs`，见[微信](#weixin)（数据版本 48 在同一处加了简报发到微信的结果）；数据版本 45 加的九张存主动判断，读写在 `backend/src/db/judge.rs`，见[主动判断](#judging)：
 
 | 表 | 一行是什么 | 说明 |
 | --- | --- | --- |
@@ -51,6 +51,7 @@
 | `assistant_weixin` | 连着的微信 ClawBot（最多一行） | `id`（这次连接的编号，每次连接新生成）、`bot_id`、`user_id`（扫码的人）、`base_url`、`protocol`、同意和连接的时刻、收消息的游标 `cursor`、最近收到 `last_in`、失效 `lapse`（`paused` 或 `stopped`）和它的时刻 |
 | `assistant_weixin_seen` | 收过的一条微信消息 | `id` 是 ClawBot 账号加微信消息的 id（没有时是发送人和时刻），7 天后删；清空对话不删，免得微信重放的消息回到对话里 |
 | `assistant_weixin_replies` | 一条微信来的用户消息的回答发回去没有 | `said`（用户消息的 id）、`reply`（回答的 id，没有回答时为空）、`outcome`、`at`；随对话一起删 |
+| `assistant_weixin_briefs` | 一份简报发到微信没有 | `brief`（简报的 id）、`outcome`（和回答的结果同一套）、`at`；选了「简报同时发到微信」以后写的简报才有；随简报一起删 |
 | `assistant_grant` | 授权代际 | 只有一行 `n`，删除全部数据也不清零 |
 | `assistant_events` | 一个要判断的事件 | `evidence` 唯一（一个证据版本最多一个事件）；`held`（`quiet`，留到摘要的原因，留下时的事实）、`dropped`（`revoked`，授权撤回）、`expires_at`（出事件后 6 小时） |
 | `assistant_batches`、`assistant_batch_members` | 一批事件和它的成员 | `state`：`claimed`、`released`、`committed`、`failed`、`voided`；成员不变，重试还是这一批；`receipt` 是提交的回执 |
@@ -271,8 +272,11 @@ sidecar 在自定义的 provider 里用 Janus 给的密钥，不读环境变量�
 | `network` | 连不上微信，2 秒一次，试了三次 |
 | `refused` | iLink 返回非零的 `ret` |
 | `disconnected` | 回答或发出之前用户断开了微信，或换了新的连接 |
-| `interrupted` | 回答之前服务停了：`context_token` 只在内存里，这条不再回答 |
+| `interrupted` | 回答之前服务停了：回答用的 `context_token` 只在内存里，这条不再回答 |
 | `failed` | 助理回答失败（模型出错等），微信里发一句「这次没能回答，原因写在 Mac 上助理的页面里」 |
+
+<a id="brief_weixin"></a>
+**简报发到微信**：用户在简报设置的面板上选了「简报同时发到 微信」（`briefWeixin`，只有连着微信时能打开，关掉总是可以）以后，每份简报写好就记一行 `assistant_weixin_briefs`（`weixin/brief.rs`）：没连着微信记为 `disconnected`，连着就是 `pending`。微信只在用户最后一条消息后的 24 小时内收机器人的消息，每段要带用户某条消息的 `context_token`，所以收消息时把这一批里最新那条的 `context_token` 和发送时间写进 `weixin.json`（和 `bot_token` 同一个文件，只认这次连接的编号，在收消息的锁里写，断开删掉的文件不会被写回来）。简报写好时最新那条还在 24 小时内，就用它的令牌立即发；不在就等着，用户下次在微信里说话时，先发等着的最近一份（写好不到 24 小时的），再回答这句话，更早等着的记为 `expired`。服务启动接着收时，等着的那份也按同样的规则试一次。发简报和回答排在同一个队列里逐个发，发之前核对它还在等（没发过、没删、没关掉），所以一份只发一次；发的时候 24 小时刚好过了，就接着等。发的是「今天的简报 · 08:30」一行加简报全文，拆段和每段的核对和回答相同，结果记进这一行。关掉选项时，还在等的不再发（删掉那几行）；断开微信时，还在等的记为 `disconnected`。简报页在标题下写「已发到微信」「还没发到微信：……你下次在微信里说话时先发它」或「没发到微信：原因」。
 
 **连接失效**：`getupdates` 的 `ret` 或 `errcode` 有一个是 `-14` 时，`lapse` 记为 `paused`，停一小时不收，页签显示「连接失效」；一小时后再试，iLink 正常回答了才清掉（超时和空的回答不算），仍是 `-14` 就记为 `stopped`、停下不再收。两种情况用户都可以马上重新连接，新的连接替换旧的。
 

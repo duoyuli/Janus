@@ -571,6 +571,7 @@ impl Db {
             .lock()
             .unwrap()
             .execute("DELETE FROM assistant_messages WHERE id = ?1 AND kind = 'brief'", params![id])?;
+        self.0.lock().unwrap().execute("DELETE FROM assistant_weixin_briefs WHERE brief = ?1", params![id])?;
         Ok(n > 0)
     }
 
@@ -670,6 +671,7 @@ impl Db {
              DELETE FROM assistant_todos; DELETE FROM assistant_messages; DELETE FROM assistant_log;
              DELETE FROM assistant_evidence; DELETE FROM assistant_notice_cursors; DELETE FROM assistant_gaps;
              DELETE FROM assistant_weixin; DELETE FROM assistant_weixin_seen; DELETE FROM assistant_weixin_replies;
+             DELETE FROM assistant_weixin_briefs;
              DELETE FROM assistant_events; DELETE FROM assistant_batches; DELETE FROM assistant_batch_members;
              DELETE FROM assistant_attempts; DELETE FROM assistant_decisions; DELETE FROM assistant_digests;
              DELETE FROM assistant_digest_members; DELETE FROM assistant_tells;",

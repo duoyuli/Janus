@@ -1169,3 +1169,28 @@ fn messages_from_before_pictures_have_none() {
     let m = db.messages(0).unwrap();
     assert_eq!((m[0].text.as_str(), m[0].via, m[0].images.len()), ("你好", crate::db::Via::Weixin, 0));
 }
+
+/// Version 48: the assistant's settings say briefs do not go to WeChat until the person chooses
+/// it, and what became of each brief in WeChat has its table, empty.
+#[test]
+fn briefs_do_not_go_to_wechat_until_chosen() {
+    let path = temp_path("brief-weixin");
+    drop(open(&path).unwrap());
+    let conn = Connection::open(&path).unwrap();
+    let s = json!({ "name": "", "api": "openai", "baseUrl": "", "model": "m", "consentedAt": null, "briefAt": "08:30",
+                    "organizeMinutes": 1440, "proactive": true, "quietFrom": "22:00", "quietTo": "08:00", "keyVersion": "" });
+    conn.execute(
+        "INSERT INTO configs (kind, id, data, updated_at) VALUES ('assistant', 'assistant', ?1, 0)",
+        params![s.to_string()],
+    )
+    .unwrap();
+    conn.execute_batch("DROP TABLE assistant_weixin_briefs;").unwrap();
+    conn.pragma_update(None, "user_version", 47).unwrap();
+    drop(conn);
+    open(&path).unwrap();
+    let conn = Connection::open(&path).unwrap();
+    assert_eq!(config(&conn, "assistant", "assistant")["briefWeixin"], json!(false));
+    let n: i64 = conn.query_row("SELECT COUNT(*) FROM assistant_weixin_briefs", [], |r| r.get(0)).unwrap();
+    assert_eq!(n, 0);
+    assert_eq!(problems(&conn).unwrap(), Vec::<String>::new());
+}

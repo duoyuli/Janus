@@ -363,6 +363,8 @@ impl App {
             "" => tr!(l, "还没有简报", "No brief yet"),
             at => tr!(l, "还没有简报，每天 {at} 写一份", "No brief yet; one is written daily at {at}"),
         };
+        // Briefs in WeChat are turned on only while connected; off, always.
+        let brief_weixin_enabled = s.brief_weixin || self.db.weixin_link()?.is_some();
         Ok(json!({
             "name": s.name(),
             "setup": {
@@ -383,6 +385,22 @@ impl App {
                     "" => tr!(l, "每日简报已关闭", "Daily brief off"),
                     at => tr!(l, "每天 {at}", "Daily at {at}"),
                 },
+                // Where else each brief goes, one row per channel, with the field that saves it.
+                "briefTo": [{
+                    "field": "briefWeixin",
+                    "label": tr!(l, "微信", "WeChat"),
+                    "on": s.brief_weixin,
+                    "enabled": brief_weixin_enabled,
+                    "note": if brief_weixin_enabled {
+                        tr!(
+                            l,
+                            "简报全文会经过微信的服务器。微信只在你最后一条消息后的 24 小时内能发，超过时等你下次在微信里说话再发。",
+                            "The whole brief goes through WeChat's servers. WeChat takes it only within 24 hours of your last message there; after that it waits until you next write."
+                        )
+                    } else {
+                        tr!(l, "先在「设置 › 助理 › 微信」连上微信。", "Connect WeChat first, in Settings › Assistant › WeChat.")
+                    },
+                }],
                 "organizeMinutes": s.organize_minutes,
                 "proactive": s.proactive,
                 "quietFrom": s.quiet_from,
@@ -546,13 +564,36 @@ impl App {
     }
 }
 
-/// How an answer went back to WeChat, as it is written under the answer.
-/// Why an answer did not go back to WeChat, or that it did; none while it is on its way.
+/// How an answer went back to WeChat, as it is written under the answer: that it did, or why
+/// not; none while it is on its way.
 fn delivery(d: WeixinDelivery, l: Lang) -> Option<Value> {
-    let why = match d {
-        WeixinDelivery::Pending => return None,
-        WeixinDelivery::Sent => return Some(json!({ "ok": true, "text": tr!(l, "已发回微信", "Sent to WeChat") })),
-        WeixinDelivery::Partial => tr!(l, "只发回了前面一部分", "only its first part went"),
+    match (d, why_unsent(d, l)) {
+        (WeixinDelivery::Pending, _) => None,
+        (_, None) => Some(json!({ "ok": true, "text": tr!(l, "已发回微信", "Sent to WeChat") })),
+        (_, Some(why)) => {
+            Some(json!({ "ok": false, "text": tr!(l, "没发回微信：{why}", "Not sent to WeChat: {why}") }))
+        }
+    }
+}
+
+/// How a brief went to WeChat, as its page says it: sent, waiting, or why not.
+pub(super) fn brief_delivery(d: WeixinDelivery, l: Lang) -> Value {
+    match (d, why_unsent(d, l)) {
+        (WeixinDelivery::Pending, _) => json!({ "ok": false, "text": tr!(
+            l,
+            "还没发到微信：微信只在你说话后的 24 小时内能发，你下次在微信里说话时先发它",
+            "Not in WeChat yet: WeChat takes it only within 24 hours of your last message; it goes first when you next write there"
+        ) }),
+        (_, None) => json!({ "ok": true, "text": tr!(l, "已发到微信", "Sent to WeChat") }),
+        (_, Some(why)) => json!({ "ok": false, "text": tr!(l, "没发到微信：{why}", "Not sent to WeChat: {why}") }),
+    }
+}
+
+/// Why something did not go to WeChat; none when it went, or is still on its way.
+fn why_unsent(d: WeixinDelivery, l: Lang) -> Option<String> {
+    Some(match d {
+        WeixinDelivery::Pending | WeixinDelivery::Sent => return None,
+        WeixinDelivery::Partial => tr!(l, "只发出了前面一部分", "only its first part went"),
         WeixinDelivery::Expired => tr!(l, "已超过 24 小时", "more than 24 hours later"),
         WeixinDelivery::Lapsed => tr!(l, "微信连接失效了", "the WeChat connection lapsed"),
         WeixinDelivery::Network => tr!(l, "连不上微信", "WeChat could not be reached"),
@@ -560,8 +601,7 @@ fn delivery(d: WeixinDelivery, l: Lang) -> Option<Value> {
         WeixinDelivery::Disconnected => tr!(l, "微信已断开", "WeChat was disconnected"),
         WeixinDelivery::Interrupted => tr!(l, "Janus 中途停了", "Janus stopped meanwhile"),
         WeixinDelivery::Failed => tr!(l, "助理出错了", "the assistant failed"),
-    };
-    Some(json!({ "ok": false, "text": tr!(l, "没发回微信：{why}", "Not sent to WeChat: {why}") }))
+    })
 }
 
 /// Why a message from WeChat got no answer; none while it waits for one.

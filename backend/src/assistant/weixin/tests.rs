@@ -1004,3 +1004,137 @@ async fn a_picture_is_fetched_from_the_cdn_decrypted_and_shown_with_its_message(
     assert!(!last.text.contains("example.com") && !last.text.contains("p2"), "{}", last.text);
     assert!(!app.cfg.layout.assistant_images().join(&last.id).exists());
 }
+
+/// The brief page's word on whether brief `id` went to WeChat.
+fn brief_sent(app: &App, id: &str) -> Value {
+    app.assistant_view(Lang::Zh, Some(id)).unwrap()["brief"]["sent"].clone()
+}
+
+fn texts_sent(s: &Shared) -> Vec<(String, String)> {
+    let st = s.lock().unwrap();
+    st.sent
+        .iter()
+        .map(|m| {
+            let text = m["msg"]["item_list"][0]["text_item"]["text"].as_str().unwrap_or_default().to_string();
+            (m["msg"]["context_token"].as_str().unwrap_or_default().to_string(), text)
+        })
+        .collect()
+}
+
+/// Make the person's latest message, as the brief knows it, `hours` old.
+fn context_aged(app: &App, hours: i64) {
+    let file = app.cfg.layout.assistant_weixin();
+    let mut v: Value = serde_json::from_str(&std::fs::read_to_string(&file).unwrap()).unwrap();
+    v["contextAt"] = json!(crate::util::now_ms() - hours * 3600 * 1000);
+    crate::agents::write_secrets(&file, &v).unwrap();
+}
+
+#[tokio::test]
+async fn a_brief_goes_to_wechat_only_when_chosen_within_24_hours_and_else_when_the_person_next_writes() {
+    use crate::db::WeixinDelivery;
+    let (url, s) = stand_in().await;
+    let app = ready("brief", &url);
+    let to = |app: &App| app.assistant_view(Lang::Zh, None).unwrap()["setup"]["briefTo"][0].clone();
+    assert_eq!((to(&app)["field"].as_str(), to(&app)["enabled"].as_bool()), (Some("briefWeixin"), Some(false)));
+    assert!(app.save_assistant_settings(&json!({ "briefWeixin": true })).is_err(), "not before WeChat is connected");
+
+    connected(&app, &url, &s).await;
+    assert_eq!(to(&app)["enabled"], true);
+    s.lock()
+        .unwrap()
+        .updates
+        .push_back(json!({ "ret": 0, "get_updates_buf": "c1", "msgs": [said(1, "me", "你好", "ctx-1")] }));
+    until("answered", || s.lock().unwrap().sent.len() == 1).await;
+    let file = std::fs::read_to_string(app.cfg.layout.assistant_weixin()).unwrap();
+    assert!(file.contains("ctx-1"), "the latest message's context is kept with the token");
+    assert!(!app.assistant_view(Lang::Zh, None).unwrap().to_string().contains("ctx-1"), "never in the view");
+
+    // Off, as it starts: the brief stays on the Mac.
+    let first = app.assistant_brief().await.unwrap()["id"].as_str().unwrap().to_string();
+    assert_eq!(app.db.weixin_brief(&first).unwrap(), None);
+    assert!(brief_sent(&app, &first).is_null());
+
+    // Chosen, within the 24 hours: it goes at once, in the latest message's context.
+    app.save_assistant_settings(&json!({ "briefWeixin": true })).unwrap();
+    let second = app.assistant_brief().await.unwrap()["id"].as_str().unwrap().to_string();
+    until("the brief sent", || s.lock().unwrap().sent.len() == 2).await;
+    let (context, text) = texts_sent(&s)[1].clone();
+    let brief = app.db.message(&second).unwrap().unwrap();
+    assert_eq!(context, "ctx-1");
+    assert!(text.starts_with("今天的简报 · ") && text.ends_with(&brief.text), "named, then whole: {text}");
+    until("noted", || brief_sent(&app, &second)["text"] == "已发到微信").await;
+
+    // Past them: it waits, and goes first when the person next writes, then the answer.
+    context_aged(&app, 25);
+    let third = app.assistant_brief().await.unwrap()["id"].as_str().unwrap().to_string();
+    assert_eq!(app.db.weixin_brief(&third).unwrap(), Some(WeixinDelivery::Pending));
+    assert!(brief_sent(&app, &third)["text"].as_str().unwrap().starts_with("还没发到微信"));
+    s.lock()
+        .unwrap()
+        .updates
+        .push_back(json!({ "ret": 0, "get_updates_buf": "c2", "msgs": [said(2, "me", "在吗", "ctx-2")] }));
+    until("the brief and the answer", || s.lock().unwrap().sent.len() == 4).await;
+    let sent = texts_sent(&s);
+    assert_eq!(sent[2].0, "ctx-2");
+    assert!(sent[2].1.ends_with(&app.db.message(&third).unwrap().unwrap().text), "the brief first");
+    assert_eq!(sent[3], ("ctx-2".to_string(), "收到".to_string()), "then the answer");
+    until("noted", || app.db.weixin_brief(&third).unwrap() == Some(WeixinDelivery::Sent)).await;
+
+    // Turned off: what waited does not go.
+    context_aged(&app, 25);
+    let fourth = app.assistant_brief().await.unwrap()["id"].as_str().unwrap().to_string();
+    app.save_assistant_settings(&json!({ "briefWeixin": false })).unwrap();
+    assert_eq!(app.db.weixin_brief(&fourth).unwrap(), None);
+    s.lock()
+        .unwrap()
+        .updates
+        .push_back(json!({ "ret": 0, "get_updates_buf": "c3", "msgs": [said(3, "me", "早", "ctx-3")] }));
+    until("answered", || s.lock().unwrap().sent.len() == 5).await;
+    assert_eq!(texts_sent(&s)[4].1, "收到", "only the answer");
+
+    // Disconnected: one waiting is noted as not sent, and the kept context goes with the file.
+    app.save_assistant_settings(&json!({ "briefWeixin": true })).unwrap();
+    context_aged(&app, 25);
+    let fifth = app.assistant_brief().await.unwrap()["id"].as_str().unwrap().to_string();
+    app.weixin_disconnect().unwrap();
+    assert_eq!(app.db.weixin_brief(&fifth).unwrap(), Some(WeixinDelivery::Disconnected));
+    assert_eq!(brief_sent(&app, &fifth)["text"], "没发到微信：微信已断开");
+    assert!(!app.cfg.layout.assistant_weixin().exists());
+    let sixth = app.assistant_brief().await.unwrap()["id"].as_str().unwrap().to_string();
+    assert_eq!(app.db.weixin_brief(&sixth).unwrap(), Some(WeixinDelivery::Disconnected), "chosen but not connected");
+    assert_eq!(to(&app)["enabled"], true, "still chosen, so it can be turned off");
+}
+
+#[tokio::test]
+async fn only_the_latest_brief_waiting_goes_when_the_person_writes() {
+    use crate::db::WeixinDelivery;
+    let (url, s) = stand_in().await;
+    let app = ready("briefs-waiting", &url);
+    connected(&app, &url, &s).await;
+    s.lock()
+        .unwrap()
+        .updates
+        .push_back(json!({ "ret": 0, "get_updates_buf": "c1", "msgs": [said(1, "me", "你好", "ctx-1")] }));
+    until("answered", || s.lock().unwrap().sent.len() == 1).await;
+    app.save_assistant_settings(&json!({ "briefWeixin": true })).unwrap();
+    context_aged(&app, 30);
+    let older = app.assistant_brief().await.unwrap()["id"].as_str().unwrap().to_string();
+    let newer = app.assistant_brief().await.unwrap()["id"].as_str().unwrap().to_string();
+    s.lock()
+        .unwrap()
+        .updates
+        .push_back(json!({ "ret": 0, "get_updates_buf": "c2", "msgs": [said(2, "me", "在吗", "ctx-2")] }));
+    until("the brief and the answer", || s.lock().unwrap().sent.len() == 3).await;
+    assert!(texts_sent(&s)[1].1.ends_with(&app.db.message(&newer).unwrap().unwrap().text));
+    assert_eq!(app.db.weixin_brief(&older).unwrap(), Some(WeixinDelivery::Expired), "an older one no longer goes");
+    assert_eq!(brief_sent(&app, &older)["text"], "没发到微信：已超过 24 小时");
+
+    // One waiting when Janus stopped goes when it starts again, while WeChat still takes it.
+    context_aged(&app, 30);
+    let waiting = app.assistant_brief().await.unwrap()["id"].as_str().unwrap().to_string();
+    context_aged(&app, 1);
+    app.weixin_resume().unwrap();
+    until("sent after the start", || s.lock().unwrap().sent.len() == 4).await;
+    assert_eq!(texts_sent(&s)[3].0, "ctx-2", "in the context kept");
+    until("noted", || app.db.weixin_brief(&waiting).unwrap() == Some(WeixinDelivery::Sent)).await;
+}

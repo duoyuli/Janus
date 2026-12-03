@@ -79,10 +79,13 @@ extension AppStore {
         await saveAssistantSettings(["name": JSON(name)])
     }
 
-    /// The daily brief's time (`HH:MM`, or empty for none). Whether the server took it.
+    /// The daily brief's time (`HH:MM`, or empty for none), and where else it goes (`to`, each
+    /// `briefTo` row's field and choice). Whether the server took it.
     @discardableResult
-    func setAssistantBrief(at: String) async -> Bool {
-        await saveAssistantSettings(["briefAt": JSON(at)])
+    func setAssistantBrief(at: String, to: [String: Bool] = [:]) async -> Bool {
+        var body: JSON = ["briefAt": JSON(at)]
+        for (field, on) in to { body[field] = JSON(on) }
+        return await saveAssistantSettings(body)
     }
 
     /// Every how many minutes it looks over what came in, one of the view's `organizeChoices`.

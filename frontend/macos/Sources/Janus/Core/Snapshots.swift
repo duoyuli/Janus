@@ -297,9 +297,13 @@ enum Snapshots {
             store.timeZonePicker = !arg.isEmpty
         // The assistant's name as the settings set it (`assistant-name 小周`, `assistant-name` for the default).
         case "assistant-name": await store.setAssistantName(arg)
-        // The daily brief's time and the organizing interval as the schedule panel saves them
-        // (`assistant-brief-at 07:45`, `off`; `assistant-organize-every 2`, `0`).
-        case "assistant-brief-at": await store.setAssistantBrief(at: arg == "off" ? "" : arg)
+        // The daily brief's time, with the channels it also goes to switched on, and the organizing
+        // interval, as the schedule panel saves them (`assistant-brief-at 07:45`, `off`,
+        // `off briefWeixin`; `assistant-organize-every 2`, `0`).
+        case "assistant-brief-at":
+            let p = arg.split(separator: " ").map(String.init)
+            let at = p.first ?? ""
+            await store.setAssistantBrief(at: at == "off" ? "" : at, to: Dictionary(uniqueKeysWithValues: p.dropFirst().map { ($0, true) }))
         case "assistant-organize-minutes": await store.setAssistantOrganize(minutes: Int(arg) ?? 0)
         // Proactive reminders switched as their switch does once confirmed (`assistant-proactive on|off`),
         // and the quiet hours saved (`assistant-quiet 22:00 08:00`).

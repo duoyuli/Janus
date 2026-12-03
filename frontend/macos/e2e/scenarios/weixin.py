@@ -82,7 +82,7 @@ def message(mid, sender, text, context):
 
 @scenario("weixin", own=True)
 def weixin(ctx, c):
-    """助理接微信：设置 › 助理 › 微信先写明经过微信的服务器才连；应用画出服务端给的二维码，在 Mac 上输入手机显示的数字（输错一次重输）后连上，凭据只在密钥文件里；手机上扫码的人发来的话写进对话、标着「微信」，回答带着那条消息的 context_token 发回去，回答下写「已发回微信」；别人发的不进对话；令牌失效时页签写着连接失效；断开后凭据删掉、通知了 iLink；应用显示的每一块都和服务端的视图一致"""
+    """助理接微信：设置 › 助理 › 微信先写明经过微信的服务器才连；应用画出服务端给的二维码，在 Mac 上输入手机显示的数字（输错一次重输）后连上，凭据只在密钥文件里；手机上扫码的人发来的话写进对话、标着「微信」，回答带着那条消息的 context_token 发回去，回答下写「已发回微信」；别人发的不进对话；在简报面板里选了「简报同时发到 微信」后，写好的简报带着最近那条消息的 context_token 发到微信，简报页写「已发到微信」；令牌失效时页签写着连接失效；断开后凭据删掉、通知了 iLink；应用显示的每一块都和服务端的视图一致"""
     ilink = ILink()
     try:
         with ctx.private("weixin", JANUS_WEIXIN_URL=ilink.url) as ctx:
@@ -172,6 +172,32 @@ def run(ctx, c, ilink):
     c("24 小时内能回你" in rows.get("回复期限", ""), f"已连接：写着回复期限 {rows}")
     app.do("assistant-page weixin", "shot assistant-weixin-connected")
     c(drawn(app.picture("assistant-weixin-connected")), "应用：已连接的页签画出来了（assistant-weixin-connected.png）")
+
+    # The brief also goes to WeChat once chosen in its panel: at once, within the 24 hours of the
+    # person's message, in its context; the brief page says it went.
+    server = lambda: ctx.api("GET", "/api/assistant?lang=zh")
+    st = app.until(lambda s: s.get("assistant") is not None and s["assistant"]["setup"]["briefTo"] == server()["setup"]["briefTo"],
+                   "应用的「简报同时发到」和服务端一致", "open assistant", "assistant-page briefs")
+    to = st["assistant"]["setup"]["briefTo"]
+    c(len(to) == 1 and to[0]["label"] == "微信" and to[0]["on"] is False and to[0]["enabled"] is True and "24 小时" in to[0]["note"],
+      f"连上微信后，简报面板里能选「简报同时发到 微信」，默认不发，写明经过微信的服务器和 24 小时（{to}）")
+    app.do("open assistant", "assistant-page briefs", "assistant-brief-at off briefWeixin", "assistant-schedule open")
+    st = app.until(lambda s: s.get("assistantScheduleOpen") is True and s["assistant"]["setup"]["briefTo"][0]["on"] is True,
+                   "选了发到微信，面板打开", "open assistant")
+    app.do("open assistant", "shot assistant-brief-weixin")
+    c(drawn(app.picture("assistant-brief-weixin")), "应用：简报面板里「简报同时发到 微信」画出来了（assistant-brief-weixin.png）")
+    app.do("open assistant", "assistant-schedule")
+    brief = ctx.api("POST", "/api/assistant/brief", timeout=120)["id"]
+    wait(lambda: len(ilink.sent) == 2, "简报发到微信", 60)
+    sent = ilink.sent[1]
+    c(sent["context_token"] == "ctx-me" and sent["item_list"][0]["text_item"]["text"].startswith("今天的简报 · "),
+      f"简报带着最近那条消息的 context_token 发到微信，开头写明是今天的简报（{sent['item_list'][0]['text_item']['text'][:30]}）")
+    st = app.until(lambda s: s.get("assistant") is not None and (s["assistant"].get("brief") or {}).get("id") == brief
+                   and s["assistant"]["brief"]["sent"] == server()["brief"]["sent"] and s["assistant"]["brief"]["sent"] is not None,
+                   "应用的简报写着发到了微信", "open assistant", "assistant-page briefs", "assistant-brief latest")
+    c(st["assistant"]["brief"]["sent"] == {"ok": True, "text": "已发到微信"}, "简报页写着「已发到微信」，和服务端一致")
+    app.do("open assistant", "assistant-page briefs", "shot assistant-brief-sent")
+    c(drawn(app.picture("assistant-brief-sent")), "应用：简报页的「已发到微信」画出来了（assistant-brief-sent.png）")
 
     # iLink says the token is no longer good: the tab says the connection lapsed.
     ilink.then(updates=[{"ret": -14, "errcode": -14, "errmsg": "session timeout"}])

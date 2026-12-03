@@ -26,6 +26,7 @@ use std::time::Duration;
 use tokio::sync::watch;
 use tokio::task::JoinHandle;
 
+mod brief;
 pub(crate) mod ilink;
 mod receive;
 #[cfg(test)]
@@ -93,6 +94,8 @@ struct Receiving {
     era: u64,
     poll: JoinHandle<()>,
     answer: JoinHandle<()>,
+    /// What the answering takes, in order: the person's messages and the briefs to send.
+    tx: tokio::sync::mpsc::UnboundedSender<receive::Reply>,
 }
 
 /// The WeChat connection's work under way, in `AssistantState`.
@@ -259,6 +262,7 @@ impl App {
             remove_secret(&self.cfg.layout.assistant_weixin())?;
             self.db.drop_weixin_link()?;
             self.db.weixin_unanswered(WeixinDelivery::Disconnected, now_ms())?;
+            self.db.weixin_briefs_unsent(WeixinDelivery::Disconnected, now_ms())?;
             *w.bind_error.lock().unwrap() = None;
             if let Some(c) = creds
                 && let (Ok(ilink), Ok(rt)) = (self.ilink(), tokio::runtime::Handle::try_current())
@@ -291,7 +295,11 @@ impl App {
             return self.weixin_stop();
         }
         match self.weixin_creds()? {
-            Some(c) => self.start_receiving(c)?,
+            Some(c) => {
+                self.start_receiving(c)?;
+                // A brief that waited to go when Janus stopped goes now, if WeChat still takes it.
+                self.queue_weixin_brief()?;
+            }
             None => {
                 self.db.drop_weixin_link()?;
                 remove_secret(&self.cfg.layout.assistant_weixin())?;
@@ -319,8 +327,8 @@ impl App {
             self.db.weixin_unanswered(WeixinDelivery::Disconnected, now_ms())?;
         }
         let answer = tokio::spawn(self.clone().answer_weixin(conn.clone(), rx));
-        let poll = tokio::spawn(self.clone().receive(conn, tx));
-        *receiving = Some(Receiving { era, poll, answer });
+        let poll = tokio::spawn(self.clone().receive(conn, tx.clone()));
+        *receiving = Some(Receiving { era, poll, answer, tx });
         Ok(())
     }
 

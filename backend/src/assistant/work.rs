@@ -166,6 +166,7 @@ impl App {
             at: m.at,
             undone_at: None,
         })?;
+        self.weixin_brief_written(&m.id)?;
         self.assistant_changed();
         Ok(json!({ "id": m.id }))
     }

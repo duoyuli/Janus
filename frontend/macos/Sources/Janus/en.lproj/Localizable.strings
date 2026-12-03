@@ -1728,3 +1728,4 @@
 "关掉" = "Turn Off";
 "安静时段" = "Quiet hours";
 "按 Janus 的时区。这段时间来的事先留着，结束后列一份「留下的事」；两个时间相同就没有安静时段" = "In Janus's time zone. What comes in meanwhile is held and listed afterwards in Held for you; the same two times mean no quiet hours";
+"简报同时发到" = "Also send the brief to";

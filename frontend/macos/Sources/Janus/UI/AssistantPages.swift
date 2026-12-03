@@ -12,9 +12,12 @@ import SwiftUI
 struct AssistantSchedule: View {
     let store: AppStore
     /// The view's `setup`: `briefAt` (`HH:MM`, or empty for none), `briefDefault` (the time it
-    /// takes when switched back on) and `briefLine`, what the button says.
+    /// takes when switched back on), `briefLine`, what the button says, and `briefTo`, where else
+    /// each brief goes (a row per channel, with the settings field that saves it).
     let setup: JSON
     @Local private var on = true
+    /// Each `briefTo` row's choice, by its field.
+    @Local private var to: [String: Bool] = [:]
     @Local private var hour = 8
     @Local private var minute = 30
     @Local private var saving = false
@@ -42,6 +45,24 @@ struct AssistantSchedule: View {
                 }
                 Text(L.text("按 Janus 的时区（\(store.timeZone?["using"].string ?? NSTimeZone.default.identifier)）"))
                     .font(.caption).foregroundStyle(.secondary)
+                let channels = setup["briefTo"].array
+                if !channels.isEmpty {
+                    Divider()
+                    Text(L.text("简报同时发到")).font(.subheadline.weight(.semibold))
+                    ForEach(channels, id: \.["field"].str) { c in
+                        VStack(alignment: .leading, spacing: 4) {
+                            HStack {
+                                Text(c["label"].str)
+                                Spacer()
+                                Toggle(c["label"].str, isOn: Binding(get: { to[c["field"].str] ?? false }, set: { to[c["field"].str] = $0 }))
+                                    .toggleStyle(.switch).labelsHidden().controlSize(.small)
+                                    .disabled(!c["enabled"].truthy)
+                            }
+                            Text(c["note"].str).font(.caption).foregroundStyle(.secondary)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                    }
+                }
                 HStack {
                     Spacer()
                     Button(L.text("取消")) { open.wrappedValue = false }.keyboardShortcut(.cancelAction)
@@ -58,6 +79,7 @@ struct AssistantSchedule: View {
     private func reset() {
         let at = setup["briefAt"].str
         on = !at.isEmpty
+        to = Dictionary(uniqueKeysWithValues: setup["briefTo"].array.map { ($0["field"].str, $0["on"].truthy) })
         let parts = (at.isEmpty ? setup["briefDefault"].str : at).split(separator: ":").compactMap { Int($0) }
         guard parts.count == 2 else { return }
         (hour, minute) = (parts[0], parts[1])
@@ -67,7 +89,7 @@ struct AssistantSchedule: View {
         let at = on ? String(format: "%02d:%02d", hour, minute) : ""
         saving = true
         Task {
-            if await store.setAssistantBrief(at: at) { store.assistantScheduleOpen = false }
+            if await store.setAssistantBrief(at: at, to: to) { store.assistantScheduleOpen = false }
             saving = false
         }
     }
@@ -123,6 +145,10 @@ struct AssistantBriefs: View {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(b["title"].str).font(.display(.title2))
                         Text(b["meta"].str).font(.caption).foregroundStyle(.secondary)
+                        if let sent = b["sent"]["text"].string {
+                            Label(sent, systemImage: b["sent"]["ok"].truthy ? "checkmark.circle" : "clock")
+                                .font(.caption).foregroundStyle(b["sent"]["ok"].truthy ? Tone.green.color : .secondary)
+                        }
                     }
                     MarkdownText(text: b["text"].str)
                     if let r = b["result"].string {

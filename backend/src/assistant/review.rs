@@ -173,6 +173,8 @@ impl App {
             "at": c.time(b.at),
             "meta": meta,
             "text": b.text,
+            // Whether it went to WeChat; none when it was not to go there.
+            "sent": self.db.weixin_brief(&b.id)?.map(|d| super::view::brief_delivery(d, l)),
             "result": result,
             "after": lines,
         }))

@@ -241,4 +241,60 @@ impl Db {
         }
         Ok(out)
     }
+
+    /// What became of brief `brief` in WeChat, from now on `outcome`.
+    pub fn set_weixin_brief(&self, brief: &str, outcome: WeixinDelivery, at: i64) -> Result<()> {
+        self.0.lock().unwrap().execute(
+            "INSERT INTO assistant_weixin_briefs (brief, outcome, at) VALUES (?1, ?2, ?3)
+             ON CONFLICT(brief) DO UPDATE SET outcome = ?2, at = ?3",
+            params![brief, outcome.as_str(), at],
+        )?;
+        Ok(())
+    }
+
+    /// What became of brief `brief` in WeChat; none when it was never to go there.
+    pub fn weixin_brief(&self, brief: &str) -> Result<Option<WeixinDelivery>> {
+        let conn = self.0.lock().unwrap();
+        let outcome: Option<String> = conn
+            .query_row("SELECT outcome FROM assistant_weixin_briefs WHERE brief = ?1", params![brief], |r| r.get(0))
+            .optional()?;
+        Ok(outcome.as_deref().and_then(WeixinDelivery::parse))
+    }
+
+    /// The brief still to go to WeChat: the latest one waiting, if it was written at `since` or
+    /// later. Every other one waiting will not go any more: too old (`Expired`).
+    pub fn unsent_weixin_brief(&self, since: i64, now: i64) -> Result<Option<String>> {
+        let mut conn = self.0.lock().unwrap();
+        let tx = conn.transaction()?;
+        let latest: Option<String> = tx
+            .query_row(
+                "SELECT w.brief FROM assistant_weixin_briefs w JOIN assistant_messages m ON m.id = w.brief
+                 WHERE w.outcome = 'pending' AND m.at >= ?1 ORDER BY m.at DESC, m.id DESC LIMIT 1",
+                params![since],
+                |r| r.get(0),
+            )
+            .optional()?;
+        tx.execute(
+            "UPDATE assistant_weixin_briefs SET outcome = 'expired', at = ?1
+             WHERE outcome = 'pending' AND brief IS NOT ?2",
+            params![now, latest],
+        )?;
+        tx.commit()?;
+        Ok(latest)
+    }
+
+    /// Every brief waiting to go to WeChat will not, for `outcome`.
+    pub fn weixin_briefs_unsent(&self, outcome: WeixinDelivery, at: i64) -> Result<()> {
+        self.0.lock().unwrap().execute(
+            "UPDATE assistant_weixin_briefs SET outcome = ?1, at = ?2 WHERE outcome = 'pending'",
+            params![outcome.as_str(), at],
+        )?;
+        Ok(())
+    }
+
+    /// The person no longer wants briefs in WeChat: those waiting to go are as if never meant to.
+    pub fn forget_unsent_weixin_briefs(&self) -> Result<()> {
+        self.0.lock().unwrap().execute("DELETE FROM assistant_weixin_briefs WHERE outcome = 'pending'", [])?;
+        Ok(())
+    }
 }
