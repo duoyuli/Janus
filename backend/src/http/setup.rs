@@ -73,46 +73,10 @@ pub(super) async fn seed_choice(
     reply(app.seed_choice(&id, field, body["adopt"].as_bool().unwrap_or(false))?)
 }
 
-/// Everything the setup screens need in one request: each role with why it cannot run, each
-/// workspace with what keeps its team from running, and the team a new workspace starts with.
-// @project-doc docs/interfaces/20261031-http_api.md#setup
+/// Everything the setup screens need in one request (`setup_view::setup`).
 pub(super) async fn setup(State(app): State<Arc<App>>, Wording(lang): Wording) -> ApiResult {
-    use crate::agents::readiness;
-    let connections = app.connections()?;
-    let mut roles = app.roles()?;
-    for r in roles.iter_mut() {
-        r["unavailable"] = json!(readiness::unavailable(r, &connections, lang));
-        r["permLabel"] = json!(readiness::perm_label(r, &connections, lang));
-        r["setupLine"] = json!(readiness::setup_line(r, &connections, lang));
-        r["leadChoice"] = json!(readiness::lead_choice(r, &connections));
-    }
-    let workspaces: Vec<Value> = app
-        .workspaces()?
-        .into_iter()
-        .map(|w| {
-            let mut v = json!(w);
-            v["problems"] = json!(readiness::problems(&v, &roles, &connections, lang));
-            v["teamLine"] = json!(readiness::team_line(&v, &roles, lang));
-            v["briefStatus"] = json!(readiness::brief_status(&v, lang));
-            v
-        })
-        .collect();
-    let team = readiness::default_team(&roles, &connections);
-    let onboarding = readiness::onboarding(&connections, &roles, workspaces.len(), lang);
-    let role_groups = readiness::role_groups(&roles, lang);
-    for r in roles.iter_mut() {
-        crate::setup_view::dress_role(r, &connections, lang);
-    }
-    let kinds = agents::kinds();
-    let mut connections = connections;
-    for c in connections.iter_mut() {
-        crate::setup_view::dress_connection(c, &kinds, lang);
-    }
-    reply(json!({
-        "connections": connections, "roles": roles, "workspaces": workspaces, "team": team,
-        "onboarding": onboarding, "roleGroups": role_groups,
-        "limits": { "slots": agents::MAX_SLOTS, "brief": agents::BRIEF_LIMIT },
-    }))
+    let workspaces = app.workspaces()?.into_iter().map(|w| json!(w)).collect();
+    reply(crate::setup_view::setup(app.connections()?, app.roles()?, workspaces, lang))
 }
 
 /// What of the person's home agents do not see. It names what is in the home folder and decides

@@ -13,6 +13,41 @@ pub mod bill;
 pub mod library;
 pub mod mcp_draft;
 pub mod picks;
+
+/// Everything the setup screens need in one answer (`GET /api/setup`): each role with why it
+/// cannot run, each workspace with what keeps its team from running, the team a new workspace
+/// starts with, the first steps still to take and the role groups.
+// @project-doc docs/interfaces/20261031-http_api.md#setup
+pub fn setup(mut connections: Vec<Value>, mut roles: Vec<Value>, mut workspaces: Vec<Value>, lang: Lang) -> Value {
+    use crate::agents::{self, readiness};
+    for r in roles.iter_mut() {
+        r["unavailable"] = json!(readiness::unavailable(r, &connections, lang));
+        r["permLabel"] = json!(readiness::perm_label(r, &connections, lang));
+        r["setupLine"] = json!(readiness::setup_line(r, &connections, lang));
+        r["leadChoice"] = json!(readiness::lead_choice(r, &connections));
+    }
+    for w in workspaces.iter_mut() {
+        w["problems"] = json!(readiness::problems(w, &roles, &connections, lang));
+        w["teamLine"] = json!(readiness::team_line(w, &roles, lang));
+        w["briefStatus"] = json!(readiness::brief_status(w, lang));
+    }
+    let team = readiness::default_team(&roles, &connections);
+    let onboarding = readiness::onboarding(&connections, &roles, workspaces.len(), lang);
+    let role_groups = readiness::role_groups(&roles, lang);
+    for r in roles.iter_mut() {
+        dress_role(r, &connections, lang);
+    }
+    let kinds = agents::kinds();
+    for c in connections.iter_mut() {
+        dress_connection(c, &kinds, lang);
+    }
+    json!({
+        "connections": connections, "roles": roles, "workspaces": workspaces, "team": team,
+        "onboarding": onboarding, "roleGroups": role_groups,
+        "limits": { "slots": agents::MAX_SLOTS, "brief": agents::BRIEF_LIMIT },
+    })
+}
+
 #[cfg(test)]
 mod tests;
 
