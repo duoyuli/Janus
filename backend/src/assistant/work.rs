@@ -1,6 +1,6 @@
 //! When the assistant wakes and what the person does with what it did. A wake is one short session
-//! of the agent: the daily brief at the person's time, looking over what came in every few hours
-//! when the person asks for it, an answer to their message, or a test of the model settings; one
+//! of the agent: the daily brief at the person's time, looking over what came in at the person's
+//! interval, an answer to their message, or a test of the model settings; one
 //! at a time. Collecting runs every quarter hour and before a brief or a look.
 //!
 //! The person's actions: approve some changes of a proposal (they are made and logged), set one
@@ -183,12 +183,10 @@ impl App {
                 return Ok(());
             }
         }
-        if s.organize_every > 0 {
-            let every = i64::from(s.organize_every) * 3600 * 1000;
-            let last = *self.assistant.organized.lock().unwrap().get_or_insert_with(now_ms);
-            if now_ms() - last >= every {
-                self.assistant_organize(last).await?;
-            }
+        let every = i64::from(s.organize_minutes) * 60 * 1000;
+        let last = *self.assistant.organized.lock().unwrap().get_or_insert_with(now_ms);
+        if now_ms() - last >= every {
+            self.assistant_organize(last).await?;
         }
         Ok(())
     }

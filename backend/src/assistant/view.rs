@@ -362,20 +362,9 @@ impl App {
                     "" => tr!(l, "每日简报已关闭", "Daily brief off"),
                     at => tr!(l, "每天 {at}", "Daily at {at}"),
                 },
-                "organizeEvery": s.organize_every,
+                "organizeMinutes": s.organize_minutes,
                 // The choices of how often it looks over what came in, worded.
-                "organizeChoices": super::Settings::ORGANIZE_CHOICES.iter().map(|&h| json!({ "hours": h, "label": organize_label(h, l) })).collect::<Vec<_>>(),
-                // The button on the assistant's page that opens when it works: the brief, and the
-                // organizing when on.
-                "scheduleLine": match (s.brief_at.as_str(), s.organize_every) {
-                    ("", 0) => tr!(l, "每日简报已关闭", "Daily brief off"),
-                    ("", h) => organize_label(h, l),
-                    (at, 0) => tr!(l, "每天 {at} 写简报", "Brief daily at {at}"),
-                    (at, h) => {
-                        let o = organize_label(h, l);
-                        tr!(l, "每天 {at} 写简报 · {o}", "Brief daily at {at} · {o}")
-                    }
-                },
+                "organizeChoices": super::Settings::ORGANIZE_CHOICES.iter().map(|&m| json!({ "minutes": m, "label": organize_label(m, l) })).collect::<Vec<_>>(),
             },
             "working": working,
             "failure": failure,
@@ -524,10 +513,14 @@ impl App {
 }
 
 /// How often it looks over what came in, as the choices and the button say it.
-fn organize_label(hours: u32, l: Lang) -> String {
-    match hours {
-        0 => tr!(l, "只在写简报时整理", "Only with the brief"),
-        1 => tr!(l, "每小时整理一次", "Organizes hourly"),
-        h => tr!(l, "每 {h} 小时整理一次", "Organizes every {h} hours"),
+fn organize_label(minutes: u32, l: Lang) -> String {
+    match minutes {
+        1440 => tr!(l, "每天", "Daily"),
+        60 => tr!(l, "每小时", "Hourly"),
+        m if m % 60 == 0 => {
+            let h = m / 60;
+            tr!(l, "每 {h} 小时", "Every {h} hours")
+        }
+        m => tr!(l, "每 {m} 分钟", "Every {m} minutes"),
     }
 }

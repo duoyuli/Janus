@@ -21,7 +21,7 @@
 
 | 部分 | 位置 | 说明 |
 | --- | --- | --- |
-| 设置 | `configs` 的 `assistant`（`Settings`） | 名字（`name`，空为默认的 Janus；侧栏、助理的页面和它的系统提示都用它）、接口类型（`openai` 或 `anthropic`）、地址、模型名、同意的时间（`consentedAt`）、每日简报的时间（`briefAt`，`HH:MM`，按 [Janus 的时区](20261202-time_zone.md)，空为不写；没存过设置时是 `08:30`）、平时每隔几小时整理一次（`organizeEvery`，`Settings::ORGANIZE_CHOICES` 之一：0、1、2、4、8、12，0 为只在写简报时整理，默认 0，因为每次都调用一次模型）；这两项在助理主页和简报页「什么时候干活」的面板里改。密钥不在这里，在 `data/secrets/assistant/key.json` |
+| 设置 | `configs` 的 `assistant`（`Settings`） | 名字（`name`，空为默认的 Janus；侧栏、助理的页面和它的系统提示都用它）、接口类型（`openai` 或 `anthropic`）、地址、模型名、同意的时间（`consentedAt`）、每日简报的时间（`briefAt`，`HH:MM`，按 [Janus 的时区](20261202-time_zone.md)，空为不写；没存过设置时是 `08:30`）、每隔多少分钟整理一次（`organizeMinutes`，`Settings::ORGANIZE_CHOICES` 之一：5、10、30、60、120、240、480、1440，默认 1440 即每天；没有新条目时不调用模型）。简报时间在助理主页和简报页的简报按钮面板里改，整理间隔在「设置 › 助理」的信息源页签里改。密钥不在这里，在 `data/secrets/assistant/key.json` |
 | 信息源 | `configs` 的 `assistant_source`（`Source`） | 种类（`folder`、`sessions`、`notifications`）、名字、开关，各种类自己的字段：文件夹的 `path` 和 `organize`（是否允许提整理方案），会话的 `records`（每个目录和它是哪个 Agent 的记录：`Runtime` 的 `claude`、`codex` 或 `pi`），通知的 `path`（通知数据库）和 `apps`（读哪些应用） |
 | 条目、记忆、方案、待办、对话、日志 | 六张 `assistant_*` 表，见[存储](#storage) | |
 | 进行中的事 | `App.assistant`（`AssistantState`），只在内存里 | 正在做的唤醒（`doing`）、上一次出的错（`failure`）、sidecar 的安装状态（`install`）、每个信息源上一次收集的结果（`collected`） |
@@ -120,7 +120,7 @@ sidecar 在自定义的 provider 里用 Janus 给的密钥，不读环境变量�
 | 唤醒 | 什么时候 | 提示 | 结果 |
 | --- | --- | --- | --- |
 | 简报（`Brief`） | 每分钟检查一次（`assistant_tick`）：到了 `briefAt`、今天还没写过简报（日志里今天没有 `brief` 一行，删掉的也算写过）、上一次唤醒没有出错；或者用户点「现在写」 | 先收集，再请它看上一份简报以来的新条目，顺手更新记忆、记待办、必要时提方案，写三到五个要点 | 一条 `brief` 消息，日志里一行 `brief` |
-| 整理（`Organize`） | 同一个每分钟的检查：今天的简报不该写时，`organizeEvery` 不为 0、离上一次整理或简报过了这么多小时（`AssistantState.organized`，只在内存里：服务启动或改了间隔后先等满一个间隔）、没有别的唤醒在跑 | 先收集；上次以来没有新条目就不唤醒、不调用模型。有就请它看这些条目，更新记忆、记待办、必要时提方案，不写简报 | 只有工具写的日志（记忆、待办、方案），不写消息；出错不影响当天的简报，下一个间隔再试 |
+| 整理（`Organize`） | 同一个每分钟的检查：今天的简报不该写时，离上一次整理或简报过了 `organizeMinutes` 分钟（`AssistantState.organized`，只在内存里：服务启动或改了间隔后先等满一个间隔）、没有别的唤醒在跑 | 先收集；上次以来没有新条目就不唤醒、不调用模型。有就请它看这些条目，更新记忆、记待办、必要时提方案，不写简报 | 只有工具写的日志（记忆、待办、方案），不写消息；出错不影响当天的简报，下一个间隔再试 |
 | 回答（`Reply`） | 用户发消息 | 用户的原话，今天的对话（最多 40 句，清空过的不在其中）作为历史 | 一条 `reply` 消息 |
 | 试连（`Test`） | 用户在设置里点「试一下」 | 只回答一个词，不给工具 | 回答的文字 |
 

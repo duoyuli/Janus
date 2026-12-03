@@ -65,7 +65,7 @@ struct AssistantView: View {
     private func header(_ a: JSON) -> some View {
         PageHeader(title: store.assistantName, subtitle: a["glance"].str) {
             HStack(spacing: 16) {
-                AssistantSchedule(store: store, setup: a["setup"], line: a["setup"]["scheduleLine"].str)
+                AssistantSchedule(store: store, setup: a["setup"])
                 ForEach([AssistantPage.memory, .briefs, .log], id: \.self) { p in
                     Button(p.title) { store.assistantPage = p }.buttonStyle(.link)
                 }

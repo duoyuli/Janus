@@ -566,7 +566,7 @@ async fn the_brief_comes_at_its_time_once_a_day() {
 }
 
 #[tokio::test]
-async fn it_looks_over_what_came_in_every_few_hours_when_asked() {
+async fn it_looks_over_what_came_in_at_the_interval_chosen() {
     let (app, d) = ready("organize-every");
     let f = d.join("inbox");
     std::fs::create_dir_all(&f).unwrap();
@@ -575,24 +575,37 @@ async fn it_looks_over_what_came_in_every_few_hours_when_asked() {
     folder(&app, &f, false);
     app.save_assistant_settings(&json!({ "briefAt": "" })).unwrap();
     let start = app.cfg.layout.assistant_tmp().join("start.json");
-    let hours_ago = |h: i64| *app.assistant.organized.lock().unwrap() = Some(crate::util::now_ms() - h * 3600 * 1000);
+    let minutes_ago = |m: i64| *app.assistant.organized.lock().unwrap() = Some(crate::util::now_ms() - m * 60 * 1000);
 
-    // Off unless the person turns it on: no wake however long it has been.
-    hours_ago(30);
+    // A day by default: not before.
+    let view = app.assistant_view(Lang::Zh, None).unwrap();
+    assert_eq!(view["setup"]["organizeMinutes"], 1440);
+    let labels: Vec<&str> =
+        view["setup"]["organizeChoices"].as_array().unwrap().iter().map(|c| c["label"].as_str().unwrap()).collect();
+    assert_eq!(
+        labels,
+        ["每 5 分钟", "每 10 分钟", "每 30 分钟", "每小时", "每 2 小时", "每 4 小时", "每 8 小时", "每天"]
+    );
+    minutes_ago(23 * 60);
     app.assistant_tick().await.unwrap();
-    assert!(!start.exists(), "off by default");
-    assert!(app.save_assistant_settings(&json!({ "organizeEvery": 3 })).is_err(), "only the listed choices");
-    app.save_assistant_settings(&json!({ "organizeEvery": 2 })).unwrap();
+    assert!(!start.exists(), "not before a day");
+    for refused in [0, 3, 12, 2880] {
+        assert!(
+            app.save_assistant_settings(&json!({ "organizeMinutes": refused })).is_err(),
+            "{refused}: only the listed choices"
+        );
+    }
+    app.save_assistant_settings(&json!({ "organizeMinutes": 5 })).unwrap();
     app.assistant_tick().await.unwrap();
-    assert!(!start.exists(), "the first wake is a whole interval after turning it on");
+    assert!(!start.exists(), "the first wake is a whole interval after choosing it");
 
     // An interval later with nothing new since: collected, but no model call.
-    hours_ago(3);
+    minutes_ago(6);
     app.assistant_tick().await.unwrap();
     assert!(!start.exists(), "nothing new, no wake");
     // Something new: it looks it over, and writes no brief.
     std::fs::write(f.join("new.md"), "周五前回复王总的报价").unwrap();
-    hours_ago(3);
+    minutes_ago(6);
     app.assistant_tick().await.unwrap();
     let prompt = started(&app)["prompt"].as_str().unwrap().to_string();
     assert!(prompt.starts_with("整理一下新内容") && prompt.contains("不用写简报"), "{prompt}");
@@ -601,18 +614,11 @@ async fn it_looks_over_what_came_in_every_few_hours_when_asked() {
     app.assistant_tick().await.unwrap();
     assert!(!start.exists(), "not again before the next interval");
 
-    let view = app.assistant_view(Lang::Zh, None).unwrap();
-    assert_eq!(view["setup"]["organizeEvery"], 2);
-    assert_eq!(view["setup"]["scheduleLine"], "每 2 小时整理一次", "{view}");
-    assert_eq!(view["setup"]["organizeChoices"][0]["label"], "只在写简报时整理");
-
     // A failed look does not hold back the day's brief.
     *app.assistant.failure.lock().unwrap() = Some((super::work::Job::Organize, "模型不可用".into()));
     app.save_assistant_settings(&json!({ "briefAt": "00:00" })).unwrap();
     app.assistant_tick().await.unwrap();
     assert!(app.db.latest_brief().unwrap().is_some(), "the brief is written after a failed look");
-    let view = app.assistant_view(Lang::Zh, None).unwrap();
-    assert_eq!(view["setup"]["scheduleLine"], "每天 00:00 写简报 · 每 2 小时整理一次");
 }
 
 #[tokio::test]

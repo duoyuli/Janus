@@ -945,3 +945,28 @@ fn briefs_get_their_log_rows() {
         ("brief", json!({ "brief": "b1" }), 100)
     );
 }
+
+/// Version 41: the organizing interval is kept in minutes. Only with the brief (0) becomes a day,
+/// which a brief resets just the same; hours become minutes, and 12, no longer a choice, 8 hours.
+#[test]
+fn the_organizing_interval_turns_into_minutes() {
+    let path = temp_path("organize-minutes");
+    drop(open(&path).unwrap());
+    let conn = Connection::open(&path).unwrap();
+    for (id, hours) in [("a0", 0), ("a2", 2), ("a12", 12)] {
+        let s = json!({ "name": "", "api": "openai", "baseUrl": "", "model": "m", "consentedAt": null, "briefAt": "08:30", "organizeEvery": hours });
+        conn.execute(
+            "INSERT INTO configs (kind, id, data, updated_at) VALUES ('assistant', ?1, ?2, 0)",
+            params![id, s.to_string()],
+        )
+        .unwrap();
+    }
+    conn.pragma_update(None, "user_version", 40).unwrap();
+    drop(conn);
+    open(&path).unwrap();
+    let conn = Connection::open(&path).unwrap();
+    for (id, minutes) in [("a0", 1440), ("a2", 120), ("a12", 480)] {
+        let s = config(&conn, "assistant", id);
+        assert_eq!((s["organizeMinutes"].as_u64(), s.get("organizeEvery")), (Some(minutes), None), "{id}: {s}");
+    }
+}

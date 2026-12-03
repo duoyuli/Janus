@@ -4,30 +4,27 @@ import SwiftUI
 // person (关于我), and what it did. Each is the server's view; the page only lays it out.
 // @project-doc docs/architecture/20261031-frontend.md#assistant
 
-/// When the assistant works, behind a button that says how it stands (the server's words: 「每天
-/// 08:30 写简报 · 每 2 小时整理一次」 on its page, 「每天 08:30」 on the briefs page): a panel with the
-/// daily brief's switch and time, and how often it looks over what came in between briefs. Saved
-/// only by 「保存」; 「取消」 leaves them as they were. The time is in Janus's time zone.
+/// When the daily brief is written, behind a button that says how it stands (the server's words:
+/// 「每天 08:30」 or 「每日简报已关闭」): a panel with the brief's switch and time. Saved only by
+/// 「保存」; 「取消」 leaves it as it was. The time is in Janus's time zone. How often it organizes
+/// in between is with the sources (`AssistantOrganizeRow`).
 // @project-doc docs/architecture/20261031-frontend.md#assistant
 struct AssistantSchedule: View {
     let store: AppStore
     /// The view's `setup`: `briefAt` (`HH:MM`, or empty for none), `briefDefault` (the time it
-    /// takes when switched back on), `organizeEvery` and its `organizeChoices`.
+    /// takes when switched back on) and `briefLine`, what the button says.
     let setup: JSON
-    /// What the button says.
-    let line: String
     @Local private var on = true
     @Local private var hour = 8
     @Local private var minute = 30
-    @Local private var every = 0
     @Local private var saving = false
 
     var body: some View {
         let open = Binding(get: { store.assistantScheduleOpen }, set: { store.assistantScheduleOpen = $0 })
         Button { open.wrappedValue = true } label: {
-            Label(line, systemImage: setup["briefAt"].str.isEmpty && (setup["organizeEvery"].int ?? 0) == 0 ? "bell.slash" : "alarm")
+            Label(setup["briefLine"].str, systemImage: setup["briefAt"].str.isEmpty ? "bell.slash" : "alarm")
         }
-        .help(L.text("什么时候干活：每日简报，和平时多久整理一次新内容"))
+        .help(L.text("每日简报什么时候写"))
         .popover(isPresented: open, arrowEdge: .bottom) {
             VStack(alignment: .leading, spacing: 12) {
                 Text(L.text("每日简报")).font(.headline)
@@ -43,13 +40,6 @@ struct AssistantSchedule: View {
                         ClockPicker(hour: $hour, minute: $minute)
                     }
                 }
-                Divider()
-                Text(L.text("平时整理")).font(.headline)
-                Picker(L.text("多久一次"), selection: $every) {
-                    ForEach(setup["organizeChoices"].array, id: \.self) { c in Text(c["label"].str).tag(c["hours"].int ?? 0) }
-                }
-                Text(L.text("看看新收进来的内容，更新关于我和待办，不写简报；没有新内容就不叫模型。每次都要调用一次模型。"))
-                    .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 Text(L.text("按 Janus 的时区（\(store.timeZone?["using"].string ?? NSTimeZone.default.identifier)）"))
                     .font(.caption).foregroundStyle(.secondary)
                 HStack {
@@ -64,11 +54,10 @@ struct AssistantSchedule: View {
     }
 
     /// The panel starts from what is saved: the brief off, or on at the saved time (the default
-    /// when off); the interval saved.
+    /// when off).
     private func reset() {
         let at = setup["briefAt"].str
         on = !at.isEmpty
-        every = setup["organizeEvery"].int ?? 0
         let parts = (at.isEmpty ? setup["briefDefault"].str : at).split(separator: ":").compactMap { Int($0) }
         guard parts.count == 2 else { return }
         (hour, minute) = (parts[0], parts[1])
@@ -78,7 +67,7 @@ struct AssistantSchedule: View {
         let at = on ? String(format: "%02d:%02d", hour, minute) : ""
         saving = true
         Task {
-            if await store.setAssistantSchedule(briefAt: at, organizeEvery: every) { store.assistantScheduleOpen = false }
+            if await store.setAssistantBrief(at: at) { store.assistantScheduleOpen = false }
             saving = false
         }
     }
@@ -94,7 +83,7 @@ struct AssistantBriefs: View {
         let briefs = view["briefs"].array
         let b = view["brief"]
         PageHeader(title: L.text("简报"), subtitle: L.text("按日期留着，不要的可以删掉")) {
-            AssistantSchedule(store: store, setup: view["setup"], line: view["setup"]["briefLine"].str)
+            AssistantSchedule(store: store, setup: view["setup"])
             Button(L.text("现在写一份")) { Task { await store.showAssistantBrief(nil); await store.assistantBrief() } }
                 .disabled(view["working"].string != nil || view["sources"].array.isEmpty)
                 .help(L.text("先收一遍新内容，再写一份新的简报"))

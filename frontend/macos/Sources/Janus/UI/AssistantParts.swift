@@ -2,8 +2,9 @@ import AppKit
 import SwiftUI
 
 // The assistant's pane of Settings (Settings › 助理): only what the person set — its name, its
-// sources, and the model, consent, the levels of autonomy and deleting everything. When it works
-// (the brief, the organizing) is on its own page, with what it wrote (`AssistantPages`).
+// sources and how often it organizes what they bring, and the model, consent, the levels of
+// autonomy and deleting everything. When the brief is written is on its own page, with what it
+// wrote (`AssistantPages`).
 // @project-doc docs/architecture/20261031-frontend.md#assistant
 
 /// The sources: each with how much it holds and when it last collected (or why it could not), a
@@ -31,6 +32,7 @@ struct AssistantSources: View {
         }
         Text(L.text("都只读，每 15 分钟看一遍，写简报和整理前也看一遍。会话只取你自己说的话；系统通知要给 Janus 完整磁盘访问，只读你勾选的应用。"))
             .font(.caption).foregroundStyle(.secondary)
+        Card { AssistantOrganizeRow(store: store, setup: view["setup"]) }
         if sources.isEmpty {
             EmptyNote(L.text("还没有信息源。从「添加」加一个。"))
         }
@@ -212,7 +214,7 @@ struct AssistantSettingsPane: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
                 if let view = store.assistant {
-                    Text(L.text("只有你自己定的：叫它什么、读哪些地方、用哪个模型。什么时候写简报、多久整理一次在助理的页面上。"))
+                    Text(L.text("只有你自己定的：叫它什么、读哪些地方、多久整理一次、用哪个模型。什么时候写简报在助理的页面上。"))
                         .font(.callout).foregroundStyle(.secondary)
                     Card { AssistantNameRow(store: store, name: view["setup"]["name"].str, shown: view["name"].str) }
                     Picker(L.text("设置的页面"), selection: Binding(get: { store.assistantSettingsTab }, set: { store.assistantSettingsTab = $0 })) {
@@ -230,6 +232,24 @@ struct AssistantSettingsPane: View {
             .padding(20)
         }
         .task { if store.assistant == nil { await store.loadAssistant() } }
+    }
+}
+
+/// How often the assistant looks over what its sources brought in, between briefs: one of the
+/// server's choices, saved as soon as it is picked.
+struct AssistantOrganizeRow: View {
+    let store: AppStore
+    /// The view's `setup`: `organizeMinutes` and its `organizeChoices`.
+    let setup: JSON
+
+    var body: some View {
+        let chosen = Binding(get: { setup["organizeMinutes"].int ?? 0 }, set: { m in Task { await store.setAssistantOrganize(minutes: m) } })
+        SettingRow(title: L.text("整理新内容"), detail: L.text("看看新收进来的内容，更新关于我和待办，不写简报；没有新内容就不调用模型。"), font: .body) {
+            Picker(L.text("多久一次"), selection: chosen) {
+                ForEach(setup["organizeChoices"].array, id: \.self) { c in Text(c["label"].str).tag(c["minutes"].int ?? 0) }
+            }
+            .labelsHidden().fixedSize()
+        }
     }
 }
 

@@ -86,9 +86,9 @@ pub struct Settings {
     pub consented_at: Option<i64>,
     /// The local time of the daily brief, `HH:MM`; empty for none.
     pub brief_at: String,
-    /// Every how many hours it looks at what came in and keeps its memory and todos up to date,
-    /// besides the brief; 0 for never (one of `Settings::ORGANIZE_CHOICES`).
-    pub organize_every: u32,
+    /// Every how many minutes it looks at what came in and keeps its memory and todos up to date,
+    /// besides the brief (one of `Settings::ORGANIZE_CHOICES`).
+    pub organize_minutes: u32,
 }
 
 /// Before anything is saved: a brief every morning at 08:30, changed or turned off on the briefs
@@ -102,7 +102,7 @@ impl Default for Settings {
             model: String::new(),
             consented_at: None,
             brief_at: "08:30".into(),
-            organize_every: 0,
+            organize_minutes: 1440,
         }
     }
 }
@@ -110,9 +110,9 @@ impl Default for Settings {
 impl Settings {
     /// The longest name the person may give the assistant, in characters.
     const NAME_MAX: usize = 20;
-    /// The hours the person can choose between organizing wakes; 0 is never. Each wake costs a
-    /// model call, so it is off until the person turns it on.
-    pub const ORGANIZE_CHOICES: [u32; 6] = [0, 1, 2, 4, 8, 12];
+    /// The minutes the person can choose between organizing wakes, a day the longest (and the
+    /// default). A wake with nothing new calls no model.
+    pub const ORGANIZE_CHOICES: [u32; 8] = [5, 10, 30, 60, 120, 240, 480, 1440];
 
     /// The assistant's name, as the sidebar, its pages and its prompt say it: the person's, or
     /// Janus.
@@ -202,7 +202,7 @@ impl App {
         Ok(v["key"].as_str().unwrap_or_default().to_string())
     }
 
-    /// Save the settings: `name`, `api`, `baseUrl`, `model`, `briefAt`, `organizeEvery`, and `key`
+    /// Save the settings: `name`, `api`, `baseUrl`, `model`, `briefAt`, `organizeMinutes`, and `key`
     /// when given (an empty one removes it).
     pub fn save_assistant_settings(&self, body: &Value) -> Result<Value> {
         let mut s = self.assistant_settings()?;
@@ -233,11 +233,11 @@ impl App {
             }
             s.brief_at = at.to_string();
         }
-        if let Some(every) = body.get("organizeEvery") {
+        if let Some(every) = body.get("organizeMinutes") {
             let every = every.as_u64().and_then(|n| u32::try_from(n).ok());
             match every.filter(|n| Settings::ORGANIZE_CHOICES.contains(n)) {
-                Some(n) => s.organize_every = n,
-                None => bail!("整理间隔只能是 {:?} 小时之一（0 是不整理）", Settings::ORGANIZE_CHOICES),
+                Some(n) => s.organize_minutes = n,
+                None => bail!("整理间隔只能是 {:?} 分钟之一", Settings::ORGANIZE_CHOICES),
             }
             // The first wake is a whole interval from now.
             *self.assistant.organized.lock().unwrap() = Some(now_ms());

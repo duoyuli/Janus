@@ -296,8 +296,8 @@ enum Snapshots {
         case "assistant-name": await store.setAssistantName(arg)
         // The daily brief's time and the organizing interval as the schedule panel saves them
         // (`assistant-brief-at 07:45`, `off`; `assistant-organize-every 2`, `0`).
-        case "assistant-brief-at": await store.setAssistantSchedule(briefAt: arg == "off" ? "" : arg)
-        case "assistant-organize-every": await store.setAssistantSchedule(organizeEvery: Int(arg) ?? 0)
+        case "assistant-brief-at": await store.setAssistantBrief(at: arg == "off" ? "" : arg)
+        case "assistant-organize-minutes": await store.setAssistantOrganize(minutes: Int(arg) ?? 0)
         // The schedule panel opened or closed as its button and 「取消」 do
         // (`assistant-schedule open`, `assistant-schedule`).
         case "assistant-schedule": store.assistantScheduleOpen = arg == "open"

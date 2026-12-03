@@ -237,23 +237,31 @@ def assistant(ctx, c):
     c(drawn(app.picture("assistant-memory")) and drawn(app.picture("assistant-briefs")),
       "应用：「关于我」和简报页画出来了（assistant-memory.png、assistant-briefs.png）")
 
-    # When it works: a button on the briefs page (and on its home page) saying how it stands opens
-    # a panel with the daily brief's switch and time and the organizing interval, saved by 「保存」.
+    # When the brief is written: a button on the briefs page (and on its home page) saying how it
+    # stands opens a panel with the daily brief's switch and time, saved by 「保存」.
     app.do("open assistant", "assistant-page briefs", "assistant-schedule open")
     st = app.until(lambda s: s.get("assistantScheduleOpen") is True, "简报设置的面板打开了", "open assistant")
     app.do("open assistant", "shot assistant-brief-settings")
+    c(drawn(app.picture("assistant-brief-settings")) and st["assistant"]["setup"]["briefLine"] == "每天 08:30",
+      "应用：简报页的按钮写着「每天 08:30」，点开是每日简报的开关和时间（assistant-brief-settings.png）")
+    app.do("open assistant", "assistant-schedule", "assistant-page home", "shot assistant-schedule")
+    c(drawn(app.picture("assistant-schedule")), "应用：助理首页标题旁写着每天几点写简报，没有「设置」按钮（assistant-schedule.png）")
+
+    # How often it organizes what came in sits with the sources, from 5 minutes to a day.
+    app.do("open assistant", "assistant-page sources")
+    st = app.until(lambda s: s.get("assistantSettingsTab") == "sources" and s.get("settings") is True,
+                   "设置 › 助理的信息源页签打开了", "open assistant")
     choices = [x["label"] for x in st["assistant"]["setup"]["organizeChoices"]]
-    c(drawn(app.picture("assistant-brief-settings")) and st["assistant"]["setup"]["briefLine"] == "每天 08:30"
-      and st["assistant"]["setup"]["organizeEvery"] == 0 and choices[0] == "只在写简报时整理" and "每 2 小时整理一次" in choices,
-      f"应用：简报页的按钮写着「每天 08:30」，点开是开关、时间和平时多久整理一次，默认只在写简报时整理（assistant-brief-settings.png，{choices}）")
-    app.do("open assistant", "assistant-schedule", "assistant-page home", "assistant-organize-every 2")
-    st = same("应用改了整理间隔，和服务端一致", lambda a: (a["setup"]["organizeEvery"], a["setup"]["scheduleLine"]))
-    c(st["assistant"]["setup"]["organizeEvery"] == 2 and st["assistant"]["setup"]["scheduleLine"] == "每天 08:30 写简报 · 每 2 小时整理一次",
-      f"把平时整理设成每 2 小时，助理首页的按钮写着：{st['assistant']['setup']['scheduleLine']}")
-    app.do("open assistant", "assistant-page home", "shot assistant-schedule")
-    c(drawn(app.picture("assistant-schedule")), "应用：助理首页标题下写着什么时候干活（assistant-schedule.png）")
-    app.do("open assistant", "assistant-organize-every 0")
-    same("关掉了平时整理，和服务端一致", lambda a: a["setup"]["organizeEvery"])
+    c(st["assistant"]["setup"]["organizeMinutes"] == 1440
+      and choices == ["每 5 分钟", "每 10 分钟", "每 30 分钟", "每小时", "每 2 小时", "每 4 小时", "每 8 小时", "每天"],
+      f"信息源页签里能选多久整理一次新内容，默认每天：{choices}")
+    app.do("open assistant", "assistant-page sources", "assistant-organize-minutes 10")
+    st = same("应用改了整理间隔，和服务端一致", lambda a: a["setup"]["organizeMinutes"])
+    c(st["assistant"]["setup"]["organizeMinutes"] == 10, "把整理新内容设成每 10 分钟，服务端存下了")
+    app.do("open assistant", "assistant-page sources", "shot assistant-organize")
+    c(drawn(app.picture("assistant-organize")), "应用：信息源页签里有「整理新内容」一行（assistant-organize.png）")
+    app.do("open assistant", "assistant-organize-minutes 1440")
+    same("整理间隔改回每天，和服务端一致", lambda a: a["setup"]["organizeMinutes"])
     app.do("open assistant", "assistant-brief-at 07:45")
     st = same("应用改了简报时间，和服务端一致", lambda a: (a["setup"]["briefAt"], a["setup"]["briefLine"]))
     c(st["assistant"]["setup"]["briefAt"] == "07:45" and st["assistant"]["setup"]["briefLine"] == "每天 07:45",

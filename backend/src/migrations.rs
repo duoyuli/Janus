@@ -328,6 +328,16 @@ pub const MIGRATIONS: &[Migration] = &[
             default: || serde_json::json!(0),
         }],
     },
+    Migration {
+        version: 41,
+        name: "整理间隔改按分钟存（organizeMinutes），可选 5 分钟到每天：0（只在写简报时）成为每天，几小时换成分钟，12 小时不再可选，成为 8 小时",
+        steps: &[Step::Sql(
+            "UPDATE configs SET data = json_remove(json_set(data, '$.organizeMinutes',
+               CASE CAST(json_extract(data, '$.organizeEvery') AS INTEGER) WHEN 0 THEN 1440 WHEN 12 THEN 480
+               ELSE CAST(json_extract(data, '$.organizeEvery') AS INTEGER) * 60 END), '$.organizeEvery')
+             WHERE kind = 'assistant';",
+        )],
+    },
 ];
 
 /// The data version this build reads and writes.
