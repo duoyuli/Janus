@@ -36,7 +36,7 @@ import tempfile
 sys.dont_write_bytecode = True
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-from lib import ADDR, ROOT, ApiError, Checks, Server, foreign, home_db, http, run, say  # noqa: E402
+from lib import ADDR, ROOT, ApiError, Checks, Server, build_server, foreign, home_db, http, run, say  # noqa: E402
 
 check = Checks("升级")
 
@@ -388,8 +388,7 @@ def main():
     say(f"临时目录：{tmp}")
     try:
         say("构建当前版本的服务…")
-        run(["cargo", "build", "--locked", "-q"], cwd=os.path.join(ROOT, "backend"))
-        new_bin = os.path.join(ROOT, "backend", "target", "debug", "janus")
+        new_bin = build_server()
         shape = json.loads(subprocess.run([new_bin, "migrate", "--shape"], capture_output=True, text=True, check=True).stdout)
         current_seeds = seeds_in(os.path.join(ROOT, "backend"))
         oldest = sorted(tags)[0]

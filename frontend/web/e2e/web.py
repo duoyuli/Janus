@@ -27,7 +27,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 # The server harness every part's end-to-end tests share (backend/e2e/lib.py).
 sys.path[:0] = [HERE, os.path.join(HERE, "..", "..", "..", "backend", "e2e")]
 
-from lib import ADDR, ROOT, Ctx, Failure, Registry, Server, real_node, run, say, scratch, stand_in_adapters, task, wait  # noqa: E402
+from lib import ADDR, ROOT, Ctx, Failure, Registry, Server, build_server, real_node, run, say, scratch, stand_in_adapters, task, wait  # noqa: E402
 
 WEB = os.path.join(ROOT, "frontend", "web")
 
@@ -38,8 +38,7 @@ def build(built):
         say("构建 Web 版（just web）…")
         run(["just", "web"], cwd=ROOT)
     say("构建服务（cargo build）…")
-    run(["cargo", "build", "--locked", "-q"], cwd=os.path.join(ROOT, "backend"))
-    return os.path.join(ROOT, "backend", "target", "debug", "janus")
+    return build_server()
 
 
 def prepare(ctx):

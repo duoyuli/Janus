@@ -87,6 +87,16 @@ def run(cmd, **kw):
     return subprocess.run(cmd, check=True, **kw)
 
 
+def build_server():
+    """Build the service from this checkout (debug) and return its binary, wherever cargo puts it
+    (`CARGO_TARGET_DIR` included). The web client inside it is whatever `frontend/web/dist` holds."""
+    backend = os.path.join(ROOT, "backend")
+    run(["cargo", "build", "--locked", "-q"], cwd=backend)
+    meta = subprocess.run(["cargo", "metadata", "--format-version", "1", "--no-deps"], cwd=backend,
+                          capture_output=True, text=True, check=True).stdout
+    return os.path.join(json.loads(meta)["target_directory"], "debug", "janus")
+
+
 class Failure(Exception):
     """A check that the rest of a scenario depends on did not hold."""
 

@@ -29,7 +29,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path[:0] = [HERE, os.path.join(HERE, "..", "..", "..", "backend", "e2e")]
 
 from app import App, run_scenario, write_report  # noqa: E402
-from lib import ADDR, ROOT, Failure, Registry, Server, real_node, run, say, scratch, stand_in_adapters  # noqa: E402
+from lib import ADDR, ROOT, Failure, Registry, Server, build_server, real_node, run, say, scratch, stand_in_adapters  # noqa: E402
 import scenarios  # noqa: E402
 from scenarios import SCENARIOS  # noqa: E402
 
@@ -45,13 +45,12 @@ def build(packaged):
     say("构建服务（cargo build）和应用（swift build）…")
     # Neither needs the other: they build side by side.
     with concurrent.futures.ThreadPoolExecutor(2) as pool:
-        builds = [pool.submit(run, ["cargo", "build", "--locked", "-q"], cwd=os.path.join(ROOT, "backend")),
-                  pool.submit(run, ["swift", "build", "-q"], cwd=os.path.join(ROOT, "frontend", "macos"))]
-        for b in builds:
-            b.result()
+        server = pool.submit(build_server)
+        pool.submit(run, ["swift", "build", "-q"], cwd=os.path.join(ROOT, "frontend", "macos")).result()
+        server_bin = server.result()
     app_bin = subprocess.run(["swift", "build", "--show-bin-path"], cwd=os.path.join(ROOT, "frontend", "macos"),
                              capture_output=True, text=True, check=True).stdout.strip()
-    return os.path.join(ROOT, "backend", "target", "debug", "janus"), os.path.join(app_bin, "Janus"), real_node()
+    return server_bin, os.path.join(app_bin, "Janus"), real_node()
 
 
 # Scenarios side by side, each with an app of its own.
