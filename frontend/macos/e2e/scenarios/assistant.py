@@ -332,8 +332,9 @@ def assistant(ctx, c):
     sent = next(m for m in reversed(ctx.api("GET", "/api/assistant?lang=zh")["messages"]) if m["kind"] == "user")
     c([i["mimeType"] for i in start["images"]] == ["image/png"] and start["prompt"] == "[图片 1 张]",
       f"贴进对话框的图片随这条发给了模型（{[i['mimeType'] for i in start['images']]}，提示「{start['prompt']}」）")
-    served = ctx.api("GET", sent["images"][0]["url"], raw=True) if sent["images"] else b""
-    c(served == PNG, f"服务端按消息里的地址给出这张图片（{len(served)} 字节）")
+    _, served, headers = ctx.api("GET", sent["images"][0]["url"], raw=True) if sent["images"] else (0, b"", {})
+    kind = {k.lower(): v for k, v in headers.items()}.get("content-type")
+    c(served == PNG and kind == "image/png", f"服务端按消息里的地址给出这张图片（{len(served)} 字节，{kind}）")
     st = same("应用里带图片的消息和服务端一致", lambda a: a["messages"])
     app.do("open assistant", "shot assistant-picture")
     c(drawn(app.picture("assistant-picture")) and st["assistant"]["messages"][-2]["images"] == sent["images"],
