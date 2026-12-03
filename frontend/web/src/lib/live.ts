@@ -16,6 +16,9 @@ export const waiting = signal<Record<string, Json>>({});
 export const runs = signal<Json[]>([]);
 /** The workspaces a goal can go to: `{id, name}`. */
 export const workspaces = signal<Json[]>([]);
+/** The time zone Janus keeps time in (`GET /api/time-zone`'s `using`): dates are written in it, as
+ * the Mac app writes them, not in the phone's own. */
+export const zone = signal<string | undefined>(undefined);
 /** The stream is open. */
 export const connected = signal(false);
 /** Bumped when a run changes, by its id: a page showing it reads it again. */
@@ -35,9 +38,14 @@ export async function loadWorkspaces() {
   workspaces.value = (await get("/api/setup")).workspaces.map((w: Json) => ({ id: w.id, name: w.name }));
 }
 
+export async function loadZone() {
+  zone.value = (await get("/api/time-zone")).using;
+}
+
 function loadAll() {
   void loadInbox();
   void loadRuns();
+  void loadZone();
 }
 
 let pending: { lists: boolean; runs: Set<string> } = { lists: false, runs: new Set() };
@@ -71,6 +79,7 @@ export function follow() {
   on("event", (d) => note(d.run, !runs.value.some((r) => r.id === d.run)));
   on("run", (d) => note(d.run, true));
   on("inbox", () => note(undefined, false));
+  on("timeZone", () => void loadZone());
   s.onerror = () => {
     s.close();
     connected.value = false;

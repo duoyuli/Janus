@@ -7,7 +7,7 @@ import { join } from "node:path";
 export const data = JSON.parse(process.env.JANUS_WEB_DATA ?? "{}") as { asked: string; later: string; delivered: string; goal: string; newWorkspace: string };
 const shots = join(process.env.JANUS_WEB_REPORT ?? "/tmp", "shots");
 
-export type Drawn = { route: { page: string }; connected: boolean; pages: Record<string, any> };
+export type Drawn = { route: { page: string }; connected: boolean; zone?: string; pages: Record<string, any> };
 
 export async function drawn(page: Page): Promise<Drawn> {
   return page.evaluate(() => window.__janus!.state() as unknown as Drawn);

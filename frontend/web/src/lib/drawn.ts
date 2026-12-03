@@ -3,7 +3,7 @@
 
 import { useEffect, useRef } from "preact/hooks";
 import { lang } from "./i18n.ts";
-import { connected } from "./live.ts";
+import { connected, zone } from "./live.ts";
 import { route } from "./router.ts";
 
 const pages = new Map<string, () => unknown>();
@@ -26,6 +26,7 @@ window.__janus = {
     route: route.value,
     lang,
     connected: connected.value,
+    zone: zone.value,
     pages: Object.fromEntries([...pages].map(([k, f]) => [k, f()])),
   }),
 };

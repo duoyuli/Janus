@@ -81,6 +81,9 @@ test("the tasks tab lists the newest goals as the service names them", async ({ 
   };
   await expect.poll(async () => JSON.stringify((await drawn(page)).pages.tasks.map((r: any) => [r.title, r.label, r.workspace])) === JSON.stringify(await served())).toBe(true);
   expect(runs.some((r: any) => r.workspaceName), "the goals name their workspace").toBe(true);
+  // Dates past a day are written in Janus's time zone, as the Mac app writes them.
+  const using = (await service(request, "/api/time-zone")).using;
+  await expect.poll(async () => (await drawn(page)).zone).toBe(using);
   const delivered = (await drawn(page)).pages.tasks.find((r: any) => r.id === data.delivered);
   expect(delivered.label, "a delivered goal waiting for acceptance says something waits in it").toMatch(/件待处理$/);
   await fits(page);
