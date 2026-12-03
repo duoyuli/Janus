@@ -1389,6 +1389,7 @@ impl Fold {
             title: String::new(),
             read_only,
             resume_note,
+            token_note: None,
             consolidated: self.consolidated.as_ref().map(|d| Consolidated::of(d, words)),
             page: page::Page::default(),
             feed,
@@ -1562,6 +1563,9 @@ pub struct RunView {
     /// Above the run card while it stopped short and can go on: what happened and what to do.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub resume_note: Option<String>,
+    /// Under the run card: the token budget it was given, as a reference (`Words::token_note`).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub token_note: Option<String>,
     /// A consolidation of the team memory that finished: how many notes it changed and removed,
     /// and its note in a sentence (`text`); `null` before it finishes and for other runs.
     pub consolidated: Option<Consolidated>,

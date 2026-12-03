@@ -498,6 +498,7 @@ enum Snapshots {
                     // What the run's menu and the group's header offer, as the server allows at the shown position.
                     "allowed": .object(r.shown.allowed.answers.mapValues { .bool($0["ok"].bool ?? false) }),
                     "resumeNote": JSON(r.shown.resumeNote),
+                    "tokenNote": JSON(r.shown.tokenNote),
                     // How much of the run's whole log the app read: none until a page needs it.
                     "log": r.log.map { JSON($0.count) } ?? .null,
                     // The audit page's system rules, kept or not.

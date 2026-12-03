@@ -569,6 +569,10 @@ async fn token_reference_keeps_usage_visible_and_downstream_work_running() {
     let live = h.app.run(&run).unwrap();
     assert!(h.app.usage(&live).run.tokens.total.unwrap() >= 1_200);
     assert_eq!(serde_json::to_value(h.app.db.run(&run).unwrap().unwrap()).unwrap()["config"]["tokenLimit"], 1_000);
+    // The page says the reference in the reader's words; a run without one says nothing.
+    let note = |lang| h.app.run_view(&run, None, lang, crate::run_view::Layout::default()).unwrap().unwrap().token_note;
+    assert_eq!(note(crate::lang::Lang::Zh).as_deref(), Some("Token 用量参考值：1,000"));
+    assert_eq!(note(crate::lang::Lang::En).as_deref(), Some("Token usage reference: 1,000"));
     finish_lead(&h);
     wait_delivered(&h.app, &run).await;
     let _ = std::fs::remove_dir_all(&h.dir);

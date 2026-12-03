@@ -387,6 +387,7 @@ struct RunState {
     var consolidated: JSON = .null
     /// Above the run card while it stopped short and can go on.
     var resumeNote: String?
+    var tokenNote: String?
     /// The run page's own lines and lists around the board, as the server writes them.
     var page = ServedPage()
     /// The checks events carry (a result, a verification), by seq, as the server writes them
@@ -436,6 +437,7 @@ struct RunState {
         consolidated = j["consolidated"]
         title = j["title"].str
         resumeNote = j["resumeNote"].string
+        tokenNote = j["tokenNote"].string
         page = ServedPage(j["page"])
         checks = Dictionary(j["checks"].object.compactMap { k, v in Int(k).map { ($0, CheckView.list(v, in: lines)) } }, uniquingKeysWith: { a, _ in a })
         feed = Feed(j["feed"])

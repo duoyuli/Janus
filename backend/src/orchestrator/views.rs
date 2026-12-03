@@ -186,6 +186,7 @@ impl App {
             let mut view = f.view(live, replaying, &words, layout.clone());
             view.docs = f.docs(&work, &self.cfg.host_home);
             view.title = words.title.clone();
+            view.token_note = words.token_note(&row.config);
             view.page = f.page(&view, &words, layout.session.as_deref());
             view
         };

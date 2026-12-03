@@ -146,7 +146,6 @@
 "以当前结果完成" = "Finish with Current Result";
 "价格更新于 %@。" = " Prices updated %@.";
 "任务" = "Runs";
-"Token 用量参考值：%@" = "Token usage reference: %@";
 "总计含负责人；负责人和协作者分开列" = "Totals include the lead; lead and collaborators are listed separately";
 "任务被取消" = "Run cancelled";
 "任务记录" = "Run History";

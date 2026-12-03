@@ -151,6 +151,14 @@ impl Words {
         .to_string()
     }
 
+    /// Under the run card: the token budget the run was given (its snapshot's `tokenLimit`), as a
+    /// reference for its usage; nothing without one.
+    pub fn token_note(&self, config: &Value) -> Option<String> {
+        let limit = config["tokenLimit"].as_i64().filter(|&n| n > 0)?;
+        let n = crate::text::num(limit);
+        Some(tr!(self.lang, "Token 用量参考值：{n}", "Token usage reference: {n}"))
+    }
+
     /// Above the run card of a run that stopped short: a restart interrupted it (`interrupted`),
     /// or it failed; either way it goes on from where it stopped.
     pub fn resume_note(&self, interrupted: bool) -> String {

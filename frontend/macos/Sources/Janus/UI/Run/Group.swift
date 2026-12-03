@@ -236,9 +236,8 @@ struct GroupHeader: View {
                     .help(st.allowed.why("resumeRun"))
             }
         }
-        if let reference = run.runJSON["config"]["tokenLimit"].double, reference > 0 {
-            Text(verbatim: L.text("Token 用量参考值：\(usageNum(Int(reference)))"))
-                .font(.caption).foregroundStyle(.secondary)
+        if let note = st.tokenNote {
+            Text(verbatim: note).font(.caption).foregroundStyle(.secondary)
         }
     }
 }
