@@ -7,7 +7,8 @@
     python3 <skill_dir>/scripts/check_library.py [--doc-root docs] [--changed]
 
 --changed 只报告与工作区改动（相对 HEAD 的 diff 和未跟踪文件）相关的问题，
-适合日常写任务；不带它即为全库审计。
+适合日常写任务，要在提交之前运行；不带它即为全库审计，另外列出超过体量约定的
+根索引和现状文档（提示，不影响退出码）。
 """
 
 import argparse
@@ -24,6 +25,10 @@ ID_TAG = re.compile(r'<a id="([^"]*)"></a>')
 # 索引条目：「- [标题](路径)」，允许搭建期状态前缀。
 ENTRY = re.compile(r"^- (?:\[(?:planned|in_progress|verified|blocked)\] )?\[[^\]]+\]\(([^)#\s]+)\)")
 BOOTSTRAP = ".project_doc_bootstrap.md"
+# 体量约定见 references/library_protocol.md 的「文档内容与粒度」。
+ROOT_INDEX_CHARS = 5000
+DOC_CHARS = 30000
+SNAPSHOT_DIRS = {"decisions", "research", "review"}
 
 
 def git(root, *args):
@@ -146,6 +151,21 @@ def main():
     if (root / doc_root / BOOTSTRAP).is_file():
         report(f"{doc_root}/{BOOTSTRAP}", "初始化备忘录仍存在；搭建完成后应删除")
 
+    # 体量提示：只在全库审计时给出，不算问题。ADR、调研和审查报告是时点快照，不受限。
+    hints = []
+    if not args.changed:
+        for path in sorted(members):
+            p = root / path
+            if not p.is_file():
+                continue
+            rel = PurePosixPath(path).relative_to(doc_root)
+            if rel.parts[0] in SNAPSHOT_DIRS:
+                continue
+            chars = len(p.read_text(encoding="utf-8"))
+            limit = ROOT_INDEX_CHARS if path == root_index else None if rel.name == "index.md" else DOC_CHARS
+            if limit and chars > limit:
+                hints.append(f"{path}: {chars} 字符，超过约 {limit}，考虑精简或按主题拆分")
+
     if args.changed:
         changed = set(git(root, "diff", "--name-only", "HEAD").split())
         changed |= set(git(root, "ls-files", "--others", "--exclude-standard").split())
@@ -154,6 +174,8 @@ def main():
 
     for path, msg in issues:
         print(f"{path}: {msg}")
+    for hint in hints:
+        print(f"[提示] {hint}", file=sys.stderr)
     scope = "改动相关" if args.changed else "全库"
     print(f"[{scope}] 成员 {len(members)} 篇，锚点目标 {len(anchor_targets)} 个，问题 {len(issues)} 个",
           file=sys.stderr)

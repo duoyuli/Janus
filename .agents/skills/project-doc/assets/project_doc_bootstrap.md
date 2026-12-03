@@ -34,7 +34,7 @@
 | --- | --- | --- | --- |
 | <code>{{legacy_path}}</code> | <code>{{adopt|update|merge|split|exclude}}</code> | {{target_or_reason}} | <code>{{planned|in_progress|verified|blocked}}</code> |
 
-## Skill gate
+## Skill Gate
 
 | 智能体入口点 | 操作 | 状态 |
 | --- | --- | --- |
