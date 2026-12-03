@@ -1,6 +1,7 @@
 //! Setup: agents (connections), roles, workspaces, the ACP adapters, and what the setup screens
 //! read about this machine.
 
+use super::Wording;
 use super::{ApiError, ApiResult, ok, reply};
 use crate::agents;
 use crate::orchestrator::App;
@@ -73,18 +74,11 @@ pub(super) async fn seed_choice(
     reply(app.seed_choice(&id, field, body["adopt"].as_bool().unwrap_or(false))?)
 }
 
-#[derive(Deserialize)]
-pub(super) struct SetupQuery {
-    /// `zh` or `en`, for the reasons and problems written here; the app's language without.
-    lang: Option<String>,
-}
-
 /// Everything the setup screens need in one request: each role with why it cannot run, each
 /// workspace with what keeps its team from running, and the team a new workspace starts with.
 // @project-doc docs/interfaces/20261031-http_api.md#setup
-pub(super) async fn setup(State(app): State<Arc<App>>, Query(q): Query<SetupQuery>) -> ApiResult {
+pub(super) async fn setup(State(app): State<Arc<App>>, Wording(lang): Wording) -> ApiResult {
     use crate::agents::readiness;
-    let lang = super::views::lang_of(&app, q.lang.as_deref())?;
     let connections = app.connections()?;
     let mut roles = app.roles()?;
     for r in roles.iter_mut() {
@@ -140,8 +134,7 @@ pub(super) async fn save_language(State(app): State<Arc<App>>, Json(body): Json<
 
 /// The time zone Janus keeps time in, and the zones to choose from.
 // @project-doc docs/domains/20261202-time_zone.md#rules
-pub(super) async fn time_zone(State(app): State<Arc<App>>, Query(q): Query<SetupQuery>) -> ApiResult {
-    let lang = super::views::lang_of(&app, q.lang.as_deref())?;
+pub(super) async fn time_zone(State(app): State<Arc<App>>, Wording(lang): Wording) -> ApiResult {
     reply(app.time_zone_view(lang)?)
 }
 
@@ -274,8 +267,7 @@ fn adapters_in(app: &App, lang: crate::lang::Lang) -> Value {
     a
 }
 
-pub(super) async fn adapters(State(app): State<Arc<App>>, Query(q): Query<SetupQuery>) -> ApiResult {
-    let lang = super::views::lang_of(&app, q.lang.as_deref())?;
+pub(super) async fn adapters(State(app): State<Arc<App>>, Wording(lang): Wording) -> ApiResult {
     reply(adapters_in(&app, lang))
 }
 
@@ -285,10 +277,9 @@ pub(super) async fn adapters(State(app): State<Arc<App>>, Query(q): Query<SetupQ
 pub(super) async fn adapter_action(
     State(app): State<Arc<App>>,
     UrlPath((id, action)): UrlPath<(String, String)>,
-    Query(q): Query<SetupQuery>,
+    Wording(lang): Wording,
     body: Option<Json<Value>>,
 ) -> ApiResult {
-    let lang = super::views::lang_of(&app, q.lang.as_deref())?;
     let action = AdapterAction::parse(&action).ok_or_else(|| ApiError::not_found(format!("没有这个操作：{action}")))?;
     let body = body.map(|b| b.0).unwrap_or_default();
     let version = body["version"].as_str().filter(|v| !v.is_empty()).map(str::to_owned);
@@ -317,15 +308,16 @@ pub(super) struct PathQuery {
 #[derive(Deserialize)]
 pub(super) struct InspectQuery {
     path: String,
-    /// `zh` or `en`, for the line written here; the app's language without.
-    lang: Option<String>,
 }
 
 /// What the workspace editor shows about a folder: whether it exists, its Git branch and
 /// uncommitted changes, and that in a line (`text`) written in `?lang=`.
-pub(super) async fn inspect(State(app): State<Arc<App>>, Query(q): Query<InspectQuery>) -> ApiResult {
+pub(super) async fn inspect(
+    State(app): State<Arc<App>>,
+    Query(q): Query<InspectQuery>,
+    Wording(l): Wording,
+) -> ApiResult {
     use crate::lang::tr;
-    let l = super::views::lang_of(&app, q.lang.as_deref())?;
     let path = expand_home(q.path.trim(), &app.cfg.host_home);
     if !path.is_dir() {
         return reply(
@@ -364,8 +356,7 @@ pub(super) async fn inspect(State(app): State<Arc<App>>, Query(q): Query<Inspect
 }
 
 /// How each role's subtasks went in recent runs, with the line its editor shows (`line`).
-pub(super) async fn role_stats(State(app): State<Arc<App>>, Query(q): Query<SetupQuery>) -> ApiResult {
-    let lang = super::views::lang_of(&app, q.lang.as_deref())?;
+pub(super) async fn role_stats(State(app): State<Arc<App>>, Wording(lang): Wording) -> ApiResult {
     let mut stats = app.role_stats()?;
     let runs = stats["runs"].as_i64().unwrap_or(0);
     for x in stats["roles"].as_object_mut().into_iter().flatten().map(|(_, x)| x) {
@@ -378,10 +369,9 @@ pub(super) async fn role_stats(State(app): State<Arc<App>>, Query(q): Query<Setu
 /// Agent's controls with the draft's values (`setup_view::role_draft`).
 pub(super) async fn role_draft(
     State(app): State<Arc<App>>,
-    Query(q): Query<SetupQuery>,
+    Wording(lang): Wording,
     Json(draft): Json<Value>,
 ) -> ApiResult {
-    let lang = super::views::lang_of(&app, q.lang.as_deref())?;
     reply(crate::setup_view::role_draft(&draft, &app.connections()?, lang))
 }
 

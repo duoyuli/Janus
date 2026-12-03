@@ -1,9 +1,9 @@
 //! What a run's log comes to and what waits on the person, as `run_view` works them out: the app
 //! and any other client draw these and compute none of it.
 
+use super::Wording;
 use super::{ApiError, ApiResult, ok, reply};
 use crate::db::InboxMark;
-use crate::lang::Lang;
 use crate::orchestrator::App;
 use crate::run_view::Layout;
 use axum::Json;
@@ -16,8 +16,6 @@ use std::sync::Arc;
 pub(super) struct ViewQuery {
     /// Up to and including this seq (a replayed position); the whole log without.
     until: Option<i64>,
-    /// `zh` or `en`; the app's language without.
-    lang: Option<String>,
     /// `1`: the conversations at the detail level, every tool call shown.
     #[serde(default)]
     detail: u8,
@@ -38,22 +36,14 @@ fn ids(list: &str) -> Vec<i64> {
     list.split(',').filter_map(|id| id.trim().parse().ok()).collect()
 }
 
-/// The language a request asks for, or the app's.
-pub(super) fn lang_of(app: &App, lang: Option<&str>) -> Result<Lang, ApiError> {
-    match lang {
-        None => Ok(app.language()),
-        Some(l) => Lang::parse(l).ok_or_else(|| ApiError::bad_request(format!("未知的语言：{l}"))),
-    }
-}
-
 /// Run `id`'s tasks, agents, requests, messages, deliveries, board and review at one position.
 // @project-doc docs/interfaces/20261031-http_api.md#run_view
 pub(super) async fn run(
     State(app): State<Arc<App>>,
     UrlPath(id): UrlPath<String>,
     Query(q): Query<ViewQuery>,
+    Wording(lang): Wording,
 ) -> ApiResult {
-    let lang = lang_of(&app, q.lang.as_deref())?;
     let layout =
         Layout { detail: q.detail == 1, session: q.session.clone(), events: q.events == 1, open: ids(&q.open) };
     let view = super::blocking(move || Ok(app.run_view(&id, q.until, lang, layout)?.map(|v| json!(v)))).await?;
@@ -70,8 +60,8 @@ pub(super) async fn drawn(
     State(app): State<Arc<App>>,
     UrlPath(id): UrlPath<String>,
     Query(q): Query<ViewQuery>,
+    Wording(lang): Wording,
 ) -> ApiResult {
-    let lang = lang_of(&app, q.lang.as_deref())?;
     let Some(session) = q.session.clone() else { return Err(ApiError::bad_request("缺少 session")) };
     let layout = Layout { detail: q.detail == 1, session: Some(session), events: true, open: ids(&q.open) };
     let had = ids(&q.had);
@@ -88,7 +78,6 @@ pub(super) struct SuggestQuery {
     key: String,
     #[serde(default)]
     draft: String,
-    lang: Option<String>,
 }
 
 /// What the composer of conversation `key` offers for `draft`: the agent's slash commands after
@@ -99,8 +88,8 @@ pub(super) async fn suggest(
     State(app): State<Arc<App>>,
     UrlPath(id): UrlPath<String>,
     Query(q): Query<SuggestQuery>,
+    Wording(lang): Wording,
 ) -> ApiResult {
-    let lang = lang_of(&app, q.lang.as_deref())?;
     // Listing a workspace's files is blocking work: on the threads kept for it, not the server's.
     let s = super::blocking(move || {
         let row = super::runs::stored_run(&app, &id)?;
@@ -117,15 +106,9 @@ pub(super) async fn suggest(
     reply(json!(s))
 }
 
-#[derive(Deserialize)]
-pub(super) struct InboxQuery {
-    lang: Option<String>,
-}
-
 /// Everything that waits on the person, across runs.
 // @project-doc docs/interfaces/20261031-http_api.md#inbox
-pub(super) async fn inbox(State(app): State<Arc<App>>, Query(q): Query<InboxQuery>) -> ApiResult {
-    let lang = lang_of(&app, q.lang.as_deref())?;
+pub(super) async fn inbox(State(app): State<Arc<App>>, Wording(lang): Wording) -> ApiResult {
     reply(super::blocking(move || Ok(json!(app.inbox(lang, crate::util::now_ms())?))).await?)
 }
 

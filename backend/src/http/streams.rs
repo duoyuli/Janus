@@ -1,6 +1,7 @@
 //! What stays open or comes from the agents: a run's event stream, the app's global stream, and
 //! the MCP endpoints of a run's sessions (the shared board and the library router).
 
+use super::Wording;
 use super::runs::After;
 use super::{ApiError, ApiResult, reply};
 use crate::db;
@@ -36,8 +37,8 @@ pub(super) async fn run(
     State(app): State<Arc<App>>,
     UrlPath(id): UrlPath<String>,
     Query(q): Query<After>,
+    Wording(lang): Wording,
 ) -> ApiResult {
-    let lang = super::views::lang_of(&app, q.lang.as_deref())?;
     let events = run_events(&app, id, q.after.unwrap_or(0), lang)?;
     Ok(Sse::new(events).keep_alive(KeepAlive::default()).into_response())
 }

@@ -125,6 +125,22 @@ fn conversation_keys_are_made_in_one_place() {
     assert!(found.is_empty(), "use sessions::task_key / agent_key, or the typed task or agent:\n{}", found.join("\n"));
 }
 
+/// A route's `?lang=` is read by the `Wording` extractor alone, so that every route takes and
+/// refuses the same languages: no query of the HTTP handlers has a `lang` of its own.
+#[test]
+fn routes_read_the_language_through_wording() {
+    let mut found = Vec::new();
+    for path in sources("backend/src/http", &["rs"]) {
+        let text = fs::read_to_string(&path).unwrap();
+        for (i, line) in production(&path, &text).lines().enumerate() {
+            if line.trim_start().starts_with("lang: Option<String>") || line.contains("Lang::parse(") {
+                found.push(format!("{}:{}: {}", rel(&path), i + 1, line.trim()));
+            }
+        }
+    }
+    assert!(found.is_empty(), "take `Wording(lang): Wording` instead:\n{}", found.join("\n"));
+}
+
 /// A write to the database whose failure is thrown away leaves what Janus holds in memory and
 /// what it finds after a restart apart, without a word (a run's status, an attempt's end). Its
 /// error goes up with `?`, or into Janus's log with `config::logged`.

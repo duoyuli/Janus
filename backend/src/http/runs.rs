@@ -1,6 +1,7 @@
 //! Runs and chats: listing, creating, acting on and deleting them, their usage and files, and the
 //! usage bill and model prices across runs.
 
+use super::Wording;
 use super::{ApiError, ApiResult, ok, reply};
 use crate::orchestrator::{ActionReply, ActionRequest, App, NewChat, NewRun};
 use crate::status::{RunKind, RunStatus};
@@ -24,15 +25,13 @@ pub(super) struct RunsQuery {
     /// `next` of the previous page.
     cursor: Option<String>,
     limit: Option<usize>,
-    /// `zh` or `en`, for what the service writes about each run; the app's language without.
-    lang: Option<String>,
 }
 
 /// Runs of one kind, newest first, a page at a time: goals (the default), chats (`?kind=chat`) or
 /// Loop sessions (`?kind=loop`), of one workspace with `?workspace=`, dispatched by one Loop with `?loop=`. A page has `limit` runs (50 by default, at most 500) and
 /// `next`, the cursor of the page after it (`null` on the last page).
 // @project-doc docs/interfaces/20261031-http_api.md#run_list
-pub(super) async fn list(State(app): State<Arc<App>>, Query(q): Query<RunsQuery>) -> ApiResult {
+pub(super) async fn list(State(app): State<Arc<App>>, Query(q): Query<RunsQuery>, Wording(lang): Wording) -> ApiResult {
     let kind = match q.kind.as_deref() {
         None => RunKind::Goal,
         Some(k) => RunKind::parse(k).ok_or_else(|| ApiError::bad_request(format!("未知的类型：{k}")))?,
@@ -55,7 +54,6 @@ pub(super) async fn list(State(app): State<Arc<App>>, Query(q): Query<RunsQuery>
         before,
         limit: q.limit.unwrap_or(50).clamp(1, 500),
     };
-    let lang = super::views::lang_of(&app, q.lang.as_deref())?;
     let (runs, more) = app.db.runs_page(&page)?;
     let next = runs.last().filter(|_| more).map(|r| format!("{}:{}", r.created_at, r.id.as_str()));
     reply(json!({ "runs": app.listed(runs, lang), "next": next }))
@@ -105,8 +103,6 @@ pub(super) async fn remove(State(app): State<Arc<App>>, UrlPath(id): UrlPath<Str
 #[derive(Deserialize)]
 pub(super) struct After {
     pub(super) after: Option<i64>,
-    /// The language a run's stream words its running calls in.
-    pub(super) lang: Option<String>,
 }
 
 /// The stored record of run `id`, or 404.
@@ -139,8 +135,6 @@ pub(super) async fn get(
 #[derive(Deserialize)]
 pub(super) struct Until {
     until: Option<i64>,
-    /// `zh` or `en`, for the ledger's words; the app's language without.
-    lang: Option<String>,
 }
 
 /// The run's read-only usage ledger over its event log up to and including seq `until` (all of it
@@ -151,8 +145,8 @@ pub(super) async fn usage(
     State(app): State<Arc<App>>,
     UrlPath(id): UrlPath<String>,
     Query(q): Query<Until>,
+    Wording(lang): Wording,
 ) -> ApiResult {
-    let lang = super::views::lang_of(&app, q.lang.as_deref())?;
     let j = super::blocking(move || {
         let Some(ledger) = app.usage_ledger(&id, q.until)? else { return Err(ApiError::not_found("任务不存在")) };
         let mut j = serde_json::to_value(&ledger).map_err(anyhow::Error::from)?;
@@ -167,15 +161,17 @@ pub(super) async fn usage(
 pub(super) struct ReceiptQuery {
     /// `week`, `days30`, `thisMonth` or `lastMonth`, in Janus's time zone.
     period: String,
-    lang: Option<String>,
 }
 
 /// The usage bill of a period as the settings page shows it: its lines worded in `lang`
 /// (`setup_view::bill`), and the bill itself (`bill`).
 // @project-doc docs/architecture/20261031-frontend.md#usage_bill
-pub(super) async fn usage_receipt(State(app): State<Arc<App>>, Query(q): Query<ReceiptQuery>) -> ApiResult {
+pub(super) async fn usage_receipt(
+    State(app): State<Arc<App>>,
+    Query(q): Query<ReceiptQuery>,
+    Wording(lang): Wording,
+) -> ApiResult {
     use crate::setup_view::bill as receipt;
-    let lang = super::views::lang_of(&app, q.lang.as_deref())?;
     let zone = app.time_zone();
     let now = crate::util::now_ms();
     let (from, to) = receipt::range(&q.period, now, &zone)
@@ -193,12 +189,6 @@ pub(super) async fn sync_prices(State(app): State<Arc<App>>) -> ApiResult {
     reply(json!({ "source": prices::SOURCE, "fetchedAt": table.fetched_at, "count": table.models.len() }))
 }
 
-#[derive(Deserialize)]
-pub(super) struct ProposalQuery {
-    /// `zh` or `en`, for the groups' titles; the app's language without.
-    lang: Option<String>,
-}
-
 /// The digital employees a chat proposed and the person has not acted on yet (`null`: none),
 /// numbered and marked with a saved one of the same name, and listed in groups the way the
 /// settings list digital employees (`groups`, each with its employees' numbers).
@@ -206,10 +196,9 @@ pub(super) struct ProposalQuery {
 pub(super) async fn proposal(
     State(app): State<Arc<App>>,
     UrlPath(id): UrlPath<String>,
-    Query(q): Query<ProposalQuery>,
+    Wording(lang): Wording,
 ) -> ApiResult {
     stored_run(&app, &id)?;
-    let lang = super::views::lang_of(&app, q.lang.as_deref())?;
     let Some(open) = app.open_proposal(&id)? else { return reply(Value::Null) };
     let mut out = json!(open);
     out["groups"] = json!(open.groups(lang));

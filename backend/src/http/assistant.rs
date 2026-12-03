@@ -2,6 +2,7 @@
 //! private material, so no paired browser or phone reaches any of these routes.
 // @project-doc docs/interfaces/20261031-http_api.md#assistant
 
+use super::Wording;
 use super::{ApiError, ApiResult, app_only, reply};
 use crate::orchestrator::App;
 use axum::extract::{Path as UrlPath, Query, State};
@@ -36,13 +37,11 @@ pub(super) fn routes() -> Router<Arc<App>> {
 
 #[derive(Deserialize)]
 pub(super) struct ViewQuery {
-    lang: Option<String>,
     /// The brief the page shows; the latest when none.
     brief: Option<String>,
 }
 
-async fn view(State(app): State<Arc<App>>, Query(q): Query<ViewQuery>) -> ApiResult {
-    let lang = super::views::lang_of(&app, q.lang.as_deref())?;
+async fn view(State(app): State<Arc<App>>, Query(q): Query<ViewQuery>, Wording(lang): Wording) -> ApiResult {
     reply(app.assistant_view(lang, q.brief.as_deref())?)
 }
 

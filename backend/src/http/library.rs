@@ -1,25 +1,19 @@
 //! The resource library: skills, MCP servers and the Git sources they come from.
 // @project-doc docs/interfaces/20261031-http_api.md#library
 
+use super::Wording;
 use super::{ApiError, ApiResult, ok, reply};
 use crate::library::Item;
 use crate::orchestrator::App;
 use axum::Json;
-use axum::extract::{Path as UrlPath, Query, State};
+use axum::extract::{Path as UrlPath, State};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use std::sync::Arc;
 
-#[derive(Deserialize)]
-pub(super) struct LangQuery {
-    /// `zh` or `en`, for what the library says about its items; the app's language without.
-    lang: Option<String>,
-}
-
 /// The library, with what the screens say about each item and source in `lang`
 /// (`setup_view::library`).
-pub(super) async fn library(State(app): State<Arc<App>>, Query(q): Query<LangQuery>) -> ApiResult {
-    let lang = super::views::lang_of(&app, q.lang.as_deref())?;
+pub(super) async fn library(State(app): State<Arc<App>>, Wording(lang): Wording) -> ApiResult {
     let mut lib = app.library_view()?;
     crate::setup_view::library::dress_library(&mut lib, lang);
     reply(lib)
@@ -34,9 +28,8 @@ pub(super) async fn save_router(State(app): State<Arc<App>>, Json(body): Json<Va
 pub(super) async fn item(
     State(app): State<Arc<App>>,
     UrlPath(id): UrlPath<String>,
-    Query(q): Query<LangQuery>,
+    Wording(lang): Wording,
 ) -> ApiResult {
-    let lang = super::views::lang_of(&app, q.lang.as_deref())?;
     let mut item = app.item_view(&id)?;
     crate::setup_view::library::dress_item(&mut item, lang);
     reply(item)
@@ -55,10 +48,9 @@ pub(super) async fn mcp_values(State(app): State<Arc<App>>, UrlPath(id): UrlPath
 pub(super) async fn mcp_draft(
     State(app): State<Arc<App>>,
     UrlPath(id): UrlPath<String>,
-    Query(q): Query<LangQuery>,
+    Wording(lang): Wording,
 ) -> ApiResult {
     use crate::setup_view::mcp_draft;
-    let lang = super::views::lang_of(&app, q.lang.as_deref())?;
     let values = app.mcp_values_view(&id)?;
     let draft = mcp_draft::Draft::of_item(&app.item_view(&id)?, &values["values"]);
     reply(mcp_draft::edit(draft, None, None, lang))
@@ -66,21 +58,15 @@ pub(super) async fn mcp_draft(
 
 /// One edit in the MCP editor: `{draft, line?, text?}`, the draft with a typed command line or
 /// JSON, comes back as the editor draws it (`setup_view::mcp_draft::edit`).
-pub(super) async fn edit_mcp_draft(
-    State(app): State<Arc<App>>,
-    Query(q): Query<LangQuery>,
-    Json(body): Json<Value>,
-) -> ApiResult {
+pub(super) async fn edit_mcp_draft(Wording(lang): Wording, Json(body): Json<Value>) -> ApiResult {
     use crate::setup_view::mcp_draft;
-    let lang = super::views::lang_of(&app, q.lang.as_deref())?;
     let draft: mcp_draft::Draft = serde_json::from_value(body["draft"].clone()).unwrap_or_default();
     reply(mcp_draft::edit(draft, body["line"].as_str(), body["text"].as_str(), lang))
 }
 
 /// The community's picks on the shelf of each library tab, with what the library has already.
 // @project-doc docs/domains/20261116-resource_library.md#catalog
-pub(super) async fn picks(State(app): State<Arc<App>>, Query(q): Query<LangQuery>) -> ApiResult {
-    let lang = super::views::lang_of(&app, q.lang.as_deref())?;
+pub(super) async fn picks(State(app): State<Arc<App>>, Wording(lang): Wording) -> ApiResult {
     reply(crate::setup_view::picks::shelf(&app.library_view()?, lang))
 }
 
@@ -92,12 +78,11 @@ pub(super) async fn picks(State(app): State<Arc<App>>, Query(q): Query<LangQuery
 // @project-doc docs/domains/20261116-resource_library.md#catalog
 pub(super) async fn add_pick(
     State(app): State<Arc<App>>,
-    Query(q): Query<LangQuery>,
+    Wording(lang): Wording,
     Json(body): Json<Value>,
 ) -> ApiResult {
     use crate::lang::tr;
     use crate::setup_view::{mcp_draft, picks};
-    let lang = super::views::lang_of(&app, q.lang.as_deref())?;
     let id = body["id"].as_str().unwrap_or("");
     let names = |items: &[Item]| items.iter().map(|i| i.name.clone()).collect::<Vec<_>>().join(lang.pick("、", ", "));
     match body["kind"].as_str() {

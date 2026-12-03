@@ -117,6 +117,29 @@ fn from_local_app(headers: &HeaderMap) -> bool {
         && !headers.contains_key("sec-fetch-site")
 }
 
+/// The language a request asks the service to write in: `?lang=zh|en`, the app's language
+/// (`PUT /api/language`) without it. An unknown one is refused with 400, at every route alike.
+pub(crate) struct Wording(pub crate::lang::Lang);
+
+impl axum::extract::FromRequestParts<Arc<App>> for Wording {
+    type Rejection = ApiError;
+
+    async fn from_request_parts(parts: &mut axum::http::request::Parts, app: &Arc<App>) -> Result<Self, ApiError> {
+        #[derive(serde::Deserialize)]
+        struct Asked {
+            lang: Option<String>,
+        }
+        let asked = axum::extract::Query::<Asked>::try_from_uri(&parts.uri)
+            .map_err(|e| ApiError::bad_request(format!("{e}")))?;
+        match asked.0.lang {
+            None => Ok(Wording(app.language())),
+            Some(l) => crate::lang::Lang::parse(&l)
+                .map(Wording)
+                .ok_or_else(|| ApiError::bad_request(format!("未知的语言：{l}"))),
+        }
+    }
+}
+
 /// Which listener a request came in on: this Mac's own address, or the local network's while the
 /// person lets phones reach Janus (`lan`).
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -307,5 +330,34 @@ mod tests {
         assert_eq!(answer(Refused::Conflict("还在进行".into())), (StatusCode::CONFLICT, "还在进行".into()));
         let invalid = Refused::Invalid(anyhow::anyhow!("没有这个子任务").context("重试失败"));
         assert_eq!(answer(invalid), (StatusCode::BAD_REQUEST, "重试失败: 没有这个子任务".into()));
+    }
+
+    /// `?lang=` is read the same way at every route: zh and en are written in, anything else is
+    /// refused with 400, whether the route reads or takes a body.
+    #[tokio::test]
+    async fn every_route_reads_the_language_one_way() {
+        let app = crate::orchestrator::test_app(&crate::scratch::dir("http-lang"));
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let base = format!("http://{}", listener.local_addr().unwrap());
+        let service =
+            super::router(app, super::Via::Local).into_make_service_with_connect_info::<std::net::SocketAddr>();
+        tokio::spawn(async move {
+            let _ = axum::serve(listener, service).await;
+        });
+        let http = reqwest::Client::new();
+        let get = |q: &str| http.get(format!("{base}/api/inbox{q}")).send();
+        assert_eq!(get("").await.unwrap().status(), reqwest::StatusCode::OK);
+        assert_eq!(get("?lang=en").await.unwrap().status(), reqwest::StatusCode::OK);
+        let refused = get("?lang=fr").await.unwrap();
+        assert_eq!(refused.status(), reqwest::StatusCode::BAD_REQUEST);
+        assert_eq!(refused.text().await.unwrap(), "未知的语言：fr");
+        let post = |q: &str| {
+            http.post(format!("{base}/api/library/mcp/draft{q}"))
+                .header("content-type", "application/json")
+                .body("{}")
+                .send()
+        };
+        assert_eq!(post("?lang=en").await.unwrap().status(), reqwest::StatusCode::OK);
+        assert_eq!(post("?lang=fr").await.unwrap().status(), reqwest::StatusCode::BAD_REQUEST);
     }
 }

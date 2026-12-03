@@ -2,27 +2,21 @@
 //! notes through the `janus` MCP tools, never here.
 // @project-doc docs/interfaces/20261031-http_api.md#memories
 
+use super::Wording;
 use super::{ApiError, ApiResult, ok, reply};
 use crate::orchestrator::App;
 use axum::Json;
-use axum::extract::{Path as UrlPath, Query, State};
+use axum::extract::{Path as UrlPath, State};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use std::sync::Arc;
-
-#[derive(Deserialize)]
-pub(super) struct MemoriesQuery {
-    /// `zh` or `en`, for what the service writes about the notes; the app's language without.
-    lang: Option<String>,
-}
 
 /// A workspace's notes, with the consolidation running now, the last one and the runs since.
 pub(super) async fn list(
     State(app): State<Arc<App>>,
     UrlPath(workspace): UrlPath<String>,
-    Query(q): Query<MemoriesQuery>,
+    Wording(lang): Wording,
 ) -> ApiResult {
-    let lang = super::views::lang_of(&app, q.lang.as_deref())?;
     reply(app.memories(&workspace, lang)?)
 }
 
@@ -48,9 +42,8 @@ pub(super) async fn update(
 pub(super) async fn history(
     State(app): State<Arc<App>>,
     UrlPath(id): UrlPath<String>,
-    Query(q): Query<MemoriesQuery>,
+    Wording(lang): Wording,
 ) -> ApiResult {
-    let lang = super::views::lang_of(&app, q.lang.as_deref())?;
     match app.memory_history(&id, lang)? {
         Some(versions) => reply(versions),
         None => Err(ApiError::not_found(format!("笔记 {id} 不存在"))),
@@ -79,9 +72,8 @@ pub(super) async fn restore(
 pub(super) async fn changes(
     State(app): State<Arc<App>>,
     UrlPath(run): UrlPath<String>,
-    Query(q): Query<MemoriesQuery>,
+    Wording(lang): Wording,
 ) -> ApiResult {
-    let lang = super::views::lang_of(&app, q.lang.as_deref())?;
     reply(app.consolidation_changes(&run, lang)?)
 }
 
