@@ -4,6 +4,24 @@ Janus 的版本按日期命名，新版本写在最上面，每节列出这一�
 
 Janus versions are named by date, newest first. Each section lists the changes of that version: what people can see, and bug fixes, performance and stability improvements (internal ones included), in Chinese and then in English. Write the section for a version in `CHANGELOG.md` before releasing it: the `Release` workflow uses that section as the GitHub Release notes and fails when there is no `## <version>` section. A release candidate (RC) gets a section too, titled with its version (`## 2026.11.27-rc.1`); when its changes ship in a stable version, merge those RC sections into the stable one. See [CI and releases](docs/operations/20261101-ci_release.md#release) for the format and the release steps.
 
+## 2026.12.03
+
+- 个人助理的系统通知改为每分钟读一次（文件夹和会话仍是每 15 分钟），赶在 macOS 清掉之前读到；读到的每条通知按版本存下，应用原地改过的通知会再读到新的文字，读到一半停下的下次接着读、不会多出条目。
+- 系统通知的卡片上，每个应用一档：勾上的只收集（进简报和你问它时的搜索），升级后原来勾上的都是只收集。没勾的应用连通知内容都不读；Janus 自己发的通知永远不读，以前收进来的也删掉。
+- 通知的文字只留 30 天，到期每分钟清一次，信息源关着、撤回了同意也照样清；删除信息源时它的通知文字一起清掉。
+- 整理新内容可以选多久一次：5 分钟到每天，默认每天，在「设置 › 助理 › 信息源」里改。简报和整理分开：简报找你要做的事和还没定的事，整理更新「关于我」、提文件夹的整理方案。
+- 助理的 Agent 会话信息源也读你在 Janus 自己的对话和团队里说的话，排在最前面，可以去掉再加回。
+- 应用的提示从窗口右上角出现，像系统通知一样，不再从底部弹上来；「现在看一遍」没有新内容时写「没有新内容」。助理页去掉「设置」按钮，设置统一在「设置 › 助理」。
+- 修复：助理一次唤醒里查得多时，记下的记忆和待办可能没写进去；现在只限制查找的次数，记下的总能写进去。
+
+- The assistant reads system notifications every minute (folders and sessions stay at every 15 minutes), so it gets them before macOS drops them; each notification is kept by version, a notification an app changed in place is read again with its new words, and a reading cut short goes on next time without doubles.
+- On the notifications card each app has a tier: a ticked app is collected only (it goes into the brief and into searches when you ask), and the apps ticked before the update are collected only. The words of apps not ticked are not even read; Janus's own notifications are never read, and those collected before are removed.
+- Notifications' words are kept for 30 days and cleared every minute after that, even with the source off or consent withdrawn; removing a source clears its notifications' words too.
+- Choose how often new items are organized, from every 5 minutes to every day (by default every day), in Settings › Assistant › Sources. The brief and organizing are apart: the brief finds what you have to do and what is unsettled, organizing updates About me and proposes tidying folders.
+- The Agent sessions source also reads what you said in Janus's own chats and teams, listed first; either can be left out and added back.
+- The app's notices come in at the window's top right like the system's, not up from the bottom; a look that finds nothing says "Nothing new". The assistant's page drops its Settings button: its settings are in Settings › Assistant.
+- Fix: when the assistant looked up a lot in one wake, what it meant to keep in memory and todos could be lost; only lookups are limited now, and keeping always works.
+
 ## 2026.12.02.10
 
 - 打开会话后马上往上滑，停在滑到的位置，不再被拉回最底下。
