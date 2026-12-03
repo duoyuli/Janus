@@ -60,8 +60,8 @@ struct AssistantView: View {
         .task { await store.loadAssistant() }
     }
 
-    /// The home page's head: what the assistant watches, when it works, its pages, and the way to
-    /// its settings.
+    /// The home page's head: what the assistant watches, when it writes the brief, and its pages.
+    /// Its settings are in Settings like the rest.
     private func header(_ a: JSON) -> some View {
         PageHeader(title: store.assistantName, subtitle: a["glance"].str) {
             HStack(spacing: 16) {
@@ -69,8 +69,6 @@ struct AssistantView: View {
                 ForEach([AssistantPage.memory, .briefs, .log], id: \.self) { p in
                     Button(p.title) { store.assistantPage = p }.buttonStyle(.link)
                 }
-                Button { store.openSettings(.assistant) } label: { Label(L.text("设置"), systemImage: "gearshape") }
-                    .help(L.text("信息源、模型与隐私：只有你自己定的"))
             }
         }
     }
