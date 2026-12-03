@@ -5,7 +5,7 @@
 <a id="settings"></a>
 ## 编排器配置项
 
-每一项先读环境变量；没有设置时读 `$JANUS_HOME/config.toml` 中对应的键；都没有时用默认值（`backend/src/config.rs`）。
+每一项先读环境变量（空值当作没有设置）；没有设置时读 `$JANUS_HOME/config.toml` 中对应的键；都没有时用默认值（`backend/src/config.rs`）。数量类的项超出范围时取最近的边界值，不报错。
 
 | 环境变量 | `config.toml` 键 | 默认值 | 作用 |
 | --- | --- | --- | --- |
@@ -32,7 +32,7 @@ max_agent_sessions = 12
 max_open_chats = 8
 ```
 
-`JANUS_ADDR` 改成非回环地址会把全部接口暴露出去，见[安全边界](../operations/20261031-security.md#network_exposure)。
+不要把 `JANUS_ADDR` 改成非回环地址：接口仍要设备 cookie，但看板 MCP 端点会暴露到网络上；要手机访问时用「设置 › 手机访问」的开关，见[安全边界](../operations/20261031-security.md#network_exposure)。
 
 安装适配器时调用的 `npm` 从 Janus 进程的 `PATH` 中查找。
 
@@ -62,6 +62,8 @@ max_open_chats = 8
 | `STEER_TIMEOUT` | 15 秒 | 发送打断、插入消息等控制指令 |
 | `ACP_REQUEST_TIMEOUT`（`acp.rs`） | 30 分钟 | 单个 ACP 控制请求；`session/prompt` 不限时，见[时间限制](../domains/20261031-run_lifecycle.md#timeouts) |
 
+构建时的环境变量 `JANUS_VERSION` 是服务报告的发布版本（`main.rs` 的 `VERSION`，`GET /api/meta` 的 `version`），没有设置时用 crate 版本。
+
 <a id="agent_env"></a>
 ## 传给 Agent 的变量
 
@@ -73,14 +75,14 @@ Agent 子进程的环境由 `spec_for` 完整构造，按以下顺序叠加，�
    - `JANUS_AGENT_ID`。
    - 隔离的 `HOME` 是用户目录的镜像，只挡「挡住的路径」，见[安全边界：本机环境](../operations/20261031-security.md#host_env)。
 2. **运行时默认值**（`Runtime::default_env`）：Claude Code 为 `API_TIMEOUT_MS=120000`（见[模型请求的超时](20261031-acp_integration.md#request_timeout)），Codex 没有。
-3. **用户配置的变量**：Agent 设置中的环境变量文本，以及「复制本机配置」带来的凭据变量。可以改写或用空值去掉第 2 步的默认值，沙箱变量不能被这里覆盖。
+3. **用户配置的变量**：Agent 设置中的环境变量文本，以及「复制本机配置」带来的凭据变量。可以改写或用空值去掉第 2 步的默认值；`HOME`、`XDG_*`、`TMPDIR`、`PATH`、各运行时的配置目录变量和 `JANUS_` 开头的变量在这里设置无效（`is_sandbox_var`）。
 4. **运行时变量**：
 
 | 运行时 | 变量 |
 | --- | --- |
-| Codex | `CODEX_HOME`、`CODEX_PATH`；自定义 API 时 `OPENAI_API_KEY`，填写 Base URL 时还有 `CODEX_CONFIG`、`MODEL_PROVIDER` |
+| Codex | `CODEX_HOME`；在 Agent 上选了程序路径时 `CODEX_PATH`；自定义 API 时 `OPENAI_API_KEY`，填写 Base URL 时还有 `CODEX_CONFIG`、`MODEL_PROVIDER` |
 | Pi | `PI_CODING_AGENT_DIR`；`PI_ACP_PI_COMMAND`（Janus 的启动器）、`JANUS_NODE` 和这个会话的 `JANUS_PI_LAUNCH`，见 [Pi 的启动](20261031-acp_integration.md#pi_launch)。「API Key」的厂商 Key（如 `ANTHROPIC_API_KEY`、`OPENAI_API_KEY`）取自第 3 步 |
-| Claude Code | `CLAUDE_CONFIG_DIR`、`CLAUDE_CODE_EXECUTABLE`、`CLAUDE_CODE_DISABLE_BACKGROUND_TASKS=1`、`CLAUDE_CODE_DISABLE_AUTO_MEMORY=1`。订阅登录时设置 `CLAUDE_CODE_OAUTH_TOKEN`。选择「自定义 API」时，服务地址、模型和凭据均取自第 3 步，可使用 `ANTHROPIC_AUTH_TOKEN` 或 `ANTHROPIC_API_KEY` |
+| Claude Code | `CLAUDE_CONFIG_DIR`、`CLAUDE_CODE_DISABLE_BACKGROUND_TASKS=1`、`CLAUDE_CODE_DISABLE_AUTO_MEMORY=1`。在 Agent 上选了程序路径时设置 `CLAUDE_CODE_EXECUTABLE`，订阅登录时设置 `CLAUDE_CODE_OAUTH_TOKEN`。选择「自定义 API」时，服务地址、模型和凭据均取自第 3 步，可使用 `ANTHROPIC_AUTH_TOKEN` 或 `ANTHROPIC_API_KEY` |
 
 <a id="adapter_paths"></a>
 ## 适配器路径

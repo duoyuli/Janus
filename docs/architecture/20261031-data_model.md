@@ -23,10 +23,11 @@ $JANUS_HOME（默认 ~/.janus，权限 0700）
 │   │   ├── agents/<agent-id>.json        # Agent 的凭据字段和环境变量中的私有值，权限 0600
 │   │   ├── assistant/key.json            # 个人助理的模型密钥，权限 0600
 │   │   ├── assistant/weixin.json         # 个人助理连着的微信 ClawBot：连接编号、账号、bot_token，和用户最近一条消息的 context_token 与时间（发简报用），权限 0600
+│   │   ├── devices/<device-id>.json      # 配对的浏览器和手机：名字、时间和令牌的 SHA-256，权限 0600
 │   │   └── library/<item-id>.json        # 资源库 MCP 服务器的环境变量和 HTTP header 值，权限 0600
 │   ├── roles/<role-id>/avatar.png        # 数字员工的头像，256×256 PNG
 │   ├── agents/<agent-id>/
-│   │   ├── config/                       # 交给 Agent 的配置目录（CODEX_HOME、CLAUDE_CONFIG_DIR）
+│   │   ├── config/                       # 交给 Agent 的配置目录（CODEX_HOME、CLAUDE_CONFIG_DIR、PI_CODING_AGENT_DIR）
 │   │   └── home/                         # Agent 进程的 HOME 和 XDG 目录
 │   ├── library/
 │   │   ├── skills/<sha256>/              # Skill 的内容，按内容寻址，存下后不再修改
@@ -35,21 +36,25 @@ $JANUS_HOME（默认 ~/.janus，权限 0700）
 │   ├── runs/<run>/                       # 任务
 │   │   ├── bundle/<member>/              # 成员的资源包：Run 创建时复制的 Skill
 │   │   ├── attachments/                  # 随目标和消息粘贴的图片
-│   │   └── artifacts/<task>/             # 产物：回复和 diff
+│   │   ├── artifacts/<task>/             # 产物：回复和 diff
+│   │   └── changes/                      # 整个任务的 diff（run_diff）
 │   ├── chats/<run>/                      # 对话：bundle/<member>/、attachments/
-│   └── loops/<run>/                      # 值班的会话：bundle/<member>/、attachments/
+│   ├── loops/<run>/                      # 值班的会话：bundle/<member>/、attachments/
+│   ├── dreams/<run>/                     # 团队记忆的整理
+│   └── assistant/images/<消息>/          # 个人助理对话里随消息发的图片
 ├── work/runs/<run>/                      # Git 仓库上任务的 worktree
 ├── work/chats/<run>/                     # 对话的工作目录：每个对话新建一个，删除对话时一起删除
 ├── cache/adapters/<id>/                  # ACP 适配器，见 ACP 适配器管理
 ├── tmp/agents/<agent-id>/                # Agent 的 TMPDIR，启动时清空
-└── logs/runs/<run>/、logs/chats/<run>/、logs/loops/<run>/   # 每个 ACP 子进程的 stderr
+└── logs/runs/<run>/、logs/chats/<run>/、logs/loops/<run>/、logs/dreams/<run>/   # 每个 ACP 子进程的 stderr
     ├── lead-goal.log                     # 目标模式负责人
     ├── lead-chat.log                     # 交付或验收后继续对话时的负责人会话
-    ├── chat.log                          # 对话中数字员工的会话
+    ├── chat.log、loop.log、dream.log     # 对话、值班和整理的会话
+    ├── mcp-<服务器>.log                  # MCP 路由启动的命令服务器
     └── <task>-a<n>.log                   # 任务的第 n 次尝试
 ```
 
-路径都来自 `backend/src/layout.rs` 的 `Layout`，任务、对话和值班的会话按 `runs.kind` 落在 `runs/`、`chats/` 或 `loops/` 下（`Layout::run`）。
+路径都来自 `backend/src/layout.rs` 的 `Layout`，任务、对话、值班的会话和整理按 `runs.kind` 落在 `runs/`、`chats/`、`loops/` 或 `dreams/` 下（`Layout::run`、`RunKind::dir`）。
 
 适配器的目录结构见 [ACP 适配器管理](20261031-adapters.md#layout)。
 
@@ -81,7 +86,7 @@ $JANUS_HOME（默认 ~/.janus，权限 0700）
 - 事件按 `seq` 递增，`seq` 在单个 Run 内唯一，由写入事件的那条插入语句分配（见[事件的形状](../interfaces/20261031-events.md#event_shape)）。应用用 `after` 参数从某个 `seq` 之后续读。
 - `runs` 另有索引 `runs_listed (kind, created_at, id)` 和 `runs_queue (status, created_at, id)`：列表按类型和创建时间翻页，排队名次按状态和创建时间数，不扫整张表（2000 个排队的 Run 时一页列表从约 600 毫秒降到 10 毫秒以内）。
 - `events` 另有索引 `events_type_ts (type, ts)`，按时间段的用量账单用它找出区间里有 `session.usage` 的 Run，不必读全部事件（[用量账单](../interfaces/20261031-http_api.md#usage_bill)）。
-- 一个 Janus home 同一时间只有一个服务（[`janus.pid` 的独占锁](../operations/20261031-deployment.md#single_instance)），所以数据库里不记录 Run 归哪个进程驱动。同一个服务里，恢复、验收历史交付和删除一个不在运行的 Run 依次进行（`App.revival`），见 [Run 生命周期](../domains/20261031-run_lifecycle.md#recovery)。
+- 一个 Janus home 同一时间只有一个服务（[`janus.pid` 的独占锁](../operations/20261031-deployment.md#single_instance)），所以数据库里不记录 Run 归哪个进程驱动。同一个服务里，恢复、验收历史交付和删除一个不在运行的 Run 依次进行（`App.gates.revival`），见 [Run 生命周期](../domains/20261031-run_lifecycle.md#recovery)。
 - 删除一个 Run 会删掉 `runs` 和其余各表中属于它的行、它在 `data/`、`work/`、`logs/` 下的目录（`RunDirs`），以及它的会话在 Agent 配置目录里留下的会话记录；工作区的目录不受影响。正在进行的 Run 不能删除，规则见 [HTTP API](../interfaces/20261031-http_api.md#run_delete)。
 
 <a id="migrations"></a>
@@ -92,7 +97,7 @@ $JANUS_HOME（默认 ~/.janus，权限 0700）
 - **执行时机**：服务启动时 `Db::open` 对数据版本 0 的库（新库或有迁移之前的库）先建出版本 0 的表（`BASELINE`），再按顺序执行版本号大于当前版本的迁移（`migrations::upgrade`）。版本 0 以后的库不再执行 `BASELINE`，否则迁移删掉的表会被重新建出来。每条迁移在一个事务中执行并写入自己的版本号，失败时回滚，服务不启动。新数据库同样从 0 执行到最新，不需要备份。
 - **备份**：库里已有数据时，升级前用 `VACUUM INTO` 复制到 `<Janus home>/backups/janus-v<旧版本>-<毫秒时间>.db`，只保留最近 5 份。日志写明从哪个版本升到哪个版本、每条迁移改了几处和备份位置。
 - **更新的数据**：数据版本高于当前版本时拒绝打开，提示升级 Janus 或从 `backups/` 恢复。
-- **迁移的写法**：`MIGRATIONS` 中每条是一个版本号、一句说明和若干步骤。`Sql` 改表结构；`Add` 加字段，旧对象取给定的默认值（已有这个字段的不变）；`Drop` 删字段；其他情况（改名、由其他字段算出的默认值、改类型）用 `Custom` 函数，函数写在 `backend/src/migrations/steps/` 中它所改的那部分的文件里（`roles`、`agents`、`library`、`runs`、`settings`），业务模块只保留当前的逻辑；也要改 Janus home 中文件的（凭据、移动目录）用 `Home`，它拿到那个数据版本时的 Janus home，`--dry-run` 时拿不到、不改文件；一个版本做的事被后来的版本整个撤销、中间也没有迁移读它时，步骤改为 `UndoneBy(后来的版本)`，编号和说明保留。字段步骤的目标是某类设置对象（`Target::Config(kind)`）或 Run 快照中的每个成员（`Target::RunMember`），重复执行不会再改动。事件不迁移，唯一的例外是移动目录时把事件里的旧路径改成新路径（`backend/src/migrations/relocate.rs` 的 `Relocation`）：改的是文件现在在哪，不是发生了什么。
+- **迁移的写法**：`MIGRATIONS` 中每条是一个版本号、一句说明和若干步骤。`Sql` 改表结构；`Add` 加字段，旧对象取给定的默认值（已有这个字段的不变）；`Drop` 删字段；其他情况（改名、由其他字段算出的默认值、改类型）用 `Custom` 函数，函数写在 `backend/src/migrations/steps/` 中它所改的那部分的文件里（`roles`、`agents`、`library`、`memories`、`runs`、`settings`、`assistant`），业务模块只保留当前的逻辑；也要改 Janus home 中文件的（凭据、移动目录）用 `Home`，它拿到那个数据版本时的 Janus home，`--dry-run` 时拿不到、不改文件；一个版本做的事被后来的版本整个撤销、中间也没有迁移读它时，步骤改为 `UndoneBy(后来的版本)`，编号和说明保留。字段步骤的目标是某类设置对象（`Target::Config(kind)`）或 Run 快照中的每个成员（`Target::RunMember`），重复执行不会再改动。事件不迁移，唯一的例外是移动目录时把事件里的旧路径改成新路径（`backend/src/migrations/relocate.rs` 的 `Relocation`）：改的是文件现在在哪，不是发生了什么。
 - **登记的结构**：`data_shape.rs` 登记每类设置对象的必填和可选字段（`connection` 另外允许 Agent 类型目录中登录方式的普通字段），资源库对象和 Run 快照成员按读回再写出必须不变检查。Agent 连接改成结构体之前写下的记录留作样本（`backend/testdata/connections.json`，各种类型的每种登录方式、私有变量、检查中、失败和通过、登录中和已登录），测试它们经 `Connection` 读回再写出不变，设置接口返回的仍是原来的字段。测试中每次 `put_config` 都按它检查；`janus migrate --dry-run` 在库的副本上执行升级，列出每条迁移改了几处和仍不符合当前结构的对象，不修改原库。
 - **快照**：表结构和登记的字段记在 `backend/testdata/data_shape.json`（`janus migrate --shape` 生成，`just data-shape` 写入）。结构变了但数据版本没变时测试失败，提示先加迁移。
 
@@ -152,7 +157,7 @@ $JANUS_HOME（默认 ~/.janus，权限 0700）
 <a id="snapshots"></a>
 ## Run 快照
 
-目标 Run 开始后（离开[派发队列](../domains/20261031-run_lifecycle.md#dispatch_queue)时）不再读取最新的设置对象。排队中的 Run 的 `runs.config` 只有工作区、`goalImages` 和 `tokenLimit`，`runs.cwd` 是工作区目录；开始时才写入下面的完整快照：
+目标 Run 开始后（离开[派发队列](../domains/20261031-run_lifecycle.md#dispatch_queue)时）不再读取最新的设置对象。排队中的 Run 的 `runs.config` 只有工作区、`goalImages`、`lang` 和 `tokenLimit`，`runs.cwd` 是工作区目录；开始时才写入下面的完整快照：
 
 - 团队成员、角色、模型、会话控制项、权限摘要和资源写入 `runs.config`，工作区（含[共享资料](../domains/20261031-agents_and_roles.md#workspace_brief)）写入 `runs.config.workspace`。对话的快照只有一名成员（`team`），没有工作区。
 - 成员的资源（`resources`）是整个资源库当时的完整记录，Skill 复制到成员的资源包 `data/runs/<run>/bundle/<member>/`（对话在 `data/chats/<run>/` 下），之后修改资源库不影响已有 Run，见 [Run 和会话怎样拿到资源](../domains/20261116-resource_library.md#delivery)。

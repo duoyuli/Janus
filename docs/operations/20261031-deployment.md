@@ -134,9 +134,9 @@
 
 应用包里带有 Janus 服务，服务里嵌着 Web 客户端。打开应用时，如果 Janus 已经在运行（例如 `just start` 启动的服务），应用直接连接它；否则启动包内的服务，退出应用时停止。配置的端口被其他程序占用时，应用自动改用空闲端口，并在侧栏底部提示。应用启动的服务使用包内的 Node.js；你在 `JANUS_NODE` 或 `config.toml` 的 `node` 中指定了 Node 时，以你的为准。数据都在 Janus home，与从源码安装的 Janus 共用。细节见 [macOS 应用](../architecture/20261031-frontend.md#server_process)。
 
-升级：有新版本时，侧栏底部显示「Janus <版本> 可以更新」，点击打开「设置 › 通用」并滚到「更新」一节，在那里点「更新到 <版本>」后应用下载更新、退出并重新打开；菜单栏 Janus 图标菜单中的「检查更新…」也打开这一节并立即检查。应用内更新不需要再到「隐私与安全性」中允许，见[应用内更新](../architecture/20261031-frontend.md#updates)。应用不在可写的目录中（例如直接从 DMG 中运行）时不能自动更新，先把它拖进「应用程序」。
+升级：「设置 › 通用 › 更新」中的「自动更新」默认打开，发现新版本就自动下载，没有任务和对话在跑时重开换上。关掉它时，有新版本时侧栏底部显示「Janus <版本> 可以更新」，点击打开「设置 › 通用」并滚到「更新」一节，在那里点「更新到 <版本>」后应用下载更新、退出并重新打开；菜单栏 Janus 图标菜单中的「检查更新…」也打开这一节并立即检查。应用内更新不需要再到「隐私与安全性」中允许，见[应用内更新](../architecture/20261031-frontend.md#updates)。应用不在可写的目录中（例如直接从 DMG 中运行）时不能自动更新，先把它拖进「应用程序」。
 
-首次安装或升级后的权限引导见 [macOS 权限](../architecture/20261031-frontend.md#macos_permissions)。发布版本用固定的自签名证书签名（见[签名](20261101-ci_release.md#signing)），macOS 把各个版本当作同一个应用，完整磁盘访问、应用程序管理和屏幕录制在更新后保留。之前的 ad-hoc 签名版本每次更新都会变成「另一个应用」，2026.11.18.5 起 bundle ID 也换成了 `io.github.duoyuli.janus`：从这些版本升级上来时还需要重新授权一次（通知权限也要重新允许），应用的偏好设置恢复默认，系统设置里显示已打开的 Janus 属于旧版本，要先选中它点「−」删除，再在「设置 › 通用 › macOS 权限」中重新申请；授权后重新打开 Janus 才会生效。这与首次打开安装包时的 Gatekeeper 放行分别处理。
+首次安装或升级后的权限引导见 [macOS 权限](../architecture/20261031-frontend.md#macos_permissions)。发布版本用固定的自签名证书签名、bundle ID 是 `io.github.duoyuli.janus`（见[签名](20261101-ci_release.md#signing)），macOS 把各个版本当作同一个应用，完整磁盘访问、应用程序管理和屏幕录制在更新后保留。2026.11.18.5 之前的版本是 ad-hoc 签名、用另一个 bundle ID，macOS 把它们当作另一个应用：从这些版本升级上来时还需要重新授权一次（通知权限也要重新允许），应用的偏好设置恢复默认，系统设置里显示已打开的 Janus 属于旧版本，要先选中它点「−」删除，再在「设置 › 通用 › macOS 权限」中重新申请；授权后重新打开 Janus 才会生效。这与首次打开安装包时的 Gatekeeper 放行分别处理。
 
 ### 从源码构建
 
@@ -149,7 +149,7 @@
 | `just dmg` | 构建 `dist/Janus.app` 和 `dist/Janus-<版本>.dmg` |
 | `just test-mac` | 运行应用的测试，需要 Xcode 或命令行工具 |
 
-`frontend/macos/scripts/package.sh` 只在 Apple 芯片的 Mac 上运行，依次：同时构建 release 服务和应用（各自的输出写进 `dist/work/server.log`、`app.log`，失败时打印出来）、下载 Node.js（`NODE_VERSION`，默认 24.22.0，按 nodejs.org 的 SHASUMS256.txt 校验，缓存在 `dist/cache/`）、生成图标、组装 `Janus.app`、ad-hoc 签名、用 `hdiutil` 打成带「应用程序」快捷方式的 DMG。发布由 CI 完成，见 [CI 与发布](20261101-ci_release.md)。
+`frontend/macos/scripts/package.sh` 只在 Apple 芯片的 Mac 上运行，依次：构建 Web 客户端（`npm ci --ignore-scripts` 后 `npm run build`；`just e2e` 已经构建过时设置 `JANUS_WEB_BUILT` 跳过）、同时构建 release 服务和应用（各自的输出写进 `dist/work/server.log`、`app.log`，失败时打印出来）、下载 Node.js（`NODE_VERSION`，默认 24.22.0，按 nodejs.org 的 SHASUMS256.txt 校验，缓存在 `dist/cache/`）、生成图标、组装 `Janus.app`、签名（设置了 `JANUS_SIGN_IDENTITY` 时用这张证书，否则 ad-hoc）、打出应用内更新用的部件（`Janus-<版本>-app.tar.gz`、`Janus-<版本>-node.tar.gz` 和 `update.json`，见[更新部件](20261101-ci_release.md#update_parts)），最后用 `hdiutil` 打成带「应用程序」快捷方式的 DMG（`--no-dmg` 时不打）。发布由 CI 完成，见 [CI 与发布](20261101-ci_release.md)。
 
 `Janus.app` 的内容：
 
@@ -159,6 +159,8 @@
 | `Contents/MacOS/janus-server` | Janus 服务（release 构建的 `janus`） |
 | `Contents/Resources/{en,zh-Hans}.lproj/` | 打包脚本从 `frontend/macos/Sources/Janus/` 原样复制语言目录，保留语言标识的大小写，供 macOS 选择应用语言和本地化权限用途说明 |
 | `Contents/Resources/node/` | Node.js 的 `node`、`npm`、`npx`，供 ACP 适配器运行和安装 |
+| `Contents/Resources/AppIcon.icns` | 应用图标 |
+| `Contents/Resources/update-parts.json` | 版本号和自带 Node.js 的内容哈希，应用内更新据此判断要不要重新下载 Node.js |
 
 <a id="prerequisites"></a>
 ## 前置条件
@@ -233,8 +235,8 @@ just install
 | 升级对象 | 做法 |
 | --- | --- |
 | Janus 本身（服务） | 更新仓库代码后执行 `just install`，再执行 `just restart` |
-| Janus 本身（macOS 应用） | 在「设置 › 通用 › 更新」中点「更新到 <版本>」；侧栏底部的「可以更新」和菜单栏 Janus 图标菜单中的「检查更新…」都打开这一节。上一个版本保留在 `~/.janus/cache/updates/previous/Janus.app`，需要退回时退出应用、把它拖回「应用程序」。也可以下载 DMG 覆盖安装 |
-| ACP 适配器 | 自动检查并升级，不需要操作；要回旧版本时在「设置 › 数字员工」的 Agent 卡片上「切回历史版本」，切换并固定，选「恢复自动更新」回到最新。不需要重启 Janus，见 [ACP 适配器管理](../architecture/20261031-adapters.md) |
+| Janus 本身（macOS 应用） | 默认自动更新（见 [macOS 应用](#macos_app)）；关掉自动更新时在「设置 › 通用 › 更新」中点「更新到 <版本>」，侧栏底部的「可以更新」和菜单栏 Janus 图标菜单中的「检查更新…」都打开这一节。上一个版本保留在 `~/.janus/cache/updates/previous/Janus.app`，需要退回时退出应用、把它拖回「应用程序」。也可以下载 DMG 覆盖安装 |
+| ACP 适配器 | Codex 和 Claude Code 的适配器自动检查并升级，不需要操作；要回旧版本时在「设置 › 数字员工」的 Agent 卡片上「切回历史版本」，切换并固定，选「恢复自动更新」回到最新。不需要重启 Janus。Pi 的适配器固定为这个 Janus 测过的版本，随 Janus 升级，不能切换。见 [ACP 适配器管理](../architecture/20261031-adapters.md) |
 | Agent CLI | 用它自己的方式升级（例如 Homebrew），然后在「设置 › 数字员工」重新检查 |
 
 数据随版本自动升级：新版本的服务第一次启动时，先把 `data/janus.db` 备份到 `backups/`，再把表结构、设置对象、Run 快照和默认数字员工升级到这个版本的数据版本，日志 `logs/janus.log` 写明升级了什么和备份位置。不需要单独运行升级脚本；想先看看会改什么，执行 `janus migrate --dry-run`（在副本上执行，不修改数据）。详见[数据升级](../architecture/20261031-data_model.md#migrations)。

@@ -69,7 +69,7 @@ Skill 是一个带 `SKILL.md` 的目录，名称和描述来自 front matter。
 <a id="sources"></a>
 ## Git 来源
 
-Git 来源是一个 GitHub 仓库或仓库中的一个目录。添加链接后，Janus 列出其中的 Skill，由用户选择导入哪些。MCP 服务器的配置因人因环境而异，不从仓库导入，只在资源库里填写表单或粘贴配置添加；以前从来源导入的 MCP 服务器留在资源库中，更新来源时列为「来源中已删除」。来源保存在 `configs` 中（类型 `library_source`），检出在 `~/.janus/library/sources/<id>/repo/`。
+Git 来源是一个 GitHub 仓库或仓库中的一个目录。添加链接后，Janus 列出其中的 Skill，由用户选择导入哪些。MCP 服务器的配置因人因环境而异，不从仓库导入，只在资源库里填写表单或粘贴配置添加；以前从来源导入的 MCP 服务器留在资源库中，更新来源时列为「来源中已删除」。来源保存在 `configs` 中（类型 `library_source`），检出在 `~/.janus/data/library/sources/<id>/repo/`。
 
 - **链接格式**（`parse_github`）：`https://github.com/o/r`、`github.com/o/r`、`git@github.com:o/r.git`、`o/r`，以及 `…/tree/<ref>/<目录>` 和 `…/blob/<ref>/<目录>/SKILL.md`。`tree/` 后的第一段视为分支或标签。其他网站的链接直接拒绝。仓库、ref 和目录都相同的来源不能重复添加。
 - **拉取**：`git clone --depth 1 --no-tags`（指定了 ref 时加 `--branch`），带 `GIT_TERMINAL_PROMPT=0`（私有仓库只能用本机已有的 git 凭据）和 `GIT_LFS_SKIP_SMUDGE=1`，180 秒超时。克隆成功后才替换旧的检出。没有找到任何 Skill 或服务器时，新来源不保留。
@@ -96,21 +96,22 @@ Git 来源是一个 GitHub 仓库或仓库中的一个目录。添加链接后�
 资源库里的每项资源都给所有数字员工：资源没有「给谁用」，角色也不选资源。会话只经两个路由拿到它们，`mcpServers` 和提示词不随资源库增长。Agent 自带的 Skill 和 MCP（例如 Codex 登录账号后自带的 `codex_apps`、Claude Code 的内置 Skill）由 Agent 自己决定，不在此列。
 
 1. **固定**：创建 Run 时（`team_for`），每个成员的 `resources` 记下整个资源库当时的完整记录（名字、版本、MCP 定义，不含值），从中断处继续时也用这份记录。Skill 按这份记录复制进资源包，之后资源库的修改不影响这个 Run。MCP 服务器分两层：这份记录决定 Run 有哪些服务器，之后新加进资源库的不会进来；每个服务器怎样运行看资源库当前的设置，改了命令、地址或值，在它下次启动时生效（正在运行的实例在保存时就停下）；从资源库删除的服务器在已开始的 Run 里也一起停用，不再列出它的工具，也不再启动（`routed_servers`）。
-2. **资源包**：同时（`bundle_team`），成员的 Skill 从内容存储复制到 `~/.janus/data/runs/<run>/bundle/<成员 id>/`（对话在 `data/chats/<run>/bundle/` 下）中 [Skill 路由](#skill_router)的位置：Claude Code 是一个本地插件（`.claude-plugin/plugin.json` 和 `skills/janus-skills/`），Codex 是 `.agents/skills/janus-skills/`。复制的是普通文件，Agent 改了它也不影响资源库和其他成员。同时生成 `janus-skills` 的目录，排序用到这时为止的[使用记录](#skill_uses)。资源库里没有 Skill 时没有资源包。
+2. **资源包**：同时（`bundle_team`），成员的 Skill 从内容存储复制到 `~/.janus/data/runs/<run>/bundle/<成员 id>/`（对话在 `data/chats/<run>/bundle/` 下）中 [Skill 路由](#skill_router)的位置：Claude Code 是一个本地插件（`.claude-plugin/plugin.json` 和 `skills/janus-skills/`），Codex 是 `.agents/skills/janus-skills/`，Pi 是 `skills/janus-skills/`（没有插件清单，`Runtime::skills_dir`）。复制的是普通文件，Agent 改了它也不影响资源库和其他成员。同时生成 `janus-skills` 的目录，排序用到这时为止的[使用记录](#skill_uses)。资源库里没有 Skill 时没有资源包。
 3. **打开会话**：`App::opening` 用 `library::launch` 算出会话参数，`session/new` 和 `session/load` 用同一组：
    - Claude Code：`_meta.claudeCode.options.plugins` 指向资源包，会话中显示为 `janus:janus-skills`。
    - Codex：`_meta.additionalRoots` 指向资源包，Codex 读取其中的 `.agents/skills`，显示为 `$janus-skills`。这个目录同时扩大了会话的文件访问范围。
-   - MCP 服务器不论传输方式，都不放进 `mcpServers`，由这个 Run 的 [MCP 路由](#mcp_router)提供：资源库里有服务器时，会话拿到一个 `janus-tools`，看板 MCP 排在它后面。服务器的值不交给 Agent。Agent 没有声明 HTTP MCP 能力时拿不到路由，也就拿不到资源库的服务器（记为 `skipped`）。
+   - Pi：它的适配器忽略 `session/new` 的 `_meta` 和 `mcpServers`，所以 `<资源包>/skills` 和下面的 MCP 服务器在启动进程时交给它：Janus 的启动器加上 `--skill <资源包>/skills`，扩展把 `janus-tools` 和看板注册进 Pi 自带的 MCP，见 [Pi 的启动](../interfaces/20261031-acp_integration.md#pi_launch)。
+   - MCP 服务器不论传输方式，都不放进 `mcpServers`，由这个 Run 的 [MCP 路由](#mcp_router)提供：资源库里有服务器时，会话拿到一个 `janus-tools`，看板 MCP 排在它后面。服务器的值不交给 Agent。拿不到 HTTP MCP 的 Agent（`Runtime::takes_http_mcp`：Codex 和 Claude Code 看 `initialize` 的声明，Pi 总能拿到）没有路由，也就拿不到资源库的服务器（记为 `skipped`）。
 4. **记录**：每项资源怎样到达会话（`skillRouter`、`mcpRouter`，或 `skipped` 及原因）写进 `agent.status`（负责人）和 `attempt.started`（协作者）的 `data.config.resources`，见[事件](../interfaces/20261031-events.md)。
 
-Janus 不把单个 Skill 或 MCP 服务器列进提示，也不列工作目录中的项目 Skill：Claude Code 和 Codex 按自己的规则读取工作目录中的 `.claude/skills`、`.agents/skills`。系统层只在负责人说明里写一句「资源库（`janus-tools` 和 `janus-skills`）对它和每个协作者开放，派出子任务后只用来查看」，不写 `janus-skills` 在哪里、怎么用：Agent 从 `session/new` 交给它的资源包按自己的方式加载 `janus-skills`，它的描述写明每项任务开始时先读，见 [Skill 路由](#skill_router)。
+Janus 不把单个 Skill 或 MCP 服务器列进提示，也不列工作目录中的项目 Skill：Claude Code 和 Codex 按自己的规则读取工作目录中的 `.claude/skills`、`.agents/skills`；Pi 以 `--no-approve` 启动，不加载工作目录 `.pi` 里的扩展、设置、MCP 和 Skill。系统层只在负责人说明的「派出之后」一节提到资源库：派出子任务后，资源库的工具和 Skill 只用来查看。系统层不写 `janus-skills` 在哪里、怎么用：Agent 从 `session/new` 交给它的资源包按自己的方式加载 `janus-skills`，它的描述写明每项任务开始时先读，见 [Skill 路由](#skill_router)。
 
 <a id="mcp_router"></a>
 ## MCP 路由
 
 每个 Run 有一个 MCP 端点 `janus-tools`（`/mcp/{run}/{token}/lead/tools` 或 `/mcp/{run}/{token}/task/{task}/tools`，令牌和席位的规则与[看板](../interfaces/20261031-board_mcp.md#transport)相同，`orchestrator::mcp_router`），提供这个会话所属成员快照中的全部 MCP 服务器，命令启动的、HTTP 的和 SSE 的都在内。负责人的会话用负责人的快照，子任务的会话用它所派给的成员的快照。做法照 [magpie](https://github.com/yetone/magpie) 的 MCP 路由，设计取舍见 [ADR：MCP 路由照 magpie 只给三个工具](../decisions/20261126-mcp_router_three_tools.md) 和 [ADR：MCP 路由的代码模式](../decisions/20261126-run_code.md)：
 
-- **只给三个工具**：`tools/list` 固定给 `find_tools`、`call_tool`，代码模式开着、背后有工具时再加 `run_code`，不论背后有多少服务器和工具，对 Claude Code 和 Codex 都一样。服务器自己的工具不列出，Agent 用 `find_tools` 找到，再用 `call_tool` 或 `run_code` 调用。
+- **只给三个工具**：`tools/list` 固定给 `find_tools`、`call_tool`，代码模式开着、背后有工具时再加 `run_code`，不论背后有多少服务器和工具，对每种 Agent 都一样。服务器自己的工具不列出，Agent 用 `find_tools` 找到，再用 `call_tool` 或 `run_code` 调用。
 - **介绍自己**（`say`）：`initialize` 的 `instructions` 照 magpie 的写法，总长不超过 2000 个字符（Claude Code 保留 4096 个字符的一半）。第一行列出每个服务器和它做什么（`Janus 资源库的 MCP 服务器：exa（网页搜索）、github（…）。`，不超过 250 个字符：先保住名字，放不下的计为「另有 N 个」，剩下的空间分给用途，短的整句、长的平分后在词边界截断）；接着每个服务器一行，写标题（和名字不同时）、用途和工具，工具带说明的第一个分句，放不下时只写工具名，再放不下写「另有 N 个」，空间先给短的行；最后一句说怎样用 `find_tools`、`call_tool`，代码模式开着时加一句 `run_code`。用途优先取资源库的描述，其次取服务器在 `initialize` 里说的：`serverInfo.description`，没有时取它 `instructions` 的第一行（最多 300 个字符），标题取 `serverInfo.title`（最多 80 个字符）。下游 `instructions` 的其余部分不转交。从来没有介绍过自己的服务器，`initialize` 最多等它 5 秒。用语按 Run 的语言。
 - **`find_tools {query, server?}`**（`find`）：把查询切成关键词：英文按非字母数字切开、去掉 a、the、tool、please 这类停用词和单个字母；中日韩文本没有空格，在换文字处切开（`截图screenshot` 是 `截图` 和 `screenshot`），再在「我、你、的、了、个、帮、把、给、这、一」和日文助词处切开（「帮我截个图」是「截」和「图」）。每个工具按路由名、服务器名和说明匹配：英文词相同，或四个字母以上的词互为前缀（`repo` 和 `repository`、`issues` 和 `issue`）；中日韩的关键词一个字时出现即算，更长时至少一半的相邻两字出现在文中即算（「发送飞书消息」里的「发送」「飞书」「消息」）；不是 ASCII 的关键词只对含有非 ASCII 字母的工具计数，所以「截图 screenshot」对英文工具就是 screenshot。查询就是工具名时直接命中；否则至少命中三分之二的关键词，并且其中一个在名字里（全部命中时不要求）。按名字里的词计 3 分、说明里的计 1 分排序，返回最相符的 5 个的名字、说明和 `inputSchema`，再列最多 15 个名字和说明的第一个分句。`query` 为空时列出全部工具；`server` 只找这个服务器的；没有命中时列出每个服务器的工具数和工具名（太长时每个服务器只列前 8 个，并说明空查询能列出全部），说明不要调用只是名字相近的工具，查询有中文而工具都是英文时提示用英文再找。`find_tools` 的描述也带上第一行和每个服务器的一行（最多 1200 个字符），给不展示 `instructions` 的 Agent 看。
 - **`call_tool {name, arguments}`**：按名字找到工具后照常调用：先按路由名，再按服务器内的同名工具（不分大小写，只有一个时），最后按 Agent 自己加了前缀的名字（逐词对上路由名的末尾，`mcp__janus-tools__github__search` 是 `github__search`）。`arguments` 收到 JSON 字符串时先解析成对象。找不到时作为工具错误返回，列出名字里有相同词的工具（最多 5 个）。直接用 `tools/call` 调用路由名也照样执行，找不到时返回协议错误 `-32602`。
@@ -139,9 +140,9 @@ Janus 不把单个 Skill 或 MCP 服务器列进提示，也不列工作目录�
 - **语言**：`janus-skills` 的描述和正文按 Run 的语言写中文或英文（`bundle_team` 生成资源包时传入 Run 的语言；资源库页判断目录分档时用应用当前的语言）。
 - **描述**：`janus-skills` 自己的描述是 Agent 一直看得到的唯一部分，所以第一句写何时读它（「每项任务开始时，先读这份目录，看 Janus 资源库的 N 个 Skill 中有没有适用的……」，英文是「At the start of each task, read this catalog……」），再按顺序列出「名字（描述片段）」。片段依次取 100、50、24 个字符，取能让全部 Skill 都放下的最长一种；名字都放不下时列出放得下的名字和总数。总长不超过 1000 个字节（Codex 拒绝超过 1024 个字节的描述）。
 - **正文**：先说明怎样用（按任务找描述相符的 Skill，读它的 `SKILL.md` 照着做，没有相符的就不用），并写一次路径规则 `<资源包>/…/janus-skills/.skills/<名字>/SKILL.md`。目录分两档（`listed`）：每个 Skill 一行加起来不超过 16 KB（约 5k token，和两种 Agent 自己的 Skill 列表预算相当）时，正文逐行列出；超过时正文只列名字，描述写进同一目录的 `catalog.txt`（每行「名字、制表符、描述」），正文给出 `grep -i -E` 的用法，让 Agent 用中英文关键词和同义词搜索，再读最相符的一两个。这样资源库再大，读一次目录的开销也大致不变。
-- **不在系统层指路**：Janus 不在系统层写 `janus-skills` 的位置或用法。Agent 按原生方式加载它（Claude Code 作为本地插件，Codex 作为额外的根目录，见[交付方式](#delivery)），靠它的描述决定何时读。Agent 自己的 Skill 列表有预算（Claude Code 占上下文的 1%，超出时从最少用的开始只留名字；Codex 占 2%，超出时先截短再去掉描述），所以描述把何时读放在最前面。
+- **不在系统层指路**：Janus 不在系统层写 `janus-skills` 的位置或用法。Agent 按原生方式加载它（Claude Code 作为本地插件，Codex 作为额外的根目录，Pi 经启动参数 `--skill`，见[交付方式](#delivery)），靠它的描述决定何时读。Agent 自己的 Skill 列表有预算（Claude Code 占上下文的 1%，超出时从最少用的开始只留名字；Codex 占 2%，超出时先截短再去掉描述），所以描述把何时读放在最前面。
 
-Skill 路由让 Agent 读取 Janus 目录下资源包里的文件：默认的权限模式（Codex 的 Full access、Claude Code 的 Bypass permissions）不需要确认，更严格的模式会询问。
+Skill 路由让 Agent 读取 Janus 目录下资源包里的文件：默认的权限模式（Codex 的 Full access、Claude Code 的 Bypass permissions）不需要确认，更严格的模式会询问；Pi 没有权限模式，不询问。
 
 <a id="skill_uses"></a>
 ## Skill 的使用记录

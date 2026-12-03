@@ -1,6 +1,6 @@
 # ADR：按验收标准自行验证
 
-- 状态：已采纳（accepted），记录于 2026-10-31。取代负责人为任务指定验证命令、由 Janus 在允许列表内执行的做法。
+- 状态：已采纳（accepted），记录于 2026-10-31。取代负责人为任务指定验证命令、由 Janus 在允许列表内执行的做法。第 5 条（负责人自己核对、安排独立评审）已被 [ADR：Janus 只注入协作规则，做事方法写在数字员工的指令里](20261125-collaboration_only_injection.md) 取代（superseded）。
 - 相关文档：[看板 MCP 工具](../interfaces/20261031-board_mcp.md#acceptance_criteria)、[Run 生命周期](../domains/20261031-run_lifecycle.md#verification)、[目标模式与共享看板](../domains/20261031-goal_mode.md#failures_in_goal_mode)。
 
 ## 背景

@@ -1,6 +1,6 @@
 # ADR：Skill 路由是一份按需查找的目录
 
-- 状态：已采纳（accepted），记录于 2026-11-20。
+- 状态：已采纳（accepted），记录于 2026-11-20。第 1 条（系统层指路）已被 [ADR：Janus 只注入协作规则，做事方法写在数字员工的指令里](20261125-collaboration_only_injection.md) 取代（superseded）。
 - 修订：[ADR：资源库的每项资源都给所有数字员工，只经两个路由提供](20261120-library_routed_only.md) 的第 3 条「`janus-skills` 列出每个 Skill 的描述和 `SKILL.md` 路径」：现在它是一份按使用次数排序、太大时改为按关键词搜索的目录，系统层另写明它的位置。Skill 只经 `janus-skills` 的决定不变。
 - 相关文档：[资源库：Skill 路由](../domains/20261116-resource_library.md#skill_router)、[Skill 的使用记录](../domains/20261116-resource_library.md#skill_uses)、[Skill 的改进提示](../domains/20261116-resource_library.md#skill_hints)、[调研：Skill 路由的通行做法](../research/20261120-skill_routing_practices.md)。
 

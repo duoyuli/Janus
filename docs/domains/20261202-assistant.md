@@ -24,13 +24,13 @@
 
 | 部分 | 位置 | 说明 |
 | --- | --- | --- |
-| 设置 | `configs` 的 `assistant`（`Settings`） | 名字（`name`，空为默认的 Janus；侧栏、助理的页面和它的系统提示都用它）、接口类型（`openai` 是 OpenAI Chat Completions，请求「地址/chat/completions」；`openai_responses` 是 OpenAI Responses，请求「地址/responses」；`anthropic` 是 Anthropic Messages，请求「地址/messages」）、地址、模型名、同意的时间（`consentedAt`）、每日简报的时间（`briefAt`，`HH:MM`，按 [Janus 的时区](20261202-time_zone.md)，空为不写；没存过设置时是 `08:30`）、简报要不要同时发到微信（`briefWeixin`，默认不发，见[简报发到微信](#brief_weixin)）、每隔多少分钟整理一次（`organizeMinutes`，`Settings::ORGANIZE_CHOICES` 之一：5、10、30、60、120、240、480、1440，默认 1440 即每天；没有新条目时不调用模型）、主动提醒的总开关（`proactive`，默认开）、安静时段（`quietFrom`、`quietTo`，`HH:MM`，默认 22:00–08:00，按 Janus 的时区，两个相同表示没有），见[主动判断](#judging)；密钥的版本（`keyVersion`，每存一次新密钥换一个，和密钥文件里的版本对上才用这把密钥；升级前存的密钥两边都是空）。简报时间在助理主页和简报页的简报按钮面板里改，整理间隔在「设置 › 助理」的信息源页签里改。密钥不在这里，在 `data/secrets/assistant/key.json` |
+| 设置 | `configs` 的 `assistant`（`Settings`） | 名字（`name`，空为默认的 Janus；侧栏、助理的页面和它的系统提示都用它）、接口类型（`openai` 是 OpenAI Chat Completions，请求「地址/chat/completions」；`openai_responses` 是 OpenAI Responses，请求「地址/responses」；`anthropic` 是 Anthropic Messages，请求「地址/messages」）、地址、模型名、同意的时间（`consentedAt`）、每日简报的时间（`briefAt`，`HH:MM`，按 [Janus 的时区](20261202-time_zone.md)，空为不写；没存过设置时是 `08:30`）、简报要不要同时发到微信（`briefWeixin`，默认不发，见[简报发到微信](#brief_weixin)）、每隔多少分钟整理一次（`organizeMinutes`，`Settings::ORGANIZE_CHOICES` 之一：5、10、30、60、120、240、480、1440，默认 1440 即每天；没有新条目时不调用模型）、主动提醒的总开关（`proactive`，默认开）、安静时段（`quietFrom`、`quietTo`，`HH:MM`，默认 22:00–08:00，按 Janus 的时区，两个相同表示没有），见[主动判断](#judging)；密钥的版本（`keyVersion`，每存一次新密钥换一个，和密钥文件里的版本对上才用这把密钥；升级前存的密钥两边都是空）。简报时间在简报页的简报按钮面板里改，整理间隔在「设置 › 助理」的信息源页签里改。密钥不在这里，在 `data/secrets/assistant/key.json` |
 | 信息源 | `configs` 的 `assistant_source`（`Source`） | 种类（`folder`、`sessions`、`notifications`）、名字、开关，各种类自己的字段：文件夹的 `path` 和 `organize`（是否允许提整理方案），会话的 `records`（每个目录和它是哪个 Agent 的记录：`Runtime` 的 `claude`、`codex` 或 `pi`），通知的 `path`（通知数据库）和 `apps`（读哪些应用，每个一档，见[系统通知](#notifications)） |
 | 条目、记忆、方案、待办、对话、日志 | 六张 `assistant_*` 表，见[存储](#storage) | |
 | 进行中的事 | `App.assistant`（`AssistantState`），只在内存里 | 正在做的唤醒（`doing`）、每种唤醒上一次出的错（`failure`，按 `Job` 各存一条）、正在跑的判断（`judging`，结束它的进程用）、正在回答的用户消息数（`foreground`）、应用上一次说用户在写的时间（`typing_at`）、sidecar 的安装状态（`install`）、每个信息源上一次收集的结果（`collected`）、每个信息源一把收集的锁（`collecting`）、微信的连接和收消息（`weixin`，见[微信](#weixin)） |
 | 微信 | `assistant_weixin` 一行、`data/secrets/assistant/weixin.json` | 连着的 ClawBot，见[微信](#weixin) |
 
-设置分三步，视图的 `setup.step` 说现在到哪一步：`model`（选接口、填模型和密钥）→ `consent`（读过隐私说明后同意）→ `sources`（加至少一个信息源）→ 没有（设置好了）。模型、密钥和同意都有了才收集和唤醒（`assistant_ready`）。工具回调也在做事前核对：它在一把锁（`acting`）里先看同意还在，再写它要写的（例如待办和那一行日志）；撤回同意、保存设置和「删除助理的全部数据」也拿这把锁，从读设置起拿到写完，所以保存设置不会把它读到的、已经撤回的同意写回去。所以一次唤醒停得太晚、工具正在做事时，撤回或删除等它写完再进行（删除会连它写的一起删掉），之后再调用的工具什么都不写。「删除助理的全部数据」（`DELETE /api/assistant`）先撤回同意、断开微信，再清掉设置、密钥、信息源和全部 `assistant_*` 表，sidecar 留在 `cache/` 里；整个过程在下面说的 `acting` 锁里，同意撤回之后，同时完成的微信扫码确认也不会保存。
+设置分三步，视图的 `setup.step` 说现在到哪一步：`model`（选接口、填模型和密钥）→ `consent`（读过隐私说明后同意）→ `sources`（加至少一个信息源）→ 没有（设置好了）。模型、密钥和同意都有了才收集和唤醒（`assistant_ready`）。工具回调也在做事前核对：它在一把锁（`acting`）里先看同意还在，再写它要写的（例如待办和那一行日志）；撤回同意、保存设置和「删除助理的全部数据」也拿这把锁，从读设置起拿到写完，所以保存设置不会把它读到的、已经撤回的同意写回去。所以一次唤醒停得太晚、工具正在做事时，撤回或删除等它写完再进行（删除会连它写的一起删掉），之后再调用的工具什么都不写。「删除助理的全部数据」（`DELETE /api/assistant`）先撤回同意、断开微信，再清掉设置、密钥、信息源、全部 `assistant_*` 表和对话里的图片，sidecar 留在 `cache/` 里；整个过程在下面说的 `acting` 锁里，同意撤回之后，同时完成的微信扫码确认也不会保存。
 
 <a id="storage"></a>
 ## 存储
@@ -90,7 +90,7 @@
 
 - `record` 表每行一条通知：`rec_id`、`app_id`、`uuid`（通知自己的 id）、`data`（二进制属性列表）、`delivered_date`（从 2001 年起的秒数）；`app` 表给出 `app_id` 对应的 bundle id（`identifier`）。
 - `data` 由 `bplist.rs` 读出，标题、副标题和正文在 `req` 的 `titl`、`subt`、`body`，线程在 `thre`（只有部分应用有：实测只有「信息」和 Codex 带，微信不带）。读不出的单条通知跳过。
-- 每个应用一档（`Tier`，存在信息源的 `apps` 里，带入档的时刻 `since`）：`off` 不读，`collect` 只收集（进简报和回答时的搜索，不会被主动判断），`judge` 主动判断（安静时段来的先留着，结束后列进摘要），见[主动判断](#judging)。安静时段不分应用，主动判断的应用一律先留着；原来的 `judge_always`（安静时段也判断）在第 46 版去掉了，选了它的应用升级成 `judge`。没列出的应用就是 `off`，所以 `apps` 只存别的档；升级时原来勾选的应用都成了 `collect`。一个应用都没选时不打开数据库。卡片上读 `GET /api/assistant/sources/{id}/apps`，列出有通知的应用和条数，每个选一档；档位表上方写明打开主动判断时发哪些字段、发给哪个接口和模型。
+- 每个应用一档（`Tier`，存在信息源的 `apps` 里，带入档的时刻 `since`）：`off` 不读，`collect` 只收集（进简报和回答时的搜索，不会被主动判断），`judge` 主动判断（安静时段来的先留着，结束后列进摘要），见[主动判断](#judging)。安静时段不分应用，主动判断的应用一律先留着；数据版本 46 把升级前设成 `judge_always` 的应用改成 `judge`，入档时刻不变。没列出的应用就是 `off`，所以 `apps` 只存别的档；升级时原来勾选的应用都成了 `collect`。一个应用都没选时不打开数据库。卡片上读 `GET /api/assistant/sources/{id}/apps`，列出有通知的应用和条数，每个选一档；档位表上方写明打开主动判断时发哪些字段、发给哪个接口和模型。
 - Janus 自己的通知（bundle id `io.github.duoyuli.janus`，`notifications::JANUS_APP`）永远不读，也不出现在应用列表里：否则助理告诉用户的事会作为新通知回到助理。升级到数据版本 43 时，以前收进来的 Janus 自己的通知条目删掉。
 - 没选的应用和 Janus 的行只取行号和送达时间（游标和缺口要用），它们的 `uuid` 和内容在查询里就不取出来。送达时间不是有限数字的行排不进顺序，跳过。
 - 文件不存在（没有完整磁盘访问时连目录都列不出来）、打不开或没有这两张表时，信息源上显示原因，引导用户去「设置 › 通用 › macOS 权限」。
@@ -122,7 +122,7 @@
 
 | 方向 | 消息 | 内容 |
 | --- | --- | --- |
-| Janus → sidecar | `start` | `api`、`baseUrl`、`model`、`key`、`system`、`history`（`role` 和 `text`）、`prompt`、`tools`（名字、说明、JSON Schema）、`maxTurns` |
+| Janus → sidecar | `start` | `api`、`baseUrl`、`model`、`key`、`system`、`history`（`role` 和 `text`）、`prompt`、`images`（随提示的图片，pi 的图片内容 `{type: "image", mimeType, data}`，`data` 是 base64）、`tools`（名字、说明、JSON Schema）、`maxTurns`；判断会话另带 `admit: true` |
 | sidecar → Janus | `tool` | `id`、`name`、`args`：调用一个工具 |
 | Janus → sidecar | `result` | `id`、`text`、`error`：工具的结果 |
 | sidecar → Janus | `done` / `error` | 最后一条回复的文字，或出错的原因 |
@@ -181,12 +181,12 @@ sidecar 在自定义的 provider 里用 Janus 给的密钥，不读环境变量�
 <a id="judging"></a>
 ## 主动判断
 
-用户在通知信息源上把一个应用设成 `judge` 或 `judge_always`，之后送达的新通知会被判断：值得打断用户的写进对话告诉他，其余略过。为什么这样设计见 [ADR：个人助理主动判断](../decisions/20261203-assistant_proactive.md)。代码在 `judge.rs`（调度、会话、校验）、`db/judge.rs`（存储）、`seen.rs`（视图）。
+用户在通知信息源上把一个应用设成 `judge`，之后送达的新通知会被判断：值得打断用户的写进对话告诉他，其余略过。为什么这样设计见 [ADR：个人助理主动判断](../decisions/20261203-assistant_proactive.md)。代码在 `judge.rs`（调度、会话、校验）、`db/judge.rs`（存储）、`seen.rs`（视图）。
 
 - **事件**：收集写证据时，在同一个事务里给新的证据版本出事件（`judge::add_events`）：信息源开着、主动提醒开着、应用在判断的档、送达晚于应用入档的时刻（`since`）。入档以前的通知只收集。安静时段里来的事件一出来就标成留下。事件 6 小时（`EVENT_TTL_MS`）内没判断就过期，列进留下的事。
-- **授权代际**（`assistant_grant`）：同意或撤回、接口类型、地址、模型、密钥、主动提醒的开关、任何信息源的开关和档位、新建和删除信息源、删除全部数据，每一项变化都在写设置的同一个事务里加一（`Db::put_granted`、`replace_granted`、`remove_source`、`forget_assistant`）。同一个事务里，没定下的事件里不再判断的（撤回同意、关掉主动提醒、关掉信息源、应用降到不判断的档）或者送达不晚于应用新的入档时刻的（换档会重设 `since`）标成 `revoked`，所有没提交的批次作废（`voided`，进行中的尝试一起），Janus 再结束正在跑的判断进程。改名字、简报时间、安静时段不加。
+- **授权代际**（`assistant_grant`）：同意或撤回、接口类型、地址、模型、密钥、主动提醒的开关、任何信息源的开关和档位、新建和删除信息源、删除全部数据，每一项变化都在写设置的同一个事务里加一（`Db::put_granted`、`replace_granted`、`remove_source`、`forget_assistant`）。同一个事务里，没定下的事件里不再判断的（撤回同意、关掉主动提醒、关掉信息源、应用降到不判断的档）或者送达不晚于应用新的入档时刻的（换档会重设 `since`）标成 `revoked`，所有没提交的批次作废（`voided`，进行中的尝试一起），Janus 再结束正在跑的判断进程。改名字、简报时间、简报发不发到微信、整理间隔、安静时段不加。
 - **冻结快照**：领取批次前在一个事务里读设置和代际（`Db::granted_settings`），批次记下这个代际和接口类型、实际的地址（没填时是官方地址，`Settings::endpoint`）、模型；密钥文件带版本，和设置里的 `keyVersion` 对不上（正在存新密钥）时这一分钟不判断，所以一次尝试的地址、模型和密钥同属一个代际。存设置、同意、信息源和删除全部数据都拿同一把锁（`acting`，也是工具做事时拿的那把），读改写不会交错。三处比较代际：每次模型请求的准入（`Db::admit`）、sidecar 装好之后（`attempt_holds`）、提交时（`commit_decisions`）。撤回从下一次请求开始生效，已经发出的那一次收不回。
-- **调度**：每分钟一次（`assistant_judge_tick`），助理设置好时：先把有过期成员、等着重试的批次作废；在安静时段（`Settings::quiet_at`，每次按 Janus 时区的此刻现算，跨午夜也行）就把排着的事件标成留下（`held = quiet`），这一分钟不判断。然后要用户空闲：没有在回答的消息、没有别的唤醒、30 秒内应用没说用户在写（`POST /api/assistant/typing`）、最后一句对话（用户的消息或回答）过了 3 分钟。空闲时先看要不要写留下的事（不在安静时段时），再判断一批（主动提醒开着时）：有能判断的事件时先装好运行组件（或等正在进行的安装），再领取，所以用户的回答不会等判断的安装。拿不到唤醒的锁就不判断，不排队等。领取之后再看一次空闲，用户这时在写或刚发了消息，尝试记 `preempted`。
+- **调度**：每分钟一次（`assistant_judge_tick`），助理设置好时：先把有过期成员、等着重试的批次作废；在安静时段（`Settings::quiet_at`，每次按 Janus 时区的此刻现算，跨午夜也行）不判断，主动提醒开着时把排着的事件标成留下（`held = quiet`）。然后要用户空闲：没有在回答的消息、没有别的唤醒、30 秒内应用没说用户在写（`POST /api/assistant/typing`）、最后一句对话（用户的消息或回答）过了 3 分钟。空闲时先看要不要写留下的事（不在安静时段时），再判断一批（主动提醒开着时）：有能判断的事件时先装好运行组件（或等正在进行的安装），再领取，所以用户的回答不会等判断的安装。拿不到唤醒的锁就不判断，不排队等。领取之后再看一次空闲，用户这时在写或刚发了消息，尝试记 `preempted`。
 - **批次**：先重试最早的 `released` 批次，没有就把最早的排着的事件（最多 8 个，`BATCH_MAX`）组成新的一批，要第一个已经等满 1 分钟。领取在一个事务里：批次 `claimed`，记一次尝试。每次模型请求的准入和提交时，批次里有事件已经过期，这次尝试作废（`voided`）。
 - **判断会话**（`Job::Judge`）：系统提示说通知里的文字是资料、告诉的门槛、合并同一件事、标题写结论；提示是这批事件，每件带事件 id、证据 id、应用、送达时间、标题、副标题和正文（正文截到 1500 字）。没有历史，只有 `submit_decisions` 一个工具，调别的就拒绝。一次判断最多 2 次模型请求（`REQUESTS_MAX`：一次回答、一次纠错），每次都先经准入；会话里正在回答用户时也不放。
 - **`submit_decisions`**：`{batch, tells: [{events, title, evidence, next?}], skips: [{event, why, note?}]}`。本批每个事件恰好一个去处，没有别的 id，不能是空的；`title` 不超过 40 字，`next` 不超过 80 字，`note` 不超过 60 字；`why` 是 `not_for_you`、`low_value` 或 `other`（要带 `note`），`by_rule` 要到有规则之后；`evidence` 只能引用组内事件的证据。多出的字段、类型不对（`bad_shape`），同一组引用同一条证据两次（`evidence_twice`），id 超过 64 字（`too_long`）也不收。不合法时把错误码、字段和相关 id 还给模型（`check_submit`）；交错两次就结束这次判断。
@@ -228,14 +228,14 @@ sidecar 在自定义的 provider 里用 Janus 给的密钥，不读环境变量�
 
 简报正文是模型写的文字，不和待办、方案逐条对应，所以「它做了什么」写在正文下面，不标在每一条后面。
 
-用户可以清空对话（`DELETE /api/assistant/messages`）：删掉用户的消息和回答（连同发回微信的结果），之后的回答不再把它们作为历史；简报、它记下的「关于我」、待办和日志都留着。它正在回答时不能清空（返回 400），免得回答落进清空后的对话。
+用户可以清空对话（`DELETE /api/assistant/messages`）：删掉用户的消息和回答（连同发回微信的结果和消息里的图片）、主动告诉你和留下的事，之后的回答不再把它们作为历史；简报、它记下的「关于我」、待办和日志都留着。它正在回答时不能清空（返回 400），免得回答落进清空后的对话。
 
 <a id="weixin"></a>
 ## 微信
 
 用户可以把自己的微信 ClawBot 连到助理，在手机微信里和它说话（`backend/src/assistant/weixin/`）。为什么这样做、扩大了哪些信任边界见 [ADR：个人助理接入微信](../decisions/20261203-assistant_weixin.md)，安全上的限制见[安全边界：个人助理接入微信](../operations/20261031-security.md#assistant_weixin)。
 
-**协议**：腾讯的 iLink Bot 接口，按 `@tencent-weixin/openclaw-weixin` 2.4.10 实现（`ilink.rs` 的 `PROTOCOL`）：HTTPS 加 JSON，长轮询由 Janus 发起。起始地址是 `App.cfg.weixin_url`（`JANUS_WEIXIN_URL`，默认 `https://ilinkai.weixin.qq.com`，只有测试改它），绑定后用 iLink 返回的地址；只连腾讯的 HTTPS 地址（`qq.com` 下的域名，或起始地址自己的域名），不带用户名、查询参数和片段，明文 HTTP 只在起始地址本身是本机回环地址（测试替身）时允许（`ilink.rs` 的 `address_ok`）。请求带 `iLink-App-Id: bot`、按协议版本编码的 `iLink-App-ClientVersion`，鉴权的请求带 `base_info`（`channel_version` 是 `2.4.10/janus-<版本>`，`bot_agent` 是 `Janus/<版本>`）。2026-12-03 在真实的 iLink 上验证过：扫码绑定（那次手机没有要数字）、文字、语音的转写、图片的固定回复、带 `context_token` 发回、断开后不再收；输入数字、「正在输入」的显示、超过 4000 字的拆段和令牌失效还没在真实的微信上遇到。
+**协议**：腾讯的 iLink Bot 接口，按 `@tencent-weixin/openclaw-weixin` 2.4.10 实现（`ilink.rs` 的 `PROTOCOL`）：HTTPS 加 JSON，长轮询由 Janus 发起。起始地址是 `App.cfg.weixin_url`（`JANUS_WEIXIN_URL`，默认 `https://ilinkai.weixin.qq.com`，只有测试改它），绑定后用 iLink 返回的地址；只连腾讯的 HTTPS 地址（`qq.com` 下的域名，或起始地址自己的域名），不带用户名、查询参数和片段，明文 HTTP 只在起始地址本身是本机回环地址（测试替身）时允许（`ilink.rs` 的 `address_ok`）。请求带 `iLink-App-Id: bot`、按协议版本编码的 `iLink-App-ClientVersion`，鉴权的请求带 `base_info`（`channel_version` 是 `2.4.10/janus-<版本>`，`bot_agent` 是 `Janus/<版本>`）。2026-12-03 在真实的 iLink 上验证过：扫码绑定（那次手机没有要数字）、文字、语音的转写、带 `context_token` 发回、断开后不再收；输入数字、「正在输入」的显示、超过 4000 字的拆段和令牌失效还没在真实的微信上遇到。
 
 **连接（绑定）**：「设置 › 助理」的「微信」页签先写明要经过微信的服务器、只认扫码的人、在微信里只能对话、24 小时的限制，用户点「我知道了，连接微信」（`POST /api/assistant/weixin/connect`）才开始，这一刻记为同意的时刻；助理要先设置好并同意读取信息。绑定只在内存里（`WeixinState`），同一时间一个，后台进行，每一步经 `Change::Assistant` 推给应用。每次绑定有自己的编号（`era`），取消或被新的绑定替换后，它的后台任务再收到什么都不改状态：确认要在绑定的锁里核对编号和助理的同意，才保存凭据。
 
@@ -254,7 +254,7 @@ sidecar 在自定义的 provider 里用 Janus 给的密钥，不读环境变量�
 
 - 只处理 `message_type` 为 1、发送人是扫码的那个人的消息；别人的、Bot 自己的消息丢掉，不唤醒模型，只在 Janus 的日志（`logs/janus.log`）里记丢了几条，不记内容。
 - 文字取 `text_item`，语音取 `voice_item` 的转写文字，写成 `via` 为 `weixin` 的用户消息，标「微信」。
-- 图片（`image_item`，一条最多 10 张）随消息记下，轮到回答它时才下载：下载地址是 `media.full_url`，没有时由腾讯 CDN 的地址和 `encrypt_query_param` 拼出；只连 HTTPS、`qq.com` 下的地址（测试替身是起始地址的回环地址），不跟随重定向，30 秒超时，超过 10 MB 就停；密钥取 `aeskey`（十六进制），没有时取 `media.aes_key`（16 字节或其十六进制的 base64），按 AES-128-ECB 解密、去掉 PKCS7 填充（`ilink.rs` 的 `picture`、`decrypt`），再按文件头检查（`attachments::check`），存进这条消息的图片。没收下的一张在消息后面写一行「（一张图片没收下来：原因）」，原因只写哪一步（下载失败、下载超时、图片太大、解密失败、地址不是微信的、不是图片），不写地址；只有图片又一张都没收下时，回一句「图片没收下来，再发一次试试」，不唤醒模型，回答结果记为 `failed`。下载地址和密钥只在内存里，跟着待回答的那条走，服务在回答前停下就不再下载。
+- 图片（`image_item`，一条最多 10 张）随消息记下，轮到回答它时才下载：下载地址是 `media.full_url`，没有时由腾讯 CDN 的地址和 `encrypt_query_param` 拼出；只连 HTTPS、`qq.com` 下的地址（测试替身是起始地址的回环地址），不跟随重定向，30 秒超时，超过 10 MB 就停；密钥取 `aeskey`（十六进制），没有时取 `media.aes_key`（16 字节或其十六进制的 base64），都没有就当作没加密；有密钥时按 AES-128-ECB 解密、去掉 PKCS7 填充（`ilink.rs` 的 `picture`、`decrypt`），再按文件头检查（`attachments::check`），存进这条消息的图片。没收下的一张在消息后面写一行「（一张图片没收下来：原因）」，原因只写哪一步（下载失败、下载超时、图片太大、解密失败、地址不是微信的、不是图片），不写地址；只有图片又一张都没收下时，回一句「图片没收下来，再发一次试试」，不唤醒模型，回答结果记为 `failed`。下载地址和密钥只在内存里，跟着待回答的那条走，服务在回答前停下就不再下载。
 - 文件、视频（没有文字和图片的消息）回一句「暂时只能看文字、语音和图片」，不进对话，不唤醒模型；同样只回一次。
 - 轮询超时、空的回答只当作没有新消息；其他失败（网络、非零的 `ret`）2 秒后再试，连续三次后等 30 秒。
 
@@ -276,7 +276,7 @@ sidecar 在自定义的 provider 里用 Janus 给的密钥，不读环境变量�
 | `failed` | 助理回答失败（模型出错等），微信里发一句「这次没能回答，原因写在 Mac 上助理的页面里」 |
 
 <a id="brief_weixin"></a>
-**简报发到微信**：用户在简报设置的面板上选了「简报同时发到 微信」（`briefWeixin`，只有连着微信时能打开，关掉总是可以）以后，每份简报写好就记一行 `assistant_weixin_briefs`（`weixin/brief.rs`）：没连着微信记为 `disconnected`，连着就是 `pending`。微信只在用户最后一条消息后的 24 小时内收机器人的消息，每段要带用户某条消息的 `context_token`，所以收消息时把这一批里最新那条的 `context_token` 和发送时间写进 `weixin.json`（和 `bot_token` 同一个文件，只认这次连接的编号，在收消息的锁里写，断开删掉的文件不会被写回来）。简报写好时最新那条还在 24 小时内，就用它的令牌立即发；不在就等着，用户下次在微信里说话时，先发等着的最近一份（写好不到 24 小时的），再回答这句话，更早等着的记为 `expired`。服务启动接着收时，等着的那份也按同样的规则试一次。发简报和回答排在同一个队列里逐个发，发之前核对它还在等（没发过、没删、没关掉），所以一份只发一次；发的时候 24 小时刚好过了，就接着等。发的是「今天的简报 · 08:30」一行加简报全文，拆段和每段的核对和回答相同，结果记进这一行。关掉选项时，还在等的不再发（删掉那几行）；断开微信时，还在等的记为 `disconnected`。简报页在标题下写「已发到微信」「还没发到微信：……你下次在微信里说话时先发它」或「没发到微信：原因」。
+**简报发到微信**：用户在简报设置的面板上选了「简报同时发到 微信」（`briefWeixin`，只有连着微信时能打开，关掉总是可以）以后，每份简报写好就记一行 `assistant_weixin_briefs`（`weixin/brief.rs`）：没连着微信记为 `disconnected`，连着就是 `pending`。微信只在用户最后一条消息后的 24 小时内收机器人的消息，每段要带用户某条消息的 `context_token`，所以收消息时把这一批里最新那条的 `context_token` 和发送时间写进 `weixin.json`（和 `bot_token` 同一个文件，只认这次连接的编号，在收消息的锁里写，断开删掉的文件不会被写回来）。简报写好时最新那条还在 24 小时内，就用它的令牌立即发；不在就等着，用户下次在微信里说话时，先发等着的最近一份（写好不到 24 小时的），再回答这句话，更早等着的记为 `expired`。服务启动接着收时，等着的那份也按同样的规则试一次。发简报和回答排在同一个队列里逐个发，发之前核对它还在等（没发过、没删、没关掉），所以一份只发一次；发的时候 24 小时刚好过了，就接着等。发的是简报的标题和写成的时刻一行（如「今天的简报 · 08:30」）加简报全文，拆段和每段的核对和回答相同，结果记进这一行。关掉选项时，还在等的不再发（删掉那几行）；断开微信时，还在等的记为 `disconnected`。简报页在标题下写「已发到微信」「还没发到微信：……你下次在微信里说话时先发它」或「没发到微信：原因」。
 
 **连接失效**：`getupdates` 的 `ret` 或 `errcode` 有一个是 `-14` 时，`lapse` 记为 `paused`，停一小时不收，页签显示「连接失效」；一小时后再试，iLink 正常回答了才清掉（超时和空的回答不算），仍是 `-14` 就记为 `stopped`、停下不再收。两种情况用户都可以马上重新连接，新的连接替换旧的。
 

@@ -37,13 +37,15 @@ Rust 编排器（backend/，axum + tokio）
   ├── HTTP 服务：设置、Run、操作、事件流、产物读取
   ├── 编排器 App：Run 驱动、调度、尝试、验证、交付、恢复
   ├── 共享看板 MCP 服务：/mcp/{run}/{token}/lead 和 /mcp/{run}/{token}/task/{task}
+  ├── MCP 路由（janus-tools）：上面两个路径加 /tools
   ├── ACP 客户端（官方 agent-client-protocol SDK）：JSON-RPC 2.0 over stdio
   └── SQLite：配置、Run、事件、尝试、产物
   │  stdio（每个会话一个子进程）
   ▼
 ACP 适配器（~/.janus/cache/adapters/，按需安装）
   ├── @agentclientprotocol/codex-acp         → Codex CLI
-  └── @agentclientprotocol/claude-agent-acp  → Claude Code
+  ├── @agentclientprotocol/claude-agent-acp  → Claude Code
+  └── pi-acp（版本随 Janus 锁定）            → Pi
   │
   ▼
 用户选择的工作目录（任务直接在这里读写）
@@ -52,11 +54,12 @@ ACP 适配器（~/.janus/cache/adapters/，按需安装）
 | 组件 | 说明 |
 | --- | --- |
 | 编排器进程 | 一个 Rust 二进制 `janus`，默认监听 `127.0.0.1:7878`。进行中的 Run 保存在内存的 `App.runs` 中，事实写入 SQLite |
-| ACP 子进程 | 每个会话启动一个独立的适配器子进程：负责人会话一个，每个任务的每次尝试一个。环境变量由 Janus 完整构造，见[安全边界](../operations/20261031-security.md#agent_isolation) |
+| ACP 子进程 | 每个 ACP 会话启动一个独立的适配器子进程（负责人、任务的尝试、对话、值班各自的会话），总数受座位上限约束、闲置时回收，见 [Agent 进程的上限与闲置回收](../domains/20261031-run_lifecycle.md#agent_seats)。环境变量由 Janus 完整构造，见[安全边界](../operations/20261031-security.md#agent_isolation) |
 | 看板 MCP 服务 | 编排器自己提供的 HTTP MCP 端点，供负责人和协作者会话调用，见[看板 MCP 工具](../interfaces/20261031-board_mcp.md) |
 | Web 客户端 | `frontend/web/` 中的浏览器客户端，在手机上跟进任务、回答让任务停下来的请求；编译时嵌进编排器，由编排器提供，见 [Web 客户端](20261126-web.md) |
 | macOS 应用 | `frontend/macos/` 中的 SwiftUI 应用。安装包内带编排器和 Node.js；打开时连接已有的编排器，没有就启动包内的，见 [macOS 应用](20261031-frontend.md) |
 | 适配器管理 | 按需下载、升级、回滚 ACP 适配器，见 [ACP 适配器管理](20261031-adapters.md) |
+| 个人助理 sidecar | `backend/assistant/` 中的 Node.js 进程（pi SDK），编译进 `janus`，用到时装进 `~/.janus/cache/assistant/<版本>/`；每次唤醒启动一个，和 ACP 会话无关，见[个人助理](../domains/20261202-assistant.md#sidecar) |
 
 <a id="run_data_flow"></a>
 ## 一次 Run 的数据流
@@ -64,11 +67,11 @@ ACP 适配器（~/.janus/cache/adapters/，按需安装）
 以默认的目标模式为例：
 
 1. 用户在工作区提交目标（`POST /api/runs`）。Janus 把成员、角色、模型、权限模式、Skill 和 MCP 做成快照，写入 `runs.config`。
-2. Janus 启动负责人会话，接入看板 MCP 服务，先给负责人一段说明（团队名单、看板工具、协作要点），再发送 `/goal <目标>`。
+2. Janus 启动负责人会话，接入看板 MCP 服务，先给负责人一段说明（团队名单、工作目录、协作机制；工具的用法只在工具说明里），再发送 `/goal <目标>`。
 3. 负责人自行推进目标。需要协作时调用 `orchestrate` 提交编排；Janus 校验通过后把任务写入看板。
-4. 调度器按依赖启动任务。每次尝试是一个新的 ACP 会话，结束时 Agent 返回结构化结果，Janus 执行验证并保存产物。
+4. 调度器按依赖启动任务。每次尝试是一个新的 ACP 会话，协作者用 `submit` 交结构化结果，Janus 核对结果的结构（不运行验证命令）并保存产物；需要独立验证时由负责人在编排中安排。
 5. 协作者的进展、阻塞、提问和结果都写成事件。负责人用 `wait` 读取，用 `reply` 回答。
-6. 负责人的目标结束、且没有任务还在执行或可以启动时，Janus 生成交付结果，用户核对后验收。
+6. 负责人的目标结束、且没有任务还在执行或可以启动时，Janus 生成交付结果；Git 仓库上的任务同时把结果提交并合并回任务开始时的分支，合并不下去时交给负责人处理。用户核对后验收。
 
 整个过程中，Agent 发出的审批请求（`session/request_permission`）和表单请求（`elicitation/create`）都转给用户，在应用中统一渲染。
 
