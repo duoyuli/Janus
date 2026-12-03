@@ -281,8 +281,7 @@ struct MemoryHistory: View {
                 .frame(maxHeight: 380)
             }
         }
-        .padding(14)
-        .frame(width: 420)
+        .popoverBody(width: Popover.wide)
         .task { history = await store.memoryHistory(note["id"].str) ?? [:] }
     }
 }

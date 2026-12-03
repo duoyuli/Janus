@@ -58,7 +58,7 @@ struct AssistantSchedule: View {
                     Button(L.text("保存")) { save() }.buttonStyle(.primary).keyboardShortcut(.defaultAction).disabled(saving)
                 }
             }
-            .padding(16).frame(width: 300)
+            .popoverBody()
             .onAppear(perform: reset)
         }
     }

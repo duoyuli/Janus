@@ -137,7 +137,7 @@ struct TimeZoneSearch: View {
             }
             .frame(height: 300)
         }
-        .padding(12).frame(width: 340)
+        .popoverBody()
         .onAppear { focused = true }
     }
 

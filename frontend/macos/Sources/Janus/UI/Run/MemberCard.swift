@@ -22,8 +22,7 @@ struct MemberCard: View {
             }
             if !who.setup.isEmpty { Text(verbatim: who.setup).font(.caption).foregroundStyle(.secondary) }
         }
-        .padding(14)
-        .frame(width: 320, alignment: .leading)
+        .popoverBody()
     }
 }
 

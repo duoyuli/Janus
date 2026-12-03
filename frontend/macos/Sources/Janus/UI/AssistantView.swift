@@ -47,8 +47,7 @@ struct AssistantView: View {
         .navigationTitle(store.assistantName)
         .sheet(isPresented: Binding(get: { store.assistantProposal != nil }, set: { if !$0 { store.assistantProposal = nil } })) {
             if let p = a["today"]["proposals"].array.first(where: { $0["id"].str == store.assistantProposal }) {
-                AssistantProposalCard(store: store, proposal: p) { store.assistantProposal = nil }
-                    .padding(20).frame(width: 600)
+                AssistantProposalSheet(store: store, proposal: p) { store.assistantProposal = nil }
             } else {
                 // Decided meanwhile (or from another window): nothing left to approve.
                 VStack(spacing: 12) {
@@ -406,10 +405,11 @@ struct AssistantConsent: View {
     }
 }
 
-/// A proposal to change a folder: each change with a box to keep or leave it out, what approving
-/// never does, and the two answers. Approving makes only the ticked changes.
+/// A proposal to change a folder, as a form sheet: each change with a box to keep or leave it out,
+/// what approving never does, and the answers: 「不用了」 drops the proposal, the main action makes
+/// only the ticked changes; Cancel (Esc) closes it undecided.
 // @project-doc docs/domains/20261202-assistant.md#folder_changes
-struct AssistantProposalCard: View {
+struct AssistantProposalSheet: View {
     let store: AppStore
     let proposal: JSON
     /// After the person answered.
@@ -420,46 +420,40 @@ struct AssistantProposalCard: View {
     var body: some View {
         let changes = proposal["changes"].array
         let picked = changes.map { $0["index"].int ?? 0 }.filter { !left.contains($0) }
-        Card(tint: Tone.amber.color) {
-            HStack(alignment: .firstTextBaseline) {
-                Text(proposal["title"].str).font(.headline)
-                Pill(L.text("等你审批"), .amber)
-                Spacer()
-                Text("\(proposal["source"].str) · \(proposal["at"].str)").font(.caption).foregroundStyle(.secondary)
-            }
-            if !proposal["why"].str.isEmpty {
-                Text(proposal["why"].str).font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-            }
-            Text(L.text("会改的（\(picked.count)/\(changes.count)）")).font(.subheadline.weight(.semibold))
-            VStack(alignment: .leading, spacing: 4) {
-                ForEach(changes, id: \.self) { c in
-                    let i = c["index"].int ?? 0
-                    Toggle(isOn: Binding(get: { !left.contains(i) }, set: { on in if on { left.remove(i) } else { left.insert(i) } })) {
-                        HStack(spacing: 6) {
-                            Image(systemName: c["kind"].str == "mkdir" ? "folder.badge.plus" : "arrow.right.doc.on.clipboard")
-                                .foregroundStyle(.secondary).accessibilityHidden(true)
-                            Text(c["line"].str).font(.system(.callout, design: .monospaced)).textSelection(.enabled)
+        SheetLayout(title: proposal["title"].str, subtitle: "\(proposal["source"].str) · \(proposal["at"].str)") {
+            VStack(alignment: .leading, spacing: 10) {
+                if !proposal["why"].str.isEmpty {
+                    Text(proposal["why"].str).font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                }
+                Text(L.text("会改的（\(picked.count)/\(changes.count)）")).font(.subheadline.weight(.semibold))
+                VStack(alignment: .leading, spacing: 4) {
+                    ForEach(changes, id: \.self) { c in
+                        let i = c["index"].int ?? 0
+                        Toggle(isOn: Binding(get: { !left.contains(i) }, set: { on in if on { left.remove(i) } else { left.insert(i) } })) {
+                            HStack(spacing: 6) {
+                                Image(systemName: c["kind"].str == "mkdir" ? "folder.badge.plus" : "arrow.right.doc.on.clipboard")
+                                    .foregroundStyle(.secondary).accessibilityHidden(true)
+                                Text(c["line"].str).font(.system(.callout, design: .monospaced)).textSelection(.enabled)
+                            }
                         }
+                        .toggleStyle(.checkbox)
                     }
-                    .toggleStyle(.checkbox)
                 }
-            }
-            Text(L.text("不会动的")).font(.subheadline.weight(.semibold))
-            VStack(alignment: .leading, spacing: 3) {
-                ForEach(proposal["keeps"].array.map(\.str), id: \.self) { k in
-                    Label(k, systemImage: "checkmark.shield").font(.callout).foregroundStyle(.secondary)
+                Text(L.text("不会动的")).font(.subheadline.weight(.semibold))
+                VStack(alignment: .leading, spacing: 3) {
+                    ForEach(proposal["keeps"].array.map(\.str), id: \.self) { k in
+                        Label(k, systemImage: "checkmark.shield").font(.callout).foregroundStyle(.secondary)
+                    }
                 }
-            }
-            HStack {
                 Text(L.text("批准时按文件夹现在的样子再查一遍；做完可以在「它做过的事」里撤销。")).font(.caption).foregroundStyle(.secondary)
-                Spacer()
-                Button(L.text("不用了")) { Task { busy = true; await store.dismissProposal(proposal["id"].str); busy = false; answered() } }
-                Button(picked.count == changes.count ? L.text("全部批准") : L.text("批准选中的 \(picked.count) 项")) {
-                    Task { busy = true; await store.approveProposal(proposal["id"].str, changes: picked); busy = false; answered() }
-                }
-                .buttonStyle(.primary)
-                .disabled(busy || picked.isEmpty)
+            }
+        } footer: {
+            SheetActions(primary: picked.count == changes.count ? L.text("全部批准") : L.text("批准选中的 \(picked.count) 项"),
+                         busy: busy, disabled: picked.isEmpty,
+                         secondary: (L.text("不用了"), { Task { busy = true; await store.dismissProposal(proposal["id"].str); busy = false; answered() } })) {
+                Task { busy = true; await store.approveProposal(proposal["id"].str, changes: picked); busy = false; answered() }
             }
         }
+        .frame(minWidth: 560, idealWidth: 600, minHeight: 360, idealHeight: 480)
     }
 }

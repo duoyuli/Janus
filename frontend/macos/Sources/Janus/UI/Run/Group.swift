@@ -195,9 +195,9 @@ struct GroupHeader: View {
                     if let line = run.usage.words.reminders { Note(text: line, tone: .amber) }
                     UsageSection(run: run, st: st)
                 }
-                .padding(16)
+                .popoverBody(width: Popover.table)
             }
-            .frame(width: 560, height: 520)
+            .frame(height: 520)
         }
     }
 
