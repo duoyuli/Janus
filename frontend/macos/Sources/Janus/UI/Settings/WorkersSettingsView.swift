@@ -161,9 +161,7 @@ struct ConnectionRow: View {
 
     /// The server's pill for the agent's `phase` (its sign-in, then its check), so the label
     /// cannot disagree with the buttons below it.
-    private var status: (String, Tone) {
-        (c["pill"]["text"].str, Tone(rawValue: c["pill"]["tone"].str) ?? .gray)
-    }
+    private var status: (String, Tone) { servedPill(c["pill"]) }
 
     private func remove() {
         let used = store.roles.filter { $0.connection == c["id"].str }.map(\.name)

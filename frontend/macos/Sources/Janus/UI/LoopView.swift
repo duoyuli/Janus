@@ -18,8 +18,8 @@ enum LoopText {
 
     /// The phase as a pill: idle (with when it wakes, unless `short`), working, paused, error.
     static func phase(_ l: JSON, short: Bool = false) -> (String, Tone) {
-        let tone = Tone(rawValue: l["pill"]["tone"].str) ?? .gray
-        return (short ? l["pill"]["text"].str : l["phaseLine"].str, tone)
+        let (text, tone) = servedPill(l["pill"])
+        return (short ? text : l["phaseLine"].str, tone)
     }
 }
 

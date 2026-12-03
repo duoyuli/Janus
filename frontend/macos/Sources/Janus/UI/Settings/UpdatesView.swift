@@ -71,7 +71,7 @@ struct UpdatesView: View {
     }
 
     private var installNote: String {
-        let size = ByteCountFormatter.string(fromByteCount: Int64(updater.downloadSize), countStyle: .file)
+        let size = L.bytes(updater.downloadSize)
         return L.text("将下载 \(size) 并重开 Janus；进行中的任务会中断，重开后自动接着做。")
     }
 

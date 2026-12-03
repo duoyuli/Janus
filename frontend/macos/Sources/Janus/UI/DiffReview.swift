@@ -69,7 +69,7 @@ struct DiffReviewView: View {
                         Text((f.path as NSString).lastPathComponent).lineLimit(1)
                         Spacer()
                         if f.untracked { Text(L.text("新文件")).font(.caption).foregroundStyle(.secondary) }
-                        else { Text(verbatim: "+\(f.added) −\(f.removed)").font(.caption.monospacedDigit()).foregroundStyle(.secondary) }
+                        else { Counts(added: f.added, removed: f.removed) }
                     }
                     .help(f.path)
                     .tag(f.id)
@@ -89,7 +89,7 @@ struct DiffReviewView: View {
                     HStack {
                         Text(f.path).font(.system(.callout, design: .monospaced).weight(.semibold)).textSelection(.enabled)
                         Spacer()
-                        if !f.untracked { Text(verbatim: "+\(f.added) −\(f.removed)").font(.caption.monospacedDigit()).foregroundStyle(.secondary) }
+                        if !f.untracked { Counts(added: f.added, removed: f.removed) }
                     }
                     .padding(.horizontal, 12).padding(.vertical, 9)
                     Divider()

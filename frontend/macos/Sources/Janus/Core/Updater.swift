@@ -419,7 +419,7 @@ final class Updater {
 
     private func fetch(_ parts: [Part], into stage: URL) async throws {
         for (i, p) in parts.enumerated() {
-            let size = ByteCountFormatter.string(fromByteCount: Int64(p.size), countStyle: .file)
+            let size = L.bytes(p.size)
             state = .downloading(part: p.name == "node" ? "Node.js" : "Janus", index: i + 1, count: parts.count, size: size)
             guard let url = p.url else { throw UpdateError(L.text("缺少 \(p.file) 的下载地址")) }
             var req = URLRequest(url: url)

@@ -497,7 +497,7 @@ struct QuietNote: View {
         TimelineView(.periodic(from: .now, by: 5)) { ctx in
             let s = Int((ctx.date.timeIntervalSince1970 * 1000 - last) / 1000)
             if last > 0 && s >= 20 {
-                Text(verbatim: L.text("\(s < 120 ? L.text("\(s) 秒") : L.text("\(s / 60) 分钟"))没有新输出")).font(.caption).foregroundStyle(.secondary)
+                Text(verbatim: L.text("\(L.dur(Double(s) * 1000))没有新输出")).font(.caption).foregroundStyle(.secondary)
                     .help(L.text("Agent 在深度思考或写大段内容，暂时没有新输出"))
             }
         }

@@ -301,9 +301,7 @@ struct PastWorkspaceView: View {
 
 /// How a run's row names its state, as the server words it (a chat in session or ended, a queued
 /// run with its place in the queue).
-func runLabel(_ r: JSON) -> (String, Tone) {
-    (r["label"]["text"].str, Tone(rawValue: r["label"]["tone"].str) ?? .gray)
-}
+func runLabel(_ r: JSON) -> (String, Tone) { servedPill(r["label"]) }
 
 /// A Loop's own mark, wherever the Loop itself is shown (its row, its page): a tinted tile, so
 /// it reads apart from what waits on the person and from the goals it dispatched.

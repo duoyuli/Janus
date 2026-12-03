@@ -164,7 +164,7 @@ struct AssistantBriefs: View {
     }
 
     private func drop(_ id: String, title: String) {
-        guard confirm(L.text("删除「\(title)」？"), L.text("删了就找不回来；今天的删了，今天也不会再写一份。")) else { return }
+        guard confirm(L.text("删除「\(title)」？"), L.text("删了就找不回来；今天的删了，今天也不会再写一份。"), ok: L.text("删除")) else { return }
         Task { await store.dropAssistantBrief(id) }
     }
 }
@@ -228,7 +228,7 @@ struct AssistantMemory: View {
                     Spacer(minLength: 8)
                     Text(verbatim: "\(m["from"].str) · \(m["at"].str)").font(.caption).foregroundStyle(.secondary)
                     Button(L.text("改")) { text = m["text"].str; editing = id }.buttonStyle(.link).font(.caption)
-                    Button(L.text("删")) { Task { await store.dropAssistantMemory(id) } }.buttonStyle(.link).font(.caption)
+                    Button(L.text("删…")) { drop(id, text: m["text"].str) }.buttonStyle(.link).font(.caption)
                 }
             }
             .padding(.horizontal, 12).padding(.vertical, 8)
@@ -237,6 +237,11 @@ struct AssistantMemory: View {
 
     private func save(_ id: String) {
         Task { if await store.editAssistantMemory(id, text: text) { editing = nil } }
+    }
+
+    private func drop(_ id: String, text: String) {
+        guard confirm(L.text("删除这条记忆？"), L.text("「\(L.short(text, 60))」会从「关于我」删掉，助理之后不再用它。"), ok: L.text("删除")) else { return }
+        Task { await store.dropAssistantMemory(id) }
     }
 }
 

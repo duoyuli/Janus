@@ -237,7 +237,7 @@ struct GroupHeader: View {
             }
         }
         if let reference = run.runJSON["config"]["tokenLimit"].double, reference > 0 {
-            Text(verbatim: L.text("Token 用量参考值：\(reference.formatted(.number.locale(L.locale)))"))
+            Text(verbatim: L.text("Token 用量参考值：\(usageNum(Int(reference)))"))
                 .font(.caption).foregroundStyle(.secondary)
         }
     }
@@ -357,7 +357,7 @@ struct WorkLogBar: View {
             if let t {
                 let (label, tone) = t.pill
                 Pill(label, tone)
-                if t.attempts.count > 1 { Pill(L.text("第 \(t.attempts.count) 次")) }
+                if t.attempts.count > 1 { Pill(L.text("第 \(t.attempts.count) 次尝试")) }
             }
             Button(L.text("子任务详情")) { run.show(.task(taskId)) }
                 .buttonStyle(.link).font(.caption)

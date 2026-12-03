@@ -1,8 +1,11 @@
 import SwiftUI
 
-/// How a library router works, at the top of its tab: a short loop that plays the router's steps
-/// beside the steps in words, the one playing highlighted. Clicking a step jumps to it; with
-/// reduced motion the picture stands still and the steps read as a list. It can fold down to the
+/// How a library router works, at the top of its tab: a picture of the router's steps beside the
+/// steps in words, the one shown highlighted, moving on to the next step every `beat` seconds.
+/// Each step is one still picture, the moment that shows what it does (a packet on its way, a
+/// server starting): a picture redrawn every frame would redraw the whole window with it
+/// (docs/architecture/20261031-frontend.md#constraints). Clicking a step jumps to it; with reduced
+/// motion the picture stands on the last step and the steps read as a list. It can fold down to the
 /// one line that says what the router does with the library as it is now.
 // @project-doc docs/domains/20261116-resource_library.md#skill_router
 // @project-doc docs/domains/20261116-resource_library.md#mcp_router
@@ -31,8 +34,8 @@ struct RouterGuide: View {
                 Button(open ? L.text("收起说明") : L.text("展开说明")) { open.toggle() }.buttonStyle(.link).font(.callout)
             }
             if open {
-                TimelineView(.animation(minimumInterval: 1.0 / 30, paused: reduceMotion)) { ctx in
-                    let (step, p) = clock(ctx.date)
+                TimelineView(.periodic(from: start, by: Self.beat)) { _ in
+                    let (step, p) = clock(Date())
                     HStack(alignment: .top, spacing: 18) {
                         Group {
                             switch kind {
@@ -51,18 +54,31 @@ struct RouterGuide: View {
                         }
                         .frame(maxWidth: .infinity, alignment: .leading)
                     }
+                    .animation(Motion.quick(reduceMotion), value: step)
                 }
             }
             Text(now).font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
         }
     }
 
-    /// The step playing at `date` and how far into it (0…1). Reduced motion stays on the last step, finished.
+    /// The step shown at `date` and where in it its picture stands (0…1). Reduced motion stays on the
+    /// last step, finished.
     private func clock(_ date: Date) -> (Int, Double) {
         guard !reduceMotion else { return (steps.count - 1, 1) }
-        let t = max(0, date.timeIntervalSince(start))
+        // A tick lands a hair either side of the step's start.
+        let t = max(0, date.timeIntervalSince(start)) + 0.05
         let step = Int(t / Self.beat) % steps.count
-        return (step, (t / Self.beat).truncatingRemainder(dividingBy: 1))
+        return (step, still(step))
+    }
+
+    /// The moment of each step its picture shows: the copies sliding in, the description on its way,
+    /// the catalog read (or the search sent), the SKILL.md coming back; the one entry, the first
+    /// call reaching a server as it starts, two sessions sharing it, the idle server stopped.
+    private func still(_ step: Int) -> Double {
+        switch kind {
+        case .skill: return [0.45, 0.45, searched ? 0.3 : 0.45, 0.6][step]
+        case .mcp: return [1, 0.78, 0.5, 0.9][step]
+        }
     }
 
     private func stepRow(_ i: Int, current: Int?) -> some View {
@@ -87,7 +103,7 @@ struct RouterGuide: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .animation(.easeOut(duration: 0.25), value: on)
+        .animation(Motion.quick(reduceMotion), value: on)
     }
 
     private var steps: [(title: String, detail: String)] {

@@ -49,6 +49,8 @@ enum L {
         if let t = cal.date(byAdding: .day, value: 1, to: now), cal.isDate(date, inSameDayAs: t) { return L.text("明天 \(time)") }
         return (cal.component(.year, from: date) == cal.component(.year, from: now) ? language.day : language.year).string(from: date)
     }
+    /// A download's size (「12.3 MB」), in the app's language rather than the system's.
+    static func bytes(_ n: Int) -> String { Int64(n).formatted(.byteCount(style: .file).locale(locale)) }
     static func dur(_ ms: Double) -> String {
         let s = max(0, Int((ms / 1000).rounded()))
         if ms < 1000 { return L.text("不到 1 秒") }

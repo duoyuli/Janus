@@ -30,8 +30,7 @@ struct UsageBillView: View {
                         .help(L.text("立即从 models.dev 下载最新的模型价格"))
                     if let bill {
                         Button(L.text("复制账单")) {
-                            NSPasteboard.general.clearContents()
-                            NSPasteboard.general.setString(bill.text, forType: .string)
+                            copyText(bill.text)
                             store.show(L.text("已复制用量账单"))
                         }
                     }

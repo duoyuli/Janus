@@ -626,7 +626,6 @@
 "第 %lld / %lld 条 · %@ · %@：%@" = "%lld of %lld · %@ · %@: %@";
 "第 %lld 条，" = "Criterion %lld, ";
 "第 %lld 条，共 %lld 条" = "Event %lld of %lld";
-"第 %lld 次" = "Attempt %lld";
 "第 %lld 次尝试" = "Attempt %lld";
 "等你拍板" = "Your Call";
 "等你回答" = "Waiting for your answer";
@@ -1680,7 +1679,9 @@
 "自己写一条" = "Write One";
 "主题，比如 工作" = "Topic, such as work";
 "还没有。助理读了信息源后，会把你的身份、工作、偏好这类长期的事记在这里；你在对话里说的也会记进来。" = "Nothing yet. Once the assistant has read your sources, lasting things about you such as who you are, your work and your preferences are kept here, and so is what you tell it in the conversation.";
-"删" = "Delete";
+"删…" = "Delete…";
+"删除这条记忆？" = "Delete this memory?";
+"「%@」会从「关于我」删掉，助理之后不再用它。" = "\"%@\" will be removed from About me, and the assistant won't use it again.";
 "它做过的事" = "What It Did";
 "助理每一次写记忆、记待办、提方案、整理文件夹、写简报都记在这里；能撤销的在这里撤销" = "Every memory, todo, proposal, folder change and brief of the assistant is listed here; undo what can be undone here";
 "看" = "View";

@@ -240,7 +240,7 @@ struct TopicView: View {
                         .padding(.vertical, 3).padding(.trailing, 6)
                         .memberHover(w)
                         Pill(label, tone)
-                        if t.attempts.count > 1 { Pill(L.text("第 \(t.attempts.count) 次")) }
+                        if t.attempts.count > 1 { Pill(L.text("第 \(t.attempts.count) 次尝试")) }
                         Spacer(minLength: 0)
                         Text(verbatim: L.text("话题 \(st.feed.topics[taskId]?.count ?? 0)")).font(.caption).foregroundStyle(.secondary)
                     }
