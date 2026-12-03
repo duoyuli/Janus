@@ -4,6 +4,12 @@ Janus 的版本按日期命名，新版本写在最上面，每节列出这一�
 
 Janus versions are named by date, newest first. Each section lists the changes of that version: what people can see, and bug fixes, performance and stability improvements (internal ones included), in Chinese and then in English. Write the section for a version in `CHANGELOG.md` before releasing it: the `Release` workflow uses that section as the GitHub Release notes and fails when there is no `## <version>` section. A release candidate (RC) gets a section too, titled with its version (`## 2026.11.27-rc.1`); when its changes ship in a stable version, merge those RC sections into the stable one. See [CI and releases](docs/operations/20261101-ci_release.md#release) for the format and the release steps.
 
+## 2026.12.03.6
+
+- 修复：开着助理页时，「今天 HH:MM 看过一遍」和每个信息源「收集」的时刻会停在旧的时间：助理再看一遍、没收到新内容时没有告诉应用。现在显示的那一分钟变了，应用就会跟着更新。
+
+- Fix: with the assistant's page open, "looked today at HH:MM" and each source's "collected" time could stay on an old time: when the assistant looked again and found nothing new, the app was not told. The app now follows as soon as the minute shown changes.
+
 ## 2026.12.03.5
 
 - 修复：Agent 请你批准一个操作、却没有给「拒绝」选项时，你点「拒绝」实际回给它的是「允许一次」。现在这种情况回给它的是「已取消」，不会再把拒绝当成允许。
