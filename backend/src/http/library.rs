@@ -56,12 +56,19 @@ pub(super) async fn mcp_draft(
     reply(mcp_draft::edit(draft, None, None, lang))
 }
 
-/// One edit in the MCP editor: `{draft, line?, text?}`, the draft with a typed command line or
-/// JSON, comes back as the editor draws it (`setup_view::mcp_draft::edit`).
-pub(super) async fn edit_mcp_draft(Wording(lang): Wording, Body(body): Body<Value>) -> ApiResult {
-    use crate::setup_view::mcp_draft;
-    let draft: mcp_draft::Draft = serde_json::from_value(body["draft"].clone()).unwrap_or_default();
-    reply(mcp_draft::edit(draft, body["line"].as_str(), body["text"].as_str(), lang))
+/// One edit in the MCP editor: `{draft, line?, text?}`.
+#[derive(Deserialize)]
+pub(super) struct DraftEdit {
+    #[serde(default)]
+    draft: crate::setup_view::mcp_draft::Draft,
+    line: Option<String>,
+    text: Option<String>,
+}
+
+/// The draft with a typed command line or JSON comes back as the editor draws it
+/// (`setup_view::mcp_draft::edit`).
+pub(super) async fn edit_mcp_draft(Wording(lang): Wording, Body(e): Body<DraftEdit>) -> ApiResult {
+    reply(crate::setup_view::mcp_draft::edit(e.draft, e.line.as_deref(), e.text.as_deref(), lang))
 }
 
 /// The community's picks on the shelf of each library tab, with what the library has already.
@@ -157,19 +164,22 @@ pub(super) async fn edit_skill(
 }
 
 // @project-doc docs/interfaces/20261031-http_api.md#folder_skills
-pub(super) async fn scan_skill_folder(State(app): State<Arc<App>>, Body(body): Body<Value>) -> ApiResult {
-    reply(app.scan_skill_folder(body["path"].as_str().unwrap_or(""))?)
+/// A folder of skills on this Mac: `{path}`, and to import some of them `{path, paths}`.
+#[derive(Deserialize)]
+pub(super) struct SkillFolder {
+    #[serde(default)]
+    path: String,
+    paths: Option<Vec<String>>,
 }
 
-pub(super) async fn import_skill(State(app): State<Arc<App>>, Body(body): Body<Value>) -> ApiResult {
-    let path = body["path"].as_str().unwrap_or("");
-    match body.get("paths") {
-        Some(paths) => {
-            let paths =
-                Vec::<String>::deserialize(paths).map_err(|_| ApiError::bad_request("Skill 路径必须是字符串列表"))?;
-            reply(app.import_skill_selection(path, &paths).await?)
-        }
-        None => reply(app.import_skill_folder(path).await?),
+pub(super) async fn scan_skill_folder(State(app): State<Arc<App>>, Body(f): Body<SkillFolder>) -> ApiResult {
+    reply(app.scan_skill_folder(&f.path)?)
+}
+
+pub(super) async fn import_skill(State(app): State<Arc<App>>, Body(f): Body<SkillFolder>) -> ApiResult {
+    match f.paths {
+        Some(paths) => reply(app.import_skill_selection(&f.path, &paths).await?),
+        None => reply(app.import_skill_folder(&f.path).await?),
     }
 }
 
@@ -193,8 +203,15 @@ pub(super) async fn edit_mcp(
     warmed(&app, app.save_mcp(Some(&id), &body).await)
 }
 
-pub(super) async fn import_mcp(State(app): State<Arc<App>>, Body(body): Body<Value>) -> ApiResult {
-    let imported = app.import_mcp_config(body["text"].as_str().unwrap_or("")).await?;
+/// Text the person pasted: `{text}`.
+#[derive(Deserialize)]
+pub(super) struct Pasted {
+    #[serde(default)]
+    text: String,
+}
+
+pub(super) async fn import_mcp(State(app): State<Arc<App>>, Body(p): Body<Pasted>) -> ApiResult {
+    let imported = app.import_mcp_config(&p.text).await?;
     for id in imported["items"].as_array().into_iter().flatten().filter_map(|i| i["id"].as_str()) {
         app.warm_mcp(id);
     }
@@ -207,8 +224,15 @@ pub(super) async fn warm_mcp(State(app): State<Arc<App>>, UrlPath(id): UrlPath<S
     ok()
 }
 
-pub(super) async fn add_source(State(app): State<Arc<App>>, Body(body): Body<Value>) -> ApiResult {
-    reply(app.add_source(body["url"].as_str().unwrap_or("")).await?)
+/// A Git repository to take skills from: `{url}`.
+#[derive(Deserialize)]
+pub(super) struct NewSource {
+    #[serde(default)]
+    url: String,
+}
+
+pub(super) async fn add_source(State(app): State<Arc<App>>, Body(s): Body<NewSource>) -> ApiResult {
+    reply(app.add_source(&s.url).await?)
 }
 
 pub(super) async fn check_sources(State(app): State<Arc<App>>) -> ApiResult {
@@ -218,11 +242,16 @@ pub(super) async fn check_sources(State(app): State<Arc<App>>) -> ApiResult {
 pub(super) async fn import_from_source(
     State(app): State<Arc<App>>,
     UrlPath(id): UrlPath<String>,
-    Body(body): Body<Value>,
+    Body(chosen): Body<Chosen>,
 ) -> ApiResult {
-    let paths: Vec<String> =
-        body["paths"].as_array().into_iter().flatten().filter_map(|p| p.as_str().map(str::to_owned)).collect();
-    reply(app.import_from_source(&id, &paths).await?)
+    reply(app.import_from_source(&id, &chosen.paths).await?)
+}
+
+/// The skills of a source to import: `{paths}`.
+#[derive(Deserialize)]
+pub(super) struct Chosen {
+    #[serde(default)]
+    paths: Vec<String>,
 }
 
 pub(super) async fn update_source(State(app): State<Arc<App>>, UrlPath(id): UrlPath<String>) -> ApiResult {

@@ -157,6 +157,23 @@ fn routes_read_bodies_and_queries_through_janus_extractors() {
     assert!(found.is_empty(), "take `Body(b): Body<T>` or `Params(q): Params<T>` instead:\n{}", found.join("\n"));
 }
 
+/// A route that reads fields of its body names them in a struct it takes as `Body<T>`, so a body
+/// whose fields have the wrong type is refused in words instead of read as empty, and the fields a
+/// route takes are written in one place. A route that hands the whole body on takes `Body<Value>`.
+#[test]
+fn routes_name_the_body_fields_they_read() {
+    let mut found = Vec::new();
+    for path in sources("backend/src/http", &["rs"]) {
+        let text = fs::read_to_string(&path).unwrap();
+        for (i, line) in production(&path, &text).lines().enumerate() {
+            if ["body[", "body.get("].iter().any(|p| line.contains(p)) {
+                found.push(format!("{}:{}: {}", rel(&path), i + 1, line.trim()));
+            }
+        }
+    }
+    assert!(found.is_empty(), "read the fields through a `Body<T>` struct instead:\n{}", found.join("\n"));
+}
+
 /// The route table of `http_api.md` says the paths outside it are not the API, so it lists every
 /// route the service registers, and nothing it does not.
 #[test]

@@ -247,10 +247,8 @@ pub(super) async fn decline_proposed(
 pub(super) async fn action(
     State(app): State<Arc<App>>,
     UrlPath(id): UrlPath<String>,
-    Body(body): Body<Value>,
+    Body(req): Body<ActionRequest>,
 ) -> ApiResult {
-    let req: ActionRequest =
-        serde_json::from_value(body).map_err(|e| ApiError::bad_request(format!("操作的内容不对：{e}")))?;
     match app.request_action(&id, &req).await? {
         ActionReply::Done => ok(),
         ActionReply::Duplicate => reply(json!({ "ok": true, "duplicate": true, "commandId": req.command_id })),

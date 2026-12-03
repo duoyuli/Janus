@@ -64,13 +64,20 @@ pub(super) async fn meta(State(app): State<Arc<App>>) -> ApiResult {
 }
 
 /// Take or decline the newer default text of an edited default role: `{field, adopt}`.
+#[derive(Deserialize)]
+pub(super) struct SeedChoice {
+    #[serde(default)]
+    field: String,
+    #[serde(default)]
+    adopt: bool,
+}
+
 pub(super) async fn seed_choice(
     State(app): State<Arc<App>>,
     UrlPath(id): UrlPath<String>,
-    Body(body): Body<Value>,
+    Body(c): Body<SeedChoice>,
 ) -> ApiResult {
-    let field = body["field"].as_str().unwrap_or_default();
-    reply(app.seed_choice(&id, field, body["adopt"].as_bool().unwrap_or(false))?)
+    reply(app.seed_choice(&id, &c.field, c.adopt)?)
 }
 
 /// Everything the setup screens need in one request (`setup_view::setup`).
@@ -109,10 +116,16 @@ pub(super) async fn save_host_env(State(app): State<Arc<App>>, Body(body): Body<
     reply(app.save_host_env(&body)?)
 }
 
+#[derive(Deserialize)]
+pub(super) struct HostCommand {
+    #[serde(default)]
+    command: String,
+}
+
 /// Run a command as the person and as an agent would, to compare: the app on this Mac only, as it
 /// runs what it is given.
-pub(super) async fn try_host_command(State(app): State<Arc<App>>, Body(body): Body<Value>) -> ApiResult {
-    reply(app.try_host_command(body["command"].as_str().unwrap_or("")).await?)
+pub(super) async fn try_host_command(State(app): State<Arc<App>>, Body(c): Body<HostCommand>) -> ApiResult {
+    reply(app.try_host_command(&c.command).await?)
 }
 
 pub(super) async fn save(
@@ -167,15 +180,19 @@ pub(super) async fn role_avatar(State(app): State<Arc<App>>, UrlPath(id): UrlPat
     }
 }
 
-/// Set a digital employee's picture: `{"data": "<the image file, base64>"}`, cropped square here.
-/// Returns the role.
+/// A digital employee's picture: `{"data": "<the image file, base64>"}`.
+#[derive(Deserialize)]
+pub(super) struct Avatar {
+    data: String,
+}
+
+/// Set a digital employee's picture, cropped square here. Returns the role.
 pub(super) async fn set_role_avatar(
     State(app): State<Arc<App>>,
     UrlPath(id): UrlPath<String>,
-    Body(body): Body<Value>,
+    Body(a): Body<Avatar>,
 ) -> ApiResult {
-    let data = body["data"].as_str().ok_or_else(|| ApiError::bad_request("缺少头像数据 data"))?;
-    reply(app.set_role_avatar(&id, Some(data))?)
+    reply(app.set_role_avatar(&id, Some(&a.data))?)
 }
 
 /// Take a digital employee back to its initials. Returns the role.
@@ -189,9 +206,16 @@ pub(super) async fn role_file(State(app): State<Arc<App>>, UrlPath(id): UrlPath<
 }
 
 /// Rename a group of digital employees: `{from, to}`.
-pub(super) async fn rename_role_group(State(app): State<Arc<App>>, Body(body): Body<Value>) -> ApiResult {
-    let text = |k: &str| body[k].as_str().unwrap_or("").to_string();
-    reply(json!({ "moved": app.rename_role_group(&text("from"), &text("to"))? }))
+#[derive(Deserialize)]
+pub(super) struct GroupRename {
+    #[serde(default)]
+    from: String,
+    #[serde(default)]
+    to: String,
+}
+
+pub(super) async fn rename_role_group(State(app): State<Arc<App>>, Body(r): Body<GroupRename>) -> ApiResult {
+    reply(json!({ "moved": app.rename_role_group(&r.from, &r.to)? }))
 }
 
 /// What workspace `id`'s shared material editor opens with when the person takes up `{lines}`
@@ -199,17 +223,28 @@ pub(super) async fn rename_role_group(State(app): State<Arc<App>>, Body(body): B
 pub(super) async fn brief_draft(
     State(app): State<Arc<App>>,
     UrlPath(id): UrlPath<String>,
-    Body(body): Body<Value>,
+    Body(taken): Body<TakenLines>,
 ) -> ApiResult {
-    let lines: Vec<String> =
-        body["lines"].as_array().into_iter().flatten().filter_map(|l| l.as_str()).map(str::to_string).collect();
-    reply(json!({ "text": app.brief_draft(&id, &lines)?, "limit": crate::agents::BRIEF_LIMIT }))
+    reply(json!({ "text": app.brief_draft(&id, &taken.lines)?, "limit": crate::agents::BRIEF_LIMIT }))
+}
+
+#[derive(Deserialize)]
+pub(super) struct TakenLines {
+    #[serde(default)]
+    lines: Vec<String>,
 }
 
 /// Put a whole group on one agent: `{group, connection}` (`group` empty: those in no group).
-pub(super) async fn bind_role_group(State(app): State<Arc<App>>, Body(body): Body<Value>) -> ApiResult {
-    let text = |k: &str| body[k].as_str().unwrap_or("").to_string();
-    reply(app.bind_role_group(&text("group"), &text("connection"))?)
+#[derive(Deserialize)]
+pub(super) struct GroupBinding {
+    #[serde(default)]
+    group: String,
+    #[serde(default)]
+    connection: String,
+}
+
+pub(super) async fn bind_role_group(State(app): State<Arc<App>>, Body(b): Body<GroupBinding>) -> ApiResult {
+    reply(app.bind_role_group(&b.group, &b.connection)?)
 }
 
 #[derive(Deserialize)]
@@ -241,16 +276,21 @@ pub(super) async fn adapter_action(
     State(app): State<Arc<App>>,
     UrlPath((id, action)): UrlPath<(String, String)>,
     Wording(lang): Wording,
-    body: Option<Body<Value>>,
+    body: Option<Body<AdapterVersion>>,
 ) -> ApiResult {
     let action = AdapterAction::parse(&action).ok_or_else(|| ApiError::not_found(format!("没有这个操作：{action}")))?;
-    let body = body.map(|b| b.0).unwrap_or_default();
-    let version = body["version"].as_str().filter(|v| !v.is_empty()).map(str::to_owned);
+    let version = body.and_then(|Body(b)| b.version).filter(|v| !v.is_empty());
     match action {
         AdapterAction::Install => app.start_adapter_install(&id, version),
         AdapterAction::Use => app.use_adapter_version(&id, version.as_deref().unwrap_or("")),
     }?;
     reply(adapters_in(&app, lang))
+}
+
+/// The adapter version to install or use: `{version?}`; none installs the pinned one.
+#[derive(Deserialize)]
+pub(super) struct AdapterVersion {
+    version: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -302,16 +342,26 @@ pub(super) async fn role_draft(
     reply(crate::setup_view::role_draft(&draft, &app.connections()?, lang))
 }
 
-/// An agent's environment text with its auth's template brought in (`{text, kind, auth}`): the
-/// template's lines for variables the text does not set yet, after what is there.
-pub(super) async fn env_template(Body(body): Body<Value>) -> ApiResult {
+/// An agent's environment text and the auth whose template to bring in: `{text, kind, auth}`.
+#[derive(Deserialize)]
+pub(super) struct EnvText {
+    #[serde(default)]
+    text: String,
+    #[serde(default)]
+    kind: String,
+    #[serde(default)]
+    auth: String,
+}
+
+/// The environment text with its auth's template brought in: the template's lines for variables
+/// the text does not set yet, after what is there.
+pub(super) async fn env_template(Body(e): Body<EnvText>) -> ApiResult {
     let kinds = agents::kinds();
     let template = kinds
         .as_array()
-        .and_then(|k| k.iter().find(|k| k["id"] == body["kind"]))
-        .and_then(|k| k["auths"].as_array()?.iter().find(|a| a["id"] == body["auth"]))
+        .and_then(|k| k.iter().find(|k| k["id"] == e.kind.as_str()))
+        .and_then(|k| k["auths"].as_array()?.iter().find(|a| a["id"] == e.auth.as_str()))
         .and_then(|a| a["template"].as_str())
         .ok_or_else(|| ApiError::bad_request("这种认证方式没有模板"))?;
-    let text = body["text"].as_str().unwrap_or("");
-    reply(json!({ "text": crate::setup_view::with_template(text, template) }))
+    reply(json!({ "text": crate::setup_view::with_template(&e.text, template) }))
 }

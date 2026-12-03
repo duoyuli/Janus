@@ -472,5 +472,17 @@ mod tests {
         assert_eq!(text, "查询参数不对：missing field `period`");
         let ok = mark("application/json", r#"{"key": "k"}"#).await.unwrap();
         assert_eq!(ok.status(), reqwest::StatusCode::OK);
+        // A field of the wrong type is refused, not read as if it were left out.
+        let env = |body: &'static str| {
+            http.post(format!("{base}/api/agent-env/template"))
+                .header("content-type", "application/json")
+                .body(body)
+                .send()
+        };
+        let (status, text) = refused(env(r#"{"text": 5, "kind": "claude", "auth": "apikey"}"#).await.unwrap()).await;
+        assert_eq!(status, reqwest::StatusCode::BAD_REQUEST);
+        assert!(text.starts_with("请求体的内容不对：text: invalid type"), "{text}");
+        let (status, text) = refused(env(r#"{"kind": "claude", "auth": "apikey"}"#).await.unwrap()).await;
+        assert_eq!(status, reqwest::StatusCode::OK, "{text}");
     }
 }
