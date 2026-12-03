@@ -14,7 +14,7 @@ struct AssistantTellCard: View {
 
     var body: some View {
         let tone: Tone = kind == "digest" ? .amber : .violet
-        VStack(alignment: .leading, spacing: 4) {
+        Card(padding: 10, spacing: 4) {
             HStack(spacing: 6) {
                 Text(parts["head"].str).font(.caption.weight(.semibold)).foregroundStyle(tone.color)
                 Text(parts["src"].str).font(.caption).foregroundStyle(.secondary)
@@ -35,10 +35,7 @@ struct AssistantTellCard: View {
                 }
             }
         }
-        .padding(10)
-        .background(Color.card, in: RoundedRectangle(cornerRadius: 10))
         .overlay(alignment: .leading) { Rectangle().fill(tone.color).frame(width: 3).clipShape(RoundedRectangle(cornerRadius: 2)) }
-        .overlay { RoundedRectangle(cornerRadius: 10).strokeBorder(Color.line) }
     }
 }
 
@@ -54,13 +51,13 @@ struct AssistantToday: View {
             }
             HStack(spacing: 6) {
                 ForEach(Array(seen["today"].array.enumerated()), id: \.offset) { _, t in
-                    VStack(spacing: 2) {
-                        Text(verbatim: "\(t["n"].int ?? 0)").font(.title3.weight(.semibold).monospacedDigit())
-                        Text(t["label"].str).font(.caption).foregroundStyle(.secondary)
+                    Card(padding: 6) {
+                        VStack(spacing: 2) {
+                            Text(verbatim: "\(t["n"].int ?? 0)").font(.title3.weight(.semibold).monospacedDigit())
+                            Text(t["label"].str).font(.caption).foregroundStyle(.secondary)
+                        }
+                        .frame(maxWidth: .infinity)
                     }
-                    .frame(maxWidth: .infinity).padding(.vertical, 6)
-                    .background(Color.card, in: RoundedRectangle(cornerRadius: 8))
-                    .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(Color.line))
                 }
             }
             Text(seen["caption"].str).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
