@@ -121,7 +121,7 @@ async fn main() -> Result<()> {
         }
         Some("--help" | "-h") => {
             println!(
-                "janus {}: local multi-agent workspace. Run without arguments to start the server.\n`janus migrate --dry-run` previews the data upgrade without changing anything.\n\nSettings (environment, else ~/.janus/config.toml): JANUS_HOME, JANUS_ADDR (addr), JANUS_NODE (node), JANUS_MAX_CONCURRENT_ATTEMPTS (max_concurrent_attempts), JANUS_MAX_RUNNING_RUNS (max_running_runs), JANUS_RUN_TOKEN_BUDGET (run_token_budget).\nSee docs/operations/20261031-deployment.md.",
+                "janus {}: local multi-agent workspace. Run without arguments to start the server.\n`janus migrate --dry-run` previews the data upgrade without changing anything.\n\nSettings (environment, else ~/.janus/config.toml): JANUS_HOME, JANUS_ADDR (addr), JANUS_NODE (node), JANUS_MAX_CONCURRENT_ATTEMPTS (max_concurrent_attempts), JANUS_MAX_RUNNING_RUNS (max_running_runs), JANUS_MAX_AGENT_SESSIONS (max_agent_sessions), JANUS_MAX_OPEN_CHATS (max_open_chats), JANUS_RUN_TOKEN_BUDGET (run_token_budget), JANUS_HOST_HOME.\nFor tests only: JANUS_LAN_HOST, JANUS_WEIXIN_URL (weixin_url) and the JANUS_*_MS waits.\nSee docs/interfaces/20261031-configuration.md.",
                 VERSION
             );
             return Ok(());

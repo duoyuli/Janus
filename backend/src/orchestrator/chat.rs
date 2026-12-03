@@ -1,8 +1,9 @@
 //! Chats: a conversation with one digital employee, as a run of its own kind. The employee is the
 //! run's one member and holds its main session; there is no board, no goal and no delivery. The
 //! conversation works in a scratch directory under Janus home made for it, and everything else
-//! (messages, steering, takeover, approvals and forms, images, `@` files, controls, usage, reopening
-//! after a restart) is the same as in the lead's conversation.
+//! (messages, steering, approvals and forms, images, `@` files, controls, usage, reopening after a
+//! restart) is the same as in the lead's conversation; only takeover is not: stopping a chat's turn
+//! leaves it waiting for the next message.
 // @project-doc docs/domains/20261120-chats.md#chat_model
 
 use super::*;

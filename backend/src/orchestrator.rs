@@ -225,7 +225,7 @@ pub struct Member {
     /// The permission mode in the agent's own words, e.g. "Full access", shown in the run's audit
     /// view; Janus itself does not check it.
     pub permission: String,
-    /// Codex or Claude Code: what its connection runs.
+    /// Codex, Claude Code or Pi: what its connection runs.
     pub runtime: Runtime,
     /// The provider's custom prompt, appended to every prompt this member receives.
     pub prompt: String,

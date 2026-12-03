@@ -299,7 +299,7 @@ enum Snapshots {
         case "assistant-name": await store.setAssistantName(arg)
         // The daily brief's time, with the channels it also goes to switched on, and the organizing
         // interval, as the schedule panel saves them (`assistant-brief-at 07:45`, `off`,
-        // `off briefWeixin`; `assistant-organize-every 2`, `0`).
+        // `off briefWeixin`; `assistant-organize-minutes 30`, `0`).
         case "assistant-brief-at":
             let p = arg.split(separator: " ").map(String.init)
             let at = p.first ?? ""

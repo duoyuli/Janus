@@ -103,7 +103,7 @@ fn ok() -> ApiResult {
 /// (a page that rebinds its own domain to 127.0.0.1 still sends that domain), and there is no
 /// `Origin` or `Sec-Fetch-Site` (browsers add them to a page's requests; the app sends neither).
 /// Such a request needs no device cookie (`devices::guard`), and only it may do what decides who
-/// gets in or what agents reach (`local_app_only`).
+/// gets in or what agents reach (`app_only`).
 // @project-doc docs/operations/20261031-security.md#paired_devices
 fn from_local_app(headers: &HeaderMap) -> bool {
     let host = headers.get(header::HOST).and_then(|h| h.to_str().ok()).unwrap_or("");

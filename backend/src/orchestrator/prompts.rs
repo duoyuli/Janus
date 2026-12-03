@@ -378,8 +378,8 @@ When you finish: Hand in your result, reporting each acceptance criterion in ord
     .to_string()
 }
 
-/// A session's system layer: Janus's instructions for it (its brief or rules, then where the
-/// library's skills are listed), then the person's standing rules.
+/// A session's system layer: Janus's instructions for it (its brief or rules), then the person's
+/// standing rules.
 pub(super) fn system_layer(parts: &[&str]) -> String {
     parts.iter().map(|t| t.trim()).filter(|t| !t.is_empty()).collect::<Vec<_>>().join("\n\n")
 }
