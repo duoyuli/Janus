@@ -14,6 +14,7 @@ use super::{ArtifactView, DeliveryView, RunState, TaskShown, list, text, texts};
 use crate::db::Event;
 use crate::events::EventKind;
 use crate::lang::tr;
+use crate::text::{clip, short_sha};
 use serde::Serialize;
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
@@ -581,7 +582,7 @@ fn team(st: &RunState, w: &Words) -> TeamNotes {
 
 fn git_place(r: &super::RunInfo, w: &Words) -> GitPlace {
     let l = w.lang;
-    let base: String = r.base_ref.chars().take(8).collect();
+    let base = short_sha(&r.base_ref);
     let mut from = if r.branch.is_empty() {
         tr!(l, "从提交 {base} 切出", "Made from commit {base}")
     } else {
@@ -595,7 +596,7 @@ fn git_place(r: &super::RunInfo, w: &Words) -> GitPlace {
     let target = r.merge_target();
     let own = target == r.own_branch;
     let to = if r.merged_into == target && !r.merged_at.is_empty() {
-        let at: String = r.merged_at.chars().take(8).collect();
+        let at = short_sha(&r.merged_at);
         tr!(l, "结果已合并到 {target}（{at}）", "Result merged into {target} ({at})")
     } else if own {
         tr!(l, "交付时放到新分支 {target}", "Goes to the new branch {target} on delivery")
@@ -619,11 +620,6 @@ fn git_place(r: &super::RunInfo, w: &Words) -> GitPlace {
     GitPlace { from, to, targets }
 }
 
-/// A string cut to `n` characters with an ellipsis (the apps' `L.short`).
-fn short(t: &str, n: usize) -> String {
-    if t.chars().count() > n { t.chars().take(n).collect::<String>() + "…" } else { t.to_string() }
-}
-
 /// One event of a task's trace, as the task page shows it.
 fn trace_row(e: &Event, note: Option<&SectionNote>, w: &Words) -> TraceRow {
     let l = w.lang;
@@ -635,7 +631,7 @@ fn trace_row(e: &Event, note: Option<&SectionNote>, w: &Words) -> TraceRow {
         AttemptHead {
             title: tr!(l, "尝试 {n}", "Attempt {n}"),
             runtime: format!("{}{}", text(&d["runtime"]), note.map(|x| x.note.as_str()).unwrap_or("")),
-            session: short(&text(&d["session"]), 40),
+            session: clip(&text(&d["session"]), 40),
             place: note.and_then(|x| x.git.clone()).unwrap_or_else(|| text(&d["workspace"])),
         }
     });
@@ -645,9 +641,9 @@ fn trace_row(e: &Event, note: Option<&SectionNote>, w: &Words) -> TraceRow {
             let after = if kind == EventKind::ToolStarted {
                 l.pick("等待返回…", "Waiting for the result…").to_string()
             } else {
-                format!("→ {}", short(&text(&d["output"]), 200))
+                format!("→ {}", clip(&text(&d["output"]), 200))
             };
-            plain("call", format!("{} {}\n{after}", text(&d["tool"]), short(&text(&d["input"]), 200)), Tone::Gray)
+            plain("call", format!("{} {}\n{after}", text(&d["tool"]), clip(&text(&d["input"]), 200)), Tone::Gray)
         }
         EventKind::QuestionAsked => {
             let (q, options) = (text(&d["question"]), texts(&d["options"]).join(" / "));

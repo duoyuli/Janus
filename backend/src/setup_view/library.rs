@@ -151,7 +151,7 @@ pub fn dress_source(src: &mut Value, lang: Lang) {
         .filter(|o| !imported.contains(&s(&o["path"])))
         .cloned()
         .collect();
-    let commit: String = s(&src["commit"]).chars().take(7).collect();
+    let commit = crate::text::short_sha(s(&src["commit"])).to_string();
     let mut caption = tr!(lang, "GitHub · 提交 {commit}", "GitHub · Commit {commit}");
     if !pending.is_empty() {
         let n = pending.len();
@@ -236,7 +236,7 @@ mod tests {
         });
         dress_source(&mut src, Zh);
         assert_eq!(src["name"], "o/r/skills @dev");
-        assert_eq!(src["caption"], "GitHub · 提交 0123456 · 1 个未导入");
+        assert_eq!(src["caption"], "GitHub · 提交 01234567 · 1 个未导入");
         assert_eq!(src["pending"], json!([{ "path": "b" }]));
         let mut all =
             json!({ "repo": "o/r", "commit": "abc", "offers": [{ "path": "a" }], "imported": [{ "path": "a" }] });

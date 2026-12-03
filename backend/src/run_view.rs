@@ -1719,11 +1719,6 @@ fn image_paths(d: &Value) -> Vec<String> {
     list(&d["images"]).iter().map(|i| text(&i["path"])).filter(|p| !p.is_empty()).collect()
 }
 
-/// At most `n` characters of `t`, marked with `…` when cut: a preview in a list or a tooltip.
-fn short(t: &str, n: usize) -> String {
-    if t.chars().count() > n { t.chars().take(n).collect::<String>() + "…" } else { t.to_string() }
-}
-
 /// `t` with its Markdown marks dropped (links to their text, `**`, backticks, heading marks), for
 /// a preview cut to a length.
 fn plain(t: &str) -> String {

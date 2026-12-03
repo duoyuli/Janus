@@ -15,6 +15,7 @@ use super::{RunState, list, text, texts, truthy, visible_text};
 use crate::db::Event;
 use crate::events::EventKind;
 use crate::lang::tr;
+use crate::text::clip;
 use serde::Serialize;
 use serde_json::Value;
 use std::collections::{BTreeMap, HashMap};
@@ -255,7 +256,7 @@ fn post(e: &Event, d: &Value, st: &RunState, handed: &mut HashMap<String, Vec<St
             p.kind = PostKind::Failed;
             p.by = "janus".into();
             let n = e.attempt.unwrap_or(1);
-            p.text = tr!(l, "第 {n} 次没做成：{}", "Attempt {n} did not finish: {}", short(&text(&d["error"])));
+            p.text = tr!(l, "第 {n} 次没做成：{}", "Attempt {n} did not finish: {}", clip(&text(&d["error"]), 200));
             p.tone = Some(Tone::Amber);
             task.as_ref()?;
         }
@@ -308,7 +309,7 @@ fn post(e: &Event, d: &Value, st: &RunState, handed: &mut HashMap<String, Vec<St
             p.text = if d["reason"] == "verification" {
                 tr!(l, "{id} 没通过验收，不会自动重试", "{id} failed its acceptance and will not be retried")
             } else {
-                tr!(l, "{id} 失败了：{}", "{id} failed: {}", short(&text(&d["error"])))
+                tr!(l, "{id} 失败了：{}", "{id} failed: {}", clip(&text(&d["error"]), 200))
             };
             task.as_ref()?;
         }
@@ -599,14 +600,10 @@ fn settled(st: &RunState, key: &str, kind: EventKind, w: &Words) -> String {
                 Value::String(s) => s.clone(),
                 v => v.to_string(),
             };
-            tr!(l, "回答：{}", "Answered: {}", short(&a))
+            tr!(l, "回答：{}", "Answered: {}", clip(&a, 200))
         }
         None => l.pick("已撤回", "Withdrawn").into(),
     }
-}
-
-fn short(t: &str) -> String {
-    super::short(t.trim(), 200)
 }
 
 /// The rows of the lead's conversation with the team's posts put in at their place: before the

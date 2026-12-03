@@ -7,12 +7,12 @@
 
 use super::card::{Pill, Tone};
 use super::words::Words;
-use super::{MsgView, RunState, goal_title, image_paths, list, short, text, texts, truthy, visible_text};
+use super::{MsgView, RunState, goal_title, image_paths, list, text, texts, truthy, visible_text};
 use crate::db::Event;
 use crate::events::EventKind;
 use crate::lang::{Lang, tr};
 use crate::status::{RunKind, StatusNote};
-use crate::text::{Clock, duration};
+use crate::text::{Clock, clip, duration};
 use serde::Serialize;
 use serde_json::Value;
 use std::collections::{BTreeMap, HashMap};
@@ -805,7 +805,7 @@ fn tool(c: &Ctx<'_>, e: &Event, d: &Value) -> ToolLine {
             running,
             failed,
             waiting,
-            summary: if running || said.is_empty() { String::new() } else { format!("→ {}", short(&said, 160)) },
+            summary: if running || said.is_empty() { String::new() } else { format!("→ {}", clip(&said, 160)) },
             files,
         };
     }
@@ -819,7 +819,7 @@ fn tool(c: &Ctx<'_>, e: &Event, d: &Value) -> ToolLine {
         running,
         failed,
         waiting,
-        summary: if running || first.is_empty() { String::new() } else { format!("→ {}", short(&first, 160)) },
+        summary: if running || first.is_empty() { String::new() } else { format!("→ {}", clip(&first, 160)) },
         files,
     }
 }
