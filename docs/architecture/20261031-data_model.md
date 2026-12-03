@@ -71,6 +71,7 @@ $JANUS_HOME（默认 ~/.janus，权限 0700）
 | `assistant_items`、`assistant_memory`、`assistant_proposals`、`assistant_todos`、`assistant_messages`、`assistant_log` | `id` | [个人助理](../domains/20261202-assistant.md#storage)：信息源收来的条目（`source` 加 `key` 唯一）、它对用户的了解、整理文件夹的方案、待办、对话和简报（`via` 记在应用里还是微信里说的）、做过的事；删除信息源时删它的条目，「删除助理的全部数据」清空这些表 |
 | `assistant_evidence`、`assistant_notice_cursors`、`assistant_gaps` | `id`；游标是 `source` | [通知的证据](../domains/20261202-assistant.md#evidence)：读到的每条通知的每个版本（`source`、`record_by`、`record`、`digest` 唯一，文字 30 天后清空）、每个通知信息源读到了哪里、读的时候看到的缺口；删除信息源时清空它的证据文字、删掉游标和缺口，「删除助理的全部数据」清空三张表 |
 | `assistant_weixin`、`assistant_weixin_seen`、`assistant_weixin_replies` | `id`（这次连接的编号，每次连接新生成，最多一行）、`id`（ClawBot 账号加微信消息的编号）、`said`（微信来的用户消息） | [个人助理：微信](../domains/20261202-assistant.md#weixin)：连着的 ClawBot（扫码的人、接口地址、收消息的游标、失效）；收过的微信消息（7 天）；每条微信消息的回答发回去没有。断开时删第一张，「删除助理的全部数据」清空三张表 |
+| `assistant_grant`、`assistant_events`、`assistant_batches`、`assistant_batch_members`、`assistant_attempts`、`assistant_decisions`、`assistant_tells`、`assistant_digests`、`assistant_digest_members` | 代际只有一行；事件 `id`（`evidence` 唯一）；批次、尝试、留下的事 `id`；决定 `event`；告诉你 `message` | [主动判断](../domains/20261202-assistant.md#judging)：授权代际、要判断的事件、判断的批次和每次尝试、每个事件的决定、告诉你的消息的组成、留下的事和它列出的事件；事件的状态由这些行推出，不另存；清空对话时决定和留下的事的消息引用清空、行留着；「删除助理的全部数据」清空除代际以外的八张表，代际继续加一 |
 | `inbox_marks` | `key` | 用户对[收件箱](20261031-frontend.md#inbox)条目做的事：`snoozed_until`（推迟到的时刻，毫秒）和 `ignored`（不再提醒）。`key` 是条目的 `<run id>/<什么>`；条目消失时它的这一行一并删掉（`Db::keep_inbox_marks`），见 [HTTP API：收件箱](../interfaces/20261031-http_api.md#inbox) |
 | `commands` | `(run_id, command_id)` | 已占用的 Run 操作 id：执行前写入（`state` 为 `running`），生效后改为 `done`，失败时删除；服务启动时把还是 `running` 的改为 `interrupted`（`CommandState`）。用于按 `commandId` 只执行一次 |
 
@@ -143,6 +144,7 @@ $JANUS_HOME（默认 ~/.janus，权限 0700）
 | 42 | 助理的信息源加 `janus`（读 Janus 自己的哪些会话）：已有的会话信息源两种都读（`["chats", "teams"]`），其他种类为空 |
 | 43 | 助理把读到的系统通知存成证据：新表 `assistant_evidence`（和索引 `assistant_evidence_delivered`）、`assistant_notice_cursors`、`assistant_gaps`；通知信息源的 `apps` 从 bundle id 的列表改成每个应用一档 `[{app, tier, since}]`，原来勾上的都成 `collect`（只收集，不会被主动判断），`since` 是升级的时刻。以前收进来的 Janus 自己的通知条目删掉。见[通知的证据](../domains/20261202-assistant.md#evidence) |
 | 44 | 助理接微信：`assistant_messages` 加 `via`（已有的为 `app`），新表 `assistant_weixin`（连着的 ClawBot，最多一行）、`assistant_weixin_seen`（收过的微信消息，防重放）和 `assistant_weixin_replies`（每条微信消息的回答发回去没有）。见 [ADR：个人助理接入微信](../decisions/20261203-assistant_weixin.md) |
+| 45 | 助理会主动判断：新表 `assistant_grant`（一行，从 0 开始）、`assistant_events`（和索引 `assistant_events_created`）、`assistant_batches`、`assistant_batch_members`（和索引 `assistant_batch_members_event`）、`assistant_attempts`（和索引 `assistant_attempts_batch`）、`assistant_decisions`、`assistant_digests`、`assistant_digest_members`、`assistant_tells`；助理的设置加 `proactive`（`true`）、`quietFrom`（`22:00`）、`quietTo`（`08:00`）、`keyVersion`（空：升级前存的密钥没有版本）。通知的档位多了 `judge` 和 `judge_always`，已有的数据不变。见[主动判断](../domains/20261202-assistant.md#judging) |
 
 <a id="snapshots"></a>
 ## Run 快照

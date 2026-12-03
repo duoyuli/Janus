@@ -168,6 +168,7 @@ async fn main() -> Result<()> {
         },
     );
     app.recover()?;
+    app.assistant_after_restart()?;
     app.sync_seeds()?;
     app.reset_stale_checks()?;
     // Library sources: ask their remotes for news shortly after start, then every few hours.
@@ -189,6 +190,14 @@ async fn main() -> Result<()> {
     periodic(&app, "assistant brief not written", Duration::from_secs(90), Duration::from_secs(60), |app| async move {
         app.assistant_tick().await
     });
+    // What came in is judged, and what was held listed, every minute while the person is idle.
+    periodic(
+        &app,
+        "assistant notifications not judged",
+        Duration::from_secs(75),
+        Duration::from_secs(60),
+        |app| async move { app.assistant_judge_tick().await },
+    );
     periodic(
         &app,
         "assistant notifications not collected",

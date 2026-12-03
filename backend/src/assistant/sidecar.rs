@@ -6,7 +6,9 @@
 //!
 //! One process runs per wake: Janus writes `start` (model, key, system prompt, history, prompt
 //! and the tool definitions), answers each tool call with what `tools` does, and reads `done` or
-//! `error`. The process gets a built environment (no variables of Janus's own beyond the path and
+//! `error`. A judgment (`start.admit`) also asks before each model request (`admit`), SDK retries
+//! included, and Janus may end it at once: after its decisions are kept, or when the person
+//! writes. The process gets a built environment (no variables of Janus's own beyond the path and
 //! the proxy), its own empty working directory, and is killed if it outlives its time.
 // @project-doc docs/domains/20261202-assistant.md#sidecar
 
@@ -37,6 +39,28 @@ pub fn version() -> String {
     crate::util::hex(&h.finalize()[..6])
 }
 
+/// What a wake's lines are answered with: each tool call, and each model request asked to be let
+/// through (only a judgment asks).
+pub(crate) trait Talk {
+    /// The tool's text and whether it is an error.
+    fn tool(&mut self, name: &str, args: &Value) -> (String, bool);
+    /// Let one more model request through, or say why not.
+    fn admit(&mut self) -> Result<(), String> {
+        Ok(())
+    }
+    /// Whether the wake is done once the last tool call was answered: the process is ended
+    /// without waiting for the model's last words.
+    fn ended(&self) -> bool {
+        false
+    }
+}
+
+impl<F: FnMut(&str, &Value) -> (String, bool)> Talk for F {
+    fn tool(&mut self, name: &str, args: &Value) -> (String, bool) {
+        self(name, args)
+    }
+}
+
 /// Where the sidecar's process is and how its install is going.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub enum Install {
@@ -65,18 +89,25 @@ impl App {
     }
 
     /// Install the sidecar if it is not (blocking: `npm ci` downloads about 100 MB the first
-    /// time). Older versions are removed once this one is in place.
+    /// time; an install under way is waited for). Older versions are removed once this one is in
+    /// place.
     pub(crate) fn ensure_sidecar(&self) -> Result<PathBuf> {
         let dir = self.sidecar_dir();
         if dir.join(MARKER).exists() {
             return Ok(dir);
         }
-        {
+        // An install under way (a judgment's, say) is waited for and shared, not started twice.
+        loop {
             let mut state = self.assistant.install.lock().unwrap();
-            if *state == Install::Installing {
-                bail!("助理的运行组件正在安装，稍后再试");
+            if *state != Install::Installing {
+                if dir.join(MARKER).exists() {
+                    return Ok(dir);
+                }
+                *state = Install::Installing;
+                break;
             }
-            *state = Install::Installing;
+            drop(state);
+            std::thread::sleep(std::time::Duration::from_millis(200));
         }
         self.assistant_changed();
         let result = self.install_sidecar(&dir);
@@ -124,13 +155,15 @@ impl App {
         Ok(())
     }
 
-    /// Run one wake of the agent: `start` goes in, each tool call is answered by `on_tool`, and
-    /// the agent's last words come back, or what went wrong.
+    /// Run one wake of the agent: `start` goes in, each tool call and admission is answered by
+    /// `talk`, and the agent's last words come back, or what went wrong. `stop`, when notified,
+    /// ends the process at once.
     pub(crate) async fn run_sidecar(
         &self,
         dir: &Path,
         start: &Value,
-        mut on_tool: impl FnMut(&str, &Value) -> (String, bool),
+        talk: &mut impl Talk,
+        stop: Option<&tokio::sync::Notify>,
     ) -> Result<String> {
         let work = self.cfg.layout.assistant_tmp();
         std::fs::create_dir_all(&work)?;
@@ -156,14 +189,24 @@ impl App {
         let mut stdin = child.stdin.take().context("助理没有输入")?;
         let mut lines = BufReader::new(child.stdout.take().context("助理没有输出")?).lines();
         stdin.write_all(format!("{start}\n").as_bytes()).await?;
-        let talk = async {
+        let wake = async {
             while let Some(line) = lines.next_line().await? {
                 let Ok(msg) = serde_json::from_str::<Value>(&line) else { continue };
                 match msg["type"].as_str() {
                     Some("tool") => {
                         let name = msg["name"].as_str().unwrap_or_default();
-                        let (text, error) = on_tool(name, &msg["args"]);
+                        let (text, error) = talk.tool(name, &msg["args"]);
+                        if talk.ended() {
+                            return Ok(text);
+                        }
                         let reply = json!({ "type": "result", "id": msg["id"], "text": text, "error": error });
+                        stdin.write_all(format!("{reply}\n").as_bytes()).await?;
+                    }
+                    Some("admit") => {
+                        let reply = match talk.admit() {
+                            Ok(()) => json!({ "type": "admitted", "id": msg["id"], "ok": true }),
+                            Err(why) => json!({ "type": "admitted", "id": msg["id"], "ok": false, "reason": why }),
+                        };
                         stdin.write_all(format!("{reply}\n").as_bytes()).await?;
                     }
                     Some("done") => return Ok(msg["text"].as_str().unwrap_or_default().to_string()),
@@ -173,9 +216,18 @@ impl App {
             }
             bail!("助理的进程意外退出了，详见 {}", self.cfg.layout.assistant_log().display())
         };
-        let out = match tokio::time::timeout(WAKE_LIMIT, talk).await {
-            Ok(r) => r,
-            Err(_) => Err(anyhow::anyhow!("助理 {} 秒还没做完，已停止", WAKE_LIMIT.as_secs())),
+        let stopped = async {
+            match stop {
+                Some(n) => n.notified().await,
+                None => std::future::pending().await,
+            }
+        };
+        let out = tokio::select! {
+            r = tokio::time::timeout(WAKE_LIMIT, wake) => match r {
+                Ok(r) => r,
+                Err(_) => Err(anyhow::anyhow!("助理 {} 秒还没做完，已停止", WAKE_LIMIT.as_secs())),
+            },
+            () = stopped => Err(anyhow::anyhow!("已停止")),
         };
         let _ = child.start_kill();
         out

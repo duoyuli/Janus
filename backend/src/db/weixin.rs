@@ -169,10 +169,7 @@ impl Db {
                 None => true,
             };
             if fresh && let Some(said) = m.said {
-                tx.execute(
-                    "INSERT INTO assistant_messages (id, kind, text, at, via) VALUES (?1, ?2, ?3, ?4, ?5)",
-                    params![said.id, said.kind.as_str(), said.text, said.at, said.via.as_str()],
-                )?;
+                super::assistant::add_message_in(&tx, said)?;
                 tx.execute(
                     "INSERT INTO assistant_weixin_replies (said, outcome, at) VALUES (?1, ?2, ?3)",
                     params![said.id, WeixinDelivery::Pending.as_str(), now],

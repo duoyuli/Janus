@@ -22,7 +22,7 @@
 
 use crate::db::{ConfigKind, Setting};
 use crate::orchestrator::{App, Change};
-use crate::util::now_ms;
+use crate::util::{new_id, now_ms};
 use crate::wire::wire_enum;
 use anyhow::{Context, Result, bail};
 use serde::{Deserialize, Serialize};
@@ -32,10 +32,12 @@ use std::sync::Mutex;
 
 mod bplist;
 mod changes;
+mod judge;
 mod notices;
 mod notifications;
 mod prompts;
 mod review;
+mod seen;
 pub mod sidecar;
 mod sources;
 mod tools;
@@ -43,6 +45,8 @@ mod view;
 pub mod weixin;
 pub mod work;
 
+#[cfg(test)]
+mod judge_tests;
 #[cfg(test)]
 mod notice_tests;
 #[cfg(test)]
@@ -83,6 +87,11 @@ wire_enum! {
         Off = "off",
         /// Kept as items for the brief and for answers; never judged on its own.
         Collect = "collect",
+        /// Kept as items, and each new notification is judged: told to the person or let be. In
+        /// the quiet hours it is held for the digest instead.
+        Judge = "judge",
+        /// Judged as `Judge`, the quiet hours too.
+        JudgeAlways = "judge_always",
     }
 }
 
@@ -105,6 +114,13 @@ wire_enum! {
         Chats = "chats",
         /// The team runs (团队): each goal, and the person's messages to the team after it.
         Teams = "teams",
+    }
+}
+
+impl Tier {
+    /// Whether the app's new notifications are judged.
+    pub fn judged(self) -> bool {
+        matches!(self, Tier::Judge | Tier::JudgeAlways)
     }
 }
 
@@ -145,6 +161,16 @@ pub struct Settings {
     /// Every how many minutes it looks at what came in and keeps its memory and todos up to date,
     /// besides the brief (one of `Settings::ORGANIZE_CHOICES`).
     pub organize_minutes: u32,
+    /// Whether the notifications of apps in a judging tier are judged at all (主动提醒).
+    pub proactive: bool,
+    /// The quiet hours, `HH:MM` each in Janus's time zone: what comes in between is held for the
+    /// digest instead of judged. The same time twice is none.
+    pub quiet_from: String,
+    pub quiet_to: String,
+    /// The version of the key in `key.json`, written with it: a key read is used only with the
+    /// settings that name its version, so a judgment never goes to one endpoint with the key
+    /// saved for another. Empty for a key saved before versions.
+    pub key_version: String,
 }
 
 /// Before anything is saved: a brief every morning at 08:30, changed or turned off on the briefs
@@ -159,6 +185,10 @@ impl Default for Settings {
             consented_at: None,
             brief_at: "08:30".into(),
             organize_minutes: 1440,
+            proactive: true,
+            quiet_from: "22:00".into(),
+            quiet_to: "08:00".into(),
+            key_version: String::new(),
         }
     }
 }
@@ -170,10 +200,32 @@ impl Settings {
     /// default). A wake with nothing new calls no model.
     pub const ORGANIZE_CHOICES: [u32; 8] = [5, 10, 30, 60, 120, 240, 480, 1440];
 
+    /// Where requests go: the base URL saved, else the provider's own (as the sidecar picks it).
+    pub fn endpoint(&self) -> &str {
+        match (self.base_url.as_str(), self.api) {
+            ("", ApiKind::OpenAi) => "https://api.openai.com/v1",
+            ("", ApiKind::Anthropic) => "https://api.anthropic.com",
+            (url, _) => url,
+        }
+    }
+
     /// The assistant's name, as the sidebar, its pages and its prompt say it: the person's, or
     /// Janus.
     pub fn name(&self) -> &str {
         if self.name.is_empty() { "Janus" } else { &self.name }
+    }
+
+    /// Whether `minute` of the day falls in the quiet hours. Worked out each time from the local
+    /// minute, so midnight, daylight saving and a new time zone need nothing kept.
+    pub fn quiet_at(&self, minute: i64) -> bool {
+        let (Some(from), Some(to)) = (work::brief_minute(&self.quiet_from), work::brief_minute(&self.quiet_to)) else {
+            return false;
+        };
+        match from.cmp(&to) {
+            std::cmp::Ordering::Equal => false,
+            std::cmp::Ordering::Less => (from..to).contains(&minute),
+            std::cmp::Ordering::Greater => minute >= from || minute < to,
+        }
     }
 }
 
@@ -234,9 +286,15 @@ pub struct AssistantState {
     pub(crate) wake: Mutex<Option<String>>,
     /// How installing the sidecar went (`sidecar`).
     pub(crate) install: Mutex<sidecar::Install>,
-    /// The last thing that went wrong with the agent and in which job, until the next job goes
-    /// well.
-    pub(crate) failure: Mutex<Option<(work::Job, String)>>,
+    /// What last went wrong in each kind of wake, until the next of its kind goes well: a failed
+    /// judgment does not hold the brief back.
+    pub(crate) failure: Mutex<HashMap<work::Job, String>>,
+    /// The judgment under way, to stop when the person writes or the grant changes.
+    pub(crate) judging: Mutex<Option<judge::Judging>>,
+    /// How many of the person's messages are being answered: no judgment runs meanwhile.
+    pub(crate) foreground: std::sync::atomic::AtomicUsize,
+    /// When the app last said the person is writing to the assistant.
+    pub(crate) typing_at: Mutex<Option<i64>>,
     /// When it last looked over what came in (a brief or an organizing wake); none since the
     /// service started, when the first wake waits a whole interval.
     pub(crate) organized: Mutex<Option<i64>>,
@@ -245,10 +303,11 @@ pub struct AssistantState {
     /// One lock a source, held while it is collected: the minute's collection and the person's
     /// "look now" never read the same source at once.
     pub(crate) collecting: Mutex<HashMap<String, std::sync::Arc<Mutex<()>>>>,
-    /// Held while a tool the agent called does its work (`tools`), and while the person
-    /// withdraws consent or forgets the assistant: a tool writes all it writes (the thing and
-    /// its log line) before they do, or finds the consent gone and writes nothing, even when its
-    /// wake was stopped too late to stop the tool.
+    /// Held while a tool the agent called does its work (`tools`), and while the settings or a
+    /// source are read, changed and written back (saving, consenting, forgetting): a tool writes
+    /// all it writes (the thing and its log line) before a withdrawal, or finds the consent gone
+    /// and writes nothing, even when its wake was stopped too late to stop the tool; and one
+    /// change never writes back what another (a withdrawn consent, a lower tier) replaced.
     pub(crate) acting: Mutex<()>,
     /// The WeChat connection's binding and receiving (`weixin`).
     pub(crate) weixin: weixin::WeixinState,
@@ -265,19 +324,26 @@ impl App {
         self.cfg.layout.assistant_key().exists()
     }
 
-    /// The key for the model, read when a session starts; never returned by any route.
-    fn assistant_key(&self) -> Result<String> {
+    /// The key for the model saved with settings `s`, read when a session starts; never returned
+    /// by any route. A key of another version (saved since `s` was read) is not used.
+    fn assistant_key(&self, s: &Settings) -> Result<String> {
         let text = std::fs::read_to_string(self.cfg.layout.assistant_key()).context("还没有填写模型的 API Key")?;
         let v: Value = serde_json::from_str(&text)?;
+        if v["version"].as_str().unwrap_or_default() != s.key_version {
+            bail!("模型的 API Key 刚改过，和这次读到的设置对不上");
+        }
         Ok(v["key"].as_str().unwrap_or_default().to_string())
     }
 
-    /// Save the settings: `name`, `api`, `baseUrl`, `model`, `briefAt`, `organizeMinutes`, and `key`
-    /// when given (an empty one removes it). Read and written under `acting`, as the consent is: a
-    /// save never writes back a consent withdrawn while it was under way.
+    /// Save the settings: `name`, `api`, `baseUrl`, `model`, `briefAt`, `organizeMinutes`,
+    /// `proactive`, `quietFrom`, `quietTo`, and `key` when given (an empty one removes it). Read
+    /// and written under `acting`, as the consent is: a save never writes back a consent withdrawn
+    /// while it was under way. A change to what may be sent where (the endpoint, model, key,
+    /// proactive judging) raises the grant: judgments claimed before it are refused.
     pub fn save_assistant_settings(&self, body: &Value) -> Result<Value> {
         let acting = self.assistant.acting.lock().unwrap();
-        let mut s = self.assistant_settings()?;
+        let before = self.assistant_settings()?;
+        let mut s = before.clone();
         if let Some(name) = body.get("name").and_then(Value::as_str) {
             let name = name.trim();
             if name.chars().count() > Settings::NAME_MAX {
@@ -314,31 +380,57 @@ impl App {
             // The first wake is a whole interval from now.
             *self.assistant.organized.lock().unwrap() = Some(now_ms());
         }
-        if let Some(key) = body.get("key").and_then(Value::as_str) {
-            let file = self.cfg.layout.assistant_key();
-            if key.trim().is_empty() {
-                crate::layout::remove(&file);
-            } else {
-                crate::agents::write_secrets(&file, &json!({ "key": key.trim() }))?;
+        if let Some(on) = body.get("proactive").and_then(Value::as_bool) {
+            s.proactive = on;
+        }
+        for (field, value) in [("quietFrom", &mut s.quiet_from), ("quietTo", &mut s.quiet_to)] {
+            if let Some(at) = body.get(field).and_then(Value::as_str) {
+                if work::brief_minute(at.trim()).is_none() {
+                    bail!("安静时段要写成 HH:MM，例如 22:00");
+                }
+                *value = at.trim().to_string();
             }
         }
-        self.db.put(&s, now_ms())?;
+        let key = body.get("key").and_then(Value::as_str);
+        if let Some(key) = key {
+            let file = self.cfg.layout.assistant_key();
+            // The file first, then the settings naming its version: in between, neither the
+            // settings read before nor those read after use it with the other's endpoint.
+            if key.trim().is_empty() {
+                crate::layout::remove(&file);
+                s.key_version = String::new();
+            } else {
+                s.key_version = new_id("k");
+                crate::agents::write_secrets(&file, &json!({ "key": key.trim(), "version": s.key_version }))?;
+            }
+        }
+        let granted = key.is_some()
+            || (s.api, &s.base_url, &s.model, s.proactive)
+                != (before.api, &before.base_url, &before.model, before.proactive);
+        if granted {
+            self.db.put_granted(&s, now_ms())?;
+            self.stop_judging();
+        } else {
+            self.db.put(&s, now_ms())?;
+        }
         drop(acting);
         self.assistant_changed();
         Ok(json!({ "ok": true }))
     }
 
     /// The person accepts (`agree: true`) or withdraws their consent to sending what the sources
-    /// hold to the model. Withdrawing stops collecting and waking, and disconnects WeChat; what
-    /// was collected stays until they remove it.
+    /// hold to the model. Withdrawing stops collecting and waking, disconnects WeChat and raises
+    /// the grant: a judgment under way is refused its next request. What was collected stays
+    /// until they remove it.
     pub fn assistant_consent(&self, body: &Value) -> Result<Value> {
         let s = {
             let _acting = self.assistant.acting.lock().unwrap();
             let mut s = self.assistant_settings()?;
             s.consented_at = body["agree"].as_bool().unwrap_or(false).then(now_ms);
-            self.db.put(&s, now_ms())?;
+            self.db.put_granted(&s, now_ms())?;
             s
         };
+        self.stop_judging();
         if s.consented_at.is_none() {
             self.weixin_stop()?;
         }
@@ -366,13 +458,14 @@ impl App {
             let _acting = self.assistant.acting.lock().unwrap();
             let mut s = self.assistant_settings()?;
             s.consented_at = None;
-            self.db.put(&s, now_ms())?;
+            self.db.put_granted(&s, now_ms())?;
             self.weixin_stop()?;
             self.db.forget_assistant()?;
             crate::layout::remove(&self.cfg.layout.assistant_key());
         }
         self.assistant.collected.lock().unwrap().clear();
-        *self.assistant.failure.lock().unwrap() = None;
+        self.assistant.failure.lock().unwrap().clear();
+        self.stop_judging();
         self.assistant_changed();
         Ok(json!({ "ok": true }))
     }

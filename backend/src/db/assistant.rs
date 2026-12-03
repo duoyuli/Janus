@@ -88,6 +88,11 @@ wire_enum! {
         Reply = "reply",
         /// The assistant's brief of the day.
         Brief = "brief",
+        /// The assistant, telling the person of something that came in (its parts in
+        /// `assistant_tells`).
+        Tell = "tell",
+        /// What was held for the person, listed by Janus without the model (`assistant_digests`).
+        Digest = "digest",
     }
 }
 
@@ -131,6 +136,11 @@ wire_enum! {
         /// The assistant wrote a brief (`brief`); the row stays when the person deletes the brief,
         /// and it is what says today's brief was written.
         Brief = "brief",
+        /// A judgment of what came in was kept (`batch`, `told`: the messages, `skipped`: how
+        /// many were let be).
+        Judged = "judged",
+        /// Janus listed what was held (`digest`, `message`, `count`).
+        Digest = "digest",
     }
 }
 
@@ -452,11 +462,7 @@ impl Db {
     }
 
     pub fn add_message(&self, m: &Message) -> Result<()> {
-        self.0.lock().unwrap().execute(
-            "INSERT INTO assistant_messages (id, kind, text, at, via) VALUES (?1, ?2, ?3, ?4, ?5)",
-            params![m.id, m.kind.as_str(), m.text, m.at, m.via.as_str()],
-        )?;
-        Ok(())
+        add_message_in(&self.0.lock().unwrap(), m)
     }
 
     /// Whether message `id` is still in the conversation.
@@ -492,6 +498,12 @@ impl Db {
         Ok(rows.collect::<rusqlite::Result<_>>()?)
     }
 
+    /// When the person last wrote or was last answered.
+    pub fn last_talk_at(&self) -> Result<Option<i64>> {
+        let conn = self.0.lock().unwrap();
+        Ok(conn.query_row("SELECT MAX(at) FROM assistant_messages WHERE kind IN ('user', 'reply')", [], |r| r.get(0))?)
+    }
+
     /// The latest brief, if any.
     pub fn latest_brief(&self) -> Result<Option<Message>> {
         let conn = self.0.lock().unwrap();
@@ -522,13 +534,19 @@ impl Db {
         Ok(n > 0)
     }
 
-    /// Delete the conversation: the person's messages and the replies, with what became of the
-    /// WeChat ones; not the briefs, nor which WeChat messages were seen (a replay stays out).
+    /// Delete the conversation, not the briefs: the person's messages, the replies (with what
+    /// became of the WeChat ones), what the assistant told and the digests. Which WeChat messages
+    /// were seen stays (a replay stays out); so do the events and decisions (without the
+    /// messages), so nothing is judged or listed again.
     pub fn clear_conversation(&self) -> Result<()> {
-        self.0.lock().unwrap().execute_batch(
-            "BEGIN; DELETE FROM assistant_messages WHERE kind IN ('user', 'reply');
-             DELETE FROM assistant_weixin_replies; COMMIT;",
-        )?;
+        let mut conn = self.0.lock().unwrap();
+        let tx = conn.transaction()?;
+        tx.execute("DELETE FROM assistant_messages WHERE kind IN ('user', 'reply', 'tell', 'digest')", [])?;
+        tx.execute("DELETE FROM assistant_weixin_replies", [])?;
+        tx.execute("DELETE FROM assistant_tells", [])?;
+        tx.execute("UPDATE assistant_decisions SET message = NULL WHERE message IS NOT NULL", [])?;
+        tx.execute("UPDATE assistant_digests SET message = NULL WHERE message IS NOT NULL", [])?;
+        tx.commit()?;
         Ok(())
     }
 
@@ -544,11 +562,7 @@ impl Db {
     }
 
     pub fn add_log(&self, e: &LogEntry) -> Result<()> {
-        self.0.lock().unwrap().execute(
-            "INSERT INTO assistant_log (id, kind, data, at, undone_at) VALUES (?1, ?2, ?3, ?4, ?5)",
-            params![e.id, e.kind.as_str(), e.data.to_string(), e.at, e.undone_at],
-        )?;
-        Ok(())
+        add_log_in(&self.0.lock().unwrap(), e)
     }
 
     /// Log what a collection of `source` brought in, unless the source was removed meanwhile.
@@ -556,10 +570,7 @@ impl Db {
         let mut conn = self.0.lock().unwrap();
         let tx = conn.transaction()?;
         if source_kept(&tx, source)? {
-            tx.execute(
-                "INSERT INTO assistant_log (id, kind, data, at, undone_at) VALUES (?1, ?2, ?3, ?4, ?5)",
-                params![e.id, e.kind.as_str(), e.data.to_string(), e.at, e.undone_at],
-            )?;
+            add_log_in(&tx, e)?;
         }
         tx.commit()?;
         Ok(())
@@ -598,7 +609,8 @@ impl Db {
         Ok(rows.collect::<rusqlite::Result<_>>()?)
     }
 
-    /// Remove everything the assistant keeps in the database's own tables.
+    /// Remove everything the assistant keeps in the database's own tables, but the grant: it goes
+    /// on rising, so nothing claimed before is taken for allowed after.
     pub fn forget_assistant(&self) -> Result<()> {
         let mut conn = self.0.lock().unwrap();
         let tx = conn.transaction()?;
@@ -610,8 +622,12 @@ impl Db {
             "DELETE FROM assistant_items; DELETE FROM assistant_memory; DELETE FROM assistant_proposals;
              DELETE FROM assistant_todos; DELETE FROM assistant_messages; DELETE FROM assistant_log;
              DELETE FROM assistant_evidence; DELETE FROM assistant_notice_cursors; DELETE FROM assistant_gaps;
-             DELETE FROM assistant_weixin; DELETE FROM assistant_weixin_seen; DELETE FROM assistant_weixin_replies;",
+             DELETE FROM assistant_weixin; DELETE FROM assistant_weixin_seen; DELETE FROM assistant_weixin_replies;
+             DELETE FROM assistant_events; DELETE FROM assistant_batches; DELETE FROM assistant_batch_members;
+             DELETE FROM assistant_attempts; DELETE FROM assistant_decisions; DELETE FROM assistant_digests;
+             DELETE FROM assistant_digest_members; DELETE FROM assistant_tells;",
         )?;
+        super::judge::bump_grant(&tx, crate::util::now_ms())?;
         tx.commit()?;
         Ok(())
     }
@@ -649,4 +665,20 @@ pub(super) fn put_item_in(conn: &rusqlite::Connection, it: &Item) -> Result<bool
         params![it.id, it.source, it.key, it.title, it.body, it.at, crate::util::now_ms()],
     )?;
     Ok(true)
+}
+
+pub(super) fn add_message_in(conn: &rusqlite::Connection, m: &Message) -> Result<()> {
+    conn.execute(
+        "INSERT INTO assistant_messages (id, kind, text, at, via) VALUES (?1, ?2, ?3, ?4, ?5)",
+        params![m.id, m.kind.as_str(), m.text, m.at, m.via.as_str()],
+    )?;
+    Ok(())
+}
+
+pub(super) fn add_log_in(conn: &rusqlite::Connection, e: &LogEntry) -> Result<()> {
+    conn.execute(
+        "INSERT INTO assistant_log (id, kind, data, at, undone_at) VALUES (?1, ?2, ?3, ?4, ?5)",
+        params![e.id, e.kind.as_str(), e.data.to_string(), e.at, e.undone_at],
+    )?;
+    Ok(())
 }

@@ -94,6 +94,28 @@ fn log_line(e: &LogEntry, l: Lang) -> (String, bool) {
         }
         // The brief's title needs the clock: `log_page` writes this row.
         LogKind::Brief => (String::new(), false),
+        LogKind::Judged => {
+            let told = d["told"].as_array().map(Vec::len).unwrap_or(0);
+            let skipped = d["skipped"].as_u64().unwrap_or(0);
+            (
+                tr!(
+                    l,
+                    "看了 {} 件新来的事：告诉你 {told} 件，{skipped} 件没打扰",
+                    "Looked at {} things that came in: told you of {told}, let {skipped} be",
+                    d["count"]
+                ),
+                false,
+            )
+        }
+        LogKind::Digest => (
+            tr!(
+                l,
+                "把留下的 {} 件事列进对话（没用模型）",
+                "Listed {} held things in the conversation (no model)",
+                d["count"]
+            ),
+            false,
+        ),
     }
 }
 
@@ -179,6 +201,8 @@ fn kind_label(kind: LogKind, l: Lang) -> Option<String> {
         LogKind::Proposed => tr!(l, "整理方案", "Proposal"),
         LogKind::Applied => tr!(l, "整理文件夹", "Folder"),
         LogKind::Brief => tr!(l, "简报", "Brief"),
+        LogKind::Judged => tr!(l, "告诉你", "Told you"),
+        LogKind::Digest => tr!(l, "留下的事", "Held"),
         LogKind::Collected => return None,
     })
 }
@@ -240,11 +264,16 @@ impl App {
             (_, Some(Job::Organize)) => Some(tr!(l, "正在整理新内容…", "Looking over what came in…")),
             (_, Some(Job::Reply)) => Some(tr!(l, "正在想…", "Thinking…")),
             (_, Some(Job::Test)) => Some(tr!(l, "正在试连模型…", "Trying the model…")),
+            (_, Some(Job::Judge)) => Some(tr!(l, "正在看刚来的事…", "Looking at what just came in…")),
             _ => None,
         };
         let failure = match &install {
             Install::Failed(e) => Some(e.clone()),
-            _ => self.assistant.failure.lock().unwrap().as_ref().map(|(_, e)| e.clone()),
+            // The judgment's failure is on its own page: it does not hold the rest back.
+            _ => {
+                let failure = self.assistant.failure.lock().unwrap();
+                [Job::Reply, Job::Test, Job::Brief, Job::Organize].iter().find_map(|j| failure.get(j).cloned())
+            }
         };
 
         let names: std::collections::HashMap<&str, &str> =
@@ -311,7 +340,7 @@ impl App {
             .filter(|m| m.kind != MessageKind::Brief)
             .map(|m| {
                 let by: Vec<&LogEntry> = week.iter().filter(|e| e.data["by"] == m.id.as_str()).collect();
-                json!({
+                Ok(json!({
                     "id": m.id,
                     "kind": m.kind,
                     "text": m.text,
@@ -323,9 +352,11 @@ impl App {
                     "viaLabel": (m.kind == MessageKind::User && m.via == Via::Weixin).then(|| tr!(l, "微信", "WeChat")),
                     // How an answer to WeChat went back; none while it is being answered or sent.
                     "delivery": sent.get(&m.id).or(unanswered.get(&m.id)).cloned().flatten(),
-                })
+                    // A tell's or a digest's parts; null for the others.
+                    "parts": self.message_parts(m, &sources, &c, l)?,
+                }))
             })
-            .collect();
+            .collect::<Result<_>>()?;
 
         let counts = self.db.item_counts()?;
         let collected = self.assistant.collected.lock().unwrap().clone();
@@ -383,6 +414,18 @@ impl App {
                     at => tr!(l, "每天 {at}", "Daily at {at}"),
                 },
                 "organizeMinutes": s.organize_minutes,
+                "proactive": s.proactive,
+                "quietFrom": s.quiet_from,
+                "quietTo": s.quiet_to,
+                // The tiers an app's notifications can be in, worded, and what judging sends where.
+                "tiers": super::Tier::ALL.iter().map(|&t| json!({ "tier": t, "label": tier_label(t, l) })).collect::<Vec<_>>(),
+                "tierNote": tr!(
+                    l,
+                    "每个应用选一档。「只收集」的进简报和你问它时的搜索，不会被主动判断。打开「主动判断」时，这个应用每条通知的应用名、标题、副标题、正文的前 1500 字和时间会发给 {}，打开之前收到的不算。",
+                    "Pick a tier for each app. Apps only collected go in the brief and in searches when you ask, never judged. With judging on, each notification's app, title, subtitle, first 1500 characters of body and time are sent to {}; what came before is not.",
+                    model_line(&s)
+                ),
+                "withdrawNote": tr!(l, "撤回从下一次请求开始生效，已经发出的那一次收不回。", "Withdrawing applies from the next request; one already sent cannot be taken back."),
                 // The choices of how often it looks over what came in, worded.
                 "organizeChoices": super::Settings::ORGANIZE_CHOICES.iter().map(|&m| json!({ "minutes": m, "label": organize_label(m, l) })).collect::<Vec<_>>(),
             },
@@ -402,6 +445,7 @@ impl App {
             "memory": self.memory_page(&entries, midnight, &names, &c, l)?,
             "log": self.log_page(&entries, &briefs, &c, l)?,
             "levels": levels(l),
+            "seen": self.seen_view(&s, &sources, &c, l)?,
             "talkable": step.is_none() || step == Some("sources"),
             "weixin": self.weixin_view(&c, l)?,
         }))
@@ -569,6 +613,21 @@ fn unanswered_because(d: WeixinDelivery, l: Lang) -> Option<Value> {
 }
 
 /// How often it looks over what came in, as the choices and the button say it.
+/// What a tier is called.
+fn tier_label(t: super::Tier, l: Lang) -> String {
+    match t {
+        super::Tier::Off => tr!(l, "不读", "Off"),
+        super::Tier::Collect => tr!(l, "只收集", "Collect only"),
+        super::Tier::Judge => tr!(l, "主动判断", "Judge"),
+        super::Tier::JudgeAlways => tr!(l, "主动判断（安静时段也）", "Judge (quiet hours too)"),
+    }
+}
+
+/// The endpoint and model judging sends to: 「https://api.openai.com/v1 · gpt-5」.
+fn model_line(s: &super::Settings) -> String {
+    format!("{} · {}", s.endpoint(), s.model)
+}
+
 fn organize_label(minutes: u32, l: Lang) -> String {
     match minutes {
         1440 => tr!(l, "每天", "Daily"),

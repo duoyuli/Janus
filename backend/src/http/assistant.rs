@@ -23,6 +23,7 @@ pub(super) fn routes() -> Router<Arc<App>> {
         .route("/api/assistant/brief", post(brief))
         .route("/api/assistant/briefs/{id}", delete(drop_brief))
         .route("/api/assistant/messages", post(message).delete(clear_messages))
+        .route("/api/assistant/typing", post(typing))
         .route("/api/assistant/sources", post(add_source))
         .route("/api/assistant/sources/{id}", put(update_source).delete(remove_source))
         .route("/api/assistant/sources/{id}/apps", get(apps))
@@ -75,6 +76,10 @@ async fn brief(State(app): State<Arc<App>>) -> ApiResult {
 
 async fn message(State(app): State<Arc<App>>, Body(body): Body<Value>) -> ApiResult {
     reply(app.assistant_message(&body).await?)
+}
+
+async fn typing(State(app): State<Arc<App>>) -> ApiResult {
+    reply(app.assistant_typing())
 }
 
 async fn clear_messages(State(app): State<Arc<App>>) -> ApiResult {

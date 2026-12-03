@@ -12,10 +12,17 @@ same lines on stdin and stdout, and does what the prompt says instead of asking 
   some `when` calls that entry's tools (`[name, args]` each) and answers with its `say` instead:
   plausible words for the README's pictures (frontend/macos/e2e/screenshots.py).
 
+- A judgment (`"admit": true` in start) asks Janus before each model request, then hands in
+  decisions with submit_decisions: the events whose words hold 「急」 told in one group, the
+  others let be. Words in an event steer it: 「调别的工具」 calls search_items first, 「先交错」
+  hands in a wrong answer before the right one, 「一直错」 only wrong ones, 「不交」 none, 「慢」
+  waits 20 seconds after its first request is let through.
+
 The start line is written to `start.json` in the working directory, for tests to read.
 """
 import json
 import os
+import re
 import sys
 import time
 
@@ -33,9 +40,59 @@ def call(n, name, args):
             return msg
 
 
+def admit(n):
+    send({"type": "admit", "id": f"a{n}"})
+    while True:
+        msg = json.loads(sys.stdin.readline())
+        if msg.get("type") == "admitted" and msg.get("id") == f"a{n}":
+            return msg
+
+
+def judge(start):
+    prompt = start["prompt"]
+    batch = re.search(r"batch[:：]\s*(\S+)", prompt).group(1)
+    events = re.findall(r'<event id="([^"]+)" evidence="([^"]+)"[^>]*>(.*?)</event>', prompt, re.S)
+    words = " ".join(e[2] for e in events)
+    urgent = [e for e in events if "急" in e[2]]
+    right = {
+        "batch": batch,
+        "tells": [{"events": [e[0] for e in urgent], "title": "有件急事要你看", "evidence": [urgent[0][1]], "next": "看一眼"}] if urgent else [],
+        "skips": [{"event": e[0], "why": "low_value"} for e in events if e not in urgent],
+    }
+    wrong = {"batch": batch, "tells": [], "skips": []}
+    plan = [right]
+    if "先交错" in words:
+        plan = [wrong, right]
+    if "一直错" in words:
+        plan = [wrong, wrong, wrong]
+    if "不交" in words:
+        plan = []
+    n = 0
+    for i, answer in enumerate(plan or [None]):
+        r = admit(i + 1)
+        if not r.get("ok"):
+            send({"type": "error", "message": r.get("reason", "")})
+            return
+        if i == 0 and "慢" in words:
+            time.sleep(20)
+        if answer is None:
+            break
+        if i == 0 and "调别的工具" in words:
+            n += 1
+            call(n, "search_items", {})
+        n += 1
+        r = call(n, "submit_decisions", answer)
+        if not r.get("error"):
+            break
+    send({"type": "done", "text": "判断完了"})
+
+
 start = json.loads(sys.stdin.readline())
 with open("start.json", "w") as f:
     json.dump(start, f, ensure_ascii=False)
+if start.get("admit"):
+    judge(start)
+    sys.exit(0)
 answers = []
 n = 0
 prompt = start.get("prompt", "")

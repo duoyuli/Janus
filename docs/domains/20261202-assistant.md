@@ -12,6 +12,7 @@
 - [sidecar](#sidecar)：修改 pi SDK 的接法、安装或和它通信的协议时阅读。
 - [工具与自主等级](#tools)：给助理加工具或改它能做什么时阅读。
 - [唤醒](#wakes)：修改简报、对话、收集的时机，或用户对助理做过的事的操作时阅读。
+- [主动判断](#judging)：修改事件、批次、授权代际、判断会话、提交、用户优先、留下的事或「它看到的事」时阅读。
 - [改文件夹](#folder_changes)：修改改动方案的检查、执行和撤销时阅读。
 - [简报回顾](#briefs)：修改简报的保留、回顾页和「那天之后」怎样算时阅读。
 - [微信](#weixin)：修改助理和微信的连接、收发消息、只认谁、回复期限或连接失效时阅读。
@@ -23,10 +24,10 @@
 
 | 部分 | 位置 | 说明 |
 | --- | --- | --- |
-| 设置 | `configs` 的 `assistant`（`Settings`） | 名字（`name`，空为默认的 Janus；侧栏、助理的页面和它的系统提示都用它）、接口类型（`openai` 或 `anthropic`）、地址、模型名、同意的时间（`consentedAt`）、每日简报的时间（`briefAt`，`HH:MM`，按 [Janus 的时区](20261202-time_zone.md)，空为不写；没存过设置时是 `08:30`）、每隔多少分钟整理一次（`organizeMinutes`，`Settings::ORGANIZE_CHOICES` 之一：5、10、30、60、120、240、480、1440，默认 1440 即每天；没有新条目时不调用模型）。简报时间在助理主页和简报页的简报按钮面板里改，整理间隔在「设置 › 助理」的信息源页签里改。密钥不在这里，在 `data/secrets/assistant/key.json` |
+| 设置 | `configs` 的 `assistant`（`Settings`） | 名字（`name`，空为默认的 Janus；侧栏、助理的页面和它的系统提示都用它）、接口类型（`openai` 或 `anthropic`）、地址、模型名、同意的时间（`consentedAt`）、每日简报的时间（`briefAt`，`HH:MM`，按 [Janus 的时区](20261202-time_zone.md)，空为不写；没存过设置时是 `08:30`）、每隔多少分钟整理一次（`organizeMinutes`，`Settings::ORGANIZE_CHOICES` 之一：5、10、30、60、120、240、480、1440，默认 1440 即每天；没有新条目时不调用模型）、主动提醒的总开关（`proactive`，默认开）、安静时段（`quietFrom`、`quietTo`，`HH:MM`，默认 22:00–08:00，按 Janus 的时区，两个相同表示没有），见[主动判断](#judging)；密钥的版本（`keyVersion`，每存一次新密钥换一个，和密钥文件里的版本对上才用这把密钥；升级前存的密钥两边都是空）。简报时间在助理主页和简报页的简报按钮面板里改，整理间隔在「设置 › 助理」的信息源页签里改。密钥不在这里，在 `data/secrets/assistant/key.json` |
 | 信息源 | `configs` 的 `assistant_source`（`Source`） | 种类（`folder`、`sessions`、`notifications`）、名字、开关，各种类自己的字段：文件夹的 `path` 和 `organize`（是否允许提整理方案），会话的 `records`（每个目录和它是哪个 Agent 的记录：`Runtime` 的 `claude`、`codex` 或 `pi`），通知的 `path`（通知数据库）和 `apps`（读哪些应用，每个一档，见[系统通知](#notifications)） |
 | 条目、记忆、方案、待办、对话、日志 | 六张 `assistant_*` 表，见[存储](#storage) | |
-| 进行中的事 | `App.assistant`（`AssistantState`），只在内存里 | 正在做的唤醒（`doing`）、上一次出的错（`failure`）、sidecar 的安装状态（`install`）、每个信息源上一次收集的结果（`collected`）、每个信息源一把收集的锁（`collecting`）、微信的连接和收消息（`weixin`，见[微信](#weixin)） |
+| 进行中的事 | `App.assistant`（`AssistantState`），只在内存里 | 正在做的唤醒（`doing`）、每种唤醒上一次出的错（`failure`，按 `Job` 各存一条）、正在跑的判断（`judging`，结束它的进程用）、正在回答的用户消息数（`foreground`）、应用上一次说用户在写的时间（`typing_at`）、sidecar 的安装状态（`install`）、每个信息源上一次收集的结果（`collected`）、每个信息源一把收集的锁（`collecting`）、微信的连接和收消息（`weixin`，见[微信](#weixin)） |
 | 微信 | `assistant_weixin` 一行、`data/secrets/assistant/weixin.json` | 连着的 ClawBot，见[微信](#weixin) |
 
 设置分三步，视图的 `setup.step` 说现在到哪一步：`model`（选接口、填模型和密钥）→ `consent`（读过隐私说明后同意）→ `sources`（加至少一个信息源）→ 没有（设置好了）。模型、密钥和同意都有了才收集和唤醒（`assistant_ready`）。工具回调也在做事前核对：它在一把锁（`acting`）里先看同意还在，再写它要写的（例如待办和那一行日志）；撤回同意、保存设置和「删除助理的全部数据」也拿这把锁，从读设置起拿到写完，所以保存设置不会把它读到的、已经撤回的同意写回去。所以一次唤醒停得太晚、工具正在做事时，撤回或删除等它写完再进行（删除会连它写的一起删掉），之后再调用的工具什么都不写。「删除助理的全部数据」（`DELETE /api/assistant`）先撤回同意、断开微信，再清掉设置、密钥、信息源和全部 `assistant_*` 表，sidecar 留在 `cache/` 里；整个过程在下面说的 `acting` 锁里，同意撤回之后，同时完成的微信扫码确认也不会保存。
@@ -34,7 +35,7 @@
 <a id="storage"></a>
 ## 存储
 
-数据版本 36 加的六张表，读写在 `backend/src/db/assistant.rs`；数据版本 43 加的三张存通知的证据，读写在 `backend/src/db/evidence.rs`，见[通知的证据](#evidence)；数据版本 44 加的三张存微信的连接和收发，读写在 `backend/src/db/weixin.rs`，见[微信](#weixin)：
+数据版本 36 加的六张表，读写在 `backend/src/db/assistant.rs`；数据版本 43 加的三张存通知的证据，读写在 `backend/src/db/evidence.rs`，见[通知的证据](#evidence)；数据版本 44 加的三张存微信的连接和收发，读写在 `backend/src/db/weixin.rs`，见[微信](#weixin)；数据版本 45 加的九张存主动判断，读写在 `backend/src/db/judge.rs`，见[主动判断](#judging)：
 
 | 表 | 一行是什么 | 说明 |
 | --- | --- | --- |
@@ -42,7 +43,7 @@
 | `assistant_memory` | 助理对用户的一条了解 | `topic`、`text`、`basis`（依据的条目 id，JSON 数组）、创建和更新时间 |
 | `assistant_proposals` | 一个整理文件夹的方案 | `source`、`title`、`why`、`ops`（改动的 JSON 数组，见[改文件夹](#folder_changes)）、`status`（`open`、`approved`、`dismissed`）、决定的时间 |
 | `assistant_todos` | 一条待办 | `text`、`due`、`done_at` |
-| `assistant_messages` | 对话里的一句话或一份简报 | `kind`：`user`（用户）、`reply`（助理的回答）、`brief`（简报）；`via`：在哪里说的（`app` 或 `weixin`，回答和它回答的那句相同，简报和数据版本 44 之前的都是 `app`） |
+| `assistant_messages` | 对话里的一句话或一份简报 | `kind`：`user`（用户）、`reply`（助理的回答）、`brief`（简报）、`tell`（主动告诉你，组成部分在 `assistant_tells`）、`digest`（留下的事，列的事件在 `assistant_digest_members`）；`via`：在哪里说的（`app` 或 `weixin`，回答和它回答的那句相同，简报、主动告诉你、留下的事和数据版本 44 之前的都是 `app`） |
 | `assistant_log` | 助理或用户做过的一件事 | `kind` 和 `data`，见下表；`undone_at` 是撤销的时间。日志只存类型化的数据，文字由视图按用户的语言写 |
 | `assistant_evidence` | 一条通知的一个版本 | 不可变；`source`、`record_by`、`record`、`digest` 唯一 |
 | `assistant_notice_cursors` | 一个通知信息源读到了哪里 | 一个信息源一行 |
@@ -50,6 +51,13 @@
 | `assistant_weixin` | 连着的微信 ClawBot（最多一行） | `id`（这次连接的编号，每次连接新生成）、`bot_id`、`user_id`（扫码的人）、`base_url`、`protocol`、同意和连接的时刻、收消息的游标 `cursor`、最近收到 `last_in`、失效 `lapse`（`paused` 或 `stopped`）和它的时刻 |
 | `assistant_weixin_seen` | 收过的一条微信消息 | `id` 是 ClawBot 账号加微信消息的 id（没有时是发送人和时刻），7 天后删；清空对话不删，免得微信重放的消息回到对话里 |
 | `assistant_weixin_replies` | 一条微信来的用户消息的回答发回去没有 | `said`（用户消息的 id）、`reply`（回答的 id，没有回答时为空）、`outcome`、`at`；随对话一起删 |
+| `assistant_grant` | 授权代际 | 只有一行 `n`，删除全部数据也不清零 |
+| `assistant_events` | 一个要判断的事件 | `evidence` 唯一（一个证据版本最多一个事件）；`held`（`quiet`，留到摘要的原因，留下时的事实）、`dropped`（`revoked`，授权撤回）、`expires_at`（出事件后 6 小时） |
+| `assistant_batches`、`assistant_batch_members` | 一批事件和它的成员 | `state`：`claimed`、`released`、`committed`、`failed`、`voided`；成员不变，重试还是这一批；`receipt` 是提交的回执 |
+| `assistant_attempts` | 对一批的一次尝试 | 领取时冻结的 `grant_n`、`api`、`base_url`、`model`；`requests`（准入的模型请求数）；`outcome`：`committed`、`failed`、`preempted`、`voided`、`interrupted` |
+| `assistant_decisions` | 一个事件的决定 | `event` 唯一；`kind`（`tell`、`skip`）、`why`（`not_for_you`、`low_value`、`other`）、`note`、`grp`（第几个告诉你的组）、`message`（清空对话后为空） |
+| `assistant_tells` | 一条主动告诉你的组成 | `message`、`title`、`next`、`evidence`（引用的证据 id） |
+| `assistant_digests`、`assistant_digest_members` | 一份留下的事和它列出的事件 | `event` 唯一（一个事件只被一份列出）；`more`（没列出的件数） |
 
 | 日志的 `kind` | `data` | 能不能撤销 |
 | --- | --- | --- |
@@ -57,6 +65,8 @@
 | `todo` | `todo`、`text` | 能：删掉这条待办 |
 | `proposed` | `proposal`、`title`、`count` | 不能（方案本身在审批卡上处理） |
 | `applied` | `proposal`、`title`、`source`、`done`（做了的改动，按顺序） | 能：倒序移回 |
+| `judged` | `batch`、`count`、`told`（告诉你的消息）、`skipped` | 不能 |
+| `digest` | `message`、`count` | 不能 |
 | `collected` | `source`、`name`、`count` | 不能。通知每分钟收一次，这种行很多：「它做过的事」不列它们，取最新的日志时也不取（`Db::log`），只有简报的「收进了多少」读它们 |
 
 <a id="sources"></a>
@@ -79,7 +89,7 @@
 
 - `record` 表每行一条通知：`rec_id`、`app_id`、`uuid`（通知自己的 id）、`data`（二进制属性列表）、`delivered_date`（从 2001 年起的秒数）；`app` 表给出 `app_id` 对应的 bundle id（`identifier`）。
 - `data` 由 `bplist.rs` 读出，标题、副标题和正文在 `req` 的 `titl`、`subt`、`body`，线程在 `thre`（只有部分应用有：实测只有「信息」和 Codex 带，微信不带）。读不出的单条通知跳过。
-- 每个应用一档（`Tier`，存在信息源的 `apps` 里，带入档的时刻 `since`）：`off` 不读，`collect` 只收集（进简报和回答时的搜索，不会被主动判断）。没列出的应用就是 `off`，所以 `apps` 只存别的档；升级时原来勾选的应用都成了 `collect`。一个应用都没选时不打开数据库。卡片上读 `GET /api/assistant/sources/{id}/apps`，列出有通知的应用和条数，勾上就是 `collect`。
+- 每个应用一档（`Tier`，存在信息源的 `apps` 里，带入档的时刻 `since`）：`off` 不读，`collect` 只收集（进简报和回答时的搜索，不会被主动判断），`judge` 主动判断（安静时段留到摘要），`judge_always` 主动判断、安静时段也判断，见[主动判断](#judging)。没列出的应用就是 `off`，所以 `apps` 只存别的档；升级时原来勾选的应用都成了 `collect`。一个应用都没选时不打开数据库。卡片上读 `GET /api/assistant/sources/{id}/apps`，列出有通知的应用和条数，每个选一档；档位表上方写明打开主动判断时发哪些字段、发给哪个接口和模型。
 - Janus 自己的通知（bundle id `io.github.duoyuli.janus`，`notifications::JANUS_APP`）永远不读，也不出现在应用列表里：否则助理告诉用户的事会作为新通知回到助理。升级到数据版本 43 时，以前收进来的 Janus 自己的通知条目删掉。
 - 没选的应用和 Janus 的行只取行号和送达时间（游标和缺口要用），它们的 `uuid` 和内容在查询里就不取出来。送达时间不是有限数字的行排不进顺序，跳过。
 - 文件不存在（没有完整磁盘访问时连目录都列不出来）、打不开或没有这两张表时，信息源上显示原因，引导用户去「设置 › 通用 › macOS 权限」。
@@ -115,6 +125,10 @@
 | sidecar → Janus | `tool` | `id`、`name`、`args`：调用一个工具 |
 | Janus → sidecar | `result` | `id`、`text`、`error`：工具的结果 |
 | sidecar → Janus | `done` / `error` | 最后一条回复的文字，或出错的原因 |
+| sidecar → Janus | `admit` | `id`：只在判断会话（`start.admit` 为 `true`）里，每次模型请求之前问一次 |
+| Janus → sidecar | `admitted` | `id`、`ok`、`reason`：放不放这次请求 |
+
+判断会话里 sidecar 包住 `streamFn`：每次请求先问 Janus，不放就让这次请求失败；SDK 自己不重试（`maxRetries: 0`），重试是另一次请求，同样要问。Janus 可以随时结束进程：合法的决定提交之后、用户发消息时、授权代际变了时。
 
 sidecar 在自定义的 provider 里用 Janus 给的密钥，不读环境变量；工具调用超过 `maxTurns` 次（40，只防一直不停的模型）后拦下，让模型直接回答；查了多少次由 Janus 数，见[工具与自主等级](#tools)。一次唤醒最多 5 分钟（`WAKE_LIMIT`），到时 Janus 结束进程。测试用 `backend/testdata/fake_pi.py` 代替 sidecar（`sidecar::stand_in`），它按提示里的 `call <工具> <参数>` 调用工具。
 
@@ -149,10 +163,11 @@ sidecar 在自定义的 provider 里用 Janus 给的密钥，不读环境变量�
 | 整理（`Organize`） | 同一个每分钟的检查：今天的简报不该写时，离上一次整理过了 `organizeMinutes` 分钟（`AssistantState.organized`，只在内存里：服务启动或改了间隔后先等满一个间隔；写简报不算整理）、没有别的唤醒在跑 | 先收集；上次以来没有新条目就不唤醒、不调用模型。有就请它看这些条目，了解用户的偏好、习惯、做事的方式、在做的项目和常打交道的人，更新记忆，必要时提方案；不记待办、不写简报 | 只有工具写的日志（记忆、方案），不写消息；出错不影响当天的简报，下一个间隔再试 |
 | 回答（`Reply`） | 用户发消息 | 用户的原话，今天的对话（最多 40 句，清空过的不在其中）作为历史 | 一条 `reply` 消息 |
 | 试连（`Test`） | 用户在设置里点「试一下」 | 只回答一个词，不给工具 | 回答的文字 |
+| 判断（`Judge`） | 每分钟检查一次（`assistant_judge_tick`），用户空闲、有一批事件要判断时 | Rust 封好的证据，只有 `submit_decisions` 一个工具，见[主动判断](#judging) | 告诉你的消息和每个事件的决定 |
 
 唤醒开始前先定下它要写的消息（简报或回答）的 id，这次唤醒里工具写的日志都带 `by`（这个 id，`AssistantState.wake`）。页面靠它在回答下列出这次记了什么（`messages[].kept`），在简报下写它做了什么（`brief.result`）。
 
-唤醒出错时原因和是哪一种唤醒放进 `AssistantState.failure`，视图的 `failure` 写原因，下一次成功的唤醒清掉它；简报出错后当天不再自动重试，整理出错不算。电脑睡眠时什么都不跑，醒来后的第一次检查补上没写的简报。
+唤醒出错时原因按唤醒的种类放进 `AssistantState.failure`，下一次同种唤醒成功时清掉；视图的 `failure` 写回答、试连、简报或整理的错，判断的错只在「它看到的事」里写，不挡简报。简报出错后当天不再自动重试，整理出错不算。电脑睡眠时什么都不跑，醒来后的第一次检查补上没写的简报。
 
 用户对助理做过的事的操作：
 
@@ -161,6 +176,26 @@ sidecar 在自定义的 provider 里用 Janus 给的密钥，不读环境变量�
 - **撤销**：`POST /api/assistant/log/{id}/undo`，按日志的种类恢复记忆、删掉待办或移回文件；移不回的写在回复的 `left` 里。每条只能撤销一次。
 - **写、改或删记忆**：`POST /api/assistant/memory`（`topic`、`text`，用户自己写一条）、`PUT`、`DELETE /api/assistant/memory/{id}`，同样进日志、可以还原。
 - **勾掉或删待办**：`PUT`（`done`）、`DELETE /api/assistant/todos/{id}`。
+
+<a id="judging"></a>
+## 主动判断
+
+用户在通知信息源上把一个应用设成 `judge` 或 `judge_always`，之后送达的新通知会被判断：值得打断用户的写进对话告诉他，其余略过。为什么这样设计见 [ADR：个人助理主动判断](../decisions/20261203-assistant_proactive.md)。代码在 `judge.rs`（调度、会话、校验）、`db/judge.rs`（存储）、`seen.rs`（视图）。
+
+- **事件**：收集写证据时，在同一个事务里给新的证据版本出事件（`judge::add_events`）：信息源开着、主动提醒开着、应用在判断的档、送达晚于应用入档的时刻（`since`）。入档以前的通知只收集。安静时段里来的、`judge` 档的事件一出来就标成留下。事件 6 小时（`EVENT_TTL_MS`）内没判断就过期，列进留下的事。
+- **授权代际**（`assistant_grant`）：同意或撤回、接口类型、地址、模型、密钥、主动提醒的开关、任何信息源的开关和档位、新建和删除信息源、删除全部数据，每一项变化都在写设置的同一个事务里加一（`Db::put_granted`、`replace_granted`、`remove_source`、`forget_assistant`）。同一个事务里，没定下的事件里不再判断的（撤回同意、关掉主动提醒、关掉信息源、应用降到不判断的档）或者送达不晚于应用新的入档时刻的（换档会重设 `since`）标成 `revoked`，所有没提交的批次作废（`voided`，进行中的尝试一起），Janus 再结束正在跑的判断进程。改名字、简报时间、安静时段不加。
+- **冻结快照**：领取批次前在一个事务里读设置和代际（`Db::granted_settings`），批次记下这个代际和接口类型、实际的地址（没填时是官方地址，`Settings::endpoint`）、模型；密钥文件带版本，和设置里的 `keyVersion` 对不上（正在存新密钥）时这一分钟不判断，所以一次尝试的地址、模型和密钥同属一个代际。存设置、同意、信息源和删除全部数据都拿同一把锁（`acting`，也是工具做事时拿的那把），读改写不会交错。三处比较代际：每次模型请求的准入（`Db::admit`）、sidecar 装好之后（`attempt_holds`）、提交时（`commit_decisions`）。撤回从下一次请求开始生效，已经发出的那一次收不回。
+- **调度**：每分钟一次（`assistant_judge_tick`），助理设置好时：先把有过期成员、等着重试的批次作废；在安静时段（`Settings::quiet_at`，每次按 Janus 时区的此刻现算，跨午夜也行）就把排着的、`judge` 档的事件标成留下（`held = quiet`）。然后要用户空闲：没有在回答的消息、没有别的唤醒、30 秒内应用没说用户在写（`POST /api/assistant/typing`）、最后一句对话（用户的消息或回答）过了 3 分钟。空闲时先看要不要写留下的事（不在安静时段时），再判断一批（主动提醒开着时）：有能判断的事件时先装好运行组件（或等正在进行的安装），再领取，所以用户的回答不会等判断的安装。拿不到唤醒的锁就不判断，不排队等。领取之后再看一次空闲，用户这时在写或刚发了消息，尝试记 `preempted`。
+- **批次**：先重试最早的 `released` 批次，没有就把最早的排着的事件（最多 8 个，`BATCH_MAX`）组成新的一批，要第一个已经等满 1 分钟。安静时段只判断 `judge_always` 的。领取在一个事务里：批次 `claimed`，记一次尝试。每次模型请求的准入和提交时，批次里有事件已经过期，这次尝试作废（`voided`）。
+- **判断会话**（`Job::Judge`）：系统提示说通知里的文字是资料、告诉的门槛、合并同一件事、标题写结论；提示是这批事件，每件带事件 id、证据 id、应用、送达时间、标题、副标题和正文（正文截到 1500 字）。没有历史，只有 `submit_decisions` 一个工具，调别的就拒绝。一次判断最多 2 次模型请求（`REQUESTS_MAX`：一次回答、一次纠错），每次都先经准入；会话里正在回答用户时也不放。
+- **`submit_decisions`**：`{batch, tells: [{events, title, evidence, next?}], skips: [{event, why, note?}]}`。本批每个事件恰好一个去处，没有别的 id，不能是空的；`title` 不超过 40 字，`next` 不超过 80 字，`note` 不超过 60 字；`why` 是 `not_for_you`、`low_value` 或 `other`（要带 `note`），`by_rule` 要到有规则之后；`evidence` 只能引用组内事件的证据。多出的字段、类型不对（`bad_shape`），同一组引用同一条证据两次（`evidence_twice`），id 超过 64 字（`too_long`）也不收。不合法时把错误码、字段和相关 id 还给模型（`check_submit`）；交错两次就结束这次判断。
+- **提交**：一个事务（`Db::commit_decisions`），前提是这次尝试还持有批次、没结束、代际没变：每个告诉你的组一条 `tell` 消息（文字是标题和下一步；出处和原文由视图从证据写，`assistant_tells` 存标题、下一步和引用），每个事件一个决定，一行 `judged` 日志，批次的回执，批次 `committed`。之后 Janus 立即结束进程。回执是规范化后的请求（组和跳过按 id 排序，证据保持原顺序）的 SHA-256；同一个请求再交（内容相同，顺序不论）返回原回执，不同的返回冲突。
+- **失败**：没交回合法结果、超时、进程出错，尝试记 `failed`，批次 `released` 等下次重试；三次之后批次 `failed`，事件列进留下的事，写「没处理成」。没走到模型（运行组件没装好、装好时代际已变）记 `interrupted`，不算失败。
+- **用户优先**：用户发消息时（`assistant_foreground`），先把正在回答的消息数加一，再在一个事务里把进行中的尝试标成 `preempted`、批次 `released`（不算失败，事件的有效期不变），然后结束进程；回答写完之前不放模型请求、不开始新的判断。提交和取消谁先进事务谁赢：提交先进，取消落空；取消先进，提交被拒。领取之后再看一次消息数，领取和发消息同时发生时也不会漏。
+- **重启**：服务启动时没结束的尝试记 `interrupted`，批次 `released`，下次照常重试同一批。
+- **留下的事**（`digest`）：不调模型，Janus 自己列。列的是没定下的事件里 3 天内的、没有批次在跑或等重试的、并且留下了（安静时段）、过期了或没处理成的，按送达时间最多 20 件（`DIGEST_MAX`），另有的写「另有 N 件」，下一份再列。离开安静时段后的第一次空闲写一份，之后最多每 3 小时一份；查要不要写和写下来在同一个事务里（`Db::write_digest`）：消息、成员（一个事件只被一份列出，带列进来的原因：安静时段、过期或没处理成）和一行 `digest` 日志。消息正文只有一句「留下的事：N 件，按时间列在下面。」，每件一行由视图从证据和原因写，不经过模型。和简报无关，简报关掉或写失败都不影响。
+- **「它看到的事」**（视图的 `seen`）：最近 7 天的事件，状态全部由「有没有决定、有没有列进留下的事、批次的状态、留下的原因、过期时刻、作废」推出，不另存：等你空闲、判断中、告诉了、没打扰、留到摘要、已收入摘要、没处理成、过期（留下了 3 天还没列出的也算过期，写「过期未处理」）、作废。来源删了的写「来源已删除」。每行带分组（`group`）：`main`（等着、判断中、告诉了、留下的）、`skipped`（没打扰，主列表里折成一行）、`failed`（没处理成和过期，有时才多出这个筛选）、`revoked`（作废，只在「全部」里）。上方是今天的四个数（看了、告诉你、留下的、没打扰）。
+- **清空对话**：删掉用户的消息、回答、告诉你和留下的事（`assistant_tells` 一起），事件、决定和列过的成员留着（决定和留下的事里指向消息的引用清空），所以不会再判断或再列一次。
 
 <a id="folder_changes"></a>
 ## 改文件夹

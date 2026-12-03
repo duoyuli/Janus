@@ -581,7 +581,7 @@ async fn it_looks_over_what_came_in_at_the_interval_chosen() {
     assert!(!start.exists(), "not again before the next interval");
 
     // A failed look does not hold back the day's brief.
-    *app.assistant.failure.lock().unwrap() = Some((super::work::Job::Organize, "模型不可用".into()));
+    app.assistant.failure.lock().unwrap().insert(super::work::Job::Organize, "模型不可用".into());
     app.save_assistant_settings(&json!({ "briefAt": "00:00" })).unwrap();
     app.assistant_tick().await.unwrap();
     assert!(app.db.latest_brief().unwrap().is_some(), "the brief is written after a failed look");

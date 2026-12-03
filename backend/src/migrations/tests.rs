@@ -1021,6 +1021,7 @@ fn picked_notification_apps_become_collected_only() {
         )
         .unwrap();
     }
+    undo_45(&conn);
     conn.execute_batch(
         "DROP TABLE assistant_evidence; DROP TABLE assistant_notice_cursors; DROP TABLE assistant_gaps;",
     )
@@ -1079,5 +1080,39 @@ fn messages_say_they_were_said_in_the_app() {
         let got: i64 = conn.query_row(&format!("SELECT COUNT(*) FROM {table}"), [], |r| r.get(0)).unwrap();
         assert_eq!(got, n, "{table}");
     }
+}
+
+/// What version 45 added, taken out again: a database as version 44 left it.
+fn undo_45(conn: &Connection) {
+    conn.execute_batch(
+        "DROP TABLE assistant_grant; DROP TABLE assistant_events; DROP TABLE assistant_batches;
+         DROP TABLE assistant_batch_members; DROP TABLE assistant_attempts; DROP TABLE assistant_decisions;
+         DROP TABLE assistant_digests; DROP TABLE assistant_digest_members; DROP TABLE assistant_tells;",
+    )
+    .unwrap();
+}
+
+/// Version 45: the assistant's settings get proactive judging (on) and the quiet hours
+/// (22:00–08:00); the grant starts at 0 and the judging tables are there, empty.
+#[test]
+fn assistant_settings_get_proactive_judging_and_quiet_hours() {
+    let path = temp_path("proactive");
+    drop(open(&path).unwrap());
+    let conn = Connection::open(&path).unwrap();
+    let s = json!({ "name": "", "api": "openai", "baseUrl": "", "model": "m", "consentedAt": null, "briefAt": "08:30", "organizeMinutes": 1440 });
+    conn.execute(
+        "INSERT INTO configs (kind, id, data, updated_at) VALUES ('assistant', 'assistant', ?1, 0)",
+        params![s.to_string()],
+    )
+    .unwrap();
+    undo_45(&conn);
+    conn.pragma_update(None, "user_version", 44).unwrap();
+    drop(conn);
+    open(&path).unwrap();
+    let conn = Connection::open(&path).unwrap();
+    let s = config(&conn, "assistant", "assistant");
+    assert_eq!((&s["proactive"], &s["quietFrom"], &s["quietTo"]), (&json!(true), &json!("22:00"), &json!("08:00")));
+    let n: i64 = conn.query_row("SELECT n FROM assistant_grant", [], |r| r.get(0)).unwrap();
+    assert_eq!(n, 0);
     assert_eq!(problems(&conn).unwrap(), Vec::<String>::new());
 }

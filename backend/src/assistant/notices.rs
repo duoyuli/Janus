@@ -115,12 +115,14 @@ impl App {
         }
         let (conn, file) = notifications::open_file(Path::new(&source.path))?;
         let window = Mark::at(now - AGAIN_MS);
+        // What comes in the quiet hours is held as it comes, for apps not judged then.
+        let quiet = self.assistant_settings()?.quiet_at(self.clock().today().1);
         let keep = |notices: &[Notice], gaps: &[Gap], cursor: Option<&NoticeCursor>| -> Result<usize> {
             let versions: Vec<Evidence> =
                 notices.iter().map(|n| version(&source.id, n, file, now, keep_from)).collect();
             let items: Vec<NoticeItem> =
                 notices.iter().filter(|n| n.delivered >= keep_from).map(|n| item(&source.id, n, file)).collect();
-            self.db.keep_notices(&source.id, &versions, &items, gaps, cursor)
+            self.db.keep_notices(&source.id, &versions, &items, gaps, cursor, quiet)
         };
         let mut changed = 0;
         // Where reading goes on from, the highest row id read in this file, and the row ids read

@@ -13,6 +13,7 @@ use std::sync::Mutex;
 mod assistant;
 mod evidence;
 mod inbox_marks;
+mod judge;
 mod memories;
 mod weixin;
 pub use assistant::{
@@ -20,6 +21,12 @@ pub use assistant::{
 };
 pub use evidence::{Evidence, Gap, GapKind, NoticeCursor, NoticeItem, RecordBy};
 pub use inbox_marks::InboxMark;
+#[cfg(test)]
+pub use judge::Judged;
+pub use judge::{
+    BatchState, Claim, DecisionKind, Dropped, HOLD_MS, Listed, Outcome, REQUESTS_MAX, Refused, SeenEvent, SkipAsked,
+    SkipWhy, SkipWrite, Snapshot, TellAsked, TellWrite, normalized,
+};
 pub use memories::{ChangeBy, Memory, MemoryChange, MemoryKind, MemoryRevision, MemoryWrite, NoteRef};
 pub use weixin::{Lapse, WeixinDelivery, WeixinIn, WeixinLink};
 
@@ -793,32 +800,11 @@ impl Db {
     /// Store a typed setting only if it is still there; whether it was comes back. An edit that
     /// raced a removal does not bring the setting back.
     pub fn replace<T: Setting>(&self, setting: &T, now: i64) -> Result<bool> {
-        let data = serde_json::to_value(setting)?;
-        #[cfg(test)]
-        {
-            let problems = crate::data_shape::check(T::KIND, &data);
-            assert!(problems.is_empty(), "{} {} 的字段不符合登记的数据结构：{problems:?}", T::KIND, setting.id());
-        }
-        let n = self.0.lock().unwrap().execute(
-            "UPDATE configs SET data = ?3, updated_at = ?4 WHERE kind = ?1 AND id = ?2",
-            params![T::KIND.as_str(), setting.id(), data.to_string(), now],
-        )?;
-        Ok(n > 0)
+        replace_in(&self.0.lock().unwrap(), setting, now)
     }
 
     pub fn put_config(&self, kind: ConfigKind, id: &str, data: &Value, now: i64) -> Result<()> {
-        // Every write in tests must have the shape the current migrations leave behind.
-        #[cfg(test)]
-        {
-            let problems = crate::data_shape::check(kind, data);
-            assert!(problems.is_empty(), "{kind} {id} 的字段不符合登记的数据结构：{problems:?}");
-        }
-        self.0.lock().unwrap().execute(
-            "INSERT INTO configs (kind, id, data, updated_at) VALUES (?1, ?2, ?3, ?4)
-             ON CONFLICT (kind, id) DO UPDATE SET data = excluded.data, updated_at = excluded.updated_at",
-            params![kind.as_str(), id, data.to_string(), now],
-        )?;
-        Ok(())
+        put_config_in(&self.0.lock().unwrap(), kind, id, data, now)
     }
 
     pub fn get_config(&self, kind: ConfigKind, id: &str) -> Result<Option<Value>> {
@@ -845,6 +831,37 @@ impl Db {
             .execute("DELETE FROM configs WHERE kind = ?1 AND id = ?2", params![kind.as_str(), id])?;
         Ok(())
     }
+}
+
+/// `Db::put_config` on a connection or transaction already held.
+pub(crate) fn put_config_in(conn: &Connection, kind: ConfigKind, id: &str, data: &Value, now: i64) -> Result<()> {
+    // Every write in tests must have the shape the current migrations leave behind.
+    #[cfg(test)]
+    {
+        let problems = crate::data_shape::check(kind, data);
+        assert!(problems.is_empty(), "{kind} {id} 的字段不符合登记的数据结构：{problems:?}");
+    }
+    conn.execute(
+        "INSERT INTO configs (kind, id, data, updated_at) VALUES (?1, ?2, ?3, ?4)
+         ON CONFLICT (kind, id) DO UPDATE SET data = excluded.data, updated_at = excluded.updated_at",
+        params![kind.as_str(), id, data.to_string(), now],
+    )?;
+    Ok(())
+}
+
+/// `Db::replace` on a connection or transaction already held.
+pub(crate) fn replace_in<T: Setting>(conn: &Connection, setting: &T, now: i64) -> Result<bool> {
+    let data = serde_json::to_value(setting)?;
+    #[cfg(test)]
+    {
+        let problems = crate::data_shape::check(T::KIND, &data);
+        assert!(problems.is_empty(), "{} {} 的字段不符合登记的数据结构：{problems:?}", T::KIND, setting.id());
+    }
+    let n = conn.execute(
+        "UPDATE configs SET data = ?3, updated_at = ?4 WHERE kind = ?1 AND id = ?2",
+        params![T::KIND.as_str(), setting.id(), data.to_string(), now],
+    )?;
+    Ok(n > 0)
 }
 
 #[cfg(test)]

@@ -98,7 +98,9 @@ impl Db {
 
     /// Keep what one page of a source's notifications held, all or nothing: the new versions (one
     /// already kept is left alone), the items (`put_item`), the gaps seen, and then where reading
-    /// got to. Reading the same rows again changes nothing; a source removed meanwhile (or all the
+    /// got to; each new version of an app judged now becomes an event (`judge::add_events`), held
+    /// for the digest if it comes in the quiet hours (`quiet`) and its app is not judged then.
+    /// Reading the same rows again changes nothing; a source removed meanwhile (or all the
     /// assistant's data) gets nothing. How many items are new or changed comes back.
     pub fn keep_notices(
         &self,
@@ -107,14 +109,16 @@ impl Db {
         items: &[NoticeItem],
         gaps: &[Gap],
         cursor: Option<&NoticeCursor>,
+        quiet: bool,
     ) -> Result<usize> {
         let mut conn = self.0.lock().unwrap();
         let tx = conn.transaction()?;
         if !source_kept(&tx, source)? {
             return Ok(0);
         }
+        let mut new = vec![];
         for v in versions {
-            tx.execute(
+            let kept = tx.execute(
                 "INSERT OR IGNORE INTO assistant_evidence (id, source, app, record, record_by, digest, title, subtitle, body,
                      thread, delivered_at, observed_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)",
                 params![
@@ -132,7 +136,12 @@ impl Db {
                     v.observed_at
                 ],
             )?;
+            if kept > 0 {
+                new.push((v.id.as_str(), v.app.as_str(), v.delivered_at));
+            }
         }
+        let now = crate::util::now_ms();
+        super::judge::add_events(&tx, source, &new, quiet, now)?;
         let mut changed = 0;
         for NoticeItem { item, app, was } in items {
             tx.execute(
@@ -143,7 +152,6 @@ impl Db {
             )?;
             changed += usize::from(put_item_in(&tx, item)?);
         }
-        let now = crate::util::now_ms();
         for g in gaps {
             tx.execute(
                 "INSERT INTO assistant_gaps (id, source, kind, first, last, at) VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
@@ -181,7 +189,8 @@ impl Db {
     }
 
     /// Remove a source, all at once: its settings, its items, the words of its evidence (the version
-    /// keys stay), where its reading got to and its gaps. Whether there was one comes back.
+    /// keys stay), where its reading got to and its gaps; the grant rises, so its events waiting
+    /// are revoked. Whether there was one comes back.
     pub fn remove_source(&self, source: &str) -> Result<bool> {
         let mut conn = self.0.lock().unwrap();
         let tx = conn.transaction()?;
@@ -196,6 +205,9 @@ impl Db {
         )?;
         tx.execute("DELETE FROM assistant_notice_cursors WHERE source = ?1", params![source])?;
         tx.execute("DELETE FROM assistant_gaps WHERE source = ?1", params![source])?;
+        if had > 0 {
+            super::judge::bump_grant(&tx, crate::util::now_ms())?;
+        }
         tx.commit()?;
         Ok(had > 0)
     }

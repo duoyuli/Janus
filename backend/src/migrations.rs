@@ -386,6 +386,44 @@ pub const MIGRATIONS: &[Migration] = &[
             ),
         ],
     },
+    Migration {
+        version: 45,
+        name: "助理会主动判断：应用可以设成「主动判断」，新通知成为事件，空闲时一批批判断，要告诉你的写进对话，安静时段和没处理成的列进「留下的事」；设置加主动提醒开关（开）和安静时段（22:00–08:00）",
+        steps: &[
+            Step::Sql(
+                "CREATE TABLE IF NOT EXISTS assistant_grant (id INTEGER PRIMARY KEY CHECK (id = 1), n INTEGER NOT NULL);
+                 INSERT OR IGNORE INTO assistant_grant (id, n) VALUES (1, 0);
+                 CREATE TABLE IF NOT EXISTS assistant_events (
+                     id TEXT PRIMARY KEY, source TEXT NOT NULL, app TEXT NOT NULL, evidence TEXT NOT NULL UNIQUE,
+                     delivered_at INTEGER NOT NULL, created_at INTEGER NOT NULL, expires_at INTEGER NOT NULL,
+                     held TEXT, dropped TEXT);
+                 CREATE INDEX IF NOT EXISTS assistant_events_created ON assistant_events (created_at);
+                 CREATE TABLE IF NOT EXISTS assistant_batches (
+                     id TEXT PRIMARY KEY, state TEXT NOT NULL, created_at INTEGER NOT NULL, receipt TEXT);
+                 CREATE TABLE IF NOT EXISTS assistant_batch_members (
+                     batch TEXT NOT NULL, event TEXT NOT NULL, PRIMARY KEY (batch, event));
+                 CREATE INDEX IF NOT EXISTS assistant_batch_members_event ON assistant_batch_members (event);
+                 CREATE TABLE IF NOT EXISTS assistant_attempts (
+                     id TEXT PRIMARY KEY, batch TEXT NOT NULL, grant_n INTEGER NOT NULL, api TEXT NOT NULL,
+                     base_url TEXT NOT NULL, model TEXT NOT NULL, requests INTEGER NOT NULL,
+                     started_at INTEGER NOT NULL, ended_at INTEGER, outcome TEXT, error TEXT);
+                 CREATE INDEX IF NOT EXISTS assistant_attempts_batch ON assistant_attempts (batch);
+                 CREATE TABLE IF NOT EXISTS assistant_decisions (
+                     event TEXT PRIMARY KEY, batch TEXT NOT NULL, attempt TEXT NOT NULL, kind TEXT NOT NULL,
+                     why TEXT, note TEXT, grp INTEGER, message TEXT, at INTEGER NOT NULL);
+                 CREATE TABLE IF NOT EXISTS assistant_digests (
+                     id TEXT PRIMARY KEY, at INTEGER NOT NULL, message TEXT, more INTEGER NOT NULL);
+                 CREATE TABLE IF NOT EXISTS assistant_digest_members (digest TEXT NOT NULL, event TEXT NOT NULL UNIQUE);
+                 CREATE TABLE IF NOT EXISTS assistant_tells (
+                     message TEXT PRIMARY KEY, title TEXT NOT NULL, next TEXT, evidence TEXT NOT NULL);",
+            ),
+            Step::Add { at: Target::Config(ConfigKind::Assistant), field: "proactive", default: || serde_json::json!(true) },
+            Step::Add { at: Target::Config(ConfigKind::Assistant), field: "quietFrom", default: || serde_json::json!("22:00") },
+            Step::Add { at: Target::Config(ConfigKind::Assistant), field: "quietTo", default: || serde_json::json!("08:00") },
+            // A key saved before carries no version: the empty one.
+            Step::Add { at: Target::Config(ConfigKind::Assistant), field: "keyVersion", default: || serde_json::json!("") },
+        ],
+    },
 ];
 
 /// The data version this build reads and writes.

@@ -9,6 +9,11 @@
 // waits for {"type":"result","id":"…","text":"…","error":false}. The sidecar has no tools of its
 // own, reads no files and no environment for keys, and talks to nothing but the model endpoint.
 // It ends with {"type":"done","text":"…"} or {"type":"error","message":"…"}, then exits.
+//
+// With "admit":true in `start` (a judgment of what came in), every model request first asks
+// {"type":"admit","id":"…"} and waits for {"type":"admitted","id":"…","ok":true|false,"reason":"…"};
+// the SDK makes no retries of its own, so a retry is another request Janus lets through or not.
+// Janus may end the process at any line.
 // @project-doc docs/domains/20261202-assistant.md#sidecar
 
 import { Agent } from "@earendil-works/pi-agent-core";
@@ -33,7 +38,7 @@ lines.on("line", (line) => {
     started = run(msg).catch((err) => send({ type: "error", message: String(err?.message ?? err) }));
     // Writes to a pipe are asynchronous on macOS: exit once the last line is out.
     started.then(() => process.stdout.write("", () => process.exit(0)));
-  } else if (msg.type === "result" && waiting.has(msg.id)) {
+  } else if ((msg.type === "result" || msg.type === "admitted") && waiting.has(msg.id)) {
     waiting.get(msg.id)(msg);
     waiting.delete(msg.id);
   }
@@ -43,12 +48,22 @@ lines.on("close", () => {
 });
 
 let calls = 0;
-function callJanus(name, args) {
+function ask(line) {
   const id = `c${++calls}`;
   return new Promise((resolve) => {
     waiting.set(id, resolve);
-    send({ type: "tool", id, name, args });
+    send({ ...line, id });
   });
+}
+const callJanus = (name, args) => ask({ type: "tool", name, args });
+
+// Each request is let through by Janus first, and the SDK does not retry on its own.
+function admitted(stream) {
+  return async (model, context, options) => {
+    const r = await ask({ type: "admit" });
+    if (!r.ok) throw new Error(r.reason || "Janus stopped this request");
+    return stream(model, context, { ...options, maxRetries: 0 });
+  };
 }
 
 async function run(start) {
@@ -114,7 +129,7 @@ async function run(start) {
             },
       ),
     },
-    streamFn: models.streamSimple.bind(models),
+    streamFn: start.admit ? admitted(models.streamSimple.bind(models)) : models.streamSimple.bind(models),
     identity: { userAgent: "short", attribution: null },
     beforeToolCall: async () => {
       if (++turns > maxTurns) return { block: true, reason: "Too many tool calls in one wake. Answer with what you have." };

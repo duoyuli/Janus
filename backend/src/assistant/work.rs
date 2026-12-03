@@ -30,7 +30,7 @@ pub const OTHER_SOURCES: &[SourceKind] = &[SourceKind::Folder, SourceKind::Sessi
 const HISTORY_MAX: usize = 40;
 
 /// What the agent is at.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Job {
     /// The daily brief: what the person has to do and what is still unsettled; it notes todos.
     Brief,
@@ -38,6 +38,8 @@ pub enum Job {
     Organize,
     Reply,
     Test,
+    /// Deciding on a batch of what came in (`judge`): no tools but its own.
+    Judge,
 }
 
 impl Job {
@@ -50,7 +52,7 @@ impl Job {
             Job::Brief => matches!(p, Read | Todo),
             Job::Organize => matches!(p, Read | Memory | Folder),
             Job::Reply => true,
-            Job::Test => false,
+            Job::Test | Job::Judge => false,
         }
     }
 }
@@ -99,7 +101,7 @@ impl App {
         if !self.assistant_ready(&settings) {
             bail!("助理还没有设置好：先选模型、填密钥，并同意读取信息");
         }
-        let key = self.assistant_key()?;
+        let key = self.assistant_key(&settings)?;
         {
             let mut doing = self.assistant.doing.lock().unwrap();
             if !begin()? {
@@ -131,10 +133,14 @@ impl App {
                 "maxTurns": 40,
             });
             let mut lookups = 0;
-            self.run_sidecar(&dir, &start, |name, args| self.assistant_tool(job, &mut lookups, name, args, l)).await
+            let mut talk = |name: &str, args: &Value| self.assistant_tool(job, &mut lookups, name, args, l);
+            self.run_sidecar(&dir, &start, &mut talk, None).await
         }
         .await;
-        *self.assistant.failure.lock().unwrap() = result.as_ref().err().map(|e| (job, format!("{e:#}")));
+        match &result {
+            Ok(_) => self.assistant.failure.lock().unwrap().remove(&job),
+            Err(e) => self.assistant.failure.lock().unwrap().insert(job, format!("{e:#}")),
+        };
         result.map(Some)
     }
 
@@ -219,6 +225,8 @@ impl App {
         said: &Message,
         still: impl Fn() -> bool,
     ) -> Result<Option<Message>> {
+        // The person goes first: a judgment under way stops, none starts until they are answered.
+        let _first = self.assistant_foreground()?;
         let one = self.assistant.busy.lock().await;
         let (midnight, _) = self.clock().today();
         let earlier = self.db.messages(midnight.min(said.at))?;
@@ -274,7 +282,7 @@ impl App {
             // Written today, even if the person deleted it since.
             let done_today = self.db.log_between(midnight, i64::MAX)?.iter().any(|e| e.kind == LogKind::Brief);
             // A failed brief is not retried every minute: the next try is tomorrow, or by hand.
-            let failed = matches!(*self.assistant.failure.lock().unwrap(), Some((Job::Brief, _)));
+            let failed = self.assistant.failure.lock().unwrap().contains_key(&Job::Brief);
             if minute >= at && !done_today && !failed {
                 self.assistant_brief().await?;
                 return Ok(());
@@ -410,7 +418,9 @@ impl App {
                 let done: Vec<FolderOp> = serde_json::from_value(e.data["done"].clone())?;
                 changes::undo(Path::new(&source.path), &done)
             }
-            LogKind::Proposed | LogKind::Collected | LogKind::Brief => bail!("这一步没有可以撤销的"),
+            LogKind::Proposed | LogKind::Collected | LogKind::Brief | LogKind::Judged | LogKind::Digest => {
+                bail!("这一步没有可以撤销的")
+            }
         };
         self.db.set_log_undone(id, now_ms())?;
         self.assistant_changed();

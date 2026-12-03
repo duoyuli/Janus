@@ -413,6 +413,7 @@ impl App {
     /// reads Janus's chats and team runs, and each agent's usual place in the person's home that
     /// is there; a notifications source reads Notification Center's database.
     pub fn add_assistant_source(&self, body: &Value) -> Result<Value> {
+        let _acting = self.assistant.acting.lock().unwrap();
         let kind = body["kind"].as_str().and_then(SourceKind::parse).context("未知的信息源类型")?;
         let home = &self.cfg.host_home;
         let mut source = Source {
@@ -446,18 +447,28 @@ impl App {
             }
         }
         self.edit_source(&mut source, body)?;
-        self.db.put(&source, crate::util::now_ms())?;
+        self.db.put_granted(&source, crate::util::now_ms())?;
         self.assistant_changed();
         Ok(serde_json::to_value(&source)?)
     }
 
-    /// Change a source: any of `name`, `enabled`, `path` (a folder's), `records`, `janus`, `apps`,
-    /// `organize`.
+    /// Change a source: any of `name`, `enabled`, `path` (a folder's), `records`, `janus`, `apps`
+    /// (every app's tier), `app` (one app's, `{app, tier}`), `organize`.
     pub fn update_assistant_source(&self, id: &str, body: &Value) -> Result<Option<Value>> {
+        let _acting = self.assistant.acting.lock().unwrap();
         let Some(mut source) = self.db.get::<Source>(id)? else { return Ok(None) };
+        let before = (source.enabled, source.apps.iter().map(|a| (a.app.clone(), a.tier)).collect::<Vec<_>>());
         self.edit_source(&mut source, body)?;
-        if !self.db.replace(&source, crate::util::now_ms())? {
+        let after = (source.enabled, source.apps.iter().map(|a| (a.app.clone(), a.tier)).collect::<Vec<_>>());
+        // Pausing a source or changing an app's tier changes what may be judged: the grant rises.
+        let now = crate::util::now_ms();
+        let kept =
+            if before != after { self.db.replace_granted(&source, now)? } else { self.db.replace(&source, now)? };
+        if !kept {
             return Ok(None);
+        }
+        if before != after {
+            self.stop_judging();
         }
         // What came from a directory or a Janus conversation no longer read goes with it.
         if source.kind == SourceKind::Sessions {
@@ -516,8 +527,21 @@ impl App {
             // Always in the same order, whichever the person added back first.
             source.janus = JanusRecords::ALL.iter().copied().filter(|r| asked.contains(r)).collect();
         }
-        if source.kind == SourceKind::Notifications && body.get("apps").is_some() {
-            let asked: Vec<TierAsked> = serde_json::from_value(body["apps"].clone()).context("应用列表写得不对")?;
+        if source.kind == SourceKind::Notifications && (body.get("apps").is_some() || body.get("app").is_some()) {
+            let asked: Vec<TierAsked> = match body.get("app") {
+                // One app's tier; the others' stay as they are.
+                Some(one) => {
+                    let one: TierAsked = serde_json::from_value(one.clone()).context("应用写得不对")?;
+                    let mut all: Vec<TierAsked> =
+                        source.apps.iter().map(|a| TierAsked { app: a.app.clone(), tier: a.tier }).collect();
+                    match all.iter_mut().find(|a| a.app == one.app) {
+                        Some(a) => a.tier = one.tier,
+                        None => all.push(one),
+                    }
+                    all
+                }
+                None => serde_json::from_value(body["apps"].clone()).context("应用列表写得不对")?,
+            };
             let now = crate::util::now_ms();
             let mut apps: Vec<AppTier> = vec![];
             for a in asked.into_iter().filter(|a| a.tier != Tier::Off) {
@@ -545,18 +569,30 @@ impl App {
     /// Remove a source and every item it collected; of its notifications only the version keys
     /// stay, without their words.
     pub fn remove_assistant_source(&self, id: &str) -> Result<bool> {
+        let _acting = self.assistant.acting.lock().unwrap();
         if !self.db.remove_source(id)? {
             return Ok(false);
         }
+        self.stop_judging();
         self.assistant.collected.lock().unwrap().remove(id);
         self.assistant.collecting.lock().unwrap().remove(id);
         self.assistant_changed();
         Ok(true)
     }
 
-    /// The apps with notifications, for picking which a notifications source reads.
+    /// The apps with notifications, most first, for picking which a notifications source reads;
+    /// then those it reads that have none left (count 0), so they stay in sight. `line` says when
+    /// Notification Center has none at all.
     pub fn notification_apps(&self, id: &str) -> Result<Value> {
         let source = self.db.get::<Source>(id)?.context("没有这个信息源")?;
-        Ok(json!({ "apps": notifications::apps(Path::new(&source.path))? }))
+        let mut apps = notifications::apps(Path::new(&source.path))?;
+        let line = apps.is_empty().then(|| {
+            crate::lang::tr!(self.language(), "通知中心里还没有通知", "Notification Center has no notifications yet")
+        });
+        let mut left: Vec<&str> =
+            source.apps.iter().map(|a| a.app.as_str()).filter(|p| !apps.iter().any(|a| a["app"] == *p)).collect();
+        left.sort();
+        apps.extend(left.into_iter().map(|app| json!({ "app": app, "count": 0 })));
+        Ok(json!({ "apps": apps, "line": line }))
     }
 }

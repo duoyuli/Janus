@@ -130,7 +130,7 @@ async fn only_the_apps_picked_are_read_and_never_janus_itself() {
     let s = app.db.get::<Source>(&id).unwrap().unwrap();
     assert_eq!(s.apps[0].since, since);
     assert!(s.apps[1].since > since);
-    assert!(app.update_assistant_source(&id, &json!({ "apps": [{ "app": SLACK, "tier": "judge" }] })).is_err());
+    assert!(app.update_assistant_source(&id, &json!({ "apps": [{ "app": SLACK, "tier": "loud" }] })).is_err());
 }
 
 #[tokio::test]
@@ -245,7 +245,7 @@ async fn reading_again_after_a_cut_short_collection_keeps_nothing_twice() {
     // As if Janus stopped after keeping the page and before moving the cursor: it is back at the start.
     let c = app.db.notice_cursor(&id).unwrap().unwrap();
     let back = crate::db::NoticeCursor { delivered: f64::MIN, rec_id: i64::MIN, ..c };
-    app.db.keep_notices(&id, &[], &[], &[], Some(&back)).unwrap();
+    app.db.keep_notices(&id, &[], &[], &[], Some(&back), false).unwrap();
     assert_eq!(collect(&app).await, 0, "the same rows again change nothing");
     assert_eq!(app.db.evidence_of(&id).unwrap().len(), 4);
     assert_eq!(app.db.item_counts().unwrap()[&id], 4);
@@ -283,7 +283,7 @@ async fn words_go_after_30_days_and_with_their_source_but_the_versions_stay() {
     aged.delivered_at -= KEEP_MS + 1000;
     let item = crate::db::Item { id: "i-aged".into(), key: "aged".into(), at: aged.delivered_at, ..items[0].clone() };
     app.db
-        .keep_notices(&id, &[aged], &[NoticeItem { item, app: SLACK.into(), was: String::new() }], &[], None)
+        .keep_notices(&id, &[aged], &[NoticeItem { item, app: SLACK.into(), was: String::new() }], &[], None, false)
         .unwrap();
     assert_eq!(app.db.item_counts().unwrap()[&id], 2);
     app.update_assistant_source(&id, &json!({ "enabled": false })).unwrap();
@@ -359,7 +359,7 @@ async fn removed_while_a_collection_waits(forget: bool) {
     };
     let cursor = crate::db::NoticeCursor { delivered: 0.0, rec_id: 1, file: 1, high_rec: Some(1) };
     let kept = [NoticeItem { item: late.clone(), app: SLACK.into(), was: String::new() }];
-    assert_eq!(app.db.keep_notices(&id, &[], &kept, &[], Some(&cursor)).unwrap(), 0);
+    assert_eq!(app.db.keep_notices(&id, &[], &kept, &[], Some(&cursor), false).unwrap(), 0);
     assert_eq!(app.db.put_items(&id, [&late].into_iter()).unwrap(), 0);
     assert!(app.db.notice_cursor(&id).unwrap().is_none());
     assert!(app.db.find_items(&["不该回来".into()], None, 10).unwrap().is_empty());
