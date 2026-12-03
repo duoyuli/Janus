@@ -56,12 +56,42 @@ wire_enum! {
     /// The kind of model endpoint the person configured.
     #[derive(Default)]
     pub enum ApiKind {
-        /// An OpenAI-compatible chat completions endpoint (OpenAI, OpenRouter, DeepSeek, a local
-        /// server…).
+        /// OpenAI's Chat Completions (`/chat/completions`), which OpenRouter, DeepSeek and most
+        /// local servers speak too.
         #[default]
         OpenAi = "openai",
-        /// The Anthropic Messages API, or an endpoint compatible with it.
+        /// OpenAI's Responses (`/responses`).
+        OpenAiResponses = "openai_responses",
+        /// The Anthropic Messages API (`/messages`), or an endpoint compatible with it.
         Anthropic = "anthropic",
+    }
+}
+
+impl ApiKind {
+    /// The format's own name, as the provider calls it.
+    pub fn label(self) -> &'static str {
+        match self {
+            ApiKind::OpenAi => "OpenAI Chat Completions",
+            ApiKind::OpenAiResponses => "OpenAI Responses",
+            ApiKind::Anthropic => "Anthropic Messages",
+        }
+    }
+
+    /// The path requests go to, after the base URL.
+    pub fn path(self) -> &'static str {
+        match self {
+            ApiKind::OpenAi => "/chat/completions",
+            ApiKind::OpenAiResponses => "/responses",
+            ApiKind::Anthropic => "/messages",
+        }
+    }
+
+    /// The provider's own base URL, when the person leaves it empty (as the sidecar picks it).
+    pub fn default_url(self) -> &'static str {
+        match self {
+            ApiKind::OpenAi | ApiKind::OpenAiResponses => "https://api.openai.com/v1",
+            ApiKind::Anthropic => "https://api.anthropic.com",
+        }
     }
 }
 
@@ -200,10 +230,9 @@ impl Settings {
 
     /// Where requests go: the base URL saved, else the provider's own (as the sidecar picks it).
     pub fn endpoint(&self) -> &str {
-        match (self.base_url.as_str(), self.api) {
-            ("", ApiKind::OpenAi) => "https://api.openai.com/v1",
-            ("", ApiKind::Anthropic) => "https://api.anthropic.com",
-            (url, _) => url,
+        match self.base_url.as_str() {
+            "" => self.api.default_url(),
+            url => url,
         }
     }
 

@@ -360,7 +360,7 @@ struct AssistantSetup: View {
         if step == "model" || editModel {
             Card {
                 Text(L.text("先选一个模型")).font(.headline)
-                Text(L.text("助理用你自己的模型接口：OpenAI 兼容的（OpenAI、OpenRouter、DeepSeek、本机的模型服务）或 Anthropic 的。"))
+                Text(L.text("助理用你自己的模型接口，支持三种格式：OpenAI Chat Completions（OpenAI、OpenRouter、DeepSeek 和本机的模型服务大多用它）、OpenAI Responses 和 Anthropic Messages。"))
                     .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 AssistantModelForm(store: store, setup: view["setup"]) { editModel = false }
             }
@@ -383,6 +383,9 @@ struct AssistantModelForm: View {
     @Local private var key = ""
     @Local private var saving = false
 
+    /// The format picked, as the server words it.
+    private var chosen: JSON { setup["apis"].array.first { $0["api"].str == api } ?? .null }
+
     private var dirty: Bool {
         api != setup["api"].str || baseUrl != setup["baseUrl"].str || model != setup["model"].str || !key.isEmpty
     }
@@ -391,17 +394,16 @@ struct AssistantModelForm: View {
         VStack(alignment: .leading, spacing: 10) {
             SettingRow(title: L.text("接口类型"), font: .body) {
                 Picker(L.text("接口类型"), selection: $api) {
-                    Text(L.text("OpenAI 兼容")).tag("openai")
-                    Text(verbatim: "Anthropic").tag("anthropic")
+                    ForEach(setup["apis"].array, id: \.self) { a in Text(a["label"].str).tag(a["api"].str) }
                 }
                 .labelsHidden().fixedSize()
             }
-            SettingRow(title: L.text("接口地址"), detail: api == "anthropic" ? L.text("留空用 https://api.anthropic.com") : L.text("一般以 /v1 结尾，留空用 https://api.openai.com/v1"), font: .body) {
-                TextField(api == "anthropic" ? "https://api.anthropic.com" : "https://api.openai.com/v1", text: $baseUrl)
+            SettingRow(title: L.text("接口地址"), detail: chosen["detail"].str, font: .body) {
+                TextField(chosen["urlHint"].str, text: $baseUrl)
                     .textFieldStyle(.roundedBorder).frame(width: 320)
             }
             SettingRow(title: L.text("模型"), font: .body) {
-                TextField(api == "anthropic" ? "claude-sonnet-5-5" : "gpt-5", text: $model)
+                TextField(chosen["modelHint"].str, text: $model)
                     .textFieldStyle(.roundedBorder).frame(width: 320)
             }
             SettingRow(title: L.text("密钥"), detail: L.text("存在本机，只在助理干活时交给它"), font: .body) {
@@ -472,7 +474,7 @@ struct AssistantConsent: View {
                 }
             }
             .font(.callout)
-            Text(L.text("想更私密，就用本机的模型服务（OpenAI 兼容的地址）。"))
+            Text(L.text("想更私密，就用本机的模型服务（一般是 OpenAI Chat Completions 格式的地址）。"))
                 .font(.caption).foregroundStyle(.secondary)
             HStack {
                 Button(L.text("改模型设置")) { editModel() }

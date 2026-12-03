@@ -1,7 +1,7 @@
 // The personal assistant's agent: the pi SDK, driven by Janus over standard input and output, one
 // JSON object a line. Janus starts one process per wake (a brief, a message) and sends `start`:
 //
-//   {"type":"start","api":"openai"|"anthropic","baseUrl":"…","model":"…","key":"…",
+//   {"type":"start","api":"openai"|"openai_responses"|"anthropic","baseUrl":"…","model":"…","key":"…",
 //    "system":"…","history":[{"role":"user"|"assistant","text":"…"}],"prompt":"…",
 //    "tools":[{"name":"…","description":"…","parameters":{…JSON Schema…}}],"maxTurns":12}
 //
@@ -20,6 +20,7 @@ import { Agent } from "@earendil-works/pi-agent-core";
 import { createModels, createProvider } from "@earendil-works/pi-ai";
 import { anthropicMessagesApi } from "@earendil-works/pi-ai/api/anthropic-messages.lazy";
 import { openAICompletionsApi } from "@earendil-works/pi-ai/api/openai-completions.lazy";
+import { openAIResponsesApi } from "@earendil-works/pi-ai/api/openai-responses.lazy";
 import { createInterface } from "node:readline";
 
 const send = (obj) => process.stdout.write(JSON.stringify(obj) + "\n");
@@ -66,9 +67,17 @@ function admitted(stream) {
   };
 }
 
+// The format the person chose, as pi names it, and the SDK's code for it.
+const APIS = {
+  openai: ["openai-completions", openAICompletionsApi],
+  openai_responses: ["openai-responses", openAIResponsesApi],
+  anthropic: ["anthropic-messages", anthropicMessagesApi],
+};
+
 async function run(start) {
-  const api = start.api === "anthropic" ? "anthropic-messages" : "openai-completions";
-  const baseUrl = start.baseUrl || (api === "anthropic-messages" ? "https://api.anthropic.com" : "https://api.openai.com/v1");
+  const [api, apiOf] = APIS[start.api] ?? APIS.openai;
+  // Janus sends the address the person saved, or the provider's own when they left it empty.
+  const baseUrl = start.baseUrl;
   const model = {
     id: start.model,
     name: start.model,
@@ -90,7 +99,7 @@ async function run(start) {
       // The key comes from Janus, never from the environment or a credential store.
       auth: { apiKey: { name: "Janus", resolve: async () => ({ auth: { apiKey: start.key }, source: "janus" }) } },
       models: [model],
-      api: api === "anthropic-messages" ? anthropicMessagesApi() : openAICompletionsApi(),
+      api: apiOf(),
     }),
   );
 

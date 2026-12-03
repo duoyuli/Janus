@@ -3,7 +3,8 @@ npm, the versions its lock file fixes, and judges a notification with it (docs/d
 The model is a stand-in on 127.0.0.1 that speaks OpenAI's chat completions, so no tokens are spent;
 it records every request, which shows how many reached the model per attempt: one when the model
 fails (the SDK does not retry), two when the first hand-in is wrong and corrected, never more.
-A picture sent to the assistant then reaches the model as an image part of the person's message."""
+A picture sent to the assistant then reaches the model as an image part of the person's message,
+in Chat Completions and, with the format switched, in OpenAI Responses."""
 
 import base64
 import copy
@@ -27,6 +28,7 @@ class Model:
 
     def __init__(self):
         self.requests = []
+        self.responses = []
         model = self
 
         class Handler(BaseHTTPRequestHandler):
@@ -35,6 +37,23 @@ class Model:
 
             def do_POST(self):
                 body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+                if self.path.endswith("/responses"):
+                    # OpenAI Responses: the person's message, answered in words.
+                    model.responses.append(body)
+                    self.send_response(200)
+                    self.send_header("Content-Type", "text/event-stream")
+                    self.end_headers()
+                    done = {"type": "message", "id": "m1", "role": "assistant", "status": "completed",
+                            "content": [{"type": "output_text", "text": "看到了", "annotations": []}]}
+                    for e in ({"type": "response.created", "response": {"id": "r1", "status": "in_progress", "output": []}},
+                              {"type": "response.output_item.added", "output_index": 0,
+                               "item": {"type": "message", "id": "m1", "role": "assistant", "status": "in_progress", "content": []}},
+                              {"type": "response.output_text.delta", "output_index": 0, "content_index": 0, "item_id": "m1", "delta": "看到了"},
+                              {"type": "response.output_item.done", "output_index": 0, "item": done},
+                              {"type": "response.completed", "response": {"id": "r1", "status": "completed", "output": [done],
+                                                                          "usage": {"input_tokens": 1, "output_tokens": 1, "total_tokens": 2}}}):
+                        self.wfile.write(f"event: {e['type']}\ndata: {json.dumps(e, ensure_ascii=False)}\n\n".encode())
+                    return
                 model.requests.append(body)
                 if len(model.requests) == 1:
                     self.send_response(500)
@@ -126,5 +145,17 @@ def real_assistant(ctx, c):
             parts = last["content"] if isinstance(last["content"], list) else []
             urls = [p.get("image_url", {}).get("url", "") for p in parts if p.get("type") == "image_url"]
             c(urls == [f"data:image/png;base64,{png}"], f"图片作为这句话的一部分发给了模型（{[u[:30] for u in urls]}）")
+
+            # The same, in OpenAI Responses: requests go to <address>/responses, the picture an
+            # input_image part.
+            ctx.api("PUT", "/api/assistant/settings", {"api": "openai_responses"})
+            ctx.api("POST", "/api/assistant/messages", {"text": "这又是什么", "images": [{"data": png, "name": "b.png"}]}, timeout=120)
+            c(len(model.responses) == 1, f"换成 OpenAI Responses 后请求发到「地址/responses」（{len(model.responses)} 次）")
+            said = [i for i in (model.responses[-1]["input"] if model.responses else []) if i.get("role") == "user"]
+            parts = said[-1]["content"] if said and isinstance(said[-1]["content"], list) else []
+            urls = [p.get("image_url", "") for p in parts if p.get("type") == "input_image"]
+            c(urls == [f"data:image/png;base64,{png}"], f"图片作为 input_image 发给了 Responses 接口（{[u[:30] for u in urls]}）")
+            last = ctx.api("GET", "/api/assistant?lang=zh")["messages"][-1]
+            c(last["text"] == "看到了", f"Responses 的回答写进了对话（{last['text']}）")
         finally:
             model.httpd.shutdown()

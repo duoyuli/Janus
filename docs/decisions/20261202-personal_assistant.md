@@ -23,7 +23,7 @@
 1. **助理单独成一块，Agent 是 pi SDK，不走 ACP**：助理不是数字员工，不进团队、对话和收件箱。它的 Agent 是 `@earendil-works/pi-ai` 和 `@earendil-works/pi-agent-core`（MIT）组成的一个 Node.js 子进程（sidecar），Janus 通过标准输入输出一行一个 JSON 驱动它。sidecar 只有 Janus 给的工具，不读文件、不读环境变量里的密钥、不连模型接口以外的地方；pi 没有轮数上限，sidecar 自己限制工具调用的次数，Janus 限制每次唤醒的总时长。
 2. **sidecar 用 Janus 自带的 Node.js，不用 Bun**：之前定的「先试 Bun 单文件」是为了不另带一份 Node 运行时（约 150 MB）；Janus 的安装包本来就带 Node.js（ACP 适配器也用它），这个理由不成立了，改为直接用它，安装包不变大。
 3. **按 lockfile 锁定，按需安装，不自动升级**：sidecar 的脚本、`package.json` 和 `package-lock.json` 在仓库的 `backend/assistant/`，编译进 Janus。第一次唤醒时 Janus 在 `cache/assistant/<版本>/` 执行 `npm ci --omit=dev --ignore-scripts`：每个包的版本和完整性哈希都由 lockfile 定死，不执行任何安装脚本。版本是这三个文件内容的哈希，只随 Janus 的新版本变化；和 ACP 适配器不同，它不向 npm 查询新版本，也不自动升级。
-4. **模型由用户配置**：接口类型（OpenAI 兼容或 Anthropic）、地址、模型名和密钥。密钥存在 `data/secrets/assistant/key.json`（`0600`），只在启动 sidecar 时写进它的标准输入，不进数据库、日志和任何接口的返回值。
+4. **模型由用户配置**：接口类型（OpenAI Chat Completions、OpenAI Responses 或 Anthropic Messages；OpenAI Responses 是 2026-12-03 加的）、地址、模型名和密钥。密钥存在 `data/secrets/assistant/key.json`（`0600`），只在启动 sidecar 时写进它的标准输入，不进数据库、日志和任何接口的返回值。
 5. **先同意，再读、再发**：设置的第二步用文字告诉用户信息源里有大量隐私，这些内容会发给他配置的模型接口，由用户自己选择同意（记下时间）。没有同意之前不收集、不唤醒；撤回同意即停止，已收集的条目留着，由用户删除。
 6. **信息源是插件，都只读**：
    - 文件夹：用户选的目录，读文件名、大小、时间和文本文件的开头。
@@ -36,7 +36,7 @@
 
 ## 取舍
 
-- **隐私数据发给第三方模型**：这是个人助理能用的前提，由用户在知情后自己选择；Janus 不过滤条目的内容（只拦住像密钥的文字进记忆）。用户要更强的隐私就配置本机的模型服务（OpenAI 兼容接口）。
+- **隐私数据发给第三方模型**：这是个人助理能用的前提，由用户在知情后自己选择；Janus 不过滤条目的内容（只拦住像密钥的文字进记忆）。用户要更强的隐私就配置本机的模型服务（一般是 OpenAI Chat Completions 格式的接口）。
 - **npm 供应链**：新增 `@earendil-works/pi-*` 和它的约 88 个依赖（约 106 MB，包括 OpenAI、Anthropic、Google、AWS 的 SDK，pi-ai 把它们写成必需依赖）。lockfile 锁定版本和哈希、`--ignore-scripts` 不执行安装脚本，信任边界与手动执行 `npm ci` 相同；升级要改 lockfile、随 Janus 发布，有人工审查这一步。
 - **提示注入**：条目来自外部（通知、文件、会话），可能写着诱导助理的话。工具集本身就是边界：助理最多改写自己的记忆、记一条待办、提一个要用户逐项批准的方案；记忆和待办都能还原。
 - **通知数据库是 Apple 未公开的格式**：Janus 只认 `record`、`app` 两张表和二进制属性列表里的 `req`，格式变了表现为信息源上的错误，不会读出错的条目；要完整磁盘访问，授权对象是 Janus 应用。

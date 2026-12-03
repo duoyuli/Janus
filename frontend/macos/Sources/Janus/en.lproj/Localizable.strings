@@ -1594,12 +1594,9 @@
 "同意读取" = "Consent";
 "加信息源" = "Add sources";
 "先选一个模型" = "First, pick a model";
-"助理用你自己的模型接口：OpenAI 兼容的（OpenAI、OpenRouter、DeepSeek、本机的模型服务）或 Anthropic 的。" = "The assistant uses your own model endpoint: OpenAI-compatible (OpenAI, OpenRouter, DeepSeek, a model server on this Mac) or Anthropic.";
+"助理用你自己的模型接口，支持三种格式：OpenAI Chat Completions（OpenAI、OpenRouter、DeepSeek 和本机的模型服务大多用它）、OpenAI Responses 和 Anthropic Messages。" = "The assistant uses your own model endpoint, in one of three formats: OpenAI Chat Completions (what OpenAI, OpenRouter, DeepSeek and most local model servers speak), OpenAI Responses, or Anthropic Messages.";
 "接口类型" = "Endpoint type";
-"OpenAI 兼容" = "OpenAI-compatible";
 "接口地址" = "Endpoint URL";
-"留空用 https://api.anthropic.com" = "Empty means https://api.anthropic.com";
-"一般以 /v1 结尾，留空用 https://api.openai.com/v1" = "Usually ends in /v1. Empty means https://api.openai.com/v1";
 "密钥" = "Key";
 "存在本机，只在助理干活时交给它" = "Kept on this Mac, handed to the assistant only while it works";
 "已保存，留空不改" = "Saved. Leave empty to keep it";
@@ -1611,7 +1608,7 @@
 "默认地址" = "the default URL";
 "收进来的内容存在本机的 Janus 数据库里，不加密；随时可以在「设置」里全部删掉。" = "What it collects is kept unencrypted in Janus's database on this Mac. You can delete all of it in Settings at any time.";
 "它只会读、记、提方案：改你的文件夹要你逐项批准，没有发消息、删除、付款的能力。" = "It only reads, notes and proposes: you approve each change to your folders, and it cannot send, delete or pay.";
-"想更私密，就用本机的模型服务（OpenAI 兼容的地址）。" = "For more privacy, use a model server on this Mac (an OpenAI-compatible URL).";
+"想更私密，就用本机的模型服务（一般是 OpenAI Chat Completions 格式的地址）。" = "For more privacy, use a model server on this Mac (usually an OpenAI Chat Completions URL).";
 "改模型设置" = "Change Model";
 "回到上一步" = "Back to the previous step";
 "我知道了，同意" = "I Understand, Agree";

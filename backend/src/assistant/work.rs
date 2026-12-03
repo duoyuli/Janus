@@ -126,7 +126,7 @@ impl App {
             let start = json!({
                 "type": "start",
                 "api": settings.api,
-                "baseUrl": settings.base_url,
+                "baseUrl": settings.endpoint(),
                 "model": settings.model,
                 "key": key,
                 "system": prompts::system(l, settings.name(), &sources, &c.format(c.now, "%Y-%m-%d %H:%M %Z")),

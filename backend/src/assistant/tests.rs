@@ -71,6 +71,10 @@ fn setting_up_goes_model_then_consent_then_sources_and_the_key_stays_secret() {
 
     assert!(app.save_assistant_settings(&json!({ "baseUrl": "ftp://x" })).is_err());
     assert!(app.save_assistant_settings(&json!({ "briefAt": "25:00" })).is_err());
+    assert!(
+        app.save_assistant_settings(&json!({ "api": "openai-compatible" })).is_err(),
+        "an unknown format is refused"
+    );
     app.save_assistant_settings(&json!({ "briefAt": "" })).unwrap();
     assert_eq!(brief_at(&app), "", "turned off, it stays off");
     app.save_assistant_settings(&json!({ "key": "" })).unwrap();
@@ -318,6 +322,35 @@ async fn a_picked_folder_finds_whose_sessions_it_holds() {
     let err = picked(&["elsewhere"]).unwrap_err();
     assert!(format!("{err:#}").contains("认不出"), "{err:#}");
     assert_eq!(app.db.get::<Source>(&id).unwrap().unwrap().records.len(), 5, "a folder of no agent's is refused");
+}
+
+#[tokio::test]
+async fn the_settings_name_each_format_by_its_path_and_the_sidecar_gets_the_one_chosen() {
+    let (app, _d) = ready("formats");
+    let apis = app.assistant_view(Lang::Zh, None).unwrap()["setup"]["apis"].clone();
+    let labels: Vec<(&str, &str)> =
+        apis.as_array().unwrap().iter().map(|a| (a["api"].as_str().unwrap(), a["label"].as_str().unwrap())).collect();
+    assert_eq!(
+        labels,
+        [
+            ("openai", "OpenAI Chat Completions（/chat/completions）"),
+            ("openai_responses", "OpenAI Responses（/responses）"),
+            ("anthropic", "Anthropic Messages（/messages）"),
+        ]
+    );
+    assert!(apis[1]["detail"].as_str().unwrap().contains("https://api.openai.com/v1"), "{}", apis[1]["detail"]);
+
+    app.save_assistant_settings(&json!({ "api": "openai_responses", "baseUrl": "" })).unwrap();
+    assert_eq!(say(&app, "你好").await, "收到");
+    let s = started(&app);
+    assert_eq!(
+        (s["api"].as_str(), s["baseUrl"].as_str()),
+        (Some("openai_responses"), Some("https://api.openai.com/v1")),
+        "an empty address goes as the provider's own"
+    );
+    app.save_assistant_settings(&json!({ "api": "anthropic" })).unwrap();
+    assert_eq!(say(&app, "再问").await, "收到");
+    assert_eq!(started(&app)["baseUrl"], "https://api.anthropic.com");
 }
 
 #[tokio::test]

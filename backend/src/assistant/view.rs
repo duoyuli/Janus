@@ -369,6 +369,8 @@ impl App {
                 "name": s.name,
                 "step": step,
                 "api": s.api,
+                // The formats the settings offer, each with the path it requests and its defaults.
+                "apis": super::ApiKind::ALL.iter().map(|&k| api_choice(k, l)).collect::<Vec<_>>(),
                 "baseUrl": s.base_url,
                 "model": s.model,
                 "keySet": key_set,
@@ -590,6 +592,29 @@ fn tier_label(t: super::Tier, l: Lang) -> String {
 }
 
 /// The endpoint and model judging sends to: 「https://api.openai.com/v1 · gpt-5」.
+/// One format the model settings offer: its name with the path it requests, what the address
+/// field says, and the placeholders.
+fn api_choice(k: super::ApiKind, l: Lang) -> Value {
+    let (label, path, url) = (k.label(), k.path(), k.default_url());
+    let detail = match k {
+        super::ApiKind::Anthropic => {
+            tr!(l, "请求「地址{path}」；留空用 {url}", "Requests <address>{path}; empty uses {url}")
+        }
+        _ => tr!(
+            l,
+            "请求「地址{path}」，地址一般以 /v1 结尾；留空用 {url}",
+            "Requests <address>{path}; the address usually ends in /v1; empty uses {url}"
+        ),
+    };
+    json!({
+        "api": k,
+        "label": tr!(l, "{label}（{path}）", "{label} ({path})"),
+        "detail": detail,
+        "urlHint": url,
+        "modelHint": match k { super::ApiKind::Anthropic => "claude-sonnet-5-5", _ => "gpt-5" },
+    })
+}
+
 fn model_line(s: &super::Settings) -> String {
     format!("{} · {}", s.endpoint(), s.model)
 }

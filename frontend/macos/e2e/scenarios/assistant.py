@@ -83,6 +83,9 @@ def assistant(ctx, c):
     c(st["assistant"]["setup"]["step"] == "model" and "assistant" in st["screen"], "应用打开助理页，先选模型")
     c(st["assistant"]["setup"]["briefAt"] == "08:30", "没设过时默认每天 08:30 写简报（选模型这一步不再问）")
     c(st["assistant"]["name"] == "Janus", "没起名字时助理叫 Janus")
+    same("应用的接口类型选项和服务端一致", lambda a: a["setup"]["apis"])
+    c([a["label"] for a in st["assistant"]["setup"]["apis"]] == ["OpenAI Chat Completions（/chat/completions）", "OpenAI Responses（/responses）", "Anthropic Messages（/messages）"],
+      "接口类型写明是哪种格式、请求哪个路径")
     app.do("open assistant", "shot assistant-model")
     c(drawn(app.picture("assistant-model")), "应用：选模型这一步画出来了（assistant-model.png）")
 
