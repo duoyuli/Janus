@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Decides whether this leg of a macOS job does the work. A macOS job has two legs from one
+# Decides whether this leg of CI's macOS job does the work. That job has two legs from one
 # definition: `local` on the maintainer's own Mac and `hosted` on GitHub's runner
 # (docs/operations/20261101-ci_release.md#local_runner). The local runner picks a job up in
 # seconds, while GitHub's arm64 Macs often queue for minutes, so the local leg goes first and the
