@@ -265,7 +265,7 @@ Janus 默认设置 `API_TIMEOUT_MS=120000`：Claude Code 自己默认等模型�
 | 方法 | 用户选择 | 回复 |
 | --- | --- | --- |
 | `session/request_permission` | 选择某个选项 | `{"outcome": {"outcome": "selected", "optionId": "<id>"}}` |
-| `session/request_permission` | 只说批准或拒绝，没有选项 id | 同上，`optionId` 取 Agent 选项中 `kind` 为 `allow_once`（没有时 `allow*`，再没有时第一个）或 `reject*` 的那个 |
+| `session/request_permission` | 只说批准或拒绝，没有选项 id | 同上，`optionId` 取 Agent 选项中 `kind` 为 `allow_once`（没有时 `allow*`，再没有时第一个）或 `reject*` 的那个；拒绝而 Agent 没给 `reject*` 选项时回复 `{"outcome": {"outcome": "cancelled"}}`，不会退成某个允许的选项 |
 | `session/request_permission` | 这一轮被打断（打断、以当前结果结束、新目标），或请求在一轮之外到达 | `{"outcome": {"outcome": "cancelled"}}`；`elicitation/create` 同样情况回复 `{"action": "cancel"}` |
 | `elicitation/create` | 提交、拒绝、取消 | `{"action": "accept", "content": {...}}`、`{"action": "decline"}`、`{"action": "cancel"}` |
 

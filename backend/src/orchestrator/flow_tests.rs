@@ -320,6 +320,28 @@ async fn agent_requests_reach_the_person() {
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 
+/// Rejecting a request whose agent offered no reject option cancels it: it never goes back as one
+/// of the allow options.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_rejection_with_no_reject_option_is_a_cancellation() {
+    let h = harness("reject-no-option", &[("lead", false), ("m1", false)], json!({ "T1": ["permission-allow-only"] }));
+    let run = start(&h, json!([task("T1", "m1", json!({}))])).await;
+    wait_until(&h.app, &run, "permission request", |e| has(e, "approval.requested")).await;
+    let req = events(&h.app, &run).into_iter().find(|e| e.kind.as_str() == "approval.requested").unwrap();
+    act(&h, &run, json!({ "type": "approve", "key": req.data.as_ref().unwrap()["key"], "task": "T1", "allow": false }));
+    wait_until(&h.app, &run, "T1's result", |e| {
+        e.iter().any(|e| e.kind.as_str() == "result.submitted" && e.task.as_deref() == Some("T1"))
+    })
+    .await;
+    let summary = events(&h.app, &run)
+        .into_iter()
+        .find(|e| e.kind.as_str() == "result.submitted" && e.task.as_deref() == Some("T1"))
+        .map(|e| e.data.unwrap()["summary"].as_str().unwrap_or_default().to_string())
+        .unwrap();
+    assert_eq!(summary, "picked cancelled");
+    let _ = std::fs::remove_dir_all(&h.dir);
+}
+
 fn task_event(evs: &[Event], kind: &str, task: &str) -> bool {
     evs.iter().any(|e| e.kind == kind && e.task.as_deref() == Some(task))
 }

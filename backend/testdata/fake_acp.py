@@ -7,7 +7,7 @@ FAKE_DIR holds script.json, which maps a task id to the outcome of each successi
 unmet), "methods" (reports every criterion with the next evidence method in test, command, inspection,
 reasoning, unverified, and three pieces of task-level evidence), "badmethod" (reports the first criterion as met with
 `method: "vibes"`, which the result check must refuse), "permission" (asks session/request_permission
-with three options), "elicit" (asks elicitation/create with a form), "loop" (makes the same tool call five times
+with three options), "permission-allow-only" (the same with no reject option), "elicit" (asks elicitation/create with a form), "loop" (makes the same tool call five times
 before its result), "progress" (edits one file and runs tests in turn, then edits it five more times, every
 call with a different diff or output), "ask" (ends the turn with a question; the answer comes back as the next prompt), "hold:<file>"
 (stays at work until FAKE_DIR/<file> exists, then approves) or "rich" (thinks,
@@ -669,12 +669,14 @@ def prompt(msg):
         name = outcome.split(":", 1)[1]
         with open(name, "a") as f:
             f.write(f"{task}\n")
-    if outcome == "permission":
+    if outcome in ("permission", "permission-allow-only"):
+        options = [{"optionId": "a1", "name": "Allow once", "kind": "allow_once"},
+                   {"optionId": "a2", "name": "Always allow", "kind": "allow_always"}]
+        if outcome == "permission":
+            options.append({"optionId": "r1", "name": "Reject", "kind": "reject_once"})
         r = ask_client("session/request_permission", {"sessionId": sid, "toolCall": {"toolCallId": "t1", "title": "rm -rf build", "rawInput": {"command": ["rm", "-rf", "build"]}},
-                       "options": [{"optionId": "a1", "name": "Allow once", "kind": "allow_once"},
-                                   {"optionId": "a2", "name": "Always allow", "kind": "allow_always"},
-                                   {"optionId": "r1", "name": "Reject", "kind": "reject_once"}]})
-        hand_in(sid, result(sid, summary=f"picked {r['outcome'].get('optionId')}"))
+                       "options": options})
+        hand_in(sid, result(sid, summary=f"picked {r['outcome'].get('optionId') or r['outcome']['outcome']}"))
         return {"stopReason": "end_turn"}
     if outcome == "elicit":
         r = ask_client("elicitation/create", {"sessionId": sid, "mode": "form", "message": "Which name?",

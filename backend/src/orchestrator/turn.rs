@@ -941,7 +941,9 @@ impl App {
             .or_else(|| pick("allow"))
             .or_else(|| options.first().and_then(|o| o["optionId"].as_str().map(str::to_owned)))
             .unwrap_or_default();
-        let reject = pick("reject").unwrap_or_else(|| allow.clone());
+        // An agent that offers no way to refuse is told the request was cancelled: a rejection
+        // never goes back as one of its allow options.
+        let reject = pick("reject");
         let tool = &params["toolCall"];
         let title = if elicit {
             params["message"].as_str().unwrap_or("Agent 需要你填写信息").to_string()
@@ -996,7 +998,10 @@ impl App {
                             selected(&o)
                         }
                         (Decision::Approval { allow: true, .. }, false) => selected(&allow),
-                        (_, false) => selected(&reject),
+                        (_, false) => match &reject {
+                            Some(r) => selected(r),
+                            None => json!({ "outcome": { "outcome": "cancelled" } }),
+                        },
                     });
                 }
                 cmd = steer => {
