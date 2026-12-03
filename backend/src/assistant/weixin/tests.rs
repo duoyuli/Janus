@@ -657,6 +657,25 @@ async fn a_late_confirmation_of_an_old_binding_keeps_nothing() {
     assert!(s.lock().unwrap().notices.is_empty(), "nothing started receiving");
 }
 
+/// Janus stopped after the consent was withdrawn and before WeChat was disconnected: the next
+/// start does not receive, and removes the row and the token.
+#[tokio::test]
+async fn a_start_after_the_consent_went_does_not_receive() {
+    let (url, s) = stand_in().await;
+    let app = ready("resume-withdrawn", &url);
+    connected(&app, &url, &s).await;
+    let mut settings = app.assistant_settings().unwrap();
+    settings.consented_at = None;
+    app.db.put(&settings, crate::util::now_ms()).unwrap();
+    let old = app.assistant.weixin.receiving.lock().unwrap().take().unwrap();
+    old.poll.abort();
+    old.answer.abort();
+    let again = test_app_with(app.cfg.layout.home(), |c| c.weixin_url = url.clone());
+    again.weixin_resume().unwrap();
+    assert!(again.assistant.weixin.receiving.lock().unwrap().is_none(), "nothing receives");
+    assert!(again.db.weixin_link().unwrap().is_none() && !again.cfg.layout.assistant_weixin().exists(), "both removed");
+}
+
 /// The token's file and the row go together: a file of another bot, or one that cannot be read,
 /// is no connection, is removed when Janus starts, and never stops a disconnect.
 #[tokio::test]

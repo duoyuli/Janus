@@ -825,6 +825,28 @@ async fn janus_chats_and_teams_are_read_from_janus_records() {
     assert!(app.update_assistant_source(&id, &json!({ "janus": ["mail"] })).is_err(), "only Janus's own");
 }
 
+/// Saving the settings while the consent is withdrawn: the save reads and writes under `acting`
+/// as the withdrawal does, so it never writes back the consent read before.
+#[test]
+fn a_save_does_not_bring_back_a_withdrawn_consent() {
+    let (app, _d) = ready("save-consent");
+    let held = app.assistant.acting.lock().unwrap();
+    let saving = {
+        let app = app.clone();
+        std::thread::spawn(move || app.save_assistant_settings(&json!({ "name": "小周" })).is_ok())
+    };
+    let withdrawing = {
+        let app = app.clone();
+        std::thread::spawn(move || app.assistant_consent(&json!({ "agree": false })).is_ok())
+    };
+    std::thread::sleep(std::time::Duration::from_millis(100));
+    assert!(!saving.is_finished() && !withdrawing.is_finished(), "both wait for the tool at work");
+    drop(held);
+    assert!(saving.join().unwrap() && withdrawing.join().unwrap());
+    let s = app.assistant_settings().unwrap();
+    assert!(s.consented_at.is_none() && s.name == "小周", "the name is saved and the consent stays withdrawn");
+}
+
 /// A tool its wake was stopped too late to stop: withdrawing consent or forgetting the assistant
 /// waits for the tool at work, and a tool called after finds the consent gone and keeps nothing.
 #[tokio::test]

@@ -283,9 +283,13 @@ impl App {
 
     /// When the service starts: what waited for an answer when it stopped is not answered (what
     /// a reply needs was only in memory); then receive again, if the assistant is connected to
-    /// WeChat. A row without its token, or a token without its row, is removed.
+    /// WeChat. A row without its token, or a token without its row, is removed; so are both when
+    /// the consent is withdrawn (Janus stopped between withdrawing it and disconnecting).
     pub fn weixin_resume(self: &Arc<Self>) -> Result<()> {
         self.db.weixin_unanswered(WeixinDelivery::Interrupted, now_ms())?;
+        if self.assistant_settings()?.consented_at.is_none() {
+            return self.weixin_stop();
+        }
         match self.weixin_creds()? {
             Some(c) => self.start_receiving(c)?,
             None => {

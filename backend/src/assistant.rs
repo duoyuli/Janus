@@ -273,8 +273,10 @@ impl App {
     }
 
     /// Save the settings: `name`, `api`, `baseUrl`, `model`, `briefAt`, `organizeMinutes`, and `key`
-    /// when given (an empty one removes it).
+    /// when given (an empty one removes it). Read and written under `acting`, as the consent is: a
+    /// save never writes back a consent withdrawn while it was under way.
     pub fn save_assistant_settings(&self, body: &Value) -> Result<Value> {
+        let acting = self.assistant.acting.lock().unwrap();
         let mut s = self.assistant_settings()?;
         if let Some(name) = body.get("name").and_then(Value::as_str) {
             let name = name.trim();
@@ -321,6 +323,7 @@ impl App {
             }
         }
         self.db.put(&s, now_ms())?;
+        drop(acting);
         self.assistant_changed();
         Ok(json!({ "ok": true }))
     }
@@ -329,12 +332,13 @@ impl App {
     /// hold to the model. Withdrawing stops collecting and waking, and disconnects WeChat; what
     /// was collected stays until they remove it.
     pub fn assistant_consent(&self, body: &Value) -> Result<Value> {
-        let mut s = self.assistant_settings()?;
-        s.consented_at = body["agree"].as_bool().unwrap_or(false).then(now_ms);
-        {
+        let s = {
             let _acting = self.assistant.acting.lock().unwrap();
+            let mut s = self.assistant_settings()?;
+            s.consented_at = body["agree"].as_bool().unwrap_or(false).then(now_ms);
             self.db.put(&s, now_ms())?;
-        }
+            s
+        };
         if s.consented_at.is_none() {
             self.weixin_stop()?;
         }
