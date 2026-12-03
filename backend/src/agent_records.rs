@@ -34,7 +34,8 @@ pub const EVERY: std::time::Duration = std::time::Duration::from_secs(20);
 
 /// Remove what the agent kept of `sessions` in its configuration directory `config`: Claude
 /// Code's `projects/<project>/<session>.jsonl` (with `<session>/` beside it) and
-/// `session-env/<session>/`, Codex's `sessions/<date>/rollout-<time>-<session>.jsonl`.
+/// `session-env/<session>/`, Codex's `sessions/<date>/rollout-<time>-<session>.jsonl`, Pi's
+/// `sessions/<project>/<time>_<session>.jsonl`.
 pub fn forget(config: &Path, sessions: &HashSet<String>) {
     fn walk(dir: &Path, sessions: &HashSet<String>, depth: u8) {
         let Ok(entries) = std::fs::read_dir(dir) else { return };
@@ -56,10 +57,10 @@ pub fn forget(config: &Path, sessions: &HashSet<String>) {
 }
 
 /// Whether a file or directory name in the agent's configuration directory is session `sid`'s:
-/// `<sid>`, `<sid>.jsonl`, or Codex's `rollout-<time>-<sid>.jsonl`.
+/// `<sid>`, `<sid>.jsonl`, Codex's `rollout-<time>-<sid>.jsonl` or Pi's `<time>_<sid>.jsonl`.
 fn of_session(name: &str, sid: &str) -> bool {
     let file = name.strip_suffix(".jsonl").unwrap_or(name);
-    !sid.is_empty() && (file == sid || file.strip_suffix(sid).is_some_and(|rest| rest.ends_with('-')))
+    !sid.is_empty() && (file == sid || file.strip_suffix(sid).is_some_and(|rest| rest.ends_with(['-', '_'])))
 }
 
 /// Counts a record line gives: every part reported, so adding them never leaves one unreported.
@@ -374,6 +375,7 @@ mod tests {
         assert!(of_session("abc.jsonl", "abc"));
         assert!(of_session("abc", "abc"));
         assert!(of_session("rollout-2026-11-26T10-00-00-abc.jsonl", "abc"));
+        assert!(of_session("2026-12-02T13-51-00-000Z_abc.jsonl", "abc"));
         assert!(!of_session("xabc.jsonl", "abc"));
         assert!(!of_session("abc.jsonl", ""));
     }
