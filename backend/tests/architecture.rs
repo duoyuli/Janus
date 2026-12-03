@@ -348,7 +348,9 @@ fn event_kinds_are_matched_as_eventkind() {
 /// work goes on without it.
 #[test]
 fn a_failed_read_of_the_event_log_is_not_taken_for_nothing() {
-    const READS: [&str; 5] = [".events(", ".events_of(", ".events_until(", ".events_of_kinds(", ".latest_event("];
+    // `last_merged` is the run's newest merge event.
+    const READS: [&str; 6] =
+        [".events(", ".events_of(", ".events_until(", ".events_of_kinds(", ".latest_event(", ".last_merged("];
     const SWALLOW: [&str; 6] = ["ok", "unwrap_or_default", "unwrap_or", "unwrap_or_else", "is_ok_and", "map_or"];
     let mut found = Vec::new();
     for path in sources("backend/src", &["rs"]) {

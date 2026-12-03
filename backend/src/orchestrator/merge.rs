@@ -168,10 +168,14 @@ impl App {
             DeliveryMerge::Merged { data, .. } => {
                 format!("结果已合并到 {place}（提交 {}）。", short_sha(data["result"].as_str().unwrap_or_default()))
             }
-            DeliveryMerge::Nothing => match self.last_merged(run_id).ok().flatten() {
-                Some(result) => format!("结果已在 {place}（提交 {}），没有新的改动。", short_sha(&result)),
-                None => format!("这个任务没有改动，{place} 没有变化。"),
-            },
+            DeliveryMerge::Nothing => {
+                match crate::config::logged(self.last_merged(run_id), &format!("reading run {run_id}'s last merge"))
+                    .flatten()
+                {
+                    Some(result) => format!("结果已在 {place}（提交 {}），没有新的改动。", short_sha(&result)),
+                    None => format!("这个任务没有改动，{place} 没有变化。"),
+                }
+            }
             DeliveryMerge::HandBack(h) if again => format!(
                 "{}负责人这一轮之后仍是这样，你的目录和分支都没有动：在对话里告诉负责人怎么处理，或者点验收让它再处理一次。",
                 h.why
@@ -217,10 +221,8 @@ impl App {
     /// run's start `base_ref`) does not (`crate::worktrees::moved_on`): files changed, or commits
     /// made after it.
     pub(super) fn moved_on_since_merge(&self, run_id: &str, base_ref: &str) -> bool {
-        let last = self.last_merged(run_id).unwrap_or_else(|err| {
-            crate::config::log(format!("run {run_id}: could not read its last merge-back: {err:#}"));
-            None
-        });
+        let last =
+            crate::config::logged(self.last_merged(run_id), &format!("reading run {run_id}'s last merge")).flatten();
         crate::worktrees::moved_on(&self.worktree_root(run_id), last.as_deref().unwrap_or(base_ref))
     }
 
@@ -258,7 +260,10 @@ impl App {
     }
 
     fn changes_from(&self, run_id: &str, w: &WorktreeOf, base_ref: &str) -> String {
-        let since = self.last_merged(run_id).ok().flatten().unwrap_or_else(|| base_ref.to_string());
+        // Unreadable, the changes are counted from the run's start, and the log says why.
+        let since = crate::config::logged(self.last_merged(run_id), &format!("reading run {run_id}'s last merge"))
+            .flatten()
+            .unwrap_or_else(|| base_ref.to_string());
         // Without the target the round's changes are counted from where the run started.
         let Some(target) = crate::config::logged(self.merge_target(run_id, w), "reading where a run's changes go")
         else {
