@@ -14,40 +14,6 @@ pub mod library;
 pub mod mcp_draft;
 pub mod picks;
 
-/// Everything the setup screens need in one answer (`GET /api/setup`): each role with why it
-/// cannot run, each workspace with what keeps its team from running, the team a new workspace
-/// starts with, the first steps still to take and the role groups.
-// @project-doc docs/interfaces/20261031-http_api.md#setup
-pub fn setup(mut connections: Vec<Value>, mut roles: Vec<Value>, mut workspaces: Vec<Value>, lang: Lang) -> Value {
-    use crate::agents::{self, readiness};
-    for r in roles.iter_mut() {
-        r["unavailable"] = json!(readiness::unavailable(r, &connections, lang));
-        r["permLabel"] = json!(readiness::perm_label(r, &connections, lang));
-        r["setupLine"] = json!(readiness::setup_line(r, &connections, lang));
-        r["leadChoice"] = json!(readiness::lead_choice(r, &connections));
-    }
-    for w in workspaces.iter_mut() {
-        w["problems"] = json!(readiness::problems(w, &roles, &connections, lang));
-        w["teamLine"] = json!(readiness::team_line(w, &roles, lang));
-        w["briefStatus"] = json!(readiness::brief_status(w, lang));
-    }
-    let team = readiness::default_team(&roles, &connections);
-    let onboarding = readiness::onboarding(&connections, &roles, workspaces.len(), lang);
-    let role_groups = readiness::role_groups(&roles, lang);
-    for r in roles.iter_mut() {
-        dress_role(r, &connections, lang);
-    }
-    let kinds = agents::kinds();
-    for c in connections.iter_mut() {
-        dress_connection(c, &kinds, lang);
-    }
-    json!({
-        "connections": connections, "roles": roles, "workspaces": workspaces, "team": team,
-        "onboarding": onboarding, "roleGroups": role_groups,
-        "limits": { "slots": agents::MAX_SLOTS, "brief": agents::BRIEF_LIMIT },
-    })
-}
-
 #[cfg(test)]
 mod tests;
 
@@ -390,4 +356,73 @@ pub fn role_draft(draft: &Value, connections: &[Value], lang: Lang) -> Value {
         "permissions": permissions,
         "others": others,
     })
+}
+
+/// Everything the setup screens need in one answer (`GET /api/setup`): each role with why it
+/// cannot run, each workspace with what keeps its team from running, the team a new workspace
+/// starts with, the first steps still to take and the role groups.
+// @project-doc docs/interfaces/20261031-http_api.md#setup
+pub fn setup(mut connections: Vec<Value>, mut roles: Vec<Value>, mut workspaces: Vec<Value>, lang: Lang) -> Value {
+    use crate::agents::{self, readiness};
+    for r in roles.iter_mut() {
+        r["unavailable"] = json!(readiness::unavailable(r, &connections, lang));
+        r["permLabel"] = json!(readiness::perm_label(r, &connections, lang));
+        r["setupLine"] = json!(readiness::setup_line(r, &connections, lang));
+        r["leadChoice"] = json!(readiness::lead_choice(r, &connections));
+    }
+    for w in workspaces.iter_mut() {
+        w["problems"] = json!(readiness::problems(w, &roles, &connections, lang));
+        w["teamLine"] = json!(readiness::team_line(w, &roles, lang));
+        w["briefStatus"] = json!(readiness::brief_status(w, lang));
+    }
+    let team = readiness::default_team(&roles, &connections);
+    let onboarding = readiness::onboarding(&connections, &roles, workspaces.len(), lang);
+    let role_groups = readiness::role_groups(&roles, lang);
+    for r in roles.iter_mut() {
+        dress_role(r, &connections, lang);
+    }
+    let kinds = agents::kinds();
+    for c in connections.iter_mut() {
+        dress_connection(c, &kinds, lang);
+    }
+    json!({
+        "connections": connections, "roles": roles, "workspaces": workspaces, "team": team,
+        "onboarding": onboarding, "roleGroups": role_groups,
+        "limits": { "slots": agents::MAX_SLOTS, "brief": agents::BRIEF_LIMIT },
+    })
+}
+
+/// What the workspace editor shows about a folder (`GET /api/inspect`): whether it exists, its
+/// Git branch and uncommitted changes, and that in a line (`text`) written in `lang`.
+pub async fn folder(path: &std::path::Path, l: Lang) -> Value {
+    if !path.is_dir() {
+        return json!({ "exists": false, "path": path, "text": l.pick("目录不存在", "Directory does not exist") });
+    }
+    let branch =
+        crate::git::query(path, &["rev-parse", "--abbrev-ref", "HEAD"]).await.ok().map(|s| s.trim().to_string());
+    let dirty = match branch {
+        Some(_) => crate::git::query(path, &["status", "--porcelain"]).await.map(|s| s.lines().count()).unwrap_or(0),
+        None => 0,
+    };
+    let text = match &branch {
+        None => l
+            .pick(
+                "不是 Git 仓库：直接改这个目录，没有 diff",
+                "Not a Git repository: work happens right in this folder, with no diff",
+            )
+            .to_string(),
+        Some(b) => {
+            let tree = if dirty > 0 {
+                tr!(
+                    l,
+                    "⚠ 有 {dirty} 个未提交改动（不会带进任务）",
+                    "⚠ Uncommitted changes: {dirty}. Tasks start without them."
+                )
+            } else {
+                l.pick("工作区干净", "Clean working tree").to_string()
+            };
+            tr!(l, "✓ Git 仓库 · 当前分支 {b} · {tree}", "✓ Git repository · Branch: {b} · {tree}")
+        }
+    };
+    json!({ "exists": true, "path": path, "git": branch.is_some(), "branch": branch, "dirty": dirty, "text": text })
 }

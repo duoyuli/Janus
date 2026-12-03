@@ -273,49 +273,13 @@ pub(super) struct InspectQuery {
     path: String,
 }
 
-/// What the workspace editor shows about a folder: whether it exists, its Git branch and
-/// uncommitted changes, and that in a line (`text`) written in `?lang=`.
+/// What the workspace editor shows about a folder (`setup_view::folder`).
 pub(super) async fn inspect(
     State(app): State<Arc<App>>,
     Params(q): Params<InspectQuery>,
-    Wording(l): Wording,
+    Wording(lang): Wording,
 ) -> ApiResult {
-    use crate::lang::tr;
-    let path = expand_home(q.path.trim(), &app.cfg.host_home);
-    if !path.is_dir() {
-        return reply(
-            json!({ "exists": false, "path": path, "text": l.pick("目录不存在", "Directory does not exist") }),
-        );
-    }
-    let branch =
-        crate::git::query(&path, &["rev-parse", "--abbrev-ref", "HEAD"]).await.ok().map(|s| s.trim().to_string());
-    let dirty = match branch {
-        Some(_) => crate::git::query(&path, &["status", "--porcelain"]).await.map(|s| s.lines().count()).unwrap_or(0),
-        None => 0,
-    };
-    let text = match &branch {
-        None => l
-            .pick(
-                "不是 Git 仓库：直接改这个目录，没有 diff",
-                "Not a Git repository: work happens right in this folder, with no diff",
-            )
-            .to_string(),
-        Some(b) => {
-            let tree = if dirty > 0 {
-                tr!(
-                    l,
-                    "⚠ 有 {dirty} 个未提交改动（不会带进任务）",
-                    "⚠ Uncommitted changes: {dirty}. Tasks start without them."
-                )
-            } else {
-                l.pick("工作区干净", "Clean working tree").to_string()
-            };
-            tr!(l, "✓ Git 仓库 · 当前分支 {b} · {tree}", "✓ Git repository · Branch: {b} · {tree}")
-        }
-    };
-    reply(
-        json!({ "exists": true, "path": path, "git": branch.is_some(), "branch": branch, "dirty": dirty, "text": text }),
-    )
+    reply(crate::setup_view::folder(&expand_home(q.path.trim(), &app.cfg.host_home), lang).await)
 }
 
 /// How each role's subtasks went in recent runs, with the line its editor shows (`line`).
