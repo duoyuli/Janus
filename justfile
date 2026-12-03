@@ -22,7 +22,7 @@ test:
 
 # @project-doc docs/operations/20261031-testing.md#e2e
 # 参数交给产品端到端测试：--packaged 测打包的 Janus.app（发布前），--real 加跑真实 Agent（发布前、改了 ACP 或适配器时）
-# 端到端验证，大改动做完后和发布前运行（合并前检查第 12 条）：静态检查和后端测试、应用测试、产品端到端测试、数据升级测试，四步同时跑，都跑完再汇总
+# 端到端验证，大改动做完后和发布前运行（合并前检查第 12 条）：先把 Web 版、服务和应用各构建一次，再同时跑静态检查和后端测试、应用测试、产品端到端测试、数据升级测试、Web 端到端测试五步，都跑完再汇总
 e2e *args:
     python3 -I backend/e2e/all.py {{args}}
 
@@ -76,10 +76,10 @@ test-web:
 e2e-web *args:
     python3 -I frontend/web/e2e/web.py {{args}}
 
-# macOS 应用的测试（Swift Testing）
+# macOS 应用的测试（Swift Testing）；参数交给 swift test（--skip-build 用已经构建好的测试，just e2e 这样调）
 # 只装了命令行工具、没有 Xcode 时，Swift Testing 的宏插件要显式加载：参数由 swift-test-flags.sh 给出，CI 也用它
-test-mac:
-    cd frontend/macos && swift test $(scripts/swift-test-flags.sh)
+test-mac *args:
+    cd frontend/macos && swift test {{args}} $(scripts/swift-test-flags.sh)
 
 # 构建 dist/Janus.app（原生界面 + 内置服务和 Node.js，不打 DMG）
 app:

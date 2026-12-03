@@ -87,11 +87,22 @@ def run(cmd, **kw):
     return subprocess.run(cmd, check=True, **kw)
 
 
-def build_server():
+# Set by `just e2e` (backend/e2e/all.py) to the service it built before its steps: a test that
+# finds it uses that binary and builds nothing.
+SERVER_BUILT = "JANUS_SERVER_BUILT"
+
+
+def build_server(**kw):
     """Build the service from this checkout (debug) and return its binary, wherever cargo puts it
-    (`CARGO_TARGET_DIR` included). The web client inside it is whatever `frontend/web/dist` holds."""
+    (`CARGO_TARGET_DIR` included). The web client inside it is whatever `frontend/web/dist` holds.
+    The one `just e2e` already built is returned as it is. `kw` goes to the build's subprocess."""
+    built = os.environ.get(SERVER_BUILT)
+    if built:
+        if not os.path.isfile(built):
+            raise Failure(f"{SERVER_BUILT} 指的服务不存在：{built}")
+        return built
     backend = os.path.join(ROOT, "backend")
-    run(["cargo", "build", "--locked", "-q"], cwd=backend)
+    run(["cargo", "build", "--locked", "-q"], cwd=backend, **kw)
     meta = subprocess.run(["cargo", "metadata", "--format-version", "1", "--no-deps"], cwd=backend,
                           capture_output=True, text=True, check=True).stdout
     return os.path.join(json.loads(meta)["target_directory"], "debug", "janus")
@@ -102,14 +113,18 @@ class Failure(Exception):
 
 
 class Checks:
-    """The checks of one scenario: each is printed and kept for the report."""
+    """The checks of one scenario: each is printed and kept for the report, with when it was made
+    (`at`, seconds since the scenario began), so the report shows where a scenario's time went.
+    `budget` is the seconds the scenario may take, when it has one."""
 
     def __init__(self, name):
         self.name, self.items, self.error, self.seconds = name, [], None, 0.0
+        self.at, self.began, self.budget = [], time.time(), None
 
     def __call__(self, ok, what):
         ok = bool(ok)
         self.items.append((ok, what))
+        self.at.append(time.time() - self.began)
         say(f"  {'✓' if ok else '✗'} [{self.name}] {what}")
         return ok
 

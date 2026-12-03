@@ -73,7 +73,7 @@ class Model:
         return "\n".join(texts)
 
 
-@scenario("real-pi", own=True, real=True)
+@scenario("real-pi", own=True, real=True, budget=None)
 def real_pi(ctx, c):
     """真实的 Pi：从 npm 安装 Janus 锁定版本的 pi-acp 和 Pi；配置检查和对话的回复不带启动横幅；协作者的模型请求里有 Janus 的 submit 工具、协作约定和 Skill 路由，没有看板的地址；仓库里的 .pi 扩展不加载；用 submit 交回结果"""
     model = Model()

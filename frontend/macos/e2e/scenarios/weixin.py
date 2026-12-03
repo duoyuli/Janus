@@ -80,7 +80,7 @@ def message(mid, sender, text, context):
             "item_list": [{"type": 1, "text_item": {"text": text}}]}
 
 
-@scenario("weixin", own=True)
+@scenario("weixin", own=True, budget=45)
 def weixin(ctx, c):
     """助理接微信：设置 › 助理 › 微信先写明经过微信的服务器才连；应用画出服务端给的二维码，在 Mac 上输入手机显示的数字（输错一次重输）后连上，凭据只在密钥文件里；手机上扫码的人发来的话写进对话、标着「微信」，回答带着那条消息的 context_token 发回去，回答下写「已发回微信」；别人发的不进对话；在简报面板里选了「简报同时发到 微信」后，写好的简报带着最近那条消息的 context_token 发到微信，简报页写「已发到微信」；令牌失效时页签写着连接失效；断开后凭据删掉、通知了 iLink；应用显示的每一块都和服务端的视图一致"""
     ilink = ILink()

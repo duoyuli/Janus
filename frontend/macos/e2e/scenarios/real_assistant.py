@@ -94,7 +94,7 @@ class Model:
         threading.Thread(target=self.httpd.serve_forever, daemon=True).start()
 
 
-@scenario("real-assistant", own=True, real=True)
+@scenario("real-assistant", own=True, real=True, budget=None)
 def real_assistant(ctx, c):
     """助理的真实 sidecar：从 npm 安装锁定版本的 pi SDK，判断一条设成「主动判断」的应用的通知；模型出错的那次尝试只发了一次请求（SDK 不自动重试），重试时先交错、改正后交对，共两次请求，交对后不再请求；判断会话只有 submit_decisions 一个工具"""
     model = Model()

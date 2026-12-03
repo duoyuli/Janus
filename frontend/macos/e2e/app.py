@@ -10,7 +10,33 @@ import threading
 import time
 import traceback
 
-from lib import Checks, Failure, say, wait
+from lib import ROOT, Checks, Failure, run, say, wait
+
+# Set by `just e2e` (backend/e2e/all.py) to the app it built before its steps, like
+# `lib.SERVER_BUILT`.
+APP_BUILT = "JANUS_APP_BUILT"
+
+
+def build_app(tests=False, **kw):
+    """Build the app from this checkout (debug) and return its binary; the one `just e2e` already
+    built is returned as it is. With `tests` its tests are built along: `swift test` builds with
+    testing enabled, which a plain `swift build` does not share, so the one build that serves
+    both the app's tests (`swift test --skip-build`) and this test is the one with the tests.
+    `kw` goes to the build's subprocess."""
+    built = os.environ.get(APP_BUILT)
+    if built:
+        if not os.path.isfile(built):
+            raise Failure(f"{APP_BUILT} 指的应用不存在：{built}")
+        return built
+    mac = os.path.join(ROOT, "frontend", "macos")
+    flags = []
+    if tests:
+        # What the tests need on a machine without Xcode, as `just test-mac` and CI pass it.
+        flags = ["--build-tests"] + subprocess.run([os.path.join(mac, "scripts", "swift-test-flags.sh")], capture_output=True, text=True,
+                                                   check=True).stdout.split()
+    run(["swift", "build", "-q"] + flags, cwd=mac, **kw)
+    bins = subprocess.run(["swift", "build", "--show-bin-path"], cwd=mac, capture_output=True, text=True, check=True).stdout.strip()
+    return os.path.join(bins, "Janus")
 
 
 class App:
@@ -104,10 +130,17 @@ def drawn(path):
     return w >= 300 and h >= 200 and os.path.getsize(path) > w * h / 400
 
 
-def run_scenario(fn, ctx, name):
-    """Run one scenario; an exception ends it as failed and is kept for the report."""
+# A scenario that took more than this many times its budget fails: it has become slow, or waits on
+# something it should not. Up to there the report and the summary only name it.
+OVER_BUDGET = 2
+
+
+def run_scenario(fn, ctx, name, budget=None):
+    """Run one scenario; an exception ends it as failed and is kept for the report. With a
+    `budget` (seconds), taking more than `OVER_BUDGET` times as long fails it too."""
     c = Checks(name)
-    t0 = time.time()
+    c.budget = budget
+    t0 = c.began
     try:
         fn(ctx, c)
     except Failure as e:
@@ -117,20 +150,35 @@ def run_scenario(fn, ctx, name):
         c.error = f"{type(e).__name__}: {e}\n{traceback.format_exc()}"
         say(f"  ✗ [{name}] 出错：{type(e).__name__}: {e}")
     c.seconds = time.time() - t0
+    if budget and c.seconds > OVER_BUDGET * budget:
+        c(False, f"用时 {c.seconds:.0f} 秒，超过预算 {budget} 秒的 {OVER_BUDGET} 倍：看报告里每项检查的时刻找出慢在哪一步，或改这个场景的预算")
     return c
 
 
+def over_budget(results):
+    """The scenarios that took longer than their budget, the furthest over first."""
+    return sorted((r for r in results if r.budget and r.seconds > r.budget), key=lambda r: r.budget / r.seconds)
+
+
 def write_report(path, title, results, notes=()):
+    """The report for people at `path` (each check after the second it was made at), and the same
+    beside it as `.json`, for comparing one run with another."""
+    with open(os.path.splitext(path)[0] + ".json", "w") as f:
+        json.dump({"title": title, "scenarios": [
+            {"name": r.name, "passed": r.passed, "seconds": round(r.seconds, 1), "budget": r.budget, "error": r.error,
+             "checks": [{"ok": ok, "what": what, "at": round(at, 1)} for (ok, what), at in zip(r.items, r.at)]}
+            for r in results]}, f, ensure_ascii=False, indent=1)
     lines = [f"# {title}", ""]
     lines += list(notes) + [""] if notes else []
     passed = sum(1 for r in results if r.passed)
     lines.append(f"场景：{passed}/{len(results)} 通过")
     lines.append("")
     for r in results:
-        lines.append(f"## {'✓' if r.passed else '✗'} {r.name}（{r.seconds:.0f} 秒）")
+        budget = (f"，预算 {r.budget} 秒" + ("，超出" if r.seconds > r.budget else "")) if r.budget else ""
+        lines.append(f"## {'✓' if r.passed else '✗'} {r.name}（{r.seconds:.0f} 秒{budget}）")
         lines.append("")
-        for ok, what in r.items:
-            lines.append(f"- {'✓' if ok else '✗'} {what}")
+        for (ok, what), at in zip(r.items, r.at):
+            lines.append(f"- {'✓' if ok else '✗'} `{at:.1f}s` {what}")
         if r.error:
             lines.append("")
             lines.append("```text")

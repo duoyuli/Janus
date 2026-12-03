@@ -18,7 +18,6 @@ import concurrent.futures
 import os
 import queue
 import shutil
-import subprocess
 import sys
 import time
 
@@ -28,8 +27,8 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 # The server harness every part's end-to-end tests share (backend/e2e/lib.py).
 sys.path[:0] = [HERE, os.path.join(HERE, "..", "..", "..", "backend", "e2e")]
 
-from app import App, run_scenario, write_report  # noqa: E402
-from lib import ADDR, ROOT, Failure, Registry, Server, build_server, real_node, run, say, scratch, stand_in_adapters  # noqa: E402
+from app import APP_BUILT, App, build_app, over_budget, run_scenario, write_report  # noqa: E402
+from lib import ADDR, ROOT, SERVER_BUILT, Failure, Registry, Server, build_server, real_node, run, say, scratch, stand_in_adapters  # noqa: E402
 import scenarios  # noqa: E402
 from scenarios import SCENARIOS  # noqa: E402
 
@@ -42,19 +41,26 @@ def build(packaged):
         run([os.path.join(ROOT, "frontend", "macos", "scripts", "package.sh"), "--no-dmg"], cwd=ROOT)
         return (os.path.join(app, "Contents", "MacOS", "janus-server"), os.path.join(app, "Contents", "MacOS", "Janus"),
                 os.path.join(app, "Contents", "Resources", "node", "bin", "node"))
-    say("构建服务（cargo build）和应用（swift build）…")
+    if os.environ.get(SERVER_BUILT) and os.environ.get(APP_BUILT):
+        say("服务和应用已经由 just e2e 构建好了")
+    else:
+        say("构建服务（cargo build）和应用（swift build）…")
     # Neither needs the other: they build side by side.
     with concurrent.futures.ThreadPoolExecutor(2) as pool:
-        server = pool.submit(build_server)
-        pool.submit(run, ["swift", "build", "-q"], cwd=os.path.join(ROOT, "frontend", "macos")).result()
-        server_bin = server.result()
-    app_bin = subprocess.run(["swift", "build", "--show-bin-path"], cwd=os.path.join(ROOT, "frontend", "macos"),
-                             capture_output=True, text=True, check=True).stdout.strip()
-    return server_bin, os.path.join(app_bin, "Janus"), real_node()
+        server, app = pool.submit(build_server), pool.submit(build_app)
+        return server.result(), app.result(), real_node()
 
 
 # Scenarios side by side, each with an app of its own.
 WORKERS = 6
+# The waits the shared server runs on instead of the built-in ones, in milliseconds
+# (docs/interfaces/20261031-configuration.md#test_timers): a failed attempt is tried again after a
+# second, not 30; the assistant's minute is 2 seconds, and it judges what came in once the
+# conversation was quiet for 6 (not 3 minutes) and the first event waited 2 (not a minute). The
+# built-in waits are held by the backend's tests. A scenario's own server keeps the built-in ones
+# unless the scenario shortens them: the real agents' smoke test runs as a person's Janus does.
+SHORT_WAITS = {"JANUS_RETRY_AFTER_MS": "1000", "JANUS_ASSISTANT_TICK_MS": "2000", "JANUS_ASSISTANT_QUIET_MS": "6000",
+               "JANUS_ASSISTANT_FIRST_WAIT_MS": "2000"}
 
 
 class Apps:
@@ -109,7 +115,7 @@ class Apps:
 
     def run(self, s, ctx):
         if not self.workers:
-            return run_scenario(s.fn, ctx.with_app(None), s.name)
+            return run_scenario(s.fn, ctx.with_app(None), s.name, s.budget)
         if self.starting:
             for f in self.starting:
                 try:
@@ -124,7 +130,7 @@ class Apps:
             s.fn(ctx, c)
 
         try:
-            return run_scenario(fresh, ctx.with_app(app), s.name)
+            return run_scenario(fresh, ctx.with_app(app), s.name, s.budget)
         finally:
             if app.proc.poll() is not None:
                 # A scenario that crashed its app leaves the next one a fresh app, not a dead one.
@@ -158,7 +164,8 @@ def main():
     a = p.parse_args()
     if a.list:
         for s in SCENARIOS:
-            say(f"{s.name:<24} {'[自带服务] ' if s.own else ''}{'[--real] ' if s.real else ''}{s.doc}")
+            budget = f"{s.budget} 秒" if s.budget else "不限"
+            say(f"{s.name:<24} {budget:>6}  {'[自带服务] ' if s.own else ''}{'[--real] ' if s.real else ''}{s.doc}")
         return
     names = set(a.only or [])
     # A scenario that reads what another one made brings that one along.
@@ -185,20 +192,21 @@ def main():
     host_home = os.path.join(tmp, "host-home")
     os.makedirs(host_home)
     env = {"JANUS_NODE": node, "npm_config_registry": registry.url, "JANUS_MAX_RUNNING_RUNS": "32"}
-    server = Server(server_bin, home, os.path.join(report_dir, "janus.log"), env=env, host_home=host_home)
+    server = Server(server_bin, home, os.path.join(report_dir, "janus.log"), env=dict(env, **SHORT_WAITS), host_home=host_home)
     ctx = scenarios.Ctx(tmp=tmp, home=home, host_home=host_home, addr=ADDR, server=server, report=report_dir, python=sys.executable, registry=registry,
                         node=node, server_bin=server_bin, app_bin=app_bin, packaged=a.packaged, no_app=a.no_app, server_env=env,
                         real_from=os.path.expanduser(a.real_from))
     results = []
     t0 = time.time()
     first = [s for s in chosen if s.first]
-    parallel = [s for s in chosen if not s.first and not s.own]
+    # The largest budget first, so the longest scenario never begins last.
+    parallel = sorted((s for s in chosen if not s.first and not s.own), key=lambda s: -(s.budget or 0))
     own = [s for s in chosen if s.own]
     apps = Apps(app_bin, home, report_dir, workers=0 if a.no_app else min(WORKERS, max(1, len(parallel))))
     # The scenarios with a server and app of their own (the real agents' smoke test above all, the
     # longest of them) run from the start, beside everything below.
     side = concurrent.futures.ThreadPoolExecutor(max_workers=max(1, len(own)))
-    beside = [side.submit(run_scenario, s.fn, ctx.with_app(None), s.name) for s in own]
+    beside = [side.submit(run_scenario, s.fn, ctx.with_app(None), s.name, s.budget) for s in own]
     for s in own:
         say(f"\n== {s.name}（自带服务，和其他场景同时跑）：{s.doc}")
     try:
@@ -210,7 +218,7 @@ def main():
         apps.start_rest()
         for s in first:
             say(f"\n== {s.name}：{s.doc}")
-            results.append(run_scenario(s.fn, ctx, s.name))
+            results.append(run_scenario(s.fn, ctx, s.name, s.budget))
         if parallel:
             say(f"\n== 并行运行 {len(parallel)} 个场景，各用自己的应用（{apps.workers or 0} 个）")
             with concurrent.futures.ThreadPoolExecutor(max_workers=max(1, apps.workers)) as pool:
@@ -241,6 +249,8 @@ def main():
     say(f"\n产品端到端测试：{len(results) - len(failed)}/{len(results)} 个场景通过，用时 {elapsed:.0f} 秒")
     for r in failed:
         say(f"  ✗ {r.name}：" + (r.error.splitlines()[0] if r.error else "; ".join(w for ok, w in r.items if not ok)))
+    for r in over_budget(results):
+        say(f"  ⚠ {r.name} 用了 {r.seconds:.0f} 秒，预算 {r.budget} 秒")
     again = [r.name for r in failed if r.name in {s.name for s in SCENARIOS}]
     if again:
         flags = "".join(f" {f}" for f, on in (("--packaged", a.packaged), ("--real", a.real), ("--no-app", a.no_app)) if on)

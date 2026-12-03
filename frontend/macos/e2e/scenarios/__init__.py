@@ -18,21 +18,30 @@ from lib import Server, free_addr, stand_in_adapters
 
 
 class Scenario:
-    def __init__(self, fn, name, first, real, own, needs):
+    def __init__(self, fn, name, first, real, own, needs, budget):
         self.fn, self.name, self.first, self.real, self.own, self.needs = fn, name, first, real, own, needs
+        self.budget = budget
         self.doc = (fn.__doc__ or "").strip().splitlines()[0]
 
 
 SCENARIOS = []
+# What a scenario may take unless it says otherwise, in seconds.
+BUDGET = 30
 
 
-def scenario(name, first=False, real=False, own=False, needs=None):
+def scenario(name, first=False, real=False, own=False, needs=None, budget=BUDGET):
     """Register a scenario. `first` runs before all others (setup that others may rely on); `own`
     from the start, beside everything else (it brings its own server and app, `ctx.private`, and
     uses neither of the shared ones); `real` only with --real; `needs` names a scenario whose data
-    it reads, chosen along with it."""
+    it reads, chosen along with it.
+
+    `budget` is the seconds it may take on a machine running the whole test: the scenarios side
+    by side start with the largest budget first, so the longest never begins last; one that takes
+    longer is named in the summary, and fails at twice as long (`app.OVER_BUDGET`). A scenario
+    that grows slower says so here, where a review sees it. None is no budget: for the ones whose
+    time is a real agent's or npm's."""
     def add(fn):
-        SCENARIOS.append(Scenario(fn, name, first, real, own, needs))
+        SCENARIOS.append(Scenario(fn, name, first, real, own, needs, budget))
         return fn
     return add
 

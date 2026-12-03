@@ -72,7 +72,7 @@ def call(tool, args):
     return f"call {tool} {json.dumps(args, ensure_ascii=False)}"
 
 
-@scenario("assistant")
+@scenario("assistant", budget=100)
 def assistant(ctx, c):
     """个人助理：应用里先选模型、再同意读取，密钥不出现在任何返回里；加文件夹和 Agent 会话两个信息源并收集，会话只收用户说的话；助理经工具记下关于用户的一条记忆、一条待办和一个整理方案，回答下列出记下的，点开审批逐项列出会改什么和不会动的；在应用里只批准其中两项，文件夹里只做了这两项，再从「它做过的事」撤销后原样移回；简报在简报页看，每天几点写也在简报页改；名字在设置里改，没起名字叫 Janus；系统通知的应用设成「主动判断」后，用户空闲时助理判断来的事，急的主动告诉、其余不打扰，「它看到的事」列出每件的状态；应用显示的每一块都和服务端的视图一致"""
     stand_in_sidecar(ctx.home, ctx.python)
@@ -197,10 +197,11 @@ def assistant(ctx, c):
     reply = ctx.api("GET", "/api/assistant?lang=zh")["messages"][-1]["text"]
     c(counts["notifications"] == 2 and counts["sessions"] == 4 and "王总" in reply and "验证码" not in reply.split("\n")[1] and "工作账号" in reply,
       f"只收了勾上的微信的通知，没勾的信息和 Janus 自己的通知没收；另两个目录的会话也收进来了（{counts}）")
-    # Notifications are read every minute on their own, without a look asked for.
+    # Notifications are read on their own every minute of the assistant's, without a look asked
+    # for; the shared server's minute is 2 seconds (`product.SHORT_WAITS`).
     notification_db(usernoted, [("com.tencent.xinwechat", "王总", "改到下午三点")])
     count = lambda: next(s for s in ctx.api("GET", "/api/assistant?lang=zh")["sources"] if s["kind"] == "notifications")["count"]
-    c(wait(lambda: count() == 3, "每分钟自动读一次系统通知", 90), "新来的一条微信通知一分钟内自己收进来了，没有点「现在看一遍」")
+    c(wait(lambda: count() == 3, "自动读一次系统通知", 30), "新来的一条微信通知自己收进来了，没有点「现在看一遍」")
     st = same("应用的信息源和服务端一致", lambda a: [(s["id"], s["count"], s["line"], s["records"], s["janus"], s["apps"]) for s in a["sources"]])
     janus = [(j["label"], j["on"]) for j in next(s for s in st["assistant"]["sources"] if s["kind"] == "sessions")["janus"]]
     c(janus == [("Janus 对话", False), ("Janus 团队", False)], f"Agent 会话的卡片最前面是 Janus 自己的对话和团队，关掉的也列着，可以加回：{janus}")
@@ -364,8 +365,10 @@ def assistant(ctx, c):
     c(st["assistant"]["name"] == "Janus", "名字清空后又叫 Janus")
 
     # Proactive judging (3.1b): WeChat put on 「主动判断」 in the app; what comes in after is judged
-    # once the person has left the assistant alone for 3 minutes and the first notification has
-    # waited a minute. The stand-in tells what says 「急」 and lets the rest be.
+    # once the person has left the assistant alone (3 minutes) and the first notification has
+    # waited (a minute); on the shared server these are 6 and 2 seconds (`product.SHORT_WAITS`),
+    # and the backend's tests hold the real ones. The stand-in tells what says 「急」 and lets the
+    # rest be.
     st = same("应用的档位和说明和服务端一致", lambda a: (a["setup"]["tiers"], a["setup"]["tierNote"], a["setup"]["proactive"]))
     tiers = [t["label"] for t in st["assistant"]["setup"]["tiers"]]
     c(tiers == ["不读", "只收集", "主动判断"] and st["assistant"]["setup"]["proactive"] is True
@@ -380,9 +383,9 @@ def assistant(ctx, c):
     c(drawn(app.picture("assistant-tiers")), "应用：系统通知卡片里每个应用一个档位菜单，下面写着会发什么（assistant-tiers.png）")
     notification_db(usernoted, [("com.tencent.xinwechat", "王总", "急：合同今天下班前要签字"), ("com.tencent.xinwechat", "群聊", "周末一起吃饭吗")], ago=0)
     seen = lambda: ctx.api("GET", "/api/assistant?lang=zh")["seen"]
-    wait(lambda: len(seen()["events"]) == 2, "微信的两条新通知成了要判断的事", 120)
-    c(wait(lambda: {e["state"] for e in seen()["events"]} == {"told", "skipped"}, "空闲后判断完两件事", 330),
-      "会话静默 3 分钟、第一件事等满 1 分钟后，助理判断了两件事，没有人点什么")
+    wait(lambda: len(seen()["events"]) == 2, "微信的两条新通知成了要判断的事", 30)
+    c(wait(lambda: {e["state"] for e in seen()["events"]} == {"told", "skipped"}, "空闲后判断完两件事", 90),
+      "会话静默够久、第一件事等够之后，助理自己判断了两件事，没有人点什么")
     view = ctx.api("GET", "/api/assistant?lang=zh")
     told = next(e for e in view["seen"]["events"] if e["state"] == "told")
     skipped = next(e for e in view["seen"]["events"] if e["state"] == "skipped")

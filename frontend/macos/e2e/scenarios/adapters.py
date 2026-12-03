@@ -13,14 +13,21 @@ from scenarios import scenario
 
 CLAUDE = ADAPTER_PACKAGES["claude"]
 NEW = "9.10.0"
+# This scenario's server checks for updates this long after it starts, not after the built-in 45
+# seconds (docs/interfaces/20261031-configuration.md#test_timers): long enough for the app to
+# open the settings page first, which the check has to find open.
+CHECK_AFTER = 15
 
 
-@scenario("adapter-updates", own=True)
+@scenario("adapter-updates", own=True, budget=40)
 def adapter_updates(ctx, c):
     """运行组件自动升级：服务启动后自己发现并安装新版本，旧版本保留；设置页开着时自己刷新；切回旧版本即固定，重启服务后仍固定；恢复自动更新回到最新"""
     reg = Registry()
     reg.latest[CLAUDE] = NEW
-    with ctx.private("adapters", npm_config_registry=reg.url) as ctx:
+    # A failed download is not tried again: the install that fails below would otherwise spend
+    # 70 seconds in npm's own retries.
+    with ctx.private("adapters", npm_config_registry=reg.url, npm_config_fetch_retries="0",
+                     JANUS_ADAPTER_CHECK_AFTER_MS=str(CHECK_AFTER * 1000)) as ctx:
         def claude():
             return next(a for a in ctx.api("GET", "/api/adapters")["adapters"] if a["id"] == "claude")
 
@@ -49,16 +56,16 @@ def adapter_updates(ctx, c):
               f"应用：自动升级前显示 {STAND_IN_VERSION}，没有状态词（{row['current']}/{row['state']}）")
             c(row["menuShown"] is False, "应用：只有一个已安装版本时没有切回入口")
 
-            # The server checks 45 seconds after start and installs by itself. The app is told
-            # nothing: the new version can only show because the open page reads again.
+            # The server checks `CHECK_AFTER` seconds after start and installs by itself. The app
+            # is told nothing: the new version can only show because the open page reads again.
             st = ctx.app.until(
                 lambda s: any(x["id"] == "claude" and x["current"] == NEW and STAND_IN_VERSION in x["versions"]
                               for x in s.get("adapters", [])),
-                "设置页开着时自己显示自动升级到的新版本（没有 reload）", timeout=180)
+                "设置页开着时自己显示自动升级到的新版本（没有 reload）", timeout=CHECK_AFTER + 45)
             c(st["settings"] is True and st["settingsTab"] == "agents", "等待期间设置 › 数字员工页一直开着")
 
-        # Nobody asks for anything: the server checks on its own 45 seconds after start and
-        # installs what it finds. This is the automatic path, through a real `npm install`.
+        # Nobody asks for anything: the server checks on its own `CHECK_AFTER` seconds after start
+        # and installs what it finds. This is the automatic path, through a real `npm install`.
         def upgraded():
             a = claude()
             return a if a["current"] == NEW else None
@@ -135,15 +142,18 @@ def adapter_updates(ctx, c):
         c(any(v["version"] == STAND_IN_VERSION for v in a["versions"]), "旧版本仍保留，随时可以再切回")
         c(a["latest"] == NEW and not a["updateAvailable"], "恢复后已是最新")
         if ctx.app:
+            # The install ended while the app's stream was still away after the restart, so its
+            # notice never reached the app: the page shows it because the app reads the adapters
+            # again when the stream is back, well before this server's next check would tell it.
             st = ctx.app.until(
                 lambda s: any(x["id"] == "claude" and x["current"] == NEW and not x["pinned"]
                               for x in s.get("adapters", [])),
-                "应用在设置页开着时显示恢复自动更新后的版本（没有 reload）", timeout=60)
+                "应用在设置页开着时显示恢复自动更新后的版本（没有 reload）", timeout=CHECK_AFTER - 5)
             c(next(x for x in st["adapters"] if x["id"] == "claude")["state"] == "idle",
               "应用：手动恢复自动更新后没有状态词")
 
         # An Agent whose runtime is not installed: the line says so, with a light 安装 link. The
-        # server checks only after 45 seconds, so removing it now leaves it missing for the app.
+        # server's check looks only at installed runtimes, so it stays missing for the app.
         os.remove(os.path.join(ctx.home, "cache", "adapters", "codex", "current"))
         shutil.rmtree(os.path.join(ctx.home, "cache", "adapters", "codex", STAND_IN_VERSION))
         a = wait(lambda: (lambda x: x if not x["current"] and not x["versions"] else None)(
@@ -168,7 +178,7 @@ def adapter_updates(ctx, c):
         reg.close()
         ctx.api("POST", "/api/adapters/claude/install", {"version": "9.11.0"})
         failed = wait(lambda: (lambda x: x if (x["job"] or {}).get("state") == "error" else None)(claude()),
-                      "安装失败记在 job 上", 90)
+                      "安装失败记在 job 上", 30)
         detail = failed["job"]["detail"]
         c(not any(bad in detail.lower() for bad in ("npm", "@agentclientprotocol", "node_modules", "$ ")),
           f"失败原因只有 Janus 的措辞，不出现 npm、包名或命令行（{detail}）")

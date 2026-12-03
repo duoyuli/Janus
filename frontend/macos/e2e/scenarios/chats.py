@@ -10,7 +10,7 @@ from lib import paths_with, wait
 from scenarios import scenario
 
 
-@scenario("chats")
+@scenario("chats", budget=60)
 def chats(ctx, c):
     """单 Agent 对话：点一名数字员工就打开会话（只带数字员工的指令，等用户先说），在自己新建的工作目录里来回发消息，第一条消息作为标题；没有看板，不进任务列表，删除时目录一起删除"""
     t = ctx.team("chats", members=("m1",))
@@ -182,7 +182,7 @@ def chats(ctx, c):
     c(code == 404, f"删除后对话不存在（{code}）")
 
 
-@scenario("long-chats")
+@scenario("long-chats", budget=45)
 def long_chats(ctx, c):
     """长对话：只建最新一批行，每行都量过真实高度，更早的点「显示更早的」一批批加上；Agent 跑一个持续输出的命令时，会话总高度只往上长，跟随时视图只往下走"""
     if not ctx.app:
