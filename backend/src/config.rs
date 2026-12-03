@@ -144,11 +144,7 @@ pub fn log(line: impl AsRef<str>) {
     if cfg!(test) {
         return;
     }
-    let file = crate::layout::Layout::new(settings().home.clone()).janus_log();
-    if let Some(dir) = file.parent() {
-        let _ = std::fs::create_dir_all(dir);
-    }
-    if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(&file) {
+    if let Ok(mut f) = crate::util::open_log(&crate::layout::Layout::new(settings().home.clone()).janus_log()) {
         let _ = writeln!(f, "{} {line}", utc(crate::util::now_ms()));
     }
 }

@@ -178,6 +178,25 @@ fn the_log_prefix_is_written_once() {
     assert!(found.is_empty(), "config::log adds `janus: ` itself:\n{}", found.join("\n"));
 }
 
+/// Logs are appended to through `util::open_log`, which makes the folder first: a log whose
+/// folder is missing is not silently left unwritten.
+#[test]
+fn logs_are_opened_in_one_place() {
+    let mut found = Vec::new();
+    for path in sources("backend/src", &["rs"]) {
+        if rel(&path) == "backend/src/util.rs" {
+            continue;
+        }
+        let text = fs::read_to_string(&path).unwrap();
+        for (i, line) in production(&path, &text).lines().enumerate() {
+            if line.contains(".append(true)") {
+                found.push(format!("{}:{}: {}", rel(&path), i + 1, line.trim()));
+            }
+        }
+    }
+    assert!(found.is_empty(), "open a log with crate::util::open_log:\n{}", found.join("\n"));
+}
+
 /// `git.rs` is where the service runs `git`: its `command` clears the variables that point
 /// elsewhere, never waits for a terminal and keeps out of the agents' `index.lock`.
 #[test]

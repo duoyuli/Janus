@@ -1,5 +1,5 @@
 //! Small facts every part of Janus asks for: the time, ids made from it, the person's home,
-//! writing a file whole, hex digits and the system's random bytes.
+//! writing a file whole, opening a log to append to, hex digits and the system's random bytes.
 
 use anyhow::{Context, Result};
 use std::path::{Path, PathBuf};
@@ -92,6 +92,16 @@ pub fn file_tail(path: &Path, lines: usize) -> String {
     let text = std::fs::read_to_string(path).unwrap_or_default();
     let all: Vec<&str> = text.lines().collect();
     all[all.len().saturating_sub(lines)..].join("\n")
+}
+
+/// A log file to append to, made with its folder when missing: Janus's own log, an adapter's
+/// install log, where a started process writes its stderr (an adapter, a library server, the
+/// assistant's sidecar).
+pub fn open_log(path: &Path) -> Result<std::fs::File> {
+    if let Some(dir) = path.parent() {
+        std::fs::create_dir_all(dir)?;
+    }
+    Ok(std::fs::OpenOptions::new().create(true).append(true).open(path)?)
 }
 
 #[cfg(test)]

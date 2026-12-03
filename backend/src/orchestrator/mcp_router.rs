@@ -247,7 +247,7 @@ impl App {
                     &app.mcp_values(&item.id),
                     &sandbox,
                     &cwd,
-                    || crate::acp::open_log(&log),
+                    || crate::util::open_log(&log),
                     WARM_WAIT,
                 )
                 .await?;
@@ -330,7 +330,7 @@ impl App {
             if run.router.closed.load(Ordering::SeqCst) {
                 return Err(stopped(run.lang));
             }
-            crate::acp::open_log(&log)
+            crate::util::open_log(&log)
         };
         let b = Backend::start(server, &self.mcp_values(&item.id), &sandbox, &run.cwd, open, START_WAIT).await?;
         if run.router.closed.load(Ordering::SeqCst) {
@@ -654,7 +654,7 @@ mod tests {
         };
         let (values, log) = (crate::library::McpValues::default(), dir.join("log"));
         let sandbox = crate::layout::Sandbox { home: dir.join("home"), tmp: dir.join("tmp") };
-        let start = || Backend::start(&server, &values, &sandbox, &dir, || crate::acp::open_log(&log), START_WAIT);
+        let start = || Backend::start(&server, &values, &sandbox, &dir, || crate::util::open_log(&log), START_WAIT);
         let router = McpRouter::default();
         let (idle, busy) = (start().await.unwrap(), start().await.unwrap());
         *router.slot("idle").try_lock().unwrap() = Some(idle.clone());

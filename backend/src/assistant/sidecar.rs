@@ -92,7 +92,6 @@ impl App {
         let parent = self.cfg.layout.assistant_sidecar();
         std::fs::create_dir_all(&parent)?;
         let log = self.cfg.layout.assistant_log();
-        std::fs::create_dir_all(log.parent().context("没有日志目录")?)?;
         crate::adapters::check_node(&self.cfg.node, "助理")?;
         let staging = parent.join(format!(".staging-{}", crate::util::now_ms()));
         std::fs::create_dir_all(&staging)?;
@@ -135,8 +134,7 @@ impl App {
     ) -> Result<String> {
         let work = self.cfg.layout.assistant_tmp();
         std::fs::create_dir_all(&work)?;
-        let log = self.cfg.layout.assistant_log();
-        std::fs::create_dir_all(log.parent().context("没有日志目录")?)?;
+        let log = crate::util::open_log(&self.cfg.layout.assistant_log())?;
         let mut cmd = tokio::process::Command::new(&self.cfg.node);
         cmd.arg(dir.join("sidecar.mjs"))
             .current_dir(&work)
@@ -146,7 +144,7 @@ impl App {
             .env("PATH", std::env::var("PATH").unwrap_or_default())
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
-            .stderr(Stdio::from(std::fs::OpenOptions::new().create(true).append(true).open(&log)?))
+            .stderr(Stdio::from(log))
             .kill_on_drop(true);
         // A proxy the person set for Janus is the way out for the model's requests too.
         for var in ["HTTPS_PROXY", "HTTP_PROXY", "NO_PROXY", "https_proxy", "http_proxy", "no_proxy"] {

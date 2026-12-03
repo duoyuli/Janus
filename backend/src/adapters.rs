@@ -446,11 +446,7 @@ impl App {
     }
 
     fn adapter_note(&self, id: &str, line: &str) {
-        let log = self.adapter_log(id);
-        if let Some(dir) = log.parent() {
-            let _ = std::fs::create_dir_all(dir);
-        }
-        if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(&log) {
+        if let Ok(mut f) = crate::util::open_log(&self.adapter_log(id)) {
             let _ = writeln!(f, "== {} {line}", crate::config::utc(now_ms()));
         }
     }
@@ -725,7 +721,7 @@ fn logged(cmd: &mut Command, log: &Path) -> Result<()> {
         cmd.get_program(),
         cmd.get_args().map(|a| a.to_string_lossy()).collect::<Vec<_>>().join(" ")
     );
-    let mut f = std::fs::OpenOptions::new().create(true).append(true).open(log)?;
+    let mut f = crate::util::open_log(log)?;
     writeln!(f, "{line}")?;
     let status =
         cmd.stdin(Stdio::null()).stdout(f.try_clone()?).stderr(f).status().with_context(|| "无法运行安装工具")?;

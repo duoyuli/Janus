@@ -69,15 +69,6 @@ pub struct AcpConn {
     incoming: mpsc::WeakUnboundedSender<Incoming>,
 }
 
-/// A log file to append to, made with its folder when missing: where a started process writes
-/// its stderr (an adapter, a library server).
-pub fn open_log(path: &Path) -> Result<std::fs::File> {
-    if let Some(dir) = path.parent() {
-        std::fs::create_dir_all(dir)?;
-    }
-    Ok(std::fs::OpenOptions::new().create(true).append(true).open(path)?)
-}
-
 impl AcpConn {
     // @project-doc docs/interfaces/20261031-acp_integration.md#transport
     /// Start the adapter in `cwd`; its stderr goes to the file `stderr_log` opens (`open_log`, or

@@ -62,7 +62,7 @@ impl App {
             if *run.emitting.lock().unwrap_or_else(|p| p.into_inner()) {
                 return Err(Cancelled.into());
             }
-            crate::acp::open_log(log)
+            crate::util::open_log(log)
         };
         let (conn, rx) = tokio::time::timeout(STARTUP_TIMEOUT, AcpConn::spawn(spec, &run.cwd, open))
             .await
