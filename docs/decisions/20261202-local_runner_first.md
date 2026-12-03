@@ -1,6 +1,6 @@
 # ADR：macOS 任务先在本机运行器上跑，GitHub 的机器兜底
 
-- 状态：已采纳（accepted），记录于 2026-12-02。取代 [ADR：GitHub 的 macOS 运行器排不到时，改在维护者的本机运行器上跑](20261124-local_runner_fallback.md)的第 2 条（谁先谁后），其余各条不变。
+- 状态：已采纳（accepted），记录于 2026-12-02；Release 的部分（`dmg` 的两条腿）已被 [ADR：托管打包按需才排](20261203-release_hosted_on_demand.md) 取代，CI 照旧。取代 [ADR：GitHub 的 macOS 运行器排不到时，改在维护者的本机运行器上跑](20261124-local_runner_fallback.md)的第 2 条（谁先谁后），其余各条不变。
 - 相关文档：[CI 与发布：本机运行器](../operations/20261101-ci_release.md#local_runner)、[安全边界：本机运行器](../operations/20261031-security.md#local_runner)。
 
 ## 背景

@@ -18,6 +18,7 @@
 - [负责人以 /goal 推进目标](20261031-goal_mode_lead.md)：负责人用 `/goal` 自主推进，按需协作，只能是 Claude Code 或 Codex。阅读时机：修改负责人的启动方式、交付条件，或想让其他 Agent 担任负责人之前。
 - [用户数据、依赖和日志都放在 Janus home](20261031-user_home_layout.md)：仓库只放代码，数据库、适配器、产物、配置和日志都在 `~/.janus`。其中目录怎样划分已被「Janus home 按丢了能不能再有分类」取代。阅读时机：想让 Janus 在 Janus home 以外存东西之前。
 - [ACP 适配器按需安装，按版本存放](20261031-on_demand_adapters.md)：第一次用到时安装，每个版本一个目录，原子切换，可升级和回滚。其中「应用提供检查更新、升级」已被下一条取代，现在由 Janus 自动检查并安装。阅读时机：修改适配器的安装、升级方式，或新增适配器来源之前。
+- [Release 的托管打包只在本机运行器没接单时才排](20261203-release_hosted_on_demand.md)：推标签的运行只排本机的 `dmg`，本机在线时整次运行在发布后就是成功；`dmg` 从运行开始起 10 分钟还在排队（本机离线）时，`publish` 用 `workflow_dispatch` 另起一次 `leg=hosted` 的运行在 `macos-15` 上打包，从先出来的那次取安装包，发布后取消推标签的运行；`GITHUB_TOKEN` 改为 `actions: write`。取代下一条中 Release 的部分。阅读时机：改 Release 在哪台机器上打包、等多久，或它的运行结论之前。
 - [macOS 任务先在本机运行器上跑，GitHub 的机器兜底](20261202-local_runner_first.md)：`local` 一开始就干活，`hosted` 的机器到了只在本机还没开始（离线）或没有本机腿（Pull Request）时接手；两条腿让出的条件不同，不会都让出；读任务状态失败时重试。一次 CI 从约 7 分钟降到约 2.5 分钟。取代下一条的第 2 条。阅读时机：修改 `.github/scripts/claim-runner.sh` 或 macOS 任务谁先谁后之前。
 - [GitHub 的 macOS 运行器排不到时改在本机运行器上跑](20261124-local_runner_fallback.md)（第 2 条被上一条取代）：维护者的 Mac 上常驻一个自托管运行器（标签 `janus-local`）；CI 的应用测试和 Release 的打包各有 `hosted`、`local` 两条腿，原先托管机器 5 分钟没接单才由本机接手（已改为本机先跑）；CI 的结论看任务「CI result」；外部贡献者的工作流一律先审批，Agent 不批准。阅读时机：修改 `.github/workflows/` 里 macOS 任务的运行环境、想撤掉或更换本机运行器，或调整外部 PR 的审批之前。
 - [自动接受并安装适配器的新版本](20261124-automatic_adapter_updates.md)：Janus 在后台检查并自动升级运行组件，不需要用户确认；手动切回即固定、重启后保持，`install` 恢复自动更新；保留旧版本供切回。阅读时机：修改适配器的检查、升级、固定或回滚方式，或想增加升级开关、启动探测之前。
