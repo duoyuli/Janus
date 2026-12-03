@@ -18,10 +18,8 @@ struct InboxView: View {
                 PageHeader(title: L.text("收件箱"),
                            subtitle: open.isEmpty ? L.text("所有工作区的待处理") : L.text("所有工作区的待处理 · \(open.count) 件"))
                 if open.isEmpty {
-                    Card {
-                        Text(L.text("清空了，没有待处理的事。")).font(.headline)
-                        Text(working.isEmpty ? L.text("也没有在干活的任务。") : L.text("\(working.count) 个任务在干活，需要你拍板时会出现在这里。")).foregroundStyle(.secondary)
-                    }
+                    EmptyState(title: L.text("清空了，没有待处理的事。"),
+                               detail: working.isEmpty ? L.text("也没有在干活的任务。") : L.text("\(working.count) 个任务在干活，需要你拍板时会出现在这里。"))
                 } else {
                     Card(padding: 4) {
                         ForEach(open) { e in
@@ -54,7 +52,7 @@ struct InboxView: View {
 
                 DisclosureGroup(isExpanded: Binding(get: { inbox.showWorking }, set: { inbox.showWorking = $0 })) {
                     Card(padding: 4) {
-                        if working.isEmpty { Text(L.text("没有在干活的任务")).foregroundStyle(.secondary).padding(10) }
+                        if working.isEmpty { EmptyNote(L.text("没有在干活的任务")).padding(10) }
                         ForEach(working, id: \.self) { r in
                             let (label, tone) = runLabel(r)
                             Button { store.open(.run(r["id"].str)) } label: {

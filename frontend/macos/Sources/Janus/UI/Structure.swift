@@ -45,8 +45,9 @@ extension PageHeader where Accessory == EmptyView, Actions == EmptyView {
 }
 
 /// A section of a page or of a settings pane: its title in the display face, how many things in
-/// it wait on the person (the same amber number as the sidebar's), a quiet note, and the section's
-/// own actions (an `IconButton` 「+」) at the trailing edge.
+/// it wait on the person (the same amber number as the sidebar's), a quiet note, at most one line
+/// under it on what the section is, and the section's own actions (an `IconButton` 「+」) at the
+/// trailing edge.
 // @project-doc docs/architecture/20261031-frontend.md#hierarchy
 struct SectionTitle<Actions: View>: View {
     let title: String
@@ -55,14 +56,23 @@ struct SectionTitle<Actions: View>: View {
     /// How many things the section holds: a quiet grey number, apart from the amber of `waiting`.
     var count: Int?
     var note = ""
+    /// What the section is, on a line of its own under the title.
+    var subtitle = ""
     @ViewBuilder var actions: Actions
 
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 8) {
-            Text(title).font(.display(.title3)).accessibilityAddTraits(.isHeader)
-            if waiting > 0 { WaitingCount(n: waiting, font: .display(.title3)) }
-            if let count { Text(verbatim: "\(count)").font(.callout.monospacedDigit()).foregroundStyle(.secondary) }
-            if !note.isEmpty { Text(note).font(.caption).foregroundStyle(.secondary) }
+            VStack(alignment: .leading, spacing: 2) {
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    Text(title).font(.display(.title3)).accessibilityAddTraits(.isHeader)
+                    if waiting > 0 { WaitingCount(n: waiting, font: .display(.title3)) }
+                    if let count { Text(verbatim: "\(count)").font(.callout.monospacedDigit()).foregroundStyle(.secondary) }
+                    if !note.isEmpty { Text(note).font(.caption).foregroundStyle(.secondary) }
+                }
+                if !subtitle.isEmpty {
+                    Text(subtitle).font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                }
+            }
             Spacer(minLength: 8)
             actions
         }
@@ -70,8 +80,43 @@ struct SectionTitle<Actions: View>: View {
 }
 
 extension SectionTitle where Actions == EmptyView {
-    init(title: String, waiting: Int = 0, count: Int? = nil, note: String = "") {
-        self.init(title: title, waiting: waiting, count: count, note: note, actions: { EmptyView() })
+    init(title: String, waiting: Int = 0, count: Int? = nil, note: String = "", subtitle: String = "") {
+        self.init(title: title, waiting: waiting, count: count, note: note, subtitle: subtitle, actions: { EmptyView() })
+    }
+}
+
+/// A place with nothing in it yet where starting is the point (no workspace, no Agent, no digital
+/// employee, no source to read): what is missing in the section's face, one line on what it is
+/// for, and the way to start. `tint` marks one the page can't work without.
+// @project-doc docs/architecture/20261031-frontend.md#hierarchy
+struct EmptyState<Actions: View>: View {
+    let title: String
+    let detail: String
+    var tint: Color?
+    @ViewBuilder var actions: Actions
+
+    var body: some View {
+        Card(padding: 20, tint: tint) {
+            Text(title).font(.display(.title3))
+            Text(detail).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            actions
+        }
+    }
+}
+
+extension EmptyState where Actions == EmptyView {
+    init(title: String, detail: String) {
+        self.init(title: title, detail: detail, actions: { EmptyView() })
+    }
+}
+
+/// Where a list would be, the one quiet line that says there is nothing in it.
+struct EmptyNote: View {
+    let text: String
+    init(_ text: String) { self.text = text }
+
+    var body: some View {
+        Text(text).font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
     }
 }
 

@@ -21,7 +21,7 @@ struct UsageSection: View {
         VStack(alignment: .leading, spacing: 9) {
             Divider()
             ForEach(u.words.rows) { row in
-                UsageRow(label: row.label, value: row.value).help(row.help)
+                KVRow(label: row.label, value: row.value).help(row.help)
             }
             HStack(spacing: 8) {
                 Text(verbatim: u.words.sessions).font(.caption).foregroundStyle(.secondary)
@@ -84,22 +84,6 @@ struct UsageSection: View {
             }
         }
         .padding(.leading, 4)
-    }
-}
-
-struct UsageRow: View {
-    let label: String
-    let value: String
-
-    var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 12) {
-            Text(label).foregroundStyle(.secondary).font(.callout).frame(width: 56, alignment: .leading)
-            Text(value).font(.callout).selectable()
-                .fixedSize(horizontal: false, vertical: true)
-                .frame(maxWidth: .infinity, alignment: .leading)
-        }
-        .accessibilityElement(children: .combine)
-        .accessibilityLabel(L.text("\(label)：\(value)"))
     }
 }
 

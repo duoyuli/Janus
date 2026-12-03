@@ -65,23 +65,36 @@ struct OptionButtons: View {
 }
 
 /// One option of a single or multiple choice: the selection shows as a checkmark and an outline
-/// in the system accent color, not by tint alone.
+/// in the system accent color, not by tint alone. An option can carry its own glyph after the mark
+/// (a permission mode's, red when it lets the agent do more) and a word beside its title
+/// (「默认」); in a list of options one under another it spans the row (`fill`).
 struct ChoiceLabel: View {
     let title: String
     var sub = ""
     var subTint = false
     let on: Bool
     var multi = false
+    var symbol = ""
+    var risky = false
+    var badge = ""
+    var fill = false
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 7) {
             Image(systemName: multi ? (on ? "checkmark.square.fill" : "square") : (on ? "checkmark.circle.fill" : "circle"))
                 .foregroundStyle(on ? Color.accentColor : .secondary)
                 .accessibilityHidden(true)
+            if !symbol.isEmpty {
+                Image(systemName: symbol).foregroundStyle(risky ? Tone.red.color : .secondary).frame(width: 18).accessibilityHidden(true)
+            }
             VStack(alignment: .leading, spacing: 2) {
-                Text(title).multilineTextAlignment(.leading)
+                HStack(spacing: 6) {
+                    Text(title).multilineTextAlignment(.leading)
+                    if !badge.isEmpty { Text(badge).font(.caption2).foregroundStyle(.secondary) }
+                }
                 if !sub.isEmpty { Text(sub).font(subTint ? .caption2 : .caption).foregroundStyle(subTint ? Color.accent : .secondary) }
             }
         }
+        .frame(maxWidth: fill ? .infinity : nil, alignment: .leading)
         .padding(.horizontal, 10).padding(.vertical, 7)
         .background(on ? Color.accentColor.opacity(0.12) : Color.secondary.opacity(0.06), in: RoundedRectangle(cornerRadius: 8))
         .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(on ? Color.accentColor : Color.line))
@@ -311,23 +324,6 @@ struct SessionAsk: View {
 @MainActor
 func cancelRun(_ run: RunModel) {
     if confirm(L.text("停止这个任务？"), L.text("所有会话都会结束，已有改动保留。停了就不能再继续。"), ok: L.text("停止")) { Task { await run.act(.cancel) } }
-}
-
-struct CodeBlock: View {
-    let text: String
-    var maxHeight: CGFloat = 240
-    var body: some View {
-        ScrollView {
-            Text(text)
-                .font(.system(size: 11.5, design: .monospaced))
-                .selectable()
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(10)
-        }
-        .frame(maxHeight: maxHeight)
-        .fixedSize(horizontal: false, vertical: true)
-        .background(Color.secondary.opacity(0.08), in: RoundedRectangle(cornerRadius: 8))
-    }
 }
 
 /// Wraps its children onto as many rows as needed.

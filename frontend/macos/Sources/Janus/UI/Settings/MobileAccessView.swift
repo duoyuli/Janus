@@ -54,7 +54,7 @@ struct MobileAccessView: View {
                 Divider()
                 Text(L.text("已配对的设备")).font(.headline)
                 if store.devices.isEmpty {
-                    Text(L.text("还没有配对的设备")).font(.callout).foregroundStyle(.secondary)
+                    EmptyNote(L.text("还没有配对的设备"))
                 } else {
                     VStack(spacing: 0) {
                         ForEach(Array(store.devices.enumerated()), id: \.offset) { i, d in

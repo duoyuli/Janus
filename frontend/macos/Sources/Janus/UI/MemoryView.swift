@@ -42,7 +42,7 @@ struct MemoryPanel: View {
                 }
             }
             if notes.isEmpty {
-                Text(L.text("还没有笔记。Agent 在任务里记下的会出现在这里。")).font(.callout).foregroundStyle(.secondary)
+                EmptyNote(L.text("还没有笔记。Agent 在任务里记下的会出现在这里。"))
             } else {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 0) {

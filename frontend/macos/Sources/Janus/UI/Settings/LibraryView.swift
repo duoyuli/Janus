@@ -103,15 +103,10 @@ struct LibraryView: View {
     @ViewBuilder private var updatesNotice: some View {
         let updates = store.sourceUpdates
         if !updates.isEmpty {
-            HStack(spacing: 10) {
-                Image(systemName: "arrow.triangle.2.circlepath").foregroundStyle(Tone.blue.color)
-                Text(L.text("\(updates.count) 个 GitHub 来源有更新")).font(.callout)
-                Spacer()
+            Note(text: L.text("\(updates.count) 个 GitHub 来源有更新"), tone: .blue) {
                 Button(L.text("查看")) { for s in updates { groupsOpen[Self.key(.source(s["id"].str))] = true } }.buttonStyle(.link)
                 Button(L.text("全部更新")) { Task { await store.updateSources() } }.buttonStyle(.primary)
             }
-            .padding(10)
-            .background(Tone.blue.color.opacity(0.08), in: RoundedRectangle(cornerRadius: 10))
         }
     }
 
@@ -163,7 +158,7 @@ struct LibraryView: View {
                 .disabled(folder.busy)
             }
             if shown.isEmpty {
-                empty(query.isEmpty ? L.text("还没有 Skill。拖个 GitHub 链接进来，或者从文件夹导入、新建、挑个推荐。") : L.text("没有匹配的 Skill"))
+                EmptyNote(query.isEmpty ? L.text("还没有 Skill。拖个 GitHub 链接进来，或者从文件夹导入、新建、挑个推荐。") : L.text("没有匹配的 Skill"))
             }
             ForEach(shown) { skillGroup($0) }
         }
@@ -322,7 +317,7 @@ struct LibraryView: View {
             Text(L.text("值只存在本机，不进数据库、任务记录和事件。")).font(.caption).foregroundStyle(.secondary)
             let shown = servers.filter(matches)
             if shown.isEmpty {
-                empty(query.isEmpty ? L.text("还没有 MCP 服务器") : L.text("没有匹配的 MCP 服务器"))
+                EmptyNote(query.isEmpty ? L.text("还没有 MCP 服务器") : L.text("没有匹配的 MCP 服务器"))
             } else {
                 Card(padding: 0, spacing: 0) {
                     ForEach(shown, id: \.self) { i in
@@ -401,10 +396,6 @@ struct LibraryView: View {
     private static let inset: CGFloat = 12
     private static let headerGap: CGFloat = 8
     private static let tile: CGFloat = 28
-
-    private func empty(_ text: String) -> some View {
-        Text(text).font(.callout).foregroundStyle(.secondary).padding(.vertical, 8)
-    }
 
     /// One resource: name, a line of description, what keeps it from working (amber), and
     /// at the end of the line the fold for the rest, so it never looks like the group's own fold.

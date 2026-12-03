@@ -13,12 +13,7 @@ struct RolesSection: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            HStack(alignment: .firstTextBaseline) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(L.text("数字员工")).font(.display(.title3))
-                    Text(L.text("给每位数字员工配 Agent、模型和指令；资源库全员可用。")).font(.callout).foregroundStyle(.secondary)
-                }
-                Spacer()
+            SectionTitle(title: L.text("数字员工"), subtitle: L.text("给每位数字员工配 Agent、模型和指令；资源库全员可用。")) {
                 if store.role(AppStore.recruiter) != nil {
                     Button(L.text("找招聘顾问…")) { Task { await store.chatWithRecruiter() } }
                         .help(L.text("和招聘顾问聊聊你要做的事，它为你设计一组数字员工，聊完在对话里确认创建"))
@@ -29,12 +24,8 @@ struct RolesSection: View {
                 Note(text: L.text("还没有通过检查的 Agent。可以先编辑数字员工，Agent 通过检查后才能运行。"), tone: .amber)
             }
             if store.roles.isEmpty {
-                Card(padding: 20) {
-                    Text(L.text("还没有数字员工")).font(.display(.title3))
-                    Text(L.text("先建一个负责人，再加几位协作者，团队就能开工。")).foregroundStyle(.secondary)
-                    HStack {
-                        Button(L.text("新建数字员工")) { store.newRole() }.buttonStyle(.primary)
-                    }
+                EmptyState(title: L.text("还没有数字员工"), detail: L.text("先建一个负责人，再加几位协作者，团队就能开工。")) {
+                    Button(L.text("新建数字员工")) { store.newRole() }.buttonStyle(.primary)
                 }
             } else {
                 ForEach(store.roleSections, id: \.group) { section in group(section.group, section.roles) }
@@ -182,13 +173,13 @@ struct RoleEditor: View {
                         .padding(10)
                         .background(Color.soft, in: RoundedRectangle(cornerRadius: 8))
                     }
-                    labeled(L.text("名称")) { TextField("Reviewer", text: bind("name")).textFieldStyle(.roundedBorder) }
-                    labeled(L.text("职责")) {
+                    FormField(L.text("名称")) { TextField("Reviewer", text: bind("name")).textFieldStyle(.roundedBorder) }
+                    FormField(L.text("职责")) {
                         TextField(L.text("独立检查变更，寻找风险与反例"), text: bind("desc")).textFieldStyle(.roundedBorder)
                         Text(L.text("写它擅长什么、交付什么，负责人据此派活。")).font(.caption).foregroundStyle(.secondary)
                     }
                     seedUpdate("desc", L.text("默认职责有新版本。你改过这一项，所以升级时没有替换。"))
-                    labeled(L.text("分组")) {
+                    FormField(L.text("分组")) {
                         HStack(spacing: 6) {
                             TextField(L.text("不分组"), text: bind("group")).textFieldStyle(.roundedBorder)
                             Menu {
@@ -221,14 +212,14 @@ struct RoleEditor: View {
 
                     section(L.text("由谁来做"))
                     HStack(alignment: .top, spacing: 12) {
-                        labeled("Agent") {
+                        FormField("Agent") {
                             Picker("Agent", selection: Binding(get: { r["connection"].str }, set: { r["connection"] = JSON($0); r["model"] = ""; r["effort"] = ""; r["session"] = [:] })) {
                                 Text(L.text("选择 Agent")).tag("")
                                 ForEach(store.connections, id: \.self) { x in Text(x["name"].str).tag(x["id"].str) }
                             }
                             .labelsHidden()
                         }
-                        labeled(L.text("模型")) {
+                        FormField(L.text("模型")) {
                             if c == nil { Picker(L.text("模型"), selection: .constant("")) { Text(L.text("先选择 Agent")).tag("") }.labelsHidden().disabled(true) }
                             else if !opt["model"]["options"].array.isEmpty {
                                 Picker(L.text("模型"), selection: bind("model")) {
@@ -239,7 +230,7 @@ struct RoleEditor: View {
                             } else if c?["status"].str == "testing" { Text(L.text("读取模型中…")).foregroundStyle(.secondary) }
                             else { Button(c?["status"].str == "error" ? L.text("检查没通过，再查一次") : L.text("检查 Agent 以读取模型")) { Task { await store.testConnection(c!["id"].str) } }.buttonStyle(.link) }
                         }
-                        labeled(L.text("推理强度")) {
+                        FormField(L.text("推理强度")) {
                             if !opt["effort"]["options"].array.isEmpty {
                                 Picker(L.text("推理强度"), selection: bind("effort")) {
                                     Text(verbatim: L.text("默认（\(opt["effort"]["current"].str)）")).tag("")
@@ -280,22 +271,17 @@ struct RoleEditor: View {
     /// text for it: show the new text and let them take it or keep theirs.
     @ViewBuilder private func seedUpdate(_ field: String, _ note: String) -> some View {
         if r["id"].truthy, let text = r["seedUpdates"][field].string {
-            VStack(alignment: .leading, spacing: 8) {
-                Text(note).font(.callout)
+            Note(text: note, tone: .blue) {
                 DisclosureGroup(L.text("查看新版")) {
                     Text(text).font(.callout).foregroundStyle(.secondary).textSelection(.enabled)
                         .frame(maxWidth: .infinity, alignment: .leading).padding(.top, 4)
                 }
                 // A sheet: the style set on the main window does not reach it.
                 .disclosureGroupStyle(.row)
-                HStack {
-                    Button(L.text("采用新版")) { chooseSeed(field, adopt: true) }.buttonStyle(.primary)
-                    Button(L.text("保留我的")) { chooseSeed(field, adopt: false) }
-                }
+            } actions: {
+                Button(L.text("采用新版")) { chooseSeed(field, adopt: true) }.buttonStyle(.primary)
+                Button(L.text("保留我的")) { chooseSeed(field, adopt: false) }
             }
-            .padding(10)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(Tone.blue.color.opacity(0.08), in: RoundedRectangle(cornerRadius: 8))
         }
     }
 
@@ -315,10 +301,6 @@ struct RoleEditor: View {
         }
     }
 
-    private func labeled<C: View>(_ label: String, @ViewBuilder content: () -> C) -> some View {
-        VStack(alignment: .leading, spacing: 5) { Text(label).font(.callout.weight(.semibold)); content() }.frame(maxWidth: .infinity, alignment: .leading)
-    }
-
     private func section(_ t: String, trailing: String = "", count: Int = 0, action: (String, () -> Void)? = nil) -> some View {
         HStack {
             Text(t).font(.headline)
@@ -336,7 +318,9 @@ struct RoleEditor: View {
         if let c {
             if c["status"].str == "testing" { Note(text: L.text("正在检查 \(c["name"].str)，读取它的权限模式…")) }
             else if !c["options"]["controls"].exists {
-                HStack { Note(text: L.text("还没有读取 \(c["name"].str) 的权限模式。"), tone: .amber); Button(L.text("检查 Agent")) { Task { await store.testConnection(c["id"].str) } } }
+                Note(text: L.text("还没有读取 \(c["name"].str) 的权限模式。"), tone: .amber) {
+                    Button(L.text("检查 Agent")) { Task { await store.testConnection(c["id"].str) } }
+                }
             } else {
                 let perms = judged["permissions"].array
                 if perms.isEmpty { Note(text: L.text("\(c["name"].str) 没有权限模式：工具直接执行，不经审批，能改工作目录里的文件。")) }
@@ -354,23 +338,8 @@ struct RoleEditor: View {
                                 let on = o["value"] == v
                                 let icon = o["icon"].string ?? "checkmark.shield", risky = o["widens"].truthy
                                 Button { setCtrl(x, o["value"]) } label: {
-                                    HStack(alignment: .top, spacing: 10) {
-                                        Image(systemName: icon).foregroundStyle(risky ? Tone.red.color : .secondary).frame(width: 18)
-                                        VStack(alignment: .leading, spacing: 2) {
-                                            HStack(spacing: 6) {
-                                                Text(o["name"].truthy ? o["name"].str : o["value"].str).fontWeight(.medium)
-                                                if o["value"] == x["default"] { Text(L.text("默认")).font(.caption2).foregroundStyle(.secondary) }
-                                            }
-                                            if o["desc"].truthy { Text(o["desc"].str).font(.caption).foregroundStyle(.secondary) }
-                                        }
-                                        Spacer()
-                                        if on { Image(systemName: "checkmark").foregroundStyle(Color.accentColor).accessibilityHidden(true) }
-                                    }
-                                    .padding(9)
-                                    .background(on ? Color.accentColor.opacity(0.1) : Color.secondary.opacity(0.04), in: RoundedRectangle(cornerRadius: 8))
-                                    .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(on ? Color.accentColor : Color.line.opacity(0.6)))
-                                    .contentShape(Rectangle())
-                                    .hoverable(8)
+                                    ChoiceLabel(title: o["name"].truthy ? o["name"].str : o["value"].str, sub: o["desc"].str, on: on,
+                                                symbol: icon, risky: risky, badge: o["value"] == x["default"] ? L.text("默认") : "", fill: true)
                                 }
                                 .buttonStyle(.plain)
                                 .accessibilityAddTraits(on ? .isSelected : [])

@@ -103,9 +103,7 @@ struct AuditView: View {
                                 .padding(.leading, 50)
                             }
                             if run.highlight == e.seq {
-                                Text(e.raw.pretty()).font(.system(size: 11, design: .monospaced)).selectable()
-                                    .padding(8).frame(maxWidth: .infinity, alignment: .leading)
-                                    .background(Color.secondary.opacity(0.08), in: RoundedRectangle(cornerRadius: 6))
+                                CodeBlock(text: e.raw.pretty(), maxHeight: nil)
                             }
                         }
                         .tag(e.seq)

@@ -136,14 +136,12 @@ struct LoopEditor: View {
         SheetLayout(title: isNew ? L.text("新建值班") : L.text("编辑值班"),
                     subtitle: [place, L.text("它自己不改文件，要改的事派成任务，结果到收件箱。")].compactMap { $0 }.joined(separator: "\n")) {
           VStack(alignment: .leading, spacing: 18) {
-            VStack(alignment: .leading, spacing: 8) {
-                Text(L.text("名字")).font(.headline)
+            FormField(L.text("名字")) {
                 TextField(L.text("不填就用提示的第一行"), text: $name)
                     .textFieldStyle(.roundedBorder)
             }
 
-            VStack(alignment: .leading, spacing: 8) {
-                Text(L.text("要它做什么")).font(.headline)
+            FormField(L.text("要它做什么")) {
                 TextArea(text: $prompt, placeholder: L.text("每次开工都把这段话交给它。写清楚看哪里、什么情况派成任务、什么情况问你。"),
                          minHeight: 150, label: L.text("要它做什么"))
                 HStack(spacing: 6) {
@@ -156,8 +154,7 @@ struct LoopEditor: View {
                 }
             }
 
-            VStack(alignment: .leading, spacing: 8) {
-                Text(L.text("什么时候开工")).font(.headline)
+            FormField(L.text("什么时候开工")) {
                 // Two choices as radio buttons; what the schedule says sits under its own choice.
                 radio(L.text("按时间表"), selected: scheduled) { scheduled = true }
                 if scheduled {
@@ -182,7 +179,7 @@ struct LoopEditor: View {
                         }
                         Group {
                             if let problem {
-                                Text(problem).foregroundStyle(.red)
+                                Text(problem).foregroundStyle(Tone.red.color)
                             } else if !upcoming.isEmpty {
                                 Text(verbatim: upcoming)
                             }
@@ -397,7 +394,7 @@ struct LoopView: View {
                         InboxSection(run: run, st: st)
                         Text(L.text("派出的任务")).font(.headline)
                         if run.loopDispatched.isEmpty {
-                            Text(L.text("还没有派出过任务")).font(.callout).foregroundStyle(.secondary)
+                            EmptyNote(L.text("还没有派出过任务"))
                         } else {
                             VStack(alignment: .leading, spacing: 2) {
                                 ForEach(run.loopDispatched, id: \.self) { r in

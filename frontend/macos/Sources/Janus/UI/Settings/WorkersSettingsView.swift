@@ -26,18 +26,11 @@ struct AgentsSection: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            HStack(alignment: .firstTextBaseline) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("Agent").font(.display(.title3))
-                    Text(L.text("每个 Agent 在独立的进程和配置目录里运行，不影响你本机的 Agent。")).font(.callout).foregroundStyle(.secondary)
-                }
-                Spacer()
+            SectionTitle(title: "Agent", subtitle: L.text("每个 Agent 在独立的进程和配置目录里运行，不影响你本机的 Agent。")) {
                 Button(L.text("添加 Agent")) { editing = newDraft(store.connections.isEmpty ? "codex" : "claude") }
             }
             if store.connections.isEmpty {
-                Card(padding: 20) {
-                    Text(L.text("还没有接入 Agent")).font(.display(.title3))
-                    Text(L.text("把本机在用的 Agent 搬过来，配置和凭据一起带上。")).foregroundStyle(.secondary)
+                EmptyState(title: L.text("还没有接入 Agent"), detail: L.text("把本机在用的 Agent 搬过来，配置和凭据一起带上。")) {
                     HStack {
                         ForEach(store.meta["kinds"].array, id: \.self) { k in
                             Button { editing = newDraft(k["id"].str) } label: {
@@ -153,12 +146,11 @@ struct ConnectionRow: View {
                 }
             }
         } else if let login, !c["loggedIn"].truthy {
-            HStack { Note(text: L.text("还没有登录 \(login)。"), tone: .amber); Button(L.text("登录")) { Task { await store.login(c["id"].str) } } }
+            Note(text: L.text("还没有登录 \(login)。"), tone: .amber) { Button(L.text("登录")) { Task { await store.login(c["id"].str) } } }
         } else if c["status"].str == "testing" {
             CheckList(c: c)
         } else if c["status"].str == "error" {
-            HStack {
-                Note(text: c["error"].str, tone: .red)
+            Note(text: c["error"].str, tone: .red) {
                 Button(L.text("重新检查")) { Task { await store.testConnection(c["id"].str) } }
                 Button(L.text("修改配置"), action: edit)
             }
@@ -326,14 +318,14 @@ struct ConnectionEditor: View {
                     .background(Color.soft, in: RoundedRectangle(cornerRadius: 8))
             }
             HStack(alignment: .top, spacing: 12) {
-                field(L.text("名称")) { TextField(L.catalogText(k["name"].str), text: str("name")).textFieldStyle(.roundedBorder) }
-                field("ID", hint: store.meta["agentsDir"].str + "/" + (editing ? draft["id"].str : draft["newId"].str)) {
+                FormField(L.text("名称")) { TextField(L.catalogText(k["name"].str), text: str("name")).textFieldStyle(.roundedBorder) }
+                FormField("ID", hint: store.meta["agentsDir"].str + "/" + (editing ? draft["id"].str : draft["newId"].str)) {
                     if editing { TextField("ID", text: .constant(draft["id"].str)).labelsHidden().textFieldStyle(.roundedBorder).disabled(true).font(.system(.body, design: .monospaced)) }
                     else { TextField("ID", text: Binding(get: { draft["newId"].str }, set: { draft["newId"] = JSON($0); idTouched = !$0.isEmpty }), prompt: Text(verbatim: "codex")).textFieldStyle(.roundedBorder).font(.system(.body, design: .monospaced)) }
                 }
             }
             if let auth {
-                field(L.text("认证"), hint: L.catalogText(auth["desc"].str)) {
+                FormField(L.text("认证"), hint: L.catalogText(auth["desc"].str)) {
                     Picker(L.text("认证"), selection: Binding(get: { auth["id"].str }, set: { next in
                         draft["envText"] = environment(for: draft["kind"].str, auth: next)
                         draft["auth"] = JSON(next)
@@ -368,9 +360,9 @@ struct ConnectionEditor: View {
             DisclosureGroup(L.text("高级设置"), isExpanded: Binding(get: { advanced || draft["prompt"].truthy || draft["bin"].truthy }, set: { advanced = $0 })) {
                 VStack(alignment: .leading, spacing: 12) {
                     if k["runtime"].truthy {
-                        field(L.text("运行时路径")) { TextField(k["runtime"]["detected"].truthy ? k["runtime"]["detected"].str : k["runtime"]["placeholder"].str, text: str("bin")).textFieldStyle(.roundedBorder).font(.system(.body, design: .monospaced)) }
+                        FormField(L.text("运行时路径")) { TextField(k["runtime"]["detected"].truthy ? k["runtime"]["detected"].str : k["runtime"]["placeholder"].str, text: str("bin")).textFieldStyle(.roundedBorder).font(.system(.body, design: .monospaced)) }
                     }
-                    field(L.text("自定义提示词"), hint: L.text("放在数字员工指令前面一起注入（Claude Code 和 Pi 走系统提示，Codex 走开发者指令）。")) {
+                    FormField(L.text("自定义提示词"), hint: L.text("放在数字员工指令前面一起注入（Claude Code 和 Pi 走系统提示，Codex 走开发者指令）。")) {
                         TextArea(text: str("prompt"), minHeight: 70, maxHeight: 160, label: L.text("自定义提示词"))
                     }
                     if !store.envAuth(draft["kind"].str, draft["auth"].str) { envField(template: "") }
@@ -382,35 +374,21 @@ struct ConnectionEditor: View {
         }
     }
 
-    private func field<C: View>(_ label: String, hint: String = "", @ViewBuilder content: () -> C) -> some View {
-        field(label, hint: hint, accessory: { EmptyView() }, content: content)
-    }
-
-    /// A labelled field with something beside the label on the right, such as a button.
-    private func field<A: View, C: View>(_ label: String, hint: String = "", @ViewBuilder accessory: () -> A, @ViewBuilder content: () -> C) -> some View {
-        VStack(alignment: .leading, spacing: 5) {
-            HStack { Text(label).font(.callout.weight(.semibold)); Spacer(); accessory() }
-            content()
-            if !hint.isEmpty { Text(hint).font(.caption).foregroundStyle(.secondary) }
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-    }
-
     @ViewBuilder private func inputField(_ f: JSON, _ prev: JSON?) -> some View {
         let key = f["key"].str
         let name = L.catalogText(f["label"].str)
         let label = name + (f["required"].truthy ? "" : L.text("（可选）"))
         if f["type"].str == "select" {
-            field(label) {
+            FormField(label) {
                 Picker(name, selection: str(key)) { ForEach(f["options"].array, id: \.self) { o in Text(o[1].str).tag(o[0].str) } }.labelsHidden()
             }
         } else if f["type"].str == "secret" {
             let saved = prev?["secretsSet"].strings.contains(key) == true
-            field(label, hint: L.catalogText(f["help"].str)) {
+            FormField(label, hint: L.catalogText(f["help"].str)) {
                 SecureField(saved ? L.text("已保存，留空表示不修改") : f["placeholder"].str, text: Binding(get: { secrets[key] ?? "" }, set: { secrets[key] = $0 })).textFieldStyle(.roundedBorder)
             }
         } else {
-            field(label, hint: L.catalogText(f["help"].str)) { TextField(f["placeholder"].str, text: str(key)).textFieldStyle(.roundedBorder) }
+            FormField(label, hint: L.catalogText(f["help"].str)) { TextField(f["placeholder"].str, text: str(key)).textFieldStyle(.roundedBorder) }
         }
     }
 
@@ -423,7 +401,7 @@ struct ConnectionEditor: View {
         let hint = valuesUnread
             ? L.text("只写变量名的行保留原值；删掉整行就移除。")
             : L.text("每行一个 KEY=value，可以直接贴 export 行；写 KEY= 表示清空。")
-        return field(L.text("环境变量"), hint: hint, accessory: {
+        return FormField(label: L.text("环境变量"), hint: hint, accessory: {
             if !template.isEmpty {
                 Button(L.text("填入模板")) { Task { await insertTemplate() } }
                     .buttonStyle(.link)
@@ -470,7 +448,9 @@ struct ConnectionEditor: View {
         if let p = preview {
             if p["error"].truthy { Note(text: p["error"].str, tone: .red) }
             else if p["files"].array.isEmpty && p["env"].array.isEmpty {
-                HStack { Note(text: L.text("在 \(p["source"].str) 没有找到 \(k["name"].str) 的配置。"), tone: .amber); if !showSource { Button(L.text("更改来源")) { showSource = true } } }
+                Note(text: L.text("在 \(p["source"].str) 没有找到 \(k["name"].str) 的配置。"), tone: .amber) {
+                    if !showSource { Button(L.text("更改来源")) { showSource = true } }
+                }
             } else {
                 VStack(alignment: .leading, spacing: 6) {
                     HStack { Text(verbatim: L.text("从 \(L.tilde(p["source"].str)) 复制")).fontWeight(.semibold); if !showSource { Button(L.text("更改")) { showSource = true }.buttonStyle(.link) } }

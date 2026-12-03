@@ -230,15 +230,11 @@ struct GroupHeader: View {
         let r = st.run
         if r.status == .failed { Note(text: r.error, tone: .red) }
         if let note = st.resumeNote {
-            HStack {
-                Text(verbatim: note).font(.callout).foregroundStyle(.secondary)
-                Spacer()
+            Note(text: note, tone: .blue) {
                 Button(L.text("从中断处继续")) { Task { await run.act(.resumeRun) } }.buttonStyle(.primary)
                     .disabled(!st.allowed.ok("resumeRun"))
                     .help(st.allowed.why("resumeRun"))
             }
-            .padding(10)
-            .background(Color.accent.opacity(0.08), in: RoundedRectangle(cornerRadius: 8))
         }
         if let reference = run.runJSON["config"]["tokenLimit"].double, reference > 0 {
             Text(verbatim: L.text("Token 用量参考值：\(reference.formatted(.number.locale(L.locale)))"))
@@ -396,10 +392,8 @@ struct GoalPanel: View {
             HStack {
                 Text(r.goalNow == nil ? L.text("目标") : L.text("现在的目标")).font(.display(.title3))
                 Spacer()
-                Button { close() } label: { Image(systemName: "xmark") }
-                    .buttonStyle(.borderless)
+                IconButton(symbol: "xmark", label: L.text("关闭（esc）"), color: .secondary) { close() }
                     .keyboardShortcut(.cancelAction)
-                    .help(L.text("关闭（esc）"))
             }
             if editable {
                 // The composer's field, not a TextEditor: the page redraws while the lead works,

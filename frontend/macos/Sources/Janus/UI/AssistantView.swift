@@ -203,9 +203,7 @@ struct AssistantRail: View {
         let t = view["today"]
         VStack(alignment: .leading, spacing: 18) {
             if view["sources"].array.isEmpty {
-                Card(tint: .accent) {
-                    Text(L.text("还没有信息源")).font(.headline)
-                    Text(L.text("加一个文件夹、Agent 会话或系统通知，助理才有东西可读。")).font(.callout).foregroundStyle(.secondary)
+                EmptyState(title: L.text("还没有信息源"), detail: L.text("加一个文件夹、Agent 会话或系统通知，助理才有东西可读。"), tint: .accent) {
                     Button(L.text("去加信息源")) { store.assistantSettingsTab = .sources; store.openSettings(.assistant) }.buttonStyle(.primary)
                 }
             }
@@ -232,7 +230,7 @@ struct AssistantRail: View {
         VStack(alignment: .leading, spacing: 6) {
             SectionTitle(title: L.text("待办"), count: todos.filter { !$0["done"].truthy }.count)
             if todos.isEmpty {
-                Text(L.text("没有待办。助理发现你答应了别人的事会记在这里。")).font(.callout).foregroundStyle(.secondary)
+                EmptyNote(L.text("没有待办。助理发现你答应了别人的事会记在这里。"))
             }
             ForEach(todos, id: \.["id"].str) { todo in
                 HStack(alignment: .firstTextBaseline, spacing: 6) {

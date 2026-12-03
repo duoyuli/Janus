@@ -21,8 +21,7 @@ struct HostEnvView: View {
             Text(L.text("Agent 和 MCP 服务器用的是你用户目录的镜像：登录、钥匙串、工具链直接能用。只有下面这些路径被挡住，改动立即生效。"))
                 .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             if let failure, store.hostEnv == nil {
-                HStack {
-                    Note(text: L.text("读取本机环境失败：\(failure)"), tone: .red)
+                Note(text: L.text("读取本机环境失败：\(failure)"), tone: .red) {
                     Button(L.text("重试")) { Task { await load() } }
                 }
             } else if store.hostEnv == nil {
@@ -71,10 +70,8 @@ struct HostEnvView: View {
             if !here { Text(L.text("本机没有")).font(.caption).foregroundStyle(.secondary) }
             Spacer()
             if removable, let remove {
-                Button(action: remove) { Image(systemName: "xmark.circle.fill").foregroundStyle(.tertiary) }
-                    .buttonStyle(.plain)
-                    .help(L.text("不再挡住这个路径"))
-                    .accessibilityLabel(L.text("移除 \(path)"))
+                IconButton(symbol: "xmark.circle.fill", label: L.text("移除 \(path)"), color: Color(nsColor: .tertiaryLabelColor),
+                           help: L.text("不再挡住这个路径"), action: remove)
             }
         }
         .padding(.horizontal, 10).padding(.vertical, 6)

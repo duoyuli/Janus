@@ -43,8 +43,7 @@ struct HomeView: View {
                 composer(problems, runs: runs)
                 // One line per cause, with the place that fixes it.
                 ForEach(problems, id: \.text) { p in
-                    HStack {
-                        Note(text: p.text, tone: .amber)
+                    Note(text: p.text, tone: .amber) {
                         Button(p.action) { store.openSettings(p.tab) }
                     }
                 }
@@ -433,18 +432,17 @@ struct WorkspaceEditor: View {
         let isNew = original["id"].str.isEmpty
         SheetLayout(title: isNew ? L.text("新建工作区") : L.text("工作区设置 · \(original["name"].str)")) {
             VStack(alignment: .leading, spacing: 14) {
-                Text(L.text("项目目录")).font(.headline)
-                HStack {
-                    TextField("/path/to/your/repo", text: $path).textFieldStyle(.roundedBorder).font(.system(.body, design: .monospaced))
-                    Button(L.text("选择文件夹…")) { pickFolder() }
+                FormField(L.text("项目目录")) {
+                    HStack {
+                        TextField("/path/to/your/repo", text: $path).textFieldStyle(.roundedBorder).font(.system(.body, design: .monospaced))
+                        Button(L.text("选择文件夹…")) { pickFolder() }
+                    }
+                    Text(inspectLine).font(.callout).foregroundStyle(inspect?["exists"].bool == false ? Tone.red.color : .secondary)
                 }
-                Text(inspectLine).font(.callout).foregroundStyle(inspect?["exists"].bool == false ? Tone.red.color : .secondary)
-                Text(L.text("名称")).font(.headline).padding(.top, 6)
-                TextField(L.text("可选，默认用目录名"), text: $name).textFieldStyle(.roundedBorder)
-
-                HStack {
-                    Text(L.text("启用的数字员工")).font(.headline)
-                    Spacer()
+                FormField(L.text("名称")) {
+                    TextField(L.text("可选，默认用目录名"), text: $name).textFieldStyle(.roundedBorder)
+                }
+                FormField(label: L.text("启用的数字员工"), accessory: {
                     if store.roleGroups.count > 1 {
                         Menu(L.text("按分组选…")) {
                             ForEach(store.roleGroups, id: \.self) { g in Button(AppStore.groupTitle(g)) { useGroup(g) } }
@@ -452,51 +450,8 @@ struct WorkspaceEditor: View {
                         .fixedSize()
                         .help(L.text("只启用这个分组里绑定了 Agent 的数字员工，其中能担任负责人的当负责人"))
                     }
-                }
-                .padding(.top, 6)
-                if store.roles.isEmpty { Note(text: L.text("还没有数字员工，先去「设置 › 数字员工」建一个。")) }
-                // By group, each headed by its name when there is more than one.
-                let ordered = store.roleSections.flatMap(\.roles)
-                VStack(alignment: .leading, spacing: 0) {
-                    ForEach(Array(ordered.enumerated()), id: \.element) { i, r in
-                        if store.roleGroups.count > 1, i == 0 || ordered[i - 1].group != r.group {
-                            Text(AppStore.groupTitle(r.group)).font(.caption.weight(.semibold)).foregroundStyle(.secondary).padding(.top, 10).padding(.bottom, 2)
-                        }
-                        let id = r.id
-                        let c = store.connection(r.connection)
-                        HStack(spacing: 10) {
-                            Toggle(L.text("启用 \(r.name)"), isOn: Binding(get: { on.contains(id) }, set: { v in if v { on.insert(id) } else { on.remove(id); if lead == id { lead = "" } } }))
-                                .labelsHidden().disabled(c == nil)
-                            Avatar(initials: r.displayInitials, color: r.color, size: 24, role: r.id)
-                            VStack(alignment: .leading, spacing: 1) {
-                                Text(r.name).font(.body.weight(.medium))
-                                Text(c.map { "\($0["name"].str) · \(r.model.isEmpty ? L.text("默认模型") : r.model)" } ?? L.text("未绑定 Agent")).font(.caption).foregroundStyle(.secondary)
-                            }
-                            Spacer()
-                            Text(r.json["permLabel"].str.isEmpty ? "—" : r.json["permLabel"].str).font(.caption).foregroundStyle(.secondary)
-                            if on.contains(id) && lead != id {
-                                let count = min(store.maxSlots, max(1, slots[id] ?? 1))
-                                Stepper(value: Binding(get: { count }, set: { slots[id] = min(store.maxSlots, max(1, $0)) }), in: 1...store.maxSlots) {
-                                    Text(verbatim: L.text("\(count) 个分身")).font(.caption).foregroundStyle(.secondary).monospacedDigit()
-                                }
-                                .controlSize(.small)
-                                .help(L.text("分身数：大于 1 时可以同时接多个子任务"))
-                            }
-                            if r.json["canLead"].bool == true {
-                                Button { lead = id } label: {
-                                    Label(L.text("负责人"), systemImage: lead == id ? "largecircle.fill.circle" : "circle")
-                                }
-                                .buttonStyle(.borderless)
-                                .disabled(!on.contains(id))
-                                .help(!on.contains(id) ? L.text("先启用这个数字员工") : L.text("设为负责人"))
-                                .accessibilityLabel(L.text("\(r.name) 担任负责人"))
-                                .accessibilityAddTraits(lead == id ? .isSelected : [])
-                            }
-                        }
-                        .padding(.vertical, 7)
-                        .opacity(on.contains(id) ? 1 : 0.6)
-                        Divider()
-                    }
+                }) {
+                    roles
                 }
             }
         } footer: {
@@ -511,6 +466,54 @@ struct WorkspaceEditor: View {
             try? await Task.sleep(nanoseconds: 250_000_000)
             // Not `empty ? nil : …`: JSON takes nil literals, so that `nil` would be `JSON.null`.
             if path.trimmingCharacters(in: .whitespaces).isEmpty { inspect = nil } else { inspect = try? await store.api.get("/api/inspect?path=\(API.q(path))") }
+        }
+    }
+
+    /// The digital employees to take into the workspace, by group, each group headed by its name
+    /// when there is more than one.
+    @ViewBuilder private var roles: some View {
+        if store.roles.isEmpty { Note(text: L.text("还没有数字员工，先去「设置 › 数字员工」建一个。")) }
+        let ordered = store.roleSections.flatMap(\.roles)
+        VStack(alignment: .leading, spacing: 0) {
+            ForEach(Array(ordered.enumerated()), id: \.element) { i, r in
+                if store.roleGroups.count > 1, i == 0 || ordered[i - 1].group != r.group {
+                    Text(AppStore.groupTitle(r.group)).font(.caption.weight(.semibold)).foregroundStyle(.secondary).padding(.top, 10).padding(.bottom, 2)
+                }
+                let id = r.id
+                let c = store.connection(r.connection)
+                HStack(spacing: 10) {
+                    Toggle(L.text("启用 \(r.name)"), isOn: Binding(get: { on.contains(id) }, set: { v in if v { on.insert(id) } else { on.remove(id); if lead == id { lead = "" } } }))
+                        .labelsHidden().disabled(c == nil)
+                    Avatar(initials: r.displayInitials, color: r.color, size: 24, role: r.id)
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(r.name).font(.body.weight(.medium))
+                        Text(c.map { "\($0["name"].str) · \(r.model.isEmpty ? L.text("默认模型") : r.model)" } ?? L.text("未绑定 Agent")).font(.caption).foregroundStyle(.secondary)
+                    }
+                    Spacer()
+                    Text(r.json["permLabel"].str.isEmpty ? "—" : r.json["permLabel"].str).font(.caption).foregroundStyle(.secondary)
+                    if on.contains(id) && lead != id {
+                        let count = min(store.maxSlots, max(1, slots[id] ?? 1))
+                        Stepper(value: Binding(get: { count }, set: { slots[id] = min(store.maxSlots, max(1, $0)) }), in: 1...store.maxSlots) {
+                            Text(verbatim: L.text("\(count) 个分身")).font(.caption).foregroundStyle(.secondary).monospacedDigit()
+                        }
+                        .controlSize(.small)
+                        .help(L.text("分身数：大于 1 时可以同时接多个子任务"))
+                    }
+                    if r.json["canLead"].bool == true {
+                        Button { lead = id } label: {
+                            Label(L.text("负责人"), systemImage: lead == id ? "largecircle.fill.circle" : "circle")
+                        }
+                        .buttonStyle(.borderless)
+                        .disabled(!on.contains(id))
+                        .help(!on.contains(id) ? L.text("先启用这个数字员工") : L.text("设为负责人"))
+                        .accessibilityLabel(L.text("\(r.name) 担任负责人"))
+                        .accessibilityAddTraits(lead == id ? .isSelected : [])
+                    }
+                }
+                .padding(.vertical, 7)
+                .opacity(on.contains(id) ? 1 : 0.6)
+                Divider()
+            }
         }
     }
 

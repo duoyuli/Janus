@@ -318,9 +318,7 @@ struct NoWorkspaceView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
                 OnboardingBar(store: store)
-                Card {
-                    Text(L.text("还没有工作区")).font(.display(.title3))
-                    Text(L.text("工作区 = 一个目录 + 一支数字员工团队")).foregroundStyle(.secondary)
+                EmptyState(title: L.text("还没有工作区"), detail: L.text("工作区 = 一个目录 + 一支数字员工团队")) {
                     Button(L.text("新建工作区")) { store.editingWorkspace = AppStore.blankWorkspace }
                         .buttonStyle(.primary)
                 }

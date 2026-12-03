@@ -176,8 +176,7 @@ private struct MDBlock: View {
             .overlay(alignment: .topTrailing) {
                 HStack(spacing: 6) {
                     if !lang.isEmpty { Text(lang).font(.caption2).foregroundStyle(.tertiary) }
-                    Button { copyText(text) } label: { Image(systemName: "doc.on.doc") }
-                        .buttonStyle(.borderless).font(.caption).help(L.text("复制代码"))
+                    IconButton(symbol: "doc.on.doc", label: L.text("复制代码"), size: 11, color: .secondary) { copyText(text) }
                 }
                 .padding(6)
             }

@@ -32,7 +32,7 @@ struct AssistantSources: View {
         Text(L.text("都只读，每 15 分钟看一遍，写简报和整理前也看一遍。会话只取你自己说的话；系统通知要给 Janus 完整磁盘访问，只读你勾选的应用。"))
             .font(.caption).foregroundStyle(.secondary)
         if sources.isEmpty {
-            Card { Text(L.text("还没有信息源。从「添加」加一个。")).foregroundStyle(.secondary) }
+            EmptyNote(L.text("还没有信息源。从「添加」加一个。"))
         }
         // A card is its source, whatever its line says: collecting rewrites the line, and must not
         // build the card anew under the person's hand.

@@ -19,8 +19,7 @@ struct ChatsView: View {
             VStack(alignment: .leading, spacing: 20) {
                 PageHeader(title: L.text("新对话"), subtitle: L.text("选一名数字员工一对一聊。它带着自己的指令和资源库，在专属目录里干活，不带团队和看板。"))
                 if roles.isEmpty {
-                    HStack {
-                        Note(text: L.text("还没有数字员工。"), tone: .amber)
+                    Note(text: L.text("还没有数字员工。"), tone: .amber) {
                         Button(L.text("打开数字员工设置")) { store.openSettings(.agents) }
                     }
                 } else {

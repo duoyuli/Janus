@@ -32,3 +32,8 @@ private func lines(containing text: String, except: Set<String> = []) throws -> 
     let found = try lines(containing: "in: RoundedRectangle(cornerRadius: 4)", except: ["Components.swift"])
     #expect(found.isEmpty, "use .chip(): \(found)")
 }
+
+/// A hairline is `Color.line` at full strength: the copies of a card had drifted to 0.6 and 0.7.
+@Test func hairlinesAreOneStrength() throws {
+    #expect(try lines(containing: "Color.line.opacity(").isEmpty, "use Color.line")
+}

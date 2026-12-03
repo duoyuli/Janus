@@ -207,33 +207,74 @@ struct Card<Content: View>: View {
     }
 }
 
+/// Labelled values, one under another: the labels in a column of their own, the values to select.
 struct KV: View {
     let rows: [(String, String)]
     var mono = false
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            ForEach(rows.indices, id: \.self) { i in
-                HStack(alignment: .firstTextBaseline, spacing: 12) {
-                    Text(rows[i].0).foregroundStyle(.secondary).font(.callout).frame(width: 72, alignment: .leading)
-                    Text(rows[i].1).font(mono ? .system(.callout, design: .monospaced) : .callout).textSelection(.enabled)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                }
-            }
+            ForEach(rows.indices, id: \.self) { i in KVRow(label: rows[i].0, value: rows[i].1, mono: mono) }
         }
     }
 }
 
-struct Note: View {
+/// One row of `KV`, for a list that puts something on each row (its own help). Read by VoiceOver as
+/// 「label：value」.
+struct KVRow: View {
+    let label: String
+    let value: String
+    var mono = false
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 12) {
+            Text(label).foregroundStyle(.secondary).font(.callout).frame(width: 72, alignment: .leading)
+            Text(value).font(mono ? .system(.callout, design: .monospaced) : .callout).selectable()
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel(L.text("\(label)：\(value)"))
+    }
+}
+
+/// A word to the person on a quiet ground of its tone: what happened, what to know. When it can be
+/// acted on, the actions sit at the trailing end of its line (a banner: 「全部更新」, 「从中断处继续」),
+/// and what there is to read before acting goes under it (`detail`).
+struct Note<Detail: View, Actions: View>: View {
     let text: String
     var tone: Tone = .gray
+    @ViewBuilder var detail: Detail
+    @ViewBuilder var actions: Actions
+
     var body: some View {
-        Text(text)
-            .font(.callout)
-            .foregroundStyle(tone == .gray ? Color.secondary : tone.color)
-            .padding(10)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background((tone == .gray ? Color.secondary : tone.color).opacity(0.08), in: RoundedRectangle(cornerRadius: 8))
+        let color = tone == .gray ? Color.secondary : tone.color
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(alignment: .center, spacing: 10) {
+                Text(text)
+                    .font(.callout)
+                    .foregroundStyle(color)
+                    .fixedSize(horizontal: false, vertical: true)
+                if Actions.self != EmptyView.self {
+                    Spacer(minLength: 8)
+                    actions
+                }
+            }
+            detail
+        }
+        .padding(10)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(color.opacity(0.08), in: RoundedRectangle(cornerRadius: 8))
+    }
+}
+
+extension Note where Detail == EmptyView, Actions == EmptyView {
+    init(text: String, tone: Tone = .gray) {
+        self.init(text: text, tone: tone, detail: { EmptyView() }, actions: { EmptyView() })
+    }
+}
+
+extension Note where Detail == EmptyView {
+    init(text: String, tone: Tone = .gray, @ViewBuilder actions: () -> Actions) {
+        self.init(text: text, tone: tone, detail: { EmptyView() }, actions: actions)
     }
 }
 
@@ -255,6 +296,34 @@ struct SeqButton: View {
             .help(L.text("在审计日志中查看这条事件"))
             .accessibilityLabel(L.text("事件 \(seq)，在审计日志中查看"))
         }
+    }
+}
+
+/// Text to read as the machine wrote it (a command, its output, a log, an event's JSON): monospaced,
+/// selectable, on a quiet ground, scrolling inside past `maxHeight` (`nil`: as tall as it is).
+/// Markdown's code blocks and a running command's last lines are drawn by their own views.
+struct CodeBlock: View {
+    let text: String
+    var maxHeight: CGFloat? = 240
+    var body: some View {
+        Group {
+            if let maxHeight {
+                ScrollView { content }
+                    .frame(maxHeight: maxHeight)
+                    .fixedSize(horizontal: false, vertical: true)
+            } else {
+                content
+            }
+        }
+        .background(Color.secondary.opacity(0.08), in: RoundedRectangle(cornerRadius: 8))
+    }
+
+    private var content: some View {
+        Text(verbatim: text)
+            .font(.system(size: 11.5, design: .monospaced))
+            .selectable()
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(10)
     }
 }
 

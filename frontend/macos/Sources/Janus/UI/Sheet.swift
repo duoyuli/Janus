@@ -76,6 +76,36 @@ enum Sheet {
     static let inset: CGFloat = 20
 }
 
+/// One field of a sheet's form: its label over it, something that belongs to the label (a link,
+/// a menu) at the trailing end of that line, and a hint under it. The MCP editor's two-column form
+/// is the one form laid out otherwise.
+// @project-doc docs/architecture/20261031-frontend.md#overlays
+struct FormField<Accessory: View, Content: View>: View {
+    let label: String
+    var hint = ""
+    @ViewBuilder var accessory: Accessory
+    @ViewBuilder var content: Content
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 5) {
+            HStack {
+                Text(label).font(.callout.weight(.semibold))
+                Spacer(minLength: 8)
+                accessory
+            }
+            content
+            if !hint.isEmpty { Text(hint).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true) }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+extension FormField where Accessory == EmptyView {
+    init(_ label: String, hint: String = "", @ViewBuilder content: () -> Content) {
+        self.init(label: label, hint: hint, accessory: { EmptyView() }, content: content)
+    }
+}
+
 /// The trailing end of a sheet's footer: Cancel (Esc), which asks before edits that were not saved
 /// go, and the main action (↩), which says it is at work while it saves.
 struct SheetActions: View {

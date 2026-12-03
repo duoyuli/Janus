@@ -145,8 +145,7 @@ struct McpEditor: View {
                         .textFieldStyle(.roundedBorder).font(.system(.body, design: .monospaced)).frame(width: 200)
                     TextField(L.text("值"), text: varValue(i))
                         .textFieldStyle(.roundedBorder).font(.system(.body, design: .monospaced))
-                    Button { d.vars.remove(at: i) } label: { Image(systemName: "xmark").font(.caption) }
-                        .buttonStyle(.borderless).help(L.text("移除这个变量和它的值"))
+                    IconButton(symbol: "xmark", label: L.text("移除这个变量和它的值"), size: 11, color: .secondary) { d.vars.remove(at: i) }
                 }
             }
             Button(L.text("+ 添加")) { d.vars.append(McpDraft.Var(name: "")) }.buttonStyle(.link)

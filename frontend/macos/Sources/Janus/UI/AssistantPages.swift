@@ -103,7 +103,7 @@ struct AssistantBriefs: View {
             HStack(spacing: 8) { ProgressView().controlSize(.small); Text(w).font(.callout).foregroundStyle(.secondary) }
         }
         if briefs.isEmpty {
-            Card { Text(view["noBrief"].str).foregroundStyle(.secondary) }
+            EmptyNote(view["noBrief"].str)
         } else {
             HStack(alignment: .top, spacing: 16) {
                 VStack(alignment: .leading, spacing: 2) {
@@ -201,7 +201,7 @@ struct AssistantMemory: View {
             }
         }
         if topics.isEmpty && !adding {
-            Card { Text(L.text("还没有。助理读了信息源后，会把你的身份、工作、偏好这类长期的事记在这里；你在对话里说的也会记进来。")).foregroundStyle(.secondary) }
+            EmptyNote(L.text("还没有。助理读了信息源后，会把你的身份、工作、偏好这类长期的事记在这里；你在对话里说的也会记进来。"))
         }
         ForEach(topics, id: \.["topic"].str) { t in
             SectionTitle(title: t["topic"].str)
@@ -250,7 +250,7 @@ struct AssistantLog: View {
         let days = view["log"].array
         PageHeader(title: L.text("它做过的事"), subtitle: L.text("助理每一次写记忆、记待办、提方案、整理文件夹、写简报都记在这里；能撤销的在这里撤销"))
         if days.isEmpty {
-            Card { Text(L.text("还没有记录。助理做的每件事都记在这里。")).foregroundStyle(.secondary) }
+            EmptyNote(L.text("还没有记录。助理做的每件事都记在这里。"))
         }
         ForEach(days, id: \.["day"].str) { d in
             Text(d["day"].str).font(.caption).foregroundStyle(.secondary).padding(.top, 6)

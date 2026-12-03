@@ -382,12 +382,7 @@ struct StartupView: View {
                 }
             } else if case .failed(let err) = model.backend.phase {
                 Text(L.text("Janus 服务没有启动")).font(.display(.title2))
-                ScrollView {
-                    Text(err).font(.system(.callout, design: .monospaced)).textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading)
-                }
-                .frame(maxWidth: 640, maxHeight: 260)
-                .padding(10)
-                .background(Color.soft, in: RoundedRectangle(cornerRadius: 8))
+                CodeBlock(text: err, maxHeight: 260).frame(maxWidth: 640)
                 HStack {
                     Button(L.text("打开日志目录")) { model.openLogs() }
                     Button(L.text("重试")) { Task { await model.retry() } }.buttonStyle(.primary)
