@@ -4,6 +4,9 @@
 use super::*;
 use std::sync::Mutex as StdMutex;
 
+/// How long a check waits for the agent to finish the ACP handshake, and then to open a session.
+const CHECK_WAIT: Duration = Duration::from_secs(60);
+
 impl App {
     /// Start a configuration check in the background, so it finishes even if the app that asked
     /// goes away. Asking again while it runs returns the running check.
@@ -185,25 +188,23 @@ impl App {
             }
 
             self.check_step(id, &mut check, "启动 Agent", None, "通过 ACP 握手…".into());
-            let (conn, mut rx) = match tokio::time::timeout(Duration::from_secs(60), AcpConn::spawn(&spec, &probe, || crate::util::open_log(&log))).await {
+            let (conn, mut rx) = match tokio::time::timeout(CHECK_WAIT, AcpConn::spawn(&spec, &probe, || crate::util::open_log(&log))).await {
                 Ok(Ok(x)) => x,
                 Ok(Err(err)) => {
                     self.check_step(id, &mut check, "启动 Agent", Some(false), format!("{err:#}"));
                     return Err(err);
                 }
                 Err(_) => {
-                    self.check_step(id, &mut check, "启动 Agent", Some(false), "60 秒内没有完成 ACP 握手".into());
-                    bail!("60 秒内没有完成 ACP 握手");
+                    let why = format!("{} 秒内没有完成 ACP 握手", CHECK_WAIT.as_secs());
+                    self.check_step(id, &mut check, "启动 Agent", Some(false), why.clone());
+                    bail!("{why}");
                 }
             };
             self.check_step(id, &mut check, "启动 Agent", Some(true), format!("{} {}", conn.agent_info["name"].as_str().unwrap_or("agent"), conn.agent_info["version"].as_str().unwrap_or("")));
 
             let result: Result<Found> = async {
                 self.check_step(id, &mut check, "打开会话", None, "读取模型列表…".into());
-                let session = match tokio::time::timeout(Duration::from_secs(60), conn.request("session/new", json!({ "cwd": probe, "mcpServers": [] }))).await {
-                    Ok(r) => r,
-                    Err(_) => Err(anyhow!("60 秒内没有打开会话")),
-                };
+                let session = conn.send_request("session/new", json!({ "cwd": probe, "mcpServers": [] }), Some(CHECK_WAIT)).await;
                 let session = match session {
                     Ok(s) => s,
                     Err(err) => {

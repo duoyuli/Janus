@@ -226,22 +226,13 @@ impl AcpConn {
     }
 
     pub async fn request(&self, method: &str, params: Value) -> Result<Value> {
-        self.request_timeout(method, params, Some(ACP_REQUEST_TIMEOUT)).await
+        self.send_request(method, params, Some(ACP_REQUEST_TIMEOUT)).await
     }
 
-    /// `None` waits until the agent answers or exits: the caller enforces its own deadline,
-    /// e.g. a prompt turn whose clock stops while a person decides on a permission request.
-    pub async fn request_timeout(
-        &self,
-        method: &str,
-        params: Value,
-        timeout: Option<std::time::Duration>,
-    ) -> Result<Value> {
-        self.send_request(method, params, timeout).await
-    }
-
-    /// `request_timeout`, but the request goes out now, not when the answer is first awaited:
-    /// whatever is sent after this call reaches the agent after it.
+    /// A request with a deadline of its own. `None` waits until the agent answers or exits: the
+    /// caller enforces its own deadline, e.g. a prompt turn whose clock stops while a person
+    /// decides on a permission request. The request goes out now, not when the answer is first
+    /// awaited: whatever is sent after this call reaches the agent after it.
     pub fn send_request(
         &self,
         method: &str,

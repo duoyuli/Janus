@@ -127,7 +127,7 @@ impl App {
                     if let Some(from) = asked_at.take()
                         && let Some(summary) = crate::goal_settle::confirmed(&out[from..])
                     {
-                        let _ = conn.request_timeout("_session/goal", json!({ "sessionId": sid, "action": "clear" }), Some(STEER_TIMEOUT)).await;
+                        let _ = conn.send_request("_session/goal", json!({ "sessionId": sid, "action": "clear" }), Some(STEER_TIMEOUT)).await;
                         run.st.lock().unwrap().lead.goal_active = false;
                         self.emit(run, ev(EventKind::GoalStatus, "janus", "负责人确认目标已完成，Janus 结束了目标").data(json!({ "status": null, "by": "janus" })));
                         return Ok(if summary.is_empty() { out[..from].to_string() } else { summary });
@@ -197,7 +197,7 @@ impl App {
     /// `_session/steering` extension. `promptRequired` keeps an idle session's input here, so the
     /// normal prompt flow still owns the next turn.
     pub(super) async fn steer_into_turn(&self, run: &Run, conn: &AcpConn, sid: &str, text: &str) -> bool {
-        conn.request_timeout(
+        conn.send_request(
             "_session/steering",
             json!({
                 "sessionId": sid,
