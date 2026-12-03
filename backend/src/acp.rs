@@ -304,19 +304,16 @@ impl AcpConn {
             task.abort();
         }
         let mut child = self.child.lock().await;
-        // The adapter runs in its own process group with the agent it started: both signals go to
-        // the whole group, so the agent does not outlive its adapter (AT-02).
-        let group = child.id();
-        if let Some(pid) = group {
-            signal_group(pid, Signal::Term);
+        // The adapter runs in its own process group with the agent it started: the whole group is
+        // ended, so the agent does not outlive its adapter (AT-02), even when the adapter goes first.
+        if let Some(pid) = child.id() {
+            stop_group(pid);
         }
-        if tokio::time::timeout(std::time::Duration::from_secs(5), child.wait()).await.is_err() {
-            if let Some(pid) = group {
-                signal_group(pid, Signal::Kill);
-            }
+        let last = std::time::Duration::from_secs(3);
+        if tokio::time::timeout(STOP_GRACE + last, child.wait()).await.is_err() {
             let _ = child.start_kill();
             // A process stuck in the kernel may not go even now; closing the session goes on.
-            let _ = tokio::time::timeout(std::time::Duration::from_secs(3), child.wait()).await;
+            let _ = tokio::time::timeout(last, child.wait()).await;
         }
         drop(child);
         self.seat.lock().unwrap().take();
@@ -346,9 +343,26 @@ fn request_error(method: &str, err: AcpError) -> anyhow::Error {
     anyhow!("{method}: {detail}")
 }
 
+/// How long a process group has to finish after TERM before it gets KILL.
+const STOP_GRACE: std::time::Duration = std::time::Duration::from_secs(5);
+
+/// End the process group `pid` leads: TERM now, KILL after `STOP_GRACE` for whatever ignored it,
+/// even when the leader already exited, since what it spawned may not have.
+pub(crate) fn stop_group(pid: u32) {
+    stop_group_after(pid, STOP_GRACE);
+}
+
+fn stop_group_after(pid: u32, grace: std::time::Duration) {
+    signal_group(pid, Signal::Term);
+    std::thread::spawn(move || {
+        std::thread::sleep(grace);
+        signal_group(pid, Signal::Kill);
+    });
+}
+
 /// How `signal_group` ends a group: asking first, then for good.
 #[derive(Clone, Copy)]
-pub(crate) enum Signal {
+enum Signal {
     Term,
     Kill,
 }
@@ -358,7 +372,7 @@ pub(crate) enum Signal {
 /// not the `kill` command: procps-ng's `kill` (Debian, 4.0) reads `kill -TERM -<group>` as a
 /// signal to every process it may signal, which ended the whole test run on Linux; BSD `kill`
 /// reads it right. A group that is gone already is no error.
-pub(crate) fn signal_group(pid: u32, sig: Signal) {
+fn signal_group(pid: u32, sig: Signal) {
     #[cfg(unix)]
     {
         use rustix::process::{Pid, Signal as Sig, kill_process_group};
@@ -372,4 +386,33 @@ pub(crate) fn signal_group(pid: u32, sig: Signal) {
     }
     #[cfg(not(unix))]
     let _ = (pid, sig);
+}
+
+#[cfg(all(test, unix))]
+mod tests {
+    use std::io::BufRead;
+    use std::os::unix::process::CommandExt;
+    use std::time::Duration;
+
+    /// The leader goes at TERM; what it started ignores TERM and is still ended (AT-02).
+    #[test]
+    fn a_group_is_ended_even_when_its_leader_goes_first() {
+        let mut leader = std::process::Command::new("/bin/sh")
+            .args(["-c", "(trap '' TERM; exec sleep 30) & echo $!; wait"])
+            .stdout(std::process::Stdio::piped())
+            .process_group(0)
+            .spawn()
+            .unwrap();
+        let mut line = String::new();
+        std::io::BufReader::new(leader.stdout.take().unwrap()).read_line(&mut line).unwrap();
+        let child = rustix::process::Pid::from_raw(line.trim().parse().unwrap()).unwrap();
+        super::stop_group_after(leader.id(), Duration::from_millis(300));
+        leader.wait().unwrap();
+        assert!(rustix::process::test_kill_process(child).is_ok(), "TERM alone should not end it");
+        let gone = (0..50).any(|_| {
+            std::thread::sleep(Duration::from_millis(100));
+            rustix::process::test_kill_process(child).is_err()
+        });
+        assert!(gone, "the group's KILL should end what ignored TERM");
+    }
 }
