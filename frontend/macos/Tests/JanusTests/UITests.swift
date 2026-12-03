@@ -23,6 +23,8 @@ private func lines(containing text: String, except: Set<String> = []) throws -> 
 /// A card is `Card`: one radius, one hairline. The floating panels over the run page (with their
 /// shadow) and the router guide's picture of its nodes are not cards.
 @Test func cardsAreDrawnByCard() throws {
+    // The scan reads the sources: it finds the one card there is.
+    #expect(try lines(containing: "struct Card<").count == 1)
     let found = try lines(containing: ".background(Color.card, in: RoundedRectangle", except: ["Components.swift", "Group.swift", "RouterGuide.swift"])
     #expect(found.isEmpty, "use Card: \(found)")
 }
@@ -36,4 +38,24 @@ private func lines(containing text: String, except: Set<String> = []) throws -> 
 /// A hairline is `Color.line` at full strength: the copies of a card had drifted to 0.6 and 0.7.
 @Test func hairlinesAreOneStrength() throws {
     #expect(try lines(containing: "Color.line.opacity(").isEmpty, "use Color.line")
+}
+
+/// One motion, `Motion.quick`, which stands still under Reduce Motion; a page writing its own
+/// duration ignored the setting (the library's folds did).
+@Test func motionIsMotionQuick() throws {
+    #expect(try lines(containing: "(duration:", except: ["Structure.swift"]).isEmpty, "use Motion.quick")
+}
+
+/// A lasting animation is not driven frame by frame through SwiftUI: every frame walks the whole
+/// window's display list (docs/architecture/20261031-frontend.md#constraints).
+@Test func noFrameByFrameAnimation() throws {
+    #expect(try lines(containing: "TimelineView(.animation").isEmpty)
+    #expect(try lines(containing: "repeatForever").isEmpty)
+}
+
+/// Copying goes through `copyText`, and sizes through `L.bytes`, which writes them in the app's
+/// language rather than the system's.
+@Test func copyingAndSizesGoThroughTheirHelpers() throws {
+    #expect(try lines(containing: "NSPasteboard.general", except: ["Components.swift"]).isEmpty, "use copyText")
+    #expect(try lines(containing: "ByteCountFormatter").isEmpty, "use L.bytes")
 }
