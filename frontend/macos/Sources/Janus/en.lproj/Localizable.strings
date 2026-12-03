@@ -173,7 +173,6 @@
 "先填写名称" = "Enter a name first";
 "先选择 Agent" = "Choose an Agent first";
 "先选 Agent，权限选项由它自己声明。" = "Choose an Agent first; it declares its own permission options.";
-"先选择一个选项" = "Choose an option first";
 "先选择一个选项，或写下你的回答" = "Choose an option or enter your answer first";
 "全不选" = "Deselect All";
 "全选" = "Select All";
@@ -662,8 +661,7 @@
 "耗时 %@" = "Elapsed: %@";
 "职责" = "Responsibilities";
 "自定义提示词" = "Custom Prompt";
-"补充说明（可选）" = "Additional Notes (optional)";
-"补充说明（可选），会和回答一起发给 Agent" = "Optional note to send to the Agent with your answer";
+"补充说明（可选）；不选选项时，写的就是回答" = "Optional note; with no option picked, this is your answer";
 "补充说明：%@" = "Additional notes: %@";
 "思考中" = "Thinking";
 "视图" = "View";

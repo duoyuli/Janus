@@ -196,7 +196,11 @@ fn cards_say_how_they_are_answered() {
     let v = log.view();
     let q = v.cards.iter().find(|c| c.key == "q1").and_then(|c| c.reply.as_ref()).expect("the question's reply");
     assert_eq!(q.body, json!({ "type": "answer", "key": "q1", "task": "T1", "answer": "", "note": "" }));
-    assert_eq!((q.pick.as_str(), q.text.as_str(), q.free.as_str()), ("answer", "note", ""));
+    assert_eq!(
+        (q.pick.as_str(), q.text.as_str(), q.free.as_str()),
+        ("answer", "note", "answer"),
+        "written alone, the text is the answer"
+    );
     assert_eq!(q.needs.iter().map(|n| n.at.clone()).collect::<Vec<_>>(), [vec!["answer".to_string()]]);
     let d = v.cards.iter().find(|c| c.key == "d1").expect("the decision's card");
     assert_eq!(d.kind, CardKind::Decision);

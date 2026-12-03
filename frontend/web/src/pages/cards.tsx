@@ -73,7 +73,7 @@ function Question({ run, card, live, done }: Props) {
           </button>
         ))}
       </div>
-      <textarea rows={2} value={note} placeholder={options.length ? t`补充说明（可选）` : t`你的回答`} onInput={(e) => setNote(e.currentTarget.value)} />
+      <textarea rows={2} value={note} placeholder={options.length ? t`补充说明（可选）；不选选项时，写的就是回答` : t`你的回答`} onInput={(e) => setNote(e.currentTarget.value)} />
       <div class="buttons">
         <Act kind="primary" disabled={!live || !answer.ok} work={() => act(run, answer.body).then(done)}>
           {t`提交回答`}

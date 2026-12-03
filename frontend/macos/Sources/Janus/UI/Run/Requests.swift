@@ -104,8 +104,8 @@ struct ChoiceLabel: View {
 }
 
 /// A collaborator's question to the person, or a decision the lead handed to them
-/// (`janus.ask_user`): pick an option and add a note, or write the answer where the server's
-/// reply takes the text alone.
+/// (`janus.ask_user`): pick an option and add a note, or write the answer alone (the server's
+/// reply says where the text goes either way).
 struct QuestionAsk: View {
     let run: RunModel
     let card: ServedCard
@@ -114,7 +114,6 @@ struct QuestionAsk: View {
         let decision = card.kind == .decision
         let options = card.options
         let empty = !(run.drafted(card)?.missing.isEmpty ?? false)
-        let free = !(card.reply?.free.isEmpty ?? true)
         AskShell(run: run, card: card) {
             if !card.text.isEmpty { Text(card.text).font(.body).selectable() }
             if !card.reason.isEmpty { Text(verbatim: card.reason).font(.callout).foregroundStyle(.secondary) }
@@ -122,11 +121,11 @@ struct QuestionAsk: View {
             if !options.isEmpty {
                 OptionButtons(options: options, recommend: card.recommend, picked: Binding(get: { run.picks[card.key] }, set: { run.picks[card.key] = $0 }), disabled: !run.canAct)
             }
-            let placeholder = decision ? (options.isEmpty ? L.text("你的回答") : L.text("补充说明（可选）")) : L.text("补充说明（可选），会和回答一起发给 Agent")
+            let placeholder = options.isEmpty ? L.text("你的回答") : L.text("补充说明（可选）；不选选项时，写的就是回答")
             TextField(placeholder, text: Binding(get: { run.notes[card.key] ?? "" }, set: { run.notes[card.key] = $0 }), axis: .vertical)
                 .textFieldStyle(.roundedBorder).lineLimit(2...6).disabled(!run.canAct)
             Button(decision ? L.text("提交") : L.text("提交回答")) { Task { await run.answer(card) } }.buttonStyle(.primary).disabled(!run.canAct || empty)
-                .help(empty ? (!free ? L.text("先选择一个选项") : options.isEmpty ? L.text("先写下你的回答") : L.text("先选择一个选项，或写下你的回答")) : "")
+                .help(empty ? (options.isEmpty ? L.text("先写下你的回答") : L.text("先选择一个选项，或写下你的回答")) : "")
             // Notes go under the buttons, so a narrow card does not squeeze them into a strip.
             if !card.footnote.isEmpty { Text(verbatim: card.footnote).font(.caption).foregroundStyle(.secondary) }
         }

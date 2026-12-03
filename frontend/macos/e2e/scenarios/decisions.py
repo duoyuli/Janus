@@ -98,8 +98,12 @@ def decisions(ctx, c):
     t.fake.finish_lead("先交付，T3 的问题请用户回答")
     q = run.wait_event("question.escalated", task="T3")
     c(q, "负责人结束后，协作者的提问转给用户")
-    run.act("answer", key=q["data"]["key"], task="T3", answer="beta")
-    c("按回答 beta 完成" in run.wait_event("task.succeeded", task="T3")["data"]["summary"], "用户的回答回到 T3 的会话")
+    # Answered in words, none of its options picked: in the app as the person types it.
+    if ctx.app:
+        answer_in_words(ctx, c, run, q["data"]["key"])
+    else:
+        run.act("answer", key=q["data"]["key"], task="T3", answer="gamma")
+    c("按回答 gamma 完成" in run.wait_event("task.succeeded", task="T3")["data"]["summary"], "用户的回答回到 T3 的会话")
     wait(lambda: run.has("run.delivered"), "Run 交付")
     c(True, "处理完所有决定后 Run 交付")
     c(run.wait_event("decision.withdrawn", data__key=unanswered), "负责人交付时，它没等到回答的提问被撤回")
@@ -140,3 +144,20 @@ def answer_in_app(ctx, c, run, fk, ak):
     ctx.app.do(f"card-send {fk}", f"card-send {ak}")
     answered = run.wait_event("question.answered", data__key=ak, timeout=30)
     c((answered["data"]["answer"], answered["data"]["note"]) == ("测试", "先在测试环境试"), "应用里提交的回答到达服务")
+
+
+def answer_in_words(ctx, c, run, key):
+    """A collaborator's question with options, answered with words alone on the run page: the
+    text is the answer (the server's `reply.free`), and its submit is on without an option."""
+    def card(s):
+        return next((x for x in (s.get("run") or {}).get("cards", []) if x["key"] == key), None)
+    shown = card(ctx.app.until(card, "应用的任务页列出 T3 的提问", f"open run:{run.id}"))
+    c(shown["kind"] == "question" and shown["missing"], f"应用：没选选项也没写字时，提问不能提交（{shown['missing']}）")
+    shown = card(ctx.app.until(lambda s: card(s) and not card(s)["missing"], "应用：只写了回答，提问可以提交",
+                               f"card-note {key} gamma", f"open run:{run.id}"))
+    c((shown["body"]["answer"], shown["body"]["note"]) == ("gamma", ""), "应用：不选选项时写的字就是回答，不是补充说明")
+    ctx.app.do("page board", f"shot {run.id}-words")
+    c(drawn(ctx.app.picture(f"{run.id}-words")), f"应用：只写了字的提问卡片画出来了（{run.id}-words.png）")
+    ctx.app.do(f"card-send {key}")
+    answered = run.wait_event("question.answered", data__key=key, timeout=30)
+    c(answered["data"]["answer"] == "gamma", "应用里只写了字的回答到达服务")

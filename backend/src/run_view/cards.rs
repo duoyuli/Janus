@@ -96,7 +96,7 @@ pub struct Reply {
     /// The body field the written text goes into, trimmed.
     #[serde(skip_serializing_if = "String::is_empty")]
     pub text: String,
-    /// Where the written text goes instead while no option is picked: a decision answered in words.
+    /// Where the written text goes instead while no option is picked: a question answered in words.
     #[serde(skip_serializing_if = "String::is_empty")]
     pub free: String,
     /// The body field the form's values go into, without those left empty (no value, an empty
@@ -221,12 +221,14 @@ fn card(st: &RunState, r: &Request, open: &[super::board::OpenFact], w: &Words) 
     };
     let task_id = r.task.clone().unwrap_or_default();
     let answer = l.pick("回答", "Answer");
-    // A question's answer: the option picked, and a note with it.
+    // A question's answer: the option picked with a note, or, with no option picked, the text
+    // alone: an agent's question may have no options, or none that fit.
     let answer_body = || {
         let mut reply =
             Reply::new(json!({ "type": "answer", "key": r.key, "task": task_id, "answer": "", "note": "" }));
         reply.pick = "answer".into();
         reply.text = "note".into();
+        reply.free = "answer".into();
         reply.need(&["answer"], answer)
     };
     match r.kind {
@@ -243,8 +245,7 @@ fn card(st: &RunState, r: &Request, open: &[super::board::OpenFact], w: &Words) 
             c.options = texts(&d["options"]);
             c.recommend = text(&d["recommend"]);
             c.facts.push(whence("lead"));
-            // The lead takes an answer in words: written alone, the text is the answer.
-            c.reply = Some(Reply { free: "answer".into(), ..answer_body() });
+            c.reply = Some(answer_body());
             c.footnote = l
                 .pick(
                     "负责人在等这个决定期间，会继续做不依赖它的工作。",
