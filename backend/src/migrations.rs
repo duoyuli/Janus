@@ -424,6 +424,18 @@ pub const MIGRATIONS: &[Migration] = &[
             Step::Add { at: Target::Config(ConfigKind::Assistant), field: "keyVersion", default: || serde_json::json!("") },
         ],
     },
+    Migration {
+        version: 46,
+        name: "系统通知去掉「主动判断（安静时段也）」这一档：设成它的应用改成「主动判断」，入档时刻不变，安静时段来的事都先留着",
+        steps: &[Step::Sql(
+            "UPDATE configs SET data = json_set(data, '$.apps', json((
+                 SELECT json_group_array(CASE WHEN json_extract(value, '$.tier') = 'judge_always'
+                     THEN json_set(value, '$.tier', 'judge') ELSE json(value) END)
+                 FROM json_each(configs.data, '$.apps'))))
+             WHERE kind = 'assistant_source' AND json_type(data, '$.apps') = 'array'
+               AND EXISTS (SELECT 1 FROM json_each(configs.data, '$.apps') WHERE json_extract(value, '$.tier') = 'judge_always');",
+        )],
+    },
 ];
 
 /// The data version this build reads and writes.

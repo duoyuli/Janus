@@ -90,8 +90,6 @@ wire_enum! {
         /// Kept as items, and each new notification is judged: told to the person or let be. In
         /// the quiet hours it is held for the digest instead.
         Judge = "judge",
-        /// Judged as `Judge`, the quiet hours too.
-        JudgeAlways = "judge_always",
     }
 }
 
@@ -120,7 +118,7 @@ wire_enum! {
 impl Tier {
     /// Whether the app's new notifications are judged.
     pub fn judged(self) -> bool {
-        matches!(self, Tier::Judge | Tier::JudgeAlways)
+        self == Tier::Judge
     }
 }
 

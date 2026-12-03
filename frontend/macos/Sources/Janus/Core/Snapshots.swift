@@ -335,7 +335,7 @@ enum Snapshots {
             let p = arg.split(separator: " ", maxSplits: 1).map(String.init)
             if p.count == 2, let body = try? JSON.parse(Data(p[1].utf8)) { await store.updateAssistantSource(p[0], body) }
         // An app of a notifications card put in a tier, as its menu does
-        // (`assistant-notice-app <source id> <bundle id> off|collect|judge|judge_always`).
+        // (`assistant-notice-app <source id> <bundle id> off|collect|judge`).
         case "assistant-notice-app":
             let p = arg.split(separator: " ").map(String.init)
             if p.count == 3, let source = store.assistant?["sources"].array.first(where: { $0["id"].str == p[0] }) {

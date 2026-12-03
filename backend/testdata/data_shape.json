@@ -1,5 +1,5 @@
 {
-  "dataVersion": 45,
+  "dataVersion": 46,
   "tables": [
     "CREATE INDEX assistant_attempts_batch ON assistant_attempts (batch)",
     "CREATE INDEX assistant_batch_members_event ON assistant_batch_members (event)",

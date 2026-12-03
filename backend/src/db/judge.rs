@@ -6,7 +6,7 @@
 // @project-doc docs/domains/20261202-assistant.md#judging
 
 use super::{ConfigKind, Db, LogEntry, Message, Setting};
-use crate::assistant::{Settings, Source, SourceKind, Tier};
+use crate::assistant::{Settings, Source, SourceKind};
 use crate::wire::wire_enum;
 use anyhow::Result;
 use rusqlite::{OptionalExtension, Transaction, params};
@@ -224,7 +224,7 @@ const BATCH_OF: &str = "(SELECT b.state FROM assistant_batch_members m JOIN assi
 /// The apps whose new notifications are judged now, by source and bundle id, with their tier and
 /// since when: none without the person's consent or while proactive judging is off, none of a
 /// paused source.
-fn judged_apps(conn: &rusqlite::Connection) -> Result<HashMap<(String, String), (Tier, i64)>> {
+fn judged_apps(conn: &rusqlite::Connection) -> Result<HashMap<(String, String), i64>> {
     let settings = settings_in(conn)?;
     let mut out = HashMap::new();
     if !settings.proactive || settings.consented_at.is_none() {
@@ -240,7 +240,7 @@ fn judged_apps(conn: &rusqlite::Connection) -> Result<HashMap<(String, String), 
             continue;
         }
         for a in s.apps.iter().filter(|a| a.tier.judged()) {
-            out.insert((s.id.clone(), a.app.clone()), (a.tier, a.since));
+            out.insert((s.id.clone(), a.app.clone()), a.since);
         }
     }
     Ok(out)
@@ -259,7 +259,7 @@ pub(super) fn bump_grant(tx: &Transaction, now: i64) -> Result<()> {
         .query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)))?
         .collect::<rusqlite::Result<_>>()?;
     for (id, source, app, delivered) in open {
-        if judged.get(&(source, app)).is_none_or(|&(_, since)| delivered <= since) {
+        if judged.get(&(source, app)).is_none_or(|&since| delivered <= since) {
             tx.execute(
                 "UPDATE assistant_events SET dropped = ?2 WHERE id = ?1",
                 params![id, Dropped::Revoked.as_str()],
@@ -305,7 +305,7 @@ fn grant_in(conn: &rusqlite::Connection) -> Result<i64> {
 
 /// Keep the events of the versions just kept, in the collection's transaction: a version of an
 /// app judged now, delivered after the app entered its tier, becomes one event (never two). In
-/// the quiet hours (`quiet`) one of an app not judged then is held for the digest as it comes.
+/// the quiet hours (`quiet`) it is held for the digest as it comes.
 pub(super) fn add_events(
     tx: &Transaction,
     source: &str,
@@ -319,11 +319,11 @@ pub(super) fn add_events(
     let judged = judged_apps(tx)?;
     let mut added = 0;
     for &(evidence, app, delivered) in new {
-        let Some(&(tier, since)) = judged.get(&(source.to_string(), app.to_string())) else { continue };
+        let Some(&since) = judged.get(&(source.to_string(), app.to_string())) else { continue };
         if delivered <= since {
             continue;
         }
-        let held = (quiet && tier == Tier::Judge).then_some(Hold::Quiet.as_str());
+        let held = quiet.then_some(Hold::Quiet.as_str());
         added += tx.execute(
             "INSERT OR IGNORE INTO assistant_events (id, source, app, evidence, delivered_at, created_at, expires_at, held)
              VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
@@ -414,8 +414,8 @@ impl Db {
         Ok(true)
     }
 
-    /// Hold for the digest the events waiting to be judged whose app is judged outside the quiet
-    /// hours only: it is the quiet hours now. How many were held.
+    /// Hold for the digest the events waiting to be judged: it is the quiet hours now. How many
+    /// were held.
     pub fn hold_quiet(&self) -> Result<usize> {
         let mut conn = self.0.lock().unwrap();
         let tx = conn.transaction()?;
@@ -428,7 +428,7 @@ impl Db {
             .collect::<rusqlite::Result<_>>()?;
         let mut held = 0;
         for (id, source, app) in waiting {
-            if judged.get(&(source, app)).is_some_and(|(t, _)| *t == Tier::Judge) {
+            if judged.contains_key(&(source, app)) {
                 held += tx.execute(
                     "UPDATE assistant_events SET held = ?2 WHERE id = ?1",
                     params![id, Hold::Quiet.as_str()],
@@ -473,18 +473,16 @@ impl Db {
 
     /// Claim a batch for a new attempt held to `snap`: the oldest batch waiting for a retry, else
     /// a new one of the oldest events waiting (up to `BATCH_MAX`) once the first has waited
-    /// `FIRST_WAIT_MS`. In the quiet hours (`quiet`) only events of apps judged then too. None when
-    /// there is nothing to judge, or the grant is no longer `snap`'s.
-    pub fn claim(&self, snap: &Snapshot, quiet: bool, now: i64) -> Result<Option<Claim>> {
+    /// `FIRST_WAIT_MS`; only events of apps still judged. None when there is nothing to judge, or
+    /// the grant is no longer `snap`'s.
+    pub fn claim(&self, snap: &Snapshot, now: i64) -> Result<Option<Claim>> {
         let mut conn = self.0.lock().unwrap();
         let tx = conn.transaction()?;
         if grant_in(&tx)? != snap.grant {
             return Ok(None);
         }
         let judged = judged_apps(&tx)?;
-        let allowed = |source: &str, app: &str| {
-            judged.get(&(source.to_string(), app.to_string())).is_some_and(|(t, _)| !quiet || *t == Tier::JudgeAlways)
-        };
+        let allowed = |source: &str, app: &str| judged.contains_key(&(source.to_string(), app.to_string()));
         let members = |batch: &str| -> Result<Vec<(String, String, String)>> {
             Ok(tx
                 .prepare(

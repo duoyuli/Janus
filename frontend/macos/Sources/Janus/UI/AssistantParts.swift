@@ -177,7 +177,7 @@ struct SessionFolders: View {
 }
 
 /// The apps Notification Center has notifications of, right on the notifications card, each in a
-/// tier picked from a menu (off, collect, judge, judge in the quiet hours too) and saved at once;
+/// tier picked from a menu (off, collect, judge) and saved at once;
 /// above them what each tier does and what judging sends where, in the server's words. Read when
 /// the card shows; when they can't be read, why, and the way to the permission.
 // @project-doc docs/architecture/20261031-frontend.md#assistant

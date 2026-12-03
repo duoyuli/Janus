@@ -1116,3 +1116,37 @@ fn assistant_settings_get_proactive_judging_and_quiet_hours() {
     assert_eq!(n, 0);
     assert_eq!(problems(&conn).unwrap(), Vec::<String>::new());
 }
+
+/// Version 46: an app judged in the quiet hours too is judged as the others are, since when
+/// unchanged; the other apps and sources stay as they were.
+#[test]
+fn apps_judged_in_the_quiet_hours_too_are_judged_as_the_others() {
+    let path = temp_path("judge-always");
+    drop(open(&path).unwrap());
+    let conn = Connection::open(&path).unwrap();
+    let apps = json!([
+        { "app": "com.a", "tier": "judge_always", "since": 5 },
+        { "app": "com.b", "tier": "collect", "since": 6 },
+        { "app": "com.c", "tier": "judge", "since": 7 },
+    ]);
+    for (id, apps) in [("n1", apps.clone()), ("n2", json!([{ "app": "com.d", "tier": "collect", "since": 8 }]))] {
+        let s = json!({ "id": id, "kind": "notifications", "name": "x", "enabled": true, "path": "", "records": [], "janus": [], "apps": apps, "organize": false, "createdAt": 0 });
+        conn.execute(
+            "INSERT INTO configs (kind, id, data, updated_at) VALUES ('assistant_source', ?1, ?2, 0)",
+            params![id, s.to_string()],
+        )
+        .unwrap();
+    }
+    conn.pragma_update(None, "user_version", 45).unwrap();
+    drop(conn);
+    open(&path).unwrap();
+    let conn = Connection::open(&path).unwrap();
+    let mut want = apps;
+    want[0]["tier"] = json!("judge");
+    assert_eq!(config(&conn, "assistant_source", "n1")["apps"], want);
+    assert_eq!(
+        config(&conn, "assistant_source", "n2")["apps"],
+        json!([{ "app": "com.d", "tier": "collect", "since": 8 }])
+    );
+    assert_eq!(problems(&conn).unwrap(), Vec::<String>::new());
+}

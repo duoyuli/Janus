@@ -145,6 +145,7 @@ $JANUS_HOME（默认 ~/.janus，权限 0700）
 | 43 | 助理把读到的系统通知存成证据：新表 `assistant_evidence`（和索引 `assistant_evidence_delivered`）、`assistant_notice_cursors`、`assistant_gaps`；通知信息源的 `apps` 从 bundle id 的列表改成每个应用一档 `[{app, tier, since}]`，原来勾上的都成 `collect`（只收集，不会被主动判断），`since` 是升级的时刻。以前收进来的 Janus 自己的通知条目删掉。见[通知的证据](../domains/20261202-assistant.md#evidence) |
 | 44 | 助理接微信：`assistant_messages` 加 `via`（已有的为 `app`），新表 `assistant_weixin`（连着的 ClawBot，最多一行）、`assistant_weixin_seen`（收过的微信消息，防重放）和 `assistant_weixin_replies`（每条微信消息的回答发回去没有）。见 [ADR：个人助理接入微信](../decisions/20261203-assistant_weixin.md) |
 | 45 | 助理会主动判断：新表 `assistant_grant`（一行，从 0 开始）、`assistant_events`（和索引 `assistant_events_created`）、`assistant_batches`、`assistant_batch_members`（和索引 `assistant_batch_members_event`）、`assistant_attempts`（和索引 `assistant_attempts_batch`）、`assistant_decisions`、`assistant_digests`、`assistant_digest_members`、`assistant_tells`；助理的设置加 `proactive`（`true`）、`quietFrom`（`22:00`）、`quietTo`（`08:00`）、`keyVersion`（空：升级前存的密钥没有版本）。通知的档位多了 `judge` 和 `judge_always`，已有的数据不变。见[主动判断](../domains/20261202-assistant.md#judging) |
+| 46 | 系统通知去掉 `judge_always`（安静时段也判断）这一档：通知信息源 `apps` 里设成它的应用改成 `judge`，入档时刻 `since` 不变 |
 
 <a id="snapshots"></a>
 ## Run 快照

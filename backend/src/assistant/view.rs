@@ -580,7 +580,6 @@ fn tier_label(t: super::Tier, l: Lang) -> String {
         super::Tier::Off => tr!(l, "不读", "Off"),
         super::Tier::Collect => tr!(l, "只收集", "Collect only"),
         super::Tier::Judge => tr!(l, "主动判断", "Judge"),
-        super::Tier::JudgeAlways => tr!(l, "主动判断（安静时段也）", "Judge (quiet hours too)"),
     }
 }
 

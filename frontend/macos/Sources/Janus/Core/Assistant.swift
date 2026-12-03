@@ -133,7 +133,7 @@ extension AppStore {
         await assistantDo("PUT", "/sources/\(API.q(id))", body, failed: L.text("没改成"))
     }
 
-    /// Put an app of a notifications source in a tier (`off`, `collect`, `judge`, `judge_always`):
+    /// Put an app of a notifications source in a tier (`off`, `collect`, `judge`):
     /// only that app changes.
     func setNotificationTier(_ source: JSON, _ app: String, _ tier: String) async {
         await updateAssistantSource(source["id"].str, ["app": ["app": JSON(app), "tier": JSON(tier)]])

@@ -473,11 +473,14 @@ impl App {
         }
         // A key of another version is being saved: next minute.
         let Ok(key) = self.assistant_key(&s) else { return Ok(()) };
+        // Nothing is judged in the quiet hours: what comes is held for the digest.
         let c = self.clock();
-        let quiet = s.quiet_at(c.today().1);
+        if s.quiet_at(c.today().1) {
+            return Ok(());
+        }
         let snap =
             Snapshot { grant, api: s.api.as_str().into(), base_url: s.endpoint().into(), model: s.model.clone() };
-        let Some(claim) = self.db.claim(&snap, quiet, c.now)? else { return Ok(()) };
+        let Some(claim) = self.db.claim(&snap, c.now)? else { return Ok(()) };
         let stop = Arc::new(tokio::sync::Notify::new());
         *self.assistant.judging.lock().unwrap() = Some(Judging { stop: stop.clone() });
         // The person may have written, or started writing, while it was claimed.

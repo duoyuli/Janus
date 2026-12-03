@@ -339,9 +339,9 @@ def assistant(ctx, c):
     # waited a minute. The stand-in tells what says 「急」 and lets the rest be.
     st = same("应用的档位和说明和服务端一致", lambda a: (a["setup"]["tiers"], a["setup"]["tierNote"], a["setup"]["proactive"]))
     tiers = [t["label"] for t in st["assistant"]["setup"]["tiers"]]
-    c(tiers == ["不读", "只收集", "主动判断", "主动判断（安静时段也）"] and st["assistant"]["setup"]["proactive"] is True
+    c(tiers == ["不读", "只收集", "主动判断"] and st["assistant"]["setup"]["proactive"] is True
       and "stand-in" in st["assistant"]["setup"]["tierNote"] and "1500" in st["assistant"]["setup"]["tierNote"],
-      f"系统通知的每个应用有四档 {tiers}，说明写着发哪些字段、发给哪个模型；主动提醒默认开着")
+      f"系统通知的每个应用有三档 {tiers}，说明写着发哪些字段、发给哪个模型；主动提醒默认开着")
     app.do("open assistant", "assistant-quiet 00:00 00:00")
     same("应用把安静时段设成没有，和服务端一致", lambda a: (a["setup"]["quietFrom"], a["setup"]["quietTo"]))
     app.do("open assistant", f"assistant-notice-app {note['id']} com.tencent.xinwechat judge")
