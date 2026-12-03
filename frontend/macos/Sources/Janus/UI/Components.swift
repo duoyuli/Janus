@@ -156,17 +156,25 @@ struct Avatar: View {
     }
 }
 
+/// The one card: a neutral surface, one corner radius and one hairline round it
+/// (docs/architecture/20261031-frontend.md#design_tokens). Its parts stack `spacing` apart inside
+/// `padding`; a list of rows that bring their own insets and dividers uses `padding: 0, spacing: 0`
+/// (or `padding: 4` for rows that highlight on hover), and what is drawn inside is clipped to it.
+// @project-doc docs/architecture/20261031-frontend.md#design_tokens
 struct Card<Content: View>: View {
     var padding: CGFloat = 14
+    var spacing: CGFloat = 10
     var tint: Color?
     @ViewBuilder var content: Content
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) { content }
+        let shape = RoundedRectangle(cornerRadius: 12)
+        VStack(alignment: .leading, spacing: spacing) { content }
             .padding(padding)
             .frame(maxWidth: .infinity, alignment: .leading)
             // A card that needs attention says so with its outline only; its surface stays neutral.
-            .background(Color.card, in: RoundedRectangle(cornerRadius: 12))
-            .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(tint.map { $0.opacity(0.5) } ?? Color.line))
+            .background(Color.card)
+            .clipShape(shape)
+            .overlay(shape.strokeBorder(tint.map { $0.opacity(0.5) } ?? Color.line))
     }
 }
 

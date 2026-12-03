@@ -189,9 +189,7 @@ struct ChatCard: View {
         }
         Group {
             if chrome {
-                card
-                    .background(Color.card, in: RoundedRectangle(cornerRadius: 12))
-                    .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(Color.line.opacity(0.6)))
+                Card(padding: 0, spacing: 0) { card }
             } else {
                 card
             }

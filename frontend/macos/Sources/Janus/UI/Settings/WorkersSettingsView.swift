@@ -54,15 +54,13 @@ struct AgentsSection: View {
                 }
             } else {
                 ForEach(store.connections, id: \.self) { c in
-                    VStack(alignment: .leading, spacing: 0) {
+                    Card(padding: 0, spacing: 0) {
                         ConnectionRow(store: store, c: c) { editing = editDraft(c) } newRole: { store.newRole(connection: c["id"].str) }
                         if let a = store.adapters["adapters"].array.first(where: { $0["id"].str == c["base"].str }) {
                             Divider().padding(.horizontal, 12)
                             AdapterLine(store: store, a: a)
                         }
                     }
-                    .background(Color.card, in: RoundedRectangle(cornerRadius: 12))
-                    .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(Color.line.opacity(0.6)))
                 }
             }
         }

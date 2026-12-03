@@ -85,7 +85,7 @@ struct DiffReviewView: View {
         let shown = selected.map { id in files.filter { $0.id == id } } ?? files
         LazyVStack(alignment: .leading, spacing: 18) {
             ForEach(shown) { f in
-                VStack(alignment: .leading, spacing: 0) {
+                Card(padding: 0, spacing: 0) {
                     HStack {
                         Text(f.path).font(.system(.callout, design: .monospaced).weight(.semibold)).textSelection(.enabled)
                         Spacer()
@@ -104,9 +104,6 @@ struct DiffReviewView: View {
                         ForEach(h.lines) { l in row(f, l) }
                     }
                 }
-                .background(Color.card, in: RoundedRectangle(cornerRadius: 10))
-                .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Color.line))
-                .clipShape(RoundedRectangle(cornerRadius: 10))
             }
         }
     }

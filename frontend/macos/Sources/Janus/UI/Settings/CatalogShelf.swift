@@ -63,7 +63,7 @@ struct CatalogShelf: View {
     }
 
     private func tile(_ t: Tile) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
+        Card(padding: 10, spacing: 6) {
             HStack(alignment: .top, spacing: 8) {
                 Image(systemName: t.icon).foregroundStyle(Color.accent)
                     .frame(width: 26, height: 26)
@@ -86,10 +86,6 @@ struct CatalogShelf: View {
                 HStack(spacing: 4) { ForEach(t.tags, id: \.self) { Pill($0) } }
             }
         }
-        .padding(10)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color.card, in: RoundedRectangle(cornerRadius: 10))
-        .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Color.line.opacity(0.7)))
     }
 
     // MARK: Adding

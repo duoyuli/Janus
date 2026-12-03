@@ -266,7 +266,7 @@ struct TopicView: View {
     private func brief(_ t: TaskState) -> some View {
         let lead = run.who("lead")
         let structure = st.page.tasks[t.id]?.structure ?? ""
-        return VStack(alignment: .leading, spacing: 6) {
+        return Card(padding: 10, spacing: 6) {
             HStack(spacing: 6) {
                 Avatar(initials: lead.initials, color: lead.color, size: 16, role: lead.role)
                 Text(verbatim: L.text("\(lead.name) 派的活")).font(.caption.weight(.semibold))
@@ -280,9 +280,5 @@ struct TopicView: View {
             }
             if !structure.isEmpty { Text(verbatim: structure).font(.caption).foregroundStyle(.secondary).selectable() }
         }
-        .padding(10)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color.card, in: RoundedRectangle(cornerRadius: 10))
-        .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Color.line))
     }
 }

@@ -292,19 +292,19 @@ struct LibraryView: View {
     /// one; the community's picks.
     /// Code mode: whether the router gives agents `run_code`, a script that calls the servers' tools.
     private var codeModeRow: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 12) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(L.text("代码模式")).font(.callout.weight(.semibold))
-                Text(L.text("Agent 可以用 run_code 写一段调用这些工具的 JavaScript，一步完成多次调用。"))
-                    .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+        Card(padding: 0, spacing: 0) {
+            HStack(alignment: .firstTextBaseline, spacing: 12) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(L.text("代码模式")).font(.callout.weight(.semibold))
+                    Text(L.text("Agent 可以用 run_code 写一段调用这些工具的 JavaScript，一步完成多次调用。"))
+                        .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                }
+                Spacer()
+                Toggle(L.text("代码模式"), isOn: Binding(get: { store.codeMode }, set: { on in Task { await store.setCodeMode(on) } }))
+                    .labelsHidden().toggleStyle(.switch).controlSize(.small)
             }
-            Spacer()
-            Toggle(L.text("代码模式"), isOn: Binding(get: { store.codeMode }, set: { on in Task { await store.setCodeMode(on) } }))
-                .labelsHidden().toggleStyle(.switch).controlSize(.small)
+            .padding(.horizontal, 16).padding(.vertical, 12)
         }
-        .padding(.horizontal, 16).padding(.vertical, 12)
-        .background(Color.card, in: RoundedRectangle(cornerRadius: 12))
-        .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(Color.line.opacity(0.6)))
     }
 
     // @project-doc docs/domains/20261116-resource_library.md#mcp_router
@@ -324,7 +324,7 @@ struct LibraryView: View {
             if shown.isEmpty {
                 empty(query.isEmpty ? L.text("还没有 MCP 服务器") : L.text("没有匹配的 MCP 服务器"))
             } else {
-                VStack(alignment: .leading, spacing: 0) {
+                Card(padding: 0, spacing: 0) {
                     ForEach(shown, id: \.self) { i in
                         if i != shown.first { Divider().padding(.leading, Self.inset + Self.tile + 10) }
                         HStack(alignment: .top, spacing: 10) {
@@ -336,8 +336,6 @@ struct LibraryView: View {
                         .padding(.horizontal, Self.inset).padding(.vertical, 4)
                     }
                 }
-                .background(Color.card, in: RoundedRectangle(cornerRadius: 10))
-                .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Color.line.opacity(0.7)))
             }
         }
         CatalogShelf(store: store, kind: .mcp, query: query)
@@ -360,7 +358,7 @@ struct LibraryView: View {
                        @ViewBuilder trailing: () -> some View, @ViewBuilder content: () -> some View,
                        @ViewBuilder footer: () -> some View) -> some View {
         let footer = footer()
-        return VStack(alignment: .leading, spacing: 0) {
+        return Card(padding: 0, spacing: 0) {
             HStack(spacing: 8) {
                 Button {
                     groupsOpen[key] = !open
@@ -396,10 +394,7 @@ struct LibraryView: View {
                 }
             }
         }
-        .background(Color.card)
-        .clipShape(RoundedRectangle(cornerRadius: 10))
-        .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Color.line.opacity(0.7)))
-        .animation(.easeOut(duration: 0.18), value: open)
+        .animation(Motion.quick, value: open)
     }
 
     /// What a group or a server is, as a glyph on a tinted tile.

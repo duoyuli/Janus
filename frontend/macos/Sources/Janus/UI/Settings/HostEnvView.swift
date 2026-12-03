@@ -49,17 +49,15 @@ struct HostEnvView: View {
             }
             Text(L.text("默认挡住常见 Agent 的配置和敏感数据，可增可删；文件夹和单个文件都能挡。"))
                 .font(.caption).foregroundStyle(.secondary)
-            Card(padding: 4) {
-                VStack(alignment: .leading, spacing: 0) {
-                    if let janus = env["janusHome"].string {
-                        row("~/" + janus, label: L.text("Janus 的数据"), here: true, removable: false)
-                    }
-                    // Only what is on this Mac (most defaults are for Agents not installed here),
-                    // and what the person added, so a path they just added does not vanish.
-                    ForEach(HostEnv.shown(env["hidden"].array), id: \.self) { h in
-                        row("~/" + h["path"].str, label: HostEnv.why(h), here: h["here"].bool == true, removable: true) {
-                            Task { await store.hideFromAgents(HostEnv.with(store.hostHidden, h["path"].str, hide: false)) }
-                        }
+            Card(padding: 4, spacing: 0) {
+                if let janus = env["janusHome"].string {
+                    row("~/" + janus, label: L.text("Janus 的数据"), here: true, removable: false)
+                }
+                // Only what is on this Mac (most defaults are for Agents not installed here),
+                // and what the person added, so a path they just added does not vanish.
+                ForEach(HostEnv.shown(env["hidden"].array), id: \.self) { h in
+                    row("~/" + h["path"].str, label: HostEnv.why(h), here: h["here"].bool == true, removable: true) {
+                        Task { await store.hideFromAgents(HostEnv.with(store.hostHidden, h["path"].str, hide: false)) }
                     }
                 }
             }
@@ -111,17 +109,9 @@ struct HostEnvView: View {
                 Spacer()
                 Pill(code.map { $0 == 0 ? L.text("成功") : L.text("退出码 \($0)") } ?? L.text("没有跑完"), code == 0 ? .green : .red)
             }
-            ScrollView {
-                Text(verbatim: r["output"].str.isEmpty ? L.text("（没有输出）") : r["output"].str)
-                    .font(.caption.monospaced()).textSelection(.enabled)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-            }
-            .frame(maxHeight: 160)
+            CodeBlock(text: r["output"].str.isEmpty ? L.text("（没有输出）") : r["output"].str, maxHeight: 160)
         }
-        .padding(10)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color.card, in: RoundedRectangle(cornerRadius: 8))
-        .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(Color.line))
     }
 
     private func load() async {

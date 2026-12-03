@@ -112,7 +112,7 @@ struct PostRow: View {
 
     /// The tasks the lead put on the board, each as it stands now; a click opens its topic.
     private var dispatch: some View {
-        VStack(alignment: .leading, spacing: 0) {
+        Card(padding: 0, spacing: 0) {
             HStack {
                 Text(post.title).font(.callout.weight(.semibold))
                 Spacer()
@@ -123,8 +123,6 @@ struct PostRow: View {
                 dispatched(item.id, scope: item.scope)
             }
         }
-        .background(Color.card, in: RoundedRectangle(cornerRadius: 10))
-        .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Color.line))
     }
 
     private func dispatched(_ id: String, scope: String) -> some View {

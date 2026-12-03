@@ -23,7 +23,7 @@ struct RouterGuide: View {
     static let beat = 2.6
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
+        Card(padding: 16, spacing: 12) {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
                 Image(systemName: kind == .skill ? "sparkles" : "point.3.connected.trianglepath.dotted").foregroundStyle(Color.accent)
                 Text(kind == .skill ? L.text("Skill 路由怎样工作") : L.text("MCP 路由怎样工作")).font(.headline)
@@ -55,9 +55,6 @@ struct RouterGuide: View {
             }
             Text(now).font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
         }
-        .padding(16)
-        .background(Color.card, in: RoundedRectangle(cornerRadius: 12))
-        .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(Color.line.opacity(0.6)))
     }
 
     /// The step playing at `date` and how far into it (0…1). Reduced motion stays on the last step, finished.

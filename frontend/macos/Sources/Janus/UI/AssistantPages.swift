@@ -213,26 +213,26 @@ struct AssistantMemory: View {
 
     private func entry(_ m: JSON) -> some View {
         let id = m["id"].str
-        return HStack(alignment: .firstTextBaseline, spacing: 8) {
-            if editing == id {
-                TextField(L.text("内容"), text: $text, axis: .vertical).textFieldStyle(.roundedBorder).onSubmit { save(id) }
-                Button(L.text("保存")) { save(id) }.buttonStyle(.primary)
-                Button(L.text("取消")) { editing = nil }
-            } else {
-                if let tag = m["tag"].string { Pill(tag, .blue) }
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(m["text"].str).fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
-                    if let was = m["was"].string { Text(was).font(.caption).foregroundStyle(.secondary) }
+        return Card(padding: 0, spacing: 0) {
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                if editing == id {
+                    TextField(L.text("内容"), text: $text, axis: .vertical).textFieldStyle(.roundedBorder).onSubmit { save(id) }
+                    Button(L.text("保存")) { save(id) }.buttonStyle(.primary)
+                    Button(L.text("取消")) { editing = nil }
+                } else {
+                    if let tag = m["tag"].string { Pill(tag, .blue) }
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(m["text"].str).fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
+                        if let was = m["was"].string { Text(was).font(.caption).foregroundStyle(.secondary) }
+                    }
+                    Spacer(minLength: 8)
+                    Text(verbatim: "\(m["from"].str) · \(m["at"].str)").font(.caption).foregroundStyle(.secondary)
+                    Button(L.text("改")) { text = m["text"].str; editing = id }.buttonStyle(.link).font(.caption)
+                    Button(L.text("删")) { Task { await store.dropAssistantMemory(id) } }.buttonStyle(.link).font(.caption)
                 }
-                Spacer(minLength: 8)
-                Text(verbatim: "\(m["from"].str) · \(m["at"].str)").font(.caption).foregroundStyle(.secondary)
-                Button(L.text("改")) { text = m["text"].str; editing = id }.buttonStyle(.link).font(.caption)
-                Button(L.text("删")) { Task { await store.dropAssistantMemory(id) } }.buttonStyle(.link).font(.caption)
             }
+            .padding(.horizontal, 12).padding(.vertical, 8)
         }
-        .padding(.horizontal, 12).padding(.vertical, 8)
-        .background(Color.card, in: RoundedRectangle(cornerRadius: 10))
-        .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Color.line))
     }
 
     private func save(_ id: String) {

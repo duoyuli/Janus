@@ -69,11 +69,9 @@ struct RolesSection: View {
                     }
                 }
             }
-            VStack(spacing: 0) {
-                ForEach(members, id: \.self) { r in row(r); Divider() }
+            Card(padding: 0, spacing: 0) {
+                ForEach(members, id: \.self) { r in row(r); if r != members.last { Divider() } }
             }
-            .background(Color.card, in: RoundedRectangle(cornerRadius: 12))
-            .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(Color.line.opacity(0.6)))
         }
         .padding(.top, 4)
     }
