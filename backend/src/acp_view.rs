@@ -243,10 +243,7 @@ impl FileIndex {
                 return files.clone();
             }
         }
-        let out = crate::git::read_only(cwd, &["ls-files", "--cached", "--others", "--exclude-standard"]).output();
-        let Some(text) =
-            out.ok().filter(|o| o.status.success()).map(|o| String::from_utf8_lossy(&o.stdout).into_owned())
-        else {
+        let Some(text) = crate::git::read(cwd, &["ls-files", "--cached", "--others", "--exclude-standard"]) else {
             return Listing::default();
         };
         let files: Listing = std::sync::Arc::new(text.lines().map(|l| (l.to_owned(), l.to_lowercase())).collect());

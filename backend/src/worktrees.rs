@@ -202,8 +202,11 @@ impl Source {
         let moved = write(dir, &["merge", "--ff-only", "-q", head]);
         if moved.is_err() {
             for f in &same {
-                let shown = crate::git::read_only(dir, &["show", &format!("{head}:{f}")]).output();
-                if let Err(err) = shown.and_then(|o| std::fs::write(dir.join(f), o.stdout)) {
+                let shown = crate::git::read_bytes(dir, &["show", &format!("{head}:{f}")]);
+                let put = shown
+                    .ok_or_else(|| "git show failed".to_string())
+                    .and_then(|bytes| std::fs::write(dir.join(f), bytes).map_err(|e| e.to_string()));
+                if let Err(err) = put {
                     crate::config::log(format!("janus: could not put back {f} in {}: {err}", dir.display()));
                 }
             }

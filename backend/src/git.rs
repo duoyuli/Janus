@@ -43,8 +43,13 @@ pub fn scoped_output(cwd: &Path, args: &[&str], scope: &[String]) -> String {
 
 /// A read-only query that has to succeed to mean anything; `None` when git fails.
 pub fn read(cwd: &Path, args: &[&str]) -> Option<String> {
+    read_bytes(cwd, args).map(|b| String::from_utf8_lossy(&b).into_owned())
+}
+
+/// `read` for output taken as it is (a file's contents from `git show`).
+pub fn read_bytes(cwd: &Path, args: &[&str]) -> Option<Vec<u8>> {
     let out = read_only(cwd, args).output().ok()?;
-    out.status.success().then(|| String::from_utf8_lossy(&out.stdout).into_owned())
+    out.status.success().then_some(out.stdout)
 }
 
 /// A read-only query off the async runtime's threads; a failure carries git's own message.
@@ -214,6 +219,14 @@ mod tests {
 
     fn out(mut cmd: Command) -> String {
         String::from_utf8(cmd.output().unwrap().stdout).unwrap()
+    }
+
+    /// A file git cannot show is not taken for an empty one: putting it back must not write nothing.
+    #[test]
+    fn a_failed_show_reads_as_nothing_not_as_an_empty_file() {
+        let dir = repo("show");
+        assert_eq!(read_bytes(&dir, &["show", "HEAD:a.txt"]).as_deref(), Some(&b"a\n"[..]));
+        assert_eq!(read_bytes(&dir, &["show", "HEAD:missing.txt"]), None);
     }
 
     #[test]
