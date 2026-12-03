@@ -131,12 +131,15 @@ impl App {
             };
             if matches!(next, Next::Late) {
                 // The lead cancelled or retried the task while this attempt was ending.
-                let _ = self.db.update_attempt(
-                    &run.id,
-                    id,
-                    n,
-                    AttemptStatus::Cancelled,
-                    AttemptUpdate { error: Some(&msg), ended: Some(now_ms()), ..Default::default() },
+                crate::config::logged(
+                    self.db.update_attempt(
+                        &run.id,
+                        id,
+                        n,
+                        AttemptStatus::Cancelled,
+                        AttemptUpdate { error: Some(&msg), ended: Some(now_ms()), ..Default::default() },
+                    ),
+                    "storing how an attempt ended",
                 );
                 self.emit(
                     run,
@@ -150,12 +153,15 @@ impl App {
             // Only a cancelled run counts as cancellation. Anything else, including an agent
             // ending its own turn as cancelled, is a failed attempt.
             let cancelled = matches!(next, Next::Cancelled);
-            let _ = self.db.update_attempt(
-                &run.id,
-                id,
-                n,
-                if cancelled { AttemptStatus::Cancelled } else { AttemptStatus::Failed },
-                AttemptUpdate { error: Some(&msg), ended: Some(now_ms()), ..Default::default() },
+            crate::config::logged(
+                self.db.update_attempt(
+                    &run.id,
+                    id,
+                    n,
+                    if cancelled { AttemptStatus::Cancelled } else { AttemptStatus::Failed },
+                    AttemptUpdate { error: Some(&msg), ended: Some(now_ms()), ..Default::default() },
+                ),
+                "storing how an attempt ended",
             );
             if !cancelled {
                 self.emit(
@@ -814,12 +820,15 @@ impl App {
             }
         };
         if !current {
-            let _ = self.db.update_attempt(
-                &run.id,
-                id,
-                n,
-                AttemptStatus::Cancelled,
-                AttemptUpdate { ended: Some(now_ms()), ..Default::default() },
+            crate::config::logged(
+                self.db.update_attempt(
+                    &run.id,
+                    id,
+                    n,
+                    AttemptStatus::Cancelled,
+                    AttemptUpdate { ended: Some(now_ms()), ..Default::default() },
+                ),
+                "storing how an attempt ended",
             );
             self.emit(
                 run,

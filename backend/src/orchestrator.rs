@@ -1559,7 +1559,7 @@ impl App {
             }
             // Stored while the state is held, so two changes reach the database in the order they
             // were made: a late write cannot undo a cancel (and leave its slot taken).
-            let _ = self.db.set_run_status(&run.id, status);
+            crate::config::logged(self.db.set_run_status(&run.id, status), "storing a run's status");
             changed
         };
         // A stopped run's library servers stop with it, mid-call too: nothing it started keeps

@@ -106,6 +106,24 @@ fn no_binding_is_kept_alive_with_a_placeholder() {
     assert!(kept.is_empty(), "delete what is not used (AGENTS.md rule 7):\n{}", kept.join("\n"));
 }
 
+/// A write to the database whose failure is thrown away leaves what Janus holds in memory and
+/// what it finds after a restart apart, without a word (a run's status, an attempt's end). Its
+/// error goes up with `?`, or into Janus's log with `config::logged`.
+#[test]
+fn no_database_write_is_thrown_away() {
+    let mut found = Vec::new();
+    for path in sources("backend/src", &["rs"]) {
+        let text = fs::read_to_string(&path).unwrap();
+        for (i, line) in production(&path, &text).lines().enumerate() {
+            let t = line.trim();
+            if t.strip_prefix("let _ = ").is_some_and(|r| r.contains(".db.")) {
+                found.push(format!("{}:{}: {t}", rel(&path), i + 1));
+            }
+        }
+    }
+    assert!(found.is_empty(), "pass the error up with `?`, or through `config::logged`:\n{}", found.join("\n"));
+}
+
 /// `git.rs` is where the service runs `git`: its `command` clears the variables that point
 /// elsewhere, never waits for a terminal and keeps out of the agents' `index.lock`.
 #[test]

@@ -57,11 +57,11 @@ impl App {
     fn check_step(&self, id: &str, check: &mut Check, name: &str, ok: Option<bool>, detail: String) {
         check.steps.retain(|s| s.step != name);
         check.steps.push(CheckStep { step: name.into(), ok, detail: self.redact(id, &detail) });
-        if let Ok(mut c) = self.connection(id)
+        if let Some(mut c) = crate::config::logged(self.connection(id), "reading an agent to record its check")
             && check.owns(&c)
         {
             c.check = Some(check.steps.clone());
-            let _ = self.put_connection(&c);
+            crate::config::logged(self.put_connection(&c), "recording a step of an agent's check");
         }
     }
 
@@ -337,10 +337,10 @@ impl App {
                     LoginState::Timeout
                 }
             };
-            if let Ok(mut c) = app.connection(&id) {
+            if let Some(mut c) = crate::config::logged(app.connection(&id), "reading an agent to record its login") {
                 c.set_login(state);
                 c.set_check(ConnCheck::Untested);
-                let _ = app.put_connection(&c);
+                crate::config::logged(app.put_connection(&c), "recording an agent's login");
             }
         });
         Ok(())
