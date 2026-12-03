@@ -2,12 +2,11 @@
 //! and any other client draw these and compute none of it.
 
 use super::Wording;
-use super::{ApiError, ApiResult, ok, reply};
+use super::{ApiError, ApiResult, Body, Params, ok, reply};
 use crate::db::InboxMark;
 use crate::orchestrator::App;
 use crate::run_view::Layout;
-use axum::Json;
-use axum::extract::{Path as UrlPath, Query, State};
+use axum::extract::{Path as UrlPath, State};
 use serde::Deserialize;
 use serde_json::json;
 use std::sync::Arc;
@@ -41,7 +40,7 @@ fn ids(list: &str) -> Vec<i64> {
 pub(super) async fn run(
     State(app): State<Arc<App>>,
     UrlPath(id): UrlPath<String>,
-    Query(q): Query<ViewQuery>,
+    Params(q): Params<ViewQuery>,
     Wording(lang): Wording,
 ) -> ApiResult {
     let layout =
@@ -59,7 +58,7 @@ pub(super) async fn run(
 pub(super) async fn drawn(
     State(app): State<Arc<App>>,
     UrlPath(id): UrlPath<String>,
-    Query(q): Query<ViewQuery>,
+    Params(q): Params<ViewQuery>,
     Wording(lang): Wording,
 ) -> ApiResult {
     let Some(session) = q.session.clone() else { return Err(ApiError::bad_request("缺少 session")) };
@@ -87,7 +86,7 @@ pub(super) struct SuggestQuery {
 pub(super) async fn suggest(
     State(app): State<Arc<App>>,
     UrlPath(id): UrlPath<String>,
-    Query(q): Query<SuggestQuery>,
+    Params(q): Params<SuggestQuery>,
     Wording(lang): Wording,
 ) -> ApiResult {
     // Listing a workspace's files is blocking work: on the threads kept for it, not the server's.
@@ -124,7 +123,7 @@ pub(super) struct MarkBody {
 
 /// Put an inbox entry off, bring it back, or stop being reminded of it.
 // @project-doc docs/interfaces/20261031-http_api.md#inbox
-pub(super) async fn mark(State(app): State<Arc<App>>, Json(b): Json<MarkBody>) -> ApiResult {
+pub(super) async fn mark(State(app): State<Arc<App>>, Body(b): Body<MarkBody>) -> ApiResult {
     if b.key.is_empty() {
         return Err(ApiError::bad_request("缺少 key"));
     }

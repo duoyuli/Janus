@@ -2,13 +2,12 @@
 //! read about this machine.
 
 use super::Wording;
-use super::{ApiError, ApiResult, ok, reply};
+use super::{ApiError, ApiResult, Body, Params, ok, reply};
 use crate::agents;
 use crate::orchestrator::App;
 use crate::util::expand_home;
 use crate::wire::wire_enum;
-use axum::Json;
-use axum::extract::{Path as UrlPath, Query, State};
+use axum::extract::{Path as UrlPath, State};
 use axum::http::header;
 use axum::response::IntoResponse;
 use serde::Deserialize;
@@ -68,7 +67,7 @@ pub(super) async fn meta(State(app): State<Arc<App>>) -> ApiResult {
 pub(super) async fn seed_choice(
     State(app): State<Arc<App>>,
     UrlPath(id): UrlPath<String>,
-    Json(body): Json<Value>,
+    Body(body): Body<Value>,
 ) -> ApiResult {
     let field = body["field"].as_str().unwrap_or_default();
     reply(app.seed_choice(&id, field, body["adopt"].as_bool().unwrap_or(false))?)
@@ -128,7 +127,7 @@ pub(super) async fn language(State(app): State<Arc<App>>) -> ApiResult {
     reply(json!({ "language": app.language() }))
 }
 
-pub(super) async fn save_language(State(app): State<Arc<App>>, Json(body): Json<Value>) -> ApiResult {
+pub(super) async fn save_language(State(app): State<Arc<App>>, Body(body): Body<Value>) -> ApiResult {
     reply(app.save_language(&body)?)
 }
 
@@ -138,24 +137,24 @@ pub(super) async fn time_zone(State(app): State<Arc<App>>, Wording(lang): Wordin
     reply(app.time_zone_view(lang)?)
 }
 
-pub(super) async fn save_time_zone(State(app): State<Arc<App>>, Json(body): Json<Value>) -> ApiResult {
+pub(super) async fn save_time_zone(State(app): State<Arc<App>>, Body(body): Body<Value>) -> ApiResult {
     reply(app.save_time_zone(&body)?)
 }
 
-pub(super) async fn save_host_env(State(app): State<Arc<App>>, Json(body): Json<Value>) -> ApiResult {
+pub(super) async fn save_host_env(State(app): State<Arc<App>>, Body(body): Body<Value>) -> ApiResult {
     reply(app.save_host_env(&body)?)
 }
 
 /// Run a command as the person and as an agent would, to compare: the app on this Mac only, as it
 /// runs what it is given.
-pub(super) async fn try_host_command(State(app): State<Arc<App>>, Json(body): Json<Value>) -> ApiResult {
+pub(super) async fn try_host_command(State(app): State<Arc<App>>, Body(body): Body<Value>) -> ApiResult {
     reply(app.try_host_command(body["command"].as_str().unwrap_or("")).await?)
 }
 
 pub(super) async fn save(
     State(app): State<Arc<App>>,
     UrlPath(kind): UrlPath<String>,
-    Json(body): Json<Value>,
+    Body(body): Body<Value>,
 ) -> ApiResult {
     reply(match SetupKind::of(&kind)? {
         SetupKind::Connections => json!(app.save_connection(&input(body)?)?),
@@ -209,7 +208,7 @@ pub(super) async fn role_avatar(State(app): State<Arc<App>>, UrlPath(id): UrlPat
 pub(super) async fn set_role_avatar(
     State(app): State<Arc<App>>,
     UrlPath(id): UrlPath<String>,
-    Json(body): Json<Value>,
+    Body(body): Body<Value>,
 ) -> ApiResult {
     let data = body["data"].as_str().ok_or_else(|| ApiError::bad_request("缺少头像数据 data"))?;
     reply(app.set_role_avatar(&id, Some(data))?)
@@ -226,7 +225,7 @@ pub(super) async fn role_file(State(app): State<Arc<App>>, UrlPath(id): UrlPath<
 }
 
 /// Rename a group of digital employees: `{from, to}`.
-pub(super) async fn rename_role_group(State(app): State<Arc<App>>, Json(body): Json<Value>) -> ApiResult {
+pub(super) async fn rename_role_group(State(app): State<Arc<App>>, Body(body): Body<Value>) -> ApiResult {
     let text = |k: &str| body[k].as_str().unwrap_or("").to_string();
     reply(json!({ "moved": app.rename_role_group(&text("from"), &text("to"))? }))
 }
@@ -236,7 +235,7 @@ pub(super) async fn rename_role_group(State(app): State<Arc<App>>, Json(body): J
 pub(super) async fn brief_draft(
     State(app): State<Arc<App>>,
     UrlPath(id): UrlPath<String>,
-    Json(body): Json<Value>,
+    Body(body): Body<Value>,
 ) -> ApiResult {
     let lines: Vec<String> =
         body["lines"].as_array().into_iter().flatten().filter_map(|l| l.as_str()).map(str::to_string).collect();
@@ -244,7 +243,7 @@ pub(super) async fn brief_draft(
 }
 
 /// Put a whole group on one agent: `{group, connection}` (`group` empty: those in no group).
-pub(super) async fn bind_role_group(State(app): State<Arc<App>>, Json(body): Json<Value>) -> ApiResult {
+pub(super) async fn bind_role_group(State(app): State<Arc<App>>, Body(body): Body<Value>) -> ApiResult {
     let text = |k: &str| body[k].as_str().unwrap_or("").to_string();
     reply(app.bind_role_group(&text("group"), &text("connection"))?)
 }
@@ -255,7 +254,7 @@ pub(super) struct PreviewQuery {
     source: Option<String>,
 }
 
-pub(super) async fn local_preview(State(app): State<Arc<App>>, Query(q): Query<PreviewQuery>) -> ApiResult {
+pub(super) async fn local_preview(State(app): State<Arc<App>>, Params(q): Params<PreviewQuery>) -> ApiResult {
     reply(agents::local_preview(&q.kind, q.source.as_deref().unwrap_or(""), &app.cfg.host_home)?)
 }
 
@@ -278,7 +277,7 @@ pub(super) async fn adapter_action(
     State(app): State<Arc<App>>,
     UrlPath((id, action)): UrlPath<(String, String)>,
     Wording(lang): Wording,
-    body: Option<Json<Value>>,
+    body: Option<Body<Value>>,
 ) -> ApiResult {
     let action = AdapterAction::parse(&action).ok_or_else(|| ApiError::not_found(format!("没有这个操作：{action}")))?;
     let body = body.map(|b| b.0).unwrap_or_default();
@@ -296,7 +295,7 @@ pub(super) struct SuggestQuery {
     name: Option<String>,
 }
 
-pub(super) async fn suggest_id(State(app): State<Arc<App>>, Query(q): Query<SuggestQuery>) -> ApiResult {
+pub(super) async fn suggest_id(State(app): State<Arc<App>>, Params(q): Params<SuggestQuery>) -> ApiResult {
     reply(json!({ "id": app.suggest_agent_id(&q.kind, q.name.as_deref().unwrap_or(""))? }))
 }
 
@@ -314,7 +313,7 @@ pub(super) struct InspectQuery {
 /// uncommitted changes, and that in a line (`text`) written in `?lang=`.
 pub(super) async fn inspect(
     State(app): State<Arc<App>>,
-    Query(q): Query<InspectQuery>,
+    Params(q): Params<InspectQuery>,
     Wording(l): Wording,
 ) -> ApiResult {
     use crate::lang::tr;
@@ -370,14 +369,14 @@ pub(super) async fn role_stats(State(app): State<Arc<App>>, Wording(lang): Wordi
 pub(super) async fn role_draft(
     State(app): State<Arc<App>>,
     Wording(lang): Wording,
-    Json(draft): Json<Value>,
+    Body(draft): Body<Value>,
 ) -> ApiResult {
     reply(crate::setup_view::role_draft(&draft, &app.connections()?, lang))
 }
 
 /// An agent's environment text with its auth's template brought in (`{text, kind, auth}`): the
 /// template's lines for variables the text does not set yet, after what is there.
-pub(super) async fn env_template(Json(body): Json<Value>) -> ApiResult {
+pub(super) async fn env_template(Body(body): Body<Value>) -> ApiResult {
     let kinds = agents::kinds();
     let template = kinds
         .as_array()

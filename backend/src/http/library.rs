@@ -2,11 +2,10 @@
 // @project-doc docs/interfaces/20261031-http_api.md#library
 
 use super::Wording;
-use super::{ApiError, ApiResult, ok, reply};
+use super::{ApiError, ApiResult, Body, ok, reply};
 use crate::library::Item;
 use crate::orchestrator::App;
 use crate::wire::wire_enum;
-use axum::Json;
 use axum::extract::{Path as UrlPath, State};
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -22,7 +21,7 @@ pub(super) async fn library(State(app): State<Arc<App>>, Wording(lang): Wording)
 
 /// The MCP router's settings: whether it gives `run_code` (code mode).
 // @project-doc docs/interfaces/20261031-http_api.md#library
-pub(super) async fn save_router(State(app): State<Arc<App>>, Json(body): Json<Value>) -> ApiResult {
+pub(super) async fn save_router(State(app): State<Arc<App>>, Body(body): Body<Value>) -> ApiResult {
     reply(app.save_code_mode(&body)?)
 }
 
@@ -59,7 +58,7 @@ pub(super) async fn mcp_draft(
 
 /// One edit in the MCP editor: `{draft, line?, text?}`, the draft with a typed command line or
 /// JSON, comes back as the editor draws it (`setup_view::mcp_draft::edit`).
-pub(super) async fn edit_mcp_draft(Wording(lang): Wording, Json(body): Json<Value>) -> ApiResult {
+pub(super) async fn edit_mcp_draft(Wording(lang): Wording, Body(body): Body<Value>) -> ApiResult {
     use crate::setup_view::mcp_draft;
     let draft: mcp_draft::Draft = serde_json::from_value(body["draft"].clone()).unwrap_or_default();
     reply(mcp_draft::edit(draft, body["line"].as_str(), body["text"].as_str(), lang))
@@ -88,7 +87,7 @@ wire_enum! {
 pub(super) async fn add_pick(
     State(app): State<Arc<App>>,
     Wording(lang): Wording,
-    Json(body): Json<Value>,
+    Body(body): Body<Value>,
 ) -> ApiResult {
     use crate::lang::tr;
     use crate::setup_view::{mcp_draft, picks};
@@ -157,24 +156,24 @@ pub(super) async fn refresh_item(State(app): State<Arc<App>>, UrlPath(id): UrlPa
     reply(app.refresh_item(&id).await?)
 }
 
-pub(super) async fn create_skill(State(app): State<Arc<App>>, Json(body): Json<Value>) -> ApiResult {
+pub(super) async fn create_skill(State(app): State<Arc<App>>, Body(body): Body<Value>) -> ApiResult {
     reply(app.create_skill(&body).await?)
 }
 
 pub(super) async fn edit_skill(
     State(app): State<Arc<App>>,
     UrlPath(id): UrlPath<String>,
-    Json(body): Json<Value>,
+    Body(body): Body<Value>,
 ) -> ApiResult {
     reply(app.edit_skill(&id, &body).await?)
 }
 
 // @project-doc docs/interfaces/20261031-http_api.md#folder_skills
-pub(super) async fn scan_skill_folder(State(app): State<Arc<App>>, Json(body): Json<Value>) -> ApiResult {
+pub(super) async fn scan_skill_folder(State(app): State<Arc<App>>, Body(body): Body<Value>) -> ApiResult {
     reply(app.scan_skill_folder(body["path"].as_str().unwrap_or(""))?)
 }
 
-pub(super) async fn import_skill(State(app): State<Arc<App>>, Json(body): Json<Value>) -> ApiResult {
+pub(super) async fn import_skill(State(app): State<Arc<App>>, Body(body): Body<Value>) -> ApiResult {
     let path = body["path"].as_str().unwrap_or("");
     match body.get("paths") {
         Some(paths) => {
@@ -194,19 +193,19 @@ fn warmed(app: &Arc<App>, saved: anyhow::Result<Item>) -> ApiResult {
     reply(item)
 }
 
-pub(super) async fn create_mcp(State(app): State<Arc<App>>, Json(body): Json<Value>) -> ApiResult {
+pub(super) async fn create_mcp(State(app): State<Arc<App>>, Body(body): Body<Value>) -> ApiResult {
     warmed(&app, app.save_mcp(None, &body).await)
 }
 
 pub(super) async fn edit_mcp(
     State(app): State<Arc<App>>,
     UrlPath(id): UrlPath<String>,
-    Json(body): Json<Value>,
+    Body(body): Body<Value>,
 ) -> ApiResult {
     warmed(&app, app.save_mcp(Some(&id), &body).await)
 }
 
-pub(super) async fn import_mcp(State(app): State<Arc<App>>, Json(body): Json<Value>) -> ApiResult {
+pub(super) async fn import_mcp(State(app): State<Arc<App>>, Body(body): Body<Value>) -> ApiResult {
     let imported = app.import_mcp_config(body["text"].as_str().unwrap_or("")).await?;
     for id in imported["items"].as_array().into_iter().flatten().filter_map(|i| i["id"].as_str()) {
         app.warm_mcp(id);
@@ -220,7 +219,7 @@ pub(super) async fn warm_mcp(State(app): State<Arc<App>>, UrlPath(id): UrlPath<S
     ok()
 }
 
-pub(super) async fn add_source(State(app): State<Arc<App>>, Json(body): Json<Value>) -> ApiResult {
+pub(super) async fn add_source(State(app): State<Arc<App>>, Body(body): Body<Value>) -> ApiResult {
     reply(app.add_source(body["url"].as_str().unwrap_or("")).await?)
 }
 
@@ -231,7 +230,7 @@ pub(super) async fn check_sources(State(app): State<Arc<App>>) -> ApiResult {
 pub(super) async fn import_from_source(
     State(app): State<Arc<App>>,
     UrlPath(id): UrlPath<String>,
-    Json(body): Json<Value>,
+    Body(body): Body<Value>,
 ) -> ApiResult {
     let paths: Vec<String> =
         body["paths"].as_array().into_iter().flatten().filter_map(|p| p.as_str().map(str::to_owned)).collect();

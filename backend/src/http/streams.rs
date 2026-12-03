@@ -3,13 +3,12 @@
 
 use super::Wording;
 use super::runs::After;
-use super::{ApiError, ApiResult, reply};
+use super::{ApiError, ApiResult, Body, Params, reply};
 use crate::db;
 use crate::lang::Lang;
 use crate::orchestrator::{App, Change, SessionKey};
 use crate::run_view::preview::Previews;
-use axum::Json;
-use axum::extract::{Path as UrlPath, Query, State};
+use axum::extract::{Path as UrlPath, State};
 use axum::http::StatusCode;
 use axum::response::IntoResponse;
 use axum::response::sse::{Event as SseEvent, KeepAlive, Sse};
@@ -36,7 +35,7 @@ fn lagged() -> Result<SseEvent, Infallible> {
 pub(super) async fn run(
     State(app): State<Arc<App>>,
     UrlPath(id): UrlPath<String>,
-    Query(q): Query<After>,
+    Params(q): Params<After>,
     Wording(lang): Wording,
 ) -> ApiResult {
     let events = run_events(&app, id, q.after.unwrap_or(0), lang)?;
@@ -169,7 +168,7 @@ fn mcp_reply(answer: anyhow::Result<Option<Value>>) -> ApiResult {
 pub(super) async fn lead_board(
     State(app): State<Arc<App>>,
     UrlPath((run, token)): UrlPath<(String, String)>,
-    Json(body): Json<Value>,
+    Body(body): Body<Value>,
 ) -> ApiResult {
     mcp_reply(app.mcp(&run, &token, &SessionKey::Lead, body).await)
 }
@@ -177,7 +176,7 @@ pub(super) async fn lead_board(
 pub(super) async fn task_board(
     State(app): State<Arc<App>>,
     UrlPath((run, token, task)): UrlPath<(String, String, String)>,
-    Json(body): Json<Value>,
+    Body(body): Body<Value>,
 ) -> ApiResult {
     mcp_reply(app.mcp(&run, &token, &SessionKey::Task(task), body).await)
 }
@@ -187,7 +186,7 @@ pub(super) async fn task_board(
 pub(super) async fn lead_tools(
     State(app): State<Arc<App>>,
     UrlPath((run, token)): UrlPath<(String, String)>,
-    Json(body): Json<Value>,
+    Body(body): Body<Value>,
 ) -> ApiResult {
     mcp_reply(app.mcp_tools(&run, &token, &SessionKey::Lead, body).await)
 }
@@ -195,7 +194,7 @@ pub(super) async fn lead_tools(
 pub(super) async fn task_tools(
     State(app): State<Arc<App>>,
     UrlPath((run, token, task)): UrlPath<(String, String, String)>,
-    Json(body): Json<Value>,
+    Body(body): Body<Value>,
 ) -> ApiResult {
     mcp_reply(app.mcp_tools(&run, &token, &SessionKey::Task(task), body).await)
 }

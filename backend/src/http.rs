@@ -129,15 +129,70 @@ impl axum::extract::FromRequestParts<Arc<App>> for Wording {
         struct Asked {
             lang: Option<String>,
         }
-        let asked = axum::extract::Query::<Asked>::try_from_uri(&parts.uri)
-            .map_err(|e| ApiError::bad_request(format!("{e}")))?;
-        match asked.0.lang {
+        let Params(asked) = Params::<Asked>::from_request_parts(parts, app).await?;
+        match asked.lang {
             None => Ok(Wording(app.language())),
             Some(l) => crate::lang::Lang::parse(&l)
                 .map(Wording)
                 .ok_or_else(|| ApiError::bad_request(format!("未知的语言：{l}"))),
         }
     }
+}
+
+/// A request's JSON body. One that is not JSON, or not the shape the route reads, is refused with
+/// 400 and a message like every other refusal, not axum's English 415 or 422. `Option<Body<T>>`
+/// is `None` when the request has no body type at all.
+pub(crate) struct Body<T>(pub T);
+
+impl<T: serde::de::DeserializeOwned, S: Send + Sync> axum::extract::FromRequest<S> for Body<T> {
+    type Rejection = ApiError;
+
+    async fn from_request(req: Request, state: &S) -> Result<Self, ApiError> {
+        Json::<T>::from_request(req, state).await.map(|Json(v)| Body(v)).map_err(body_refused)
+    }
+}
+
+impl<T: serde::de::DeserializeOwned, S: Send + Sync> axum::extract::OptionalFromRequest<S> for Body<T> {
+    type Rejection = ApiError;
+
+    async fn from_request(req: Request, state: &S) -> Result<Option<Self>, ApiError> {
+        <Json<T> as axum::extract::OptionalFromRequest<S>>::from_request(req, state)
+            .await
+            .map(|b| b.map(|Json(v)| Body(v)))
+            .map_err(body_refused)
+    }
+}
+
+fn body_refused(r: axum::extract::rejection::JsonRejection) -> ApiError {
+    use axum::extract::rejection::JsonRejection as R;
+    ApiError::bad_request(match r {
+        R::MissingJsonContentType(_) => "请求体要是 JSON（Content-Type: application/json）".to_string(),
+        R::JsonSyntaxError(_) => format!("请求体不是合法的 JSON：{}", detail(&r.body_text())),
+        R::JsonDataError(_) => format!("请求体的内容不对：{}", detail(&r.body_text())),
+        _ => format!("读不到请求体：{}", detail(&r.body_text())),
+    })
+}
+
+/// A route's query parameters. Ones that are missing or not the shape the route reads are refused
+/// with 400 and a message like every other refusal.
+pub(crate) struct Params<T>(pub T);
+
+impl<T: serde::de::DeserializeOwned, S: Send + Sync> axum::extract::FromRequestParts<S> for Params<T> {
+    type Rejection = ApiError;
+
+    async fn from_request_parts(parts: &mut axum::http::request::Parts, _: &S) -> Result<Self, ApiError> {
+        axum::extract::Query::<T>::try_from_uri(&parts.uri)
+            .map(|q| Params(q.0))
+            .map_err(|r| ApiError::bad_request(format!("查询参数不对：{}", detail(&r.body_text()))))
+    }
+}
+
+/// What serde said was wrong, without the English sentence axum puts before it.
+fn detail(text: &str) -> &str {
+    ["into the target type: ", "query string: ", "JSON body: "]
+        .iter()
+        .find_map(|p| text.split_once(p).map(|(_, rest)| rest))
+        .unwrap_or(text)
 }
 
 /// Which listener a request came in on: this Mac's own address, or the local network's while the
@@ -388,5 +443,29 @@ mod tests {
         assert_eq!(year.text().await.unwrap(), "没有这个区间：year");
         let week = http.get(format!("{base}/api/usage/receipt?period=week")).send().await.unwrap();
         assert_eq!(week.status(), reqwest::StatusCode::OK);
+    }
+
+    #[tokio::test]
+    async fn a_body_or_query_the_route_cannot_read_is_refused_in_words() {
+        let base = serve_local("http-body").await;
+        let http = reqwest::Client::new();
+        let mark = |ty: &'static str, body: &'static str| {
+            http.post(format!("{base}/api/inbox/marks")).header("content-type", ty).body(body).send()
+        };
+        let refused = |r: reqwest::Response| async move { (r.status(), r.text().await.unwrap()) };
+        let (status, text) = refused(mark("application/json", "{").await.unwrap()).await;
+        assert_eq!(status, reqwest::StatusCode::BAD_REQUEST);
+        assert!(text.starts_with("请求体不是合法的 JSON："), "{text}");
+        let (status, text) = refused(mark("application/json", r#"{"key": 1}"#).await.unwrap()).await;
+        assert_eq!(status, reqwest::StatusCode::BAD_REQUEST);
+        assert!(text.starts_with("请求体的内容不对：key: invalid type"), "{text}");
+        let (status, text) = refused(mark("text/plain", r#"{"key": "k"}"#).await.unwrap()).await;
+        assert_eq!(status, reqwest::StatusCode::BAD_REQUEST);
+        assert_eq!(text, "请求体要是 JSON（Content-Type: application/json）");
+        let (status, text) = refused(http.get(format!("{base}/api/usage/receipt")).send().await.unwrap()).await;
+        assert_eq!(status, reqwest::StatusCode::BAD_REQUEST);
+        assert_eq!(text, "查询参数不对：missing field `period`");
+        let ok = mark("application/json", r#"{"key": "k"}"#).await.unwrap();
+        assert_eq!(ok.status(), reqwest::StatusCode::OK);
     }
 }

@@ -5,11 +5,11 @@
 //! network switch.
 // @project-doc docs/operations/20261031-security.md#paired_devices
 
-use super::{ApiError, ApiResult, Client, Via, from_local_app, ok, reply};
+use super::{ApiError, ApiResult, Body, Client, Via, from_local_app, ok, reply};
 use crate::devices::{COOKIE, ClaimRefused};
 use crate::orchestrator::App;
 use axum::Json;
-use axum::body::{Body, Bytes};
+use axum::body::Bytes;
 use axum::extract::{ConnectInfo, Extension, Path as UrlPath, Request, State};
 use axum::http::{HeaderMap, HeaderValue, Method, StatusCode, header};
 use axum::middleware::Next;
@@ -118,7 +118,7 @@ pub(super) async fn guard(State((app, via)): State<(Arc<App>, Via)>, mut req: Re
     // An open stream ends when its device is unpaired, or when the network switch turns off.
     let (parts, body) = resp.into_parts();
     let stop = Box::pin(until_cut(app, device.id, via));
-    Response::from_parts(parts, Body::from_stream(Cut { body: body.into_data_stream(), stop, done: false }))
+    Response::from_parts(parts, axum::body::Body::from_stream(Cut { body: body.into_data_stream(), stop, done: false }))
 }
 
 /// Resolves once device `id` may no longer follow the stream it opened through `via`.
@@ -162,7 +162,7 @@ pub(super) async fn pairing(State(app): State<Arc<App>>) -> ApiResult {
 }
 
 /// Pair the device that opened a code: it gets its cookie.
-pub(super) async fn claim(State(app): State<Arc<App>>, Json(body): Json<Value>) -> Response {
+pub(super) async fn claim(State(app): State<Arc<App>>, Body(body): Body<Value>) -> Response {
     match app.claim_device(&body) {
         Ok((device, token)) => {
             let cookie = format!("{COOKIE}={token}; Path=/; HttpOnly; SameSite=Strict; Max-Age={COOKIE_MAX_AGE}");
@@ -206,7 +206,7 @@ pub(super) async fn lan_access(State(app): State<Arc<App>>) -> ApiResult {
 
 /// Turn the network switch: only the app on this Mac may, so a paired device cannot open Janus to
 /// the network it is on. The listener starts or stops at once.
-pub(super) async fn save_lan_access(State(app): State<Arc<App>>, Json(body): Json<Value>) -> ApiResult {
+pub(super) async fn save_lan_access(State(app): State<Arc<App>>, Body(body): Body<Value>) -> ApiResult {
     app.save_lan_access(&body)?;
     super::lan::apply(&app);
     reply(app.lan_access())

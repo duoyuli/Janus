@@ -2,12 +2,11 @@
 //! usage bill and model prices across runs.
 
 use super::Wording;
-use super::{ApiError, ApiResult, ok, reply};
+use super::{ApiError, ApiResult, Body, Params, ok, reply};
 use crate::orchestrator::{ActionReply, ActionRequest, App, NewChat, NewRun};
 use crate::status::{RunKind, RunStatus};
 use crate::{bill, db, prices, usage};
-use axum::Json;
-use axum::extract::{Path as UrlPath, Query, State};
+use axum::extract::{Path as UrlPath, State};
 use axum::http::header;
 use axum::response::IntoResponse;
 use serde::Deserialize;
@@ -31,7 +30,11 @@ pub(super) struct RunsQuery {
 /// Loop sessions (`?kind=loop`), of one workspace with `?workspace=`, dispatched by one Loop with `?loop=`. A page has `limit` runs (50 by default, at most 500) and
 /// `next`, the cursor of the page after it (`null` on the last page).
 // @project-doc docs/interfaces/20261031-http_api.md#run_list
-pub(super) async fn list(State(app): State<Arc<App>>, Query(q): Query<RunsQuery>, Wording(lang): Wording) -> ApiResult {
+pub(super) async fn list(
+    State(app): State<Arc<App>>,
+    Params(q): Params<RunsQuery>,
+    Wording(lang): Wording,
+) -> ApiResult {
     let kind = match q.kind.as_deref() {
         None => RunKind::Goal,
         Some(k) => RunKind::parse(k).ok_or_else(|| ApiError::bad_request(format!("未知的类型：{k}")))?,
@@ -73,7 +76,7 @@ pub(super) async fn workspaces(State(app): State<Arc<App>>) -> ApiResult {
 
 /// Start a conversation with one digital employee; it opens with the first message.
 // @project-doc docs/interfaces/20261031-http_api.md#chats
-pub(super) async fn create_chat(State(app): State<Arc<App>>, Json(req): Json<NewChat>) -> ApiResult {
+pub(super) async fn create_chat(State(app): State<Arc<App>>, Body(req): Body<NewChat>) -> ApiResult {
     reply(json!({ "id": app.create_chat(req).await? }))
 }
 
@@ -84,11 +87,11 @@ pub(super) struct PreflightQuery {
 
 /// What to remind the person of before a run starts in a workspace (they may go ahead anyway).
 // @project-doc docs/interfaces/20261031-http_api.md#run_preflight
-pub(super) async fn preflight(State(app): State<Arc<App>>, Query(q): Query<PreflightQuery>) -> ApiResult {
+pub(super) async fn preflight(State(app): State<Arc<App>>, Params(q): Params<PreflightQuery>) -> ApiResult {
     reply(json!(app.preflight(&q.workspace).await?))
 }
 
-pub(super) async fn create(State(app): State<Arc<App>>, Json(req): Json<NewRun>) -> ApiResult {
+pub(super) async fn create(State(app): State<Arc<App>>, Body(req): Body<NewRun>) -> ApiResult {
     reply(json!({ "id": app.create_run(req).await? }))
 }
 
@@ -124,7 +127,7 @@ pub(super) struct RunQuery {
 pub(super) async fn get(
     State(app): State<Arc<App>>,
     UrlPath(id): UrlPath<String>,
-    Query(q): Query<RunQuery>,
+    Params(q): Params<RunQuery>,
 ) -> ApiResult {
     let run = stored_run(&app, &id)?;
     let seq = app.db.max_seq(&id)?;
@@ -144,7 +147,7 @@ pub(super) struct Until {
 pub(super) async fn usage(
     State(app): State<Arc<App>>,
     UrlPath(id): UrlPath<String>,
-    Query(q): Query<Until>,
+    Params(q): Params<Until>,
     Wording(lang): Wording,
 ) -> ApiResult {
     let j = super::blocking(move || {
@@ -168,7 +171,7 @@ pub(super) struct ReceiptQuery {
 // @project-doc docs/architecture/20261031-frontend.md#usage_bill
 pub(super) async fn usage_receipt(
     State(app): State<Arc<App>>,
-    Query(q): Query<ReceiptQuery>,
+    Params(q): Params<ReceiptQuery>,
     Wording(lang): Wording,
 ) -> ApiResult {
     use crate::setup_view::bill as receipt;
@@ -224,7 +227,7 @@ pub(super) struct Proposed {
 pub(super) async fn create_proposed(
     State(app): State<Arc<App>>,
     UrlPath(id): UrlPath<String>,
-    Json(p): Json<Proposed>,
+    Body(p): Body<Proposed>,
 ) -> ApiResult {
     stored_run(&app, &id)?;
     reply(app.create_proposed(&id, p.proposal, &p.picks, &p.edits, &p.connection)?)
@@ -234,7 +237,7 @@ pub(super) async fn create_proposed(
 pub(super) async fn decline_proposed(
     State(app): State<Arc<App>>,
     UrlPath(id): UrlPath<String>,
-    Json(p): Json<Proposed>,
+    Body(p): Body<Proposed>,
 ) -> ApiResult {
     stored_run(&app, &id)?;
     app.decline_proposed(&id, p.proposal)?;
@@ -244,7 +247,7 @@ pub(super) async fn decline_proposed(
 pub(super) async fn action(
     State(app): State<Arc<App>>,
     UrlPath(id): UrlPath<String>,
-    Json(body): Json<Value>,
+    Body(body): Body<Value>,
 ) -> ApiResult {
     let req: ActionRequest =
         serde_json::from_value(body).map_err(|e| ApiError::bad_request(format!("操作的内容不对：{e}")))?;

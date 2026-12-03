@@ -7,11 +7,10 @@
 
 use super::runs::stored_run;
 use super::setup::PathQuery;
-use super::{ApiError, ApiResult, reply};
+use super::{ApiError, ApiResult, Body, Params, reply};
 use crate::db::RunRow;
 use crate::orchestrator::App;
-use axum::Json;
-use axum::extract::{Path as UrlPath, Query, State};
+use axum::extract::{Path as UrlPath, State};
 use axum::http::header;
 use axum::response::IntoResponse;
 use serde::Deserialize;
@@ -79,7 +78,7 @@ fn text_reply(path: &Path) -> ApiResult {
 pub(super) async fn doc(
     State(app): State<Arc<App>>,
     UrlPath(id): UrlPath<String>,
-    Query(q): Query<PathQuery>,
+    Params(q): Params<PathQuery>,
 ) -> ApiResult {
     let row = stored_run(&app, &id)?;
     text_reply(&run_doc(&app, &row, &q.path)?)
@@ -182,7 +181,7 @@ fn resolve(doc: &Path, target: &str, home: &Path) -> PathBuf {
 pub(super) async fn doc_asset(
     State(app): State<Arc<App>>,
     UrlPath(id): UrlPath<String>,
-    Query(q): Query<AssetQuery>,
+    Params(q): Params<AssetQuery>,
 ) -> ApiResult {
     let row = stored_run(&app, &id)?;
     let doc = run_doc(&app, &row, &q.doc)?;
@@ -210,7 +209,7 @@ pub(super) async fn doc_asset(
 pub(super) async fn image(
     State(app): State<Arc<App>>,
     UrlPath(id): UrlPath<String>,
-    Query(q): Query<PathQuery>,
+    Params(q): Params<PathQuery>,
 ) -> ApiResult {
     let row = stored_run(&app, &id)?;
     let real = real_file(Path::new(&q.path))?;
@@ -227,7 +226,7 @@ pub(super) async fn image(
 pub(super) async fn diff(
     State(app): State<Arc<App>>,
     UrlPath(id): UrlPath<String>,
-    Query(q): Query<PathQuery>,
+    Params(q): Params<PathQuery>,
 ) -> ApiResult {
     let row = stored_run(&app, &id)?;
     let real = real_file(Path::new(&q.path))?;
@@ -253,7 +252,7 @@ pub(super) struct ReviewBody {
 pub(super) async fn review_message(
     State(app): State<Arc<App>>,
     UrlPath(id): UrlPath<String>,
-    Json(b): Json<ReviewBody>,
+    Body(b): Body<ReviewBody>,
 ) -> ApiResult {
     let row = stored_run(&app, &id)?;
     let real = real_file(Path::new(&b.path))?;

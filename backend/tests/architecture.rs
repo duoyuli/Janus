@@ -141,6 +141,22 @@ fn routes_read_the_language_through_wording() {
     assert!(found.is_empty(), "take `Wording(lang): Wording` instead:\n{}", found.join("\n"));
 }
 
+/// A route reads its body through `Body` and its query through `Params`, so that a request it
+/// cannot read is refused in words like every other refusal, not with axum's English 415 or 422.
+#[test]
+fn routes_read_bodies_and_queries_through_janus_extractors() {
+    let mut found = Vec::new();
+    for path in sources("backend/src/http", &["rs"]) {
+        let text = fs::read_to_string(&path).unwrap();
+        for (i, line) in production(&path, &text).lines().enumerate() {
+            if [": Json<", ": Query<", "Option<Json<", "Option<Query<"].iter().any(|p| line.contains(p)) {
+                found.push(format!("{}:{}: {}", rel(&path), i + 1, line.trim()));
+            }
+        }
+    }
+    assert!(found.is_empty(), "take `Body(b): Body<T>` or `Params(q): Params<T>` instead:\n{}", found.join("\n"));
+}
+
 /// A write to the database whose failure is thrown away leaves what Janus holds in memory and
 /// what it finds after a restart apart, without a word (a run's status, an attempt's end). Its
 /// error goes up with `?`, or into Janus's log with `config::logged`.

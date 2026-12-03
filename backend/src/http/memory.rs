@@ -3,9 +3,8 @@
 // @project-doc docs/interfaces/20261031-http_api.md#memories
 
 use super::Wording;
-use super::{ApiError, ApiResult, ok, reply};
+use super::{ApiError, ApiResult, Body, ok, reply};
 use crate::orchestrator::App;
-use axum::Json;
 use axum::extract::{Path as UrlPath, State};
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -29,7 +28,7 @@ pub(super) async fn consolidate(State(app): State<Arc<App>>, UrlPath(workspace):
 pub(super) async fn update(
     State(app): State<Arc<App>>,
     UrlPath(id): UrlPath<String>,
-    Json(body): Json<Value>,
+    Body(body): Body<Value>,
 ) -> ApiResult {
     match app.edit_memory(&id, &body)? {
         Some(note) => reply(note),
@@ -60,7 +59,7 @@ pub(super) struct RestoreBody {
 pub(super) async fn restore(
     State(app): State<Arc<App>>,
     UrlPath(id): UrlPath<String>,
-    Json(body): Json<RestoreBody>,
+    Body(body): Body<RestoreBody>,
 ) -> ApiResult {
     match app.restore_memory(&id, body.seq)? {
         Some(note) => reply(note),

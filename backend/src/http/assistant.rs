@@ -3,12 +3,12 @@
 // @project-doc docs/interfaces/20261031-http_api.md#assistant
 
 use super::Wording;
-use super::{ApiError, ApiResult, app_only, reply};
+use super::{ApiError, ApiResult, Body, Params, app_only, reply};
 use crate::orchestrator::App;
-use axum::extract::{Path as UrlPath, Query, State};
+use axum::Router;
+use axum::extract::{Path as UrlPath, State};
 use axum::middleware::from_fn_with_state;
 use axum::routing::{delete, get, post, put};
-use axum::{Json, Router};
 use serde::Deserialize;
 use serde_json::Value;
 use std::sync::Arc;
@@ -41,7 +41,7 @@ pub(super) struct ViewQuery {
     brief: Option<String>,
 }
 
-async fn view(State(app): State<Arc<App>>, Query(q): Query<ViewQuery>, Wording(lang): Wording) -> ApiResult {
+async fn view(State(app): State<Arc<App>>, Params(q): Params<ViewQuery>, Wording(lang): Wording) -> ApiResult {
     reply(app.assistant_view(lang, q.brief.as_deref())?)
 }
 
@@ -49,11 +49,11 @@ async fn forget(State(app): State<Arc<App>>) -> ApiResult {
     reply(app.forget_assistant()?)
 }
 
-async fn settings(State(app): State<Arc<App>>, Json(body): Json<Value>) -> ApiResult {
+async fn settings(State(app): State<Arc<App>>, Body(body): Body<Value>) -> ApiResult {
     reply(app.save_assistant_settings(&body)?)
 }
 
-async fn consent(State(app): State<Arc<App>>, Json(body): Json<Value>) -> ApiResult {
+async fn consent(State(app): State<Arc<App>>, Body(body): Body<Value>) -> ApiResult {
     reply(app.assistant_consent(&body)?)
 }
 
@@ -69,7 +69,7 @@ async fn brief(State(app): State<Arc<App>>) -> ApiResult {
     reply(app.assistant_brief().await?)
 }
 
-async fn message(State(app): State<Arc<App>>, Json(body): Json<Value>) -> ApiResult {
+async fn message(State(app): State<Arc<App>>, Body(body): Body<Value>) -> ApiResult {
     reply(app.assistant_message(&body).await?)
 }
 
@@ -84,14 +84,14 @@ async fn drop_brief(State(app): State<Arc<App>>, UrlPath(id): UrlPath<String>) -
     }
 }
 
-async fn add_source(State(app): State<Arc<App>>, Json(body): Json<Value>) -> ApiResult {
+async fn add_source(State(app): State<Arc<App>>, Body(body): Body<Value>) -> ApiResult {
     reply(app.add_assistant_source(&body)?)
 }
 
 async fn update_source(
     State(app): State<Arc<App>>,
     UrlPath(id): UrlPath<String>,
-    Json(body): Json<Value>,
+    Body(body): Body<Value>,
 ) -> ApiResult {
     match app.update_assistant_source(&id, &body)? {
         Some(s) => reply(s),
@@ -110,7 +110,7 @@ async fn apps(State(app): State<Arc<App>>, UrlPath(id): UrlPath<String>) -> ApiR
     reply(app.notification_apps(&id)?)
 }
 
-async fn approve(State(app): State<Arc<App>>, UrlPath(id): UrlPath<String>, Json(body): Json<Value>) -> ApiResult {
+async fn approve(State(app): State<Arc<App>>, UrlPath(id): UrlPath<String>, Body(body): Body<Value>) -> ApiResult {
     reply(app.approve_proposal(&id, &body)?)
 }
 
@@ -122,11 +122,11 @@ async fn undo(State(app): State<Arc<App>>, UrlPath(id): UrlPath<String>) -> ApiR
     reply(app.undo_assistant(&id)?)
 }
 
-async fn add_memory(State(app): State<Arc<App>>, Json(body): Json<Value>) -> ApiResult {
+async fn add_memory(State(app): State<Arc<App>>, Body(body): Body<Value>) -> ApiResult {
     reply(app.add_assistant_memory(&body)?)
 }
 
-async fn edit_memory(State(app): State<Arc<App>>, UrlPath(id): UrlPath<String>, Json(body): Json<Value>) -> ApiResult {
+async fn edit_memory(State(app): State<Arc<App>>, UrlPath(id): UrlPath<String>, Body(body): Body<Value>) -> ApiResult {
     reply(app.edit_assistant_memory(&id, Some(&body))?)
 }
 
@@ -134,7 +134,7 @@ async fn drop_memory(State(app): State<Arc<App>>, UrlPath(id): UrlPath<String>) 
     reply(app.edit_assistant_memory(&id, None)?)
 }
 
-async fn edit_todo(State(app): State<Arc<App>>, UrlPath(id): UrlPath<String>, Json(body): Json<Value>) -> ApiResult {
+async fn edit_todo(State(app): State<Arc<App>>, UrlPath(id): UrlPath<String>, Body(body): Body<Value>) -> ApiResult {
     reply(app.edit_assistant_todo(&id, Some(&body))?)
 }
 

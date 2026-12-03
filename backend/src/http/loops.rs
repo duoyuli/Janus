@@ -3,13 +3,12 @@
 // @project-doc docs/interfaces/20261031-http_api.md#loops
 
 use super::Wording;
-use super::{ApiError, ApiResult, ok, reply};
+use super::{ApiError, ApiResult, Body, Params, ok, reply};
 use crate::lang::tr;
 use crate::orchestrator::{App, WakeReason, loop_words};
 use crate::schedule::Schedule;
 use crate::wire::wire_enum;
-use axum::Json;
-use axum::extract::{Path as UrlPath, Query, State};
+use axum::extract::{Path as UrlPath, State};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use std::sync::Arc;
@@ -29,7 +28,7 @@ pub(super) struct ScheduleQuery {
 /// with the reason when it is wrong.
 pub(super) async fn schedule(
     State(app): State<Arc<App>>,
-    Query(q): Query<ScheduleQuery>,
+    Params(q): Params<ScheduleQuery>,
     Wording(lang): Wording,
 ) -> ApiResult {
     let zone = app.time_zone();
@@ -52,7 +51,7 @@ pub(super) async fn schedule(
 /// clients show of it (`loop_words::shown`).
 pub(super) async fn list(
     State(app): State<Arc<App>>,
-    Query(q): Query<LoopsQuery>,
+    Params(q): Params<LoopsQuery>,
     Wording(lang): Wording,
 ) -> ApiResult {
     let loops: Vec<Value> =
@@ -65,7 +64,7 @@ pub(super) async fn list(
 pub(super) async fn create(
     State(app): State<Arc<App>>,
     UrlPath(workspace): UrlPath<String>,
-    Json(body): Json<Value>,
+    Body(body): Body<Value>,
 ) -> ApiResult {
     reply(app.create_loop(&workspace, &body).await?)
 }
@@ -74,7 +73,7 @@ pub(super) async fn create(
 pub(super) async fn update(
     State(app): State<Arc<App>>,
     UrlPath(id): UrlPath<String>,
-    Json(body): Json<Value>,
+    Body(body): Body<Value>,
 ) -> ApiResult {
     reply(app.update_loop(&id, &body)?)
 }
