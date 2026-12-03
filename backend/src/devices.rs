@@ -9,7 +9,7 @@
 use crate::db::{ConfigKind, Setting};
 use crate::orchestrator::{App, Change};
 use crate::util::{hex, now_ms, random_bytes};
-use anyhow::{Context, Result, bail};
+use anyhow::{Context, Result};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
@@ -341,21 +341,20 @@ impl App {
     }
 
     /// Unpair device `id`: its token stops working at once, and its open streams end.
-    pub fn revoke_device(&self, id: &str) -> Result<()> {
-        let removed = self.with_devices(|inner| {
-            let key = inner.devices.iter().find(|(_, d)| d.device.id == id).map(|(k, _)| k.clone());
-            key.and_then(|k| inner.devices.remove(&k))
-        });
-        if removed.is_none() {
-            bail!("没有这台设备");
+    /// `false` when there is no such device. Its file goes first: a device let go in memory
+    /// whose file stayed would be paired again at the next start.
+    pub fn revoke_device(&self, id: &str) -> Result<bool> {
+        if !self.with_devices(|inner| inner.devices.values().any(|d| d.device.id == id)) {
+            return Ok(false);
         }
         std::fs::remove_file(self.cfg.layout.device(id)).or_else(|e| match e.kind() {
             std::io::ErrorKind::NotFound => Ok(()),
             _ => Err(e),
         })?;
+        self.with_devices(|inner| inner.devices.retain(|_, d| d.device.id != id));
         self.devices.epoch.send_modify(|e| *e += 1);
         let _ = self.changes.send(Change::Devices);
-        Ok(())
+        Ok(true)
     }
 
     /// Whether the person let phones on the local network reach Janus.

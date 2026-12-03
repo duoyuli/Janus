@@ -384,7 +384,7 @@ async fn paired_devices_read_the_editors_credentials() {
         .as_str()
         .unwrap()
         .to_string();
-    app.revoke_device(&id).unwrap();
+    assert!(app.revoke_device(&id).unwrap());
     assert_eq!(
         status(page(http().get(format!("{local}{env}")), &local, Some(&token))).await,
         StatusCode::UNAUTHORIZED,
@@ -497,4 +497,24 @@ async fn who_gets_in_and_what_agents_reach_answer_the_app_only() {
         "reading the switch is not"
     );
     assert_eq!(status(http().get(format!("{local}/api/host-env"))).await, StatusCode::OK, "the app reads it");
+}
+
+/// Unpairing a device that is not there is 404; one whose file cannot be removed stays paired and
+/// says why (400), rather than being let go in memory and paired again at the next start.
+#[tokio::test]
+async fn unpairing_is_all_or_nothing() {
+    use std::os::unix::fs::PermissionsExt;
+    let (app, base) = served("revoke-fails", Via::Local).await;
+    assert_eq!(status(http().delete(format!("{base}/api/devices/nobody"))).await, StatusCode::NOT_FOUND);
+    let (_, token) = claim(&base, &code(&base).await).await;
+    let id = app.devices()[0].id.clone();
+    let dir = app.cfg.layout.device(&id).parent().unwrap().to_path_buf();
+    std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o500)).unwrap();
+    let refused = status(http().delete(format!("{base}/api/devices/{id}"))).await;
+    std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o700)).unwrap();
+    assert_eq!(refused, StatusCode::BAD_REQUEST);
+    assert_eq!(app.devices().len(), 1, "still paired");
+    assert_eq!(status(page(http().get(format!("{base}/api/inbox")), &base, Some(&token))).await, StatusCode::OK);
+    assert_eq!(status(http().delete(format!("{base}/api/devices/{id}"))).await, StatusCode::OK);
+    assert!(app.devices().is_empty());
 }

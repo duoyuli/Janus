@@ -194,8 +194,10 @@ pub(super) async fn list(State(app): State<Arc<App>>) -> ApiResult {
 
 /// Unpair a device: only the app on this Mac may.
 pub(super) async fn revoke(State(app): State<Arc<App>>, UrlPath(id): UrlPath<String>) -> ApiResult {
-    app.revoke_device(&id).map_err(|e| ApiError::not_found(format!("{e:#}")))?;
-    ok()
+    match app.revoke_device(&id)? {
+        true => ok(),
+        false => Err(ApiError::not_found("没有这台设备")),
+    }
 }
 
 pub(super) async fn lan_access(State(app): State<Arc<App>>) -> ApiResult {
