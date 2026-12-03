@@ -267,7 +267,7 @@ struct SessionTabs: View {
                     Avatar(initials: lead.initials, color: lead.color, size: 18, role: lead.role)
                     Text(lead.name).font(.callout.weight(.medium)).lineLimit(1)
                     Text(L.text("负责人")).font(.caption).foregroundStyle(.secondary)
-                    dot(leadPhase.1)
+                    Dot(tone: leadPhase.1)
                 } action: {
                     run.showSession(nil)
                 }
@@ -280,7 +280,7 @@ struct SessionTabs: View {
                         Avatar(initials: w.initials, color: w.color, size: 18, role: w.role)
                         TaskTag(id: t.id)
                         Text(w.name).font(.callout).lineLimit(1)
-                        dot(tone)
+                        Dot(tone: tone)
                     } action: {
                         run.showSession(t.id)
                     }
@@ -298,11 +298,6 @@ struct SessionTabs: View {
 
     /// The lead's tab's place in the strip; tasks' tabs go by their ids, which never start with a space.
     private static let leadTab = " lead"
-
-    /// A status dot: the tone of how it stands, grey while idle.
-    private func dot(_ tone: Tone) -> some View {
-        Circle().fill(tone == .gray ? Color.secondary.opacity(0.5) : tone.color).frame(width: 7, height: 7).accessibilityHidden(true)
-    }
 
     /// One tab, selected the way every list in the app is: on a card with a faint shadow.
     private func tab<Label: View>(selected: Bool, help: String, @ViewBuilder label: () -> Label, action: @escaping () -> Void) -> some View {

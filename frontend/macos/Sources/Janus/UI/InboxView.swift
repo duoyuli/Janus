@@ -106,12 +106,7 @@ struct InboxView: View {
     private func row(_ e: InboxEntry, now: Double) -> some View {
         let (symbol, tone) = Self.badge(e)
         return HStack(alignment: .center, spacing: 12) {
-            Image(systemName: symbol)
-                .font(.system(size: 14, weight: .semibold))
-                .foregroundStyle(tone.color)
-                .frame(width: 30, height: 30)
-                .background(Color.secondary.opacity(0.1), in: RoundedRectangle(cornerRadius: 8))
-                .accessibilityHidden(true)
+            IconTile(symbol: symbol, tint: tone.color, size: 30, neutral: true)
             summary(e, now: now)
             Spacer(minLength: 12)
             HStack(spacing: 2) {

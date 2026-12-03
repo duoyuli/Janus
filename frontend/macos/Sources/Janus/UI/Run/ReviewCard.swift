@@ -64,9 +64,8 @@ struct ReviewLine: View {
 struct RoundTag: View {
     let n: Int
     var body: some View {
-        Text(verbatim: L.text("第 \(n) 次交付")).font(.caption.weight(.medium)).foregroundStyle(.secondary)
-            .padding(.horizontal, 6).padding(.vertical, 1)
-            .background(Color.secondary.opacity(0.1), in: RoundedRectangle(cornerRadius: 4))
+        Text(verbatim: L.text("第 \(n) 次交付")).font(.caption.weight(.medium))
+            .chip()
             .fixedSize()
     }
 }
@@ -127,8 +126,7 @@ struct ReviewBody: View {
     @ViewBuilder private var conclusion: some View {
         if !d.headline.isEmpty {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
-                Text(L.text("负责人")).font(.caption).foregroundStyle(.secondary)
-                    .padding(.horizontal, 5).overlay(RoundedRectangle(cornerRadius: 4).strokeBorder(Color.line))
+                Tag(text: L.text("负责人"))
                 Text(MD.inline(d.headline)).font(.title3).selectable().fixedSize(horizontal: false, vertical: true)
             }
         } else if !d.summary.isEmpty {
@@ -173,9 +171,7 @@ struct ReviewBody: View {
                     }
                     Spacer(minLength: 4)
                     Text(s.source == .lead ? L.text("负责人") : "Janus").font(.caption2)
-                        .foregroundStyle(s.source == .lead ? Color.accent : Tone.violet.color)
-                        .padding(.horizontal, 5).padding(.vertical, 1)
-                        .background((s.source == .lead ? Color.accent : Tone.violet.color).opacity(0.1), in: RoundedRectangle(cornerRadius: 4))
+                        .chip(s.source == .lead ? Color.accent : Tone.violet.color)
                         .help(s.source == .lead ? L.text("负责人留给你的问题") : L.text("Janus 从记录里查出来的"))
                     if let t = s.task, st.tasks[t] != nil {
                         Button(L.text("查看")) { run.show(.task(t)) }.buttonStyle(.link).font(.caption)
@@ -201,8 +197,7 @@ struct ReviewBody: View {
                 HStack(spacing: 6) {
                     ForEach(d.changed.prefix(5), id: \.self) { f in
                         Text(f).font(.system(.caption, design: .monospaced)).lineLimit(1).truncationMode(.middle)
-                            .padding(.horizontal, 5).padding(.vertical, 1)
-                            .background(Color.secondary.opacity(0.1), in: RoundedRectangle(cornerRadius: 4))
+                            .chip(text: .primary)
                     }
                     if d.changed.count > 5 { Text(verbatim: L.text("还有 \(d.changed.count - 5) 个")).font(.caption).foregroundStyle(.secondary) }
                     if let diff { Button(L.text("审阅改动")) { DiffWindow.open(run: run, artifact: diff) }.buttonStyle(.link).font(.caption) }

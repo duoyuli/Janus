@@ -16,9 +16,7 @@ struct MethodTag: View {
             Text(method.text)
         }
         .font(.system(size: 11, weight: .medium))
-        .foregroundStyle(method.tone.color)
-        .padding(.horizontal, 6).padding(.vertical, 1.5)
-        .background(method.tone.color.opacity(0.1), in: RoundedRectangle(cornerRadius: 4))
+        .chip(method.tone.color)
         .fixedSize()
         .help(L.text("证据方法：\(method.text) · \(method.help)"))
         .accessibilityElement(children: .ignore)

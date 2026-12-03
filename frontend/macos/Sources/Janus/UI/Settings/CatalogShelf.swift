@@ -65,9 +65,7 @@ struct CatalogShelf: View {
     private func tile(_ t: Tile) -> some View {
         Card(padding: 10, spacing: 6) {
             HStack(alignment: .top, spacing: 8) {
-                Image(systemName: t.icon).foregroundStyle(Color.accent)
-                    .frame(width: 26, height: 26)
-                    .background(Color.accent.opacity(0.1), in: RoundedRectangle(cornerRadius: 6))
+                IconTile(symbol: t.icon, size: 26)
                 VStack(alignment: .leading, spacing: 1) {
                     Text(t.title).font(.callout.weight(.semibold)).lineLimit(1)
                     Text(t.byline).font(.caption).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)

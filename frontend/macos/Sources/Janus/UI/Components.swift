@@ -93,7 +93,7 @@ struct Pill: View {
     init(_ text: String, _ tone: Tone = .gray) { self.text = text; self.tone = tone }
     var body: some View {
         HStack(spacing: 5) {
-            if tone != .gray { Circle().fill(tone.color).frame(width: 6, height: 6).accessibilityHidden(true) }
+            if tone != .gray { Dot(tone: tone) }
             Text(text)
         }
         .font(.system(size: 11, weight: .medium).monospacedDigit())
@@ -105,14 +105,43 @@ struct Pill: View {
     }
 }
 
+/// How a thing stands, as a small dot in its tone (a quiet grey while idle), with the words beside
+/// it when given; without them, the words are in the place it sits in or in its help.
 struct Dot: View {
     let tone: Tone
-    let text: String
+    var text = ""
     var body: some View {
-        HStack(spacing: 6) {
-            Circle().fill(tone.color).frame(width: 7, height: 7)
-            Text(text).font(.callout)
+        if text.isEmpty {
+            mark
+        } else {
+            HStack(spacing: 6) {
+                mark
+                Text(text).font(.callout)
+            }
         }
+    }
+
+    private var mark: some View {
+        Circle().fill(tone == .gray ? Color.secondary.opacity(0.5) : tone.color).frame(width: 6, height: 6).accessibilityHidden(true)
+    }
+}
+
+/// What a thing is, as a glyph on a tile of its tint (a group's source, a server's transport, the
+/// shared material, a Loop); `neutral` keeps the tile grey so only the glyph carries the tint (the
+/// kinds in the inbox).
+struct IconTile: View {
+    let symbol: String
+    var tint: Color = .accent
+    var size: CGFloat = 28
+    var neutral = false
+
+    var body: some View {
+        Image(systemName: symbol)
+            .font(.system(size: size * 0.5, weight: .medium))
+            .foregroundStyle(tint)
+            .frame(width: size, height: size)
+            .background((neutral ? Color.secondary : tint).opacity(0.12), in: RoundedRectangle(cornerRadius: size * 0.27))
+            .accessibilityHidden(true)
     }
 }
 
@@ -222,9 +251,7 @@ struct SeqButton: View {
             }
             .buttonStyle(.plain)
             .font(.system(size: 11, design: .monospaced))
-            .foregroundStyle(.secondary)
-            .padding(.horizontal, 5).padding(.vertical, 1)
-            .background(Color.secondary.opacity(0.1), in: RoundedRectangle(cornerRadius: 4))
+            .chip()
             .help(L.text("在审计日志中查看这条事件"))
             .accessibilityLabel(L.text("事件 \(seq)，在审计日志中查看"))
         }
@@ -727,6 +754,15 @@ struct Hoverable: ViewModifier {
 
 extension View {
     func hoverable(_ cornerRadius: CGFloat = 8) -> some View { modifier(Hoverable(cornerRadius: cornerRadius)) }
+
+    /// A short label inline with text (an event's number, a task's id, an evidence method, a file
+    /// name): on a ground of its tint, in that tint unless `text` says otherwise. The label keeps
+    /// its own font; the shape and the strength of the tint are the same everywhere.
+    func chip(_ tint: Color = .secondary, text: Color? = nil) -> some View {
+        padding(.horizontal, 5).padding(.vertical, 1)
+            .foregroundStyle(text ?? tint)
+            .background(tint.opacity(0.1), in: RoundedRectangle(cornerRadius: 4))
+    }
 
     /// Text the person can select, once the pointer has come over it. Selectable text lays out
     /// about three times slower than plain text (a long reply: 37 ms against 12), and a run page

@@ -39,12 +39,7 @@ struct McpEditor: View {
     var body: some View {
         SheetLayout(title: d.name.isEmpty ? (item == nil ? L.text("添加 MCP 服务器") : L.text("MCP 服务器")) : d.name,
                     subtitle: item == nil ? L.text("填表单，或切到 JSON 贴 README 里的配置") : "") {
-            Image(systemName: d.transport == .stdio ? "terminal" : "globe")
-                .font(.system(size: 16))
-                .foregroundStyle(.secondary)
-                .frame(width: 40, height: 40)
-                .background(Color.secondary.opacity(0.1), in: RoundedRectangle(cornerRadius: 12))
-                .accessibilityHidden(true)
+            IconTile(symbol: d.transport == .stdio ? "terminal" : "globe", tint: .secondary, size: 40)
         } trailing: {
             Picker(L.text("编辑方式"), selection: Binding(get: { mode }, set: switchTo)) {
                 Text(L.text("表单")).tag(Mode.form)

@@ -26,3 +26,9 @@ private func lines(containing text: String, except: Set<String> = []) throws -> 
     let found = try lines(containing: ".background(Color.card, in: RoundedRectangle", except: ["Components.swift", "Group.swift", "RouterGuide.swift"])
     #expect(found.isEmpty, "use Card: \(found)")
 }
+
+/// A short inline label on a tinted ground is `.chip`: one shape and one strength of tint.
+@Test func chipsAreDrawnByChip() throws {
+    let found = try lines(containing: "in: RoundedRectangle(cornerRadius: 4)", except: ["Components.swift"])
+    #expect(found.isEmpty, "use .chip(): \(found)")
+}

@@ -214,10 +214,7 @@ struct TaskTag: View {
     var body: some View {
         Text(id).font(.system(size: 11, weight: .semibold, design: .monospaced))
             .lineLimit(1).truncationMode(.middle)
-            .padding(.horizontal, 5).padding(.vertical, 1)
-            .foregroundStyle(Color.accent)
-            .background(Color.accent.opacity(0.1), in: RoundedRectangle(cornerRadius: 4))
-            .overlay(RoundedRectangle(cornerRadius: 4).strokeBorder(Color.accent.opacity(0.25), lineWidth: 0.5))
+            .chip(.accent)
     }
 }
 

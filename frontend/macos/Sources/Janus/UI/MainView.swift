@@ -139,7 +139,7 @@ struct Sidebar: View {
         .safeAreaInset(edge: .bottom) {
             VStack(alignment: .leading, spacing: 3) {
                 HStack(spacing: 6) {
-                    Circle().fill(Tone.green.color).frame(width: 6, height: 6).accessibilityHidden(true)
+                    Dot(tone: .green)
                     Text(L.text("服务已连接"))
                         .font(.caption).foregroundStyle(.secondary)
                         .help(L.text("Janus 服务地址：\(store.api.base.host ?? ""):\(String(store.api.base.port ?? 80))"))
@@ -239,7 +239,7 @@ struct SidebarItem<Lead: View>: View {
                 if waiting > 0 {
                     WaitingCount(n: waiting)
                 } else if live {
-                    Circle().fill(Tone.green.color).frame(width: 6, height: 6).accessibilityHidden(true)
+                    Dot(tone: .green)
                 }
             }
             .foregroundStyle(Color.primary)

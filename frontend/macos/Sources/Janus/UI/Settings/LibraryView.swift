@@ -328,7 +328,7 @@ struct LibraryView: View {
                     ForEach(shown, id: \.self) { i in
                         if i != shown.first { Divider().padding(.leading, Self.inset + Self.tile + 10) }
                         HStack(alignment: .top, spacing: 10) {
-                            Self.iconTile(i["server"]["transport"].str == "stdio" ? "terminal" : "globe")
+                            IconTile(symbol: i["server"]["transport"].str == "stdio" ? "terminal" : "globe", size: Self.tile)
                                 .padding(.top, 3)
                                 .help(i["server"]["transport"].str == "stdio" ? L.text("命令启动") : L.text("由 Janus 连接"))
                             row(i)
@@ -365,7 +365,7 @@ struct LibraryView: View {
                 } label: {
                     HStack(spacing: Self.headerGap) {
                         DisclosureChevron(open: open)
-                        Self.iconTile(icon)
+                        IconTile(symbol: icon, size: Self.tile)
                         VStack(alignment: .leading, spacing: 2) {
                             Text(title).font(.body.weight(.semibold)).lineLimit(1).truncationMode(.middle)
                             Text(caption).font(.caption).foregroundStyle(.secondary).lineLimit(1)
@@ -395,16 +395,6 @@ struct LibraryView: View {
             }
         }
         .animation(Motion.quick, value: open)
-    }
-
-    /// What a group or a server is, as a glyph on a tinted tile.
-    private static func iconTile(_ symbol: String) -> some View {
-        Image(systemName: symbol)
-            .font(.system(size: 13, weight: .medium))
-            .foregroundStyle(Color.accent)
-            .frame(width: tile, height: tile)
-            .background(Color.accent.opacity(0.12), in: RoundedRectangle(cornerRadius: 7))
-            .accessibilityHidden(true)
     }
 
     /// A group header's measures; the tree line hangs from the middle of its icon tile.

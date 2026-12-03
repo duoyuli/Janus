@@ -225,11 +225,7 @@ struct KnowledgeTile<Content: View>: View {
     var body: some View {
         Button { shown.toggle() } label: {
             HStack(spacing: 10) {
-                Image(systemName: symbol)
-                    .font(.system(size: 14, weight: .medium))
-                    .foregroundStyle(tint)
-                    .frame(width: 30, height: 30)
-                    .background(tint.opacity(0.15), in: RoundedRectangle(cornerRadius: 8))
+                IconTile(symbol: symbol, tint: tint, size: 30)
                 VStack(alignment: .leading, spacing: 1) {
                     Text(title).font(.callout.weight(.semibold))
                     Text(verbatim: "\(status) · \(way)").font(.caption).foregroundStyle(.secondary)
@@ -315,14 +311,7 @@ func runLabel(_ r: JSON) -> (String, Tone) {
 struct LoopBadge: View {
     var size: CGFloat = 24
 
-    var body: some View {
-        Image(systemName: "clock.arrow.circlepath")
-            .font(.system(size: size * 0.55, weight: .semibold))
-            .foregroundStyle(Tone.violet.color)
-            .frame(width: size, height: size)
-            .background(Tone.violet.color.opacity(0.14), in: RoundedRectangle(cornerRadius: size * 0.28))
-            .accessibilityHidden(true)
-    }
+    var body: some View { IconTile(symbol: "clock.arrow.circlepath", tint: Tone.violet.color, size: size) }
 }
 
 /// A small tag after the title of a goal a Loop dispatched: which Loop, and (on hover) its key

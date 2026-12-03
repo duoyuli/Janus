@@ -125,7 +125,7 @@ struct ToolRow: View {
                 VStack(alignment: .leading, spacing: 2) {
                     HStack(spacing: 6) {
                         if t.board {
-                            Text(t.tag).font(.system(size: 11, design: .monospaced)).padding(.horizontal, 4).background(Color.accent.opacity(0.12), in: RoundedRectangle(cornerRadius: 3))
+                            Text(t.tag).font(.system(size: 11, design: .monospaced)).chip(.accent)
                             Text(t.what).font(.callout).lineLimit(1).truncationMode(.tail)
                         } else if t.running {
                             Shimmer(text: [verb, what].filter { !$0.isEmpty }.joined(separator: " "))
