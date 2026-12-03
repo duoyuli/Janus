@@ -131,6 +131,14 @@ extension AppStore {
         await assistantDo("PUT", "/sources/\(API.q(id))", body, failed: L.text("没改成"))
     }
 
+    /// Tick (`on`) or untick an app on a notifications source's card: a ticked app is collected,
+    /// the others are off.
+    func tickNotificationApp(_ source: JSON, _ app: String, _ on: Bool) async {
+        let picked = Set(source["apps"].array.map { $0["app"].str })
+        let next = on ? picked.union([app]) : picked.subtracting([app])
+        await updateAssistantSource(source["id"].str, ["apps": JSON.array(next.sorted().map { ["app": JSON($0), "tier": "collect"] })])
+    }
+
     func removeAssistantSource(_ s: JSON) async {
         guard confirm(L.text("移除「\(s["name"].str)」？"), L.text("从它收进来的内容一起删掉，原来的文件不受影响。"), ok: L.text("移除")) else { return }
         await assistantDo("DELETE", "/sources/\(API.q(s["id"].str))", failed: L.text("没移除"))

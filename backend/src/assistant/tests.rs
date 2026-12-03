@@ -8,7 +8,7 @@ use crate::orchestrator::{App, test_app};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-fn dir(name: &str) -> PathBuf {
+pub(super) fn dir(name: &str) -> PathBuf {
     crate::scratch::dir(&format!("assistant-{name}"))
 }
 
@@ -21,7 +21,7 @@ fn app(name: &str) -> (Arc<App>, PathBuf) {
 }
 
 /// An app set up the way the app's setup sheet leaves it: model, key, consent.
-fn ready(name: &str) -> (Arc<App>, PathBuf) {
+pub(super) fn ready(name: &str) -> (Arc<App>, PathBuf) {
     let (app, d) = app(name);
     app.save_assistant_settings(
         &json!({ "api": "openai", "baseUrl": "https://example.test/v1", "model": "m-1", "key": "sk-secret-key-123" }),
@@ -85,16 +85,16 @@ async fn nothing_is_read_or_sent_before_the_person_consents() {
     std::fs::create_dir_all(&f).unwrap();
     std::fs::write(f.join("a.md"), "hello").unwrap();
     folder(&app, &f, false);
-    assert!(app.collect_assistant().await.is_err());
+    assert!(app.collect_assistant(SourceKind::ALL).await.is_err());
     assert!(app.assistant_message(&json!({ "text": "hi" })).await.is_err());
     assert_eq!(app.db.item_counts().unwrap().len(), 0);
     assert!(!app.cfg.layout.assistant_tmp().join("start.json").exists(), "no wake happened");
 
     app.assistant_consent(&json!({ "agree": true })).unwrap();
-    app.collect_assistant().await.unwrap();
+    app.collect_assistant(SourceKind::ALL).await.unwrap();
     assert_eq!(app.db.item_counts().unwrap().values().sum::<i64>(), 1);
     app.assistant_consent(&json!({ "agree": false })).unwrap();
-    assert!(app.collect_assistant().await.is_err(), "withdrawn consent stops collecting");
+    assert!(app.collect_assistant(SourceKind::ALL).await.is_err(), "withdrawn consent stops collecting");
 }
 
 #[tokio::test]
@@ -109,7 +109,7 @@ async fn a_folder_is_collected_file_by_file_and_follows_changes() {
     std::fs::write(f.join("work/.hidden/a.md"), "x").unwrap();
     std::fs::write(f.join("node_modules/x/i.js"), "x").unwrap();
     let id = folder(&app, &f, false);
-    let got = app.collect_assistant().await.unwrap();
+    let got = app.collect_assistant(SourceKind::ALL).await.unwrap();
     assert_eq!((got["new"].as_i64(), got["note"].as_str()), (Some(2), Some("收进 2 条新内容")));
     let items = app.db.find_items(&[], None, 10).unwrap();
     let plan = items.iter().find(|i| i.key == "work/plan.md").unwrap();
@@ -117,18 +117,18 @@ async fn a_folder_is_collected_file_by_file_and_follows_changes() {
     let photo = items.iter().find(|i| i.key == "photo.jpg").unwrap();
     assert!(photo.body.contains("2 KB") && !photo.body.contains('\0'));
 
-    let again = app.collect_assistant().await.unwrap();
+    let again = app.collect_assistant(SourceKind::ALL).await.unwrap();
     assert_eq!(
         (again["new"].as_i64(), again["note"].as_str()),
         (Some(0), Some("没有新内容")),
         "nothing changed, nothing new"
     );
     std::fs::remove_file(f.join("photo.jpg")).unwrap();
-    app.collect_assistant().await.unwrap();
+    app.collect_assistant(SourceKind::ALL).await.unwrap();
     assert_eq!(app.db.item_keys(&id).unwrap().len(), 1, "a file gone from the folder is dropped");
 
     std::fs::remove_dir_all(&f).unwrap();
-    app.collect_assistant().await.unwrap();
+    app.collect_assistant(SourceKind::ALL).await.unwrap();
     let view = app.assistant_view(Lang::Zh, None).unwrap();
     assert!(view["sources"][0]["error"].as_str().unwrap().contains("不存在"), "{view}");
 }
@@ -192,7 +192,7 @@ async fn sessions_keep_only_what_the_person_said() {
         }))
         .unwrap();
     assert_eq!(v["records"][2]["path"], json!(d.join("pi/agent/sessions")), "Pi's own directory reads its sessions");
-    assert_eq!(app.collect_assistant().await.unwrap()["new"], 3);
+    assert_eq!(app.collect_assistant(SourceKind::ALL).await.unwrap()["new"], 3);
     let items = app.db.find_items(&[], None, 10).unwrap();
     let c = items.iter().find(|i| i.title.starts_with("Claude Code")).unwrap();
     assert!(c.body.contains("/Users/me/shop") && c.body.contains("结账页") && c.body.contains("顺便把测试补上"));
@@ -261,7 +261,7 @@ async fn session_folders_can_be_another_profiles_and_a_removed_one_takes_its_ite
         ],
         "a profile's directory reads the records inside it, once"
     );
-    assert_eq!(app.collect_assistant().await.unwrap()["new"], 2);
+    assert_eq!(app.collect_assistant(SourceKind::ALL).await.unwrap()["new"], 2);
 
     let missing = json!({ "records": [{ "of": "claude", "path": d.join("nowhere") }] });
     let err = app.update_assistant_source(&id, &missing).unwrap_err();
@@ -318,46 +318,6 @@ async fn a_picked_folder_finds_whose_sessions_it_holds() {
     let err = picked(&["elsewhere"]).unwrap_err();
     assert!(format!("{err:#}").contains("认不出"), "{err:#}");
     assert_eq!(app.db.get::<Source>(&id).unwrap().unwrap().records.len(), 5, "a folder of no agent's is refused");
-}
-
-#[tokio::test]
-async fn notifications_are_read_only_for_the_apps_picked() {
-    let (app, d) = ready("notifications");
-    let db = d.join("usernoted/db");
-    let now = crate::util::now_ms() as f64 / 1000.0;
-    notifications::fake_db(
-        &db,
-        &[
-            ("com.tinyspeck.slackmacgap", "王总", "明天上午十点开会", now - 60.0),
-            ("com.apple.MobileSMS", "妈妈", "周末回家吃饭吗", now - 30.0),
-        ],
-    );
-    let v = app.add_assistant_source(&json!({ "kind": "notifications" })).unwrap();
-    let id = v["id"].as_str().unwrap().to_string();
-    assert!(v["path"].as_str().unwrap().ends_with("group.com.apple.usernoted/db2/db"), "{v}");
-    // Nothing picked, nothing read, not even the database.
-    app.collect_assistant().await.unwrap();
-    let view = app.assistant_view(Lang::Zh, None).unwrap();
-    assert_eq!(view["sources"][0]["line"], "还没选读哪些应用的通知", "{view}");
-    // The database missing reads as the Mac refusing it without Full Disk Access.
-    let err = format!("{:#}", app.notification_apps(&id).unwrap_err());
-    assert!(err.contains("完整磁盘访问"), "{err}");
-
-    // The test's own database in place of Notification Center's.
-    let mut s = app.db.get::<Source>(&id).unwrap().unwrap();
-    s.path = db.to_string_lossy().into_owned();
-    app.db.put(&s, 0).unwrap();
-    app.collect_assistant().await.unwrap();
-    assert_eq!(app.db.item_counts().unwrap().get(&id), None, "no app picked, nothing read");
-    let apps = app.notification_apps(&id).unwrap();
-    assert_eq!(apps["apps"].as_array().unwrap().len(), 2);
-
-    app.update_assistant_source(&id, &json!({ "apps": ["com.tinyspeck.slackmacgap"] })).unwrap();
-    app.collect_assistant().await.unwrap();
-    let items = app.db.find_items(&[], None, 10).unwrap();
-    assert_eq!(items.len(), 1);
-    assert!(items[0].body.contains("明天上午十点开会") && !items[0].body.contains("妈妈"));
-    assert_eq!(app.collect_assistant().await.unwrap()["new"], 0, "read from the last one on");
 }
 
 #[tokio::test]
@@ -655,7 +615,7 @@ async fn forgetting_the_assistant_removes_everything_it_keeps() {
     std::fs::create_dir_all(&f).unwrap();
     std::fs::write(f.join("a.md"), "a").unwrap();
     folder(&app, &f, false);
-    app.collect_assistant().await.unwrap();
+    app.collect_assistant(SourceKind::ALL).await.unwrap();
     say(&app, r#"call remember {"topic":"t","text":"x"}"#).await;
     app.forget_assistant().unwrap();
     assert!(!app.cfg.layout.assistant_key().exists());
@@ -838,7 +798,7 @@ async fn janus_chats_and_teams_are_read_from_janus_records() {
         (rows[0]["label"].as_str(), rows[1]["label"].as_str(), rows[0]["on"].as_bool()),
         (Some("Janus 对话"), Some("Janus 团队"), Some(true))
     );
-    assert_eq!(app.collect_assistant().await.unwrap()["new"], 2);
+    assert_eq!(app.collect_assistant(SourceKind::ALL).await.unwrap()["new"], 2);
     let items = app.db.find_items(&[], None, 10).unwrap();
     let chat = items.iter().find(|i| i.title.starts_with("Janus 对话")).unwrap();
     assert!(chat.body.contains("我习惯用表格") && chat.body.contains("/tmp/chat"), "{}", chat.body);
@@ -849,9 +809,9 @@ async fn janus_chats_and_teams_are_read_from_janus_records() {
     for not in ["Janus 的包装", "Janus 给负责人的说明"] {
         assert!(!goal.body.contains(not), "{not} is not the person's words: {}", goal.body);
     }
-    assert_eq!(app.collect_assistant().await.unwrap()["new"], 0, "nothing new, nothing written");
+    assert_eq!(app.collect_assistant(SourceKind::ALL).await.unwrap()["new"], 0, "nothing new, nothing written");
     said("c1", 5, "user", "user.message", json!({ "id": "m7", "text": "再加一张图" }));
-    assert_eq!(app.collect_assistant().await.unwrap()["new"], 1, "the chat with something new");
+    assert_eq!(app.collect_assistant(SourceKind::ALL).await.unwrap()["new"], 1, "the chat with something new");
 
     // Leaving the chats out takes their items; added back, they are listed first again.
     app.update_assistant_source(&id, &json!({ "janus": ["teams"] })).unwrap();

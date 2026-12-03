@@ -11,11 +11,13 @@ use serde_json::Value;
 use std::sync::Mutex;
 
 mod assistant;
+mod evidence;
 mod inbox_marks;
 mod memories;
 pub use assistant::{
     FolderOp, Item, LogEntry, LogKind, MemoryEntry, Message, MessageKind, Proposal, ProposalStatus, Todo,
 };
+pub use evidence::{Evidence, Gap, GapKind, NoticeCursor, NoticeItem, RecordBy};
 pub use inbox_marks::InboxMark;
 pub use memories::{ChangeBy, Memory, MemoryChange, MemoryKind, MemoryRevision, MemoryWrite, NoteRef};
 
@@ -784,6 +786,22 @@ impl Db {
     /// Store a typed setting under its own id.
     pub fn put<T: Setting>(&self, setting: &T, now: i64) -> Result<()> {
         self.put_config(T::KIND, setting.id(), &serde_json::to_value(setting)?, now)
+    }
+
+    /// Store a typed setting only if it is still there; whether it was comes back. An edit that
+    /// raced a removal does not bring the setting back.
+    pub fn replace<T: Setting>(&self, setting: &T, now: i64) -> Result<bool> {
+        let data = serde_json::to_value(setting)?;
+        #[cfg(test)]
+        {
+            let problems = crate::data_shape::check(T::KIND, &data);
+            assert!(problems.is_empty(), "{} {} 的字段不符合登记的数据结构：{problems:?}", T::KIND, setting.id());
+        }
+        let n = self.0.lock().unwrap().execute(
+            "UPDATE configs SET data = ?3, updated_at = ?4 WHERE kind = ?1 AND id = ?2",
+            params![T::KIND.as_str(), setting.id(), data.to_string(), now],
+        )?;
+        Ok(n > 0)
     }
 
     pub fn put_config(&self, kind: ConfigKind, id: &str, data: &Value, now: i64) -> Result<()> {

@@ -316,6 +316,13 @@ enum Snapshots {
         case "assistant-source":
             let p = arg.split(separator: " ", maxSplits: 1).map(String.init)
             if p.count == 2, let body = try? JSON.parse(Data(p[1].utf8)) { await store.updateAssistantSource(p[0], body) }
+        // An app ticked or unticked on a notifications card, as its checkbox does
+        // (`assistant-notice-app <source id> <bundle id> on|off`).
+        case "assistant-notice-app":
+            let p = arg.split(separator: " ").map(String.init)
+            if p.count == 3, let source = store.assistant?["sources"].array.first(where: { $0["id"].str == p[0] }) {
+                await store.tickNotificationApp(source, p[1], p[2] == "on")
+            }
         case "back": store.back()
         case "forward": store.goForward()
         // Look at both appearances without changing the system's.

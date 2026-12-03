@@ -8,6 +8,7 @@ import os
 import re
 import plistlib
 import sqlite3
+import time
 
 from app import drawn
 from lib import ROOT, wait
@@ -39,17 +40,19 @@ def stand_in_sidecar(home, python, lines=None):
 
 def notification_db(path, rows):
     """Notification Center's database as macOS keeps it (the tables and columns Janus reads; each
-    notification a binary property list): `rows` are (app, title, body)."""
+    notification a binary property list, with its own id): `rows` are (app, title, body),
+    delivered a few minutes ago, a second apart; added to the rows already there."""
     os.makedirs(os.path.dirname(path), exist_ok=True)
     db = sqlite3.connect(path)
-    db.executescript("CREATE TABLE app (app_id INTEGER PRIMARY KEY, identifier VARCHAR);"
-                     "CREATE TABLE record (rec_id INTEGER PRIMARY KEY, app_id INTEGER, uuid BLOB, data BLOB, request_date REAL,"
+    db.executescript("CREATE TABLE IF NOT EXISTS app (app_id INTEGER PRIMARY KEY, identifier VARCHAR);"
+                     "CREATE TABLE IF NOT EXISTS record (rec_id INTEGER PRIMARY KEY, app_id INTEGER, uuid BLOB, data BLOB, request_date REAL,"
                      " request_last_date REAL, delivered_date REAL, presented Bool, style INTEGER, snooze_fire_date REAL);")
     for i, (app, title, body) in enumerate(rows):
         row = db.execute("SELECT app_id FROM app WHERE identifier = ?", (app,)).fetchone()
         app_id = row[0] if row else db.execute("INSERT INTO app (identifier) VALUES (?)", (app,)).lastrowid
         data = plistlib.dumps({"app": app, "req": {"titl": title, "body": body}}, fmt=plistlib.FMT_BINARY)
-        db.execute("INSERT INTO record (app_id, data, delivered_date) VALUES (?, ?, ?)", (app_id, data, 786000000.0 + i))
+        delivered = time.time() - 978307200 - 300 + i
+        db.execute("INSERT INTO record (app_id, uuid, data, delivered_date) VALUES (?, ?, ?, ?)", (app_id, os.urandom(16), data, delivered))
     db.commit()
     db.close()
 
@@ -160,28 +163,35 @@ def assistant(ctx, c):
     code, text = ctx.api_error("PUT", f"/api/assistant/sources/{sessions['id']}", {"records": [{"path": folder}]})
     c(code == 400 and "认不出" in text and "Pi" in text, f"选了一个不是 Agent 的目录，服务端拒绝并说要选哪三个的目录（{code}：{text[:80]}）")
 
-    # System notifications: the card lists the apps Notification Center has notifications of; only
-    # the ticked one is read.
-    notification_db(os.path.join(ctx.host_home, "Library", "Group Containers", "group.com.apple.usernoted", "db2", "db"), [
+    # System notifications: the card lists the apps Notification Center has notifications of (never
+    # Janus itself, whose banners would come back); only the ticked one is collected.
+    usernoted = os.path.join(ctx.host_home, "Library", "Group Containers", "group.com.apple.usernoted", "db2", "db")
+    notification_db(usernoted, [
         ("com.tencent.xinwechat", "王总", "明天上午十点开会，带上季度报表"),
         ("com.tencent.xinwechat", "小李", "接口文档收到了吗"),
         ("com.apple.mobilesms", "银行", "验证码 123456"),
+        ("io.github.duoyuli.janus", "Janus", "Janus 有一件事告诉你"),
     ])
     note = ctx.api("POST", "/api/assistant/sources", {"kind": "notifications"})
     served = ctx.api("GET", f"/api/assistant/sources/{note['id']}/apps")["apps"]
     st = app.until(lambda s: (s.get("notificationApps") or {}).get(note["id"], {}).get("apps") is not None,
                    "系统通知的卡片读出有通知的应用", "open assistant", "assistant-page sources")
     c(st["notificationApps"][note["id"]]["apps"] == served == [{"app": "com.tencent.xinwechat", "count": 2}, {"app": "com.apple.mobilesms", "count": 1}],
-      f"应用：系统通知的卡片直接列出有通知的应用和条数，和服务端一致：{served}")
-    app.do("open assistant", f"assistant-source {note['id']} {json.dumps({'apps': ['com.tencent.xinwechat']})}")
-    wait(lambda: next(s for s in ctx.api("GET", "/api/assistant?lang=zh")["sources"] if s["id"] == note["id"])["apps"] == ["com.tencent.xinwechat"], "勾上微信", 30)
+      f"应用：系统通知的卡片直接列出有通知的应用和条数，和服务端一致，没有 Janus 自己：{served}")
+    app.do("open assistant", f"assistant-notice-app {note['id']} com.tencent.xinwechat on")
+    wait(lambda: [(a["app"], a["tier"]) for a in next(s for s in ctx.api("GET", "/api/assistant?lang=zh")["sources"] if s["id"] == note["id"])["apps"]]
+         == [("com.tencent.xinwechat", "collect")], "勾上微信：只收集", 30)
     ctx.api("POST", "/api/assistant/collect", timeout=60)
     view = ctx.api("GET", "/api/assistant?lang=zh")
     counts = {s["kind"]: s["count"] for s in view["sources"]}
     ask(ctx, call("search_items", {"words": "季度报表"}), call("search_items", {"words": "验证码"}), call("search_items", {"words": "接口文档"}))
     reply = ctx.api("GET", "/api/assistant?lang=zh")["messages"][-1]["text"]
     c(counts["notifications"] == 2 and counts["sessions"] == 4 and "王总" in reply and "验证码" not in reply.split("\n")[1] and "工作账号" in reply,
-      f"只收了勾上的微信的通知，没勾的信息没收；另两个目录的会话也收进来了（{counts}）")
+      f"只收了勾上的微信的通知，没勾的信息和 Janus 自己的通知没收；另两个目录的会话也收进来了（{counts}）")
+    # Notifications are read every minute on their own, without a look asked for.
+    notification_db(usernoted, [("com.tencent.xinwechat", "王总", "改到下午三点")])
+    count = lambda: next(s for s in ctx.api("GET", "/api/assistant?lang=zh")["sources"] if s["kind"] == "notifications")["count"]
+    c(wait(lambda: count() == 3, "每分钟自动读一次系统通知", 90), "新来的一条微信通知一分钟内自己收进来了，没有点「现在看一遍」")
     st = same("应用的信息源和服务端一致", lambda a: [(s["id"], s["count"], s["line"], s["records"], s["janus"], s["apps"]) for s in a["sources"]])
     janus = [(j["label"], j["on"]) for j in next(s for s in st["assistant"]["sources"] if s["kind"] == "sessions")["janus"]]
     c(janus == [("Janus 对话", False), ("Janus 团队", False)], f"Agent 会话的卡片最前面是 Janus 自己的对话和团队，关掉的也列着，可以加回：{janus}")

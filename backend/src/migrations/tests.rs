@@ -993,3 +993,58 @@ fn sessions_sources_read_janus_chats_and_teams() {
     assert_eq!(config(&conn, "assistant_source", "s2")["janus"], json!([]));
     assert_eq!(problems(&conn).unwrap(), Vec::<String>::new());
 }
+
+/// Version 43: the apps a notifications source read become apps it only collects, never ones it
+/// judges; their notifications get a cursor and evidence of their own.
+#[test]
+fn picked_notification_apps_become_collected_only() {
+    let path = temp_path("app-tiers");
+    drop(open(&path).unwrap());
+    let conn = Connection::open(&path).unwrap();
+    for (id, kind, apps) in [("n1", "notifications", json!(["com.a", "com.b"])), ("f1", "folder", json!([]))] {
+        let s = json!({ "id": id, "kind": kind, "name": "x", "enabled": true, "path": "", "records": [], "janus": [], "apps": apps, "organize": false, "createdAt": 0 });
+        conn.execute(
+            "INSERT INTO configs (kind, id, data, updated_at) VALUES ('assistant_source', ?1, ?2, 0)",
+            params![id, s.to_string()],
+        )
+        .unwrap();
+    }
+    // What version 42 collected: items keyed by row id, Janus's own notifications among them.
+    for (id, source, title) in [
+        ("i1", "n1", "com.a · 王总"),
+        ("i2", "n1", "io.github.duoyuli.janus · Janus"),
+        ("i3", "f1", "io.github.duoyuli.janus · x"),
+    ] {
+        conn.execute(
+            "INSERT INTO assistant_items (id, source, key, title, body, at, seen_at) VALUES (?1, ?2, ?1, ?3, '', 0, 0)",
+            params![id, source, title],
+        )
+        .unwrap();
+    }
+    conn.execute_batch(
+        "DROP TABLE assistant_evidence; DROP TABLE assistant_notice_cursors; DROP TABLE assistant_gaps;",
+    )
+    .unwrap();
+    conn.pragma_update(None, "user_version", 42).unwrap();
+    drop(conn);
+    open(&path).unwrap();
+    let conn = Connection::open(&path).unwrap();
+    let mut items = conn.prepare("SELECT id FROM assistant_items ORDER BY id").unwrap();
+    let items: Vec<String> = items.query_map([], |r| r.get(0)).unwrap().map(Result::unwrap).collect();
+    assert_eq!(
+        items,
+        ["i1", "i3"],
+        "Janus's own notifications go, the others' stay (a folder's file named so stays too)"
+    );
+    let apps = config(&conn, "assistant_source", "n1")["apps"].clone();
+    let tiers: Vec<(&str, &str)> =
+        apps.as_array().unwrap().iter().map(|a| (a["app"].as_str().unwrap(), a["tier"].as_str().unwrap())).collect();
+    assert_eq!(tiers, [("com.a", "collect"), ("com.b", "collect")]);
+    assert!(apps[0]["since"].as_i64().unwrap() > 1_700_000_000_000, "{apps}");
+    assert_eq!(config(&conn, "assistant_source", "f1")["apps"], json!([]));
+    for table in ["assistant_evidence", "assistant_notice_cursors", "assistant_gaps"] {
+        let n: i64 = conn.query_row(&format!("SELECT COUNT(*) FROM {table}"), [], |r| r.get(0)).unwrap();
+        assert_eq!(n, 0, "{table}");
+    }
+    assert_eq!(problems(&conn).unwrap(), Vec::<String>::new());
+}

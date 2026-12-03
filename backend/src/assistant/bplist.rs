@@ -134,9 +134,9 @@ pub(crate) mod tests {
 
     /// A binary property list of a dictionary of strings and one nested dictionary, written by
     /// hand the way macOS writes them, for tests.
-    pub(crate) fn notification(app: &str, title: &str, body: &str) -> Vec<u8> {
-        // Objects: 0 root dict {app, req}, 1 "app", 2 app, 3 "req", 4 req dict {titl, body},
-        // 5 "titl", 6 title, 7 "body", 8 body.
+    pub(crate) fn notification(app: &str, title: &str, body: &str, thread: Option<&str>) -> Vec<u8> {
+        // Objects: 0 root dict {app, req}, 1 "app", 2 app, 3 "req", 4 req dict {titl, body[, thre]},
+        // 5 "titl", 6 title, 7 "body", 8 body[, 9 "thre", 10 thread].
         fn string(s: &str) -> Vec<u8> {
             if s.is_ascii() {
                 let mut out = vec![];
@@ -163,17 +163,24 @@ pub(crate) mod tests {
                 out
             }
         }
-        let objects: Vec<Vec<u8>> = vec![
+        let req = match thread {
+            Some(_) => vec![0xD3, 5, 7, 9, 6, 8, 10],
+            None => vec![0xD2, 5, 7, 6, 8],
+        };
+        let mut objects: Vec<Vec<u8>> = vec![
             vec![0xD2, 1, 3, 2, 4],
             string("app"),
             string(app),
             string("req"),
-            vec![0xD2, 5, 7, 6, 8],
+            req,
             string("titl"),
             string(title),
             string("body"),
             string(body),
         ];
+        if let Some(t) = thread {
+            objects.extend([string("thre"), string(t)]);
+        }
         let mut buf = b"bplist00".to_vec();
         let mut offsets = vec![];
         for o in &objects {
@@ -193,20 +200,26 @@ pub(crate) mod tests {
 
     #[test]
     fn reads_a_notification() {
-        let v = parse(&notification("com.tinyspeck.slackmacgap", "王总", "明天上午十点开会，记得带上季度报表的打印版"))
-            .unwrap();
+        let v = parse(&notification(
+            "com.tinyspeck.slackmacgap",
+            "王总",
+            "明天上午十点开会，记得带上季度报表的打印版",
+            Some("t-9"),
+        ))
+        .unwrap();
         assert_eq!(v["app"], "com.tinyspeck.slackmacgap");
         assert_eq!(v["req"]["titl"], "王总");
         assert_eq!(v["req"]["body"], "明天上午十点开会，记得带上季度报表的打印版");
+        assert_eq!(v["req"]["thre"], "t-9");
     }
 
     #[test]
     fn refuses_what_it_cannot_read() {
         assert!(parse(b"not a plist").is_err());
-        let mut cut = notification("a", "b", "c");
+        let mut cut = notification("a", "b", "c", None);
         cut.truncate(30);
         assert!(parse(&cut).is_err());
-        let mut bad = notification("a", "b", "c");
+        let mut bad = notification("a", "b", "c", None);
         let n = bad.len();
         bad[n - 1] = 0xFF;
         assert!(parse(&bad).is_err());

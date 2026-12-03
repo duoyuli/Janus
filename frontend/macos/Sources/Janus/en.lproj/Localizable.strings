@@ -1586,7 +1586,7 @@
 "助理" = "Assistant";
 "读你这台电脑上的信息，每天写简报、记待办、提整理方案" = "Reads what's on this Mac, writes a daily brief, notes todos and proposes tidying";
 "还没有记录。助理做的每件事都记在这里。" = "Nothing yet. Everything the assistant does is logged here.";
-"马上从各个信息源收一遍新内容；平时每 15 分钟自动收一次" = "Collect new items from every source now; it also does so every 15 minutes";
+"马上从各个信息源收一遍新内容；平时系统通知每分钟、其他每 15 分钟自动收一次" = "Collect new items from every source now; it also does so every minute for notifications and every 15 minutes for the rest";
 "上次没做成：%@" = "Last try failed: %@";
 "选模型" = "Pick a model";
 "同意读取" = "Consent";
@@ -1655,7 +1655,7 @@
 "加回「%@」" = "Add back %@";
 "添加目录…" = "Add Folder…";
 "再读一次" = "Read Again";
-"读哪些应用的通知（只读勾上的）" = "Whose notifications to read (only the ticked ones)";
+"勾上的应用只收集：进简报和你问它时的搜索，每分钟看一次" = "Ticked apps are only collected: for the brief and when you ask, looked at every minute";
 "这个方案已经处理过了" = "This proposal has already been handled";
 "跟它说说你的事，让它记下；或者让它整理，比如「这周我答应过谁什么事？」" = "Tell it about yourself for it to keep, or ask it to sort things out, such as \"What did I promise whom this week?\"";
 "补充信息、让它整理，或者问点什么…" = "Add something, ask it to sort things out, or ask a question…";
@@ -1665,7 +1665,7 @@
 "现在写一份" = "Write One Now";
 "先收一遍新内容，再写一份新的简报" = "Collect what is new, then write a new brief";
 "现在看一遍" = "Look Now";
-"都只读，每 15 分钟看一遍，写简报和整理前也看一遍。会话只取你自己说的话；系统通知要给 Janus 完整磁盘访问，只读你勾选的应用。" = "All read only, looked at every 15 minutes and before each brief or look. Sessions give only what you said; notifications need Full Disk Access for Janus and are read only for the apps you tick.";
+"都只读，系统通知每分钟看一遍，其他每 15 分钟看一遍，写简报和整理前也看一遍。会话只取你自己说的话；系统通知要给 Janus 完整磁盘访问，只读你勾选的应用。" = "All read only, notifications looked at every minute and the rest every 15 minutes, and all before each brief or look. Sessions give only what you said; notifications need Full Disk Access for Janus and are read only for the apps you tick.";
 "还没有信息源。从「添加」加一个。" = "No sources yet. Add one with Add.";
 "只有你自己定的：叫它什么、读哪些地方、多久整理一次、用哪个模型。什么时候写简报在助理的页面上。" = "Only what you decide: what it is called, what it reads, how often it organizes, which model it uses. When it writes the brief is on the assistant's page.";
 "侧栏和页面上都用这个名字，它自己也这么称呼自己；留空用默认的" = "Shown in the sidebar and on its pages, and what it calls itself. Leave empty for the default";

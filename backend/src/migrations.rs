@@ -347,6 +347,29 @@ pub const MIGRATIONS: &[Migration] = &[
              WHERE kind = 'assistant_source';",
         )],
     },
+    Migration {
+        version: 43,
+        name: "助理的系统通知每分钟读一次：读到的每个版本存成证据，记下读到了哪里和看到的缺口；读哪些应用改成每个应用一档，原来勾上的都是「只收集」；以前收进来的 Janus 自己的通知删掉",
+        steps: &[Step::Sql(
+            "CREATE TABLE IF NOT EXISTS assistant_evidence (
+                 id TEXT PRIMARY KEY, source TEXT NOT NULL, app TEXT NOT NULL, record TEXT NOT NULL, record_by TEXT NOT NULL,
+                 digest TEXT NOT NULL, title TEXT, subtitle TEXT, body TEXT, thread TEXT,
+                 delivered_at INTEGER NOT NULL, observed_at INTEGER NOT NULL, UNIQUE (source, record_by, record, digest));
+             CREATE INDEX IF NOT EXISTS assistant_evidence_delivered ON assistant_evidence (source, delivered_at);
+             CREATE TABLE IF NOT EXISTS assistant_notice_cursors (
+                 source TEXT PRIMARY KEY, delivered REAL NOT NULL, rec_id INTEGER NOT NULL, file INTEGER NOT NULL,
+                 high_rec INTEGER, at INTEGER NOT NULL);
+             CREATE TABLE IF NOT EXISTS assistant_gaps (
+                 id TEXT PRIMARY KEY, source TEXT NOT NULL, kind TEXT NOT NULL, first INTEGER, last INTEGER, at INTEGER NOT NULL);
+             UPDATE configs SET data = json_set(data, '$.apps', json((
+                 SELECT json_group_array(json_object('app', value, 'tier', 'collect',
+                     'since', CAST(strftime('%s', 'now') AS INTEGER) * 1000))
+                 FROM json_each(configs.data, '$.apps'))))
+             WHERE kind = 'assistant_source' AND json_type(data, '$.apps') = 'array';
+             DELETE FROM assistant_items WHERE title LIKE 'io.github.duoyuli.janus · %' AND source IN (
+                 SELECT id FROM configs WHERE kind = 'assistant_source' AND json_extract(data, '$.kind') = 'notifications');",
+        )],
+    },
 ];
 
 /// The data version this build reads and writes.

@@ -10,12 +10,13 @@ use rusqlite::{OptionalExtension, params};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-/// One thing a source collected: a file, a session's words, a notification.
+/// One thing a source collected: a file, a session's words, a notification (its latest version).
 #[derive(Clone, Debug, PartialEq)]
 pub struct Item {
     pub id: String,
     pub source: String,
-    /// What names it within its source: a file's path, a record file's path, a notification's id.
+    /// What names it within its source: a file's path, a record file's path, a notification's id
+    /// (`Evidence::record`).
     pub key: String,
     pub title: String,
     pub body: String,
@@ -234,24 +235,20 @@ impl Db {
 
     /// Keep item `it`, replacing the one its source already has under the same key. Whether it is
     /// new or changed comes back: an unchanged item is left alone.
-    pub fn put_item(&self, it: &Item) -> Result<bool> {
-        let conn = self.0.lock().unwrap();
-        let had: Option<(String, i64, String)> = conn
-            .query_row(
-                "SELECT body, at, title FROM assistant_items WHERE source = ?1 AND key = ?2",
-                params![it.source, it.key],
-                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
-            )
-            .optional()?;
-        if had.as_ref().is_some_and(|(body, at, title)| *body == it.body && *at == it.at && *title == it.title) {
-            return Ok(false);
+    /// Keep a source's `items` from one collection, all or nothing, unless the source was removed
+    /// meanwhile; how many are new or changed.
+    pub fn put_items<'a>(&self, source: &str, items: impl Iterator<Item = &'a Item>) -> Result<usize> {
+        let mut conn = self.0.lock().unwrap();
+        let tx = conn.transaction()?;
+        if !source_kept(&tx, source)? {
+            return Ok(0);
         }
-        conn.execute(
-            "INSERT INTO assistant_items (id, source, key, title, body, at, seen_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)
-             ON CONFLICT(source, key) DO UPDATE SET title = ?4, body = ?5, at = ?6, seen_at = ?7",
-            params![it.id, it.source, it.key, it.title, it.body, it.at, crate::util::now_ms()],
-        )?;
-        Ok(true)
+        let mut new = 0;
+        for it in items {
+            new += usize::from(put_item_in(&tx, it)?);
+        }
+        tx.commit()?;
+        Ok(new)
     }
 
     /// The keys a source's items have, with when each happened.
@@ -268,12 +265,6 @@ impl Db {
         for k in keys {
             conn.execute("DELETE FROM assistant_items WHERE source = ?1 AND key = ?2", params![source, k])?;
         }
-        Ok(())
-    }
-
-    /// Drop every item of a source (it was removed).
-    pub fn drop_source_items(&self, source: &str) -> Result<()> {
-        self.0.lock().unwrap().execute("DELETE FROM assistant_items WHERE source = ?1", params![source])?;
         Ok(())
     }
 
@@ -506,6 +497,20 @@ impl Db {
         Ok(())
     }
 
+    /// Log what a collection of `source` brought in, unless the source was removed meanwhile.
+    pub fn add_source_log(&self, source: &str, e: &LogEntry) -> Result<()> {
+        let mut conn = self.0.lock().unwrap();
+        let tx = conn.transaction()?;
+        if source_kept(&tx, source)? {
+            tx.execute(
+                "INSERT INTO assistant_log (id, kind, data, at, undone_at) VALUES (?1, ?2, ?3, ?4, ?5)",
+                params![e.id, e.kind.as_str(), e.data.to_string(), e.at, e.undone_at],
+            )?;
+        }
+        tx.commit()?;
+        Ok(())
+    }
+
     pub fn log_entry(&self, id: &str) -> Result<Option<LogEntry>> {
         let conn = self.0.lock().unwrap();
         Ok(conn
@@ -518,11 +523,12 @@ impl Db {
         Ok(())
     }
 
-    /// The newest log entries, newest first.
+    /// The newest log entries, newest first, without the collections: notifications are
+    /// collected every minute, and those rows would push out what the assistant and the person did.
     pub fn log(&self, limit: usize) -> Result<Vec<LogEntry>> {
         let conn = self.0.lock().unwrap();
         let mut stmt = conn.prepare(&format!(
-            "SELECT id, kind, data, at, undone_at FROM assistant_log ORDER BY at DESC, id DESC LIMIT {limit}"
+            "SELECT id, kind, data, at, undone_at FROM assistant_log WHERE kind != 'collected' ORDER BY at DESC, id DESC LIMIT {limit}"
         ))?;
         let rows = stmt.query_map([], log_of)?;
         Ok(rows.collect::<rusqlite::Result<_>>()?)
@@ -540,10 +546,52 @@ impl Db {
 
     /// Remove everything the assistant keeps in the database's own tables.
     pub fn forget_assistant(&self) -> Result<()> {
-        self.0.lock().unwrap().execute_batch(
-            "DELETE FROM assistant_items; DELETE FROM assistant_memory; DELETE FROM assistant_proposals;
-             DELETE FROM assistant_todos; DELETE FROM assistant_messages; DELETE FROM assistant_log;",
+        let mut conn = self.0.lock().unwrap();
+        let tx = conn.transaction()?;
+        tx.execute(
+            "DELETE FROM configs WHERE kind IN (?1, ?2)",
+            params![super::ConfigKind::Assistant.as_str(), super::ConfigKind::AssistantSource.as_str()],
         )?;
+        tx.execute_batch(
+            "DELETE FROM assistant_items; DELETE FROM assistant_memory; DELETE FROM assistant_proposals;
+             DELETE FROM assistant_todos; DELETE FROM assistant_messages; DELETE FROM assistant_log;
+             DELETE FROM assistant_evidence; DELETE FROM assistant_notice_cursors; DELETE FROM assistant_gaps;",
+        )?;
+        tx.commit()?;
         Ok(())
     }
+}
+
+/// Whether `source` is still a source: what a collection read is kept only then, in the same
+/// transaction, so a source removed (or all the assistant's data) while it was read gets nothing.
+pub(super) fn source_kept(conn: &rusqlite::Connection, source: &str) -> Result<bool> {
+    Ok(conn
+        .query_row(
+            "SELECT 1 FROM configs WHERE kind = ?1 AND id = ?2",
+            params![super::ConfigKind::AssistantSource.as_str(), source],
+            |_| Ok(()),
+        )
+        .optional()?
+        .is_some())
+}
+
+/// One item kept on a connection or transaction already held: notifications keep their items in
+/// the same transaction as their evidence.
+pub(super) fn put_item_in(conn: &rusqlite::Connection, it: &Item) -> Result<bool> {
+    let had: Option<(String, i64, String)> = conn
+        .query_row(
+            "SELECT body, at, title FROM assistant_items WHERE source = ?1 AND key = ?2",
+            params![it.source, it.key],
+            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+        )
+        .optional()?;
+    if had.as_ref().is_some_and(|(body, at, title)| *body == it.body && *at == it.at && *title == it.title) {
+        return Ok(false);
+    }
+    conn.execute(
+        "INSERT INTO assistant_items (id, source, key, title, body, at, seen_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)
+         ON CONFLICT(source, key) DO UPDATE SET title = ?4, body = ?5, at = ?6, seen_at = ?7",
+        params![it.id, it.source, it.key, it.title, it.body, it.at, crate::util::now_ms()],
+    )?;
+    Ok(true)
 }

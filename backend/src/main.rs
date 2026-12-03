@@ -183,17 +183,24 @@ async fn main() -> Result<()> {
         adapters::CHECK_EVERY,
         |app| async move { Ok(tokio::task::spawn_blocking(move || app.check_adapter_updates()).await?) },
     );
-    // The assistant: whether the daily brief is due, every minute; collecting its sources, every
-    // quarter hour.
+    // The assistant: whether the daily brief is due, every minute; collecting its notifications,
+    // every minute, and its other sources, every quarter hour.
     periodic(&app, "assistant brief not written", Duration::from_secs(90), Duration::from_secs(60), |app| async move {
         app.assistant_tick().await
     });
     periodic(
         &app,
+        "assistant notifications not collected",
+        Duration::from_secs(60),
+        assistant::work::NOTICES_EVERY,
+        |app| async move { app.assistant_collect_tick(assistant::work::NOTICE_SOURCES).await },
+    );
+    periodic(
+        &app,
         "assistant sources not collected",
         Duration::from_secs(120),
         assistant::work::COLLECT_EVERY,
-        |app| async move { app.assistant_collect_tick().await },
+        |app| async move { app.assistant_collect_tick(assistant::work::OTHER_SOURCES).await },
     );
     // Model prices: check every hour, download models.dev's list again once a day.
     periodic(&app, "model prices not synced", Duration::from_secs(60), prices::CHECK_EVERY, |app| async move {

@@ -1,6 +1,7 @@
 {
-  "dataVersion": 42,
+  "dataVersion": 43,
   "tables": [
+    "CREATE INDEX assistant_evidence_delivered ON assistant_evidence (source, delivered_at)",
     "CREATE INDEX assistant_items_at ON assistant_items (at)",
     "CREATE INDEX assistant_log_at ON assistant_log (at)",
     "CREATE INDEX assistant_messages_at ON assistant_messages (at)",
@@ -14,10 +15,13 @@
     "CREATE INDEX runs_loop ON runs (loop_id) WHERE loop_id IS NOT NULL",
     "CREATE INDEX runs_queue ON runs (status, created_at, id)",
     "CREATE TABLE artifacts ( run_id TEXT NOT NULL REFERENCES runs(id), task TEXT NOT NULL, attempt INTEGER NOT NULL, name TEXT NOT NULL, kind TEXT NOT NULL, path TEXT NOT NULL, sha256 TEXT NOT NULL, bytes INTEGER NOT NULL, created_at INTEGER NOT NULL )",
+    "CREATE TABLE assistant_evidence ( id TEXT PRIMARY KEY, source TEXT NOT NULL, app TEXT NOT NULL, record TEXT NOT NULL, record_by TEXT NOT NULL, digest TEXT NOT NULL, title TEXT, subtitle TEXT, body TEXT, thread TEXT, delivered_at INTEGER NOT NULL, observed_at INTEGER NOT NULL, UNIQUE (source, record_by, record, digest))",
+    "CREATE TABLE assistant_gaps ( id TEXT PRIMARY KEY, source TEXT NOT NULL, kind TEXT NOT NULL, first INTEGER, last INTEGER, at INTEGER NOT NULL)",
     "CREATE TABLE assistant_items ( id TEXT PRIMARY KEY, source TEXT NOT NULL, key TEXT NOT NULL, title TEXT NOT NULL, body TEXT NOT NULL, at INTEGER NOT NULL, seen_at INTEGER NOT NULL, UNIQUE (source, key))",
     "CREATE TABLE assistant_log ( id TEXT PRIMARY KEY, kind TEXT NOT NULL, data TEXT NOT NULL, at INTEGER NOT NULL, undone_at INTEGER)",
     "CREATE TABLE assistant_memory ( id TEXT PRIMARY KEY, topic TEXT NOT NULL, text TEXT NOT NULL, basis TEXT NOT NULL, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL)",
     "CREATE TABLE assistant_messages ( id TEXT PRIMARY KEY, kind TEXT NOT NULL, text TEXT NOT NULL, at INTEGER NOT NULL)",
+    "CREATE TABLE assistant_notice_cursors ( source TEXT PRIMARY KEY, delivered REAL NOT NULL, rec_id INTEGER NOT NULL, file INTEGER NOT NULL, high_rec INTEGER, at INTEGER NOT NULL)",
     "CREATE TABLE assistant_proposals ( id TEXT PRIMARY KEY, source TEXT NOT NULL, title TEXT NOT NULL, why TEXT NOT NULL, ops TEXT NOT NULL, status TEXT NOT NULL, created_at INTEGER NOT NULL, decided_at INTEGER)",
     "CREATE TABLE assistant_todos ( id TEXT PRIMARY KEY, text TEXT NOT NULL, due INTEGER, done_at INTEGER, created_at INTEGER NOT NULL)",
     "CREATE TABLE attempts ( run_id TEXT NOT NULL REFERENCES runs(id), task TEXT NOT NULL, n INTEGER NOT NULL, agent TEXT NOT NULL, runtime TEXT NOT NULL, session TEXT, workspace TEXT, status TEXT NOT NULL, error TEXT, started_at INTEGER NOT NULL, ended_at INTEGER, PRIMARY KEY (run_id, task, n) )",

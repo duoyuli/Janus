@@ -32,6 +32,7 @@ use std::sync::Mutex;
 
 mod bplist;
 mod changes;
+mod notices;
 mod notifications;
 mod prompts;
 mod review;
@@ -41,6 +42,8 @@ mod tools;
 mod view;
 pub mod work;
 
+#[cfg(test)]
+mod notice_tests;
 #[cfg(test)]
 mod tests;
 
@@ -68,6 +71,29 @@ wire_enum! {
         /// The notifications macOS delivered, of the apps the person picked.
         Notifications = "notifications",
     }
+}
+
+wire_enum! {
+    /// What the assistant does with one app's notifications. Every app starts off; the person
+    /// picks each one's tier.
+    // @project-doc docs/domains/20261202-assistant.md#notifications
+    pub enum Tier {
+        /// Not read: an app not listed in a source's `apps` is off.
+        Off = "off",
+        /// Kept as items for the brief and for answers; never judged on its own.
+        Collect = "collect",
+    }
+}
+
+/// One app of a notifications source, and what is done with its notifications since when.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct AppTier {
+    /// Its bundle id.
+    pub app: String,
+    /// Never `Off`: an app that is off is not listed.
+    pub tier: Tier,
+    /// When the person put it in this tier.
+    pub since: i64,
 }
 
 wire_enum! {
@@ -180,8 +206,9 @@ pub struct Source {
     /// The Janus conversations a sessions source reads, listed before its directories; empty for
     /// the other kinds.
     pub janus: Vec<JanusRecords>,
-    /// A notifications source's apps (bundle ids) whose notifications are read; none reads none.
-    pub apps: Vec<String>,
+    /// A notifications source's apps that are read, each with its tier; an app not listed is off,
+    /// and none listed reads none.
+    pub apps: Vec<AppTier>,
     /// Whether the assistant may propose changes to a folder source; every one is approved first.
     pub organize: bool,
     pub created_at: i64,
@@ -214,6 +241,9 @@ pub struct AssistantState {
     pub(crate) organized: Mutex<Option<i64>>,
     /// How each source's last collection went, by source id.
     pub(crate) collected: Mutex<HashMap<String, sources::Collected>>,
+    /// One lock a source, held while it is collected: the minute's collection and the person's
+    /// "look now" never read the same source at once.
+    pub(crate) collecting: Mutex<HashMap<String, std::sync::Arc<Mutex<()>>>>,
 }
 
 impl App {
@@ -311,12 +341,8 @@ impl App {
     /// Remove everything the assistant keeps: settings, key, sources, items, memory, proposals,
     /// todos, messages and log. Its sidecar stays installed (it is cache).
     pub fn forget_assistant(&self) -> Result<Value> {
-        for s in self.db.list::<Source>()? {
-            self.db.delete_config(ConfigKind::AssistantSource, &s.id)?;
-        }
-        self.db.delete_config(ConfigKind::Assistant, "assistant")?;
-        crate::layout::remove(&self.cfg.layout.assistant_key());
         self.db.forget_assistant()?;
+        crate::layout::remove(&self.cfg.layout.assistant_key());
         self.assistant.collected.lock().unwrap().clear();
         *self.assistant.failure.lock().unwrap() = None;
         self.assistant_changed();

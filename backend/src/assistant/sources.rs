@@ -8,10 +8,11 @@
 //! - Sessions: what the person said in each Claude Code, Codex and Pi session (not the agent's
 //!   replies nor tools' output), with the project it was in; from the usual directories and any
 //!   other the person adds (another profile's).
-//! - Notifications: see `notifications`.
+//! - Notifications: see `notifications` and `notices`, every minute; the others every quarter
+//!   hour. A source is collected by one collection at a time.
 // @project-doc docs/domains/20261202-assistant.md#sources
 
-use super::{JanusRecords, Records, Source, SourceKind, notifications};
+use super::{AppTier, JanusRecords, Records, Source, SourceKind, Tier, notifications};
 use crate::agents::{Fit, Runtime};
 use crate::db::{Item, LogEntry, LogKind};
 use crate::orchestrator::App;
@@ -283,29 +284,47 @@ fn sessions(source: &Source, known: &std::collections::HashMap<String, i64>) -> 
     items
 }
 
+/// An app's tier as the app sends it.
+#[derive(Deserialize)]
+struct TierAsked {
+    app: String,
+    tier: Tier,
+}
+
 impl App {
-    /// Collect every enabled source now, one after the other; how each went is kept for the view.
+    /// Collect every enabled source of `kinds` now, one after the other; how each went is kept for
+    /// the view, which hears of it only when something came in or a source's error changed.
     /// Nothing is collected before the person consented.
-    pub async fn collect_assistant(self: &Arc<Self>) -> Result<Value> {
+    pub async fn collect_assistant(self: &Arc<Self>, kinds: &[SourceKind]) -> Result<Value> {
         let settings = self.assistant_settings()?;
         if settings.consented_at.is_none() {
             anyhow::bail!("还没有同意助理读取这些信息");
         }
         let mut total = 0;
-        for source in self.db.list::<Source>()?.into_iter().filter(|s| s.enabled) {
+        let mut news = false;
+        for source in self.db.list::<Source>()?.into_iter().filter(|s| s.enabled && kinds.contains(&s.kind)) {
             let app = self.clone();
-            let s = source.clone();
-            let result = tokio::task::spawn_blocking(move || app.collect_source(&s)).await?;
+            let id = source.id.clone();
+            let result = tokio::task::spawn_blocking(move || app.collect_source(&id)).await?;
             let collected = match result {
-                Ok(n) => {
+                Ok(None) => continue,
+                Ok(Some(n)) => {
                     total += n;
                     Collected { at: crate::util::now_ms(), error: None }
                 }
                 Err(e) => Collected { at: crate::util::now_ms(), error: Some(format!("{e:#}")) },
             };
-            self.assistant.collected.lock().unwrap().insert(source.id.clone(), collected);
+            // Kept only while the source is: one removed while it was read leaves no state behind.
+            let mut all = self.assistant.collected.lock().unwrap();
+            if self.db.get::<Source>(&source.id)?.is_none() {
+                continue;
+            }
+            let before = all.insert(source.id.clone(), collected.clone());
+            news |= before.is_none_or(|b| b.error != collected.error);
         }
-        self.assistant_changed();
+        if total > 0 || news {
+            self.assistant_changed();
+        }
         let note = match total {
             0 => crate::lang::tr!(self.language(), "没有新内容", "Nothing new"),
             _ => crate::lang::tr!(self.language(), "收进 {total} 条新内容", "Collected {total} new items"),
@@ -313,44 +332,48 @@ impl App {
         Ok(json!({ "new": total, "note": note }))
     }
 
-    /// Collect one source: keep what is new or changed, drop a folder's files that are gone. How
-    /// many items are new or changed comes back.
-    fn collect_source(&self, source: &Source) -> Result<usize> {
-        let known = self.db.item_keys(&source.id)?;
-        let items = match source.kind {
+    /// Collect one source, while no other collection does: keep what is new or changed, drop a
+    /// folder's files that are gone. The source is read again once its turn comes, so a collection
+    /// that waited uses what the person set meanwhile, and none comes after the source was turned
+    /// off or removed, or consent withdrawn. How many items are new or changed comes back; none
+    /// when it was not collected.
+    fn collect_source(&self, id: &str) -> Result<Option<usize>> {
+        let lock = self.assistant.collecting.lock().unwrap().entry(id.to_string()).or_default().clone();
+        let _one = lock.lock().unwrap();
+        let Some(source) = self.db.get::<Source>(id)?.filter(|s| s.enabled) else { return Ok(None) };
+        if self.assistant_settings()?.consented_at.is_none() {
+            return Ok(None);
+        }
+        let new = match source.kind {
             SourceKind::Folder => {
-                let items = folder(source, &known)?;
+                let known = self.db.item_keys(&source.id)?;
+                let items = folder(&source, &known)?;
                 let present: std::collections::HashSet<&str> = items.iter().map(|i| i.key.as_str()).collect();
                 let gone: Vec<String> = known.keys().filter(|k| !present.contains(k.as_str())).cloned().collect();
                 self.db.drop_items(&source.id, &gone)?;
-                items.into_iter().filter(|i| !i.body.is_empty()).collect()
+                self.db.put_items(&source.id, items.iter().filter(|i| !i.body.is_empty()))?
             }
             SourceKind::Sessions => {
-                let mut items = self.janus_items(source)?;
-                items.extend(sessions(source, &known));
-                items
+                let known = self.db.item_keys(&source.id)?;
+                let mut items = self.janus_items(&source)?;
+                items.extend(sessions(&source, &known));
+                self.db.put_items(&source.id, items.iter())?
             }
-            SourceKind::Notifications => {
-                let since = self.db.latest_item_at(&source.id)?.unwrap_or(0);
-                notifications::read(&source.id, Path::new(&source.path), &source.apps, since)?
-            }
+            SourceKind::Notifications => self.collect_notices(&source)?,
         };
-        let mut new = 0;
-        for it in &items {
-            if self.db.put_item(it).context("保存条目失败")? {
-                new += 1;
-            }
-        }
         if new > 0 {
-            self.db.add_log(&LogEntry {
-                id: crate::util::new_id("l"),
-                kind: LogKind::Collected,
-                data: json!({ "source": source.id, "name": source.name, "count": new }),
-                at: crate::util::now_ms(),
-                undone_at: None,
-            })?;
+            self.db.add_source_log(
+                &source.id,
+                &LogEntry {
+                    id: crate::util::new_id("l"),
+                    kind: LogKind::Collected,
+                    data: json!({ "source": source.id, "name": source.name, "count": new }),
+                    at: crate::util::now_ms(),
+                    undone_at: None,
+                },
+            )?;
         }
-        Ok(new)
+        Ok(Some(new))
     }
 
     /// What the person said in Janus's own chats and team runs that `source` reads, one item a
@@ -433,7 +456,9 @@ impl App {
     pub fn update_assistant_source(&self, id: &str, body: &Value) -> Result<Option<Value>> {
         let Some(mut source) = self.db.get::<Source>(id)? else { return Ok(None) };
         self.edit_source(&mut source, body)?;
-        self.db.put(&source, crate::util::now_ms())?;
+        if !self.db.replace(&source, crate::util::now_ms())? {
+            return Ok(None);
+        }
         // What came from a directory or a Janus conversation no longer read goes with it.
         if source.kind == SourceKind::Sessions {
             let mut janus = std::collections::HashSet::new();
@@ -492,7 +517,18 @@ impl App {
             source.janus = JanusRecords::ALL.iter().copied().filter(|r| asked.contains(r)).collect();
         }
         if source.kind == SourceKind::Notifications && body.get("apps").is_some() {
-            source.apps = serde_json::from_value(body["apps"].clone()).context("应用列表写得不对")?;
+            let asked: Vec<TierAsked> = serde_json::from_value(body["apps"].clone()).context("应用列表写得不对")?;
+            let now = crate::util::now_ms();
+            let mut apps: Vec<AppTier> = vec![];
+            for a in asked.into_iter().filter(|a| a.tier != Tier::Off) {
+                if apps.iter().any(|t| t.app == a.app) {
+                    continue;
+                }
+                // An app kept in its tier keeps the time it was put there.
+                let since = source.apps.iter().find(|t| t.app == a.app && t.tier == a.tier).map_or(now, |t| t.since);
+                apps.push(AppTier { app: a.app, tier: a.tier, since });
+            }
+            source.apps = apps;
         }
         if source.name.is_empty() {
             source.name = match source.kind {
@@ -506,14 +542,14 @@ impl App {
         Ok(())
     }
 
-    /// Remove a source and every item it collected.
+    /// Remove a source and every item it collected; of its notifications only the version keys
+    /// stay, without their words.
     pub fn remove_assistant_source(&self, id: &str) -> Result<bool> {
-        if self.db.get::<Source>(id)?.is_none() {
+        if !self.db.remove_source(id)? {
             return Ok(false);
         }
-        self.db.delete_config(crate::db::ConfigKind::AssistantSource, id)?;
-        self.db.drop_source_items(id)?;
         self.assistant.collected.lock().unwrap().remove(id);
+        self.assistant.collecting.lock().unwrap().remove(id);
         self.assistant_changed();
         Ok(true)
     }

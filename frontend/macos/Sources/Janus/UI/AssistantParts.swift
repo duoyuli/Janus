@@ -18,7 +18,7 @@ struct AssistantSources: View {
         SectionTitle(title: L.text("信息源"), count: sources.count) {
             Button(L.text("现在看一遍")) { Task { await store.collectAssistant() } }
                 .disabled(sources.isEmpty)
-                .help(L.text("马上从各个信息源收一遍新内容；平时每 15 分钟自动收一次"))
+                .help(L.text("马上从各个信息源收一遍新内容；平时系统通知每分钟、其他每 15 分钟自动收一次"))
             Menu {
                 Button(L.text("文件夹…")) { addFolder() }
                 Button(view["sessions"]["add"].str) { Task { await store.addAssistantSource(["kind": "sessions"]) } }
@@ -30,7 +30,7 @@ struct AssistantSources: View {
             }
             .fixedSize()
         }
-        Text(L.text("都只读，每 15 分钟看一遍，写简报和整理前也看一遍。会话只取你自己说的话；系统通知要给 Janus 完整磁盘访问，只读你勾选的应用。"))
+        Text(L.text("都只读，系统通知每分钟看一遍，其他每 15 分钟看一遍，写简报和整理前也看一遍。会话只取你自己说的话；系统通知要给 Janus 完整磁盘访问，只读你勾选的应用。"))
             .font(.caption).foregroundStyle(.secondary)
         Card { AssistantOrganizeRow(store: store, setup: view["setup"]) }
         if sources.isEmpty {
@@ -177,8 +177,8 @@ struct SessionFolders: View {
 }
 
 /// The apps Notification Center has notifications of, right on the notifications card: each
-/// ticked one is read, and a tick is saved at once. Read when the card shows; when they can't be
-/// read, why, and the way to the permission.
+/// ticked one is collected (its tier `collect`; the others are off), and a tick is saved at once.
+/// Read when the card shows; when they can't be read, why, and the way to the permission.
 // @project-doc docs/architecture/20261031-frontend.md#assistant
 struct NotificationApps: View {
     let store: AppStore
@@ -189,7 +189,7 @@ struct NotificationApps: View {
     var body: some View {
         let id = source["id"].str
         let read = store.notificationApps[id]
-        let picked = Set(source["apps"].array.map(\.str))
+        let picked = Set(source["apps"].array.map { $0["app"].str })
         VStack(alignment: .leading, spacing: 4) {
             if let error = read?["error"].string {
                 Text(error).font(.callout).foregroundStyle(Tone.red.color).fixedSize(horizontal: false, vertical: true)
@@ -198,15 +198,14 @@ struct NotificationApps: View {
                     Button(L.text("再读一次")) { Task { await store.loadNotificationApps(id) } }
                 }
             } else if let apps = read?["apps"].array {
-                Text(apps.isEmpty ? L.text("通知中心里还没有通知") : L.text("读哪些应用的通知（只读勾上的）"))
+                Text(apps.isEmpty ? L.text("通知中心里还没有通知") : L.text("勾上的应用只收集：进简报和你问它时的搜索，每分钟看一次"))
                     .font(.caption).foregroundStyle(.secondary)
                 // The ones ticked stay in sight even when they have no notification left.
                 let names = apps.map { $0["app"].str } + picked.sorted().filter { p in !apps.contains { $0["app"].str == p } }
                 let counts = Dictionary(apps.map { ($0["app"].str, $0["count"].int ?? 0) }, uniquingKeysWith: { a, _ in a })
                 ForEach(all ? names : Array(names.prefix(Self.shown)), id: \.self) { app in
                     Toggle(isOn: Binding(get: { picked.contains(app) }, set: { on in
-                        let next = on ? picked.union([app]) : picked.subtracting([app])
-                        Task { await store.updateAssistantSource(id, ["apps": JSON.array(next.sorted().map { JSON($0) })]) }
+                        Task { await store.tickNotificationApp(source, app, on) }
                     })) {
                         Text(verbatim: "\(app) · \(counts[app] ?? 0)").font(.callout)
                     }

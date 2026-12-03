@@ -1,13 +1,15 @@
 //! When the assistant wakes and what the person does with what it did. A wake is one short session
 //! of the agent: the daily brief at the person's time, looking over what came in at the person's
-//! interval, an answer to their message, or a test of the model settings; one at a time. Collecting runs every quarter hour and before a brief or a look.
+//! interval, an answer to their message, or a test of the model settings; one at a time.
+//! Notifications are collected every minute (macOS keeps them only a while), the other sources
+//! every quarter hour, and all of them before a brief or a look.
 //!
 //! The person's actions: approve some changes of a proposal (they are made and logged), set one
 //! aside, undo a logged action (a memory change restored, a todo taken back, folder changes moved
 //! back), change or drop a memory entry, tick off or drop a todo.
 // @project-doc docs/domains/20261202-assistant.md#wakes
 
-use super::{Source, changes, prompts, tools};
+use super::{Source, SourceKind, changes, prompts, tools};
 use crate::db::{FolderOp, LogEntry, LogKind, MemoryEntry, Message, MessageKind, ProposalStatus};
 use crate::lang::tr;
 use crate::orchestrator::App;
@@ -17,8 +19,13 @@ use serde_json::{Value, json};
 use std::path::Path;
 use std::sync::Arc;
 
-/// How often sources are collected while the assistant is set up.
+/// How often folders and session records are collected while the assistant is set up.
 pub const COLLECT_EVERY: std::time::Duration = std::time::Duration::from_secs(15 * 60);
+/// How often notifications are: macOS drops them soon, and reading them stays on this Mac.
+pub const NOTICES_EVERY: std::time::Duration = std::time::Duration::from_secs(60);
+/// The sources each collection reads.
+pub const NOTICE_SOURCES: &[SourceKind] = &[SourceKind::Notifications];
+pub const OTHER_SOURCES: &[SourceKind] = &[SourceKind::Folder, SourceKind::Sessions];
 /// How much of today's conversation a wake gets as history.
 const HISTORY_MAX: usize = 40;
 
@@ -100,7 +107,7 @@ impl App {
 
     /// Write the brief now: collect, then wake the agent with what came in since the last brief.
     pub async fn assistant_brief(self: &Arc<Self>) -> Result<Value> {
-        self.collect_assistant().await?;
+        self.collect_assistant(SourceKind::ALL).await?;
         let l = self.language();
         let since = self.db.latest_brief()?.map(|b| b.at).unwrap_or_else(|| now_ms() - 24 * 3600 * 1000);
         let since = self.clock().format(since, "%Y-%m-%d %H:%M");
@@ -212,7 +219,7 @@ impl App {
     /// interval.
     pub async fn assistant_organize(self: &Arc<Self>, since: i64) -> Result<()> {
         *self.assistant.organized.lock().unwrap() = Some(now_ms());
-        self.collect_assistant().await?;
+        self.collect_assistant(SourceKind::ALL).await?;
         if self.db.find_items(&[], Some(since), 1)?.is_empty() {
             return Ok(());
         }
@@ -222,11 +229,16 @@ impl App {
         Ok(())
     }
 
-    /// Every quarter hour: collect, while the assistant is set up.
-    pub async fn assistant_collect_tick(self: &Arc<Self>) -> Result<()> {
+    /// Collect the sources of `kinds`, while the assistant is set up: notifications every minute,
+    /// the others every quarter hour. Notifications' words past their 30 days are cleared first,
+    /// set up or not.
+    pub async fn assistant_collect_tick(self: &Arc<Self>, kinds: &[SourceKind]) -> Result<()> {
+        if kinds.contains(&SourceKind::Notifications) {
+            self.expire_assistant_notices()?;
+        }
         let s = self.assistant_settings()?;
         if self.assistant_ready(&s) {
-            self.collect_assistant().await?;
+            self.collect_assistant(kinds).await?;
         }
         Ok(())
     }
