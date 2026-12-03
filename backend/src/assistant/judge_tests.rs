@@ -151,6 +151,18 @@ async fn a_batch_is_judged_while_the_person_is_idle_one_decision_each_with_its_o
     assert_eq!(tells(&app).len(), 1, "nothing is judged twice");
 }
 
+/// With no address of its own a judgment goes to the provider's, as a wake does: the sidecar has no
+/// default of its own.
+#[tokio::test]
+async fn a_judgment_with_no_address_goes_to_the_provider_s_own() {
+    let (app, _, db) = judging("judge-no-address");
+    app.save_assistant_settings(&json!({ "baseUrl": "" })).unwrap();
+    arrive(&app, &db, &[Fake::new(SLACK, "王总", "急：报价今天就要", soon())]).await;
+    app.db.age_for_test(5 * MINUTE).unwrap();
+    app.assistant_judge_tick().await.unwrap();
+    assert_eq!(last_start(&app)["baseUrl"], "https://api.openai.com/v1");
+}
+
 #[tokio::test]
 async fn another_tool_is_refused_and_a_correction_makes_two_requests_at_most() {
     let (app, _, db) = judging("judge-tools");

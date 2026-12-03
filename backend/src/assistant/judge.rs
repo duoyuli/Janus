@@ -511,7 +511,7 @@ impl App {
             let start = json!({
                 "type": "start",
                 "api": s.api,
-                "baseUrl": s.base_url,
+                "baseUrl": s.endpoint(),
                 "model": s.model,
                 "key": key,
                 "admit": true,
