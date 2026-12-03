@@ -4,6 +4,20 @@ Janus 的版本按日期命名，新版本写在最上面，每节列出这一�
 
 Janus versions are named by date, newest first. Each section lists the changes of that version: what people can see, and bug fixes, performance and stability improvements (internal ones included), in Chinese and then in English. Write the section for a version in `CHANGELOG.md` before releasing it: the `Release` workflow uses that section as the GitHub Release notes and fails when there is no `## <version>` section. A release candidate (RC) gets a section too, titled with its version (`## 2026.11.27-rc.1`); when its changes ship in a stable version, merge those RC sections into the stable one. See [CI and releases](docs/operations/20261101-ci_release.md#release) for the format and the release steps.
 
+## 2026.12.03.3
+
+- 个人助理能看图片：在助理的输入框里粘贴或拖入截图、照片（可以只发图片），在微信里发给它的图片也会下载下来给它看。图片只随你发的那一句交给模型，之后的对话里只写「[图片 N 张]」；图片存在本机，清空对话或删除助理的数据时一起删。
+- 每日简报可以同时发到微信：在简报页的简报按钮面板里打开「简报同时发到 微信」（默认不发，连着微信时才能打开）。你最后一条微信消息还在 24 小时内时立即发；超过时先留着，你下次在微信里说话时先发它。简报页写着发到微信没有。
+- 模型的接口类型写清楚是哪种格式：「OpenAI Chat Completions（/chat/completions）」「OpenAI Responses（/responses）」「Anthropic Messages（/messages）」，新增 OpenAI Responses。原来的「OpenAI 兼容」就是 Chat Completions，设置不用改。
+- 通知的档位减到三档：不读、只收集、主动判断；原来设成「主动判断（安静时段也）」的应用改成「主动判断」，安静时段里来的事都先留着。
+- 助理主页只留对话：每日简报的按钮只在简报页，今天的数字移到「它看到的事」页的开头；简报等页面左上角的返回改成更大的按钮。「设置 › 助理」去掉「它能做什么」那张表。
+
+- The assistant sees pictures: paste or drop screenshots and photos into its box (pictures alone are fine), and pictures you send it in WeChat are fetched for it too. A picture goes to the model only with the message it came with; later turns just say "[N picture(s)]". Pictures stay on this Mac and are removed when the conversation is cleared or the assistant's data is removed.
+- The daily brief can also go to WeChat: turn on "Also send the brief to WeChat" in the brief's panel on the briefs page (off by default, and only while WeChat is connected). It goes at once while your last WeChat message is within 24 hours; after that it waits and goes first when you next write in WeChat. The brief page says whether it went.
+- The model's endpoint types say which format they are: "OpenAI Chat Completions (/chat/completions)", "OpenAI Responses (/responses)" and "Anthropic Messages (/messages)", with OpenAI Responses new. The former "OpenAI-compatible" is Chat Completions, so saved settings stay as they are.
+- Notifications have three tiers: off, collect only, judge; apps set to "Judge, quiet hours too" are now "Judge", and everything in the quiet hours is held.
+- The assistant's home is the conversation only: the daily brief's button is on the briefs page, and today's counts head the "What it saw" page; the way back from the briefs and other pages is a larger button. Settings › Assistant no longer has the "What it can do" table.
+
 ## 2026.12.03.2
 
 - 个人助理会主动判断：在「设置 › 助理 › 信息源」的系统通知卡片上，把一个应用设成「主动判断」（或「主动判断（安静时段也）」），之后它的新通知会在你空闲时（3 分钟没和助理说话、输入框没有草稿）一批批交给模型判断，值得打断你的写进对话「主动告诉你」，标题和下一步是模型写的，原文由 Janus 从通知里取；其余的不打扰。档位下面写明会把哪些字段发给哪个地址和模型；打开之前收到的通知不会发出去。
