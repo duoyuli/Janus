@@ -42,7 +42,7 @@ let serverLedger: JSON = [
     #expect(l.lead.tokens.total == 1500 && l.collaborators.tokens.total == 15400)
     #expect(l.task("T2")?.sessions == 0 && l.task("T2")?.tokens.total == nil)
     #expect(l.attempts.map(\.state) == [.succeeded, .verificationFailed] && l.attempts[1].note == "没有测试" && l.attempts[1].durationMs == nil)
-    #expect(l.sessions.first?.context.ratio == 0.26)
+    #expect(l.sessions.first?.context.used == 52000 && l.sessions.first?.context.size == 200000)
     #expect(l.words.hasUsage && l.words.elapsed == 2 && l.words.reminders?.contains("91%") == true)
     #expect(l.words.rows.first?.label == "Token" && l.words.tasks.first?.id == "T1" && l.words.sessions == "3 个会话")
 }

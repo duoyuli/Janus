@@ -86,18 +86,6 @@ func expectedCopy(_ chinese: String, _ english: String) -> String {
     #expect(L.text("\(name) · ⌘V 贴截图 · \(key) 发送", bundle: zh) == "实现者 · ⌘V 贴截图 · ↩ 发送")
 }
 
-/// Usage numbers keep their state: a reported 0 is written as 0, a missing number as words, and
-/// amounts are shown as reported.
-@Test func usageNumbersKeepTheirState() {
-    #expect(usageNum(15400) == "15,400")
-    #expect(usageNum(999) == "999" && usageNum(0) == "0")
-    #expect(usageMoney(0.25) == "0.25" && usageMoney(5) == "5" && usageMoney(0.12345) == "0.1235")
-    #expect(usagePercent(0.26) == "26%")
-
-    let missing = UsageScope(id: "run")
-    #expect(missing.costDetail == expectedCopy("未上报", "Not reported"))
-}
-
 /// Patterns compiled once behave like the string methods they replace.
 @Test func compiledPatternsMatchTheStringMethods() {
     #expect(L.tilde("/Users/someone/work/a.md") == "~/work/a.md" && L.tilde("/opt/a.md") == "/opt/a.md")

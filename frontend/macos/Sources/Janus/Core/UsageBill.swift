@@ -81,15 +81,3 @@ enum UsagePeriod: String, CaseIterable, Identifiable {
     }
 }
 
-/// `15.4K`, `21.4M`, `6.45B`: three significant digits, for the run card.
-func usageCompact(_ n: Int) -> String {
-    let units: [(Double, String)] = [(1e9, "B"), (1e6, "M"), (1e3, "K")]
-    for (size, unit) in units where Double(abs(n)) >= size {
-        let v = Double(n) / size
-        let digits = abs(v) >= 100 ? 0 : abs(v) >= 10 ? 1 : 2
-        var s = String(format: "%.\(digits)f", v)
-        if s.contains(".") { while s.hasSuffix("0") { s.removeLast() }; if s.hasSuffix(".") { s.removeLast() } }
-        return s + unit
-    }
-    return usageNum(n)
-}

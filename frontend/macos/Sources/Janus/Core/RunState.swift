@@ -470,8 +470,6 @@ struct RunState {
         }
         return lo < events.count && events[lo].seq == seq ? events[lo] : nil
     }
-
-    var active: Bool { !run.goal.isEmpty && !run.status.isFinished }
 }
 
 /// One member's row in the team panel, as the server works it out (`backend/src/run_view/card.rs`):

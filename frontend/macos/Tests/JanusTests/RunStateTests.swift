@@ -92,10 +92,8 @@ private func servedTask(_ id: String, agent: String = "m1", status: String = "ru
     #expect(st.checks[4] == [e.rows[0].line], "the result's checks and the task's first row are the same line")
 }
 
-/// A run's row shows the label the server wrote; a queued run is not finished (whether it is at
-/// work is the server's `active`).
+/// A run's row shows the label the server wrote (whether it is at work is the server's `active`).
 @Test func aRunRowShowsTheServedLabel() {
-    #expect(!RunStatus.queued.isFinished)
     #expect(runLabel(["label": ["text": "排队中 · 第 2 位", "tone": "gray"]]) == ("排队中 · 第 2 位", .gray))
     #expect(runLabel([:]).1 == .gray)
 }

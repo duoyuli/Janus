@@ -1,8 +1,7 @@
 import Foundation
 
-/// A run's lifecycle state, as the server records it (`backend/src/status.rs`, `RunStatus`). The
-/// groups the app acts on (still running, finished, can be continued, reopens as a conversation)
-/// are stated here once instead of as string sets in each view.
+/// A run's lifecycle state, as the server records it (`backend/src/status.rs`, `RunStatus`). What
+/// a state allows and whether the run is at work are the server's (`actions`, `active`).
 enum RunStatus: String {
     /// Waiting in the dispatch queue for a free slot; nothing of it has started.
     case queued
@@ -12,11 +11,6 @@ enum RunStatus: String {
     case unknown
 
     init(_ raw: String) { self = RunStatus(rawValue: raw) ?? .unknown }
-
-    /// Nothing more happens unless the person acts.
-    var isFinished: Bool { [.delivered, .accepted, .cancelled, .failed, .interrupted].contains(self) }
-    /// The goal is done; the lead's session reopens as a conversation.
-    var isDone: Bool { self == .delivered || self == .accepted }
 }
 
 /// A task as the app shows it: the scheduler's states (`backend/src/status.rs`, `TaskStatus`)

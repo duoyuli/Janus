@@ -26,26 +26,14 @@ struct UsageTokens: Equatable {
         UsageTokens(total: j["total"].int, input: j["input"].int, output: j["output"].int,
                     cachedRead: j["cachedRead"].int, cachedWrite: j["cachedWrite"].int, thought: j["thought"].int)
     }
-
-    /// Cache reads over input plus cache reads and writes; nil unless input and cache reads were reported.
-    var cacheHitRate: Double? {
-        guard let input, let cachedRead else { return nil }
-        let prompt = input + cachedRead + (cachedWrite ?? 0)
-        return prompt > 0 ? Double(cachedRead) / Double(prompt) : nil
-    }
 }
 
-/// Context window snapshots (`used` / `size`): only the latest value, the peak and the ratio.
+/// Context window snapshots (`used` / `size`): only the latest value and the peak.
 struct UsageContext: Equatable {
     var used: Int?
     var peak: Int?
     var size: Int?
     var reports = 0
-
-    var ratio: Double? {
-        guard let used, let size, size > 0 else { return nil }
-        return Double(used) / Double(size)
-    }
 
     static func server(_ j: JSON) -> UsageContext {
         UsageContext(used: j["used"].int, peak: j["peak"].int, size: j["size"].int, reports: j["reports"].int ?? 0)
@@ -271,40 +259,4 @@ struct UsageLine: Equatable, Identifiable {
     let label: String
     let value: String
     var id: String { label }
-}
-
-extension UsageScope {
-    /// `0.25 USD`, `0.25 USD + 40 credits（币种或口径不同，未合并）`, or `未上报`, as a bill's groups show it.
-    var costDetail: String {
-        let parts = cost.lines.map { l -> String in
-            if l.currency.isEmpty { return L.text("\(usageMoney(l.amount))（未标注币种）") }
-            return l.sessions > 1 ? L.text("\(usageMoney(l.amount)) \(l.currency)（\(l.sessions) 个会话）") : "\(usageMoney(l.amount)) \(l.currency)"
-        }
-        if parts.isEmpty { return L.text("未上报") }
-        if parts.count == 1 { return parts[0] }
-        return parts.joined(separator: " + ") + L.text("（币种或口径不同，未合并）")
-    }
-}
-
-/// Thousands separators for token counts, the same on every page.
-func usageNum(_ n: Int) -> String {
-    let digits = String(n.magnitude)
-    var out = ""
-    for (i, c) in digits.enumerated() {
-        if i > 0, (digits.count - i) % 3 == 0 { out.append(",") }
-        out.append(c)
-    }
-    return n < 0 ? "-" + out : out
-}
-
-/// `26%` for a context ratio.
-func usagePercent(_ ratio: Double) -> String { "\(Int((ratio * 100).rounded()))%" }
-
-/// A reported amount exactly as the agent gave it, to four decimals at most: no conversion, no estimate.
-func usageMoney(_ v: Double) -> String {
-    let rounded = (v * 10_000).rounded() / 10_000
-    if rounded == rounded.rounded(), abs(rounded) < 1e15 { return String(Int(rounded)) }
-    var s = String(format: "%.4f", rounded)
-    while s.hasSuffix("0") { s.removeLast() }
-    return s
 }

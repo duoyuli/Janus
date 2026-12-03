@@ -7,7 +7,6 @@
 " · 负责人：%@" = " · Lead: %@";
 " · 验证没通过 %lld" = " · Verification failures: %lld";
 "%@\n选项：%@" = "%@\nOptions: %@";
-"%@ %@（%lld 个会话）" = "%@ %@ (%lld sessions)";
 "%@ %@：%@" = "%@ %@: %@";
 "%@ %lld 条" = "%@: %lld";
 "%@ %lld/%lld 已设置" = "%@: %lld of %lld set";
@@ -33,7 +32,6 @@
 "%@没有新输出" = "No new output for %@";
 "%@（%@）" = "%@ (%@)";
 "%@（总时长）" = "%@ (total time)";
-"%@（未标注币种）" = "%@ (currency unspecified)";
 "%@，%@" = "%@, %@";
 "%@，%@，%@，%@" = "%@, %@, %@, %@";
 "%@，正在启动 Janus 服务…" = "%@ Starting the Janus service…";
@@ -495,7 +493,6 @@
 "有更新" = "Update Available";
 "服务已连接" = "Service Connected";
 "服务每 6 小时检查一次" = "The service checks every 6 hours";
-"未上报" = "Not reported";
 "未完成" = "Incomplete";
 "未开始" = "Not started";
 "未核实" = "Unverified";
@@ -830,7 +827,6 @@
 "默认（%@）" = "Default (%@)";
 "（%@）" = " (%@)";
 "（可选）" = "(optional)";
-"（币种或口径不同，未合并）" = " (reported separately due to different currencies or billing methods)";
 "（没有写明标准）" = "(No criterion specified)";
 "（输出中推理 %@）" = " (reasoning output: %@)";
 "（附 %lld 张图片）" = "(Attached images: %lld)";
