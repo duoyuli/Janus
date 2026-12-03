@@ -497,7 +497,7 @@ struct WorkspaceEditor: View {
                         .controlSize(.small)
                         .help(L.text("分身数：大于 1 时可以同时接多个子任务"))
                     }
-                    if r.json["canLead"].bool == true {
+                    if r.json["leadChoice"].bool == true {
                         Button { lead = id } label: {
                             Label(L.text("负责人"), systemImage: lead == id ? "largecircle.fill.circle" : "circle")
                         }

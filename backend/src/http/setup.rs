@@ -84,7 +84,7 @@ pub(super) async fn setup(State(app): State<Arc<App>>, Wording(lang): Wording) -
         r["unavailable"] = json!(readiness::unavailable(r, &connections, lang));
         r["permLabel"] = json!(readiness::perm_label(r, &connections, lang));
         r["setupLine"] = json!(readiness::setup_line(r, &connections, lang));
-        r["canLead"] = json!(readiness::can_lead(r, &connections));
+        r["leadChoice"] = json!(readiness::lead_choice(r, &connections));
     }
     let workspaces: Vec<Value> = app
         .workspaces()?

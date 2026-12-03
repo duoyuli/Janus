@@ -126,8 +126,7 @@ pub fn problems(workspace: &Value, roles: &[Value], connections: &[Value], lang:
 // @project-doc docs/domains/20261031-agents_and_roles.md#product_launch_roles
 pub fn default_team(roles: &[Value], connections: &[Value]) -> DefaultTeam {
     let bound = |r: &&Value| connection(connections, s(&r["connection"])).is_some();
-    let can_lead = |r: &&Value| r["lead"].as_bool().unwrap_or(false) && bound(r);
-    let lead = roles.iter().find(can_lead).map(|r| s(&r["id"]).to_string()).unwrap_or_default();
+    let lead = roles.iter().find(|r| lead_choice(r, connections)).map(|r| s(&r["id"]).to_string()).unwrap_or_default();
     let has_agent: Vec<&Value> = roles.iter().filter(|r| !s(&r["connection"]).is_empty()).collect();
     let group = roles.iter().find(|r| s(&r["id"]) == lead).map(|r| s(&r["group"])).filter(|g| !g.is_empty());
     let members = has_agent
@@ -141,7 +140,7 @@ pub fn default_team(roles: &[Value], connections: &[Value]) -> DefaultTeam {
         if bound(&r) {
             g.members.push(s(&r["id"]).to_string());
         }
-        if can_lead(&r) {
+        if lead_choice(r, connections) {
             g.leads.push(s(&r["id"]).to_string());
         }
     }
@@ -190,9 +189,10 @@ pub fn setup_line(role: &Value, connections: &[Value], lang: Lang) -> String {
     [agent, s(&role["model"]), perms.as_str()].into_iter().filter(|p| !p.is_empty()).collect::<Vec<_>>().join(" · ")
 }
 
-/// Whether `role` can lead a workspace: marked to lead and bound to an Agent Janus knows (Codex
-/// and Claude Code both pursue goals with /goal).
-pub fn can_lead(role: &Value, connections: &[Value]) -> bool {
+/// Whether `role` can be chosen to lead a workspace: marked to lead and bound to an Agent Janus
+/// knows. Saving refuses the mark on an Agent without /goal (`Runtime::can_lead`), so the mark
+/// says the Agent can lead.
+pub fn lead_choice(role: &Value, connections: &[Value]) -> bool {
     role["lead"].as_bool().unwrap_or(false) && connection(connections, s(&role["connection"])).is_some()
 }
 
@@ -356,7 +356,7 @@ mod tests {
         assert_eq!(perm_label(&role, &conns, Lang::Zh), "只读 · Plan 关闭");
         assert_eq!(perm_label(&json!({ "connection": "c1", "session": {} }), &conns, Lang::En), "完全访问 · Plan Off");
         assert_eq!(perm_label(&json!({ "connection": "gone" }), &conns, Lang::Zh), "");
-        assert!(can_lead(&role, &conns) && !can_lead(&json!({ "lead": true, "connection": "" }), &conns));
+        assert!(lead_choice(&role, &conns) && !lead_choice(&json!({ "lead": true, "connection": "" }), &conns));
         let named = vec![json!({ "id": "c1", "name": "Claude Code", "options": conns[0]["options"] })];
         assert_eq!(
             setup_line(&json!({ "connection": "c1", "model": "sonnet", "session": {} }), &named, Lang::Zh),
