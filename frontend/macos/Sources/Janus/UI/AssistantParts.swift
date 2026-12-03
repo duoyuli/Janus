@@ -244,7 +244,7 @@ struct AssistantOrganizeRow: View {
 
     var body: some View {
         let chosen = Binding(get: { setup["organizeMinutes"].int ?? 0 }, set: { m in Task { await store.setAssistantOrganize(minutes: m) } })
-        SettingRow(title: L.text("整理新内容"), detail: L.text("看看新收进来的内容，更新关于我和待办，不写简报；没有新内容就不调用模型。"), font: .body) {
+        SettingRow(title: L.text("整理新内容"), detail: L.text("看看新收进来的内容，找出你的偏好和习惯记进「关于我」，需要时提文件夹的整理方案；没有新内容就不调用模型。待办由简报来找。"), font: .body) {
             Picker(L.text("多久一次"), selection: chosen) {
                 ForEach(setup["organizeChoices"].array, id: \.self) { c in Text(c["label"].str).tag(c["minutes"].int ?? 0) }
             }

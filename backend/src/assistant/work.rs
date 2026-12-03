@@ -1,7 +1,6 @@
 //! When the assistant wakes and what the person does with what it did. A wake is one short session
 //! of the agent: the daily brief at the person's time, looking over what came in at the person's
-//! interval, an answer to their message, or a test of the model settings; one
-//! at a time. Collecting runs every quarter hour and before a brief or a look.
+//! interval, an answer to their message, or a test of the model settings; one at a time. Collecting runs every quarter hour and before a brief or a look.
 //!
 //! The person's actions: approve some changes of a proposal (they are made and logged), set one
 //! aside, undo a logged action (a memory change restored, a todo taken back, folder changes moved
@@ -26,11 +25,27 @@ const HISTORY_MAX: usize = 40;
 /// What the agent is at.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Job {
+    /// The daily brief: what the person has to do and what is still unsettled; it notes todos.
     Brief,
-    /// Looking over what came in: memory and todos, no brief.
+    /// Looking over what came in for who the person is (memory) and folders to tidy; no brief.
     Organize,
     Reply,
     Test,
+}
+
+impl Job {
+    /// Whether this wake may use a tool for `p`. The brief and organizing have different ends:
+    /// the brief finds what the person has to do (todos), organizing finds who they are (memory)
+    /// and folders to tidy. An answer to the person may do whatever they ask; a test nothing.
+    pub fn may_use(self, p: tools::Purpose) -> bool {
+        use tools::Purpose::*;
+        match self {
+            Job::Brief => matches!(p, Read | Todo),
+            Job::Organize => matches!(p, Read | Memory | Folder),
+            Job::Reply => true,
+            Job::Test => false,
+        }
+    }
 }
 
 /// The minute of the day `HH:MM` names.
@@ -68,10 +83,12 @@ impl App {
                 "system": prompts::system(l, settings.name(), &sources, &c.format(c.now, "%Y-%m-%d %H:%M %Z")),
                 "history": history,
                 "prompt": prompt,
-                "tools": if job == Job::Test { json!([]) } else { tools::definitions(l) },
-                "maxTurns": 16,
+                "tools": tools::definitions(l, job),
+                // Only against a model that never stops: lookups are counted by the tools.
+                "maxTurns": 40,
             });
-            self.run_sidecar(&dir, &start, |name, args| self.assistant_tool(name, args, l)).await
+            let mut lookups = 0;
+            self.run_sidecar(&dir, &start, |name, args| self.assistant_tool(job, &mut lookups, name, args, l)).await
         }
         .await;
         *self.assistant.doing.lock().unwrap() = None;
@@ -84,8 +101,6 @@ impl App {
     /// Write the brief now: collect, then wake the agent with what came in since the last brief.
     pub async fn assistant_brief(self: &Arc<Self>) -> Result<Value> {
         self.collect_assistant().await?;
-        // A brief looks over what came in too: the next organizing wake is an interval from now.
-        *self.assistant.organized.lock().unwrap() = Some(now_ms());
         let l = self.language();
         let since = self.db.latest_brief()?.map(|b| b.at).unwrap_or_else(|| now_ms() - 24 * 3600 * 1000);
         let since = self.clock().format(since, "%Y-%m-%d %H:%M");

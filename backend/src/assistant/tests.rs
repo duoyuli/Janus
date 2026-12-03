@@ -721,3 +721,70 @@ async fn the_assistant_is_called_janus_until_the_person_names_it() {
     app.save_assistant_settings(&json!({ "name": "" })).unwrap();
     assert_eq!(name(&app), "Janus", "emptied, it is Janus again");
 }
+
+/// The brief and organizing have different ends, and the tools each gets say so in code: the
+/// brief reads and notes todos, organizing reads, keeps memory and proposes folder changes.
+#[tokio::test]
+async fn the_brief_finds_todos_and_organizing_keeps_memory() {
+    use super::tools::definitions;
+    use super::work::Job;
+    let names = |job| -> Vec<String> {
+        definitions(Lang::Zh, job).as_array().unwrap().iter().map(|t| t["name"].as_str().unwrap().to_string()).collect()
+    };
+    assert_eq!(names(Job::Brief), ["search_items", "read_item", "memory", "add_todo", "list_folder"]);
+    assert_eq!(
+        names(Job::Organize),
+        ["search_items", "read_item", "memory", "remember", "forget", "list_folder", "propose_folder_changes"]
+    );
+    assert_eq!(names(Job::Reply).len(), 8);
+    assert!(names(Job::Test).is_empty());
+
+    // A tool outside the job is refused whatever the model was told, and nothing is kept.
+    let (app, _d) = ready("purposes");
+    let mut lookups = 0;
+    let (text, error) = app.assistant_tool(
+        Job::Brief,
+        &mut lookups,
+        "remember",
+        &json!({ "topic": "偏好", "text": "喜欢早上开会" }),
+        Lang::Zh,
+    );
+    assert!(error && text.contains("remember"), "{text}");
+    assert!(app.db.assistant_memory().unwrap().is_empty());
+    let (_, error) =
+        app.assistant_tool(Job::Organize, &mut lookups, "add_todo", &json!({ "text": "回复王总" }), Lang::Zh);
+    assert!(error, "organizing notes no todos");
+    let (_, error) = app.assistant_tool(Job::Brief, &mut lookups, "add_todo", &json!({ "text": "回复王总" }), Lang::Zh);
+    assert!(!error, "the brief notes todos");
+
+    // Writing the brief is not organizing: the next organizing wake keeps its time.
+    *app.assistant.organized.lock().unwrap() = Some(1000);
+    app.assistant_brief().await.unwrap();
+    assert_eq!(*app.assistant.organized.lock().unwrap(), Some(1000));
+}
+
+/// Looking is limited, keeping is not: once a wake has looked its fill, it is told to keep what it
+/// found, and keeping still works (it used to be blocked with the lookups, so nothing was kept).
+#[tokio::test]
+async fn a_wake_that_looked_its_fill_can_still_keep_what_it_found() {
+    use super::work::Job;
+    let (app, _d) = ready("lookups");
+    let mut lookups = 0;
+    for _ in 0..16 {
+        assert!(!app.assistant_tool(Job::Reply, &mut lookups, "memory", &json!({}), Lang::Zh).1);
+    }
+    let (text, error) =
+        app.assistant_tool(Job::Reply, &mut lookups, "search_items", &json!({ "words": "报价" }), Lang::Zh);
+    assert!(error && text.contains("不要再查"), "{text}");
+    for _ in 0..3 {
+        let (text, error) = app.assistant_tool(
+            Job::Reply,
+            &mut lookups,
+            "remember",
+            &json!({ "topic": "身份", "text": "Janus 的作者" }),
+            Lang::Zh,
+        );
+        assert!(!error, "{text}");
+    }
+    assert!(!app.assistant_tool(Job::Reply, &mut lookups, "add_todo", &json!({ "text": "调研 Gmail" }), Lang::Zh).1);
+}

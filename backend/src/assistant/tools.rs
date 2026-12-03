@@ -8,9 +8,12 @@
 //! | `add_todo` | done then reported | note a todo; logged, can be taken back |
 //! | `propose_folder_changes` | approved first | list changes to a folder; nothing changes until the person approves |
 //!
-//! There is no tool to send, publish, delete or pay.
+//! There is no tool to send, publish, delete or pay. Each kind of wake gets the tools its purpose
+//! needs (`Job::may_use`): the brief reads and notes todos, organizing reads and keeps memory and
+//! proposes folder changes, an answer to the person may use them all.
 // @project-doc docs/domains/20261202-assistant.md#tools
 
+use super::work::Job;
 use super::{Source, SourceKind, changes};
 use crate::db::{FolderOp, Item, LogEntry, LogKind, MemoryEntry, Proposal, ProposalStatus, Todo};
 use crate::lang::{Lang, tr};
@@ -30,8 +33,42 @@ const READ_MAX: usize = 8000;
 const MEMORY_TEXT: usize = 400;
 const MEMORY_MAX: usize = 200;
 
-/// The tools' definitions, as the sidecar hands them to the model.
-pub fn definitions(l: Lang) -> Value {
+/// How many reading tools one wake may call. A model that keeps looking is told to stop and keep
+/// what it found; writing is never held back by it.
+const LOOKUPS_MAX: usize = 16;
+
+/// What a tool is for, which decides the wakes that get it.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Purpose {
+    Read,
+    Memory,
+    Todo,
+    Folder,
+}
+
+/// What the tool `name` is for; none for a name that is no tool.
+pub fn purpose(name: &str) -> Option<Purpose> {
+    Some(match name {
+        "search_items" | "read_item" | "memory" | "list_folder" => Purpose::Read,
+        "remember" | "forget" => Purpose::Memory,
+        "add_todo" => Purpose::Todo,
+        "propose_folder_changes" => Purpose::Folder,
+        _ => return None,
+    })
+}
+
+/// The definitions of the tools `job` may use, as the sidecar hands them to the model.
+pub fn definitions(l: Lang, job: Job) -> Value {
+    let all = all_definitions(l);
+    let mine = all
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter(|t| purpose(t["name"].as_str().unwrap_or_default()).is_some_and(|p| job.may_use(p)));
+    Value::Array(mine.cloned().collect())
+}
+
+fn all_definitions(l: Lang) -> Value {
     let tool = |name: &str, description: String, properties: Value, required: &[&str]| {
         json!({
             "name": name,
@@ -173,7 +210,32 @@ fn due_ms(raw: &str, zone: &jiff::tz::TimeZone) -> Result<i64> {
 
 impl App {
     /// Do tool `name` for the agent; the text it reads comes back, and whether it is an error.
-    pub(crate) fn assistant_tool(&self, name: &str, args: &Value, l: Lang) -> (String, bool) {
+    /// Call the tool `name` for a wake doing `job`, which has called `lookups` reading tools so far:
+    /// what it says, and whether that is an error. A tool the job may not use is refused whatever
+    /// the model was told.
+    pub(crate) fn assistant_tool(
+        &self,
+        job: Job,
+        lookups: &mut usize,
+        name: &str,
+        args: &Value,
+        l: Lang,
+    ) -> (String, bool) {
+        let p = purpose(name);
+        if p.is_some_and(|p| !job.may_use(p)) {
+            return (tr!(l, "这次唤醒不能用 {name}。", "This wake cannot use {name}."), true);
+        }
+        if p == Some(Purpose::Read) {
+            *lookups += 1;
+            if *lookups > LOOKUPS_MAX {
+                let text = tr!(
+                    l,
+                    "这一轮已经查了 {LOOKUPS_MAX} 次，不要再查了：要记的现在用工具记下，然后回答。",
+                    "You have looked {LOOKUPS_MAX} times this round; look no more: keep what you need with the tools now, then answer."
+                );
+                return (text, true);
+            }
+        }
         match self.assistant_tool_inner(name, args, l) {
             Ok(text) => (text, false),
             Err(e) => (format!("{e:#}"), true),

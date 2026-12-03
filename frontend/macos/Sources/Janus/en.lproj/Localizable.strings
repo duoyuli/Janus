@@ -1698,7 +1698,7 @@
 "每日简报什么时候写" = "When the daily brief is written";
 "多久一次" = "How often";
 "整理新内容" = "Organize what came in";
-"看看新收进来的内容，更新关于我和待办，不写简报；没有新内容就不调用模型。" = "Looks at what came in and updates About me and the todos, without a brief; nothing new, no model call.";
+"看看新收进来的内容，找出你的偏好和习惯记进「关于我」，需要时提文件夹的整理方案；没有新内容就不调用模型。待办由简报来找。" = "Looks at what came in for your preferences and habits, kept in About me, and proposes tidying folders when needed; nothing new, no model call. The brief finds the todos.";
 "每天写一份" = "Write one every day";
 "时间" = "Time";
 "按 Janus 的时区（%@）" = "In Janus's time zone (%@)";

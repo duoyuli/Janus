@@ -51,19 +51,20 @@ pub fn system(l: Lang, name: &str, sources: &[Source], now: &str) -> String {
 pub fn brief(l: Lang, since: &str) -> String {
     tr!(
         l,
-        "写今天的简报。先用 search_items 看 {since} 以来的新条目，需要时读全文；顺手更新你对用户的记忆，记下新的待办；如果有允许整理的文件夹明显需要整理，提一个方案。\n\n\
-         简报用 Markdown，三五个要点：今天要注意的事、别人在等用户的、值得一看的变化。没什么新东西就直说。",
-        "Write today's brief. Look at the new items since {since} with search_items and read what you need in full; update what you keep about the person and note new todos along the way; if a folder you may organize clearly needs it, propose changes.\n\n\
-         Write the brief in Markdown, three to five points: what needs attention today, who is waiting on the person, changes worth a look. If there is little new, say so."
+        "写今天的简报。用 search_items 看 {since} 以来的新条目，需要时读全文。目的是尽量找出用户要做的事：别人在等他回复或交付的、他答应过的、有截止时间的，用 add_todo 记成待办（已经在待办里的不重复记）；还有沟通里没说清、没定下来、需要他想清楚的事。\n\n\
+         简报用 Markdown，三五个要点：今天要做的、别人在等他的、还没想清楚的。没什么新东西就直说。",
+        "Write today's brief. Look at the new items since {since} with search_items and read what you need in full. The point is to find what the person has to do: who waits on a reply or a delivery, what they promised, what has a deadline; note each with add_todo (not the ones already noted). Also what is unclear, undecided or needs thinking through in their conversations.\n\n\
+         Write the brief in Markdown, three to five points: what to do today, who is waiting on them, what is still unsettled. If there is little new, say so."
     )
 }
 
-/// The prompt of an organizing wake: what came in, kept in memory and todos; nothing to write.
+/// The prompt of an organizing wake: who the person is, kept in memory; folders to tidy; nothing
+/// to write.
 pub fn organize(l: Lang, since: &str) -> String {
     tr!(
         l,
-        "整理一下新内容。用 search_items 看 {since} 以来的新条目，需要时读全文；更新你对用户的记忆，记下新的待办；如果有允许整理的文件夹明显需要整理，提一个方案。不用写简报，做完回一句话说做了什么。",
-        "Look over what came in. Look at the new items since {since} with search_items and read what you need in full; update what you keep about the person and note new todos; if a folder you may organize clearly needs it, propose changes. No brief: when done, say in one sentence what you did."
+        "整理一下新内容。用 search_items 看 {since} 以来的新条目，需要时读全文。目的是了解用户：他的偏好、习惯、做事的方式、在做的项目和常打交道的人。先用 memory 看已经记了什么，再用 remember 记下新的、改写过时的。如果有允许整理的文件夹明显需要整理，提一个方案。不记待办，不用写简报，做完回一句话说做了什么。",
+        "Look over what came in. Look at the new items since {since} with search_items and read what you need in full. The point is to learn who the person is: their preferences, habits, ways of working, the projects they are on and the people they deal with. Look at your memory first, then keep what is new and rewrite what has changed with remember. If a folder you may organize clearly needs it, propose changes. No todos and no brief: when done, say in one sentence what you did."
     )
 }
 
