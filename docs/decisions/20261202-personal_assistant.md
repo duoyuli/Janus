@@ -1,6 +1,7 @@
 # ADR：个人助理读你的信息、用你配置的模型、改文件夹前先审批
 
 - 状态：已采纳（accepted），记录于 2026-12-02。
+- 补充：[ADR：个人助理主动判断](20261203-assistant_proactive.md) 把第 6 条的通知勾选细化成按应用分档，读的频率改为每分钟。
 - 相关文档：[个人助理](../domains/20261202-assistant.md)、[安全边界：个人助理](../operations/20261031-security.md#assistant)、[HTTP API：个人助理](../interfaces/20261031-http_api.md#assistant)、[目录规范](../operations/20261031-deployment.md#layout)。
 
 ## 背景
