@@ -133,8 +133,11 @@ $JANUS_HOME（默认 ~/.janus，权限 0700）
 | 35 | `runs` 加索引 `runs_listed`（类型、创建时间、id：列表按类型和创建时间读）和 `runs_queue`（状态、创建时间、id：排队名次）。已有的数据不变 |
 | 36 | 个人助理：新表 `assistant_items`、`assistant_memory`、`assistant_proposals`、`assistant_todos`、`assistant_messages`、`assistant_log` 和它们的索引；`configs` 多两种类型 `assistant`、`assistant_source`。已有的数据不变。见 [ADR：个人助理](../decisions/20261202-personal_assistant.md) |
 | 37 | 助理的设置（`configs` 的 `assistant`）加 `name`，已有的为空，即默认的 Janus |
-| 39 | 助理日志加一种 `brief`：已有的每份简报补一行（`data` 是 `{"brief": <id>}`，时间同简报），简报删掉后这一行还在，也靠它判断今天写过没有 |
 | 38 | 值班的时间表去掉 `tz`，只留 `cron`：时间表都按 [Janus 的时区](../domains/20261202-time_zone.md)读，已有值班存的时区丢掉 |
+| 39 | 助理日志加一种 `brief`：已有的每份简报补一行（`data` 是 `{"brief": <id>}`，时间同简报），简报删掉后这一行还在，也靠它判断今天写过没有 |
+| 40 | 助理的设置加 `organizeEvery`（每隔几小时整理一次新内容），已有的为 0，即只在写简报时整理 |
+| 41 | 整理间隔改按分钟存：`organizeEvery` 换成 `organizeMinutes`（5 分钟到每天），0 成为 1440（每天），几小时换成分钟；12 小时不再可选，成为 480 |
+| 42 | 助理的信息源加 `janus`（读 Janus 自己的哪些会话）：已有的会话信息源两种都读（`["chats", "teams"]`），其他种类为空 |
 
 <a id="snapshots"></a>
 ## Run 快照
