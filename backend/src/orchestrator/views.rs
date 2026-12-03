@@ -8,7 +8,8 @@ use crate::lang::Lang;
 use crate::run_ops;
 use crate::run_ops::RunOp;
 use crate::run_view::{
-    Candidate, Drawn, Fold, InboxEntry, Layout, Pill, RunView, Words, fold, inbox_entries, row_label, row_title,
+    Candidate, Drawn, Fold, InboxEntry, Layout, Pill, RunView, Words, fold, inbox_entries, pending, row_label,
+    row_title,
 };
 use crate::status::{RunKind, RunStatus};
 use anyhow::Result;
@@ -28,6 +29,19 @@ pub struct Inbox {
     pub next_wake: Option<i64>,
     /// What waits in each workspace, by its id: one row per goal or Loop, in `open`'s order.
     pub by_workspace: BTreeMap<String, Vec<Waiting>>,
+    /// How many of `open` wait in each workspace (its goals' and its Loops'), by its id: the
+    /// number beside it in the sidebar and on its page.
+    pub workspace_counts: BTreeMap<String, usize>,
+    /// What waits in each run with something in `open`, by its id.
+    pub by_run: BTreeMap<String, RunWaiting>,
+}
+
+/// What waits in one run: how many of `open`, and the pill its row in the lists shows instead of
+/// its own `label` meanwhile.
+#[derive(Serialize)]
+pub struct RunWaiting {
+    pub count: usize,
+    pub label: Pill,
 }
 
 /// One row of a workspace's 「等你处理」: a goal, or one of its Loops, with what waits there.
@@ -96,6 +110,15 @@ pub fn workspace_of(row: &RunRow, workspaces: &[crate::agents::Workspace]) -> Op
     }
     let id = crate::run_view::text(&row.config["workspace"]["id"]);
     if id.is_empty() { workspaces.iter().find(|w| w.path == row.cwd).map(|w| w.id.clone()) } else { Some(id) }
+}
+
+/// What waits in each run of `open`: its count, and the pill its row shows while it waits.
+fn waiting_by_run(open: &[InboxEntry], lang: Lang) -> BTreeMap<String, RunWaiting> {
+    let mut counts: BTreeMap<String, usize> = BTreeMap::new();
+    for e in open {
+        *counts.entry(e.run.clone()).or_default() += 1;
+    }
+    counts.into_iter().map(|(run, count)| (run, RunWaiting { count, label: pending(count, lang) })).collect()
 }
 
 impl App {
@@ -306,7 +329,10 @@ impl App {
         later.sort_by_key(|e| e.snoozed_until);
         let next_wake = later.first().and_then(|e| e.snoozed_until);
         let by_workspace = self.waiting_by_workspace(&open, &candidates, &workspaces, lang)?;
-        Ok(Inbox { open, later, next_wake, by_workspace })
+        let workspace_counts =
+            by_workspace.iter().map(|(ws, rows)| (ws.clone(), rows.iter().map(|w| w.entries.len()).sum())).collect();
+        let by_run = waiting_by_run(&open, lang);
+        Ok(Inbox { open, later, next_wake, by_workspace, workspace_counts, by_run })
     }
 
     /// What waits in each workspace: `open` folded into one row per goal of the workspace (its

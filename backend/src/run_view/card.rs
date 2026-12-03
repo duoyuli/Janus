@@ -69,10 +69,14 @@ pub(super) fn capsule(st: &RunState, review: Option<&Review>, w: &Words) -> Pill
         return pill(l.pick("负责人正在上岗", "Lead getting started"), Tone::Blue);
     }
     if !st.inbox.is_empty() {
-        let n = st.inbox.len();
-        return Pill { text: tr!(l, "{n} 件待处理", "{n} pending"), tone: Tone::Amber };
+        return pending(st.inbox.len(), l);
     }
     pill(l.pick("团队干活中", "Team working"), Tone::Blue)
+}
+
+/// `n` things waiting on the person, as the run card and a run's row in the lists say it.
+pub fn pending(n: usize, l: Lang) -> Pill {
+    Pill { text: tr!(l, "{n} 件待处理", "{n} pending"), tone: Tone::Amber }
 }
 
 /// One member's row in the team panel.

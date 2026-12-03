@@ -43,6 +43,20 @@ def decisions(ctx, c):
                            "open inbox", timeout=60)
         mine = [e for e in st["open"] if e["run"] == run.id]
         c(True, f"应用：收件箱有 {len(mine)} 个事项：{[e['kind'] for e in mine]}")
+        # The workspace's number in the sidebar, and the pill the run's record shows while it waits,
+        # are the server's (`workspaceCounts`, `byRun`), not counted again in the app.
+        ws = t.ws["id"]
+
+        def agrees(s):
+            served = ctx.api("GET", "/api/inbox?lang=zh")
+            row = next((r for r in (s.get("histories") or {}).get(ws, []) if r["id"] == run.id), None)
+            waits = served["byRun"].get(run.id)
+            return (row is not None and waits is not None and row["shown"] == waits["label"]["text"]
+                    and s["sidebar"].get(ws) == served["workspaceCounts"].get(ws))
+        home = ctx.app.until(agrees, "侧栏的工作区数字和任务记录的胶囊来自服务端", f"open home:{ws}")
+        row = next(r for r in home["histories"][ws] if r["id"] == run.id)
+        c(row["shown"].endswith("件待处理") and home["sidebar"][ws] >= len(mine),
+          f"应用：侧栏的数字（{home['sidebar'][ws]}）和任务的胶囊（{row['shown']}）与服务端一致")
         ctx.app.do("open inbox", "shot inbox")
         blocking = [e for e in mine if not e["canWait"]]
         c(len(blocking) >= 2, "会卡住 Agent 的审批和表单不能推迟")

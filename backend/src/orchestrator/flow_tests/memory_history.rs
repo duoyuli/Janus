@@ -52,6 +52,7 @@ async fn a_consolidation_is_listed_note_by_note_and_undone_whole() {
     assert_eq!((b["did"].as_str(), b["reason"].as_str()), (Some("并进「测试命令（合并后）」"), Some("重复")));
     assert!(b["after"].is_null() && b["before"]["title"] == "测试命令（重复）");
     assert_eq!((c["did"].as_str(), n["did"].as_str()), (Some("改写"), Some("新写")));
+    assert_eq!([&a["tone"], &b["tone"], &n["tone"]], ["blue", "red", "blue"], "a note taken out reads red");
     assert!(n["before"].is_null() && changes.iter().all(|c| c["still"] == true));
     assert_eq!((view["canUndo"].as_bool(), view["undone"].as_str()), (Some(true), None));
 

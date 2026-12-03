@@ -118,4 +118,6 @@ def conversation_in_turns(ctx, c, run):
     usage = ctx.api("GET", f"/api/runs/{run.id}/view?session=task:T1")["sessions"]["task:T1"]["usage"]
     c(usage["meter"] == "26% · 52K / 200K" and conv(st)["meter"] == usage["meter"],
       f"输入框下的上下文用量写出比例、已用和上限，和服务端一致：{conv(st)['meter']}")
+    c(usage["tone"] == "gray" and conv(st)["meterTone"] == usage["tone"],
+      f"上下文离满还远，圆环的颜色是服务端给的 {usage['tone']}（应用 {conv(st)['meterTone']}）")
     ctx.app.do("draft task:T1 ")

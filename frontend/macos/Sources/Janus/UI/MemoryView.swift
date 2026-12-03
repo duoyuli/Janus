@@ -319,7 +319,7 @@ struct DreamChanges: View {
                                 .padding(.vertical, 4)
                             } label: {
                                 HStack(spacing: 6) {
-                                    Pill(c["did"].str, c["after"].isNull ? .red : .blue)
+                                    Pill(c["did"].str, MemoryText.didTone(c))
                                     Text(c["title"].str).font(.callout).lineLimit(1)
                                     if !c["reason"].str.isEmpty {
                                         Text(c["reason"].str).font(.caption).foregroundStyle(.secondary).lineLimit(1)

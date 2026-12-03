@@ -13,6 +13,7 @@
 use super::*;
 use crate::db::{Memory, MemoryKind, MemoryRevision};
 use crate::lang::{Lang, tr};
+use crate::run_view::Tone;
 
 mod dream;
 mod history;
@@ -52,6 +53,16 @@ fn kind_label(kind: MemoryKind, l: Lang) -> &'static str {
         MemoryKind::Pitfall => l.pick("坑", "Pitfall"),
         MemoryKind::HowTo => l.pick("做法", "How-to"),
         MemoryKind::Preference => l.pick("偏好", "Preference"),
+    }
+}
+
+/// The colour a note's kind is drawn in: a trap stands out, a request of the person's reads as
+/// theirs, the rest stay quiet.
+fn kind_tone(kind: MemoryKind) -> Tone {
+    match kind {
+        MemoryKind::Pitfall => Tone::Amber,
+        MemoryKind::Preference => Tone::Violet,
+        MemoryKind::Fact | MemoryKind::Decision | MemoryKind::HowTo => Tone::Gray,
     }
 }
 
@@ -332,7 +343,8 @@ impl App {
 fn note_words(m: &mut Value, lang: Lang) {
     let l = lang;
     let s = |k: &str| m[k].as_str().unwrap_or_default().to_string();
-    let kind = kind_label(MemoryKind::parse(&s("kind")).unwrap_or_default(), l);
+    let kind = MemoryKind::parse(&s("kind")).unwrap_or_default();
+    let (tone, kind) = (kind_tone(kind), kind_label(kind, l));
     let author = s("author");
     let source = if s("who") == "user" {
         l.pick("你", "You").to_string()
@@ -347,6 +359,7 @@ fn note_words(m: &mut Value, lang: Lang) {
         m["body"].as_str().unwrap_or_default().lines().map(str::trim).filter(|x| !x.is_empty()).collect();
     let brief = format!("{}：{}", s("title"), body.join(" "));
     m["kindLabel"] = json!(kind);
+    m["kindTone"] = json!(tone);
     m["source"] = json!(source);
     m["briefLine"] = json!(brief);
 }
@@ -453,6 +466,16 @@ mod tests {
         assert_eq!(search_terms("运行测试, Port"), ["port", "测试", "行测", "运行", "运行测试"]);
         assert_eq!(search_terms("  空闲 端口 "), ["空闲", "端口"], "two characters are a word already");
         assert!(search_terms("。，").is_empty());
+    }
+
+    /// A note's kind is drawn in its colour: a trap stands out, the person's request reads as theirs.
+    #[test]
+    fn a_notes_kind_has_its_colour() {
+        let mut m = json!({ "kind": "pitfall", "title": "端口", "body": "" });
+        note_words(&mut m, Lang::Zh);
+        assert_eq!((m["kindLabel"].as_str(), m["kindTone"].as_str()), (Some("坑"), Some("amber")));
+        assert_eq!(kind_tone(MemoryKind::Preference), Tone::Violet);
+        assert_eq!(kind_tone(MemoryKind::Fact), Tone::Gray);
     }
 
     #[test]

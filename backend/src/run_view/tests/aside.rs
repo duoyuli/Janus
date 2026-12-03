@@ -73,10 +73,15 @@ fn session_usage_is_labelled_apart_from_the_run_total() {
     assert_eq!((c.tokens, c.percent), (None, Some(10)));
     assert_eq!(c.labels, "本会话 上下文 10%（21K / 200K）");
     assert_eq!(c.meter, "10% · 21K / 200K");
+    assert_eq!(c.tone, Tone::Gray, "a context far from full is not a warning");
+    add(&mut log, "session.usage", json!({ "used": 160000, "size": 200000 }));
+    let full = aside::usage(&task_events(&log), Lang::Zh).unwrap();
+    assert_eq!((full.percent, full.tone), (Some(80), Tone::Amber), "from four fifths of the window it warns");
     let mut log = Log::default();
     add(&mut log, "session.usage", json!({ "used": 21000 }));
     let n = aside::usage(&task_events(&log), Lang::Zh).unwrap();
     assert_eq!((n.percent, n.meter.as_str()), (None, "21K tokens"), "no size, no share and no window");
+    assert_eq!(n.tone, Tone::Gray, "no share, no warning");
     let mut log = Log::default();
     add(&mut log, "session.usage", json!({ "totalTokens": 700 }));
     let t = aside::usage(&task_events(&log), Lang::Zh).unwrap();

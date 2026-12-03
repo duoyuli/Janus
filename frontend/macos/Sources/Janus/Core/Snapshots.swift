@@ -327,6 +327,14 @@ enum Snapshots {
                                      "canWait": JSON($0.canWait), "actions": JSON($0.actions.map(\.label))] })
             }
             let ids = { (xs: [JSON]) in JSON.array(xs.map { ["id": $0["id"], "phase": $0["phase"], "pill": $0["pill"], "status": $0["status"], "label": JSON(runLabel($0).0), "origin": $0["origin"], "loopId": $0["loopId"]] }) }
+            // Runs as a list draws them: also how many wait in each (the sidebar's number beside a
+            // chat) and the pill a task record shows (`RunRows.label`).
+            let runRows = { (xs: [JSON]) in JSON.array(zip(ids(xs).array, xs).map { row, r in
+                var row = row
+                row["waiting"] = JSON(store.inbox.waiting(run: r["id"].str))
+                row["shown"] = JSON(RunRows.label(r, store: store).0)
+                return row
+            }) }
             var j: JSON = [
                 "screen": JSON(String(describing: store.screen)), "settings": JSON(store.showingSettings),
                 // 返回 and 前进: the pages each way, as the screen above is written.
@@ -351,7 +359,7 @@ enum Snapshots {
                 }.map { ($0["id"].str, $0["envText"]) })),
                 // The open agent editor's environment text, as the person sees it.
                 "agentEditorEnv": store.agentEditorEnv.map(JSON.init) ?? .null,
-                "chats": ids(store.chats),
+                "chats": runRows(store.chats),
                 // Each chat's title as the sidebar has it (its first message; empty before one).
                 "chatTitles": .object(Dictionary(store.chats.map { ($0["id"].str, $0["goal"]) }, uniquingKeysWith: { a, _ in a })),
                 // Every workspace's Loops as the app shows them: what each is doing and how it reads.
@@ -402,7 +410,7 @@ enum Snapshots {
                 // the consolidation, by workspace.
                 "memories": .object(store.memories.mapValues { m in
                     ["notes": JSON.array(m["memories"].array.map {
-                        ["id": $0["id"], "kind": $0["kindLabel"], "title": $0["title"], "hook": $0["hook"], "source": JSON(MemoryText.source($0)),
+                        ["id": $0["id"], "kind": $0["kindLabel"], "tone": JSON(MemoryText.tone($0).rawValue), "title": $0["title"], "hook": $0["hook"], "source": JSON(MemoryText.source($0)),
                          "facts": JSON.array(MemoryText.facts($0).map(JSON.init))]
                      }),
                      "takenOut": JSON.array(m["takenOut"].array.map { $0["id"] }),
@@ -411,15 +419,15 @@ enum Snapshots {
                 // What each consolidation page shown lists: the notes it changed (what it did,
                 // whether still so), whether it can be undone and what undoing it did.
                 "dreamChanges": .object(store.dreamChanges.mapValues { d in
-                    ["changes": JSON.array(d["changes"].array.map { ["id": $0["id"], "did": $0["did"], "still": $0["still"]] }),
+                    ["changes": JSON.array(d["changes"].array.map { ["id": $0["id"], "did": $0["did"], "tone": JSON(MemoryText.didTone($0).rawValue), "still": $0["still"]] }),
                      "canUndo": d["canUndo"], "undone": d["undone"]]
                 }),
                 "editingMemory": store.editingMemory?["id"] ?? .null,
                 // The task records each workspace page read, by workspace.
-                "histories": .object(store.histories.mapValues { ids($0.runs) }),
+                "histories": .object(store.histories.mapValues { runRows($0.runs) }),
                 // Each workspace's count in the sidebar (its goals' and its Loops' open items).
                 "sidebar": .object(Dictionary(uniqueKeysWithValues: store.workspaces.map { w in
-                    (w.id, JSON(store.waiting(in: w).reduce(0) { $0 + $1.entries.count }))
+                    (w.id, JSON(store.inbox.waiting(workspace: w.id)))
                 })),
                 // The open workspace page as shown: what waits on the person, one row per goal or
                 // Loop, and the task records listed below it (those waiting are not listed again).
@@ -560,6 +568,7 @@ enum Snapshots {
                             "preview": ["text": JSON(live?.text ?? ""), "tools": JSON(live?.tools.count ?? 0)],
                             // The context meter beside the session's controls, as drawn.
                             "meter": info.usage.map { JSON($0.meter) } ?? .null,
+                            "meterTone": info.usage.map { JSON($0.tone.rawValue) } ?? .null,
                             // The controls under the composer as drawn: their labels, and whether
                             // they show and can be switched (`ControlsState`).
                             "controls": JSON.array(info.controls.map { JSON($0.label) }),

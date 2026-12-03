@@ -9,6 +9,9 @@ import { type Json, get, unpaired } from "./api.ts";
 
 /** The inbox's open entries (`GET /api/inbox`), newest first. */
 export const inbox = signal<Json[]>([]);
+/** What waits in each run, by its id (the inbox's `byRun`): `{count, label}`, the label shown in
+ * place of the run's own while something waits. */
+export const waiting = signal<Record<string, Json>>({});
 /** The newest goals (`GET /api/runs`), newest first. */
 export const runs = signal<Json[]>([]);
 /** The workspaces a goal can go to: `{id, name}`. */
@@ -19,7 +22,9 @@ export const connected = signal(false);
 export const touched = signal<{ run: string; n: number }>({ run: "", n: 0 });
 
 export async function loadInbox() {
-  inbox.value = (await get("/api/inbox")).open;
+  const read = await get("/api/inbox");
+  inbox.value = read.open;
+  waiting.value = read.byRun;
 }
 
 export async function loadRuns() {

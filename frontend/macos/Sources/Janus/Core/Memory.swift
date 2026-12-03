@@ -107,12 +107,9 @@ enum MemoryText {
         ["origin", "usage", "refsLine", "externalLabel"].map { m[$0].str }.filter { !$0.isEmpty }
     }
 
-    /// The color of a note's kind: a trap stands out, a request of the person's reads as theirs.
-    static func tone(_ m: JSON) -> Tone {
-        switch m["kind"].str {
-        case "pitfall": .amber
-        case "preference": .violet
-        default: .gray
-        }
-    }
+    /// The colour of a note's kind, as the server picks it (`kindTone`).
+    static func tone(_ m: JSON) -> Tone { Tone(rawValue: m["kindTone"].str) ?? .gray }
+
+    /// The colour of what a consolidation did to note change `c`, as the server picks it (`tone`).
+    static func didTone(_ c: JSON) -> Tone { Tone(rawValue: c["tone"].str) ?? .blue }
 }

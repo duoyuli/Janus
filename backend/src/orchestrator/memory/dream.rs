@@ -5,6 +5,7 @@
 
 use super::*;
 use crate::db::{ChangeBy, MemoryChange};
+use crate::run_view::Tone;
 
 /// A consolidation starts on its own once this many goal runs were delivered since the last one,
 /// and that one is at least `DREAM_EVERY_MS` old.
@@ -24,6 +25,16 @@ enum Did {
     Rewrote,
     Merged,
     Removed,
+}
+
+impl Did {
+    /// The colour what it did is drawn in: a note taken out reads red, one written or rewritten blue.
+    fn tone(self) -> Tone {
+        match self {
+            Did::Wrote | Did::Rewrote => Tone::Blue,
+            Did::Merged | Did::Removed => Tone::Red,
+        }
+    }
 }
 
 /// One note a consolidation changed: what it did, why, the version the note had before it (none
@@ -370,6 +381,7 @@ When you finish: send a message whose first line says what you changed (how many
                     "id": c.id,
                     "title": c.title,
                     "did": what,
+                    "tone": c.did.tone(),
                     "reason": c.reason,
                     "before": c.before.as_ref().map(|r| history::note_view(&r.note, lang)),
                     "after": c.after.as_ref().map(|m| history::note_view(m, lang)),

@@ -146,6 +146,13 @@ def chats(ctx, c):
                            "长审批停在输入框上方，会话仍有地方显示", f"open run:{chat}", f"shot {chat}-long-approval")
         c(st["run"]["conversation"]["height"] >= 200 and drawn(ctx.app.picture(f"{chat}-long-approval")),
           f"应用：带长 diff 的审批在输入框上方自己滚动，会话可见高度 {st['run']['conversation']['height']}（{chat}-long-approval.png）")
+        # The sidebar's number beside the chat is the server's count of what waits in it.
+        def counted(s):
+            served = ctx.api("GET", "/api/inbox?lang=zh")["byRun"].get(chat, {}).get("count", 0)
+            mine = next((x["waiting"] for x in s["chats"] if x["id"] == chat), None)
+            return served > 0 and mine == served
+        ctx.app.until(counted, "侧栏对话旁的数字是服务端算的待处理件数")
+        c(True, "应用：侧栏里对话旁的待处理件数和服务端的 byRun 一致")
         ctx.api("POST", f"/api/runs/{chat}/actions", {"type": "approve", "key": asked["data"]["key"], "agent": "lead", "allow": True,
                                                       "option": "a1", "label": "Allow once"})
         wait(lambda: replied("[ask-diff] 写个长文件"), "批准后数字员工回复", 60)

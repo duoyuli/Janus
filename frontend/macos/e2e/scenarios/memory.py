@@ -148,6 +148,8 @@ def memory(ctx, c):
           and rows[pitfall["id"]]["kind"] in ("坑", "Pitfall") and rows[pitfall["id"]]["source"].startswith(("你 · ", "You · "))
           and "memory 负责人" in rows[howto["id"]]["source"],
           "应用：工作区页的笔记（类型、标题、摘要、来源）与服务端一致")
+        c(all(rows[m["id"]]["tone"] == m["kindTone"] for m in server) and rows[pitfall["id"]]["tone"] == "amber",
+          "应用：笔记类型的颜色是服务端给的（坑是 amber）")
         st = ctx.app.do(f"open home:{ws}", "shot memory-home")
         c(st.get("screen") == f'Optional(Janus.Screen.home("{ws}"))'
           and [n["id"] for n in shown(st)] == [m["id"] for m in server]
@@ -207,7 +209,9 @@ def memory(ctx, c):
         st = ctx.app.until(lambda s: [x["id"] for x in ((s.get("dreamChanges") or {}).get(dream) or {}).get("changes", [])] == [howto["id"], extra]
                            and ((s.get("dreamChanges") or {}).get(dream) or {}).get("canUndo") is True,
                            "整理页列出改了的笔记", f"open run:{dream}")
-        c(True, "应用：整理页逐条列出改了的笔记，可以撤销，与服务端一致")
+        drawn_tones = [x["tone"] for x in st["dreamChanges"][dream]["changes"]]
+        c(drawn_tones == [x["tone"] for x in changes["changes"]] == ["blue", "red"],
+          f"应用：整理页逐条列出改了的笔记，可以撤销，与服务端一致；改写是蓝色、并掉的是红色（{drawn_tones}）")
         server = notes()
         st = ctx.app.until(lambda s: ((s.get("memories") or {}).get(ws) or {}).get("last") == dream
                            and [n["id"] for n in ((s.get("memories") or {}).get(ws) or {}).get("notes", [])] == [m["id"] for m in server]

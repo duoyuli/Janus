@@ -296,6 +296,11 @@ fn the_service_keeps_what_the_person_did_with_each_entry() {
     assert_eq!(rows.iter().map(|w| (w.run.as_str(), w.entries.len())).collect::<Vec<_>>(), [("r2", 1), ("r1", 2)]);
     assert_eq!((rows[0].title.as_str(), rows[0].label.as_str()), ("修复", "已中断"));
     assert_eq!(rows[1].label, "2 件事");
+    // The sidebar's number and each run's row are counted here too, for every client alike.
+    assert_eq!(inbox.workspace_counts["w1"], 3, "the workspace counts every entry of its rows");
+    let r1 = &inbox.by_run["r1"];
+    assert_eq!((r1.count, r1.label.text.as_str(), r1.label.tone), (2, "2 件待处理", Tone::Amber));
+    assert_eq!(inbox.by_run["r2"].count, 1);
 
     app.mark_inbox(&question, InboxMark { snoozed_until: Some(now + 60_000), ignored: false }).unwrap();
     // An approval holds an agent up: putting it off does not move it.
@@ -303,6 +308,9 @@ fn the_service_keeps_what_the_person_did_with_each_entry() {
     app.mark_inbox("r2/interrupted", InboxMark { snoozed_until: None, ignored: true }).unwrap();
     let inbox = app.inbox(Lang::Zh, now).unwrap();
     assert_eq!(keys(&inbox.open), std::slice::from_ref(&approval));
+    // What is put off or ignored is not counted.
+    assert_eq!(inbox.by_run.keys().collect::<Vec<_>>(), ["r1"]);
+    assert_eq!((inbox.by_run["r1"].count, inbox.workspace_counts["w1"]), (1, 1));
     assert_eq!(keys(&inbox.later), std::slice::from_ref(&question));
     assert_eq!(inbox.next_wake, Some(now + 60_000));
     assert_eq!(inbox.later[0].snoozed_until, Some(now + 60_000));

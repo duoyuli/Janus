@@ -175,9 +175,12 @@ enum Conversation {
         let meter: String
         let labels: String
         let help: String
+        /// The ring's colour: amber once the context is nearly full, as the server judges it.
+        let tone: Tone
 
         init(_ j: JSON) {
             percent = j["percent"].int; meter = j["meter"].str; labels = j["labels"].str; help = j["help"].str
+            tone = Tone(rawValue: j["tone"].str) ?? .gray
         }
     }
 

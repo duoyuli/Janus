@@ -57,7 +57,16 @@ final class InboxModel {
     private(set) var later: [InboxEntry] = []
     /// What waits in each workspace, by its id, as the server folds `open` (`byWorkspace`).
     private(set) var byWorkspace: [String: JSON] = [:]
+    /// How many of `open` wait in each workspace, by its id (`workspaceCounts`).
+    private(set) var workspaceCounts: [String: Int] = [:]
+    /// What waits in each run, by its id (`byRun`): how many, and the pill its row shows meanwhile.
+    private(set) var byRun: [String: JSON] = [:]
     @ObservationIgnored private var refreshGeneration = 0
+
+    /// How many of `open` wait in run `id`.
+    func waiting(run id: String) -> Int { byRun[id]?["count"].int ?? 0 }
+    /// How many of `open` wait in workspace `id`, its goals' and its Loops'.
+    func waiting(workspace id: String) -> Int { workspaceCounts[id] ?? 0 }
     @ObservationIgnored private var wakeTask: Task<Void, Never>?
     /// The folded sections of the inbox page; runs at work start folded every time.
     var showLater = false
@@ -75,6 +84,10 @@ final class InboxModel {
         if later != self.later { self.later = later }
         let byWorkspace = j["byWorkspace"].object
         if byWorkspace != self.byWorkspace { self.byWorkspace = byWorkspace }
+        let counts = j["workspaceCounts"].object.mapValues { $0.int ?? 0 }
+        if counts != workspaceCounts { workspaceCounts = counts }
+        let byRun = j["byRun"].object
+        if byRun != self.byRun { self.byRun = byRun }
         wakeTask?.cancel()
         if let next = j["nextWake"].double {
             let wait = max(0, next - L.nowMs()) / 1000

@@ -5,7 +5,7 @@
 //! conversation shows.
 // @project-doc docs/architecture/20261031-frontend.md#session_view
 
-use super::{MsgView, RunState, list, text, truthy};
+use super::{MsgView, RunState, Tone, list, text, truthy};
 use crate::db::Event;
 use crate::events::EventKind;
 use crate::lang::{Lang, tr};
@@ -148,7 +148,12 @@ pub struct Usage {
     pub labels: String,
     /// The meter's help: the labels, the raw numbers, and that they are not the run's total.
     pub help: String,
+    /// The ring's colour: amber once the context is `CONTEXT_FULL` percent full, gray before.
+    pub tone: Tone,
 }
+
+/// The share of the context window from which the meter warns that it is nearly full.
+const CONTEXT_FULL: i64 = 80;
 
 pub(super) fn usage(evs: &[&Event], l: Lang) -> Option<Usage> {
     let (mut used, mut size, mut tokens) = (None, None, None);
@@ -192,7 +197,8 @@ pub(super) fn usage(evs: &[&Event], l: Lang) -> Option<Usage> {
     }
     let help = help.join(" · ")
         + l.pick("\n本会话的数字不计入任务累计用量", "\nSession context is excluded from cumulative run usage");
-    Some(Usage { used, size, tokens, percent, meter, labels, help })
+    let tone = if percent.is_some_and(|p| p >= CONTEXT_FULL) { Tone::Amber } else { Tone::Gray };
+    Some(Usage { used, size, tokens, percent, meter, labels, help, tone })
 }
 
 /// The Git facts a session works with, in one line: the repository, the branch accepting merges

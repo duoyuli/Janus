@@ -176,7 +176,7 @@ struct Sidebar: View {
     @ViewBuilder private func chatRows() -> some View {
         ForEach(store.chats, id: \.self) { c in
             let member = c["config"]["team"][0]
-            let waiting = store.inbox.open.filter { $0.run == c["id"].str }.count
+            let waiting = store.inbox.waiting(run: c["id"].str)
             let (label, _) = runLabel(c)
             SidebarItem(title: c["title"].str, selected: shown(c["id"].str), waiting: waiting,
                         help: "\(member["name"].str) · \(label) · \(L.dateTime(c["createdAt"].double ?? 0))",
@@ -436,7 +436,7 @@ struct WorkspaceRow: View {
 
     // The sidebar lists workspaces only: a workspace's Loops are on its page, and count here.
     var body: some View {
-        let waiting = store.waiting(in: ws).reduce(0) { $0 + $1.entries.count }
+        let waiting = store.inbox.waiting(workspace: ws.id)
         let working = store.workingWorkspaces.contains(ws.id)
         SidebarItem(title: ws.name, selected: shown, waiting: waiting, live: working, help: L.tilde(ws.path),
                     accessibility: waiting == 0 ? "" : L.text("\(waiting) 件待处理"),

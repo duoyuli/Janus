@@ -197,7 +197,7 @@ struct ContextMeter: View {
             if let p = u.percent {
                 ZStack {
                     Circle().stroke(Color.secondary.opacity(0.25), lineWidth: 2)
-                    Circle().trim(from: 0, to: CGFloat(p) / 100).stroke(p >= 80 ? Tone.amber.color : Color.secondary, style: StrokeStyle(lineWidth: 2, lineCap: .round)).rotationEffect(.degrees(-90))
+                    Circle().trim(from: 0, to: CGFloat(p) / 100).stroke(u.tone.color, style: StrokeStyle(lineWidth: 2, lineCap: .round)).rotationEffect(.degrees(-90))
                 }
                 .frame(width: 12, height: 12)
             }

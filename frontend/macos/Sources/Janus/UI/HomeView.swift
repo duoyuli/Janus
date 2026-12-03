@@ -80,7 +80,7 @@ struct HomeView: View {
     @ViewBuilder private func waitingBlock(_ waiting: [WaitingRow]) -> some View {
         if !waiting.isEmpty {
             VStack(alignment: .leading, spacing: 6) {
-                SectionTitle(title: L.text("待处理"), waiting: waiting.reduce(0) { $0 + $1.entries.count })
+                SectionTitle(title: L.text("待处理"), waiting: store.inbox.waiting(workspace: ws.id))
                 WaitingRows(store: store, rows: waiting)
             }
         }
@@ -392,11 +392,16 @@ struct RunRows: View {
     /// Called when the last row shows, to read the next page.
     var atEnd: (() -> Void)?
 
+    /// Run `r`'s pill: while something in it waits on the person, what the inbox says of it
+    /// (`byRun`), else its own state.
+    static func label(_ r: JSON, store: AppStore) -> (String, Tone) {
+        store.inbox.byRun[r["id"].str].map { servedPill($0["label"]) } ?? runLabel(r)
+    }
+
     var body: some View {
         Card(padding: 4) {
             ForEach(runs, id: \.self) { r in
-                let waiting = store.inbox.open.filter { $0.run == r["id"].str }.count
-                let (l, t) = waiting > 0 ? (L.text("待处理"), Tone.amber) : runLabel(r)
+                let (l, t) = Self.label(r, store: store)
                 Button { store.open(.run(r["id"].str)) } label: {
                     HStack(spacing: 8) {
                         Text(r["title"].str).lineLimit(1)
