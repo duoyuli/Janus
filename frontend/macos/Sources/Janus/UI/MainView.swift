@@ -17,6 +17,18 @@ struct MainView: View {
             }
         }
         .animation(Motion.quick(reduceMotion), value: store.showingSettings)
+        // What the app tells the person comes in at the top right, above the settings too, the
+        // way the system's notifications do; never from below, over what they are working on. Only
+        // the notice is animated, not the window under it.
+        .overlay(alignment: .topTrailing) {
+            ZStack(alignment: .topTrailing) {
+                if let t = store.toast {
+                    Toast(text: t) { store.toast = nil }
+                        .transition(reduceMotion ? .opacity : .move(edge: .trailing).combined(with: .opacity))
+                }
+            }
+            .animation(Motion.quick(reduceMotion), value: store.toast)
+        }
         // A chat's proposal of digital employees, created once the person has looked.
         .sheet(isPresented: Binding(get: { store.proposalSheet != nil }, set: { if !$0 { store.closeProposal() } })) {
             ProposalSheetView(store: store)
@@ -30,16 +42,14 @@ struct MainView: View {
             Sidebar(store: store)
                 .navigationSplitViewColumnWidth(min: 220, ideal: 260, max: 340)
         } detail: {
-            ZStack(alignment: .bottom) {
+            // The toolbar goes on a container that stays the same view whatever page is shown: on
+            // the page itself, a conversation following a streaming reply jumped back a few
+            // points at a time (the chats end-to-end scenario checks it).
+            ZStack {
                 detail
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .background(Color.page)
-                if let t = store.toast {
-                    Toast(text: t) { store.toast = nil }
-                        .transition(reduceMotion ? .opacity : .move(edge: .bottom).combined(with: .opacity))
-                }
             }
-            .animation(Motion.quick(reduceMotion), value: store.toast)
             // One way back and forth on every page, as in Finder: ⌘[ and ⌘] do the same.
             .toolbar {
                 ToolbarItemGroup(placement: .navigation) {

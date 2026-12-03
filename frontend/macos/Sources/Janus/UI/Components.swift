@@ -903,20 +903,26 @@ struct HowItWorks: View {
     }
 }
 
-/// A transient confirmation at the bottom of the window. It uses the system material so it reads
-/// in both appearances, and VoiceOver announces it.
+/// A transient notice at the top right of the window, shaped like the system's notifications: a
+/// card of the system material, so it reads in both appearances, and VoiceOver announces it. A
+/// click puts it away.
 struct Toast: View {
     let text: String
     let dismiss: () -> Void
     var body: some View {
-        Text(text)
-            .font(.callout)
-            .padding(.horizontal, 16).padding(.vertical, 10)
-            .background(.regularMaterial, in: Capsule())
-            .overlay(Capsule().strokeBorder(Color.line))
-            .shadow(color: .black.opacity(0.12), radius: 8, y: 2)
-            .padding(.bottom, 22)
-            .onTapGesture(perform: dismiss)
+        let shape = RoundedRectangle(cornerRadius: 12)
+        HStack(alignment: .top, spacing: 10) {
+            Image(systemName: "bell.fill").foregroundStyle(Color.accent).accessibilityHidden(true)
+            Text(text).font(.callout).fixedSize(horizontal: false, vertical: true)
+        }
+        .padding(.horizontal, 14).padding(.vertical, 12)
+        .frame(width: 320, alignment: .leading)
+        .background(.regularMaterial, in: shape)
+        .overlay(shape.strokeBorder(Color.line))
+        .shadow(color: .black.opacity(0.12), radius: 8, y: 2)
+        .padding(.top, 12).padding(.trailing, 16)
+        .contentShape(shape)
+        .onTapGesture(perform: dismiss)
             .accessibilityAddTraits(.isStaticText)
             .onAppear { AccessibilityNotification.Announcement(text).post() }
             .onChange(of: text) { AccessibilityNotification.Announcement(text).post() }

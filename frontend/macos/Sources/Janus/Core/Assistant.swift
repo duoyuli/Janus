@@ -111,7 +111,7 @@ extension AppStore {
 
     func collectAssistant() async {
         if let r = await assistantDo("POST", "/collect", timeout: 120, failed: L.text("收集失败")) {
-            show(L.text("收进 \(r["new"].int ?? 0) 条新内容"))
+            show(r["note"].str)
         }
     }
 

@@ -283,8 +283,10 @@ enum Snapshots {
         case "assistant-brief": await store.showAssistantBrief(arg == "latest" ? nil : arg)
         case "assistant-proposal": store.assistantProposal = arg.isEmpty ? nil : arg
         case "assistant-draft": store.assistantDraft = arg
-        // Trying the model as the button does (`assistant-test`).
+        // Trying the model as the button does (`assistant-test`), collecting as 「现在看一遍」 does
+        // (`assistant-collect`).
         case "assistant-test": await store.testAssistant()
+        case "assistant-collect": await store.collectAssistant()
         // Janus's time zone as Settings › 通用 chooses it (`time-zone Asia/Tokyo`, `time-zone` for the system's).
         case "time-zone": await store.setTimeZone(arg)
         // The time zone panel opened with something typed in its search (`time-zone-search shang`),
@@ -337,6 +339,7 @@ enum Snapshots {
             }) }
             var j: JSON = [
                 "screen": JSON(String(describing: store.screen)), "settings": JSON(store.showingSettings),
+                "toast": store.toast.map { JSON($0) } ?? .null,
                 // 返回 and 前进: the pages each way, as the screen above is written.
                 "history": ["back": JSON.array(store.backStack.map { JSON(String(describing: Optional($0))) }),
                             "forward": JSON.array(store.forwardStack.map { JSON(String(describing: Optional($0))) }), "canGoBack": JSON(store.canGoBack)],

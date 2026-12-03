@@ -1565,7 +1565,6 @@
 "撤回" = "Withdraw";
 "没存上" = "Couldn't save";
 "收集失败" = "Couldn't collect";
-"收进 %lld 条新内容" = "Collected %lld new items";
 "简报没写成" = "Couldn't write the brief";
 "助理没回上" = "The assistant couldn't answer";
 "没加上" = "Couldn't add it";

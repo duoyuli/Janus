@@ -250,7 +250,7 @@ def assistant(ctx, c):
     # How often it organizes what came in sits with the sources, from 5 minutes to a day.
     app.do("open assistant", "assistant-page sources")
     st = app.until(lambda s: s.get("assistantSettingsTab") == "sources" and s.get("settings") is True,
-                   "设置 › 助理的信息源页签打开了", "open assistant")
+                   "设置 › 助理的信息源页签打开了", "assistant-page sources")
     choices = [x["label"] for x in st["assistant"]["setup"]["organizeChoices"]]
     c(st["assistant"]["setup"]["organizeMinutes"] == 1440
       and choices == ["每 5 分钟", "每 10 分钟", "每 30 分钟", "每小时", "每 2 小时", "每 4 小时", "每 8 小时", "每天"],
@@ -262,6 +262,11 @@ def assistant(ctx, c):
     c(drawn(app.picture("assistant-organize")), "应用：信息源页签里有「整理新内容」一行（assistant-organize.png）")
     app.do("open assistant", "assistant-organize-minutes 1440")
     same("整理间隔改回每天，和服务端一致", lambda a: a["setup"]["organizeMinutes"])
+
+    # What the app tells the person comes in at the top right, worded by the server.
+    st = app.do("open assistant", "assistant-page sources", "assistant-collect", "shot assistant-notice")
+    c(re.fullmatch(r"收进 \d+ 条新内容", st.get("toast") or "") is not None and drawn(app.picture("assistant-notice")),
+      f"「现在看一遍」之后右上角的通知写着服务端给的「{st.get('toast')}」（assistant-notice.png）")
     app.do("open assistant", "assistant-brief-at 07:45")
     st = same("应用改了简报时间，和服务端一致", lambda a: (a["setup"]["briefAt"], a["setup"]["briefLine"]))
     c(st["assistant"]["setup"]["briefAt"] == "07:45" and st["assistant"]["setup"]["briefLine"] == "每天 07:45",

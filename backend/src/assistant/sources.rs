@@ -301,7 +301,8 @@ impl App {
             self.assistant.collected.lock().unwrap().insert(source.id.clone(), collected);
         }
         self.assistant_changed();
-        Ok(json!({ "new": total }))
+        let note = crate::lang::tr!(self.language(), "收进 {total} 条新内容", "Collected {total} new items");
+        Ok(json!({ "new": total, "note": note }))
     }
 
     /// Collect one source: keep what is new or changed, drop a folder's files that are gone. How

@@ -109,7 +109,8 @@ async fn a_folder_is_collected_file_by_file_and_follows_changes() {
     std::fs::write(f.join("work/.hidden/a.md"), "x").unwrap();
     std::fs::write(f.join("node_modules/x/i.js"), "x").unwrap();
     let id = folder(&app, &f, false);
-    assert_eq!(app.collect_assistant().await.unwrap()["new"], 2);
+    let got = app.collect_assistant().await.unwrap();
+    assert_eq!((got["new"].as_i64(), got["note"].as_str()), (Some(2), Some("收进 2 条新内容")));
     let items = app.db.find_items(&[], None, 10).unwrap();
     let plan = items.iter().find(|i| i.key == "work/plan.md").unwrap();
     assert!(plan.body.contains("季度计划"), "a text file's beginning is kept");
