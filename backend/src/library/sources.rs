@@ -60,6 +60,11 @@ pub struct RepoAt {
 }
 
 impl RepoAt {
+    /// Whether `s` is a source of this very folder: GitHub reads owner and name in any case.
+    fn names(&self, s: &Source) -> bool {
+        s.repo.eq_ignore_ascii_case(&self.repo) && s.git_ref == self.git_ref && s.path == self.path
+    }
+
     pub fn url(&self) -> String {
         let mut u = format!("https://github.com/{}", self.repo);
         if !self.git_ref.is_empty() || !self.path.is_empty() {
@@ -201,10 +206,26 @@ impl App {
         self.add_source_at(at, &clone_url).await
     }
 
+    /// The source of all of `repo` on its default branch, added (fetched) when the library has
+    /// none yet: where a recommended skill is imported from.
+    pub async fn repo_source(&self, repo: &str) -> Result<Source> {
+        let at = RepoAt { repo: repo.to_string(), git_ref: String::new(), path: String::new() };
+        if let Some(s) = self.sources()?.into_iter().find(|s| at.names(s)) {
+            return Ok(s);
+        }
+        let clone_url = format!("https://github.com/{repo}.git");
+        self.fetch_source(at, &clone_url).await
+    }
+
     /// Add a source cloned from `clone_url` (tests clone a local repository).
     pub(crate) async fn add_source_at(&self, at: RepoAt, clone_url: &str) -> Result<Value> {
+        self.source_json(&self.fetch_source(at, clone_url).await?)
+    }
+
+    /// Fetch a new source and store it; the same folder twice is refused.
+    async fn fetch_source(&self, at: RepoAt, clone_url: &str) -> Result<Source> {
         let _guard = self.library.lock.lock().await;
-        if self.sources()?.iter().any(|s| s.repo == at.repo && s.git_ref == at.git_ref && s.path == at.path) {
+        if self.sources()?.iter().any(|s| at.names(s)) {
             bail!("已经添加过这个来源");
         }
         let id = crate::util::new_id("s");
@@ -236,7 +257,7 @@ impl App {
                 warnings,
             };
             self.put_source(&s)?;
-            self.source_json(&s)
+            Ok(s)
         }
         .await;
         if added.is_err() {

@@ -100,21 +100,8 @@ pub(super) async fn add_pick(
     match kind {
         PickKind::Skill => {
             let s = picks::SKILLS.iter().find(|s| s.id() == id).ok_or_else(|| ApiError::not_found("没有这个推荐"))?;
-            let have = app.library_view()?["sources"]
-                .as_array()
-                .into_iter()
-                .flatten()
-                .find(|x| {
-                    x["repo"].as_str().is_some_and(|r| r.eq_ignore_ascii_case(s.repo))
-                        && x["path"] == ""
-                        && x["gitRef"] == ""
-                })
-                .cloned();
-            let source = match have {
-                Some(src) => src,
-                None => app.add_source(&format!("https://github.com/{}", s.repo)).await?,
-            };
-            if !source["offers"].as_array().into_iter().flatten().any(|o| o["path"] == s.path) {
+            let source = app.repo_source(s.repo).await?;
+            if !source.offers.iter().any(|o| o.path == s.path) {
                 let (repo, at) = (s.repo, s.location());
                 return Err(ApiError::bad_request(tr!(
                     lang,
@@ -122,8 +109,7 @@ pub(super) async fn add_pick(
                     "{at} isn't in {repo}. Update the source and try again."
                 )));
             }
-            let source_id = source["id"].as_str().unwrap_or("");
-            let imported = app.import_from_source(source_id, &[s.path.to_string()]).await?;
+            let imported = app.import_from_source(&source.id, &[s.path.to_string()]).await?;
             let what = names(&imported);
             reply(
                 json!({ "items": imported, "message": tr!(lang, "已导入 {what}，全员可用", "Imported {what} · available to everyone") }),

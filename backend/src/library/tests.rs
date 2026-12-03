@@ -301,6 +301,10 @@ async fn git_sources_offer_import_and_update() {
         "no links, node_modules, nested folders or MCP manifests"
     );
     assert!(app.add_source_at(at(), &url).await.is_err(), "the same source twice");
+    let shouting = sources::RepoAt { repo: "ACME/Kit".into(), ..at() };
+    assert!(app.add_source_at(shouting, &url).await.is_err(), "GitHub reads owner and name in any case");
+    let picked = app.repo_source("Acme/KIT").await.unwrap();
+    assert_eq!(picked.id, id, "a recommendation imports from the source already there, not a second one");
     assert!(app.items().unwrap().is_empty(), "nothing is imported until picked");
 
     assert!(app.import_from_source(&id, &["mcp.json#search".into()]).await.is_err());
