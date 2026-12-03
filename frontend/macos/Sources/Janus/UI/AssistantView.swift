@@ -37,7 +37,9 @@ struct AssistantView: View {
             } else {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 16) {
-                        Button("‹ " + store.assistantName) { store.assistantPage = .home }.buttonStyle(.link)
+                        // A button of the usual size, not a link: it is how the person gets back.
+                        Button { store.assistantPage = .home } label: { Label(store.assistantName, systemImage: "chevron.left") }
+                            .buttonStyle(.bordered).controlSize(.large)
                         page(a)
                     }
                     .padding(24).frame(maxWidth: 860, alignment: .leading).frame(maxWidth: .infinity)
@@ -60,12 +62,11 @@ struct AssistantView: View {
         .task { await store.loadAssistant() }
     }
 
-    /// The home page's head: what the assistant watches, when it writes the brief, and its pages.
-    /// Its settings are in Settings like the rest.
+    /// The home page's head: what the assistant watches, and its pages. When it writes the brief is
+    /// on the briefs page; its settings are in Settings like the rest.
     private func header(_ a: JSON) -> some View {
         PageHeader(title: store.assistantName, subtitle: a["glance"].str) {
             HStack(spacing: 16) {
-                AssistantSchedule(store: store, setup: a["setup"])
                 ForEach([AssistantPage.memory, .briefs, .seen, .log], id: \.self) { p in
                     Button(p.title) { store.assistantPage = p }.buttonStyle(.link)
                 }
@@ -221,15 +222,14 @@ struct AssistantMessage: View {
     }
 }
 
-/// Beside the conversation, from the top: what waits for approval, the todos, and what it did
-/// today. The briefs have their own page: a brief here would push all of that out of sight.
+/// Beside the conversation, from the top: what waits for approval and the todos. The briefs and
+/// what it saw have their own pages: either here would push the todos out of sight.
 struct AssistantRail: View {
     let store: AppStore
     let view: JSON
 
     var body: some View {
         let t = view["today"]
-        let seen = view["seen"]
         VStack(alignment: .leading, spacing: 18) {
             if view["sources"].array.isEmpty {
                 EmptyState(title: L.text("还没有信息源"), detail: L.text("加一个文件夹、Agent 会话或系统通知，助理才有东西可读。"), tint: .accent) {
@@ -252,9 +252,6 @@ struct AssistantRail: View {
                 }
             }
             todos(t["todos"].array)
-            if seen["on"].truthy || !seen["events"].array.isEmpty {
-                AssistantToday(store: store, seen: seen)
-            }
         }
     }
 

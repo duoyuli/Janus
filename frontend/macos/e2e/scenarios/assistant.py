@@ -264,15 +264,14 @@ def assistant(ctx, c):
     c(drawn(app.picture("assistant-memory")) and drawn(app.picture("assistant-briefs")),
       "应用：「关于我」和简报页画出来了（assistant-memory.png、assistant-briefs.png）")
 
-    # When the brief is written: a button on the briefs page (and on its home page) saying how it
+    # When the brief is written: a button on the briefs page (not on the home page) saying how it
     # stands opens a panel with the daily brief's switch and time, saved by 「保存」.
     app.do("open assistant", "assistant-page briefs", "assistant-schedule open")
     st = app.until(lambda s: s.get("assistantScheduleOpen") is True, "简报设置的面板打开了", "open assistant")
     app.do("open assistant", "shot assistant-brief-settings")
     c(drawn(app.picture("assistant-brief-settings")) and st["assistant"]["setup"]["briefLine"] == "每天 08:30",
       "应用：简报页的按钮写着「每天 08:30」，点开是每日简报的开关和时间（assistant-brief-settings.png）")
-    app.do("open assistant", "assistant-schedule", "assistant-page home", "shot assistant-schedule")
-    c(drawn(app.picture("assistant-schedule")), "应用：助理首页标题旁写着每天几点写简报，没有「设置」按钮（assistant-schedule.png）")
+    app.do("open assistant", "assistant-schedule")
 
     # How often it organizes what came in sits with the sources, from 5 minutes to a day.
     app.do("open assistant", "assistant-page sources")
@@ -368,7 +367,7 @@ def assistant(ctx, c):
     st = same("应用的「它看到的事」、今天的数字和主动告诉你的消息和服务端一致", lambda a: (a["seen"], [(m["id"], m["kind"], m["parts"]) for m in a["messages"]]))
     app.do("open assistant", "assistant-page seen", "shot assistant-seen", "assistant-page home", "shot assistant-tell")
     c(drawn(app.picture("assistant-seen")) and drawn(app.picture("assistant-tell")),
-      "应用：「它看到的事」页列出两件事和状态（assistant-seen.png），主页对话里是「主动告诉你」的卡片、右栏有今天的数字（assistant-tell.png）")
+      "应用：「它看到的事」页列出两件事和状态（assistant-seen.png），页头下是今天的数字；主页对话里是「主动告诉你」的卡片（assistant-tell.png）")
     app.do("open assistant", "assistant-page sources", "shot assistant-proactive")
     c(drawn(app.picture("assistant-proactive")), "应用：信息源页签有主动提醒的开关和安静时段（assistant-proactive.png）")
     # Switched off, nothing is judged any more and judged apps stay as they were.

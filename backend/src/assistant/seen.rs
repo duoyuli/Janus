@@ -3,7 +3,7 @@
 //! (a tell, a digest).
 // @project-doc docs/interfaces/20261031-http_api.md#assistant
 
-use super::{Settings, Source, SourceKind};
+use super::{Settings, Source};
 use crate::db::{BatchState, DecisionKind, Dropped, HOLD_MS, Listed, Message, MessageKind, SeenEvent, SkipWhy};
 use crate::lang::{Lang, tr};
 use crate::orchestrator::App;
@@ -174,17 +174,11 @@ fn what(title: Option<&str>, body: Option<&str>, source_gone: bool, l: Lang) -> 
 }
 
 impl App {
-    /// 「它看到的事」 and today's counts, when any app is judged or anything was.
+    /// 「它看到的事」 and today's counts.
     pub(super) fn seen_view(&self, s: &Settings, sources: &[Source], c: &Clock, l: Lang) -> Result<Value> {
         let kept: HashSet<&str> = sources.iter().map(|s| s.id.as_str()).collect();
         let events = self.db.seen_events(c.now - SEEN_MS)?;
         let (midnight, minute) = c.today();
-        let judged_apps = sources
-            .iter()
-            .filter(|s| s.enabled && s.kind == SourceKind::Notifications)
-            .flat_map(|s| s.apps.iter())
-            .filter(|a| a.tier.judged())
-            .count();
         let mut today = [0usize; 4];
         let (mut skipped, mut failed) = (0, 0);
         let rows: Vec<Value> = events
@@ -241,7 +235,6 @@ impl App {
         let quiet = s.quiet_at(minute);
         let failure = self.assistant.failure.lock().unwrap().get(&super::work::Job::Judge).cloned();
         Ok(json!({
-            "on": s.proactive && judged_apps > 0,
             "events": rows,
             "skipped": skipped,
             "filters": filters,

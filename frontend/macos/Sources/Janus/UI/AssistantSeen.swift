@@ -1,7 +1,7 @@
 import SwiftUI
 
 // What the assistant judged on its own (docs/domains/20261202-assistant.md#judging): a message it
-// told unasked or a list of what was held, today's counts beside the conversation, and 「它看到的事」.
+// told unasked or a list of what was held, and 「它看到的事」 with today's counts.
 // Every word, state and count is the server's (`seen`, `messages[].parts`); these only lay it out.
 // @project-doc docs/architecture/20261031-frontend.md#assistant
 
@@ -39,16 +39,13 @@ struct AssistantTellCard: View {
     }
 }
 
-/// Today's counts of what came in to judge, under the todos, and the way to 「它看到的事」.
+/// Today's counts of what came in to judge, at the head of 「它看到的事」, and when it judges.
 struct AssistantToday: View {
-    let store: AppStore
     let seen: JSON
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            SectionTitle(title: L.text("今天")) {
-                Button(L.text("它看到的事 ›")) { store.assistantPage = .seen }.buttonStyle(.link)
-            }
+            SectionTitle(title: L.text("今天"))
             HStack(spacing: 6) {
                 ForEach(Array(seen["today"].array.enumerated()), id: \.offset) { _, t in
                     Card(padding: 6) {
@@ -79,6 +76,7 @@ struct AssistantSeen: View {
         let shown = events.filter { filter == "all" || $0["group"].str == filter }
         PageHeader(title: L.text("它看到的事"), subtitle: seen["note"].str)
         if let f = seen["failure"].string { Note(text: f, tone: .red) }
+        AssistantToday(seen: seen)
         Picker(L.text("看哪些"), selection: $filter) {
             ForEach(seen["filters"].array, id: \.self) { f in Text(f["label"].str).tag(f["key"].str) }
         }
