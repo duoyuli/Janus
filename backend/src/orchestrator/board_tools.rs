@@ -657,6 +657,11 @@ fn user_intervention(run: &Run, e: &Event, d: &Value) -> Option<String> {
     ))
 }
 
+/// The note the person added to a picked option, as an answer's board entry carries it.
+fn answer_note(lang: Lang, d: &Value) -> String {
+    d["note"].as_str().filter(|n| !n.is_empty()).map(|n| tr!(lang, "（补充：{n}）", " (note: {n})")).unwrap_or_default()
+}
+
 /// One board event as the lead reads it in `wait`, or nothing if it is not for the lead. Every
 /// entry has one shape: `- [tag] task · who: fact`, then indented detail lines. Entries state
 /// facts; what the lead does about them is in its brief and the tools' descriptions.
@@ -667,11 +672,7 @@ pub(super) fn board_entry(run: &Run, e: &Event) -> Option<String> {
     // The person's answer to a decision the lead handed them (`ask_user`): addressed to the lead,
     // about no task.
     if e.kind() == EventKind::QuestionAnswered && e.task.is_none() && e.to.as_deref() == Some("lead") {
-        let note = d["note"]
-            .as_str()
-            .filter(|n| !n.is_empty())
-            .map(|n| tr!(lang, "（补充：{n}）", " (note: {n})"))
-            .unwrap_or_default();
+        let note = answer_note(lang, &d);
         let answer = d["answer"].as_str().unwrap_or("");
         return Some(tr!(
             lang,
@@ -946,10 +947,11 @@ pub(super) fn board_entry(run: &Run, e: &Event) -> Option<String> {
         // A collaborator's question the person answered in its session: the lead must not answer again.
         EventKind::QuestionAnswered if d["via"] != "lead" => {
             let answer = d["answer"].as_str().unwrap_or("");
+            let note = answer_note(lang, &d);
             tr!(
                 lang,
-                "- [用户已回答] {it}· {name} 的提问由用户直接回答了：{answer}。你不用再回答。",
-                "- [User answered] {it} · The user answered {name}'s question directly: {answer}. You need not answer it."
+                "- [用户已回答] {it}· {name} 的提问由用户直接回答了：{answer}{note}。你不用再回答。",
+                "- [User answered] {it} · The user answered {name}'s question directly: {answer}{note}. You need not answer it."
             )
         }
         EventKind::BoardPosted => {

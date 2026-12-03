@@ -696,6 +696,19 @@ fn the_board_speaks_the_runs_language() {
             .unwrap()
             .starts_with("- [提问] T1「Parser」· 成员1 等你回答：Which name?（选项：a / b）")
     );
+    // The person's answer on the card reaches the lead with the note they added to the option.
+    let answered = crate::db::Event {
+        seq: 6,
+        kind: EventKind::QuestionAnswered.as_str().into(),
+        actor: "user".into(),
+        to: Some("m1".into()),
+        data: Some(json!({ "answer": "a", "note": "keep it short", "via": "app" })),
+        ..asked
+    };
+    assert_eq!(
+        board_entry(&run, &answered).unwrap(),
+        "- [用户已回答] T1「Parser」· 成员1 的提问由用户直接回答了：a（补充：keep it short）。你不用再回答。"
+    );
 }
 
 /// The seat, not the id, says whose session a URL is: a subtask whose id is `lead` gets its own
