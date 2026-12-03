@@ -4,6 +4,12 @@ Janus 的版本按日期命名，新版本写在最上面，每节列出这一�
 
 Janus versions are named by date, newest first. Each section lists the changes of that version: what people can see, and bug fixes, performance and stability improvements (internal ones included), in Chinese and then in English. Write the section for a version in `CHANGELOG.md` before releasing it: the `Release` workflow uses that section as the GitHub Release notes and fails when there is no `## <version>` section. A release candidate (RC) gets a section too, titled with its version (`## 2026.11.27-rc.1`); when its changes ship in a stable version, merge those RC sections into the stable one. See [CI and releases](docs/operations/20261101-ci_release.md#release) for the format and the release steps.
 
+## 2026.12.03.4
+
+- 修复：负责人转给你的协作者提问，不选选项、只在下面的框里写字时，「提交回答」是灰的，点不了；协作者问的如果没有选项，这张卡片根本没法回答。现在和负责人请你拍板的卡片一样，不选选项时写下的就是回答，选了选项时写的是补充说明；输入框的提示也这样写。（#14）
+
+- Fix: a collaborator's question the lead forwarded to you could not be sent with words alone: with no option picked, "Submit Answer" stayed off, and a question without options could not be answered at all. As with the lead's calls, what you write is now the answer when no option is picked, and a note when one is; the box's hint says so. (#14)
+
 ## 2026.12.03.3
 
 - 个人助理能看图片：在助理的输入框里粘贴或拖入截图、照片（可以只发图片），在微信里发给它的图片也会下载下来给它看。图片只随你发的那一句交给模型，之后的对话里只写「[图片 N 张]」；图片存在本机，清空对话或删除助理的数据时一起删。
