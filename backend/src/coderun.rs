@@ -107,8 +107,9 @@ struct Call {
     args: Value,
 }
 
-/// A tool result of text.
-pub(crate) fn result(text: &str, is_error: bool) -> Value {
+/// A tool's answer as text, for code mode and Janus's own MCP servers; `is_error` marks the
+/// tool's own error, which the model can act on.
+pub(crate) fn tool_text(text: &str, is_error: bool) -> Value {
     json!({ "content": [{ "type": "text", "text": text }], "isError": is_error })
 }
 
@@ -138,7 +139,7 @@ fn out(logs: &str, logged: usize, said: &str, is_error: bool, most: usize) -> Va
         }
     }
     text.push_str(&cut(said, said.len(), most));
-    result(&text, is_error)
+    tool_text(&text, is_error)
 }
 
 /// The tool result of what a script returned, after what it logged: nothing, a string as text,
@@ -253,7 +254,7 @@ where
 {
     match tokio::time::timeout(limits.wait + GRACE, drive(exe, script, limits, Arc::new(call))).await {
         Ok(res) => res,
-        Err(_) => result(&format!("The code was stopped: it didn't finish in {}.", wait_text(limits.wait)), true),
+        Err(_) => tool_text(&format!("The code was stopped: it didn't finish in {}.", wait_text(limits.wait)), true),
     }
 }
 
@@ -272,11 +273,11 @@ where
         .spawn();
     let mut child = match child {
         Ok(c) => c,
-        Err(e) => return result(&format!("code mode couldn't start: {e}"), true),
+        Err(e) => return tool_text(&format!("code mode couldn't start: {e}"), true),
     };
     let (Some(stdin), Some(stdout), Some(mut stderr)) = (child.stdin.take(), child.stdout.take(), child.stderr.take())
     else {
-        return result("code mode couldn't start: no pipes to its runner", true);
+        return tool_text("code mode couldn't start: no pipes to its runner", true);
     };
     // The last few KB the helper wrote to stderr: why it quit.
     let errs = tokio::spawn(async move {
@@ -340,7 +341,7 @@ where
     } else {
         "its runner quit".to_string()
     };
-    result(&format!("The code was stopped: {why}."), true)
+    tool_text(&format!("The code was stopped: {why}."), true)
 }
 
 /// The helper (`janus run-code-helper`): runs the script the parent gives it on stdin, asking the

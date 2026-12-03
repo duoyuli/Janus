@@ -4,7 +4,7 @@
 //! time, for a builtin that runs long between two steps.
 // @project-doc docs/domains/20261116-resource_library.md#mcp_router
 
-use super::{Limits, Script, out, result, returned, skill_source, wait_text};
+use super::{Limits, Script, out, returned, skill_source, tool_text, wait_text};
 use rquickjs::{Context, Function, Object, Persistent, Runtime};
 use serde_json::{Value, json};
 use std::cell::{Cell, RefCell};
@@ -57,10 +57,10 @@ pub(super) fn run(sc: &Script, lim: &Limits, io: &mut dyn Io) -> Value {
     let args = match &sc.args {
         None | Some(Value::Null) => json!({}),
         Some(v @ Value::Object(_)) => v.clone(),
-        Some(_) => return result("args isn't a JSON object", true),
+        Some(_) => return tool_text("args isn't a JSON object", true),
     };
     let deadline = Instant::now() + lim.wait;
-    let Ok(rt) = Runtime::new() else { return result("code mode couldn't start: no runtime", true) };
+    let Ok(rt) = Runtime::new() else { return tool_text("code mode couldn't start: no runtime", true) };
     rt.set_memory_limit(usize::try_from(lim.heap).unwrap_or(usize::MAX));
     rt.set_max_stack_size(STACK);
     let late = Rc::new(Cell::new(false));
@@ -72,7 +72,7 @@ pub(super) fn run(sc: &Script, lim: &Limits, io: &mut dyn Io) -> Value {
         }
         over
     })));
-    let Ok(ctx) = Context::full(&rt) else { return result("code mode couldn't start: no context", true) };
+    let Ok(ctx) = Context::full(&rt) else { return tool_text("code mode couldn't start: no context", true) };
     let state = Rc::new(RefCell::new(State::default()));
     let memory = || format!("it used more than {} MB of memory", lim.heap >> 20);
     let stopped =

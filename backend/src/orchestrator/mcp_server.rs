@@ -49,14 +49,7 @@ pub(super) fn rpc_error(id: Value, code: i64, message: impl Into<String>) -> Val
     json!({ "jsonrpc": "2.0", "id": id, "error": { "code": code, "message": message.into() } })
 }
 
-/// A tool's answer as text; `failed` marks the tool's own error, which the model can act on.
-pub(super) fn tool_text(text: &str, failed: bool) -> Value {
-    let mut out = json!({ "content": [{ "type": "text", "text": text }] });
-    if failed {
-        out["isError"] = json!(true);
-    }
-    out
-}
+pub(super) use crate::coderun::tool_text;
 
 impl App {
     /// The entry a session in `seat` is given for one of the run's servers: `name` as the agent
