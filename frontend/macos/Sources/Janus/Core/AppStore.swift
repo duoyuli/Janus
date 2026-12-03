@@ -435,6 +435,9 @@ final class AppStore {
         await loadRuns()
         await inbox.refresh(self)
         if assistant != nil { await loadAssistant() }
+        // An `adapters` notice sent while the stream was away is gone: what the settings page
+        // shows is read again, or a version installed just after a restart stays unseen.
+        if adapters != .null { await loadAdapters(quiet: true) }
     }
 
     private func note(lists: Bool) {
