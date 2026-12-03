@@ -406,9 +406,14 @@ mod tests {
         let mut line = String::new();
         std::io::BufReader::new(leader.stdout.take().unwrap()).read_line(&mut line).unwrap();
         let child = rustix::process::Pid::from_raw(line.trim().parse().unwrap()).unwrap();
-        super::stop_group_after(leader.id(), Duration::from_millis(300));
+        let grace = Duration::from_millis(300);
+        let asked = std::time::Instant::now();
+        super::stop_group_after(leader.id(), grace);
         leader.wait().unwrap();
-        assert!(rustix::process::test_kill_process(child).is_ok(), "TERM alone should not end it");
+        // On a busy machine the grace can be over before this looks; only within it does
+        // "still there" say TERM did not end it.
+        let alive = rustix::process::test_kill_process(child).is_ok();
+        assert!(alive || asked.elapsed() >= grace, "TERM alone should not end it");
         let gone = (0..50).any(|_| {
             std::thread::sleep(Duration::from_millis(100));
             rustix::process::test_kill_process(child).is_err()
