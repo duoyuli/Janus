@@ -1,13 +1,15 @@
 // A request waiting on the person, answered on the run page: the same cards (`view.cards`) the
-// Mac app's run page shows under 待处理. What a card says and an approval's buttons come from the
-// service; the page only collects the choice and sends it (`POST /api/runs/{id}/actions`).
+// Mac app's run page shows under 待处理. What a card says, an approval's buttons and how an answer
+// is sent (`card.reply`) come from the service; the page only collects the values and sends them
+// (`POST /api/runs/{id}/actions`).
 
 import { useState } from "preact/hooks";
 import { type Json, act } from "../lib/api.ts";
 import { t } from "../lib/i18n.ts";
+import { fill } from "../lib/reply.ts";
 import { Act, Pill } from "../ui.tsx";
 
-type Props = { run: string; card: Json; request: Json; live: boolean; done: () => void };
+type Props = { run: string; card: Json; live: boolean; done: () => void };
 
 export function Card(p: Props) {
   const { card } = p;
@@ -55,13 +57,12 @@ function Answer(p: Props) {
   }
 }
 
-/** Pick an option, or write the answer: a decision with no option is answered with the text itself. */
-function Question({ run, card, request, live, done }: Props) {
+/** Pick an option and add a note, or write the answer where the reply takes the text alone. */
+function Question({ run, card, live, done }: Props) {
   const [picked, setPicked] = useState("");
   const [note, setNote] = useState("");
   const options: string[] = card.options ?? [];
-  const free = card.kind === "decision" && !picked;
-  const answer = free ? note.trim() : picked;
+  const answer = fill(card.reply, { pick: picked, text: note });
   return (
     <>
       <div class="choices">
@@ -74,7 +75,7 @@ function Question({ run, card, request, live, done }: Props) {
       </div>
       <textarea rows={2} value={note} placeholder={options.length ? t`补充说明（可选）` : t`你的回答`} onInput={(e) => setNote(e.currentTarget.value)} />
       <div class="buttons">
-        <Act kind="primary" disabled={!live || !answer} work={() => act(run, { type: "answer", key: card.key, task: request.task ?? "", answer, note: free ? "" : note.trim() }).then(done)}>
+        <Act kind="primary" disabled={!live || !answer.ok} work={() => act(run, answer.body).then(done)}>
           {t`提交回答`}
         </Act>
       </div>
@@ -83,12 +84,12 @@ function Question({ run, card, request, live, done }: Props) {
 }
 
 /** A form's fields as the service read them from its schema, or a link to open and confirm. */
-function Form({ run, card, request, live, done }: Props) {
+function Form({ run, card, live, done }: Props) {
   const [values, setValues] = useState<Record<string, Json>>({});
   const set = (k: string, v: Json) => setValues({ ...values, [k]: v });
-  const content = Object.fromEntries(Object.entries(values).filter(([, v]) => !(v === null || v === "" || (Array.isArray(v) && !v.length))));
-  const missing = (card.fields ?? []).some((f: Json) => f.required && content[f.key] === undefined);
-  const send = (action: string) => act(run, { type: "input", key: card.key, task: request.task ?? "", agent: request.agent ?? "", action, content: action === "accept" ? content : {} }).then(done);
+  const filled = fill(card.reply, { form: values });
+  // Declining sends the reply's body as it is, with that action and nothing filled in.
+  const send = (action: string) => act(run, action === "accept" ? filled.body : { ...card.reply.body, action }).then(done);
   if (card.kind === "link") {
     return (
       <>
@@ -150,7 +151,7 @@ function Form({ run, card, request, live, done }: Props) {
         <Act disabled={!live} work={() => send("decline")}>
           {t`跳过`}
         </Act>
-        <Act kind="primary" disabled={!live || missing} work={() => send("accept")}>
+        <Act kind="primary" disabled={!live || !filled.ok} work={() => send("accept")}>
           {t`提交`}
         </Act>
       </div>
@@ -159,14 +160,14 @@ function Form({ run, card, request, live, done }: Props) {
 }
 
 /** A session waiting for the person's reply: write it back to that session. */
-function Reply({ run, request, done }: Props) {
+function Reply({ run, card, done }: Props) {
   const [text, setText] = useState("");
-  const to = request.task ? { task: request.task } : { agent: request.agent || "lead" };
+  const reply = fill(card.reply, { text });
   return (
     <>
       <textarea rows={2} value={text} placeholder={t`回复`} onInput={(e) => setText(e.currentTarget.value)} />
       <div class="buttons">
-        <Act kind="primary" disabled={!text.trim()} work={() => act(run, { type: "message", ...to, text: text.trim() }).then(() => (setText(""), done()))}>
+        <Act kind="primary" disabled={!reply.ok} work={() => act(run, reply.body).then(() => (setText(""), done()))}>
           {t`发送`}
         </Act>
       </div>

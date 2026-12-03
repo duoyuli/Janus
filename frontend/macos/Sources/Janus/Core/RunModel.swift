@@ -164,6 +164,25 @@ final class RunModel {
     var picks: [String: String] = [:]
     var notes: [String: String] = [:]
     var forms: [String: JSON] = [:]
+
+    /// A card's answer as drafted: the server's reply (`ServedCard.Reply`) with the option picked,
+    /// the note and the form's fields put in, and the needs still unfilled.
+    func drafted(_ card: ServedCard) -> (body: JSON, missing: [ServedCard.Reply.Need])? {
+        card.reply?.fill(pick: picks[card.key], text: notes[card.key] ?? "", form: forms[card.key]?.object ?? [:])
+    }
+
+    /// Answer a card with what is drafted, once nothing it needs is missing. Declining or
+    /// cancelling a form (`action`) sends the reply's body with that action and nothing filled in.
+    func answer(_ card: ServedCard, action: String? = nil) async {
+        guard let reply = card.reply, let draft = drafted(card) else { return }
+        if let action {
+            var body = reply.body
+            body["action"] = JSON(action)
+            await act(.served(body))
+        } else if draft.missing.isEmpty {
+            await act(.served(draft.body))
+        }
+    }
     /// Each composer's draft; a change asks the server what the composer offers for it.
     var sessionDrafts: [SessionTarget: String] = [:] {
         didSet {

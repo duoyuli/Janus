@@ -51,7 +51,7 @@ export function Run({ id }: { id: string }) {
         <section class="stack">
           <h2>{t`等你处理`}</h2>
           {view.cards.map((c: Json) => (
-            <Card key={c.key} run={id} card={c} request={view.inbox.find((r: Json) => r.seq === c.seq) ?? {}} live={view.live} done={done} />
+            <Card key={c.key} run={id} card={c} live={view.live} done={done} />
           ))}
         </section>
       )}

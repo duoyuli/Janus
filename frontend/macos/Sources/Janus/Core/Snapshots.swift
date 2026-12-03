@@ -14,6 +14,7 @@ import SwiftUI
 ///     reload (settings, library and runs read again) | swipe <dy> | wheel <notches> (a trackpad swipe or a mouse wheel on the conversation, up when positive)
 ///     appearance light|dark|system | review <task> | window <title prefix> (which window `shot` takes)
 ///     inbox-act <entry key>:<action> (clicks a quick answer of that inbox entry, actions from 0) | density detail|summary | draft task:<id>|agent:<id> <text>
+///     card-pick <key> <option> | card-note <key> <text> | card-field <key> <field> <JSON> | card-send <key> [decline|cancel] (a waiting card of the open run)
 ///     send-key commandReturn|return | press return|shift-return|command-return|escape (into the first composer) | update-channel stable|rc
 @MainActor
 enum Snapshots {
@@ -524,6 +525,13 @@ enum Snapshots {
                     "id": JSON(r.id), "loaded": JSON(r.loaded), "live": JSON(r.live), "readOnly": .bool(r.readOnly), "page": JSON(String(describing: r.page)),
                     // What the run's menu and the group's header offer, as the server allows at the shown position.
                     "allowed": .object(r.shown.allowed.answers.mapValues { .bool($0["ok"].bool ?? false) }),
+                    // The cards waiting on the person, each with the answer its controls would send now
+                    // and the needs it still lacks (what keeps its submit button off).
+                    "cards": JSON.array(r.state.cards.map { c in
+                        let d = r.drafted(c)
+                        return ["key": JSON(c.key), "kind": JSON(c.kind.rawValue), "body": d?.body ?? .null,
+                                "missing": JSON.array((d?.missing ?? []).map { JSON($0.title) })]
+                    }),
                     "resumeNote": JSON(r.shown.resumeNote),
                     "tokenNote": JSON(r.shown.tokenNote),
                     // How much of the run's whole log the app read: none until a page needs it.
@@ -693,6 +701,23 @@ enum Snapshots {
         case "draft":
             let p = arg.split(separator: " ", maxSplits: 1).map(String.init)
             if let run = store.run, let target = p.first.flatMap(SessionTarget.init(label:)) { run.sessionDrafts[target] = p.count > 1 ? p[1] : "" }
+        // A waiting card of the open run, by its key, as its controls fill it: `card-pick <key> <option>`,
+        // `card-note <key> <text>`, `card-field <key> <field> <JSON value>`; `card-send <key>` presses
+        // its submit button, `card-send <key> decline|cancel` that button of a form.
+        case "card-pick", "card-note", "card-field", "card-send":
+            let p = arg.split(separator: " ", maxSplits: 1).map(String.init)
+            guard let run = store.run, let key = p.first, let card = run.state.cards.first(where: { $0.key == key }) else { break }
+            let rest = p.count > 1 ? p[1] : ""
+            switch parts[0] {
+            case "card-pick": run.picks[key] = rest.isEmpty ? nil : rest
+            case "card-note": run.notes[key] = rest
+            case "card-field":
+                let f = rest.split(separator: " ", maxSplits: 1).map(String.init)
+                var form = run.forms[key] ?? [:]
+                if let name = f.first { form[name] = (try? JSON.parse(Data((f.count > 1 ? f[1] : "null").utf8))) ?? .null }
+                run.forms[key] = form
+            default: await run.answer(card, action: rest.isEmpty ? nil : rest)
+            }
         // By the entry's key, not its place: other runs come and go in the inbox meanwhile.
         case "inbox-act":
             if kv.count == 2, let n = Int(kv[1]), let e = store.inbox.open.first(where: { $0.key == kv[0] }), n < e.actions.count {

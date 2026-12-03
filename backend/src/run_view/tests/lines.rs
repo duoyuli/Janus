@@ -167,6 +167,51 @@ fn a_form_is_read_into_fields() {
     assert_eq!((env.choices[0].label.as_str(), env.choices[0].desc.as_str()), ("测试", "先试试"));
     assert_eq!(env.custom.as_ref().map(|c| c.placeholder.as_str()), Some("别的环境"));
     assert_eq!(c.fields[0].kind, FieldKind::Number);
+    // Its reply: accepted with the values put under `content`, and the required field must be filled.
+    let reply = c.reply.as_ref().expect("a form is answered");
+    assert_eq!(
+        reply.body,
+        json!({ "type": "input", "key": "f-1", "task": "T1", "agent": "researcher", "action": "accept", "content": {} })
+    );
+    assert_eq!(reply.form, "content");
+    let needs: Vec<(String, &str)> = reply.needs.iter().map(|n| (n.at.join("/"), n.title.as_str())).collect();
+    assert_eq!(needs, [("content/env".to_string(), "环境")]);
+}
+
+/// A question's card says how it is answered: the option picked goes to `answer` and must be
+/// there, the text is a note; the lead's decision also takes the text alone as its answer. An
+/// approval's answers are its actions.
+#[test]
+fn cards_say_how_they_are_answered() {
+    let mut log = goal_run();
+    log.add(
+        ev("question.asked")
+            .actor("researcher")
+            .task("T1")
+            .data(json!({ "key": "q1", "question": "上限多少？", "options": ["1 万", "不限"] })),
+    );
+    log.add(ev("question.escalated").actor("lead").task("T1").data(json!({ "key": "q1", "reason": "改接口行为" })));
+    log.add(ev("question.escalated").actor("lead").data(json!({ "key": "d1", "question": "中文还是英文？" })));
+    log.add(ev("approval.requested").actor("researcher").task("T1").data(json!({ "key": "a-1", "title": "写 a.rs" })));
+    let v = log.view();
+    let q = v.cards.iter().find(|c| c.key == "q1").and_then(|c| c.reply.as_ref()).expect("the question's reply");
+    assert_eq!(q.body, json!({ "type": "answer", "key": "q1", "task": "T1", "answer": "", "note": "" }));
+    assert_eq!((q.pick.as_str(), q.text.as_str(), q.free.as_str()), ("answer", "note", ""));
+    assert_eq!(q.needs.iter().map(|n| n.at.clone()).collect::<Vec<_>>(), [vec!["answer".to_string()]]);
+    let d = v.cards.iter().find(|c| c.key == "d1").expect("the decision's card");
+    assert_eq!(d.kind, CardKind::Decision);
+    let d = d.reply.as_ref().expect("the decision's reply");
+    assert_eq!(d.body["task"], "", "the lead's decision belongs to no task");
+    assert_eq!((d.pick.as_str(), d.text.as_str(), d.free.as_str()), ("answer", "note", "answer"));
+    let a = v.cards.iter().find(|c| c.key == "a-1").expect("the approval's card");
+    assert!(a.reply.is_none() && !a.actions.is_empty(), "an approval is answered with its actions");
+
+    // A session that waits on the person takes the text as a message to that session.
+    log.add(ev("agent.status").actor("lead").data(json!({ "phase": "waiting_for_input", "turn": "idle" })));
+    let v = log.view();
+    let s = v.cards.iter().find(|c| c.kind == CardKind::Session).and_then(|c| c.reply.as_ref()).expect("its reply");
+    assert_eq!(s.body, json!({ "type": "message", "task": "", "agent": "lead", "text": "" }));
+    assert_eq!((s.text.as_str(), s.needs[0].at.clone()), ("text", vec!["text".to_string()]));
 }
 
 /// The composer of a chat waiting for the next message sends plainly; of a task at work cuts in.

@@ -28,12 +28,19 @@ test("a question without choices is answered on its run page", async ({ page, re
   await page.goto("/");
   await page.locator(`li[data-run="${data.later}"]`).getByRole("link", { name: "去处理" }).click();
   await expect(page).toHaveURL(new RegExp(`/runs/${data.later}$`));
+  // The service says how it is answered: the text alone is the answer, and it must be there.
+  const served = (await service(request, `/api/runs/${data.later}/view?lang=zh`)).cards[0];
+  expect([served.reply.free, served.reply.needs.map((n: any) => n.at)]).toEqual(["answer", [["answer"]]]);
   const card = page.locator("section.request").first();
+  const submit = card.getByRole("button", { name: "提交回答" });
+  await expect(submit).toBeDisabled();
+  await card.locator("textarea").fill("   ");
+  await expect(submit, "blank text is no answer").toBeDisabled();
   await card.locator("textarea").fill("中文");
-  await card.getByRole("button", { name: "提交回答" }).click();
+  await submit.click();
   await expect
-    .poll(async () => (await service(request, `/api/runs/${data.later}`)).events.find((e: any) => e.type === "question.answered")?.data?.answer)
-    .toBe("中文");
+    .poll(async () => (await service(request, `/api/runs/${data.later}`)).events.find((e: any) => e.type === "question.answered")?.data)
+    .toMatchObject({ key: served.key, answer: "中文", note: "" });
 });
 
 test("a run page shows the service's view, approves, fills a form and talks to the lead", async ({ page, request }, info) => {
@@ -51,10 +58,18 @@ test("a run page shows the service's view, approves, fills a form and talks to t
   await fits(page);
   await shot(page, info, "run");
 
+  // The form's required field is the service's need: submitting waits until it is filled, and
+  // what is sent is the service's body with the value under `content`.
+  const served = view.cards.find((c: any) => c.kind === "form");
+  expect(served.reply.needs.map((n: any) => n.at)).toEqual([["content", "name"]]);
   const form = page.locator("section.request", { hasText: "需要你填一张表" });
+  const submit = form.getByRole("button", { name: "提交", exact: true });
+  await expect(submit).toBeDisabled();
   await form.locator("textarea, input").first().fill("Ada");
-  await form.getByRole("button", { name: "提交" }).click();
-  await expect.poll(async () => (await service(request, `/api/runs/${data.goal}`)).events.some((e: any) => e.type === "input.answered" || e.type === "input.resolved")).toBe(true);
+  await submit.click();
+  await expect
+    .poll(async () => (await service(request, `/api/runs/${data.goal}`)).events.find((e: any) => e.type === "input.answered")?.data)
+    .toMatchObject({ key: served.key, action: "accept", content: { name: "Ada" } });
 
   const approval = page.locator("section.request").filter({ has: page.locator(".pill", { hasText: "审批" }) });
   const allow = view.cards.find((c: any) => c.kind === "approval").actions.find((a: any) => a.prominent);

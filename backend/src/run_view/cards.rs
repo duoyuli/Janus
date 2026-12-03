@@ -78,6 +78,58 @@ pub struct RequestCard {
     /// The conversation a session's card opens (`task:<id>` or `agent:<id>`).
     #[serde(skip_serializing_if = "String::is_empty")]
     pub session: String,
+    /// How the person's answer is sent; none for an approval, whose `actions` carry their bodies.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub reply: Option<Reply>,
+}
+
+/// How the person's answer to a card is sent (`POST /api/runs/{id}/actions`): the body with their
+/// values still empty, the field each value goes into, and what must be filled before it can go.
+/// A client puts the picked option, the written text and the form's values where it says and reads
+/// whether every need is filled; it knows no card's rules.
+#[derive(Clone, Debug, Serialize)]
+pub struct Reply {
+    pub body: Value,
+    /// The body field the picked option goes into.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub pick: String,
+    /// The body field the written text goes into, trimmed.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub text: String,
+    /// Where the written text goes instead while no option is picked: a decision answered in words.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub free: String,
+    /// The body field the form's values go into, without those left empty (no value, an empty
+    /// text, no choice).
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub form: String,
+    /// What must be filled before it can be sent, in the order the card shows it.
+    pub needs: Vec<Need>,
+}
+
+/// One value a reply needs: where it is in the body (each step a key), and what the card calls it.
+#[derive(Clone, Debug, Serialize)]
+pub struct Need {
+    pub at: Vec<String>,
+    pub title: String,
+}
+
+impl Reply {
+    fn new(body: Value) -> Reply {
+        Reply {
+            body,
+            pick: String::new(),
+            text: String::new(),
+            free: String::new(),
+            form: String::new(),
+            needs: vec![],
+        }
+    }
+
+    fn need(mut self, at: &[&str], title: impl Into<String>) -> Reply {
+        self.needs.push(Need { at: at.iter().map(|s| s.to_string()).collect(), title: title.into() });
+        self
+    }
 }
 
 crate::wire::wire_enum! {
@@ -165,6 +217,17 @@ fn card(st: &RunState, r: &Request, open: &[super::board::OpenFact], w: &Words) 
         fields: vec![],
         footnote: String::new(),
         session: String::new(),
+        reply: None,
+    };
+    let task_id = r.task.clone().unwrap_or_default();
+    let answer = l.pick("回答", "Answer");
+    // A question's answer: the option picked, and a note with it.
+    let answer_body = || {
+        let mut reply =
+            Reply::new(json!({ "type": "answer", "key": r.key, "task": task_id, "answer": "", "note": "" }));
+        reply.pick = "answer".into();
+        reply.text = "note".into();
+        reply.need(&["answer"], answer)
     };
     match r.kind {
         RequestKind::Question if r.task.is_none() => {
@@ -180,6 +243,8 @@ fn card(st: &RunState, r: &Request, open: &[super::board::OpenFact], w: &Words) 
             c.options = texts(&d["options"]);
             c.recommend = text(&d["recommend"]);
             c.facts.push(whence("lead"));
+            // The lead takes an answer in words: written alone, the text is the answer.
+            c.reply = Some(Reply { free: "answer".into(), ..answer_body() });
             c.footnote = l
                 .pick(
                     "负责人在等这个决定期间，会继续做不依赖它的工作。",
@@ -206,6 +271,7 @@ fn card(st: &RunState, r: &Request, open: &[super::board::OpenFact], w: &Words) 
             c.options = q.map(|q| q.options.clone()).unwrap_or_default();
             c.recommend = text(&d["recommend"]);
             c.facts.push(whence(&from));
+            c.reply = Some(answer_body());
             let downstream: Vec<&str> =
                 st.tasks.iter().filter(|t| t.deps.contains(&id)).map(|t| t.id.as_str()).collect();
             let affected = if downstream.is_empty() {
@@ -254,6 +320,10 @@ fn card(st: &RunState, r: &Request, open: &[super::board::OpenFact], w: &Words) 
             let name = w.name(&c.agent);
             c.text = text(&d["message"]);
             c.facts.push(whence(&c.agent.clone()));
+            // Accepted with what was filled in; declining or cancelling changes `action` alone.
+            let mut reply = Reply::new(json!({
+                "type": "input", "key": r.key, "task": task_id, "agent": c.agent, "action": "accept", "content": {},
+            }));
             if text(&d["mode"]) == "url" {
                 c.kind = CardKind::Link;
                 c.pill.text = l.pick("打开链接", "Open Link").into();
@@ -265,13 +335,25 @@ fn card(st: &RunState, r: &Request, open: &[super::board::OpenFact], w: &Words) 
                 c.title = tr!(l, "「{name}」需要你填一张表", "{name} needs you to fill in a form");
                 c.fields = fields(&d["schema"], w);
                 c.footnote = l.pick("内容原样交回 Agent。", "Your answer goes back to the Agent as written.").into();
+                reply.form = "content".into();
+                for f in c.fields.iter().filter(|f| f.required) {
+                    reply = reply.need(&["content", &f.key], f.title.clone());
+                }
             }
+            c.reply = Some(reply);
         }
         RequestKind::Session => {
             c.kind = CardKind::Session;
             c.pill.text = l.pick("会话", "Sessions").into();
             c.agent = r.agent.clone().unwrap_or(task_agent);
             let name = w.name(&c.agent);
+            // A word back to the session that waits: the task's, or else the agent's.
+            let body = match &r.task {
+                Some(id) => json!({ "type": "message", "task": id, "agent": "", "text": "" }),
+                None => json!({ "type": "message", "task": "", "agent": c.agent, "text": "" }),
+            };
+            let reply = Reply { text: "text".into(), ..Reply::new(body) };
+            c.reply = Some(reply.need(&["text"], l.pick("回复", "Reply")));
             match &r.task {
                 Some(id) => {
                     c.title = tr!(l, "「{name}」在 {id} 等你回话", "{name} is waiting for you in {id}");

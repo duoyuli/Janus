@@ -56,6 +56,12 @@ def prepare(ctx):
     if err:
         raise Failure(f"ask_user 被拒绝：{text}")
     later.wait_event("question.escalated", actor="lead")
+    # A question with options: picked with a note on its run page, over plain HTTP.
+    picked = t.run("定一个版本号")
+    text, err = picked.lead().call("ask_user", {"question": "这次发哪个版本号？", "why": "要写进发布说明", "options": ["1.0", "2.0"]})
+    if err:
+        raise Failure(f"ask_user 被拒绝：{text}")
+    picked.wait_event("question.escalated", actor="lead")
     # Its own team: a lead told to finish finishes every lead on the team's scripted agent.
     delivered = ctx.team("web-notes", members=("m1",)).run("写一份笔记")
     delivered.lead()
@@ -79,9 +85,9 @@ def prepare(ctx):
     wait(lambda: all(x.get("phase") == "ok" for x in ctx.api("GET", "/api/setup")["connections"] if x["id"] in checked),
          "web-new 的 Agent 通过配置检查", timeout=90)
     # Each one is in the inbox before the browser opens it.
-    wait(lambda: {asked.id, later.id, delivered.id, goal.id} <= {e["run"] for e in ctx.api("GET", "/api/inbox?lang=zh")["open"]},
-         "四个 Run 都进了收件箱", timeout=60)
-    return {"asked": asked.id, "later": later.id, "delivered": delivered.id, "goal": goal.id, "newWorkspace": "web-new"}
+    wait(lambda: {asked.id, later.id, picked.id, delivered.id, goal.id} <= {e["run"] for e in ctx.api("GET", "/api/inbox?lang=zh")["open"]},
+         "五个 Run 都进了收件箱", timeout=60)
+    return {"asked": asked.id, "later": later.id, "picked": picked.id, "delivered": delivered.id, "goal": goal.id, "newWorkspace": "web-new"}
 
 
 def main():

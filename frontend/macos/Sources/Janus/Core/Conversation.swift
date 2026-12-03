@@ -378,6 +378,45 @@ struct ServedCard {
         }
     }
 
+    /// How the person's answer is sent, as the server lays it out (`RequestCard.reply`): the body
+    /// with their values still empty, the field each value goes into and what must be filled
+    /// first. The app puts the values where it says and reads what is missing; the rules are the
+    /// server's.
+    struct Reply {
+        struct Need: Equatable { let at: [String]; let title: String }
+        let body: JSON
+        let pick: String
+        let text: String
+        /// Where the text goes instead while no option is picked.
+        let free: String
+        let form: String
+        let needs: [Need]
+
+        init(_ j: JSON) {
+            body = j["body"]; pick = j["pick"].str; text = j["text"].str; free = j["free"].str; form = j["form"].str
+            needs = j["needs"].array.map { Need(at: $0["at"].strings, title: $0["title"].str) }
+        }
+
+        /// The body with the person's values in it, and the needs still unfilled.
+        func fill(pick picked: String? = nil, text written: String = "", form values: [String: JSON] = [:]) -> (body: JSON, missing: [Need]) {
+            var b = body
+            let picked = picked ?? ""
+            if !pick.isEmpty && !picked.isEmpty { b[pick] = JSON(picked) }
+            if !text.isEmpty { b[picked.isEmpty && !free.isEmpty ? free : text] = JSON(written.trimmingCharacters(in: .whitespacesAndNewlines)) }
+            if !form.isEmpty { b[form] = .object(values.filter { !Self.blank($0.value) }) }
+            return (b, needs.filter { Self.blank($0.at.reduce(b) { $0[$1] }) })
+        }
+
+        private static func blank(_ v: JSON) -> Bool {
+            switch v {
+            case .null: return true
+            case .string(let s): return s.isEmpty
+            case .array(let a): return a.isEmpty
+            default: return false
+            }
+        }
+    }
+
     let kind: Kind
     let key: String
     let seq: Int
@@ -399,6 +438,8 @@ struct ServedCard {
     let footnote: String
     /// The conversation a session's card opens.
     let session: SessionTarget?
+    /// None for an approval, whose `actions` carry their bodies.
+    let reply: Reply?
 
     init(_ j: JSON) {
         kind = Kind(rawValue: j["kind"].str) ?? .session
@@ -421,6 +462,7 @@ struct ServedCard {
         fields = j["fields"].array.map(Field.init)
         footnote = j["footnote"].str
         session = SessionTarget(label: j["session"].str)
+        reply = j["reply"].isNull ? nil : Reply(j["reply"])
     }
 }
 

@@ -10,9 +10,9 @@ struct RequestCard: View {
 
     var body: some View {
         switch card.kind {
-        case .question, .decision: QuestionAsk(run: run, st: st, card: card)
+        case .question, .decision: QuestionAsk(run: run, card: card)
         case .approval: ApprovalAsk(run: run, st: st, card: card)
-        case .link, .form: InputAsk(run: run, st: st, card: card)
+        case .link, .form: InputAsk(run: run, card: card)
         case .session: SessionAsk(run: run, st: st, card: card)
         }
     }
@@ -104,17 +104,17 @@ struct ChoiceLabel: View {
 }
 
 /// A collaborator's question to the person, or a decision the lead handed to them
-/// (`janus.ask_user`): pick an option, add a note, or for a decision with no options write the
-/// answer.
+/// (`janus.ask_user`): pick an option and add a note, or write the answer where the server's
+/// reply takes the text alone.
 struct QuestionAsk: View {
     let run: RunModel
-    let st: RunState
     let card: ServedCard
 
     var body: some View {
         let decision = card.kind == .decision
         let options = card.options
-        let empty = run.picks[card.key] == nil && (decision ? note.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty : true)
+        let empty = !(run.drafted(card)?.missing.isEmpty ?? false)
+        let free = !(card.reply?.free.isEmpty ?? true)
         AskShell(run: run, card: card) {
             if !card.text.isEmpty { Text(card.text).font(.body).selectable() }
             if !card.reason.isEmpty { Text(verbatim: card.reason).font(.callout).foregroundStyle(.secondary) }
@@ -125,23 +125,11 @@ struct QuestionAsk: View {
             let placeholder = decision ? (options.isEmpty ? L.text("你的回答") : L.text("补充说明（可选）")) : L.text("补充说明（可选），会和回答一起发给 Agent")
             TextField(placeholder, text: Binding(get: { run.notes[card.key] ?? "" }, set: { run.notes[card.key] = $0 }), axis: .vertical)
                 .textFieldStyle(.roundedBorder).lineLimit(2...6).disabled(!run.canAct)
-            Button(decision ? L.text("提交") : L.text("提交回答")) { submit() }.buttonStyle(.primary).disabled(!run.canAct || empty)
-                .help(empty ? (!decision ? L.text("先选择一个选项") : options.isEmpty ? L.text("先写下你的回答") : L.text("先选择一个选项，或写下你的回答")) : "")
+            Button(decision ? L.text("提交") : L.text("提交回答")) { Task { await run.answer(card) } }.buttonStyle(.primary).disabled(!run.canAct || empty)
+                .help(empty ? (!free ? L.text("先选择一个选项") : options.isEmpty ? L.text("先写下你的回答") : L.text("先选择一个选项，或写下你的回答")) : "")
             // Notes go under the buttons, so a narrow card does not squeeze them into a strip.
             if !card.footnote.isEmpty { Text(verbatim: card.footnote).font(.caption).foregroundStyle(.secondary) }
         }
-    }
-
-    private var note: String { run.notes[card.key] ?? "" }
-
-    func submit() {
-        var note = self.note.trimmingCharacters(in: .whitespacesAndNewlines)
-        var answer = run.picks[card.key] ?? ""
-        // A free-form decision (no options) is answered with the text itself.
-        if card.kind == .decision && answer.isEmpty && !note.isEmpty { answer = note; note = "" }
-        guard !answer.isEmpty else { return }
-        let task = st.inbox.first { $0.seq == card.seq }?.task ?? ""
-        Task { await run.act(.answer(key: card.key, task: task, answer: answer, note: note)) }
     }
 }
 
@@ -179,7 +167,6 @@ struct ApprovalAsk: View {
 /// ACP elicitation: a form, or a link to finish elsewhere.
 struct InputAsk: View {
     let run: RunModel
-    let st: RunState
     let card: ServedCard
 
     var body: some View {
@@ -198,7 +185,7 @@ struct InputAsk: View {
                 Text(card.text)
                 SchemaForm(run: run, key: card.key, fields: card.fields)
             } controls: {
-                let missing = missingRequired
+                let missing = (run.drafted(card)?.missing ?? []).map(\.title)
                 HStack {
                     Button(L.text("取消请求"), role: .destructive) { send("cancel") }.disabled(!run.canAct).help(L.text("告诉 Agent 取消这次请求"))
                     Button(L.text("跳过")) { send("decline") }.disabled(!run.canAct).help(L.text("跳过，让 Agent 接着干"))
@@ -210,26 +197,8 @@ struct InputAsk: View {
         }
     }
 
-    /// What the person filled in, without the fields left empty.
-    private var content: [String: JSON] {
-        (run.forms[card.key]?.object ?? [:]).filter { _, v in
-            if v.isNull { return false }
-            if v.string == "" { return false }
-            if case .array(let a) = v, a.isEmpty { return false }
-            return true
-        }
-    }
-
-    /// Titles of required fields still empty.
-    private var missingRequired: [String] {
-        card.fields.filter { $0.required && content[$0.key] == nil }.map(\.title)
-    }
-
     func send(_ action: String) {
-        let content = content
-        if action == "accept" && !missingRequired.isEmpty { return }
-        let item = st.inbox.first { $0.seq == card.seq }
-        Task { await run.act(.input(key: card.key, task: item?.task ?? "", agent: item?.agent ?? "", action: action, content: content)) }
+        Task { await run.answer(card, action: action == "accept" ? nil : action) }
     }
 }
 

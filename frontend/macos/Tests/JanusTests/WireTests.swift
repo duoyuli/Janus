@@ -45,8 +45,9 @@ private func backendEnum(_ name: String) throws -> Set<String> {
     let text = try String(contentsOf: src, encoding: .utf8)
     let names = Set(text.matches(of: try Regex(#"RunAction::\w+(?:\s*\{ \.\. \}|\(_\))? => "(\w+)""#)).compactMap { $0.output[1].substring.map(String.init) })
     let lead = SessionTarget.agent("lead")
-    let all: [RunAction] = [.answer(key: "", task: "", answer: "", note: ""), .served(["type": "approve"]),
-                            .input(key: "", task: "", agent: "", action: "accept", content: [:]), .message(lead, text: "hi", images: []),
+    // Answers to the person's requests: the bodies the server laid out (`ServedCard.Reply`, `QuickAction`).
+    let all: [RunAction] = [.served(["type": "answer"]), .served(["type": "approve"]),
+                            .served(["type": "input"]), .message(lead, text: "hi", images: []),
                             .retract(lead, id: "m1"), .goal("只加除法"), .control(lead, id: "mode", value: "plan", via: "mode"), .interrupt(lead), .takeover(lead), .release(lead), .finish(lead),
                             .pause, .resume, .start, .cancel, .accept, .resumeRun, .open,
                             // Where the result goes: the body the server writes (`page.team.git`).
@@ -57,4 +58,24 @@ private func backendEnum(_ name: String) throws -> Set<String> {
     #expect(RunAction.retract(.task("T1"), id: "m1").body == ["type": "retract", "task": "T1", "agent": "", "id": "m1"])
     #expect(RunAction.release(lead).body == ["type": "release", "task": "", "agent": "lead"])
     #expect(RunAction.open.body == ["type": "open"])
+}
+
+/// A card's answer is filled where the server's reply says and is ready only when every need is
+/// filled: the app knows no card's rules (`backend/src/run_view/cards.rs`, `Reply`; the web client
+/// fills it the same way, `frontend/web/src/lib/reply.ts`).
+@Test func cardRepliesAreFilledWhereTheServerSays() {
+    let question = ServedCard.Reply(["body": ["type": "answer", "key": "q1", "task": "T1", "answer": "", "note": ""],
+                                     "pick": "answer", "text": "note", "needs": [["at": ["answer"], "title": "回答"]]])
+    #expect(question.fill(text: "只写了说明").missing.map(\.title) == ["回答"])
+    #expect(question.fill(pick: "测试", text: " 先试试 ").body == ["type": "answer", "key": "q1", "task": "T1", "answer": "测试", "note": "先试试"])
+    let decision = ServedCard.Reply(["body": question.body, "pick": "answer", "text": "note", "free": "answer",
+                                     "needs": [["at": ["answer"], "title": "回答"]]])
+    let words = decision.fill(text: " 中文 ")
+    #expect(words.missing.isEmpty && words.body["answer"] == "中文" && words.body["note"] == "")
+    #expect(decision.fill(pick: "英文", text: "给海外读者").body["note"] == "给海外读者")
+    let form = ServedCard.Reply(["body": ["type": "input", "key": "f1", "action": "accept", "content": [:]], "form": "content",
+                                 "needs": [["at": ["content", "name"], "title": "名字"]]])
+    let empty = form.fill(form: ["name": "", "tags": [], "age": .null, "ok": false])
+    #expect(empty.body["content"] == ["ok": false] && empty.missing.map(\.title) == ["名字"])
+    #expect(form.fill(form: ["name": "Ada"]).missing.isEmpty)
 }

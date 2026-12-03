@@ -75,11 +75,16 @@ def decisions(ctx, c):
     summary = run.wait_event("task.succeeded", task="T1")["data"]["summary"]
     c(summary.startswith("picked a"), f"Agent 收到所选的审批项（{summary}）")
 
-    run.act("input", key=form["data"]["key"], task="T2", action="accept", content={"name": "e2e-name"})
+    fk, ak = form["data"]["key"], asked["data"]["key"]
+    if ctx.app:
+        answer_in_app(ctx, c, run, fk, ak)
+    else:
+        run.act("input", key=fk, task="T2", action="accept", content={"name": "e2e-name"})
     c(run.wait_event("task.succeeded", task="T2")["data"]["summary"] == "accept e2e-name", "表单的内容回到 Agent")
-    code, text = run.act_error("input", key=form["data"]["key"], task="T2", action="accept", content={"name": "x"})
+    code, text = run.act_error("input", key=fk, task="T2", action="accept", content={"name": "x"})
     c(code == 400 and "没有等待中的决定" in text, "已经处理过的请求不能再处理")
-    run.act("answer", key=asked["data"]["key"], task="", answer="测试")
+    if not ctx.app:
+        run.act("answer", key=ak, task="", answer="测试")
     board = run.read_board(lambda b: "[用户决定]" in b)
     c("测试" in board.split("[用户决定]", 1)[1], "用户对 ask_user 的回答以「用户决定」回到负责人")
 
@@ -107,3 +112,31 @@ def decisions(ctx, c):
         c(True, "应用：收件箱里没有这个 Run 撤回的提问")
     ctx.ui(c, run.id, lambda r, s: all(i["kind"] == "session" for i in r["inbox"]) and all(x["status"] == "succeeded" for x in r["tasks"]),
            "没有待处理的事项，T1–T3 都已完成", pages=("board", "task:T1", "audit"))
+
+
+def answer_in_app(ctx, c, run, fk, ak):
+    """T2's form and the lead's decision answered on the run page as the person fills them: each
+    card's answer is the one the server laid out (`reply`), the app only puts the values in, and
+    its submit stays off while a need is unfilled."""
+    view = ctx.api("GET", f"/api/runs/{run.id}/view?lang=zh")
+    served = {x["key"]: x["reply"] for x in view["cards"] if x["key"] in (fk, ak)}
+
+    def cards(s):
+        return {x["key"]: x for x in (s.get("run") or {}).get("cards", [])}
+    st = ctx.app.until(lambda s: {fk, ak} <= cards(s).keys(), "应用的任务页列出表单和负责人的提问", f"open run:{run.id}")
+    shown = cards(st)
+    for k in (fk, ak):
+        c(shown[k]["body"] == served[k]["body"] and shown[k]["missing"] == [n["title"] for n in served[k]["needs"]],
+          f"应用：{shown[k]['kind']} 卡片要发的请求体是服务端给的骨架，没填的必填项和服务端一致（{shown[k]['missing']}）")
+    ctx.app.do(f"card-field {fk} name \"e2e-name\"", f"card-pick {ak} 测试", f"card-note {ak} 先在测试环境试",
+               "page board", f"shot {run.id}-cards")
+    c(drawn(ctx.app.picture(f"{run.id}-cards")), f"应用：填好的卡片画出来了（{run.id}-cards.png）")
+    # The drafts stay with the app while the run's view is read again; the cards come back with it.
+    shown = cards(ctx.app.until(lambda s: {fk, ak} <= cards(s).keys(), "应用的任务页仍列出填好的两张卡片", f"open run:{run.id}"))
+    c(shown[fk]["missing"] == [] and shown[fk]["body"]["content"] == {"name": "e2e-name"},
+      "应用：填了必填项，表单可以提交，内容放在服务端指定的字段")
+    c(shown[ak]["missing"] == [] and (shown[ak]["body"]["answer"], shown[ak]["body"]["note"]) == ("测试", "先在测试环境试"),
+      "应用：选了选项，回答和补充说明放在服务端指定的字段")
+    ctx.app.do(f"card-send {fk}", f"card-send {ak}")
+    answered = run.wait_event("question.answered", data__key=ak, timeout=30)
+    c((answered["data"]["answer"], answered["data"]["note"]) == ("测试", "先在测试环境试"), "应用里提交的回答到达服务")
