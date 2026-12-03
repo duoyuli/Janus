@@ -4,6 +4,28 @@ Janus 的版本按日期命名，新版本写在最上面，每节列出这一�
 
 Janus versions are named by date, newest first. Each section lists the changes of that version: what people can see, and bug fixes, performance and stability improvements (internal ones included), in Chinese and then in English. Write the section for a version in `CHANGELOG.md` before releasing it: the `Release` workflow uses that section as the GitHub Release notes and fails when there is no `## <version>` section. A release candidate (RC) gets a section too, titled with its version (`## 2026.11.27-rc.1`); when its changes ship in a stable version, merge those RC sections into the stable one. See [CI and releases](docs/operations/20261101-ci_release.md#release) for the format and the release steps.
 
+## 2026.12.03.2
+
+- 个人助理会主动判断：在「设置 › 助理 › 信息源」的系统通知卡片上，把一个应用设成「主动判断」（或「主动判断（安静时段也）」），之后它的新通知会在你空闲时（3 分钟没和助理说话、输入框没有草稿）一批批交给模型判断，值得打断你的写进对话「主动告诉你」，标题和下一步是模型写的，原文由 Janus 从通知里取；其余的不打扰。档位下面写明会把哪些字段发给哪个地址和模型；打开之前收到的通知不会发出去。
+- 主动提醒有总开关和安静时段（默认 22:00–08:00，按 Janus 的时区）。安静时段里来的事先留着，结束后 Janus 自己列一份「留下的事」，不经过模型；没等到你空闲过期的、判断没成的也列进去。
+- 新的「它看到的事」页：最近 7 天每件事去了哪里（告诉了、没打扰、留下的、没处理成、作废），没打扰的折成一行；助理主页右栏有今天的数字。
+- 你一开口它就停：正在判断时你在应用或微信里发消息，判断马上停下，先回答你。撤回同意、换模型或密钥、关掉主动提醒、调低档位，进行中的判断下一次请求就被拒，排着的事作废；一次判断最多发两次模型请求。
+- 个人助理接入微信：在「设置 › 助理 › 微信」扫码连接后，可以在微信里和助理说话，回答发回微信；Mac 上的对话标出哪句来自微信、回答发回去没有。撤回同意或删除助理的全部数据时自动断开。
+- 修复：保存助理设置时不会再把刚撤回的同意写回去；撤回同意后服务恰好重启，也不会恢复接收微信消息。
+- 修复：停止任务时，如果任务恰好在同一刻自己失败或中断，不会再被记成已取消（测试构建里会触发状态转移断言）。
+- 待处理卡片的回答方式由服务端给出（要发的内容、哪些必填），Mac 应用和 Web 版只填值，两边的规则不再各写一份。
+- 内部：安静模式下端到端测试的浮层截图铺上窗口底色，不再几乎空白；端到端测试的开对话、等应用连上和收截图各只有一份实现。
+
+- The assistant judges on its own: on the notifications card in Settings › Assistant › Sources, set an app to "Judge" (or "Judge, quiet hours too"), and its new notifications are handed to the model in batches while you are idle (3 minutes without talking to the assistant, no draft in its box); what is worth interrupting you for is told in the conversation, with a title and next step from the model and the words taken by Janus from the notification; the rest is let be. Under the tiers it says which fields go to which endpoint and model; notifications from before you turned it on are never sent.
+- Proactive judging has a switch and quiet hours (22:00–08:00 by default, in Janus's time zone). What comes in the quiet hours is held, and Janus itself lists it afterwards in "Held for you", without the model; what expired waiting for you or could not be judged is listed too.
+- A new "What it saw" page: where everything of the last 7 days went (told, let be, held, not handled, void), with what was let be folded into one line; the assistant's home shows today's counts.
+- It stops when you speak: a message from the app or WeChat stops a judgment under way and is answered first. Withdrawing consent, changing the model or key, turning judging off or lowering a tier refuses a judgment's next request and voids what waits; one judgment sends at most two model requests.
+- The assistant talks over WeChat: connect it by scanning in Settings › Assistant › WeChat, then talk to it in WeChat and get answers back there; the conversation on the Mac marks what came from WeChat and whether each answer went back. Withdrawing consent or removing all of the assistant's data disconnects it.
+- Fix: saving the assistant's settings no longer writes back a consent withdrawn meanwhile; a restart right after withdrawing no longer resumes receiving WeChat messages.
+- Fix: stopping a run at the moment it fails or is interrupted on its own no longer records it as cancelled (a test build tripped a status assertion).
+- How a waiting card is answered (what to send, what must be filled) comes from the service; the Mac app and the web client only fill in values, and no longer each keep the rules.
+- Internal: popover screenshots in quiet end-to-end runs are laid on the window background instead of coming out nearly blank; opening chats, waiting for the app and collecting screenshots each have one implementation in the end-to-end tests.
+
 ## 2026.12.03
 
 - 个人助理的系统通知改为每分钟读一次（文件夹和会话仍是每 15 分钟），赶在 macOS 清掉之前读到；读到的每条通知按版本存下，应用原地改过的通知会再读到新的文字，读到一半停下的下次接着读、不会多出条目。
