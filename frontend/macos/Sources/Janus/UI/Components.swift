@@ -1,4 +1,6 @@
 import AppKit
+import CoreImage
+import CoreImage.CIFilterBuiltins
 import ImageIO
 import SwiftUI
 
@@ -43,6 +45,8 @@ extension Color {
     /// Team memory's own mark (One Dark's cyan): apart from the shared material's blue and the
     /// Loops' violet, which sit on the same page.
     static let memory = Color(light: "#0b7285", dark: "#56b6c2")
+    /// WeChat's own green, on what came from or went to the person's WeChat.
+    static let weixin = Color(light: "#07a35a", dark: "#3ad37f")
 }
 
 extension Font {
@@ -980,5 +984,19 @@ struct Yielding<Content: View>: View {
         }
         .scrollBounceBehavior(.basedOnSize)
         .frame(minHeight: min(height, 80), maxHeight: height)
+    }
+}
+
+/// Text drawn as a QR code (the pairing link, the code WeChat gives to bind the assistant): only
+/// drawn here, what it holds comes from the server.
+enum QRCode {
+    /// `text` as a QR code, drawn crisp at any size.
+    static func image(_ text: String) -> NSImage? {
+        let filter = CIFilter.qrCodeGenerator()
+        filter.message = Data(text.utf8)
+        filter.correctionLevel = "M"
+        guard let out = filter.outputImage?.transformed(by: CGAffineTransform(scaleX: 8, y: 8)),
+              let cg = CIContext().createCGImage(out, from: out.extent) else { return nil }
+        return NSImage(cgImage: cg, size: NSSize(width: out.extent.width, height: out.extent.height))
     }
 }

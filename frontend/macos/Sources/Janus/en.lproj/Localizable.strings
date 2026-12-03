@@ -1716,3 +1716,8 @@
 "删掉对话里的消息，之后问它时不再带上" = "Delete the conversation's messages, so later questions don't bring them along";
 "搜索时区，比如 Shanghai、+08" = "Search time zones, like Shanghai or +08";
 "没有找到这个时区" = "No such time zone";
+"微信" = "WeChat";
+"没开始连接" = "Could not start connecting";
+"没提交上" = "Not submitted";
+"没取消" = "Not cancelled";
+"没断开" = "Not disconnected";

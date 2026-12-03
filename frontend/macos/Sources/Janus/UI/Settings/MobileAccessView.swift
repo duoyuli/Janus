@@ -1,6 +1,4 @@
 import AppKit
-import CoreImage
-import CoreImage.CIFilterBuiltins
 import SwiftUI
 
 /// Settings › 手机访问: let phones on the local network and the tailnet reach Janus, pair a phone by
@@ -73,7 +71,7 @@ struct MobileAccessView: View {
     private var qrSection: some View {
         HStack(alignment: .top, spacing: 22) {
             Group {
-                if let link, let image = Self.qr(link["url"].str) {
+                if let link, let image = QRCode.image(link["url"].str) {
                     Image(nsImage: image)
                         .interpolation(.none)
                         .resizable()
@@ -169,15 +167,5 @@ struct MobileAccessView: View {
     static func label(_ link: JSON) -> String {
         let network = link["network"].str == "tailscale" ? "Tailscale" : L.text("局域网")
         return "\(network) · \(host(link))"
-    }
-
-    /// `text` as a QR code, drawn crisp at any size.
-    static func qr(_ text: String) -> NSImage? {
-        let filter = CIFilter.qrCodeGenerator()
-        filter.message = Data(text.utf8)
-        filter.correctionLevel = "M"
-        guard let out = filter.outputImage?.transformed(by: CGAffineTransform(scaleX: 8, y: 8)),
-              let cg = CIContext().createCGImage(out, from: out.extent) else { return nil }
-        return NSImage(cgImage: cg, size: NSSize(width: out.extent.width, height: out.extent.height))
     }
 }

@@ -242,6 +242,7 @@ struct AssistantSettingsPane: View {
                     switch store.assistantSettingsTab {
                     case .sources: AssistantSources(store: store, view: view)
                     case .model: AssistantSettings(store: store, view: view)
+                    case .weixin: AssistantWeixin(store: store, w: view["weixin"])
                     }
                 } else {
                     ProgressView().frame(maxWidth: .infinity)

@@ -181,6 +181,7 @@ struct AssistantMessage: View {
                         }
                     }
                 }
+                AssistantMessageVia(message: message)
             }
             .padding(10)
             .background(mine ? Color.accent.opacity(0.12) : Color.card, in: RoundedRectangle(cornerRadius: 10))

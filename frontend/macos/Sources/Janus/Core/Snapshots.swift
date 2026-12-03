@@ -267,7 +267,7 @@ enum Snapshots {
         case "ignore": await store.inbox.ignore(arg, store: store)
         case "close-window": NSApp.windows.first { $0.isVisible && $0.canBecomeMain }?.close()
         // The assistant's page as the person uses it: a page (`assistant-page home|briefs|memory|log`,
-        // or `sources|model` of Settings › 助理), a brief (`assistant-brief <id>`, `latest`), a proposal
+        // or `sources|model|weixin` of Settings › 助理), a brief (`assistant-brief <id>`, `latest`), a proposal
         // opened for approval (`assistant-proposal <id>`), approving some of its changes
         // (`assistant-approve <id> 0,2`), undoing a log entry (`assistant-undo <id>`), ticking a todo
         // (`assistant-todo <id>`), changing a source (`assistant-source`), writing in the field
@@ -307,6 +307,17 @@ enum Snapshots {
         // (`assistant-drop-brief <id>`, `assistant-clear`).
         case "assistant-drop-brief": await store.dropAssistantBrief(arg)
         case "assistant-clear": await store.clearAssistantMessages()
+        // WeChat as its tab's buttons do (`assistant-weixin connect`, `cancel`, `disconnect` once
+        // confirmed, `pin 123456`).
+        case "assistant-weixin":
+            let p = arg.split(separator: " ").map(String.init)
+            switch p.first {
+            case "connect": await store.connectWeixin()
+            case "cancel": await store.cancelWeixin()
+            case "disconnect": await store.disconnectWeixin()
+            case "pin": await store.weixinPin(p.count > 1 ? p[1] : "")
+            default: break
+            }
         case "assistant-approve":
             let p = arg.split(separator: " ").map(String.init)
             await store.approveProposal(p.first ?? "", changes: (p.count > 1 ? p[1] : "").split(separator: ",").compactMap { Int($0) })

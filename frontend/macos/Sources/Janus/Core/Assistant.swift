@@ -19,13 +19,14 @@ enum AssistantPage: String, CaseIterable, Identifiable {
 
 /// The tabs of Settings › 助理: what the person set, nothing the assistant wrote.
 enum AssistantSettingsTab: String, CaseIterable, Identifiable {
-    case sources, model
+    case sources, model, weixin
     var id: String { rawValue }
 
     var title: String {
         switch self {
         case .sources: L.text("信息源")
         case .model: L.text("模型与隐私")
+        case .weixin: L.text("微信")
         }
     }
 }
@@ -142,6 +143,25 @@ extension AppStore {
     func removeAssistantSource(_ s: JSON) async {
         guard confirm(L.text("移除「\(s["name"].str)」？"), L.text("从它收进来的内容一起删掉，原来的文件不受影响。"), ok: L.text("移除")) else { return }
         await assistantDo("DELETE", "/sources/\(API.q(s["id"].str))", failed: L.text("没移除"))
+    }
+
+    /// Start connecting WeChat: the server fetches a code to scan, and the stream brings each step.
+    func connectWeixin() async {
+        await assistantDo("POST", "/weixin/connect", failed: L.text("没开始连接"))
+    }
+
+    /// The number WeChat shows on the phone, when the server asks for it.
+    func weixinPin(_ code: String) async {
+        await assistantDo("POST", "/weixin/pin", ["code": JSON(code)], failed: L.text("没提交上"))
+    }
+
+    func cancelWeixin() async {
+        await assistantDo("POST", "/weixin/cancel", failed: L.text("没取消"))
+    }
+
+    /// Disconnect WeChat, once the person confirmed (the button asks first).
+    func disconnectWeixin() async {
+        await assistantDo("DELETE", "/weixin", failed: L.text("没断开"))
     }
 
     /// Read again which apps Notification Center has notifications of, most first, or why it
