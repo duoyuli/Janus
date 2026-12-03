@@ -90,7 +90,7 @@ class Apps:
         app = App(self.binary, self.home, ADDR, os.path.join(self.report, "app" if n == 1 else f"app-{n}"),
                   os.path.join(self.report, "app.log" if n == 1 else f"app-{n}.log"))
         self.all.append(app)
-        app.until(lambda s: s.get("connections") is not None, "应用连上服务", timeout=90)
+        app.ready()
         return app
 
     def first(self):
@@ -142,13 +142,8 @@ class Apps:
         for app in self.all:
             app.quit()
         # One folder of pictures to look through: report/app.
-        shots = os.path.join(self.report, "app")
         for app in self.all:
-            if app.dir != shots and os.path.isdir(app.dir):
-                for name in os.listdir(app.dir):
-                    if name.endswith(".png"):
-                        shutil.move(os.path.join(app.dir, name), os.path.join(shots, name))
-                shutil.rmtree(app.dir, ignore_errors=True)
+            app.collect_shots(os.path.join(self.report, "app"))
 
 
 def main():

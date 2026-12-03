@@ -11,7 +11,7 @@ import shutil
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-from lib import FIXED_ADAPTERS, Fake, RunH, Team, git_repo, task, wait
+from lib import FIXED_ADAPTERS, Fake, Team, git_repo, task, wait
 from scenarios import scenario
 
 CRITERION = "T1 的结果写清楚"
@@ -141,12 +141,12 @@ def real_pi(ctx, c):
             run.finish("Pi 交的结果收到了")
 
             # A chat: the first words are the model's, not pi-acp's startup info.
-            chat = ctx.api("POST", "/api/chats", {"role": member})["id"]
-            ctx.api("POST", f"/api/runs/{chat}/actions", {"type": "message", "agent": "lead", "text": "你好"})
-            said = wait(lambda: [e for e in ctx.api("GET", f"/api/runs/{chat}")["events"] if e["type"] == "agent.message"], "Pi 对话的回复", 120)
+            chat = ctx.open_chat(member, opened=False)
+            chat.act("message", agent="lead", text="你好")
+            said = wait(lambda: chat.has("agent.message"), "Pi 对话的回复", 120)
             c(said[0]["text"].strip() == "收到：你好", f"Pi 对话的第一句就是模型的回答（{said[0]['text'][:80]!r}）")
             if ctx.app:
-                ctx.ui(c, chat, lambda r, s: "收到：你好" in json.dumps(r, ensure_ascii=False), "真实 Pi 的对话", pages=("agent:lead",))
+                ctx.ui(c, chat.id, lambda r, s: "收到：你好" in json.dumps(r, ensure_ascii=False), "真实 Pi 的对话", pages=("agent:lead",))
         finally:
             model.httpd.shutdown()
             # Copied credentials do not outlive the test, even with --keep.

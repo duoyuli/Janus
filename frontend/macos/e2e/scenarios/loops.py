@@ -22,11 +22,8 @@ def loops(ctx, c):
     loop_id, run = made["id"], made["run"]
     c(made["name"] == "" and made["title"] == "看看有什么新 issue", "新建时不填名字：醒来之前用指令的第一行")
 
-    def events():
-        return ctx.api("GET", f"/api/runs/{run}")["events"]
-
-    def kinds(kind):
-        return [e for e in events() if e["type"] == kind]
+    h = ctx.run(run)
+    events, kinds = h.events, h.has
 
     def view():
         return next(l for l in ctx.api("GET", f"/api/loops?workspace={ws}")["loops"] if l["id"] == loop_id)

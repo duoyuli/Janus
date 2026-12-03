@@ -10,20 +10,16 @@ from scenarios.journeys import PNG
 def retract(ctx, c):
     """撤回最近一条消息：输入框为空时按 Esc 撤回，正文和图片回到输入框；数字员工正在处理它时先停下这一轮，改好再发时告诉它以新的为准；只能撤回最近一条"""
     t = ctx.team("retract", members=("m1",))
-    chat = ctx.api("POST", "/api/chats", {"role": t.member("m1")})["id"]
-
-    def events():
-        return ctx.api("GET", f"/api/runs/{chat}")["events"]
+    h = ctx.open_chat(t.member("m1"))
+    chat = h.id
 
     def prompts():
-        return [e["data"]["prompt"] for e in events() if e["type"] == "session.prompt" and e["data"].get("channel") == "followup"]
+        return [e["data"]["prompt"] for e in h.has("session.prompt", data__channel="followup")]
 
     def offer():
         return ctx.api("GET", f"/api/runs/{chat}/view?session=agent:lead")["sessions"]["agent:lead"]["retract"]
 
-    ctx.wait_open(chat)
-    ctx.api("POST", f"/api/runs/{chat}/actions",
-            {"type": "message", "agent": "lead", "text": "[slow] 写错了", "images": [{"data": PNG, "name": "草图.png", "mimeType": "image/png"}]})
+    h.act("message", agent="lead", text="[slow] 写错了", images=[{"data": PNG, "name": "草图.png", "mimeType": "image/png"}])
     wait(lambda: prompts(), "数字员工开始处理第一条消息", 60)
     first = offer()
     c(first and first["text"] == "[slow] 写错了" and len(first["images"]) == 1,
@@ -43,11 +39,11 @@ def retract(ctx, c):
                            "按 Esc 后消息回到输入框", f"open run:{chat}", "draft agent:lead ", "press escape")
         c(True, f"应用：按 Esc 撤回，正文和图片回到输入框（{st['run']['drafts']['agent:lead']} / {st['run']['draftImages']['agent:lead']} 张图片）")
     else:
-        ctx.api("POST", f"/api/runs/{chat}/actions", {"type": "retract", "agent": "lead", "id": first["id"]})
+        h.act("retract", agent="lead", id=first["id"])
 
-    taken = wait(lambda: [e for e in events() if e["type"] == "message.retracted"], "撤回记录在案", 60)[0]
+    taken = wait(lambda: h.has("message.retracted"), "撤回记录在案", 60)[0]
     c(taken["data"] == {"id": first["id"], "read": True, "stopped": True}, f"数字员工已经读到，这一轮停下（{taken['data']}）")
-    c(any(e["type"] == "session.interrupted" for e in events()), "正在处理的这一轮被停下")
+    c(h.has("session.interrupted"), "正在处理的这一轮被停下")
     c(offer() is None, "撤回之后没有可以再撤回的")
     c(ctx.api("GET", f"/api/runs/{chat}")["run"]["goal"] == "", "第一条消息撤回后对话没有标题")
     view = ctx.api("GET", f"/api/runs/{chat}/view?session=agent:lead")
@@ -65,12 +61,12 @@ def retract(ctx, c):
         # The words come back to be edited: the person sends the corrected one from the composer.
         ctx.app.do(f"open run:{chat}", "draft agent:lead 改好的", "press command-return")
     else:
-        ctx.api("POST", f"/api/runs/{chat}/actions", {"type": "message", "agent": "lead", "text": "改好的"})
+        h.act("message", agent="lead", text="改好的")
     wait(lambda: len(prompts()) == 2, "改好的消息发给数字员工", 60)
     second = prompts()[1]
     c(second.startswith("（我撤回了上一条消息") and "写错了" in second and "\n\n改好的" in second,
       f"改好再发时，数字员工先读到以这条为准（{second[:80]}）")
-    sent = [e for e in events() if e["type"] == "user.message" and e["data"].get("text", "").startswith("改好的")]
+    sent = [e for e in h.has("user.message") if e["data"].get("text", "").startswith("改好的")]
     c(sent and sent[0]["data"].get("replaces") == first["id"], "会话里的消息只是用户写的话，记着它接替哪一条")
     # From the app the image taken back goes out again with the corrected words.
     c(not ctx.app or len(sent[0]["data"].get("images", [])) == 1, "应用：撤回时放回输入框的图片随改好的消息一起发出")
@@ -78,5 +74,5 @@ def retract(ctx, c):
     if ctx.app:
         ctx.app.until(lambda s: s["chatTitles"].get(chat) == "改好的", "侧栏的对话标题换成改好的消息")
         c(True, "应用：侧栏的对话标题换成改好的消息")
-    ctx.api("POST", f"/api/runs/{chat}/actions", {"type": "interrupt", "agent": "lead"})
+    h.act("interrupt", agent="lead")
     ctx.api("DELETE", f"/api/runs/{chat}")

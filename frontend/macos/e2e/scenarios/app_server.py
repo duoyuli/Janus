@@ -23,7 +23,7 @@ def app_server(ctx, c):
         env.update(JANUS_SERVER_BIN=ctx.server_bin, JANUS_NODE=ctx.node)
     app = App(ctx.app_bin, home, ADDR, os.path.join(ctx.report, "app-server"), os.path.join(ctx.report, "app-server.log"), env)
     try:
-        st = app.until(lambda s: s.get("connections") is not None, "应用连上自己启动的服务", timeout=90)
+        st = app.ready("应用连上自己启动的服务")
         # The roles load apart from the connections: wait for them, without taking their arrival for a check.
         st = app.until(lambda s: {"zhang-yiming", "qiu-bojun"} <= {r["id"] for r in s.get("roles") or []}, "应用读到新 home 的数字员工", timeout=30)
         meta = http(ADDR, "GET", "/api/meta")
@@ -33,6 +33,7 @@ def app_server(ctx, c):
         app.do("shot first-launch")
     finally:
         app.quit()
+        app.collect_shots(os.path.join(ctx.report, "app"))
 
     def stopped():
         try:

@@ -4,6 +4,7 @@
 import itertools
 import json
 import os
+import shutil
 import subprocess
 import threading
 import time
@@ -60,8 +61,23 @@ class App:
         shown = (st or {}).get("run") or st
         raise Failure(f"应用状态等待超时：{what}；最后的状态：{json.dumps(shown, ensure_ascii=False)[:2500]}")
 
+    def ready(self, what="应用连上服务", timeout=90):
+        """Until the app is connected to its server (it writes no connections before); its state then."""
+        return self.until(lambda s: s.get("connections") is not None, what, timeout=timeout)
+
     def picture(self, name):
         return os.path.join(self.dir, name + ".png")
+
+    def collect_shots(self, into):
+        """Move the pictures this app took into `into`, the report's one folder of pictures to look
+        through, and drop the rest of its directory (unless it is that folder)."""
+        if self.dir == into or not os.path.isdir(self.dir):
+            return
+        os.makedirs(into, exist_ok=True)
+        for name in os.listdir(self.dir):
+            if name.endswith(".png"):
+                shutil.move(os.path.join(self.dir, name), os.path.join(into, name))
+        shutil.rmtree(self.dir, ignore_errors=True)
 
     def quit(self):
         if self.proc.poll() is None:

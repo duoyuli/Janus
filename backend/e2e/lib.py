@@ -451,6 +451,22 @@ class Ctx:
         os.makedirs(p, exist_ok=True)
         return p
 
+    def run(self, run_id):
+        """Run `run_id`, made elsewhere (a Loop's, a consolidation's), seen through the API."""
+        return RunH(self, run_id)
+
+    def open_chat(self, role, opened=True, what="会话打开后等用户先说"):
+        """A new conversation with `role`, as a click on it opens one; with `opened`, once its
+        session is open and waits for the person to speak first."""
+        chat = self.run(self.api("POST", "/api/chats", {"role": role})["id"])
+        if opened:
+            self.wait_open(chat.id, what)
+        return chat
+
+    def wait_open(self, run_id, what="会话打开后等用户先说"):
+        """Until run `run_id`'s session is open and waits for the person to speak first."""
+        wait(lambda: self.run(run_id).has("agent.status", data__turn="idle"), what, 60)
+
     def team(self, name, lead="codex", members=("m1",), script=None, files=None, brief="", slots=None, fake_files=(), member_kind="claude"):
         """A workspace with a lead on a stand-in `lead` adapter (codex or claude) and collaborators
         on the stand-in `member_kind` adapter (Claude Code unless told), all the scripted agent
@@ -491,14 +507,15 @@ class Team:
 
     def run(self, goal, **extra):
         r = self.ctx.api("POST", "/api/runs", dict({"goal": goal, "workspace": self.ws["id"]}, **extra))
-        return RunH(self, r["id"])
+        return RunH(self.ctx, r["id"], self.fake)
 
 
 class RunH:
-    """One run, seen through the API (as the app sees it) and the lead's board endpoint."""
+    """One run, seen through the API (as the app sees it) and, for a team's goal, the lead's board
+    endpoint through its scripted agent's directory (`fake`)."""
 
-    def __init__(self, team, id_):
-        self.team, self.ctx, self.id, self.fake = team, team.ctx, id_, team.fake
+    def __init__(self, ctx, id_, fake=None):
+        self.ctx, self.id, self.fake = ctx, id_, fake
 
     def detail(self):
         return self.ctx.api("GET", f"/api/runs/{self.id}")

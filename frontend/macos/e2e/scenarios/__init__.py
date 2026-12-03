@@ -10,7 +10,6 @@ its own; the ones that restart a server or need other settings bring a server of
 import contextlib
 import copy
 import os
-import shutil
 import threading
 
 import lib
@@ -63,19 +62,14 @@ class Ctx(lib.Ctx):
             if not self.no_app:
                 app = App(self.app_bin, home, addr, os.path.join(self.report, f"app-{name}"), os.path.join(self.report, f"app-{name}.log"),
                           settings=settings)
-                app.until(lambda s: s.get("connections") is not None, "应用连上服务", timeout=90)
+                app.ready()
             c = copy.copy(self)
             c.home, c.addr, c.server, c.app = home, addr, server, app
             yield c
         finally:
             if app:
                 app.quit()
-                shots = os.path.join(self.report, "app")
-                os.makedirs(shots, exist_ok=True)
-                for f in os.listdir(app.dir):
-                    if f.endswith(".png"):
-                        shutil.move(os.path.join(app.dir, f), os.path.join(shots, f))
-                shutil.rmtree(app.dir, ignore_errors=True)
+                app.collect_shots(os.path.join(self.report, "app"))
             server.stop()
 
     def with_app(self, app):
@@ -91,17 +85,12 @@ class Ctx(lib.Ctx):
         evs = self.api("GET", f"/api/runs/{run_id}")["events"]
         return [e for e in evs if e["type"] == "agent.message" and f"回复：{text}" in e["data"].get("text", e["text"])]
 
-    def wait_open(self, run_id, what="会话打开后等用户先说"):
-        """Until run `run_id`'s session is open and waits for the person to speak first."""
-        lib.wait(lambda: [e for e in self.api("GET", f"/api/runs/{run_id}")["events"]
-                          if e["type"] == "agent.status" and e["data"].get("turn") == "idle"], what, 60)
-
     def chat(self, role, text):
         """A new conversation with `role`, `text` said in it and answered; its run id."""
-        run_id = self.api("POST", "/api/chats", {"role": role})["id"]
-        self.api("POST", f"/api/runs/{run_id}/actions", {"type": "message", "agent": "lead", "text": text})
-        lib.wait(lambda: self.replied(run_id, text), f"对话回复「{text}」", 60)
-        return run_id
+        chat = self.open_chat(role, opened=False)
+        chat.act("message", agent="lead", text=text)
+        lib.wait(lambda: self.replied(chat.id, text), f"对话回复「{text}」", 60)
+        return chat.id
 
     def ui(self, c, run_id, pred, what, pages=(), timeout=60, on=()):
         """The app shows run `run_id` as `pred` expects, checked after the commands `on` (the

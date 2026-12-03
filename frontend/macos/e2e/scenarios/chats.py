@@ -18,22 +18,18 @@ def chats(ctx, c):
     code, _ = ctx.api_error("POST", "/api/chats", {"role": "chats-nobody"})
     c(code == 400, f"不存在的数字员工不能对话（{code}）")
 
-    chat = ctx.api("POST", "/api/chats", {"role": role})["id"]
-
-    def events():
-        return ctx.api("GET", f"/api/runs/{chat}")["events"]
-
-    ctx.wait_open(chat)
-    c("chat session" in t.fake.calls() and not [e for e in events() if e["type"] == "agent.message"],
+    h = ctx.open_chat(role)
+    chat = h.id
+    c("chat session" in t.fake.calls() and not h.has("agent.message"),
       "点开就通过 ACP 打开了会话，Agent 还没有说话")
-    c("janus-brief" not in t.fake.calls() and not [e for e in events() if e["type"] == "session.prompt" and e["data"].get("channel") == "system"],
+    c("janus-brief" not in t.fake.calls() and not h.has("session.prompt", data__channel="system"),
       "对话只带数字员工自己的指令，不注入 Janus 的协作说明")
     c(ctx.api("GET", f"/api/runs/{chat}")["run"]["goal"] == "", "第一条消息之前对话没有标题")
     if ctx.app:
         st = ctx.ui(c, chat, lambda r, s: r.get("chat") and r["status"] == "running", "新对话打开，输入框等用户先说", pages=("density detail",))
         c(ctx.api("GET", f"/api/runs/{chat}/proposal") is None and st["run"]["proposals"] == [],
           f"没有提议数字员工的对话里没有提议卡片（{st['run']['proposals']}）")
-    ctx.api("POST", f"/api/runs/{chat}/actions", {"type": "message", "agent": "lead", "text": "你好"})
+    h.act("message", agent="lead", text="你好")
 
     def replied(text):
         return ctx.replied(chat, text)
@@ -58,7 +54,7 @@ def chats(ctx, c):
     c(code == 400, f"未知的类型被拒绝（{code}）")
     # Lists come a page at a time, so every chat can be reached however many there are.
     # Other scenarios open chats meanwhile, so the pages are walked to the end, not counted.
-    other = ctx.api("POST", "/api/chats", {"role": role})["id"]
+    other = ctx.open_chat(role, opened=False).id
     page, pages = ctx.api("GET", "/api/runs?kind=chat&limit=1"), []
     while True:
         pages.append([r["id"] for r in page["runs"]])
@@ -73,7 +69,7 @@ def chats(ctx, c):
     c(code == 400, f"不对的 cursor 被拒绝（{code}）")
     ctx.api("DELETE", f"/api/runs/{other}")
 
-    ctx.api("POST", f"/api/runs/{chat}/actions", {"type": "message", "agent": "lead", "text": "第二条"})
+    h.act("message", agent="lead", text="第二条")
     wait(lambda: replied("第二条"), "同一个会话回复第二条消息", 60)
     # Only this chat's sessions: the paging check above opened another chat with the same agent.
     mine = [l for l in t.fake.calls().splitlines() if l.startswith("chat session") and chat in l]
@@ -81,7 +77,7 @@ def chats(ctx, c):
 
     # A reply in Markdown is drawn as blocks: a table and a code block, not a paragraph of pipes.
     table = "表格\n\n| 仓库 | 分支 |\n|---|---|\n| biz | `feature/p0` |\n\n```bash\ngit push\n```"
-    ctx.api("POST", f"/api/runs/{chat}/actions", {"type": "message", "agent": "lead", "text": table})
+    h.act("message", agent="lead", text=table)
     wait(lambda: replied(table), "数字员工用 Markdown 回复", 60)
     if ctx.app:
         want = ["para", "table:仓库,分支", "code:bash"]
@@ -94,7 +90,7 @@ def chats(ctx, c):
     # the rows do not overlap, and the view lands on the newest row instead of the list's estimate
     # of where the end is (which left an empty view).
     long = _long_reply()
-    ctx.api("POST", f"/api/runs/{chat}/actions", {"type": "message", "agent": "lead", "text": long})
+    h.act("message", agent="lead", text=long)
     wait(lambda: replied(long), "数字员工回复带宽表格的长消息", 60)
     if ctx.app:
         ctx.app.do("size 1000x800")
@@ -112,7 +108,7 @@ def chats(ctx, c):
         # A reply that streams in for seconds, as an agent writing a long answer: the view follows it
         # down and never jumps back up on the way (it bounced between two ends a few points apart).
         start = int(time.time() * 1000)
-        ctx.api("POST", f"/api/runs/{chat}/actions", {"type": "message", "agent": "lead", "text": "[stream] 慢慢写"})
+        h.act("message", agent="lead", text="[stream] 慢慢写")
         wait(lambda: replied("[stream] 慢慢写"), "数字员工一段一段写完回复", 60)
         st = ctx.app.until(lambda s: (s.get("run") or {}).get("id") == chat and _settled(s["run"]["conversation"]), "流式回复写完，停在最新一行")
         trail = [p for p in st["run"]["conversation"]["trail"] if p[0] >= start]
@@ -125,7 +121,7 @@ def chats(ctx, c):
         # in the same redraw, and thinking is one line at the end of the conversation, so while the
         # turn runs the view only goes down (it shrank and grew back at every step, and jumped).
         start = int(time.time() * 1000)
-        ctx.api("POST", f"/api/runs/{chat}/actions", {"type": "message", "agent": "lead", "text": "[work] 一步一步干"})
+        h.act("message", agent="lead", text="[work] 一步一步干")
         time.sleep(2.5)
         ctx.app.do(f"open run:{chat}", f"shot {chat}-working")
         end = wait(lambda: replied("[work] 一步一步干"), "数字员工一步一步干完活", 60)[0]["ts"]
@@ -140,8 +136,8 @@ def chats(ctx, c):
         # a place of its own that scrolls: the page's header, the conversation and the composer stay in
         # the window. It used to push them all out, and the page showed only the middle of the card
         # (issue #8).
-        ctx.api("POST", f"/api/runs/{chat}/actions", {"type": "message", "agent": "lead", "text": "[ask-diff] 写个长文件"})
-        asked = wait(lambda: [e for e in events() if e["type"] == "approval.requested"], "数字员工请求批准写一个长文件", 60)[-1]
+        h.act("message", agent="lead", text="[ask-diff] 写个长文件")
+        asked = wait(lambda: h.has("approval.requested"), "数字员工请求批准写一个长文件", 60)[-1]
         st = ctx.app.until(lambda s: (s.get("run") or {}).get("id") == chat and any(i["kind"] == "approval" for i in s["run"]["inbox"]) and s["run"]["conversation"]["height"] >= 200,
                            "长审批停在输入框上方，会话仍有地方显示", f"open run:{chat}", f"shot {chat}-long-approval")
         c(st["run"]["conversation"]["height"] >= 200 and drawn(ctx.app.picture(f"{chat}-long-approval")),
@@ -192,20 +188,17 @@ def long_chats(ctx, c):
     if not ctx.app:
         return
     t = ctx.team("long-chats", members=("m1",))
-    chat = ctx.api("POST", "/api/chats", {"role": t.member("m1")})["id"]
-
-    def events():
-        return ctx.api("GET", f"/api/runs/{chat}")["events"]
+    h = ctx.open_chat(t.member("m1"))
+    chat = h.id
 
     def replied(text):
         return ctx.replied(chat, text)
 
-    ctx.wait_open(chat)
     # A conversation much longer than one batch of rows, its replies many lines each: long enough
     # that the summary shows the earlier ones in brief.
     body = "\n".join(f"第 {i + 1} 行：一段比较长的回复，把会话撑得比一批行还长。" for i in range(12))
     for i in range(40):
-        ctx.api("POST", f"/api/runs/{chat}/actions", {"type": "message", "agent": "lead", "text": f"第 {i + 1} 条\n{body}"})
+        h.act("message", agent="lead", text=f"第 {i + 1} 条\n{body}")
         wait(lambda: replied(f"第 {i + 1} 条"), f"数字员工回复第 {i + 1} 条", 60)
     st = ctx.app.until(lambda s: (s.get("run") or {}).get("id") == chat and _settled(s["run"]["conversation"]), "长对话打开，停在最新一行",
                        "size 1000x800", "density summary", f"open run:{chat}")
@@ -257,7 +250,7 @@ def long_chats(ctx, c):
     # built were estimated, and the estimate changed while the output came: the scroll bar jumped and
     # the content moved by a thousand points at a time.
     start = int(time.time() * 1000)
-    ctx.api("POST", f"/api/runs/{chat}/actions", {"type": "message", "agent": "lead", "text": "[run-long] 跑测试"})
+    h.act("message", agent="lead", text="[run-long] 跑测试")
     end = wait(lambda: replied("[run-long] 跑测试"), "命令跑完，数字员工回复", 90)[0]["ts"]
     st = ctx.app.until(lambda s: (s.get("run") or {}).get("id") == chat and _settled(s["run"]["conversation"]), "命令跑完，停在最新一行")
     trail = [p for p in st["run"]["conversation"]["trail"] if start <= p[0] < end and p[3]]

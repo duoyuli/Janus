@@ -14,7 +14,7 @@ def seats(ctx, c):
         role = t.member("m1")
 
         def events(run):
-            return ctx.api("GET", f"/api/runs/{run}")["events"]
+            return ctx.run(run).events()
 
         first = ctx.chat(role, "一")
         second = ctx.chat(role, "二")

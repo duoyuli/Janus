@@ -527,7 +527,7 @@ def stage(lang, server_bin, app_bin, node, raw):
         # translucent fills a test's quiet, transparent window cannot give (QuietWindows).
         app = App(app_bin, home, addr, raw, os.path.join(logs, "app.log"), settings={"janus.language": t["language"]},
                   env={"JANUS_E2E_VISIBLE": "1"})
-        app.until(lambda s: s.get("connections") is not None, "应用连上服务", timeout=90)
+        app.ready()
         # The window keeps the size of its last launch. Wide enough for the run page's side panel.
         app.do("size 1280x800")
 
