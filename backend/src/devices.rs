@@ -211,7 +211,7 @@ impl App {
                     Some(d) => {
                         inner.devices.insert(d.token_sha256.clone(), d);
                     }
-                    None => crate::config::log(format!("janus: 读不懂设备文件 {}", entry.path().display())),
+                    None => crate::config::log(format!("读不懂设备文件 {}", entry.path().display())),
                 }
             }
         }
@@ -321,7 +321,7 @@ impl App {
         if let Some(mut d) = write {
             d.device.last_seen_at = now;
             if let Err(err) = self.write_device(&d) {
-                crate::config::log(format!("janus: 记不下设备 {} 的使用时间：{err:#}", d.device.id));
+                crate::config::log(format!("记不下设备 {} 的使用时间：{err:#}", d.device.id));
             }
         }
         Some(device)

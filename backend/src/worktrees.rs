@@ -125,7 +125,7 @@ fn add(repo: &Path, path: &Path, from: &str, run_id: &str) -> Result<Vec<String>
     if rest.is_err()
         && let Err(err) = drop_worktree(repo, path)
     {
-        crate::config::log(format!("janus: could not take back the worktree {}: {err:#}", path.display()));
+        crate::config::log(format!("could not take back the worktree {}: {err:#}", path.display()));
     }
     rest
 }
@@ -207,7 +207,7 @@ impl Source {
                     .ok_or_else(|| "git show failed".to_string())
                     .and_then(|bytes| std::fs::write(dir.join(f), bytes).map_err(|e| e.to_string()));
                 if let Err(err) = put {
-                    crate::config::log(format!("janus: could not put back {f} in {}: {err}", dir.display()));
+                    crate::config::log(format!("could not put back {f} in {}: {err}", dir.display()));
                 }
             }
         }
@@ -260,7 +260,7 @@ fn put_back(dir: &Path, saved: &str) {
         .or_else(|_| write(dir, &["stash", "apply", "-q", saved]));
     if let Err(err) = back {
         crate::config::log(format!(
-            "janus: could not put back the changes set aside in {} (stash {saved}): {err:#}",
+            "could not put back the changes set aside in {} (stash {saved}): {err:#}",
             dir.display()
         ));
         return;
@@ -269,7 +269,7 @@ fn put_back(dir: &Path, saved: &str) {
     if let Some(n) = list.lines().position(|h| h.trim() == saved)
         && let Err(err) = write(dir, &["stash", "drop", "-q", &format!("stash@{{{n}}}")])
     {
-        crate::config::log(format!("janus: could not drop the stash {saved} in {}: {err:#}", dir.display()));
+        crate::config::log(format!("could not drop the stash {saved} in {}: {err:#}", dir.display()));
     }
 }
 
@@ -489,7 +489,7 @@ pub fn accept(repo: &Path, path: &Path, branch: &str, since: &str, message: &str
     let mut head = rev(path, "HEAD").context("读取任务副本的提交失败")?;
     let done = |result: String, brought: bool| {
         if remove && let Err(err) = drop_worktree(repo, path) {
-            crate::config::log(format!("janus: could not remove the accepted worktree {}: {err:#}", path.display()));
+            crate::config::log(format!("could not remove the accepted worktree {}: {err:#}", path.display()));
         }
         Accepted { result, brought }
     };
@@ -524,9 +524,9 @@ pub fn accept(repo: &Path, path: &Path, branch: &str, since: &str, message: &str
         if let Err(err) = write(path, &["rebase", "-q", &tip]) {
             let files = conflicted(path);
             if let Err(abort) = write(path, &["rebase", "--abort"]) {
-                crate::config::log(format!("janus: could not abort the replay in {}: {abort:#}", path.display()));
+                crate::config::log(format!("could not abort the replay in {}: {abort:#}", path.display()));
             }
-            crate::config::log(format!("janus: replaying {} onto {branch} failed: {err:#}", short_sha(&head)));
+            crate::config::log(format!("replaying {} onto {branch} failed: {err:#}", short_sha(&head)));
             return Err(Stop::Conflict { branch: branch.into(), onto: tip, head, files }.into());
         }
         head = rev(path, "HEAD").context("读取任务副本的提交失败")?;
@@ -580,7 +580,7 @@ pub fn remove(repo: &Path, path: &Path, kept: &Path, run_id: &str) -> Result<Opt
 pub fn repair(repo: &Path, path: &Path) {
     if let Err(err) = write(repo, &["worktree", "repair", &path.to_string_lossy()]) {
         crate::config::log(format!(
-            "janus: could not tell {} its worktree moved to {}: {err:#}",
+            "could not tell {} its worktree moved to {}: {err:#}",
             repo.display(),
             path.display()
         ));

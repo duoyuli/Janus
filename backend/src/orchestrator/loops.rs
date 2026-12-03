@@ -371,7 +371,7 @@ impl App {
         let id = id.to_string();
         tokio::spawn(async move {
             if let Err(err) = app.wake_loop(&id, reason).await {
-                crate::config::log(format!("janus: Loop {id} could not wake: {err:#}"));
+                crate::config::log(format!("Loop {id} could not wake: {err:#}"));
             }
         });
     }

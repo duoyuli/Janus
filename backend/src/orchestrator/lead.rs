@@ -206,7 +206,7 @@ impl App {
     /// it. Failing to read it only costs the Run page that diff.
     pub(super) fn run_changes_after_turn(&self, run: &Run) {
         if let Err(err) = self.record_run_changes(run) {
-            crate::config::log(format!("janus: run {}: could not save the run's changes: {err:#}", run.id));
+            crate::config::log(format!("run {}: could not save the run's changes: {err:#}", run.id));
         }
     }
 

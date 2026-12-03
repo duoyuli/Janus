@@ -208,7 +208,7 @@ async fn main() -> Result<()> {
     app.pump();
     // Each Loop wakes when it last said; one that missed its time while Janus was down wakes once now.
     app.start_loops()?;
-    config::log(format!("janus {VERSION}: http://{addr}  ·  home {}", app.cfg.layout.home().display()));
+    config::log(format!("{VERSION} · http://{addr}  ·  home {}", app.cfg.layout.home().display()));
     // Phones on the local network, if the person let them in (`devices`).
     http::lan::apply(&app);
     let service = http::router(app, http::Via::Local).into_make_service_with_connect_info::<std::net::SocketAddr>();
@@ -227,9 +227,7 @@ where
     tokio::spawn(async move {
         tokio::time::sleep(first).await;
         loop {
-            if let Err(err) = job(app.clone()).await {
-                config::log(format!("janus: {what}: {err:#}"));
-            }
+            config::logged(job(app.clone()).await, what);
             tokio::time::sleep(every).await;
         }
     });

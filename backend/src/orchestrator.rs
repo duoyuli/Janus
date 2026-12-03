@@ -580,7 +580,7 @@ impl Task {
     fn set_phase(&mut self, to: TaskPhase) {
         let (from, next) = (self.status(), to.status());
         if !from.can_transition_to(next) {
-            crate::config::log(format!("janus: task {}: illegal status {from:?} -> {next:?}", self.def.id));
+            crate::config::log(format!("task {}: illegal status {from:?} -> {next:?}", self.def.id));
         }
         debug_assert!(from.can_transition_to(next), "task {}: {from:?} -> {next:?}", self.def.id);
         self.phase = to;
@@ -1504,10 +1504,7 @@ impl App {
                 Some(seq)
             }
             Err(err) => {
-                crate::config::log(format!(
-                    "janus: failed to persist {} event of {}: {err:#}",
-                    event.kind, event.run_id
-                ));
+                crate::config::log(format!("failed to persist {} event of {}: {err:#}", event.kind, event.run_id));
                 None
             }
         }
@@ -1549,7 +1546,7 @@ impl App {
             let mut st = run.st.lock().unwrap();
             let changed = st.status != status;
             if !st.status.can_transition_to(status) {
-                crate::config::log(format!("janus: run {}: illegal status {:?} -> {:?}", run.id, st.status, status));
+                crate::config::log(format!("run {}: illegal status {:?} -> {:?}", run.id, st.status, status));
             }
             debug_assert!(st.status.can_transition_to(status), "run {}: {:?} -> {:?}", run.id, st.status, status);
             st.status = status;

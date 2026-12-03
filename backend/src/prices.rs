@@ -238,7 +238,7 @@ impl crate::orchestrator::App {
         let bytes = download(SOURCE).await?;
         let table = Arc::new(tokio::task::spawn_blocking(move || keep(&file, &bytes, now)).await??);
         *self.prices.0.write().unwrap() = Some(table.clone());
-        crate::config::log(format!("janus: model prices from {SOURCE}: {} models", table.models.len()));
+        crate::config::log(format!("model prices from {SOURCE}: {} models", table.models.len()));
         Ok(table)
     }
 }

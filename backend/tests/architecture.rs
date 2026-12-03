@@ -159,6 +159,25 @@ fn no_database_write_is_thrown_away() {
     assert!(found.is_empty(), "pass the error up with `?`, or through `config::logged`:\n{}", found.join("\n"));
 }
 
+/// `config::log` puts `janus: ` before each line of Janus's log, so a line never says it twice
+/// and every line says it once.
+#[test]
+fn the_log_prefix_is_written_once() {
+    let mut found = Vec::new();
+    for path in sources("backend/src", &["rs"]) {
+        if rel(&path) == "backend/src/config.rs" {
+            continue;
+        }
+        let text = fs::read_to_string(&path).unwrap();
+        for (i, line) in production(&path, &text).lines().enumerate() {
+            if line.contains("\"janus: ") {
+                found.push(format!("{}:{}: {}", rel(&path), i + 1, line.trim()));
+            }
+        }
+    }
+    assert!(found.is_empty(), "config::log adds `janus: ` itself:\n{}", found.join("\n"));
+}
+
 /// `git.rs` is where the service runs `git`: its `command` clears the variables that point
 /// elsewhere, never waits for a terminal and keeps out of the agents' `index.lock`.
 #[test]

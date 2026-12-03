@@ -880,7 +880,7 @@ impl App {
             AttemptStatus::Succeeded,
             AttemptUpdate { ended: Some(now_ms()), ..Default::default() },
         ) {
-            crate::config::log(format!("janus: failed to record attempt {id}#{n}: {err:#}"));
+            crate::config::log(format!("failed to record attempt {id}#{n}: {err:#}"));
         }
         Ok(())
     }

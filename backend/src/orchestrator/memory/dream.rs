@@ -108,7 +108,7 @@ impl App {
                 return;
             };
             if let Err(e) = app.db.purge_taken_out_memories(now_ms() - KEEP_TAKEN_OUT_MS) {
-                crate::config::log(format!("janus: dropping notes taken out long ago failed: {e:?}"));
+                crate::config::log(format!("dropping notes taken out long ago failed: {e:?}"));
             }
             let due = (|| -> Result<bool> {
                 let dreams = app.dreams(&workspace)?;
@@ -124,7 +124,7 @@ impl App {
             if due.unwrap_or(false)
                 && let Err(e) = app.consolidate(&workspace).await
             {
-                crate::config::log(format!("janus: consolidating the team memory of {workspace} failed: {e:?}"));
+                crate::config::log(format!("consolidating the team memory of {workspace} failed: {e:?}"));
             }
         });
     }

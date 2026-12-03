@@ -512,7 +512,7 @@ impl App {
                     let done = install(d.id, &v);
                     self.adapter_finish(d.id, done.map(|v| format!("已自动更新到 {v}")));
                 }
-                Err(err) => crate::config::log(format!("janus: {} adapter not checked for updates: {err:#}", d.id)),
+                Err(err) => crate::config::log(format!("{} adapter not checked for updates: {err:#}", d.id)),
             }
         }
     }

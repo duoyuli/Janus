@@ -579,7 +579,7 @@ impl App {
         if let Some((_, Some(hand))) = merge
             && let Err(err) = self.hand_merge_to_lead(run, &hand)
         {
-            crate::config::log(format!("janus: run {}: could not hand the merge to the lead: {err:#}", run.id));
+            crate::config::log(format!("run {}: could not hand the merge to the lead: {err:#}", run.id));
         }
     }
 
@@ -628,7 +628,7 @@ impl App {
             };
             match removed {
                 Ok(Some(patch)) => crate::config::log(format!(
-                    "janus: run {run_id} deleted; its uncommitted changes are kept in {}",
+                    "run {run_id} deleted; its uncommitted changes are kept in {}",
                     patch.display()
                 )),
                 Ok(None) => {}

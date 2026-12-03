@@ -220,7 +220,7 @@ impl App {
             let recorded =
                 if done.is_ok() { self.db.finish_command(run_id, id) } else { self.db.release_command(run_id, id) };
             if let Err(err) = recorded {
-                crate::config::log(format!("janus: could not record command {id} of {run_id}: {err:#}"));
+                crate::config::log(format!("could not record command {id} of {run_id}: {err:#}"));
             }
         }
         done.map(|()| ActionReply::Done)
@@ -1012,7 +1012,7 @@ impl App {
                         )
                         .data(json!({ "after": AfterRestart::Person, "error": format!("{err:#}") })),
                     );
-                    crate::config::log(format!("janus: could not continue run {id} after the restart: {err:#}"));
+                    crate::config::log(format!("could not continue run {id} after the restart: {err:#}"));
                 }
                 app.pump();
             }
@@ -1087,7 +1087,7 @@ impl App {
             let base_ref = row.config["baseRef"].as_str().unwrap_or_default();
             if row.status == RunStatus::Accepted && self.moved_on_since_merge(id, base_ref) {
                 if let Err(err) = self.redeliver_after_restart(id) {
-                    crate::config::log(format!("janus: could not deliver accepted run {id} again: {err:#}"));
+                    crate::config::log(format!("could not deliver accepted run {id} again: {err:#}"));
                 }
                 continue;
             }
@@ -1098,7 +1098,7 @@ impl App {
             }
             let kept = self.cfg.layout.deleted_runs();
             if let Err(err) = crate::worktrees::remove(Path::new(repo), &self.worktree_root(id), &kept, id) {
-                crate::config::log(format!("janus: could not remove the worktree of accepted run {id}: {err:#}"));
+                crate::config::log(format!("could not remove the worktree of accepted run {id}: {err:#}"));
             }
         }
         Ok(())

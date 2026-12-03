@@ -26,7 +26,7 @@ impl App {
         tokio::spawn(async move {
             let _ended = CheckEnded { app: app.clone(), id: id.clone(), started };
             if let Err(err) = app.test_connection(&id, started).await {
-                crate::config::log(format!("janus: check {id} failed to record: {err:#}"));
+                crate::config::log(format!("check {id} failed to record: {err:#}"));
             }
         });
         Ok(c)

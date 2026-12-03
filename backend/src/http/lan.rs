@@ -32,7 +32,7 @@ pub fn apply(app: &Arc<App>) {
                             let _ = stopped.wait_for(|s| *s).await;
                         };
                         if let Err(err) = axum::serve(listener, service).with_graceful_shutdown(shutdown).await {
-                            crate::config::log(format!("janus: 局域网监听停止：{err:#}"));
+                            crate::config::log(format!("局域网监听停止：{err:#}"));
                         }
                     });
                 }

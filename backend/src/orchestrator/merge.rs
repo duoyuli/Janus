@@ -93,9 +93,7 @@ impl App {
         if let Some(run) = self.run(run_id) {
             let m = self.post_message(&run, "janus", "lead", "", &merge_target_note(&w, branch, run.lang), &[]);
             if let Err(err) = self.send_steer(&run, "lead", "", Steer::Message(m)) {
-                crate::config::log(format!(
-                    "janus: run {run_id}: could not tell the lead the new merge target: {err:#}"
-                ));
+                crate::config::log(format!("run {run_id}: could not tell the lead the new merge target: {err:#}"));
             }
         }
         Ok(())
@@ -220,7 +218,7 @@ impl App {
     /// made after it.
     pub(super) fn moved_on_since_merge(&self, run_id: &str, base_ref: &str) -> bool {
         let last = self.last_merged(run_id).unwrap_or_else(|err| {
-            crate::config::log(format!("janus: run {run_id}: could not read its last merge-back: {err:#}"));
+            crate::config::log(format!("run {run_id}: could not read its last merge-back: {err:#}"));
             None
         });
         crate::worktrees::moved_on(&self.worktree_root(run_id), last.as_deref().unwrap_or(base_ref))

@@ -30,7 +30,7 @@ impl App {
                 );
                 app.set_status(&run, RunStatus::Failed);
             }
-            crate::config::log(format!("janus: conversation {} ended: {err:#}", run.id));
+            crate::config::log(format!("conversation {} ended: {err:#}", run.id));
         });
     }
 

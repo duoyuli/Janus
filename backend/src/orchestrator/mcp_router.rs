@@ -290,7 +290,7 @@ impl App {
         let now: std::collections::HashMap<String, Item> = match self.items() {
             Ok(items) => items.into_iter().map(|i| (i.id.clone(), i)).collect(),
             Err(err) => {
-                crate::config::log(format!("janus: the library could not be read for run {}: {err:#}", run.id));
+                crate::config::log(format!("the library could not be read for run {}: {err:#}", run.id));
                 return BTreeMap::new();
             }
         };
@@ -377,7 +377,7 @@ impl App {
         let dir = self.cfg.layout.mcp_tools(&item.id);
         // Written whole: a run reading it meanwhile never sees half a card.
         if let Err(err) = crate::util::write_whole(&path, &serde_json::to_vec(card).unwrap_or_default()) {
-            crate::config::log(format!("janus: 记不下 {} 的工具列表：{err:#}", item.name));
+            crate::config::log(format!("记不下 {} 的工具列表：{err:#}", item.name));
         }
         for old in std::fs::read_dir(&dir)
             .into_iter()
@@ -422,7 +422,7 @@ impl App {
             };
             match listed {
                 Some(Ok(card)) => out.push((item, card)),
-                Some(Err(err)) => crate::config::log(format!("janus: MCP 路由列不出 {} 的工具：{err:#}", item.name)),
+                Some(Err(err)) => crate::config::log(format!("MCP 路由列不出 {} 的工具：{err:#}", item.name)),
                 None => {
                     let (app, r, i) = (self.clone(), run.clone(), item.clone());
                     asking.push((item, tokio::spawn(async move { app.live_card(&r, &i).await })));
@@ -432,9 +432,9 @@ impl App {
         for (item, job) in asking {
             match tokio::time::timeout_at(until, job).await {
                 Ok(Ok(Ok(card))) => out.push((item, card)),
-                Ok(Ok(Err(err))) => crate::config::log(format!("janus: MCP 路由列不出 {} 的工具：{err:#}", item.name)),
+                Ok(Ok(Err(err))) => crate::config::log(format!("MCP 路由列不出 {} 的工具：{err:#}", item.name)),
                 Ok(Err(_)) => {}
-                Err(_) => crate::config::log(format!("janus: MCP 路由的 {} 还在启动，这次先不列出", item.name)),
+                Err(_) => crate::config::log(format!("MCP 路由的 {} 还在启动，这次先不列出", item.name)),
             }
         }
         out

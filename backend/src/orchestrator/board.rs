@@ -289,7 +289,7 @@ impl App {
             Ok(Some(ledger)) => ledger,
             Ok(None) => crate::usage::ledger(&[]),
             Err(err) => {
-                crate::config::log(format!("janus: usage of {} unavailable: {err:#}", run.id));
+                crate::config::log(format!("usage of {} unavailable: {err:#}", run.id));
                 crate::usage::ledger(&[])
             }
         }

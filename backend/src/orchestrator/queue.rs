@@ -155,7 +155,7 @@ impl App {
         let (queued, working) = match counted {
             Ok(c) => c,
             Err(err) => {
-                crate::config::log(format!("janus: could not read the dispatch queue: {err:#}"));
+                crate::config::log(format!("could not read the dispatch queue: {err:#}"));
                 return vec![];
             }
         };
@@ -186,7 +186,7 @@ impl App {
                     starting.push(id);
                 }
                 Ok(false) => {}
-                Err(err) => crate::config::log(format!("janus: could not take {id} off the queue: {err:#}")),
+                Err(err) => crate::config::log(format!("could not take {id} off the queue: {err:#}")),
             }
         }
         starting
@@ -255,7 +255,7 @@ impl App {
                     .data(json!({ "error": format!("{err:#}") })),
             );
             if let Err(err) = self.set_stored_status(id, RunStatus::Failed) {
-                crate::config::log(format!("janus: run {id} could not start nor be marked failed: {err:#}"));
+                crate::config::log(format!("run {id} could not start nor be marked failed: {err:#}"));
             }
         }
     }
@@ -292,7 +292,7 @@ impl App {
                         if let Err(err) =
                             crate::worktrees::remove(&top, &self.worktree_root(id), &self.cfg.layout.deleted_runs(), id)
                         {
-                            crate::config::log(format!("janus: could not take back the worktree of {id}: {err:#}"));
+                            crate::config::log(format!("could not take back the worktree of {id}: {err:#}"));
                         }
                     })?
                 } else {
@@ -314,7 +314,7 @@ impl App {
                 let kept = self.cfg.layout.deleted_runs();
                 let _writing = self.gates.worktree_writes.lock().unwrap_or_else(|p| p.into_inner());
                 if let Err(e) = crate::worktrees::remove(&w.repo, &self.worktree_root(id), &kept, id) {
-                    crate::config::log(format!("janus: could not take back the worktree of {id}: {e:#}"));
+                    crate::config::log(format!("could not take back the worktree of {id}: {e:#}"));
                 }
             }
             return Err(err);

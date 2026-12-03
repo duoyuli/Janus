@@ -135,10 +135,11 @@ pub fn settings() -> &'static Settings {
     &SETTINGS
 }
 
-/// One line of Janus's own log: printed, and appended to `logs/janus.log` in Janus home.
+/// One line of Janus's own log: printed after `janus: `, and appended to `logs/janus.log` in
+/// Janus home.
 pub fn log(line: impl AsRef<str>) {
     let line = line.as_ref();
-    eprintln!("{line}");
+    eprintln!("janus: {line}");
     // Tests run against throwaway homes of their own; they must not write into the user's log.
     if cfg!(test) {
         return;
@@ -155,7 +156,7 @@ pub fn log(line: impl AsRef<str>) {
 /// What `result` holds, or `None` with the error in Janus's log: for work that goes on without
 /// what it could not read, so that the failure is not taken for an empty answer and lost.
 pub fn logged<T>(result: anyhow::Result<T>, what: &str) -> Option<T> {
-    result.map_err(|err| log(format!("janus: {what}: {err:#}"))).ok()
+    result.map_err(|err| log(format!("{what}: {err:#}"))).ok()
 }
 
 /// `2026-10-30T14:05:09Z` for a Unix time in milliseconds.
