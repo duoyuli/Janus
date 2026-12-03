@@ -190,8 +190,8 @@ def main():
     # The person's own home folder as the server sees it (本机环境): a stand-in, never the real one.
     host_home = os.path.join(tmp, "host-home")
     os.makedirs(host_home)
-    env = {"JANUS_NODE": node, "npm_config_registry": registry.url, "JANUS_MAX_RUNNING_RUNS": "32", "JANUS_HOST_HOME": host_home}
-    server = Server(server_bin, home, os.path.join(report_dir, "janus.log"), env=env)
+    env = {"JANUS_NODE": node, "npm_config_registry": registry.url, "JANUS_MAX_RUNNING_RUNS": "32"}
+    server = Server(server_bin, home, os.path.join(report_dir, "janus.log"), env=env, host_home=host_home)
     ctx = scenarios.Ctx(tmp=tmp, home=home, host_home=host_home, addr=ADDR, server=server, report=report_dir, python=sys.executable, registry=registry,
                         node=node, server_bin=server_bin, app_bin=app_bin, packaged=a.packaged, no_app=a.no_app, server_env=env,
                         real_from=os.path.expanduser(a.real_from))

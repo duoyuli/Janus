@@ -17,7 +17,10 @@ def app_server(ctx, c):
         return
     home = ctx.path("app-server", "home")
     # From source the app looks for JANUS_SERVER_BIN; Janus.app runs the server inside the bundle.
-    env = {} if ctx.packaged else {"JANUS_SERVER_BIN": ctx.server_bin, "JANUS_NODE": ctx.node}
+    # The server it starts takes its environment: the stand-in home folder, as every test server's.
+    env = {"JANUS_HOST_HOME": ctx.host_home}
+    if not ctx.packaged:
+        env.update(JANUS_SERVER_BIN=ctx.server_bin, JANUS_NODE=ctx.node)
     app = App(ctx.app_bin, home, ADDR, os.path.join(ctx.report, "app-server"), os.path.join(ctx.report, "app-server.log"), env)
     try:
         st = app.until(lambda s: s.get("connections") is not None, "应用连上自己启动的服务", timeout=90)

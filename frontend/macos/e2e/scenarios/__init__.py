@@ -55,7 +55,8 @@ class Ctx(lib.Ctx):
         home = self.path(name, "home")
         stand_in_adapters(home, self.python)
         addr = free_addr()
-        server = Server(self.server_bin, home, os.path.join(self.report, f"janus-{name}.log"), addr=addr, env=dict(self.server_env, **env))
+        server = Server(self.server_bin, home, os.path.join(self.report, f"janus-{name}.log"), addr=addr, env=dict(self.server_env, **env),
+                        host_home=self.host_home)
         app = None
         try:
             server.start()

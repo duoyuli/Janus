@@ -453,8 +453,8 @@ def stage(lang, server_bin, app_bin, node, raw):
     lines = os.path.join(BASE, "assistant-lines.json")
     stand_in_sidecar(home, sys.executable, lines)
     addr = free_addr()
-    env = {"JANUS_NODE": node, "npm_config_registry": Registry().url, "JANUS_MAX_RUNNING_RUNS": "32", "JANUS_HOST_HOME": host}
-    server = Server(server_bin, home, os.path.join(logs, "janus.log"), addr=addr, env=env)
+    env = {"JANUS_NODE": node, "npm_config_registry": Registry().url, "JANUS_MAX_RUNNING_RUNS": "32"}
+    server = Server(server_bin, home, os.path.join(logs, "janus.log"), addr=addr, env=env, host_home=host)
     app = None
     try:
         server.start()

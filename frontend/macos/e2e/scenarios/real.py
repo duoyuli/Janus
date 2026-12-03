@@ -47,7 +47,9 @@ def real(ctx, c):
     src = os.path.join(ROOT, "examples", "calc")
     files = {n: open(os.path.join(src, n)).read() for n in ("calc.py", "test_calc.py", "README.md", ".gitignore")}
     repo = git_repo(ctx.path("real", "calc"), files)
-    server = Server(ctx.server_bin, home, os.path.join(ctx.report, "janus-real.log"), addr=ADDR, env={"JANUS_NODE": ctx.node})
+    # Real agents work in the person's own environment (logins, keychain): the real home folder.
+    server = Server(ctx.server_bin, home, os.path.join(ctx.report, "janus-real.log"), addr=ADDR, env={"JANUS_NODE": ctx.node},
+                    host_home=os.path.expanduser("~"))
     server.start()
     api = lambda method, path, body=None: http(ADDR, method, path, body, timeout=60)  # noqa: E731
     try:

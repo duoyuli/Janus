@@ -242,16 +242,23 @@ class Registry:
 
 
 class Server:
-    """A Janus server on a scratch home."""
+    """A Janus server on a scratch home. The person's home folder as it sees it (本机环境,
+    `JANUS_HOST_HOME`) is `host_home`, a stand-in beside `home` unless given: a test server never
+    reads or writes the real one by accident (only the real-agent smoke test asks for it)."""
 
-    def __init__(self, binary, home, log, addr=ADDR, env=None):
+    def __init__(self, binary, home, log, addr=ADDR, env=None, host_home=None):
         self.binary, self.home, self.log, self.addr, self.env = binary, home, log, addr, env or {}
+        if "JANUS_HOST_HOME" in self.env:
+            raise Failure("给 Server 的 host_home，不要写进 env")
+        self.host_home = host_home or home.rstrip("/") + "-host"
+        os.makedirs(self.host_home, exist_ok=True)
         self.proc = None
 
     def start(self):
         # Phone access listens on the loopback (`JANUS_LAN_HOST`): on every interface, each build
         # of the server would wait on the macOS firewall's "accept incoming connections?" dialog.
-        env = dict(os.environ, JANUS_HOME=self.home, JANUS_ADDR=self.addr, JANUS_LAN_HOST="::1", **self.env)
+        env = dict(os.environ, JANUS_HOME=self.home, JANUS_ADDR=self.addr, JANUS_LAN_HOST="::1",
+                   JANUS_HOST_HOME=self.host_home, **self.env)
         self.proc = subprocess.Popen([self.binary], env=env, stdout=open(self.log, "a"), stderr=subprocess.STDOUT)
         for _ in range(300):
             if self.proc.poll() is not None:
