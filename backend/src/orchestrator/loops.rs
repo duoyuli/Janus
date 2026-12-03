@@ -497,7 +497,7 @@ impl App {
     /// worktree still names), keeping what it left there as a patch like a deleted run's.
     async fn drop_loop_worktree(&self, def: &LoopDef) -> Result<()> {
         let path = self.cfg.layout.run(RunKind::Loop, &def.run).work;
-        let workspace = self.workspace(&def.workspace).ok().map(|w| PathBuf::from(w.path));
+        let workspace = self.find_workspace(&def.workspace)?.map(|w| PathBuf::from(w.path));
         let top = match &workspace {
             Some(w) => {
                 crate::git::query(w, &["rev-parse", "--show-toplevel"]).await.ok().map(|t| PathBuf::from(t.trim()))
@@ -807,7 +807,9 @@ impl App {
     // @project-doc docs/domains/20261121-loops.md#loop_session
     pub(super) fn loop_brief(&self, run: &Run) -> String {
         let Some(def) = self.loop_of(&run.id) else { return String::new() };
-        let ws = self.workspace(&def.workspace).unwrap_or_default();
+        let ws = crate::config::logged(self.find_workspace(&def.workspace), "reading a Loop's workspace")
+            .flatten()
+            .unwrap_or_default();
         let lang = run.lang;
         let (name, path) = (&ws.name, &ws.path);
         let mut out = tr!(

@@ -58,7 +58,13 @@ impl App {
     }
 
     pub fn workspace(&self, id: &str) -> Result<Workspace> {
-        self.db.get::<Workspace>(id)?.ok_or_else(|| anyhow!("工作区 {id} 不存在"))
+        self.find_workspace(id)?.ok_or_else(|| anyhow!("工作区 {id} 不存在"))
+    }
+
+    /// Workspace `id`, or `None` when it was deleted: for work that goes on without it, so that a
+    /// failed read is not taken for a deleted workspace.
+    pub fn find_workspace(&self, id: &str) -> Result<Option<Workspace>> {
+        self.db.get::<Workspace>(id)
     }
 
     /// Workspace `id`'s shared material with `lines` added at the end, one bullet each: what the
