@@ -307,7 +307,7 @@ pub(super) fn page(st: &RunState, traces: &TraceFold, view: &super::RunView, w: 
             .tasks
             .iter()
             .map(|t| {
-                let key = format!("task:{}", t.id);
+                let key = super::sessions::task_key(&t.id);
                 let notes = sessions.get(&key).map(|v| &v.notes);
                 (t.id.clone(), task_page(st, traces, notes, &t.id, only.is_none_or(|k| k == key), w))
             })

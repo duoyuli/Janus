@@ -6,7 +6,7 @@ use super::super::lines::Line;
 
 use super::super::aside;
 use super::super::docs::{DocsFold, Moved, Source, mentions};
-use super::super::preview::Previews;
+use super::super::preview::{Conversation, Previews};
 use super::super::suggest::{self, Asking};
 use super::*;
 use std::path::Path;
@@ -231,25 +231,31 @@ fn live_previews_give_way_to_the_record() {
     add(&mut log, "agent.message", json!({ "text": "前半句" }));
     p.recorded(&log.events[0]);
     let say = |seq: i64, text: &str| json!({ "kind": "say", "actor": "m1", "task": "T1", "seq": seq, "text": text, "thought": "" });
-    assert!(p.apply(&say(0, "前半")).is_empty() && p.of("task:T1").is_none(), "made before the record");
-    assert_eq!(p.apply(&say(1, "后半句")), ["task:T1", "agent:m1"]);
-    assert_eq!(p.of("task:T1").unwrap().text, "后半句");
-    assert_eq!(p.of("agent:m1").unwrap().text, "后半句");
+    assert!(
+        p.apply(&say(0, "前半")).is_empty() && p.of(&Conversation::Task("T1".into())).is_none(),
+        "made before the record"
+    );
+    assert_eq!(p.apply(&say(1, "后半句")), [Conversation::Task("T1".into()), Conversation::Agent("m1".into())]);
+    assert_eq!(p.of(&Conversation::Task("T1".into())).unwrap().text, "后半句");
+    assert_eq!(p.of(&Conversation::Agent("m1".into())).unwrap().text, "后半句");
     let tool = json!({ "kind": "tool", "actor": "m1", "task": "T1", "seq": 1, "callId": "c9", "title": "pytest",
                        "tool": "execute", "input": "pytest", "output": "1 passed", "status": "in_progress" });
     p.apply(&tool);
-    assert_eq!(p.of("task:T1").unwrap().tools["c9"].output, "1 passed");
+    assert_eq!(p.of(&Conversation::Task("T1".into())).unwrap().tools["c9"].output, "1 passed");
     add(&mut log, "agent.message", json!({ "text": "后半句" }));
-    assert_eq!(p.recorded(&log.events[1]), ["task:T1", "agent:m1"]);
-    assert_eq!(p.of("task:T1").unwrap().text, "", "the record took over; the call still runs");
+    assert_eq!(p.recorded(&log.events[1]), [Conversation::Task("T1".into()), Conversation::Agent("m1".into())]);
+    assert_eq!(p.of(&Conversation::Task("T1".into())).unwrap().text, "", "the record took over; the call still runs");
     add(&mut log, "tool.call", json!({ "callId": "c9", "tool": "execute", "status": "completed" }));
     p.recorded(&log.events[2]);
-    assert!(p.of("task:T1").is_none());
-    assert_eq!(p.frame(&["task:T1".into()], 3).unwrap(), json!({ "previews": { "task:T1": null }, "seq": 3 }));
+    assert!(p.of(&Conversation::Task("T1".into())).is_none());
+    assert_eq!(
+        p.frame(&[Conversation::Task("T1".into())], 3).unwrap(),
+        json!({ "previews": { "task:T1": null }, "seq": 3 })
+    );
     assert!(p.apply(&tool).is_empty(), "a late frame of a finished call");
     p.apply(&say(3, "还在写"));
     p.apply(&json!({ "kind": "end", "actor": "m1", "task": "T1", "seq": 3 }));
-    assert!(p.of("task:T1").is_none());
+    assert!(p.of(&Conversation::Task("T1".into())).is_none());
 }
 
 /// The run's documents: deliverables, artifacts and mentions, newest first in each, only those

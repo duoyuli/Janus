@@ -5,7 +5,8 @@ import SwiftUI
 /// every key built from it: drafts, pasted images, folds and inbox entries.
 enum SessionTarget: Hashable {
     case task(String), agent(String)
-    /// How the end-to-end driver names it, as its `page` command does: `task:T1`, `agent:lead`.
+    /// Its key, as the server writes a conversation (`sessions::task_key`) and the end-to-end
+    /// driver's `page` command names it: `task:T1`, `agent:lead`.
     var label: String { switch self { case .task(let t): return "task:" + t; case .agent(let a): return "agent:" + a } }
     init?(label: String) {
         let p = label.split(separator: ":", maxSplits: 1).map(String.init)

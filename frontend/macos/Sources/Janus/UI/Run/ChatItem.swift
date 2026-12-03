@@ -113,7 +113,7 @@ struct ToolRow: View {
         let d = e.data
         guard case .tool(let t)? = st.lines[e.seq] else { return AnyView(EmptyView()) }
         // A call still running shows its newest frame: a title the agent filled in later, its output so far.
-        let live = t.running ? run.preview[e.task.map { "task:" + $0 } ?? "agent:" + e.actor]?.tools[d["callId"].str] : nil
+        let live = t.running ? run.preview[(e.task.map(SessionTarget.task) ?? .agent(e.actor)).label]?.tools[d["callId"].str] : nil
         let input = live.map { $0.input.isEmpty ? $0.title : $0.input } ?? (d["input"].truthy ? d["input"].str : e.text)
         let (verb, what, mono) = live.map { ($0.verb, $0.what, $0.mono) } ?? (t.verb, t.what, t.mono)
         return AnyView(VStack(alignment: .leading, spacing: 4) {

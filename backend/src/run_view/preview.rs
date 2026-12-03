@@ -13,6 +13,23 @@ use serde::Serialize;
 use serde_json::{Value, json};
 use std::collections::{BTreeMap, BTreeSet, HashSet};
 
+/// A conversation a preview shows in: a task's, or an agent's. Written as its key (`task:<id>`,
+/// `agent:<id>`, `sessions::task_key`) only in the frame the client reads.
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Conversation {
+    Task(String),
+    Agent(String),
+}
+
+impl Conversation {
+    fn key(&self) -> String {
+        match self {
+            Conversation::Task(t) => task_key(t),
+            Conversation::Agent(a) => agent_key(a),
+        }
+    }
+}
+
 /// A running tool call as its newest frame describes it.
 #[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct Tool {
@@ -67,7 +84,7 @@ impl Previews {
 
     /// A new event: the text, thought or call it records is no longer a preview. The
     /// conversations whose preview changed.
-    pub fn recorded(&mut self, e: &Event) -> Vec<String> {
+    pub fn recorded(&mut self, e: &Event) -> Vec<Conversation> {
         let k: Session = (e.actor.clone(), e.task.clone());
         let d = e.data.as_ref().unwrap_or(&Value::Null);
         match e.kind() {
@@ -96,7 +113,7 @@ impl Previews {
     }
 
     /// A frame from the sessions (`orchestrator::live`). The conversations whose preview changed.
-    pub fn apply(&mut self, f: &Value) -> Vec<String> {
+    pub fn apply(&mut self, f: &Value) -> Vec<Conversation> {
         let k: Session = (text(&f["actor"]), f["task"].as_str().map(str::to_owned));
         let seq = f["seq"].as_i64().unwrap_or(0);
         match f["kind"].as_str().unwrap_or("") {
@@ -141,25 +158,25 @@ impl Previews {
     }
 
     /// The conversations session `k` shows in: its task's, and its agent's.
-    fn touched(&self, k: &Session) -> Vec<String> {
-        let mut keys = vec![agent_key(&k.0)];
+    fn touched(&self, k: &Session) -> Vec<Conversation> {
+        let mut shown = vec![Conversation::Agent(k.0.clone())];
         if let Some(t) = &k.1 {
-            keys.insert(0, task_key(t));
+            shown.insert(0, Conversation::Task(t.clone()));
         }
-        keys
+        shown
     }
 
     /// The preview a conversation shows: a task's session, or one agent's (its own outside any
     /// task first). None when there is nothing to preview.
-    pub fn of(&self, key: &str) -> Option<&Preview> {
-        let found = if let Some(task) = key.strip_prefix("task:") {
-            self.sessions.iter().find(|(k, _)| k.1.as_deref() == Some(task)).map(|(_, s)| s)
-        } else if let Some(agent) = key.strip_prefix("agent:") {
-            self.sessions
-                .get(&(agent.to_string(), None))
-                .or_else(|| self.sessions.iter().find(|(k, _)| k.0 == agent).map(|(_, s)| s))
-        } else {
-            None
+    pub fn of(&self, shown: &Conversation) -> Option<&Preview> {
+        let found = match shown {
+            Conversation::Task(task) => {
+                self.sessions.iter().find(|(k, _)| k.1.as_deref() == Some(task.as_str())).map(|(_, s)| s)
+            }
+            Conversation::Agent(agent) => self
+                .sessions
+                .get(&(agent.clone(), None))
+                .or_else(|| self.sessions.iter().find(|(k, _)| &k.0 == agent).map(|(_, s)| s)),
         };
         found.filter(|s| !s.is_empty())
     }
@@ -169,13 +186,13 @@ impl Previews {
     /// place once the view it shows covers that event: a preview cleared because its text went on
     /// record goes in the same redraw as the record, not a moment before, which had the conversation
     /// shrink and grow back.
-    pub fn frame(&self, keys: &[String], seq: i64) -> Option<Value> {
-        if keys.is_empty() {
+    pub fn frame(&self, shown: &[Conversation], seq: i64) -> Option<Value> {
+        if shown.is_empty() {
             return None;
         }
-        let unique: BTreeSet<&String> = keys.iter().collect();
+        let unique: BTreeSet<&Conversation> = shown.iter().collect();
         let previews: serde_json::Map<String, Value> =
-            unique.into_iter().map(|k| (k.clone(), self.of(k).map_or(Value::Null, |p| json!(p)))).collect();
+            unique.into_iter().map(|c| (c.key(), self.of(c).map_or(Value::Null, |p| json!(p)))).collect();
         Some(json!({ "previews": previews, "seq": seq }))
     }
 }

@@ -106,6 +106,25 @@ fn no_binding_is_kept_alive_with_a_placeholder() {
     assert!(kept.is_empty(), "delete what is not used (AGENTS.md rule 7):\n{}", kept.join("\n"));
 }
 
+/// A conversation's key (`task:<id>`, `agent:<id>`) is written in `run_view/sessions.rs` alone, and
+/// never taken apart again: code that knows the task or the agent keeps it as such (rule 10).
+#[test]
+fn conversation_keys_are_made_in_one_place() {
+    let mut found = Vec::new();
+    for path in sources("backend/src", &["rs"]) {
+        if rel(&path) == "backend/src/run_view/sessions.rs" {
+            continue;
+        }
+        let text = fs::read_to_string(&path).unwrap();
+        for (i, line) in production(&path, &text).lines().enumerate() {
+            if line.contains("\"task:") || line.contains("\"agent:") {
+                found.push(format!("{}:{}: {}", rel(&path), i + 1, line.trim()));
+            }
+        }
+    }
+    assert!(found.is_empty(), "use sessions::task_key / agent_key, or the typed task or agent:\n{}", found.join("\n"));
+}
+
 /// A write to the database whose failure is thrown away leaves what Janus holds in memory and
 /// what it finds after a restart apart, without a word (a run's status, an attempt's end). Its
 /// error goes up with `?`, or into Janus's log with `config::logged`.
