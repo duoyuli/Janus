@@ -23,6 +23,22 @@ pub fn read_only(cwd: &Path, args: &[&str]) -> Command {
     cmd
 }
 
+/// A read-only query fed `input` on stdin, with what it printed and its status; `None` when git
+/// could not run or take the input. The input is written from another thread while the answer
+/// is read here: git answers as it reads (`check-ignore`, `hash-object --stdin-paths`), so with a
+/// long input both pipes would fill and neither side would move (AT-01).
+pub fn read_with_input(cwd: &Path, args: &[&str], input: Vec<u8>) -> Option<std::process::Output> {
+    use std::io::Write;
+    use std::process::Stdio;
+    let mut child =
+        read_only(cwd, args).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn().ok()?;
+    let mut stdin = child.stdin.take()?;
+    let writer = std::thread::spawn(move || stdin.write_all(&input));
+    let out = child.wait_with_output().ok()?;
+    writer.join().ok()?.ok()?;
+    Some(out)
+}
+
 /// What a read-only query printed, whatever its exit status (`diff --no-index` exits 1 when the
 /// files differ); empty when git could not run.
 pub fn output(cwd: &Path, args: &[&str]) -> String {
@@ -227,6 +243,17 @@ mod tests {
         let dir = repo("show");
         assert_eq!(read_bytes(&dir, &["show", "HEAD:a.txt"]).as_deref(), Some(&b"a\n"[..]));
         assert_eq!(read_bytes(&dir, &["show", "HEAD:missing.txt"]), None);
+    }
+
+    /// An input longer than both pipes hold is taken while the answer is read (AT-01): with
+    /// 20,000 ignored paths git's answer alone is far over a pipe's 64 KB.
+    #[test]
+    fn a_long_input_is_written_while_the_answer_is_read() {
+        let dir = repo("input");
+        std::fs::write(dir.join(".gitignore"), "ignored-*\n").unwrap();
+        let paths: Vec<String> = (0..20_000).map(|i| format!("ignored-{i:05}.txt")).collect();
+        let out = read_with_input(&dir, &["check-ignore", "-z", "--stdin"], paths.join("\0").into_bytes()).unwrap();
+        assert_eq!(out.stdout.split(|b| *b == 0).filter(|p| !p.is_empty()).count(), paths.len());
     }
 
     #[test]

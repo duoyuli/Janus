@@ -730,26 +730,10 @@ fn copy_included(repo: &Path, path: &Path) -> Result<Vec<String>> {
 
 /// Which of `paths` the repository's own ignore rules ignore (`git check-ignore`).
 fn ignored_of(repo: &Path, paths: &[&str]) -> Vec<String> {
-    use std::io::Write;
-    let Ok(mut child) = crate::git::read_only(repo, &["check-ignore", "-z", "--stdin"])
-        .stdin(std::process::Stdio::piped())
-        .stdout(std::process::Stdio::piped())
-        .spawn()
-    else {
-        return vec![];
-    };
-    // Written from another thread while the answer is read here: git writes each ignored path as
-    // it reads it, so with many paths both pipes fill and neither side would move (AT-01).
-    let input = paths.join("\0");
-    let writer = child.stdin.take().map(|mut stdin| std::thread::spawn(move || stdin.write_all(input.as_bytes())));
-    let out = child
-        .wait_with_output()
+    // check-ignore exits 1 when it ignores none of them: what it printed is the answer.
+    crate::git::read_with_input(repo, &["check-ignore", "-z", "--stdin"], paths.join("\0").into_bytes())
         .map(|o| String::from_utf8_lossy(&o.stdout).split('\0').filter(|p| !p.is_empty()).map(str::to_owned).collect())
-        .unwrap_or_default();
-    if let Some(w) = writer {
-        let _ = w.join();
-    }
-    out
+        .unwrap_or_default()
 }
 
 #[cfg(test)]

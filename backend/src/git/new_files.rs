@@ -8,7 +8,6 @@
 use std::io::Write;
 use std::os::unix::fs::PermissionsExt;
 use std::path::Path;
-use std::process::Stdio;
 
 /// How much of a file git looks at to tell binary from text (`FIRST_FEW_BYTES`).
 const SNIFF: usize = 8000;
@@ -42,23 +41,11 @@ fn hashes<'a>(cwd: &Path, paths: &[&'a str]) -> std::collections::HashMap<&'a st
     if paths.is_empty() {
         return Default::default();
     }
-    let run = || -> Option<String> {
-        let mut child = super::read_only(cwd, &["hash-object", "--no-filters", "--stdin-paths"])
-            .stdin(Stdio::piped())
-            .stdout(Stdio::piped())
-            .stderr(Stdio::null())
-            .spawn()
-            .ok()?;
-        let mut stdin = child.stdin.take()?;
-        let list = paths.join("\n") + "\n";
-        // Written from its own thread: git answers line by line, and a long list would fill the
-        // pipe it answers on while this one waited to finish writing.
-        let writer = std::thread::spawn(move || stdin.write_all(list.as_bytes()));
-        let out = child.wait_with_output().ok()?;
-        writer.join().ok()?.ok()?;
-        out.status.success().then(|| String::from_utf8_lossy(&out.stdout).into_owned())
+    let list = paths.join("\n") + "\n";
+    let out = super::read_with_input(cwd, &["hash-object", "--no-filters", "--stdin-paths"], list.into_bytes());
+    let Some(out) = out.filter(|o| o.status.success()).map(|o| String::from_utf8_lossy(&o.stdout).into_owned()) else {
+        return Default::default();
     };
-    let Some(out) = run() else { return Default::default() };
     let ids: Vec<&str> = out.lines().collect();
     if ids.len() != paths.len() {
         return Default::default();
