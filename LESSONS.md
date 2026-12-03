@@ -416,11 +416,17 @@ Agent 分析出四项改进后提议先做第一项，其余以后再做（其�
 
 清理中发现但没有在当次处理的问题。处理后从本节删除，并在清理记录中注明。
 
+- 2026-12-03 Web 版的待处理卡片自己拼回答的请求体（`request.task`、`request.agent`、卡片的 `key`），也自己判断「没有选项的决定用文字回答」「必填字段没填不能提交」；Mac 应用有同样的判断。应由服务端在卡片里给出回答的骨架和这两条规则（[L-48](#l48)），两个客户端只填值、只读 `ok`。要同时改两个客户端和产品、Web 的端到端测试，没在架构治理这一批里做。
+- 2026-12-03 `POST /api/library/picks/add` 的处理函数里有 60 行业务逻辑（找来源、导入、判断要不要填值），应挪进 `App`。推荐的清单在 `setup_view::picks`，资源库模块不该反过来依赖视图模块，要先把清单挪到资源库这边再挪逻辑。
+- 2026-12-03 端到端测试的辅助函数还有重复：几个场景各自开对话、等 Run 就绪（`RunH`、`open_chat`），应用就绪和收截图（`App.ready`、`collect_shots`），`RunH.pending` 和驱动脚本各自读服务端的待处理请求。
+- 2026-12-03 整套 `cargo test` 时 `flow_tests::actions::a_stopped_run_lets_its_connection_go` 偶发一次 `debug_assert` 报 Run 状态的非法转移（`orchestrator.rs` 的 `set_run_status`），单独跑和之后的三次整套都通过，没能复现，记下等下次出现时看转移的两端。
+
 - 2026-12-02 `release.yml` 的 `publish` 还没遇到过 `gh run rerun <Release 的 run id> --failed`：重跑时它读的是这次运行已经上传的产物（`runs/{id}/artifacts`），这条路径还没有实际跑过。下一次 Release 因为等 CI 失败而结束、按[发布步骤](docs/operations/20261101-ci_release.md#release)重跑时确认 `publish` 找到并下载了上一次尝试的产物，确认后删掉这一条。
 
 <a id="cleanup_log"></a>
 ## 清理记录
 
+- 2026-12-03，第三批架构治理（分支 `arch-entropy-3`，28 个提交加这条记录），按单一事实来源、一种写法和可执行的架构规则清理后端、HTTP 层和端到端测试。读写失败：事件日志读失败不再当成「没有事件」（SSE 补发、合并目标、读没读过外部内容），写库失败经 `config::logged` 记进日志，取消配对要么全做要么不做，`git show` 失败不再写回空文件，`git` 的 stdin 只在 `git::read_with_input` 一处写。HTTP：只给本机应用的路由改由路由中间件 `app_only` 挡，`?lang=` 经 `Wording`、请求体经 `Body`、查询参数经 `Params` 读，读不进时一律 400 和中文说明，不再是 axum 的英文 415、422；三处按字符串分支的操作改成 `wire_enum`；删掉三条没有客户端读的路由；路由表补齐 11 条只写在正文里的路由。重复：进程组只有一种结束方式（`acp::stop_group`），日志只经 `util::open_log` 打开、前缀 `janus: ` 只由 `config::log` 加，截断文字和提交号只用 `text.rs`，文本形式的工具回答只有 `coderun::tool_text`，ACP 请求的超时只有一种写法，会话键只在 `run_view/sessions.rs` 拼出。视图：设置页和目录检查从路由处理函数挪进 `setup_view`；`GET /api/setup` 里和 `POST /api/roles/draft` 同名但含义不同的 `canLead` 改名为 `leadChoice`；Run 列表的每行带 `workspaceName`，Web 版不再为了工作区名字读整份设置；Web 版超过一天的时刻按 Janus 的时区写。测试：每个测试服务都有替身的用户目录（`lib.Server` 的 `host_home`），端到端测试经 `lib.build_server` 构建服务并向 cargo 问二进制的位置。`architecture.rs` 新增 8 条规则，都登记在[模块地图](docs/architecture/20261116-modules.md#enforced_rules)：事件日志读失败、写库结果、日志前缀、日志的打开、会话键、语言参数、请求体和查询参数的读法、路由表与路由一致。组停止测试第一次偶发失败时被当成机器负载（`05773988`），实际是测试先读到子进程的 pid、发出 TERM 时子进程还没设好 trap（`dcf1b6b1`）；看到偶发失败先单独跑几次，单独也失败的不是负载问题。不做的：MCP 端点只在会话被拒时回 403，令牌比较不改成常量时间，因为只监听本机回环地址，同一用户的进程本来就能读 Janus home；任务池里的「CI 的 `jobs.sh` 重试」所指的脚本已不存在。没做完的记在未解决项。
 - 2026-12-02，2026.12.02.10 是拆开后的 `release.yml` 第一次真发布，整次运行显示成功：`publish` 在 GitHub 的 Linux 机器上等到 CI 通过和这次运行上传的安装包，下载后发布了 5 个文件，`releases/latest` 指向它。打标签时本机运行器正在跑 CI，`dmg` 的托管腿看到本机腿还在排队就接手打包（约 7 分钟），本机腿开始后看到托管腿已经接手，23 秒就让出，没有在本机上等 CI。`--failed` 重跑还没遇到，未解决项缩小到这一点。
 - 2026-12-02，屏幕解锁后补做真实窗口的验证：`ChatScrollTests`（`aConversationKeepsThePlaceThePersonScrolledTo`）通过；`long-chats` 的「打开后马上往上滑」单独跑和整套 `just e2e` 里都通过（位置 983 → 583 → 583，跟随为假）；`host-env.png` 滚到了「本机环境」，锁屏时停在页顶是因为锁屏时滚动视图不执行滚动，不是设置页的问题。从未解决项删掉。
 - 2026-12-02，合并 `fix-ui` 和 `fix-derive` 时编译失败：前者让 Run 页的「Token 用量参考值」改用 `usageNum` 写数字，后者删掉了已经没人用的 `usageNum`。这一行本来就是应用拿 `config.tokenLimit` 自己拼的文字（[L-48](#l48)），改为服务端在 Run 视图里给 `tokenNote`（`Words::token_note`，数字经 `text::num`），应用只显示。
