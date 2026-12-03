@@ -157,6 +157,39 @@ fn routes_read_bodies_and_queries_through_janus_extractors() {
     assert!(found.is_empty(), "take `Body(b): Body<T>` or `Params(q): Params<T>` instead:\n{}", found.join("\n"));
 }
 
+/// The route table of `http_api.md` says the paths outside it are not the API, so it lists every
+/// route the service registers, and nothing it does not.
+#[test]
+fn the_route_table_lists_every_route() {
+    let mut routes = std::collections::BTreeSet::new();
+    let mut files = sources("backend/src/http", &["rs"]);
+    files.push(root().join("backend/src/http.rs"));
+    for path in files {
+        let text = fs::read_to_string(&path).unwrap();
+        for part in production(&path, &text).split(".route(").skip(1) {
+            if let Some(rest) = part.trim_start().strip_prefix('"') {
+                routes.insert(rest.split('"').next().unwrap().to_string());
+            }
+        }
+    }
+    let doc = fs::read_to_string(root().join("docs/interfaces/20261031-http_api.md")).unwrap();
+    let table = doc.split("<a id=\"routes\"></a>").nth(1).unwrap().split("\n## ").nth(1).unwrap();
+    let mut listed = std::collections::BTreeSet::new();
+    for row in table.lines().filter(|l| l.starts_with("| ")) {
+        let cells: Vec<&str> = row.split(" | ").collect();
+        let Some(paths) = cells.get(1) else { continue };
+        for path in paths.split('`').skip(1).step_by(2) {
+            listed.insert(path.split('?').next().unwrap().to_string());
+        }
+    }
+    let missing: Vec<_> = routes.difference(&listed).collect();
+    let stale: Vec<_> = listed.difference(&routes).collect();
+    assert!(
+        missing.is_empty() && stale.is_empty(),
+        "http_api.md's route table and the routes differ:\nnot listed: {missing:?}\nnot a route: {stale:?}"
+    );
+}
+
 /// A write to the database whose failure is thrown away leaves what Janus holds in memory and
 /// what it finds after a restart apart, without a word (a run's status, an attempt's end). Its
 /// error goes up with `?`, or into Janus's log with `config::logged`.
