@@ -1,7 +1,7 @@
 //! What the app shows of the assistant, written here in the person's language: where setting it up
 //! stands, today (the brief, proposals waiting for approval with each change spelled out, todos,
-//! what it did), the conversation, the sources, its memory with recent changes, the log, and the
-//! levels of autonomy. The app only lays it out.
+//! what it did), the conversation, the sources, its memory with recent changes and the log. The app
+//! only lays it out.
 // @project-doc docs/interfaces/20261031-http_api.md#assistant
 
 use super::sidecar::Install;
@@ -136,44 +136,6 @@ fn source_line(s: &Source, count: i64, collected: Option<&super::sources::Collec
         Some(got) => tr!(l, "{count} 条 · {}收集", "{count} items · collected {}", c.date_time(got.at, l)),
         None => tr!(l, "{count} 条", "{count} items"),
     }
-}
-
-/// The levels of autonomy, each action at its level; the folder one cannot change.
-fn levels(l: Lang) -> Value {
-    let row = |action: String, level: &str, text: String, locked: bool| json!({ "action": action, "level": level, "text": text, "locked": locked });
-    json!([
-        row(
-            tr!(l, "读条目、回答你的问题", "Read items, answer your questions"),
-            "L0",
-            tr!(l, "只读", "Read only"),
-            true
-        ),
-        row(tr!(l, "每日简报、提醒承诺", "Daily brief, promises due"), "L1", tr!(l, "告诉你", "Tells you"), true),
-        row(
-            tr!(l, "改你配置的文件夹", "Change a folder you configured"),
-            "L2",
-            tr!(l, "先审批，逐项列出会改什么", "Approved first, each change listed"),
-            true
-        ),
-        row(
-            tr!(l, "记待办", "Note todos"),
-            "L3",
-            tr!(l, "先做后报，可撤销", "Done then reported, can be undone"),
-            true
-        ),
-        row(
-            tr!(l, "维护「关于我」", "Keep \"About me\""),
-            "L4",
-            tr!(l, "自动，可还原", "Automatic, can be restored"),
-            true
-        ),
-        row(
-            tr!(l, "发消息、发邮件、删除、付款", "Send, email, delete, pay"),
-            "—",
-            tr!(l, "没有这个能力", "Not possible"),
-            true
-        ),
-    ])
 }
 
 /// Counts in words, the ones above zero joined: 「记了 2 条待办、提了 1 个整理方案」.
@@ -444,7 +406,6 @@ impl App {
             "sessions": super::sources::sessions_words(l),
             "memory": self.memory_page(&entries, midnight, &names, &c, l)?,
             "log": self.log_page(&entries, &briefs, &c, l)?,
-            "levels": levels(l),
             "seen": self.seen_view(&s, &sources, &c, l)?,
             "talkable": step.is_none() || step == Some("sources"),
             "weixin": self.weixin_view(&c, l)?,

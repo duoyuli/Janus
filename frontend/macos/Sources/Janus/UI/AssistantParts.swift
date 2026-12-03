@@ -2,9 +2,8 @@ import AppKit
 import SwiftUI
 
 // The assistant's pane of Settings (Settings › 助理): only what the person set — its name, its
-// sources and how often it organizes what they bring, and the model, consent, the levels of
-// autonomy and deleting everything. When the brief is written is on its own page, with what it
-// wrote (`AssistantPages`).
+// sources and how often it organizes what they bring, and the model, consent and deleting
+// everything. When the brief is written is on its own page, with what it wrote (`AssistantPages`).
 // @project-doc docs/architecture/20261031-frontend.md#assistant
 
 /// The sources: each with how much it holds and when it last collected (or why it could not), a
@@ -308,7 +307,7 @@ struct AssistantNameRow: View {
     }
 }
 
-/// The model, consent, what the assistant may do on its own, and deleting all it keeps.
+/// The model, consent, and deleting all it keeps.
 struct AssistantSettings: View {
     let store: AppStore
     let view: JSON
@@ -317,19 +316,6 @@ struct AssistantSettings: View {
         let setup = view["setup"]
         SectionTitle(title: L.text("模型"))
         Card { AssistantModelForm(store: store, setup: setup) }
-        SectionTitle(title: L.text("它能做什么"))
-        Card(padding: 6) {
-            ForEach(view["levels"].array, id: \.self) { r in
-                HStack(spacing: 10) {
-                    Text(r["level"].str).font(.caption.monospaced()).foregroundStyle(.secondary).frame(width: 24, alignment: .leading)
-                    Text(r["action"].str)
-                    Spacer()
-                    Text(r["text"].str).foregroundStyle(.secondary)
-                    if r["locked"].truthy { Image(systemName: "lock").font(.caption).foregroundStyle(.secondary).accessibilityLabel(L.text("固定")) }
-                }
-                .padding(.horizontal, 8).padding(.vertical, 5)
-            }
-        }
         SectionTitle(title: L.text("隐私"))
         Card {
             SettingRow(title: L.text("同意读取并发给模型"),

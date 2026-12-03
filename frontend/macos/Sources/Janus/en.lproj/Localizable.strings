@@ -1635,8 +1635,6 @@
 "通知中心里还没有通知" = "Notification Center has no notifications yet";
 "内容" = "Text";
 "删掉这条" = "Delete this";
-"它能做什么" = "What it may do";
-"固定" = "Fixed";
 "隐私" = "Privacy";
 "同意读取并发给模型" = "Consent to reading and sending to the model";
 "%@ 同意的；撤回后助理停下" = "Agreed %@. Withdrawing stops the assistant";
