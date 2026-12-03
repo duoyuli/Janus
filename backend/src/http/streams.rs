@@ -28,25 +28,33 @@ fn lagged() -> Result<SseEvent, Infallible> {
 /// (`run_view::preview`): each frame holds the whole preview of the conversations it changed, or
 /// null for one with nothing left to preview, and the seq of the newest event it goes with: the app
 /// puts it in place once its view covers that event, so a preview gives way to its record in one
-/// redraw. A frame missed is not worth a reload, so they never ask for one.
+/// redraw. A frame missed is not worth a reload, so they never ask for one. A backlog that cannot
+/// be read is an error, not an empty one: the stream would go on from the newest event and the
+/// client would never see the ones in between.
 // @project-doc docs/interfaces/20261031-acp_integration.md#live_frames
 pub(super) async fn run(
     State(app): State<Arc<App>>,
     UrlPath(id): UrlPath<String>,
     Query(q): Query<After>,
-) -> Sse<impl tokio_stream::Stream<Item = Result<SseEvent, Infallible>>> {
-    let lang = super::views::lang_of(&app, q.lang.as_deref()).unwrap_or_else(|_| app.language());
-    Sse::new(run_events(&app, id, q.after.unwrap_or(0), lang)).keep_alive(KeepAlive::default())
+) -> ApiResult {
+    let lang = super::views::lang_of(&app, q.lang.as_deref())?;
+    let events = run_events(&app, id, q.after.unwrap_or(0), lang)?;
+    Ok(Sse::new(events).keep_alive(KeepAlive::default()).into_response())
 }
 
 /// Run `id`'s events after `after` and its `live` frames, as the stream sends them (unnamed
 /// events and `live`), until the client goes.
-fn run_events(app: &Arc<App>, id: String, after: i64, lang: Lang) -> ReceiverStream<Result<SseEvent, Infallible>> {
+fn run_events(
+    app: &Arc<App>,
+    id: String,
+    after: i64,
+    lang: Lang,
+) -> anyhow::Result<ReceiverStream<Result<SseEvent, Infallible>>> {
     // Subscribe before reading the backlog so nothing falls between the two.
     let mut events = app.tx.subscribe();
     let mut frames = app.live.subscribe();
-    let cwd = app.db.run(&id).ok().flatten().map(|r| r.cwd).unwrap_or_default();
-    let backlog = app.db.events(&id, after).unwrap_or_default();
+    let cwd = app.db.run(&id)?.map(|r| r.cwd).unwrap_or_default();
+    let backlog = app.db.events(&id, after)?;
     let last = backlog.last().map(|e| e.seq).unwrap_or(after);
     let (out, rx) = tokio::sync::mpsc::channel::<Result<SseEvent, Infallible>>(256);
     tokio::spawn(async move {
@@ -97,7 +105,7 @@ fn run_events(app: &Arc<App>, id: String, after: i64, lang: Lang) -> ReceiverStr
             }
         }
     });
-    ReceiverStream::new(rx)
+    Ok(ReceiverStream::new(rx))
 }
 
 /// Everything the app follows across runs, as it happens: a short notice for each new event of any

@@ -181,7 +181,10 @@ impl App {
     /// said it: the person's messages and answers, the lead's instructions for rework, and the
     /// checks that did not pass. Up to `SAID_MAX` characters.
     fn said_in(&self, run_id: &str) -> Vec<(Speaker, String)> {
-        let of = |kind: EventKind| self.db.events_of(run_id, kind, 0).unwrap_or_default();
+        let of = |kind: EventKind| {
+            crate::config::logged(self.db.events_of(run_id, kind, 0), "reading what was said in a run")
+                .unwrap_or_default()
+        };
         let goal = self.db.run(run_id).ok().flatten().map(|r| r.goal).unwrap_or_default();
         let text = |d: &Value, k: &str| d[k].as_str().unwrap_or_default().trim().to_string();
         let mut said: Vec<(i64, Speaker, String)> = vec![];
@@ -264,8 +267,8 @@ When you finish: send a message whose first line says what you changed (how many
     /// A consolidation's one turn ended: on record with what changed, and delivered for the
     /// person to look at. Its session closes after it.
     // @project-doc docs/domains/20261123-team_memory.md#dream
-    pub(in crate::orchestrator) fn dream_turn_ended(&self, run: &Run, text: &str) {
-        let events = self.db.events(&run.id, 0).unwrap_or_default();
+    pub(in crate::orchestrator) fn dream_turn_ended(&self, run: &Run, text: &str) -> Result<()> {
+        let events = self.db.events(&run.id, 0)?;
         let count = |kind: EventKind| events.iter().filter(|e| e.kind() == kind).count();
         let (saved, forgotten) = (count(EventKind::MemorySaved), count(EventKind::MemoryForgotten));
         let first = text.lines().map(str::trim).find(|l| !l.is_empty()).unwrap_or("").trim_start_matches('#').trim();
@@ -278,6 +281,7 @@ When you finish: send a message whose first line says what you changed (how many
         if let Some(workspace) = self.run_workspace(&run.id) {
             let _ = self.changes.send(Change::Memory { workspace });
         }
+        Ok(())
     }
 
     /// A consolidation run, or why it is not one.

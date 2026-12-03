@@ -10,9 +10,8 @@ impl App {
     /// Whether the lead did anything in run `run` after event `seq`: spoke, called a tool, put
     /// tasks on the board.
     pub(super) fn lead_worked_since(&self, run: &Run, seq: i64) -> bool {
-        self.db
-            .events(&run.id, seq)
-            .is_ok_and(|evs| evs.iter().any(|e| e.actor == "lead" && e.kind().is_agent_progress()))
+        crate::config::logged(self.db.events(&run.id, seq), "reading what the lead did")
+            .is_some_and(|evs| evs.iter().any(|e| e.actor == "lead" && e.kind().is_agent_progress()))
     }
 }
 

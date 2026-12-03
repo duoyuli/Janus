@@ -155,7 +155,7 @@ impl App {
     }
 
     /// Board entries for the lead since it last looked, waiting up to the given time for some.
-    pub(super) async fn board_wait(&self, run: &Run, args: &Value) -> String {
+    pub(super) async fn board_wait(&self, run: &Run, args: &Value) -> std::result::Result<String, String> {
         struct WaitGuard<'a>(&'a Run);
         impl Drop for WaitGuard<'_> {
             fn drop(&mut self) {
@@ -167,7 +167,7 @@ impl App {
         self.board_wait_inner(run, args).await
     }
 
-    pub(super) async fn board_wait_inner(&self, run: &Run, args: &Value) -> String {
+    async fn board_wait_inner(&self, run: &Run, args: &Value) -> std::result::Result<String, String> {
         let lang = run.lang;
         let limit = wait_limit(args);
         let until = tokio::time::Instant::now() + limit;
@@ -176,7 +176,7 @@ impl App {
             tokio::pin!(notified);
             notified.as_mut().enable();
             let cursor = run.st.lock().unwrap().lead.cursor;
-            let events = self.db.events(&run.id, cursor).unwrap_or_default();
+            let events = self.db.events(&run.id, cursor).map_err(|e| format!("{e:#}"))?;
             let last = events.last().map(|e| e.seq).unwrap_or(cursor);
             let mut entries = vec![];
             let mut urgent = false;
@@ -200,21 +200,21 @@ impl App {
                 if !pulse.is_empty() {
                     text.push_str(&tr!(lang, "\n子任务实时进展：\n{pulse}", "\nLive progress of subtasks:\n{pulse}"));
                 }
-                return text;
+                return Ok(text);
             }
             if entries.is_empty() {
                 run.st.lock().unwrap().lead.cursor = last;
             }
             if !open {
-                return tr!(
+                return Ok(tr!(
                     lang,
                     "看板上没有新消息，也没有在执行或等待的子任务。",
                     "Nothing new on the board, and no subtask running or waiting."
-                );
+                ));
             }
             if timed_out {
                 let (secs, pulse) = (limit.as_secs(), running_pulse(run));
-                return if pulse.is_empty() {
+                return Ok(if pulse.is_empty() {
                     tr!(
                         lang,
                         "{secs} 秒内看板上没有新消息，子任务仍在进行。",
@@ -226,7 +226,7 @@ impl App {
                         "{secs} 秒内看板上没有新消息。子任务实时进展：\n{pulse}",
                         "Nothing new on the board in {secs} s. Live progress of subtasks:\n{pulse}"
                     )
-                };
+                });
             }
             let _ = tokio::time::timeout_at(until, notified).await;
         }
@@ -586,9 +586,7 @@ impl App {
     /// rebuilds it, and its conclusion on the earlier result stays in the log.
     // @project-doc docs/domains/20261031-goal_mode.md#team_structure
     pub(super) fn recheck_verifications(&self, run: &Arc<Run>, task: &str, n: i64, seq: i64) {
-        let started = self
-            .db
-            .events(&run.id, 0)
+        let started = crate::config::logged(self.db.events(&run.id, 0), "reading when a task started")
             .unwrap_or_default()
             .iter()
             .rfind(|e| e.kind() == EventKind::AttemptStarted && e.task.as_deref() == Some(task) && e.attempt == Some(n))

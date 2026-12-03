@@ -140,3 +140,25 @@ async fn the_stream_sends_each_conversations_preview() {
     finish_lead(&h);
     let _ = std::fs::remove_dir_all(&h.dir);
 }
+
+/// A backlog the stream cannot read is refused, not sent as nothing: the stream would go on from
+/// the newest event and the client would never see the ones it missed.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_stream_whose_backlog_cannot_be_read_is_refused() {
+    let h = harness("stream-unread", &[("lead", false), ("m1", true)], json!({ "T1": ["done"] }));
+    let run = start(&h, json!([task("T1", "m1", json!({}))])).await;
+    wait_until(&h.app, &run, "T1 done", |e| task_event(e, "task.succeeded", "T1")).await;
+    let url = format!("http://{}/api/runs/{run}/stream?after=0", h.app.cfg.addr);
+    h.app
+        .db
+        .exec_for_test(&format!("INSERT INTO events (run_id, seq, ts, type, actor, text) VALUES ('{run}', 100000, 'not a time', 'run.note', 'janus', '')"))
+        .unwrap();
+    let refused = reqwest::get(&url).await.unwrap();
+    assert_eq!(refused.status(), 400, "an unreadable backlog is not an empty one");
+    h.app.db.exec_for_test(&format!("DELETE FROM events WHERE run_id = '{run}' AND seq = 100000")).unwrap();
+    let ok = reqwest::get(&url).await.unwrap();
+    assert_eq!(ok.status(), 200);
+    drop(ok);
+    finish_lead(&h);
+    let _ = std::fs::remove_dir_all(&h.dir);
+}

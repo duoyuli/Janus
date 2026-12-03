@@ -1014,9 +1014,7 @@ impl App {
     /// The failure of the previous attempt, if the previous attempt failed. A task that succeeded
     /// since (and was retried by the person) starts fresh, not from an old error.
     pub(super) fn db_last_error(&self, run_id: &str, task: &str) -> Option<String> {
-        self.db
-            .events(run_id, 0)
-            .ok()?
+        crate::config::logged(self.db.events(run_id, 0), "reading a task's last error")?
             .into_iter()
             .rev()
             .find(|e| {
@@ -1029,9 +1027,7 @@ impl App {
 
     /// Last non-empty ACP `sessionId` opened for `task` in this run.
     pub(super) fn last_task_session(&self, run_id: &str, task: &str) -> Option<String> {
-        self.db
-            .events(run_id, 0)
-            .ok()?
+        crate::config::logged(self.db.events(run_id, 0), "reading a task's last session")?
             .into_iter()
             .rev()
             .filter(|e| e.kind() == EventKind::AttemptStarted && e.task.as_deref() == Some(task))
@@ -1051,7 +1047,7 @@ impl App {
 
     /// Whether `task` submitted a `task.split_requested` event after `since_seq`.
     pub(super) fn has_split_request_since(&self, run_id: &str, task: &str, since_seq: i64) -> bool {
-        self.db.events(run_id, since_seq).is_ok_and(|evts| {
+        crate::config::logged(self.db.events(run_id, since_seq), "reading a task's split request").is_some_and(|evts| {
             evts.iter().any(|e| e.kind() == EventKind::TaskSplitRequested && e.task.as_deref() == Some(task))
         })
     }

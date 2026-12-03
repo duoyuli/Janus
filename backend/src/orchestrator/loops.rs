@@ -669,7 +669,8 @@ impl App {
             return;
         };
         let reached = !wake.msg.is_empty()
-            && self.db.events(&run.id, wake.woke).is_ok_and(|later| super::actions::reached_agent(&wake.msg, &later));
+            && crate::config::logged(self.db.events(&run.id, wake.woke), "reading whether a wake reached the agent")
+                .is_some_and(|later| super::actions::reached_agent(&wake.msg, &later));
         if !reached {
             return;
         }
@@ -699,18 +700,20 @@ impl App {
         let chosen = wake.chosen_secs.map(|s| now + s * 1000).into_iter().chain(kept).min();
         let next = def.next_wake(now, chosen, &self.time_zone());
         // What the wake did: the first line of its last message (the ones before it are progress).
-        let woke = self.db.latest_event(&run.id, EventKind::LoopWoke).ok().flatten().map_or(0, |e| e.seq);
-        let summary = self
-            .db
-            .events_of(&run.id, EventKind::AgentMessage, woke)
-            .unwrap_or_default()
-            .last()
-            .and_then(|e| {
-                let text =
-                    e.data.as_ref().and_then(|d| d["text"].as_str().map(str::to_owned)).unwrap_or(e.text.clone());
-                text.lines().map(str::trim).find(|l| !l.is_empty()).map(|l| clip(l, 120))
-            })
-            .unwrap_or_default();
+        let woke = crate::config::logged(self.db.latest_event(&run.id, EventKind::LoopWoke), "reading the last wake")
+            .flatten()
+            .map_or(0, |e| e.seq);
+        let summary = crate::config::logged(
+            self.db.events_of(&run.id, EventKind::AgentMessage, woke),
+            "reading what a wake said",
+        )
+        .unwrap_or_default()
+        .last()
+        .and_then(|e| {
+            let text = e.data.as_ref().and_then(|d| d["text"].as_str().map(str::to_owned)).unwrap_or(e.text.clone());
+            text.lines().map(str::trim).find(|l| !l.is_empty()).map(|l| clip(l, 120))
+        })
+        .unwrap_or_default();
         self.emit(
             run,
             ev(EventKind::LoopSlept, "janus", "这次干完了，摸会儿鱼").data(json!({
@@ -991,7 +994,11 @@ Decisions:
     fn dispatch_outcome(&self, run: &str, status: RunStatus) -> Option<String> {
         match status {
             RunStatus::Delivered | RunStatus::Accepted => self.last_delivery_text(run),
-            RunStatus::Failed => self.db.latest_event(run, EventKind::RunFailed).ok().flatten().map(|e| e.text),
+            RunStatus::Failed => {
+                crate::config::logged(self.db.latest_event(run, EventKind::RunFailed), "reading why a run failed")
+                    .flatten()
+                    .map(|e| e.text)
+            }
             _ => None,
         }
     }

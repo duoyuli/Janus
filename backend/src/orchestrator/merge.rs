@@ -56,12 +56,14 @@ impl App {
     /// Where the run's result goes: the branch the person chose for it (`run.merge_target`), else
     /// the one they were on when it started, else the run's own new branch.
     // @project-doc docs/domains/20261031-run_lifecycle.md#workspace_model
-    pub(super) fn merge_target(&self, run_id: &str, w: &WorktreeOf) -> String {
-        let chosen = self.db.latest_event(run_id, EventKind::RunMergeTarget).ok().flatten().and_then(|e| {
+    /// A choice that cannot be read is an error: going on without it would put the result on a
+    /// branch the person moved it away from.
+    pub(super) fn merge_target(&self, run_id: &str, w: &WorktreeOf) -> Result<String> {
+        let chosen = self.db.latest_event(run_id, EventKind::RunMergeTarget)?.and_then(|e| {
             let d = e.data?;
             d["branch"].as_str().map(str::to_owned)
         });
-        chosen.or_else(|| w.branch.clone()).unwrap_or_else(|| own_branch(run_id))
+        Ok(chosen.or_else(|| w.branch.clone()).unwrap_or_else(|| own_branch(run_id)))
     }
 
     /// The person chooses where the run's result goes from its next merge-back on: the branch it
@@ -77,7 +79,7 @@ impl App {
             let start = w.branch.as_deref().map(|b| format!("任务开始时的分支 {b} 或")).unwrap_or_default();
             bail!("只能合并到{start}新分支 {own}");
         }
-        if self.merge_target(run_id, &w) == branch {
+        if self.merge_target(run_id, &w)? == branch {
             return Ok(());
         }
         let text = if branch == own {
@@ -100,8 +102,11 @@ impl App {
     }
 
     /// `merge_target` of a live run; empty for one outside a worktree.
-    pub(super) fn run_merge_target(&self, run: &Run) -> String {
-        run.worktree.as_ref().map(|w| self.merge_target(&run.id, w)).unwrap_or_default()
+    pub(super) fn run_merge_target(&self, run: &Run) -> Result<String> {
+        Ok(match &run.worktree {
+            Some(w) => self.merge_target(&run.id, w)?,
+            None => String::new(),
+        })
     }
 
     /// Bring the result of the run in worktree `w` back to its merge target, committing what is
@@ -117,7 +122,7 @@ impl App {
         remove: bool,
     ) -> Result<MergedBack> {
         let _writing = self.gates.worktree_writes.lock().unwrap_or_else(|p| p.into_inner());
-        let mut branch = self.merge_target(run_id, w);
+        let mut branch = self.merge_target(run_id, w)?;
         let own = own_branch(run_id);
         if branch != own && !crate::worktrees::has_branch(&w.repo, &branch) {
             let text = format!("分支 {branch} 已经不存在，结果改放到新分支 {own}");
@@ -159,7 +164,8 @@ impl App {
     /// What a delivery says about where its result is, after `merge_at_delivery`; `again` when the
     /// lead was already handed the same stop and its turn left it as it was.
     pub(super) fn delivery_note(&self, run_id: &str, w: &WorktreeOf, merge: &DeliveryMerge, again: bool) -> String {
-        let place = on_branch(w, &self.merge_target(run_id, w));
+        let target = crate::config::logged(self.merge_target(run_id, w), "reading where a delivery went");
+        let place = on_branch(w, &target.or_else(|| w.branch.clone()).unwrap_or_else(|| own_branch(run_id)));
         match merge {
             DeliveryMerge::Merged { data, .. } => {
                 format!("结果已合并到 {place}（提交 {}）。", short_sha(data["result"].as_str().unwrap_or_default()))
@@ -255,7 +261,12 @@ impl App {
 
     fn changes_from(&self, run_id: &str, w: &WorktreeOf, base_ref: &str) -> String {
         let since = self.last_merged(run_id).ok().flatten().unwrap_or_else(|| base_ref.to_string());
-        crate::worktrees::fork_point(&self.worktree_root(run_id), &self.merge_target(run_id, w), &since)
+        // Without the target the round's changes are counted from where the run started.
+        let Some(target) = crate::config::logged(self.merge_target(run_id, w), "reading where a run's changes go")
+        else {
+            return since;
+        };
+        crate::worktrees::fork_point(&self.worktree_root(run_id), &target, &since)
     }
 
     /// The files the run in worktree `w` changed that are not back on its source yet, committed or

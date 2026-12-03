@@ -56,19 +56,19 @@ impl App {
 
     /// Whether session `seat` read outside content before now: fetched a web page or searched the
     /// web, or called a library MCP tool. Commands it ran and files it read are not told apart.
+    /// Not knowing counts as having read it: the mark only has the note checked before it is kept.
     // @project-doc docs/domains/20261123-team_memory.md#memory_external
     fn read_outside(&self, run: &Run, seat: &SessionKey) -> bool {
         let mine = |e: &crate::db::Event| match seat {
             SessionKey::Lead => e.task.is_none(),
             SessionKey::Task(id) => e.task.as_deref() == Some(id.as_str()),
         };
-        let fetched = self
-            .db
-            .events_of(&run.id, EventKind::ToolCall, 0)
-            .unwrap_or_default()
-            .into_iter()
-            .any(|e| mine(&e) && e.data.as_ref().is_some_and(|d| d["tool"] == "fetch"));
-        fetched || self.db.events_of(&run.id, EventKind::McpRouted, 0).unwrap_or_default().iter().any(mine)
+        let read = |kind| crate::config::logged(self.db.events_of(&run.id, kind, 0), "reading what a session read");
+        let (Some(calls), Some(routed)) = (read(EventKind::ToolCall), read(EventKind::McpRouted)) else {
+            return true;
+        };
+        calls.iter().any(|e| mine(e) && e.data.as_ref().is_some_and(|d| d["tool"] == "fetch"))
+            || routed.iter().any(mine)
     }
 
     /// Read the team memory: a note in full by id; the notes that match a query best, in full; or,

@@ -14,7 +14,8 @@ impl App {
     /// The whole turn's text only when no reply was recorded.
     // @project-doc docs/domains/20261031-goal_mode.md#delivery_in_goal_mode
     pub(super) fn lead_report(&self, run: &Run, text: &str) -> String {
-        last_reply(&self.db.events(&run.id, 0).unwrap_or_default())
+        crate::config::logged(self.db.events(&run.id, 0), "reading the lead's last reply")
+            .and_then(|events| last_reply(&events))
             .map(|t| crate::goal_settle::confirmed(&t).filter(|s| !s.is_empty()).unwrap_or(t))
             .unwrap_or_else(|| text.to_string())
     }
@@ -143,9 +144,7 @@ pub(super) fn delivery_text(d: &Value) -> String {
 impl App {
     /// The run's last delivery as one text (`delivery_text`); nothing before it was delivered.
     pub(super) fn last_delivery_text(&self, run_id: &str) -> Option<String> {
-        self.db
-            .latest_event(run_id, EventKind::RunDelivered)
-            .ok()
+        crate::config::logged(self.db.latest_event(run_id, EventKind::RunDelivered), "reading the last delivery")
             .flatten()
             .and_then(|e| e.data)
             .map(|d| delivery_text(&d))

@@ -202,6 +202,47 @@ fn event_kinds_are_matched_as_eventkind() {
     assert!(strings.is_empty(), "match crate::events::EventKind, not its string:\n{}", strings.join("\n"));
 }
 
+/// A read of a run's event log that fails is not taken for an empty log: the decisions made from it
+/// (where a result is merged, whether a session read outside content, what a stream sends) would
+/// quietly go wrong. Its error goes up with `?`, or into Janus's log with `config::logged` where the
+/// work goes on without it.
+#[test]
+fn a_failed_read_of_the_event_log_is_not_taken_for_nothing() {
+    const READS: [&str; 5] = [".events(", ".events_of(", ".events_until(", ".events_of_kinds(", ".latest_event("];
+    const SWALLOW: [&str; 6] = ["ok", "unwrap_or_default", "unwrap_or", "unwrap_or_else", "is_ok_and", "map_or"];
+    let mut found = Vec::new();
+    for path in sources("backend/src", &["rs"]) {
+        let text = fs::read_to_string(&path).unwrap();
+        let code = production(&path, &text);
+        for read in READS {
+            for (at, _) in code.match_indices(read) {
+                // The call's closing parenthesis, then what is done with its result.
+                let mut depth = 0;
+                let rest = &code[at + read.len() - 1..];
+                let Some(end) = rest.char_indices().find_map(|(i, c)| {
+                    depth += match c {
+                        '(' => 1,
+                        ')' => -1,
+                        _ => 0,
+                    };
+                    (depth == 0).then_some(i)
+                }) else {
+                    continue;
+                };
+                let next = rest[end + 1..].trim_start();
+                let method = next
+                    .strip_prefix('.')
+                    .map(|m| m.split(|c: char| !c.is_alphanumeric() && c != '_').next().unwrap_or(""));
+                if method.is_some_and(|m| SWALLOW.contains(&m)) {
+                    let line = code[..at].lines().count();
+                    found.push(format!("{}:{line}: {read}..).{}", rel(&path), method.unwrap()));
+                }
+            }
+        }
+    }
+    assert!(found.is_empty(), "pass the error up with `?`, or through `config::logged`:\n{}", found.join("\n"));
+}
+
 /// The person's home is `Config::host_home` (`JANUS_HOST_HOME`, default `HOME`), read once in
 /// `config.rs`: a path the person wrote with `~` resolves against it (`util::expand_home` takes it),
 /// so tests that point it at a stand-in never reach the real home.

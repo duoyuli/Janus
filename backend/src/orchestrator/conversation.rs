@@ -47,7 +47,7 @@ impl App {
         let lead = run.team.iter().find(|m| m.lead).context("no lead")?.clone();
         let standing = standing_instructions(&lead, run.lang);
         let channel = lead.runtime.instruction_channel();
-        let events = self.db.events(&run.id, 0).unwrap_or_default();
+        let events = self.db.events(&run.id, 0)?;
         let old_session = last_lead_session(&events);
         // How to work with Janus (the lead's brief after delivery, a Loop's rules), and for a chat
         // or a Loop opened in a new session, what was said so far.
@@ -55,7 +55,7 @@ impl App {
         let guide = match run.kind {
             RunKind::Goal => format!(
                 "{}{}{}",
-                goal_brief(run, &self.run_merge_target(run)),
+                goal_brief(run, &self.run_merge_target(run)?),
                 conversation_brief(run, &events),
                 self.memory_section(run, MemoryAccess::Write)
             ),
@@ -179,7 +179,7 @@ impl App {
                     RunKind::Loop => self.loop_turn_ended(run),
                     // A consolidation is one turn: on record, delivered, and its session closes.
                     RunKind::Dream => {
-                        self.dream_turn_ended(run, &text);
+                        self.dream_turn_ended(run, &text)?;
                         return Ok(());
                     }
                     RunKind::Goal | RunKind::Chat => {}

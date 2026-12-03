@@ -152,6 +152,12 @@ pub fn log(line: impl AsRef<str>) {
     }
 }
 
+/// What `result` holds, or `None` with the error in Janus's log: for work that goes on without
+/// what it could not read, so that the failure is not taken for an empty answer and lost.
+pub fn logged<T>(result: anyhow::Result<T>, what: &str) -> Option<T> {
+    result.map_err(|err| log(format!("janus: {what}: {err:#}"))).ok()
+}
+
 /// `2026-10-30T14:05:09Z` for a Unix time in milliseconds.
 pub fn utc(ms: i64) -> String {
     jiff::Timestamp::from_millisecond(ms).unwrap_or_default().strftime("%Y-%m-%dT%H:%M:%SZ").to_string()

@@ -260,7 +260,7 @@ impl App {
                     None => Ok(self.board_team(run)),
                 },
                 Some(LeadTool::Orchestrate) => self.board_orchestrate(run, args),
-                Some(LeadTool::Wait) => Ok(self.board_wait(run, args).await),
+                Some(LeadTool::Wait) => self.board_wait(run, args).await,
                 Some(LeadTool::Reply) => self.board_reply(run, args),
                 Some(LeadTool::Retry) => self.board_retry(run, args),
                 Some(LeadTool::Amend) => self.board_amend(run, args),

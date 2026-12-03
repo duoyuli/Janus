@@ -78,10 +78,12 @@ impl App {
         }
         self.set_status(run, RunStatus::Running);
         // Where the board stood when Janus stopped, taken before the scheduler starts tasks again.
-        let board = resumed.then(|| LeadResume {
-            board: board_on_resume(run, &self.db.events(&run.id, 0).unwrap_or_default()),
-            broke: BrokeOff::Restart,
-        });
+        let board = match resumed {
+            true => {
+                Some(LeadResume { board: board_on_resume(run, &self.db.events(&run.id, 0)?), broke: BrokeOff::Restart })
+            }
+            false => None,
+        };
         let (app, r) = (self.clone(), run.clone());
         tokio::spawn(async move { app.push_loop(&r).await });
         let (app, r) = (self.clone(), run.clone());
@@ -124,8 +126,13 @@ impl App {
                 since = Some(r.last_seq.load(Ordering::SeqCst));
                 // It is told where the board stands now; `wait` brings only what happens next.
                 r.st.lock().unwrap().lead.cursor = r.last_seq.load(Ordering::SeqCst);
-                let board = board_on_resume(&r, &app.db.events(&r.id, 0).unwrap_or_default());
-                outcome = app.lead_goal(&r, Some(LeadResume { board, broke: BrokeOff::Failure(error) })).await;
+                outcome = match app.db.events(&r.id, 0) {
+                    Ok(events) => {
+                        let board = board_on_resume(&r, &events);
+                        app.lead_goal(&r, Some(LeadResume { board, broke: BrokeOff::Failure(error) })).await
+                    }
+                    Err(err) => Err(err),
+                };
             }
             if r.st.lock().unwrap().cancelled() {
                 return;
@@ -182,7 +189,9 @@ impl App {
 
     /// The seq of the run's last delivery; 0 before the first one.
     pub(super) fn last_delivery_seq(&self, run_id: &str) -> i64 {
-        self.db.latest_event(run_id, EventKind::RunDelivered).ok().flatten().map_or(0, |e| e.seq)
+        crate::config::logged(self.db.latest_event(run_id, EventKind::RunDelivered), "reading the last delivery")
+            .flatten()
+            .map_or(0, |e| e.seq)
     }
 
     /// A turn that is not a new goal delivers the run again when it worked on files after a
@@ -272,7 +281,9 @@ impl App {
             (st.live.get(&SessionKey::Lead).cloned(), st.lead.cursor, st.lead.session.clone())
         };
         let (Some(tx), Some(sid)) = (tx, sid) else { return };
-        let events = self.db.events(&run.id, cursor).unwrap_or_default();
+        let Some(events) = crate::config::logged(self.db.events(&run.id, cursor), "reading the board to push") else {
+            return;
+        };
         if !events.iter().any(needs_lead) {
             return;
         }
@@ -317,7 +328,9 @@ impl App {
     /// for the lead goes to the person instead.
     // @project-doc docs/domains/20261031-goal_mode.md#question_routing
     pub(super) fn escalate_open_questions(&self, run: &Run) {
-        let events = self.db.events(&run.id, 0).unwrap_or_default();
+        let Some(events) = crate::config::logged(self.db.events(&run.id, 0), "reading the open questions") else {
+            return;
+        };
         let key_of = |e: &Event| e.data.as_ref().and_then(|d| d["key"].as_str().map(str::to_owned));
         let settled: HashSet<String> = events
             .iter()
@@ -371,7 +384,7 @@ impl App {
         // Continuing after a restart: the lead's own session comes back when its agent can load it,
         // with everything it did and was told; otherwise a new one is told where things stand.
         // @project-doc docs/domains/20261031-run_lifecycle.md#recovery
-        let events = if resumed { self.db.events(&run.id, 0).unwrap_or_default() } else { vec![] };
+        let events = if resumed { self.db.events(&run.id, 0)? } else { vec![] };
         // The brief, with the messages left for the lead, goes in the system layer before the
         // standing rules. Codex reads it from its environment, so it is known before the adapter
         // starts; the notes are taken only once the session is open.
@@ -380,7 +393,7 @@ impl App {
         let resume = if resumed { resume_brief(&board, &broke, &events, run.lang) } else { String::new() };
         let brief = format!(
             "{}{resume}{}{notes}",
-            goal_brief(run, &self.run_merge_target(run)),
+            goal_brief(run, &self.run_merge_target(run)?),
             self.memory_section(run, MemoryAccess::Write)
         );
         let system = system_layer(&[&brief, &standing]);

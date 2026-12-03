@@ -420,7 +420,9 @@ impl App {
         });
         let result = {
             // Where a finished task's result disagreed with the workspace, from its own event.
-            let events = self.db.events(&run.id, 0).unwrap_or_default();
+            // Delivered whatever: without its events the note leaves out the round's tasks.
+            let events =
+                crate::config::logged(self.db.events(&run.id, 0), "reading the round to deliver").unwrap_or_default();
             let trace_gaps = |id: &str| -> Vec<String> {
                 events
                     .iter()
