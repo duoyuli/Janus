@@ -22,7 +22,7 @@ test:
 
 # @project-doc docs/operations/20261031-testing.md#e2e
 # 参数交给产品端到端测试：--packaged 测打包的 Janus.app（发布前），--real 加跑真实 Agent（发布前、改了 ACP 或适配器时）
-# 端到端验证，每个需求完成后运行：静态检查和后端测试、应用测试、产品端到端测试、数据升级测试，四步同时跑，都跑完再汇总
+# 端到端验证，大改动做完后和发布前运行（合并前检查第 12 条）：静态检查和后端测试、应用测试、产品端到端测试、数据升级测试，四步同时跑，都跑完再汇总
 e2e *args:
     python3 -I backend/e2e/all.py {{args}}
 
