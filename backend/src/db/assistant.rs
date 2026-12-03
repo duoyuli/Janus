@@ -173,7 +173,65 @@ fn log_of(r: &rusqlite::Row) -> rusqlite::Result<LogEntry> {
     })
 }
 
+/// What the person said in one of Janus's runs: its goal (a chat's first message), where it
+/// ran (its workspace's name, else its folder), and their messages in order, without the ones
+/// they took back.
+#[derive(Clone, Debug, PartialEq)]
+pub struct PersonWords {
+    pub run: String,
+    pub goal: String,
+    pub place: String,
+    pub created_at: i64,
+    /// Each message's text and when it was sent.
+    pub said: Vec<(String, i64)>,
+}
+
 impl Db {
+    /// What the person said in the newest `limit` runs of `kind`, newest run first.
+    pub fn person_words(&self, kind: crate::status::RunKind, limit: usize) -> Result<Vec<PersonWords>> {
+        use crate::events::EventKind;
+        let conn = self.0.lock().unwrap();
+        let newest = "SELECT id, goal, cwd, config, created_at FROM runs WHERE kind = ?1 ORDER BY created_at DESC, id DESC LIMIT ?2";
+        let taken: std::collections::HashSet<String> = conn
+            .prepare(&format!(
+                "SELECT json_extract(data, '$.id') FROM events WHERE type = ?3 AND run_id IN (SELECT id FROM ({newest}))"
+            ))?
+            .query_map(params![kind.as_str(), limit as i64, EventKind::MessageRetracted.as_str()], |r| r.get::<_, Option<String>>(0))?
+            .filter_map(|r| r.ok().flatten())
+            .collect();
+        let mut stmt = conn.prepare(&format!(
+            "SELECT r.id, r.goal, COALESCE(json_extract(r.config, '$.workspace.name'), r.cwd), r.created_at,
+                    json_extract(e.data, '$.id'), json_extract(e.data, '$.text'), e.ts
+             FROM ({newest}) r
+             LEFT JOIN events e ON e.run_id = r.id AND e.type = ?3 AND e.actor = 'user'
+             ORDER BY r.created_at DESC, r.id DESC, e.seq"
+        ))?;
+        let rows = stmt.query_map(params![kind.as_str(), limit as i64, EventKind::UserMessage.as_str()], |r| {
+            Ok((
+                r.get::<_, String>(0)?,
+                r.get::<_, String>(1)?,
+                r.get::<_, String>(2)?,
+                r.get::<_, i64>(3)?,
+                r.get::<_, Option<String>>(4)?,
+                r.get::<_, Option<String>>(5)?,
+                r.get::<_, Option<i64>>(6)?,
+            ))
+        })?;
+        let mut out: Vec<PersonWords> = vec![];
+        for row in rows {
+            let (run, goal, place, created_at, id, text, ts) = row?;
+            if out.last().is_none_or(|w| w.run != run) {
+                out.push(PersonWords { run, goal, place, created_at, said: vec![] });
+            }
+            if let (Some(text), Some(ts)) = (text, ts)
+                && !id.is_some_and(|id| taken.contains(&id))
+            {
+                out.last_mut().expect("pushed above").said.push((text, ts));
+            }
+        }
+        Ok(out)
+    }
+
     /// Keep item `it`, replacing the one its source already has under the same key. Whether it is
     /// new or changed comes back: an unchanged item is left alone.
     pub fn put_item(&self, it: &Item) -> Result<bool> {

@@ -11,7 +11,7 @@
 //! - Notifications: see `notifications`.
 // @project-doc docs/domains/20261202-assistant.md#sources
 
-use super::{Records, Source, SourceKind, notifications};
+use super::{JanusRecords, Records, Source, SourceKind, notifications};
 use crate::agents::{Fit, Runtime};
 use crate::db::{Item, LogEntry, LogKind};
 use crate::orchestrator::App;
@@ -209,6 +209,11 @@ pub(super) fn sessions_words(l: crate::lang::Lang) -> Value {
     })
 }
 
+/// The key of a Janus run's item: which conversations and which run.
+fn janus_key(records: JanusRecords, run: &str) -> String {
+    format!("janus:{records}:{run}")
+}
+
 /// A folder of session records as the app sends it: one already read names its agent (`of`); one
 /// the person just picked does not, and is worked out from the folder.
 #[derive(Deserialize)]
@@ -317,7 +322,11 @@ impl App {
                 self.db.drop_items(&source.id, &gone)?;
                 items.into_iter().filter(|i| !i.body.is_empty()).collect()
             }
-            SourceKind::Sessions => sessions(source, &known),
+            SourceKind::Sessions => {
+                let mut items = self.janus_items(source)?;
+                items.extend(sessions(source, &known));
+                items
+            }
             SourceKind::Notifications => {
                 let since = self.db.latest_item_at(&source.id)?.unwrap_or(0);
                 notifications::read(&source.id, Path::new(&source.path), &source.apps, since)?
@@ -341,9 +350,42 @@ impl App {
         Ok(new)
     }
 
+    /// What the person said in Janus's own chats and team runs that `source` reads, one item a
+    /// run: a team run's goal first, then their messages, without slash commands (a team's
+    /// `/goal` is Janus wrapping the goal) or what they took back. Each is compared whole on
+    /// saving, so only a run with something new is written again.
+    fn janus_items(&self, source: &Source) -> Result<Vec<Item>> {
+        let l = self.language();
+        let mut items = vec![];
+        for &records in &source.janus {
+            let label = records.label(l);
+            for w in self.db.person_words(records.run_kind(), SESSIONS_MAX)? {
+                let goal = (records == JanusRecords::Teams).then(|| (w.goal.clone(), w.created_at));
+                let said: Vec<(String, i64)> = goal
+                    .into_iter()
+                    .chain(w.said)
+                    .filter(|(t, _)| !t.trim().is_empty() && !t.trim_start().starts_with('/'))
+                    .collect();
+                let Some((first, _)) = said.first() else { continue };
+                let at = said.iter().map(|s| s.1).max().unwrap_or(w.created_at);
+                let texts: Vec<&str> = said.iter().map(|s| s.0.as_str()).collect();
+                let body = format!("{label} · {}\n\n{}", w.place, texts.join("\n---\n"));
+                items.push(Item {
+                    id: crate::util::new_id("i"),
+                    source: source.id.clone(),
+                    key: janus_key(records, &w.run),
+                    title: format!("{label} · {}", crate::text::one_line(first, 80)),
+                    body: crate::text::clip(&body, SESSION_TEXT),
+                    at,
+                });
+            }
+        }
+        Ok(items)
+    }
+
     /// Add a source from the app: `kind` and its fields. A sessions source without `records`
-    /// reads each agent's usual place in the person's home that is there; a notifications source
-    /// reads Notification Center's database.
+    /// reads Janus's chats and team runs, and each agent's usual place in the person's home that
+    /// is there; a notifications source reads Notification Center's database.
     pub fn add_assistant_source(&self, body: &Value) -> Result<Value> {
         let kind = body["kind"].as_str().and_then(SourceKind::parse).context("未知的信息源类型")?;
         let home = &self.cfg.host_home;
@@ -354,6 +396,7 @@ impl App {
             enabled: true,
             path: String::new(),
             records: vec![],
+            janus: vec![],
             apps: vec![],
             organize: false,
             created_at: crate::util::now_ms(),
@@ -362,6 +405,7 @@ impl App {
             SourceKind::Folder => {}
             // The usual places, where they are; others (another profile's) the person adds.
             SourceKind::Sessions => {
+                source.janus = JanusRecords::ALL.to_vec();
                 source.records = Runtime::ALL
                     .iter()
                     .flat_map(|&of| {
@@ -381,19 +425,23 @@ impl App {
         Ok(serde_json::to_value(&source)?)
     }
 
-    /// Change a source: any of `name`, `enabled`, `path` (a folder's), `records`, `apps`,
+    /// Change a source: any of `name`, `enabled`, `path` (a folder's), `records`, `janus`, `apps`,
     /// `organize`.
     pub fn update_assistant_source(&self, id: &str, body: &Value) -> Result<Option<Value>> {
         let Some(mut source) = self.db.get::<Source>(id)? else { return Ok(None) };
         self.edit_source(&mut source, body)?;
         self.db.put(&source, crate::util::now_ms())?;
-        // What came from a directory no longer read goes with it.
+        // What came from a directory or a Janus conversation no longer read goes with it.
         if source.kind == SourceKind::Sessions {
+            let mut janus = std::collections::HashSet::new();
+            for &r in &source.janus {
+                janus.extend(self.db.person_words(r.run_kind(), SESSIONS_MAX)?.iter().map(|w| janus_key(r, &w.run)));
+            }
             let gone: Vec<String> = self
                 .db
                 .item_keys(&source.id)?
                 .into_keys()
-                .filter(|k| !source.records.iter().any(|r| Path::new(k).starts_with(&r.path)))
+                .filter(|k| !janus.contains(k) && !source.records.iter().any(|r| Path::new(k).starts_with(&r.path)))
                 .collect();
             self.db.drop_items(&source.id, &gone)?;
         }
@@ -433,6 +481,12 @@ impl App {
                     source.records.push(r);
                 }
             }
+        }
+        if source.kind == SourceKind::Sessions && body.get("janus").is_some() {
+            let asked: Vec<JanusRecords> =
+                serde_json::from_value(body["janus"].clone()).context("Janus 的会话写得不对")?;
+            // Always in the same order, whichever the person added back first.
+            source.janus = JanusRecords::ALL.iter().copied().filter(|r| asked.contains(r)).collect();
         }
         if source.kind == SourceKind::Notifications && body.get("apps").is_some() {
             source.apps = serde_json::from_value(body["apps"].clone()).context("应用列表写得不对")?;

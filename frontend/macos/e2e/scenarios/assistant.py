@@ -118,9 +118,21 @@ def assistant(ctx, c):
     new = ctx.api("POST", "/api/assistant/collect", timeout=60)["new"]
     view = ctx.api("GET", "/api/assistant?lang=zh")
     counts = {s["kind"]: s["count"] for s in view["sources"]}
-    agents = [r["agent"] for r in next(s for s in view["sources"] if s["kind"] == "sessions")["records"]]
-    c(new >= 5 and counts["folder"] == 3 and counts["sessions"] == 2 and view["setup"]["step"] is None and agents == ["Claude Code", "Pi"],
-      f"同意后加了文件夹和 Agent 会话（默认读到 {agents} 的目录），收进 {new} 条（{counts}）")
+    sessions = next(s for s in view["sources"] if s["kind"] == "sessions")
+    agents = [r["agent"] for r in sessions["records"]]
+    janus = [(j["of"], j["on"]) for j in sessions["janus"]]
+    # Other scenarios share the server and may have chats and teams of their own: those are read
+    # too, so the count is at least the two sessions here.
+    c(new >= 5 and counts["folder"] == 3 and counts["sessions"] >= 2 and view["setup"]["step"] is None and agents == ["Claude Code", "Pi"]
+      and janus == [("chats", True), ("teams", True)],
+      f"同意后加了文件夹和 Agent 会话（默认读 Janus 的对话和团队 {janus}，再读 {agents} 的目录），收进 {new} 条（{counts}）")
+    # Taken off the card as its minus does, Janus's records go and only the sessions here stay.
+    app.do("open assistant", "assistant-page sources", f"assistant-source {sessions['id']} {json.dumps({'janus': []})}")
+    wait(lambda: not any(j["on"] for j in next(s for s in ctx.api("GET", "/api/assistant?lang=zh")["sources"] if s["kind"] == "sessions")["janus"]),
+         "关掉 Janus 的对话和团队", 30)
+    ctx.api("POST", "/api/assistant/collect", timeout=60)
+    counts = {s["kind"]: s["count"] for s in ctx.api("GET", "/api/assistant?lang=zh")["sources"]}
+    c(counts["sessions"] == 2, f"关掉 Janus 的对话和团队后，收进的只剩两个 Agent 目录里的会话（{counts}）")
     ask(ctx, call("search_items", {"words": "演示"}), call("search_items", {"words": "AGENT-REPLY-NOT-COLLECTED"}),
         call("search_items", {"words": "周报"}), call("search_items", {"words": "PI-REPLY-NOT-COLLECTED"}))
     reply = ctx.api("GET", "/api/assistant?lang=zh")["messages"][-1]["text"]
@@ -170,7 +182,12 @@ def assistant(ctx, c):
     reply = ctx.api("GET", "/api/assistant?lang=zh")["messages"][-1]["text"]
     c(counts["notifications"] == 2 and counts["sessions"] == 4 and "王总" in reply and "验证码" not in reply.split("\n")[1] and "工作账号" in reply,
       f"只收了勾上的微信的通知，没勾的信息没收；另两个目录的会话也收进来了（{counts}）")
-    same("应用的信息源和服务端一致", lambda a: [(s["id"], s["count"], s["line"], s["records"], s["apps"]) for s in a["sources"]])
+    st = same("应用的信息源和服务端一致", lambda a: [(s["id"], s["count"], s["line"], s["records"], s["janus"], s["apps"]) for s in a["sources"]])
+    janus = [(j["label"], j["on"]) for j in next(s for s in st["assistant"]["sources"] if s["kind"] == "sessions")["janus"]]
+    c(janus == [("Janus 对话", False), ("Janus 团队", False)], f"Agent 会话的卡片最前面是 Janus 自己的对话和团队，关掉的也列着，可以加回：{janus}")
+    app.do("open assistant", "assistant-page sources", f"assistant-source {sessions['id']} {json.dumps({'janus': ['chats', 'teams']})}")
+    st = app.until(lambda s: all(j["on"] for j in next(x for x in s["assistant"]["sources"] if x["kind"] == "sessions")["janus"]),
+                   "加回 Janus 的对话和团队", "open assistant", "assistant-page sources")
     st = same("应用「添加」菜单和选目录的说明列出全部三个 Agent，和服务端一致", lambda a: a["sessions"])
     c(all(n in st["assistant"]["sessions"]["add"] for n in ("Claude Code", "Codex", "Pi")), f"「添加」菜单写着：{st['assistant']['sessions']['add']}")
     st = app.do("open assistant", "assistant-page sources", "shot assistant-sources")

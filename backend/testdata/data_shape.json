@@ -1,5 +1,5 @@
 {
-  "dataVersion": 41,
+  "dataVersion": 42,
   "tables": [
     "CREATE INDEX assistant_items_at ON assistant_items (at)",
     "CREATE INDEX assistant_log_at ON assistant_log (at)",

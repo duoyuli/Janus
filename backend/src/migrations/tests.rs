@@ -970,3 +970,26 @@ fn the_organizing_interval_turns_into_minutes() {
         assert_eq!((s["organizeMinutes"].as_u64(), s.get("organizeEvery")), (Some(minutes), None), "{id}: {s}");
     }
 }
+
+/// Version 42: sessions sources read Janus's own chats and team runs too; other sources none.
+#[test]
+fn sessions_sources_read_janus_chats_and_teams() {
+    let path = temp_path("janus-records");
+    drop(open(&path).unwrap());
+    let conn = Connection::open(&path).unwrap();
+    for (id, kind) in [("s1", "sessions"), ("s2", "folder")] {
+        let s = json!({ "id": id, "kind": kind, "name": "x", "enabled": true, "path": "", "records": [], "apps": [], "organize": false, "createdAt": 0 });
+        conn.execute(
+            "INSERT INTO configs (kind, id, data, updated_at) VALUES ('assistant_source', ?1, ?2, 0)",
+            params![id, s.to_string()],
+        )
+        .unwrap();
+    }
+    conn.pragma_update(None, "user_version", 41).unwrap();
+    drop(conn);
+    open(&path).unwrap();
+    let conn = Connection::open(&path).unwrap();
+    assert_eq!(config(&conn, "assistant_source", "s1")["janus"], json!(["chats", "teams"]));
+    assert_eq!(config(&conn, "assistant_source", "s2")["janus"], json!([]));
+    assert_eq!(problems(&conn).unwrap(), Vec::<String>::new());
+}

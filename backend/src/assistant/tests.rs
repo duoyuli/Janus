@@ -789,3 +789,73 @@ async fn a_wake_that_looked_its_fill_can_still_keep_what_it_found() {
     }
     assert!(!app.assistant_tool(Job::Reply, &mut lookups, "add_todo", &json!({ "text": "调研 Gmail" }), Lang::Zh).1);
 }
+
+/// Janus's own chats and team runs are read from Janus's records, first in a sessions source:
+/// what the person said (a team's goal, then their messages), not what Janus told the agents, not
+/// what they took back. Leaving one out takes its items with it.
+#[tokio::test]
+async fn janus_chats_and_teams_are_read_from_janus_records() {
+    use crate::db::Event;
+    use crate::status::RunKind;
+    let (app, _d) = ready("janus-records");
+    let said = |run: &str, seq: i64, actor: &str, kind: &str, data: Value| {
+        let e = Event {
+            run_id: run.into(),
+            seq,
+            ts: 1_000 + seq,
+            kind: kind.into(),
+            actor: actor.into(),
+            to: Some("lead".into()),
+            task: None,
+            attempt: None,
+            text: String::new(),
+            data: Some(data),
+        };
+        app.db.insert_event(&e).unwrap();
+    };
+    app.db.insert_run("c1", RunKind::Chat, "周报怎么写", "/tmp/chat", &json!({}), 900).unwrap();
+    said("c1", 1, "user", "user.message", json!({ "id": "m1", "text": "周报怎么写" }));
+    said("c1", 2, "user", "user.message", json!({ "id": "m2", "text": "我习惯用表格，别写长段落" }));
+    said("c1", 3, "user", "user.message", json!({ "id": "m3", "text": "删掉的那句" }));
+    said("c1", 4, "user", "message.retracted", json!({ "id": "m3" }));
+    let team = json!({ "workspace": { "id": "w1", "name": "官网" } });
+    app.db.insert_run("g1", RunKind::Goal, "把结账页改成两步，周五前上线", "/work/site", &team, 800).unwrap();
+    said("g1", 1, "user", "user.message", json!({ "id": "m4", "text": "/goal 把结账页改成两步（Janus 的包装）" }));
+    said("g1", 2, "janus", "user.message", json!({ "id": "m5", "text": "Janus 给负责人的说明" }));
+    said("g1", 3, "user", "user.message", json!({ "id": "m6", "text": "顺便把测试补上" }));
+
+    let v = app.add_assistant_source(&json!({ "kind": "sessions", "records": [] })).unwrap();
+    let id = v["id"].as_str().unwrap().to_string();
+    assert_eq!(v["janus"], json!(["chats", "teams"]), "a new sessions source reads both");
+    let view = app.assistant_view(Lang::Zh, None).unwrap();
+    let rows = &view["sources"][0]["janus"];
+    assert_eq!(
+        (rows[0]["label"].as_str(), rows[1]["label"].as_str(), rows[0]["on"].as_bool()),
+        (Some("Janus 对话"), Some("Janus 团队"), Some(true))
+    );
+    assert_eq!(app.collect_assistant().await.unwrap()["new"], 2);
+    let items = app.db.find_items(&[], None, 10).unwrap();
+    let chat = items.iter().find(|i| i.title.starts_with("Janus 对话")).unwrap();
+    assert!(chat.body.contains("我习惯用表格") && chat.body.contains("/tmp/chat"), "{}", chat.body);
+    assert!(!chat.body.contains("删掉的那句"), "taken back: {}", chat.body);
+    let goal = items.iter().find(|i| i.title.starts_with("Janus 团队")).unwrap();
+    assert_eq!(goal.title, "Janus 团队 · 把结账页改成两步，周五前上线");
+    assert!(goal.body.starts_with("Janus 团队 · 官网") && goal.body.contains("顺便把测试补上"), "{}", goal.body);
+    for not in ["Janus 的包装", "Janus 给负责人的说明"] {
+        assert!(!goal.body.contains(not), "{not} is not the person's words: {}", goal.body);
+    }
+    assert_eq!(app.collect_assistant().await.unwrap()["new"], 0, "nothing new, nothing written");
+    said("c1", 5, "user", "user.message", json!({ "id": "m7", "text": "再加一张图" }));
+    assert_eq!(app.collect_assistant().await.unwrap()["new"], 1, "the chat with something new");
+
+    // Leaving the chats out takes their items; added back, they are listed first again.
+    app.update_assistant_source(&id, &json!({ "janus": ["teams"] })).unwrap();
+    let left = app.db.find_items(&[], None, 10).unwrap();
+    assert_eq!(
+        left.iter().map(|i| i.title.as_str()).collect::<Vec<_>>(),
+        ["Janus 团队 · 把结账页改成两步，周五前上线"]
+    );
+    let v = app.update_assistant_source(&id, &json!({ "janus": ["teams", "chats"] })).unwrap().unwrap();
+    assert_eq!(v["janus"], json!(["chats", "teams"]));
+    assert!(app.update_assistant_source(&id, &json!({ "janus": ["mail"] })).is_err(), "only Janus's own");
+}

@@ -338,6 +338,15 @@ pub const MIGRATIONS: &[Migration] = &[
              WHERE kind = 'assistant';",
         )],
     },
+    Migration {
+        version: 42,
+        name: "助理的 Agent 会话也读 Janus 自己的对话和团队里用户说的话：信息源加 janus，已有的会话信息源两个都读，其他种类为空",
+        steps: &[Step::Sql(
+            "UPDATE configs SET data = json_set(data, '$.janus',
+               CASE json_extract(data, '$.kind') WHEN 'sessions' THEN json('[\"chats\",\"teams\"]') ELSE json('[]') END)
+             WHERE kind = 'assistant_source';",
+        )],
+    },
 ];
 
 /// The data version this build reads and writes.

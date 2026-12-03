@@ -62,11 +62,40 @@ wire_enum! {
     pub enum SourceKind {
         /// A folder the person chose: its files.
         Folder = "folder",
-        /// The records Claude Code, Codex and Pi keep of the person's sessions: what the person
-        /// said.
+        /// What the person said in Janus's own chats and team runs, and in the records Claude
+        /// Code, Codex and Pi keep of their sessions.
         Sessions = "sessions",
         /// The notifications macOS delivered, of the apps the person picked.
         Notifications = "notifications",
+    }
+}
+
+wire_enum! {
+    /// Which of Janus's own conversations a sessions source reads: what the person said there,
+    /// from Janus's records rather than the agents' (those hold what Janus told the agents).
+    pub enum JanusRecords {
+        /// The chats (对话): the person's messages.
+        Chats = "chats",
+        /// The team runs (团队): each goal, and the person's messages to the team after it.
+        Teams = "teams",
+    }
+}
+
+impl JanusRecords {
+    /// The runs it reads.
+    pub fn run_kind(self) -> crate::status::RunKind {
+        match self {
+            JanusRecords::Chats => crate::status::RunKind::Chat,
+            JanusRecords::Teams => crate::status::RunKind::Goal,
+        }
+    }
+
+    /// What its row and its items are called.
+    pub fn label(self, l: crate::lang::Lang) -> String {
+        match self {
+            JanusRecords::Chats => crate::lang::tr!(l, "Janus 对话", "Janus chats"),
+            JanusRecords::Teams => crate::lang::tr!(l, "Janus 团队", "Janus teams"),
+        }
     }
 }
 
@@ -148,6 +177,9 @@ pub struct Source {
     pub path: String,
     /// A sessions source's record directories; empty for the other kinds.
     pub records: Vec<Records>,
+    /// The Janus conversations a sessions source reads, listed before its directories; empty for
+    /// the other kinds.
+    pub janus: Vec<JanusRecords>,
     /// A notifications source's apps (bundle ids) whose notifications are read; none reads none.
     pub apps: Vec<String>,
     /// Whether the assistant may propose changes to a folder source; every one is approved first.

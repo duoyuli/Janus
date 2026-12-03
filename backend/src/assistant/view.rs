@@ -107,7 +107,7 @@ fn source_line(s: &Source, count: i64, collected: Option<&super::sources::Collec
     if s.kind == SourceKind::Notifications && s.apps.is_empty() {
         return tr!(l, "还没选读哪些应用的通知", "No apps picked yet");
     }
-    if s.kind == SourceKind::Sessions && s.records.is_empty() {
+    if s.kind == SourceKind::Sessions && s.records.is_empty() && s.janus.is_empty() {
         return tr!(l, "还没有会话目录，加一个", "No session folders yet; add one");
     }
     match collected {
@@ -326,6 +326,12 @@ impl App {
                     "enabled": s.enabled,
                     "path": s.path,
                     "records": s.records.iter().map(|r| json!({ "of": r.of, "path": r.path, "agent": r.of.product_name() })).collect::<Vec<_>>(),
+                    // Janus's own conversations, each read (`on`) or not, for a sessions source.
+                    "janus": if s.kind == SourceKind::Sessions {
+                        super::JanusRecords::ALL.iter().map(|&r| json!({ "of": r, "label": r.label(l), "on": s.janus.contains(&r) })).collect::<Vec<_>>()
+                    } else {
+                        vec![]
+                    },
                     "apps": s.apps,
                     "organize": s.organize,
                     "count": count,

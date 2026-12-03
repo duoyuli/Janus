@@ -103,10 +103,11 @@ struct AssistantSourceCard: View {
     }
 }
 
-/// The folders a sessions source reads, each to remove, and a button to add another: any agent's
-/// root, a second profile's (`CLAUDE_CONFIG_DIR`, `CODEX_HOME`, `PI_CODING_AGENT_DIR`) or the
-/// records themselves. The server works out whose it is and where the records are; the words
-/// come from it.
+/// What a sessions source reads, each to remove: Janus's own chats and team runs first (the
+/// server's `janus` rows; one left out can be added back), then the folders, with a button to add
+/// another: any agent's root, a second profile's (`CLAUDE_CONFIG_DIR`, `CODEX_HOME`,
+/// `PI_CODING_AGENT_DIR`) or the records themselves. The server works out whose it is and where
+/// the records are; the words come from it.
 // @project-doc docs/domains/20261202-assistant.md#sources
 struct SessionFolders: View {
     let store: AppStore
@@ -114,7 +115,18 @@ struct SessionFolders: View {
 
     var body: some View {
         let records = source["records"].array
+        let janus = source["janus"].array
         VStack(alignment: .leading, spacing: 2) {
+            ForEach(janus.filter { $0["on"].truthy }, id: \.self) { j in
+                HStack(spacing: 6) {
+                    Text(j["label"].str).font(.caption).foregroundStyle(.secondary)
+                    Spacer(minLength: 4)
+                    IconButton(symbol: "minus.circle", label: L.text("不再读这些会话"), size: 10, color: .secondary,
+                               help: L.text("不再读这些会话，从它们收进来的内容一起删掉")) {
+                        Task { await saveJanus(janus.filter { $0["on"].truthy && $0 != j }) }
+                    }
+                }
+            }
             ForEach(records, id: \.self) { r in
                 HStack(spacing: 6) {
                     Text(verbatim: "\(r["agent"].str)：\(L.tilde(r["path"].str))").font(.caption).foregroundStyle(.secondary)
@@ -129,6 +141,9 @@ struct SessionFolders: View {
             HStack {
                 Text(L.text("多个账号或 profile 时，把它们的目录也加进来")).font(.caption).foregroundStyle(.secondary)
                 Spacer()
+                ForEach(janus.filter { !$0["on"].truthy }, id: \.self) { j in
+                    Button(L.text("加回「\(j["label"].str)」")) { Task { await saveJanus(janus.filter { $0["on"].truthy || $0 == j }) } }
+                }
                 Button(L.text("添加目录…")) { add(records) }
                     .help(pick)
             }
@@ -150,6 +165,10 @@ struct SessionFolders: View {
         guard p.runModal() == .OK, let url = p.url else { return }
         // A new folder goes without its agent: the server works it out.
         Task { await save(records + [["path": JSON(url.path)]]) }
+    }
+
+    private func saveJanus(_ on: [JSON]) async {
+        await store.updateAssistantSource(source["id"].str, ["janus": JSON.array(on.map { $0["of"] })])
     }
 
     private func save(_ records: [JSON]) async {

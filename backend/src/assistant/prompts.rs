@@ -16,7 +16,11 @@ pub fn system(l: Lang, name: &str, sources: &[Source], now: &str) -> String {
                 SourceKind::Folder if s.organize => tr!(l, "文件夹，可以提整理方案", "folder, you may propose changes"),
                 SourceKind::Folder => tr!(l, "文件夹，只读", "folder, read only"),
                 SourceKind::Sessions => {
-                    tr!(l, "用户和编码 Agent 的会话里用户说的话", "what the person said in coding-agent sessions")
+                    tr!(
+                        l,
+                        "用户在 Janus 的对话、团队和编码 Agent 会话里说的话",
+                        "what the person said in Janus chats, team runs and coding-agent sessions"
+                    )
                 }
                 SourceKind::Notifications => tr!(l, "系统通知", "system notifications"),
             };
