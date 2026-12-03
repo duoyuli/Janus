@@ -429,15 +429,20 @@ mod tests {
         let loop_act = http.post(format!("{base}/api/loops/l1/nap")).send().await.unwrap();
         assert_eq!(loop_act.status(), reqwest::StatusCode::NOT_FOUND);
         assert_eq!(loop_act.text().await.unwrap(), "没有这个操作：nap");
-        let pick = http
-            .post(format!("{base}/api/library/picks/add"))
-            .header("content-type", "application/json")
-            .body(r#"{"kind":"plugin","id":"x"}"#)
-            .send()
-            .await
-            .unwrap();
-        assert_eq!(pick.status(), reqwest::StatusCode::BAD_REQUEST);
-        assert_eq!(pick.text().await.unwrap(), "kind 只能是 skill 或 mcp");
+        let pick = |body: &'static str| {
+            http.post(format!("{base}/api/library/picks/add"))
+                .header("content-type", "application/json")
+                .body(body)
+                .send()
+        };
+        let plugin = pick(r#"{"kind":"plugin","id":"x"}"#).await.unwrap();
+        assert_eq!(plugin.status(), reqwest::StatusCode::BAD_REQUEST);
+        let text = plugin.text().await.unwrap();
+        assert!(text.contains("unknown variant `plugin`, expected `skill` or `mcp`"), "{text}");
+        // A pick without its id is a body the route cannot read, not a pick that does not exist.
+        let nameless = pick(r#"{"kind":"skill"}"#).await.unwrap();
+        assert_eq!(nameless.status(), reqwest::StatusCode::BAD_REQUEST);
+        assert!(nameless.text().await.unwrap().contains("missing field `id`"));
         let year = http.get(format!("{base}/api/usage/receipt?period=year")).send().await.unwrap();
         assert_eq!(year.status(), reqwest::StatusCode::BAD_REQUEST);
         assert_eq!(year.text().await.unwrap(), "没有这个区间：year");

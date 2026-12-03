@@ -78,6 +78,13 @@ wire_enum! {
     }
 }
 
+/// The body of `POST /api/library/picks/add`: which pick to add.
+#[derive(Deserialize)]
+pub(super) struct NewPick {
+    kind: PickKind,
+    id: String,
+}
+
 /// Add a pick (`{kind: "skill" | "mcp", id}`). A skill is imported from its GitHub repository,
 /// through the library's source for the whole repository when there is one, else by adding that
 /// source first. A server that needs nothing is added at once; one that needs a key comes back as
@@ -87,16 +94,11 @@ wire_enum! {
 pub(super) async fn add_pick(
     State(app): State<Arc<App>>,
     Wording(lang): Wording,
-    Body(body): Body<Value>,
+    Body(NewPick { kind, id }): Body<NewPick>,
 ) -> ApiResult {
     use crate::lang::tr;
     use crate::setup_view::{mcp_draft, picks};
-    let id = body["id"].as_str().unwrap_or("");
     let names = |items: &[Item]| items.iter().map(|i| i.name.clone()).collect::<Vec<_>>().join(lang.pick("、", ", "));
-    let kind = body["kind"]
-        .as_str()
-        .and_then(PickKind::parse)
-        .ok_or_else(|| ApiError::bad_request("kind 只能是 skill 或 mcp"))?;
     match kind {
         PickKind::Skill => {
             let s = picks::SKILLS.iter().find(|s| s.id() == id).ok_or_else(|| ApiError::not_found("没有这个推荐"))?;
