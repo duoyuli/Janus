@@ -462,3 +462,39 @@ async fn the_assistant_answers_the_app_on_this_mac_only() {
     let view: Value = http().get(format!("{local}/api/assistant")).send().await.unwrap().read().await;
     assert_eq!(view["setup"]["step"], "model", "the app reads it");
 }
+
+/// What decides who gets in or what agents reach is the app's, refused to a paired phone and to a
+/// paired page on this Mac alike, at every route that does it; reading whether phone access is on
+/// is not.
+#[tokio::test]
+async fn who_gets_in_and_what_agents_reach_answer_the_app_only() {
+    let (app, local) = served("app-only", Via::Local).await;
+    app.pretend_lan_listening();
+    let lan = serve(&app, Via::Lan).await;
+    let (_, token) = claim(&lan, &code(&local).await).await;
+    let phone = |req: reqwest::RequestBuilder| req.header("cookie", format!("janus_device={token}"));
+    for (method, path, body) in [
+        ("POST", "/api/devices/pairing", json!({})),
+        ("DELETE", "/api/devices/d1", json!({})),
+        ("PUT", "/api/lan-access", json!({ "enabled": false })),
+        ("GET", "/api/host-env", json!({})),
+        ("PUT", "/api/host-env", json!({ "hidden": [] })),
+        ("POST", "/api/host-env/try", json!({ "command": "true" })),
+    ] {
+        let m = reqwest::Method::from_bytes(method.as_bytes()).unwrap();
+        let r = phone(http().request(m.clone(), format!("{lan}{path}"))).json_body(&body).send().await.unwrap();
+        assert_eq!(r.status(), StatusCode::FORBIDDEN, "{method} {path} from the phone");
+        let r = page(http().request(m, format!("{local}{path}")), &local, Some(&token))
+            .json_body(&body)
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(r.status(), StatusCode::FORBIDDEN, "{method} {path} from a paired page on this Mac");
+    }
+    assert_eq!(
+        status(phone(http().get(format!("{lan}/api/lan-access")))).await,
+        StatusCode::OK,
+        "reading the switch is not"
+    );
+    assert_eq!(status(http().get(format!("{local}/api/host-env"))).await, StatusCode::OK, "the app reads it");
+}

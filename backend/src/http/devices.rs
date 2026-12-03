@@ -5,7 +5,7 @@
 //! network switch.
 // @project-doc docs/operations/20261031-security.md#paired_devices
 
-use super::{ApiError, ApiResult, Client, Via, from_local_app, local_app_only, ok, reply};
+use super::{ApiError, ApiResult, Client, Via, from_local_app, ok, reply};
 use crate::devices::{COOKIE, ClaimRefused};
 use crate::orchestrator::App;
 use axum::Json;
@@ -157,8 +157,7 @@ impl tokio_stream::Stream for Cut {
 }
 
 /// A new pairing code and where to open it, for the app's QR code.
-pub(super) async fn pairing(State(app): State<Arc<App>>, Extension(client): Extension<Client>) -> ApiResult {
-    local_app_only(&client, "配对码")?;
+pub(super) async fn pairing(State(app): State<Arc<App>>) -> ApiResult {
     reply(app.new_pairing()?)
 }
 
@@ -194,12 +193,7 @@ pub(super) async fn list(State(app): State<Arc<App>>) -> ApiResult {
 }
 
 /// Unpair a device: only the app on this Mac may.
-pub(super) async fn revoke(
-    State(app): State<Arc<App>>,
-    Extension(client): Extension<Client>,
-    UrlPath(id): UrlPath<String>,
-) -> ApiResult {
-    local_app_only(&client, "取消配对")?;
+pub(super) async fn revoke(State(app): State<Arc<App>>, UrlPath(id): UrlPath<String>) -> ApiResult {
     app.revoke_device(&id).map_err(|e| ApiError::not_found(format!("{e:#}")))?;
     ok()
 }
@@ -210,12 +204,7 @@ pub(super) async fn lan_access(State(app): State<Arc<App>>) -> ApiResult {
 
 /// Turn the network switch: only the app on this Mac may, so a paired device cannot open Janus to
 /// the network it is on. The listener starts or stops at once.
-pub(super) async fn save_lan_access(
-    State(app): State<Arc<App>>,
-    Extension(client): Extension<Client>,
-    Json(body): Json<Value>,
-) -> ApiResult {
-    local_app_only(&client, "手机访问的开关")?;
+pub(super) async fn save_lan_access(State(app): State<Arc<App>>, Json(body): Json<Value>) -> ApiResult {
     app.save_lan_access(&body)?;
     super::lan::apply(&app);
     reply(app.lan_access())

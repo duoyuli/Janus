@@ -1,13 +1,13 @@
 //! Setup: agents (connections), roles, workspaces, the ACP adapters, and what the setup screens
 //! read about this machine.
 
-use super::{ApiError, ApiResult, Client, local_app_only, ok, reply};
+use super::{ApiError, ApiResult, ok, reply};
 use crate::agents;
 use crate::orchestrator::App;
 use crate::util::expand_home;
 use crate::wire::wire_enum;
 use axum::Json;
-use axum::extract::{Extension, Path as UrlPath, Query, State};
+use axum::extract::{Path as UrlPath, Query, State};
 use axum::http::header;
 use axum::response::IntoResponse;
 use serde::Deserialize;
@@ -125,8 +125,7 @@ pub(super) async fn setup(State(app): State<Arc<App>>, Query(q): Query<SetupQuer
 /// What of the person's home agents do not see. It names what is in the home folder and decides
 /// what agents can reach, so only the app on this Mac may use it.
 // @project-doc docs/operations/20261031-security.md#host_env
-pub(super) async fn host_env(State(app): State<Arc<App>>, Extension(client): Extension<Client>) -> ApiResult {
-    local_app_only(&client, "本机环境")?;
+pub(super) async fn host_env(State(app): State<Arc<App>>) -> ApiResult {
     reply(app.host_env()?)
 }
 
@@ -150,23 +149,13 @@ pub(super) async fn save_time_zone(State(app): State<Arc<App>>, Json(body): Json
     reply(app.save_time_zone(&body)?)
 }
 
-pub(super) async fn save_host_env(
-    State(app): State<Arc<App>>,
-    Extension(client): Extension<Client>,
-    Json(body): Json<Value>,
-) -> ApiResult {
-    local_app_only(&client, "本机环境")?;
+pub(super) async fn save_host_env(State(app): State<Arc<App>>, Json(body): Json<Value>) -> ApiResult {
     reply(app.save_host_env(&body)?)
 }
 
 /// Run a command as the person and as an agent would, to compare: the app on this Mac only, as it
 /// runs what it is given.
-pub(super) async fn try_host_command(
-    State(app): State<Arc<App>>,
-    Extension(client): Extension<Client>,
-    Json(body): Json<Value>,
-) -> ApiResult {
-    local_app_only(&client, "试命令")?;
+pub(super) async fn try_host_command(State(app): State<Arc<App>>, Json(body): Json<Value>) -> ApiResult {
     reply(app.try_host_command(body["command"].as_str().unwrap_or("")).await?)
 }
 

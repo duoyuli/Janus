@@ -2,24 +2,15 @@
 //! private material, so no paired browser or phone reaches any of these routes.
 // @project-doc docs/interfaces/20261031-http_api.md#assistant
 
-use super::{ApiError, ApiResult, Client, local_app_only, reply};
+use super::{ApiError, ApiResult, app_only, reply};
 use crate::orchestrator::App;
-use axum::extract::{Extension, Path as UrlPath, Query, Request, State};
-use axum::middleware::Next;
-use axum::response::{IntoResponse, Response};
+use axum::extract::{Path as UrlPath, Query, State};
+use axum::middleware::from_fn_with_state;
 use axum::routing::{delete, get, post, put};
 use axum::{Json, Router};
 use serde::Deserialize;
 use serde_json::Value;
 use std::sync::Arc;
-
-/// Every request of these routes comes from the app on this Mac.
-async fn app_only(Extension(client): Extension<Client>, req: Request, next: Next) -> Response {
-    match local_app_only(&client, "个人助理") {
-        Ok(()) => next.run(req).await,
-        Err(e) => e.into_response(),
-    }
-}
 
 pub(super) fn routes() -> Router<Arc<App>> {
     Router::new()
@@ -40,7 +31,7 @@ pub(super) fn routes() -> Router<Arc<App>> {
         .route("/api/assistant/memory", post(add_memory))
         .route("/api/assistant/memory/{id}", put(edit_memory).delete(drop_memory))
         .route("/api/assistant/todos/{id}", put(edit_todo).delete(drop_todo))
-        .route_layer(axum::middleware::from_fn(app_only))
+        .route_layer(from_fn_with_state("个人助理", app_only))
 }
 
 #[derive(Deserialize)]

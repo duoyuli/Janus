@@ -6,7 +6,9 @@
 //! `library`, `runs` (runs, chats, usage, files) and `streams` (event streams and MCP).
 
 use crate::orchestrator::{App, Refused};
+use axum::extract::{Extension, Request, State};
 use axum::http::{HeaderMap, StatusCode, header};
+use axum::middleware::{Next, from_fn_with_state};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{delete, get, post, put};
 use axum::{Json, Router};
@@ -132,11 +134,19 @@ pub enum Client {
 }
 
 /// Refuse to any other client, paired devices too, what only the app on this Mac may do: make a
-/// pairing code, turn phone access on or off, read or change what of the home folder agents reach.
-fn local_app_only(client: &Client, what: &str) -> Result<(), ApiError> {
+/// pairing code, unpair, turn phone access on or off, read or change what of the home folder agents
+/// reach, the personal assistant. A route is the app's where the router says so
+/// (`route_layer(from_fn_with_state("<what>", app_only))`), never by a check inside its handler.
+// @project-doc docs/operations/20261031-security.md#paired_devices
+async fn app_only(
+    State(what): State<&'static str>,
+    Extension(client): Extension<Client>,
+    req: Request,
+    next: Next,
+) -> Response {
     match client {
-        Client::App => Ok(()),
-        Client::Device(_) => Err(ApiError::forbidden(format!("{what}只给本机的 Janus 应用"))),
+        Client::App => next.run(req).await,
+        Client::Device(_) => ApiError::forbidden(format!("{what}只给本机的 Janus 应用")).into_response(),
     }
 }
 
@@ -145,11 +155,15 @@ fn local_app_only(client: &Client, what: &str) -> Result<(), ApiError> {
 pub fn router(app: Arc<App>, via: Via) -> Router {
     Router::new()
         .route("/api/devices", get(devices::list))
-        .route("/api/devices/pairing", post(devices::pairing))
+        .route("/api/devices/pairing", post(devices::pairing).route_layer(from_fn_with_state("配对码", app_only)))
         .route("/api/devices/claim", post(devices::claim))
         .route("/api/devices/me", get(devices::me))
-        .route("/api/devices/{id}", delete(devices::revoke))
-        .route("/api/lan-access", get(devices::lan_access).put(devices::save_lan_access))
+        .route("/api/devices/{id}", delete(devices::revoke).route_layer(from_fn_with_state("取消配对", app_only)))
+        .route(
+            "/api/lan-access",
+            get(devices::lan_access)
+                .merge(put(devices::save_lan_access).route_layer(from_fn_with_state("手机访问的开关", app_only))),
+        )
         .route("/api/meta", get(setup::meta))
         .route("/api/inspect", get(setup::inspect))
         .route("/api/local-config", get(setup::local_preview))
@@ -181,10 +195,13 @@ pub fn router(app: Arc<App>, via: Via) -> Router {
         .route("/api/agent-id", get(setup::suggest_id))
         .route("/api/agent-env/template", post(setup::env_template))
         .route("/api/roles/draft", post(setup::role_draft))
-        .route("/api/host-env", get(setup::host_env).put(setup::save_host_env))
+        .route(
+            "/api/host-env",
+            get(setup::host_env).put(setup::save_host_env).route_layer(from_fn_with_state("本机环境", app_only)),
+        )
         .route("/api/language", get(setup::language).put(setup::save_language))
         .route("/api/time-zone", get(setup::time_zone).put(setup::save_time_zone))
-        .route("/api/host-env/try", post(setup::try_host_command))
+        .route("/api/host-env/try", post(setup::try_host_command).route_layer(from_fn_with_state("试命令", app_only)))
         .route("/api/setup", get(setup::setup))
         .route("/api/setup/{kind}", post(setup::save))
         .route("/api/setup/{kind}/{id}", delete(setup::remove))
