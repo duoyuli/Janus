@@ -334,9 +334,9 @@ mod tests {
 
     /// `?lang=` is read the same way at every route: zh and en are written in, anything else is
     /// refused with 400, whether the route reads or takes a body.
-    #[tokio::test]
-    async fn every_route_reads_the_language_one_way() {
-        let app = crate::orchestrator::test_app(&crate::scratch::dir("http-lang"));
+    /// A test app served on loopback as the local app reaches it; its base URL.
+    async fn serve_local(name: &str) -> String {
+        let app = crate::orchestrator::test_app(&crate::scratch::dir(name));
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let base = format!("http://{}", listener.local_addr().unwrap());
         let service =
@@ -344,6 +344,12 @@ mod tests {
         tokio::spawn(async move {
             let _ = axum::serve(listener, service).await;
         });
+        base
+    }
+
+    #[tokio::test]
+    async fn every_route_reads_the_language_one_way() {
+        let base = serve_local("http-lang").await;
         let http = reqwest::Client::new();
         let get = |q: &str| http.get(format!("{base}/api/inbox{q}")).send();
         assert_eq!(get("").await.unwrap().status(), reqwest::StatusCode::OK);
@@ -359,5 +365,28 @@ mod tests {
         };
         assert_eq!(post("?lang=en").await.unwrap().status(), reqwest::StatusCode::OK);
         assert_eq!(post("?lang=fr").await.unwrap().status(), reqwest::StatusCode::BAD_REQUEST);
+    }
+
+    #[tokio::test]
+    async fn a_word_that_names_no_choice_is_refused_by_name() {
+        let base = serve_local("http-words").await;
+        let http = reqwest::Client::new();
+        let loop_act = http.post(format!("{base}/api/loops/l1/nap")).send().await.unwrap();
+        assert_eq!(loop_act.status(), reqwest::StatusCode::NOT_FOUND);
+        assert_eq!(loop_act.text().await.unwrap(), "没有这个操作：nap");
+        let pick = http
+            .post(format!("{base}/api/library/picks/add"))
+            .header("content-type", "application/json")
+            .body(r#"{"kind":"plugin","id":"x"}"#)
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(pick.status(), reqwest::StatusCode::BAD_REQUEST);
+        assert_eq!(pick.text().await.unwrap(), "kind 只能是 skill 或 mcp");
+        let year = http.get(format!("{base}/api/usage/receipt?period=year")).send().await.unwrap();
+        assert_eq!(year.status(), reqwest::StatusCode::BAD_REQUEST);
+        assert_eq!(year.text().await.unwrap(), "没有这个区间：year");
+        let week = http.get(format!("{base}/api/usage/receipt?period=week")).send().await.unwrap();
+        assert_eq!(week.status(), reqwest::StatusCode::OK);
     }
 }

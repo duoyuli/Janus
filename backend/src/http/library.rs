@@ -5,6 +5,7 @@ use super::Wording;
 use super::{ApiError, ApiResult, ok, reply};
 use crate::library::Item;
 use crate::orchestrator::App;
+use crate::wire::wire_enum;
 use axum::Json;
 use axum::extract::{Path as UrlPath, State};
 use serde::Deserialize;
@@ -70,6 +71,14 @@ pub(super) async fn picks(State(app): State<Arc<App>>, Wording(lang): Wording) -
     reply(crate::setup_view::picks::shelf(&app.library_view()?, lang))
 }
 
+wire_enum! {
+    /// What kind of recommendation `POST /api/library/picks/add` adds.
+    enum PickKind {
+        Skill = "skill",
+        Mcp = "mcp",
+    }
+}
+
 /// Add a pick (`{kind: "skill" | "mcp", id}`). A skill is imported from its GitHub repository,
 /// through the library's source for the whole repository when there is one, else by adding that
 /// source first. A server that needs nothing is added at once; one that needs a key comes back as
@@ -85,8 +94,12 @@ pub(super) async fn add_pick(
     use crate::setup_view::{mcp_draft, picks};
     let id = body["id"].as_str().unwrap_or("");
     let names = |items: &[Item]| items.iter().map(|i| i.name.clone()).collect::<Vec<_>>().join(lang.pick("、", ", "));
-    match body["kind"].as_str() {
-        Some("skill") => {
+    let kind = body["kind"]
+        .as_str()
+        .and_then(PickKind::parse)
+        .ok_or_else(|| ApiError::bad_request("kind 只能是 skill 或 mcp"))?;
+    match kind {
+        PickKind::Skill => {
             let s = picks::SKILLS.iter().find(|s| s.id() == id).ok_or_else(|| ApiError::not_found("没有这个推荐"))?;
             let have = app.library_view()?["sources"]
                 .as_array()
@@ -117,7 +130,7 @@ pub(super) async fn add_pick(
                 json!({ "items": imported, "message": tr!(lang, "已导入 {what}，全员可用", "Imported {what} · available to everyone") }),
             )
         }
-        Some("mcp") => {
+        PickKind::Mcp => {
             let s = picks::SERVERS.iter().find(|s| s.name == id).ok_or_else(|| ApiError::not_found("没有这个推荐"))?;
             let draft = s.draft(lang);
             if !s.one_click() {
@@ -132,7 +145,6 @@ pub(super) async fn add_pick(
                 json!({ "items": [item], "message": tr!(lang, "已添加 {what}，全员可用", "Added {what} · available to everyone") }),
             )
         }
-        _ => Err(ApiError::bad_request("kind 只能是 skill 或 mcp")),
     }
 }
 

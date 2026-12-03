@@ -3,10 +3,11 @@
 // @project-doc docs/interfaces/20261031-http_api.md#loops
 
 use super::Wording;
-use super::{ApiResult, ok, reply};
+use super::{ApiError, ApiResult, ok, reply};
 use crate::lang::tr;
 use crate::orchestrator::{App, WakeReason, loop_words};
 use crate::schedule::Schedule;
+use crate::wire::wire_enum;
 use axum::Json;
 use axum::extract::{Path as UrlPath, Query, State};
 use serde::Deserialize;
@@ -84,16 +85,27 @@ pub(super) async fn remove(State(app): State<Arc<App>>, UrlPath(id): UrlPath<Str
     ok()
 }
 
+wire_enum! {
+    /// What `POST /api/loops/{id}/{action}` does with a loop.
+    enum LoopAction {
+        /// Wake it now, paused or not.
+        Wake = "wake",
+        Pause = "pause",
+        /// Resume its schedule.
+        Resume = "resume",
+    }
+}
+
 /// Wake a Loop now (`wake`), or stop and start its schedule (`pause`, `resume`).
 pub(super) async fn act(State(app): State<Arc<App>>, UrlPath((id, action)): UrlPath<(String, String)>) -> ApiResult {
-    match action.as_str() {
-        "wake" => {
+    let action = LoopAction::parse(&action).ok_or_else(|| ApiError::not_found(format!("没有这个操作：{action}")))?;
+    match action {
+        LoopAction::Wake => {
             app.loop_def(&id)?;
             app.wake_loop_later(&id, WakeReason::Manual);
             ok()
         }
-        "pause" => reply(app.pause_loop(&id, true)?),
-        "resume" => reply(app.pause_loop(&id, false)?),
-        _ => Err(super::ApiError::not_found(format!("没有这个操作：{action}"))),
+        LoopAction::Pause => reply(app.pause_loop(&id, true)?),
+        LoopAction::Resume => reply(app.pause_loop(&id, false)?),
     }
 }

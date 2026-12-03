@@ -174,8 +174,9 @@ pub(super) async fn usage_receipt(
     use crate::setup_view::bill as receipt;
     let zone = app.time_zone();
     let now = crate::util::now_ms();
-    let (from, to) = receipt::range(&q.period, now, &zone)
+    let period = receipt::Period::parse(&q.period)
         .ok_or_else(|| ApiError::bad_request(format!("没有这个区间：{}", q.period)))?;
+    let (from, to) = receipt::range(period, now, &zone).ok_or_else(|| ApiError::bad_request("算不出这个区间"))?;
     let prices = app.prices();
     let raw = json!(bill::period(&app.db, from, to, &zone, prices.as_deref())?);
     reply(json!({ "receipt": receipt::receipt(&raw, now, &zone, lang), "bill": raw }))

@@ -6,6 +6,7 @@
 
 use crate::lang::{Lang, tr};
 use crate::text::{compact, money, num};
+use crate::wire::wire_enum;
 use jiff::civil::Date;
 use jiff::tz::TimeZone;
 use jiff::{Span, Timestamp};
@@ -47,20 +48,31 @@ fn cost_detail(cost: &Value, lang: Lang) -> Option<String> {
     Some(parts.join(lang.pick("；", "; ")))
 }
 
+wire_enum! {
+    /// A period the usage bill covers, in Janus's time zone.
+    pub enum Period {
+        /// The last seven days, today included.
+        Week = "week",
+        /// The last thirty days, today included.
+        Days30 = "days30",
+        ThisMonth = "thisMonth",
+        LastMonth = "lastMonth",
+    }
+}
+
 /// The days a period covers in Janus's time zone: `[from, to)`, whole days from midnight to
 /// midnight (a day across a clock change is 23 or 25 hours), the last of them today (or the last
 /// day of last month).
-pub fn range(period: &str, now: i64, zone: &TimeZone) -> Option<(i64, i64)> {
+pub fn range(period: Period, now: i64, zone: &TimeZone) -> Option<(i64, i64)> {
     let today = Timestamp::from_millisecond(now).ok()?.to_zoned(zone.clone()).date();
     let tomorrow = today.tomorrow().ok()?;
     let month = today.first_of_month();
     let days = |n: i64| tomorrow.checked_sub(Span::new().days(n)).ok();
     let (from, to) = match period {
-        "week" => (days(7)?, tomorrow),
-        "days30" => (days(30)?, tomorrow),
-        "thisMonth" => (month, tomorrow),
-        "lastMonth" => (month.checked_sub(Span::new().months(1)).ok()?, month),
-        _ => return None,
+        Period::Week => (days(7)?, tomorrow),
+        Period::Days30 => (days(30)?, tomorrow),
+        Period::ThisMonth => (month, tomorrow),
+        Period::LastMonth => (month.checked_sub(Span::new().months(1)).ok()?, month),
     };
     let midnight = |d: Date| d.to_zoned(zone.clone()).ok().map(|z| z.timestamp().as_millisecond());
     Some((midnight(from)?, midnight(to)?))
@@ -278,26 +290,26 @@ mod tests {
         // 2026-11-26 10:00 in Shanghai is 02:00 UTC.
         let now = jiff::Timestamp::from_second(1_795_658_400).unwrap().as_millisecond();
         let sh = TimeZone::get("Asia/Shanghai").unwrap();
-        let (from, to) = range("week", now, &sh).unwrap();
+        let (from, to) = range(Period::Week, now, &sh).unwrap();
         assert_eq!(to - from, 7 * DAY);
         assert_eq!(date(to - 1, &sh, Zh, false), date(now, &sh, Zh, false), "the last day is today");
-        let (from, to) = range("lastMonth", now, &sh).unwrap();
+        let (from, to) = range(Period::LastMonth, now, &sh).unwrap();
         assert_eq!(date(from, &sh, En, false), "Oct 1, 2026");
         assert_eq!(date(to - 1, &sh, Zh, false), "2026年10月31日");
-        let (from, _) = range("thisMonth", now, &sh).unwrap();
+        let (from, _) = range(Period::ThisMonth, now, &sh).unwrap();
         assert_eq!(date(from, &sh, Zh, true), "2026年11月1日 00:00");
-        assert!(range("year", now, &TimeZone::UTC).is_none());
+        assert_eq!(Period::parse("year"), None);
         // New York's clocks go back on 2026-11-01: last month ends at its midnight, an hour later
         // in UTC than a fixed offset from the start of the month would put it.
         let ny = TimeZone::get("America/New_York").unwrap();
-        let (from, to) = range("lastMonth", now, &ny).unwrap();
+        let (from, to) = range(Period::LastMonth, now, &ny).unwrap();
         assert_eq!(
             (date(from, &ny, Zh, true), date(to, &ny, Zh, true)),
             ("2026年10月1日 00:00".into(), "2026年11月1日 00:00".into())
         );
-        let (from, to) = range("week", now, &ny).unwrap();
+        let (from, to) = range(Period::Week, now, &ny).unwrap();
         assert_eq!(to - from, 7 * DAY, "the week after the change has no short day");
-        let (from, to) = range("days30", now, &ny).unwrap();
+        let (from, to) = range(Period::Days30, now, &ny).unwrap();
         assert_eq!(to - from, 30 * DAY + 60 * 60 * 1000, "thirty days across the change are an hour longer");
     }
 
