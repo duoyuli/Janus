@@ -23,7 +23,7 @@ def chats(ctx, c):
     def events():
         return ctx.api("GET", f"/api/runs/{chat}")["events"]
 
-    wait(lambda: [e for e in events() if e["type"] == "agent.status" and e["data"].get("turn") == "idle"], "会话打开后等用户先说", 60)
+    ctx.wait_open(chat)
     c("chat session" in t.fake.calls() and not [e for e in events() if e["type"] == "agent.message"],
       "点开就通过 ACP 打开了会话，Agent 还没有说话")
     c("janus-brief" not in t.fake.calls() and not [e for e in events() if e["type"] == "session.prompt" and e["data"].get("channel") == "system"],
@@ -200,7 +200,7 @@ def long_chats(ctx, c):
     def replied(text):
         return ctx.replied(chat, text)
 
-    wait(lambda: [e for e in events() if e["type"] == "agent.status" and e["data"].get("turn") == "idle"], "会话打开后等用户先说", 60)
+    ctx.wait_open(chat)
     # A conversation much longer than one batch of rows, its replies many lines each: long enough
     # that the summary shows the earlier ones in brief.
     body = "\n".join(f"第 {i + 1} 行：一段比较长的回复，把会话撑得比一批行还长。" for i in range(12))

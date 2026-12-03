@@ -561,13 +561,6 @@ class RunH:
         self.fake.finish_lead(text)
         return self.wait_event("run.delivered", timeout)
 
-    def pending(self, kind):
-        """Requests of `kind` (approval.requested, input.requested, question.escalated) still open."""
-        evs = self.events()
-        done = {e.get("data", {}).get("key") for e in evs if e["type"] in (
-            "approval.granted", "approval.denied", "input.answered", "question.answered", "decision.withdrawn")}
-        return [e for e in evs if e["type"] == kind and e.get("data", {}).get("key") not in done]
-
 
 def _match(e, k, v):
     if k.startswith("data__"):

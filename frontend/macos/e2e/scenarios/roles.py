@@ -88,8 +88,7 @@ def roles(ctx, c):
     else:
         chat = ctx.api("POST", "/api/chats", {"role": "recruiter"})["id"]
     c([m["role_id"] for m in ctx.api("GET", f"/api/runs/{chat}")["run"]["config"]["team"]] == ["recruiter"], "对话的数字员工是招聘顾问")
-    wait(lambda: [e for e in ctx.api("GET", f"/api/runs/{chat}")["events"] if e["type"] == "agent.status" and e["data"].get("turn") == "idle"],
-         "招聘顾问的会话打开", 60)
+    ctx.wait_open(chat, "招聘顾问的会话打开")
     ctx.api("POST", f"/api/runs/{chat}/actions", {"type": "message", "agent": "lead", "text": "开一家网店 [team]"})
     proposal = wait(lambda: ctx.api("GET", f"/api/runs/{chat}/proposal"), "招聘顾问用工具交出三位数字员工", 60)
     c([r["name"] for r in proposal["roles"]] == ["店铺负责人", "文案", "客服"] and [r["n"] for r in proposal["roles"]] == ["1", "2", "3"],
@@ -157,8 +156,7 @@ def roles(ctx, c):
     c(code == 400 and "已经处理过" in text, "同一批不能再创建一次")
     # A chat with someone who may not propose has no such tool.
     other = ctx.api("POST", "/api/chats", {"role": t.member("m1")})["id"]
-    wait(lambda: [e for e in ctx.api("GET", f"/api/runs/{other}")["events"] if e["type"] == "agent.status" and e["data"].get("turn") == "idle"],
-         "别的数字员工的对话打开", 60)
+    ctx.wait_open(other, "别的数字员工的对话打开")
     ctx.api("POST", f"/api/runs/{other}/actions", {"type": "message", "agent": "lead", "text": "也开一家网店 [team]"})
     wait(lambda: [e for e in ctx.api("GET", f"/api/runs/{other}")["events"] if e["type"] == "agent.message"], "它回复了", 60)
     c(ctx.api("GET", f"/api/runs/{other}/proposal") is None, "不能提议数字员工的对话交不出这一批")

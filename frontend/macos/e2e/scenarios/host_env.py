@@ -4,7 +4,6 @@
 import os
 
 from app import drawn
-from lib import wait
 from scenarios import scenario
 
 
@@ -33,8 +32,7 @@ def host_env(ctx, c):
     # A session opened now: its home folder is the person's, but what is hidden.
     t = ctx.team("hostenv", members=("m1",))
     chat = ctx.api("POST", "/api/chats", {"role": t.member("m1")})["id"]
-    wait(lambda: [e for e in ctx.api("GET", f"/api/runs/{chat}")["events"] if e["type"] == "agent.status" and e["data"].get("turn") == "idle"],
-         "会话打开", 60)
+    ctx.wait_open(chat, "会话打开")
     home = os.path.join(ctx.home, "data", "agents", t.member_conn["id"], "home")
 
     def same(rel):

@@ -21,7 +21,7 @@ def retract(ctx, c):
     def offer():
         return ctx.api("GET", f"/api/runs/{chat}/view?session=agent:lead")["sessions"]["agent:lead"]["retract"]
 
-    wait(lambda: [e for e in events() if e["type"] == "agent.status" and e["data"].get("turn") == "idle"], "会话打开后等用户先说", 60)
+    ctx.wait_open(chat)
     ctx.api("POST", f"/api/runs/{chat}/actions",
             {"type": "message", "agent": "lead", "text": "[slow] 写错了", "images": [{"data": PNG, "name": "草图.png", "mimeType": "image/png"}]})
     wait(lambda: prompts(), "数字员工开始处理第一条消息", 60)

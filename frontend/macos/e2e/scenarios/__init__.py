@@ -91,6 +91,11 @@ class Ctx(lib.Ctx):
         evs = self.api("GET", f"/api/runs/{run_id}")["events"]
         return [e for e in evs if e["type"] == "agent.message" and f"回复：{text}" in e["data"].get("text", e["text"])]
 
+    def wait_open(self, run_id, what="会话打开后等用户先说"):
+        """Until run `run_id`'s session is open and waits for the person to speak first."""
+        lib.wait(lambda: [e for e in self.api("GET", f"/api/runs/{run_id}")["events"]
+                          if e["type"] == "agent.status" and e["data"].get("turn") == "idle"], what, 60)
+
     def chat(self, role, text):
         """A new conversation with `role`, `text` said in it and answered; its run id."""
         run_id = self.api("POST", "/api/chats", {"role": role})["id"]
