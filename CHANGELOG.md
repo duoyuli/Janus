@@ -4,6 +4,22 @@ Janus 的版本按日期命名，新版本写在最上面，每节列出这一�
 
 Janus versions are named by date, newest first. Each section lists the changes of that version: what people can see, and bug fixes, performance and stability improvements (internal ones included), in Chinese and then in English. Write the section for a version in `CHANGELOG.md` before releasing it: the `Release` workflow uses that section as the GitHub Release notes and fails when there is no `## <version>` section. A release candidate (RC) gets a section too, titled with its version (`## 2026.11.27-rc.1`); when its changes ship in a stable version, merge those RC sections into the stable one. See [CI and releases](docs/operations/20261101-ci_release.md#release) for the format and the release steps.
 
+## 2026.12.03.5
+
+- 修复：Agent 请你批准一个操作、却没有给「拒绝」选项时，你点「拒绝」实际回给它的是「允许一次」。现在这种情况回给它的是「已取消」，不会再把拒绝当成允许。
+- 修复：个人助理的模型地址留空（用厂商默认的地址）时，主动判断通知的请求发不出去；平时的对话不受影响。现在判断和对话一样使用厂商的默认地址。
+- 修复：你在卡片上回答协作者的提问时，选了选项又写了补充，负责人只看到选项、看不到补充。现在负责人在看板上也能看到你写的补充。
+- 修复：删除任务或对话时，Pi 在 Janus 隔离目录里留下的会话记录没有一起删掉。现在和 Codex、Claude Code 的会话记录一样一起删除。
+- 修复：服务重启后应用的事件流重新连上时，期间装好的运行组件新版本要等到下一次检查更新才在设置页显示。现在重新连上时会重读运行组件。
+- 内部：`janus --help` 列出全部配置项；端到端测试从约 7.5 分钟缩短到约 1.5 分钟；发布时只有本机运行器离线才在 GitHub 的 Mac 上打包；工程文档按当前代码逐篇修正。
+
+- Fix: when an agent asked you to approve something without offering a "Reject" option, clicking "Reject" actually sent it "Allow once". It now gets "Cancelled" instead, so a rejection is never taken as an approval.
+- Fix: with the assistant's model address left empty (the provider's default), its requests to judge notifications had nowhere to go; conversations were not affected. Judging now uses the provider's default address, as conversations do.
+- Fix: when you answered a collaborator's question on its card with an option and a note, the lead saw the option but not the note. The lead's board now shows your note too.
+- Fix: deleting a task or chat left Pi's session records behind in Janus's isolated folder. They are now removed along with Codex's and Claude Code's.
+- Fix: when the app's event stream reconnected after the service restarted, a runtime component version installed in between did not show in Settings until the next update check. The app now reads the runtime components again when it reconnects.
+- Internal: `janus --help` lists every setting; the end-to-end tests go from about 7.5 minutes to about 1.5; releases package on GitHub's Mac only when the local runner is offline; the engineering docs were corrected against the current code.
+
 ## 2026.12.03.4
 
 - 修复：负责人转给你的协作者提问，不选选项、只在下面的框里写字时，「提交回答」是灰的，点不了；协作者问的如果没有选项，这张卡片根本没法回答。现在和负责人请你拍板的卡片一样，不选选项时写下的就是回答，选了选项时写的是补充说明；输入框的提示也这样写。（#14）
