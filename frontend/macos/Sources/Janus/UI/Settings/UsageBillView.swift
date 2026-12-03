@@ -2,7 +2,7 @@ import AppKit
 import SwiftUI
 
 /// The usage bill over a period, across every run: Agents and their models, the token total and its
-/// parts, active days and the cache hit rate, from `GET /api/usage`. The last period picked comes
+/// parts, active days and the cache hit rate, from `GET /api/usage/receipt`. The last period picked comes
 /// back next time.
 // @project-doc docs/architecture/20261031-frontend.md#usage_bill
 struct UsageBillView: View {

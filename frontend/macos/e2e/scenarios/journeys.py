@@ -218,9 +218,7 @@ def usage(ctx, c):
     c(ledger["run"]["completeness"] == "partial", "有会话没上报时 Run 的用量标为部分上报")
     cost = ledger["run"]["cost"]["lines"]
     c(cost and cost[0]["amount"] == 0.25 and cost[0]["currency"] == "USD", f"费用取 Agent 上报的 0.25 USD：{cost}")
-    import time as _t
-    now = int(_t.time() * 1000)
-    bill = ctx.api("GET", f"/api/usage?from={now - 3600_000}&to={now + 60_000}")
+    bill = ctx.api("GET", "/api/usage/receipt?period=week")["bill"]
     c(bill["runs"] >= 1 and (bill["tokens"]["total"] or 0) >= 5500, f"时间段账单包括这个 Run（{bill['runs']} 个 Run，{bill['tokens']['total']} tokens）")
     want = ledger["run"]["tokens"]["total"]
     ctx.ui(c, run.id, lambda r, s: r.get("tokens") == want, f"应用算出的 Run 用量与服务一致（{want} tokens）",

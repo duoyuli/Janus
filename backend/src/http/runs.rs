@@ -11,7 +11,6 @@ use axum::http::header;
 use axum::response::IntoResponse;
 use serde::Deserialize;
 use serde_json::{Value, json};
-use std::path::PathBuf;
 use std::sync::Arc;
 
 #[derive(Deserialize)]
@@ -165,22 +164,6 @@ pub(super) async fn usage(
 }
 
 #[derive(Deserialize)]
-pub(super) struct Period {
-    from: i64,
-    to: i64,
-}
-
-/// The usage bill over a period, across runs (`backend/src/bill.rs`).
-pub(super) async fn usage_bill(State(app): State<Arc<App>>, Query(p): Query<Period>) -> ApiResult {
-    const MAX_DAYS: i64 = 400;
-    if p.to <= p.from || p.to - p.from > MAX_DAYS * 24 * 60 * 60 * 1000 {
-        return Err(ApiError::bad_request(format!("区间要在 1 毫秒到 {MAX_DAYS} 天之间")));
-    }
-    let prices = app.prices();
-    reply(bill::period(&app.db, p.from, p.to, &app.time_zone(), prices.as_deref())?)
-}
-
-#[derive(Deserialize)]
 pub(super) struct ReceiptQuery {
     /// `week`, `days30`, `thisMonth` or `lastMonth`, in Janus's time zone.
     period: String,
@@ -208,25 +191,6 @@ pub(super) async fn usage_receipt(State(app): State<Arc<App>>, Query(q): Query<R
 pub(super) async fn sync_prices(State(app): State<Arc<App>>) -> ApiResult {
     let table = app.sync_prices(true).await?;
     reply(json!({ "source": prices::SOURCE, "fetchedAt": table.fetched_at, "count": table.models.len() }))
-}
-
-#[derive(Deserialize)]
-pub(super) struct FileQuery {
-    q: Option<String>,
-}
-
-/// Files in a run's workspace whose path contains `q`, for the `@` menu of the composer.
-// @project-doc docs/interfaces/20261031-http_api.md#run_files
-pub(super) async fn files(
-    State(app): State<Arc<App>>,
-    UrlPath(id): UrlPath<String>,
-    Query(q): Query<FileQuery>,
-) -> ApiResult {
-    let run = stored_run(&app, &id)?;
-    let cwd = PathBuf::from(&run.cwd);
-    // Listing the workspace is blocking work: on the threads kept for it.
-    let files = super::blocking(move || Ok(app.files.search(&cwd, q.q.as_deref().unwrap_or(""), 20))).await?;
-    reply(json!({ "files": files }))
 }
 
 #[derive(Deserialize)]

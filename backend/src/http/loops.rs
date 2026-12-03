@@ -20,11 +20,6 @@ pub(super) struct LoopsQuery {
 }
 
 #[derive(Deserialize)]
-pub(super) struct LangQuery {
-    lang: Option<String>,
-}
-
-#[derive(Deserialize)]
 pub(super) struct ScheduleQuery {
     cron: String,
     lang: Option<String>,
@@ -68,15 +63,6 @@ pub(super) async fn create(
     Json(body): Json<Value>,
 ) -> ApiResult {
     reply(app.create_loop(&workspace, &body).await?)
-}
-
-pub(super) async fn get(
-    State(app): State<Arc<App>>,
-    UrlPath(id): UrlPath<String>,
-    Query(q): Query<LangQuery>,
-) -> ApiResult {
-    let lang = super::views::lang_of(&app, q.lang.as_deref())?;
-    reply(loop_words::shown(app.loop_view(&app.loop_def(&id)?)?, lang, &app.clock()))
 }
 
 /// Change a Loop's `name`, `prompt` and `schedule`.
