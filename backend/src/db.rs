@@ -24,8 +24,8 @@ pub use inbox_marks::InboxMark;
 #[cfg(test)]
 pub use judge::Judged;
 pub use judge::{
-    BatchState, Claim, DecisionKind, Dropped, HOLD_MS, Listed, Outcome, REQUESTS_MAX, Refused, SeenEvent, SkipAsked,
-    SkipWhy, SkipWrite, Snapshot, TellAsked, TellWrite, normalized,
+    BatchState, Claim, DecisionKind, Dropped, FIRST_WAIT, HOLD_MS, Listed, Outcome, REQUESTS_MAX, Refused, SeenEvent,
+    SkipAsked, SkipWhy, SkipWrite, Snapshot, TellAsked, TellWrite, normalized,
 };
 pub use memories::{ChangeBy, Memory, MemoryChange, MemoryKind, MemoryRevision, MemoryWrite, NoteRef};
 pub use weixin::{Lapse, WeixinDelivery, WeixinIn, WeixinLink};

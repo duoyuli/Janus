@@ -1198,6 +1198,18 @@ pub struct Config {
     pub goal_settle: Duration,
     /// How long a failed attempt waits before its task is tried again (`RETRY_AFTER`).
     pub retry_after: Duration,
+    /// How long after start the adapters are first checked for a newer version
+    /// (`adapters::FIRST_CHECK_AFTER`).
+    pub adapter_check_after: Duration,
+    /// How often the assistant looks whether its brief is due, reads the notifications and judges
+    /// what came in (`assistant::work::TICK`).
+    pub assistant_tick: Duration,
+    /// How long the conversation with the assistant is quiet before what came in is judged
+    /// (`assistant::QUIET_TALK`).
+    pub assistant_quiet: Duration,
+    /// How long the first event of a new batch has waited before it is judged
+    /// (`db::FIRST_WAIT`).
+    pub assistant_first_wait: Duration,
     /// Maximum collaborator task attempts running concurrently in a run (`1..=32`).
     pub max_concurrent_attempts: usize,
     /// Goal runs working at the same time; more wait in the dispatch queue (`1..=32`).
@@ -1217,6 +1229,21 @@ pub struct Config {
     /// Where binding the assistant to WeChat starts: Tencent's iLink, a stand-in in tests
     /// (`assistant::weixin`).
     pub weixin_url: String,
+}
+
+impl Config {
+    /// The waits a test's settings shorten take their place; the rest stay as built in.
+    pub fn shorten(&mut self, timers: &crate::config::Timers) {
+        for (wait, shorter) in [
+            (&mut self.retry_after, timers.retry_after),
+            (&mut self.adapter_check_after, timers.adapter_check_after),
+            (&mut self.assistant_tick, timers.assistant_tick),
+            (&mut self.assistant_quiet, timers.assistant_quiet),
+            (&mut self.assistant_first_wait, timers.assistant_first_wait),
+        ] {
+            *wait = shorter.unwrap_or(*wait);
+        }
+    }
 }
 
 /// Locks that each let one kind of change happen at a time, held by `App`. Each says what it

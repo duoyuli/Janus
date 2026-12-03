@@ -192,7 +192,7 @@ async fn each_attempt_asks_before_every_request_and_is_refused_a_third() {
     let (app, _, db) = judging("judge-admit");
     arrive(&app, &db, &[Fake::new(SLACK, "甲", "随便", soon())]).await;
     let snap = snapshot(&app);
-    let claim = app.db.claim(&snap, crate::util::now_ms()).unwrap().unwrap();
+    let claim = app.db.claim(&snap, crate::util::now_ms(), app.cfg.assistant_first_wait).unwrap().unwrap();
     let now = crate::util::now_ms();
     assert_eq!(app.db.admit(&claim.attempt, now).unwrap(), Ok(()));
     assert_eq!(app.db.admit(&claim.attempt, now).unwrap(), Ok(()));
@@ -204,7 +204,7 @@ async fn each_attempt_asks_before_every_request_and_is_refused_a_third() {
 async fn an_event_expiring_under_a_judgment_voids_it_without_a_failure() {
     let (app, _, db) = judging("judge-expire");
     arrive(&app, &db, &[Fake::new(SLACK, "甲", "随便", soon())]).await;
-    let claim = app.db.claim(&snapshot(&app), crate::util::now_ms()).unwrap().unwrap();
+    let claim = app.db.claim(&snapshot(&app), crate::util::now_ms(), app.cfg.assistant_first_wait).unwrap().unwrap();
     let later = crate::util::now_ms() + 6 * 3600 * 1000;
     assert!(app.db.admit(&claim.attempt, later).unwrap().is_err(), "no request for an expired event");
     assert_eq!(app.db.batch_state(&claim.batch).unwrap(), (BatchState::Voided, vec![Outcome::Voided]));
@@ -235,7 +235,7 @@ async fn withdrawing_consent_or_a_lower_tier_stops_what_was_claimed_before() {
     let (app, id, db) = judging("judge-grant");
     let at = soon();
     arrive(&app, &db, &[Fake::new(SLACK, "甲", "随便", at), Fake::new(MAIL, "丁", "随便", at + 1.0)]).await;
-    let claim = app.db.claim(&snapshot(&app), crate::util::now_ms()).unwrap().unwrap();
+    let claim = app.db.claim(&snapshot(&app), crate::util::now_ms(), app.cfg.assistant_first_wait).unwrap().unwrap();
     app.assistant_consent(&json!({ "agree": false })).unwrap();
     assert!(
         app.db.admit(&claim.attempt, crate::util::now_ms()).unwrap().is_err(),
@@ -250,13 +250,16 @@ async fn withdrawing_consent_or_a_lower_tier_stops_what_was_claimed_before() {
     // Back on, only what comes after is judged; then Slack goes down to collect only, and Mail is
     // turned off.
     app.assistant_consent(&json!({ "agree": true })).unwrap();
-    assert!(app.db.claim(&snapshot(&app), crate::util::now_ms()).unwrap().is_none(), "the old ones stay revoked");
+    assert!(
+        app.db.claim(&snapshot(&app), crate::util::now_ms(), app.cfg.assistant_first_wait).unwrap().is_none(),
+        "the old ones stay revoked"
+    );
     // Delivered after the apps entered their tiers, before the tiers change below.
     let since = app.db.get::<Source>(&id).unwrap().unwrap().apps.iter().map(|a| a.since).max().unwrap();
     std::thread::sleep(std::time::Duration::from_millis(20));
     let at = since as f64 / 1000.0 + 0.01;
     arrive(&app, &db, &[Fake::new(SLACK, "乙", "随便", at), Fake::new(MAIL, "丙", "随便", at)]).await;
-    let claim = app.db.claim(&snapshot(&app), crate::util::now_ms()).unwrap().unwrap();
+    let claim = app.db.claim(&snapshot(&app), crate::util::now_ms(), app.cfg.assistant_first_wait).unwrap().unwrap();
     app.update_assistant_source(&id, &json!({ "app": { "app": SLACK, "tier": "collect" } })).unwrap();
     assert!(app.db.admit(&claim.attempt, crate::util::now_ms()).unwrap().is_err());
     assert_eq!(state(&app, "乙"), "revoked", "a lower tier revokes what waits");
@@ -270,7 +273,10 @@ async fn withdrawing_consent_or_a_lower_tier_stops_what_was_claimed_before() {
         [(SLACK.into(), Tier::Collect), (SMS.into(), Tier::Collect)],
         "one app's tier changed, the others' kept"
     );
-    assert!(app.db.claim(&snapshot(&app), crate::util::now_ms()).unwrap().is_none(), "nothing left to judge");
+    assert!(
+        app.db.claim(&snapshot(&app), crate::util::now_ms(), app.cfg.assistant_first_wait).unwrap().is_none(),
+        "nothing left to judge"
+    );
 
     // A key saved and proactive judging turned off raise the grant too.
     let g = app.db.grant().unwrap();
@@ -288,14 +294,14 @@ async fn the_three_points_a_commit_and_the_person_can_meet() {
     arrive(&app, &db, &[Fake::new(SLACK, "甲", "随便", soon())]).await;
 
     // Before the commit: the person wrote first, the commit is refused, no failure counted.
-    let claim = app.db.claim(&snapshot(&app), crate::util::now_ms()).unwrap().unwrap();
+    let claim = app.db.claim(&snapshot(&app), crate::util::now_ms(), app.cfg.assistant_first_wait).unwrap().unwrap();
     let _first = app.assistant_foreground().unwrap();
     assert!(matches!(commit(&app, &claim, "r1"), Err(Refused::Stale(_))));
     assert_eq!(app.db.batch_state(&claim.batch).unwrap(), (BatchState::Released, vec![Outcome::Preempted]));
     drop(_first);
 
     // During: the commit holds the database; the person's stop comes after and finds nothing.
-    let claim = app.db.claim(&snapshot(&app), crate::util::now_ms()).unwrap().unwrap();
+    let claim = app.db.claim(&snapshot(&app), crate::util::now_ms(), app.cfg.assistant_first_wait).unwrap().unwrap();
     assert_eq!(claim.batch, app.db.batches_for_test().unwrap()[0], "the retry is the same batch");
     let receipt = commit(&app, &claim, "r2").unwrap();
     assert_eq!(app.db.preempt(crate::util::now_ms()).unwrap(), None);
@@ -342,7 +348,7 @@ async fn the_person_writing_stops_a_judgment_under_way() {
 async fn a_judgment_cut_off_by_a_restart_is_tried_again() {
     let (app, _, db) = judging("judge-restart");
     arrive(&app, &db, &[Fake::new(SLACK, "甲", "急", soon())]).await;
-    let claim = app.db.claim(&snapshot(&app), crate::util::now_ms()).unwrap().unwrap();
+    let claim = app.db.claim(&snapshot(&app), crate::util::now_ms(), app.cfg.assistant_first_wait).unwrap().unwrap();
     app.assistant_after_restart().unwrap();
     assert_eq!(app.db.batch_state(&claim.batch).unwrap(), (BatchState::Released, vec![Outcome::Interrupted]));
     app.assistant_judge_tick().await.unwrap();

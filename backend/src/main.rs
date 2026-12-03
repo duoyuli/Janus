@@ -147,26 +147,29 @@ async fn main() -> Result<()> {
         config::log(format!("Janus home 中这些不是 Janus 的：{}（Janus 不读也不删它们）", foreign.join("、")));
     }
     let settings = config::settings();
-    let app = App::new(
-        db,
-        Config {
-            layout,
-            addr: settings.addr.clone(),
-            node: settings.node.clone(),
-            stall_after: orchestrator::STALL_AFTER,
-            goal_settle: goal_settle::SETTLE,
-            retry_after: orchestrator::RETRY_AFTER,
-            max_concurrent_attempts: settings.max_concurrent_attempts,
-            max_running_runs: settings.max_running_runs,
-            max_agent_sessions: settings.max_agent_sessions,
-            max_open_chats: settings.max_open_chats,
-            idle_after: orchestrator::IDLE_AFTER,
-            run_token_budget: settings.run_token_budget,
-            host_home: settings.host_home.clone(),
-            lan_host: settings.lan_host.clone().map_err(anyhow::Error::msg)?,
-            weixin_url: settings.weixin_url.clone(),
-        },
-    );
+    let mut cfg = Config {
+        layout,
+        addr: settings.addr.clone(),
+        node: settings.node.clone(),
+        stall_after: orchestrator::STALL_AFTER,
+        goal_settle: goal_settle::SETTLE,
+        retry_after: orchestrator::RETRY_AFTER,
+        adapter_check_after: adapters::FIRST_CHECK_AFTER,
+        assistant_tick: assistant::work::TICK,
+        assistant_quiet: assistant::QUIET_TALK,
+        assistant_first_wait: db::FIRST_WAIT,
+        max_concurrent_attempts: settings.max_concurrent_attempts,
+        max_running_runs: settings.max_running_runs,
+        max_agent_sessions: settings.max_agent_sessions,
+        max_open_chats: settings.max_open_chats,
+        idle_after: orchestrator::IDLE_AFTER,
+        run_token_budget: settings.run_token_budget,
+        host_home: settings.host_home.clone(),
+        lan_host: settings.lan_host.clone().map_err(anyhow::Error::msg)?,
+        weixin_url: settings.weixin_url.clone(),
+    };
+    cfg.shorten(&settings.timers);
+    let app = App::new(db, cfg);
     app.recover()?;
     app.assistant_after_restart()?;
     app.sync_seeds()?;
@@ -181,30 +184,24 @@ async fn main() -> Result<()> {
     periodic(
         &app,
         "adapter update check stopped",
-        adapters::FIRST_CHECK_AFTER,
+        app.cfg.adapter_check_after,
         adapters::CHECK_EVERY,
         |app| async move { Ok(tokio::task::spawn_blocking(move || app.check_adapter_updates()).await?) },
     );
     // The assistant: whether the daily brief is due, every minute; collecting its notifications,
-    // every minute, and its other sources, every quarter hour.
-    periodic(&app, "assistant brief not written", Duration::from_secs(90), Duration::from_secs(60), |app| async move {
+    // every minute, and its other sources, every quarter hour. The three by the minute start one
+    // after another, a quarter of a minute apart.
+    let minute = app.cfg.assistant_tick;
+    periodic(&app, "assistant brief not written", minute.mul_f32(1.5), minute, |app| async move {
         app.assistant_tick().await
     });
     // What came in is judged, and what was held listed, every minute while the person is idle.
-    periodic(
-        &app,
-        "assistant notifications not judged",
-        Duration::from_secs(75),
-        Duration::from_secs(60),
-        |app| async move { app.assistant_judge_tick().await },
-    );
-    periodic(
-        &app,
-        "assistant notifications not collected",
-        Duration::from_secs(60),
-        assistant::work::NOTICES_EVERY,
-        |app| async move { app.assistant_collect_tick(assistant::work::NOTICE_SOURCES).await },
-    );
+    periodic(&app, "assistant notifications not judged", minute.mul_f32(1.25), minute, |app| async move {
+        app.assistant_judge_tick().await
+    });
+    periodic(&app, "assistant notifications not collected", minute, minute, |app| async move {
+        app.assistant_collect_tick(assistant::work::NOTICE_SOURCES).await
+    });
     periodic(
         &app,
         "assistant sources not collected",

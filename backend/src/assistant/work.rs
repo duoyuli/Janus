@@ -22,8 +22,9 @@ use std::sync::Arc;
 
 /// How often folders and session records are collected while the assistant is set up.
 pub const COLLECT_EVERY: std::time::Duration = std::time::Duration::from_secs(15 * 60);
-/// How often notifications are: macOS drops them soon, and reading them stays on this Mac.
-pub const NOTICES_EVERY: std::time::Duration = std::time::Duration::from_secs(60);
+/// The assistant's minute: how often it looks whether its brief is due, judges what came in and
+/// reads the notifications (macOS drops them soon, and reading them stays on this Mac).
+pub const TICK: std::time::Duration = std::time::Duration::from_secs(60);
 /// The sources each collection reads.
 pub const NOTICE_SOURCES: &[SourceKind] = &[SourceKind::Notifications];
 pub const OTHER_SOURCES: &[SourceKind] = &[SourceKind::Folder, SourceKind::Sessions];

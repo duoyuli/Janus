@@ -737,3 +737,23 @@ fn reopened_attempts_hand_in_with_the_tool_in_both_languages() {
         }
     }
 }
+
+/// The end-to-end tests run on shortened waits, so what they no longer sit through is held here:
+/// the built-in waits, and that settings shorten only the ones they name.
+#[test]
+fn settings_shorten_only_the_waits_they_name() {
+    assert_eq!(RETRY_AFTER, Duration::from_secs(30));
+    assert_eq!(crate::adapters::FIRST_CHECK_AFTER, Duration::from_secs(45));
+    assert_eq!(crate::assistant::work::TICK, Duration::from_secs(60));
+    assert_eq!(crate::assistant::QUIET_TALK, Duration::from_secs(3 * 60));
+    assert_eq!(crate::db::FIRST_WAIT, Duration::from_secs(60));
+
+    let short = Duration::from_millis(250);
+    let timers = crate::config::Timers { retry_after: Some(short), assistant_quiet: Some(short), ..Default::default() };
+    let dir = crate::scratch::dir("shortened-waits");
+    let app = test_app_with(&dir, |c| c.shorten(&timers));
+    assert_eq!((app.cfg.retry_after, app.cfg.assistant_quiet), (short, short));
+    assert_eq!(app.cfg.adapter_check_after, crate::adapters::FIRST_CHECK_AFTER);
+    assert_eq!(app.cfg.assistant_tick, crate::assistant::work::TICK);
+    assert_eq!(app.cfg.assistant_first_wait, crate::db::FIRST_WAIT);
+}

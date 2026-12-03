@@ -26,7 +26,7 @@ use std::sync::atomic::Ordering;
 
 /// How long the conversation is quiet (the person's last message, or the last answer) before
 /// what came in is judged.
-const QUIET_TALK_MS: i64 = 3 * 60 * 1000;
+pub const QUIET_TALK: std::time::Duration = std::time::Duration::from_secs(3 * 60);
 /// How long a "still typing" beat from the app holds judging off.
 pub const TYPING_MS: i64 = 30 * 1000;
 /// How often at most a digest is written outside the first after the quiet hours.
@@ -390,7 +390,7 @@ impl App {
     }
 
     /// Whether the person is away from the assistant: not writing, not waiting for an answer,
-    /// nothing said for `QUIET_TALK_MS`, and nothing else running.
+    /// nothing said for `Config.assistant_quiet`, and nothing else running.
     fn assistant_idle(&self, now: i64) -> Result<bool> {
         if self.assistant.foreground.load(Ordering::SeqCst) > 0 || self.assistant.doing.lock().unwrap().is_some() {
             return Ok(false);
@@ -398,7 +398,7 @@ impl App {
         if self.assistant.typing_at.lock().unwrap().is_some_and(|at| now - at < TYPING_MS) {
             return Ok(false);
         }
-        Ok(self.db.last_talk_at()?.is_none_or(|at| now - at >= QUIET_TALK_MS))
+        Ok(self.db.last_talk_at()?.is_none_or(|at| now - at >= self.cfg.assistant_quiet.as_millis() as i64))
     }
 
     /// Every minute: hold what came in the quiet hours; while the person is idle, list what was
@@ -488,7 +488,7 @@ impl App {
         }
         let snap =
             Snapshot { grant, api: s.api.as_str().into(), base_url: s.endpoint().into(), model: s.model.clone() };
-        let Some(claim) = self.db.claim(&snap, c.now)? else { return Ok(()) };
+        let Some(claim) = self.db.claim(&snap, c.now, self.cfg.assistant_first_wait)? else { return Ok(()) };
         let stop = Arc::new(tokio::sync::Notify::new());
         *self.assistant.judging.lock().unwrap() = Some(Judging { stop: stop.clone() });
         // The person may have written, or started writing, while it was claimed.

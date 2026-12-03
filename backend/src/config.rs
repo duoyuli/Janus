@@ -7,6 +7,7 @@
 use std::io::Write;
 use std::path::PathBuf;
 use std::sync::LazyLock;
+use std::time::Duration;
 
 // @project-doc docs/interfaces/20261031-configuration.md#settings
 pub struct Settings {
@@ -39,6 +40,34 @@ pub struct Settings {
     /// Where binding the assistant to WeChat starts: `JANUS_WEIXIN_URL`, default Tencent's iLink
     /// (`https://ilinkai.weixin.qq.com`). Only the tests set it, to a stand-in on the loopback.
     pub weixin_url: String,
+    /// The waits the end-to-end tests shorten (`Timers`).
+    pub timers: Timers,
+}
+
+/// Waits a test may shorten, each read in milliseconds from its environment variable; unset, the
+/// wait is the one written beside its use. Only the end-to-end tests set them, so a scenario does
+/// not sit through minutes of real time.
+// @project-doc docs/interfaces/20261031-configuration.md#test_timers
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Timers {
+    /// `JANUS_RETRY_AFTER_MS`: how long a failed attempt waits before its task is tried again.
+    pub retry_after: Option<Duration>,
+    /// `JANUS_ADAPTER_CHECK_AFTER_MS`: how long after start the adapters are first checked for a
+    /// newer version.
+    pub adapter_check_after: Option<Duration>,
+    /// `JANUS_ASSISTANT_TICK_MS`: how often the assistant looks whether its brief is due, reads
+    /// the notifications and judges what came in.
+    pub assistant_tick: Option<Duration>,
+    /// `JANUS_ASSISTANT_QUIET_MS`: how long the conversation with the assistant is quiet before
+    /// what came in is judged.
+    pub assistant_quiet: Option<Duration>,
+    /// `JANUS_ASSISTANT_FIRST_WAIT_MS`: how long the first event of a new batch has waited.
+    pub assistant_first_wait: Option<Duration>,
+}
+
+/// A wait in milliseconds: a positive whole number, anything else is unset.
+fn parse_millis(env: Option<&str>) -> Option<Duration> {
+    parse_positive_i64(env, None).map(|ms| Duration::from_millis(ms as u64))
 }
 
 /// `JANUS_LAN_HOST` read: unset or empty is every interface; anything else must be an address.
@@ -132,6 +161,16 @@ static SETTINGS: LazyLock<Settings> = LazyLock::new(|| {
         // Read lossily: a value that is not text fails as an address instead of reading as unset.
         weixin_url: pick("JANUS_WEIXIN_URL", "weixin_url", "https://ilinkai.weixin.qq.com"),
         lan_host: lan_host(std::env::var_os("JANUS_LAN_HOST").map(|v| v.to_string_lossy().into_owned()).as_deref()),
+        timers: {
+            let millis = |env: &str| parse_millis(std::env::var(env).ok().as_deref());
+            Timers {
+                retry_after: millis("JANUS_RETRY_AFTER_MS"),
+                adapter_check_after: millis("JANUS_ADAPTER_CHECK_AFTER_MS"),
+                assistant_tick: millis("JANUS_ASSISTANT_TICK_MS"),
+                assistant_quiet: millis("JANUS_ASSISTANT_QUIET_MS"),
+                assistant_first_wait: millis("JANUS_ASSISTANT_FIRST_WAIT_MS"),
+            }
+        },
     }
 });
 
@@ -195,5 +234,15 @@ mod tests {
         assert_eq!(parse_concurrency(None, None, DEFAULT_MAX_RUNNING_RUNS), DEFAULT_MAX_RUNNING_RUNS);
         assert_eq!(parse_positive_i64(None, t.get("run_token_budget")), Some(500_000));
         assert_eq!(parse_positive_i64(Some("0"), t.get("run_token_budget")), None);
+    }
+
+    /// A wait a test shortens is a positive number of milliseconds; anything else leaves the
+    /// built-in wait.
+    #[test]
+    fn a_shortened_wait_is_positive_milliseconds() {
+        assert_eq!(parse_millis(Some(" 1500 ")), Some(Duration::from_millis(1500)));
+        for unset in [None, Some(""), Some("0"), Some("-5"), Some("2s")] {
+            assert_eq!(parse_millis(unset), None, "{unset:?}");
+        }
     }
 }

@@ -36,6 +36,21 @@ max_open_chats = 8
 
 安装适配器时调用的 `npm` 从 Janus 进程的 `PATH` 中查找。
 
+<a id="test_timers"></a>
+### 测试缩短的等待
+
+下面几个等待时长只给测试用：端到端测试启动服务时用环境变量把它们调短，场景就不用实时等上几分钟。值是毫秒，必须是正整数，其他写法按没有设置处理；没有 `config.toml` 键。不设置时是默认值，后端的单元测试（`settings_shorten_only_the_waits_they_name`）断言这些默认值没有变。启动时它们写进 `App.cfg`（`Config::shorten`），代码只读 `App.cfg`。
+
+| 环境变量 | 默认值 | 等的是什么 |
+| --- | --- | --- |
+| `JANUS_RETRY_AFTER_MS` | 30 秒（`RETRY_AFTER`） | 尝试失败后到再试一次，负责人会话断开后到重开，见 [Run 生命周期：重试](../domains/20261031-run_lifecycle.md#retry) |
+| `JANUS_ADAPTER_CHECK_AFTER_MS` | 45 秒（`adapters::FIRST_CHECK_AFTER`） | 服务启动后到第一次检查适配器的新版本，见 [ACP 适配器管理：检查更新](../architecture/20261031-adapters.md#update_check) |
+| `JANUS_ASSISTANT_TICK_MS` | 60 秒（`assistant::work::TICK`） | 个人助理每隔多久看一次简报到没到时间、读一次系统通知、判断一次新来的事；三件事启动后依次在 1.5、1 和 1.25 个周期开始 |
+| `JANUS_ASSISTANT_QUIET_MS` | 3 分钟（`assistant::QUIET_TALK`） | 和助理的对话静默多久之后才判断新来的事，见[个人助理：主动判断](../domains/20261202-assistant.md#judging) |
+| `JANUS_ASSISTANT_FIRST_WAIT_MS` | 1 分钟（`db::FIRST_WAIT`） | 一批里的第一件事等多久才开始判断，让接连到来的几件进同一批 |
+
+哪些测试的服务用了多短的值见[测试：端到端验证](../operations/20261031-testing.md#e2e)。
+
 <a id="compile_time"></a>
 ## 编译期常量
 

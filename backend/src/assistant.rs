@@ -33,6 +33,7 @@ use std::sync::Mutex;
 mod bplist;
 mod changes;
 mod judge;
+pub use judge::QUIET_TALK;
 mod notices;
 mod notifications;
 mod prompts;

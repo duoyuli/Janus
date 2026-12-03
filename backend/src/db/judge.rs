@@ -18,7 +18,7 @@ pub const EVENT_TTL_MS: i64 = 6 * 3600 * 1000;
 /// The most events a batch holds.
 pub const BATCH_MAX: usize = 8;
 /// How long the first event of a new batch has waited, so a burst goes in one batch.
-pub const FIRST_WAIT_MS: i64 = 60 * 1000;
+pub const FIRST_WAIT: std::time::Duration = std::time::Duration::from_secs(60);
 /// Attempts at one batch before its events are given up on (two retries).
 pub const ATTEMPTS_MAX: i64 = 3;
 /// Model requests one attempt may make: its answer, and one correction.
@@ -473,9 +473,9 @@ impl Db {
 
     /// Claim a batch for a new attempt held to `snap`: the oldest batch waiting for a retry, else
     /// a new one of the oldest events waiting (up to `BATCH_MAX`) once the first has waited
-    /// `FIRST_WAIT_MS`; only events of apps still judged. None when there is nothing to judge, or
+    /// `first_wait`; only events of apps still judged. None when there is nothing to judge, or
     /// the grant is no longer `snap`'s.
-    pub fn claim(&self, snap: &Snapshot, now: i64) -> Result<Option<Claim>> {
+    pub fn claim(&self, snap: &Snapshot, now: i64, first_wait: std::time::Duration) -> Result<Option<Claim>> {
         let mut conn = self.0.lock().unwrap();
         let tx = conn.transaction()?;
         if grant_in(&tx)? != snap.grant {
@@ -520,7 +520,7 @@ impl Db {
                 let picked: Vec<&(String, String, String, i64)> =
                     waiting.iter().filter(|(_, s, a, _)| allowed(s, a)).take(BATCH_MAX).collect();
                 match picked.first() {
-                    Some(first) if first.3 <= now - FIRST_WAIT_MS => {}
+                    Some(first) if first.3 <= now - first_wait.as_millis() as i64 => {}
                     _ => return Ok(None),
                 }
                 let id = crate::util::new_id("b");
