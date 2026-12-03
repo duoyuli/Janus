@@ -12,7 +12,6 @@
 发现了但没有在当次处理的问题。处理后从本节删除。
 
 - 2026-12-02 `release.yml` 的 `publish` 还没遇到过 `gh run rerun <Release 的 run id> --failed`：重跑时它读的是这次运行已经上传的产物（`runs/{id}/artifacts`），这条路径还没有实际跑过。下一次 Release 因为等 CI 失败而结束、按[发布步骤](docs/operations/20261101-ci_release.md#release)重跑时确认 `publish` 找到并下载了上一次尝试的产物，确认后删掉这一条。
-- 2026-12-03 `just e2e --packaged --real` 中产品端到端测试的 `assistant` 场景失败过一次：17 秒处等应用的助理主页（对话、等你处理、待办、关于我）和服务端一致，等了 60 秒超时；同一构建上单独重跑（`just e2e-product --packaged --only assistant`）和随后完整的 `just e2e` 都通过。当时 `real`、`real-pi`、`real-assistant` 同时在跑真实 Agent，疑似负载下应用读助理视图慢了。再出现时看那次报告里应用最后的状态缺哪一块，确认原因后修复并删掉这一条。
 
 <a id="checklist"></a>
 ## 规则与教训的对应

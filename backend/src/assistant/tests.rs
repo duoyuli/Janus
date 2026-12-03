@@ -101,6 +101,28 @@ async fn nothing_is_read_or_sent_before_the_person_consents() {
     assert!(app.collect_assistant(SourceKind::ALL).await.is_err(), "withdrawn consent stops collecting");
 }
 
+/// A look that finds nothing new still moves the time the page shows ("收集", "看过一遍"): the
+/// app is told once that minute changes, or its page keeps the time of an earlier look.
+#[tokio::test]
+async fn a_look_with_nothing_new_tells_the_app_once_its_minute_changes() {
+    let (app, d) = ready("look-minute");
+    let f = d.join("notes");
+    std::fs::create_dir_all(&f).unwrap();
+    std::fs::write(f.join("a.md"), "x").unwrap();
+    let id = folder(&app, &f, false);
+    app.collect_assistant(SourceKind::ALL).await.unwrap();
+    app.assistant.collected.lock().unwrap().get_mut(&id).unwrap().at -= 60_000;
+    let mut heard = app.changes.subscribe();
+    assert_eq!(app.collect_assistant(SourceKind::ALL).await.unwrap()["new"], 0);
+    assert!(matches!(heard.try_recv(), Ok(crate::orchestrator::Change::Assistant)), "the shown time moved");
+
+    let at = |ms: i64, error: Option<&str>| sources::Collected { at: ms, error: error.map(str::to_string) };
+    let minute = 29_000_000 * 60_000;
+    assert!(!at(minute + 59_999, None).shows_otherwise_than(&at(minute, None)), "the same minute shows the same");
+    assert!(at(minute + 60_000, None).shows_otherwise_than(&at(minute + 59_999, None)));
+    assert!(at(minute, Some("gone")).shows_otherwise_than(&at(minute, None)));
+}
+
 #[tokio::test]
 async fn a_folder_is_collected_file_by_file_and_follows_changes() {
     let (app, d) = ready("folder");

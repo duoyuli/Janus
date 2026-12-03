@@ -29,6 +29,15 @@ pub struct Collected {
     pub error: Option<String>,
 }
 
+impl Collected {
+    /// Whether the assistant's page shows this collection otherwise than `before`: another error,
+    /// or another minute in the times it writes ("收集", "看过一遍"), which are to the minute.
+    pub(crate) fn shows_otherwise_than(&self, before: &Collected) -> bool {
+        const MINUTE: i64 = 60_000;
+        self.error != before.error || self.at.div_euclid(MINUTE) != before.at.div_euclid(MINUTE)
+    }
+}
+
 /// How deep and how much of a folder is read.
 const FOLDER_DEPTH: usize = 5;
 const FOLDER_FILES: usize = 3000;
@@ -320,7 +329,9 @@ impl App {
                 continue;
             }
             let before = all.insert(source.id.clone(), collected.clone());
-            news |= before.is_none_or(|b| b.error != collected.error);
+            // A look that found nothing still moves the time the page shows: the app hears of it
+            // once that minute changes, not on every look.
+            news |= before.is_none_or(|b| collected.shows_otherwise_than(&b));
         }
         if total > 0 || news {
             self.assistant_changed();
