@@ -1150,3 +1150,22 @@ fn apps_judged_in_the_quiet_hours_too_are_judged_as_the_others() {
     );
     assert_eq!(problems(&conn).unwrap(), Vec::<String>::new());
 }
+
+/// Version 47: the conversation's messages say which pictures came with them; the ones before
+/// had none.
+#[test]
+fn messages_from_before_pictures_have_none() {
+    let path = temp_path("message-images");
+    drop(open(&path).unwrap());
+    let conn = Connection::open(&path).unwrap();
+    conn.execute_batch(
+        "ALTER TABLE assistant_messages DROP COLUMN images;
+         INSERT INTO assistant_messages (id, kind, text, at, via) VALUES ('u1', 'user', '你好', 100, 'weixin');",
+    )
+    .unwrap();
+    conn.pragma_update(None, "user_version", 46).unwrap();
+    drop(conn);
+    let (db, _) = open(&path).unwrap();
+    let m = db.messages(0).unwrap();
+    assert_eq!((m[0].text.as_str(), m[0].via, m[0].images.len()), ("你好", crate::db::Via::Weixin, 0));
+}

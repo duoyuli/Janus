@@ -452,6 +452,7 @@ async fn the_assistant_answers_the_app_on_this_mac_only() {
         ("POST", "/api/assistant/weixin/pin"),
         ("POST", "/api/assistant/weixin/cancel"),
         ("DELETE", "/api/assistant/weixin"),
+        ("GET", "/api/assistant/images/u1/1"),
     ] {
         let m = reqwest::Method::from_bytes(method.as_bytes()).unwrap();
         let r = phone(http().request(m.clone(), format!("{lan}{path}"))).json_body(&json!({})).send().await.unwrap();

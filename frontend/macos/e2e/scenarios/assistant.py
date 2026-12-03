@@ -14,6 +14,12 @@ from app import drawn
 from lib import ROOT, wait
 from scenarios import scenario
 
+# A 1×1 PNG: what a pasted screenshot looks like to Janus.
+PNG = bytes.fromhex(
+    "89504e470d0a1a0a0000000d4948445200000001000000010806000000"
+    "1f15c4890000000d49444154789c6360f8cf00000301010018dd8db4000000"
+    "0049454e44ae426082")
+
 FAKE_PI = os.path.join(ROOT, "backend", "testdata", "fake_pi.py")
 SIDECAR = os.path.join(ROOT, "backend", "assistant")
 
@@ -310,6 +316,25 @@ def assistant(ctx, c):
     wrote = [r for d in view["log"] for r in d["rows"] if r["kind"] == "简报"]
     c(st["assistant"]["briefs"] == [] and wrote and wrote[0]["line"].endswith("（已删除）") and wrote[0]["action"] is None,
       f"在简报页删掉了今天的简报，「它做过的事」里还记着：{wrote[0]['line'] if wrote else None}")
+
+    # A picture pasted into the conversation as ⌘V does, sent alone with the send key: the model
+    # is shown it, and the app draws it from the server's address for it.
+    pic = os.path.join(ctx.path("assistant-picture"), "截图.png")
+    with open(pic, "wb") as f:
+        f.write(PNG)
+    before = len(ctx.api("GET", "/api/assistant?lang=zh")["messages"])
+    app.do("open assistant", "assistant-page home", f"paste {pic}", "press command-return")
+    wait(lambda: len(ctx.api("GET", "/api/assistant?lang=zh")["messages"]) >= before + 2, "图片那条回答了", 60)
+    start = json.load(open(os.path.join(ctx.home, "tmp", "assistant", "start.json")))
+    sent = next(m for m in reversed(ctx.api("GET", "/api/assistant?lang=zh")["messages"]) if m["kind"] == "user")
+    c([i["mimeType"] for i in start["images"]] == ["image/png"] and start["prompt"] == "[图片 1 张]",
+      f"贴进对话框的图片随这条发给了模型（{[i['mimeType'] for i in start['images']]}，提示「{start['prompt']}」）")
+    served = ctx.api("GET", sent["images"][0]["url"], raw=True) if sent["images"] else b""
+    c(served == PNG, f"服务端按消息里的地址给出这张图片（{len(served)} 字节）")
+    st = same("应用里带图片的消息和服务端一致", lambda a: a["messages"])
+    app.do("open assistant", "shot assistant-picture")
+    c(drawn(app.picture("assistant-picture")) and st["assistant"]["messages"][-2]["images"] == sent["images"],
+      "应用：对话里那条消息画着图片的缩略图（assistant-picture.png）")
 
     # Clearing the conversation: its messages go and are not sent again; what it kept stays.
     kept = len(view["memory"]["topics"])

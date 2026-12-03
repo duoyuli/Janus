@@ -36,6 +36,7 @@
 │   │   ├── devices/<设备>.json      # 配对的浏览器和手机：名字、时间和设备令牌的 SHA-256，取消配对时删除
 │   │   └── library/<资源>.json      # 资源库 MCP 服务器的环境变量和 HTTP header 值
 │   ├── roles/<数字员工>/avatar.png  # 数字员工的头像，256×256 PNG，删除数字员工时一起删
+│   ├── assistant/images/<消息>/     # 用户在助理的对话里（应用或微信）发的图片，清空对话或删除助理的数据时删
 │   ├── agents/<agent>/
 │   │   ├── config/                  # Agent 的配置目录（CODEX_HOME、CLAUDE_CONFIG_DIR、PI_CODING_AGENT_DIR）：登录状态、设置、会话记录
 │   │   └── home/                    # Agent 进程的 HOME 和 XDG 目录：用户目录的镜像（每项链接到用户的原位置，挡住的除外；原有的同名内容改名为 <名字>.janus-own），和它自己装的工具链和缓存

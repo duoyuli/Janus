@@ -880,3 +880,44 @@ async fn a_tool_after_the_consent_went_keeps_nothing() {
     assert!(error);
     assert!(app.db.assistant_memory().unwrap().is_empty(), "nothing kept after the consent was withdrawn");
 }
+
+#[tokio::test]
+async fn a_picture_goes_with_its_own_message_only_and_stays_until_the_conversation_is_cleared() {
+    use base64::Engine;
+    let (app, _d) = ready("pictures");
+    let png = b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR".to_vec();
+    let data = base64::engine::general_purpose::STANDARD.encode(&png);
+    let not_png = base64::engine::general_purpose::STANDARD.encode(b"hello");
+
+    // One picture refused refuses the message: nothing kept, no wake.
+    let refused =
+        app.assistant_message(&json!({ "text": "看看", "images": [{ "data": data }, { "data": not_png }] })).await;
+    assert!(refused.unwrap_err().to_string().contains("第 2 张"));
+    assert!(app.db.messages(0).unwrap().is_empty() && !app.cfg.layout.assistant_images().exists());
+
+    // A picture alone is a message; the model is shown it, the prompt says it came.
+    app.assistant_message(&json!({ "text": "", "images": [{ "data": data, "name": "截图.png" }] })).await.unwrap();
+    let s = started(&app);
+    assert_eq!(s["images"], json!([{ "type": "image", "mimeType": "image/png", "data": data }]));
+    assert_eq!(s["prompt"], "[图片 1 张]");
+    let said = app.db.messages(0).unwrap()[0].clone();
+    let view = app.assistant_view(Lang::Zh, None).unwrap();
+    assert_eq!(
+        view["messages"][0]["images"],
+        json!([{ "url": format!("/api/assistant/images/{}/1", said.id), "mimeType": "image/png", "size": png.len() }])
+    );
+    assert_eq!(app.assistant_image(&said.id, 1).unwrap(), Some(("image/png", png)));
+    assert_eq!(app.assistant_image(&said.id, 2).unwrap(), None, "only the pictures the message has");
+    assert_eq!(app.assistant_image(&said.id, 0).unwrap(), None);
+    assert_eq!(app.assistant_image("u-none", 1).unwrap(), None);
+
+    // The next answer names it in the history and does not send it again.
+    say(&app, "它是什么").await;
+    let s = started(&app);
+    assert_eq!(s["images"], json!([]));
+    assert!(s["history"].to_string().contains("[图片 1 张]"), "{}", s["history"]);
+
+    app.clear_assistant_messages().unwrap();
+    assert!(!app.cfg.layout.assistant_images().exists(), "cleared with the conversation");
+    assert_eq!(app.assistant_image(&said.id, 1).unwrap(), None);
+}

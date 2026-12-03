@@ -1567,6 +1567,8 @@
 "收集失败" = "Couldn't collect";
 "简报没写成" = "Couldn't write the brief";
 "助理没回上" = "The assistant couldn't answer";
+"看大图" = "View larger";
+"第 %lld 张图片" = "Picture %lld";
 "没加上" = "Couldn't add it";
 "没改成" = "Couldn't change it";
 "移除「%@」？" = "Remove \"%@\"?";

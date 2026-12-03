@@ -460,6 +460,7 @@ impl App {
             self.weixin_stop()?;
             self.db.forget_assistant()?;
             crate::layout::remove(&self.cfg.layout.assistant_key());
+            crate::layout::remove(&self.cfg.layout.assistant_images());
         }
         self.assistant.collected.lock().unwrap().clear();
         self.assistant.failure.lock().unwrap().clear();

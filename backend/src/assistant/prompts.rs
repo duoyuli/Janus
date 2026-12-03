@@ -79,9 +79,20 @@ pub fn test(l: Lang) -> String {
 
 /// The prompt of an answer to the person's message `text`, said `via` the app or WeChat: from
 /// WeChat, it is asked to answer in plain text, which WeChat shows as it is.
-pub fn reply(l: Lang, text: &str, via: crate::db::Via) -> String {
+/// A message's words with how many pictures came with it, as the model reads them: only the
+/// pictures of the message being answered are shown to it, those of earlier ones are named.
+pub fn with_pictures(l: Lang, text: &str, images: usize) -> String {
+    match (images, text.is_empty()) {
+        (0, _) => text.to_string(),
+        (n, true) => tr!(l, "[图片 {n} 张]", "[{n} picture(s)]"),
+        (n, false) => tr!(l, "{text}\n[图片 {n} 张]", "{text}\n[{n} picture(s)]"),
+    }
+}
+
+pub fn reply(l: Lang, text: &str, via: crate::db::Via, images: usize) -> String {
+    let text = with_pictures(l, text, images);
     match via {
-        crate::db::Via::App => text.to_string(),
+        crate::db::Via::App => text,
         crate::db::Via::Weixin => tr!(
             l,
             "（这条消息是用户在微信里发来的，你的回答会发回微信：用纯文字回答，不用 Markdown 的表格、标题和代码块。）\n\n{text}",

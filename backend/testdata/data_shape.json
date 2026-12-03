@@ -1,5 +1,5 @@
 {
-  "dataVersion": 46,
+  "dataVersion": 47,
   "tables": [
     "CREATE INDEX assistant_attempts_batch ON assistant_attempts (batch)",
     "CREATE INDEX assistant_batch_members_event ON assistant_batch_members (event)",
@@ -31,7 +31,7 @@
     "CREATE TABLE assistant_items ( id TEXT PRIMARY KEY, source TEXT NOT NULL, key TEXT NOT NULL, title TEXT NOT NULL, body TEXT NOT NULL, at INTEGER NOT NULL, seen_at INTEGER NOT NULL, UNIQUE (source, key))",
     "CREATE TABLE assistant_log ( id TEXT PRIMARY KEY, kind TEXT NOT NULL, data TEXT NOT NULL, at INTEGER NOT NULL, undone_at INTEGER)",
     "CREATE TABLE assistant_memory ( id TEXT PRIMARY KEY, topic TEXT NOT NULL, text TEXT NOT NULL, basis TEXT NOT NULL, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL)",
-    "CREATE TABLE assistant_messages ( id TEXT PRIMARY KEY, kind TEXT NOT NULL, text TEXT NOT NULL, at INTEGER NOT NULL, via TEXT NOT NULL DEFAULT 'app')",
+    "CREATE TABLE assistant_messages ( id TEXT PRIMARY KEY, kind TEXT NOT NULL, text TEXT NOT NULL, at INTEGER NOT NULL, via TEXT NOT NULL DEFAULT 'app', images TEXT NOT NULL DEFAULT '[]')",
     "CREATE TABLE assistant_notice_cursors ( source TEXT PRIMARY KEY, delivered REAL NOT NULL, rec_id INTEGER NOT NULL, file INTEGER NOT NULL, high_rec INTEGER, at INTEGER NOT NULL)",
     "CREATE TABLE assistant_proposals ( id TEXT PRIMARY KEY, source TEXT NOT NULL, title TEXT NOT NULL, why TEXT NOT NULL, ops TEXT NOT NULL, status TEXT NOT NULL, created_at INTEGER NOT NULL, decided_at INTEGER)",
     "CREATE TABLE assistant_tells ( message TEXT PRIMARY KEY, title TEXT NOT NULL, next TEXT, evidence TEXT NOT NULL)",

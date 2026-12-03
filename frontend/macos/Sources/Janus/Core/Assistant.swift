@@ -121,8 +121,10 @@ extension AppStore {
         await assistantDo("POST", "/brief", timeout: Self.wakeTimeout, failed: L.text("简报没写成"))
     }
 
-    func askAssistant(_ text: String) async -> Bool {
-        await assistantDo("POST", "/messages", ["text": JSON(text)], timeout: Self.wakeTimeout, failed: L.text("助理没回上")) != nil
+    /// Say `text` to the assistant with `images`; whether it answered.
+    func askAssistant(_ text: String, images: [PastedImage] = []) async -> Bool {
+        let body: JSON = ["text": JSON(text), "images": .array(images.map(\.json))]
+        return await assistantDo("POST", "/messages", body, timeout: Self.wakeTimeout, failed: L.text("助理没回上")) != nil
     }
 
     func addAssistantSource(_ body: JSON) async {

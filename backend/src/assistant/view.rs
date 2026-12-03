@@ -314,6 +314,12 @@ impl App {
                     "viaLabel": (m.kind == MessageKind::User && m.via == Via::Weixin).then(|| tr!(l, "微信", "WeChat")),
                     // How an answer to WeChat went back; none while it is being answered or sent.
                     "delivery": sent.get(&m.id).or(unanswered.get(&m.id)).cloned().flatten(),
+                    // The pictures the person sent with it, for the app to fetch and show.
+                    "images": m.images.iter().enumerate().map(|(i, p)| json!({
+                        "url": format!("/api/assistant/images/{}/{}", m.id, i + 1),
+                        "mimeType": p.mime_type,
+                        "size": p.size,
+                    })).collect::<Vec<_>>(),
                     // A tell's or a digest's parts; null for the others.
                     "parts": self.message_parts(m, &sources, &c, l)?,
                 }))

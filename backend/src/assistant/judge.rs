@@ -287,7 +287,14 @@ impl JudgeTalk<'_> {
                     None => title.clone(),
                 };
                 TellWrite {
-                    message: Message { id: new_id("a"), kind: MessageKind::Tell, text, at: now, via: Via::App },
+                    message: Message {
+                        id: new_id("a"),
+                        kind: MessageKind::Tell,
+                        text,
+                        at: now,
+                        via: Via::App,
+                        images: vec![],
+                    },
                     events,
                     title,
                     next,
@@ -445,7 +452,8 @@ impl App {
                     "Held for you: {listed}, listed below in order; {more} more next time."
                 ),
             };
-            let m = Message { id: new_id("a"), kind: MessageKind::Digest, text, at: c.now, via: Via::App };
+            let m =
+                Message { id: new_id("a"), kind: MessageKind::Digest, text, at: c.now, via: Via::App, images: vec![] };
             let log = LogEntry {
                 id: new_id("l"),
                 kind: LogKind::Digest,

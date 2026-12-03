@@ -2,8 +2,10 @@
 npm, the versions its lock file fixes, and judges a notification with it (docs/domains/20261202-assistant.md#judging).
 The model is a stand-in on 127.0.0.1 that speaks OpenAI's chat completions, so no tokens are spent;
 it records every request, which shows how many reached the model per attempt: one when the model
-fails (the SDK does not retry), two when the first hand-in is wrong and corrected, never more."""
+fails (the SDK does not retry), two when the first hand-in is wrong and corrected, never more.
+A picture sent to the assistant then reaches the model as an image part of the person's message."""
 
+import base64
 import copy
 import json
 import os
@@ -13,7 +15,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 from lib import wait
 from scenarios import scenario
-from scenarios.assistant import notification_db
+from scenarios.assistant import PNG, notification_db
 
 APP = "com.example.e2e-chat"
 
@@ -45,7 +47,15 @@ class Model:
                 self.end_headers()
                 text = "\n".join(m["content"] if isinstance(m["content"], str) else "".join(p.get("text", "") for p in m["content"] or [])
                                  for m in body["messages"] if m["role"] == "user")
-                batch = re.search(r"batch[:：]\s*(\S+)", text).group(1)
+                found = re.search(r"batch[:：]\s*(\S+)", text)
+                if not found:
+                    # Not a judgment: the person's message, answered in words.
+                    chunk = {"id": "c1", "object": "chat.completion.chunk", "model": "stand-in",
+                             "choices": [{"index": 0, "delta": {"role": "assistant", "content": "看到了"}, "finish_reason": "stop"}]}
+                    self.wfile.write(f"data: {json.dumps(chunk, ensure_ascii=False)}\n\n".encode())
+                    self.wfile.write(b"data: [DONE]\n\n")
+                    return
+                batch = found.group(1)
                 events = re.findall(r'<event id="([^"]+)" evidence="([^"]+)"', text)
                 if body["messages"][-1]["role"] == "tool":
                     args = {"batch": batch, "skips": [],
@@ -107,5 +117,14 @@ def real_assistant(ctx, c):
               f"对话里一条「主动告诉你」，出处是 Rust 从证据写的（{tell and tell['parts']['fact']}）")
             sent = json.dumps(asked, ensure_ascii=False)
             c("旧的一条" not in sent and "sk-e2e-not-a-key" not in sent, "打开之前收到的那条没发给模型；密钥只在请求头里，不在请求体里")
+
+            # A picture sent to the assistant reaches the model through the real pi SDK, as an
+            # image part of the person's message.
+            png = base64.b64encode(PNG).decode()
+            ctx.api("POST", "/api/assistant/messages", {"text": "这是什么", "images": [{"data": png, "name": "a.png"}]}, timeout=120)
+            last = [m for m in model.requests[-1]["messages"] if m["role"] == "user"][-1]
+            parts = last["content"] if isinstance(last["content"], list) else []
+            urls = [p.get("image_url", {}).get("url", "") for p in parts if p.get("type") == "image_url"]
+            c(urls == [f"data:image/png;base64,{png}"], f"图片作为这句话的一部分发给了模型（{[u[:30] for u in urls]}）")
         finally:
             model.httpd.shutdown()

@@ -23,6 +23,7 @@ pub(super) fn routes() -> Router<Arc<App>> {
         .route("/api/assistant/brief", post(brief))
         .route("/api/assistant/briefs/{id}", delete(drop_brief))
         .route("/api/assistant/messages", post(message).delete(clear_messages))
+        .route("/api/assistant/images/{message}/{n}", get(image))
         .route("/api/assistant/typing", post(typing))
         .route("/api/assistant/sources", post(add_source))
         .route("/api/assistant/sources/{id}", put(update_source).delete(remove_source))
@@ -76,6 +77,15 @@ async fn brief(State(app): State<Arc<App>>) -> ApiResult {
 
 async fn message(State(app): State<Arc<App>>, Body(body): Body<Value>) -> ApiResult {
     reply(app.assistant_message(&body).await?)
+}
+
+/// The `n`th picture (from 1) of a message of the conversation, as it was sent.
+async fn image(State(app): State<Arc<App>>, UrlPath((message, n)): UrlPath<(String, usize)>) -> ApiResult {
+    use axum::response::IntoResponse;
+    match app.assistant_image(&message, n)? {
+        Some((mime, bytes)) => Ok(([(axum::http::header::CONTENT_TYPE, mime)], bytes).into_response()),
+        None => Err(ApiError::not_found("没有这张图片")),
+    }
 }
 
 async fn typing(State(app): State<Arc<App>>) -> ApiResult {

@@ -1,4 +1,5 @@
-//! Images the person pastes into a goal or a message.
+//! Images the person pastes into a goal or a message. The checks (`check`, `decode`) are also
+//! the personal assistant's, for the pictures of its conversation.
 //!
 //! The app sends them base64 with the goal or the message. They are stored in the run's or the
 //! chat's `attachments/` (`RunDirs::attachments`), and the text the agent receives names each one on a line of
@@ -38,35 +39,56 @@ pub fn sniff(bytes: &[u8]) -> Option<(&'static str, &'static str)> {
     }
 }
 
-/// Decode and store the images of one goal or message. Returns, for each, `{path, mimeType,
-/// name, size}`; nothing is stored when any of them is refused.
-pub fn save(run: &RunDirs, images: &[Value]) -> Result<Vec<Value>> {
+/// One image checked by its first bytes: its bytes, its type and the file extension for it.
+pub struct Checked {
+    pub bytes: Vec<u8>,
+    pub mime: &'static str,
+    pub ext: &'static str,
+}
+
+/// Check the bytes of the `n`th image (from 1, for the error): at most `MAX_IMAGE_BYTES`, and a
+/// PNG, JPEG, GIF or WebP by its first bytes.
+pub fn check(bytes: Vec<u8>, n: usize) -> Result<Checked> {
+    if bytes.len() > MAX_IMAGE_BYTES {
+        bail!("第 {n} 张图片超过 {} MB", MAX_IMAGE_BYTES / 1024 / 1024);
+    }
+    let (mime, ext) = sniff(&bytes).with_context(|| format!("第 {n} 张图片不是 PNG、JPEG、GIF 或 WebP"))?;
+    Ok(Checked { bytes, mime, ext })
+}
+
+/// Decode the images of one goal or message, as the app sends them (`[{data, name}]`, the data
+/// base64 or a data URL), each checked with the name it came with; an error when any of them is
+/// refused, so nothing of a refused message is stored.
+pub fn decode(images: &[Value]) -> Result<Vec<(Checked, String)>> {
     if images.len() > MAX_IMAGES {
         bail!("一次最多附 {MAX_IMAGES} 张图片");
     }
-    let mut decoded = vec![];
+    let mut out = vec![];
     for (i, img) in images.iter().enumerate() {
         let data = img["data"].as_str().unwrap_or("").trim();
         // A data URL is accepted as well as bare base64.
         let data = data.split_once(";base64,").map_or(data, |(_, d)| d);
         let bytes = STANDARD.decode(data).with_context(|| format!("第 {} 张图片的数据不是有效的 base64", i + 1))?;
-        if bytes.len() > MAX_IMAGE_BYTES {
-            bail!("第 {} 张图片超过 {} MB", i + 1, MAX_IMAGE_BYTES / 1024 / 1024);
-        }
-        let (mime, ext) = sniff(&bytes).with_context(|| format!("第 {} 张图片不是 PNG、JPEG、GIF 或 WebP", i + 1))?;
         let name: String = img["name"].as_str().unwrap_or("").chars().filter(|c| !c.is_control()).take(80).collect();
-        decoded.push((bytes, mime, ext, name));
+        out.push((check(bytes, i + 1)?, name));
     }
+    Ok(out)
+}
+
+/// Decode and store the images of one goal or message. Returns, for each, `{path, mimeType,
+/// name, size}`; nothing is stored when any of them is refused.
+pub fn save(run: &RunDirs, images: &[Value]) -> Result<Vec<Value>> {
+    let decoded = decode(images)?;
     if decoded.is_empty() {
         return Ok(vec![]);
     }
     let dir = run.attachments();
     std::fs::create_dir_all(&dir)?;
     let mut out = vec![];
-    for (bytes, mime, ext, name) in decoded {
-        let path = dir.join(format!("{}.{ext}", crate::util::new_id("")));
-        std::fs::write(&path, &bytes)?;
-        out.push(json!({ "path": path, "mimeType": mime, "name": name, "size": bytes.len() }));
+    for (c, name) in decoded {
+        let path = dir.join(format!("{}.{}", crate::util::new_id(""), c.ext));
+        std::fs::write(&path, &c.bytes)?;
+        out.push(json!({ "path": path, "mimeType": c.mime, "name": name, "size": c.bytes.len() }));
     }
     Ok(out)
 }

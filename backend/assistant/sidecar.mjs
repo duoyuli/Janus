@@ -76,7 +76,7 @@ async function run(start) {
     provider: "janus",
     baseUrl,
     reasoning: false,
-    input: ["text"],
+    input: ["text", "image"],
     cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
     contextWindow: 128000,
     maxTokens: 8192,
@@ -149,7 +149,8 @@ async function run(start) {
   });
 
   const timer = setTimeout(() => agent.abort(), (start.timeoutSecs ?? 240) * 1000);
-  await agent.prompt(start.prompt);
+  // The pictures of the message being answered, if any (pi's image content).
+  await agent.prompt(start.prompt, start.images ?? []);
   clearTimeout(timer);
   if (agent.state.errorMessage) {
     send({ type: "error", message: agent.state.errorMessage });

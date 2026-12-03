@@ -17,7 +17,7 @@ mod judge;
 mod memories;
 mod weixin;
 pub use assistant::{
-    FolderOp, Item, LogEntry, LogKind, MemoryEntry, Message, MessageKind, Proposal, ProposalStatus, Todo, Via,
+    FolderOp, Item, LogEntry, LogKind, MemoryEntry, Message, MessageKind, Picture, Proposal, ProposalStatus, Todo, Via,
 };
 pub use evidence::{Evidence, Gap, GapKind, NoticeCursor, NoticeItem, RecordBy};
 pub use inbox_marks::InboxMark;

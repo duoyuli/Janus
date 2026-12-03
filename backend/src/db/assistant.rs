@@ -116,6 +116,17 @@ pub struct Message {
     pub text: String,
     pub at: i64,
     pub via: Via,
+    /// The pictures the person sent with it, in `Layout::assistant_images` under its id.
+    pub images: Vec<Picture>,
+}
+
+/// A picture of a message: its file under the message's folder, its type and size.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Picture {
+    pub file: String,
+    pub mime_type: String,
+    pub size: u64,
 }
 
 wire_enum! {
@@ -189,12 +200,14 @@ fn proposal_of(r: &rusqlite::Row) -> rusqlite::Result<Proposal> {
 fn message_of(r: &rusqlite::Row) -> rusqlite::Result<Message> {
     let kind: String = r.get(1)?;
     let via: String = r.get(4)?;
+    let images: String = r.get(5)?;
     Ok(Message {
         id: r.get(0)?,
         kind: MessageKind::parse(&kind).unwrap_or(MessageKind::Reply),
         text: r.get(2)?,
         at: r.get(3)?,
         via: Via::parse(&via).unwrap_or_default(),
+        images: serde_json::from_str(&images).unwrap_or_default(),
     })
 }
 
@@ -480,9 +493,9 @@ impl Db {
         let mut conn = self.0.lock().unwrap();
         let tx = conn.transaction()?;
         let n = tx.execute(
-            "INSERT INTO assistant_messages (id, kind, text, at, via) SELECT ?1, ?2, ?3, ?4, ?5
-             WHERE EXISTS (SELECT 1 FROM assistant_messages WHERE id = ?6)",
-            params![m.id, m.kind.as_str(), m.text, m.at, m.via.as_str(), said],
+            "INSERT INTO assistant_messages (id, kind, text, at, via, images) SELECT ?1, ?2, ?3, ?4, ?5, ?6
+             WHERE EXISTS (SELECT 1 FROM assistant_messages WHERE id = ?7)",
+            params![m.id, m.kind.as_str(), m.text, m.at, m.via.as_str(), pictures(&m.images), said],
         )?;
         tx.execute("UPDATE assistant_weixin_replies SET reply = ?1 WHERE said = ?2", params![m.id, said])?;
         tx.commit()?;
@@ -492,10 +505,36 @@ impl Db {
     /// The conversation's messages since `since`, oldest first.
     pub fn messages(&self, since: i64) -> Result<Vec<Message>> {
         let conn = self.0.lock().unwrap();
-        let mut stmt =
-            conn.prepare("SELECT id, kind, text, at, via FROM assistant_messages WHERE at >= ?1 ORDER BY at, id")?;
+        let mut stmt = conn
+            .prepare("SELECT id, kind, text, at, via, images FROM assistant_messages WHERE at >= ?1 ORDER BY at, id")?;
         let rows = stmt.query_map(params![since], message_of)?;
         Ok(rows.collect::<rusqlite::Result<_>>()?)
+    }
+
+    /// Message `id`, if it is still there.
+    pub fn message(&self, id: &str) -> Result<Option<Message>> {
+        let conn = self.0.lock().unwrap();
+        Ok(conn
+            .query_row(
+                "SELECT id, kind, text, at, via, images FROM assistant_messages WHERE id = ?1",
+                params![id],
+                message_of,
+            )
+            .optional()?)
+    }
+
+    /// Keep the pictures of message `id` (its words followed by `note` when one is given), and
+    /// it as it now is; none when it is gone (the conversation was cleared meanwhile).
+    pub fn set_message_pictures(&self, id: &str, images: &[Picture], note: Option<&str>) -> Result<Option<Message>> {
+        let conn = self.0.lock().unwrap();
+        conn.execute(
+            "UPDATE assistant_messages SET images = ?2,
+                 text = CASE WHEN ?3 IS NULL THEN text WHEN text = '' THEN ?3 ELSE text || char(10) || ?3 END
+             WHERE id = ?1",
+            params![id, pictures(images), note],
+        )?;
+        drop(conn);
+        self.message(id)
     }
 
     /// When the person last wrote or was last answered.
@@ -518,6 +557,7 @@ impl Db {
                         text: r.get(1)?,
                         at: r.get(2)?,
                         via: Via::App,
+                        images: vec![],
                     })
                 },
             )
@@ -556,7 +596,14 @@ impl Db {
         let mut stmt =
             conn.prepare("SELECT id, text, at FROM assistant_messages WHERE kind = 'brief' ORDER BY at DESC, id DESC")?;
         let rows = stmt.query_map([], |r| {
-            Ok(Message { id: r.get(0)?, kind: MessageKind::Brief, text: r.get(1)?, at: r.get(2)?, via: Via::App })
+            Ok(Message {
+                id: r.get(0)?,
+                kind: MessageKind::Brief,
+                text: r.get(1)?,
+                at: r.get(2)?,
+                via: Via::App,
+                images: vec![],
+            })
         })?;
         Ok(rows.collect::<rusqlite::Result<_>>()?)
     }
@@ -667,10 +714,15 @@ pub(super) fn put_item_in(conn: &rusqlite::Connection, it: &Item) -> Result<bool
     Ok(true)
 }
 
+/// A message's pictures as stored.
+fn pictures(p: &[Picture]) -> String {
+    serde_json::to_string(p).unwrap_or_else(|_| "[]".into())
+}
+
 pub(super) fn add_message_in(conn: &rusqlite::Connection, m: &Message) -> Result<()> {
     conn.execute(
-        "INSERT INTO assistant_messages (id, kind, text, at, via) VALUES (?1, ?2, ?3, ?4, ?5)",
-        params![m.id, m.kind.as_str(), m.text, m.at, m.via.as_str()],
+        "INSERT INTO assistant_messages (id, kind, text, at, via, images) VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+        params![m.id, m.kind.as_str(), m.text, m.at, m.via.as_str(), pictures(&m.images)],
     )?;
     Ok(())
 }

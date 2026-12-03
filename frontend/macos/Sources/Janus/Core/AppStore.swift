@@ -77,8 +77,10 @@ final class AppStore {
     var assistantScheduleOpen = false
     /// The proposal opened for approval, over the home page.
     var assistantProposal: String?
-    /// What the person is writing to the assistant, kept while they look at other pages.
+    /// What the person is writing to the assistant, and the pictures pasted with it, kept while
+    /// they look at other pages.
     var assistantDraft = ""
+    var assistantImages: [PastedImage] = []
     /// When the try of the assistant's model under way started, and how the last one went
     /// (`ok`, `text`), shown beside the button.
     var assistantTesting: Date?

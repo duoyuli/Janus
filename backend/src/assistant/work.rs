@@ -10,7 +10,8 @@
 // @project-doc docs/domains/20261202-assistant.md#wakes
 
 use super::{Source, SourceKind, changes, prompts, tools};
-use crate::db::{FolderOp, LogEntry, LogKind, MemoryEntry, Message, MessageKind, ProposalStatus, Via};
+use crate::attachments::Checked;
+use crate::db::{FolderOp, LogEntry, LogKind, MemoryEntry, Message, MessageKind, Picture, ProposalStatus, Via};
 use crate::lang::tr;
 use crate::orchestrator::App;
 use crate::util::{new_id, now_ms};
@@ -81,12 +82,14 @@ impl App {
     async fn wake(self: &Arc<Self>, job: Job, by: Option<&str>, prompt: String, history: Vec<Value>) -> Result<String> {
         let one = self.assistant.busy.lock().await;
         // Nothing to check before it begins: it always does.
-        Ok(self.wake_held(&one, job, by, prompt, history, || Ok(true)).await?.unwrap_or_default())
+        Ok(self.wake_held(&one, job, by, prompt, history, vec![], || Ok(true)).await?.unwrap_or_default())
     }
 
-    /// `wake`, with its lock (`busy`) already held; none, and no wake, when `begin` says no as
-    /// it begins. `begin` is asked under `doing`'s lock, the one clearing the conversation
-    /// checks, so a clear comes whole before it or after the wake is marked begun.
+    /// `wake`, with its lock (`busy`) already held and the pictures to show with the prompt
+    /// (`images`, pi's image content); none, and no wake, when `begin` says no as it begins.
+    /// `begin` is asked under `doing`'s lock, the one clearing the conversation checks, so a
+    /// clear comes whole before it or after the wake is marked begun.
+    #[allow(clippy::too_many_arguments)] // the wake's lock and its prompt's parts, each its own
     async fn wake_held(
         self: &Arc<Self>,
         _one: &tokio::sync::MutexGuard<'_, ()>,
@@ -94,6 +97,7 @@ impl App {
         by: Option<&str>,
         prompt: String,
         history: Vec<Value>,
+        images: Vec<Value>,
         begin: impl FnOnce() -> Result<bool>,
     ) -> Result<Option<String>> {
         // Read once the wake before it is done: the person may have withdrawn consent meanwhile.
@@ -128,6 +132,7 @@ impl App {
                 "system": prompts::system(l, settings.name(), &sources, &c.format(c.now, "%Y-%m-%d %H:%M %Z")),
                 "history": history,
                 "prompt": prompt,
+                "images": images,
                 "tools": tools::definitions(l, job),
                 // Only against a model that never stops: lookups are counted by the tools.
                 "maxTurns": 40,
@@ -152,7 +157,7 @@ impl App {
         let since = self.clock().format(since, "%Y-%m-%d %H:%M");
         let id = new_id("b");
         let text = self.wake(Job::Brief, Some(&id), prompts::brief(l, &since), vec![]).await?;
-        let m = Message { id, kind: MessageKind::Brief, text, at: now_ms(), via: Via::App };
+        let m = Message { id, kind: MessageKind::Brief, text, at: now_ms(), via: Via::App, images: vec![] };
         self.db.add_message(&m)?;
         self.db.add_log(&LogEntry {
             id: new_id("l"),
@@ -187,32 +192,81 @@ impl App {
                 bail!("它正在回复，等回完再清空");
             }
             self.db.clear_conversation()?;
+            crate::layout::remove(&self.cfg.layout.assistant_images());
         }
         self.assistant_changed();
         Ok(json!({ "ok": true }))
     }
 
-    /// The person writes to the assistant in the app; its answer comes back once written.
+    /// The person writes to the assistant in the app, maybe with pictures (`images`, as a run's
+    /// message takes them: any refused refuses the message); its answer comes back once written.
     pub async fn assistant_message(self: &Arc<Self>, body: &Value) -> Result<Value> {
         let text = body["text"].as_str().unwrap_or_default();
-        let said = Self::assistant_said(text, Via::App).context("消息是空的")?;
+        let images = crate::attachments::decode(body["images"].as_array().map_or(&[][..], |a| a.as_slice()))?;
+        let mut said = Self::assistant_said(text, Via::App, images.len()).context("消息是空的")?;
+        said.images = self.keep_assistant_images(&said.id, images.into_iter().map(|(c, _)| c).collect())?;
         self.db.add_message(&said)?;
         self.assistant_changed();
         let reply = self.assistant_answer(&said, || true).await?.context("对话清空了，这句不再回答")?;
         Ok(json!({ "id": reply.id }))
     }
 
-    /// What the person said `via` the app or WeChat, as a message of the conversation to keep;
-    /// none when it is empty.
-    pub(crate) fn assistant_said(text: &str, via: Via) -> Option<Message> {
+    /// What the person said `via` the app or WeChat, as a message of the conversation to keep,
+    /// its pictures (`images` of them) kept after; none when it has neither words nor pictures.
+    pub(crate) fn assistant_said(text: &str, via: Via, images: usize) -> Option<Message> {
         let text = text.trim();
-        (!text.is_empty()).then(|| Message {
+        (!text.is_empty() || images > 0).then(|| Message {
             id: new_id("u"),
             kind: MessageKind::User,
             text: text.to_string(),
             at: now_ms(),
             via,
+            images: vec![],
         })
+    }
+
+    /// Keep the checked pictures of message `id` in its folder, in order.
+    pub(crate) fn keep_assistant_images(&self, id: &str, images: Vec<Checked>) -> Result<Vec<Picture>> {
+        if images.is_empty() {
+            return Ok(vec![]);
+        }
+        let dir = self.cfg.layout.assistant_images().join(id);
+        std::fs::create_dir_all(&dir)?;
+        let mut out = vec![];
+        for (i, c) in images.into_iter().enumerate() {
+            let file = format!("{}.{}", i + 1, c.ext);
+            std::fs::write(dir.join(&file), &c.bytes)?;
+            out.push(Picture { file, mime_type: c.mime.into(), size: c.bytes.len() as u64 });
+        }
+        Ok(out)
+    }
+
+    /// The `n`th picture (from 1) of message `id`, its type and bytes: only a file the message
+    /// names, read from its own folder.
+    pub fn assistant_image(&self, id: &str, n: usize) -> Result<Option<(&'static str, Vec<u8>)>> {
+        let Some(m) = self.db.message(id)? else { return Ok(None) };
+        let Some(p) = n.checked_sub(1).and_then(|i| m.images.get(i)) else { return Ok(None) };
+        if p.file.contains(['/', '\\']) || p.file.starts_with('.') {
+            return Ok(None);
+        }
+        let Ok(bytes) = std::fs::read(self.cfg.layout.assistant_images().join(&m.id).join(&p.file)) else {
+            return Ok(None);
+        };
+        Ok(crate::attachments::sniff(&bytes).map(|(mime, _)| (mime, bytes)))
+    }
+
+    /// The pictures of `m` as pi's image content, read back and checked again; one gone or
+    /// changed is left out.
+    fn assistant_images_of(&self, m: &Message) -> Vec<Value> {
+        let dir = self.cfg.layout.assistant_images().join(&m.id);
+        m.images
+            .iter()
+            .filter_map(|p| {
+                let bytes = std::fs::read(dir.join(&p.file)).ok()?;
+                let c = crate::attachments::check(bytes, 1).ok()?;
+                Some(json!({ "type": "image", "mimeType": c.mime, "data": base64::Engine::encode(&base64::engine::general_purpose::STANDARD, &c.bytes) }))
+            })
+            .collect()
     }
 
     /// Answer the person's message `said`, once kept: wake the agent with the conversation as
@@ -244,17 +298,18 @@ impl App {
             .rev()
             .map(|m| {
                 let role = if m.kind == MessageKind::User { "user" } else { "assistant" };
-                json!({ "role": role, "text": m.text })
+                json!({ "role": role, "text": prompts::with_pictures(self.language(), &m.text, m.images.len()) })
             })
             .collect();
         let id = new_id("a");
-        let prompt = prompts::reply(self.language(), &said.text, said.via);
+        let prompt = prompts::reply(self.language(), &said.text, said.via, said.images.len());
+        let images = self.assistant_images_of(said);
         // Checked again as the wake begins: the conversation may be cleared just before.
         let begin = || Ok(self.db.has_message(&said.id)? && still());
-        let Some(reply) = self.wake_held(&one, Job::Reply, Some(&id), prompt, history, begin).await? else {
+        let Some(reply) = self.wake_held(&one, Job::Reply, Some(&id), prompt, history, images, begin).await? else {
             return Ok(None);
         };
-        let m = Message { id, kind: MessageKind::Reply, text: reply, at: now_ms(), via: said.via };
+        let m = Message { id, kind: MessageKind::Reply, text: reply, at: now_ms(), via: said.via, images: vec![] };
         let kept = self.db.add_reply(&said.id, &m)?;
         self.assistant_changed();
         Ok(kept.then_some(m))

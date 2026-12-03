@@ -110,6 +110,7 @@ async fn a_batch_is_judged_while_the_person_is_idle_one_decision_each_with_its_o
             text: "在吗".into(),
             at: crate::util::now_ms(),
             via: crate::db::Via::App,
+            images: vec![],
         })
         .unwrap();
     app.assistant_judge_tick().await.unwrap();

@@ -128,8 +128,9 @@ struct AssistantConversation: View {
                 }
                 .onChange(of: messages.count) { withAnimation { proxy.scrollTo("end", anchor: .bottom) } }
             }
-            let empty = store.assistantDraft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            let empty = !drafting
             Composer(text: Binding(get: { store.assistantDraft }, set: { store.assistantDraft = $0 }),
+                     images: Binding(get: { store.assistantImages }, set: { store.assistantImages = $0 }),
                      placeholder: L.text("补充信息、让它整理，或者问点什么…"), disabled: sending || !view["talkable"].truthy, minHeight: 44) { send() } footer: {
                 Text(L.text("你说的它会记进「关于我」，随时能改")).font(.caption).foregroundStyle(.secondary)
                 Spacer()
@@ -154,15 +155,23 @@ struct AssistantConversation: View {
         }
     }
 
-    private var drafting: Bool { !store.assistantDraft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+    private var drafting: Bool {
+        !store.assistantDraft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || !store.assistantImages.isEmpty
+    }
 
     private func send() {
         let text = store.assistantDraft.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !text.isEmpty, !sending else { return }
+        let images = store.assistantImages
+        guard !text.isEmpty || !images.isEmpty, !sending else { return }
         sending = true
         store.assistantDraft = ""
+        store.assistantImages = []
         Task {
-            if !(await store.askAssistant(text)) && store.assistantDraft.isEmpty { store.assistantDraft = text }
+            // Not answered: what was written comes back to the field, unless something new is there.
+            if !(await store.askAssistant(text, images: images)) && store.assistantDraft.isEmpty && store.assistantImages.isEmpty {
+                store.assistantDraft = text
+                store.assistantImages = images
+            }
             sending = false
         }
     }
@@ -190,7 +199,11 @@ struct AssistantMessage: View {
         return HStack {
             if mine { Spacer(minLength: 80) }
             VStack(alignment: .leading, spacing: 8) {
-                if mine { Text(message["text"].str).textSelection(.enabled) } else { MarkdownText(text: message["text"].str) }
+                let images = message["images"].array
+                if !images.isEmpty { AssistantImages(store: store, images: images) }
+                if !message["text"].str.isEmpty {
+                    if mine { Text(message["text"].str).textSelection(.enabled) } else { MarkdownText(text: message["text"].str) }
+                }
                 let kept = message["kept"].array
                 if !kept.isEmpty {
                     FlowLayout(spacing: 6) {
@@ -219,6 +232,46 @@ struct AssistantMessage: View {
             .help(message["at"].str)
             if !mine { Spacer(minLength: 80) }
         }
+    }
+}
+
+/// The pictures sent with a message, small, read from the service (`images[].url`); a click
+/// shows one large.
+struct AssistantImages: View {
+    let store: AppStore
+    let images: [JSON]
+
+    var body: some View {
+        HStack(spacing: 6) {
+            ForEach(Array(images.enumerated()), id: \.offset) { i, img in
+                AssistantImage(store: store, url: img["url"].str, n: i + 1)
+            }
+        }
+    }
+}
+
+private struct AssistantImage: View {
+    let store: AppStore
+    let url: String
+    let n: Int
+    @Local private var data: Data?
+    @Local private var thumb: NSImage?
+    @Local private var open = false
+
+    var body: some View {
+        Button { open = true } label: { Thumb(image: thumb, size: 96) }
+            .buttonStyle(.plain).help(L.text("看大图")).accessibilityLabel(L.text("第 \(n) 张图片"))
+            .disabled(data == nil)
+            .popover(isPresented: $open) {
+                if let data, let image = NSImage(data: data) {
+                    Image(nsImage: image).resizable().scaledToFit().frame(maxWidth: 720, maxHeight: 560).padding(8)
+                }
+            }
+            .task(id: url) {
+                guard let d = try? await store.api.data(url) else { return }
+                data = d
+                thumb = await Task.detached(priority: .userInitiated) { Thumbnails.make(d, side: 96) }.value
+            }
     }
 }
 

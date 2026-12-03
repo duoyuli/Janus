@@ -44,6 +44,9 @@ struct Script {
     /// How long each next `notifystop` takes, in milliseconds; 100 when none.
     stop_delays: VecDeque<u64>,
     notices: Vec<&'static str>,
+    /// What the CDN serves for a picture, and the query of each fetch.
+    picture: Vec<u8>,
+    fetched: Vec<String>,
 }
 
 type Shared = Arc<Mutex<Script>>;
@@ -123,6 +126,14 @@ async fn stand_in() -> (String, Shared) {
                 let b = body(b).await;
                 s.lock().unwrap().typing.push(b["status"].as_i64().unwrap_or(0));
                 axum::Json(json!({ "ret": 0 }))
+            }),
+        )
+        .route(
+            "/c2c/download",
+            get(|State(s): State<Shared>, RawQuery(q): RawQuery| async move {
+                let mut s = s.lock().unwrap();
+                s.fetched.push(q.unwrap_or_default());
+                s.picture.clone()
             }),
         )
         .route(
@@ -381,15 +392,15 @@ async fn a_message_fetched_again_is_answered_once_and_receiving_resumes_from_the
 }
 
 #[tokio::test]
-async fn pictures_are_not_read_and_a_late_answer_stays_on_the_mac() {
+async fn files_are_not_read_and_a_late_answer_stays_on_the_mac() {
     let (url, s) = stand_in().await;
     let app = ready("late", &url);
     connected(&app, &url, &s).await;
-    let mut picture = said(11, "me", "", "ctx");
-    picture["item_list"] = json!([{ "type": 2, "image_item": {} }]);
-    s.lock().unwrap().updates.push_back(json!({ "ret": 0, "msgs": [picture] }));
+    let mut file = said(11, "me", "", "ctx");
+    file["item_list"] = json!([{ "type": 4, "file_item": { "file_name": "合同.pdf" } }]);
+    s.lock().unwrap().updates.push_back(json!({ "ret": 0, "msgs": [file] }));
     until("said so", || s.lock().unwrap().sent.len() == 1).await;
-    assert!(s.lock().unwrap().sent[0].to_string().contains("暂时只能看文字和语音"));
+    assert!(s.lock().unwrap().sent[0].to_string().contains("暂时只能看文字、语音和图片"));
     assert!(app.db.messages(0).unwrap().is_empty(), "nothing woke the assistant");
 
     let mut old = said(12, "me", "昨天的问题", "ctx");
@@ -571,7 +582,7 @@ async fn a_cleared_conversation_does_not_come_back_from_wechat() {
     assert_eq!(s.lock().unwrap().sent.len(), 1);
 
     // A message is kept, then the conversation is cleared before it is answered.
-    let said_now = App::assistant_said("清空前的", crate::db::Via::Weixin).unwrap();
+    let said_now = App::assistant_said("清空前的", crate::db::Via::Weixin, 0).unwrap();
     app.db.add_message(&said_now).unwrap();
     app.db.clear_conversation().unwrap();
     assert!(
@@ -775,7 +786,7 @@ async fn typing_stops_when_the_answer_is_stopped() {
 async fn an_answer_waiting_its_turn_is_decided_when_the_turn_comes() {
     let (url, _s) = stand_in().await;
     let app = ready("turn", &url);
-    let said = App::assistant_said("等着的", crate::db::Via::Weixin).unwrap();
+    let said = App::assistant_said("等着的", crate::db::Via::Weixin, 0).unwrap();
     app.db.add_message(&said).unwrap();
     let busy = app.assistant.busy.lock().await;
     let waiting = {
@@ -788,11 +799,11 @@ async fn an_answer_waiting_its_turn_is_decided_when_the_turn_comes() {
     assert!(waiting.await.unwrap().unwrap().is_none());
     assert!(!app.cfg.layout.assistant_tmp().join("start.json").exists(), "no wake for a cleared message");
 
-    let mut old = App::assistant_said("昨天的", crate::db::Via::Weixin).unwrap();
+    let mut old = App::assistant_said("昨天的", crate::db::Via::Weixin, 0).unwrap();
     old.at -= 30 * 3600 * 1000;
     app.db.add_message(&old).unwrap();
     assert!(app.assistant_answer(&old, || true).await.unwrap().is_some(), "a message from before midnight is answered");
-    let later = App::assistant_said("断开前收到的", crate::db::Via::Weixin).unwrap();
+    let later = App::assistant_said("断开前收到的", crate::db::Via::Weixin, 0).unwrap();
     app.db.add_message(&later).unwrap();
     assert!(app.assistant_answer(&later, || false).await.unwrap().is_none(), "not when the caller no longer wants it");
 }
@@ -852,7 +863,7 @@ async fn an_answer_left_by_a_disconnect_stops_when_consent_goes() {
 async fn a_clear_as_an_answer_begins_waits_for_it() {
     let (url, _s) = stand_in().await;
     let app = ready("clear-begin", &url);
-    let said = App::assistant_said("清空前", crate::db::Via::App).unwrap();
+    let said = App::assistant_said("清空前", crate::db::Via::App, 0).unwrap();
     app.db.add_message(&said).unwrap();
     let clearing = Mutex::new(None);
     let still = || {
@@ -927,4 +938,69 @@ async fn forgetting_while_a_binding_completes_leaves_no_token() {
     assert!(app.db.weixin_link().unwrap().is_none());
     assert!(app.assistant.weixin.receiving.lock().unwrap().is_none());
     assert!(app.weixin_connect().is_err(), "nothing connects after");
+}
+
+/// `data` encrypted the way the CDN keeps pictures: AES-128-ECB, PKCS7 padding.
+fn encrypted(data: &[u8], key: &[u8; 16]) -> Vec<u8> {
+    use aes::cipher::{BlockEncrypt, KeyInit, generic_array::GenericArray};
+    let pad = 16 - data.len() % 16;
+    let mut out = data.to_vec();
+    out.extend(std::iter::repeat_n(pad as u8, pad));
+    let cipher = aes::Aes128::new(GenericArray::from_slice(key));
+    for block in out.as_chunks_mut::<16>().0 {
+        cipher.encrypt_block(GenericArray::from_mut_slice(block.as_mut_slice()));
+    }
+    out
+}
+
+#[tokio::test]
+async fn a_picture_is_fetched_from_the_cdn_decrypted_and_shown_with_its_message() {
+    use base64::Engine;
+    let (url, s) = stand_in().await;
+    let app = ready("pictures", &url);
+    connected(&app, &url, &s).await;
+    let png = b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR-a-photo".to_vec();
+    let key = *b"0123456789abcdef";
+    s.lock().unwrap().picture = encrypted(&png, &key);
+    let picture = |media: Value, aeskey: Option<String>| {
+        let mut item = json!({ "type": 2, "image_item": { "media": media } });
+        if let Some(k) = aeskey {
+            item["image_item"]["aeskey"] = json!(k);
+        }
+        item
+    };
+    let mut m = said(21, "me", "这是什么", "ctx");
+    m["item_list"] = json!([
+        { "type": 1, "text_item": { "text": "这是什么" } },
+        picture(json!({ "full_url": format!("{url}/c2c/download?encrypted_query_param=p1") }), Some(crate::util::hex(&key))),
+    ]);
+    s.lock().unwrap().updates.push_back(json!({ "ret": 0, "msgs": [m] }));
+    until("answered", || s.lock().unwrap().sent.len() == 1).await;
+    assert_eq!(s.lock().unwrap().fetched, ["encrypted_query_param=p1"]);
+    let start: Value =
+        serde_json::from_str(&std::fs::read_to_string(app.cfg.layout.assistant_tmp().join("start.json")).unwrap())
+            .unwrap();
+    let data = base64::engine::general_purpose::STANDARD.encode(&png);
+    assert_eq!(start["images"], json!([{ "type": "image", "mimeType": "image/png", "data": data }]));
+    let asked = app.db.messages(0).unwrap().into_iter().find(|m| m.text == "这是什么").unwrap();
+    assert_eq!(app.assistant_image(&asked.id, 1).unwrap(), Some(("image/png", png.clone())));
+
+    // Pictures alone that do not come through: a wrong key (base64 of the raw 16 bytes) and an
+    // address off Tencent's. Said so in WeChat without waking the assistant, each named on the
+    // Mac by the step that failed, never by where it was.
+    let wrong = base64::engine::general_purpose::STANDARD.encode(b"fedcba9876543210");
+    let mut m = said(22, "me", "", "ctx");
+    m["item_list"] = json!([
+        picture(json!({ "full_url": format!("{url}/c2c/download?encrypted_query_param=p2"), "aes_key": wrong }), None),
+        picture(json!({ "full_url": "https://example.com/c2c/download?encrypted_query_param=p3" }), None),
+    ]);
+    s.lock().unwrap().updates.push_back(json!({ "ret": 0, "msgs": [m] }));
+    until("said so", || s.lock().unwrap().sent.len() == 2).await;
+    assert!(s.lock().unwrap().sent[1].to_string().contains("图片没收下来"));
+    assert_eq!(s.lock().unwrap().fetched.len(), 2, "nothing is fetched off Tencent's addresses");
+    let last = app.db.messages(0).unwrap().into_iter().last().unwrap();
+    assert!(last.images.is_empty());
+    assert!(last.text.contains("解密失败") && last.text.contains("地址不是微信的"), "{}", last.text);
+    assert!(!last.text.contains("example.com") && !last.text.contains("p2"), "{}", last.text);
+    assert!(!app.cfg.layout.assistant_images().join(&last.id).exists());
 }

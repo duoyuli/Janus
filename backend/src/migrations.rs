@@ -435,6 +435,10 @@ pub const MIGRATIONS: &[Migration] = &[
              WHERE kind = 'assistant_source' AND json_type(data, '$.apps') = 'array'
                AND EXISTS (SELECT 1 FROM json_each(configs.data, '$.apps') WHERE json_extract(value, '$.tier') = 'judge_always');",
         )],
+    },    Migration {
+        version: 47,
+        name: "助理能看图片：对话的消息记下带了哪些图片（已有的都没有）",
+        steps: &[Step::Custom(steps::assistant::messages_say_their_pictures)],
     },
 ];
 

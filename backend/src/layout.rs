@@ -287,6 +287,12 @@ impl Layout {
         self.secrets().join("assistant").join("weixin.json")
     }
 
+    /// The pictures of the assistant's conversation, `<message>/<n>.<ext>`: kept with their
+    /// message, removed when the conversation is cleared or the assistant forgotten.
+    pub fn assistant_images(&self) -> PathBuf {
+        self.data().join("assistant").join("images")
+    }
+
     /// The assistant's sidecar, one directory per version (`<version>/` with its `node_modules`),
     /// installed the first time the assistant wakes; installing a new version removes the others.
     pub fn assistant_sidecar(&self) -> PathBuf {

@@ -7,7 +7,7 @@
 // @project-doc docs/domains/20261202-assistant.md#weixin
 
 use super::REPLY_WINDOW;
-use super::ilink::{Ilink, LONG_POLL, STALE_TOKEN, TEXT_MAX, Updates};
+use super::ilink::{Ilink, LONG_POLL, Media, STALE_TOKEN, TEXT_MAX, Updates};
 use crate::db::{Lapse, Message, Via, WeixinDelivery, WeixinIn, WeixinLink};
 use crate::lang::tr;
 use crate::orchestrator::App;
@@ -38,9 +38,9 @@ pub(crate) struct Conn {
 
 /// What to send back for one message the person wrote.
 pub(super) enum Reply {
-    /// Their words, kept in the conversation: answer them.
-    Answer { said: Message, context: String, at: i64 },
-    /// A picture, file or video: say only words are read for now.
+    /// Their words or pictures, kept in the conversation: fetch the pictures, then answer.
+    Answer { said: Message, pictures: Vec<Media>, context: String, at: i64 },
+    /// A file or video: say only words and pictures are read for now.
     NotText { context: String, at: i64 },
 }
 
@@ -138,7 +138,7 @@ impl App {
                 continue;
             }
             last_in = last_in.max(Some(m.at));
-            let said = m.text.as_deref().and_then(|t| App::assistant_said(t, Via::Weixin));
+            let said = App::assistant_said(m.text.as_deref().unwrap_or_default(), Via::Weixin, m.pictures.len());
             // Seen per ClawBot: nothing says message ids are unique across them.
             let key = m.key.as_ref().map(|k| format!("{}/{k}", conn.link.bot_id));
             kept.push((key, said, m));
@@ -158,7 +158,7 @@ impl App {
             }
             let (context, at) = (m.context.clone(), m.at);
             replies.push(match said {
-                Some(said) => Reply::Answer { said, context, at },
+                Some(said) => Reply::Answer { said, pictures: m.pictures.clone(), context, at },
                 None => Reply::NotText { context, at },
             });
         }
@@ -174,11 +174,25 @@ impl App {
             let l = self.language();
             match r {
                 Reply::NotText { context, at } => {
-                    let text = tr!(l, "暂时只能看文字和语音。", "For now I can only read text and voice messages.");
+                    let text = tr!(
+                        l,
+                        "暂时只能看文字、语音和图片。",
+                        "For now I can only read text, voice messages and pictures."
+                    );
                     self.send_weixin(&conn, &text, &context, at).await;
                 }
-                Reply::Answer { said, context, at } => {
-                    let outcome = self.answer_one(&conn, &said, &context, at).await;
+                Reply::Answer { mut said, pictures, context, at } => {
+                    let outcome = if self.weixin_pictures(&conn, &mut said, &pictures).await {
+                        self.answer_one(&conn, &said, &context, at).await
+                    } else {
+                        let text = tr!(
+                            l,
+                            "图片没收下来，再发一次试试。",
+                            "The picture did not come through; try sending it again."
+                        );
+                        self.send_weixin(&conn, &text, &context, at).await;
+                        Some(WeixinDelivery::Failed)
+                    };
                     if let Some(d) = outcome
                         && let Err(e) = self.db.set_weixin_outcome(&said.id, d, now_ms())
                     {
@@ -188,6 +202,38 @@ impl App {
                 }
             }
         }
+    }
+
+    /// Fetch the pictures of `said` and keep them with it, each one that did not come through
+    /// named in its words (which step failed, never where from). Whether there is anything to
+    /// answer: words, or at least one picture.
+    async fn weixin_pictures(&self, conn: &Conn, said: &mut Message, pictures: &[Media]) -> bool {
+        if pictures.is_empty() {
+            return true;
+        }
+        let l = self.language();
+        let words = !said.text.trim().is_empty();
+        let (mut kept, mut notes) = (vec![], vec![]);
+        for (i, m) in pictures.iter().enumerate() {
+            match conn.ilink.picture(m).await.and_then(|b| crate::attachments::check(b, i + 1)) {
+                Ok(c) => kept.push(c),
+                Err(e) => notes.push(tr!(l, "（一张图片没收下来：{e}）", "(A picture did not come through: {e})")),
+            }
+        }
+        let note = (!notes.is_empty()).then(|| notes.join("\n"));
+        let images = match self.keep_assistant_images(&said.id, kept) {
+            Ok(images) => images,
+            Err(e) => {
+                crate::config::log(format!("微信：没存下图片：{e:#}"));
+                vec![]
+            }
+        };
+        match self.db.set_message_pictures(&said.id, &images, note.as_deref()) {
+            Ok(Some(m)) => *said = m,
+            Ok(None) => {}
+            Err(e) => crate::config::log(format!("微信：没记下图片：{e:#}")),
+        }
+        words || !said.images.is_empty()
     }
 
     /// Answer `said` and send the answer back: what became of it; none when the conversation was
