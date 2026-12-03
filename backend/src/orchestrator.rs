@@ -1214,6 +1214,9 @@ pub struct Config {
     pub host_home: PathBuf,
     /// The one address phone access listens on; every interface without (`http::lan`).
     pub lan_host: Option<std::net::IpAddr>,
+    /// Where binding the assistant to WeChat starts: Tencent's iLink, a stand-in in tests
+    /// (`assistant::weixin`).
+    pub weixin_url: String,
 }
 
 /// Locks that each let one kind of change happen at a time, held by `App`. Each says what it

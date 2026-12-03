@@ -1048,3 +1048,36 @@ fn picked_notification_apps_become_collected_only() {
     }
     assert_eq!(problems(&conn).unwrap(), Vec::<String>::new());
 }
+
+/// Version 44: the conversation's messages say where they were said, the ones before it all in
+/// the app; WeChat's connection, the messages seen and what went back get their tables, empty.
+/// What version 43 kept (a notification's evidence) stays.
+#[test]
+fn messages_say_they_were_said_in_the_app() {
+    let path = temp_path("message-via");
+    drop(open(&path).unwrap());
+    let conn = Connection::open(&path).unwrap();
+    conn.execute_batch(
+        "DROP TABLE assistant_weixin; DROP TABLE assistant_weixin_seen; DROP TABLE assistant_weixin_replies;
+         DROP TABLE assistant_messages;
+         CREATE TABLE assistant_messages (id TEXT PRIMARY KEY, kind TEXT NOT NULL, text TEXT NOT NULL, at INTEGER NOT NULL);
+         INSERT INTO assistant_messages (id, kind, text, at) VALUES ('u1', 'user', '你好', 100);
+         INSERT INTO assistant_messages (id, kind, text, at) VALUES ('a1', 'reply', '收到', 200);
+         INSERT INTO assistant_evidence (id, source, app, record, record_by, digest, delivered_at, observed_at)
+           VALUES ('e1', 'n1', 'com.a', '1', 'rec', 'd', 1, 1);",
+    )
+    .unwrap();
+    conn.pragma_update(None, "user_version", 43).unwrap();
+    drop(conn);
+    let (db, _) = open(&path).unwrap();
+    let via: Vec<crate::db::Via> = db.messages(0).unwrap().into_iter().map(|m| m.via).collect();
+    assert_eq!(via, [crate::db::Via::App, crate::db::Via::App]);
+    assert!(db.weixin_link().unwrap().is_none());
+    drop(db);
+    let conn = Connection::open(&path).unwrap();
+    for (table, n) in [("assistant_weixin_seen", 0), ("assistant_weixin_replies", 0), ("assistant_evidence", 1)] {
+        let got: i64 = conn.query_row(&format!("SELECT COUNT(*) FROM {table}"), [], |r| r.get(0)).unwrap();
+        assert_eq!(got, n, "{table}");
+    }
+    assert_eq!(problems(&conn).unwrap(), Vec::<String>::new());
+}

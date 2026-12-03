@@ -7,7 +7,7 @@
 use super::sidecar::Install;
 use super::work::Job;
 use super::{Source, SourceKind};
-use crate::db::{FolderOp, LogEntry, LogKind, MessageKind};
+use crate::db::{FolderOp, LogEntry, LogKind, MessageKind, Via, WeixinDelivery};
 use crate::lang::{Lang, tr};
 use crate::orchestrator::App;
 use crate::text::Clock;
@@ -295,6 +295,15 @@ impl App {
         // kept. Briefs are not in it: they have their own place.
         let since = now - MESSAGES_DAYS * DAY_MS;
         let week = self.db.log_between(since, i64::MAX)?;
+        // What became of the person's WeChat messages: under the answer, or under the message
+        // when it got none.
+        let (mut sent, mut unanswered) = (std::collections::HashMap::new(), std::collections::HashMap::new());
+        for (said, reply, d) in self.db.weixin_outcomes(since)? {
+            match reply {
+                Some(r) => sent.insert(r, delivery(d, l)),
+                None => unanswered.insert(said, unanswered_because(d, l)),
+            };
+        }
         let messages: Vec<Value> = self
             .db
             .messages(since)?
@@ -309,6 +318,11 @@ impl App {
                     "at": c.time(m.at),
                     "day": c.day(m.at, l),
                     "kept": kept(&by, l),
+                    "via": m.via,
+                    // The person's messages from WeChat are marked so.
+                    "viaLabel": (m.kind == MessageKind::User && m.via == Via::Weixin).then(|| tr!(l, "微信", "WeChat")),
+                    // How an answer to WeChat went back; none while it is being answered or sent.
+                    "delivery": sent.get(&m.id).or(unanswered.get(&m.id)).cloned().flatten(),
                 })
             })
             .collect();
@@ -389,6 +403,7 @@ impl App {
             "log": self.log_page(&entries, &briefs, &c, l)?,
             "levels": levels(l),
             "talkable": step.is_none() || step == Some("sources"),
+            "weixin": self.weixin_view(&c, l)?,
         }))
     }
 
@@ -516,6 +531,41 @@ impl App {
         }
         Ok(json!(days.into_iter().map(|(day, rows)| json!({ "day": day, "rows": rows })).collect::<Vec<_>>()))
     }
+}
+
+/// How an answer went back to WeChat, as it is written under the answer.
+/// Why an answer did not go back to WeChat, or that it did; none while it is on its way.
+fn delivery(d: WeixinDelivery, l: Lang) -> Option<Value> {
+    let why = match d {
+        WeixinDelivery::Pending => return None,
+        WeixinDelivery::Sent => return Some(json!({ "ok": true, "text": tr!(l, "已发回微信", "Sent to WeChat") })),
+        WeixinDelivery::Partial => tr!(l, "只发回了前面一部分", "only its first part went"),
+        WeixinDelivery::Expired => tr!(l, "已超过 24 小时", "more than 24 hours later"),
+        WeixinDelivery::Lapsed => tr!(l, "微信连接失效了", "the WeChat connection lapsed"),
+        WeixinDelivery::Network => tr!(l, "连不上微信", "WeChat could not be reached"),
+        WeixinDelivery::Refused => tr!(l, "微信没有收下", "WeChat did not take it"),
+        WeixinDelivery::Disconnected => tr!(l, "微信已断开", "WeChat was disconnected"),
+        WeixinDelivery::Interrupted => tr!(l, "Janus 中途停了", "Janus stopped meanwhile"),
+        WeixinDelivery::Failed => tr!(l, "助理出错了", "the assistant failed"),
+    };
+    Some(json!({ "ok": false, "text": tr!(l, "没发回微信：{why}", "Not sent to WeChat: {why}") }))
+}
+
+/// Why a message from WeChat got no answer; none while it waits for one.
+fn unanswered_because(d: WeixinDelivery, l: Lang) -> Option<Value> {
+    let why = match d {
+        WeixinDelivery::Pending | WeixinDelivery::Sent | WeixinDelivery::Partial => return None,
+        WeixinDelivery::Disconnected => tr!(l, "微信已断开", "WeChat was disconnected"),
+        WeixinDelivery::Interrupted => {
+            tr!(l, "Janus 中途停了，这条不再回答", "Janus stopped meanwhile; it is not answered")
+        }
+        WeixinDelivery::Failed => tr!(l, "助理出错了", "the assistant failed"),
+        WeixinDelivery::Expired => tr!(l, "已超过 24 小时", "more than 24 hours later"),
+        WeixinDelivery::Lapsed => tr!(l, "微信连接失效了", "the WeChat connection lapsed"),
+        WeixinDelivery::Network => tr!(l, "连不上微信", "WeChat could not be reached"),
+        WeixinDelivery::Refused => tr!(l, "微信没有收下", "WeChat did not take it"),
+    };
+    Some(json!({ "ok": false, "text": tr!(l, "没回答：{why}", "Not answered: {why}") }))
 }
 
 /// How often it looks over what came in, as the choices and the button say it.

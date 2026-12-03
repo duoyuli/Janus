@@ -32,6 +32,10 @@ pub(super) fn routes() -> Router<Arc<App>> {
         .route("/api/assistant/memory", post(add_memory))
         .route("/api/assistant/memory/{id}", put(edit_memory).delete(drop_memory))
         .route("/api/assistant/todos/{id}", put(edit_todo).delete(drop_todo))
+        .route("/api/assistant/weixin", delete(weixin_disconnect))
+        .route("/api/assistant/weixin/connect", post(weixin_connect))
+        .route("/api/assistant/weixin/pin", post(weixin_pin))
+        .route("/api/assistant/weixin/cancel", post(weixin_cancel))
         .route_layer(from_fn_with_state("个人助理", app_only))
 }
 
@@ -140,4 +144,26 @@ async fn edit_todo(State(app): State<Arc<App>>, UrlPath(id): UrlPath<String>, Bo
 
 async fn drop_todo(State(app): State<Arc<App>>, UrlPath(id): UrlPath<String>) -> ApiResult {
     reply(app.edit_assistant_todo(&id, None)?)
+}
+
+async fn weixin_connect(State(app): State<Arc<App>>) -> ApiResult {
+    reply(app.weixin_connect()?)
+}
+
+/// The number the person's phone shows while binding WeChat.
+#[derive(Deserialize)]
+pub(super) struct Pin {
+    code: String,
+}
+
+async fn weixin_pin(State(app): State<Arc<App>>, Body(body): Body<Pin>) -> ApiResult {
+    reply(app.weixin_pin(&body.code)?)
+}
+
+async fn weixin_cancel(State(app): State<Arc<App>>) -> ApiResult {
+    reply(app.weixin_cancel()?)
+}
+
+async fn weixin_disconnect(State(app): State<Arc<App>>) -> ApiResult {
+    reply(app.weixin_disconnect()?)
 }

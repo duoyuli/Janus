@@ -281,6 +281,12 @@ impl Layout {
         self.secrets().join("assistant").join("key.json")
     }
 
+    /// The bot token of the WeChat ClawBot the person connected the assistant to (`0600`), written
+    /// when the binding is confirmed, removed when they disconnect or forget the assistant.
+    pub fn assistant_weixin(&self) -> PathBuf {
+        self.secrets().join("assistant").join("weixin.json")
+    }
+
     /// The assistant's sidecar, one directory per version (`<version>/` with its `node_modules`),
     /// installed the first time the assistant wakes; installing a new version removes the others.
     pub fn assistant_sidecar(&self) -> PathBuf {

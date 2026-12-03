@@ -236,6 +236,18 @@ impl App {
                 return (text, true);
             }
         }
+        let _acting = self.assistant.acting.lock().unwrap();
+        let ready = self.assistant_settings().is_ok_and(|s| self.assistant_ready(&s));
+        if !ready {
+            return (
+                tr!(
+                    l,
+                    "助理的同意已经撤回，不再做这件事。",
+                    "The assistant's consent was withdrawn; this is not done."
+                ),
+                true,
+            );
+        }
         match self.assistant_tool_inner(name, args, l) {
             Ok(text) => (text, false),
             Err(e) => (format!("{e:#}"), true),

@@ -10,7 +10,7 @@
 // @project-doc docs/domains/20261202-assistant.md#wakes
 
 use super::{Source, SourceKind, changes, prompts, tools};
-use crate::db::{FolderOp, LogEntry, LogKind, MemoryEntry, Message, MessageKind, ProposalStatus};
+use crate::db::{FolderOp, LogEntry, LogKind, MemoryEntry, Message, MessageKind, ProposalStatus, Via};
 use crate::lang::tr;
 use crate::orchestrator::App;
 use crate::util::{new_id, now_ms};
@@ -62,19 +62,55 @@ pub fn brief_minute(at: &str) -> Option<i64> {
     ((0..24).contains(&h) && (0..60).contains(&m)).then_some(h * 60 + m)
 }
 
+/// While a wake runs: once it ends, however it ends, the assistant is doing nothing.
+struct Awake<'a>(&'a App);
+
+impl Drop for Awake<'_> {
+    fn drop(&mut self) {
+        *self.0.assistant.doing.lock().unwrap() = None;
+        *self.0.assistant.wake.lock().unwrap() = None;
+        self.0.assistant_changed();
+    }
+}
+
 impl App {
     /// Run one wake of the agent for `job`, which writes message `by` (none for a test); its last
     /// words come back. One at a time: a second waits for the first.
     async fn wake(self: &Arc<Self>, job: Job, by: Option<&str>, prompt: String, history: Vec<Value>) -> Result<String> {
+        let one = self.assistant.busy.lock().await;
+        // Nothing to check before it begins: it always does.
+        Ok(self.wake_held(&one, job, by, prompt, history, || Ok(true)).await?.unwrap_or_default())
+    }
+
+    /// `wake`, with its lock (`busy`) already held; none, and no wake, when `begin` says no as
+    /// it begins. `begin` is asked under `doing`'s lock, the one clearing the conversation
+    /// checks, so a clear comes whole before it or after the wake is marked begun.
+    async fn wake_held(
+        self: &Arc<Self>,
+        _one: &tokio::sync::MutexGuard<'_, ()>,
+        job: Job,
+        by: Option<&str>,
+        prompt: String,
+        history: Vec<Value>,
+        begin: impl FnOnce() -> Result<bool>,
+    ) -> Result<Option<String>> {
+        // Read once the wake before it is done: the person may have withdrawn consent meanwhile.
         let settings = self.assistant_settings()?;
         if !self.assistant_ready(&settings) {
             bail!("助理还没有设置好：先选模型、填密钥，并同意读取信息");
         }
         let key = self.assistant_key()?;
-        let _one = self.assistant.busy.lock().await;
-        *self.assistant.doing.lock().unwrap() = Some(job);
+        {
+            let mut doing = self.assistant.doing.lock().unwrap();
+            if !begin()? {
+                return Ok(None);
+            }
+            *doing = Some(job);
+        }
         *self.assistant.wake.lock().unwrap() = by.map(str::to_string);
         self.assistant_changed();
+        // Said done also when the wake is dropped half way (its WeChat answering stopped).
+        let _done = Awake(self);
         let result = async {
             let app = self.clone();
             let dir = tokio::task::spawn_blocking(move || app.ensure_sidecar()).await??;
@@ -98,11 +134,8 @@ impl App {
             self.run_sidecar(&dir, &start, |name, args| self.assistant_tool(job, &mut lookups, name, args, l)).await
         }
         .await;
-        *self.assistant.doing.lock().unwrap() = None;
-        *self.assistant.wake.lock().unwrap() = None;
         *self.assistant.failure.lock().unwrap() = result.as_ref().err().map(|e| (job, format!("{e:#}")));
-        self.assistant_changed();
-        result
+        result.map(Some)
     }
 
     /// Write the brief now: collect, then wake the agent with what came in since the last brief.
@@ -113,7 +146,7 @@ impl App {
         let since = self.clock().format(since, "%Y-%m-%d %H:%M");
         let id = new_id("b");
         let text = self.wake(Job::Brief, Some(&id), prompts::brief(l, &since), vec![]).await?;
-        let m = Message { id, kind: MessageKind::Brief, text, at: now_ms() };
+        let m = Message { id, kind: MessageKind::Brief, text, at: now_ms(), via: Via::App };
         self.db.add_message(&m)?;
         self.db.add_log(&LogEntry {
             id: new_id("l"),
@@ -140,25 +173,64 @@ impl App {
     /// history. What the assistant kept from it (memory, todos) and the briefs stay. Not while it
     /// is answering, or the answer would come back to a cleared conversation.
     pub fn clear_assistant_messages(&self) -> Result<Value> {
-        if *self.assistant.doing.lock().unwrap() == Some(Job::Reply) {
-            bail!("它正在回复，等回完再清空");
+        {
+            // Under `doing`'s lock, as an answer begins (`wake_held`): it begins before and this
+            // waits for it, or this comes first and it finds its message gone.
+            let doing = self.assistant.doing.lock().unwrap();
+            if *doing == Some(Job::Reply) {
+                bail!("它正在回复，等回完再清空");
+            }
+            self.db.clear_conversation()?;
         }
-        self.db.clear_conversation()?;
         self.assistant_changed();
         Ok(json!({ "ok": true }))
     }
 
-    /// The person writes to the assistant; its answer comes back once written. Today's
-    /// conversation goes along as history.
+    /// The person writes to the assistant in the app; its answer comes back once written.
     pub async fn assistant_message(self: &Arc<Self>, body: &Value) -> Result<Value> {
-        let text = body["text"].as_str().map(str::trim).unwrap_or_default().to_string();
-        if text.is_empty() {
-            bail!("消息是空的");
-        }
+        let text = body["text"].as_str().unwrap_or_default();
+        let said = Self::assistant_said(text, Via::App).context("消息是空的")?;
+        self.db.add_message(&said)?;
+        self.assistant_changed();
+        let reply = self.assistant_answer(&said, || true).await?.context("对话清空了，这句不再回答")?;
+        Ok(json!({ "id": reply.id }))
+    }
+
+    /// What the person said `via` the app or WeChat, as a message of the conversation to keep;
+    /// none when it is empty.
+    pub(crate) fn assistant_said(text: &str, via: Via) -> Option<Message> {
+        let text = text.trim();
+        (!text.is_empty()).then(|| Message {
+            id: new_id("u"),
+            kind: MessageKind::User,
+            text: text.to_string(),
+            at: now_ms(),
+            via,
+        })
+    }
+
+    /// Answer the person's message `said`, once kept: wake the agent with the conversation as
+    /// history (today's, and back to `said` when it is older; what was answered before, not what
+    /// waits after it) and keep its answer, said the same way. The one way any message is
+    /// answered, from the app or WeChat. Decided once its turn to wake comes: none, and no wake,
+    /// when the conversation was cleared meanwhile or the caller no longer wants it (`still`).
+    pub(crate) async fn assistant_answer(
+        self: &Arc<Self>,
+        said: &Message,
+        still: impl Fn() -> bool,
+    ) -> Result<Option<Message>> {
+        let one = self.assistant.busy.lock().await;
         let (midnight, _) = self.clock().today();
-        let earlier = self.db.messages(midnight)?;
+        let earlier = self.db.messages(midnight.min(said.at))?;
+        let Some(at) = earlier.iter().position(|m| m.id == said.id) else { return Ok(None) };
         let history: Vec<Value> = earlier
             .iter()
+            .enumerate()
+            // A message the person wrote after this one waits for its own answer.
+            .filter(|(i, m)| *i != at && !(m.kind == MessageKind::User && *i > at))
+            .map(|(_, m)| m)
+            .collect::<Vec<_>>()
+            .into_iter()
             .rev()
             .take(HISTORY_MAX)
             .rev()
@@ -167,14 +239,17 @@ impl App {
                 json!({ "role": role, "text": m.text })
             })
             .collect();
-        self.db.add_message(&Message { id: new_id("u"), kind: MessageKind::User, text: text.clone(), at: now_ms() })?;
-        self.assistant_changed();
         let id = new_id("a");
-        let reply = self.wake(Job::Reply, Some(&id), text, history).await?;
-        let m = Message { id, kind: MessageKind::Reply, text: reply, at: now_ms() };
-        self.db.add_message(&m)?;
+        let prompt = prompts::reply(self.language(), &said.text, said.via);
+        // Checked again as the wake begins: the conversation may be cleared just before.
+        let begin = || Ok(self.db.has_message(&said.id)? && still());
+        let Some(reply) = self.wake_held(&one, Job::Reply, Some(&id), prompt, history, begin).await? else {
+            return Ok(None);
+        };
+        let m = Message { id, kind: MessageKind::Reply, text: reply, at: now_ms(), via: said.via };
+        let kept = self.db.add_reply(&said.id, &m)?;
         self.assistant_changed();
-        Ok(json!({ "id": m.id }))
+        Ok(kept.then_some(m))
     }
 
     /// Try the model settings with one short answer: the answer, and how long it took, to the

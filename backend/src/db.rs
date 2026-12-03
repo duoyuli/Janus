@@ -14,12 +14,14 @@ mod assistant;
 mod evidence;
 mod inbox_marks;
 mod memories;
+mod weixin;
 pub use assistant::{
-    FolderOp, Item, LogEntry, LogKind, MemoryEntry, Message, MessageKind, Proposal, ProposalStatus, Todo,
+    FolderOp, Item, LogEntry, LogKind, MemoryEntry, Message, MessageKind, Proposal, ProposalStatus, Todo, Via,
 };
 pub use evidence::{Evidence, Gap, GapKind, NoticeCursor, NoticeItem, RecordBy};
 pub use inbox_marks::InboxMark;
 pub use memories::{ChangeBy, Memory, MemoryChange, MemoryKind, MemoryRevision, MemoryWrite, NoteRef};
+pub use weixin::{Lapse, WeixinDelivery, WeixinIn, WeixinLink};
 
 #[derive(Serialize, Clone, Debug)]
 pub struct Event {

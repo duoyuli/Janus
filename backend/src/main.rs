@@ -164,6 +164,7 @@ async fn main() -> Result<()> {
             run_token_budget: settings.run_token_budget,
             host_home: settings.host_home.clone(),
             lan_host: settings.lan_host.clone().map_err(anyhow::Error::msg)?,
+            weixin_url: settings.weixin_url.clone(),
         },
     );
     app.recover()?;
@@ -202,6 +203,8 @@ async fn main() -> Result<()> {
         assistant::work::COLLECT_EVERY,
         |app| async move { app.assistant_collect_tick(assistant::work::OTHER_SOURCES).await },
     );
+    // The assistant's WeChat: receive again if it is connected.
+    config::logged(app.weixin_resume(), "WeChat not resumed");
     // Model prices: check every hour, download models.dev's list again once a day.
     periodic(&app, "model prices not synced", Duration::from_secs(60), prices::CHECK_EVERY, |app| async move {
         app.sync_prices(false).await.map(drop)

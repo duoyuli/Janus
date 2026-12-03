@@ -36,6 +36,9 @@ pub struct Settings {
     /// tests (`::1`), so a build made a moment ago never waits on the macOS firewall's question.
     /// A value that is not an address is an error, not every interface (`lan_host`).
     pub lan_host: Result<Option<std::net::IpAddr>, String>,
+    /// Where binding the assistant to WeChat starts: `JANUS_WEIXIN_URL`, default Tencent's iLink
+    /// (`https://ilinkai.weixin.qq.com`). Only the tests set it, to a stand-in on the loopback.
+    pub weixin_url: String,
 }
 
 /// `JANUS_LAN_HOST` read: unset or empty is every interface; anything else must be an address.
@@ -127,6 +130,7 @@ static SETTINGS: LazyLock<Settings> = LazyLock::new(|| {
             .map(PathBuf::from)
             .unwrap_or_else(|| PathBuf::from(std::env::var("HOME").unwrap_or_default())),
         // Read lossily: a value that is not text fails as an address instead of reading as unset.
+        weixin_url: pick("JANUS_WEIXIN_URL", "weixin_url", "https://ilinkai.weixin.qq.com"),
         lan_host: lan_host(std::env::var_os("JANUS_LAN_HOST").map(|v| v.to_string_lossy().into_owned()).as_deref()),
     }
 });

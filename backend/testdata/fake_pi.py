@@ -4,6 +4,7 @@ same lines on stdin and stdout, and does what the prompt says instead of asking 
 
 - Each prompt line `call <tool> <json args>` calls that tool and waits for Janus's answer.
 - A prompt line `fail <words>` ends with an error.
+- A prompt line `wait <path>` waits until that file exists: a test holds a wake half way.
 - The brief's prompt (it names search_items and calls nothing) searches the newest items and
   briefs the first; when an item holds a promise (「答应」), it notes a todo.
 - The wake ends with `done`, its text the answers it got, one a line (or `收到` with none).
@@ -14,7 +15,9 @@ same lines on stdin and stdout, and does what the prompt says instead of asking 
 The start line is written to `start.json` in the working directory, for tests to read.
 """
 import json
+import os
 import sys
+import time
 
 
 def send(obj):
@@ -59,6 +62,9 @@ if "search_items" in prompt and not any(line.strip().startswith("call ") for lin
     sys.exit(0)
 for line in prompt.splitlines():
     line = line.strip()
+    if line.startswith("wait "):
+        while not os.path.exists(line[5:]):
+            time.sleep(0.02)
     if line.startswith("fail "):
         send({"type": "error", "message": line[5:]})
         sys.exit(0)

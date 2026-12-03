@@ -370,6 +370,22 @@ pub const MIGRATIONS: &[Migration] = &[
                  SELECT id FROM configs WHERE kind = 'assistant_source' AND json_extract(data, '$.kind') = 'notifications');",
         )],
     },
+    Migration {
+        version: 44,
+        name: "助理接微信：对话的消息记来源（已有的都是应用里的），新增微信的连接、收过的微信消息和每条微信消息的回答发回去没有",
+        steps: &[
+            Step::Custom(steps::assistant::messages_say_where),
+            Step::Sql(
+                "CREATE TABLE IF NOT EXISTS assistant_weixin (
+                     id TEXT PRIMARY KEY, bot_id TEXT NOT NULL, user_id TEXT NOT NULL, base_url TEXT NOT NULL,
+                     protocol TEXT NOT NULL, consented_at INTEGER NOT NULL, connected_at INTEGER NOT NULL,
+                     cursor TEXT NOT NULL, last_in INTEGER, lapse TEXT, lapsed_at INTEGER);
+                 CREATE TABLE IF NOT EXISTS assistant_weixin_seen (id TEXT PRIMARY KEY, at INTEGER NOT NULL);
+                 CREATE TABLE IF NOT EXISTS assistant_weixin_replies (
+                     said TEXT PRIMARY KEY, reply TEXT, outcome TEXT NOT NULL, at INTEGER NOT NULL);",
+            ),
+        ],
+    },
 ];
 
 /// The data version this build reads and writes.

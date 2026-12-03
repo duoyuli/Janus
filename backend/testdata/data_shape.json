@@ -1,5 +1,5 @@
 {
-  "dataVersion": 43,
+  "dataVersion": 44,
   "tables": [
     "CREATE INDEX assistant_evidence_delivered ON assistant_evidence (source, delivered_at)",
     "CREATE INDEX assistant_items_at ON assistant_items (at)",
@@ -20,10 +20,13 @@
     "CREATE TABLE assistant_items ( id TEXT PRIMARY KEY, source TEXT NOT NULL, key TEXT NOT NULL, title TEXT NOT NULL, body TEXT NOT NULL, at INTEGER NOT NULL, seen_at INTEGER NOT NULL, UNIQUE (source, key))",
     "CREATE TABLE assistant_log ( id TEXT PRIMARY KEY, kind TEXT NOT NULL, data TEXT NOT NULL, at INTEGER NOT NULL, undone_at INTEGER)",
     "CREATE TABLE assistant_memory ( id TEXT PRIMARY KEY, topic TEXT NOT NULL, text TEXT NOT NULL, basis TEXT NOT NULL, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL)",
-    "CREATE TABLE assistant_messages ( id TEXT PRIMARY KEY, kind TEXT NOT NULL, text TEXT NOT NULL, at INTEGER NOT NULL)",
+    "CREATE TABLE assistant_messages ( id TEXT PRIMARY KEY, kind TEXT NOT NULL, text TEXT NOT NULL, at INTEGER NOT NULL, via TEXT NOT NULL DEFAULT 'app')",
     "CREATE TABLE assistant_notice_cursors ( source TEXT PRIMARY KEY, delivered REAL NOT NULL, rec_id INTEGER NOT NULL, file INTEGER NOT NULL, high_rec INTEGER, at INTEGER NOT NULL)",
     "CREATE TABLE assistant_proposals ( id TEXT PRIMARY KEY, source TEXT NOT NULL, title TEXT NOT NULL, why TEXT NOT NULL, ops TEXT NOT NULL, status TEXT NOT NULL, created_at INTEGER NOT NULL, decided_at INTEGER)",
     "CREATE TABLE assistant_todos ( id TEXT PRIMARY KEY, text TEXT NOT NULL, due INTEGER, done_at INTEGER, created_at INTEGER NOT NULL)",
+    "CREATE TABLE assistant_weixin ( id TEXT PRIMARY KEY, bot_id TEXT NOT NULL, user_id TEXT NOT NULL, base_url TEXT NOT NULL, protocol TEXT NOT NULL, consented_at INTEGER NOT NULL, connected_at INTEGER NOT NULL, cursor TEXT NOT NULL, last_in INTEGER, lapse TEXT, lapsed_at INTEGER)",
+    "CREATE TABLE assistant_weixin_replies ( said TEXT PRIMARY KEY, reply TEXT, outcome TEXT NOT NULL, at INTEGER NOT NULL)",
+    "CREATE TABLE assistant_weixin_seen (id TEXT PRIMARY KEY, at INTEGER NOT NULL)",
     "CREATE TABLE attempts ( run_id TEXT NOT NULL REFERENCES runs(id), task TEXT NOT NULL, n INTEGER NOT NULL, agent TEXT NOT NULL, runtime TEXT NOT NULL, session TEXT, workspace TEXT, status TEXT NOT NULL, error TEXT, started_at INTEGER NOT NULL, ended_at INTEGER, PRIMARY KEY (run_id, task, n) )",
     "CREATE TABLE commands ( run_id TEXT NOT NULL REFERENCES runs(id), command_id TEXT NOT NULL, result TEXT NOT NULL, created_at INTEGER NOT NULL, state TEXT NOT NULL DEFAULT 'done', PRIMARY KEY (run_id, command_id) )",
     "CREATE TABLE configs ( kind TEXT NOT NULL, id TEXT NOT NULL, data TEXT NOT NULL, updated_at INTEGER NOT NULL, PRIMARY KEY (kind, id) )",

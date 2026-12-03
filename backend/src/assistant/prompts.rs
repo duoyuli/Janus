@@ -76,3 +76,16 @@ pub fn organize(l: Lang, since: &str) -> String {
 pub fn test(l: Lang) -> String {
     tr!(l, "只回答「好的」两个字。", "Answer with just the word OK.")
 }
+
+/// The prompt of an answer to the person's message `text`, said `via` the app or WeChat: from
+/// WeChat, it is asked to answer in plain text, which WeChat shows as it is.
+pub fn reply(l: Lang, text: &str, via: crate::db::Via) -> String {
+    match via {
+        crate::db::Via::App => text.to_string(),
+        crate::db::Via::Weixin => tr!(
+            l,
+            "（这条消息是用户在微信里发来的，你的回答会发回微信：用纯文字回答，不用 Markdown 的表格、标题和代码块。）\n\n{text}",
+            "(The person sent this from WeChat and your answer goes back there: answer in plain text, without Markdown tables, headings or code blocks.)\n\n{text}"
+        ),
+    }
+}

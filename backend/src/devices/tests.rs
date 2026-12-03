@@ -448,6 +448,10 @@ async fn the_assistant_answers_the_app_on_this_mac_only() {
         ("POST", "/api/assistant/proposals/p1/approve"),
         ("POST", "/api/assistant/log/l1/undo"),
         ("DELETE", "/api/assistant"),
+        ("POST", "/api/assistant/weixin/connect"),
+        ("POST", "/api/assistant/weixin/pin"),
+        ("POST", "/api/assistant/weixin/cancel"),
+        ("DELETE", "/api/assistant/weixin"),
     ] {
         let m = reqwest::Method::from_bytes(method.as_bytes()).unwrap();
         let r = phone(http().request(m.clone(), format!("{lan}{path}"))).json_body(&json!({})).send().await.unwrap();

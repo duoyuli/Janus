@@ -126,9 +126,10 @@ The Assistant, in a section of its own in the sidebar, belongs to no team and wo
 - **Conversation**: tell it more, ask it to tidy up, or ask it a question. Under each reply is what it noted this time, and what can be undone is undone right there.
 - **Briefs**: one a day, at 08:30 by default; change the time or turn it off. Between briefs it can also look over what came in every 1 to 12 hours and keep About me and the todos current (off by default, since each look is a model call). Every brief is kept, so you can page back by date to see what it read, what it noted and what came of it afterwards.
 - **About me and todos**: About me keeps what it learns about you by topic, each item with where it came from, and you can edit, delete or restore it; promises you make to others become todos.
+- **Talk to it in WeChat**: on the WeChat tab of Settings › Assistant, scan with WeChat on your phone to connect your own WeChat ClawBot; what you write there is a message of the same conversation, and the answer goes back to WeChat. Only the account that scanned is listened to; in WeChat you can only talk, approving and settings stay on the Mac; WeChat lets it reply only to messages from the last 24 hours, and it never writes to you first.
 - **Folder changes need your approval**: it can only propose, listing each folder it would create and each file it would move. Approve some or all of them, and undo any of them later from What It Did. It cannot send messages, delete files or pay for anything.
 
-The assistant's API answers only the app on this Mac; paired phones and browsers cannot read it.
+The assistant's API answers only the app on this Mac; paired phones and browsers cannot read it. When you connect WeChat, what you and it say there goes through WeChat's servers.
 
 <p align="center">
   <picture>

@@ -40,6 +40,7 @@ pub mod sidecar;
 mod sources;
 mod tools;
 mod view;
+pub mod weixin;
 pub mod work;
 
 #[cfg(test)]
@@ -244,6 +245,13 @@ pub struct AssistantState {
     /// One lock a source, held while it is collected: the minute's collection and the person's
     /// "look now" never read the same source at once.
     pub(crate) collecting: Mutex<HashMap<String, std::sync::Arc<Mutex<()>>>>,
+    /// Held while a tool the agent called does its work (`tools`), and while the person
+    /// withdraws consent or forgets the assistant: a tool writes all it writes (the thing and
+    /// its log line) before they do, or finds the consent gone and writes nothing, even when its
+    /// wake was stopped too late to stop the tool.
+    pub(crate) acting: Mutex<()>,
+    /// The WeChat connection's binding and receiving (`weixin`).
+    pub(crate) weixin: weixin::WeixinState,
 }
 
 impl App {
@@ -318,18 +326,24 @@ impl App {
     }
 
     /// The person accepts (`agree: true`) or withdraws their consent to sending what the sources
-    /// hold to the model. Withdrawing stops collecting and waking; what was collected stays until
-    /// they remove it.
+    /// hold to the model. Withdrawing stops collecting and waking, and disconnects WeChat; what
+    /// was collected stays until they remove it.
     pub fn assistant_consent(&self, body: &Value) -> Result<Value> {
         let mut s = self.assistant_settings()?;
         s.consented_at = body["agree"].as_bool().unwrap_or(false).then(now_ms);
-        self.db.put(&s, now_ms())?;
+        {
+            let _acting = self.assistant.acting.lock().unwrap();
+            self.db.put(&s, now_ms())?;
+        }
+        if s.consented_at.is_none() {
+            self.weixin_stop()?;
+        }
         self.assistant_changed();
         Ok(json!({ "ok": true }))
     }
 
     /// Whether the assistant may collect and wake: a model is configured and the person consented.
-    fn assistant_ready(&self, s: &Settings) -> bool {
+    pub(crate) fn assistant_ready(&self, s: &Settings) -> bool {
         s.consented_at.is_some() && !s.model.is_empty() && self.assistant_key_set()
     }
 
@@ -339,10 +353,20 @@ impl App {
     }
 
     /// Remove everything the assistant keeps: settings, key, sources, items, memory, proposals,
-    /// todos, messages and log. Its sidecar stays installed (it is cache).
+    /// todos, messages and log, and the WeChat connection (disconnected first). Its sidecar stays
+    /// installed (it is cache).
     pub fn forget_assistant(&self) -> Result<Value> {
-        self.db.forget_assistant()?;
-        crate::layout::remove(&self.cfg.layout.assistant_key());
+        {
+            // All of it under `acting`, the consent withdrawn first: from then on no tool writes
+            // and no WeChat binding is kept (both check it), so nothing comes back once removed.
+            let _acting = self.assistant.acting.lock().unwrap();
+            let mut s = self.assistant_settings()?;
+            s.consented_at = None;
+            self.db.put(&s, now_ms())?;
+            self.weixin_stop()?;
+            self.db.forget_assistant()?;
+            crate::layout::remove(&self.cfg.layout.assistant_key());
+        }
         self.assistant.collected.lock().unwrap().clear();
         *self.assistant.failure.lock().unwrap() = None;
         self.assistant_changed();

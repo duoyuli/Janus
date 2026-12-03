@@ -91,12 +91,26 @@ wire_enum! {
     }
 }
 
+wire_enum! {
+    /// Where a message of the conversation was said: the person's message, and the reply that
+    /// answers it, which goes back the same way.
+    #[derive(Default)]
+    pub enum Via {
+        /// The app's conversation on this Mac (and every brief).
+        #[default]
+        App = "app",
+        /// The person's WeChat, through the ClawBot they connected (`assistant::weixin`).
+        Weixin = "weixin",
+    }
+}
+
 #[derive(Clone, Debug)]
 pub struct Message {
     pub id: String,
     pub kind: MessageKind,
     pub text: String,
     pub at: i64,
+    pub via: Via,
 }
 
 wire_enum! {
@@ -159,6 +173,18 @@ fn proposal_of(r: &rusqlite::Row) -> rusqlite::Result<Proposal> {
         status: ProposalStatus::parse(&status).unwrap_or(ProposalStatus::Dismissed),
         created_at: r.get(6)?,
         decided_at: r.get(7)?,
+    })
+}
+
+fn message_of(r: &rusqlite::Row) -> rusqlite::Result<Message> {
+    let kind: String = r.get(1)?;
+    let via: String = r.get(4)?;
+    Ok(Message {
+        id: r.get(0)?,
+        kind: MessageKind::parse(&kind).unwrap_or(MessageKind::Reply),
+        text: r.get(2)?,
+        at: r.get(3)?,
+        via: Via::parse(&via).unwrap_or_default(),
     })
 }
 
@@ -427,26 +453,42 @@ impl Db {
 
     pub fn add_message(&self, m: &Message) -> Result<()> {
         self.0.lock().unwrap().execute(
-            "INSERT INTO assistant_messages (id, kind, text, at) VALUES (?1, ?2, ?3, ?4)",
-            params![m.id, m.kind.as_str(), m.text, m.at],
+            "INSERT INTO assistant_messages (id, kind, text, at, via) VALUES (?1, ?2, ?3, ?4, ?5)",
+            params![m.id, m.kind.as_str(), m.text, m.at, m.via.as_str()],
         )?;
         Ok(())
+    }
+
+    /// Whether message `id` is still in the conversation.
+    pub fn has_message(&self, id: &str) -> Result<bool> {
+        let conn = self.0.lock().unwrap();
+        Ok(conn
+            .query_row("SELECT 1 FROM assistant_messages WHERE id = ?1", params![id], |_| Ok(()))
+            .optional()?
+            .is_some())
+    }
+
+    /// Keep reply `m` to message `said`, unless the conversation was cleared since (`said` is
+    /// gone): whether it was kept. A reply to a WeChat message is noted as its answer.
+    pub fn add_reply(&self, said: &str, m: &Message) -> Result<bool> {
+        let mut conn = self.0.lock().unwrap();
+        let tx = conn.transaction()?;
+        let n = tx.execute(
+            "INSERT INTO assistant_messages (id, kind, text, at, via) SELECT ?1, ?2, ?3, ?4, ?5
+             WHERE EXISTS (SELECT 1 FROM assistant_messages WHERE id = ?6)",
+            params![m.id, m.kind.as_str(), m.text, m.at, m.via.as_str(), said],
+        )?;
+        tx.execute("UPDATE assistant_weixin_replies SET reply = ?1 WHERE said = ?2", params![m.id, said])?;
+        tx.commit()?;
+        Ok(n > 0)
     }
 
     /// The conversation's messages since `since`, oldest first.
     pub fn messages(&self, since: i64) -> Result<Vec<Message>> {
         let conn = self.0.lock().unwrap();
         let mut stmt =
-            conn.prepare("SELECT id, kind, text, at FROM assistant_messages WHERE at >= ?1 ORDER BY at, id")?;
-        let rows = stmt.query_map(params![since], |r| {
-            let kind: String = r.get(1)?;
-            Ok(Message {
-                id: r.get(0)?,
-                kind: MessageKind::parse(&kind).unwrap_or(MessageKind::Reply),
-                text: r.get(2)?,
-                at: r.get(3)?,
-            })
-        })?;
+            conn.prepare("SELECT id, kind, text, at, via FROM assistant_messages WHERE at >= ?1 ORDER BY at, id")?;
+        let rows = stmt.query_map(params![since], message_of)?;
         Ok(rows.collect::<rusqlite::Result<_>>()?)
     }
 
@@ -457,7 +499,15 @@ impl Db {
             .query_row(
                 "SELECT id, text, at FROM assistant_messages WHERE kind = 'brief' ORDER BY at DESC LIMIT 1",
                 [],
-                |r| Ok(Message { id: r.get(0)?, kind: MessageKind::Brief, text: r.get(1)?, at: r.get(2)? }),
+                |r| {
+                    Ok(Message {
+                        id: r.get(0)?,
+                        kind: MessageKind::Brief,
+                        text: r.get(1)?,
+                        at: r.get(2)?,
+                        via: Via::App,
+                    })
+                },
             )
             .optional()?)
     }
@@ -472,9 +522,13 @@ impl Db {
         Ok(n > 0)
     }
 
-    /// Delete the conversation: the person's messages and the replies, not the briefs.
+    /// Delete the conversation: the person's messages and the replies, with what became of the
+    /// WeChat ones; not the briefs, nor which WeChat messages were seen (a replay stays out).
     pub fn clear_conversation(&self) -> Result<()> {
-        self.0.lock().unwrap().execute("DELETE FROM assistant_messages WHERE kind IN ('user', 'reply')", [])?;
+        self.0.lock().unwrap().execute_batch(
+            "BEGIN; DELETE FROM assistant_messages WHERE kind IN ('user', 'reply');
+             DELETE FROM assistant_weixin_replies; COMMIT;",
+        )?;
         Ok(())
     }
 
@@ -484,7 +538,7 @@ impl Db {
         let mut stmt =
             conn.prepare("SELECT id, text, at FROM assistant_messages WHERE kind = 'brief' ORDER BY at DESC, id DESC")?;
         let rows = stmt.query_map([], |r| {
-            Ok(Message { id: r.get(0)?, kind: MessageKind::Brief, text: r.get(1)?, at: r.get(2)? })
+            Ok(Message { id: r.get(0)?, kind: MessageKind::Brief, text: r.get(1)?, at: r.get(2)?, via: Via::App })
         })?;
         Ok(rows.collect::<rusqlite::Result<_>>()?)
     }
@@ -555,7 +609,8 @@ impl Db {
         tx.execute_batch(
             "DELETE FROM assistant_items; DELETE FROM assistant_memory; DELETE FROM assistant_proposals;
              DELETE FROM assistant_todos; DELETE FROM assistant_messages; DELETE FROM assistant_log;
-             DELETE FROM assistant_evidence; DELETE FROM assistant_notice_cursors; DELETE FROM assistant_gaps;",
+             DELETE FROM assistant_evidence; DELETE FROM assistant_notice_cursors; DELETE FROM assistant_gaps;
+             DELETE FROM assistant_weixin; DELETE FROM assistant_weixin_seen; DELETE FROM assistant_weixin_replies;",
         )?;
         tx.commit()?;
         Ok(())

@@ -2,7 +2,7 @@
 
 - 状态：已采纳（accepted），记录于 2026-12-03。
 - 修改：[ADR：个人助理读你的信息、用你配置的模型、改文件夹前先审批](20261202-personal_assistant.md) 的第 9 条「只回答本机的应用」。
-- 相关文档：[个人助理：微信](../domains/20261202-assistant.md)、[安全边界：个人助理接入微信](../operations/20261031-security.md#assistant_weixin)、[HTTP API：个人助理](../interfaces/20261031-http_api.md#assistant)、[目录规范](../operations/20261031-deployment.md#layout)。
+- 相关文档：[个人助理：微信](../domains/20261202-assistant.md#weixin)、[安全边界：个人助理接入微信](../operations/20261031-security.md#assistant_weixin)、[HTTP API：个人助理](../interfaces/20261031-http_api.md#assistant)、[目录规范](../operations/20261031-deployment.md#layout)。
 
 ## 背景
 
@@ -23,7 +23,7 @@
 5. **微信里的一句话就是对话框里的一句话**：走和应用对话框同一个「写用户消息 → 唤醒回答 → 写回答」的入口，工具和自主等级不变。批准方案、撤销、改设置、断开微信仍然只有本机应用的请求能做（原 ADR 第 7 条），微信里没有这些路径。回答只回到提问的那一边：微信里问的发回微信，应用里问的不镜像到微信。
 6. **只收发文字**：文字取原文，语音取微信给的转写文字；图片、文件、视频回一句固定的话「暂时只能看文字和语音」，不唤醒模型，不下载媒体（不接 CDN，不做 AES 解密）。
 7. **不主动推送**：只回复用户发来的消息。超过 24 小时才写好的回答（例如 Mac 睡着时收到的消息）不再发送，只留在 Mac 上并写明原因。
-8. **凭据和令牌**：`bot_token` 存在 `data/secrets/assistant/weixin.json`（`0600`），和助理的模型密钥一样不进数据库、日志和任何接口的返回值。回复要带的 `context_token` 和游标存在数据库（它们是运行状态），同样不进日志和接口返回；日志和错误里的 URL 去掉查询参数。
+8. **凭据和令牌**：`bot_token` 存在 `data/secrets/assistant/weixin.json`（`0600`），和助理的模型密钥一样不进数据库、日志和任何接口的返回值。回复要带的 `context_token` 只在内存里，跟着要回答的那条消息走（服务在回答前停下时，这条消息在 Mac 上标为没回答，不补发）；游标存在数据库（运行状态），不进日志和接口返回；日志和错误里不带 iLink 的地址。
 9. **断开和删除**：用户可以随时断开（停止轮询、通知 iLink、删凭据和游标，对话里的历史消息保留）；撤回助理的同意、「删除助理的全部数据」都同样断开并删凭据。令牌失效（iLink 返回 `-14`）时停止一小时、界面显示「连接失效」，用户可以立即重新连接；一小时后自动再试一次，仍然失效就保持失效。
 10. **接口仍然只回答本机的应用**：修改原 ADR 第 9 条。`/api/assistant` 下的 HTTP 接口（包括新的微信路由）对配对的浏览器和手机仍然返回 403；微信不是 Janus 的 HTTP 接口，是用户自己扫码打开、只认他自己的另一条对话通道。
 
@@ -38,6 +38,6 @@
 ## 后果
 
 - 新增 `backend/src/assistant/weixin/`（iLink 客户端、绑定、收发）和 `POST /api/assistant/weixin/connect`、`/pin`、`/cancel`、`DELETE /api/assistant/weixin`；视图新增 `weixin`。
-- 新增 `data/secrets/assistant/weixin.json`；数据库新增微信连接一行（`assistant_weixin`）和回答发回微信的结果（`assistant_deliveries`），`assistant_messages` 加来源 `via` 和微信消息的 `external_id`。
+- 新增 `data/secrets/assistant/weixin.json`；数据库新增微信连接一行（`assistant_weixin`）、收过的微信消息（`assistant_weixin_seen`）和每条微信消息的回答发回去没有（`assistant_weixin_replies`），`assistant_messages` 加来源 `via`。
 - Mac 应用「设置 › 助理」新增「微信」页签；对话里来自微信的消息标「微信」，回答标「已发回微信」或「没发回微信：原因」。
 - 以后要做窗口内的主动提醒、收发图片和文件、群聊或多个微信号，需要新的 ADR。

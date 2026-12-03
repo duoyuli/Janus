@@ -22,6 +22,7 @@ $JANUS_HOME（默认 ~/.janus，权限 0700）
 │   ├── secrets/                          # 0700
 │   │   ├── agents/<agent-id>.json        # Agent 的凭据字段和环境变量中的私有值，权限 0600
 │   │   ├── assistant/key.json            # 个人助理的模型密钥，权限 0600
+│   │   ├── assistant/weixin.json         # 个人助理连着的微信 ClawBot：连接编号、账号和 bot_token，权限 0600
 │   │   └── library/<item-id>.json        # 资源库 MCP 服务器的环境变量和 HTTP header 值，权限 0600
 │   ├── roles/<role-id>/avatar.png        # 数字员工的头像，256×256 PNG
 │   ├── agents/<agent-id>/
@@ -67,8 +68,9 @@ $JANUS_HOME（默认 ~/.janus，权限 0700）
 | `verifications` | `(run_id, task, attempt, attempt_id)` | 每次验证的结果和细节 |
 | `memories` | `id` | 工作区的[团队记忆](../domains/20261123-team_memory.md#memory_model)：`workspace`、`kind`（`fact`、`decision`、`pitfall`、`howto`、`preference`）、`title`、`hook`、`body`、`refs`（依据的文件和内容哈希，JSON）、`external`（写的时候读过外部内容），这一版的 `run_id`、`who`（成员 id，用户是 `user`）和 `author`，`created_at`、`updated_at`；删除工作区时一并删除 |
 | `memory_revisions` | `seq` | 笔记的[历史版本](../domains/20261123-team_memory.md#memory_history)：每次改写前的版本和整理删掉的笔记（`memory_id`、`workspace` 和这一版的全部字段，`written_at` 是它的修改时间），以及结束它的 `change`（`rewritten`、`merged`、`removed`、`restored`、`user_deleted`）、`changed_at`、`changed_in`（哪个 Run，用户为空）、`reason`、`into_id`；用户删除的笔记只留一行标题，整理开始时清掉；整理删掉 30 天后连同历史清掉；删除工作区时一并删除 |
-| `assistant_items`、`assistant_memory`、`assistant_proposals`、`assistant_todos`、`assistant_messages`、`assistant_log` | `id` | [个人助理](../domains/20261202-assistant.md#storage)：信息源收来的条目（`source` 加 `key` 唯一）、它对用户的了解、整理文件夹的方案、待办、对话和简报、做过的事；删除信息源时删它的条目，「删除助理的全部数据」清空六张表 |
+| `assistant_items`、`assistant_memory`、`assistant_proposals`、`assistant_todos`、`assistant_messages`、`assistant_log` | `id` | [个人助理](../domains/20261202-assistant.md#storage)：信息源收来的条目（`source` 加 `key` 唯一）、它对用户的了解、整理文件夹的方案、待办、对话和简报（`via` 记在应用里还是微信里说的）、做过的事；删除信息源时删它的条目，「删除助理的全部数据」清空这些表 |
 | `assistant_evidence`、`assistant_notice_cursors`、`assistant_gaps` | `id`；游标是 `source` | [通知的证据](../domains/20261202-assistant.md#evidence)：读到的每条通知的每个版本（`source`、`record_by`、`record`、`digest` 唯一，文字 30 天后清空）、每个通知信息源读到了哪里、读的时候看到的缺口；删除信息源时清空它的证据文字、删掉游标和缺口，「删除助理的全部数据」清空三张表 |
+| `assistant_weixin`、`assistant_weixin_seen`、`assistant_weixin_replies` | `id`（这次连接的编号，每次连接新生成，最多一行）、`id`（ClawBot 账号加微信消息的编号）、`said`（微信来的用户消息） | [个人助理：微信](../domains/20261202-assistant.md#weixin)：连着的 ClawBot（扫码的人、接口地址、收消息的游标、失效）；收过的微信消息（7 天）；每条微信消息的回答发回去没有。断开时删第一张，「删除助理的全部数据」清空三张表 |
 | `inbox_marks` | `key` | 用户对[收件箱](20261031-frontend.md#inbox)条目做的事：`snoozed_until`（推迟到的时刻，毫秒）和 `ignored`（不再提醒）。`key` 是条目的 `<run id>/<什么>`；条目消失时它的这一行一并删掉（`Db::keep_inbox_marks`），见 [HTTP API：收件箱](../interfaces/20261031-http_api.md#inbox) |
 | `commands` | `(run_id, command_id)` | 已占用的 Run 操作 id：执行前写入（`state` 为 `running`），生效后改为 `done`，失败时删除；服务启动时把还是 `running` 的改为 `interrupted`（`CommandState`）。用于按 `commandId` 只执行一次 |
 
@@ -140,6 +142,7 @@ $JANUS_HOME（默认 ~/.janus，权限 0700）
 | 41 | 整理间隔改按分钟存：`organizeEvery` 换成 `organizeMinutes`（5 分钟到每天），0 成为 1440（每天），几小时换成分钟；12 小时不再可选，成为 480 |
 | 42 | 助理的信息源加 `janus`（读 Janus 自己的哪些会话）：已有的会话信息源两种都读（`["chats", "teams"]`），其他种类为空 |
 | 43 | 助理把读到的系统通知存成证据：新表 `assistant_evidence`（和索引 `assistant_evidence_delivered`）、`assistant_notice_cursors`、`assistant_gaps`；通知信息源的 `apps` 从 bundle id 的列表改成每个应用一档 `[{app, tier, since}]`，原来勾上的都成 `collect`（只收集，不会被主动判断），`since` 是升级的时刻。以前收进来的 Janus 自己的通知条目删掉。见[通知的证据](../domains/20261202-assistant.md#evidence) |
+| 44 | 助理接微信：`assistant_messages` 加 `via`（已有的为 `app`），新表 `assistant_weixin`（连着的 ClawBot，最多一行）、`assistant_weixin_seen`（收过的微信消息，防重放）和 `assistant_weixin_replies`（每条微信消息的回答发回去没有）。见 [ADR：个人助理接入微信](../decisions/20261203-assistant_weixin.md) |
 
 <a id="snapshots"></a>
 ## Run 快照

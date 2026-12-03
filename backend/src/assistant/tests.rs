@@ -824,3 +824,37 @@ async fn janus_chats_and_teams_are_read_from_janus_records() {
     assert_eq!(v["janus"], json!(["chats", "teams"]));
     assert!(app.update_assistant_source(&id, &json!({ "janus": ["mail"] })).is_err(), "only Janus's own");
 }
+
+/// A tool its wake was stopped too late to stop: withdrawing consent or forgetting the assistant
+/// waits for the tool at work, and a tool called after finds the consent gone and keeps nothing.
+#[tokio::test]
+async fn a_tool_after_the_consent_went_keeps_nothing() {
+    use super::work::Job;
+    let (app, _d) = ready("acting");
+    let mut lookups = 0;
+    let held = app.assistant.acting.lock().unwrap();
+    let forgetting = {
+        let app = app.clone();
+        std::thread::spawn(move || app.forget_assistant().is_ok())
+    };
+    std::thread::sleep(std::time::Duration::from_millis(100));
+    assert!(!forgetting.is_finished(), "forgetting waits for the tool at work");
+    drop(held);
+    assert!(forgetting.join().unwrap());
+    let (text, error) =
+        app.assistant_tool(Job::Reply, &mut lookups, "add_todo", &json!({ "text": "回复王总" }), Lang::Zh);
+    assert!(error && text.contains("同意已经撤回"), "{text}");
+    assert!(app.db.todos(0).unwrap().is_empty(), "nothing kept after the assistant was forgotten");
+
+    let (app, _d) = ready("acting-consent");
+    app.assistant_consent(&json!({ "agree": false })).unwrap();
+    let (_, error) = app.assistant_tool(
+        Job::Reply,
+        &mut lookups,
+        "remember",
+        &json!({ "topic": "偏好", "text": "早上开会" }),
+        Lang::Zh,
+    );
+    assert!(error);
+    assert!(app.db.assistant_memory().unwrap().is_empty(), "nothing kept after the consent was withdrawn");
+}

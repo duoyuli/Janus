@@ -14,6 +14,7 @@
 - [唤醒](#wakes)：修改简报、对话、收集的时机，或用户对助理做过的事的操作时阅读。
 - [改文件夹](#folder_changes)：修改改动方案的检查、执行和撤销时阅读。
 - [简报回顾](#briefs)：修改简报的保留、回顾页和「那天之后」怎样算时阅读。
+- [微信](#weixin)：修改助理和微信的连接、收发消息、只认谁、回复期限或连接失效时阅读。
 
 <a id="model"></a>
 ## 模型
@@ -25,14 +26,15 @@
 | 设置 | `configs` 的 `assistant`（`Settings`） | 名字（`name`，空为默认的 Janus；侧栏、助理的页面和它的系统提示都用它）、接口类型（`openai` 或 `anthropic`）、地址、模型名、同意的时间（`consentedAt`）、每日简报的时间（`briefAt`，`HH:MM`，按 [Janus 的时区](20261202-time_zone.md)，空为不写；没存过设置时是 `08:30`）、每隔多少分钟整理一次（`organizeMinutes`，`Settings::ORGANIZE_CHOICES` 之一：5、10、30、60、120、240、480、1440，默认 1440 即每天；没有新条目时不调用模型）。简报时间在助理主页和简报页的简报按钮面板里改，整理间隔在「设置 › 助理」的信息源页签里改。密钥不在这里，在 `data/secrets/assistant/key.json` |
 | 信息源 | `configs` 的 `assistant_source`（`Source`） | 种类（`folder`、`sessions`、`notifications`）、名字、开关，各种类自己的字段：文件夹的 `path` 和 `organize`（是否允许提整理方案），会话的 `records`（每个目录和它是哪个 Agent 的记录：`Runtime` 的 `claude`、`codex` 或 `pi`），通知的 `path`（通知数据库）和 `apps`（读哪些应用，每个一档，见[系统通知](#notifications)） |
 | 条目、记忆、方案、待办、对话、日志 | 六张 `assistant_*` 表，见[存储](#storage) | |
-| 进行中的事 | `App.assistant`（`AssistantState`），只在内存里 | 正在做的唤醒（`doing`）、上一次出的错（`failure`）、sidecar 的安装状态（`install`）、每个信息源上一次收集的结果（`collected`）、每个信息源一把收集的锁（`collecting`） |
+| 进行中的事 | `App.assistant`（`AssistantState`），只在内存里 | 正在做的唤醒（`doing`）、上一次出的错（`failure`）、sidecar 的安装状态（`install`）、每个信息源上一次收集的结果（`collected`）、每个信息源一把收集的锁（`collecting`）、微信的连接和收消息（`weixin`，见[微信](#weixin)） |
+| 微信 | `assistant_weixin` 一行、`data/secrets/assistant/weixin.json` | 连着的 ClawBot，见[微信](#weixin) |
 
-设置分三步，视图的 `setup.step` 说现在到哪一步：`model`（选接口、填模型和密钥）→ `consent`（读过隐私说明后同意）→ `sources`（加至少一个信息源）→ 没有（设置好了）。模型、密钥和同意都有了才收集和唤醒（`assistant_ready`）。「删除助理的全部数据」（`DELETE /api/assistant`）清掉设置、密钥、信息源和六张表，sidecar 留在 `cache/` 里。
+设置分三步，视图的 `setup.step` 说现在到哪一步：`model`（选接口、填模型和密钥）→ `consent`（读过隐私说明后同意）→ `sources`（加至少一个信息源）→ 没有（设置好了）。模型、密钥和同意都有了才收集和唤醒（`assistant_ready`）。工具回调也在做事前核对：它在一把锁（`acting`）里先看同意还在，再写它要写的（例如待办和那一行日志）；撤回同意和「删除助理的全部数据」也拿这把锁。所以一次唤醒停得太晚、工具正在做事时，撤回或删除等它写完再进行（删除会连它写的一起删掉），之后再调用的工具什么都不写。「删除助理的全部数据」（`DELETE /api/assistant`）先撤回同意、断开微信，再清掉设置、密钥、信息源和全部 `assistant_*` 表，sidecar 留在 `cache/` 里；整个过程在下面说的 `acting` 锁里，同意撤回之后，同时完成的微信扫码确认也不会保存。
 
 <a id="storage"></a>
 ## 存储
 
-数据版本 36 加的六张表，读写在 `backend/src/db/assistant.rs`；数据版本 43 加的三张存通知的证据，读写在 `backend/src/db/evidence.rs`，见[通知的证据](#evidence)：
+数据版本 36 加的六张表，读写在 `backend/src/db/assistant.rs`；数据版本 43 加的三张存通知的证据，读写在 `backend/src/db/evidence.rs`，见[通知的证据](#evidence)；数据版本 44 加的三张存微信的连接和收发，读写在 `backend/src/db/weixin.rs`，见[微信](#weixin)：
 
 | 表 | 一行是什么 | 说明 |
 | --- | --- | --- |
@@ -40,11 +42,14 @@
 | `assistant_memory` | 助理对用户的一条了解 | `topic`、`text`、`basis`（依据的条目 id，JSON 数组）、创建和更新时间 |
 | `assistant_proposals` | 一个整理文件夹的方案 | `source`、`title`、`why`、`ops`（改动的 JSON 数组，见[改文件夹](#folder_changes)）、`status`（`open`、`approved`、`dismissed`）、决定的时间 |
 | `assistant_todos` | 一条待办 | `text`、`due`、`done_at` |
-| `assistant_messages` | 对话里的一句话或一份简报 | `kind`：`user`（用户）、`reply`（助理的回答）、`brief`（简报） |
+| `assistant_messages` | 对话里的一句话或一份简报 | `kind`：`user`（用户）、`reply`（助理的回答）、`brief`（简报）；`via`：在哪里说的（`app` 或 `weixin`，回答和它回答的那句相同，简报和数据版本 44 之前的都是 `app`） |
 | `assistant_log` | 助理或用户做过的一件事 | `kind` 和 `data`，见下表；`undone_at` 是撤销的时间。日志只存类型化的数据，文字由视图按用户的语言写 |
 | `assistant_evidence` | 一条通知的一个版本 | 不可变；`source`、`record_by`、`record`、`digest` 唯一 |
 | `assistant_notice_cursors` | 一个通知信息源读到了哪里 | 一个信息源一行 |
 | `assistant_gaps` | 读通知时看到的一处缺口 | `kind`：`rows`（`first` 到 `last` 的行号没读到）或 `replaced`（数据库换了） |
+| `assistant_weixin` | 连着的微信 ClawBot（最多一行） | `id`（这次连接的编号，每次连接新生成）、`bot_id`、`user_id`（扫码的人）、`base_url`、`protocol`、同意和连接的时刻、收消息的游标 `cursor`、最近收到 `last_in`、失效 `lapse`（`paused` 或 `stopped`）和它的时刻 |
+| `assistant_weixin_seen` | 收过的一条微信消息 | `id` 是 ClawBot 账号加微信消息的 id（没有时是发送人和时刻），7 天后删；清空对话不删，免得微信重放的消息回到对话里 |
+| `assistant_weixin_replies` | 一条微信来的用户消息的回答发回去没有 | `said`（用户消息的 id）、`reply`（回答的 id，没有回答时为空）、`outcome`、`at`；随对话一起删 |
 
 | 日志的 `kind` | `data` | 能不能撤销 |
 | --- | --- | --- |
@@ -187,4 +192,56 @@ sidecar 在自定义的 provider 里用 Janus 给的密钥，不读环境变量�
 
 简报正文是模型写的文字，不和待办、方案逐条对应，所以「它做了什么」写在正文下面，不标在每一条后面。
 
-用户可以清空对话（`DELETE /api/assistant/messages`）：删掉用户的消息和回答，之后的回答不再把它们作为历史；简报、它记下的「关于我」、待办和日志都留着。它正在回答时不能清空（返回 400），免得回答落进清空后的对话。
+用户可以清空对话（`DELETE /api/assistant/messages`）：删掉用户的消息和回答（连同发回微信的结果），之后的回答不再把它们作为历史；简报、它记下的「关于我」、待办和日志都留着。它正在回答时不能清空（返回 400），免得回答落进清空后的对话。
+
+<a id="weixin"></a>
+## 微信
+
+用户可以把自己的微信 ClawBot 连到助理，在手机微信里和它说话（`backend/src/assistant/weixin/`）。为什么这样做、扩大了哪些信任边界见 [ADR：个人助理接入微信](../decisions/20261203-assistant_weixin.md)，安全上的限制见[安全边界：个人助理接入微信](../operations/20261031-security.md#assistant_weixin)。
+
+**协议**：腾讯的 iLink Bot 接口，按 `@tencent-weixin/openclaw-weixin` 2.4.10 实现（`ilink.rs` 的 `PROTOCOL`）：HTTPS 加 JSON，长轮询由 Janus 发起。起始地址是 `App.cfg.weixin_url`（`JANUS_WEIXIN_URL`，默认 `https://ilinkai.weixin.qq.com`，只有测试改它），绑定后用 iLink 返回的地址；只连腾讯的 HTTPS 地址（`qq.com` 下的域名，或起始地址自己的域名），不带用户名、查询参数和片段，明文 HTTP 只在起始地址本身是本机回环地址（测试替身）时允许（`ilink.rs` 的 `address_ok`）。请求带 `iLink-App-Id: bot`、按协议版本编码的 `iLink-App-ClientVersion`，鉴权的请求带 `base_info`（`channel_version` 是 `2.4.10/janus-<版本>`，`bot_agent` 是 `Janus/<版本>`）。2026-12-03 在真实的 iLink 上验证过：扫码绑定（那次手机没有要数字）、文字、语音的转写、图片的固定回复、带 `context_token` 发回、断开后不再收；输入数字、「正在输入」的显示、超过 4000 字的拆段和令牌失效还没在真实的微信上遇到。
+
+**连接（绑定）**：「设置 › 助理」的「微信」页签先写明要经过微信的服务器、只认扫码的人、在微信里只能对话、24 小时的限制，用户点「我知道了，连接微信」（`POST /api/assistant/weixin/connect`）才开始，这一刻记为同意的时刻；助理要先设置好并同意读取信息。绑定只在内存里（`WeixinState`），同一时间一个，后台进行，每一步经 `Change::Assistant` 推给应用。每次绑定有自己的编号（`era`），取消或被新的绑定替换后，它的后台任务再收到什么都不改状态：确认要在绑定的锁里核对编号和助理的同意，才保存凭据。
+
+1. 取二维码（`get_bot_qrcode`），视图的 `binding.qr` 是应用要画的内容。
+2. 每秒长轮询一次状态（`get_qrcode_status`，单次最多 35 秒；超时和网络错误当作 `wait`）。
+3. `scaned`：已扫码，等手机上确认；带过数字时说明数字对了，之后不再带。
+4. 状态含 `need_verifycode`：页签要用户输入手机上显示的数字（`POST /api/assistant/weixin/pin`），下一次轮询带上 `verify_code`；再要数字就是数字不对（`binding.wrong`），重新输入。数字只在内存里，iLink 回 `wait` 时下一次轮询照样带上（和 openclaw-weixin 相同），`scaned`、再要数字或换二维码时丢掉。
+5. `expired`、`verify_code_blocked`：换一张二维码，一次连接一共最多三张，再过期或被拦就停下，页签写原因。
+6. `scaned_but_redirect`：之后的轮询改到 `redirect_host`（它也要通过 `address_ok`，否则不改）。
+7. `binded_redirect`：iLink 说这个 ClawBot 已经连过、不给新的凭据，停下并提示先在原来连着的地方断开。
+8. `confirmed`：这次连接得到一个新的编号（`assistant_weixin.id`，同一个 ClawBot 再连也换新的），`bot_token` 和这个编号、ClawBot 的账号一起写进 `data/secrets/assistant/weixin.json`（`0600`），`assistant_weixin` 记下编号、ClawBot 的账号、扫码的人（`ilink_user_id`）、接口地址、协议版本、同意和连接的时刻，开始收消息。文件里的编号和那一行对不上、或者文件读不懂时，当作没有连接。
+
+整个连接最多 8 分钟，超时停下，超时后才到的确认也不保存；取消（`POST /api/assistant/weixin/cancel`）随时停下，什么都不留。
+
+**收消息**：每个连接有自己的编号（`era`）和一对任务（`receive.rs`）：一个长轮询 `getupdates`，一个逐条回答。轮询带上次的游标（`cursor`），超时按 iLink 建议的 `longpolling_timeout_ms`；没有失效时开始收就发一次 `notifystart`。一批消息在一个事务里记下：先删掉 7 天前收过的记录，再记收过哪些（`assistant_weixin_seen`，按 ClawBot 账号加 `message_id`；没有 `message_id` 时按发送人和 `create_time_ms`；两样都没有时当作新消息，不去重；所以同一个人同一毫秒发的两条没有 `message_id` 的消息算一条，实际的 iLink 消息都带 `message_id`）、其中没收过的用户消息写进对话、每条等回答（`assistant_weixin_replies` 记 `pending`），连同这一批之后的游标；事务开始时先核对连接编号还是这一个，断开或换了新连接后，旧连接的轮询再收到什么都不写。所以服务中途停下时，没保存游标的那批会重新取到，收过的不会再记、不会回答两遍；清空对话不清收过的记录，微信重放的旧消息不会回到对话里。服务启动时如果连着就继续收（`weixin_resume`）；电脑睡眠时停下，醒来后接着收。登记收消息的任务和断开用同一把锁（`receiving`），登记时再核对一次连接编号：先断开的，后到的登记什么都不开始。写数据库失败时这一轮停下，等 30 秒后重新开始收。
+
+- 只处理 `message_type` 为 1、发送人是扫码的那个人的消息；别人的、Bot 自己的消息丢掉，不唤醒模型，只在 Janus 的日志（`logs/janus.log`）里记丢了几条，不记内容。
+- 文字取 `text_item`，语音取 `voice_item` 的转写文字，写成 `via` 为 `weixin` 的用户消息，标「微信」。
+- 图片、文件、视频（没有文字的消息）回一句「暂时只能看文字和语音」，不进对话，不唤醒模型；同样只回一次。
+- 轮询超时、空的回答只当作没有新消息；其他失败（网络、非零的 `ret`）2 秒后再试，连续三次后等 30 秒。
+
+**回答**：收下的消息按到达的顺序逐条回答，和应用里发的消息走同一个入口（`work.rs` 的 `assistant_said` 把一句话写成消息，`assistant_answer` 唤醒并写下回答），唤醒照样一次一个，工具和应用里一样。历史是今天的对话里已经回答过的部分：同一批里的第二句能看到第一句的回答，看不到排在自己后面的话。微信来的消息在这次的提示里加一句：回答会发回微信，用纯文字，不用 Markdown 的表格、标题和代码块。回答期间每 5 秒发一次「正在输入」（`getconfig` 取 `typing_ticket`，`sendtyping`），结束后取消；它和回答在同一个任务里，回答被停下时它也停；取票前和每次发之前都核对能不能回这条消息（连接还是这一个、没有失效、离这条消息发出没过 24 小时），不能就不发，取到的票留到结束时取消用。失败不影响回答。唤醒一次一个：排队等前一次唤醒时，轮到它才核对这条消息还在不在、连接还是不是这一个，已经清空或断开的不唤醒模型。这次核对和标记「正在回答」在同一把锁里（`doing`），清空对话也在这把锁里先看有没有正在回答、再删：清空要么在回答开始前做完（回答发现消息没了），要么因为正在回答被拒绝。回答只回到提问的那一边：应用里问的不发到微信。对话在回答写好前被清空时，回答不写进对话，也不发。
+
+**发回微信**：回答写进对话后用 `sendmessage` 发给扫码的人，带它回答的那条消息的 `context_token`；超过 4000 字按段拆开（尽量在换行处），逐段发，每段一个 `client_id`，重试时不变。每段的每次尝试前都核对：连接还是这一个、没有失效、没过 24 小时。结果记在 `assistant_weixin_replies`，视图在回答下写「已发回微信」或「没发回微信：原因」，没有回答的写在那条消息下面「没回答：原因」：
+
+| 结果 | 什么时候 |
+| --- | --- |
+| `pending` | 等回答或正在发，不显示 |
+| `sent` | 每一段都发出去了 |
+| `partial` | 前面的段发出去了，后面的因为下面某个原因没发 |
+| `expired` | 它回答的消息是 24 小时以前发的（例如 Mac 睡着时收到的），不再发 |
+| `lapsed` | 连接失效了，或发的时候 iLink 返回 `-14` |
+| `network` | 连不上微信，2 秒一次，试了三次 |
+| `refused` | iLink 返回非零的 `ret` |
+| `disconnected` | 回答或发出之前用户断开了微信，或换了新的连接 |
+| `interrupted` | 回答之前服务停了：`context_token` 只在内存里，这条不再回答 |
+| `failed` | 助理回答失败（模型出错等），微信里发一句「这次没能回答，原因写在 Mac 上助理的页面里」 |
+
+**连接失效**：`getupdates` 的 `ret` 或 `errcode` 有一个是 `-14` 时，`lapse` 记为 `paused`，停一小时不收，页签显示「连接失效」；一小时后再试，iLink 正常回答了才清掉（超时和空的回答不算），仍是 `-14` 就记为 `stopped`、停下不再收。两种情况用户都可以马上重新连接，新的连接替换旧的。
+
+**断开**：`DELETE /api/assistant/weixin` 停止绑定和收消息，删掉 `assistant_weixin` 和凭据文件（删不掉时报错，可以再断开一次），等回答的都标 `disconnected`，后台尽力发 `notifystop`，失败记日志。这些都在绑定的锁和收消息的锁里做完（和保存确认的顺序相同），所以同时到来的确认要么在断开前保存、随后被断开，要么发现绑定已经取消；下一次连接开始收时，这次断开的收尾已经做完。正在写的回答照样写进对话，但不再发到微信；排在后面等回答的不再回答。撤回助理的同意、「删除助理的全部数据」也这样断开，并且连正在写的回答一起停下，包括之前普通断开时留下、还在写的回答（`WeixinState.finishing`）；停得太晚、正在做事的工具按上面「设置」里说的处理。对话里的消息和发回的结果留着。服务正常退出时不发 `notifystop`，下次启动接着收时再发 `notifystart`。断开后马上重新连接时，新连接等旧连接的 `notifystop` 发完（或发送的任务没了）才发 `notifystart`；每个 `notifystop` 也先等更早的那个发完，所以连续断开、重连几次，iLink 也不会先听到开始、后听到停止。断开后微信的 ClawBot 对话顶上会提示「暂无法连接 OpenClaw」，这是微信对任何宿主都用的文字，再发的消息没有回复。
+
+**页签**：视图的 `weixin`（见 [HTTP API：个人助理](../interfaces/20261031-http_api.md#assistant)）给出状态（没连、正在连、已连接、失效）、每个状态的文字和按钮。已连接时写连接时间、最近收到（扫码的人最后一条消息的时间，`last_in`）和回复期限（最近收到之后的 24 小时）。
+
+收到的消息里只记文字，不记 `context_token`：回答在收到后的同一个服务进程里发出，带的是那条消息自己的 `context_token`；服务在回答前停下时，这条消息留在对话里，标为 `interrupted`，不再回答。

@@ -1,0 +1,646 @@
+//! The assistant over WeChat. The person scans a code to bind their own WeChat ClawBot to the
+//! assistant (Tencent's iLink Bot API, `ilink`); from then on what they write to the ClawBot is a
+//! message of the assistant's conversation, answered the one way every message is
+//! (`assistant_answer`), and the answer goes back to WeChat (`receive`).
+//!
+//! What it may do is what the conversation may do: only the person who scanned is listened to,
+//! nothing in WeChat approves, undoes or changes anything (those are the app's requests), and
+//! nothing is sent but replies to the person's messages, within WeChat's 24 hours. The bot token
+//! is a secret file (`Layout::assistant_weixin`); it, the context tokens and the confirmation
+//! number never go into the database's rows the view reads, a log or a route's answer.
+// @project-doc docs/domains/20261202-assistant.md#weixin
+
+use super::Settings;
+use crate::db::{Lapse, WeixinDelivery, WeixinLink};
+use crate::lang::{Lang, tr};
+use crate::orchestrator::App;
+use crate::text::Clock;
+use crate::util::now_ms;
+use crate::wire::wire_enum;
+use anyhow::{Context, Result, bail};
+use serde_json::{Value, json};
+use std::path::Path;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, Mutex, OnceLock};
+use std::time::Duration;
+use tokio::sync::watch;
+use tokio::task::JoinHandle;
+
+pub(crate) mod ilink;
+mod receive;
+#[cfg(test)]
+mod tests;
+
+use ilink::Ilink;
+pub use ilink::PROTOCOL;
+
+/// How long binding may take, from the first code to the confirmation.
+const BIND_LIMIT: Duration = Duration::from_secs(8 * 60);
+/// The pause between two polls of a binding's status, and while waiting for the person's number.
+const BIND_STEP: Duration = if cfg!(test) { Duration::from_millis(20) } else { Duration::from_secs(1) };
+/// How many codes one binding shows at most (the first and two new ones), as openclaw-weixin.
+const CODES_MAX: u32 = 3;
+/// WeChat takes replies to a message for this long after it was sent.
+pub(crate) const REPLY_WINDOW: i64 = 24 * 3600 * 1000;
+
+wire_enum! {
+    /// Where a binding stands, as the WeChat tab shows it.
+    pub enum Step {
+        /// Asking iLink for a code.
+        Starting = "starting",
+        /// The code is shown, waiting for the person to scan it.
+        Scan = "scan",
+        /// Scanned: waiting for the person to confirm on the phone (or for their number to be
+        /// checked).
+        Scanned = "scanned",
+        /// The phone shows a number to type here.
+        Code = "code",
+    }
+}
+
+/// A binding under way: one at a time, only in memory.
+#[derive(Clone, Debug)]
+struct Binding {
+    /// Which binding this is (`WeixinState::era`): a step of an older one changes nothing.
+    era: u64,
+    step: Step,
+    /// What the app draws as the QR code (`qrcode_img_content`).
+    qr: String,
+    /// The number the person typed, sent with the next poll and then forgotten.
+    code: Option<String>,
+    /// The last number was not the one on the phone.
+    wrong: bool,
+    /// When the person accepted the tab's words and clicked to connect.
+    consented_at: i64,
+}
+
+/// Why a binding ended without a connection.
+#[derive(Clone, Debug, PartialEq)]
+enum BindError {
+    /// The code expired more times than it is renewed.
+    Expired,
+    /// The number was wrong too often.
+    Blocked,
+    /// iLink says the ClawBot is bound already and gives no new token.
+    AlreadyBound,
+    TimedOut,
+    /// iLink could not be reached or answered something else; the words say what.
+    Failed(String),
+}
+
+/// Receiving and answering for one connection.
+struct Receiving {
+    era: u64,
+    poll: JoinHandle<()>,
+    answer: JoinHandle<()>,
+}
+
+/// The WeChat connection's work under way, in `AssistantState`.
+#[derive(Default)]
+pub struct WeixinState {
+    /// Numbers each binding and each connection: whatever was started for an earlier one stops
+    /// changing anything.
+    era: AtomicU64,
+    binding: Mutex<Option<Binding>>,
+    bind_task: Mutex<Option<JoinHandle<()>>>,
+    bind_error: Mutex<Option<BindError>>,
+    /// Receiving and answering, while connected (`receive`).
+    receiving: Mutex<Option<Receiving>>,
+    /// Answers a plain disconnect let finish (`weixin_disconnect`): withdrawing consent or
+    /// forgetting the assistant stops them too.
+    finishing: Mutex<Vec<JoinHandle<()>>>,
+    /// Whether telling iLink the last ended connection stopped (`notifystop`) is done: a new
+    /// connection says it starts only after, so the two never arrive the other way round.
+    stopping: Mutex<Option<watch::Receiver<bool>>>,
+    ilink: OnceLock<Ilink>,
+}
+
+/// What a connection needs to talk to iLink: the row and the bot's token.
+pub(crate) struct Creds {
+    pub link: WeixinLink,
+    pub token: String,
+}
+
+impl App {
+    fn ilink(&self) -> Result<Ilink> {
+        if let Some(i) = self.assistant.weixin.ilink.get() {
+            return Ok(i.clone());
+        }
+        let i = Ilink::new(&self.cfg.weixin_url)?;
+        Ok(self.assistant.weixin.ilink.get_or_init(|| i).clone())
+    }
+
+    fn next_era(&self) -> u64 {
+        self.assistant.weixin.era.fetch_add(1, Ordering::SeqCst) + 1
+    }
+
+    /// The bound ClawBot and its token, if the assistant is connected to WeChat: the row and a
+    /// secret file written for the same connection. A file that cannot be read is no connection.
+    pub(crate) fn weixin_creds(&self) -> Result<Option<Creds>> {
+        let Some(link) = self.db.weixin_link()? else { return Ok(None) };
+        let Ok(text) = std::fs::read_to_string(self.cfg.layout.assistant_weixin()) else { return Ok(None) };
+        let Ok(v) = serde_json::from_str::<Value>(&text) else {
+            crate::config::log("微信：凭据文件读不懂，当作没有连接");
+            return Ok(None);
+        };
+        let token = v["botToken"].as_str().unwrap_or_default().to_string();
+        Ok((!token.is_empty() && v["link"] == link.id.as_str()).then_some(Creds { link, token }))
+    }
+
+    /// The person read the tab's words and clicked to connect: a new binding starts (in place of
+    /// one under way), and when they consented is kept with the connection.
+    pub fn weixin_connect(self: &Arc<Self>) -> Result<Value> {
+        // Checked, started and its task kept under the binding's lock: a second click at once
+        // replaces this one whole, and a confirmation being kept (`bound`) comes before or after.
+        let mut binding = self.assistant.weixin.binding.lock().unwrap();
+        let s: Settings = self.assistant_settings()?;
+        if !self.assistant_ready(&s) {
+            bail!("先设置好助理（模型、密钥和同意读取信息），再连接微信");
+        }
+        if self.weixin_creds()?.is_some_and(|c| c.link.lapse.is_none()) {
+            bail!("已经连着微信了，要换一个微信号先断开");
+        }
+        let era = self.next_era();
+        *binding = Some(Binding {
+            era,
+            step: Step::Starting,
+            qr: String::new(),
+            code: None,
+            wrong: false,
+            consented_at: now_ms(),
+        });
+        *self.assistant.weixin.bind_error.lock().unwrap() = None;
+        let app = self.clone();
+        let task = tokio::spawn(async move {
+            let ended = app.bind(era).await;
+            app.bind_ended(era, ended.err());
+        });
+        if let Some(old) = self.assistant.weixin.bind_task.lock().unwrap().replace(task) {
+            old.abort();
+        }
+        drop(binding);
+        self.assistant_changed();
+        Ok(json!({ "ok": true }))
+    }
+
+    /// The person typed the number their phone shows; it goes with the binding's next poll.
+    pub fn weixin_pin(&self, code: &str) -> Result<Value> {
+        let code = code.trim();
+        if code.is_empty() || code.len() > 12 || !code.chars().all(|c| c.is_ascii_digit()) {
+            bail!("输入手机微信上显示的数字");
+        }
+        {
+            let mut binding = self.assistant.weixin.binding.lock().unwrap();
+            let b = binding.as_mut().filter(|b| b.step == Step::Code).context("现在不需要输入数字")?;
+            b.code = Some(code.to_string());
+            b.step = Step::Scanned;
+        }
+        self.assistant_changed();
+        Ok(json!({ "ok": true }))
+    }
+
+    /// Stop the binding under way, if any.
+    pub fn weixin_cancel(&self) -> Result<Value> {
+        stop_binding(&self.assistant.weixin, &mut self.assistant.weixin.binding.lock().unwrap());
+        *self.assistant.weixin.bind_error.lock().unwrap() = None;
+        self.assistant_changed();
+        Ok(json!({ "ok": true }))
+    }
+
+    /// Binding `era` ended, without a connection when `error`: unless another took its place.
+    fn bind_ended(&self, era: u64, error: Option<BindError>) {
+        let mut binding = self.assistant.weixin.binding.lock().unwrap();
+        if binding.as_ref().is_some_and(|b| b.era == era) {
+            *binding = None;
+            *self.assistant.weixin.bind_error.lock().unwrap() = error;
+        }
+        drop(binding);
+        self.assistant_changed();
+    }
+
+    /// The person disconnects WeChat: nothing more is received or sent, and the token and the
+    /// connection are removed. An answer already being written is still kept in the
+    /// conversation (it is not sent); what waited is not answered. The conversation stays.
+    pub fn weixin_disconnect(&self) -> Result<Value> {
+        self.weixin_end(false)?;
+        Ok(json!({ "ok": true }))
+    }
+
+    /// The person withdraws their consent or forgets the assistant: as `weixin_disconnect`, and
+    /// an answer being written stops too.
+    pub fn weixin_stop(&self) -> Result<()> {
+        self.weixin_end(true)
+    }
+
+    fn weixin_end(&self, answers: bool) -> Result<()> {
+        let w = &self.assistant.weixin;
+        {
+            // The whole of it under the binding's lock, then the receiving lock, taken in the
+            // order a confirmation being kept (`bound`) takes them: one comes before the other
+            // whole, and a connection started next finds everything here done.
+            let mut binding = w.binding.lock().unwrap();
+            stop_binding(w, &mut binding);
+            let mut receiving = w.receiving.lock().unwrap();
+            let creds = self.weixin_creds().unwrap_or_else(|e| {
+                crate::config::log(format!("微信：断开时读不到连接：{e:#}"));
+                None
+            });
+            let mut finishing = w.finishing.lock().unwrap();
+            finishing.retain(|t| !t.is_finished());
+            if let Some(r) = receiving.take() {
+                r.poll.abort();
+                finishing.push(r.answer);
+            }
+            if answers {
+                finishing.drain(..).for_each(|t| t.abort());
+            }
+            drop(finishing);
+            // The token first: when it cannot be removed, the connection stays to disconnect again.
+            remove_secret(&self.cfg.layout.assistant_weixin())?;
+            self.db.drop_weixin_link()?;
+            self.db.weixin_unanswered(WeixinDelivery::Disconnected, now_ms())?;
+            *w.bind_error.lock().unwrap() = None;
+            if let Some(c) = creds
+                && let (Ok(ilink), Ok(rt)) = (self.ilink(), tokio::runtime::Handle::try_current())
+            {
+                // After the stop of an earlier connection still on its way: waiting for this
+                // one is waiting for every stop before it.
+                let earlier = w.stopping.lock().unwrap().clone();
+                let (done, stopping) = watch::channel(false);
+                rt.spawn(async move {
+                    stopped(earlier).await;
+                    if !ilink.notify(&c.link.base_url, &c.token, false).await {
+                        crate::config::log("微信：通知停止收消息没有成功");
+                    }
+                    done.send_replace(true);
+                });
+                *w.stopping.lock().unwrap() = Some(stopping);
+            }
+        }
+        self.assistant_changed();
+        Ok(())
+    }
+
+    /// When the service starts: what waited for an answer when it stopped is not answered (what
+    /// a reply needs was only in memory); then receive again, if the assistant is connected to
+    /// WeChat. A row without its token, or a token without its row, is removed.
+    pub fn weixin_resume(self: &Arc<Self>) -> Result<()> {
+        self.db.weixin_unanswered(WeixinDelivery::Interrupted, now_ms())?;
+        match self.weixin_creds()? {
+            Some(c) => self.start_receiving(c)?,
+            None => {
+                self.db.drop_weixin_link()?;
+                remove_secret(&self.cfg.layout.assistant_weixin())?;
+            }
+        }
+        Ok(())
+    }
+
+    /// Receive and answer for connection `c` from now on, in place of any receiving under way
+    /// (what waited for its answer there is not answered); unless `c` is no longer the
+    /// connection kept, checked under the receiving lock a disconnect also takes.
+    fn start_receiving(self: &Arc<Self>, c: Creds) -> Result<()> {
+        let ilink = self.ilink()?;
+        let mut receiving = self.assistant.weixin.receiving.lock().unwrap();
+        if self.db.weixin_link()?.is_none_or(|l| l.id != c.link.id) {
+            return Ok(());
+        }
+        let era = self.next_era();
+        let conn = Arc::new(receive::Conn { era, ilink, link: c.link, token: c.token });
+        let (tx, rx) = tokio::sync::mpsc::unbounded_channel();
+        // What waited on the connection replaced is settled before the new one receives.
+        if let Some(old) = receiving.take() {
+            old.poll.abort();
+            old.answer.abort();
+            self.db.weixin_unanswered(WeixinDelivery::Disconnected, now_ms())?;
+        }
+        let answer = tokio::spawn(self.clone().answer_weixin(conn.clone(), rx));
+        let poll = tokio::spawn(self.clone().receive(conn, tx));
+        *receiving = Some(Receiving { era, poll, answer });
+        Ok(())
+    }
+
+    /// Whether connection `era` is still the one receiving.
+    pub(super) fn weixin_live(&self, era: u64) -> bool {
+        self.assistant.weixin.receiving.lock().unwrap().as_ref().is_some_and(|r| r.era == era)
+    }
+
+    /// Change binding `era`, unless another took its place.
+    fn binding_set(&self, era: u64, f: impl FnOnce(&mut Binding)) {
+        if let Some(b) = self.assistant.weixin.binding.lock().unwrap().as_mut().filter(|b| b.era == era) {
+            f(b);
+        }
+        self.assistant_changed();
+    }
+
+    /// Binding `era`'s number typed for the next poll, if it is still the binding under way.
+    fn binding_code(&self, era: u64) -> Option<Option<String>> {
+        self.assistant.weixin.binding.lock().unwrap().as_ref().filter(|b| b.era == era).map(|b| b.code.clone())
+    }
+
+    /// One binding, from the first code to the connection kept (or why there is none).
+    async fn bind(self: &Arc<Self>, era: u64) -> Result<(), BindError> {
+        let failed = |e: anyhow::Error| BindError::Failed(format!("{e:#}"));
+        let ilink = self.ilink().map_err(failed)?;
+        let start = ilink.start().to_string();
+        let deadline = tokio::time::Instant::now() + BIND_LIMIT;
+        let (mut qrcode, content) = ilink.qrcode(&start).await.map_err(failed)?;
+        self.binding_set(era, |b| {
+            b.step = Step::Scan;
+            b.qr = content;
+        });
+        let mut base = start.clone();
+        let mut codes = 1;
+        loop {
+            if tokio::time::Instant::now() >= deadline {
+                return Err(BindError::TimedOut);
+            }
+            let Some(code) = self.binding_code(era) else { return Ok(()) };
+            let st = ilink.qrcode_status(&base, &qrcode, code.as_deref()).await;
+            // A long poll may come back after the time is up: what it says is too late.
+            if tokio::time::Instant::now() >= deadline {
+                return Err(BindError::TimedOut);
+            }
+            let status = st["status"].as_str().unwrap_or("wait");
+            match status {
+                "scaned" => self.binding_set(era, |b| {
+                    b.step = Step::Scanned;
+                    b.code = None;
+                    b.wrong = false;
+                }),
+                s if s.contains("need_verifycode") => {
+                    self.binding_set(era, |b| {
+                        b.wrong = b.code.is_some();
+                        b.code = None;
+                        b.step = Step::Code;
+                    });
+                    // The next poll carries the number: wait for the person to type it.
+                    while self.binding_code(era).is_some_and(|c| c.is_none()) {
+                        if tokio::time::Instant::now() >= deadline {
+                            return Err(BindError::TimedOut);
+                        }
+                        tokio::time::sleep(BIND_STEP).await;
+                    }
+                    continue;
+                }
+                "expired" | "verify_code_blocked" => {
+                    codes += 1;
+                    if codes > CODES_MAX {
+                        return Err(if status == "expired" { BindError::Expired } else { BindError::Blocked });
+                    }
+                    let (next, content) = ilink.qrcode(&start).await.map_err(failed)?;
+                    qrcode = next;
+                    self.binding_set(era, |b| {
+                        b.step = Step::Scan;
+                        b.qr = content;
+                        b.code = None;
+                        b.wrong = false;
+                    });
+                }
+                "scaned_but_redirect" => {
+                    let host = st["redirect_host"].as_str().unwrap_or_default();
+                    let scheme = if start.starts_with("https://") { "https" } else { "http" };
+                    let next = format!("{scheme}://{host}");
+                    if !host.is_empty() && !host.contains(['/', '?', '#', '@']) && ilink.allows(&next) {
+                        base = next;
+                    }
+                }
+                "binded_redirect" => return Err(BindError::AlreadyBound),
+                "confirmed" => return self.bound(era, &ilink, &st, &base).map_err(failed),
+                _ => {}
+            }
+            tokio::time::sleep(BIND_STEP).await;
+        }
+    }
+
+    /// Binding `era` is confirmed (`st`): keep the token and the connection, and start receiving;
+    /// unless the binding was cancelled or replaced, or the person withdrew their consent, by
+    /// now. Decided and done under the binding's lock, so a cancel comes before or after whole.
+    fn bound(self: &Arc<Self>, era: u64, ilink: &Ilink, st: &Value, polled: &str) -> Result<()> {
+        let field = |k: &str| st[k].as_str().map(str::trim).filter(|s| !s.is_empty());
+        let token = field("bot_token").context("微信确认了连接，但没有给出凭据")?;
+        let bot_id = field("ilink_bot_id").context("微信确认了连接，但没有给出 ClawBot 的账号")?;
+        let user_id = field("ilink_user_id").context("微信确认了连接，但没有说是谁扫的码")?;
+        let base_url = field("baseurl").unwrap_or(polled).trim_end_matches('/').to_string();
+        if !ilink.allows(&base_url) {
+            bail!("微信给的接口地址不是腾讯的 HTTPS 地址，不连接");
+        }
+        let mut binding = self.assistant.weixin.binding.lock().unwrap();
+        let consented_at = binding.as_ref().filter(|b| b.era == era).context("连接已经取消")?.consented_at;
+        if !self.assistant_ready(&self.assistant_settings()?) {
+            bail!("助理的同意已经撤回，不连接");
+        }
+        let link = WeixinLink {
+            id: crate::util::new_id("wx"),
+            bot_id: bot_id.to_string(),
+            user_id: user_id.to_string(),
+            base_url,
+            protocol: PROTOCOL.to_string(),
+            consented_at,
+            connected_at: now_ms(),
+            cursor: String::new(),
+            last_in: None,
+            lapse: None,
+            lapsed_at: None,
+        };
+        // The token names its connection: a row of another (a write that failed half way, or
+        // an earlier connection of the same ClawBot) reads as no connection, never as this one.
+        crate::agents::write_secrets(
+            &self.cfg.layout.assistant_weixin(),
+            &json!({ "link": link.id, "botId": link.bot_id, "botToken": token }),
+        )?;
+        self.db.put_weixin_link(&link)?;
+        *binding = None;
+        crate::config::log(format!("助理连上了微信（协议 {PROTOCOL}）"));
+        // Still under the binding's lock, so nothing comes between keeping it and receiving.
+        self.start_receiving(Creds { link, token: token.to_string() })
+    }
+
+    /// The WeChat tab: where the connection stands, in the person's language, with what the app
+    /// draws (the QR code's content) and the words of each button.
+    pub(super) fn weixin_view(&self, c: &Clock, l: Lang) -> Result<Value> {
+        let binding = self.assistant.weixin.binding.lock().unwrap().clone();
+        let error = self.assistant.weixin.bind_error.lock().unwrap().clone();
+        let link = self.weixin_creds()?.map(|c| c.link);
+        let intro = vec![
+            tr!(
+                l,
+                "连上之后，你在微信里发给它的话和它的回答都会经过微信的服务器。它的回答可能写到它从你的通知、会话、文件里读到的内容。",
+                "Once connected, what you write to it in WeChat and its answers go through WeChat's servers. Its answers may mention what it read in your notifications, sessions and files."
+            ),
+            tr!(
+                l,
+                "只认你扫码的这个微信号发来的消息，别人发的不处理。",
+                "Only the WeChat account that scans is listened to; anyone else's messages are ignored."
+            ),
+            tr!(
+                l,
+                "在微信里只能和它对话：批准整理方案、撤销、改设置只能在这台 Mac 上做。",
+                "In WeChat you can only talk to it: approving proposals, undoing and settings stay on this Mac."
+            ),
+            tr!(
+                l,
+                "微信只让机器人回复你 24 小时内的消息，它不能主动给你发消息。",
+                "WeChat lets a bot reply only to messages from the last 24 hours; it cannot write to you first."
+            ),
+            tr!(
+                l,
+                "这台 Mac 睡眠或关机时它不回答，醒来后补上。",
+                "While this Mac sleeps or is off it does not answer; it catches up when it wakes."
+            ),
+        ];
+        let about = json!({
+            "title": tr!(l, "在微信里说的话", "What you say in WeChat"),
+            "text": tr!(
+                l,
+                "和这里的对话是同一段，标着「微信」。它只回到你发消息的那一边：在微信里问，回答发回微信；在这里问，只在这里回答。",
+                "It is the same conversation as here, marked \"WeChat\". Answers go back where you asked: asked in WeChat, the answer goes to WeChat; asked here, it stays here."
+            ),
+        });
+        let error = error.map(|e| match e {
+            BindError::Expired => tr!(l, "二维码多次过期，连接停下了。再试一次。", "The code expired too many times. Try again."),
+            BindError::Blocked => tr!(l, "数字输错太多次，连接停下了。稍后再试。", "The number was wrong too many times. Try again later."),
+            BindError::AlreadyBound => tr!(
+                l,
+                "微信说这个 ClawBot 已经连过，没有给出新的凭据。先在原来连着的地方（OpenClaw、Hermes 等）断开，再连接。",
+                "WeChat says this ClawBot is connected already and gives no new credentials. Disconnect it where it is connected (OpenClaw, Hermes…), then connect again."
+            ),
+            BindError::TimedOut => tr!(l, "等了太久没有连上，再试一次。", "It took too long. Try again."),
+            BindError::Failed(why) => tr!(l, "没连上：{why}", "Not connected: {why}"),
+        });
+        let mut view = json!({
+            "intro": intro,
+            "about": about,
+            "error": error,
+            "binding": null,
+            "rows": [],
+            "note": null,
+            "cancel": tr!(l, "取消", "Cancel"),
+            "submit": tr!(l, "提交", "Submit"),
+            "confirm": {
+                "title": tr!(l, "断开微信？", "Disconnect WeChat?"),
+                "text": tr!(
+                    l,
+                    "在微信里发的消息它不再收，也不再回；对话里已经有的留着。",
+                    "It no longer reads or answers what you write in WeChat; what is already in the conversation stays."
+                ),
+                "ok": tr!(l, "断开", "Disconnect"),
+            },
+        });
+        if let Some(b) = binding {
+            let (title, line) = match b.step {
+                Step::Starting => (tr!(l, "正在取二维码…", "Getting a code…"), String::new()),
+                Step::Scan => {
+                    (tr!(l, "打开手机微信，扫这个二维码", "Scan this code with WeChat on your phone"), String::new())
+                }
+                Step::Scanned => (tr!(l, "已扫码，在手机上确认连接", "Scanned: confirm on your phone"), String::new()),
+                Step::Code if b.wrong => (
+                    tr!(l, "输入手机微信上显示的数字", "Type the number WeChat shows on your phone"),
+                    tr!(l, "数字不对，重新输入。", "That number did not match; type it again."),
+                ),
+                Step::Code => (
+                    tr!(l, "输入手机微信上显示的数字", "Type the number WeChat shows on your phone"),
+                    tr!(l, "微信要确认是你本人在连接。", "WeChat checks that it is you connecting."),
+                ),
+            };
+            view["state"] = json!("binding");
+            view["title"] = json!(title);
+            view["line"] = json!(line);
+            view["binding"] = json!({
+                "step": b.step,
+                "qr": (!b.qr.is_empty() && b.step != Step::Code).then_some(b.qr),
+                "wrong": b.wrong,
+                "steps": [
+                    tr!(l, "在手机上确认连接", "Confirm on your phone"),
+                    tr!(l, "如果手机上显示一串数字，这里会让你输入", "If the phone shows a number, you type it here"),
+                    tr!(l, "二维码过期会自动换新的，一共最多 3 张", "An expired code is replaced by itself, 3 codes at most"),
+                ],
+                "codeHint": tr!(l, "数字不对会让你重输；错太多次会换一张二维码", "A wrong number can be typed again; too many and a new code comes"),
+                "codePlaceholder": tr!(l, "数字", "Number"),
+                "qrLabel": tr!(l, "连接微信的二维码", "Code to connect WeChat"),
+            });
+            return Ok(view);
+        }
+        match link {
+            None => {
+                view["state"] = json!("off");
+                view["title"] = json!(tr!(l, "连接微信", "Connect WeChat"));
+                view["line"] = json!(tr!(
+                    l,
+                    "用手机微信扫码，连到你的微信 ClawBot。需要微信 8.0.70 以上，并且已经开通 ClawBot。",
+                    "Scan with WeChat on your phone to connect your WeChat ClawBot. Needs WeChat 8.0.70 or later with ClawBot turned on."
+                ));
+                view["button"] = json!(tr!(l, "我知道了，连接微信", "Got it, connect WeChat"));
+            }
+            Some(link) if link.lapse.is_some() => {
+                view["state"] = json!("lapsed");
+                view["title"] = json!(tr!(l, "连接失效", "Connection lapsed"));
+                view["line"] = json!(tr!(
+                    l,
+                    "微信说这次连接已经失效（可能在别处连了这个微信号，或者太久没用）。微信里发的消息它收不到了，重新连接就好。",
+                    "WeChat says this connection is no longer valid (the account may be connected elsewhere, or unused for too long). It no longer gets your WeChat messages; connect again."
+                ));
+                view["note"] = json!(match link.lapse {
+                    Some(Lapse::Paused) => tr!(
+                        l,
+                        "一小时后会自动再试一次；也可以现在重新扫码。",
+                        "It tries once more in an hour; or scan again now."
+                    ),
+                    _ => tr!(
+                        l,
+                        "一小时后又试了一次，仍然失效。重新扫码连接。",
+                        "It tried again after an hour and it is still lapsed. Scan again to connect."
+                    ),
+                });
+                view["button"] = json!(tr!(l, "重新连接", "Connect again"));
+                view["disconnect"] = json!(tr!(l, "断开", "Disconnect"));
+            }
+            Some(link) => {
+                let deadline = match link.last_in {
+                    Some(at) if at + REPLY_WINDOW > c.now => {
+                        tr!(l, "{} 起 24 小时内能回你", "Can reply for 24 hours from {}", c.date_time(at, l))
+                    }
+                    Some(_) => {
+                        tr!(l, "已过 24 小时，等你在微信里再发一句", "Past 24 hours: write to it in WeChat again")
+                    }
+                    None => tr!(l, "你在微信里发一句之后的 24 小时内", "For 24 hours after you write to it in WeChat"),
+                };
+                view["state"] = json!("connected");
+                view["title"] = json!(tr!(l, "已连接", "Connected"));
+                view["line"] = json!("");
+                view["rows"] = json!([
+                    { "label": tr!(l, "连接时间", "Connected"), "value": c.date_time(link.connected_at, l) },
+                    { "label": tr!(l, "最近收到", "Last message"), "value": link.last_in.map_or_else(|| tr!(l, "还没有", "None yet"), |at| c.date_time(at, l)) },
+                    { "label": tr!(l, "回复期限", "Replies"), "value": deadline },
+                ]);
+                view["disconnect"] = json!(tr!(l, "断开", "Disconnect"));
+            }
+        }
+        Ok(view)
+    }
+}
+
+/// Once telling iLink an ended connection stopped (`WeixinState.stopping`) is done, or its task
+/// is gone: either way nothing more comes of it.
+pub(super) async fn stopped(stopping: Option<watch::Receiver<bool>>) {
+    if let Some(mut s) = stopping {
+        s.wait_for(|done| *done).await.ok();
+    }
+}
+
+/// No binding under way any more (`binding` is its lock, held): one that was is stopped and
+/// can no longer connect.
+fn stop_binding(w: &WeixinState, binding: &mut Option<Binding>) {
+    *binding = None;
+    if let Some(t) = w.bind_task.lock().unwrap().take() {
+        t.abort();
+    }
+}
+
+/// Remove the token's file; that it is gone is fine, that it could not be removed is said.
+fn remove_secret(path: &Path) -> Result<()> {
+    match std::fs::remove_file(path) {
+        Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(e).context("微信的凭据文件没删掉，再断开一次试试"),
+        _ => Ok(()),
+    }
+}
