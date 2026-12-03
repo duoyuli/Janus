@@ -38,7 +38,6 @@ export async function loadWorkspaces() {
 function loadAll() {
   void loadInbox();
   void loadRuns();
-  void loadWorkspaces();
 }
 
 let pending: { lists: boolean; runs: Set<string> } = { lists: false, runs: new Set() };

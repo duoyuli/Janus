@@ -59,7 +59,7 @@ pub(super) async fn list(
     };
     let (runs, more) = app.db.runs_page(&page)?;
     let next = runs.last().filter(|_| more).map(|r| format!("{}:{}", r.created_at, r.id.as_str()));
-    reply(json!({ "runs": app.listed(runs, lang), "next": next }))
+    reply(json!({ "runs": app.listed(runs, lang)?, "next": next }))
 }
 
 /// Every workspace that goal runs were made in, as their snapshots name it, deleted ones included

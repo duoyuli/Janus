@@ -80,6 +80,9 @@ pub struct ListedRun {
     /// The workspace it is one of (`workspace_of`), by id; `None` for a chat, a deleted
     /// workspace's run, or one whose folder no workspace has.
     pub workspace: Option<String>,
+    /// That workspace's name now, or as the run recorded it when the workspace is gone; `None`
+    /// with no workspace.
+    pub workspace_name: Option<String>,
 }
 
 /// What a list shows of a run's snapshot (`config`): its workspace, and who is in its team by name
@@ -124,9 +127,10 @@ fn waiting_by_run(open: &[InboxEntry], lang: Lang) -> BTreeMap<String, RunWaitin
 impl App {
     /// `rows` as the run lists show them, written in `lang`.
     // @project-doc docs/interfaces/20261031-http_api.md#run_list
-    pub fn listed(&self, rows: Vec<RunRow>, lang: Lang) -> Vec<ListedRun> {
-        let workspaces = self.workspaces().unwrap_or_default();
-        rows.into_iter()
+    pub fn listed(&self, rows: Vec<RunRow>, lang: Lang) -> Result<Vec<ListedRun>> {
+        let workspaces = self.workspaces()?;
+        let listed = rows
+            .into_iter()
             .map(|row| {
                 let facts = match self.run(&row.id) {
                     Some(run) => self.live_facts(&run),
@@ -134,12 +138,17 @@ impl App {
                 };
                 let delete = run_ops::answer(&facts, RunOp::Delete, lang);
                 let workspace = workspace_of(&row, &workspaces);
+                let workspace_name = workspace.as_ref().map(|id| {
+                    let now = workspaces.iter().find(|w| &w.id == id).map(|w| w.name.clone());
+                    now.unwrap_or_else(|| crate::run_view::text(&row.config["workspace"]["name"]))
+                });
                 let active = row.status.is_active();
                 let (title, label) = (row_title(&row, lang), row_label(&row, lang));
                 let row = RunRow { config: listed_config(&row.config), ..row };
-                ListedRun { title, label, row, delete, active, workspace }
+                ListedRun { title, label, row, delete, active, workspace, workspace_name }
             })
-            .collect()
+            .collect();
+        Ok(listed)
     }
 
     /// The workspaces with something at work now: a goal of theirs (`workspace_of`) that is queued,

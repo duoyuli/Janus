@@ -73,12 +73,14 @@ test("the tasks tab lists the newest goals as the service names them", async ({ 
   await page.goto("/tasks");
   const runs = (await service(request, "/api/runs?kind=goal&limit=30&lang=zh")).runs;
   await expect.poll(async () => (await drawn(page)).pages.tasks?.map((r: any) => r.id)).toEqual(runs.map((r: any) => r.id));
-  // Each row says what the service says: its state, or what waits in it while something does.
+  // Each row says what the service says: its state, or what waits in it while something does, and
+  // its workspace by the name the service gives.
   const served = async () => {
     const waits = (await service(request, "/api/inbox?lang=zh")).byRun;
-    return runs.map((r: any) => [r.title, (waits[r.id]?.label ?? r.label).text]);
+    return runs.map((r: any) => [r.title, (waits[r.id]?.label ?? r.label).text, r.workspaceName ?? ""]);
   };
-  await expect.poll(async () => JSON.stringify((await drawn(page)).pages.tasks.map((r: any) => [r.title, r.label])) === JSON.stringify(await served())).toBe(true);
+  await expect.poll(async () => JSON.stringify((await drawn(page)).pages.tasks.map((r: any) => [r.title, r.label, r.workspace])) === JSON.stringify(await served())).toBe(true);
+  expect(runs.some((r: any) => r.workspaceName), "the goals name their workspace").toBe(true);
   const delivered = (await drawn(page)).pages.tasks.find((r: any) => r.id === data.delivered);
   expect(delivered.label, "a delivered goal waiting for acceptance says something waits in it").toMatch(/件待处理$/);
   await fits(page);

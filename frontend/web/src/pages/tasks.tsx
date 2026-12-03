@@ -4,16 +4,15 @@
 import type { Json } from "../lib/api.ts";
 import { useDrawn } from "../lib/drawn.ts";
 import { t } from "../lib/i18n.ts";
-import { runs, waiting, workspaces } from "../lib/live.ts";
+import { runs, waiting } from "../lib/live.ts";
 import { link } from "../lib/router.ts";
 import { Empty, Pill, ago } from "../ui.tsx";
 
 export function Tasks() {
   const list = runs.value;
-  const named = new Map(workspaces.value.map((w) => [w.id, w.name]));
   // While something in a run waits on the person, its row says so instead of its own state.
   const label = (r: Json) => waiting.value[r.id]?.label ?? r.label;
-  useDrawn("tasks", () => list.map((r) => ({ id: r.id, title: r.title, label: label(r)?.text ?? "" })));
+  useDrawn("tasks", () => list.map((r) => ({ id: r.id, title: r.title, label: label(r)?.text ?? "", workspace: r.workspaceName ?? "" })));
   if (!list.length) return <Empty>{t`还没有任务。`}</Empty>;
   return (
     <ul class="list">
@@ -24,7 +23,7 @@ export function Tasks() {
               <strong class="grow">{r.title}</strong>
               <Pill label={label(r)} />
             </span>
-            <span class="meta">{[named.get(r.workspace) ?? "", ago(r.createdAt)].filter(Boolean).join(" · ")}</span>
+            <span class="meta">{[r.workspaceName ?? "", ago(r.createdAt)].filter(Boolean).join(" · ")}</span>
           </a>
         </li>
       ))}
