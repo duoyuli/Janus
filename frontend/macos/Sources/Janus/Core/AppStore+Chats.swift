@@ -78,21 +78,39 @@ extension AppStore {
         Task { await useChatFolder(path) }
     }
 
+    /// Read the controls the new chat would start with, at the values picked so far.
+    func loadChatControls() async {
+        guard let body = chatBody() else { chatControls = []; return }
+        let r = try? await api.post("/api/chats/draft", body)
+        guard !Task.isCancelled else { return }
+        chatControls = r?["controls"].array.map(Conversation.Control.init) ?? []
+    }
+
     /// Start the chat the new-chat page describes with what was typed, and open it.
     func startChat() async {
-        var body: JSON = ["text": JSON(chatDraft), "images": .array(chatImages.map(\.json))]
-        switch chatPick {
-        case .agent(let id): body["agent"] = JSON(id)
-        case .role(let id): body["role"] = JSON(id)
-        case .none: return
-        }
+        guard var body = chatBody() else { return }
+        body["text"] = JSON(chatDraft)
+        body["images"] = .array(chatImages.map(\.json))
         if !chatFolder.isEmpty { body["folder"] = JSON(chatFolder) }
         guard let id = await postChat(body, images: !chatImages.isEmpty) else { return }
         chatDraft = ""
         chatImages = []
         chatFolder = ""
         chatFolderNote = nil
+        chatPicks = [:]
         open(.run(id))
+    }
+
+    /// Who the new chat is with and the controls picked for it, as `POST /api/chats` and its
+    /// draft read them; nil when there is no one to talk with.
+    private func chatBody() -> JSON? {
+        var body: JSON = ["controls": .object(chatPicks.mapValues { JSON($0) })]
+        switch chatPick {
+        case .agent(let id): body["agent"] = JSON(id)
+        case .role(let id): body["role"] = JSON(id)
+        case .none: return nil
+        }
+        return body
     }
 
     /// Try digital employee `role` in a chat of its own: open it at once, the person writes first.

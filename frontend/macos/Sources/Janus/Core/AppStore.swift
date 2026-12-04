@@ -117,8 +117,17 @@ final class AppStore {
     var goalImages: [PastedImage] = []
     /// Who a new chat is with (`ChatWith`). The last one picked comes back.
     var chatWith = ChatWith(UserDefaults.janus.string(forKey: "janus.chatWith") ?? "") {
-        didSet { UserDefaults.janus.set(chatWith.stored, forKey: "janus.chatWith") }
+        didSet {
+            UserDefaults.janus.set(chatWith.stored, forKey: "janus.chatWith")
+            if chatWith != oldValue { chatPicks = [:] }
+        }
     }
+    /// The session controls picked for a new chat, by control id (the model and the effort by
+    /// theirs): its session opens with them. Not remembered, and dropped when who changes.
+    var chatPicks: [String: String] = [:]
+    /// Those controls at the values the chat would start with, as the server labels them
+    /// (`POST /api/chats/draft`).
+    var chatControls: [Conversation.Control] = []
     /// What the new-chat page has typed so far, and the images pasted with it.
     var chatDraft = ""
     var chatImages: [PastedImage] = []

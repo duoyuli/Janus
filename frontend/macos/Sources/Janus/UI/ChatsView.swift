@@ -16,43 +16,58 @@ struct ChatsView: View {
         let pick = store.chatPick
         let (name, permission) = store.chatLabel(pick)
         let empty = store.chatDraft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && store.chatImages.isEmpty
-        ScrollView {
-            VStack(alignment: .leading, spacing: 12) {
-                PageHeader(title: L.text("新对话"), subtitle: L.text("和一个 Agent 或数字员工一对一聊，没有团队和看板。")) {} actions: {}
-                if pick == .none {
-                    Note(text: L.text("还没有能用的 Agent。"), tone: .amber) {} actions: {
-                        Button(L.text("打开 Agent 设置")) { store.openSettings(.agents) }
+        GeometryReader { page in
+            ScrollView {
+                VStack(alignment: .leading, spacing: 12) {
+                    PageHeader(title: L.text("新对话"), subtitle: L.text("和一个 Agent 或数字员工一对一聊，没有团队和看板。")) {} actions: {}
+                    if pick == .none {
+                        Note(text: L.text("还没有能用的 Agent。"), tone: .amber) {} actions: {
+                            Button(L.text("打开 Agent 设置")) { store.openSettings(.agents) }
+                        }
+                    }
+                    Composer(text: Binding(get: { store.chatDraft }, set: { store.chatDraft = $0 }),
+                             images: Binding(get: { store.chatImages }, set: { store.chatImages = $0 }),
+                             placeholder: name.isEmpty ? L.text("想做什么？") : L.text("想让 \(name) 做什么？"),
+                             disabled: starting, minHeight: 110, focusOnAppear: true) { start(empty) } footer: {
+                        folderMenu
+                        whoMenu(pick, name: name)
+                        if store.chatControls.isEmpty {
+                            if !permission.isEmpty {
+                                Text(verbatim: permission).font(.caption).foregroundStyle(.secondary)
+                                    .help(L.text("开始时的权限模式，对话里可以在输入框下切换"))
+                            }
+                        } else {
+                            ForEach(store.chatControls) { c in
+                                ControlMenu(control: c) { store.chatPicks[c.id] = $0 }
+                                    .font(.caption).controlSize(.small)
+                                    .help(L.text("对话从一开始就用这个\(c.name)"))
+                            }
+                        }
+                        Spacer()
+                        Text(verbatim: sendKey.symbol).font(.caption).foregroundStyle(.secondary)
+                        Button(starting ? L.text("正在开始…") : L.text("发送")) { start(empty) }
+                            .buttonStyle(.primary)
+                            .disabled(empty || pick == .none || starting)
+                            .help(pick == .none ? L.text("先在设置里添加一个 Agent") : empty ? L.text("先写下想做的事") : sendKey.symbol)
+                    }
+                    if let note = store.chatFolderNote, !store.chatFolder.isEmpty {
+                        Text(verbatim: note["line"].str).font(.caption).foregroundStyle(.secondary)
+                            .padding(.horizontal, 4)
+                        ForEach(note["warnings"].strings, id: \.self) { w in Note(text: w, tone: .amber) {} actions: {} }
                     }
                 }
-                Composer(text: Binding(get: { store.chatDraft }, set: { store.chatDraft = $0 }),
-                         images: Binding(get: { store.chatImages }, set: { store.chatImages = $0 }),
-                         placeholder: name.isEmpty ? L.text("想做什么？") : L.text("想让 \(name) 做什么？"),
-                         disabled: starting, minHeight: 110, focusOnAppear: true) { start(empty) } footer: {
-                    folderMenu
-                    whoMenu(pick, name: name)
-                    if !permission.isEmpty {
-                        Text(verbatim: permission).font(.caption).foregroundStyle(.secondary)
-                            .help(L.text("开始时的权限模式，对话里可以在输入框下切换"))
-                    }
-                    Spacer()
-                    Text(verbatim: sendKey.symbol).font(.caption).foregroundStyle(.secondary)
-                    Button(starting ? L.text("正在开始…") : L.text("发送")) { start(empty) }
-                        .buttonStyle(.primary)
-                        .disabled(empty || pick == .none || starting)
-                        .help(pick == .none ? L.text("先在设置里添加一个 Agent") : empty ? L.text("先写下想做的事") : sendKey.symbol)
-                }
-                if let note = store.chatFolderNote, !store.chatFolder.isEmpty {
-                    Text(verbatim: note["line"].str).font(.caption).foregroundStyle(.secondary)
-                        .padding(.horizontal, 4)
-                    ForEach(note["warnings"].strings, id: \.self) { w in Note(text: w, tone: .amber) {} actions: {} }
-                }
+                // A little above the middle of the page, where the eye lands; it stays put when the
+                // folder's note shows under it.
+                .padding(.horizontal, 24).padding(.bottom, 24)
+                .padding(.top, max(24, page.size.height * 0.24))
+                .frame(maxWidth: 820, alignment: .leading)
+                .frame(maxWidth: .infinity)
             }
-            .padding(24)
-            .frame(maxWidth: 820, alignment: .leading)
-            .frame(maxWidth: .infinity)
         }
         .navigationTitle(L.text("新对话"))
         .task { await store.loadChatFolders() }
+        // The controls follow who it is with, the picks, and the Agent's options once it is checked.
+        .task(id: "\(pick.stored)|\(store.chatPicks.sorted { $0.key < $1.key }.map { "\($0.key)=\($0.value)" })|\(permission)") { await store.loadChatControls() }
     }
 
     /// Where the chat works: no project (a directory of its own), a recent one, or one picked.

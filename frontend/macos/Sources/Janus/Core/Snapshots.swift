@@ -179,11 +179,15 @@ enum Snapshots {
                 try? await Task.sleep(nanoseconds: 16_000_000)
             }
         // The new-chat page as the person uses it: who with (`chat-with agent:<id>` or `role:<id>`),
-        // a project folder (`chat-folder <path>`, empty for none), what is written (`chat-draft`)
+        // a project folder (`chat-folder <path>`, empty for none), a control to start with
+        // (`chat-control <id> <value>`), what is written (`chat-draft`)
         // and 发送 (`chat-send`); 在这里对话 on a folder (`chat-in <path>`), and 试聊 in Settings ›
         // 数字员工 (`try-chat <role>`).
         case "chat-with": store.chatWith = ChatWith(arg)
         case "chat-folder": await store.useChatFolder(arg)
+        case "chat-control":
+            let parts = arg.split(separator: " ", maxSplits: 1).map(String.init)
+            if parts.count == 2 { store.chatPicks[parts[0]] = parts[1] }
         case "chat-in": store.chatIn(arg)
         case "chat-draft": store.chatDraft = arg
         case "chat-send": await store.startChat()
@@ -422,12 +426,14 @@ enum Snapshots {
                 // The open agent editor's environment text, as the person sees it.
                 "agentEditorEnv": store.agentEditorEnv.map(JSON.init) ?? .null,
                 "chats": runRows(store.chats),
-                // The new-chat page as shown: who with, its name and permission mode, the project
+                // The new-chat page as shown: who with, its name and permission mode, the controls
+                // it starts with as labelled, the project
                 // folder and the server's line and warnings for it, and the recent project folders.
                 "newChat": { () -> JSON in
                     let pick = store.chatPick
                     let (name, permission) = store.chatLabel(pick)
                     return ["with": JSON(pick.stored), "name": JSON(name), "permission": JSON(permission), "folder": JSON(store.chatFolder),
+                            "controls": JSON.array(store.chatControls.map { JSON($0.label) }),
                             "line": store.chatFolderNote?["line"] ?? .null, "warnings": store.chatFolderNote?["warnings"] ?? .array([]),
                             "folders": JSON.array(store.chatFolders.map { $0["name"] }), "draft": JSON(store.chatDraft)]
                 }(),

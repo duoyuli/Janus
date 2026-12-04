@@ -142,24 +142,32 @@ struct SessionControls: View {
     /// One menu each, laid out by the row they are in.
     var body: some View {
         ForEach(controls) { c in
-            Menu {
-                ForEach(c.options, id: \.value) { o in
-                    Button { set(c, o.value) } label: {
-                        if o.value == c.current { Label(o.name, systemImage: "checkmark") } else { Text(o.name) }
-                    }
-                }
-            } label: {
-                Text(verbatim: c.label).font(.caption)
+            ControlMenu(control: c) { value in
+                Task { await run.act(.control(target, id: c.id, value: value, via: c.via)) }
             }
-            .menuStyle(.borderlessButton).fixedSize()
             .disabled(!ready)
             .help(ready ? L.text("切换这个会话的\(c.name)，立即生效") : L.text("会话正在打开，打开后可以切换"))
         }
     }
+}
 
-    private func set(_ c: Conversation.Control, _ value: String) {
-        guard value != c.current else { return }
-        Task { await run.act(.control(target, id: c.id, value: value, via: c.via)) }
+/// One session control as a menu labelled with its name and current choice (`模型：GPT-5`), the
+/// current one checked; `set` gets another choice.
+struct ControlMenu: View {
+    let control: Conversation.Control
+    let set: (String) -> Void
+
+    var body: some View {
+        Menu {
+            ForEach(control.options, id: \.value) { o in
+                Button { if o.value != control.current { set(o.value) } } label: {
+                    if o.value == control.current { Label(o.name, systemImage: "checkmark") } else { Text(o.name) }
+                }
+            }
+        } label: {
+            Text(verbatim: control.label).font(.caption)
+        }
+        .menuStyle(.borderlessButton).fixedSize()
     }
 }
 
