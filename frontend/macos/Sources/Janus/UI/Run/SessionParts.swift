@@ -151,8 +151,8 @@ struct SessionControls: View {
     }
 }
 
-/// One session control as a menu: its name in grey and its current choice (a long one cut short),
-/// the current one checked in the menu; `set` gets another choice.
+/// One session control as a menu: its name in grey and its current choice (a long one, such as a
+/// model's full name, ends in "…"), the current one checked in the menu; `set` gets another choice.
 struct ControlMenu: View {
     let control: Conversation.Control
     let set: (String) -> Void
@@ -167,11 +167,11 @@ struct ControlMenu: View {
         } label: {
             HStack(spacing: 4) {
                 Text(verbatim: control.name).foregroundStyle(.secondary)
-                Text(verbatim: control.value).foregroundStyle(.primary).truncationMode(.middle).frame(maxWidth: 200, alignment: .leading)
+                Text(verbatim: control.value).foregroundStyle(.primary).truncationMode(.tail).frame(maxWidth: 120, alignment: .leading)
                 Image(systemName: "chevron.down").font(.system(size: 8, weight: .semibold)).foregroundStyle(.secondary)
             }
             .font(.system(size: 12)).lineLimit(1)
-            .padding(.horizontal, 6).padding(.vertical, 3)
+            .padding(.horizontal, 5).padding(.vertical, 3)
             .hoverGround()
         }
         .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize()

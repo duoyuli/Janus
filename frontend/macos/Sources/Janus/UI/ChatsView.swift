@@ -26,26 +26,25 @@ struct ChatsView: View {
                             Button(L.text("打开 Agent 设置")) { store.openSettings(.agents) }
                         }
                     } else {
-                        heading(pick, name: name).padding(.bottom, 6)
+                        heading(pick, name: name)
+                        Text(L.text("一对一聊，不用建团队和看板。")).font(.system(size: 13)).foregroundStyle(.secondary)
+                        guide(wide: page.size.width >= 640).padding(.top, 6).padding(.bottom, 8)
                     }
                     Composer(text: Binding(get: { store.chatDraft }, set: { store.chatDraft = $0 }),
                              images: Binding(get: { store.chatImages }, set: { store.chatImages = $0 }),
                              placeholder: name.isEmpty ? L.text("想做什么？") : L.text("想让 \(name) 做什么？"),
                              disabled: starting, minHeight: 66, focusOnAppear: true, large: true) { start(empty) } footer: {
-                        // As under a chat's box: one row while it fits; narrower, the settings wrap
-                        // and 发送 gets a row of its own, so it is never squeezed.
+                        // Always one row, 发送 at its end: when the settings do not fit (a narrow
+                        // window), they scroll sideways instead of wrapping.
                         ViewThatFits(in: .horizontal) {
-                            HStack(spacing: 10) {
+                            HStack(spacing: 2) {
                                 settings(permission)
-                                Spacer()
+                                Spacer(minLength: 10)
                                 send(pick, empty: empty)
                             }
-                            VStack(alignment: .leading, spacing: 8) {
-                                FlowLayout(spacing: 10) { settings(permission) }
-                                HStack(spacing: 10) {
-                                    Spacer(minLength: 0)
-                                    send(pick, empty: empty)
-                                }
+                            HStack(spacing: 10) {
+                                ScrollView(.horizontal, showsIndicators: false) { HStack(spacing: 2) { settings(permission) } }
+                                send(pick, empty: empty)
                             }
                         }
                     }
@@ -60,7 +59,7 @@ struct ChatsView: View {
                 // A little above the middle of the page, where the eye lands; it stays put when the
                 // folder's note shows under it.
                 .padding(.horizontal, 24).padding(.bottom, 24)
-                .padding(.top, max(24, page.size.height * 0.24))
+                .padding(.top, max(24, page.size.height * 0.18))
                 .frame(maxWidth: 728, alignment: .leading)
                 .frame(maxWidth: .infinity)
             }
@@ -149,6 +148,30 @@ struct ChatsView: View {
             if parts.count > 1, !parts[1].trimmingCharacters(in: .whitespaces).isEmpty { Text(verbatim: parts[1].trimmingCharacters(in: .whitespaces)) }
         }
         .font(.system(size: 26, weight: .semibold))
+    }
+
+    /// What the page is for, in three places on it: the name, the settings in the box, 选项目.
+    /// Side by side; in a narrow window, one under another.
+    @ViewBuilder private func guide(wide: Bool) -> some View {
+        let tips = [
+            ("person.2", L.text("和谁聊"), L.text("点上面的名字，选 Codex、Claude Code、Pi 本身，或者一名数字员工。")),
+            ("slider.horizontal.3", L.text("开始前定好"), L.text("模型、推理强度和权限在输入框里选，对话从第一句起就用它们，中途换会让缓存失效。")),
+            ("folder", L.text("在项目里做"), L.text("选了项目，对话就在这个项目里工作，能看到也能改里面的文件；不选就在一个临时新建的文件夹里。")),
+        ]
+        let cards = ForEach(tips, id: \.1) { symbol, title, text in
+            Card(padding: 12, spacing: 3) {
+                Label { Text(title) } icon: { Image(systemName: symbol).foregroundStyle(Color.accent) }
+                    .font(.system(size: 12, weight: .semibold))
+                Text(text).font(.system(size: 11.5)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: 0)
+            }
+            .frame(maxHeight: .infinity)
+        }
+        if wide {
+            HStack(alignment: .top, spacing: 10) { cards }.fixedSize(horizontal: false, vertical: true)
+        } else {
+            VStack(alignment: .leading, spacing: 8) { cards }
+        }
     }
 
     /// The session's settings it starts with, the same menus as under a chat's box; before the
