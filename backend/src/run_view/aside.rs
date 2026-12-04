@@ -57,7 +57,30 @@ pub struct Control {
 /// with one choice is not offered.
 pub(super) fn controls(evs: &[&Event], l: Lang) -> Vec<Control> {
     let Some(i) = evs.iter().rposition(|e| e.kind() == EventKind::SessionControls) else { return vec![] };
-    let d = data(evs[i]);
+    let mut out = offered(data(evs[i]), l);
+    for e in &evs[i + 1..] {
+        let s = data(e);
+        if e.kind() != EventKind::SessionControl || truthy(&s["failed"]) {
+            continue;
+        }
+        let (id, via) = (text(&s["id"]), text(&s["via"]));
+        if let Some(c) = out.iter_mut().find(|c| c.id == id || (c.via == "mode" && via == "mode")) {
+            c.current = text(&s["value"]);
+        }
+    }
+    labelled(out, l)
+}
+
+/// The controls an Agent's session options (`session_options`) offer at their current values,
+/// labelled as a session's: what the new-chat page lets the person pick before a chat starts.
+// @project-doc docs/domains/20261120-chats.md#chat_app
+pub fn session_controls(options: &Value, l: Lang) -> Vec<Control> {
+    labelled(offered(options, l), l)
+}
+
+/// The model, the effort and every other control in session options `d` with more than one
+/// choice, at their current values.
+fn offered(d: &Value, l: Lang) -> Vec<Control> {
     let mut out: Vec<Control> = vec![];
     let mut add = |id: String, name: String, via: &str, c: &Value| {
         let options: Vec<Choice> = list(&c["options"])
@@ -89,16 +112,11 @@ pub(super) fn controls(evs: &[&Event], l: Lang) -> Vec<Control> {
         let name = if c["category"] == "mode" { l.pick("模式", "Mode").into() } else { text(&c["name"]) };
         add(text(&c["id"]), name, if c["via"] == "mode" { "mode" } else { "config" }, c);
     }
-    for e in &evs[i + 1..] {
-        let s = data(e);
-        if e.kind() != EventKind::SessionControl || truthy(&s["failed"]) {
-            continue;
-        }
-        let (id, via) = (text(&s["id"]), text(&s["via"]));
-        if let Some(c) = out.iter_mut().find(|c| c.id == id || (c.via == "mode" && via == "mode")) {
-            c.current = text(&s["value"]);
-        }
-    }
+    out
+}
+
+/// Each control's label: its name and the current choice's (`模型：GPT-5`).
+fn labelled(mut out: Vec<Control>, l: Lang) -> Vec<Control> {
     for c in &mut out {
         let current = c.options.iter().find(|o| o.value == c.current).map_or(c.current.clone(), |o| o.name.clone());
         c.label = tr!(l, "{}：{}", "{}: {}", c.name, current);

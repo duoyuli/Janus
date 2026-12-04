@@ -11,7 +11,7 @@
 // @project-doc docs/architecture/20261031-frontend.md#event_derivation
 
 mod aside;
-pub use aside::{last_from_person, retractable};
+pub use aside::{last_from_person, retractable, session_controls};
 mod audit;
 mod board;
 mod card;

@@ -48,7 +48,7 @@ pub use roles::Role;
 pub(crate) use roles::{RoleSeed, SEEDS, text_hash};
 pub use runtime::{Fit, InstructionChannel, Runtime};
 use session_options::*;
-pub use session_options::{is_plan_value, plan_off_value, session_label, session_options};
+pub use session_options::{is_plan_value, member_session, plan_off_value, session_label, session_options};
 pub use workspaces::{BRIEF_LIMIT, MAX_SLOTS, Workspace};
 
 /// Split a launch command like a shell would for the simple cases: whitespace, single and double quotes.

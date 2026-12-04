@@ -293,6 +293,10 @@ pub struct NewChat {
     pub text: String,
     #[serde(default)]
     pub images: Vec<Value>,
+    /// The session controls picked on the new-chat page, by control id (the model and the effort
+    /// by theirs): this chat's session opens with them, the employee keeps its own.
+    #[serde(default)]
+    pub controls: serde_json::Map<String, Value>,
 }
 
 /// A task on the board, as the lead orchestrated it (see `validate_orchestration`).

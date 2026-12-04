@@ -104,3 +104,37 @@ async fn a_chat_needs_one_to_talk_with_and_a_folder_that_is_there() {
     assert!(h.app.db.runs(RunKind::Chat).unwrap().is_empty(), "nothing was created for a refused chat");
     let _ = std::fs::remove_dir_all(&h.dir);
 }
+
+/// The new-chat page offers the Agent's controls at the values the chat would take (the
+/// employee's, then the picks), labelled as a session's; a chat started with picks opens its
+/// session with them, and the employee keeps its own choices.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_chat_starts_with_the_controls_picked_for_it() {
+    let h = harness("chat-controls", &[("lead", false), ("m1", false)], json!({}));
+    let mut conn = h.app.db.get_config(ConfigKind::Connection, "fake").unwrap().unwrap();
+    let models: Vec<Value> = ["m-a", "m-b"].iter().map(|v| json!({ "value": v, "name": v.to_uppercase() })).collect();
+    conn["options"]["model"] = json!({ "id": "model", "current": "m-a", "options": models });
+    h.app.db.put_config(ConfigKind::Connection, "fake", &conn, now_ms()).unwrap();
+    let labels = |req: &NewChat| -> Vec<String> {
+        let options = h.app.chat_options(req).unwrap();
+        crate::run_view::session_controls(&options, Lang::Zh).into_iter().map(|c| c.label).collect()
+    };
+    let employee = NewChat { role: "m1".into(), ..NewChat::default() };
+    assert_eq!(labels(&employee), ["模型：M-A", "模式：read-only"], "the employee's own choices");
+    let picks: serde_json::Map<String, Value> =
+        serde_json::from_value(json!({ "model": "m-b", "mode": "full" })).unwrap();
+    let picked = NewChat { role: "m1".into(), controls: picks.clone(), ..NewChat::default() };
+    assert_eq!(labels(&picked), ["模型：M-B", "模式：full"], "the picks over them");
+    let unknown: serde_json::Map<String, Value> = serde_json::from_value(json!({ "model": "m-z" })).unwrap();
+    let bare = NewChat { agent: "fake".into(), controls: unknown, ..NewChat::default() };
+    assert_eq!(labels(&bare), ["模型：M-A", "模式：ask"], "a model the Agent does not offer is not taken");
+
+    let mut mode_only = picks;
+    mode_only.remove("model");
+    let id = h.app.create_chat(NewChat { role: "m1".into(), controls: mode_only, ..NewChat::default() }).await.unwrap();
+    let row = h.app.db.run(&id).unwrap().unwrap();
+    assert_eq!(row.config["team"][0]["session"]["mode"], "full", "the session opens with the pick");
+    let role = h.app.db.get_config(ConfigKind::Role, "m1").unwrap().unwrap();
+    assert_eq!(role["session"], json!({ "mode": "read-only" }), "the employee keeps its own");
+    let _ = std::fs::remove_dir_all(&h.dir);
+}

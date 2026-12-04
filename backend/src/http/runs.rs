@@ -81,6 +81,14 @@ pub(super) async fn create_chat(State(app): State<Arc<App>>, Body(req): Body<New
     reply(json!({ "id": app.create_chat(req).await? }))
 }
 
+/// The session controls a chat would start with, at the values it would take (the picks in
+/// `controls`, else the employee's or the Agent's own), labelled as a session's.
+// @project-doc docs/interfaces/20261031-http_api.md#chats
+pub(super) async fn chat_draft(State(app): State<Arc<App>>, Body(req): Body<NewChat>) -> ApiResult {
+    let options = app.chat_options(&req)?;
+    reply(json!({ "controls": crate::run_view::session_controls(&options, app.language()) }))
+}
+
 /// The project folders the new-chat page offers.
 // @project-doc docs/interfaces/20261031-http_api.md#chats
 pub(super) async fn chat_folders(State(app): State<Arc<App>>) -> ApiResult {

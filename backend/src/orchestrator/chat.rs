@@ -18,11 +18,7 @@ impl App {
     /// same way as an employee.
     // @project-doc docs/domains/20261120-chats.md#chat_model
     pub async fn create_chat(self: &Arc<Self>, req: NewChat) -> Result<String> {
-        let (with, role) = match (req.role.trim(), req.agent.trim()) {
-            (role, "") if !role.is_empty() => (ChatWith::Role, self.role(role)?),
-            ("", agent) if !agent.is_empty() => (ChatWith::Agent, self.bare_agent(agent)?),
-            _ => bail!("选一名数字员工或一个 Agent，只选一个"),
-        };
+        let (with, role) = self.chat_with(&req)?;
         let project = match req.folder.trim() {
             "" => None,
             folder => Some(self.existing_folder(folder)?),
@@ -59,6 +55,40 @@ impl App {
             }
         }
         Ok(id)
+    }
+
+    /// Who chat `req` is with: the employee or the Agent itself, with the controls picked for
+    /// this chat over its own (`with_picks`).
+    fn chat_with(&self, req: &NewChat) -> Result<(ChatWith, Role)> {
+        let (with, role) = match (req.role.trim(), req.agent.trim()) {
+            (role, "") if !role.is_empty() => (ChatWith::Role, self.role(role)?),
+            ("", agent) if !agent.is_empty() => (ChatWith::Agent, self.bare_agent(agent)?),
+            _ => bail!("选一名数字员工或一个 Agent，只选一个"),
+        };
+        let options = self.connection(&role.connection).ok().and_then(|c| c.options).unwrap_or_default();
+        Ok((with, with_picks(role, &req.controls, &options)))
+    }
+
+    /// The session options chat `req` would open with (`POST /api/chats/draft`): its Agent's,
+    /// each at the value the chat takes (the pick, else the employee's choice, else the Agent's
+    /// default). Null before the Agent's first passing check.
+    // @project-doc docs/domains/20261120-chats.md#chat_app
+    pub fn chat_options(&self, req: &NewChat) -> Result<Value> {
+        let (_, role) = self.chat_with(req)?;
+        let Ok(conn) = self.connection(&role.connection) else { return Ok(Value::Null) };
+        let Some(mut options) = conn.options.clone() else { return Ok(Value::Null) };
+        for (cat, chosen) in [("model", &role.model), ("effort", &role.effort)] {
+            if !chosen.is_empty() && options[cat].is_object() {
+                options[cat]["current"] = json!(chosen);
+            }
+        }
+        let session = crate::agents::member_session(&role.session, &conn);
+        for c in options["controls"].as_array_mut().into_iter().flatten() {
+            if let Some(v) = session.get(c["id"].as_str().unwrap_or_default()) {
+                c["current"] = v.clone();
+            }
+        }
+        Ok(options)
     }
 
     /// An Agent itself, as a chat is with it: a digital employee named after it with no
@@ -251,6 +281,32 @@ impl App {
         let folder = ProjectFolder { name: name.unwrap_or_else(|| folder_name(&path)), path: path_text };
         Ok(FolderNote { folder, line: line.join(" · "), warnings })
     }
+}
+
+/// `role` with the controls picked for one chat over its own choices: the model and the effort
+/// when the Agent offers the picked value, everything else into its session controls (where
+/// `role_session` keeps only what the Agent offers).
+fn with_picks(mut role: Role, picks: &serde_json::Map<String, Value>, options: &Value) -> Role {
+    for (id, v) in picks {
+        let is = |cat: &str| options[cat]["id"].as_str() == Some(id.as_str());
+        let offers = |cat: &str| options[cat]["options"].as_array().is_some_and(|o| o.iter().any(|x| x["value"] == *v));
+        let value = v.as_str().unwrap_or_default().to_string();
+        if is("model") {
+            if offers("model") {
+                role.model = value;
+            }
+        } else if is("effort") {
+            if offers("effort") {
+                role.effort = value;
+            }
+        } else {
+            if !role.session.is_object() {
+                role.session = json!({});
+            }
+            role.session[id] = v.clone();
+        }
+    }
+    role
 }
 
 /// The last part of a folder's path, what it is called in the lists.
