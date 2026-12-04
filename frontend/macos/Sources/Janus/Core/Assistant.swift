@@ -1,31 +1,32 @@
 import Foundation
 
-/// The assistant's pages: home (the conversation, and approvals and todos beside it), the briefs to
-/// look back at, what it keeps about the person, what came in and where it went, and what it did.
-/// Its settings are a pane of Settings (`SettingsTab.assistant`).
+/// The assistant's pages, in the order of the toolbar's segments: the conversation (with what
+/// waits for approval and the todos at its head), the briefs to look back at, the sources with
+/// what came in from them and where it went, what it keeps about the person, and what it did.
+/// Its name, model, privacy and WeChat are in its settings sheet (`AssistantSettingsTab`).
 enum AssistantPage: String, CaseIterable, Identifiable {
-    case home, briefs, memory, seen, log
+    case home, briefs, sources, memory, log
     var id: String { rawValue }
 
     var title: String {
         switch self {
-        case .home: L.text("助理")
+        case .home: L.text("对话")
         case .briefs: L.text("简报")
+        case .sources: L.text("信息源")
         case .memory: L.text("关于我")
-        case .seen: L.text("它看到的事")
-        case .log: L.text("它做过的事")
+        case .log: L.text("记录")
         }
     }
 }
 
-/// The tabs of Settings › 助理: what the person set, nothing the assistant wrote.
+/// The tabs of the assistant's settings sheet: what the person set that is not about its sources
+/// or briefs (those are on their pages).
 enum AssistantSettingsTab: String, CaseIterable, Identifiable {
-    case sources, model, weixin
+    case model, weixin
     var id: String { rawValue }
 
     var title: String {
         switch self {
-        case .sources: L.text("信息源")
         case .model: L.text("模型与隐私")
         case .weixin: L.text("微信")
         }
@@ -110,7 +111,7 @@ extension AppStore {
     }
 
     func assistantConsent(_ agree: Bool) async {
-        if !agree, !confirm(L.text("撤回同意？"), L.text("助理会停下，不再收集和唤醒；已经收进来的内容留着，要删去「设置」里删。"), ok: L.text("撤回")) { return }
+        if !agree, !confirm(L.text("撤回同意？"), L.text("助理会停下，不再收集和唤醒；已经收进来的内容留着，要删就在这里「全部删除」。"), ok: L.text("撤回")) { return }
         await assistantDo("POST", "/consent", ["agree": JSON(agree)], failed: L.text("没存上"))
     }
 
@@ -199,7 +200,7 @@ extension AppStore {
     /// Approve the changes of a proposal at `changes` (their `index`).
     func approveProposal(_ id: String, changes: [Int]) async {
         guard let r = await assistantDo("POST", "/proposals/\(API.q(id))/approve", ["changes": JSON.array(changes.map { JSON($0) })], failed: L.text("没整理成")) else { return }
-        if let e = r["error"].string { show(L.text("做了 \(r["done"].int ?? 0) 项，后面的停下了：\(e)")) } else { show(L.text("整理好了：\(r["done"].int ?? 0) 项，可以在「它做过的事」里撤销")) }
+        if let e = r["error"].string { show(L.text("做了 \(r["done"].int ?? 0) 项，后面的停下了：\(e)")) } else { show(L.text("整理好了：\(r["done"].int ?? 0) 项，可以在「记录」里撤销")) }
     }
 
     func dismissProposal(_ id: String) async {
@@ -252,6 +253,7 @@ extension AppStore {
     func forgetAssistant() async {
         guard confirm(L.text("删除助理的全部数据？"), L.text("模型设置、密钥、信息源、收进来的内容、关于你的记忆、待办、对话和日志都删掉，删了就找不回来。原来的文件不受影响。"), ok: L.text("全部删除")) else { return }
         await assistantDo("DELETE", "", failed: L.text("没删掉"))
+        assistantSettingsOpen = false
         assistantPage = .home
         assistantBrief = nil
     }

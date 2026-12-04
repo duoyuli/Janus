@@ -398,7 +398,7 @@ impl App {
                             "The whole brief goes through WeChat's servers. WeChat takes it only within 24 hours of your last message there; after that it waits until you next write."
                         )
                     } else {
-                        tr!(l, "先在「设置 › 助理 › 微信」连上微信。", "Connect WeChat first, in Settings › Assistant › WeChat.")
+                        tr!(l, "先在助理设置的「微信」里连上微信。", "Connect WeChat first, under WeChat in the assistant's settings.")
                     },
                 }],
                 "organizeMinutes": s.organize_minutes,
@@ -517,7 +517,7 @@ impl App {
         }))
     }
 
-    /// 它做过的事: what it did, by day, newest first, with the briefs it wrote; each row with what
+    /// 记录: what it did, by day, newest first, with the briefs it wrote; each row with what
     /// can be done about it (undo it, see the brief while it is kept, see the proposal while it
     /// waits).
     fn log_page(&self, entries: &[LogEntry], briefs: &[crate::db::Message], c: &Clock, l: Lang) -> Result<Value> {

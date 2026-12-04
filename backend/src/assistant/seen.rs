@@ -1,4 +1,4 @@
-//! What the app shows of proactive judging, in the person's words: 「它看到的事」 (every event and
+//! What the app shows of proactive judging, in the person's words: what it saw, on 「信息源」 (every event and
 //! where it went, its state worked out from its rows), today's counts, and the messages it wrote
 //! (a tell, a digest).
 // @project-doc docs/interfaces/20261031-http_api.md#assistant
@@ -174,7 +174,7 @@ fn what(title: Option<&str>, body: Option<&str>, source_gone: bool, l: Lang) -> 
 }
 
 impl App {
-    /// 「它看到的事」 and today's counts.
+    /// What it saw (on 「信息源」) and today's counts.
     pub(super) fn seen_view(&self, s: &Settings, sources: &[Source], c: &Clock, l: Lang) -> Result<Value> {
         let kept: HashSet<&str> = sources.iter().map(|s| s.id.as_str()).collect();
         let events = self.db.seen_events(c.now - SEEN_MS)?;
@@ -324,7 +324,7 @@ impl App {
                             json!({ "at": at, "app": app, "what": what, "why": why, "line": line })
                         })
                         .collect::<Vec<_>>(),
-                    "more": (more > 0).then(|| tr!(l, "另有 {more} 件，在「它看到的事」里", "{more} more, in What it saw")),
+                    "more": (more > 0).then(|| tr!(l, "另有 {more} 件，在「信息源」里", "{more} more, under Sources")),
                 })
             }
             _ => Value::Null,

@@ -1,10 +1,11 @@
 import SwiftUI
 
 /// The personal assistant's page: setting it up (the model, then consent to send what the sources
-/// hold to it), then its home: the conversation, with what waits for approval and the todos
-/// beside it. What it wrote (the briefs, 关于我, what it did) has a
-/// page each; what the person set (name, sources, model) is in Settings › 助理. Everything shown is the server's view
-/// (`GET /api/assistant`); the page only lays it out and sends what the person does.
+/// hold to it), then its pages, a segment each in the window's toolbar: the conversation, laid out
+/// as a chat is, with what waits for approval and the todos at its head; the briefs; the sources
+/// with what came in from them; 关于我; and what it did (记录). Its name, model, privacy and
+/// WeChat are in its settings sheet, behind the toolbar's gear. Everything shown is the server's
+/// view (`GET /api/assistant`); the page only lays it out and sends what the person does.
 // @project-doc docs/architecture/20261031-frontend.md#assistant
 struct AssistantView: View {
     let store: AppStore
@@ -12,10 +13,11 @@ struct AssistantView: View {
     var body: some View {
         let a = store.assistant ?? .null
         let step = a["setup"]["step"].string
+        let ready = store.assistant != nil && step != "model" && step != "consent"
         Group {
             if store.assistant == nil {
                 ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
-            } else if step == "model" || step == "consent" {
+            } else if !ready {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 16) {
                         PageHeader(title: store.assistantName, subtitle: L.text("读你这台电脑上的信息，每天写简报、记待办、提整理方案"))
@@ -24,34 +26,21 @@ struct AssistantView: View {
                     .padding(24).frame(maxWidth: 860, alignment: .leading).frame(maxWidth: .infinity)
                 }
             } else if store.assistantPage == .home {
-                // The same frame as a chat and a workspace: a column in the middle of the window,
-                // the conversation as a card with the field at its foot, the rail beside it as
-                // wide as a workspace's Loops.
-                VStack(alignment: .leading, spacing: 20) {
-                    header(a)
-                    HStack(alignment: .top, spacing: 24) {
-                        AssistantConversation(store: store, view: a)
-                        ScrollView { AssistantRail(store: store, view: a) }
-                            .frame(width: 270)
-                    }
-                    .frame(maxHeight: .infinity)
+                // The frame of a chat: who it is above, the conversation as a card under it.
+                VStack(alignment: .leading, spacing: 14) {
+                    AssistantIdentity(store: store, view: a)
+                    AssistantConversation(store: store, view: a).frame(maxHeight: .infinity)
                 }
-                .padding(24)
+                .padding(20)
                 .frame(maxWidth: 980, maxHeight: .infinity, alignment: .topLeading)
                 .frame(maxWidth: .infinity)
             } else {
                 ScrollView {
-                    VStack(alignment: .leading, spacing: 16) {
-                        // A button of the usual size, not a link: it is how the person gets back.
-                        Button { store.assistantPage = .home } label: { Label(store.assistantName, systemImage: "chevron.left") }
-                            .buttonStyle(.bordered).controlSize(.large)
-                        page(a)
-                    }
-                    .padding(24).frame(maxWidth: 860, alignment: .leading).frame(maxWidth: .infinity)
+                    VStack(alignment: .leading, spacing: 16) { page(a) }
+                        .padding(24).frame(maxWidth: 980, alignment: .leading).frame(maxWidth: .infinity)
                 }
             }
         }
-        .navigationTitle(store.assistantName)
         .sheet(isPresented: Binding(get: { store.assistantProposal != nil }, set: { if !$0 { store.assistantProposal = nil } })) {
             if let p = a["today"]["proposals"].array.first(where: { $0["id"].str == store.assistantProposal }) {
                 AssistantProposalSheet(store: store, proposal: p) { store.assistantProposal = nil }
@@ -64,35 +53,90 @@ struct AssistantView: View {
                 .padding(24).frame(width: 360)
             }
         }
-        .task { await store.loadAssistant() }
-    }
-
-    /// The home page's head: what the assistant watches, and its pages. When it writes the brief is
-    /// on the briefs page; its settings are in Settings like the rest.
-    private func header(_ a: JSON) -> some View {
-        PageHeader(title: store.assistantName, subtitle: a["glance"].str) {
-            HStack(spacing: 16) {
-                ForEach([AssistantPage.memory, .briefs, .seen, .log], id: \.self) { p in
-                    Button(p.title) { store.assistantPage = p }.buttonStyle(.link)
+        .navigationTitle(store.assistantName)
+        .toolbar {
+            if ready {
+                ToolbarItem(placement: .principal) {
+                    Picker(L.text("助理的页面"), selection: Binding(get: { store.assistantPage }, set: { store.assistantPage = $0 })) {
+                        ForEach(AssistantPage.allCases) { p in Text(p.title).tag(p) }
+                    }
+                    .pickerStyle(.segmented)
+                    .fixedSize()
+                }
+                ToolbarItem {
+                    Button { store.assistantSettingsOpen = true } label: { Label(L.text("助理设置"), systemImage: "gearshape") }
+                        .help(L.text("名字、模型与隐私、微信"))
                 }
             }
         }
+        .sheet(isPresented: Binding(get: { store.assistantSettingsOpen }, set: { store.assistantSettingsOpen = $0 })) {
+            AssistantSettingsSheet(store: store)
+        }
+        .task { await store.loadAssistant() }
     }
 
     @ViewBuilder private func page(_ a: JSON) -> some View {
         switch store.assistantPage {
         case .briefs: AssistantBriefs(store: store, view: a)
+        case .sources: AssistantSourcesPage(store: store, view: a)
         case .memory: AssistantMemory(store: store, view: a)
-        case .seen: AssistantSeen(store: store, view: a)
         case .log: AssistantLog(store: store, view: a)
         case .home: EmptyView()
         }
     }
 }
 
-/// The conversation: the person's messages and the replies, by day, each reply with what it kept
-/// (to take back right there); the field to write in stays at the bottom. A reply takes as long as
-/// the assistant's wake.
+/// The assistant's picture, wherever it is shown as a speaker: the sidebar's symbol, filled.
+struct AssistantAvatar: View {
+    let size: CGFloat
+
+    var body: some View {
+        Image(systemName: "person.crop.circle.fill")
+            .resizable().scaledToFit()
+            .foregroundStyle(Color.accent)
+            .frame(width: size, height: size)
+            .accessibilityHidden(true)
+    }
+}
+
+/// Above the conversation, as above a chat: the assistant, its model and what it watches (the
+/// server's `glance`); WeChat's state on the right once it was connected, a way to its settings.
+struct AssistantIdentity: View {
+    let store: AppStore
+    let view: JSON
+
+    var body: some View {
+        let w = view["weixin"]
+        let linked = w["state"].str == "connected" || w["state"].str == "lapsed"
+        HStack(alignment: .center, spacing: 12) {
+            AssistantAvatar(size: 34)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(store.assistantName).font(.display(.title3))
+                Text(verbatim: [view["setup"]["model"].str, view["glance"].str].filter { !$0.isEmpty }.joined(separator: " · "))
+                    .font(.caption).foregroundStyle(.secondary).lineLimit(1)
+            }
+            Spacer()
+            if linked {
+                Button {
+                    store.assistantSettingsTab = .weixin
+                    store.assistantSettingsOpen = true
+                } label: {
+                    HStack(spacing: 5) {
+                        Circle().fill(w["state"].str == "connected" ? Color.weixin : Color.orange).frame(width: 7, height: 7)
+                        Text(L.text("微信 · \(w["title"].str)"))
+                    }
+                }
+                .buttonStyle(.borderless)
+                .help(L.text("微信的连接，在助理设置里"))
+            }
+        }
+    }
+}
+
+/// The conversation, as a chat's card: its head, then what waits for approval and the todos
+/// (`AssistantStrip`), the person's messages and the replies by day, each reply with what it kept
+/// (to take back right there), and the field to write in at the foot with the settings that shape
+/// the replies beside the send button. A reply takes as long as the assistant's wake.
 struct AssistantConversation: View {
     let store: AppStore
     let view: JSON
@@ -101,9 +145,26 @@ struct AssistantConversation: View {
     var body: some View {
         let messages = view["messages"].array
         Card(padding: 0, spacing: 0) {
+            HStack(spacing: 8) {
+                Text(L.text("对话")).font(.headline)
+                Spacer()
+                if view["working"].string != nil { Pill(L.text("在干活"), .blue) }
+                MoreMenu(label: L.text("对话操作")) {
+                    Button(L.text("清空对话…"), role: .destructive) { clear() }
+                        .disabled(sending || messages.isEmpty)
+                }
+            }
+            .padding(12)
+            Divider()
+            AssistantStrip(store: store, view: view)
             ScrollViewReader { proxy in
                 ScrollView {
-                    LazyVStack(alignment: .leading, spacing: 12) {
+                    LazyVStack(alignment: .leading, spacing: 16) {
+                        if view["sources"].array.isEmpty {
+                            EmptyState(title: L.text("还没有信息源"), detail: L.text("加一个文件夹、Agent 会话或系统通知，助理才有东西可读。"), tint: .accent) {
+                                Button(L.text("去加信息源")) { store.assistantPage = .sources }.buttonStyle(.primary)
+                            }
+                        }
                         if messages.isEmpty {
                             Text(L.text("跟它说说你的事，让它记下；或者让它整理，比如「这周我答应过谁什么事？」"))
                                 .foregroundStyle(.secondary).padding(.top, 8)
@@ -135,25 +196,9 @@ struct AssistantConversation: View {
                 .onChange(of: messages.count) { withAnimation { proxy.scrollTo("end", anchor: .bottom) } }
             }
             Divider()
-            let empty = !drafting
-            Composer(text: Binding(get: { store.assistantDraft }, set: { store.assistantDraft = $0 }),
-                     images: Binding(get: { store.assistantImages }, set: { store.assistantImages = $0 }),
-                     placeholder: L.text("补充信息、让它整理，或者问点什么…"), disabled: sending || !view["talkable"].truthy, minHeight: 44) { send() } footer: {
-                Text(L.text("你说的它会记进「关于我」，随时能改")).font(.caption).foregroundStyle(.secondary)
-                Spacer()
-                Button(L.text("清空对话")) {
-                    if confirm(L.text("清空和助理的对话？"), L.text("对话里的消息都删掉，之后问它时不再带上；它已经记下的「关于我」、待办和简报都留着。"), ok: L.text("清空")) {
-                        Task { await store.clearAssistantMessages() }
-                    }
-                }
-                .disabled(sending || messages.isEmpty)
-                .help(L.text("删掉对话里的消息，之后问它时不再带上"))
-                Button(L.text("发送")) { send() }.buttonStyle(.primary).disabled(sending || empty || !view["talkable"].truthy)
-            }
-            .padding(12)
+            composer
         }
-        .frame(maxHeight: .infinity)
-        // While a draft waits in the field, say so every 30 seconds: no judgment starts under it.
+        // While a draft waits in the field, say so every 25 seconds: no judgment starts under it.
         .task(id: drafting) {
             while drafting, !Task.isCancelled {
                 await store.assistantTyping()
@@ -162,8 +207,42 @@ struct AssistantConversation: View {
         }
     }
 
+    /// The field, then a row as under a chat's: what shapes the replies (the model, the brief's
+    /// time), each a way to where it is changed, and the send button.
+    private var composer: some View {
+        let setup = view["setup"]
+        let talkable = view["talkable"].truthy
+        return VStack(alignment: .leading, spacing: 10) {
+            Composer(text: Binding(get: { store.assistantDraft }, set: { store.assistantDraft = $0 }),
+                     images: Binding(get: { store.assistantImages }, set: { store.assistantImages = $0 }),
+                     placeholder: L.text("发消息给 \(store.assistantName) · ⌘V 贴截图 · \(SendKeySetting.shared.value.symbol) 发送"),
+                     disabled: sending || !talkable, minHeight: 44) { send() }
+            HStack(spacing: 14) {
+                Button(L.text("模型：\(setup["model"].str)")) {
+                    store.assistantSettingsTab = .model
+                    store.assistantSettingsOpen = true
+                }
+                .help(L.text("在助理设置里换模型"))
+                Button(L.text("简报：\(setup["briefLine"].str)")) { store.assistantPage = .briefs }
+                    .help(L.text("什么时候写简报，在简报页改"))
+                Text(L.text("你说的它会记进「关于我」，随时能改")).foregroundStyle(.secondary).lineLimit(1)
+                Spacer(minLength: 8)
+                Button(L.text("发送")) { send() }.buttonStyle(.primary).disabled(sending || !drafting || !talkable)
+            }
+            .buttonStyle(.link)
+            .font(.caption)
+        }
+        .padding(12)
+    }
+
     private var drafting: Bool {
         !store.assistantDraft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || !store.assistantImages.isEmpty
+    }
+
+    private func clear() {
+        if confirm(L.text("清空和助理的对话？"), L.text("对话里的消息都删掉，之后问它时不再带上；它已经记下的「关于我」、待办和简报都留着。"), ok: L.text("清空")) {
+            Task { await store.clearAssistantMessages() }
+        }
     }
 
     private func send() {
@@ -184,61 +263,165 @@ struct AssistantConversation: View {
     }
 }
 
-/// One message: the person's on the right; a reply on the left, with what it kept under it; what
-/// it told unasked, or what was held for the person, as a card with its parts.
+/// At the head of the conversation, as a chat's plan sits at the head of its card: each proposal
+/// that waits for approval on a line with 「看看再批」, and the todos on one line that opens into
+/// the list (tick, delete; overdue in red). Nothing when neither has anything.
+struct AssistantStrip: View {
+    let store: AppStore
+    let view: JSON
+    @Local private var open = false
+
+    var body: some View {
+        let t = view["today"]
+        let proposals = t["proposals"].array
+        let todos = t["todos"].array
+        if !proposals.isEmpty || !todos.isEmpty {
+            // As tall as it is while the card has room, scrolling in place when not: a long list of
+            // todos never pushes the conversation and its field out of the window.
+            Yielding {
+                VStack(alignment: .leading, spacing: 0) {
+                    ForEach(Array(proposals.enumerated()), id: \.element["id"].str) { i, p in
+                        if i > 0 { Divider().padding(.leading, 12) }
+                        HStack(spacing: 8) {
+                            Text(L.text("等你批")).fontWeight(.semibold).foregroundStyle(Tone.amber.color)
+                            Text(p["title"].str).lineLimit(1)
+                            Text(L.text("\(p["source"].str) · \(p["changes"].array.count) 项改动 · \(p["at"].str)"))
+                                .foregroundStyle(.secondary).lineLimit(1)
+                            Spacer(minLength: 8)
+                            Button(L.text("看看再批")) { store.assistantProposal = p["id"].str }.buttonStyle(.primary).controlSize(.small)
+                        }
+                        .padding(.horizontal, 12).padding(.vertical, 7)
+                    }
+                    if !todos.isEmpty {
+                        if !proposals.isEmpty { Divider().padding(.leading, 12) }
+                        todoLine(todos)
+                        if open {
+                            VStack(alignment: .leading, spacing: 6) {
+                                ForEach(todos, id: \.["id"].str) { todo in row(todo) }
+                            }
+                            .padding(.leading, 30).padding(.trailing, 12).padding(.bottom, 10)
+                        }
+                    }
+                }
+                .font(.callout)
+            }
+            Divider()
+        }
+    }
+
+    /// The todos folded into one line: how many are left, and what they are.
+    private func todoLine(_ todos: [JSON]) -> some View {
+        let left = todos.filter { !$0["done"].truthy }
+        return Button { withAnimation(Motion.quick) { open.toggle() } } label: {
+            HStack(spacing: 8) {
+                Text(L.text("待办")).fontWeight(.semibold)
+                Text(verbatim: "\(left.count)").monospacedDigit().foregroundStyle(.secondary)
+                if !open {
+                    Text(verbatim: left.map { $0["text"].str }.joined(separator: " · ")).foregroundStyle(.secondary).lineLimit(1)
+                }
+                Spacer(minLength: 8)
+                Image(systemName: "chevron.right").font(.caption).foregroundStyle(.secondary)
+                    .rotationEffect(.degrees(open ? 90 : 0))
+            }
+            .padding(.horizontal, 12).padding(.vertical, 7)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .help(open ? L.text("收起待办") : L.text("展开待办"))
+        .accessibilityValue(open ? L.text("已展开") : L.text("已收起"))
+    }
+
+    private func row(_ todo: JSON) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 6) {
+            Toggle(isOn: Binding(get: { todo["done"].truthy }, set: { on in Task { await store.tickAssistantTodo(todo["id"].str, done: on) } })) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(todo["text"].str).strikethrough(todo["done"].truthy).foregroundStyle(todo["done"].truthy ? .secondary : .primary)
+                        .fixedSize(horizontal: false, vertical: true)
+                    if let due = todo["due"].string {
+                        Text(due).font(.caption).foregroundStyle(todo["overdue"].truthy ? Tone.red.color : .secondary)
+                    }
+                }
+            }
+            .toggleStyle(.checkbox)
+            Spacer(minLength: 4)
+            IconButton(symbol: "xmark", label: L.text("删掉这条待办"), size: 9, color: .secondary) {
+                Task { await store.dropAssistantTodo(todo["id"].str) }
+            }
+        }
+    }
+}
+
+/// One message, as on a chat: the person's in a bubble on the right; a reply under the
+/// assistant's name, across the conversation, with what it kept under it; what it told unasked,
+/// or what was held for the person, as a card with its parts.
 struct AssistantMessage: View {
     let store: AppStore
     let message: JSON
 
     var body: some View {
-        if message["parts"].isNull {
-            plain
-        } else {
+        if !message["parts"].isNull {
             HStack {
                 AssistantTellCard(store: store, kind: message["kind"].str, parts: message["parts"]).help(message["at"].str)
                 Spacer(minLength: 80)
             }
+        } else if message["kind"].str == "user" {
+            mine
+        } else {
+            reply
         }
     }
 
-    private var plain: some View {
-        let mine = message["kind"].str == "user"
-        return HStack {
-            if mine { Spacer(minLength: 80) }
-            VStack(alignment: .leading, spacing: 8) {
-                let images = message["images"].array
-                if !images.isEmpty { AssistantImages(store: store, images: images) }
-                if !message["text"].str.isEmpty {
-                    if mine { Text(message["text"].str).textSelection(.enabled) } else { MarkdownText(text: message["text"].str) }
-                }
-                let kept = message["kept"].array
-                if !kept.isEmpty {
-                    FlowLayout(spacing: 6) {
-                        ForEach(kept, id: \.["id"].str) { k in
-                            HStack(spacing: 6) {
-                                Text(verbatim: "\(k["label"].str) · ").foregroundStyle(.secondary)
-                                    + Text(k["text"].str).foregroundStyle(k["undone"].truthy ? .secondary : .primary)
-                                if k["undone"].truthy {
-                                    Text(L.text("已撤销")).foregroundStyle(.secondary)
-                                } else if k["canUndo"].truthy {
-                                    Button(L.text("撤销")) { Task { await store.undoAssistant(k["id"].str) } }.buttonStyle(.link)
-                                }
-                            }
-                            .font(.caption)
-                            .strikethrough(k["undone"].truthy)
-                            .padding(.horizontal, 8).padding(.vertical, 3)
-                            .overlay(Capsule().strokeBorder(Color.line))
-                        }
-                    }
-                }
+    @ViewBuilder private var images: some View {
+        let images = message["images"].array
+        if !images.isEmpty { AssistantImages(store: store, images: images) }
+    }
+
+    private var mine: some View {
+        HStack {
+            Spacer(minLength: 60)
+            VStack(alignment: .trailing, spacing: 4) {
+                images
+                if !message["text"].str.isEmpty { Text(message["text"].str).textSelection(.enabled) }
                 AssistantMessageVia(message: message)
             }
             .padding(10)
-            .background(mine ? Color.accent.opacity(0.12) : Color.card, in: RoundedRectangle(cornerRadius: 10))
-            .overlay { if !mine { RoundedRectangle(cornerRadius: 10).strokeBorder(Color.line) } }
+            .background(Color.primary.opacity(0.06), in: RoundedRectangle(cornerRadius: 12))
             .help(message["at"].str)
-            if !mine { Spacer(minLength: 80) }
         }
+    }
+
+    private var reply: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 6) {
+                AssistantAvatar(size: 18)
+                Text(verbatim: store.assistantName).font(.caption).foregroundStyle(.secondary)
+            }
+            images
+            if !message["text"].str.isEmpty { MarkdownText(text: message["text"].str) }
+            let kept = message["kept"].array
+            if !kept.isEmpty {
+                FlowLayout(spacing: 6) {
+                    ForEach(kept, id: \.["id"].str) { k in
+                        HStack(spacing: 6) {
+                            Text(verbatim: "\(k["label"].str) · ").foregroundStyle(.secondary)
+                                + Text(k["text"].str).foregroundStyle(k["undone"].truthy ? .secondary : .primary)
+                            if k["undone"].truthy {
+                                Text(L.text("已撤销")).foregroundStyle(.secondary)
+                            } else if k["canUndo"].truthy {
+                                Button(L.text("撤销")) { Task { await store.undoAssistant(k["id"].str) } }.buttonStyle(.link)
+                            }
+                        }
+                        .font(.caption)
+                        .strikethrough(k["undone"].truthy)
+                        .padding(.horizontal, 8).padding(.vertical, 3)
+                        .overlay(Capsule().strokeBorder(Color.line))
+                    }
+                }
+            }
+            AssistantMessageVia(message: message)
+        }
+        .frame(maxWidth: ChatRhythm.reading, alignment: .leading)
+        .help(message["at"].str)
     }
 }
 
@@ -282,70 +465,43 @@ private struct AssistantImage: View {
     }
 }
 
-/// Beside the conversation, from the top: what waits for approval and the todos. The briefs and
-/// what it saw have their own pages: either here would push the todos out of sight.
-struct AssistantRail: View {
+/// The assistant's settings, behind the gear of its toolbar: what the person set that is not about
+/// its sources or briefs. A tab for its name, model and privacy, and one for WeChat; each part
+/// saves on its own, as Settings does, and 「完成」 closes the sheet.
+// @project-doc docs/architecture/20261031-frontend.md#assistant
+struct AssistantSettingsSheet: View {
     let store: AppStore
-    let view: JSON
 
     var body: some View {
-        let t = view["today"]
-        VStack(alignment: .leading, spacing: 18) {
-            if view["sources"].array.isEmpty {
-                EmptyState(title: L.text("还没有信息源"), detail: L.text("加一个文件夹、Agent 会话或系统通知，助理才有东西可读。"), tint: .accent) {
-                    Button(L.text("去加信息源")) { store.assistantSettingsTab = .sources; store.openSettings(.assistant) }.buttonStyle(.primary)
+        let view = store.assistant ?? .null
+        SheetLayout(title: L.text("助理设置"), subtitle: L.text("它叫什么、用哪个模型、能读到多少，以及微信")) {
+            AssistantAvatar(size: 34)
+        } trailing: {
+            Picker(L.text("设置的页面"), selection: Binding(get: { store.assistantSettingsTab }, set: { store.assistantSettingsTab = $0 })) {
+                ForEach(AssistantSettingsTab.allCases) { t in Text(t.title).tag(t) }
+            }
+            .pickerStyle(.segmented).labelsHidden().fixedSize()
+        } content: {
+            VStack(alignment: .leading, spacing: 16) {
+                switch store.assistantSettingsTab {
+                case .model:
+                    Card { AssistantNameRow(store: store, name: view["setup"]["name"].str, shown: view["name"].str) }
+                    AssistantSettings(store: store, view: view)
+                case .weixin:
+                    AssistantWeixin(store: store, w: view["weixin"])
                 }
             }
-            let proposals = t["proposals"].array
-            if !proposals.isEmpty {
-                VStack(alignment: .leading, spacing: 8) {
-                    SectionTitle(title: L.text("等你处理"), waiting: proposals.count)
-                    ForEach(proposals, id: \.["id"].str) { p in
-                        Card(padding: 12, tint: Tone.amber.color) {
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(p["title"].str).font(.headline)
-                                Text(L.text("\(p["source"].str) · \(p["changes"].array.count) 项改动 · \(p["at"].str)")).font(.caption).foregroundStyle(.secondary)
-                            }
-                            Button(L.text("看看再批")) { store.assistantProposal = p["id"].str }.buttonStyle(.primary)
-                        }
-                    }
-                }
-            }
-            todos(t["todos"].array)
+        } footer: {
+            Spacer(minLength: 0)
+            Button(L.text("完成")) { store.assistantSettingsOpen = false }
+                .buttonStyle(.primary)
+                .keyboardShortcut(.cancelAction)
         }
-    }
-
-    private func todos(_ todos: [JSON]) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
-            SectionTitle(title: L.text("待办"), count: todos.filter { !$0["done"].truthy }.count)
-            if todos.isEmpty {
-                EmptyNote(L.text("没有待办。助理发现你答应了别人的事会记在这里。"))
-            }
-            ForEach(todos, id: \.["id"].str) { todo in
-                HStack(alignment: .firstTextBaseline, spacing: 6) {
-                    Toggle(isOn: Binding(get: { todo["done"].truthy }, set: { on in Task { await store.tickAssistantTodo(todo["id"].str, done: on) } })) {
-                        // The due time under the text: the rail is narrow.
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(todo["text"].str).strikethrough(todo["done"].truthy).foregroundStyle(todo["done"].truthy ? .secondary : .primary)
-                                .fixedSize(horizontal: false, vertical: true)
-                            if let due = todo["due"].string {
-                                Text(due).font(.caption).foregroundStyle(todo["overdue"].truthy ? Tone.red.color : .secondary)
-                            }
-                        }
-                    }
-                    .toggleStyle(.checkbox)
-                    Spacer(minLength: 4)
-                    IconButton(symbol: "xmark", label: L.text("删掉这条待办"), size: 9, color: .secondary) {
-                        Task { await store.dropAssistantTodo(todo["id"].str) }
-                    }
-                }
-                .font(.callout)
-            }
-        }
+        .frame(minWidth: 640, idealWidth: 680, minHeight: 480, idealHeight: 640)
     }
 }
 
-/// The first two steps: the model, then consent. The third (sources) is the sources tab.
+/// The first two steps: the model, then consent. The third (sources) is the sources page.
 struct AssistantSetup: View {
     let store: AppStore
     let view: JSON
@@ -537,7 +693,7 @@ struct AssistantProposalSheet: View {
                         Label(k, systemImage: "checkmark.shield").font(.callout).foregroundStyle(.secondary)
                     }
                 }
-                Text(L.text("批准时按文件夹现在的样子再查一遍；做完可以在「它做过的事」里撤销。")).font(.caption).foregroundStyle(.secondary)
+                Text(L.text("批准时按文件夹现在的样子再查一遍；做完可以在「记录」里撤销。")).font(.caption).foregroundStyle(.secondary)
             }
         } footer: {
             SheetActions(primary: picked.count == changes.count ? L.text("全部批准") : L.text("批准选中的 \(picked.count) 项"),

@@ -70,7 +70,11 @@ final class AppStore {
     var assistantPage: AssistantPage = .home
     /// The message of the assistant's conversation to bring into view once its page shows (「看消息」).
     var assistantFocus: String?
-    var assistantSettingsTab: AssistantSettingsTab = .sources
+    /// The assistant's settings sheet (its name, model and privacy, WeChat): whether it is open, and its tab.
+    var assistantSettingsOpen = false
+    var assistantSettingsTab: AssistantSettingsTab = .model
+    /// The source cards on the assistant's 信息源 opened to their settings, by source id.
+    var assistantSourcesOpen: Set<String> = []
     /// The brief the assistant's page shows; none for the latest.
     var assistantBrief: String?
     /// The panel of when it works (the daily brief, the organizing interval) is open.
@@ -551,7 +555,7 @@ final class AppStore {
 
     /// The settings panel's panes.
     enum SettingsTab: String, CaseIterable {
-        case general, agents, assistant, library, usage, devices
+        case general, agents, library, usage, devices
     }
 
     /// The settings page's pane. The last one opened comes back.

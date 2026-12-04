@@ -267,20 +267,25 @@ enum Snapshots {
         case "wake-all": for e in store.inbox.later { await store.inbox.wake(e.key, store: store) }
         case "ignore": await store.inbox.ignore(arg, store: store)
         case "close-window": NSApp.windows.first { $0.isVisible && $0.canBecomeMain }?.close()
-        // The assistant's page as the person uses it: a page (`assistant-page home|briefs|memory|seen|log`,
-        // or `sources|model|weixin` of Settings › 助理), a brief (`assistant-brief <id>`, `latest`), a proposal
+        // The assistant's page as the person uses it: a page (`assistant-page home|briefs|sources|memory|log`,
+        // or `model|weixin`, a tab of its settings sheet), a source card opened to its settings
+        // (`assistant-source-open <id>`), a brief (`assistant-brief <id>`, `latest`), a proposal
         // opened for approval (`assistant-proposal <id>`), approving some of its changes
         // (`assistant-approve <id> 0,2`), undoing a log entry (`assistant-undo <id>`), ticking a todo
         // (`assistant-todo <id>`), changing a source (`assistant-source`), writing in the field
         // (`assistant-draft <text>`).
         case "assistant-page":
             if let tab = AssistantSettingsTab(rawValue: arg) {
-                store.assistantSettingsTab = tab
-                store.openSettings(.assistant)
-            } else {
+                // The sheet is the assistant page's: shown over it.
                 store.showingSettings = false
+                if store.screen != .assistant { store.open(.assistant) }
+                store.assistantSettingsTab = tab
+                store.assistantSettingsOpen = true
+            } else {
+                store.assistantSettingsOpen = false
                 store.assistantPage = AssistantPage(rawValue: arg) ?? .home
             }
+        case "assistant-source-open": store.assistantSourcesOpen.insert(arg)
         case "assistant-brief": await store.showAssistantBrief(arg == "latest" ? nil : arg)
         case "assistant-proposal": store.assistantProposal = arg.isEmpty ? nil : arg
         case "assistant-draft": store.assistantDraft = arg
@@ -402,7 +407,8 @@ enum Snapshots {
                 }),
                 // The assistant's page as the app last read it, and the tab shown.
                 "assistant": store.assistant ?? .null, "assistantPage": JSON(store.assistantPage.rawValue),
-                "assistantSettingsTab": JSON(store.assistantSettingsTab.rawValue), "assistantProposal": store.assistantProposal.map { JSON($0) } ?? .null,
+                "assistantSettings": JSON(store.assistantSettingsOpen), "assistantSettingsTab": JSON(store.assistantSettingsTab.rawValue),
+                "assistantSourcesOpen": JSON.array(store.assistantSourcesOpen.sorted().map { JSON($0) }), "assistantProposal": store.assistantProposal.map { JSON($0) } ?? .null,
                 "assistantDraft": JSON(store.assistantDraft), "assistantScheduleOpen": JSON(store.assistantScheduleOpen), "assistantTest": store.assistantTest ?? .null,
                 "notificationApps": .object(store.notificationApps),
                 // Settings › 通用 › 时区 as read from the server, and the zone the app writes its own dates in.

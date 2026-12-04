@@ -179,10 +179,10 @@ Before it collects anything, it explains that this information is sent to your m
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/assets/screenshots/assistant-en-dark.png">
-    <img src="docs/assets/screenshots/assistant-en-light.png" width="880" alt="The Janus personal assistant: three exchanges on the left, each reply listing the todos, folder proposal and About me entry it noted; on the right the folder proposal waiting for approval and two todos">
+    <img src="docs/assets/screenshots/assistant-en-light.png" width="880" alt="The Janus personal assistant: its pages in the toolbar (Chat, Briefs, Sources, About me, Log); at the head of the conversation the folder proposal waiting for approval and two todos, then three exchanges, each reply listing the todos, folder proposal and About me entry it noted">
   </picture>
 </p>
-<p align="center"><sub>The personal assistant: what it noted is listed under each reply, and its plan for the Downloads folder waits on the right for your approval.</sub></p>
+<p align="center"><sub>The personal assistant: what it noted is listed under each reply, and its plan for the Downloads folder waits for your approval at the head of the conversation.</sub></p>
 
 ### And the rest
 

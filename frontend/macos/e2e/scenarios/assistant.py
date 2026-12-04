@@ -74,7 +74,7 @@ def call(tool, args):
 
 @scenario("assistant", budget=100)
 def assistant(ctx, c):
-    """个人助理：应用里先选模型、再同意读取，密钥不出现在任何返回里；加文件夹和 Agent 会话两个信息源并收集，会话只收用户说的话；助理经工具记下关于用户的一条记忆、一条待办和一个整理方案，回答下列出记下的，点开审批逐项列出会改什么和不会动的；在应用里只批准其中两项，文件夹里只做了这两项，再从「它做过的事」撤销后原样移回；简报在简报页看，每天几点写也在简报页改；名字在设置里改，没起名字叫 Janus；系统通知的应用设成「主动判断」后，用户空闲时助理判断来的事，急的主动告诉、其余不打扰，「它看到的事」列出每件的状态；应用显示的每一块都和服务端的视图一致"""
+    """个人助理：应用里先选模型、再同意读取，密钥不出现在任何返回里；加文件夹和 Agent 会话两个信息源并收集，会话只收用户说的话；助理经工具记下关于用户的一条记忆、一条待办和一个整理方案，回答下列出记下的，点开审批逐项列出会改什么和不会动的；在应用里只批准其中两项，文件夹里只做了这两项，再从「记录」撤销后原样移回；简报在简报页看，每天几点写也在简报页改；信息源和「它看到的」在助理页的「信息源」上，名字、模型在助理设置里改，没起名字叫 Janus；系统通知的应用设成「主动判断」后，用户空闲时助理判断来的事，急的主动告诉、其余不打扰，「它看到的」列出每件的状态；应用显示的每一块都和服务端的视图一致"""
     stand_in_sidecar(ctx.home, ctx.python)
     app = ctx.app
     same = lambda what, pick: app.until(lambda s: s.get("assistant") is not None and pick(s["assistant"]) == pick(ctx.api("GET", "/api/assistant?lang=zh")), what, "open assistant")
@@ -210,14 +210,16 @@ def assistant(ctx, c):
                    "加回 Janus 的对话和团队", "open assistant", "assistant-page sources")
     st = same("应用「添加」菜单和选目录的说明列出全部三个 Agent，和服务端一致", lambda a: a["sessions"])
     c(all(n in st["assistant"]["sessions"]["add"] for n in ("Claude Code", "Codex", "Pi")), f"「添加」菜单写着：{st['assistant']['sessions']['add']}")
-    st = app.do("open assistant", "assistant-page sources", "shot assistant-sources")
-    c(drawn(app.picture("assistant-sources")) and st["settings"] is True and st["settingsTab"] == "assistant" and st["assistantPage"] != "settings",
-      "应用：助理的信息源在全局设置的「助理」一栏里，不在助理页上（assistant-sources.png）")
+    st = app.do("open assistant", "assistant-page sources", f"assistant-source-open {sessions['id']}", "shot assistant-sources")
+    c(drawn(app.picture("assistant-sources")) and st["assistantPage"] == "sources" and st["settings"] is False
+      and st["assistantSourcesOpen"] == [sessions["id"]],
+      "应用：信息源在助理页的「信息源」上，不在全局设置里；Agent 会话的卡片展开了它的设置（assistant-sources.png）")
     # Trying the model: the answer and how long it took beside the button, not a toast.
     st = app.until(lambda s: (s.get("assistantTest") or {}).get("ok") is True, "试连有结果", "open assistant", "assistant-page model", "assistant-test")
     c(re.fullmatch(r"模型回了「.+」· 用时 \d+\.\d 秒", st["assistantTest"]["text"]) is not None, f"应用：试连的结果写在按钮旁边，带用时：{st['assistantTest']['text']}")
     app.do("open assistant", "assistant-page model", "shot assistant-model-test")
-    c(drawn(app.picture("assistant-model-test")), "应用：模型与隐私页画出来了（assistant-model-test.png）")
+    c(drawn(app.picture("assistant-model-test")) and st["assistantSettings"] is True and st["assistantSettingsTab"] == "model" and st["settings"] is False,
+      "应用：助理设置的「模型与隐私」页签画出来了，是助理页上的表单，不是全局设置（assistant-model-test.png）")
 
     ask(ctx,
         call("remember", {"topic": "工作", "text": "周四要给客户演示网站首页", "basis": []}),
@@ -239,7 +241,7 @@ def assistant(ctx, c):
               lambda a: (a["messages"], a["today"]["proposals"], a["today"]["todos"], a["memory"], a["glance"]))
     c(st["assistant"]["today"]["proposals"][0]["changes"] == proposal["changes"], "应用：审批卡逐项列出的改动和服务端一致")
     app.do("open assistant", "assistant-page home", "shot assistant-home")
-    c(drawn(app.picture("assistant-home")), "应用：主页（对话和右栏）画出来了（assistant-home.png）")
+    c(drawn(app.picture("assistant-home")), "应用：主页（对话卡片，卡片头下是等你批和待办）画出来了（assistant-home.png）")
     st = app.until(lambda s: s.get("assistantProposal") == proposal["id"], "打开审批", "open assistant", f"assistant-proposal {proposal['id']}", "shot assistant-approve")
     c(drawn(app.picture("assistant-approve")), "应用：点「看看再批」打开逐项审批（assistant-approve.png）")
     app.do("assistant-proposal")
@@ -251,10 +253,10 @@ def assistant(ctx, c):
     view = ctx.api("GET", "/api/assistant?lang=zh")
     applied = next(r for d in view["log"] for r in d["rows"] if r["kind"] == "整理文件夹")
     c(not view["today"]["proposals"] and applied["action"] == "undo",
-      f"方案处理完离开「等你处理」，「它做过的事」记下：{applied['line']}")
-    same("应用的「它做过的事」和服务端一致", lambda a: a["log"])
+      f"方案处理完离开「等你批」，「记录」记下：{applied['line']}")
+    same("应用的「记录」和服务端一致", lambda a: a["log"])
     app.do("open assistant", "assistant-page log", "shot assistant-log")
-    c(drawn(app.picture("assistant-log")), "应用：「它做过的事」画出来了（assistant-log.png）")
+    c(drawn(app.picture("assistant-log")), "应用：「记录」画出来了（assistant-log.png）")
 
     app.do("open assistant", f"assistant-undo {applied['target']}")
     wait(lambda: os.path.exists(os.path.join(folder, "季度报表.txt")) and not os.path.exists(os.path.join(folder, "文档")), "撤销后移回", 30)
@@ -268,7 +270,7 @@ def assistant(ctx, c):
     c(brief.get("text", "").startswith("今日简报：") and brief.get("title") == "今天的简报" and len(view["briefs"]) == 1,
       f"写了今天的简报，在简报列表里：{brief.get('text', '')[:60]}")
     c(all(m["kind"] != "brief" for m in view["messages"]), "简报不进对话，在简报页看")
-    c(any(r["action"] == "brief" and r["target"] == brief.get("id") for r in view["log"][0]["rows"]), "「它做过的事」里有写简报这一行，能点过去看")
+    c(any(r["action"] == "brief" and r["target"] == brief.get("id") for r in view["log"][0]["rows"]), "「记录」里有写简报这一行，能点过去看")
     same("应用的简报和服务端一致", lambda a: (a["brief"], a["briefs"]))
     app.do("open assistant", "assistant-page memory", "shot assistant-memory", "assistant-page briefs", "shot assistant-briefs")
     c(drawn(app.picture("assistant-memory")) and drawn(app.picture("assistant-briefs")),
@@ -285,17 +287,17 @@ def assistant(ctx, c):
 
     # How often it organizes what came in sits with the sources, from 5 minutes to a day.
     app.do("open assistant", "assistant-page sources")
-    st = app.until(lambda s: s.get("assistantSettingsTab") == "sources" and s.get("settings") is True,
-                   "设置 › 助理的信息源页签打开了", "assistant-page sources")
+    st = app.until(lambda s: s.get("assistantPage") == "sources" and s.get("settings") is False,
+                   "助理页的信息源打开了", "assistant-page sources")
     choices = [x["label"] for x in st["assistant"]["setup"]["organizeChoices"]]
     c(st["assistant"]["setup"]["organizeMinutes"] == 1440
       and choices == ["每 5 分钟", "每 10 分钟", "每 30 分钟", "每小时", "每 2 小时", "每 4 小时", "每 8 小时", "每天"],
-      f"信息源页签里能选多久整理一次新内容，默认每天：{choices}")
+      f"信息源页上能选多久整理一次新内容，默认每天：{choices}")
     app.do("open assistant", "assistant-page sources", "assistant-organize-minutes 10")
     st = same("应用改了整理间隔，和服务端一致", lambda a: a["setup"]["organizeMinutes"])
     c(st["assistant"]["setup"]["organizeMinutes"] == 10, "把整理新内容设成每 10 分钟，服务端存下了")
     app.do("open assistant", "assistant-page sources", "shot assistant-organize")
-    c(drawn(app.picture("assistant-organize")), "应用：信息源页签里有「整理新内容」一行（assistant-organize.png）")
+    c(drawn(app.picture("assistant-organize")), "应用：信息源页上有「整理新内容」一行（assistant-organize.png）")
     app.do("open assistant", "assistant-organize-minutes 1440")
     same("整理间隔改回每天，和服务端一致", lambda a: a["setup"]["organizeMinutes"])
 
@@ -313,13 +315,13 @@ def assistant(ctx, c):
     st = same("应用关掉了每日简报，和服务端一致", lambda a: (a["setup"]["briefAt"], a["setup"]["briefLine"]))
     c(st["assistant"]["setup"]["briefAt"] == "" and st["assistant"]["setup"]["briefLine"] == "每日简报已关闭", "简报设置能关掉每日简报，按钮写「每日简报已关闭」")
 
-    # A brief deleted from the briefs page is gone, but What It Did still says it was written.
+    # A brief deleted from the briefs page is gone, but 记录 still says it was written.
     app.do("open assistant", "assistant-page briefs", f"assistant-drop-brief {brief['id']}")
     st = same("应用删了简报，和服务端一致", lambda a: (a["briefs"], a["brief"]))
     view = ctx.api("GET", "/api/assistant?lang=zh")
     wrote = [r for d in view["log"] for r in d["rows"] if r["kind"] == "简报"]
     c(st["assistant"]["briefs"] == [] and wrote and wrote[0]["line"].endswith("（已删除）") and wrote[0]["action"] is None,
-      f"在简报页删掉了今天的简报，「它做过的事」里还记着：{wrote[0]['line'] if wrote else None}")
+      f"在简报页删掉了今天的简报，「记录」里还记着：{wrote[0]['line'] if wrote else None}")
 
     # A picture pasted into the conversation as ⌘V does, sent alone with the send key: the model
     # is shown it, and the app draws it from the server's address for it.
@@ -353,13 +355,14 @@ def assistant(ctx, c):
     c(all("周四要给客户演示" not in h["text"] and "季度报表" not in h["text"] for h in history),
       f"清空之后再问，之前的对话不再带上（带了 {len(history)} 条）")
 
-    # Its name, set in the settings: the sidebar and its pages say it; emptied, it is Janus again.
-    app.do("open assistant", "assistant-page sources", "assistant-name 小周")
+    # Its name, set in its settings sheet: the sidebar and its pages say it; emptied, it is Janus again.
+    app.do("open assistant", "assistant-page model", "assistant-name 小周")
     st = same("应用里助理改了名字，和服务端一致", lambda a: (a["name"], a["setup"]["name"]))
     c(st["assistant"]["name"] == "小周", "设置里把助理改名「小周」，服务端存下了")
-    app.do("open assistant", "assistant-page sources", "shot assistant-name")
-    c(drawn(app.picture("assistant-name")), "应用：侧栏「助理」组和设置页都写着「小周」（assistant-name.png）")
-    c(app.do("open assistant", "assistant-page home")["settings"] is False, "回到助理页时设置面板关上了")
+    st = app.do("open assistant", "assistant-page model", "shot assistant-name")
+    c(drawn(app.picture("assistant-name")) and st["assistantSettings"] is True,
+      "应用：侧栏「助理」组和助理设置都写着「小周」（assistant-name.png）")
+    c(app.do("open assistant", "assistant-page home")["assistantSettings"] is False, "回到对话时助理设置关上了")
     app.do("open assistant", "assistant-name")
     st = same("应用里助理的名字清空，和服务端一致", lambda a: a["name"])
     c(st["assistant"]["name"] == "Janus", "名字清空后又叫 Janus")
@@ -379,7 +382,7 @@ def assistant(ctx, c):
     app.do("open assistant", f"assistant-notice-app {note['id']} com.tencent.xinwechat judge")
     wait(lambda: [(a["app"], a["tier"]) for a in next(s for s in ctx.api("GET", "/api/assistant?lang=zh")["sources"] if s["id"] == note["id"])["apps"]]
          == [("com.tencent.xinwechat", "judge")], "微信改成主动判断", 30)
-    app.do("open assistant", "assistant-page sources", "scroll-end", "shot assistant-tiers")
+    app.do("open assistant", "assistant-page sources", f"assistant-source-open {note['id']}", "scroll-end", "shot assistant-tiers")
     c(drawn(app.picture("assistant-tiers")), "应用：系统通知卡片里每个应用一个档位菜单，下面写着会发什么（assistant-tiers.png）")
     notification_db(usernoted, [("com.tencent.xinwechat", "王总", "急：合同今天下班前要签字"), ("com.tencent.xinwechat", "群聊", "周末一起吃饭吗")], ago=0)
     seen = lambda: ctx.api("GET", "/api/assistant?lang=zh")["seen"]
@@ -396,12 +399,12 @@ def assistant(ctx, c):
     c(skipped["pill"] == {"text": "没打扰", "tone": "gray"} and skipped["message"] is None and view["seen"]["skippedLine"] == "没打扰的 1 件折叠了",
       f"另一条没打扰，折叠起来，写着为什么：{skipped['why']}")
     c(next(t["n"] for t in view["seen"]["today"] if t["label"] == "告诉你") >= 1, f"今天的数字：{[(t['label'], t['n']) for t in view['seen']['today']]}")
-    st = same("应用的「它看到的事」、今天的数字和主动告诉你的消息和服务端一致", lambda a: (a["seen"], [(m["id"], m["kind"], m["parts"]) for m in a["messages"]]))
-    app.do("open assistant", "assistant-page seen", "shot assistant-seen", "assistant-page home", "shot assistant-tell")
+    st = same("应用的「它看到的」、今天的数字和主动告诉你的消息和服务端一致", lambda a: (a["seen"], [(m["id"], m["kind"], m["parts"]) for m in a["messages"]]))
+    app.do("open assistant", "assistant-page sources", "shot assistant-seen", "assistant-page home", "shot assistant-tell")
     c(drawn(app.picture("assistant-seen")) and drawn(app.picture("assistant-tell")),
-      "应用：「它看到的事」页列出两件事和状态（assistant-seen.png），页头下是今天的数字；主页对话里是「主动告诉你」的卡片（assistant-tell.png）")
+      "应用：信息源页的「它看到的」列出两件事和状态、上面是今天的数字（assistant-seen.png）；主页对话里是「主动告诉你」的卡片（assistant-tell.png）")
     app.do("open assistant", "assistant-page sources", "shot assistant-proactive")
-    c(drawn(app.picture("assistant-proactive")), "应用：信息源页签有主动提醒的开关和安静时段（assistant-proactive.png）")
+    c(drawn(app.picture("assistant-proactive")), "应用：信息源页有主动提醒的开关和安静时段（assistant-proactive.png）")
     # Switched off, nothing is judged any more and judged apps stay as they were.
     app.do("open assistant", "assistant-proactive off")
     st = same("应用关掉了主动提醒，和服务端一致", lambda a: a["setup"]["proactive"])

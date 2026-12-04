@@ -170,7 +170,7 @@ struct AssistantBriefs: View {
                         .help(L.text("回到对话，带上这份简报接着问"))
                         Spacer()
                         Button(L.text("删除"), role: .destructive) { drop(b["id"].str, title: b["title"].str) }
-                            .help(L.text("删掉这份简报；「它做过的事」里仍记着写过它"))
+                            .help(L.text("删掉这份简报；「记录」里仍记着写过它"))
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -268,7 +268,7 @@ struct AssistantLog: View {
 
     var body: some View {
         let days = view["log"].array
-        PageHeader(title: L.text("它做过的事"), subtitle: L.text("助理每一次写记忆、记待办、提方案、整理文件夹、写简报都记在这里；能撤销的在这里撤销"))
+        PageHeader(title: L.text("记录"), subtitle: L.text("助理每一次写记忆、记待办、提方案、整理文件夹、写简报都记在这里；能撤销的在这里撤销"))
         if days.isEmpty {
             EmptyNote(L.text("还没有记录。助理做的每件事都记在这里。"))
         }

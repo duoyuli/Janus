@@ -1,20 +1,21 @@
 import AppKit
 import SwiftUI
 
-// The assistant's pane of Settings (Settings › 助理): only what the person set — its name, its
-// sources and how often it organizes what they bring, and the model, consent and deleting
-// everything. When the brief is written is on its own page, with what it wrote (`AssistantPages`).
+// The assistant's sources (信息源): what it reads, each with its own settings, how often it
+// organizes what they bring, and what came in to judge and where it went. Its name, model,
+// privacy and WeChat are in its settings sheet (`AssistantSettingsSheet`).
 // @project-doc docs/architecture/20261031-frontend.md#assistant
 
-/// The sources: each with how much it holds and when it last collected (or why it could not), a
-/// switch, and its own settings; buttons to add each kind.
-struct AssistantSources: View {
+/// 信息源: on the left the sources, each a card whose own settings open under it, and how often it
+/// organizes what they bring; on the right what came in to judge (`AssistantSeen`). Side by side
+/// when there is room, one under the other when not.
+struct AssistantSourcesPage: View {
     let store: AppStore
     let view: JSON
 
     var body: some View {
         let sources = view["sources"].array
-        SectionTitle(title: L.text("信息源"), count: sources.count) {
+        PageHeader(title: L.text("信息源"), subtitle: L.text("它读哪些地方、读进来的事怎么处理的，都在这里看、在这里改")) {
             Button(L.text("现在看一遍")) { Task { await store.collectAssistant() } }
                 .disabled(sources.isEmpty)
                 .help(L.text("马上从各个信息源收一遍新内容；平时系统通知每分钟、其他每 15 分钟自动收一次"))
@@ -29,16 +30,32 @@ struct AssistantSources: View {
             }
             .fixedSize()
         }
-        Text(L.text("都只读，系统通知每分钟看一遍，其他每 15 分钟看一遍，写简报和整理前也看一遍。会话只取你自己说的话；系统通知要给 Janus 完整磁盘访问，只读你选了档的应用。"))
-            .font(.caption).foregroundStyle(.secondary)
-        Card { AssistantOrganizeRow(store: store, setup: view["setup"]) }
-        AssistantProactive(store: store, setup: view["setup"])
-        if sources.isEmpty {
-            EmptyNote(L.text("还没有信息源。从「添加」加一个。"))
+        ViewThatFits(in: .horizontal) {
+            HStack(alignment: .top, spacing: 24) {
+                list(sources).frame(width: 340)
+                // An ideal width, so the long lines are not measured unwrapped (as the workspace page does).
+                AssistantSeen(store: store, view: view).frame(minWidth: 0, idealWidth: 480, maxWidth: .infinity, alignment: .leading)
+            }
+            VStack(alignment: .leading, spacing: 24) {
+                list(sources)
+                AssistantSeen(store: store, view: view)
+            }
         }
-        // A card is its source, whatever its line says: collecting rewrites the line, and must not
-        // build the card anew under the person's hand.
-        ForEach(sources, id: \.["id"].str) { s in AssistantSourceCard(store: store, source: s) }
+    }
+
+    private func list(_ sources: [JSON]) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            SectionTitle(title: L.text("在读"), count: sources.count)
+            Text(L.text("都只读，系统通知每分钟看一遍，其他每 15 分钟看一遍，写简报和整理前也看一遍。会话只取你自己说的话；系统通知要给 Janus 完整磁盘访问，只读你选了档的应用。"))
+                .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            if sources.isEmpty {
+                EmptyNote(L.text("还没有信息源。从「添加」加一个。"))
+            }
+            // A card is its source, whatever its line says: collecting rewrites the line, and must not
+            // build the card anew under the person's hand.
+            ForEach(sources, id: \.["id"].str) { s in AssistantSourceCard(store: store, source: s) }
+            Card { AssistantOrganizeRow(store: store, setup: view["setup"]) }
+        }
     }
 
     private func addFolder() {
@@ -51,18 +68,32 @@ struct AssistantSources: View {
     }
 }
 
-/// One source: its name, what it holds, its switch, and what it reads.
+/// One source: its name, what it holds and its switch, always; what it reads (a folder's path and
+/// whether it may propose changes, a sessions source's folders, the notification apps' tiers)
+/// under it once opened (`AppStore.assistantSourcesOpen`). The notification apps are read as the
+/// card shows, open or not, so its line and the tiers are current when it opens.
 struct AssistantSourceCard: View {
     let store: AppStore
     let source: JSON
 
     var body: some View {
         let id = source["id"].str
+        let open = store.assistantSourcesOpen.contains(id)
         Card(tint: source["error"].string == nil ? nil : Tone.red.color) {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
-                Image(systemName: icon).foregroundStyle(.secondary).accessibilityHidden(true)
-                Text(source["name"].str).font(.headline)
-                Spacer()
+                Button { withAnimation(Motion.quick) { toggle(id) } } label: {
+                    HStack(alignment: .firstTextBaseline, spacing: 8) {
+                        Image(systemName: "chevron.right").font(.caption).foregroundStyle(.secondary)
+                            .rotationEffect(.degrees(open ? 90 : 0))
+                        Image(systemName: icon).foregroundStyle(.secondary).accessibilityHidden(true)
+                        Text(source["name"].str).font(.headline).lineLimit(1).truncationMode(.middle)
+                    }
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .help(open ? L.text("收起它的设置") : L.text("展开它的设置：读什么、读多少"))
+                .accessibilityValue(open ? L.text("已展开") : L.text("已收起"))
+                Spacer(minLength: 4)
                 Toggle(L.text("读这个信息源"), isOn: Binding(get: { source["enabled"].truthy }, set: { on in
                     Task { await store.updateAssistantSource(id, ["enabled": JSON(on)]) }
                 }))
@@ -77,21 +108,29 @@ struct AssistantSourceCard: View {
             }
             Text(source["line"].str).font(.callout).foregroundStyle(source["error"].string == nil ? Color.secondary : Tone.red.color)
                 .fixedSize(horizontal: false, vertical: true)
-            switch source["kind"].str {
-            case "folder":
-                Text(L.tilde(source["path"].str)).font(.caption).foregroundStyle(.secondary).textSelection(.enabled)
-                Toggle(isOn: Binding(get: { source["organize"].truthy }, set: { on in
-                    Task { await store.updateAssistantSource(id, ["organize": JSON(on)]) }
-                })) {
-                    Text(L.text("允许提整理方案（每次都要你逐项批准）"))
+            if open {
+                Divider()
+                switch source["kind"].str {
+                case "folder":
+                    Text(L.tilde(source["path"].str)).font(.caption).foregroundStyle(.secondary).textSelection(.enabled)
+                    Toggle(isOn: Binding(get: { source["organize"].truthy }, set: { on in
+                        Task { await store.updateAssistantSource(id, ["organize": JSON(on)]) }
+                    })) {
+                        Text(L.text("允许提整理方案（每次都要你逐项批准）"))
+                    }
+                    .toggleStyle(.checkbox).font(.callout)
+                case "sessions":
+                    SessionFolders(store: store, source: source)
+                default:
+                    NotificationApps(store: store, source: source)
                 }
-                .toggleStyle(.checkbox).font(.callout)
-            case "sessions":
-                SessionFolders(store: store, source: source)
-            default:
-                NotificationApps(store: store, source: source)
             }
         }
+        .task(id: id) { if source["kind"].str == "notifications" { await store.loadNotificationApps(id) } }
+    }
+
+    private func toggle(_ id: String) {
+        if store.assistantSourcesOpen.contains(id) { store.assistantSourcesOpen.remove(id) } else { store.assistantSourcesOpen.insert(id) }
     }
 
     private var icon: String {
@@ -179,7 +218,7 @@ struct SessionFolders: View {
 /// The apps Notification Center has notifications of, right on the notifications card, each in a
 /// tier picked from a menu (off, collect, judge) and saved at once;
 /// above them what each tier does and what judging sends where, in the server's words. Read when
-/// the card shows; when they can't be read, why, and the way to the permission.
+/// its card shows (`AssistantSourceCard`); when they can't be read, why, and the way to the permission.
 // @project-doc docs/architecture/20261031-frontend.md#assistant
 struct NotificationApps: View {
     let store: AppStore
@@ -226,39 +265,6 @@ struct NotificationApps: View {
                 ProgressView().controlSize(.small)
             }
         }
-        .task(id: id) { await store.loadNotificationApps(id) }
-    }
-}
-
-/// Settings › 助理: its name, then the sources, or the model and privacy. The view is the
-/// assistant's own (`GET /api/assistant`), read when the pane shows if the page has not yet.
-// @project-doc docs/architecture/20261031-frontend.md#assistant
-struct AssistantSettingsPane: View {
-    let store: AppStore
-
-    var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 16) {
-                if let view = store.assistant {
-                    Text(L.text("只有你自己定的：叫它什么、读哪些地方、多久整理一次、用哪个模型。什么时候写简报在助理的页面上。"))
-                        .font(.callout).foregroundStyle(.secondary)
-                    Card { AssistantNameRow(store: store, name: view["setup"]["name"].str, shown: view["name"].str) }
-                    Picker(L.text("设置的页面"), selection: Binding(get: { store.assistantSettingsTab }, set: { store.assistantSettingsTab = $0 })) {
-                        ForEach(AssistantSettingsTab.allCases) { t in Text(t.title).tag(t) }
-                    }
-                    .pickerStyle(.segmented).labelsHidden().fixedSize()
-                    switch store.assistantSettingsTab {
-                    case .sources: AssistantSources(store: store, view: view)
-                    case .model: AssistantSettings(store: store, view: view)
-                    case .weixin: AssistantWeixin(store: store, w: view["weixin"])
-                    }
-                } else {
-                    ProgressView().frame(maxWidth: .infinity)
-                }
-            }
-            .padding(20)
-        }
-        .task { if store.assistant == nil { await store.loadAssistant() } }
     }
 }
 
@@ -295,7 +301,7 @@ struct AssistantNameRow: View {
             HStack {
                 TextField(shown, text: $draft).textFieldStyle(.roundedBorder).frame(width: 200)
                     .onSubmit(save)
-                Button(L.text("保存"), action: save).disabled(draft.trimmingCharacters(in: .whitespaces) == name)
+                Button(L.text("保存"), action: save).disabled(draft.trimmingCharacters(in: .whitespaces) == name).fixedSize()
             }
         }
         .onAppear { draft = name }

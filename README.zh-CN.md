@@ -179,10 +179,10 @@ flowchart LR
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/assets/screenshots/assistant-zh-dark.png">
-    <img src="docs/assets/screenshots/assistant-zh-light.png" width="880" alt="Janus 的个人助理：左边是和它的三轮对话，每次回复下面列出记下的待办、整理方案和关于我；右边是等你批准的整理方案和两条待办">
+    <img src="docs/assets/screenshots/assistant-zh-light.png" width="880" alt="Janus 的个人助理：工具栏里是它的几页（对话、简报、信息源、关于我、记录）；对话卡片的开头是等你批准的整理方案和两条待办，下面是三轮对话，每次回复下面列出记下的待办、整理方案和关于我">
   </picture>
 </p>
-<p align="center"><sub>个人助理：回复下面列出这次记下的东西；整理下载文件夹的方案在右边等你批准。</sub></p>
+<p align="center"><sub>个人助理：回复下面列出这次记下的东西；整理下载文件夹的方案在对话开头等你批准。</sub></p>
 
 ### 其他
 

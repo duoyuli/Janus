@@ -82,7 +82,7 @@ def message(mid, sender, text, context):
 
 @scenario("weixin", own=True, budget=45)
 def weixin(ctx, c):
-    """助理接微信：设置 › 助理 › 微信先写明经过微信的服务器才连；应用画出服务端给的二维码，在 Mac 上输入手机显示的数字（输错一次重输）后连上，凭据只在密钥文件里；手机上扫码的人发来的话写进对话、标着「微信」，回答带着那条消息的 context_token 发回去，回答下写「已发回微信」；别人发的不进对话；在简报面板里选了「简报同时发到 微信」后，写好的简报带着最近那条消息的 context_token 发到微信，简报页写「已发到微信」；令牌失效时页签写着连接失效；断开后凭据删掉、通知了 iLink；应用显示的每一块都和服务端的视图一致"""
+    """助理接微信：助理设置的「微信」页签先写明经过微信的服务器才连；应用画出服务端给的二维码，在 Mac 上输入手机显示的数字（输错一次重输）后连上，凭据只在密钥文件里；手机上扫码的人发来的话写进对话、标着「微信」，回答带着那条消息的 context_token 发回去，回答下写「已发回微信」；别人发的不进对话；在简报面板里选了「简报同时发到 微信」后，写好的简报带着最近那条消息的 context_token 发到微信，简报页写「已发到微信」；令牌失效时页签写着连接失效；断开后凭据删掉、通知了 iLink；应用显示的每一块都和服务端的视图一致"""
     ilink = ILink()
     try:
         with ctx.private("weixin", JANUS_WEIXIN_URL=ilink.url) as ctx:
@@ -107,7 +107,7 @@ def run(ctx, c, ilink):
 
     st = same("应用的微信页签：没连", lambda w: (w["state"], w["intro"], w["button"]), "assistant-page weixin", want=lambda p: p[0] == "off")
     w = st["assistant"]["weixin"]
-    c(st["settings"] is True and st["assistantSettingsTab"] == "weixin" and w["state"] == "off", "「设置 › 助理」有「微信」页签，没连")
+    c(st["assistantSettings"] is True and st["assistantSettingsTab"] == "weixin" and w["state"] == "off", "助理设置有「微信」页签，没连")
     c(any("微信的服务器" in line for line in w["intro"]) and w["button"] == "我知道了，连接微信", "连接前写明经过微信的服务器，按钮是「我知道了，连接微信」")
     app.do("assistant-page weixin", "shot assistant-weixin-off")
     c(drawn(app.picture("assistant-weixin-off")), "应用：没连时的页签画出来了（assistant-weixin-off.png）")
