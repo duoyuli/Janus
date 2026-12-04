@@ -1,10 +1,11 @@
 import AppKit
 import SwiftUI
 
-/// Start a chat: one box to write in, as on a workspace's page. The last Agent or digital
-/// employee picked is who it is with, and it works in a directory of its own; the line under the
-/// box changes either: a project folder to work in instead (the person's own, edited in place),
-/// someone else to talk with. Sending starts the chat with what was written as its first message.
+/// Start a chat: one box to write in. The title names who it is with ("和 … 对话", the last Agent
+/// or digital employee picked) and picks someone else; the line in the box is the session's
+/// settings it starts with, as under a chat's box; under the box, a project folder to work in
+/// (the person's own, edited in place) instead of a directory of its own. Sending starts the chat
+/// with what was written as its first message.
 /// A chat is a run of its own kind (docs/domains/20261120-chats.md): its page is `ChatView`.
 // @project-doc docs/domains/20261120-chats.md#chat_app
 struct ChatsView: View {
@@ -19,37 +20,36 @@ struct ChatsView: View {
         GeometryReader { page in
             ScrollView {
                 VStack(alignment: .leading, spacing: 12) {
-                    PageHeader(title: L.text("新对话"), subtitle: L.text("和一个 Agent 或数字员工一对一聊，没有团队和看板。")) {} actions: {}
                     if pick == .none {
+                        Text(L.text("新对话")).font(.title.weight(.semibold))
                         Note(text: L.text("还没有能用的 Agent。"), tone: .amber) {} actions: {
                             Button(L.text("打开 Agent 设置")) { store.openSettings(.agents) }
                         }
+                    } else {
+                        heading(pick, name: name)
                     }
                     Composer(text: Binding(get: { store.chatDraft }, set: { store.chatDraft = $0 }),
                              images: Binding(get: { store.chatImages }, set: { store.chatImages = $0 }),
                              placeholder: name.isEmpty ? L.text("想做什么？") : L.text("想让 \(name) 做什么？"),
                              disabled: starting, minHeight: 110, focusOnAppear: true) { start(empty) } footer: {
-                        folderMenu
-                        whoMenu(pick, name: name)
-                        if store.chatControls.isEmpty {
-                            if !permission.isEmpty {
-                                Text(verbatim: permission).font(.caption).foregroundStyle(.secondary)
-                                    .help(L.text("开始时的权限模式，对话里可以在输入框下切换"))
+                        // As under a chat's box: one row while it fits; narrower, the settings wrap
+                        // and 发送 gets a row of its own, so it is never squeezed.
+                        ViewThatFits(in: .horizontal) {
+                            HStack(spacing: 10) {
+                                settings(permission)
+                                Spacer()
+                                send(pick, empty: empty)
                             }
-                        } else {
-                            ForEach(store.chatControls) { c in
-                                ControlMenu(control: c) { store.chatPicks[c.id] = $0 }
-                                    .font(.caption).controlSize(.small)
-                                    .help(L.text("对话从一开始就用这个\(c.name)"))
+                            VStack(alignment: .leading, spacing: 8) {
+                                FlowLayout(spacing: 10) { settings(permission) }
+                                HStack(spacing: 10) {
+                                    Spacer(minLength: 0)
+                                    send(pick, empty: empty)
+                                }
                             }
                         }
-                        Spacer()
-                        Text(verbatim: sendKey.symbol).font(.caption).foregroundStyle(.secondary)
-                        Button(starting ? L.text("正在开始…") : L.text("发送")) { start(empty) }
-                            .buttonStyle(.primary)
-                            .disabled(empty || pick == .none || starting)
-                            .help(pick == .none ? L.text("先在设置里添加一个 Agent") : empty ? L.text("先写下想做的事") : sendKey.symbol)
                     }
+                    folderMenu
                     if let note = store.chatFolderNote, !store.chatFolder.isEmpty {
                         Text(verbatim: note["line"].str).font(.caption).foregroundStyle(.secondary)
                             .padding(.horizontal, 4)
@@ -99,33 +99,75 @@ struct ChatsView: View {
         .accessibilityLabel(L.text("项目：\(label)"))
     }
 
-    /// Who the chat is with: an Agent itself, or a digital employee by group.
-    private func whoMenu(_ pick: ChatWith, name: String) -> some View {
-        Menu {
-            Section(L.text("Agent")) {
-                ForEach(store.connections, id: \.self) { c in
-                    let id = c["id"].str
-                    Button { store.chatWith = .agent(id) } label: { choice(c["name"].str, on: pick == .agent(id)) }
-                        .disabled(c["unavailable"].string != nil)
-                        .help(c["unavailable"].str)
-                }
-            }
-            ForEach(store.roleSections, id: \.group) { section in
-                Section(section.group.isEmpty ? L.text("数字员工") : L.text("数字员工 · \(AppStore.groupTitle(section.group))")) {
-                    ForEach(section.roles, id: \.id) { r in
-                        Button { store.chatWith = .role(r.id) } label: { choice(r.name, on: pick == .role(r.id)) }
-                            .disabled(r.unavailable != nil)
-                            .help(r.unavailable ?? r.desc)
+    /// The page's title names who the chat is with, and picks them: an Agent itself, or a
+    /// digital employee by group ("和 … 对话").
+    private func heading(_ pick: ChatWith, name: String) -> some View {
+        // The name's place in the title, which differs by language ("和 … 对话", "Chat with …").
+        let slot = "\u{FFFC}"
+        let parts = L.text("和 \(slot) 对话").components(separatedBy: slot)
+        return HStack(alignment: .firstTextBaseline, spacing: 6) {
+            if let before = parts.first, !before.trimmingCharacters(in: .whitespaces).isEmpty { Text(verbatim: before.trimmingCharacters(in: .whitespaces)) }
+            Menu {
+                Section(L.text("Agent")) {
+                    ForEach(store.connections, id: \.self) { c in
+                        let id = c["id"].str
+                        Button { store.chatWith = .agent(id) } label: { choice(c["name"].str, on: pick == .agent(id)) }
+                            .disabled(c["unavailable"].string != nil)
+                            .help(c["unavailable"].str)
                     }
                 }
+                ForEach(store.roleSections, id: \.group) { section in
+                    Section(section.group.isEmpty ? L.text("数字员工") : L.text("数字员工 · \(AppStore.groupTitle(section.group))")) {
+                        ForEach(section.roles, id: \.id) { r in
+                            Button { store.chatWith = .role(r.id) } label: { choice(r.name, on: pick == .role(r.id)) }
+                                .disabled(r.unavailable != nil)
+                                .help(r.unavailable ?? r.desc)
+                        }
+                    }
+                }
+            } label: {
+                // A borderless menu draws its label at its own size; a plain one keeps the title's.
+                HStack(alignment: .firstTextBaseline, spacing: 4) {
+                    Text(verbatim: name)
+                    Image(systemName: "chevron.down").font(.system(size: 13, weight: .semibold))
+                }
+                // The blue the menus under the box draw their labels in.
+                .foregroundStyle(Color(nsColor: .linkColor))
+                .contentShape(Rectangle())
             }
-        } label: {
-            Text(verbatim: name.isEmpty ? L.text("选 Agent") : name)
+            .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize()
+            .help(L.text("和谁聊：Agent 本身，或者一名数字员工"))
+            .accessibilityLabel(L.text("和谁：\(name)"))
+            if parts.count > 1, !parts[1].trimmingCharacters(in: .whitespaces).isEmpty { Text(verbatim: parts[1].trimmingCharacters(in: .whitespaces)) }
         }
-        .font(.caption).controlSize(.small)
-        .menuStyle(.borderlessButton).fixedSize()
-        .help(L.text("和谁聊：Agent 本身，或者一名数字员工"))
-        .accessibilityLabel(L.text("和谁：\(name)"))
+        .font(.title.weight(.semibold))
+    }
+
+    /// The session's settings it starts with, the same menus as under a chat's box; before the
+    /// Agent's first check, only the permission mode it starts in.
+    @ViewBuilder private func settings(_ permission: String) -> some View {
+        if store.chatControls.isEmpty {
+            if !permission.isEmpty {
+                Text(verbatim: permission).font(.caption).foregroundStyle(.secondary)
+                    .help(L.text("开始时的权限模式，对话里可以在输入框下切换"))
+            }
+        } else {
+            ForEach(store.chatControls) { c in
+                ControlMenu(control: c) { store.chatPicks[c.id] = $0 }
+                    .help(L.text("对话从一开始就用这个\(c.name)"))
+            }
+        }
+    }
+
+    private func send(_ pick: ChatWith, empty: Bool) -> some View {
+        HStack(spacing: 8) {
+            Text(verbatim: sendKey.symbol).font(.caption).foregroundStyle(.secondary)
+            Button(starting ? L.text("正在开始…") : L.text("发送")) { start(empty) }
+                .buttonStyle(.primary)
+                .disabled(empty || pick == .none || starting)
+                .help(pick == .none ? L.text("先在设置里添加一个 Agent") : empty ? L.text("先写下想做的事") : sendKey.symbol)
+        }
+        .fixedSize()
     }
 
     @ViewBuilder private func choice(_ text: String, on: Bool) -> some View {

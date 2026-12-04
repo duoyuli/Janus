@@ -1070,7 +1070,7 @@
 "删掉这次对话和记录，删了就找不回来；项目文件夹不受影响" = "Delete this chat and its records for good; the project folder stays as it is";
 "%@的聊天记录和日志都会删除，找不回来；进行中的会话会停止。项目 %@ 里的文件不受影响。" = "The messages and logs of %1$@ are deleted for good; a live session stops. The files in the project %2$@ stay as they are.";
 "在 Finder 中显示项目文件夹（对话直接在里面改，删对话不影响它）" = "Show the project folder in Finder (the chat works in it directly; deleting the chat leaves it as it is)";
-"和一个 Agent 或数字员工一对一聊，没有团队和看板。" = "Talk one-on-one with an Agent or a digital employee, without a team or board.";
+"和 %@ 对话" = "Chat with %@";
 "还没有能用的 Agent。" = "No Agent is ready to use yet.";
 "打开 Agent 设置" = "Open Agent Settings";
 "想做什么？" = "What would you like to do?";
