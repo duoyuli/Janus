@@ -202,6 +202,7 @@ struct JanusCommands: Commands {
             Button(L.text("回到实时")) { run?.replay = nil }.disabled(!(run?.isReplaying ?? false))
         }
         CommandGroup(replacing: .help) {
+            Button(L.text("反馈问题…")) { store?.givingFeedback = true }.disabled(store == nil)
             Button(L.text("打开 Janus 日志")) { model.openLogs() }
         }
     }

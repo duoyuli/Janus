@@ -1789,3 +1789,19 @@
 "助理补充的背景" = "Background the personal agent added";
 "助理转来的：目标里有你的原话" = "Passed on by the personal agent: the goal carries your words";
 "来自助理" = "From the personal agent";
+
+/* Feedback */
+"反馈" = "Feedback";
+"写下问题或想法，在 GitHub 上提交成一个 issue" = "Describe a problem or an idea; it goes to GitHub as an issue";
+"想说什么" = "What's on your mind";
+"第一行做标题" = "The first line becomes the title";
+"遇到了什么问题，或者想要什么" = "What went wrong, or what you'd like";
+"附上版本和系统信息" = "Attach version and system info";
+"去 GitHub 提交" = "Submit on GitHub";
+"先写点什么" = "Write something first";
+"在浏览器打开 GitHub 的新建 issue 页，内容已填好，登录后点提交" = "Opens GitHub's new-issue page in your browser, filled in: sign in and submit";
+"反馈问题或想法，提交到 GitHub" = "Send a problem or an idea to GitHub";
+"反馈问题…" = "Send Feedback…";
+"正文太长，放进了剪贴板：粘贴到这里" = "The text was too long for the link and is on your clipboard: paste it here";
+"已在浏览器打开 GitHub，点提交就好" = "GitHub is open in your browser: just submit";
+"已在浏览器打开 GitHub，正文在剪贴板里" = "GitHub is open in your browser, with the text on your clipboard";

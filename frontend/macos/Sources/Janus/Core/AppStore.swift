@@ -147,6 +147,10 @@ final class AppStore {
     var editingLoop: JSON?
     /// Team memory note read or changed in the sheet.
     var editingMemory: JSON?
+    /// The feedback sheet is open (the sidebar's 反馈 and Help › 反馈问题…).
+    var givingFeedback = false
+    /// The GitHub new-issue page the last feedback opened.
+    var feedbackLink: URL?
     /// What of the person's home agents do not see, as the settings page last read it.
     var hostEnv: JSON?
     /// The phone access switch and the paired devices, while the settings page shows them

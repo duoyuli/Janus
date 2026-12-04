@@ -197,6 +197,7 @@ Before it collects anything, it explains that this information is sent to your m
 - **Hire by talking.** Ask the Recruiter to design a group of employees for your trade in a chat, edit what it proposes, then create them. Groups export as Markdown files.
 - **Chats.** Talk one-on-one with an Agent (Codex, Claude Code, Pi) or a digital employee outside any workspace, optionally in a project folder it edits directly, with the same session view as a run.
 - **Updates in place.** New releases install from Settings: only the changed parts download. The interface is in English and 简体中文.
+- **Feedback in one go.** The speech bubble at the bottom of the sidebar (or Help › Send Feedback…) turns a few lines into a filled-in GitHub issue for you to submit.
 
 ## Supported agents
 

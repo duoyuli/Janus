@@ -65,6 +65,9 @@ struct MainView: View {
         .sheet(isPresented: Binding(get: { store.editingWorkspace != nil }, set: { if !$0 { store.editingWorkspace = nil } })) {
             if let ws = store.editingWorkspace { WorkspaceEditor(store: store, original: ws) }
         }
+        .sheet(isPresented: Binding(get: { store.givingFeedback }, set: { store.givingFeedback = $0 })) {
+            FeedbackSheet(store: store)
+        }
         .sheet(isPresented: Binding(get: { store.editingBrief != nil }, set: { if !$0 { store.editingBrief = nil } })) {
             if let ws = store.editingBrief { BriefEditor(store: store, original: ws) }
         }
@@ -154,6 +157,10 @@ struct Sidebar: View {
                         .font(.caption).foregroundStyle(.secondary)
                         .help(L.text("Janus 服务地址：\(store.api.base.host ?? ""):\(String(store.api.base.port ?? 80))"))
                     Spacer()
+                    Button { store.givingFeedback = true } label: { Label(L.text("反馈"), systemImage: "bubble.left") }
+                        .labelStyle(.iconOnly)
+                        .buttonStyle(.borderless)
+                        .help(L.text("反馈问题或想法，提交到 GitHub"))
                     Button { store.openSettings(store.settingsTab) } label: { Label(L.text("设置"), systemImage: "gearshape") }
                         .labelStyle(.iconOnly)
                         .buttonStyle(.borderless)

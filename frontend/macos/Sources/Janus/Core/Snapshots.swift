@@ -16,6 +16,7 @@ import SwiftUI
 ///     inbox-act <entry key>:<action> (clicks a quick answer of that inbox entry, actions from 0) | density detail|summary | draft task:<id>|agent:<id> <text>
 ///     card-pick <key> <option> | card-note <key> <text> | card-field <key> <field> <JSON> | card-send <key> [decline|cancel] (a waiting card of the open run)
 ///     send-key commandReturn|return | press return|shift-return|command-return|escape (into the first composer) | update-channel stable|rc
+///     feedback (its sheet) | feedback-send <text> (as the sheet sends it, with version and system info)
 @MainActor
 enum Snapshots {
     /// The proposal whose card in run `r` is still open, as a click on that card names it.
@@ -359,6 +360,9 @@ enum Snapshots {
         case "assistant-team":
             let p = arg.split(separator: " ").map(String.init)
             if p.count == 2 { await store.setAssistantTeam(p[0], access: p[1]) }
+        // 反馈: open its sheet, or send text as the sheet's button does (no browser while a test drives).
+        case "feedback": store.givingFeedback = true
+        case "feedback-send": store.sendFeedback(arg, withInfo: true)
         case "assistant-goal-draft": store.assistantGoalDraft = arg.isEmpty ? nil : arg
         case "assistant-send-draft":
             let p = arg.split(separator: " ", maxSplits: 1).map(String.init)
@@ -450,6 +454,8 @@ enum Snapshots {
                 "assistantSettings": JSON(store.assistantSettingsOpen), "assistantSettingsTab": JSON(store.assistantSettingsTab.rawValue),
                 "assistantSourcesOpen": JSON.array(store.assistantSourcesOpen.sorted().map { JSON($0) }), "assistantProposal": store.assistantProposal.map { JSON($0) } ?? .null,
                 "assistantGoalDraft": store.assistantGoalDraft.map { JSON($0) } ?? .null,
+                // 反馈: whether its sheet is open and the GitHub page it last opened.
+                "feedback": ["open": JSON(store.givingFeedback), "link": store.feedbackLink.map { JSON($0.absoluteString) } ?? .null],
                 "assistantDraft": JSON(store.assistantDraft), "assistantScheduleOpen": JSON(store.assistantScheduleOpen), "assistantTest": store.assistantTest ?? .null,
                 "notificationApps": .object(store.notificationApps),
                 // Settings › 通用 › 时区 as read from the server, and the zone the app writes its own dates in.
