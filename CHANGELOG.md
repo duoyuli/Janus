@@ -4,6 +4,12 @@ Janus 的版本按日期命名，新版本写在最上面，每节列出这一�
 
 Janus versions are named by date, newest first. Each section lists the changes of that version: what people can see, and bug fixes, performance and stability improvements (internal ones included), in Chinese and then in English. Write the section for a version in `CHANGELOG.md` before releasing it: the `Release` workflow uses that section as the GitHub Release notes and fails when there is no `## <version>` section. A release candidate (RC) gets a section too, titled with its version (`## 2026.11.27-rc.1`); when its changes ship in a stable version, merge those RC sections into the stable one. See [CI and releases](docs/operations/20261101-ci_release.md#release) for the format and the release steps.
 
+## 2026.12.04.7
+
+- 改进：新对话页按含义重新排了。标题是「和 某某 对话」，点名字换 Agent 或数字员工；输入框里一行是模型、推理强度、Fast mode、模式等，和对话里输入框下的一样，窗口窄时自动换行，「发送」不再被挤成一个灰块；输入框下只留「选项目」。
+
+- Improved: the New Chat page is laid out by what each part is for. The title reads "Chat with …"; click the name to pick another Agent or digital employee. The row in the box holds the model, reasoning effort, Fast mode, mode and so on, as under a chat's box, and wraps when the window is narrow, so Send is no longer squeezed into a grey block. Under the box there is only Choose Project.
+
 ## 2026.12.04.6
 
 - 改进：新对话页输入框下可以直接选模型、推理强度、Fast mode 和模式，和对话里输入框下的菜单一样。对话从第一条消息起就用选好的设置，不用开始后再换（中途换模型或推理强度会让缓存失效）；选的值只对这个对话有效，不改数字员工自己的设置。
