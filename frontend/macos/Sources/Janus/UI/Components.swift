@@ -368,14 +368,17 @@ struct Composer<Footer: View>: View {
     var onNavigate: ((ComposerNav) -> Bool)?
     /// Grey text after what is typed, such as a command's arguments still to write.
     var ghost: String?
+    /// The start page's size: larger type, rounder and roomier than in a conversation.
+    var large: Bool
     var footer: Footer
     @Local private var height: CGFloat = 0
     private var sendKey: SendKey { SendKeySetting.shared.value }
 
     init(text: Binding<String>, images: Binding<[PastedImage]>? = nil, placeholder: String, disabled: Bool = false, minHeight: CGFloat = 60,
          focus: Int = 0, focusOnAppear: Bool = false, onNavigate: ((ComposerNav) -> Bool)? = nil, ghost: String? = nil,
-         onSubmit: @escaping () -> Void, @ViewBuilder footer: () -> Footer) {
+         large: Bool = false, onSubmit: @escaping () -> Void, @ViewBuilder footer: () -> Footer) {
         _text = text
+        self.large = large
         self.onNavigate = onNavigate
         self.ghost = ghost
         self.images = images
@@ -388,8 +391,11 @@ struct Composer<Footer: View>: View {
         self.footer = footer()
     }
 
+    private var fontSize: CGFloat { large ? 15 : NSFont.systemFontSize }
+    private var radius: CGFloat { large ? 14 : 9 }
+
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: large ? 10 : 8) {
             if let images, !images.wrappedValue.isEmpty { AttachmentStrip(images: images) }
             if Footer.self == EmptyView.self {
                 HStack(alignment: .bottom, spacing: 6) {
@@ -404,24 +410,24 @@ struct Composer<Footer: View>: View {
                 }
             }
         }
-        .padding(10)
+        .padding(large ? EdgeInsets(top: 14, leading: 16, bottom: 12, trailing: 14) : EdgeInsets(top: 10, leading: 10, bottom: 10, trailing: 10))
         // An inset well: darker than a card, so typing reads as going into the system.
-        .background(Color.soft, in: RoundedRectangle(cornerRadius: 9))
-        .overlay(RoundedRectangle(cornerRadius: 9).strokeBorder(Color.line))
+        .background(Color.soft, in: RoundedRectangle(cornerRadius: radius))
+        .overlay(RoundedRectangle(cornerRadius: radius).strokeBorder(Color.line))
         .opacity(disabled ? 0.6 : 1)
     }
 
     private var field: some View {
         ZStack(alignment: .topLeading) {
             if text.isEmpty {
-                Text(placeholder).foregroundStyle(.tertiary).padding(.leading, 5).allowsHitTesting(false).accessibilityHidden(true)
+                Text(placeholder).font(.system(size: fontSize)).foregroundStyle(.tertiary).padding(.leading, 5).allowsHitTesting(false).accessibilityHidden(true)
             } else if let ghost, !text.contains("\n") {
                 // Laid out like the field's own line: what is typed, invisible, then the grey rest.
                 (Text(verbatim: text).foregroundStyle(.clear) + Text(verbatim: ghost).foregroundStyle(.tertiary))
-                    .font(.system(size: NSFont.systemFontSize)).lineLimit(1)
+                    .font(.system(size: fontSize)).lineLimit(1)
                     .padding(.leading, 5).allowsHitTesting(false).accessibilityHidden(true)
             }
-            ComposerField(text: $text, height: $height, disabled: disabled, sendKey: sendKey, focus: focus, focusOnAppear: focusOnAppear, onImages: images.map { b in { add($0, to: b) } }, onNavigate: onNavigate, onSubmit: onSubmit)
+            ComposerField(text: $text, height: $height, disabled: disabled, sendKey: sendKey, fontSize: fontSize, focus: focus, focusOnAppear: focusOnAppear, onImages: images.map { b in { add($0, to: b) } }, onNavigate: onNavigate, onSubmit: onSubmit)
                 .frame(height: max(minHeight, min(max(height, 18), 240)))
                 .accessibilityLabel(placeholder)
         }
@@ -556,6 +562,7 @@ struct ComposerField: NSViewRepresentable {
     @Binding var height: CGFloat
     var disabled: Bool
     var sendKey: SendKey
+    var fontSize = NSFont.systemFontSize
     var focus = 0
     var focusOnAppear = false
     var onImages: (([PastedImage]) -> Void)?
@@ -701,7 +708,7 @@ struct ComposerField: NSViewRepresentable {
         tv.importsGraphics = false
         tv.allowsUndo = true
         tv.drawsBackground = false
-        tv.font = .systemFont(ofSize: NSFont.systemFontSize)
+        tv.font = .systemFont(ofSize: fontSize)
         tv.textColor = .labelColor
         tv.textContainerInset = .zero
         tv.isAutomaticQuoteSubstitutionEnabled = false
@@ -996,5 +1003,46 @@ enum QRCode {
         guard let out = filter.outputImage?.transformed(by: CGAffineTransform(scaleX: 8, y: 8)),
               let cg = CIContext().createCGImage(out, from: out.extent) else { return nil }
         return NSImage(cgImage: cg, size: NSSize(width: out.extent.width, height: out.extent.height))
+    }
+}
+
+/// A light rounded ground while the pointer is over it, for a menu drawn as plain text.
+struct HoverGround: ViewModifier {
+    var radius: CGFloat = 6
+    @Local private var over = false
+
+    func body(content: Content) -> some View {
+        content
+            .background(over ? Color.primary.opacity(0.08) : .clear, in: RoundedRectangle(cornerRadius: radius))
+            .contentShape(RoundedRectangle(cornerRadius: radius))
+            .onHover { over = $0 }
+    }
+}
+
+extension View {
+    func hoverGround(_ radius: CGFloat = 6) -> some View { modifier(HoverGround(radius: radius)) }
+}
+
+/// The send button of a composer: a round arrow, blue when there is something to send. `label`
+/// says what it does ("发送", "插话") to VoiceOver and in its help.
+struct SendButton: View {
+    let label: String
+    let enabled: Bool
+    var busy = false
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            ZStack {
+                Circle().fill(enabled ? Color.accent : Color.primary.opacity(0.12))
+                if busy { ProgressView().controlSize(.small) }
+                else { Image(systemName: "arrow.up").font(.system(size: 14, weight: .bold)).foregroundStyle(enabled ? Color.white : Color.secondary) }
+            }
+            .frame(width: 30, height: 30)
+            .contentShape(Circle())
+        }
+        .buttonStyle(.plain)
+        .disabled(!enabled)
+        .accessibilityLabel(label)
     }
 }

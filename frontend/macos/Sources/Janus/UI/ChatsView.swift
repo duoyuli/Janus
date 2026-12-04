@@ -19,19 +19,19 @@ struct ChatsView: View {
         let empty = store.chatDraft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && store.chatImages.isEmpty
         GeometryReader { page in
             ScrollView {
-                VStack(alignment: .leading, spacing: 12) {
+                VStack(alignment: .leading, spacing: 10) {
                     if pick == .none {
-                        Text(L.text("新对话")).font(.title.weight(.semibold))
+                        Text(L.text("新对话")).font(.system(size: 26, weight: .semibold))
                         Note(text: L.text("还没有能用的 Agent。"), tone: .amber) {} actions: {
                             Button(L.text("打开 Agent 设置")) { store.openSettings(.agents) }
                         }
                     } else {
-                        heading(pick, name: name)
+                        heading(pick, name: name).padding(.bottom, 6)
                     }
                     Composer(text: Binding(get: { store.chatDraft }, set: { store.chatDraft = $0 }),
                              images: Binding(get: { store.chatImages }, set: { store.chatImages = $0 }),
                              placeholder: name.isEmpty ? L.text("想做什么？") : L.text("想让 \(name) 做什么？"),
-                             disabled: starting, minHeight: 110, focusOnAppear: true) { start(empty) } footer: {
+                             disabled: starting, minHeight: 66, focusOnAppear: true, large: true) { start(empty) } footer: {
                         // As under a chat's box: one row while it fits; narrower, the settings wrap
                         // and 发送 gets a row of its own, so it is never squeezed.
                         ViewThatFits(in: .horizontal) {
@@ -49,10 +49,11 @@ struct ChatsView: View {
                             }
                         }
                     }
-                    folderMenu
+                    // Under the box, lined up with what is typed in it.
+                    folderMenu.padding(.leading, 13)
                     if let note = store.chatFolderNote, !store.chatFolder.isEmpty {
-                        Text(verbatim: note["line"].str).font(.caption).foregroundStyle(.secondary)
-                            .padding(.horizontal, 4)
+                        Text(verbatim: note["line"].str).font(.system(size: 12)).foregroundStyle(.secondary)
+                            .padding(.leading, 19)
                         ForEach(note["warnings"].strings, id: \.self) { w in Note(text: w, tone: .amber) {} actions: {} }
                     }
                 }
@@ -60,7 +61,7 @@ struct ChatsView: View {
                 // folder's note shows under it.
                 .padding(.horizontal, 24).padding(.bottom, 24)
                 .padding(.top, max(24, page.size.height * 0.24))
-                .frame(maxWidth: 820, alignment: .leading)
+                .frame(maxWidth: 728, alignment: .leading)
                 .frame(maxWidth: .infinity)
             }
         }
@@ -91,10 +92,16 @@ struct ChatsView: View {
             Divider()
             Button(L.text("选择文件夹…")) { pickFolder() }
         } label: {
-            Label(label, systemImage: "folder")
+            HStack(spacing: 5) {
+                Image(systemName: "folder")
+                Text(verbatim: label)
+                Image(systemName: "chevron.down").font(.system(size: 8, weight: .semibold))
+            }
+            .font(.system(size: 12)).foregroundStyle(.secondary)
+            .padding(.horizontal, 6).padding(.vertical, 3)
+            .hoverGround()
         }
-        .font(.caption).controlSize(.small)
-        .menuStyle(.borderlessButton).fixedSize()
+        .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize()
         .help(store.chatFolder.isEmpty ? L.text("选一个项目文件夹，对话直接在里面改；不选就在对话自己的临时目录里") : store.chatFolder)
         .accessibilityLabel(L.text("项目：\(label)"))
     }
@@ -105,7 +112,8 @@ struct ChatsView: View {
         // The name's place in the title, which differs by language ("和 … 对话", "Chat with …").
         let slot = "\u{FFFC}"
         let parts = L.text("和 \(slot) 对话").components(separatedBy: slot)
-        return HStack(alignment: .firstTextBaseline, spacing: 6) {
+        // Centred, not on the text's baseline: a menu offers none, so the words around it would sit high.
+        return HStack(alignment: .center, spacing: 2) {
             if let before = parts.first, !before.trimmingCharacters(in: .whitespaces).isEmpty { Text(verbatim: before.trimmingCharacters(in: .whitespaces)) }
             Menu {
                 Section(L.text("Agent")) {
@@ -127,20 +135,20 @@ struct ChatsView: View {
                 }
             } label: {
                 // A borderless menu draws its label at its own size; a plain one keeps the title's.
-                HStack(alignment: .firstTextBaseline, spacing: 4) {
+                HStack(alignment: .center, spacing: 6) {
                     Text(verbatim: name)
-                    Image(systemName: "chevron.down").font(.system(size: 13, weight: .semibold))
+                    Image(systemName: "chevron.down").font(.system(size: 12, weight: .bold))
                 }
-                // The blue the menus under the box draw their labels in.
                 .foregroundStyle(Color(nsColor: .linkColor))
-                .contentShape(Rectangle())
+                .padding(.horizontal, 6).padding(.vertical, 1)
+                .hoverGround(7)
             }
             .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize()
             .help(L.text("和谁聊：Agent 本身，或者一名数字员工"))
             .accessibilityLabel(L.text("和谁：\(name)"))
             if parts.count > 1, !parts[1].trimmingCharacters(in: .whitespaces).isEmpty { Text(verbatim: parts[1].trimmingCharacters(in: .whitespaces)) }
         }
-        .font(.title.weight(.semibold))
+        .font(.system(size: 26, weight: .semibold))
     }
 
     /// The session's settings it starts with, the same menus as under a chat's box; before the
@@ -160,12 +168,10 @@ struct ChatsView: View {
     }
 
     private func send(_ pick: ChatWith, empty: Bool) -> some View {
-        HStack(spacing: 8) {
-            Text(verbatim: sendKey.symbol).font(.caption).foregroundStyle(.secondary)
-            Button(starting ? L.text("正在开始…") : L.text("发送")) { start(empty) }
-                .buttonStyle(.primary)
-                .disabled(empty || pick == .none || starting)
-                .help(pick == .none ? L.text("先在设置里添加一个 Agent") : empty ? L.text("先写下想做的事") : sendKey.symbol)
+        HStack(spacing: 10) {
+            Text(verbatim: sendKey.symbol).font(.system(size: 12)).foregroundStyle(.tertiary)
+            SendButton(label: starting ? L.text("正在开始…") : L.text("发送"), enabled: !empty && pick != .none && !starting, busy: starting) { start(empty) }
+                .help(pick == .none ? L.text("先在设置里添加一个 Agent") : empty ? L.text("先写下想做的事") : L.text("发送") + " " + sendKey.symbol)
         }
         .fixedSize()
     }

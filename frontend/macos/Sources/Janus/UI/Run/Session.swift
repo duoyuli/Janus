@@ -295,8 +295,8 @@ struct ComposerArea: View {
         let (act, label, primary, danger) = (b.act, b.label, b.primary, b.danger)
         return Group {
             if primary {
-                Button(label) { send(act) }.buttonStyle(.primary)
-                    .disabled(draft.isEmpty && images.isEmpty).help(draft.isEmpty && images.isEmpty ? L.text("写点什么，或者贴张图") : sendKey.symbol)
+                SendButton(label: label, enabled: !(draft.isEmpty && images.isEmpty)) { send(act) }
+                    .help(draft.isEmpty && images.isEmpty ? L.text("写点什么，或者贴张图") : "\(label) \(sendKey.symbol)")
             }
             // ⌘. stops the turn, as it stops a running command elsewhere on the Mac.
             else if danger { Button(label, role: .destructive) { send(act) }.keyboardShortcut(".", modifiers: .command).help("⌘.") }

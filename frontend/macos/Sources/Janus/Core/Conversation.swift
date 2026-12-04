@@ -158,12 +158,14 @@ enum Conversation {
         /// `mode` for an ACP session mode, `config` for a config option.
         let via: String
         let current: String
+        /// The current choice's name, as the server says.
+        let value: String
         let label: String
         let options: [(value: String, name: String)]
         static func == (a: Control, b: Control) -> Bool { a.id == b.id && a.current == b.current && a.label == b.label }
 
         init(_ j: JSON) {
-            id = j["id"].str; name = j["name"].str; via = j["via"].str; current = j["current"].str; label = j["label"].str
+            id = j["id"].str; name = j["name"].str; via = j["via"].str; current = j["current"].str; value = j["value"].str; label = j["label"].str
             options = j["options"].array.map { (value: $0["value"].str, name: $0["name"].str) }
         }
     }

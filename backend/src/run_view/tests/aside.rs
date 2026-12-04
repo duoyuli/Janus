@@ -47,7 +47,11 @@ fn session_state_comes_from_the_latest_events() {
     let c = aside::controls(&evs, Lang::Zh);
     assert_eq!(c.iter().map(|c| c.id.as_str()).collect::<Vec<_>>(), ["model", "mode"], "one choice is not offered");
     assert!(c[0].current == "a" && c[1].current == "full" && c[1].name == "模式" && c[1].via == "mode");
-    assert_eq!(c[0].label, "模型：A");
+    assert_eq!(
+        (c[0].value.as_str(), c[0].label.as_str()),
+        ("A", "模型：A"),
+        "the current choice by name, and the label"
+    );
     assert_eq!(aside::controls(&evs, Lang::En)[1].label, "Mode: full");
     assert_eq!(aside::commands(&evs)[0].name, "compact");
     let u = aside::usage(&evs, Lang::Zh).unwrap();

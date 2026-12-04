@@ -49,6 +49,8 @@ pub struct Control {
     pub via: String,
     pub current: String,
     pub options: Vec<Choice>,
+    /// The current choice's name (`GPT-5`), drawn after the control's name.
+    pub value: String,
     /// `模型：GPT-5`: its name and the current choice's.
     pub label: String,
 }
@@ -98,6 +100,7 @@ fn offered(d: &Value, l: Lang) -> Vec<Control> {
                 via: via.into(),
                 current: text(&c["current"]),
                 options,
+                value: String::new(),
                 label: String::new(),
             });
         }
@@ -115,11 +118,11 @@ fn offered(d: &Value, l: Lang) -> Vec<Control> {
     out
 }
 
-/// Each control's label: its name and the current choice's (`模型：GPT-5`).
+/// Each control's current choice by name, and its label: its name and that (`模型：GPT-5`).
 fn labelled(mut out: Vec<Control>, l: Lang) -> Vec<Control> {
     for c in &mut out {
-        let current = c.options.iter().find(|o| o.value == c.current).map_or(c.current.clone(), |o| o.name.clone());
-        c.label = tr!(l, "{}：{}", "{}: {}", c.name, current);
+        c.value = c.options.iter().find(|o| o.value == c.current).map_or(c.current.clone(), |o| o.name.clone());
+        c.label = tr!(l, "{}：{}", "{}: {}", c.name, c.value);
     }
     out
 }
