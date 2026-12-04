@@ -268,7 +268,7 @@ enum Snapshots {
         case "ignore": await store.inbox.ignore(arg, store: store)
         case "close-window": NSApp.windows.first { $0.isVisible && $0.canBecomeMain }?.close()
         // The assistant's page as the person uses it: a page (`assistant-page home|briefs`, a part
-        // of the context page `sources|memory|log`, or `model|teams|weixin`, a tab of its settings sheet), a source card opened to its settings
+        // of the context page `sources|memory|log`, or `model|weixin`, a tab of its settings sheet), a source card opened to its settings
         // (`assistant-source-open <id>`), a brief (`assistant-brief <id>`, `latest`), a proposal
         // opened for approval (`assistant-proposal <id>`), approving some of its changes
         // (`assistant-approve <id> 0,2`), undoing a log entry (`assistant-undo <id>`), ticking a todo

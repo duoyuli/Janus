@@ -473,10 +473,9 @@ impl App {
                 "withdrawNote": tr!(l, "撤回从下一次请求开始生效，已经发出的那一次收不回。", "Withdrawing applies from the next request; one already sent cannot be taken back."),
                 // The choices of how often it looks over what came in, worded.
                 "organizeChoices": super::Settings::ORGANIZE_CHOICES.iter().map(|&m| json!({ "minutes": m, "label": organize_label(m, l) })).collect::<Vec<_>>(),
-                // Each workspace and what the assistant may do with its team.
-                "teams": self.teams_setup(&s, l)?,
             },
-            // The goals waiting for the person's go, and the runs passed on this week.
+            // The teams page (how passing work on goes, which teams may get it) and the goals
+            // waiting for the person's go.
             "teams": self.teams_view(&s, &c, l)?,
             "working": working,
             "failure": failure,

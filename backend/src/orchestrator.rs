@@ -1555,10 +1555,16 @@ impl App {
         self.store(e.into_event(run_id)).with_context(|| format!("任务 {run_id} 的事件没有写入"))
     }
 
-    /// Tell the global stream a run's status changed, with the Loop that dispatched it.
+    /// Tell the global stream a run's status changed, with the Loop that dispatched it; a run the
+    /// assistant passed on changes the assistant's view too (its teams page lists how it stands).
     fn run_changed(&self, run_id: &str, status: RunStatus) {
-        let loop_id = self.db.run(run_id).ok().flatten().and_then(|r| r.loop_id);
+        let row = self.db.run(run_id).ok().flatten();
+        let from_assistant = row.as_ref().is_some_and(|r| r.origin == RunOrigin::Assistant);
+        let loop_id = row.and_then(|r| r.loop_id);
         let _ = self.changes.send(Change::Run { run: run_id.into(), status, loop_id });
+        if from_assistant {
+            self.assistant_changed();
+        }
     }
 
     /// The status of a run that is not live changes: stored, and told to the global stream.

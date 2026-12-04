@@ -1,34 +1,79 @@
 import SwiftUI
 
-// The assistant and the person's teams (docs/domains/20261202-assistant.md#teams): which teams it
-// may pass work to, the goals it drafted waiting for the person's go, and what the runs it passed
-// on asked and delivered. Every word and state is the server's (`setup.teams`, `teams`,
-// `messages[].parts`); these only lay it out.
+// The assistant and the person's teams (docs/domains/20261202-assistant.md#teams): how passing
+// work on goes, which teams it may pass work to, the runs it passed on, the goals it drafted
+// waiting for the person's go, and what those runs asked and delivered. Every word and state is
+// the server's (`teams`, `messages[].parts`); these only lay it out.
 // @project-doc docs/architecture/20261031-frontend.md#assistant
 
-/// The settings tab of the teams: what turning one on means, then each workspace with its three
-/// choices; each change saves at once.
-struct AssistantTeamsSettings: View {
+/// The teams page of the toolbar: how it goes, step by step; each workspace with its three choices
+/// (each change saves at once); and the runs passed on this week.
+struct AssistantTeamsPage: View {
     let store: AppStore
     let teams: JSON
 
     var body: some View {
-        let choices = teams["choices"].array
-        Text(teams["note"].str).font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+        PageHeader(title: L.text("团队协作"), subtitle: L.text("你说一句，助理把事交给团队，团队的进展回到对话里"))
+        SectionTitle(title: L.text("怎么协作"))
         Card {
+            let steps = teams["flow"].array
+            ForEach(Array(steps.enumerated()), id: \.offset) { i, step in
+                if i > 0 { Divider() }
+                HStack(alignment: .firstTextBaseline, spacing: 10) {
+                    Text(verbatim: "\(i + 1)")
+                        .font(.callout.weight(.semibold).monospacedDigit()).foregroundStyle(Color.accent)
+                        .frame(width: 18, alignment: .trailing)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(step["title"].str).font(.callout.weight(.semibold))
+                        Text(step["detail"].str).font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                    }
+                    Spacer(minLength: 0)
+                }
+            }
+        }
+        SectionTitle(title: L.text("哪些团队可以协作"), subtitle: teams["note"].str)
+        choices
+        let sent = teams["sent"].array
+        SectionTitle(title: L.text("最近派出的"), count: sent.isEmpty ? nil : sent.count, subtitle: L.text("最近 7 天助理派出的任务，新的在前"))
+        Card {
+            if sent.isEmpty {
+                Text(L.text("还没有派出过任务")).foregroundStyle(.secondary)
+            }
+            ForEach(Array(sent.enumerated()), id: \.element["run"].str) { i, r in
+                if i > 0 { Divider() }
+                Button { store.open(.run(r["run"].str)) } label: {
+                    HStack(spacing: 10) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(r["title"].str).lineLimit(1)
+                            Text(verbatim: "\(r["team"].str) · \(r["via"].str) · \(r["at"].str)").font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                        }
+                        Spacer(minLength: 8)
+                        Pill(r["state"].str, Tone(rawValue: r["tone"].str) ?? .gray)
+                    }
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .help(L.text("打开任务"))
+            }
+        }
+    }
+
+    private var choices: some View {
+        let options = teams["choices"].array
+        return Card {
             let rows = teams["rows"].array
             if rows.isEmpty {
                 Text(L.text("还没有工作区")).foregroundStyle(.secondary)
             }
             ForEach(Array(rows.enumerated()), id: \.element["id"].str) { i, w in
                 if i > 0 { Divider() }
-                let picked = choices.first { $0["access"] == w["access"] }
+                let picked = options.first { $0["access"] == w["access"] }
                 SettingRow(title: w["name"].str, detail: picked?["detail"].str ?? "") {
                     Picker(L.text("助理能不能把事交给「\(w["name"].str)」"), selection: Binding(
                         get: { w["access"].str },
                         set: { a in Task { await store.setAssistantTeam(w["id"].str, access: a) } }
                     )) {
-                        ForEach(choices, id: \.["access"].str) { c in Text(c["label"].str).tag(c["access"].str) }
+                        ForEach(options, id: \.["access"].str) { c in Text(c["label"].str).tag(c["access"].str) }
                     }
                     .pickerStyle(.segmented).labelsHidden().fixedSize()
                 }

@@ -302,7 +302,7 @@ sidecar 在自定义的 provider 里用 Janus 给的密钥，不读环境变量�
 <a id="teams"></a>
 ## 团队
 
-用户在助理设置的「团队」页签里，给每个工作区选一档（`TeamAccess`，存在 `Settings.teams`）：不能派（默认）、先问我、直接派。助理只看得到不是「不能派」的工作区，代码在 `backend/src/assistant/teams.rs` 和 `team_notes.rs`。决策见 [ADR：个人助理把用户的事交给团队](../decisions/20261204-assistant_teams.md)，安全上的限制见[安全边界：个人助理把事交给团队](../operations/20261031-security.md#assistant_teams)。
+用户在助理的「团队协作」页上，给每个工作区选一档（`TeamAccess`，存在 `Settings.teams`）：不能派（默认）、先问我、直接派。这一页还按几步写出怎么协作，并列出最近 7 天派出的 Run 和它们的状态；派出的 Run 状态变了，全局事件流发 `assistant` 通知（`run_changed`），页面跟着更新。助理只看得到不是「不能派」的工作区，代码在 `backend/src/assistant/teams.rs` 和 `team_notes.rs`。决策见 [ADR：个人助理把用户的事交给团队](../decisions/20261204-assistant_teams.md)，安全上的限制见[安全边界：个人助理把事交给团队](../operations/20261031-security.md#assistant_teams)。
 
 **看到什么**：回答用户时，系统提示列出打开了的团队的名字和档位，并说明怎样交给团队；成员和职责、目录名、共享资料的前 600 字、最近 5 个目标和状态只在调用 `list_teams` 时给。提示末尾附上它派出、还没结束（没验收、没停止、没失败）的 Run 和等确认的草稿，一个一行，用户问「那个怎样了」时不用调工具。没有打开任何团队时，提示里不提团队，也不给团队的工具。
 

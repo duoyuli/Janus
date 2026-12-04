@@ -2,8 +2,8 @@ import SwiftUI
 
 /// The personal assistant's page: setting it up (the model, then consent to send what the sources
 /// hold to it), then its pages, a segment each in the window's toolbar: the conversation, laid out
-/// as a chat is, with what waits for approval and the todos at its head; the briefs; and its
-/// context: the sources, what it remembers, and what it did. Its name, model, privacy and
+/// as a chat is, with what waits for approval and the todos at its head; the briefs; its
+/// context: the sources, what it remembers, and what it did; and how it works with the teams. Its name, model, privacy and
 /// WeChat are in its settings sheet, behind the toolbar's gear. Everything shown is the server's
 /// view (`GET /api/assistant`); the page only lays it out and sends what the person does.
 // @project-doc docs/architecture/20261031-frontend.md#assistant
@@ -77,7 +77,7 @@ struct AssistantView: View {
                 }
                 ToolbarItem {
                     Button { store.assistantSettingsOpen = true } label: { Label(L.text("助理设置"), systemImage: "gearshape") }
-                        .help(L.text("名字、模型与隐私、团队、微信"))
+                        .help(L.text("名字、模型与隐私、微信"))
                 }
             }
         }
@@ -91,6 +91,7 @@ struct AssistantView: View {
         switch store.assistantPage {
         case .briefs: AssistantBriefs(store: store, view: a)
         case .context: AssistantContextPage(store: store, view: a)
+        case .teams: AssistantTeamsPage(store: store, teams: a["teams"])
         case .home: EmptyView()
         }
     }
@@ -484,7 +485,7 @@ struct AssistantSettingsSheet: View {
 
     var body: some View {
         let view = store.assistant ?? .null
-        SheetLayout(title: L.text("助理设置"), subtitle: L.text("它叫什么、用哪个模型、能读到多少、能把事交给哪些团队，以及微信")) {
+        SheetLayout(title: L.text("助理设置"), subtitle: L.text("它叫什么、用哪个模型、能读到多少，以及微信")) {
             AssistantAvatar(size: 34)
         } trailing: {
             Picker(L.text("设置的页面"), selection: Binding(get: { store.assistantSettingsTab }, set: { store.assistantSettingsTab = $0 })) {
@@ -497,8 +498,6 @@ struct AssistantSettingsSheet: View {
                 case .model:
                     Card { AssistantNameRow(store: store, name: view["setup"]["name"].str, shown: view["name"].str) }
                     AssistantSettings(store: store, view: view)
-                case .teams:
-                    AssistantTeamsSettings(store: store, teams: view["setup"]["teams"])
                 case .weixin:
                     AssistantWeixin(store: store, w: view["weixin"])
                 }

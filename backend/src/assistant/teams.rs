@@ -724,9 +724,11 @@ impl App {
         ))
     }
 
-    /// The teams tab of the assistant's settings: each workspace with what the assistant may do
-    /// there, the choices, and what turning one on means.
-    pub(super) fn teams_setup(&self, s: &Settings, l: Lang) -> Result<Value> {
+    /// The assistant's teams page: how passing work on goes, each workspace with what the
+    /// assistant may do there (the choices, and what turning one on sends where), and the runs it
+    /// passed on this week; with the goals waiting for the person's go (shown over the conversation).
+    // @project-doc docs/domains/20261202-assistant.md#teams
+    pub(super) fn teams_view(&self, s: &Settings, c: &Clock, l: Lang) -> Result<Value> {
         let rows: Vec<Value> = self
             .workspaces()?
             .iter()
@@ -734,28 +736,7 @@ impl App {
             .collect();
         let choice =
             |a: TeamAccess, label: String, detail: String| json!({ "access": a, "label": label, "detail": detail });
-        Ok(json!({
-            "rows": rows,
-            "choices": [
-                choice(TeamAccess::Off, tr!(l, "不能派", "Off"), tr!(l, "助理看不到这个团队", "The assistant does not see this team")),
-                choice(TeamAccess::Ask, tr!(l, "先问我", "Ask me"), tr!(l, "助理写好目标，你确认了才派出", "It writes the goal; it goes once you say so")),
-                choice(TeamAccess::Auto, tr!(l, "直接派", "Send"), tr!(
-                    l,
-                    "你说一句话，助理就能让团队开工；它读过通知或文件夹里的内容时仍然先问你",
-                    "One message from you and the team starts; when it read notifications or folder contents it still asks first"
-                )),
-            ],
-            "note": tr!(
-                l,
-                "打开以后，助理会看到这个团队的名字、成员、共享资料的开头和最近的目标，这些会发给助理的模型（{}）。只有回答你的消息时它才会把事交给团队，目标里带着你的原话和它补充的背景，会发给团队 Agent 的模型。团队提问、交付和失败时，Janus 把消息写进助理的对话；你在微信里说的，也回到微信。",
-                "Once on, the assistant sees this team's name, members, the start of its shared material and latest goals, which go to the assistant's model ({}). It passes work on only when answering you; the goal carries your words and the background it adds, and goes to the team's agents' models. When the team asks, delivers or fails, Janus writes it into the assistant's conversation, and back to WeChat when you asked there.",
-                format!("{} · {}", s.endpoint(), s.model)
-            ),
-        }))
-    }
-
-    /// The drafts waiting and the runs passed on this week, as the assistant's page shows them.
-    pub(super) fn teams_view(&self, s: &Settings, c: &Clock, l: Lang) -> Result<Value> {
+        let step = |title: String, detail: String| json!({ "title": title, "detail": detail });
         let team = |id: &str| self.workspace(id).map(|w| w.name).unwrap_or_default();
         let drafts: Vec<Value> = self
             .open_drafts(s)?
@@ -787,6 +768,7 @@ impl App {
                 })
             })
             .collect();
+        // The runs passed on this week, newest first, each with how it stands.
         let sent: Vec<Value> = self
             .sent_runs()?
             .iter()
@@ -803,7 +785,48 @@ impl App {
                 })
             })
             .collect();
-        Ok(json!({ "drafts": drafts, "sent": sent }))
+        Ok(json!({
+            "flow": [
+                step(tr!(l, "你说一句", "You say it"), tr!(
+                    l,
+                    "在 Mac 上或微信里，像平时一样说要做什么。只有回答你的消息时，助理才会把事交给团队；写简报、整理和主动提醒时都不会。",
+                    "On the Mac or in WeChat, say what you want done as you always do. The assistant passes work on only when answering you; never while writing a brief, organizing or reminding you."
+                )),
+                step(tr!(l, "助理选团队、写目标", "It picks a team and writes the goal"), tr!(
+                    l,
+                    "它按记忆和这次的对话选一个下面打开了的团队，写好目标和用得上的背景。Janus 把你的原话原样附在目标里，负责人以原话为准。",
+                    "From what it remembers and this conversation it picks one of the teams opened below, and writes the goal with the background that helps. Janus attaches your own words as they are, and the lead goes by them."
+                )),
+                step(tr!(l, "派出，或先问你", "It goes, or asks you first"), tr!(
+                    l,
+                    "设成「直接派」的团队，目标直接进派发队列。设成「先问我」的，或它这次读过通知、文件夹里的内容时，只写成草稿列在对话上方，你点「派出」或回复「派N」才派出。",
+                    "For a team set to Send, the goal goes straight into the dispatch queue. For one set to Ask me, or when it read notifications or folder contents this time, it is a draft above the conversation that goes once you click Send or reply \"send N\"."
+                )),
+                step(tr!(l, "团队做，消息回到对话", "The team works, and you hear back"), tr!(
+                    l,
+                    "团队提问、等你批准或填写、交付、失败和停止时，Janus 把消息写进对话，从微信说的也发回微信。直接回复就能回答「提问 #N」，助理把你的话转给负责人；批准和验收在 Mac 或手机网页上做。",
+                    "When the team asks, waits for your approval or input, delivers, fails or stops, Janus writes it into the conversation, and to WeChat when you asked there. Reply to answer \"Question #N\" and the assistant passes your words to the lead; approvals and acceptance are done on the Mac or the phone's web page."
+                )),
+            ],
+            "rows": rows,
+            "choices": [
+                choice(TeamAccess::Off, tr!(l, "不能派", "Off"), tr!(l, "助理看不到这个团队", "The assistant does not see this team")),
+                choice(TeamAccess::Ask, tr!(l, "先问我", "Ask me"), tr!(l, "助理写好目标，你确认了才派出", "It writes the goal; it goes once you say so")),
+                choice(TeamAccess::Auto, tr!(l, "直接派", "Send"), tr!(
+                    l,
+                    "你说一句话，助理就能让团队开工；它读过通知或文件夹里的内容时仍然先问你",
+                    "One message from you and the team starts; when it read notifications or folder contents it still asks first"
+                )),
+            ],
+            "note": tr!(
+                l,
+                "打开的团队，助理会看到它的名字、成员、共享资料的开头和最近的目标，这些会发给助理的模型（{}）；派出的目标（你的原话和它补充的背景）会发给团队 Agent 的模型。没打开的团队，助理看不到，名字也不会出现。",
+                "For a team turned on, the assistant sees its name, members, the start of its shared material and latest goals, which go to the assistant's model ({}); a goal it passes on (your words and the background it adds) goes to the team's agents' models. A team left off is not shown to it, not even by name.",
+                format!("{} · {}", s.endpoint(), s.model)
+            ),
+            "drafts": drafts,
+            "sent": sent,
+        }))
     }
 }
 

@@ -1,11 +1,11 @@
 import Foundation
 
 /// The assistant's pages, in the order of the toolbar's segments: the conversation (with what
-/// waits for approval and the todos at its head), the briefs to look back at, and its context
-/// (`AssistantContext`). Its name, model, privacy and WeChat are in its settings sheet
-/// (`AssistantSettingsTab`).
+/// waits for approval and the todos at its head), the briefs to look back at, its context
+/// (`AssistantContext`), and how it works with the teams. Its name, model, privacy and WeChat are
+/// in its settings sheet (`AssistantSettingsTab`).
 enum AssistantPage: String, CaseIterable, Identifiable {
-    case home, briefs, context
+    case home, briefs, context, teams
     var id: String { rawValue }
 
     var title: String {
@@ -13,6 +13,7 @@ enum AssistantPage: String, CaseIterable, Identifiable {
         case .home: L.text("对话")
         case .briefs: L.text("简报")
         case .context: L.text("上下文")
+        case .teams: L.text("团队协作")
         }
     }
 }
@@ -40,16 +41,15 @@ enum AssistantContext: String, CaseIterable, Identifiable {
     }
 }
 
-/// The tabs of the assistant's settings sheet: what the person set that is not about its sources
-/// or briefs (those are on their pages).
+/// The tabs of the assistant's settings sheet: what the person set that is not about its sources,
+/// briefs or teams (those are on their pages).
 enum AssistantSettingsTab: String, CaseIterable, Identifiable {
-    case model, teams, weixin
+    case model, weixin
     var id: String { rawValue }
 
     var title: String {
         switch self {
         case .model: L.text("模型与隐私")
-        case .teams: L.text("团队")
         case .weixin: L.text("微信")
         }
     }
@@ -89,6 +89,7 @@ extension AppStore {
     /// A wake lasts up to five minutes on the server; the request waits for it.
     private static let wakeTimeout: TimeInterval = 330
 
+    @discardableResult
     func saveAssistantSettings(_ body: JSON) async -> Bool {
         await assistantDo("PUT", "/settings", body, failed: L.text("保存失败")) != nil
     }
