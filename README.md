@@ -7,7 +7,7 @@
 **Your agent team and your personal assistant, on your Mac.**
 
 A lead agent runs a team of Codex, Claude Code and Pi, and every result is checked before it lands.<br>
-A personal assistant reads what you point it at and keeps your briefs and todos.<br>
+A personal assistant reads what you point it at, keeps your briefs and todos, and passes your work on to the team.<br>
 Only the decisions that are yours reach you.
 
 <sub>Creation challenged, Perfection forged.</sub>
@@ -30,7 +30,7 @@ Only the decisions that are yours reach you.
 </p>
 <p align="center"><sub>One goal, delivered: three subtasks by one employee, an independent verification by another, 8 of 8 criteria met, and two things left for you to look at.</sub></p>
 
-Janus is a native macOS app that organizes the coding agents you already use into a team. You give a goal to a lead agent. It does the work itself or splits it among digital employees, checks what comes back, and delivers. Apart from the teams, a personal assistant works for you alone. Everything runs on your machine, and every session, subtask, approval and delivery is recorded as an event you can replay.
+Janus is a native macOS app that organizes the coding agents you already use into a team. You give a goal to a lead agent. It does the work itself or splits it among digital employees, checks what comes back, and delivers. Apart from the teams, a personal assistant works for you alone: say something on the Mac or in WeChat and it can pass the work on to a team. Everything runs on your machine, and every session, subtask, approval and delivery is recorded as an event you can replay.
 
 ## Highlights
 
@@ -48,8 +48,8 @@ Janus is a native macOS app that organizes the coding agents you already use int
 - **Reads what you point it at.** Folders, what you said in your agent sessions, and notifications from the apps you pick, through a model endpoint you configure.
 - **Briefs, todos and what it knows about you.** One brief a day, the promises you make turned into todos, and what it remembers about you (Another Me), which you can edit, each item with where it came from.
 - **Speaks up, and answers in WeChat.** It decides which notifications are worth telling you, and you can talk to it from WeChat on your phone.
-- **Passes work on to your teams.** For the workspaces you allow, it turns what you ask into a goal for that team, with your own words attached; any workspace can be set to ask you first. The team's questions and deliveries come back into your conversation with it (to WeChat when you asked there), and your reply goes on to the lead.
-- **Proposes, never acts alone.** It collects nothing until you agree, and folder changes wait for your approval, item by item.
+- **Passes work on to your teams.** Say it once and it writes a goal for a workspace you allowed; the team's questions and deliveries come back into your conversation.
+- **Proposes, never acts alone.** It collects nothing until you agree, folder changes wait for your approval item by item, and it passes work only to the workspaces you allow, each of which can be set to ask you first.
 
 **Underneath**
 
@@ -173,6 +173,7 @@ The Assistant belongs to no team and works for you alone. With a model endpoint 
 - **Another Me and todos.** It keeps what it learns about you by topic, each item with where it came from, and turns promises you make into todos. You can edit, delete or restore any of it.
 - **Tells you on its own.** For the apps you choose, it decides which notifications are worth telling you, and holds them during quiet hours.
 - **Talks in WeChat.** Scan a QR code to connect your own WeChat ClawBot. What you write there is the same conversation, and the daily brief can go there too if you choose. Only the account that scanned is listened to, and approving and settings stay on the Mac.
+- **Passes work on to your teams.** In the Teams tab of its settings, give each workspace one of three choices: Off (the default), Ask me first, or Send directly. It writes what you ask as a goal for the right team, with your own words kept apart from the background it adds. When it has read notifications or folder contents, it only drafts, and waits for you to click Send or reply "派1". Janus writes the team's questions and deliveries into your conversation (and to WeChat when you asked there); reply and it passes your words to the lead. Approvals and acceptance stay on the Mac or the phone's web page.
 - **Proposes, never acts alone.** It can only propose folder changes, item by item. You approve some or all, and can undo them later. It cannot send messages, delete files or pay for anything.
 
 Before it collects anything, it explains that this information is sent to your model endpoint and stored unencrypted on this Mac, and starts only once you agree. You can withdraw at any time or delete all its data. The assistant's API answers only the app on this Mac; paired phones cannot read it. When you connect WeChat, what you and it say there goes through WeChat's servers.
@@ -216,7 +217,7 @@ Janus is built for one machine and one person. Know these limits before pointing
 - **No OS-level sandbox.** Agents see a mirror of your home directory, so `gh`, SSH and your other tools keep working. They can read and write everything in it except the paths you hide. By default those are other agents' configuration and high-risk credentials.
 - **Runs change your directory.** On Git, in a worktree that is merged back on delivery. Without Git, the directory is edited in place and no diff is kept.
 - **The service is local.** It lets in only the Janus app on this Mac and the phones and browsers you paired from it, over plain HTTP on the local network.
-- **The assistant sends data out.** What you point it at goes to the model endpoint you configure.
+- **The assistant sends data out.** What you point it at goes to the model endpoint you configure; the goals it passes to a team (your words and the background it adds) go to the team's agents' models.
 
 The full list is in [security boundaries](docs/operations/20261031-security.md).
 
@@ -268,7 +269,7 @@ The repository holds code only. Janus data, adapters, configuration and logs liv
 | Library | Skills and MCP servers, kept once and given to every employee. Import skills from a GitHub repository or a local folder, or write them in the app; add MCP servers with a form, pasted JSON, or one click from Recommended. |
 | Chat | A one-to-one conversation with a single employee, outside any workspace, in a fresh directory that is deleted with the chat. |
 | Phone access | Phones and browsers paired from the Mac with a QR code, using the web version. |
-| Assistant | A personal assistant (preview) that works for you alone. |
+| Assistant | A personal assistant (preview) that works for you alone and can pass your work on to the workspaces you allow. |
 
 ## Documentation
 
