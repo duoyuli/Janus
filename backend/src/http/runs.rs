@@ -74,10 +74,28 @@ pub(super) async fn workspaces(State(app): State<Arc<App>>) -> ApiResult {
     reply(json!({ "workspaces": listed, "working": app.working_workspaces()? }))
 }
 
-/// Start a conversation with one digital employee; it opens with the first message.
+/// Start a conversation with a digital employee or an Agent itself, in a directory of its own or
+/// a project folder of the person's, with its first message if there is one.
 // @project-doc docs/interfaces/20261031-http_api.md#chats
 pub(super) async fn create_chat(State(app): State<Arc<App>>, Body(req): Body<NewChat>) -> ApiResult {
     reply(json!({ "id": app.create_chat(req).await? }))
+}
+
+/// The project folders the new-chat page offers.
+// @project-doc docs/interfaces/20261031-http_api.md#chats
+pub(super) async fn chat_folders(State(app): State<Arc<App>>) -> ApiResult {
+    reply(json!({ "folders": app.project_folders()? }))
+}
+
+#[derive(Deserialize)]
+pub(super) struct FolderQuery {
+    path: String,
+}
+
+/// What a chat in a project folder will do there, and what else is at work in it.
+// @project-doc docs/interfaces/20261031-http_api.md#chats
+pub(super) async fn chat_folder(State(app): State<Arc<App>>, Params(q): Params<FolderQuery>) -> ApiResult {
+    reply(json!(app.folder_note(&q.path).await?))
 }
 
 #[derive(Deserialize)]

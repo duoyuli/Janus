@@ -628,6 +628,18 @@ impl Db {
         Ok(rows.collect::<rusqlite::Result<_>>()?)
     }
 
+    /// The project folders chats were started in (`ChatDir::Project`), the most recent first, at
+    /// most `limit` of them.
+    pub fn chat_folders(&self, limit: usize) -> Result<Vec<String>> {
+        let conn = self.0.lock().unwrap();
+        let mut stmt = conn.prepare(
+            "SELECT cwd FROM runs WHERE kind = 'chat' AND json_extract(config, '$.chat.dir') = 'project'
+             GROUP BY cwd ORDER BY MAX(created_at) DESC LIMIT ?1",
+        )?;
+        let rows = stmt.query_map(params![limit as i64], |r| r.get(0))?;
+        Ok(rows.collect::<rusqlite::Result<_>>()?)
+    }
+
     /// Runs that work in a worktree (`config.worktree`).
     pub fn worktree_runs(&self) -> Result<Vec<RunRow>> {
         let conn = self.0.lock().unwrap();

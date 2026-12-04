@@ -66,6 +66,38 @@ wire_enum! {
     }
 }
 
+wire_enum! {
+    /// Who a chat is with: a digital employee, or an Agent itself, with no employee's instructions.
+    pub enum ChatWith {
+        Role = "role",
+        Agent = "agent",
+    }
+}
+
+wire_enum! {
+    /// Where a chat works: a directory of its own that Janus makes and deletes with it, or a
+    /// project folder of the person's, which it edits in place and which stays when it is deleted.
+    pub enum ChatDir {
+        Own = "own",
+        Project = "project",
+    }
+}
+
+/// A chat's two choices, kept in its snapshot (`runs.config.chat`).
+// @project-doc docs/domains/20261120-chats.md#chat_model
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct ChatPlace {
+    pub with: ChatWith,
+    pub dir: ChatDir,
+}
+
+impl ChatPlace {
+    /// The chat a run's snapshot `config` records; `None` for any other kind of run.
+    pub fn of(config: &serde_json::Value) -> Option<ChatPlace> {
+        serde_json::from_value(config["chat"].clone()).ok()
+    }
+}
+
 /// What differs between the kinds of run. Code that would branch on a run's kind asks here, so a
 /// new kind is one more arm in each of these, not another check in every module.
 impl RunKind {

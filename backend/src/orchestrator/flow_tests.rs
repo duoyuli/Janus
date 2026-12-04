@@ -14,6 +14,7 @@ mod collaboration;
 mod delivery;
 mod evidence;
 mod files;
+mod folder_chats;
 mod lead;
 mod library_router;
 mod live;

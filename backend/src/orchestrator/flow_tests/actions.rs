@@ -280,7 +280,7 @@ async fn a_new_goal_stops_the_leads_turn_and_goes_in_as_its_goal_command() {
 
     let empty = json!({ "type": "goal", "text": "  " });
     assert!(matches!(h.app.request_action(&run, &req(empty)).await, Err(Refused::Invalid(_))));
-    let chat = h.app.create_chat(NewChat { role: "m1".into() }).await.unwrap();
+    let chat = h.app.create_chat(NewChat { role: "m1".into(), ..NewChat::default() }).await.unwrap();
     let to_chat = json!({ "type": "goal", "text": "换个目标" });
     assert!(matches!(h.app.request_action(&chat, &req(to_chat)).await, Err(Refused::Invalid(_))));
     h.app.run(&run).unwrap().st.lock().unwrap().status = RunStatus::Cancelled;

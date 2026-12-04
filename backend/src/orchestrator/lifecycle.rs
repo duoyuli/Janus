@@ -30,20 +30,32 @@ impl App {
             )];
             return Ok(Preflight { warnings, uncommitted });
         }
+        let l = self.language();
         let warnings = self
-            .db
-            .active_runs_in(&cwd.to_string_lossy())?
-            .iter()
-            .map(|r| {
-                let goal = r.goal.as_str().lines().next().unwrap_or("");
-                tr!(
-                    self.language(),
-                    "这个目录上有一个正在运行的任务「{goal}」。这个目录不是 Git 仓库，两个任务会直接改同一批文件。",
-                    "A run is still working in this directory: “{goal}”. It is not a Git repository, so both runs would edit the same files."
-                )
+            .at_work_in(&cwd, l)?
+            .into_iter()
+            .map(|(kind, title)| match kind {
+                RunKind::Chat => tr!(
+                    l,
+                    "这个目录里开着对话「{title}」。这个目录不是 Git 仓库，任务会和对话直接改同一批文件。",
+                    "A chat is open in this directory: “{title}”. It is not a Git repository, so the run and the chat would edit the same files."
+                ),
+                _ => tr!(
+                    l,
+                    "这个目录上有一个正在运行的任务「{title}」。这个目录不是 Git 仓库，两个任务会直接改同一批文件。",
+                    "A run is still working in this directory: “{title}”. It is not a Git repository, so both runs would edit the same files."
+                ),
             })
             .collect();
         Ok(Preflight { warnings, uncommitted: vec![] })
+    }
+
+    /// The runs at work in folder `cwd` itself, each with what the lists call it: a goal of a
+    /// workspace outside Git, a chat open in a project folder. (A goal in a Git repository works
+    /// in its own copy, not in the folder.)
+    pub(super) fn at_work_in(&self, cwd: &Path, lang: crate::lang::Lang) -> Result<Vec<(RunKind, String)>> {
+        let rows = self.db.active_runs_in(&cwd.to_string_lossy())?;
+        Ok(rows.iter().map(|r| (r.kind, crate::run_view::row_title(r, lang))).collect())
     }
 
     pub(super) fn launch(self: &Arc<Self>, run: Arc<Run>, phase: Phase) {

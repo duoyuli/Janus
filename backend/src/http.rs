@@ -299,6 +299,8 @@ pub fn router(app: Arc<App>, via: Via) -> Router {
         .route("/api/prices/sync", post(runs::sync_prices))
         .route("/api/runs", get(runs::list).post(runs::create))
         .route("/api/chats", post(runs::create_chat))
+        .route("/api/chats/folders", get(runs::chat_folders))
+        .route("/api/chats/folder", get(runs::chat_folder))
         .route("/api/loops", get(loops::list))
         .route("/api/loops/schedule", get(loops::schedule))
         .route("/api/workspaces/{id}/brief/draft", post(setup::brief_draft))

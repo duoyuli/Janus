@@ -470,6 +470,14 @@ pub const MIGRATIONS: &[Migration] = &[
             Step::Add { at: Target::Config(ConfigKind::Assistant), field: "teams", default: || serde_json::json!({}) },
         ],
     },
+    Migration {
+        version: 50,
+        name: "对话可以直接和 Agent 聊、在用户的项目文件夹里做：对话的快照记下和谁、在哪（已有的都是和数字员工、在自己的目录里）",
+        steps: &[Step::Sql(
+            "UPDATE runs SET config = json_set(config, '$.chat', json('{\"with\":\"role\",\"dir\":\"own\"}'))
+             WHERE kind = 'chat' AND json_type(config, '$.chat') IS NULL;",
+        )],
+    },
 ];
 
 /// The data version this build reads and writes.

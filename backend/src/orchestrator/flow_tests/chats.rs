@@ -13,7 +13,7 @@ pub(super) fn replied(evs: &[Event], text: &str) -> bool {
 }
 
 /// A command server in the library, so sessions get the library router (`janus-tools`).
-async fn with_library_server(h: &Harness) {
+pub(super) async fn with_library_server(h: &Harness) {
     let script = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("testdata/fake_mcp.py");
     let config = json!({ "mcpServers": { "probe": { "command": "python3", "args": [script] } } });
     h.app.import_mcp_config(&config.to_string()).await.unwrap();
@@ -21,7 +21,7 @@ async fn with_library_server(h: &Harness) {
 
 /// Start a chat with `role` and send it `text` once its session is open, as the app does.
 pub(super) async fn chat(h: &Harness, role: &str, text: &str) -> String {
-    let id = h.app.create_chat(NewChat { role: role.into() }).await.unwrap();
+    let id = h.app.create_chat(NewChat { role: role.into(), ..NewChat::default() }).await.unwrap();
     act(h, &id, json!({ "type": "message", "agent": "lead", "text": text }));
     id
 }
@@ -34,7 +34,7 @@ pub(super) async fn chat(h: &Harness, role: &str, text: &str) -> String {
 async fn a_chat_talks_with_one_employee_in_its_own_directory() {
     let h = harness("chat", &[("lead", false), ("m1", true)], json!({}));
     with_library_server(&h).await;
-    let id = h.app.create_chat(NewChat { role: "m1".into() }).await.unwrap();
+    let id = h.app.create_chat(NewChat { role: "m1".into(), ..NewChat::default() }).await.unwrap();
     wait_until(&h.app, &id, "the session waiting for the person", |evs| {
         evs.iter().any(|e| e.kind.as_str() == "agent.status" && e.data.as_ref().is_some_and(|d| d["turn"] == "idle"))
     })
@@ -426,9 +426,9 @@ async fn a_chat_is_deleted_with_its_directory() {
     let mut unbound = crate::agents::test_role("m2", json!({ "connection": "" }));
     unbound["connection"] = json!("");
     h.app.db.put_config(ConfigKind::Role, "m2", &unbound, now_ms()).unwrap();
-    let refused = h.app.create_chat(NewChat { role: "m2".into() }).await;
+    let refused = h.app.create_chat(NewChat { role: "m2".into(), ..NewChat::default() }).await;
     assert!(format!("{:#}", refused.unwrap_err()).contains("还没有绑定 Agent"));
-    let missing = h.app.create_chat(NewChat { role: "nobody".into() }).await;
+    let missing = h.app.create_chat(NewChat { role: "nobody".into(), ..NewChat::default() }).await;
     assert!(missing.is_err());
     assert_eq!(h.app.db.runs(RunKind::Chat).unwrap().len(), 0, "nothing was created for a refused chat");
     let _ = std::fs::remove_dir_all(&h.dir);
@@ -474,7 +474,7 @@ async fn deleting_a_chat_waits_for_a_log_being_made() {
 #[tokio::test(flavor = "multi_thread")]
 async fn a_refused_message_does_not_title_a_chat() {
     let h = harness("chat-title", &[("lead", false), ("m1", true)], json!({}));
-    let id = h.app.create_chat(NewChat { role: "m1".into() }).await.unwrap();
+    let id = h.app.create_chat(NewChat { role: "m1".into(), ..NewChat::default() }).await.unwrap();
     let r = h.app.run(&id).unwrap();
     let bad = json!({ "type": "message", "agent": "lead", "text": "草稿", "images": [{ "data": "not base64!", "name": "x.png" }] });
     assert!(h.app.action(&r, &action_of(bad)).is_err());

@@ -74,13 +74,19 @@ impl App {
         Ok(brief_with(&self.workspace(id)?.brief, lines))
     }
 
-    // @project-doc docs/domains/20261031-agents_and_roles.md#workspaces
-    pub fn save_workspace(&self, input: &WorkspaceInput) -> Result<Workspace> {
-        let path = expand_home(&input.path, &self.cfg.host_home);
+    /// The folder the person typed or picked (a workspace's, a chat's project), as the real path
+    /// of a directory that is there: `~` is their home as Janus knows it (`host_home`).
+    pub fn existing_folder(&self, typed: &str) -> Result<PathBuf> {
+        let path = expand_home(typed.trim(), &self.cfg.host_home);
         if !path.is_dir() {
             bail!("目录不存在：{}", path.display());
         }
-        let path = path.canonicalize()?;
+        Ok(path.canonicalize()?)
+    }
+
+    // @project-doc docs/domains/20261031-agents_and_roles.md#workspaces
+    pub fn save_workspace(&self, input: &WorkspaceInput) -> Result<Workspace> {
+        let path = self.existing_folder(&input.path)?;
         let id = match input.id.as_str() {
             "" => new_id("w"),
             id => {

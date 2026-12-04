@@ -43,7 +43,7 @@ $JANUS_HOME（默认 ~/.janus，权限 0700）
 │   ├── dreams/<run>/                     # 团队记忆的整理
 │   └── assistant/images/<消息>/          # 个人助理对话里随消息发的图片
 ├── work/runs/<run>/                      # Git 仓库上任务的 worktree
-├── work/chats/<run>/                     # 对话的工作目录：每个对话新建一个，删除对话时一起删除
+├── work/chats/<run>/                     # 没选项目的对话的工作目录：每个对话新建一个，删除对话时一起删除
 ├── cache/adapters/<id>/                  # ACP 适配器，见 ACP 适配器管理
 ├── tmp/agents/<agent-id>/                # Agent 的 TMPDIR，启动时清空
 └── logs/runs/<run>/、logs/chats/<run>/、logs/loops/<run>/、logs/dreams/<run>/   # 每个 ACP 子进程的 stderr
@@ -65,7 +65,7 @@ $JANUS_HOME（默认 ~/.janus，权限 0700）
 
 | 表 | 主键 | 内容 |
 | --- | --- | --- |
-| `runs` | `id` | 类型（`kind`：`goal` 目标、`chat` [对话](../domains/20261120-chats.md)、`loop` [值班](../domains/20261121-loops.md) 的会话或 `dream` [团队记忆的整理](../domains/20261123-team_memory.md#dream)）；为谁做（`origin`：`user`、`loop` 或 `assistant`，`loop_id` 只表示派出它的值班；值班自己的会话 Run 不记，由值班的 `run` 找到）、值班或助理派发的 `dispatch_key`（助理的是 `assistant:<用户消息>`）和值班的 `source_url`（`runs_dispatch_key`：同一工作区的 key 唯一）、目标（对话是第一条消息）、工作目录（Git 仓库上的 Run 是它自己的 worktree `work/runs/<run>`，对话是 `work/chats/<run>`）、状态、创建时间；`config` 是 Run 开始时的快照（团队、权限摘要、是否 Git、基线、工作区，worktree 中的 Run 另有 `worktree.repo` 和 `worktree.branch`） |
+| `runs` | `id` | 类型（`kind`：`goal` 目标、`chat` [对话](../domains/20261120-chats.md)、`loop` [值班](../domains/20261121-loops.md) 的会话或 `dream` [团队记忆的整理](../domains/20261123-team_memory.md#dream)）；为谁做（`origin`：`user`、`loop` 或 `assistant`，`loop_id` 只表示派出它的值班；值班自己的会话 Run 不记，由值班的 `run` 找到）、值班或助理派发的 `dispatch_key`（助理的是 `assistant:<用户消息>`）和值班的 `source_url`（`runs_dispatch_key`：同一工作区的 key 唯一）、目标（对话是第一条消息）、工作目录（Git 仓库上的 Run 是它自己的 worktree `work/runs/<run>`，对话是 `work/chats/<run>`，选了项目的对话是那个项目文件夹）、状态、创建时间；`config` 是 Run 开始时的快照（团队、权限摘要、是否 Git、基线、工作区，worktree 中的 Run 另有 `worktree.repo` 和 `worktree.branch`） |
 | `events` | `(run_id, seq)` | 事件日志，Run 的唯一事实来源 |
 | `attempts` | `(run_id, task, n)` | 每次尝试的执行者、运行时、会话、工作目录、状态、错误、起止时间 |
 | `artifacts` | 无 | 产物的路径、类型、SHA-256、大小 |
@@ -154,13 +154,14 @@ $JANUS_HOME（默认 ~/.janus，权限 0700）
 | 47 | 助理能看图片：`assistant_messages` 加 `images`（随这句发的图片 `[{file, mimeType, size}]`，已有的为 `[]`），文件在 `data/assistant/images/<消息>/`，见 [ADR：个人助理看图片](../decisions/20261203-assistant_images.md) |
 | 48 | 每日简报可以同时发到微信：助理的设置加 `briefWeixin`（已有的为 `false`），新表 `assistant_weixin_briefs`（每份简报发到微信没有）。见 [ADR：每日简报同时发到微信](../decisions/20261203-assistant_brief_weixin.md) |
 | 49 | 助理把事交给团队：助理的设置加 `teams`（已有的为 `{}`，即所有工作区都不能派），新表 `assistant_delegations`（起草和派出的目标）和 `assistant_team_notes`（团队消息，每个 Run 的每条事件只记一次）；`runs.origin` 多一个值 `assistant`。见 [ADR：个人助理把用户的事交给团队](../decisions/20261204-assistant_teams.md) |
+| 50 | 对话可以直接和 Agent 聊、在用户的项目文件夹里做：对话的快照加 `chat`（`{with, dir}`），已有的对话都是 `{"with": "role", "dir": "own"}`。见 [ADR：对话可以直接用 Agent，在用户的项目文件夹里做](../decisions/20261204-chats_with_agents_in_folders.md) |
 
 <a id="snapshots"></a>
 ## Run 快照
 
 目标 Run 开始后（离开[派发队列](../domains/20261031-run_lifecycle.md#dispatch_queue)时）不再读取最新的设置对象。排队中的 Run 的 `runs.config` 只有工作区、`goalImages`、`lang` 和 `tokenLimit`，`runs.cwd` 是工作区目录；开始时才写入下面的完整快照：
 
-- 团队成员、角色、模型、会话控制项、权限摘要和资源写入 `runs.config`，工作区（含[共享资料](../domains/20261031-agents_and_roles.md#workspace_brief)）写入 `runs.config.workspace`。对话的快照只有一名成员（`team`），没有工作区。
+- 团队成员、角色、模型、会话控制项、权限摘要和资源写入 `runs.config`，工作区（含[共享资料](../domains/20261031-agents_and_roles.md#workspace_brief)）写入 `runs.config.workspace`。对话的快照只有一名成员（`team`）和 `chat`（和谁聊、在对话自己的目录还是用户的项目文件夹，见[对话](../domains/20261120-chats.md#chat_model)），没有工作区。
 - 成员的资源（`resources`）是整个资源库当时的完整记录，Skill 复制到成员的资源包 `data/runs/<run>/bundle/<member>/`（对话在 `data/chats/<run>/` 下），之后修改资源库不影响已有 Run，见 [Run 和会话怎样拿到资源](../domains/20261116-resource_library.md#delivery)。
 - Git 仓库上的 Run 在自己的 worktree 中运行：`runs.cwd` 是 worktree 的路径，`runs.config.worktree.repo` 是原仓库，`runs.config.worktree.branch` 是开始时检出的分支（结果默认合并回这里；detached HEAD 时为 `null`，结果放到新分支 `janus/<run>`），没有 `worktree` 的 Run 直接在工作区目录中运行（非 Git 目录，或者这个功能之前创建的 Run）。见[工作目录](../domains/20261031-run_lifecycle.md#workspace_model)。
 - 随目标粘贴的图片保存在 `data/runs/<run>/attachments/`，路径列表写入 `runs.config.goalImages`，从中断处继续时负责人说明里仍有这些图片，见[图片附件](../domains/20261031-run_lifecycle.md#attachments)。

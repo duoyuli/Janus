@@ -1194,3 +1194,33 @@ fn briefs_do_not_go_to_wechat_until_chosen() {
     assert_eq!(n, 0);
     assert_eq!(problems(&conn).unwrap(), Vec::<String>::new());
 }
+
+/// Version 50: every chat so far was with a digital employee, in a directory of its own; a goal
+/// run gets nothing, and a chat that already says where it is keeps it.
+#[test]
+fn earlier_chats_were_with_an_employee_in_their_own_directory() {
+    let path = temp_path("chat-place");
+    drop(open(&path).unwrap());
+    let conn = Connection::open(&path).unwrap();
+    let project = json!({ "team": [], "chat": { "with": "agent", "dir": "project" } });
+    for (id, kind, config) in
+        [("c1", "chat", json!({ "team": [] })), ("c2", "chat", project.clone()), ("g1", "goal", json!({}))]
+    {
+        conn.execute(
+            "INSERT INTO runs (id, kind, goal, cwd, config, status, created_at) VALUES (?1, ?2, '', '/tmp', ?3, 'interrupted', 0)",
+            params![id, kind, config.to_string()],
+        )
+        .unwrap();
+    }
+    conn.pragma_update(None, "user_version", 49).unwrap();
+    drop(conn);
+    open(&path).unwrap();
+    let conn = Connection::open(&path).unwrap();
+    let chat = |id: &str| -> Value {
+        let c: String = conn.query_row("SELECT config FROM runs WHERE id = ?1", params![id], |r| r.get(0)).unwrap();
+        serde_json::from_str::<Value>(&c).unwrap()["chat"].clone()
+    };
+    assert_eq!(chat("c1"), json!({ "with": "role", "dir": "own" }));
+    assert_eq!(chat("c2"), project["chat"]);
+    assert_eq!(chat("g1"), Value::Null);
+}

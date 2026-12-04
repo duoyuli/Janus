@@ -20,7 +20,10 @@ use crate::events::EventKind;
 use crate::evidence::{Check, Summary, TaskAcceptance, Verdict, Verification, effective_verdict};
 use crate::run_ops::{self, OpFacts, RunOp};
 use crate::seats::Asker;
-use crate::status::{AgentPhase, AttemptStatus, CommandState, RunKind, RunOrigin, RunStatus, StatusNote, TaskStatus};
+use crate::status::{
+    AgentPhase, AttemptStatus, ChatDir, ChatPlace, ChatWith, CommandState, RunKind, RunOrigin, RunStatus, StatusNote,
+    TaskStatus,
+};
 use crate::text::{clip, first_line, short_sha, span};
 use crate::traces::Overlap;
 use crate::util::now_ms;
@@ -272,11 +275,24 @@ pub struct Preflight {
     pub uncommitted: Vec<String>,
 }
 
-/// A conversation with one digital employee: who it is with. The person writes the first message
-/// once its session is open.
+/// A conversation with one Agent (`POST /api/chats`): who it is with, a digital employee (`role`)
+/// or an Agent itself (`agent`, a connection's id), exactly one of the two; the project folder it
+/// works in (`folder`, none for a directory of its own); and its first message, if the person
+/// wrote one before it started (`text`, `images`), which goes to it as soon as its session is open.
+// @project-doc docs/interfaces/20261031-http_api.md#chats
 #[derive(Deserialize, Default)]
+#[serde(deny_unknown_fields)]
 pub struct NewChat {
+    #[serde(default)]
     pub role: String,
+    #[serde(default)]
+    pub agent: String,
+    #[serde(default)]
+    pub folder: String,
+    #[serde(default)]
+    pub text: String,
+    #[serde(default)]
+    pub images: Vec<Value>,
 }
 
 /// A task on the board, as the lead orchestrated it (see `validate_orchestration`).

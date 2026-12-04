@@ -11,11 +11,12 @@ use crate::run_view::{
     Asks, Candidate, Drawn, Fold, InboxEntry, Layout, Pill, RunView, Words, fold, inbox_entries, pending, row_label,
     row_title,
 };
-use crate::status::{RunKind, RunStatus};
+use crate::status::{ChatDir, ChatPlace, RunKind, RunStatus};
 use anyhow::Result;
 use serde::Serialize;
 use serde_json::Value;
 use std::collections::{BTreeMap, HashMap, HashSet};
+use std::path::Path;
 
 /// The inbox as `GET /api/inbox` serves it.
 #[derive(Serialize)]
@@ -83,6 +84,9 @@ pub struct ListedRun {
     /// That workspace's name now, or as the run recorded it when the workspace is gone; `None`
     /// with no workspace.
     pub workspace_name: Option<String>,
+    /// The name of the project folder a chat works in (`ChatDir::Project`); `None` for a chat
+    /// in a directory of its own and for any other run.
+    pub folder: Option<String>,
 }
 
 /// What a list shows of a run's snapshot (`config`): its workspace, and who is in its team by name
@@ -101,6 +105,9 @@ fn listed_config(config: &Value) -> Value {
         let members = team.iter().map(|m| pick(m, &["id", "name", "role_id", "color", "init", "lead"])).collect();
         out.insert("team".into(), Value::Array(members));
     }
+    if let Some(chat) = config.get("chat") {
+        out.insert("chat".into(), chat.clone());
+    }
     Value::Object(out)
 }
 
@@ -113,6 +120,13 @@ pub fn workspace_of(row: &RunRow, workspaces: &[crate::agents::Workspace]) -> Op
     }
     let id = crate::run_view::text(&row.config["workspace"]["id"]);
     if id.is_empty() { workspaces.iter().find(|w| w.path == row.cwd).map(|w| w.id.clone()) } else { Some(id) }
+}
+
+/// The name of the project folder chat `row` works in, if it works in one of the person's.
+// @project-doc docs/domains/20261120-chats.md#chat_app
+pub fn project_folder(row: &RunRow) -> Option<String> {
+    ChatPlace::of(&row.config).filter(|c| c.dir == ChatDir::Project)?;
+    Some(super::chat::folder_name(Path::new(&row.cwd)))
 }
 
 /// What waits in each run of `open`: its count, and the pill its row shows while it waits.
@@ -144,8 +158,9 @@ impl App {
                 });
                 let active = row.status.is_active();
                 let (title, label) = (row_title(&row, lang), row_label(&row, lang));
+                let folder = project_folder(&row);
                 let row = RunRow { config: listed_config(&row.config), ..row };
-                ListedRun { title, label, row, delete, active, workspace, workspace_name }
+                ListedRun { title, label, row, delete, active, workspace, workspace_name, folder }
             })
             .collect();
         Ok(listed)

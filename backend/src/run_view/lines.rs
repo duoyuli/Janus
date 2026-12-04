@@ -11,7 +11,7 @@ use super::{MsgView, RunState, goal_title, image_paths, list, text, texts, truth
 use crate::db::Event;
 use crate::events::EventKind;
 use crate::lang::{Lang, tr};
-use crate::status::{RunKind, StatusNote};
+use crate::status::{ChatDir, ChatPlace, ChatWith, RunKind, StatusNote};
 use crate::text::{Clock, clip, duration};
 use serde::Serialize;
 use serde_json::Value;
@@ -358,16 +358,31 @@ fn line(c: &Ctx<'_>, e: &Event, woke: Option<i64>) -> Option<Line> {
         }
         EventKind::RunCreated => match RunKind::parse(&text(&d["kind"])) {
             Some(RunKind::Chat) => {
-                let name = text(&d["role"]["name"]);
+                // A chat from before it could be with an Agent itself, or in a project folder,
+                // says neither: it is with an employee, in a directory of its own.
+                let chat = ChatPlace::of(d);
+                let name = match chat.map(|c| c.with) {
+                    Some(ChatWith::Agent) => text(&d["agent"]["name"]),
+                    _ => text(&d["role"]["name"]),
+                };
                 let at = when(e.ts);
                 let cwd = super::docs::tilde(&text(&d["cwd"]));
+                let project = chat.is_some_and(|c| c.dir == ChatDir::Project);
                 Some(Line::Divider {
                     text: tr!(l, "对话 · {name} · {at}", "Chat · {name} · {at}"),
-                    sub: Some(tr!(
-                        l,
-                        "工作目录 {cwd} · 对话专用，删对话时一起删",
-                        "Working directory {cwd} · just for this chat, deleted with it"
-                    )),
+                    sub: Some(if project {
+                        tr!(
+                            l,
+                            "在 {cwd} 里直接改，不另建副本 · 删对话不影响这个文件夹",
+                            "Works in {cwd} itself, no copy · deleting the chat leaves the folder as it is"
+                        )
+                    } else {
+                        tr!(
+                            l,
+                            "工作目录 {cwd} · 对话专用，删对话时一起删",
+                            "Working directory {cwd} · just for this chat, deleted with it"
+                        )
+                    }),
                     git: None,
                     images: vec![],
                 })

@@ -11,20 +11,61 @@ use crate::agents::RoleFile;
 use crate::lang::{Lang, tr};
 
 impl App {
-    /// Start a chat with `role`: snapshot it as the run's one member, make the chat's directory and
-    /// open its session, which waits for the person's first message.
+    /// Start a chat with a digital employee or an Agent itself (`NewChat`): snapshot it as the
+    /// run's one member, work in the person's project folder or a directory made for the chat,
+    /// and open its session, which takes the first message as soon as it is open (or waits for
+    /// one). An Agent itself is a member with no instructions of its own, given the library the
+    /// same way as an employee.
     // @project-doc docs/domains/20261120-chats.md#chat_model
     pub async fn create_chat(self: &Arc<Self>, req: NewChat) -> Result<String> {
-        let role = self.role(&req.role)?;
+        let (with, role) = match (req.role.trim(), req.agent.trim()) {
+            (role, "") if !role.is_empty() => (ChatWith::Role, self.role(role)?),
+            ("", agent) if !agent.is_empty() => (ChatWith::Agent, self.bare_agent(agent)?),
+            _ => bail!("选一名数字员工或一个 Agent，只选一个"),
+        };
+        let project = match req.folder.trim() {
+            "" => None,
+            folder => Some(self.existing_folder(folder)?),
+        };
         let member = self.single_member(&role)?;
         let id = crate::util::new_id("r");
-        let cwd = self.own_workdir(RunKind::Chat, &id)?;
+        let (dir, cwd) = match project {
+            Some(folder) => (ChatDir::Project, folder),
+            None => (ChatDir::Own, self.own_workdir(RunKind::Chat, &id)?),
+        };
+        let place = ChatPlace { with, dir };
         // Titled by its first message, once there is one (`title_chat`).
-        let run = self.single_member_run(RunKind::Chat, &id, member, cwd, "", json!({}))?;
+        let run = self.single_member_run(RunKind::Chat, &id, member, cwd, "", json!({ "chat": place }))?;
         let name = run.team[0].name.clone();
-        self.emit(&run, ev(EventKind::RunCreated, "user", format!("和 {name} 开始对话")).data(created(&run, &role.id)));
+        let mut data = created(&run, &role.id);
+        data["chat"] = json!(place);
+        if with == ChatWith::Agent {
+            data["agent"] = json!({ "id": role.connection, "name": name });
+            data.as_object_mut().map(|d| d.remove("role"));
+        }
+        self.emit(&run, ev(EventKind::RunCreated, "user", format!("和 {name} 开始对话")).data(data));
         self.open_single_member_run(run);
+        if !req.text.trim().is_empty() || !req.images.is_empty() {
+            let to = SessionTarget { agent: "lead".into(), task: String::new() };
+            let action = RunAction::Message { text: req.text, images: req.images, to };
+            let first = ActionRequest { command_id: None, expected_sequence: None, action };
+            if let Err(refused) = self.request_action(&id, &first).await {
+                let why = match refused {
+                    Refused::NotFound => "对话不在了".to_string(),
+                    Refused::Conflict(why) => why,
+                    Refused::Invalid(err) => err.to_string(),
+                };
+                bail!("对话已开始，第一条消息没有发出：{why}");
+            }
+        }
         Ok(id)
+    }
+
+    /// An Agent itself, as a chat is with it: a digital employee named after it with no
+    /// instructions, model or controls of its own, so it runs on the Agent's defaults.
+    fn bare_agent(&self, connection: &str) -> Result<Role> {
+        let conn = self.connection(connection)?;
+        Ok(Role { name: conn.name, connection: conn.id, session: json!({}), ..Role::default() })
     }
 
     /// The person opened chat `run_id` in the app. A closed session opens again (`resume_run`),
@@ -124,6 +165,97 @@ impl App {
         };
         self.db.set_run_goal(&run.id, title)
     }
+}
+
+/// A project folder as the new-chat page offers it: where it is and what it is called (the
+/// workspace's name when a workspace works in it).
+#[derive(Serialize)]
+pub struct ProjectFolder {
+    pub path: String,
+    pub name: String,
+}
+
+/// What the new-chat page says under a project folder the person picked
+/// (`GET /api/chats/folder`): that the chat edits it in place, and its Git state; and a warning
+/// for each run already at work in it.
+#[derive(Serialize)]
+pub struct FolderNote {
+    #[serde(flatten)]
+    pub folder: ProjectFolder,
+    pub line: String,
+    pub warnings: Vec<String>,
+}
+
+/// How many project folders the new-chat page offers.
+const OFFERED_FOLDERS: usize = 6;
+
+impl App {
+    /// The project folders the new-chat page offers, the ones chats were started in most
+    /// recently first, then the workspaces' folders; only folders that are still there.
+    // @project-doc docs/domains/20261120-chats.md#chat_app
+    pub fn project_folders(&self) -> Result<Vec<ProjectFolder>> {
+        let workspaces = self.workspaces()?;
+        let recent = self.db.chat_folders(OFFERED_FOLDERS)?;
+        let mut seen = HashSet::new();
+        let folders = recent
+            .into_iter()
+            .chain(workspaces.iter().map(|w| w.path.clone()))
+            .filter(|p| seen.insert(p.clone()) && Path::new(p).is_dir())
+            .take(OFFERED_FOLDERS)
+            .map(|path| {
+                let name = workspaces.iter().find(|w| w.path == path).map(|w| w.name.clone());
+                ProjectFolder { name: name.unwrap_or_else(|| folder_name(Path::new(&path))), path }
+            })
+            .collect();
+        Ok(folders)
+    }
+
+    /// What a chat in folder `typed` will do there (`FolderNote`), for the person to see before
+    /// they start it.
+    // @project-doc docs/domains/20261120-chats.md#chat_app
+    pub async fn folder_note(&self, typed: &str) -> Result<FolderNote> {
+        let path = self.existing_folder(typed)?;
+        let l = self.language();
+        let mut line =
+            vec![l.pick("直接在这个文件夹里改，不另建副本", "Works in this folder itself, no copy").to_string()];
+        match crate::setup_view::git_state(&path).await {
+            Some(git) => {
+                let branch = git.branch;
+                line.push(tr!(l, "分支 {branch}", "branch {branch}"));
+                if git.dirty > 0 {
+                    let n = git.dirty;
+                    line.push(tr!(l, "{n} 个文件有没提交的改动", "{n} files with changes not committed"));
+                }
+            }
+            None => line.push(l.pick("不是 Git 仓库", "not a Git repository").into()),
+        }
+        let warnings = self
+            .at_work_in(&path, l)?
+            .into_iter()
+            .map(|(kind, title)| match kind {
+                RunKind::Chat => tr!(
+                    l,
+                    "这个文件夹里还开着对话「{title}」，两个对话会改同一批文件。",
+                    "A chat is still open in this folder: “{title}”. Both chats would edit the same files."
+                ),
+                _ => tr!(
+                    l,
+                    "任务「{title}」正在这个文件夹里干活，对话会和它改同一批文件。",
+                    "The run “{title}” is working in this folder; the chat would edit the same files."
+                ),
+            })
+            .collect();
+        let workspaces = self.workspaces()?;
+        let path_text = path.to_string_lossy().into_owned();
+        let name = workspaces.iter().find(|w| w.path == path_text).map(|w| w.name.clone());
+        let folder = ProjectFolder { name: name.unwrap_or_else(|| folder_name(&path)), path: path_text };
+        Ok(FolderNote { folder, line: line.join(" · "), warnings })
+    }
+}
+
+/// The last part of a folder's path, what it is called in the lists.
+pub(super) fn folder_name(path: &Path) -> String {
+    path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| path.to_string_lossy().into_owned())
 }
 
 /// The most digital employees one proposal holds.

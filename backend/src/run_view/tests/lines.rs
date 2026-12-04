@@ -36,6 +36,19 @@ fn sections_say_what_they_open() {
         }
         other => panic!("{other:?}"),
     }
+    // An Agent itself, in a project folder of the person's.
+    let mut log = chat_opened();
+    log.events[0].data = Some(json!({
+        "kind": "chat", "cwd": "/Users/me/code/ledger", "git": false, "agent": { "id": "cx", "name": "Codex" },
+        "chat": { "with": "agent", "dir": "project" },
+    }));
+    match &log.view().lines[&1] {
+        Line::Divider { text, sub, .. } => {
+            assert!(text.starts_with("对话 · Codex · "), "{text}");
+            assert_eq!(sub.as_deref(), Some("在 ~/code/ledger 里直接改，不另建副本 · 删对话不影响这个文件夹"));
+        }
+        other => panic!("{other:?}"),
+    }
 }
 
 /// A tool call reads as a verb and what it worked on: a command as itself, a file by its name

@@ -202,3 +202,19 @@ fn a_draft_shows_its_controls_and_whether_it_may_lead() {
     );
     assert!(unbound["permissions"].as_array().unwrap().is_empty());
 }
+
+/// Each Agent says what a chat with it itself runs on (its default permissions) and, when it
+/// cannot run, why.
+#[test]
+fn an_agent_says_how_a_chat_with_it_runs() {
+    let mode = json!({ "id": "mode", "name": "Mode", "permission": true, "default": "full",
+                       "options": [{ "value": "full", "name": "Full access" }, { "value": "ro", "name": "Read" }] });
+    let conns = vec![
+        json!({ "id": "cx", "name": "Codex", "kind": "codex", "base": "codex", "phase": "ok", "options": { "controls": [mode] } }),
+        json!({ "id": "cc", "name": "Claude Code", "kind": "claude", "base": "claude", "phase": "untested" }),
+    ];
+    let out = setup(conns, vec![], vec![], Zh);
+    let (cx, cc) = (&out["connections"][0], &out["connections"][1]);
+    assert_eq!((cx["permLabel"].as_str(), &cx["unavailable"]), (Some("Full access"), &Value::Null));
+    assert_eq!(cc["unavailable"], "Agent「Claude Code」还没通过检查");
+}
