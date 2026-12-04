@@ -4,6 +4,16 @@ Janus 的版本按日期命名，新版本写在最上面，每节列出这一�
 
 Janus versions are named by date, newest first. Each section lists the changes of that version: what people can see, and bug fixes, performance and stability improvements (internal ones included), in Chinese and then in English. Write the section for a version in `CHANGELOG.md` before releasing it: the `Release` workflow uses that section as the GitHub Release notes and fails when there is no `## <version>` section. A release candidate (RC) gets a section too, titled with its version (`## 2026.11.27-rc.1`); when its changes ship in a stable version, merge those RC sections into the stable one. See [CI and releases](docs/operations/20261101-ci_release.md#release) for the format and the release steps.
 
+## 2026.12.04.11
+
+- 新功能：一键反馈。侧栏底部「设置」左边的气泡按钮（或「帮助 › 反馈问题…」）打开反馈表单：写几句话，可以附上版本和系统信息，点「去 GitHub 提交」，浏览器打开 Janus 仓库的新建 issue 页，标题和正文都已填好，登录 GitHub 点提交就行。Janus 不保存 GitHub 账号，也不替你发出任何内容；内容太长放不进链接时，正文放进剪贴板。
+- 改进：助理的「团队协作」页改名为「与团队协作」。
+- 改进：英文界面里助理改叫 Personal Agent：侧栏、设置、页面文字，以及派给团队的英文目标。
+
+- New: one-click feedback. The speech bubble left of Settings at the bottom of the sidebar (or Help › Send Feedback…) opens a feedback form: write a few lines, optionally attach the version and system info, and Submit on GitHub opens a new issue on Janus's repository in your browser with the title and text filled in; sign in to GitHub and submit. Janus keeps no GitHub account and sends nothing on your behalf; text too long for the link goes on your clipboard.
+- Improved: in Chinese, the personal agent's 团队协作 page is now called 与团队协作.
+- Improved: in English the assistant is now called Personal Agent: in the sidebar, in settings, on its pages and in the goals it passes to teams.
+
 ## 2026.12.04.10
 
 - 改进：Pi 的「API Key」改为和 Codex 一样的「自定义 API」：选接口格式（OpenAI Chat Completions、Anthropic Messages、OpenAI Responses），填 Base URL 和 API Key，默认模型可以不填。Pi 启动时从这个地址拉取模型列表，对话和数字员工里直接选，网关和自建服务都能接。原来只填了 DeepSeek、Anthropic 或 OpenAI 一个 Key 的 Pi 自动换成对应的地址。
