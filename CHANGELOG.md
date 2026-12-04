@@ -4,6 +4,16 @@ Janus 的版本按日期命名，新版本写在最上面，每节列出这一�
 
 Janus versions are named by date, newest first. Each section lists the changes of that version: what people can see, and bug fixes, performance and stability improvements (internal ones included), in Chinese and then in English. Write the section for a version in `CHANGELOG.md` before releasing it: the `Release` workflow uses that section as the GitHub Release notes and fails when there is no `## <version>` section. A release candidate (RC) gets a section too, titled with its version (`## 2026.11.27-rc.1`); when its changes ship in a stable version, merge those RC sections into the stable one. See [CI and releases](docs/operations/20261101-ci_release.md#release) for the format and the release steps.
 
+## 2026.12.04.2
+
+- 改进：助理的工具栏只留三页：对话、简报、上下文。「上下文」把信息源、它对你的记忆（「另一个我」）和操作记录放在一起，顶上三张卡片按「读什么 → 记住了什么 → 因此做了什么」排，各写一个数字，点哪张看哪一块。
+- 改进：「整理新内容」挪到「另一个我」的最上面，不再排在信息源列表末尾、看起来像一个信息源。
+- 改进：对话输入框下面不再放模型和简报的链接；「关于我」改名为「另一个我」，「记录」改名为「操作记录」。
+
+- Improved: the assistant's toolbar keeps three pages: Chat, Briefs and Context. Context puts the sources, what it remembers about you (Another Me) and its activity together, with three cards on top in the order "what it reads → what it remembers → what it did", each with a number; click one to see that part.
+- Improved: "Organize what came in" now heads Another Me instead of sitting at the end of the sources, where it looked like one more source.
+- Improved: the model and brief links are gone from under the chat's field; "About me" is now "Another Me" and "Log" is now "Activity".
+
 ## 2026.12.04
 
 - 改进：助理页的几页改在工具栏用分段控件切换：对话、简报、信息源、关于我、记录；右上角的齿轮打开助理设置（名字、模型与隐私、微信）。全局设置里不再有「助理」一类。
