@@ -2,8 +2,8 @@ import SwiftUI
 
 /// The personal assistant's page: setting it up (the model, then consent to send what the sources
 /// hold to it), then its pages, a segment each in the window's toolbar: the conversation, laid out
-/// as a chat is, with what waits for approval and the todos at its head; the briefs; the sources
-/// with what came in from them; 关于我; and what it did (记录). Its name, model, privacy and
+/// as a chat is, with what waits for approval and the todos at its head; the briefs; and its
+/// context: the sources, what it remembers, and what it did. Its name, model, privacy and
 /// WeChat are in its settings sheet, behind the toolbar's gear. Everything shown is the server's
 /// view (`GET /api/assistant`); the page only lays it out and sends what the person does.
 // @project-doc docs/architecture/20261031-frontend.md#assistant
@@ -78,9 +78,7 @@ struct AssistantView: View {
     @ViewBuilder private func page(_ a: JSON) -> some View {
         switch store.assistantPage {
         case .briefs: AssistantBriefs(store: store, view: a)
-        case .sources: AssistantSourcesPage(store: store, view: a)
-        case .memory: AssistantMemory(store: store, view: a)
-        case .log: AssistantLog(store: store, view: a)
+        case .context: AssistantContextPage(store: store, view: a)
         case .home: EmptyView()
         }
     }
@@ -162,7 +160,7 @@ struct AssistantConversation: View {
                     LazyVStack(alignment: .leading, spacing: 16) {
                         if view["sources"].array.isEmpty {
                             EmptyState(title: L.text("还没有信息源"), detail: L.text("加一个文件夹、Agent 会话或系统通知，助理才有东西可读。"), tint: .accent) {
-                                Button(L.text("去加信息源")) { store.assistantPage = .sources }.buttonStyle(.primary)
+                                Button(L.text("去加信息源")) { store.showAssistantContext(.sources) }.buttonStyle(.primary)
                             }
                         }
                         if messages.isEmpty {
@@ -207,10 +205,8 @@ struct AssistantConversation: View {
         }
     }
 
-    /// The field, then a row as under a chat's: what shapes the replies (the model, the brief's
-    /// time), each a way to where it is changed, and the send button.
+    /// The field, then a row as under a chat's: where what is said is kept, and the send button.
     private var composer: some View {
-        let setup = view["setup"]
         let talkable = view["talkable"].truthy
         return VStack(alignment: .leading, spacing: 10) {
             Composer(text: Binding(get: { store.assistantDraft }, set: { store.assistantDraft = $0 }),
@@ -218,18 +214,10 @@ struct AssistantConversation: View {
                      placeholder: L.text("发消息给 \(store.assistantName) · ⌘V 贴截图 · \(SendKeySetting.shared.value.symbol) 发送"),
                      disabled: sending || !talkable, minHeight: 44) { send() }
             HStack(spacing: 14) {
-                Button(L.text("模型：\(setup["model"].str)")) {
-                    store.assistantSettingsTab = .model
-                    store.assistantSettingsOpen = true
-                }
-                .help(L.text("在助理设置里换模型"))
-                Button(L.text("简报：\(setup["briefLine"].str)")) { store.assistantPage = .briefs }
-                    .help(L.text("什么时候写简报，在简报页改"))
-                Text(L.text("你说的它会记进「关于我」，随时能改")).foregroundStyle(.secondary).lineLimit(1)
+                Text(L.text("你说的它会记住，在「上下文」的「另一个我」里随时能改")).foregroundStyle(.secondary).lineLimit(1)
                 Spacer(minLength: 8)
                 Button(L.text("发送")) { send() }.buttonStyle(.primary).disabled(sending || !drafting || !talkable)
             }
-            .buttonStyle(.link)
             .font(.caption)
         }
         .padding(12)
@@ -240,7 +228,7 @@ struct AssistantConversation: View {
     }
 
     private func clear() {
-        if confirm(L.text("清空和助理的对话？"), L.text("对话里的消息都删掉，之后问它时不再带上；它已经记下的「关于我」、待办和简报都留着。"), ok: L.text("清空")) {
+        if confirm(L.text("清空和助理的对话？"), L.text("对话里的消息都删掉，之后问它时不再带上；它已经记下的「另一个我」、待办和简报都留着。"), ok: L.text("清空")) {
             Task { await store.clearAssistantMessages() }
         }
     }
@@ -693,7 +681,7 @@ struct AssistantProposalSheet: View {
                         Label(k, systemImage: "checkmark.shield").font(.callout).foregroundStyle(.secondary)
                     }
                 }
-                Text(L.text("批准时按文件夹现在的样子再查一遍；做完可以在「记录」里撤销。")).font(.caption).foregroundStyle(.secondary)
+                Text(L.text("批准时按文件夹现在的样子再查一遍；做完可以在「操作记录」里撤销。")).font(.caption).foregroundStyle(.secondary)
             }
         } footer: {
             SheetActions(primary: picked.count == changes.count ? L.text("全部批准") : L.text("批准选中的 \(picked.count) 项"),

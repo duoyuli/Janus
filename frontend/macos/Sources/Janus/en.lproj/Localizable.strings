@@ -1556,7 +1556,7 @@
 /* The personal assistant. */
 "今天" = "Today";
 "信息源" = "Sources";
-"关于我" = "About me";
+"另一个我" = "Another Me";
 "保存失败" = "Couldn't save";
 "撤回同意？" = "Withdraw consent?";
 "助理会停下，不再收集和唤醒；已经收进来的内容留着，要删就在这里「全部删除」。" = "The assistant stops collecting and working. What it already collected stays; to delete it, use Delete All here.";
@@ -1575,7 +1575,7 @@
 "没移除" = "Couldn't remove it";
 "没整理成" = "Couldn't make the changes";
 "做了 %lld 项，后面的停下了：%@" = "Made %lld changes, then stopped: %@";
-"整理好了：%lld 项，可以在「记录」里撤销" = "Done: %lld changes. You can undo them under Log";
+"整理好了：%lld 项，可以在「操作记录」里撤销" = "Done: %lld changes. You can undo them under Activity";
 "没撤销成" = "Couldn't undo it";
 "已撤销" = "Undone";
 "撤销了，这些没能移回：%@" = "Undone, but these couldn't be moved back: %@";
@@ -1585,7 +1585,7 @@
 "全部删除" = "Delete All";
 "助理" = "Assistant";
 "读你这台电脑上的信息，每天写简报、记待办、提整理方案" = "Reads what's on this Mac, writes a daily brief, notes todos and proposes tidying";
-"还没有记录。助理做的每件事都记在这里。" = "Nothing yet. Everything the assistant does is logged here.";
+"还没有操作记录。助理做的每件事都记在这里。" = "Nothing yet. Everything the assistant does is listed here.";
 "马上从各个信息源收一遍新内容；平时系统通知每分钟、其他每 15 分钟自动收一次" = "Collect new items from every source now; it also does so every minute for notifications and every 15 minutes for the rest";
 "上次没做成：%@" = "Last try failed: %@";
 "选模型" = "Pick a model";
@@ -1618,7 +1618,7 @@
 "删掉这条待办" = "Delete this todo";
 "会改的（%lld/%lld）" = "Will change (%lld of %lld)";
 "不会动的" = "Won't change";
-"批准时按文件夹现在的样子再查一遍；做完可以在「记录」里撤销。" = "Checked again against the folder as it is when you approve; you can undo it under Log.";
+"批准时按文件夹现在的样子再查一遍；做完可以在「操作记录」里撤销。" = "Checked again against the folder as it is when you approve; you can undo it under Activity.";
 "全部批准" = "Approve All";
 "批准选中的 %lld 项" = "Approve %lld Selected";
 "文件夹…" = "Folder…";
@@ -1651,7 +1651,7 @@
 "再读一次" = "Read Again";
 "这个方案已经处理过了" = "This proposal has already been handled";
 "跟它说说你的事，让它记下；或者让它整理，比如「这周我答应过谁什么事？」" = "Tell it about yourself for it to keep, or ask it to sort things out, such as \"What did I promise whom this week?\"";
-"你说的它会记进「关于我」，随时能改" = "What you tell it goes into About Me, which you can change any time";
+"你说的它会记住，在「上下文」的「另一个我」里随时能改" = "What you tell it is remembered; change it any time under Context › Another Me";
 "看看再批" = "Review";
 "简报" = "Briefs";
 "现在写一份" = "Write One Now";
@@ -1672,8 +1672,8 @@
 "还没有。助理读了信息源后，会把你的身份、工作、偏好这类长期的事记在这里；你在对话里说的也会记进来。" = "Nothing yet. Once the assistant has read your sources, lasting things about you such as who you are, your work and your preferences are kept here, and so is what you tell it in the conversation.";
 "删…" = "Delete…";
 "删除这条记忆？" = "Delete this memory?";
-"「%@」会从「关于我」删掉，助理之后不再用它。" = "\"%@\" will be removed from About me, and the assistant won't use it again.";
-"记录" = "Log";
+"「%@」会从「另一个我」里删掉，助理之后不再用它。" = "\"%@\" will be removed from Another Me, and the assistant won't use it again.";
+"操作记录" = "Activity";
 "助理的页面" = "Assistant pages";
 "助理设置" = "Assistant Settings";
 "名字、模型与隐私、微信" = "Name, model and privacy, WeChat";
@@ -1683,15 +1683,12 @@
 "对话操作" = "Conversation actions";
 "清空对话…" = "Clear Conversation…";
 "发消息给 %@ · ⌘V 贴截图 · %@ 发送" = "Message %1$@ · ⌘V to paste a screenshot · %2$@ to send";
-"模型：%@" = "Model: %@";
-"在助理设置里换模型" = "Change the model in the assistant's settings";
-"简报：%@" = "Brief: %@";
-"什么时候写简报，在简报页改" = "When the brief is written; change it on the Briefs page";
 "等你批" = "Awaiting approval";
 "收起待办" = "Collapse todos";
 "展开待办" = "Expand todos";
 "它叫什么、用哪个模型、能读到多少，以及微信" = "What it is called, which model it uses, how much it may read, and WeChat";
-"它读哪些地方、读进来的事怎么处理的，都在这里看、在这里改" = "What it reads and what it did with what came in: see and change it all here";
+"它读哪些地方、从中记住了什么、因此做了什么" = "Where it reads, what it remembers from that, and what it did";
+"它读这些地方；读进来的事怎么处理的，在右边看" = "It reads these places; what it did with what came in is on the right";
 "在读" = "Reading";
 "收起它的设置" = "Collapse its settings";
 "展开它的设置：读什么、读多少" = "Expand its settings: what it reads and how much";
@@ -1711,19 +1708,19 @@
 "每日简报什么时候写" = "When the daily brief is written";
 "多久一次" = "How often";
 "整理新内容" = "Organize what came in";
-"看看新收进来的内容，找出你的偏好和习惯记进「关于我」，需要时提文件夹的整理方案；没有新内容就不调用模型。待办由简报来找。" = "Looks at what came in for your preferences and habits, kept in About me, and proposes tidying folders when needed; nothing new, no model call. The brief finds the todos.";
+"看看新收进来的内容，找出你的偏好和习惯记进「另一个我」，需要时提文件夹的整理方案；没有新内容就不调用模型。待办由简报来找。" = "Looks at what came in for your preferences and habits, kept in Another Me, and proposes tidying folders when needed; nothing new, no model call. The brief finds the todos.";
 "每天写一份" = "Write one every day";
 "时间" = "Time";
 "按 Janus 的时区（%@）" = "In Janus's time zone (%@)";
 "按日期留着，不要的可以删掉" = "Kept by date; delete the ones you don't need";
 "删除这份简报…" = "Delete This Brief…";
-"删掉这份简报；「记录」里仍记着写过它" = "Delete this brief; Log still says it was written";
+"删掉这份简报；「操作记录」里仍记着写过它" = "Delete this brief; Activity still says it was written";
 "删除「%@」？" = "Delete \"%@\"?";
 "删了就找不回来；今天的删了，今天也不会再写一份。" = "It can't be brought back. If it is today's, no other is written today.";
 "没清空" = "Couldn't clear it";
 "清空对话" = "Clear Conversation";
 "清空和助理的对话？" = "Clear the conversation with the assistant?";
-"对话里的消息都删掉，之后问它时不再带上；它已经记下的「关于我」、待办和简报都留着。" = "Its messages are deleted and not sent with later questions. What it already kept (About Me, todos, briefs) stays.";
+"对话里的消息都删掉，之后问它时不再带上；它已经记下的「另一个我」、待办和简报都留着。" = "Its messages are deleted and not sent with later questions. What it already kept (Another Me, todos, briefs) stays.";
 "清空" = "Clear";
 "搜索时区，比如 Shanghai、+08" = "Search time zones, like Shanghai or +08";
 "没有找到这个时区" = "No such time zone";

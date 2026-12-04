@@ -155,10 +155,30 @@ fn glance(enabled: usize, last: Option<i64>, c: &Clock, l: Lang) -> String {
     }
 }
 
+/// The cards at the head of the context page, one line each: how many sources it reads, how many
+/// things it remembers, and how many things it did today (collections not counted, as the
+/// operations log does not list them).
+fn context_lines(reading: usize, remembered: usize, did_today: usize, l: Lang) -> Value {
+    json!({
+        "sources": match reading {
+            0 => tr!(l, "还没有在读的", "None read yet"),
+            n => tr!(l, "{n} 个在读", "{n} read"),
+        },
+        "memory": match remembered {
+            0 => tr!(l, "还没有", "None yet"),
+            n => tr!(l, "{n} 条", "{n} entries"),
+        },
+        "log": match did_today {
+            0 => tr!(l, "今天还没有", "None today"),
+            n => tr!(l, "今天 {n} 次", "{n} today"),
+        },
+    })
+}
+
 /// What a log entry is about, as the log page's column names it; none for a collection.
 fn kind_label(kind: LogKind, l: Lang) -> Option<String> {
     Some(match kind {
-        LogKind::Memory => tr!(l, "关于我", "About me"),
+        LogKind::Memory => tr!(l, "另一个我", "Another Me"),
         LogKind::Todo => tr!(l, "待办", "Todo"),
         LogKind::Proposed => tr!(l, "整理方案", "Proposal"),
         LogKind::Applied => tr!(l, "整理文件夹", "Folder"),
@@ -365,8 +385,12 @@ impl App {
         };
         // Briefs in WeChat are turned on only while connected; off, always.
         let brief_weixin_enabled = s.brief_weixin || self.db.weixin_link()?.is_some();
+        let (memory, remembered) = self.memory_page(&entries, midnight, &names, &c, l)?;
+        let did_today = entries.iter().filter(|e| e.at >= midnight && kind_label(e.kind, l).is_some()).count();
+        let reading = sources.iter().filter(|s| s.enabled).count();
         Ok(json!({
             "name": s.name(),
+            "context": context_lines(reading, remembered, did_today, l),
             "setup": {
                 "name": s.name,
                 "step": step,
@@ -430,7 +454,7 @@ impl App {
             "messages": messages,
             "sources": source_rows,
             "sessions": super::sources::sessions_words(l),
-            "memory": self.memory_page(&entries, midnight, &names, &c, l)?,
+            "memory": memory,
             "log": self.log_page(&entries, &briefs, &c, l)?,
             "seen": self.seen_view(&s, &sources, &c, l)?,
             "talkable": step.is_none() || step == Some("sources"),
@@ -438,8 +462,8 @@ impl App {
         }))
     }
 
-    /// 关于我: the entries by topic, each with where it came from, when, and whether it is new or
-    /// changed today (with what it was).
+    /// 另一个我: the entries by topic, each with where it came from, when, and whether it is new or
+    /// changed today (with what it was); and how many there are.
     fn memory_page(
         &self,
         entries: &[LogEntry],
@@ -447,7 +471,7 @@ impl App {
         names: &std::collections::HashMap<&str, &str>,
         c: &Clock,
         l: Lang,
-    ) -> Result<Value> {
+    ) -> Result<(Value, usize)> {
         let memory = self.db.assistant_memory()?;
         let mut topics: Vec<(String, Vec<Value>)> = vec![];
         let (mut new, mut changed) = (0, 0);
@@ -511,13 +535,14 @@ impl App {
             Some(t) => tr!(l, "{} 条 · {t}", "{} entries · {t}", memory.len()),
             None => tr!(l, "{} 条", "{} entries", memory.len()),
         };
-        Ok(json!({
+        let page = json!({
             "line": line,
             "topics": topics.into_iter().map(|(topic, entries)| json!({ "topic": topic, "entries": entries })).collect::<Vec<_>>(),
-        }))
+        });
+        Ok((page, memory.len()))
     }
 
-    /// 记录: what it did, by day, newest first, with the briefs it wrote; each row with what
+    /// 操作记录: what it did, by day, newest first, with the briefs it wrote; each row with what
     /// can be done about it (undo it, see the brief while it is kept, see the proposal while it
     /// waits).
     fn log_page(&self, entries: &[LogEntry], briefs: &[crate::db::Message], c: &Clock, l: Lang) -> Result<Value> {

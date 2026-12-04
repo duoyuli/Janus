@@ -267,8 +267,8 @@ enum Snapshots {
         case "wake-all": for e in store.inbox.later { await store.inbox.wake(e.key, store: store) }
         case "ignore": await store.inbox.ignore(arg, store: store)
         case "close-window": NSApp.windows.first { $0.isVisible && $0.canBecomeMain }?.close()
-        // The assistant's page as the person uses it: a page (`assistant-page home|briefs|sources|memory|log`,
-        // or `model|weixin`, a tab of its settings sheet), a source card opened to its settings
+        // The assistant's page as the person uses it: a page (`assistant-page home|briefs`, a part
+        // of the context page `sources|memory|log`, or `model|weixin`, a tab of its settings sheet), a source card opened to its settings
         // (`assistant-source-open <id>`), a brief (`assistant-brief <id>`, `latest`), a proposal
         // opened for approval (`assistant-proposal <id>`), approving some of its changes
         // (`assistant-approve <id> 0,2`), undoing a log entry (`assistant-undo <id>`), ticking a todo
@@ -283,7 +283,7 @@ enum Snapshots {
                 store.assistantSettingsOpen = true
             } else {
                 store.assistantSettingsOpen = false
-                store.assistantPage = AssistantPage(rawValue: arg) ?? .home
+                if let part = AssistantContext(rawValue: arg) { store.showAssistantContext(part) } else { store.assistantPage = AssistantPage(rawValue: arg) ?? .home }
             }
         case "assistant-source-open": store.assistantSourcesOpen.insert(arg)
         case "assistant-brief": await store.showAssistantBrief(arg == "latest" ? nil : arg)
@@ -406,7 +406,7 @@ enum Snapshots {
                      "schedule": JSON(LoopText.schedule($0)), "asked": LoopText.asked($0).map(JSON.init) ?? .null]
                 }),
                 // The assistant's page as the app last read it, and the tab shown.
-                "assistant": store.assistant ?? .null, "assistantPage": JSON(store.assistantPage.rawValue),
+                "assistant": store.assistant ?? .null, "assistantPage": JSON(store.assistantPage.rawValue), "assistantContext": JSON(store.assistantContext.rawValue),
                 "assistantSettings": JSON(store.assistantSettingsOpen), "assistantSettingsTab": JSON(store.assistantSettingsTab.rawValue),
                 "assistantSourcesOpen": JSON.array(store.assistantSourcesOpen.sorted().map { JSON($0) }), "assistantProposal": store.assistantProposal.map { JSON($0) } ?? .null,
                 "assistantDraft": JSON(store.assistantDraft), "assistantScheduleOpen": JSON(store.assistantScheduleOpen), "assistantTest": store.assistantTest ?? .null,

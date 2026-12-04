@@ -435,12 +435,12 @@ async fn it_keeps_its_memory_by_itself_and_every_change_can_be_restored() {
     assert!(app.db.assistant_memory().unwrap().is_empty());
     let view = app.assistant_view(Lang::Zh, None).unwrap();
     let row = &view["log"][0]["rows"][0];
-    assert!(row["line"].as_str().unwrap().starts_with("你删了") && row["kind"] == "关于我", "{view}");
+    assert!(row["line"].as_str().unwrap().starts_with("你删了") && row["kind"] == "另一个我", "{view}");
     assert_eq!(row["action"], "undo");
     app.undo_assistant(row["target"].as_str().unwrap()).unwrap();
     assert_eq!(app.db.assistant_memory().unwrap().len(), 1, "the person's own change can be restored too");
 
-    // 关于我: by topic, where each came from, and what changed today.
+    // 另一个我: by topic, where each came from, and what changed today.
     let page = &app.assistant_view(Lang::Zh, None).unwrap()["memory"];
     let entry = &page["topics"][0]["entries"][0];
     assert_eq!(page["topics"][0]["topic"], "工作");
@@ -454,6 +454,14 @@ async fn it_keeps_its_memory_by_itself_and_every_change_can_be_restored() {
     let page = &app.assistant_view(Lang::Zh, None).unwrap()["memory"];
     let mine = page["topics"].as_array().unwrap().iter().find(|t| t["topic"] == "偏好").unwrap();
     assert_eq!(mine["entries"][0]["text"], "简报要短", "{page}");
+
+    // The context page's cards: what it remembers, and what it did today (each change, the
+    // person's undo included, is one).
+    let view = app.assistant_view(Lang::Zh, None).unwrap();
+    let today = view["log"][0]["rows"].as_array().unwrap().len();
+    assert_eq!(view["context"]["memory"], "2 条", "{}", view["context"]);
+    assert_eq!(view["context"]["log"], format!("今天 {today} 次"), "{}", view["context"]);
+    assert_eq!(app.assistant_view(Lang::En, None).unwrap()["context"]["memory"], "2 entries");
 }
 
 #[tokio::test]

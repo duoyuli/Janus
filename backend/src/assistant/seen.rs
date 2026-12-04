@@ -324,7 +324,7 @@ impl App {
                             json!({ "at": at, "app": app, "what": what, "why": why, "line": line })
                         })
                         .collect::<Vec<_>>(),
-                    "more": (more > 0).then(|| tr!(l, "另有 {more} 件，在「信息源」里", "{more} more, under Sources")),
+                    "more": (more > 0).then(|| tr!(l, "另有 {more} 件，在「上下文」里", "{more} more, under Context")),
                 })
             }
             _ => Value::Null,

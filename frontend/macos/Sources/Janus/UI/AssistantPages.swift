@@ -1,13 +1,14 @@
 import SwiftUI
 
-// The assistant's pages of what it wrote: every brief to look back at, what it keeps about the
-// person (关于我), and what it did. Each is the server's view; the page only lays it out.
+// The assistant's pages of what it wrote: every brief to look back at, and, on its context page,
+// what it keeps about the person (另一个我) and what it did (操作记录). Each is the server's view;
+// the page only lays it out.
 // @project-doc docs/architecture/20261031-frontend.md#assistant
 
 /// When the daily brief is written, behind a button that says how it stands (the server's words:
 /// 「每天 08:30」 or 「每日简报已关闭」): a panel with the brief's switch and time. Saved only by
 /// 「保存」; 「取消」 leaves it as it was. The time is in Janus's time zone. How often it organizes
-/// in between is with the sources (`AssistantOrganizeRow`).
+/// in between heads its memory (`AssistantOrganizeRow`).
 // @project-doc docs/architecture/20261031-frontend.md#assistant
 struct AssistantSchedule: View {
     let store: AppStore
@@ -170,7 +171,7 @@ struct AssistantBriefs: View {
                         .help(L.text("回到对话，带上这份简报接着问"))
                         Spacer()
                         Button(L.text("删除"), role: .destructive) { drop(b["id"].str, title: b["title"].str) }
-                            .help(L.text("删掉这份简报；「记录」里仍记着写过它"))
+                            .help(L.text("删掉这份简报；「操作记录」里仍记着写过它"))
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -184,7 +185,7 @@ struct AssistantBriefs: View {
     }
 }
 
-/// 关于我: what the assistant keeps about the person, by topic; each entry with where it came
+/// 另一个我: what the assistant keeps about the person, by topic; each entry with where it came
 /// from, whether it is new or changed today (and what it was), to rewrite or delete; and a way to
 /// write one of their own.
 struct AssistantMemory: View {
@@ -198,9 +199,10 @@ struct AssistantMemory: View {
     var body: some View {
         let page = view["memory"]
         let topics = page["topics"].array
-        PageHeader(title: L.text("关于我"), subtitle: L.text("助理从你的对话、通知和会话里自己记的，不用审批，你随时能改、能删")) {
+        AssistantContextLead(text: L.text("助理从你的对话、通知和会话里自己记的，不用审批，你随时能改、能删")) {
             Button(L.text("自己写一条")) { adding = true; text = ""; topic = "" }
         }
+        Card { AssistantOrganizeRow(store: store, setup: view["setup"]) }
         Text(page["line"].str).font(.callout).foregroundStyle(.secondary)
         if adding {
             Card {
@@ -255,12 +257,12 @@ struct AssistantMemory: View {
     }
 
     private func drop(_ id: String, text: String) {
-        guard confirm(L.text("删除这条记忆？"), L.text("「\(L.short(text, 60))」会从「关于我」删掉，助理之后不再用它。"), ok: L.text("删除")) else { return }
+        guard confirm(L.text("删除这条记忆？"), L.text("「\(L.short(text, 60))」会从「另一个我」里删掉，助理之后不再用它。"), ok: L.text("删除")) else { return }
         Task { await store.dropAssistantMemory(id) }
     }
 }
 
-/// What the assistant did, by day, newest first, with its briefs: each row with what can be done
+/// 操作记录: what the assistant did, by day, newest first, with its briefs: each row with what can be done
 /// about it — undo it, see the brief, open the proposal while it waits.
 struct AssistantLog: View {
     let store: AppStore
@@ -268,9 +270,9 @@ struct AssistantLog: View {
 
     var body: some View {
         let days = view["log"].array
-        PageHeader(title: L.text("记录"), subtitle: L.text("助理每一次写记忆、记待办、提方案、整理文件夹、写简报都记在这里；能撤销的在这里撤销"))
+        AssistantContextLead(text: L.text("助理每一次写记忆、记待办、提方案、整理文件夹、写简报都记在这里；能撤销的在这里撤销")) { EmptyView() }
         if days.isEmpty {
-            EmptyNote(L.text("还没有记录。助理做的每件事都记在这里。"))
+            EmptyNote(L.text("还没有操作记录。助理做的每件事都记在这里。"))
         }
         ForEach(days, id: \.["day"].str) { d in
             Text(d["day"].str).font(.caption).foregroundStyle(.secondary).padding(.top, 6)

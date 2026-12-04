@@ -1,21 +1,95 @@
 import AppKit
 import SwiftUI
 
-// The assistant's sources (信息源): what it reads, each with its own settings, how often it
-// organizes what they bring, and what came in to judge and where it went. Its name, model,
-// privacy and WeChat are in its settings sheet (`AssistantSettingsSheet`).
+// The assistant's context (上下文): what it reads, what it remembers from that, and what it did,
+// each source with its own settings, how often it organizes what they bring into memory, and
+// what came in to judge and where it went. Its name, model, privacy and WeChat are in its settings sheet
+// (`AssistantSettingsSheet`).
 // @project-doc docs/architecture/20261031-frontend.md#assistant
 
-/// 信息源: on the left the sources, each a card whose own settings open under it, and how often it
-/// organizes what they bring; on the right what came in to judge (`AssistantSeen`). Side by side
+/// 上下文: three cards in the order things flow (the sources, the memory, the operations log), each
+/// with the server's line (`context`), and the chosen one's part under them.
+struct AssistantContextPage: View {
+    let store: AppStore
+    let view: JSON
+
+    var body: some View {
+        PageHeader(title: L.text("上下文"), subtitle: L.text("它读哪些地方、从中记住了什么、因此做了什么"))
+        HStack(spacing: 8) {
+            ForEach(AssistantContext.allCases) { part in
+                if part != AssistantContext.allCases.first {
+                    Image(systemName: "arrow.right").font(.caption).foregroundStyle(.tertiary).accessibilityHidden(true)
+                }
+                AssistantContextStep(part: part, line: view["context"][part.rawValue].str, chosen: store.assistantContext == part) {
+                    withAnimation(Motion.quick) { store.assistantContext = part }
+                }
+            }
+        }
+        switch store.assistantContext {
+        case .sources: AssistantSources(store: store, view: view)
+        case .memory: AssistantMemory(store: store, view: view)
+        case .log: AssistantLog(store: store, view: view)
+        }
+    }
+}
+
+/// One card of the context page: its part, the server's line about it, and whether it is shown.
+struct AssistantContextStep: View {
+    let part: AssistantContext
+    let line: String
+    let chosen: Bool
+    let pick: () -> Void
+    @Local private var hovered = false
+
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: 10)
+        Button(action: pick) {
+            HStack(spacing: 10) {
+                Image(systemName: part.symbol).font(.title3).foregroundStyle(chosen ? Color.accent : Color.secondary)
+                    .frame(width: 26).accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(part.title).font(.callout.weight(.semibold))
+                    Text(line).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                }
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, 12).padding(.vertical, 9)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(chosen ? Color.accent.opacity(0.1) : Color.card, in: shape)
+            .overlay(shape.strokeBorder(chosen ? Color.accent.opacity(0.5) : hovered ? Color.secondary.opacity(0.4) : Color.line))
+            .contentShape(shape)
+        }
+        .buttonStyle(.plain)
+        .onHover { hovered = $0 }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("\(part.title)，\(line)")
+        .accessibilityAddTraits(chosen ? [.isButton, .isSelected] : .isButton)
+    }
+}
+
+/// The line a part of the context page starts with: what it is, and what can be done there.
+struct AssistantContextLead<Actions: View>: View {
+    let text: String
+    @ViewBuilder var actions: Actions
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 12) {
+            Text(text).font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 8)
+            actions
+        }
+    }
+}
+
+/// 信息源: on the left the sources, each a card whose own settings open under it; on the right what came in to judge (`AssistantSeen`). Side by side
 /// when there is room, one under the other when not.
-struct AssistantSourcesPage: View {
+struct AssistantSources: View {
     let store: AppStore
     let view: JSON
 
     var body: some View {
         let sources = view["sources"].array
-        PageHeader(title: L.text("信息源"), subtitle: L.text("它读哪些地方、读进来的事怎么处理的，都在这里看、在这里改")) {
+        AssistantContextLead(text: L.text("它读这些地方；读进来的事怎么处理的，在右边看")) {
             Button(L.text("现在看一遍")) { Task { await store.collectAssistant() } }
                 .disabled(sources.isEmpty)
                 .help(L.text("马上从各个信息源收一遍新内容；平时系统通知每分钟、其他每 15 分钟自动收一次"))
@@ -54,7 +128,6 @@ struct AssistantSourcesPage: View {
             // A card is its source, whatever its line says: collecting rewrites the line, and must not
             // build the card anew under the person's hand.
             ForEach(sources, id: \.["id"].str) { s in AssistantSourceCard(store: store, source: s) }
-            Card { AssistantOrganizeRow(store: store, setup: view["setup"]) }
         }
     }
 
@@ -268,8 +341,9 @@ struct NotificationApps: View {
     }
 }
 
-/// How often the assistant looks over what its sources brought in, between briefs: one of the
-/// server's choices, saved as soon as it is picked.
+/// How often the assistant looks over what its sources brought in, between briefs, for what to
+/// remember: one of the server's choices, saved as soon as it is picked. It heads the memory part,
+/// as the step from the sources to what it remembers.
 struct AssistantOrganizeRow: View {
     let store: AppStore
     /// The view's `setup`: `organizeMinutes` and its `organizeChoices`.
@@ -277,7 +351,7 @@ struct AssistantOrganizeRow: View {
 
     var body: some View {
         let chosen = Binding(get: { setup["organizeMinutes"].int ?? 0 }, set: { m in Task { await store.setAssistantOrganize(minutes: m) } })
-        SettingRow(title: L.text("整理新内容"), detail: L.text("看看新收进来的内容，找出你的偏好和习惯记进「关于我」，需要时提文件夹的整理方案；没有新内容就不调用模型。待办由简报来找。"), font: .body) {
+        SettingRow(title: L.text("整理新内容"), detail: L.text("看看新收进来的内容，找出你的偏好和习惯记进「另一个我」，需要时提文件夹的整理方案；没有新内容就不调用模型。待办由简报来找。"), font: .body) {
             Picker(L.text("多久一次"), selection: chosen) {
                 ForEach(setup["organizeChoices"].array, id: \.self) { c in Text(c["label"].str).tag(c["minutes"].int ?? 0) }
             }

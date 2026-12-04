@@ -68,12 +68,14 @@ final class AppStore {
     var timeZoneQuery = ""
     /// The part of the assistant's page shown.
     var assistantPage: AssistantPage = .home
+    /// The part of the context page shown.
+    var assistantContext: AssistantContext = .sources
     /// The message of the assistant's conversation to bring into view once its page shows (「看消息」).
     var assistantFocus: String?
     /// The assistant's settings sheet (its name, model and privacy, WeChat): whether it is open, and its tab.
     var assistantSettingsOpen = false
     var assistantSettingsTab: AssistantSettingsTab = .model
-    /// The source cards on the assistant's 信息源 opened to their settings, by source id.
+    /// The source cards on the assistant's context page opened to their settings, by source id.
     var assistantSourcesOpen: Set<String> = []
     /// The brief the assistant's page shows; none for the latest.
     var assistantBrief: String?

@@ -24,7 +24,7 @@ struct AssistantTellCard: View {
                     Text(i["line"].str).font(.callout).textSelection(.enabled)
                 }
                 if let more = parts["more"].string {
-                    Button(more) { store.assistantPage = .sources }.buttonStyle(.link).font(.caption)
+                    Button(more) { store.showAssistantContext(.sources) }.buttonStyle(.link).font(.caption)
                 }
             } else {
                 Text(parts["title"].str).font(.body.weight(.semibold)).textSelection(.enabled)

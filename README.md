@@ -46,7 +46,7 @@ Janus is a native macOS app that organizes the coding agents you already use int
 **[The assistant](#a-personal-assistant-preview)** works for you alone (preview).
 
 - **Reads what you point it at.** Folders, what you said in your agent sessions, and notifications from the apps you pick, through a model endpoint you configure.
-- **Briefs, todos and what it knows about you.** One brief a day, the promises you make turned into todos, and an About me you can edit, each item with where it came from.
+- **Briefs, todos and what it knows about you.** One brief a day, the promises you make turned into todos, and what it remembers about you (Another Me), which you can edit, each item with where it came from.
 - **Speaks up, and answers in WeChat.** It decides which notifications are worth telling you, and you can talk to it from WeChat on your phone.
 - **Proposes, never acts alone.** It collects nothing until you agree, and folder changes wait for your approval, item by item.
 
@@ -169,7 +169,7 @@ Every paired device is listed in the Mac's settings, and unpairing one cuts it o
 The Assistant belongs to no team and works for you alone. With a model endpoint you configure (OpenAI Chat Completions, OpenAI Responses or Anthropic Messages), it reads what you point it at on your Mac: folders, what you said in Claude Code, Codex and Pi sessions (not the agents' replies), and system notifications from the apps you pick.
 
 - **Briefs.** One a day, at 08:30 by default. Every brief is kept, so you can page back to see what it read, what it noted and what came of it.
-- **About me and todos.** It keeps what it learns about you by topic, each item with where it came from, and turns promises you make into todos. You can edit, delete or restore any of it.
+- **Another Me and todos.** It keeps what it learns about you by topic, each item with where it came from, and turns promises you make into todos. You can edit, delete or restore any of it.
 - **Tells you on its own.** For the apps you choose, it decides which notifications are worth telling you, and holds them during quiet hours.
 - **Talks in WeChat.** Scan a QR code to connect your own WeChat ClawBot. What you write there is the same conversation, and the daily brief can go there too if you choose. Only the account that scanned is listened to, and approving and settings stay on the Mac.
 - **Proposes, never acts alone.** It can only propose folder changes, item by item. You approve some or all, and can undo them later. It cannot send messages, delete files or pay for anything.
@@ -179,7 +179,7 @@ Before it collects anything, it explains that this information is sent to your m
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/assets/screenshots/assistant-en-dark.png">
-    <img src="docs/assets/screenshots/assistant-en-light.png" width="880" alt="The Janus personal assistant: its pages in the toolbar (Chat, Briefs, Sources, About me, Log); at the head of the conversation the folder proposal waiting for approval and two todos, then three exchanges, each reply listing the todos, folder proposal and About me entry it noted">
+    <img src="docs/assets/screenshots/assistant-en-light.png" width="880" alt="The Janus personal assistant: its pages in the toolbar (Chat, Briefs, Context); at the head of the conversation the folder proposal waiting for approval and two todos, then three exchanges, each reply listing the todos, folder proposal and Another Me entry it noted">
   </picture>
 </p>
 <p align="center"><sub>The personal assistant: what it noted is listed under each reply, and its plan for the Downloads folder waits for your approval at the head of the conversation.</sub></p>

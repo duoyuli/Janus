@@ -1,20 +1,41 @@
 import Foundation
 
 /// The assistant's pages, in the order of the toolbar's segments: the conversation (with what
-/// waits for approval and the todos at its head), the briefs to look back at, the sources with
-/// what came in from them and where it went, what it keeps about the person, and what it did.
-/// Its name, model, privacy and WeChat are in its settings sheet (`AssistantSettingsTab`).
+/// waits for approval and the todos at its head), the briefs to look back at, and its context
+/// (`AssistantContext`). Its name, model, privacy and WeChat are in its settings sheet
+/// (`AssistantSettingsTab`).
 enum AssistantPage: String, CaseIterable, Identifiable {
-    case home, briefs, sources, memory, log
+    case home, briefs, context
     var id: String { rawValue }
 
     var title: String {
         switch self {
         case .home: L.text("对话")
         case .briefs: L.text("简报")
+        case .context: L.text("上下文")
+        }
+    }
+}
+
+/// The parts of the context page, in the order things flow: what it reads, what it remembers from
+/// that, and what it did.
+enum AssistantContext: String, CaseIterable, Identifiable {
+    case sources, memory, log
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
         case .sources: L.text("信息源")
-        case .memory: L.text("关于我")
-        case .log: L.text("记录")
+        case .memory: L.text("另一个我")
+        case .log: L.text("操作记录")
+        }
+    }
+
+    var symbol: String {
+        switch self {
+        case .sources: "tray.and.arrow.down"
+        case .memory: "brain"
+        case .log: "checklist"
         }
     }
 }
@@ -200,7 +221,7 @@ extension AppStore {
     /// Approve the changes of a proposal at `changes` (their `index`).
     func approveProposal(_ id: String, changes: [Int]) async {
         guard let r = await assistantDo("POST", "/proposals/\(API.q(id))/approve", ["changes": JSON.array(changes.map { JSON($0) })], failed: L.text("没整理成")) else { return }
-        if let e = r["error"].string { show(L.text("做了 \(r["done"].int ?? 0) 项，后面的停下了：\(e)")) } else { show(L.text("整理好了：\(r["done"].int ?? 0) 项，可以在「记录」里撤销")) }
+        if let e = r["error"].string { show(L.text("做了 \(r["done"].int ?? 0) 项，后面的停下了：\(e)")) } else { show(L.text("整理好了：\(r["done"].int ?? 0) 项，可以在「操作记录」里撤销")) }
     }
 
     func dismissProposal(_ id: String) async {
@@ -250,11 +271,18 @@ extension AppStore {
         await assistantDo("DELETE", "/todos/\(API.q(id))", failed: L.text("没删掉"))
     }
 
+    /// Show a part of the context page.
+    func showAssistantContext(_ part: AssistantContext) {
+        assistantContext = part
+        assistantPage = .context
+    }
+
     func forgetAssistant() async {
         guard confirm(L.text("删除助理的全部数据？"), L.text("模型设置、密钥、信息源、收进来的内容、关于你的记忆、待办、对话和日志都删掉，删了就找不回来。原来的文件不受影响。"), ok: L.text("全部删除")) else { return }
         await assistantDo("DELETE", "", failed: L.text("没删掉"))
         assistantSettingsOpen = false
         assistantPage = .home
+        assistantContext = .sources
         assistantBrief = nil
     }
 }
