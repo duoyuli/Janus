@@ -4,6 +4,14 @@ Janus 的版本按日期命名，新版本写在最上面，每节列出这一�
 
 Janus versions are named by date, newest first. Each section lists the changes of that version: what people can see, and bug fixes, performance and stability improvements (internal ones included), in Chinese and then in English. Write the section for a version in `CHANGELOG.md` before releasing it: the `Release` workflow uses that section as the GitHub Release notes and fails when there is no `## <version>` section. A release candidate (RC) gets a section too, titled with its version (`## 2026.11.27-rc.1`); when its changes ship in a stable version, merge those RC sections into the stable one. See [CI and releases](docs/operations/20261101-ci_release.md#release) for the format and the release steps.
 
+## 2026.12.04.10
+
+- 改进：Pi 的「API Key」改为和 Codex 一样的「自定义 API」：选接口格式（OpenAI Chat Completions、Anthropic Messages、OpenAI Responses），填 Base URL 和 API Key，默认模型可以不填。Pi 启动时从这个地址拉取模型列表，对话和数字员工里直接选，网关和自建服务都能接。原来只填了 DeepSeek、Anthropic 或 OpenAI 一个 Key 的 Pi 自动换成对应的地址。
+- 修复：添加 Agent 时，在 Claude Code 填的环境变量不再被带到 Pi。
+
+- Improved: Pi's API Key sign-in is now a Custom API like Codex's: pick the API format (OpenAI Chat Completions, Anthropic Messages, OpenAI Responses), enter the Base URL and API key, and optionally a default model. Pi reads the model list from that address when it starts, so gateways and self-hosted services work and their models can be picked in chats and for digital employees. A Pi that had a single DeepSeek, Anthropic or OpenAI key moves to that provider's address on its own.
+- Fixed: when adding an agent, environment variables typed for Claude Code no longer carry over to Pi.
+
 ## 2026.12.04.9
 
 - 修复：和 Claude Code 开新对话时，输入框下的选项不再被拆成三行：附件、选项和发送始终在一行，模型名太长时末尾省略。
