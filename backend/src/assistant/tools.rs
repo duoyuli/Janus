@@ -7,14 +7,18 @@
 //! | `remember`, `forget` | automatic | keep, rewrite or drop a memory entry; logged, can be restored |
 //! | `add_todo` | done then reported | note a todo; logged, can be taken back |
 //! | `propose_folder_changes` | approved first | list changes to a folder; nothing changes until the person approves |
+//! | `list_teams`, `team_status` | read | the teams the person lets it see, a run it passed on |
+//! | `delegate` | done then reported, or approved first | pass the person's ask on to a team (`teams`) |
+//! | `tell_team`, `answer_team`, `stop_team` | done then reported | the person's words to a run it passed on, or stop it |
 //!
-//! There is no tool to send, publish, delete or pay. Each kind of wake gets the tools its purpose
-//! needs (`Job::may_use`): the brief reads and notes todos, organizing reads and keeps memory and
-//! proposes folder changes, an answer to the person may use them all.
+//! There is no tool to send, publish, delete or pay, nor to approve or accept a team's work. Each
+//! kind of wake gets the tools its purpose needs (`Job::may_use`): the brief reads and notes todos,
+//! organizing reads and keeps memory and proposes folder changes, an answer to the person may use
+//! them all, and only it reaches the teams.
 // @project-doc docs/domains/20261202-assistant.md#tools
 
 use super::work::Job;
-use super::{Source, SourceKind, changes};
+use super::{Source, SourceKind, changes, teams};
 use crate::db::{FolderOp, Item, LogEntry, LogKind, MemoryEntry, Proposal, ProposalStatus, Todo};
 use crate::lang::{Lang, tr};
 use crate::orchestrator::App;
@@ -23,6 +27,8 @@ use crate::util::{new_id, now_ms};
 use anyhow::{Context, Result, bail};
 use serde_json::{Value, json};
 use std::path::Path;
+use std::sync::Arc;
+use std::sync::atomic::Ordering;
 
 /// The most items a search returns, and how much of an item's text a search shows.
 const FOUND_MAX: usize = 20;
@@ -44,6 +50,8 @@ pub enum Purpose {
     Memory,
     Todo,
     Folder,
+    /// The person's teams: only an answer to the person reaches them.
+    Team,
 }
 
 /// What the tool `name` is for; none for a name that is no tool.
@@ -53,30 +61,32 @@ pub fn purpose(name: &str) -> Option<Purpose> {
         "remember" | "forget" => Purpose::Memory,
         "add_todo" => Purpose::Todo,
         "propose_folder_changes" => Purpose::Folder,
+        "list_teams" | "team_status" | "delegate" | "tell_team" | "answer_team" | "stop_team" => Purpose::Team,
         _ => return None,
     })
 }
 
-/// The definitions of the tools `job` may use, as the sidecar hands them to the model.
-pub fn definitions(l: Lang, job: Job) -> Value {
+/// The definitions of the tools `job` may use, as the sidecar hands them to the model; the
+/// teams' only when the person lets it see a team (`teams`).
+pub fn definitions(l: Lang, job: Job, teams: bool) -> Value {
     let all = all_definitions(l);
-    let mine = all
-        .as_array()
-        .into_iter()
-        .flatten()
-        .filter(|t| purpose(t["name"].as_str().unwrap_or_default()).is_some_and(|p| job.may_use(p)));
+    let mine = all.as_array().into_iter().flatten().filter(|t| {
+        purpose(t["name"].as_str().unwrap_or_default()).is_some_and(|p| job.may_use(p) && (teams || p != Purpose::Team))
+    });
     Value::Array(mine.cloned().collect())
 }
 
+/// A tool's definition as the model reads it.
+pub(super) fn tool(name: &str, description: String, properties: Value, required: &[&str]) -> Value {
+    json!({
+        "name": name,
+        "description": description,
+        "parameters": { "type": "object", "properties": properties, "required": required, "additionalProperties": false },
+    })
+}
+
 fn all_definitions(l: Lang) -> Value {
-    let tool = |name: &str, description: String, properties: Value, required: &[&str]| {
-        json!({
-            "name": name,
-            "description": description,
-            "parameters": { "type": "object", "properties": properties, "required": required, "additionalProperties": false },
-        })
-    };
-    json!([
+    let mut all = json!([
         tool(
             "search_items",
             tr!(
@@ -170,7 +180,11 @@ fn all_definitions(l: Lang) -> Value {
             }),
             &["source", "title", "why", "changes"],
         ),
-    ])
+    ]);
+    if let Some(all) = all.as_array_mut() {
+        all.extend(teams::definitions(l));
+    }
+    all
 }
 
 /// When an item happened, for the agent: the date and time in Janus's time zone.
@@ -185,8 +199,14 @@ fn item_line(it: &Item, sources: &[Source], c: &Clock) -> String {
 }
 
 /// Log what a tool did, with the message of the wake that did it (`by`).
-fn log(app: &App, kind: LogKind, mut data: Value) -> Result<()> {
-    data["by"] = json!(*app.assistant.wake.lock().unwrap());
+pub(super) fn log(app: &App, kind: LogKind, data: Value) -> Result<()> {
+    let by = app.assistant.wake.lock().unwrap().clone();
+    log_by(app, kind, data, by)
+}
+
+/// Log what was done, shown under message `by` (none: under no message).
+pub(super) fn log_by(app: &App, kind: LogKind, mut data: Value, by: Option<String>) -> Result<()> {
+    data["by"] = json!(by);
     app.db.add_log(&LogEntry { id: new_id("l"), kind, data, at: now_ms(), undone_at: None })
 }
 
@@ -209,12 +229,11 @@ fn due_ms(raw: &str, zone: &jiff::tz::TimeZone) -> Result<i64> {
 }
 
 impl App {
-    /// Do tool `name` for the agent; the text it reads comes back, and whether it is an error.
     /// Call the tool `name` for a wake doing `job`, which has called `lookups` reading tools so far:
     /// what it says, and whether that is an error. A tool the job may not use is refused whatever
     /// the model was told.
-    pub(crate) fn assistant_tool(
-        &self,
+    pub(crate) async fn assistant_tool(
+        self: &Arc<Self>,
         job: Job,
         lookups: &mut usize,
         name: &str,
@@ -236,21 +255,43 @@ impl App {
                 return (text, true);
             }
         }
-        let _acting = self.assistant.acting.lock().unwrap();
-        let ready = self.assistant_settings().is_ok_and(|s| self.assistant_ready(&s));
-        if !ready {
-            return (
-                tr!(
-                    l,
-                    "助理的同意已经撤回，不再做这件事。",
-                    "The assistant's consent was withdrawn; this is not done."
-                ),
-                true,
+        let withdrawn = || {
+            let text = tr!(
+                l,
+                "助理的同意已经撤回，不再做这件事。",
+                "The assistant's consent was withdrawn; this is not done."
             );
-        }
-        match self.assistant_tool_inner(name, args, l) {
+            (text, true)
+        };
+        let ready = || self.assistant_settings().is_ok_and(|s| self.assistant_ready(&s));
+        let done = if p == Some(Purpose::Team) {
+            // What it does to a team is the team's, not the assistant's data a withdrawal clears:
+            // checked as it begins, not held through (it waits on the run).
+            if !ready() {
+                return withdrawn();
+            }
+            self.assistant_team_tool(name, args, l).await
+        } else {
+            let _acting = self.assistant.acting.lock().unwrap();
+            if !ready() {
+                return withdrawn();
+            }
+            self.assistant_tool_inner(name, args, l)
+        };
+        match done {
             Ok(text) => (text, false),
             Err(e) => (format!("{e:#}"), true),
+        }
+    }
+
+    /// The wake read words from outside (`sources` of these items are notifications or folders):
+    /// a goal it writes from now on waits for the person's go (`teams`).
+    fn note_outside_words<'a>(&self, sources: &[Source], items: impl IntoIterator<Item = &'a Item>) {
+        let outside = |id: &str| {
+            sources.iter().any(|s| s.id == id && matches!(s.kind, SourceKind::Notifications | SourceKind::Folder))
+        };
+        if items.into_iter().any(|it| outside(&it.source)) {
+            self.assistant.outside.store(true, Ordering::SeqCst);
         }
     }
 
@@ -265,11 +306,13 @@ impl App {
                     return Ok(tr!(l, "没有找到。", "Nothing found."));
                 }
                 let sources = self.db.list::<Source>()?;
+                self.note_outside_words(&sources, &found);
                 let c = self.clock();
                 Ok(found.iter().map(|it| item_line(it, &sources, &c)).collect::<Vec<_>>().join("\n"))
             }
             "read_item" => {
                 let it = self.db.item(&s("id"))?.context("没有这个条目")?;
+                self.note_outside_words(&self.db.list::<Source>()?, [&it]);
                 Ok(format!(
                     "{} · {}\n\n{}",
                     when(it.at, &self.clock()),
@@ -356,6 +399,8 @@ impl App {
             "list_folder" => {
                 let source = self.folder_source(&s("source"))?;
                 let names = changes::list(Path::new(&source.path), &s("path"), 300)?;
+                // A file's name is words from outside too.
+                self.assistant.outside.store(true, Ordering::SeqCst);
                 Ok(if names.is_empty() { tr!(l, "（空）", "(empty)") } else { names.join("\n") })
             }
             "propose_folder_changes" => {

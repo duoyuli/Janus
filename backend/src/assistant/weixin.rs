@@ -263,6 +263,7 @@ impl App {
             self.db.drop_weixin_link()?;
             self.db.weixin_unanswered(WeixinDelivery::Disconnected, now_ms())?;
             self.db.weixin_briefs_unsent(WeixinDelivery::Disconnected, now_ms())?;
+            self.db.team_notes_unsent(WeixinDelivery::Disconnected, now_ms())?;
             *w.bind_error.lock().unwrap() = None;
             if let Some(c) = creds
                 && let (Ok(ilink), Ok(rt)) = (self.ilink(), tokio::runtime::Handle::try_current())
@@ -297,8 +298,9 @@ impl App {
         match self.weixin_creds()? {
             Some(c) => {
                 self.start_receiving(c)?;
-                // A brief that waited to go when Janus stopped goes now, if WeChat still takes it.
-                self.queue_weixin_brief()?;
+                // A brief or a team's note that waited to go when Janus stopped goes now, if WeChat
+                // still takes it.
+                self.queue_weixin_waiting()?;
             }
             None => {
                 self.db.drop_weixin_link()?;

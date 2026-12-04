@@ -76,7 +76,7 @@ mod tests;
 mod turn;
 mod views;
 
-pub use actions::{ActionReply, ActionRequest, Refused};
+pub use actions::{ActionReply, ActionRequest, Refused, RunAction, SessionTarget};
 use actions::{Decision, InputAction};
 use attempts::*;
 use board::*;
@@ -88,6 +88,8 @@ pub use loops::{LoopDef, WakeReason, words as loop_words};
 use mcp_server::*;
 use messages::Delivery;
 use prompts::*;
+pub(crate) use queue::Origin;
+pub(crate) use report::delivery_text;
 use report::*;
 use resume::*;
 

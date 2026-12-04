@@ -127,7 +127,7 @@ pub(super) fn delivery_summary(events: &[Event]) -> String {
 /// A delivery (`run.delivered` `data`) as one text for an agent that reads it later (the lead
 /// reopened, a Loop, the team memory's consolidation): the conclusion, the report and where the
 /// result is.
-pub(super) fn delivery_text(d: &Value) -> String {
+pub(crate) fn delivery_text(d: &Value) -> String {
     let mut parts: Vec<&str> = vec![];
     for key in ["headline", "summary"] {
         let t = d[key].as_str().unwrap_or("").trim();

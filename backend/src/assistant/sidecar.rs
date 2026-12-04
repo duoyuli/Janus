@@ -43,7 +43,7 @@ pub fn version() -> String {
 /// through (only a judgment asks).
 pub(crate) trait Talk {
     /// The tool's text and whether it is an error.
-    fn tool(&mut self, name: &str, args: &Value) -> (String, bool);
+    async fn tool(&mut self, name: &str, args: &Value) -> (String, bool);
     /// Let one more model request through, or say why not.
     fn admit(&mut self) -> Result<(), String> {
         Ok(())
@@ -52,12 +52,6 @@ pub(crate) trait Talk {
     /// without waiting for the model's last words.
     fn ended(&self) -> bool {
         false
-    }
-}
-
-impl<F: FnMut(&str, &Value) -> (String, bool)> Talk for F {
-    fn tool(&mut self, name: &str, args: &Value) -> (String, bool) {
-        self(name, args)
     }
 }
 
@@ -195,7 +189,7 @@ impl App {
                 match msg["type"].as_str() {
                     Some("tool") => {
                         let name = msg["name"].as_str().unwrap_or_default();
-                        let (text, error) = talk.tool(name, &msg["args"]);
+                        let (text, error) = talk.tool(name, &msg["args"]).await;
                         if talk.ended() {
                             return Ok(text);
                         }

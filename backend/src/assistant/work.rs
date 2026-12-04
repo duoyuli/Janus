@@ -47,7 +47,9 @@ pub enum Job {
 impl Job {
     /// Whether this wake may use a tool for `p`. The brief and organizing have different ends:
     /// the brief finds what the person has to do (todos), organizing finds who they are (memory)
-    /// and folders to tidy. An answer to the person may do whatever they ask; a test nothing.
+    /// and folders to tidy. An answer to the person may do whatever they ask, and only it reaches
+    /// the teams; a test nothing.
+    // @project-doc docs/domains/20261202-assistant.md#teams
     pub fn may_use(self, p: tools::Purpose) -> bool {
         use tools::Purpose::*;
         match self {
@@ -73,7 +75,22 @@ impl Drop for Awake<'_> {
     fn drop(&mut self) {
         *self.0.assistant.doing.lock().unwrap() = None;
         *self.0.assistant.wake.lock().unwrap() = None;
+        *self.0.assistant.answering.lock().unwrap() = None;
         self.0.assistant_changed();
+    }
+}
+
+/// A wake's tool calls, answered by the assistant's tools.
+struct WakeTalk<'a> {
+    app: &'a Arc<App>,
+    job: Job,
+    lookups: usize,
+    l: crate::lang::Lang,
+}
+
+impl super::sidecar::Talk for WakeTalk<'_> {
+    async fn tool(&mut self, name: &str, args: &Value) -> (String, bool) {
+        self.app.assistant_tool(self.job, &mut self.lookups, name, args, self.l).await
     }
 }
 
@@ -83,19 +100,21 @@ impl App {
     async fn wake(self: &Arc<Self>, job: Job, by: Option<&str>, prompt: String, history: Vec<Value>) -> Result<String> {
         let one = self.assistant.busy.lock().await;
         // Nothing to check before it begins: it always does.
-        Ok(self.wake_held(&one, job, by, prompt, history, vec![], || Ok(true)).await?.unwrap_or_default())
+        Ok(self.wake_held(&one, job, by, None, prompt, history, vec![], || Ok(true)).await?.unwrap_or_default())
     }
 
-    /// `wake`, with its lock (`busy`) already held and the pictures to show with the prompt
-    /// (`images`, pi's image content); none, and no wake, when `begin` says no as it begins.
-    /// `begin` is asked under `doing`'s lock, the one clearing the conversation checks, so a
-    /// clear comes whole before it or after the wake is marked begun.
+    /// `wake`, with its lock (`busy`) already held, the person's message it answers (`said`, an
+    /// answer's) and the pictures to show with the prompt (`images`, pi's image content); none,
+    /// and no wake, when `begin` says no as it begins. `begin` is asked under `doing`'s lock, the
+    /// one clearing the conversation checks, so a clear comes whole before it or after the wake
+    /// is marked begun.
     #[allow(clippy::too_many_arguments)] // the wake's lock and its prompt's parts, each its own
     async fn wake_held(
         self: &Arc<Self>,
         _one: &tokio::sync::MutexGuard<'_, ()>,
         job: Job,
         by: Option<&str>,
+        said: Option<&Message>,
         prompt: String,
         history: Vec<Value>,
         images: Vec<Value>,
@@ -115,6 +134,9 @@ impl App {
             *doing = Some(job);
         }
         *self.assistant.wake.lock().unwrap() = by.map(str::to_string);
+        // Each wake starts having read nothing from outside (`teams`).
+        *self.assistant.answering.lock().unwrap() = said.cloned();
+        self.assistant.outside.store(false, std::sync::atomic::Ordering::SeqCst);
         self.assistant_changed();
         // Said done also when the wake is dropped half way (its WeChat answering stopped).
         let _done = Awake(self);
@@ -124,22 +146,27 @@ impl App {
             let l = self.language();
             let c = self.clock();
             let sources = self.db.list::<Source>()?;
+            let mut system = prompts::system(l, settings.name(), &sources, &c.format(c.now, "%Y-%m-%d %H:%M %Z"));
+            let teams = if job.may_use(tools::Purpose::Team) { self.teams_prompt(&settings, l)? } else { None };
+            if let Some(teams) = &teams {
+                system.push_str("\n\n");
+                system.push_str(teams);
+            }
             let start = json!({
                 "type": "start",
                 "api": settings.api,
                 "baseUrl": settings.endpoint(),
                 "model": settings.model,
                 "key": key,
-                "system": prompts::system(l, settings.name(), &sources, &c.format(c.now, "%Y-%m-%d %H:%M %Z")),
+                "system": system,
                 "history": history,
                 "prompt": prompt,
                 "images": images,
-                "tools": tools::definitions(l, job),
+                "tools": tools::definitions(l, job, teams.is_some()),
                 // Only against a model that never stops: lookups are counted by the tools.
                 "maxTurns": 40,
             });
-            let mut lookups = 0;
-            let mut talk = |name: &str, args: &Value| self.assistant_tool(job, &mut lookups, name, args, l);
+            let mut talk = WakeTalk { app: self, job, lookups: 0, l };
             self.run_sidecar(&dir, &start, &mut talk, None).await
         }
         .await;
@@ -259,7 +286,7 @@ impl App {
 
     /// The pictures of `m` as pi's image content, read back and checked again; one gone or
     /// changed is left out.
-    fn assistant_images_of(&self, m: &Message) -> Vec<Value> {
+    pub(super) fn assistant_images_of(&self, m: &Message) -> Vec<Value> {
         let dir = self.cfg.layout.assistant_images().join(&m.id);
         m.images
             .iter()
@@ -284,6 +311,10 @@ impl App {
         // The person goes first: a judgment under way stops, none starts until they are answered.
         let _first = self.assistant_foreground()?;
         let one = self.assistant.busy.lock().await;
+        // Words that send a draft or set it aside are Janus's to read, not the model's.
+        if let Some(reply) = self.answer_draft_words(said, &still)? {
+            return Ok(Some(reply));
+        }
         let (midnight, _) = self.clock().today();
         let earlier = self.db.messages(midnight.min(said.at))?;
         let Some(at) = earlier.iter().position(|m| m.id == said.id) else { return Ok(None) };
@@ -304,11 +335,14 @@ impl App {
             })
             .collect();
         let id = new_id("a");
-        let prompt = prompts::reply(self.language(), &said.text, said.via, said.images.len());
+        let l = self.language();
+        let mut prompt = prompts::reply(l, &said.text, said.via, said.images.len());
+        prompt.push_str(&self.teams_prompt_tail(&self.assistant_settings()?, l)?);
         let images = self.assistant_images_of(said);
         // Checked again as the wake begins: the conversation may be cleared just before.
         let begin = || Ok(self.db.has_message(&said.id)? && still());
-        let Some(reply) = self.wake_held(&one, Job::Reply, Some(&id), prompt, history, images, begin).await? else {
+        let wake = self.wake_held(&one, Job::Reply, Some(&id), Some(said), prompt, history, images, begin);
+        let Some(reply) = wake.await? else {
             return Ok(None);
         };
         let m = Message { id, kind: MessageKind::Reply, text: reply, at: now_ms(), via: said.via, images: vec![] };
@@ -438,8 +472,9 @@ impl App {
     }
 
     /// Undo logged action `id`: restore a memory entry as it was, take a todo back, move folder
-    /// changes back. What could not be undone is named in `left`.
-    pub fn undo_assistant(&self, id: &str) -> Result<Value> {
+    /// changes back, stop a run passed on to a team before it delivers. What could not be undone
+    /// is named in `left`.
+    pub async fn undo_assistant(self: &Arc<Self>, id: &str) -> Result<Value> {
         let e = self.db.log_entry(id)?.context("没有这条记录")?;
         if e.undone_at.is_some() {
             bail!("这一步已经撤销过了");
@@ -475,7 +510,21 @@ impl App {
                 let done: Vec<FolderOp> = serde_json::from_value(e.data["done"].clone())?;
                 changes::undo(Path::new(&source.path), &done)
             }
-            LogKind::Proposed | LogKind::Collected | LogKind::Brief | LogKind::Judged | LogKind::Digest => {
+            LogKind::Delegated => {
+                let run = e.data["run"].as_str().unwrap_or_default();
+                let row = self.db.run(run)?.context("这个任务已经删了")?;
+                self.stop_passed_on(&row).await?;
+                vec![]
+            }
+            LogKind::Proposed
+            | LogKind::Collected
+            | LogKind::Brief
+            | LogKind::Judged
+            | LogKind::Digest
+            | LogKind::Drafted
+            | LogKind::Relayed
+            | LogKind::Answered
+            | LogKind::Stopped => {
                 bail!("这一步没有可以撤销的")
             }
         };

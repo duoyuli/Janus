@@ -41,6 +41,18 @@ struct AssistantView: View {
                 }
             }
         }
+        .sheet(isPresented: Binding(get: { store.assistantGoalDraft != nil }, set: { if !$0 { store.assistantGoalDraft = nil } })) {
+            if let d = a["teams"]["drafts"].array.first(where: { $0["id"].str == store.assistantGoalDraft }) {
+                AssistantDraftSheet(store: store, draft: d) { store.assistantGoalDraft = nil }
+            } else {
+                // Sent, let go or lapsed meanwhile.
+                VStack(spacing: 12) {
+                    Text(L.text("这个草稿已经处理过了")).foregroundStyle(.secondary)
+                    Button(L.text("关闭")) { store.assistantGoalDraft = nil }
+                }
+                .padding(24).frame(width: 360)
+            }
+        }
         .sheet(isPresented: Binding(get: { store.assistantProposal != nil }, set: { if !$0 { store.assistantProposal = nil } })) {
             if let p = a["today"]["proposals"].array.first(where: { $0["id"].str == store.assistantProposal }) {
                 AssistantProposalSheet(store: store, proposal: p) { store.assistantProposal = nil }
@@ -65,7 +77,7 @@ struct AssistantView: View {
                 }
                 ToolbarItem {
                     Button { store.assistantSettingsOpen = true } label: { Label(L.text("助理设置"), systemImage: "gearshape") }
-                        .help(L.text("名字、模型与隐私、微信"))
+                        .help(L.text("名字、模型与隐私、团队、微信"))
                 }
             }
         }
@@ -261,15 +273,20 @@ struct AssistantStrip: View {
 
     var body: some View {
         let t = view["today"]
+        let drafts = view["teams"]["drafts"].array
         let proposals = t["proposals"].array
         let todos = t["todos"].array
-        if !proposals.isEmpty || !todos.isEmpty {
+        if !drafts.isEmpty || !proposals.isEmpty || !todos.isEmpty {
             // As tall as it is while the card has room, scrolling in place when not: a long list of
             // todos never pushes the conversation and its field out of the window.
             Yielding {
                 VStack(alignment: .leading, spacing: 0) {
-                    ForEach(Array(proposals.enumerated()), id: \.element["id"].str) { i, p in
+                    ForEach(Array(drafts.enumerated()), id: \.element["id"].str) { i, d in
                         if i > 0 { Divider().padding(.leading, 12) }
+                        AssistantDraftLine(store: store, draft: d)
+                    }
+                    ForEach(Array(proposals.enumerated()), id: \.element["id"].str) { i, p in
+                        if i > 0 || !drafts.isEmpty { Divider().padding(.leading, 12) }
                         HStack(spacing: 8) {
                             Text(L.text("等你批")).fontWeight(.semibold).foregroundStyle(Tone.amber.color)
                             Text(p["title"].str).lineLimit(1)
@@ -281,7 +298,7 @@ struct AssistantStrip: View {
                         .padding(.horizontal, 12).padding(.vertical, 7)
                     }
                     if !todos.isEmpty {
-                        if !proposals.isEmpty { Divider().padding(.leading, 12) }
+                        if !proposals.isEmpty || !drafts.isEmpty { Divider().padding(.leading, 12) }
                         todoLine(todos)
                         if open {
                             VStack(alignment: .leading, spacing: 6) {
@@ -347,7 +364,12 @@ struct AssistantMessage: View {
     let message: JSON
 
     var body: some View {
-        if !message["parts"].isNull {
+        if message["kind"].str == "team", !message["parts"].isNull {
+            HStack {
+                AssistantTeamCard(store: store, message: message).help(message["at"].str)
+                Spacer(minLength: 80)
+            }
+        } else if !message["parts"].isNull {
             HStack {
                 AssistantTellCard(store: store, kind: message["kind"].str, parts: message["parts"]).help(message["at"].str)
                 Spacer(minLength: 80)
@@ -462,7 +484,7 @@ struct AssistantSettingsSheet: View {
 
     var body: some View {
         let view = store.assistant ?? .null
-        SheetLayout(title: L.text("助理设置"), subtitle: L.text("它叫什么、用哪个模型、能读到多少，以及微信")) {
+        SheetLayout(title: L.text("助理设置"), subtitle: L.text("它叫什么、用哪个模型、能读到多少、能把事交给哪些团队，以及微信")) {
             AssistantAvatar(size: 34)
         } trailing: {
             Picker(L.text("设置的页面"), selection: Binding(get: { store.assistantSettingsTab }, set: { store.assistantSettingsTab = $0 })) {
@@ -475,6 +497,8 @@ struct AssistantSettingsSheet: View {
                 case .model:
                     Card { AssistantNameRow(store: store, name: view["setup"]["name"].str, shown: view["name"].str) }
                     AssistantSettings(store: store, view: view)
+                case .teams:
+                    AssistantTeamsSettings(store: store, teams: view["setup"]["teams"])
                 case .weixin:
                     AssistantWeixin(store: store, w: view["weixin"])
                 }

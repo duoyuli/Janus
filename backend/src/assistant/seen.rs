@@ -264,8 +264,8 @@ impl App {
         }))
     }
 
-    /// What a tell or digest message shows besides its text: its source line, the fact it rests
-    /// on, the next step; or the events it lists.
+    /// What a tell, digest or team's message shows besides its text: its source line, the fact it
+    /// rests on, the next step; the events it lists; the team and its run.
     pub(super) fn message_parts(&self, m: &Message, sources: &[Source], c: &Clock, l: Lang) -> Result<Value> {
         let kept: HashSet<&str> = sources.iter().map(|s| s.id.as_str()).collect();
         Ok(match m.kind {
@@ -306,6 +306,7 @@ impl App {
                     "next": parts.next,
                 })
             }
+            MessageKind::Team => self.team_note_parts(m, l)?,
             MessageKind::Digest => {
                 let (items, more) = self.db.digest_of(&m.id)?.unwrap_or_default();
                 json!({

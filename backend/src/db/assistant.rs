@@ -93,6 +93,9 @@ wire_enum! {
         Tell = "tell",
         /// What was held for the person, listed by Janus without the model (`assistant_digests`).
         Digest = "digest",
+        /// What a team's run the assistant passed on asked or delivered, written by Janus without
+        /// the model (`assistant_team_notes`).
+        Team = "team",
     }
 }
 
@@ -152,6 +155,19 @@ wire_enum! {
         Judged = "judged",
         /// Janus listed what was held (`digest`, `message`, `count`).
         Digest = "digest",
+        /// The assistant sent a goal to a team (`delegation`, `run`, `team`, `goal`); undoing it
+        /// stops the run, while it is not delivered.
+        Delegated = "delegated",
+        /// The assistant wrote a goal for a team, to go once the person says so (`delegation`,
+        /// `team`, `goal`, `code`).
+        Drafted = "drafted",
+        /// The assistant passed the person's words on to a team's lead (`run`, `team`, `text`).
+        Relayed = "relayed",
+        /// The assistant answered a team's question with the person's words (`run`, `team`, `n`,
+        /// `answer`).
+        Answered = "answered",
+        /// The assistant stopped a team's run the person asked it to (`run`, `team`).
+        Stopped = "stopped",
     }
 }
 
@@ -582,8 +598,9 @@ impl Db {
     pub fn clear_conversation(&self) -> Result<()> {
         let mut conn = self.0.lock().unwrap();
         let tx = conn.transaction()?;
-        tx.execute("DELETE FROM assistant_messages WHERE kind IN ('user', 'reply', 'tell', 'digest')", [])?;
+        tx.execute("DELETE FROM assistant_messages WHERE kind IN ('user', 'reply', 'tell', 'digest', 'team')", [])?;
         tx.execute("DELETE FROM assistant_weixin_replies", [])?;
+        tx.execute("DELETE FROM assistant_team_notes", [])?;
         tx.execute("DELETE FROM assistant_tells", [])?;
         tx.execute("UPDATE assistant_decisions SET message = NULL WHERE message IS NOT NULL", [])?;
         tx.execute("UPDATE assistant_digests SET message = NULL WHERE message IS NOT NULL", [])?;
@@ -674,7 +691,8 @@ impl Db {
              DELETE FROM assistant_weixin_briefs;
              DELETE FROM assistant_events; DELETE FROM assistant_batches; DELETE FROM assistant_batch_members;
              DELETE FROM assistant_attempts; DELETE FROM assistant_decisions; DELETE FROM assistant_digests;
-             DELETE FROM assistant_digest_members; DELETE FROM assistant_tells;",
+             DELETE FROM assistant_digest_members; DELETE FROM assistant_tells;
+             DELETE FROM assistant_delegations; DELETE FROM assistant_team_notes;",
         )?;
         super::judge::bump_grant(&tx, crate::util::now_ms())?;
         tx.commit()?;

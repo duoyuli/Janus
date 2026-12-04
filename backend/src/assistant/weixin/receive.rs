@@ -44,6 +44,8 @@ pub(super) enum Reply {
     NotText { context: String, at: i64 },
     /// Brief `id`, in `context` of the person's message sent at `at` (`brief`).
     Brief { id: String, context: String, at: i64 },
+    /// Note `id` of a team's run (`assistant::teams`), likewise.
+    Team { id: String, context: String, at: i64 },
 }
 
 impl App {
@@ -168,13 +170,11 @@ impl App {
                 None => Reply::NotText { context, at },
             });
         }
-        // The person wrote: their latest context is kept for the briefs, and a brief still
-        // waiting goes before the answers.
+        // The person wrote: their latest context is kept for the briefs and the teams' notes,
+        // and what still waits goes before the answers.
         if let Some((context, at)) = latest {
             self.keep_weixin_context(conn, &context, at);
-            if let Some(brief) = self.weixin_brief_to_catch_up(&context, at) {
-                replies.insert(0, brief);
-            }
+            replies.splice(0..0, self.weixin_waiting(&context, at));
         }
         if last_in.is_some() {
             self.assistant_changed();
@@ -196,6 +196,7 @@ impl App {
                     self.send_weixin(&conn, &text, &context, at).await;
                 }
                 Reply::Brief { id, context, at } => self.send_weixin_brief(&conn, &id, &context, at).await,
+                Reply::Team { id, context, at } => self.send_weixin_team(&conn, &id, &context, at).await,
                 Reply::Answer { mut said, pictures, context, at } => {
                     let outcome = if self.weixin_pictures(&conn, &mut said, &pictures).await {
                         self.answer_one(&conn, &said, &context, at).await

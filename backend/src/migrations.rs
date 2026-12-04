@@ -452,6 +452,24 @@ pub const MIGRATIONS: &[Migration] = &[
             Step::Add { at: Target::Config(ConfigKind::Assistant), field: "briefWeixin", default: || serde_json::json!(false) },
         ],
     },
+    Migration {
+        version: 49,
+        name: "助理能把事交给团队：设置加上每个工作区让不让它派（已有的都不让），记下它起草和派出的任务、团队那边的动态",
+        steps: &[
+            Step::Sql(
+                "CREATE TABLE IF NOT EXISTS assistant_delegations (
+                     id TEXT PRIMARY KEY, said TEXT NOT NULL, via TEXT NOT NULL, said_at INTEGER NOT NULL,
+                     words TEXT NOT NULL, workspace TEXT NOT NULL, goal TEXT NOT NULL, context TEXT NOT NULL,
+                     state TEXT NOT NULL, why TEXT, code INTEGER, run TEXT,
+                     created_at INTEGER NOT NULL, decided_at INTEGER);
+                 CREATE INDEX IF NOT EXISTS assistant_delegations_run ON assistant_delegations (run);
+                 CREATE TABLE IF NOT EXISTS assistant_team_notes (
+                     message TEXT PRIMARY KEY, run TEXT NOT NULL, seq INTEGER NOT NULL, kind TEXT NOT NULL,
+                     n INTEGER NOT NULL, key TEXT, weixin TEXT, weixin_at INTEGER, UNIQUE (run, seq));",
+            ),
+            Step::Add { at: Target::Config(ConfigKind::Assistant), field: "teams", default: || serde_json::json!({}) },
+        ],
+    },
 ];
 
 /// The data version this build reads and writes.

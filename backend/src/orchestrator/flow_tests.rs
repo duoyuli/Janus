@@ -7,6 +7,7 @@ use super::*;
 // The flows of each area live in their own files under `orchestrator/flow_tests/`; this file keeps
 // the harness and the task lifecycle.
 mod actions;
+mod assistant;
 mod board_rules;
 mod chats;
 mod collaboration;

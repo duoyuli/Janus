@@ -83,6 +83,8 @@ final class AppStore {
     var assistantScheduleOpen = false
     /// The proposal opened for approval, over the home page.
     var assistantProposal: String?
+    /// The goal the assistant drafted for a team, opened to edit before it goes.
+    var assistantGoalDraft: String?
     /// What the person is writing to the assistant, and the pictures pasted with it, kept while
     /// they look at other pages.
     var assistantDraft = ""

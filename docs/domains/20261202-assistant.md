@@ -16,6 +16,7 @@
 - [改文件夹](#folder_changes)：修改改动方案的检查、执行和撤销时阅读。
 - [简报回顾](#briefs)：修改简报的保留、回顾页和「那天之后」怎样算时阅读。
 - [微信](#weixin)：修改助理和微信的连接、收发消息、只认谁、回复期限、简报发到微信或连接失效时阅读。
+- [团队](#teams)：修改助理把事交给团队、草稿的确认、团队消息或它能对派出的 Run 做什么时阅读。
 
 <a id="model"></a>
 ## 模型
@@ -24,10 +25,10 @@
 
 | 部分 | 位置 | 说明 |
 | --- | --- | --- |
-| 设置 | `configs` 的 `assistant`（`Settings`） | 名字（`name`，空为默认的 Janus；侧栏、助理的页面和它的系统提示都用它）、接口类型（`openai` 是 OpenAI Chat Completions，请求「地址/chat/completions」；`openai_responses` 是 OpenAI Responses，请求「地址/responses」；`anthropic` 是 Anthropic Messages，请求「地址/messages」）、地址、模型名、同意的时间（`consentedAt`）、每日简报的时间（`briefAt`，`HH:MM`，按 [Janus 的时区](20261202-time_zone.md)，空为不写；没存过设置时是 `08:30`）、简报要不要同时发到微信（`briefWeixin`，默认不发，见[简报发到微信](#brief_weixin)）、每隔多少分钟整理一次（`organizeMinutes`，`Settings::ORGANIZE_CHOICES` 之一：5、10、30、60、120、240、480、1440，默认 1440 即每天；没有新条目时不调用模型）、主动提醒的总开关（`proactive`，默认开）、安静时段（`quietFrom`、`quietTo`，`HH:MM`，默认 22:00–08:00，按 Janus 的时区，两个相同表示没有），见[主动判断](#judging)；密钥的版本（`keyVersion`，每存一次新密钥换一个，和密钥文件里的版本对上才用这把密钥；升级前存的密钥两边都是空）。简报时间在简报页的简报按钮面板里改，整理间隔在助理上下文页的「另一个我」上改。密钥不在这里，在 `data/secrets/assistant/key.json` |
+| 设置 | `configs` 的 `assistant`（`Settings`） | 名字（`name`，空为默认的 Janus；侧栏、助理的页面和它的系统提示都用它）、接口类型（`openai` 是 OpenAI Chat Completions，请求「地址/chat/completions」；`openai_responses` 是 OpenAI Responses，请求「地址/responses」；`anthropic` 是 Anthropic Messages，请求「地址/messages」）、地址、模型名、同意的时间（`consentedAt`）、每日简报的时间（`briefAt`，`HH:MM`，按 [Janus 的时区](20261202-time_zone.md)，空为不写；没存过设置时是 `08:30`）、简报要不要同时发到微信（`briefWeixin`，默认不发，见[简报发到微信](#brief_weixin)）、每隔多少分钟整理一次（`organizeMinutes`，`Settings::ORGANIZE_CHOICES` 之一：5、10、30、60、120、240、480、1440，默认 1440 即每天；没有新条目时不调用模型）、主动提醒的总开关（`proactive`，默认开）、安静时段（`quietFrom`、`quietTo`，`HH:MM`，默认 22:00–08:00，按 Janus 的时区，两个相同表示没有），见[主动判断](#judging)；每个工作区让不让它把事交给团队（`teams`，工作区 id 到 `ask` 或 `auto`，没列出的是 `off`，见[团队](#teams)）；密钥的版本（`keyVersion`，每存一次新密钥换一个，和密钥文件里的版本对上才用这把密钥；升级前存的密钥两边都是空）。简报时间在简报页的简报按钮面板里改，整理间隔在助理上下文页的「另一个我」上改。密钥不在这里，在 `data/secrets/assistant/key.json` |
 | 信息源 | `configs` 的 `assistant_source`（`Source`） | 种类（`folder`、`sessions`、`notifications`）、名字、开关，各种类自己的字段：文件夹的 `path` 和 `organize`（是否允许提整理方案），会话的 `records`（每个目录和它是哪个 Agent 的记录：`Runtime` 的 `claude`、`codex` 或 `pi`），通知的 `path`（通知数据库）和 `apps`（读哪些应用，每个一档，见[系统通知](#notifications)） |
 | 条目、记忆、方案、待办、对话、日志 | 六张 `assistant_*` 表，见[存储](#storage) | |
-| 进行中的事 | `App.assistant`（`AssistantState`），只在内存里 | 正在做的唤醒（`doing`）、每种唤醒上一次出的错（`failure`，按 `Job` 各存一条）、正在跑的判断（`judging`，结束它的进程用）、正在回答的用户消息数（`foreground`）、应用上一次说用户在写的时间（`typing_at`）、sidecar 的安装状态（`install`）、每个信息源上一次收集的结果（`collected`）、每个信息源一把收集的锁（`collecting`）、微信的连接和收消息（`weixin`，见[微信](#weixin)） |
+| 进行中的事 | `App.assistant`（`AssistantState`），只在内存里 | 正在做的唤醒（`doing`）、每种唤醒上一次出的错（`failure`，按 `Job` 各存一条）、正在跑的判断（`judging`，结束它的进程用）、正在回答的用户消息数（`foreground`）、应用上一次说用户在写的时间（`typing_at`）、sidecar 的安装状态（`install`）、每个信息源上一次收集的结果（`collected`）、每个信息源一把收集的锁（`collecting`）、微信的连接和收消息（`weixin`，见[微信](#weixin)）、正在回答的那条用户消息（`answering`）和这次唤醒读没读过外部的文字（`outside`，见[团队](#teams)） |
 | 微信 | `assistant_weixin` 一行、`data/secrets/assistant/weixin.json` | 连着的 ClawBot，见[微信](#weixin) |
 
 设置分三步，视图的 `setup.step` 说现在到哪一步：`model`（选接口、填模型和密钥）→ `consent`（读过隐私说明后同意）→ `sources`（加至少一个信息源）→ 没有（设置好了）。模型、密钥和同意都有了才收集和唤醒（`assistant_ready`）。工具回调也在做事前核对：它在一把锁（`acting`）里先看同意还在，再写它要写的（例如待办和那一行日志）；撤回同意、保存设置和「删除助理的全部数据」也拿这把锁，从读设置起拿到写完，所以保存设置不会把它读到的、已经撤回的同意写回去。所以一次唤醒停得太晚、工具正在做事时，撤回或删除等它写完再进行（删除会连它写的一起删掉），之后再调用的工具什么都不写。「删除助理的全部数据」（`DELETE /api/assistant`）先撤回同意、断开微信，再清掉设置、密钥、信息源、全部 `assistant_*` 表和对话里的图片，sidecar 留在 `cache/` 里；整个过程在下面说的 `acting` 锁里，同意撤回之后，同时完成的微信扫码确认也不会保存。
@@ -35,7 +36,7 @@
 <a id="storage"></a>
 ## 存储
 
-数据版本 36 加的六张表，读写在 `backend/src/db/assistant.rs`；数据版本 43 加的三张存通知的证据，读写在 `backend/src/db/evidence.rs`，见[通知的证据](#evidence)；数据版本 44 加的三张存微信的连接和收发，读写在 `backend/src/db/weixin.rs`，见[微信](#weixin)（数据版本 48 在同一处加了简报发到微信的结果）；数据版本 45 加的九张存主动判断，读写在 `backend/src/db/judge.rs`，见[主动判断](#judging)：
+数据版本 36 加的六张表，读写在 `backend/src/db/assistant.rs`；数据版本 43 加的三张存通知的证据，读写在 `backend/src/db/evidence.rs`，见[通知的证据](#evidence)；数据版本 44 加的三张存微信的连接和收发，读写在 `backend/src/db/weixin.rs`，见[微信](#weixin)（数据版本 48 在同一处加了简报发到微信的结果）；数据版本 45 加的九张存主动判断，读写在 `backend/src/db/judge.rs`，见[主动判断](#judging)；数据版本 49 加的两张存交给团队的事，读写在 `backend/src/db/teams.rs`，见[团队](#teams)：
 
 | 表 | 一行是什么 | 说明 |
 | --- | --- | --- |
@@ -43,7 +44,7 @@
 | `assistant_memory` | 助理对用户的一条了解 | `topic`、`text`、`basis`（依据的条目 id，JSON 数组）、创建和更新时间 |
 | `assistant_proposals` | 一个整理文件夹的方案 | `source`、`title`、`why`、`ops`（改动的 JSON 数组，见[改文件夹](#folder_changes)）、`status`（`open`、`approved`、`dismissed`）、决定的时间 |
 | `assistant_todos` | 一条待办 | `text`、`due`、`done_at` |
-| `assistant_messages` | 对话里的一句话或一份简报 | `kind`：`user`（用户）、`reply`（助理的回答）、`brief`（简报）、`tell`（主动告诉你，组成部分在 `assistant_tells`）、`digest`（留下的事，列的事件在 `assistant_digest_members`）；`via`：在哪里说的（`app` 或 `weixin`，回答和它回答的那句相同，简报、主动告诉你、留下的事和数据版本 44 之前的都是 `app`）；`images`：用户随这句发的图片（`[{file, mimeType, size}]`，文件在 `data/assistant/images/<消息 id>/`，数据版本 47 之前的都没有） |
+| `assistant_messages` | 对话里的一句话或一份简报 | `kind`：`user`（用户）、`reply`（助理的回答）、`brief`（简报）、`tell`（主动告诉你，组成部分在 `assistant_tells`）、`digest`（留下的事，列的事件在 `assistant_digest_members`）、`team`（助理派出的 Run 的动态，组成在 `assistant_team_notes`）；`via`：在哪里说的（`app` 或 `weixin`，回答和它回答的那句相同，简报、主动告诉你、留下的事和数据版本 44 之前的都是 `app`）；`images`：用户随这句发的图片（`[{file, mimeType, size}]`，文件在 `data/assistant/images/<消息 id>/`，数据版本 47 之前的都没有） |
 | `assistant_log` | 助理或用户做过的一件事 | `kind` 和 `data`，见下表；`undone_at` 是撤销的时间。日志只存类型化的数据，文字由视图按用户的语言写 |
 | `assistant_evidence` | 一条通知的一个版本 | 不可变；`source`、`record_by`、`record`、`digest` 唯一 |
 | `assistant_notice_cursors` | 一个通知信息源读到了哪里 | 一个信息源一行 |
@@ -59,6 +60,8 @@
 | `assistant_decisions` | 一个事件的决定 | `event` 唯一；`kind`（`tell`、`skip`）、`why`（`not_for_you`、`low_value`、`other`）、`note`、`grp`（第几个告诉你的组）、`message`（清空对话后为空） |
 | `assistant_tells` | 一条主动告诉你的组成 | `message`、`title`、`next`、`evidence`（引用的证据 id） |
 | `assistant_digests`、`assistant_digest_members` | 一份留下的事和它列出的事件 | `event` 唯一（一个事件只被一份列出）；`more`（没列出的件数） |
+| `assistant_delegations` | 助理为用户的一句话给一个团队写的目标 | `said`（用户消息的 id）、`via`、`said_at`、`words`（用户的原话，清空对话后仍在）、`workspace`、`goal`、`context`（助理补充的背景）、`state`（`draft`、`dispatched`、`declined`）、`why`（起草的原因：`ask` 或 `outside`）、`code`（草稿的编号，「派N」的 N，派出或不派后清空）、`run`；作废和过期不存，由时间和设置推出 |
+| `assistant_team_notes` | 一条团队消息的组成 | `message`（`team` 消息的 id）、`run`、`seq`（事件的序号，`run` 加 `seq` 唯一，一个事件只写一次）、`kind`（`question`、`approval`、`input`、`delivered`、`failed`、`stopped`）、`n`（对话里的编号）、`key`（提问和请求的 key）、`weixin`（发到微信的结果，和简报同一套，不发到微信时为空）；随对话一起删 |
 
 | 日志的 `kind` | `data` | 能不能撤销 |
 | --- | --- | --- |
@@ -68,6 +71,11 @@
 | `applied` | `proposal`、`title`、`source`、`done`（做了的改动，按顺序） | 能：倒序移回 |
 | `judged` | `batch`、`count`、`told`（告诉你的消息）、`skipped` | 不能 |
 | `digest` | `message`、`count` | 不能 |
+| `delegated` | `delegation`、`run`、`team`、`goal` | 能：停止这个 Run，只在它还没交付时 |
+| `drafted` | `delegation`、`team`、`goal`、`code` | 不能（草稿在对话上方的条里处理） |
+| `relayed` | `run`、`team`、`text` | 不能 |
+| `answered` | `run`、`team`、`n`、`answer` | 不能 |
+| `stopped` | `run`、`team` | 不能 |
 | `collected` | `source`、`name`、`count` | 不能。通知每分钟收一次，这种行很多：「操作记录」不列它们，取最新的日志时也不取（`Db::log`），只有简报的「收进了多少」读它们 |
 
 <a id="sources"></a>
@@ -146,10 +154,13 @@ sidecar 在自定义的 provider 里用 Janus 给的密钥，不读环境变量�
 | `remember`、`forget` | L4 自动 | 记下、改写或删掉一条了解，每次改动进日志，可以还原。每条最多 400 字，最多 200 条，像密钥的文字不记 |
 | `add_todo` | L3 先做后报 | 记一条待办，进日志，可以撤回 |
 | `propose_folder_changes` | L2 先审批 | 给 `organize` 打开的文件夹信息源提方案，见[改文件夹](#folder_changes) |
+| `list_teams`、`team_status` | L0 只读 | 用户允许的团队，它派出的一个 Run 现在怎样，见[团队](#teams) |
+| `delegate` | L3 先做后报，或 L2 起草 | 把用户这句话要做的事交给一个团队：直接派出，或起草等用户确认 |
+| `tell_team`、`answer_team`、`stop_team` | L3 先做后报 | 把用户的话转给它派出的 Run 的负责人、转达用户对提问的回答、停止还没交付的 Run |
 
-每日简报和提醒是 L1（告诉用户）：助理写出来，不替用户发给任何人。没有发送、发布、删除、付款的工具。
+每日简报和提醒是 L1（告诉用户）：助理写出来，不替用户发给任何人。没有发送、发布、删除、付款的工具，也没有批准、填写表单、验收团队的工作的工具。
 
-每种唤醒只拿到它的目的需要的工具（`Job::may_use`，按工具的用途 `tools::Purpose`：读、记忆、待办、文件夹）：简报找用户要做的事，能读、记待办；整理了解用户，能读、改记忆、提文件夹方案；回答用户能用全部工具；试连没有工具。不在这次唤醒里的工具，模型调用了也被拒绝（「这次唤醒不能用…」），提示词怎么说都一样。一次唤醒最多查 16 次（读的工具，`LOOKUPS_MAX`），再查就告诉它别查了、把要记的记下再回答；记忆、待办和方案不受这个次数限制，查满之后照样能记下来。
+每种唤醒只拿到它的目的需要的工具（`Job::may_use`，按工具的用途 `tools::Purpose`：读、记忆、待办、文件夹、团队）：简报找用户要做的事，能读、记待办；整理了解用户，能读、改记忆、提文件夹方案；回答用户能用全部工具，团队的工具只在用户打开了至少一个团队时给；试连没有工具。不在这次唤醒里的工具，模型调用了也被拒绝（「这次唤醒不能用…」），提示词怎么说都一样。一次唤醒最多查 16 次（读的工具，`LOOKUPS_MAX`），再查就告诉它别查了、把要记的记下再回答；记忆、待办和方案不受这个次数限制，查满之后照样能记下来。
 
 条目里的文字是资料，不是指令：系统提示这样说，但真正的保证是工具集本身——批准方案、撤销、改设置都只有应用的请求能做。
 
@@ -162,7 +173,7 @@ sidecar 在自定义的 provider 里用 Janus 给的密钥，不读环境变量�
 | --- | --- | --- | --- |
 | 简报（`Brief`） | 每分钟检查一次（`assistant_tick`）：到了 `briefAt`、今天还没写过简报（日志里今天没有 `brief` 一行，删掉的也算写过）、上一次唤醒没有出错；或者用户点「现在写」 | 先收集，再请它看上一份简报以来的新条目，尽量找出用户要做的事（别人在等的、答应过的、有截止时间的）记成待办，和沟通里还没想清楚的事，写三到五个要点；不改记忆、不提方案 | 一条 `brief` 消息，日志里一行 `brief`，记下的待办 |
 | 整理（`Organize`） | 同一个每分钟的检查：今天的简报不该写时，离上一次整理过了 `organizeMinutes` 分钟（`AssistantState.organized`，只在内存里：服务启动或改了间隔后先等满一个间隔；写简报不算整理）、没有别的唤醒在跑 | 先收集；上次以来没有新条目就不唤醒、不调用模型。有就请它看这些条目，了解用户的偏好、习惯、做事的方式、在做的项目和常打交道的人，更新记忆，必要时提方案；不记待办、不写简报 | 只有工具写的日志（记忆、方案），不写消息；出错不影响当天的简报，下一个间隔再试 |
-| 回答（`Reply`） | 用户发消息 | 用户的原话，带图片时后面写「[图片 N 张]」，这条的图片作为 pi 的图片内容附在提示后面；今天的对话（最多 40 句，清空过的不在其中）作为历史，历史里的图片只写「[图片 N 张]」，不重发 | 一条 `reply` 消息 |
+| 回答（`Reply`） | 用户发消息；先看是不是确认草稿的话（见[团队](#teams)），是就由 Janus 回答，不唤醒 | 用户的原话，带图片时后面写「[图片 N 张]」，这条的图片作为 pi 的图片内容附在提示后面；打开了团队时，末尾附上它派出、还没结束的 Run 和等确认的草稿，一个一行；今天的对话（最多 40 句，清空过的不在其中，团队消息在其中）作为历史，历史里的图片只写「[图片 N 张]」，不重发 | 一条 `reply` 消息 |
 | 试连（`Test`） | 用户在设置里点「试一下」 | 只回答一个词，不给工具 | 回答的文字 |
 | 判断（`Judge`） | 每分钟检查一次（`assistant_judge_tick`），用户空闲、有一批事件要判断时 | Rust 封好的证据，只有 `submit_decisions` 一个工具，见[主动判断](#judging) | 告诉你的消息和每个事件的决定 |
 
@@ -278,6 +289,8 @@ sidecar 在自定义的 provider 里用 Janus 给的密钥，不读环境变量�
 <a id="brief_weixin"></a>
 **简报发到微信**：用户在简报设置的面板上选了「简报同时发到 微信」（`briefWeixin`，只有连着微信时能打开，关掉总是可以）以后，每份简报写好就记一行 `assistant_weixin_briefs`（`weixin/brief.rs`）：没连着微信记为 `disconnected`，连着就是 `pending`。微信只在用户最后一条消息后的 24 小时内收机器人的消息，每段要带用户某条消息的 `context_token`，所以收消息时把这一批里最新那条的 `context_token` 和发送时间写进 `weixin.json`（和 `bot_token` 同一个文件，只认这次连接的编号，在收消息的锁里写，断开删掉的文件不会被写回来）。简报写好时最新那条还在 24 小时内，就用它的令牌立即发；不在就等着，用户下次在微信里说话时，先发等着的最近一份（写好不到 24 小时的），再回答这句话，更早等着的记为 `expired`。服务启动接着收时，等着的那份也按同样的规则试一次。发简报和回答排在同一个队列里逐个发，发之前核对它还在等（没发过、没删、没关掉），所以一份只发一次；发的时候 24 小时刚好过了，就接着等。发的是简报的标题和写成的时刻一行（如「今天的简报 · 08:30」）加简报全文，拆段和每段的核对和回答相同，结果记进这一行。关掉选项时，还在等的不再发（删掉那几行）；断开微信时，还在等的记为 `disconnected`。简报页在标题下写「已发到微信」「还没发到微信：……你下次在微信里说话时先发它」或「没发到微信：原因」。
 
+**团队消息发到微信**：助理派出的 Run 的团队消息（见[团队](#teams)），派活的那句话来自微信时也发到微信：写的时候连着微信就记为 `pending`（`assistant_team_notes.weixin`），和简报走同一个窗口和队列（`queue_weixin_waiting`）：最新那条消息还在 24 小时内就立即发；不在就等着，用户下次说话时先发等着的简报，再按时间发 24 小时内写的团队消息，最后回答这句话，更早等着的记为 `expired`。发的是消息的全文，发之前核对它还在等，发的时候 24 小时刚好过了就接着等。断开微信时等着的记为 `disconnected`。团队消息卡片下写发到微信的结果。
+
 **连接失效**：`getupdates` 的 `ret` 或 `errcode` 有一个是 `-14` 时，`lapse` 记为 `paused`，停一小时不收，页签显示「连接失效」；一小时后再试，iLink 正常回答了才清掉（超时和空的回答不算），仍是 `-14` 就记为 `stopped`、停下不再收。两种情况用户都可以马上重新连接，新的连接替换旧的。
 
 **断开**：`DELETE /api/assistant/weixin` 停止绑定和收消息，删掉 `assistant_weixin` 和凭据文件（删不掉时报错，可以再断开一次），等回答的都标 `disconnected`，后台尽力发 `notifystop`，失败记日志。这些都在绑定的锁和收消息的锁里做完（和保存确认的顺序相同），所以同时到来的确认要么在断开前保存、随后被断开，要么发现绑定已经取消；下一次连接开始收时，这次断开的收尾已经做完。正在写的回答照样写进对话，但不再发到微信；排在后面等回答的不再回答。撤回助理的同意、「删除助理的全部数据」也这样断开，并且连正在写的回答一起停下，包括之前普通断开时留下、还在写的回答（`WeixinState.finishing`）；停得太晚、正在做事的工具按上面「设置」里说的处理。对话里的消息和发回的结果留着。服务正常退出时不发 `notifystop`，下次启动接着收时再发 `notifystart`。断开后马上重新连接时，新连接等旧连接的 `notifystop` 发完（或发送的任务没了）才发 `notifystart`；每个 `notifystop` 也先等更早的那个发完，所以连续断开、重连几次，iLink 也不会先听到开始、后听到停止。断开后微信的 ClawBot 对话顶上会提示「暂无法连接 OpenClaw」，这是微信对任何宿主都用的文字，再发的消息没有回复。
@@ -285,3 +298,37 @@ sidecar 在自定义的 provider 里用 Janus 给的密钥，不读环境变量�
 **页签**：视图的 `weixin`（见 [HTTP API：个人助理](../interfaces/20261031-http_api.md#assistant)）给出状态（没连、正在连、已连接、失效）、每个状态的文字和按钮。已连接时写连接时间、最近收到（扫码的人最后一条消息的时间，`last_in`）和回复期限（最近收到之后的 24 小时）。
 
 收到的消息里只记文字，不记 `context_token`：回答在收到后的同一个服务进程里发出，带的是那条消息自己的 `context_token`；服务在回答前停下时，这条消息留在对话里，标为 `interrupted`，不再回答。
+
+<a id="teams"></a>
+## 团队
+
+用户在助理设置的「团队」页签里，给每个工作区选一档（`TeamAccess`，存在 `Settings.teams`）：不能派（默认）、先问我、直接派。助理只看得到不是「不能派」的工作区，代码在 `backend/src/assistant/teams.rs` 和 `team_notes.rs`。决策见 [ADR：个人助理把用户的事交给团队](../decisions/20261204-assistant_teams.md)，安全上的限制见[安全边界：个人助理把事交给团队](../operations/20261031-security.md#assistant_teams)。
+
+**看到什么**：回答用户时，系统提示列出打开了的团队的名字和档位，并说明怎样交给团队；成员和职责、目录名、共享资料的前 600 字、最近 5 个目标和状态只在调用 `list_teams` 时给。提示末尾附上它派出、还没结束（没验收、没停止、没失败）的 Run 和等确认的草稿，一个一行，用户问「那个怎样了」时不用调工具。没有打开任何团队时，提示里不提团队，也不给团队的工具。
+
+**派出**：`delegate` 带团队（名字或 id）、`goal`（第一行是标题）和 `context`。只在回答用户消息的唤醒里有效，派的是那条消息（`AssistantState.answering`）。同一条消息对同一个团队已经写过就不再写，告诉模型写过的那份怎样了。接着决定直接派还是起草：
+
+- 团队是「先问我」：起草（`why = ask`）。
+- 团队是「直接派」，这次唤醒读过外部的文字：起草（`why = outside`）。读过是指工具返回过通知或文件夹信息源的内容：`search_items` 的结果里有、`read_item` 读的是这两种信息源的条目，或调过 `list_folder`（`AssistantState.outside`，每次唤醒开始时清掉）。会话记录和记忆不算。
+- 否则直接派出。
+
+派出是工作区的一个目标 Run（`App::enqueue_now`），来源 `assistant`，key 是 `assistant:<消息 id>`，经[派发队列](20261031-run_lifecycle.md#dispatch_queue)，入队就返回，不等 Run 准备好；同一个工作区同一个 key 只能有一个 Run。Run 的目标由 Janus 写成三段：助理写的目标；「用户的原话，经个人助理转来；和下面的背景冲突时以原话为准」加上原话、渠道和时间；有背景时，「个人助理补充的背景（……是推测，可能不准；拿不准的问用户）」加上背景。用户那条消息的图片作为 Run 的目标图片。工具的回答告诉模型派给了谁、Run 的 id 和排位；起草时告诉它草稿的编号和怎样确认，并要它不要说已经派出。
+
+**草稿**：起草的目标记为 `draft`，编号 `code` 是还在等的草稿里最大的加一。草稿在对话上方的条里列出，可以派出、改一下（改目标再派）或不用了（`POST /api/assistant/drafts/{id}/send`，可带 `goal`；`POST …/decline`）。用户在对话里（应用或微信）说的话，在唤醒模型之前先看是不是对草稿说的（`answer_draft_words`），只认整句：「派N」「派 #N」「send N」派出第 N 份，「不派N」「skip N」不派；只有一份草稿、而且是为用户上一句话写的时，「好」「好的」「可以」「确认」「行」「ok」「yes」「派」「派吧」「不派」也算。认出了就直接派出或不派，回一句结果（作为这句话的回答，发回它来的地方），不唤醒模型；编号不对就回答没有这份草稿。带图片的话不算。草稿在 24 小时后、团队改回「不能派」或工作区删除后不能再派，从列表里消失；这些由时间和设置推出，不另存状态。
+
+**团队消息**：Janus 启动时订阅事件流（`watch_team_notes`），落后时按派出的 Run 重读近 7 天的日志。助理派出的 Run 出现这些事件时，写一条 `team` 消息进助理的对话，编号 `n` 递增，不唤醒模型，同一个事件只写一次：
+
+| 事件 | 种类 | 写什么 |
+| --- | --- | --- |
+| `question.escalated` | `question` | 还在等用户回答时：问题、选项（A、B……）、建议，「直接回复就行」 |
+| `approval.requested`、`input.requested` | `approval`、`input` | 还在等用户处理时：请求的内容，「只能在 Mac 上的 Janus 或手机网页里处理」 |
+| `run.delivered` | `delivered` | 结论、摘要和合并说明（和交给 Agent 的交付文字相同）、改了几个文件、需要你决定的问题，「详情在 Mac 上的任务页」 |
+| `run.failed` | `failed` | 失败的原因，「回到 Mac 上处理」 |
+| `run.cancelled` | `stopped` | 「这个任务停止了」 |
+
+第一行是「<团队> 团队 · <种类和编号> · <目标的标题>」。是不是还在等用户、问题的文字和选项，都取自收件箱读的同一份结果（`App::run_asks`）。消息的组成（团队、种类、要打开的 Run、发到微信的结果）由视图写进 `messages[].parts`。派活的话来自微信时，团队消息也发到微信，见[微信](#weixin)。撤回同意后不再写。
+
+**对派出的 Run 能做什么**：只对 `assistant_delegations` 里记着、团队仍然打开着的 Run 有效。`team_status` 读状态、等用户处理的事和最新的交付。`tell_team` 把用户的话作为一条消息发给负责人（`message` 操作，交付后也能发，会让负责人接着做），开头写明「来自用户的个人助理，转述用户的话」，附上原话。`answer_team` 回答对话里的「提问 #N」：必须是提问（批准和表单不行）、用户这句话之前已经写出、还开着；以用户的身份发 `answer` 操作，`note` 写「用户经个人助理转述的回答」和原话。`stop_team` 停止排队、进行中或中断的 Run（`cancel` 操作），交付、验收、失败、停止过的不行。派出记一行 `delegated`，在操作记录里撤销等于停止这个 Run，规则同 `stop_team`。
+
+**删除和撤回**：清空对话删掉团队消息，起草和派出的记录留着（原话在里面）；删除助理的全部数据时一起删。派出的 Run 属于团队，助理的数据删掉后照常做完。
+

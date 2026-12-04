@@ -1138,3 +1138,94 @@ async fn only_the_latest_brief_waiting_goes_when_the_person_writes() {
     assert_eq!(texts_sent(&s)[3].0, "ctx-2", "in the context kept");
     until("noted", || app.db.weixin_brief(&waiting).unwrap() == Some(WeixinDelivery::Sent)).await;
 }
+
+/// What a team's run asked from WeChat delivers goes back to WeChat: at once within the 24 hours,
+/// else when the person next writes; one asked from the app stays in the app.
+#[tokio::test]
+async fn a_team_delivery_goes_back_where_it_was_asked() {
+    use crate::db::{Delegation, DelegationState, Event, TeamNoteKind, Via, WeixinDelivery};
+    let (url, s) = stand_in().await;
+    let app = ready("team-notes", &url);
+    connected(&app, &url, &s).await;
+    s.lock()
+        .unwrap()
+        .updates
+        .push_back(json!({ "ret": 0, "get_updates_buf": "c1", "msgs": [said(1, "me", "你好", "ctx-1")] }));
+    until("answered", || s.lock().unwrap().sent.len() == 1).await;
+    let passed = |run: &str, via: Via| {
+        app.db.insert_run(run, crate::status::RunKind::Goal, "修好白屏", "/tmp", &json!({}), 1).unwrap();
+        let d = Delegation {
+            id: format!("d-{run}"),
+            said: "u1".into(),
+            via,
+            said_at: 1,
+            words: "修白屏".into(),
+            workspace: "ws".into(),
+            goal: "修好白屏".into(),
+            context: String::new(),
+            state: DelegationState::Dispatched,
+            why: None,
+            code: None,
+            run: Some(run.into()),
+            created_at: 1,
+            decided_at: Some(1),
+        };
+        app.db.put_delegation(&d).unwrap();
+    };
+    let delivered = |run: &str, seq: i64| Event {
+        run_id: run.into(),
+        seq,
+        ts: 1,
+        kind: "run.delivered".into(),
+        actor: "janus".into(),
+        to: None,
+        task: None,
+        attempt: None,
+        text: "交付".into(),
+        data: Some(json!({ "headline": "修好了。", "summary": "修好了。", "changed": ["a.js", "b.js"],
+                          "decisions": ["要不要加进 CI？"], "merge": { "note": "已合并到 main。" } })),
+    };
+    let note_of = |run: &str| {
+        let m = app.db.messages(0).unwrap().into_iter().find(|m| {
+            app.db.team_note(&m.id).unwrap().is_some_and(|n| n.run == run && n.kind == TeamNoteKind::Delivered)
+        });
+        m.map(|m| (m.clone(), app.db.team_note(&m.id).unwrap().unwrap()))
+    };
+
+    passed("r-wx", Via::Weixin);
+    app.note_team_event(&delivered("r-wx", 5)).unwrap();
+    until("sent to WeChat", || s.lock().unwrap().sent.len() == 2).await;
+    let (m, _) = note_of("r-wx").unwrap();
+    for part in ["修好了。", "已合并到 main。", "改了 2 个文件。", "- 要不要加进 CI？"] {
+        assert!(m.text.contains(part), "{part}: {}", m.text);
+    }
+    assert_eq!(texts_sent(&s)[1], ("ctx-1".to_string(), m.text.clone()));
+    until("noted", || note_of("r-wx").unwrap().1.weixin == Some(WeixinDelivery::Sent)).await;
+    app.note_team_event(&delivered("r-wx", 5)).unwrap();
+    assert_eq!(
+        app.db.messages(0).unwrap().iter().filter(|m| m.kind == crate::db::MessageKind::Team).count(),
+        1,
+        "once"
+    );
+
+    // Past the 24 hours it waits for the person's next message.
+    context_aged(&app, 30);
+    passed("r-late", Via::Weixin);
+    app.note_team_event(&delivered("r-late", 5)).unwrap();
+    tokio::time::sleep(Duration::from_millis(200)).await;
+    assert_eq!(note_of("r-late").unwrap().1.weixin, Some(WeixinDelivery::Pending));
+    assert_eq!(s.lock().unwrap().sent.len(), 2);
+    s.lock()
+        .unwrap()
+        .updates
+        .push_back(json!({ "ret": 0, "get_updates_buf": "c2", "msgs": [said(2, "me", "在吗", "ctx-2")] }));
+    until("the note, then the answer", || s.lock().unwrap().sent.len() == 4).await;
+    assert_eq!(texts_sent(&s)[2].1, note_of("r-late").unwrap().0.text);
+
+    // Asked from the app, it stays in the app.
+    passed("r-app", Via::App);
+    app.note_team_event(&delivered("r-app", 5)).unwrap();
+    assert_eq!(note_of("r-app").unwrap().1.weixin, None);
+    tokio::time::sleep(Duration::from_millis(200)).await;
+    assert_eq!(s.lock().unwrap().sent.len(), 4);
+}

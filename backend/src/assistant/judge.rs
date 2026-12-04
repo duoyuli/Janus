@@ -332,7 +332,7 @@ impl JudgeTalk<'_> {
 }
 
 impl Talk for JudgeTalk<'_> {
-    fn tool(&mut self, name: &str, args: &Value) -> (String, bool) {
+    async fn tool(&mut self, name: &str, args: &Value) -> (String, bool) {
         if name != "submit_decisions" {
             return (tr!(self.l, "这次只能用 submit_decisions", "Only submit_decisions can be used here"), true);
         }

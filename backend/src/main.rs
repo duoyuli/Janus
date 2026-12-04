@@ -209,6 +209,8 @@ async fn main() -> Result<()> {
         assistant::work::COLLECT_EVERY,
         |app| async move { app.assistant_collect_tick(assistant::work::OTHER_SOURCES).await },
     );
+    // What the runs the assistant passed on ask and deliver, into its conversation.
+    app.watch_team_notes();
     // The assistant's WeChat: receive again if it is connected.
     config::logged(app.weixin_resume(), "WeChat not resumed");
     // Model prices: check every hour, download models.dev's list again once a day.

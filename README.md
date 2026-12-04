@@ -48,6 +48,7 @@ Janus is a native macOS app that organizes the coding agents you already use int
 - **Reads what you point it at.** Folders, what you said in your agent sessions, and notifications from the apps you pick, through a model endpoint you configure.
 - **Briefs, todos and what it knows about you.** One brief a day, the promises you make turned into todos, and what it remembers about you (Another Me), which you can edit, each item with where it came from.
 - **Speaks up, and answers in WeChat.** It decides which notifications are worth telling you, and you can talk to it from WeChat on your phone.
+- **Passes work on to your teams.** For the workspaces you allow, it turns what you ask into a goal for that team, with your own words attached; any workspace can be set to ask you first. The team's questions and deliveries come back into your conversation with it (to WeChat when you asked there), and your reply goes on to the lead.
 - **Proposes, never acts alone.** It collects nothing until you agree, and folder changes wait for your approval, item by item.
 
 **Underneath**

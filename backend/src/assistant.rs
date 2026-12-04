@@ -41,6 +41,8 @@ mod review;
 mod seen;
 pub mod sidecar;
 mod sources;
+mod team_notes;
+mod teams;
 mod tools;
 mod view;
 pub mod weixin;
@@ -124,6 +126,21 @@ wire_enum! {
     }
 }
 
+wire_enum! {
+    /// What the assistant may do with one of the person's teams (a workspace). Every team starts
+    /// off; the person turns each one on.
+    // @project-doc docs/domains/20261202-assistant.md#teams
+    pub enum TeamAccess {
+        /// Not seen: the assistant does not know the team is there.
+        Off = "off",
+        /// It writes goals for the team; each goes once the person says so.
+        Ask = "ask",
+        /// A goal it writes from the person's message goes at once, unless that wake read words
+        /// from outside (a notification, a file): then it waits like `Ask`.
+        Auto = "auto",
+    }
+}
+
 /// One app of a notifications source, and what is done with its notifications since when.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct AppTier {
@@ -202,6 +219,8 @@ pub struct Settings {
     /// settings that name its version, so a judgment never goes to one endpoint with the key
     /// saved for another. Empty for a key saved before versions.
     pub key_version: String,
+    /// What it may do with each team, by workspace id; a workspace not listed is `Off`.
+    pub teams: std::collections::BTreeMap<String, TeamAccess>,
 }
 
 /// Before anything is saved: a brief every morning at 08:30, changed or turned off on the briefs
@@ -221,6 +240,7 @@ impl Default for Settings {
             quiet_from: "22:00".into(),
             quiet_to: "08:00".into(),
             key_version: String::new(),
+            teams: Default::default(),
         }
     }
 }
@@ -244,6 +264,11 @@ impl Settings {
     /// Janus.
     pub fn name(&self) -> &str {
         if self.name.is_empty() { "Janus" } else { &self.name }
+    }
+
+    /// What it may do with the team of workspace `id`.
+    pub fn team(&self, id: &str) -> TeamAccess {
+        self.teams.get(id).copied().unwrap_or(TeamAccess::Off)
     }
 
     /// Whether `minute` of the day falls in the quiet hours. Worked out each time from the local
@@ -342,6 +367,12 @@ pub struct AssistantState {
     pub(crate) acting: Mutex<()>,
     /// The WeChat connection's binding and receiving (`weixin`).
     pub(crate) weixin: weixin::WeixinState,
+    /// The person's message the wake under way answers: only an answer to the person may pass a
+    /// goal on to a team, and the goal carries their words (`teams`).
+    pub(crate) answering: Mutex<Option<crate::db::Message>>,
+    /// Whether the wake under way read words from outside (a notification, a file in a folder):
+    /// a goal it writes after that only goes once the person says so (`teams`).
+    pub(crate) outside: std::sync::atomic::AtomicBool,
 }
 
 impl App {
@@ -367,10 +398,11 @@ impl App {
     }
 
     /// Save the settings: `name`, `api`, `baseUrl`, `model`, `briefAt`, `briefWeixin`, `organizeMinutes`,
-    /// `proactive`, `quietFrom`, `quietTo`, and `key` when given (an empty one removes it). Read
-    /// and written under `acting`, as the consent is: a save never writes back a consent withdrawn
-    /// while it was under way. A change to what may be sent where (the endpoint, model, key,
-    /// proactive judging) raises the grant: judgments claimed before it are refused.
+    /// `proactive`, `quietFrom`, `quietTo`, `teams` (workspace ids to what it may do there, the
+    /// ones named changed) and `key` when given (an empty one removes it). Read and written under
+    /// `acting`, as the consent is: a save never writes back a consent withdrawn while it was
+    /// under way. A change to what may be sent where (the endpoint, model, key, proactive judging,
+    /// a team's access) raises the grant: judgments claimed before it are refused.
     pub fn save_assistant_settings(&self, body: &Value) -> Result<Value> {
         let acting = self.assistant.acting.lock().unwrap();
         let before = self.assistant_settings()?;
@@ -432,6 +464,10 @@ impl App {
                 *value = at.trim().to_string();
             }
         }
+        let teams_changed = match body.get("teams").and_then(Value::as_object) {
+            Some(teams) => self.set_assistant_teams(&mut s, teams)?,
+            None => false,
+        };
         let key = body.get("key").and_then(Value::as_str);
         if let Some(key) = key {
             let file = self.cfg.layout.assistant_key();
@@ -446,6 +482,7 @@ impl App {
             }
         }
         let granted = key.is_some()
+            || teams_changed
             || (s.api, &s.base_url, &s.model, s.proactive)
                 != (before.api, &before.base_url, &before.model, before.proactive);
         if granted {

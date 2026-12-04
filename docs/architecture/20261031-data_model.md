@@ -65,7 +65,7 @@ $JANUS_HOME（默认 ~/.janus，权限 0700）
 
 | 表 | 主键 | 内容 |
 | --- | --- | --- |
-| `runs` | `id` | 类型（`kind`：`goal` 目标、`chat` [对话](../domains/20261120-chats.md)、`loop` [值班](../domains/20261121-loops.md) 的会话或 `dream` [团队记忆的整理](../domains/20261123-team_memory.md#dream)）；为谁做（`origin`：`user` 或 `loop`，`loop_id` 只表示派出它的值班；值班自己的会话 Run 不记，由值班的 `run` 找到）、值班派发的 `dispatch_key` 和 `source_url`（`runs_dispatch_key`：同一工作区的 key 唯一）、目标（对话是第一条消息）、工作目录（Git 仓库上的 Run 是它自己的 worktree `work/runs/<run>`，对话是 `work/chats/<run>`）、状态、创建时间；`config` 是 Run 开始时的快照（团队、权限摘要、是否 Git、基线、工作区，worktree 中的 Run 另有 `worktree.repo` 和 `worktree.branch`） |
+| `runs` | `id` | 类型（`kind`：`goal` 目标、`chat` [对话](../domains/20261120-chats.md)、`loop` [值班](../domains/20261121-loops.md) 的会话或 `dream` [团队记忆的整理](../domains/20261123-team_memory.md#dream)）；为谁做（`origin`：`user`、`loop` 或 `assistant`，`loop_id` 只表示派出它的值班；值班自己的会话 Run 不记，由值班的 `run` 找到）、值班或助理派发的 `dispatch_key`（助理的是 `assistant:<用户消息>`）和值班的 `source_url`（`runs_dispatch_key`：同一工作区的 key 唯一）、目标（对话是第一条消息）、工作目录（Git 仓库上的 Run 是它自己的 worktree `work/runs/<run>`，对话是 `work/chats/<run>`）、状态、创建时间；`config` 是 Run 开始时的快照（团队、权限摘要、是否 Git、基线、工作区，worktree 中的 Run 另有 `worktree.repo` 和 `worktree.branch`） |
 | `events` | `(run_id, seq)` | 事件日志，Run 的唯一事实来源 |
 | `attempts` | `(run_id, task, n)` | 每次尝试的执行者、运行时、会话、工作目录、状态、错误、起止时间 |
 | `artifacts` | 无 | 产物的路径、类型、SHA-256、大小 |
@@ -153,6 +153,7 @@ $JANUS_HOME（默认 ~/.janus，权限 0700）
 | 46 | 系统通知去掉 `judge_always`（安静时段也判断）这一档：通知信息源 `apps` 里设成它的应用改成 `judge`，入档时刻 `since` 不变 |
 | 47 | 助理能看图片：`assistant_messages` 加 `images`（随这句发的图片 `[{file, mimeType, size}]`，已有的为 `[]`），文件在 `data/assistant/images/<消息>/`，见 [ADR：个人助理看图片](../decisions/20261203-assistant_images.md) |
 | 48 | 每日简报可以同时发到微信：助理的设置加 `briefWeixin`（已有的为 `false`），新表 `assistant_weixin_briefs`（每份简报发到微信没有）。见 [ADR：每日简报同时发到微信](../decisions/20261203-assistant_brief_weixin.md) |
+| 49 | 助理把事交给团队：助理的设置加 `teams`（已有的为 `{}`，即所有工作区都不能派），新表 `assistant_delegations`（起草和派出的目标）和 `assistant_team_notes`（团队消息，每个 Run 的每条事件只记一次）；`runs.origin` 多一个值 `assistant`。见 [ADR：个人助理把用户的事交给团队](../decisions/20261204-assistant_teams.md) |
 
 <a id="snapshots"></a>
 ## Run 快照

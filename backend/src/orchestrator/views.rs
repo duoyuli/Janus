@@ -8,7 +8,7 @@ use crate::lang::Lang;
 use crate::run_ops;
 use crate::run_ops::RunOp;
 use crate::run_view::{
-    Candidate, Drawn, Fold, InboxEntry, Layout, Pill, RunView, Words, fold, inbox_entries, pending, row_label,
+    Asks, Candidate, Drawn, Fold, InboxEntry, Layout, Pill, RunView, Words, fold, inbox_entries, pending, row_label,
     row_title,
 };
 use crate::status::{RunKind, RunStatus};
@@ -273,6 +273,14 @@ impl App {
         }))
     }
 
+    /// What run `row` asks of the person now, worded in `lang`, as the inbox reads it
+    /// (`Fold::asks`); the personal assistant reads it for the runs it passed on.
+    pub(crate) fn run_asks(&self, row: &RunRow, lang: Lang) -> Result<Asks> {
+        let words = Words::of(lang, &row.config, self.time_zone());
+        let live = self.run(&row.id).is_some();
+        self.views.current(&row.id, |after| self.db.events(&row.id, after), |f| f.asks(live, &words))
+    }
+
     /// Everything that waits on the person, in `lang`, split by what they put off; `now` is the
     /// time a snooze is compared with. Marks of entries that are gone are forgotten.
     // @project-doc docs/architecture/20261031-frontend.md#inbox
@@ -310,8 +318,7 @@ impl App {
             let words = Words::of(lang, &row.config, self.time_zone());
             let asks = if c.reads_events() {
                 read.insert(row.id.clone());
-                let live = self.run(&row.id).is_some();
-                Some(self.views.current(&row.id, |after| self.db.events(&row.id, after), |f| f.asks(live, &words))?)
+                Some(self.run_asks(row, lang)?)
             } else {
                 None
             };

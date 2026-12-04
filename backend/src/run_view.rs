@@ -558,7 +558,7 @@ pub fn text(v: &Value) -> String {
 }
 
 /// An array field's items as text.
-fn texts(v: &Value) -> Vec<String> {
+pub fn texts(v: &Value) -> Vec<String> {
     list(v).iter().map(text).collect()
 }
 

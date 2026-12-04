@@ -1,5 +1,5 @@
 //! The dispatch queue: every goal run (one the person writes on a workspace's home, one a Loop
-//! dispatches) waits here until fewer than `max_running_runs` goal runs are working. A queued run
+//! dispatches, one the personal assistant passes on) waits here until fewer than `max_running_runs` goal runs are working. A queued run
 //! is only its record and its `run.queued` event; its team, library, base commit and worktree are
 //! taken when it starts. The queue is the queued rows in creation order, so it survives a restart.
 // @project-doc docs/domains/20261031-run_lifecycle.md#dispatch_queue
@@ -12,6 +12,9 @@ pub(crate) enum Origin {
     User,
     /// A Loop's `dispatch`: which Loop, its key for what the run is about, where that came from.
     Loop { id: String, key: String, source: Option<String> },
+    /// The personal assistant, passing on what the person asked of it (`assistant::teams`): its
+    /// key names the person's message, so one message is one run a workspace.
+    Assistant { key: String },
 }
 
 impl Origin {
@@ -24,6 +27,9 @@ impl Origin {
                 key: Some(key),
                 source: source.as_deref(),
             },
+            Origin::Assistant { key } => {
+                crate::db::OriginRow { origin: RunOrigin::Assistant, loop_id: None, key: Some(key), source: None }
+            }
         }
     }
 
@@ -32,6 +38,7 @@ impl Origin {
         match self {
             Origin::User => "user",
             Origin::Loop { .. } => "lead",
+            Origin::Assistant { .. } => "assistant",
         }
     }
 
@@ -42,6 +49,7 @@ impl Origin {
             Origin::Loop { id, key, source } => {
                 json!({ "kind": RunOrigin::Loop, "loop": id, "key": key, "sourceUrl": source })
             }
+            Origin::Assistant { key } => json!({ "kind": RunOrigin::Assistant, "key": key }),
         }
     }
 }
@@ -73,6 +81,49 @@ impl App {
         carry: bool,
         origin: Origin,
     ) -> Result<String> {
+        // Until this request has had its own turn at the slots, no other pump hands this run out,
+        // so with a free slot it is set up before whoever asked is answered.
+        let id = self.queue_goal(workspace, goal, images, max_tokens, carry, origin, true)?;
+        let mine = self.take_slots(Some(&id)).into_iter().fold(false, |mine, other| {
+            if other == id {
+                return true;
+            }
+            self.spawn_start(other);
+            mine
+        });
+        self.fresh.lock().unwrap().remove(&id);
+        if mine {
+            self.start_queued(&id).await;
+        } else {
+            // A slot freed while it was held back goes to it (or an older run) now.
+            self.pump();
+        }
+        Ok(id)
+    }
+
+    /// Put a goal on the queue of `workspace` and hand out free slots in the background: whoever
+    /// asked hears at once that it is queued, not once it is set up (the assistant's tools wait
+    /// for no worktree).
+    pub(crate) fn enqueue_now(&self, workspace: &str, goal: &str, images: &[Value], origin: Origin) -> Result<String> {
+        let id = self.queue_goal(workspace, goal, images, None, false, origin, false)?;
+        self.pump();
+        Ok(id)
+    }
+
+    /// Check what can be checked now (the workspace, its team, their agents) and write the queued
+    /// run with its first event. `hold` keeps it out of other pumps (`fresh`) until the caller
+    /// takes its own turn at the slots.
+    #[allow(clippy::too_many_arguments)] // the goal's parts and who asked, each its own
+    fn queue_goal(
+        &self,
+        workspace: &str,
+        goal: &str,
+        images: &[Value],
+        max_tokens: Option<i64>,
+        carry: bool,
+        origin: Origin,
+        hold: bool,
+    ) -> Result<String> {
         let ws = self.workspace(workspace)?;
         let (cwd, _) = self.startable_team(&ws)?;
         // Unique even for runs created in the same millisecond (side by side, as the e2e test does).
@@ -95,9 +146,9 @@ impl App {
                 "origin": origin.view(),
             }))
             .into_event(&id);
-        // Until this request has had its own turn at the slots, no other pump hands this run out,
-        // so with a free slot it is set up before whoever asked is answered.
-        self.fresh.lock().unwrap().insert(id.clone());
+        if hold {
+            self.fresh.lock().unwrap().insert(id.clone());
+        }
         let queued = self.db.insert_queued_run(goal, &cwd.to_string_lossy(), &config, &origin.row(), &first);
         if let Err(err) = queued {
             self.fresh.lock().unwrap().remove(&id);
@@ -106,20 +157,6 @@ impl App {
         }
         let _ = self.tx.send(first);
         self.run_changed(&id, RunStatus::Queued);
-        let mine = self.take_slots(Some(&id)).into_iter().fold(false, |mine, other| {
-            if other == id {
-                return true;
-            }
-            self.spawn_start(other);
-            mine
-        });
-        self.fresh.lock().unwrap().remove(&id);
-        if mine {
-            self.start_queued(&id).await;
-        } else {
-            // A slot freed while it was held back goes to it (or an older run) now.
-            self.pump();
-        }
         Ok(id)
     }
 

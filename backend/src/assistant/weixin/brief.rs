@@ -3,7 +3,9 @@
 //! context of a message of theirs. So the latest message's context is kept with the token (in
 //! `weixin.json`); a brief written within those 24 hours goes at once, one written after waits,
 //! and when the person next writes, the latest brief still waiting (written in the last 24
-//! hours) goes first. Briefs go in the queue the answers go in, so each goes once.
+//! hours) goes first. Briefs go in the queue the answers go in, so each goes once. What a team's
+//! run asked or delivered (`assistant::teams`) goes the same way, when the person asked from
+//! WeChat.
 // @project-doc docs/domains/20261202-assistant.md#weixin
 
 use super::REPLY_WINDOW;
@@ -68,36 +70,41 @@ impl App {
             let outcome = if receiving.is_some() { WeixinDelivery::Pending } else { WeixinDelivery::Disconnected };
             self.db.set_weixin_brief(id, outcome, now)?;
         }
-        self.queue_weixin_brief()
+        self.queue_weixin_waiting()
     }
 
-    /// Send the brief waiting, if the person's latest WeChat message is within 24 hours.
-    pub(super) fn queue_weixin_brief(&self) -> Result<()> {
+    /// Send what waits to go (the brief, the teams' notes), if the person's latest WeChat message
+    /// is within 24 hours.
+    pub(crate) fn queue_weixin_waiting(&self) -> Result<()> {
         let receiving = self.assistant.weixin.receiving.lock().unwrap();
         let Some(r) = receiving.as_ref() else { return Ok(()) };
         let Some(link) = self.db.weixin_link()? else { return Ok(()) };
         let Some((context, at)) = self.weixin_context(&link.id).filter(|(_, at)| now_ms() - at < REPLY_WINDOW) else {
             return Ok(());
         };
-        if let Some(brief) = self.weixin_brief_to_catch_up(&context, at)
-            && r.tx.send(brief).is_err()
-        {
-            crate::config::log("微信：简报没排上发送");
+        for waiting in self.weixin_waiting(&context, at) {
+            if r.tx.send(waiting).is_err() {
+                crate::config::log("微信：等着发的消息没排上发送");
+            }
         }
         Ok(())
     }
 
-    /// The brief to send first, now that the person wrote (in `context`, at `at`): the latest
-    /// waiting, written in the last 24 hours; older ones waiting no longer go.
-    pub(super) fn weixin_brief_to_catch_up(&self, context: &str, at: i64) -> Option<Reply> {
+    /// What to send first, now that the person wrote (in `context`, at `at`): the latest brief
+    /// waiting, written in the last 24 hours (older ones waiting no longer go), then the teams'
+    /// notes waiting from those 24 hours, oldest first.
+    pub(super) fn weixin_waiting(&self, context: &str, at: i64) -> Vec<Reply> {
         let now = now_ms();
+        let mut out = vec![];
         match self.db.unsent_weixin_brief(now - REPLY_WINDOW, now) {
-            Ok(id) => id.map(|id| Reply::Brief { id, context: context.to_string(), at }),
-            Err(e) => {
-                crate::config::log(format!("微信：没找到要补发的简报：{e:#}"));
-                None
-            }
+            Ok(id) => out.extend(id.map(|id| Reply::Brief { id, context: context.to_string(), at })),
+            Err(e) => crate::config::log(format!("微信：没找到要补发的简报：{e:#}")),
         }
+        match self.db.unsent_team_notes(now - REPLY_WINDOW, now) {
+            Ok(ids) => out.extend(ids.into_iter().map(|id| Reply::Team { id, context: context.to_string(), at })),
+            Err(e) => crate::config::log(format!("微信：没找到要补发的团队消息：{e:#}")),
+        }
+        out
     }
 
     /// Send brief `id` to the person in `context` of their message sent at `at`, unless it no
@@ -115,6 +122,24 @@ impl App {
         };
         if let Err(e) = self.db.set_weixin_brief(id, outcome, now_ms()) {
             crate::config::log(format!("微信：没记下简报发出的结果：{e:#}"));
+        }
+        self.assistant_changed();
+    }
+
+    /// Send note `id` of a team's run to the person in `context` of their message sent at `at`,
+    /// unless it no longer waits (sent already, or the conversation was cleared). When WeChat's 24
+    /// hours ran out meanwhile, it keeps waiting for the person's next message.
+    pub(super) async fn send_weixin_team(&self, conn: &Conn, id: &str, context: &str, at: i64) {
+        if self.db.team_note(id).ok().flatten().and_then(|n| n.weixin) != Some(WeixinDelivery::Pending) {
+            return;
+        }
+        let Some(m) = self.db.message(id).ok().flatten() else { return };
+        let outcome = match self.send_weixin(conn, &m.text, context, at).await {
+            WeixinDelivery::Expired => return,
+            d => d,
+        };
+        if let Err(e) = self.db.set_team_note_weixin(id, outcome, now_ms()) {
+            crate::config::log(format!("微信：没记下团队消息发出的结果：{e:#}"));
         }
         self.assistant_changed();
     }

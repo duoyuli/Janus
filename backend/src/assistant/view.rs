@@ -116,6 +116,35 @@ fn log_line(e: &LogEntry, l: Lang) -> (String, bool) {
             ),
             false,
         ),
+        LogKind::Delegated => {
+            (tr!(l, "交给「{}」团队：{}", "Passed to the {} team: {}", s(&d["team"]), s(&d["goal"])), true)
+        }
+        LogKind::Drafted => (
+            tr!(
+                l,
+                "起草了给「{}」团队的目标（草稿 {}）：{}，等你确认",
+                "Drafted a goal for the {} team (draft {}): {}, for your go",
+                s(&d["team"]),
+                d["code"],
+                s(&d["goal"])
+            ),
+            false,
+        ),
+        LogKind::Relayed => {
+            (tr!(l, "转给「{}」团队：{}", "Passed on to the {} team: {}", s(&d["team"]), s(&d["text"])), false)
+        }
+        LogKind::Answered => (
+            tr!(
+                l,
+                "替你回答了「{}」团队的提问 #{}：{}",
+                "Answered the {} team's question #{} for you: {}",
+                s(&d["team"]),
+                d["n"],
+                s(&d["answer"])
+            ),
+            false,
+        ),
+        LogKind::Stopped => (tr!(l, "停止了「{}」团队的任务", "Stopped the {} team's run", s(&d["team"])), false),
     }
 }
 
@@ -185,6 +214,9 @@ fn kind_label(kind: LogKind, l: Lang) -> Option<String> {
         LogKind::Brief => tr!(l, "简报", "Brief"),
         LogKind::Judged => tr!(l, "告诉你", "Told you"),
         LogKind::Digest => tr!(l, "留下的事", "Held"),
+        LogKind::Delegated | LogKind::Drafted | LogKind::Relayed | LogKind::Answered | LogKind::Stopped => {
+            tr!(l, "团队", "Teams")
+        }
         LogKind::Collected => return None,
     })
 }
@@ -202,7 +234,8 @@ fn kept(entries: &[&LogEntry], l: Lang) -> Vec<Value> {
                     tr!(l, "删掉「{}」", "Dropped \"{}\"", d["before"]["text"].as_str().unwrap_or_default())
                 }),
                 LogKind::Todo => d["text"].as_str().unwrap_or_default().to_string(),
-                _ => d["title"].as_str().unwrap_or_default().to_string(),
+                LogKind::Proposed | LogKind::Applied => d["title"].as_str().unwrap_or_default().to_string(),
+                _ => log_line(e, l).0,
             };
             let (_, can_undo) = log_line(e, l);
             Some(json!({
@@ -440,7 +473,11 @@ impl App {
                 "withdrawNote": tr!(l, "撤回从下一次请求开始生效，已经发出的那一次收不回。", "Withdrawing applies from the next request; one already sent cannot be taken back."),
                 // The choices of how often it looks over what came in, worded.
                 "organizeChoices": super::Settings::ORGANIZE_CHOICES.iter().map(|&m| json!({ "minutes": m, "label": organize_label(m, l) })).collect::<Vec<_>>(),
+                // Each workspace and what the assistant may do with its team.
+                "teams": self.teams_setup(&s, l)?,
             },
+            // The goals waiting for the person's go, and the runs passed on this week.
+            "teams": self.teams_view(&s, &c, l)?,
             "working": working,
             "failure": failure,
             "glance": glance(sources.iter().filter(|s| s.enabled).count(), last_look, &c, l),

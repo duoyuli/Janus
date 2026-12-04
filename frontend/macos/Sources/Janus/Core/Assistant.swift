@@ -43,12 +43,13 @@ enum AssistantContext: String, CaseIterable, Identifiable {
 /// The tabs of the assistant's settings sheet: what the person set that is not about its sources
 /// or briefs (those are on their pages).
 enum AssistantSettingsTab: String, CaseIterable, Identifiable {
-    case model, weixin
+    case model, teams, weixin
     var id: String { rawValue }
 
     var title: String {
         switch self {
         case .model: L.text("模型与隐私")
+        case .teams: L.text("团队")
         case .weixin: L.text("微信")
         }
     }
@@ -222,6 +223,23 @@ extension AppStore {
     func approveProposal(_ id: String, changes: [Int]) async {
         guard let r = await assistantDo("POST", "/proposals/\(API.q(id))/approve", ["changes": JSON.array(changes.map { JSON($0) })], failed: L.text("没整理成")) else { return }
         if let e = r["error"].string { show(L.text("做了 \(r["done"].int ?? 0) 项，后面的停下了：\(e)")) } else { show(L.text("整理好了：\(r["done"].int ?? 0) 项，可以在「操作记录」里撤销")) }
+    }
+
+    /// What the assistant may do with the team of workspace `id`: `off`, `ask` or `auto`.
+    func setAssistantTeam(_ id: String, access: String) async {
+        await saveAssistantSettings(["teams": [id: JSON(access)]])
+    }
+
+    /// Send a goal the assistant drafted, with the goal as the person edited it (none: as written).
+    func sendAssistantDraft(_ id: String, goal: String? = nil) async {
+        let body: JSON = goal.map { ["goal": JSON($0)] } ?? [:]
+        if await assistantDo("POST", "/drafts/\(API.q(id))/send", body, failed: L.text("没派出")) != nil {
+            show(L.text("已派出"))
+        }
+    }
+
+    func declineAssistantDraft(_ id: String) async {
+        await assistantDo("POST", "/drafts/\(API.q(id))/decline", failed: L.text("没存上"))
     }
 
     func dismissProposal(_ id: String) async {

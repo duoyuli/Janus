@@ -268,7 +268,7 @@ enum Snapshots {
         case "ignore": await store.inbox.ignore(arg, store: store)
         case "close-window": NSApp.windows.first { $0.isVisible && $0.canBecomeMain }?.close()
         // The assistant's page as the person uses it: a page (`assistant-page home|briefs`, a part
-        // of the context page `sources|memory|log`, or `model|weixin`, a tab of its settings sheet), a source card opened to its settings
+        // of the context page `sources|memory|log`, or `model|teams|weixin`, a tab of its settings sheet), a source card opened to its settings
         // (`assistant-source-open <id>`), a brief (`assistant-brief <id>`, `latest`), a proposal
         // opened for approval (`assistant-proposal <id>`), approving some of its changes
         // (`assistant-approve <id> 0,2`), undoing a log entry (`assistant-undo <id>`), ticking a todo
@@ -338,6 +338,18 @@ enum Snapshots {
             let p = arg.split(separator: " ").map(String.init)
             await store.approveProposal(p.first ?? "", changes: (p.count > 1 ? p[1] : "").split(separator: ",").compactMap { Int($0) })
         case "assistant-undo": await store.undoAssistant(arg)
+        // The teams as their settings tab and the drafts' buttons do: a workspace's choice
+        // (`assistant-team <workspace> off|ask|auto`), a draft opened to edit (`assistant-goal-draft
+        // <id>`, empty to close), sent with the goal as edited or as written (`assistant-send-draft
+        // <id> [goal]`), let go (`assistant-decline-draft <id>`).
+        case "assistant-team":
+            let p = arg.split(separator: " ").map(String.init)
+            if p.count == 2 { await store.setAssistantTeam(p[0], access: p[1]) }
+        case "assistant-goal-draft": store.assistantGoalDraft = arg.isEmpty ? nil : arg
+        case "assistant-send-draft":
+            let p = arg.split(separator: " ", maxSplits: 1).map(String.init)
+            if let id = p.first { await store.sendAssistantDraft(id, goal: p.count > 1 ? p[1] : nil) }
+        case "assistant-decline-draft": await store.declineAssistantDraft(arg)
         case "assistant-todo": await store.tickAssistantTodo(arg, done: true)
         // A source changed as its card does (`assistant-source <id> <json>`), such as its session folders.
         case "assistant-source":
@@ -369,6 +381,7 @@ enum Snapshots {
                 var row = row
                 row["waiting"] = JSON(store.inbox.waiting(run: r["id"].str))
                 row["shown"] = JSON(RunRows.label(r, store: store).0)
+                row["origin"] = r["origin"]
                 return row
             }) }
             var j: JSON = [
@@ -409,6 +422,7 @@ enum Snapshots {
                 "assistant": store.assistant ?? .null, "assistantPage": JSON(store.assistantPage.rawValue), "assistantContext": JSON(store.assistantContext.rawValue),
                 "assistantSettings": JSON(store.assistantSettingsOpen), "assistantSettingsTab": JSON(store.assistantSettingsTab.rawValue),
                 "assistantSourcesOpen": JSON.array(store.assistantSourcesOpen.sorted().map { JSON($0) }), "assistantProposal": store.assistantProposal.map { JSON($0) } ?? .null,
+                "assistantGoalDraft": store.assistantGoalDraft.map { JSON($0) } ?? .null,
                 "assistantDraft": JSON(store.assistantDraft), "assistantScheduleOpen": JSON(store.assistantScheduleOpen), "assistantTest": store.assistantTest ?? .null,
                 "notificationApps": .object(store.notificationApps),
                 // Settings › 通用 › 时区 as read from the server, and the zone the app writes its own dates in.

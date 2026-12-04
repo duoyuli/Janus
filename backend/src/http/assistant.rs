@@ -31,6 +31,8 @@ pub(super) fn routes() -> Router<Arc<App>> {
         .route("/api/assistant/proposals/{id}/approve", post(approve))
         .route("/api/assistant/proposals/{id}/dismiss", post(dismiss))
         .route("/api/assistant/log/{id}/undo", post(undo))
+        .route("/api/assistant/drafts/{id}/send", post(send_draft))
+        .route("/api/assistant/drafts/{id}/decline", post(decline_draft))
         .route("/api/assistant/memory", post(add_memory))
         .route("/api/assistant/memory/{id}", put(edit_memory).delete(drop_memory))
         .route("/api/assistant/todos/{id}", put(edit_todo).delete(drop_todo))
@@ -138,7 +140,15 @@ async fn dismiss(State(app): State<Arc<App>>, UrlPath(id): UrlPath<String>) -> A
 }
 
 async fn undo(State(app): State<Arc<App>>, UrlPath(id): UrlPath<String>) -> ApiResult {
-    reply(app.undo_assistant(&id)?)
+    reply(app.undo_assistant(&id).await?)
+}
+
+async fn send_draft(State(app): State<Arc<App>>, UrlPath(id): UrlPath<String>, Body(body): Body<Value>) -> ApiResult {
+    reply(app.send_assistant_draft(&id, &body)?)
+}
+
+async fn decline_draft(State(app): State<Arc<App>>, UrlPath(id): UrlPath<String>) -> ApiResult {
+    reply(app.decline_assistant_draft(&id)?)
 }
 
 async fn add_memory(State(app): State<Arc<App>>, Body(body): Body<Value>) -> ApiResult {

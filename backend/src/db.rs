@@ -15,6 +15,7 @@ mod evidence;
 mod inbox_marks;
 mod judge;
 mod memories;
+mod teams;
 mod weixin;
 pub use assistant::{
     FolderOp, Item, LogEntry, LogKind, MemoryEntry, Message, MessageKind, Picture, Proposal, ProposalStatus, Todo, Via,
@@ -28,6 +29,7 @@ pub use judge::{
     SkipAsked, SkipWhy, SkipWrite, Snapshot, TellAsked, TellWrite, normalized,
 };
 pub use memories::{ChangeBy, Memory, MemoryChange, MemoryKind, MemoryRevision, MemoryWrite, NoteRef};
+pub use teams::{Delegation, DelegationState, DraftWhy, TeamNote, TeamNoteKind};
 pub use weixin::{Lapse, WeixinDelivery, WeixinIn, WeixinLink};
 
 #[derive(Serialize, Clone, Debug)]

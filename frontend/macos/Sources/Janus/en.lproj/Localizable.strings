@@ -1676,7 +1676,7 @@
 "操作记录" = "Activity";
 "助理的页面" = "Assistant pages";
 "助理设置" = "Assistant Settings";
-"名字、模型与隐私、微信" = "Name, model and privacy, WeChat";
+"名字、模型与隐私、团队、微信" = "Name, model and privacy, teams, WeChat";
 "微信 · %@" = "WeChat · %@";
 "微信的连接，在助理设置里" = "The WeChat connection, in the assistant's settings";
 "在干活" = "Working";
@@ -1686,7 +1686,7 @@
 "等你批" = "Awaiting approval";
 "收起待办" = "Collapse todos";
 "展开待办" = "Expand todos";
-"它叫什么、用哪个模型、能读到多少，以及微信" = "What it is called, which model it uses, how much it may read, and WeChat";
+"它叫什么、用哪个模型、能读到多少、能把事交给哪些团队，以及微信" = "What it is called, which model it uses, how much it may read, which teams it may pass work to, and WeChat";
 "它读哪些地方、从中记住了什么、因此做了什么" = "Where it reads, what it remembers from that, and what it did";
 "它读这些地方；读进来的事怎么处理的，在右边看" = "It reads these places; what it did with what came in is on the right";
 "在读" = "Reading";
@@ -1741,3 +1741,15 @@
 "安静时段" = "Quiet hours";
 "按 Janus 的时区。这段时间来的事先留着，结束后列一份「留下的事」；两个时间相同就没有安静时段" = "In Janus's time zone. What comes in meanwhile is held and listed afterwards in Held for you; the same two times mean no quiet hours";
 "简报同时发到" = "Also send the brief to";
+"已派出" = "Sent";
+"没派出" = "Not sent";
+"这个草稿已经处理过了" = "This draft was already dealt with";
+"助理能不能把事交给「%@」" = "Whether the assistant may pass work to %@";
+"等你确认" = "Awaiting your go";
+"改一下" = "Edit";
+"派出" = "Send";
+"派给「%@」团队" = "To the %@ team";
+"你的原话" = "Your words";
+"助理补充的背景" = "Background the assistant added";
+"助理转来的：目标里有你的原话" = "Passed on by the assistant: the goal carries your words";
+"来自助理" = "From the assistant";

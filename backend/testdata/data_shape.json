@@ -1,8 +1,9 @@
 {
-  "dataVersion": 48,
+  "dataVersion": 49,
   "tables": [
     "CREATE INDEX assistant_attempts_batch ON assistant_attempts (batch)",
     "CREATE INDEX assistant_batch_members_event ON assistant_batch_members (event)",
+    "CREATE INDEX assistant_delegations_run ON assistant_delegations (run)",
     "CREATE INDEX assistant_events_created ON assistant_events (created_at)",
     "CREATE INDEX assistant_evidence_delivered ON assistant_evidence (source, delivered_at)",
     "CREATE INDEX assistant_items_at ON assistant_items (at)",
@@ -22,6 +23,7 @@
     "CREATE TABLE assistant_batch_members ( batch TEXT NOT NULL, event TEXT NOT NULL, PRIMARY KEY (batch, event))",
     "CREATE TABLE assistant_batches ( id TEXT PRIMARY KEY, state TEXT NOT NULL, created_at INTEGER NOT NULL, receipt TEXT)",
     "CREATE TABLE assistant_decisions ( event TEXT PRIMARY KEY, batch TEXT NOT NULL, attempt TEXT NOT NULL, kind TEXT NOT NULL, why TEXT, note TEXT, grp INTEGER, message TEXT, at INTEGER NOT NULL)",
+    "CREATE TABLE assistant_delegations ( id TEXT PRIMARY KEY, said TEXT NOT NULL, via TEXT NOT NULL, said_at INTEGER NOT NULL, words TEXT NOT NULL, workspace TEXT NOT NULL, goal TEXT NOT NULL, context TEXT NOT NULL, state TEXT NOT NULL, why TEXT, code INTEGER, run TEXT, created_at INTEGER NOT NULL, decided_at INTEGER)",
     "CREATE TABLE assistant_digest_members (digest TEXT NOT NULL, event TEXT NOT NULL UNIQUE)",
     "CREATE TABLE assistant_digests ( id TEXT PRIMARY KEY, at INTEGER NOT NULL, message TEXT, more INTEGER NOT NULL)",
     "CREATE TABLE assistant_events ( id TEXT PRIMARY KEY, source TEXT NOT NULL, app TEXT NOT NULL, evidence TEXT NOT NULL UNIQUE, delivered_at INTEGER NOT NULL, created_at INTEGER NOT NULL, expires_at INTEGER NOT NULL, held TEXT, dropped TEXT)",
@@ -34,6 +36,7 @@
     "CREATE TABLE assistant_messages ( id TEXT PRIMARY KEY, kind TEXT NOT NULL, text TEXT NOT NULL, at INTEGER NOT NULL, via TEXT NOT NULL DEFAULT 'app', images TEXT NOT NULL DEFAULT '[]')",
     "CREATE TABLE assistant_notice_cursors ( source TEXT PRIMARY KEY, delivered REAL NOT NULL, rec_id INTEGER NOT NULL, file INTEGER NOT NULL, high_rec INTEGER, at INTEGER NOT NULL)",
     "CREATE TABLE assistant_proposals ( id TEXT PRIMARY KEY, source TEXT NOT NULL, title TEXT NOT NULL, why TEXT NOT NULL, ops TEXT NOT NULL, status TEXT NOT NULL, created_at INTEGER NOT NULL, decided_at INTEGER)",
+    "CREATE TABLE assistant_team_notes ( message TEXT PRIMARY KEY, run TEXT NOT NULL, seq INTEGER NOT NULL, kind TEXT NOT NULL, n INTEGER NOT NULL, key TEXT, weixin TEXT, weixin_at INTEGER, UNIQUE (run, seq))",
     "CREATE TABLE assistant_tells ( message TEXT PRIMARY KEY, title TEXT NOT NULL, next TEXT, evidence TEXT NOT NULL)",
     "CREATE TABLE assistant_todos ( id TEXT PRIMARY KEY, text TEXT NOT NULL, due INTEGER, done_at INTEGER, created_at INTEGER NOT NULL)",
     "CREATE TABLE assistant_weixin ( id TEXT PRIMARY KEY, bot_id TEXT NOT NULL, user_id TEXT NOT NULL, base_url TEXT NOT NULL, protocol TEXT NOT NULL, consented_at INTEGER NOT NULL, connected_at INTEGER NOT NULL, cursor TEXT NOT NULL, last_in INTEGER, lapse TEXT, lapsed_at INTEGER)",
