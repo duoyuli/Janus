@@ -4,6 +4,16 @@ Janus 的版本按日期命名，新版本写在最上面，每节列出这一�
 
 Janus versions are named by date, newest first. Each section lists the changes of that version: what people can see, and bug fixes, performance and stability improvements (internal ones included), in Chinese and then in English. Write the section for a version in `CHANGELOG.md` before releasing it: the `Release` workflow uses that section as the GitHub Release notes and fails when there is no `## <version>` section. A release candidate (RC) gets a section too, titled with its version (`## 2026.11.27-rc.1`); when its changes ship in a stable version, merge those RC sections into the stable one. See [CI and releases](docs/operations/20261101-ci_release.md#release) for the format and the release steps.
 
+## 2026.12.04.3-rc.1
+
+- 新功能：助理能把你的事交给团队。在助理设置新的「团队」页签里，给每个工作区选一档：不能派（默认）、先问我、直接派。你在 Mac 或微信里说一句话，助理按它对你的了解写好目标，交给合适的团队；目标里分开写着你的原话和它补充的背景，任务记录里这样的任务标着助理的名字。
+- 新功能：团队的提问、等你批准或填写的事、交付、失败和停止，由 Janus 写成带编号的消息进助理的对话，点「打开任务」就能看；话是从微信说的，这些消息也发到微信。直接回复就能回答「提问 #N」，助理把你的原话转给负责人；也可以让它给负责人带话或停掉任务。批准、填写和验收仍然只在 Mac 或手机网页上做。
+- 新功能：设成「先问我」的团队，或助理这次读过通知、文件夹里的内容时，它只起草，不派出。草稿列在对话上方，可以「派出」「改一下」或「不用了」；也可以直接回复「派1」「不派1」，只有一张时回「好」也行。确认由 Janus 直接处理，不经过模型。
+
+- New: the assistant can pass your work on to a team. In the new Teams tab of its settings, give each workspace one of three choices: Off (the default), Ask me first, or Send directly. Say something on the Mac or in WeChat and the assistant writes the goal from what it knows about you and passes it to the right team; the goal keeps your own words apart from the background it adds, and such runs carry the assistant's name in the run list.
+- New: a team's questions, what waits for your approval or input, deliveries, failures and stops come into the assistant's conversation as numbered messages, written by Janus, each with Open run; when you asked from WeChat they go to WeChat too. Reply to answer "Question #N" and the assistant passes your words to the lead; it can also pass on more words or stop the run. Approvals, forms and acceptance stay on the Mac or the phone's web page.
+- New: for a team set to Ask me first, or when the assistant read notifications or folder contents this time, it only drafts. Drafts sit above the conversation with Send, Edit and Not now; or reply "派1" / "不派1" (or just "好" when there is one). Janus handles the reply itself, without the model.
+
 ## 2026.12.04.2
 
 - 改进：助理的工具栏只留三页：对话、简报、上下文。「上下文」把信息源、它对你的记忆（「另一个我」）和操作记录放在一起，顶上三张卡片按「读什么 → 记住了什么 → 因此做了什么」排，各写一个数字，点哪张看哪一块。
