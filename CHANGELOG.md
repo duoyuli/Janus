@@ -4,6 +4,14 @@ Janus 的版本按日期命名，新版本写在最上面，每节列出这一�
 
 Janus versions are named by date, newest first. Each section lists the changes of that version: what people can see, and bug fixes, performance and stability improvements (internal ones included), in Chinese and then in English. Write the section for a version in `CHANGELOG.md` before releasing it: the `Release` workflow uses that section as the GitHub Release notes and fails when there is no `## <version>` section. A release candidate (RC) gets a section too, titled with its version (`## 2026.11.27-rc.1`); when its changes ship in a stable version, merge those RC sections into the stable one. See [CI and releases](docs/operations/20261101-ci_release.md#release) for the format and the release steps.
 
+## 2026.12.04.4
+
+- 改进：团队从助理设置挪到工具栏，单独成「团队协作」一页：先按四步讲清楚怎么协作，再选哪些团队可以协作，最下面列出最近 7 天助理派出的任务和它们现在的状态，点一行打开任务。
+- 修复：助理派出的任务状态变了，助理页现在会跟着更新。
+
+- Improved: the teams move out of the assistant's settings into their own Teams page on the toolbar: how it works in four steps, which teams it may work with, and the runs it passed on in the last 7 days with how each stands; click one to open it.
+- Fixed: the assistant's page now follows the runs it passed on as their state changes.
+
 ## 2026.12.04.3
 
 - 新功能：助理能把你的事交给团队。在助理设置新的「团队」页签里，给每个工作区选一档：不能派（默认）、先问我、直接派。你在 Mac 或微信里说一句话，助理按它对你的了解写好目标，交给合适的团队；目标里分开写着你的原话和它补充的背景，任务记录里这样的任务标着助理的名字。
