@@ -2,6 +2,7 @@
 
 - 状态：已采纳（accepted），记录于 2026-12-03。
 - 修改：[ADR：个人助理接入微信](20261203-assistant_weixin.md) 的第 7 条「不主动推送」和第 8 条「`context_token` 只在内存里」。
+- 被修改：第 3 条「只发简报」被 [ADR：个人助理把用户的事交给团队](20261204-assistant_teams.md) 修改，助理派出的 Run 的团队消息也发到微信。
 - 相关文档：[个人助理：微信](../domains/20261202-assistant.md#weixin)、[安全边界：个人助理接入微信](../operations/20261031-security.md#assistant_weixin)、[HTTP API：个人助理](../interfaces/20261031-http_api.md#assistant)。
 
 ## 背景
