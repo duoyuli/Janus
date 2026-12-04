@@ -259,7 +259,7 @@ impl App {
             let text = tr!(
                 l,
                 "助理的同意已经撤回，不再做这件事。",
-                "The assistant's consent was withdrawn; this is not done."
+                "The personal agent's consent was withdrawn; this is not done."
             );
             (text, true)
         };

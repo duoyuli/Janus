@@ -273,7 +273,7 @@ impl App {
             (Install::Installing, _) => Some(tr!(
                 l,
                 "第一次用，正在准备助理的运行组件（约 100 MB）…",
-                "First use: getting the assistant ready (about 100 MB)…"
+                "First use: getting the personal agent ready (about 100 MB)…"
             )),
             (_, Some(Job::Brief)) => Some(tr!(l, "正在写今天的简报…", "Writing today's brief…")),
             (_, Some(Job::Organize)) => Some(tr!(l, "正在整理新内容…", "Looking over what came in…")),
@@ -455,7 +455,7 @@ impl App {
                             "The whole brief goes through WeChat's servers. WeChat takes it only within 24 hours of your last message there; after that it waits until you next write."
                         )
                     } else {
-                        tr!(l, "先在助理设置的「微信」里连上微信。", "Connect WeChat first, under WeChat in the assistant's settings.")
+                        tr!(l, "先在助理设置的「微信」里连上微信。", "Connect WeChat first, under WeChat in the personal agent's settings.")
                     },
                 }],
                 "organizeMinutes": s.organize_minutes,
@@ -661,7 +661,7 @@ fn why_unsent(d: WeixinDelivery, l: Lang) -> Option<String> {
         WeixinDelivery::Refused => tr!(l, "微信没有收下", "WeChat did not take it"),
         WeixinDelivery::Disconnected => tr!(l, "微信已断开", "WeChat was disconnected"),
         WeixinDelivery::Interrupted => tr!(l, "Janus 中途停了", "Janus stopped meanwhile"),
-        WeixinDelivery::Failed => tr!(l, "助理出错了", "the assistant failed"),
+        WeixinDelivery::Failed => tr!(l, "助理出错了", "the personal agent failed"),
     })
 }
 
@@ -673,7 +673,7 @@ fn unanswered_because(d: WeixinDelivery, l: Lang) -> Option<Value> {
         WeixinDelivery::Interrupted => {
             tr!(l, "Janus 中途停了，这条不再回答", "Janus stopped meanwhile; it is not answered")
         }
-        WeixinDelivery::Failed => tr!(l, "助理出错了", "the assistant failed"),
+        WeixinDelivery::Failed => tr!(l, "助理出错了", "the personal agent failed"),
         WeixinDelivery::Expired => tr!(l, "已超过 24 小时", "more than 24 hours later"),
         WeixinDelivery::Lapsed => tr!(l, "微信连接失效了", "the WeChat connection lapsed"),
         WeixinDelivery::Network => tr!(l, "连不上微信", "WeChat could not be reached"),

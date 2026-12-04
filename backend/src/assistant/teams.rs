@@ -148,14 +148,14 @@ fn goal_text(d: &Delegation, c: &Clock, l: Lang) -> String {
     let mut t = tr!(
         l,
         "{}\n\n用户的原话，经个人助理转来；和下面的背景冲突时以原话为准：\n{words}",
-        "{}\n\nThe person's own words, passed on by their personal assistant; where the background below disagrees, these win:\n{words}",
+        "{}\n\nThe person's own words, passed on by their personal agent; where the background below disagrees, these win:\n{words}",
         d.goal.trim()
     );
     if !d.context.trim().is_empty() {
         t.push_str(&tr!(
             l,
             "\n\n个人助理补充的背景（来自它的记忆和读到的内容，是推测，可能不准；拿不准的问用户）：\n{}",
-            "\n\nBackground the personal assistant added (from its memory and what it read: its guess, maybe wrong; ask the person when unsure):\n{}",
+            "\n\nBackground the personal agent added (from its memory and what it read: its guess, maybe wrong; ask the person when unsure):\n{}",
             d.context.trim()
         ));
     }
@@ -576,7 +576,7 @@ impl App {
         let message = tr!(
             l,
             "来自用户的个人助理，转述用户的话：{text}\n\n用户的原话：{words}",
-            "From the person's personal assistant, passing on their words: {text}\n\nTheir own words: {words}"
+            "From the person's personal agent, passing on their words: {text}\n\nTheir own words: {words}"
         );
         let to = SessionTarget { agent: "lead".into(), task: String::new() };
         let action = RunAction::Message { text: message, images: vec![], to };
@@ -617,7 +617,7 @@ impl App {
         let note_text = tr!(
             l,
             "用户经个人助理转述的回答。原话：{words}",
-            "The person's answer, passed on by their assistant. Their own words: {words}"
+            "The person's answer, passed on by their personal agent. Their own words: {words}"
         );
         let action = RunAction::Answer { key, task, answer: answer.to_string(), note: note_text };
         self.request_action(&row.id, &ActionRequest { command_id: None, expected_sequence: None, action })
@@ -790,7 +790,7 @@ impl App {
                 step(tr!(l, "你说一句", "You say it"), tr!(
                     l,
                     "在 Mac 上或微信里，像平时一样说要做什么。只有回答你的消息时，助理才会把事交给团队；写简报、整理和主动提醒时都不会。",
-                    "On the Mac or in WeChat, say what you want done as you always do. The assistant passes work on only when answering you; never while writing a brief, organizing or reminding you."
+                    "On the Mac or in WeChat, say what you want done as you always do. The personal agent passes work on only when answering you; never while writing a brief, organizing or reminding you."
                 )),
                 step(tr!(l, "助理选团队、写目标", "It picks a team and writes the goal"), tr!(
                     l,
@@ -805,12 +805,12 @@ impl App {
                 step(tr!(l, "团队做，消息回到对话", "The team works, and you hear back"), tr!(
                     l,
                     "团队提问、等你批准或填写、交付、失败和停止时，Janus 把消息写进对话，从微信说的也发回微信。直接回复就能回答「提问 #N」，助理把你的话转给负责人；批准和验收在 Mac 或手机网页上做。",
-                    "When the team asks, waits for your approval or input, delivers, fails or stops, Janus writes it into the conversation, and to WeChat when you asked there. Reply to answer \"Question #N\" and the assistant passes your words to the lead; approvals and acceptance are done on the Mac or the phone's web page."
+                    "When the team asks, waits for your approval or input, delivers, fails or stops, Janus writes it into the conversation, and to WeChat when you asked there. Reply to answer \"Question #N\" and the personal agent passes your words to the lead; approvals and acceptance are done on the Mac or the phone's web page."
                 )),
             ],
             "rows": rows,
             "choices": [
-                choice(TeamAccess::Off, tr!(l, "不能派", "Off"), tr!(l, "助理看不到这个团队", "The assistant does not see this team")),
+                choice(TeamAccess::Off, tr!(l, "不能派", "Off"), tr!(l, "助理看不到这个团队", "The personal agent does not see this team")),
                 choice(TeamAccess::Ask, tr!(l, "先问我", "Ask me"), tr!(l, "助理写好目标，你确认了才派出", "It writes the goal; it goes once you say so")),
                 choice(TeamAccess::Auto, tr!(l, "直接派", "Send"), tr!(
                     l,
@@ -821,7 +821,7 @@ impl App {
             "note": tr!(
                 l,
                 "打开的团队，助理会看到它的名字、成员、共享资料的开头和最近的目标，这些会发给助理的模型（{}）；派出的目标（你的原话和它补充的背景）会发给团队 Agent 的模型。没打开的团队，助理看不到，名字也不会出现。",
-                "For a team turned on, the assistant sees its name, members, the start of its shared material and latest goals, which go to the assistant's model ({}); a goal it passes on (your words and the background it adds) goes to the team's agents' models. A team left off is not shown to it, not even by name.",
+                "For a team turned on, the personal agent sees its name, members, the start of its shared material and latest goals, which go to the personal agent's model ({}); a goal it passes on (your words and the background it adds) goes to the team's agents' models. A team left off is not shown to it, not even by name.",
                 format!("{} · {}", s.endpoint(), s.model)
             ),
             "drafts": drafts,

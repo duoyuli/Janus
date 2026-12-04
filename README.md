@@ -4,10 +4,10 @@
 
 # Janus
 
-**Your agent team and your personal assistant, on your Mac.**
+**Your agent team and your personal agent, on your Mac.**
 
 A lead agent runs a team of Codex, Claude Code and Pi, and every result is checked before it lands.<br>
-A personal assistant reads what you point it at, keeps your briefs and todos, and passes your work on to the team.<br>
+A personal agent reads what you point it at, keeps your briefs and todos, and passes your work on to the team.<br>
 Only the decisions that are yours reach you.
 
 <sub>Creation challenged, Perfection forged.</sub>
@@ -30,7 +30,7 @@ Only the decisions that are yours reach you.
 </p>
 <p align="center"><sub>One goal, delivered: three subtasks by one employee, an independent verification by another, 8 of 8 criteria met, and two things left for you to look at.</sub></p>
 
-Janus is a native macOS app that organizes the coding agents you already use into a team. You give a goal to a lead agent. It does the work itself or splits it among digital employees, checks what comes back, and delivers. Apart from the teams, a personal assistant works for you alone: say something on the Mac or in WeChat and it can pass the work on to a team. Everything runs on your machine, and every session, subtask, approval and delivery is recorded as an event you can replay.
+Janus is a native macOS app that organizes the coding agents you already use into a team. You give a goal to a lead agent. It does the work itself or splits it among digital employees, checks what comes back, and delivers. Apart from the teams, a personal agent works for you alone: say something on the Mac or in WeChat and it can pass the work on to a team. Everything runs on your machine, and every session, subtask, approval and delivery is recorded as an event you can replay.
 
 ## Highlights
 
@@ -43,7 +43,7 @@ Janus is a native macOS app that organizes the coding agents you already use int
 - **[Loops.](#from-a-run-to-a-loop)** Put a workspace's lead agent on a schedule. It looks around, dispatches runs, and asks you only what you must decide.
 - **[Unblock it from your phone.](#unblock-it-from-your-phone)** Pair a phone with a QR code and answer what a run is stopped on, over your local network or Tailscale.
 
-**[The assistant](#a-personal-assistant-preview)** works for you alone (preview).
+**[The Personal Agent](#a-personal-agent-preview)** works for you alone (preview).
 
 - **Reads what you point it at.** Folders, what you said in your agent sessions, and notifications from the apps you pick, through a model endpoint you configure.
 - **Briefs, todos and what it knows about you.** One brief a day, the promises you make turned into todos, and what it remembers about you (Another Me), which you can edit, each item with where it came from.
@@ -165,26 +165,26 @@ Every paired device is listed in the Mac's settings, and unpairing one cuts it o
 </p>
 <p align="center"><sub>The web version on a phone: answer choices from the inbox, and handle questions and approvals on the run page.</sub></p>
 
-### A personal assistant (preview)
+### A personal agent (preview)
 
-The Assistant belongs to no team and works for you alone. With a model endpoint you configure (OpenAI Chat Completions, OpenAI Responses or Anthropic Messages), it reads what you point it at on your Mac: folders, what you said in Claude Code, Codex and Pi sessions (not the agents' replies), and system notifications from the apps you pick.
+The Personal Agent belongs to no team and works for you alone. With a model endpoint you configure (OpenAI Chat Completions, OpenAI Responses or Anthropic Messages), it reads what you point it at on your Mac: folders, what you said in Claude Code, Codex and Pi sessions (not the agents' replies), and system notifications from the apps you pick.
 
 - **Briefs.** One a day, at 08:30 by default. Every brief is kept, so you can page back to see what it read, what it noted and what came of it.
 - **Another Me and todos.** It keeps what it learns about you by topic, each item with where it came from, and turns promises you make into todos. You can edit, delete or restore any of it.
 - **Tells you on its own.** For the apps you choose, it decides which notifications are worth telling you, and holds them during quiet hours.
 - **Talks in WeChat.** Scan a QR code to connect your own WeChat ClawBot. What you write there is the same conversation, and the daily brief can go there too if you choose. Only the account that scanned is listened to, and approving and settings stay on the Mac.
-- **Passes work on to your teams.** On the assistant's Teams page, give each workspace one of three choices: Off (the default), Ask me first, or Send directly. It writes what you ask as a goal for the right team, with your own words kept apart from the background it adds. When it has read notifications or folder contents, it only drafts, and waits for you to click Send or reply "派1". Janus writes the team's questions and deliveries into your conversation (and to WeChat when you asked there); reply and it passes your words to the lead. Approvals and acceptance stay on the Mac or the phone's web page.
+- **Passes work on to your teams.** On the personal agent's Teams page, give each workspace one of three choices: Off (the default), Ask me first, or Send directly. It writes what you ask as a goal for the right team, with your own words kept apart from the background it adds. When it has read notifications or folder contents, it only drafts, and waits for you to click Send or reply "派1". Janus writes the team's questions and deliveries into your conversation (and to WeChat when you asked there); reply and it passes your words to the lead. Approvals and acceptance stay on the Mac or the phone's web page.
 - **Proposes, never acts alone.** It can only propose folder changes, item by item. You approve some or all, and can undo them later. It cannot send messages, delete files or pay for anything.
 
-Before it collects anything, it explains that this information is sent to your model endpoint and stored unencrypted on this Mac, and starts only once you agree. You can withdraw at any time or delete all its data. The assistant's API answers only the app on this Mac; paired phones cannot read it. When you connect WeChat, what you and it say there goes through WeChat's servers.
+Before it collects anything, it explains that this information is sent to your model endpoint and stored unencrypted on this Mac, and starts only once you agree. You can withdraw at any time or delete all its data. The personal agent's API answers only the app on this Mac; paired phones cannot read it. When you connect WeChat, what you and it say there goes through WeChat's servers.
 
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/assets/screenshots/assistant-en-dark.png">
-    <img src="docs/assets/screenshots/assistant-en-light.png" width="880" alt="The Janus personal assistant: its pages in the toolbar (Chat, Briefs, Context); at the head of the conversation the folder proposal waiting for approval and two todos, then three exchanges, each reply listing the todos, folder proposal and Another Me entry it noted">
+    <img src="docs/assets/screenshots/assistant-en-light.png" width="880" alt="The Janus personal agent: its pages in the toolbar (Chat, Briefs, Context); at the head of the conversation the folder proposal waiting for approval and two todos, then three exchanges, each reply listing the todos, folder proposal and Another Me entry it noted">
   </picture>
 </p>
-<p align="center"><sub>The personal assistant: what it noted is listed under each reply, and its plan for the Downloads folder waits for your approval at the head of the conversation.</sub></p>
+<p align="center"><sub>The personal agent: what it noted is listed under each reply, and its plan for the Downloads folder waits for your approval at the head of the conversation.</sub></p>
 
 ### And the rest
 
@@ -217,7 +217,7 @@ Janus is built for one machine and one person. Know these limits before pointing
 - **No OS-level sandbox.** Agents see a mirror of your home directory, so `gh`, SSH and your other tools keep working. They can read and write everything in it except the paths you hide. By default those are other agents' configuration and high-risk credentials.
 - **Runs change your directory.** On Git, in a worktree that is merged back on delivery. Without Git, the directory is edited in place and no diff is kept.
 - **The service is local.** It lets in only the Janus app on this Mac and the phones and browsers you paired from it, over plain HTTP on the local network.
-- **The assistant sends data out.** What you point it at goes to the model endpoint you configure; the goals it passes to a team (your words and the background it adds) go to the team's agents' models.
+- **The personal agent sends data out.** What you point it at goes to the model endpoint you configure; the goals it passes to a team (your words and the background it adds) go to the team's agents' models.
 
 The full list is in [security boundaries](docs/operations/20261031-security.md).
 
@@ -269,7 +269,7 @@ The repository holds code only. Janus data, adapters, configuration and logs liv
 | Library | Skills and MCP servers, kept once and given to every employee. Import skills from a GitHub repository or a local folder, or write them in the app; add MCP servers with a form, pasted JSON, or one click from Recommended. |
 | Chat | A one-to-one conversation with a single employee, outside any workspace, in a fresh directory that is deleted with the chat. |
 | Phone access | Phones and browsers paired from the Mac with a QR code, using the web version. |
-| Assistant | A personal assistant (preview) that works for you alone and can pass your work on to the workspaces you allow. |
+| Personal Agent | A personal agent (preview) that works for you alone and can pass your work on to the workspaces you allow. |
 
 ## Documentation
 
@@ -278,7 +278,7 @@ Engineering documentation starts at [docs/index.md](docs/index.md). It is writte
 | Area | Contents |
 | --- | --- |
 | [Architecture](docs/architecture/index.md) | Components and data flow, modules and startup order, storage layout, ACP adapter management, macOS app, web client |
-| [Domains](docs/domains/index.md) | What the lead agent, collaborators and orchestrator each do, run lifecycle, goal mode and shared board, agents / employees / workspaces and permission modes, chats, Loops, team memory, resource library, personal assistant |
+| [Domains](docs/domains/index.md) | What the lead agent, collaborators and orchestrator each do, run lifecycle, goal mode and shared board, agents / employees / workspaces and permission modes, chats, Loops, team memory, resource library, personal agent |
 | [Interfaces](docs/interfaces/index.md) | HTTP API, events, board MCP tools, ACP integration, configuration |
 | [Operations](docs/operations/index.md) | Deployment, CI and releases, runbook, testing, security boundaries |
 | [Decisions](docs/decisions/index.md) | Architecture decision records (ADRs) |

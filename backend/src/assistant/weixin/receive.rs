@@ -289,7 +289,7 @@ impl App {
                 let text = tr!(
                     l,
                     "这次没能回答，原因写在 Mac 上助理的页面里。",
-                    "I could not answer this time; the reason is on the assistant's page on the Mac."
+                    "I could not answer this time; the reason is on the personal agent's page on the Mac."
                 );
                 self.send_weixin(conn, &text, context, at).await;
                 Some(WeixinDelivery::Failed)
