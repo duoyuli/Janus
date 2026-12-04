@@ -4,6 +4,16 @@ Janus 的版本按日期命名，新版本写在最上面，每节列出这一�
 
 Janus versions are named by date, newest first. Each section lists the changes of that version: what people can see, and bug fixes, performance and stability improvements (internal ones included), in Chinese and then in English. Write the section for a version in `CHANGELOG.md` before releasing it: the `Release` workflow uses that section as the GitHub Release notes and fails when there is no `## <version>` section. A release candidate (RC) gets a section too, titled with its version (`## 2026.11.27-rc.1`); when its changes ship in a stable version, merge those RC sections into the stable one. See [CI and releases](docs/operations/20261101-ci_release.md#release) for the format and the release steps.
 
+## 2026.12.04
+
+- 改进：助理页的几页改在工具栏用分段控件切换：对话、简报、信息源、关于我、记录；右上角的齿轮打开助理设置（名字、模型与隐私、微信）。全局设置里不再有「助理」一类。
+- 改进：助理的对话和「对话」页一样：你的话是右边的气泡，它的回答不加框；等你批准的方案和待办收在对话卡片顶上的一两行里，太多时在原地滚动，不挤掉输入框。输入框下面能直接点开模型和简报的设置。
+- 改进：新的「信息源」页把信息源和它读到的事放在一起：左边是各个信息源（点开设置读什么、读多少）和整理间隔，右边是「它看到的」、今天的计数、主动提醒和安静时段。「它做过的事」改名为「记录」。
+
+- Improved: the assistant's pages are switched from the toolbar: Chat, Briefs, Sources, About me and Log; the gear at the top right opens its settings (name, model and privacy, WeChat). Settings no longer has an Assistant category.
+- Improved: the assistant's chat looks like other chats: your messages are bubbles on the right and its replies are not boxed; proposals waiting for you and the todos fold into a line or two at the top of the conversation, scrolling in place when long so the message field stays in view. The model and the brief can be opened from under the field.
+- Improved: the new Sources page keeps the sources and what came in from them together: the sources (open one to choose what it reads and how much) and the organize interval on the left; what it saw, today's counts, proactive reminders and the quiet hours on the right. "What It Did" is now "Log".
+
 ## 2026.12.03.7
 
 - 改进：助理主页和对话、团队页用同一种排版：内容在窗口中间一列，对话放在卡片里，输入框在卡片底部，右边是待办一栏，不再铺满整个窗口、用通栏的线隔开。待办的到期时间写在文字下面。
