@@ -24,16 +24,21 @@ struct AssistantView: View {
                     .padding(24).frame(maxWidth: 860, alignment: .leading).frame(maxWidth: .infinity)
                 }
             } else if store.assistantPage == .home {
-                VStack(alignment: .leading, spacing: 0) {
-                    header(a).padding(.horizontal, 24).padding(.top, 24).padding(.bottom, 14)
-                    Divider()
-                    HStack(spacing: 0) {
+                // The same frame as a chat and a workspace: a column in the middle of the window,
+                // the conversation as a card with the field at its foot, the rail beside it as
+                // wide as a workspace's Loops.
+                VStack(alignment: .leading, spacing: 20) {
+                    header(a)
+                    HStack(alignment: .top, spacing: 24) {
                         AssistantConversation(store: store, view: a)
-                        Divider()
-                        ScrollView { AssistantRail(store: store, view: a).padding(16) }
-                            .frame(width: 340)
+                        ScrollView { AssistantRail(store: store, view: a) }
+                            .frame(width: 270)
                     }
+                    .frame(maxHeight: .infinity)
                 }
+                .padding(24)
+                .frame(maxWidth: 980, maxHeight: .infinity, alignment: .topLeading)
+                .frame(maxWidth: .infinity)
             } else {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 16) {
@@ -95,7 +100,7 @@ struct AssistantConversation: View {
 
     var body: some View {
         let messages = view["messages"].array
-        VStack(spacing: 0) {
+        Card(padding: 0, spacing: 0) {
             ScrollViewReader { proxy in
                 ScrollView {
                     LazyVStack(alignment: .leading, spacing: 12) {
@@ -116,8 +121,9 @@ struct AssistantConversation: View {
                         }
                         Color.clear.frame(height: 1).id("end")
                     }
-                    .padding(.horizontal, 24).padding(.vertical, 16)
+                    .padding(.horizontal, 16).padding(.vertical, 14)
                 }
+                .frame(maxHeight: .infinity)
                 .onAppear {
                     if let id = store.assistantFocus {
                         proxy.scrollTo(id, anchor: .center)
@@ -128,6 +134,7 @@ struct AssistantConversation: View {
                 }
                 .onChange(of: messages.count) { withAnimation { proxy.scrollTo("end", anchor: .bottom) } }
             }
+            Divider()
             let empty = !drafting
             Composer(text: Binding(get: { store.assistantDraft }, set: { store.assistantDraft = $0 }),
                      images: Binding(get: { store.assistantImages }, set: { store.assistantImages = $0 }),
@@ -143,9 +150,9 @@ struct AssistantConversation: View {
                 .help(L.text("删掉对话里的消息，之后问它时不再带上"))
                 Button(L.text("发送")) { send() }.buttonStyle(.primary).disabled(sending || empty || !view["talkable"].truthy)
             }
-            .padding(.horizontal, 24).padding(.bottom, 16)
+            .padding(12)
         }
-        .frame(maxWidth: .infinity)
+        .frame(maxHeight: .infinity)
         // While a draft waits in the field, say so every 30 seconds: no judgment starts under it.
         .task(id: drafting) {
             while drafting, !Task.isCancelled {
@@ -317,14 +324,17 @@ struct AssistantRail: View {
             ForEach(todos, id: \.["id"].str) { todo in
                 HStack(alignment: .firstTextBaseline, spacing: 6) {
                     Toggle(isOn: Binding(get: { todo["done"].truthy }, set: { on in Task { await store.tickAssistantTodo(todo["id"].str, done: on) } })) {
-                        Text(todo["text"].str).strikethrough(todo["done"].truthy).foregroundStyle(todo["done"].truthy ? .secondary : .primary)
-                            .fixedSize(horizontal: false, vertical: true)
+                        // The due time under the text: the rail is narrow.
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(todo["text"].str).strikethrough(todo["done"].truthy).foregroundStyle(todo["done"].truthy ? .secondary : .primary)
+                                .fixedSize(horizontal: false, vertical: true)
+                            if let due = todo["due"].string {
+                                Text(due).font(.caption).foregroundStyle(todo["overdue"].truthy ? Tone.red.color : .secondary)
+                            }
+                        }
                     }
                     .toggleStyle(.checkbox)
                     Spacer(minLength: 4)
-                    if let due = todo["due"].string {
-                        Text(due).font(.caption).foregroundStyle(todo["overdue"].truthy ? Tone.red.color : .secondary)
-                    }
                     IconButton(symbol: "xmark", label: L.text("删掉这条待办"), size: 9, color: .secondary) {
                         Task { await store.dropAssistantTodo(todo["id"].str) }
                     }
