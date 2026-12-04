@@ -1,5 +1,6 @@
 //! Agent connections' data versions: the presets over Claude Code (7), agents started by a custom
-//! command (9), and Claude's API key and private variables leaving the database (13).
+//! command (9), Claude's API key and private variables leaving the database (13), and Pi's API
+//! key becoming a custom API (51).
 
 use crate::agents::{check_id, private_env_value, protect_claude_env, read_secrets, str_of, write_secrets};
 use crate::db::ConfigKind;
@@ -175,5 +176,59 @@ fn preset_vars(kind: &str, endpoint: &str) -> Option<Vec<(&'static str, &'static
             ),
         ],
         _ => return None,
+    })
+}
+
+/// The endpoint and wire format of the providers whose key alone Pi's API Key sign-in used to take,
+/// by the key's variable.
+const PI_VENDORS: &[(&str, &str, &str)] = &[
+    ("DEEPSEEK_API_KEY", "https://api.deepseek.com/v1", "openai-completions"),
+    ("ANTHROPIC_API_KEY", "https://api.anthropic.com", "anthropic-messages"),
+    ("OPENAI_API_KEY", "https://api.openai.com/v1", "openai-responses"),
+];
+
+/// Version 51. Pi's API Key sign-in was a provider's key as an environment line; it becomes a
+/// custom API like Codex's. An agent whose environment holds one key, of DeepSeek, Anthropic or
+/// OpenAI, gets that provider's endpoint and format, the key moved to the custom API's. Any other
+/// agent gets the most common format and keeps its variables, which Pi still reads; its check asks
+/// for the Base URL. Each is checked again.
+// @project-doc docs/domains/20261031-agents_and_roles.md#providers
+pub(crate) fn pi_custom_api(tx: &rusqlite::Transaction, home: Option<&Path>) -> Result<usize> {
+    super::super::try_edit_configs(tx, ConfigKind::Connection, |id, c| {
+        if c["kind"] != "pi" || c["auth"] != "apikey" || c.contains_key("api") {
+            return Ok(false);
+        }
+        check_id(id)?;
+        let file = home.map(|h| crate::layout::Layout::new(h).agent_secrets(id));
+        let mut secrets = match &file {
+            Some(file) => read_secrets(file)?,
+            None => json!({}), // The dry run projects the database shape without touching credential files.
+        };
+        let mut env: BTreeMap<String, Option<String>> =
+            serde_json::from_value(c.get("env").cloned().unwrap_or_default()).context("Pi Agent 环境变量格式无效")?;
+        let keys: Vec<&String> = env.keys().filter(|k| k.ends_with("_API_KEY") || k.ends_with("_TOKEN")).collect();
+        let vendor = match keys.as_slice() {
+            [only] => PI_VENDORS.iter().find(|(var, ..)| var == only),
+            _ => None,
+        };
+        c.insert("api".into(), json!(vendor.map_or("openai-completions", |v| v.2)));
+        if let Some((var, url, _)) = vendor {
+            let key =
+                env[*var].clone().or_else(|| private_env_value(&secrets, var).map(str::to_string)).unwrap_or_default();
+            env.remove(*var);
+            if let Some(map) = secrets["env"].as_object_mut() {
+                map.remove(*var);
+            }
+            secrets["apiKey"] = json!(key);
+            c.insert("baseUrl".into(), json!(url));
+            c.insert("env".into(), json!(env));
+            if let Some(file) = &file {
+                write_secrets(file, &secrets)?;
+            }
+        }
+        c.insert("status".into(), json!("untested"));
+        c.remove("error");
+        c.remove("errorLog");
+        Ok(true)
     })
 }

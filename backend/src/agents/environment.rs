@@ -155,17 +155,52 @@ mod tests {
             let key = match kind {
                 Runtime::Codex => "",
                 Runtime::Claude => "\nANTHROPIC_AUTH_TOKEN=test-token",
-                Runtime::Pi => "\nANTHROPIC_API_KEY=test-key",
+                Runtime::Pi => "",
             };
             let env_text = text.join("\n") + "\nOWN=mine" + key;
-            let body =
-                json!({ "id": id, "kind": kind.as_str(), "auth": "apikey", "apiKey": "sk-test", "envText": env_text });
+            let body = json!({ "id": id, "kind": kind.as_str(), "auth": "apikey", "apiKey": "sk-test", "envText": env_text,
+                               "api": "openai-completions", "baseUrl": "https://gateway.example.com/v1" });
             app.save_connection(&input(body.clone())).unwrap();
             let env = app.spec_for(&id).unwrap().env;
             assert!(env.iter().any(|(k, v)| k == "OWN" && v == "mine"), "{kind:?}: its own variables still go");
             let outside: Vec<&String> = env.iter().filter(|(_, v)| v == "/outside").map(|(k, _)| k).collect();
             assert!(outside.is_empty(), "{kind:?} launched with {outside:?} pointing outside");
         }
+    }
+
+    /// Pi's custom API reaches its launcher as one variable, the key with it; the key stays out of
+    /// the stored agent. Its fields are checked as they are saved.
+    #[test]
+    fn pi_custom_api_reaches_the_launcher() {
+        let dir = crate::scratch::dir("pi_custom_api_reaches_the_launcher");
+        let app = crate::orchestrator::test_app(&dir);
+        let body = json!({ "id": "pi-gw", "kind": "pi", "auth": "apikey", "api": "anthropic-messages",
+                           "baseUrl": "http://127.0.0.1:3425", "apiKey": "pi-test-key", "model": "claude-opus-5-5" });
+        let saved = app.save_connection(&input(body.clone())).unwrap();
+        assert_eq!(app.credential_check(&saved), (true, "已保存 Base URL 和 API Key".to_string()));
+        assert!(!json!(app.connections().unwrap()).to_string().contains("pi-test-key"));
+        let env: HashMap<_, _> = app.spec_for("pi-gw").unwrap().env.into_iter().collect();
+        let provider: Value = serde_json::from_str(&env[Runtime::PI_PROVIDER_VAR]).unwrap();
+        assert_eq!(
+            provider,
+            json!({ "api": "anthropic-messages", "baseUrl": "http://127.0.0.1:3425", "apiKey": "pi-test-key", "model": "claude-opus-5-5" })
+        );
+
+        let refused = |change: Value| {
+            let mut b = body.clone();
+            b.as_object_mut().unwrap().extend(change.as_object().unwrap().clone());
+            app.save_connection(&input(b)).unwrap_err().to_string()
+        };
+        assert!(refused(json!({ "baseUrl": "" })).contains("Base URL"));
+        assert!(refused(json!({ "api": "gemini" })).contains("接口格式"));
+        assert!(refused(json!({ "envText": "ANTHROPIC_API_KEY=other" })).contains("ANTHROPIC_API_KEY"));
+        // Copying this Mac's setup passes no custom API.
+        let source = dir.join("pi-agent");
+        std::fs::create_dir_all(&source).unwrap();
+        std::fs::write(source.join("models.json"), "{}").unwrap();
+        let copied = json!({ "id": "pi-copy", "kind": "pi", "auth": "import", "source": source.to_string_lossy() });
+        app.save_connection(&input(copied)).unwrap();
+        assert!(app.spec_for("pi-copy").unwrap().env.iter().all(|(k, _)| k != Runtime::PI_PROVIDER_VAR));
     }
 
     #[test]

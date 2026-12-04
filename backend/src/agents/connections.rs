@@ -20,6 +20,16 @@ crate::wire::wire_enum! {
 }
 
 crate::wire::wire_enum! {
+    /// The wire format of Pi's custom API (`api`): which of Pi's API implementations talks to the
+    /// endpoint, and where its model list is (`janus-pi-gateway.mjs`).
+    pub(crate) enum ModelApi {
+        OpenaiCompletions = "openai-completions",
+        AnthropicMessages = "anthropic-messages",
+        OpenaiResponses = "openai-responses",
+    }
+}
+
+crate::wire::wire_enum! {
     /// The stored `status` of a connection's check; `ConnCheck` is what it reads as.
     enum CheckStatus {
         Untested = "untested",
@@ -95,11 +105,16 @@ pub struct Connection {
     #[serde(default)]
     error_log: Option<String>,
     /// The plain fields of the sign-in methods (the catalog's `fields` that are not `secret`):
-    /// where "复制本机配置" copies from, and Codex's custom API endpoint.
+    /// where "复制本机配置" copies from, and the custom API's endpoint (Codex, Pi), with Pi's wire
+    /// format and default model.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub source: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub base_url: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub api: Option<ModelApi>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub model: Option<String>,
     /// Its own environment variables; `None` for a private value, kept in its secrets file
     /// (`Runtime::env_holds_secrets`).
     pub env: BTreeMap<String, Option<String>>,
@@ -154,6 +169,8 @@ impl Connection {
             error_log: None,
             source: None,
             base_url: None,
+            api: None,
+            model: None,
             env: BTreeMap::new(),
             imported_env: None,
             test_started_at: None,
@@ -253,6 +270,11 @@ impl Connection {
         let slot = match key {
             "source" => &mut self.source,
             "baseUrl" => &mut self.base_url,
+            "model" => &mut self.model,
+            "api" => {
+                self.api = Some(ModelApi::parse(value).with_context(|| format!("不认识的接口格式：{value}"))?);
+                return Ok(());
+            }
             _ => bail!("Agent 没有字段 {key}"),
         };
         *slot = Some(value.to_string());
@@ -280,6 +302,8 @@ pub struct ConnectionInput {
     pub env_text: String,
     pub source: String,
     pub base_url: String,
+    pub api: String,
+    pub model: String,
     pub api_key: String,
     pub token: String,
 }
@@ -290,6 +314,8 @@ impl ConnectionInput {
         Ok(match key {
             "source" => &self.source,
             "baseUrl" => &self.base_url,
+            "api" => &self.api,
+            "model" => &self.model,
             "apiKey" => &self.api_key,
             "token" => &self.token,
             _ => bail!("Agent 没有字段 {key}"),
@@ -459,6 +485,11 @@ impl App {
         let mut env = parse_env(&input.env_text, |name| {
             if runtime.env_holds_secrets() { private_env_value(&secrets, name) } else { None }
         })?;
+        // The custom API's key and an `ANTHROPIC_API_KEY` line would share one private slot
+        // (`private_env_value`).
+        if runtime == Runtime::Pi && auth == AuthMethod::Apikey && env.contains_key("ANTHROPIC_API_KEY") {
+            bail!("自定义 API 已经有 API Key，环境变量里不要再写 ANTHROPIC_API_KEY");
+        }
         // A saved agent is checked again before it runs (`start_check`).
         let created = prev.map_or_else(now_ms, |p| p.created_at);
         let mut config = Connection::new(id.clone(), kind.to_string(), runtime, name, auth, created);
@@ -766,8 +797,10 @@ mod tests {
                     let key = str_of(f, "key");
                     assert!(ConnectionInput::default().field(key).is_ok(), "the editor's {key}");
                     if f["type"] != "secret" {
-                        conn.set_field(key, "v").unwrap();
-                        assert_eq!(json!(conn)[key], "v", "the record's {key}");
+                        // A choice takes one of its options.
+                        let v = f["options"][0][0].as_str().unwrap_or("v");
+                        conn.set_field(key, v).unwrap();
+                        assert_eq!(json!(conn)[key], v, "the record's {key}");
                     }
                 }
             }

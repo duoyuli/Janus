@@ -37,7 +37,7 @@ ADAPTER_PACKAGES = {"codex": "@agentclientprotocol/codex-acp", "claude": "@agent
 STAND_IN_VERSION = "9.9.9"
 # Adapters whose version Janus fixes (`Fixed` in backend/src/adapters.rs): the stand-in sits in the
 # directory of that very version, since Janus starts nothing else.
-FIXED_ADAPTERS = {"pi": ("pi-acp", "0.0.35-pi1.7.0-j1")}
+FIXED_ADAPTERS = {"pi": ("pi-acp", "0.0.35-pi1.7.0-j2")}
 # The names that may stand at the top of Janus home: `layout::TOP` in backend/src/layout.rs
 # (docs/operations/20261031-deployment.md#layout).
 HOME_TOP = {"config.toml", "janus.pid", "bin", "data", "work", "cache", "tmp", "logs", "backups"}
@@ -493,7 +493,8 @@ class Ctx:
         env = f"FAKE_DIR={fake.dir}"
         def connection(suffix, kind):
             auth = ({"auth": "apikey", "envText": env + "\nexport ANTHROPIC_AUTH_TOKEN=e2e-token"} if kind == "claude"
-                    else {"auth": "apikey", "envText": env + "\nexport ANTHROPIC_API_KEY=e2e-token"} if kind == "pi"
+                    else {"auth": "apikey", "api": "openai-completions", "baseUrl": "http://127.0.0.1:9/v1",
+                          "apiKey": "e2e-token", "model": "stand-in", "envText": env} if kind == "pi"
                     else {"auth": "apikey", "apiKey": "sk-e2e-not-a-key", "envText": env})
             return self.api("POST", "/api/setup/connections", {"id": f"{name}-{suffix}", "kind": kind,
                                                                "name": f"{name} {suffix}", **auth})

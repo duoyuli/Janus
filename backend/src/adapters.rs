@@ -74,12 +74,13 @@ pub const ADAPTERS: &[AdapterDef] = &[
 /// adds the session's skills, instructions and MCP servers and runs the Pi installed beside it.
 // @project-doc docs/interfaces/20261031-acp_integration.md#pi_launch
 const PI: Fixed = Fixed {
-    version: "0.0.35-pi1.7.0-j1",
+    version: "0.0.35-pi1.7.0-j2",
     packages: &["pi-acp@0.0.35", "@earendil-works/pi-coding-agent@1.7.0"],
     files: &[
         ("janus-pi", include_str!("../adapters/pi/janus-pi"), true),
         ("janus-pi.mjs", include_str!("../adapters/pi/janus-pi.mjs"), false),
         ("janus-pi-ext.mjs", include_str!("../adapters/pi/janus-pi-ext.mjs"), false),
+        ("janus-pi-gateway.mjs", include_str!("../adapters/pi/janus-pi-gateway.mjs"), false),
     ],
     env: |dir, node| {
         vec![
@@ -1055,6 +1056,7 @@ mod tests {
         assert_ne!(mode("janus-pi"), 0, "pi-acp runs it as a command");
         assert!(std::fs::read_to_string(dir.join("janus-pi.mjs")).unwrap().contains("--no-approve"));
         assert!(std::fs::read_to_string(dir.join("janus-pi-ext.mjs")).unwrap().contains("registerMcpServer"));
+        assert!(std::fs::read_to_string(dir.join("janus-pi-gateway.mjs")).unwrap().contains("registerProvider"));
         let _ = std::fs::remove_dir_all(&dir);
     }
 

@@ -27,7 +27,7 @@
 | --- | --- | --- | --- |
 | `codex` | `codex` | 复制本机配置、ChatGPT 登录、自定义 API（OpenAI 或兼容 Responses API 的网关） | `CODEX_HOME` |
 | `claude` | `claude` | 复制本机配置、Claude 订阅 OAuth Token、自定义 API（Anthropic API 或兼容的网关，用环境变量设置） | `CLAUDE_CONFIG_DIR` |
-| `pi` | `pi` | 复制本机配置（`~/.pi/agent`）、API Key（模型厂商的 Key 写成环境变量，Pi 自动选用有 Key 的厂商） | `PI_CODING_AGENT_DIR` |
+| `pi` | `pi` | 复制本机配置（`~/.pi/agent`）、自定义 API（接口格式、Base URL、API Key 和可选的默认模型，模型列表由 Pi 启动时从地址拉取） | `PI_CODING_AGENT_DIR` |
 
 只有这三种：不能用启动命令接入其他 ACP Agent，见 [ADR：去掉「自定义命令」](../decisions/20261120-codex_and_claude_code_only.md)。Pi 不能担任负责人，也没有权限模式（命令和改文件都不经确认），Agent 编辑器顶部写着这两点（类型的 `note`）；它怎样拿到看板、Skill 和系统层见 [Pi 的启动](../interfaces/20261031-acp_integration.md#pi_launch)，取舍见 [ADR：加入 Pi](../decisions/20261202-pi_runtime.md)。
 
@@ -38,7 +38,8 @@
 - 有正在运行的任务使用某个 Agent 时，不能删除它。
 - 「复制本机配置」只复制与模型接入有关的配置项和凭据，见[安全边界](../operations/20261031-security.md#local_config_import)。
 - Pi 的运行组件版本由 Janus 锁定，Agent 上不能另指 Pi 的路径（`Runtime::bin_var` 为空），见[锁定版本的适配器](../architecture/20261031-adapters.md#fixed_versions)。
-- 通过 Anthropic API 或兼容网关接入 Claude Code 时，选择「自定义 API」（`apikey`），在环境变量中整段粘贴服务地址、凭据和模型设置；「填入模板」把 catalog 中这种认证方式的模板（`template`）里还没有填写的变量加到末尾，已填写的不变。网关可使用 `ANTHROPIC_AUTH_TOKEN`，Anthropic API 可使用 `ANTHROPIC_API_KEY`。旧连接中单独填写的 API Key 在数据版本 13 升级为该 Agent 的 `ANTHROPIC_API_KEY`。
+- 通过 Anthropic API 或兼容网关接入 Claude Code 时，选择「自定义 API」（`apikey`），在环境变量中整段粘贴服务地址、凭据和模型设置；「填入模板」把 catalog 中这种认证方式的模板（`template`）里还没有填写的变量加到末尾，已填写的不变。网关可使用 `ANTHROPIC_AUTH_TOKEN`，Anthropic API 可使用 `ANTHROPIC_API_KEY`。旧连接中单独填写的 API Key 在数据版本 13 升级为该 Agent 的 `ANTHROPIC_API_KEY`。环境变量框里的灰色示例是这种认证方式的 `placeholder`；编辑器里每种 Agent 的环境变量各存各的，切换类型不带过去。
+- Pi 的「自定义 API」（`apikey`）和 Codex 一样填 Base URL 和 API Key，另选接口格式（OpenAI Chat Completions、Anthropic Messages、OpenAI Responses，`ModelApi`），默认模型可以不填。Pi 启动时从这个地址拉取模型列表，见 [Pi 的自定义 API](../interfaces/20261031-acp_integration.md#pi_gateway)。厂商的 Key 变量（如 `DEEPSEEK_API_KEY`）仍可写在高级设置的环境变量里，但不能再写 `ANTHROPIC_API_KEY`：它和自定义 API 的 Key 共用凭据文件里的同一个位置，保存时拒绝。数据版本 51 把原来用环境变量填 Key 的 Pi Agent 升级过来：只有 DeepSeek、Anthropic 或 OpenAI 一个 Key 的换成对应的地址和格式，其余的留着变量、等用户补上 Base URL。取舍见 [ADR：Pi 的自定义 API](../decisions/20261204-pi_custom_api.md)。
 
 <a id="lead_capable"></a>
 ### 能担任负责人的 Agent
@@ -68,7 +69,7 @@ Agent 进程不继承 Janus 自己的环境（见[安全边界](../operations/20
 
 1. **运行组件**：Agent 需要的适配器没有安装时当场安装：Codex 和 Claude Code 的装最新版本，Pi 装 Janus 锁定的版本（见[锁定版本的适配器](../architecture/20261031-adapters.md#fixed_versions)）。
 2. **运行时**：找到 CLI 和适配器入口。
-3. **凭据**：检查所选认证方式需要的凭据是否齐全。Claude 的「自定义 API」由 Claude Code 在后续的试运行中验证，网关可以使用自己的变量名。
+3. **凭据**：检查所选认证方式需要的凭据是否齐全。Claude 的「自定义 API」由 Claude Code 在后续的试运行中验证，网关可以使用自己的变量名。Pi 的「自定义 API」要有 Base URL 和 API Key；地址能不能拉到模型，看下一步打开会话报的模型数。
 4. **启动 Agent**：启动子进程并完成 ACP `initialize`，60 秒超时。
 5. **打开会话**：`session/new`，读取 Agent 声明的模型、推理强度和会话控制项，保存到连接的 `options`。
 6. **试运行**：发送一句测试消息，确认有回复。

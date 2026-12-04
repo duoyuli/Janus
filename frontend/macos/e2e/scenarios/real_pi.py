@@ -23,6 +23,8 @@ class Model:
 
     def __init__(self):
         self.requests = []
+        # The model list, as a custom API serves it, and the credential each list request came with.
+        self.listed = []
         model = self
 
         class Handler(BaseHTTPRequestHandler):
@@ -30,8 +32,20 @@ class Model:
                 pass
 
             def do_GET(self):
-                self.send_response(404)
+                if not self.path.endswith("/models"):
+                    self.send_response(404)
+                    self.end_headers()
+                    return
+                model.listed.append(self.headers.get("Authorization"))
+                body = json.dumps({"data": [
+                    {"id": "stand-in-a", "context_window": 64000, "max_output_tokens": 4000},
+                    {"id": "stand-in-b", "display_name": "Stand-in B"},
+                    {"id": "text-embedding-stand-in", "type": "embedding"}]}).encode()
+                self.send_response(200)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Length", str(len(body)))
                 self.end_headers()
+                self.wfile.write(body)
 
             def do_POST(self):
                 body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
@@ -75,7 +89,7 @@ class Model:
 
 @scenario("real-pi", own=True, real=True, budget=None)
 def real_pi(ctx, c):
-    """真实的 Pi：从 npm 安装 Janus 锁定版本的 pi-acp 和 Pi；配置检查和对话的回复不带启动横幅；协作者的模型请求里有 Janus 的 submit 工具、协作约定和 Skill 路由，没有看板的地址；仓库里的 .pi 扩展不加载；用 submit 交回结果"""
+    """真实的 Pi：从 npm 安装 Janus 锁定版本的 pi-acp 和 Pi；配置检查和对话的回复不带启动横幅；自定义 API 从地址拉到模型列表（去掉 embedding，默认模型排第一）并用默认模型回复；协作者的模型请求里有 Janus 的 submit 工具、协作约定和 Skill 路由，没有看板的地址；仓库里的 .pi 扩展不加载；用 submit 交回结果"""
     model = Model()
     # A server of its own that installs from npm, as the person's would.
     real = copy.copy(ctx)
@@ -104,6 +118,28 @@ def real_pi(ctx, c):
             c(adapter["current"] == version and os.access(os.path.join(installed, "janus-pi"), os.X_OK)
               and os.path.isdir(os.path.join(installed, "node_modules", package)),
               f"Janus 从 npm 装了锁定的 {version}，启动器写在版本目录里（{adapter['current']}）")
+            # A custom API: Pi reads the endpoint's models and answers with the default one.
+            gw = ctx.api("POST", "/api/setup/connections", {"id": "pi-gw", "kind": "pi", "name": "Pi 网关", "auth": "apikey",
+                                                            "api": "openai-completions", "baseUrl": model.url, "apiKey": "e2e-gw-key",
+                                                            "model": "stand-in-b"})
+            ctx.api("POST", f"/api/connections/{gw['id']}/test")
+            seen = len(model.requests)
+            checked = wait(lambda: (lambda x: x if x.get("phase") in ("ok", "error") else None)(
+                next(x for x in ctx.api("GET", "/api/setup")["connections"] if x["id"] == "pi-gw")),
+                "Pi 自定义 API 的配置检查", 180, every=2)
+            c.must(checked["phase"] == "ok", f"Pi 自定义 API 的配置检查通过（{checked.get('error') or 'ok'}）")
+            offered = [o.get("value") or o.get("id") for o in (checked.get("options") or {}).get("model", {}).get("options", [])]
+            c([o.split("/")[-1] for o in offered] == ["stand-in-b", "stand-in-a"],
+              f"模型列表来自地址的 /models：默认模型在前，embedding 去掉（{offered}）")
+            c(model.listed and model.listed[-1] == "Bearer e2e-gw-key", f"拉模型列表带的是填写的 API Key（{model.listed}）")
+            asked = [b.get("model") for b in model.requests[seen:]]
+            c(asked and set(asked) == {"stand-in-b"}, f"试运行用默认模型请求（{asked}）")
+            c(checked.get("reply", "").startswith("收到："), f"试运行的回复来自自定义 API（{checked.get('reply', '')[:40]}）")
+            pi_env = os.path.join(ctx.home, "data", "agents", "pi-gw")
+            leaked = [f for root, _, files in os.walk(pi_env) for f in files
+                      if "e2e-gw-key" in open(os.path.join(root, f), errors="ignore").read()]
+            c(not leaked, f"Key 不写进 Pi 的配置目录（{leaked}）")
+
             settings = json.load(open(os.path.join(ctx.home, "data", "agents", "pi-real", "config", "settings.json")))
             c(settings.get("defaultModel") == "stand-in" and "packages" not in settings,
               f"复制本机配置只带默认模型，不带扩展包（{sorted(settings)}）")

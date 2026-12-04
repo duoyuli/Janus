@@ -17,3 +17,16 @@ import Testing
                           ["path": ".mine", "why": "custom", "here": false]]
     #expect(HostEnv.shown(hidden).map(\.["path"].str) == [".codex", ".mine"])
 }
+
+/// Each kind keeps its own environment text: Claude Code's custom API lines do not follow the
+/// person to Pi's API keys, and come back when they go back to Claude Code.
+@Test func eachKindKeepsItsOwnEnvironmentText() {
+    var drafts = EnvDrafts()
+    let claude = EnvDrafts.place(kind: "claude", envAuth: true), pi = EnvDrafts.place(kind: "pi", envAuth: true)
+    #expect(drafts.move("export ANTHROPIC_AUTH_TOKEN=sk-1", from: claude, to: pi) == "")
+    #expect(drafts.move("export DEEPSEEK_API_KEY=sk-2", from: pi, to: claude) == "export ANTHROPIC_AUTH_TOKEN=sk-1")
+    #expect(drafts.move("export ANTHROPIC_AUTH_TOKEN=sk-1", from: claude, to: pi) == "export DEEPSEEK_API_KEY=sk-2")
+    // A kind's auth and its advanced setting are two places too; staying put keeps the text.
+    #expect(drafts.move("A=1", from: pi, to: EnvDrafts.place(kind: "pi", envAuth: false)) == "")
+    #expect(drafts.move("B=2", from: pi, to: pi) == "B=2")
+}

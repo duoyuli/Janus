@@ -28,9 +28,11 @@ pub fn kinds() -> Value {
                 { "id": "oauth", "label": "Claude 订阅", "desc": "在终端运行 claude setup-token，把生成的 token 粘贴到这里。",
                   "fields": [{ "key": "token", "label": "OAuth Token", "type": "secret", "required": true, "placeholder": "sk-ant-oat01-..." }] },
                 // Filled in as environment lines (`env`); the template is what the app's
-                // "Insert template" button brings in.
+                // "Insert template" button brings in, the placeholder what the empty box shows.
                 { "id": "apikey", "label": "自定义 API", "desc": "Anthropic API，或兼容 Anthropic API 的网关：用环境变量设置地址、令牌和模型。",
-                  "env": true, "template": CLAUDE_API_TEMPLATE, "fields": [] }
+                  "env": true, "template": CLAUDE_API_TEMPLATE,
+                  "placeholder": "export ANTHROPIC_BASE_URL=https://api.example.com\nexport ANTHROPIC_AUTH_TOKEN=…\nexport ANTHROPIC_MODEL=…",
+                  "fields": [] }
             ]
         },
         // Pi runs the version installed with its adapter: no runtime path to choose. It cannot
@@ -43,17 +45,22 @@ pub fn kinds() -> Value {
             "auths": [
                 { "id": "import", "label": "复制本机配置", "desc": "复制 Pi 的登录凭据、自定义模型和默认模型，不带扩展和 Skill。",
                   "fields": [{ "key": "source", "label": "来源目录", "type": "text", "placeholder": "~/.pi/agent" }] },
-                { "id": "apikey", "label": "API Key", "desc": "用环境变量填模型厂商的 API Key，Pi 自动选用有 Key 的厂商。",
-                  "env": true, "template": PI_API_TEMPLATE, "fields": [] }
+                // Like Codex's: an endpoint and a key. Janus's extension asks the endpoint for its
+                // models when Pi starts (`janus-pi-gateway.mjs`).
+                // @project-doc docs/interfaces/20261031-acp_integration.md#pi_gateway
+                { "id": "apikey", "label": "自定义 API", "desc": "模型厂商的 API，或兼容的网关。Pi 启动时从这个地址拉取模型列表。",
+                  "fields": [
+                      { "key": "api", "label": "接口格式", "type": "select", "required": true,
+                        "help": "DeepSeek、Kimi、智谱、OpenRouter 和多数网关用 OpenAI Chat Completions；Anthropic 官方或 Claude 网关选 Anthropic Messages。",
+                        "options": [["openai-completions", "OpenAI Chat Completions"], ["anthropic-messages", "Anthropic Messages"], ["openai-responses", "OpenAI Responses"]] },
+                      { "key": "baseUrl", "label": "Base URL", "type": "text", "required": true, "placeholder": "https://api.deepseek.com/v1" },
+                      { "key": "apiKey", "label": "API Key", "type": "secret", "required": true, "placeholder": "sk-..." },
+                      { "key": "model", "label": "默认模型", "type": "text", "placeholder": "留空用列表里的第一个对话模型" }
+                  ] }
             ]
         }
     ])
 }
-
-/// Pi's API keys, one variable per provider; any of the ones Pi reads will do.
-const PI_API_TEMPLATE: &str = "export ANTHROPIC_API_KEY=sk-ant-xxx
-# export OPENAI_API_KEY=sk-xxx
-# export DEEPSEEK_API_KEY=sk-xxx";
 
 /// The environment of Claude's custom API, as a gateway in front of another model expects it.
 const CLAUDE_API_TEMPLATE: &str = "export ANTHROPIC_BASE_URL=https://xxx.xxx.com

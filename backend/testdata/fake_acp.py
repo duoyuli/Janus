@@ -72,7 +72,8 @@ script carries across the separate processes of separate attempts.
 Started with JANUS_PI_LAUNCH in its environment it behaves as pi-acp does in front of Pi: it declares no HTTP MCP,
 takes nothing from session/new's `mcpServers` and `_meta`, and has its servers, system layer and skill folders from
 what Janus's launcher would hand Pi (`as_pi`); a new session's response names a startup banner
-(`_meta.piAcp.startupInfo`), which it then sends as its first text (logged "pi launch <servers>").
+(`_meta.piAcp.startupInfo`), which it then sends as its first text (logged "pi launch <servers>"). A custom
+API in JANUS_PI_PROVIDER is logged with its key left out ("pi provider <api> <baseUrl> <model> key").
 """
 
 import fcntl
@@ -86,6 +87,8 @@ import sys
 DIR = os.environ["FAKE_DIR"]
 # What Janus's launcher would have handed Pi: the session's opening (docs/interfaces/20261031-acp_integration.md#pi_launch).
 PI = json.loads(os.environ["JANUS_PI_LAUNCH"]) if os.environ.get("JANUS_PI_LAUNCH") else None
+# Pi's custom API, as Janus's launcher would take it out of the environment.
+PI_PROVIDER = json.loads(os.environ["JANUS_PI_PROVIDER"]) if os.environ.get("JANUS_PI_PROVIDER") else None
 PI_BANNER = "pi v0.0.0-fake\n---\n\n## Context\n- AGENTS.md\n"
 
 
@@ -856,6 +859,9 @@ def as_pi(params):
         return params
     roots = [os.path.dirname(s.rstrip("/")) for s in PI.get("skills") or []]
     log("pi launch " + json.dumps(sorted(x["name"] for x in PI.get("mcpServers") or [])))
+    if PI_PROVIDER:
+        p = PI_PROVIDER
+        log(f"pi provider {p['api']} {p['baseUrl']} {p['model'] or '-'} {'key' if p['apiKey'] else 'nokey'}")
     return dict(params, mcpServers=PI.get("mcpServers") or [],
                 _meta={"systemPrompt": {"append": PI.get("system") or ""}, "additionalRoots": roots})
 

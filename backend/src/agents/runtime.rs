@@ -230,8 +230,20 @@ impl Runtime {
                     env.push(("CLAUDE_CODE_OAUTH_TOKEN", secret("token")));
                 }
             }
-            // Pi's keys are environment lines (`env_holds_secrets`) or its own auth.json.
-            Runtime::Pi => {}
+            // A custom API reaches Janus's launcher, which takes it out of the environment and
+            // hands it to Janus's extension: that asks the endpoint for its models.
+            // @project-doc docs/interfaces/20261031-acp_integration.md#pi_gateway
+            Runtime::Pi => {
+                if conn.auth == super::AuthMethod::Apikey {
+                    let provider = json!({
+                        "api": conn.api.unwrap_or(super::ModelApi::OpenaiCompletions).as_str(),
+                        "baseUrl": conn.base_url.as_deref().unwrap_or_default(),
+                        "apiKey": secret("apiKey"),
+                        "model": conn.model.as_deref().unwrap_or_default(),
+                    });
+                    env.push((Self::PI_PROVIDER_VAR, provider.to_string()));
+                }
+            }
         }
         env
     }
@@ -331,6 +343,9 @@ impl Runtime {
 
     /// The variable Janus's launcher reads a session's opening from (`launch_opening`).
     pub const PI_LAUNCH_VAR: &'static str = "JANUS_PI_LAUNCH";
+
+    /// The variable Janus's launcher reads Pi's custom API from (`launch_env`).
+    pub const PI_PROVIDER_VAR: &'static str = "JANUS_PI_PROVIDER";
 
     /// A session's opening for an agent that takes it at launch (`opens_at_launch`), as Janus's
     /// launcher reads it: the system layer, the skill folders and the MCP servers in ACP's shape.

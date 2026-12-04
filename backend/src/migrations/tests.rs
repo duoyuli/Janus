@@ -297,6 +297,61 @@ fn claude_custom_api_keys_become_private_environment() {
     assert_eq!(apply(&tx, &step, Some(home_of(&path))).unwrap(), 0, "a second run changes nothing");
 }
 
+/// Version 51: Pi's API Key sign-in becomes a custom API. One DeepSeek key becomes DeepSeek's
+/// endpoint with the key moved to the custom API's; several keys stay where they were, with the
+/// common format and no endpoint; Pi agents that copy this Mac's setup are left alone. Running the
+/// step again changes nothing.
+#[test]
+fn pi_api_keys_become_a_custom_api() {
+    let path = old_database("pi-custom-api");
+    let conn = Connection::open(&path).unwrap();
+    let pi = |id: &str, auth: &str, env: Value| {
+        json!({ "id": id, "kind": "pi", "base": "pi", "name": id, "auth": auth, "bin": "", "prompt": "", "env": env,
+                "status": "error", "error": "401", "createdAt": 1 })
+    };
+    for c in [
+        pi("one", "apikey", json!({ "DEEPSEEK_API_KEY": null, "HTTPS_PROXY": "http://proxy" })),
+        pi("two", "apikey", json!({ "GEMINI_API_KEY": null, "OPENAI_API_KEY": null })),
+        pi("copied", "import", json!({})),
+    ] {
+        conn.execute(
+            "INSERT INTO configs (kind, id, data, updated_at) VALUES ('connection', ?1, ?2, 0)",
+            params![c["id"].as_str().unwrap(), c.to_string()],
+        )
+        .unwrap();
+    }
+    drop(conn);
+    let layout = Layout::new(home_of(&path));
+    for (id, secrets) in [
+        ("one", r#"{"env":{"DEEPSEEK_API_KEY":"sk-ds"}}"#),
+        ("two", r#"{"env":{"GEMINI_API_KEY":"g","OPENAI_API_KEY":"o"}}"#),
+    ] {
+        std::fs::create_dir_all(layout.agent_secrets(id).parent().unwrap()).unwrap();
+        std::fs::write(layout.agent_secrets(id), secrets).unwrap();
+    }
+
+    open(&path).unwrap();
+    let mut conn = Connection::open(&path).unwrap();
+    let one = config(&conn, "connection", "one");
+    assert_eq!(
+        (one["api"].as_str(), one["baseUrl"].as_str()),
+        (Some("openai-completions"), Some("https://api.deepseek.com/v1"))
+    );
+    assert_eq!(one["env"], json!({ "HTTPS_PROXY": "http://proxy" }), "the key leaves the environment");
+    assert_eq!((one["status"].as_str(), one.get("error")), (Some("untested"), None), "checked again");
+    let secrets: Value = serde_json::from_slice(&std::fs::read(layout.agent_secrets("one")).unwrap()).unwrap();
+    assert_eq!(secrets, json!({ "apiKey": "sk-ds", "env": {} }));
+    let two = config(&conn, "connection", "two");
+    assert_eq!((two["api"].as_str(), two.get("baseUrl")), (Some("openai-completions"), None));
+    assert_eq!(two["env"], json!({ "GEMINI_API_KEY": null, "OPENAI_API_KEY": null }), "several keys stay");
+    let copied = config(&conn, "connection", "copied");
+    assert!(copied.get("api").is_none() && copied["status"] == "error", "copying this Mac's setup is left alone");
+    assert_eq!(problems(&conn).unwrap(), Vec::<String>::new());
+    let tx = conn.transaction().unwrap();
+    let step = Step::Home(steps::agents::pi_custom_api);
+    assert_eq!(apply(&tx, &step, Some(home_of(&path))).unwrap(), 0, "a second run changes nothing");
+}
+
 /// Version 15: data seeded before 老友 existed gets it as a default role with no agent bound. A
 /// person's own role under that id keeps its own settings; it becomes the default role only when
 /// its text is the very text shipped, and otherwise stays theirs as it is.

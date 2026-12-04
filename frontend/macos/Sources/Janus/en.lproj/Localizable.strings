@@ -1576,7 +1576,10 @@
 "找不到这位数字员工，可能已经删除" = "This digital employee can't be found; it may have been deleted";
 "Pi 不能担任负责人，只做协作者和对话。它没有权限模式：命令和改文件都不经批准。" = "Pi can't lead; it works as a collaborator and in chats. It has no permission modes: it runs commands and changes files without asking.";
 "复制 Pi 的登录凭据、自定义模型和默认模型，不带扩展和 Skill。" = "Copies Pi's logins, custom models and default model, without extensions or skills.";
-"用环境变量填模型厂商的 API Key，Pi 自动选用有 Key 的厂商。" = "Set a model provider's API key as an environment variable; Pi picks a provider that has a key.";
+"模型厂商的 API，或兼容的网关。Pi 启动时从这个地址拉取模型列表。" = "A model provider's API, or a compatible gateway. Pi reads its model list from this address when it starts.";
+"接口格式" = "API Format";
+"DeepSeek、Kimi、智谱、OpenRouter 和多数网关用 OpenAI Chat Completions；Anthropic 官方或 Claude 网关选 Anthropic Messages。" = "DeepSeek, Kimi, Zhipu, OpenRouter and most gateways use OpenAI Chat Completions; for Anthropic's own API or a Claude gateway, pick Anthropic Messages.";
+"留空用列表里的第一个对话模型" = "Leave empty to use the first chat model in the list";
 
 /* The personal assistant. */
 "今天" = "Today";

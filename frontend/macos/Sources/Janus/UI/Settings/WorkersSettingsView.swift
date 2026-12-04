@@ -206,7 +206,7 @@ struct ConnectionEditor: View {
     @Environment(\.dismiss) private var dismiss
     @Local private var query = ""
     @Local private var secrets: [String: String] = [:]
-    @Local private var envDrafts: [String: JSON] = [:]
+    @Local private var envDrafts = EnvDrafts()
     @Local private var preview: JSON?
     @Local private var saving = false
     @Local private var idTouched = false
@@ -336,7 +336,7 @@ struct ConnectionEditor: View {
                     if showSource { ForEach(auth["fields"].array, id: \.self) { f in inputField(f, prev) } }
                     importPreview(k)
                 } else if auth["env"].truthy {
-                    envField(template: auth["template"].str)
+                    envField(auth)
                 } else {
                     ForEach(auth["fields"].array, id: \.self) { f in inputField(f, prev) }
                 }
@@ -363,7 +363,7 @@ struct ConnectionEditor: View {
                     FormField(L.text("自定义提示词"), hint: L.text("放在数字员工指令前面一起注入（Claude Code 和 Pi 走系统提示，Codex 走开发者指令）。")) {
                         TextArea(text: str("prompt"), minHeight: 70, maxHeight: 160, label: L.text("自定义提示词"))
                     }
-                    if !store.envAuth(draft["kind"].str, draft["auth"].str) { envField(template: "") }
+                    if !store.envAuth(draft["kind"].str, draft["auth"].str) { envField(nil) }
                 }
                 .padding(.top, 8)
             }
@@ -377,7 +377,7 @@ struct ConnectionEditor: View {
         let name = L.catalogText(f["label"].str)
         let label = name + (f["required"].truthy ? "" : L.text("（可选）"))
         if f["type"].str == "select" {
-            FormField(label) {
+            FormField(label, hint: L.catalogText(f["help"].str)) {
                 Picker(name, selection: str(key)) { ForEach(f["options"].array, id: \.self) { o in Text(o[1].str).tag(o[0].str) } }.labelsHidden()
             }
         } else if f["type"].str == "secret" {
@@ -386,14 +386,14 @@ struct ConnectionEditor: View {
                 SecureField(saved ? L.text("已保存，留空表示不修改") : f["placeholder"].str, text: Binding(get: { secrets[key] ?? "" }, set: { secrets[key] = $0 })).textFieldStyle(.roundedBorder)
             }
         } else {
-            FormField(label, hint: L.catalogText(f["help"].str)) { TextField(f["placeholder"].str, text: str(key)).textFieldStyle(.roundedBorder) }
+            FormField(label, hint: L.catalogText(f["help"].str)) { TextField(L.catalogText(f["placeholder"].str), text: str(key)).textFieldStyle(.roundedBorder) }
         }
     }
 
     /// The environment lines: the whole form of an auth set up by its environment (Claude's custom
-    /// API, with its template one click away), else an advanced setting.
-    private func envField(template: String) -> some View {
-        let primary = store.envAuth(draft["kind"].str, draft["auth"].str)
+    /// API, Pi's API keys: its example and template from the server), else an advanced setting.
+    private func envField(_ auth: JSON?) -> some View {
+        let template = auth?["template"].str ?? ""
         // A line with a name and no value keeps the saved value: there are such lines when the
         // values could not be read.
         let hint = valuesUnread
@@ -407,8 +407,8 @@ struct ConnectionEditor: View {
             }
         }) {
             TextArea(text: str("envText"),
-                     placeholder: primary ? "export ANTHROPIC_BASE_URL=https://api.example.com\nexport ANTHROPIC_AUTH_TOKEN=…\nexport ANTHROPIC_MODEL=…" : "",
-                     minHeight: primary ? 155 : 70, maxHeight: 200, mono: true, label: L.text("环境变量"))
+                     placeholder: auth?["placeholder"].str ?? "",
+                     minHeight: auth != nil ? 155 : 70, maxHeight: 200, mono: true, label: L.text("环境变量"))
         }
     }
 
@@ -435,11 +435,9 @@ struct ConnectionEditor: View {
 
     /// Keep pasted credentials with the provider and auth form where they were entered.
     private func environment(for kind: String, auth: String) -> JSON {
-        let current = store.envAuth(draft["kind"].str, draft["auth"].str) ? "env" : draft["kind"].str
-        let next = store.envAuth(kind, auth) ? "env" : kind
-        if current == next { return draft["envText"] }
-        envDrafts[current] = draft["envText"]
-        return envDrafts[next] ?? ""
+        let current = EnvDrafts.place(kind: draft["kind"].str, envAuth: store.envAuth(draft["kind"].str, draft["auth"].str))
+        let next = EnvDrafts.place(kind: kind, envAuth: store.envAuth(kind, auth))
+        return envDrafts.move(draft["envText"], from: current, to: next)
     }
 
     @ViewBuilder private func importPreview(_ k: JSON) -> some View {

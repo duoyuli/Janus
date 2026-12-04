@@ -135,8 +135,16 @@ impl App {
                     (false, "没有填写 OAuth Token".into())
                 }
             }
-            // Pi's keys are its environment lines, which the trial run tries.
-            (Runtime::Pi, AuthMethod::Apikey) => (true, "无需凭据".into()),
+            // Whether the endpoint answers with models shows when the session opens.
+            (Runtime::Pi, AuthMethod::Apikey) => {
+                if c.base_url.as_deref().unwrap_or_default().is_empty() {
+                    (false, "没有填写 Base URL".into())
+                } else if !has("apiKey") {
+                    (false, "没有填写 API Key".into())
+                } else {
+                    (true, "已保存 Base URL 和 API Key".into())
+                }
+            }
         }
     }
 

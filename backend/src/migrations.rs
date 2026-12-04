@@ -478,6 +478,11 @@ pub const MIGRATIONS: &[Migration] = &[
              WHERE kind = 'chat' AND json_type(config, '$.chat') IS NULL;",
         )],
     },
+    Migration {
+        version: 51,
+        name: "Pi 的 API Key 改为和 Codex 一样的自定义 API（接口格式、Base URL、API Key、默认模型）：环境变量里只有 DeepSeek、Anthropic 或 OpenAI 一个 Key 的换成对应的地址和格式，其余的变量留在环境变量里、等用户补上 Base URL",
+        steps: &[Step::Home(steps::agents::pi_custom_api)],
+    },
 ];
 
 /// The data version this build reads and writes.
