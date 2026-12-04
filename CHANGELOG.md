@@ -4,6 +4,14 @@ Janus 的版本按日期命名，新版本写在最上面，每节列出这一�
 
 Janus versions are named by date, newest first. Each section lists the changes of that version: what people can see, and bug fixes, performance and stability improvements (internal ones included), in Chinese and then in English. Write the section for a version in `CHANGELOG.md` before releasing it: the `Release` workflow uses that section as the GitHub Release notes and fails when there is no `## <version>` section. A release candidate (RC) gets a section too, titled with its version (`## 2026.11.27-rc.1`); when its changes ship in a stable version, merge those RC sections into the stable one. See [CI and releases](docs/operations/20261101-ci_release.md#release) for the format and the release steps.
 
+## 2026.12.04.8
+
+- 改进：新对话页的大小重新调过：内容收窄，标题加大，输入框字更大、圆角更圆；名字后的箭头和文字对齐。
+- 改进：输入框下的模型、推理强度、模式等控件改成名字灰、值白，太长的值中间省略；发送改成右下角的圆形箭头，有内容时变蓝。对话里的输入框也一样。
+
+- Improved: the New Chat page is resized as one piece: a narrower column, a larger title, larger text in a rounder box, and the arrow after the name lines up with it.
+- Improved: the model, reasoning effort, mode and other controls under a box show their name in grey and their value in white, with a long value shortened in the middle; Send is a round arrow at the bottom right, blue when there is something to send. Chats use the same.
+
 ## 2026.12.04.7
 
 - 改进：新对话页按含义重新排了。标题是「和 某某 对话」，点名字换 Agent 或数字员工；输入框里一行是模型、推理强度、Fast mode、模式等，和对话里输入框下的一样，窗口窄时自动换行，「发送」不再被挤成一个灰块；输入框下只留「选项目」。
