@@ -36,5 +36,5 @@
 
 - 迁移 49：助理设置加 `teams`（已有的为空，即全部不能派）；新增 `assistant_delegations`（起草和派出的目标）、`assistant_team_notes`（团队消息）。`runs.origin` 多一个值 `assistant`。
 - 新接口：`POST /api/assistant/drafts/{id}/send`（可带改过的 `goal`）、`POST /api/assistant/drafts/{id}/decline`，只回答本机应用。助理视图加 `teams`（团队的档位、草稿和派出的 Run），消息加 `team` 种类。
-- Mac 应用：助理的工具栏加「团队协作」一页（流程、团队的档位、最近派出的任务）；对话上方的条里列出等确认的草稿；团队消息是带「打开任务」的卡片；任务记录上助理派出的标「来自助理」。
+- Mac 应用：助理的工具栏加「与团队协作」一页（流程、团队的档位、最近派出的任务）；对话上方的条里列出等确认的草稿；团队消息是带「打开任务」的卡片；任务记录上助理派出的标「来自助理」。
 - 新 LogKind：`delegated`（可撤销）、`drafted`、`relayed`、`answered`、`stopped`。

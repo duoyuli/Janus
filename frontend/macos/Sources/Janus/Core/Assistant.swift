@@ -13,7 +13,7 @@ enum AssistantPage: String, CaseIterable, Identifiable {
         case .home: L.text("对话")
         case .briefs: L.text("简报")
         case .context: L.text("上下文")
-        case .teams: L.text("团队协作")
+        case .teams: L.text("与团队协作")
         }
     }
 }

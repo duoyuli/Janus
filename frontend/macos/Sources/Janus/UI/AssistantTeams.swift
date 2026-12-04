@@ -13,7 +13,7 @@ struct AssistantTeamsPage: View {
     let teams: JSON
 
     var body: some View {
-        PageHeader(title: L.text("团队协作"), subtitle: L.text("你说一句，助理把事交给团队，团队的进展回到对话里"))
+        PageHeader(title: L.text("与团队协作"), subtitle: L.text("你说一句，助理把事交给团队，团队的进展回到对话里"))
         SectionTitle(title: L.text("怎么协作"))
         Card {
             let steps = teams["flow"].array

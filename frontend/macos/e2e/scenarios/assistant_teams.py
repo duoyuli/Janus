@@ -10,7 +10,7 @@ from scenarios.assistant import ask, call, stand_in_sidecar
 
 @scenario("assistant_teams", own=True, budget=60)
 def assistant_teams(ctx, c):
-    """助理把事交给团队：工具栏的「团队协作」页按四步写出流程，列出每个工作区，默认不能派，不能派时助理派不出去；设成直接派后，助理派出的任务进派发队列，来源是助理，目标里分开写着用户的原话和助理补充的背景，任务记录里标着来自助理；负责人的提问、交付由 Janus 写成带编号的团队消息进对话，用户回答「提问 #1」经助理转给负责人；设成先问我时只起草，对话上方列出草稿，在应用里改过目标再派出，在对话里回复「派N」也能派出，「不派」不派；团队协作页列出最近派出的任务；应用显示的每一块都和服务端的视图一致"""
+    """助理把事交给团队：工具栏的「与团队协作」页按四步写出流程，列出每个工作区，默认不能派，不能派时助理派不出去；设成直接派后，助理派出的任务进派发队列，来源是助理，目标里分开写着用户的原话和助理补充的背景，任务记录里标着来自助理；负责人的提问、交付由 Janus 写成带编号的团队消息进对话，用户回答「提问 #1」经助理转给负责人；设成先问我时只起草，对话上方列出草稿，在应用里改过目标再派出，在对话里回复「派N」也能派出，「不派」不派；与团队协作页列出最近派出的任务；应用显示的每一块都和服务端的视图一致"""
     with ctx.private("assistant-teams") as ctx:
         run(ctx, c)
 
@@ -29,11 +29,11 @@ def run(ctx, c):
     # The teams page of the toolbar: how it goes, then every workspace, none open to the assistant
     # until the person says so, then what it passed on (nothing yet).
     pick = lambda a: {k: a["teams"][k] for k in ("flow", "rows", "choices", "note", "sent")}
-    st = app.until(lambda s: s.get("assistant") is not None and pick(s["assistant"]) == pick(server()), "应用的团队协作页和服务端一致",
+    st = app.until(lambda s: s.get("assistant") is not None and pick(s["assistant"]) == pick(server()), "应用的与团队协作页和服务端一致",
                    "open assistant", "assistant-page teams")
     teams = st["assistant"]["teams"]
     row = next(r for r in teams["rows"] if r["id"] == ws)
-    c(st["assistantPage"] == "teams" and st["assistantSettings"] is False, "工具栏有「团队协作」一页，不在助理设置里")
+    c(st["assistantPage"] == "teams" and st["assistantSettings"] is False, "工具栏有「与团队协作」一页，不在助理设置里")
     c([x["title"] for x in teams["flow"]] == ["你说一句", "助理选团队、写目标", "派出，或先问你", "团队做，消息回到对话"],
       "「怎么协作」按四步写出流程")
     c(row["access"] == "off" and [x["access"] for x in teams["choices"]] == ["off", "ask", "auto"],
@@ -43,7 +43,7 @@ def run(ctx, c):
     c(runs() == [], f"不能派时助理派不出去（{str(said)[:60]}）")
 
     app.do("assistant-team " + ws + " auto")
-    c(next(r for r in pick(server())["rows"] if r["id"] == ws)["access"] == "auto", "在团队协作页设成直接派，服务端存下了")
+    c(next(r for r in pick(server())["rows"] if r["id"] == ws)["access"] == "auto", "在与团队协作页设成直接派，服务端存下了")
 
     # Passed on at once: a goal run from the assistant, the person's words apart from its guess.
     ask(ctx, "把首页改成深色，周四给客户演示", call("delegate", {"workspace": ws, "goal": "首页改成深色\n周四演示用", "context": "用户周四要给客户演示"}))
@@ -56,12 +56,12 @@ def run(ctx, c):
       "目标里先是助理写的目标，再是 Janus 抄入的用户原话，最后是写明是推测的背景")
     c(r.has("run.queued", actor="assistant"), "进派发队列时记下是助理派的")
     st = app.until(lambda s: s.get("assistant") is not None and pick(s["assistant"]) == pick(server()) and s["assistant"]["teams"]["sent"],
-                   "团队协作页列出派出的任务", "open assistant", "assistant-page teams")
+                   "与团队协作页列出派出的任务", "open assistant", "assistant-page teams")
     listed = st["assistant"]["teams"]["sent"]
     c([x["run"] for x in listed] == [r.id] and listed[0]["team"] == "site" and listed[0]["title"] == "首页改成深色" and listed[0]["via"] == "Janus 应用",
       f"「最近派出的」列出这个任务：标题、团队、从哪里说的和状态（{listed[0]['state']}）")
     app.do("open assistant", "assistant-page teams", "shot assistant-teams-page")
-    c(drawn(app.picture("assistant-teams-page")), "应用：团队协作页画出来了（assistant-teams-page.png）")
+    c(drawn(app.picture("assistant-teams-page")), "应用：与团队协作页画出来了（assistant-teams-page.png）")
     hist = lambda s: {x["id"]: x for x in (s.get("histories") or {}).get(ws, [])}
     app.until(lambda s: hist(s).get(r.id, {}).get("origin") == "assistant", "工作区的任务记录标着来自助理", "reload", f"open home:{ws}")
     app.do(f"open home:{ws}", "shot assistant-teams-home")
