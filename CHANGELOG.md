@@ -4,6 +4,18 @@ Janus 的版本按日期命名，新版本写在最上面，每节列出这一�
 
 Janus versions are named by date, newest first. Each section lists the changes of that version: what people can see, and bug fixes, performance and stability improvements (internal ones included), in Chinese and then in English. Write the section for a version in `CHANGELOG.md` before releasing it: the `Release` workflow uses that section as the GitHub Release notes and fails when there is no `## <version>` section. A release candidate (RC) gets a section too, titled with its version (`## 2026.11.27-rc.1`); when its changes ship in a stable version, merge those RC sections into the stable one. See [CI and releases](docs/operations/20261101-ci_release.md#release) for the format and the release steps.
 
+## 2026.12.04.5
+
+- 新功能：对话可以直接和 Codex、Claude Code 或 Pi 本身聊，不用先建数字员工。它和数字员工一样带着资源库里的 MCP 和 Skill，也带着 Agent 设置里的自定义提示词。
+- 新功能：对话可以在你自己的项目里做。新对话页输入框下点「选项目」，选最近的项目或任意文件夹，对话直接在里面改，不另建副本；选好后输入框下写明当前分支和几个文件没提交，同一个文件夹里还有对话或任务在干活时会提醒。删除这样的对话不影响项目文件夹。
+- 改进：新对话页只剩一个输入框。下面一行是项目、和谁聊（Agent 或数字员工）和开始时的权限模式，默认沿用上次的选择；写下的话就是第一条消息，发送即开始。
+- 新功能：工作区的「⋯」菜单和侧栏右键多了「在这里对话」；「设置 › 数字员工」每一行多了「试聊」，点了直接进入和它的对话。侧栏里在项目中的对话，行尾用灰字写项目名。
+
+- New: chat with Codex, Claude Code or Pi itself, without making a digital employee first. It gets the library's MCP servers and Skills just as digital employees do, and the custom prompt from the Agent's settings.
+- New: chats can work in your own project. Under the box on the New Chat page, Choose Project picks a recent project or any folder; the chat edits it directly, with no copy. Once picked, the line under the box shows the branch and how many files are not committed, and warns when another chat or run is at work in that folder. Deleting such a chat leaves the folder as it is.
+- Improved: the New Chat page is just one box. The line under it holds the project, who to talk with (an Agent or a digital employee) and the permission mode it starts in, remembered from last time; what you write is the first message, and sending starts the chat.
+- New: Chat Here in a workspace's ⋯ menu and its sidebar menu, and Try on each row of Settings › Digital Employees, which goes straight into a chat with it. Chats in a project show the project's name at the end of their sidebar row.
+
 ## 2026.12.04.4
 
 - 改进：团队从助理设置挪到工具栏，单独成「团队协作」一页：先按四步讲清楚怎么协作，再选哪些团队可以协作，最下面列出最近 7 天助理派出的任务和它们现在的状态，点一行打开任务。
