@@ -43,7 +43,9 @@ struct RunView: View {
                 ToolbarItem {
                     Button { Task { await run.store.deleteRun(run.id) } } label: { Label(L.text("删除对话"), systemImage: "trash") }
                         .disabled(!run.loaded)
-                        .help(L.text("删掉这次对话、记录和工作目录，删了就找不回来"))
+                        .help(run.runJSON["config"]["chat"]["dir"].str == "project"
+                              ? L.text("删掉这次对话和记录，删了就找不回来；项目文件夹不受影响")
+                              : L.text("删掉这次对话、记录和工作目录，删了就找不回来"))
                         .accessibilityLabel(L.text("删除对话"))
                 }
             } else if !run.isLoop && !run.isDream {

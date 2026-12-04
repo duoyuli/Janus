@@ -108,8 +108,7 @@ extension AppStore {
         }
         closeRoleEditor()
         showingSettings = false
-        chatRole = r.id
-        await createChat(role: r.id)
+        await tryChat(role: r.id)
     }
 
     /// Whether adding a digital employee by hand (`draft`, the editor's) offers 招聘顾问 instead:

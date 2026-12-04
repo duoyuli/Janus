@@ -70,7 +70,17 @@ struct RolesSection: View {
     private func row(_ r: Role) -> some View {
         let c = store.connection(r.connection)
         let k = c.flatMap { store.kind($0["kind"].str) }
-        return Button { store.editRole(r.json) } label: {
+        return HStack(spacing: 0) {
+            edit(r, c, k)
+            Button(L.text("试聊")) { Task { await store.tryChat(role: r.id) } }
+                .disabled(r.unavailable != nil)
+                .help(r.unavailable ?? L.text("和 \(r.name) 开一个对话试试"))
+                .padding(.trailing, 12)
+        }
+    }
+
+    private func edit(_ r: Role, _ c: JSON?, _ k: JSON?) -> some View {
+        Button { store.editRole(r.json) } label: {
             HStack(spacing: 12) {
                 Avatar(initials: r.displayInitials, color: r.color, size: 30, role: r.id)
                 VStack(alignment: .leading, spacing: 2) {

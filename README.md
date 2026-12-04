@@ -195,7 +195,7 @@ Before it collects anything, it explains that this information is sent to your m
 - **A team that learns the project.** A workspace has shared context that every run starts from, and a team memory: notes agents keep for the runs after them, each marked with who wrote it and which files it rests on. Every earlier version is kept.
 - **One library for skills and MCP servers.** Kept once, given to every employee through a single skill and a single MCP server per session. No agent configuration file is written.
 - **Hire by talking.** Ask the Recruiter to design a group of employees for your trade in a chat, edit what it proposes, then create them. Groups export as Markdown files.
-- **Chats.** Talk to a single employee outside any workspace, with the same session view as a run.
+- **Chats.** Talk one-on-one with an Agent (Codex, Claude Code, Pi) or a digital employee outside any workspace, optionally in a project folder it edits directly, with the same session view as a run.
 - **Updates in place.** New releases install from Settings: only the changed parts download. The interface is in English and 简体中文.
 
 ## Supported agents
@@ -267,7 +267,7 @@ The repository holds code only. Janus data, adapters, configuration and logs liv
 | Inbox | Everything waiting on you across all workspaces. |
 | Team memory | Notes agents keep in a workspace's runs for the runs after them. After a few delivered runs the lead agent merges duplicates and removes what is out of date; you can see each change and undo it. |
 | Library | Skills and MCP servers, kept once and given to every employee. Import skills from a GitHub repository or a local folder, or write them in the app; add MCP servers with a form, pasted JSON, or one click from Recommended. |
-| Chat | A one-to-one conversation with a single employee, outside any workspace, in a fresh directory that is deleted with the chat. |
+| Chat | A one-to-one conversation with an Agent or a digital employee, outside any workspace. Without a project it works in a fresh directory that is deleted with the chat; with one it edits that folder directly, and deleting the chat leaves the folder as it is. |
 | Phone access | Phones and browsers paired from the Mac with a QR code, using the web version. |
 | Personal Agent | A personal agent (preview) that works for you alone and can pass your work on to the workspaces you allow. |
 

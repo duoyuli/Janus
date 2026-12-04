@@ -137,7 +137,7 @@ struct Sidebar: View {
                         }
                         .foregroundStyle(.secondary)
                     }
-                    SidebarHeading(title: L.text("对话"), plus: L.text("新对话：选一名数字员工单独对话（⌥⌘N）")) { store.open(.chats) }
+                    SidebarHeading(title: L.text("对话"), plus: L.text("新对话：和一个 Agent 或数字员工一对一聊（⌥⌘N）")) { store.open(.chats) }
                     chatRows()
                 }
                 .padding(.bottom, 10)
@@ -188,13 +188,23 @@ struct Sidebar: View {
             let member = c["config"]["team"][0]
             let waiting = store.inbox.waiting(run: c["id"].str)
             let (label, _) = runLabel(c)
-            SidebarItem(title: c["title"].str, selected: shown(c["id"].str), waiting: waiting,
-                        help: "\(member["name"].str) · \(label) · \(L.dateTime(c["createdAt"].double ?? 0))",
-                        accessibility: L.text("和 \(member["name"].str) 的对话，\(label)"),
+            let folder = c["folder"].string
+            let place = folder.map { " · \($0)" } ?? ""
+            SidebarItem(title: c["title"].str, selected: shown(c["id"].str), waiting: waiting, trailing: folder,
+                        help: "\(member["name"].str)\(place) · \(label) · \(L.dateTime(c["createdAt"].double ?? 0))",
+                        accessibility: L.text("和 \(member["name"].str) 的对话\(place)，\(label)"),
                         action: { store.open(.run(c["id"].str)) }) {
-                InitialMark(text: member["name"].str, selected: shown(c["id"].str))
+                if c["config"]["chat"]["with"].str == "agent" {
+                    AgentMark(selected: shown(c["id"].str))
+                } else {
+                    InitialMark(text: member["name"].str, selected: shown(c["id"].str))
+                }
             }
             .contextMenu {
+                if c["config"]["chat"]["dir"].str == "project" {
+                    Button(L.text("在这个项目里开新对话")) { store.chatIn(c["cwd"].str) }
+                    Divider()
+                }
                 Button(L.text("删除对话…"), role: .destructive) { Task { await store.deleteRun(c["id"].str) } }
             }
             .onAppear { if c == store.chats.last { Task { await store.chatList.loadMore() } } }
@@ -235,6 +245,8 @@ struct SidebarItem<Lead: View>: View {
     let selected: Bool
     var waiting = 0
     var live = false
+    /// Grey words at the end, before the count: the project a chat works in.
+    var trailing: String?
     var help = ""
     var accessibility = ""
     let action: () -> Void
@@ -246,6 +258,10 @@ struct SidebarItem<Lead: View>: View {
                 lead.frame(width: 18)
                 Text(title).lineLimit(1)
                 Spacer(minLength: 4)
+                if let trailing {
+                    Text(verbatim: trailing).font(.caption).foregroundStyle(.tertiary).lineLimit(1)
+                        .frame(maxWidth: 80, alignment: .trailing)
+                }
                 if waiting > 0 {
                     WaitingCount(n: waiting)
                 } else if live {
@@ -452,6 +468,7 @@ struct WorkspaceRow: View {
             InitialMark(text: ws.name, selected: shown)
         }
         .contextMenu {
+            Button(L.text("在这里对话")) { store.chatIn(ws.path) }
             Button(L.text("工作区设置…")) { store.editingWorkspace = ws.json }
             Button(L.text("在 Finder 中显示")) { NSWorkspace.shared.open(URL(fileURLWithPath: ws.path)) }
         }

@@ -115,10 +115,20 @@ final class AppStore {
     var goalDraft = ""
     /// Images pasted into the goal, sent with it.
     var goalImages: [PastedImage] = []
-    /// The digital employee a new chat is with. The last one picked comes back.
-    var chatRole: String = UserDefaults.janus.string(forKey: "janus.chatRole") ?? "" {
-        didSet { UserDefaults.janus.set(chatRole, forKey: "janus.chatRole") }
+    /// Who a new chat is with (`ChatWith`). The last one picked comes back.
+    var chatWith = ChatWith(UserDefaults.janus.string(forKey: "janus.chatWith") ?? "") {
+        didSet { UserDefaults.janus.set(chatWith.stored, forKey: "janus.chatWith") }
     }
+    /// What the new-chat page has typed so far, and the images pasted with it.
+    var chatDraft = ""
+    var chatImages: [PastedImage] = []
+    /// The project folder a new chat will work in; empty for a directory of its own. Not
+    /// remembered: a new chat has none unless it comes from a folder.
+    var chatFolder = ""
+    /// What the server says of `chatFolder` (`GET /api/chats/folder`), once it has.
+    var chatFolderNote: JSON?
+    /// The project folders the new-chat page offers (`GET /api/chats/folders`).
+    var chatFolders: [JSON] = []
     /// Workspace edited in the sheet (nil id for a new one): its folder, name and team.
     var editingWorkspace: JSON?
     /// Workspace whose shared material is edited in its own sheet; its `brief` is what the sheet
@@ -758,17 +768,6 @@ final class AppStore {
         } catch { show(L.text("创建失败：\(error.localizedDescription)")) }
     }
 
-    /// Start a chat with a digital employee and open it; its session starts right away and waits
-    /// for the person's first message.
-    // @project-doc docs/domains/20261120-chats.md#chat_app
-    func createChat(role: String) async {
-        do {
-            let r = try await api.post("/api/chats", ["role": JSON(role)])
-            await loadRuns()
-            open(.run(r["id"].str))
-        } catch { show(L.text("开始对话失败：\(error.localizedDescription)")) }
-    }
-
     /// Delete a run with everything Janus kept for it. A run that is still working is refused by
     /// the server as well: stop it first. Asks before deleting unless the person chose not to be
     /// asked again; the workspace's own files stay either way.
@@ -805,7 +804,7 @@ final class AppStore {
     /// A chat goes with its directory; one still talking is stopped, there is nothing to stop first.
     private func deleteChat(_ row: JSON) async {
         let id = row["id"].str
-        guard confirmDeleteChat(row["title"].str, role: row["config"]["team"][0]["name"].str) else { return }
+        guard confirmDeleteChat(row["title"].str, role: row["config"]["team"][0]["name"].str, folder: row["folder"].string) else { return }
         do {
             try await api.delete("/api/runs/\(id)")
         } catch {

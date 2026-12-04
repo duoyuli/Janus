@@ -172,6 +172,7 @@ struct HomeView: View {
         VStack(alignment: .leading, spacing: 10) {
             PageHeader(title: ws.name, subtitle: L.tilde(ws.path)) {
                 MoreMenu(label: L.text("工作区操作")) {
+                    Button(L.text("在这里对话")) { store.chatIn(ws.path) }
                     Button(L.text("工作区设置…")) { store.editingWorkspace = ws.json }
                     Button(L.text("在 Finder 中显示")) { NSWorkspace.shared.open(URL(fileURLWithPath: ws.path)) }
                 }

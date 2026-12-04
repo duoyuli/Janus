@@ -1,61 +1,50 @@
 import AppKit
 import SwiftUI
 
-/// Start a chat, laid out like a workspace page: the title and what a chat is at the top, one card
-/// per digital employee below, two to a row. A click picks one and 「开始对话」 under the cards opens
-/// the chat with it (a double click does both). Its session starts through ACP with the system
-/// layer in place, and the person writes first. The chats so far are in the sidebar. A chat is a
-/// run of its own kind (docs/domains/20261120-chats.md): its page is `ChatView`.
+/// Start a chat: one box to write in, as on a workspace's page. The last Agent or digital
+/// employee picked is who it is with, and it works in a directory of its own; the line under the
+/// box changes either: a project folder to work in instead (the person's own, edited in place),
+/// someone else to talk with. Sending starts the chat with what was written as its first message.
+/// A chat is a run of its own kind (docs/domains/20261120-chats.md): its page is `ChatView`.
 // @project-doc docs/domains/20261120-chats.md#chat_app
 struct ChatsView: View {
     let store: AppStore
-    /// The employee a chat is being started with, so nothing else starts meanwhile.
-    @Local private var starting: String?
+    @Local private var starting = false
+    private var sendKey: SendKey { SendKeySetting.shared.value }
 
     var body: some View {
-        let roles = store.roles
-        let chosen = Self.chosen(store.chatRole, in: roles)
+        let pick = store.chatPick
+        let (name, permission) = store.chatLabel(pick)
+        let empty = store.chatDraft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && store.chatImages.isEmpty
         ScrollView {
-            VStack(alignment: .leading, spacing: 20) {
-                PageHeader(title: L.text("新对话"), subtitle: L.text("选一名数字员工一对一聊。它带着自己的指令和资源库，在专属目录里干活，不带团队和看板。"))
-                if roles.isEmpty {
-                    Note(text: L.text("还没有数字员工。"), tone: .amber) {
-                        Button(L.text("打开数字员工设置")) { store.openSettings(.agents) }
+            VStack(alignment: .leading, spacing: 12) {
+                PageHeader(title: L.text("新对话"), subtitle: L.text("和一个 Agent 或数字员工一对一聊，没有团队和看板。")) {} actions: {}
+                if pick == .none {
+                    Note(text: L.text("还没有能用的 Agent。"), tone: .amber) {} actions: {
+                        Button(L.text("打开 Agent 设置")) { store.openSettings(.agents) }
                     }
-                } else {
-                    // By group, as in Settings › 数字员工; a single group needs no heading.
-                    let sections = store.roleSections
-                    VStack(alignment: .leading, spacing: 16) {
-                        ForEach(sections, id: \.group) { section in
-                            VStack(alignment: .leading, spacing: 8) {
-                                if sections.count > 1 { Text(AppStore.groupTitle(section.group)).font(.headline) }
-                                LazyVGrid(columns: [GridItem(.adaptive(minimum: 300), spacing: 12, alignment: .top)], spacing: 12) {
-                                    ForEach(section.roles, id: \.self) { r in
-                                        RoleChoice(store: store, role: r, selected: chosen?.id == r.id, starting: starting == r.id,
-                                                   pick: { store.chatRole = r.id }, start: { start(r) })
-                                    }
-                                }
-                            }
-                        }
+                }
+                Composer(text: Binding(get: { store.chatDraft }, set: { store.chatDraft = $0 }),
+                         images: Binding(get: { store.chatImages }, set: { store.chatImages = $0 }),
+                         placeholder: name.isEmpty ? L.text("想做什么？") : L.text("想让 \(name) 做什么？"),
+                         disabled: starting, minHeight: 110, focusOnAppear: true) { start(empty) } footer: {
+                    folderMenu
+                    whoMenu(pick, name: name)
+                    if !permission.isEmpty {
+                        Text(verbatim: permission).font(.caption).foregroundStyle(.secondary)
+                            .help(L.text("开始时的权限模式，对话里可以在输入框下切换"))
                     }
-                    .disabled(starting != nil)
-                    // Under the cards' right edge, where the eye ends after picking one.
-                    HStack(alignment: .center) {
-                        Text(L.text("双击卡片直接开始")).font(.caption).foregroundStyle(.tertiary)
-                        Spacer()
-                        Button { if let chosen { start(chosen) } } label: {
-                            HStack(spacing: 6) {
-                                if starting != nil { ProgressView().controlSize(.small) }
-                                Text(starting != nil ? L.text("正在打开…") : chosen.map { L.text("和 \($0.name) 开始对话") } ?? L.text("开始对话"))
-                            }
-                            .frame(minWidth: 160)
-                        }
+                    Spacer()
+                    Text(verbatim: sendKey.symbol).font(.caption).foregroundStyle(.secondary)
+                    Button(starting ? L.text("正在开始…") : L.text("发送")) { start(empty) }
                         .buttonStyle(.primary)
-                        .controlSize(.large)
-                        .keyboardShortcut(.defaultAction)
-                        .disabled(chosen == nil || starting != nil)
-                        .help(chosen == nil ? L.text("没有可以运行的数字员工") : L.text("开聊，你先说（↩）"))
-                    }
+                        .disabled(empty || pick == .none || starting)
+                        .help(pick == .none ? L.text("先在设置里添加一个 Agent") : empty ? L.text("先写下想做的事") : sendKey.symbol)
+                }
+                if let note = store.chatFolderNote, !store.chatFolder.isEmpty {
+                    Text(verbatim: note["line"].str).font(.caption).foregroundStyle(.secondary)
+                        .padding(.horizontal, 4)
+                    ForEach(note["warnings"].strings, id: \.self) { w in Note(text: w, tone: .amber) {} actions: {} }
                 }
             }
             .padding(24)
@@ -63,72 +52,88 @@ struct ChatsView: View {
             .frame(maxWidth: .infinity)
         }
         .navigationTitle(L.text("新对话"))
+        .task { await store.loadChatFolders() }
     }
 
-    /// The employee a new chat is with: the one picked last if it can still run, otherwise the
-    /// first that can.
-    static func chosen(_ id: String, in roles: [Role]) -> Role? {
-        let ready = roles.filter { $0.unavailable == nil }
-        return ready.first { $0.id == id } ?? ready.first
-    }
-
-    private func start(_ role: Role) {
-        store.chatRole = role.id
-        starting = role.id
-        Task {
-            await store.createChat(role: role.id)
-            starting = nil
-        }
-    }
-
-}
-
-/// One digital employee to chat with: who it is, what it does, and why it cannot run if it can't.
-private struct RoleChoice: View {
-    let store: AppStore
-    let role: Role
-    let selected: Bool
-    /// Its chat is being opened.
-    let starting: Bool
-    let pick: () -> Void
-    let start: () -> Void
-
-    var body: some View {
-        let why = role.unavailable
-        let shape = RoundedRectangle(cornerRadius: 12)
-        Button(action: pick) {
-            HStack(alignment: .top, spacing: 12) {
-                Avatar(initials: role.displayInitials, color: role.color, size: 36, role: role.id)
-                VStack(alignment: .leading, spacing: 4) {
-                    HStack(spacing: 6) {
-                        Text(role.name).font(.headline).lineLimit(1)
-                        Spacer(minLength: 0)
-                        if starting { ProgressView().controlSize(.small) }
-                        else if selected { Image(systemName: "checkmark.circle.fill").foregroundStyle(Color.accentColor).accessibilityHidden(true) }
+    /// Where the chat works: no project (a directory of its own), a recent one, or one picked.
+    private var folderMenu: some View {
+        let current = store.chatFolders.first { $0["path"].str == store.chatFolder }
+        let label = store.chatFolder.isEmpty ? L.text("选项目") : current?["name"].str ?? URL(fileURLWithPath: store.chatFolder).lastPathComponent
+        return Menu {
+            Button { Task { await store.useChatFolder("") } } label: {
+                choice(L.text("不选项目"), on: store.chatFolder.isEmpty)
+            }
+            if !store.chatFolders.isEmpty {
+                Section(L.text("最近的项目")) {
+                    ForEach(store.chatFolders, id: \.self) { f in
+                        Button { Task { await store.useChatFolder(f["path"].str) } } label: {
+                            choice(f["name"].str, on: f["path"].str == store.chatFolder)
+                        }
+                        .help(f["path"].str)
                     }
-                    Text(role.desc.isEmpty ? L.text("没有写职责") : role.desc)
-                        .font(.callout).foregroundStyle(.secondary).lineLimit(3)
-                        .fixedSize(horizontal: false, vertical: true)
-                    if let why { Text(why).font(.caption).foregroundStyle(Tone.amber.color).lineLimit(1) }
                 }
             }
-            .padding(14)
-            // As tall as the tallest card in its row, so a row reads as one band.
-            .frame(maxWidth: .infinity, minHeight: 96, maxHeight: .infinity, alignment: .topLeading)
-            .background(selected ? Color.accentColor.opacity(0.06) : Color.card, in: shape)
-            .overlay(shape.strokeBorder(selected ? Color.accentColor : Color.line, lineWidth: selected ? 1.5 : 1))
-            .contentShape(shape)
-            .opacity(why == nil ? 1 : 0.55)
+            Divider()
+            Button(L.text("选择文件夹…")) { pickFolder() }
+        } label: {
+            Label(label, systemImage: "folder")
         }
-        .buttonStyle(.plain)
-        // A double click picks and starts at once.
-        .simultaneousGesture(TapGesture(count: 2).onEnded { if why == nil { start() } })
-        .hoverable(12)
-        .disabled(why != nil)
-        .help(why.map { L.text("\($0)：去「设置 › 数字员工」处理") } ?? role.json["setupLine"].str)
-        .accessibilityLabel(role.name)
-        .accessibilityValue(why ?? (starting ? L.text("正在打开") : selected ? L.text("已选择") : ""))
-        .accessibilityAddTraits(selected ? .isSelected : [])
+        .font(.caption).controlSize(.small)
+        .menuStyle(.borderlessButton).fixedSize()
+        .help(store.chatFolder.isEmpty ? L.text("选一个项目文件夹，对话直接在里面改；不选就在对话自己的临时目录里") : store.chatFolder)
+        .accessibilityLabel(L.text("项目：\(label)"))
+    }
+
+    /// Who the chat is with: an Agent itself, or a digital employee by group.
+    private func whoMenu(_ pick: ChatWith, name: String) -> some View {
+        Menu {
+            Section(L.text("Agent")) {
+                ForEach(store.connections, id: \.self) { c in
+                    let id = c["id"].str
+                    Button { store.chatWith = .agent(id) } label: { choice(c["name"].str, on: pick == .agent(id)) }
+                        .disabled(c["unavailable"].string != nil)
+                        .help(c["unavailable"].str)
+                }
+            }
+            ForEach(store.roleSections, id: \.group) { section in
+                Section(section.group.isEmpty ? L.text("数字员工") : L.text("数字员工 · \(AppStore.groupTitle(section.group))")) {
+                    ForEach(section.roles, id: \.id) { r in
+                        Button { store.chatWith = .role(r.id) } label: { choice(r.name, on: pick == .role(r.id)) }
+                            .disabled(r.unavailable != nil)
+                            .help(r.unavailable ?? r.desc)
+                    }
+                }
+            }
+        } label: {
+            Text(verbatim: name.isEmpty ? L.text("选 Agent") : name)
+        }
+        .font(.caption).controlSize(.small)
+        .menuStyle(.borderlessButton).fixedSize()
+        .help(L.text("和谁聊：Agent 本身，或者一名数字员工"))
+        .accessibilityLabel(L.text("和谁：\(name)"))
+    }
+
+    @ViewBuilder private func choice(_ text: String, on: Bool) -> some View {
+        if on { Label(text, systemImage: "checkmark") } else { Text(text) }
+    }
+
+    private func pickFolder() {
+        let p = NSOpenPanel()
+        p.canChooseDirectories = true
+        p.canChooseFiles = false
+        p.allowsMultipleSelection = false
+        p.prompt = L.text("在这里对话")
+        if !store.chatFolder.isEmpty { p.directoryURL = URL(fileURLWithPath: store.chatFolder) }
+        if p.runModal() == .OK, let u = p.url { Task { await store.useChatFolder(u.path) } }
+    }
+
+    private func start(_ empty: Bool) {
+        guard !empty, !starting, store.chatPick != .none else { return }
+        starting = true
+        Task {
+            await store.startChat()
+            starting = false
+        }
     }
 }
 
@@ -143,9 +148,14 @@ struct ChatView: View {
         let st = run.shown
         let me = run.who("lead")
         let info = st.session(.agent("lead"))
+        let chat = run.runJSON["config"]["chat"]
         VStack(alignment: .leading, spacing: 14) {
             HStack(alignment: .center, spacing: 12) {
-                Avatar(initials: me.initials, color: me.color, size: 34, role: me.role)
+                if chat["with"].str == "agent" {
+                    AgentMark(size: 34)
+                } else {
+                    Avatar(initials: me.initials, color: me.color, size: 34, role: me.role)
+                }
                 VStack(alignment: .leading, spacing: 2) {
                     Text(me.name).font(.display(.title3))
                     Text(verbatim: [me.runtime, me.model, me.m["permission"].str].filter { !$0.isEmpty }.joined(separator: " · "))
@@ -158,7 +168,9 @@ struct ChatView: View {
                 }
                 .buttonStyle(.borderless)
                 .disabled(st.run.cwd.isEmpty || !FileManager.default.fileExists(atPath: st.run.cwd))
-                .help(L.text("在 Finder 中显示工作目录（对话专用，随对话删除）"))
+                .help(chat["dir"].str == "project"
+                      ? L.text("在 Finder 中显示项目文件夹（对话直接在里面改，删对话不影响它）")
+                      : L.text("在 Finder 中显示工作目录（对话专用，随对话删除）"))
             }
             if st.run.status == .failed && !st.run.error.isEmpty {
                 Note(text: L.text("会话已结束：\(st.run.error)"), tone: .amber)
@@ -178,4 +190,20 @@ struct ChatView: View {
 extension RunModel {
     /// A chat's title, as the server names it: its first message, otherwise who it is with.
     var chatTitle: String { state.title }
+}
+
+/// What stands for an Agent itself where a digital employee has its picture: a prompt in an
+/// outlined square, so a chat with Codex is told apart from one with an employee at a glance.
+struct AgentMark: View {
+    var size: CGFloat = 17
+    var selected = false
+
+    var body: some View {
+        Text(verbatim: "›_")
+            .font(.system(size: size * 0.42, weight: .semibold, design: .monospaced))
+            .frame(width: size, height: size)
+            .foregroundStyle(selected ? Color.primary : Color.secondary)
+            .overlay(RoundedRectangle(cornerRadius: size * 0.26).strokeBorder(selected ? Color.primary.opacity(0.7) : Color.secondary.opacity(0.6), lineWidth: size > 20 ? 1.5 : 1.1))
+            .accessibilityHidden(true)
+    }
 }

@@ -1059,25 +1059,45 @@
 "已删除对话" = "Chat deleted";
 "新对话" = "New Chat";
 "删除对话…" = "Delete Chat…";
-"还没有数字员工。" = "There are no digital employees yet.";
 "没有写职责" = "No responsibilities written";
-"%@：去「设置 › 数字员工」处理" = "%@: fix it in Settings › Digital Employees";
 "会话中" = "In session";
 "已结束" = "Ended";
 "在 Finder 中显示工作目录（对话专用，随对话删除）" = "Show the working directory in Finder (just for this chat, deleted with it)";
 "会话已结束：%@" = "Session ended: %@";
 "删除对话" = "Delete Chat";
 "删掉这次对话、记录和工作目录，删了就找不回来" = "Delete this chat, its records and working directory, for good";
+"删掉这次对话和记录，删了就找不回来；项目文件夹不受影响" = "Delete this chat and its records for good; the project folder stays as it is";
+"%@的聊天记录和日志都会删除，找不回来；进行中的会话会停止。项目 %@ 里的文件不受影响。" = "The messages and logs of %1$@ are deleted for good; a live session stops. The files in the project %2$@ stay as they are.";
+"在 Finder 中显示项目文件夹（对话直接在里面改，删对话不影响它）" = "Show the project folder in Finder (the chat works in it directly; deleting the chat leaves it as it is)";
+"和一个 Agent 或数字员工一对一聊，没有团队和看板。" = "Talk one-on-one with an Agent or a digital employee, without a team or board.";
+"还没有能用的 Agent。" = "No Agent is ready to use yet.";
+"打开 Agent 设置" = "Open Agent Settings";
+"想做什么？" = "What would you like to do?";
+"想让 %@ 做什么？" = "What should %@ do?";
+"开始时的权限模式，对话里可以在输入框下切换" = "The permission mode the chat starts in; change it under the message box in the chat";
+"正在开始…" = "Starting…";
+"先在设置里添加一个 Agent" = "Add an Agent in Settings first";
+"先写下想做的事" = "Write what you want done first";
+"选项目" = "Choose Project";
+"不选项目" = "No Project";
+"最近的项目" = "Recent Projects";
+"选一个项目文件夹，对话直接在里面改；不选就在对话自己的临时目录里" = "Choose a project folder for the chat to work in directly; without one, it works in a temporary directory of its own";
+"项目：%@" = "Project: %@";
+"数字员工 · %@" = "Digital Employees · %@";
+"选 Agent" = "Choose Agent";
+"和谁聊：Agent 本身，或者一名数字员工" = "Who to talk with: an Agent itself, or a digital employee";
+"和谁：%@" = "With: %@";
+"在这里对话" = "Chat Here";
+"在这个项目里开新对话" = "New Chat in This Project";
+"试聊" = "Try";
+"和 %@ 开一个对话试试" = "Try %@ in a chat";
 
-"新对话：选一名数字员工单独对话（⌥⌘N）" = "New chat: talk with one digital employee (⌥⌘N)";
-"和 %@ 的对话，%@" = "Chat with %1$@, %2$@";
+"新对话：和一个 Agent 或数字员工一对一聊（⌥⌘N）" = "New chat: talk one-on-one with an Agent or a digital employee (⌥⌘N)";
+"和 %@ 的对话%@，%@" = "Chat with %1$@%2$@, %3$@";
 "和 %@ 开始对话" = "Start a chat with %@";
 "正在打开" = "Opening";
 
-"正在打开…" = "Opening…";
 "开始对话" = "Start Chat";
-"已选择" = "Selected";
-"没有可以运行的数字员工" = "No digital employee can run";
 
 "这名数字员工" = "the digital employee";
 
@@ -1093,7 +1113,6 @@
 "%@（已删除）" = "%@ (deleted)";
 "已删除的工作区，留下 %lld 个任务记录" = "Deleted workspace with %lld runs";
 
-"开聊，你先说（↩）" = "Start chatting; you go first (↩)";
 
 /* A runtime line under each Agent: Janus keeps it up to date; the person only ever picks an older version. */
 "运行组件" = "Runtime";
@@ -1122,8 +1141,6 @@
 "切到装过的版本。同一类 Agent 共用这个组件，切换后从下个会话开始用。" = "Switch to a version that's installed. Agents of the same kind share this runtime; the next session uses it.";
 "你选了这个版本，它不会被自动更新，直到你恢复自动更新。" = "You picked this version, so it won't auto-update until you resume auto-updates.";
 "第一次检查 Agent 时会自动装。装不上时可以在这里再来一次。" = "It installs the first time you check the Agent. If that doesn't work, try again here.";
-"选一名数字员工一对一聊。它带着自己的指令和资源库，在专属目录里干活，不带团队和看板。" = "Pick a digital employee for a one-on-one chat. It brings its instructions and the library and works in its own folder, with no team or board.";
-"双击卡片直接开始" = "Double-click a card to start right away";
 "换头像：选颜色或图片，也可以直接把图片拖进来" = "Change the avatar: pick a color or an image, or drop an image on it";
 "数字员工头像" = "Digital employee avatar";
 "没有头像图片时，显示这个颜色和文字。" = "Without an avatar image, this color and text are shown.";
