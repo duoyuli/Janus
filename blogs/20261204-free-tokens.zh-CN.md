@@ -18,18 +18,18 @@
 | API Key | 私聊作者获取，形如 `sk-magpie-key-…` |
 | 模型 | `auto/deepseek-v4.1-flash`（DeepSeek V4.1 Flash，上下文 1M，支持工具调用和图片输入） |
 
-这个地址同时兼容 Anthropic Messages、OpenAI Chat Completions 和 OpenAI Responses 三种格式。不同的地方填法略有不同，主要是地址末尾带不带 `/v1`：
+三个地方都用 Anthropic Messages 格式，地址都填 `https://magpie.liduoyu.site`，**不带** `/v1`：
 
 | 用在哪 | 选什么 | 地址 | 模型 |
 | --- | --- | --- | --- |
-| Claude Code | 自定义 API（环境变量） | `https://magpie.liduoyu.site`，**不带** `/v1` | `auto/deepseek-v4.1-flash` |
-| Pi | 自定义 API，接口格式选 OpenAI Chat Completions | `https://magpie.liduoyu.site/v1` | 留空，自动读取 |
-| 个人助理 | 接口类型选 OpenAI Chat Completions | `https://magpie.liduoyu.site/v1` | `auto/deepseek-v4.1-flash` |
+| Claude Code | 自定义 API（环境变量） | `https://magpie.liduoyu.site` | `auto/deepseek-v4.1-flash` |
+| Pi | 自定义 API，接口格式选 Anthropic Messages | `https://magpie.liduoyu.site` | 留空，自动读取 |
+| 个人助理 | 接口类型选 Anthropic Messages | `https://magpie.liduoyu.site` | `auto/deepseek-v4.1-flash` |
 
 拿到 Key 后，可以先在终端确认它可用：
 
 ```sh
-curl https://magpie.liduoyu.site/v1/models -H "Authorization: Bearer <你的 Key>"
+curl https://magpie.liduoyu.site/v1/models -H "x-api-key: <你的 Key>"
 ```
 
 返回的列表中有 `auto/deepseek-v4.1-flash`，就说明 Key 有效。
@@ -70,13 +70,13 @@ curl https://magpie.liduoyu.site/v1/models -H "Authorization: Bearer <你的 Key
 
 1. 在「设置 › 数字员工」点「添加 Agent」，左侧选「Pi」，「认证」选「自定义 API」。
 2. 按下面填写：
-   - 接口格式：`OpenAI Chat Completions`
-   - Base URL：`https://magpie.liduoyu.site/v1`
+   - 接口格式：`Anthropic Messages`
+   - Base URL：`https://magpie.liduoyu.site`
    - API Key：你拿到的 Key
    - 默认模型：留空
 3. 点「创建」。
 
-![Pi 的编辑器：接口格式选 OpenAI Chat Completions，Base URL 带 /v1，默认模型留空](assets/free-tokens-pi.png)
+![Pi 的编辑器：接口格式选 Anthropic Messages，Base URL 不带 /v1，默认模型留空](assets/free-tokens-pi.png)
 
 Pi 每次启动时从这个地址读取模型列表，默认模型留空就用列表里的第一个，也就是 DeepSeek V4.1 Flash。Pi 不能担任负责人，只做协作者和对话。
 
@@ -91,7 +91,7 @@ Pi 每次启动时从这个地址读取模型列表，默认模型留空就用�
 检查没通过时，卡片上会写明哪一步失败。常见原因：
 
 - Key 抄错或多了空格。
-- Claude Code 的地址多写了 `/v1`：Claude Code 会自己在地址后面加 `/v1/messages`。
+- 地址多写了 `/v1`：Claude Code 和助理会自己在地址后面加 `/v1/messages`，多写一个 `/v1` 就找不到接口。
 
 改好后点卡片上的「重新检查」。
 
@@ -103,7 +103,7 @@ Claude Code 的输入框下方能看到当前模型是 `auto/deepseek-v4.1-flash
 
 ![和 Claude Code 对话：它回答当前模型是 auto/deepseek-v4.1-flash，输入框下方显示同一个模型](assets/free-tokens-claude-chat.png)
 
-Pi 的推理强度可以在输入框下方选 low、high 或 max：
+Pi 的推理强度可以在输入框下方调整：
 
 ![和 Pi 对话：它写出一个判断闰年的 Python 函数](assets/free-tokens-pi-chat.png)
 
@@ -119,8 +119,8 @@ Pi 的推理强度可以在输入框下方选 low、high 或 max：
 
 1. 在侧栏「助理」下点开它（默认名字是 Janus），进入第 1 步「选模型」。
 2. 按下面填写，点「保存」：
-   - 接口类型：`OpenAI Chat Completions (/chat/completions)`
-   - 接口地址：`https://magpie.liduoyu.site/v1`
+   - 接口类型：`Anthropic Messages (/messages)`
+   - 接口地址：`https://magpie.liduoyu.site`
    - 模型：`auto/deepseek-v4.1-flash`
    - 密钥：你拿到的 Key
 3. 第 2 步「同意读取」：读完隐私说明，点「我知道了，同意」。
@@ -128,7 +128,7 @@ Pi 的推理强度可以在输入框下方选 low、high 或 max：
 
 设置好以后，可以点助理页右上角的齿轮，在「助理设置 › 模型与隐私」里点「试连」，看模型能不能回话、用了多久：
 
-![助理设置：模型一栏填好接口地址和模型，「试连」显示模型回了「好的」，用时 3.4 秒](assets/free-tokens-assistant.png)
+![助理设置：接口类型选 Anthropic Messages，填好接口地址和模型，「试连」显示模型回了「好的」，用时 1.2 秒](assets/free-tokens-assistant.png)
 
 然后就可以直接和它说话。页面顶部会显示它用的模型：
 
