@@ -4,6 +4,14 @@ Janus 的版本按日期命名，新版本写在最上面，每节列出这一�
 
 Janus versions are named by date, newest first. Each section lists the changes of that version: what people can see, and bug fixes, performance and stability improvements (internal ones included), in Chinese and then in English. Write the section for a version in `CHANGELOG.md` before releasing it: the `Release` workflow uses that section as the GitHub Release notes and fails when there is no `## <version>` section. A release candidate (RC) gets a section too, titled with its version (`## 2026.11.27-rc.1`); when its changes ship in a stable version, merge those RC sections into the stable one. See [CI and releases](docs/operations/20261101-ci_release.md#release) for the format and the release steps.
 
+## 2026.12.04.9
+
+- 修复：和 Claude Code 开新对话时，输入框下的选项不再被拆成三行：附件、选项和发送始终在一行，模型名太长时末尾省略。
+- 改进：新对话页标题下加了说明：和谁聊、开始前定好模型和权限、选了项目就在项目里工作（能看到也能改里面的文件），不选就在一个临时新建的文件夹里。
+
+- Fixed: when starting a chat with Claude Code, the settings under the box no longer break onto three lines: the paperclip, the settings and Send stay on one line, and a long model name ends in "…".
+- Improved: the New Chat page explains itself under the title: who to talk with, setting the model and permissions before you start, and that a chosen project is where the chat works (it sees and edits its files), while without one it works in a new temporary folder.
+
 ## 2026.12.04.8
 
 - 改进：新对话页的大小重新调过：内容收窄，标题加大，输入框字更大、圆角更圆；名字后的箭头和文字对齐。
