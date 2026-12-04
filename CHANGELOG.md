@@ -4,6 +4,12 @@ Janus 的版本按日期命名，新版本写在最上面，每节列出这一�
 
 Janus versions are named by date, newest first. Each section lists the changes of that version: what people can see, and bug fixes, performance and stability improvements (internal ones included), in Chinese and then in English. Write the section for a version in `CHANGELOG.md` before releasing it: the `Release` workflow uses that section as the GitHub Release notes and fails when there is no `## <version>` section. A release candidate (RC) gets a section too, titled with its version (`## 2026.11.27-rc.1`); when its changes ship in a stable version, merge those RC sections into the stable one. See [CI and releases](docs/operations/20261101-ci_release.md#release) for the format and the release steps.
 
+## 2026.12.03.7
+
+- 改进：助理主页和对话、团队页用同一种排版：内容在窗口中间一列，对话放在卡片里，输入框在卡片底部，右边是待办一栏，不再铺满整个窗口、用通栏的线隔开。待办的到期时间写在文字下面。
+
+- Improved: the assistant's home is laid out like chats and team pages: a column in the middle of the window, the conversation in a card with the message field at its foot, and the todos beside it, instead of filling the window with lines across it. A todo's due time is shown under its text.
+
 ## 2026.12.03.6
 
 - 修复：开着助理页时，「今天 HH:MM 看过一遍」和每个信息源「收集」的时刻会停在旧的时间：助理再看一遍、没收到新内容时没有告诉应用。现在显示的那一分钟变了，应用就会跟着更新。
