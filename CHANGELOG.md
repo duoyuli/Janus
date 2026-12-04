@@ -4,7 +4,7 @@ Janus 的版本按日期命名，新版本写在最上面，每节列出这一�
 
 Janus versions are named by date, newest first. Each section lists the changes of that version: what people can see, and bug fixes, performance and stability improvements (internal ones included), in Chinese and then in English. Write the section for a version in `CHANGELOG.md` before releasing it: the `Release` workflow uses that section as the GitHub Release notes and fails when there is no `## <version>` section. A release candidate (RC) gets a section too, titled with its version (`## 2026.11.27-rc.1`); when its changes ship in a stable version, merge those RC sections into the stable one. See [CI and releases](docs/operations/20261101-ci_release.md#release) for the format and the release steps.
 
-## 2026.12.04.3-rc.1
+## 2026.12.04.3
 
 - 新功能：助理能把你的事交给团队。在助理设置新的「团队」页签里，给每个工作区选一档：不能派（默认）、先问我、直接派。你在 Mac 或微信里说一句话，助理按它对你的了解写好目标，交给合适的团队；目标里分开写着你的原话和它补充的背景，任务记录里这样的任务标着助理的名字。
 - 新功能：团队的提问、等你批准或填写的事、交付、失败和停止，由 Janus 写成带编号的消息进助理的对话，点「打开任务」就能看；话是从微信说的，这些消息也发到微信。直接回复就能回答「提问 #N」，助理把你的原话转给负责人；也可以让它给负责人带话或停掉任务。批准、填写和验收仍然只在 Mac 或手机网页上做。
