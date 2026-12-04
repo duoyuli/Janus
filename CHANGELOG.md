@@ -4,6 +4,14 @@ Janus 的版本按日期命名，新版本写在最上面，每节列出这一�
 
 Janus versions are named by date, newest first. Each section lists the changes of that version: what people can see, and bug fixes, performance and stability improvements (internal ones included), in Chinese and then in English. Write the section for a version in `CHANGELOG.md` before releasing it: the `Release` workflow uses that section as the GitHub Release notes and fails when there is no `## <version>` section. A release candidate (RC) gets a section too, titled with its version (`## 2026.11.27-rc.1`); when its changes ship in a stable version, merge those RC sections into the stable one. See [CI and releases](docs/operations/20261101-ci_release.md#release) for the format and the release steps.
 
+## 2026.12.04.6
+
+- 改进：新对话页输入框下可以直接选模型、推理强度、Fast mode 和模式，和对话里输入框下的菜单一样。对话从第一条消息起就用选好的设置，不用开始后再换（中途换模型或推理强度会让缓存失效）；选的值只对这个对话有效，不改数字员工自己的设置。
+- 改进：新对话页的标题和输入框放到页面中间偏上，不再挤在最上面。
+
+- Improved: pick the model, reasoning effort, Fast mode and mode right under the box on the New Chat page, with the same menus as under a chat's box. The chat uses them from its first message, so there is no need to switch after it starts (switching the model or effort mid-chat spoils the cache); the picks apply to that chat only and leave the digital employee's own settings as they are.
+- Improved: the New Chat page's title and box sit a little above the middle of the page instead of at the very top.
+
 ## 2026.12.04.5
 
 - 新功能：对话可以直接和 Codex、Claude Code 或 Pi 本身聊，不用先建数字员工。它和数字员工一样带着资源库里的 MCP 和 Skill，也带着 Agent 设置里的自定义提示词。
