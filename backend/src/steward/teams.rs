@@ -126,6 +126,25 @@ fn draft_words(text: &str) -> Option<(bool, Option<i64>)> {
     }
 }
 
+/// The draft `said` answers among the `open` ones: the one numbered `code`, or with no number
+/// the only draft, written for the person's message just `before`; `Some(None)` when no draft has
+/// that number, none when a bare answer is not about the drafts. Only drafts there by the time
+/// they said it count; one written in the same millisecond was there first, since the person
+/// answers drafts they have seen.
+fn draft_meant(
+    open: Vec<Delegation>,
+    code: Option<i64>,
+    said: &Message,
+    before: Option<&str>,
+) -> Option<Option<Delegation>> {
+    let mut open: Vec<Delegation> = open.into_iter().filter(|d| d.created_at <= said.at).collect();
+    match code {
+        Some(n) => Some(open.into_iter().find(|d| d.code == Some(n))),
+        None if open.len() == 1 && before == Some(open[0].said.as_str()) => Some(open.pop()),
+        None => None,
+    }
+}
+
 /// Where the person said it, in words.
 fn via_name(via: Via, l: Lang) -> String {
     match via {
@@ -515,20 +534,11 @@ impl App {
             return Ok(None);
         }
         let s = self.steward_settings()?;
-        let open: Vec<Delegation> = self.open_drafts(&s)?.into_iter().filter(|d| d.created_at < said.at).collect();
+        let open = self.open_drafts(&s)?;
+        let earlier = self.db.messages(said.at - DRAFT_LIFE)?;
+        let before = earlier.iter().rev().find(|m| m.kind == MessageKind::User && m.at < said.at && m.id != said.id);
+        let Some(d) = draft_meant(open, code, said, before.map(|m| m.id.as_str())) else { return Ok(None) };
         let l = self.language();
-        let d = match code {
-            Some(n) => open.into_iter().find(|d| d.code == Some(n)),
-            None => {
-                let earlier = self.db.messages(said.at - DRAFT_LIFE)?;
-                let before =
-                    earlier.iter().rev().find(|m| m.kind == MessageKind::User && m.at < said.at && m.id != said.id);
-                match open.as_slice() {
-                    [d] if before.is_some_and(|m| m.id == d.said) => Some(d.clone()),
-                    _ => return Ok(None),
-                }
-            }
-        };
         let id = new_id("a");
         let text = match (d, go) {
             (None, _) => tr!(
@@ -832,7 +842,48 @@ impl App {
 
 #[cfg(test)]
 mod tests {
-    use super::draft_words;
+    use super::{draft_meant, draft_words};
+    use crate::db::{Delegation, DelegationState, DraftWhy, Message, MessageKind, Via};
+
+    fn draft(code: i64, said: &str, at: i64) -> Delegation {
+        Delegation {
+            id: format!("d{code}"),
+            said: said.into(),
+            via: Via::App,
+            said_at: at,
+            words: String::new(),
+            workspace: "site".into(),
+            goal: String::new(),
+            context: String::new(),
+            state: DelegationState::Draft,
+            why: Some(DraftWhy::Ask),
+            code: Some(code),
+            run: None,
+            created_at: at,
+            decided_at: None,
+        }
+    }
+
+    fn said(at: i64) -> Message {
+        Message { id: "u2".into(), kind: MessageKind::User, text: "不派".into(), at, via: Via::App, images: vec![] }
+    }
+
+    #[test]
+    fn a_draft_written_in_the_same_millisecond_is_one_the_person_answers() {
+        let id = |d: Option<Option<Delegation>>| d.map(|d| d.map(|d| d.id));
+        // The answer came within the millisecond the draft was kept: it still answers it.
+        assert_eq!(id(draft_meant(vec![draft(1, "u1", 100)], None, &said(100), Some("u1"))), Some(Some("d1".into())));
+        assert_eq!(
+            id(draft_meant(vec![draft(1, "u1", 100)], Some(1), &said(100), Some("u1"))),
+            Some(Some("d1".into()))
+        );
+        // One written after the person spoke is not what they meant.
+        assert_eq!(id(draft_meant(vec![draft(1, "u1", 101)], None, &said(100), Some("u1"))), None);
+        assert_eq!(id(draft_meant(vec![draft(1, "u1", 101)], Some(1), &said(100), Some("u1"))), Some(None));
+        // A bare answer needs the one draft, written for the message just before.
+        assert_eq!(id(draft_meant(vec![draft(1, "u0", 90)], None, &said(100), Some("u1"))), None);
+        assert_eq!(id(draft_meant(vec![draft(1, "u0", 90), draft(2, "u1", 95)], None, &said(100), Some("u1"))), None);
+    }
 
     #[test]
     fn draft_words_are_read_only_when_plain() {
