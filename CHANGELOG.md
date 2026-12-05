@@ -4,6 +4,14 @@ Janus 的版本按日期命名，新版本写在最上面，每节列出这一�
 
 Janus versions are named by date, newest first. Each section lists the changes of that version: what people can see, and bug fixes, performance and stability improvements (internal ones included), in Chinese and then in English. Write the section for a version in `CHANGELOG.md` before releasing it: the `Release` workflow uses that section as the GitHub Release notes and fails when there is no `## <version>` section. A release candidate (RC) gets a section too, titled with its version (`## 2026.11.27-rc.1`); when its changes ship in a stable version, merge those RC sections into the stable one. See [CI and releases](docs/operations/20261101-ci_release.md#release) for the format and the release steps.
 
+## 2026.12.05.4-rc.2
+
+- 改名：个人助理改叫「管家」，英文界面叫 Steward。侧栏、设置、简报、微信里的说法都跟着换；给 Agent 用的配置命令从 `janus assistant` 换成 `janus steward`。
+- 升级说明：管家的数据跟着改名搬家，Janus 数据目录里的 `data/assistant` 换成 `data/steward`（Wiki 在 `data/steward/wiki`，在 Obsidian 里打开过的要重新打开这个文件夹），日志换成 `logs/steward.log`。管家用的运行组件在下次唤醒时重新安装一次。rc.1 里管家写进 Wiki 的内容，升级后算作你写的：管家不再直接改它们，有新信息冲突时提建议。
+
+- Renamed: the personal agent is now the Steward (「管家」 in Chinese), in the sidebar, Settings, briefs and WeChat; the command for agents is now `janus steward` instead of `janus assistant`.
+- Upgrade note: the Steward's data moves with the name: `data/assistant` in Janus's data folder becomes `data/steward` (the wiki is in `data/steward/wiki`; if you opened it in Obsidian, open the new folder), and the log is `logs/steward.log`. The component it runs on is installed again the next time it wakes. What the agent wrote in the wiki in rc.1 counts as yours after the upgrade: the Steward no longer changes it directly, and suggests a change when something new contradicts it.
+
 ## 2026.12.05.4-rc.1
 
 - 新功能：「另一个我」换成一个你能读、能改、能追溯的 Wiki。助理把对你、你的项目、常打交道的人和关心的主题的了解写成一页页 Markdown，每条带出处（摘录、信息源和日期，条目删了也还在）。Wiki 在 Janus 数据目录的 `data/assistant/wiki`，是一个 Git 仓库，也能当 Obsidian 的库直接改：在 Obsidian 里改过、停下 30 秒，Janus 就把它记成你的修改。每一页有历史，写着是你还是助理改的，最近一次能撤销。
