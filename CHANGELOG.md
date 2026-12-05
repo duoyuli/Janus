@@ -4,6 +4,24 @@ Janus 的版本按日期命名，新版本写在最上面，每节列出这一�
 
 Janus versions are named by date, newest first. Each section lists the changes of that version: what people can see, and bug fixes, performance and stability improvements (internal ones included), in Chinese and then in English. Write the section for a version in `CHANGELOG.md` before releasing it: the `Release` workflow uses that section as the GitHub Release notes and fails when there is no `## <version>` section. A release candidate (RC) gets a section too, titled with its version (`## 2026.11.27-rc.1`); when its changes ship in a stable version, merge those RC sections into the stable one. See [CI and releases](docs/operations/20261101-ci_release.md#release) for the format and the release steps.
 
+## 2026.12.05.4-rc.1
+
+- 新功能：「另一个我」换成一个你能读、能改、能追溯的 Wiki。助理把对你、你的项目、常打交道的人和关心的主题的了解写成一页页 Markdown，每条带出处（摘录、信息源和日期，条目删了也还在）。Wiki 在 Janus 数据目录的 `data/assistant/wiki`，是一个 Git 仓库，也能当 Obsidian 的库直接改：在 Obsidian 里改过、停下 30 秒，Janus 就把它记成你的修改。每一页有历史，写着是你还是助理改的，最近一次能撤销。
+- 新功能：你写的内容助理不会改。新信息和它冲突时，助理只提建议，写明理由，你采纳了才改。标成私有（`private: true`）的页，助理读不到也不会改，判断通知时也不带。
+- 新功能：待办换成跟进。助理记下你答应别人的、别人在等你的、有截止时间的事，认得出是哪个团队的事时一并写上。点「派给…」先看 Janus 写好的目标，可以改，再派出：成为那个团队的一个任务，之后跟进上写着它做到哪了。
+- 新功能：简报下面多三块：可以派出去的跟进、要你看一眼的建议、Wiki 这段时间的变化。
+- 改进：助理判断通知时会参考 Wiki 里「我」那一页和通知里提到的页，知道谁和什么对你要紧。
+- 改进：信息源页只剩一栏：「在读」旁边就是「添加」和「现在看一遍」；不再逐件列出「它看到的」，系统通知的卡片上写今天看了几件、告诉你几件、没打扰几件。
+- 升级说明：原来「另一个我」里按主题记的条目不迁移，升级后删除；第一次整理时助理看最近 30 天的内容，重新写 Wiki。原来的待办原样变成跟进。
+
+- New: Another Me is now a wiki you can read, edit and trace. The personal agent writes what it knows about you, your projects, the people you work with and the topics you care about as Markdown pages, each item with where it came from (a quote, the source and the date, kept even after the item is gone). The wiki lives in `data/assistant/wiki` in Janus's data folder. It is a Git repository and can be opened as an Obsidian vault: edit a page in Obsidian, pause for 30 seconds, and Janus records it as your change. Every page has a history that says whether you or the agent changed it, and the latest change can be undone.
+- New: the agent never rewrites what you wrote. When something new contradicts it, the agent suggests a change with its reason, and nothing changes until you accept. Pages you mark private (`private: true`) it never reads or changes, and never uses when judging notifications.
+- New: todos are now follow-ups. The agent notes the promises you made, the people waiting on you and the deadlines, with the team each belongs to when it can tell. Click Send to… to read the goal Janus wrote, edit it if you like, and send it: it becomes a run of that team, and the follow-up then shows how it is going.
+- New: under each brief, three blocks: follow-ups ready to send, suggestions for you to look at, and what changed in the wiki.
+- Improved: when judging notifications, the agent reads your own wiki page and the pages a notification mentions, so it knows who and what matters to you.
+- Improved: the Sources page is one column, with Add and Look Now beside Reading; the list of everything it saw is gone, and the notifications card says how many it looked at today, told you and let be.
+- Upgrade note: the topics kept in Another Me are not carried over and are removed on upgrade; the first time it organizes, the agent looks back over the last 30 days and writes the wiki afresh. Todos become follow-ups as they are.
+
 ## 2026.12.05.3
 
 - 新功能：让你自己的 Agent 来配置 Janus。工作区页顶上的「开始使用 Janus」和「设置 › 数字员工」的 Agent 一节多了「让 Agent 来配置」：复制里面的一段话，发给你终端里的 Claude Code 或 Codex。它用 Janus 自带的 `janus` 命令先看本机和 Janus 的现状、给出方案，你确认后再接入 Agent（填凭据、通过检查）、给数字员工绑定 Agent、模型和权限、配个人助理的模型。凭据只经剪贴板或环境变量传给命令，不出现在命令行和输出里。工作区、助理的隐私同意和删除仍在应用里做。
