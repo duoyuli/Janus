@@ -4,6 +4,12 @@ Janus 的版本按日期命名，新版本写在最上面，每节列出这一�
 
 Janus versions are named by date, newest first. Each section lists the changes of that version: what people can see, and bug fixes, performance and stability improvements (internal ones included), in Chinese and then in English. Write the section for a version in `CHANGELOG.md` before releasing it: the `Release` workflow uses that section as the GitHub Release notes and fails when there is no `## <version>` section. A release candidate (RC) gets a section too, titled with its version (`## 2026.11.27-rc.1`); when its changes ship in a stable version, merge those RC sections into the stable one. See [CI and releases](docs/operations/20261101-ci_release.md#release) for the format and the release steps.
 
+## 2026.12.05
+
+- 新功能：资源库的 GitHub 来源可以自动更新，默认打开。服务每 6 小时检查一次，来源有新提交就直接拉取，从它导入的 Skill 跟着换成新内容，不用再看到「有更新」后手动点更新。开关在「设置 › 资源库 › Skill」的「已添加」下面，关掉后和以前一样只提示有更新。自动更新失败时，这个来源仍显示有更新并写明原因，可以手动更新。
+
+- New: GitHub sources in the library update on their own, on by default. Janus checks every 6 hours and pulls a source with new commits; the skills imported from it follow, so there is no more "update available" to act on by hand. The switch is under Added in Settings › Library › Skills; turned off, Janus only tells you there are updates, as before. When an automatic update fails, the source still shows the update, with the reason, and you can update it by hand.
+
 ## 2026.12.04.12
 
 - 修复：有的 Mac（多见于较旧的 macOS）打开 Janus 一直停在「另一个 Janus 占着 … 但连不上」，重试也没用。原因是上次退出的 Janus 留下的进程号在重启后被别的程序用上了，应用误以为 Janus 还在运行。现在只有真的有 Janus 在用数据目录时才这样判断，其余情况直接启动。
