@@ -382,6 +382,14 @@ pub struct StewardState {
     /// Held while the wiki's files and history are written, by the steward, the person's
     /// routes, or the minute's commit of what they wrote elsewhere: one change at a time.
     pub(crate) wiki: Mutex<()>,
+    /// Whether the look under way is the first, a month back: the pages it writes are not
+    /// marked new to the person, or every page would be.
+    pub(crate) first_look: std::sync::atomic::AtomicBool,
+    /// When the last look over what came in ended; none since the service started.
+    pub(crate) looked: Mutex<Option<i64>>,
+    /// What the wake under way did to the wiki, a line each (pages changed, pages let be and
+    /// why): what a look appends to `log.md`.
+    pub(crate) wiki_lines: Mutex<Vec<String>>,
 }
 
 impl App {

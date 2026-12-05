@@ -390,6 +390,7 @@ async fn a_message_wakes_the_agent_with_the_model_the_history_and_only_its_own_t
             "read_page",
             "wiki_search",
             "edit_page",
+            "skip_page",
             "add_follow_up",
             "list_folder",
             "propose_folder_changes"
@@ -599,7 +600,7 @@ async fn it_looks_over_what_came_in_at_the_interval_chosen() {
 #[tokio::test]
 async fn clearing_the_conversation_leaves_what_it_kept_and_sends_no_history() {
     let (app, _d) = ready("clear");
-    say(&app, r#"call edit_page {"page":"我","kind":"me","add":[{"section":"日程","text":"周五去上海"}]}"#).await;
+    say(&app, r#"call edit_page {"page":"我","kind":"me","add":[{"section":"习惯","text":"周五去上海"}]}"#).await;
     app.steward_brief().await.unwrap();
     say(&app, "第二句").await;
     assert_eq!(started(&app)["history"].as_array().unwrap().len(), 3, "the earlier message, its reply and the brief");
@@ -655,7 +656,7 @@ async fn every_brief_is_kept_with_what_it_did_and_what_happened_after() {
     assert!(view["messages"].as_array().unwrap().iter().all(|m| m["kind"] != "brief"), "briefs have their own place");
 
     // After it: the person tells it something in the conversation and ticks the follow-up off.
-    say(&app, r#"call edit_page {"page":"我","kind":"me","add":[{"section":"日程","text":"下周三到周五在上海出差"}]}"#)
+    say(&app, r#"call edit_page {"page":"我","kind":"me","add":[{"section":"习惯","text":"下周三到周五在上海出差"}]}"#)
         .await;
     let f = app.db.follow_ups(0).unwrap()[0].id.clone();
     app.edit_follow_up(&f, Some(&json!({ "done": true }))).unwrap();
@@ -734,15 +735,16 @@ async fn the_brief_finds_follow_ups_and_organizing_keeps_the_wiki() {
             "read_page",
             "wiki_search",
             "edit_page",
+            "skip_page",
             "list_folder",
             "propose_folder_changes"
         ]
     );
-    assert_eq!(names(Job::Reply).len(), 9);
+    assert_eq!(names(Job::Reply).len(), 10);
     assert!(names(Job::Test).is_empty());
     // Only an answer to the person reaches the teams, even with a team it may see.
     let with_teams = |job| definitions(Lang::Zh, job, true).as_array().unwrap().len();
-    assert_eq!(with_teams(Job::Reply), 15);
+    assert_eq!(with_teams(Job::Reply), 16);
     assert_eq!(with_teams(Job::Brief), names(Job::Brief).len());
     assert_eq!(with_teams(Job::Organize), names(Job::Organize).len());
     assert_eq!(with_teams(Job::Judge), 0);
@@ -793,7 +795,7 @@ async fn a_wake_that_looked_its_fill_can_still_keep_what_it_found() {
                 Job::Reply,
                 &mut lookups,
                 "edit_page",
-                &json!({ "page": "我", "kind": "me", "add": [{ "section": "身份", "text": "Janus 的作者" }] }),
+                &json!({ "page": "我", "kind": "me", "add": [{ "section": "身份与工作", "text": "Janus 的作者" }] }),
                 Lang::Zh,
             )
             .await;

@@ -45,7 +45,10 @@ impl App {
                 Some(w.id)
             }
         };
-        let page = Some(s("page")).filter(|p| !p.is_empty());
+        // The page by its title, when there is one by that name.
+        let page = Some(s("page"))
+            .filter(|p| !p.is_empty())
+            .map(|p| self.wiki().resolve(&p).map(|n| super::wiki::store::title(&n).to_string()).unwrap_or(p));
         let f = FollowUp {
             id: new_id("t"),
             text: crate::text::clip(&text, TEXT_MAX),
@@ -147,13 +150,19 @@ impl App {
         if let Some(due) = f.due {
             goal.push_str(&tr!(l, "\n\n截止：{}", "\n\nDue: {}", c.date_time(due, l)));
         }
-        let page = f.page.as_deref().and_then(|p| self.wiki().read(p).ok().flatten()).filter(|p| !p.parsed.private);
+        let store = self.wiki();
+        let page = f
+            .page
+            .as_deref()
+            .and_then(|p| store.resolve(p))
+            .and_then(|n| store.read(&n).ok().flatten())
+            .filter(|p| !p.parsed.private);
         if let Some(p) = page.filter(|p| !p.parsed.summary_text.is_empty()) {
             goal.push_str(&tr!(
                 l,
                 "\n\n背景（{}）：{}",
                 "\n\nBackground ({}): {}",
-                p.name,
+                super::wiki::store::title(&p.name),
                 crate::text::clip(&p.parsed.summary_text, 400)
             ));
         }

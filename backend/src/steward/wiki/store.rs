@@ -3,9 +3,13 @@
 //! (`steward@janus.local`), the person (`person@janus.local`, in the app or any editor), or the
 //! steward writing down what the person told it (`relayed@janus.local`, which counts as the
 //! person's). A line not committed yet is the person's too: they are writing it now.
+//!
+//! Beside the pages, Janus writes two files at the top: `index.md`, every page by kind with its
+//! summary, written again with every commit; and `log.md`, a section appended each time the
+//! steward looks over what came in.
 // @project-doc docs/domains/20261202-steward.md#wiki
 
-use super::page::{self, Parsed};
+use super::page::{self, PageKind, Parsed};
 use crate::lang::{Lang, tr};
 use anyhow::{Context, Result, bail};
 use std::path::{Path, PathBuf};
@@ -62,7 +66,9 @@ pub struct Commit {
 /// A page read from its file.
 #[derive(Clone, Debug)]
 pub struct Page {
+    /// Its path in the wiki without `.md`: `人/张三`.
     pub name: String,
+    pub kind: PageKind,
     pub text: String,
     pub parsed: Parsed,
     /// When the file last changed.
@@ -71,6 +77,8 @@ pub struct Page {
 
 pub struct Store {
     pub dir: PathBuf,
+    /// The language of the files Janus writes, and of new folders.
+    pub lang: Lang,
 }
 
 const IGNORE: &str = ".obsidian/\n.trash/\n.DS_Store\n*.tmp\n";
@@ -79,8 +87,8 @@ const IGNORE: &str = ".obsidian/\n.trash/\n.DS_Store\n*.tmp\n";
 const SEP: char = '\u{1f}';
 
 impl Store {
-    pub fn new(dir: PathBuf) -> Store {
-        Store { dir }
+    pub fn new(dir: PathBuf, lang: Lang) -> Store {
+        Store { dir, lang }
     }
 
     pub fn exists(&self) -> bool {
@@ -108,7 +116,7 @@ impl Store {
     }
 
     /// Every page's name, sorted: the Markdown files of the folder and its folders, the hidden
-    /// ones left out.
+    /// ones and Janus's own files left out.
     pub fn names(&self) -> Vec<String> {
         fn walk(dir: &Path, prefix: &str, out: &mut Vec<String>) {
             let Ok(rd) = std::fs::read_dir(dir) else { return };
@@ -127,8 +135,42 @@ impl Store {
         }
         let mut out = vec![];
         walk(&self.dir, "", &mut out);
+        out.retain(|n| !page::RESERVED.contains(&n.as_str()));
         out.sort();
         out
+    }
+
+    /// The page `name` means: its path, its title, or one of its other names (case, width and
+    /// spaces aside); none when there is no such page.
+    pub fn resolve(&self, name: &str) -> Option<String> {
+        let name = name.trim().trim_end_matches(".md");
+        let names = self.names();
+        if let Some(n) = names.iter().find(|n| *n == name).or_else(|| names.iter().find(|n| title(n) == name)) {
+            return Some(n.clone());
+        }
+        let key = page::same_key(name);
+        if key.is_empty() {
+            return None;
+        }
+        names.iter().find(|n| page::same_key(title(n)) == key).cloned().or_else(|| {
+            self.pages().into_iter().find(|p| p.parsed.aliases.iter().any(|a| page::same_key(a) == key)).map(|p| p.name)
+        })
+    }
+
+    /// Where a new page of `kind` titled `title` goes: in its kind's folder there is, else the
+    /// one in the wiki's language; the person's own page and other pages at the top.
+    pub fn place(&self, kind: PageKind, title: &str) -> String {
+        match kind.folders() {
+            Some(f) => {
+                let at = f.iter().find(|f| self.dir.join(f).is_dir()).copied();
+                let folder = at.unwrap_or(match self.lang {
+                    Lang::Zh => f[0],
+                    Lang::En => f[1],
+                });
+                format!("{folder}/{title}")
+            }
+            None => title.to_string(),
+        }
     }
 
     pub fn read(&self, name: &str) -> Result<Option<Page>> {
@@ -140,7 +182,7 @@ impl Store {
             .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
             .map(|d| d.as_millis() as i64)
             .unwrap_or_default();
-        Ok(Some(Page { name: name.to_string(), parsed: page::parse(&text), text, modified }))
+        Ok(Some(Page { name: name.to_string(), kind: page::kind_of(name), parsed: page::parse(&text), text, modified }))
     }
 
     pub fn pages(&self) -> Vec<Page> {
@@ -165,14 +207,16 @@ impl Store {
         std::fs::remove_file(&file).with_context(|| format!("没有「{name}」这一页"))
     }
 
-    /// Commit what changed at `paths` (relative to the folder; all of it when empty) as `author`;
-    /// the commit, or none when nothing changed.
+    /// Commit what changed at `paths` (relative to the folder; all of it when empty) as `author`,
+    /// with the index written again; the commit, or none when nothing changed.
     pub fn commit(&self, paths: &[&str], author: Author, message: &str) -> Result<Option<String>> {
+        self.write_file(INDEX, &self.index())?;
         let mut add = vec!["add", "-A", "--"];
         if paths.is_empty() {
             add.push(".");
         } else {
             add.extend(paths);
+            add.push(INDEX);
         }
         crate::git::write(&self.dir, &add)?;
         let staged = crate::git::read(&self.dir, &["diff", "--cached", "--name-only"]).unwrap_or_default();
@@ -196,6 +240,7 @@ impl Store {
         out.split('\0')
             .filter(|e| e.len() > 3)
             .filter_map(|e| e[3..].strip_suffix(".md").map(str::to_string))
+            .filter(|name| !page::RESERVED.contains(&name.as_str()))
             .map(|name| {
                 let at = self.read(&name).ok().flatten().map(|p| p.modified);
                 (name, at)
@@ -271,8 +316,10 @@ impl Store {
             .filter_map(|block| {
                 let mut lines = block.lines();
                 let head = lines.next()?;
-                let pages: Vec<String> =
-                    lines.filter_map(|l| l.trim().strip_suffix(".md").map(str::to_string)).collect();
+                let pages: Vec<String> = lines
+                    .filter_map(|l| l.trim().strip_suffix(".md").map(str::to_string))
+                    .filter(|p| !page::RESERVED.contains(&p.as_str()))
+                    .collect();
                 commit_line(head, pages)
             })
             .filter(|c| c.at >= from && c.at < to && !c.pages.is_empty())
@@ -286,6 +333,76 @@ impl Store {
         }
         crate::git::read(&self.dir, &["show", &format!("{rev}:{name}.md")])
     }
+}
+
+const INDEX: &str = "index.md";
+const LOG: &str = "log.md";
+
+impl Store {
+    /// A file of Janus's own at the top, written whole.
+    fn write_file(&self, file: &str, text: &str) -> Result<()> {
+        let path = self.dir.join(file);
+        if std::fs::read_to_string(&path).ok().as_deref() == Some(text) {
+            return Ok(());
+        }
+        let tmp = path.with_extension("md.tmp");
+        std::fs::write(&tmp, text)?;
+        std::fs::rename(&tmp, &path)?;
+        Ok(())
+    }
+
+    /// `index.md`: every page by kind, each with the start of its summary (a private page only
+    /// by its name).
+    pub fn index(&self) -> String {
+        let l = self.lang;
+        let pages = self.pages();
+        let mut out = tr!(
+            l,
+            "# 索引\n\n> Janus 每次改动后重写这个文件，在这里改的会被覆盖。\n",
+            "# Index\n\n> Janus writes this file again after every change; what you change here is overwritten.\n"
+        );
+        for kind in PageKind::ALL {
+            let mine: Vec<&Page> = pages.iter().filter(|p| p.kind == *kind).collect();
+            if mine.is_empty() {
+                continue;
+            }
+            out.push_str(&format!("\n## {}\n\n", super::kind_label(*kind, l)));
+            for p in mine {
+                let summary = crate::text::one_line(&p.parsed.summary_text, 80);
+                match p.parsed.private || summary.is_empty() {
+                    true => out.push_str(&format!("- [[{}]]\n", title(&p.name))),
+                    false => out.push_str(&format!("- [[{}]]{}{summary}\n", title(&p.name), l.pick("：", ": "))),
+                }
+            }
+        }
+        out
+    }
+
+    /// Append one look's section to `log.md` and commit it as the steward's: `heading` (when),
+    /// then a line for each page changed or let be.
+    pub fn append_log(&self, heading: &str, lines: &[String]) -> Result<()> {
+        let l = self.lang;
+        let path = self.dir.join(LOG);
+        let mut text = std::fs::read_to_string(&path).unwrap_or_else(|_| {
+            tr!(
+                l,
+                "# 整理记录\n\n> 管家每次整理新内容，Janus 在这里追加一段：改了哪些页，哪些没建、为什么。\n",
+                "# Log\n\n> Each time the steward looks over what came in, Janus adds a section here: the pages it changed, and the ones it let be and why.\n"
+            )
+        });
+        text.push_str(&format!("\n## {heading}\n\n"));
+        for line in lines {
+            text.push_str(&format!("- {line}\n"));
+        }
+        self.write_file(LOG, &text)?;
+        self.commit(&[LOG], Author::Steward, &tr!(l, "整理记录：{heading}", "Log: {heading}"))?;
+        Ok(())
+    }
+}
+
+/// A page's last part: its title.
+pub fn title(name: &str) -> &str {
+    name.rsplit('/').next().unwrap_or(name)
 }
 
 fn commit_line(l: &str, pages: Vec<String>) -> Option<Commit> {

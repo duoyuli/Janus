@@ -1,7 +1,7 @@
 import SwiftUI
 
 // The steward's pages of what it wrote: every brief to look back at, and, on its context page,
-// what it did (操作记录); the wiki it writes (另一个我) is in `StewardWiki`. Each is the server's view;
+// what it did (操作记录); the wiki it keeps is in `StewardWiki`. Each is the server's view;
 // the page only lays it out.
 // @project-doc docs/architecture/20261031-frontend.md#steward
 
@@ -218,7 +218,7 @@ struct StewardBriefBlocks: View {
                         Text(c["at"].str).font(.caption).foregroundStyle(.secondary)
                         if let page = c["page"].string {
                             Button(L.text("看")) { Task { await store.openWikiPage(page) } }.buttonStyle(.link)
-                                .help(L.text("打开「另一个我」里的这一页"))
+                                .help(L.text("打开 Wiki 里的这一页"))
                         }
                     }
                 }

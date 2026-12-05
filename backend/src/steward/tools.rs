@@ -6,6 +6,7 @@
 //! | `search_items`, `read_item`, `list_folder` | read | read items, a folder |
 //! | `wiki_pages`, `read_page`, `wiki_search` | read | read the wiki, but its private pages |
 //! | `edit_page` | automatic, or approved first | change a page (`wiki::edit`): one commit, logged, can be undone; what the person wrote becomes a suggestion they decide on |
+//! | `skip_page` | logged | note a page it chose not to make, and why, in the wiki's `log.md` |
 //! | `add_follow_up` | done then reported | note a follow-up; logged, can be taken back |
 //! | `propose_folder_changes` | approved first | list changes to a folder; nothing changes until the person approves |
 //! | `list_teams`, `team_status` | read | the teams the person lets it see, a run it passed on |
@@ -56,7 +57,7 @@ pub enum Purpose {
 pub fn purpose(name: &str) -> Option<Purpose> {
     Some(match name {
         "search_items" | "read_item" | "list_folder" | "wiki_pages" | "read_page" | "wiki_search" => Purpose::Read,
-        "edit_page" => Purpose::Wiki,
+        "edit_page" | "skip_page" => Purpose::Wiki,
         "add_follow_up" => Purpose::FollowUp,
         "propose_folder_changes" => Purpose::Folder,
         "list_teams" | "team_status" | "delegate" | "tell_team" | "answer_team" | "stop_team" => Purpose::Team,
@@ -111,8 +112,8 @@ fn all_definitions(l: Lang) -> Value {
             "wiki_pages",
             tr!(
                 l,
-                "列出 Wiki 的页：名字、种类、别名、摘要开头、几条。Wiki 是你对用户的了解，一页一个主题。",
-                "List the wiki's pages: name, kind, other names, the start of the summary, how many items. The wiki is what you know of the person, a page a subject."
+                "列出 Wiki 的页：名字、种类、别名、摘要开头、几条。Wiki 是你对用户的了解：用户自己一页，项目、人、组织、主题各一页，每天一页日记。",
+                "List the wiki's pages: name, kind, other names, the start of the summary, how many items. The wiki is what you know of the person: a page for them, one for each project, person, organization and topic, and a journal page a day."
             ),
             json!({}),
             &[],
@@ -141,12 +142,12 @@ fn all_definitions(l: Lang) -> Value {
             "edit_page",
             tr!(
                 l,
-                "改 Wiki 的一页，没有就新建（新建要写 kind，用户自己那一页是 me）。summary 改写摘要；add 新增条目（section 是小标题）；update 按 id 改写；retract 按 id 撤回并写 why。每条新内容的 refs 写这次读到的条目 id 和从它原文逐字摘的一句（用户在对话里亲口说的不用 refs）。用户自己写的内容你改不了，要改就写 why，会作为建议交给用户。",
-                "Change a page of the wiki, or make it (a new page needs `kind`; the person's own page is `me`). `summary` rewrites the summary; `add` adds items (`section` is a heading); `update` rewrites by id; `retract` takes out by id with `why`. Each new line's `refs` names an item read in this wake and a sentence copied word for word from it (what the person told you in the conversation needs none). What the person wrote is not yours to change: give `why` and it goes to them as a suggestion."
+                "改 Wiki 的一页（page 写页名），没有就新建：新建要写 kind（project、person、org、topic、journal；用户自己那一页是 me），页会放进这一类的文件夹。summary 改写摘要；add 新增条目，section 只能用这一类页的小节（read_page 会列出）；update 按 id 改写；retract 按 id 撤回并写 why；merge 把同一小节的几条合成一条（来源合在一起）；move 把你写的一条挪到对的小节。提到别的页用 [[页名]]，那一页要已经有。每条新内容的 refs 写这次读到的条目 id 和从它原文逐字摘的一句（用户在对话里亲口说的不用 refs）。用户自己写的内容你改不了，要改就写 why，会作为建议交给用户。",
+                "Change a page of the wiki (`page` is its name), or make it: a new page needs `kind` (project, person, org, topic, journal; the person's own page is me) and goes in that kind's folder. `summary` rewrites the summary; `add` adds items, `section` being one of the kind's sections (read_page lists them); `update` rewrites by id; `retract` takes out by id with `why`; `merge` makes items of one section one (their sources together); `move` puts an item of yours in the right section. Mention another page as [[name]]; it must exist. Each new line's `refs` names an item read in this wake and a sentence copied word for word from it (what the person told you in the conversation needs none). What the person wrote is not yours to change: give `why` and it goes to them as a suggestion."
             ),
             json!({
                 "page": { "type": "string" },
-                "kind": { "type": "string", "enum": ["me", "project", "person", "org", "topic", "note"] },
+                "kind": { "type": "string", "enum": ["me", "project", "person", "org", "topic", "journal"] },
                 "aliases": { "type": "array", "items": { "type": "string" }, "description": tr!(l, "新页的别名", "A new page's other names") },
                 "summary": { "type": "string" },
                 "why": { "type": "string", "description": tr!(l, "改用户写的摘要时写理由", "Why, when the summary is the person's") },
@@ -159,8 +160,24 @@ fn all_definitions(l: Lang) -> Value {
                 "retract": { "type": "array", "items": { "type": "object", "properties": {
                     "id": { "type": "string" }, "why": { "type": "string" },
                 }, "required": ["id", "why"] } },
+                "merge": { "type": "array", "items": { "type": "object", "properties": {
+                    "ids": { "type": "array", "items": { "type": "string" } }, "text": { "type": "string" },
+                }, "required": ["ids", "text"] } },
+                "move": { "type": "array", "items": { "type": "object", "properties": {
+                    "id": { "type": "string" }, "section": { "type": "string" },
+                }, "required": ["id", "section"] } },
             }),
             &["page"],
+        ),
+        tool(
+            "skip_page",
+            tr!(
+                l,
+                "记下你决定不建的页和原因（例如只出现过一次、和用户没有往来），写进这次整理的记录。",
+                "Note a page you chose not to make and why (it came up once, the person has no dealings with it): it goes in this look's log."
+            ),
+            json!({ "page": { "type": "string" }, "why": { "type": "string" } }),
+            &["page", "why"],
         ),
         tool(
             "add_follow_up",
@@ -361,6 +378,7 @@ impl App {
                 let author = if job == Job::Reply { Author::Relayed } else { Author::Steward };
                 self.edit_page(args, author, l)
             }
+            "skip_page" => self.skip_page(args, l),
             "add_follow_up" => self.add_follow_up(args, l),
             "list_folder" => {
                 let source = self.folder_source(&s("source"))?;

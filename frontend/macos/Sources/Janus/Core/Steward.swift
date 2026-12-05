@@ -19,15 +19,15 @@ enum StewardPage: String, CaseIterable, Identifiable {
 }
 
 /// The parts of the context page, in the order things flow: what it reads, the wiki it writes from
-/// that (shown as 另一个我), and what it did.
+/// that (shown as Wiki), and what it did.
 enum StewardContext: String, CaseIterable, Identifiable {
-    case sources, wiki, log
+    case sources, log, wiki
     var id: String { rawValue }
 
     var title: String {
         switch self {
         case .sources: L.text("信息源")
-        case .wiki: L.text("另一个我")
+        case .wiki: "Wiki"
         case .log: L.text("操作记录")
         }
     }
@@ -44,12 +44,12 @@ enum StewardContext: String, CaseIterable, Identifiable {
 /// The tabs of the steward's settings sheet: what the person set that is not about its sources,
 /// briefs or teams (those are on their pages).
 enum StewardSettingsTab: String, CaseIterable, Identifiable {
-    case model, weixin
+    case general, weixin
     var id: String { rawValue }
 
     var title: String {
         switch self {
-        case .model: L.text("模型与隐私")
+        case .general: L.text("通用")
         case .weixin: L.text("微信")
         }
     }
@@ -117,6 +117,12 @@ extension AppStore {
     @discardableResult
     func setStewardOrganize(minutes: Int) async -> Bool {
         await saveStewardSettings(["organizeMinutes": JSON(minutes)])
+    }
+
+    /// Look over what came in now, not at the next interval: the server starts it and the page
+    /// follows it through the steward's events.
+    func organizeStewardNow() async {
+        await stewardDo("POST", "/organize", failed: L.text("没开始整理"))
     }
 
     /// Try the model; what came back is shown beside the button, not as a toast: the answer and
@@ -364,7 +370,7 @@ extension AppStore {
         await stewardDo("DELETE", "", failed: L.text("没删掉"))
         stewardSettingsOpen = false
         stewardPage = .home
-        stewardContext = .sources
+        stewardContext = .wiki
         stewardBrief = nil
         stewardWikiName = nil
         stewardWikiPage = nil

@@ -299,7 +299,7 @@ impl Layout {
         self.data().join("steward").join("images")
     }
 
-    /// The person's wiki (另一个我): one Markdown file a page, a Git repository whose history says
+    /// The person's wiki: one Markdown file a page, a Git repository whose history says
     /// who wrote what. The person may open and change it in any editor (Obsidian); removed when
     /// they forget the steward.
     pub fn steward_wiki(&self) -> PathBuf {

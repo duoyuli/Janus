@@ -7,6 +7,9 @@ same lines on stdin and stdout, and does what the prompt says instead of asking 
 - A prompt line `wait <path>` waits until that file exists: a test holds a wake half way.
 - The brief's prompt (it names search_items and calls nothing) searches the newest items and
   briefs the first; when an item holds a promise (「答应」), it notes a follow-up.
+- A look over what came in (its prompt says 「整理新内容」) searches for 「值得记下」: an item that
+  holds it goes into the wiki's topic page 「看过的新内容」, quoting it, and 「猫」 is let be with a
+  reason; nothing found, nothing written.
 - The wake ends with `done`, its text the answers it got, one a line (or `收到` with none).
 - With a lines file as its argument (a JSON list of `{"when", "calls", "say"}`), a prompt holding
   some `when` calls that entry's tools (`[name, args]` each) and answers with its `say` instead:
@@ -107,6 +110,18 @@ for entry in lines:
             call(n, name, args)
         send({"type": "done", "text": entry["say"]})
         sys.exit(0)
+if "整理新内容" in prompt and not any(line.strip().startswith("call ") for line in prompt.splitlines()):
+    n += 1
+    r = call(n, "search_items", {"words": "值得记下"})
+    found = re.search(r"^\[(\S+?)\]", r["text"], re.M)
+    if found:
+        n += 1
+        call(n, "edit_page", {"page": "看过的新内容", "kind": "topic",
+                              "add": [{"section": "概述", "text": "有一条值得记下的新内容", "refs": [{"item": found.group(1), "quote": "值得记下"}]}]})
+        n += 1
+        call(n, "skip_page", {"page": "猫", "why": "只出现过一次"})
+    send({"type": "done", "text": "整理好了" if found else "没有要记的"})
+    sys.exit(0)
 if "search_items" in prompt and not any(line.strip().startswith("call ") for line in prompt.splitlines()):
     n += 1
     r = call(n, "search_items", {})

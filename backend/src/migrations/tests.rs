@@ -1439,3 +1439,48 @@ fn the_assistant_becomes_the_steward() {
         assert!(!home.join(gone).exists(), "{gone}");
     }
 }
+
+/// Version 54: the wiki's pages go into a folder for their kind, without their `kind:` line; the
+/// person's own page and a page of no kind stay at the top; what the person had not committed is
+/// committed as theirs first, so the lines stay theirs; the index is written. Running it again
+/// changes nothing.
+#[test]
+fn wiki_pages_go_into_folders_for_their_kind() {
+    use crate::lang::Lang;
+    use crate::steward::wiki::store::{Author, Store};
+    let path = temp_path("wiki-folders");
+    let home = home_of(&path).to_path_buf();
+    drop(open(&path).unwrap());
+    let wiki = Layout::new(&home).steward_wiki();
+    let store = Store::new(wiki.clone(), Lang::Zh);
+    store.ensure(Lang::Zh).unwrap();
+    for (file, text) in [
+        ("我.md", "---\nkind: me\n---\n# 我\n"),
+        ("张三.md", "---\nkind: person\naliases: [老张]\n---\n# 张三\n\n## 工作\n- 管评审 ^i1\n"),
+        ("Janus.md", "---\nkind: project\n---\n# Janus\n"),
+        ("随笔.md", "---\nkind: note\n---\n# 随笔\n"),
+    ] {
+        std::fs::write(wiki.join(file), text).unwrap();
+    }
+    store.commit(&[], Author::Steward, "old").unwrap();
+    std::fs::write(wiki.join("Janus.md"), "---\nkind: project\n---\n# Janus\n\n本地优先。\n").unwrap();
+
+    let mut conn = Connection::open(&path).unwrap();
+    let tx = conn.transaction().unwrap();
+    let step = Step::Home(steps::steward::wiki_into_folders);
+    assert_eq!(apply(&tx, &step, Some(&home)).unwrap(), 4);
+    tx.commit().unwrap();
+    assert_eq!(store.names(), ["人/张三", "我", "随笔", "项目/Janus"]);
+    let read = |n: &str| store.read(n).unwrap().unwrap().text;
+    assert_eq!(read("人/张三"), "---\naliases: [老张]\n---\n# 张三\n\n## 工作\n- 管评审 ^i1\n");
+    assert_eq!((read("我"), read("随笔")), ("# 我\n".into(), "# 随笔\n".into()));
+    assert!(store.pending().is_empty());
+    let blame = store.blame("项目/Janus");
+    let line = read("项目/Janus").lines().position(|l| l == "本地优先。").unwrap();
+    assert_eq!(blame[line], Some(Author::Person), "what the person wrote stays theirs: {blame:?}");
+    let index = std::fs::read_to_string(wiki.join("index.md")).unwrap();
+    assert!(index.contains("## 人\n\n- [[张三]]") && index.contains("## 项目\n\n- [[Janus]]：本地优先。"), "{index}");
+
+    let tx = conn.transaction().unwrap();
+    assert_eq!(apply(&tx, &step, Some(&home)).unwrap(), 0, "a second run changes nothing");
+}

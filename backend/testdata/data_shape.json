@@ -1,5 +1,5 @@
 {
-  "dataVersion": 53,
+  "dataVersion": 54,
   "tables": [
     "CREATE INDEX events_type_ts ON events (type, ts)",
     "CREATE INDEX memories_workspace ON memories (workspace, updated_at)",
@@ -53,6 +53,7 @@
     "CREATE TABLE \"steward_weixin_briefs\" ( brief TEXT PRIMARY KEY, outcome TEXT NOT NULL, at INTEGER NOT NULL)",
     "CREATE TABLE \"steward_weixin_replies\" ( said TEXT PRIMARY KEY, reply TEXT, outcome TEXT NOT NULL, at INTEGER NOT NULL)",
     "CREATE TABLE \"steward_weixin_seen\" (id TEXT PRIMARY KEY, at INTEGER NOT NULL)",
+    "CREATE TABLE steward_wiki_marks (page TEXT PRIMARY KEY, changed_at INTEGER NOT NULL, seen_at INTEGER)",
     "CREATE TABLE verifications ( run_id TEXT NOT NULL REFERENCES runs(id), task TEXT NOT NULL, attempt INTEGER NOT NULL, attempt_id TEXT NOT NULL, status TEXT NOT NULL, details TEXT NOT NULL, created_at INTEGER NOT NULL, PRIMARY KEY (run_id, task, attempt, attempt_id) )"
   ],
   "kinds": {

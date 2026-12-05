@@ -69,16 +69,16 @@ final class AppStore {
     /// The part of the steward's page shown.
     var stewardPage: StewardPage = .home
     /// The part of the context page shown.
-    var stewardContext: StewardContext = .sources
+    var stewardContext: StewardContext = .wiki
     /// The wiki page open on the context page (its name), and the page as the server last wrote it
     /// (`GET /api/steward/wiki/page`), read again with the steward's view.
     var stewardWikiName: String?
     var stewardWikiPage: JSON?
     /// A follow-up's goal opened to read and edit before it goes to a team.
     var stewardSend: FollowUpSend?
-    /// The steward's settings sheet (its name, model and privacy, WeChat): whether it is open, and its tab.
+    /// The steward's settings sheet (its name, model, privacy and organizing; WeChat): whether it is open, and its tab.
     var stewardSettingsOpen = false
-    var stewardSettingsTab: StewardSettingsTab = .model
+    var stewardSettingsTab: StewardSettingsTab = .general
     /// The source cards on the steward's context page opened to their settings, by source id.
     var stewardSourcesOpen: Set<String> = []
     /// The brief the steward's page shows; none for the latest.

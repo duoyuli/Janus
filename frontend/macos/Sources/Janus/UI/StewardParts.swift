@@ -1,20 +1,21 @@
 import AppKit
 import SwiftUI
 
-// The steward's context (上下文): what it reads, the wiki it writes from that, and what it did,
-// each source with its own settings (the notifications source with what it judged today and when
-// it judges), and how often it organizes what they bring into the wiki. Its name, model, privacy
-// and WeChat are in its settings sheet (`StewardSettingsSheet`).
+// The steward's context (上下文): what it reads, what it did with that, and the wiki it keeps
+// from it, each source with its own settings (the notifications source with what it judged today
+// and when it judges). Its name, model, privacy, how often it organizes and WeChat are in its
+// settings sheet (`StewardSettingsSheet`).
 // @project-doc docs/architecture/20261031-frontend.md#steward
 
-/// 上下文: three cards in the order things flow (the sources, the wiki, the operations log), each
-/// with the server's line (`context`), and the chosen one's part under them.
+/// 上下文: three cards in the order things flow (the sources, the operations log, the wiki that
+/// settles out of them), each with the server's line (`context`), and the chosen one's part under
+/// them.
 struct StewardContextPage: View {
     let store: AppStore
     let view: JSON
 
     var body: some View {
-        PageHeader(title: L.text("上下文"), subtitle: L.text("它读哪些地方、从中记住了什么、因此做了什么"))
+        PageHeader(title: L.text("上下文"), subtitle: L.text("它读哪些地方、做了什么、沉淀下什么"))
         HStack(spacing: 8) {
             ForEach(StewardContext.allCases) { part in
                 if part != StewardContext.allCases.first {
@@ -339,8 +340,8 @@ struct NotificationApps: View {
 }
 
 /// How often the steward looks over what its sources brought in, between briefs, for what to
-/// write into the wiki: one of the server's choices, saved as soon as it is picked. It heads the
-/// wiki part, as the step from the sources to what it writes.
+/// write into the wiki: one of the server's choices, saved as soon as it is picked. In the
+/// settings sheet; the wiki itself says when the last look was and the next comes.
 struct StewardOrganizeRow: View {
     let store: AppStore
     /// The view's `setup`: `organizeMinutes` and its `organizeChoices`.
@@ -348,7 +349,7 @@ struct StewardOrganizeRow: View {
 
     var body: some View {
         let chosen = Binding(get: { setup["organizeMinutes"].int ?? 0 }, set: { m in Task { await store.setStewardOrganize(minutes: m) } })
-        SettingRow(title: L.text("整理新内容"), detail: L.text("看看新收进来的内容，把值得长期记住的写进「另一个我」的 Wiki，需要时提文件夹的整理方案；没有新内容就不调用模型。跟进由简报来找。"), font: .body) {
+        SettingRow(title: L.text("整理新内容"), detail: L.text("看看新收进来的内容，把值得长期记住的写进 Wiki，需要时提文件夹的整理方案；没有新内容就不调用模型。跟进由简报来找。"), font: .body) {
             Picker(L.text("多久一次"), selection: chosen) {
                 ForEach(setup["organizeChoices"].array, id: \.self) { c in Text(c["label"].str).tag(c["minutes"].int ?? 0) }
             }
@@ -384,7 +385,7 @@ struct StewardNameRow: View {
     }
 }
 
-/// The model, consent, and deleting all it keeps.
+/// The model, how often it organizes, consent, and deleting all it keeps.
 struct StewardSettings: View {
     let store: AppStore
     let view: JSON
@@ -393,6 +394,8 @@ struct StewardSettings: View {
         let setup = view["setup"]
         SectionTitle(title: L.text("模型"))
         Card { StewardModelForm(store: store, setup: setup) }
+        SectionTitle(title: "Wiki")
+        Card { StewardOrganizeRow(store: store, setup: setup) }
         SectionTitle(title: L.text("隐私"))
         Card {
             SettingRow(title: L.text("同意读取并发给模型"),

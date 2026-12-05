@@ -296,7 +296,7 @@ enum Snapshots {
         case "ignore": await store.inbox.ignore(arg, store: store)
         case "close-window": NSApp.windows.first { $0.isVisible && $0.canBecomeMain }?.close()
         // The steward's page as the person uses it: a page (`steward-page home|briefs`, a part
-        // of the context page `sources|wiki|log`, or `model|weixin`, a tab of its settings sheet), a source card opened to its settings
+        // of the context page `sources|log|wiki`, or `general|weixin`, a tab of its settings sheet), a source card opened to its settings
         // (`steward-source-open <id>`), a brief (`steward-brief <id>`, `latest`), a proposal
         // opened for approval (`steward-proposal <id>`), approving some of its changes
         // (`steward-approve <id> 0,2`), undoing a log entry (`steward-undo <id>`), ticking a

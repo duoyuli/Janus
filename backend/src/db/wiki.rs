@@ -1,6 +1,7 @@
 //! What the steward keeps in the database beside its wiki's files: each citation as it was when
 //! cited (the words stay after the item they came from is gone), the changes it suggests to what
-//! the person wrote, and the follow-ups it noted for the person.
+//! the person wrote, the follow-ups it noted for the person, and when it last changed each page
+//! and the person last opened it (the pages it changed that they have not seen).
 // @project-doc docs/domains/20261202-steward.md#storage
 
 use super::Db;
@@ -228,5 +229,33 @@ impl Db {
             .unwrap()
             .execute("UPDATE steward_follow_ups SET run = ?2 WHERE id = ?1 AND run IS NULL", params![id, run])?;
         Ok(n > 0)
+    }
+
+    /// The steward changed page `page` (its path) at `at`.
+    pub fn wiki_changed(&self, page: &str, at: i64) -> Result<()> {
+        self.0.lock().unwrap().execute(
+            "INSERT INTO steward_wiki_marks (page, changed_at) VALUES (?1, ?2)
+             ON CONFLICT(page) DO UPDATE SET changed_at = ?2",
+            params![page, at],
+        )?;
+        Ok(())
+    }
+
+    /// The person opened page `page` at `at`: whether the steward had changed it since they last
+    /// did.
+    pub fn wiki_seen(&self, page: &str, at: i64) -> Result<bool> {
+        let n = self.0.lock().unwrap().execute(
+            "UPDATE steward_wiki_marks SET seen_at = ?2 WHERE page = ?1 AND changed_at > COALESCE(seen_at, 0)",
+            params![page, at],
+        )?;
+        Ok(n > 0)
+    }
+
+    /// The pages the steward changed since the person last opened them.
+    pub fn wiki_unseen(&self) -> Result<std::collections::HashSet<String>> {
+        let conn = self.0.lock().unwrap();
+        let mut stmt = conn.prepare("SELECT page FROM steward_wiki_marks WHERE changed_at > COALESCE(seen_at, 0)")?;
+        let rows = stmt.query_map([], |r| r.get(0))?;
+        Ok(rows.collect::<rusqlite::Result<_>>()?)
     }
 }

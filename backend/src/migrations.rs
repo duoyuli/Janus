@@ -518,6 +518,11 @@ pub const MIGRATIONS: &[Migration] = &[
             Step::Home(steps::steward::assistant_files_become_steward),
         ],
     },
+    Migration {
+        version: 54,
+        name: "管家的 Wiki 按种类分文件夹：人、组织、项目、主题的页移进各自的文件夹（「我」和没写种类的页留在最上层），去掉页里的 kind 一行，写索引 index.md；新增一张表，记下管家改过、你还没看的页",
+        steps: &[Step::Home(steps::steward::wiki_into_folders)],
+    },
 ];
 
 /// The data version this build reads and writes.

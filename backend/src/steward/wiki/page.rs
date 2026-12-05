@@ -4,41 +4,125 @@
 //!
 //! ```markdown
 //! ---
-//! kind: person
 //! aliases: [老张]
 //! ---
 //! # 张三
 //!
 //! What the page is about, in a few lines (the summary).
 //!
-//! ## 工作
-//! - 负责 Janus 的设计评审 [^emk2a9f1] ^i1
+//! ## 和你的关系
+//! - 负责 [[Janus]] 的设计评审 [^emk2a9f1] ^i1
 //!
 //! [^emk2a9f1]: 「下周的设计评审还是张三来主持」——Janus 对话 · 2026-12-03
 //! ```
 //!
-//! An item is a top-level bullet ending in an Obsidian block id (`^i1`), which links to it as
-//! `[[张三#^i1]]`; its sources are footnotes whose ids name the citations Janus keeps.
+//! A page's kind is its folder (`人/张三.md` is a person; the person's own page, 「我」, is at the
+//! top), and each kind has its fixed sections. An item is a top-level bullet ending in an
+//! Obsidian block id (`^i1`), which links to it as `[[张三#^i1]]`; its sources are footnotes whose
+//! ids name the citations Janus keeps; `[[页名]]` links another page.
 // @project-doc docs/domains/20261202-steward.md#wiki
 
+use crate::lang::Lang;
 use crate::wire::wire_enum;
 
 wire_enum! {
-    /// What a page is about.
+    /// What a page is about, as its folder says.
     #[derive(Default)]
     pub enum PageKind {
-        /// The person themselves: one page, 「我」.
+        /// The person themselves: one page at the top of the wiki, 「我」.
         Me = "me",
         Project = "project",
         Person = "person",
-        /// A company, a team, a group.
+        /// A team, company, community or open-source project the person deals with.
         Org = "org",
         Topic = "topic",
-        /// Anything else; a page the person wrote without saying.
+        /// One page a day: what happened, with whom, what was settled.
+        Journal = "journal",
+        /// A page the person keeps elsewhere in the folder; the steward makes none.
         #[default]
-        Note = "note",
+        Other = "other",
     }
 }
+
+/// The sections of each kind's pages, in order, in Chinese and English.
+const ME_SECTIONS: &[(&str, &str)] =
+    &[("身份与工作", "Who and work"), ("做事的方式", "Ways of working"), ("偏好", "Preferences"), ("习惯", "Habits")];
+const PERSON_SECTIONS: &[(&str, &str)] = &[
+    ("是谁", "Who"),
+    ("和你的关系", "With you"),
+    ("怎么打交道", "Working with them"),
+    ("关心什么", "Cares about"),
+    TIMELINE,
+];
+const ORG_SECTIONS: &[(&str, &str)] = &[("是什么", "What"), ("和你的关系", "With you"), TIMELINE];
+const PROJECT_SECTIONS: &[(&str, &str)] =
+    &[("现状", "Status"), ("方向", "Direction"), ("定下的事", "Decisions"), TIMELINE];
+const TOPIC_SECTIONS: &[(&str, &str)] = &[("概述", "Overview"), ("你的看法", "Your view"), ("相关资料", "Material")];
+const JOURNAL_SECTIONS: &[(&str, &str)] =
+    &[("发生了什么", "What happened"), ("和谁有往来", "Who with"), ("定下的事", "Decisions")];
+/// The dated section, newest first, at most `TIMELINE_MAX` items.
+const TIMELINE: (&str, &str) = ("往来", "Timeline");
+pub const TIMELINE_MAX: usize = 20;
+
+impl PageKind {
+    /// The folder its pages are in, in Chinese and English; none for the person's own page (at
+    /// the top) and the person's other pages.
+    pub fn folders(self) -> Option<[&'static str; 2]> {
+        Some(match self {
+            PageKind::Person => ["人", "People"],
+            PageKind::Org => ["组织", "Organizations"],
+            PageKind::Project => ["项目", "Projects"],
+            PageKind::Topic => ["主题", "Topics"],
+            PageKind::Journal => ["日记", "Journal"],
+            PageKind::Me | PageKind::Other => return None,
+        })
+    }
+
+    /// Its pages' sections, in order, in Chinese and English; none for other pages, whose
+    /// sections are the person's.
+    pub fn sections(self) -> &'static [(&'static str, &'static str)] {
+        match self {
+            PageKind::Me => ME_SECTIONS,
+            PageKind::Person => PERSON_SECTIONS,
+            PageKind::Org => ORG_SECTIONS,
+            PageKind::Project => PROJECT_SECTIONS,
+            PageKind::Topic => TOPIC_SECTIONS,
+            PageKind::Journal => JOURNAL_SECTIONS,
+            PageKind::Other => &[],
+        }
+    }
+
+    /// Its sections' headings in `l`, joined for the model.
+    pub fn section_names(self, l: Lang) -> String {
+        self.sections().iter().map(|&(zh, en)| l.pick(zh, en)).collect::<Vec<_>>().join(l.pick("、", ", "))
+    }
+
+    /// Where `heading` comes among its sections, in either language; none for one not of them.
+    pub fn rank(self, heading: &str) -> Option<usize> {
+        self.sections().iter().position(|&(zh, en)| heading == zh || heading == en)
+    }
+
+    /// Whether `heading` is its dated section, which takes the newest item first.
+    pub fn timeline(self, heading: &str) -> bool {
+        self.rank(heading).is_some_and(|k| self.sections()[k] == TIMELINE)
+    }
+}
+
+/// A page's kind, from its name: the folder it is in, or the person's own page at the top.
+pub fn kind_of(name: &str) -> PageKind {
+    match name.split_once('/') {
+        Some((top, _)) => {
+            PageKind::ALL.iter().copied().find(|k| k.folders().is_some_and(|f| f.contains(&top))).unwrap_or_default()
+        }
+        None if ME_NAMES.contains(&name) => PageKind::Me,
+        None => PageKind::Other,
+    }
+}
+
+/// The person's own page, in Chinese and English.
+pub const ME_NAMES: [&str; 2] = ["我", "Me"];
+/// Files Janus writes at the top of the wiki, which are no pages.
+pub const RESERVED: [&str; 2] = ["index", "log"];
 
 /// The longest item, summary and page name, in characters.
 pub const ITEM_MAX: usize = 300;
@@ -63,7 +147,6 @@ pub struct Item {
 /// What a page's file holds, as read.
 #[derive(Clone, Debug, Default)]
 pub struct Parsed {
-    pub kind: PageKind,
     pub aliases: Vec<String>,
     /// Whether the person keeps it from the steward (`private: true`).
     pub private: bool,
@@ -167,7 +250,6 @@ pub fn parse(text: &str) -> Parsed {
             let Some((k, v)) = l.split_once(':') else { continue };
             key = k.trim();
             match key {
-                "kind" => p.kind = PageKind::parse(v.trim().trim_matches(['"', '\''])).unwrap_or_default(),
                 "aliases" => p.aliases.extend(list(v)),
                 "private" => p.private = v.trim() == "true",
                 _ => {}
@@ -227,14 +309,14 @@ pub fn render_item(id: &str, text: &str, refs: &[String]) -> String {
     }
 }
 
-/// A new page's file: its front matter, title, summary and nothing else yet.
-pub fn new_page(name: &str, kind: PageKind, aliases: &[String], summary: &str) -> String {
-    let mut out = format!("---\nkind: {}\n", kind.as_str());
+/// A new page's file: its other names, title, summary and nothing else yet.
+pub fn new_page(name: &str, aliases: &[String], summary: &str) -> String {
+    let mut out = String::new();
     if !aliases.is_empty() {
         let quoted: Vec<String> = aliases.iter().map(|a| crate::front_matter::quote(a)).collect();
-        out.push_str(&format!("aliases: [{}]\n", quoted.join(", ")));
+        out.push_str(&format!("---\naliases: [{}]\n---\n", quoted.join(", ")));
     }
-    out.push_str(&format!("---\n# {}\n", name.rsplit('/').next().unwrap_or(name)));
+    out.push_str(&format!("# {}\n", name.rsplit('/').next().unwrap_or(name)));
     if !summary.trim().is_empty() {
         out.push_str(&format!("\n{}\n", summary.trim()));
     }
@@ -281,10 +363,13 @@ impl Lines {
         }
     }
 
-    /// Add an item under `section`, after its last line; a new section goes before the footnotes.
-    pub fn add_item(&mut self, section: &str, line: String) {
+    /// Add an item under `section` of a page of `kind`: after its last line, or first in the
+    /// dated section. A new section goes where the kind's order puts it, else before the
+    /// footnotes.
+    pub fn add_item(&mut self, kind: PageKind, section: &str, line: String) {
         let p = parse(&self.text());
         match p.sections.iter().position(|(h, _)| h == section) {
+            Some(k) if kind.timeline(section) => self.0.insert(p.sections[k].1 + 1, line),
             Some(k) => {
                 let end = p.sections.get(k + 1).map(|(_, n)| *n).unwrap_or_else(|| self.notes_at());
                 let mut at = end;
@@ -294,17 +379,34 @@ impl Lines {
                 self.0.insert(at, line);
             }
             None => {
+                let heading = format!("## {}", section.trim());
+                // Before the first section the kind puts after it.
+                let later = kind.rank(section).and_then(|r| {
+                    p.sections.iter().find(|(h, _)| kind.rank(h).is_some_and(|x| x > r)).map(|(_, n)| *n)
+                });
+                if let Some(at) = later {
+                    self.0.splice(at..at, [heading, line, String::new()]);
+                    return;
+                }
                 let mut at = self.notes_at();
                 while at > 0 && self.0[at - 1].trim().is_empty() {
                     at -= 1;
                 }
-                let mut block = vec![String::new(), format!("## {}", section.trim()), line];
+                let mut block = vec![String::new(), heading, line];
                 if at < self.0.len() {
                     block.push(String::new());
                 }
                 self.0.splice(at..at, block);
             }
         }
+    }
+
+    /// Move item `id` to `section` of a page of `kind`, as it is; whether it was there.
+    pub fn move_item(&mut self, kind: PageKind, id: &str, section: &str) -> bool {
+        let Some(it) = parse(&self.text()).item(id).cloned() else { return false };
+        let line = self.0.remove(it.line);
+        self.add_item(kind, section, line);
+        true
     }
 
     /// Put `line` in place of item `id`'s; whether it was there.
@@ -351,15 +453,65 @@ impl Lines {
     }
 }
 
-/// Whether `name` may name a page the steward writes: not empty, not too long, one file at the
-/// top of the wiki, nothing Obsidian's links or the file system read otherwise.
+/// Whether `name` may be a new page's title: not empty, not too long, not a file Janus writes,
+/// nothing Obsidian's links or the file system read otherwise.
 pub fn valid_name(name: &str) -> bool {
     let n = name.trim();
     !n.is_empty()
         && n == name
         && n.chars().count() <= NAME_MAX
         && !n.starts_with('.')
+        && !RESERVED.iter().any(|r| r.eq_ignore_ascii_case(n))
         && !n.chars().any(|c| c.is_control() || "/\\:*?\"<>|#^[]".contains(c))
+}
+
+/// Words cut at their links (`[[页名]]`, `[[页名#…]]`, `[[页名|写法]]`): each part's words as
+/// shown, and the page a link names.
+pub fn parts(text: &str) -> Vec<(String, Option<String>)> {
+    let mut out = vec![];
+    let mut rest = text;
+    while let Some(at) = rest.find("[[") {
+        let Some(end) = rest[at + 2..].find("]]") else { break };
+        let inner = &rest[at + 2..at + 2 + end];
+        let (target, shown) = match inner.split_once('|') {
+            Some((t, s)) => (t, s),
+            None => (inner, inner.split('#').next().unwrap_or(inner)),
+        };
+        let target = target.split('#').next().unwrap_or(target).trim();
+        if target.is_empty() || inner.contains('\n') {
+            out.push((rest[..at + 2].to_string(), None));
+            rest = &rest[at + 2..];
+            continue;
+        }
+        if at > 0 {
+            out.push((rest[..at].to_string(), None));
+        }
+        out.push((shown.trim().to_string(), Some(target.to_string())));
+        rest = &rest[at + 4 + end..];
+    }
+    if !rest.is_empty() {
+        out.push((rest.to_string(), None));
+    }
+    // Plain words next to each other are one part.
+    out.into_iter().fold(vec![], |mut acc: Vec<(String, Option<String>)>, (t, link)| {
+        match acc.last_mut() {
+            Some((last, None)) if link.is_none() => last.push_str(&t),
+            _ => acc.push((t, link)),
+        }
+        acc
+    })
+}
+
+/// Whether an item of the dated section begins with its date: `2026-12-05 …`, or a month,
+/// `2026-09 至 2026-10 …`, for merged ones.
+pub fn dated(text: &str) -> bool {
+    let head: Vec<char> = text.chars().take(7).collect();
+    head.len() == 7 && head.iter().enumerate().all(|(i, c)| if i == 4 { *c == '-' } else { c.is_ascii_digit() })
+}
+
+/// The pages `text` links to, as written.
+pub fn links(text: &str) -> Vec<String> {
+    parts(text).into_iter().filter_map(|(_, link)| link).collect()
 }
 
 /// Whether `name` may name a page the person has, in a folder of the wiki or not: relative, no

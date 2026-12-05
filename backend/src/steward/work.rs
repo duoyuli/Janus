@@ -187,9 +187,11 @@ impl App {
         self.collect_steward(SourceKind::ALL).await?;
         let l = self.language();
         let since = self.db.latest_brief()?.map(|b| b.at).unwrap_or_else(|| now_ms() - 24 * 3600 * 1000);
-        let since = self.clock().format(since, "%Y-%m-%d %H:%M");
+        let c = self.clock();
+        let since = c.format(since, "%Y-%m-%d %H:%M");
+        let journal = [c.now - 24 * 3600 * 1000, c.now].map(|t| c.format(t, "%Y-%m-%d")).join(l.pick("、", ", "));
         let id = new_id("b");
-        let prompt = prompts::brief(l, &since) + &self.follow_up_teams(l)?;
+        let prompt = prompts::brief(l, &since, &journal) + &self.follow_up_teams(l)?;
         let text = self.wake(Job::Brief, Some(&id), prompt, vec![]).await?;
         let m = Message { id, kind: MessageKind::Brief, text, at: now_ms(), via: Via::App, images: vec![] };
         self.db.add_message(&m)?;
@@ -393,26 +395,69 @@ impl App {
         let first = self.steward.organized.lock().unwrap().is_none() && !self.wiki().exists();
         let last = *self.steward.organized.lock().unwrap().get_or_insert_with(now_ms);
         if first {
-            self.steward_organize(now_ms() - FIRST_LOOK_MS).await?;
+            self.steward_organize(now_ms() - FIRST_LOOK_MS, true).await?;
         } else if now_ms() - last >= every {
-            self.steward_organize(last).await?;
+            self.steward_organize(last, false).await?;
         }
         Ok(())
     }
 
-    /// Look over what came in since `since`: collect, and when anything is new, wake the agent to
-    /// keep the wiki up to date (and propose folder changes it may). No brief is written; what it
-    /// changed is logged as always. A failure is not retried before the next interval.
-    pub async fn steward_organize(self: &Arc<Self>, since: i64) -> Result<()> {
-        *self.steward.organized.lock().unwrap() = Some(now_ms());
+    /// The person asks it to look over what came in now, not at the next interval: since the
+    /// last look (a month back before the wiki has been made). It goes on its own, and the page
+    /// follows it through the steward's events: a look can take longer than a request waits.
+    pub fn steward_organize_now(self: &Arc<Self>) -> Result<Value> {
+        let s = self.steward_settings()?;
+        if !self.steward_ready(&s) {
+            bail!("管家还没有设置好：先选模型、填密钥，并同意读取信息");
+        }
+        if self.steward.doing.lock().unwrap().is_some() {
+            bail!("管家正在忙，等这一件做完再整理");
+        }
+        let first = !self.wiki().exists();
+        let every = i64::from(s.organize_minutes) * 60 * 1000;
+        let since = match first {
+            true => now_ms() - FIRST_LOOK_MS,
+            false => self.steward.organized.lock().unwrap().unwrap_or_else(|| now_ms() - every),
+        };
+        let app = self.clone();
+        tokio::spawn(async move {
+            crate::config::logged(app.steward_organize(since, first).await, "organize now");
+        });
+        Ok(json!({ "ok": true }))
+    }
+
+    /// Look over what came in since `since` (the `first` look, a month back, marks no page new to
+    /// the person): collect, and when anything is new, wake the agent to keep the wiki up to date
+    /// (and propose folder changes it may). No brief is written; what it changed is logged as
+    /// always, and appended to the wiki's `log.md` with the pages it let be. A failure is not
+    /// retried before the next interval.
+    pub async fn steward_organize(self: &Arc<Self>, since: i64, first: bool) -> Result<()> {
+        let started = now_ms();
+        *self.steward.organized.lock().unwrap() = Some(started);
         self.collect_steward(SourceKind::ALL).await?;
         if self.db.find_items(&[], Some(since), 1)?.is_empty() {
+            *self.steward.looked.lock().unwrap() = Some(now_ms());
             return Ok(());
         }
         let l = self.language();
-        let since = self.clock().format(since, "%Y-%m-%d %H:%M");
-        let me = super::wiki::me_name(l);
-        self.wake(Job::Organize, None, prompts::organize(l, &since, &me), vec![]).await?;
+        let c = self.clock();
+        let prompt =
+            prompts::organize(l, &c.format(since, "%Y-%m-%d %H:%M"), &super::wiki::me_name(l), &self.wiki_lint(l));
+        // Held through the wake and its log: what the wake did to the wiki is its own.
+        let one = self.steward.busy.lock().await;
+        self.steward.wiki_lines.lock().unwrap().clear();
+        self.steward.first_look.store(first, std::sync::atomic::Ordering::SeqCst);
+        let woke = self.wake_held(&one, Job::Organize, None, None, prompt, vec![], vec![], || Ok(true)).await;
+        self.steward.first_look.store(false, std::sync::atomic::Ordering::SeqCst);
+        *self.steward.looked.lock().unwrap() = Some(now_ms());
+        let lines = std::mem::take(&mut *self.steward.wiki_lines.lock().unwrap());
+        if !lines.is_empty() {
+            let _wiki = self.steward.wiki.lock().unwrap();
+            self.wiki().append_log(&c.format(started, "%Y-%m-%d %H:%M"), &lines)?;
+        }
+        drop(one);
+        self.steward_changed();
+        woke?;
         Ok(())
     }
 

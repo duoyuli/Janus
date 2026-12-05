@@ -54,7 +54,9 @@ fn log_line(e: &LogEntry, l: Lang) -> (String, bool) {
                 Some(super::wiki::store::Author::Steward) => tr!(l, "改了", "Changed"),
                 _ => tr!(l, "你改了", "You changed"),
             };
-            (tr!(l, "{who}「{}」：{}", "{who} {}: {}", s(&d["page"]), s(&d["line"])), true)
+            let page = s(&d["page"]);
+            let page = super::wiki::store::title(&page);
+            (tr!(l, "{who}「{page}」：{}", "{who} {page}: {}", s(&d["line"])), true)
         }
         LogKind::Suggested => (
             tr!(
@@ -208,7 +210,7 @@ fn context_lines(reading: usize, pages: usize, did_today: usize, l: Lang) -> Val
 /// What a log entry is about, as the log page's column names it; none for a collection.
 fn kind_label(kind: LogKind, l: Lang) -> Option<String> {
     Some(match kind {
-        LogKind::Wiki | LogKind::Suggested => tr!(l, "另一个我", "Another Me"),
+        LogKind::Wiki | LogKind::Suggested => "Wiki".to_string(),
         LogKind::FollowUp => tr!(l, "跟进", "Follow-up"),
         LogKind::Proposed => tr!(l, "整理方案", "Proposal"),
         LogKind::Applied => tr!(l, "整理文件夹", "Folder"),
@@ -232,7 +234,8 @@ fn kept(entries: &[&LogEntry], l: Lang) -> Vec<Value> {
             let d = &e.data;
             let text = match e.kind {
                 LogKind::Wiki => {
-                    format!("「{}」{}", d["page"].as_str().unwrap_or_default(), d["line"].as_str().unwrap_or_default())
+                    let page = super::wiki::store::title(d["page"].as_str().unwrap_or_default());
+                    format!("「{page}」{}", d["line"].as_str().unwrap_or_default())
                 }
                 LogKind::Suggested => tr!(
                     l,
@@ -637,7 +640,7 @@ fn model_line(s: &super::Settings) -> String {
     format!("{} · {}", s.endpoint(), s.model)
 }
 
-fn organize_label(minutes: u32, l: Lang) -> String {
+pub(super) fn organize_label(minutes: u32, l: Lang) -> String {
     match minutes {
         1440 => tr!(l, "每天", "Daily"),
         60 => tr!(l, "每小时", "Hourly"),

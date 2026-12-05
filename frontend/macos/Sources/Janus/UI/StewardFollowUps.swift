@@ -153,6 +153,6 @@ struct StewardPageLink: View {
             Label(name, systemImage: "book.closed")
         }
         .buttonStyle(.link)
-        .help(L.text("打开「另一个我」里的这一页"))
+        .help(L.text("打开 Wiki 里的这一页"))
     }
 }

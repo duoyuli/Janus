@@ -1593,7 +1593,6 @@
 /* The steward. */
 "今天" = "Today";
 "信息源" = "Sources";
-"另一个我" = "Another Me";
 "保存失败" = "Couldn't save";
 "撤回同意？" = "Withdraw consent?";
 "管家会停下，不再收集和唤醒；已经收进来的内容留着，要删就在这里「全部删除」。" = "The steward stops collecting and working. What it already collected stays; to delete it, use Delete All here.";
@@ -1688,7 +1687,7 @@
 "再读一次" = "Read Again";
 "这个方案已经处理过了" = "This proposal has already been handled";
 "跟它说说你的事，让它记下；或者让它整理，比如「这周我答应过谁什么事？」" = "Tell it about yourself for it to keep, or ask it to sort things out, such as \"What did I promise whom this week?\"";
-"你说的它会记进 Wiki，在「上下文」的「另一个我」里随时能改" = "What you tell it goes into the wiki; change it any time under Context › Another Me";
+"你说的它会记进 Wiki，在「上下文」的「Wiki」里随时能改" = "What you tell it goes into the wiki; change it any time under Context › Wiki";
 "看看再批" = "Review";
 "简报" = "Briefs";
 "现在写一份" = "Write One Now";
@@ -1706,7 +1705,7 @@
 "操作记录" = "Activity";
 "管家的页面" = "Steward pages";
 "管家设置" = "Steward Settings";
-"名字、模型与隐私、微信" = "Name, model and privacy, WeChat";
+"名字、模型、隐私、整理和微信" = "Name, model, privacy, organizing and WeChat";
 "微信 · %@" = "WeChat · %@";
 "微信的连接，在管家设置里" = "The WeChat connection, in the steward's settings";
 "在干活" = "Working";
@@ -1716,7 +1715,7 @@
 "等你批" = "Awaiting approval";
 "收起跟进" = "Collapse follow-ups";
 "展开跟进" = "Expand follow-ups";
-"它叫什么、用哪个模型、能读到多少，以及微信" = "What it is called, which model it uses, how much it may read, and WeChat";
+"它叫什么、用哪个模型、能读到多少、多久整理一次，以及微信" = "What it is called, which model it uses, how much it may read, how often it organizes, and WeChat";
 "与团队协作" = "Teams";
 "你说一句，管家把事交给团队，团队的进展回到对话里" = "Say it once: the steward passes it to a team, and the team's progress comes back to the conversation";
 "怎么协作" = "How it works";
@@ -1725,14 +1724,13 @@
 "最近 7 天管家派出的任务，新的在前" = "Runs the steward passed on in the last 7 days, newest first";
 "还没有派出过任务" = "Nothing passed on yet";
 "打开任务" = "Open run";
-"它读哪些地方、从中记住了什么、因此做了什么" = "Where it reads, what it remembers from that, and what it did";
+"它读哪些地方、做了什么、沉淀下什么" = "Where it reads, what it did, and what it kept";
 "在读" = "Reading";
 "收起它的设置" = "Collapse its settings";
 "展开它的设置：读什么、读多少" = "Expand its settings: what it reads and how much";
 "管家每一次改 Wiki、记跟进、提方案、整理文件夹、写简报都记在这里；能撤销的在这里撤销" = "Every wiki change, follow-up, proposal, folder change and brief of the steward is listed here; undo what can be undone here";
 "看" = "View";
 "看看" = "Review";
-"模型与隐私" = "Model and Privacy";
 "%@ · %lld 项改动 · %@" = "%1$@ · %2$lld changes · %3$@";
 "模型回了「%@」· %@" = "The model answered \"%1$@\" · %2$@";
 "没连上：%@" = "Couldn't reach it: %@";
@@ -1745,7 +1743,7 @@
 "每日简报什么时候写" = "When the daily brief is written";
 "多久一次" = "How often";
 "整理新内容" = "Organize what came in";
-"看看新收进来的内容，把值得长期记住的写进「另一个我」的 Wiki，需要时提文件夹的整理方案；没有新内容就不调用模型。跟进由简报来找。" = "Looks at what came in and writes what is worth keeping into the wiki of Another Me, and proposes tidying folders when needed; nothing new, no model call. The brief finds the follow-ups.";
+"看看新收进来的内容，把值得长期记住的写进 Wiki，需要时提文件夹的整理方案；没有新内容就不调用模型。跟进由简报来找。" = "Looks at what came in and writes what is worth keeping into the wiki, and proposes tidying folders when needed; nothing new, no model call. The brief finds the follow-ups.";
 "每天写一份" = "Write one every day";
 "时间" = "Time";
 "按 Janus 的时区（%@）" = "In Janus's time zone (%@)";
@@ -1757,7 +1755,7 @@
 "没清空" = "Couldn't clear it";
 "清空对话" = "Clear Conversation";
 "清空和管家的对话？" = "Clear the conversation with the steward?";
-"对话里的消息都删掉，之后问它时不再带上；它已经写下的「另一个我」、跟进和简报都留着。" = "Its messages are deleted and not sent with later questions. What it already wrote (Another Me, follow-ups, briefs) stays.";
+"对话里的消息都删掉，之后问它时不再带上；它已经写下的 Wiki、跟进和简报都留着。" = "Its messages are deleted and not sent with later questions. What it already wrote (the wiki, follow-ups, briefs) stays.";
 "清空" = "Clear";
 "搜索时区，比如 Shanghai、+08" = "Search time zones, like Shanghai or +08";
 "没有找到这个时区" = "No such time zone";
@@ -1786,6 +1784,13 @@
 "新建页" = "New Page";
 "要你看一眼的" = "For You to Look At";
 "在左边选一页看" = "Pick a page on the left";
+"没开始整理" = "Couldn't start organizing";
+"Wiki 的操作" = "Wiki actions";
+"找一页" = "Find a page";
+"管家改过，你还没看" = "Changed by the steward since you last looked";
+"相关的跟进" = "Related follow-ups";
+"提到这一页的：" = "Mentioned in:";
+"出处 %lld" = "Source %lld";
 "页名，比如 某个项目" = "Page name, such as a project";
 "私有页" = "Private page";
 "改这一页" = "Edit This Page";
@@ -1807,7 +1812,7 @@
 "要派的目标，可以先改一下再派出" = "The goal to send; change it first if you like";
 "不用" = "No";
 "采纳" = "Accept";
-"打开「另一个我」里的这一页" = "Open this page in Another Me";
+"打开 Wiki 里的这一页" = "Open this page in the wiki";
 "可以派出去的" = "Ready to Send";
 "Wiki 的变化" = "Wiki Changes";
 "没建成" = "Couldn't create it";

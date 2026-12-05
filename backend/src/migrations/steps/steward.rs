@@ -109,3 +109,125 @@ pub fn assistant_files_become_steward(tx: &Transaction, home: Option<&Path>) -> 
     plan.drop(at("tmp/assistant"));
     plan.apply(tx, home, &[], &[])
 }
+
+/// Version 54: the wiki's pages go into a folder for their kind (人, 组织, 项目, 主题; the person's
+/// own page stays at the top as 「我」, a page of no kind stays at the top too), their `kind:`
+/// line goes, and Janus writes `index.md`; one commit as the steward's, after the person's own
+/// changes not committed yet are committed as theirs. The pages the steward changed and the
+/// person has not opened are kept from now on (`steward_wiki_marks`, none before).
+pub fn wiki_into_folders(tx: &Transaction, home: Option<&Path>) -> Result<usize> {
+    use crate::lang::Lang;
+    use crate::steward::wiki::page::{self, PageKind};
+    use crate::steward::wiki::store::{Author, Store};
+    tx.execute_batch(
+        "CREATE TABLE IF NOT EXISTS steward_wiki_marks (page TEXT PRIMARY KEY, changed_at INTEGER NOT NULL, seen_at INTEGER);",
+    )?;
+    let Some(home) = home else { return Ok(0) };
+    let dir = home.join("data/steward/wiki");
+    if !dir.join(".git").is_dir() {
+        return Ok(0);
+    }
+    let lang = tx
+        .query_row(
+            "SELECT json_extract(data, '$.language') FROM configs WHERE kind = 'language' AND id = 'app'",
+            [],
+            |r| r.get::<_, Option<String>>(0),
+        )
+        .ok()
+        .flatten()
+        .and_then(|l| Lang::parse(&l))
+        .unwrap_or_default();
+    let store = Store::new(dir.clone(), lang);
+    let pending: Vec<String> = store.pending().into_iter().map(|(n, _)| format!("{n}.md")).collect();
+    if !pending.is_empty() {
+        let paths: Vec<&str> = pending.iter().map(String::as_str).collect();
+        store.commit(&paths, Author::Person, lang.pick("你改了这些页", "You changed these pages"))?;
+    }
+    let me = lang.pick("我", "Me");
+    let mut changed = 0;
+    let mut files: Vec<std::path::PathBuf> = std::fs::read_dir(&dir)?
+        .flatten()
+        .map(|e| e.path())
+        .filter(|p| p.is_file() && p.extension().is_some_and(|x| x == "md"))
+        .collect();
+    files.sort();
+    for file in files {
+        let Some(stem) = file.file_stem().map(|s| s.to_string_lossy().to_string()) else { continue };
+        if page::RESERVED.contains(&stem.as_str()) {
+            continue;
+        }
+        let was = std::fs::read_to_string(&file)?;
+        let (kind, text) = without_kind(&was);
+        let kind = match kind.as_str() {
+            "me" => PageKind::Me,
+            "person" => PageKind::Person,
+            "org" => PageKind::Org,
+            "project" => PageKind::Project,
+            "topic" => PageKind::Topic,
+            _ => PageKind::Other,
+        };
+        let name = match kind {
+            PageKind::Me if !page::ME_NAMES.contains(&stem.as_str()) && !dir.join(format!("{me}.md")).exists() => {
+                // The person's own page is 「我」 now: what named the old one names the new.
+                for table in ["steward_suggestions", "steward_follow_ups"] {
+                    tx.execute(&format!("UPDATE {table} SET page = ?1 WHERE page = ?2"), [me, stem.as_str()])?;
+                }
+                me.to_string()
+            }
+            PageKind::Me | PageKind::Other => stem.clone(),
+            _ => store.place(kind, &stem),
+        };
+        let target = dir.join(format!("{name}.md"));
+        if (target != file && target.exists()) || (target == file && text == was) {
+            continue;
+        }
+        if let Some(parent) = target.parent() {
+            std::fs::create_dir_all(parent)?;
+        }
+        std::fs::write(&target, text)?;
+        if target != file {
+            std::fs::remove_file(&file)?;
+        }
+        changed += 1;
+    }
+    store.commit(
+        &[],
+        Author::Steward,
+        lang.pick("把页按种类放进文件夹，写了索引", "Put the pages in a folder for their kind, and wrote the index"),
+    )?;
+    Ok(changed)
+}
+
+/// A page's `kind:` line taken out of its front matter (the front matter too when nothing else is
+/// left in it): the kind, and the text without it.
+fn without_kind(text: &str) -> (String, String) {
+    let lines: Vec<&str> = text.lines().collect();
+    if lines.first().map(|l| l.trim_end()) != Some("---") {
+        return (String::new(), text.to_string());
+    }
+    let Some(end) = lines.iter().skip(1).position(|l| l.trim_end() == "---").map(|e| e + 1) else {
+        return (String::new(), text.to_string());
+    };
+    let mut kind = String::new();
+    let kept: Vec<&str> = lines[1..end]
+        .iter()
+        .filter(|l| match l.split_once(':') {
+            Some((k, v)) if k.trim() == "kind" => {
+                kind = v.trim().trim_matches(['"', '\'']).to_string();
+                false
+            }
+            _ => true,
+        })
+        .copied()
+        .collect();
+    let mut out: Vec<&str> = vec![];
+    if !kept.is_empty() {
+        out.push("---");
+        out.extend(kept);
+        out.push("---");
+    }
+    out.extend(&lines[end + 1..]);
+    let mut text = out.join("\n");
+    text.push('\n');
+    (kind, text)
+}

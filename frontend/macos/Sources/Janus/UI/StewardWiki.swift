@@ -1,34 +1,49 @@
 import AppKit
 import SwiftUI
 
-// 另一个我: the personal wiki the steward writes from what its sources bring in, Markdown pages
-// in a folder the person can also edit in Obsidian (docs/domains/20261202-steward.md). Every
-// word, state and line is the server's (`wiki`, `GET /api/steward/wiki/page`); these only lay
-// it out and send what the person does.
+// Wiki: the personal wiki the steward keeps from what its sources bring in, Markdown pages in a
+// folder for each kind that the person can also edit in Obsidian (docs/domains/20261202-steward.md).
+// Every word, state and line is the server's (`wiki`, `GET /api/steward/wiki/page`); these only
+// lay it out and send what the person does.
 // @project-doc docs/architecture/20261031-frontend.md#steward
 
-/// The wiki part of the context page: how often it is written, the suggestions on what the person
-/// wrote, a way to start a page; then the pages by kind on the left and the one open on the right.
+/// The wiki part of the context page: when the steward last looked over what came in and next
+/// will (with a way to look now), the suggestions on what the person wrote, a way to start a page;
+/// then the pages on the left (the person's own first, the others by kind, each kind folded to
+/// its latest few) and the one open on the right.
 struct StewardWiki: View {
     let store: AppStore
     let view: JSON
     @Local private var adding = false
     @Local private var name = ""
     @Local private var kind = ""
+    @Local private var query = ""
+    /// The kinds whose rest the person opened past the first few.
+    @Local private var unfolded: Set<String> = []
+    /// The kinds the person closed, kept on this Mac.
+    @AppStorage("janus.stewardWikiClosed", store: .janus) private var closed = ""
 
     var body: some View {
         let wiki = view["wiki"]
-        StewardContextLead(text: wiki["line"].str) {
-            Button(L.text("在 Finder 中显示")) { NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: wiki["path"].str)]) }
-                .disabled(wiki["path"].str.isEmpty)
-                .help(L.tilde(wiki["path"].str))
+        let status = wiki["status"]
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+            if status != .null {
+                Text(status["line"].str).font(.callout).foregroundStyle(.secondary)
+                Button(status["action"].str) { Task { await store.organizeStewardNow() } }
+                    .buttonStyle(.link).font(.callout)
+                    .disabled(status["busy"].truthy)
+            }
+            Spacer(minLength: 8)
             Button(L.text("新建页")) {
                 name = ""
                 kind = wiki["kinds"].array.first?["kind"].str ?? ""
                 adding = true
             }
+            MoreMenu(label: L.text("Wiki 的操作")) {
+                Button(L.text("在 Finder 中显示")) { NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: wiki["path"].str)]) }
+                    .disabled(wiki["path"].str.isEmpty)
+            }
         }
-        Card { StewardOrganizeRow(store: store, setup: view["setup"]) }
         if adding { newPage(wiki["kinds"].array) }
         let suggestions = wiki["suggestions"].array
         if !suggestions.isEmpty {
@@ -41,16 +56,20 @@ struct StewardWiki: View {
             }
             .font(.callout)
         }
-        HStack(alignment: .top, spacing: 16) {
-            list(wiki["groups"].array).frame(width: 240)
-            Group {
-                if let page = store.stewardWikiPage, store.stewardWikiName != nil {
-                    StewardWikiPage(store: store, page: page)
-                } else if !wiki["groups"].array.isEmpty {
-                    EmptyNote(L.text("在左边选一页看"))
+        if let empty = wiki["empty"].string {
+            EmptyNote(empty)
+        } else {
+            HStack(alignment: .top, spacing: 16) {
+                list(wiki).frame(width: 220)
+                Group {
+                    if let page = store.stewardWikiPage, store.stewardWikiName != nil {
+                        StewardWikiPage(store: store, page: page)
+                    } else {
+                        EmptyNote(L.text("在左边选一页看"))
+                    }
                 }
+                .frame(maxWidth: .infinity, alignment: .leading)
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
         }
     }
 
@@ -75,52 +94,143 @@ struct StewardWiki: View {
         Task { if await store.createWikiPage(n, kind: kind) { adding = false } }
     }
 
-    private func list(_ groups: [JSON]) -> some View {
-        VStack(alignment: .leading, spacing: 2) {
-            ForEach(groups, id: \.["kind"].str) { g in
-                HStack(spacing: 6) {
-                    Text(g["label"].str)
-                    Text(verbatim: "\(g["pages"].array.count)").monospacedDigit()
+    /// The pages: a field to find one by name, the person's own page, then each kind under its
+    /// header. While something is typed, every kind shows only the pages whose names hold it.
+    private func list(_ wiki: JSON) -> some View {
+        let q = query.trimmingCharacters(in: .whitespaces)
+        let match = { (p: JSON) in q.isEmpty || p["title"].str.localizedCaseInsensitiveContains(q) }
+        return VStack(alignment: .leading, spacing: 2) {
+            TextField(L.text("找一页"), text: $query).textFieldStyle(.roundedBorder).padding(.bottom, 6)
+            if wiki["me"] != .null, match(wiki["me"]) {
+                row(wiki["me"], symbol: "person.crop.circle", indent: false)
+            }
+            ForEach(wiki["groups"].array, id: \.["kind"].str) { g in
+                let k = g["kind"].str
+                let all = g["top"].array + g["rest"].array
+                if q.isEmpty {
+                    let open = !closedKinds.contains(k)
+                    header(g, open: open)
+                    if open {
+                        ForEach(unfolded.contains(k) ? all : g["top"].array, id: \.["name"].str) { p in row(p) }
+                        if let more = g["more"].string, !unfolded.contains(k) {
+                            Button { withAnimation(Motion.quick) { _ = unfolded.insert(k) } } label: {
+                                Text(verbatim: "\(more) ›").font(.caption).foregroundStyle(.secondary)
+                                    .padding(.leading, 34).padding(.vertical, 4)
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                                    .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                } else if all.contains(where: match) {
+                    header(g, open: true, toggles: false)
+                    ForEach(all.filter(match), id: \.["name"].str) { p in row(p) }
                 }
-                .font(.caption).foregroundStyle(.secondary)
-                .padding(.horizontal, 10).padding(.top, 8).padding(.bottom, 2)
-                ForEach(g["pages"].array, id: \.["name"].str) { p in row(p) }
             }
         }
     }
 
-    private func row(_ p: JSON) -> some View {
-        let picked = store.stewardWikiName == p["name"].str
-        return Button { Task { await store.openWikiPage(p["name"].str) } } label: {
-            VStack(alignment: .leading, spacing: 2) {
-                HStack(spacing: 6) {
-                    Text(p["title"].str).font(.callout.weight(.semibold)).lineLimit(1)
-                    if p["private"].truthy {
-                        Image(systemName: "lock.fill").font(.caption2).foregroundStyle(.secondary)
-                            .accessibilityLabel(L.text("私有页"))
-                    }
-                    if let tag = p["tag"].string { Pill(tag, .blue) }
-                    Spacer(minLength: 0)
-                    Text(verbatim: "\(p["items"].int ?? 0)").font(.caption.monospacedDigit()).foregroundStyle(.secondary)
-                }
-                if !p["summary"].str.isEmpty {
-                    Text(p["summary"].str).font(.caption).foregroundStyle(.secondary).lineLimit(2)
-                }
+    private var closedKinds: Set<String> { Set(closed.split(separator: ",").map(String.init)) }
+
+    /// A kind's header: its icon, name and how many pages, a click to fold it.
+    private func header(_ g: JSON, open: Bool, toggles: Bool = true) -> some View {
+        let k = g["kind"].str
+        return Button {
+            guard toggles else { return }
+            var c = closedKinds
+            if c.contains(k) { c.remove(k) } else { c.insert(k) }
+            withAnimation(Motion.quick) { closed = c.sorted().joined(separator: ",") }
+        } label: {
+            HStack(spacing: 6) {
+                Image(systemName: "chevron.right").font(.system(size: 8, weight: .semibold))
+                    .rotationEffect(.degrees(open ? 90 : 0)).frame(width: 10)
+                Image(systemName: Self.symbol(k)).frame(width: 16).accessibilityHidden(true)
+                Text(g["label"].str)
+                Text(verbatim: "\(g["count"].int ?? 0)").monospacedDigit()
+                Spacer(minLength: 0)
             }
-            .padding(.horizontal, 10).padding(.vertical, 7)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(picked ? Color.card : .clear, in: RoundedRectangle(cornerRadius: 8))
+            .font(.caption.weight(.medium)).foregroundStyle(.secondary)
+            .padding(.horizontal, 6).padding(.top, 10).padding(.bottom, 3)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .help(p["at"].str)
+        .accessibilityValue(open ? L.text("已展开") : L.text("已收起"))
+    }
+
+    /// A page: its name, a dot when the steward changed it since the person last opened it.
+    private func row(_ p: JSON, symbol: String? = nil, indent: Bool = true) -> some View {
+        let picked = store.stewardWikiName == p["name"].str
+        return Button { Task { await store.openWikiPage(p["name"].str) } } label: {
+            HStack(spacing: 6) {
+                if let symbol { Image(systemName: symbol).foregroundStyle(.secondary).frame(width: 16).accessibilityHidden(true) }
+                Text(p["title"].str).font(.callout.weight(p["unseen"].truthy ? .semibold : .regular)).lineLimit(1)
+                if p["private"].truthy {
+                    Image(systemName: "lock.fill").font(.caption2).foregroundStyle(.secondary)
+                        .accessibilityLabel(L.text("私有页"))
+                }
+                Spacer(minLength: 0)
+                if p["unseen"].truthy {
+                    Circle().fill(Color.accent).frame(width: 6, height: 6)
+                        .help(L.text("管家改过，你还没看"))
+                        .accessibilityLabel(L.text("管家改过，你还没看"))
+                }
+            }
+            .padding(.leading, indent ? 34 : 6).padding(.trailing, 8).padding(.vertical, 5)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(picked ? Color.card : .clear, in: RoundedRectangle(cornerRadius: 7))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+
+    /// Each kind's icon.
+    static func symbol(_ kind: String) -> String {
+        switch kind {
+        case "project": "folder"
+        case "person": "person"
+        case "org": "building.2"
+        case "topic": "lightbulb"
+        case "journal": "calendar"
+        case "me": "person.crop.circle"
+        default: "doc.text"
+        }
     }
 }
 
-/// One page of the wiki as the server reads it: its title, kind and other names, its summary and
-/// items by section (what the person wrote marked 「你」, each source a marker to open), the free
-/// lines the person wrote, the suggestions on it, and its history with the last change to undo.
-/// Its own actions: edit its Markdown, open it in Obsidian or Finder, delete it (asked inline).
+/// Words with links to other pages, as the server cut them (`parts`): a link opens its page.
+private struct WikiWords: View {
+    let store: AppStore
+    let parts: [JSON]
+
+    var body: some View {
+        var text = AttributedString()
+        for p in parts {
+            var piece = AttributedString(p["text"].str)
+            if let page = p["page"].string, let url = URL(string: "janus-wiki:" + (page.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? "")) {
+                piece.link = url
+                piece.foregroundColor = Color.accent
+            }
+            text += piece
+        }
+        return Text(text)
+            .fixedSize(horizontal: false, vertical: true)
+            .textSelection(.enabled)
+            .environment(\.openURL, OpenURLAction { url in
+                guard url.scheme == "janus-wiki", let page = url.absoluteString.dropFirst("janus-wiki:".count).removingPercentEncoding else {
+                    return .systemAction
+                }
+                Task { await store.openWikiPage(page) }
+                return .handled
+            })
+    }
+}
+
+/// One page of the wiki as the server reads it: its title, who changed it last and when, its
+/// summary and items by section (what the person wrote marked 「你」, each source a number to
+/// open, links to other pages), the free lines the person wrote, the follow-ups about it, the
+/// suggestions on it, the pages that mention it, and its history with the last change to undo.
+/// Its own actions: edit its Markdown; open it in Obsidian or Finder and delete it (asked
+/// inline) from its menu.
 struct StewardWikiPage: View {
     let store: AppStore
     let page: JSON
@@ -139,14 +249,15 @@ struct StewardWikiPage: View {
                             Image(systemName: "lock.fill").foregroundStyle(.secondary).accessibilityLabel(L.text("私有页"))
                         }
                     }
-                    Text(verbatim: ([page["kindLabel"].str] + page["aliases"].strings).joined(separator: " · "))
+                    Text(verbatim: ([page["meta"].str] + page["aliases"].strings).joined(separator: " · "))
                         .font(.caption).foregroundStyle(.secondary)
                 }
                 Spacer(minLength: 8)
                 Button(L.text("改这一页")) { editing = true }
-                Button(L.text("在 Obsidian 中打开")) { openInObsidian(page["path"].str) }
-                Button(L.text("在 Finder 中显示")) { NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: page["path"].str)]) }
                 MoreMenu(label: L.text("这一页的操作")) {
+                    Button(L.text("在 Obsidian 中打开")) { openInObsidian(page["path"].str) }
+                    Button(L.text("在 Finder 中显示")) { NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: page["path"].str)]) }
+                    Divider()
                     Button(L.text("删除这一页…"), role: .destructive) { deleting = true }
                 }
             }
@@ -157,14 +268,26 @@ struct StewardWikiPage: View {
                         .buttonStyle(.primary)
                 }
             }
-            Text(page["note"].str).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             if !page["summary"].str.isEmpty {
                 HStack(alignment: .firstTextBaseline, spacing: 6) {
-                    Text(page["summary"].str).fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
+                    WikiWords(store: store, parts: page["summaryParts"].array)
                     if page["summaryMine"].truthy { MineBadge() }
                 }
             }
             ForEach(Array(page["sections"].array.enumerated()), id: \.offset) { _, s in section(s) }
+            let followUps = page["followUps"].array
+            if !followUps.isEmpty {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text(L.text("相关的跟进")).font(.headline)
+                    ForEach(followUps, id: \.["id"].str) { f in
+                        HStack(alignment: .firstTextBaseline, spacing: 6) {
+                            Image(systemName: "circle").font(.caption2).foregroundStyle(.secondary).accessibilityHidden(true)
+                            Text(f["text"].str).fixedSize(horizontal: false, vertical: true)
+                            if let due = f["due"].string { Text(due).font(.caption).foregroundStyle(.secondary) }
+                        }
+                    }
+                }
+            }
             let suggestions = page["suggestions"].array
             if !suggestions.isEmpty {
                 Card(padding: 12, spacing: 10) {
@@ -175,6 +298,18 @@ struct StewardWikiPage: View {
                 }
                 .font(.callout)
             }
+            Divider()
+            let backlinks = page["backlinks"].array
+            if !backlinks.isEmpty {
+                HStack(alignment: .firstTextBaseline, spacing: 6) {
+                    Text(L.text("提到这一页的：")).foregroundStyle(.secondary)
+                    ForEach(backlinks, id: \.["name"].str) { b in
+                        Button(b["title"].str) { Task { await store.openWikiPage(b["name"].str) } }.buttonStyle(.link)
+                    }
+                }
+                .font(.callout)
+            }
+            Text(page["note"].str).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             DisclosureGroup(isExpanded: $history) {
                 VStack(alignment: .leading, spacing: 6) {
                     ForEach(page["history"].array, id: \.["commit"].str) { h in
@@ -192,7 +327,7 @@ struct StewardWikiPage: View {
                 .font(.callout)
                 .padding(.top, 6)
             } label: {
-                Text(L.text("历史")).font(.headline)
+                Text(L.text("历史")).font(.callout).foregroundStyle(.secondary)
             }
         }
         .sheet(isPresented: $editing) { StewardWikiEditor(store: store, page: page) }
@@ -204,13 +339,15 @@ struct StewardWikiPage: View {
 
     private func section(_ s: JSON) -> some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text(s["heading"].str).font(.headline)
+            if !s["heading"].str.isEmpty { Text(s["heading"].str).font(.headline) }
             ForEach(s["items"].array, id: \.["id"].str) { item in
                 HStack(alignment: .firstTextBaseline, spacing: 6) {
                     Text(verbatim: "·").foregroundStyle(.secondary)
-                    Text(item["text"].str).fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
+                    WikiWords(store: store, parts: item["parts"].array)
                     if item["mine"].truthy { MineBadge() }
-                    ForEach(item["refs"].array, id: \.["id"].str) { r in WikiRef(ref: r) }
+                    HStack(spacing: 2) {
+                        ForEach(item["refs"].array, id: \.["id"].str) { r in WikiRef(ref: r) }
+                    }
                 }
             }
             ForEach(Array(s["notes"].array.enumerated()), id: \.offset) { _, n in
@@ -244,18 +381,19 @@ private struct MineBadge: View {
     }
 }
 
-/// A source of an item, as a small marker; a click shows what it rests on: the words, where they
-/// came from and when.
+/// A source of an item, as its number through the page; a click shows what it rests on: the
+/// words, where they came from and when.
 private struct WikiRef: View {
     let ref: JSON
     @Local private var open = false
 
     var body: some View {
         Button { open = true } label: {
-            Text(verbatim: ref["id"].str).font(.caption2.monospacedDigit()).foregroundStyle(.secondary).baselineOffset(4)
+            Text(verbatim: "\(ref["n"].int ?? 0)").font(.caption2.monospacedDigit()).foregroundStyle(Color.accent).baselineOffset(5)
         }
         .buttonStyle(.plain)
         .help(ref["quote"].str)
+        .accessibilityLabel(L.text("出处 \(ref["n"].int ?? 0)"))
         .popover(isPresented: $open, arrowEdge: .bottom) {
             VStack(alignment: .leading, spacing: 6) {
                 if !ref["title"].str.isEmpty { Text(ref["title"].str).font(.headline) }

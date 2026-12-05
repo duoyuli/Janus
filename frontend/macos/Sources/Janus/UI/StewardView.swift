@@ -80,7 +80,7 @@ struct StewardView: View {
                 }
                 ToolbarItem {
                     Button { store.stewardSettingsOpen = true } label: { Label(L.text("管家设置"), systemImage: "gearshape") }
-                        .help(L.text("名字、模型与隐私、微信"))
+                        .help(L.text("名字、模型、隐私、整理和微信"))
                 }
             }
         }
@@ -223,7 +223,7 @@ struct StewardConversation: View {
                      placeholder: L.text("发消息给 \(store.stewardName) · ⌘V 贴截图 · \(SendKeySetting.shared.value.symbol) 发送"),
                      disabled: sending || !talkable, minHeight: 44) { send() }
             HStack(spacing: 14) {
-                Text(L.text("你说的它会记进 Wiki，在「上下文」的「另一个我」里随时能改")).foregroundStyle(.secondary).lineLimit(1)
+                Text(L.text("你说的它会记进 Wiki，在「上下文」的「Wiki」里随时能改")).foregroundStyle(.secondary).lineLimit(1)
                 Spacer(minLength: 8)
                 Button(L.text("发送")) { send() }.buttonStyle(.primary).disabled(sending || !drafting || !talkable)
             }
@@ -237,7 +237,7 @@ struct StewardConversation: View {
     }
 
     private func clear() {
-        if confirm(L.text("清空和管家的对话？"), L.text("对话里的消息都删掉，之后问它时不再带上；它已经写下的「另一个我」、跟进和简报都留着。"), ok: L.text("清空")) {
+        if confirm(L.text("清空和管家的对话？"), L.text("对话里的消息都删掉，之后问它时不再带上；它已经写下的 Wiki、跟进和简报都留着。"), ok: L.text("清空")) {
             Task { await store.clearStewardMessages() }
         }
     }
@@ -456,15 +456,15 @@ private struct StewardImage: View {
 }
 
 /// The steward's settings, behind the gear of its toolbar: what the person set that is not about
-/// its sources or briefs. A tab for its name, model and privacy, and one for WeChat; each part
-/// saves on its own, as Settings does, and 「完成」 closes the sheet.
+/// its sources or briefs. A tab for its name, model, privacy and how often it organizes, and one
+/// for WeChat; each part saves on its own, as Settings does, and 「完成」 closes the sheet.
 // @project-doc docs/architecture/20261031-frontend.md#steward
 struct StewardSettingsSheet: View {
     let store: AppStore
 
     var body: some View {
         let view = store.steward ?? .null
-        SheetLayout(title: L.text("管家设置"), subtitle: L.text("它叫什么、用哪个模型、能读到多少，以及微信")) {
+        SheetLayout(title: L.text("管家设置"), subtitle: L.text("它叫什么、用哪个模型、能读到多少、多久整理一次，以及微信")) {
             StewardAvatar(size: 34)
         } trailing: {
             Picker(L.text("设置的页面"), selection: Binding(get: { store.stewardSettingsTab }, set: { store.stewardSettingsTab = $0 })) {
@@ -474,7 +474,7 @@ struct StewardSettingsSheet: View {
         } content: {
             VStack(alignment: .leading, spacing: 16) {
                 switch store.stewardSettingsTab {
-                case .model:
+                case .general:
                     Card { StewardNameRow(store: store, name: view["setup"]["name"].str, shown: view["name"].str) }
                     StewardSettings(store: store, view: view)
                 case .weixin:
