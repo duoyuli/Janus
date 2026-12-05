@@ -523,8 +523,8 @@ def stage(lang, server_bin, app_bin, node, raw):
         lead(store, "ask_user", t["store_ask"])
         wait(lambda: any(e["type"] == "approval.requested" for e in events(store)), "storefront 的审批请求", 90)
 
-        # Shown as the person sees it: the README's pictures are the window server's, with the
-        # translucent fills a test's quiet, transparent window cannot give (QuietWindows).
+        # Shown as the person sees it: an ordinary window, with the translucent fills a test's
+        # quiet, transparent window cannot give (QuietWindows).
         app = App(app_bin, home, addr, raw, os.path.join(logs, "app.log"), settings={"janus.language": t["language"]},
                   env={"JANUS_E2E_VISIBLE": "1"})
         app.ready()
@@ -537,7 +537,10 @@ def stage(lang, server_bin, app_bin, node, raw):
             for look in ("dark", "light"):
                 app.do(f"appearance {look}", *commands)
                 time.sleep(1.0)
-                app.do(f"shot {page}-{lang}-{look}")
+                # With its title bar and toolbar, drawn by the app itself: the window server's
+                # picture needs Screen Recording, and without it `shot` falls back to the content
+                # alone, the toolbar's page switcher lost.
+                app.do(f"shot-frame {page}-{lang}-{look}")
             say(f"  {lang}：{page}")
 
         # The main run: T3 and V1 are pictured at work, then it is delivered.
