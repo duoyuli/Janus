@@ -302,6 +302,7 @@ pub fn router(app: Arc<App>, via: Via) -> Router {
         .route("/api/time-zone", get(setup::time_zone).put(setup::save_time_zone))
         .route("/api/host-env/try", post(setup::try_host_command).route_layer(from_fn_with_state("试命令", app_only)))
         .route("/api/setup", get(setup::setup))
+        .route("/api/setup-status", get(setup::status).route_layer(from_fn_with_state("命令行看到的设置", app_only)))
         .route("/api/setup/{kind}", post(setup::save))
         .route("/api/setup/{kind}/{id}", delete(setup::remove))
         .route("/api/roles/{id}/seed", post(setup::seed_choice))

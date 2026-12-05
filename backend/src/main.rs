@@ -6,6 +6,7 @@ mod agents;
 mod assistant;
 mod attachments;
 mod bill;
+mod cli;
 mod coderun;
 mod config;
 mod data_shape;
@@ -113,6 +114,10 @@ async fn main() -> Result<()> {
     match args.next().as_deref() {
         // Hidden: the MCP router's code mode runs each script in this, before anything else starts.
         Some(coderun::COMMAND) => std::process::exit(coderun::main()),
+        // Setting Janus up from a terminal: a client of the running service (`cli`).
+        Some(command) if cli::COMMANDS.contains(&command) => {
+            std::process::exit(cli::main(std::env::args().skip(1).collect()).await)
+        }
         Some("--version" | "-V") => {
             println!("janus {VERSION}");
             return Ok(());
@@ -132,7 +137,7 @@ async fn main() -> Result<()> {
         }
         Some("--help" | "-h") => {
             println!(
-                "janus {}: local multi-agent workspace. Run without arguments to start the server.\n`janus migrate --dry-run` previews the data upgrade without changing anything.\n\nSettings (environment, else ~/.janus/config.toml): JANUS_HOME, JANUS_ADDR (addr), JANUS_NODE (node), JANUS_MAX_CONCURRENT_ATTEMPTS (max_concurrent_attempts), JANUS_MAX_RUNNING_RUNS (max_running_runs), JANUS_MAX_AGENT_SESSIONS (max_agent_sessions), JANUS_MAX_OPEN_CHATS (max_open_chats), JANUS_RUN_TOKEN_BUDGET (run_token_budget), JANUS_HOST_HOME.\nFor tests only: JANUS_LAN_HOST, JANUS_WEIXIN_URL (weixin_url) and the JANUS_*_MS waits.\nSee docs/interfaces/20261031-configuration.md.",
+                "janus {}: local multi-agent workspace. Run without arguments to start the server.\n`janus migrate --dry-run` previews the data upgrade without changing anything.\n`janus guide` tells an agent how to set Janus up from a terminal (`janus status`, `janus agent`, `janus role`, `janus assistant`), on the running Janus.\n\nSettings (environment, else ~/.janus/config.toml): JANUS_HOME, JANUS_ADDR (addr), JANUS_NODE (node), JANUS_MAX_CONCURRENT_ATTEMPTS (max_concurrent_attempts), JANUS_MAX_RUNNING_RUNS (max_running_runs), JANUS_MAX_AGENT_SESSIONS (max_agent_sessions), JANUS_MAX_OPEN_CHATS (max_open_chats), JANUS_RUN_TOKEN_BUDGET (run_token_budget), JANUS_HOST_HOME.\nFor tests only: JANUS_LAN_HOST, JANUS_WEIXIN_URL (weixin_url) and the JANUS_*_MS waits.\nSee docs/interfaces/20261031-configuration.md.",
                 VERSION
             );
             return Ok(());

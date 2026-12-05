@@ -1,0 +1,229 @@
+//! What the `janus` command shows of the setup (`GET /api/setup-status`): the three things the
+//! person's own agent sets up from a terminal (the agents and how they sign in, the agent each
+//! digital employee runs on, the personal assistant's model), what each can be set to, and what
+//! is still left, worded in `lang`. The lines are the setup screens' (`dress_connection`,
+//! `agents::readiness`); this only picks them out and adds the list of what is left.
+// @project-doc docs/interfaces/20261205-cli.md#status
+
+use super::{catalog_label, dress_connection, s};
+use crate::agents::{Runtime, readiness};
+use crate::lang::{Lang, tr};
+use serde_json::{Value, json};
+
+/// The choices of an option the agent declared: `{value, name}` each.
+fn choices(option: &Value) -> Value {
+    json!(
+        option["options"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .map(|o| json!({ "value": o["value"], "name": o["name"] }))
+            .collect::<Vec<_>>()
+    )
+}
+
+/// One agent: its sign-in, its check, and what a digital employee on it can choose.
+fn agent(c: &Value) -> Value {
+    let controls: Vec<&Value> = c["options"]["controls"].as_array().map(|a| a.iter().collect()).unwrap_or_default();
+    let control =
+        |x: &&Value| json!({ "id": x["id"], "name": x["name"], "default": x["default"], "options": choices(x) });
+    let login = c["loginLabel"].is_string().then(|| {
+        json!({ "method": c["loginLabel"], "state": c["login"]["state"], "urls": c["loginUrls"], "loggedIn": c["loggedIn"] })
+    });
+    json!({
+        "id": c["id"], "kind": c["kind"], "name": c["name"], "auth": c["auth"],
+        "phase": c["phase"], "pill": c["pill"]["text"], "summary": c["summary"], "checkNote": c["checkNote"],
+        "checks": c["checks"],
+        "source": c["source"], "baseUrl": c["baseUrl"], "api": c["api"], "model": c["model"],
+        // Private values are named, not given (`env_text`).
+        "envText": c["envText"],
+        "secretsSet": c["secretsSet"],
+        "login": login,
+        "canLead": Runtime::parse(s(&c["base"])).is_some_and(Runtime::can_lead),
+        "models": choices(&c["options"]["model"]),
+        "defaultModel": c["options"]["model"]["current"],
+        "efforts": choices(&c["options"]["effort"]),
+        "permissions": controls.iter().filter(|x| x["permission"] == true).map(control).collect::<Vec<_>>(),
+        "otherControls": controls.iter().filter(|x| x["permission"] != true).map(control).collect::<Vec<_>>(),
+        // Kept as they are when the command changes something else (`janus agent set`).
+        "bin": c["bin"], "prompt": c["prompt"],
+    })
+}
+
+/// The kinds of agent and how each signs in, with the fields each way takes.
+fn kinds(lang: Lang) -> Value {
+    let all = crate::agents::kinds();
+    json!(
+        all.as_array()
+            .into_iter()
+            .flatten()
+            .map(|k| {
+                let auths: Vec<Value> = k["auths"]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .map(|a| {
+                        json!({
+                            "id": a["id"], "label": catalog_label(lang, s(&a["label"])), "desc": a["desc"],
+                            "login": a["login"] == true, "env": a["env"] == true, "template": a["template"],
+                            "fields": a["fields"],
+                        })
+                    })
+                    .collect();
+                json!({
+                    "id": k["id"], "name": k["name"], "note": k["note"],
+                    "canLead": Runtime::parse(s(&k["base"])).is_some_and(Runtime::can_lead),
+                    "auths": auths,
+                })
+            })
+            .collect::<Vec<_>>()
+    )
+}
+
+/// What is left of the three, first to last: an agent that passed its check, the digital
+/// employees on agents (one of them able to lead), the assistant's model; and what only the
+/// person can do in the app.
+fn left(connections: &[Value], roles: &[Value], assistant: &Value, workspaces: usize, lang: Lang) -> Vec<String> {
+    let mut out = vec![];
+    if !connections.iter().any(|c| c["phase"] == "ok") {
+        out.push(tr!(lang, "还没有通过检查的 Agent：先接入一个", "No agent has passed its check yet: add one first"));
+    }
+    for c in connections {
+        let name = s(&c["name"]);
+        match s(&c["phase"]) {
+            "error" => out.push(tr!(
+                lang,
+                "Agent「{name}」检查没通过：{error}",
+                "Agent \"{name}\" failed its check: {error}",
+                error = s(&c["error"])
+            )),
+            "testing" => out.push(tr!(lang, "Agent「{name}」正在检查", "Agent \"{name}\" is being checked")),
+            "logging_in" => out.push(tr!(
+                lang,
+                "Agent「{name}」在等用户在浏览器里登录",
+                "Agent \"{name}\" is waiting for the person to sign in in the browser"
+            )),
+            "logged_out" => out.push(tr!(lang, "Agent「{name}」还没有登录", "Agent \"{name}\" is not signed in yet")),
+            "untested" => out.push(tr!(lang, "Agent「{name}」还没有检查", "Agent \"{name}\" has not been checked")),
+            _ => {}
+        }
+    }
+    let unbound: Vec<&str> = roles.iter().filter(|r| s(&r["connection"]).is_empty()).map(|r| s(&r["name"])).collect();
+    if !unbound.is_empty() {
+        let names = unbound.join(lang.pick("、", ", "));
+        out.push(tr!(
+            lang,
+            "这些数字员工还没有绑定 Agent：{names}",
+            "These digital employees have no agent yet: {names}"
+        ));
+    }
+    for r in roles.iter().filter(|r| !s(&r["connection"]).is_empty()) {
+        if let Some(why) = readiness::unavailable(r, connections, lang) {
+            out.push(tr!(
+                lang,
+                "数字员工「{name}」：{why}",
+                "Digital employee \"{name}\": {why}",
+                name = s(&r["name"])
+            ));
+        }
+    }
+    if !roles.iter().any(|r| r["lead"] == true && readiness::lead_choice(r, connections)) {
+        out.push(tr!(
+            lang,
+            "还没有能当负责人的数字员工：给一名数字员工绑定 Codex 或 Claude Code，并让它可以担任负责人",
+            "No digital employee can lead yet: bind one to Codex or Claude Code and let it lead"
+        ));
+    }
+    match s(&assistant["step"]) {
+        "model" => out.push(tr!(
+            lang,
+            "个人助理还没有配模型：接口格式、地址、模型和 API Key",
+            "The personal assistant has no model yet: its API format, address, model and API key"
+        )),
+        "consent" => out.push(tr!(
+            lang,
+            "个人助理的模型配好了：请用户在 Janus 应用的助理页读过隐私说明后自己同意，命令行不能代替",
+            "The personal assistant's model is set: the person reads the privacy note on the assistant page of the Janus app and agrees there; the command cannot do it for them"
+        )),
+        "sources" => out.push(tr!(
+            lang,
+            "个人助理还没有信息源：请用户在 Janus 应用的助理页添加",
+            "The personal assistant reads no sources yet: the person adds them on the assistant page of the Janus app"
+        )),
+        _ => {}
+    }
+    if workspaces == 0 {
+        out.push(tr!(
+            lang,
+            "还没有工作区：请用户在 Janus 应用里新建，要选一个本机目录",
+            "No workspace yet: the person creates one in the Janus app, choosing a folder on this Mac"
+        ));
+    }
+    out
+}
+
+/// The command that runs this Janus's `janus` subcommands: the program serving, as the shell
+/// takes it (quoted when its path has a space).
+pub fn command() -> String {
+    let exe = std::env::current_exe().map(|p| p.to_string_lossy().into_owned()).unwrap_or_else(|_| "janus".into());
+    if exe.contains(|c: char| c.is_whitespace() || c == '\'') {
+        format!("'{}'", exe.replace('\'', r"'\''"))
+    } else {
+        exe
+    }
+}
+
+/// What the app offers to copy for the person's own agent (Claude Code, Codex) to set Janus up:
+/// one fixed request that starts with the command's guide. The person adds nothing; the agent
+/// reads what is set and what is left itself (`janus status`).
+// @project-doc docs/interfaces/20261205-cli.md#entry
+pub fn by_agent(lang: Lang) -> Value {
+    let command = command();
+    json!({
+        "command": command,
+        "prompt": tr!(
+            lang,
+            "帮我配置 Janus。先运行 `{command} guide` 看说明，照说明做。",
+            "Help me set up Janus. First run `{command} guide` and follow what it says."
+        ),
+    })
+}
+
+/// The answer of `GET /api/setup-status`. `connections` and `roles` are as `App` lists them;
+/// `assistant` is the `setup` part of the assistant's view.
+pub fn status(
+    mut connections: Vec<Value>,
+    roles: Vec<Value>,
+    assistant: &Value,
+    workspaces: usize,
+    lang: Lang,
+) -> Value {
+    let catalog = crate::agents::kinds();
+    for c in connections.iter_mut() {
+        dress_connection(c, &catalog, lang);
+    }
+    let left = left(&connections, &roles, assistant, workspaces, lang);
+    let roles: Vec<Value> = roles
+        .iter()
+        .map(|r| {
+            json!({
+                "id": r["id"], "name": r["name"], "desc": r["desc"], "group": r["group"],
+                "agent": r["connection"], "model": r["model"], "effort": r["effort"], "session": r["session"],
+                "lead": r["lead"], "canLead": readiness::lead_choice(r, &connections),
+                "setupLine": readiness::setup_line(r, &connections, lang),
+                "unavailable": readiness::unavailable(r, &connections, lang),
+            })
+        })
+        .collect();
+    json!({
+        "agents": connections.iter().map(agent).collect::<Vec<_>>(),
+        "kinds": kinds(lang),
+        "roles": roles,
+        "assistant": {
+            "step": assistant["step"], "api": assistant["api"], "apis": assistant["apis"],
+            "baseUrl": assistant["baseUrl"], "model": assistant["model"], "keySet": assistant["keySet"],
+            "consented": assistant["consented"],
+        },
+        "left": left,
+    })
+}

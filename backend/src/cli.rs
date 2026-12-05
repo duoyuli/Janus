@@ -1,0 +1,570 @@
+//! `janus guide|status|agent|role|assistant`: setting Janus up from a terminal, for the person's
+//! own agent (Claude Code, Codex) to run on their word. The command is one more client of the
+//! running service: it asks the API as the app does, with the local token read from Janus home,
+//! and prints what the service answers as JSON. It changes nothing on disk itself, and it never
+//! prints a credential: those come in from stdin or from an environment variable it reads.
+// @project-doc docs/interfaces/20261205-cli.md#commands
+
+use anyhow::{Context, Result, anyhow, bail};
+use serde_json::{Value, json};
+use std::collections::BTreeMap;
+use std::io::Read;
+use std::time::Duration;
+
+#[cfg(test)]
+mod tests;
+
+/// The subcommands, as `main` tells them from starting the service.
+pub const COMMANDS: [&str; 5] = ["guide", "status", "agent", "role", "assistant"];
+
+/// How long a check or a sign-in link is waited for.
+const WAIT: Duration = Duration::from_secs(300);
+
+const GUIDE_ZH: &str = include_str!("cli/guide.zh.md");
+const GUIDE_EN: &str = include_str!("cli/guide.en.md");
+
+const USAGE: &str = "用法（说明见 janus guide）：
+  janus guide
+  janus status
+  janus agent add <codex|claude|pi> --auth <方式> [--id ID] [--name 名字] [字段…] [凭据…] [--no-check]
+  janus agent set <agent> [--name 名字] [--auth 方式] [字段…] [凭据…] [--no-check]
+  janus agent check <agent>
+  janus agent login <agent>
+  janus role bind <数字员工> [--agent ID] [--model 模型] [--effort 强度] [--permission 值] [--control ID=值]… [--lead | --no-lead]
+  janus assistant set [--api openai|openai_responses|anthropic] [--base-url 地址] [--model 模型] [--key-env 变量 | --key-stdin]
+  janus assistant test
+字段：--source 目录、--base-url 地址、--api 接口格式、--model 默认模型
+凭据：--api-key-env 变量 | --api-key-stdin、--token-env 变量 | --token-stdin、--env-stdin（KEY=value 一行一个）";
+
+/// A wrong command line: the usage goes with it, and the exit status is 2.
+#[derive(Debug)]
+struct Usage(String);
+
+impl std::fmt::Display for Usage {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.0)
+    }
+}
+
+impl std::error::Error for Usage {}
+
+fn usage(why: impl Into<String>) -> anyhow::Error {
+    anyhow!(Usage(why.into()))
+}
+
+/// Run `args` (what follows `janus`) and give the exit status: 0 done, 1 refused or failed (the
+/// reason on stderr), 2 a wrong command line.
+pub async fn main(args: Vec<String>) -> i32 {
+    let found = Janus::find().await;
+    match run(found, &args, &mut std::io::stdin(), &|k| std::env::var(k).ok()).await {
+        Ok((out, code)) => {
+            println!("{out}");
+            code
+        }
+        Err(err) if err.is::<Usage>() => {
+            eprintln!("{err}\n\n{USAGE}");
+            2
+        }
+        Err(err) => {
+            eprintln!("{err:#}");
+            1
+        }
+    }
+}
+
+/// The running Janus this command talks to: its address and the local token of its home.
+pub(crate) struct Janus {
+    base: String,
+    token: String,
+    http: reqwest::Client,
+}
+
+/// What a command line says: the words before the first option, then each option's values.
+#[derive(Debug, Default)]
+struct Line {
+    words: Vec<String>,
+    options: BTreeMap<String, Vec<String>>,
+}
+
+/// The options that take no value.
+const SWITCHES: [&str; 7] =
+    ["--no-check", "--lead", "--no-lead", "--api-key-stdin", "--token-stdin", "--env-stdin", "--key-stdin"];
+
+impl Line {
+    fn parse(args: &[String], allowed: &[&str]) -> Result<Line> {
+        let mut line = Line::default();
+        let mut it = args.iter();
+        while let Some(a) = it.next() {
+            if !a.starts_with("--") {
+                if !line.options.is_empty() {
+                    return Err(usage(format!("多余的参数：{a}")));
+                }
+                line.words.push(a.clone());
+                continue;
+            }
+            let (name, inline) = match a.split_once('=') {
+                Some((n, v)) => (n.to_string(), Some(v.to_string())),
+                None => (a.clone(), None),
+            };
+            if !allowed.contains(&name.as_str()) {
+                return Err(usage(format!("这条命令没有 {name} 选项")));
+            }
+            let value = if SWITCHES.contains(&name.as_str()) {
+                if inline.is_some() {
+                    return Err(usage(format!("{name} 不带值")));
+                }
+                String::new()
+            } else {
+                match inline.or_else(|| it.next().cloned()) {
+                    Some(v) => v,
+                    None => return Err(usage(format!("{name} 后面要有值"))),
+                }
+            };
+            line.options.entry(name).or_default().push(value);
+        }
+        Ok(line)
+    }
+
+    fn one(&self, name: &str) -> Option<&str> {
+        self.options.get(name).and_then(|v| v.last()).map(String::as_str)
+    }
+
+    fn has(&self, name: &str) -> bool {
+        self.options.contains_key(name)
+    }
+}
+
+/// Where a credential comes from: stdin or a variable of this process's environment. Never an
+/// argument, which other programs on the Mac can see and which the shell keeps in its history.
+fn secret(
+    line: &Line,
+    from_env: &str,
+    from_stdin: &str,
+    stdin: &mut dyn Read,
+    env: &dyn Fn(&str) -> Option<String>,
+) -> Result<Option<String>> {
+    match (line.one(from_env), line.has(from_stdin)) {
+        (Some(_), true) => Err(usage(format!("{from_env} 和 {from_stdin} 只能用一个"))),
+        (Some(var), false) => {
+            let value = env(var).filter(|v| !v.trim().is_empty());
+            value.map(|v| Some(v.trim().to_string())).with_context(|| format!("环境变量 {var} 没有设置或是空的"))
+        }
+        (None, true) => {
+            let mut text = String::new();
+            stdin.read_to_string(&mut text).context("读不到标准输入")?;
+            if text.trim().is_empty() {
+                bail!("{from_stdin}：标准输入是空的");
+            }
+            Ok(Some(text.trim().to_string()))
+        }
+        (None, false) => Ok(None),
+    }
+}
+
+/// `--*-stdin` reads all of stdin: one of them per command.
+fn one_stdin(line: &Line) -> Result<()> {
+    let readers = ["--api-key-stdin", "--token-stdin", "--env-stdin", "--key-stdin"];
+    if readers.iter().filter(|r| line.has(r)).count() > 1 {
+        return Err(usage("一条命令只能从标准输入读一样东西"));
+    }
+    Ok(())
+}
+
+/// The environment lines `given` laid over `current` (the agent editor's text, private values
+/// named and not given): a variable given replaces its line, the others stay as they are.
+fn merge_env(current: &str, given: &str) -> String {
+    let name = |l: &str| {
+        let l = l.trim();
+        let l = l.strip_prefix("export ").unwrap_or(l).trim();
+        l.split('=').next().unwrap_or("").trim().to_string()
+    };
+    let new: Vec<&str> = given.lines().filter(|l| !l.trim().is_empty() && !l.trim().starts_with('#')).collect();
+    let replaced: Vec<String> = new.iter().map(|l| name(l)).collect();
+    let mut out: Vec<String> =
+        current.lines().filter(|l| !l.trim().is_empty() && !replaced.contains(&name(l))).map(str::to_string).collect();
+    out.extend(new.iter().map(|l| l.trim().to_string()));
+    out.join("\n")
+}
+
+/// The fields an agent's sign-in takes from options: `--source`, `--base-url`, `--api`, `--model`.
+const AGENT_FIELDS: [(&str, &str); 4] =
+    [("--source", "source"), ("--base-url", "baseUrl"), ("--api", "api"), ("--model", "model")];
+const AGENT_OPTIONS: [&str; 13] = [
+    "--id",
+    "--name",
+    "--auth",
+    "--source",
+    "--base-url",
+    "--api",
+    "--model",
+    "--api-key-env",
+    "--api-key-stdin",
+    "--token-env",
+    "--token-stdin",
+    "--env-stdin",
+    "--no-check",
+];
+
+async fn run(
+    found: Result<Janus>,
+    args: &[String],
+    stdin: &mut dyn Read,
+    env: &dyn Fn(&str) -> Option<String>,
+) -> Result<(String, i32)> {
+    let words: Vec<&str> = args.iter().map(String::as_str).collect();
+    match words.as_slice() {
+        ["guide"] => {
+            // In the language the person set Janus to, when it runs; else Chinese.
+            let en = match &found {
+                Ok(j) => j.get("/api/language").await.is_ok_and(|v| v["language"] == "en"),
+                Err(_) => false,
+            };
+            Ok(((if en { GUIDE_EN } else { GUIDE_ZH }).trim_end().to_string(), 0))
+        }
+        ["status"] => Ok((pretty(&found?.get("/api/setup-status").await?), 0)),
+        ["agent", "add", rest @ ..] => found?.add_agent(&Line::parse(&own(rest), &AGENT_OPTIONS)?, stdin, env).await,
+        ["agent", "set", rest @ ..] => {
+            // An agent keeps its id.
+            let line = Line::parse(&own(rest), &AGENT_OPTIONS[1..])?;
+            found?.set_agent(&line, stdin, env).await
+        }
+        ["agent", "check", id] => found?.check(id).await,
+        ["agent", "login", id] => found?.login(id).await,
+        ["role", "bind", rest @ ..] => {
+            let allowed = ["--agent", "--model", "--effort", "--permission", "--control", "--lead", "--no-lead"];
+            found?.bind_role(&Line::parse(&own(rest), &allowed)?).await
+        }
+        ["assistant", "set", rest @ ..] => {
+            let allowed = ["--api", "--base-url", "--model", "--key-env", "--key-stdin"];
+            found?.set_assistant(&Line::parse(&own(rest), &allowed)?, stdin, env).await
+        }
+        ["assistant", "test"] => Ok((pretty(&found?.send("POST", "/api/assistant/test", &json!({})).await?), 0)),
+        _ => Err(usage(format!("不认识的命令：janus {}", words.join(" ")))),
+    }
+}
+
+fn own(words: &[&str]) -> Vec<String> {
+    words.iter().map(|w| w.to_string()).collect()
+}
+
+fn pretty(v: &Value) -> String {
+    serde_json::to_string_pretty(v).unwrap_or_default()
+}
+
+impl Janus {
+    /// The Janus serving this Janus home: at its configured address, else at the one it logged
+    /// when it started (the app moves to another port when the configured one is taken).
+    async fn find() -> Result<Janus> {
+        let settings = crate::config::settings();
+        let layout = crate::layout::Layout::new(settings.home.clone());
+        let token = std::fs::read_to_string(layout.local_token()).map(|t| t.trim().to_string()).map_err(|_| {
+            anyhow!(
+                "{} 里没有 Janus 的本机令牌：Janus 还没在这个 Janus home 上启动过，或者这条命令不在用户自己的终端里运行。先打开 Janus 应用",
+                settings.home.display()
+            )
+        })?;
+        let http = reqwest::Client::builder().no_proxy().build()?;
+        let mut tried = vec![settings.addr.clone()];
+        if let Some(logged) = logged_addr(&layout) {
+            tried.push(logged);
+        }
+        for addr in tried.iter() {
+            let j = Janus { base: format!("http://{addr}"), token: token.clone(), http: http.clone() };
+            if j.http.get(format!("{}/api/meta", j.base)).timeout(Duration::from_secs(3)).send().await.is_ok() {
+                return Ok(j);
+            }
+        }
+        bail!("连不上 Janus（{}）：先打开 Janus 应用", tried.join("、"))
+    }
+
+    #[cfg(test)]
+    pub(crate) fn at(base: String, token: String) -> Janus {
+        Janus { base, token, http: reqwest::Client::builder().no_proxy().build().unwrap() }
+    }
+
+    async fn call(&self, method: &str, path: &str, body: Option<&Value>) -> Result<Value> {
+        let method = reqwest::Method::from_bytes(method.as_bytes())?;
+        let mut req = self.http.request(method, format!("{}{path}", self.base)).bearer_auth(&self.token);
+        if let Some(b) = body {
+            req = req.header("content-type", "application/json").body(b.to_string());
+        }
+        let resp = req.send().await.with_context(|| format!("连不上 Janus（{}）：先打开 Janus 应用", self.base))?;
+        let status = resp.status();
+        let text = resp.text().await.unwrap_or_default();
+        if status == reqwest::StatusCode::UNAUTHORIZED {
+            bail!("Janus 没有认出这条命令：本机令牌和正在运行的 Janus 对不上，它们不属于同一个 Janus home");
+        }
+        if !status.is_success() {
+            bail!("{}", if text.is_empty() { format!("HTTP {status}") } else { text });
+        }
+        Ok(if text.is_empty() { Value::Null } else { serde_json::from_str(&text)? })
+    }
+
+    async fn get(&self, path: &str) -> Result<Value> {
+        self.call("GET", path, None).await
+    }
+
+    async fn send(&self, method: &str, path: &str, body: &Value) -> Result<Value> {
+        self.call(method, path, Some(body)).await
+    }
+
+    async fn status(&self) -> Result<Value> {
+        self.get("/api/setup-status").await
+    }
+
+    /// The agent `id` as `janus status` shows it.
+    async fn agent(&self, id: &str) -> Result<Value> {
+        let status = self.status().await?;
+        let found = status["agents"].as_array().into_iter().flatten().find(|a| a["id"] == id).cloned();
+        found.with_context(|| format!("没有 Agent「{id}」，janus status 列出已有的"))
+    }
+
+    /// The global event stream, opened before a change so its news is not missed.
+    async fn changes(&self) -> Result<reqwest::Response> {
+        let resp = self
+            .http
+            .get(format!("{}/api/stream", self.base))
+            .bearer_auth(&self.token)
+            .send()
+            .await
+            .context("打不开 Janus 的事件流")?;
+        if !resp.status().is_success() {
+            bail!("打不开 Janus 的事件流（HTTP {}）", resp.status());
+        }
+        Ok(resp)
+    }
+
+    /// Read agent `id` again at each change the stream names for it, until `done` says so.
+    async fn watch(&self, stream: &mut reqwest::Response, id: &str, done: impl Fn(&Value) -> bool) -> Result<Value> {
+        let a = self.agent(id).await?;
+        if done(&a) {
+            return Ok(a);
+        }
+        let needle = json!({ "connection": id }).to_string();
+        let waited = tokio::time::timeout(WAIT, async {
+            let mut seen = String::new();
+            loop {
+                let Some(chunk) = stream.chunk().await? else { bail!("Janus 的事件流断开了") };
+                seen.push_str(&String::from_utf8_lossy(&chunk));
+                // Whole messages only; a change of this agent, or a `lagged` asking to read again.
+                while let Some(end) = seen.find("\n\n") {
+                    let message: String = seen.drain(..end + 2).collect();
+                    if message.contains(&needle) || message.contains("event: lagged") {
+                        let a = self.agent(id).await?;
+                        if done(&a) {
+                            return Ok(a);
+                        }
+                    }
+                }
+            }
+        })
+        .await;
+        waited
+            .unwrap_or_else(|_| bail!("等了 {} 秒，Agent「{id}」还没有结果，稍后用 janus status 再看", WAIT.as_secs()))
+    }
+
+    /// Check agent `id` and wait for the check to end. A failed check exits 1.
+    async fn check(&self, id: &str) -> Result<(String, i32)> {
+        let mut stream = self.changes().await?;
+        self.send("POST", &format!("/api/connections/{id}/test"), &json!({})).await?;
+        let a = self.watch(&mut stream, id, |a| a["phase"] != "testing").await?;
+        let code = if a["phase"] == "ok" { 0 } else { 1 };
+        Ok((pretty(&a), code))
+    }
+
+    /// Start the account sign-in of agent `id` and give back its link as soon as there is one:
+    /// the person opens it; the sign-in goes on in Janus after the command ends.
+    async fn login(&self, id: &str) -> Result<(String, i32)> {
+        let mut stream = self.changes().await?;
+        self.send("POST", &format!("/api/connections/{id}/login"), &json!({})).await?;
+        let a = self
+            .watch(&mut stream, id, |a| {
+                let urls = a["login"]["urls"].as_array().is_some_and(|u| !u.is_empty());
+                urls || a["phase"] != "logging_in"
+            })
+            .await?;
+        Ok((pretty(&a), 0))
+    }
+
+    /// Save the agent `body` and check it unless asked not to.
+    async fn save_agent(&self, body: Value, line: &Line) -> Result<(String, i32)> {
+        let saved = self.send("POST", "/api/setup/connections", &body).await?;
+        let id = saved["id"].as_str().context("Janus 没有说保存的是哪个 Agent")?.to_string();
+        if line.has("--no-check") {
+            return Ok((pretty(&self.agent(&id).await?), 0));
+        }
+        self.check(&id).await
+    }
+
+    /// The sign-in fields and credentials the options give, laid on `body`.
+    fn fill_agent(
+        body: &mut Value,
+        line: &Line,
+        stdin: &mut dyn Read,
+        env: &dyn Fn(&str) -> Option<String>,
+    ) -> Result<Option<String>> {
+        one_stdin(line)?;
+        for (option, field) in AGENT_FIELDS {
+            if let Some(v) = line.one(option) {
+                body[field] = json!(v);
+            }
+        }
+        for (option, field) in [("--name", "name"), ("--auth", "auth")] {
+            if let Some(v) = line.one(option) {
+                body[field] = json!(v);
+            }
+        }
+        if let Some(key) = secret(line, "--api-key-env", "--api-key-stdin", stdin, env)? {
+            body["apiKey"] = json!(key);
+        }
+        if let Some(token) = secret(line, "--token-env", "--token-stdin", stdin, env)? {
+            body["token"] = json!(token);
+        }
+        if line.has("--env-stdin") {
+            let mut text = String::new();
+            stdin.read_to_string(&mut text).context("读不到标准输入")?;
+            return Ok(Some(text));
+        }
+        Ok(None)
+    }
+
+    async fn add_agent(
+        &self,
+        line: &Line,
+        stdin: &mut dyn Read,
+        env: &dyn Fn(&str) -> Option<String>,
+    ) -> Result<(String, i32)> {
+        let [kind] = line.words.as_slice() else {
+            return Err(usage("janus agent add 后面写一种 Agent：codex、claude 或 pi"));
+        };
+        if !line.has("--auth") {
+            return Err(usage("要写 --auth：这种 Agent 怎样登录，janus status 的 kinds 列出每种的方式"));
+        }
+        let mut body = json!({ "kind": kind, "newId": line.one("--id").unwrap_or_default() });
+        if let Some(text) = Self::fill_agent(&mut body, line, stdin, env)? {
+            body["envText"] = json!(merge_env("", &text));
+        }
+        self.save_agent(body, line).await
+    }
+
+    async fn set_agent(
+        &self,
+        line: &Line,
+        stdin: &mut dyn Read,
+        env: &dyn Fn(&str) -> Option<String>,
+    ) -> Result<(String, i32)> {
+        let [id] = line.words.as_slice() else { return Err(usage("janus agent set 后面写 Agent 的 id")) };
+        let a = self.agent(id).await?;
+        // As the editor sends it back: what is not given stays, a credential left out is kept.
+        let mut body = json!({
+            "id": id, "kind": a["kind"], "name": a["name"], "auth": a["auth"], "bin": a["bin"], "prompt": a["prompt"],
+            "source": a["source"], "baseUrl": a["baseUrl"], "api": a["api"], "model": a["model"], "envText": a["envText"],
+        });
+        for field in ["source", "baseUrl", "api", "model", "bin", "prompt"] {
+            if body[field].is_null() {
+                body[field] = json!("");
+            }
+        }
+        if let Some(text) = Self::fill_agent(&mut body, line, stdin, env)? {
+            body["envText"] = json!(merge_env(a["envText"].as_str().unwrap_or_default(), &text));
+        }
+        self.save_agent(body, line).await
+    }
+
+    async fn bind_role(&self, line: &Line) -> Result<(String, i32)> {
+        let [id] = line.words.as_slice() else { return Err(usage("janus role bind 后面写数字员工的 id")) };
+        if line.has("--lead") && line.has("--no-lead") {
+            return Err(usage("--lead 和 --no-lead 只能用一个"));
+        }
+        let setup = self.get("/api/setup").await?;
+        let mut role = setup["roles"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .find(|r| r["id"] == id.as_str())
+            .cloned()
+            .with_context(|| format!("没有数字员工「{id}」，janus status 列出已有的"))?;
+        if let Some(agent) = line.one("--agent")
+            && role["connection"] != agent
+        {
+            // Another agent offers other models and controls: what was chosen for the old one goes.
+            role["connection"] = json!(agent);
+            role["model"] = json!("");
+            role["effort"] = json!("");
+            role["session"] = json!({});
+        }
+        let agent_id = role["connection"].as_str().unwrap_or_default().to_string();
+        if agent_id.is_empty() {
+            return Err(usage(format!("数字员工「{id}」还没有 Agent：用 --agent 指定")));
+        }
+        let agent = self.agent(&agent_id).await?;
+        for (option, field) in [("--model", "model"), ("--effort", "effort")] {
+            if let Some(v) = line.one(option) {
+                role[field] = json!(v);
+            }
+        }
+        if !role["session"].is_object() {
+            role["session"] = json!({});
+        }
+        if let Some(value) = line.one("--permission") {
+            let permissions = agent["permissions"].as_array().cloned().unwrap_or_default();
+            let [control] = permissions.as_slice() else {
+                let ids: Vec<&str> = permissions.iter().filter_map(|p| p["id"].as_str()).collect();
+                bail!(
+                    "Agent「{agent_id}」的权限选项不止一个或没有（{}）：用 --control ID=值 分别指定",
+                    if ids.is_empty() { "没有".to_string() } else { ids.join("、") }
+                );
+            };
+            role["session"][control["id"].as_str().unwrap_or_default()] = json!(value);
+        }
+        for pair in line.options.get("--control").into_iter().flatten() {
+            let Some((k, v)) = pair.split_once('=') else {
+                return Err(usage(format!("--control 要写成 ID=值：{pair}")));
+            };
+            role["session"][k.trim()] = json!(v.trim());
+        }
+        if line.has("--lead") {
+            role["lead"] = json!(true);
+        }
+        if line.has("--no-lead") {
+            role["lead"] = json!(false);
+        }
+        self.send("POST", "/api/setup/roles", &role).await?;
+        let status = self.status().await?;
+        let shown = status["roles"].as_array().into_iter().flatten().find(|r| r["id"] == id.as_str()).cloned();
+        Ok((pretty(&shown.unwrap_or(Value::Null)), 0))
+    }
+
+    async fn set_assistant(
+        &self,
+        line: &Line,
+        stdin: &mut dyn Read,
+        env: &dyn Fn(&str) -> Option<String>,
+    ) -> Result<(String, i32)> {
+        one_stdin(line)?;
+        let mut body = json!({});
+        for (option, field) in [("--api", "api"), ("--base-url", "baseUrl"), ("--model", "model")] {
+            if let Some(v) = line.one(option) {
+                body[field] = json!(v);
+            }
+        }
+        if let Some(key) = secret(line, "--key-env", "--key-stdin", stdin, env)? {
+            body["key"] = json!(key);
+        }
+        if body.as_object().is_none_or(|o| o.is_empty()) {
+            return Err(usage("janus assistant set 至少要改一项"));
+        }
+        self.send("PUT", "/api/assistant/settings", &body).await?;
+        let status = self.status().await?;
+        Ok((pretty(&json!({ "assistant": status["assistant"], "left": status["left"] })), 0))
+    }
+}
+
+/// The address the Janus holding this home logged when it started: its log's last
+/// `… · http://<addr>  ·  home <dir>` line.
+fn logged_addr(layout: &crate::layout::Layout) -> Option<String> {
+    let log = std::fs::read_to_string(layout.janus_log()).ok()?;
+    let line = log.lines().rev().find(|l| l.contains(" · http://"))?;
+    let rest = line.split(" · http://").nth(1)?;
+    Some(rest.split_whitespace().next()?.to_string())
+}

@@ -13,6 +13,7 @@ pub mod bill;
 pub mod library;
 pub mod mcp_draft;
 pub mod picks;
+pub mod status;
 
 #[cfg(test)]
 mod tests;
