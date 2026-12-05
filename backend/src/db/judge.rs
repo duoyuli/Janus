@@ -1,12 +1,12 @@
-//! What the assistant's proactive judging keeps: the grant (one counter, raised by every change to
+//! What the steward's proactive judging keeps: the grant (one counter, raised by every change to
 //! what may be sent where), the events (new notifications of apps in a judging tier), the batches
 //! they are judged in with each attempt at it, the decision on each event, and the digests that
 //! list what was held. Every state the page shows of an event is worked out from these rows, none
 //! is stored as such.
-// @project-doc docs/domains/20261202-assistant.md#judging
+// @project-doc docs/domains/20261202-steward.md#judging
 
 use super::{ConfigKind, Db, LogEntry, Message, Setting};
-use crate::assistant::{Settings, Source, SourceKind};
+use crate::steward::{Settings, Source, SourceKind};
 use crate::wire::wire_enum;
 use anyhow::Result;
 use rusqlite::{OptionalExtension, Transaction, params};
@@ -69,7 +69,7 @@ wire_enum! {
         /// No valid decisions came back (an error, a timeout, a correction that still failed):
         /// counts towards `ATTEMPTS_MAX`.
         Failed = "failed",
-        /// The person wrote to the assistant: their answer goes first. Not counted.
+        /// The person wrote to the steward: their answer goes first. Not counted.
         Preempted = "preempted",
         /// The grant changed under it. Not counted.
         Voided = "voided",
@@ -200,12 +200,12 @@ pub struct SeenEvent {
 }
 
 /// An event no decision, digest or revocation has settled.
-const OPEN: &str = "NOT EXISTS (SELECT 1 FROM assistant_decisions d WHERE d.event = e.id)
-     AND NOT EXISTS (SELECT 1 FROM assistant_digest_members g WHERE g.event = e.id)
+const OPEN: &str = "NOT EXISTS (SELECT 1 FROM steward_decisions d WHERE d.event = e.id)
+     AND NOT EXISTS (SELECT 1 FROM steward_digest_members g WHERE g.event = e.id)
      AND e.dropped IS NULL";
 
 /// The state of the batch, not voided, that holds event `e` (none when no batch does).
-const BATCH_OF: &str = "(SELECT b.state FROM assistant_batch_members m JOIN assistant_batches b ON b.id = m.batch
+const BATCH_OF: &str = "(SELECT b.state FROM steward_batch_members m JOIN steward_batches b ON b.id = m.batch
      WHERE m.event = e.id AND b.state != 'voided' LIMIT 1)";
 
 /// The apps whose new notifications are judged now, by source and bundle id, with their tier and
@@ -218,9 +218,8 @@ fn judged_apps(conn: &rusqlite::Connection) -> Result<HashMap<(String, String), 
         return Ok(out);
     }
     let mut stmt = conn.prepare("SELECT data FROM configs WHERE kind = ?1")?;
-    let rows: Vec<String> = stmt
-        .query_map(params![ConfigKind::AssistantSource.as_str()], |r| r.get(0))?
-        .collect::<rusqlite::Result<_>>()?;
+    let rows: Vec<String> =
+        stmt.query_map(params![ConfigKind::StewardSource.as_str()], |r| r.get(0))?.collect::<rusqlite::Result<_>>()?;
     for data in rows {
         let s: Source = serde_json::from_str(&data)?;
         if !s.enabled || s.kind != SourceKind::Notifications {
@@ -239,44 +238,41 @@ fn judged_apps(conn: &rusqlite::Connection) -> Result<HashMap<(String, String), 
 /// revoked, and every batch not decided is voided with the attempt at it, so nothing claimed
 /// before the change is sent or kept after it.
 pub(super) fn bump_grant(tx: &Transaction, now: i64) -> Result<()> {
-    tx.execute("UPDATE assistant_grant SET n = n + 1 WHERE id = 1", [])?;
+    tx.execute("UPDATE steward_grant SET n = n + 1 WHERE id = 1", [])?;
     let judged = judged_apps(tx)?;
     let open: Vec<(String, String, String, i64)> = tx
-        .prepare(&format!("SELECT e.id, e.source, e.app, e.delivered_at FROM assistant_events e WHERE {OPEN}"))?
+        .prepare(&format!("SELECT e.id, e.source, e.app, e.delivered_at FROM steward_events e WHERE {OPEN}"))?
         .query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)))?
         .collect::<rusqlite::Result<_>>()?;
     for (id, source, app, delivered) in open {
         if judged.get(&(source, app)).is_none_or(|&since| delivered <= since) {
-            tx.execute(
-                "UPDATE assistant_events SET dropped = ?2 WHERE id = ?1",
-                params![id, Dropped::Revoked.as_str()],
-            )?;
+            tx.execute("UPDATE steward_events SET dropped = ?2 WHERE id = ?1", params![id, Dropped::Revoked.as_str()])?;
         }
     }
     tx.execute(
-        "UPDATE assistant_attempts SET ended_at = ?1, outcome = ?2 WHERE ended_at IS NULL",
+        "UPDATE steward_attempts SET ended_at = ?1, outcome = ?2 WHERE ended_at IS NULL",
         params![now, Outcome::Voided.as_str()],
     )?;
-    tx.execute("UPDATE assistant_batches SET state = 'voided' WHERE state IN ('claimed', 'released')", [])?;
+    tx.execute("UPDATE steward_batches SET state = 'voided' WHERE state IN ('claimed', 'released')", [])?;
     Ok(())
 }
 
 /// Whether an event of batch `batch` has expired.
 fn expired_in(conn: &rusqlite::Connection, batch: &str, now: i64) -> Result<bool> {
     Ok(conn.query_row(
-        "SELECT EXISTS (SELECT 1 FROM assistant_batch_members m JOIN assistant_events e ON e.id = m.event
+        "SELECT EXISTS (SELECT 1 FROM steward_batch_members m JOIN steward_events e ON e.id = m.event
              WHERE m.batch = ?1 AND e.expires_at <= ?2)",
         params![batch, now],
         |r| r.get(0),
     )?)
 }
 
-/// The assistant's settings; the defaults until some are saved.
+/// The steward's settings; the defaults until some are saved.
 fn settings_in(conn: &rusqlite::Connection) -> Result<Settings> {
     let data: Option<String> = conn
         .query_row(
-            "SELECT data FROM configs WHERE kind = ?1 AND id = 'assistant'",
-            params![ConfigKind::Assistant.as_str()],
+            "SELECT data FROM configs WHERE kind = ?1 AND id = 'steward'",
+            params![ConfigKind::Steward.as_str()],
             |r| r.get(0),
         )
         .optional()?;
@@ -287,7 +283,7 @@ fn settings_in(conn: &rusqlite::Connection) -> Result<Settings> {
 }
 
 fn grant_in(conn: &rusqlite::Connection) -> Result<i64> {
-    Ok(conn.query_row("SELECT n FROM assistant_grant WHERE id = 1", [], |r| r.get(0))?)
+    Ok(conn.query_row("SELECT n FROM steward_grant WHERE id = 1", [], |r| r.get(0))?)
 }
 
 /// Keep the events of the versions just kept, in the collection's transaction: a version of an
@@ -312,7 +308,7 @@ pub(super) fn add_events(
         }
         let held = quiet.then_some(Hold::Quiet.as_str());
         added += tx.execute(
-            "INSERT OR IGNORE INTO assistant_events (id, source, app, evidence, delivered_at, created_at, expires_at, held)
+            "INSERT OR IGNORE INTO steward_events (id, source, app, evidence, delivered_at, created_at, expires_at, held)
              VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
             params![crate::util::new_id("e"), source, app, evidence, delivered, now, now + EVENT_TTL_MS, held],
         )?;
@@ -324,16 +320,15 @@ pub(super) fn add_events(
 /// `ATTEMPTS_MAX` failures). Whether it was running.
 fn end_attempt_in(tx: &Transaction, id: &str, outcome: Outcome, error: Option<&str>, now: i64) -> Result<bool> {
     let n = tx.execute(
-        "UPDATE assistant_attempts SET ended_at = ?2, outcome = ?3, error = ?4 WHERE id = ?1 AND ended_at IS NULL",
+        "UPDATE steward_attempts SET ended_at = ?2, outcome = ?3, error = ?4 WHERE id = ?1 AND ended_at IS NULL",
         params![id, now, outcome.as_str(), error],
     )?;
     if n == 0 {
         return Ok(false);
     }
-    let batch: String =
-        tx.query_row("SELECT batch FROM assistant_attempts WHERE id = ?1", params![id], |r| r.get(0))?;
+    let batch: String = tx.query_row("SELECT batch FROM steward_attempts WHERE id = ?1", params![id], |r| r.get(0))?;
     let failures: i64 = tx.query_row(
-        "SELECT COUNT(*) FROM assistant_attempts WHERE batch = ?1 AND outcome = 'failed'",
+        "SELECT COUNT(*) FROM steward_attempts WHERE batch = ?1 AND outcome = 'failed'",
         params![batch],
         |r| r.get(0),
     )?;
@@ -343,7 +338,7 @@ fn end_attempt_in(tx: &Transaction, id: &str, outcome: Outcome, error: Option<&s
         _ => BatchState::Released,
     };
     tx.execute(
-        "UPDATE assistant_batches SET state = ?2 WHERE id = ?1 AND state = 'claimed'",
+        "UPDATE steward_batches SET state = ?2 WHERE id = ?1 AND state = 'claimed'",
         params![batch, state.as_str()],
     )?;
     Ok(true)
@@ -378,7 +373,7 @@ impl Db {
         grant_in(&self.0.lock().unwrap())
     }
 
-    /// Store a setting that decides what may be sent where (the assistant's settings, a source),
+    /// Store a setting that decides what may be sent where (the steward's settings, a source),
     /// raising the grant in the same transaction.
     pub fn put_granted<T: Setting>(&self, setting: &T, now: i64) -> Result<()> {
         let mut conn = self.0.lock().unwrap();
@@ -409,17 +404,15 @@ impl Db {
         let judged = judged_apps(&tx)?;
         let waiting: Vec<(String, String, String)> = tx
             .prepare(&format!(
-                "SELECT e.id, e.source, e.app FROM assistant_events e WHERE {OPEN} AND e.held IS NULL AND {BATCH_OF} IS NULL"
+                "SELECT e.id, e.source, e.app FROM steward_events e WHERE {OPEN} AND e.held IS NULL AND {BATCH_OF} IS NULL"
             ))?
             .query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?
             .collect::<rusqlite::Result<_>>()?;
         let mut held = 0;
         for (id, source, app) in waiting {
             if judged.contains_key(&(source, app)) {
-                held += tx.execute(
-                    "UPDATE assistant_events SET held = ?2 WHERE id = ?1",
-                    params![id, Hold::Quiet.as_str()],
-                )?;
+                held +=
+                    tx.execute("UPDATE steward_events SET held = ?2 WHERE id = ?1", params![id, Hold::Quiet.as_str()])?;
             }
         }
         tx.commit()?;
@@ -432,15 +425,15 @@ impl Db {
         let conn = self.0.lock().unwrap();
         Ok(conn.query_row(
             &format!(
-                "SELECT EXISTS (SELECT 1 FROM assistant_batches WHERE state = 'released')
-                     OR EXISTS (SELECT 1 FROM assistant_events e WHERE {OPEN} AND e.held IS NULL AND {BATCH_OF} IS NULL)"
+                "SELECT EXISTS (SELECT 1 FROM steward_batches WHERE state = 'released')
+                     OR EXISTS (SELECT 1 FROM steward_events e WHERE {OPEN} AND e.held IS NULL AND {BATCH_OF} IS NULL)"
             ),
             [],
             |r| r.get(0),
         )?)
     }
 
-    /// The assistant's settings and the grant they were saved under, read together.
+    /// The steward's settings and the grant they were saved under, read together.
     pub fn granted_settings(&self) -> Result<(Settings, i64)> {
         let mut conn = self.0.lock().unwrap();
         let tx = conn.transaction()?;
@@ -451,9 +444,9 @@ impl Db {
     /// are batched anew, the expired ones go to the digest.
     pub fn void_stale_batches(&self, now: i64) -> Result<usize> {
         Ok(self.0.lock().unwrap().execute(
-            "UPDATE assistant_batches SET state = 'voided' WHERE state = 'released' AND EXISTS (
-                 SELECT 1 FROM assistant_batch_members m JOIN assistant_events e ON e.id = m.event
-                 WHERE m.batch = assistant_batches.id AND e.expires_at <= ?1)",
+            "UPDATE steward_batches SET state = 'voided' WHERE state = 'released' AND EXISTS (
+                 SELECT 1 FROM steward_batch_members m JOIN steward_events e ON e.id = m.event
+                 WHERE m.batch = steward_batches.id AND e.expires_at <= ?1)",
             params![now],
         )?)
     }
@@ -473,14 +466,14 @@ impl Db {
         let members = |batch: &str| -> Result<Vec<(String, String, String)>> {
             Ok(tx
                 .prepare(
-                    "SELECT e.id, e.source, e.app FROM assistant_batch_members m JOIN assistant_events e ON e.id = m.event
+                    "SELECT e.id, e.source, e.app FROM steward_batch_members m JOIN steward_events e ON e.id = m.event
                      WHERE m.batch = ?1 ORDER BY e.created_at, e.id",
                 )?
                 .query_map(params![batch], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?
                 .collect::<rusqlite::Result<_>>()?)
         };
         let released: Vec<String> = tx
-            .prepare("SELECT id FROM assistant_batches WHERE state = 'released' ORDER BY created_at, id")?
+            .prepare("SELECT id FROM steward_batches WHERE state = 'released' ORDER BY created_at, id")?
             .query_map([], |r| r.get(0))?
             .collect::<rusqlite::Result<_>>()?;
         let mut batch = None;
@@ -492,13 +485,13 @@ impl Db {
         }
         let batch = match batch {
             Some(id) => {
-                tx.execute("UPDATE assistant_batches SET state = 'claimed' WHERE id = ?1", params![id])?;
+                tx.execute("UPDATE steward_batches SET state = 'claimed' WHERE id = ?1", params![id])?;
                 id
             }
             None => {
                 let waiting: Vec<(String, String, String, i64)> = tx
                     .prepare(&format!(
-                        "SELECT e.id, e.source, e.app, e.created_at FROM assistant_events e
+                        "SELECT e.id, e.source, e.app, e.created_at FROM steward_events e
                          WHERE {OPEN} AND e.held IS NULL AND e.expires_at > ?1 AND {BATCH_OF} IS NULL
                          ORDER BY e.created_at, e.id"
                     ))?
@@ -512,29 +505,26 @@ impl Db {
                 }
                 let id = crate::util::new_id("b");
                 tx.execute(
-                    "INSERT INTO assistant_batches (id, state, created_at) VALUES (?1, 'claimed', ?2)",
+                    "INSERT INTO steward_batches (id, state, created_at) VALUES (?1, 'claimed', ?2)",
                     params![id, now],
                 )?;
                 for (event, ..) in &picked {
-                    tx.execute(
-                        "INSERT INTO assistant_batch_members (batch, event) VALUES (?1, ?2)",
-                        params![id, event],
-                    )?;
+                    tx.execute("INSERT INTO steward_batch_members (batch, event) VALUES (?1, ?2)", params![id, event])?;
                 }
                 id
             }
         };
         let attempt = crate::util::new_id("t");
         tx.execute(
-            "INSERT INTO assistant_attempts (id, batch, grant_n, api, base_url, model, requests, started_at)
+            "INSERT INTO steward_attempts (id, batch, grant_n, api, base_url, model, requests, started_at)
              VALUES (?1, ?2, ?3, ?4, ?5, ?6, 0, ?7)",
             params![attempt, batch, snap.grant, snap.api, snap.base_url, snap.model, now],
         )?;
         let events: Vec<Judged> = tx
             .prepare(
                 "SELECT e.id, e.evidence, e.app, e.delivered_at, COALESCE(v.title, ''), COALESCE(v.subtitle, ''), COALESCE(v.body, '')
-                 FROM assistant_batch_members m JOIN assistant_events e ON e.id = m.event
-                 LEFT JOIN assistant_evidence v ON v.id = e.evidence
+                 FROM steward_batch_members m JOIN steward_events e ON e.id = m.event
+                 LEFT JOIN steward_evidence v ON v.id = e.evidence
                  WHERE m.batch = ?1 ORDER BY e.delivered_at, e.id",
             )?
             .query_map(params![batch], |r| {
@@ -557,7 +547,7 @@ impl Db {
     pub fn attempt_holds(&self, id: &str, grant: i64) -> Result<bool> {
         let conn = self.0.lock().unwrap();
         let open: Option<i64> = conn
-            .query_row("SELECT grant_n FROM assistant_attempts WHERE id = ?1 AND ended_at IS NULL", params![id], |r| {
+            .query_row("SELECT grant_n FROM steward_attempts WHERE id = ?1 AND ended_at IS NULL", params![id], |r| {
                 r.get(0)
             })
             .optional()?;
@@ -573,7 +563,7 @@ impl Db {
         let tx = conn.transaction()?;
         let row: Option<(String, i64, i64, Option<i64>)> = tx
             .query_row(
-                "SELECT batch, grant_n, requests, ended_at FROM assistant_attempts WHERE id = ?1",
+                "SELECT batch, grant_n, requests, ended_at FROM steward_attempts WHERE id = ?1",
                 params![id],
                 |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)),
             )
@@ -592,7 +582,7 @@ impl Db {
         if let Some(why) = refused {
             return Ok(Err(why.to_string()));
         }
-        tx.execute("UPDATE assistant_attempts SET requests = requests + 1 WHERE id = ?1", params![id])?;
+        tx.execute("UPDATE steward_attempts SET requests = requests + 1 WHERE id = ?1", params![id])?;
         tx.commit()?;
         Ok(Ok(()))
     }
@@ -601,7 +591,7 @@ impl Db {
     #[cfg(test)]
     pub fn attempt_requests(&self, id: &str) -> Result<i64> {
         let conn = self.0.lock().unwrap();
-        Ok(conn.query_row("SELECT requests FROM assistant_attempts WHERE id = ?1", params![id], |r| r.get(0))?)
+        Ok(conn.query_row("SELECT requests FROM steward_attempts WHERE id = ?1", params![id], |r| r.get(0))?)
     }
 
     /// Keep attempt `attempt`'s decisions, all or none: only while it holds its batch under the
@@ -620,12 +610,12 @@ impl Db {
         let mut conn = self.0.lock().unwrap();
         let tx = conn.transaction()?;
         let (batch, grant, ended): (String, i64, Option<i64>) = tx.query_row(
-            "SELECT batch, grant_n, ended_at FROM assistant_attempts WHERE id = ?1",
+            "SELECT batch, grant_n, ended_at FROM steward_attempts WHERE id = ?1",
             params![attempt],
             |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
         )?;
         let (state, receipt): (String, Option<String>) =
-            tx.query_row("SELECT state, receipt FROM assistant_batches WHERE id = ?1", params![batch], |r| {
+            tx.query_row("SELECT state, receipt FROM steward_batches WHERE id = ?1", params![batch], |r| {
                 Ok((r.get(0)?, r.get(1)?))
             })?;
         if let Some(receipt) = receipt {
@@ -647,25 +637,25 @@ impl Db {
             return Ok(Err(Refused::Stale("an event of this judgment expired; it was stopped".into())));
         }
         for (grp, t) in tells.iter().enumerate() {
-            super::assistant::add_message_in(&tx, &t.message)?;
+            super::steward::add_message_in(&tx, &t.message)?;
             tx.execute(
-                "INSERT INTO assistant_tells (message, title, next, evidence) VALUES (?1, ?2, ?3, ?4)",
+                "INSERT INTO steward_tells (message, title, next, evidence) VALUES (?1, ?2, ?3, ?4)",
                 params![t.message.id, t.title, t.next, serde_json::to_string(&t.evidence)?],
             )?;
             for e in &t.events {
                 tx.execute(
-                    "INSERT INTO assistant_decisions (event, batch, attempt, kind, grp, message, at) VALUES (?1, ?2, ?3, 'tell', ?4, ?5, ?6)",
+                    "INSERT INTO steward_decisions (event, batch, attempt, kind, grp, message, at) VALUES (?1, ?2, ?3, 'tell', ?4, ?5, ?6)",
                     params![e, batch, attempt, grp as i64, t.message.id, now],
                 )?;
             }
         }
         for s in skips {
             tx.execute(
-                "INSERT INTO assistant_decisions (event, batch, attempt, kind, why, note, at) VALUES (?1, ?2, ?3, 'skip', ?4, ?5, ?6)",
+                "INSERT INTO steward_decisions (event, batch, attempt, kind, why, note, at) VALUES (?1, ?2, ?3, 'skip', ?4, ?5, ?6)",
                 params![s.event, batch, attempt, s.why.as_str(), s.note, now],
             )?;
         }
-        super::assistant::add_log_in(&tx, log)?;
+        super::steward::add_log_in(&tx, log)?;
         let receipt = json!({
             "attempt": attempt,
             "batch": batch,
@@ -673,11 +663,11 @@ impl Db {
             "messages": tells.iter().map(|t| t.message.id.as_str()).collect::<Vec<_>>(),
         });
         tx.execute(
-            "UPDATE assistant_batches SET state = 'committed', receipt = ?2 WHERE id = ?1",
+            "UPDATE steward_batches SET state = 'committed', receipt = ?2 WHERE id = ?1",
             params![batch, receipt.to_string()],
         )?;
         tx.execute(
-            "UPDATE assistant_attempts SET ended_at = ?2, outcome = 'committed' WHERE id = ?1",
+            "UPDATE steward_attempts SET ended_at = ?2, outcome = 'committed' WHERE id = ?1",
             params![attempt, now],
         )?;
         tx.commit()?;
@@ -699,7 +689,7 @@ impl Db {
         let mut conn = self.0.lock().unwrap();
         let tx = conn.transaction()?;
         let open: Option<String> = tx
-            .query_row("SELECT id FROM assistant_attempts WHERE ended_at IS NULL LIMIT 1", [], |r| r.get(0))
+            .query_row("SELECT id FROM steward_attempts WHERE ended_at IS NULL LIMIT 1", [], |r| r.get(0))
             .optional()?;
         if let Some(id) = &open {
             end_attempt_in(&tx, id, Outcome::Preempted, None, now)?;
@@ -713,7 +703,7 @@ impl Db {
         let mut conn = self.0.lock().unwrap();
         let tx = conn.transaction()?;
         let open: Vec<String> = tx
-            .prepare("SELECT id FROM assistant_attempts WHERE ended_at IS NULL")?
+            .prepare("SELECT id FROM steward_attempts WHERE ended_at IS NULL")?
             .query_map([], |r| r.get(0))?
             .collect::<rusqlite::Result<_>>()?;
         for id in &open {
@@ -740,7 +730,7 @@ impl Db {
         let tx = conn.transaction()?;
         let due: Vec<String> = tx
             .prepare(&format!(
-                "SELECT e.id FROM assistant_events e
+                "SELECT e.id FROM steward_events e
                  WHERE {OPEN} AND e.created_at > ?1
                    AND COALESCE({BATCH_OF}, '') NOT IN ('claimed', 'released')
                    AND (e.held IS NOT NULL OR e.expires_at <= ?2 OR {BATCH_OF} = 'failed')
@@ -748,7 +738,7 @@ impl Db {
             ))?
             .query_map(params![now - HOLD_MS, now], |r| r.get(0))?
             .collect::<rusqlite::Result<_>>()?;
-        let last: Option<i64> = tx.query_row("SELECT MAX(at) FROM assistant_digests", [], |r| r.get(0))?;
+        let last: Option<i64> = tx.query_row("SELECT MAX(at) FROM steward_digests", [], |r| r.get(0))?;
         if due.is_empty() || !ready(last) {
             return Ok(false);
         }
@@ -757,14 +747,14 @@ impl Db {
         let (message, log) = words(listed.len(), more);
         let id = crate::util::new_id("d");
         tx.execute(
-            "INSERT INTO assistant_digests (id, at, message, more) VALUES (?1, ?2, ?3, ?4)",
+            "INSERT INTO steward_digests (id, at, message, more) VALUES (?1, ?2, ?3, ?4)",
             params![id, message.at, message.id, more as i64],
         )?;
         for e in listed {
-            tx.execute("INSERT INTO assistant_digest_members (digest, event) VALUES (?1, ?2)", params![id, e])?;
+            tx.execute("INSERT INTO steward_digest_members (digest, event) VALUES (?1, ?2)", params![id, e])?;
         }
-        super::assistant::add_message_in(&tx, &message)?;
-        super::assistant::add_log_in(&tx, &log)?;
+        super::steward::add_message_in(&tx, &message)?;
+        super::steward::add_log_in(&tx, &log)?;
         tx.commit()?;
         Ok(true)
     }
@@ -774,7 +764,7 @@ impl Db {
     pub fn digest_of(&self, message: &str) -> Result<Option<(Vec<DigestItem>, i64)>> {
         let conn = self.0.lock().unwrap();
         let Some((id, more)): Option<(String, i64)> = conn
-            .query_row("SELECT id, more FROM assistant_digests WHERE message = ?1", params![message], |r| {
+            .query_row("SELECT id, more FROM steward_digests WHERE message = ?1", params![message], |r| {
                 Ok((r.get(0)?, r.get(1)?))
             })
             .optional()?
@@ -783,10 +773,10 @@ impl Db {
         };
         let mut stmt = conn.prepare(
             "SELECT e.app, e.delivered_at, COALESCE(NULLIF(v.title, ''), v.body, ''), e.held IS NOT NULL,
-                    EXISTS (SELECT 1 FROM assistant_batch_members m JOIN assistant_batches b ON b.id = m.batch
+                    EXISTS (SELECT 1 FROM steward_batch_members m JOIN steward_batches b ON b.id = m.batch
                             WHERE m.event = e.id AND b.state = 'failed')
-             FROM assistant_digest_members g
-             JOIN assistant_events e ON e.id = g.event LEFT JOIN assistant_evidence v ON v.id = e.evidence
+             FROM steward_digest_members g
+             JOIN steward_events e ON e.id = g.event LEFT JOIN steward_evidence v ON v.id = e.evidence
              WHERE g.digest = ?1 ORDER BY e.delivered_at, e.id",
         )?;
         let rows = stmt.query_map(params![id], |r| {
@@ -805,9 +795,9 @@ impl Db {
         let conn = self.0.lock().unwrap();
         let mut stmt = conn.prepare(&format!(
             "SELECT e.created_at, e.expires_at, e.held, e.dropped, v.title, d.kind,
-                    EXISTS (SELECT 1 FROM assistant_digest_members g WHERE g.event = e.id), {BATCH_OF}
-             FROM assistant_events e LEFT JOIN assistant_evidence v ON v.id = e.evidence
-             LEFT JOIN assistant_decisions d ON d.event = e.id
+                    EXISTS (SELECT 1 FROM steward_digest_members g WHERE g.event = e.id), {BATCH_OF}
+             FROM steward_events e LEFT JOIN steward_evidence v ON v.id = e.evidence
+             LEFT JOIN steward_decisions d ON d.event = e.id
              WHERE e.created_at >= ?1 ORDER BY e.delivered_at DESC, e.id DESC"
         ))?;
         let rows = stmt.query_map(params![since], |r| {
@@ -835,7 +825,7 @@ impl Db {
     pub fn told_by(&self, message: &str) -> Result<Vec<(String, String, i64)>> {
         let conn = self.0.lock().unwrap();
         let mut stmt = conn.prepare(
-            "SELECT e.evidence, e.app, e.delivered_at FROM assistant_decisions d JOIN assistant_events e ON e.id = d.event
+            "SELECT e.evidence, e.app, e.delivered_at FROM steward_decisions d JOIN steward_events e ON e.id = d.event
              WHERE d.message = ?1 ORDER BY e.delivered_at, e.id",
         )?;
         let rows = stmt.query_map(params![message], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?;
@@ -847,7 +837,7 @@ impl Db {
         let conn = self.0.lock().unwrap();
         Ok(conn
             .query_row(
-                "SELECT title, subtitle, body FROM assistant_evidence WHERE id = ?1 AND body IS NOT NULL",
+                "SELECT title, subtitle, body FROM steward_evidence WHERE id = ?1 AND body IS NOT NULL",
                 params![id],
                 |r| {
                     Ok((
@@ -864,7 +854,7 @@ impl Db {
     pub fn tell_parts(&self, message: &str) -> Result<Option<TellParts>> {
         let conn = self.0.lock().unwrap();
         Ok(conn
-            .query_row("SELECT title, next, evidence FROM assistant_tells WHERE message = ?1", params![message], |r| {
+            .query_row("SELECT title, next, evidence FROM steward_tells WHERE message = ?1", params![message], |r| {
                 let evidence: String = r.get(2)?;
                 Ok(TellParts {
                     title: r.get(0)?,
@@ -878,9 +868,7 @@ impl Db {
     /// The source evidence `id` was read from.
     pub fn evidence_source(&self, id: &str) -> Result<Option<String>> {
         let conn = self.0.lock().unwrap();
-        Ok(conn
-            .query_row("SELECT source FROM assistant_evidence WHERE id = ?1", params![id], |r| r.get(0))
-            .optional()?)
+        Ok(conn.query_row("SELECT source FROM steward_evidence WHERE id = ?1", params![id], |r| r.get(0)).optional()?)
     }
 
     /// The state of a batch and how many attempts at it ended each way, for tests.
@@ -888,9 +876,9 @@ impl Db {
     pub fn batch_state(&self, id: &str) -> Result<(BatchState, Vec<Outcome>)> {
         let conn = self.0.lock().unwrap();
         let state: String =
-            conn.query_row("SELECT state FROM assistant_batches WHERE id = ?1", params![id], |r| r.get(0))?;
+            conn.query_row("SELECT state FROM steward_batches WHERE id = ?1", params![id], |r| r.get(0))?;
         let mut stmt = conn.prepare(
-            "SELECT outcome FROM assistant_attempts WHERE batch = ?1 AND outcome IS NOT NULL ORDER BY started_at, id",
+            "SELECT outcome FROM steward_attempts WHERE batch = ?1 AND outcome IS NOT NULL ORDER BY started_at, id",
         )?;
         let outcomes: Vec<String> = stmt.query_map(params![id], |r| r.get(0))?.collect::<rusqlite::Result<_>>()?;
         let state = BatchState::parse(&state).unwrap_or(BatchState::Voided);
@@ -902,11 +890,11 @@ impl Db {
     pub fn age_for_test(&self, ms: i64) -> Result<()> {
         let conn = self.0.lock().unwrap();
         conn.execute(
-            "UPDATE assistant_events SET created_at = created_at - ?1, expires_at = expires_at - ?1",
+            "UPDATE steward_events SET created_at = created_at - ?1, expires_at = expires_at - ?1",
             params![ms],
         )?;
-        conn.execute("UPDATE assistant_messages SET at = at - ?1", params![ms])?;
-        conn.execute("UPDATE assistant_digests SET at = at - ?1", params![ms])?;
+        conn.execute("UPDATE steward_messages SET at = at - ?1", params![ms])?;
+        conn.execute("UPDATE steward_digests SET at = at - ?1", params![ms])?;
         Ok(())
     }
 
@@ -914,7 +902,7 @@ impl Db {
     #[cfg(test)]
     pub fn batches_for_test(&self) -> Result<Vec<String>> {
         let conn = self.0.lock().unwrap();
-        let mut stmt = conn.prepare("SELECT id FROM assistant_batches ORDER BY created_at, id")?;
+        let mut stmt = conn.prepare("SELECT id FROM steward_batches ORDER BY created_at, id")?;
         Ok(stmt.query_map([], |r| r.get(0))?.collect::<rusqlite::Result<_>>()?)
     }
 
@@ -922,13 +910,13 @@ impl Db {
     #[cfg(test)]
     pub fn receipt_for_test(&self, id: &str) -> Result<Option<String>> {
         let conn = self.0.lock().unwrap();
-        Ok(conn.query_row("SELECT receipt FROM assistant_batches WHERE id = ?1", params![id], |r| r.get(0))?)
+        Ok(conn.query_row("SELECT receipt FROM steward_batches WHERE id = ?1", params![id], |r| r.get(0))?)
     }
 
     /// The attempt running, for tests.
     #[cfg(test)]
     pub fn open_attempt_for_test(&self) -> Result<Option<String>> {
         let conn = self.0.lock().unwrap();
-        Ok(conn.query_row("SELECT id FROM assistant_attempts WHERE ended_at IS NULL", [], |r| r.get(0)).optional()?)
+        Ok(conn.query_row("SELECT id FROM steward_attempts WHERE ended_at IS NULL", [], |r| r.get(0)).optional()?)
     }
 }

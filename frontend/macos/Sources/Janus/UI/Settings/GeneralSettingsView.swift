@@ -87,7 +87,7 @@ struct GeneralSettingsView: View {
 }
 
 /// The time zone Janus keeps time in: following the system, or one chosen. Loops wake, the
-/// assistant writes its brief and every time is shown by it.
+/// steward writes its brief and every time is shown by it.
 // @project-doc docs/architecture/20261031-frontend.md#ui_time_zone
 struct TimeZoneRow: View {
     let store: AppStore
@@ -97,7 +97,7 @@ struct TimeZoneRow: View {
         let chosen = tz["zone"].str
         let label = chosen.isEmpty ? tz["system"].str : tz["zones"].array.first(where: { $0["id"].str == chosen })?["label"].str ?? chosen
         let open = Binding(get: { store.timeZonePicker }, set: { store.timeZonePicker = $0 })
-        SettingRow(title: L.text("时区"), detail: L.text("值班按时间表开工、助理写简报，以及界面上的时间都按这个时区")) {
+        SettingRow(title: L.text("时区"), detail: L.text("值班按时间表开工、管家写简报，以及界面上的时间都按这个时区")) {
             Button { open.wrappedValue = true } label: {
                 HStack {
                     Text(verbatim: label).lineLimit(1)

@@ -59,7 +59,7 @@ ACP 适配器（~/.janus/cache/adapters/，按需安装）
 | Web 客户端 | `frontend/web/` 中的浏览器客户端，在手机上跟进任务、回答让任务停下来的请求；编译时嵌进编排器，由编排器提供，见 [Web 客户端](20261126-web.md) |
 | macOS 应用 | `frontend/macos/` 中的 SwiftUI 应用。安装包内带编排器和 Node.js；打开时连接已有的编排器，没有就启动包内的，见 [macOS 应用](20261031-frontend.md) |
 | 适配器管理 | 按需下载、升级、回滚 ACP 适配器，见 [ACP 适配器管理](20261031-adapters.md) |
-| 个人助理 sidecar | `backend/assistant/` 中的 Node.js 进程（pi SDK），编译进 `janus`，用到时装进 `~/.janus/cache/assistant/<版本>/`；每次唤醒启动一个，和 ACP 会话无关，见[个人助理](../domains/20261202-assistant.md#sidecar) |
+| 管家 sidecar | `backend/steward/` 中的 Node.js 进程（pi SDK），编译进 `janus`，用到时装进 `~/.janus/cache/steward/<版本>/`；每次唤醒启动一个，和 ACP 会话无关，见[管家](../domains/20261202-steward.md#sidecar) |
 
 <a id="run_data_flow"></a>
 ## 一次 Run 的数据流

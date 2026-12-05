@@ -669,7 +669,7 @@ fn prune(dir: &Path, current: &str, previous: Option<&str>, state: &AdapterState
     }
 }
 
-/// Whether `node` is new enough for a runtime component of `what` (an adapter, the assistant).
+/// Whether `node` is new enough for a runtime component of `what` (an adapter, the steward).
 /// The floor is 22.19, Pi's minimum.
 pub(crate) fn check_node(node: &str, what: &str) -> Result<()> {
     let out = run_text(Command::new(node).arg("--version"))

@@ -104,7 +104,7 @@ async fn only_the_local_token_makes_a_program_the_app() {
     assert_eq!(std::fs::metadata(&file).unwrap().permissions().mode() & 0o777, 0o600);
     let wrong = |req: reqwest::RequestBuilder| req.header("authorization", format!("Bearer {}", "0".repeat(64)));
     for (method, path) in
-        [("GET", "/api/setup"), ("POST", "/api/setup/connections"), ("GET", "/api/assistant"), ("GET", "/api/host-env")]
+        [("GET", "/api/setup"), ("POST", "/api/setup/connections"), ("GET", "/api/steward"), ("GET", "/api/host-env")]
     {
         let m = reqwest::Method::from_bytes(method.as_bytes()).unwrap();
         let url = format!("{base}{path}");
@@ -113,7 +113,7 @@ async fn only_the_local_token_makes_a_program_the_app() {
         let r = wrong(http().request(m, &url)).json_body(&json!({})).send().await.unwrap();
         assert_eq!(r.status(), StatusCode::UNAUTHORIZED, "{method} {path} with another token");
     }
-    assert_eq!(status(mac(&app).get(format!("{base}/api/assistant"))).await, StatusCode::OK);
+    assert_eq!(status(mac(&app).get(format!("{base}/api/steward"))).await, StatusCode::OK);
     let token = std::fs::read_to_string(&file).unwrap();
     let again = test_app(app.cfg.layout.home());
     assert_eq!(again.local_token().unwrap(), token.trim(), "kept across restarts");
@@ -468,29 +468,29 @@ fn phone_access_listens_on_every_interface_by_default() {
     assert_eq!(crate::http::lan::addrs(Some(Ipv6Addr::LOCALHOST.into())), [IpAddr::from(Ipv6Addr::LOCALHOST)]);
 }
 
-/// The personal assistant holds the person's most private material: a paired phone or browser
+/// The steward holds the person's most private material: a paired phone or browser
 /// gets none of it, on the network or on this Mac, and cannot approve its folder changes; the app
 /// on this Mac can.
 #[tokio::test]
-async fn the_assistant_answers_the_app_on_this_mac_only() {
-    let (app, local) = served("assistant", Via::Local).await;
+async fn the_steward_answers_the_app_on_this_mac_only() {
+    let (app, local) = served("steward", Via::Local).await;
     app.pretend_lan_listening();
     let lan = serve(&app, Via::Lan).await;
     let (_, token) = claim(&lan, &code(&app, &local).await).await;
     let phone = |req: reqwest::RequestBuilder| req.header("cookie", format!("janus_device={token}"));
     assert_eq!(status(phone(http().get(format!("{lan}/api/inbox")))).await, StatusCode::OK, "the phone is paired");
     for (method, path) in [
-        ("GET", "/api/assistant"),
-        ("PUT", "/api/assistant/settings"),
-        ("POST", "/api/assistant/messages"),
-        ("POST", "/api/assistant/proposals/p1/approve"),
-        ("POST", "/api/assistant/log/l1/undo"),
-        ("DELETE", "/api/assistant"),
-        ("POST", "/api/assistant/weixin/connect"),
-        ("POST", "/api/assistant/weixin/pin"),
-        ("POST", "/api/assistant/weixin/cancel"),
-        ("DELETE", "/api/assistant/weixin"),
-        ("GET", "/api/assistant/images/u1/1"),
+        ("GET", "/api/steward"),
+        ("PUT", "/api/steward/settings"),
+        ("POST", "/api/steward/messages"),
+        ("POST", "/api/steward/proposals/p1/approve"),
+        ("POST", "/api/steward/log/l1/undo"),
+        ("DELETE", "/api/steward"),
+        ("POST", "/api/steward/weixin/connect"),
+        ("POST", "/api/steward/weixin/pin"),
+        ("POST", "/api/steward/weixin/cancel"),
+        ("DELETE", "/api/steward/weixin"),
+        ("GET", "/api/steward/images/u1/1"),
     ] {
         let m = reqwest::Method::from_bytes(method.as_bytes()).unwrap();
         let r = phone(http().request(m.clone(), format!("{lan}{path}"))).json_body(&json!({})).send().await.unwrap();
@@ -502,7 +502,7 @@ async fn the_assistant_answers_the_app_on_this_mac_only() {
             .unwrap();
         assert_eq!(r.status(), StatusCode::FORBIDDEN, "{method} {path} from a paired page on this Mac");
     }
-    let view: Value = mac(&app).get(format!("{local}/api/assistant")).send().await.unwrap().read().await;
+    let view: Value = mac(&app).get(format!("{local}/api/steward")).send().await.unwrap().read().await;
     assert_eq!(view["setup"]["step"], "model", "the app reads it");
 }
 

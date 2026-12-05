@@ -992,7 +992,7 @@ struct Yielding<Content: View>: View {
     }
 }
 
-/// Text drawn as a QR code (the pairing link, the code WeChat gives to bind the assistant): only
+/// Text drawn as a QR code (the pairing link, the code WeChat gives to bind the steward): only
 /// drawn here, what it holds comes from the server.
 enum QRCode {
     /// `text` as a QR code, drawn crisp at any size.

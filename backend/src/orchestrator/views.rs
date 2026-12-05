@@ -289,7 +289,7 @@ impl App {
     }
 
     /// What run `row` asks of the person now, worded in `lang`, as the inbox reads it
-    /// (`Fold::asks`); the personal assistant reads it for the runs it passed on.
+    /// (`Fold::asks`); the steward reads it for the runs it passed on.
     pub(crate) fn run_asks(&self, row: &RunRow, lang: Lang) -> Result<Asks> {
         let words = Words::of(lang, &row.config, self.time_zone());
         let live = self.run(&row.id).is_some();

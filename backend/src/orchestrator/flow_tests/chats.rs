@@ -223,13 +223,13 @@ async fn a_hiring_chat_proposes_employees_the_person_creates() {
     assert_eq!(data["proposal"], newer.proposal);
     assert_eq!(data["edited"], json!(["1"]), "only what the person changed");
 
-    let (_, err) = call("propose_employees", json!({ "employees": [employee("助理", false)] })).await;
+    let (_, err) = call("propose_employees", json!({ "employees": [employee("管家", false)] })).await;
     assert!(!err);
     let third = h.app.open_proposal(&id).unwrap().unwrap();
     h.app.decline_proposed(&id, third.proposal).unwrap();
     assert!(h.app.open_proposal(&id).unwrap().is_none());
     assert!(h.app.decline_proposed(&id, third.proposal).is_err(), "declined once");
-    assert!(!h.app.roles().unwrap().iter().any(|r| r["name"] == "助理"));
+    assert!(!h.app.roles().unwrap().iter().any(|r| r["name"] == "管家"));
 
     // Each proposal is a card in the conversation where it was made, saying what became of it.
     let layout = crate::run_view::Layout { session: Some("agent:lead".into()), ..Default::default() };

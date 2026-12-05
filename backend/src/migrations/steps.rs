@@ -4,12 +4,12 @@
 //! file of what it changes.
 
 pub(super) mod agents;
-pub(super) mod assistant;
 pub(super) mod library;
 pub(super) mod memories;
 pub(super) mod roles;
 pub(super) mod runs;
 pub(super) mod settings;
+pub(super) mod steward;
 
 use anyhow::Result;
 use rusqlite::Transaction;

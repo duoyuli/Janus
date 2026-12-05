@@ -78,7 +78,7 @@ pub(crate) fn drop_custom_agents(tx: &rusqlite::Transaction) -> Result<usize> {
             rusqlite::params![ConfigKind::Connection.as_str(), id],
         )?;
     }
-    changed += super::super::edit_configs(tx, ConfigKind::Role, |_, role| {
+    changed += super::super::edit_configs(tx, ConfigKind::Role.as_str(), |_, role| {
         if !role.get("connection").and_then(Value::as_str).is_some_and(|c| custom.iter().any(|id| id == c)) {
             return false;
         }
@@ -103,7 +103,7 @@ pub(crate) fn drop_custom_agents(tx: &rusqlite::Transaction) -> Result<usize> {
 /// first; if the transaction rolls back, running it again finds the values already there.
 // @project-doc docs/architecture/20261031-data_model.md#migrations
 pub(crate) fn migrate_claude_env(tx: &rusqlite::Transaction, home: Option<&Path>) -> Result<usize> {
-    super::super::try_edit_configs(tx, ConfigKind::Connection, |id, c| {
+    super::super::try_edit_configs(tx, ConfigKind::Connection.as_str(), |id, c| {
         if c["kind"] != "claude" {
             return Ok(false);
         }
@@ -194,7 +194,7 @@ const PI_VENDORS: &[(&str, &str, &str)] = &[
 /// for the Base URL. Each is checked again.
 // @project-doc docs/domains/20261031-agents_and_roles.md#providers
 pub(crate) fn pi_custom_api(tx: &rusqlite::Transaction, home: Option<&Path>) -> Result<usize> {
-    super::super::try_edit_configs(tx, ConfigKind::Connection, |id, c| {
+    super::super::try_edit_configs(tx, ConfigKind::Connection.as_str(), |id, c| {
         if c["kind"] != "pi" || c["auth"] != "apikey" || c.contains_key("api") {
             return Ok(false);
         }

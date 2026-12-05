@@ -90,7 +90,7 @@ pub fn write(dir: &Path, args: &[&str]) -> Result<String> {
 
 /// `write`, with the commit's author and committer named here instead of taken from the
 /// repository or the person's settings, and nothing signed: for a repository Janus keeps in its
-/// home (the assistant's wiki), where who wrote each line is what the history is for.
+/// home (the steward's wiki), where who wrote each line is what the history is for.
 pub fn write_as(dir: &Path, args: &[&str], name: &str, email: &str) -> Result<String> {
     let out = command(dir)
         .args(["-c", "core.hooksPath=/dev/null", "-c", "commit.gpgsign=false", "-c", "core.quotepath=false"])

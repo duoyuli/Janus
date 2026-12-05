@@ -47,9 +47,9 @@ pub(crate) fn test_app_with(dir: &Path, set: impl FnOnce(&mut Config)) -> Arc<Ap
         // Tests retry at once; the one about the pause sets it.
         retry_after: Duration::ZERO,
         adapter_check_after: crate::adapters::FIRST_CHECK_AFTER,
-        assistant_tick: crate::assistant::work::TICK,
-        assistant_quiet: crate::assistant::QUIET_TALK,
-        assistant_first_wait: crate::db::FIRST_WAIT,
+        steward_tick: crate::steward::work::TICK,
+        steward_quiet: crate::steward::QUIET_TALK,
+        steward_first_wait: crate::db::FIRST_WAIT,
         max_concurrent_attempts: crate::config::DEFAULT_MAX_CONCURRENT_ATTEMPTS,
         max_running_runs: crate::config::DEFAULT_MAX_RUNNING_RUNS,
         max_agent_sessions: crate::config::DEFAULT_MAX_AGENT_SESSIONS,

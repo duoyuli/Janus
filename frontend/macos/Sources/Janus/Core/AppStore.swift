@@ -7,7 +7,7 @@ import SwiftUI
 enum Screen: Hashable {
     case inbox                 // what every run waits on the person for
     case chats                 // talk with one digital employee: start a chat, the recent ones
-    case assistant             // the personal assistant, apart from teams and chats
+    case steward             // the steward, apart from teams and chats
     case home(String)          // workspace id
     case run(String)           // run id
     case newWorkspace
@@ -58,47 +58,47 @@ final class AppStore {
     /// What each consolidation whose page has shown changed, note by note (`loadDreamChanges`),
     /// read again when the team memory changes.
     var dreamChanges: [String: JSON] = [:]
-    /// The personal assistant's page as the server writes it (`GET /api/assistant`), once it has
-    /// shown; read again when the global stream says the assistant changed.
-    var assistant: JSON?
+    /// The steward's page as the server writes it (`GET /api/steward`), once it has
+    /// shown; read again when the global stream says the steward changed.
+    var steward: JSON?
     /// The time zone Janus keeps time in, with the zones to choose from (`GET /api/time-zone`).
     var timeZone: JSON?
     /// The time zone panel of Settings › 通用 is open, and what is typed in its search.
     var timeZonePicker = false
     var timeZoneQuery = ""
-    /// The part of the assistant's page shown.
-    var assistantPage: AssistantPage = .home
+    /// The part of the steward's page shown.
+    var stewardPage: StewardPage = .home
     /// The part of the context page shown.
-    var assistantContext: AssistantContext = .sources
+    var stewardContext: StewardContext = .sources
     /// The wiki page open on the context page (its name), and the page as the server last wrote it
-    /// (`GET /api/assistant/wiki/page`), read again with the assistant's view.
-    var assistantWikiName: String?
-    var assistantWikiPage: JSON?
+    /// (`GET /api/steward/wiki/page`), read again with the steward's view.
+    var stewardWikiName: String?
+    var stewardWikiPage: JSON?
     /// A follow-up's goal opened to read and edit before it goes to a team.
-    var assistantSend: FollowUpSend?
-    /// The assistant's settings sheet (its name, model and privacy, WeChat): whether it is open, and its tab.
-    var assistantSettingsOpen = false
-    var assistantSettingsTab: AssistantSettingsTab = .model
-    /// The source cards on the assistant's context page opened to their settings, by source id.
-    var assistantSourcesOpen: Set<String> = []
-    /// The brief the assistant's page shows; none for the latest.
-    var assistantBrief: String?
+    var stewardSend: FollowUpSend?
+    /// The steward's settings sheet (its name, model and privacy, WeChat): whether it is open, and its tab.
+    var stewardSettingsOpen = false
+    var stewardSettingsTab: StewardSettingsTab = .model
+    /// The source cards on the steward's context page opened to their settings, by source id.
+    var stewardSourcesOpen: Set<String> = []
+    /// The brief the steward's page shows; none for the latest.
+    var stewardBrief: String?
     /// The panel of when it works (the daily brief, the organizing interval) is open.
-    var assistantScheduleOpen = false
+    var stewardScheduleOpen = false
     /// The proposal opened for approval, over the home page.
-    var assistantProposal: String?
-    /// The goal the assistant drafted for a team, opened to edit before it goes.
-    var assistantGoalDraft: String?
-    /// What the person is writing to the assistant, and the pictures pasted with it, kept while
+    var stewardProposal: String?
+    /// The goal the steward drafted for a team, opened to edit before it goes.
+    var stewardGoalDraft: String?
+    /// What the person is writing to the steward, and the pictures pasted with it, kept while
     /// they look at other pages.
-    var assistantDraft = ""
-    var assistantImages: [PastedImage] = []
-    /// When the try of the assistant's model under way started, and how the last one went
+    var stewardDraft = ""
+    var stewardImages: [PastedImage] = []
+    /// When the try of the steward's model under way started, and how the last one went
     /// (`ok`, `text`), shown beside the button.
-    var assistantTesting: Date?
-    var assistantTest: JSON?
+    var stewardTesting: Date?
+    var stewardTest: JSON?
     /// The apps Notification Center has notifications of, by notifications source, as its card
-    /// last read them (`GET /api/assistant/sources/{id}/apps`): `apps`, or why they can't be read
+    /// last read them (`GET /api/steward/sources/{id}/apps`): `apps`, or why they can't be read
     /// (`error`).
     var notificationApps: [String: JSON] = [:]
     /// Every workspace goal runs were made in, as their snapshots name it (`GET /api/runs/workspaces`).
@@ -414,7 +414,7 @@ final class AppStore {
                         // Another client put an inbox entry off, brought it back or ignored it.
                         case .named("inbox", _): await self.inbox.refresh(self)
                         case .named("devices", _): if self.lanAccess != nil { _ = await self.loadDevices() }
-                        case .named("assistant", _): if self.assistant != nil { await self.loadAssistant() }
+                        case .named("steward", _): if self.steward != nil { await self.loadSteward() }
                         case .named("timeZone", _): await self.timeZoneChanged()
                         case .named("event", let n): self.note(lists: Self.listChanges(EventKind(wire: n["type"].str), run: n["run"].str, store: self))
                         default: break
@@ -492,7 +492,7 @@ final class AppStore {
         await loadLoops()
         await loadRuns()
         await inbox.refresh(self)
-        if assistant != nil { await loadAssistant() }
+        if steward != nil { await loadSteward() }
         // An `adapters` notice sent while the stream was away is gone: what the settings page
         // shows is read again, or a version installed just after a restart stays unseen.
         if adapters != .null { await loadAdapters(quiet: true) }

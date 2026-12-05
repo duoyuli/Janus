@@ -313,23 +313,23 @@ struct LoopBadge: View {
 }
 
 /// A small tag after the title of a goal a Loop dispatched: which Loop, and (on hover) its key
-/// and source; or that the personal assistant passed it on. The goal stays the row's subject; the
+/// and source; or that the steward passed it on. The goal stays the row's subject; the
 /// tag only says where it came from.
 struct LoopMark: View {
     let store: AppStore
     let run: JSON
 
     var body: some View {
-        if RunOrigin(run["origin"].str) == .assistant {
+        if RunOrigin(run["origin"].str) == .steward {
             HStack(spacing: 3) {
                 Image(systemName: "sparkles").accessibilityHidden(true)
-                Text(verbatim: store.assistantName).lineLimit(1)
+                Text(verbatim: store.stewardName).lineLimit(1)
             }
             .font(.caption).foregroundStyle(.secondary)
             .fixedSize()
-            .help(L.text("助理转来的：目标里有你的原话"))
+            .help(L.text("管家转来的：目标里有你的原话"))
             .accessibilityElement(children: .ignore)
-            .accessibilityLabel(L.text("来自助理"))
+            .accessibilityLabel(L.text("来自管家"))
         } else if RunOrigin(run["origin"].str) == .loop {
             let name = store.loops.first { $0["id"] == run["loopId"] }?["title"].string ?? L.text("已删除的值班")
             HStack(spacing: 3) {

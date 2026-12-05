@@ -11,12 +11,12 @@ from scenarios import scenario
 
 KEY = "sk-cli-e2e-key-5b20"
 TOKEN = "sk-cli-e2e-token-91c7"
-ASSISTANT_KEY = "sk-cli-e2e-assistant-03de"
+STEWARD_KEY = "sk-cli-e2e-steward-03de"
 
 
 @scenario("cli", own=True)
 def cli(ctx, c):
-    """用命令行配置：应用首页和设置里「让 Agent 来配置」给出的那段话、说明、状态、接入 Agent 并通过检查、给数字员工绑定 Agent、助理的模型；凭据不出现在输出里，没有本机令牌的命令被拒"""
+    """用命令行配置：应用首页和设置里「让 Agent 来配置」给出的那段话、说明、状态、接入 Agent 并通过检查、给数字员工绑定 Agent、管家的模型；凭据不出现在输出里，没有本机令牌的命令被拒"""
     with ctx.private("cli") as p:
         def janus(*args, stdin=None, env=None, home=None):
             """`janus <args>` as the person's agent runs it: the server's own program, this Janus home."""
@@ -45,7 +45,7 @@ def cli(ctx, c):
           "janus guide 给出说明，按应用的语言，要求先出方案、用户确认后再改")
         code, status, _ = janus("status")
         left = " / ".join(status["left"])
-        c(code == 0 and "还没有通过检查的 Agent" in left and "个人助理还没有配模型" in left and "招聘顾问" in left,
+        c(code == 0 and "还没有通过检查的 Agent" in left and "管家还没有配模型" in left and "招聘顾问" in left,
           f"janus status 列出还差的事：{left[:160]}")
 
         # Two agents, their credentials from a variable and from stdin, each checked before it returns.
@@ -74,18 +74,18 @@ def cli(ctx, c):
         code, _, said = janus("role", "bind", "nobody", "--agent", "cli-codex")
         c(code == 1 and "没有数字员工「nobody」" in said, "没有的数字员工说清楚，退出码 1")
 
-        # The assistant's model, its key piped in; only the person consents.
-        code, shown, said = janus("assistant", "set", "--api", "anthropic", "--base-url", "https://api.example.com",
-                                  "--model", "claude-x", "--key-stdin", stdin=ASSISTANT_KEY + "\n")
-        c(code == 0 and shown["assistant"]["keySet"] and shown["assistant"]["step"] == "consent" and ASSISTANT_KEY not in said,
-          "janus assistant set 保存助理的模型和密钥，同意留给用户")
+        # The steward's model, its key piped in; only the person consents.
+        code, shown, said = janus("steward", "set", "--api", "anthropic", "--base-url", "https://api.example.com",
+                                  "--model", "claude-x", "--key-stdin", stdin=STEWARD_KEY + "\n")
+        c(code == 0 and shown["steward"]["keySet"] and shown["steward"]["step"] == "consent" and STEWARD_KEY not in said,
+          "janus steward set 保存管家的模型和密钥，同意留给用户")
         c(any("隐私说明" in x for x in shown["left"]), "还差的事里写着请用户在应用里同意")
 
         code, status, said = janus("status")
         left = " / ".join(status["left"])
         c("还没有通过检查的 Agent" not in left and "张一鸣" not in left and "招聘顾问" not in left
           and "还没有能当负责人" not in left, f"配好之后 status 不再列出这几项：{left[:200]}")
-        c(all(s not in said for s in (KEY, TOKEN, ASSISTANT_KEY)), "status 里没有任何凭据的值")
+        c(all(s not in said for s in (KEY, TOKEN, STEWARD_KEY)), "status 里没有任何凭据的值")
 
         # A command without this Janus home's local token: what an agent in Janus would run in its
         # own home, where there is no ~/.janus.

@@ -4,9 +4,9 @@
 Stages demonstration data on a scratch Janus home with the end-to-end test's drivers, in English
 and in Chinese, and pictures five pages of the app in the light and the dark appearance: the
 inbox, a delivered run's conversation with the lead with its tasks beside it, a collaborator's work log while it works,
-with its topic beside it, a workspace, and the personal assistant's home; then the web version at a
+with its topic beside it, a workspace, and the steward's home; then the web version at a
 phone's width, its inbox and a run waiting on the person side by side (frontend/web/e2e/screenshots.ts).
-The scripted agent says and writes what `content.json` gives it, and the stand-in assistant what
+The scripted agent says and writes what `content.json` gives it, and the stand-in steward what
 its lines file gives it, so the pages show plausible work, not test strings.
 The pictures are converted to sRGB and reduced to 256 colours with ImageMagick.
 
@@ -30,7 +30,7 @@ sys.path[:0] = [HERE, os.path.join(HERE, "..", "..", "..", "backend", "e2e")]
 from app import App  # noqa: E402
 from lib import ROOT, Fake, Failure, Registry, Server, free_addr, git_repo, http, local_token, run, say, stand_in_adapters, wait  # noqa: E402
 from product import build  # noqa: E402
-from scenarios.assistant import stand_in_sidecar  # noqa: E402
+from scenarios.steward import stand_in_sidecar  # noqa: E402
 
 # Workspace paths show in the pictures, so the scratch directory is a short one that names nobody.
 BASE = "/tmp/demo"
@@ -40,7 +40,7 @@ SRGB = "/System/Library/ColorSync/Profiles/sRGB Profile.icc"
 # is still Chinese in the English interface. Pixel rows kept, the last 40 fading out.
 CUT = {("delivery", "en"): 880}
 # Each picture: the app's own, or the web version's two phone pages side by side.
-PAGES = ("inbox", "delivery", "session", "workspace", "assistant", "web")
+PAGES = ("inbox", "delivery", "session", "workspace", "steward", "web")
 WEB_PAGES = ("web-inbox", "web-run")
 # Around each phone page, and between the two.
 WEB_BORDER = {"light": "#d0d7de", "dark": "#3d444d"}
@@ -239,9 +239,9 @@ TEXTS = {
             "H2": {"summary": "All 23 links resolve.", "verdict": "approved", "checks": [{"method": "command", "evidence": "lychee docs/onboarding.md: 23 OK, 0 errors"}],
                    "evidence": ["lychee docs/onboarding.md: 23 OK, 0 errors"]},
         },
-        # The personal assistant: a Downloads folder it may organize, what the person said in Claude
+        # The steward: a Downloads folder it may organize, what the person said in Claude
         # Code, and three exchanges. `files` are the folder's; `said` the person's session lines.
-        "assistant": {
+        "steward": {
             "folder": "Downloads",
             "files": {"Q3 revenue report.xlsx": "", "Contract draft - Northwind.docx": "", "Invoice 2026-11.pdf": "",
                       "notes from the offsite.txt": "Offsite notes: hire a second QA engineer, move the release to Thursdays."},
@@ -354,7 +354,7 @@ TEXTS = {
             "H2": {"summary": "23 个链接都能打开。", "verdict": "approved", "checks": [{"method": "command", "evidence": "lychee docs/onboarding.md：23 OK，0 errors"}],
                    "evidence": ["lychee docs/onboarding.md：23 OK，0 errors"]},
         },
-        "assistant": {
+        "steward": {
             "folder": "下载",
             "files": {"第三季度营收报表.xlsx": "", "合作合同草稿-星河.docx": "", "发票-2026-11.pdf": "",
                       "团建会议记录.txt": "团建会议记录：再招一名测试，发布改到每周四。"},
@@ -408,10 +408,10 @@ def content(t):
     }
 
 
-def assistant(api, t, lines):
-    """The personal assistant set up on the demonstration data, its lines file written to `lines`:
+def steward(api, t, lines):
+    """The steward set up on the demonstration data, its lines file written to `lines`:
     a brief, and three exchanges that leave follow-ups, a folder proposal and a line in the wiki."""
-    a = t["assistant"]
+    a = t["steward"]
     folder = os.path.join(BASE, "host", a["folder"])
     os.makedirs(folder)
     for name, text in a["files"].items():
@@ -422,10 +422,10 @@ def assistant(api, t, lines):
     with open(os.path.join(projects, "s1.jsonl"), "w") as f:
         for said in a["said"]:
             f.write(json.dumps({"type": "user", "cwd": "/work/ledger", "message": {"role": "user", "content": said}}, ensure_ascii=False) + "\n")
-    api("PUT", "/api/assistant/settings", {"api": "anthropic", "baseUrl": "https://api.anthropic.com", "model": "claude-haiku-5-5", "key": "demo-not-a-key"})
-    api("POST", "/api/assistant/consent", {"agree": True})
-    source = api("POST", "/api/assistant/sources", {"kind": "folder", "path": folder, "organize": True})["id"]
-    api("POST", "/api/assistant/sources", {"kind": "sessions"})
+    api("PUT", "/api/steward/settings", {"api": "anthropic", "baseUrl": "https://api.anthropic.com", "model": "claude-haiku-5-5", "key": "demo-not-a-key"})
+    api("POST", "/api/steward/consent", {"agree": True})
+    source = api("POST", "/api/steward/sources", {"kind": "folder", "path": folder, "organize": True})["id"]
+    api("POST", "/api/steward/sources", {"kind": "sessions"})
     # The brief's prompt is in the language the Mac app gives agents.
     script = [{"when": when, "say": a["brief"]} for when in ("写今天的简报", "Write today's brief")]
     for said, calls, reply in a["talk"]:
@@ -433,9 +433,9 @@ def assistant(api, t, lines):
                        "calls": [[name, dict(args, source=source) if name == "propose_folder_changes" else args] for name, args in calls]})
     with open(lines, "w") as f:
         json.dump(script, f, ensure_ascii=False)
-    api("POST", "/api/assistant/brief", None, 120)
+    api("POST", "/api/steward/brief", None, 120)
     for said, _, _ in a["talk"]:
-        api("POST", "/api/assistant/messages", {"text": said}, 120)
+        api("POST", "/api/steward/messages", {"text": said}, 120)
 
 
 def stage(lang, server_bin, app_bin, node, raw):
@@ -450,7 +450,7 @@ def stage(lang, server_bin, app_bin, node, raw):
         os.makedirs(d)
     open(MARK, "w").close()
     stand_in_adapters(home, sys.executable)
-    lines = os.path.join(BASE, "assistant-lines.json")
+    lines = os.path.join(BASE, "steward-lines.json")
     stand_in_sidecar(home, sys.executable, lines)
     addr = free_addr()
     env = {"JANUS_NODE": node, "npm_config_registry": Registry().url, "JANUS_MAX_RUNNING_RUNS": "32"}
@@ -566,8 +566,8 @@ def stage(lang, server_bin, app_bin, node, raw):
         shoot("workspace", "open home:ledger")
         shoot("inbox", "open inbox")
 
-        assistant(api, t, lines)
-        shoot("assistant", "open assistant", "assistant-page home")
+        steward(api, t, lines)
+        shoot("steward", "open steward", "steward-page home")
 
         # The web version on a phone: the inbox, and the storefront's run with its approval and question.
         run([node, os.path.join("e2e", "screenshots.ts"), f"http://{addr}", lang, store, raw], cwd=os.path.join(ROOT, "frontend", "web"),

@@ -2,7 +2,7 @@
 //!
 //! - The language the app is used in (`PUT /api/language`): what Janus writes to agents in.
 //! - The time zone Janus keeps time in: the one the person chose in the general settings, or the
-//!   system's. Every clock time follows it: when a Loop wakes, when the assistant writes its brief,
+//!   system's. Every clock time follows it: when a Loop wakes, when the steward writes its brief,
 //!   and the times the service writes for the app.
 // @project-doc docs/domains/20261202-time_zone.md#rules
 // @project-doc docs/domains/20261031-goal_mode.md#prompt_language

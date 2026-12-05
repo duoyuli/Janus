@@ -93,8 +93,8 @@ struct MainView: View {
             InboxView(store: store)
         case .chats:
             ChatsView(store: store)
-        case .assistant:
-            AssistantView(store: store)
+        case .steward:
+            StewardView(store: store)
         case .home(let id):
             if let ws = store.workspace(id) { HomeView(store: store, ws: ws).id(id) }
             else if let past = store.pastWorkspaces.first(where: { $0["id"].str == id }) { PastWorkspaceView(store: store, ws: past) }
@@ -128,9 +128,9 @@ struct Sidebar: View {
             InboxButton(store: store).padding(.top, 10)
             ScrollView {
                 VStack(alignment: .leading, spacing: 1) {
-                    // The person's own assistant: a section of its own, apart from teams and chats.
-                    SidebarHeading(title: L.text("助理"))
-                    AssistantButton(store: store)
+                    // The person's own steward: a section of its own, apart from teams and chats.
+                    SidebarHeading(title: L.text("管家"))
+                    StewardButton(store: store)
                     // Every workspace, one row each: a click opens it (its task records are on its
                     // page), the plus makes a new one.
                     SidebarHeading(title: L.text("团队"), plus: L.text("新建工作区…")) {
@@ -439,25 +439,25 @@ struct InboxButton: View {
     }
 }
 
-/// The personal assistant, by its name, in a section of its own above the teams. Its
+/// The steward, by its name, in a section of its own above the teams. Its
 /// proposals waiting for approval are counted; the dot shows while it is at work.
-struct AssistantButton: View {
+struct StewardButton: View {
     let store: AppStore
 
     private var on: Bool {
-        if case .assistant = store.screen { return true }
+        if case .steward = store.screen { return true }
         return false
     }
 
     var body: some View {
-        let n = store.assistant?["today"]["proposals"].array.count ?? 0
-        SidebarItem(title: store.assistantName, selected: on, waiting: n, live: store.assistant?["working"].string != nil,
-                    help: L.text("你的个人助理：简报、跟进和个人 Wiki"),
+        let n = store.steward?["today"]["proposals"].array.count ?? 0
+        SidebarItem(title: store.stewardName, selected: on, waiting: n, live: store.steward?["working"].string != nil,
+                    help: L.text("你的管家：简报、跟进和个人 Wiki"),
                     accessibility: n > 0 ? L.text("\(n) 个整理方案等你审批") : "",
-                    action: { store.open(.assistant) }) {
+                    action: { store.open(.steward) }) {
             Image(systemName: "person.crop.circle").foregroundStyle(on ? Color.primary : Color.secondary)
         }
-        .task { if store.assistant == nil { await store.loadAssistant() } }
+        .task { if store.steward == nil { await store.loadSteward() } }
     }
 }
 

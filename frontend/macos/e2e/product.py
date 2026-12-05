@@ -55,12 +55,12 @@ def build(packaged):
 WORKERS = 6
 # The waits the shared server runs on instead of the built-in ones, in milliseconds
 # (docs/interfaces/20261031-configuration.md#test_timers): a failed attempt is tried again after a
-# second, not 30; the assistant's minute is 2 seconds, and it judges what came in once the
+# second, not 30; the steward's minute is 2 seconds, and it judges what came in once the
 # conversation was quiet for 6 (not 3 minutes) and the first event waited 2 (not a minute). The
 # built-in waits are held by the backend's tests. A scenario's own server keeps the built-in ones
 # unless the scenario shortens them: the real agents' smoke test runs as a person's Janus does.
-SHORT_WAITS = {"JANUS_RETRY_AFTER_MS": "1000", "JANUS_ASSISTANT_TICK_MS": "2000", "JANUS_ASSISTANT_QUIET_MS": "6000",
-               "JANUS_ASSISTANT_FIRST_WAIT_MS": "2000"}
+SHORT_WAITS = {"JANUS_RETRY_AFTER_MS": "1000", "JANUS_STEWARD_TICK_MS": "2000", "JANUS_STEWARD_QUIET_MS": "6000",
+               "JANUS_STEWARD_FIRST_WAIT_MS": "2000"}
 
 
 class Apps:
@@ -70,20 +70,20 @@ class Apps:
     pictures end up in one folder, `report/app`."""
 
     # What a scenario can leave open or changed, put back: sheets and the settings panel (closed
-    # once no sheet is left), the time zone search, the assistant's schedule panel and proposal,
+    # once no sheet is left), the time zone search, the steward's schedule panel and proposal,
     # the window pictures are taken of, the conversation's display level, the send key and the
     # update channel; then the inbox.
-    RESET = ("close-sheet", "time-zone-search", "assistant-schedule", "assistant-proposal", "window",
+    RESET = ("close-sheet", "time-zone-search", "steward-schedule", "steward-proposal", "window",
              "density summary", "send-key commandReturn", "update-channel stable", "open inbox")
 
     @staticmethod
     def reset(app):
         """Put `app` back as a scenario expects to find it, checked from its state."""
         st = app.do(*Apps.RESET)
-        left = {k: st.get(k) for k in ("sheets", "settings", "screen", "timeZoneMatches", "assistantScheduleOpen", "assistantProposal",
+        left = {k: st.get(k) for k in ("sheets", "settings", "screen", "timeZoneMatches", "stewardScheduleOpen", "stewardProposal",
                                        "sendKey", "updateChannel")}
-        if left != {"sheets": 0, "settings": False, "screen": "Optional(Janus.Screen.inbox)", "timeZoneMatches": None, "assistantScheduleOpen": False,
-                    "assistantProposal": None, "sendKey": "commandReturn", "updateChannel": "stable"}:
+        if left != {"sheets": 0, "settings": False, "screen": "Optional(Janus.Screen.inbox)", "timeZoneMatches": None, "stewardScheduleOpen": False,
+                    "stewardProposal": None, "sendKey": "commandReturn", "updateChannel": "stable"}:
             raise Failure(f"应用没能回到干净的状态：{left}")
 
     def __init__(self, binary, home, report, workers):

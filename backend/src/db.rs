@@ -10,15 +10,14 @@ use serde::Serialize;
 use serde_json::Value;
 use std::sync::Mutex;
 
-mod assistant;
 mod evidence;
 mod inbox_marks;
 mod judge;
 mod memories;
+mod steward;
 mod teams;
 mod weixin;
 mod wiki;
-pub use assistant::{FolderOp, Item, LogEntry, LogKind, Message, MessageKind, Picture, Proposal, ProposalStatus, Via};
 pub use evidence::{Evidence, Gap, GapKind, NoticeCursor, NoticeItem, RecordBy};
 pub use inbox_marks::InboxMark;
 #[cfg(test)]
@@ -28,6 +27,7 @@ pub use judge::{
     SkipAsked, SkipWhy, SkipWrite, Snapshot, TellAsked, TellWrite, normalized,
 };
 pub use memories::{ChangeBy, Memory, MemoryChange, MemoryKind, MemoryRevision, MemoryWrite, NoteRef};
+pub use steward::{FolderOp, Item, LogEntry, LogKind, Message, MessageKind, Picture, Proposal, ProposalStatus, Via};
 pub use teams::{Delegation, DelegationState, DraftWhy, TeamNote, TeamNoteKind};
 pub use weixin::{Lapse, WeixinDelivery, WeixinIn, WeixinLink};
 pub use wiki::{Citation, FollowUp, Suggestion, SuggestionAction, SuggestionState};
@@ -88,10 +88,10 @@ wire_enum! {
         LanAccess = "lan_access",
         /// The time zone Janus keeps time in (`zone`), one row; none follows the system.
         TimeZone = "time_zone",
-        /// The personal assistant's settings (`assistant::Settings`), one row.
-        Assistant = "assistant",
-        /// A source of the personal assistant (`assistant::Source`).
-        AssistantSource = "assistant_source",
+        /// The steward's settings (`steward::Settings`), one row.
+        Steward = "steward",
+        /// A source of the steward (`steward::Source`).
+        StewardSource = "steward_source",
         /// Janus's own marks, such as `seeded` once the default roles were written.
         Meta = "meta",
     }

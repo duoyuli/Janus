@@ -5,7 +5,7 @@ import SwiftUI
 /// `<dir>/cmd` and saves pictures of its own window, so screens can be checked without screen
 /// recording rights (docs/operations/20261031-testing.md#macos_app).
 ///
-///     open inbox | open assistant | open run:<id> | open home:<ws> | open settings:<tab> (library:skill|library:mcp for the library's tabs; permissions|updates|host-env for a section of 通用) | page board|audit|team|task:<id>|agent:<id>
+///     open inbox | open steward | open run:<id> | open home:<ws> | open settings:<tab> (library:skill|library:mcp for the library's tabs; permissions|updates|host-env for a section of 通用) | page board|audit|team|task:<id>|agent:<id>
 ///     workspace <id> | brief <id> (its settings, or its shared material) | loop-new <id> | host-hide <path> on|off | host-defaults | host-try <command>
 ///     role <id> | agent-edit <id>|new | mcp-edit new|<name>|catalog:<pick> [json] | close-sheet (done once no sheet is left) | doc <path> | size <w>x<h> | shot <name>
 ///     fold usage|review|tasks|all|<task>|row:<id> [open|closed]
@@ -97,7 +97,7 @@ enum Snapshots {
             case "inbox": store.open(.inbox)
             case "chats": store.open(.chats)
             // The settings panel covers the window: the person closes it before going elsewhere.
-            case "assistant": store.showingSettings = false; store.open(.assistant)
+            case "steward": store.showingSettings = false; store.open(.steward)
             case "home": store.open(.home(kv.last ?? ""))
             case "settings":
                 // Permissions and updates are sections of the general pane, not tabs.
@@ -295,32 +295,32 @@ enum Snapshots {
         case "wake-all": for e in store.inbox.later { await store.inbox.wake(e.key, store: store) }
         case "ignore": await store.inbox.ignore(arg, store: store)
         case "close-window": NSApp.windows.first { $0.isVisible && $0.canBecomeMain }?.close()
-        // The assistant's page as the person uses it: a page (`assistant-page home|briefs`, a part
+        // The steward's page as the person uses it: a page (`steward-page home|briefs`, a part
         // of the context page `sources|wiki|log`, or `model|weixin`, a tab of its settings sheet), a source card opened to its settings
-        // (`assistant-source-open <id>`), a brief (`assistant-brief <id>`, `latest`), a proposal
-        // opened for approval (`assistant-proposal <id>`), approving some of its changes
-        // (`assistant-approve <id> 0,2`), undoing a log entry (`assistant-undo <id>`), ticking a
-        // follow-up off (`assistant-follow-up-done <id>`), changing a source (`assistant-source`),
-        // writing in the field (`assistant-draft <text>`).
-        case "assistant-page":
-            if let tab = AssistantSettingsTab(rawValue: arg) {
-                // The sheet is the assistant page's: shown over it.
+        // (`steward-source-open <id>`), a brief (`steward-brief <id>`, `latest`), a proposal
+        // opened for approval (`steward-proposal <id>`), approving some of its changes
+        // (`steward-approve <id> 0,2`), undoing a log entry (`steward-undo <id>`), ticking a
+        // follow-up off (`steward-follow-up-done <id>`), changing a source (`steward-source`),
+        // writing in the field (`steward-draft <text>`).
+        case "steward-page":
+            if let tab = StewardSettingsTab(rawValue: arg) {
+                // The sheet is the steward page's: shown over it.
                 store.showingSettings = false
-                if store.screen != .assistant { store.open(.assistant) }
-                store.assistantSettingsTab = tab
-                store.assistantSettingsOpen = true
+                if store.screen != .steward { store.open(.steward) }
+                store.stewardSettingsTab = tab
+                store.stewardSettingsOpen = true
             } else {
-                store.assistantSettingsOpen = false
-                if let part = AssistantContext(rawValue: arg) { store.showAssistantContext(part) } else { store.assistantPage = AssistantPage(rawValue: arg) ?? .home }
+                store.stewardSettingsOpen = false
+                if let part = StewardContext(rawValue: arg) { store.showStewardContext(part) } else { store.stewardPage = StewardPage(rawValue: arg) ?? .home }
             }
-        case "assistant-source-open": store.assistantSourcesOpen.insert(arg)
-        case "assistant-brief": await store.showAssistantBrief(arg == "latest" ? nil : arg)
-        case "assistant-proposal": store.assistantProposal = arg.isEmpty ? nil : arg
-        case "assistant-draft": store.assistantDraft = arg
-        // Trying the model as the button does (`assistant-test`), collecting as 「现在看一遍」 does
-        // (`assistant-collect`).
-        case "assistant-test": await store.testAssistant()
-        case "assistant-collect": await store.collectAssistant()
+        case "steward-source-open": store.stewardSourcesOpen.insert(arg)
+        case "steward-brief": await store.showStewardBrief(arg == "latest" ? nil : arg)
+        case "steward-proposal": store.stewardProposal = arg.isEmpty ? nil : arg
+        case "steward-draft": store.stewardDraft = arg
+        // Trying the model as the button does (`steward-test`), collecting as 「现在看一遍」 does
+        // (`steward-collect`).
+        case "steward-test": await store.testSteward()
+        case "steward-collect": await store.collectSteward()
         // Janus's time zone as Settings › 通用 chooses it (`time-zone Asia/Tokyo`, `time-zone` for the system's).
         case "time-zone": await store.setTimeZone(arg)
         // The time zone panel opened with something typed in its search (`time-zone-search shang`),
@@ -328,32 +328,32 @@ enum Snapshots {
         case "time-zone-search":
             store.timeZoneQuery = arg
             store.timeZonePicker = !arg.isEmpty
-        // The assistant's name as the settings set it (`assistant-name 小周`, `assistant-name` for the default).
-        case "assistant-name": await store.setAssistantName(arg)
+        // The steward's name as the settings set it (`steward-name 小周`, `steward-name` for the default).
+        case "steward-name": await store.setStewardName(arg)
         // The daily brief's time, with the channels it also goes to switched on, and the organizing
-        // interval, as the schedule panel saves them (`assistant-brief-at 07:45`, `off`,
-        // `off briefWeixin`; `assistant-organize-minutes 30`, `0`).
-        case "assistant-brief-at":
+        // interval, as the schedule panel saves them (`steward-brief-at 07:45`, `off`,
+        // `off briefWeixin`; `steward-organize-minutes 30`, `0`).
+        case "steward-brief-at":
             let p = arg.split(separator: " ").map(String.init)
             let at = p.first ?? ""
-            await store.setAssistantBrief(at: at == "off" ? "" : at, to: Dictionary(uniqueKeysWithValues: p.dropFirst().map { ($0, true) }))
-        case "assistant-organize-minutes": await store.setAssistantOrganize(minutes: Int(arg) ?? 0)
-        // Proactive reminders switched as their switch does once confirmed (`assistant-proactive on|off`),
-        // and the quiet hours saved (`assistant-quiet 22:00 08:00`).
-        case "assistant-proactive": await store.setAssistantProactive(arg == "on")
-        case "assistant-quiet":
+            await store.setStewardBrief(at: at == "off" ? "" : at, to: Dictionary(uniqueKeysWithValues: p.dropFirst().map { ($0, true) }))
+        case "steward-organize-minutes": await store.setStewardOrganize(minutes: Int(arg) ?? 0)
+        // Proactive reminders switched as their switch does once confirmed (`steward-proactive on|off`),
+        // and the quiet hours saved (`steward-quiet 22:00 08:00`).
+        case "steward-proactive": await store.setStewardProactive(arg == "on")
+        case "steward-quiet":
             let p = arg.split(separator: " ").map(String.init)
-            if p.count == 2 { await store.setAssistantQuiet(from: p[0], to: p[1]) }
+            if p.count == 2 { await store.setStewardQuiet(from: p[0], to: p[1]) }
         // The schedule panel opened or closed as its button and 「取消」 do
-        // (`assistant-schedule open`, `assistant-schedule`).
-        case "assistant-schedule": store.assistantScheduleOpen = arg == "open"
+        // (`steward-schedule open`, `steward-schedule`).
+        case "steward-schedule": store.stewardScheduleOpen = arg == "open"
         // A brief deleted, and the conversation cleared, as their buttons do once confirmed
-        // (`assistant-drop-brief <id>`, `assistant-clear`).
-        case "assistant-drop-brief": await store.dropAssistantBrief(arg)
-        case "assistant-clear": await store.clearAssistantMessages()
-        // WeChat as its tab's buttons do (`assistant-weixin connect`, `cancel`, `disconnect` once
+        // (`steward-drop-brief <id>`, `steward-clear`).
+        case "steward-drop-brief": await store.dropStewardBrief(arg)
+        case "steward-clear": await store.clearStewardMessages()
+        // WeChat as its tab's buttons do (`steward-weixin connect`, `cancel`, `disconnect` once
         // confirmed, `pin 123456`).
-        case "assistant-weixin":
+        case "steward-weixin":
             let p = arg.split(separator: " ").map(String.init)
             switch p.first {
             case "connect": await store.connectWeixin()
@@ -362,17 +362,17 @@ enum Snapshots {
             case "pin": await store.weixinPin(p.count > 1 ? p[1] : "")
             default: break
             }
-        case "assistant-approve":
+        case "steward-approve":
             let p = arg.split(separator: " ").map(String.init)
             await store.approveProposal(p.first ?? "", changes: (p.count > 1 ? p[1] : "").split(separator: ",").compactMap { Int($0) })
-        case "assistant-undo": await store.undoAssistant(arg)
+        case "steward-undo": await store.undoSteward(arg)
         // The teams as their settings tab and the drafts' buttons do: a workspace's choice
-        // (`assistant-team <workspace> off|ask|auto`), a draft opened to edit (`assistant-goal-draft
-        // <id>`, empty to close), sent with the goal as edited or as written (`assistant-send-draft
-        // <id> [goal]`), let go (`assistant-decline-draft <id>`).
-        case "assistant-team":
+        // (`steward-team <workspace> off|ask|auto`), a draft opened to edit (`steward-goal-draft
+        // <id>`, empty to close), sent with the goal as edited or as written (`steward-send-draft
+        // <id> [goal]`), let go (`steward-decline-draft <id>`).
+        case "steward-team":
             let p = arg.split(separator: " ").map(String.init)
-            if p.count == 2 { await store.setAssistantTeam(p[0], access: p[1]) }
+            if p.count == 2 { await store.setStewardTeam(p[0], access: p[1]) }
         // 反馈: open its sheet, or send text as the sheet's button does (no browser while a test drives).
         case "feedback": store.givingFeedback = true
         // The guide as its buttons drive it: opened again from Settings › 通用 (`guide`, or
@@ -391,18 +391,18 @@ enum Snapshots {
             store.showingSettings = false
             store.editingWorkspace = nil
         case "feedback-send": store.sendFeedback(arg, withInfo: true)
-        case "assistant-goal-draft": store.assistantGoalDraft = arg.isEmpty ? nil : arg
-        case "assistant-send-draft":
+        case "steward-goal-draft": store.stewardGoalDraft = arg.isEmpty ? nil : arg
+        case "steward-send-draft":
             let p = arg.split(separator: " ", maxSplits: 1).map(String.init)
-            if let id = p.first { await store.sendAssistantDraft(id, goal: p.count > 1 ? p[1] : nil) }
-        case "assistant-decline-draft": await store.declineAssistantDraft(arg)
-        case "assistant-follow-up-done": await store.tickFollowUp(arg, done: true)
-        // A follow-up's goal opened before it goes, to the team the assistant named or, when it
-        // named none, the given one or the first it can go to (`assistant-follow-up-send <id>
-        // [workspace]`), and sent as it stands as 「派出」 does (`assistant-follow-up-confirm`).
-        case "assistant-follow-up-send":
+            if let id = p.first { await store.sendStewardDraft(id, goal: p.count > 1 ? p[1] : nil) }
+        case "steward-decline-draft": await store.declineStewardDraft(arg)
+        case "steward-follow-up-done": await store.tickFollowUp(arg, done: true)
+        // A follow-up's goal opened before it goes, to the team the steward named or, when it
+        // named none, the given one or the first it can go to (`steward-follow-up-send <id>
+        // [workspace]`), and sent as it stands as 「派出」 does (`steward-follow-up-confirm`).
+        case "steward-follow-up-send":
             let p = arg.split(separator: " ").map(String.init)
-            let view = store.assistant ?? .null
+            let view = store.steward ?? .null
             let rows = view["today"]["followUps"].array + view["brief"]["send"].array
             if let row = rows.first(where: { $0["id"].str == p.first }) {
                 let targets = view["today"]["sendTo"].array
@@ -416,22 +416,22 @@ enum Snapshots {
                 }
                 if let team { store.prepareFollowUpSend(row, team: team) }
             }
-        case "assistant-follow-up-confirm": await store.confirmFollowUpSend()
-        // A page of the wiki opened on the context page (`assistant-wiki-open <name>`), and a
-        // suggestion answered as its buttons do (`assistant-suggestion <id> accept|dismiss`).
-        case "assistant-wiki-open": await store.openWikiPage(arg)
-        case "assistant-suggestion":
+        case "steward-follow-up-confirm": await store.confirmFollowUpSend()
+        // A page of the wiki opened on the context page (`steward-wiki-open <name>`), and a
+        // suggestion answered as its buttons do (`steward-suggestion <id> accept|dismiss`).
+        case "steward-wiki-open": await store.openWikiPage(arg)
+        case "steward-suggestion":
             let p = arg.split(separator: " ").map(String.init)
             if p.count == 2 { await store.answerSuggestion(p[0], accept: p[1] == "accept") }
-        // A source changed as its card does (`assistant-source <id> <json>`), such as its session folders.
-        case "assistant-source":
+        // A source changed as its card does (`steward-source <id> <json>`), such as its session folders.
+        case "steward-source":
             let p = arg.split(separator: " ", maxSplits: 1).map(String.init)
-            if p.count == 2, let body = try? JSON.parse(Data(p[1].utf8)) { await store.updateAssistantSource(p[0], body) }
+            if p.count == 2, let body = try? JSON.parse(Data(p[1].utf8)) { await store.updateStewardSource(p[0], body) }
         // An app of a notifications card put in a tier, as its menu does
-        // (`assistant-notice-app <source id> <bundle id> off|collect|judge`).
-        case "assistant-notice-app":
+        // (`steward-notice-app <source id> <bundle id> off|collect|judge`).
+        case "steward-notice-app":
             let p = arg.split(separator: " ").map(String.init)
-            if p.count == 3, let source = store.assistant?["sources"].array.first(where: { $0["id"].str == p[0] }) {
+            if p.count == 3, let source = store.steward?["sources"].array.first(where: { $0["id"].str == p[0] }) {
                 await store.setNotificationTier(source, p[1], p[2])
             }
         case "back": store.back()
@@ -503,15 +503,15 @@ enum Snapshots {
                      "wakes": $0["status"]["wakes"], "label": JSON(LoopText.phase($0).0),
                      "schedule": JSON(LoopText.schedule($0)), "asked": LoopText.asked($0).map(JSON.init) ?? .null]
                 }),
-                // The assistant's page as the app last read it, and the tab shown.
-                "assistant": store.assistant ?? .null, "assistantPage": JSON(store.assistantPage.rawValue), "assistantContext": JSON(store.assistantContext.rawValue),
-                "assistantSettings": JSON(store.assistantSettingsOpen), "assistantSettingsTab": JSON(store.assistantSettingsTab.rawValue),
-                "assistantSourcesOpen": JSON.array(store.assistantSourcesOpen.sorted().map { JSON($0) }), "assistantProposal": store.assistantProposal.map { JSON($0) } ?? .null,
-                "assistantGoalDraft": store.assistantGoalDraft.map { JSON($0) } ?? .null,
+                // The steward's page as the app last read it, and the tab shown.
+                "steward": store.steward ?? .null, "stewardPage": JSON(store.stewardPage.rawValue), "stewardContext": JSON(store.stewardContext.rawValue),
+                "stewardSettings": JSON(store.stewardSettingsOpen), "stewardSettingsTab": JSON(store.stewardSettingsTab.rawValue),
+                "stewardSourcesOpen": JSON.array(store.stewardSourcesOpen.sorted().map { JSON($0) }), "stewardProposal": store.stewardProposal.map { JSON($0) } ?? .null,
+                "stewardGoalDraft": store.stewardGoalDraft.map { JSON($0) } ?? .null,
                 // The wiki page open (its name, and the page as the app last read it), and the
                 // follow-up opened to send (`id`, `team`, `goal`).
-                "assistantWikiName": store.assistantWikiName.map { JSON($0) } ?? .null, "assistantWikiPage": store.assistantWikiPage ?? .null,
-                "assistantSend": store.assistantSend.map { ["id": JSON($0.id), "team": JSON($0.team), "goal": JSON($0.goal)] } ?? .null,
+                "stewardWikiName": store.stewardWikiName.map { JSON($0) } ?? .null, "stewardWikiPage": store.stewardWikiPage ?? .null,
+                "stewardSend": store.stewardSend.map { ["id": JSON($0.id), "team": JSON($0.team), "goal": JSON($0.goal)] } ?? .null,
                 // 反馈: whether its sheet is open and the GitHub page it last opened.
                 // The guide: the page shown, the one left to do its step, whether it was seen, and
                 // the first steps as its pages show them.
@@ -521,7 +521,7 @@ enum Snapshots {
                 // 「让 Agent 来配置」: where its popover is open and the line it shows and copies.
                 "agentSetup": ["open": store.agentSetupOpen.map { JSON($0.rawValue) } ?? .null, "prompt": store.byAgent["prompt"]],
                 "feedback": ["open": JSON(store.givingFeedback), "link": store.feedbackLink.map { JSON($0.absoluteString) } ?? .null],
-                "assistantDraft": JSON(store.assistantDraft), "assistantScheduleOpen": JSON(store.assistantScheduleOpen), "assistantTest": store.assistantTest ?? .null,
+                "stewardDraft": JSON(store.stewardDraft), "stewardScheduleOpen": JSON(store.stewardScheduleOpen), "stewardTest": store.stewardTest ?? .null,
                 "notificationApps": .object(store.notificationApps),
                 // Settings › 通用 › 时区 as read from the server, and the zone the app writes its own dates in.
                 "timeZone": store.timeZone ?? .null, "timeZoneMatches": store.timeZonePicker ? JSON.array(TimeZoneSearch.matches(store.timeZone?["zones"].array ?? [], store.timeZoneQuery.trimmingCharacters(in: .whitespaces)).map { $0["id"] }) : .null, "appZone": JSON(NSTimeZone.default.identifier),
@@ -787,7 +787,7 @@ enum Snapshots {
         case "doc": if let run = store.run { ArtifactWindow.open(run: run, path: arg, title: (arg as NSString).lastPathComponent) } else { ArtifactWindow.open(path: arg) }
         case "window": target = arg.isEmpty ? nil : arg
         // The longest scroll view on screen scrolled to its end, as the person scrolls to what is
-        // below the fold (the last cards of Settings › 助理).
+        // below the fold (the last cards of Settings › 管家).
         case "scroll-end":
             if let v = longestScroll(), let d = v.documentView {
                 v.contentView.scroll(to: NSPoint(x: 0, y: d.isFlipped ? max(0, d.frame.height - v.contentView.bounds.height) : 0))

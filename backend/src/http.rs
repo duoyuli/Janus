@@ -15,7 +15,6 @@ use axum::{Json, Router};
 use serde_json::json;
 use std::sync::Arc;
 
-mod assistant;
 mod devices;
 mod files;
 pub mod lan;
@@ -24,6 +23,7 @@ mod loops;
 mod memory;
 mod runs;
 mod setup;
+mod steward;
 mod streams;
 mod views;
 mod web;
@@ -229,7 +229,7 @@ pub enum Client {
 
 /// Refuse to any other client, paired devices too, what only the app on this Mac may do: make a
 /// pairing code, unpair, turn phone access on or off, read or change what of the home folder agents
-/// reach, the personal assistant. A route is the app's where the router says so
+/// reach, the steward. A route is the app's where the router says so
 /// (`route_layer(from_fn_with_state("<what>", app_only))`), never by a check inside its handler.
 // @project-doc docs/operations/20261031-security.md#paired_devices
 async fn app_only(
@@ -364,7 +364,7 @@ pub fn router(app: Arc<App>, via: Via) -> Router {
         // Every other path is the web client: its files, or its page.
         .fallback(web::serve)
         // Goals and messages carry pasted images as base64 (10 images of up to 10 MB each).
-        .merge(assistant::routes())
+        .merge(steward::routes())
         .layer(axum::extract::DefaultBodyLimit::max(160 * 1024 * 1024))
         .layer(axum::middleware::from_fn_with_state((app.clone(), via), devices::guard))
         .with_state(app)

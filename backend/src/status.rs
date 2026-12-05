@@ -55,14 +55,14 @@ wire_enum! {
 
 wire_enum! {
     /// Who asked for a goal run (`runs.origin`): the person on a workspace's home, a Loop that
-    /// dispatched it (then `runs.loop_id` names the Loop), or the personal assistant, passing on
-    /// what the person asked of it (then `assistant_delegations.run` names the run).
+    /// dispatched it (then `runs.loop_id` names the Loop), or the steward, passing on
+    /// what the person asked of it (then `steward_delegations.run` names the run).
     #[derive(Default)]
     pub enum RunOrigin {
         #[default]
         User = "user",
         Loop = "loop",
-        Assistant = "assistant",
+        Steward = "steward",
     }
 }
 

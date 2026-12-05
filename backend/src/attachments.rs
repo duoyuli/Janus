@@ -1,5 +1,5 @@
 //! Images the person pastes into a goal or a message. The checks (`check`, `decode`) are also
-//! the personal assistant's, for the pictures of its conversation.
+//! the steward's, for the pictures of its conversation.
 //!
 //! The app sends them base64 with the goal or the message. They are stored in the run's or the
 //! chat's `attachments/` (`RunDirs::attachments`), and the text the agent receives names each one on a line of

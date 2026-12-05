@@ -43,9 +43,9 @@ enum RunKind: String, CaseIterable {
 }
 
 /// Who asked for a goal run (`backend/src/status.rs`, `RunOrigin`, `runs.origin`): the person,
-/// a Loop that dispatched it, or the personal assistant passing on what the person asked of it.
+/// a Loop that dispatched it, or the steward passing on what the person asked of it.
 enum RunOrigin: String, CaseIterable {
-    case user, loop, assistant
+    case user, loop, steward
 
     init(_ raw: String) { self = RunOrigin(rawValue: raw) ?? .user }
 }

@@ -1,7 +1,7 @@
-//! What the assistant keeps of its WeChat connection: the one ClawBot it is bound to, where its
+//! What the steward keeps of its WeChat connection: the one ClawBot it is bound to, where its
 //! receiving stands, which WeChat messages were seen, and what became of each the person wrote. The bot token is not
-//! here: it is in `data/secrets/assistant/weixin.json` (`Layout::assistant_weixin`).
-// @project-doc docs/domains/20261202-assistant.md#weixin
+//! here: it is in `data/secrets/steward/weixin.json` (`Layout::steward_weixin`).
+// @project-doc docs/domains/20261202-steward.md#weixin
 
 use super::Db;
 use crate::wire::wire_enum;
@@ -18,7 +18,7 @@ wire_enum! {
     }
 }
 
-/// The ClawBot the assistant is bound to: one row, while it is connected.
+/// The ClawBot the steward is bound to: one row, while it is connected.
 #[derive(Clone, Debug, PartialEq)]
 pub struct WeixinLink {
     /// This connection, new each time the person connects (the same ClawBot again too): what
@@ -63,7 +63,7 @@ wire_enum! {
         Disconnected = "disconnected",
         /// Janus stopped before it was answered: what a reply needs was only in memory.
         Interrupted = "interrupted",
-        /// The assistant could not answer it (the error shows on its page).
+        /// The steward could not answer it (the error shows on its page).
         Failed = "failed",
     }
 }
@@ -96,26 +96,26 @@ fn link_of(r: &rusqlite::Row) -> rusqlite::Result<WeixinLink> {
 }
 
 impl Db {
-    /// The ClawBot the assistant is bound to, if any.
+    /// The ClawBot the steward is bound to, if any.
     pub fn weixin_link(&self) -> Result<Option<WeixinLink>> {
         let conn = self.0.lock().unwrap();
         Ok(conn
             .query_row(
                 "SELECT id, bot_id, user_id, base_url, protocol, consented_at, connected_at, cursor, last_in, lapse, lapsed_at
-                 FROM assistant_weixin LIMIT 1",
+                 FROM steward_weixin LIMIT 1",
                 [],
                 link_of,
             )
             .optional()?)
     }
 
-    /// Bind the assistant to `l`, in place of any earlier connection.
+    /// Bind the steward to `l`, in place of any earlier connection.
     pub fn put_weixin_link(&self, l: &WeixinLink) -> Result<()> {
         let mut conn = self.0.lock().unwrap();
         let tx = conn.transaction()?;
-        tx.execute("DELETE FROM assistant_weixin", [])?;
+        tx.execute("DELETE FROM steward_weixin", [])?;
         tx.execute(
-            "INSERT INTO assistant_weixin
+            "INSERT INTO steward_weixin
                  (id, bot_id, user_id, base_url, protocol, consented_at, connected_at, cursor, last_in, lapse, lapsed_at)
              VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)",
             params![
@@ -152,33 +152,30 @@ impl Db {
     ) -> Result<Option<Vec<bool>>> {
         let mut conn = self.0.lock().unwrap();
         let tx = conn.transaction()?;
-        if tx.query_row("SELECT 1 FROM assistant_weixin WHERE id = ?1", params![link], |_| Ok(())).optional()?.is_none()
-        {
+        if tx.query_row("SELECT 1 FROM steward_weixin WHERE id = ?1", params![link], |_| Ok(())).optional()?.is_none() {
             return Ok(None);
         }
-        tx.execute("DELETE FROM assistant_weixin_seen WHERE at < ?1", params![now - SEEN_FOR])?;
+        tx.execute("DELETE FROM steward_weixin_seen WHERE at < ?1", params![now - SEEN_FOR])?;
         let mut new = vec![];
         for m in batch {
             let fresh = match &m.key {
                 Some(key) => {
-                    tx.execute(
-                        "INSERT OR IGNORE INTO assistant_weixin_seen (id, at) VALUES (?1, ?2)",
-                        params![key, now],
-                    )? > 0
+                    tx.execute("INSERT OR IGNORE INTO steward_weixin_seen (id, at) VALUES (?1, ?2)", params![key, now])?
+                        > 0
                 }
                 None => true,
             };
             if fresh && let Some(said) = m.said {
-                super::assistant::add_message_in(&tx, said)?;
+                super::steward::add_message_in(&tx, said)?;
                 tx.execute(
-                    "INSERT INTO assistant_weixin_replies (said, outcome, at) VALUES (?1, ?2, ?3)",
+                    "INSERT INTO steward_weixin_replies (said, outcome, at) VALUES (?1, ?2, ?3)",
                     params![said.id, WeixinDelivery::Pending.as_str(), now],
                 )?;
             }
             new.push(fresh);
         }
         tx.execute(
-            "UPDATE assistant_weixin SET cursor = CASE WHEN ?1 = '' THEN cursor ELSE ?1 END,
+            "UPDATE steward_weixin SET cursor = CASE WHEN ?1 = '' THEN cursor ELSE ?1 END,
                  last_in = CASE WHEN ?2 IS NULL THEN last_in ELSE MAX(COALESCE(last_in, 0), ?2) END
              WHERE id = ?3",
             params![cursor, last_in, link],
@@ -191,7 +188,7 @@ impl Db {
     /// longer the one.
     pub fn set_weixin_lapse(&self, link: &str, lapse: Option<Lapse>, at: i64) -> Result<()> {
         self.0.lock().unwrap().execute(
-            "UPDATE assistant_weixin SET lapse = ?1, lapsed_at = CASE WHEN ?1 IS NULL THEN NULL ELSE ?2 END WHERE id = ?3",
+            "UPDATE steward_weixin SET lapse = ?1, lapsed_at = CASE WHEN ?1 IS NULL THEN NULL ELSE ?2 END WHERE id = ?3",
             params![lapse.map(Lapse::as_str), at, link],
         )?;
         Ok(())
@@ -199,14 +196,14 @@ impl Db {
 
     /// Forget the ClawBot: the conversation and what went back to WeChat stay.
     pub fn drop_weixin_link(&self) -> Result<()> {
-        self.0.lock().unwrap().execute("DELETE FROM assistant_weixin", [])?;
+        self.0.lock().unwrap().execute("DELETE FROM steward_weixin", [])?;
         Ok(())
     }
 
     /// What became of WeChat message `said`; nothing when the conversation was cleared since.
     pub fn set_weixin_outcome(&self, said: &str, outcome: WeixinDelivery, at: i64) -> Result<()> {
         self.0.lock().unwrap().execute(
-            "UPDATE assistant_weixin_replies SET outcome = ?2, at = ?3 WHERE said = ?1",
+            "UPDATE steward_weixin_replies SET outcome = ?2, at = ?3 WHERE said = ?1",
             params![said, outcome.as_str(), at],
         )?;
         Ok(())
@@ -215,7 +212,7 @@ impl Db {
     /// Every WeChat message still waiting for its answer will not get one, for `outcome`.
     pub fn weixin_unanswered(&self, outcome: WeixinDelivery, at: i64) -> Result<()> {
         self.0.lock().unwrap().execute(
-            "UPDATE assistant_weixin_replies SET outcome = ?1, at = ?2 WHERE outcome = 'pending'",
+            "UPDATE steward_weixin_replies SET outcome = ?1, at = ?2 WHERE outcome = 'pending'",
             params![outcome.as_str(), at],
         )?;
         Ok(())
@@ -226,8 +223,8 @@ impl Db {
     pub fn weixin_outcomes(&self, since: i64) -> Result<Vec<(String, Option<String>, WeixinDelivery)>> {
         let conn = self.0.lock().unwrap();
         let mut stmt = conn.prepare(
-            "SELECT r.said, r.reply, r.outcome FROM assistant_weixin_replies r
-             JOIN assistant_messages m ON m.id = r.said WHERE m.at >= ?1",
+            "SELECT r.said, r.reply, r.outcome FROM steward_weixin_replies r
+             JOIN steward_messages m ON m.id = r.said WHERE m.at >= ?1",
         )?;
         let rows = stmt.query_map(params![since], |r| {
             Ok((r.get::<_, String>(0)?, r.get::<_, Option<String>>(1)?, r.get::<_, String>(2)?))
@@ -245,7 +242,7 @@ impl Db {
     /// What became of brief `brief` in WeChat, from now on `outcome`.
     pub fn set_weixin_brief(&self, brief: &str, outcome: WeixinDelivery, at: i64) -> Result<()> {
         self.0.lock().unwrap().execute(
-            "INSERT INTO assistant_weixin_briefs (brief, outcome, at) VALUES (?1, ?2, ?3)
+            "INSERT INTO steward_weixin_briefs (brief, outcome, at) VALUES (?1, ?2, ?3)
              ON CONFLICT(brief) DO UPDATE SET outcome = ?2, at = ?3",
             params![brief, outcome.as_str(), at],
         )?;
@@ -256,7 +253,7 @@ impl Db {
     pub fn weixin_brief(&self, brief: &str) -> Result<Option<WeixinDelivery>> {
         let conn = self.0.lock().unwrap();
         let outcome: Option<String> = conn
-            .query_row("SELECT outcome FROM assistant_weixin_briefs WHERE brief = ?1", params![brief], |r| r.get(0))
+            .query_row("SELECT outcome FROM steward_weixin_briefs WHERE brief = ?1", params![brief], |r| r.get(0))
             .optional()?;
         Ok(outcome.as_deref().and_then(WeixinDelivery::parse))
     }
@@ -268,14 +265,14 @@ impl Db {
         let tx = conn.transaction()?;
         let latest: Option<String> = tx
             .query_row(
-                "SELECT w.brief FROM assistant_weixin_briefs w JOIN assistant_messages m ON m.id = w.brief
+                "SELECT w.brief FROM steward_weixin_briefs w JOIN steward_messages m ON m.id = w.brief
                  WHERE w.outcome = 'pending' AND m.at >= ?1 ORDER BY m.at DESC, m.id DESC LIMIT 1",
                 params![since],
                 |r| r.get(0),
             )
             .optional()?;
         tx.execute(
-            "UPDATE assistant_weixin_briefs SET outcome = 'expired', at = ?1
+            "UPDATE steward_weixin_briefs SET outcome = 'expired', at = ?1
              WHERE outcome = 'pending' AND brief IS NOT ?2",
             params![now, latest],
         )?;
@@ -286,7 +283,7 @@ impl Db {
     /// Every brief waiting to go to WeChat will not, for `outcome`.
     pub fn weixin_briefs_unsent(&self, outcome: WeixinDelivery, at: i64) -> Result<()> {
         self.0.lock().unwrap().execute(
-            "UPDATE assistant_weixin_briefs SET outcome = ?1, at = ?2 WHERE outcome = 'pending'",
+            "UPDATE steward_weixin_briefs SET outcome = ?1, at = ?2 WHERE outcome = 'pending'",
             params![outcome.as_str(), at],
         )?;
         Ok(())
@@ -294,7 +291,7 @@ impl Db {
 
     /// The person no longer wants briefs in WeChat: those waiting to go are as if never meant to.
     pub fn forget_unsent_weixin_briefs(&self) -> Result<()> {
-        self.0.lock().unwrap().execute("DELETE FROM assistant_weixin_briefs WHERE outcome = 'pending'", [])?;
+        self.0.lock().unwrap().execute("DELETE FROM steward_weixin_briefs WHERE outcome = 'pending'", [])?;
         Ok(())
     }
 }

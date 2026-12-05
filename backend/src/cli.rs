@@ -1,4 +1,4 @@
-//! `janus guide|status|agent|role|assistant`: setting Janus up from a terminal, for the person's
+//! `janus guide|status|agent|role|steward`: setting Janus up from a terminal, for the person's
 //! own agent (Claude Code, Codex) to run on their word. The command is one more client of the
 //! running service: it asks the API as the app does, with the local token read from Janus home,
 //! and prints what the service answers as JSON. It changes nothing on disk itself, and it never
@@ -15,7 +15,7 @@ use std::time::Duration;
 mod tests;
 
 /// The subcommands, as `main` tells them from starting the service.
-pub const COMMANDS: [&str; 5] = ["guide", "status", "agent", "role", "assistant"];
+pub const COMMANDS: [&str; 5] = ["guide", "status", "agent", "role", "steward"];
 
 /// How long a check or a sign-in link is waited for.
 const WAIT: Duration = Duration::from_secs(300);
@@ -31,8 +31,8 @@ const USAGE: &str = "用法（说明见 janus guide）：
   janus agent check <agent>
   janus agent login <agent>
   janus role bind <数字员工> [--agent ID] [--model 模型] [--effort 强度] [--permission 值] [--control ID=值]… [--lead | --no-lead]
-  janus assistant set [--api openai|openai_responses|anthropic] [--base-url 地址] [--model 模型] [--key-env 变量 | --key-stdin]
-  janus assistant test
+  janus steward set [--api openai|openai_responses|anthropic] [--base-url 地址] [--model 模型] [--key-env 变量 | --key-stdin]
+  janus steward test
 字段：--source 目录、--base-url 地址、--api 接口格式、--model 默认模型
 凭据：--api-key-env 变量 | --api-key-stdin、--token-env 变量 | --token-stdin、--env-stdin（KEY=value 一行一个）";
 
@@ -234,11 +234,11 @@ async fn run(
             let allowed = ["--agent", "--model", "--effort", "--permission", "--control", "--lead", "--no-lead"];
             found?.bind_role(&Line::parse(&own(rest), &allowed)?).await
         }
-        ["assistant", "set", rest @ ..] => {
+        ["steward", "set", rest @ ..] => {
             let allowed = ["--api", "--base-url", "--model", "--key-env", "--key-stdin"];
-            found?.set_assistant(&Line::parse(&own(rest), &allowed)?, stdin, env).await
+            found?.set_steward(&Line::parse(&own(rest), &allowed)?, stdin, env).await
         }
-        ["assistant", "test"] => Ok((pretty(&found?.send("POST", "/api/assistant/test", &json!({})).await?), 0)),
+        ["steward", "test"] => Ok((pretty(&found?.send("POST", "/api/steward/test", &json!({})).await?), 0)),
         _ => Err(usage(format!("不认识的命令：janus {}", words.join(" ")))),
     }
 }
@@ -535,7 +535,7 @@ impl Janus {
         Ok((pretty(&shown.unwrap_or(Value::Null)), 0))
     }
 
-    async fn set_assistant(
+    async fn set_steward(
         &self,
         line: &Line,
         stdin: &mut dyn Read,
@@ -552,11 +552,11 @@ impl Janus {
             body["key"] = json!(key);
         }
         if body.as_object().is_none_or(|o| o.is_empty()) {
-            return Err(usage("janus assistant set 至少要改一项"));
+            return Err(usage("janus steward set 至少要改一项"));
         }
-        self.send("PUT", "/api/assistant/settings", &body).await?;
+        self.send("PUT", "/api/steward/settings", &body).await?;
         let status = self.status().await?;
-        Ok((pretty(&json!({ "assistant": status["assistant"], "left": status["left"] })), 0))
+        Ok((pretty(&json!({ "steward": status["steward"], "left": status["left"] })), 0))
     }
 }
 

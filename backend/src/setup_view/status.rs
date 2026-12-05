@@ -1,6 +1,6 @@
 //! What the `janus` command shows of the setup (`GET /api/setup-status`): the three things the
 //! person's own agent sets up from a terminal (the agents and how they sign in, the agent each
-//! digital employee runs on, the personal assistant's model), what each can be set to, and what
+//! digital employee runs on, the steward's model), what each can be set to, and what
 //! is still left, worded in `lang`. The lines are the setup screens' (`dress_connection`,
 //! `agents::readiness`); this only picks them out and adds the list of what is left.
 // @project-doc docs/interfaces/20261205-cli.md#status
@@ -81,9 +81,9 @@ fn kinds(lang: Lang) -> Value {
 }
 
 /// What is left of the three, first to last: an agent that passed its check, the digital
-/// employees on agents (one of them able to lead), the assistant's model; and what only the
+/// employees on agents (one of them able to lead), the steward's model; and what only the
 /// person can do in the app.
-fn left(connections: &[Value], roles: &[Value], assistant: &Value, workspaces: usize, lang: Lang) -> Vec<String> {
+fn left(connections: &[Value], roles: &[Value], steward: &Value, workspaces: usize, lang: Lang) -> Vec<String> {
     let mut out = vec![];
     if !connections.iter().any(|c| c["phase"] == "ok") {
         out.push(tr!(lang, "还没有通过检查的 Agent：先接入一个", "No agent has passed its check yet: add one first"));
@@ -134,21 +134,21 @@ fn left(connections: &[Value], roles: &[Value], assistant: &Value, workspaces: u
             "No digital employee can lead yet: bind one to Codex or Claude Code and let it lead"
         ));
     }
-    match s(&assistant["step"]) {
+    match s(&steward["step"]) {
         "model" => out.push(tr!(
             lang,
-            "个人助理还没有配模型：接口格式、地址、模型和 API Key",
-            "The Personal Agent has no model yet: its API format, address, model and API key"
+            "管家还没有配模型：接口格式、地址、模型和 API Key",
+            "The Steward has no model yet: its API format, address, model and API key"
         )),
         "consent" => out.push(tr!(
             lang,
-            "个人助理的模型配好了：请用户在 Janus 应用的助理页读过隐私说明后自己同意，命令行不能代替",
-            "The Personal Agent's model is set: the person reads the privacy note on the Personal Agent page of the Janus app and agrees there; the command cannot do it for them"
+            "管家的模型配好了：请用户在 Janus 应用的管家页读过隐私说明后自己同意，命令行不能代替",
+            "The Steward's model is set: the person reads the privacy note on the Steward page of the Janus app and agrees there; the command cannot do it for them"
         )),
         "sources" => out.push(tr!(
             lang,
-            "个人助理还没有信息源：请用户在 Janus 应用的助理页添加",
-            "The Personal Agent reads no sources yet: the person adds them on the Personal Agent page of the Janus app"
+            "管家还没有信息源：请用户在 Janus 应用的管家页添加",
+            "The Steward reads no sources yet: the person adds them on the Steward page of the Janus app"
         )),
         _ => {}
     }
@@ -190,19 +190,13 @@ pub fn by_agent(lang: Lang) -> Value {
 }
 
 /// The answer of `GET /api/setup-status`. `connections` and `roles` are as `App` lists them;
-/// `assistant` is the `setup` part of the assistant's view.
-pub fn status(
-    mut connections: Vec<Value>,
-    roles: Vec<Value>,
-    assistant: &Value,
-    workspaces: usize,
-    lang: Lang,
-) -> Value {
+/// `steward` is the `setup` part of the steward's view.
+pub fn status(mut connections: Vec<Value>, roles: Vec<Value>, steward: &Value, workspaces: usize, lang: Lang) -> Value {
     let catalog = crate::agents::kinds();
     for c in connections.iter_mut() {
         dress_connection(c, &catalog, lang);
     }
-    let left = left(&connections, &roles, assistant, workspaces, lang);
+    let left = left(&connections, &roles, steward, workspaces, lang);
     let roles: Vec<Value> = roles
         .iter()
         .map(|r| {
@@ -219,10 +213,10 @@ pub fn status(
         "agents": connections.iter().map(agent).collect::<Vec<_>>(),
         "kinds": kinds(lang),
         "roles": roles,
-        "assistant": {
-            "step": assistant["step"], "api": assistant["api"], "apis": assistant["apis"],
-            "baseUrl": assistant["baseUrl"], "model": assistant["model"], "keySet": assistant["keySet"],
-            "consented": assistant["consented"],
+        "steward": {
+            "step": steward["step"], "api": steward["api"], "apis": steward["apis"],
+            "baseUrl": steward["baseUrl"], "model": steward["model"], "keySet": steward["keySet"],
+            "consented": steward["consented"],
         },
         "left": left,
     })

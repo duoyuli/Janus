@@ -8,18 +8,18 @@
 
 1. **Agent**：接入 Codex、Claude Code、Pi，选登录方式、填凭据，通过检查。
 2. **数字员工用哪个 Agent**：给每名数字员工（包括「招聘顾问」）绑定 Agent、模型、推理强度和权限，指定谁能当负责人。数字员工本身不在这里增删：用户在应用里找招聘顾问设计团队。
-3. **个人助理的模型**：接口格式、地址、模型和 API Key。
+3. **管家的模型**：接口格式、地址、模型和 API Key。
 
-工作区、个人助理的信息源和隐私同意、删除任何东西，都由用户在 Janus 应用里做，不要替用户做。
+工作区、管家的信息源和隐私同意、删除任何东西，都由用户在 Janus 应用里做，不要替用户做。
 
 ## 按这个顺序做
 
-1. **看现状**：`janus status`。`left` 是还差的事，`agents`、`roles`、`assistant` 是现在的设置，`kinds` 是每种 Agent 的登录方式和要填的字段。
+1. **看现状**：`janus status`。`left` 是还差的事，`agents`、`roles`、`steward` 是现在的设置，`kinds` 是每种 Agent 的登录方式和要填的字段。
 2. **看本机**（只看名字，不要打印任何凭据的值）：
    - 装了哪些：`command -v claude codex pi`，`~/.claude`、`~/.codex`、`~/.pi/agent` 在不在。
    - 怎么登录的：订阅或 ChatGPT 账号登录的，用「复制本机配置」（`--auth import`）最省事。
    - 有没有网关或 Key：环境变量里的 `ANTHROPIC_BASE_URL`、`ANTHROPIC_AUTH_TOKEN`、`OPENAI_API_KEY`、`DEEPSEEK_API_KEY` 等，只列名字。
-3. **出方案，等用户确认**：用一张表写清楚三样各怎么配，例如哪个 Agent 用什么登录方式；负责人、写代码的、做调研的、招聘顾问各用哪个 Agent 和模型；助理用哪个接口和 Key 从哪里来。说明理由（能力、费用）。**用户确认之前不要改任何设置。** 用户要改就改方案，再确认。
+3. **出方案，等用户确认**：用一张表写清楚三样各怎么配，例如哪个 Agent 用什么登录方式；负责人、写代码的、做调研的、招聘顾问各用哪个 Agent 和模型；管家用哪个接口和 Key 从哪里来。说明理由（能力、费用）。**用户确认之前不要改任何设置。** 用户要改就改方案，再确认。
 4. **执行**：一步一条命令，看输出确认结果。Agent 检查没通过时读 `checks` 和 `checkNote`，改好再检查。
 5. **汇报**：配好了什么，还剩什么（再跑一次 `janus status` 看 `left`），哪些要用户在应用里做。
 
@@ -41,8 +41,8 @@ janus agent set <agent> [--name 名字] [--auth 方式] [字段…] [凭据…] 
 janus agent check <agent>
 janus agent login <agent>
 janus role bind <数字员工> [--agent ID] [--model 模型] [--effort 强度] [--permission 值] [--control ID=值]… [--lead | --no-lead]
-janus assistant set [--api openai|openai_responses|anthropic] [--base-url 地址] [--model 模型] [--key-env 变量 | --key-stdin]
-janus assistant test
+janus steward set [--api openai|openai_responses|anthropic] [--base-url 地址] [--model 模型] [--key-env 变量 | --key-stdin]
+janus steward test
 ```
 
 - 字段：`--source 目录`（复制本机配置的来源）、`--base-url`、`--api`（Pi 的接口格式）、`--model`（默认模型）。每种方式要哪些字段，看 `status` 的 `kinds[].auths[].fields`。
@@ -50,7 +50,7 @@ janus assistant test
 - `--env-stdin`：从标准输入读环境变量，一行一个 `KEY=value`。`agent set` 时只替换写到的变量，其余的保留。Claude Code 的「自定义 API」（`--auth apikey`）就用它填地址、令牌和模型，模板在 `kinds` 里。
 - `role bind`：换 Agent 时原来选的模型、强度和权限清空。模型、强度、权限的可选值在 `status` 里那个 Agent 的 `models`、`efforts`、`permissions`，Agent 检查通过之后才有。`--permission` 用于只有一个权限选项的 Agent，多个时用 `--control ID=值`。
 - 负责人：只有 Codex 和 Claude Code 能当（`canLead`），Pi 只做协作者和对话。至少要有一名绑好 Agent、打开 `--lead` 的数字员工。
-- 个人助理：`assistant set` 之后用 `assistant test` 试连。隐私同意只能用户在应用的助理页自己点。
+- 管家：`steward set` 之后用 `steward test` 试连。隐私同意只能用户在应用的管家页自己点。
 
 ## 规矩
 

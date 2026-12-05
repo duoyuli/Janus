@@ -51,8 +51,10 @@ pub enum Step {
 /// Where a field step applies.
 #[derive(Clone, Copy)]
 pub enum Target {
-    /// Setup objects of one kind in `configs` (`connection`, `role`, `workspace`, ...).
-    Config(ConfigKind),
+    /// Setup objects of one kind in `configs`, by the kind's name as it was stored when the
+    /// migration was written (`role`, `assistant`, ...): a migration is history, and a kind may be
+    /// renamed by a later one.
+    Config(&'static str),
     /// Each member in a run's snapshot (`runs.config.team`), read back when a run resumes.
     RunMember,
 }
@@ -62,7 +64,7 @@ pub const MIGRATIONS: &[Migration] = &[
         version: 1,
         name: "数字员工去掉「定位」，Run 快照的成员去掉定位和模型标签",
         steps: &[
-            Step::Drop { at: Target::Config(ConfigKind::Role), field: "role" },
+            Step::Drop { at: Target::Config("role"), field: "role" },
             Step::Drop { at: Target::RunMember, field: "role" },
             Step::Drop { at: Target::RunMember, field: "model_label" },
         ],
@@ -117,7 +119,7 @@ pub const MIGRATIONS: &[Migration] = &[
         name: "资源库的每项资源都给所有数字员工：资源和 Run 快照中的资源去掉「给谁用」，数字员工去掉选中的资源",
         steps: &[
             Step::Custom(steps::library::drop_reach),
-            Step::Drop { at: Target::Config(ConfigKind::Role), field: "resources" },
+            Step::Drop { at: Target::Config("role"), field: "resources" },
         ],
     },
     Migration {
@@ -143,7 +145,7 @@ pub const MIGRATIONS: &[Migration] = &[
     Migration {
         version: 16,
         name: "数字员工可以有自己的头像：已有的数字员工没有头像，显示文字",
-        steps: &[Step::Add { at: Target::Config(ConfigKind::Role), field: "avatar", default: || serde_json::json!("") }],
+        steps: &[Step::Add { at: Target::Config("role"), field: "avatar", default: || serde_json::json!("") }],
     },
     Migration {
         version: 17,
@@ -223,7 +225,7 @@ pub const MIGRATIONS: &[Migration] = &[
         version: 27,
         name: "数字员工多一个「可以在对话里提议数字员工」（hires）：只有招聘顾问打开，Run 快照的成员记下它",
         steps: &[
-            Step::Add { at: Target::Config(ConfigKind::Role), field: "hires", default: || serde_json::json!(false) },
+            Step::Add { at: Target::Config("role"), field: "hires", default: || serde_json::json!(false) },
             Step::Custom(steps::roles::recruiter_hires),
             Step::Add { at: Target::RunMember, field: "hires", default: || serde_json::json!(false) },
         ],
@@ -323,7 +325,7 @@ pub const MIGRATIONS: &[Migration] = &[
         version: 40,
         name: "助理可以每隔几小时整理一次新内容：设置加 organizeEvery，已有的为 0（只在写简报时整理）",
         steps: &[Step::Add {
-            at: Target::Config(ConfigKind::Assistant),
+            at: Target::Config("assistant"),
             field: "organizeEvery",
             default: || serde_json::json!(0),
         }],
@@ -374,7 +376,7 @@ pub const MIGRATIONS: &[Migration] = &[
         version: 44,
         name: "助理接微信：对话的消息记来源（已有的都是应用里的），新增微信的连接、收过的微信消息和每条微信消息的回答发回去没有",
         steps: &[
-            Step::Custom(steps::assistant::messages_say_where),
+            Step::Custom(steps::steward::messages_say_where),
             Step::Sql(
                 "CREATE TABLE IF NOT EXISTS assistant_weixin (
                      id TEXT PRIMARY KEY, bot_id TEXT NOT NULL, user_id TEXT NOT NULL, base_url TEXT NOT NULL,
@@ -417,11 +419,11 @@ pub const MIGRATIONS: &[Migration] = &[
                  CREATE TABLE IF NOT EXISTS assistant_tells (
                      message TEXT PRIMARY KEY, title TEXT NOT NULL, next TEXT, evidence TEXT NOT NULL);",
             ),
-            Step::Add { at: Target::Config(ConfigKind::Assistant), field: "proactive", default: || serde_json::json!(true) },
-            Step::Add { at: Target::Config(ConfigKind::Assistant), field: "quietFrom", default: || serde_json::json!("22:00") },
-            Step::Add { at: Target::Config(ConfigKind::Assistant), field: "quietTo", default: || serde_json::json!("08:00") },
+            Step::Add { at: Target::Config("assistant"), field: "proactive", default: || serde_json::json!(true) },
+            Step::Add { at: Target::Config("assistant"), field: "quietFrom", default: || serde_json::json!("22:00") },
+            Step::Add { at: Target::Config("assistant"), field: "quietTo", default: || serde_json::json!("08:00") },
             // A key saved before carries no version: the empty one.
-            Step::Add { at: Target::Config(ConfigKind::Assistant), field: "keyVersion", default: || serde_json::json!("") },
+            Step::Add { at: Target::Config("assistant"), field: "keyVersion", default: || serde_json::json!("") },
         ],
     },
     Migration {
@@ -439,7 +441,7 @@ pub const MIGRATIONS: &[Migration] = &[
     Migration {
         version: 47,
         name: "助理能看图片：对话的消息记下带了哪些图片（已有的都没有）",
-        steps: &[Step::Custom(steps::assistant::messages_say_their_pictures)],
+        steps: &[Step::Custom(steps::steward::messages_say_their_pictures)],
     },
     Migration {
         version: 48,
@@ -449,7 +451,7 @@ pub const MIGRATIONS: &[Migration] = &[
                 "CREATE TABLE IF NOT EXISTS assistant_weixin_briefs (
                      brief TEXT PRIMARY KEY, outcome TEXT NOT NULL, at INTEGER NOT NULL);",
             ),
-            Step::Add { at: Target::Config(ConfigKind::Assistant), field: "briefWeixin", default: || serde_json::json!(false) },
+            Step::Add { at: Target::Config("assistant"), field: "briefWeixin", default: || serde_json::json!(false) },
         ],
     },
     Migration {
@@ -467,7 +469,7 @@ pub const MIGRATIONS: &[Migration] = &[
                      message TEXT PRIMARY KEY, run TEXT NOT NULL, seq INTEGER NOT NULL, kind TEXT NOT NULL,
                      n INTEGER NOT NULL, key TEXT, weixin TEXT, weixin_at INTEGER, UNIQUE (run, seq));",
             ),
-            Step::Add { at: Target::Config(ConfigKind::Assistant), field: "teams", default: || serde_json::json!({}) },
+            Step::Add { at: Target::Config("assistant"), field: "teams", default: || serde_json::json!({}) },
         ],
     },
     Migration {
@@ -505,7 +507,15 @@ pub const MIGRATIONS: &[Migration] = &[
                  created_at INTEGER NOT NULL, decided_at INTEGER);
              CREATE INDEX IF NOT EXISTS assistant_suggestions_open ON assistant_suggestions (state, created_at);",
             ),
-            Step::Custom(steps::assistant::todos_become_follow_ups),
+            Step::Custom(steps::steward::todos_become_follow_ups),
+        ],
+    },
+    Migration {
+        version: 53,
+        name: "个人助理改名「管家」（Steward）：assistant_* 表和索引、设置和信息源的种类、它派出的任务和事件、Janus home 里的 assistant 目录都换成 steward；sidecar 下次唤醒时重新安装",
+        steps: &[
+            Step::Custom(steps::steward::assistant_becomes_steward),
+            Step::Home(steps::steward::assistant_files_become_steward),
         ],
     },
 ];
@@ -727,7 +737,7 @@ pub(crate) fn edit(tx: &Transaction, at: Target, mut f: impl FnMut(&mut Map<Stri
 /// Apply `f` (given the id) to every setup object of `kind`, writing back the ones it changed.
 pub fn edit_configs(
     tx: &Transaction,
-    kind: ConfigKind,
+    kind: &str,
     mut f: impl FnMut(&str, &mut Map<String, Value>) -> bool,
 ) -> Result<usize> {
     try_edit_configs(tx, kind, |id, config| Ok(f(id, config)))
@@ -735,12 +745,12 @@ pub fn edit_configs(
 
 pub(crate) fn try_edit_configs(
     tx: &Transaction,
-    kind: ConfigKind,
+    kind: &str,
     mut f: impl FnMut(&str, &mut Map<String, Value>) -> Result<bool>,
 ) -> Result<usize> {
     let rows: Vec<(String, String)> = tx
         .prepare("SELECT id, data FROM configs WHERE kind = ?1")?
-        .query_map(params![kind.as_str()], |r| Ok((r.get(0)?, r.get(1)?)))?
+        .query_map(params![kind], |r| Ok((r.get(0)?, r.get(1)?)))?
         .collect::<rusqlite::Result<_>>()?;
     let mut changed = 0;
     for (id, data) in rows {
@@ -749,7 +759,7 @@ pub(crate) fn try_edit_configs(
         if f(&id, o)? {
             tx.execute(
                 "UPDATE configs SET data = ?1 WHERE kind = ?2 AND id = ?3",
-                params![data.to_string(), kind.as_str(), id],
+                params![data.to_string(), kind, id],
             )?;
             changed += 1;
         }

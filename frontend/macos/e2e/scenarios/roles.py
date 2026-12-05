@@ -27,9 +27,9 @@ def roles(ctx, c):
     # Two of the person's own in a group, saved as the editor saves them.
     counsel = employee(ctx, name="法务顾问", desc="审合同、找风险条款", group="律所", color="#11845a", init="法", lead=True,
                        prompt="逐条读合同，标出风险。", connection=t.member_conn["id"])
-    paralegal = employee(ctx, name="律师助理", desc="整理案卷和证据目录", group="律所", prompt="整理材料，列出缺什么。",
+    paralegal = employee(ctx, name="律师管家", desc="整理案卷和证据目录", group="律所", prompt="整理材料，列出缺什么。",
                          connection=t.member_conn["id"])
-    made = {"法务顾问": counsel, "律师助理": paralegal}
+    made = {"法务顾问": counsel, "律师管家": paralegal}
 
     # Export writes one Markdown file per employee: its name, duty, group and look, then its instructions.
     status, body, _ = ctx.api("GET", f"/api/roles/{counsel['id']}/file", raw=True)

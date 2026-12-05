@@ -1223,15 +1223,15 @@ pub struct Config {
     /// How long after start the adapters are first checked for a newer version
     /// (`adapters::FIRST_CHECK_AFTER`).
     pub adapter_check_after: Duration,
-    /// How often the assistant looks whether its brief is due, reads the notifications and judges
-    /// what came in (`assistant::work::TICK`).
-    pub assistant_tick: Duration,
-    /// How long the conversation with the assistant is quiet before what came in is judged
-    /// (`assistant::QUIET_TALK`).
-    pub assistant_quiet: Duration,
+    /// How often the steward looks whether its brief is due, reads the notifications and judges
+    /// what came in (`steward::work::TICK`).
+    pub steward_tick: Duration,
+    /// How long the conversation with the steward is quiet before what came in is judged
+    /// (`steward::QUIET_TALK`).
+    pub steward_quiet: Duration,
     /// How long the first event of a new batch has waited before it is judged
     /// (`db::FIRST_WAIT`).
-    pub assistant_first_wait: Duration,
+    pub steward_first_wait: Duration,
     /// Maximum collaborator task attempts running concurrently in a run (`1..=32`).
     pub max_concurrent_attempts: usize,
     /// Goal runs working at the same time; more wait in the dispatch queue (`1..=32`).
@@ -1248,8 +1248,8 @@ pub struct Config {
     pub host_home: PathBuf,
     /// The one address phone access listens on; every interface without (`http::lan`).
     pub lan_host: Option<std::net::IpAddr>,
-    /// Where binding the assistant to WeChat starts: Tencent's iLink, a stand-in in tests
-    /// (`assistant::weixin`).
+    /// Where binding the steward to WeChat starts: Tencent's iLink, a stand-in in tests
+    /// (`steward::weixin`).
     pub weixin_url: String,
 }
 
@@ -1259,9 +1259,9 @@ impl Config {
         for (wait, shorter) in [
             (&mut self.retry_after, timers.retry_after),
             (&mut self.adapter_check_after, timers.adapter_check_after),
-            (&mut self.assistant_tick, timers.assistant_tick),
-            (&mut self.assistant_quiet, timers.assistant_quiet),
-            (&mut self.assistant_first_wait, timers.assistant_first_wait),
+            (&mut self.steward_tick, timers.steward_tick),
+            (&mut self.steward_quiet, timers.steward_quiet),
+            (&mut self.steward_first_wait, timers.steward_first_wait),
         ] {
             *wait = shorter.unwrap_or(*wait);
         }
@@ -1333,8 +1333,8 @@ pub struct App {
     me: std::sync::Weak<App>,
     /// When each workspace Loop wakes next (`loops.rs`).
     loops: loops::LoopClock,
-    /// What the personal assistant is doing and how its sources last went (`assistant`).
-    pub assistant: crate::assistant::AssistantState,
+    /// What the steward is doing and how its sources last went (`steward`).
+    pub steward: crate::steward::StewardState,
 }
 
 /// Something the app lists changed, as the global stream tells it (`GET /api/stream`) besides each
@@ -1360,8 +1360,8 @@ pub enum Change {
     Inbox,
     /// A device was paired or unpaired, or the network switch turned (`devices`).
     Devices,
-    /// The personal assistant: its settings, sources, what it did or is doing (`assistant`).
-    Assistant,
+    /// The steward: its settings, sources, what it did or is doing (`steward`).
+    Steward,
     /// The time zone Janus keeps time in was chosen (`zone`).
     TimeZone,
 }
@@ -1490,7 +1490,7 @@ impl App {
             continuing: Default::default(),
             me: me.clone(),
             loops: Default::default(),
-            assistant: Default::default(),
+            steward: Default::default(),
         })
     }
 
@@ -1576,14 +1576,14 @@ impl App {
     }
 
     /// Tell the global stream a run's status changed, with the Loop that dispatched it; a run the
-    /// assistant passed on changes the assistant's view too (its teams page lists how it stands).
+    /// steward passed on changes the steward's view too (its teams page lists how it stands).
     fn run_changed(&self, run_id: &str, status: RunStatus) {
         let row = self.db.run(run_id).ok().flatten();
-        let from_assistant = row.as_ref().is_some_and(|r| r.origin == RunOrigin::Assistant);
+        let from_steward = row.as_ref().is_some_and(|r| r.origin == RunOrigin::Steward);
         let loop_id = row.and_then(|r| r.loop_id);
         let _ = self.changes.send(Change::Run { run: run_id.into(), status, loop_id });
-        if from_assistant {
-            self.assistant_changed();
+        if from_steward {
+            self.steward_changed();
         }
     }
 

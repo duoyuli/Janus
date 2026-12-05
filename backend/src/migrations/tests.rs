@@ -466,10 +466,10 @@ fn field_steps_apply_once() {
     .unwrap();
     let tx = conn.transaction().unwrap();
     let steps = [
-        Step::Add { at: Target::Config(ConfigKind::Workspace), field: "limit", default: || json!(4) },
-        Step::Add { at: Target::Config(ConfigKind::Workspace), field: "keep", default: || json!(false) },
-        Step::Drop { at: Target::Config(ConfigKind::Workspace), field: "old" },
-        Step::Drop { at: Target::Config(ConfigKind::Workspace), field: "gone" },
+        Step::Add { at: Target::Config("workspace"), field: "limit", default: || json!(4) },
+        Step::Add { at: Target::Config("workspace"), field: "keep", default: || json!(false) },
+        Step::Drop { at: Target::Config("workspace"), field: "old" },
+        Step::Drop { at: Target::Config("workspace"), field: "gone" },
         Step::Sql("CREATE TABLE extra (id TEXT)"),
     ];
     let changed: Vec<usize> = steps.iter().map(|s| apply(&tx, s, None).unwrap()).collect();
@@ -953,6 +953,7 @@ fn the_assistant_gets_a_name() {
     let path = temp_path("assistant-name");
     drop(open(&path).unwrap());
     let conn = Connection::open(&path).unwrap();
+    before_steward(&conn);
     conn.execute(
         "INSERT INTO configs (kind, id, data, updated_at) VALUES ('assistant', 'assistant', ?1, 0)",
         params![
@@ -965,7 +966,7 @@ fn the_assistant_gets_a_name() {
     drop(conn);
     open(&path).unwrap();
     let conn = Connection::open(&path).unwrap();
-    let s = config(&conn, "assistant", "assistant");
+    let s = config(&conn, "steward", "steward");
     assert_eq!((s["name"].as_str(), s["model"].as_str()), (Some(""), Some("m")));
     assert_eq!(problems(&conn).unwrap(), Vec::<String>::new());
 }
@@ -977,6 +978,7 @@ fn briefs_get_their_log_rows() {
     let path = temp_path("brief-log");
     drop(open(&path).unwrap());
     let conn = Connection::open(&path).unwrap();
+    before_steward(&conn);
     conn.execute_batch(
         "INSERT INTO assistant_messages (id, kind, text, at) VALUES ('b1', 'brief', '今日简报', 100);
          INSERT INTO assistant_messages (id, kind, text, at) VALUES ('a1', 'reply', '好的', 200);",
@@ -987,7 +989,7 @@ fn briefs_get_their_log_rows() {
     open(&path).unwrap();
     let conn = Connection::open(&path).unwrap();
     let rows: Vec<(String, String, i64)> = conn
-        .prepare("SELECT kind, data, at FROM assistant_log")
+        .prepare("SELECT kind, data, at FROM steward_log")
         .unwrap()
         .query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))
         .unwrap()
@@ -1008,6 +1010,7 @@ fn the_organizing_interval_turns_into_minutes() {
     let path = temp_path("organize-minutes");
     drop(open(&path).unwrap());
     let conn = Connection::open(&path).unwrap();
+    before_steward(&conn);
     for (id, hours) in [("a0", 0), ("a2", 2), ("a12", 12)] {
         let s = json!({ "name": "", "api": "openai", "baseUrl": "", "model": "m", "consentedAt": null, "briefAt": "08:30", "organizeEvery": hours });
         conn.execute(
@@ -1021,7 +1024,7 @@ fn the_organizing_interval_turns_into_minutes() {
     open(&path).unwrap();
     let conn = Connection::open(&path).unwrap();
     for (id, minutes) in [("a0", 1440), ("a2", 120), ("a12", 480)] {
-        let s = config(&conn, "assistant", id);
+        let s = config(&conn, "steward", id);
         assert_eq!((s["organizeMinutes"].as_u64(), s.get("organizeEvery")), (Some(minutes), None), "{id}: {s}");
     }
 }
@@ -1032,6 +1035,7 @@ fn sessions_sources_read_janus_chats_and_teams() {
     let path = temp_path("janus-records");
     drop(open(&path).unwrap());
     let conn = Connection::open(&path).unwrap();
+    before_steward(&conn);
     for (id, kind) in [("s1", "sessions"), ("s2", "folder")] {
         let s = json!({ "id": id, "kind": kind, "name": "x", "enabled": true, "path": "", "records": [], "apps": [], "organize": false, "createdAt": 0 });
         conn.execute(
@@ -1044,8 +1048,8 @@ fn sessions_sources_read_janus_chats_and_teams() {
     drop(conn);
     open(&path).unwrap();
     let conn = Connection::open(&path).unwrap();
-    assert_eq!(config(&conn, "assistant_source", "s1")["janus"], json!(["chats", "teams"]));
-    assert_eq!(config(&conn, "assistant_source", "s2")["janus"], json!([]));
+    assert_eq!(config(&conn, "steward_source", "s1")["janus"], json!(["chats", "teams"]));
+    assert_eq!(config(&conn, "steward_source", "s2")["janus"], json!([]));
     assert_eq!(problems(&conn).unwrap(), Vec::<String>::new());
 }
 
@@ -1056,6 +1060,7 @@ fn picked_notification_apps_become_collected_only() {
     let path = temp_path("app-tiers");
     drop(open(&path).unwrap());
     let conn = Connection::open(&path).unwrap();
+    before_steward(&conn);
     for (id, kind, apps) in [("n1", "notifications", json!(["com.a", "com.b"])), ("f1", "folder", json!([]))] {
         let s = json!({ "id": id, "kind": kind, "name": "x", "enabled": true, "path": "", "records": [], "janus": [], "apps": apps, "organize": false, "createdAt": 0 });
         conn.execute(
@@ -1085,20 +1090,20 @@ fn picked_notification_apps_become_collected_only() {
     drop(conn);
     open(&path).unwrap();
     let conn = Connection::open(&path).unwrap();
-    let mut items = conn.prepare("SELECT id FROM assistant_items ORDER BY id").unwrap();
+    let mut items = conn.prepare("SELECT id FROM steward_items ORDER BY id").unwrap();
     let items: Vec<String> = items.query_map([], |r| r.get(0)).unwrap().map(Result::unwrap).collect();
     assert_eq!(
         items,
         ["i1", "i3"],
         "Janus's own notifications go, the others' stay (a folder's file named so stays too)"
     );
-    let apps = config(&conn, "assistant_source", "n1")["apps"].clone();
+    let apps = config(&conn, "steward_source", "n1")["apps"].clone();
     let tiers: Vec<(&str, &str)> =
         apps.as_array().unwrap().iter().map(|a| (a["app"].as_str().unwrap(), a["tier"].as_str().unwrap())).collect();
     assert_eq!(tiers, [("com.a", "collect"), ("com.b", "collect")]);
     assert!(apps[0]["since"].as_i64().unwrap() > 1_700_000_000_000, "{apps}");
-    assert_eq!(config(&conn, "assistant_source", "f1")["apps"], json!([]));
-    for table in ["assistant_evidence", "assistant_notice_cursors", "assistant_gaps"] {
+    assert_eq!(config(&conn, "steward_source", "f1")["apps"], json!([]));
+    for table in ["steward_evidence", "steward_notice_cursors", "steward_gaps"] {
         let n: i64 = conn.query_row(&format!("SELECT COUNT(*) FROM {table}"), [], |r| r.get(0)).unwrap();
         assert_eq!(n, 0, "{table}");
     }
@@ -1113,6 +1118,7 @@ fn messages_say_they_were_said_in_the_app() {
     let path = temp_path("message-via");
     drop(open(&path).unwrap());
     let conn = Connection::open(&path).unwrap();
+    before_steward(&conn);
     conn.execute_batch(
         "DROP TABLE assistant_weixin; DROP TABLE assistant_weixin_seen; DROP TABLE assistant_weixin_replies;
          DROP TABLE assistant_messages;
@@ -1131,7 +1137,7 @@ fn messages_say_they_were_said_in_the_app() {
     assert!(db.weixin_link().unwrap().is_none());
     drop(db);
     let conn = Connection::open(&path).unwrap();
-    for (table, n) in [("assistant_weixin_seen", 0), ("assistant_weixin_replies", 0), ("assistant_evidence", 1)] {
+    for (table, n) in [("steward_weixin_seen", 0), ("steward_weixin_replies", 0), ("steward_evidence", 1)] {
         let got: i64 = conn.query_row(&format!("SELECT COUNT(*) FROM {table}"), [], |r| r.get(0)).unwrap();
         assert_eq!(got, n, "{table}");
     }
@@ -1154,6 +1160,7 @@ fn assistant_settings_get_proactive_judging_and_quiet_hours() {
     let path = temp_path("proactive");
     drop(open(&path).unwrap());
     let conn = Connection::open(&path).unwrap();
+    before_steward(&conn);
     let s = json!({ "name": "", "api": "openai", "baseUrl": "", "model": "m", "consentedAt": null, "briefAt": "08:30", "organizeMinutes": 1440 });
     conn.execute(
         "INSERT INTO configs (kind, id, data, updated_at) VALUES ('assistant', 'assistant', ?1, 0)",
@@ -1165,9 +1172,9 @@ fn assistant_settings_get_proactive_judging_and_quiet_hours() {
     drop(conn);
     open(&path).unwrap();
     let conn = Connection::open(&path).unwrap();
-    let s = config(&conn, "assistant", "assistant");
+    let s = config(&conn, "steward", "steward");
     assert_eq!((&s["proactive"], &s["quietFrom"], &s["quietTo"]), (&json!(true), &json!("22:00"), &json!("08:00")));
-    let n: i64 = conn.query_row("SELECT n FROM assistant_grant", [], |r| r.get(0)).unwrap();
+    let n: i64 = conn.query_row("SELECT n FROM steward_grant", [], |r| r.get(0)).unwrap();
     assert_eq!(n, 0);
     assert_eq!(problems(&conn).unwrap(), Vec::<String>::new());
 }
@@ -1179,6 +1186,7 @@ fn apps_judged_in_the_quiet_hours_too_are_judged_as_the_others() {
     let path = temp_path("judge-always");
     drop(open(&path).unwrap());
     let conn = Connection::open(&path).unwrap();
+    before_steward(&conn);
     let apps = json!([
         { "app": "com.a", "tier": "judge_always", "since": 5 },
         { "app": "com.b", "tier": "collect", "since": 6 },
@@ -1198,9 +1206,9 @@ fn apps_judged_in_the_quiet_hours_too_are_judged_as_the_others() {
     let conn = Connection::open(&path).unwrap();
     let mut want = apps;
     want[0]["tier"] = json!("judge");
-    assert_eq!(config(&conn, "assistant_source", "n1")["apps"], want);
+    assert_eq!(config(&conn, "steward_source", "n1")["apps"], want);
     assert_eq!(
-        config(&conn, "assistant_source", "n2")["apps"],
+        config(&conn, "steward_source", "n2")["apps"],
         json!([{ "app": "com.d", "tier": "collect", "since": 8 }])
     );
     assert_eq!(problems(&conn).unwrap(), Vec::<String>::new());
@@ -1213,6 +1221,7 @@ fn messages_from_before_pictures_have_none() {
     let path = temp_path("message-images");
     drop(open(&path).unwrap());
     let conn = Connection::open(&path).unwrap();
+    before_steward(&conn);
     conn.execute_batch(
         "ALTER TABLE assistant_messages DROP COLUMN images;
          INSERT INTO assistant_messages (id, kind, text, at, via) VALUES ('u1', 'user', '你好', 100, 'weixin');",
@@ -1232,6 +1241,7 @@ fn briefs_do_not_go_to_wechat_until_chosen() {
     let path = temp_path("brief-weixin");
     drop(open(&path).unwrap());
     let conn = Connection::open(&path).unwrap();
+    before_steward(&conn);
     let s = json!({ "name": "", "api": "openai", "baseUrl": "", "model": "m", "consentedAt": null, "briefAt": "08:30",
                     "organizeMinutes": 1440, "proactive": true, "quietFrom": "22:00", "quietTo": "08:00", "keyVersion": "" });
     conn.execute(
@@ -1244,8 +1254,8 @@ fn briefs_do_not_go_to_wechat_until_chosen() {
     drop(conn);
     open(&path).unwrap();
     let conn = Connection::open(&path).unwrap();
-    assert_eq!(config(&conn, "assistant", "assistant")["briefWeixin"], json!(false));
-    let n: i64 = conn.query_row("SELECT COUNT(*) FROM assistant_weixin_briefs", [], |r| r.get(0)).unwrap();
+    assert_eq!(config(&conn, "steward", "steward")["briefWeixin"], json!(false));
+    let n: i64 = conn.query_row("SELECT COUNT(*) FROM steward_weixin_briefs", [], |r| r.get(0)).unwrap();
     assert_eq!(n, 0);
     assert_eq!(problems(&conn).unwrap(), Vec::<String>::new());
 }
@@ -1257,6 +1267,7 @@ fn earlier_chats_were_with_an_employee_in_their_own_directory() {
     let path = temp_path("chat-place");
     drop(open(&path).unwrap());
     let conn = Connection::open(&path).unwrap();
+    before_steward(&conn);
     let project = json!({ "team": [], "chat": { "with": "agent", "dir": "project" } });
     for (id, kind, config) in
         [("c1", "chat", json!({ "team": [] })), ("c2", "chat", project.clone()), ("g1", "goal", json!({}))]
@@ -1287,6 +1298,7 @@ fn todos_become_follow_ups_and_the_memory_goes() {
     let path = temp_path("follow-ups");
     drop(open(&path).unwrap());
     let conn = Connection::open(&path).unwrap();
+    before_steward(&conn);
     conn.execute_batch(
         "DROP TABLE assistant_follow_ups; DROP TABLE assistant_citations; DROP TABLE assistant_suggestions;
          CREATE TABLE assistant_memory (
@@ -1313,12 +1325,117 @@ fn todos_become_follow_ups_and_the_memory_goes() {
     drop(db);
     let conn = Connection::open(&path).unwrap();
     let tables: i64 = conn
-        .query_row(
-            "SELECT COUNT(*) FROM sqlite_master WHERE name IN ('assistant_memory', 'assistant_todos')",
-            [],
-            |r| r.get(0),
-        )
+        .query_row("SELECT COUNT(*) FROM sqlite_master WHERE name IN ('steward_memory', 'steward_todos')", [], |r| {
+            r.get(0)
+        })
         .unwrap();
     assert_eq!(tables, 0);
     assert_eq!(problems(&conn).unwrap(), Vec::<String>::new());
+}
+
+/// Undo version 53 on a database at the latest version, for a test of an earlier migration: the
+/// steward's tables, settings and sources take the assistant's names they had then.
+fn before_steward(conn: &Connection) {
+    let named = |kind: &str| -> Vec<(String, Option<String>)> {
+        conn.prepare("SELECT name, sql FROM sqlite_master WHERE type = ?1 AND name LIKE 'steward\\_%' ESCAPE '\\'")
+            .unwrap()
+            .query_map([kind], |r| Ok((r.get(0)?, r.get(1)?)))
+            .unwrap()
+            .collect::<rusqlite::Result<_>>()
+            .unwrap()
+    };
+    let indexes = named("index");
+    for (name, _) in &indexes {
+        conn.execute_batch(&format!("DROP INDEX \"{name}\";")).unwrap();
+    }
+    for (name, _) in named("table") {
+        conn.execute_batch(&format!(
+            "ALTER TABLE \"{name}\" RENAME TO \"{}\";",
+            name.replacen("steward_", "assistant_", 1)
+        ))
+        .unwrap();
+    }
+    for (_, sql) in indexes {
+        conn.execute_batch(&sql.unwrap().replace("steward_", "assistant_")).unwrap();
+    }
+    conn.execute_batch(
+        "UPDATE configs SET kind = 'assistant', id = 'assistant' WHERE kind = 'steward';
+         UPDATE configs SET kind = 'assistant_source' WHERE kind = 'steward_source';",
+    )
+    .unwrap();
+}
+
+/// Version 53: the assistant is the steward. Its tables (and indexes), settings and sources, the
+/// runs it passed on and their events, and its folders in the Janus home take the new name.
+#[test]
+fn the_assistant_becomes_the_steward() {
+    let path = temp_path("steward");
+    let home = home_of(&path).to_path_buf();
+    drop(open(&path).unwrap());
+    let conn = Connection::open(&path).unwrap();
+    before_steward(&conn);
+    conn.execute_batch(
+        "INSERT INTO assistant_follow_ups (id, text, created_at) VALUES ('t1', '周五前回复', 0);
+         INSERT INTO runs (id, kind, goal, cwd, config, status, created_at, origin, dispatch_key)
+           VALUES ('r1', 'goal', 'g', '/w', '{}', 'running', 0, 'assistant', 'assistant:u1'),
+                  ('r2', 'goal', 'g', '/w', '{}', 'running', 0, 'assistant', 'follow-up:t1');
+         INSERT INTO events (run_id, seq, ts, type, actor, text, data)
+           VALUES ('r1', 1, 0, 'run.queued', 'assistant', '', '{\"origin\": {\"kind\": \"assistant\", \"key\": \"assistant:u1\"}}');",
+    )
+    .unwrap();
+    conn.execute(
+        "INSERT INTO configs (kind, id, data, updated_at) VALUES ('assistant', 'assistant', ?1, 0)",
+        params![serde_json::to_string(&crate::steward::Settings::default()).unwrap()],
+    )
+    .unwrap();
+    let source = json!({ "id": "s1", "kind": "folder", "name": "下载", "enabled": true, "path": "/d", "records": [], "janus": [],
+                         "apps": [], "organize": false, "createdAt": 0 });
+    conn.execute(
+        "INSERT INTO configs (kind, id, data, updated_at) VALUES ('assistant_source', 's1', ?1, 0)",
+        params![source.to_string()],
+    )
+    .unwrap();
+    conn.pragma_update(None, "user_version", 52).unwrap();
+    drop(conn);
+    for (file, text) in [
+        ("data/assistant/wiki/我.md", "# 我\n"),
+        ("data/secrets/assistant/key.json", "{}"),
+        ("logs/assistant.log", "log"),
+    ] {
+        std::fs::create_dir_all(home.join(file).parent().unwrap()).unwrap();
+        std::fs::write(home.join(file), text).unwrap();
+    }
+    std::fs::create_dir_all(home.join("cache/assistant/v1/node_modules")).unwrap();
+    open(&path).unwrap();
+
+    let conn = Connection::open(&path).unwrap();
+    let old: i64 =
+        conn.query_row("SELECT COUNT(*) FROM sqlite_master WHERE name LIKE '%assistant%'", [], |r| r.get(0)).unwrap();
+    assert_eq!(old, 0, "no table or index keeps the old name");
+    let text: String = conn.query_row("SELECT text FROM steward_follow_ups WHERE id = 't1'", [], |r| r.get(0)).unwrap();
+    assert_eq!(text, "周五前回复");
+    assert_eq!(config(&conn, "steward", "steward")["briefAt"], json!("08:30"));
+    assert_eq!(config(&conn, "steward_source", "s1")["name"], json!("下载"));
+    let runs: Vec<(String, String)> = conn
+        .prepare("SELECT origin, dispatch_key FROM runs ORDER BY id")
+        .unwrap()
+        .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))
+        .unwrap()
+        .collect::<rusqlite::Result<_>>()
+        .unwrap();
+    assert_eq!(runs, [("steward".into(), "steward:u1".into()), ("steward".into(), "follow-up:t1".into())]);
+    let (actor, kind): (String, String) = conn
+        .query_row("SELECT actor, json_extract(data, '$.origin.kind') FROM events WHERE run_id = 'r1'", [], |r| {
+            Ok((r.get(0)?, r.get(1)?))
+        })
+        .unwrap();
+    assert_eq!((actor.as_str(), kind.as_str()), ("steward", "steward"));
+    assert_eq!(problems(&conn).unwrap(), Vec::<String>::new());
+
+    let layout = Layout::new(&home);
+    assert_eq!(std::fs::read_to_string(layout.steward_wiki().join("我.md")).unwrap(), "# 我\n");
+    assert!(layout.steward_key().exists() && layout.steward_log().exists());
+    for gone in ["data/assistant", "data/secrets/assistant", "logs/assistant.log", "cache/assistant"] {
+        assert!(!home.join(gone).exists(), "{gone}");
+    }
 }

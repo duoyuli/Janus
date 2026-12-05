@@ -27,11 +27,11 @@ Janus 是单机、单用户的工具：编排器只在本机运行。Git 仓库�
 | 共享看板 | 负责人和协作者交换任务、进展、阻塞、提问的通道，底层是事件日志 | `board_*` 函数 |
 | 任务 / 尝试 | 任务是看板上的一项工作，应用界面中叫「子任务」；每次执行是一次尝试，对应一个新的 ACP 会话 | `TaskDef`、`attempts` 表 |
 | 产物 | 尝试结束时保存的回复和 diff | `artifacts` 表 |
-| 个人助理 | 用户自己的 Agent，和团队、对话分开，在 pi SDK 的 sidecar 中运行，见[个人助理](domains/20261202-assistant.md) | `assistant` |
+| 管家 | 用户自己的 Agent，和团队、对话分开，在 pi SDK 的 sidecar 中运行，见[管家](domains/20261202-steward.md) | `steward` |
 
 ## 仓库结构
 
-- `backend/`：Rust 编排器（Cargo 包名 `janus`），各模块的职责见[模块与启动顺序](architecture/20261116-modules.md#modules)。`backend/roles/` 是默认数字员工，一人一个 Markdown 文件（元数据加指令），格式见[默认角色](domains/20261031-agents_and_roles.md#product_launch_roles)。`backend/assistant/` 是个人助理的 sidecar（Node.js，pi SDK），编译进 `janus`、用到时安装。`backend/testdata/` 放测试用的脚本化 ACP Agent、前后端共用的用量用例、数据结构快照和旧版本写出的样本数据。`backend/e2e/` 是服务端的端到端测试工具（Python 标准库）：`lib.py` 启动真实构建的服务、装替身 Agent 和替身 npm 源、建团队和 Run，各端的端到端测试都用它；`upgrade.py` 是数据升级测试；`all.py` 是 `just e2e` 的入口。
+- `backend/`：Rust 编排器（Cargo 包名 `janus`），各模块的职责见[模块与启动顺序](architecture/20261116-modules.md#modules)。`backend/roles/` 是默认数字员工，一人一个 Markdown 文件（元数据加指令），格式见[默认角色](domains/20261031-agents_and_roles.md#product_launch_roles)。`backend/steward/` 是管家的 sidecar（Node.js，pi SDK），编译进 `janus`、用到时安装。`backend/testdata/` 放测试用的脚本化 ACP Agent、前后端共用的用量用例、数据结构快照和旧版本写出的样本数据。`backend/e2e/` 是服务端的端到端测试工具（Python 标准库）：`lib.py` 启动真实构建的服务、装替身 Agent 和替身 npm 源、建团队和 Run，各端的端到端测试都用它；`upgrade.py` 是数据升级测试；`all.py` 是 `just e2e` 的入口。
 - `frontend/`：所有客户端，一个客户端一个目录，以后新增的客户端也放在这里。每个客户端的端到端测试在它自己的 `e2e/` 里。
   - `frontend/macos/`：macOS 应用（SwiftUI，Swift Package），源码结构见 [macOS 应用](architecture/20261031-frontend.md#source_layout)。`scripts/` 放打包脚本；`e2e/` 是产品端到端测试：`product.py` 在真实构建的服务和应用上跑每条用户旅程，场景在 `e2e/scenarios/`，`app.py` 驱动应用，`screenshots.py` 重拍 `docs/assets/screenshots/` 里的界面截图。
   - `frontend/web/`：Web 客户端（TypeScript、Vite、Preact），在手机上跟进任务、回答让任务停下来的请求，构建后嵌进编排器，见 [Web 客户端](architecture/20261126-web.md)。`e2e/` 是它的浏览器测试和驱动它的 `web.py`。

@@ -1,17 +1,17 @@
-//! What the assistant passed on to the person's teams: each goal it drafted or dispatched for a
-//! message of the person's (`assistant_delegations`), and what the teams' runs then asked or
-//! delivered, as messages of its conversation (`assistant_team_notes`).
-// @project-doc docs/domains/20261202-assistant.md#teams
+//! What the steward passed on to the person's teams: each goal it drafted or dispatched for a
+//! message of the person's (`steward_delegations`), and what the teams' runs then asked or
+//! delivered, as messages of its conversation (`steward_team_notes`).
+// @project-doc docs/domains/20261202-steward.md#teams
 
 use super::Db;
-use super::assistant::{Message, Via, add_message_in};
+use super::steward::{Message, Via, add_message_in};
 use super::weixin::WeixinDelivery;
 use crate::wire::wire_enum;
 use anyhow::Result;
 use rusqlite::{OptionalExtension, params};
 
 wire_enum! {
-    /// Where a goal the assistant wrote for a team is: waiting for the person to say go, sent to
+    /// Where a goal the steward wrote for a team is: waiting for the person to say go, sent to
     /// the team's queue, or not wanted. That a draft lapsed (too old, the team no longer allowed)
     /// is read from the time and the settings, not kept.
     pub enum DelegationState {
@@ -33,7 +33,7 @@ wire_enum! {
 }
 
 wire_enum! {
-    /// What a team's run did that the person hears of in the assistant's conversation.
+    /// What a team's run did that the person hears of in the steward's conversation.
     pub enum TeamNoteKind {
         /// A question or decision passed on to the person (`question.escalated`).
         Question = "question",
@@ -48,7 +48,7 @@ wire_enum! {
     }
 }
 
-/// A goal the assistant wrote for a team, for message `said` of the person's.
+/// A goal the steward wrote for a team, for message `said` of the person's.
 #[derive(Clone, Debug)]
 pub struct Delegation {
     pub id: String,
@@ -60,7 +60,7 @@ pub struct Delegation {
     /// conversation is cleared.
     pub words: String,
     pub workspace: String,
-    /// What the assistant wrote: the goal, and the background it added.
+    /// What the steward wrote: the goal, and the background it added.
     pub goal: String,
     pub context: String,
     pub state: DelegationState,
@@ -73,7 +73,7 @@ pub struct Delegation {
     pub decided_at: Option<i64>,
 }
 
-/// One thing a team's run did, as a message of the assistant's conversation.
+/// One thing a team's run did, as a message of the steward's conversation.
 #[derive(Clone, Debug, PartialEq)]
 pub struct TeamNote {
     pub message: String,
@@ -90,7 +90,7 @@ pub struct TeamNote {
 }
 
 const DELEGATION: &str = "SELECT id, said, via, said_at, words, workspace, goal, context, state, why, code, run,
-    created_at, decided_at FROM assistant_delegations";
+    created_at, decided_at FROM steward_delegations";
 
 fn delegation_of(r: &rusqlite::Row) -> rusqlite::Result<Delegation> {
     let via: String = r.get(2)?;
@@ -114,7 +114,7 @@ fn delegation_of(r: &rusqlite::Row) -> rusqlite::Result<Delegation> {
     })
 }
 
-const NOTE: &str = "SELECT message, run, seq, kind, n, key, weixin FROM assistant_team_notes";
+const NOTE: &str = "SELECT message, run, seq, kind, n, key, weixin FROM steward_team_notes";
 
 fn note_of(r: &rusqlite::Row) -> rusqlite::Result<TeamNote> {
     let kind: String = r.get(3)?;
@@ -133,7 +133,7 @@ fn note_of(r: &rusqlite::Row) -> rusqlite::Result<TeamNote> {
 impl Db {
     pub fn put_delegation(&self, d: &Delegation) -> Result<()> {
         self.0.lock().unwrap().execute(
-            "INSERT INTO assistant_delegations (id, said, via, said_at, words, workspace, goal, context, state, why,
+            "INSERT INTO steward_delegations (id, said, via, said_at, words, workspace, goal, context, state, why,
                  code, run, created_at, decided_at)
              VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14)",
             params![
@@ -161,13 +161,13 @@ impl Db {
         Ok(conn.query_row(&format!("{DELEGATION} WHERE id = ?1"), params![id], delegation_of).optional()?)
     }
 
-    /// The goal that became run `run`, when the assistant passed it on.
+    /// The goal that became run `run`, when the steward passed it on.
     pub fn delegation_of_run(&self, run: &str) -> Result<Option<Delegation>> {
         let conn = self.0.lock().unwrap();
         Ok(conn.query_row(&format!("{DELEGATION} WHERE run = ?1"), params![run], delegation_of).optional()?)
     }
 
-    /// What the assistant wrote for `workspace` from message `said`, drafted or sent.
+    /// What the steward wrote for `workspace` from message `said`, drafted or sent.
     pub fn delegation_for(&self, said: &str, workspace: &str) -> Result<Option<Delegation>> {
         let conn = self.0.lock().unwrap();
         Ok(conn
@@ -200,7 +200,7 @@ impl Db {
     pub fn next_draft_code(&self) -> Result<i64> {
         let conn = self.0.lock().unwrap();
         let top: Option<i64> =
-            conn.query_row("SELECT MAX(code) FROM assistant_delegations WHERE state = 'draft'", [], |r| r.get(0))?;
+            conn.query_row("SELECT MAX(code) FROM steward_delegations WHERE state = 'draft'", [], |r| r.get(0))?;
         Ok(top.unwrap_or(0) + 1)
     }
 
@@ -209,7 +209,7 @@ impl Db {
     pub fn decide_draft(&self, id: &str, run: Option<&str>, goal: &str, at: i64) -> Result<bool> {
         let state = if run.is_some() { DelegationState::Dispatched } else { DelegationState::Declined };
         let n = self.0.lock().unwrap().execute(
-            "UPDATE assistant_delegations SET state = ?2, run = ?3, goal = ?4, code = NULL, decided_at = ?5
+            "UPDATE steward_delegations SET state = ?2, run = ?3, goal = ?4, code = NULL, decided_at = ?5
              WHERE id = ?1 AND state = 'draft'",
             params![id, state.as_str(), run, goal, at],
         )?;
@@ -222,7 +222,7 @@ impl Db {
         let mut conn = self.0.lock().unwrap();
         let tx = conn.transaction()?;
         let n = tx.execute(
-            "INSERT OR IGNORE INTO assistant_team_notes (message, run, seq, kind, n, key, weixin, weixin_at)
+            "INSERT OR IGNORE INTO steward_team_notes (message, run, seq, kind, n, key, weixin, weixin_at)
              VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
             params![
                 m.id,
@@ -245,7 +245,7 @@ impl Db {
     /// The number of the next note: one past the highest in the conversation.
     pub fn next_team_note(&self) -> Result<i64> {
         let conn = self.0.lock().unwrap();
-        let top: Option<i64> = conn.query_row("SELECT MAX(n) FROM assistant_team_notes", [], |r| r.get(0))?;
+        let top: Option<i64> = conn.query_row("SELECT MAX(n) FROM steward_team_notes", [], |r| r.get(0))?;
         Ok(top.unwrap_or(0) + 1)
     }
 
@@ -259,8 +259,8 @@ impl Db {
         let conn = self.0.lock().unwrap();
         Ok(conn
             .query_row(
-                "SELECT t.message, t.run, t.seq, t.kind, t.n, t.key, t.weixin, m.at FROM assistant_team_notes t
-                 JOIN assistant_messages m ON m.id = t.message WHERE t.n = ?1",
+                "SELECT t.message, t.run, t.seq, t.kind, t.n, t.key, t.weixin, m.at FROM steward_team_notes t
+                 JOIN steward_messages m ON m.id = t.message WHERE t.n = ?1",
                 params![n],
                 |r| Ok((note_of(r)?, r.get(7)?)),
             )
@@ -270,7 +270,7 @@ impl Db {
     /// What became of note `message` in WeChat, from now on `outcome`.
     pub fn set_team_note_weixin(&self, message: &str, outcome: WeixinDelivery, at: i64) -> Result<()> {
         self.0.lock().unwrap().execute(
-            "UPDATE assistant_team_notes SET weixin = ?2, weixin_at = ?3 WHERE message = ?1 AND weixin IS NOT NULL",
+            "UPDATE steward_team_notes SET weixin = ?2, weixin_at = ?3 WHERE message = ?1 AND weixin IS NOT NULL",
             params![message, outcome.as_str(), at],
         )?;
         Ok(())
@@ -282,13 +282,13 @@ impl Db {
         let mut conn = self.0.lock().unwrap();
         let tx = conn.transaction()?;
         tx.execute(
-            "UPDATE assistant_team_notes SET weixin = 'expired', weixin_at = ?2
-             WHERE weixin = 'pending' AND message IN (SELECT id FROM assistant_messages WHERE at < ?1)",
+            "UPDATE steward_team_notes SET weixin = 'expired', weixin_at = ?2
+             WHERE weixin = 'pending' AND message IN (SELECT id FROM steward_messages WHERE at < ?1)",
             params![since, now],
         )?;
         let ids = {
             let mut stmt = tx.prepare(
-                "SELECT t.message FROM assistant_team_notes t JOIN assistant_messages m ON m.id = t.message
+                "SELECT t.message FROM steward_team_notes t JOIN steward_messages m ON m.id = t.message
                  WHERE t.weixin = 'pending' ORDER BY m.at, t.n",
             )?;
             let rows = stmt.query_map([], |r| r.get(0))?;
@@ -301,7 +301,7 @@ impl Db {
     /// Every note waiting to go to WeChat will not, for `outcome` (WeChat was disconnected).
     pub fn team_notes_unsent(&self, outcome: WeixinDelivery, at: i64) -> Result<()> {
         self.0.lock().unwrap().execute(
-            "UPDATE assistant_team_notes SET weixin = ?1, weixin_at = ?2 WHERE weixin = 'pending'",
+            "UPDATE steward_team_notes SET weixin = ?1, weixin_at = ?2 WHERE weixin = 'pending'",
             params![outcome.as_str(), at],
         )?;
         Ok(())

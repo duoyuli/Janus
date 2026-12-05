@@ -89,12 +89,12 @@ pub(super) async fn setup(State(app): State<Arc<App>>, Wording(lang): Wording) -
 }
 
 /// What the `janus` command shows of the setup: the person's own agent reads it in a terminal. It
-/// names the assistant's settings, so it is the app's and the command's on this Mac only.
+/// names the steward's settings, so it is the app's and the command's on this Mac only.
 // @project-doc docs/interfaces/20261205-cli.md#status
 pub(super) async fn status(State(app): State<Arc<App>>, Wording(lang): Wording) -> ApiResult {
-    let assistant = app.assistant_view(lang, None)?;
+    let steward = app.steward_view(lang, None)?;
     let workspaces = app.workspaces()?.len();
-    reply(crate::setup_view::status::status(app.connections()?, app.roles()?, &assistant["setup"], workspaces, lang))
+    reply(crate::setup_view::status::status(app.connections()?, app.roles()?, &steward["setup"], workspaces, lang))
 }
 
 /// What of the person's home agents do not see. It names what is in the home folder and decides

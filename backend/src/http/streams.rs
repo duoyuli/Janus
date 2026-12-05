@@ -144,7 +144,7 @@ pub(super) async fn all(
         Ok(Change::Adapters) => Ok(SseEvent::default().event("adapters").data("{}")),
         Ok(Change::Inbox) => Ok(SseEvent::default().event("inbox").data("{}")),
         Ok(Change::Devices) => Ok(SseEvent::default().event("devices").data("{}")),
-        Ok(Change::Assistant) => Ok(SseEvent::default().event("assistant").data("{}")),
+        Ok(Change::Steward) => Ok(SseEvent::default().event("steward").data("{}")),
         Ok(Change::TimeZone) => Ok(SseEvent::default().event("timeZone").data("{}")),
         Err(_) => lagged(),
     });

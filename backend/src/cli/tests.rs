@@ -85,7 +85,7 @@ fn credentials_come_from_stdin_or_a_variable() {
     assert!(one_stdin(&line("--api-key-stdin --token-stdin")).unwrap_err().is::<Usage>());
 }
 
-/// Status, an agent added and changed, a digital employee bound to it, the assistant's model: the
+/// Status, an agent added and changed, a digital employee bound to it, the steward's model: the
 /// credentials go where Janus keeps them and never come back out.
 #[tokio::test]
 async fn the_command_sets_up_the_three_and_prints_no_credential() {
@@ -93,7 +93,7 @@ async fn the_command_sets_up_the_three_and_prints_no_credential() {
     let (status, code) = janus(j(), "status", "", &no_env).await.unwrap();
     assert_eq!(code, 0);
     let left = status["left"].to_string();
-    assert!(left.contains("还没有通过检查的 Agent") && left.contains("个人助理还没有配模型"), "{left}");
+    assert!(left.contains("还没有通过检查的 Agent") && left.contains("管家还没有配模型"), "{left}");
     assert!(status["kinds"].as_array().unwrap().iter().any(|k| k["id"] == "pi" && k["canLead"] == false));
     assert!(status["left"].to_string().contains("招聘顾问"), "the recruiter has no agent yet");
 
@@ -126,21 +126,20 @@ async fn the_command_sets_up_the_three_and_prints_no_credential() {
     let refused = janus(j(), "role bind recruiter --permission x", "", &no_env).await.unwrap_err();
     assert!(refused.to_string().contains("--control"), "an agent without one permission control: {refused}");
 
-    // The assistant's model, its key piped in.
-    let (shown, _) =
-        janus(j(), "assistant set --api anthropic --model claude-x --key-stdin", "sk-assistant-2\n", &no_env)
-            .await
-            .unwrap();
+    // The steward's model, its key piped in.
+    let (shown, _) = janus(j(), "steward set --api anthropic --model claude-x --key-stdin", "sk-steward-2\n", &no_env)
+        .await
+        .unwrap();
     assert_eq!(
-        (shown["assistant"]["model"].as_str(), shown["assistant"]["keySet"].as_bool()),
+        (shown["steward"]["model"].as_str(), shown["steward"]["keySet"].as_bool()),
         (Some("claude-x"), Some(true))
     );
-    assert_eq!(shown["assistant"]["step"], "consent", "only the person consents, in the app");
-    assert!(!shown.to_string().contains("sk-assistant-2"));
+    assert_eq!(shown["steward"]["step"], "consent", "only the person consents, in the app");
+    assert!(!shown.to_string().contains("sk-steward-2"));
     assert!(shown["left"].to_string().contains("隐私说明"), "{shown}");
     let (status, _) = janus(j(), "status", "", &no_env).await.unwrap();
     let all = status.to_string();
-    assert!(!all.contains("sk-cli-secret-1") && !all.contains("sk-assistant-2"), "no credential in the status");
+    assert!(!all.contains("sk-cli-secret-1") && !all.contains("sk-steward-2"), "no credential in the status");
 }
 
 /// A wrong command line exits 2 before anything is asked; a command without the local token of the
@@ -148,7 +147,7 @@ async fn the_command_sets_up_the_three_and_prints_no_credential() {
 #[tokio::test]
 async fn usage_and_a_wrong_token_are_told_apart() {
     let (_app, j) = served("refused").await;
-    for line in ["agent add codex", "agent frob", "role bind", "assistant set"] {
+    for line in ["agent add codex", "agent frob", "role bind", "steward set"] {
         let err = janus(j(), line, "", &no_env).await.unwrap_err();
         assert!(err.is::<Usage>(), "{line}: {err}");
     }

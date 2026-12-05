@@ -32,7 +32,7 @@ struct AgentSetupButton: View {
                         .padding(10)
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .background(Color.secondary.opacity(0.1), in: RoundedRectangle(cornerRadius: 8))
-                    Text(L.text("它能配 Agent 的凭据和登录、数字员工用哪个 Agent、个人助理的模型。工作区、助理的隐私同意和删除仍在应用里做。配置时保持 Janus 开着。"))
+                    Text(L.text("它能配 Agent 的凭据和登录、数字员工用哪个 Agent、管家的模型。工作区、管家的隐私同意和删除仍在应用里做。配置时保持 Janus 开着。"))
                         .font(.caption).foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
                     HStack {

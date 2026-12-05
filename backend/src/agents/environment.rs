@@ -15,7 +15,7 @@ pub(crate) fn read_secrets(file: &Path) -> Result<Value> {
     }
 }
 
-/// Save a secrets file (an agent's, the assistant's key) as JSON, owner-only and whole, so a failed
+/// Save a secrets file (an agent's, the steward's key) as JSON, owner-only and whole, so a failed
 /// write never truncates the previous credentials.
 pub(crate) fn write_secrets(file: &Path, secrets: &Value) -> Result<()> {
     crate::util::write_private(file, &serde_json::to_vec_pretty(secrets)?)

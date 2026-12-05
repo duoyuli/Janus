@@ -442,7 +442,7 @@ fn tests_take_their_folders_from_scratch() {
     assert!(direct.is_empty(), "take a test's folder from crate::scratch::dir:\n{}", direct.join("\n"));
 }
 
-/// One Node.js floor: the adapters, the assistant and the web build run on the same Node, so the
+/// One Node.js floor: the adapters, the steward and the web build run on the same Node, so the
 /// check in `adapters::check_node`, `package.json`, the scripts and the current docs name one
 /// version. ADRs and reviews are records of their day and keep theirs.
 #[test]

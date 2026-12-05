@@ -113,7 +113,7 @@ impl Runtime {
         }
     }
 
-    /// The agent's name where the person reads it: the assistant's session items and folders.
+    /// The agent's name where the person reads it: the steward's session items and folders.
     pub fn product_name(self) -> &'static str {
         match self {
             Runtime::Codex => "Codex",
@@ -125,7 +125,7 @@ impl Runtime {
     /// Where, inside its config directory (`user_config_dir` or a profile's), the agent keeps the
     /// records of the person's sessions, and how many folders deep the record files are below it:
     /// Claude Code and Pi one folder per project, Codex by year, month and day.
-    // @project-doc docs/domains/20261202-assistant.md#sources
+    // @project-doc docs/domains/20261202-steward.md#sources
     pub fn session_records(self) -> (&'static str, u8) {
         match self {
             Runtime::Codex => ("sessions", 4),
@@ -145,7 +145,7 @@ impl Runtime {
     /// folder itself, inside the agent's config folder or a profile's (`projects`, `sessions`), and
     /// for Pi also inside its own root (`~/.pi`, whose config folder is `agent`). Only those that
     /// exist.
-    // @project-doc docs/domains/20261202-assistant.md#sources
+    // @project-doc docs/domains/20261202-steward.md#sources
     pub fn records_from(self, picked: &std::path::Path) -> Vec<std::path::PathBuf> {
         let (name, _) = self.session_records();
         let mut places = vec![picked.join(name)];

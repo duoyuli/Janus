@@ -37,7 +37,7 @@ pub struct Settings {
     /// tests (`::1`), so a build made a moment ago never waits on the macOS firewall's question.
     /// A value that is not an address is an error, not every interface (`lan_host`).
     pub lan_host: Result<Option<std::net::IpAddr>, String>,
-    /// Where binding the assistant to WeChat starts: `JANUS_WEIXIN_URL`, default Tencent's iLink
+    /// Where binding the steward to WeChat starts: `JANUS_WEIXIN_URL`, default Tencent's iLink
     /// (`https://ilinkai.weixin.qq.com`). Only the tests set it, to a stand-in on the loopback.
     pub weixin_url: String,
     /// The waits the end-to-end tests shorten (`Timers`).
@@ -55,14 +55,14 @@ pub struct Timers {
     /// `JANUS_ADAPTER_CHECK_AFTER_MS`: how long after start the adapters are first checked for a
     /// newer version.
     pub adapter_check_after: Option<Duration>,
-    /// `JANUS_ASSISTANT_TICK_MS`: how often the assistant looks whether its brief is due, reads
+    /// `JANUS_STEWARD_TICK_MS`: how often the steward looks whether its brief is due, reads
     /// the notifications and judges what came in.
-    pub assistant_tick: Option<Duration>,
-    /// `JANUS_ASSISTANT_QUIET_MS`: how long the conversation with the assistant is quiet before
+    pub steward_tick: Option<Duration>,
+    /// `JANUS_STEWARD_QUIET_MS`: how long the conversation with the steward is quiet before
     /// what came in is judged.
-    pub assistant_quiet: Option<Duration>,
-    /// `JANUS_ASSISTANT_FIRST_WAIT_MS`: how long the first event of a new batch has waited.
-    pub assistant_first_wait: Option<Duration>,
+    pub steward_quiet: Option<Duration>,
+    /// `JANUS_STEWARD_FIRST_WAIT_MS`: how long the first event of a new batch has waited.
+    pub steward_first_wait: Option<Duration>,
 }
 
 /// A wait in milliseconds: a positive whole number, anything else is unset.
@@ -166,9 +166,9 @@ static SETTINGS: LazyLock<Settings> = LazyLock::new(|| {
             Timers {
                 retry_after: millis("JANUS_RETRY_AFTER_MS"),
                 adapter_check_after: millis("JANUS_ADAPTER_CHECK_AFTER_MS"),
-                assistant_tick: millis("JANUS_ASSISTANT_TICK_MS"),
-                assistant_quiet: millis("JANUS_ASSISTANT_QUIET_MS"),
-                assistant_first_wait: millis("JANUS_ASSISTANT_FIRST_WAIT_MS"),
+                steward_tick: millis("JANUS_STEWARD_TICK_MS"),
+                steward_quiet: millis("JANUS_STEWARD_QUIET_MS"),
+                steward_first_wait: millis("JANUS_STEWARD_FIRST_WAIT_MS"),
             }
         },
     }

@@ -16,9 +16,9 @@
 | `JANUS_MAX_RUNNING_RUNS` | `max_running_runs` | `8` | 所有工作区同时在做的目标 Run 上限（范围 1 到 32），更多的在派发队列里排队，见 [Run 生命周期：派发队列](../domains/20261031-run_lifecycle.md#dispatch_queue) |
 | `JANUS_MAX_AGENT_SESSIONS` | `max_agent_sessions` | `12` | 同时开着的 Agent 进程上限（范围 1 到 64），目标 Run、对话和值班一起算；实际取它和 `max_running_runs + 1` 中较大的，见 [Agent 进程的上限与闲置回收](../domains/20261031-run_lifecycle.md#agent_seats) |
 | `JANUS_MAX_OPEN_CHATS` | `max_open_chats` | `8` | 同时开着会话的对话上限（范围 1 到 64）；再打开一个时关掉最久没用过的对话的 Agent 进程，正在处理一轮的不关，见[对话](../domains/20261120-chats.md#chat_session) |
-| `JANUS_HOST_HOME` | 无 | `$HOME` | 用户自己的用户目录：Agent 和 MCP 服务器的隔离 HOME 镜像它，用户填写的路径（工作区、资源库、Agent 的程序和配置来源、助理的信息源、文档链接）里的 `~` 也按它解析，见[安全边界：本机环境](../operations/20261031-security.md#host_env)；端到端测试用它指向替身目录 |
+| `JANUS_HOST_HOME` | 无 | `$HOME` | 用户自己的用户目录：Agent 和 MCP 服务器的隔离 HOME 镜像它，用户填写的路径（工作区、资源库、Agent 的程序和配置来源、管家的信息源、文档链接）里的 `~` 也按它解析，见[安全边界：本机环境](../operations/20261031-security.md#host_env)；端到端测试用它指向替身目录 |
 | `JANUS_LAN_HOST` | 无 | 所有接口 | 手机访问只在这一个地址上监听，代替所有接口；不是 IP 地址时服务不启动，不会退回所有接口。只给测试用：端到端测试的服务（`backend/e2e/lib.py` 的 `Server`）和后端测试都设成 `::1`，每次新构建的服务不会触发 macOS 防火墙「是否允许接受传入的网络连接」的询问，见[安全边界：网络暴露](../operations/20261031-security.md#network_exposure) |
-| `JANUS_WEIXIN_URL` | `weixin_url` | `https://ilinkai.weixin.qq.com` | 个人助理连接微信时最先访问的 iLink 地址（之后用 iLink 返回的地址）。只给测试用：端到端测试设成回环地址上的替身服务；只接受 HTTPS 或回环地址上的 HTTP，见[个人助理：微信](../domains/20261202-assistant.md#weixin) |
+| `JANUS_WEIXIN_URL` | `weixin_url` | `https://ilinkai.weixin.qq.com` | 管家连接微信时最先访问的 iLink 地址（之后用 iLink 返回的地址）。只给测试用：端到端测试设成回环地址上的替身服务；只接受 HTTPS 或回环地址上的 HTTP，见[管家：微信](../domains/20261202-steward.md#weixin) |
 | `JANUS_RUN_TOKEN_BUDGET` | `run_token_budget` | 无 | 新建 Run 的 Token 用量参考值（正整数，非正数忽略）。应用将它和已上报用量一起展示，达到参考值后继续执行 |
 
 `config.toml` 示例：
@@ -45,9 +45,9 @@ max_open_chats = 8
 | --- | --- | --- |
 | `JANUS_RETRY_AFTER_MS` | 30 秒（`RETRY_AFTER`） | 尝试失败后到再试一次，负责人会话断开后到重开，见 [Run 生命周期：重试](../domains/20261031-run_lifecycle.md#retry) |
 | `JANUS_ADAPTER_CHECK_AFTER_MS` | 45 秒（`adapters::FIRST_CHECK_AFTER`） | 服务启动后到第一次检查适配器的新版本，见 [ACP 适配器管理：检查更新](../architecture/20261031-adapters.md#update_check) |
-| `JANUS_ASSISTANT_TICK_MS` | 60 秒（`assistant::work::TICK`） | 个人助理每隔多久看一次简报到没到时间、读一次系统通知、判断一次新来的事；三件事启动后依次在 1.5、1 和 1.25 个周期开始 |
-| `JANUS_ASSISTANT_QUIET_MS` | 3 分钟（`assistant::QUIET_TALK`） | 和助理的对话静默多久之后才判断新来的事，见[个人助理：主动判断](../domains/20261202-assistant.md#judging) |
-| `JANUS_ASSISTANT_FIRST_WAIT_MS` | 1 分钟（`db::FIRST_WAIT`） | 一批里的第一件事等多久才开始判断，让接连到来的几件进同一批 |
+| `JANUS_STEWARD_TICK_MS` | 60 秒（`steward::work::TICK`） | 管家每隔多久看一次简报到没到时间、读一次系统通知、判断一次新来的事；三件事启动后依次在 1.5、1 和 1.25 个周期开始 |
+| `JANUS_STEWARD_QUIET_MS` | 3 分钟（`steward::QUIET_TALK`） | 和管家的对话静默多久之后才判断新来的事，见[管家：主动判断](../domains/20261202-steward.md#judging) |
+| `JANUS_STEWARD_FIRST_WAIT_MS` | 1 分钟（`db::FIRST_WAIT`） | 一批里的第一件事等多久才开始判断，让接连到来的几件进同一批 |
 
 哪些测试的服务用了多短的值见[测试：端到端验证](../operations/20261031-testing.md#e2e)。
 

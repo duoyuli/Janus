@@ -96,7 +96,7 @@ pub fn file_tail(path: &Path, lines: usize) -> String {
 
 /// A log file to append to, made with its folder when missing: Janus's own log, an adapter's
 /// install log, where a started process writes its stderr (an adapter, a library server, the
-/// assistant's sidecar).
+/// steward's sidecar).
 pub fn open_log(path: &Path) -> Result<std::fs::File> {
     if let Some(dir) = path.parent() {
         std::fs::create_dir_all(dir)?;

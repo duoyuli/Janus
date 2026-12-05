@@ -279,47 +279,47 @@ impl Layout {
         self.cache().join("prices.json")
     }
 
-    // ---- The personal assistant (`assistant`)
+    // ---- The steward (`steward`)
 
-    /// The personal assistant's model key (`0600`), written when the person saves it, removed
-    /// when they clear it or forget the assistant.
-    pub fn assistant_key(&self) -> PathBuf {
-        self.secrets().join("assistant").join("key.json")
+    /// The steward's model key (`0600`), written when the person saves it, removed
+    /// when they clear it or forget the steward.
+    pub fn steward_key(&self) -> PathBuf {
+        self.secrets().join("steward").join("key.json")
     }
 
-    /// The bot token of the WeChat ClawBot the person connected the assistant to (`0600`), written
-    /// when the binding is confirmed, removed when they disconnect or forget the assistant.
-    pub fn assistant_weixin(&self) -> PathBuf {
-        self.secrets().join("assistant").join("weixin.json")
+    /// The bot token of the WeChat ClawBot the person connected the steward to (`0600`), written
+    /// when the binding is confirmed, removed when they disconnect or forget the steward.
+    pub fn steward_weixin(&self) -> PathBuf {
+        self.secrets().join("steward").join("weixin.json")
     }
 
-    /// The pictures of the assistant's conversation, `<message>/<n>.<ext>`: kept with their
-    /// message, removed when the conversation is cleared or the assistant forgotten.
-    pub fn assistant_images(&self) -> PathBuf {
-        self.data().join("assistant").join("images")
+    /// The pictures of the steward's conversation, `<message>/<n>.<ext>`: kept with their
+    /// message, removed when the conversation is cleared or the steward forgotten.
+    pub fn steward_images(&self) -> PathBuf {
+        self.data().join("steward").join("images")
     }
 
     /// The person's wiki (另一个我): one Markdown file a page, a Git repository whose history says
     /// who wrote what. The person may open and change it in any editor (Obsidian); removed when
-    /// they forget the assistant.
-    pub fn assistant_wiki(&self) -> PathBuf {
-        self.data().join("assistant").join("wiki")
+    /// they forget the steward.
+    pub fn steward_wiki(&self) -> PathBuf {
+        self.data().join("steward").join("wiki")
     }
 
-    /// The assistant's sidecar, one directory per version (`<version>/` with its `node_modules`),
-    /// installed the first time the assistant wakes; installing a new version removes the others.
-    pub fn assistant_sidecar(&self) -> PathBuf {
-        self.cache().join("assistant")
+    /// The steward's sidecar, one directory per version (`<version>/` with its `node_modules`),
+    /// installed the first time the steward wakes; installing a new version removes the others.
+    pub fn steward_sidecar(&self) -> PathBuf {
+        self.cache().join("steward")
     }
 
-    /// The assistant's sidecar's working directory and `HOME`; empty, emptied with `tmp/`.
-    pub fn assistant_tmp(&self) -> PathBuf {
-        self.tmp().join("assistant")
+    /// The steward's sidecar's working directory and `HOME`; empty, emptied with `tmp/`.
+    pub fn steward_tmp(&self) -> PathBuf {
+        self.tmp().join("steward")
     }
 
     /// The sidecar's install output and its processes' stderr, appended.
-    pub fn assistant_log(&self) -> PathBuf {
-        self.logs().join("assistant.log")
+    pub fn steward_log(&self) -> PathBuf {
+        self.logs().join("steward.log")
     }
 
     // ---- The macOS app's own (`JanusHome` writes them; the service only moves them)

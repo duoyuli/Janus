@@ -1,11 +1,11 @@
-//! The notifications the assistant read, kept as evidence: each version of a notification once,
+//! The notifications the steward read, kept as evidence: each version of a notification once,
 //! never changed after (only its words cleared when they expire or the source goes), with where
 //! the reading of the source's database got to and the gaps it saw.
-// @project-doc docs/domains/20261202-assistant.md#evidence
+// @project-doc docs/domains/20261202-steward.md#evidence
 
 use super::{
     ConfigKind, Db, Item,
-    assistant::{put_item_in, source_kept},
+    steward::{put_item_in, source_kept},
 };
 use crate::wire::wire_enum;
 use anyhow::Result;
@@ -89,7 +89,7 @@ impl Db {
         let conn = self.0.lock().unwrap();
         Ok(conn
             .query_row(
-                "SELECT delivered, rec_id, file, high_rec FROM assistant_notice_cursors WHERE source = ?1",
+                "SELECT delivered, rec_id, file, high_rec FROM steward_notice_cursors WHERE source = ?1",
                 params![source],
                 |r| Ok(NoticeCursor { delivered: r.get(0)?, rec_id: r.get(1)?, file: r.get(2)?, high_rec: r.get(3)? }),
             )
@@ -101,7 +101,7 @@ impl Db {
     /// got to; each new version of an app judged now becomes an event (`judge::add_events`), held
     /// for the digest if it comes in the quiet hours (`quiet`) and its app is not judged then.
     /// Reading the same rows again changes nothing; a source removed meanwhile (or all the
-    /// assistant's data) gets nothing. How many items are new or changed comes back.
+    /// steward's data) gets nothing. How many items are new or changed comes back.
     pub fn keep_notices(
         &self,
         source: &str,
@@ -119,7 +119,7 @@ impl Db {
         let mut new = vec![];
         for v in versions {
             let kept = tx.execute(
-                "INSERT OR IGNORE INTO assistant_evidence (id, source, app, record, record_by, digest, title, subtitle, body,
+                "INSERT OR IGNORE INTO steward_evidence (id, source, app, record, record_by, digest, title, subtitle, body,
                      thread, delivered_at, observed_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)",
                 params![
                     v.id,
@@ -145,22 +145,22 @@ impl Db {
         let mut changed = 0;
         for NoticeItem { item, app, was } in items {
             tx.execute(
-                "UPDATE assistant_items SET key = ?3 WHERE source = ?1 AND key = ?2 AND at = ?4
+                "UPDATE steward_items SET key = ?3 WHERE source = ?1 AND key = ?2 AND at = ?4
                  AND substr(title, 1, length(?5) + 3) = ?5 || ' · '
-                 AND NOT EXISTS (SELECT 1 FROM assistant_items WHERE source = ?1 AND key = ?3)",
+                 AND NOT EXISTS (SELECT 1 FROM steward_items WHERE source = ?1 AND key = ?3)",
                 params![source, was, item.key, item.at, app],
             )?;
             changed += usize::from(put_item_in(&tx, item)?);
         }
         for g in gaps {
             tx.execute(
-                "INSERT INTO assistant_gaps (id, source, kind, first, last, at) VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+                "INSERT INTO steward_gaps (id, source, kind, first, last, at) VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
                 params![crate::util::new_id("g"), source, g.kind.as_str(), g.first, g.last, now],
             )?;
         }
         if let Some(c) = cursor {
             tx.execute(
-                "INSERT INTO assistant_notice_cursors (source, delivered, rec_id, file, high_rec, at) VALUES (?1, ?2, ?3, ?4, ?5, ?6)
+                "INSERT INTO steward_notice_cursors (source, delivered, rec_id, file, high_rec, at) VALUES (?1, ?2, ?3, ?4, ?5, ?6)
                  ON CONFLICT(source) DO UPDATE SET delivered = ?2, rec_id = ?3, file = ?4, high_rec = ?5, at = ?6",
                 params![source, c.delivered, c.rec_id, c.file, c.high_rec, now],
             )?;
@@ -178,11 +178,11 @@ impl Db {
         let mut gone = 0;
         for source in sources {
             tx.execute(
-                "UPDATE assistant_evidence SET title = NULL, subtitle = NULL, body = NULL
+                "UPDATE steward_evidence SET title = NULL, subtitle = NULL, body = NULL
                  WHERE source = ?1 AND delivered_at < ?2 AND body IS NOT NULL",
                 params![source, before],
             )?;
-            gone += tx.execute("DELETE FROM assistant_items WHERE source = ?1 AND at < ?2", params![source, before])?;
+            gone += tx.execute("DELETE FROM steward_items WHERE source = ?1 AND at < ?2", params![source, before])?;
         }
         tx.commit()?;
         Ok(gone)
@@ -196,15 +196,15 @@ impl Db {
         let tx = conn.transaction()?;
         let had = tx.execute(
             "DELETE FROM configs WHERE kind = ?1 AND id = ?2",
-            params![ConfigKind::AssistantSource.as_str(), source],
+            params![ConfigKind::StewardSource.as_str(), source],
         )?;
-        tx.execute("DELETE FROM assistant_items WHERE source = ?1", params![source])?;
+        tx.execute("DELETE FROM steward_items WHERE source = ?1", params![source])?;
         tx.execute(
-            "UPDATE assistant_evidence SET title = NULL, subtitle = NULL, body = NULL WHERE source = ?1",
+            "UPDATE steward_evidence SET title = NULL, subtitle = NULL, body = NULL WHERE source = ?1",
             params![source],
         )?;
-        tx.execute("DELETE FROM assistant_notice_cursors WHERE source = ?1", params![source])?;
-        tx.execute("DELETE FROM assistant_gaps WHERE source = ?1", params![source])?;
+        tx.execute("DELETE FROM steward_notice_cursors WHERE source = ?1", params![source])?;
+        tx.execute("DELETE FROM steward_gaps WHERE source = ?1", params![source])?;
         if had > 0 {
             super::judge::bump_grant(&tx, crate::util::now_ms())?;
         }
@@ -218,7 +218,7 @@ impl Db {
         let conn = self.0.lock().unwrap();
         let mut stmt = conn.prepare(
             "SELECT id, source, app, record, record_by, digest, title, subtitle, body, thread, delivered_at, observed_at
-             FROM assistant_evidence WHERE source = ?1 ORDER BY delivered_at, record, observed_at",
+             FROM steward_evidence WHERE source = ?1 ORDER BY delivered_at, record, observed_at",
         )?;
         let rows = stmt.query_map(params![source], |r| {
             let by: String = r.get(4)?;
@@ -244,8 +244,7 @@ impl Db {
     #[cfg(test)]
     pub fn gaps_of(&self, source: &str) -> Result<Vec<Gap>> {
         let conn = self.0.lock().unwrap();
-        let mut stmt =
-            conn.prepare("SELECT kind, first, last FROM assistant_gaps WHERE source = ?1 ORDER BY at, id")?;
+        let mut stmt = conn.prepare("SELECT kind, first, last FROM steward_gaps WHERE source = ?1 ORDER BY at, id")?;
         let rows = stmt.query_map(params![source], |r| {
             let kind: String = r.get(0)?;
             Ok(Gap { kind: GapKind::parse(&kind).unwrap_or(GapKind::Rows), first: r.get(1)?, last: r.get(2)? })

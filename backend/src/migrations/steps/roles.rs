@@ -36,7 +36,7 @@ const SEED_HISTORY: &[(&str, &str, &[&str])] = &[
 /// current one instead of replacing it. Only the default roles of that time count (those in
 /// `SEED_HISTORY`): a role of the person's under the id of a later default is theirs.
 pub(crate) fn record_seed_origins(tx: &rusqlite::Transaction) -> Result<usize> {
-    super::super::edit_configs(tx, ConfigKind::Role, |id, role| {
+    super::super::edit_configs(tx, ConfigKind::Role.as_str(), |id, role| {
         if !SEED_HISTORY.iter().any(|h| h.0 == id) {
             return false;
         }
@@ -112,7 +112,7 @@ pub(crate) fn add_recruiter(tx: &rusqlite::Transaction) -> Result<usize> {
 /// Data version 27: the default 招聘顾问 proposes digital employees in its chats; nobody else
 /// does until the person turns it on.
 pub(crate) fn recruiter_hires(tx: &rusqlite::Transaction) -> Result<usize> {
-    super::super::edit_configs(tx, ConfigKind::Role, |_, role| {
+    super::super::edit_configs(tx, ConfigKind::Role.as_str(), |_, role| {
         if role.get("seed").and_then(|s| s["id"].as_str()) != Some("recruiter") || role["hires"] == true {
             return false;
         }
@@ -225,7 +225,7 @@ fn rename_roles(
     }
     let renamed = |id: &str| moved.iter().find(|(then, _)| *then == id).map(|(_, now)| *now);
     let mut changed = moved.len();
-    changed += super::super::edit_configs(tx, ConfigKind::Workspace, |_, w| {
+    changed += super::super::edit_configs(tx, ConfigKind::Workspace.as_str(), |_, w| {
         let mut any = false;
         if let Some(now) = w.get("lead").and_then(Value::as_str).and_then(renamed) {
             w.insert("lead".into(), json!(now));
@@ -296,7 +296,7 @@ pub(crate) fn add_seed(tx: &rusqlite::Transaction, id: &str) -> Result<usize> {
 /// Data version 25: digital employees are listed by group. A default role takes the group it
 /// ships in (its `seed` says which default it is); everyone else starts in no group.
 pub(crate) fn add_role_groups(tx: &rusqlite::Transaction) -> Result<usize> {
-    super::super::edit_configs(tx, ConfigKind::Role, |_, role| {
+    super::super::edit_configs(tx, ConfigKind::Role.as_str(), |_, role| {
         if role.contains_key("group") {
             return false;
         }
@@ -315,7 +315,7 @@ pub(crate) fn add_role_groups(tx: &rusqlite::Transaction) -> Result<usize> {
 pub(crate) fn retire_generalist(tx: &rusqlite::Transaction, home: Option<&Path>) -> Result<usize> {
     const ID: &str = "generalist";
     let mut used = false;
-    super::super::edit_configs(tx, ConfigKind::Workspace, |_, w| {
+    super::super::edit_configs(tx, ConfigKind::Workspace.as_str(), |_, w| {
         used |= w.get("lead").and_then(Value::as_str) == Some(ID)
             || w.get("members").and_then(Value::as_array).into_iter().flatten().any(|m| m["role"] == ID);
         false
@@ -356,7 +356,7 @@ pub(crate) fn retire_generalist(tx: &rusqlite::Transaction, home: Option<&Path>)
         }
         changed += 1;
     }
-    changed += super::super::edit_configs(tx, ConfigKind::Role, |_, role| {
+    changed += super::super::edit_configs(tx, ConfigKind::Role.as_str(), |_, role| {
         if role.get("group").and_then(Value::as_str) != Some("产品上线") {
             return false;
         }

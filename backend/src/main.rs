@@ -3,7 +3,6 @@ mod acp_view;
 mod adapters;
 mod agent_records;
 mod agents;
-mod assistant;
 mod attachments;
 mod bill;
 mod cli;
@@ -35,6 +34,7 @@ mod scratch;
 mod seats;
 mod setup_view;
 mod status;
+mod steward;
 mod teamwork;
 mod text;
 mod traces;
@@ -137,7 +137,7 @@ async fn main() -> Result<()> {
         }
         Some("--help" | "-h") => {
             println!(
-                "janus {}: local multi-agent workspace. Run without arguments to start the server.\n`janus migrate --dry-run` previews the data upgrade without changing anything.\n`janus guide` tells an agent how to set Janus up from a terminal (`janus status`, `janus agent`, `janus role`, `janus assistant`), on the running Janus.\n\nSettings (environment, else ~/.janus/config.toml): JANUS_HOME, JANUS_ADDR (addr), JANUS_NODE (node), JANUS_MAX_CONCURRENT_ATTEMPTS (max_concurrent_attempts), JANUS_MAX_RUNNING_RUNS (max_running_runs), JANUS_MAX_AGENT_SESSIONS (max_agent_sessions), JANUS_MAX_OPEN_CHATS (max_open_chats), JANUS_RUN_TOKEN_BUDGET (run_token_budget), JANUS_HOST_HOME.\nFor tests only: JANUS_LAN_HOST, JANUS_WEIXIN_URL (weixin_url) and the JANUS_*_MS waits.\nSee docs/interfaces/20261031-configuration.md.",
+                "janus {}: local multi-agent workspace. Run without arguments to start the server.\n`janus migrate --dry-run` previews the data upgrade without changing anything.\n`janus guide` tells an agent how to set Janus up from a terminal (`janus status`, `janus agent`, `janus role`, `janus steward`), on the running Janus.\n\nSettings (environment, else ~/.janus/config.toml): JANUS_HOME, JANUS_ADDR (addr), JANUS_NODE (node), JANUS_MAX_CONCURRENT_ATTEMPTS (max_concurrent_attempts), JANUS_MAX_RUNNING_RUNS (max_running_runs), JANUS_MAX_AGENT_SESSIONS (max_agent_sessions), JANUS_MAX_OPEN_CHATS (max_open_chats), JANUS_RUN_TOKEN_BUDGET (run_token_budget), JANUS_HOST_HOME.\nFor tests only: JANUS_LAN_HOST, JANUS_WEIXIN_URL (weixin_url) and the JANUS_*_MS waits.\nSee docs/interfaces/20261031-configuration.md.",
                 VERSION
             );
             return Ok(());
@@ -171,9 +171,9 @@ async fn main() -> Result<()> {
         goal_settle: goal_settle::SETTLE,
         retry_after: orchestrator::RETRY_AFTER,
         adapter_check_after: adapters::FIRST_CHECK_AFTER,
-        assistant_tick: assistant::work::TICK,
-        assistant_quiet: assistant::QUIET_TALK,
-        assistant_first_wait: db::FIRST_WAIT,
+        steward_tick: steward::work::TICK,
+        steward_quiet: steward::QUIET_TALK,
+        steward_first_wait: db::FIRST_WAIT,
         max_concurrent_attempts: settings.max_concurrent_attempts,
         max_running_runs: settings.max_running_runs,
         max_agent_sessions: settings.max_agent_sessions,
@@ -187,7 +187,7 @@ async fn main() -> Result<()> {
     cfg.shorten(&settings.timers);
     let app = App::new(db, cfg);
     app.recover()?;
-    app.assistant_after_restart()?;
+    app.steward_after_restart()?;
     app.sync_seeds()?;
     app.reset_stale_checks()?;
     // Library sources: ask their remotes for news shortly after start, then every few hours.
@@ -204,30 +204,34 @@ async fn main() -> Result<()> {
         adapters::CHECK_EVERY,
         |app| async move { Ok(tokio::task::spawn_blocking(move || app.check_adapter_updates()).await?) },
     );
-    // The assistant: whether the daily brief is due, every minute; collecting its notifications,
+    // The steward: whether the daily brief is due, every minute; collecting its notifications,
     // every minute, and its other sources, every quarter hour. The three by the minute start one
     // after another, a quarter of a minute apart.
-    let minute = app.cfg.assistant_tick;
-    periodic(&app, "assistant brief not written", minute.mul_f32(1.5), minute, |app| async move {
-        app.assistant_tick().await
-    });
+    let minute = app.cfg.steward_tick;
+    periodic(
+        &app,
+        "steward brief not written",
+        minute.mul_f32(1.5),
+        minute,
+        |app| async move { app.steward_tick().await },
+    );
     // What came in is judged, and what was held listed, every minute while the person is idle.
-    periodic(&app, "assistant notifications not judged", minute.mul_f32(1.25), minute, |app| async move {
-        app.assistant_judge_tick().await
+    periodic(&app, "steward notifications not judged", minute.mul_f32(1.25), minute, |app| async move {
+        app.steward_judge_tick().await
     });
-    periodic(&app, "assistant notifications not collected", minute, minute, |app| async move {
-        app.assistant_collect_tick(assistant::work::NOTICE_SOURCES).await
+    periodic(&app, "steward notifications not collected", minute, minute, |app| async move {
+        app.steward_collect_tick(steward::work::NOTICE_SOURCES).await
     });
     periodic(
         &app,
-        "assistant sources not collected",
+        "steward sources not collected",
         Duration::from_secs(120),
-        assistant::work::COLLECT_EVERY,
-        |app| async move { app.assistant_collect_tick(assistant::work::OTHER_SOURCES).await },
+        steward::work::COLLECT_EVERY,
+        |app| async move { app.steward_collect_tick(steward::work::OTHER_SOURCES).await },
     );
-    // What the runs the assistant passed on ask and deliver, into its conversation.
+    // What the runs the steward passed on ask and deliver, into its conversation.
     app.watch_team_notes();
-    // The assistant's WeChat: receive again if it is connected.
+    // The steward's WeChat: receive again if it is connected.
     config::logged(app.weixin_resume(), "WeChat not resumed");
     // Model prices: check every hour, download models.dev's list again once a day.
     periodic(&app, "model prices not synced", Duration::from_secs(60), prices::CHECK_EVERY, |app| async move {

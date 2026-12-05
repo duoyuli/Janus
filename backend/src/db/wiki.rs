@@ -1,14 +1,14 @@
-//! What the assistant keeps in the database beside its wiki's files: each citation as it was when
+//! What the steward keeps in the database beside its wiki's files: each citation as it was when
 //! cited (the words stay after the item they came from is gone), the changes it suggests to what
 //! the person wrote, and the follow-ups it noted for the person.
-// @project-doc docs/domains/20261202-assistant.md#storage
+// @project-doc docs/domains/20261202-steward.md#storage
 
 use super::Db;
 use crate::wire::wire_enum;
 use anyhow::Result;
 use rusqlite::{OptionalExtension, params};
 
-/// What a wiki footnote cites: an item's words as they were when the assistant cited them.
+/// What a wiki footnote cites: an item's words as they were when the steward cited them.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Citation {
     pub id: String,
@@ -16,7 +16,7 @@ pub struct Citation {
     /// The source's name then.
     pub source: String,
     pub title: String,
-    /// The words of the item the assistant quoted, found in it.
+    /// The words of the item the steward quoted, found in it.
     pub quote: String,
     /// The item's text then.
     pub body: String,
@@ -45,7 +45,7 @@ wire_enum! {
     }
 }
 
-/// A change the assistant would make to what the person wrote, waiting for them.
+/// A change the steward would make to what the person wrote, waiting for them.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Suggestion {
     pub id: String,
@@ -65,7 +65,7 @@ pub struct Suggestion {
     pub decided_at: Option<i64>,
 }
 
-/// Something the person has to follow up, noted by the assistant: done by them, or passed to a
+/// Something the person has to follow up, noted by the steward: done by them, or passed to a
 /// team as a goal run (`run`) and followed there.
 #[derive(Clone, Debug, PartialEq)]
 pub struct FollowUp {
@@ -74,7 +74,7 @@ pub struct FollowUp {
     pub due: Option<i64>,
     pub done_at: Option<i64>,
     pub created_at: i64,
-    /// The team (workspace id) the assistant thinks it is for.
+    /// The team (workspace id) the steward thinks it is for.
     pub team: Option<String>,
     /// The wiki page it is about.
     pub page: Option<String>,
@@ -82,10 +82,10 @@ pub struct FollowUp {
     pub run: Option<String>,
 }
 
-const CITATION: &str = "SELECT id, item, source, title, quote, body, at, created_at FROM assistant_citations";
+const CITATION: &str = "SELECT id, item, source, title, quote, body, at, created_at FROM steward_citations";
 const SUGGESTION: &str =
-    "SELECT id, page, item, action, was, text, why, refs, state, created_at, decided_at FROM assistant_suggestions";
-const FOLLOW_UP: &str = "SELECT id, text, due, done_at, created_at, team, page, run FROM assistant_follow_ups";
+    "SELECT id, page, item, action, was, text, why, refs, state, created_at, decided_at FROM steward_suggestions";
+const FOLLOW_UP: &str = "SELECT id, text, due, done_at, created_at, team, page, run FROM steward_follow_ups";
 
 fn citation_of(r: &rusqlite::Row) -> rusqlite::Result<Citation> {
     Ok(Citation {
@@ -133,7 +133,7 @@ fn follow_up_of(r: &rusqlite::Row) -> rusqlite::Result<FollowUp> {
 impl Db {
     pub fn put_citation(&self, c: &Citation) -> Result<()> {
         self.0.lock().unwrap().execute(
-            "INSERT INTO assistant_citations (id, item, source, title, quote, body, at, created_at)
+            "INSERT INTO steward_citations (id, item, source, title, quote, body, at, created_at)
              VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
             params![c.id, c.item, c.source, c.title, c.quote, c.body, c.at, c.created_at],
         )?;
@@ -150,12 +150,12 @@ impl Db {
         let mut conn = self.0.lock().unwrap();
         let tx = conn.transaction()?;
         tx.execute(
-            "UPDATE assistant_suggestions SET state = 'dismissed', decided_at = ?3
+            "UPDATE steward_suggestions SET state = 'dismissed', decided_at = ?3
              WHERE page = ?1 AND item IS ?2 AND state = 'open' AND id != ?4",
             params![s.page, s.item, s.created_at, s.id],
         )?;
         tx.execute(
-            "INSERT INTO assistant_suggestions (id, page, item, action, was, text, why, refs, state, created_at, decided_at)
+            "INSERT INTO steward_suggestions (id, page, item, action, was, text, why, refs, state, created_at, decided_at)
              VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)
              ON CONFLICT(id) DO UPDATE SET state = ?9, decided_at = ?11",
             params![
@@ -191,7 +191,7 @@ impl Db {
 
     pub fn put_follow_up(&self, f: &FollowUp) -> Result<()> {
         self.0.lock().unwrap().execute(
-            "INSERT INTO assistant_follow_ups (id, text, due, done_at, created_at, team, page, run)
+            "INSERT INTO steward_follow_ups (id, text, due, done_at, created_at, team, page, run)
              VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)
              ON CONFLICT(id) DO UPDATE SET text = ?2, due = ?3, done_at = ?4, team = ?6, page = ?7, run = ?8",
             params![f.id, f.text, f.due, f.done_at, f.created_at, f.team, f.page, f.run],
@@ -200,7 +200,7 @@ impl Db {
     }
 
     pub fn drop_follow_up(&self, id: &str) -> Result<()> {
-        self.0.lock().unwrap().execute("DELETE FROM assistant_follow_ups WHERE id = ?1", params![id])?;
+        self.0.lock().unwrap().execute("DELETE FROM steward_follow_ups WHERE id = ?1", params![id])?;
         Ok(())
     }
 
@@ -226,7 +226,7 @@ impl Db {
             .0
             .lock()
             .unwrap()
-            .execute("UPDATE assistant_follow_ups SET run = ?2 WHERE id = ?1 AND run IS NULL", params![id, run])?;
+            .execute("UPDATE steward_follow_ups SET run = ?2 WHERE id = ?1 AND run IS NULL", params![id, run])?;
         Ok(n > 0)
     }
 }
