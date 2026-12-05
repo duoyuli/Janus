@@ -230,7 +230,8 @@
 "取消 %@%@" = "Cancel %@%@";
 "取消请求" = "Cancel Request";
 "变量" = "Variables";
-"另一个 Janus 占着 %@ 但连不上（%@）。先退出它（服务方式运行的执行 just stop），再点重试。" = "Another Janus holds %@ but can't be reached (%@). Quit it (run just stop if it runs as a service), then retry.";
+"另一个 Janus 正在使用 %@，等它应答…" = "Another Janus is using %@. Waiting for it to answer…";
+"另一个 Janus 正在使用 %@，但 %lld 秒没有应答（%@），可能卡住了。停止它，应用就启动自己的服务。" = "Another Janus is using %@ but hasn't answered for %lld seconds (%@). It may be stuck. Stop it, and the app will start its own service.";
 "绑定 Agent 后才能担任负责人" = "Bind an Agent before this employee can lead";
 "只读 · 当时的状态" = "Read-only · As it was then";
 "只读 · 这个任务已停止" = "Read-only · This run was stopped";
@@ -867,6 +868,9 @@
 "已保留你的版本" = "Kept your version";
 "Janus 服务不是这个版本" = "The Janus Service Is a Different Version";
 "停止旧服务并重试" = "Stop It and Retry";
+"Janus 服务没有应答" = "The Janus Service Isn't Answering";
+"再等等" = "Wait Longer";
+"停止它并重试" = "Stop It and Retry";
 "旧版本" = "an older version";
 "后台跑的是旧版服务 %@，应用是 %@。停掉旧服务就能用上新版（服务方式运行的先 just stop）。" = "The running service is %@ and this app is %@. Stop the old service to use the new one (run just stop first if it runs as a service).";
 "系统设置里已经打开，这里仍未检测到？" = "Turned on in System Settings but still not detected?";

@@ -238,7 +238,7 @@ final class AppModel {
         await start()
     }
 
-    /// The running service is another release: stop it and start this app's own.
+    /// The running service is another release, or does not answer: stop it and start this app's own.
     func stopRunningAndStart() async {
         store = nil
         await backend.stopRunning()
@@ -380,6 +380,14 @@ struct StartupView: View {
                 HStack {
                     Button(L.text("打开日志目录")) { model.openLogs() }
                     Button(L.text("停止旧服务并重试")) { Task { await model.stopRunningAndStart() } }.buttonStyle(.primary)
+                }
+            } else if case .held(let text) = model.backend.phase {
+                Text(L.text("Janus 服务没有应答")).font(.display(.title2))
+                Text(text).foregroundStyle(.secondary).multilineTextAlignment(.center).frame(maxWidth: 520)
+                HStack {
+                    Button(L.text("打开日志目录")) { model.openLogs() }
+                    Button(L.text("再等等")) { Task { await model.retry() } }
+                    Button(L.text("停止它并重试")) { Task { await model.stopRunningAndStart() } }.buttonStyle(.primary)
                 }
             } else if case .failed(let err) = model.backend.phase {
                 Text(L.text("Janus 服务没有启动")).font(.display(.title2))

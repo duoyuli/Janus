@@ -4,19 +4,27 @@ import Observation
 /// The orchestrator process behind the window.
 ///
 /// On launch the app looks for a Janus serving this Janus home: at the configured address
-/// (`JANUS_ADDR`, else `addr` in `<home>/config.toml`, else 127.0.0.1:7878), then at the address a
-/// still-running owner of `<home>/janus.pid` logged. If there is one (the launchd service, or
+/// (`JANUS_ADDR`, else `addr` in `<home>/config.toml`, else 127.0.0.1:7878), then at the address the Janus
+/// holding the lock on `<home>/janus.pid` logged. If there is one (the launchd service, or
 /// `just dev`), the app uses it. Otherwise it starts the `janus-server` binary bundled in
 /// Janus.app, on the configured port or, when another program holds it, the next free one, and
 /// stops it again when the app quits. Either way the data stays in Janus home.
 ///
 /// A running Janus of another release is not used: data upgrades run when a service starts, so an
 /// installed app on an older service would show data the new release has not upgraded. The app
-/// says so and offers to stop that service and start its own (`stopRunning`).
+/// says so and offers to stop that service and start its own (`stopRunning`). So does a Janus that
+/// holds this home but does not answer (stuck before it serves): the app waits for it a while
+/// first, as it may still be starting.
 // @project-doc docs/architecture/20261031-frontend.md#server_process
 @Observable @MainActor
 final class Backend {
-    enum Phase: Equatable { case starting(String), ready, failed(String), stale(String) }
+    /// `stale`: a Janus of another release runs; `held`: a Janus holds this home but does not answer.
+    /// Both offer to stop it.
+    enum Phase: Equatable { case starting(String), ready, failed(String), stale(String), held(String) }
+
+    /// How long a Janus holding this home may take to answer before the app offers to stop it: it
+    /// may be upgrading the data, or launchd may have just started it.
+    nonisolated static let ownerWait: TimeInterval = 15
 
     private(set) var phase: Phase = .starting(L.text("正在启动 Janus 服务…"))
     /// Whether the app started the server it uses (and so owns its lifetime): it holds the process.
@@ -72,14 +80,22 @@ final class Backend {
         if let meta = await homeMeta(configured) { use(running: meta); return }
         // A Janus already owns this home (single instance), maybe on another port: use it.
         if let other = runningOwnerAddr() {
-            if let meta = await homeMeta(other) {
-                addr = other
-                notice = other == configured ? nil : L.text("已在运行的 Janus 使用 \(other)")
-                use(running: meta)
-                return
+            phase = .starting(L.text("另一个 Janus 正在使用 \(home.path)，等它应答…"))
+            let deadline = Date().addingTimeInterval(Self.ownerWait)
+            while Self.lockHolder(home.pidFile) != nil {
+                if let meta = await homeMeta(other) {
+                    addr = other
+                    notice = other == configured ? nil : L.text("已在运行的 Janus 使用 \(other)")
+                    use(running: meta)
+                    return
+                }
+                if Date() >= deadline {
+                    phase = .held(L.text("另一个 Janus 正在使用 \(home.path)，但 \(Int(Self.ownerWait)) 秒没有应答（\(other)），可能卡住了。停止它，应用就启动自己的服务。"))
+                    return
+                }
+                try? await Task.sleep(nanoseconds: 500_000_000)
             }
-            phase = .failed(L.text("另一个 Janus 占着 \(home.path) 但连不上（\(other)）。先退出它（服务方式运行的执行 just stop），再点重试。"))
-            return
+            // It exited while the app waited: start one.
         }
         guard let bin = Self.serverBinary() else {
             phase = .failed(L.text("找不到 Janus 服务程序。源码运行先 just install，或者设置 JANUS_SERVER_BIN。"))
@@ -131,11 +147,13 @@ final class Backend {
         app != "0" && server != app
     }
 
-    /// Stop the Janus holding `<home>/janus.pid` (SIGTERM, waiting up to 5 seconds for it to exit).
+    /// Stop the Janus holding the lock on `<home>/janus.pid`: SIGTERM, then SIGKILL when it still
+    /// holds the lock 5 seconds later (one stuck does not end). Only the lock's holder is signalled,
+    /// never a process the pid in a file left behind now names.
     func stopRunning() async {
-        if let pid = (try? String(contentsOf: home.pidFile, encoding: .utf8)).flatMap({ Int32($0.trimmingCharacters(in: .whitespacesAndNewlines)) }),
-           pid != process?.processIdentifier, kill(pid, SIGTERM) == 0 {
-            for _ in 0..<50 where kill(pid, 0) == 0 { try? await Task.sleep(nanoseconds: 100_000_000) }
+        for sig in [SIGTERM, SIGKILL] {
+            guard let pid = Self.lockHolder(home.pidFile), pid != process?.processIdentifier, kill(pid, sig) == 0 else { return }
+            for _ in 0..<50 where Self.lockHolder(home.pidFile) != nil { try? await Task.sleep(nanoseconds: 100_000_000) }
         }
     }
 
@@ -175,11 +193,25 @@ final class Backend {
         URL(fileURLWithPath: a).resolvingSymlinksInPath().standardizedFileURL.path == URL(fileURLWithPath: b).resolvingSymlinksInPath().standardizedFileURL.path
     }
 
-    /// The address of the Janus holding `<home>/janus.pid`, if that process is alive: the last
+    /// The pid in `<home>/janus.pid` while a Janus holds the lock on it (the server's `lock_home`),
+    /// else nil. The file stays after the server exits, and after a restart of the Mac its pid can
+    /// belong to any other process: only the lock says a Janus runs.
+    nonisolated static func lockHolder(_ pidFile: URL) -> Int32? {
+        let fd = open(pidFile.path, O_RDONLY)
+        guard fd >= 0 else { return nil }
+        defer { close(fd) }
+        if flock(fd, LOCK_EX | LOCK_NB) == 0 {
+            flock(fd, LOCK_UN)
+            return nil
+        }
+        guard errno == EWOULDBLOCK else { return nil }
+        return (try? String(contentsOf: pidFile, encoding: .utf8)).flatMap { Int32($0.trimmingCharacters(in: .whitespacesAndNewlines)) }
+    }
+
+    /// The address of the Janus holding `<home>/janus.pid`: the last
     /// "http://<addr>  ·  home <home>" line it wrote to janus.log.
     private func runningOwnerAddr() -> String? {
-        guard let pid = (try? String(contentsOf: home.pidFile, encoding: .utf8)).flatMap({ Int32($0.trimmingCharacters(in: .whitespacesAndNewlines)) }),
-              pid != process?.processIdentifier, kill(pid, 0) == 0 else { return nil }
+        guard let pid = Self.lockHolder(home.pidFile), pid != process?.processIdentifier else { return nil }
         guard let log = try? String(contentsOf: home.janusLog, encoding: .utf8) else { return configured }
         for line in log.split(separator: "\n").reversed() {
             guard let r = line.range(of: #"http://(\S+)\s+·\s+home (.+)$"#, options: .regularExpression) else { continue }

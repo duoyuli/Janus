@@ -62,15 +62,27 @@ enum Snapshots {
         return next.hasPrefix("shot") ? 900_000_000 : 200_000_000
     }
 
+    /// Which start page the app shows, for a test.
+    private static func phaseName(_ p: Backend.Phase) -> String {
+        switch p {
+        case .starting: "starting"
+        case .ready: "ready"
+        case .failed: "failed"
+        case .stale: "stale"
+        case .held: "held"
+        }
+    }
+
     private static func run(_ line: String, model: AppModel, dir: String) async {
         let parts = line.split(separator: " ", maxSplits: 1).map(String.init)
         guard parts.count >= 1 else { return }
         guard let store = model.store else {
             // Not connected to a server yet (an app still starting its own): only `state` answers,
-            // so a test waiting for the connection keeps asking instead of waiting on a batch that
-            // nothing answers.
+            // with the start page's phase, so a test waiting for the connection keeps asking instead
+            // of waiting on a batch that nothing answers; `stop-running` is that page's button.
+            if parts[0] == "stop-running" { await model.stopRunningAndStart() }
             if parts[0] == "state" {
-                let j: JSON = ["connections": .null]
+                let j: JSON = ["connections": .null, "backend": JSON(phaseName(model.backend.phase))]
                 try? j.data(pretty: true).write(to: URL(fileURLWithPath: dir).appendingPathComponent("\(parts.count > 1 ? parts[1] : "state").json"))
             }
             return

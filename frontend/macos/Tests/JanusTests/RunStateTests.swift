@@ -190,6 +190,28 @@ private func servedTask(_ id: String, agent: String = "m1", status: String = "ru
     #expect(!Backend.isStale(server: "0.1.0", app: "0"), "the app from source")
 }
 
+/// A Janus runs only while it holds the lock on janus.pid. The file a stopped one left behind can
+/// name a live process (its pid reused after a restart of the Mac); that is no Janus.
+@Test func onlyTheLockOnThePidFileSaysAJanusRuns() throws {
+    let dir = FileManager.default.temporaryDirectory.appendingPathComponent("janus-lock-\(UUID().uuidString)")
+    try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: dir) }
+    let pidFile = dir.appendingPathComponent("janus.pid")
+    #expect(Backend.lockHolder(pidFile) == nil, "no file")
+
+    let live = getpid()
+    try "\(live)".write(to: pidFile, atomically: true, encoding: .utf8)
+    #expect(kill(live, 0) == 0)
+    #expect(Backend.lockHolder(pidFile) == nil, "a live pid left behind, nobody holds the lock")
+
+    let fd = open(pidFile.path, O_RDWR)
+    defer { close(fd) }
+    #expect(flock(fd, LOCK_EX | LOCK_NB) == 0)
+    #expect(Backend.lockHolder(pidFile) == live, "the lock is held")
+    flock(fd, LOCK_UN)
+    #expect(Backend.lockHolder(pidFile) == nil, "the lock went with its holder")
+}
+
 /// The form writes its common schedules as cron expressions (the server reads them back into the
 /// same shape, `loops/words.rs`).
 @Test func aLoopsFormWritesItsScheduleAsCron() {
