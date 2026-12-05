@@ -12,6 +12,7 @@ import json
 import os
 import re
 import threading
+import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 from lib import wait
@@ -115,6 +116,9 @@ def real_steward(ctx, c):
             notification_db(usernoted, [(APP, "王总", "旧的一条，打开主动判断之前收到的")])
             note = ctx.api("POST", "/api/steward/sources", {"kind": "notifications"})
             ctx.api("PUT", f"/api/steward/sources/{note['id']}", {"apps": [{"app": APP, "tier": "judge"}]})
+            # Only what is delivered after the app entered its tier is judged, to the millisecond:
+            # written at once, the new row can share the millisecond and count as before.
+            time.sleep(0.01)
             notification_db(usernoted, [(APP, "王总", "合同今天下班前要签字")], ago=0)
             ctx.api("POST", "/api/steward/collect", timeout=60)
             today = lambda: {t["label"]: t["n"] for t in ctx.api("GET", "/api/steward?lang=zh")["seen"]["today"]}
