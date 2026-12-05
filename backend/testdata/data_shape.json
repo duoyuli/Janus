@@ -110,6 +110,12 @@
       ],
       "optional": []
     },
+    "library_settings": {
+      "required": [
+        "autoUpdate"
+      ],
+      "optional": []
+    },
     "lan_access": {
       "required": [
         "enabled"

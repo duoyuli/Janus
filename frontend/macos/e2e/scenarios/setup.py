@@ -226,6 +226,15 @@ def setup_settings(ctx, c):
       "应用：关掉代码模式后服务端记下，开关画出来了")
     st = ctx.app.do("code-mode on")
     c(st["mcp"]["codeMode"] is True and server() is True, "应用：再打开代码模式")
+    # The Skill tab's switch for updating GitHub sources on their own: on by default, kept by the server.
+    auto = lambda: ctx.api("GET", "/api/library")["autoUpdate"]  # noqa: E731
+    st = ctx.app.do("open settings:library:skill")
+    c(st["skills"]["autoUpdate"] is True and auto() is True, f"应用：GitHub 来源默认自动更新，和服务端一致（{st['skills']['autoUpdate']}）")
+    st = ctx.app.do("sources-auto-update off", "open settings:library:skill", "shot settings-library-sources-auto-update-off")
+    c(st["skills"]["autoUpdate"] is False and auto() is False and _drawn(ctx, "settings-library-sources-auto-update-off"),
+      "应用：关掉来源的自动更新后服务端记下，开关画出来了")
+    st = ctx.app.do("sources-auto-update on")
+    c(st["skills"]["autoUpdate"] is True and auto() is True, "应用：再打开来源的自动更新")
     # Settings › 通用 › 更新: automatic updates are on until turned off, and the switch keeps it.
     state = ctx.app.do("open settings:updates")
     c(state["autoUpdate"] is True, f"应用：自动更新默认开着（{state['autoUpdate']}）")

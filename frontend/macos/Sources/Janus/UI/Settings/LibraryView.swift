@@ -99,6 +99,14 @@ struct LibraryView: View {
         return q.isEmpty || "\(i["name"].str) \(i["description"].str)".lowercased().contains(q)
     }
 
+    /// Auto-update: whether a GitHub source with new commits is fetched on its own, its imported
+    /// skills along.
+    // @project-doc docs/domains/20261116-resource_library.md#sources
+    private var autoUpdateRow: some View {
+        switchRow(L.text("自动更新 GitHub 来源"), L.text("服务每 6 小时检查一次，来源有新提交就拉取，导入的 Skill 跟着更新。关掉后只提示有更新。"),
+                  isOn: Binding(get: { store.autoUpdateSources }, set: { on in Task { await store.setAutoUpdateSources(on) } }))
+    }
+
     /// GitHub sources with new commits, as a notice over the Skill tab.
     @ViewBuilder private var updatesNotice: some View {
         let updates = store.sourceUpdates
@@ -137,6 +145,7 @@ struct LibraryView: View {
                     .help(L.text("服务每 6 小时检查一次"))
                 }
             }
+            autoUpdateRow
             updatesNotice
             HStack(spacing: 8) {
                 githubLink
@@ -287,16 +296,20 @@ struct LibraryView: View {
     /// one; the community's picks.
     /// Code mode: whether the router gives agents `run_code`, a script that calls the servers' tools.
     private var codeModeRow: some View {
+        switchRow(L.text("代码模式"), L.text("Agent 可以用 run_code 写一段调用这些工具的 JavaScript，一步完成多次调用。"),
+                  isOn: Binding(get: { store.codeMode }, set: { on in Task { await store.setCodeMode(on) } }))
+    }
+
+    /// A library setting: its name and what it does, with its switch.
+    private func switchRow(_ title: String, _ caption: String, isOn: Binding<Bool>) -> some View {
         Card(padding: 0, spacing: 0) {
             HStack(alignment: .firstTextBaseline, spacing: 12) {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(L.text("代码模式")).font(.callout.weight(.semibold))
-                    Text(L.text("Agent 可以用 run_code 写一段调用这些工具的 JavaScript，一步完成多次调用。"))
-                        .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                    Text(title).font(.callout.weight(.semibold))
+                    Text(caption).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 }
                 Spacer()
-                Toggle(L.text("代码模式"), isOn: Binding(get: { store.codeMode }, set: { on in Task { await store.setCodeMode(on) } }))
-                    .labelsHidden().toggleStyle(.switch).controlSize(.small)
+                Toggle(title, isOn: isOn).labelsHidden().toggleStyle(.switch).controlSize(.small)
             }
             .padding(.horizontal, 16).padding(.vertical, 12)
         }

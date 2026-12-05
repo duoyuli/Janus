@@ -80,6 +80,9 @@ wire_enum! {
         /// The MCP router's settings (`code`: whether it gives `run_code`), one row; none means
         /// code mode on.
         McpRouter = "mcp_router",
+        /// The library's settings (`autoUpdate`: whether a source with news is fetched on its own),
+        /// one row; none means auto-update on.
+        LibrarySettings = "library_settings",
         /// Whether phones on the local network may reach Janus (`enabled`), one row; none means
         /// off.
         LanAccess = "lan_access",

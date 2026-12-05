@@ -14,6 +14,7 @@ use anyhow::{Context, Result, anyhow, bail};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 use std::time::Duration;
 
 const CLONE_TIMEOUT: Duration = Duration::from_secs(180);
@@ -49,6 +50,30 @@ pub struct Source {
     /// Manifest entries that could not be read.
     #[serde(default)]
     pub warnings: Vec<String>,
+}
+
+impl Source {
+    /// Whether the last check found the remote at another commit than the one fetched.
+    pub(super) fn has_news(&self) -> bool {
+        !self.latest.is_empty() && self.latest != self.commit
+    }
+}
+
+/// The id of the library's one row of settings.
+const LIBRARY_SETTINGS: &str = "settings";
+
+/// The library's settings: whether a source with news is updated on its own.
+#[derive(Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct LibrarySettings {
+    auto_update: bool,
+}
+
+impl crate::db::Setting for LibrarySettings {
+    const KIND: ConfigKind = ConfigKind::LibrarySettings;
+    fn id(&self) -> &str {
+        LIBRARY_SETTINGS
+    }
 }
 
 /// A folder of a GitHub repository, as a link names it.
@@ -179,14 +204,14 @@ impl App {
         serde_json::from_value(v).context("来源记录无法读取")
     }
 
-    fn put_source(&self, s: &Source) -> Result<()> {
+    pub(super) fn put_source(&self, s: &Source) -> Result<()> {
         self.db.put_config(ConfigKind::LibrarySource, &s.id, &serde_json::to_value(s)?, now_ms())
     }
 
     /// A source as the app shows it: whether the remote moved on, and which offers are imported.
     pub(super) fn source_json(&self, s: &Source) -> Result<Value> {
         let mut v = serde_json::to_value(s)?;
-        v["updateAvailable"] = json!(!s.latest.is_empty() && s.latest != s.commit);
+        v["updateAvailable"] = json!(s.has_news());
         let imported: Vec<Value> = self
             .items()?
             .into_iter()
@@ -322,9 +347,53 @@ impl App {
         Ok(json!({ "source": self.source_json(&s)?, "updated": updated, "missing": missing }))
     }
 
+    /// Whether a source the check finds news in is updated on its own; on until the person turns
+    /// it off.
+    pub fn auto_update_sources(&self) -> bool {
+        self.db.get::<LibrarySettings>(LIBRARY_SETTINGS).ok().flatten().is_none_or(|s| s.auto_update)
+    }
+
+    /// Turn auto-update on or off. Turned on, the sources already waiting are updated now, in the
+    /// background: the app hears of it on the global stream.
+    pub fn save_library_settings(self: &Arc<Self>, body: &Value) -> Result<Value> {
+        let auto_update = body["autoUpdate"].as_bool().ok_or_else(|| anyhow!("autoUpdate 只能是 true 或 false"))?;
+        self.db.put(&LibrarySettings { auto_update }, now_ms())?;
+        if auto_update {
+            let app = self.clone();
+            tokio::spawn(async move { app.update_waiting_sources().await });
+        }
+        Ok(json!({ "autoUpdate": auto_update }))
+    }
+
+    /// Update every source whose remote moved on, one after another; the names of the items that
+    /// changed. A failed update is kept as the source's check error, so the app shows it beside the
+    /// update still waiting and the person can try by hand.
+    pub(super) async fn update_waiting_sources(&self) -> Vec<String> {
+        let waiting: Vec<Source> = self.sources().unwrap_or_default().into_iter().filter(Source::has_news).collect();
+        let mut updated = vec![];
+        for s in waiting {
+            match self.update_source(&s.id).await {
+                Ok(done) => {
+                    updated.extend(serde_json::from_value::<Vec<String>>(done["updated"].clone()).unwrap_or_default())
+                }
+                Err(e) => {
+                    crate::config::log(format!("来源 {} 没能自动更新：{e:#}", s.url));
+                    let _guard = self.library.lock.lock().await;
+                    if let Ok(mut s) = self.source(&s.id) {
+                        s.check_error = format!("自动更新失败：{e:#}");
+                        let _ = self.put_source(&s);
+                    }
+                }
+            }
+        }
+        let _ = self.changes.send(crate::orchestrator::Change::Library);
+        updated
+    }
+
     /// Ask each source's remote for its commit without fetching. The answers are recorded under
     /// the library lock, on top of whatever an update wrote meanwhile; a failed check clears the
-    /// last known update so the app shows the error instead.
+    /// last known update so the app shows the error instead. With auto-update on, the sources that
+    /// moved on are then updated (`autoUpdated` names the items that changed).
     pub async fn check_sources(&self) -> Result<Value> {
         let mut answers = vec![];
         for s in self.sources()? {
@@ -345,10 +414,12 @@ impl App {
             };
             self.put_source(&s)?;
         }
+        drop(_guard);
         // The periodic check runs with nobody asking: the app hears of it and shows any update.
         let _ = self.changes.send(crate::orchestrator::Change::Library);
+        let auto_updated = if self.auto_update_sources() { self.update_waiting_sources().await } else { vec![] };
         let sources: Vec<Value> = self.sources()?.iter().map(|s| self.source_json(s)).collect::<Result<_>>()?;
-        Ok(json!({ "sources": sources }))
+        Ok(json!({ "sources": sources, "autoUpdated": auto_updated }))
     }
 
     /// Delete a source no item still comes from.

@@ -305,10 +305,21 @@ final class AppStore {
     /// Turn code mode on or off for the sessions that start from now on.
     // @project-doc docs/domains/20261116-resource_library.md#mcp_router
     func setCodeMode(_ on: Bool) async {
-        do {
-            let r = try await api.put("/api/library/router", ["code": JSON(on)])
-            library?["mcpRouter"] = ["code": r["code"]]
-        } catch { show(error.localizedDescription) }
+        await saveLibrarySetting("/api/library/router", ["code": JSON(on)]) { r in self.library?["mcpRouter"] = ["code": r["code"]] }
+    }
+
+    /// Whether a GitHub source with new commits is updated on its own; on unless turned off.
+    var autoUpdateSources: Bool { library?["autoUpdate"].bool ?? true }
+
+    /// Turn auto-update on or off; turned on, the server updates the sources already waiting.
+    // @project-doc docs/domains/20261116-resource_library.md#sources
+    func setAutoUpdateSources(_ on: Bool) async {
+        await saveLibrarySetting("/api/library/settings", ["autoUpdate": JSON(on)]) { r in self.library?["autoUpdate"] = r["autoUpdate"] }
+    }
+
+    /// Save one of the library's settings and keep what the server answered.
+    private func saveLibrarySetting(_ path: String, _ body: JSON, keep: (JSON) -> Void) async {
+        do { keep(try await api.put(path, body)) } catch { show(error.localizedDescription) }
     }
 
     /// Sources being fetched, so every screen shows the same progress.
@@ -317,10 +328,13 @@ final class AppStore {
     /// Ask every remote now, instead of waiting for the server's next round.
     func checkSources() async {
         do {
-            _ = try await api.post("/api/library/sources/check", timeout: 240)
+            // With auto-update on, the check fetches what moved on: as long as a few clones.
+            let r = try await api.post("/api/library/sources/check", timeout: 600)
             await loadLibrary()
             let n = sourceUpdates.count
-            show(n == 0 ? L.text("所有来源都是最新的") : L.text("\(n) 个来源有更新"))
+            let auto = r["autoUpdated"].strings
+            show(n > 0 ? L.text("\(n) 个来源有更新")
+                 : auto.isEmpty ? L.text("所有来源都是最新的") : L.text("已自动更新 \(auto.joined(separator: L.text("、")))"))
         } catch { show(error.localizedDescription) }
     }
 

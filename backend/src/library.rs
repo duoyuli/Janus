@@ -601,6 +601,7 @@ impl App {
             "skillRouter": { "catalog": catalog, "order": order },
             "skillGroups": groups,
             "mcpRouter": { "code": self.code_mode() },
+            "autoUpdate": self.auto_update_sources(),
         }))
     }
 

@@ -25,6 +25,12 @@ pub(super) async fn save_router(State(app): State<Arc<App>>, Body(body): Body<Va
     reply(app.save_code_mode(&body)?)
 }
 
+/// The library's settings: whether a Git source with news is updated on its own.
+// @project-doc docs/domains/20261116-resource_library.md#sources
+pub(super) async fn save_settings(State(app): State<Arc<App>>, Body(body): Body<Value>) -> ApiResult {
+    reply(app.save_library_settings(&body)?)
+}
+
 pub(super) async fn item(
     State(app): State<Arc<App>>,
     UrlPath(id): UrlPath<String>,

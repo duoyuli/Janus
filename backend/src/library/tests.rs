@@ -319,8 +319,11 @@ async fn git_sources_offer_import_and_update() {
     skill_folder(&upstream.join("skills/lint"), "lint", "v1");
     sh(&upstream, &["add", "-A"]);
     sh(&upstream, &["commit", "-q", "-m", "next"]);
+    // With auto-update off, a check only says the source moved on.
+    app.save_library_settings(&json!({ "autoUpdate": false })).unwrap();
     let checked = app.check_sources().await.unwrap();
     assert_eq!(checked["sources"][0]["updateAvailable"], true, "{checked}");
+    assert_eq!(checked["autoUpdated"], json!([]));
 
     let done = app.update_source(&id).await.unwrap();
     assert_eq!(done["updated"], json!(["pdf"]));
@@ -336,6 +339,65 @@ async fn git_sources_offer_import_and_update() {
     app.delete_source(&id).await.unwrap();
     assert!(!dir.join("data/library/sources").join(&id).exists());
     assert!(app.store_dir().read_dir().map(|d| d.count()).unwrap_or(0) == 0, "no tree is left behind");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// Auto-update is on unless turned off: a check that finds news fetches the source and its
+/// imported skills follow; one that cannot be fetched keeps the update waiting, with the error.
+/// Turned back on, the updates waiting are made without another check.
+#[tokio::test]
+async fn sources_with_news_update_on_their_own() {
+    let (app, dir) = app("auto-update");
+    let upstream = dir.join("upstream");
+    skill_folder(&upstream.join("skills/pdf"), "pdf", "v1");
+    sh(&upstream, &["init", "-q"]);
+    sh(&upstream, &["add", "-A"]);
+    sh(&upstream, &["commit", "-q", "-m", "init"]);
+    let at = sources::RepoAt { repo: "acme/kit".into(), git_ref: String::new(), path: String::new() };
+    let src = app.add_source_at(at, &format!("file://{}", upstream.display())).await.unwrap();
+    let id = src["id"].as_str().unwrap().to_string();
+    let pdf = app.import_from_source(&id, &["skills/pdf".into()]).await.unwrap().remove(0);
+    assert_eq!(app.library_view().unwrap()["autoUpdate"], true, "on by default");
+    let commit = |dir: &Path| {
+        let out = std::process::Command::new("git").args(["rev-parse", "HEAD"]).current_dir(dir).output().unwrap();
+        String::from_utf8(out.stdout).unwrap().trim().to_string()
+    };
+
+    skill_folder(&upstream.join("skills/pdf"), "pdf", "v2");
+    sh(&upstream, &["commit", "-q", "-am", "v2"]);
+    let checked = app.check_sources().await.unwrap();
+    assert_eq!(checked["autoUpdated"], json!(["pdf"]), "{checked}");
+    assert_eq!(checked["sources"][0]["updateAvailable"], false);
+    assert_eq!(checked["sources"][0]["commit"], commit(&upstream).as_str());
+    assert_ne!(app.item(&pdf.id).unwrap().revision, pdf.revision, "the imported skill follows");
+
+    // A remote that answers the check but cannot be cloned: the update waits, with why.
+    let mut s = app.sources().unwrap().remove(0);
+    s.clone_url = format!("file://{}", dir.join("nowhere").display());
+    app.put_source(&s).unwrap();
+    s.latest = "f".repeat(40);
+    app.put_source(&s).unwrap();
+    app.update_waiting_sources().await;
+    let v = app.library_view().unwrap();
+    assert_eq!(v["sources"][0]["updateAvailable"], true);
+    assert!(v["sources"][0]["checkError"].as_str().unwrap().starts_with("自动更新失败"), "{v}");
+
+    // Off, then on again: what waits is updated right away.
+    s.clone_url = format!("file://{}", upstream.display());
+    app.put_source(&s).unwrap();
+    app.save_library_settings(&json!({ "autoUpdate": false })).unwrap();
+    assert_eq!(app.library_view().unwrap()["autoUpdate"], false);
+    assert!(app.save_library_settings(&json!({ "autoUpdate": "yes" })).is_err());
+    let mut changes = app.changes.subscribe();
+    app.save_library_settings(&json!({ "autoUpdate": true })).unwrap();
+    tokio::time::timeout(std::time::Duration::from_secs(30), async {
+        while app.sources().unwrap()[0].has_news() {
+            let _ = changes.recv().await;
+        }
+    })
+    .await
+    .expect("turned on, the waiting update is made");
+    assert_eq!(app.sources().unwrap()[0].check_error, "");
     let _ = std::fs::remove_dir_all(&dir);
 }
 

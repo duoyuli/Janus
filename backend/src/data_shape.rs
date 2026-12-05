@@ -49,6 +49,8 @@ pub const SHAPES: &[Shape] = &[
     Shape { kind: ConfigKind::TimeZone, required: &["zone"], optional: &[] },
     // The MCP router's code mode (`run_code`), one row; none means on.
     Shape { kind: ConfigKind::McpRouter, required: &["code"], optional: &[] },
+    // Whether a Git source with news is updated on its own, one row; none means on.
+    Shape { kind: ConfigKind::LibrarySettings, required: &["autoUpdate"], optional: &[] },
     // Whether phones on the local network may reach Janus (`devices`), one row; none means off.
     Shape { kind: ConfigKind::LanAccess, required: &["enabled"], optional: &[] },
     Shape {
@@ -107,6 +109,7 @@ pub fn check(kind: ConfigKind, data: &Value) -> Vec<String> {
         | ConfigKind::Language
         | ConfigKind::TimeZone
         | ConfigKind::McpRouter
+        | ConfigKind::LibrarySettings
         | ConfigKind::LanAccess
         | ConfigKind::Connection => {
             let shape = SHAPES.iter().find(|s| s.kind == kind).expect("every plain JSON kind has a shape");

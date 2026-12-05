@@ -1438,6 +1438,9 @@
 "只启用这个分组里绑定了 Agent 的数字员工，其中能担任负责人的当负责人" = "Turn on only this group’s digital employees that have an Agent; one that can lead becomes the lead";
 "不知道怎么写职责和指令？和招聘顾问聊聊你要做的事，它帮你设计好，你确认后创建。" = "Not sure what duty and instructions to write? Tell the Recruiter what you need done; it designs them and you create the ones you approve.";
 "找招聘顾问" = "Ask the Recruiter";
+"自动更新 GitHub 来源" = "Auto-Update GitHub Sources";
+"服务每 6 小时检查一次，来源有新提交就拉取，导入的 Skill 跟着更新。关掉后只提示有更新。" = "Janus checks every 6 hours and pulls a source with new commits; the skills imported from it follow. Turned off, it only tells you there are updates.";
+"已自动更新 %@" = "Auto-updated %@";
 "代码模式" = "Code Mode";
 "Agent 可以用 run_code 写一段调用这些工具的 JavaScript，一步完成多次调用。" = "Agents can use run_code to write JavaScript that calls these tools, making several calls in one step.";
 "运行 %lld 条命令" = "Ran %lld commands";

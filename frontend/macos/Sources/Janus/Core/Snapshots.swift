@@ -567,9 +567,11 @@ enum Snapshots {
                 }),
                 // The library's MCP tab as shown: the code-mode switch.
                 "mcp": ["codeMode": JSON(store.codeMode)],
-                // The library's skill tab as shown: the router guide's catalog mode and order, the
-                // groups by where the skills came from, and each skill's usage line and hints.
+                // The library's skill tab as shown: the sources' auto-update switch, the router
+                // guide's catalog mode and order, the groups by where the skills came from, and each
+                // skill's usage line and hints.
                 "skills": [
+                    "autoUpdate": JSON(store.autoUpdateSources),
                     "searched": JSON(Library.searched(store.library)),
                     "groups": JSON.array(Library.skillGroups(store.library, skills: store.libraryItems.filter { $0["kind"].str == "skill" }).map {
                         ["key": JSON(LibraryView.key($0.origin)), "items": JSON.array($0.items.map { $0["name"] })]
@@ -757,6 +759,8 @@ enum Snapshots {
         case "update-channel": Updater.shared.channel = Updater.Channel(rawValue: arg) ?? .stable
         // The MCP tab's code-mode switch, as the library saves it.
         case "code-mode": await store.setCodeMode(arg != "off")
+        // The Skill tab's switch for updating GitHub sources on their own.
+        case "sources-auto-update": await store.setAutoUpdateSources(arg != "off")
         // A key press in the first composer of the key window, through the same handler as typing.
         case "press":
             let flags: NSEvent.ModifierFlags = arg == "shift-return" ? .shift : arg == "command-return" ? .command : []
