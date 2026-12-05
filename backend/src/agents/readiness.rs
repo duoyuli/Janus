@@ -196,13 +196,22 @@ pub fn lead_choice(role: &Value, connections: &[Value]) -> bool {
     role["lead"].as_bool().unwrap_or(false) && connection(connections, s(&role["connection"])).is_some()
 }
 
+/// Which of the first steps one is: the app's guide has a page for each, and takes the person
+/// where it is done (Settings › 数字员工 for the first two, a new workspace for the last).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum StepId {
+    Agent,
+    Team,
+    Workspace,
+}
+
 /// One step still to take before a first goal can run, and whether it is done.
 #[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct Step {
+    pub id: StepId,
     pub text: String,
     pub done: bool,
-    /// Where it is done: the settings page of the Agents (`agents`), or a new workspace (`workspace`).
-    pub go: &'static str,
 }
 
 /// What a first goal needs, in order: an Agent that passed its check, digital employees bound to
@@ -213,16 +222,16 @@ pub fn onboarding(connections: &[Value], roles: &[Value], workspaces: usize, lan
     let l = lang;
     vec![
         Step {
+            id: StepId::Agent,
             text: l.pick("接入一个 Agent", "Connect an Agent").into(),
             done: connections.iter().any(|c| s(&c["phase"]) == "ok"),
-            go: "agents",
         },
         Step {
+            id: StepId::Team,
             text: l.pick("定义数字员工（含一个负责人）", "Create Digital Employees, Including a Lead").into(),
             done: bound.iter().any(|r| r["lead"].as_bool().unwrap_or(false)) && bound.len() >= 2,
-            go: "agents",
         },
-        Step { text: l.pick("新建工作区", "New Workspace").into(), done: workspaces > 0, go: "workspace" },
+        Step { id: StepId::Workspace, text: l.pick("新建工作区", "New Workspace").into(), done: workspaces > 0 },
     ]
 }
 
@@ -329,7 +338,8 @@ mod tests {
         ];
         let steps = onboarding(&conns(), &roles, 0, Lang::Zh);
         assert_eq!(steps.iter().map(|s| s.done).collect::<Vec<_>>(), [true, true, false]);
-        assert_eq!(steps[2].go, "workspace");
+        assert_eq!(steps.iter().map(|s| s.id).collect::<Vec<_>>(), [StepId::Agent, StepId::Team, StepId::Workspace]);
+        assert_eq!(serde_json::to_value(&steps[2]).unwrap()["id"], "workspace");
         assert!(!onboarding(&conns(), &roles[1..], 1, Lang::En)[1].done);
         let groups = role_groups(&roles, Lang::En);
         let names: Vec<(&str, &str)> = groups.iter().map(|g| (g.group.as_str(), g.title.as_str())).collect();

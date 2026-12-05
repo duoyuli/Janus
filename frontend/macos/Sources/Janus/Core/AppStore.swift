@@ -140,6 +140,8 @@ final class AppStore {
     var chatFolders: [JSON] = []
     /// Workspace edited in the sheet (nil id for a new one): its folder, name and team.
     var editingWorkspace: JSON?
+    /// The guide for setting Janus up and using it.
+    let guide = Guide()
     /// Workspace whose shared material is edited in its own sheet; its `brief` is what the sheet
     /// opens with (the saved text, or that with a lead's suggested lines added).
     var editingBrief: JSON?
@@ -199,6 +201,7 @@ final class AppStore {
         await loadLibrary()
         await inbox.refresh(self)
         followEvents()
+        openGuideIfNew()
         if screen == nil {
             // Start from what needs the person, not from watching a run work.
             if !inbox.open.isEmpty || attention.contains(where: { $0["active"].truthy }) { open(.inbox) }
@@ -722,17 +725,8 @@ final class AppStore {
     /// The newest goals of workspace `ws`, by the workspace the server says each is one of.
     func runs(of ws: Workspace) -> [JSON] { runs.filter { $0["workspace"].str == ws.id } }
 
-    /// What is still missing before a first task can run, in order.
-    /// Each step names where it is done: a settings pane, or "workspace" for the new-workspace sheet.
-    /// Where an onboarding step takes the person: a settings pane, or a new workspace.
-    enum Destination: Equatable {
-        case settings(SettingsTab)
-        case newWorkspace
-    }
-
-    var onboarding: [(String, Bool, Destination)] {
-        setupSteps.map { ($0["text"].str, $0["done"].bool == true, $0["go"].str == "workspace" ? .newWorkspace : .settings(.agents)) }
-    }
+    /// What a first task needs, in order, and what of it is done (`take` goes where each is done).
+    var onboarding: [SetupProgress] { setupSteps.compactMap(SetupProgress.init) }
 
     // MARK: Setup objects
 

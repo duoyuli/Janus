@@ -54,8 +54,11 @@ class App:
         self.suite = f"janus-e2e-{os.getpid()}-{next(App.count)}"
         # Local settings the app starts with. Its language is Chinese unless asked otherwise, so what
         # the service tells agents (in the language the app reports) does not depend on the machine.
-        for key, value in dict({"janus.language": "zh-Hans"}, **(settings or {})).items():
-            subprocess.run(["defaults", "write", self.suite, key, value], check=True)
+        # The guide counts as seen, so it does not open over what a scenario drives; None leaves a
+        # setting out (the guide scenario's app has not seen it).
+        for key, value in dict({"janus.language": "zh-Hans", "janus.guideSeen": "1"}, **(settings or {})).items():
+            if value is not None:
+                subprocess.run(["defaults", "write", self.suite, key, value], check=True)
         e = dict(os.environ, JANUS_HOME=home, JANUS_ADDR=addr, JANUS_SNAPSHOT_DIR=snap_dir,
                  JANUS_DEFAULTS_SUITE=self.suite, **(env or {}))
         self.proc = subprocess.Popen([binary], env=e, stdout=open(log, "a"), stderr=subprocess.STDOUT)

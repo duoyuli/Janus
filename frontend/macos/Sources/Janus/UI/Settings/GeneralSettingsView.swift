@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Settings › 通用: language, time zone, appearance and the send key, then the update section and 权限: the macOS
+/// Settings › 通用: language, time zone, appearance, the send key and the guide again, then the update section and 权限: the macOS
 /// permissions Janus needs, and what of the person's home folder agents may use (本机环境). Other places
 /// (the update badge, "Check for Updates…") open this pane at a section through `AppStore.generalSection`.
 // @project-doc docs/architecture/20261031-frontend.md#screens
@@ -57,6 +57,10 @@ struct GeneralSettingsView: View {
             Divider()
             SettingRow(title: L.text("发送消息"), detail: L.text("输入框里发送消息的按键。\(sendKey.note)")) {
                 ChoiceBar(items: SendKey.allCases, selected: sendKey, label: L.text("发送消息"), title: \.title) { SendKeySetting.shared.value = $0 }
+            }
+            Divider()
+            SettingRow(title: L.text("新手引导"), detail: L.text("一步步配好 Agent、数字员工和工作区，再讲讲怎么用")) {
+                Button(L.text("重新看一遍")) { store.replayGuide() }
             }
             Divider()
             sectionTitle(L.text("更新"))

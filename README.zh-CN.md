@@ -61,7 +61,7 @@ Janus 是一个原生的 macOS 应用，把你已经在用的编码 Agent 组织
 
 需要 Apple 芯片的 Mac、macOS 15 以上。安装包自带 Janus 服务和 Node.js，各 Agent 的适配器自带对应的 CLI，不用另装别的东西。
 
-1. **下载**：在 [GitHub Releases](https://github.com/duoyuli/Janus/releases/latest) 下载 `Janus-<版本>.dmg`，把 Janus 拖进「应用程序」。第一次打开时，macOS 可能提示无法验证开发者（安装包没有用 Apple 证书签名）：到「系统设置 › 隐私与安全性」点「仍要打开」。
+1. **下载**：在 [GitHub Releases](https://github.com/duoyuli/Janus/releases/latest) 下载 `Janus-<版本>.dmg`，把 Janus 拖进「应用程序」。第一次打开时，macOS 可能提示无法验证开发者（安装包没有用 Apple 证书签名）：到「系统设置 › 隐私与安全性」点「仍要打开」。打开后有一段新手引导，带你走完下面几步，之后在「设置 › 通用 › 新手引导」可以重新看。
 2. **添加 Agent**：在「设置 › 数字员工」中添加，并运行配置检查。选「复制本机配置」可以沿用这台 Mac 上已有的模型设置和登录，也可以重新登录，或者用自定义 API。
 3. **给数字员工绑定 Agent**：选择模型和权限模式，需要它带队时开启「可以担任负责人」。默认已有一支五人团队。
 4. **新建工作区**：选一个目录，挑好团队，指定负责人 Agent。

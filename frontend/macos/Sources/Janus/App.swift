@@ -202,6 +202,7 @@ struct JanusCommands: Commands {
             Button(L.text("回到实时")) { run?.replay = nil }.disabled(!(run?.isReplaying ?? false))
         }
         CommandGroup(replacing: .help) {
+            Button(L.text("新手引导")) { store?.replayGuide() }.disabled(store == nil)
             Button(L.text("反馈问题…")) { store?.givingFeedback = true }.disabled(store == nil)
             Button(L.text("打开 Janus 日志")) { model.openLogs() }
         }
@@ -350,7 +351,9 @@ struct RootView: View {
                 StartupView(model: model)
             }
         }
-        .sheet(isPresented: Binding(get: { model.permissions.reviewPresented }, set: { if !$0 { model.permissions.dismissReview() } })) {
+        // The guide opening at the first launch waits for this review (`AppStore.openGuideIfNew`).
+        .sheet(isPresented: Binding(get: { model.permissions.reviewPresented }, set: { if !$0 { model.permissions.dismissReview() } }),
+               onDismiss: { model.store?.openPendingGuide() }) {
             MacPermissionReview(permissions: model.permissions)
         }
         .onChange(of: L.locale.identifier) {

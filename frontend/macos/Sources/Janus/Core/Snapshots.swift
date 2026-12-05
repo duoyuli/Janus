@@ -281,7 +281,7 @@ enum Snapshots {
         // Settings › 数字员工 › 找招聘顾问….
         case "recruiter-chat": await store.chatWithRecruiter()
         case "close-sheet":
-            store.closeRoleEditor(); store.closeProposal(); store.editingWorkspace = nil; store.editingBrief = nil; store.editingLoop = nil; store.editingMemory = nil; store.editingMcp = nil; store.showingSettings = false
+            store.guide.page = nil; store.closeRoleEditor(); store.closeProposal(); store.editingWorkspace = nil; store.editingBrief = nil; store.editingLoop = nil; store.editingMemory = nil; store.editingMcp = nil; store.showingSettings = false
             model.permissions.dismissReview()
             // Done once the sheets are off the windows: a window shows one sheet at a time, and the
             // next command (`role <id>` above all) opened its own while the last one was still
@@ -374,6 +374,19 @@ enum Snapshots {
             if p.count == 2 { await store.setAssistantTeam(p[0], access: p[1]) }
         // 反馈: open its sheet, or send text as the sheet's button does (no browser while a test drives).
         case "feedback": store.givingFeedback = true
+        // The guide as its buttons drive it: opened again from Settings › 通用 (`guide`, or
+        // `guide team` on a page), the next page (`guide-next`), a step's button (`guide-go`), skipped
+        // (`guide-skip`); back from a step with `guide-return` below.
+        case "guide":
+            store.replayGuide()
+            if let p = GuidePage(rawValue: arg) { store.guide.page = p }
+        case "guide-next": store.guide.page = store.guide.page?.next
+        case "guide-go": if let p = store.guide.page { store.guide.leave(for: p) }
+        case "guide-skip": store.guide.close()
+        // The person closes what a step of the guide opened: the settings, or the new workspace sheet.
+        case "guide-return":
+            store.showingSettings = false
+            store.editingWorkspace = nil
         case "feedback-send": store.sendFeedback(arg, withInfo: true)
         case "assistant-goal-draft": store.assistantGoalDraft = arg.isEmpty ? nil : arg
         case "assistant-send-draft":
@@ -467,6 +480,11 @@ enum Snapshots {
                 "assistantSourcesOpen": JSON.array(store.assistantSourcesOpen.sorted().map { JSON($0) }), "assistantProposal": store.assistantProposal.map { JSON($0) } ?? .null,
                 "assistantGoalDraft": store.assistantGoalDraft.map { JSON($0) } ?? .null,
                 // 反馈: whether its sheet is open and the GitHub page it last opened.
+                // The guide: the page shown, the one left to do its step, whether it was seen, and
+                // the first steps as its pages show them.
+                "guide": ["page": store.guide.page.map { JSON($0.rawValue) } ?? .null, "away": store.guide.away.map { JSON($0.rawValue) } ?? .null,
+                          "seen": JSON(store.guide.seen),
+                          "steps": JSON.array(store.onboarding.map { ["id": JSON($0.step.rawValue), "text": JSON($0.text), "done": JSON($0.done)] })],
                 "feedback": ["open": JSON(store.givingFeedback), "link": store.feedbackLink.map { JSON($0.absoluteString) } ?? .null],
                 "assistantDraft": JSON(store.assistantDraft), "assistantScheduleOpen": JSON(store.assistantScheduleOpen), "assistantTest": store.assistantTest ?? .null,
                 "notificationApps": .object(store.notificationApps),

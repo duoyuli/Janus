@@ -61,7 +61,7 @@ Janus is a native macOS app that organizes the coding agents you already use int
 
 Janus needs an Apple silicon Mac on macOS 15 or later. The app bundles the Janus service and Node.js, and the agents' adapters bundle their CLIs, so there is nothing else to install.
 
-1. **Download** `Janus-<version>.dmg` from [GitHub Releases](https://github.com/duoyuli/Janus/releases/latest) and drag Janus into Applications. On first launch macOS may say the developer cannot be verified (the package is not signed with an Apple certificate): open System Settings › Privacy & Security and choose Open Anyway.
+1. **Download** `Janus-<version>.dmg` from [GitHub Releases](https://github.com/duoyuli/Janus/releases/latest) and drag Janus into Applications. On first launch macOS may say the developer cannot be verified (the package is not signed with an Apple certificate): open System Settings › Privacy & Security and choose Open Anyway. A short guide then walks you through the steps below; see it again under Settings › General › Guide.
 2. **Add an agent** under Settings › Employees and run the configuration check. Choose **Copy Local Settings** to start from the model settings and sign-in already on this Mac, or sign in again, or use a custom API.
 3. **Bind employees to the agent**, choose a model and permission mode, and turn on **Can Be Lead** for the ones that should lead. A default team of five is ready to use.
 4. **Create a workspace**: a directory, its team, and its lead agent.

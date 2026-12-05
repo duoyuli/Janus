@@ -17,6 +17,8 @@ struct MainView: View {
             }
         }
         .animation(Motion.quick(reduceMotion), value: store.showingSettings)
+        // Back from the settings a step of the guide opened: the guide again, on that step.
+        .onChange(of: store.showingSettings) { _, open in if !open { store.guide.comeBack() } }
         // What the app tells the person comes in at the top right, above the settings too, the
         // way the system's notifications do; never from below, over what they are working on. Only
         // the notice is animated, not the window under it.
@@ -62,8 +64,14 @@ struct MainView: View {
                 }
             }
         }
-        .sheet(isPresented: Binding(get: { store.editingWorkspace != nil }, set: { if !$0 { store.editingWorkspace = nil } })) {
+        .sheet(isPresented: Binding(get: { store.editingWorkspace != nil }, set: { if !$0 { store.editingWorkspace = nil } }),
+               onDismiss: { store.guide.comeBack() }) {
             if let ws = store.editingWorkspace { WorkspaceEditor(store: store, original: ws) }
+        }
+        // The guide; a step's button closes it, and goes where the step is done once it is gone.
+        .sheet(isPresented: Binding(get: { store.guide.page != nil }, set: { if !$0 { store.guide.close() } }),
+               onDismiss: { store.guideDismissed() }) {
+            GuideSheet(store: store)
         }
         .sheet(isPresented: Binding(get: { store.givingFeedback }, set: { store.givingFeedback = $0 })) {
             FeedbackSheet(store: store)
@@ -311,33 +319,39 @@ struct InitialMark: View {
     }
 }
 
+/// A first step's number in a small circle, or a tick once it is done.
+struct StepMark: View {
+    let n: Int
+    let done: Bool
+
+    var body: some View {
+        Text(done ? "✓" : "\(n)")
+            .font(.caption.weight(.bold))
+            .frame(width: 18, height: 18)
+            .background((done ? Tone.green.color : Color.secondary).opacity(0.18), in: Circle())
+            .accessibilityLabel(done ? L.text("已完成") : L.text("第 \(n) 步"))
+    }
+}
+
 /// Steps still missing before a first task can run.
 struct OnboardingBar: View {
     let store: AppStore
     var body: some View {
         let steps = store.onboarding
-        if !steps.allSatisfy(\.1) {
+        if !steps.allSatisfy(\.done) {
             Card(tint: .accent) {
                 HStack(spacing: 14) {
                     Text(L.text("开始使用 Janus")).font(.headline)
                     ForEach(Array(steps.enumerated()), id: \.offset) { i, s in
-                        HStack(spacing: 5) {
-                            Text(s.1 ? "✓" : "\(i + 1)")
-                                .font(.caption.weight(.bold))
-                                .frame(width: 18, height: 18)
-                                .background((s.1 ? Tone.green.color : Color.secondary).opacity(0.18), in: Circle())
-                            Text(s.0).foregroundStyle(s.1 ? .secondary : .primary)
-                        }
+                        StepMark(n: i + 1, done: s.done)
+                        Text(s.text).foregroundStyle(s.done ? .secondary : .primary).padding(.leading, -9)
                     }
                     Spacer()
-                    if let next = steps.first(where: { !$0.1 }) {
-                        Button(next.0) {
-                            switch next.2 {
-                            case .newWorkspace: store.editingWorkspace = AppStore.blankWorkspace
-                            case .settings(let tab): store.openSettings(tab)
-                            }
-                        }
-                        .buttonStyle(.primary)
+                    Button(L.text("看引导")) { store.guide.open() }
+                        .help(L.text("一步步带你配好，再讲讲怎么用"))
+                    if let next = steps.first(where: { !$0.done }) {
+                        Button(next.text) { store.take(next.step) }
+                            .buttonStyle(.primary)
                     }
                 }
             }
