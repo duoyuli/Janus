@@ -4,6 +4,14 @@ Janus 的版本按日期命名，新版本写在最上面，每节列出这一�
 
 Janus versions are named by date, newest first. Each section lists the changes of that version: what people can see, and bug fixes, performance and stability improvements (internal ones included), in Chinese and then in English. Write the section for a version in `CHANGELOG.md` before releasing it: the `Release` workflow uses that section as the GitHub Release notes and fails when there is no `## <version>` section. A release candidate (RC) gets a section too, titled with its version (`## 2026.11.27-rc.1`); when its changes ship in a stable version, merge those RC sections into the stable one. See [CI and releases](docs/operations/20261101-ci_release.md#release) for the format and the release steps.
 
+## 2026.12.05.3
+
+- 新功能：让你自己的 Agent 来配置 Janus。工作区页顶上的「开始使用 Janus」和「设置 › 数字员工」的 Agent 一节多了「让 Agent 来配置」：复制里面的一段话，发给你终端里的 Claude Code 或 Codex。它用 Janus 自带的 `janus` 命令先看本机和 Janus 的现状、给出方案，你确认后再接入 Agent（填凭据、通过检查）、给数字员工绑定 Agent、模型和权限、配个人助理的模型。凭据只经剪贴板或环境变量传给命令，不出现在命令行和输出里。工作区、助理的隐私同意和删除仍在应用里做。
+- 安全：本机上的其他程序（包括 Janus 自己启动的 Agent）不能再冒充 Janus 应用读写设置、助理和本机环境。应用和 `janus` 命令每次请求都带上 Janus 数据目录里的一把本机令牌，没带的请求被拒绝。
+
+- New: let your own agent set Janus up. Get Started with Janus at the top of a workspace's page and the Agent section of Settings › Employees now have Set Up with an Agent: copy the line in it and send it to Claude Code or Codex in your terminal. Using the `janus` command that comes with Janus, it looks at this Mac and at Janus, proposes a plan, and once you confirm it adds agents (credentials and the check), binds digital employees to an agent, model and permissions, and sets the personal agent's model. Credentials reach the command only through the clipboard or an environment variable, never in a command line or its output. Workspaces, the personal agent's privacy consent and deleting stay in the app.
+- Security: other programs on this Mac, agents Janus starts included, can no longer pass for the Janus app to read or change the settings, the personal agent or the host environment. The app and the `janus` command send a local token kept in Janus's data folder with every request; requests without it are refused.
+
 ## 2026.12.05.2
 
 - 新功能：新手引导。新装的 Janus 第一次打开时弹出几页引导：先讲 Janus 怎么干活（你提目标、负责人派活、你来验收），再一步步带你接入 Agent、配好数字员工、新建工作区，最后讲常用的几处（收件箱、对话、助理、手机访问）。每一步写着做没做完，点按钮直接去设置或新建工作区，做完关掉就回到引导的这一步。已经配好的 Janus 升级后不会弹出。
