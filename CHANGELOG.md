@@ -4,61 +4,35 @@ Janus 的版本按日期命名，新版本写在最上面，每节列出这一�
 
 Janus versions are named by date, newest first. Each section lists the changes of that version: what people can see, and bug fixes, performance and stability improvements (internal ones included), in Chinese and then in English. Write the section for a version in `CHANGELOG.md` before releasing it: the `Release` workflow uses that section as the GitHub Release notes and fails when there is no `## <version>` section. A release candidate (RC) gets a section too, titled with its version (`## 2026.11.27-rc.1`); when its changes ship in a stable version, merge those RC sections into the stable one. See [CI and releases](docs/operations/20261101-ci_release.md#release) for the format and the release steps.
 
-## 2026.12.05.4-rc.4
-
-- 新功能：每天凌晨 3 点，管家把 Wiki 巡检一遍：只整理已有的页，不收新内容，把说同一回事的页或条目合并、改掉过时的、补上漏写的链接、重写对不上的摘要。那时 Mac 在睡眠，醒来后补上。巡检在操作记录里写一行，也记进 `log.md`；Wiki 的「…」里可以「现在巡检」。白天的整理只管新内容。
-- 改进：多久整理一次挪到 Wiki 上，和信息源一样在上面一行下面写一行说明，直接在那里选：15 分钟、30 分钟（默认）、1 小时、2 小时、4 小时。管家设置里不再有「Wiki」一节。
-- 改进：「清空对话…」从对话卡片的「…」里挪到输入框下面，「发送」旁边。
-- 升级说明：原来的整理间隔换成最接近的一档：5、10 分钟成为 15 分钟，8 小时和每天成为 4 小时。
-
-- New: at 3 AM each night the Steward inspects the wiki: it tidies only the pages there are, with nothing new collected, merging pages or items that say the same thing, fixing what went stale, adding missing links and rewriting summaries that no longer match. If the Mac is asleep then, it does so once it wakes. Each inspection gets a line in the log and an entry in `log.md`; Inspect Now is in the wiki's ⋯ menu. Organizing during the day handles only what came in.
-- Improved: how often to organize moved to the wiki, chosen in the line under its header the way Sources has one: 15 minutes, 30 minutes (the default), 1 hour, 2 hours or 4 hours. The Steward's settings no longer have a Wiki section.
-- Improved: Clear Conversation… moved from the conversation card's ⋯ menu to beside Send, under the message field.
-- Upgrade note: the organizing interval takes the nearest choice left: 5 and 10 minutes become 15 minutes, 8 hours and daily become 4 hours.
-
-## 2026.12.05.4-rc.3
-
-- 改进：「另一个我」改叫 Wiki，并且按种类整理：我、人、组织、项目、主题、日记，各放一个文件夹，每种页有固定的几节（比如人有「是谁」「和你的关系」「怎么打交道」「往来」），管家写每一页都按这个格式，你在 Obsidian 里也能一眼看出结构。页里可以用 `[[页名]]` 链到别的页，页底列出「提到这一页的」。
-- 改进：管家每次整理多写一页「日记」，记当天发生了什么、和谁有往来、定下了什么；每日简报从日记里取。只出现过一次、不值得单独成页的人和事不建页，整理记录里写明为什么没建。「往来」一节新的在前，最多 20 条，再多就把最老的合并成一条。
-- 改进：Wiki 的列表只写页名：「我」单独一行在最上面，其余按种类分组，组头有图标和页数，能折叠，每组先列 5 页、其余收在「还有 N 个」里，最上面能搜。管家改过、你还没看的页前面有个圆点，打开就消失。出处改成编号的小标记，页头只留「改这一页」，Obsidian、Finder 和删除放进「…」。
-- 改进：Wiki 上写着上次什么时候整理、下次什么时候，旁边有「现在整理」；多久整理一次挪到管家设置的「通用」里。上下文页的三张卡片按「信息源 → 操作记录 → Wiki」排，默认打开 Wiki。
-- 改进：Wiki 文件夹里多两个文件：`index.md` 是 Janus 自动维护的目录，`log.md` 每次整理记一笔（改了哪些页、哪些没建以及原因）。
-- 修复：只有一张草稿时回复「不派」「好」，偶尔没有生效，草稿还在等。
-- 升级说明：已有的页按原来的种类移进对应的文件夹，「me」改名为「我」，页里的 `kind:` 一行去掉；其他种类的页留在根目录。在 Obsidian 里打开着的文件路径会变。
-
-- Improved: Another Me is now called the Wiki and is organized by kind: Me, People, Organizations, Projects, Topics and Journal, each in its own folder, and each kind of page has a fixed set of sections (a person has Who, With you, Working with them and Timeline, for example). The Steward writes every page to that shape, so the structure is easy to see in Obsidian too. A page can link to another with `[[page name]]`, and lists the pages that mention it at the bottom.
-- Improved: each time it organizes, the Steward also writes a journal page for the day: what happened, who you dealt with and what was decided; the daily brief reads from it. People and things that came up only once get no page of their own, and the organize log says why. A Timeline section runs newest first, up to 20 entries, and the oldest are merged into one beyond that.
-- Improved: the Wiki list shows only page names: Me on its own row at the top, the rest grouped by kind with an icon and a count, collapsible, five pages each with the rest under "N more", and a search field above. Pages the Steward changed that you haven't opened yet have a dot, which goes once you open them. Sources are numbered marks, and the page header keeps only Edit This Page, with Obsidian, Finder and Delete in the ⋯ menu.
-- Improved: the Wiki says when it was last organized and when it will be next, with Organize Now beside it; how often it organizes moved to General in the Steward's settings. The three cards on the context page now run Sources → Log → Wiki, with the Wiki open by default.
-- Improved: the wiki folder has two more files: `index.md`, a table of contents Janus keeps up to date, and `log.md`, one entry for each time it organizes (the pages it changed, the ones it didn't create and why).
-- Fixed: replying "skip" or "OK" when only one draft was waiting sometimes did nothing and left the draft waiting.
-- Upgrade note: existing pages move into the folder for their kind, "me" is renamed "Me", and the `kind:` line is removed from each page; pages of other kinds stay at the top. Files you have open in Obsidian move.
-
-## 2026.12.05.4-rc.2
+## 2026.12.05.4
 
 - 改名：个人助理改叫「管家」，英文界面叫 Steward。侧栏、设置、简报、微信里的说法都跟着换；给 Agent 用的配置命令从 `janus assistant` 换成 `janus steward`。
-- 升级说明：管家的数据跟着改名搬家，Janus 数据目录里的 `data/assistant` 换成 `data/steward`（Wiki 在 `data/steward/wiki`，在 Obsidian 里打开过的要重新打开这个文件夹），日志换成 `logs/steward.log`。管家用的运行组件在下次唤醒时重新安装一次。rc.1 里管家写进 Wiki 的内容，升级后算作你写的：管家不再直接改它们，有新信息冲突时提建议。
+- 新功能：「另一个我」换成一个你能读、能改、能追溯的 Wiki。管家把对你、你的项目、常打交道的人和组织、关心的主题的了解写成一页页 Markdown，按种类放在「我」「人」「组织」「项目」「主题」「日记」几个文件夹里，每种页有固定的几节（比如人有「是谁」「和你的关系」「怎么打交道」「往来」）。每条带出处（摘录、信息源和日期，条目删了也还在）；页里用 `[[页名]]` 链到别的页，页底列出「提到这一页的」。
+- 新功能：Wiki 在 Janus 数据目录的 `data/steward/wiki`，是一个 Git 仓库，也能当 Obsidian 的库直接改：在 Obsidian 里改过、停下 30 秒，Janus 就把它记成你的修改。每一页有历史，写着是你还是管家改的，最近一次能撤销。文件夹里还有 Janus 维护的目录 `index.md` 和整理记录 `log.md`。
+- 新功能：你写的内容管家不会改。新信息和它冲突时，管家只提建议，写明理由，你采纳了才改。标成私有（`private: true`）的页，管家读不到也不会改，判断通知时也不带。
+- 新功能：管家按你选的间隔整理新内容（15 分钟到 4 小时，默认 30 分钟，在 Wiki 上直接选），顺便写当天的日记，每日简报从日记里取；只出现过一次的人和事不建页，整理记录里写明为什么。每天凌晨 3 点它再把 Wiki 巡检一遍：合并说同一回事的页和条目、改掉过时的、补上漏写的链接，那时 Mac 在睡眠就醒来后补上。整理和巡检都能在 Wiki 上手动开始。
+- 新功能：待办换成跟进。管家记下你答应别人的、别人在等你的、有截止时间的事，认得出是哪个团队的事时一并写上。点「派给…」先看 Janus 写好的目标，可以改，再派出：成为那个团队的一个任务，之后跟进上写着它做到哪了。
+- 新功能：简报下面多三块：可以派出去的跟进、要你看一眼的建议、Wiki 这段时间的变化。
+- 改进：上下文页按「信息源 → 操作记录 → Wiki」排，默认打开 Wiki。Wiki 的列表只写页名，「我」在最上面，其余按种类分组，带图标和页数，能折叠、能搜；管家改过、你还没看的页前面有个圆点。出处是编号的小标记。
+- 改进：管家判断通知时会参考 Wiki 里「我」那一页和通知里提到的页，知道谁和什么对你要紧。
+- 改进：信息源页只剩一栏：「在读」旁边就是「添加」和「现在看一遍」；不再逐件列出「它看到的」，系统通知的卡片上写今天看了几件、告诉你几件、没打扰几件。
+- 改进：「清空对话…」挪到输入框下面，「发送」旁边。
+- 修复：只有一张草稿时回复「不派」「好」，偶尔没有生效，草稿还在等。
+- 升级说明：管家的数据跟着改名搬家，Janus 数据目录里的 `data/assistant` 换成 `data/steward`，日志换成 `logs/steward.log`；管家用的运行组件在下次唤醒时重新安装一次。原来「另一个我」里按主题记的条目不迁移，升级后删除；第一次整理时管家看最近 30 天的内容，重新写 Wiki。原来的待办原样变成跟进。整理间隔换成最接近的一档：5、10 分钟成为 15 分钟，8 小时和每天成为 4 小时。
 
 - Renamed: the personal agent is now the Steward (「管家」 in Chinese), in the sidebar, Settings, briefs and WeChat; the command for agents is now `janus steward` instead of `janus assistant`.
-- Upgrade note: the Steward's data moves with the name: `data/assistant` in Janus's data folder becomes `data/steward` (the wiki is in `data/steward/wiki`; if you opened it in Obsidian, open the new folder), and the log is `logs/steward.log`. The component it runs on is installed again the next time it wakes. What the agent wrote in the wiki in rc.1 counts as yours after the upgrade: the Steward no longer changes it directly, and suggests a change when something new contradicts it.
-
-## 2026.12.05.4-rc.1
-
-- 新功能：「另一个我」换成一个你能读、能改、能追溯的 Wiki。助理把对你、你的项目、常打交道的人和关心的主题的了解写成一页页 Markdown，每条带出处（摘录、信息源和日期，条目删了也还在）。Wiki 在 Janus 数据目录的 `data/assistant/wiki`，是一个 Git 仓库，也能当 Obsidian 的库直接改：在 Obsidian 里改过、停下 30 秒，Janus 就把它记成你的修改。每一页有历史，写着是你还是助理改的，最近一次能撤销。
-- 新功能：你写的内容助理不会改。新信息和它冲突时，助理只提建议，写明理由，你采纳了才改。标成私有（`private: true`）的页，助理读不到也不会改，判断通知时也不带。
-- 新功能：待办换成跟进。助理记下你答应别人的、别人在等你的、有截止时间的事，认得出是哪个团队的事时一并写上。点「派给…」先看 Janus 写好的目标，可以改，再派出：成为那个团队的一个任务，之后跟进上写着它做到哪了。
-- 新功能：简报下面多三块：可以派出去的跟进、要你看一眼的建议、Wiki 这段时间的变化。
-- 改进：助理判断通知时会参考 Wiki 里「我」那一页和通知里提到的页，知道谁和什么对你要紧。
-- 改进：信息源页只剩一栏：「在读」旁边就是「添加」和「现在看一遍」；不再逐件列出「它看到的」，系统通知的卡片上写今天看了几件、告诉你几件、没打扰几件。
-- 升级说明：原来「另一个我」里按主题记的条目不迁移，升级后删除；第一次整理时助理看最近 30 天的内容，重新写 Wiki。原来的待办原样变成跟进。
-
-- New: Another Me is now a wiki you can read, edit and trace. The personal agent writes what it knows about you, your projects, the people you work with and the topics you care about as Markdown pages, each item with where it came from (a quote, the source and the date, kept even after the item is gone). The wiki lives in `data/assistant/wiki` in Janus's data folder. It is a Git repository and can be opened as an Obsidian vault: edit a page in Obsidian, pause for 30 seconds, and Janus records it as your change. Every page has a history that says whether you or the agent changed it, and the latest change can be undone.
-- New: the agent never rewrites what you wrote. When something new contradicts it, the agent suggests a change with its reason, and nothing changes until you accept. Pages you mark private (`private: true`) it never reads or changes, and never uses when judging notifications.
-- New: todos are now follow-ups. The agent notes the promises you made, the people waiting on you and the deadlines, with the team each belongs to when it can tell. Click Send to… to read the goal Janus wrote, edit it if you like, and send it: it becomes a run of that team, and the follow-up then shows how it is going.
+- New: Another Me is now a wiki you can read, edit and trace. The Steward writes what it knows about you, your projects, the people and organizations you deal with and the topics you care about as Markdown pages, in folders by kind (Me, People, Organizations, Projects, Topics and Journal), each kind with a fixed set of sections (a person has Who, With you, Working with them and Timeline, for example). Every item says where it came from (a quote, the source and the date, kept even after the item is gone); a page links to another with `[[page name]]` and lists the pages that mention it at the bottom.
+- New: the wiki lives in `data/steward/wiki` in Janus's data folder. It is a Git repository and can be opened as an Obsidian vault: edit a page in Obsidian, pause for 30 seconds, and Janus records it as your change. Every page has a history that says whether you or the Steward changed it, and the latest change can be undone. The folder also holds `index.md`, a table of contents Janus keeps, and `log.md`, the organize log.
+- New: the Steward never rewrites what you wrote. When something new contradicts it, it suggests a change with its reason, and nothing changes until you accept. Pages you mark private (`private: true`) it never reads or changes, and never uses when judging notifications.
+- New: the Steward organizes what came in at the interval you choose (15 minutes to 4 hours, 30 minutes by default, picked right on the wiki), writing the day's journal page as it goes, which the daily brief reads from; people and things that came up only once get no page, and the log says why. At 3 AM each night it also inspects the wiki: merging pages and items that say the same thing, fixing what went stale, adding missing links; if the Mac is asleep then, once it wakes. Both can be started by hand on the wiki.
+- New: todos are now follow-ups. The Steward notes the promises you made, the people waiting on you and the deadlines, with the team each belongs to when it can tell. Click Send to… to read the goal Janus wrote, edit it if you like, and send it: it becomes a run of that team, and the follow-up then shows how it is going.
 - New: under each brief, three blocks: follow-ups ready to send, suggestions for you to look at, and what changed in the wiki.
-- Improved: when judging notifications, the agent reads your own wiki page and the pages a notification mentions, so it knows who and what matters to you.
+- Improved: the context page runs Sources → Log → Wiki, with the wiki open by default. The wiki list shows only page names, Me at the top and the rest grouped by kind with an icon and a count, collapsible and searchable; pages the Steward changed that you haven't opened yet have a dot. Sources are numbered marks.
+- Improved: when judging notifications, the Steward reads your own wiki page and the pages a notification mentions, so it knows who and what matters to you.
 - Improved: the Sources page is one column, with Add and Look Now beside Reading; the list of everything it saw is gone, and the notifications card says how many it looked at today, told you and let be.
-- Upgrade note: the topics kept in Another Me are not carried over and are removed on upgrade; the first time it organizes, the agent looks back over the last 30 days and writes the wiki afresh. Todos become follow-ups as they are.
+- Improved: Clear Conversation… moved beside Send, under the message field.
+- Fixed: replying "skip" or "OK" when only one draft was waiting sometimes did nothing and left the draft waiting.
+- Upgrade note: the Steward's data moves with the name: `data/assistant` in Janus's data folder becomes `data/steward`, and the log is `logs/steward.log`; the component it runs on is installed again the next time it wakes. The topics kept in Another Me are not carried over and are removed on upgrade; the first time it organizes, the Steward looks back over the last 30 days and writes the wiki afresh. Todos become follow-ups as they are. The organizing interval takes the nearest choice left: 5 and 10 minutes become 15 minutes, 8 hours and daily become 4 hours.
 
 ## 2026.12.05.3
 
