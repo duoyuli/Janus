@@ -138,17 +138,17 @@ fn left(connections: &[Value], roles: &[Value], assistant: &Value, workspaces: u
         "model" => out.push(tr!(
             lang,
             "个人助理还没有配模型：接口格式、地址、模型和 API Key",
-            "The personal assistant has no model yet: its API format, address, model and API key"
+            "The Personal Agent has no model yet: its API format, address, model and API key"
         )),
         "consent" => out.push(tr!(
             lang,
             "个人助理的模型配好了：请用户在 Janus 应用的助理页读过隐私说明后自己同意，命令行不能代替",
-            "The personal assistant's model is set: the person reads the privacy note on the assistant page of the Janus app and agrees there; the command cannot do it for them"
+            "The Personal Agent's model is set: the person reads the privacy note on the Personal Agent page of the Janus app and agrees there; the command cannot do it for them"
         )),
         "sources" => out.push(tr!(
             lang,
             "个人助理还没有信息源：请用户在 Janus 应用的助理页添加",
-            "The personal assistant reads no sources yet: the person adds them on the assistant page of the Janus app"
+            "The Personal Agent reads no sources yet: the person adds them on the Personal Agent page of the Janus app"
         )),
         _ => {}
     }

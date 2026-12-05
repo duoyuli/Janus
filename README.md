@@ -67,7 +67,7 @@ Janus needs an Apple silicon Mac on macOS 15 or later. The app bundles the Janus
 4. **Create a workspace**: a directory, its team, and its lead agent.
 5. **Enter a goal** on the workspace home page and choose **Send to Lead**.
 
-Steps 2 and 3 can also be left to Claude Code or Codex in your terminal: choose **Set Up with an Agent** (on the Get Started bar and under Settings › Employees) and send it what is copied. It runs the `janus` command that comes with Janus to see what is set, proposes a plan, and once you confirm it adds the agents, binds the employees and sets the personal assistant's model. Credentials reach the command only through the clipboard or an environment variable, never in a command line or its output.
+Steps 2 and 3 can also be left to Claude Code or Codex in your terminal: choose **Set Up with an Agent** (on the Get Started bar and under Settings › Employees) and send it what is copied. It runs the `janus` command that comes with Janus to see what is set, proposes a plan, and once you confirm it adds the agents, binds the employees and sets the personal agent's model. Credentials reach the command only through the clipboard or an environment variable, never in a command line or its output.
 
 No project at hand? Copy the bundled example out of the repository and use the copy as a workspace:
 
