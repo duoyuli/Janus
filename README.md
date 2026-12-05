@@ -294,36 +294,32 @@ The repository holds code only. Janus data, adapters, configuration and logs liv
 
 ## Concepts
 
-| Concept | What it means |
-| --- | --- |
-| Agent | A launchable coding agent (Codex, Claude Code or Pi) with its own configuration directory and credentials. |
-| Chat | Working one-on-one with an Agent or a digital employee, outside any team. Without a project it works in a fresh directory that is deleted with the chat; with one it edits that folder directly, and deleting the chat leaves the folder as it is. |
-| Employee | A digital employee: an agent bound to a name, avatar, responsibilities, instructions, model, reasoning effort and permission mode. The defaults are a team of five (lead, product, engineering, quality, marketing) plus an Old Friend and the Recruiter. |
-| Team (workspace) | Each item under Team in the sidebar: a local directory, a team of employees with one lead agent, and shared context that every run and Loop starts from. |
-| Lead agent | An employee with **Can Be Lead** turned on, bound to Codex or Claude Code. It drives the goal with `/goal`, delegates, checks the results and delivers. Loops are run by it too. |
-| Collaborator agent | Any other employee on the team. It takes the subtasks the lead agent delegates. |
-| Run | A goal given to a team, followed from creation through delivery and acceptance. |
-| Subtasks and board | The work the lead agent delegates, each with an assignee, dependencies and acceptance criteria. Progress, blockers and questions go on the shared board. |
-| Loop | A team's lead agent on a schedule, in your time zone. It dispatches runs and asks you questions, and both land in the inbox. |
-| Inbox | Everything waiting on you across all teams. |
-| Team memory | Notes agents keep in a team's runs for the runs after them. After a few delivered runs the lead agent merges duplicates and removes what is out of date; you can see each change and undo it. |
-| Library | Skills and MCP servers, kept once and given to every employee. Import skills from a GitHub repository or a local folder, or write them in the app; add MCP servers with a form, pasted JSON, or one click from Recommended. |
-| Phone access | Phones and browsers paired from the Mac with a QR code, using the web version. |
-| Steward | Your personal steward: reads the folders and notifications you point it at and what you said in Claude Code, Codex, Pi and your Janus chats and teams, keeps a wiki of you and your follow-ups, and can hand work to the teams you allow. The only part of Janus that talks in WeChat. |
+- **Agent**: A launchable coding agent (Codex, Claude Code or Pi) with its own configuration directory and credentials.
+- **Chat**: Working one-on-one with an Agent or a digital employee, outside any team. Without a project it works in a fresh directory that is deleted with the chat; with one it edits that folder directly, and deleting the chat leaves the folder as it is.
+- **Employee**: A digital employee: an agent bound to a name, avatar, responsibilities, instructions, model, reasoning effort and permission mode. The defaults are a team of five (lead, product, engineering, quality, marketing) plus an Old Friend and the Recruiter.
+- **Team (workspace)**: Each item under Team in the sidebar, made of a local directory, a team of employees with one lead agent, and shared context that every run and Loop starts from.
+- **Lead agent**: An employee with **Can Be Lead** turned on, bound to Codex or Claude Code. It drives the goal with `/goal`, delegates, checks the results and delivers. Loops are run by it too.
+- **Collaborator agent**: Any other employee on the team. It takes the subtasks the lead agent delegates.
+- **Run**: A goal given to a team, followed from creation through delivery and acceptance.
+- **Subtasks and board**: The work the lead agent delegates, each with an assignee, dependencies and acceptance criteria. Progress, blockers and questions go on the shared board.
+- **Loop**: A team's lead agent on a schedule, in your time zone. It dispatches runs and asks you questions, and both land in the inbox.
+- **Inbox**: Everything waiting on you across all teams.
+- **Team memory**: Notes agents keep in a team's runs for the runs after them. After a few delivered runs the lead agent merges duplicates and removes what is out of date; you can see each change and undo it.
+- **Library**: Skills and MCP servers, kept once and given to every employee. Import skills from a GitHub repository or a local folder, or write them in the app; add MCP servers with a form, pasted JSON, or one click from Recommended.
+- **Phone access**: Phones and browsers paired from the Mac with a QR code, using the web version.
+- **Steward**: Your personal steward. It reads the folders and notifications you point it at and what you said in Claude Code, Codex, Pi and your Janus chats and teams, keeps a wiki of you and your follow-ups, and can hand work to the teams you allow. The only part of Janus that talks in WeChat.
 
 ## Documentation
 
 Engineering documentation starts at [docs/index.md](docs/index.md). It is written in Chinese.
 
-| Area | Contents |
-| --- | --- |
-| [Architecture](docs/architecture/index.md) | Components and data flow, modules and startup order, storage layout, ACP adapter management, macOS app, web client |
-| [Domains](docs/domains/index.md) | What the lead agent, collaborators and orchestrator each do, run lifecycle, goal mode and shared board, agents / employees / workspaces and permission modes, chats, Loops, team memory, resource library, steward |
-| [Interfaces](docs/interfaces/index.md) | HTTP API, events, board MCP tools, ACP integration, configuration |
-| [Operations](docs/operations/index.md) | Deployment, CI and releases, runbook, testing, security boundaries |
-| [Decisions](docs/decisions/index.md) | Architecture decision records (ADRs) |
-| [Research](docs/research/index.md) | Reports on external multi-agent and agent-team work, with takeaways for this project |
-| [Review](docs/review/index.md) | Code review and audit reports |
+- **[Architecture](docs/architecture/index.md)**: Components and data flow, modules and startup order, storage layout, ACP adapter management, macOS app, web client
+- **[Domains](docs/domains/index.md)**: What the lead agent, collaborators and orchestrator each do, run lifecycle, goal mode and shared board, agents / employees / workspaces and permission modes, chats, Loops, team memory, resource library, steward
+- **[Interfaces](docs/interfaces/index.md)**: HTTP API, events, board MCP tools, ACP integration, configuration
+- **[Operations](docs/operations/index.md)**: Deployment, CI and releases, runbook, testing, security boundaries
+- **[Decisions](docs/decisions/index.md)**: Architecture decision records (ADRs)
+- **[Research](docs/research/index.md)**: Reports on external multi-agent and agent-team work, with takeaways for this project
+- **[Review](docs/review/index.md)**: Code review and audit reports
 
 Every release and what it changed, fixes included, is in the [changelog](CHANGELOG.md). Agents working in this repository should read [AGENTS.md](AGENTS.md) first (`CLAUDE.md` points to the same file).
 
