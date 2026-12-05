@@ -11,11 +11,15 @@ struct APIError: LocalizedError {
 /// The orchestrator's HTTP API. Every screen reads and writes through it.
 final class API: Sendable {
     let base: URL
+    /// Where the local token is: every request carries it (`JanusHome.authorized`). None in tests
+    /// that never reach a service.
+    private let home: JanusHome?
     private let session: URLSession
     private let streams: URLSession
 
-    init(base: URL) {
+    init(base: URL, home: JanusHome? = nil) {
         self.base = base
+        self.home = home
         let cfg = URLSessionConfiguration.ephemeral
         cfg.timeoutIntervalForRequest = 60
         session = URLSession(configuration: cfg)
@@ -82,10 +86,14 @@ final class API: Sendable {
         try JSON.parse(try await body(req))
     }
 
+    private func authorized(_ req: URLRequest) -> URLRequest {
+        home?.authorized(req) ?? req
+    }
+
     /// The body of a successful response; a failed one throws the orchestrator's message.
     private func body(_ req: URLRequest) async throws -> Data {
         let data: Data, resp: URLResponse
-        do { (data, resp) = try await session.data(for: req) } catch {
+        do { (data, resp) = try await session.data(for: authorized(req)) } catch {
             throw APIError(status: 0, message: L.text("连不上 Janus 服务：\(error.localizedDescription)"))
         }
         let status = (resp as? HTTPURLResponse)?.statusCode ?? 0
@@ -110,7 +118,7 @@ final class API: Sendable {
     func streamAll() -> AsyncThrowingStream<StreamItem, Error> { stream(path: "/api/stream") }
 
     private func stream(path: String) -> AsyncThrowingStream<StreamItem, Error> {
-        let req = URLRequest(url: url(path))
+        let req = authorized(URLRequest(url: url(path)))
         let streams = streams
         return AsyncThrowingStream { cont in
             let task = Task {

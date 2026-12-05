@@ -13,12 +13,13 @@ export async function drawn(page: Page): Promise<Drawn> {
   return page.evaluate(() => window.__janus!.state() as unknown as Drawn);
 }
 
-/** What the service answers, asked as a program on this Mac asks: Playwright's own requests carry
- * no `Origin`, so the service lets them in as it lets the Mac app in. */
+/** What the service answers, asked as the Mac app asks: Playwright's own requests carry no
+ * `Origin`, and these carry the local token web.py read from Janus home. */
 export async function service(request: APIRequestContext, path: string, body?: unknown): Promise<any> {
   // The service's own address: a test project may open the page under another name.
   const url = `${process.env.JANUS_WEB_URL}${path}`;
-  const res = body === undefined ? await request.get(url) : await request.post(url, { data: body });
+  const headers = { authorization: `Bearer ${process.env.JANUS_WEB_TOKEN}` };
+  const res = body === undefined ? await request.get(url, { headers }) : await request.post(url, { data: body, headers });
   expect(res.ok(), `${path}: ${res.status()} ${await res.text()}`).toBeTruthy();
   return res.json();
 }

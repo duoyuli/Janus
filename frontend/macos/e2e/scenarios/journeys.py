@@ -6,7 +6,7 @@ import os
 import socket
 from urllib.parse import quote
 
-from lib import Mcp, jsonl, read_file, task, wait
+from lib import HOMES, Mcp, jsonl, local_token, read_file, task, wait
 from scenarios import scenario
 
 # A 1×1 PNG: what a pasted screenshot looks like to Janus.
@@ -121,10 +121,13 @@ def goal_codex(ctx, c):
 
 
 def _sse(ctx, run):
-    """The first message of the stream is the run's first event."""
+    """The first message of the stream is the run's first event, asked for as the app asks: with
+    the local token of the server's Janus home."""
     host, port = ctx.addr.split(":")
+    token = local_token(HOMES[ctx.addr])
     s = socket.create_connection((host, int(port)), timeout=10)
-    s.sendall(f"GET /api/runs/{run}/stream?after=0 HTTP/1.1\r\nHost: {ctx.addr}\r\nAccept: text/event-stream\r\n\r\n".encode())
+    s.sendall(f"GET /api/runs/{run}/stream?after=0 HTTP/1.1\r\nHost: {ctx.addr}\r\nAccept: text/event-stream\r\n"
+              f"Authorization: Bearer {token}\r\n\r\n".encode())
     buf = b""
     while not (b"data:" in buf and b"\n\n" in buf.split(b"data:", 1)[1]):
         chunk = s.recv(65536)

@@ -133,7 +133,9 @@ status:
       echo "服务没有注册"
     fi
     addr="$(just _addr)"
-    if curl -fsS -o /dev/null "http://$addr/api/meta"; then echo "http://$addr 正常响应"; else echo "http://$addr 没有响应"; fi
+    # The API answers this Mac's programs that carry the local token (docs/operations/20261031-security.md#local_token).
+    token="$(cat "{{janus_home}}/data/secrets/local-token" 2>/dev/null)"
+    if curl -fsS -o /dev/null -H "Authorization: Bearer $token" "http://$addr/api/meta"; then echo "http://$addr 正常响应"; else echo "http://$addr 没有响应"; fi
 
 # 持续查看 Janus 日志
 logs:

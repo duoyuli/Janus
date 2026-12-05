@@ -2,7 +2,7 @@
 // on the demonstration data it staged (docs/operations/20261031-testing.md#screenshots). The Chrome
 // installed on this Mac draws them; nothing is downloaded.
 //
-// Usage: node e2e/screenshots.ts <service URL> <lang zh|en> <run id> <out dir>
+// Usage: JANUS_WEB_TOKEN=<local token> node e2e/screenshots.ts <service URL> <lang zh|en> <run id> <out dir>
 // Writes web-inbox-<lang>-<light|dark>.png and web-run-<lang>-<light|dark>.png into the out dir.
 
 import { chromium, type Page } from "@playwright/test";
@@ -36,9 +36,10 @@ try {
     isMobile: true,
     hasTouch: true,
   });
-  // Paired as a phone is, through the link of the Mac app's QR code. A program on this Mac asks for
-  // the code: a request without `Origin` is let in as the Mac app is.
-  const { code } = await (await fetch(`${url}/api/devices/pairing`, { method: "POST", headers: { "content-type": "application/json" }, body: "{}" })).json();
+  // Paired as a phone is, through the link of the Mac app's QR code. The code is asked for as the
+  // Mac app asks: no `Origin`, and the local token screenshots.py read from Janus home.
+  const asApp = { "content-type": "application/json", authorization: `Bearer ${process.env.JANUS_WEB_TOKEN}` };
+  const { code } = await (await fetch(`${url}/api/devices/pairing`, { method: "POST", headers: asApp, body: "{}" })).json();
   const page = await context.newPage();
   await page.goto(`/pair/${code}`);
   await page.waitForURL(/\/$/);

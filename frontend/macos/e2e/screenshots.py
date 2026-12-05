@@ -28,7 +28,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path[:0] = [HERE, os.path.join(HERE, "..", "..", "..", "backend", "e2e")]
 
 from app import App  # noqa: E402
-from lib import ROOT, Fake, Failure, Registry, Server, free_addr, git_repo, http, run, say, stand_in_adapters, wait  # noqa: E402
+from lib import ROOT, Fake, Failure, Registry, Server, free_addr, git_repo, http, local_token, run, say, stand_in_adapters, wait  # noqa: E402
 from product import build  # noqa: E402
 from scenarios.assistant import stand_in_sidecar  # noqa: E402
 
@@ -570,7 +570,8 @@ def stage(lang, server_bin, app_bin, node, raw):
         shoot("assistant", "open assistant", "assistant-page home")
 
         # The web version on a phone: the inbox, and the storefront's run with its approval and question.
-        run([node, os.path.join("e2e", "screenshots.ts"), f"http://{addr}", lang, store, raw], cwd=os.path.join(ROOT, "frontend", "web"))
+        run([node, os.path.join("e2e", "screenshots.ts"), f"http://{addr}", lang, store, raw], cwd=os.path.join(ROOT, "frontend", "web"),
+            env=dict(os.environ, JANUS_WEB_TOKEN=local_token(home)))
         say(f"  {lang}：web")
     finally:
         if app:

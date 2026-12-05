@@ -192,14 +192,15 @@ final class Backend {
         await homeMeta(addr, timeout: timeout) != nil
     }
 
-    /// `/api/meta` of the Janus at `addr`, if it serves this Janus home.
+    /// `/api/meta` of the Janus at `addr`, if it serves this Janus home. It is asked with this
+    /// home's local token: a Janus of another home lets it not in.
     private func homeMeta(_ addr: String, timeout: TimeInterval = 1.5) async -> JSON? {
         guard let url = URL(string: "http://\(addr)/api/meta") else { return nil }
         var req = URLRequest(url: url)
         req.timeoutInterval = timeout
         let cfg = URLSessionConfiguration.ephemeral
         cfg.timeoutIntervalForRequest = timeout
-        guard let (data, resp) = try? await URLSession(configuration: cfg).data(for: req),
+        guard let (data, resp) = try? await URLSession(configuration: cfg).data(for: home.authorized(req)),
               (resp as? HTTPURLResponse)?.statusCode == 200,
               let meta = try? JSON.parse(data), meta["kinds"].exists, let dir = meta["home"].string else { return nil }
         return Self.samePath(dir, home.path) ? meta : nil

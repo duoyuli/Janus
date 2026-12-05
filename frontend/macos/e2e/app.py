@@ -10,7 +10,7 @@ import threading
 import time
 import traceback
 
-from lib import ROOT, Checks, Failure, run, say, wait
+from lib import HOMES, ROOT, Checks, Failure, run, say, wait
 
 # Set by `just e2e` (backend/e2e/all.py) to the app it built before its steps, like
 # `lib.SERVER_BUILT`.
@@ -59,6 +59,8 @@ class App:
         for key, value in dict({"janus.language": "zh-Hans", "janus.guideSeen": "1"}, **(settings or {})).items():
             if value is not None:
                 subprocess.run(["defaults", "write", self.suite, key, value], check=True)
+        # A server it starts on its own (no `Server` there) is reached with this home's token.
+        HOMES.setdefault(addr, home)
         e = dict(os.environ, JANUS_HOME=home, JANUS_ADDR=addr, JANUS_SNAPSHOT_DIR=snap_dir,
                  JANUS_DEFAULTS_SUITE=self.suite, **(env or {}))
         self.proc = subprocess.Popen([binary], env=e, stdout=open(log, "a"), stderr=subprocess.STDOUT)

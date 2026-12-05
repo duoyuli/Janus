@@ -34,4 +34,17 @@ struct JanusHome: Equatable, Sendable {
     var updates: URL { at("cache/updates") }
     /// The app's own record of the macOS permission guidance.
     var permissions: URL { at("data/app/permissions.json") }
+    /// The local token the service makes when it starts (`Layout::local_token`): sent with every
+    /// request, it is what lets the app in as this Mac's own program.
+    var localToken: URL { at("data/secrets/local-token") }
+
+    /// `req` with the local token, read when it is sent: the service makes it on its first start,
+    /// which can come after the app launched. Without one yet the request goes as it is.
+    func authorized(_ req: URLRequest) -> URLRequest {
+        guard let token = try? String(contentsOf: localToken, encoding: .utf8).trimmingCharacters(in: .whitespacesAndNewlines),
+              !token.isEmpty else { return req }
+        var req = req
+        req.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        return req
+    }
 }

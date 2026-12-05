@@ -226,7 +226,7 @@ final class AppModel {
         permissions.prepareForLaunch()
         await backend.start()
         if backend.phase == .ready {
-            let s = AppStore(api: API(base: backend.base), permissions: permissions)
+            let s = AppStore(api: API(base: backend.base, home: backend.home), permissions: permissions)
             s.serverNotice = backend.notice
             store = s
             await s.boot()

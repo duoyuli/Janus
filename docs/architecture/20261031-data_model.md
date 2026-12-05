@@ -24,6 +24,7 @@ $JANUS_HOME（默认 ~/.janus，权限 0700）
 │   │   ├── assistant/key.json            # 个人助理的模型密钥，权限 0600
 │   │   ├── assistant/weixin.json         # 个人助理连着的微信 ClawBot：连接编号、账号、bot_token，和用户最近一条消息的 context_token 与时间（发简报用），权限 0600
 │   │   ├── devices/<device-id>.json      # 配对的浏览器和手机：名字、时间和令牌的 SHA-256，权限 0600
+│   │   ├── local-token                   # 本机令牌，Mac 应用和 janus 命令进本机接口用，权限 0600
 │   │   └── library/<item-id>.json        # 资源库 MCP 服务器的环境变量和 HTTP header 值，权限 0600
 │   ├── roles/<role-id>/avatar.png        # 数字员工的头像，256×256 PNG
 │   ├── agents/<agent-id>/

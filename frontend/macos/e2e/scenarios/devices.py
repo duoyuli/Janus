@@ -15,7 +15,7 @@ def browser(ctx, method, path, body=None, cookie=None, addr=None, **kw):
     headers = {"Origin": f"http://{addr}", "Sec-Fetch-Site": "same-origin"}
     if cookie:
         headers["Cookie"] = f"janus_device={cookie}"
-    return http(addr, method, path, body, headers=headers, **kw)
+    return http(addr, method, path, body, headers=headers, local=False, **kw)
 
 
 def refused(fn):
@@ -72,6 +72,10 @@ def devices(ctx, c):
       "配对的浏览器在 Agent 编辑器里读到的环境变量和本机应用的一样，令牌也在")
     c(refused(lambda: browser(ctx, "GET", env)) == 401, "没有配对的浏览器读不到 Agent 的环境变量")
     c(refused(lambda: browser(ctx, "GET", "/api/host-env", cookie=token)) == 403, "本机环境只给本机应用，配对的浏览器也读不到")
+    # A program on this Mac without the local token (an agent's curl) is not the app.
+    bare = [refused(lambda p=p: http(ctx.addr, "GET", p, local=False)) for p in ("/api/setup", "/api/assistant", "/api/host-env")]
+    wrong = refused(lambda: http(ctx.addr, "GET", "/api/setup", local=False, headers={"Authorization": "Bearer " + "0" * 64}))
+    c(bare == [401, 401, 401] and wrong == 401, f"本机程序不带本机令牌或带错的，读不到设置、助理和本机环境（{bare}，{wrong}）")
     c(refused(lambda: http(ctx.addr, "POST", "/api/inbox/marks", {"key": "x/y"},
                            headers={"Origin": "https://evil.example", "Cookie": f"janus_device={token}"})) == 403,
       "别的网站借浏览器的 cookie 发来的修改被拒")

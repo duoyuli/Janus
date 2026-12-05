@@ -27,7 +27,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 # The server harness every part's end-to-end tests share (backend/e2e/lib.py).
 sys.path[:0] = [HERE, os.path.join(HERE, "..", "..", "..", "backend", "e2e")]
 
-from lib import ADDR, ROOT, Ctx, Failure, Registry, Server, build_server, real_node, run, say, scratch, stand_in_adapters, task, wait  # noqa: E402
+from lib import ADDR, ROOT, Ctx, Failure, Registry, Server, build_server, local_token, real_node, run, say, scratch, stand_in_adapters, task, wait  # noqa: E402
 
 WEB = os.path.join(ROOT, "frontend", "web")
 
@@ -115,7 +115,8 @@ def main():
         say(f"服务 {meta.get('version')} 在 {ADDR}")
         data = prepare(ctx)
         say(f"准备好的数据：{data}")
-        env = dict(os.environ, JANUS_WEB_URL=f"http://{ADDR}", JANUS_WEB_DATA=json.dumps(data), JANUS_WEB_REPORT=report)
+        env = dict(os.environ, JANUS_WEB_URL=f"http://{ADDR}", JANUS_WEB_DATA=json.dumps(data), JANUS_WEB_REPORT=report,
+                   JANUS_WEB_TOKEN=local_token(home))
         code = subprocess.run(["npx", "--no-install", "playwright", "test", "-c", "e2e/playwright.config.ts", *a.playwright], cwd=WEB, env=env).returncode
     except Failure as e:
         say(f"✗ 无法开始：{e}")

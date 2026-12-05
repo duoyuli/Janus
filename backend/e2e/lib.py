@@ -159,11 +159,30 @@ class ApiError(Exception):
         self.code, self.text = code, text
 
 
-def http(addr, method, path, body=None, timeout=30, raw=False, headers=None):
-    """One request to Janus; JSON in and out unless `raw`. HTTP errors raise ApiError."""
+# The Janus home of the server at each address (`Server`, the Mac app's own): a request to it
+# carries that home's local token, as the Mac app's and the `janus` command's do.
+HOMES = {}
+
+
+def local_token(home):
+    """The local token of `home`, read as the app reads it; None before the server made it."""
+    try:
+        with open(os.path.join(home, "data", "secrets", "local-token")) as f:
+            return f.read().strip() or None
+    except OSError:
+        return None
+
+
+def http(addr, method, path, body=None, timeout=30, raw=False, headers=None, local=True):
+    """One request to Janus; JSON in and out unless `raw`. HTTP errors raise ApiError. It asks as
+    the app on this Mac asks, with the local token of the home at `addr`, unless `local` is False
+    (a page, an agent's `curl`)."""
     data = None if body is None else (body if isinstance(body, bytes) else json.dumps(body).encode())
-    req = urllib.request.Request(f"http://{addr}{path}", data=data, method=method,
-                                 headers={"Content-Type": "application/json", **(headers or {})})
+    sent = {"Content-Type": "application/json"}
+    token = local_token(HOMES[addr]) if local and addr in HOMES else None
+    if token:
+        sent["Authorization"] = f"Bearer {token}"
+    req = urllib.request.Request(f"http://{addr}{path}", data=data, method=method, headers={**sent, **(headers or {})})
     try:
         with urllib.request.urlopen(req, timeout=timeout) as r:
             out = r.read()
@@ -273,6 +292,7 @@ class Server:
 
     def __init__(self, binary, home, log, addr=ADDR, env=None, host_home=None):
         self.binary, self.home, self.log, self.addr, self.env = binary, home, log, addr, env or {}
+        HOMES[addr] = home
         if "JANUS_HOST_HOME" in self.env:
             raise Failure("给 Server 的 host_home，不要写进 env")
         self.host_home = host_home or home.rstrip("/") + "-host"

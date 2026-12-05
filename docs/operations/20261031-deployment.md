@@ -34,6 +34,7 @@
 │   │   ├── assistant/key.json       # 个人助理的模型密钥，保存时写、清空或删除助理的数据时删
 │   │   ├── assistant/weixin.json    # 个人助理连着的微信 ClawBot 的 bot_token 和最近一条消息的 context_token，连上时写、收消息时更新，断开、撤回同意或删除助理的数据时删
 │   │   ├── devices/<设备>.json      # 配对的浏览器和手机：名字、时间和设备令牌的 SHA-256，取消配对时删除
+│   │   ├── local-token              # 本机令牌：Mac 应用和 janus 命令进本机接口用，第一次启动时生成，之后沿用
 │   │   └── library/<资源>.json      # 资源库 MCP 服务器的环境变量和 HTTP header 值
 │   ├── roles/<数字员工>/avatar.png  # 数字员工的头像，256×256 PNG，删除数字员工时一起删
 │   ├── assistant/images/<消息>/     # 用户在助理的对话里（应用或微信）发的图片，清空对话或删除助理的数据时删

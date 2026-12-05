@@ -104,6 +104,12 @@ impl Layout {
         self.devices().join(format!("{id}.json"))
     }
 
+    /// The local token (`0600`): what the app on this Mac and the `janus` command send to be let
+    /// in as this Mac's own programs. Made when Janus first starts, kept across restarts.
+    pub fn local_token(&self) -> PathBuf {
+        self.secrets().join("local-token")
+    }
+
     // ---- Agents
 
     /// What Janus keeps for one agent: `config/` and `home/`.

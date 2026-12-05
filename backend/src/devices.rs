@@ -61,6 +61,8 @@ struct Inner {
     codes: Vec<(String, i64)>,
     /// Wrong claims since a code was last shown.
     failures: u32,
+    /// The local token, once read or made (`local_token`).
+    local: Option<String>,
 }
 
 /// What Janus holds about paired devices while it runs; `epoch` moves on each revocation and each
@@ -216,6 +218,27 @@ impl App {
             }
         }
         f(&mut inner)
+    }
+
+    /// The token this Mac's own programs (the app, the `janus` command) send in
+    /// `Authorization: Bearer`, read from `Layout::local_token`, or made and written there when
+    /// there is none yet. It stays the same across restarts, so a client that read it once keeps
+    /// working.
+    // @project-doc docs/operations/20261031-security.md#local_token
+    pub fn local_token(&self) -> Result<String> {
+        if let Some(t) = self.with_devices(|inner| inner.local.clone()) {
+            return Ok(t);
+        }
+        let file = self.cfg.layout.local_token();
+        let read = std::fs::read_to_string(&file).unwrap_or_default().trim().to_string();
+        let token = if read.len() == 64 && read.bytes().all(|b| b.is_ascii_hexdigit()) {
+            read
+        } else {
+            let made = hex(&random_bytes::<32>().context("无法生成本机令牌")?);
+            crate::util::write_private(&file, made.as_bytes()).context("写不下本机令牌")?;
+            made
+        };
+        Ok(self.with_devices(|inner| inner.local.get_or_insert(token).clone()))
     }
 
     fn write_device(&self, d: &DeviceFile) -> Result<()> {

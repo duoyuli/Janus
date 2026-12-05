@@ -100,21 +100,37 @@ fn ok() -> ApiResult {
 }
 
 /// A request from a program on this machine rather than a web page: the Host is a loopback name
-/// (a page that rebinds its own domain to 127.0.0.1 still sends that domain), and there is no
-/// `Origin` or `Sec-Fetch-Site` (browsers add them to a page's requests; the app sends neither).
+/// (a page that rebinds its own domain to 127.0.0.1 still sends that domain), there is no `Origin`
+/// or `Sec-Fetch-Site` (browsers add them to a page's requests; the app sends neither), and it
+/// carries the local token (`App::local_token`) in `Authorization: Bearer`, which only programs that
+/// read it from Janus home have: the app and the `janus` command, not an agent that runs `curl`.
 /// Such a request needs no device cookie (`devices::guard`), and only it may do what decides who
 /// gets in or what agents reach (`app_only`).
-// @project-doc docs/operations/20261031-security.md#paired_devices
-fn from_local_app(headers: &HeaderMap) -> bool {
+// @project-doc docs/operations/20261031-security.md#local_token
+fn from_local_app(headers: &HeaderMap, token: &str) -> bool {
     let host = headers.get(header::HOST).and_then(|h| h.to_str().ok()).unwrap_or("");
     let name = if host.starts_with('[') {
         host.split(']').next().map(|h| format!("{h}]")).unwrap_or_default()
     } else {
         host.split(':').next().unwrap_or("").to_string()
     };
+    let bearer = headers
+        .get(header::AUTHORIZATION)
+        .and_then(|h| h.to_str().ok())
+        .and_then(|h| h.strip_prefix("Bearer "))
+        .unwrap_or("");
     matches!(name.as_str(), "127.0.0.1" | "localhost" | "[::1]")
         && !headers.contains_key(header::ORIGIN)
         && !headers.contains_key("sec-fetch-site")
+        && same_secret(bearer.trim(), token)
+}
+
+/// Whether `given` is `secret`, in time that does not depend on where they differ. An empty
+/// secret matches nothing.
+fn same_secret(given: &str, secret: &str) -> bool {
+    !secret.is_empty()
+        && given.len() == secret.len()
+        && given.bytes().zip(secret.bytes()).fold(0u8, |acc, (a, b)| acc | (a ^ b)) == 0
 }
 
 /// The language a request asks the service to write in: `?lang=zh|en`, the app's language
@@ -231,6 +247,10 @@ async fn app_only(
 /// Every route Janus serves on listener `via`, each request through `devices::guard`.
 // @project-doc docs/interfaces/20261031-http_api.md#routes
 pub fn router(app: Arc<App>, via: Via) -> Router {
+    if via == Via::Local {
+        // The app and the `janus` command read it from Janus home before their first request.
+        crate::config::logged(app.local_token().map(drop), "local token not made");
+    }
     Router::new()
         .route("/api/devices", get(devices::list))
         .route("/api/devices/pairing", post(devices::pairing).route_layer(from_fn_with_state("配对码", app_only)))
@@ -349,6 +369,15 @@ pub fn router(app: Arc<App>, via: Via) -> Router {
         .with_state(app)
 }
 
+/// A client that asks as the app on this Mac asks: with the local token, read from Janus home.
+#[cfg(test)]
+pub(crate) fn as_this_mac(layout: &crate::layout::Layout) -> reqwest::Client {
+    let token = std::fs::read_to_string(layout.local_token()).expect("the local token is made when Janus serves");
+    let mut headers = HeaderMap::new();
+    headers.insert(header::AUTHORIZATION, format!("Bearer {}", token.trim()).parse().unwrap());
+    reqwest::Client::builder().no_proxy().default_headers(headers).build().unwrap()
+}
+
 #[cfg(test)]
 mod tests {
     use axum::http::{HeaderMap, HeaderValue};
@@ -361,18 +390,29 @@ mod tests {
         h
     }
 
-    /// The app on this machine is told apart from a web page, and from a page that rebinds its own
-    /// domain to the loopback address.
+    /// The app on this machine is told apart from a web page, from a page that rebinds its own
+    /// domain to the loopback address, and from a program without the local token.
     #[test]
     fn the_local_app_is_told_apart_from_a_page() {
+        let token = "ab".repeat(32);
+        let bearer: &'static str = Box::leak(format!("Bearer {token}").into_boxed_str());
+        let app = |host: &'static str| headers(&[("host", host), ("authorization", bearer)]);
         for host in ["127.0.0.1:7878", "localhost:7878", "[::1]:7878", "127.0.0.1"] {
-            assert!(super::from_local_app(&headers(&[("host", host)])), "{host}");
+            assert!(super::from_local_app(&app(host), &token), "{host}");
         }
-        assert!(!super::from_local_app(&headers(&[("host", "evil.example:7878")])), "a rebound domain");
-        assert!(!super::from_local_app(&headers(&[("host", "127.0.0.1.evil.example")])));
-        assert!(!super::from_local_app(&headers(&[("host", "127.0.0.1:7878"), ("origin", "https://evil.example")])));
-        assert!(!super::from_local_app(&headers(&[("host", "127.0.0.1:7878"), ("sec-fetch-site", "same-origin")])));
-        assert!(!super::from_local_app(&HeaderMap::new()), "no Host");
+        assert!(!super::from_local_app(&headers(&[("host", "127.0.0.1:7878")]), &token), "no token");
+        let other = headers(&[("host", "127.0.0.1:7878"), ("authorization", "Bearer 0123")]);
+        assert!(!super::from_local_app(&other, &token), "another token");
+        assert!(!super::from_local_app(&app("127.0.0.1:7878"), ""), "no token made");
+        assert!(!super::from_local_app(&app("evil.example:7878"), &token), "a rebound domain");
+        assert!(!super::from_local_app(&app("127.0.0.1.evil.example"), &token));
+        let mut page = app("127.0.0.1:7878");
+        page.insert("origin", HeaderValue::from_static("https://evil.example"));
+        assert!(!super::from_local_app(&page, &token));
+        let mut page = app("127.0.0.1:7878");
+        page.insert("sec-fetch-site", HeaderValue::from_static("same-origin"));
+        assert!(!super::from_local_app(&page, &token));
+        assert!(!super::from_local_app(&HeaderMap::new(), &token), "no Host");
     }
 
     /// A missing run is 404, a run whose state does not allow the request 409, anything else 400;
@@ -393,9 +433,10 @@ mod tests {
 
     /// `?lang=` is read the same way at every route: zh and en are written in, anything else is
     /// refused with 400, whether the route reads or takes a body.
-    /// A test app served on loopback as the local app reaches it; its base URL.
-    async fn serve_local(name: &str) -> String {
+    /// A test app served on loopback; its base URL and a client that reaches it as the local app.
+    async fn serve_local(name: &str) -> (String, reqwest::Client) {
         let app = crate::orchestrator::test_app(&crate::scratch::dir(name));
+        let layout = app.cfg.layout.clone();
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let base = format!("http://{}", listener.local_addr().unwrap());
         let service =
@@ -403,13 +444,12 @@ mod tests {
         tokio::spawn(async move {
             let _ = axum::serve(listener, service).await;
         });
-        base
+        (base, super::as_this_mac(&layout))
     }
 
     #[tokio::test]
     async fn every_route_reads_the_language_one_way() {
-        let base = serve_local("http-lang").await;
-        let http = reqwest::Client::new();
+        let (base, http) = serve_local("http-lang").await;
         let get = |q: &str| http.get(format!("{base}/api/inbox{q}")).send();
         assert_eq!(get("").await.unwrap().status(), reqwest::StatusCode::OK);
         assert_eq!(get("?lang=en").await.unwrap().status(), reqwest::StatusCode::OK);
@@ -428,8 +468,7 @@ mod tests {
 
     #[tokio::test]
     async fn a_word_that_names_no_choice_is_refused_by_name() {
-        let base = serve_local("http-words").await;
-        let http = reqwest::Client::new();
+        let (base, http) = serve_local("http-words").await;
         let loop_act = http.post(format!("{base}/api/loops/l1/nap")).send().await.unwrap();
         assert_eq!(loop_act.status(), reqwest::StatusCode::NOT_FOUND);
         assert_eq!(loop_act.text().await.unwrap(), "没有这个操作：nap");
@@ -456,8 +495,7 @@ mod tests {
 
     #[tokio::test]
     async fn a_body_or_query_the_route_cannot_read_is_refused_in_words() {
-        let base = serve_local("http-body").await;
-        let http = reqwest::Client::new();
+        let (base, http) = serve_local("http-body").await;
         let mark = |ty: &'static str, body: &'static str| {
             http.post(format!("{base}/api/inbox/marks")).header("content-type", ty).body(body).send()
         };

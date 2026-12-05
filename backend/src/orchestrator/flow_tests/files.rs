@@ -7,8 +7,13 @@ use super::*;
 use crate::lang::Lang;
 use crate::run_view::Layout;
 
+/// A client that asks as the app on this Mac asks.
+fn mac(app: &App) -> reqwest::Client {
+    crate::http::as_this_mac(&app.cfg.layout)
+}
+
 async fn get(app: &App, path: &str) -> (u16, String) {
-    let r = reqwest::get(format!("http://{}{path}", app.cfg.addr)).await.unwrap();
+    let r = mac(app).get(format!("http://{}{path}", app.cfg.addr)).send().await.unwrap();
     (r.status().as_u16(), r.text().await.unwrap())
 }
 
@@ -96,7 +101,7 @@ async fn a_run_serves_its_conversations_and_only_its_files() {
 
     // A review of the diff comes back as one message in the run's language.
     let line = files["files"][0]["hunks"][0]["lines"][0]["id"].clone();
-    let r = reqwest::Client::new()
+    let r = mac(&h.app)
         .post(format!("http://{}/api/runs/{run}/diff/message", h.app.cfg.addr))
         .header("content-type", "application/json")
         .body(
@@ -122,7 +127,7 @@ async fn the_stream_sends_each_conversations_preview() {
     wait_until(&h.app, &run, "T1 done", |e| task_event(e, "task.succeeded", "T1")).await;
     let last = events(&h.app, &run).last().unwrap().seq;
     let mut stream =
-        reqwest::get(format!("http://{}/api/runs/{run}/stream?after={last}", h.app.cfg.addr)).await.unwrap();
+        mac(&h.app).get(format!("http://{}/api/runs/{run}/stream?after={last}", h.app.cfg.addr)).send().await.unwrap();
     // The stream is open once its first keep-alive or event could come; give it a moment.
     tokio::time::sleep(Duration::from_millis(300)).await;
     let frame = json!({ "kind": "say", "actor": "m1", "task": "T1", "attempt": 1, "seq": last, "text": "正在写", "thought": "" });
@@ -153,10 +158,10 @@ async fn a_stream_whose_backlog_cannot_be_read_is_refused() {
         .db
         .exec_for_test(&format!("INSERT INTO events (run_id, seq, ts, type, actor, text) VALUES ('{run}', 100000, 'not a time', 'run.note', 'janus', '')"))
         .unwrap();
-    let refused = reqwest::get(&url).await.unwrap();
+    let refused = mac(&h.app).get(&url).send().await.unwrap();
     assert_eq!(refused.status(), 400, "an unreadable backlog is not an empty one");
     h.app.db.exec_for_test(&format!("DELETE FROM events WHERE run_id = '{run}' AND seq = 100000")).unwrap();
-    let ok = reqwest::get(&url).await.unwrap();
+    let ok = mac(&h.app).get(&url).send().await.unwrap();
     assert_eq!(ok.status(), 200);
     drop(ok);
     finish_lead(&h);

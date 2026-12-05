@@ -92,7 +92,10 @@ pub(super) async fn guard(State((app, via)): State<(Arc<App>, Via)>, mut req: Re
         // The web client's own files: nothing in them is the person's.
         return next.run(req).await;
     }
-    if via == Via::Local && peer.is_some_and(|ip| ip.is_loopback()) && from_local_app(req.headers()) {
+    if via == Via::Local
+        && peer.is_some_and(|ip| ip.is_loopback())
+        && from_local_app(req.headers(), &app.local_token().unwrap_or_default())
+    {
         req.extensions_mut().insert(Client::App);
         return next.run(req).await;
     }

@@ -1,6 +1,6 @@
-//! Pairing and the device cookie, over HTTP as the clients make their requests: the app on this
-//! Mac (no `Origin`, a loopback `Host`), a browser page (its `Origin` and `Sec-Fetch-Site`) and a
-//! phone on the network listener.
+//! Pairing, the device cookie and the local token, over HTTP as the clients make their requests:
+//! the app on this Mac (no `Origin`, a loopback `Host`, the local token read from Janus home), a
+//! browser page (its `Origin` and `Sec-Fetch-Site`) and a phone on the network listener.
 
 use crate::http::{Via, router};
 use crate::orchestrator::{App, test_app};
@@ -51,6 +51,11 @@ fn http() -> Http {
     Http::builder().no_proxy().build().unwrap()
 }
 
+/// What the app on this Mac sends: the local token, read from Janus home as the app reads it.
+fn mac(app: &App) -> Http {
+    crate::http::as_this_mac(&app.cfg.layout)
+}
+
 /// A page Janus served at `base` asks: with the `Origin` and `Sec-Fetch-Site` a browser adds.
 fn page(req: reqwest::RequestBuilder, base: &str, cookie: Option<&str>) -> reqwest::RequestBuilder {
     let req = req.header("origin", base).header("sec-fetch-site", "same-origin");
@@ -61,8 +66,8 @@ fn page(req: reqwest::RequestBuilder, base: &str, cookie: Option<&str>) -> reqwe
 }
 
 /// A code the app asks for, as the app does.
-async fn code(base: &str) -> String {
-    let r: Value = http().post(format!("{base}/api/devices/pairing")).send().await.unwrap().read().await;
+async fn code(app: &App, base: &str) -> String {
+    let r: Value = mac(app).post(format!("{base}/api/devices/pairing")).send().await.unwrap().read().await;
     r["code"].as_str().unwrap().to_string()
 }
 
@@ -88,16 +93,42 @@ async fn status(req: reqwest::RequestBuilder) -> StatusCode {
     req.send().await.unwrap().status()
 }
 
+/// A program on this Mac is the app only with the local token: without it, or with another, it
+/// reads nothing and changes nothing, what only the app may do included; with it, everything.
+/// The token is made once, owner-only, and kept across restarts.
+#[tokio::test]
+async fn only_the_local_token_makes_a_program_the_app() {
+    let (app, base) = served("local-token", Via::Local).await;
+    let file = app.cfg.layout.local_token();
+    use std::os::unix::fs::PermissionsExt;
+    assert_eq!(std::fs::metadata(&file).unwrap().permissions().mode() & 0o777, 0o600);
+    let wrong = |req: reqwest::RequestBuilder| req.header("authorization", format!("Bearer {}", "0".repeat(64)));
+    for (method, path) in
+        [("GET", "/api/setup"), ("POST", "/api/setup/connections"), ("GET", "/api/assistant"), ("GET", "/api/host-env")]
+    {
+        let m = reqwest::Method::from_bytes(method.as_bytes()).unwrap();
+        let url = format!("{base}{path}");
+        let r = http().request(m.clone(), &url).json_body(&json!({})).send().await.unwrap();
+        assert_eq!(r.status(), StatusCode::UNAUTHORIZED, "{method} {path} without the token (an agent's curl)");
+        let r = wrong(http().request(m, &url)).json_body(&json!({})).send().await.unwrap();
+        assert_eq!(r.status(), StatusCode::UNAUTHORIZED, "{method} {path} with another token");
+    }
+    assert_eq!(status(mac(&app).get(format!("{base}/api/assistant"))).await, StatusCode::OK);
+    let token = std::fs::read_to_string(&file).unwrap();
+    let again = test_app(app.cfg.layout.home());
+    assert_eq!(again.local_token().unwrap(), token.trim(), "kept across restarts");
+}
+
 /// Without its cookie a page reads nothing, the app on this Mac everything; a claimed code gives
 /// the page a cookie that works, a made-up one does not.
 #[tokio::test]
 async fn a_browser_needs_its_device_cookie() {
     let (app, base) = served("cookie", Via::Local).await;
     let inbox = format!("{base}/api/inbox");
-    assert_eq!(status(http().get(&inbox)).await, StatusCode::OK, "the app");
+    assert_eq!(status(mac(&app).get(&inbox)).await, StatusCode::OK, "the app");
     assert_eq!(status(page(http().get(&inbox), &base, None)).await, StatusCode::UNAUTHORIZED);
     assert_eq!(
-        status(http().get(&inbox).header("sec-fetch-site", "none")).await,
+        status(mac(&app).get(&inbox).header("sec-fetch-site", "none")).await,
         StatusCode::UNAUTHORIZED,
         "a page opened by hand"
     );
@@ -110,7 +141,7 @@ async fn a_browser_needs_its_device_cookie() {
         status(page(http().post(format!("{base}/api/devices/pairing")), &base, None)).await,
         StatusCode::UNAUTHORIZED
     );
-    let (s, token) = claim(&base, &code(&base).await).await;
+    let (s, token) = claim(&base, &code(&app, &base).await).await;
     assert_eq!(s, StatusCode::OK);
     assert_eq!(
         status(page(http().post(format!("{base}/api/devices/pairing")), &base, Some(&token))).await,
@@ -120,7 +151,7 @@ async fn a_browser_needs_its_device_cookie() {
     let me: Value =
         page(http().get(format!("{base}/api/devices/me")), &base, Some(&token)).send().await.unwrap().read().await;
     assert_eq!(me["name"], "iPhone");
-    let listed: Value = http().get(format!("{base}/api/devices")).send().await.unwrap().read().await;
+    let listed: Value = mac(&app).get(format!("{base}/api/devices")).send().await.unwrap().read().await;
     assert_eq!(listed[0]["id"], me["id"]);
     assert!(listed[0]["lastSeenAt"].as_i64().unwrap() > 0);
     // Only its hash is kept, in an owner-only file.
@@ -136,21 +167,21 @@ async fn a_browser_needs_its_device_cookie() {
 #[tokio::test]
 async fn codes_are_one_time_short_lived_and_not_guessable() {
     let (app, base) = served("codes", Via::Local).await;
-    let c = code(&base).await;
+    let c = code(&app, &base).await;
     assert_eq!(c.len(), 10);
     assert_eq!(claim(&base, &c).await.0, StatusCode::OK);
     assert_eq!(claim(&base, &c).await.0, StatusCode::UNAUTHORIZED, "used");
 
-    let old = code(&base).await;
+    let old = code(&app, &base).await;
     app.age_codes(crate::devices::CODE_TTL_MS + 1);
     assert_eq!(claim(&base, &old).await.0, StatusCode::UNAUTHORIZED, "expired");
 
-    let good = code(&base).await;
+    let good = code(&app, &base).await;
     for _ in 0..crate::devices::MAX_FAILURES {
         assert_eq!(claim(&base, "aaaaaaaaaa").await.0, StatusCode::UNAUTHORIZED);
     }
     assert_eq!(claim(&base, &good).await.0, StatusCode::UNAUTHORIZED, "voided by the guesses");
-    assert_eq!(claim(&base, &code(&base).await).await.0, StatusCode::OK, "a new code works");
+    assert_eq!(claim(&base, &code(&app, &base).await).await.0, StatusCode::OK, "a new code works");
 
     let r =
         page(http().post(format!("{base}/api/devices/claim")), &base, None).json_body(&json!({})).send().await.unwrap();
@@ -161,8 +192,8 @@ async fn codes_are_one_time_short_lived_and_not_guessable() {
 /// a page whose domain was pointed at this Mac (its `Origin` is its own domain, the cookie's is not).
 #[tokio::test]
 async fn another_site_cannot_make_changes() {
-    let (_app, base) = served("csrf", Via::Local).await;
-    let (_, token) = claim(&base, &code(&base).await).await;
+    let (app, base) = served("csrf", Via::Local).await;
+    let (_, token) = claim(&base, &code(&app, &base).await).await;
     let marks = format!("{base}/api/inbox/marks");
     let from = |origin: &str| {
         http()
@@ -176,7 +207,7 @@ async fn another_site_cannot_make_changes() {
     let r = http()
         .post(format!("{base}/api/devices/claim"))
         .header("origin", "https://evil.example")
-        .json_body(&json!({ "code": code(&base).await, "name": "x" }))
+        .json_body(&json!({ "code": code(&app, &base).await, "name": "x" }))
         .send()
         .await
         .unwrap();
@@ -197,9 +228,9 @@ async fn another_site_cannot_make_changes() {
 /// cannot, not even itself.
 #[tokio::test]
 async fn an_unpaired_device_is_out_at_once() {
-    let (_app, base) = served("revoke", Via::Local).await;
-    let (_, a) = claim(&base, &code(&base).await).await;
-    let (_, b) = claim(&base, &code(&base).await).await;
+    let (app, base) = served("revoke", Via::Local).await;
+    let (_, a) = claim(&base, &code(&app, &base).await).await;
+    let (_, b) = claim(&base, &code(&app, &base).await).await;
     let id_of = |t: String| {
         let base = base.clone();
         async move {
@@ -220,7 +251,11 @@ async fn an_unpaired_device_is_out_at_once() {
     let mut stream = page(http().get(format!("{base}/api/stream")), &base, Some(&a)).send().await.unwrap();
     assert_eq!(stream.status(), StatusCode::OK);
     assert!(stream.chunk().await.unwrap().is_some(), "ready");
-    assert_eq!(status(http().delete(format!("{base}/api/devices/{id_a}"))).await, StatusCode::OK, "the app unpairs it");
+    assert_eq!(
+        status(mac(&app).delete(format!("{base}/api/devices/{id_a}"))).await,
+        StatusCode::OK,
+        "the app unpairs it"
+    );
     let ended = tokio::time::timeout(std::time::Duration::from_secs(5), async {
         while let Ok(Some(_)) = stream.chunk().await {}
     })
@@ -228,9 +263,9 @@ async fn an_unpaired_device_is_out_at_once() {
     assert!(ended.is_ok(), "the open stream ends");
     assert_eq!(status(page(http().get(format!("{base}/api/inbox")), &base, Some(&a))).await, StatusCode::UNAUTHORIZED);
 
-    assert_eq!(status(http().delete(format!("{base}/api/devices/{id_b}"))).await, StatusCode::OK);
+    assert_eq!(status(mac(&app).delete(format!("{base}/api/devices/{id_b}"))).await, StatusCode::OK);
     assert_eq!(status(page(http().get(format!("{base}/api/inbox")), &base, Some(&b))).await, StatusCode::UNAUTHORIZED);
-    let listed: Value = http().get(format!("{base}/api/devices")).send().await.unwrap().read().await;
+    let listed: Value = mac(&app).get(format!("{base}/api/devices")).send().await.unwrap().read().await;
     assert_eq!(listed, json!([]));
 }
 
@@ -242,11 +277,11 @@ async fn the_network_listener_asks_everyone_for_a_cookie() {
     app.pretend_lan_listening();
     let lan = serve(&app, Via::Lan).await;
     let inbox = format!("{lan}/api/inbox");
-    assert_eq!(status(http().get(&inbox).header("host", "127.0.0.1")).await, StatusCode::UNAUTHORIZED);
-    assert_eq!(status(http().post(format!("{lan}/api/devices/pairing"))).await, StatusCode::UNAUTHORIZED);
+    assert_eq!(status(mac(&app).get(&inbox).header("host", "127.0.0.1")).await, StatusCode::UNAUTHORIZED);
+    assert_eq!(status(mac(&app).post(format!("{lan}/api/devices/pairing"))).await, StatusCode::UNAUTHORIZED);
     assert_eq!(status(http().post(format!("{lan}/mcp/r1/t/lead")).json_body(&json!({}))).await, StatusCode::NOT_FOUND);
 
-    let (_, token) = claim(&lan, &code(&local).await).await;
+    let (_, token) = claim(&lan, &code(&app, &local).await).await;
     assert!(!token.is_empty(), "a phone pairs over the network");
     let phone = |req: reqwest::RequestBuilder| req.header("cookie", format!("janus_device={token}"));
     assert_eq!(status(phone(http().get(&inbox))).await, StatusCode::OK);
@@ -292,9 +327,9 @@ async fn the_switch_opens_and_closes_the_network_listener() {
         let _ = axum::serve(listener, service).await;
     });
     let base = format!("http://{addr}");
-    let off: Value = http().get(format!("{base}/api/lan-access")).send().await.unwrap().read().await;
+    let off: Value = mac(&app).get(format!("{base}/api/lan-access")).send().await.unwrap().read().await;
     assert_eq!(off["enabled"], false);
-    let on: Value = http()
+    let on: Value = mac(&app)
         .put(format!("{base}/api/lan-access"))
         .json_body(&json!({ "enabled": true }))
         .send()
@@ -312,13 +347,13 @@ async fn the_switch_opens_and_closes_the_network_listener() {
         "the tailnet's first: {links:?}"
     );
     // The app on this Mac still reaches the loopback listener as before.
-    assert_eq!(status(http().get(format!("{base}/api/inbox"))).await, StatusCode::OK);
+    assert_eq!(status(mac(&app).get(format!("{base}/api/inbox"))).await, StatusCode::OK);
     // The network listener answers on the same port, and asks for a device: a request that says
     // it is this Mac's is not taken at its word there.
     let network = format!("http://[::1]:{}", addr.port());
-    let asked = http().get(format!("{network}/api/inbox")).header("Host", addr.to_string());
+    let asked = mac(&app).get(format!("{network}/api/inbox")).header("Host", addr.to_string());
     assert_eq!(status(asked).await, StatusCode::UNAUTHORIZED);
-    http().put(format!("{base}/api/lan-access")).json_body(&json!({ "enabled": false })).send().await.unwrap();
+    mac(&app).put(format!("{base}/api/lan-access")).json_body(&json!({ "enabled": false })).send().await.unwrap();
     let freed = tokio::time::timeout(std::time::Duration::from_secs(5), async {
         while std::net::TcpStream::connect(("::1", addr.port())).is_ok() {
             tokio::time::sleep(std::time::Duration::from_millis(50)).await;
@@ -326,7 +361,7 @@ async fn the_switch_opens_and_closes_the_network_listener() {
     })
     .await;
     assert!(freed.is_ok(), "the network listener is gone");
-    let off: Value = http().get(format!("{base}/api/lan-access")).send().await.unwrap().read().await;
+    let off: Value = mac(&app).get(format!("{base}/api/lan-access")).send().await.unwrap().read().await;
     assert_eq!(off["listening"], false);
 }
 
@@ -342,9 +377,12 @@ async fn paired_devices_read_the_editors_credentials() {
     app.db.put_config(crate::db::ConfigKind::Connection, "c1", &conn, 1).unwrap();
     let env = "/api/connections/c1/env";
     let values = "/api/library/mcp/nope/values";
-    assert_eq!(http().get(format!("{local}{env}")).send().await.unwrap().read().await["env"]["E2E_NAME"], "e2e-value");
+    assert_eq!(
+        mac(&app).get(format!("{local}{env}")).send().await.unwrap().read().await["env"]["E2E_NAME"],
+        "e2e-value"
+    );
 
-    let (_, token) = claim(&local, &code(&local).await).await;
+    let (_, token) = claim(&local, &code(&app, &local).await).await;
     let mine = page(http().get(format!("{local}{env}")), &local, Some(&token)).send().await.unwrap();
     assert_eq!(mine.status(), StatusCode::OK);
     assert_eq!(mine.read().await["env"]["E2E_NAME"], "e2e-value", "a paired browser on this Mac");
@@ -438,7 +476,7 @@ async fn the_assistant_answers_the_app_on_this_mac_only() {
     let (app, local) = served("assistant", Via::Local).await;
     app.pretend_lan_listening();
     let lan = serve(&app, Via::Lan).await;
-    let (_, token) = claim(&lan, &code(&local).await).await;
+    let (_, token) = claim(&lan, &code(&app, &local).await).await;
     let phone = |req: reqwest::RequestBuilder| req.header("cookie", format!("janus_device={token}"));
     assert_eq!(status(phone(http().get(format!("{lan}/api/inbox")))).await, StatusCode::OK, "the phone is paired");
     for (method, path) in [
@@ -464,7 +502,7 @@ async fn the_assistant_answers_the_app_on_this_mac_only() {
             .unwrap();
         assert_eq!(r.status(), StatusCode::FORBIDDEN, "{method} {path} from a paired page on this Mac");
     }
-    let view: Value = http().get(format!("{local}/api/assistant")).send().await.unwrap().read().await;
+    let view: Value = mac(&app).get(format!("{local}/api/assistant")).send().await.unwrap().read().await;
     assert_eq!(view["setup"]["step"], "model", "the app reads it");
 }
 
@@ -476,7 +514,7 @@ async fn who_gets_in_and_what_agents_reach_answer_the_app_only() {
     let (app, local) = served("app-only", Via::Local).await;
     app.pretend_lan_listening();
     let lan = serve(&app, Via::Lan).await;
-    let (_, token) = claim(&lan, &code(&local).await).await;
+    let (_, token) = claim(&lan, &code(&app, &local).await).await;
     let phone = |req: reqwest::RequestBuilder| req.header("cookie", format!("janus_device={token}"));
     for (method, path, body) in [
         ("POST", "/api/devices/pairing", json!({})),
@@ -501,7 +539,7 @@ async fn who_gets_in_and_what_agents_reach_answer_the_app_only() {
         StatusCode::OK,
         "reading the switch is not"
     );
-    assert_eq!(status(http().get(format!("{local}/api/host-env"))).await, StatusCode::OK, "the app reads it");
+    assert_eq!(status(mac(&app).get(format!("{local}/api/host-env"))).await, StatusCode::OK, "the app reads it");
 }
 
 /// Unpairing a device that is not there is 404; one whose file cannot be removed stays paired and
@@ -510,16 +548,16 @@ async fn who_gets_in_and_what_agents_reach_answer_the_app_only() {
 async fn unpairing_is_all_or_nothing() {
     use std::os::unix::fs::PermissionsExt;
     let (app, base) = served("revoke-fails", Via::Local).await;
-    assert_eq!(status(http().delete(format!("{base}/api/devices/nobody"))).await, StatusCode::NOT_FOUND);
-    let (_, token) = claim(&base, &code(&base).await).await;
+    assert_eq!(status(mac(&app).delete(format!("{base}/api/devices/nobody"))).await, StatusCode::NOT_FOUND);
+    let (_, token) = claim(&base, &code(&app, &base).await).await;
     let id = app.devices()[0].id.clone();
     let dir = app.cfg.layout.device(&id).parent().unwrap().to_path_buf();
     std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o500)).unwrap();
-    let refused = status(http().delete(format!("{base}/api/devices/{id}"))).await;
+    let refused = status(mac(&app).delete(format!("{base}/api/devices/{id}"))).await;
     std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o700)).unwrap();
     assert_eq!(refused, StatusCode::BAD_REQUEST);
     assert_eq!(app.devices().len(), 1, "still paired");
     assert_eq!(status(page(http().get(format!("{base}/api/inbox")), &base, Some(&token))).await, StatusCode::OK);
-    assert_eq!(status(http().delete(format!("{base}/api/devices/{id}"))).await, StatusCode::OK);
+    assert_eq!(status(mac(&app).delete(format!("{base}/api/devices/{id}"))).await, StatusCode::OK);
     assert!(app.devices().is_empty());
 }
