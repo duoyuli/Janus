@@ -263,6 +263,11 @@ final class AppStore {
     /// The server's limits on a workspace (`GET /api/setup` `limits`): how many of one digital
     /// employee its team runs at once, and how long its shared material may be.
     var setupLimits: JSON = .null
+    /// Setting Janus up from the person's own agent (`byAgent` of `GET /api/setup`): the line to
+    /// paste into it, which names the server's own `janus` command.
+    var byAgent: JSON = .null
+    /// Where the popover with that line is open, if anywhere.
+    var agentSetupOpen: AgentSetupPlace?
     var maxSlots: Int { setupLimits["slots"].int ?? 1 }
     var briefLimit: Int { setupLimits["brief"].int ?? .max }
 
@@ -276,6 +281,7 @@ final class AppStore {
             setupSteps = s["onboarding"].array
             servedRoleGroups = s["roleGroups"].array
             setupLimits = s["limits"]
+            byAgent = s["byAgent"]
         } catch { show(L.text("读取设置失败：\(error.localizedDescription)")) }
         await AvatarImages.shared.sync(roles, api: api)
         // How each role's tasks went in recent runs; the list works without it.

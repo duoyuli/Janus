@@ -349,6 +349,7 @@ struct OnboardingBar: View {
                     Spacer()
                     Button(L.text("看引导")) { store.guide.open() }
                         .help(L.text("一步步带你配好，再讲讲怎么用"))
+                    AgentSetupButton(store: store, place: .home)
                     if let next = steps.first(where: { !$0.done }) {
                         Button(next.text) { store.take(next.step) }
                             .buttonStyle(.primary)

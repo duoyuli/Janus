@@ -17,6 +17,7 @@ import SwiftUI
 ///     card-pick <key> <option> | card-note <key> <text> | card-field <key> <field> <JSON> | card-send <key> [decline|cancel] (a waiting card of the open run)
 ///     send-key commandReturn|return | press return|shift-return|command-return|escape (into the first composer) | update-channel stable|rc
 ///     feedback (its sheet) | feedback-send <text> (as the sheet sends it, with version and system info)
+///     agent-setup home|settings (「让 Agent 来配置」's popover there; no place closes it)
 @MainActor
 enum Snapshots {
     /// The proposal whose card in run `r` is still open, as a click on that card names it.
@@ -380,6 +381,8 @@ enum Snapshots {
         case "guide":
             store.replayGuide()
             if let p = GuidePage(rawValue: arg) { store.guide.page = p }
+        // 「让 Agent 来配置」 opened where it sits (`agent-setup home|settings`), or closed (`agent-setup`).
+        case "agent-setup": store.agentSetupOpen = AgentSetupPlace(rawValue: arg)
         case "guide-next": store.guide.page = store.guide.page?.next
         case "guide-go": if let p = store.guide.page { store.guide.leave(for: p) }
         case "guide-skip": store.guide.close()
@@ -485,6 +488,8 @@ enum Snapshots {
                 "guide": ["page": store.guide.page.map { JSON($0.rawValue) } ?? .null, "away": store.guide.away.map { JSON($0.rawValue) } ?? .null,
                           "seen": JSON(store.guide.seen),
                           "steps": JSON.array(store.onboarding.map { ["id": JSON($0.step.rawValue), "text": JSON($0.text), "done": JSON($0.done)] })],
+                // 「让 Agent 来配置」: where its popover is open and the line it shows and copies.
+                "agentSetup": ["open": store.agentSetupOpen.map { JSON($0.rawValue) } ?? .null, "prompt": store.byAgent["prompt"]],
                 "feedback": ["open": JSON(store.givingFeedback), "link": store.feedbackLink.map { JSON($0.absoluteString) } ?? .null],
                 "assistantDraft": JSON(store.assistantDraft), "assistantScheduleOpen": JSON(store.assistantScheduleOpen), "assistantTest": store.assistantTest ?? .null,
                 "notificationApps": .object(store.notificationApps),

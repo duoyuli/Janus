@@ -27,6 +27,7 @@ struct AgentsSection: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             SectionTitle(title: "Agent", subtitle: L.text("每个 Agent 在独立的进程和配置目录里运行，不影响你本机的 Agent。")) {
+                AgentSetupButton(store: store, place: .settings)
                 Button(L.text("添加 Agent")) { editing = newDraft(store.connections.isEmpty ? "codex" : "claude") }
             }
             if store.connections.isEmpty {
