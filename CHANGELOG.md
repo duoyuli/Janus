@@ -4,6 +4,14 @@ Janus 的版本按日期命名，新版本写在最上面，每节列出这一�
 
 Janus versions are named by date, newest first. Each section lists the changes of that version: what people can see, and bug fixes, performance and stability improvements (internal ones included), in Chinese and then in English. Write the section for a version in `CHANGELOG.md` before releasing it: the `Release` workflow uses that section as the GitHub Release notes and fails when there is no `## <version>` section. A release candidate (RC) gets a section too, titled with its version (`## 2026.11.27-rc.1`); when its changes ship in a stable version, merge those RC sections into the stable one. See [CI and releases](docs/operations/20261101-ci_release.md#release) for the format and the release steps.
 
+## 2026.12.05.2
+
+- 新功能：新手引导。新装的 Janus 第一次打开时弹出几页引导：先讲 Janus 怎么干活（你提目标、负责人派活、你来验收），再一步步带你接入 Agent、配好数字员工、新建工作区，最后讲常用的几处（收件箱、对话、助理、手机访问）。每一步写着做没做完，点按钮直接去设置或新建工作区，做完关掉就回到引导的这一步。已经配好的 Janus 升级后不会弹出。
+- 新功能：「设置 › 通用 › 新手引导」的「重新看一遍」和「帮助 › 新手引导」随时从头再看；工作区页顶上的「开始使用 Janus」也多了「看引导」。
+
+- New: a guide for getting started. The first time a newly installed Janus opens, a few pages show how Janus works (you set a goal, the lead hands out the work, you accept it), then walk you through connecting an Agent, setting up digital employees and creating a workspace, and end with the places you'll use most (Inbox, Chats, Personal Agent, Phone Access). Each step says whether it's done, and its button takes you to Settings or a new workspace; close that and the guide is back on the same step. A Janus that is already set up doesn't show it after an update.
+- New: Show Again under Settings › General › Guide, or Help › Guide, opens it from the start at any time; Get Started with Janus at the top of a workspace's page also has a Guide button.
+
 ## 2026.12.05
 
 - 新功能：资源库的 GitHub 来源可以自动更新，默认打开。服务每 6 小时检查一次，来源有新提交就直接拉取，从它导入的 Skill 跟着换成新内容，不用再看到「有更新」后手动点更新。开关在「设置 › 资源库 › Skill」的「已添加」下面，关掉后和以前一样只提示有更新。自动更新失败时，这个来源仍显示有更新并写明原因，可以手动更新。
