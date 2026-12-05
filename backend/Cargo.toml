@@ -2,6 +2,7 @@
 name = "janus"
 version = "0.1.0"
 edition = "2024"
+license = "MIT"
 description = "Janus control plane: schedules local coding agents over ACP and records every fact in SQLite."
 
 [dependencies]

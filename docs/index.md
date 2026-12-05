@@ -36,7 +36,7 @@ Janus 是单机、单用户的工具：编排器只在本机运行。Git 仓库�
   - `frontend/macos/`：macOS 应用（SwiftUI，Swift Package），源码结构见 [macOS 应用](architecture/20261031-frontend.md#source_layout)。`scripts/` 放打包脚本；`e2e/` 是产品端到端测试：`product.py` 在真实构建的服务和应用上跑每条用户旅程，场景在 `e2e/scenarios/`，`app.py` 驱动应用，`screenshots.py` 重拍 `docs/assets/screenshots/` 里的界面截图。
   - `frontend/web/`：Web 客户端（TypeScript、Vite、Preact），在手机上跟进任务、回答让任务停下来的请求，构建后嵌进编排器，见 [Web 客户端](architecture/20261126-web.md)。`e2e/` 是它的浏览器测试和驱动它的 `web.py`。
   - 端到端测试的总体见[端到端验证](operations/20261031-testing.md#e2e)。
-- `docs/`：本文档库。`docs/assets/` 放 README 和文档引用的图片，不是文档库的成员：`icon.png` 是应用图标（由 `frontend/macos/scripts/make-icon.swift` 画出），`screenshots/` 是界面截图，命名为 `<页面>-<en|zh>-<light|dark>.png`，内容是真实应用里的演示数据，中英文界面、浅色和深色各一张，由 `just screenshots` 重拍，见[界面截图](operations/20261031-testing.md#screenshots)。`README.md` 是产品入口，`CHANGELOG.md` 是更新记录，`LESSONS.md` 记录 `AGENTS.md` 每条规则和约定的来由，它们都在仓库根目录，不属于本库。
+- `docs/`：本文档库。`docs/assets/` 放 README 和文档引用的图片，不是文档库的成员：`icon.png` 是应用图标（由 `frontend/macos/scripts/make-icon.swift` 画出），`screenshots/` 是界面截图，命名为 `<页面>-<en|zh>-<light|dark>.png`，内容是真实应用里的演示数据，中英文界面、浅色和深色各一张，由 `just screenshots` 重拍，见[界面截图](operations/20261031-testing.md#screenshots)。`README.md` 是产品入口，`CHANGELOG.md` 是更新记录，`LESSONS.md` 记录 `AGENTS.md` 每条规则和约定的来由，`LICENSE` 是 MIT 许可证，它们都在仓库根目录，不属于本库。
 - `justfile`：开发、构建、安装和服务命令，见[部署方案](operations/20261031-deployment.md)。
 - `.github/workflows/`：测试和发布工作流，见 [CI 与发布](operations/20261101-ci_release.md)。
 - `examples/calc/`：最小示例项目（普通文件，随仓库提交），用作工作区前先复制到仓库之外。

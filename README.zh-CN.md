@@ -291,3 +291,7 @@ just mac       # 从源码运行应用，连接这个服务
 每个版本的变化（包括缺陷修复）都记在[更新记录](CHANGELOG.md)里。在本仓库工作的编码 Agent 先读 [AGENTS.md](AGENTS.md)（`CLAUDE.md` 指向同一文件）。
 
 本页的截图是真实应用里的演示数据。
+
+## 许可证
+
+Janus 以 [MIT 许可证](LICENSE)发布。

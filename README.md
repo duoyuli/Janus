@@ -291,3 +291,7 @@ Engineering documentation starts at [docs/index.md](docs/index.md). It is writte
 Every release and what it changed, fixes included, is in the [changelog](CHANGELOG.md). Agents working in this repository should read [AGENTS.md](AGENTS.md) first (`CLAUDE.md` points to the same file).
 
 The screenshots on this page show demonstration data in the real app.
+
+## License
+
+Janus is released under the [MIT License](LICENSE).
