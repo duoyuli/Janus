@@ -210,8 +210,8 @@ pub struct Settings {
     pub brief_at: String,
     /// Whether each brief also goes to the person's WeChat, within WeChat's 24 hours.
     pub brief_weixin: bool,
-    /// Every how many minutes it looks at what came in and keeps its memory and todos up to date,
-    /// besides the brief (one of `Settings::ORGANIZE_CHOICES`).
+    /// Every how many minutes it looks at what came in and keeps the wiki up to date (one of
+    /// `Settings::ORGANIZE_CHOICES`); the nightly inspection is apart from it.
     pub organize_minutes: u32,
     /// Whether the notifications of apps in a judging tier are judged at all (主动提醒).
     pub proactive: bool,
@@ -239,7 +239,7 @@ impl Default for Settings {
             consented_at: None,
             brief_at: "08:30".into(),
             brief_weixin: false,
-            organize_minutes: 1440,
+            organize_minutes: 30,
             proactive: true,
             quiet_from: "22:00".into(),
             quiet_to: "08:00".into(),
@@ -252,9 +252,9 @@ impl Default for Settings {
 impl Settings {
     /// The longest name the person may give the steward, in characters.
     const NAME_MAX: usize = 20;
-    /// The minutes the person can choose between organizing wakes, a day the longest (and the
-    /// default). A wake with nothing new calls no model.
-    pub const ORGANIZE_CHOICES: [u32; 8] = [5, 10, 30, 60, 120, 240, 480, 1440];
+    /// The minutes the person can choose between organizing wakes, half an hour the default. A
+    /// wake with nothing new calls no model.
+    pub const ORGANIZE_CHOICES: [u32; 5] = [15, 30, 60, 120, 240];
 
     /// Where requests go: the base URL saved, else the provider's own (as the sidecar picks it).
     pub fn endpoint(&self) -> &str {
@@ -390,6 +390,9 @@ pub struct StewardState {
     /// What the wake under way did to the wiki, a line each (pages changed, pages let be and
     /// why): what a look appends to `log.md`.
     pub(crate) wiki_lines: Mutex<Vec<String>>,
+    /// The night (its 03:00) whose inspection was last looked into: done, not needed, or
+    /// failed, it is not looked into again before the next night.
+    pub(crate) inspect_checked: Mutex<Option<i64>>,
 }
 
 impl App {

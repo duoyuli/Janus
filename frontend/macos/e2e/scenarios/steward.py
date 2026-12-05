@@ -318,21 +318,23 @@ def steward(ctx, c):
       "应用：简报页的按钮写着「每天 08:30」，点开是每日简报的开关和时间（steward-brief-settings.png）")
     app.do("open steward", "steward-schedule")
 
-    # How often it organizes what came in is set in the steward's settings, from 5 minutes to a
-    # day; the wiki says when it last looked and next will, with a way to look now.
-    st = app.until(lambda s: s.get("stewardSettings") is True and s.get("stewardSettingsTab") == "general",
-                   "管家设置的「通用」打开了", "open steward", "steward-page general")
+    # How often it organizes what came in is chosen on the wiki itself, from 15 minutes to 4 hours
+    # (half an hour by default), in the line saying what a look and the nightly inspection do;
+    # the steward's settings no longer have it.
+    st = same("应用的整理间隔和服务端一致", lambda a: a["setup"]["organizeMinutes"])
     choices = [x["label"] for x in st["steward"]["setup"]["organizeChoices"]]
-    c(st["steward"]["setup"]["organizeMinutes"] == 1440
-      and choices == ["每 5 分钟", "每 10 分钟", "每 30 分钟", "每小时", "每 2 小时", "每 4 小时", "每 8 小时", "每天"],
-      f"管家设置的「通用」里能选多久整理一次新内容，默认每天：{choices}")
-    app.do("open steward", "steward-page general", "steward-organize-minutes 10")
+    status = st["steward"]["wiki"]["status"]
+    c(st["steward"]["setup"]["organizeMinutes"] == 30 and choices == ["每 15 分钟", "每 30 分钟", "每小时", "每 2 小时", "每 4 小时"],
+      f"Wiki 上能选多久整理一次新内容，默认每 30 分钟：{choices}")
+    c("没有新内容就不调用模型" in status["note"] and "每天凌晨 3 点巡检" in status["note"] and status["inspect"] == "现在巡检",
+      f"间隔后面写着整理做什么、夜里的巡检做什么：{status['note']}")
+    app.do("open steward", "steward-page wiki", "steward-organize-minutes 60")
     st = same("应用改了整理间隔，和服务端一致", lambda a: a["setup"]["organizeMinutes"])
-    c(st["steward"]["setup"]["organizeMinutes"] == 10, "把整理新内容设成每 10 分钟，服务端存下了")
-    app.do("open steward", "steward-page general", "shot steward-organize")
-    c(drawn(app.picture("steward-organize")), "应用：管家设置的「通用」里有「Wiki」一节，选多久整理一次（steward-organize.png）")
-    app.do("open steward", "steward-organize-minutes 1440")
-    same("整理间隔改回每天，和服务端一致", lambda a: a["setup"]["organizeMinutes"])
+    c(st["steward"]["setup"]["organizeMinutes"] == 60, "把整理新内容设成每小时，服务端存下了")
+    app.do("open steward", "steward-page wiki", "shot steward-organize")
+    c(drawn(app.picture("steward-organize")), "应用：Wiki 上面一行下面是多久整理一次和说明（steward-organize.png）")
+    app.do("open steward", "steward-organize-minutes 30")
+    same("整理间隔改回每 30 分钟，和服务端一致", lambda a: a["setup"]["organizeMinutes"])
 
     # 「现在整理」: what came in goes into a page of its kind's folder, marked for the person until
     # they open it; the look's changes and the pages it let be go in the wiki's log.md, and the
@@ -372,6 +374,18 @@ def steward(ctx, c):
     same("应用的 Wiki 列表跟着去掉了没看的标记", lambda a: a["wiki"])
     app.do("open steward", "steward-page wiki", f"steward-wiki-open {topic}", "shot steward-wiki-topic")
     c(drawn(app.picture("steward-wiki-topic")), "应用：Wiki 左边按种类分组、带图标，右边是新写的一页（steward-wiki-topic.png）")
+
+    # 「现在巡检」 (at 03:00 every night on its own): it goes over the pages there are; what it
+    # changed goes in log.md and the steward's log, and the page is new to the person again.
+    ctx.api("POST", "/api/steward/inspect")
+    view = wait(lambda: (lambda v: v if not v["wiki"]["status"]["busy"] and any(r["kind"] == "巡检" for d in v["log"] for r in d["rows"]) else None)(ctx.api("GET", "/api/steward?lang=zh")),
+                "现在巡检做完了", 60)
+    row = next(r for d in view["log"] for r in d["rows"] if r["kind"] == "巡检")
+    with open(log_md) as f:
+        logged = f.read()
+    c(row["line"] == "巡检了 Wiki：改了 1 处" and re.search(r"## \d{4}-\d\d-\d\d \d\d:\d\d 巡检\n\n- 「看过的新内容」", logged) is not None
+      and wiki_page(topic)["summary"] == "巡检时补上的摘要",
+      f"「现在巡检」改了「看过的新内容」的摘要，操作记录写着「{row['line']}」，log.md 记下这次巡检")
 
     # What the app tells the person comes in at the top right, worded by the server.
     st = app.do("open steward", "steward-page sources", "steward-collect", "shot steward-notice")

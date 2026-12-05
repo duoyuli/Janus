@@ -1023,9 +1023,37 @@ fn the_organizing_interval_turns_into_minutes() {
     drop(conn);
     open(&path).unwrap();
     let conn = Connection::open(&path).unwrap();
-    for (id, minutes) in [("a0", 1440), ("a2", 120), ("a12", 480)] {
+    // Then version 55 keeps 15 minutes to 4 hours: a day and 8 hours become 4 hours.
+    for (id, minutes) in [("a0", 240), ("a2", 120), ("a12", 240)] {
         let s = config(&conn, "steward", id);
         assert_eq!((s["organizeMinutes"].as_u64(), s.get("organizeEvery")), (Some(minutes), None), "{id}: {s}");
+    }
+}
+
+/// Version 55: the interval keeps 15 minutes to 4 hours; each other one takes the nearest.
+#[test]
+fn the_organizing_interval_takes_the_nearest_choice_left() {
+    let path = temp_path("organize-choices");
+    drop(open(&path).unwrap());
+    let conn = Connection::open(&path).unwrap();
+    for (id, minutes) in
+        [("m5", 5), ("m10", 10), ("m30", 30), ("m60", 60), ("m120", 120), ("m480", 480), ("m1440", 1440)]
+    {
+        let s = json!({ "name": "", "api": "openai", "baseUrl": "", "model": "m", "organizeMinutes": minutes });
+        conn.execute(
+            "INSERT INTO configs (kind, id, data, updated_at) VALUES ('steward', ?1, ?2, 0)",
+            params![id, s.to_string()],
+        )
+        .unwrap();
+    }
+    conn.pragma_update(None, "user_version", 54).unwrap();
+    drop(conn);
+    open(&path).unwrap();
+    let conn = Connection::open(&path).unwrap();
+    for (id, minutes) in
+        [("m5", 15), ("m10", 15), ("m30", 30), ("m60", 60), ("m120", 120), ("m480", 240), ("m1440", 240)]
+    {
+        assert_eq!(config(&conn, "steward", id)["organizeMinutes"], minutes, "{id}");
     }
 }
 

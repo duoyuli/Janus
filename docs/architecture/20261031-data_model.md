@@ -160,6 +160,7 @@ $JANUS_HOME（默认 ~/.janus，权限 0700）
 | 52 | 助理的了解改写在 Wiki 的文件里：删掉 `assistant_memory` 和 `memory` 日志，不迁移；`assistant_todos` 换成 `assistant_follow_ups`（多 `team`、`page`、`run`，已有的为空），`todo` 日志改成 `follow_up`（`data` 的 `todo` 改成 `followUp`）；新表 `assistant_citations`、`assistant_suggestions`。见 [ADR：助理的 Wiki 和跟进](../decisions/20261205-steward_wiki.md) |
 | 53 | 个人助理改名「管家」（Steward）：`assistant_*` 表和索引改名 `steward_*`，设置的种类和 id `assistant` 改成 `steward`、信息源的种类 `assistant_source` 改成 `steward_source`，它派出的任务（`runs.origin`、`dispatch_key` 的前缀 `assistant:`）和事件（`actor`、`origin.kind`）换成 `steward`；Janus home 里 `data/assistant`、`data/secrets/assistant`、`logs/assistant.log` 移到 `steward` 的名下，`cache/assistant` 删掉，sidecar 下次唤醒时重新安装。Wiki 里已有提交的作者邮箱不改（`assistant@janus.local` 之后算用户写的）。迁移按存储里当时的名字写（`Target::Config("assistant")`），不随今天的枚举改名 |
 | 54 | 管家的 Wiki 按种类分文件夹：新表 `steward_wiki_marks`（管家改过、用户还没打开的页）；Janus home 里已有的 Wiki 先把用户没提交的改动提交，再按每页的 `kind` 行把页移进 `人/`、`组织/`、`项目/`、`主题/`（英文界面用 `People/` 等），`me` 改名「我」（英文 `Me`），去掉 `kind` 行，跟进和建议里的页名一起改；其他种类留在根目录。按管家的提交，写好 `index.md`。见[管家：Wiki](../domains/20261202-steward.md#wiki) |
+| 55 | 整理间隔只留 15 分钟、30 分钟、1 小时、2 小时、4 小时（默认 30 分钟）：管家设置里原来的 `organizeMinutes` 换成最接近的一档，5、10 分钟成为 15 分钟，8 小时和每天成为 4 小时。见[管家：唤醒](../domains/20261202-steward.md#wakes) |
 
 <a id="snapshots"></a>
 ## Run 快照

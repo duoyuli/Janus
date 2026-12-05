@@ -450,8 +450,9 @@ impl App {
                 if author == Author::Steward && !self.steward.first_look.load(Ordering::SeqCst) {
                     self.db.wiki_changed(&name, now)?;
                 }
-                // A look over what came in lists it in the wiki's log.
-                if *self.steward.doing.lock().unwrap() == Some(super::super::work::Job::Organize) {
+                // A look over what came in, or an inspection, lists it in the wiki's log.
+                use super::super::work::Job;
+                if matches!(*self.steward.doing.lock().unwrap(), Some(Job::Organize | Job::Inspect)) {
                     self.steward.wiki_lines.lock().unwrap().push(message);
                 }
             }

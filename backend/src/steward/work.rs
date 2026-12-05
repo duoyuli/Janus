@@ -31,7 +31,8 @@ pub const OTHER_SOURCES: &[SourceKind] = &[SourceKind::Folder, SourceKind::Sessi
 /// How much of today's conversation a wake gets as history.
 const HISTORY_MAX: usize = 40;
 /// How far back the first look over what came in goes, before the wiki has been made.
-const FIRST_LOOK_MS: i64 = 30 * 24 * 3600 * 1000;
+const FIRST_LOOK_MS: i64 = 30 * DAY_MS;
+const DAY_MS: i64 = 24 * 3600 * 1000;
 
 /// What the agent is at.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -41,6 +42,9 @@ pub enum Job {
     Brief,
     /// Looking over what came in for who the person is (the wiki) and folders to tidy; no brief.
     Organize,
+    /// The nightly inspection of the wiki as it is: duplicates, stale items, missing links; no
+    /// new items.
+    Inspect,
     Reply,
     Test,
     /// Deciding on a batch of what came in (`judge`): no tools but its own.
@@ -58,10 +62,21 @@ impl Job {
         match self {
             Job::Brief => matches!(p, Read | FollowUp),
             Job::Organize => matches!(p, Read | Wiki | Folder),
+            Job::Inspect => matches!(p, Read | Wiki),
             Job::Reply => true,
             Job::Test | Job::Judge => false,
         }
     }
+}
+
+/// The minute of the day the nightly inspection is due: 03:00, Janus's time.
+pub const INSPECT_MINUTE: i64 = 3 * 60;
+
+/// The night whose inspection is due by now: today's 03:00 once it has come, else yesterday's
+/// (`midnight` and `minute` of today).
+pub fn inspect_slot(midnight: i64, minute: i64) -> i64 {
+    let at = midnight + INSPECT_MINUTE * 60 * 1000;
+    if minute >= INSPECT_MINUTE { at } else { at - DAY_MS }
 }
 
 /// The minute of the day `HH:MM` names.
@@ -370,7 +385,8 @@ impl App {
     }
 
     /// Every minute: write the daily brief once its time has come and today has none yet; else
-    /// look over what came in once the person's interval has passed.
+    /// inspect the wiki once a night (late, when the Mac slept through 03:00); else look over
+    /// what came in once the person's interval has passed.
     pub async fn steward_tick(self: &Arc<Self>) -> Result<()> {
         // What the person wrote in their own editor becomes theirs once they leave it a while.
         crate::config::logged(self.sync_wiki(), "wiki not committed");
@@ -389,6 +405,10 @@ impl App {
                 return Ok(());
             }
         }
+        if let Some(since) = self.inspect_due()? {
+            self.steward_inspect(since).await?;
+            return Ok(());
+        }
         let every = i64::from(s.organize_minutes) * 60 * 1000;
         // Before the wiki has any page, the first look since the service started comes now and
         // goes a month back: the person sees who it thinks they are without waiting a day.
@@ -402,17 +422,24 @@ impl App {
         Ok(())
     }
 
-    /// The person asks it to look over what came in now, not at the next interval: since the
-    /// last look (a month back before the wiki has been made). It goes on its own, and the page
-    /// follows it through the steward's events: a look can take longer than a request waits.
-    pub fn steward_organize_now(self: &Arc<Self>) -> Result<Value> {
+    /// The settings, when the steward may start a wake the person asked for now: set up, and
+    /// at nothing else.
+    fn free_now(&self) -> Result<super::Settings> {
         let s = self.steward_settings()?;
         if !self.steward_ready(&s) {
             bail!("管家还没有设置好：先选模型、填密钥，并同意读取信息");
         }
         if self.steward.doing.lock().unwrap().is_some() {
-            bail!("管家正在忙，等这一件做完再整理");
+            bail!("管家正在忙，等这一件做完再来");
         }
+        Ok(s)
+    }
+
+    /// The person asks it to look over what came in now, not at the next interval: since the
+    /// last look (a month back before the wiki has been made). It goes on its own, and the page
+    /// follows it through the steward's events: a look can take longer than a request waits.
+    pub fn steward_organize_now(self: &Arc<Self>) -> Result<Value> {
+        let s = self.free_now()?;
         let first = !self.wiki().exists();
         let every = i64::from(s.organize_minutes) * 60 * 1000;
         let since = match first {
@@ -424,6 +451,109 @@ impl App {
             crate::config::logged(app.steward_organize(since, first).await, "organize now");
         });
         Ok(json!({ "ok": true }))
+    }
+
+    /// The person asks it to inspect the wiki now, not tonight: what changed since the last
+    /// inspection (a day back before the first). It goes on its own, like a look.
+    pub fn steward_inspect_now(self: &Arc<Self>) -> Result<Value> {
+        self.free_now()?;
+        if !self.wiki().exists() {
+            bail!("Wiki 还没有页，没有可以巡检的");
+        }
+        let since = self.last_inspection()?.unwrap_or_else(|| now_ms() - DAY_MS);
+        let app = self.clone();
+        tokio::spawn(async move {
+            crate::config::logged(app.steward_inspect(since).await, "inspect now");
+        });
+        Ok(json!({ "ok": true }))
+    }
+
+    /// When the wiki was last inspected; none in the last month.
+    fn last_inspection(&self) -> Result<Option<i64>> {
+        let since = now_ms() - FIRST_LOOK_MS;
+        Ok(self.db.log_between(since, i64::MAX)?.iter().filter(|e| e.kind == LogKind::Inspected).map(|e| e.at).max())
+    }
+
+    /// Whether tonight's inspection is due, and since when to look: once a night, from 03:00 (or
+    /// once the Mac wakes after it), when the wiki changed between the last inspection (a day
+    /// back before the first) and that night. Looked into once a night, whatever it finds.
+    fn inspect_due(&self) -> Result<Option<i64>> {
+        let (midnight, minute) = self.clock().today();
+        self.inspect_due_for(inspect_slot(midnight, minute))
+    }
+
+    /// `inspect_due` for the inspection of `night` (that night's 03:00).
+    pub(crate) fn inspect_due_for(&self, night: i64) -> Result<Option<i64>> {
+        {
+            let mut checked = self.steward.inspect_checked.lock().unwrap();
+            if *checked == Some(night) {
+                return Ok(None);
+            }
+            *checked = Some(night);
+        }
+        let store = self.wiki();
+        let last = self.last_inspection()?;
+        if !store.exists() || last.is_some_and(|t| t >= night) {
+            return Ok(None);
+        }
+        let since = last.unwrap_or(night - DAY_MS);
+        Ok((!store.log_between(since, night).is_empty()).then_some(since))
+    }
+
+    /// Inspect the wiki as it is, what changed since `since` first: wake the agent to merge
+    /// what says the same, update or retract what went stale, and link what is related, with
+    /// Janus's checks. Logged, and appended to `log.md` even when nothing needed changing.
+    pub async fn steward_inspect(self: &Arc<Self>, since: i64) -> Result<()> {
+        let l = self.language();
+        let c = self.clock();
+        let started = now_ms();
+        let prompt =
+            prompts::inspect(l, &c.format(since, "%Y-%m-%d %H:%M"), &super::wiki::me_name(l), &self.wiki_lint(l));
+        let heading = tr!(l, "{} 巡检", "{} inspection", c.format(started, "%Y-%m-%d %H:%M"));
+        let lines = self
+            .wiki_wake(Job::Inspect, prompt, false, &heading, Some(tr!(l, "没有要改的", "Nothing needed changing")))
+            .await?;
+        self.db.add_log(&LogEntry {
+            id: new_id("l"),
+            kind: LogKind::Inspected,
+            data: json!({ "changed": lines.len() }),
+            at: now_ms(),
+            undone_at: None,
+        })?;
+        self.steward_changed();
+        Ok(())
+    }
+
+    /// Wake the agent for the wiki (`job`, the `first` look marking no page new) and append what
+    /// it did to `log.md` under `heading`, or `nothing` when it changed nothing and that is
+    /// worth a line: the lines it did.
+    async fn wiki_wake(
+        self: &Arc<Self>,
+        job: Job,
+        prompt: String,
+        first: bool,
+        heading: &str,
+        nothing: Option<String>,
+    ) -> Result<Vec<String>> {
+        // Held through the wake and its log: what the wake did to the wiki is its own.
+        let one = self.steward.busy.lock().await;
+        self.steward.wiki_lines.lock().unwrap().clear();
+        self.steward.first_look.store(first, std::sync::atomic::Ordering::SeqCst);
+        let woke = self.wake_held(&one, job, None, None, prompt, vec![], vec![], || Ok(true)).await;
+        self.steward.first_look.store(false, std::sync::atomic::Ordering::SeqCst);
+        let lines = std::mem::take(&mut *self.steward.wiki_lines.lock().unwrap());
+        let written = match (lines.is_empty(), &nothing, &woke) {
+            (false, _, _) => lines.clone(),
+            (true, Some(n), Ok(_)) => vec![n.clone()],
+            _ => vec![],
+        };
+        if !written.is_empty() {
+            let _wiki = self.steward.wiki.lock().unwrap();
+            self.wiki().append_log(heading, &written)?;
+        }
+        drop(one);
+        self.steward_changed();
+        woke.map(|_| lines)
     }
 
     /// Look over what came in since `since` (the `first` look, a month back, marks no page new to
@@ -441,24 +571,10 @@ impl App {
         }
         let l = self.language();
         let c = self.clock();
-        let prompt =
-            prompts::organize(l, &c.format(since, "%Y-%m-%d %H:%M"), &super::wiki::me_name(l), &self.wiki_lint(l));
-        // Held through the wake and its log: what the wake did to the wiki is its own.
-        let one = self.steward.busy.lock().await;
-        self.steward.wiki_lines.lock().unwrap().clear();
-        self.steward.first_look.store(first, std::sync::atomic::Ordering::SeqCst);
-        let woke = self.wake_held(&one, Job::Organize, None, None, prompt, vec![], vec![], || Ok(true)).await;
-        self.steward.first_look.store(false, std::sync::atomic::Ordering::SeqCst);
+        let prompt = prompts::organize(l, &c.format(since, "%Y-%m-%d %H:%M"), &super::wiki::me_name(l));
+        let woke = self.wiki_wake(Job::Organize, prompt, first, &c.format(started, "%Y-%m-%d %H:%M"), None).await;
         *self.steward.looked.lock().unwrap() = Some(now_ms());
-        let lines = std::mem::take(&mut *self.steward.wiki_lines.lock().unwrap());
-        if !lines.is_empty() {
-            let _wiki = self.steward.wiki.lock().unwrap();
-            self.wiki().append_log(&c.format(started, "%Y-%m-%d %H:%M"), &lines)?;
-        }
-        drop(one);
-        self.steward_changed();
-        woke?;
-        Ok(())
+        woke.map(|_| ())
     }
 
     /// Collect the sources of `kinds`, while the steward is set up: notifications every minute,
@@ -565,6 +681,7 @@ impl App {
             | LogKind::Suggested
             | LogKind::Collected
             | LogKind::Brief
+            | LogKind::Inspected
             | LogKind::Judged
             | LogKind::Digest
             | LogKind::Drafted

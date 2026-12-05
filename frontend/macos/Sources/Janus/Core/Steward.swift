@@ -125,6 +125,11 @@ extension AppStore {
         await stewardDo("POST", "/organize", failed: L.text("没开始整理"))
     }
 
+    /// Inspect the wiki now, not tonight; it goes on its own, followed like a look.
+    func inspectStewardNow() async {
+        await stewardDo("POST", "/inspect", failed: L.text("没开始巡检"))
+    }
+
     /// Try the model; what came back is shown beside the button, not as a toast: the answer and
     /// how long it took, or why it failed (`stewardTest`); `stewardTesting` while it runs.
     func testSteward() async {

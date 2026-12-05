@@ -130,6 +130,9 @@ wire_enum! {
         Applied = "applied",
         /// A source's collection found new items (`source`, `count`).
         Collected = "collected",
+        /// The steward inspected the wiki at night or when asked (`changed`: how many of its
+        /// commits); the row is what says tonight's inspection was done.
+        Inspected = "inspected",
         /// The steward wrote a brief (`brief`); the row stays when the person deletes the brief,
         /// and it is what says today's brief was written.
         Brief = "brief",

@@ -523,6 +523,19 @@ pub const MIGRATIONS: &[Migration] = &[
         name: "管家的 Wiki 按种类分文件夹：人、组织、项目、主题的页移进各自的文件夹（「我」和没写种类的页留在最上层），去掉页里的 kind 一行，写索引 index.md；新增一张表，记下管家改过、你还没看的页",
         steps: &[Step::Home(steps::steward::wiki_into_folders)],
     },
+    Migration {
+        version: 55,
+        name: "整理间隔只留 15 分钟、30 分钟、1 小时、2 小时、4 小时：原来的间隔换成最接近的一档（每天、8 小时成为 4 小时，5 分钟、10 分钟成为 15 分钟）",
+        steps: &[Step::Sql(
+            "UPDATE configs SET data = json_set(data, '$.organizeMinutes',
+               CASE WHEN CAST(json_extract(data, '$.organizeMinutes') AS INTEGER) <= 20 THEN 15
+                    WHEN CAST(json_extract(data, '$.organizeMinutes') AS INTEGER) <= 45 THEN 30
+                    WHEN CAST(json_extract(data, '$.organizeMinutes') AS INTEGER) <= 90 THEN 60
+                    WHEN CAST(json_extract(data, '$.organizeMinutes') AS INTEGER) <= 180 THEN 120
+                    ELSE 240 END)
+             WHERE kind = 'steward' AND json_extract(data, '$.organizeMinutes') IS NOT NULL;",
+        )],
+    },
 ];
 
 /// The data version this build reads and writes.

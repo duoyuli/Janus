@@ -163,10 +163,6 @@ struct StewardConversation: View {
                 Text(L.text("对话")).font(.headline)
                 Spacer()
                 if view["working"].string != nil { Pill(L.text("在干活"), .blue) }
-                MoreMenu(label: L.text("对话操作")) {
-                    Button(L.text("清空对话…"), role: .destructive) { clear() }
-                        .disabled(sending || messages.isEmpty)
-                }
             }
             .padding(12)
             Divider()
@@ -214,7 +210,8 @@ struct StewardConversation: View {
         }
     }
 
-    /// The field, then a row as under a chat's: where what is said is kept, and the send button.
+    /// The field, then a row as under a chat's: where what is said is kept, then clearing the
+    /// conversation beside the send button.
     private var composer: some View {
         let talkable = view["talkable"].truthy
         return VStack(alignment: .leading, spacing: 10) {
@@ -225,6 +222,8 @@ struct StewardConversation: View {
             HStack(spacing: 14) {
                 Text(L.text("你说的它会记进 Wiki，在「上下文」的「Wiki」里随时能改")).foregroundStyle(.secondary).lineLimit(1)
                 Spacer(minLength: 8)
+                Button(L.text("清空对话…")) { clear() }
+                    .disabled(sending || view["messages"].array.isEmpty)
                 Button(L.text("发送")) { send() }.buttonStyle(.primary).disabled(sending || !drafting || !talkable)
             }
             .font(.caption)
@@ -464,7 +463,7 @@ struct StewardSettingsSheet: View {
 
     var body: some View {
         let view = store.steward ?? .null
-        SheetLayout(title: L.text("管家设置"), subtitle: L.text("它叫什么、用哪个模型、能读到多少、多久整理一次，以及微信")) {
+        SheetLayout(title: L.text("管家设置"), subtitle: L.text("它叫什么、用哪个模型、能读到多少，以及微信")) {
             StewardAvatar(size: 34)
         } trailing: {
             Picker(L.text("设置的页面"), selection: Binding(get: { store.stewardSettingsTab }, set: { store.stewardSettingsTab = $0 })) {

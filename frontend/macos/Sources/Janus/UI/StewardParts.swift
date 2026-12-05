@@ -339,25 +339,6 @@ struct NotificationApps: View {
     }
 }
 
-/// How often the steward looks over what its sources brought in, between briefs, for what to
-/// write into the wiki: one of the server's choices, saved as soon as it is picked. In the
-/// settings sheet; the wiki itself says when the last look was and the next comes.
-struct StewardOrganizeRow: View {
-    let store: AppStore
-    /// The view's `setup`: `organizeMinutes` and its `organizeChoices`.
-    let setup: JSON
-
-    var body: some View {
-        let chosen = Binding(get: { setup["organizeMinutes"].int ?? 0 }, set: { m in Task { await store.setStewardOrganize(minutes: m) } })
-        SettingRow(title: L.text("整理新内容"), detail: L.text("看看新收进来的内容，把值得长期记住的写进 Wiki，需要时提文件夹的整理方案；没有新内容就不调用模型。跟进由简报来找。"), font: .body) {
-            Picker(L.text("多久一次"), selection: chosen) {
-                ForEach(setup["organizeChoices"].array, id: \.self) { c in Text(c["label"].str).tag(c["minutes"].int ?? 0) }
-            }
-            .labelsHidden().fixedSize()
-        }
-    }
-}
-
 /// What the person calls the steward: the sidebar and its pages say it, and so does it. Empty
 /// means the default, which the field shows greyed (`shown`).
 struct StewardNameRow: View {
@@ -385,7 +366,7 @@ struct StewardNameRow: View {
     }
 }
 
-/// The model, how often it organizes, consent, and deleting all it keeps.
+/// The model, consent, and deleting all it keeps.
 struct StewardSettings: View {
     let store: AppStore
     let view: JSON
@@ -394,8 +375,6 @@ struct StewardSettings: View {
         let setup = view["setup"]
         SectionTitle(title: L.text("模型"))
         Card { StewardModelForm(store: store, setup: setup) }
-        SectionTitle(title: "Wiki")
-        Card { StewardOrganizeRow(store: store, setup: setup) }
         SectionTitle(title: L.text("隐私"))
         Card {
             SettingRow(title: L.text("同意读取并发给模型"),

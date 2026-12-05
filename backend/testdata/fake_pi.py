@@ -10,6 +10,8 @@ same lines on stdin and stdout, and does what the prompt says instead of asking 
 - A look over what came in (its prompt says 「整理新内容」) searches for 「值得记下」: an item that
   holds it goes into the wiki's topic page 「看过的新内容」, quoting it, and 「猫」 is let be with a
   reason; nothing found, nothing written.
+- The nightly inspection (its prompt says 「巡检 Wiki」) lists the pages: when 「看过的新内容」 is one,
+  it rewrites that page's summary; otherwise it changes nothing.
 - The wake ends with `done`, its text the answers it got, one a line (or `收到` with none).
 - With a lines file as its argument (a JSON list of `{"when", "calls", "say"}`), a prompt holding
   some `when` calls that entry's tools (`[name, args]` each) and answers with its `say` instead:
@@ -121,6 +123,15 @@ if "整理新内容" in prompt and not any(line.strip().startswith("call ") for 
         n += 1
         call(n, "skip_page", {"page": "猫", "why": "只出现过一次"})
     send({"type": "done", "text": "整理好了" if found else "没有要记的"})
+    sys.exit(0)
+if "巡检 Wiki" in prompt and not any(line.strip().startswith("call ") for line in prompt.splitlines()):
+    n += 1
+    r = call(n, "wiki_pages", {})
+    found = "看过的新内容" in r["text"]
+    if found:
+        n += 1
+        call(n, "edit_page", {"page": "看过的新内容", "summary": "巡检时补上的摘要"})
+    send({"type": "done", "text": "巡检好了" if found else "没有要改的"})
     sys.exit(0)
 if "search_items" in prompt and not any(line.strip().startswith("call ") for line in prompt.splitlines()):
     n += 1

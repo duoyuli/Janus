@@ -269,6 +269,28 @@ impl App {
                 astray.join("；")
             ));
         }
+        // Two pages answering to one name: one of them is likely the other again.
+        let mut twins: Vec<String> = vec![];
+        for (i, a) in pages.iter().enumerate() {
+            let names = |p: &Page| -> Vec<String> {
+                std::iter::once(title(&p.name))
+                    .chain(p.parsed.aliases.iter().map(String::as_str))
+                    .map(page::same_key)
+                    .collect()
+            };
+            let mine = names(a);
+            for b in pages.iter().skip(i + 1).filter(|b| names(b).iter().any(|n| mine.contains(n))) {
+                twins.push(format!("「{}」和「{}」", title(&a.name), title(&b.name)));
+            }
+        }
+        if !twins.is_empty() {
+            out.push(tr!(
+                l,
+                "- 这些页用着同一个名字或别名，可能是重复的：{}。是同一个的就并到一页。",
+                "- These pages answer to the same name or other name and may be one: {}. Bring them into one page where they are.",
+                twins.join("、")
+            ));
+        }
         if out.is_empty() {
             return String::new();
         }
@@ -506,7 +528,9 @@ impl App {
     }
 
     /// How the looks over what came in go, as the wiki says above its pages: when the last one
-    /// was and the next comes, or that one is under way. None until the steward is set up.
+    /// was and the next comes, or that one (or the inspection) is under way, and the line after
+    /// the interval saying what a look and the nightly inspection do. None until the steward is
+    /// set up.
     fn organize_status(&self, c: &Clock, l: Lang) -> Result<Option<Value>> {
         let s = self.steward_settings()?;
         if !self.steward_ready(&s) {
@@ -520,6 +544,8 @@ impl App {
         };
         let line = if doing == Some(super::work::Job::Organize) {
             tr!(l, "正在整理新内容…", "Looking over what came in…")
+        } else if doing == Some(super::work::Job::Inspect) {
+            tr!(l, "正在巡检 Wiki…", "Inspecting the wiki…")
         } else {
             let every = i64::from(s.organize_minutes) * 60 * 1000;
             let looked = self.steward.looked.lock().unwrap().map(|t| tr!(l, "{} 整理过", "Organized {}", when(t)));
@@ -534,6 +560,13 @@ impl App {
             // Organizing now waits for nothing else it is at.
             "busy": doing.is_some(),
             "action": tr!(l, "现在整理", "Organize now"),
+            "inspect": tr!(l, "现在巡检", "Inspect now"),
+            // Read after the interval the person picks: 「每 30 分钟」看一遍…
+            "note": tr!(
+                l,
+                "看一遍新收进来的内容，值得长期记住的写进 Wiki；没有新内容就不调用模型。每天凌晨 3 点巡检一遍已有的页：合并重复的、改掉过时的、补上链接；那时 Mac 在睡眠就醒来后补上。",
+                "look over what came in and write what is worth keeping into the wiki; with nothing new, no model is called. At 3 AM each night it inspects the pages there are: merging duplicates, fixing what went stale, adding links; if the Mac is asleep then, once it wakes."
+            ),
         })))
     }
 

@@ -553,35 +553,32 @@ async fn it_looks_over_what_came_in_at_the_interval_chosen() {
     // The wiki is made: the first look is not the month back (`wiki::tests`).
     app.wiki().ensure(Lang::Zh).unwrap();
 
-    // A day by default: not before.
+    // Half an hour by default: not before.
     let view = app.steward_view(Lang::Zh, None).unwrap();
-    assert_eq!(view["setup"]["organizeMinutes"], 1440);
+    assert_eq!(view["setup"]["organizeMinutes"], 30);
     let labels: Vec<&str> =
         view["setup"]["organizeChoices"].as_array().unwrap().iter().map(|c| c["label"].as_str().unwrap()).collect();
-    assert_eq!(
-        labels,
-        ["每 5 分钟", "每 10 分钟", "每 30 分钟", "每小时", "每 2 小时", "每 4 小时", "每 8 小时", "每天"]
-    );
-    minutes_ago(23 * 60);
+    assert_eq!(labels, ["每 15 分钟", "每 30 分钟", "每小时", "每 2 小时", "每 4 小时"]);
+    minutes_ago(29);
     app.steward_tick().await.unwrap();
-    assert!(!start.exists(), "not before a day");
-    for refused in [0, 3, 12, 2880] {
+    assert!(!start.exists(), "not before half an hour");
+    for refused in [0, 5, 10, 1440] {
         assert!(
             app.save_steward_settings(&json!({ "organizeMinutes": refused })).is_err(),
             "{refused}: only the listed choices"
         );
     }
-    app.save_steward_settings(&json!({ "organizeMinutes": 5 })).unwrap();
+    app.save_steward_settings(&json!({ "organizeMinutes": 15 })).unwrap();
     app.steward_tick().await.unwrap();
     assert!(!start.exists(), "the first wake is a whole interval after choosing it");
 
     // An interval later with nothing new since: collected, but no model call.
-    minutes_ago(6);
+    minutes_ago(16);
     app.steward_tick().await.unwrap();
     assert!(!start.exists(), "nothing new, no wake");
     // Something new: it looks it over, and writes no brief.
     std::fs::write(f.join("new.md"), "周五前回复王总的报价").unwrap();
-    minutes_ago(6);
+    minutes_ago(16);
     app.steward_tick().await.unwrap();
     let prompt = started(&app)["prompt"].as_str().unwrap().to_string();
     assert!(prompt.starts_with("整理新内容，更新 Wiki") && prompt.contains("不写简报"), "{prompt}");

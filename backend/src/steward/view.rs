@@ -95,6 +95,10 @@ fn log_line(e: &LogEntry, l: Lang) -> (String, bool) {
         LogKind::Collected => {
             (tr!(l, "从「{}」收进 {} 条新内容", "Collected {1} new from \"{0}\"", s(&d["name"]), d["count"]), false)
         }
+        LogKind::Inspected => match d["changed"].as_u64().unwrap_or(0) {
+            0 => (tr!(l, "巡检了 Wiki：没有要改的", "Inspected the wiki: nothing needed changing"), false),
+            n => (tr!(l, "巡检了 Wiki：改了 {n} 处", "Inspected the wiki: {n} changes"), false),
+        },
         // The brief's title needs the clock: `log_page` writes this row.
         LogKind::Brief => (String::new(), false),
         LogKind::Judged => {
@@ -215,6 +219,7 @@ fn kind_label(kind: LogKind, l: Lang) -> Option<String> {
         LogKind::Proposed => tr!(l, "整理方案", "Proposal"),
         LogKind::Applied => tr!(l, "整理文件夹", "Folder"),
         LogKind::Brief => tr!(l, "简报", "Brief"),
+        LogKind::Inspected => tr!(l, "巡检", "Inspection"),
         LogKind::Judged => tr!(l, "告诉你", "Told you"),
         LogKind::Digest => tr!(l, "留下的事", "Held"),
         LogKind::Delegated | LogKind::Drafted | LogKind::Relayed | LogKind::Answered | LogKind::Stopped => {
@@ -288,6 +293,7 @@ impl App {
             )),
             (_, Some(Job::Brief)) => Some(tr!(l, "正在写今天的简报…", "Writing today's brief…")),
             (_, Some(Job::Organize)) => Some(tr!(l, "正在整理新内容…", "Looking over what came in…")),
+            (_, Some(Job::Inspect)) => Some(tr!(l, "正在巡检 Wiki…", "Inspecting the wiki…")),
             (_, Some(Job::Reply)) => Some(tr!(l, "正在想…", "Thinking…")),
             (_, Some(Job::Test)) => Some(tr!(l, "正在试连模型…", "Trying the model…")),
             (_, Some(Job::Judge)) => Some(tr!(l, "正在看刚来的事…", "Looking at what just came in…")),
@@ -298,7 +304,9 @@ impl App {
             // The judgment's failure is on its own page: it does not hold the rest back.
             _ => {
                 let failure = self.steward.failure.lock().unwrap();
-                [Job::Reply, Job::Test, Job::Brief, Job::Organize].iter().find_map(|j| failure.get(j).cloned())
+                [Job::Reply, Job::Test, Job::Brief, Job::Organize, Job::Inspect]
+                    .iter()
+                    .find_map(|j| failure.get(j).cloned())
             }
         };
 

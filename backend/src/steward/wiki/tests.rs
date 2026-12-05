@@ -562,3 +562,36 @@ async fn a_look_writes_its_log() {
     assert!(app.steward_organize_now().is_err(), "not while it is at something else");
     *app.steward.doing.lock().unwrap() = None;
 }
+
+/// The nightly inspection: due once a night when the wiki changed before it, looked into once;
+/// what it changed goes in `log.md` and the steward's log, and the next night has nothing to do
+/// when nothing changed since.
+#[tokio::test]
+async fn the_night_inspects_what_changed() {
+    let (app, _d) = with_items("wiki-inspect", &[("a.md", "这一条值得记下：网站改版下周上线。")]).await;
+    let now = crate::util::now_ms();
+    assert_eq!(app.inspect_due_for(now - 1).unwrap(), None, "no wiki, nothing to inspect");
+    app.steward_organize(0, false).await.unwrap();
+    // Its 03:00 after the look: what the look wrote is for that night.
+    let night = crate::util::now_ms() + 60_000;
+    let since = app.inspect_due_for(night).unwrap().expect("the wiki changed before that night");
+    assert_eq!(since, night - 24 * 3600 * 1000, "a day back before the first inspection");
+    assert_eq!(app.inspect_due_for(night).unwrap(), None, "looked into once a night");
+    app.steward_inspect(since).await.unwrap();
+    let page = app.wiki_page_view("看过的新内容", Lang::Zh).unwrap();
+    assert_eq!(page["summary"], "巡检时补上的摘要", "{page}");
+    let log = std::fs::read_to_string(app.wiki().dir.join("log.md")).unwrap();
+    assert!(log.contains(" 巡检\n\n- 「看过的新内容」"), "{log}");
+    let view = app.steward_view(Lang::Zh, None).unwrap();
+    let rows = view["log"][0]["rows"].as_array().unwrap();
+    assert!(rows.iter().any(|r| r["kind"] == "巡检" && r["line"] == "巡检了 Wiki：改了 1 处"), "{rows:?}");
+    // The next night: nothing changed since the inspection (its log and index do not count).
+    assert_eq!(app.inspect_due_for(night + 24 * 3600 * 1000).unwrap(), None);
+
+    // Asked for: not while it is at something else.
+    *app.steward.doing.lock().unwrap() = Some(Job::Organize);
+    assert!(app.steward_inspect_now().is_err());
+    *app.steward.doing.lock().unwrap() = None;
+    let prompt = crate::steward::prompts::inspect(Lang::Zh, "2026-12-05 03:00", "我", "");
+    assert!(prompt.starts_with("巡检 Wiki") && prompt.contains("不新建页"), "{prompt}");
+}

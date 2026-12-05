@@ -22,6 +22,7 @@ pub(super) fn routes() -> Router<Arc<App>> {
         .route("/api/steward/collect", post(collect))
         .route("/api/steward/brief", post(brief))
         .route("/api/steward/organize", post(organize))
+        .route("/api/steward/inspect", post(inspect))
         .route("/api/steward/briefs/{id}", delete(drop_brief))
         .route("/api/steward/messages", post(message).delete(clear_messages))
         .route("/api/steward/images/{message}/{n}", get(image))
@@ -83,6 +84,10 @@ async fn brief(State(app): State<Arc<App>>) -> ApiResult {
 
 async fn organize(State(app): State<Arc<App>>) -> ApiResult {
     reply(app.steward_organize_now()?)
+}
+
+async fn inspect(State(app): State<Arc<App>>) -> ApiResult {
+    reply(app.steward_inspect_now()?)
 }
 
 async fn message(State(app): State<Arc<App>>, Body(body): Body<Value>) -> ApiResult {

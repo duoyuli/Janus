@@ -65,7 +65,7 @@ pub fn brief(l: Lang, since: &str, journal: &str) -> String {
 /// The prompt of an organizing wake: who the person is and what happened, kept in the wiki;
 /// folders to tidy; nothing to write. `me` is the name of the person's own page, `lint` what the
 /// wiki's check found.
-pub fn organize(l: Lang, since: &str, me: &str, lint: &str) -> String {
+pub fn organize(l: Lang, since: &str, me: &str) -> String {
     tr!(
         l,
         "整理新内容，更新 Wiki。用 search_items 看 {since} 以来的新条目，需要时读全文。先用 wiki_pages 看有哪些页，要改的页先用 read_page 读。\n\
@@ -77,9 +77,8 @@ pub fn organize(l: Lang, since: &str, me: &str, lint: &str) -> String {
          - 提到别的页就在句子里写 [[页名]]；那一页要先建好。\n\
          - 只写有依据的：refs 写条目 id 和从条目原文逐字摘的一句，不写「待补充」之类的空话。说法变了就改写，过时的用 retract 撤回，都写明原因。\n\
          - 用户自己写的内容你改不了：和新信息冲突时写 why，会作为建议交给用户。\n\
-         - 顺手看看有没有重复的页、过时的条目：你写的直接改，用户写的提建议。\n\
          - 如果有允许整理的文件夹明显需要整理，提一个方案。\n\
-         不记跟进，不写简报，做完用一句话说改了什么。{lint}",
+         不记跟进，不写简报，做完用一句话说改了什么。重复和过时的条目留给夜里的巡检。",
         "Look over what came in and keep the wiki up to date. Look at the new items since {since} with search_items and read what you need in full. See the pages there are with wiki_pages; read a page with read_page before changing it.\n\
          First decide which page each new thing belongs to, then write:\n\
          - Lasting facts of the person themselves (who they are, work, ways of working, preferences, habits) go in their own page \"{me}\" (kind me; make it if there is none).\n\
@@ -89,9 +88,30 @@ pub fn organize(l: Lang, since: &str, me: &str, lint: &str) -> String {
          - Mention another page as [[name]] in the sentence; make that page first.\n\
          - Write only what rests on items: `refs` names the item and a sentence copied word for word from it; no placeholders. When something changed, rewrite it; retract what no longer holds; say why either way.\n\
          - What the person wrote is not yours to change: when new information disagrees, give `why` and it goes to them as a suggestion.\n\
-         - Look for pages that say the same and items gone stale: fix yours, suggest for theirs.\n\
          - If a folder you may organize clearly needs it, propose changes.\n\
-         No follow-ups and no brief: when done, say in one sentence what you changed.{lint}"
+         No follow-ups and no brief: when done, say in one sentence what you changed. Duplicates and stale items are for the nightly inspection."
+    )
+}
+
+/// The prompt of the nightly inspection of the wiki: the pages changed since `since` first,
+/// the person's own page named `me`, with Janus's checks (`lint`).
+pub fn inspect(l: Lang, since: &str, me: &str, lint: &str) -> String {
+    tr!(
+        l,
+        "巡检 Wiki，像睡前把一天记下的东西过一遍：只整理已有的页，不看新收进来的内容，不新建页。先用 wiki_pages 看全部的页，{since} 以来改过的页先用 read_page 细读，再看和它们相关的页（包括「{me}」）。\n\
+         - 重复：两页说的是同一个人、组织、项目或主题时，把内容并到更完整的那页（用 search_items 或 read_item 找回原条目作为 refs），另一页你写的条目撤回，why 写并进了哪一页。同一页里说同一件事的几条用 merge 合成一条。\n\
+         - 过时和矛盾：后来的条目推翻了前面的，或者明显已经不成立的，你写的用 update 改写或 retract 撤回，都写明原因。\n\
+         - 链接：句子里提到了别的页却没写 [[页名]] 的补上；摘要和条目对不上的改写摘要。\n\
+         - 「往来」超过 20 条时，把最早的几条 merge 成一条。\n\
+         - 用户自己写的内容你改不了：要改就写 why，会作为建议交给用户。\n\
+         没有要改的就不改。不记跟进，不写简报，做完用一句话说改了什么。{lint}",
+        "Inspect the wiki, the way one goes over the day's notes before sleep: tidy only the pages there are; no new items, no new pages. See every page with wiki_pages; read the pages changed since {since} first with read_page, then the pages related to them (\"{me}\" among them).\n\
+         - Duplicates: when two pages are about the same person, organization, project or topic, bring the content into the fuller one (find the items again with search_items or read_item for `refs`), and retract yours on the other with `why` naming where it went. Items of one page saying the same thing: `merge` them.\n\
+         - Stale and contradicting: when a later item overturns an earlier one, or one plainly no longer holds, rewrite yours with `update` or take it out with `retract`, saying why either way.\n\
+         - Links: where a sentence mentions another page without [[name]], add it; where the summary no longer matches the items, rewrite it.\n\
+         - A timeline past 20 items: merge the oldest into one.\n\
+         - What the person wrote is not yours to change: give `why` and it goes to them as a suggestion.\n\
+         Change nothing that needs no change. No follow-ups and no brief: when done, say in one sentence what you changed.{lint}"
     )
 }
 

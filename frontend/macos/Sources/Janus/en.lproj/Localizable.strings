@@ -1709,13 +1709,12 @@
 "微信 · %@" = "WeChat · %@";
 "微信的连接，在管家设置里" = "The WeChat connection, in the steward's settings";
 "在干活" = "Working";
-"对话操作" = "Conversation actions";
 "清空对话…" = "Clear Conversation…";
 "发消息给 %@ · ⌘V 贴截图 · %@ 发送" = "Message %1$@ · ⌘V to paste a screenshot · %2$@ to send";
 "等你批" = "Awaiting approval";
 "收起跟进" = "Collapse follow-ups";
 "展开跟进" = "Expand follow-ups";
-"它叫什么、用哪个模型、能读到多少、多久整理一次，以及微信" = "What it is called, which model it uses, how much it may read, how often it organizes, and WeChat";
+"它叫什么、用哪个模型、能读到多少，以及微信" = "What it is called, which model it uses, how much it may read, and WeChat";
 "与团队协作" = "Teams";
 "你说一句，管家把事交给团队，团队的进展回到对话里" = "Say it once: the steward passes it to a team, and the team's progress comes back to the conversation";
 "怎么协作" = "How it works";
@@ -1741,9 +1740,6 @@
 "值班按时间表开工、管家写简报，以及界面上的时间都按这个时区" = "Loops wake on their schedules, the steward writes its brief, and times are shown in this zone";
 "改时区失败：%@" = "Couldn't change the time zone: %@";
 "每日简报什么时候写" = "When the daily brief is written";
-"多久一次" = "How often";
-"整理新内容" = "Organize what came in";
-"看看新收进来的内容，把值得长期记住的写进 Wiki，需要时提文件夹的整理方案；没有新内容就不调用模型。跟进由简报来找。" = "Looks at what came in and writes what is worth keeping into the wiki, and proposes tidying folders when needed; nothing new, no model call. The brief finds the follow-ups.";
 "每天写一份" = "Write one every day";
 "时间" = "Time";
 "按 Janus 的时区（%@）" = "In Janus's time zone (%@)";
@@ -1785,6 +1781,8 @@
 "要你看一眼的" = "For You to Look At";
 "在左边选一页看" = "Pick a page on the left";
 "没开始整理" = "Couldn't start organizing";
+"没开始巡检" = "Couldn't start the inspection";
+"多久整理一次" = "How often to organize";
 "Wiki 的操作" = "Wiki actions";
 "找一页" = "Find a page";
 "管家改过，你还没看" = "Changed by the steward since you last looked";
