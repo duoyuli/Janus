@@ -231,3 +231,26 @@ fn without_kind(text: &str) -> (String, String) {
     text.push('\n');
     (kind, text)
 }
+
+/// Version 56: a suggestion names its page by its path (`人/张三`), not its title, so two pages of
+/// one title (made in the person's editor) are told apart. A page no longer there keeps the title.
+pub fn suggestions_name_pages_by_path(tx: &Transaction, home: Option<&Path>) -> Result<usize> {
+    use crate::steward::wiki::store::Store;
+    let Some(home) = home else { return Ok(0) };
+    let dir = home.join("data/steward/wiki");
+    if !dir.join(".git").is_dir() {
+        return Ok(0);
+    }
+    let store = Store::new(dir, crate::lang::Lang::default());
+    let pages: Vec<String> = tx
+        .prepare("SELECT DISTINCT page FROM steward_suggestions")?
+        .query_map([], |r| r.get(0))?
+        .collect::<rusqlite::Result<_>>()?;
+    let mut changed = 0;
+    for page in pages {
+        if let Some(path) = store.resolve(&page).filter(|p| *p != page) {
+            changed += tx.execute("UPDATE steward_suggestions SET page = ?2 WHERE page = ?1", [&page, &path])?;
+        }
+    }
+    Ok(changed)
+}

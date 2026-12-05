@@ -19,7 +19,6 @@
 //! person may use them all, and only it reaches the teams.
 // @project-doc docs/domains/20261202-steward.md#tools
 
-use super::wiki::store::Author;
 use super::work::Job;
 use super::{Source, SourceKind, changes, teams};
 use crate::db::{FolderOp, Item, LogEntry, LogKind, Proposal, ProposalStatus};
@@ -142,8 +141,8 @@ fn all_definitions(l: Lang) -> Value {
             "edit_page",
             tr!(
                 l,
-                "改 Wiki 的一页（page 写页名），没有就新建：新建要写 kind（project、person、org、topic、journal；用户自己那一页是 me），页会放进这一类的文件夹。summary 改写摘要；add 新增条目，section 只能用这一类页的小节（read_page 会列出）；update 按 id 改写；retract 按 id 撤回并写 why；merge 把同一小节的几条合成一条（来源合在一起）；move 把你写的一条挪到对的小节。提到别的页用 [[页名]]，那一页要已经有。每条新内容的 refs 写这次读到的条目 id 和从它原文逐字摘的一句（用户在对话里亲口说的不用 refs）。用户自己写的内容你改不了，要改就写 why，会作为建议交给用户。",
-                "Change a page of the wiki (`page` is its name), or make it: a new page needs `kind` (project, person, org, topic, journal; the person's own page is me) and goes in that kind's folder. `summary` rewrites the summary; `add` adds items, `section` being one of the kind's sections (read_page lists them); `update` rewrites by id; `retract` takes out by id with `why`; `merge` makes items of one section one (their sources together); `move` puts an item of yours in the right section. Mention another page as [[name]]; it must exist. Each new line's `refs` names an item read in this wake and a sentence copied word for word from it (what the person told you in the conversation needs none). What the person wrote is not yours to change: give `why` and it goes to them as a suggestion."
+                "改 Wiki 的一页（page 写页名），没有就新建：新建要写 kind（project、person、org、topic、journal；用户自己那一页是 me），页会放进这一类的文件夹。summary 改写摘要；add 新增条目，section 只能用这一类页的小节（read_page 会列出）；update 按 id 改写；retract 按 id 撤回并写 why；merge 把同一小节的几条合成一条（来源合在一起）；move 把你写的一条挪到对的小节，写 to 就挪到另一页（出处跟着走）；into 把这一页并进另一页（只在巡检时，这一页全是你写的、条目已经挪空，它的名字成为那一页的别名）。提到别的页用 [[页名]]，那一页要已经有。每条新内容的 refs 写这次读到的条目 id 和从它原文逐字摘的一句；用户在对话里亲口说的不写 refs，算用户写的；一次调用里两种不要混着写。用户自己写的内容你改不了，要改就写 why，会作为建议交给用户；用户不要过的建议别再提。",
+                "Change a page of the wiki (`page` is its name), or make it: a new page needs `kind` (project, person, org, topic, journal; the person's own page is me) and goes in that kind's folder. `summary` rewrites the summary; `add` adds items, `section` being one of the kind's sections (read_page lists them); `update` rewrites by id; `retract` takes out by id with `why`; `merge` makes items of one section one (their sources together); `move` puts an item of yours in the right section, or with `to` on another page (its sources go with it); `into` folds this page into another (only inspecting, a page wholly yours with its items moved out; its names become the other's). Mention another page as [[name]]; it must exist. Each new line's `refs` names an item read in this wake and a sentence copied word for word from it; what the person told you in the conversation has no refs and counts as theirs; do not mix the two in one call. What the person wrote is not yours to change: give `why` and it goes to them as a suggestion; do not suggest again what they turned down."
             ),
             json!({
                 "page": { "type": "string" },
@@ -165,7 +164,9 @@ fn all_definitions(l: Lang) -> Value {
                 }, "required": ["ids", "text"] } },
                 "move": { "type": "array", "items": { "type": "object", "properties": {
                     "id": { "type": "string" }, "section": { "type": "string" },
+                    "to": { "type": "string", "description": tr!(l, "挪到另一页时写那一页", "Another page to move it to") },
                 }, "required": ["id", "section"] } },
+                "into": { "type": "string", "description": tr!(l, "巡检时把这一页并进的那一页", "Inspecting: the page to fold this one into") },
             }),
             &["page"],
         ),
@@ -373,11 +374,7 @@ impl App {
             "wiki_pages" => Ok(self.wiki_pages_text(l)),
             "read_page" => self.read_page_text(&s("page"), l),
             "wiki_search" => Ok(self.wiki_search_text(&s("words"), l)),
-            "edit_page" => {
-                // What it writes answering the person is what they told it: theirs.
-                let author = if job == Job::Reply { Author::Relayed } else { Author::Steward };
-                self.edit_page(args, author, l)
-            }
+            "edit_page" => self.edit_page(args, job, l),
             "skip_page" => self.skip_page(args, l),
             "add_follow_up" => self.add_follow_up(args, l),
             "list_folder" => {

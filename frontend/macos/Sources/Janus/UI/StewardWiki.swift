@@ -427,11 +427,13 @@ private struct WikiRef: View {
 }
 
 /// A page's Markdown to edit as a whole, as Obsidian would; 「保存」 writes it as the person's
-/// change, Cancel (Esc) asks before edits go.
+/// change over the text it began from (the server refuses it when the page changed meanwhile),
+/// Cancel (Esc) asks before edits go.
 struct StewardWikiEditor: View {
     let store: AppStore
     let page: JSON
     @Local private var text = ""
+    @Local private var base = ""
     @Local private var busy = false
     @Environment(\.dismiss) private var dismiss
 
@@ -442,12 +444,15 @@ struct StewardWikiEditor: View {
             SheetActions(primary: L.text("保存"), dirty: text != page["text"].str, busy: busy, disabled: text == page["text"].str) {
                 busy = true
                 Task {
-                    if await store.saveWikiPage(page["name"].str, text: text) { dismiss() }
+                    if await store.saveWikiPage(page["name"].str, text: text, base: base) { dismiss() }
                     busy = false
                 }
             }
         }
         .frame(minWidth: 640, idealWidth: 720, minHeight: 480, idealHeight: 620)
-        .onAppear { text = page["text"].str }
+        .onAppear {
+            text = page["text"].str
+            base = page["text"].str
+        }
     }
 }

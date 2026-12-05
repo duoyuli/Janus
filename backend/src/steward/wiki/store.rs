@@ -211,15 +211,20 @@ impl Store {
     /// with the index written again; the commit, or none when nothing changed.
     pub fn commit(&self, paths: &[&str], author: Author, message: &str) -> Result<Option<String>> {
         self.write_file(INDEX, &self.index())?;
-        let mut add = vec!["add", "-A", "--"];
+        // Only these paths: what the person staged elsewhere (their own git plugin) stays theirs.
+        let mut only: Vec<&str> = vec!["--"];
         if paths.is_empty() {
-            add.push(".");
+            only.push(".");
         } else {
-            add.extend(paths);
-            add.push(INDEX);
+            only.extend(paths);
+            only.push(INDEX);
         }
+        let mut add = vec!["add", "-A"];
+        add.extend(&only);
         crate::git::write(&self.dir, &add)?;
-        let staged = crate::git::read(&self.dir, &["diff", "--cached", "--name-only"]).unwrap_or_default();
+        let mut diff = vec!["-c", "core.quotepath=false", "diff", "--cached", "--no-renames", "--name-only"];
+        diff.extend(&only);
+        let staged = crate::git::read(&self.dir, &diff).unwrap_or_default();
         if staged.trim().is_empty() {
             return Ok(None);
         }
@@ -228,7 +233,10 @@ impl Store {
             Author::Person => "Person",
             Author::Relayed => "Person (via steward)",
         };
-        crate::git::write_as(&self.dir, &["commit", "-q", "-m", message], name, author.email())?;
+        // Only the staged paths among them: a path with nothing to commit would stop git.
+        let mut commit = vec!["commit", "-q", "-m", message, "--"];
+        commit.extend(staged.lines().map(str::trim).filter(|p| !p.is_empty()));
+        crate::git::write_as(&self.dir, &commit, name, author.email())?;
         Ok(crate::git::read(&self.dir, &["rev-parse", "HEAD"]).map(|s| s.trim().to_string()))
     }
 
@@ -285,6 +293,54 @@ impl Store {
             out[line - 1] = Some(by_sha.get(&sha).copied().flatten().unwrap_or(Author::Person));
         }
         out
+    }
+
+    /// The next item id a page may give: past every id it ever had, so a link to an item taken
+    /// out (`[[页#^i7]]`) never comes to mean a new one.
+    pub fn next_id(&self, name: &str, parsed: &Parsed) -> u32 {
+        let rel = format!("{name}.md");
+        let history = crate::git::output(&self.dir, &["log", "-p", "--format=", "--", &rel]);
+        let ever = history
+            .split(" ^i")
+            .skip(1)
+            .filter_map(|rest| {
+                let digits: String = rest.chars().take_while(char::is_ascii_digit).collect();
+                digits.parse::<u32>().ok()
+            })
+            .max()
+            .map_or(0, |n| n + 1);
+        parsed.next_id().max(ever)
+    }
+
+    /// The latest commit of each page, by its path: a change can be undone while it is its
+    /// page's latest and the file has not changed since (`pending`).
+    pub fn latest_commits(&self) -> std::collections::HashMap<String, String> {
+        let out = crate::git::output(
+            &self.dir,
+            &["-c", "core.quotepath=false", "log", "--no-renames", "--format=%x1e%H", "--name-only"],
+        );
+        let mut latest = std::collections::HashMap::new();
+        for block in out.split('\u{1e}') {
+            let mut lines = block.lines();
+            let Some(sha) = lines.next().map(str::trim).filter(|s| !s.is_empty()) else { continue };
+            for page in lines.filter_map(|l| l.trim().strip_suffix(".md")) {
+                latest.entry(page.to_string()).or_insert_with(|| sha.to_string());
+            }
+        }
+        latest
+    }
+
+    /// The pages commit `sha` changed, by path.
+    pub fn pages_of(&self, sha: &str) -> Vec<String> {
+        let out = crate::git::output(
+            &self.dir,
+            &["-c", "core.quotepath=false", "show", "--no-renames", "--name-only", "--format=", sha],
+        );
+        out.lines()
+            .filter_map(|l| l.trim().strip_suffix(".md"))
+            .filter(|p| !page::RESERVED.contains(p))
+            .map(str::to_string)
+            .collect()
     }
 
     /// The latest `n` commits that changed a page, newest first.

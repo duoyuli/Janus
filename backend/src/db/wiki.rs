@@ -42,7 +42,12 @@ wire_enum! {
     pub enum SuggestionState {
         Open = "open",
         Accepted = "accepted",
+        /// The person did not want it.
         Dismissed = "dismissed",
+        /// A newer suggestion on the same words took its place.
+        Replaced = "replaced",
+        /// What it was against changed or went (the person edited it, the page was removed).
+        Void = "void",
     }
 }
 
@@ -151,7 +156,7 @@ impl Db {
         let mut conn = self.0.lock().unwrap();
         let tx = conn.transaction()?;
         tx.execute(
-            "UPDATE steward_suggestions SET state = 'dismissed', decided_at = ?3
+            "UPDATE steward_suggestions SET state = 'replaced', decided_at = ?3
              WHERE page = ?1 AND item IS ?2 AND state = 'open' AND id != ?4",
             params![s.page, s.item, s.created_at, s.id],
         )?;
@@ -180,6 +185,35 @@ impl Db {
     pub fn suggestion(&self, id: &str) -> Result<Option<Suggestion>> {
         let conn = self.0.lock().unwrap();
         Ok(conn.query_row(&format!("{SUGGESTION} WHERE id = ?1"), params![id], suggestion_of).optional()?)
+    }
+
+    /// Whether the person already turned down this very suggestion: the same change to the same
+    /// words of theirs.
+    pub fn suggestion_dismissed(&self, s: &Suggestion) -> Result<bool> {
+        let conn = self.0.lock().unwrap();
+        Ok(conn.query_row(
+            "SELECT COUNT(*) > 0 FROM steward_suggestions
+             WHERE state = 'dismissed' AND page = ?1 AND item IS ?2 AND action = ?3 AND was = ?4 AND text = ?5",
+            params![s.page, s.item, s.action.as_str(), s.was, s.text],
+            |r| r.get(0),
+        )?)
+    }
+
+    /// Page `page` (its path) went: its open suggestions become void, its mark goes, and a
+    /// follow-up naming it by `title` (when no page of that name is left) names none.
+    pub fn wiki_page_gone(&self, page: &str, title: Option<&str>, at: i64) -> Result<()> {
+        let mut conn = self.0.lock().unwrap();
+        let tx = conn.transaction()?;
+        tx.execute(
+            "UPDATE steward_suggestions SET state = 'void', decided_at = ?2 WHERE page = ?1 AND state = 'open'",
+            params![page, at],
+        )?;
+        tx.execute("DELETE FROM steward_wiki_marks WHERE page = ?1", params![page])?;
+        if let Some(title) = title {
+            tx.execute("UPDATE steward_follow_ups SET page = NULL WHERE page = ?1", params![title])?;
+        }
+        tx.commit()?;
+        Ok(())
     }
 
     /// The suggestions waiting for the person, oldest first.

@@ -548,6 +548,17 @@ impl Db {
         Ok(())
     }
 
+    /// Every change of the wiki logged for commit `sha` is undone: putting its pages back undid
+    /// all of them.
+    pub fn set_wiki_commit_undone(&self, sha: &str, at: i64) -> Result<()> {
+        self.0.lock().unwrap().execute(
+            "UPDATE steward_log SET undone_at = ?2
+             WHERE kind = 'wiki' AND json_extract(data, '$.commit') = ?1 AND undone_at IS NULL",
+            params![sha, at],
+        )?;
+        Ok(())
+    }
+
     /// The newest log entries, newest first, without the collections: notifications are
     /// collected every minute, and those rows would push out what the steward and the person did.
     pub fn log(&self, limit: usize) -> Result<Vec<LogEntry>> {

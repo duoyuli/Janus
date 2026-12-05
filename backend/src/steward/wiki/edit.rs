@@ -4,19 +4,24 @@
 //! - what it adds or rewrites while looking over what came in cites the items it read in this
 //!   wake, each with words found in the item as they are; the citation keeps the item's words
 //!   then, and the page gets a footnote with the quote;
-//! - what the person wrote (in the app, in their own editor, or told it in the conversation) it
-//!   does not change: a rewrite or retraction of it becomes a suggestion the person accepts or
-//!   not;
+//! - what the person wrote (in the app or their own editor) it does not change, and what it
+//!   wrote down of what they told it is theirs too once it looks over what came in: a rewrite or
+//!   retraction of it becomes a suggestion the person accepts or not. Answering the person, what
+//!   it writes is what they said (`Relayed`) unless it cites items, which makes it the steward's;
 //! - a page the person is still writing (changed in the last minutes, not committed) waits;
 //! - a new page names its kind (which puts it in that kind's folder) and is not another name of
 //!   a page there is;
 //! - items go in their kind's sections; the dated one (往来) takes the newest first, each item
-//!   beginning with its date, at most `TIMELINE_MAX`, the oldest merged into one when full;
-//! - a link (`[[页名]]`) names a page there is.
+//!   beginning with its date, at most `TIMELINE_MAX` of its own, the oldest merged into one when
+//!   full; the person's items do not count against it;
+//! - a link (`[[页名]]`) names a page there is, and one it may read;
+//! - an inspection makes no page; it may move its items to another page and fold a page wholly
+//!   its own into another (its names become the other's), so two pages of one thing become one.
 //!
 //! Each call is one commit, logged, and undone by putting the page back.
 // @project-doc docs/domains/20261202-steward.md#wiki
 
+use super::super::work::Job;
 use super::page::{self, ITEM_MAX, Lines, PageKind, SUMMARY_MAX, TIMELINE_MAX};
 use super::store::{Author, Page, Store};
 use crate::db::{Citation, LogKind, Suggestion, SuggestionAction, SuggestionState};
@@ -66,6 +71,26 @@ fn need_refs(author: Author) -> bool {
     author == Author::Steward
 }
 
+/// Who an `edit_page` call in a wake doing `job` writes as: answering the person, what they told
+/// it, unless it cites items (then it is what the steward found, and the steward's).
+fn author_of(job: Job, args: &Value) -> Author {
+    let cites = ["add", "update"].iter().any(|k| {
+        args[*k].as_array().into_iter().flatten().any(|v| v["refs"].as_array().is_some_and(|r| !r.is_empty()))
+    });
+    if job == Job::Reply && !cites { Author::Relayed } else { Author::Steward }
+}
+
+/// Whether a line `owner` wrote is not for `author` to change: the person's is never the
+/// steward's to change, and what it wrote down of what they said is theirs once it looks over
+/// what came in. A line not committed, or committed outside Janus, is the person's.
+fn theirs(owner: Option<Author>, author: Author) -> bool {
+    match owner {
+        Some(Author::Steward) => false,
+        Some(Author::Relayed) => author == Author::Steward,
+        Some(Author::Person) | None => true,
+    }
+}
+
 /// A new page is not another name of a page there is, and there is one page of the person.
 pub(super) fn check_new_page(pages: &[Page], name: &str, kind: PageKind, aliases: &[String]) -> Result<()> {
     let mut mine: Vec<String> = vec![page::same_key(name)];
@@ -113,6 +138,32 @@ impl Done {
             l,
         );
         parts.unwrap_or_default()
+    }
+}
+
+/// Another page an `edit_page` call changes: items moved to it, or a page folded into it.
+struct Other {
+    name: String,
+    kind: PageKind,
+    lines: Lines,
+    /// Its items before, and the next id it gives.
+    before: usize,
+    next: u32,
+    moved: usize,
+    /// The page folded into it, by title.
+    folded: Option<String>,
+}
+
+impl Other {
+    fn words(&self, l: Lang) -> String {
+        let mut parts = vec![];
+        if self.moved > 0 {
+            parts.push(tr!(l, "挪来 {} 条", "{} moved here", self.moved));
+        }
+        if let Some(t) = &self.folded {
+            parts.push(tr!(l, "并入了「{t}」", "took in {t}"));
+        }
+        parts.join(tr!(l, "，", ", ").as_str())
     }
 }
 
@@ -178,10 +229,42 @@ impl App {
         Ok(())
     }
 
+    /// Page `name` as another page this call changes, read once: one it may change, the
+    /// person's own changes to it committed first.
+    fn other_page<'a>(
+        &self,
+        store: &Store,
+        pages: &[Page],
+        others: &'a mut Vec<Other>,
+        name: &str,
+    ) -> Result<&'a mut Other> {
+        if let Some(k) = others.iter().position(|o| o.name == name) {
+            return Ok(&mut others[k]);
+        }
+        let p = pages.iter().find(|p| p.name == name).with_context(|| format!("没有「{name}」这一页"))?;
+        if p.parsed.private {
+            bail!("「{}」是用户的私有页：你读不到也不能改", super::store::title(name));
+        }
+        self.settle_page(store, name)?;
+        let text = store.read(name)?.context("这一页刚被删了")?.text;
+        let parsed = page::parse(&text);
+        others.push(Other {
+            name: name.to_string(),
+            kind: p.kind,
+            lines: Lines::of(&text),
+            before: parsed.items.len(),
+            next: store.next_id(name, &parsed),
+            moved: 0,
+            folded: None,
+        });
+        Ok(others.last_mut().expect("just pushed"))
+    }
+
     /// The `edit_page` tool for a wake doing `job`: the change checked whole, then written as one
     /// commit; what it did, for the model.
-    pub(crate) fn edit_page(&self, args: &Value, author: Author, l: Lang) -> Result<String> {
+    pub(crate) fn edit_page(&self, args: &Value, job: Job, l: Lang) -> Result<String> {
         let s = |k: &str| args[k].as_str().map(str::trim).unwrap_or_default().to_string();
+        let author = author_of(job, args);
         let asked = s("page");
         let _wiki = self.steward.wiki.lock().unwrap();
         let store = self.wiki();
@@ -196,6 +279,9 @@ impl App {
                 self.settle_page(&store, &p.name)?;
                 let text = store.read(&p.name)?.context("这一页刚被删了")?.text;
                 (p.name.clone(), p.kind, Lines::of(&text))
+            }
+            None if job == Job::Inspect => {
+                bail!("没有「{asked}」这一页。巡检只整理已有的页，不建新页")
             }
             None => {
                 let kind = PageKind::parse(&s("kind")).filter(|k| *k != PageKind::Other).with_context(|| {
@@ -229,13 +315,12 @@ impl App {
         let title = super::store::title(&name).to_string();
         let parsed = page::parse(&lines.text());
         let blame = if existing.is_some() { store.blame(&name) } else { vec![] };
-        // A line not committed, or committed by the person, is theirs.
-        let persons =
-            |line: usize| existing.is_some() && blame.get(line).copied().flatten().is_none_or(Author::persons);
-        let protected = |line: usize| author == Author::Steward && persons(line);
-        // The pages a link may name: every page by its title and other names, this one too.
+        let protected = |line: usize| existing.is_some() && theirs(blame.get(line).copied().flatten(), author);
+        // The pages a link may name: every page it may read by its title and other names, this
+        // one too.
         let mut known: std::collections::HashSet<String> = pages
             .iter()
+            .filter(|p| !p.parsed.private)
             .flat_map(|p| std::iter::once(super::store::title(&p.name).to_string()).chain(p.parsed.aliases.clone()))
             .map(|n| page::same_key(&n))
             .collect();
@@ -267,7 +352,7 @@ impl App {
         let now = now_ms();
         let suggestion = |item: Option<&str>, action, was: &str, text: &str, why: &str, refs: &[Citation]| Suggestion {
             id: new_id("g"),
-            page: title.clone(),
+            page: name.clone(),
             item: item.map(str::to_string),
             action,
             was: was.to_string(),
@@ -375,20 +460,55 @@ impl App {
             }
             done.merged += items.len();
         }
+        // Pages other than this one it changes: items moved there, a page folded into one.
+        let mut others: Vec<Other> = vec![];
         for m in args["move"].as_array().into_iter().flatten() {
             let id = id_of(&m["id"]);
             let it = item_of(&id)?;
             let section = m["section"].as_str().unwrap_or_default().trim();
-            section_ok(section)?;
             if protected(it.line) {
                 bail!("^{id} 是用户写的，不能挪");
             }
-            dated(section, &it.text)?;
-            lines.move_item(kind, &id, section);
+            let to = m["to"].as_str().map(str::trim).unwrap_or_default();
+            let elsewhere = (!to.is_empty()).then(|| store.resolve(to)).flatten().filter(|n| *n != name);
+            if !to.is_empty() && elsewhere.is_none() && store.resolve(to).is_none() {
+                bail!("没有「{to}」这一页：挪到别的页要写已有的页");
+            }
+            let Some(target) = elsewhere else {
+                section_ok(section)?;
+                dated(section, &it.text)?;
+                lines.move_item(kind, &id, section);
+                done.moved += 1;
+                continue;
+            };
+            if job == Job::Reply {
+                bail!("回答时不把条目挪到别的页：整理和巡检时再做");
+            }
+            let o = self.other_page(&store, &pages, &mut others, &target)?;
+            if o.kind != PageKind::Other && o.kind.rank(section).is_none() {
+                bail!("「{}」这一页的小节只有：{}", super::store::title(&o.name), o.kind.section_names(l));
+            }
+            if o.kind.timeline(section) && !page::dated(&it.text) {
+                bail!("「{section}」的每一条以日期开头：先把 ^{id} 改成以日期开头，再挪");
+            }
+            // It keeps its sources: their footnotes go with it.
+            let new_id = format!("i{}", o.next);
+            o.next += 1;
+            o.lines.add_item(o.kind, section, page::render_item(&new_id, &it.text, &it.refs));
+            for r in &it.refs {
+                if let Some(words) = parsed.note(r)
+                    && page::parse(&o.lines.text()).note(r).is_none()
+                {
+                    o.lines.add_note(r, words);
+                }
+            }
+            o.moved += 1;
+            lines.remove_item(&id);
             done.moved += 1;
         }
         let mut adds: Vec<(String, String)> = vec![];
-        for (next, a) in (parsed.next_id()..).zip(args["add"].as_array().into_iter().flatten()) {
+        let first_id = if existing.is_some() { store.next_id(&name, &parsed) } else { parsed.next_id() };
+        for (next, a) in (first_id..).zip(args["add"].as_array().into_iter().flatten()) {
             let section = a["section"].as_str().unwrap_or_default().trim();
             section_ok(section)?;
             let text = checked_words(a["text"].as_str().unwrap_or_default(), ITEM_MAX, "条目", true)?;
@@ -413,13 +533,50 @@ impl App {
             bail!("新页至少要写摘要或一条内容");
         }
         let after = page::parse(&lines.text());
-        if after.items.len() > PAGE_ITEMS {
-            bail!("「{title}」最多 {PAGE_ITEMS} 条：先合并或撤回过时的，再加");
+        // Only a change that makes the page longer is held to its size: taking out or merging
+        // is always possible, whatever the person wrote.
+        if after.items.len() > PAGE_ITEMS && after.items.len() > parsed.items.len() {
+            bail!("「{title}」最多 {PAGE_ITEMS} 条：先合并或撤回你写的过时的，再加");
         }
-        if done.added > 0 && after.items.iter().filter(|it| kind.timeline(&it.section)).count() > TIMELINE_MAX {
+        // The dated section holds at most so many of its own: the person's do not count, as it
+        // may not merge them.
+        let persons: std::collections::HashSet<&str> =
+            parsed.items.iter().filter(|it| protected(it.line)).map(|it| it.id.as_str()).collect();
+        let own_dated =
+            after.items.iter().filter(|it| kind.timeline(&it.section) && !persons.contains(it.id.as_str())).count();
+        if done.added > 0 && own_dated > TIMELINE_MAX {
             bail!(
-                "「{title}」的往来最多 {TIMELINE_MAX} 条：先用 merge 把最早的几条合成一条（以时间段开头，例如 2026-09 至 2026-10），再加"
+                "「{title}」的往来里你写的最多 {TIMELINE_MAX} 条：先用 merge 把你写的最早的几条合成一条（以时间段开头，例如 2026-09 至 2026-10），再加"
             );
+        }
+        for o in &others {
+            let p = page::parse(&o.lines.text());
+            if p.items.len() > PAGE_ITEMS && p.items.len() > o.before {
+                bail!("「{}」最多 {PAGE_ITEMS} 条：先合并或撤回过时的，再挪过去", super::store::title(&o.name));
+            }
+        }
+        // Folding this page into another: only a page wholly its own, emptied first; its names
+        // become the other's, so links to it still find it.
+        let into = s("into");
+        let mut folded = false;
+        if !into.is_empty() {
+            if job != Job::Inspect {
+                bail!("把一页并进另一页只在巡检时做");
+            }
+            if existing.is_none() || (0..blame.len()).any(&protected) {
+                bail!("「{title}」有用户写的内容，不能并掉：留着它，或者在 why 里说明，交给用户");
+            }
+            if !after.items.is_empty() {
+                bail!("「{title}」还有条目：先用 move 把它们挪到「{into}」（写 to），再并");
+            }
+            let target =
+                store.resolve(&into).filter(|n| *n != name).with_context(|| format!("没有「{into}」这一页"))?;
+            let o = self.other_page(&store, &pages, &mut others, &target)?;
+            let mut names = vec![title.clone()];
+            names.extend(parsed.aliases.iter().cloned());
+            o.lines.add_aliases(&names);
+            o.folded = Some(title.clone());
+            folded = true;
         }
         // Footnotes only for the citations a written line carries.
         let text = lines.text();
@@ -430,34 +587,56 @@ impl App {
         }
 
         // Checked whole: now written.
-        let words = done.words(l);
+        let mut words = done.words(l);
+        if folded {
+            words = tr!(l, "并进了「{into}」", "folded into {into}");
+        }
         let mut commit = None;
         if !words.is_empty() {
             for c in cited.iter().filter(|c| lines.text().contains(&format!("[^{}]", c.id))) {
                 self.db.put_citation(c)?;
             }
-            store.write(&name, &lines.text())?;
+            if folded {
+                store.remove(&name)?;
+            } else {
+                store.write(&name, &lines.text())?;
+            }
+            let mut changed: Vec<(String, String)> = vec![(name.clone(), words.clone())];
+            for o in &others {
+                store.write(&o.name, &o.lines.text())?;
+                changed.push((o.name.clone(), o.words(l)));
+            }
             let message = tr!(l, "「{title}」：{words}", "{title}: {words}");
-            commit = store.commit(&[&format!("{name}.md")], author, &message)?;
+            let paths: Vec<String> = changed.iter().map(|(n, _)| format!("{n}.md")).collect();
+            let paths: Vec<&str> = paths.iter().map(String::as_str).collect();
+            commit = store.commit(&paths, author, &message)?;
             if let Some(sha) = &commit {
-                super::super::tools::log(
-                    self,
-                    LogKind::Wiki,
-                    json!({ "page": name, "commit": sha, "author": author.email(), "line": words }),
-                )?;
-                // New to the person until they open it; not what the first look writes, or
-                // every page would be.
-                if author == Author::Steward && !self.steward.first_look.load(Ordering::SeqCst) {
-                    self.db.wiki_changed(&name, now)?;
+                for (page, line) in &changed {
+                    super::super::tools::log(
+                        self,
+                        LogKind::Wiki,
+                        json!({ "page": page, "commit": sha, "author": author.email(), "line": line }),
+                    )?;
+                    // New to the person until they open it; not what the first look writes, or
+                    // every page would be.
+                    let gone = folded && *page == name;
+                    if author == Author::Steward && !gone && !self.steward.first_look.load(Ordering::SeqCst) {
+                        self.db.wiki_changed(page, now)?;
+                    }
+                }
+                if folded {
+                    self.wiki_page_gone(&store, &name)?;
                 }
                 // A look over what came in, or an inspection, lists it in the wiki's log.
-                use super::super::work::Job;
                 if matches!(*self.steward.doing.lock().unwrap(), Some(Job::Organize | Job::Inspect)) {
                     self.steward.wiki_lines.lock().unwrap().push(message);
                 }
             }
         }
         for g in &done.suggested {
+            if self.db.suggestion_dismissed(g)? {
+                continue;
+            }
             for c in cited.iter().filter(|c| g.refs.contains(&c.id)) {
                 self.db.put_citation(c)?;
             }
@@ -474,12 +653,20 @@ impl App {
             (true, _) => tr!(l, "已改「{title}」：{words}。", "Changed {title}: {words}."),
             _ => String::new(),
         };
-        if !done.suggested.is_empty() {
+        let declined = done.suggested.iter().filter(|g| self.db.suggestion_dismissed(g).unwrap_or(false)).count();
+        if declined > 0 {
+            out.push_str(&tr!(
+                l,
+                "其中 {declined} 处用户已经不要过同样的建议，没有再提：别再提它。",
+                "{declined} of it the person already turned down as it is: not suggested again; leave it."
+            ));
+        }
+        if done.suggested.len() > declined {
             out.push_str(&tr!(
                 l,
                 "其中 {} 处是用户自己写的，你不能改：已作为建议交给用户，由用户决定。",
                 "{} of it is the person's own and not yours to change: it went to them as a suggestion.",
-                done.suggested.len()
+                done.suggested.len() - declined
             ));
         }
         if out.is_empty() {
@@ -509,7 +696,7 @@ impl App {
             let page = store.read(name)?;
             if let Some(p) = &page {
                 let mut lines = Lines::of(&p.text);
-                if lines.number_bullets() {
+                if lines.number_bullets(store.next_id(name, &p.parsed)) {
                     store.write(name, &lines.text())?;
                 }
             }
@@ -525,6 +712,9 @@ impl App {
                     json!({ "page": name, "commit": sha, "author": Author::Person.email(), "line": line }),
                     None,
                 )?;
+                if store.read(name)?.is_none() {
+                    self.wiki_page_gone(store, name)?;
+                }
                 n += 1;
             }
         }

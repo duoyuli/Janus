@@ -332,9 +332,10 @@ extension AppStore {
         }
     }
 
-    /// Save the whole Markdown of page `name` as the person edited it. Whether the server took it.
-    func saveWikiPage(_ name: String, text: String) async -> Bool {
-        await stewardDo("PUT", "/wiki/page", ["name": JSON(name), "text": JSON(text)], failed: L.text("没存上")) != nil
+    /// Save the whole Markdown of page `name` as the person edited it from `base`. Whether the
+    /// server took it.
+    func saveWikiPage(_ name: String, text: String, base: String) async -> Bool {
+        await stewardDo("PUT", "/wiki/page", ["name": JSON(name), "text": JSON(text), "base": JSON(base)], failed: L.text("没存上")) != nil
     }
 
     /// Start a page of kind `kind` (one of the view's `wiki.kinds`), and open it. Whether the server took it.

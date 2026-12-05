@@ -149,8 +149,9 @@ struct StewardPageLink: View {
     let name: String
 
     var body: some View {
+        // A page named by its path (a suggestion's) shows its title.
         Button { Task { await store.openWikiPage(name) } } label: {
-            Label(name, systemImage: "book.closed")
+            Label(name.split(separator: "/").last.map(String.init) ?? name, systemImage: "book.closed")
         }
         .buttonStyle(.link)
         .help(L.text("打开 Wiki 里的这一页"))

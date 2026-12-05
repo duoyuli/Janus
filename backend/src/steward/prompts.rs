@@ -99,14 +99,14 @@ pub fn inspect(l: Lang, since: &str, me: &str, lint: &str) -> String {
     tr!(
         l,
         "巡检 Wiki，像睡前把一天记下的东西过一遍：只整理已有的页，不看新收进来的内容，不新建页。先用 wiki_pages 看全部的页，{since} 以来改过的页先用 read_page 细读，再看和它们相关的页（包括「{me}」）。\n\
-         - 重复：两页说的是同一个人、组织、项目或主题时，把内容并到更完整的那页（用 search_items 或 read_item 找回原条目作为 refs），另一页你写的条目撤回，why 写并进了哪一页。同一页里说同一件事的几条用 merge 合成一条。\n\
+         - 重复：两页说的是同一个人、组织、项目或主题时，并到更完整的那页：另一页你写的条目用 move 写 to 挪过去（出处跟着走），挪空了再用 into 把那一页并进去，它的名字成为这一页的别名。那一页有用户写的内容就不并，留给用户。同一页里说同一件事的几条用 merge 合成一条。\n\
          - 过时和矛盾：后来的条目推翻了前面的，或者明显已经不成立的，你写的用 update 改写或 retract 撤回，都写明原因。\n\
          - 链接：句子里提到了别的页却没写 [[页名]] 的补上；摘要和条目对不上的改写摘要。\n\
          - 「往来」超过 20 条时，把最早的几条 merge 成一条。\n\
          - 用户自己写的内容你改不了：要改就写 why，会作为建议交给用户。\n\
          没有要改的就不改。不记跟进，不写简报，做完用一句话说改了什么。{lint}",
         "Inspect the wiki, the way one goes over the day's notes before sleep: tidy only the pages there are; no new items, no new pages. See every page with wiki_pages; read the pages changed since {since} first with read_page, then the pages related to them (\"{me}\" among them).\n\
-         - Duplicates: when two pages are about the same person, organization, project or topic, bring the content into the fuller one (find the items again with search_items or read_item for `refs`), and retract yours on the other with `why` naming where it went. Items of one page saying the same thing: `merge` them.\n\
+         - Duplicates: when two pages are about the same person, organization, project or topic, bring them into the fuller one: move your items on the other there (`move` with `to`; their sources go with them), then fold the emptied page in with `into`, its names becoming the fuller page's. A page holding what the person wrote is not folded: leave it to them. Items of one page saying the same thing: `merge` them.\n\
          - Stale and contradicting: when a later item overturns an earlier one, or one plainly no longer holds, rewrite yours with `update` or take it out with `retract`, saying why either way.\n\
          - Links: where a sentence mentions another page without [[name]], add it; where the summary no longer matches the items, rewrite it.\n\
          - A timeline past 20 items: merge the oldest into one.\n\

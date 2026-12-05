@@ -536,6 +536,11 @@ pub const MIGRATIONS: &[Migration] = &[
              WHERE kind = 'steward' AND json_extract(data, '$.organizeMinutes') IS NOT NULL;",
         )],
     },
+    Migration {
+        version: 56,
+        name: "管家给你写的内容提的建议按页的路径记（同名的两页分得开）",
+        steps: &[Step::Home(steps::steward::suggestions_name_pages_by_path)],
+    },
 ];
 
 /// The data version this build reads and writes.

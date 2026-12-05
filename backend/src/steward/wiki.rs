@@ -57,10 +57,20 @@ pub fn me_name(l: Lang) -> String {
     tr!(l, "我", "Me")
 }
 
-/// A page as the model reads it in a list: its title, kind, other names, the start of its
+/// What the model calls a page: its title, or its path when another page has the same title
+/// (the person made both in their editor), so it can name either.
+fn model_name<'a>(p: &'a Page, pages: &[Page]) -> &'a str {
+    let t = title(&p.name);
+    match pages.iter().filter(|o| title(&o.name) == t).count() {
+        0 | 1 => t,
+        _ => &p.name,
+    }
+}
+
+/// A page as the model reads it in a list: its name, kind, other names, the start of its
 /// summary, how many items.
-fn page_line(p: &Page, l: Lang) -> String {
-    let mut line = format!("- {}（{}）", title(&p.name), kind_label(p.kind, l));
+fn page_line(p: &Page, pages: &[Page], l: Lang) -> String {
+    let mut line = format!("- {}（{}）", model_name(p, pages), kind_label(p.kind, l));
     if !p.parsed.aliases.is_empty() {
         line.push_str(&tr!(l, " · 也叫 {}", " · also {}", p.parsed.aliases.join("、")));
     }
@@ -122,7 +132,7 @@ impl App {
             );
         }
         pages.sort_by_key(|p| PageKind::ALL.iter().position(|k| *k == p.kind));
-        pages.iter().map(|p| page_line(p, l)).collect::<Vec<_>>().join("\n")
+        pages.iter().map(|p| page_line(p, &pages, l)).collect::<Vec<_>>().join("\n")
     }
 
     /// `read_page`: a page as its file has it, the sections it may have, and which items are the
@@ -174,12 +184,13 @@ impl App {
             words.iter().filter(|w| t.contains(w.as_str())).count()
         };
         let mut found: Vec<(usize, String)> = vec![];
-        for p in self.readable_pages() {
-            let name = title(&p.name);
+        let pages = self.readable_pages();
+        for p in &pages {
+            let name = model_name(p, &pages);
             let head = format!("{name} {} {}", p.parsed.aliases.join(" "), p.parsed.summary_text);
             let n = score(&head);
             if n > 0 {
-                found.push((n + 1, page_line(&p, l)));
+                found.push((n + 1, page_line(p, &pages, l)));
             }
             for it in &p.parsed.items {
                 let n = score(&format!("{name} {}", it.text));
@@ -322,22 +333,74 @@ impl App {
         Ok(n)
     }
 
-    /// Put page `name` back as it was before `commit`, while nothing changed it since; committed
-    /// as the person's.
+    /// Why page `name` cannot be put back as it was before `commit` now: a later commit or an
+    /// edit not committed changed it since. None when it can.
+    pub(crate) fn wiki_restore_blocked(
+        &self,
+        name: &str,
+        commit: &str,
+        latest: &std::collections::HashMap<String, String>,
+        pending: &[String],
+    ) -> Option<String> {
+        (latest.get(name).map(String::as_str) != Some(commit) || pending.iter().any(|n| n == name)).then(|| {
+            tr!(
+                self.language(),
+                "「{}」之后又改过了，没法直接撤销：在这一页的历史里看看，自己改回去",
+                "{} changed since: open its history and change it back yourself",
+                title(name)
+            )
+        })
+    }
+
+    /// Put the pages `commit` changed back as they were before it, while nothing changed them
+    /// since; committed as the person's, and every log row of the commit undone. What the person
+    /// put back is theirs from then on: the steward suggests, and does not write it again.
     pub(crate) fn restore_wiki(&self, name: &str, commit: &str) -> Result<()> {
         let l = self.language();
         let _wiki = self.steward.wiki.lock().unwrap();
         let store = self.wiki();
-        let now = store.read(name)?.map(|p| p.text);
-        if now != store.show(commit, name) || store.pending().iter().any(|(n, _)| n == name) {
-            bail!("「{}」之后又改过了，没法直接撤销：在这一页的历史里看看，自己改回去", title(name));
+        let latest = store.latest_commits();
+        let pending: Vec<String> = store.pending().into_iter().map(|(n, _)| n).collect();
+        let mut pages = store.pages_of(commit);
+        if !pages.iter().any(|p| p == name) {
+            pages.push(name.to_string());
         }
-        match store.show(&format!("{commit}^"), name) {
-            Some(text) => store.write(name, &text)?,
-            None => store.remove(name)?,
+        if let Some(why) = pages.iter().find_map(|p| self.wiki_restore_blocked(p, commit, &latest, &pending)) {
+            bail!("{why}");
         }
-        self.commit_page(&store, name, Author::Person, &tr!(l, "撤销了一次修改", "Undid a change"))?;
+        for p in &pages {
+            match store.show(&format!("{commit}^"), p) {
+                Some(text) => store.write(p, &text)?,
+                None => store.remove(p)?,
+            }
+        }
+        let line = tr!(l, "撤销了一次修改", "Undid a change");
+        let paths: Vec<String> = pages.iter().map(|p| format!("{p}.md")).collect();
+        let paths: Vec<&str> = paths.iter().map(String::as_str).collect();
+        let t = title(name);
+        if let Some(sha) = store.commit(&paths, Author::Person, &tr!(l, "「{t}」：{line}", "{t}: {line}"))? {
+            for p in &pages {
+                super::tools::log_by(
+                    self,
+                    LogKind::Wiki,
+                    json!({ "page": p, "commit": sha, "author": Author::Person.email(), "line": line }),
+                    None,
+                )?;
+                if store.read(p)?.is_none() {
+                    self.wiki_page_gone(&store, p)?;
+                }
+            }
+        }
+        self.db.set_wiki_commit_undone(commit, now_ms())?;
         Ok(())
+    }
+
+    /// Page `name` went: what named it is let go (its suggestions, its mark, the follow-ups
+    /// naming it while no page of its name is left).
+    pub(crate) fn wiki_page_gone(&self, store: &Store, name: &str) -> Result<()> {
+        let t = title(name);
+        let left = store.resolve(t).is_some();
+        self.db.wiki_page_gone(name, (!left).then_some(t), now_ms())
     }
 
     /// The person writes page `name` (its path) whole (`text`), or makes a new one titled
@@ -349,6 +412,13 @@ impl App {
         store.ensure(l)?;
         let _wiki = self.steward.wiki.lock().unwrap();
         let had = if page::valid_path(&name) { store.read(&name)? } else { None };
+        // Written over what the person began from (`base`): a change the steward or their editor
+        // made meanwhile is not lost under it.
+        if let Some(p) = &had
+            && body["base"].as_str() != Some(p.text.as_str())
+        {
+            bail!("这一页在你编辑时又改过了：复制你写的，关掉再打开这一页，改好再存");
+        }
         let (path, text) = match (&had, body["text"].as_str()) {
             (Some(_), Some(t)) if !t.trim().is_empty() => (name.clone(), t.to_string()),
             (Some(_), _) => bail!("内容是空的；要删这一页就点删除"),
@@ -367,7 +437,7 @@ impl App {
             }
         };
         let mut lines = Lines::of(&text);
-        lines.number_bullets();
+        lines.number_bullets(store.next_id(&path, &page::parse(&text)));
         store.write(&path, &lines.text())?;
         let line = match had {
             Some(_) => tr!(l, "你改了这一页", "You changed this page"),
@@ -385,6 +455,7 @@ impl App {
         let store = self.wiki();
         store.remove(name)?;
         self.commit_page(&store, name, Author::Person, &tr!(l, "你删了这一页", "You removed this page"))?;
+        self.wiki_page_gone(&store, name)?;
         self.steward_changed();
         Ok(json!({ "ok": true }))
     }
@@ -423,22 +494,33 @@ impl App {
         }
         let store = self.wiki();
         let _wiki = self.steward.wiki.lock().unwrap();
-        let path = store.resolve(&g.page).context("这一页已经删了")?;
+        // What it was against changed or went: the suggestion is void, whatever the person does.
+        let void = |g: &mut Suggestion, why: &str| -> Result<Value> {
+            g.state = SuggestionState::Void;
+            g.decided_at = Some(now_ms());
+            self.db.put_suggestion(g)?;
+            self.steward_changed();
+            bail!("{why}")
+        };
+        let gone = tr!(l, "这一页已经删了，这条建议作废了", "That page was removed; the suggestion is void");
+        let Some(path) = store.resolve(&g.page) else { return void(&mut g, &gone) };
         if store.pending().iter().any(|(n, _)| *n == path) {
             self.commit_person_pages(&store, std::slice::from_ref(&path))?;
         }
-        let p = store.read(&path)?.context("这一页已经删了")?;
+        let Some(p) = store.read(&path)? else { return void(&mut g, &gone) };
         let mut lines = Lines::of(&p.text);
-        let stale = || anyhow::anyhow!("你后来又改过这里，这条建议不再适用");
+        let stale_words = tr!(l, "你后来又改过这里，这条建议作废了", "You changed it since; the suggestion is void");
         match (g.action, g.item.as_deref()) {
             (SuggestionAction::Summary, _) => {
                 if p.parsed.summary_text != g.was {
-                    return Err(stale());
+                    return void(&mut g, &stale_words);
                 }
                 lines.set_summary(&g.text);
             }
             (SuggestionAction::Update, Some(item)) => {
-                let it = p.parsed.item(item).filter(|it| it.text == g.was).ok_or_else(stale)?;
+                let Some(it) = p.parsed.item(item).filter(|it| it.text == g.was) else {
+                    return void(&mut g, &stale_words);
+                };
                 let refs = if g.refs.is_empty() { it.refs.clone() } else { g.refs.clone() };
                 lines.replace_item(item, page::render_item(item, &g.text, &refs));
                 for r in &g.refs {
@@ -451,7 +533,9 @@ impl App {
                 }
             }
             (SuggestionAction::Retract, Some(item)) => {
-                p.parsed.item(item).filter(|it| it.text == g.was).ok_or_else(stale)?;
+                if p.parsed.item(item).is_none_or(|it| it.text != g.was) {
+                    return void(&mut g, &stale_words);
+                }
                 lines.remove_item(item);
             }
             _ => bail!("这条建议不完整"),
@@ -772,7 +856,7 @@ impl App {
             "backlinks": backlinks,
             "followUps": follow_ups,
             "history": history,
-            "suggestions": self.suggestion_rows(Some(&t), l)?,
+            "suggestions": self.suggestion_rows(Some(&path), l)?,
             "note": if p.parsed.private {
                 tr!(l, "私有页：管家读不到也不会改", "Private: the steward never reads or changes it")
             } else {

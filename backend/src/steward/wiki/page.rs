@@ -289,9 +289,12 @@ pub fn parse(text: &str) -> Parsed {
         } else if let Some((id, words)) = footnote(l) {
             p.notes.push((id, n, words));
         } else if let Some((id, text, refs)) = item_line(l) {
-            // A second item with the same id is the person's copy: only the first counts.
+            // A second item with the same id is the person's copy: only the first counts, the
+            // copy is their own text until it is given an id of its own (`number_bullets`).
             if p.item(&id).is_none() {
                 p.items.push(Item { id, line: n, section: section.clone(), text, refs });
+            } else {
+                p.free.push((section.clone(), n, l.to_string()));
             }
         } else if !l.trim().is_empty() {
             p.free.push((section.clone(), n, l.to_string()));
@@ -401,6 +404,43 @@ impl Lines {
         }
     }
 
+    /// Give the page these other names too (`aliases` in its front matter), those it has kept.
+    pub fn add_aliases(&mut self, more: &[String]) {
+        let p = parse(&self.text());
+        let mut all = p.aliases.clone();
+        for a in more {
+            if !all.iter().any(|x| same_key(x) == same_key(a)) {
+                all.push(a.clone());
+            }
+        }
+        if all.len() == p.aliases.len() {
+            return;
+        }
+        let quoted: Vec<String> = all.iter().map(|a| crate::front_matter::quote(a)).collect();
+        let line = format!("aliases: [{}]", quoted.join(", "));
+        let lines: Vec<&str> = self.0.iter().map(String::as_str).collect();
+        match front(&lines) {
+            Some((from, to)) => {
+                // The old names go, written inline or as a list under the key.
+                let mut keep = vec![line];
+                let mut listing = false;
+                for l in &self.0[from..to] {
+                    if listing && l.trim_start().starts_with("- ") {
+                        continue;
+                    }
+                    listing = l.split_once(':').is_some_and(|(k, _)| k.trim() == "aliases");
+                    if !listing {
+                        keep.push(l.clone());
+                    }
+                }
+                self.0.splice(from..to, keep);
+            }
+            None => {
+                self.0.splice(0..0, ["---".to_string(), line, "---".to_string()]);
+            }
+        }
+    }
+
     /// Move item `id` to `section` of a page of `kind`, as it is; whether it was there.
     pub fn move_item(&mut self, kind: PageKind, id: &str, section: &str) -> bool {
         let Some(it) = parse(&self.text()).item(id).cloned() else { return false };
@@ -434,19 +474,32 @@ impl Lines {
         self.0.push(format!("[^{id}]: {}", words.trim()));
     }
 
-    /// Give every top-level bullet in a section that has no block id the next free one: what the
-    /// person wrote in their own editor becomes items they own. Whether any was given.
-    pub fn number_bullets(&mut self) -> bool {
+    /// Give every top-level bullet in a section that has no block id, or the id of one above it
+    /// (a copied line), the next free one from `next`: what the person wrote in their own editor
+    /// becomes items they own. Whether any was given.
+    pub fn number_bullets(&mut self, mut next: u32) -> bool {
         let p = parse(&self.text());
         let Some(first) = p.sections.first().map(|(_, n)| *n) else { return false };
-        let mut next = p.next_id();
+        let mut seen = std::collections::HashSet::new();
         let mut changed = false;
         for n in first..self.0.len() {
             let l = &self.0[n];
-            if l.starts_with("- ") && l.trim().len() > 2 && item_line(l).is_none() && footnote(l).is_none() {
-                self.0[n] = format!("{} ^i{next}", l.trim_end());
-                next += 1;
-                changed = true;
+            if !l.starts_with("- ") || l.trim().len() <= 2 || footnote(l).is_some() {
+                continue;
+            }
+            match item_line(l) {
+                Some((id, _, _)) if seen.insert(id.clone()) => {}
+                Some((id, _, _)) => {
+                    let words = l.trim_end().strip_suffix(&format!(" ^{id}")).unwrap_or(l).to_string();
+                    self.0[n] = format!("{words} ^i{next}");
+                    next += 1;
+                    changed = true;
+                }
+                None => {
+                    self.0[n] = format!("{} ^i{next}", l.trim_end());
+                    next += 1;
+                    changed = true;
+                }
             }
         }
         changed

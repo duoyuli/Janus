@@ -1512,3 +1512,41 @@ fn wiki_pages_go_into_folders_for_their_kind() {
     let tx = conn.transaction().unwrap();
     assert_eq!(apply(&tx, &step, Some(&home)).unwrap(), 0, "a second run changes nothing");
 }
+
+/// Version 56: a suggestion names its page by its path; one whose page is gone keeps the title.
+/// Running it again changes nothing.
+#[test]
+fn suggestions_name_their_page_by_its_path() {
+    use crate::lang::Lang;
+    use crate::steward::wiki::store::{Author, Store};
+    let path = temp_path("suggestion-paths");
+    let home = home_of(&path).to_path_buf();
+    drop(open(&path).unwrap());
+    let store = Store::new(Layout::new(&home).steward_wiki(), Lang::Zh);
+    store.ensure(Lang::Zh).unwrap();
+    store.write("人/张三", "# 张三\n").unwrap();
+    store.commit(&[], Author::Person, "old").unwrap();
+    let mut conn = Connection::open(&path).unwrap();
+    for (id, page) in [("g1", "张三"), ("g2", "李四")] {
+        conn.execute(
+            "INSERT INTO steward_suggestions (id, page, item, action, was, text, why, refs, state, created_at)
+             VALUES (?1, ?2, 'i1', 'update', 'a', 'b', 'c', '[]', 'open', 0)",
+            params![id, page],
+        )
+        .unwrap();
+    }
+    let tx = conn.transaction().unwrap();
+    let step = Step::Home(steps::steward::suggestions_name_pages_by_path);
+    assert_eq!(apply(&tx, &step, Some(&home)).unwrap(), 1);
+    tx.commit().unwrap();
+    let pages: Vec<String> = conn
+        .prepare("SELECT page FROM steward_suggestions ORDER BY id")
+        .unwrap()
+        .query_map([], |r| r.get(0))
+        .unwrap()
+        .collect::<rusqlite::Result<_>>()
+        .unwrap();
+    assert_eq!(pages, ["人/张三", "李四"]);
+    let tx = conn.transaction().unwrap();
+    assert_eq!(apply(&tx, &step, Some(&home)).unwrap(), 0, "a second run changes nothing");
+}

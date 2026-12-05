@@ -296,7 +296,7 @@ def steward(ctx, c):
 
     # The person edits the page (as the app's editor saves it): theirs in the history, the new
     # line numbered, and undone from the operations log.
-    ctx.api("PUT", "/api/steward/wiki/page", {"name": "我", "text": on_disk.replace("^i1\n", "^i1\n- 喜欢简洁的界面\n", 1)})
+    ctx.api("PUT", "/api/steward/wiki/page", {"name": "我", "base": on_disk, "text": on_disk.replace("^i1\n", "^i1\n- 喜欢简洁的界面\n", 1)})
     me = wiki_page("我")
     items = [(i["id"], i["text"], i["mine"]) for sec in me["sections"] for i in sec["items"]]
     c(items[-1] == ("i2", "喜欢简洁的界面", True) and me["history"][0]["who"] == "你" and me["history"][0]["canUndo"],
