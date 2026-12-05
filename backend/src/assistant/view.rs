@@ -1,7 +1,7 @@
 //! What the app shows of the assistant, written here in the person's language: where setting it up
-//! stands, today (the brief, proposals waiting for approval with each change spelled out, todos,
-//! what it did), the conversation, the sources, its memory with recent changes and the log. The app
-//! only lays it out.
+//! stands, today (the brief, proposals waiting for approval with each change spelled out,
+//! follow-ups with the team each can go to, what it did), the conversation, the sources, the wiki
+//! and the log. The app only lays it out.
 // @project-doc docs/interfaces/20261031-http_api.md#assistant
 
 use super::sidecar::Install;
@@ -49,23 +49,24 @@ fn log_line(e: &LogEntry, l: Lang) -> (String, bool) {
     let d = &e.data;
     let s = |v: &Value| v.as_str().unwrap_or_default().to_string();
     match e.kind {
-        LogKind::Memory => {
-            let by_person = d["byPerson"] == true;
-            let (before, after) = (&d["before"], &d["after"]);
-            let line = match (before.is_object(), after.is_object(), by_person) {
-                (false, true, false) => tr!(l, "记下：{}", "Kept: {}", s(&after["text"])),
-                (false, true, true) => tr!(l, "你写了：{}", "You wrote: {}", s(&after["text"])),
-                (true, true, false) => {
-                    tr!(l, "改写：{} → {}", "Rewrote: {} → {}", s(&before["text"]), s(&after["text"]))
-                }
-                (true, true, true) => tr!(l, "你改了：{}", "You changed: {}", s(&after["text"])),
-                (true, false, false) => tr!(l, "删掉：{}", "Dropped: {}", s(&before["text"])),
-                (true, false, true) => tr!(l, "你删了：{}", "You dropped: {}", s(&before["text"])),
-                (false, false, _) => String::new(),
+        LogKind::Wiki => {
+            let who = match super::wiki::store::Author::of_email(d["author"].as_str().unwrap_or_default()) {
+                Some(super::wiki::store::Author::Assistant) => tr!(l, "改了", "Changed"),
+                _ => tr!(l, "你改了", "You changed"),
             };
-            (line, true)
+            (tr!(l, "{who}「{}」：{}", "{who} {}: {}", s(&d["page"]), s(&d["line"])), true)
         }
-        LogKind::Todo => (tr!(l, "记了一条待办：{}", "Noted a todo: {}", s(&d["text"])), true),
+        LogKind::Suggested => (
+            tr!(
+                l,
+                "建议改你在「{}」里写的：{}",
+                "Suggested changing what you wrote in {}: {}",
+                s(&d["page"]),
+                s(&d["text"])
+            ),
+            false,
+        ),
+        LogKind::FollowUp => (tr!(l, "记了一条跟进：{}", "Noted a follow-up: {}", s(&d["text"])), true),
         LogKind::Proposed => (
             tr!(
                 l,
@@ -167,7 +168,7 @@ fn source_line(s: &Source, count: i64, collected: Option<&super::sources::Collec
     }
 }
 
-/// Counts in words, the ones above zero joined: 「记了 2 条待办、提了 1 个整理方案」.
+/// Counts in words, the ones above zero joined: 「记了 2 条跟进、提了 1 个整理方案」.
 pub(super) fn joined(parts: Vec<(usize, String)>, l: Lang) -> Option<String> {
     let parts: Vec<String> = parts.into_iter().filter(|(n, _)| *n > 0).map(|(_, s)| s).collect();
     (!parts.is_empty()).then(|| parts.join(&tr!(l, "、", ", ")))
@@ -185,17 +186,17 @@ fn glance(enabled: usize, last: Option<i64>, c: &Clock, l: Lang) -> String {
 }
 
 /// The cards at the head of the context page, one line each: how many sources it reads, how many
-/// things it remembers, and how many things it did today (collections not counted, as the
+/// pages the wiki has, and how many things it did today (collections not counted, as the
 /// operations log does not list them).
-fn context_lines(reading: usize, remembered: usize, did_today: usize, l: Lang) -> Value {
+fn context_lines(reading: usize, pages: usize, did_today: usize, l: Lang) -> Value {
     json!({
         "sources": match reading {
             0 => tr!(l, "还没有在读的", "None read yet"),
             n => tr!(l, "{n} 个在读", "{n} read"),
         },
-        "memory": match remembered {
+        "wiki": match pages {
             0 => tr!(l, "还没有", "None yet"),
-            n => tr!(l, "{n} 条", "{n} entries"),
+            n => tr!(l, "{n} 页", "{n} pages"),
         },
         "log": match did_today {
             0 => tr!(l, "今天还没有", "None today"),
@@ -207,8 +208,8 @@ fn context_lines(reading: usize, remembered: usize, did_today: usize, l: Lang) -
 /// What a log entry is about, as the log page's column names it; none for a collection.
 fn kind_label(kind: LogKind, l: Lang) -> Option<String> {
     Some(match kind {
-        LogKind::Memory => tr!(l, "另一个我", "Another Me"),
-        LogKind::Todo => tr!(l, "待办", "Todo"),
+        LogKind::Wiki | LogKind::Suggested => tr!(l, "另一个我", "Another Me"),
+        LogKind::FollowUp => tr!(l, "跟进", "Follow-up"),
         LogKind::Proposed => tr!(l, "整理方案", "Proposal"),
         LogKind::Applied => tr!(l, "整理文件夹", "Folder"),
         LogKind::Brief => tr!(l, "简报", "Brief"),
@@ -221,8 +222,8 @@ fn kind_label(kind: LogKind, l: Lang) -> Option<String> {
     })
 }
 
-/// What one wake kept, as a reply shows it under its text: each memory and todo change, each
-/// proposal, to undo where it can be.
+/// What one wake kept, as a reply shows it under its text: each change of the wiki, each
+/// follow-up and proposal, to undo where it can be.
 fn kept(entries: &[&LogEntry], l: Lang) -> Vec<Value> {
     entries
         .iter()
@@ -230,10 +231,17 @@ fn kept(entries: &[&LogEntry], l: Lang) -> Vec<Value> {
             let label = kind_label(e.kind, l)?;
             let d = &e.data;
             let text = match e.kind {
-                LogKind::Memory => d["after"]["text"].as_str().map(str::to_string).unwrap_or_else(|| {
-                    tr!(l, "删掉「{}」", "Dropped \"{}\"", d["before"]["text"].as_str().unwrap_or_default())
-                }),
-                LogKind::Todo => d["text"].as_str().unwrap_or_default().to_string(),
+                LogKind::Wiki => {
+                    format!("「{}」{}", d["page"].as_str().unwrap_or_default(), d["line"].as_str().unwrap_or_default())
+                }
+                LogKind::Suggested => tr!(
+                    l,
+                    "建议改「{}」：{}",
+                    "Suggests in {}: {}",
+                    d["page"].as_str().unwrap_or_default(),
+                    d["text"].as_str().unwrap_or_default()
+                ),
+                LogKind::FollowUp => d["text"].as_str().unwrap_or_default().to_string(),
                 LogKind::Proposed | LogKind::Applied => d["title"].as_str().unwrap_or_default().to_string(),
                 _ => log_line(e, l).0,
             };
@@ -318,20 +326,7 @@ impl App {
                 })
             })
             .collect();
-        let todos: Vec<Value> = self
-            .db
-            .todos(now - DAY_MS)?
-            .iter()
-            .map(|t| {
-                json!({
-                    "id": t.id,
-                    "text": t.text,
-                    "done": t.done_at.is_some(),
-                    "due": t.due.map(|d| c.date_time(d, l)),
-                    "overdue": t.done_at.is_none() && t.due.is_some_and(|d| d < now),
-                })
-            })
-            .collect();
+        let follow_ups = self.follow_up_rows(&c, l)?;
         let (midnight, _) = c.today();
         let entries = self.db.log(LOG_MAX)?;
 
@@ -418,12 +413,12 @@ impl App {
         };
         // Briefs in WeChat are turned on only while connected; off, always.
         let brief_weixin_enabled = s.brief_weixin || self.db.weixin_link()?.is_some();
-        let (memory, remembered) = self.memory_page(&entries, midnight, &names, &c, l)?;
+        let (wiki, pages) = self.wiki_view(&c, l)?;
         let did_today = entries.iter().filter(|e| e.at >= midnight && kind_label(e.kind, l).is_some()).count();
         let reading = sources.iter().filter(|s| s.enabled).count();
         Ok(json!({
             "name": s.name(),
-            "context": context_lines(reading, remembered, did_today, l),
+            "context": context_lines(reading, pages, did_today, l),
             "setup": {
                 "name": s.name,
                 "step": step,
@@ -482,7 +477,9 @@ impl App {
             "glance": glance(sources.iter().filter(|s| s.enabled).count(), last_look, &c, l),
             "today": {
                 "proposals": proposals,
-                "todos": todos,
+                "followUps": follow_ups,
+                // The teams a follow-up can go to.
+                "sendTo": self.follow_up_targets()?,
             },
             "brief": self.brief_detail(&briefs, brief, &names, &c, l)?,
             "noBrief": no_brief,
@@ -490,92 +487,12 @@ impl App {
             "messages": messages,
             "sources": source_rows,
             "sessions": super::sources::sessions_words(l),
-            "memory": memory,
+            "wiki": wiki,
             "log": self.log_page(&entries, &briefs, &c, l)?,
-            "seen": self.seen_view(&s, &sources, &c, l)?,
+            "seen": self.seen_view(&s, &c, l)?,
             "talkable": step.is_none() || step == Some("sources"),
             "weixin": self.weixin_view(&c, l)?,
         }))
-    }
-
-    /// 另一个我: the entries by topic, each with where it came from, when, and whether it is new or
-    /// changed today (with what it was); and how many there are.
-    fn memory_page(
-        &self,
-        entries: &[LogEntry],
-        midnight: i64,
-        names: &std::collections::HashMap<&str, &str>,
-        c: &Clock,
-        l: Lang,
-    ) -> Result<(Value, usize)> {
-        let memory = self.db.assistant_memory()?;
-        let mut topics: Vec<(String, Vec<Value>)> = vec![];
-        let (mut new, mut changed) = (0, 0);
-        for m in &memory {
-            let mut from: Vec<&str> = vec![];
-            for id in &m.basis {
-                if let Some(name) = self.db.item(id)?.and_then(|it| names.get(it.source.as_str()).copied())
-                    && !from.contains(&name)
-                {
-                    from.push(name);
-                }
-            }
-            let from = match (m.basis.is_empty(), from.is_empty()) {
-                (true, _) => tr!(l, "你说的", "You said"),
-                (false, true) => tr!(l, "依据的内容已经不在了", "What it rested on is gone"),
-                (false, false) => from.join(&tr!(l, "、", ", ")),
-            };
-            // What it was before today's first change, from the log.
-            let was = entries
-                .iter()
-                .rev()
-                .find(|e| {
-                    e.kind == LogKind::Memory
-                        && e.at >= midnight
-                        && e.data["after"]["id"] == m.id.as_str()
-                        && e.data["before"].is_object()
-                })
-                .and_then(|e| e.data["before"]["text"].as_str())
-                .filter(|t| *t != m.text);
-            let tag = if m.created_at >= midnight {
-                new += 1;
-                Some(tr!(l, "今天", "Today"))
-            } else if m.updated_at >= midnight {
-                changed += 1;
-                Some(tr!(l, "今天改过", "Changed today"))
-            } else {
-                None
-            };
-            let row = json!({
-                "id": m.id,
-                "topic": m.topic,
-                "text": m.text,
-                "from": from,
-                "at": c.date_time(m.updated_at, l),
-                "tag": tag,
-                "was": was.map(|w| tr!(l, "原来是「{w}」", "Was \"{w}\"")),
-            });
-            match topics.iter_mut().find(|(t, _)| *t == m.topic) {
-                Some((_, rows)) => rows.push(row),
-                None => topics.push((m.topic.clone(), vec![row])),
-            }
-        }
-        let today = joined(
-            vec![
-                (new, tr!(l, "今天新记 {new} 条", "{new} new today")),
-                (changed, tr!(l, "今天改了 {changed} 条", "{changed} changed today")),
-            ],
-            l,
-        );
-        let line = match today {
-            Some(t) => tr!(l, "{} 条 · {t}", "{} entries · {t}", memory.len()),
-            None => tr!(l, "{} 条", "{} entries", memory.len()),
-        };
-        let page = json!({
-            "line": line,
-            "topics": topics.into_iter().map(|(topic, entries)| json!({ "topic": topic, "entries": entries })).collect::<Vec<_>>(),
-        });
-        Ok((page, memory.len()))
     }
 
     /// 操作记录: what it did, by day, newest first, with the briefs it wrote; each row with what

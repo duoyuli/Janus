@@ -108,7 +108,7 @@ struct GuideSheet: View {
                 place("scope", L.text("提目标"), L.text("在工作区首页写下目标，交给负责人"))
                 place("tray", L.text("收件箱"), L.text("要你回答、审批、验收的事都在这"))
                 place("bubble.left.and.bubble.right", L.text("对话"), L.text("和一个 Agent 或数字员工一对一聊"))
-                place("person.crop.circle", L.text("助理"), L.text("你自己的助理：盯信息、写简报、记待办"))
+                place("person.crop.circle", L.text("助理"), L.text("你自己的助理：盯信息、写简报、找出要跟进的事"))
                 place("iphone", L.text("手机访问"), L.text("在手机上跟进任务、回答请求"))
                 let left = store.onboarding.filter { !$0.done }.count
                 if left > 0 {

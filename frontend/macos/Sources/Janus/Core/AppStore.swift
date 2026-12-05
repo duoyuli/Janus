@@ -70,8 +70,12 @@ final class AppStore {
     var assistantPage: AssistantPage = .home
     /// The part of the context page shown.
     var assistantContext: AssistantContext = .sources
-    /// The message of the assistant's conversation to bring into view once its page shows (「看消息」).
-    var assistantFocus: String?
+    /// The wiki page open on the context page (its name), and the page as the server last wrote it
+    /// (`GET /api/assistant/wiki/page`), read again with the assistant's view.
+    var assistantWikiName: String?
+    var assistantWikiPage: JSON?
+    /// A follow-up's goal opened to read and edit before it goes to a team.
+    var assistantSend: FollowUpSend?
     /// The assistant's settings sheet (its name, model and privacy, WeChat): whether it is open, and its tab.
     var assistantSettingsOpen = false
     var assistantSettingsTab: AssistantSettingsTab = .model

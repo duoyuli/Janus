@@ -33,9 +33,12 @@ pub(super) fn routes() -> Router<Arc<App>> {
         .route("/api/assistant/log/{id}/undo", post(undo))
         .route("/api/assistant/drafts/{id}/send", post(send_draft))
         .route("/api/assistant/drafts/{id}/decline", post(decline_draft))
-        .route("/api/assistant/memory", post(add_memory))
-        .route("/api/assistant/memory/{id}", put(edit_memory).delete(drop_memory))
-        .route("/api/assistant/todos/{id}", put(edit_todo).delete(drop_todo))
+        .route("/api/assistant/wiki/page", get(wiki_page).put(save_page).delete(delete_page))
+        .route("/api/assistant/wiki/page/restore", post(restore_page))
+        .route("/api/assistant/suggestions/{id}/accept", post(accept_suggestion))
+        .route("/api/assistant/suggestions/{id}/dismiss", post(dismiss_suggestion))
+        .route("/api/assistant/follow-ups/{id}", put(edit_follow_up).delete(drop_follow_up))
+        .route("/api/assistant/follow-ups/{id}/send", post(send_follow_up))
         .route("/api/assistant/weixin", delete(weixin_disconnect))
         .route("/api/assistant/weixin/connect", post(weixin_connect))
         .route("/api/assistant/weixin/pin", post(weixin_pin))
@@ -151,24 +154,57 @@ async fn decline_draft(State(app): State<Arc<App>>, UrlPath(id): UrlPath<String>
     reply(app.decline_assistant_draft(&id)?)
 }
 
-async fn add_memory(State(app): State<Arc<App>>, Body(body): Body<Value>) -> ApiResult {
-    reply(app.add_assistant_memory(&body)?)
+/// A page of the wiki, by its name.
+#[derive(Deserialize)]
+pub(super) struct PageQuery {
+    name: String,
 }
 
-async fn edit_memory(State(app): State<Arc<App>>, UrlPath(id): UrlPath<String>, Body(body): Body<Value>) -> ApiResult {
-    reply(app.edit_assistant_memory(&id, Some(&body))?)
+async fn wiki_page(State(app): State<Arc<App>>, Params(q): Params<PageQuery>, Wording(lang): Wording) -> ApiResult {
+    match app.wiki().read(&q.name) {
+        Ok(Some(_)) => reply(app.wiki_page_view(&q.name, lang)?),
+        _ => Err(ApiError::not_found(format!("没有「{}」这一页", q.name))),
+    }
 }
 
-async fn drop_memory(State(app): State<Arc<App>>, UrlPath(id): UrlPath<String>) -> ApiResult {
-    reply(app.edit_assistant_memory(&id, None)?)
+async fn save_page(State(app): State<Arc<App>>, Body(body): Body<Value>) -> ApiResult {
+    reply(app.save_wiki_page(&body)?)
 }
 
-async fn edit_todo(State(app): State<Arc<App>>, UrlPath(id): UrlPath<String>, Body(body): Body<Value>) -> ApiResult {
-    reply(app.edit_assistant_todo(&id, Some(&body))?)
+async fn delete_page(State(app): State<Arc<App>>, Params(q): Params<PageQuery>) -> ApiResult {
+    reply(app.delete_wiki_page(&q.name)?)
 }
 
-async fn drop_todo(State(app): State<Arc<App>>, UrlPath(id): UrlPath<String>) -> ApiResult {
-    reply(app.edit_assistant_todo(&id, None)?)
+async fn restore_page(State(app): State<Arc<App>>, Body(body): Body<Value>) -> ApiResult {
+    reply(app.restore_wiki_page(&body)?)
+}
+
+async fn accept_suggestion(State(app): State<Arc<App>>, UrlPath(id): UrlPath<String>) -> ApiResult {
+    reply(app.accept_suggestion(&id)?)
+}
+
+async fn dismiss_suggestion(State(app): State<Arc<App>>, UrlPath(id): UrlPath<String>) -> ApiResult {
+    reply(app.dismiss_suggestion(&id)?)
+}
+
+async fn edit_follow_up(
+    State(app): State<Arc<App>>,
+    UrlPath(id): UrlPath<String>,
+    Body(body): Body<Value>,
+) -> ApiResult {
+    reply(app.edit_follow_up(&id, Some(&body))?)
+}
+
+async fn drop_follow_up(State(app): State<Arc<App>>, UrlPath(id): UrlPath<String>) -> ApiResult {
+    reply(app.edit_follow_up(&id, None)?)
+}
+
+async fn send_follow_up(
+    State(app): State<Arc<App>>,
+    UrlPath(id): UrlPath<String>,
+    Body(body): Body<Value>,
+) -> ApiResult {
+    reply(app.send_follow_up(&id, &body)?)
 }
 
 async fn weixin_connect(State(app): State<Arc<App>>) -> ApiResult {

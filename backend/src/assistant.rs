@@ -1,16 +1,18 @@
 //! The personal assistant: one agent of the person's own, apart from teams and chats. Sources the
 //! person turns on (a folder, the records of their Claude Code and Codex sessions, the
 //! notifications of chosen apps) are collected into items in Janus's database; the assistant reads
-//! them through its tools, keeps what it learns about the person (`memory`), writes a daily brief,
-//! answers in its conversation, notes todos and proposes changes to a folder.
+//! them through its tools, keeps what it learns about the person in their wiki (`wiki`: Markdown
+//! files they can change themselves), writes a daily brief, answers in its conversation, notes
+//! follow-ups the person can pass to a team (`follow_ups`) and proposes changes to a folder.
 //!
 //! The agent is the pi SDK in a Node.js sidecar (`sidecar`), with the model, endpoint and key the
 //! person configured; it runs one short session per wake (a brief, a message) and has no tools but
 //! the assistant's own (`tools`). What it may do is decided here, not in its prompt:
 //!
-//! - reading items and its memory, and keeping its memory, it just does (memory changes are
-//!   logged and can be restored);
-//! - a todo it notes is done then reported, and can be taken back;
+//! - reading items and the wiki, and keeping the wiki, it just does (each change a commit, logged
+//!   and undone by putting the page back), but what the person wrote there it only suggests
+//!   changing;
+//! - a follow-up it notes is done then reported, and can be taken back;
 //! - a change to a folder the person configured is only ever a proposal: each move and new folder
 //!   listed, nothing done until the person approves the ones they keep (`changes`), and undone
 //!   from the log afterwards. Nothing the assistant reads (an item's text) can approve anything:
@@ -32,6 +34,7 @@ use std::sync::Mutex;
 
 mod bplist;
 mod changes;
+mod follow_ups;
 mod judge;
 pub use judge::QUIET_TALK;
 mod notices;
@@ -46,6 +49,7 @@ mod teams;
 mod tools;
 mod view;
 pub mod weixin;
+pub mod wiki;
 pub mod work;
 
 #[cfg(test)]
@@ -373,6 +377,11 @@ pub struct AssistantState {
     /// Whether the wake under way read words from outside (a notification, a file in a folder):
     /// a goal it writes after that only goes once the person says so (`teams`).
     pub(crate) outside: std::sync::atomic::AtomicBool,
+    /// The items the wake under way read: the only ones it may cite in the wiki.
+    pub(crate) read_items: Mutex<std::collections::HashSet<String>>,
+    /// Held while the wiki's files and history are written, by the assistant, the person's
+    /// routes, or the minute's commit of what they wrote elsewhere: one change at a time.
+    pub(crate) wiki: Mutex<()>,
 }
 
 impl App {
@@ -526,8 +535,9 @@ impl App {
         let _ = self.changes.send(Change::Assistant);
     }
 
-    /// Remove everything the assistant keeps: settings, key, sources, items, memory, proposals,
-    /// todos, messages and log, and the WeChat connection (disconnected first). Its sidecar stays
+    /// Remove everything the assistant keeps: settings, key, sources, items, the wiki (its files
+    /// and history), proposals, follow-ups, messages and log, and the WeChat connection
+    /// (disconnected first). Its sidecar stays
     /// installed (it is cache).
     pub fn forget_assistant(&self) -> Result<Value> {
         {
@@ -541,6 +551,8 @@ impl App {
             self.db.forget_assistant()?;
             crate::layout::remove(&self.cfg.layout.assistant_key());
             crate::layout::remove(&self.cfg.layout.assistant_images());
+            let _wiki = self.assistant.wiki.lock().unwrap();
+            crate::layout::remove(&self.cfg.layout.assistant_wiki());
         }
         self.assistant.collected.lock().unwrap().clear();
         self.assistant.failure.lock().unwrap().clear();

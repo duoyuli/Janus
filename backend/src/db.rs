@@ -17,9 +17,8 @@ mod judge;
 mod memories;
 mod teams;
 mod weixin;
-pub use assistant::{
-    FolderOp, Item, LogEntry, LogKind, MemoryEntry, Message, MessageKind, Picture, Proposal, ProposalStatus, Todo, Via,
-};
+mod wiki;
+pub use assistant::{FolderOp, Item, LogEntry, LogKind, Message, MessageKind, Picture, Proposal, ProposalStatus, Via};
 pub use evidence::{Evidence, Gap, GapKind, NoticeCursor, NoticeItem, RecordBy};
 pub use inbox_marks::InboxMark;
 #[cfg(test)]
@@ -31,6 +30,7 @@ pub use judge::{
 pub use memories::{ChangeBy, Memory, MemoryChange, MemoryKind, MemoryRevision, MemoryWrite, NoteRef};
 pub use teams::{Delegation, DelegationState, DraftWhy, TeamNote, TeamNoteKind};
 pub use weixin::{Lapse, WeixinDelivery, WeixinIn, WeixinLink};
+pub use wiki::{Citation, FollowUp, Suggestion, SuggestionAction, SuggestionState};
 
 #[derive(Serialize, Clone, Debug)]
 pub struct Event {

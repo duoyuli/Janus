@@ -10,7 +10,7 @@ from scenarios.assistant import ask, call, stand_in_sidecar
 
 @scenario("assistant_teams", own=True, budget=60)
 def assistant_teams(ctx, c):
-    """助理把事交给团队：工具栏的「与团队协作」页按四步写出流程，列出每个工作区，默认不能派，不能派时助理派不出去；设成直接派后，助理派出的任务进派发队列，来源是助理，目标里分开写着用户的原话和助理补充的背景，任务记录里标着来自助理；负责人的提问、交付由 Janus 写成带编号的团队消息进对话，用户回答「提问 #1」经助理转给负责人；设成先问我时只起草，对话上方列出草稿，在应用里改过目标再派出，在对话里回复「派N」也能派出，「不派」不派；与团队协作页列出最近派出的任务；应用显示的每一块都和服务端的视图一致"""
+    """助理把事交给团队：工具栏的「与团队协作」页按四步写出流程，列出每个工作区，默认不能派，不能派时助理派不出去；设成直接派后，助理派出的任务进派发队列，来源是助理，目标里分开写着用户的原话和助理补充的背景，任务记录里标着来自助理；负责人的提问、交付由 Janus 写成带编号的团队消息进对话，用户回答「提问 #1」经助理转给负责人；设成先问我时只起草，对话上方列出草稿，在应用里改过目标再派出，在对话里回复「派N」也能派出，「不派」不派；与团队协作页列出最近派出的任务；助理记下的跟进认出是哪个团队的事，用户在应用里看过 Janus 写好的目标后一键派出，只派一次，跟进写着那个任务的状态；应用显示的每一块都和服务端的视图一致"""
     with ctx.private("assistant-teams") as ctx:
         run(ctx, c)
 
@@ -117,6 +117,33 @@ def run(ctx, c):
     ask(ctx, "再把登录页改了", call("delegate", {"workspace": ws, "goal": "登录页也改成深色"}))
     ask(ctx, "不派")
     c(len(runs()) == before + 1 and drafts(server()) == [], "只有一张草稿时回复「不派」，不派出")
+    # A follow-up it noted for this team: the person reads the goal Janus wrote and sends it in one
+    # step, from the app; it goes once, and the follow-up then says how its run stands.
+    ask(ctx, "记一下", call("add_follow_up", {"text": "周五前把首页改版的说明发给客户", "due": "2099-01-01", "team": "site"}))
+    follow_ups = lambda a: a["today"]["followUps"]
+    st = app.until(lambda s: s.get("assistant") is not None and follow_ups(s["assistant"]) and follow_ups(s["assistant"]) == follow_ups(server()),
+                   "应用的跟进和服务端一致", "open assistant", "assistant-page home")
+    f = follow_ups(st["assistant"])[0]
+    c(f["team"] == {"id": ws, "name": "site"} and f["run"] is None and f["goal"].startswith("周五前把首页改版的说明发给客户") and "截止" in f["goal"],
+      f"助理记下一条跟进，认出是 site 团队的事；派出前的目标由 Janus 写好（{f['goal'][:40]}）")
+    c(ctx.api_error("POST", "/api/assistant/follow-ups/" + f["id"] + "/send", {"workspace": ws, "goal": " "})[0] == 400, "目标是空的派不出去")
+    st = app.do("open assistant", "assistant-page home", "assistant-follow-up-send " + f["id"], "shot assistant-follow-up-send")
+    c((st.get("assistantSend") or {}).get("id") == f["id"] and st["assistantSend"]["goal"] == f["goal"] and drawn(app.picture("assistant-follow-up-send")),
+      "应用：点「派给 site」先看到 Janus 写好的目标（assistant-follow-up-send.png）")
+    before = len(runs())
+    app.do("assistant-follow-up-confirm")
+    wait(lambda: len(runs()) == before + 1, "跟进派成目标", 30)
+    goal = next(x for x in runs() if x["dispatchKey"] == "follow-up:" + f["id"])
+    c(ctx.run(goal["id"]).detail()["run"]["goal"] == f["goal"], "派出的目标就是用户看过的那段，来源是助理，key 是这条跟进")
+    st = app.until(lambda s: s.get("assistant") is not None and (follow_ups(s["assistant"]) or [{}])[0].get("run") and follow_ups(s["assistant"]) == follow_ups(server()),
+                   "应用的跟进写着派出的任务", "open assistant", "assistant-page home")
+    sent = follow_ups(st["assistant"])[0]["run"]
+    c(sent["id"] == goal["id"] and sent["line"], f"派出后跟进写着那个任务现在怎样：{sent['line']}")
+    c(ctx.api_error("POST", "/api/assistant/follow-ups/" + f["id"] + "/send", {"workspace": ws, "goal": f["goal"]})[0] == 400 and len(runs()) == before + 1,
+      "一条跟进只派一次")
+    app.do("open assistant", "assistant-page home", "shot assistant-follow-up-sent")
+    c(drawn(app.picture("assistant-follow-up-sent")), "应用：派出后的跟进画出来了（assistant-follow-up-sent.png）")
+
     # The stand-in lead finishes every goal it is given (its go is still there): the ones not yet delivered are stopped.
     # One still being set up answers 409 for a moment.
     def stopped(h):

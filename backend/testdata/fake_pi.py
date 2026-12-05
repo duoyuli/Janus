@@ -6,7 +6,7 @@ same lines on stdin and stdout, and does what the prompt says instead of asking 
 - A prompt line `fail <words>` ends with an error.
 - A prompt line `wait <path>` waits until that file exists: a test holds a wake half way.
 - The brief's prompt (it names search_items and calls nothing) searches the newest items and
-  briefs the first; when an item holds a promise (「答应」), it notes a todo.
+  briefs the first; when an item holds a promise (「答应」), it notes a follow-up.
 - The wake ends with `done`, its text the answers it got, one a line (or `收到` with none).
 - With a lines file as its argument (a JSON list of `{"when", "calls", "say"}`), a prompt holding
   some `when` calls that entry's tools (`[name, args]` each) and answers with its `say` instead:
@@ -111,10 +111,10 @@ if "search_items" in prompt and not any(line.strip().startswith("call ") for lin
     n += 1
     r = call(n, "search_items", {})
     first = r["text"].splitlines()[0] if r["text"] else ""
-    # A promise among the items becomes a todo, as a real brief would note it.
+    # A promise among the items becomes a follow-up, as a real brief would note it.
     if "答应" in r["text"]:
         n += 1
-        call(n, "add_todo", {"text": "回复答应过的事"})
+        call(n, "add_follow_up", {"text": "回复答应过的事"})
     send({"type": "done", "text": "今日简报：" + first})
     sys.exit(0)
 for line in prompt.splitlines():

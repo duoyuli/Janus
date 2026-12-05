@@ -483,6 +483,31 @@ pub const MIGRATIONS: &[Migration] = &[
         name: "Pi 的 API Key 改为和 Codex 一样的自定义 API（接口格式、Base URL、API Key、默认模型）：环境变量里只有 DeepSeek、Anthropic 或 OpenAI 一个 Key 的换成对应的地址和格式，其余的变量留在环境变量里、等用户补上 Base URL",
         steps: &[Step::Home(steps::agents::pi_custom_api)],
     },
+    Migration {
+        version: 52,
+        name: "助理对你的了解改成 Wiki（文件在 Janus home 的 data/assistant/wiki，Git 记历史）：「关于我」的记忆和它的记录删掉；待办改成跟进，可以记下是哪个团队的事、派出去的任务；新增 Wiki 引用的证据和给你写的内容提的建议",
+        steps: &[
+            Step::Sql(
+            "DROP TABLE IF EXISTS assistant_memory;
+             DELETE FROM assistant_log WHERE kind = 'memory';
+             CREATE TABLE IF NOT EXISTS assistant_follow_ups (
+                 id TEXT PRIMARY KEY, text TEXT NOT NULL, due INTEGER, done_at INTEGER, created_at INTEGER NOT NULL,
+                 team TEXT, page TEXT, run TEXT);
+             UPDATE assistant_log SET kind = 'follow_up',
+                 data = json_set(json_remove(data, '$.todo'), '$.followUp', json_extract(data, '$.todo'))
+             WHERE kind = 'todo';
+             CREATE TABLE IF NOT EXISTS assistant_citations (
+                 id TEXT PRIMARY KEY, item TEXT NOT NULL, source TEXT NOT NULL, title TEXT NOT NULL, quote TEXT NOT NULL,
+                 body TEXT NOT NULL, at INTEGER NOT NULL, created_at INTEGER NOT NULL);
+             CREATE TABLE IF NOT EXISTS assistant_suggestions (
+                 id TEXT PRIMARY KEY, page TEXT NOT NULL, item TEXT, action TEXT NOT NULL, was TEXT NOT NULL,
+                 text TEXT NOT NULL, why TEXT NOT NULL, refs TEXT NOT NULL, state TEXT NOT NULL,
+                 created_at INTEGER NOT NULL, decided_at INTEGER);
+             CREATE INDEX IF NOT EXISTS assistant_suggestions_open ON assistant_suggestions (state, created_at);",
+            ),
+            Step::Custom(steps::assistant::todos_become_follow_ups),
+        ],
+    },
 ];
 
 /// The data version this build reads and writes.

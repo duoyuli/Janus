@@ -1,10 +1,10 @@
-//! What the app shows of proactive judging, in the person's words: what it saw, on 「信息源」 (every event and
-//! where it went, its state worked out from its rows), today's counts, and the messages it wrote
-//! (a tell, a digest).
+//! What the app shows of proactive judging, in the person's words: today's counts on the
+//! notifications source (worked out from the events' rows, never stored), and the messages it
+//! wrote (a tell, a digest).
 // @project-doc docs/interfaces/20261031-http_api.md#assistant
 
 use super::{Settings, Source};
-use crate::db::{BatchState, DecisionKind, Dropped, HOLD_MS, Listed, Message, MessageKind, SeenEvent, SkipWhy};
+use crate::db::{BatchState, DecisionKind, Dropped, HOLD_MS, Listed, Message, MessageKind, SeenEvent};
 use crate::lang::{Lang, tr};
 use crate::orchestrator::App;
 use crate::text::{Clock, one_line};
@@ -12,11 +12,7 @@ use anyhow::Result;
 use serde_json::{Value, json};
 use std::collections::HashSet;
 
-/// How far back the page lists events: past the `HOLD_MS` an event waits for a digest, so one held
-/// too long is seen expired.
-const SEEN_MS: i64 = 7 * 24 * 3600 * 1000;
-
-/// Where an event is, as the page names it. Worked out from its rows, never stored.
+/// Where an event is. Worked out from its rows, never stored.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(super) enum Seen {
     Queued,
@@ -31,11 +27,11 @@ pub(super) enum Seen {
 }
 
 impl Seen {
-    fn of(e: &SeenEvent, now: i64) -> Seen {
+    pub(super) fn of(e: &SeenEvent, now: i64) -> Seen {
         if e.dropped == Some(Dropped::Revoked) {
             return Seen::Revoked;
         }
-        match e.decision.as_ref().map(|d| d.kind) {
+        match e.decision {
             Some(DecisionKind::Tell) => return Seen::Told,
             Some(DecisionKind::Skip) => return Seen::Skipped,
             None => {}
@@ -57,194 +53,34 @@ impl Seen {
             Seen::Queued
         }
     }
-
-    fn key(self) -> &'static str {
-        match self {
-            Seen::Queued => "queued",
-            Seen::Judging => "judging",
-            Seen::Told => "told",
-            Seen::Skipped => "skipped",
-            Seen::Held => "held",
-            Seen::Digested => "digested",
-            Seen::Failed => "failed",
-            Seen::Expired => "expired",
-            Seen::Revoked => "revoked",
-        }
-    }
-
-    /// The tone of its pill: told violet, held amber, not handled red, the rest quiet.
-    fn tone(self) -> &'static str {
-        match self {
-            Seen::Told => "violet",
-            Seen::Held | Seen::Digested => "amber",
-            Seen::Failed | Seen::Expired => "red",
-            Seen::Queued | Seen::Judging => "blue",
-            Seen::Skipped | Seen::Revoked => "gray",
-        }
-    }
-
-    /// Which of the page's lists it is in: what to look at, what was let be, what was not
-    /// handled; what was withdrawn is only in the list of all.
-    fn group(self) -> &'static str {
-        match self {
-            Seen::Skipped => "skipped",
-            Seen::Failed | Seen::Expired => "failed",
-            Seen::Revoked => "revoked",
-            _ => "main",
-        }
-    }
-
-    fn label(self, l: Lang) -> String {
-        match self {
-            Seen::Queued => tr!(l, "等你空闲", "Waiting for you"),
-            Seen::Judging => tr!(l, "判断中", "Judging"),
-            Seen::Told => tr!(l, "告诉了", "Told"),
-            Seen::Skipped => tr!(l, "没打扰", "Let be"),
-            Seen::Held => tr!(l, "留到摘要", "Held"),
-            Seen::Digested => tr!(l, "已收入摘要", "In a digest"),
-            Seen::Failed => tr!(l, "没处理成", "Not handled"),
-            Seen::Expired => tr!(l, "过期", "Expired"),
-            Seen::Revoked => tr!(l, "作废", "Withdrawn"),
-        }
-    }
-}
-
-fn why_label(why: SkipWhy, l: Lang) -> String {
-    match why {
-        SkipWhy::NotForYou => tr!(l, "和你无关", "Not for you"),
-        SkipWhy::LowValue => tr!(l, "价值不高", "Of little value"),
-        SkipWhy::Other => tr!(l, "其他", "Other"),
-    }
-}
-
-/// The line under an event: why it is where it is.
-fn why_line(e: &SeenEvent, state: Seen, now: i64, l: Lang) -> String {
-    match state {
-        Seen::Skipped => {
-            let why = e.decision.as_ref().and_then(|d| d.why).map(|w| why_label(w, l)).unwrap_or_default();
-            match e.decision.as_ref().and_then(|d| d.note.as_deref()) {
-                Some(note) => tr!(l, "{why}：{note}", "{why}: {note}"),
-                None => why,
-            }
-        }
-        Seen::Held => tr!(l, "安静时段留下，结束后列进「留下的事」", "Held in the quiet hours; listed when they end"),
-        Seen::Digested if e.held.is_some() => {
-            tr!(l, "安静时段留下，已列进「留下的事」", "Held in the quiet hours; listed since")
-        }
-        Seen::Digested if e.batch == Some(BatchState::Failed) => tr!(
-            l,
-            "判断了三次都没交回合法结果，已列进「留下的事」",
-            "Three judgments handed in nothing valid; listed since"
-        ),
-        Seen::Digested => {
-            tr!(l, "6 小时内没等到你空闲，已列进「留下的事」", "You were not idle within 6 hours; listed since")
-        }
-        Seen::Failed => tr!(
-            l,
-            "判断了三次都没交回合法结果，会列进下一次「留下的事」",
-            "Three judgments handed in nothing valid; it goes in the next digest"
-        ),
-        Seen::Expired if now - e.created_at >= HOLD_MS => tr!(
-            l,
-            "过期未处理：等了 3 天没列进「留下的事」",
-            "Expired, not handled: not listed in a digest within 3 days"
-        ),
-        Seen::Expired => tr!(
-            l,
-            "6 小时内没等到你空闲，会列进下一次「留下的事」",
-            "You were not idle within 6 hours; it goes in the next digest"
-        ),
-        Seen::Revoked => tr!(
-            l,
-            "主动判断撤回了（改了档位、删了来源或关了主动提醒），不再处理",
-            "Judging was withdrawn (tier changed, source removed or proactive off); not handled"
-        ),
-        Seen::Queued | Seen::Judging | Seen::Told => String::new(),
-    }
-}
-
-/// What an event says: its title, else its body; or why its words are gone.
-fn what(title: Option<&str>, body: Option<&str>, source_gone: bool, l: Lang) -> String {
-    match (title.filter(|t| !t.is_empty()), body) {
-        (Some(t), _) => one_line(t, 60),
-        (None, Some(b)) if !b.is_empty() => one_line(b, 60),
-        _ if source_gone => tr!(l, "来源已删除", "Source removed"),
-        _ => tr!(l, "原文已过期", "Words expired"),
-    }
 }
 
 impl App {
-    /// What it saw (on 「信息源」) and today's counts.
-    pub(super) fn seen_view(&self, s: &Settings, sources: &[Source], c: &Clock, l: Lang) -> Result<Value> {
-        let kept: HashSet<&str> = sources.iter().map(|s| s.id.as_str()).collect();
-        let events = self.db.seen_events(c.now - SEEN_MS)?;
+    /// Today's counts of what came in to be judged, in one line under the notifications source,
+    /// with how judging goes now and what last went wrong.
+    pub(super) fn seen_view(&self, s: &Settings, c: &Clock, l: Lang) -> Result<Value> {
         let (midnight, minute) = c.today();
         let mut today = [0usize; 4];
-        let (mut skipped, mut failed) = (0, 0);
-        let rows: Vec<Value> = events
-            .iter()
-            .map(|e| {
-                let state = Seen::of(e, c.now);
-                match state.group() {
-                    "skipped" => skipped += 1,
-                    "failed" => failed += 1,
-                    _ => {}
-                }
-                if e.created_at >= midnight {
-                    today[0] += 1;
-                    match state {
-                        Seen::Told => today[1] += 1,
-                        Seen::Held | Seen::Digested => today[2] += 1,
-                        Seen::Skipped => today[3] += 1,
-                        _ => {}
-                    }
-                }
-                let gone = !kept.contains(e.source.as_str());
-                let mut why = why_line(e, state, c.now, l);
-                if gone && state != Seen::Revoked {
-                    why = match why.is_empty() {
-                        true => tr!(l, "来源已删除", "Source removed"),
-                        false => tr!(l, "{why} · 来源已删除", "{why} · source removed"),
-                    };
-                }
-                json!({
-                    "id": e.id,
-                    "at": if e.delivered_at >= midnight { c.time(e.delivered_at) } else { c.date_time(e.delivered_at, l) },
-                    "what": what(e.title.as_deref(), e.body.as_deref(), gone, l),
-                    "app": e.app,
-                    "why": why,
-                    "state": state.key(),
-                    "group": state.group(),
-                    "pill": { "text": state.label(l), "tone": state.tone() },
-                    "message": e.decision.as_ref().and_then(|d| d.message.clone()),
-                    "sourceGone": gone,
-                })
-            })
-            .collect();
-        // Each list a row's `group` names; the one of what was not handled only when it has any.
-        let filters: Vec<Value> = [
-            Some(json!({ "key": "main", "label": tr!(l, "要看的", "To look at") })),
-            Some(json!({ "key": "skipped", "label": tr!(l, "没打扰 {skipped}", "Let be {skipped}") })),
-            (failed > 0)
-                .then(|| json!({ "key": "failed", "label": tr!(l, "没处理成 {failed}", "Not handled {failed}") })),
-            Some(json!({ "key": "all", "label": tr!(l, "全部", "All") })),
-        ]
-        .into_iter()
-        .flatten()
-        .collect();
-        let quiet = s.quiet_at(minute);
+        for e in self.db.seen_events(midnight)?.iter().filter(|e| e.created_at >= midnight) {
+            today[0] += 1;
+            match Seen::of(e, c.now) {
+                Seen::Told => today[1] += 1,
+                Seen::Held | Seen::Digested => today[2] += 1,
+                Seen::Skipped => today[3] += 1,
+                _ => {}
+            }
+        }
+        let line = match today {
+            [0, ..] => tr!(l, "今天还没有要判断的事", "Nothing to judge today yet"),
+            [n, told, held, skipped] => tr!(
+                l,
+                "今天看了 {n} 件：告诉你 {told} 件、留下 {held} 件、没打扰 {skipped} 件",
+                "Today: {n} seen, {told} told, {held} held, {skipped} let be"
+            ),
+        };
         let failure = self.assistant.failure.lock().unwrap().get(&super::work::Job::Judge).cloned();
         Ok(json!({
-            "events": rows,
-            "skipped": skipped,
-            "filters": filters,
-            "skippedLine": (skipped > 0).then(|| tr!(l, "没打扰的 {skipped} 件折叠了", "{skipped} let be, folded")),
-            "note": tr!(
-                l,
-                "只列「主动判断」档的应用来的事，最近 7 天。只收集的应用不在这里。",
-                "Only what came from apps in a judging tier, the last 7 days. Apps only collected are not here."
-            ),
-            "empty": tr!(l, "还没有。", "Nothing yet."),
+            "line": line,
             "failure": failure.map(|e| tr!(l, "上一次判断没做成：{e}", "The last judgment failed: {e}")),
             "today": [
                 { "n": today[0], "label": tr!(l, "看了", "Seen") },
@@ -252,7 +88,7 @@ impl App {
                 { "n": today[2], "label": tr!(l, "留下的", "Held") },
                 { "n": today[3], "label": tr!(l, "没打扰", "Let be") },
             ],
-            "caption": if quiet {
+            "caption": if s.quiet_at(minute) {
                 tr!(l, "安静时段：来的事先留着，{} 后列一份「留下的事」给你。", "Quiet hours: what comes in is held, and listed after {}.", s.quiet_to)
             } else {
                 tr!(

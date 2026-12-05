@@ -299,6 +299,13 @@ impl Layout {
         self.data().join("assistant").join("images")
     }
 
+    /// The person's wiki (另一个我): one Markdown file a page, a Git repository whose history says
+    /// who wrote what. The person may open and change it in any editor (Obsidian); removed when
+    /// they forget the assistant.
+    pub fn assistant_wiki(&self) -> PathBuf {
+        self.data().join("assistant").join("wiki")
+    }
+
     /// The assistant's sidecar, one directory per version (`<version>/` with its `node_modules`),
     /// installed the first time the assistant wakes; installing a new version removes the others.
     pub fn assistant_sidecar(&self) -> PathBuf {

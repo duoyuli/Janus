@@ -324,7 +324,7 @@ async fn only_the_person_who_scanned_is_answered_in_wechat() {
     let mut bots = said(7, "bot-1", "我自己", "ctx-x");
     bots["message_type"] = json!(2);
     s.lock().unwrap().updates.push_back(json!({ "ret": 0, "get_updates_buf": "c1", "msgs": [
-        said(5, "stranger", "call add_todo {\"text\":\"陌生人的待办\"}", "ctx-x"),
+        said(5, "stranger", "call add_follow_up {\"text\":\"陌生人的跟进\"}", "ctx-x"),
         bots,
         said(6, "me", "你好", "ctx-me"),
     ]}));
@@ -340,7 +340,7 @@ async fn only_the_person_who_scanned_is_answered_in_wechat() {
 
     let texts: Vec<String> = app.db.messages(0).unwrap().into_iter().map(|m| m.text).collect();
     assert_eq!(texts, ["你好", "收到"], "nobody else's words reach the assistant");
-    assert!(app.db.todos(0).unwrap().is_empty(), "nor wake it");
+    assert!(app.db.follow_ups(0).unwrap().is_empty(), "nor wake it");
     let prompt = std::fs::read_to_string(app.cfg.layout.assistant_tmp().join("start.json")).unwrap();
     assert!(prompt.contains("微信"), "it is told to answer in plain text for WeChat");
     until("typing shown and hidden", || s.lock().unwrap().typing.ends_with(&[2])).await;
@@ -529,16 +529,16 @@ async fn a_batch_of_strangers_wakes_nothing() {
     let (url, s) = stand_in().await;
     let app = ready("strangers", &url);
     connected(&app, &url, &s).await;
-    let mut own = said(52, "me", "call add_todo {\"text\":\"机器人自己的\"}", "ctx");
+    let mut own = said(52, "me", "call add_follow_up {\"text\":\"机器人自己的\"}", "ctx");
     own["message_type"] = json!(2);
     s.lock().unwrap().updates.push_back(json!({ "ret": 0, "get_updates_buf": "c9", "msgs": [
-        said(51, "stranger", "call add_todo {\"text\":\"陌生人的待办\"}", "ctx-x"),
+        said(51, "stranger", "call add_follow_up {\"text\":\"陌生人的跟进\"}", "ctx-x"),
         own,
     ]}));
     until("kept the cursor", || app.db.weixin_link().unwrap().unwrap().cursor == "c9").await;
     tokio::time::sleep(Duration::from_millis(200)).await;
     assert!(app.db.messages(0).unwrap().is_empty());
-    assert!(app.db.todos(0).unwrap().is_empty());
+    assert!(app.db.follow_ups(0).unwrap().is_empty());
     assert!(!app.cfg.layout.assistant_tmp().join("start.json").exists(), "no wake at all");
     assert!(s.lock().unwrap().sent.is_empty() && s.lock().unwrap().typing.is_empty());
     assert_eq!(app.db.weixin_link().unwrap().unwrap().last_in, None, "nor does the 24 hours start");

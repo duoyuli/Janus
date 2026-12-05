@@ -1,6 +1,7 @@
 //! What the assistant keeps in Janus's database, besides its settings and sources (`configs`):
-//! the items its sources collected, its memory of the person, the folder changes it proposed, the
-//! todos it noted, its conversation and briefs, and the log of everything it did.
+//! the items its sources collected, the folder changes it proposed, its conversation and briefs,
+//! and the log of everything it did. Its wiki is files (`assistant::wiki`); what goes with it is
+//! in `wiki`.
 // @project-doc docs/domains/20261202-assistant.md#storage
 
 use super::Db;
@@ -22,19 +23,6 @@ pub struct Item {
     pub body: String,
     /// When it happened: the file's or record's last change, the notification's delivery.
     pub at: i64,
-}
-
-/// One thing the assistant keeps about the person.
-#[derive(Clone, Debug, PartialEq)]
-pub struct MemoryEntry {
-    pub id: String,
-    /// What it is about, in a few words: "工作", "偏好", "家人"…
-    pub topic: String,
-    pub text: String,
-    /// The items it rests on.
-    pub basis: Vec<String>,
-    pub created_at: i64,
-    pub updated_at: i64,
 }
 
 /// One change in a folder: a new folder, or a file or folder moved (a rename is a move in place).
@@ -67,16 +55,6 @@ pub struct Proposal {
     pub status: ProposalStatus,
     pub created_at: i64,
     pub decided_at: Option<i64>,
-}
-
-/// A todo the assistant noted for the person.
-#[derive(Clone, Debug)]
-pub struct Todo {
-    pub id: String,
-    pub text: String,
-    pub due: Option<i64>,
-    pub done_at: Option<i64>,
-    pub created_at: i64,
 }
 
 wire_enum! {
@@ -136,10 +114,15 @@ wire_enum! {
     /// What a log entry records. Its data has what the view writes it with and what undoing it
     /// needs.
     pub enum LogKind {
-        /// The assistant kept, rewrote or dropped a memory entry (`before`, `after`).
-        Memory = "memory",
-        /// The assistant noted a todo (`todo`, `text`).
-        Todo = "todo",
+        /// A page of the wiki changed in one commit (`page`, `commit`, `author`: who wrote it,
+        /// `line`: what changed, in words); undoing it puts the page back as it was before, while
+        /// nothing changed it since.
+        Wiki = "wiki",
+        /// The assistant would change what the person wrote in the wiki, and asks them
+        /// (`suggestion`, `page`, `text`).
+        Suggested = "suggested",
+        /// The assistant noted a follow-up (`followUp`, `text`).
+        FollowUp = "follow_up",
         /// The assistant proposed folder changes (`proposal`, `title`, `count`).
         Proposed = "proposed",
         /// The person approved some of a proposal's changes, and they were made (`proposal`,
@@ -155,8 +138,9 @@ wire_enum! {
         Judged = "judged",
         /// Janus listed what was held (`digest`, `message`, `count`).
         Digest = "digest",
-        /// The assistant sent a goal to a team (`delegation`, `run`, `team`, `goal`); undoing it
-        /// stops the run, while it is not delivered.
+        /// A goal went to a team (`run`, `team`, `goal`, and `delegation` when the assistant
+        /// wrote it from the person's message, `followUp` when the person passed a follow-up on);
+        /// undoing it stops the run, while it is not delivered.
         Delegated = "delegated",
         /// The assistant wrote a goal for a team, to go once the person says so (`delegation`,
         /// `team`, `goal`, `code`).
@@ -185,18 +169,6 @@ fn item_of(r: &rusqlite::Row) -> rusqlite::Result<Item> {
 }
 
 const ITEM: &str = "SELECT id, source, key, title, body, at FROM assistant_items";
-
-fn memory_of(r: &rusqlite::Row) -> rusqlite::Result<MemoryEntry> {
-    let basis: String = r.get(3)?;
-    Ok(MemoryEntry {
-        id: r.get(0)?,
-        topic: r.get(1)?,
-        text: r.get(2)?,
-        basis: serde_json::from_str(&basis).unwrap_or_default(),
-        created_at: r.get(4)?,
-        updated_at: r.get(5)?,
-    })
-}
 
 fn proposal_of(r: &rusqlite::Row) -> rusqlite::Result<Proposal> {
     let ops: String = r.get(4)?;
@@ -369,40 +341,6 @@ impl Db {
         Ok(rows.collect::<rusqlite::Result<_>>()?)
     }
 
-    pub fn assistant_memory(&self) -> Result<Vec<MemoryEntry>> {
-        let conn = self.0.lock().unwrap();
-        let mut stmt = conn.prepare(
-            "SELECT id, topic, text, basis, created_at, updated_at FROM assistant_memory ORDER BY topic, updated_at DESC",
-        )?;
-        let rows = stmt.query_map([], memory_of)?;
-        Ok(rows.collect::<rusqlite::Result<_>>()?)
-    }
-
-    pub fn assistant_memory_entry(&self, id: &str) -> Result<Option<MemoryEntry>> {
-        let conn = self.0.lock().unwrap();
-        Ok(conn
-            .query_row(
-                "SELECT id, topic, text, basis, created_at, updated_at FROM assistant_memory WHERE id = ?1",
-                params![id],
-                memory_of,
-            )
-            .optional()?)
-    }
-
-    pub fn put_assistant_memory(&self, m: &MemoryEntry) -> Result<()> {
-        self.0.lock().unwrap().execute(
-            "INSERT INTO assistant_memory (id, topic, text, basis, created_at, updated_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6)
-             ON CONFLICT(id) DO UPDATE SET topic = ?2, text = ?3, basis = ?4, updated_at = ?6",
-            params![m.id, m.topic, m.text, serde_json::to_string(&m.basis)?, m.created_at, m.updated_at],
-        )?;
-        Ok(())
-    }
-
-    pub fn drop_assistant_memory(&self, id: &str) -> Result<()> {
-        self.0.lock().unwrap().execute("DELETE FROM assistant_memory WHERE id = ?1", params![id])?;
-        Ok(())
-    }
-
     pub fn put_proposal(&self, p: &Proposal) -> Result<()> {
         self.0.lock().unwrap().execute(
             "INSERT INTO assistant_proposals (id, source, title, why, ops, status, created_at, decided_at)
@@ -442,52 +380,6 @@ impl Db {
         )?;
         let rows = stmt.query_map([], proposal_of)?;
         Ok(rows.collect::<rusqlite::Result<_>>()?)
-    }
-
-    pub fn put_todo(&self, t: &Todo) -> Result<()> {
-        self.0.lock().unwrap().execute(
-            "INSERT INTO assistant_todos (id, text, due, done_at, created_at) VALUES (?1, ?2, ?3, ?4, ?5)
-             ON CONFLICT(id) DO UPDATE SET text = ?2, due = ?3, done_at = ?4",
-            params![t.id, t.text, t.due, t.done_at, t.created_at],
-        )?;
-        Ok(())
-    }
-
-    pub fn drop_todo(&self, id: &str) -> Result<()> {
-        self.0.lock().unwrap().execute("DELETE FROM assistant_todos WHERE id = ?1", params![id])?;
-        Ok(())
-    }
-
-    /// Todos not done, and those done in the last day, the open ones first.
-    pub fn todos(&self, done_since: i64) -> Result<Vec<Todo>> {
-        let conn = self.0.lock().unwrap();
-        let mut stmt = conn.prepare(
-            "SELECT id, text, due, done_at, created_at FROM assistant_todos
-             WHERE done_at IS NULL OR done_at >= ?1 ORDER BY done_at IS NOT NULL, COALESCE(due, created_at)",
-        )?;
-        let rows = stmt.query_map(params![done_since], |r| {
-            Ok(Todo { id: r.get(0)?, text: r.get(1)?, due: r.get(2)?, done_at: r.get(3)?, created_at: r.get(4)? })
-        })?;
-        Ok(rows.collect::<rusqlite::Result<_>>()?)
-    }
-
-    pub fn todo(&self, id: &str) -> Result<Option<Todo>> {
-        let conn = self.0.lock().unwrap();
-        Ok(conn
-            .query_row(
-                "SELECT id, text, due, done_at, created_at FROM assistant_todos WHERE id = ?1",
-                params![id],
-                |r| {
-                    Ok(Todo {
-                        id: r.get(0)?,
-                        text: r.get(1)?,
-                        due: r.get(2)?,
-                        done_at: r.get(3)?,
-                        created_at: r.get(4)?,
-                    })
-                },
-            )
-            .optional()?)
     }
 
     pub fn add_message(&self, m: &Message) -> Result<()> {
@@ -684,8 +576,8 @@ impl Db {
             params![super::ConfigKind::Assistant.as_str(), super::ConfigKind::AssistantSource.as_str()],
         )?;
         tx.execute_batch(
-            "DELETE FROM assistant_items; DELETE FROM assistant_memory; DELETE FROM assistant_proposals;
-             DELETE FROM assistant_todos; DELETE FROM assistant_messages; DELETE FROM assistant_log;
+            "DELETE FROM assistant_items; DELETE FROM assistant_proposals;
+             DELETE FROM assistant_follow_ups; DELETE FROM assistant_citations; DELETE FROM assistant_suggestions; DELETE FROM assistant_messages; DELETE FROM assistant_log;
              DELETE FROM assistant_evidence; DELETE FROM assistant_notice_cursors; DELETE FROM assistant_gaps;
              DELETE FROM assistant_weixin; DELETE FROM assistant_weixin_seen; DELETE FROM assistant_weixin_replies;
              DELETE FROM assistant_weixin_briefs;

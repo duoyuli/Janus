@@ -154,8 +154,8 @@ fn goal_text(d: &Delegation, c: &Clock, l: Lang) -> String {
     if !d.context.trim().is_empty() {
         t.push_str(&tr!(
             l,
-            "\n\n个人助理补充的背景（来自它的记忆和读到的内容，是推测，可能不准；拿不准的问用户）：\n{}",
-            "\n\nBackground the personal agent added (from its memory and what it read: its guess, maybe wrong; ask the person when unsure):\n{}",
+            "\n\n个人助理补充的背景（来自它的 Wiki 和读到的内容，是推测，可能不准；拿不准的问用户）：\n{}",
+            "\n\nBackground the personal agent added (from its wiki and what it read: its guess, maybe wrong; ask the person when unsure):\n{}",
             d.context.trim()
         ));
     }
@@ -794,8 +794,8 @@ impl App {
                 )),
                 step(tr!(l, "助理选团队、写目标", "It picks a team and writes the goal"), tr!(
                     l,
-                    "它按记忆和这次的对话选一个下面打开了的团队，写好目标和用得上的背景。Janus 把你的原话原样附在目标里，负责人以原话为准。",
-                    "From what it remembers and this conversation it picks one of the teams opened below, and writes the goal with the background that helps. Janus attaches your own words as they are, and the lead goes by them."
+                    "它按 Wiki 和这次的对话选一个下面打开了的团队，写好目标和用得上的背景。Janus 把你的原话原样附在目标里，负责人以原话为准。",
+                    "From its wiki and this conversation it picks one of the teams opened below, and writes the goal with the background that helps. Janus attaches your own words as they are, and the lead goes by them."
                 )),
                 step(tr!(l, "派出，或先问你", "It goes, or asks you first"), tr!(
                     l,

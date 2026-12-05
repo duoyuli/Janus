@@ -1,14 +1,14 @@
 import SwiftUI
 
 // The assistant's pages of what it wrote: every brief to look back at, and, on its context page,
-// what it keeps about the person (另一个我) and what it did (操作记录). Each is the server's view;
+// what it did (操作记录); the wiki it writes (另一个我) is in `AssistantWiki`. Each is the server's view;
 // the page only lays it out.
 // @project-doc docs/architecture/20261031-frontend.md#assistant
 
 /// When the daily brief is written, behind a button that says how it stands (the server's words:
 /// 「每天 08:30」 or 「每日简报已关闭」): a panel with the brief's switch and time. Saved only by
 /// 「保存」; 「取消」 leaves it as it was. The time is in Janus's time zone. How often it organizes
-/// in between heads its memory (`AssistantOrganizeRow`).
+/// in between heads the wiki (`AssistantOrganizeRow`).
 // @project-doc docs/architecture/20261031-frontend.md#assistant
 struct AssistantSchedule: View {
     let store: AppStore
@@ -97,7 +97,8 @@ struct AssistantSchedule: View {
 }
 
 /// The briefs, kept until the person deletes them: the days on the left, the one picked on the
-/// right with what it read, what it did, and what happened after it, for looking back.
+/// right with what it read, what it did, and what happened after it, for looking back. Under the
+/// latest, what Janus lists for the person to act on (`AssistantBriefBlocks`).
 struct AssistantBriefs: View {
     let store: AppStore
     let view: JSON
@@ -155,6 +156,7 @@ struct AssistantBriefs: View {
                     if let r = b["result"].string {
                         Text(r).font(.callout).foregroundStyle(.secondary)
                     }
+                    AssistantBriefBlocks(store: store, brief: b, sendTo: view["today"]["sendTo"].array)
                     SectionTitle(title: L.text("那天之后"))
                     let after = b["after"].array
                     if after.isEmpty {
@@ -185,80 +187,54 @@ struct AssistantBriefs: View {
     }
 }
 
-/// 另一个我: what the assistant keeps about the person, by topic; each entry with where it came
-/// from, whether it is new or changed today (and what it was), to rewrite or delete; and a way to
-/// write one of their own.
-struct AssistantMemory: View {
+/// Under a brief, the blocks Janus lists, each only when it has something: the follow-ups that can
+/// go to a team (on the latest brief), the suggestions on what the person wrote (on the latest),
+/// and the wiki's changes in the brief's window, each opening its page.
+struct AssistantBriefBlocks: View {
     let store: AppStore
-    let view: JSON
-    @Local private var editing: String?
-    @Local private var text = ""
-    @Local private var adding = false
-    @Local private var topic = ""
+    let brief: JSON
+    let sendTo: [JSON]
 
     var body: some View {
-        let page = view["memory"]
-        let topics = page["topics"].array
-        AssistantContextLead(text: L.text("助理从你的对话、通知和会话里自己记的，不用审批，你随时能改、能删")) {
-            Button(L.text("自己写一条")) { adding = true; text = ""; topic = "" }
+        let send = brief["send"].array
+        let review = brief["review"].array
+        let changes = brief["changes"].array
+        if !send.isEmpty {
+            block(L.text("可以派出去的"), count: send.count) {
+                ForEach(send, id: \.["id"].str) { f in AssistantFollowUpRow(store: store, row: f, sendTo: sendTo) }
+            }
         }
-        Card { AssistantOrganizeRow(store: store, setup: view["setup"]) }
-        Text(page["line"].str).font(.callout).foregroundStyle(.secondary)
-        if adding {
-            Card {
-                HStack {
-                    TextField(L.text("主题，比如 工作"), text: $topic).textFieldStyle(.roundedBorder).frame(width: 140)
-                    TextField(L.text("内容"), text: $text, axis: .vertical).textFieldStyle(.roundedBorder)
-                    Button(L.text("保存")) {
-                        Task { if await store.addAssistantMemory(topic: topic, text: text) { adding = false } }
+        if !review.isEmpty {
+            block(L.text("要你看一眼的"), count: review.count) {
+                ForEach(review, id: \.["id"].str) { s in AssistantSuggestionRow(store: store, suggestion: s) }
+            }
+        }
+        if !changes.isEmpty {
+            block(L.text("Wiki 的变化"), count: changes.count) {
+                ForEach(changes, id: \.["commit"].str) { c in
+                    HStack(alignment: .firstTextBaseline, spacing: 8) {
+                        Text(verbatim: "\(c["who"].str) · \(c["line"].str)").fixedSize(horizontal: false, vertical: true)
+                        Spacer(minLength: 8)
+                        Text(c["at"].str).font(.caption).foregroundStyle(.secondary)
+                        if let page = c["page"].string {
+                            Button(L.text("看")) { Task { await store.openWikiPage(page) } }.buttonStyle(.link)
+                                .help(L.text("打开「另一个我」里的这一页"))
+                        }
                     }
-                    .buttonStyle(.primary).disabled(text.trimmingCharacters(in: .whitespaces).isEmpty)
-                    Button(L.text("取消")) { adding = false }
                 }
             }
         }
-        if topics.isEmpty && !adding {
-            EmptyNote(L.text("还没有。助理读了信息源后，会把你的身份、工作、偏好这类长期的事记在这里；你在对话里说的也会记进来。"))
-        }
-        ForEach(topics, id: \.["topic"].str) { t in
-            SectionTitle(title: t["topic"].str)
-            VStack(spacing: 6) {
-                ForEach(t["entries"].array, id: \.["id"].str) { m in entry(m) }
+    }
+
+    private func block<Rows: View>(_ title: String, count: Int, @ViewBuilder rows: () -> Rows) -> some View {
+        Card(padding: 12, spacing: 8) {
+            HStack(spacing: 6) {
+                Text(title).font(.headline)
+                Text(verbatim: "\(count)").font(.callout.monospacedDigit()).foregroundStyle(.secondary)
             }
+            rows()
         }
-    }
-
-    private func entry(_ m: JSON) -> some View {
-        let id = m["id"].str
-        return Card(padding: 0, spacing: 0) {
-            HStack(alignment: .firstTextBaseline, spacing: 8) {
-                if editing == id {
-                    TextField(L.text("内容"), text: $text, axis: .vertical).textFieldStyle(.roundedBorder).onSubmit { save(id) }
-                    Button(L.text("保存")) { save(id) }.buttonStyle(.primary)
-                    Button(L.text("取消")) { editing = nil }
-                } else {
-                    if let tag = m["tag"].string { Pill(tag, .blue) }
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(m["text"].str).fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
-                        if let was = m["was"].string { Text(was).font(.caption).foregroundStyle(.secondary) }
-                    }
-                    Spacer(minLength: 8)
-                    Text(verbatim: "\(m["from"].str) · \(m["at"].str)").font(.caption).foregroundStyle(.secondary)
-                    Button(L.text("改")) { text = m["text"].str; editing = id }.buttonStyle(.link).font(.caption)
-                    Button(L.text("删…")) { drop(id, text: m["text"].str) }.buttonStyle(.link).font(.caption)
-                }
-            }
-            .padding(.horizontal, 12).padding(.vertical, 8)
-        }
-    }
-
-    private func save(_ id: String) {
-        Task { if await store.editAssistantMemory(id, text: text) { editing = nil } }
-    }
-
-    private func drop(_ id: String, text: String) {
-        guard confirm(L.text("删除这条记忆？"), L.text("「\(L.short(text, 60))」会从「另一个我」里删掉，助理之后不再用它。"), ok: L.text("删除")) else { return }
-        Task { await store.dropAssistantMemory(id) }
+        .font(.callout)
     }
 }
 
@@ -270,7 +246,7 @@ struct AssistantLog: View {
 
     var body: some View {
         let days = view["log"].array
-        AssistantContextLead(text: L.text("助理每一次写记忆、记待办、提方案、整理文件夹、写简报都记在这里；能撤销的在这里撤销")) { EmptyView() }
+        AssistantContextLead(text: L.text("助理每一次改 Wiki、记跟进、提方案、整理文件夹、写简报都记在这里；能撤销的在这里撤销")) { EmptyView() }
         if days.isEmpty {
             EmptyNote(L.text("还没有操作记录。助理做的每件事都记在这里。"))
         }

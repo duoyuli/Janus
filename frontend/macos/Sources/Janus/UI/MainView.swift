@@ -452,7 +452,7 @@ struct AssistantButton: View {
     var body: some View {
         let n = store.assistant?["today"]["proposals"].array.count ?? 0
         SidebarItem(title: store.assistantName, selected: on, waiting: n, live: store.assistant?["working"].string != nil,
-                    help: L.text("你的个人助理：简报、待办和整理方案"),
+                    help: L.text("你的个人助理：简报、跟进和个人 Wiki"),
                     accessibility: n > 0 ? L.text("\(n) 个整理方案等你审批") : "",
                     action: { store.open(.assistant) }) {
             Image(systemName: "person.crop.circle").foregroundStyle(on ? Color.primary : Color.secondary)

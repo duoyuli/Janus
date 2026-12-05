@@ -1279,3 +1279,46 @@ fn earlier_chats_were_with_an_employee_in_their_own_directory() {
     assert_eq!(chat("c2"), project["chat"]);
     assert_eq!(chat("g1"), Value::Null);
 }
+
+/// Version 52: the memory of 「关于我」 and its log rows are gone (the wiki starts empty); each
+/// todo becomes a follow-up, with no team, page or run, and its log row says so.
+#[test]
+fn todos_become_follow_ups_and_the_memory_goes() {
+    let path = temp_path("follow-ups");
+    drop(open(&path).unwrap());
+    let conn = Connection::open(&path).unwrap();
+    conn.execute_batch(
+        "DROP TABLE assistant_follow_ups; DROP TABLE assistant_citations; DROP TABLE assistant_suggestions;
+         CREATE TABLE assistant_memory (
+             id TEXT PRIMARY KEY, topic TEXT NOT NULL, text TEXT NOT NULL, basis TEXT NOT NULL,
+             created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL);
+         CREATE TABLE assistant_todos (
+             id TEXT PRIMARY KEY, text TEXT NOT NULL, due INTEGER, done_at INTEGER, created_at INTEGER NOT NULL);
+         INSERT INTO assistant_memory VALUES ('m1', '工作', '写 Rust', '[]', 1, 1);
+         INSERT INTO assistant_todos VALUES ('t1', '回复王总', 500, NULL, 100);
+         INSERT INTO assistant_log (id, kind, data, at) VALUES ('l1', 'memory', '{\"after\":{\"text\":\"写 Rust\"}}', 1);
+         INSERT INTO assistant_log (id, kind, data, at) VALUES ('l2', 'todo', '{\"todo\":\"t1\",\"text\":\"回复王总\",\"by\":\"a1\"}', 2);",
+    )
+    .unwrap();
+    conn.pragma_update(None, "user_version", 51).unwrap();
+    drop(conn);
+    let (db, _) = open(&path).unwrap();
+    let f = db.follow_up("t1").unwrap().unwrap();
+    assert_eq!((f.text.as_str(), f.due, f.created_at), ("回复王总", Some(500), 100));
+    assert!(f.team.is_none() && f.page.is_none() && f.run.is_none());
+    let log = db.log(10).unwrap();
+    assert_eq!(log.len(), 1, "the memory's row is gone");
+    assert_eq!(log[0].kind, crate::db::LogKind::FollowUp);
+    assert_eq!(log[0].data, json!({ "followUp": "t1", "text": "回复王总", "by": "a1" }));
+    drop(db);
+    let conn = Connection::open(&path).unwrap();
+    let tables: i64 = conn
+        .query_row(
+            "SELECT COUNT(*) FROM sqlite_master WHERE name IN ('assistant_memory', 'assistant_todos')",
+            [],
+            |r| r.get(0),
+        )
+        .unwrap();
+    assert_eq!(tables, 0);
+    assert_eq!(problems(&conn).unwrap(), Vec::<String>::new());
+}

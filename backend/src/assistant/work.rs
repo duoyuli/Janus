@@ -5,13 +5,13 @@
 //! every quarter hour, and all of them before a brief or a look.
 //!
 //! The person's actions: approve some changes of a proposal (they are made and logged), set one
-//! aside, undo a logged action (a memory change restored, a todo taken back, folder changes moved
-//! back), change or drop a memory entry, tick off or drop a todo.
+//! aside, undo a logged action (a page of the wiki put back, a follow-up taken back, folder
+//! changes moved back, a run passed on stopped).
 // @project-doc docs/domains/20261202-assistant.md#wakes
 
 use super::{Source, SourceKind, changes, prompts, tools};
 use crate::attachments::Checked;
-use crate::db::{FolderOp, LogEntry, LogKind, MemoryEntry, Message, MessageKind, Picture, ProposalStatus, Via};
+use crate::db::{FolderOp, LogEntry, LogKind, Message, MessageKind, Picture, ProposalStatus, Via};
 use crate::lang::tr;
 use crate::orchestrator::App;
 use crate::util::{new_id, now_ms};
@@ -30,13 +30,16 @@ pub const NOTICE_SOURCES: &[SourceKind] = &[SourceKind::Notifications];
 pub const OTHER_SOURCES: &[SourceKind] = &[SourceKind::Folder, SourceKind::Sessions];
 /// How much of today's conversation a wake gets as history.
 const HISTORY_MAX: usize = 40;
+/// How far back the first look over what came in goes, before the wiki has been made.
+const FIRST_LOOK_MS: i64 = 30 * 24 * 3600 * 1000;
 
 /// What the agent is at.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Job {
-    /// The daily brief: what the person has to do and what is still unsettled; it notes todos.
+    /// The daily brief: what the person has to do and what is still unsettled; it notes
+    /// follow-ups.
     Brief,
-    /// Looking over what came in for who the person is (memory) and folders to tidy; no brief.
+    /// Looking over what came in for who the person is (the wiki) and folders to tidy; no brief.
     Organize,
     Reply,
     Test,
@@ -46,15 +49,15 @@ pub enum Job {
 
 impl Job {
     /// Whether this wake may use a tool for `p`. The brief and organizing have different ends:
-    /// the brief finds what the person has to do (todos), organizing finds who they are (memory)
-    /// and folders to tidy. An answer to the person may do whatever they ask, and only it reaches
+    /// the brief finds what the person has to do (follow-ups), organizing finds who they are (the
+    /// wiki) and folders to tidy. An answer to the person may do whatever they ask, and only it reaches
     /// the teams; a test nothing.
     // @project-doc docs/domains/20261202-assistant.md#teams
     pub fn may_use(self, p: tools::Purpose) -> bool {
         use tools::Purpose::*;
         match self {
-            Job::Brief => matches!(p, Read | Todo),
-            Job::Organize => matches!(p, Read | Memory | Folder),
+            Job::Brief => matches!(p, Read | FollowUp),
+            Job::Organize => matches!(p, Read | Wiki | Folder),
             Job::Reply => true,
             Job::Test | Job::Judge => false,
         }
@@ -137,6 +140,8 @@ impl App {
         // Each wake starts having read nothing from outside (`teams`).
         *self.assistant.answering.lock().unwrap() = said.cloned();
         self.assistant.outside.store(false, std::sync::atomic::Ordering::SeqCst);
+        // Nor any item it could cite in the wiki.
+        self.assistant.read_items.lock().unwrap().clear();
         self.assistant_changed();
         // Said done also when the wake is dropped half way (its WeChat answering stopped).
         let _done = Awake(self);
@@ -184,7 +189,8 @@ impl App {
         let since = self.db.latest_brief()?.map(|b| b.at).unwrap_or_else(|| now_ms() - 24 * 3600 * 1000);
         let since = self.clock().format(since, "%Y-%m-%d %H:%M");
         let id = new_id("b");
-        let text = self.wake(Job::Brief, Some(&id), prompts::brief(l, &since), vec![]).await?;
+        let prompt = prompts::brief(l, &since) + &self.follow_up_teams(l)?;
+        let text = self.wake(Job::Brief, Some(&id), prompt, vec![]).await?;
         let m = Message { id, kind: MessageKind::Brief, text, at: now_ms(), via: Via::App, images: vec![] };
         self.db.add_message(&m)?;
         self.db.add_log(&LogEntry {
@@ -210,7 +216,7 @@ impl App {
     }
 
     /// Clear the conversation: its messages are deleted and no later answer is given them as
-    /// history. What the assistant kept from it (memory, todos) and the briefs stay. Not while it
+    /// history. What the assistant kept from it (the wiki, follow-ups) and the briefs stay. Not while it
     /// is answering, or the answer would come back to a cleared conversation.
     pub fn clear_assistant_messages(&self) -> Result<Value> {
         {
@@ -364,6 +370,8 @@ impl App {
     /// Every minute: write the daily brief once its time has come and today has none yet; else
     /// look over what came in once the person's interval has passed.
     pub async fn assistant_tick(self: &Arc<Self>) -> Result<()> {
+        // What the person wrote in their own editor becomes theirs once they leave it a while.
+        crate::config::logged(self.sync_wiki(), "wiki not committed");
         let s = self.assistant_settings()?;
         if !self.assistant_ready(&s) || self.assistant.doing.lock().unwrap().is_some() {
             return Ok(());
@@ -380,17 +388,21 @@ impl App {
             }
         }
         let every = i64::from(s.organize_minutes) * 60 * 1000;
+        // Before the wiki has any page, the first look since the service started comes now and
+        // goes a month back: the person sees who it thinks they are without waiting a day.
+        let first = self.assistant.organized.lock().unwrap().is_none() && !self.wiki().exists();
         let last = *self.assistant.organized.lock().unwrap().get_or_insert_with(now_ms);
-        if now_ms() - last >= every {
+        if first {
+            self.assistant_organize(now_ms() - FIRST_LOOK_MS).await?;
+        } else if now_ms() - last >= every {
             self.assistant_organize(last).await?;
         }
         Ok(())
     }
 
     /// Look over what came in since `since`: collect, and when anything is new, wake the agent to
-    /// keep its memory and todos up to date (and propose folder changes it may). No brief is
-    /// written; what it kept is logged as always. A failure is not retried before the next
-    /// interval.
+    /// keep the wiki up to date (and propose folder changes it may). No brief is written; what it
+    /// changed is logged as always. A failure is not retried before the next interval.
     pub async fn assistant_organize(self: &Arc<Self>, since: i64) -> Result<()> {
         *self.assistant.organized.lock().unwrap() = Some(now_ms());
         self.collect_assistant(SourceKind::ALL).await?;
@@ -399,7 +411,8 @@ impl App {
         }
         let l = self.language();
         let since = self.clock().format(since, "%Y-%m-%d %H:%M");
-        self.wake(Job::Organize, None, prompts::organize(l, &since), vec![]).await?;
+        let me = super::wiki::me_name(l);
+        self.wake(Job::Organize, None, prompts::organize(l, &since, &me), vec![]).await?;
         Ok(())
     }
 
@@ -471,8 +484,8 @@ impl App {
         Ok(json!({ "ok": true }))
     }
 
-    /// Undo logged action `id`: restore a memory entry as it was, take a todo back, move folder
-    /// changes back, stop a run passed on to a team before it delivers. What could not be undone
+    /// Undo logged action `id`: put a page of the wiki back as it was before, take a follow-up
+    /// back, move folder changes back, stop a run passed on to a team before it delivers. What could not be undone
     /// is named in `left`.
     pub async fn undo_assistant(self: &Arc<Self>, id: &str) -> Result<Value> {
         let e = self.db.log_entry(id)?.context("没有这条记录")?;
@@ -480,26 +493,13 @@ impl App {
             bail!("这一步已经撤销过了");
         }
         let left = match e.kind {
-            LogKind::Memory => {
-                let now_id = e.data["after"]["id"].as_str().or(e.data["before"]["id"].as_str()).unwrap_or_default();
-                match e.data["before"].as_object() {
-                    Some(b) => {
-                        let b = Value::Object(b.clone());
-                        self.db.put_assistant_memory(&MemoryEntry {
-                            id: b["id"].as_str().unwrap_or_default().to_string(),
-                            topic: b["topic"].as_str().unwrap_or_default().to_string(),
-                            text: b["text"].as_str().unwrap_or_default().to_string(),
-                            basis: serde_json::from_value(b["basis"].clone()).unwrap_or_default(),
-                            created_at: b["createdAt"].as_i64().unwrap_or_else(now_ms),
-                            updated_at: now_ms(),
-                        })?;
-                    }
-                    None => self.db.drop_assistant_memory(now_id)?,
-                }
+            LogKind::Wiki => {
+                let page = e.data["page"].as_str().unwrap_or_default();
+                self.restore_wiki(page, e.data["commit"].as_str().unwrap_or_default())?;
                 vec![]
             }
-            LogKind::Todo => {
-                self.db.drop_todo(e.data["todo"].as_str().unwrap_or_default())?;
+            LogKind::FollowUp => {
+                self.db.drop_follow_up(e.data["followUp"].as_str().unwrap_or_default())?;
                 vec![]
             }
             LogKind::Applied => {
@@ -517,6 +517,7 @@ impl App {
                 vec![]
             }
             LogKind::Proposed
+            | LogKind::Suggested
             | LogKind::Collected
             | LogKind::Brief
             | LogKind::Judged
@@ -531,77 +532,5 @@ impl App {
         self.db.set_log_undone(id, now_ms())?;
         self.assistant_changed();
         Ok(json!({ "left": left }))
-    }
-
-    /// The person rewrites a memory entry (`text`, `topic`) or drops it (`DELETE`); logged like the
-    /// assistant's own changes, so it can be restored too.
-    pub fn edit_assistant_memory(&self, id: &str, body: Option<&Value>) -> Result<Value> {
-        let before = self.db.assistant_memory_entry(id)?.context("没有这条记忆")?;
-        let after = match body {
-            None => {
-                self.db.drop_assistant_memory(id)?;
-                None
-            }
-            Some(b) => {
-                let mut m = before.clone();
-                if let Some(t) = b["text"].as_str() {
-                    m.text = t.trim().to_string();
-                }
-                if let Some(t) = b["topic"].as_str() {
-                    m.topic = t.trim().to_string();
-                }
-                if m.text.is_empty() {
-                    bail!("内容是空的");
-                }
-                m.updated_at = now_ms();
-                self.db.put_assistant_memory(&m)?;
-                Some(m)
-            }
-        };
-        self.db.add_log(&LogEntry {
-            id: new_id("l"),
-            kind: LogKind::Memory,
-            data: json!({ "before": tools::memory_json(&before), "after": after.as_ref().map(tools::memory_json), "byPerson": true }),
-            at: now_ms(),
-            undone_at: None,
-        })?;
-        self.assistant_changed();
-        Ok(json!({ "ok": true }))
-    }
-
-    /// The person writes an entry of their own (`topic`, `text`); logged like the others, so it
-    /// can be taken back.
-    pub fn add_assistant_memory(&self, body: &Value) -> Result<Value> {
-        let text = body["text"].as_str().map(str::trim).unwrap_or_default().to_string();
-        if text.is_empty() {
-            bail!("内容是空的");
-        }
-        let topic = body["topic"].as_str().map(str::trim).filter(|t| !t.is_empty()).unwrap_or("其他").to_string();
-        let now = now_ms();
-        let m = MemoryEntry { id: new_id("m"), topic, text, basis: vec![], created_at: now, updated_at: now };
-        self.db.put_assistant_memory(&m)?;
-        self.db.add_log(&LogEntry {
-            id: new_id("l"),
-            kind: LogKind::Memory,
-            data: json!({ "before": null, "after": tools::memory_json(&m), "byPerson": true }),
-            at: now,
-            undone_at: None,
-        })?;
-        self.assistant_changed();
-        Ok(json!({ "id": m.id }))
-    }
-
-    /// Tick off a todo (`done: true`) or bring it back; with no body, drop it.
-    pub fn edit_assistant_todo(&self, id: &str, body: Option<&Value>) -> Result<Value> {
-        let mut t = self.db.todo(id)?.context("没有这条待办")?;
-        match body {
-            None => self.db.drop_todo(id)?,
-            Some(b) => {
-                t.done_at = b["done"].as_bool().unwrap_or(true).then(now_ms);
-                self.db.put_todo(&t)?;
-            }
-        }
-        self.assistant_changed();
-        Ok(json!({ "ok": true }))
     }
 }

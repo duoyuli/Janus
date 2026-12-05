@@ -163,16 +163,6 @@ pub enum Refused {
     Conflict,
 }
 
-/// What was decided about an event: its kind, why it was let be and the note, the message that
-/// told of it (none once the conversation was cleared).
-#[derive(Clone, Debug)]
-pub struct Decision {
-    pub kind: DecisionKind,
-    pub why: Option<SkipWhy>,
-    pub note: Option<String>,
-    pub message: Option<String>,
-}
-
 /// One tell group as handed in: its events, title, cited evidence, next step.
 pub type TellAsked = (Vec<String>, String, Vec<String>, Option<String>);
 /// One event let be as handed in: its id, why, note.
@@ -192,21 +182,18 @@ pub enum Listed {
     Expired,
 }
 
-/// Everything the page needs of one event to say where it is.
+/// What the page's counts need of one event to say where it is.
 #[derive(Clone, Debug)]
 pub struct SeenEvent {
-    pub id: String,
-    pub source: String,
-    pub app: String,
-    pub delivered_at: i64,
     pub created_at: i64,
     pub expires_at: i64,
     pub held: Option<Hold>,
     pub dropped: Option<Dropped>,
-    /// Its evidence's title and body; none once its words are gone.
+    /// Its evidence's title, for tests to tell events apart; none once its words are gone.
+    #[cfg(test)]
     pub title: Option<String>,
-    pub body: Option<String>,
-    pub decision: Option<Decision>,
+    /// What was decided about it.
+    pub decision: Option<DecisionKind>,
     pub digested: bool,
     /// The state of its batch, when one not voided holds it.
     pub batch: Option<BatchState>,
@@ -817,40 +804,26 @@ impl Db {
     pub fn seen_events(&self, since: i64) -> Result<Vec<SeenEvent>> {
         let conn = self.0.lock().unwrap();
         let mut stmt = conn.prepare(&format!(
-            "SELECT e.id, e.source, e.app, e.delivered_at, e.created_at, e.expires_at, e.held, e.dropped,
-                    v.title, v.body, d.kind, d.why, d.note, d.message,
+            "SELECT e.created_at, e.expires_at, e.held, e.dropped, v.title, d.kind,
                     EXISTS (SELECT 1 FROM assistant_digest_members g WHERE g.event = e.id), {BATCH_OF}
              FROM assistant_events e LEFT JOIN assistant_evidence v ON v.id = e.evidence
              LEFT JOIN assistant_decisions d ON d.event = e.id
              WHERE e.created_at >= ?1 ORDER BY e.delivered_at DESC, e.id DESC"
         ))?;
         let rows = stmt.query_map(params![since], |r| {
-            let held: Option<String> = r.get(6)?;
-            let dropped: Option<String> = r.get(7)?;
-            let kind: Option<String> = r.get(10)?;
-            let why: Option<String> = r.get(11)?;
-            let batch: Option<String> = r.get(15)?;
+            let held: Option<String> = r.get(2)?;
+            let dropped: Option<String> = r.get(3)?;
+            let kind: Option<String> = r.get(5)?;
+            let batch: Option<String> = r.get(7)?;
             Ok(SeenEvent {
-                id: r.get(0)?,
-                source: r.get(1)?,
-                app: r.get(2)?,
-                delivered_at: r.get(3)?,
-                created_at: r.get(4)?,
-                expires_at: r.get(5)?,
+                created_at: r.get(0)?,
+                expires_at: r.get(1)?,
                 held: held.as_deref().and_then(Hold::parse),
                 dropped: dropped.as_deref().and_then(Dropped::parse),
-                title: r.get(8)?,
-                body: r.get(9)?,
-                decision: match kind.as_deref().and_then(DecisionKind::parse) {
-                    Some(kind) => Some(Decision {
-                        kind,
-                        why: why.as_deref().and_then(SkipWhy::parse),
-                        note: r.get(12)?,
-                        message: r.get(13)?,
-                    }),
-                    None => None,
-                },
-                digested: r.get(14)?,
+                #[cfg(test)]
+                title: r.get(4)?,
+                decision: kind.as_deref().and_then(DecisionKind::parse),
+                digested: r.get(6)?,
                 batch: batch.as_deref().and_then(BatchState::parse),
             })
         })?;

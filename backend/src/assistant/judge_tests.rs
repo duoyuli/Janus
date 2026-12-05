@@ -3,6 +3,7 @@
 //! model requests, the grant, the person going first, restarts, the quiet hours and the digest.
 
 use super::notifications::{self, Fake};
+use super::seen::Seen;
 use super::tests::ready;
 use super::*;
 use crate::db::{BatchState, Claim, Judged, LogEntry, Message, MessageKind, Outcome, Refused, Snapshot};
@@ -49,13 +50,13 @@ async fn arrive(app: &Arc<App>, db: &std::path::Path, rows: &[Fake<'_>]) {
     app.db.age_for_test(5 * MINUTE).unwrap();
 }
 
+/// Each event's title and where it is, as its rows say.
 fn seen(app: &App) -> Vec<(String, String)> {
-    let view = app.assistant_view(Lang::Zh, None).unwrap();
-    view["seen"]["events"]
-        .as_array()
+    app.db
+        .seen_events(0)
         .unwrap()
         .iter()
-        .map(|e| (e["what"].as_str().unwrap().to_string(), e["state"].as_str().unwrap().to_string()))
+        .map(|e| (e.title.clone().unwrap_or_default(), format!("{:?}", Seen::of(e, now_ms())).to_lowercase()))
         .collect()
 }
 
@@ -423,12 +424,10 @@ async fn clearing_the_conversation_keeps_what_was_decided_so_nothing_comes_again
     assert_eq!(state(&app, "甲"), "told", "its decision stays");
     app.assistant_judge_tick().await.unwrap();
     assert!(tells(&app).is_empty(), "and it is not judged again");
-    let view = app.assistant_view(Lang::Zh, None).unwrap();
-    assert!(view["seen"]["events"][0]["message"].is_null());
 }
 
 #[tokio::test]
-async fn a_removed_source_s_events_say_so_and_no_words_of_them_stay() {
+async fn a_removed_source_s_tell_says_so_and_no_words_of_them_stay() {
     let (app, id, db) = judging("judge-removed");
     let c = app.clock();
     let (_, minute) = c.today();
@@ -444,8 +443,6 @@ async fn a_removed_source_s_events_say_so_and_no_words_of_them_stay() {
     assert_eq!(state(&app, "乙"), "digested");
     app.remove_assistant_source(&id).unwrap();
     let view = app.assistant_view(Lang::Zh, None).unwrap();
-    let e = &view["seen"]["events"][0];
-    assert_eq!((e["what"].as_str(), e["sourceGone"].as_bool()), (Some("来源已删除"), Some(true)), "{e}");
     let tell = view["messages"].as_array().unwrap().iter().find(|m| m["kind"] == "tell").unwrap();
     assert_eq!(tell["parts"]["fact"], "来源已删除");
     let text = view.to_string();

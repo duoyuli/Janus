@@ -2,8 +2,8 @@ import SwiftUI
 
 /// The personal assistant's page: setting it up (the model, then consent to send what the sources
 /// hold to it), then its pages, a segment each in the window's toolbar: the conversation, laid out
-/// as a chat is, with what waits for approval and the todos at its head; the briefs; its
-/// context: the sources, what it remembers, and what it did; and how it works with the teams. Its name, model, privacy and
+/// as a chat is, with what waits for approval and the follow-ups at its head; the briefs; its
+/// context: the sources, the wiki it writes, and what it did; and how it works with the teams. Its name, model, privacy and
 /// WeChat are in its settings sheet, behind the toolbar's gear. Everything shown is the server's
 /// view (`GET /api/assistant`); the page only lays it out and sends what the person does.
 // @project-doc docs/architecture/20261031-frontend.md#assistant
@@ -20,7 +20,7 @@ struct AssistantView: View {
             } else if !ready {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 16) {
-                        PageHeader(title: store.assistantName, subtitle: L.text("读你这台电脑上的信息，每天写简报、记待办、提整理方案"))
+                        PageHeader(title: store.assistantName, subtitle: L.text("读你这台电脑上的信息，每天写简报、找出要跟进的事、写你的个人 Wiki"))
                         AssistantSetup(store: store, view: a)
                     }
                     .padding(24).frame(maxWidth: 860, alignment: .leading).frame(maxWidth: .infinity)
@@ -52,6 +52,9 @@ struct AssistantView: View {
                 }
                 .padding(24).frame(width: 360)
             }
+        }
+        .sheet(isPresented: Binding(get: { store.assistantSend != nil }, set: { if !$0 { store.assistantSend = nil } })) {
+            AssistantFollowUpSendSheet(store: store)
         }
         .sheet(isPresented: Binding(get: { store.assistantProposal != nil }, set: { if !$0 { store.assistantProposal = nil } })) {
             if let p = a["today"]["proposals"].array.first(where: { $0["id"].str == store.assistantProposal }) {
@@ -144,7 +147,7 @@ struct AssistantIdentity: View {
     }
 }
 
-/// The conversation, as a chat's card: its head, then what waits for approval and the todos
+/// The conversation, as a chat's card: its head, then what waits for approval and the follow-ups
 /// (`AssistantStrip`), the person's messages and the replies by day, each reply with what it kept
 /// (to take back right there), and the field to write in at the foot with the settings that shape
 /// the replies beside the send button. A reply takes as long as the assistant's wake.
@@ -196,14 +199,7 @@ struct AssistantConversation: View {
                     .padding(.horizontal, 16).padding(.vertical, 14)
                 }
                 .frame(maxHeight: .infinity)
-                .onAppear {
-                    if let id = store.assistantFocus {
-                        proxy.scrollTo(id, anchor: .center)
-                        store.assistantFocus = nil
-                    } else {
-                        proxy.scrollTo("end", anchor: .bottom)
-                    }
-                }
+                .onAppear { proxy.scrollTo("end", anchor: .bottom) }
                 .onChange(of: messages.count) { withAnimation { proxy.scrollTo("end", anchor: .bottom) } }
             }
             Divider()
@@ -227,7 +223,7 @@ struct AssistantConversation: View {
                      placeholder: L.text("发消息给 \(store.assistantName) · ⌘V 贴截图 · \(SendKeySetting.shared.value.symbol) 发送"),
                      disabled: sending || !talkable, minHeight: 44) { send() }
             HStack(spacing: 14) {
-                Text(L.text("你说的它会记住，在「上下文」的「另一个我」里随时能改")).foregroundStyle(.secondary).lineLimit(1)
+                Text(L.text("你说的它会记进 Wiki，在「上下文」的「另一个我」里随时能改")).foregroundStyle(.secondary).lineLimit(1)
                 Spacer(minLength: 8)
                 Button(L.text("发送")) { send() }.buttonStyle(.primary).disabled(sending || !drafting || !talkable)
             }
@@ -241,7 +237,7 @@ struct AssistantConversation: View {
     }
 
     private func clear() {
-        if confirm(L.text("清空和助理的对话？"), L.text("对话里的消息都删掉，之后问它时不再带上；它已经记下的「另一个我」、待办和简报都留着。"), ok: L.text("清空")) {
+        if confirm(L.text("清空和助理的对话？"), L.text("对话里的消息都删掉，之后问它时不再带上；它已经写下的「另一个我」、跟进和简报都留着。"), ok: L.text("清空")) {
             Task { await store.clearAssistantMessages() }
         }
     }
@@ -265,21 +261,21 @@ struct AssistantConversation: View {
 }
 
 /// At the head of the conversation, as a chat's plan sits at the head of its card: each proposal
-/// that waits for approval on a line with 「看看再批」, and the todos on one line that opens into
-/// the list (tick, delete; overdue in red). Nothing when neither has anything.
+/// that waits for approval on a line with 「看看再批」, and the follow-ups on one line that opens
+/// into the list (send to a team, tick, delete). Nothing when neither has anything.
 struct AssistantStrip: View {
     let store: AppStore
     let view: JSON
-    @Local private var open = false
+    @Local private var open = true
 
     var body: some View {
         let t = view["today"]
         let drafts = view["teams"]["drafts"].array
         let proposals = t["proposals"].array
-        let todos = t["todos"].array
-        if !drafts.isEmpty || !proposals.isEmpty || !todos.isEmpty {
+        let followUps = t["followUps"].array
+        if !drafts.isEmpty || !proposals.isEmpty || !followUps.isEmpty {
             // As tall as it is while the card has room, scrolling in place when not: a long list of
-            // todos never pushes the conversation and its field out of the window.
+            // follow-ups never pushes the conversation and its field out of the window.
             Yielding {
                 VStack(alignment: .leading, spacing: 0) {
                     ForEach(Array(drafts.enumerated()), id: \.element["id"].str) { i, d in
@@ -298,12 +294,14 @@ struct AssistantStrip: View {
                         }
                         .padding(.horizontal, 12).padding(.vertical, 7)
                     }
-                    if !todos.isEmpty {
+                    if !followUps.isEmpty {
                         if !proposals.isEmpty || !drafts.isEmpty { Divider().padding(.leading, 12) }
-                        todoLine(todos)
+                        followUpLine(followUps)
                         if open {
-                            VStack(alignment: .leading, spacing: 6) {
-                                ForEach(todos, id: \.["id"].str) { todo in row(todo) }
+                            VStack(alignment: .leading, spacing: 8) {
+                                ForEach(followUps, id: \.["id"].str) { f in
+                                    AssistantFollowUpRow(store: store, row: f, sendTo: t["sendTo"].array, manage: true)
+                                }
                             }
                             .padding(.leading, 30).padding(.trailing, 12).padding(.bottom, 10)
                         }
@@ -315,12 +313,12 @@ struct AssistantStrip: View {
         }
     }
 
-    /// The todos folded into one line: how many are left, and what they are.
-    private func todoLine(_ todos: [JSON]) -> some View {
-        let left = todos.filter { !$0["done"].truthy }
+    /// The follow-ups folded into one line: how many are left, and, folded, what they are.
+    private func followUpLine(_ followUps: [JSON]) -> some View {
+        let left = followUps.filter { !$0["done"].truthy }
         return Button { withAnimation(Motion.quick) { open.toggle() } } label: {
             HStack(spacing: 8) {
-                Text(L.text("待办")).fontWeight(.semibold)
+                Text(L.text("跟进")).fontWeight(.semibold)
                 Text(verbatim: "\(left.count)").monospacedDigit().foregroundStyle(.secondary)
                 if !open {
                     Text(verbatim: left.map { $0["text"].str }.joined(separator: " · ")).foregroundStyle(.secondary).lineLimit(1)
@@ -333,27 +331,8 @@ struct AssistantStrip: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .help(open ? L.text("收起待办") : L.text("展开待办"))
+        .help(open ? L.text("收起跟进") : L.text("展开跟进"))
         .accessibilityValue(open ? L.text("已展开") : L.text("已收起"))
-    }
-
-    private func row(_ todo: JSON) -> some View {
-        HStack(alignment: .firstTextBaseline, spacing: 6) {
-            Toggle(isOn: Binding(get: { todo["done"].truthy }, set: { on in Task { await store.tickAssistantTodo(todo["id"].str, done: on) } })) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(todo["text"].str).strikethrough(todo["done"].truthy).foregroundStyle(todo["done"].truthy ? .secondary : .primary)
-                        .fixedSize(horizontal: false, vertical: true)
-                    if let due = todo["due"].string {
-                        Text(due).font(.caption).foregroundStyle(todo["overdue"].truthy ? Tone.red.color : .secondary)
-                    }
-                }
-            }
-            .toggleStyle(.checkbox)
-            Spacer(minLength: 4)
-            IconButton(symbol: "xmark", label: L.text("删掉这条待办"), size: 9, color: .secondary) {
-                Task { await store.dropAssistantTodo(todo["id"].str) }
-            }
-        }
     }
 }
 

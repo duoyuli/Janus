@@ -9,6 +9,7 @@ import re
 import plistlib
 import sqlite3
 import time
+from urllib.parse import quote
 
 from app import drawn
 from lib import ROOT, wait
@@ -74,9 +75,10 @@ def call(tool, args):
 
 @scenario("assistant", budget=100)
 def assistant(ctx, c):
-    """个人助理：应用里先选模型、再同意读取，密钥不出现在任何返回里；加文件夹和 Agent 会话两个信息源并收集，会话只收用户说的话；助理经工具记下关于用户的一条记忆、一条待办和一个整理方案，回答下列出记下的，点开审批逐项列出会改什么和不会动的；在应用里只批准其中两项，文件夹里只做了这两项，再从「操作记录」撤销后原样移回；简报在简报页看，每天几点写也在简报页改；信息源、记忆和操作记录在助理页的「上下文」上，三张卡片的数字是服务端写的，名字、模型在助理设置里改，没起名字叫 Janus；系统通知的应用设成「主动判断」后，用户空闲时助理判断来的事，急的主动告诉、其余不打扰，「它看到的」列出每件的状态；应用显示的每一块都和服务端的视图一致"""
+    """个人助理：应用里先选模型、再同意读取，密钥不出现在任何返回里；加文件夹和 Agent 会话两个信息源并收集，会话只收用户说的话；助理经工具把用户说的写进 Wiki 的「我」、记一条跟进、提一个整理方案，回答下列出记下的，点开审批逐项列出会改什么和不会动的；在应用里只批准其中两项，文件夹里只做了这两项，再从「操作记录」撤销后原样移回；简报在简报页看，每天几点写也在简报页改；信息源、Wiki 和操作记录在助理页的「上下文」上，三张卡片的数字是服务端写的；用户改了 Wiki 的一页，历史写着是用户改的，从操作记录撤销后放回原样；名字、模型在助理设置里改，没起名字叫 Janus；系统通知的应用设成「主动判断」后，用户空闲时助理判断来的事，急的主动告诉、其余不打扰，通知信息源的卡片写着今天的数字；应用显示的每一块都和服务端的视图一致"""
     stand_in_sidecar(ctx.home, ctx.python)
     app = ctx.app
+    wiki_page = lambda name: ctx.api("GET", f"/api/assistant/wiki/page?name={quote(name)}&lang=zh")
     same = lambda what, pick: app.until(lambda s: s.get("assistant") is not None and pick(s["assistant"]) == pick(ctx.api("GET", "/api/assistant?lang=zh")), what, "open assistant")
 
     st = same("应用的助理页从第一步开始", lambda a: a["setup"]["step"])
@@ -222,29 +224,38 @@ def assistant(ctx, c):
       "应用：助理设置的「模型与隐私」页签画出来了，是助理页上的表单，不是全局设置（assistant-model-test.png）")
 
     ask(ctx,
-        call("remember", {"topic": "工作", "text": "周四要给客户演示网站首页", "basis": []}),
-        call("add_todo", {"text": "周五前把第三季度营收报表发给王总", "due": "2099-01-01"}),
+        call("edit_page", {"page": "我", "kind": "me", "summary": "在做网站改版", "add": [{"section": "工作", "text": "周四要给客户演示网站首页"}]}),
+        call("add_follow_up", {"text": "周五前把第三季度营收报表发给王总", "due": "2099-01-01"}),
         call("propose_folder_changes", {"source": src["id"], "title": "把下载里的文档归档", "why": "报表和合同混在下载里，放进各自的文件夹好找",
                                         "changes": [{"op": "mkdir", "path": "文档"}, {"op": "move", "from": "季度报表.txt", "to": "文档/季度报表.txt"},
                                                     {"op": "move", "from": "合同草稿.txt", "to": "文档/合同草稿.txt"}]}))
     view = ctx.api("GET", "/api/assistant?lang=zh")
     proposal = view["today"]["proposals"][0]
-    entries = [e for t in view["memory"]["topics"] for e in t["entries"]]
-    c(len(entries) == 1 and entries[0]["from"] == "你说的" and len(view["today"]["todos"]) == 1 and [x["line"] for x in proposal["changes"]] ==
+    pages = [(g["kind"], p["name"], p["items"]) for g in view["wiki"]["groups"] for p in g["pages"]]
+    me = wiki_page("我")
+    items = [(i["text"], i["mine"]) for sec in me["sections"] for i in sec["items"]]
+    c(pages == [("me", "我", 1)] and items == [("周四要给客户演示网站首页", True)] and me["summary"] == "在做网站改版" and me["summaryMine"],
+      f"用户在对话里说的写进了 Wiki 的「我」，算用户写的（{pages}，{items}）")
+    with open(os.path.join(view["wiki"]["path"], "我.md")) as f:
+        on_disk = f.read()
+    c(on_disk.startswith("---\nkind: me\n") and "# 我" in on_disk and "- 周四要给客户演示网站首页 ^i1" in on_disk,
+      "Wiki 的页是 Wiki 文件夹里的 Markdown 文件，条目带 Obsidian 的块 id")
+    c(len(view["today"]["followUps"]) == 1 and [x["line"] for x in proposal["changes"]] ==
       ["新建文件夹 文档/", "季度报表.txt → 文档/季度报表.txt", "合同草稿.txt → 文档/合同草稿.txt"] and "不删除任何文件" in proposal["keeps"],
-      "助理记下一条记忆、一条待办，提的整理方案逐项写明会改什么，并列出不会动的")
+      "助理记下一条跟进，提的整理方案逐项写明会改什么，并列出不会动的")
     kept = [(k["label"], k["text"]) for k in view["messages"][-1]["kept"]]
-    c(kept == [("另一个我", "周四要给客户演示网站首页"), ("待办", "周五前把第三季度营收报表发给王总"), ("整理方案", "把下载里的文档归档")],
+    c([k for k, _ in kept] == ["另一个我", "跟进", "整理方案"] and kept[0][1].startswith("「我」")
+      and kept[1][1] == "周五前把第三季度营收报表发给王总" and kept[2][1] == "把下载里的文档归档",
       f"回复下面列出这次记下的：{kept}")
     c(os.path.exists(os.path.join(folder, "季度报表.txt")) and not os.path.exists(os.path.join(folder, "文档")), "批准之前文件夹里什么都没改")
-    st = same("应用的主页（对话、等你处理、待办、另一个我）和上下文的三张卡片和服务端一致",
-              lambda a: (a["messages"], a["today"]["proposals"], a["today"]["todos"], a["memory"], a["glance"], a["context"]))
+    st = same("应用的主页（对话、等你处理、跟进、另一个我）和上下文的三张卡片和服务端一致",
+              lambda a: (a["messages"], a["today"]["proposals"], a["today"]["followUps"], a["wiki"], a["glance"], a["context"]))
     reading = sum(1 for s in st["assistant"]["sources"] if s["enabled"])
-    c(st["assistant"]["context"]["memory"] == "1 条" and st["assistant"]["context"]["sources"] == f"{reading} 个在读",
-      f"上下文的卡片写着在读几个、记了几条：{st['assistant']['context']}")
+    c(st["assistant"]["context"]["wiki"] == "1 页" and st["assistant"]["context"]["sources"] == f"{reading} 个在读",
+      f"上下文的卡片写着在读几个、Wiki 有几页：{st['assistant']['context']}")
     c(st["assistant"]["today"]["proposals"][0]["changes"] == proposal["changes"], "应用：审批卡逐项列出的改动和服务端一致")
     app.do("open assistant", "assistant-page home", "shot assistant-home")
-    c(drawn(app.picture("assistant-home")), "应用：主页（对话卡片，卡片头下是等你批和待办）画出来了（assistant-home.png）")
+    c(drawn(app.picture("assistant-home")), "应用：主页（对话卡片，卡片头下是等你批和跟进）画出来了（assistant-home.png）")
     st = app.until(lambda s: s.get("assistantProposal") == proposal["id"], "打开审批", "open assistant", f"assistant-proposal {proposal['id']}", "shot assistant-approve")
     c(drawn(app.picture("assistant-approve")), "应用：点「看看再批」打开逐项审批（assistant-approve.png）")
     app.do("assistant-proposal")
@@ -276,9 +287,27 @@ def assistant(ctx, c):
     c(all(m["kind"] != "brief" for m in view["messages"]), "简报不进对话，在简报页看")
     c(any(r["action"] == "brief" and r["target"] == brief.get("id") for r in view["log"][0]["rows"]), "「操作记录」里有写简报这一行，能点过去看")
     same("应用的简报和服务端一致", lambda a: (a["brief"], a["briefs"]))
-    app.do("open assistant", "assistant-page memory", "shot assistant-memory", "assistant-page briefs", "shot assistant-briefs")
-    c(drawn(app.picture("assistant-memory")) and drawn(app.picture("assistant-briefs")),
-      "应用：「上下文」的「另一个我」和简报页画出来了（assistant-memory.png、assistant-briefs.png）")
+    st = app.until(lambda s: s.get("assistantWikiPage") is not None and s["assistantWikiPage"] == wiki_page("我"),
+                   "应用打开的 Wiki 页和服务端一致", "open assistant", "assistant-page wiki", "assistant-wiki-open 我")
+    c(st["assistantContext"] == "wiki" and st["assistantWikiName"] == "我", "应用：「上下文」的「另一个我」打开了「我」这一页")
+    app.do("open assistant", "assistant-page wiki", "assistant-wiki-open 我", "shot assistant-wiki", "assistant-page briefs", "shot assistant-briefs")
+    c(drawn(app.picture("assistant-wiki")) and drawn(app.picture("assistant-briefs")),
+      "应用：「上下文」的「另一个我」（Wiki 的一页）和简报页画出来了（assistant-wiki.png、assistant-briefs.png）")
+
+    # The person edits the page (as the app's editor saves it): theirs in the history, the new
+    # line numbered, and undone from the operations log.
+    ctx.api("PUT", "/api/assistant/wiki/page", {"name": "我", "text": on_disk.replace("^i1\n", "^i1\n- 喜欢简洁的界面\n", 1)})
+    me = wiki_page("我")
+    items = [(i["id"], i["text"], i["mine"]) for sec in me["sections"] for i in sec["items"]]
+    c(items[-1] == ("i2", "喜欢简洁的界面", True) and me["history"][0]["who"] == "你" and me["history"][0]["canUndo"],
+      f"用户改的这一页：新的一行编了号，历史写着是你改的，能撤销（{items}）")
+    view = ctx.api("GET", "/api/assistant?lang=zh")
+    edited = next(r for d in view["log"] for r in d["rows"] if r["kind"] == "另一个我" and r["action"] == "undo" and "你改了这一页" in r["line"])
+    app.do("open assistant", f"assistant-undo {edited['target']}")
+    me = wait(lambda: (lambda p: p if len([i for sec in p["sections"] for i in sec["items"]]) == 1 else None)(
+        wiki_page("我")), "撤销用户的修改", 30)
+    with open(os.path.join(view["wiki"]["path"], "我.md")) as f:
+        c(f.read() == on_disk and me["history"][0]["line"] == "撤销了一次修改", "在应用里撤销这次修改：这一页回到原样，撤销本身也记在历史里")
 
     # When the brief is written: a button on the briefs page (not on the home page) saying how it
     # stands opens a panel with the daily brief's switch and time, saved by 「保存」.
@@ -289,18 +318,18 @@ def assistant(ctx, c):
       "应用：简报页的按钮写着「每天 08:30」，点开是每日简报的开关和时间（assistant-brief-settings.png）")
     app.do("open assistant", "assistant-schedule")
 
-    # How often it organizes what came in heads the memory it makes, from 5 minutes to a day.
-    app.do("open assistant", "assistant-page memory")
-    st = app.until(lambda s: s.get("assistantPage") == "context" and s.get("assistantContext") == "memory" and s.get("settings") is False,
-                   "上下文的「另一个我」打开了", "assistant-page memory")
+    # How often it organizes what came in heads the wiki it writes, from 5 minutes to a day.
+    app.do("open assistant", "assistant-page wiki")
+    st = app.until(lambda s: s.get("assistantPage") == "context" and s.get("assistantContext") == "wiki" and s.get("settings") is False,
+                   "上下文的「另一个我」打开了", "assistant-page wiki")
     choices = [x["label"] for x in st["assistant"]["setup"]["organizeChoices"]]
     c(st["assistant"]["setup"]["organizeMinutes"] == 1440
       and choices == ["每 5 分钟", "每 10 分钟", "每 30 分钟", "每小时", "每 2 小时", "每 4 小时", "每 8 小时", "每天"],
       f"「另一个我」上面能选多久整理一次新内容，默认每天：{choices}")
-    app.do("open assistant", "assistant-page memory", "assistant-organize-minutes 10")
+    app.do("open assistant", "assistant-page wiki", "assistant-organize-minutes 10")
     st = same("应用改了整理间隔，和服务端一致", lambda a: a["setup"]["organizeMinutes"])
     c(st["assistant"]["setup"]["organizeMinutes"] == 10, "把整理新内容设成每 10 分钟，服务端存下了")
-    app.do("open assistant", "assistant-page memory", "shot assistant-organize")
+    app.do("open assistant", "assistant-page wiki", "shot assistant-organize")
     c(drawn(app.picture("assistant-organize")), "应用：「另一个我」最上面是「整理新内容」一行（assistant-organize.png）")
     app.do("open assistant", "assistant-organize-minutes 1440")
     same("整理间隔改回每天，和服务端一致", lambda a: a["setup"]["organizeMinutes"])
@@ -348,12 +377,12 @@ def assistant(ctx, c):
       "应用：对话里那条消息画着图片的缩略图（assistant-picture.png）")
 
     # Clearing the conversation: its messages go and are not sent again; what it kept stays.
-    kept = len(view["memory"]["topics"])
+    kept = sum(len(g["pages"]) for g in view["wiki"]["groups"])
     app.do("open assistant", "assistant-page home", "assistant-clear")
     st = same("应用清空了对话，和服务端一致", lambda a: a["messages"])
     view = ctx.api("GET", "/api/assistant?lang=zh")
-    c(st["assistant"]["messages"] == [] and len(view["memory"]["topics"]) == kept and kept > 0,
-      f"清空了对话，「另一个我」还在（{kept} 个主题）")
+    c(st["assistant"]["messages"] == [] and sum(len(g["pages"]) for g in view["wiki"]["groups"]) == kept and kept > 0,
+      f"清空了对话，Wiki 还在（{kept} 页）")
     ask(ctx, "清空之后的第一句")
     history = json.load(open(os.path.join(ctx.home, "tmp", "assistant", "start.json")))["history"]
     c(all("周四要给客户演示" not in h["text"] and "季度报表" not in h["text"] for h in history),
@@ -390,23 +419,19 @@ def assistant(ctx, c):
     c(drawn(app.picture("assistant-tiers")), "应用：系统通知卡片里每个应用一个档位菜单，下面写着会发什么（assistant-tiers.png）")
     notification_db(usernoted, [("com.tencent.xinwechat", "王总", "急：合同今天下班前要签字"), ("com.tencent.xinwechat", "群聊", "周末一起吃饭吗")], ago=0)
     seen = lambda: ctx.api("GET", "/api/assistant?lang=zh")["seen"]
-    wait(lambda: len(seen()["events"]) == 2, "微信的两条新通知成了要判断的事", 30)
-    c(wait(lambda: {e["state"] for e in seen()["events"]} == {"told", "skipped"}, "空闲后判断完两件事", 90),
+    n = lambda label: next(t["n"] for t in seen()["today"] if t["label"] == label)
+    c(wait(lambda: n("告诉你") == 1 and n("没打扰") == 1, "空闲后判断完两件事", 90),
       "会话静默够久、第一件事等够之后，助理自己判断了两件事，没有人点什么")
     view = ctx.api("GET", "/api/assistant?lang=zh")
-    told = next(e for e in view["seen"]["events"] if e["state"] == "told")
-    skipped = next(e for e in view["seen"]["events"] if e["state"] == "skipped")
-    tell = next(m for m in view["messages"] if m["id"] == told["message"])
-    c(tell["kind"] == "tell" and tell["parts"]["title"] == "有件急事要你看" and "合同今天下班前要签字" in tell["parts"]["fact"]
-      and tell["parts"]["next"] == "看一眼" and told["pill"] == {"text": "告诉了", "tone": "violet"},
-      f"写「急」的那条告诉了用户：对话里一条「主动告诉你」，标题和下一步是模型交的，出处是 Rust 从证据里写的（{tell['parts']['fact']}）")
-    c(skipped["pill"] == {"text": "没打扰", "tone": "gray"} and skipped["message"] is None and view["seen"]["skippedLine"] == "没打扰的 1 件折叠了",
-      f"另一条没打扰，折叠起来，写着为什么：{skipped['why']}")
-    c(next(t["n"] for t in view["seen"]["today"] if t["label"] == "告诉你") >= 1, f"今天的数字：{[(t['label'], t['n']) for t in view['seen']['today']]}")
-    st = same("应用的「它看到的」、今天的数字和主动告诉你的消息和服务端一致", lambda a: (a["seen"], [(m["id"], m["kind"], m["parts"]) for m in a["messages"]]))
+    tells = [m for m in view["messages"] if m["kind"] == "tell"]
+    tell = tells[-1] if tells else {"parts": {}}
+    c(len(tells) == 1 and tell["parts"]["title"] == "有件急事要你看" and "合同今天下班前要签字" in tell["parts"]["fact"] and tell["parts"]["next"] == "看一眼",
+      f"写「急」的那条告诉了用户：对话里一条「主动告诉你」，标题和下一步是模型交的，出处是 Rust 从证据里写的（{tell['parts'].get('fact')}）；另一条没打扰")
+    c(view["seen"]["line"] == "今天看了 2 件：告诉你 1 件、留下 0 件、没打扰 1 件", f"通知信息源写着今天的数字：{view['seen']['line']}")
+    st = same("应用的今天的数字和主动告诉你的消息和服务端一致", lambda a: (a["seen"], [(m["id"], m["kind"], m["parts"]) for m in a["messages"]]))
     app.do("open assistant", "assistant-page sources", "shot assistant-seen", "assistant-page home", "shot assistant-tell")
     c(drawn(app.picture("assistant-seen")) and drawn(app.picture("assistant-tell")),
-      "应用：信息源页的「它看到的」列出两件事和状态、上面是今天的数字（assistant-seen.png）；主页对话里是「主动告诉你」的卡片（assistant-tell.png）")
+      "应用：通知信息源的卡片写着今天的数字（assistant-seen.png）；主页对话里是「主动告诉你」的卡片（assistant-tell.png）")
     app.do("open assistant", "assistant-page sources", "shot assistant-proactive")
     c(drawn(app.picture("assistant-proactive")), "应用：信息源页有主动提醒的开关和安静时段（assistant-proactive.png）")
     # Switched off, nothing is judged any more and judged apps stay as they were.

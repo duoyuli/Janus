@@ -3,23 +3,25 @@
 //!
 //! | Tool | Level | What it does |
 //! | --- | --- | --- |
-//! | `search_items`, `read_item`, `memory`, `list_folder` | read | read items, its memory, a folder |
-//! | `remember`, `forget` | automatic | keep, rewrite or drop a memory entry; logged, can be restored |
-//! | `add_todo` | done then reported | note a todo; logged, can be taken back |
+//! | `search_items`, `read_item`, `list_folder` | read | read items, a folder |
+//! | `wiki_pages`, `read_page`, `wiki_search` | read | read the wiki, but its private pages |
+//! | `edit_page` | automatic, or approved first | change a page (`wiki::edit`): one commit, logged, can be undone; what the person wrote becomes a suggestion they decide on |
+//! | `add_follow_up` | done then reported | note a follow-up; logged, can be taken back |
 //! | `propose_folder_changes` | approved first | list changes to a folder; nothing changes until the person approves |
 //! | `list_teams`, `team_status` | read | the teams the person lets it see, a run it passed on |
 //! | `delegate` | done then reported, or approved first | pass the person's ask on to a team (`teams`) |
 //! | `tell_team`, `answer_team`, `stop_team` | done then reported | the person's words to a run it passed on, or stop it |
 //!
 //! There is no tool to send, publish, delete or pay, nor to approve or accept a team's work. Each
-//! kind of wake gets the tools its purpose needs (`Job::may_use`): the brief reads and notes todos,
-//! organizing reads and keeps memory and proposes folder changes, an answer to the person may use
-//! them all, and only it reaches the teams.
+//! kind of wake gets the tools its purpose needs (`Job::may_use`): the brief reads and notes
+//! follow-ups, organizing reads, keeps the wiki and proposes folder changes, an answer to the
+//! person may use them all, and only it reaches the teams.
 // @project-doc docs/domains/20261202-assistant.md#tools
 
+use super::wiki::store::Author;
 use super::work::Job;
 use super::{Source, SourceKind, changes, teams};
-use crate::db::{FolderOp, Item, LogEntry, LogKind, MemoryEntry, Proposal, ProposalStatus, Todo};
+use crate::db::{FolderOp, Item, LogEntry, LogKind, Proposal, ProposalStatus};
 use crate::lang::{Lang, tr};
 use crate::orchestrator::App;
 use crate::text::Clock;
@@ -35,10 +37,6 @@ const FOUND_MAX: usize = 20;
 const SNIPPET: usize = 200;
 /// How much of one item `read_item` returns.
 const READ_MAX: usize = 8000;
-/// The longest memory entry, and how many the assistant keeps.
-const MEMORY_TEXT: usize = 400;
-const MEMORY_MAX: usize = 200;
-
 /// How many reading tools one wake may call. A model that keeps looking is told to stop and keep
 /// what it found; writing is never held back by it.
 const LOOKUPS_MAX: usize = 16;
@@ -47,8 +45,8 @@ const LOOKUPS_MAX: usize = 16;
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Purpose {
     Read,
-    Memory,
-    Todo,
+    Wiki,
+    FollowUp,
     Folder,
     /// The person's teams: only an answer to the person reaches them.
     Team,
@@ -57,9 +55,9 @@ pub enum Purpose {
 /// What the tool `name` is for; none for a name that is no tool.
 pub fn purpose(name: &str) -> Option<Purpose> {
     Some(match name {
-        "search_items" | "read_item" | "memory" | "list_folder" => Purpose::Read,
-        "remember" | "forget" => Purpose::Memory,
-        "add_todo" => Purpose::Todo,
+        "search_items" | "read_item" | "list_folder" | "wiki_pages" | "read_page" | "wiki_search" => Purpose::Read,
+        "edit_page" => Purpose::Wiki,
+        "add_follow_up" => Purpose::FollowUp,
         "propose_folder_changes" => Purpose::Folder,
         "list_teams" | "team_status" | "delegate" | "tell_team" | "answer_team" | "stop_team" => Purpose::Team,
         _ => return None,
@@ -86,6 +84,9 @@ pub(super) fn tool(name: &str, description: String, properties: Value, required:
 }
 
 fn all_definitions(l: Lang) -> Value {
+    let refs = json!({ "type": "array", "items": { "type": "object", "properties": {
+        "item": { "type": "string" }, "quote": { "type": "string" },
+    }, "required": ["item", "quote"] } });
     let mut all = json!([
         tool(
             "search_items",
@@ -107,40 +108,68 @@ fn all_definitions(l: Lang) -> Value {
             &["id"],
         ),
         tool(
-            "memory",
-            tr!(l, "列出你记下的关于用户的全部条目。", "List everything you keep about the person."),
+            "wiki_pages",
+            tr!(
+                l,
+                "列出 Wiki 的页：名字、种类、别名、摘要开头、几条。Wiki 是你对用户的了解，一页一个主题。",
+                "List the wiki's pages: name, kind, other names, the start of the summary, how many items. The wiki is what you know of the person, a page a subject."
+            ),
             json!({}),
             &[],
         ),
         tool(
-            "remember",
+            "read_page",
             tr!(
                 l,
-                "记下或改写一条关于用户的长期信息（身份、工作、偏好、关系、习惯）。改写已有的条目时给 id。只记有依据的，basis 写依据的条目 id。",
-                "Keep or rewrite a lasting fact about the person (who they are, work, preferences, people, habits). Give `id` to rewrite an entry. Keep only what items support; `basis` lists those item ids."
+                "读 Wiki 的一页：原文（条目末尾的 ^i3 是条目 id，[^e…] 是出处），以及哪些条目是用户自己写的。",
+                "Read a page of the wiki: its text (^i3 at an item's end is its id, [^e…] its sources), and which items the person wrote."
+            ),
+            json!({ "page": { "type": "string" } }),
+            &["page"],
+        ),
+        tool(
+            "wiki_search",
+            tr!(
+                l,
+                "在 Wiki 里找人、项目和事：按 words 里的词（空格分开）命中多少排序。",
+                "Search the wiki for people, projects and things: ranked by how many of `words` (space separated) match."
+            ),
+            json!({ "words": { "type": "string" } }),
+            &["words"],
+        ),
+        tool(
+            "edit_page",
+            tr!(
+                l,
+                "改 Wiki 的一页，没有就新建（新建要写 kind，用户自己那一页是 me）。summary 改写摘要；add 新增条目（section 是小标题）；update 按 id 改写；retract 按 id 撤回并写 why。每条新内容的 refs 写这次读到的条目 id 和从它原文逐字摘的一句（用户在对话里亲口说的不用 refs）。用户自己写的内容你改不了，要改就写 why，会作为建议交给用户。",
+                "Change a page of the wiki, or make it (a new page needs `kind`; the person's own page is `me`). `summary` rewrites the summary; `add` adds items (`section` is a heading); `update` rewrites by id; `retract` takes out by id with `why`. Each new line's `refs` names an item read in this wake and a sentence copied word for word from it (what the person told you in the conversation needs none). What the person wrote is not yours to change: give `why` and it goes to them as a suggestion."
             ),
             json!({
-                "id": { "type": "string" },
-                "topic": { "type": "string", "description": tr!(l, "几个字的主题，例如 工作、偏好、家人", "A topic in a word or two, e.g. work, preferences, family") },
-                "text": { "type": "string" },
-                "basis": { "type": "array", "items": { "type": "string" } },
+                "page": { "type": "string" },
+                "kind": { "type": "string", "enum": ["me", "project", "person", "org", "topic", "note"] },
+                "aliases": { "type": "array", "items": { "type": "string" }, "description": tr!(l, "新页的别名", "A new page's other names") },
+                "summary": { "type": "string" },
+                "why": { "type": "string", "description": tr!(l, "改用户写的摘要时写理由", "Why, when the summary is the person's") },
+                "add": { "type": "array", "items": { "type": "object", "properties": {
+                    "section": { "type": "string" }, "text": { "type": "string" }, "refs": refs.clone(),
+                }, "required": ["section", "text"] } },
+                "update": { "type": "array", "items": { "type": "object", "properties": {
+                    "id": { "type": "string" }, "text": { "type": "string" }, "refs": refs.clone(), "why": { "type": "string" },
+                }, "required": ["id", "text"] } },
+                "retract": { "type": "array", "items": { "type": "object", "properties": {
+                    "id": { "type": "string" }, "why": { "type": "string" },
+                }, "required": ["id", "why"] } },
             }),
-            &["topic", "text"],
+            &["page"],
         ),
         tool(
-            "forget",
-            tr!(l, "删掉一条不再成立或记错了的记忆。", "Drop a memory entry that no longer holds or was wrong."),
-            json!({ "id": { "type": "string" } }),
-            &["id"],
-        ),
-        tool(
-            "add_todo",
+            "add_follow_up",
             tr!(
                 l,
-                "给用户记一条待办（例如对别人许下的承诺、要回复的消息）。due 可选，写成 YYYY-MM-DD 或 YYYY-MM-DD HH:MM。",
-                "Note a todo for the person (a promise they made, a message to answer). `due` is optional: YYYY-MM-DD or YYYY-MM-DD HH:MM."
+                "给用户记一条跟进（对别人许下的承诺、别人在等他的、有截止时间的）。due 可选，写成 YYYY-MM-DD 或 YYYY-MM-DD HH:MM；team 可选，是哪个团队的事就写团队名，用户能一键派给它；page 可选，相关的 Wiki 页。",
+                "Note a follow-up for the person (a promise they made, someone waiting on them, a deadline). `due` is optional: YYYY-MM-DD or YYYY-MM-DD HH:MM; `team`, optional, names the team it is for, which the person can pass it to in one step; `page`, optional, the wiki page it concerns."
             ),
-            json!({ "text": { "type": "string" }, "due": { "type": "string" } }),
+            json!({ "text": { "type": "string" }, "due": { "type": "string" }, "team": { "type": "string" }, "page": { "type": "string" } }),
             &["text"],
         ),
         tool(
@@ -210,8 +239,8 @@ pub(super) fn log_by(app: &App, kind: LogKind, mut data: Value, by: Option<Strin
     app.db.add_log(&LogEntry { id: new_id("l"), kind, data, at: now_ms(), undone_at: None })
 }
 
-/// Text that looks like a credential, which the assistant never keeps in its memory.
-fn looks_secret(text: &str) -> bool {
+/// Text that looks like a credential, which the assistant never writes in the wiki.
+pub(super) fn looks_secret(text: &str) -> bool {
     const MARKS: &[&str] = &["-----BEGIN", "sk-ant-", "ghp_", "github_pat_", "xoxb-", "xoxp-", "AKIA", "AIza"];
     MARKS.iter().any(|m| text.contains(m))
         || text
@@ -220,7 +249,7 @@ fn looks_secret(text: &str) -> bool {
 }
 
 /// A due date as the agent writes it, in Janus's time zone.
-fn due_ms(raw: &str, zone: &jiff::tz::TimeZone) -> Result<i64> {
+pub(super) fn due_ms(raw: &str, zone: &jiff::tz::TimeZone) -> Result<i64> {
     let raw = raw.trim();
     let text = if raw.len() == 10 { format!("{raw} 09:00") } else { raw.to_string() };
     let dt =
@@ -276,7 +305,7 @@ impl App {
             if !ready() {
                 return withdrawn();
             }
-            self.assistant_tool_inner(name, args, l)
+            self.assistant_tool_inner(job, name, args, l)
         };
         match done {
             Ok(text) => (text, false),
@@ -295,7 +324,12 @@ impl App {
         }
     }
 
-    fn assistant_tool_inner(&self, name: &str, args: &Value, l: Lang) -> Result<String> {
+    /// The wake read these items: it may cite them in the wiki.
+    fn note_read<'a>(&self, items: impl IntoIterator<Item = &'a Item>) {
+        self.assistant.read_items.lock().unwrap().extend(items.into_iter().map(|it| it.id.clone()));
+    }
+
+    fn assistant_tool_inner(&self, job: Job, name: &str, args: &Value, l: Lang) -> Result<String> {
         let s = |k: &str| args[k].as_str().map(str::trim).unwrap_or_default().to_string();
         match name {
             "search_items" => {
@@ -307,12 +341,14 @@ impl App {
                 }
                 let sources = self.db.list::<Source>()?;
                 self.note_outside_words(&sources, &found);
+                self.note_read(&found);
                 let c = self.clock();
                 Ok(found.iter().map(|it| item_line(it, &sources, &c)).collect::<Vec<_>>().join("\n"))
             }
             "read_item" => {
                 let it = self.db.item(&s("id"))?.context("没有这个条目")?;
                 self.note_outside_words(&self.db.list::<Source>()?, [&it]);
+                self.note_read([&it]);
                 Ok(format!(
                     "{} · {}\n\n{}",
                     when(it.at, &self.clock()),
@@ -320,82 +356,15 @@ impl App {
                     crate::text::clip(&it.body, READ_MAX)
                 ))
             }
-            "memory" => {
-                let all = self.db.assistant_memory()?;
-                if all.is_empty() {
-                    return Ok(tr!(l, "还没有记下任何东西。", "Nothing kept yet."));
-                }
-                Ok(all.iter().map(|m| format!("[{}] {}：{}", m.id, m.topic, m.text)).collect::<Vec<_>>().join("\n"))
+            "wiki_pages" => Ok(self.wiki_pages_text(l)),
+            "read_page" => self.read_page_text(&s("page"), l),
+            "wiki_search" => Ok(self.wiki_search_text(&s("words"), l)),
+            "edit_page" => {
+                // What it writes answering the person is what they told it: theirs.
+                let author = if job == Job::Reply { Author::Relayed } else { Author::Assistant };
+                self.edit_page(args, author, l)
             }
-            "remember" => {
-                let (topic, text) = (s("topic"), s("text"));
-                if topic.is_empty() || text.is_empty() {
-                    bail!("topic 和 text 都要写");
-                }
-                if text.chars().count() > MEMORY_TEXT {
-                    bail!("一条记忆最多 {MEMORY_TEXT} 个字，拆开或写短一点");
-                }
-                if looks_secret(&text) {
-                    bail!("记忆里不能放密钥或令牌");
-                }
-                let basis: Vec<String> = args["basis"]
-                    .as_array()
-                    .into_iter()
-                    .flatten()
-                    .filter_map(|v| v.as_str().map(str::to_string))
-                    .collect();
-                let id = s("id");
-                let before = if id.is_empty() {
-                    None
-                } else {
-                    Some(self.db.assistant_memory_entry(&id)?.context("没有这条记忆")?)
-                };
-                if before.is_none() && self.db.assistant_memory()?.len() >= MEMORY_MAX {
-                    bail!("记忆已经有 {MEMORY_MAX} 条了：先合并或删掉过时的");
-                }
-                let now = now_ms();
-                let entry = MemoryEntry {
-                    id: before.as_ref().map(|b| b.id.clone()).unwrap_or_else(|| new_id("m")),
-                    topic,
-                    text,
-                    basis,
-                    created_at: before.as_ref().map(|b| b.created_at).unwrap_or(now),
-                    updated_at: now,
-                };
-                self.db.put_assistant_memory(&entry)?;
-                log(
-                    self,
-                    LogKind::Memory,
-                    json!({ "before": before.as_ref().map(memory_json), "after": memory_json(&entry) }),
-                )?;
-                Ok(tr!(l, "已记下（{}）。", "Kept ({}).", entry.id))
-            }
-            "forget" => {
-                let before = self.db.assistant_memory_entry(&s("id"))?.context("没有这条记忆")?;
-                self.db.drop_assistant_memory(&before.id)?;
-                log(self, LogKind::Memory, json!({ "before": memory_json(&before), "after": null }))?;
-                Ok(tr!(l, "已删掉。", "Dropped."))
-            }
-            "add_todo" => {
-                let text = s("text");
-                if text.is_empty() {
-                    bail!("text 要写");
-                }
-                let due = match s("due").as_str() {
-                    "" => None,
-                    raw => Some(due_ms(raw, &self.time_zone())?),
-                };
-                let todo = Todo {
-                    id: new_id("t"),
-                    text: crate::text::clip(&text, 300),
-                    due,
-                    done_at: None,
-                    created_at: now_ms(),
-                };
-                self.db.put_todo(&todo)?;
-                log(self, LogKind::Todo, json!({ "todo": todo.id, "text": todo.text }))?;
-                Ok(tr!(l, "已记进待办，用户能看到也能撤回。", "Noted; the person sees it and can take it back."))
-            }
+            "add_follow_up" => self.add_follow_up(args, l),
             "list_folder" => {
                 let source = self.folder_source(&s("source"))?;
                 let names = changes::list(Path::new(&source.path), &s("path"), 300)?;
@@ -456,8 +425,4 @@ impl App {
         }
         Ok(source)
     }
-}
-
-pub(crate) fn memory_json(m: &MemoryEntry) -> Value {
-    json!({ "id": m.id, "topic": m.topic, "text": m.text, "basis": m.basis, "createdAt": m.created_at })
 }

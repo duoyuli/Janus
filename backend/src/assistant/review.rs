@@ -1,10 +1,12 @@
 //! The briefs, for looking back: every one is kept. The page shows one at a time with what it
-//! read, what its wake did, and what happened after it until the next one: the todos noted then
-//! and how many are done, the folder changes approved, what the person added in the conversation.
+//! read, what its wake did, and what happened after it until the next one: the follow-ups noted
+//! then and how many are done, the folder changes approved, what the person told it. Under the
+//! latest one Janus lists, without the model, what the person may act on: the follow-ups that can
+//! go to a team, the suggestions on what they wrote in the wiki, and what changed in the wiki.
 // @project-doc docs/domains/20261202-assistant.md#briefs
 
 use super::view::joined;
-use crate::db::{LogEntry, LogKind, Message, MessageKind};
+use crate::db::{LogEntry, LogKind, Message};
 use crate::lang::{Lang, tr};
 use crate::orchestrator::App;
 use crate::text::Clock;
@@ -90,11 +92,10 @@ impl App {
             .filter_map(|e| e.data["proposal"].as_str())
             .filter(|p| self.db.proposal(p).ok().flatten().is_some_and(|p| p.status == crate::db::ProposalStatus::Open))
             .count();
-        let (todos, memory, proposed) = (count(LogKind::Todo), count(LogKind::Memory), count(LogKind::Proposed));
+        let (noted, proposed) = (count(LogKind::FollowUp), count(LogKind::Proposed));
         let result = joined(
             vec![
-                (todos, tr!(l, "记了 {todos} 条待办", "noted {todos} todos")),
-                (memory, tr!(l, "更新了 {memory} 条关于你的记忆", "updated {memory} things about you")),
+                (noted, tr!(l, "记了 {noted} 条跟进", "noted {noted} follow-ups")),
                 (proposed, tr!(l, "提了 {proposed} 个整理方案", "proposed {proposed} folder changes")),
                 (waiting, tr!(l, "{waiting} 个在等你批", "{waiting} waiting for you")),
             ],
@@ -106,17 +107,20 @@ impl App {
         let since: Vec<&LogEntry> =
             after.iter().filter(alive).filter(|e| e.at >= b.at || e.data["by"] == b.id.as_str()).collect();
         let mut lines = vec![];
-        let noted: Vec<&str> =
-            since.iter().filter(|e| e.kind == LogKind::Todo).filter_map(|e| e.data["todo"].as_str()).collect();
+        let noted: Vec<crate::db::FollowUp> = since
+            .iter()
+            .filter(|e| e.kind == LogKind::FollowUp)
+            .filter_map(|e| e.data["followUp"].as_str())
+            .filter_map(|t| self.db.follow_up(t).ok().flatten())
+            .collect();
         if !noted.is_empty() {
-            let done =
-                noted.iter().filter(|t| self.db.todo(t).ok().flatten().is_some_and(|t| t.done_at.is_some())).count();
-            let open =
-                noted.iter().filter(|t| self.db.todo(t).ok().flatten().is_some_and(|t| t.done_at.is_none())).count();
+            let done = noted.iter().filter(|f| f.done_at.is_some()).count();
+            let sent = noted.iter().filter(|f| f.done_at.is_none() && f.run.is_some()).count();
+            let open = noted.len() - done - sent;
             lines.push(tr!(
                 l,
-                "待办：记了 {} 条，完成 {done} 条、还开着 {open} 条",
-                "Todos: {} noted, {done} done, {open} open",
+                "跟进：记了 {} 条，完成 {done} 条、派给团队 {sent} 条、还开着 {open} 条",
+                "Follow-ups: {} noted, {done} done, {sent} passed to a team, {open} open",
                 noted.len()
             ));
         }
@@ -137,28 +141,15 @@ impl App {
                 applied.join(&tr!(l, "；", "; "))
             ));
         }
-        let replies: Vec<String> = self
-            .db
-            .messages(b.at)?
-            .into_iter()
-            .filter(|m| m.kind == MessageKind::Reply && m.at < end)
-            .map(|m| m.id)
-            .collect();
-        let added: Vec<&str> = since
+        let told = since
             .iter()
-            .filter(|e| e.kind == LogKind::Memory && e.data["before"].is_null())
-            .filter(|e| {
-                e.data["byPerson"] == true || e.data["by"].as_str().is_some_and(|by| replies.iter().any(|r| r == by))
-            })
-            .filter_map(|e| e.data["after"]["text"].as_str())
-            .collect();
-        if !added.is_empty() {
+            .filter(|e| e.kind == LogKind::Wiki && e.data["author"] == super::wiki::store::Author::Relayed.email())
+            .count();
+        if told > 0 {
             lines.push(tr!(
                 l,
-                "你在对话里补充了 {} 件事：{}",
-                "You added {} things in the conversation: {}",
-                added.len(),
-                added.join(&tr!(l, "；", "; "))
+                "你在对话里告诉它的，它写进了 Wiki {told} 次",
+                "What you told it went into the wiki {told} times"
             ));
         }
 
@@ -177,6 +168,11 @@ impl App {
             "sent": self.db.weixin_brief(&b.id)?.map(|d| super::view::brief_delivery(d, l)),
             "result": result,
             "after": lines,
+            // What changed in the wiki in its time, and, under the latest brief, what waits on
+            // the person: follow-ups a team can take, suggestions on what they wrote.
+            "changes": self.wiki_changes(start, end, c, l),
+            "send": if newer.is_none() { self.sendable_follow_ups(c, l)? } else { vec![] },
+            "review": if newer.is_none() { self.suggestion_rows(None, l)? } else { vec![] },
         }))
     }
 }

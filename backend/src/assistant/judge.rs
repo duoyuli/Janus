@@ -1,6 +1,8 @@
 //! Proactive judging: the new notifications of apps the person put in a judging tier become events
 //! (`db::judge`), and while the person is idle a short session of the agent decides on a batch of
-//! them at once: each is told (a message in the conversation) or let be. The session has one
+//! them at once: each is told (a message in the conversation) or let be, weighed against what the
+//! wiki says of the person and of the people and projects the events name (`wiki_slices`, its
+//! private pages never). The session has one
 //! tool, `submit_decisions`; every model request it makes is let through here first, under the
 //! grant the batch was claimed with; its decisions are kept all at once or not at all, and the
 //! process ends as soon as they are. The person writing stops it, without counting against the
@@ -105,6 +107,11 @@ fn submit_definition(l: Lang) -> Value {
 }
 
 /// The prompt of a judgment: the batch's events, each with its evidence, cut to length.
+/// The words of a batch's events, to find the wiki pages they concern.
+fn event_words(claim: &Claim) -> Vec<&str> {
+    claim.events.iter().flat_map(|e| [e.title.as_str(), e.subtitle.as_str(), e.body.as_str()]).collect()
+}
+
 fn judge_prompt(claim: &Claim, c: &Clock, l: Lang) -> String {
     let mut out = tr!(l, "batch：{}\n\n", "batch: {}\n\n", claim.batch);
     for e in &claim.events {
@@ -517,7 +524,7 @@ impl App {
                 "admit": true,
                 "system": prompts::judge_system(l, s.name(), &c.format(c.now, "%Y-%m-%d %H:%M %Z")),
                 "history": [],
-                "prompt": judge_prompt(&claim, &c, l),
+                "prompt": self.wiki_slices(&event_words(&claim), l) + &judge_prompt(&claim, &c, l),
                 "tools": submit_definition(l),
                 "maxTurns": REQUESTS_MAX,
             });

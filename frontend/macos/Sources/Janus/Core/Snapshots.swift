@@ -296,12 +296,12 @@ enum Snapshots {
         case "ignore": await store.inbox.ignore(arg, store: store)
         case "close-window": NSApp.windows.first { $0.isVisible && $0.canBecomeMain }?.close()
         // The assistant's page as the person uses it: a page (`assistant-page home|briefs`, a part
-        // of the context page `sources|memory|log`, or `model|weixin`, a tab of its settings sheet), a source card opened to its settings
+        // of the context page `sources|wiki|log`, or `model|weixin`, a tab of its settings sheet), a source card opened to its settings
         // (`assistant-source-open <id>`), a brief (`assistant-brief <id>`, `latest`), a proposal
         // opened for approval (`assistant-proposal <id>`), approving some of its changes
-        // (`assistant-approve <id> 0,2`), undoing a log entry (`assistant-undo <id>`), ticking a todo
-        // (`assistant-todo <id>`), changing a source (`assistant-source`), writing in the field
-        // (`assistant-draft <text>`).
+        // (`assistant-approve <id> 0,2`), undoing a log entry (`assistant-undo <id>`), ticking a
+        // follow-up off (`assistant-follow-up-done <id>`), changing a source (`assistant-source`),
+        // writing in the field (`assistant-draft <text>`).
         case "assistant-page":
             if let tab = AssistantSettingsTab(rawValue: arg) {
                 // The sheet is the assistant page's: shown over it.
@@ -396,7 +396,33 @@ enum Snapshots {
             let p = arg.split(separator: " ", maxSplits: 1).map(String.init)
             if let id = p.first { await store.sendAssistantDraft(id, goal: p.count > 1 ? p[1] : nil) }
         case "assistant-decline-draft": await store.declineAssistantDraft(arg)
-        case "assistant-todo": await store.tickAssistantTodo(arg, done: true)
+        case "assistant-follow-up-done": await store.tickFollowUp(arg, done: true)
+        // A follow-up's goal opened before it goes, to the team the assistant named or, when it
+        // named none, the given one or the first it can go to (`assistant-follow-up-send <id>
+        // [workspace]`), and sent as it stands as 「派出」 does (`assistant-follow-up-confirm`).
+        case "assistant-follow-up-send":
+            let p = arg.split(separator: " ").map(String.init)
+            let view = store.assistant ?? .null
+            let rows = view["today"]["followUps"].array + view["brief"]["send"].array
+            if let row = rows.first(where: { $0["id"].str == p.first }) {
+                let targets = view["today"]["sendTo"].array
+                let team: JSON?
+                if row["team"]["id"].string != nil {
+                    team = row["team"]
+                } else if p.count > 1 {
+                    team = targets.first { $0["id"].str == p[1] }
+                } else {
+                    team = targets.first
+                }
+                if let team { store.prepareFollowUpSend(row, team: team) }
+            }
+        case "assistant-follow-up-confirm": await store.confirmFollowUpSend()
+        // A page of the wiki opened on the context page (`assistant-wiki-open <name>`), and a
+        // suggestion answered as its buttons do (`assistant-suggestion <id> accept|dismiss`).
+        case "assistant-wiki-open": await store.openWikiPage(arg)
+        case "assistant-suggestion":
+            let p = arg.split(separator: " ").map(String.init)
+            if p.count == 2 { await store.answerSuggestion(p[0], accept: p[1] == "accept") }
         // A source changed as its card does (`assistant-source <id> <json>`), such as its session folders.
         case "assistant-source":
             let p = arg.split(separator: " ", maxSplits: 1).map(String.init)
@@ -482,6 +508,10 @@ enum Snapshots {
                 "assistantSettings": JSON(store.assistantSettingsOpen), "assistantSettingsTab": JSON(store.assistantSettingsTab.rawValue),
                 "assistantSourcesOpen": JSON.array(store.assistantSourcesOpen.sorted().map { JSON($0) }), "assistantProposal": store.assistantProposal.map { JSON($0) } ?? .null,
                 "assistantGoalDraft": store.assistantGoalDraft.map { JSON($0) } ?? .null,
+                // The wiki page open (its name, and the page as the app last read it), and the
+                // follow-up opened to send (`id`, `team`, `goal`).
+                "assistantWikiName": store.assistantWikiName.map { JSON($0) } ?? .null, "assistantWikiPage": store.assistantWikiPage ?? .null,
+                "assistantSend": store.assistantSend.map { ["id": JSON($0.id), "team": JSON($0.team), "goal": JSON($0.goal)] } ?? .null,
                 // 反馈: whether its sheet is open and the GitHub page it last opened.
                 // The guide: the page shown, the one left to do its step, whether it was seen, and
                 // the first steps as its pages show them.

@@ -271,3 +271,56 @@ async fn the_runs_it_passed_on_change_its_view() {
     assert_eq!(told(&mut rx), [false], "only the run's change");
     let _ = std::fs::remove_dir_all(&h.dir);
 }
+
+/// A follow-up the assistant noted for a team goes there in one step: the person reads the goal
+/// Janus wrote from it, sends it (maybe edited), and the follow-up shows the run's state. Once
+/// only; not a team the assistant may not see as its guess, not one that is done.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_follow_up_goes_to_its_team_in_one_step() {
+    let h = harness("assistant-follow-up", &[("lead", false)], json!({}));
+    assistant(&h, "ask");
+    let noted = |text: &str, team: &str| {
+        format!("call add_follow_up {}", json!({ "text": text, "team": team, "due": "2099-01-01" }))
+    };
+    let answer = say(&h.app, &noted("周五前把报价单发给王总", "ws")).await;
+    assert!(answer.contains("已记进跟进"), "{answer}");
+    let refused = say(&h.app, &noted("别的", "nope")).await;
+    assert!(refused.contains("没有这个团队"), "{refused}");
+
+    let view = h.app.assistant_view(crate::lang::Lang::Zh, None).unwrap();
+    let f = view["today"]["followUps"][0].clone();
+    assert_eq!(f["team"]["id"], "ws", "{f}");
+    assert!(f["run"].is_null());
+    let goal = f["goal"].as_str().unwrap();
+    assert!(goal.starts_with("周五前把报价单发给王总\n\n截止：") && goal.contains("个人助理"), "{goal}");
+    assert_eq!(view["today"]["sendTo"][0]["id"], "ws");
+    let id = f["id"].as_str().unwrap();
+    assert!(h.app.send_follow_up(id, &json!({ "workspace": "ws", "goal": " " })).is_err(), "an empty goal");
+    assert!(h.app.send_follow_up(id, &json!({ "workspace": "nope", "goal": goal })).is_err(), "no such team");
+
+    let sent = h.app.send_follow_up(id, &json!({ "workspace": "ws", "goal": "把报价单发给王总" })).unwrap();
+    let run = sent["run"].as_str().unwrap();
+    let row = h.app.db.run(run).unwrap().unwrap();
+    assert_eq!(row.goal, "把报价单发给王总");
+    assert_eq!(row.origin, crate::status::RunOrigin::Assistant);
+    assert_eq!(row.dispatch_key.as_deref(), Some(format!("follow-up:{id}").as_str()));
+    assert!(h.app.send_follow_up(id, &json!({ "workspace": "ws", "goal": "再来" })).is_err(), "once");
+    let view = h.app.assistant_view(crate::lang::Lang::Zh, None).unwrap();
+    let f = &view["today"]["followUps"][0];
+    assert_eq!(f["run"]["id"], run, "{f}");
+    assert!(!f["run"]["line"].as_str().unwrap().is_empty());
+    assert!(
+        view["brief"].is_null() || view["brief"]["send"].as_array().unwrap().is_empty(),
+        "sent, not listed to send"
+    );
+    let log = h.app.db.log(10).unwrap();
+    let delegated = log.iter().find(|e| e.kind == crate::db::LogKind::Delegated).unwrap();
+    assert_eq!(delegated.data["followUp"], id);
+
+    // A follow-up done is not sent.
+    say(&h.app, &noted("回复小李", "ws")).await;
+    let other = h.app.db.follow_ups(0).unwrap().into_iter().find(|f| f.text == "回复小李").unwrap();
+    h.app.edit_follow_up(&other.id, Some(&json!({ "done": true }))).unwrap();
+    assert!(h.app.send_follow_up(&other.id, &json!({ "workspace": "ws", "goal": "回复小李" })).is_err());
+    let _ = std::fs::remove_dir_all(&h.dir);
+}

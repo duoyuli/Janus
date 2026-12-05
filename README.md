@@ -7,7 +7,7 @@
 **Your agent team and your personal agent, on your Mac.**
 
 A lead agent runs a team of Codex, Claude Code and Pi, and every result is checked before it lands.<br>
-A personal agent reads what you point it at, keeps your briefs and todos, and passes your work on to the team.<br>
+A personal agent reads what you point it at, keeps a wiki of you that you can edit, and passes what needs following up on to the team.<br>
 Only the decisions that are yours reach you.
 
 <sub>Creation challenged, Perfection forged.</sub>
@@ -46,7 +46,7 @@ Janus is a native macOS app that organizes the coding agents you already use int
 **[The Personal Agent](#a-personal-agent-preview)** works for you alone (preview).
 
 - **Reads what you point it at.** Folders, what you said in your agent sessions, and notifications from the apps you pick, through a model endpoint you configure.
-- **Briefs, todos and what it knows about you.** One brief a day, the promises you make turned into todos, and what it remembers about you (Another Me), which you can edit, each item with where it came from.
+- **Briefs, follow-ups and a wiki of you.** One brief a day, the promises you make turned into follow-ups you can pass to a team in one click, and what it knows about you kept as a wiki (Another Me) that you can edit here or in Obsidian, each item with where it came from.
 - **Speaks up, and answers in WeChat.** It decides which notifications are worth telling you, and you can talk to it from WeChat on your phone.
 - **Passes work on to your teams.** Say it once and it writes a goal for a workspace you allowed; the team's questions and deliveries come back into your conversation.
 - **Proposes, never acts alone.** It collects nothing until you agree, folder changes wait for your approval item by item, and it passes work only to the workspaces you allow, each of which can be set to ask you first.
@@ -172,7 +172,8 @@ Every paired device is listed in the Mac's settings, and unpairing one cuts it o
 The Personal Agent belongs to no team and works for you alone. With a model endpoint you configure (OpenAI Chat Completions, OpenAI Responses or Anthropic Messages), it reads what you point it at on your Mac: folders, what you said in Claude Code, Codex and Pi sessions (not the agents' replies), and system notifications from the apps you pick.
 
 - **Briefs.** One a day, at 08:30 by default. Every brief is kept, so you can page back to see what it read, what it noted and what came of it.
-- **Another Me and todos.** It keeps what it learns about you by topic, each item with where it came from, and turns promises you make into todos. You can edit, delete or restore any of it.
+- **Another Me, a wiki of you.** What it learns about you, your projects, the people you work with and the topics you care about is written as Markdown pages, each item with where it came from. The folder is a Git repository and an Obsidian vault: edit pages here or in Obsidian, see who changed what, and undo any change. It never rewrites what you wrote; when something new contradicts it, it suggests a change and waits for you. Pages you mark private it never reads.
+- **Follow-ups.** It notes what you need to follow up (promises you made, people waiting on you, deadlines) and which team it belongs to. Pass one to that team in one click after reading the goal Janus wrote; the follow-up then shows how the run is going. The brief lists what changed in the wiki, the suggestions waiting for you and the follow-ups ready to pass on.
 - **Tells you on its own.** For the apps you choose, it decides which notifications are worth telling you, and holds them during quiet hours.
 - **Talks in WeChat.** Scan a QR code to connect your own WeChat ClawBot. What you write there is the same conversation, and the daily brief can go there too if you choose. Only the account that scanned is listened to, and approving and settings stay on the Mac.
 - **Passes work on to your teams.** On the personal agent's Teams page, give each workspace one of three choices: Off (the default), Ask me first, or Send directly. It writes what you ask as a goal for the right team, with your own words kept apart from the background it adds. When it has read notifications or folder contents, it only drafts, and waits for you to click Send or reply "派1". Janus writes the team's questions and deliveries into your conversation (and to WeChat when you asked there); reply and it passes your words to the lead. Approvals and acceptance stay on the Mac or the phone's web page.
@@ -183,7 +184,7 @@ Before it collects anything, it explains that this information is sent to your m
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/assets/screenshots/assistant-en-dark.png">
-    <img src="docs/assets/screenshots/assistant-en-light.png" width="880" alt="The Janus personal agent: its pages in the toolbar (Chat, Briefs, Context); at the head of the conversation the folder proposal waiting for approval and two todos, then three exchanges, each reply listing the todos, folder proposal and Another Me entry it noted">
+    <img src="docs/assets/screenshots/assistant-en-light.png" width="880" alt="The Janus personal agent: its pages in the toolbar (Chat, Briefs, Context); at the head of the conversation the folder proposal waiting for approval and the follow-ups, then three exchanges, each reply listing the follow-ups, folder proposal and wiki changes it made">
   </picture>
 </p>
 <p align="center"><sub>The personal agent: what it noted is listed under each reply, and its plan for the Downloads folder waits for your approval at the head of the conversation.</sub></p>

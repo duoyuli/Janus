@@ -22,12 +22,14 @@ APP = "com.example.e2e-chat"
 
 
 class Model:
-    """An OpenAI-compatible model for judging: the first request fails (HTTP 500); after that a
-    batch is first handed in with nothing decided, and once the error comes back, with every event
-    told in one group."""
+    """An OpenAI-compatible model for judging: the first judging request fails (HTTP 500); after
+    that a batch is first handed in with nothing decided, and once the error comes back, with every
+    event told in one group. Other wakes (the person's message, the first organize of a new wiki)
+    are answered in words and kept apart, in `others`."""
 
     def __init__(self):
         self.requests = []
+        self.others = []
         self.responses = []
         model = self
 
@@ -54,8 +56,9 @@ class Model:
                                                                           "usage": {"input_tokens": 1, "output_tokens": 1, "total_tokens": 2}}}):
                         self.wfile.write(f"event: {e['type']}\ndata: {json.dumps(e, ensure_ascii=False)}\n\n".encode())
                     return
-                model.requests.append(body)
-                if len(model.requests) == 1:
+                judging = any(t.get("function", {}).get("name") == "submit_decisions" for t in body.get("tools", []))
+                (model.requests if judging else model.others).append(body)
+                if judging and len(model.requests) == 1:
                     self.send_response(500)
                     self.send_header("Content-Type", "application/json")
                     self.end_headers()
@@ -67,7 +70,7 @@ class Model:
                 text = "\n".join(m["content"] if isinstance(m["content"], str) else "".join(p.get("text", "") for p in m["content"] or [])
                                  for m in body["messages"] if m["role"] == "user")
                 found = re.search(r"batch[:：]\s*(\S+)", text)
-                if not found:
+                if not judging or not found:
                     # Not a judgment: the person's message, answered in words.
                     chunk = {"id": "c1", "object": "chat.completion.chunk", "model": "stand-in",
                              "choices": [{"index": 0, "delta": {"role": "assistant", "content": "看到了"}, "finish_reason": "stop"}]}
@@ -114,15 +117,14 @@ def real_assistant(ctx, c):
             ctx.api("PUT", f"/api/assistant/sources/{note['id']}", {"apps": [{"app": APP, "tier": "judge"}]})
             notification_db(usernoted, [(APP, "王总", "合同今天下班前要签字")], ago=0)
             ctx.api("POST", "/api/assistant/collect", timeout=60)
-            seen = lambda: ctx.api("GET", "/api/assistant?lang=zh")["seen"]["events"]
+            today = lambda: {t["label"]: t["n"] for t in ctx.api("GET", "/api/assistant?lang=zh")["seen"]["today"]}
             # A look of the minute's own that began before the app was put on judge reads past the
             # new row; the next look's rescan of the last 30 minutes keeps it.
-            events = wait(seen, "新来的那条成了要判断的事", 90)
-            c.must(len(events) == 1 and events[0]["state"] == "queued",
-                   f"只有打开主动判断之后来的那条成了要判断的事（{[(e['what'], e['state']) for e in events]}）")
+            wait(lambda: today()["看了"] >= 1, "新来的那条成了要判断的事", 90)
+            c.must(today()["看了"] == 1, f"只有打开主动判断之后来的那条成了要判断的事（{today()}）")
             # The first attempt installs the sidecar from npm and meets the model's error; the
             # next tick, a minute on, tries the same batch again.
-            told = wait(lambda: [e for e in seen() if e["state"] == "told"], "真实 sidecar 判断完这件事", 600, every=5)
+            told = wait(lambda: today()["告诉你"] == 1, "真实 sidecar 判断完这件事", 600, every=5)
             c(told, "真实的 sidecar 第二次尝试判断完，告诉了用户")
             asked = model.requests
             tools = [sorted(t["function"]["name"] for t in b.get("tools", [])) for b in asked]
@@ -131,17 +133,17 @@ def real_assistant(ctx, c):
             c(len(asked) == 3 and asked[2]["messages"][-1]["role"] == "tool" and "empty" in json.dumps(asked[2]["messages"][-1], ensure_ascii=False),
               "第二次请求带着 Janus 退回的错误码（交了空的决定）")
             view = ctx.api("GET", "/api/assistant?lang=zh")
-            tell = next((m for m in view["messages"] if m["id"] == told[0]["message"]), None)
+            tell = next((m for m in view["messages"] if m["kind"] == "tell"), None)
             c(tell is not None and tell["parts"]["title"] == "合同今天要签" and "合同今天下班前要签字" in tell["parts"]["fact"],
               f"对话里一条「主动告诉你」，出处是 Rust 从证据写的（{tell and tell['parts']['fact']}）")
-            sent = json.dumps(asked, ensure_ascii=False)
-            c("旧的一条" not in sent and "sk-e2e-not-a-key" not in sent, "打开之前收到的那条没发给模型；密钥只在请求头里，不在请求体里")
+            c("旧的一条" not in json.dumps(asked, ensure_ascii=False) and "sk-e2e-not-a-key" not in json.dumps(asked + model.others, ensure_ascii=False),
+              "打开之前收到的那条没交给判断；密钥只在请求头里，不在请求体里")
 
             # A picture sent to the assistant reaches the model through the real pi SDK, as an
             # image part of the person's message.
             png = base64.b64encode(PNG).decode()
             ctx.api("POST", "/api/assistant/messages", {"text": "这是什么", "images": [{"data": png, "name": "a.png"}]}, timeout=120)
-            last = [m for m in model.requests[-1]["messages"] if m["role"] == "user"][-1]
+            last = [m for m in model.others[-1]["messages"] if m["role"] == "user"][-1]
             parts = last["content"] if isinstance(last["content"], list) else []
             urls = [p.get("image_url", {}).get("url", "") for p in parts if p.get("type") == "image_url"]
             c(urls == [f"data:image/png;base64,{png}"], f"图片作为这句话的一部分发给了模型（{[u[:30] for u in urls]}）")

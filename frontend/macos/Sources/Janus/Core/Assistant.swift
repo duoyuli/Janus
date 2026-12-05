@@ -1,7 +1,7 @@
 import Foundation
 
 /// The assistant's pages, in the order of the toolbar's segments: the conversation (with what
-/// waits for approval and the todos at its head), the briefs to look back at, its context
+/// waits for approval and the follow-ups at its head), the briefs to look back at, its context
 /// (`AssistantContext`), and how it works with the teams. Its name, model, privacy and WeChat are
 /// in its settings sheet (`AssistantSettingsTab`).
 enum AssistantPage: String, CaseIterable, Identifiable {
@@ -18,16 +18,16 @@ enum AssistantPage: String, CaseIterable, Identifiable {
     }
 }
 
-/// The parts of the context page, in the order things flow: what it reads, what it remembers from
-/// that, and what it did.
+/// The parts of the context page, in the order things flow: what it reads, the wiki it writes from
+/// that (shown as 另一个我), and what it did.
 enum AssistantContext: String, CaseIterable, Identifiable {
-    case sources, memory, log
+    case sources, wiki, log
     var id: String { rawValue }
 
     var title: String {
         switch self {
         case .sources: L.text("信息源")
-        case .memory: L.text("另一个我")
+        case .wiki: L.text("另一个我")
         case .log: L.text("操作记录")
         }
     }
@@ -35,7 +35,7 @@ enum AssistantContext: String, CaseIterable, Identifiable {
     var symbol: String {
         switch self {
         case .sources: "tray.and.arrow.down"
-        case .memory: "brain"
+        case .wiki: "book.closed"
         case .log: "checklist"
         }
     }
@@ -64,6 +64,7 @@ extension AppStore {
     func loadAssistant() async {
         let brief = assistantBrief.map { "?brief=\(API.q($0))" } ?? ""
         if let r = try? await api.get("/api/assistant\(brief)"), assistant != r { assistant = r }
+        if assistantWikiName != nil { await loadWikiPage() }
     }
 
     /// One request of the assistant's; a refusal shows as a toast. The view is read again at once,
@@ -253,14 +254,6 @@ extension AppStore {
         show(left.isEmpty ? L.text("已撤销") : L.text("撤销了，这些没能移回：\(left.joined(separator: L.text("、")))"))
     }
 
-    func editAssistantMemory(_ id: String, text: String) async -> Bool {
-        await assistantDo("PUT", "/memory/\(API.q(id))", ["text": JSON(text)], failed: L.text("没存上")) != nil
-    }
-
-    func addAssistantMemory(topic: String, text: String) async -> Bool {
-        await assistantDo("POST", "/memory", ["topic": JSON(topic), "text": JSON(text)], failed: L.text("没存上")) != nil
-    }
-
     /// Delete a brief; the page goes on with the latest. The button asks first.
     func dropAssistantBrief(_ id: String) async {
         if assistantBrief == id { assistantBrief = nil }
@@ -278,16 +271,86 @@ extension AppStore {
         await loadAssistant()
     }
 
-    func dropAssistantMemory(_ id: String) async {
-        await assistantDo("DELETE", "/memory/\(API.q(id))", failed: L.text("没删掉"))
+    /// Tick a follow-up off, or bring it back.
+    func tickFollowUp(_ id: String, done: Bool) async {
+        await assistantDo("PUT", "/follow-ups/\(API.q(id))", ["done": JSON(done)], failed: L.text("没存上"))
     }
 
-    func tickAssistantTodo(_ id: String, done: Bool) async {
-        await assistantDo("PUT", "/todos/\(API.q(id))", ["done": JSON(done)], failed: L.text("没存上"))
+    func dropFollowUp(_ id: String) async {
+        await assistantDo("DELETE", "/follow-ups/\(API.q(id))", failed: L.text("没删掉"))
     }
 
-    func dropAssistantTodo(_ id: String) async {
-        await assistantDo("DELETE", "/todos/\(API.q(id))", failed: L.text("没删掉"))
+    /// Open the goal of follow-up `row` (a row of `today.followUps` or `brief.send`) to read and
+    /// edit before it goes to team `team` (`{id, name}`).
+    func prepareFollowUpSend(_ row: JSON, team: JSON) {
+        assistantSend = FollowUpSend(id: row["id"].str, team: team["id"].str, teamName: team["name"].str, goal: row["goal"].str)
+    }
+
+    /// Send the follow-up opened by `prepareFollowUpSend` with its goal as it stands; it closes
+    /// once the server took it.
+    func confirmFollowUpSend() async {
+        guard let s = assistantSend else { return }
+        let body: JSON = ["workspace": JSON(s.team), "goal": JSON(s.goal)]
+        if await assistantDo("POST", "/follow-ups/\(API.q(s.id))/send", body, failed: L.text("没派出")) != nil {
+            if assistantSend?.id == s.id { assistantSend = nil }
+            show(L.text("已派出"))
+        }
+    }
+
+    /// Show page `name` of the wiki on the context page.
+    func openWikiPage(_ name: String) async {
+        if assistantWikiName != name { assistantWikiPage = nil }
+        assistantWikiName = name
+        assistantContext = .wiki
+        assistantPage = .context
+        await loadWikiPage()
+    }
+
+    /// Read the open page again (`GET /api/assistant/wiki/page`); gone (deleted, here or in
+    /// another editor), nothing is open.
+    func loadWikiPage() async {
+        guard let name = assistantWikiName else { return }
+        do {
+            let r = try await api.get("/api/assistant/wiki/page?name=\(API.q(name))")
+            if assistantWikiName == name, assistantWikiPage != r { assistantWikiPage = r }
+        } catch {
+            if assistantWikiName == name {
+                assistantWikiName = nil
+                assistantWikiPage = nil
+            }
+        }
+    }
+
+    /// Save the whole Markdown of page `name` as the person edited it. Whether the server took it.
+    func saveWikiPage(_ name: String, text: String) async -> Bool {
+        await assistantDo("PUT", "/wiki/page", ["name": JSON(name), "text": JSON(text)], failed: L.text("没存上")) != nil
+    }
+
+    /// Start a page of kind `kind` (one of the view's `wiki.kinds`), and open it. Whether the server took it.
+    func createWikiPage(_ name: String, kind: String) async -> Bool {
+        guard let r = await assistantDo("PUT", "/wiki/page", ["name": JSON(name), "kind": JSON(kind)], failed: L.text("没建成")) else { return false }
+        await openWikiPage(r["name"].string ?? name)
+        return true
+    }
+
+    /// Delete page `name`, once the person confirmed (the page asks first).
+    func deleteWikiPage(_ name: String) async {
+        if await assistantDo("DELETE", "/wiki/page?name=\(API.q(name))", failed: L.text("没删掉")) != nil, assistantWikiName == name {
+            assistantWikiName = nil
+            assistantWikiPage = nil
+        }
+    }
+
+    /// Undo the change `commit` made to page `name`.
+    func restoreWikiPage(_ name: String, commit: String) async {
+        if await assistantDo("POST", "/wiki/page/restore", ["name": JSON(name), "commit": JSON(commit)], failed: L.text("没撤销成")) != nil {
+            show(L.text("已撤销"))
+        }
+    }
+
+    /// Take a suggestion of the assistant's on what the person wrote (`accept`), or let it go.
+    func answerSuggestion(_ id: String, accept: Bool) async {
+        await assistantDo("POST", "/suggestions/\(API.q(id))/\(accept ? "accept" : "dismiss")", failed: L.text("没存上"))
     }
 
     /// Show a part of the context page.
@@ -297,11 +360,22 @@ extension AppStore {
     }
 
     func forgetAssistant() async {
-        guard confirm(L.text("删除助理的全部数据？"), L.text("模型设置、密钥、信息源、收进来的内容、关于你的记忆、待办、对话和日志都删掉，删了就找不回来。原来的文件不受影响。"), ok: L.text("全部删除")) else { return }
+        guard confirm(L.text("删除助理的全部数据？"), L.text("模型设置、密钥、信息源、收进来的内容、个人 Wiki、跟进、对话和日志都删掉，删了就找不回来。原来的文件不受影响。"), ok: L.text("全部删除")) else { return }
         await assistantDo("DELETE", "", failed: L.text("没删掉"))
         assistantSettingsOpen = false
         assistantPage = .home
         assistantContext = .sources
         assistantBrief = nil
+        assistantWikiName = nil
+        assistantWikiPage = nil
+        assistantSend = nil
     }
+}
+
+/// A follow-up opened to send to a team: which, to whom, and the goal as the person edits it.
+struct FollowUpSend: Equatable {
+    let id: String
+    let team: String
+    let teamName: String
+    var goal: String
 }

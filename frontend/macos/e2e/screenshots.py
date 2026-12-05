@@ -249,9 +249,9 @@ TEXTS = {
             "brief": "## Today\n- Maria is waiting on the **Q3 revenue report**; you promised it by Friday.\n- Sam asked about the API docs; you said Wednesday.\n- Your Downloads folder has two documents worth filing.",
             "talk": [
                 ("Who is waiting on me this week?",
-                 [("add_todo", {"text": "Send Maria the Q3 revenue report by Friday"}),
-                  ("add_todo", {"text": "Send Sam the API docs by Wednesday"})],
-                 "Two people:\n\n- **Maria** is waiting on the Q3 revenue report; you promised it by Friday.\n- **Sam** asked about the API docs; you said Wednesday.\n\nBoth are on your todos.\n\nBased on: Agent sessions, 2 items"),
+                 [("add_follow_up", {"text": "Send Maria the Q3 revenue report by Friday"}),
+                  ("add_follow_up", {"text": "Send Sam the API docs by Wednesday"})],
+                 "Two people:\n\n- **Maria** is waiting on the Q3 revenue report; you promised it by Friday.\n- **Sam** asked about the API docs; you said Wednesday.\n\nBoth are on your follow-ups.\n\nBased on: Agent sessions, 2 items"),
                 ("My Downloads folder is a mess, can you tidy it up?",
                  [("propose_folder_changes", {"title": "File the documents in Downloads", "why": "Reports and contracts are mixed with everything else; a Documents folder keeps them together.",
                                               "changes": [{"op": "mkdir", "path": "Documents"},
@@ -260,7 +260,7 @@ TEXTS = {
                                                           {"op": "move", "from": "Invoice 2026-11.pdf", "to": "Documents/Invoice 2026-11.pdf"}]})],
                  "I proposed a new Documents folder for the report, the contract and the invoice. Approve the moves you want above the chat; nothing is deleted or overwritten."),
                 ("I'm in Berlin Tuesday to Thursday next week",
-                 [("remember", {"topic": "Schedule", "text": "In Berlin Tuesday to Thursday next week"})],
+                 [("edit_page", {"page": "Me", "kind": "me", "add": [{"section": "Schedule", "text": "In Berlin Tuesday to Thursday next week"}]})],
                  "Noted."),
             ],
         },
@@ -362,9 +362,9 @@ TEXTS = {
             "brief": "## 今天\n- 王总在等**第三季度营收报表**，你答应了周五前发。\n- 小李问接口文档，你说周三前给他。\n- 下载文件夹里有两份文档值得归档。",
             "talk": [
                 ("这周有谁在等我回复？",
-                 [("add_todo", {"text": "周五前把第三季度营收报表发给王总"}),
-                  ("add_todo", {"text": "周三前把接口文档发给小李"})],
-                 "有两位：\n\n- **王总**在等第三季度营收报表，你答应了周五前发。\n- **小李**问接口文档，你说周三前给他。\n\n都记成了待办。\n\n依据：Agent 会话 2 条"),
+                 [("add_follow_up", {"text": "周五前把第三季度营收报表发给王总"}),
+                  ("add_follow_up", {"text": "周三前把接口文档发给小李"})],
+                 "有两位：\n\n- **王总**在等第三季度营收报表，你答应了周五前发。\n- **小李**问接口文档，你说周三前给他。\n\n都记成了跟进。\n\n依据：Agent 会话 2 条"),
                 ("下载文件夹有点乱，帮我理一下",
                  [("propose_folder_changes", {"title": "把下载里的文档归档", "why": "报表、合同和发票混在下载里，放进「文档」好找。",
                                               "changes": [{"op": "mkdir", "path": "文档"},
@@ -373,7 +373,7 @@ TEXTS = {
                                                           {"op": "move", "from": "发票-2026-11.pdf", "to": "文档/发票-2026-11.pdf"}]})],
                  "提了一个方案：新建「文档」，把报表、合同和发票移进去。在对话上方逐项批准，不删除、不覆盖任何文件。"),
                 ("下周二到周四我在上海出差",
-                 [("remember", {"topic": "日程", "text": "下周二到周四在上海出差"})],
+                 [("edit_page", {"page": "我", "kind": "me", "add": [{"section": "日程", "text": "下周二到周四在上海出差"}]})],
                  "记下了。"),
             ],
         },
@@ -410,7 +410,7 @@ def content(t):
 
 def assistant(api, t, lines):
     """The personal assistant set up on the demonstration data, its lines file written to `lines`:
-    a brief, and three exchanges that leave todos, a folder proposal and a memory."""
+    a brief, and three exchanges that leave follow-ups, a folder proposal and a line in the wiki."""
     a = t["assistant"]
     folder = os.path.join(BASE, "host", a["folder"])
     os.makedirs(folder)

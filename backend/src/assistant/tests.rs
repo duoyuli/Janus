@@ -2,7 +2,7 @@
 //! `testdata/fake_pi.py`), and what it may and may not do to a folder.
 
 use super::*;
-use crate::db::{FolderOp, LogKind};
+use crate::db::FolderOp;
 use crate::lang::Lang;
 use crate::orchestrator::{App, test_app};
 use std::path::{Path, PathBuf};
@@ -389,10 +389,11 @@ async fn a_message_wakes_the_agent_with_the_model_the_history_and_only_its_own_t
         [
             "search_items",
             "read_item",
-            "memory",
-            "remember",
-            "forget",
-            "add_todo",
+            "wiki_pages",
+            "read_page",
+            "wiki_search",
+            "edit_page",
+            "add_follow_up",
             "list_folder",
             "propose_folder_changes"
         ]
@@ -411,71 +412,17 @@ async fn a_message_wakes_the_agent_with_the_model_the_history_and_only_its_own_t
 }
 
 #[tokio::test]
-async fn it_keeps_its_memory_by_itself_and_every_change_can_be_restored() {
-    let (app, _d) = ready("memory");
-    say(&app, r#"call remember {"topic":"工作","text":"在做一个叫 Janus 的多 Agent 工具"}"#).await;
-    let m = app.db.assistant_memory().unwrap();
-    assert_eq!(m.len(), 1);
-    say(&app, &format!(r#"call remember {{"id":"{}","topic":"工作","text":"Janus 的负责人，主要写 Rust"}}"#, m[0].id))
-        .await;
-    assert_eq!(app.db.assistant_memory().unwrap()[0].text, "Janus 的负责人，主要写 Rust");
-    let refused =
-        say(&app, r#"call remember {"topic":"密钥","text":"OpenAI key sk-abcdefghijklmnopqrstuvwxyz0123456789"}"#)
-            .await;
-    assert!(refused.contains("密钥"), "{refused}");
-
-    let log = app.db.log(10).unwrap();
-    let rewrite = log.iter().find(|e| e.kind == LogKind::Memory).unwrap();
-    app.undo_assistant(&rewrite.id).await.unwrap();
-    assert_eq!(app.db.assistant_memory().unwrap()[0].text, "在做一个叫 Janus 的多 Agent 工具", "restored");
-    assert!(app.undo_assistant(&rewrite.id).await.is_err(), "once");
-
-    let id = app.db.assistant_memory().unwrap()[0].id.clone();
-    app.edit_assistant_memory(&id, None).unwrap();
-    assert!(app.db.assistant_memory().unwrap().is_empty());
+async fn a_follow_up_is_done_then_reported_and_can_be_taken_back() {
+    let (app, _d) = ready("follow-up");
+    say(&app, r#"call add_follow_up {"text":"周五前回复王总的报价","due":"2026-12-05"}"#).await;
     let view = app.assistant_view(Lang::Zh, None).unwrap();
-    let row = &view["log"][0]["rows"][0];
-    assert!(row["line"].as_str().unwrap().starts_with("你删了") && row["kind"] == "另一个我", "{view}");
-    assert_eq!(row["action"], "undo");
-    app.undo_assistant(row["target"].as_str().unwrap()).await.unwrap();
-    assert_eq!(app.db.assistant_memory().unwrap().len(), 1, "the person's own change can be restored too");
-
-    // 另一个我: by topic, where each came from, and what changed today.
-    let page = &app.assistant_view(Lang::Zh, None).unwrap()["memory"];
-    let entry = &page["topics"][0]["entries"][0];
-    assert_eq!(page["topics"][0]["topic"], "工作");
-    assert_eq!(entry["from"], "你说的", "{page}");
-    assert_eq!(entry["tag"], "今天", "{page}");
-    assert!(page["line"].as_str().unwrap().contains("今天新记 1 条"), "{page}");
-
-    // The person writes one of their own.
-    app.add_assistant_memory(&json!({ "topic": "偏好", "text": "简报要短" })).unwrap();
-    assert!(app.add_assistant_memory(&json!({ "text": " " })).is_err());
-    let page = &app.assistant_view(Lang::Zh, None).unwrap()["memory"];
-    let mine = page["topics"].as_array().unwrap().iter().find(|t| t["topic"] == "偏好").unwrap();
-    assert_eq!(mine["entries"][0]["text"], "简报要短", "{page}");
-
-    // The context page's cards: what it remembers, and what it did today (each change, the
-    // person's undo included, is one).
-    let view = app.assistant_view(Lang::Zh, None).unwrap();
-    let today = view["log"][0]["rows"].as_array().unwrap().len();
-    assert_eq!(view["context"]["memory"], "2 条", "{}", view["context"]);
-    assert_eq!(view["context"]["log"], format!("今天 {today} 次"), "{}", view["context"]);
-    assert_eq!(app.assistant_view(Lang::En, None).unwrap()["context"]["memory"], "2 entries");
-}
-
-#[tokio::test]
-async fn a_todo_is_done_then_reported_and_can_be_taken_back() {
-    let (app, _d) = ready("todo");
-    say(&app, r#"call add_todo {"text":"周五前回复王总的报价","due":"2026-12-05"}"#).await;
-    let view = app.assistant_view(Lang::Zh, None).unwrap();
-    assert_eq!(view["today"]["todos"][0]["text"], "周五前回复王总的报价");
+    assert_eq!(view["today"]["followUps"][0]["text"], "周五前回复王总的报价");
     // The reply says what it kept, right under it.
     let reply = view["messages"].as_array().unwrap().iter().find(|m| m["kind"] == "reply").unwrap();
     let kept = &reply["kept"][0];
-    assert!(kept["label"] == "待办" && kept["text"] == "周五前回复王总的报价" && kept["canUndo"] == true, "{view}");
+    assert!(kept["label"] == "跟进" && kept["text"] == "周五前回复王总的报价" && kept["canUndo"] == true, "{view}");
     app.undo_assistant(kept["id"].as_str().unwrap()).await.unwrap();
-    assert!(app.assistant_view(Lang::Zh, None).unwrap()["today"]["todos"].as_array().unwrap().is_empty());
+    assert!(app.assistant_view(Lang::Zh, None).unwrap()["today"]["followUps"].as_array().unwrap().is_empty());
 }
 
 #[tokio::test]
@@ -605,6 +552,8 @@ async fn it_looks_over_what_came_in_at_the_interval_chosen() {
     app.save_assistant_settings(&json!({ "briefAt": "" })).unwrap();
     let start = app.cfg.layout.assistant_tmp().join("start.json");
     let minutes_ago = |m: i64| *app.assistant.organized.lock().unwrap() = Some(crate::util::now_ms() - m * 60 * 1000);
+    // The wiki is made: the first look is not the month back (`wiki::tests`).
+    app.wiki().ensure(Lang::Zh).unwrap();
 
     // A day by default: not before.
     let view = app.assistant_view(Lang::Zh, None).unwrap();
@@ -637,7 +586,7 @@ async fn it_looks_over_what_came_in_at_the_interval_chosen() {
     minutes_ago(6);
     app.assistant_tick().await.unwrap();
     let prompt = started(&app)["prompt"].as_str().unwrap().to_string();
-    assert!(prompt.starts_with("整理一下新内容") && prompt.contains("不用写简报"), "{prompt}");
+    assert!(prompt.starts_with("整理新内容，更新 Wiki") && prompt.contains("不写简报"), "{prompt}");
     assert!(app.db.messages(0).unwrap().is_empty(), "no brief, no message");
     std::fs::remove_file(&start).unwrap();
     app.assistant_tick().await.unwrap();
@@ -653,7 +602,7 @@ async fn it_looks_over_what_came_in_at_the_interval_chosen() {
 #[tokio::test]
 async fn clearing_the_conversation_leaves_what_it_kept_and_sends_no_history() {
     let (app, _d) = ready("clear");
-    say(&app, r#"call remember {"topic":"日程","text":"周五去上海"}"#).await;
+    say(&app, r#"call edit_page {"page":"我","kind":"me","add":[{"section":"日程","text":"周五去上海"}]}"#).await;
     app.assistant_brief().await.unwrap();
     say(&app, "第二句").await;
     assert_eq!(started(&app)["history"].as_array().unwrap().len(), 3, "the earlier message, its reply and the brief");
@@ -662,7 +611,7 @@ async fn clearing_the_conversation_leaves_what_it_kept_and_sends_no_history() {
     let view = app.assistant_view(Lang::Zh, None).unwrap();
     assert!(view["messages"].as_array().unwrap().is_empty(), "{view}");
     assert_eq!(view["briefs"].as_array().unwrap().len(), 1, "briefs are not the conversation");
-    assert_eq!(app.db.assistant_memory().unwrap().len(), 1, "what it kept stays");
+    assert_eq!(app.wiki().names(), ["我"], "what it kept stays");
     say(&app, "重新开始").await;
     let history = started(&app)["history"].clone();
     assert!(
@@ -679,11 +628,14 @@ async fn forgetting_the_assistant_removes_everything_it_keeps() {
     std::fs::write(f.join("a.md"), "a").unwrap();
     folder(&app, &f, false);
     app.collect_assistant(SourceKind::ALL).await.unwrap();
-    say(&app, r#"call remember {"topic":"t","text":"x"}"#).await;
+    say(&app, r#"call edit_page {"page":"我","kind":"me","summary":"x"}"#).await;
+    say(&app, r#"call add_follow_up {"text":"回复王总"}"#).await;
+    assert!(app.wiki().exists());
     app.forget_assistant().unwrap();
     assert!(!app.cfg.layout.assistant_key().exists());
     assert!(app.db.list::<Source>().unwrap().is_empty());
-    assert!(app.db.item_counts().unwrap().is_empty() && app.db.assistant_memory().unwrap().is_empty());
+    assert!(app.db.item_counts().unwrap().is_empty() && app.db.follow_ups(0).unwrap().is_empty());
+    assert!(!app.cfg.layout.assistant_wiki().exists(), "the wiki's files and history go too");
     assert!(app.db.messages(0).unwrap().is_empty() && app.db.log(10).unwrap().is_empty());
     assert_eq!(app.assistant_view(Lang::Zh, None).unwrap()["setup"]["step"], "model");
 }
@@ -701,17 +653,24 @@ async fn every_brief_is_kept_with_what_it_did_and_what_happened_after() {
     let view = app.assistant_view(Lang::Zh, None).unwrap();
     let b = &view["brief"];
     assert!(b["id"] == first.id.as_str() && b["title"] == "今天的简报", "{b}");
-    assert_eq!(b["result"], "这份简报记了 1 条待办", "{b}");
+    assert_eq!(b["result"], "这份简报记了 1 条跟进", "{b}");
     assert!(b["meta"].as_str().unwrap().contains("收进了 notes 1 条"), "{b}");
     assert!(view["messages"].as_array().unwrap().iter().all(|m| m["kind"] != "brief"), "briefs have their own place");
 
-    // After it: the person adds something in the conversation and ticks the todo off.
-    say(&app, r#"call remember {"topic":"日程","text":"下周三到周五在上海出差"}"#).await;
-    let todo = app.db.todos(0).unwrap()[0].id.clone();
-    app.edit_assistant_todo(&todo, Some(&json!({ "done": true }))).unwrap();
-    let after = app.assistant_view(Lang::Zh, None).unwrap()["brief"]["after"].clone();
-    let after: Vec<&str> = after.as_array().unwrap().iter().map(|l| l.as_str().unwrap()).collect();
-    assert_eq!(after, ["待办：记了 1 条，完成 1 条、还开着 0 条", "你在对话里补充了 1 件事：下周三到周五在上海出差"]);
+    // After it: the person tells it something in the conversation and ticks the follow-up off.
+    say(&app, r#"call edit_page {"page":"我","kind":"me","add":[{"section":"日程","text":"下周三到周五在上海出差"}]}"#)
+        .await;
+    let f = app.db.follow_ups(0).unwrap()[0].id.clone();
+    app.edit_follow_up(&f, Some(&json!({ "done": true }))).unwrap();
+    let brief = app.assistant_view(Lang::Zh, None).unwrap()["brief"].clone();
+    let after: Vec<&str> = brief["after"].as_array().unwrap().iter().map(|l| l.as_str().unwrap()).collect();
+    assert_eq!(
+        after,
+        ["跟进：记了 1 条，完成 1 条、派给团队 0 条、还开着 0 条", "你在对话里告诉它的，它写进了 Wiki 1 次"]
+    );
+    // Janus lists what changed in the wiki under it, who did it.
+    let changes = brief["changes"].as_array().unwrap();
+    assert!(changes.iter().any(|c| c["page"] == "我" && c["who"] == "你（经助理）"), "{brief}");
 
     // A second brief: the list keeps both, and the first is still there to look back at.
     std::thread::sleep(std::time::Duration::from_millis(5));
@@ -752,9 +711,9 @@ async fn the_assistant_is_called_janus_until_the_person_names_it() {
 }
 
 /// The brief and organizing have different ends, and the tools each gets say so in code: the
-/// brief reads and notes todos, organizing reads, keeps memory and proposes folder changes.
+/// brief reads and notes follow-ups, organizing reads, keeps the wiki and proposes folder changes.
 #[tokio::test]
-async fn the_brief_finds_todos_and_organizing_keeps_memory() {
+async fn the_brief_finds_follow_ups_and_organizing_keeps_the_wiki() {
     use super::tools::definitions;
     use super::work::Job;
     let names = |job| -> Vec<String> {
@@ -765,16 +724,28 @@ async fn the_brief_finds_todos_and_organizing_keeps_memory() {
             .map(|t| t["name"].as_str().unwrap().to_string())
             .collect()
     };
-    assert_eq!(names(Job::Brief), ["search_items", "read_item", "memory", "add_todo", "list_folder"]);
+    assert_eq!(
+        names(Job::Brief),
+        ["search_items", "read_item", "wiki_pages", "read_page", "wiki_search", "add_follow_up", "list_folder"]
+    );
     assert_eq!(
         names(Job::Organize),
-        ["search_items", "read_item", "memory", "remember", "forget", "list_folder", "propose_folder_changes"]
+        [
+            "search_items",
+            "read_item",
+            "wiki_pages",
+            "read_page",
+            "wiki_search",
+            "edit_page",
+            "list_folder",
+            "propose_folder_changes"
+        ]
     );
-    assert_eq!(names(Job::Reply).len(), 8);
+    assert_eq!(names(Job::Reply).len(), 9);
     assert!(names(Job::Test).is_empty());
     // Only an answer to the person reaches the teams, even with a team it may see.
     let with_teams = |job| definitions(Lang::Zh, job, true).as_array().unwrap().len();
-    assert_eq!(with_teams(Job::Reply), 14);
+    assert_eq!(with_teams(Job::Reply), 15);
     assert_eq!(with_teams(Job::Brief), names(Job::Brief).len());
     assert_eq!(with_teams(Job::Organize), names(Job::Organize).len());
     assert_eq!(with_teams(Job::Judge), 0);
@@ -786,19 +757,20 @@ async fn the_brief_finds_todos_and_organizing_keeps_memory() {
         .assistant_tool(
             Job::Brief,
             &mut lookups,
-            "remember",
-            &json!({ "topic": "偏好", "text": "喜欢早上开会" }),
+            "edit_page",
+            &json!({ "page": "我", "kind": "me", "summary": "喜欢早上开会" }),
             Lang::Zh,
         )
         .await;
-    assert!(error && text.contains("remember"), "{text}");
-    assert!(app.db.assistant_memory().unwrap().is_empty());
+    assert!(error && text.contains("edit_page"), "{text}");
+    assert!(!app.wiki().exists(), "nothing written");
+    let (_, error) = app
+        .assistant_tool(Job::Organize, &mut lookups, "add_follow_up", &json!({ "text": "回复王总" }), Lang::Zh)
+        .await;
+    assert!(error, "organizing notes no follow-ups");
     let (_, error) =
-        app.assistant_tool(Job::Organize, &mut lookups, "add_todo", &json!({ "text": "回复王总" }), Lang::Zh).await;
-    assert!(error, "organizing notes no todos");
-    let (_, error) =
-        app.assistant_tool(Job::Brief, &mut lookups, "add_todo", &json!({ "text": "回复王总" }), Lang::Zh).await;
-    assert!(!error, "the brief notes todos");
+        app.assistant_tool(Job::Brief, &mut lookups, "add_follow_up", &json!({ "text": "回复王总" }), Lang::Zh).await;
+    assert!(!error, "the brief notes follow-ups");
 
     // Writing the brief is not organizing: the next organizing wake keeps its time.
     *app.assistant.organized.lock().unwrap() = Some(1000);
@@ -814,7 +786,7 @@ async fn a_wake_that_looked_its_fill_can_still_keep_what_it_found() {
     let (app, _d) = ready("lookups");
     let mut lookups = 0;
     for _ in 0..16 {
-        assert!(!app.assistant_tool(Job::Reply, &mut lookups, "memory", &json!({}), Lang::Zh).await.1);
+        assert!(!app.assistant_tool(Job::Reply, &mut lookups, "wiki_pages", &json!({}), Lang::Zh).await.1);
     }
     let (text, error) =
         app.assistant_tool(Job::Reply, &mut lookups, "search_items", &json!({ "words": "报价" }), Lang::Zh).await;
@@ -824,15 +796,17 @@ async fn a_wake_that_looked_its_fill_can_still_keep_what_it_found() {
             .assistant_tool(
                 Job::Reply,
                 &mut lookups,
-                "remember",
-                &json!({ "topic": "身份", "text": "Janus 的作者" }),
+                "edit_page",
+                &json!({ "page": "我", "kind": "me", "add": [{ "section": "身份", "text": "Janus 的作者" }] }),
                 Lang::Zh,
             )
             .await;
         assert!(!error, "{text}");
     }
     assert!(
-        !app.assistant_tool(Job::Reply, &mut lookups, "add_todo", &json!({ "text": "调研 Gmail" }), Lang::Zh).await.1
+        !app.assistant_tool(Job::Reply, &mut lookups, "add_follow_up", &json!({ "text": "调研 Gmail" }), Lang::Zh)
+            .await
+            .1
     );
 }
 
@@ -945,17 +919,23 @@ async fn a_tool_after_the_consent_went_keeps_nothing() {
     drop(held);
     assert!(forgetting.join().unwrap());
     let (text, error) =
-        app.assistant_tool(Job::Reply, &mut lookups, "add_todo", &json!({ "text": "回复王总" }), Lang::Zh).await;
+        app.assistant_tool(Job::Reply, &mut lookups, "add_follow_up", &json!({ "text": "回复王总" }), Lang::Zh).await;
     assert!(error && text.contains("同意已经撤回"), "{text}");
-    assert!(app.db.todos(0).unwrap().is_empty(), "nothing kept after the assistant was forgotten");
+    assert!(app.db.follow_ups(0).unwrap().is_empty(), "nothing kept after the assistant was forgotten");
 
     let (app, _d) = ready("acting-consent");
     app.assistant_consent(&json!({ "agree": false })).unwrap();
     let (_, error) = app
-        .assistant_tool(Job::Reply, &mut lookups, "remember", &json!({ "topic": "偏好", "text": "早上开会" }), Lang::Zh)
+        .assistant_tool(
+            Job::Reply,
+            &mut lookups,
+            "edit_page",
+            &json!({ "page": "我", "kind": "me", "summary": "早上开会" }),
+            Lang::Zh,
+        )
         .await;
     assert!(error);
-    assert!(app.db.assistant_memory().unwrap().is_empty(), "nothing kept after the consent was withdrawn");
+    assert!(!app.wiki().exists(), "nothing kept after the consent was withdrawn");
 }
 
 #[tokio::test]

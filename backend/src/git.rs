@@ -88,6 +88,25 @@ pub fn write(dir: &Path, args: &[&str]) -> Result<String> {
     Ok(String::from_utf8_lossy(&out.stdout).into_owned())
 }
 
+/// `write`, with the commit's author and committer named here instead of taken from the
+/// repository or the person's settings, and nothing signed: for a repository Janus keeps in its
+/// home (the assistant's wiki), where who wrote each line is what the history is for.
+pub fn write_as(dir: &Path, args: &[&str], name: &str, email: &str) -> Result<String> {
+    let out = command(dir)
+        .args(["-c", "core.hooksPath=/dev/null", "-c", "commit.gpgsign=false", "-c", "core.quotepath=false"])
+        .args(args)
+        .env("GIT_AUTHOR_NAME", name)
+        .env("GIT_AUTHOR_EMAIL", email)
+        .env("GIT_COMMITTER_NAME", name)
+        .env("GIT_COMMITTER_EMAIL", email)
+        .output()
+        .context("运行 git 失败")?;
+    if !out.status.success() {
+        bail!("git {}：{}", args.join(" "), String::from_utf8_lossy(&out.stderr).trim());
+    }
+    Ok(String::from_utf8_lossy(&out.stdout).into_owned())
+}
+
 /// Talking to a remote for a folder in Janus home (the library's Git sources): cloning, asking for
 /// a ref. Large files are not downloaded, and it gives up after `limit`. A failure gives git's
 /// last line of complaint.
