@@ -619,9 +619,10 @@ async fn an_answer_half_written_when_disconnected_stays_on_the_mac() {
     assert!(s.lock().unwrap().sent.is_empty(), "nothing goes to a WeChat disconnected");
 }
 
-/// A restart with a message waiting: it is said on the Mac that it was not answered.
+/// A restart with a message waiting: it is answered after, in the context of the person's latest
+/// message, while WeChat still takes a reply; past that, it is said on the Mac that it was not.
 #[tokio::test]
-async fn a_message_waiting_when_janus_stops_is_said_unanswered() {
+async fn a_message_waiting_when_janus_stops_is_answered_after() {
     let (url, s) = stand_in().await;
     let app = ready("restart", &url);
     connected(&app, &url, &s).await;
@@ -635,8 +636,27 @@ async fn a_message_waiting_when_janus_stops_is_said_unanswered() {
     old.answer.abort();
     let again = test_app_with(app.cfg.layout.home(), |c| c.weixin_url = url.clone());
     again.weixin_resume().unwrap();
-    let msgs = weixin_messages(&again);
-    assert_eq!(msgs[0]["delivery"]["text"], "没回答：Janus 中途停了，这条不再回答");
+    std::fs::write(&go, "").unwrap();
+    until("answered after the restart", || !s.lock().unwrap().sent.is_empty()).await;
+    assert_eq!(texts_sent(&s)[0], ("c1".to_string(), "收到".to_string()));
+    until("noted", || weixin_messages(&again).len() == 2).await;
+    until("delivered", || weixin_messages(&again)[1]["delivery"]["text"] == "已发回微信").await;
+
+    // Its 24 hours over by the next start, a message waiting is not answered.
+    s.lock().unwrap().updates.push_back(json!({ "ret": 0, "msgs": [said(92, "me", &slow, "c2")] }));
+    std::fs::remove_file(&go).unwrap();
+    until("answering", || *again.steward.doing.lock().unwrap() == Some(super::super::work::Job::Reply)).await;
+    let old = again.steward.weixin.receiving.lock().unwrap().take().unwrap();
+    old.poll.abort();
+    old.answer.abort();
+    let file = again.cfg.layout.steward_weixin();
+    let mut v: Value = serde_json::from_str(&std::fs::read_to_string(&file).unwrap()).unwrap();
+    v["contextAt"] = json!(crate::util::now_ms() - 25 * 3600 * 1000);
+    crate::agents::write_secrets(&file, &v).unwrap();
+    let third = test_app_with(app.cfg.layout.home(), |c| c.weixin_url = url.clone());
+    third.weixin_resume().unwrap();
+    let msgs = weixin_messages(&third);
+    assert_eq!(msgs.last().unwrap()["delivery"]["text"], "没回答：Janus 中途停了，这条不再回答");
     std::fs::write(&go, "").unwrap();
 }
 
@@ -1146,6 +1166,10 @@ async fn a_team_delivery_goes_back_where_it_was_asked() {
     use crate::db::{Delegation, DelegationState, Event, TeamNoteKind, Via, WeixinDelivery};
     let (url, s) = stand_in().await;
     let app = ready("team-notes", &url);
+    // The team is one the steward may see: notes of a team turned off are not written.
+    let mut settings = app.steward_settings().unwrap();
+    settings.teams.insert("ws".into(), crate::steward::TeamAccess::Ask);
+    app.db.put(&settings, 0).unwrap();
     connected(&app, &url, &s).await;
     s.lock()
         .unwrap()
@@ -1228,4 +1252,86 @@ async fn a_team_delivery_goes_back_where_it_was_asked() {
     assert_eq!(note_of("r-app").unwrap().1.weixin, None);
     tokio::time::sleep(Duration::from_millis(200)).await;
     assert_eq!(s.lock().unwrap().sent.len(), 4);
+
+    // The conversation cleared, an event seen again is not noted again, and numbers go on.
+    let top = app.db.next_team_note().unwrap();
+    app.clear_steward_messages().unwrap();
+    app.note_team_event(&delivered("r-app", 5)).unwrap();
+    assert!(note_of("r-app").is_none(), "not written again");
+    assert_eq!(app.db.next_team_note().unwrap(), top);
+
+    // A team turned off is not the steward's to see: nothing of it is noted.
+    let mut settings = app.steward_settings().unwrap();
+    settings.teams.clear();
+    app.db.put(&settings, 0).unwrap();
+    passed("r-off", Via::App);
+    app.note_team_event(&delivered("r-off", 5)).unwrap();
+    assert!(note_of("r-off").is_none());
+}
+
+/// A team's note written while the token is paused for its hour waits, and goes once WeChat
+/// takes the token again.
+#[tokio::test]
+async fn a_note_waits_out_a_paused_token() {
+    use crate::db::{Delegation, DelegationState, Event, TeamNoteKind, Via, WeixinDelivery};
+    let (url, s) = stand_in().await;
+    let app = ready("paused-note", &url);
+    let mut settings = app.steward_settings().unwrap();
+    settings.teams.insert("ws".into(), crate::steward::TeamAccess::Ask);
+    app.db.put(&settings, 0).unwrap();
+    connected(&app, &url, &s).await;
+    s.lock()
+        .unwrap()
+        .updates
+        .push_back(json!({ "ret": 0, "get_updates_buf": "c1", "msgs": [said(1, "me", "你好", "ctx-1")] }));
+    until("answered", || s.lock().unwrap().sent.len() == 1).await;
+    s.lock().unwrap().updates.push_back(json!({ "ret": -14, "errmsg": "session timeout" }));
+    until("lapsed", || weixin(&app)["state"] == "lapsed").await;
+
+    app.db.insert_run("r-p", crate::status::RunKind::Goal, "修好白屏", "/tmp", &json!({}), 1).unwrap();
+    let d = Delegation {
+        id: "d-p".into(),
+        said: "u1".into(),
+        via: Via::Weixin,
+        said_at: 1,
+        words: "修白屏".into(),
+        workspace: "ws".into(),
+        goal: "修好白屏".into(),
+        context: String::new(),
+        state: DelegationState::Dispatched,
+        why: None,
+        code: None,
+        run: Some("r-p".into()),
+        created_at: 1,
+        decided_at: Some(1),
+    };
+    app.db.put_delegation(&d).unwrap();
+    let e = Event {
+        run_id: "r-p".into(),
+        seq: 5,
+        ts: 1,
+        kind: "run.delivered".into(),
+        actor: "janus".into(),
+        to: None,
+        task: None,
+        attempt: None,
+        text: "交付".into(),
+        data: Some(json!({ "headline": "修好了。", "summary": "修好了。" })),
+    };
+    app.note_team_event(&e).unwrap();
+    let note = || {
+        let m = app.db.messages(0).unwrap().into_iter().find(|m| m.kind == crate::db::MessageKind::Team).unwrap();
+        app.db.team_note(&m.id).unwrap().unwrap()
+    };
+    tokio::time::sleep(Duration::from_millis(200)).await;
+    assert_eq!((note().kind, note().weixin), (TeamNoteKind::Delivered, Some(WeixinDelivery::Pending)));
+    assert_eq!(s.lock().unwrap().sent.len(), 1, "nothing goes while paused");
+
+    // The hour is over and WeChat takes the token again: the note goes.
+    let id = app.db.weixin_link().unwrap().unwrap().id;
+    app.db.set_weixin_lapse(&id, Some(Lapse::Paused), crate::util::now_ms() - 2 * 3600 * 1000).unwrap();
+    s.lock().unwrap().updates.push_back(json!({ "ret": 0, "get_updates_buf": "c2", "msgs": [] }));
+    app.weixin_resume().unwrap();
+    until("sent after", || s.lock().unwrap().sent.len() == 2).await;
+    until("noted", || note().weixin == Some(WeixinDelivery::Sent)).await;
 }

@@ -209,6 +209,18 @@ impl Db {
         Ok(())
     }
 
+    /// The person's WeChat messages still waiting for their answer, oldest first.
+    pub fn weixin_pending(&self) -> Result<Vec<super::Message>> {
+        let conn = self.0.lock().unwrap();
+        let mut stmt = conn.prepare(
+            "SELECT m.id, m.kind, m.text, m.at, m.via, m.images FROM steward_weixin_replies r
+             JOIN steward_messages m ON m.id = r.said WHERE r.outcome = 'pending' AND r.reply IS NULL
+             ORDER BY m.at, m.id",
+        )?;
+        let rows = stmt.query_map([], super::steward::message_of)?;
+        Ok(rows.collect::<rusqlite::Result<_>>()?)
+    }
+
     /// Every WeChat message still waiting for its answer will not get one, for `outcome`.
     pub fn weixin_unanswered(&self, outcome: WeixinDelivery, at: i64) -> Result<()> {
         self.0.lock().unwrap().execute(

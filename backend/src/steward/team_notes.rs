@@ -93,12 +93,12 @@ impl App {
     }
 
     /// Write event `e` of a run into the steward's conversation, if the steward passed the run
-    /// on and is still set up; an ask only while it waits on the person.
+    /// on, is still set up and may still see its team; an ask only while it waits on the person.
     pub(crate) fn note_team_event(&self, e: &Event) -> Result<()> {
         let Some(kind) = note_kind(e.kind()) else { return Ok(()) };
         let Some(d) = self.db.delegation_of_run(&e.run_id)? else { return Ok(()) };
         let s = self.steward_settings()?;
-        if !self.steward_ready(&s) {
+        if !self.steward_ready(&s) || s.team(&d.workspace) == super::TeamAccess::Off {
             return Ok(());
         }
         let Some(row) = self.db.run(&e.run_id)? else { return Ok(()) };

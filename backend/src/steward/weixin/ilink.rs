@@ -21,6 +21,8 @@ const APP_ID: &str = "bot";
 const BOT_TYPE: &str = "3";
 /// How long a long poll (the binding's status, new messages) is waited for at most.
 pub const LONG_POLL: Duration = Duration::from_secs(35);
+/// How much longer than the server's long poll a poll waits for its answer.
+const POLL_MARGIN: Duration = Duration::from_secs(5);
 const API_TIMEOUT: Duration = Duration::from_secs(15);
 const LIGHT_TIMEOUT: Duration = Duration::from_secs(10);
 /// What iLink answers when the bot's token is no longer good.
@@ -354,9 +356,11 @@ impl Ilink {
         }
     }
 
-    /// New messages after `cursor`, long-polled for at most `wait`; none when the poll timed out
-    /// or the answer was empty.
+    /// New messages after `cursor`, long-polled for `wait` (the server's) and a little more, so its
+    /// answer at the end of the poll (saying the token is good) arrives; none when the poll timed
+    /// out or the answer was empty.
     pub async fn updates(&self, base: &str, token: &str, cursor: &str, wait: Duration) -> Result<Option<Updates>> {
+        let wait = wait + POLL_MARGIN;
         let Some(v) =
             self.post(base, "ilink/bot/getupdates", Some(token), json!({ "get_updates_buf": cursor }), wait).await?
         else {

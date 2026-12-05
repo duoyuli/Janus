@@ -286,23 +286,24 @@ impl App {
         Ok(())
     }
 
-    /// When the service starts: what waited for an answer when it stopped is not answered (what
-    /// a reply needs was only in memory); then receive again, if the steward is connected to
-    /// WeChat. A row without its token, or a token without its row, is removed; so are both when
-    /// the consent is withdrawn (Janus stopped between withdrawing it and disconnecting).
+    /// When the service starts: receive again, if the steward is connected to WeChat; what
+    /// waited to go when it stopped (a brief, a team's note, an answer to the person's words)
+    /// goes now, in the context of their latest message, while WeChat still takes a reply
+    /// (`resume_weixin`). A row without its token, or a token without its row, is removed; so
+    /// are both when the consent is withdrawn (Janus stopped between withdrawing it and
+    /// disconnecting).
     pub fn weixin_resume(self: &Arc<Self>) -> Result<()> {
-        self.db.weixin_unanswered(WeixinDelivery::Interrupted, now_ms())?;
         if self.steward_settings()?.consented_at.is_none() {
+            self.db.weixin_unanswered(WeixinDelivery::Interrupted, now_ms())?;
             return self.weixin_stop();
         }
         match self.weixin_creds()? {
             Some(c) => {
                 self.start_receiving(c)?;
-                // A brief or a team's note that waited to go when Janus stopped goes now, if WeChat
-                // still takes it.
-                self.queue_weixin_waiting()?;
+                self.resume_weixin()?;
             }
             None => {
+                self.db.weixin_unanswered(WeixinDelivery::Interrupted, now_ms())?;
                 self.db.drop_weixin_link()?;
                 remove_secret(&self.cfg.layout.steward_weixin())?;
             }

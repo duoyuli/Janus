@@ -90,6 +90,32 @@ impl App {
         Ok(())
     }
 
+    /// After a restart: what waited to go goes, then the person's messages that waited for their
+    /// answer are answered, all in the context of their latest message while it is within 24
+    /// hours. Their words are answered; pictures not yet fetched when Janus stopped are not
+    /// (where to fetch them was only in memory). Past the 24 hours, the messages are not
+    /// answered (`interrupted`).
+    pub(crate) fn resume_weixin(&self) -> Result<()> {
+        self.queue_weixin_waiting()?;
+        let receiving = self.steward.weixin.receiving.lock().unwrap();
+        let link = self.db.weixin_link()?;
+        let context = link.and_then(|l| self.weixin_context(&l.id)).filter(|(_, at)| now_ms() - at < REPLY_WINDOW);
+        let (Some(r), Some((context, at))) = (receiving.as_ref(), context) else {
+            return self.db.weixin_unanswered(WeixinDelivery::Interrupted, now_ms());
+        };
+        for said in self.db.weixin_pending()? {
+            // Only pictures, and none of them fetched: nothing to answer.
+            if said.text.trim().is_empty() && said.images.is_empty() {
+                self.db.set_weixin_outcome(&said.id, WeixinDelivery::Interrupted, now_ms())?;
+                continue;
+            }
+            if r.tx.send(Reply::Answer { said, pictures: vec![], context: context.clone(), at }).is_err() {
+                crate::config::log("微信：等着回答的消息没排上");
+            }
+        }
+        Ok(())
+    }
+
     /// What to send first, now that the person wrote (in `context`, at `at`): the latest brief
     /// waiting, written in the last 24 hours (older ones waiting no longer go), then the teams'
     /// notes waiting from those 24 hours, oldest first.
@@ -116,10 +142,10 @@ impl App {
         }
         let Some(b) = self.db.message(id).ok().flatten() else { return };
         let text = self.brief_for_weixin(&b);
-        let outcome = match self.send_weixin(conn, &text, context, at).await {
-            WeixinDelivery::Expired => return,
-            d => d,
-        };
+        let outcome = self.send_weixin(conn, &text, context, at).await;
+        if self.keeps_waiting(outcome) {
+            return;
+        }
         if let Err(e) = self.db.set_weixin_brief(id, outcome, now_ms()) {
             crate::config::log(format!("微信：没记下简报发出的结果：{e:#}"));
         }
@@ -134,14 +160,27 @@ impl App {
             return;
         }
         let Some(m) = self.db.message(id).ok().flatten() else { return };
-        let outcome = match self.send_weixin(conn, &m.text, context, at).await {
-            WeixinDelivery::Expired => return,
-            d => d,
-        };
+        let outcome = self.send_weixin(conn, &m.text, context, at).await;
+        if self.keeps_waiting(outcome) {
+            return;
+        }
         if let Err(e) = self.db.set_team_note_weixin(id, outcome, now_ms()) {
             crate::config::log(format!("微信：没记下团队消息发出的结果：{e:#}"));
         }
         self.steward_changed();
+    }
+
+    /// Whether a brief or a team's note that did not go for `outcome` waits for the next chance:
+    /// WeChat's 24 hours ran out (the person's next message opens them again), or the token is
+    /// paused for its hour (it may come back). Stopped for good, or refused, it does not.
+    fn keeps_waiting(&self, outcome: WeixinDelivery) -> bool {
+        match outcome {
+            WeixinDelivery::Expired => true,
+            WeixinDelivery::Lapsed => {
+                self.db.weixin_link().ok().flatten().is_some_and(|l| l.lapse == Some(crate::db::Lapse::Paused))
+            }
+            _ => false,
+        }
     }
 
     /// The brief as WeChat gets it: a line naming it and when it was written, then its words.

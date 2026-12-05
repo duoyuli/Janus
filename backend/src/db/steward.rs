@@ -190,7 +190,7 @@ fn proposal_of(r: &rusqlite::Row) -> rusqlite::Result<Proposal> {
     })
 }
 
-fn message_of(r: &rusqlite::Row) -> rusqlite::Result<Message> {
+pub(super) fn message_of(r: &rusqlite::Row) -> rusqlite::Result<Message> {
     let kind: String = r.get(1)?;
     let via: String = r.get(4)?;
     let images: String = r.get(5)?;
@@ -527,15 +527,17 @@ impl Db {
     }
 
     /// Delete the conversation, not the briefs: the person's messages, the replies (with what
-    /// became of the WeChat ones), what the steward told and the digests. Which WeChat messages
-    /// were seen stays (a replay stays out); so do the events and decisions (without the
-    /// messages), so nothing is judged or listed again.
+    /// became of the WeChat ones), what the steward told, the digests and the teams' notes. Which
+    /// WeChat messages were seen stays (a replay stays out); so do the events and decisions
+    /// (without the messages), so nothing is judged or listed again; and the teams' notes' rows,
+    /// without their messages and no longer to go to WeChat, so a run's event is not noted again
+    /// and their numbers go on.
     pub fn clear_conversation(&self) -> Result<()> {
         let mut conn = self.0.lock().unwrap();
         let tx = conn.transaction()?;
         tx.execute("DELETE FROM steward_messages WHERE kind IN ('user', 'reply', 'tell', 'digest', 'team')", [])?;
         tx.execute("DELETE FROM steward_weixin_replies", [])?;
-        tx.execute("DELETE FROM steward_team_notes", [])?;
+        tx.execute("UPDATE steward_team_notes SET weixin = 'expired' WHERE weixin = 'pending'", [])?;
         tx.execute("DELETE FROM steward_tells", [])?;
         tx.execute("UPDATE steward_decisions SET message = NULL WHERE message IS NOT NULL", [])?;
         tx.execute("UPDATE steward_digests SET message = NULL WHERE message IS NOT NULL", [])?;

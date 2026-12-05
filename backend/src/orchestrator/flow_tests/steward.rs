@@ -187,6 +187,28 @@ async fn a_draft_goes_only_when_the_person_says_so() {
     assert!(h.app.decline_steward_draft(&d.id).is_err(), "declined once");
     assert!(h.app.send_steward_draft(&d.id, &json!({})).is_err());
     assert_eq!(passed_on(&h.app), run, "no run for it");
+
+    // A bare 「好」 to an answer that asked something else answers that, not the draft.
+    let drafted = say(&h.app, &delegate("写月报")).await;
+    assert!(drafted.contains("草稿 1"), "numbered past the drafts still open only: {drafted}");
+    let asked = crate::db::Message {
+        id: "a-asked".into(),
+        kind: MessageKind::Reply,
+        text: "另外，周报要一起写吗？".into(),
+        at: crate::util::now_ms(),
+        via: crate::db::Via::App,
+        images: vec![],
+    };
+    h.app.db.add_message(&asked).unwrap();
+    let ok = say(&h.app, "好").await;
+    assert!(!ok.contains("已派出"), "{ok}");
+    assert_eq!(h.app.db.drafts().unwrap().len(), 1);
+
+    // Turned off, the team's drafts do not go, nor come back when it is turned on again.
+    h.app.save_steward_settings(&json!({ "teams": { "ws": "off" } })).unwrap();
+    h.app.save_steward_settings(&json!({ "teams": { "ws": "ask" } })).unwrap();
+    let page = h.app.steward_view(crate::lang::Lang::Zh, None).unwrap()["teams"]["drafts"].clone();
+    assert!(page.as_array().unwrap().is_empty(), "{page}");
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 

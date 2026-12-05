@@ -195,13 +195,13 @@ impl Db {
         Ok(rows.collect::<rusqlite::Result<_>>()?)
     }
 
-    /// The number the next draft is sent with: one past the drafts still waiting, so the numbers
-    /// stay short.
-    pub fn next_draft_code(&self) -> Result<i64> {
-        let conn = self.0.lock().unwrap();
-        let top: Option<i64> =
-            conn.query_row("SELECT MAX(code) FROM steward_delegations WHERE state = 'draft'", [], |r| r.get(0))?;
-        Ok(top.unwrap_or(0) + 1)
+    /// The drafts for workspace `workspace` do not go: the person turned its team off. How many.
+    pub fn decline_drafts_of(&self, workspace: &str, at: i64) -> Result<usize> {
+        Ok(self.0.lock().unwrap().execute(
+            "UPDATE steward_delegations SET state = 'declined', code = NULL, decided_at = ?2
+             WHERE workspace = ?1 AND state = 'draft'",
+            params![workspace, at],
+        )?)
     }
 
     /// Draft `id` is decided on: sent as run `run` (with the goal as the person last edited it),
@@ -254,15 +254,16 @@ impl Db {
         Ok(conn.query_row(&format!("{NOTE} WHERE message = ?1"), params![message], note_of).optional()?)
     }
 
-    /// The note numbered `n`, with when its message was written.
-    pub fn team_note_numbered(&self, n: i64) -> Result<Option<(TeamNote, i64)>> {
+    /// The note numbered `n` still in the conversation, with when its message was written and
+    /// when what became of it in WeChat was last noted.
+    pub fn team_note_numbered(&self, n: i64) -> Result<Option<(TeamNote, i64, Option<i64>)>> {
         let conn = self.0.lock().unwrap();
         Ok(conn
             .query_row(
-                "SELECT t.message, t.run, t.seq, t.kind, t.n, t.key, t.weixin, m.at FROM steward_team_notes t
-                 JOIN steward_messages m ON m.id = t.message WHERE t.n = ?1",
+                "SELECT t.message, t.run, t.seq, t.kind, t.n, t.key, t.weixin, m.at, t.weixin_at
+                 FROM steward_team_notes t JOIN steward_messages m ON m.id = t.message WHERE t.n = ?1",
                 params![n],
-                |r| Ok((note_of(r)?, r.get(7)?)),
+                |r| Ok((note_of(r)?, r.get(7)?, r.get(8)?)),
             )
             .optional()?)
     }

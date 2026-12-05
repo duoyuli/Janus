@@ -117,6 +117,8 @@ impl App {
                 crate::config::log("微信：凭据又能用了");
                 self.db.set_weixin_lapse(&link.id, None, now_ms())?;
                 started = false;
+                // What waited while it was paused goes now, if WeChat still takes it.
+                self.queue_weixin_waiting()?;
                 self.steward_changed();
             }
             if let Some(w) = u.next_wait {

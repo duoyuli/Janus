@@ -12,7 +12,9 @@
 use super::tools::{log, log_by, tool};
 use super::{Settings, TeamAccess};
 use crate::agents::Workspace;
-use crate::db::{Delegation, DelegationState, DraftWhy, LogKind, Message, MessageKind, RunRow, RunsPage, Via};
+use crate::db::{
+    Delegation, DelegationState, DraftWhy, LogKind, Message, MessageKind, RunRow, RunsPage, Via, WeixinDelivery,
+};
 use crate::events::EventKind;
 use crate::lang::{Lang, tr};
 use crate::orchestrator::{ActionRequest, App, Origin, Refused, RunAction, SessionTarget};
@@ -212,7 +214,11 @@ impl App {
             }
             changed = true;
             match access {
-                TeamAccess::Off => s.teams.remove(id),
+                // Its drafts do not go, nor come back if the team is turned on again.
+                TeamAccess::Off => {
+                    self.db.decline_drafts_of(id, now_ms())?;
+                    s.teams.remove(id)
+                }
                 _ => s.teams.insert(id.clone(), access),
             };
         }
@@ -397,7 +403,9 @@ impl App {
             decided_at: None,
         };
         if why.is_some() {
-            d.code = Some(self.db.next_draft_code()?);
+            // One past the drafts still open, so the numbers stay short.
+            let top = self.open_drafts(s)?.iter().filter_map(|d| d.code).max();
+            d.code = Some(top.unwrap_or(0) + 1);
             self.db.put_delegation(&d)?;
             log(
                 self,
@@ -459,8 +467,8 @@ impl App {
                 };
                 tr!(
                     l,
-                    "还没派出：{why}。已起草给「{name}」团队的目标（草稿 {code}）。告诉用户：在应用里点「派出」，或回复「派{code}」；不要说已经派出。",
-                    "Not sent yet: {why}. A goal for the {name} team is drafted (draft {code}). Tell the person: press Send in the app, or reply \"send {code}\"; do not say it went."
+                    "还没派出：{why}。已起草给「{name}」团队的目标（草稿 {code}）。告诉用户：在应用里点「派出」，或回复「派{code}」；不要说已经派出。这条回答里不要提问（包括问要不要派）：回答里有问号时，用户只回「好」不算派出，要回「派{code}」。",
+                    "Not sent yet: {why}. A goal for the {name} team is drafted (draft {code}). Tell the person: press Send in the app, or reply \"send {code}\"; do not say it went. Ask nothing in this answer (not even whether to send it): when the answer has a question mark, a bare \"ok\" does not send it, \"send {code}\" does."
                 )
             }
             _ => tr!(l, "用户说过这件事不交给「{name}」团队。", "The person said this does not go to the {name} team."),
@@ -541,6 +549,9 @@ impl App {
     /// the message says nothing to the drafts.
     pub(super) fn answer_draft_words(&self, said: &Message, still: impl Fn() -> bool) -> Result<Option<Message>> {
         let Some((go, code)) = draft_words(&said.text).filter(|_| said.images.is_empty()) else { return Ok(None) };
+        // Under `doing`'s lock, as clearing the conversation is: the message is there from this
+        // check until its answer is kept.
+        let _doing = self.steward.doing.lock().unwrap();
         if !(self.db.has_message(&said.id)? && still()) {
             return Ok(None);
         }
@@ -548,6 +559,17 @@ impl App {
         let open = self.open_drafts(&s)?;
         let earlier = self.db.messages(said.at - DRAFT_LIFE)?;
         let before = earlier.iter().rev().find(|m| m.kind == MessageKind::User && m.at < said.at && m.id != said.id);
+        // A bare yes answers only the answer to the message before, said where that was, and
+        // only when that answer asked nothing else.
+        let asked = |b: &Message| {
+            earlier.iter().any(|m| {
+                m.kind == MessageKind::Reply
+                    && m.at >= b.at
+                    && m.at <= said.at
+                    && (m.text.contains('?') || m.text.contains('？'))
+            })
+        };
+        let before = before.filter(|b| b.via == said.via && !asked(b));
         let Some(d) = draft_meant(open, code, said, before.map(|m| m.id.as_str())) else { return Ok(None) };
         let l = self.language();
         let id = new_id("a");
@@ -587,9 +609,9 @@ impl App {
         // After the person's message even within its millisecond, so it reads after it.
         let at = now_ms().max(said.at + 1);
         let m = Message { id, kind: MessageKind::Reply, text, at, via: said.via, images: vec![] };
-        self.db.add_reply(&said.id, &m)?;
+        let kept = self.db.add_reply(&said.id, &m)?;
         self.steward_changed();
-        Ok(Some(m))
+        Ok(kept.then_some(m))
     }
 
     async fn tell_team(self: &Arc<Self>, s: &Settings, run: &str, text: &str, l: Lang) -> Result<String> {
@@ -617,11 +639,19 @@ impl App {
     /// open, of a run it passed on, that the person saw before writing.
     async fn answer_team(self: &Arc<Self>, s: &Settings, n: i64, answer: &str, l: Lang) -> Result<String> {
         let said = self.answering()?;
-        let (note, at) = self.db.team_note_numbered(n)?.with_context(|| format!("对话里没有 #{n}"))?;
+        let (note, at, weixin_at) = self.db.team_note_numbered(n)?.with_context(|| format!("对话里没有 #{n}"))?;
         if note.kind != crate::db::TeamNoteKind::Question {
             bail!("#{n} 不是提问：批准和填写只能由用户在 Mac 或手机网页上处理");
         }
-        if at > said.at {
+        // Seen where they said it: in WeChat, once it went there before their message.
+        let seen = match (said.via, note.weixin) {
+            (Via::Weixin, Some(WeixinDelivery::Sent | WeixinDelivery::Partial)) => {
+                weixin_at.is_some_and(|w| w <= said.at)
+            }
+            (Via::Weixin, Some(_)) => false,
+            _ => at <= said.at,
+        };
+        if !seen {
             bail!("用户写这条消息时还没看到 #{n}");
         }
         if answer.is_empty() {
@@ -732,7 +762,8 @@ impl App {
         use RunStatus::*;
         let mut lines: Vec<String> = vec![];
         for (d, row) in self.sent_runs()? {
-            if matches!(row.status, Accepted | Cancelled | Failed) {
+            // A team turned off is not the steward's to see.
+            if matches!(row.status, Accepted | Cancelled | Failed) || s.team(&d.workspace) == TeamAccess::Off {
                 continue;
             }
             let team = self.workspace(&d.workspace).map(|w| w.name).unwrap_or_default();
