@@ -192,28 +192,58 @@ impl App {
         .await;
         match &result {
             Ok(_) => self.steward.failure.lock().unwrap().remove(&job),
-            Err(e) => self.steward.failure.lock().unwrap().insert(job, format!("{e:#}")),
+            Err(e) => {
+                let failed = super::Failure { at: now_ms(), why: format!("{e:#}") };
+                self.steward.failure.lock().unwrap().insert(job, failed)
+            }
         };
         result.map(Some)
     }
 
     /// Write the brief now: collect, then wake the agent with what came in since the last brief.
+    /// One at a time: a second, while one is written, is refused.
     pub async fn steward_brief(self: &Arc<Self>) -> Result<Value> {
+        use std::sync::atomic::Ordering::SeqCst;
+        if self.steward.briefing.swap(true, SeqCst) {
+            bail!("正在写简报，等这一份写完");
+        }
+        struct Writing<'a>(&'a std::sync::atomic::AtomicBool);
+        impl Drop for Writing<'_> {
+            fn drop(&mut self) {
+                self.0.store(false, std::sync::atomic::Ordering::SeqCst);
+            }
+        }
+        let _writing = Writing(&self.steward.briefing);
         self.collect_steward(SourceKind::ALL).await?;
         let l = self.language();
         let since = self.db.latest_brief()?.map(|b| b.at).unwrap_or_else(|| now_ms() - 24 * 3600 * 1000);
+        let from = since;
         let c = self.clock();
+        let new = tools::new_items(self, since, l)?;
         let since = c.format(since, "%Y-%m-%d %H:%M");
         let journal = [c.now - 24 * 3600 * 1000, c.now].map(|t| c.format(t, "%Y-%m-%d")).join(l.pick("、", ", "));
         let id = new_id("b");
-        let prompt = prompts::brief(l, &since, &journal) + &self.follow_up_teams(l)?;
+        let prompt =
+            prompts::brief(l, &since, &journal) + &new + &self.open_follow_ups_text(l)? + &self.follow_up_teams(l)?;
         let text = self.wake(Job::Brief, Some(&id), prompt, vec![]).await?;
         let m = Message { id, kind: MessageKind::Brief, text, at: now_ms(), via: Via::App, images: vec![] };
+        // What came in for it, kept with it: items go (notifications after 30 days), the count stays.
+        let names: std::collections::HashMap<String, String> =
+            self.db.list::<Source>()?.into_iter().map(|s| (s.id, s.name)).collect();
+        let collected: Vec<Value> = self
+            .db
+            .items_seen_by_source(from, m.at + 1)?
+            .into_iter()
+            .map(|(source, count)| {
+                let name = names.get(&source).cloned().unwrap_or_default();
+                json!({ "source": source, "name": name, "count": count })
+            })
+            .collect();
         self.db.add_message(&m)?;
         self.db.add_log(&LogEntry {
             id: new_id("l"),
             kind: LogKind::Brief,
-            data: json!({ "brief": m.id }),
+            data: json!({ "brief": m.id, "collected": collected }),
             at: m.at,
             undone_at: None,
         })?;
@@ -397,10 +427,12 @@ impl App {
         if let Some(at) = brief_minute(&s.brief_at) {
             let (midnight, minute) = self.clock().today();
             // Written today, even if the person deleted it since.
-            let done_today = self.db.log_between(midnight, i64::MAX)?.iter().any(|e| e.kind == LogKind::Brief);
-            // A failed brief is not retried every minute: the next try is tomorrow, or by hand.
-            let failed = self.steward.failure.lock().unwrap().contains_key(&Job::Brief);
-            if minute >= at && !done_today && !failed {
+            let done_today = self.db.latest_log(LogKind::Brief)?.is_some_and(|e| e.at >= midnight);
+            // A brief that failed today is not tried again every minute: the next try is
+            // tomorrow, or by hand.
+            let failed = self.steward.failure.lock().unwrap().get(&Job::Brief).is_some_and(|f| f.at >= midnight);
+            let writing = self.steward.briefing.load(std::sync::atomic::Ordering::SeqCst);
+            if minute >= at && !done_today && !failed && !writing {
                 self.steward_brief().await?;
                 return Ok(());
             }
@@ -410,16 +442,26 @@ impl App {
             return Ok(());
         }
         let every = i64::from(s.organize_minutes) * 60 * 1000;
-        // Before the wiki has any page, the first look since the service started comes now and
-        // goes a month back: the person sees who it thinks they are without waiting a day.
-        let first = self.steward.organized.lock().unwrap().is_none() && !self.wiki().exists();
-        let last = *self.steward.organized.lock().unwrap().get_or_insert_with(now_ms);
-        if first {
-            self.steward_organize(now_ms() - FIRST_LOOK_MS, true).await?;
-        } else if now_ms() - last >= every {
-            self.steward_organize(last, false).await?;
+        let began = *self.steward.organized.lock().unwrap();
+        match (self.organized_until()?, began) {
+            // Before any look went well, the first comes at once and goes a month back: the
+            // person sees who it thinks they are without waiting. Tried again each interval.
+            (None, None) => self.steward_organize(now_ms() - FIRST_LOOK_MS, true).await?,
+            // Since the service started (or the interval changed), a whole interval first.
+            (Some(_), None) => *self.steward.organized.lock().unwrap() = Some(now_ms()),
+            (since, Some(last)) if now_ms() - last >= every => match since {
+                Some(since) => self.steward_organize(since, false).await?,
+                None => self.steward_organize(now_ms() - FIRST_LOOK_MS, true).await?,
+            },
+            _ => {}
         }
         Ok(())
+    }
+
+    /// Where the next look over what came in reads from: where the last one that went well
+    /// began; none before the first.
+    pub(crate) fn organized_until(&self) -> Result<Option<i64>> {
+        Ok(self.db.latest_log(LogKind::Organized)?.and_then(|e| e.data["until"].as_i64()))
     }
 
     /// The settings, when the steward may start a wake the person asked for now: set up, and
@@ -439,13 +481,10 @@ impl App {
     /// last look (a month back before the wiki has been made). It goes on its own, and the page
     /// follows it through the steward's events: a look can take longer than a request waits.
     pub fn steward_organize_now(self: &Arc<Self>) -> Result<Value> {
-        let s = self.free_now()?;
-        let first = !self.wiki().exists();
-        let every = i64::from(s.organize_minutes) * 60 * 1000;
-        let since = match first {
-            true => now_ms() - FIRST_LOOK_MS,
-            false => self.steward.organized.lock().unwrap().unwrap_or_else(|| now_ms() - every),
-        };
+        self.free_now()?;
+        let until = self.organized_until()?;
+        let first = until.is_none();
+        let since = until.unwrap_or_else(|| now_ms() - FIRST_LOOK_MS);
         let app = self.clone();
         tokio::spawn(async move {
             crate::config::logged(app.steward_organize(since, first).await, "organize now");
@@ -565,16 +604,34 @@ impl App {
         let started = now_ms();
         *self.steward.organized.lock().unwrap() = Some(started);
         self.collect_steward(SourceKind::ALL).await?;
-        if self.db.find_items(&[], Some(since), 1)?.is_empty() {
+        // New is what came in since (when collected), not what happened since: a file copied
+        // with its old date, a notification read after the service was down, are new too.
+        let until = now_ms();
+        let (_, count) = self.db.items_seen_since(since, 0)?;
+        if count == 0 {
             *self.steward.looked.lock().unwrap() = Some(now_ms());
+            // Nothing to look at is not a failure to look.
+            self.steward.failure.lock().unwrap().remove(&Job::Organize);
             return Ok(());
         }
         let l = self.language();
         let c = self.clock();
-        let prompt = prompts::organize(l, &c.format(since, "%Y-%m-%d %H:%M"), &super::wiki::me_name(l));
+        let prompt = prompts::organize(l, &c.format(since, "%Y-%m-%d %H:%M"), &super::wiki::me_name(l))
+            + &tools::new_items(self, since, l)?
+            + &self.open_proposals_text(l)?;
         let woke = self.wiki_wake(Job::Organize, prompt, first, &c.format(started, "%Y-%m-%d %H:%M"), None).await;
         *self.steward.looked.lock().unwrap() = Some(now_ms());
-        woke.map(|_| ())
+        woke?;
+        // Read up to where this look began: the next reads on from there. A look that failed
+        // leaves it, and the next tries the same again.
+        self.db.add_log(&LogEntry {
+            id: new_id("l"),
+            kind: LogKind::Organized,
+            data: json!({ "since": since, "until": until, "count": count }),
+            at: now_ms(),
+            undone_at: None,
+        })?;
+        Ok(())
     }
 
     /// Collect the sources of `kinds`, while the steward is set up: notifications every minute,
@@ -632,6 +689,22 @@ impl App {
         }
     }
 
+    /// The folder proposals still waiting for the person, for a look's prompt: what waits is not
+    /// proposed again.
+    pub(super) fn open_proposals_text(&self, l: crate::lang::Lang) -> Result<String> {
+        let open: Vec<String> =
+            self.db.open_proposals()?.iter().map(|p| format!("- {}（{}）", p.title, p.why)).collect();
+        if open.is_empty() {
+            return Ok(String::new());
+        }
+        Ok(tr!(
+            l,
+            "\n\n还在等用户审批的整理方案（不要再提一样的）：\n{}",
+            "\n\nFolder proposals still waiting for the person (do not propose them again):\n{}",
+            open.join("\n")
+        ))
+    }
+
     /// Set proposal `id` aside: nothing in the folder changes.
     pub fn dismiss_proposal(&self, id: &str) -> Result<Value> {
         let mut p = self.db.proposal(id)?.context("没有这个方案")?;
@@ -679,7 +752,7 @@ impl App {
             }
             LogKind::Proposed
             | LogKind::Suggested
-            | LogKind::Collected
+            | LogKind::Organized
             | LogKind::Brief
             | LogKind::Inspected
             | LogKind::Judged

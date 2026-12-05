@@ -14,7 +14,7 @@
 
 use super::{AppTier, JanusRecords, Records, Source, SourceKind, Tier, notifications};
 use crate::agents::{Fit, Runtime};
-use crate::db::{Item, LogEntry, LogKind};
+use crate::db::Item;
 use crate::orchestrator::App;
 use anyhow::{Context, Result};
 use serde::Deserialize;
@@ -69,8 +69,10 @@ fn size_text(n: u64) -> String {
     }
 }
 
-/// Every file of a folder, as items, with a file's text head only when it changed since `known`.
-fn folder(source: &Source, known: &std::collections::HashMap<String, i64>) -> Result<Vec<Item>> {
+/// Every file of a folder, as items, with a file's text head only when it changed since `known`;
+/// and whether that is all of it. Each folder is read in name order, so a folder past
+/// `FOLDER_FILES` gives the same files each time.
+fn folder(source: &Source, known: &std::collections::HashMap<String, i64>) -> Result<(Vec<Item>, bool)> {
     let root = PathBuf::from(&source.path);
     if !root.is_dir() {
         anyhow::bail!("文件夹 {} 不存在", root.display());
@@ -79,7 +81,9 @@ fn folder(source: &Source, known: &std::collections::HashMap<String, i64>) -> Re
     let mut stack = vec![(root.clone(), 0usize)];
     while let Some((dir, depth)) = stack.pop() {
         let Ok(entries) = std::fs::read_dir(&dir) else { continue };
-        for e in entries.flatten() {
+        let mut entries: Vec<std::fs::DirEntry> = entries.flatten().collect();
+        entries.sort_by_key(std::fs::DirEntry::file_name);
+        for e in entries {
             let name = e.file_name().to_string_lossy().into_owned();
             if name.starts_with('.') || name == "node_modules" {
                 continue;
@@ -93,7 +97,7 @@ fn folder(source: &Source, known: &std::collections::HashMap<String, i64>) -> Re
                 continue;
             }
             if items.len() >= FOLDER_FILES {
-                return Ok(items);
+                return Ok((items, false));
             }
             let rel = path.strip_prefix(&root).unwrap_or(&path).to_string_lossy().into_owned();
             let at = mtime_ms(&meta);
@@ -117,7 +121,7 @@ fn folder(source: &Source, known: &std::collections::HashMap<String, i64>) -> Re
             });
         }
     }
-    Ok(items)
+    Ok((items, true))
 }
 
 /// The record files of a directory, newest first.
@@ -358,10 +362,14 @@ impl App {
         let new = match source.kind {
             SourceKind::Folder => {
                 let known = self.db.item_keys(&source.id)?;
-                let items = folder(&source, &known)?;
-                let present: std::collections::HashSet<&str> = items.iter().map(|i| i.key.as_str()).collect();
-                let gone: Vec<String> = known.keys().filter(|k| !present.contains(k.as_str())).cloned().collect();
-                self.db.drop_items(&source.id, &gone)?;
+                let (items, whole) = folder(&source, &known)?;
+                // A file is gone only when the whole folder was read: past the most it reads,
+                // what it did not get to is not taken for removed.
+                if whole {
+                    let present: std::collections::HashSet<&str> = items.iter().map(|i| i.key.as_str()).collect();
+                    let gone: Vec<String> = known.keys().filter(|k| !present.contains(k.as_str())).cloned().collect();
+                    self.db.drop_items(&source.id, &gone)?;
+                }
                 self.db.put_items(&source.id, items.iter().filter(|i| !i.body.is_empty()))?
             }
             SourceKind::Sessions => {
@@ -372,18 +380,6 @@ impl App {
             }
             SourceKind::Notifications => self.collect_notices(&source)?,
         };
-        if new > 0 {
-            self.db.add_source_log(
-                &source.id,
-                &LogEntry {
-                    id: crate::util::new_id("l"),
-                    kind: LogKind::Collected,
-                    data: json!({ "source": source.id, "name": source.name, "count": new }),
-                    at: crate::util::now_ms(),
-                    undone_at: None,
-                },
-            )?;
-        }
         Ok(Some(new))
     }
 

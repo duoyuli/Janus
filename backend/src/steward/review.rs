@@ -65,16 +65,16 @@ impl App {
         let end = newer.map(|n| n.at).unwrap_or(i64::MAX);
         let start = older.map(|o| o.at).unwrap_or(b.at - DAY_MS);
 
-        // What came in for it: the collections since the brief before.
+        // What came in for it since the brief before, as its log row kept it.
+        let row = self
+            .db
+            .log_between(b.at, b.at + 1)?
+            .into_iter()
+            .find(|e| e.kind == LogKind::Brief && e.data["brief"] == b.id.as_str());
         let mut read: Vec<(String, i64)> = vec![];
-        for e in self.db.log_between(start, b.at + 1)?.iter().filter(|e| e.kind == LogKind::Collected) {
-            let name =
-                e.data["name"].as_str().or_else(|| e.data["source"].as_str().and_then(|s| names.get(s).copied()));
-            let (name, n) = (name.unwrap_or_default().to_string(), e.data["count"].as_i64().unwrap_or(0));
-            match read.iter_mut().find(|(r, _)| *r == name) {
-                Some((_, c)) => *c += n,
-                None => read.push((name, n)),
-            }
+        for c in row.iter().flat_map(|e| e.data["collected"].as_array().cloned().unwrap_or_default()) {
+            let name = c["source"].as_str().and_then(|s| names.get(s).copied()).or(c["name"].as_str());
+            read.push((name.unwrap_or_default().to_string(), c["count"].as_i64().unwrap_or(0)));
         }
         let read = (!read.is_empty()).then(|| {
             let parts: Vec<String> = read.iter().map(|(name, n)| tr!(l, "{name} {n} 条", "{n} from {name}")).collect();

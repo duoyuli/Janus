@@ -29,6 +29,13 @@ impl App {
         if text.is_empty() {
             bail!("text 要写");
         }
+        // One follow-up a thing: the same words as one still open are not noted again.
+        let same = |t: &str| t.chars().filter(|c| c.is_alphanumeric()).flat_map(char::to_lowercase).collect::<String>();
+        if let Some(f) =
+            self.db.follow_ups(now_ms())?.iter().find(|f| f.done_at.is_none() && same(&f.text) == same(&text))
+        {
+            bail!("已经记着这一条了：「{}」，不用再记", f.text);
+        }
         let due = match s("due").as_str() {
             "" => None,
             raw => Some(super::tools::due_ms(raw, &self.time_zone())?),
@@ -65,6 +72,26 @@ impl App {
             l,
             "已记进跟进：用户能看到，可以一键派给团队，也能撤回。",
             "Noted as a follow-up: the person sees it, may pass it to a team in one step, or take it back."
+        ))
+    }
+
+    /// The follow-ups still open, for a brief's prompt: what is noted already is not noted again.
+    pub(super) fn open_follow_ups_text(&self, l: Lang) -> Result<String> {
+        let open: Vec<String> = self
+            .db
+            .follow_ups(now_ms())?
+            .iter()
+            .filter(|f| f.done_at.is_none())
+            .map(|f| format!("- {}", f.text))
+            .collect();
+        if open.is_empty() {
+            return Ok(String::new());
+        }
+        Ok(tr!(
+            l,
+            "\n\n已经记着、还没做完的跟进（不要重复记）：\n{}",
+            "\n\nFollow-ups noted and still open (do not note them again):\n{}",
+            open.join("\n")
         ))
     }
 

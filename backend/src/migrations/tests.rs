@@ -999,7 +999,7 @@ fn briefs_get_their_log_rows() {
     let (kind, data, at) = &rows[0];
     assert_eq!(
         (kind.as_str(), serde_json::from_str::<Value>(data).unwrap(), *at),
-        ("brief", json!({ "brief": "b1" }), 100)
+        ("brief", json!({ "brief": "b1", "collected": [] }), 100)
     );
 }
 
@@ -1549,4 +1549,42 @@ fn suggestions_name_their_page_by_its_path() {
     assert_eq!(pages, ["人/张三", "李四"]);
     let tx = conn.transaction().unwrap();
     assert_eq!(apply(&tx, &step, Some(&home)).unwrap(), 0, "a second run changes nothing");
+}
+
+/// Version 56: each brief keeps how many items came in before it, from the collection rows it
+/// replaces; and once the wiki has been written, the next look reads on from the upgrade, not a
+/// month back.
+#[test]
+fn briefs_keep_what_came_in_and_looks_read_on() {
+    let path = temp_path("brief-collected");
+    drop(open(&path).unwrap());
+    let conn = Connection::open(&path).unwrap();
+    conn.execute_batch(
+        r#"INSERT INTO steward_log (id, kind, data, at) VALUES
+             ('c1', 'collected', '{"source":"s1","name":"收件箱","count":2}', 100),
+             ('c2', 'collected', '{"source":"s1","name":"收件箱","count":3}', 150),
+             ('b1', 'brief', '{"brief":"m1"}', 200),
+             ('c3', 'collected', '{"source":"s2","name":"通知","count":1}', 250),
+             ('b2', 'brief', '{"brief":"m2"}', 300),
+             ('w1', 'wiki', '{"commit":"abc"}', 310);"#,
+    )
+    .unwrap();
+    conn.pragma_update(None, "user_version", 55).unwrap();
+    drop(conn);
+    open(&path).unwrap();
+    let conn = Connection::open(&path).unwrap();
+    let rows: Vec<(String, String, String)> = conn
+        .prepare("SELECT id, kind, data FROM steward_log ORDER BY at, id")
+        .unwrap()
+        .query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))
+        .unwrap()
+        .collect::<rusqlite::Result<_>>()
+        .unwrap();
+    let data = |id: &str| -> Value { serde_json::from_str(&rows.iter().find(|r| r.0 == id).unwrap().2).unwrap() };
+    assert!(rows.iter().all(|r| r.1 != "collected"), "{rows:?}");
+    assert_eq!(data("b1")["collected"], json!([{ "source": "s1", "name": "收件箱", "count": 5 }]));
+    assert_eq!(data("b2")["collected"], json!([{ "source": "s2", "name": "通知", "count": 1 }]));
+    let organized = rows.iter().filter(|r| r.1 == "organized").count();
+    assert_eq!(organized, 1, "the wiki was written: the next look reads on from now");
+    assert!(data("l-organized-56")["until"].as_i64().unwrap() > 1_000_000_000_000);
 }

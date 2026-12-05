@@ -254,3 +254,41 @@ pub fn suggestions_name_pages_by_path(tx: &Transaction, home: Option<&Path>) -> 
     }
     Ok(changed)
 }
+
+/// Version 56: a brief keeps how many items of each source came in for it (`collected` on its log
+/// row), summed from the collections' rows since the brief before (a day back before the first);
+/// those rows, one a collection, go.
+pub fn briefs_keep_what_came_in(tx: &Transaction) -> Result<usize> {
+    let briefs: Vec<(String, String, i64)> = tx
+        .prepare("SELECT id, data, at FROM steward_log WHERE kind = 'brief' ORDER BY at")?
+        .query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?
+        .collect::<rusqlite::Result<_>>()?;
+    let mut changed = 0;
+    let mut before: Option<i64> = None;
+    for (id, data, at) in briefs {
+        let from = before.unwrap_or(at - 24 * 3600 * 1000);
+        before = Some(at);
+        let mut data: serde_json::Value = serde_json::from_str(&data).unwrap_or_else(|_| serde_json::json!({}));
+        if data.get("collected").is_some() {
+            continue;
+        }
+        let rows: Vec<(String, String, i64)> = tx
+            .prepare(
+                "SELECT COALESCE(json_extract(data, '$.source'), ''), COALESCE(json_extract(data, '$.name'), ''),
+                        SUM(COALESCE(json_extract(data, '$.count'), 0))
+                 FROM steward_log WHERE kind = 'collected' AND at >= ?1 AND at <= ?2
+                 GROUP BY 1, 2 ORDER BY MIN(at)",
+            )?
+            .query_map([from, at], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?
+            .collect::<rusqlite::Result<_>>()?;
+        let collected: Vec<serde_json::Value> = rows
+            .into_iter()
+            .map(|(source, name, count)| serde_json::json!({ "source": source, "name": name, "count": count }))
+            .collect();
+        data["collected"] = serde_json::json!(collected);
+        tx.execute("UPDATE steward_log SET data = ?2 WHERE id = ?1", rusqlite::params![id, data.to_string()])?;
+        changed += 1;
+    }
+    changed += tx.execute("DELETE FROM steward_log WHERE kind = 'collected'", [])?;
+    Ok(changed)
+}

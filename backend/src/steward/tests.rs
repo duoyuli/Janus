@@ -157,6 +157,25 @@ async fn a_folder_is_collected_file_by_file_and_follows_changes() {
 }
 
 #[tokio::test]
+async fn a_folder_past_the_most_it_reads_keeps_what_it_did_not_get_to() {
+    let (app, d) = ready("big-folder");
+    let f = d.join("big");
+    std::fs::create_dir_all(&f).unwrap();
+    for n in 0..3000 {
+        std::fs::write(f.join(format!("b{n:04}.txt")), "").unwrap();
+    }
+    let id = folder(&app, &f, false);
+    app.collect_steward(SourceKind::ALL).await.unwrap();
+    assert_eq!(app.db.item_keys(&id).unwrap().len(), 3000);
+    // One more, first by name: the last by name is not read now, and is not taken for removed.
+    std::fs::write(f.join("a.txt"), "").unwrap();
+    app.collect_steward(SourceKind::ALL).await.unwrap();
+    let keys = app.db.item_keys(&id).unwrap();
+    assert_eq!(keys.len(), 3001);
+    assert!(keys.contains_key("a.txt") && keys.contains_key("b2999.txt"));
+}
+
+#[tokio::test]
 async fn sessions_keep_only_what_the_person_said() {
     let (app, d) = ready("sessions");
     let claude = d.join("claude/projects/-Users-me-shop");
@@ -441,8 +460,11 @@ async fn folder_changes_wait_for_approval_and_only_the_approved_ones_are_made() 
     assert!(refused.contains("没有允许整理"), "{refused}");
     app.update_steward_source(&read_only, &json!({ "organize": true })).unwrap();
     say(&app, &propose(&read_only)).await;
+    let again = say(&app, &propose(&read_only)).await;
+    assert!(again.contains("同样的方案已经在等"), "the same proposal is not made twice: {again}");
 
     let view = app.steward_view(Lang::Zh, None).unwrap();
+    assert_eq!(view["today"]["proposals"].as_array().unwrap().len(), 1);
     let card = &view["today"]["proposals"][0];
     let lines: Vec<&str> = card["changes"].as_array().unwrap().iter().map(|c| c["line"].as_str().unwrap()).collect();
     assert_eq!(lines, ["新建文件夹 发票/", "invoice-1.pdf → 发票/invoice-1.pdf", "invoice-2.pdf → 发票/invoice-2.pdf"]);
@@ -522,6 +544,15 @@ async fn the_brief_comes_at_its_time_once_a_day() {
     app.steward_tick().await.unwrap();
     assert!(app.db.latest_brief().unwrap().is_none(), "turned off, no brief");
     app.save_steward_settings(&json!({ "briefAt": "00:00" })).unwrap();
+    // A brief that failed today is not tried again every minute; one that failed yesterday is.
+    let failed = |at: i64| {
+        let f = super::Failure { at, why: "模型不可用".into() };
+        app.steward.failure.lock().unwrap().insert(super::work::Job::Brief, f);
+    };
+    failed(crate::util::now_ms());
+    app.steward_tick().await.unwrap();
+    assert!(app.db.latest_brief().unwrap().is_none(), "failed today: not again today");
+    failed(app.clock().today().0 - 1);
     app.steward_tick().await.unwrap();
     let brief = app.db.latest_brief().unwrap().unwrap();
     assert!(brief.text.starts_with("今日简报：") && brief.text.contains("meeting.md"), "{}", brief.text);
@@ -550,8 +581,18 @@ async fn it_looks_over_what_came_in_at_the_interval_chosen() {
     app.save_steward_settings(&json!({ "briefAt": "" })).unwrap();
     let start = app.cfg.layout.steward_tmp().join("start.json");
     let minutes_ago = |m: i64| *app.steward.organized.lock().unwrap() = Some(crate::util::now_ms() - m * 60 * 1000);
-    // The wiki is made: the first look is not the month back (`wiki::tests`).
-    app.wiki().ensure(Lang::Zh).unwrap();
+    // A look went well before (the old file was in it): the next reads on from it, not the
+    // month back (`wiki::tests`).
+    app.collect_steward(super::SourceKind::ALL).await.unwrap();
+    app.db
+        .add_log(&crate::db::LogEntry {
+            id: "l-before".into(),
+            kind: crate::db::LogKind::Organized,
+            data: json!({ "since": 0, "until": crate::util::now_ms(), "count": 1 }),
+            at: crate::util::now_ms(),
+            undone_at: None,
+        })
+        .unwrap();
 
     // Half an hour by default: not before.
     let view = app.steward_view(Lang::Zh, None).unwrap();
@@ -582,13 +623,43 @@ async fn it_looks_over_what_came_in_at_the_interval_chosen() {
     app.steward_tick().await.unwrap();
     let prompt = started(&app)["prompt"].as_str().unwrap().to_string();
     assert!(prompt.starts_with("整理新内容，更新 Wiki") && prompt.contains("不写简报"), "{prompt}");
+    assert!(prompt.contains("new.md") && !prompt.contains("old.md"), "what came in is listed: {prompt}");
     assert!(app.db.messages(0).unwrap().is_empty(), "no brief, no message");
     std::fs::remove_file(&start).unwrap();
     app.steward_tick().await.unwrap();
     assert!(!start.exists(), "not again before the next interval");
 
+    // After a restart, it reads on from where the last look began: nothing is skipped.
+    std::fs::write(f.join("later.md"), "下周一交方案").unwrap();
+    *app.steward.organized.lock().unwrap() = None;
+    app.steward_tick().await.unwrap();
+    assert!(!start.exists(), "a whole interval after starting");
+    minutes_ago(16);
+    app.steward_tick().await.unwrap();
+    let prompt = started(&app)["prompt"].as_str().unwrap().to_string();
+    assert!(prompt.contains("later.md") && !prompt.contains("new.md"), "{prompt}");
+    std::fs::remove_file(&start).unwrap();
+
+    // A file copied in with an old date is new all the same.
+    let copied = f.join("copied.md");
+    std::fs::write(&copied, "旧合同").unwrap();
+    std::fs::File::options()
+        .write(true)
+        .open(&copied)
+        .unwrap()
+        .set_modified(std::time::SystemTime::now() - std::time::Duration::from_secs(90 * 24 * 3600))
+        .unwrap();
+    minutes_ago(16);
+    app.steward_tick().await.unwrap();
+    assert!(started(&app)["prompt"].as_str().unwrap().contains("copied.md"));
+    std::fs::remove_file(&start).unwrap();
+
     // A failed look does not hold back the day's brief.
-    app.steward.failure.lock().unwrap().insert(super::work::Job::Organize, "模型不可用".into());
+    app.steward
+        .failure
+        .lock()
+        .unwrap()
+        .insert(super::work::Job::Organize, super::Failure { at: 0, why: "模型不可用".into() });
     app.save_steward_settings(&json!({ "briefAt": "00:00" })).unwrap();
     app.steward_tick().await.unwrap();
     assert!(app.db.latest_brief().unwrap().is_some(), "the brief is written after a failed look");
@@ -766,11 +837,18 @@ async fn the_brief_finds_follow_ups_and_organizing_keeps_the_wiki() {
     let (_, error) =
         app.steward_tool(Job::Brief, &mut lookups, "add_follow_up", &json!({ "text": "回复王总" }), Lang::Zh).await;
     assert!(!error, "the brief notes follow-ups");
+    let (text, error) =
+        app.steward_tool(Job::Brief, &mut lookups, "add_follow_up", &json!({ "text": "回复王总。" }), Lang::Zh).await;
+    assert!(error && text.contains("已经记着"), "the same one is not noted twice: {text}");
 
     // Writing the brief is not organizing: the next organizing wake keeps its time.
     *app.steward.organized.lock().unwrap() = Some(1000);
     app.steward_brief().await.unwrap();
     assert_eq!(*app.steward.organized.lock().unwrap(), Some(1000));
+    // One brief at a time: a second, while one is written, is refused.
+    app.steward.briefing.store(true, std::sync::atomic::Ordering::SeqCst);
+    let busy = app.steward_brief().await.unwrap_err().to_string();
+    assert!(busy.contains("正在写简报"), "{busy}");
 }
 
 /// Looking is limited, keeping is not: once a wake has looked its fill, it is told to keep what it

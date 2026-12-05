@@ -558,7 +558,7 @@ impl App {
                 // has ended already.
                 let outcome = if started { Outcome::Failed } else { Outcome::Interrupted };
                 if self.db.end_attempt(&claim.attempt, outcome, Some(&e), now_ms())? {
-                    failure.insert(Job::Judge, e);
+                    failure.insert(Job::Judge, super::Failure { at: now_ms(), why: e });
                 }
             }
         }

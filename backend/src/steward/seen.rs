@@ -78,7 +78,7 @@ impl App {
                 "Today: {n} seen, {told} told, {held} held, {skipped} let be"
             ),
         };
-        let failure = self.steward.failure.lock().unwrap().get(&super::work::Job::Judge).cloned();
+        let failure = self.steward.failure.lock().unwrap().get(&super::work::Job::Judge).map(|f| f.why.clone());
         Ok(json!({
             "line": line,
             "failure": failure.map(|e| tr!(l, "上一次判断没做成：{e}", "The last judgment failed: {e}")),

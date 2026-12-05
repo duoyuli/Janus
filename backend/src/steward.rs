@@ -336,6 +336,13 @@ impl Setting for Source {
 
 /// What the steward is doing now and how each source's last collection went: kept in memory,
 /// since a restart ends both.
+/// What went wrong in a wake, and when.
+#[derive(Clone, Debug)]
+pub(crate) struct Failure {
+    pub at: i64,
+    pub why: String,
+}
+
 #[derive(Default)]
 pub struct StewardState {
     /// The work the steward's agent is at (`work::Job`), one at a time.
@@ -346,18 +353,23 @@ pub struct StewardState {
     pub(crate) wake: Mutex<Option<String>>,
     /// How installing the sidecar went (`sidecar`).
     pub(crate) install: Mutex<sidecar::Install>,
-    /// What last went wrong in each kind of wake, until the next of its kind goes well: a failed
-    /// judgment does not hold the brief back.
-    pub(crate) failure: Mutex<HashMap<work::Job, String>>,
+    /// What last went wrong in each kind of wake, and when, until the next of its kind goes
+    /// well: a failed judgment does not hold the brief back, and a brief that failed one day is
+    /// written the next.
+    pub(crate) failure: Mutex<HashMap<work::Job, Failure>>,
     /// The judgment under way, to stop when the person writes or the grant changes.
     pub(crate) judging: Mutex<Option<judge::Judging>>,
     /// How many of the person's messages are being answered: no judgment runs meanwhile.
     pub(crate) foreground: std::sync::atomic::AtomicUsize,
     /// When the app last said the person is writing to the steward.
     pub(crate) typing_at: Mutex<Option<i64>>,
-    /// When it last looked over what came in (a brief or an organizing wake); none since the
-    /// service started, when the first wake waits a whole interval.
+    /// When it last began to look over what came in, for the interval: none since the service
+    /// started or the interval changed, when the next look waits a whole interval. Where a look
+    /// starts reading is the last look's log row (`Organized`), not this.
     pub(crate) organized: Mutex<Option<i64>>,
+    /// Whether a brief is being written: a second (the person's "write now", or the minute's
+    /// check) does not write another.
+    pub(crate) briefing: std::sync::atomic::AtomicBool,
     /// How each source's last collection went, by source id.
     pub(crate) collected: Mutex<HashMap<String, sources::Collected>>,
     /// One lock a source, held while it is collected: the minute's collection and the person's
@@ -470,7 +482,8 @@ impl App {
                 Some(n) => s.organize_minutes = n,
                 None => bail!("整理间隔只能是 {:?} 分钟之一", Settings::ORGANIZE_CHOICES),
             }
-            // The first wake is a whole interval from now.
+            // The next look is a whole interval from now; it reads from where the last one
+            // stopped all the same.
             *self.steward.organized.lock().unwrap() = Some(now_ms());
         }
         if let Some(on) = body.get("proactive").and_then(Value::as_bool) {
@@ -567,6 +580,10 @@ impl App {
         }
         self.steward.collected.lock().unwrap().clear();
         self.steward.failure.lock().unwrap().clear();
+        // Set up again, it starts afresh: the first look a month back, tonight's inspection.
+        *self.steward.organized.lock().unwrap() = None;
+        *self.steward.looked.lock().unwrap() = None;
+        *self.steward.inspect_checked.lock().unwrap() = None;
         self.stop_judging();
         self.steward_changed();
         Ok(json!({ "ok": true }))

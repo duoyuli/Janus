@@ -245,6 +245,36 @@ fn item_line(it: &Item, sources: &[Source], c: &Clock) -> String {
     format!("[{}] {} · {} · {}\n  {}", it.id, when(it.at, c), source, it.title, snippet)
 }
 
+/// How many new items a brief's or a look's prompt lists; the rest it finds with `search_items`.
+const NEW_MAX: usize = 60;
+
+/// The items that came in or changed since `since`, for a brief's or a look's prompt: they are
+/// what is new, whenever they happened. Empty when there are none.
+pub(super) fn new_items(app: &App, since: i64, l: Lang) -> Result<String> {
+    let (items, n) = app.db.items_seen_since(since, NEW_MAX)?;
+    if items.is_empty() {
+        return Ok(String::new());
+    }
+    let sources = app.db.list::<Source>()?;
+    let c = app.clock();
+    let lines: Vec<String> = items.iter().map(|it| item_line(it, &sources, &c)).collect();
+    let more = match n > items.len() {
+        true => tr!(
+            l,
+            "，下面是最新的 {}，其余用 search_items 找",
+            "; the latest {} below, the rest with search_items",
+            items.len()
+        ),
+        false => String::new(),
+    };
+    Ok(tr!(
+        l,
+        "\n\n这段时间收进或改过的条目共 {n} 条{more}（时间是事情发生的时间，用 read_item 读全文）：\n{}",
+        "\n\nItems that came in or changed meanwhile: {n}{more} (the time is when it happened; read one in full with read_item):\n{}",
+        lines.join("\n")
+    ))
+}
+
 /// Log what a tool did, with the message of the wake that did it (`by`).
 pub(super) fn log(app: &App, kind: LogKind, data: Value) -> Result<()> {
     let by = app.steward.wake.lock().unwrap().clone();
@@ -403,6 +433,9 @@ impl App {
                     })
                     .collect::<Result<_>>()?;
                 changes::check(Path::new(&source.path), &ops)?;
+                if self.db.open_proposals()?.iter().any(|p| p.source == source.id && p.ops == ops) {
+                    bail!("同样的方案已经在等用户审批了，不用再提");
+                }
                 let (title, why) = (s("title"), s("why"));
                 if title.is_empty() || why.is_empty() {
                     bail!("title 和 why 都要写");

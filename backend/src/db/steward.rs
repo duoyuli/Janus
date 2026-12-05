@@ -128,8 +128,10 @@ wire_enum! {
         /// The person approved some of a proposal's changes, and they were made (`proposal`,
         /// `title`, `done`: the changes made, in order).
         Applied = "applied",
-        /// A source's collection found new items (`source`, `count`).
-        Collected = "collected",
+        /// A look over what came in woke the agent and went well (`since`, `until`: what it read,
+        /// by when items came in, until the look began; `count`: how many were new). The next
+        /// look reads from `until`; before the first, it goes a month back.
+        Organized = "organized",
         /// The steward inspected the wiki at night or when asked (`changed`: how many of its
         /// commits); the row is what says tonight's inspection was done.
         Inspected = "inspected",
@@ -207,7 +209,9 @@ fn log_of(r: &rusqlite::Row) -> rusqlite::Result<LogEntry> {
     let data: String = r.get(2)?;
     Ok(LogEntry {
         id: r.get(0)?,
-        kind: LogKind::parse(&kind).unwrap_or(LogKind::Collected),
+        kind: LogKind::parse(&kind).ok_or_else(|| {
+            rusqlite::Error::FromSqlConversionFailure(1, rusqlite::types::Type::Text, format!("log kind {kind}").into())
+        })?,
         data: serde_json::from_str(&data).unwrap_or(Value::Null),
         at: r.get(3)?,
         undone_at: r.get(4)?,
@@ -325,6 +329,42 @@ impl Db {
     pub fn item(&self, id: &str) -> Result<Option<Item>> {
         let conn = self.0.lock().unwrap();
         Ok(conn.query_row(&format!("{ITEM} WHERE id = ?1"), params![id], item_of).optional()?)
+    }
+
+    /// The items collected or changed after `since` (by when they came in, not when they
+    /// happened: a file copied with its old date, a notification read late), newest first, at
+    /// most `limit`; and how many there are. A look's `until` is taken after its collection, so
+    /// what that collection kept is not counted again.
+    pub fn items_seen_since(&self, since: i64, limit: usize) -> Result<(Vec<Item>, usize)> {
+        let conn = self.0.lock().unwrap();
+        let mut stmt = conn.prepare(&format!("{ITEM} WHERE seen_at > ?1 ORDER BY seen_at DESC, id LIMIT ?2"))?;
+        let rows = stmt.query_map(params![since, limit as i64], item_of)?;
+        let items: Vec<Item> = rows.collect::<rusqlite::Result<_>>()?;
+        let n: i64 =
+            conn.query_row("SELECT COUNT(*) FROM steward_items WHERE seen_at > ?1", params![since], |r| r.get(0))?;
+        Ok((items, n as usize))
+    }
+
+    /// How many items of each source came in or changed between `from` and `to`, by source id.
+    pub fn items_seen_by_source(&self, from: i64, to: i64) -> Result<Vec<(String, usize)>> {
+        let conn = self.0.lock().unwrap();
+        let mut stmt = conn.prepare(
+            "SELECT source, COUNT(*) FROM steward_items WHERE seen_at >= ?1 AND seen_at < ?2 GROUP BY source ORDER BY source",
+        )?;
+        let rows = stmt.query_map(params![from, to], |r| Ok((r.get::<_, String>(0)?, r.get::<_, i64>(1)? as usize)))?;
+        Ok(rows.collect::<rusqlite::Result<_>>()?)
+    }
+
+    /// The latest log row of `kind`.
+    pub fn latest_log(&self, kind: LogKind) -> Result<Option<LogEntry>> {
+        let conn = self.0.lock().unwrap();
+        Ok(conn
+            .query_row(
+                "SELECT id, kind, data, at, undone_at FROM steward_log WHERE kind = ?1 ORDER BY at DESC, id DESC LIMIT 1",
+                params![kind.as_str()],
+                log_of,
+            )
+            .optional()?)
     }
 
     /// Items whose title or text holds every one of `words` (any case), newest first; with none,
@@ -525,17 +565,6 @@ impl Db {
         add_log_in(&self.0.lock().unwrap(), e)
     }
 
-    /// Log what a collection of `source` brought in, unless the source was removed meanwhile.
-    pub fn add_source_log(&self, source: &str, e: &LogEntry) -> Result<()> {
-        let mut conn = self.0.lock().unwrap();
-        let tx = conn.transaction()?;
-        if source_kept(&tx, source)? {
-            add_log_in(&tx, e)?;
-        }
-        tx.commit()?;
-        Ok(())
-    }
-
     pub fn log_entry(&self, id: &str) -> Result<Option<LogEntry>> {
         let conn = self.0.lock().unwrap();
         Ok(conn
@@ -559,12 +588,12 @@ impl Db {
         Ok(())
     }
 
-    /// The newest log entries, newest first, without the collections: notifications are
-    /// collected every minute, and those rows would push out what the steward and the person did.
+    /// The newest log entries, newest first, without the looks over what came in: those come
+    /// every interval, and would push out what the steward and the person did.
     pub fn log(&self, limit: usize) -> Result<Vec<LogEntry>> {
         let conn = self.0.lock().unwrap();
         let mut stmt = conn.prepare(&format!(
-            "SELECT id, kind, data, at, undone_at FROM steward_log WHERE kind != 'collected' ORDER BY at DESC, id DESC LIMIT {limit}"
+            "SELECT id, kind, data, at, undone_at FROM steward_log WHERE kind != 'organized' ORDER BY at DESC, id DESC LIMIT {limit}"
         ))?;
         let rows = stmt.query_map([], log_of)?;
         Ok(rows.collect::<rusqlite::Result<_>>()?)

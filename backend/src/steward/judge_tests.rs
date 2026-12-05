@@ -171,7 +171,6 @@ async fn another_tool_is_refused_and_a_correction_makes_two_requests_at_most() {
     arrive(&app, &db, &[Fake::new(SLACK, "甲", "急 调别的工具", at)]).await;
     app.steward_judge_tick().await.unwrap();
     assert_eq!(state(&app, "甲"), "told", "the other tool was refused, the decisions kept");
-    assert!(app.db.log(10).unwrap().iter().all(|e| e.kind != crate::db::LogKind::Collected || e.data["by"].is_null()));
 
     arrive(&app, &db, &[Fake::new(SLACK, "乙", "先交错", at + 5.0)]).await;
     app.steward_judge_tick().await.unwrap();
@@ -191,7 +190,7 @@ async fn another_tool_is_refused_and_a_correction_makes_two_requests_at_most() {
     );
     assert!(app.steward.failure.lock().unwrap().contains_key(&work::Job::Judge));
     // The failed event goes to the next digest.
-    let failure = app.steward.failure.lock().unwrap().get(&work::Job::Judge).cloned().unwrap();
+    let failure = app.steward.failure.lock().unwrap().get(&work::Job::Judge).cloned().unwrap().why;
     assert!(failure.contains("两次都不合规") && failure.contains("empty"), "{failure}");
     app.steward_judge_tick().await.unwrap();
     assert_eq!(state(&app, "丙"), "digested");
@@ -372,7 +371,7 @@ async fn a_judgment_cut_off_by_a_restart_is_tried_again() {
 #[tokio::test]
 async fn a_failed_judgment_does_not_hold_the_brief_back() {
     let (app, _, _) = judging("judge-brief");
-    app.steward.failure.lock().unwrap().insert(work::Job::Judge, "模型不可用".into());
+    app.steward.failure.lock().unwrap().insert(work::Job::Judge, super::Failure { at: 0, why: "模型不可用".into() });
     app.save_steward_settings(&json!({ "briefAt": "00:00" })).unwrap();
     app.steward_tick().await.unwrap();
     assert!(app.db.latest_brief().unwrap().is_some());

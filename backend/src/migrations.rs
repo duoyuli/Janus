@@ -538,8 +538,20 @@ pub const MIGRATIONS: &[Migration] = &[
     },
     Migration {
         version: 56,
-        name: "管家给你写的内容提的建议按页的路径记（同名的两页分得开）",
-        steps: &[Step::Home(steps::steward::suggestions_name_pages_by_path)],
+        name: "管家给你写的内容提的建议按页的路径记（同名的两页分得开）；每份简报记下当时收进了多少条，删掉每次收集的记录；记下整理读到了哪里（Wiki 已经写过的，从升级时接着读）",
+        steps: &[
+            Step::Home(steps::steward::suggestions_name_pages_by_path),
+            Step::Custom(steps::steward::briefs_keep_what_came_in),
+            Step::Sql(
+                "INSERT INTO steward_log (id, kind, data, at)
+                 SELECT 'l-organized-56', 'organized',
+                        json_object('since', CAST(strftime('%s', 'now') AS INTEGER) * 1000,
+                                    'until', CAST(strftime('%s', 'now') AS INTEGER) * 1000, 'count', 0),
+                        CAST(strftime('%s', 'now') AS INTEGER) * 1000
+                 WHERE EXISTS (SELECT 1 FROM steward_log WHERE kind = 'wiki')
+                   AND NOT EXISTS (SELECT 1 FROM steward_log WHERE kind = 'organized');",
+            ),
+        ],
     },
 ];
 

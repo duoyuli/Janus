@@ -92,9 +92,7 @@ fn log_line(e: &LogEntry, l: Lang) -> (String, bool) {
                 true,
             )
         }
-        LogKind::Collected => {
-            (tr!(l, "从「{}」收进 {} 条新内容", "Collected {1} new from \"{0}\"", s(&d["name"]), d["count"]), false)
-        }
+        LogKind::Organized => (tr!(l, "整理了 {} 条新内容", "Looked over {} new items", d["count"]), false),
         LogKind::Inspected => match d["changed"].as_u64().unwrap_or(0) {
             0 => (tr!(l, "巡检了 Wiki：没有要改的", "Inspected the wiki: nothing needed changing"), false),
             n => (tr!(l, "巡检了 Wiki：改了 {n} 处", "Inspected the wiki: {n} changes"), false),
@@ -225,7 +223,7 @@ fn kind_label(kind: LogKind, l: Lang) -> Option<String> {
         LogKind::Delegated | LogKind::Drafted | LogKind::Relayed | LogKind::Answered | LogKind::Stopped => {
             tr!(l, "团队", "Teams")
         }
-        LogKind::Collected => return None,
+        LogKind::Organized => return None,
     })
 }
 
@@ -306,7 +304,7 @@ impl App {
                 let failure = self.steward.failure.lock().unwrap();
                 [Job::Reply, Job::Test, Job::Brief, Job::Organize, Job::Inspect]
                     .iter()
-                    .find_map(|j| failure.get(j).cloned())
+                    .find_map(|j| failure.get(j).map(|f| f.why.clone()))
             }
         };
 
