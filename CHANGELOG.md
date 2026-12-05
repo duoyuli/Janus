@@ -4,6 +4,28 @@ Janus 的版本按日期命名，新版本写在最上面，每节列出这一�
 
 Janus versions are named by date, newest first. Each section lists the changes of that version: what people can see, and bug fixes, performance and stability improvements (internal ones included), in Chinese and then in English. Write the section for a version in `CHANGELOG.md` before releasing it: the `Release` workflow uses that section as the GitHub Release notes and fails when there is no `## <version>` section. A release candidate (RC) gets a section too, titled with its version (`## 2026.11.27-rc.1`); when its changes ship in a stable version, merge those RC sections into the stable one. See [CI and releases](docs/operations/20261101-ci_release.md#release) for the format and the release steps.
 
+## 2026.12.05.5
+
+- 修复：你在 Wiki 里自己写的内容，管家回答你时也不再改写、合并或撤回；页的条数上限只算管家写的，不会因为你写得多就挡住它。在应用里保存页面时，如果这期间 Obsidian 里改过，不会覆盖掉。
+- 修复：凌晨巡检能把一页的条目连同出处移到另一页，自己建的页空了就并进别的页，不再新建页。撤销一次修改会把它改过的每一页都改回去；页删掉后，跟它有关的建议和跟进链接一起作废；拒绝过的建议不再提出来。
+- 修复：整理从上一次成功整理接着看，按内容收进来的时间算，不再按文件上的日期：复制进来的旧文件也算新内容，文件夹超过大小上限时没看到的文件下次接着看。
+- 修复：每日简报一次只写一份，写的时候再点「现在写」会提示正在写；某天写失败了只跳过当天剩下的时间。简报和整理不再重复添加同一条跟进或同一个建议。
+- 修复：操作记录里只有真能撤销的才给「撤销」：页后来又改过、跟进已经派给团队、文件夹已经不在或换了位置、团队任务已经交付或结束时不再给。跟进派出去的任务停了或失败了，可以再派一次。
+- 修复：派跟进、派草稿和「不派」同时发生时，不会一边作废一边又派出去。
+- 修复：信息源暂停、主动判断关着或撤回同意期间来的通知只收下、不判断；同一条通知改了几次只算一件。夜间免打扰开始后不再判断，等了超过 3 天的会在汇总里写明数量，不再悄悄丢掉；「今天看了」的几个数字对得上。判断留下的记录 30 天后删除。
+- 修复：团队设成「不管」后，它还没派的草稿作废，也不再给你发这个团队的消息。在微信里回答「#编号」时，要那条团队消息已经发到微信才算数。只回一个「好」时，只有草稿和你这句在同一边（Mac 或微信）、之后管家没再问过你问题，才算派出。清空对话后团队消息的编号接着往下排。
+- 修复：Janus 停下时微信里还没回答的消息，重新启动后接着回答（你最近一条消息还在 24 小时内时）。微信连接暂停的那一小时里，简报和团队消息接着等，恢复后发出，不再记为失败。微信收消息的等待多留 5 秒，少了无谓的超时重连。
+
+- Fixed: when answering you, the Steward no longer rewrites, merges or retracts what you wrote in the wiki yourself; the per-page item limit counts only its own items, so writing a lot never blocks it. Saving a page in the app no longer overwrites a change made meanwhile in Obsidian.
+- Fixed: the nightly inspection can move items to another page with their sources and fold a page of its own into another once emptied, and it no longer makes new pages. Undoing a change puts back every page it touched; when a page is removed, the suggestions and follow-up links about it go too; a suggestion you turned down is not made again.
+- Fixed: organizing picks up from the last organize that went well, by when things came in rather than the date on a file: an old file copied in counts as new, and files left over when a folder is past its size limit are read next time.
+- Fixed: one daily brief is written at a time, and Write Now says so while one is being written; a day whose brief failed is skipped only for the rest of that day. Briefs and organizing no longer add the same follow-up or suggestion twice.
+- Fixed: the log offers Undo only when it can be done: not once a page changed since, a follow-up went to a team, a folder is gone or moved, or the run delivered or ended. A follow-up whose run stopped or failed can be sent again.
+- Fixed: sending a follow-up or a draft while declining it no longer does both.
+- Fixed: notifications that came while a source was paused, proactive judging was off or consent was withdrawn are collected, not judged; a notification updated several times counts once. Nothing is judged once quiet hours begin; what waited more than three days is counted in the digest instead of dropped silently, and today's counts add up. What judging kept is removed after 30 days.
+- Fixed: setting a team to Off declines its waiting drafts and stops its messages. Answering "#number" in WeChat counts only once that team message reached WeChat. A bare "OK" sends a draft only when it was on the same side (Mac or WeChat) and the Steward hasn't asked you anything since. After clearing the conversation, team message numbers carry on.
+- Fixed: WeChat messages Janus had not answered when it stopped are answered after it starts again, while your latest message is within 24 hours. While the WeChat connection is paused for an hour, briefs and team messages wait and go once it is back instead of being marked failed. The WeChat long poll waits 5 seconds longer, avoiding needless timeouts.
+
 ## 2026.12.05.4
 
 - 改名：个人助理改叫「管家」，英文界面叫 Steward。侧栏、设置、简报、微信里的说法都跟着换；给 Agent 用的配置命令从 `janus assistant` 换成 `janus steward`。
