@@ -4,6 +4,18 @@ Janus 的版本按日期命名，新版本写在最上面，每节列出这一�
 
 Janus versions are named by date, newest first. Each section lists the changes of that version: what people can see, and bug fixes, performance and stability improvements (internal ones included), in Chinese and then in English. Write the section for a version in `CHANGELOG.md` before releasing it: the `Release` workflow uses that section as the GitHub Release notes and fails when there is no `## <version>` section. A release candidate (RC) gets a section too, titled with its version (`## 2026.11.27-rc.1`); when its changes ship in a stable version, merge those RC sections into the stable one. See [CI and releases](docs/operations/20261101-ci_release.md#release) for the format and the release steps.
 
+## 2026.12.05.4-rc.4
+
+- 新功能：每天凌晨 3 点，管家把 Wiki 巡检一遍：只整理已有的页，不收新内容，把说同一回事的页或条目合并、改掉过时的、补上漏写的链接、重写对不上的摘要。那时 Mac 在睡眠，醒来后补上。巡检在操作记录里写一行，也记进 `log.md`；Wiki 的「…」里可以「现在巡检」。白天的整理只管新内容。
+- 改进：多久整理一次挪到 Wiki 上，和信息源一样在上面一行下面写一行说明，直接在那里选：15 分钟、30 分钟（默认）、1 小时、2 小时、4 小时。管家设置里不再有「Wiki」一节。
+- 改进：「清空对话…」从对话卡片的「…」里挪到输入框下面，「发送」旁边。
+- 升级说明：原来的整理间隔换成最接近的一档：5、10 分钟成为 15 分钟，8 小时和每天成为 4 小时。
+
+- New: at 3 AM each night the Steward inspects the wiki: it tidies only the pages there are, with nothing new collected, merging pages or items that say the same thing, fixing what went stale, adding missing links and rewriting summaries that no longer match. If the Mac is asleep then, it does so once it wakes. Each inspection gets a line in the log and an entry in `log.md`; Inspect Now is in the wiki's ⋯ menu. Organizing during the day handles only what came in.
+- Improved: how often to organize moved to the wiki, chosen in the line under its header the way Sources has one: 15 minutes, 30 minutes (the default), 1 hour, 2 hours or 4 hours. The Steward's settings no longer have a Wiki section.
+- Improved: Clear Conversation… moved from the conversation card's ⋯ menu to beside Send, under the message field.
+- Upgrade note: the organizing interval takes the nearest choice left: 5 and 10 minutes become 15 minutes, 8 hours and daily become 4 hours.
+
 ## 2026.12.05.4-rc.3
 
 - 改进：「另一个我」改叫 Wiki，并且按种类整理：我、人、组织、项目、主题、日记，各放一个文件夹，每种页有固定的几节（比如人有「是谁」「和你的关系」「怎么打交道」「往来」），管家写每一页都按这个格式，你在 Obsidian 里也能一眼看出结构。页里可以用 `[[页名]]` 链到别的页，页底列出「提到这一页的」。
