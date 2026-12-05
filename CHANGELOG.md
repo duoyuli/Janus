@@ -4,6 +4,24 @@ Janus 的版本按日期命名，新版本写在最上面，每节列出这一�
 
 Janus versions are named by date, newest first. Each section lists the changes of that version: what people can see, and bug fixes, performance and stability improvements (internal ones included), in Chinese and then in English. Write the section for a version in `CHANGELOG.md` before releasing it: the `Release` workflow uses that section as the GitHub Release notes and fails when there is no `## <version>` section. A release candidate (RC) gets a section too, titled with its version (`## 2026.11.27-rc.1`); when its changes ship in a stable version, merge those RC sections into the stable one. See [CI and releases](docs/operations/20261101-ci_release.md#release) for the format and the release steps.
 
+## 2026.12.05.4-rc.3
+
+- 改进：「另一个我」改叫 Wiki，并且按种类整理：我、人、组织、项目、主题、日记，各放一个文件夹，每种页有固定的几节（比如人有「是谁」「和你的关系」「怎么打交道」「往来」），管家写每一页都按这个格式，你在 Obsidian 里也能一眼看出结构。页里可以用 `[[页名]]` 链到别的页，页底列出「提到这一页的」。
+- 改进：管家每次整理多写一页「日记」，记当天发生了什么、和谁有往来、定下了什么；每日简报从日记里取。只出现过一次、不值得单独成页的人和事不建页，整理记录里写明为什么没建。「往来」一节新的在前，最多 20 条，再多就把最老的合并成一条。
+- 改进：Wiki 的列表只写页名：「我」单独一行在最上面，其余按种类分组，组头有图标和页数，能折叠，每组先列 5 页、其余收在「还有 N 个」里，最上面能搜。管家改过、你还没看的页前面有个圆点，打开就消失。出处改成编号的小标记，页头只留「改这一页」，Obsidian、Finder 和删除放进「…」。
+- 改进：Wiki 上写着上次什么时候整理、下次什么时候，旁边有「现在整理」；多久整理一次挪到管家设置的「通用」里。上下文页的三张卡片按「信息源 → 操作记录 → Wiki」排，默认打开 Wiki。
+- 改进：Wiki 文件夹里多两个文件：`index.md` 是 Janus 自动维护的目录，`log.md` 每次整理记一笔（改了哪些页、哪些没建以及原因）。
+- 修复：只有一张草稿时回复「不派」「好」，偶尔没有生效，草稿还在等。
+- 升级说明：已有的页按原来的种类移进对应的文件夹，「me」改名为「我」，页里的 `kind:` 一行去掉；其他种类的页留在根目录。在 Obsidian 里打开着的文件路径会变。
+
+- Improved: Another Me is now called the Wiki and is organized by kind: Me, People, Organizations, Projects, Topics and Journal, each in its own folder, and each kind of page has a fixed set of sections (a person has Who, With you, Working with them and Timeline, for example). The Steward writes every page to that shape, so the structure is easy to see in Obsidian too. A page can link to another with `[[page name]]`, and lists the pages that mention it at the bottom.
+- Improved: each time it organizes, the Steward also writes a journal page for the day: what happened, who you dealt with and what was decided; the daily brief reads from it. People and things that came up only once get no page of their own, and the organize log says why. A Timeline section runs newest first, up to 20 entries, and the oldest are merged into one beyond that.
+- Improved: the Wiki list shows only page names: Me on its own row at the top, the rest grouped by kind with an icon and a count, collapsible, five pages each with the rest under "N more", and a search field above. Pages the Steward changed that you haven't opened yet have a dot, which goes once you open them. Sources are numbered marks, and the page header keeps only Edit This Page, with Obsidian, Finder and Delete in the ⋯ menu.
+- Improved: the Wiki says when it was last organized and when it will be next, with Organize Now beside it; how often it organizes moved to General in the Steward's settings. The three cards on the context page now run Sources → Log → Wiki, with the Wiki open by default.
+- Improved: the wiki folder has two more files: `index.md`, a table of contents Janus keeps up to date, and `log.md`, one entry for each time it organizes (the pages it changed, the ones it didn't create and why).
+- Fixed: replying "skip" or "OK" when only one draft was waiting sometimes did nothing and left the draft waiting.
+- Upgrade note: existing pages move into the folder for their kind, "me" is renamed "Me", and the `kind:` line is removed from each page; pages of other kinds stay at the top. Files you have open in Obsidian move.
+
 ## 2026.12.05.4-rc.2
 
 - 改名：个人助理改叫「管家」，英文界面叫 Steward。侧栏、设置、简报、微信里的说法都跟着换；给 Agent 用的配置命令从 `janus assistant` 换成 `janus steward`。
