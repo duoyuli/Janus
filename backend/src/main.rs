@@ -75,11 +75,7 @@ fn lock_home(layout: &layout::Layout) -> Result<std::fs::File> {
         Ok(()) => {}
         Err(std::fs::TryLockError::WouldBlock) => {
             let owner = std::fs::read_to_string(&pid).unwrap_or_default();
-            anyhow::bail!(
-                "另一个 Janus（pid {}）正在使用 {}。先停止它（以服务方式运行时执行 just stop），或用另一个 JANUS_HOME 启动",
-                owner.trim(),
-                layout.home().display()
-            );
+            anyhow::bail!(held_elsewhere(owner.trim(), &layout.home().display().to_string(), PACKAGED));
         }
         Err(std::fs::TryLockError::Error(err)) => return Err(err.into()),
     }
@@ -87,6 +83,21 @@ fn lock_home(layout: &layout::Layout) -> Result<std::fs::File> {
     write!(file, "{}", std::process::id())?;
     Ok(file)
 }
+
+/// Why a second Janus does not start. Only a build from source names developer commands: an
+/// installed Janus's person never runs `just`, and the app offers to stop the other one.
+fn held_elsewhere(owner: &str, home: &str, packaged: bool) -> String {
+    if packaged {
+        format!("另一个 Janus（pid {owner}）正在使用 {home}，先退出它")
+    } else {
+        format!(
+            "另一个 Janus（pid {owner}）正在使用 {home}。先停止它（以服务方式运行时执行 just stop），或用另一个 JANUS_HOME 启动"
+        )
+    }
+}
+
+/// Whether this is a package build (the installer's), not one from source.
+const PACKAGED: bool = option_env!("JANUS_VERSION").is_some();
 
 /// The release this build is: the date version a package build sets (`JANUS_VERSION`), else
 /// the crate version. The app compares it with its own to tell a stale service.
@@ -262,6 +273,12 @@ mod lock_tests {
         assert_eq!(std::fs::read_to_string(home.pid_file()).unwrap(), std::process::id().to_string());
         let err = super::lock_home(&home).unwrap_err().to_string();
         assert!(err.contains("另一个 Janus"), "{err}");
+        let installed = super::held_elsewhere("1", "/h", true);
+        assert!(
+            !installed.contains("just ") && !installed.contains("JANUS_"),
+            "an installed Janus names no developer commands: {installed}"
+        );
+        assert!(super::held_elsewhere("1", "/h", false).contains("just stop"));
         assert_eq!(
             std::fs::read_to_string(home.pid_file()).unwrap(),
             std::process::id().to_string(),

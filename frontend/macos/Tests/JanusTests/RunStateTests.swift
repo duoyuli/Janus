@@ -190,6 +190,17 @@ private func servedTask(_ id: String, agent: String = "m1", status: String = "ru
     #expect(!Backend.isStale(server: "0.1.0", app: "0"), "the app from source")
 }
 
+/// People who installed Janus never run `just`: only an app run from source names developer
+/// commands and variables on its start pages.
+@MainActor @Test func onlyAnAppFromSourceNamesDeveloperCommands() {
+    let developer = ["just ", "JANUS_"]
+    let installed = [Backend.missingServerText(fromSource: false), Backend.badAddressText("x:1", config: "/h/config.toml", fromSource: false)]
+    for text in installed { #expect(!developer.contains { text.contains($0) }, "\(text)") }
+    #expect(installed[1].contains("/h/config.toml"))
+    #expect(Backend.missingServerText(fromSource: true).contains("just install"))
+    #expect(Backend.badAddressText("x:1", config: "/h/config.toml", fromSource: true).contains("JANUS_ADDR"))
+}
+
 /// A Janus runs only while it holds the lock on janus.pid. The file a stopped one left behind can
 /// name a live process (its pid reused after a restart of the Mac); that is no Janus.
 @Test func onlyTheLockOnThePidFileSaysAJanusRuns() throws {

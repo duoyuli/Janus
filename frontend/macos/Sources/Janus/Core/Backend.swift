@@ -98,14 +98,14 @@ final class Backend {
             // It exited while the app waited: start one.
         }
         guard let bin = Self.serverBinary() else {
-            phase = .failed(L.text("找不到 Janus 服务程序。源码运行先 just install，或者设置 JANUS_SERVER_BIN。"))
+            phase = .failed(Self.missingServerText(fromSource: Self.fromSource))
             return
         }
         // The port can be taken between the check and the server binding it: try a few.
         var tried: Set<UInt16> = []
         for _ in 0..<3 {
             guard let (host, port) = Self.split(configured), let free = Self.freePort(host: host, from: port, skipping: tried) else {
-                phase = .failed(L.text("\(configured) 不是有效的监听地址，检查 JANUS_ADDR 或 config.toml 的 addr。"))
+                phase = .failed(Self.badAddressText(configured, config: home.config.path, fromSource: Self.fromSource))
                 return
             }
             tried.insert(free)
@@ -132,13 +132,29 @@ final class Backend {
 
     /// Use a Janus found running, unless it is another release than this app.
     private func use(running meta: JSON) {
-        let app = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "0"
+        let app = Self.appVersion
         if Self.isStale(server: meta["version"].string, app: app) {
             let server = meta["version"].string ?? L.text("旧版本")
-            phase = .stale(L.text("后台跑的是旧版服务 \(server)，应用是 \(app)。停掉旧服务就能用上新版（服务方式运行的先 just stop）。"))
+            phase = .stale(L.text("后台运行的是另一个版本的 Janus 服务（\(server)），应用是 \(app)。停掉它，应用就启动这个版本自带的服务。"))
             return
         }
         phase = .ready
+    }
+
+    /// This app's release; "0" when it runs from source (`just mac`).
+    nonisolated static let appVersion = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "0"
+    /// An app run from source is a developer's: only its start pages name developer commands and
+    /// variables (`just`, `JANUS_SERVER_BIN`). An installed one says what its own buttons do.
+    nonisolated static var fromSource: Bool { appVersion == "0" }
+
+    static func missingServerText(fromSource: Bool) -> String {
+        fromSource ? L.text("找不到 Janus 服务程序。源码运行先 just install，或者设置 JANUS_SERVER_BIN。")
+            : L.text("应用里缺少 Janus 服务程序，安装包可能不完整。重新下载安装 Janus。")
+    }
+
+    static func badAddressText(_ addr: String, config: String, fromSource: Bool) -> String {
+        fromSource ? L.text("\(addr) 不是有效的监听地址，检查 JANUS_ADDR 或 config.toml 的 addr。")
+            : L.text("\(addr) 不是有效的监听地址，检查 \(config) 里的 addr。")
     }
 
     /// Whether a running service is another release than an installed app. An app run from

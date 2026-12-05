@@ -17,6 +17,7 @@
 "%@ · %lld 个会话" = "%@ · Sessions: %lld";
 "%@ · 尝试 %lld · sha256 %@…" = "%@ · Attempt %lld · SHA-256 %@…";
 "%@ 不是有效的监听地址，检查 JANUS_ADDR 或 config.toml 的 addr。" = "%@ is not a valid listening address. Check JANUS_ADDR or addr in config.toml.";
+"%@ 不是有效的监听地址，检查 %@ 里的 addr。" = "%@ is not a valid listening address. Check addr in %@.";
 "%@ 失败：%@" = "%@ failed: %@";
 "%@ 担任负责人" = "Make %@ the lead";
 "%@ 提供" = "Provided by %@";
@@ -410,6 +411,7 @@
 "协作者提交的其他证据" = "Other evidence from the collaborator";
 "执行轨迹" = "Execution Trace";
 "找不到 Janus 服务程序。源码运行先 just install，或者设置 JANUS_SERVER_BIN。" = "Can't find the Janus service. From source, run just install or set JANUS_SERVER_BIN.";
+"应用里缺少 Janus 服务程序，安装包可能不完整。重新下载安装 Janus。" = "The Janus service is missing from the app, so the download may be incomplete. Download and install Janus again.";
 "把本机在用的 Agent 搬过来，配置和凭据一起带上。" = "Bring over an Agent you already use here, settings and credentials included.";
 "把工作台回放到第 %lld 条事件时的状态" = "Replay the workbench to event %lld";
 "拒绝" = "Deny";
@@ -872,7 +874,7 @@
 "再等等" = "Wait Longer";
 "停止它并重试" = "Stop It and Retry";
 "旧版本" = "an older version";
-"后台跑的是旧版服务 %@，应用是 %@。停掉旧服务就能用上新版（服务方式运行的先 just stop）。" = "The running service is %@ and this app is %@. Stop the old service to use the new one (run just stop first if it runs as a service).";
+"后台运行的是另一个版本的 Janus 服务（%@），应用是 %@。停掉它，应用就启动这个版本自带的服务。" = "The running Janus service is version %@ and this app is %@. Stop it, and the app will start the service it ships with.";
 "系统设置里已经打开，这里仍未检测到？" = "Turned on in System Settings but still not detected?";
 "1. 有的授权要等 Janus 重新打开后才生效。点「重新打开 Janus」。" = "1. Some permissions take effect only after Janus reopens. Click Reopen Janus.";
 "2. 还是没检测到？在「系统设置 › 隐私与安全性 › %@」里删掉旧的 Janus，再用 + 加回当前的 Janus.app，然后重开 Janus。" = "2. Still not detected? In System Settings › Privacy & Security › %@, remove the old Janus, add this Janus.app with +, then reopen Janus.";
