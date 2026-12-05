@@ -4,6 +4,16 @@ Janus 的版本按日期命名，新版本写在最上面，每节列出这一�
 
 Janus versions are named by date, newest first. Each section lists the changes of that version: what people can see, and bug fixes, performance and stability improvements (internal ones included), in Chinese and then in English. Write the section for a version in `CHANGELOG.md` before releasing it: the `Release` workflow uses that section as the GitHub Release notes and fails when there is no `## <version>` section. A release candidate (RC) gets a section too, titled with its version (`## 2026.11.27-rc.1`); when its changes ship in a stable version, merge those RC sections into the stable one. See [CI and releases](docs/operations/20261101-ci_release.md#release) for the format and the release steps.
 
+## 2026.12.04.12
+
+- 修复：有的 Mac（多见于较旧的 macOS）打开 Janus 一直停在「另一个 Janus 占着 … 但连不上」，重试也没用。原因是上次退出的 Janus 留下的进程号在重启后被别的程序用上了，应用误以为 Janus 还在运行。现在只有真的有 Janus 在用数据目录时才这样判断，其余情况直接启动。
+- 改进：真的有另一个 Janus 在用数据目录却没有应答时，应用先等它 15 秒（它可能正在升级数据），还等不到就说明它可能卡住了，提供「再等等」和「停止它并重试」；卡住不退出的也能停掉，然后启动应用自己的服务。
+- 改进：启动页的提示不再让你执行 just 命令或设置环境变量，只说界面上能做什么；缺少服务程序时提示重新下载安装。
+
+- Fixed: on some Macs (mostly older macOS) Janus stayed on "Another Janus holds … but can't be reached" every time it opened, and Retry did not help. The process number a Janus left behind when it quit had gone to another program after a restart, and the app took it for a running Janus. Now only a Janus actually using the data folder counts; otherwise the app starts.
+- Improved: when another Janus does use the data folder but doesn't answer, the app waits 15 seconds for it (it may be upgrading data), then says it may be stuck and offers Wait Longer and Stop It and Retry; one that is stuck and won't quit is stopped too, and the app starts its own service.
+- Improved: the start pages no longer ask you to run just commands or set environment variables; they say what you can do in the app, and a missing service asks you to download and install again.
+
 ## 2026.12.04.11
 
 - 新功能：一键反馈。侧栏底部「设置」左边的气泡按钮（或「帮助 › 反馈问题…」）打开反馈表单：写几句话，可以附上版本和系统信息，点「去 GitHub 提交」，浏览器打开 Janus 仓库的新建 issue 页，标题和正文都已填好，登录 GitHub 点提交就行。Janus 不保存 GitHub 账号，也不替你发出任何内容；内容太长放不进链接时，正文放进剪贴板。
