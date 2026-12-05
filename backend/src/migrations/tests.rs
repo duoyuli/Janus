@@ -1552,8 +1552,8 @@ fn suggestions_name_their_page_by_its_path() {
 }
 
 /// Version 56: each brief keeps how many items came in before it, from the collection rows it
-/// replaces; and once the wiki has been written, the next look reads on from the upgrade, not a
-/// month back.
+/// replaces; once the wiki has been written, the next look reads on from the upgrade, not a
+/// month back; and folder changes made keep the folder they were made in.
 #[test]
 fn briefs_keep_what_came_in_and_looks_read_on() {
     let path = temp_path("brief-collected");
@@ -1566,7 +1566,11 @@ fn briefs_keep_what_came_in_and_looks_read_on() {
              ('b1', 'brief', '{"brief":"m1"}', 200),
              ('c3', 'collected', '{"source":"s2","name":"通知","count":1}', 250),
              ('b2', 'brief', '{"brief":"m2"}', 300),
-             ('w1', 'wiki', '{"commit":"abc"}', 310);"#,
+             ('w1', 'wiki', '{"commit":"abc"}', 310),
+             ('a1', 'applied', '{"source":"s1","done":[]}', 320),
+             ('a2', 'applied', '{"source":"gone","done":[]}', 330);
+           INSERT INTO configs (kind, id, data, updated_at)
+             VALUES ('steward_source', 's1', '{"kind":"folder","path":"/Users/me/Downloads"}', 0);"#,
     )
     .unwrap();
     conn.pragma_update(None, "user_version", 55).unwrap();
@@ -1587,4 +1591,6 @@ fn briefs_keep_what_came_in_and_looks_read_on() {
     let organized = rows.iter().filter(|r| r.1 == "organized").count();
     assert_eq!(organized, 1, "the wiki was written: the next look reads on from now");
     assert!(data("l-organized-56")["until"].as_i64().unwrap() > 1_000_000_000_000);
+    assert_eq!(data("a1")["path"], "/Users/me/Downloads");
+    assert!(data("a2")["path"].is_null(), "its source is gone: it cannot be undone anyway");
 }

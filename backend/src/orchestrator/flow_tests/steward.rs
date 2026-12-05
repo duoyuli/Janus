@@ -179,6 +179,14 @@ async fn a_draft_goes_only_when_the_person_says_so() {
     assert!(h.app.db.run(&run).unwrap().unwrap().goal.starts_with("整理发布说明"));
     let gone = say(&h.app, "派1").await;
     assert!(gone.contains("没有编号 1 的草稿"), "a draft goes once: {gone}");
+
+    // Declined, a draft does not go, whoever had read it before.
+    say(&h.app, &delegate("写周报")).await;
+    let d = h.app.db.drafts().unwrap().pop().unwrap();
+    h.app.decline_steward_draft(&d.id).unwrap();
+    assert!(h.app.decline_steward_draft(&d.id).is_err(), "declined once");
+    assert!(h.app.send_steward_draft(&d.id, &json!({})).is_err());
+    assert_eq!(passed_on(&h.app), run, "no run for it");
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 
@@ -316,6 +324,32 @@ async fn a_follow_up_goes_to_its_team_in_one_step() {
     let log = h.app.db.log(10).unwrap();
     let delegated = log.iter().find(|e| e.kind == crate::db::LogKind::Delegated).unwrap();
     assert_eq!(delegated.data["followUp"], id);
+    // Out with the team, the follow-up is not taken back: the run is stopped first.
+    let noting = log.iter().find(|e| e.kind == crate::db::LogKind::FollowUp && e.data["followUp"] == id).unwrap();
+    let kept = h.app.undo_steward(&noting.id).await.unwrap_err().to_string();
+    assert!(kept.contains("先停止"), "{kept}");
+
+    // Its run stopped, it can go again, under a key of its own; the stopped run cannot be undone.
+    lead_ready(&h.app, run).await;
+    h.app.undo_steward(&delegated.id).await.unwrap();
+    for _ in 0..300 {
+        if h.app.db.run(run).unwrap().unwrap().status == RunStatus::Cancelled {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+    assert_eq!(h.app.db.run(run).unwrap().unwrap().status, RunStatus::Cancelled);
+    let view = h.app.steward_view(crate::lang::Lang::Zh, None).unwrap();
+    assert_eq!(view["today"]["followUps"][0]["sendable"], true, "{view}");
+    let again = h.app.send_follow_up(id, &json!({ "workspace": "ws", "goal": "把报价单发给王总" })).unwrap();
+    let again = again["run"].as_str().unwrap();
+    assert_ne!(again, run);
+    let key = h.app.db.run(again).unwrap().unwrap().dispatch_key;
+    assert_eq!(key.as_deref(), Some(format!("follow-up:{id}:{run}").as_str()));
+    let view = h.app.steward_view(crate::lang::Lang::Zh, None).unwrap();
+    assert_eq!(view["today"]["followUps"][0]["sendable"], false, "out again");
+    let stopped = h.app.db.log(20).unwrap().into_iter().find(|e| e.id == delegated.id).unwrap();
+    assert!(h.app.undo_steward(&stopped.id).await.is_err(), "undone once");
 
     // A follow-up done is not sent.
     say(&h.app, &noted("回复小李", "ws")).await;

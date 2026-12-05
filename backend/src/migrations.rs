@@ -538,7 +538,7 @@ pub const MIGRATIONS: &[Migration] = &[
     },
     Migration {
         version: 56,
-        name: "管家给你写的内容提的建议按页的路径记（同名的两页分得开）；每份简报记下当时收进了多少条，删掉每次收集的记录；记下整理读到了哪里（Wiki 已经写过的，从升级时接着读）",
+        name: "管家给你写的内容提的建议按页的路径记（同名的两页分得开）；每份简报记下当时收进了多少条，删掉每次收集的记录；记下整理读到了哪里（Wiki 已经写过的，从升级时接着读）；整理文件夹的记录记下当时的文件夹",
         steps: &[
             Step::Home(steps::steward::suggestions_name_pages_by_path),
             Step::Custom(steps::steward::briefs_keep_what_came_in),
@@ -550,6 +550,12 @@ pub const MIGRATIONS: &[Migration] = &[
                         CAST(strftime('%s', 'now') AS INTEGER) * 1000
                  WHERE EXISTS (SELECT 1 FROM steward_log WHERE kind = 'wiki')
                    AND NOT EXISTS (SELECT 1 FROM steward_log WHERE kind = 'organized');",
+            ),
+            Step::Sql(
+                "UPDATE steward_log SET data = json_set(data, '$.path',
+                        (SELECT json_extract(c.data, '$.path') FROM configs c
+                         WHERE c.kind = 'steward_source' AND c.id = json_extract(steward_log.data, '$.source')))
+                 WHERE kind = 'applied' AND json_type(data, '$.path') IS NULL;",
             ),
         ],
     },

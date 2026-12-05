@@ -233,6 +233,19 @@ async fn what_it_writes_rests_on_what_it_read() {
     let (text, error) = tool(&app, Job::Organize, "edit_page", secret).await;
     assert!(error && text.contains("密钥"), "{text}");
 
+    // Changed since (here in the person's editor, not committed yet): no undo is offered.
+    let file = app.wiki().dir.join("人/张三.md");
+    let was = std::fs::read_to_string(&file).unwrap();
+    std::fs::write(&file, format!("{was}- 我加的\n")).unwrap();
+    let undo = |app: &App| {
+        let view = app.steward_view(Lang::Zh, None).unwrap();
+        view["log"][0]["rows"].as_array().unwrap().iter().find(|e| e["id"] == log[0].id.as_str()).unwrap()["action"]
+            .clone()
+    };
+    assert!(undo(&app).is_null());
+    assert!(app.undo_steward(&log[0].id).await.unwrap_err().to_string().contains("之后又改过"));
+    std::fs::write(&file, was).unwrap();
+    assert_eq!(undo(&app), "undo");
     app.undo_steward(&log[0].id).await.unwrap();
     assert!(app.wiki().read("人/张三").unwrap().is_none(), "the page it made is gone again");
 }

@@ -1,8 +1,8 @@
 //! Follow-ups: what the steward finds the person has to follow up (a promise, someone waiting,
 //! a deadline), noted with the team it is for when it recognizes one. The person ticks one off,
 //! or passes it to a team in one step: the goal is shown to them first, written by Janus from the
-//! follow-up, and goes as a goal run of that team (`Origin::Steward`, one per follow-up), whose
-//! state the follow-up then shows.
+//! follow-up, and goes as a goal run of that team (`Origin::Steward`; again only once that run
+//! stopped or failed), whose state the follow-up then shows.
 // @project-doc docs/domains/20261202-steward.md#follow_ups
 
 use super::TeamAccess;
@@ -10,6 +10,7 @@ use crate::db::{FollowUp, LogKind};
 use crate::lang::{Lang, tr};
 use crate::orchestrator::{App, Origin};
 use crate::run_view::{goal_title, row_label};
+use crate::status::RunStatus;
 use crate::text::Clock;
 use crate::util::{new_id, now_ms};
 use anyhow::{Context, Result, bail};
@@ -134,11 +135,12 @@ impl App {
     /// The person passes follow-up `id` to team `workspace` with `goal` (the one they were shown,
     /// maybe edited): a goal run of that team, once.
     pub fn send_follow_up(&self, id: &str, body: &Value) -> Result<Value> {
+        let _one = self.steward.delegating.lock().unwrap();
         let f = self.db.follow_up(id)?.context("没有这条跟进")?;
         if f.done_at.is_some() {
             bail!("这条跟进已经完成了");
         }
-        if f.run.is_some() {
+        if self.follow_up_out(&f)? {
             bail!("这条跟进已经派出去了");
         }
         let ws = self.workspace(body["workspace"].as_str().unwrap_or_default()).context("没有这个团队")?;
@@ -149,12 +151,16 @@ impl App {
         if goal.chars().count() > GOAL_MAX {
             bail!("目标最多 {GOAL_MAX} 字");
         }
-        let key = format!("follow-up:{}", f.id);
+        // Sent again after its run stopped or failed: a key of its own, after that run.
+        let key = match &f.run {
+            None => format!("follow-up:{}", f.id),
+            Some(was) => format!("follow-up:{}:{was}", f.id),
+        };
         if self.db.dispatched(&ws.id, &key)?.is_some() {
             bail!("这条跟进已经派给这个团队了");
         }
         let run = self.enqueue_now(&ws.id, goal, &[], Origin::Steward { key })?;
-        if !self.db.follow_up_sent(&f.id, &run)? {
+        if !self.db.follow_up_sent(&f.id, &run, f.run.as_deref())? {
             bail!("这条跟进已经派出去了");
         }
         let mut sent = self.db.follow_up(&f.id)?.context("这条跟进刚被删了")?;
@@ -168,6 +174,13 @@ impl App {
         )?;
         self.steward_changed();
         Ok(json!({ "run": run }))
+    }
+
+    /// Whether follow-up `f` is out with a team: its run is there and did not stop or fail. One
+    /// whose run stopped, failed or was deleted can go again.
+    pub(super) fn follow_up_out(&self, f: &FollowUp) -> Result<bool> {
+        let Some(run) = &f.run else { return Ok(false) };
+        Ok(self.db.run(run)?.is_some_and(|r| !matches!(r.status, RunStatus::Cancelled | RunStatus::Failed)))
     }
 
     /// The goal a follow-up would go with, for the person to read before it goes: what to do, by
@@ -226,6 +239,8 @@ impl App {
                     // The team it is for, while the person lets the steward see it.
                     "team": team.filter(|w| settings.team(&w.id) != TeamAccess::Off).map(|w| json!({ "id": w.id, "name": w.name })),
                     "run": run,
+                    // Not done and not out with a team: never sent, or its run stopped or failed.
+                    "sendable": f.done_at.is_none() && !self.follow_up_out(f)?,
                     "goal": self.follow_up_goal(f, c, l),
                 }))
             })
@@ -234,11 +249,7 @@ impl App {
 
     /// The follow-ups a brief lists as ready to go: open, not sent, with the team they are for.
     pub(super) fn sendable_follow_ups(&self, c: &Clock, l: Lang) -> Result<Vec<Value>> {
-        Ok(self
-            .follow_up_rows(c, l)?
-            .into_iter()
-            .filter(|f| f["done"] == false && f["run"].is_null() && !f["team"].is_null())
-            .collect())
+        Ok(self.follow_up_rows(c, l)?.into_iter().filter(|f| f["sendable"] == true && !f["team"].is_null()).collect())
     }
 
     /// The teams a follow-up can go to: every workspace, as the person sends it themselves.

@@ -356,6 +356,7 @@ impl App {
     }
 
     fn delegate(self: &Arc<Self>, s: &Settings, team: &str, goal: &str, context: &str, l: Lang) -> Result<String> {
+        let _one = self.steward.delegating.lock().unwrap();
         let said = self.answering()?;
         let (ws, access) = self.steward_team(s, team)?;
         if goal.is_empty() {
@@ -483,14 +484,16 @@ impl App {
     /// Send draft `d` (with the goal the person edited, if any), logged under message `by`; the
     /// run's id.
     fn send_draft(&self, d: &Delegation, goal: Option<&str>, by: Option<String>) -> Result<String> {
+        let _one = self.steward.delegating.lock().unwrap();
         let s = self.steward_settings()?;
         if !self.steward_ready(&s) {
             bail!("管家的同意已经撤回");
         }
-        if !self.draft_open(d, &s, now_ms()) {
+        // As it is now, not as the caller read it: declined meanwhile, it does not go.
+        let mut d = self.db.delegation(&d.id)?.context("没有这个草稿")?;
+        if !self.draft_open(&d, &s, now_ms()) {
             bail!("这个草稿已经过期或处理过了");
         }
-        let mut d = d.clone();
         if let Some(g) = goal.map(str::trim).filter(|g| !g.is_empty()) {
             if g.chars().count() > GOAL_MAX {
                 bail!("目标最多 {GOAL_MAX} 字");
@@ -499,7 +502,9 @@ impl App {
         }
         let said = self.db.message(&d.said)?;
         let run = self.enqueue_delegation(&d, said.as_ref())?;
-        self.db.decide_draft(&d.id, Some(&run), &d.goal, now_ms())?;
+        if !self.db.decide_draft(&d.id, Some(&run), &d.goal, now_ms())? {
+            bail!("这个草稿已经处理过了");
+        }
         let team = self.workspace(&d.workspace).map(|w| w.name).unwrap_or_default();
         let data = json!({ "delegation": d.id, "run": run, "team": team, "goal": goal_title(&d.goal) });
         log_by(self, LogKind::Delegated, data, by)?;
@@ -517,11 +522,17 @@ impl App {
     /// The person does not want draft `id` sent.
     pub fn decline_steward_draft(&self, id: &str) -> Result<Value> {
         let d = self.db.delegation(id)?.context("没有这个草稿")?;
-        if !self.db.decide_draft(&d.id, None, &d.goal, now_ms())? {
+        if !self.decline_draft(&d)? {
             bail!("这个草稿已经处理过了");
         }
         self.steward_changed();
         Ok(json!({ "ok": true }))
+    }
+
+    /// Draft `d` does not go: whether it was still waiting.
+    fn decline_draft(&self, d: &Delegation) -> Result<bool> {
+        let _one = self.steward.delegating.lock().unwrap();
+        self.db.decide_draft(&d.id, None, &d.goal, now_ms())
     }
 
     /// When the person's message `said` sends a draft or says not to (「派3」, 「不派3」; a bare
@@ -563,10 +574,15 @@ impl App {
                     Err(e) => tr!(l, "草稿 {code} 没派出：{e:#}", "Draft {code} was not sent: {e:#}"),
                 }
             }
-            (Some(d), false) => {
-                self.db.decide_draft(&d.id, None, &d.goal, now_ms())?;
-                tr!(l, "好，草稿 {} 不派了。", "Fine, draft {} does not go.", d.code.unwrap_or_default())
-            }
+            (Some(d), false) => match self.decline_draft(&d)? {
+                true => tr!(l, "好，草稿 {} 不派了。", "Fine, draft {} does not go.", d.code.unwrap_or_default()),
+                false => tr!(
+                    l,
+                    "草稿 {} 刚刚处理过了，没有改。",
+                    "Draft {} was just dealt with; nothing changed.",
+                    d.code.unwrap_or_default()
+                ),
+            },
         };
         // After the person's message even within its millisecond, so it reads after it.
         let at = now_ms().max(said.at + 1);
@@ -637,11 +653,20 @@ impl App {
         Ok(tr!(l, "已把回答转给「{}」团队。", "The answer went to the {} team.", ws.name))
     }
 
+    /// Why run `row` the steward passed on cannot be stopped: it delivered or ended. None while
+    /// it can.
+    pub(super) fn stop_blocked(&self, row: &RunRow) -> Option<String> {
+        use RunStatus::*;
+        (!matches!(row.status, Queued | Planning | Running | Interrupted)).then(|| {
+            let l = self.language();
+            tr!(l, "这个任务{}，不能再停止", "This run {}, and cannot be stopped", state_line(row, l))
+        })
+    }
+
     /// Stop run `row` the steward passed on, while it has not delivered.
     pub(super) async fn stop_passed_on(self: &Arc<Self>, row: &RunRow) -> Result<()> {
-        use RunStatus::*;
-        if !matches!(row.status, Queued | Planning | Running | Interrupted) {
-            bail!("这个任务{}，不能再停止", state_line(row, self.language()));
+        if let Some(why) = self.stop_blocked(row) {
+            bail!(why);
         }
         let req = ActionRequest { command_id: None, expected_sequence: None, action: RunAction::Cancel };
         self.request_action(&row.id, &req).await.map(drop).map_err(refused)

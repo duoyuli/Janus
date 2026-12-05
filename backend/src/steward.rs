@@ -394,6 +394,9 @@ pub struct StewardState {
     /// Held while the wiki's files and history are written, by the steward, the person's
     /// routes, or the minute's commit of what they wrote elsewhere: one change at a time.
     pub(crate) wiki: Mutex<()>,
+    /// Held while a goal goes to a team or a draft is decided, from the check to the record: a
+    /// draft sent and declined at once, or a follow-up sent twice, does one of them.
+    pub(crate) delegating: Mutex<()>,
     /// Whether the look under way is the first, a month back: the pages it writes are not
     /// marked new to the person, or every page would be.
     pub(crate) first_look: std::sync::atomic::AtomicBool,

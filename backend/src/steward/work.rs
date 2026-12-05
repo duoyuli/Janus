@@ -34,6 +34,12 @@ const HISTORY_MAX: usize = 40;
 const FIRST_LOOK_MS: i64 = 30 * DAY_MS;
 const DAY_MS: i64 = 24 * 3600 * 1000;
 
+/// What undoing log rows needs to know of the wiki (`App::undo_look`).
+pub(super) struct UndoLook {
+    latest: std::collections::HashMap<String, String>,
+    pending: Vec<String>,
+}
+
 /// What the agent is at.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Job {
@@ -676,7 +682,7 @@ impl App {
             self.db.add_log(&LogEntry {
                 id: new_id("l"),
                 kind: LogKind::Applied,
-                data: json!({ "proposal": p.id, "title": p.title, "source": source.id, "done": done }),
+                data: json!({ "proposal": p.id, "title": p.title, "source": source.id, "path": source.path, "done": done }),
                 at: now_ms(),
                 undone_at: None,
             })?;
@@ -723,8 +729,8 @@ impl App {
     /// is named in `left`.
     pub async fn undo_steward(self: &Arc<Self>, id: &str) -> Result<Value> {
         let e = self.db.log_entry(id)?.context("没有这条记录")?;
-        if e.undone_at.is_some() {
-            bail!("这一步已经撤销过了");
+        if let Some(why) = self.undo_blocked(&e, &self.undo_look()) {
+            bail!(why);
         }
         let left = match e.kind {
             LogKind::Wiki => {
@@ -737,12 +743,13 @@ impl App {
                 vec![]
             }
             LogKind::Applied => {
-                let source = self
-                    .db
-                    .get::<Source>(e.data["source"].as_str().unwrap_or_default())?
-                    .context("这个文件夹信息源已经删了，没法撤销")?;
                 let done: Vec<FolderOp> = serde_json::from_value(e.data["done"].clone())?;
-                changes::undo(Path::new(&source.path), &done)
+                let left = changes::undo(Path::new(e.data["path"].as_str().unwrap_or_default()), &done);
+                // Nothing moved back is not undone: the person sees why, and may try again.
+                if !done.is_empty() && left.len() == done.len() {
+                    bail!("一项都没能移回：{}", left.join("；"));
+                }
+                left
             }
             LogKind::Delegated => {
                 let run = e.data["run"].as_str().unwrap_or_default();
@@ -750,22 +757,57 @@ impl App {
                 self.stop_passed_on(&row).await?;
                 vec![]
             }
-            LogKind::Proposed
-            | LogKind::Suggested
-            | LogKind::Organized
-            | LogKind::Brief
-            | LogKind::Inspected
-            | LogKind::Judged
-            | LogKind::Digest
-            | LogKind::Drafted
-            | LogKind::Relayed
-            | LogKind::Answered
-            | LogKind::Stopped => {
-                bail!("这一步没有可以撤销的")
-            }
+            _ => bail!("这一步没有可以撤销的"),
         };
         self.db.set_log_undone(id, now_ms())?;
         self.steward_changed();
         Ok(json!({ "left": left }))
+    }
+
+    /// What undoing a log row needs to know of the wiki, read once for a page of rows: each
+    /// page's latest commit, and the pages changed and not committed.
+    pub(super) fn undo_look(&self) -> UndoLook {
+        let store = self.wiki();
+        UndoLook { latest: store.latest_commits(), pending: store.pending().into_iter().map(|(n, _)| n).collect() }
+    }
+
+    /// Why log row `e` cannot be undone now; none when it can. The page offers undo only then,
+    /// and `undo_steward` checks the same.
+    pub(super) fn undo_blocked(&self, e: &LogEntry, look: &UndoLook) -> Option<String> {
+        if e.undone_at.is_some() {
+            return Some("这一步已经撤销过了".into());
+        }
+        let s = |k: &str| e.data[k].as_str().unwrap_or_default().to_string();
+        let why: Result<Option<String>> = (|| {
+            Ok(match e.kind {
+                LogKind::Wiki => self.wiki_restore_blocked(&s("page"), &s("commit"), &look.latest, &look.pending),
+                LogKind::FollowUp => match self.db.follow_up(&s("followUp"))? {
+                    None => Some("这条跟进已经删了".into()),
+                    Some(f) if self.follow_up_out(&f)? => Some("这条跟进已经派给团队了：先停止那个任务".into()),
+                    Some(_) => None,
+                },
+                LogKind::Applied => match self.db.get::<Source>(&s("source"))? {
+                    None => Some("这个文件夹信息源已经删了，没法撤销".into()),
+                    Some(source) if source.path != s("path") => Some("这个文件夹信息源换了文件夹，没法撤销".into()),
+                    Some(_) => None,
+                },
+                LogKind::Delegated => match self.db.run(&s("run"))? {
+                    None => Some("这个任务已经删了".into()),
+                    Some(row) => self.stop_blocked(&row),
+                },
+                LogKind::Proposed
+                | LogKind::Suggested
+                | LogKind::Organized
+                | LogKind::Brief
+                | LogKind::Inspected
+                | LogKind::Judged
+                | LogKind::Digest
+                | LogKind::Drafted
+                | LogKind::Relayed
+                | LogKind::Answered
+                | LogKind::Stopped => Some("这一步没有可以撤销的".into()),
+            })
+        })();
+        why.unwrap_or_else(|e| Some(format!("{e:#}")))
     }
 }

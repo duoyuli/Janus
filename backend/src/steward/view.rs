@@ -45,7 +45,8 @@ fn keeps(l: Lang) -> Vec<String> {
     ]
 }
 
-fn log_line(e: &LogEntry, l: Lang) -> (String, bool) {
+/// What log row `e` says it did. Whether it can be undone now is `App::undo_blocked`.
+fn log_line(e: &LogEntry, l: Lang) -> String {
     let d = &e.data;
     let s = |v: &Value| v.as_str().unwrap_or_default().to_string();
     match e.kind {
@@ -56,100 +57,69 @@ fn log_line(e: &LogEntry, l: Lang) -> (String, bool) {
             };
             let page = s(&d["page"]);
             let page = super::wiki::store::title(&page);
-            (tr!(l, "{who}「{page}」：{}", "{who} {page}: {}", s(&d["line"])), true)
+            tr!(l, "{who}「{page}」：{}", "{who} {page}: {}", s(&d["line"]))
         }
-        LogKind::Suggested => (
-            tr!(
-                l,
-                "建议改你在「{}」里写的：{}",
-                "Suggested changing what you wrote in {}: {}",
-                s(&d["page"]),
-                s(&d["text"])
-            ),
-            false,
+        LogKind::Suggested => tr!(
+            l,
+            "建议改你在「{}」里写的：{}",
+            "Suggested changing what you wrote in {}: {}",
+            s(&d["page"]),
+            s(&d["text"])
         ),
-        LogKind::FollowUp => (tr!(l, "记了一条跟进：{}", "Noted a follow-up: {}", s(&d["text"])), true),
-        LogKind::Proposed => (
-            tr!(
-                l,
-                "提了整理方案「{}」，{} 项改动，等你审批",
-                "Proposed \"{}\", {} changes, for your approval",
-                s(&d["title"]),
-                d["count"]
-            ),
-            false,
+        LogKind::FollowUp => tr!(l, "记了一条跟进：{}", "Noted a follow-up: {}", s(&d["text"])),
+        LogKind::Proposed => tr!(
+            l,
+            "提了整理方案「{}」，{} 项改动，等你审批",
+            "Proposed \"{}\", {} changes, for your approval",
+            s(&d["title"]),
+            d["count"]
         ),
         LogKind::Applied => {
             let n = d["done"].as_array().map(Vec::len).unwrap_or(0);
-            (
-                tr!(
-                    l,
-                    "按你的批准整理了「{}」：{} 项改动",
-                    "Made {1} changes of \"{0}\" you approved",
-                    s(&d["title"]),
-                    n
-                ),
-                true,
-            )
+            tr!(l, "按你的批准整理了「{}」：{} 项改动", "Made {1} changes of \"{0}\" you approved", s(&d["title"]), n)
         }
-        LogKind::Organized => (tr!(l, "整理了 {} 条新内容", "Looked over {} new items", d["count"]), false),
+        LogKind::Organized => tr!(l, "整理了 {} 条新内容", "Looked over {} new items", d["count"]),
         LogKind::Inspected => match d["changed"].as_u64().unwrap_or(0) {
-            0 => (tr!(l, "巡检了 Wiki：没有要改的", "Inspected the wiki: nothing needed changing"), false),
-            n => (tr!(l, "巡检了 Wiki：改了 {n} 处", "Inspected the wiki: {n} changes"), false),
+            0 => tr!(l, "巡检了 Wiki：没有要改的", "Inspected the wiki: nothing needed changing"),
+            n => tr!(l, "巡检了 Wiki：改了 {n} 处", "Inspected the wiki: {n} changes"),
         },
         // The brief's title needs the clock: `log_page` writes this row.
-        LogKind::Brief => (String::new(), false),
+        LogKind::Brief => String::new(),
         LogKind::Judged => {
             let told = d["told"].as_array().map(Vec::len).unwrap_or(0);
             let skipped = d["skipped"].as_u64().unwrap_or(0);
-            (
-                tr!(
-                    l,
-                    "看了 {} 件新来的事：告诉你 {told} 件，{skipped} 件没打扰",
-                    "Looked at {} things that came in: told you of {told}, let {skipped} be",
-                    d["count"]
-                ),
-                false,
+            tr!(
+                l,
+                "看了 {} 件新来的事：告诉你 {told} 件，{skipped} 件没打扰",
+                "Looked at {} things that came in: told you of {told}, let {skipped} be",
+                d["count"]
             )
         }
-        LogKind::Digest => (
-            tr!(
-                l,
-                "把留下的 {} 件事列进对话（没用模型）",
-                "Listed {} held things in the conversation (no model)",
-                d["count"]
-            ),
-            false,
+        LogKind::Digest => tr!(
+            l,
+            "把留下的 {} 件事列进对话（没用模型）",
+            "Listed {} held things in the conversation (no model)",
+            d["count"]
         ),
-        LogKind::Delegated => {
-            (tr!(l, "交给「{}」团队：{}", "Passed to the {} team: {}", s(&d["team"]), s(&d["goal"])), true)
-        }
-        LogKind::Drafted => (
-            tr!(
-                l,
-                "起草了给「{}」团队的目标（草稿 {}）：{}，等你确认",
-                "Drafted a goal for the {} team (draft {}): {}, for your go",
-                s(&d["team"]),
-                d["code"],
-                s(&d["goal"])
-            ),
-            false,
+        LogKind::Delegated => tr!(l, "交给「{}」团队：{}", "Passed to the {} team: {}", s(&d["team"]), s(&d["goal"])),
+        LogKind::Drafted => tr!(
+            l,
+            "起草了给「{}」团队的目标（草稿 {}）：{}，等你确认",
+            "Drafted a goal for the {} team (draft {}): {}, for your go",
+            s(&d["team"]),
+            d["code"],
+            s(&d["goal"])
         ),
-        LogKind::Relayed => {
-            (tr!(l, "转给「{}」团队：{}", "Passed on to the {} team: {}", s(&d["team"]), s(&d["text"])), false)
-        }
-        LogKind::Answered => (
-            tr!(
-                l,
-                "替你回答了「{}」团队的提问 #{}：{}",
-                "Answered the {} team's question #{} for you: {}",
-                s(&d["team"]),
-                d["n"],
-                s(&d["answer"])
-            ),
-            false,
+        LogKind::Relayed => tr!(l, "转给「{}」团队：{}", "Passed on to the {} team: {}", s(&d["team"]), s(&d["text"])),
+        LogKind::Answered => tr!(
+            l,
+            "替你回答了「{}」团队的提问 #{}：{}",
+            "Answered the {} team's question #{} for you: {}",
+            s(&d["team"]),
+            d["n"],
+            s(&d["answer"])
         ),
-        LogKind::Stopped => (tr!(l, "停止了「{}」团队的任务", "Stopped the {} team's run", s(&d["team"])), false),
+        LogKind::Stopped => tr!(l, "停止了「{}」团队的任务", "Stopped the {} team's run", s(&d["team"])),
     }
 }
 
@@ -228,8 +198,8 @@ fn kind_label(kind: LogKind, l: Lang) -> Option<String> {
 }
 
 /// What one wake kept, as a reply shows it under its text: each change of the wiki, each
-/// follow-up and proposal, to undo where it can be.
-fn kept(entries: &[&LogEntry], l: Lang) -> Vec<Value> {
+/// follow-up and proposal, to undo where it can be (`can_undo`).
+fn kept(entries: &[&LogEntry], can_undo: impl Fn(&LogEntry) -> bool, l: Lang) -> Vec<Value> {
     entries
         .iter()
         .filter_map(|e| {
@@ -249,14 +219,13 @@ fn kept(entries: &[&LogEntry], l: Lang) -> Vec<Value> {
                 ),
                 LogKind::FollowUp => d["text"].as_str().unwrap_or_default().to_string(),
                 LogKind::Proposed | LogKind::Applied => d["title"].as_str().unwrap_or_default().to_string(),
-                _ => log_line(e, l).0,
+                _ => log_line(e, l),
             };
-            let (_, can_undo) = log_line(e, l);
             Some(json!({
                 "id": e.id,
                 "label": label,
                 "text": text,
-                "canUndo": can_undo && e.undone_at.is_none(),
+                "canUndo": can_undo(e),
                 "undone": e.undone_at.is_some(),
             }))
         })
@@ -343,6 +312,7 @@ impl App {
         // kept. Briefs are not in it: they have their own place.
         let since = now - MESSAGES_DAYS * DAY_MS;
         let week = self.db.log_between(since, i64::MAX)?;
+        let look = self.undo_look();
         // What became of the person's WeChat messages: under the answer, or under the message
         // when it got none.
         let (mut sent, mut unanswered) = (std::collections::HashMap::new(), std::collections::HashMap::new());
@@ -365,7 +335,7 @@ impl App {
                     "text": m.text,
                     "at": c.time(m.at),
                     "day": c.day(m.at, l),
-                    "kept": kept(&by, l),
+                    "kept": kept(&by, |e| self.undo_blocked(e, &look).is_none(), l),
                     "via": m.via,
                     // The person's messages from WeChat are marked so.
                     "viaLabel": (m.kind == MessageKind::User && m.via == Via::Weixin).then(|| tr!(l, "微信", "WeChat")),
@@ -509,6 +479,7 @@ impl App {
     /// waits).
     fn log_page(&self, entries: &[LogEntry], briefs: &[crate::db::Message], c: &Clock, l: Lang) -> Result<Value> {
         let open: Vec<String> = self.db.open_proposals()?.into_iter().map(|p| p.id).collect();
+        let look = self.undo_look();
         let rows: Vec<(i64, Value)> = entries
             .iter()
             .filter_map(|e| {
@@ -524,10 +495,10 @@ impl App {
                                 "action": kept.then_some("brief"), "target": kept.then_some(id), "undone": false }),
                     ));
                 }
-                let (line, can_undo) = log_line(e, l);
+                let line = log_line(e, l);
                 let proposal =
                     e.data["proposal"].as_str().filter(|p| e.kind == LogKind::Proposed && open.iter().any(|o| o == p));
-                let (action, target) = match (can_undo && e.undone_at.is_none(), proposal) {
+                let (action, target) = match (self.undo_blocked(e, &look).is_none(), proposal) {
                     (true, _) => (Some("undo"), Some(e.id.clone())),
                     (false, Some(p)) => (Some("proposal"), Some(p.to_string())),
                     _ => (None, None),

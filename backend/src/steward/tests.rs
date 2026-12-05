@@ -488,6 +488,20 @@ async fn folder_changes_wait_for_approval_and_only_the_approved_ones_are_made() 
         rows.iter().all(|e| e["kind"] != "整理方案" || e["action"].is_null()),
         "a decided proposal has nothing to open"
     );
+    // The source moved to another folder: nothing is moved back there, and no undo is offered.
+    let elsewhere = d.join("elsewhere");
+    std::fs::create_dir_all(&elsewhere).unwrap();
+    let path = |p: &std::path::Path| json!({ "path": p.to_string_lossy() });
+    app.update_steward_source(&read_only, &path(&elsewhere)).unwrap();
+    let row = |app: &App| {
+        let view = app.steward_view(Lang::Zh, None).unwrap();
+        view["log"][0]["rows"].as_array().unwrap().iter().find(|e| e["id"] == applied["id"]).unwrap().clone()
+    };
+    assert!(row(&app)["action"].is_null(), "{}", row(&app));
+    let refused = app.undo_steward(applied["target"].as_str().unwrap()).await.unwrap_err().to_string();
+    assert!(refused.contains("换了文件夹"), "{refused}");
+    app.update_steward_source(&read_only, &path(&f)).unwrap();
+    assert_eq!(row(&app)["action"], "undo");
     app.undo_steward(applied["target"].as_str().unwrap()).await.unwrap();
     assert!(
         f.join("invoice-1.pdf").exists() && !f.join("发票").exists(),

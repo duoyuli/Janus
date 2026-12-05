@@ -42,7 +42,7 @@ struct StewardFollowUpRow: View {
                 .font(.caption)
             }
             Spacer(minLength: 8)
-            if row["run"].isNull && !done {
+            if row["sendable"].truthy {
                 StewardSendButton(store: store, row: row, sendTo: sendTo)
             }
             if manage {
