@@ -450,6 +450,10 @@ impl App {
                     .collect();
             }
             SourceKind::Notifications => {
+                // One: two would read the same notifications, and tell each twice.
+                if self.db.list::<Source>()?.iter().any(|s| s.kind == SourceKind::Notifications) {
+                    anyhow::bail!("已经有一个系统通知信息源了：在它上面选要读的应用");
+                }
                 source.path = notifications::default_path(home).to_string_lossy().into_owned();
             }
         }
@@ -500,6 +504,10 @@ impl App {
             source.name = name.trim().to_string();
         }
         if let Some(on) = body["enabled"].as_bool() {
+            // Resumed: what came while it was paused is collected, not judged.
+            if on && !source.enabled {
+                source.judge_from(crate::util::now_ms());
+            }
             source.enabled = on;
         }
         if source.kind == SourceKind::Folder {

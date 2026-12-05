@@ -99,7 +99,7 @@ impl Db {
     /// Keep what one page of a source's notifications held, all or nothing: the new versions (one
     /// already kept is left alone), the items (`put_item`), the gaps seen, and then where reading
     /// got to; each new version of an app judged now becomes an event (`judge::add_events`), held
-    /// for the digest if it comes in the quiet hours (`quiet`) and its app is not judged then.
+    /// for the digest if it was delivered in the quiet hours (`quiet` of its delivery).
     /// Reading the same rows again changes nothing; a source removed meanwhile (or all the
     /// steward's data) gets nothing. How many items are new or changed comes back.
     pub fn keep_notices(
@@ -109,7 +109,7 @@ impl Db {
         items: &[NoticeItem],
         gaps: &[Gap],
         cursor: Option<&NoticeCursor>,
-        quiet: bool,
+        quiet: impl Fn(i64) -> bool,
     ) -> Result<usize> {
         let mut conn = self.0.lock().unwrap();
         let tx = conn.transaction()?;

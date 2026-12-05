@@ -350,13 +350,7 @@ impl Talk for JudgeTalk<'_> {
     }
 
     fn admit(&mut self) -> std::result::Result<(), String> {
-        if self.app.steward.foreground.load(Ordering::SeqCst) > 0 {
-            return Err("the person is talking to the steward".into());
-        }
-        match self.app.db.admit(&self.claim.attempt, now_ms()) {
-            Ok(r) => r,
-            Err(e) => Err(format!("{e:#}")),
-        }
+        self.app.judge_admit(&self.claim.attempt)
     }
 
     fn ended(&self) -> bool {
@@ -375,6 +369,23 @@ impl App {
             self.steward_changed();
         }
         Ok(guard)
+    }
+
+    /// Whether attempt `attempt` may make its next model request: the person is not talking to
+    /// the steward, the quiet hours have not begun since it started, and the attempt still holds
+    /// its batch (`Db::admit`).
+    pub(crate) fn judge_admit(&self, attempt: &str) -> std::result::Result<(), String> {
+        if self.steward.foreground.load(Ordering::SeqCst) > 0 {
+            return Err("the person is talking to the steward".into());
+        }
+        let quiet = self.steward_settings().map(|s| s.quiet_at(self.clock().today().1));
+        if quiet.unwrap_or(true) {
+            return Err("the quiet hours began; this judgment waits for them to end".into());
+        }
+        match self.db.admit(attempt, now_ms()) {
+            Ok(r) => r,
+            Err(e) => Err(format!("{e:#}")),
+        }
     }
 
     /// End the judgment's process, if one runs.
@@ -418,7 +429,7 @@ impl App {
         let c = self.clock();
         let quiet = s.quiet_at(c.today().1);
         self.db.void_stale_batches(c.now)?;
-        if s.proactive && quiet && self.db.hold_quiet()? > 0 {
+        if s.proactive && quiet && self.db.hold_quiet(c.now)? > 0 {
             self.steward_changed();
         }
         if !self.steward_idle(c.now)? {
@@ -427,7 +438,7 @@ impl App {
         if !quiet {
             self.steward_digest(&s, &c)?;
         }
-        if s.proactive && self.db.anything_to_judge()? {
+        if s.proactive && self.db.anything_to_judge(c.now)? {
             // Installed (or the install under way waited for) before anything is claimed, so
             // the person's answer never waits for a judgment's install.
             let app = self.clone();
@@ -438,8 +449,9 @@ impl App {
     }
 
     /// List what was held, when a digest is due: the first idle minute after the quiet hours, or
-    /// `DIGEST_EVERY_MS` after the last. Up to `DIGEST_MAX` events, oldest first; the rest wait.
-    /// What is due and whether it is time are read in the transaction that writes it.
+    /// `DIGEST_EVERY_MS` after the last. Up to `DIGEST_MAX` events, oldest first; the rest wait,
+    /// and those held past `HOLD_MS` are only counted. What is due and whether it is time are read
+    /// in the transaction that writes it.
     fn steward_digest(&self, s: &super::Settings, c: &Clock) -> Result<()> {
         let quiet_end =
             super::work::brief_minute(&s.quiet_to).filter(|_| s.quiet_from != s.quiet_to).map(|m| c.last_at_minute(m));
@@ -448,17 +460,18 @@ impl App {
             Some(at) => quiet_end.is_some_and(|end| at < end) || c.now - at >= DIGEST_EVERY_MS,
         };
         let l = self.language();
-        let words = |listed: usize, more: usize| {
-            let text = match more {
-                0 => {
-                    tr!(l, "留下的事：{listed} 件，按时间列在下面。", "Held for you: {listed}, listed below in order.")
-                }
-                _ => tr!(
-                    l,
-                    "留下的事：{listed} 件，按时间列在下面；另有 {more} 件下次再列。",
-                    "Held for you: {listed}, listed below in order; {more} more next time."
-                ),
-            };
+        let words = |listed: usize, more: usize, stale: usize| {
+            let mut parts = vec![];
+            if listed > 0 {
+                parts.push(tr!(l, "{listed} 件，按时间列在下面", "{listed}, listed below in order"));
+            }
+            if more > 0 {
+                parts.push(tr!(l, "另有 {more} 件下次再列", "{more} more next time"));
+            }
+            if stale > 0 {
+                parts.push(tr!(l, "{stale} 件留了 3 天以上，不再列出", "{stale} held over 3 days, no longer listed"));
+            }
+            let text = tr!(l, "留下的事：{}。", "Held for you: {}.", parts.join(&tr!(l, "；", "; ")));
             let m =
                 Message { id: new_id("a"), kind: MessageKind::Digest, text, at: c.now, via: Via::App, images: vec![] };
             let log = LogEntry {
@@ -507,14 +520,12 @@ impl App {
         *self.steward.doing.lock().unwrap() = Some(Job::Judge);
         self.steward_changed();
         let l = self.language();
-        let mut started = false;
         let result = async {
             let app = self.clone();
             let dir = tokio::task::spawn_blocking(move || app.ensure_sidecar()).await??;
             if !self.db.attempt_holds(&claim.attempt, grant)? {
                 bail!("what may be sent changed while the steward was getting ready");
             }
-            started = true;
             let start = json!({
                 "type": "start",
                 "api": s.api,
@@ -554,9 +565,11 @@ impl App {
             }
             Err(e) => {
                 let e = format!("{e:#}");
-                // Not getting to the model is not the batch's failure; stopped or voided, it
-                // has ended already.
-                let outcome = if started { Outcome::Failed } else { Outcome::Interrupted };
+                // Not getting to the model (no request made: the sidecar did not start, the
+                // quiet hours began) is not the batch's failure; stopped or voided, it has ended
+                // already.
+                let asked = self.db.attempt_requests(&claim.attempt)? > 0;
+                let outcome = if asked { Outcome::Failed } else { Outcome::Interrupted };
                 if self.db.end_attempt(&claim.attempt, outcome, Some(&e), now_ms())? {
                     failure.insert(Job::Judge, super::Failure { at: now_ms(), why: e });
                 }

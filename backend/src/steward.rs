@@ -334,8 +334,16 @@ impl Setting for Source {
     }
 }
 
-/// What the steward is doing now and how each source's last collection went: kept in memory,
-/// since a restart ends both.
+impl Source {
+    /// Judge its apps' notifications only from `now` on: it was paused, or proactive judging was
+    /// off, and what came meanwhile is old news.
+    pub(crate) fn judge_from(&mut self, now: i64) {
+        for a in &mut self.apps {
+            a.since = now;
+        }
+    }
+}
+
 /// What went wrong in a wake, and when.
 #[derive(Clone, Debug)]
 pub(crate) struct Failure {
@@ -343,6 +351,8 @@ pub(crate) struct Failure {
     pub why: String,
 }
 
+/// What the steward is doing now and how each source's last collection went: kept in memory,
+/// since a restart ends both.
 #[derive(Default)]
 pub struct StewardState {
     /// The work the steward's agent is at (`work::Job`), one at a time.
@@ -490,6 +500,16 @@ impl App {
             *self.steward.organized.lock().unwrap() = Some(now_ms());
         }
         if let Some(on) = body.get("proactive").and_then(Value::as_bool) {
+            // Turned back on: what came while it was off is not judged. Before the settings
+            // turn it on, so no collection in between makes events of it.
+            if on && !before.proactive {
+                let now = now_ms();
+                for mut source in self.db.list::<Source>()?.into_iter().filter(|s| s.kind == SourceKind::Notifications)
+                {
+                    source.judge_from(now);
+                    self.db.replace(&source, now)?;
+                }
+            }
             s.proactive = on;
         }
         for (field, value) in [("quietFrom", &mut s.quiet_from), ("quietTo", &mut s.quiet_to)] {

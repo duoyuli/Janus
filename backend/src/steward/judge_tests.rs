@@ -89,6 +89,54 @@ async fn only_new_notifications_of_judged_apps_become_events_once_each() {
     assert_eq!(seen(&app).len(), 1, "read again, the same version is no second event");
 }
 
+/// What came while the source was paused or proactive judging was off is collected, not judged;
+/// a notification is judged once whatever versions of it come; what was delivered in the quiet
+/// hours is held even when it is read after them, and expires by when it was delivered.
+#[tokio::test]
+async fn only_what_came_while_judging_was_on_is_judged_once_by_when_it_came() {
+    let (app, id, db) = judging("judge-resume");
+    let ago = |ms: i64| (crate::util::now_ms() - ms) as f64 / 1000.0;
+    // Delivered in the quiet hours an hour and a half ago, read now that they are over (the
+    // first reading goes back to the start): held, and it expires six hours after it came, not
+    // after it was read.
+    let mut s = app.db.get::<Source>(&id).unwrap().unwrap();
+    s.judge_from(0);
+    app.db.put(&s, 0).unwrap();
+    let mut settings = app.steward_settings().unwrap();
+    settings.consented_at = Some(0);
+    app.db.put(&settings, 0).unwrap();
+    let c = app.clock();
+    let hhmm = |ms: i64| c.format(crate::util::now_ms() - ms, "%H:%M");
+    app.save_steward_settings(&json!({ "quietFrom": hhmm(120 * MINUTE), "quietTo": hhmm(60 * MINUTE) })).unwrap();
+    notifications::fake_db(&db, &[Fake::new(SLACK, "夜里", "随便", ago(90 * MINUTE))]);
+    app.collect_steward(&[SourceKind::Notifications]).await.unwrap();
+    assert_eq!(state(&app, "夜里"), "held");
+    let e = app.db.seen_events(0).unwrap().into_iter().find(|e| e.title.as_deref() == Some("夜里")).unwrap();
+    assert!((e.expires_at - (crate::util::now_ms() - 90 * MINUTE + 6 * 60 * MINUTE)).abs() < 2000);
+    app.save_steward_settings(&json!({ "quietFrom": "00:00", "quietTo": "00:00" })).unwrap();
+
+    app.update_steward_source(&id, &json!({ "enabled": false })).unwrap();
+    std::thread::sleep(std::time::Duration::from_millis(30));
+    notifications::fake_db(&db, &[Fake::new(SLACK, "暂停时", "随便", ago(10))]);
+    app.update_steward_source(&id, &json!({ "enabled": true })).unwrap();
+    app.collect_steward(&[SourceKind::Notifications]).await.unwrap();
+    app.save_steward_settings(&json!({ "proactive": false })).unwrap();
+    std::thread::sleep(std::time::Duration::from_millis(30));
+    notifications::fake_db(&db, &[Fake::new(SLACK, "关着时", "随便", ago(10))]);
+    app.save_steward_settings(&json!({ "proactive": true })).unwrap();
+    app.collect_steward(&[SourceKind::Notifications]).await.unwrap();
+    let titles: Vec<String> = seen(&app).into_iter().map(|(t, _)| t).collect();
+    assert_eq!(titles, ["夜里"], "what came while paused or off is not judged");
+
+    // A later version of a notification judged already is not a second event.
+    let at = soon();
+    notifications::fake_db(&db, &[Fake { uuid: Some(&[5]), ..Fake::new(SLACK, "王总", "报价", at) }]);
+    app.collect_steward(&[SourceKind::Notifications]).await.unwrap();
+    notifications::fake_db(&db, &[Fake { uuid: Some(&[5]), ..Fake::new(SLACK, "王总", "报价（改过）", at + 1.0) }]);
+    app.collect_steward(&[SourceKind::Notifications]).await.unwrap();
+    assert_eq!(seen(&app).len(), 2, "{:?}", seen(&app));
+}
+
 #[tokio::test]
 async fn a_batch_is_judged_while_the_person_is_idle_one_decision_each_with_its_one_tool() {
     let (app, _, db) = judging("judge-batch");
@@ -266,8 +314,10 @@ async fn withdrawing_consent_or_a_lower_tier_stops_what_was_claimed_before() {
         app.db.claim(&snapshot(&app), crate::util::now_ms(), app.cfg.steward_first_wait).unwrap().is_none(),
         "the old ones stay revoked"
     );
-    // Delivered after the apps entered their tiers, before the tiers change below.
-    let since = app.db.get::<Source>(&id).unwrap().unwrap().apps.iter().map(|a| a.since).max().unwrap();
+    // Delivered after the apps entered their tiers and the consent was given again, before the
+    // tiers change below.
+    let consented = app.steward_settings().unwrap().consented_at.unwrap();
+    let since = app.db.get::<Source>(&id).unwrap().unwrap().apps.iter().map(|a| a.since).max().unwrap().max(consented);
     std::thread::sleep(std::time::Duration::from_millis(20));
     let at = since as f64 / 1000.0 + 0.01;
     arrive(&app, &db, &[Fake::new(SLACK, "乙", "随便", at), Fake::new(MAIL, "丙", "随便", at)]).await;
@@ -569,4 +619,55 @@ fn decisions_are_one_for_each_event_of_the_batch_within_their_lengths() {
         (0..200).map(|i| json!({ "event": format!("{i}{}", "x".repeat(60)), "why": "low_value" })).collect();
     let e = judge::check_for_test(&json!({ "batch": "b1", "tells": [], "skips": many }), &c).unwrap_err();
     assert!(e.len() < 1200, "an error stays short: {} bytes", e.len());
+}
+
+/// Held past three days, an event is counted by the next digest, not listed; the rest are listed.
+/// A month on, what judging kept of them goes.
+#[tokio::test]
+async fn a_digest_counts_what_was_held_too_long_and_old_judging_goes() {
+    let (app, _, db) = judging("judge-stale");
+    let (_, minute) = app.clock().today();
+    let hhmm = |m: i64| format!("{:02}:{:02}", m.rem_euclid(1440) / 60, m.rem_euclid(60));
+    app.save_steward_settings(&json!({ "quietFrom": hhmm(minute - 60), "quietTo": hhmm(minute + 60) })).unwrap();
+    arrive(&app, &db, &[Fake::new(SLACK, "甲", "早就留下的", soon())]).await;
+    app.db.age_for_test(4 * 24 * 60 * MINUTE).unwrap();
+    arrive(&app, &db, &[Fake::new(SLACK, "乙", "刚留下的", soon() + 1.0)]).await;
+    app.save_steward_settings(&json!({ "quietFrom": hhmm(minute - 120), "quietTo": hhmm(minute - 60) })).unwrap();
+    app.steward_judge_tick().await.unwrap();
+    assert_eq!((state(&app, "甲"), state(&app, "乙")), ("stale".into(), "digested".into()));
+    let digest = app.db.messages(0).unwrap().into_iter().find(|m| m.kind == MessageKind::Digest).unwrap();
+    assert_eq!(digest.text, "留下的事：1 件，按时间列在下面；1 件留了 3 天以上，不再列出。");
+    let view = app.steward_view(Lang::Zh, None).unwrap();
+    assert_eq!(view["seen"]["today"][2]["n"], 1, "today's: 乙 held, 甲 came days ago: {}", view["seen"]);
+
+    // Only one notifications source: a second would tell each notification twice.
+    let refused = app.add_steward_source(&json!({ "kind": "notifications" })).unwrap_err().to_string();
+    assert!(refused.contains("已经有一个"), "{refused}");
+
+    assert_eq!(app.db.prune_judging(crate::util::now_ms()).unwrap(), 0, "nothing is a month old");
+    assert_eq!(app.db.prune_judging(crate::util::now_ms() + 31 * 24 * 60 * MINUTE).unwrap(), 2);
+    assert!(app.db.seen_events(0).unwrap().is_empty());
+    assert!(app.db.digest_of(&digest.id).unwrap().is_none(), "its digest row went too");
+}
+
+/// A judgment that never got to the model (its sidecar did not start) is not the batch's failure,
+/// and one is not let ask the model once the quiet hours begin.
+#[tokio::test]
+async fn not_getting_to_the_model_is_no_failure_and_the_quiet_hours_stop_requests() {
+    let (app, _, db) = judging("judge-no-start");
+    let broken = app.cfg.layout.steward_tmp().join("broken.py");
+    std::fs::create_dir_all(broken.parent().unwrap()).unwrap();
+    std::fs::write(&broken, "import sys\nsys.exit(3)\n").unwrap();
+    super::sidecar::stand_in(&app.cfg.layout, &broken);
+    arrive(&app, &db, &[Fake::new(SLACK, "甲", "急", soon())]).await;
+    app.steward_judge_tick().await.unwrap();
+    let batch = app.db.batches_for_test().unwrap().pop().unwrap();
+    assert_eq!(app.db.batch_state(&batch).unwrap(), (BatchState::Released, vec![Outcome::Interrupted]));
+
+    let (_, minute) = app.clock().today();
+    let hhmm = |m: i64| format!("{:02}:{:02}", m.rem_euclid(1440) / 60, m.rem_euclid(60));
+    let claim = app.db.claim(&snapshot(&app), crate::util::now_ms(), app.cfg.steward_first_wait).unwrap().unwrap();
+    assert!(app.judge_admit(&claim.attempt).is_ok());
+    app.save_steward_settings(&json!({ "quietFrom": hhmm(minute - 60), "quietTo": hhmm(minute + 60) })).unwrap();
+    assert!(app.judge_admit(&claim.attempt).unwrap_err().contains("quiet"));
 }

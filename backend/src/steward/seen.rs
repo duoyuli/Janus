@@ -24,12 +24,16 @@ pub(super) enum Seen {
     Failed,
     Expired,
     Revoked,
+    /// Held past `HOLD_MS`: a digest counted it without listing it.
+    Stale,
 }
 
 impl Seen {
     pub(super) fn of(e: &SeenEvent, now: i64) -> Seen {
-        if e.dropped == Some(Dropped::Revoked) {
-            return Seen::Revoked;
+        match e.dropped {
+            Some(Dropped::Revoked) => return Seen::Revoked,
+            Some(Dropped::Stale) => return Seen::Stale,
+            None => {}
         }
         match e.decision {
             Some(DecisionKind::Tell) => return Seen::Told,
@@ -57,25 +61,33 @@ impl Seen {
 
 impl App {
     /// Today's counts of what came in to be judged, in one line under the notifications source,
-    /// with how judging goes now and what last went wrong.
+    /// with how judging goes now and what last went wrong. The parts add up to what it saw: what
+    /// was revoked before it was judged is not counted, what waits or is being judged is.
     pub(super) fn seen_view(&self, s: &Settings, c: &Clock, l: Lang) -> Result<Value> {
         let (midnight, minute) = c.today();
-        let mut today = [0usize; 4];
+        let mut today = [0usize; 5];
         for e in self.db.seen_events(midnight)?.iter().filter(|e| e.created_at >= midnight) {
+            let part = match Seen::of(e, c.now) {
+                Seen::Revoked => continue,
+                Seen::Told => 1,
+                Seen::Held | Seen::Digested | Seen::Failed | Seen::Expired | Seen::Stale => 2,
+                Seen::Skipped => 3,
+                Seen::Queued | Seen::Judging => 4,
+            };
             today[0] += 1;
-            match Seen::of(e, c.now) {
-                Seen::Told => today[1] += 1,
-                Seen::Held | Seen::Digested => today[2] += 1,
-                Seen::Skipped => today[3] += 1,
-                _ => {}
-            }
+            today[part] += 1;
         }
         let line = match today {
             [0, ..] => tr!(l, "今天还没有要判断的事", "Nothing to judge today yet"),
-            [n, told, held, skipped] => tr!(
+            [n, told, held, skipped, 0] => tr!(
                 l,
                 "今天看了 {n} 件：告诉你 {told} 件、留下 {held} 件、没打扰 {skipped} 件",
                 "Today: {n} seen, {told} told, {held} held, {skipped} let be"
+            ),
+            [n, told, held, skipped, waiting] => tr!(
+                l,
+                "今天看了 {n} 件：告诉你 {told} 件、留下 {held} 件、没打扰 {skipped} 件、{waiting} 件还在等",
+                "Today: {n} seen, {told} told, {held} held, {skipped} let be, {waiting} waiting"
             ),
         };
         let failure = self.steward.failure.lock().unwrap().get(&super::work::Job::Judge).map(|f| f.why.clone());
@@ -87,6 +99,7 @@ impl App {
                 { "n": today[1], "label": tr!(l, "告诉你", "Told") },
                 { "n": today[2], "label": tr!(l, "留下的", "Held") },
                 { "n": today[3], "label": tr!(l, "没打扰", "Let be") },
+                { "n": today[4], "label": tr!(l, "还在等", "Waiting") },
             ],
             "caption": if s.quiet_at(minute) {
                 tr!(l, "安静时段：来的事先留着，{} 后列一份「留下的事」给你。", "Quiet hours: what comes in is held, and listed after {}.", s.quiet_to)
@@ -161,7 +174,7 @@ impl App {
                             json!({ "at": at, "app": app, "what": what, "why": why, "line": line })
                         })
                         .collect::<Vec<_>>(),
-                    "more": (more > 0).then(|| tr!(l, "另有 {more} 件，在「上下文」里", "{more} more, under Context")),
+                    "more": (more > 0).then(|| tr!(l, "另有 {more} 件，下一份再列", "{more} more, in the next one")),
                 })
             }
             _ => Value::Null,

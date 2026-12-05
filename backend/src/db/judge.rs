@@ -27,6 +27,12 @@ pub const REQUESTS_MAX: i64 = 2;
 pub const HOLD_MS: i64 = 3 * 24 * 3600 * 1000;
 /// The most events one digest lists.
 pub const DIGEST_MAX: usize = 20;
+/// How long what judging kept of an event (its batches, attempts, decision, digest) and the gaps
+/// seen are kept; the conversation shows a week.
+pub const JUDGED_KEEP_MS: i64 = 30 * 24 * 3600 * 1000;
+/// How long a notification's version key is kept once its words are gone: past it, no reading
+/// comes back to it.
+pub const EVIDENCE_KEEP_MS: i64 = 60 * 24 * 3600 * 1000;
 
 wire_enum! {
     /// Why an event was held for the digest rather than judged, as it was when it was held.
@@ -42,6 +48,8 @@ wire_enum! {
         /// Its app left the judging tiers, its source went, or proactive judging was turned off
         /// before it was judged.
         Revoked = "revoked",
+        /// It waited past `HOLD_MS` for a digest: the next digest counts it instead of listing it.
+        Stale = "stale",
     }
 }
 
@@ -208,15 +216,15 @@ const OPEN: &str = "NOT EXISTS (SELECT 1 FROM steward_decisions d WHERE d.event 
 const BATCH_OF: &str = "(SELECT b.state FROM steward_batch_members m JOIN steward_batches b ON b.id = m.batch
      WHERE m.event = e.id AND b.state != 'voided' LIMIT 1)";
 
-/// The apps whose new notifications are judged now, by source and bundle id, with their tier and
-/// since when: none without the person's consent or while proactive judging is off, none of a
-/// paused source.
+/// The apps whose new notifications are judged now, by source and bundle id, with since when:
+/// the later of when the app entered its tier and when the person last consented (what came
+/// while consent was withdrawn is not judged after). None without consent or while proactive
+/// judging is off, none of a paused source. A source resumed or proactive judging turned back on
+/// moves its apps' `since` to then (`steward::sources`).
 fn judged_apps(conn: &rusqlite::Connection) -> Result<HashMap<(String, String), i64>> {
     let settings = settings_in(conn)?;
     let mut out = HashMap::new();
-    if !settings.proactive || settings.consented_at.is_none() {
-        return Ok(out);
-    }
+    let Some(consented) = settings.consented_at.filter(|_| settings.proactive) else { return Ok(out) };
     let mut stmt = conn.prepare("SELECT data FROM configs WHERE kind = ?1")?;
     let rows: Vec<String> =
         stmt.query_map(params![ConfigKind::StewardSource.as_str()], |r| r.get(0))?.collect::<rusqlite::Result<_>>()?;
@@ -226,7 +234,7 @@ fn judged_apps(conn: &rusqlite::Connection) -> Result<HashMap<(String, String), 
             continue;
         }
         for a in s.apps.iter().filter(|a| a.tier.judged()) {
-            out.insert((s.id.clone(), a.app.clone()), a.since);
+            out.insert((s.id.clone(), a.app.clone()), a.since.max(consented));
         }
     }
     Ok(out)
@@ -287,13 +295,15 @@ fn grant_in(conn: &rusqlite::Connection) -> Result<i64> {
 }
 
 /// Keep the events of the versions just kept, in the collection's transaction: a version of an
-/// app judged now, delivered after the app entered its tier, becomes one event (never two). In
-/// the quiet hours (`quiet`) it is held for the digest as it comes.
+/// app judged now, delivered after the app entered its tier, becomes an event, one for each
+/// notification (a later version of one is not judged again). It expires `EVENT_TTL_MS` after it
+/// was delivered; delivered in the quiet hours (`quiet` of its delivery), it is held for the
+/// digest as it comes.
 pub(super) fn add_events(
     tx: &Transaction,
     source: &str,
     new: &[(&str, &str, i64)],
-    quiet: bool,
+    quiet: impl Fn(i64) -> bool,
     now: i64,
 ) -> Result<usize> {
     if new.is_empty() {
@@ -306,11 +316,21 @@ pub(super) fn add_events(
         if delivered <= since {
             continue;
         }
-        let held = quiet.then_some(Hold::Quiet.as_str());
+        let judged_before: bool = tx.query_row(
+            "SELECT EXISTS (SELECT 1 FROM steward_evidence n JOIN steward_evidence o
+                 ON o.source = n.source AND o.record = n.record AND o.id != n.id
+                 JOIN steward_events e ON e.evidence = o.id WHERE n.id = ?1)",
+            params![evidence],
+            |r| r.get(0),
+        )?;
+        if judged_before {
+            continue;
+        }
+        let held = quiet(delivered).then_some(Hold::Quiet.as_str());
         added += tx.execute(
             "INSERT OR IGNORE INTO steward_events (id, source, app, evidence, delivered_at, created_at, expires_at, held)
              VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
-            params![crate::util::new_id("e"), source, app, evidence, delivered, now, now + EVENT_TTL_MS, held],
+            params![crate::util::new_id("e"), source, app, evidence, delivered, now, delivered + EVENT_TTL_MS, held],
         )?;
     }
     Ok(added)
@@ -396,17 +416,18 @@ impl Db {
         Ok(true)
     }
 
-    /// Hold for the digest the events waiting to be judged: it is the quiet hours now. How many
-    /// were held.
-    pub fn hold_quiet(&self) -> Result<usize> {
+    /// Hold for the digest the events waiting to be judged: it is the quiet hours now. Expired
+    /// ones are not: they go to the digest as expired. How many were held.
+    pub fn hold_quiet(&self, now: i64) -> Result<usize> {
         let mut conn = self.0.lock().unwrap();
         let tx = conn.transaction()?;
         let judged = judged_apps(&tx)?;
         let waiting: Vec<(String, String, String)> = tx
             .prepare(&format!(
-                "SELECT e.id, e.source, e.app FROM steward_events e WHERE {OPEN} AND e.held IS NULL AND {BATCH_OF} IS NULL"
+                "SELECT e.id, e.source, e.app FROM steward_events e
+                 WHERE {OPEN} AND e.held IS NULL AND e.expires_at > ?1 AND {BATCH_OF} IS NULL"
             ))?
-            .query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?
+            .query_map(params![now], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?
             .collect::<rusqlite::Result<_>>()?;
         let mut held = 0;
         for (id, source, app) in waiting {
@@ -419,16 +440,17 @@ impl Db {
         Ok(held)
     }
 
-    /// Whether anything may be waiting to be judged: a batch to try again, or an event in no batch
-    /// and not held. Cheap, and short of what `claim` checks.
-    pub fn anything_to_judge(&self) -> Result<bool> {
+    /// Whether anything may be waiting to be judged: a batch to try again, or an event in no batch,
+    /// not held and not expired. Cheap, and short of what `claim` checks.
+    pub fn anything_to_judge(&self, now: i64) -> Result<bool> {
         let conn = self.0.lock().unwrap();
         Ok(conn.query_row(
             &format!(
                 "SELECT EXISTS (SELECT 1 FROM steward_batches WHERE state = 'released')
-                     OR EXISTS (SELECT 1 FROM steward_events e WHERE {OPEN} AND e.held IS NULL AND {BATCH_OF} IS NULL)"
+                     OR EXISTS (SELECT 1 FROM steward_events e
+                                WHERE {OPEN} AND e.held IS NULL AND e.expires_at > ?1 AND {BATCH_OF} IS NULL)"
             ),
-            [],
+            params![now],
             |r| r.get(0),
         )?)
     }
@@ -588,7 +610,6 @@ impl Db {
     }
 
     /// How many model requests attempt `id` was let make.
-    #[cfg(test)]
     pub fn attempt_requests(&self, id: &str) -> Result<i64> {
         let conn = self.0.lock().unwrap();
         Ok(conn.query_row("SELECT requests FROM steward_attempts WHERE id = ?1", params![id], |r| r.get(0))?)
@@ -698,6 +719,45 @@ impl Db {
         Ok(open)
     }
 
+    /// Remove what judging kept of events created before `now - JUDGED_KEEP_MS` (their
+    /// decisions, digest and batch memberships, the batches left empty and their attempts, the
+    /// tell and digest rows of messages that old), the gaps seen that long ago, and the version
+    /// keys of notifications delivered before `now - EVIDENCE_KEEP_MS` no event names. How many
+    /// events went.
+    pub fn prune_judging(&self, now: i64) -> Result<usize> {
+        let (old, older) = (now - JUDGED_KEEP_MS, now - EVIDENCE_KEEP_MS);
+        let mut conn = self.0.lock().unwrap();
+        let tx = conn.transaction()?;
+        let events = "SELECT id FROM steward_events WHERE created_at < ?1";
+        for table in ["steward_decisions", "steward_digest_members", "steward_batch_members"] {
+            tx.execute(&format!("DELETE FROM {table} WHERE event IN ({events})"), params![old])?;
+        }
+        let gone = tx.execute("DELETE FROM steward_events WHERE created_at < ?1", params![old])?;
+        tx.execute(
+            "DELETE FROM steward_batches WHERE created_at < ?1
+                 AND NOT EXISTS (SELECT 1 FROM steward_batch_members m WHERE m.batch = steward_batches.id)",
+            params![old],
+        )?;
+        tx.execute(
+            "DELETE FROM steward_attempts WHERE started_at < ?1
+                 AND NOT EXISTS (SELECT 1 FROM steward_batches b WHERE b.id = steward_attempts.batch)",
+            params![old],
+        )?;
+        tx.execute("DELETE FROM steward_digests WHERE at < ?1", params![old])?;
+        tx.execute(
+            "DELETE FROM steward_tells WHERE message NOT IN (SELECT id FROM steward_messages WHERE at >= ?1)",
+            params![old],
+        )?;
+        tx.execute("DELETE FROM steward_gaps WHERE at < ?1", params![old])?;
+        tx.execute(
+            "DELETE FROM steward_evidence WHERE delivered_at < ?1
+                 AND NOT EXISTS (SELECT 1 FROM steward_events e WHERE e.evidence = steward_evidence.id)",
+            params![older],
+        )?;
+        tx.commit()?;
+        Ok(gone)
+    }
+
     /// After a restart: every attempt still running was cut off; its batch is tried again.
     pub fn interrupt_judging(&self, now: i64) -> Result<usize> {
         let mut conn = self.0.lock().unwrap();
@@ -714,37 +774,41 @@ impl Db {
     }
 
     /// Write a digest, all in one transaction, when one is `ready` (given when the last was) and
-    /// anything is due: the events not settled, come in the last `HOLD_MS`, with no batch running
-    /// or waiting for them, and held, expired or given up on. The oldest `DIGEST_MAX` are listed
-    /// (an event by one digest only); the rest wait for the next. `words` writes its message and
-    /// log entry from how many are listed and how many wait; the message holds no words of the
-    /// notifications, which the page reads from their evidence while it is kept. Whether one was
-    /// written.
+    /// anything is due: the events not settled, with no batch running or waiting for them, and
+    /// held, expired or given up on. Of those come in the last `HOLD_MS`, the oldest `DIGEST_MAX`
+    /// are listed (an event by one digest only) and the rest wait for the next; older ones are
+    /// only counted, and dropped as stale. `words` writes its message and log entry from how many
+    /// are listed, wait and were dropped; the message holds no words of the notifications, which
+    /// the page reads from their evidence while it is kept. Whether one was written.
     pub fn write_digest(
         &self,
         now: i64,
         ready: impl FnOnce(Option<i64>) -> bool,
-        words: impl FnOnce(usize, usize) -> (Message, LogEntry),
+        words: impl FnOnce(usize, usize, usize) -> (Message, LogEntry),
     ) -> Result<bool> {
         let mut conn = self.0.lock().unwrap();
         let tx = conn.transaction()?;
-        let due: Vec<String> = tx
+        let due: Vec<(String, i64)> = tx
             .prepare(&format!(
-                "SELECT e.id FROM steward_events e
-                 WHERE {OPEN} AND e.created_at > ?1
+                "SELECT e.id, e.created_at FROM steward_events e
+                 WHERE {OPEN}
                    AND COALESCE({BATCH_OF}, '') NOT IN ('claimed', 'released')
-                   AND (e.held IS NOT NULL OR e.expires_at <= ?2 OR {BATCH_OF} = 'failed')
+                   AND (e.held IS NOT NULL OR e.expires_at <= ?1 OR {BATCH_OF} = 'failed')
                  ORDER BY e.delivered_at, e.id"
             ))?
-            .query_map(params![now - HOLD_MS, now], |r| r.get(0))?
+            .query_map(params![now], |r| Ok((r.get(0)?, r.get(1)?)))?
             .collect::<rusqlite::Result<_>>()?;
         let last: Option<i64> = tx.query_row("SELECT MAX(at) FROM steward_digests", [], |r| r.get(0))?;
         if due.is_empty() || !ready(last) {
             return Ok(false);
         }
-        let listed = &due[..due.len().min(DIGEST_MAX)];
-        let more = due.len() - listed.len();
-        let (message, log) = words(listed.len(), more);
+        let (fresh, stale): (Vec<_>, Vec<_>) = due.into_iter().partition(|(_, at)| *at > now - HOLD_MS);
+        for (e, _) in &stale {
+            tx.execute("UPDATE steward_events SET dropped = ?2 WHERE id = ?1", params![e, Dropped::Stale.as_str()])?;
+        }
+        let listed: Vec<&String> = fresh.iter().map(|(e, _)| e).take(DIGEST_MAX).collect();
+        let more = fresh.len() - listed.len();
+        let (message, log) = words(listed.len(), more, stale.len());
         let id = crate::util::new_id("d");
         tx.execute(
             "INSERT INTO steward_digests (id, at, message, more) VALUES (?1, ?2, ?3, ?4)",

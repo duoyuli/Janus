@@ -115,8 +115,9 @@ impl App {
         }
         let (conn, file) = notifications::open_file(Path::new(&source.path))?;
         let window = Mark::at(now - AGAIN_MS);
-        // What comes in the quiet hours is held as it comes, for apps not judged then.
-        let quiet = self.steward_settings()?.quiet_at(self.clock().today().1);
+        // What was delivered in the quiet hours is held as it comes, for apps not judged then.
+        let (settings, clock) = (self.steward_settings()?, self.clock());
+        let quiet = |at: i64| settings.quiet_at(clock.minute_of(at));
         let keep = |notices: &[Notice], gaps: &[Gap], cursor: Option<&NoticeCursor>| -> Result<usize> {
             let versions: Vec<Evidence> =
                 notices.iter().map(|n| version(&source.id, n, file, now, keep_from)).collect();
@@ -178,8 +179,8 @@ impl App {
     }
 
     /// Clear the words of every notifications source's notifications past their 30 days, in their
-    /// evidence and items, whether or not the source is on or consent given; the app hears of it
-    /// when items went.
+    /// evidence and items, and remove what judging kept past its time (`Db::prune_judging`),
+    /// whether or not the source is on or consent given; the app hears of it when anything went.
     pub(super) fn expire_steward_notices(&self) -> Result<()> {
         let sources: Vec<String> = self
             .db
@@ -188,7 +189,8 @@ impl App {
             .filter(|s| s.kind == SourceKind::Notifications)
             .map(|s| s.id)
             .collect();
-        if self.db.expire_notices(&sources, now_ms() - KEEP_MS)? > 0 {
+        let gone = self.db.expire_notices(&sources, now_ms() - KEEP_MS)? + self.db.prune_judging(now_ms())?;
+        if gone > 0 {
             self.steward_changed();
         }
         Ok(())

@@ -209,7 +209,14 @@ impl Clock {
         let Ok(now) = jiff::Timestamp::from_millisecond(self.now) else { return (0, 0) };
         let now = now.to_zoned(self.zone.clone());
         let start = now.start_of_day().map(|d| d.timestamp().as_millisecond()).unwrap_or(0);
-        (start, i64::from(now.hour()) * 60 + i64::from(now.minute()))
+        (start, self.minute_of(self.now))
+    }
+
+    /// The minute of its day moment `ms` is, in the zone.
+    pub fn minute_of(&self, ms: i64) -> i64 {
+        let Ok(at) = jiff::Timestamp::from_millisecond(ms) else { return 0 };
+        let at = at.to_zoned(self.zone.clone());
+        i64::from(at.hour()) * 60 + i64::from(at.minute())
     }
 }
 
