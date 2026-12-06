@@ -415,7 +415,7 @@ mod tests {
         let check = json!({ "status": "testing", "testStartedAt": 1 });
         let settled = json!({ "status": "ok", "login": { "state": "done", "at": 1 } });
         for (id, extra) in [("logging-in", login), ("testing", check), ("settled", settled)] {
-            let c = crate::agents::test_connection(id, "codex", "codex", extra);
+            let c = crate::agents::test_connection(id, "codex", extra);
             app.db.put_config(ConfigKind::Connection, id, &c, 1).unwrap();
         }
 
@@ -450,12 +450,8 @@ mod tests {
         let fake = dir.join("fake");
         std::fs::create_dir_all(&fake).unwrap();
         std::fs::write(fake.join("mute"), "").unwrap();
-        let slow = crate::agents::test_connection(
-            "slow",
-            "claude",
-            "claude",
-            json!({ "env": { "FAKE_DIR": fake.to_string_lossy() } }),
-        );
+        let slow =
+            crate::agents::test_connection("slow", "claude", json!({ "env": { "FAKE_DIR": fake.to_string_lossy() } }));
         app.db.put_config(ConfigKind::Connection, "slow", &slow, 1).unwrap();
         let first = app.start_check("slow").unwrap();
         let again = app.start_check("slow").unwrap();
@@ -469,7 +465,6 @@ mod tests {
         // quickly; the record now belongs to another.
         let gone = crate::agents::test_connection(
             "gone",
-            "claude",
             "claude",
             json!({ "status": "testing", "testStartedAt": 2, "check": [] }),
         );
@@ -489,7 +484,7 @@ mod tests {
     /// pass clears the reason of an earlier failure.
     #[test]
     fn a_check_state_is_written_whole() {
-        let mut c: Connection = input(crate::agents::test_connection("x", "claude", "claude", json!({})));
+        let mut c: Connection = input(crate::agents::test_connection("x", "claude", json!({})));
         c.set_check(ConnCheck::Testing { started: 5 });
         assert_eq!(c.check_state(), ConnCheck::Testing { started: 5 });
         c.set_check(ConnCheck::Error { error: "凭据：401".into(), log: "tail".into() });

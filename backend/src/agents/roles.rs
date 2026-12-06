@@ -800,12 +800,7 @@ mod id_tests {
         );
         app.db.put_config(ConfigKind::Role, "bound", &bound, 1).unwrap();
         app.db
-            .put_config(
-                ConfigKind::Connection,
-                "gone",
-                &crate::agents::test_connection("gone", "claude", "claude", json!({})),
-                1,
-            )
+            .put_config(ConfigKind::Connection, "gone", &crate::agents::test_connection("gone", "claude", json!({})), 1)
             .unwrap();
         app.delete_connection("gone").unwrap();
         let role = app.db.get_config(ConfigKind::Role, "bound").unwrap().unwrap();

@@ -405,6 +405,11 @@ pub const MIGRATIONS: &[Migration] = &[
         name: "管家不读短信、通讯录和照片：以前从「信息」「通讯录」「照片」的通知收进来的条目删掉，证据的内容清空，系统通知信息源里这几个应用的档去掉",
         steps: &[Step::Custom(steps::steward::red_line_notifications_forgotten)],
     },
+    Migration {
+        version: 70,
+        name: "Agent 的类型就是它的运行时：Agent 的记录去掉和 base 一样的 kind",
+        steps: &[Step::Drop { at: Target::Config("connection"), field: "kind" }],
+    },
 ];
 
 /// The data version this build reads and writes.
@@ -747,6 +752,8 @@ pub fn problems(conn: &Connection) -> Result<Vec<String>> {
     Ok(out)
 }
 
+#[cfg(test)]
+mod connection_kind;
 mod relocate;
 mod steps;
 #[cfg(test)]

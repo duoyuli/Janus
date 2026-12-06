@@ -352,7 +352,6 @@ async fn a_chat_that_cannot_load_its_session_starts_one_with_its_history() {
     for kind in ["claude", "codex"] {
         let h = harness(&format!("chat-fresh-{kind}"), &[("lead", false), ("m1", true)], json!({}));
         let mut c = h.app.db.get_config(ConfigKind::Connection, "fake").unwrap().unwrap();
-        c["kind"] = json!(kind);
         c["base"] = json!(kind);
         h.app.db.put_config(ConfigKind::Connection, "fake", &c, now_ms()).unwrap();
         with_instructions(&h, "m1");

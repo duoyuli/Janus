@@ -21,7 +21,7 @@
 <a id="providers"></a>
 ## Agent 类型
 
-`agents::kinds()` 定义了可创建的 Agent 类型：
+`agents::kinds()` 定义了可创建的 Agent 类型（类型化的目录在 `agents/catalog.rs`，每个基础运行时一项）。类型就是基础运行时：Agent 的记录只存 `base`，读到的 Agent 上的 `kind` 由它得出（数据版本 70 去掉了存着的 `kind`）：
 
 | 类型 | 基础运行时 | 认证方式 | 配置目录变量 |
 | --- | --- | --- | --- |

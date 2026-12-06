@@ -251,12 +251,7 @@ mod tests {
         assert!(app.rename_role_group("新 组", " ").is_err(), "a group keeps a name");
         assert!(app.bind_role_group("新 组", "missing").is_err());
         app.db
-            .put_config(
-                ConfigKind::Connection,
-                "cc",
-                &crate::agents::test_connection("cc", "claude", "claude", json!({})),
-                1,
-            )
+            .put_config(ConfigKind::Connection, "cc", &crate::agents::test_connection("cc", "claude", json!({})), 1)
             .unwrap();
         let bound = app.bind_role_group("新 组", "cc").unwrap();
         assert_eq!(bound.len(), 2);

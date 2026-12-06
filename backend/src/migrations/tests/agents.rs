@@ -79,7 +79,7 @@ fn preset_agents_become_claude_code_agents_with_their_variables() {
     let conn = Connection::open(&path).unwrap();
     let glm = config(&conn, "connection", "glm");
     assert_eq!(
-        (glm["kind"].as_str(), glm["auth"].as_str(), glm["status"].as_str()),
+        (glm["base"].as_str(), glm["auth"].as_str(), glm["status"].as_str()),
         (Some("claude"), Some("apikey"), Some("untested"))
     );
     assert!(glm.get("endpoint").is_none());

@@ -10,7 +10,6 @@ fn on_pi(h: &Harness, role: &str) {
     let pi = crate::agents::test_connection(
         "pi",
         "pi",
-        "pi",
         json!({ "name": "Pi", "env": { "FAKE_DIR": h.dir.join("fake").to_string_lossy() }, "options": { "controls": [] } }),
     );
     h.app.db.put_config(ConfigKind::Connection, "pi", &pi, now_ms()).unwrap();

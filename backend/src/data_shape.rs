@@ -55,7 +55,7 @@ pub const SHAPES: &[Shape] = &[
     Shape { kind: ConfigKind::LanAccess, required: &["enabled"], optional: &[] },
     Shape {
         kind: ConfigKind::Connection,
-        required: &["id", "kind", "base", "name", "auth", "bin", "prompt", "env", "status", "createdAt"],
+        required: &["id", "base", "name", "auth", "bin", "prompt", "env", "status", "createdAt"],
         // Plus the plain (non-secret) fields of the kind's sign-in methods; see `connection_fields`.
         optional: &[
             "importedEnv",
@@ -78,14 +78,12 @@ const MEMBER_ENTRY: (&[&str], &[&str]) = (&["role"], &["slots"]);
 
 /// The plain fields the agent catalog lets a connection store (e.g. `source`, `baseUrl`).
 fn connection_fields() -> Vec<String> {
-    let mut out: Vec<String> = crate::agents::kinds()
-        .as_array()
-        .into_iter()
-        .flatten()
-        .flat_map(|k| k["auths"].as_array().cloned().unwrap_or_default())
-        .flat_map(|a| a["fields"].as_array().cloned().unwrap_or_default())
-        .filter(|f| f["type"] != "secret")
-        .filter_map(|f| f["key"].as_str().map(str::to_owned))
+    let mut out: Vec<String> = crate::agents::Runtime::ALL
+        .iter()
+        .flat_map(|base| crate::agents::kind_of(*base).auths)
+        .flat_map(|a| a.fields)
+        .filter(|f| f.ty != crate::agents::FieldType::Secret)
+        .map(|f| f.key.to_string())
         .collect();
     out.sort();
     out.dedup();

@@ -258,8 +258,7 @@ pub(super) fn plan_import(runtime: Runtime, src: &Path, person: &Path) -> Vec<(S
 
 /// Preview for the provider dialog: which files and shell variables would be copied, never their values.
 pub fn local_preview(kind: &str, source: &str, person: &Path) -> Result<Value> {
-    let base = kinds().as_array().unwrap().iter().find(|k| k["id"] == kind).map(|k| str_of(k, "base").to_string());
-    let runtime = Runtime::of(&base.unwrap_or_default())?;
+    let runtime = Runtime::of(kind)?;
     let src = local_source(runtime, source, person);
     let files: Vec<Value> =
         plan_import(runtime, &src, person).into_iter().map(|(f, n)| json!({ "file": f, "note": n })).collect();

@@ -104,7 +104,7 @@ pub(crate) fn drop_custom_agents(tx: &rusqlite::Transaction) -> Result<usize> {
 // @project-doc docs/architecture/20261031-data_model.md#migrations
 pub(crate) fn migrate_claude_env(tx: &rusqlite::Transaction, home: Option<&Path>) -> Result<usize> {
     super::super::try_edit_configs(tx, ConfigKind::Connection.as_str(), |id, c| {
-        if c["kind"] != "claude" {
+        if c.get("kind").and_then(Value::as_str) != Some("claude") {
             return Ok(false);
         }
         check_id(id)?;
@@ -195,7 +195,10 @@ const PI_VENDORS: &[(&str, &str, &str)] = &[
 // @project-doc docs/domains/20261031-agents_and_roles.md#providers
 pub(crate) fn pi_custom_api(tx: &rusqlite::Transaction, home: Option<&Path>) -> Result<usize> {
     super::super::try_edit_configs(tx, ConfigKind::Connection.as_str(), |id, c| {
-        if c["kind"] != "pi" || c["auth"] != "apikey" || c.contains_key("api") {
+        if c.get("kind").and_then(Value::as_str) != Some("pi")
+            || c.get("auth").and_then(Value::as_str) != Some("apikey")
+            || c.contains_key("api")
+        {
             return Ok(false);
         }
         check_id(id)?;

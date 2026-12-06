@@ -291,12 +291,7 @@ mod workspace_tests {
             .put_config(
                 ConfigKind::Connection,
                 "codex-1",
-                &test_connection(
-                    "codex-1",
-                    "codex",
-                    "codex",
-                    json!({ "name": "Codex", "options": { "controls": [] } }),
-                ),
+                &test_connection("codex-1", "codex", json!({ "name": "Codex", "options": { "controls": [] } })),
                 now_ms(),
             )
             .unwrap();
@@ -336,7 +331,7 @@ mod workspace_tests {
         // An Agent without /goal (Pi) never leads: the editor refuses the switch, and a role
         // recorded with it anyway (written straight to the database) leads neither a workspace
         // nor a run.
-        let pi = test_connection("pi-1", "pi", "pi", json!({ "name": "Pi", "options": { "controls": [] } }));
+        let pi = test_connection("pi-1", "pi", json!({ "name": "Pi", "options": { "controls": [] } }));
         app.db.put_config(ConfigKind::Connection, "pi-1", &pi, now_ms()).unwrap();
         let err = app
             .save_role(&crate::agents::input(
@@ -380,12 +375,7 @@ mod workspace_tests {
             .put_config(
                 ConfigKind::Connection,
                 "codex-1",
-                &test_connection(
-                    "codex-1",
-                    "codex",
-                    "codex",
-                    json!({ "name": "Codex", "options": { "controls": [] } }),
-                ),
+                &test_connection("codex-1", "codex", json!({ "name": "Codex", "options": { "controls": [] } })),
                 now_ms(),
             )
             .unwrap();

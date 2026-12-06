@@ -293,7 +293,7 @@ mod session_option_tests {
             )
         };
         let on = |base: &str, options: Value| -> Connection {
-            crate::agents::input(crate::agents::test_connection(base, base, base, json!({ "options": options })))
+            crate::agents::input(crate::agents::test_connection(base, base, json!({ "options": options })))
         };
         let codex = on("codex", mode("agent", &["read-only", "agent", "agent-full-access"]));
         let claude = on("claude", mode("auto", &["default", "acceptEdits", "auto", "bypassPermissions"]));

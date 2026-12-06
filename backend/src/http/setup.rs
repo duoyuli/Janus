@@ -367,12 +367,10 @@ pub(super) struct EnvText {
 /// The environment text with its auth's template brought in: the template's lines for variables
 /// the text does not set yet, after what is there.
 pub(super) async fn env_template(Body(e): Body<EnvText>) -> ApiResult {
-    let kinds = agents::kinds();
-    let template = kinds
-        .as_array()
-        .and_then(|k| k.iter().find(|k| k["id"] == e.kind.as_str()))
-        .and_then(|k| k["auths"].as_array()?.iter().find(|a| a["id"] == e.auth.as_str()))
-        .and_then(|a| a["template"].as_str())
+    let template = agents::Runtime::parse(&e.kind)
+        .map(agents::kind_of)
+        .and_then(|k| k.auths.into_iter().find(|a| a.id.as_str() == e.auth))
+        .and_then(|a| a.template)
         .ok_or_else(|| ApiError::bad_request("这种认证方式没有模板"))?;
     reply(json!({ "text": crate::setup_view::with_template(&e.text, template) }))
 }

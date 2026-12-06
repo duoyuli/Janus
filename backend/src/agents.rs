@@ -38,6 +38,7 @@ mod workspaces;
 
 pub use catalog::kinds;
 use catalog::*;
+pub(crate) use catalog::{FieldType, kind_of};
 pub use checks::CheckState;
 pub(crate) use connections::{
     AuthMethod, CheckStep, ConnCheck, Connection, LoginState, ModelApi, is_sandbox_var, sandbox_vars,
@@ -135,9 +136,9 @@ pub(crate) fn str_of<'a>(v: &'a Value, key: &str) -> &'a str {
 
 /// A connection with every field a saved one has, plus `extra`, for tests that write one directly.
 #[cfg(test)]
-pub(crate) fn test_connection(id: &str, kind: &str, base: &str, extra: Value) -> Value {
+pub(crate) fn test_connection(id: &str, base: &str, extra: Value) -> Value {
     let mut c = json!({
-        "id": id, "kind": kind, "base": base, "name": id, "auth": "apikey", "bin": "", "prompt": "", "env": {},
+        "id": id, "base": base, "name": id, "auth": "apikey", "bin": "", "prompt": "", "env": {},
         "status": "ok", "createdAt": 1,
     });
     for (k, v) in extra.as_object().cloned().unwrap_or_default() {

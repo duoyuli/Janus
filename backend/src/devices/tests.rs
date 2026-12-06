@@ -373,7 +373,7 @@ async fn paired_devices_read_the_editors_credentials() {
     let (app, local) = served("credentials", Via::Local).await;
     app.pretend_lan_listening();
     let lan = serve(&app, Via::Lan).await;
-    let conn = crate::agents::test_connection("c1", "codex", "codex", json!({ "env": { "E2E_NAME": "e2e-value" } }));
+    let conn = crate::agents::test_connection("c1", "codex", json!({ "env": { "E2E_NAME": "e2e-value" } }));
     app.db.put_config(crate::db::ConfigKind::Connection, "c1", &conn, 1).unwrap();
     let env = "/api/connections/c1/env";
     let values = "/api/library/mcp/nope/values";

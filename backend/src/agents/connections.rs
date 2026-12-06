@@ -88,8 +88,7 @@ pub(crate) struct CheckStep {
 #[serde(rename_all = "camelCase")]
 pub struct Connection {
     pub id: String,
-    /// The catalog entry it was made from (`kinds`); an agent never changes kind.
-    pub kind: String,
+    /// What it runs on, which is also its kind in the catalog (`kinds`); it never changes.
     pub base: Runtime,
     pub name: String,
     pub auth: AuthMethod,
@@ -154,10 +153,9 @@ impl Setting for Connection {
 
 impl Connection {
     /// A connection just saved: not checked yet, nothing found about it.
-    fn new(id: String, kind: String, base: Runtime, name: String, auth: AuthMethod, created_at: i64) -> Connection {
+    fn new(id: String, base: Runtime, name: String, auth: AuthMethod, created_at: i64) -> Connection {
         Connection {
             id,
-            kind,
             base,
             name,
             auth,
@@ -266,16 +264,16 @@ impl Connection {
     }
 
     /// Set a plain field of its sign-in method (`kinds`, a field that is not `secret`).
-    fn set_field(&mut self, key: &str, value: &str) -> Result<()> {
+    fn set_field(&mut self, key: FieldKey, value: &str) -> Result<()> {
         let slot = match key {
-            "source" => &mut self.source,
-            "baseUrl" => &mut self.base_url,
-            "model" => &mut self.model,
-            "api" => {
+            FieldKey::Source => &mut self.source,
+            FieldKey::BaseUrl => &mut self.base_url,
+            FieldKey::Model => &mut self.model,
+            FieldKey::Api => {
                 self.api = Some(ModelApi::parse(value).with_context(|| format!("不认识的接口格式：{value}"))?);
                 return Ok(());
             }
-            _ => bail!("Agent 没有字段 {key}"),
+            FieldKey::ApiKey | FieldKey::Token => bail!("{key} 是凭据，不存在 Agent 的记录里"),
         };
         *slot = Some(value.to_string());
         Ok(())
@@ -310,17 +308,16 @@ pub struct ConnectionInput {
 
 impl ConnectionInput {
     /// The value the person gave a field of the sign-in method (`kinds`).
-    fn field(&self, key: &str) -> Result<&str> {
-        Ok(match key {
-            "source" => &self.source,
-            "baseUrl" => &self.base_url,
-            "api" => &self.api,
-            "model" => &self.model,
-            "apiKey" => &self.api_key,
-            "token" => &self.token,
-            _ => bail!("Agent 没有字段 {key}"),
+    fn field(&self, key: FieldKey) -> &str {
+        match key {
+            FieldKey::Source => &self.source,
+            FieldKey::BaseUrl => &self.base_url,
+            FieldKey::Api => &self.api,
+            FieldKey::Model => &self.model,
+            FieldKey::ApiKey => &self.api_key,
+            FieldKey::Token => &self.token,
         }
-        .trim())
+        .trim()
     }
 }
 
@@ -331,6 +328,8 @@ impl ConnectionInput {
 struct ConnectionView {
     #[serde(flatten)]
     conn: Connection,
+    /// Its kind in the catalog (`kinds`), which is its base runtime.
+    kind: Runtime,
     /// The names of what its secrets file holds.
     secrets_set: Vec<String>,
     /// Its configuration directory.
@@ -421,6 +420,7 @@ impl App {
             let mut options = conn.options.take().unwrap_or_default();
             mark_defaults(&mut options, conn.base);
             out.push(json!(ConnectionView {
+                kind: conn.base,
                 secrets_set: secrets.as_object().map(|m| m.keys().cloned().collect()).unwrap_or_default(),
                 home,
                 phase: conn.phase(logged_in == Some(true)),
@@ -434,26 +434,15 @@ impl App {
     }
 
     pub fn save_connection(&self, input: &ConnectionInput) -> Result<Connection> {
-        let kind = input.kind.trim();
-        let desc = kinds()
-            .as_array()
-            .unwrap()
-            .iter()
-            .find(|k| k["id"] == kind)
-            .cloned()
-            .ok_or_else(|| anyhow!("不支持的 Provider 类型：{kind}"))?;
-        let auths = desc["auths"].as_array().cloned().unwrap_or_default();
-        let auth_desc = auths
-            .iter()
-            .find(|a| a["id"] == input.auth.as_str())
-            .or(auths.first())
-            .cloned()
-            .ok_or_else(|| anyhow!("{kind} 没有登录方式"))?;
-        let auth = AuthMethod::parse(str_of(&auth_desc, "id")).context("Agent 目录里有不认识的登录方式")?;
+        let runtime = Runtime::parse(input.kind.trim())
+            .ok_or_else(|| anyhow!("不支持的 Provider 类型：{}", input.kind.trim()))?;
+        let desc = kind_of(runtime);
+        let auth_desc = desc.auth(input.auth.trim());
+        let auth = auth_desc.id;
         // Editing keeps its id; a new agent gets a readable one that also names its folder.
         let id = match input.id.trim() {
             "" => match input.new_id.trim() {
-                "" => self.suggest_agent_id(kind, input.name.trim())?,
+                "" => self.suggest_agent_id(runtime.as_str(), input.name.trim())?,
                 wanted => {
                     check_id(wanted)?;
                     if self.db.get_config(ConfigKind::Connection, wanted)?.is_some() || self.agent_dir(wanted).exists()
@@ -470,18 +459,17 @@ impl App {
         };
         let prev = self.db.get::<Connection>(&id)?;
         if let Some(p) = &prev
-            && p.kind != kind
+            && p.base != runtime
         {
             bail!("不能修改已有 Provider 的类型");
         }
         let name = match input.name.trim() {
-            "" => desc["name"].as_str().unwrap().to_string(),
+            "" => desc.name.to_string(),
             n => n.to_string(),
         };
         let dir = self.agent_dir(&id);
         let secrets_file = self.cfg.layout.agent_secrets(&id);
         let mut secrets = read_secrets(&secrets_file)?;
-        let runtime = Runtime::of(str_of(&desc, "base"))?;
         let mut env = parse_env(&input.env_text, |name| {
             if runtime.env_holds_secrets() { private_env_value(&secrets, name) } else { None }
         })?;
@@ -492,32 +480,30 @@ impl App {
         }
         // A saved agent is checked again before it runs (`start_check`).
         let created = prev.map_or_else(now_ms, |p| p.created_at);
-        let mut config = Connection::new(id.clone(), kind.to_string(), runtime, name, auth, created);
+        let mut config = Connection::new(id.clone(), runtime, name, auth, created);
         config.bin = input.bin.trim().to_string();
         config.prompt = input.prompt.trim().to_string();
 
         // Plain fields are stored as config; secret fields go to the provider's own directory.
-        let fields: Vec<Value> = auth_desc["fields"].as_array().cloned().unwrap_or_default();
-        for f in &fields {
-            let key = f["key"].as_str().unwrap();
-            let value = input.field(key)?;
-            if f["type"] == "secret" {
+        for f in &auth_desc.fields {
+            let (key, value) = (f.key.as_str(), input.field(f.key));
+            if f.ty == FieldType::Secret {
                 if !value.is_empty() {
                     secrets[key] = json!(value);
                 }
-                if f["required"] == true && secrets[key].as_str().unwrap_or("").is_empty() {
-                    bail!("请填写 {}", f["label"].as_str().unwrap());
+                if f.required && secrets[key].as_str().unwrap_or("").is_empty() {
+                    bail!("请填写 {}", f.label);
                 }
             } else {
-                if f["required"] == true && value.is_empty() {
-                    bail!("请填写 {}", f["label"].as_str().unwrap());
+                if f.required && value.is_empty() {
+                    bail!("请填写 {}", f.label);
                 }
-                config.set_field(key, value)?;
+                config.set_field(f.key, value)?;
             }
         }
         // Drop secrets the chosen auth method does not use, so switching methods leaves nothing behind.
         if let Some(map) = secrets.as_object_mut() {
-            map.retain(|k, _| fields.iter().any(|f| f["key"] == k.as_str() && f["type"] == "secret"));
+            map.retain(|k, _| auth_desc.fields.iter().any(|f| f.key.as_str() == k && f.ty == FieldType::Secret));
         }
 
         if runtime.env_holds_secrets() {
@@ -613,9 +599,6 @@ impl App {
     // @project-doc docs/interfaces/20261031-configuration.md#agent_env
     pub fn spec_for(&self, id: &str) -> Result<RuntimeSpec> {
         let c = self.connection(id)?;
-        if !kinds().as_array().unwrap().iter().any(|k| k["id"] == c.kind.as_str()) {
-            bail!("未知的 Provider 类型");
-        }
         let s = read_secrets(&self.cfg.layout.agent_secrets(id))?;
         let secret = |k: &str| s[k].as_str().unwrap_or("").to_string();
         let home = self.agent_config(id).to_string_lossy().to_string();
@@ -730,7 +713,7 @@ mod tests {
             assert!(crate::data_shape::check(ConfigKind::Connection, &json!(typed)).is_empty());
         }
         // A record from before a check wrote its reason reads, the reason empty.
-        let old = json!({ "id": "claude", "kind": "claude", "base": "claude", "name": "Claude", "auth": "apikey",
+        let old = json!({ "id": "claude", "base": "claude", "name": "Claude", "auth": "apikey",
             "bin": "", "prompt": "", "env": {}, "status": "untested", "createdAt": 1 });
         let typed: Connection = serde_json::from_value(old).unwrap();
         let back = json!(typed);
@@ -789,18 +772,18 @@ mod tests {
     /// is a secret, one the record keeps.
     #[test]
     fn every_sign_in_field_has_a_place() {
-        let mut conn: Connection = input(crate::agents::test_connection("x", "codex", "codex", json!({})));
-        for kind in kinds().as_array().unwrap() {
-            for auth in kind["auths"].as_array().unwrap() {
-                assert!(AuthMethod::parse(str_of(auth, "id")).is_some(), "{auth}");
-                for f in auth["fields"].as_array().unwrap() {
-                    let key = str_of(f, "key");
-                    assert!(ConnectionInput::default().field(key).is_ok(), "the editor's {key}");
-                    if f["type"] != "secret" {
+        let mut conn: Connection = input(crate::agents::test_connection("x", "codex", json!({})));
+        for base in Runtime::ALL {
+            for auth in kind_of(*base).auths {
+                for f in auth.fields {
+                    let key = f.key;
+                    if f.ty == FieldType::Secret {
+                        assert!(conn.set_field(key, "v").is_err(), "a secret is not on the record: {key}");
+                    } else {
                         // A choice takes one of its options.
-                        let v = f["options"][0][0].as_str().unwrap_or("v");
+                        let v = f.options.first().map_or("v", |o| o.0);
                         conn.set_field(key, v).unwrap();
-                        assert_eq!(json!(conn)[key], v, "the record's {key}");
+                        assert_eq!(json!(conn)[key.as_str()], v, "the record's {key}");
                     }
                 }
             }
