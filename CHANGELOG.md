@@ -4,6 +4,14 @@ Janus 的版本按日期命名，新版本写在最上面，每节列出这一�
 
 Janus versions are named by date, newest first. Each section lists the changes of that version: what people can see, and bug fixes, performance and stability improvements (internal ones included), in Chinese and then in English. Write the section for a version in `CHANGELOG.md` before releasing it: the `Release` workflow uses that section as the GitHub Release notes and fails when there is no `## <version>` section. A release candidate (RC) gets a section too, titled with its version (`## 2026.11.27-rc.1`); when its changes ship in a stable version, merge those RC sections into the stable one. See [CI and releases](docs/operations/20261101-ci_release.md#release) for the format and the release steps.
 
+## 2026.12.06.2
+
+- 改进：管家和功能连在一起的设置回到各自的页面上：每日简报的时间和发到微信在简报页的按钮里，整理间隔在 Wiki 上，主动提醒和安静时段在通知信息源的卡片上，能把事交给哪些团队在「与团队协作」页。「设置 › 管家」只留名字、模型、微信和隐私。
+- 改进：设置的侧栏改为通用、权限、管家、数字员工、资源库、用量账单、手机访问、反馈。
+
+- Improved: the Steward's settings that belong to a feature are back on its page: the daily brief's time and sending it to WeChat behind the briefs page's button, the organizing interval on the wiki, proactive reminders and quiet hours on the notifications source's card, and which teams it may pass work to on the teams page. Settings › Steward keeps its name, model, WeChat and privacy.
+- Improved: the Settings sidebar now reads General, Permissions, Steward, Employees, Library, Usage, Phone Access, Feedback.
+
 ## 2026.12.06
 
 - 改进：所有设置都收进「设置」。侧栏依次是通用、管家、数字员工、资源库、用量账单、手机访问、权限、反馈。管家的名字、模型、微信、每日简报、整理间隔、主动提醒和安静时段、能把事交给哪些团队、隐私都在「设置 › 管家」；管家页上不再有齿轮和弹出的设置，写着现在怎样的地方点一下就打开对应的那一节。
