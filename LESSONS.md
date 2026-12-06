@@ -16,6 +16,8 @@
 <a id="checklist"></a>
 ## 规则与教训的对应
 
+`AGENTS.md`「合并前检查」和「约定」各条的来由见下面两张表。表里没有出现的教训（L-15、L-18、L-19、L-21、L-24 至 L-27、L-31 至 L-33、L-36 至 L-38、L-44、L-50、L-52、L-53、L-56、L-57、L-59）不对应某一条规则或约定，是做事过程和设计上的教训。
+
 `AGENTS.md`「合并前检查」各条的来由：
 
 | 规则 | 主题 | 来由 | 具体做法 |
@@ -27,24 +29,25 @@
 | 5 | 信任边界 | [L-05](#l05) | [安全边界](docs/operations/20261031-security.md) |
 | 6 | 已知问题 | [L-01](#l01) | [未解决项](#open_items)、[审查索引](docs/review/index.md) |
 | 7 | 死代码 | [L-06](#l06) | [由测试守住的规则](docs/architecture/20261116-modules.md#enforced_rules) |
-| 8 | 复用 | [L-07](#l07) | |
+| 8 | 复用 | [L-07](#l07)、[L-40](#l40) | |
 | 9 | 仓库不被修改 | [L-11](#l11) | |
-| 10 | 类型化状态 | [L-08](#l08)、[L-47](#l47) | |
-| 11 | 数据升级 | [L-22](#l22) | [ADR：数据随版本自动升级](docs/decisions/20261118-data_migrations.md)、[数据升级测试](docs/operations/20261206-e2e_tests.md#upgrade_tests) |
-| 12 | 端到端验证 | [L-23](#l23)、[L-30](#l30)、[L-49](#l49)、[L-54](#l54) | [端到端验证](docs/operations/20261031-testing.md#e2e) |
+| 10 | 类型化状态 | [L-08](#l08)、[L-47](#l47)、[L-39](#l39) | |
+| 11 | 数据升级 | [L-22](#l22)、[L-16](#l16) | [ADR：数据随版本自动升级](docs/decisions/20261118-data_migrations.md)、[数据升级测试](docs/operations/20261206-e2e_tests.md#upgrade_tests) |
+| 12 | 端到端验证 | [L-23](#l23)、[L-30](#l30)、[L-49](#l49)、[L-54](#l54)、[L-17](#l17) | [端到端验证](docs/operations/20261031-testing.md#e2e) |
 | 13 | 测试版的迁移 | [L-46](#l46) | [发布渠道](docs/operations/20261101-ci_release.md#channels) |
 
 `AGENTS.md`「约定」各条的来由：
 
 | 约定 | 来由 | 决定和做法 |
 | --- | --- | --- |
-| 不动用户的环境 | [L-10](#l10)、[L-11](#l11) | [隔离的配置目录](docs/decisions/20261031-isolated_agent_homes.md)、[新文件放哪](docs/operations/20261031-deployment.md#new_files) |
+| 不动用户的环境 | [L-10](#l10)、[L-11](#l11)、[L-34](#l34) | [隔离的配置目录](docs/decisions/20261031-isolated_agent_homes.md)、[新文件放哪](docs/operations/20261031-deployment.md#new_files) |
 | 角色的资源只在会话启动时注入 | [L-09](#l09)、[L-10](#l10) | [ADR](docs/decisions/20261116-launch_time_resources.md) |
 | 权限交给 Agent | [L-09](#l09) | [ADR](docs/decisions/20261031-agent_native_permissions.md) |
-| 注入的说明只写协作机制；交回结构化的东西时给工具 | [L-42](#l42)、[L-43](#l43) | [只注入协作规则](docs/decisions/20261125-collaboration_only_injection.md)、[用工具交结果](docs/decisions/20261125-hand_in_with_tools.md)、[交付报告是文字](docs/decisions/20261126-lead_report_in_prose.md) |
+| 注入的说明只写协作机制；交回结构化的东西时给工具 | [L-42](#l42)、[L-43](#l43)、[L-12](#l12)、[L-29](#l29)、[L-45](#l45) | [只注入协作规则](docs/decisions/20261125-collaboration_only_injection.md)、[用工具交结果](docs/decisions/20261125-hand_in_with_tools.md)、[交付报告是文字](docs/decisions/20261126-lead_report_in_prose.md) |
 | 凭据不外露 | | [安全边界：凭据保存](docs/operations/20261031-security.md#secrets) |
 | 客户端只展示；用事件流不轮询；Web 客户端只做跟进和解卡 | [L-48](#l48)、[L-28](#l28)、[L-47](#l47)、[L-51](#l51) | [服务端算派生状态](docs/decisions/20261126-backend_owns_derived_state.md)、[全局事件流](docs/interfaces/20261206-http_api_runs.md#global_stream)、[最小的 Web 客户端](docs/decisions/20261129-minimal_web_client.md) |
-| 文字跟着行为改 | [L-13](#l13)、[L-14](#l14) | |
+| 文字跟着行为改 | [L-13](#l13)、[L-14](#l14)、[L-35](#l35) | [界面文案的用词表](docs/architecture/20261206-macos_ui_conventions.md#ui_copy) |
+| 指令只有一份 | [L-14](#l14) | |
 | 外部贡献者的工作流不放行 | [L-41](#l41) | [安全边界：本机运行器](docs/operations/20261031-security.md#local_runner) |
 | 提交由用户决定 | [L-20](#l20) | |
 | 开发和生产分开 | [L-55](#l55) | [与 Janus 服务的关系](docs/architecture/20261031-frontend.md#server_process) |
