@@ -207,6 +207,10 @@ def steward(ctx, c):
     st = same("应用的信息源和服务端一致", lambda a: [(s["id"], s["count"], s["line"], s["records"], s["janus"], s["apps"]) for s in a["sources"]])
     janus = [(j["label"], j["on"]) for j in next(s for s in st["steward"]["sources"] if s["kind"] == "sessions")["janus"]]
     c(janus == [("Janus 对话", False), ("Janus 团队", False)], f"Agent 会话的卡片最前面是 Janus 自己的对话和团队，关掉的也列着，可以加回：{janus}")
+    rows = next(s for s in st["steward"]["sources"] if s["kind"] == "sessions")["janus"]
+    c([r["reads"] for r in rows] == ["你在对话里发的消息", "团队的目标和你之后发的消息"]
+      and all(r["tag"] == "Janus 数据库" and r["path"].endswith("/data/janus.db") for r in rows),
+      f"Janus 的对话和团队不是目录：标着「Janus 数据库」，写读其中的什么（{rows[0]['tag']} · {rows[0]['reads']}）")
     app.do("open steward", "steward-page sources", f"steward-source {sessions['id']} {json.dumps({'janus': ['chats', 'teams']})}")
     st = app.until(lambda s: all(j["on"] for j in next(x for x in s["steward"]["sources"] if x["kind"] == "sessions")["janus"]),
                    "加回 Janus 的对话和团队", "open steward", "steward-page sources")

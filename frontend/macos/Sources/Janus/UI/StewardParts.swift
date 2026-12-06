@@ -331,7 +331,11 @@ struct SessionFolders: View {
         VStack(alignment: .leading, spacing: 2) {
             ForEach(janus.filter { $0["on"].truthy }, id: \.self) { j in
                 HStack(spacing: 6) {
+                    // Not a folder: marked as Janus's own database, with what of it is read.
                     Text(j["label"].str).font(.caption).foregroundStyle(.secondary)
+                    Text(j["tag"].str).font(.caption2).chip(.accentColor)
+                        .help(L.tilde(j["path"].str))
+                    Text(j["reads"].str).font(.caption).foregroundStyle(.tertiary).lineLimit(1)
                     Spacer(minLength: 4)
                     IconButton(symbol: "minus.circle", label: L.text("不再读这些会话"), size: 10, color: .secondary,
                                help: L.text("不再读这些会话，从它们收进来的内容一起删掉")) {

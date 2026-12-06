@@ -945,6 +945,12 @@ async fn janus_chats_and_teams_are_read_from_janus_records() {
         (rows[0]["label"].as_str(), rows[1]["label"].as_str(), rows[0]["on"].as_bool()),
         (Some("Janus 对话"), Some("Janus 团队"), Some(true))
     );
+    // They are not folders: the row is marked as Janus's own database and says what of it is read.
+    assert_eq!(
+        (rows[0]["tag"].as_str(), rows[0]["reads"].as_str()),
+        (Some("Janus 数据库"), Some("你在对话里发的消息"))
+    );
+    assert_eq!(rows[1]["path"], json!(app.cfg.layout.db()));
     assert_eq!(app.collect_steward(SourceKind::ALL).await.unwrap()["new"], 2);
     let items = app.db.find_items(&[], None, 10).unwrap();
     let chat = items.iter().find(|i| i.title.starts_with("Janus 对话")).unwrap();

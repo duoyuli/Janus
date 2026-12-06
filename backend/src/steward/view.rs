@@ -338,9 +338,20 @@ impl App {
                     "enabled": s.enabled,
                     "path": s.path,
                     "records": s.records.iter().map(|r| json!({ "of": r.of, "path": r.path, "agent": r.of.product_name() })).collect::<Vec<_>>(),
-                    // Janus's own conversations, each read (`on`) or not, for a sessions source.
+                    // Janus's own conversations, each read (`on`) or not, for a sessions source: not
+                    // folders, so marked as Janus's own database (`tag`, `path`), with what of them.
                     "janus": if s.kind == SourceKind::Sessions {
-                        super::JanusRecords::ALL.iter().map(|&r| json!({ "of": r, "label": r.label(l), "on": s.janus.contains(&r) })).collect::<Vec<_>>()
+                        super::JanusRecords::ALL
+                            .iter()
+                            .map(|&r| json!({
+                                "of": r,
+                                "label": r.label(l),
+                                "tag": tr!(l, "Janus 数据库", "Janus database"),
+                                "reads": r.reads(l),
+                                "path": self.cfg.layout.db(),
+                                "on": s.janus.contains(&r),
+                            }))
+                            .collect::<Vec<_>>()
                     } else {
                         vec![]
                     },

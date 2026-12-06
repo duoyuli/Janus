@@ -202,6 +202,16 @@ impl JanusRecords {
             JanusRecords::Teams => crate::lang::tr!(l, "Janus 团队", "Janus teams"),
         }
     }
+
+    /// What of it is read, as its row says beside where it is kept.
+    pub fn reads(self, l: crate::lang::Lang) -> String {
+        match self {
+            JanusRecords::Chats => crate::lang::tr!(l, "你在对话里发的消息", "What you sent in chats"),
+            JanusRecords::Teams => {
+                crate::lang::tr!(l, "团队的目标和你之后发的消息", "Team goals and what you sent after")
+            }
+        }
+    }
 }
 
 /// The steward's settings: one row of `ConfigKind::Steward`. The key is not here: it is in
