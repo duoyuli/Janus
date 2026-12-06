@@ -155,13 +155,6 @@ pub struct TellParts {
     pub evidence: Vec<String>,
 }
 
-/// One event let be.
-pub struct SkipWrite {
-    pub event: String,
-    pub why: SkipWhy,
-    pub note: Option<String>,
-}
-
 /// Why a commit was not kept.
 #[derive(Debug, PartialEq)]
 pub enum Refused {
@@ -624,7 +617,7 @@ impl Db {
         attempt: &str,
         request: &str,
         tells: &[TellWrite],
-        skips: &[SkipWrite],
+        skips: &[String],
         log: &LogEntry,
         now: i64,
     ) -> Result<std::result::Result<Value, Refused>> {
@@ -657,7 +650,7 @@ impl Db {
             tx.commit()?;
             return Ok(Err(Refused::Stale("an event of this judgment expired; it was stopped".into())));
         }
-        for (grp, t) in tells.iter().enumerate() {
+        for t in tells {
             super::steward::add_message_in(&tx, &t.message)?;
             tx.execute(
                 "INSERT INTO steward_tells (message, title, next, evidence) VALUES (?1, ?2, ?3, ?4)",
@@ -665,15 +658,15 @@ impl Db {
             )?;
             for e in &t.events {
                 tx.execute(
-                    "INSERT INTO steward_decisions (event, batch, attempt, kind, grp, message, at) VALUES (?1, ?2, ?3, 'tell', ?4, ?5, ?6)",
-                    params![e, batch, attempt, grp as i64, t.message.id, now],
+                    "INSERT INTO steward_decisions (event, batch, attempt, kind, message, at) VALUES (?1, ?2, ?3, 'tell', ?4, ?5)",
+                    params![e, batch, attempt, t.message.id, now],
                 )?;
             }
         }
-        for s in skips {
+        for event in skips {
             tx.execute(
-                "INSERT INTO steward_decisions (event, batch, attempt, kind, why, note, at) VALUES (?1, ?2, ?3, 'skip', ?4, ?5, ?6)",
-                params![s.event, batch, attempt, s.why.as_str(), s.note, now],
+                "INSERT INTO steward_decisions (event, batch, attempt, kind, at) VALUES (?1, ?2, ?3, 'skip', ?4)",
+                params![event, batch, attempt, now],
             )?;
         }
         super::steward::add_log_in(&tx, log)?;

@@ -297,11 +297,7 @@ fn commit(app: &App, claim: &Claim, request: &str) -> Result<Value, Refused> {
         at: 0,
         undone_at: None,
     };
-    let skips: Vec<crate::db::SkipWrite> = claim
-        .events
-        .iter()
-        .map(|e| crate::db::SkipWrite { event: e.event.clone(), why: crate::db::SkipWhy::LowValue, note: None })
-        .collect();
+    let skips: Vec<String> = claim.events.iter().map(|e| e.event.clone()).collect();
     app.db.commit_decisions(&claim.attempt, request, &[], &skips, &log, crate::util::now_ms()).unwrap()
 }
 

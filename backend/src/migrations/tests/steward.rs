@@ -208,8 +208,8 @@ fn messages_say_they_were_said_in_the_app() {
          CREATE TABLE assistant_messages (id TEXT PRIMARY KEY, kind TEXT NOT NULL, text TEXT NOT NULL, at INTEGER NOT NULL);
          INSERT INTO assistant_messages (id, kind, text, at) VALUES ('u1', 'user', '你好', 100);
          INSERT INTO assistant_messages (id, kind, text, at) VALUES ('a1', 'reply', '收到', 200);
-         INSERT INTO assistant_evidence (id, source, app, record, record_by, digest, delivered_at, observed_at)
-           VALUES ('e1', 'n1', 'com.a', '1', 'rec', 'd', 1, 1);",
+         INSERT INTO assistant_evidence (id, source, app, record, record_by, digest, delivered_at)
+           VALUES ('e1', 'n1', 'com.a', '1', 'rec', 'd', 1);",
     )
     .unwrap();
     conn.pragma_update(None, "user_version", 43).unwrap();
@@ -699,10 +699,10 @@ fn red_line_notifications_are_forgotten() {
              '{"id":"n","kind":"notifications","apps":[{"app":"com.apple.MobileSMS","tier":"judge"},
                {"app":"com.tencent.xinWeChat","tier":"collect"},{"app":"com.apple.Photos","tier":"off"}]}', 0);
            INSERT INTO steward_evidence (id, source, app, record, record_by, digest, title, subtitle, body,
-             delivered_at, observed_at) VALUES
-             ('v1', 'n', 'com.apple.MobileSMS', 'a', 'uuid', 'd', '妈妈', '', '验证码 1234', 1, 1),
-             ('v2', 'n', 'com.tencent.xinWeChat', 'b', 'uuid', 'd', '同事', '', '开会', 1, 1),
-             ('v3', 'n', 'com.apple.Photos', '7:9@1.5', 'row', 'd', '回忆', '', '去年今天', 1, 1);
+             delivered_at) VALUES
+             ('v1', 'n', 'com.apple.MobileSMS', 'a', 'uuid', 'd', '妈妈', '', '验证码 1234', 1),
+             ('v2', 'n', 'com.tencent.xinWeChat', 'b', 'uuid', 'd', '同事', '', '开会', 1),
+             ('v3', 'n', 'com.apple.Photos', '7:9@1.5', 'row', 'd', '回忆', '', '去年今天', 1);
            INSERT INTO steward_items (id, source, key, title, body, at, seen_at) VALUES
              ('i1', 'n', 'uuid:a', 'com.apple.MobileSMS · 妈妈', '验证码 1234', 1, 1),
              ('i2', 'n', 'uuid:b', 'com.tencent.xinWeChat · 同事', '开会', 1, 1),

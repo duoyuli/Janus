@@ -13,8 +13,8 @@
 use super::work::Job;
 use super::{prompts, sidecar::Talk};
 use crate::db::{
-    Claim, LogEntry, LogKind, Message, MessageKind, Outcome, REQUESTS_MAX, Refused, SkipAsked, SkipWhy, SkipWrite,
-    Snapshot, TellAsked, TellWrite, Via, normalized,
+    Claim, LogEntry, LogKind, Message, MessageKind, Outcome, REQUESTS_MAX, Refused, SkipAsked, SkipWhy, Snapshot,
+    TellAsked, TellWrite, Via, normalized,
 };
 use crate::lang::{Lang, tr};
 use crate::orchestrator::App;
@@ -310,8 +310,9 @@ impl JudgeTalk<'_> {
                 }
             })
             .collect();
-        let skips: Vec<SkipWrite> =
-            skips.into_iter().map(|(event, why, note)| SkipWrite { event, why, note }).collect();
+        // Why each was let be goes into the receipt's request, not into the decisions: nothing
+        // reads it after.
+        let skips: Vec<String> = skips.into_iter().map(|(event, _, _)| event).collect();
         let log = LogEntry {
             id: new_id("l"),
             kind: LogKind::Judged,

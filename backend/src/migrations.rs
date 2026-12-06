@@ -411,6 +411,11 @@ pub const MIGRATIONS: &[Migration] = &[
         steps: &[Step::Custom(steps::steward::notices_kept_by_row_take_their_key)],
     },
     Migration {
+        version: 63,
+        name: "管家只写不读的列删掉：主动判断的决定不再存没打扰的原因、备注和告诉你的第几组，通知的证据不再存第一次读到的时间",
+        steps: &[Step::Custom(steps::steward::write_only_columns_go)],
+    },
+    Migration {
         version: 70,
         name: "Agent 的类型就是它的运行时：Agent 的记录去掉和 base 一样的 kind",
         steps: &[Step::Drop { at: Target::Config("connection"), field: "kind" }],

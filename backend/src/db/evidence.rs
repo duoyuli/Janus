@@ -53,8 +53,6 @@ pub struct Evidence {
     /// The conversation it belongs to, when the app said, within its source and app.
     pub thread: Option<String>,
     pub delivered_at: i64,
-    /// When Janus first read this version.
-    pub observed_at: i64,
 }
 
 /// Where the reading of a source's database got to: the last row read (its delivery time as
@@ -119,7 +117,7 @@ impl Db {
         for v in &read.versions {
             let kept = tx.execute(
                 "INSERT OR IGNORE INTO steward_evidence (id, source, app, record, record_by, digest, title, subtitle, body,
-                     thread, delivered_at, observed_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)",
+                     thread, delivered_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)",
                 params![
                     v.id,
                     v.source,
@@ -131,8 +129,7 @@ impl Db {
                     v.subtitle,
                     v.body,
                     v.thread,
-                    v.delivered_at,
-                    v.observed_at
+                    v.delivered_at
                 ],
             )?;
             if kept > 0 {
@@ -212,8 +209,8 @@ impl Db {
     pub fn evidence_of(&self, source: &str) -> Result<Vec<Evidence>> {
         let conn = self.0.lock().unwrap();
         let mut stmt = conn.prepare(
-            "SELECT id, source, app, record, record_by, digest, title, subtitle, body, thread, delivered_at, observed_at
-             FROM steward_evidence WHERE source = ?1 ORDER BY delivered_at, record, observed_at",
+            "SELECT id, source, app, record, record_by, digest, title, subtitle, body, thread, delivered_at
+             FROM steward_evidence WHERE source = ?1 ORDER BY delivered_at, record, rowid",
         )?;
         let rows = stmt.query_map(params![source], |r| {
             let by: String = r.get(4)?;
@@ -229,7 +226,6 @@ impl Db {
                 body: r.get(8)?,
                 thread: r.get(9)?,
                 delivered_at: r.get(10)?,
-                observed_at: r.get(11)?,
             })
         })?;
         Ok(rows.collect::<rusqlite::Result<_>>()?)

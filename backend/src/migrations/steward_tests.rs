@@ -84,3 +84,49 @@ fn notifications_kept_by_row_take_their_key_once() {
     let tx = conn.transaction().unwrap();
     assert_eq!(apply(&tx, &step, None).unwrap(), 0);
 }
+
+/// The names of `table`'s columns.
+fn columns(conn: &Connection, table: &str) -> Vec<String> {
+    conn.prepare(&format!("SELECT name FROM pragma_table_info('{table}')"))
+        .unwrap()
+        .query_map([], |r| r.get(0))
+        .unwrap()
+        .map(Result::unwrap)
+        .collect()
+}
+
+#[test]
+fn columns_only_ever_written_go_and_the_rows_stay() {
+    let path = temp_path("write-only-columns");
+    drop(super::tests::open(&path).unwrap());
+    let mut conn = Connection::open(&path).unwrap();
+    // As version 62 left them.
+    conn.execute_batch(
+        "ALTER TABLE steward_decisions ADD COLUMN why TEXT; ALTER TABLE steward_decisions ADD COLUMN note TEXT;
+         ALTER TABLE steward_decisions ADD COLUMN grp INTEGER;
+         ALTER TABLE steward_evidence ADD COLUMN observed_at INTEGER NOT NULL DEFAULT 0;
+         INSERT INTO steward_decisions (event, batch, attempt, kind, why, note, grp, message, at)
+           VALUES ('e1', 'b', 'a', 'skip', 'other', '广告', NULL, NULL, 1), ('e2', 'b', 'a', 'tell', NULL, NULL, 0, 'm', 1);
+         INSERT INTO steward_evidence (id, source, app, record, record_by, digest, delivered_at, observed_at)
+           VALUES ('v1', 'n', 'app', 'r', 'uuid', 'd', 1, 2);",
+    )
+    .unwrap();
+    let tx = conn.transaction().unwrap();
+    let step = Step::Custom(steps::steward::write_only_columns_go);
+    assert_eq!(apply(&tx, &step, None).unwrap(), 4);
+    assert_eq!(apply(&tx, &step, None).unwrap(), 0, "run again, nothing to drop");
+    tx.commit().unwrap();
+    let decisions = columns(&conn, "steward_decisions");
+    assert!(!["why", "note", "grp"].iter().any(|c| decisions.contains(&c.to_string())), "{decisions:?}");
+    assert!(!columns(&conn, "steward_evidence").contains(&"observed_at".to_string()));
+    let kinds: Vec<(String, Option<String>)> = conn
+        .prepare("SELECT kind, message FROM steward_decisions ORDER BY event")
+        .unwrap()
+        .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))
+        .unwrap()
+        .map(Result::unwrap)
+        .collect();
+    assert_eq!(kinds, [("skip".into(), None), ("tell".into(), Some("m".into()))]);
+    let n: i64 = conn.query_row("SELECT COUNT(*) FROM steward_evidence", [], |r| r.get(0)).unwrap();
+    assert_eq!(n, 1);
+}

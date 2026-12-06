@@ -210,10 +210,13 @@ pub fn assistant_becomes_steward(tx: &Transaction) -> Result<usize> {
                 r.get(0)
             })?;
         // Run again on a database that has both (its version set back), the rows join the new table,
-        // column by column: a later version may have added columns to it.
+        // column by column, the columns both have: a later version may have added columns to it, or
+        // dropped some.
         if there {
             let columns: Vec<String> = tx
-                .prepare(&format!("SELECT name FROM pragma_table_info('{name}')"))?
+                .prepare(&format!(
+                    "SELECT o.name FROM pragma_table_info('{name}') o JOIN pragma_table_info('{new}') n ON n.name = o.name"
+                ))?
                 .query_map([], |r| r.get::<_, String>(0))?
                 .map(|c| c.map(|c| format!("\"{c}\"")))
                 .collect::<rusqlite::Result<_>>()?;
@@ -590,4 +593,12 @@ pub fn notices_kept_by_row_take_their_key(tx: &Transaction) -> Result<usize> {
         }
     }
     Ok(changed)
+}
+
+/// Version 63: what was only ever written goes: why the steward let an event be, its note and
+/// which group a told event was in (`steward_decisions`), and when Janus first read a version of
+/// a notification (`steward_evidence`).
+pub fn write_only_columns_go(tx: &Transaction) -> Result<usize> {
+    Ok(super::drop_columns(tx, "steward_decisions", &["grp", "why", "note"])?
+        + super::drop_columns(tx, "steward_evidence", &["observed_at"])?)
 }

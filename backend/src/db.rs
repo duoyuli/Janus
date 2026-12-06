@@ -24,7 +24,7 @@ pub use inbox_marks::InboxMark;
 pub use judge::Judged;
 pub use judge::{
     BatchState, Claim, DecisionKind, Dropped, FIRST_WAIT, HOLD_MS, Listed, Outcome, REQUESTS_MAX, Refused, SeenEvent,
-    SkipAsked, SkipWhy, SkipWrite, Snapshot, TellAsked, TellWrite, normalized,
+    SkipAsked, SkipWhy, Snapshot, TellAsked, TellWrite, normalized,
 };
 pub use memories::{ChangeBy, Memory, MemoryChange, MemoryKind, MemoryRevision, MemoryWrite, NoteRef};
 pub use steward::{Item, LogEntry, LogKind, Looked, Message, MessageKind, Picture, Skipped, Via};

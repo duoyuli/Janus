@@ -51,9 +51,9 @@ fn record(n: &Notice, file: i64) -> (String, RecordBy) {
     }
 }
 
-/// A version of a notification; delivered before `keep_from`, only its key, times and app; with
+/// A version of a notification; delivered before `keep_from`, only its key, time and app; with
 /// `title_only` (it holds a card or ID number), only its title, the numbers masked.
-fn version(source: &str, n: &Notice, file: i64, now: i64, keep_from: i64, title_only: bool) -> Evidence {
+fn version(source: &str, n: &Notice, file: i64, keep_from: i64, title_only: bool) -> Evidence {
     let (record, record_by) = record(n, file);
     let words = |w: &str, max: usize| match (n.delivered >= keep_from, title_only) {
         (false, _) => None,
@@ -76,7 +76,6 @@ fn version(source: &str, n: &Notice, file: i64, now: i64, keep_from: i64, title_
         body: words(&n.body, BODY_MAX),
         thread: n.thread.clone(),
         delivered_at: n.delivered,
-        observed_at: now,
     }
 }
 
@@ -141,7 +140,7 @@ impl App {
                 match verdict.sort(item, &n.app) {
                     Sorted::Skip(s) => read.skipped.extend(fresh.then_some(s)),
                     Sorted::Keep(item) => {
-                        read.versions.push(version(&source.id, n, file, now, keep_from, title_only));
+                        read.versions.push(version(&source.id, n, file, keep_from, title_only));
                         read.items.extend(fresh.then_some(item));
                     }
                 }
