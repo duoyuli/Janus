@@ -139,10 +139,25 @@ impl McpRouter {
         }
     }
 
-    /// The run stopped: stop every server and start no more.
+    /// The run stopped: stop every server and start no more. A slot someone holds right now (a
+    /// server starting, a request looking at it) is emptied as soon as they let go of it, so a
+    /// server stored there meanwhile does not outlive the run.
     pub(super) fn close(&self) {
         self.closed.store(true, Ordering::SeqCst);
-        self.stop_where(|_| true);
+        let slots: Vec<Arc<Slot>> = self.backends.lock().unwrap().values().cloned().collect();
+        for slot in slots {
+            if let Ok(mut held) = slot.try_lock() {
+                if let Some(b) = held.take() {
+                    b.stop();
+                }
+            } else if let Ok(rt) = tokio::runtime::Handle::try_current() {
+                rt.spawn(async move {
+                    if let Some(b) = slot.lock().await.take() {
+                        b.stop();
+                    }
+                });
+            }
+        }
     }
 
     /// An item changed or went away: its running server stops, and the next use starts it as it
@@ -665,6 +680,38 @@ mod tests {
         assert!(busy.usable(), "a server in use stays");
         router.close();
         assert!(!busy.usable());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// A run that stops while one of its servers is starting (its slot held) stops that server once
+    /// the start is through, instead of leaving it running in its slot until the run is dropped.
+    #[tokio::test]
+    async fn closing_stops_a_server_stored_while_closing() {
+        let dir = crate::scratch::dir("close-held");
+        let script = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("testdata/fake_mcp.py");
+        let server = McpServer::Stdio {
+            command: "python3".into(),
+            args: vec![script.to_string_lossy().into()],
+            env_keys: vec![],
+        };
+        let (values, log) = (crate::library::McpValues::default(), dir.join("log"));
+        let sandbox = crate::layout::Sandbox { home: dir.join("home"), tmp: dir.join("tmp") };
+        let started =
+            Backend::start(&server, &values, &sandbox, &dir, || crate::util::open_log(&log), START_WAIT).await.unwrap();
+        let router = McpRouter::default();
+        let slot = router.slot("late");
+        let mut held = slot.lock().await;
+        router.close();
+        *held = Some(started.clone());
+        drop(held);
+        for _ in 0..200 {
+            if !started.usable() {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+        assert!(!started.usable(), "the server stored while the run closed is stopped");
+        assert!(slot.lock().await.is_none(), "and its slot is empty");
         let _ = std::fs::remove_dir_all(&dir);
     }
 }
