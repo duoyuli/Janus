@@ -4,6 +4,14 @@ Janus 的版本按日期命名，新版本写在最上面，每节列出这一�
 
 Janus versions are named by date, newest first. Each section lists the changes of that version: what people can see, and bug fixes, performance and stability improvements (internal ones included), in Chinese and then in English. Write the section for a version in `CHANGELOG.md` before releasing it: the `Release` workflow uses that section as the GitHub Release notes and fails when there is no `## <version>` section. A release candidate (RC) gets a section too, titled with its version (`## 2026.11.27-rc.1`); when its changes ship in a stable version, merge those RC sections into the stable one. See [CI and releases](docs/operations/20261101-ci_release.md#release) for the format and the release steps.
 
+## 2026.12.07
+
+- 改进：内容和 2026.12.06.7 相同。装着测试版 2026.12.07-rc.6 的 Mac 切回稳定版后，能从这一版回到稳定版的更新。
+- 文档：README 里管家的信息源按「这台 Mac」「Apple 应用」「账号」「服务」四组写，补上不读的内容和登录凭据只存在本机。
+
+- Improved: the same as 2026.12.06.7. A Mac on the 2026.12.07-rc.6 candidate that switches back to the stable channel gets stable updates again from this version.
+- Docs: the README describes the Steward's sources in four groups, This Mac, Apple apps, Accounts and Services, with what it never reads and that sign-ins stay on this Mac.
+
 ## 2026.12.06.7
 
 - 新功能：管家能连接你的账号了。在「上下文 › 信息源」的「添加」里选 GitHub、Gmail、Notion，或者填一个自己的远程 MCP 服务器（HTTP 或 SSE）。连接前先写明会读什么、不读什么、经过谁。GitHub 在浏览器里授权，Janus 只请求读通知的权限；Gmail 用邮箱和应用专用密码（要先开两步验证），只读地打开邮箱，不发信、不改动，连「已读」都不会标；Notion 在浏览器里登录后回到这台 Mac。保存前能预览按现在的设置会收进几条、跳过几条。
