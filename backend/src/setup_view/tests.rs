@@ -201,6 +201,10 @@ fn a_draft_shows_its_controls_and_whether_it_may_lead() {
         (Some(false), Some("绑定 Agent 后才能担任负责人"))
     );
     assert!(unbound["permissions"].as_array().unwrap().is_empty());
+    // The tile of the draft being typed: its initials, or the first letters of its name.
+    let named = role_draft(&json!({ "connection": "", "name": "data eng", "init": "" }), &conns, Zh);
+    let given = role_draft(&json!({ "connection": "", "name": "data eng", "init": "数" }), &conns, Zh);
+    assert_eq!((named["displayInit"].as_str(), given["displayInit"].as_str()), (Some("DA"), Some("数")));
 }
 
 /// Each Agent says what a chat with it itself runs on (its default permissions) and, when it

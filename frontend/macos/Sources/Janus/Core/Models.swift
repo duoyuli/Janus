@@ -55,17 +55,11 @@ struct Role: Hashable, Identifiable {
     }
 
     /// What its tile shows without a picture, as the service writes it (`displayInit`).
-    var displayInitials: String { json["displayInit"].string ?? Role.initials(initials, name: name) }
+    var displayInitials: String { json["displayInit"].str }
     /// What it does, its permission choices and whether it has instructions, in one line.
     var line: String { json["line"].str }
     /// The model it runs, and its effort; nil until it is bound to an Agent.
     var modelLine: String? { json["modelLine"].string }
-
-    /// A digital employee's initials, or (none given) the first two letters of its name, without
-    /// spaces and in capitals. Every avatar of a role, a member or a proposed employee uses it.
-    static func initials(_ given: String, name: String) -> String {
-        given.isEmpty ? String(name.replacingOccurrences(of: " ", with: "").prefix(2)).uppercased() : given
-    }
 }
 
 /// A workspace: a folder, its shared material and its team (`backend/src/agents/workspaces.rs`).

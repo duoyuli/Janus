@@ -133,12 +133,14 @@ private func kinds(_ rows: [Conversation.Row]) -> [String] {
     #expect(run.isDiff && run.ofRun)
 }
 
-/// A member's card says what it is responsible for and how it runs; the person and Janus have none.
+/// A member's card says what it is responsible for and how it runs, as the view words it; the
+/// person and Janus have none.
 @Test func aMembersCardSaysItsDutyAndSetup() {
-    let m: JSON = ["id": "m1", "name": "何嘉言", "desc": "负责三表分析", "permission": "Bypass permissions", "effort": "high"]
-    let w = RunModel.Who(id: "m1", name: "何嘉言", initials: "财", color: "#8a5a2b", runtime: "Claude", model: "", lead: false, m: m)
+    let line = MemberLine(["id": "m1", "displayInit": "财", "setup": "Claude · 默认模型 · high · Bypass permissions", "pill": ["text": "", "tone": "gray"]])
+    #expect(line.initials == "财" && line.setup == "Claude · 默认模型 · high · Bypass permissions")
+    let m: JSON = ["id": "m1", "name": "何嘉言", "desc": "负责三表分析"]
+    let w = RunModel.Who(id: "m1", name: "何嘉言", initials: line.initials, color: "#8a5a2b", runtime: "Claude", model: "", lead: false, m: m, setup: line.setup)
     #expect(w.duty == "负责三表分析")
-    #expect(w.setup == "Claude · \(L.text("默认模型")) · high · Bypass permissions")
     let none = RunModel.Who(id: "janus", name: "Janus", initials: "JN", color: "#8a94a6", runtime: "", model: "", lead: false, m: .null)
     #expect(none.duty.isEmpty && none.setup.isEmpty)
 }

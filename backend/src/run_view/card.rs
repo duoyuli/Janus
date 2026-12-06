@@ -81,10 +81,15 @@ pub fn pending(n: usize, l: Lang) -> Pill {
 
 /// One member's row in the team panel.
 #[derive(Clone, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct MemberLine {
     pub id: String,
     /// Its name in the team snapshot.
     pub name: String,
+    /// What its tile shows without a picture: its initials, or the first letters of its name.
+    pub display_init: String,
+    /// How it runs: its Agent, model, effort and permission mode.
+    pub setup: String,
     pub lead: bool,
     /// What it is doing: a collaborator with no task in progress is idle, whatever its last
     /// status said; nobody works in a finished run.
@@ -193,6 +198,8 @@ pub(super) fn members(st: &RunState, failed_checks: &BTreeMap<String, usize>, w:
             MemberLine {
                 id: id.clone(),
                 name: w.name(id),
+                display_init: w.init(id),
+                setup: w.setup(id),
                 lead: *lead,
                 phase,
                 pill: w.phase_pill(phase),

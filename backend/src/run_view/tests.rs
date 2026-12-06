@@ -753,6 +753,24 @@ fn the_view_has_the_leads_last_reply_and_each_members_name() {
     assert_eq!(names, [("lead", "林黛"), ("researcher", "王研")]);
 }
 
+/// Each member's row says what its tile shows and how it runs: a member without initials shows
+/// the first two letters of its name, one without a model runs the Agent's default, one whose
+/// Agent has no permission modes says so.
+#[test]
+fn each_member_has_its_initials_and_how_it_runs() {
+    let log = goal_run();
+    let team = json!({ "team": [
+        { "id": "lead", "name": "dev ops", "lead": true, "connection_name": "Codex", "model": "gpt-5", "init": "" },
+        { "id": "researcher", "name": "何嘉言", "init": "财", "connection_name": "Claude", "effort": "high",
+          "permission": "Bypass permissions" },
+    ] });
+    let zh = log.view_in(Lang::Zh, true, &team);
+    let rows: Vec<(&str, &str)> = zh.members.iter().map(|m| (m.display_init.as_str(), m.setup.as_str())).collect();
+    assert_eq!(rows, [("DE", "Codex · gpt-5 · Agent 没有权限模式"), ("财", "Claude · 默认模型 · high · Bypass permissions")]);
+    let en = log.view_in(Lang::En, true, &team);
+    assert_eq!(en.members[1].setup, "Claude · Default Model · high · Bypass permissions");
+}
+
 /// Asked with a session and `events`, the view brings the events that session's rows are drawn
 /// from and its newest one, in seq order, and nothing of the other sessions; without, none.
 #[test]

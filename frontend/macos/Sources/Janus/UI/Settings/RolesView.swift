@@ -121,7 +121,7 @@ struct RoleEditor: View {
     @Local private var saving = false
     @Local private var colors = false
     /// What the service says of the draft: whether it may lead, and its Agent's controls with the
-    /// draft's values (`POST /api/roles/draft`).
+    /// draft's values and its tile's initials (`POST /api/roles/draft`).
     @Local private var judged: JSON = .null
     /// The picture chosen here, saved with the role.
     @Local private var picture = PictureChange.unchanged
@@ -139,7 +139,7 @@ struct RoleEditor: View {
                     subtitle: store.roleStats["roles"][r["id"].str]["line"].str) {
             // The picture and the color in one place: a click opens both, an image dropped on it is taken.
             Button { colors.toggle() } label: {
-                Avatar(initials: Role.initials(r["init"].str, name: r["name"].str), color: r["color"].str, size: 40,
+                Avatar(initials: judged["displayInit"].str, color: r["color"].str, size: 40,
                        role: picture == .remove ? "" : r["id"].str, picture: chosen)
             }
             .buttonStyle(.plain).hoverable(12).help(L.text("换头像：选颜色或图片，也可以直接把图片拖进来")).accessibilityLabel(L.text("数字员工头像"))
@@ -266,7 +266,7 @@ struct RoleEditor: View {
         }
         .frame(minWidth: 620, idealWidth: 680, minHeight: 480, idealHeight: 760)
         .onAppear { r = original }
-        .task(id: "\(r["connection"].str)|\(r["session"])|\(c?["options"] ?? .null)") {
+        .task(id: "\(r["connection"].str)|\(r["session"])|\(c?["options"] ?? .null)|\(r["name"].str)|\(r["init"].str)") {
             if let j = try? await store.api.post("/api/roles/draft", r) { judged = j; store.roleEditorJudged = j }
         }
         .task { await store.loadLibrary() }

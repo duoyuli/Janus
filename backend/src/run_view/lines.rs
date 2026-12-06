@@ -94,13 +94,15 @@ pub enum Line {
 /// One proposed employee on its card, by its number in the proposal (`n`); the instructions are
 /// read with the proposal (`GET /api/runs/{id}/proposal`).
 #[derive(Clone, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct ProposedLine {
     pub n: String,
     pub name: String,
     pub desc: String,
     pub group: String,
     pub color: String,
-    pub init: String,
+    /// What its tile shows without a picture (`setup_view::initials`).
+    pub display_init: String,
     pub lead: bool,
 }
 
@@ -915,7 +917,7 @@ fn proposal(e: &Event, d: &Value, st: &RunState, w: &Words) -> Line {
             desc: text(&r["desc"]),
             group: text(&r["group"]),
             color: text(&r["color"]),
-            init: text(&r["init"]),
+            display_init: crate::setup_view::initials(&text(&r["init"]), &text(&r["name"])),
             lead: truthy(&r["lead"]),
         })
         .collect();

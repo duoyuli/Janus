@@ -232,6 +232,12 @@ pub(super) async fn proposal(
     let Some(open) = app.open_proposal(&id)? else { return reply(Value::Null) };
     let mut out = json!(open);
     out["groups"] = json!(open.groups(lang));
+    for r in out["roles"].as_array_mut().into_iter().flatten() {
+        r["displayInit"] = json!(crate::setup_view::initials(
+            r["init"].as_str().unwrap_or(""),
+            r["name"].as_str().unwrap_or("")
+        ));
+    }
     reply(out)
 }
 

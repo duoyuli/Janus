@@ -526,17 +526,12 @@ final class RunModel {
         let id, name, initials, color, runtime, model: String; let lead: Bool; let m: JSON
         /// The digital employee it was made from, whose picture it shows; none for the person and Janus.
         var role = ""
+        /// How it runs: the agent, the model, the effort and the permission mode, as the view
+        /// words it (`MemberLine.setup`); empty for the person and Janus.
+        var setup = ""
 
         /// What it is responsible for (the team snapshot's `desc`).
         var duty: String { m["desc"].str }
-        /// How it runs: the agent, the model, the effort and the permission mode; empty for the
-        /// person and Janus.
-        var setup: String {
-            guard m != .null else { return "" }
-            let agent = [runtime, model.isEmpty ? L.text("默认模型") : model, m["effort"].str].filter { !$0.isEmpty }
-            let permission = m["permission"].truthy ? m["permission"].str : L.text("Agent 没有权限模式")
-            return (agent + [permission]).joined(separator: " · ")
-        }
     }
 
     func who(_ id: String) -> Who {
@@ -551,12 +546,13 @@ final class RunModel {
         let name = m["name"].str
         // A chat's one member holds the main session but leads nobody: it looks like its role.
         let lead = m["lead"].truthy && !isChat
-        let initials = Role.initials(m["init"].str, name: name)
+        let line = state.members.first { $0.id == id }
         // A role without a color of its own is slate; the lead's is the one colored tile.
         let own = m["color"].str
         let color = Avatar.neutral.contains(own.lowercased()) ? (lead ? Avatar.lead : Avatar.slate) : own
         let rt = m["connection_name"].str
-        return Who(id: id, name: name, initials: initials, color: color, runtime: rt, model: m["model"].str, lead: lead, m: m, role: m["role_id"].str)
+        return Who(id: id, name: name, initials: line?.initials ?? "", color: color, runtime: rt, model: m["model"].str, lead: lead, m: m,
+                   role: m["role_id"].str, setup: line?.setup ?? "")
     }
 }
 

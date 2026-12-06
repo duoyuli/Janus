@@ -475,6 +475,10 @@ struct RunState {
 /// what it is doing, what it is on, and how its work in this run went.
 struct MemberLine {
     let id: String
+    /// What its tile shows without a picture.
+    let initials: String
+    /// How it runs: its Agent, model, effort and permission mode, in the server's words.
+    let setup: String
     let lead: Bool
     let phase: AgentPhase
     /// What it is doing, in the server's words and colour.
@@ -488,6 +492,8 @@ struct MemberLine {
 
     init(_ j: JSON) {
         id = j["id"].str
+        initials = j["displayInit"].str
+        setup = j["setup"].str
         lead = j["lead"].bool ?? false
         phase = AgentPhase(j["phase"].str)
         pill = servedPill(j["pill"])

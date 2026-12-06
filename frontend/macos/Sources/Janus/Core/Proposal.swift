@@ -49,7 +49,7 @@ struct ProposedRole: Hashable {
         desc = j["desc"].str
         group = j["group"].str
         prompt = j["prompt"].str
-        initials = Role.initials(j["init"].str, name: j["name"].str)
+        initials = j["displayInit"].str
         color = j["color"].truthy ? j["color"].str : "#64748b"
         lead = j["lead"].truthy
         existing = j["existing"].truthy

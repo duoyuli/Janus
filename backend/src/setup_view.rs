@@ -320,7 +320,7 @@ pub fn stat_line(x: &Value, runs: i64, lang: Lang) -> Option<String> {
 }
 
 /// What the digital employee editor shows of the draft being edited (`POST /api/roles/draft`):
-/// whether it may lead (it is bound to an Agent that pursues goals with /goal: Codex and Claude
+/// what its tile shows without a picture, whether it may lead (it is bound to an Agent that pursues goals with /goal: Codex and Claude
 /// Code, not Pi, `Runtime::can_lead`) and the line under that switch, and its Agent's session controls split into permission
 /// modes and other options, each with the value the draft gives it (the control's default when the
 /// draft leaves it open). A select left with one option (Codex's Collaboration mode once Plan is
@@ -343,6 +343,7 @@ pub fn role_draft(draft: &Value, connections: &[Value], lang: Lang) -> Value {
     let others: Vec<Value> = all.iter().filter(|x| !is_permission(x)).map(with_value).collect();
     let runtime = c.and_then(|c| crate::agents::Runtime::of(s(&c["base"])).ok());
     json!({
+        "displayInit": initials(s(&draft["init"]), s(&draft["name"])),
         "canLead": runtime.is_some_and(crate::agents::Runtime::can_lead),
         "leadNote": match runtime {
             Some(r) if r.can_lead() => {

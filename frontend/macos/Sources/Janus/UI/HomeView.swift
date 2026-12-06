@@ -497,7 +497,7 @@ struct WorkspaceEditor: View {
                     Avatar(initials: r.displayInitials, color: r.color, size: 24, role: r.id)
                     VStack(alignment: .leading, spacing: 1) {
                         Text(r.name).font(.body.weight(.medium))
-                        Text(c.map { "\($0["name"].str) · \(r.model.isEmpty ? L.text("默认模型") : r.model)" } ?? L.text("未绑定 Agent")).font(.caption).foregroundStyle(.secondary)
+                        Text(c.map { "\($0["name"].str) · \(r.modelLine ?? "")" } ?? L.text("未绑定 Agent")).font(.caption).foregroundStyle(.secondary)
                     }
                     Spacer()
                     Text(r.json["permLabel"].str.isEmpty ? "—" : r.json["permLabel"].str).font(.caption).foregroundStyle(.secondary)

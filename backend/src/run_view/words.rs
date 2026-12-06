@@ -19,6 +19,10 @@ pub struct Words {
     names: HashMap<String, String>,
     /// Each member's Agent by name (`connection_name`).
     runtimes: HashMap<String, String>,
+    /// What each member's tile shows without a picture (`setup_view::initials`).
+    inits: HashMap<String, String>,
+    /// How each member runs: its Agent, model, effort and permission mode, in one line.
+    setups: HashMap<String, String>,
     /// The run's members in the snapshot's order, each with whether it leads.
     pub team: Vec<(String, bool)>,
     /// What the run is called in the lists (`row_title`), when the service knows its record.
@@ -34,7 +38,20 @@ impl Words {
         let names = members.iter().map(|m| (text(&m["id"]), text(&m["name"]))).collect();
         let runtimes = members.iter().map(|m| (text(&m["id"]), text(&m["connection_name"]))).collect();
         let team = members.iter().map(|m| (text(&m["id"]), super::truthy(&m["lead"]))).collect();
-        Words { lang, names, runtimes, team, title: String::new(), zone }
+        let inits =
+            members.iter().map(|m| (text(&m["id"]), crate::setup_view::initials(&text(&m["init"]), &text(&m["name"])))).collect();
+        let setups = members.iter().map(|m| (text(&m["id"]), setup_line(m, lang))).collect();
+        Words { lang, names, runtimes, inits, setups, team, title: String::new(), zone }
+    }
+
+    /// What member `id`'s tile shows without a picture.
+    pub fn init(&self, id: &str) -> String {
+        self.inits.get(id).cloned().unwrap_or_default()
+    }
+
+    /// How member `id` runs, in one line.
+    pub fn setup(&self, id: &str) -> String {
+        self.setups.get(id).cloned().unwrap_or_default()
     }
 
     /// Who an id is: the person, Janus, or a member by its name.
@@ -519,4 +536,22 @@ pub struct PermissionOption {
     pub kind: String,
     pub label: String,
     pub help: String,
+}
+
+/// How the member snapshot `m` runs: its Agent, its model (the Agent's default when it names none),
+/// its effort, and its permission mode (or that its Agent has none).
+fn setup_line(m: &Value, lang: Lang) -> String {
+    let model = text(&m["model"]);
+    let model = if model.is_empty() { lang.pick("默认模型", "Default Model").to_string() } else { model };
+    let permission = text(&m["permission"]);
+    let permission = if permission.is_empty() {
+        lang.pick("Agent 没有权限模式", "The Agent has no permission mode").to_string()
+    } else {
+        permission
+    };
+    [text(&m["connection_name"]), model, text(&m["effort"]), permission]
+        .into_iter()
+        .filter(|p| !p.is_empty())
+        .collect::<Vec<_>>()
+        .join(" · ")
 }

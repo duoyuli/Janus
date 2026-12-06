@@ -522,7 +522,7 @@ struct ProposalLine {
         proposal = j["proposal"].int ?? 0
         title = j["title"].str
         roles = j["roles"].array.map {
-            Employee(n: $0["n"].str, name: $0["name"].str, desc: $0["desc"].str, initials: Role.initials($0["init"].str, name: $0["name"].str),
+            Employee(n: $0["n"].str, name: $0["name"].str, desc: $0["desc"].str, initials: $0["displayInit"].str,
                      color: $0["color"].truthy ? $0["color"].str : "#64748b", lead: $0["lead"].truthy)
         }
         state = State(rawValue: j["state"].str) ?? .replaced
