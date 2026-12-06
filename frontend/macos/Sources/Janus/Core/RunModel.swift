@@ -587,3 +587,16 @@ struct Drawing: Equatable {
         return .merge(Drawing(session: session, open: want, generation: generation))
     }
 }
+
+extension RunModel {
+    /// Comments on a diff as one message, written by the server in the run's language
+    /// (`POST /api/runs/{id}/diff/message`).
+    func diffMessage(_ body: JSON) async throws -> String {
+        try await api.post("/api/runs/\(id)/diff/message", body)["text"].str
+    }
+
+    /// The diff at `path`, file by file, as the server reads it (`GET /api/runs/{id}/diff`).
+    func diff(_ path: String) async throws -> [DiffFile] {
+        try await api.get("/api/runs/\(id)/diff?path=\(API.q(path))")["files"].array.map(DiffFile.init)
+    }
+}

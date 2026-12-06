@@ -475,7 +475,7 @@ struct WorkspaceEditor: View {
         .task(id: path) {
             try? await Task.sleep(nanoseconds: 250_000_000)
             // Not `empty ? nil : …`: JSON takes nil literals, so that `nil` would be `JSON.null`.
-            if path.trimmingCharacters(in: .whitespaces).isEmpty { inspect = nil } else { inspect = try? await store.api.get("/api/inspect?path=\(API.q(path))") }
+            if path.trimmingCharacters(in: .whitespaces).isEmpty { inspect = nil } else { inspect = await store.inspectFolder(path) }
         }
     }
 

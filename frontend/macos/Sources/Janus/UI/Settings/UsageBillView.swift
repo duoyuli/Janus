@@ -54,7 +54,7 @@ struct UsageBillView: View {
         syncing = true
         defer { syncing = false }
         do {
-            _ = try await store.api.post("/api/prices/sync", [:])
+            try await store.syncPrices()
             await load()
         } catch {
             store.show(L.text("同步价格失败：\(error.localizedDescription)"))
@@ -63,8 +63,7 @@ struct UsageBillView: View {
 
     private func load() async {
         do {
-            let j = try await store.api.get("/api/usage/receipt?period=\(period.rawValue)")
-            bill = UsageBill(j["receipt"])
+            bill = try await store.usageBill(period)
             failure = nil
         } catch {
             failure = error.localizedDescription

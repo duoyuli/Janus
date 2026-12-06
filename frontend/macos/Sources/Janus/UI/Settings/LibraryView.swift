@@ -546,29 +546,20 @@ struct LibraryView: View {
         guard i["kind"].str == "skill" else { Task { await store.editMcp(i) }; return }
         Task {
             do {
-                let full = try await store.api.get("/api/library/items/\(i["id"].str)")
+                let full = try await store.librarySkill(i["id"].str)
                 sheet = .skill(["id": full["id"], "name": full["name"], "content": full["content"]])
             } catch { store.show(error.localizedDescription) }
         }
     }
 
     private func refresh(_ i: JSON) {
-        Task {
-            do {
-                let r = try await store.api.post("/api/library/items/\(i["id"].str)/refresh")
-                await store.loadLibrary()
-                store.show(r["text"].str)
-            } catch { store.show(error.localizedDescription) }
-        }
+        Task { await store.refreshLibraryItem(i["id"].str) }
     }
 
     private func remove(_ i: JSON) {
         let note = L.text("进行中的任务不受影响；这个服务器会停下，它的值一起删除。")
         guard confirm(L.text("删除 \(i["name"].str)？"), note, ok: L.text("删除")) else { return }
-        Task {
-            do { try await store.api.delete("/api/library/items/\(i["id"].str)"); await store.loadLibrary() }
-            catch { store.show(error.localizedDescription) }
-        }
+        Task { await store.deleteLibraryItem(i["id"].str) }
     }
 
     private func scanFolder() {
@@ -583,7 +574,7 @@ struct LibraryView: View {
         folder = .scanning
         Task {
             do {
-                let preview = try await store.api.post("/api/library/skills/scan", ["path": JSON(u.path)])
+                let preview = try await store.scanSkillFolder(u.path)
                 let imported = importedNames(preview)
                 folderPicks = Set(preview["offers"].array.map { $0["path"].str }.filter { imported[$0] == nil })
                 folder = .choosing(preview)
@@ -599,7 +590,7 @@ struct LibraryView: View {
         folder = .importing(preview)
         Task {
             do {
-                let result = try await store.api.post("/api/library/skills/import", ["path": preview["path"], "paths": JSON(paths)])
+                let result = try await store.importSkills(from: preview["path"], paths)
                 let imported = result["imported"].array
                 if result["warnings"].strings.isEmpty {
                     folder = .idle
@@ -609,7 +600,6 @@ struct LibraryView: View {
                     updated["warnings"] = result["warnings"]
                     folder = .choosing(updated)
                 }
-                await store.loadLibrary()
                 if !imported.isEmpty {
                     store.show(L.text("已导入 \(imported.map { $0["name"].str }.joined(separator: L.text("、")))"))
                 }
@@ -627,12 +617,11 @@ struct LibraryView: View {
         Task {
             defer { adding = false }
             do {
-                let s = try await store.api.post("/api/library/sources", ["url": JSON(url)], timeout: 240)
+                let s = try await store.addLibrarySource(url)
                 link = ""
                 picks[s["id"].str] = Set(s["offers"].array.map { $0["path"].str })
                 groupsOpen[Self.key(.source(s["id"].str))] = true
                 choosing.insert(s["id"].str)
-                await store.loadLibrary()
                 store.show(L.text("找到 \(s["offers"].array.count) 个 Skill，选择要导入的"))
             } catch { store.show(error.localizedDescription) }
         }
@@ -641,20 +630,16 @@ struct LibraryView: View {
     private func importOffers(_ id: String, _ paths: [String]) {
         Task {
             do {
-                let r = try await store.api.post("/api/library/sources/\(id)/import", ["paths": JSON(paths)])
+                let imported = try await store.importFromSource(id, paths)
                 picks[id] = []
-                await store.loadLibrary()
-                store.show(L.text("已导入 \(r.array.map { $0["name"].str }.joined(separator: L.text("、")))"))
+                store.show(L.text("已导入 \(imported.map { $0["name"].str }.joined(separator: L.text("、")))"))
             } catch { store.show(error.localizedDescription) }
         }
     }
 
     private func removeSource(_ s: JSON) {
         guard confirm(L.text("删除来源 \(s["url"].str)？"), L.text("本机的仓库副本会删除。还有从它导入的资源时不能删除。"), ok: L.text("删除")) else { return }
-        Task {
-            do { try await store.api.delete("/api/library/sources/\(s["id"].str)"); await store.loadLibrary() }
-            catch { store.show(error.localizedDescription) }
-        }
+        Task { await store.deleteLibrarySource(s["id"].str) }
     }
 }
 
@@ -690,51 +675,5 @@ private extension View {
             .background(alignment: .leading) {
                 TreeGuide(last: last).stroke(Color.line, lineWidth: 1).frame(width: TreeGuide.width)
             }
-    }
-}
-
-/// A skill written in Janus: name, description and body when new; the whole SKILL.md when edited.
-struct SkillEditor: View {
-    let store: AppStore
-    let draft: JSON
-    @Environment(\.dismiss) private var dismiss
-    @Local private var d: JSON = [:]
-    @Local private var saving = false
-
-    var body: some View {
-        let editing = d["id"].truthy
-        let unnamed = d["name"].str.trimmingCharacters(in: .whitespaces).isEmpty
-        SheetLayout(title: editing ? L.text("编辑 Skill") : L.text("新建 Skill"), scrolls: false) {
-            VStack(alignment: .leading, spacing: 10) {
-                TextField(L.text("名称：小写字母、数字和 -，例如 release-notes"), text: field("name")).textFieldStyle(.roundedBorder)
-                if !editing {
-                    TextField(L.text("什么时候用，例如：写发布说明时使用"), text: field("description")).textFieldStyle(.roundedBorder)
-                }
-                Text(editing ? L.text("SKILL.md（名称以上面填写的为准）") : L.text("正文：Agent 使用这个 Skill 时读到的说明")).font(.caption).foregroundStyle(.secondary)
-                TextArea(text: field("content"), minHeight: 260, mono: true, label: editing ? "SKILL.md" : L.text("正文"))
-            }
-        } footer: {
-            SheetActions(primary: L.text("保存"), dirty: d != draft, busy: saving, disabled: unnamed, help: unnamed ? L.text("先填写名称") : "") { save() }
-        }
-        .frame(minWidth: 580, idealWidth: 640, minHeight: 460, idealHeight: 560)
-        .onAppear { d = draft }
-    }
-
-    private func field(_ k: String) -> Binding<String> { Binding(get: { d[k].str }, set: { d[k] = JSON($0) }) }
-
-    private func save() {
-        saving = true
-        Task {
-            defer { saving = false }
-            do {
-                let body: JSON = ["name": d["name"], "description": d["description"], "content": d["content"]]
-                let item = d["id"].truthy
-                    ? try await store.api.put("/api/library/skills/\(d["id"].str)", body)
-                    : try await store.api.post("/api/library/skills", body)
-                await store.loadLibrary()
-                store.show(L.text("已保存 Skill \(item["name"].str)"))
-                dismiss()
-            } catch { store.show(error.localizedDescription) }
-        }
     }
 }

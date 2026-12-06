@@ -59,3 +59,17 @@ private func lines(containing text: String, except: Set<String> = []) throws -> 
     #expect(try lines(containing: "NSPasteboard.general", except: ["Components.swift"]).isEmpty, "use copyText")
     #expect(try lines(containing: "ByteCountFormatter").isEmpty, "use L.bytes")
 }
+
+/// A page asks the store or the run model, which sends the request: requests written in the views
+/// had drifted from escaping their ids (`API.q`). Pictures are read by the component given an `API`.
+@Test func pagesDoNotSendRequests() throws {
+    let ui = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("../../Sources/Janus/UI").standardizedFileURL
+    var found: [String] = []
+    for case let url as URL in FileManager.default.enumerator(at: ui, includingPropertiesForKeys: nil)! where url.pathExtension == "swift" {
+        for (n, line) in try String(contentsOf: url, encoding: .utf8).split(separator: "\n", omittingEmptySubsequences: false).enumerated() {
+            let code = line.components(separatedBy: "//").first ?? ""
+            if ["api.get(", "api.post(", "api.put(", "api.delete("].contains(where: code.contains) { found.append("\(url.lastPathComponent):\(n + 1)") }
+        }
+    }
+    #expect(found.isEmpty, "move into the store: \(found)")
+}

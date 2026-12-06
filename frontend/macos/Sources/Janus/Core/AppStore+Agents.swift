@@ -29,6 +29,35 @@ extension AppStore {
         }
     }
 
+    /// What an Agent's configuration on this Mac would bring in (`GET /api/local-config`), for the
+    /// editor's import preview.
+    func localConfig(kind: String, source: String) async throws -> JSON {
+        try await api.get("/api/local-config?kind=\(API.q(kind))&source=\(API.q(source))")
+    }
+
+    /// The id the service suggests for a new Agent of `kind` named `name`.
+    func suggestedAgentId(kind: String, name: String) async -> JSON? {
+        try? await api.get("/api/agent-id?kind=\(API.q(kind))&name=\(API.q(name))")["id"]
+    }
+
+    /// Connection `id`'s environment text with its private values, for its editor.
+    func savedEnvText(_ id: String) async -> JSON? {
+        try? await api.get("/api/connections/\(API.q(id))/env")["envText"]
+    }
+
+    /// `text` with the auth's template variables it does not set yet, after what is there.
+    func envTemplate(text: JSON, kind: JSON, auth: JSON) async throws -> JSON {
+        try await api.post("/api/agent-env/template", ["text": text, "kind": kind, "auth": auth])["text"]
+    }
+
+    /// What the digital employee editor shows of draft `r` (`POST /api/roles/draft`), kept for the
+    /// end-to-end state too; nil when it could not be read.
+    func judgeRoleDraft(_ r: JSON) async -> JSON? {
+        guard let j = try? await api.post("/api/roles/draft", r) else { return nil }
+        roleEditorJudged = j
+        return j
+    }
+
     /// Called when an Agent card's runtime line goes away: the person has seen this update's word.
     func acknowledgeAutoUpdate(_ a: JSON) {
         let job = a["job"]

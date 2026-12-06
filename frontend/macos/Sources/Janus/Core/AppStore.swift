@@ -318,7 +318,7 @@ final class AppStore {
     /// Sources whose remote moved on since the last fetch (the server checks every few hours).
     /// Prepares a server again: a command started once in its sandbox, a URL reached; its tools counted.
     func warmMcp(_ id: String) async {
-        do { _ = try await api.post("/api/library/mcp/\(id)/warm") } catch { show(error.localizedDescription) }
+        do { _ = try await api.post("/api/library/mcp/\(API.q(id))/warm") } catch { show(error.localizedDescription) }
         await loadLibrary()
     }
 
@@ -683,9 +683,15 @@ final class AppStore {
                 editingMcp = McpEditing(edit: try await mcpEdit(McpDraft()), item: nil, json: json)
                 return
             }
-            let start = try await api.get("/api/library/mcp/\(item["id"].str)/draft")
+            let start = try await api.get("/api/library/mcp/\(API.q(item["id"].str))/draft")
             editingMcp = McpEditing(edit: McpEdit(start), item: item, json: json)
         } catch { show(error.localizedDescription) }
+    }
+
+    /// What the service makes of folder `path` for a workspace (`GET /api/inspect`); nil when it
+    /// cannot say.
+    func inspectFolder(_ path: String) async -> JSON? {
+        try? await api.get("/api/inspect?path=\(API.q(path))")
     }
 
     /// The community's picks on the library's shelves, as the service lists them.

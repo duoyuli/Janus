@@ -259,14 +259,14 @@ struct ConnectionEditor: View {
             guard draft["auth"].str == "import" else { return }
             preview = nil
             try? await Task.sleep(nanoseconds: 250_000_000)
-            do { preview = try await store.api.get("/api/local-config?kind=\(API.q(draft["kind"].str))&source=\(API.q(draft["source"].str))") }
+            do { preview = try await store.localConfig(kind: draft["kind"].str, source: draft["source"].str) }
             catch { preview = ["error": JSON(error.localizedDescription)] }
         }
         .task(id: "\(draft["kind"].str)|\(draft["name"].str)") {
             // Readable id = folder name, suggested from type and name until the user types their own.
             guard !editing, !idTouched else { return }
             try? await Task.sleep(nanoseconds: 200_000_000)
-            if let r = try? await store.api.get("/api/agent-id?kind=\(API.q(draft["kind"].str))&name=\(API.q(draft["name"].str))"), !idTouched { draft["newId"] = r["id"] }
+            if let id = await store.suggestedAgentId(kind: draft["kind"].str, name: draft["name"].str), !idTouched { draft["newId"] = id }
         }
     }
 
@@ -419,8 +419,7 @@ struct ConnectionEditor: View {
     private func showSavedValues() async {
         let id = draft["id"].str
         guard !id.isEmpty, draft["env"].object.values.contains(.null) else { return }
-        guard let r = try? await store.api.get("/api/connections/\(API.q(id))/env") else { valuesUnread = true; return }
-        let text = r["envText"]
+        guard let text = await store.savedEnvText(id) else { valuesUnread = true; return }
         if draft["envText"] == saved["envText"] { draft["envText"] = text }
         saved["envText"] = text
     }
@@ -429,8 +428,7 @@ struct ConnectionEditor: View {
     /// the text does not set yet, after what is there.
     private func insertTemplate() async {
         do {
-            let r = try await store.api.post("/api/agent-env/template", ["text": draft["envText"], "kind": draft["kind"], "auth": draft["auth"]])
-            draft["envText"] = r["text"]
+            draft["envText"] = try await store.envTemplate(text: draft["envText"], kind: draft["kind"], auth: draft["auth"])
         } catch { store.show(error.localizedDescription) }
     }
 

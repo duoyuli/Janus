@@ -190,7 +190,7 @@ struct DiffReviewView: View {
                           "comments": JSON.array(comments.map { ["line": JSON($0.key), "text": JSON($0.value)] })]
         Task {
             do {
-                let text = try await run.api.post("/api/runs/\(run.id)/diff/message", body)["text"].str
+                let text = try await run.diffMessage(body)
                 if await run.act(.message(.agent(agent), text: text, images: [])) {
                     comments = [:]; summary = ""; sent = L.text("已发给\(label)")
                 }
@@ -203,7 +203,7 @@ struct DiffReviewView: View {
     /// The diff file by file, as the server reads it (`GET /api/runs/{id}/diff`).
     private func load() async {
         do {
-            let parsed = try await run.api.get("/api/runs/\(run.id)/diff?path=\(API.q(artifact.path))")["files"].array.map(DiffFile.init)
+            let parsed = try await run.diff(artifact.path)
             if parsed.isEmpty { error = L.text("这个 diff 是空的") } else { files = parsed }
         } catch {
             self.error = L.text("读不了这个 diff")

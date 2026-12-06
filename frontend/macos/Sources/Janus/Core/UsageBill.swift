@@ -81,3 +81,14 @@ enum UsagePeriod: String, CaseIterable, Identifiable {
     }
 }
 
+extension AppStore {
+    /// Fetch the model prices again (`POST /api/prices/sync`).
+    func syncPrices() async throws {
+        _ = try await api.post("/api/prices/sync", [:])
+    }
+
+    /// The usage bill over `period`, as the service writes it.
+    func usageBill(_ period: UsagePeriod) async throws -> UsageBill {
+        UsageBill(try await api.get("/api/usage/receipt?period=\(period.rawValue)")["receipt"])
+    }
+}

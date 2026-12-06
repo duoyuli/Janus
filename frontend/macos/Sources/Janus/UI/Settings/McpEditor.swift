@@ -214,15 +214,12 @@ struct McpEditor: View {
                 var warnings: [String] = []
                 if several.isEmpty {
                     let body = try await store.mcpEdit(d).body
-                    saved = [d.id.isEmpty
-                        ? try await store.api.post("/api/library/mcp", body)
-                        : try await store.api.put("/api/library/mcp/\(d.id)", body)]
+                    saved = [try await store.saveMcp(d.id, body)]
                 } else {
-                    let r = try await store.api.post("/api/library/mcp/import", ["text": JSON(text)])
+                    let r = try await store.importMcp(text)
                     saved = r["items"].array
                     warnings = r["warnings"].strings
                 }
-                await store.loadLibrary()
                 let names = saved.map { $0["name"].str }.joined(separator: L.text("、"))
                 store.show(warnings.isEmpty ? L.text("已保存 \(names)") : L.text("已添加 \(names)；跳过：\(warnings.joined(separator: L.text("；")))"))
                 dismiss()
