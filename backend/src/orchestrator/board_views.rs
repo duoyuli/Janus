@@ -215,7 +215,7 @@ impl App {
                 let other = d["other"].as_str().unwrap_or("?");
                 match e.kind() {
                     EventKind::BoardPosted => {
-                        let (label, text) = (PostKind::of(&d).label(lang), d["text"].as_str().unwrap_or(&e.text));
+                        let (label, text) = (BoardPostKind::of(&d).label(lang), d["text"].as_str().unwrap_or(&e.text));
                         Some(format!("- [{label}] {text}"))
                     }
                     EventKind::QuestionAsked => {

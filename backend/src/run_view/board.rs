@@ -7,7 +7,7 @@ use super::{
     ArtifactView, Request, RequestKind, RunState, TaskShown, image_paths, list, text, texts, truthy, visible_text,
 };
 use crate::db::Event;
-use crate::events::EventKind;
+use crate::events::{ArtifactKind, BoardPostKind, EventKind};
 use crate::status::RunStatus;
 use serde::Serialize;
 use serde_json::Value;
@@ -524,7 +524,8 @@ impl BoardFold {
             }
             EventKind::BoardPosted => {
                 let says = d["text"].as_str().map(str::to_owned).unwrap_or_else(|| e.text.clone());
-                if d["kind"] == "blocker" {
+                let kind = BoardPostKind::of(d);
+                if kind == BoardPostKind::Blocker {
                     self.blockers.push((e.seq, task, says, e.actor.clone()));
                 } else {
                     self.handoffs.push(HandoffFact {
@@ -532,7 +533,7 @@ impl BoardFold {
                         seq: e.seq,
                         ts: e.ts,
                         by: e.actor.clone(),
-                        kind: if d["kind"] == "note" { HandoffKind::Note } else { HandoffKind::Progress },
+                        kind: if kind == BoardPostKind::Note { HandoffKind::Note } else { HandoffKind::Progress },
                         text: String::new(),
                         from: task,
                         to: "lead".into(),
@@ -664,8 +665,8 @@ impl BoardFold {
             .map(|a| {
                 let old = st.artifacts.iter().any(|b| {
                     b.task == a.task
-                        && if a.kind == "report" {
-                            b.kind == "report" && b.attempt > a.attempt
+                        && if a.kind == ArtifactKind::Report {
+                            b.kind == ArtifactKind::Report && b.attempt > a.attempt
                         } else {
                             b.kind == a.kind && b.seq > a.seq
                         }

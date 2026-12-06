@@ -12,7 +12,7 @@ use super::review::{Review, ReviewStage};
 use super::words::Words;
 use super::{ArtifactView, DeliveryView, RunState, TaskShown, list, text, texts};
 use crate::db::Event;
-use crate::events::EventKind;
+use crate::events::{ArtifactKind, EventKind};
 use crate::lang::tr;
 use crate::text::{clip, short_sha};
 use serde::Serialize;
@@ -459,7 +459,7 @@ fn summary(
 
 /// The round's diff to review, and the deliverables that are not it.
 fn changes(st: &RunState, r: &DeliveryView) -> Changes {
-    let is_diff = |path: &str| st.artifacts.iter().find(|a| a.path == path && is_diff(a));
+    let is_diff = |path: &str| st.artifacts.iter().find(|a| a.path == path && a.kind.is_diff());
     let deliverables = list(&r.d["deliverables"]);
     Changes {
         diff: deliverables.iter().find_map(|a| is_diff(&text(&a["path"]))).cloned(),
@@ -476,26 +476,22 @@ fn earlier(st: &RunState, r: &DeliveryView) -> Vec<Earlier> {
         .collect()
 }
 
-fn is_diff(a: &ArtifactView) -> bool {
-    a.kind == "git_diff" || a.kind == "run_diff"
-}
-
 /// The newest artifact of each task and kind (and name, for files): an older attempt's is history.
 fn latest<'a>(xs: impl Iterator<Item = &'a ArtifactView>) -> Vec<ArtifactView> {
     let mut xs: Vec<&ArtifactView> = xs.collect();
     xs.sort_by_key(|a| std::cmp::Reverse(a.seq));
     let mut seen = std::collections::HashSet::new();
     xs.into_iter()
-        .filter(|a| seen.insert(format!("{}/{}/{}", a.task, a.kind, if is_diff(a) { "" } else { &a.name })))
+        .filter(|a| seen.insert(format!("{}/{}/{}", a.task, a.kind, if a.kind.is_diff() { "" } else { &a.name })))
         .cloned()
         .collect()
 }
 
 fn inspector(st: &RunState, docs: &[Doc]) -> Inspector {
-    let mut diffs = latest(st.artifacts.iter().filter(|a| is_diff(a)));
+    let mut diffs = latest(st.artifacts.iter().filter(|a| a.kind.is_diff()));
     // The whole run's diff first: it is what accepting brings back, the lead's own edits included.
-    diffs.sort_by_key(|a| a.kind != "run_diff");
-    let files = latest(st.artifacts.iter().filter(|a| !is_diff(a)));
+    diffs.sort_by_key(|a| a.kind != ArtifactKind::RunDiff);
+    let files = latest(st.artifacts.iter().filter(|a| !a.kind.is_diff()));
     let delivered = docs
         .iter()
         .filter(|d| d.source == Source::Deliverable && !files.iter().any(|f| f.path == d.path))

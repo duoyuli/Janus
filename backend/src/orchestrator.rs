@@ -16,7 +16,7 @@ use crate::acp::{AcpConn, Incoming};
 use crate::agents::{InstructionChannel, Role, Runtime, Workspace};
 use crate::db::ConfigKind;
 use crate::db::{ArtifactRow, AttemptUpdate, Db, Event, RunRow, VerificationRow};
-use crate::events::EventKind;
+use crate::events::{ArtifactKind, BoardPostKind, EventKind};
 use crate::evidence::{Check, Summary, TaskAcceptance, Verdict, Verification, effective_verdict};
 use crate::run_ops::{self, OpFacts, RunOp};
 use crate::seats::Asker;

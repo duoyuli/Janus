@@ -104,7 +104,7 @@ wire_enum! {
     /// ended. Kept in memory; the log file has the full output. A restart leaves no job at all, so
     /// there is no stale "running" to clear.
     #[derive(Default)]
-    enum JobState {
+    pub(crate) enum JobState {
         #[default]
         Idle = "idle",
         Running = "running",
@@ -116,7 +116,7 @@ wire_enum! {
 wire_enum! {
     /// Who started the job: Janus checking for a newer version by itself, or a person installing a
     /// version, retrying, or resuming automatic updates.
-    enum JobAction {
+    pub(crate) enum JobAction {
         Install = "install",
         Auto = "auto",
     }

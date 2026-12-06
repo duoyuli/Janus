@@ -251,7 +251,7 @@ impl MemberTool {
                     "type": "object",
                     "required": ["text"],
                     "properties": {
-                        "kind": { "type": "string", "enum": PostKind::ALL.iter().map(|k| k.as_str()).collect::<Vec<_>>(), "description": t("默认 progress", "Defaults to progress") },
+                        "kind": { "type": "string", "enum": BoardPostKind::ALL.iter().map(|k| k.as_str()).collect::<Vec<_>>(), "description": t("默认 progress", "Defaults to progress") },
                         "text": { "type": "string", "maxLength": POST_MAX_CHARS, "description": t(
                             "写结论和负责人要知道的事；长内容写进文件，在这里给出路径",
                             "Conclusions and what the lead needs to know; put long content in a file and give its path here"
@@ -529,7 +529,7 @@ pub(super) fn needs_lead(e: &Event) -> bool {
         | EventKind::LeadEdited
         | EventKind::LeadRouted => true,
         EventKind::TaskStalled => field("resolved") != true,
-        EventKind::BoardPosted => d.map(PostKind::of) == Some(PostKind::Blocker),
+        EventKind::BoardPosted => d.map(BoardPostKind::of) == Some(BoardPostKind::Blocker),
         // A result that disagrees with the workspace, or an independent verification that rejected/questioned the target.
         EventKind::TaskSucceeded => {
             field("traceGaps").as_array().is_some_and(|g| !g.is_empty())
@@ -554,33 +554,6 @@ pub(super) fn item_sep(lang: Lang) -> &'static str {
 /// A subtask as the board names it: `T1「标题」` or `T1 "title"`.
 pub(super) fn titled(lang: Lang, task: &str, title: &str) -> String {
     tr!(lang, "{task}「{title}」", "{task} \"{title}\"")
-}
-
-wire_enum! {
-    /// What a collaborator's `board_post` is (`board.posted` `data.kind`).
-    #[derive(Default)]
-    pub(super) enum PostKind {
-        #[default]
-        Progress = "progress",
-        /// Something stops it: the lead hears of it like a question.
-        Blocker = "blocker",
-        Note = "note",
-    }
-}
-
-impl PostKind {
-    /// What a post's `data.kind` says, progress when it says nothing Janus knows.
-    pub(super) fn of(data: &Value) -> PostKind {
-        data["kind"].as_str().and_then(PostKind::parse).unwrap_or_default()
-    }
-
-    pub(super) fn label(self, lang: Lang) -> &'static str {
-        match self {
-            PostKind::Blocker => lang.pick("阻塞", "Blocker"),
-            PostKind::Note => lang.pick("备注", "Note"),
-            PostKind::Progress => lang.pick("进展", "Progress"),
-        }
-    }
 }
 
 wire_enum! {
@@ -955,7 +928,7 @@ pub(super) fn board_entry(run: &Run, e: &Event) -> Option<String> {
             )
         }
         EventKind::BoardPosted => {
-            let label = PostKind::of(&d).label(lang);
+            let label = BoardPostKind::of(&d).label(lang);
             let text = d["text"].as_str().unwrap_or(&e.text);
             tr!(lang, "- [{label}] {it}· {name}：{text}", "- [{label}] {it} · {name}: {text}")
         }

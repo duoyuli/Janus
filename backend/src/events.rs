@@ -129,6 +129,52 @@ wire_enum! {
     }
 }
 
+wire_enum! {
+    /// What an artifact is (`artifacts.kind`, `artifact.created` `data.kind`).
+    pub enum ArtifactKind {
+        /// A task's final reply in a turn.
+        Report = "report",
+        /// What a task changed in its attempt.
+        GitDiff = "git_diff",
+        /// What the whole run changed that is not back on its source yet.
+        RunDiff = "run_diff",
+    }
+}
+
+impl ArtifactKind {
+    /// A diff, of a task's attempt or of the whole run, as opposed to a report.
+    pub fn is_diff(self) -> bool {
+        matches!(self, ArtifactKind::GitDiff | ArtifactKind::RunDiff)
+    }
+}
+
+wire_enum! {
+    /// What a collaborator's `board_post` is (`board.posted` `data.kind`).
+    #[derive(Default)]
+    pub enum BoardPostKind {
+        #[default]
+        Progress = "progress",
+        /// Something stops it: the lead hears of it like a question.
+        Blocker = "blocker",
+        Note = "note",
+    }
+}
+
+impl BoardPostKind {
+    /// What a post's `data.kind` says, progress when it says nothing Janus knows.
+    pub fn of(data: &serde_json::Value) -> BoardPostKind {
+        data["kind"].as_str().and_then(BoardPostKind::parse).unwrap_or_default()
+    }
+
+    pub fn label(self, lang: crate::lang::Lang) -> &'static str {
+        match self {
+            BoardPostKind::Blocker => lang.pick("阻塞", "Blocker"),
+            BoardPostKind::Note => lang.pick("备注", "Note"),
+            BoardPostKind::Progress => lang.pick("进展", "Progress"),
+        }
+    }
+}
+
 impl EventKind {
     /// What answers or withdraws a request (`data.key`): a question, an approval or a form.
     pub const SETTLES_REQUEST: [EventKind; 5] = [

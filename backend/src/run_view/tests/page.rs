@@ -48,7 +48,7 @@ fn the_inspector_keeps_each_tasks_newest_and_the_whole_runs_diff_first() {
     let mut log = goal_run();
     artifact(&mut log, "T1", "git_diff", "diff", "/a/T1-1.diff");
     artifact(&mut log, "T1", "git_diff", "diff", "/a/T1-2.diff");
-    artifact(&mut log, "T1", "file", "notes.md", "/a/notes.md");
+    artifact(&mut log, "T1", "report", "notes.md", "/a/notes.md");
     log.add(
         ev("artifact.created")
             .data(json!({ "name": "run.diff", "kind": "run_diff", "path": "/a/run.diff", "hash": "x" })),
@@ -57,6 +57,18 @@ fn the_inspector_keeps_each_tasks_newest_and_the_whole_runs_diff_first() {
     let diffs: Vec<&str> = p.inspector.diffs.iter().map(|a| a.path.as_str()).collect();
     assert_eq!(diffs, vec!["/a/run.diff", "/a/T1-2.diff"]);
     assert_eq!(p.inspector.files.len(), 1);
+}
+
+/// An artifact whose kind Janus never saves is no artifact the page shows, as the orchestrator
+/// does not take it back either.
+#[test]
+fn an_artifact_of_an_unknown_kind_is_not_shown() {
+    let mut log = goal_run();
+    artifact(&mut log, "T1", "report", "notes.md", "/a/notes.md");
+    artifact(&mut log, "T1", "file", "other.md", "/a/other.md");
+    let p = page_of(&log, Lang::Zh);
+    let files: Vec<&str> = p.inspector.files.iter().map(|a| a.path.as_str()).collect();
+    assert_eq!(files, vec!["/a/notes.md"]);
 }
 
 /// The 文件 page lists what the agents wrote, not what they only read; in a Git repository it

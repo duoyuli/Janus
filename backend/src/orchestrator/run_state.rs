@@ -26,18 +26,6 @@ pub(crate) struct Reload {
     pub broke: BrokeOff,
 }
 
-wire_enum! {
-    /// What an artifact is (`artifacts.kind`, `artifact.created` `data.kind`).
-    pub(crate) enum ArtifactKind {
-        /// A task's final reply in a turn.
-        Report = "report",
-        /// What a task changed in its attempt.
-        GitDiff = "git_diff",
-        /// What the whole run changed that is not back on its source yet.
-        RunDiff = "run_diff",
-    }
-}
-
 /// An artifact saved in the run, as the board, the delivery and the next attempts name it.
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub(crate) struct Artifact {

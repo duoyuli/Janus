@@ -43,6 +43,11 @@ fn s(v: &Value) -> &str {
     v.as_str().unwrap_or("")
 }
 
+/// What a library item as the library lists it is (`kind`), when it says something Janus knows.
+fn item_kind(item: &Value) -> Option<crate::library::ItemKind> {
+    serde::Deserialize::deserialize(&item["kind"]).ok()
+}
+
 /// The session controls the agent declared.
 fn controls(c: &Value) -> Vec<&Value> {
     c["options"]["controls"].as_array().map(|a| a.iter().collect()).unwrap_or_default()

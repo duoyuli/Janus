@@ -6,8 +6,10 @@
 //! would, and adding a server writes a new MCP server like the editor does.
 // @project-doc docs/domains/20261116-resource_library.md#catalog
 
+use super::item_kind;
 use super::mcp_draft::{Draft, Var};
 use crate::lang::{Lang, tr};
+use crate::library::ItemKind;
 use serde_json::{Value, json};
 
 /// A skill in a GitHub repository: the folder holding its SKILL.md, empty when the SKILL.md is at
@@ -417,7 +419,7 @@ pub const SERVERS: &[Server] = &[
 /// repository, or one with its name.
 fn skill_item<'a>(s: &Skill, items: &'a [Value], sources: &[Value]) -> Option<&'a Value> {
     items.iter().find(|i| {
-        if i["kind"] != "skill" {
+        if item_kind(i) != Some(ItemKind::Skill) {
             return false;
         }
         if i["name"] == s.folder() {
@@ -437,7 +439,7 @@ fn skill_item<'a>(s: &Skill, items: &'a [Value], sources: &[Value]) -> Option<&'
 /// or reaches the same address.
 fn server_item<'a>(s: &Server, items: &'a [Value]) -> Option<&'a Value> {
     items.iter().find(|i| {
-        if i["kind"] != "mcp" {
+        if item_kind(i) != Some(ItemKind::Mcp) {
             return false;
         }
         let srv = &i["server"];

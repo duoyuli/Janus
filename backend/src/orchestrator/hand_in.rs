@@ -163,8 +163,8 @@ impl App {
         if text.chars().count() > POST_MAX_CHARS {
             return Err(tr!(lang, "text 超过 {POST_MAX_CHARS} 个字符", "text is over {POST_MAX_CHARS} characters"));
         }
-        let kind = match args["kind"].as_str().map(|k| (k, PostKind::parse(k))) {
-            None => PostKind::Progress,
+        let kind = match args["kind"].as_str().map(|k| (k, BoardPostKind::parse(k))) {
+            None => BoardPostKind::Progress,
             Some((_, Some(kind))) => kind,
             Some((other, None)) => {
                 return Err(tr!(

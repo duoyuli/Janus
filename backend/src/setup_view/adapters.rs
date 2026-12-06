@@ -4,14 +4,25 @@
 //! Clients only lay these out; whether the person already saw an automatic update is theirs.
 // @project-doc docs/architecture/20261031-adapters.md#api_shape
 
+use crate::adapters::{JobAction, JobState};
 use crate::lang::{Lang, tr};
+use serde::Deserialize;
 use serde_json::{Value, json};
 
 /// How long "已自动更新" stays after the automatic job ended (ms).
 const AUTO_UPDATED_FOR: f64 = 10.0 * 60.0 * 1000.0;
 
+/// The adapter's job, as far as it has one: its state and who started it.
+fn job(a: &Value) -> (Option<JobState>, Option<JobAction>) {
+    (JobState::deserialize(&a["job"]["state"]).ok(), JobAction::deserialize(&a["job"]["action"]).ok())
+}
+
 fn running(a: &Value) -> bool {
-    a["job"]["state"] == "running"
+    job(a).0 == Some(JobState::Running)
+}
+
+fn failed(a: &Value) -> bool {
+    job(a).0 == Some(JobState::Error)
 }
 
 fn has_current(a: &Value) -> bool {
@@ -30,27 +41,39 @@ fn others(a: &Value) -> Vec<String> {
     v.iter().map(|v| v["version"].as_str().unwrap_or("").to_string()).collect()
 }
 
-/// The state after the version: `idle`, `updating`, `installing`, `autoUpdated` (an automatic
-/// update just finished), `failed`, `notInstalled` or `installFailed`.
-fn state(a: &Value, now: f64) -> &'static str {
+crate::wire::wire_enum! {
+    /// The state after the version (`line.state`).
+    enum CardState {
+        Idle = "idle",
+        Updating = "updating",
+        Installing = "installing",
+        /// An automatic update just finished.
+        AutoUpdated = "autoUpdated",
+        Failed = "failed",
+        NotInstalled = "notInstalled",
+        InstallFailed = "installFailed",
+    }
+}
+
+fn state(a: &Value, now: f64) -> CardState {
     if running(a) {
-        return if has_current(a) { "updating" } else { "installing" };
+        return if has_current(a) { CardState::Updating } else { CardState::Installing };
     }
     if !has_current(a) {
-        return if a["job"]["state"] == "error" { "installFailed" } else { "notInstalled" };
+        return if failed(a) { CardState::InstallFailed } else { CardState::NotInstalled };
     }
-    if a["job"]["state"] == "error" {
-        return "failed";
+    if failed(a) {
+        return CardState::Failed;
     }
     if auto_updated_until(a).is_some_and(|until| now < until) {
-        return "autoUpdated";
+        return CardState::AutoUpdated;
     }
-    "idle"
+    CardState::Idle
 }
 
 /// When "已自动更新" stops showing, if an automatic update just finished.
 fn auto_updated_until(a: &Value) -> Option<f64> {
-    (a["job"]["action"] == "auto" && a["job"]["state"] == "ok")
+    (job(a) == (Some(JobState::Ok), Some(JobAction::Auto)))
         .then(|| a["job"]["ended"].as_f64().unwrap_or(0.0) + AUTO_UPDATED_FOR)
 }
 
@@ -77,15 +100,15 @@ fn recent_notes(a: &Value, limit: usize) -> Vec<String> {
 pub fn line(a: &Value, now: f64, lang: Lang) -> Value {
     let state = state(a, now);
     let word = match state {
-        "updating" => Some(lang.pick("更新中…", "Updating…")),
-        "installing" => Some(lang.pick("安装中…", "Installing…")),
-        "autoUpdated" => Some(lang.pick("已自动更新", "Auto-Updated")),
-        "notInstalled" => Some(lang.pick("运行组件还没装", "Runtime Not Installed")),
+        CardState::Updating => Some(lang.pick("更新中…", "Updating…")),
+        CardState::Installing => Some(lang.pick("安装中…", "Installing…")),
+        CardState::AutoUpdated => Some(lang.pick("已自动更新", "Auto-Updated")),
+        CardState::NotInstalled => Some(lang.pick("运行组件还没装", "Runtime Not Installed")),
         _ => None,
     };
     let failure = match state {
-        "failed" => Some(lang.pick("更新没成功", "Update Didn't Finish")),
-        "installFailed" => Some(lang.pick("安装没成功", "Installation Didn't Finish")),
+        CardState::Failed => Some(lang.pick("更新没成功", "Update Didn't Finish")),
+        CardState::InstallFailed => Some(lang.pick("安装没成功", "Installation Didn't Finish")),
         _ => None,
     };
     let mut menu = vec![];
@@ -134,7 +157,7 @@ pub fn line(a: &Value, now: f64, lang: Lang) -> Value {
         "failure": failure,
         "running": running(a),
         // An action can be offered: install when nothing is, or the menu when it has something.
-        "install": matches!(state, "notInstalled" | "installFailed") && menu.is_empty(),
+        "install": matches!(state, CardState::NotInstalled | CardState::InstallFailed) && menu.is_empty(),
         "menu": menu,
         "notes": recent_notes(a, 4),
         "detail": detail,
@@ -171,18 +194,18 @@ mod tests {
     #[test]
     fn a_runtime_line_says_how_its_version_stands() {
         let now = 1_000_000.0;
-        assert_eq!(state(&adapter(json!({ "state": "running" })), now), "updating");
-        assert_eq!(state(&json!({ "job": { "state": "running" } }), now), "installing");
-        assert_eq!(state(&json!({ "job": { "state": "error" } }), now), "installFailed");
-        assert_eq!(state(&json!({}), now), "notInstalled");
-        assert_eq!(state(&adapter(json!({ "state": "error" })), now), "failed");
+        assert_eq!(state(&adapter(json!({ "state": "running" })), now), CardState::Updating);
+        assert_eq!(state(&json!({ "job": { "state": "running" } }), now), CardState::Installing);
+        assert_eq!(state(&json!({ "job": { "state": "error" } }), now), CardState::InstallFailed);
+        assert_eq!(state(&json!({}), now), CardState::NotInstalled);
+        assert_eq!(state(&adapter(json!({ "state": "error" })), now), CardState::Failed);
         let auto = adapter(json!({ "action": "auto", "state": "ok", "ended": now - 1000.0 }));
-        assert_eq!(state(&auto, now), "autoUpdated");
-        assert_eq!(state(&auto, now + AUTO_UPDATED_FOR), "idle", "the word goes after a while");
+        assert_eq!(state(&auto, now), CardState::AutoUpdated);
+        assert_eq!(state(&auto, now + AUTO_UPDATED_FOR), CardState::Idle, "the word goes after a while");
         let l = line(&auto, now, En);
         assert_eq!(l["word"], "Auto-Updated");
         assert_eq!(l["autoUpdated"]["key"], format!("codex@{}", (now - 1000.0) as i64));
-        assert_eq!(state(&adapter(json!({ "action": "install", "state": "ok" })), now), "idle");
+        assert_eq!(state(&adapter(json!({ "action": "install", "state": "ok" })), now), CardState::Idle);
     }
 
     #[test]

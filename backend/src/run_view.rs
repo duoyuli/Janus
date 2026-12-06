@@ -34,7 +34,7 @@ mod turns;
 mod words;
 
 use crate::db::Event;
-use crate::events::EventKind;
+use crate::events::{ArtifactKind, EventKind};
 use crate::lang::Lang;
 use crate::status::{AgentPhase, RunKind, RunStatus, StatusNote};
 use crate::wire::wire_enum;

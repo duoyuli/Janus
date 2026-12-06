@@ -214,7 +214,7 @@ pub struct AttemptView {
 #[serde(rename_all = "camelCase")]
 pub struct ArtifactView {
     pub name: String,
-    pub kind: String,
+    pub kind: ArtifactKind,
     pub path: String,
     pub desc: String,
     pub hash: String,
@@ -991,9 +991,12 @@ impl RunState {
                 }
             }
             EventKind::ArtifactCreated => {
+                // Every artifact Janus saves is one of these kinds; one that says another is no
+                // artifact the page can show.
+                let Some(kind) = d["kind"].as_str().and_then(ArtifactKind::parse) else { return };
                 let a = ArtifactView {
                     name: text(&d["name"]),
-                    kind: text(&d["kind"]),
+                    kind,
                     path: text(&d["path"]),
                     desc: text(&d["desc"]),
                     hash: text(&d["hash"]),

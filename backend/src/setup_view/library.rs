@@ -3,8 +3,9 @@
 //! from working; and each GitHub source's name, its line and the skills not imported from it yet.
 // @project-doc docs/architecture/20261031-frontend.md#setup_lines
 
-use super::s;
+use super::{item_kind, s};
 use crate::lang::{Lang, tr};
+use crate::library::ItemKind;
 use serde_json::{Value, json};
 
 /// Where an item came from, in a few words.
@@ -23,7 +24,7 @@ fn origin(item: &Value, lang: Lang) -> String {
                 tr!(lang, "来自 {from} · 来源中已删除", "From {from} · Removed upstream")
             }
         }
-        _ if item["kind"] == "skill" => lang.pick("在 Janus 中新建", "Created in Janus").into(),
+        _ if item_kind(item) == Some(ItemKind::Skill) => lang.pick("在 Janus 中新建", "Created in Janus").into(),
         _ => lang.pick("手动添加", "Added Manually").into(),
     }
 }
@@ -106,7 +107,7 @@ fn hint(h: &Value, lang: Lang) -> String {
 /// `varsComplete`, `usageText` (a skill), `hintTexts` and `warning`, the one line of what keeps
 /// it from working (values not filled in, gone from its source, a description to improve).
 pub fn dress_item(item: &mut Value, lang: Lang) {
-    let mcp = item["kind"] == "mcp";
+    let mcp = item_kind(item) == Some(ItemKind::Mcp);
     item["originText"] = json!(origin(item, lang));
     if mcp {
         item["endpoint"] = json!(endpoint(item));

@@ -56,7 +56,7 @@ async fn a_run_serves_its_conversations_and_only_its_files() {
     let s: Value = serde_json::from_str(&body).unwrap();
     assert_eq!(s["rows"][0]["completion"], "/review ");
 
-    let diff = view.state.artifacts.iter().find(|a| a.kind.ends_with("diff")).expect("a diff").path.clone();
+    let diff = view.state.artifacts.iter().find(|a| a.kind.is_diff()).expect("a diff").path.clone();
     let (code, body) = get(&h.app, &format!("/api/runs/{run}/diff?path={}", q(&diff))).await;
     assert_eq!(code, 200, "{body}");
     let files: Value = serde_json::from_str(&body).unwrap();
