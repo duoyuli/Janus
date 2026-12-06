@@ -1,7 +1,9 @@
 //! Usage ledger tests: what the ledger counts, how it reads each event, and the cases in
 //! `testdata/usage_cases.json`.
 
+use super::words::agent::{breakdown_text, context_text, cost_text, tokens_text};
 use super::*;
+use crate::text::num;
 use serde_json::json;
 
 fn ev(seq: i64, ts: i64, kind: &str, actor: &str, task: Option<&str>, attempt: Option<i64>, data: Value) -> Event {

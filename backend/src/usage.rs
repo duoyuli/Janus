@@ -25,11 +25,11 @@
 
 use crate::db::Event;
 use crate::events::EventKind;
-use crate::lang::{Lang, tr};
-use crate::text::{money, num};
+use crate::lang::Lang;
 use serde::Serialize;
 use serde_json::Value;
 use std::collections::{BTreeMap, HashMap, HashSet};
+use words::agent::who;
 
 /// Default reminder thresholds. The run reached this many tokens: below it a run's tokens are no
 /// news, however many collaborators share them.
@@ -646,67 +646,6 @@ impl Ledger {
         self.tasks.iter().find(|t| t.id == id)
     }
 
-    /// The usage part of `janus.board` on one task: the task, its makeup and context, each attempt and the
-    /// members that spent it.
-    pub fn task_lines(&self, task: &str, names: &Names, lang: Lang) -> Vec<String> {
-        let Some(scope) = self.task(task).filter(|s| s.sessions > 0) else {
-            return vec![tr!(
-                lang,
-                "用量：未开始（子任务 {task} 还没有会话）",
-                "Usage: not started (subtask {task} has no session yet)"
-            )];
-        };
-        let (tokens, cost, took) = (
-            tokens_text(&scope.tokens, scope.completeness, lang),
-            cost_text(&scope.cost, lang),
-            duration_text(scope.duration_ms, lang),
-        );
-        let waited = scope
-            .wait_ms
-            .map(|ms| {
-                let ms = crate::text::duration(ms, lang);
-                tr!(lang, "（其中等待用户 {ms}）", " (of which waiting for the user {ms})")
-            })
-            .unwrap_or_default();
-        let mut out = vec![tr!(
-            lang,
-            "用量：{tokens} · {cost} · 耗时 {took}{waited}",
-            "Usage: {tokens} · {cost} · time {took}{waited}"
-        )];
-        out.extend(breakdown_text(&scope.tokens, lang));
-        out.extend(context_text(&scope.context, lang));
-        for a in self.attempts.iter().filter(|a| a.task == task) {
-            let (n, actor, state) = (a.n, who(&a.actor, names, lang), a.state.label_in(lang));
-            let tokens = tokens_text(&a.tokens, a.completeness, lang);
-            let note = a.note.as_ref().map(|n| tr!(lang, "（{n}）", " ({n})")).unwrap_or_default();
-            let took = duration_text(a.duration_ms, lang);
-            let cost = if a.cost.reported() { format!(" · {}", cost_text(&a.cost, lang)) } else { String::new() };
-            out.push(tr!(
-                lang,
-                "尝试 {n}：{actor} · {state} · {tokens}{note} · {took}{cost}",
-                "Attempt {n}: {actor} · {state} · {tokens}{note} · {took}{cost}"
-            ));
-        }
-        let missing = lang.pick("未上报", "not reported");
-        for g in self.task_bill(task, names, lang) {
-            let models: Vec<String> = g
-                .models
-                .iter()
-                .map(|m| format!("{} {}", m.model, m.tokens.total.map(num).unwrap_or_else(|| missing.into())))
-                .collect();
-            let tokens = g.tokens.total.map(|n| format!("{} tokens", num(n))).unwrap_or_else(|| missing.into());
-            let models = if models.is_empty() {
-                String::new()
-            } else {
-                let models = models.join(lang.pick("、", ", "));
-                tr!(lang, " · 模型 {models}", " · models {models}")
-            };
-            let name = &g.name;
-            out.push(tr!(lang, "成员 {name}：{tokens}{models}", "Member {name}: {tokens}{models}"));
-        }
-        out
-    }
-
     /// A task's bill: each member that worked on it, with its tokens by model and its cost, most
     /// tokens first. A member whose sessions reported nothing is listed with no models.
     pub fn task_bill(&self, task: &str, names: &Names, lang: Lang) -> Vec<BillGroup> {
@@ -795,117 +734,6 @@ impl Running {
     pub fn ledger(&self) -> Option<Ledger> {
         (!self.stale).then(|| self.scan.clone().finish())
     }
-}
-
-/// A range's tokens in words: the number with its completeness, or 「未上报」.
-pub fn tokens_text(tokens: &Tokens, completeness: Completeness, lang: Lang) -> String {
-    match tokens.total {
-        Some(n) => {
-            let (n, how) = (num(n), completeness.label_in(lang));
-            tr!(lang, "{n} tokens（{how}）", "{n} tokens ({how})")
-        }
-        None => lang.pick("未上报", "not reported").into(),
-    }
-}
-
-/// What the tokens are made of, as far as the agents said: `构成：输入 … · 缓存读取 … · 输出 …`.
-/// A part that is 0 or was never reported is left out.
-fn breakdown_text(tokens: &Tokens, lang: Lang) -> Option<String> {
-    let parts: Vec<String> = [
-        (lang.pick("输入", "input"), tokens.input),
-        (lang.pick("缓存读取", "cache read"), tokens.cached_read),
-        (lang.pick("缓存写入", "cache write"), tokens.cached_write),
-        (lang.pick("输出", "output"), tokens.output),
-    ]
-    .into_iter()
-    .filter_map(|(label, n)| n.filter(|n| *n > 0).map(|n| format!("{label} {}", num(n))))
-    .collect();
-    if parts.is_empty() {
-        return None;
-    }
-    let thought = tokens
-        .thought
-        .filter(|t| *t > 0)
-        .map(|t| {
-            let t = num(t);
-            tr!(lang, "（输出中推理 {t}）", " (reasoning within output {t})")
-        })
-        .unwrap_or_default();
-    let parts = parts.join(" · ");
-    Some(tr!(lang, "构成：{parts}{thought}", "Makeup: {parts}{thought}"))
-}
-
-fn cost_text(cost: &Cost, lang: Lang) -> String {
-    let parts: Vec<String> = cost
-        .lines
-        .iter()
-        .map(|l| {
-            let amount = money(l.amount);
-            match (l.currency.as_str(), l.sessions) {
-                ("", _) => tr!(lang, "{amount}（未标注币种）", "{amount} (no currency given)"),
-                (c, 1) => format!("{amount} {c}"),
-                (c, n) => tr!(lang, "{amount} {c}（{n} 个会话）", "{amount} {c} ({n} sessions)"),
-            }
-        })
-        .collect();
-    match parts.len() {
-        0 => lang.pick("费用：未上报", "cost: not reported").into(),
-        1 if !cost.lines[0].currency.is_empty() => {
-            let part = &parts[0];
-            tr!(lang, "费用：{part}", "cost: {part}")
-        }
-        _ => {
-            let parts = parts.join(" + ");
-            tr!(
-                lang,
-                "费用：{parts}（币种或口径不同，未合并）",
-                "cost: {parts} (different currencies or bases, not added up)"
-            )
-        }
-    }
-}
-
-fn context_text(context: &Context, lang: Lang) -> Option<String> {
-    if context.reports == 0 {
-        return None;
-    }
-    let used = context.used.map(num).unwrap_or_else(|| lang.pick("未上报", "not reported").into());
-    let mut line = match context.size {
-        Some(size) => {
-            let (size, ratio) =
-                (num(size), context.ratio().map(percent).unwrap_or_else(|| lang.pick("没有比例", "no ratio").into()));
-            tr!(lang, "上下文 {used} / {size}（{ratio}）", "Context {used} / {size} ({ratio})")
-        }
-        None => tr!(lang, "上下文 {used}", "Context {used}"),
-    };
-    if let (Some(peak), Some(used)) = (context.peak, context.used)
-        && peak > used
-    {
-        let peak = num(peak);
-        line.push_str(&tr!(lang, " · 峰值 {peak}", " · peak {peak}"));
-    }
-    Some(line)
-}
-
-fn duration_text(ms: Option<i64>, lang: Lang) -> String {
-    match ms {
-        Some(ms) => {
-            let d = crate::text::duration(ms, lang);
-            tr!(lang, "{d}（总时长）", "{d} (total)")
-        }
-        None => lang.pick("没有时长记录", "no time recorded").into(),
-    }
-}
-
-fn percent(ratio: f64) -> String {
-    format!("{:.0}%", ratio * 100.0)
-}
-
-fn who(actor: &str, names: &Names, lang: Lang) -> String {
-    if actor == LEAD {
-        return lang.pick("负责人", "the lead").into();
-    }
-    names.get(actor).cloned().unwrap_or_else(|| actor.to_string())
 }
 
 /// Who owns the session an event speaks about: `attempt.started` is written by Janus for the agent
