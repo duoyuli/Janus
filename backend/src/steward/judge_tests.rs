@@ -160,6 +160,7 @@ async fn a_batch_is_judged_while_the_person_is_idle_one_decision_each_with_its_o
             at: crate::util::now_ms(),
             via: crate::db::Via::App,
             images: vec![],
+            looked: vec![],
         })
         .unwrap();
     app.steward_judge_tick().await.unwrap();

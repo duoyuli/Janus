@@ -136,7 +136,7 @@ async fn only_the_apps_picked_are_read_and_never_janus_itself() {
     s.path = db.to_string_lossy().into_owned();
     app.db.put(&s, 0).unwrap();
     collect(&app).await;
-    assert_eq!(app.db.item_counts().unwrap().get(&id), None, "no app picked, nothing read");
+    assert_eq!(app.db.item_counts(0).unwrap().get(&id), None, "no app picked, nothing read");
     let apps = app.notification_apps(&id).unwrap();
     let listed: Vec<&str> = apps["apps"].as_array().unwrap().iter().map(|a| a["app"].as_str().unwrap()).collect();
     assert_eq!(listed.len(), 2, "Janus is not an app to pick: {listed:?}");
@@ -288,7 +288,7 @@ async fn reading_again_after_a_cut_short_collection_keeps_nothing_twice() {
     app.db.keep_notices(&id, &[], &[], &[], Some(&back), |_| false).unwrap();
     assert_eq!(collect(&app).await, 0, "the same rows again change nothing");
     assert_eq!(app.db.evidence_of(&id).unwrap().len(), 4);
-    assert_eq!(app.db.item_counts().unwrap()[&id], 4);
+    assert_eq!(app.db.item_counts(0).unwrap()[&id], 4);
 }
 
 #[tokio::test]
@@ -325,12 +325,12 @@ async fn words_go_after_30_days_and_with_their_source_but_the_versions_stay() {
     app.db
         .keep_notices(&id, &[aged], &[NoticeItem { item, app: SLACK.into(), was: String::new() }], &[], None, |_| false)
         .unwrap();
-    assert_eq!(app.db.item_counts().unwrap()[&id], 2);
+    assert_eq!(app.db.item_counts(0).unwrap()[&id], 2);
     app.update_steward_source(&id, &json!({ "enabled": false })).unwrap();
     app.steward_consent(&json!({ "agree": false })).unwrap();
     app.steward_collect_tick(super::work::NOTICE_SOURCES).await.unwrap();
     assert_eq!(bodies(&app, &id), ["∅", "∅", "刚刚"]);
-    assert_eq!(app.db.item_counts().unwrap()[&id], 1);
+    assert_eq!(app.db.item_counts(0).unwrap()[&id], 1);
 
     assert!(app.remove_steward_source(&id).unwrap());
     let ev = app.db.evidence_of(&id).unwrap();
@@ -396,6 +396,7 @@ async fn removed_while_a_collection_waits(forget: bool) {
         title: "迟到".into(),
         body: "不该回来".into(),
         at: 0,
+        link: String::new(),
     };
     let cursor = crate::db::NoticeCursor { delivered: 0.0, rec_id: 1, file: 1, high_rec: Some(1) };
     let kept = [NoticeItem { item: late.clone(), app: SLACK.into(), was: String::new() }];
@@ -429,6 +430,7 @@ async fn after_the_upgrade_a_notification_kept_under_its_row_id_is_not_kept_agai
         title: format!("{SLACK} · 升级前"),
         body: format!("{SLACK}\n升级前\n收过了"),
         at: n.delivered,
+        link: String::new(),
     };
     app.db.put_items(&id, [&old].into_iter()).unwrap();
     add(&db, &[Fake::new(SLACK, "升级后", "新来的", now() - 60.0)]);
@@ -512,7 +514,7 @@ async fn a_text_id_like_a_row_s_does_not_take_its_item() {
     add(&db, &[Fake::new(SLACK, "文字 id", "二", now() - 30.0)]);
     Connection::open(&db).unwrap().execute("UPDATE record SET uuid = ?1 WHERE rec_id = 2", params![row]).unwrap();
     collect(&app).await;
-    assert_eq!((app.db.evidence_of(&id).unwrap().len(), app.db.item_counts().unwrap()[&id]), (2, 2));
+    assert_eq!((app.db.evidence_of(&id).unwrap().len(), app.db.item_counts(0).unwrap()[&id]), (2, 2));
 }
 
 #[tokio::test]
@@ -543,6 +545,7 @@ fn kept_by_42(app: &App, id: &str, rec: i64, from: &str, words: &str, at: i64) -
         title: format!("{from} · {words}"),
         body: format!("{from}\n{words}"),
         at,
+        link: String::new(),
     };
     app.db.put_items(id, [&it].into_iter()).unwrap();
     it
@@ -558,7 +561,7 @@ async fn an_item_of_another_app_is_never_taken_over() {
     let old = kept_by_42(&app, &id, rec, WECHAT, "银行 验证码", at);
     collect(&app).await;
     assert_eq!(app.db.item(&old.id).unwrap().unwrap().body, old.body, "the old one stays as it was");
-    assert_eq!(app.db.item_counts().unwrap()[&id], 2);
+    assert_eq!(app.db.item_counts(0).unwrap()[&id], 2);
 }
 
 #[tokio::test]

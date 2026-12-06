@@ -213,7 +213,7 @@ impl Db {
     pub fn weixin_pending(&self) -> Result<Vec<super::Message>> {
         let conn = self.0.lock().unwrap();
         let mut stmt = conn.prepare(
-            "SELECT m.id, m.kind, m.text, m.at, m.via, m.images FROM steward_weixin_replies r
+            "SELECT m.id, m.kind, m.text, m.at, m.via, m.images, m.looked FROM steward_weixin_replies r
              JOIN steward_messages m ON m.id = r.said WHERE r.outcome = 'pending' AND r.reply IS NULL
              ORDER BY m.at, m.id",
         )?;

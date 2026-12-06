@@ -301,17 +301,36 @@ impl App {
                     })).collect::<Vec<_>>(),
                     // A tell's or a digest's parts; null for the others.
                     "parts": self.message_parts(m, &sources, &c, l)?,
+                    // Which connected accounts an answer looked into: 「查了 GitHub 2 次」.
+                    "looked": self.looked_tags(&m.looked, &sources, l),
                 }))
             })
             .collect::<Result<_>>()?;
 
-        let counts = self.db.item_counts()?;
+        let counts = self.db.item_counts(0)?;
+        let today = self.db.item_counts(midnight)?;
         let collected = self.steward.collected.lock().unwrap().clone();
         let source_rows: Vec<Value> = sources
             .iter()
             .map(|s| {
                 let count = counts.get(&s.id).copied().unwrap_or(0);
-                json!({
+                // A connected account's card, its line the card's status.
+                let card = match &s.connector {
+                    Some(k) => Some(self.connector_card(
+                        s,
+                        k,
+                        collected.get(&s.id),
+                        (count, today.get(&s.id).copied().unwrap_or(0) as usize),
+                        &c,
+                        l,
+                    )?),
+                    None => None,
+                };
+                let line = match &card {
+                    Some(card) => card["status"]["line"].as_str().unwrap_or_default().to_string(),
+                    None => source_line(s, count, collected.get(&s.id), l, &c),
+                };
+                Ok(json!({
                     "id": s.id,
                     "kind": s.kind,
                     "name": s.name,
@@ -326,11 +345,12 @@ impl App {
                     },
                     "apps": s.tiers().collect::<Vec<_>>(),
                     "count": count,
-                    "line": source_line(s, count, collected.get(&s.id), l, &c),
+                    "line": line,
                     "error": collected.get(&s.id).and_then(|c| c.error.clone()),
-                })
+                    "connector": card,
+                }))
             })
-            .collect();
+            .collect::<Result<_>>()?;
         let last_look = sources
             .iter()
             .filter(|s| s.enabled)
@@ -398,6 +418,9 @@ impl App {
                 "withdrawNote": tr!(l, "撤回从下一次请求开始生效，已经发出的那一次收不回。", "Withdrawing applies from the next request; one already sent cannot be taken back."),
                 // The choices of how often it looks over what came in, worded.
                 "organizeChoices": super::Settings::ORGANIZE_CHOICES.iter().map(|&m| json!({ "minutes": m, "label": organize_label(m, l) })).collect::<Vec<_>>(),
+                // What the add menu connects, and who the person is and what is never read.
+                "presets": self.connector_presets(&s, l)?,
+                "privacy": self.privacy_view(&s, &c, l)?,
             },
             // The teams page (how passing work on goes, which teams may get it) and the goals
             // waiting for the person's go.

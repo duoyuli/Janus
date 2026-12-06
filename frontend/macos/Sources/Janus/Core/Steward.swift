@@ -51,6 +51,7 @@ extension AppStore {
         let brief = stewardBrief.map { "?brief=\(API.q($0))" } ?? ""
         if let r = try? await api.get("/api/steward\(brief)"), steward != r { steward = r }
         if stewardWikiName != nil { await loadWikiPage() }
+        if stewardConnect?.flowId != nil { await reloadConnect() }
     }
 
     /// One request of the steward's; a refusal shows as a toast. The view is read again at once,
@@ -183,7 +184,10 @@ extension AppStore {
     }
 
     func removeStewardSource(_ s: JSON) async {
-        guard confirm(L.text("移除「\(s["name"].str)」？"), L.text("从它收进来的内容一起删掉，原来的文件不受影响。"), ok: L.text("移除")) else { return }
+        let detail = s["connector"].isNull
+            ? L.text("从它收进来的内容一起删掉，原来的文件不受影响。")
+            : L.text("从它收进来的内容和它的登录一起删掉。") + " " + s["connector"]["revoke"].str
+        guard confirm(L.text("移除「\(s["name"].str)」？"), detail, ok: L.text("移除")) else { return }
         await stewardDo("DELETE", "/sources/\(API.q(s["id"].str))", failed: L.text("没移除"))
     }
 

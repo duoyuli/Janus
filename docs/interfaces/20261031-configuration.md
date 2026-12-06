@@ -19,6 +19,7 @@
 | `JANUS_HOST_HOME` | 无 | `$HOME` | 用户自己的用户目录：Agent 和 MCP 服务器的隔离 HOME 镜像它，用户填写的路径（工作区、资源库、Agent 的程序和配置来源、管家的信息源、文档链接）里的 `~` 也按它解析，见[安全边界：本机环境](../operations/20261031-security.md#host_env)；端到端测试用它指向替身目录 |
 | `JANUS_LAN_HOST` | 无 | 所有接口 | 手机访问只在这一个地址上监听，代替所有接口；不是 IP 地址时服务不启动，不会退回所有接口。只给测试用：端到端测试的服务（`backend/e2e/lib.py` 的 `Server`）和后端测试都设成 `::1`，每次新构建的服务不会触发 macOS 防火墙「是否允许接受传入的网络连接」的询问，见[安全边界：网络暴露](../operations/20261031-security.md#network_exposure) |
 | `JANUS_WEIXIN_URL` | `weixin_url` | `https://ilinkai.weixin.qq.com` | 管家连接微信时最先访问的 iLink 地址（之后用 iLink 返回的地址）。只给测试用：端到端测试设成回环地址上的替身服务；只接受 HTTPS 或回环地址上的 HTTP，见[管家：微信](../domains/20261202-steward.md#weixin) |
+| `JANUS_CONNECTORS_URL` | `connectors_url` | 空 | 管家的连接器预设（GitHub、Gmail、Notion）连到的地址前缀，设了之后各预设连 `<前缀>/<预设>`。只给测试用：端到端测试设成回环地址上的替身服务，见[管家：连接器](../domains/20261202-steward.md#connectors) |
 | `JANUS_RUN_TOKEN_BUDGET` | `run_token_budget` | 无 | 新建 Run 的 Token 用量参考值（正整数，非正数忽略）。应用将它和已上报用量一起展示，达到参考值后继续执行 |
 
 `config.toml` 示例：

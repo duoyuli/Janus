@@ -31,3 +31,7 @@ image = { version = "=0.25.10", default-features = false, features = ["png", "jp
 # Decrypting a picture sent to the steward in WeChat (AES-128-ECB, `steward::weixin::ilink`):
 # RustCrypto's block cipher alone, the mode written out there (docs/decisions/20261203-steward_images.md).
 aes = "=0.8.4"
+# OAuth for the steward's connectors (discovery, dynamic registration, PKCE, refresh): the official
+# Rust MCP SDK's auth alone, on the native-tls reqwest Janus already uses
+# (docs/decisions/20261206-steward_connectors.md).
+rmcp = { version = "=3.11.0", default-features = false, features = ["client", "auth", "reqwest-native-tls"] }

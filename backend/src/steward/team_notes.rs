@@ -168,6 +168,7 @@ impl App {
             at: now_ms(),
             via: d.via,
             images: vec![],
+            looked: vec![],
         };
         let note = TeamNote { message: m.id.clone(), run: row.id.clone(), seq: e.seq, kind, n, key, weixin };
         if self.db.add_team_note(&m, &note)? {

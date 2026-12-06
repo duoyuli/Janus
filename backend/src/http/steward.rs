@@ -30,6 +30,14 @@ pub(super) fn routes() -> Router<Arc<App>> {
         .route("/api/steward/sources", post(add_source))
         .route("/api/steward/sources/{id}", put(update_source).delete(remove_source))
         .route("/api/steward/sources/{id}/apps", get(apps))
+        .route("/api/steward/sources/{id}/allow", post(allow_skipped))
+        .route("/api/steward/sources/{id}/signout", post(sign_out))
+        .route("/api/steward/privacy", put(privacy))
+        .route("/api/steward/connect", post(connect_begin))
+        .route("/api/steward/connect/{flow}", get(connect_view).put(connect_update).delete(connect_cancel))
+        .route("/api/steward/connect/{flow}/login", post(connect_login))
+        .route("/api/steward/connect/{flow}/preview", post(connect_preview))
+        .route("/api/steward/connect/{flow}/finish", post(connect_finish))
         .route("/api/steward/log/{id}/undo", post(undo))
         .route("/api/steward/drafts/{id}/send", post(send_draft))
         .route("/api/steward/drafts/{id}/decline", post(decline_draft))
@@ -44,6 +52,10 @@ pub(super) fn routes() -> Router<Arc<App>> {
         .route("/api/steward/weixin/pin", post(weixin_pin))
         .route("/api/steward/weixin/cancel", post(weixin_cancel))
         .route_layer(from_fn_with_state("管家", app_only))
+        // Where the person's browser comes back from signing a connector in: no token (the
+        // browser has none), and only on this Mac's loopback listener (`devices::guard`). The
+        // `state` it carries is what lets it in, once.
+        .route("/oauth/steward/callback", get(oauth_callback))
 }
 
 #[derive(Deserialize)]
@@ -227,4 +239,77 @@ async fn weixin_cancel(State(app): State<Arc<App>>) -> ApiResult {
 
 async fn weixin_disconnect(State(app): State<Arc<App>>) -> ApiResult {
     reply(app.weixin_disconnect()?)
+}
+
+async fn allow_skipped(
+    State(app): State<Arc<App>>,
+    UrlPath(id): UrlPath<String>,
+    Body(ask): Body<crate::steward::connectors::AllowAsk>,
+) -> ApiResult {
+    reply(app.allow_skipped(&id, ask)?)
+}
+
+async fn sign_out(State(app): State<Arc<App>>, UrlPath(id): UrlPath<String>) -> ApiResult {
+    reply(app.sign_out_connector(&id)?)
+}
+
+async fn privacy(State(app): State<Arc<App>>, Body(ask): Body<crate::steward::connectors::PrivacyAsk>) -> ApiResult {
+    reply(app.save_steward_privacy(ask)?)
+}
+
+async fn connect_begin(
+    State(app): State<Arc<App>>,
+    Body(ask): Body<crate::steward::connectors::ConnectAsk>,
+) -> ApiResult {
+    reply(app.connect_begin(ask).await?)
+}
+
+async fn connect_view(State(app): State<Arc<App>>, UrlPath(flow): UrlPath<String>) -> ApiResult {
+    reply(app.connect_view(&flow)?)
+}
+
+async fn connect_update(
+    State(app): State<Arc<App>>,
+    UrlPath(flow): UrlPath<String>,
+    Body(ask): Body<crate::steward::connectors::ConnectAsk>,
+) -> ApiResult {
+    reply(app.connect_update(&flow, ask).await?)
+}
+
+async fn connect_cancel(State(app): State<Arc<App>>, UrlPath(flow): UrlPath<String>) -> ApiResult {
+    reply(app.connect_cancel(&flow))
+}
+
+async fn connect_login(State(app): State<Arc<App>>, UrlPath(flow): UrlPath<String>) -> ApiResult {
+    reply(app.connect_login(&flow).await?)
+}
+
+async fn connect_preview(
+    State(app): State<Arc<App>>,
+    UrlPath(flow): UrlPath<String>,
+    Body(choice): Body<crate::steward::connectors::ConnectChoice>,
+) -> ApiResult {
+    reply(app.connect_preview(&flow, choice).await?)
+}
+
+async fn connect_finish(
+    State(app): State<Arc<App>>,
+    UrlPath(flow): UrlPath<String>,
+    Body(choice): Body<crate::steward::connectors::ConnectChoice>,
+) -> ApiResult {
+    reply(app.connect_finish(&flow, choice)?)
+}
+
+#[derive(Deserialize)]
+pub(super) struct CallbackQuery {
+    #[serde(default)]
+    code: String,
+    #[serde(default)]
+    state: String,
+    iss: Option<String>,
+}
+
+async fn oauth_callback(State(app): State<Arc<App>>, Params(q): Params<CallbackQuery>) -> axum::response::Html<String> {
+    let ok = !q.code.is_empty() && app.oauth_callback(&q.code, &q.state, q.iss.as_deref()).await;
+    axum::response::Html(crate::steward::connectors::callback_page(ok, app.language()))
 }

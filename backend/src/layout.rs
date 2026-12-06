@@ -293,6 +293,17 @@ impl Layout {
         self.secrets().join("steward").join("weixin.json")
     }
 
+    /// The sign-ins of the steward's connectors (`0600`), one file a source by its id: a token or
+    /// header's value, an OAuth client and its tokens. Written when the person signs in, removed
+    /// when they sign out, remove the source or forget the steward.
+    pub fn steward_sources_secrets(&self) -> PathBuf {
+        self.secrets().join("steward").join("sources")
+    }
+
+    pub fn steward_source_secrets(&self, id: &str) -> PathBuf {
+        self.steward_sources_secrets().join(format!("{id}.json"))
+    }
+
     /// The pictures of the steward's conversation, `<message>/<n>.<ext>`: kept with their
     /// message, removed when the conversation is cleared or the steward forgotten.
     pub fn steward_images(&self) -> PathBuf {

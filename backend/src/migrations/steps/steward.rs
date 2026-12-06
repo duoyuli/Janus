@@ -305,3 +305,10 @@ pub fn briefs_keep_what_came_in(tx: &Transaction) -> Result<usize> {
 pub fn follow_ups_keep_why_closed(tx: &Transaction) -> Result<usize> {
     super::add_columns(tx, "steward_follow_ups", &[("closed_why", "TEXT")])
 }
+
+/// Data version 59: an item keeps where it is read in its own place (`link`), and an answer which
+/// connectors it looked into (`looked`); those before have neither.
+pub fn items_keep_links_and_replies_what_they_looked_into(tx: &Transaction) -> Result<usize> {
+    Ok(super::add_columns(tx, "steward_items", &[("link", "TEXT NOT NULL DEFAULT ''")])?
+        + super::add_columns(tx, "steward_messages", &[("looked", "TEXT NOT NULL DEFAULT '[]'")])?)
+}
