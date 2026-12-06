@@ -22,36 +22,20 @@ struct SetupProgress: Equatable {
     }
 }
 
-/// The pages of the guide, in order: what Janus is, one page per first step, then how to use it.
-enum GuidePage: String, CaseIterable {
-    case welcome, agent, team, workspace, use
-
-    /// The first step this page sets up, if any.
-    var step: SetupStep? { SetupStep(rawValue: rawValue) }
-    var next: GuidePage? { Self.allCases.firstIndex(of: self).flatMap { $0 + 1 < Self.allCases.count ? Self.allCases[$0 + 1] : nil } }
-    var previous: GuidePage? { Self.allCases.firstIndex(of: self).flatMap { $0 > 0 ? Self.allCases[$0 - 1] : nil } }
-}
-
-/// The guide that walks a new person through setting Janus up (docs/architecture/20261031-frontend.md#guide).
-/// It opens by itself once, on a Janus with first steps still to take; Settings › 通用 and the Help
-/// menu open it again. A step's button closes it and takes the person where the step is done; once
-/// they come back from there (the settings closed, the new workspace sheet gone), it opens again on
-/// that page.
+/// The guide for a new Janus (docs/architecture/20261031-frontend.md#guide): one page that hands
+/// the setting up to an agent on this Mac, with the line to give it. It opens by itself once, on a
+/// Janus with first steps still to take; Settings › 通用 and the Help menu open it again.
 // @project-doc docs/architecture/20261031-frontend.md#guide
 @Observable @MainActor
 final class Guide {
-    /// The page shown; nil while the guide is closed.
-    var page: GuidePage?
-    /// The page left to do its step: the guide comes back to it.
-    private(set) var away: GuidePage?
-    /// The step to go to once the guide's sheet is off the window.
-    @ObservationIgnored private(set) var going: SetupStep?
+    /// The guide is showing.
+    var shown = false
     /// Opening by itself waits for the macOS permissions review shown at the same launch.
     @ObservationIgnored var pending = false
 
     static let seenKey = "janus.guideSeen"
 
-    /// Whether the person has been through the guide (or skipped it) on this Mac.
+    /// Whether the person has been through the guide on this Mac.
     var seen: Bool {
         get { UserDefaults.janus.bool(forKey: Self.seenKey) }
         set { UserDefaults.janus.set(newValue, forKey: Self.seenKey) }
@@ -63,38 +47,12 @@ final class Guide {
         !seen && steps.contains { !$0.done }
     }
 
-    func open(_ at: GuidePage = .welcome) {
-        away = nil
-        going = nil
-        page = at
-    }
+    func open() { shown = true }
 
-    /// Closed by the person (skipped or finished): it does not open by itself again.
+    /// Closed by the person: it does not open by itself again.
     func close() {
-        page = nil
-        away = nil
+        shown = false
         seen = true
-    }
-
-    /// Leave the guide to take `page`'s step; `taken()` goes there once the sheet is gone.
-    func leave(for page: GuidePage) {
-        guard let step = page.step else { return }
-        away = page
-        going = step
-        self.page = nil
-    }
-
-    /// The sheet is off the window: the step it was closed for, once.
-    func taken() -> SetupStep? {
-        defer { going = nil }
-        return going
-    }
-
-    /// Back from a step: the page it was left on, once.
-    func comeBack() {
-        guard let p = away, going == nil else { return }
-        away = nil
-        page = p
     }
 }
 
@@ -107,7 +65,7 @@ extension AppStore {
         }
     }
 
-    /// The guide from its first page, as Settings › 通用 and the Help menu open it.
+    /// The guide, as Settings › 通用 and the Help menu open it.
     func replayGuide() {
         showingSettings = false
         guide.open()
@@ -129,10 +87,5 @@ extension AppStore {
         guard guide.pending else { return }
         guide.pending = false
         guide.open()
-    }
-
-    /// The guide's sheet is gone: go to the step it was closed for.
-    func guideDismissed() {
-        if let step = guide.taken() { take(step) }
     }
 }
