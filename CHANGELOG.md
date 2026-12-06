@@ -4,69 +4,27 @@ Janus 的版本按日期命名，新版本写在最上面，每节列出这一�
 
 Janus versions are named by date, newest first. Each section lists the changes of that version: what people can see, and bug fixes, performance and stability improvements (internal ones included), in Chinese and then in English. Write the section for a version in `CHANGELOG.md` before releasing it: the `Release` workflow uses that section as the GitHub Release notes and fails when there is no `## <version>` section. A release candidate (RC) gets a section too, titled with its version (`## 2026.11.27-rc.1`); when its changes ship in a stable version, merge those RC sections into the stable one. See [CI and releases](docs/operations/20261101-ci_release.md#release) for the format and the release steps.
 
-## 2026.12.07-rc.6
+## 2026.12.06.7
 
-- 改进（测试版）：Agent 会话卡片上的「Janus 对话」「Janus 团队」标着「Janus 数据库」，和下面的目录区分开，并写明读的是什么：你在对话里发的消息，团队的目标和你之后发的消息。
-
-- Improved (RC): Janus chats and Janus teams on the Agent sessions card are marked Janus database, apart from the folders below, and say what is read: what you sent in chats, and team goals with what you sent after.
-
-## 2026.12.07-rc.5
-
-- 改进（测试版）：管家的「上下文 › 信息源」按「这台 Mac」「Apple 应用」「账号」「服务」四组排，「添加」菜单用同样的分组。每组标题旁写多久看一遍、要什么权限，替掉原来顶上那一大段说明；组里还能加的在最后一行列出来，点了直接加。
-- 改进（测试版）：只能有一个的（系统通知、日历、提醒事项、备忘录）加过以后在菜单里置灰，写「已添加」。Agent 会话加过以后，菜单里这一项改成「加另一个账号的目录…」，选的目录加到已有的卡片上，卡片展开并标出新加的目录。
-- 改进（测试版）：信息源用认得出的图标：文件夹、终端、日历、提醒事项、备忘录是 macOS 自己的应用图标，系统通知是红底白铃铛，GitHub、Gmail、Notion 用各自的标志。
-- 修复：已经有 Agent 会话、日历、提醒事项或备忘录时再加一个会被拒绝，不会把同样的内容读两遍。
-
-- Improved (RC): the Steward's Context › Sources is in four groups: This Mac, Apple apps, Accounts and Services, and the Add menu uses the same groups. Each group says how often it is read and what it needs, in place of the long note at the top; what a group can still add is listed at its end, one click to add.
-- Improved (RC): what there can be only one of (Notifications, Calendar, Reminders, Notes) is greyed in the menu once added and says Added. Once Agent sessions is added, its menu item becomes Another account's folder…, which adds the folder to the existing card, opens it and marks the new folder.
-- Improved (RC): sources have icons you recognize: the Mac's own icons for folders, Terminal, Calendar, Reminders and Notes, a red bell for notifications, and the marks of GitHub, Gmail and Notion.
-- Fixed: adding a second Agent sessions, Calendar, Reminders or Notes source is refused, so nothing is read twice.
-
-## 2026.12.07-rc.4
-
-- 改进：这个测试版包含稳定版 2026.12.06.6，管家不再读「信息」（短信）、「通讯录」和「照片」的通知。
-- 改进：以前从这三个应用的通知收进来的内容在升级时删掉，系统通知里给它们选过的档也去掉。
-- 升级说明：数据版本 61 删掉从「信息」「通讯录」「照片」的通知收进来的条目，清空它们证据的内容，去掉它们的档。
-
-- Improved: this RC includes the stable 2026.12.06.6: the Steward no longer reads notifications from Messages, Contacts or Photos.
-- Improved: what was collected from those three apps' notifications before is deleted on upgrade, and the tiers given to them in the notifications source are removed.
-- Upgrade note: data version 61 deletes the items collected from Messages, Contacts and Photos notifications, clears the words of their evidence and removes their tiers.
-
-## 2026.12.07-rc.3
-
-- 新功能（测试版）：管家能读这台 Mac 上的日历、提醒事项和备忘录了。在「上下文 › 信息源」的「添加」里选一个，读过说明后点「允许 Janus 读…」，在 macOS 弹出的对话框里点「允许」就连上了。Janus 不读这些应用的数据库和文件，不需要完全磁盘访问；只读，不建、不改、不删。
-- 日历读过去一天和之后两周的日程，默认跳过拒绝了的邀请、订阅的日历和节假日；提醒事项读没完成的和最近 7 天完成的；备忘录读最近改过的，加了密码的和「最近删除」里的不读。
-- 不小心点了「不允许」也没关系：表单会说去「系统设置」的哪一栏打开，打开后点「再检查一次」。之后在系统设置里收回授权，卡片会说「需要允许」，已经收进来的内容留着。
-- 管家不读通讯录、短信和照片。
-
-- New (RC): the Steward can read Calendar, Reminders and Notes on this Mac. Under Context › Sources, pick one from Add, read what it does, click Allow Janus to Read…, and click Allow in the dialog macOS shows. Janus doesn't read these apps' databases or files and needs no Full Disk Access; it only reads, and never creates, changes or deletes anything.
-- Calendar reads events from a day ago to two weeks on, skipping declined invitations, subscribed calendars and holidays by default; Reminders reads open reminders and those done in the last 7 days; Notes reads notes changed lately, never locked notes or Recently Deleted.
-- Clicked Don't Allow by mistake? The sheet says which pane of System Settings to turn it on in; then click Check Again. If you take the permission back in System Settings later, the card says Allow, and what it collected stays.
-- The Steward never reads Contacts, Messages or Photos.
-
-## 2026.12.07-rc.2
-
-- 改进（测试版）：连接 GitHub 不用再建令牌了。点「在浏览器里登录 GitHub」，在 GitHub 的页面上授权，回到这台 Mac 就连上了。Janus 只请求读通知的权限。rc.1 用细粒度令牌读不到通知（GitHub 报 403），这一版修好了。
-- 改进（测试版）：连接 Gmail 不用再建 Google 客户端了。在 Google 账号里生成一个应用专用密码（要先开两步验证），和邮箱一起填进来就行。Janus 用它只读地打开邮箱，不发信、不改动，连「已读」都不会标；同一封邮件的回复归在一个会话里。
-- 升级说明：数据版本 60 把 rc.1 里连过的 GitHub 和 Gmail 换成新的登录方式，删掉旧的令牌和 Google 客户端。卡片会显示「需要登录」，重新登录一次即可；已经收进来的内容都留着。
-
-- Improved (RC): connecting GitHub needs no token any more. Click Sign In to GitHub in the Browser, authorize on GitHub's page, and you're connected when it comes back to this Mac. Janus asks only to read notifications. This also fixes rc.1, where a fine-grained token could not read notifications (GitHub answered 403).
-- Improved (RC): connecting Gmail needs no Google client any more. Make an app password in your Google Account (2-Step Verification must be on) and enter it with your address. Janus opens the mailbox read-only with it: it never sends or changes anything, and doesn't even mark mail read. Replies are grouped into one conversation with the mail they answer.
-- Upgrade note: data version 60 moves the GitHub and Gmail accounts connected in rc.1 to the new way of signing in and deletes their old token and Google client. Their cards say Sign in; sign in once again. What they already collected stays.
-
-## 2026.12.07-rc.1
-
-- 新功能（测试版）：管家能连接你的账号了。在「上下文 › 信息源」的「添加 › 连接」里选 GitHub、Gmail、Notion，或者填一个自己的远程 MCP 服务器（HTTP 或 SSE）。连接前先写明会读什么、不读什么、经过谁；GitHub 用只读的令牌，Gmail 用你自己的 Google 客户端，Notion 在浏览器里登录后回到这台 Mac。保存前能预览按现在的设置会收进几条、跳过几条。
-- 新功能（测试版）：只读。只有标了只读的工具能用，会改东西的工具勾不上。每张卡片写今天收进几条、跳过几条和为什么，跳过的列出标题，一类跳过的可以改成以后收。自己的服务器只在回答时查，不收进来，回答下面写着查了哪个。
-- 新功能（测试版）：「设置 › 管家 › 隐私」多了「管家认得的你」和「永远不读」。验证码和登录提醒、密码和安全提醒、银行和账单默认不读，含证件号或卡号的只收标题；也可以自己加发件人、域名或关键词。挡住的不收、不发给模型。
+- 新功能：管家能连接你的账号了。在「上下文 › 信息源」的「添加」里选 GitHub、Gmail、Notion，或者填一个自己的远程 MCP 服务器（HTTP 或 SSE）。连接前先写明会读什么、不读什么、经过谁。GitHub 在浏览器里授权，Janus 只请求读通知的权限；Gmail 用邮箱和应用专用密码（要先开两步验证），只读地打开邮箱，不发信、不改动，连「已读」都不会标；Notion 在浏览器里登录后回到这台 Mac。保存前能预览按现在的设置会收进几条、跳过几条。
+- 新功能：管家能读这台 Mac 上的日历、提醒事项和备忘录。在「添加」里选一个，读过说明后点「允许 Janus 读…」，在 macOS 弹出的对话框里点「允许」。Janus 不读这些应用的数据库和文件，不需要完全磁盘访问。日历读过去一天和之后两周的日程，默认跳过拒绝了的邀请、订阅的日历和节假日；提醒事项读没完成的和最近 7 天完成的；备忘录读最近改过的，加了密码的和「最近删除」里的不读。点了「不允许」时，表单会说去「系统设置」的哪一栏打开。
+- 新功能：都只读。只有标了只读的工具能用，会改东西的工具勾不上。每张卡片写今天收进几条、跳过几条和为什么，跳过的列出标题，一类跳过的可以改成以后收。自己的服务器只在回答时查，不收进来，回答下面写着查了哪个。
+- 新功能：「设置 › 管家 › 隐私」多了「管家认得的你」和「永远不读」。验证码和登录提醒、密码和安全提醒、银行和账单默认不读，含证件号或卡号的只收标题；也可以自己加发件人、域名或关键词。挡住的不收、不发给模型。
+- 改进：「上下文 › 信息源」按「这台 Mac」「Apple 应用」「账号」「服务」四组排，「添加」菜单用同样的分组，每项有认得出的图标。每组标题旁写多久看一遍、要什么权限，组里还能加的在最后一行列出来，点了直接加。只能有一个的（系统通知、日历、提醒事项、备忘录）加过以后置灰；Agent 会话加过以后，菜单里这一项改成「加另一个账号的目录…」，加到已有的卡片上。Agent 会话卡片上的「Janus 对话」「Janus 团队」标着「Janus 数据库」，和目录区分开。
+- 改进：以前从「信息」「通讯录」「照片」的通知收进来的内容在升级时删掉，系统通知里给它们选过的档也去掉（2026.12.06.6 起已经不再读它们）。
+- 修复：已经有 Agent 会话时再加一个会被拒绝，不会把同样的会话读两遍。
 - 登录凭据只存在这台 Mac 上的单独文件里，不进数据库和日志；退出登录或移除信息源时一起删掉。
-- 升级说明：数据版本 59 给收进来的内容加上链接，记下每次回答查过什么和跳过的标题。
+- 升级说明：数据版本 59 给收进来的内容加上链接，记下每次回答查过什么和跳过的标题；60 把测试版里连过的 GitHub 和 Gmail 换成新的登录方式，要重新登录一次，已经收进来的内容留着；61 删掉从「信息」「通讯录」「照片」的通知收进来的条目，清空它们证据的内容，去掉它们的档。
 
-- New (RC): the Steward can connect your accounts. Under Context › Sources, Add › Connect offers GitHub, Gmail, Notion, or a remote MCP server of your own (HTTP or SSE). Before connecting it says what it reads, what it doesn't, and who the data passes through; GitHub takes a read-only token, Gmail your own Google client, and Notion signs in in the browser and comes back to this Mac. Before saving, a preview shows how many items would come in and how many would be skipped as set now.
-- New (RC): read only. Only tools marked read-only can be used; tools that change things can't be turned on. Each card says what came in today, what was skipped and why, lists the skipped titles, and lets you collect a skipped kind from now on. Your own servers are only looked into while answering, not collected, and the reply says which one it looked into.
-- New (RC): Settings › Steward › Privacy adds "Who You Are to the Steward" and "Never Read". Codes and sign-in alerts, password and security alerts, and bank and billing mail are never read by default, and anything with an ID or card number keeps only its title; you can add senders, domains or words of your own. What they stop is neither collected nor sent to the model.
+- New: the Steward can connect your accounts. Under Context › Sources, Add offers GitHub, Gmail, Notion, or a remote MCP server of your own (HTTP or SSE). Before connecting it says what it reads, what it doesn't, and who the data passes through. GitHub is authorized in the browser and Janus asks only to read notifications; Gmail takes your address and an app password (2-Step Verification must be on) and is opened read-only, never sending or changing anything, not even marking mail read; Notion signs in in the browser and comes back to this Mac. Before saving, a preview shows how many items would come in and how many would be skipped as set now.
+- New: the Steward can read Calendar, Reminders and Notes on this Mac. Pick one from Add, read what it does, click Allow Janus to Read…, and click Allow in the dialog macOS shows. Janus doesn't read these apps' databases or files and needs no Full Disk Access. Calendar reads events from a day ago to two weeks on, skipping declined invitations, subscribed calendars and holidays by default; Reminders reads open reminders and those done in the last 7 days; Notes reads notes changed lately, never locked notes or Recently Deleted. If you click Don't Allow, the sheet says which pane of System Settings to turn it on in.
+- New: all read only. Only tools marked read-only can be used; tools that change things can't be turned on. Each card says what came in today, what was skipped and why, lists the skipped titles, and lets you collect a skipped kind from now on. Your own servers are only looked into while answering, not collected, and the reply says which one it looked into.
+- New: Settings › Steward › Privacy adds "Who You Are to the Steward" and "Never Read". Codes and sign-in alerts, password and security alerts, and bank and billing mail are never read by default, and anything with an ID or card number keeps only its title; you can add senders, domains or words of your own. What they stop is neither collected nor sent to the model.
+- Improved: Context › Sources is in four groups, This Mac, Apple apps, Accounts and Services, and the Add menu uses the same groups, each item with an icon you recognize. Each group says how often it is read and what it needs, and lists what it can still add at its end, one click to add. What there can be only one of (Notifications, Calendar, Reminders, Notes) is greyed once added; once Agent sessions is added, its menu item becomes Another account's folder…, which adds to the existing card. Janus chats and Janus teams on the Agent sessions card are marked Janus database, apart from the folders.
+- Improved: what was collected from Messages, Contacts and Photos notifications before is deleted on upgrade, and their tiers in the notifications source are removed (they are not read since 2026.12.06.6).
+- Fixed: adding a second Agent sessions source is refused, so no session is read twice.
 - Sign-ins are kept only on this Mac, in a file of their own, never in the database or logs; signing out or removing the source deletes them.
-- Upgrade note: data version 59 adds links to collected items, and records what each reply looked into and the skipped titles.
+- Upgrade note: data version 59 adds links to collected items, and records what each reply looked into and the skipped titles; 60 moves GitHub and Gmail accounts connected in the RCs to the new way of signing in, so they ask to sign in once again and keep what they collected; 61 deletes the items collected from Messages, Contacts and Photos notifications, clears the words of their evidence and removes their tiers.
 
 ## 2026.12.06.6
 
