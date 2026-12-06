@@ -1,7 +1,7 @@
 //! The steward's data, called the assistant's (`assistant_*`, `data/assistant`) until version 53.
 
 use anyhow::Result;
-use rusqlite::Transaction;
+use rusqlite::{OptionalExtension, Transaction};
 use std::path::Path;
 
 /// Data version 36.
@@ -803,4 +803,53 @@ pub fn default_source_names_go(tx: &Transaction) -> Result<usize> {
         }
     }
     Ok(changed)
+}
+
+/// Version 67: what is to go to WeChat is kept in one outbox (`steward_weixin_outbox`), each row
+/// a message with what it goes back for (`kind`: `answer`, `brief`, `team`) and what became of
+/// it, not in three places (the answers' and briefs' tables, the teams' notes' `weixin` columns).
+/// The rows move over as they are; a note's time is its outcome's, else its message's.
+pub fn weixin_outbox_in_one_table(tx: &Transaction) -> Result<usize> {
+    tx.execute_batch(
+        "CREATE TABLE IF NOT EXISTS steward_weixin_outbox (
+             message TEXT PRIMARY KEY, kind TEXT NOT NULL, reply TEXT, outcome TEXT NOT NULL, at INTEGER NOT NULL);
+         CREATE INDEX IF NOT EXISTS steward_weixin_outbox_kind ON steward_weixin_outbox (kind, outcome);",
+    )?;
+    let table = |name: &str| -> Result<bool> {
+        Ok(tx
+            .query_row("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?1", [name], |_| Ok(()))
+            .optional()?
+            .is_some())
+    };
+    let mut moved = 0;
+    if table("steward_weixin_replies")? {
+        moved += tx.execute(
+            "INSERT OR IGNORE INTO steward_weixin_outbox (message, kind, reply, outcome, at)
+             SELECT said, 'answer', reply, outcome, at FROM steward_weixin_replies",
+            [],
+        )?;
+        tx.execute_batch("DROP TABLE steward_weixin_replies;")?;
+    }
+    if table("steward_weixin_briefs")? {
+        moved += tx.execute(
+            "INSERT OR IGNORE INTO steward_weixin_outbox (message, kind, outcome, at)
+             SELECT brief, 'brief', outcome, at FROM steward_weixin_briefs",
+            [],
+        )?;
+        tx.execute_batch("DROP TABLE steward_weixin_briefs;")?;
+    }
+    let notes: Vec<String> = tx
+        .prepare("SELECT name FROM pragma_table_info('steward_team_notes')")?
+        .query_map([], |r| r.get(0))?
+        .collect::<rusqlite::Result<_>>()?;
+    if notes.iter().any(|c| c == "weixin") {
+        moved += tx.execute(
+            "INSERT OR IGNORE INTO steward_weixin_outbox (message, kind, outcome, at)
+             SELECT t.message, 'team', t.weixin, COALESCE(t.weixin_at, m.at, 0)
+             FROM steward_team_notes t LEFT JOIN steward_messages m ON m.id = t.message WHERE t.weixin IS NOT NULL",
+            [],
+        )?;
+        super::drop_columns(tx, "steward_team_notes", &["weixin", "weixin_at"])?;
+    }
+    Ok(moved)
 }

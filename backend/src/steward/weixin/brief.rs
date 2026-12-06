@@ -10,7 +10,7 @@
 
 use super::REPLY_WINDOW;
 use super::receive::{Conn, Reply};
-use crate::db::{Message, WeixinDelivery};
+use crate::db::{Message, OutboxKind, WeixinDelivery};
 use crate::lang::tr;
 use crate::orchestrator::App;
 use crate::util::now_ms;
@@ -68,7 +68,7 @@ impl App {
             // Under the receiving lock a disconnect takes before it notes what waited as unsent.
             let receiving = self.steward.weixin.receiving.lock().unwrap();
             let outcome = if receiving.is_some() { WeixinDelivery::Pending } else { WeixinDelivery::Disconnected };
-            self.db.set_weixin_brief(id, outcome, now)?;
+            self.db.put_outbox(id, OutboxKind::Brief, outcome, now)?;
         }
         self.queue_weixin_waiting()
     }
@@ -101,12 +101,12 @@ impl App {
         let link = self.db.weixin_link()?;
         let context = link.and_then(|l| self.weixin_context(&l.id)).filter(|(_, at)| now_ms() - at < REPLY_WINDOW);
         let (Some(r), Some((context, at))) = (receiving.as_ref(), context) else {
-            return self.db.weixin_unanswered(WeixinDelivery::Interrupted, now_ms());
+            return self.db.outbox_not_sent(&[OutboxKind::Answer], WeixinDelivery::Interrupted, now_ms());
         };
         for said in self.db.weixin_pending()? {
             // Only pictures, and none of them fetched: nothing to answer.
             if said.text.trim().is_empty() && said.images.is_empty() {
-                self.db.set_weixin_outcome(&said.id, WeixinDelivery::Interrupted, now_ms())?;
+                self.db.set_outbox(&said.id, WeixinDelivery::Interrupted, now_ms())?;
                 continue;
             }
             if r.tx.send(Reply::Answer { said, pictures: vec![], context: context.clone(), at }).is_err() {
@@ -122,50 +122,36 @@ impl App {
     pub(super) fn weixin_waiting(&self, context: &str, at: i64) -> Vec<Reply> {
         let now = now_ms();
         let mut out = vec![];
-        match self.db.unsent_weixin_brief(now - REPLY_WINDOW, now) {
-            Ok(id) => out.extend(id.map(|id| Reply::Brief { id, context: context.to_string(), at })),
-            Err(e) => crate::config::log(format!("微信：没找到要补发的简报：{e:#}")),
-        }
-        match self.db.unsent_team_notes(now - REPLY_WINDOW, now) {
-            Ok(ids) => out.extend(ids.into_iter().map(|id| Reply::Team { id, context: context.to_string(), at })),
-            Err(e) => crate::config::log(format!("微信：没找到要补发的团队消息：{e:#}")),
+        for (kind, latest_only) in [(OutboxKind::Brief, true), (OutboxKind::Team, false)] {
+            match self.db.outbox_waiting(kind, now - REPLY_WINDOW, now, latest_only) {
+                Ok(ids) => {
+                    out.extend(ids.into_iter().map(|id| Reply::Waiting { id, context: context.to_string(), at }))
+                }
+                Err(e) => crate::config::log(format!("微信：没找到要补发的消息（{kind}）：{e:#}")),
+            }
         }
         out
     }
 
-    /// Send brief `id` to the person in `context` of their message sent at `at`, unless it no
-    /// longer waits (sent already, deleted, or the person turned briefs in WeChat off). When
-    /// WeChat's 24 hours ran out meanwhile, it keeps waiting for the person's next message. What
-    /// the database could not say or keep is an error: the brief is not sent on a guess.
-    pub(super) async fn send_weixin_brief(&self, conn: &Conn, id: &str, context: &str, at: i64) -> Result<()> {
-        if self.db.weixin_brief(id)? != Some(WeixinDelivery::Pending) {
+    /// Send message `id` waiting in the outbox (a brief, a team's note) to the person in
+    /// `context` of their message sent at `at`, unless it no longer waits (sent already, deleted,
+    /// the conversation cleared, or the person turned briefs in WeChat off). When WeChat's 24
+    /// hours ran out meanwhile, it keeps waiting for the person's next message. What the database
+    /// could not say or keep is an error: nothing is sent on a guess.
+    pub(super) async fn send_weixin_waiting(&self, conn: &Conn, id: &str, context: &str, at: i64) -> Result<()> {
+        if self.db.outbox(id)?.map(|(d, _)| d) != Some(WeixinDelivery::Pending) {
             return Ok(());
         }
-        let Some(b) = self.db.message(id)? else { return Ok(()) };
-        let text = self.brief_for_weixin(&b);
+        let Some(m) = self.db.message(id)? else { return Ok(()) };
+        let text = match m.kind {
+            crate::db::MessageKind::Brief => self.brief_for_weixin(&m),
+            _ => m.text,
+        };
         let outcome = self.send_weixin(conn, &text, context, at).await;
         if self.keeps_waiting(outcome)? {
             return Ok(());
         }
-        self.db.set_weixin_brief(id, outcome, now_ms()).context("没记下简报发出的结果")?;
-        self.steward_changed();
-        Ok(())
-    }
-
-    /// Send note `id` of a team's run to the person in `context` of their message sent at `at`,
-    /// unless it no longer waits (sent already, or the conversation was cleared). When WeChat's 24
-    /// hours ran out meanwhile, it keeps waiting for the person's next message. What the database
-    /// could not say or keep is an error, as for a brief.
-    pub(super) async fn send_weixin_team(&self, conn: &Conn, id: &str, context: &str, at: i64) -> Result<()> {
-        if self.db.team_note(id)?.and_then(|n| n.weixin) != Some(WeixinDelivery::Pending) {
-            return Ok(());
-        }
-        let Some(m) = self.db.message(id)? else { return Ok(()) };
-        let outcome = self.send_weixin(conn, &m.text, context, at).await;
-        if self.keeps_waiting(outcome)? {
-            return Ok(());
-        }
-        self.db.set_team_note_weixin(id, outcome, now_ms()).context("没记下团队消息发出的结果")?;
+        self.db.set_outbox(id, outcome, now_ms()).context("没记下发到微信的结果")?;
         self.steward_changed();
         Ok(())
     }

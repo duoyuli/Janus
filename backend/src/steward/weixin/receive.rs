@@ -42,10 +42,9 @@ pub(super) enum Reply {
     Answer { said: Message, pictures: Vec<Media>, context: String, at: i64 },
     /// A file or video: say only words and pictures are read for now.
     NotText { context: String, at: i64 },
-    /// Brief `id`, in `context` of the person's message sent at `at` (`brief`).
-    Brief { id: String, context: String, at: i64 },
-    /// Note `id` of a team's run (`steward::teams`), likewise.
-    Team { id: String, context: String, at: i64 },
+    /// Message `id` waiting in the outbox (a brief, a team's note), in `context` of the person's
+    /// message sent at `at` (`brief`).
+    Waiting { id: String, context: String, at: i64 },
 }
 
 impl App {
@@ -197,14 +196,9 @@ impl App {
                     );
                     self.send_weixin(&conn, &text, &context, at).await;
                 }
-                Reply::Brief { id, context, at } => {
-                    if let Err(e) = self.send_weixin_brief(&conn, &id, &context, at).await {
-                        crate::config::log(format!("微信：简报没发：{e:#}"));
-                    }
-                }
-                Reply::Team { id, context, at } => {
-                    if let Err(e) = self.send_weixin_team(&conn, &id, &context, at).await {
-                        crate::config::log(format!("微信：团队消息没发：{e:#}"));
+                Reply::Waiting { id, context, at } => {
+                    if let Err(e) = self.send_weixin_waiting(&conn, &id, &context, at).await {
+                        crate::config::log(format!("微信：等着发的消息没发：{e:#}"));
                     }
                 }
                 Reply::Answer { mut said, pictures, context, at } => {
@@ -220,7 +214,7 @@ impl App {
                         Some(WeixinDelivery::Failed)
                     };
                     if let Some(d) = outcome
-                        && let Err(e) = self.db.set_weixin_outcome(&said.id, d, now_ms())
+                        && let Err(e) = self.db.set_outbox(&said.id, d, now_ms())
                     {
                         crate::config::log(format!("微信：没记下回答发回的结果：{e:#}"));
                     }

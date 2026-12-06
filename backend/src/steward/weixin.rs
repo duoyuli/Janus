@@ -262,9 +262,7 @@ impl App {
             // The token first: when it cannot be removed, the connection stays to disconnect again.
             remove_secret(&self.cfg.layout.steward_weixin())?;
             self.db.drop_weixin_link()?;
-            self.db.weixin_unanswered(WeixinDelivery::Disconnected, now_ms())?;
-            self.db.weixin_briefs_unsent(WeixinDelivery::Disconnected, now_ms())?;
-            self.db.team_notes_unsent(WeixinDelivery::Disconnected, now_ms())?;
+            self.db.outbox_not_sent(crate::db::OutboxKind::ALL, WeixinDelivery::Disconnected, now_ms())?;
             *w.bind_error.lock().unwrap() = None;
             if let Some(c) = creds
                 && let (Ok(ilink), Ok(rt)) = (self.ilink(), tokio::runtime::Handle::try_current())
@@ -295,7 +293,7 @@ impl App {
     /// disconnecting).
     pub fn weixin_resume(self: &Arc<Self>) -> Result<()> {
         if self.steward_settings()?.consented_at.is_none() {
-            self.db.weixin_unanswered(WeixinDelivery::Interrupted, now_ms())?;
+            self.db.outbox_not_sent(&[crate::db::OutboxKind::Answer], WeixinDelivery::Interrupted, now_ms())?;
             return self.weixin_stop();
         }
         match self.weixin_creds()? {
@@ -304,7 +302,7 @@ impl App {
                 self.resume_weixin()?;
             }
             None => {
-                self.db.weixin_unanswered(WeixinDelivery::Interrupted, now_ms())?;
+                self.db.outbox_not_sent(&[crate::db::OutboxKind::Answer], WeixinDelivery::Interrupted, now_ms())?;
                 self.db.drop_weixin_link()?;
                 remove_secret(&self.cfg.layout.steward_weixin())?;
             }
@@ -328,7 +326,7 @@ impl App {
         if let Some(old) = receiving.take() {
             old.poll.abort();
             old.answer.abort();
-            self.db.weixin_unanswered(WeixinDelivery::Disconnected, now_ms())?;
+            self.db.outbox_not_sent(&[crate::db::OutboxKind::Answer], WeixinDelivery::Disconnected, now_ms())?;
         }
         let answer = tokio::spawn(self.clone().answer_weixin(conn.clone(), rx));
         let poll = tokio::spawn(self.clone().receive(conn, tx.clone()));

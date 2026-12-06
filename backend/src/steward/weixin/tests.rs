@@ -1059,7 +1059,7 @@ async fn a_brief_goes_to_wechat_only_when_chosen_within_24_hours_and_else_when_t
 
     // Off, as it starts: the brief stays on the Mac.
     let first = app.steward_brief().await.unwrap()["id"].as_str().unwrap().to_string();
-    assert_eq!(app.db.weixin_brief(&first).unwrap(), None);
+    assert_eq!(app.db.outbox(&first).unwrap().map(|(d, _)| d), None);
     assert!(brief_sent(&app, &first).is_null());
 
     // Chosen, within the 24 hours: it goes at once, in the latest message's context.
@@ -1075,7 +1075,7 @@ async fn a_brief_goes_to_wechat_only_when_chosen_within_24_hours_and_else_when_t
     // Past them: it waits, and goes first when the person next writes, then the answer.
     context_aged(&app, 25);
     let third = app.steward_brief().await.unwrap()["id"].as_str().unwrap().to_string();
-    assert_eq!(app.db.weixin_brief(&third).unwrap(), Some(WeixinDelivery::Pending));
+    assert_eq!(app.db.outbox(&third).unwrap().map(|(d, _)| d), Some(WeixinDelivery::Pending));
     assert!(brief_sent(&app, &third)["text"].as_str().unwrap().starts_with("还没发到微信"));
     s.lock()
         .unwrap()
@@ -1086,13 +1086,13 @@ async fn a_brief_goes_to_wechat_only_when_chosen_within_24_hours_and_else_when_t
     assert_eq!(sent[2].0, "ctx-2");
     assert!(sent[2].1.ends_with(&app.db.message(&third).unwrap().unwrap().text), "the brief first");
     assert_eq!(sent[3], ("ctx-2".to_string(), "收到".to_string()), "then the answer");
-    until("noted", || app.db.weixin_brief(&third).unwrap() == Some(WeixinDelivery::Sent)).await;
+    until("noted", || app.db.outbox(&third).unwrap().map(|(d, _)| d) == Some(WeixinDelivery::Sent)).await;
 
     // Turned off: what waited does not go.
     context_aged(&app, 25);
     let fourth = app.steward_brief().await.unwrap()["id"].as_str().unwrap().to_string();
     app.save_steward_settings(typed(json!({ "briefWeixin": false }))).unwrap();
-    assert_eq!(app.db.weixin_brief(&fourth).unwrap(), None);
+    assert_eq!(app.db.outbox(&fourth).unwrap().map(|(d, _)| d), None);
     s.lock()
         .unwrap()
         .updates
@@ -1105,11 +1105,15 @@ async fn a_brief_goes_to_wechat_only_when_chosen_within_24_hours_and_else_when_t
     context_aged(&app, 25);
     let fifth = app.steward_brief().await.unwrap()["id"].as_str().unwrap().to_string();
     app.weixin_disconnect().unwrap();
-    assert_eq!(app.db.weixin_brief(&fifth).unwrap(), Some(WeixinDelivery::Disconnected));
+    assert_eq!(app.db.outbox(&fifth).unwrap().map(|(d, _)| d), Some(WeixinDelivery::Disconnected));
     assert_eq!(brief_sent(&app, &fifth)["text"], "没发到微信：微信已断开");
     assert!(!app.cfg.layout.steward_weixin().exists());
     let sixth = app.steward_brief().await.unwrap()["id"].as_str().unwrap().to_string();
-    assert_eq!(app.db.weixin_brief(&sixth).unwrap(), Some(WeixinDelivery::Disconnected), "chosen but not connected");
+    assert_eq!(
+        app.db.outbox(&sixth).unwrap().map(|(d, _)| d),
+        Some(WeixinDelivery::Disconnected),
+        "chosen but not connected"
+    );
     assert_eq!(to(&app)["enabled"], true, "still chosen, so it can be turned off");
 }
 
@@ -1134,7 +1138,11 @@ async fn only_the_latest_brief_waiting_goes_when_the_person_writes() {
         .push_back(json!({ "ret": 0, "get_updates_buf": "c2", "msgs": [said(2, "me", "在吗", "ctx-2")] }));
     until("the brief and the answer", || s.lock().unwrap().sent.len() == 3).await;
     assert!(texts_sent(&s)[1].1.ends_with(&app.db.message(&newer).unwrap().unwrap().text));
-    assert_eq!(app.db.weixin_brief(&older).unwrap(), Some(WeixinDelivery::Expired), "an older one no longer goes");
+    assert_eq!(
+        app.db.outbox(&older).unwrap().map(|(d, _)| d),
+        Some(WeixinDelivery::Expired),
+        "an older one no longer goes"
+    );
     assert_eq!(brief_sent(&app, &older)["text"], "没发到微信：已超过 24 小时");
 
     // One waiting when Janus stopped goes when it starts again, while WeChat still takes it.
@@ -1144,7 +1152,7 @@ async fn only_the_latest_brief_waiting_goes_when_the_person_writes() {
     app.weixin_resume().unwrap();
     until("sent after the start", || s.lock().unwrap().sent.len() == 4).await;
     assert_eq!(texts_sent(&s)[3].0, "ctx-2", "in the context kept");
-    until("noted", || app.db.weixin_brief(&waiting).unwrap() == Some(WeixinDelivery::Sent)).await;
+    until("noted", || app.db.outbox(&waiting).unwrap().map(|(d, _)| d) == Some(WeixinDelivery::Sent)).await;
 }
 
 /// What a team's run asked from WeChat delivers goes back to WeChat: at once within the 24 hours,

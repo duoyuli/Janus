@@ -235,3 +235,60 @@ fn default_source_names_follow_the_language() {
     let names: Vec<serde_json::Value> = ["s1", "s2", "s3", "s4", "s5", "s6"].iter().map(|id| name(id)).collect();
     assert_eq!(names, [json!(""), json!(""), json!(""), json!("我的笔记"), json!(""), json!("Wiki")]);
 }
+
+/// Version 67: the answers', briefs' and teams' notes' WeChat outcomes move into one outbox, each
+/// row of its kind, and the old tables and columns go. Run again, it changes nothing.
+#[test]
+fn what_goes_to_wechat_is_in_one_outbox() {
+    let path = temp_path("weixin-outbox");
+    drop(super::tests::open(&path).unwrap());
+    let mut conn = Connection::open(&path).unwrap();
+    // As version 66 left them.
+    conn.execute_batch(
+        "DROP TABLE steward_weixin_outbox;
+         CREATE TABLE steward_weixin_replies (said TEXT PRIMARY KEY, reply TEXT, outcome TEXT NOT NULL, at INTEGER NOT NULL);
+         CREATE TABLE steward_weixin_briefs (brief TEXT PRIMARY KEY, outcome TEXT NOT NULL, at INTEGER NOT NULL);
+         ALTER TABLE steward_team_notes ADD COLUMN weixin TEXT; ALTER TABLE steward_team_notes ADD COLUMN weixin_at INTEGER;
+         INSERT INTO steward_messages (id, kind, text, at, via, images, looked) VALUES ('t2', 'team', 'x', 7, 'app', '[]', '[]');
+         INSERT INTO steward_weixin_replies VALUES ('u1', 'r1', 'sent', 5), ('u2', NULL, 'pending', 6);
+         INSERT INTO steward_weixin_briefs VALUES ('b1', 'expired', 3);
+         INSERT INTO steward_team_notes (message, run, seq, kind, n, key, weixin, weixin_at)
+           VALUES ('t1', 'r', 1, 'asked', 1, NULL, 'pending', 4), ('t2', 'r', 2, 'asked', 2, NULL, 'sent', NULL),
+                  ('t3', 'r', 3, 'asked', 3, NULL, NULL, NULL);",
+    )
+    .unwrap();
+    let tx = conn.transaction().unwrap();
+    let step = Step::Custom(steps::steward::weixin_outbox_in_one_table);
+    assert_eq!(apply(&tx, &step, None).unwrap(), 5);
+    assert_eq!(apply(&tx, &step, None).unwrap(), 0, "run again, nothing to move");
+    tx.commit().unwrap();
+    let rows: Vec<(String, String, Option<String>, String, i64)> = conn
+        .prepare("SELECT message, kind, reply, outcome, at FROM steward_weixin_outbox ORDER BY message")
+        .unwrap()
+        .query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?)))
+        .unwrap()
+        .map(Result::unwrap)
+        .collect();
+    let row = |m: &str, k: &str, reply: Option<&str>, o: &str, at: i64| {
+        (m.to_string(), k.to_string(), reply.map(str::to_string), o.to_string(), at)
+    };
+    assert_eq!(
+        rows,
+        [
+            row("b1", "brief", None, "expired", 3),
+            row("t1", "team", None, "pending", 4),
+            row("t2", "team", None, "sent", 7),
+            row("u1", "answer", Some("r1"), "sent", 5),
+            row("u2", "answer", None, "pending", 6),
+        ]
+    );
+    let gone: i64 = conn
+        .query_row(
+            "SELECT COUNT(*) FROM sqlite_master WHERE name IN ('steward_weixin_replies', 'steward_weixin_briefs')",
+            [],
+            |r| r.get(0),
+        )
+        .unwrap();
+    assert_eq!(gone, 0);
+    assert!(!columns(&conn, "steward_team_notes").contains(&"weixin".to_string()));
+}

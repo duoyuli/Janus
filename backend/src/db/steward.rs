@@ -432,7 +432,10 @@ impl Db {
              WHERE EXISTS (SELECT 1 FROM steward_messages WHERE id = ?7)",
             params![m.id, m.kind.as_str(), m.text, m.at, m.via.as_str(), pictures(&m.images), said, looked(&m.looked)],
         )?;
-        tx.execute("UPDATE steward_weixin_replies SET reply = ?1 WHERE said = ?2", params![m.id, said])?;
+        tx.execute(
+            "UPDATE steward_weixin_outbox SET reply = ?1 WHERE message = ?2 AND kind = ?3",
+            params![m.id, said, super::OutboxKind::Answer.as_str()],
+        )?;
         tx.commit()?;
         Ok(n > 0)
     }
@@ -508,7 +511,7 @@ impl Db {
             .lock()
             .unwrap()
             .execute("DELETE FROM steward_messages WHERE id = ?1 AND kind = 'brief'", params![id])?;
-        self.0.lock().unwrap().execute("DELETE FROM steward_weixin_briefs WHERE brief = ?1", params![id])?;
+        self.0.lock().unwrap().execute("DELETE FROM steward_weixin_outbox WHERE message = ?1", params![id])?;
         Ok(n > 0)
     }
 
@@ -522,8 +525,15 @@ impl Db {
         let mut conn = self.0.lock().unwrap();
         let tx = conn.transaction()?;
         tx.execute("DELETE FROM steward_messages WHERE kind IN ('user', 'reply', 'tell', 'digest', 'team')", [])?;
-        tx.execute("DELETE FROM steward_weixin_replies", [])?;
-        tx.execute("UPDATE steward_team_notes SET weixin = 'expired' WHERE weixin = 'pending'", [])?;
+        tx.execute("DELETE FROM steward_weixin_outbox WHERE kind = ?1", params![super::OutboxKind::Answer.as_str()])?;
+        tx.execute(
+            "UPDATE steward_weixin_outbox SET outcome = ?1 WHERE kind = ?2 AND outcome = ?3",
+            params![
+                super::WeixinDelivery::Expired.as_str(),
+                super::OutboxKind::Team.as_str(),
+                super::WeixinDelivery::Pending.as_str()
+            ],
+        )?;
         tx.execute("DELETE FROM steward_tells", [])?;
         tx.execute("UPDATE steward_decisions SET message = NULL WHERE message IS NOT NULL", [])?;
         tx.execute("UPDATE steward_digests SET message = NULL WHERE message IS NOT NULL", [])?;
@@ -611,8 +621,7 @@ impl Db {
             "DELETE FROM steward_items;
              DELETE FROM steward_follow_ups; DELETE FROM steward_citations; DELETE FROM steward_suggestions; DELETE FROM steward_wiki_marks; DELETE FROM steward_messages; DELETE FROM steward_log;
              DELETE FROM steward_evidence; DELETE FROM steward_notice_cursors; DELETE FROM steward_gaps;
-             DELETE FROM steward_weixin; DELETE FROM steward_weixin_seen; DELETE FROM steward_weixin_replies;
-             DELETE FROM steward_weixin_briefs;
+             DELETE FROM steward_weixin; DELETE FROM steward_weixin_seen; DELETE FROM steward_weixin_outbox;
              DELETE FROM steward_events; DELETE FROM steward_batches; DELETE FROM steward_batch_members;
              DELETE FROM steward_attempts; DELETE FROM steward_decisions; DELETE FROM steward_digests;
              DELETE FROM steward_digest_members; DELETE FROM steward_tells;

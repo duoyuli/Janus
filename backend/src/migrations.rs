@@ -431,6 +431,11 @@ pub const MIGRATIONS: &[Migration] = &[
         steps: &[Step::Custom(steps::steward::default_source_names_go)],
     },
     Migration {
+        version: 67,
+        name: "管家发到微信的东西放进一个发件箱：回答、简报和团队消息的发送结果从三处（回答表、简报表、团队消息的列）搬进 steward_weixin_outbox，每行写明是哪一种",
+        steps: &[Step::Custom(steps::steward::weixin_outbox_in_one_table)],
+    },
+    Migration {
         version: 70,
         name: "Agent 的类型就是它的运行时：Agent 的记录去掉和 base 一样的 kind",
         steps: &[Step::Drop { at: Target::Config("connection"), field: "kind" }],

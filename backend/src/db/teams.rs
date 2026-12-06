@@ -114,7 +114,8 @@ fn delegation_of(r: &rusqlite::Row) -> rusqlite::Result<Delegation> {
     })
 }
 
-const NOTE: &str = "SELECT message, run, seq, kind, n, key, weixin FROM steward_team_notes";
+const NOTE: &str = "SELECT t.message, t.run, t.seq, t.kind, t.n, t.key, o.outcome FROM steward_team_notes t
+    LEFT JOIN steward_weixin_outbox o ON o.message = t.message";
 
 fn note_of(r: &rusqlite::Row) -> rusqlite::Result<TeamNote> {
     let kind: String = r.get(3)?;
@@ -222,21 +223,14 @@ impl Db {
         let mut conn = self.0.lock().unwrap();
         let tx = conn.transaction()?;
         let n = tx.execute(
-            "INSERT OR IGNORE INTO steward_team_notes (message, run, seq, kind, n, key, weixin, weixin_at)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
-            params![
-                m.id,
-                note.run,
-                note.seq,
-                note.kind.as_str(),
-                note.n,
-                note.key,
-                note.weixin.map(|w| w.as_str()),
-                note.weixin.map(|_| m.at)
-            ],
+            "INSERT OR IGNORE INTO steward_team_notes (message, run, seq, kind, n, key) VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+            params![m.id, note.run, note.seq, note.kind.as_str(), note.n, note.key],
         )?;
         if n > 0 {
             add_message_in(&tx, m)?;
+            if let Some(w) = note.weixin {
+                super::weixin::put_outbox_in(&tx, &m.id, super::OutboxKind::Team, w, m.at)?;
+            }
         }
         tx.commit()?;
         Ok(n > 0)
@@ -251,7 +245,7 @@ impl Db {
 
     pub fn team_note(&self, message: &str) -> Result<Option<TeamNote>> {
         let conn = self.0.lock().unwrap();
-        Ok(conn.query_row(&format!("{NOTE} WHERE message = ?1"), params![message], note_of).optional()?)
+        Ok(conn.query_row(&format!("{NOTE} WHERE t.message = ?1"), params![message], note_of).optional()?)
     }
 
     /// The note numbered `n` still in the conversation, with when its message was written and
@@ -260,51 +254,12 @@ impl Db {
         let conn = self.0.lock().unwrap();
         Ok(conn
             .query_row(
-                "SELECT t.message, t.run, t.seq, t.kind, t.n, t.key, t.weixin, m.at, t.weixin_at
-                 FROM steward_team_notes t JOIN steward_messages m ON m.id = t.message WHERE t.n = ?1",
+                "SELECT t.message, t.run, t.seq, t.kind, t.n, t.key, o.outcome, m.at, o.at
+                 FROM steward_team_notes t JOIN steward_messages m ON m.id = t.message
+                 LEFT JOIN steward_weixin_outbox o ON o.message = t.message WHERE t.n = ?1",
                 params![n],
                 |r| Ok((note_of(r)?, r.get(7)?, r.get(8)?)),
             )
             .optional()?)
-    }
-
-    /// What became of note `message` in WeChat, from now on `outcome`.
-    pub fn set_team_note_weixin(&self, message: &str, outcome: WeixinDelivery, at: i64) -> Result<()> {
-        self.0.lock().unwrap().execute(
-            "UPDATE steward_team_notes SET weixin = ?2, weixin_at = ?3 WHERE message = ?1 AND weixin IS NOT NULL",
-            params![message, outcome.as_str(), at],
-        )?;
-        Ok(())
-    }
-
-    /// The notes still to go to WeChat, oldest first: those written at `since` or after. Older
-    /// ones waiting no longer go (`expired`).
-    pub fn unsent_team_notes(&self, since: i64, now: i64) -> Result<Vec<String>> {
-        let mut conn = self.0.lock().unwrap();
-        let tx = conn.transaction()?;
-        tx.execute(
-            "UPDATE steward_team_notes SET weixin = 'expired', weixin_at = ?2
-             WHERE weixin = 'pending' AND message IN (SELECT id FROM steward_messages WHERE at < ?1)",
-            params![since, now],
-        )?;
-        let ids = {
-            let mut stmt = tx.prepare(
-                "SELECT t.message FROM steward_team_notes t JOIN steward_messages m ON m.id = t.message
-                 WHERE t.weixin = 'pending' ORDER BY m.at, t.n",
-            )?;
-            let rows = stmt.query_map([], |r| r.get(0))?;
-            rows.collect::<rusqlite::Result<Vec<String>>>()?
-        };
-        tx.commit()?;
-        Ok(ids)
-    }
-
-    /// Every note waiting to go to WeChat will not, for `outcome` (WeChat was disconnected).
-    pub fn team_notes_unsent(&self, outcome: WeixinDelivery, at: i64) -> Result<()> {
-        self.0.lock().unwrap().execute(
-            "UPDATE steward_team_notes SET weixin = ?1, weixin_at = ?2 WHERE weixin = 'pending'",
-            params![outcome.as_str(), at],
-        )?;
-        Ok(())
     }
 }

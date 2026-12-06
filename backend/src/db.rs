@@ -29,7 +29,7 @@ pub use judge::{
 pub use memories::{ChangeBy, Memory, MemoryChange, MemoryKind, MemoryRevision, MemoryWrite, NoteRef};
 pub use steward::{Item, LogEntry, LogKind, Looked, Message, MessageKind, Picture, Skipped, Via};
 pub use teams::{Delegation, DelegationState, DraftWhy, TeamNote, TeamNoteKind};
-pub use weixin::{Lapse, WeixinDelivery, WeixinIn, WeixinLink};
+pub use weixin::{Lapse, OutboxKind, WeixinDelivery, WeixinIn, WeixinLink};
 pub use wiki::{Citation, FollowUp, Suggestion, SuggestionAction, SuggestionState};
 
 #[derive(Serialize, Clone, Debug)]

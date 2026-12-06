@@ -1,12 +1,43 @@
 //! What the steward keeps of its WeChat connection: the one ClawBot it is bound to, where its
-//! receiving stands, which WeChat messages were seen, and what became of each the person wrote. The bot token is not
-//! here: it is in `data/secrets/steward/weixin.json` (`Layout::steward_weixin`).
+//! receiving stands, which WeChat messages were seen, and the outbox: what is to go to WeChat
+//! (the answer to each message the person wrote there, the briefs, the teams' notes) and what
+//! became of it. The bot token is not here: it is in `data/secrets/steward/weixin.json`
+//! (`Layout::steward_weixin`).
 // @project-doc docs/domains/20261202-steward.md#weixin
 
 use super::Db;
 use crate::wire::wire_enum;
 use anyhow::Result;
-use rusqlite::{OptionalExtension, params};
+use rusqlite::{Connection, OptionalExtension, params};
+
+wire_enum! {
+    /// What a row of the WeChat outbox (`steward_weixin_outbox`) goes back for.
+    pub enum OutboxKind {
+        /// The answer to a message the person wrote in WeChat: the row is their message's, and
+        /// names the answer once it is kept (`reply`).
+        Answer = "answer",
+        /// A brief, when the person wants briefs in WeChat.
+        Brief = "brief",
+        /// A note of a team's run the person asked for from WeChat (`steward_team_notes`).
+        Team = "team",
+    }
+}
+
+/// Put message `message` in the WeChat outbox as `kind`, its outcome so far `outcome`; one there
+/// already takes the new outcome.
+pub(super) fn put_outbox_in(
+    conn: &Connection,
+    message: &str,
+    kind: OutboxKind,
+    outcome: WeixinDelivery,
+    at: i64,
+) -> rusqlite::Result<usize> {
+    conn.execute(
+        "INSERT INTO steward_weixin_outbox (message, kind, outcome, at) VALUES (?1, ?2, ?3, ?4)
+         ON CONFLICT(message) DO UPDATE SET outcome = ?3, at = ?4",
+        params![message, kind.as_str(), outcome.as_str(), at],
+    )
+}
 
 wire_enum! {
     /// Why the connection stopped receiving: iLink said its token is no longer good.
@@ -167,10 +198,7 @@ impl Db {
             };
             if fresh && let Some(said) = m.said {
                 super::steward::add_message_in(&tx, said)?;
-                tx.execute(
-                    "INSERT INTO steward_weixin_replies (said, outcome, at) VALUES (?1, ?2, ?3)",
-                    params![said.id, WeixinDelivery::Pending.as_str(), now],
-                )?;
+                put_outbox_in(&tx, &said.id, OutboxKind::Answer, WeixinDelivery::Pending, now)?;
             }
             new.push(fresh);
         }
@@ -200,33 +228,59 @@ impl Db {
         Ok(())
     }
 
-    /// What became of WeChat message `said`; nothing when the conversation was cleared since.
-    pub fn set_weixin_outcome(&self, said: &str, outcome: WeixinDelivery, at: i64) -> Result<()> {
+    /// Put message `message` in the outbox as `kind`, its outcome so far `outcome` (a brief when
+    /// it is written; again, its outcome since).
+    pub fn put_outbox(&self, message: &str, kind: OutboxKind, outcome: WeixinDelivery, at: i64) -> Result<()> {
+        put_outbox_in(&self.0.lock().unwrap(), message, kind, outcome, at)?;
+        Ok(())
+    }
+
+    /// What became of message `message` in the outbox, from now on `outcome`; nothing when it is
+    /// no longer there (the conversation was cleared, the brief deleted or no longer to go).
+    pub fn set_outbox(&self, message: &str, outcome: WeixinDelivery, at: i64) -> Result<()> {
         self.0.lock().unwrap().execute(
-            "UPDATE steward_weixin_replies SET outcome = ?2, at = ?3 WHERE said = ?1",
-            params![said, outcome.as_str(), at],
+            "UPDATE steward_weixin_outbox SET outcome = ?2, at = ?3 WHERE message = ?1",
+            params![message, outcome.as_str(), at],
         )?;
         Ok(())
+    }
+
+    /// What became of message `message` in WeChat, and when that was noted; none when it was
+    /// never to go there.
+    pub fn outbox(&self, message: &str) -> Result<Option<(WeixinDelivery, i64)>> {
+        let conn = self.0.lock().unwrap();
+        let row: Option<(String, i64)> = conn
+            .query_row("SELECT outcome, at FROM steward_weixin_outbox WHERE message = ?1", params![message], |r| {
+                Ok((r.get(0)?, r.get(1)?))
+            })
+            .optional()?;
+        Ok(row.and_then(|(o, at)| WeixinDelivery::parse(&o).map(|d| (d, at))))
     }
 
     /// The person's WeChat messages still waiting for their answer, oldest first.
     pub fn weixin_pending(&self) -> Result<Vec<super::Message>> {
         let conn = self.0.lock().unwrap();
         let mut stmt = conn.prepare(
-            "SELECT m.id, m.kind, m.text, m.at, m.via, m.images, m.looked FROM steward_weixin_replies r
-             JOIN steward_messages m ON m.id = r.said WHERE r.outcome = 'pending' AND r.reply IS NULL
-             ORDER BY m.at, m.id",
+            "SELECT m.id, m.kind, m.text, m.at, m.via, m.images, m.looked FROM steward_weixin_outbox o
+             JOIN steward_messages m ON m.id = o.message
+             WHERE o.kind = ?1 AND o.outcome = ?2 AND o.reply IS NULL ORDER BY m.at, m.id",
         )?;
-        let rows = stmt.query_map([], super::steward::message_of)?;
+        let rows = stmt.query_map(
+            params![OutboxKind::Answer.as_str(), WeixinDelivery::Pending.as_str()],
+            super::steward::message_of,
+        )?;
         Ok(rows.collect::<rusqlite::Result<_>>()?)
     }
 
-    /// Every WeChat message still waiting for its answer will not get one, for `outcome`.
-    pub fn weixin_unanswered(&self, outcome: WeixinDelivery, at: i64) -> Result<()> {
-        self.0.lock().unwrap().execute(
-            "UPDATE steward_weixin_replies SET outcome = ?1, at = ?2 WHERE outcome = 'pending'",
-            params![outcome.as_str(), at],
-        )?;
+    /// Everything of `kinds` still waiting in the outbox will not go, for `outcome`.
+    pub fn outbox_not_sent(&self, kinds: &[OutboxKind], outcome: WeixinDelivery, at: i64) -> Result<()> {
+        let conn = self.0.lock().unwrap();
+        for kind in kinds {
+            conn.execute(
+                "UPDATE steward_weixin_outbox SET outcome = ?1, at = ?2 WHERE kind = ?3 AND outcome = ?4",
+                params![outcome.as_str(), at, kind.as_str(), WeixinDelivery::Pending.as_str()],
+            )?;
+        }
         Ok(())
     }
 
@@ -235,10 +289,10 @@ impl Db {
     pub fn weixin_outcomes(&self, since: i64) -> Result<Vec<(String, Option<String>, WeixinDelivery)>> {
         let conn = self.0.lock().unwrap();
         let mut stmt = conn.prepare(
-            "SELECT r.said, r.reply, r.outcome FROM steward_weixin_replies r
-             JOIN steward_messages m ON m.id = r.said WHERE m.at >= ?1",
+            "SELECT o.message, o.reply, o.outcome FROM steward_weixin_outbox o
+             JOIN steward_messages m ON m.id = o.message WHERE o.kind = ?1 AND m.at >= ?2",
         )?;
-        let rows = stmt.query_map(params![since], |r| {
+        let rows = stmt.query_map(params![OutboxKind::Answer.as_str(), since], |r| {
             Ok((r.get::<_, String>(0)?, r.get::<_, Option<String>>(1)?, r.get::<_, String>(2)?))
         })?;
         let mut out = vec![];
@@ -251,59 +305,41 @@ impl Db {
         Ok(out)
     }
 
-    /// What became of brief `brief` in WeChat, from now on `outcome`.
-    pub fn set_weixin_brief(&self, brief: &str, outcome: WeixinDelivery, at: i64) -> Result<()> {
-        self.0.lock().unwrap().execute(
-            "INSERT INTO steward_weixin_briefs (brief, outcome, at) VALUES (?1, ?2, ?3)
-             ON CONFLICT(brief) DO UPDATE SET outcome = ?2, at = ?3",
-            params![brief, outcome.as_str(), at],
-        )?;
-        Ok(())
-    }
-
-    /// What became of brief `brief` in WeChat; none when it was never to go there.
-    pub fn weixin_brief(&self, brief: &str) -> Result<Option<WeixinDelivery>> {
-        let conn = self.0.lock().unwrap();
-        let outcome: Option<String> = conn
-            .query_row("SELECT outcome FROM steward_weixin_briefs WHERE brief = ?1", params![brief], |r| r.get(0))
-            .optional()?;
-        Ok(outcome.as_deref().and_then(WeixinDelivery::parse))
-    }
-
-    /// The brief still to go to WeChat: the latest one waiting, if it was written at `since` or
-    /// later. Every other one waiting will not go any more: too old (`Expired`).
-    pub fn unsent_weixin_brief(&self, since: i64, now: i64) -> Result<Option<String>> {
+    /// What of `kind` is still to go to WeChat, oldest first: what was written at `since` or
+    /// later, only the latest of it when `latest_only`. Every other one of `kind` waiting will
+    /// not go any more: too old (`Expired`).
+    pub fn outbox_waiting(&self, kind: OutboxKind, since: i64, now: i64, latest_only: bool) -> Result<Vec<String>> {
         let mut conn = self.0.lock().unwrap();
         let tx = conn.transaction()?;
-        let latest: Option<String> = tx
-            .query_row(
-                "SELECT w.brief FROM steward_weixin_briefs w JOIN steward_messages m ON m.id = w.brief
-                 WHERE w.outcome = 'pending' AND m.at >= ?1 ORDER BY m.at DESC, m.id DESC LIMIT 1",
-                params![since],
-                |r| r.get(0),
-            )
-            .optional()?;
+        let mut ids: Vec<String> = {
+            let mut stmt = tx.prepare(
+                "SELECT o.message FROM steward_weixin_outbox o JOIN steward_messages m ON m.id = o.message
+                 WHERE o.kind = ?1 AND o.outcome = ?2 AND m.at >= ?3 ORDER BY m.at, m.id",
+            )?;
+            let rows = stmt.query_map(params![kind.as_str(), WeixinDelivery::Pending.as_str(), since], |r| r.get(0))?;
+            rows.collect::<rusqlite::Result<_>>()?
+        };
+        if latest_only && ids.len() > 1 {
+            ids.drain(..ids.len() - 1);
+        }
+        let expired = WeixinDelivery::Expired.as_str();
+        let pending = WeixinDelivery::Pending.as_str();
+        let kept = serde_json::to_string(&ids)?;
         tx.execute(
-            "UPDATE steward_weixin_briefs SET outcome = 'expired', at = ?1
-             WHERE outcome = 'pending' AND brief IS NOT ?2",
-            params![now, latest],
+            "UPDATE steward_weixin_outbox SET outcome = ?1, at = ?2
+             WHERE kind = ?3 AND outcome = ?4 AND message NOT IN (SELECT value FROM json_each(?5))",
+            params![expired, now, kind.as_str(), pending, kept],
         )?;
         tx.commit()?;
-        Ok(latest)
-    }
-
-    /// Every brief waiting to go to WeChat will not, for `outcome`.
-    pub fn weixin_briefs_unsent(&self, outcome: WeixinDelivery, at: i64) -> Result<()> {
-        self.0.lock().unwrap().execute(
-            "UPDATE steward_weixin_briefs SET outcome = ?1, at = ?2 WHERE outcome = 'pending'",
-            params![outcome.as_str(), at],
-        )?;
-        Ok(())
+        Ok(ids)
     }
 
     /// The person no longer wants briefs in WeChat: those waiting to go are as if never meant to.
     pub fn forget_unsent_weixin_briefs(&self) -> Result<()> {
-        self.0.lock().unwrap().execute("DELETE FROM steward_weixin_briefs WHERE outcome = 'pending'", [])?;
+        self.0.lock().unwrap().execute(
+            "DELETE FROM steward_weixin_outbox WHERE kind = ?1 AND outcome = ?2",
+            params![OutboxKind::Brief.as_str(), WeixinDelivery::Pending.as_str()],
+        )?;
         Ok(())
     }
 }

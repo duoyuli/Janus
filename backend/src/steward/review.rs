@@ -135,7 +135,7 @@ impl App {
             "meta": meta,
             "text": b.text,
             // Whether it went to WeChat; none when it was not to go there.
-            "sent": self.db.weixin_brief(&b.id)?.map(|d| super::view::brief_delivery(d, l)),
+            "sent": self.db.outbox(&b.id)?.map(|(d, _)| super::view::brief_delivery(d, l)),
             "result": result,
             "after": lines,
             // What changed in the wiki in its time, and, under the latest brief, what waits on
