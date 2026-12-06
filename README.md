@@ -43,7 +43,7 @@ Pick a folder and an agent and start. Codex, Claude Code and Pi keep every nativ
 Codex, Claude Code and Pi agents, each in a role, form a team that moves into one project folder. The lead agent breaks the goal down, hands out subtasks and arranges independent verification, and every acceptance criterion has to be answered with evidence. You stop watching four terminals and step in only when a decision is yours.
 
 **[Steward](#the-steward) · Mention it once; it remembers and hands it out**<br>
-A personal steward that works for you alone. It learns what you are working on and what you care about from your folders and from what you said in your agent sessions: both the Claude Code, Codex and Pi sessions already on your computer and your chats and team runs in Janus. It keeps this in a personal wiki you can edit at any time. When something should be done in a folder that has a team, it writes it up as a goal and sends it there. It is also the only agent you can talk to in WeChat.
+A personal steward that works for you alone. It learns what you are working on and what you care about from the sources you add: folders, what you said in Claude Code, Codex, Pi and Janus, system notifications, Calendar, Reminders and Notes, and the GitHub, Gmail and Notion accounts you connect. It keeps this in a personal wiki you can edit at any time. When something should be done in a folder that has a team, it writes it up as a goal and sends it there. It is also the only agent you can talk to in WeChat.
 
 ```mermaid
 flowchart LR
@@ -194,27 +194,26 @@ Every paired device is listed in the Mac's settings, and unpairing one cuts it o
 
 **Mention it once; it remembers and hands it out.**
 
-The Steward belongs to no team and works for you alone, and it is the only part of Janus that talks to you in WeChat. It reads the folders on your computer and what you said in your agent sessions, works out your preferences and what you want done, and keeps it as a wiki you can edit at any time. When it sees you want something done in a folder where you already set up a team, it writes that as a goal and hands it to the team; for each team, you decide whether it may and whether it asks you first.
+The Steward belongs to no team and works for you alone, and it is the only part of Janus that talks to you in WeChat. It reads the sources you add, works out your preferences and what you want done, and keeps it as a wiki you can edit at any time. When it sees you want something done in a folder where you already set up a team, it writes that as a goal and hands it to the team; for each team, you decide whether it may and whether it asks you first.
 
-It uses a model endpoint you configure (OpenAI Chat Completions, OpenAI Responses or Anthropic Messages format) and reads only what you point it at:
+It uses a model endpoint you configure (OpenAI Chat Completions, OpenAI Responses or Anthropic Messages format) and reads only the sources you add, in four groups:
 
-- **Folders**: the directories you choose for it.
-- **What you said in your agent sessions**: both the Claude Code, Codex and Pi session records already on this computer and your chats and team runs in Janus (goals and the messages you later sent the lead agent). On both sides it reads only your own words, never the agents' replies.
-- **System notifications**: from the apps you pick.
-- **Calendar, Reminders and Notes**: on this Mac, once macOS has asked you.
-- **Accounts you connect**: GitHub notifications, your Gmail inbox, Notion pages you viewed lately, or a remote MCP server of your own.
+- **This Mac**: the folders you choose for it; what you said in Claude Code, Codex, Pi and Janus, both the session records already on this computer and your chats and team runs in Janus, your own words only and never the agents' replies; and system notifications from the apps you pick.
+- **Apple apps**: Calendar, Reminders and Notes, read only after you allow it in the macOS dialog, never from their databases and with no Full Disk Access.
+- **Accounts**: GitHub notifications, your Gmail inbox and Notion pages you viewed lately. Before connecting it says what it reads, what it doesn't and who the data passes through; Gmail is opened read-only, without even marking mail read.
+- **Services**: a remote MCP server of your own, looked into only while answering and never collected.
 
 What it does with them:
 
 - **A wiki of you.** What it learns about you, your projects, the people and organizations you deal with and the topics you care about is written as Markdown pages in folders by kind, each kind with a fixed set of sections, plus a journal page a day; each item says where it came from, and pages link to each other with `[[page name]]`. It organizes what came in at the interval you choose (30 minutes by default) and inspects the whole wiki at 3 AM each night, merging duplicates, fixing what went stale and adding links. The folder is both a Git repository and an Obsidian vault: edit pages in Janus or in Obsidian, see who changed what, and undo any change. It never rewrites what you wrote; when something new contradicts it, it suggests a change and waits for you. Pages you mark private it never reads.
 - **Follow-ups: promises are not forgotten.** It notes what you need to follow up (promises you made, people waiting on you, deadlines) and which team it belongs to. When later information shows one is done, no longer needed or moved, it closes or changes it itself, says why, and you can undo it. Pass one to that team in one click after reading the goal Janus wrote; the follow-up then shows how the run is going.
 - **Briefs: one a day.** At 08:30 by default, listing what changed in the wiki, the suggestions waiting for you and the follow-ups ready to pass on. Every brief is kept, so you can page back by date to see what it read, what it noted and what came of it.
-- **Passes work on to your teams.** On the Steward's Teams page, give each team one of three choices: Off (the default), Ask me first, or Send directly. It writes what you ask as a goal for the right team, with your own words kept apart from the background it adds. Whenever it has read notifications or folder contents, it only drafts, and waits for you to click Send or reply "派1". Janus writes the team's questions and deliveries into your conversation (and to WeChat when you asked there); reply and it passes your words to the lead. Approvals and acceptance stay on the Mac or the phone's web page.
+- **Passes work on to your teams.** On the Steward's Teams page, give each team one of three choices: Off (the default), Ask me first, or Send directly. It writes what you ask as a goal for the right team, with your own words kept apart from the background it adds. Whenever it has read notifications, folders, apps or accounts, it only drafts, and waits for you to click Send or reply "派1". Janus writes the team's questions and deliveries into your conversation (and to WeChat when you asked there); reply and it passes your words to the lead. Approvals and acceptance stay on the Mac or the phone's web page.
 - **Always a message away in WeChat.** Scan a QR code to connect your own WeChat ClawBot. What you write there is the same conversation as on the Mac, and the daily brief can go there too if you choose. Only the account that scanned is listened to, and approving and settings stay on the Mac.
 - **Speaks up only when it matters.** For the apps you choose, it decides which notifications are worth telling you, and holds them during quiet hours.
-- **Reads your files, undoes what it did.** It reads your folders but never changes them; every wiki change and every follow-up it notes or closes can be undone. It cannot send messages, delete files or pay for anything.
+- **Reads only, and everything it does can be undone.** It only reads your folders, apps and accounts: tools that change things can't be turned on, and it never reads Contacts, Messages or Photos. Every wiki change and every follow-up it notes or closes can be undone. It cannot send messages, delete files or pay for anything; these limits are in the code, and no prompt can change them.
 
-Before it collects anything, it explains that this information is sent to your model endpoint and stored unencrypted on this Mac, and starts only once you agree. You can withdraw at any time or delete all its data. The Steward's API answers only the app on this Mac; paired phones cannot read it. When you connect WeChat, what you and it say there goes through WeChat's servers.
+Before it collects anything, it explains that this information is sent to your model endpoint and stored unencrypted on this Mac, and starts only once you agree. You can withdraw at any time or delete all its data. Codes, password and security alerts, and bank and billing mail are never read by default, and anything with an ID or card number keeps only its title; add senders, domains or words of your own under Never Read, and what they stop is neither collected nor sent to the model. Account sign-ins stay only on this Mac and are deleted when you sign out or remove the source. The Steward's API answers only the app on this Mac; paired phones cannot read it. When you connect WeChat, what you and it say there goes through WeChat's servers.
 
 <p align="center">
   <picture>
@@ -267,7 +266,7 @@ Janus is built for one machine and one person. Know these boundaries before poin
 - **No OS-level sandbox.** Agents see a mirror of your home directory, so `gh`, SSH and your other tools keep working. They can read and write everything in it except the paths you hide. By default those are other agents' configuration and high-risk credentials.
 - **Runs and chats change your directory.** A team's run on Git works in a worktree that is merged back on delivery; without Git, the directory is edited in place and no diff is kept. A chat with a project edits that folder directly.
 - **The service is local.** It lets in only the Janus app on this Mac and the phones and browsers you paired from it, over plain HTTP on the local network.
-- **The Steward sends data out.** What you point it at goes to the model endpoint you configure; the goals it passes to a team (your words and the background it adds) go to the team's agents' models.
+- **The Steward sends data out.** What you point it at goes to the model endpoint you configure; the goals it passes to a team (your words and the background it adds) go to the team's agents' models; when it looks into an MCP server of your own, the query goes to that server.
 
 The full list is in [security boundaries](docs/operations/20261031-security.md).
 
@@ -317,7 +316,7 @@ The repository holds code only. Janus data, adapters, configuration and logs liv
 - **Team memory**: Notes agents keep in a team's runs for the runs after them. After a few delivered runs the lead agent merges duplicates and removes what is out of date; you can see each change and undo it.
 - **Library**: Skills and MCP servers, kept once and given to every employee. Import skills from a GitHub repository or a local folder, or write them in the app; add MCP servers with a form, pasted JSON, or one click from Recommended.
 - **Phone access**: Phones and browsers paired from the Mac with a QR code, using the web version.
-- **Steward**: Your personal steward. It reads the folders, notifications, calendar and accounts you point it at and what you said in Claude Code, Codex, Pi and your Janus chats and teams, keeps a wiki of you and your follow-ups, and can hand work to the teams you allow. The only part of Janus that talks in WeChat.
+- **Steward**: Your personal steward. It reads the folders, notifications, Apple apps and accounts you add and what you said in Claude Code, Codex, Pi and your Janus chats and teams, keeps a wiki of you and your follow-ups, and can hand work to the teams you allow. The only part of Janus that talks in WeChat.
 
 ## Documentation
 
