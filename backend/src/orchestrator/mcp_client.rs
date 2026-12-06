@@ -34,14 +34,14 @@ pub(super) fn agreed_version(asked: &Value) -> &'static str {
     VERSIONS.into_iter().find(|v| asked.as_str() == Some(*v)).unwrap_or(VERSIONS[0])
 }
 
-/// One server the router reaches.
-pub(super) struct Backend {
+/// One server the router reaches, or a steward's connector (`steward::connectors`).
+pub(crate) struct Backend {
     link: Link,
     inbox: Arc<Inbox>,
     next: AtomicU64,
     pub(super) last_used: StdMutex<std::time::Instant>,
     /// What the server said of itself in `initialize`.
-    pub(super) said: StdMutex<Said>,
+    pub(crate) said: StdMutex<Said>,
 }
 
 /// What a server says of itself in its answer to `initialize`: its title (`serverInfo.title`) and
@@ -50,7 +50,7 @@ pub(super) struct Backend {
 /// in a budget, and how each tool is used is in its own description.
 // @project-doc docs/domains/20261116-resource_library.md#mcp_router
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-pub(super) struct Said {
+pub(crate) struct Said {
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub title: String,
     #[serde(default, skip_serializing_if = "String::is_empty")]
@@ -187,7 +187,7 @@ impl Backend {
     /// values saved on it, which can't override them; its stderr goes to the file `log` opens. A URL gets the
     /// headers saved on it, from this process. `roots/list` from the server is answered with `cwd`.
     // @project-doc docs/operations/20261031-security.md#library
-    pub(super) async fn start(
+    pub(crate) async fn start(
         server: &McpServer,
         values: &McpValues,
         sandbox: &crate::layout::Sandbox,
@@ -285,7 +285,7 @@ impl Backend {
     }
 
     /// Its tools: the list it gave, or asked now, every page of it (`nextCursor`), all within `wait`.
-    pub(super) async fn tools(&self, wait: Duration) -> Result<Vec<Value>> {
+    pub(crate) async fn tools(&self, wait: Duration) -> Result<Vec<Value>> {
         if let Some(t) = self.inbox.tools.lock().unwrap().clone() {
             return Ok(t);
         }
@@ -307,7 +307,7 @@ impl Backend {
         Ok(tools)
     }
 
-    pub(super) fn usable(&self) -> bool {
+    pub(crate) fn usable(&self) -> bool {
         *self.inbox.life.lock().unwrap() == Life::Running
     }
 
@@ -319,7 +319,7 @@ impl Backend {
     /// TERM now, KILL a few seconds later for whatever ignored it, even when the server itself
     /// already exited, since what it spawned may not have. A Streamable HTTP session is ended on the
     /// server; an SSE stream is closed.
-    pub(super) fn stop(&self) {
+    pub(crate) fn stop(&self) {
         if std::mem::replace(&mut *self.inbox.life.lock().unwrap(), Life::Stopped) == Life::Stopped {
             return;
         }
@@ -433,7 +433,7 @@ impl Backend {
 
     /// One request; its result, or the server's error as an error. `wait` covers sending it too:
     /// over HTTP the reply may come with the response.
-    pub(super) async fn request(&self, method: &str, params: Value, wait: Duration) -> Result<Value> {
+    pub(crate) async fn request(&self, method: &str, params: Value, wait: Duration) -> Result<Value> {
         self.request_until(method, params, wait, std::future::pending()).await
     }
 
@@ -491,14 +491,41 @@ impl Backend {
     }
 }
 
-/// A response that is not a success, as an error with the start of its body.
+/// A server that answered with an HTTP error: its status, what it asked for when it wants a login
+/// (`WWW-Authenticate`, on a 401 or 403), and the start of its body. A connector tells a login
+/// that is due from a server that is down by it (`steward::connectors`).
+#[derive(Debug)]
+pub(crate) struct Refused {
+    pub status: u16,
+    pub challenge: Option<String>,
+    body: String,
+}
+
+impl std::fmt::Display for Refused {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "服务器返回 HTTP {}：{}", self.status, self.body)
+    }
+}
+
+impl std::error::Error for Refused {}
+
+#[cfg(test)]
+impl Refused {
+    pub(crate) fn for_test(status: u16) -> Refused {
+        Refused { status, challenge: None, body: String::new() }
+    }
+}
+
+/// A response that is not a success, as a `Refused` error.
 async fn refused(resp: reqwest::Response) -> Result<reqwest::Response> {
     let status = resp.status();
     if status.is_success() {
         return Ok(resp);
     }
+    let challenge =
+        resp.headers().get(reqwest::header::WWW_AUTHENTICATE).and_then(|v| v.to_str().ok()).map(str::to_string);
     let body = resp.text().await.unwrap_or_default();
-    bail!("服务器返回 HTTP {status}：{}", clip(body.trim(), 200))
+    Err(Refused { status: status.as_u16(), challenge, body: clip(body.trim(), 200) }.into())
 }
 
 /// Open the SSE transport's stream and wait for the endpoint it names for messages. The endpoint

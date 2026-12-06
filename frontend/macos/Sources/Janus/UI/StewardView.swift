@@ -56,6 +56,9 @@ struct StewardView: View {
         .sheet(isPresented: Binding(get: { store.stewardSend != nil }, set: { if !$0 { store.stewardSend = nil } })) {
             StewardFollowUpSendSheet(store: store)
         }
+        .sheet(isPresented: Binding(get: { store.stewardConnect != nil }, set: { if !$0 { Task { await store.connectCancel() } } })) {
+            StewardConnectSheet(store: store)
+        }
         .navigationTitle(store.stewardName)
         .toolbar {
             if ready {
@@ -369,6 +372,21 @@ struct StewardMessage: View {
                         .strikethrough(k["undone"].truthy)
                         .padding(.horizontal, 8).padding(.vertical, 3)
                         .overlay(Capsule().strokeBorder(Color.line))
+                    }
+                }
+            }
+            // Where it looked while answering: 「查了 GitHub 2 次」.
+            let looked = message["looked"].array
+            if !looked.isEmpty {
+                FlowLayout(spacing: 6) {
+                    ForEach(looked, id: \.self) { x in
+                        HStack(spacing: 4) {
+                            ConnectorIcon(preset: x["preset"].str, size: 12)
+                            Text(x["line"].str)
+                        }
+                        .font(.caption).foregroundStyle(.secondary)
+                        .padding(.horizontal, 8).padding(.vertical, 3)
+                        .background(Color.secondary.opacity(0.08), in: Capsule())
                     }
                 }
             }

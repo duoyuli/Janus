@@ -87,12 +87,12 @@ async fn nothing_is_read_or_sent_before_the_person_consents() {
     folder(&app, &f);
     assert!(app.collect_steward(SourceKind::ALL).await.is_err());
     assert!(app.steward_message(&json!({ "text": "hi" })).await.is_err());
-    assert_eq!(app.db.item_counts().unwrap().len(), 0);
+    assert_eq!(app.db.item_counts(0).unwrap().len(), 0);
     assert!(!app.cfg.layout.steward_tmp().join("start.json").exists(), "no wake happened");
 
     app.steward_consent(&json!({ "agree": true })).unwrap();
     app.collect_steward(SourceKind::ALL).await.unwrap();
-    assert_eq!(app.db.item_counts().unwrap().values().sum::<i64>(), 1);
+    assert_eq!(app.db.item_counts(0).unwrap().values().sum::<i64>(), 1);
     app.steward_consent(&json!({ "agree": false })).unwrap();
     assert!(app.collect_steward(SourceKind::ALL).await.is_err(), "withdrawn consent stops collecting");
 }
@@ -112,7 +112,8 @@ async fn a_look_with_nothing_new_tells_the_app_once_its_minute_changes() {
     assert_eq!(app.collect_steward(SourceKind::ALL).await.unwrap()["new"], 0);
     assert!(matches!(heard.try_recv(), Ok(crate::orchestrator::Change::Steward)), "the shown time moved");
 
-    let at = |ms: i64, error: Option<&str>| sources::Collected { at: ms, error: error.map(str::to_string) };
+    let at =
+        |ms: i64, error: Option<&str>| sources::Collected { at: ms, error: error.map(str::to_string), fault: None };
     let minute = 29_000_000 * 60_000;
     assert!(!at(minute + 59_999, None).shows_otherwise_than(&at(minute, None)), "the same minute shows the same");
     assert!(at(minute + 60_000, None).shows_otherwise_than(&at(minute + 59_999, None)));
@@ -675,7 +676,7 @@ async fn forgetting_the_steward_removes_everything_it_keeps() {
     app.forget_steward().unwrap();
     assert!(!app.cfg.layout.steward_key().exists());
     assert!(app.db.list::<Source>().unwrap().is_empty());
-    assert!(app.db.item_counts().unwrap().is_empty() && app.db.follow_ups(0).unwrap().is_empty());
+    assert!(app.db.item_counts(0).unwrap().is_empty() && app.db.follow_ups(0).unwrap().is_empty());
     assert!(!app.cfg.layout.steward_wiki().exists(), "the wiki's files and history go too");
     assert!(app.db.messages(0).unwrap().is_empty() && app.db.log(10).unwrap().is_empty());
     assert_eq!(app.steward_view(Lang::Zh, None).unwrap()["setup"]["step"], "model");
@@ -758,7 +759,7 @@ async fn the_brief_finds_follow_ups_and_organizing_keeps_the_wiki() {
     use super::tools::definitions;
     use super::work::Job;
     let names = |job| -> Vec<String> {
-        definitions(Lang::Zh, job, false)
+        definitions(Lang::Zh, job, false, false)
             .as_array()
             .unwrap()
             .iter()
@@ -795,11 +796,16 @@ async fn the_brief_finds_follow_ups_and_organizing_keeps_the_wiki() {
     assert_eq!(names(Job::Reply).len(), 10);
     assert!(names(Job::Test).is_empty());
     // Only an answer to the person reaches the teams, even with a team it may see.
-    let with_teams = |job| definitions(Lang::Zh, job, true).as_array().unwrap().len();
+    let with_teams = |job| definitions(Lang::Zh, job, true, false).as_array().unwrap().len();
     assert_eq!(with_teams(Job::Reply), 16);
     assert_eq!(with_teams(Job::Brief), names(Job::Brief).len());
     assert_eq!(with_teams(Job::Organize), names(Job::Organize).len());
     assert_eq!(with_teams(Job::Judge), 0);
+    // The connectors' two tools only answer the person, and only once a connector has tools.
+    let looks = |job| definitions(Lang::Zh, job, false, true).as_array().unwrap().len();
+    assert_eq!(looks(Job::Reply), names(Job::Reply).len() + 2);
+    assert_eq!(looks(Job::Brief), names(Job::Brief).len());
+    assert_eq!(looks(Job::Organize), names(Job::Organize).len());
 
     // A tool outside the job is refused whatever the model was told, and nothing is kept.
     let (app, _d) = ready("purposes");

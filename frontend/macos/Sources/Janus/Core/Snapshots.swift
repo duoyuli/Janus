@@ -101,7 +101,7 @@ enum Snapshots {
             case "home": store.open(.home(kv.last ?? ""))
             case "settings":
                 // A pane (`settings:steward`), or a section of one (`settings:updates`, `settings:host-env`,
-                // `settings:weixin`).
+                // `settings:weixin`, `settings:privacy`).
                 switch kv.last {
                 case "host-env": store.openSettings(.hostEnv)
                 case let section? where SettingsSection(rawValue: section) != nil: store.openSettings(SettingsSection(rawValue: section)!)
@@ -351,6 +351,52 @@ enum Snapshots {
             case "pin": await store.weixinPin(p.count > 1 ? p[1] : "")
             default: break
             }
+        // Connecting an account as its sheet does: opened from the add menu (`steward-connect
+        // github|gmail|notion|custom`) or on a card again (`steward-connect again:<source>:login|reads|tools`),
+        // a field typed (`steward-connect-set url|config|token|header|clientId|clientSecret|name <value>`,
+        // `pasting on|off`), 「验证」 (`steward-connect-send`), the browser's sign-in (`steward-connect-login`),
+        // the main button (`steward-connect-next`), 「取消」 (`steward-connect-cancel`).
+        case "steward-connect":
+            if arg.hasPrefix("again:") {
+                let p = arg.split(separator: ":").map(String.init)
+                if p.count == 3, let s = store.steward?["sources"].array.first(where: { $0["id"].str == p[1] }) {
+                    await store.connectAgain(s, at: p[2])
+                }
+            } else if let preset = store.steward?["setup"]["presets"].array.first(where: { $0["preset"].str == arg }) {
+                store.openConnect(preset)
+            }
+        case "steward-connect-set":
+            let p = arg.split(separator: " ", maxSplits: 1).map(String.init)
+            let v = p.count > 1 ? p[1] : ""
+            switch p.first {
+            case "url": store.stewardConnect?.url = v
+            case "config": store.stewardConnect?.config = v
+            case "pasting": store.stewardConnect?.pasting = v == "on"
+            case "token": store.stewardConnect?.token = v
+            case "header": store.stewardConnect?.header = v
+            case "clientId": store.stewardConnect?.clientId = v
+            case "clientSecret": store.stewardConnect?.clientSecret = v
+            case "name": store.stewardConnect?.name = v
+            default: break
+            }
+        case "steward-connect-send":
+            if let c = store.stewardConnect { await store.connectSend(["token": JSON(c.token), "header": JSON(c.header)]) }
+        case "steward-connect-login": await store.connectLogin()
+        case "steward-connect-next": await store.connectNext()
+        case "steward-connect-cancel": await store.connectCancel()
+        // A connector card's skipped list opened (`steward-skipped <source>`), its first row's
+        // 「以后收这类」 (`steward-allow <source>`), its sign-in out (`steward-signout <source>`, as
+        // its button does once confirmed), the privacy rules saved (`steward-privacy <JSON body>`).
+        case "steward-skipped": store.stewardSkippedOpen.insert(arg)
+        case "steward-allow":
+            if let s = store.steward?["sources"].array.first(where: { $0["id"].str == arg }),
+               let row = s["connector"]["today"]["skipped"].array.first(where: { !$0["allow"].isNull }) {
+                await store.allowSkipped(arg, why: row["allow"]["why"])
+            }
+        case "steward-signout":
+            if let s = store.steward?["sources"].array.first(where: { $0["id"].str == arg }) { await store.signOutConnector(s) }
+        case "steward-privacy":
+            if let body = try? JSON.parse(Data(arg.utf8)) { await store.saveStewardPrivacy(body) }
         case "steward-undo": await store.undoSteward(arg)
         // The teams as their settings tab and the drafts' buttons do: a workspace's choice
         // (`steward-team <workspace> off|ask|auto`), a draft opened to edit (`steward-goal-draft
@@ -484,6 +530,13 @@ enum Snapshots {
                 }),
                 // The steward's page as the app last read it, and the tab shown.
                 "steward": store.steward ?? .null, "stewardPage": JSON(store.stewardPage.rawValue), "stewardContext": JSON(store.stewardContext.rawValue),
+                // The connect sheet: the step shown, the connection as the server last said, the
+                // preview, and why the last request was refused.
+                "stewardConnect": store.stewardConnect.map { c in
+                    ["preset": c.preset["preset"], "step": JSON(c.key), "ready": JSON(c.ready), "busy": JSON(c.busy),
+                     "flow": c.flow ?? .null, "preview": c.preview ?? .null, "error": c.error.map { JSON($0) } ?? .null]
+                } ?? .null,
+                "stewardSkippedOpen": JSON.array(store.stewardSkippedOpen.sorted().map { JSON($0) }),
                 "stewardSourcesOpen": JSON.array(store.stewardSourcesOpen.sorted().map { JSON($0) }),
                 "stewardGoalDraft": store.stewardGoalDraft.map { JSON($0) } ?? .null,
                 // The wiki page open (its name, and the page as the app last read it), and the

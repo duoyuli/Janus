@@ -301,6 +301,7 @@ impl JudgeTalk<'_> {
                         at: now,
                         via: Via::App,
                         images: vec![],
+                        looked: vec![],
                     },
                     events,
                     title,
@@ -472,8 +473,15 @@ impl App {
                 parts.push(tr!(l, "{stale} 件留了 3 天以上，不再列出", "{stale} held over 3 days, no longer listed"));
             }
             let text = tr!(l, "留下的事：{}。", "Held for you: {}.", parts.join(&tr!(l, "；", "; ")));
-            let m =
-                Message { id: new_id("a"), kind: MessageKind::Digest, text, at: c.now, via: Via::App, images: vec![] };
+            let m = Message {
+                id: new_id("a"),
+                kind: MessageKind::Digest,
+                text,
+                at: c.now,
+                via: Via::App,
+                images: vec![],
+                looked: vec![],
+            };
             let log = LogEntry {
                 id: new_id("l"),
                 kind: LogKind::Digest,

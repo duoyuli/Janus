@@ -82,6 +82,7 @@ fn item(source: &str, n: &Notice, file: i64) -> NoticeItem {
         title: format!("{} · {}", n.app, if n.title.is_empty() { &n.body } else { &n.title }),
         body: format!("{}\n{}\n{}", n.app, n.title, text.join("\n")),
         at: n.delivered,
+        link: String::new(),
     };
     NoticeItem { item, app: n.app.clone(), was: n.rec_id.to_string() }
 }

@@ -198,6 +198,7 @@ async fn a_draft_goes_only_when_the_person_says_so() {
         at: crate::util::now_ms(),
         via: crate::db::Via::App,
         images: vec![],
+        looked: vec![],
     };
     h.app.db.add_message(&asked).unwrap();
     let ok = say(&h.app, "好").await;

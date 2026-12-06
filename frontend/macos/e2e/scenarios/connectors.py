@@ -1,0 +1,157 @@
+"""The steward's connected accounts (docs/domains/20261202-steward.md#connectors): GitHub with a
+token, Notion signed in through the browser, a server of the person's own that is only looked
+into, and what is never read (#privacy), against stand-ins of their servers on the loopback
+(backend/testdata/fake_connector.py, `JANUS_CONNECTORS_URL`)."""
+
+import json
+import os
+import subprocess
+
+from app import drawn
+from lib import ROOT, wait
+from scenarios import scenario
+from scenarios.steward import stand_in_sidecar
+
+FAKE = os.path.join(ROOT, "backend", "testdata", "fake_connector.py")
+
+
+@scenario("connectors", own=True, budget=60)
+def connectors(ctx, c):
+    """管家连账号：「永远不读」的规则在设置 › 管家里存上；GitHub 先说明会读什么，令牌输错时表单说令牌不对，输对后预览写明收进几条、跳过几条，连上后卡片写收进和跳过的条数，规则挡住的那条标着「永远不读」，跳过的一类改成以后收；Notion 在浏览器里登录后回到本机，收进页面；自己的服务器只查不收，只勾了只读工具；退出 GitHub 的登录后卡片说需要登录；令牌只在密钥文件里，日志、数据库和应用都看不到；应用显示的每一块都和服务端的视图一致"""
+    d = ctx.path("connectors")
+    log = os.path.join(d, "servers.log")
+    proc = subprocess.Popen([ctx.python, FAKE, log], stdout=subprocess.PIPE, text=True)
+    try:
+        base = f"http://127.0.0.1:{proc.stdout.readline().strip()}"
+        with ctx.private("connectors", JANUS_CONNECTORS_URL=base) as ctx:
+            run(ctx, c, base, log)
+    finally:
+        proc.kill()
+
+
+def run(ctx, c, base, log):
+    stand_in_sidecar(ctx.home, ctx.python)
+    app = ctx.app
+    server = lambda: ctx.api("GET", "/api/steward?lang=zh")
+
+    def source(view, name):
+        return next((s for s in view["sources"] if s["name"] == name), None)
+
+    def same_card(what, name, want, *lines):
+        """Until the app shows source `name`'s card as the server does, and it is what `want` waits for."""
+        def ok(st):
+            mine = st.get("steward") and source(st["steward"], name)
+            theirs = source(server(), name)
+            return mine is not None and want(mine["connector"]) and mine["connector"] == theirs["connector"]
+        return source(app.until(ok, what, *lines)["steward"], name)
+
+    def sheet(what, want, *lines):
+        """Until the connect sheet is as `want` waits for (its step, its connection as the server said)."""
+        return app.until(lambda s: s.get("stewardConnect") is not None and want(s["stewardConnect"]), what, *lines)["stewardConnect"]
+
+    ctx.api("PUT", "/api/steward/settings", {"briefAt": "", "api": "openai", "baseUrl": "http://127.0.0.1:9/v1", "model": "stand-in",
+                                               "key": "sk-e2e-connectors-0123456789"})
+    ctx.api("POST", "/api/steward/consent", {"agree": True})
+
+    # What is never read: a word of the person's own, saved as the settings card does.
+    app.do("steward-privacy " + json.dumps({"never": [{"kind": "word", "text": "Gmail"}]}))
+    privacy = app.until(lambda s: s.get("steward") and s["steward"]["setup"]["privacy"]["never"]
+                        and s["steward"]["setup"]["privacy"] == server()["setup"]["privacy"],
+                        "应用的隐私设置和服务端一致")["steward"]["setup"]["privacy"]
+    c([r["text"].lower() for r in privacy["never"]] == ["gmail"] and all(b["on"] for b in privacy["builtin"]),
+      "「永远不读」：自己加的词存上了，内置的规则默认都开着")
+    app.do("open settings:privacy", "shot steward-privacy")
+    c(drawn(app.picture("steward-privacy")), "应用：设置 › 管家里的「你是谁」和「永远不读」画出来了（steward-privacy.png）")
+
+    # GitHub with a token: what it reads first, a wrong token said so, the preview, then connected.
+    presets = [p["preset"] for p in server()["setup"]["presets"]]
+    c(presets == ["github", "gmail", "notion", "custom"], f"添加菜单的「连接」里有 GitHub、Gmail、Notion 和自己的服务器（{presets}）")
+    st = sheet("打开连接 GitHub 的表单", lambda s: s["step"] == "about", "open steward", "steward-page sources", "steward-connect github")
+    app.do("shot steward-connect-about")
+    c(drawn(app.picture("steward-connect-about")), "应用：连接 GitHub 先说明会读什么（steward-connect-about.png）")
+    st = sheet("到了输令牌的一步", lambda s: s["step"] == "token" and s["flow"] is not None, "steward-connect-next")
+    c(st["flow"]["signed"] == "needed", "开始连接：服务端等令牌")
+    st = sheet("令牌不对", lambda s: s["flow"].get("error"), "steward-connect-set token ghp_wrong", "steward-connect-send")
+    c("令牌" in st["flow"]["error"] and not st["ready"], f"令牌输错：表单说令牌不对，不能往下走（{st['flow']['error']}）")
+    st = sheet("令牌对了", lambda s: s["flow"]["signed"] == "done", "steward-connect-set token ghp_good", "steward-connect-send")
+    c(st["flow"]["account"] == "@wanglei" and st["ready"], "令牌对了：表单写着登录的账号 @wanglei")
+    app.do("shot steward-connect-token")
+    c(drawn(app.picture("steward-connect-token")), "应用：令牌验证过的一步画出来了（steward-connect-token.png）")
+    sheet("到了读什么", lambda s: s["step"] == "reads", "steward-connect-next")
+    st = sheet("预览", lambda s: s["step"] == "preview" and s["preview"] is not None, "steward-connect-next")
+    c("收进 1，跳过 4" in st["preview"]["line"], f"预览按现在的设置算：收进 1，跳过 4（{st['preview']['line']}）")
+    app.do("shot steward-connect-preview")
+    c(drawn(app.picture("steward-connect-preview")), "应用：预览画出来了（steward-connect-preview.png）")
+    st = app.do("steward-connect-next")
+    c(st["stewardConnect"] is None, "连上了：表单关上")
+
+    gh = same_card("GitHub 的卡片收完第一遍", "GitHub", lambda k: k["status"]["kind"] == "ok" and k["today"]["line"])
+    card = gh["connector"]
+    c(card["today"]["line"] == "收进 1 · 跳过 4", f"卡片写今天收进和跳过的条数（{card['today']['line']}）")
+    rows = {r["title"]: r for r in card["today"]["skipped"]}
+    c(rows.get("Add the Gmail connector", {}).get("why", "").startswith("永远不读 · 关键词")
+      and rows["Add the Gmail connector"]["settings"] and rows["Add the Gmail connector"]["allow"] is None,
+      f"规则挡住的那条标着「永远不读」，只能去设置里改（{rows.get('Add the Gmail connector')}）")
+    c([r["title"] for r in card["recent"]] == ["Fix race in session pool"] and card["recent"][0]["link"].endswith("/pull/482"),
+      "收进来的那条带着链接")
+    app.do("steward-source-open " + gh["id"], "steward-skipped " + gh["id"], "shot steward-connector-card")
+    c(drawn(app.picture("steward-connector-card")), "应用：GitHub 的卡片和跳过的条目画出来了（steward-connector-card.png）")
+    reads = card["reads"]
+    app.do("steward-allow " + gh["id"])
+    gh = same_card("跳过的一类改成以后收", "GitHub", lambda k: k["reads"] != reads)
+    allowed = [r["title"] for r in card["today"]["skipped"] if r["allow"]][0]
+    still = {r["title"]: r for r in gh["connector"]["today"]["skipped"]}
+    c(gh["connector"]["reads"] != reads and still[allowed]["allow"] is None,
+      f"「以后收这类」改了 GitHub 读什么，「{allowed}」那一行不再提供这个按钮")
+
+    # Notion: signed in through the browser, which comes back to this Mac.
+    st = sheet("到了 Notion 登录的一步", lambda s: s["step"] == "login" and s["flow"] is not None,
+               "steward-connect notion", "steward-connect-next")
+    c(st["flow"]["signed"] == "needed", "Notion 开始连接：等浏览器登录")
+    st = sheet("Notion 登录回来", lambda s: s["flow"]["signed"] == "done", "steward-connect-login")
+    c(st["ready"], "浏览器登录后回到本机，表单可以往下走")
+    app.do("shot steward-connect-login")
+    c(drawn(app.picture("steward-connect-login")), "应用：Notion 登录过的一步画出来了（steward-connect-login.png）")
+    sheet("Notion 的预览", lambda s: s["step"] == "preview" and s["preview"] is not None, "steward-connect-next", "steward-connect-next")
+    c(app.do("steward-connect-next")["stewardConnect"] is None, "Notion 连上了：表单关上")
+    notion = same_card("Notion 的卡片收完第一遍", "Notion", lambda k: k["status"]["kind"] == "ok" and k["recent"])
+    c(notion["connector"]["recent"], f"Notion 收进了页面（{[r['title'] for r in notion['connector']['recent']]}）")
+
+    # A server of the person's own: looked into only, the read-only tools only.
+    st = sheet("自己的服务器：填地址", lambda s: s["step"] == "address", "steward-connect custom")
+    st = sheet("自己的服务器：检测过", lambda s: s["step"] == "check" and s["flow"] and s["flow"]["signed"] == "done",
+               f"steward-connect-set url {base}/custom", "steward-connect-next")
+    st = sheet("自己的服务器：工具", lambda s: s["step"] == "tools", "steward-connect-next")
+    tools = {t["name"]: t for t in st["flow"]["tools"]}
+    locked = [n for n, t in tools.items() if not t.get("readOnly")]
+    c(locked and not any(tools[n]["on"] for n in locked), f"没标只读的工具勾不上（{locked}）")
+    app.do("shot steward-connect-tools")
+    c(drawn(app.picture("steward-connect-tools")), "应用：选工具的一步画出来了（steward-connect-tools.png）")
+    sheet("自己的服务器：怎么用", lambda s: s["step"] == "use", "steward-connect-next")
+    c(app.do("steward-connect-next")["stewardConnect"] is None, "自己的服务器连上了：表单关上")
+    own = [s for s in server()["sources"] if s.get("connector") and s["connector"]["status"]["kind"] == "lookup"]
+    c(len(own) == 1, "自己的服务器只查不收")
+    same_card("自己的服务器的卡片", own[0]["name"], lambda k: k["status"]["kind"] == "lookup")
+
+    # Signing GitHub out: its card says to sign in again, what it collected stays.
+    app.do("steward-signout " + gh["id"])
+    gh = same_card("GitHub 退出登录", "GitHub", lambda k: k["status"]["kind"] == "login")
+    c(gh["connector"]["status"]["line"].startswith("登录已失效"), f"退出后卡片说需要登录（{gh['connector']['status']['line']}）")
+    app.do("open steward", "steward-page sources", "shot steward-connectors")
+    c(drawn(app.picture("steward-connectors")), "应用：三个连接的卡片画出来了（steward-connectors.png）")
+
+    # The token went nowhere but GitHub's sign-in file, which signing out removed.
+    secrets = os.path.join(ctx.home, "data", "secrets")
+    files = [os.path.join(ctx.report, n) for n in ("janus-connectors.log", "app-connectors.log")]
+    files += [os.path.join(dp, f) for dp, _, fs in os.walk(ctx.home) for f in fs if not dp.startswith(secrets)]
+    leaked = []
+    for p in files:
+        if os.path.isfile(p):
+            with open(p, "rb") as fh:
+                if b"ghp_good" in fh.read():
+                    leaked.append(p)
+    c(not leaked, f"令牌没进日志、数据库和应用读到的视图（{leaked}）")
+    wait(lambda: os.path.exists(log), "连接器的请求日志", 5)
+    with open(log) as f:
+        calls = f.read()
+    c("create_issue" not in calls and "call github list_notifications" in calls, "只调了只读的工具，写东西的一个都没调")

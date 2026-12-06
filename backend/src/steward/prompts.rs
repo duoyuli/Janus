@@ -22,6 +22,16 @@ pub fn system(l: Lang, name: &str, sources: &[Source], now: &str) -> String {
                     )
                 }
                 SourceKind::Notifications => tr!(l, "系统通知", "system notifications"),
+                SourceKind::Connector => match &s.connector {
+                    Some(c) if c.uses == super::connectors::Use::Lookup => {
+                        tr!(
+                            l,
+                            "连接的账号，不收条目，要查时用 source_tools",
+                            "a connected account; nothing collected, look it up with source_tools"
+                        )
+                    }
+                    _ => tr!(l, "连接的账号，只读", "a connected account, read only"),
+                },
             };
             format!("- {} ({}): {kind}", s.name, s.id)
         })
