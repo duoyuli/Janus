@@ -158,6 +158,7 @@
 | --- | --- |
 | `Contents/MacOS/Janus` | 应用 |
 | `Contents/MacOS/janus-server` | Janus 服务（release 构建的 `janus`） |
+| `Contents/MacOS/janus-apple` | 管家读日历、提醒事项和备忘录的程序（`frontend/macos/Sources/JanusApple`），由服务按需运行，见[管家：日历、提醒事项和备忘录](../domains/20261202-steward.md#apple_apps) |
 | `Contents/Resources/{en,zh-Hans}.lproj/` | 打包脚本从 `frontend/macos/Sources/Janus/` 原样复制语言目录，保留语言标识的大小写，供 macOS 选择应用语言和本地化权限用途说明 |
 | `Contents/Resources/node/` | Node.js 的 `node`、`npm`、`npx`，供 ACP 适配器运行和安装 |
 | `Contents/Resources/AppIcon.icns` | 应用图标 |

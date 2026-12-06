@@ -100,8 +100,14 @@ struct StewardSources: View {
                         .disabled(sources.contains { $0["kind"].str == "sessions" })
                     Button(L.text("系统通知")) { Task { await store.addStewardSource(["kind": "notifications"]) } }
                         .disabled(sources.contains { $0["kind"].str == "notifications" })
+                    // Calendar, Reminders and Notes are on this Mac too; the accounts are connected.
+                    ForEach(view["setup"]["presets"].array.filter { $0["local"].truthy }, id: \.["preset"].str) { p in
+                        Button { store.openConnect(p) } label: {
+                            Text(p["name"].str) + Text(verbatim: "  ") + Text(p["sub"].str).foregroundStyle(.secondary)
+                        }
+                    }
                     Section(L.text("连接")) {
-                        ForEach(view["setup"]["presets"].array, id: \.["preset"].str) { p in
+                        ForEach(view["setup"]["presets"].array.filter { !$0["local"].truthy }, id: \.["preset"].str) { p in
                             Button { store.openConnect(p) } label: {
                                 Text(p["name"].str) + Text(verbatim: "  ") + Text(p["sub"].str).foregroundStyle(.secondary)
                             }
@@ -116,7 +122,7 @@ struct StewardSources: View {
                     .help(L.text("马上从各个信息源收一遍新内容；平时系统通知每分钟、其他每 15 分钟自动收一次"))
                 Spacer(minLength: 0)
             }
-            Text(L.text("都只读，系统通知每分钟看一遍，连接的账号每 5 到 15 分钟，其他每 15 分钟看一遍，写简报和整理前也看一遍。会话只取你自己说的话；系统通知要给 Janus 完整磁盘访问，只读你选了档的应用。"))
+            Text(L.text("都只读，系统通知每分钟看一遍，连接的账号、日历、提醒事项和备忘录每 5 到 15 分钟，其他每 15 分钟看一遍，写简报和整理前也看一遍。会话只取你自己说的话；系统通知要给 Janus 完整磁盘访问，只读你选了档的应用；日历、提醒事项和备忘录由 macOS 先问你允不允许。"))
                 .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             if sources.isEmpty {
                 EmptyNote(L.text("还没有信息源。从「添加」加一个。"))

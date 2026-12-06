@@ -107,7 +107,7 @@ jobs:
       - name: Check the app
         run: |
           app=dist/Janus.app
-          for f in Contents/MacOS/Janus Contents/MacOS/janus-server Contents/Resources/node/bin/node; do
+          for f in Contents/MacOS/Janus Contents/MacOS/janus-server Contents/MacOS/janus-apple Contents/Resources/node/bin/node; do
             [ "$(lipo -archs "$app/$f")" = arm64 ] || { echo "$f is not arm64"; exit 1; }
           done
           codesign --verify --deep --strict "$app"

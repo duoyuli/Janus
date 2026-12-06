@@ -1,2 +1,5 @@
 "NSHumanReadableCopyright" = "Janus · 本地优先的多 Agent 协作工作空间";
 "NSAppBundlesUsageDescription" = "允许 Janus 和由它启动的 Agent 按你的任务更新或管理应用程序。";
+"NSCalendarsFullAccessUsageDescription" = "管家读你的日程，好知道你接下来要忙什么。Janus 只读，不建、不改、不删日程。";
+"NSRemindersFullAccessUsageDescription" = "管家读你的提醒事项，好知道你要做什么、做完了什么。Janus 只读，不建、不勾、不改、不删。";
+"NSAppleEventsUsageDescription" = "管家用它读「备忘录」里最近改过的内容：只读，加了密码的不读。由 Janus 启动的 Agent 也可能按你的任务控制别的应用。";

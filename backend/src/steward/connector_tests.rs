@@ -1,6 +1,7 @@
-//! Connecting accounts, against stand-ins of their servers (`testdata/fake_connector.py`):
-//! signing in with OAuth and with an app password, what is collected and what is left aside, the
-//! tools the steward may call, and where the browser may come back.
+//! Connecting accounts, against stand-ins of their servers (`testdata/fake_connector.py`) and of
+//! `janus-apple` (`testdata/fake_apple.py`): signing in with OAuth, with an app password and with
+//! macOS's permission, what is collected and what is left aside, the tools the steward may call,
+//! and where the browser may come back.
 
 use super::connectors::{AllowAsk, ConnectAsk, ConnectChoice};
 use crate::orchestrator::{App, test_app_with};
@@ -394,7 +395,16 @@ fn the_presets_say_what_they_read_and_never_do() {
     let s = app.steward_settings().unwrap();
     let presets = app.connector_presets(&s, crate::lang::Lang::Zh).unwrap();
     let names: Vec<&str> = presets.as_array().unwrap().iter().map(|p| p["preset"].as_str().unwrap()).collect();
-    assert_eq!(names, ["github", "gmail", "notion", "custom"]);
+    assert_eq!(names, ["github", "gmail", "notion", "calendar", "reminders", "notes", "custom"]);
+    let local: Vec<&str> = presets
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|p| p["local"] == true)
+        .map(|p| p["preset"].as_str().unwrap())
+        .collect();
+    assert_eq!(local, ["calendar", "reminders", "notes"]);
+    assert!(presets[3]["say"].as_array().unwrap().iter().any(|r| r["v"].as_str().unwrap().contains("不读通讯录")));
     assert!(
         presets[1]["say"]
             .as_array()
@@ -402,4 +412,148 @@ fn the_presets_say_what_they_read_and_never_do() {
             .iter()
             .any(|r| r["no"] == true && r["v"].as_str().unwrap().contains("发信"))
     );
+}
+
+/// A steward set up and consented, reading Calendar, Reminders and Notes through the stand-in of
+/// `janus-apple` on `data` (what the apps hold and what macOS says); and the file it logs its calls to.
+fn ready_on_this_mac(name: &str, data: &Value) -> (Arc<App>, PathBuf, PathBuf) {
+    let dir = crate::scratch::dir(&format!("steward-apple-{name}"));
+    std::fs::create_dir_all(&dir).unwrap();
+    let file = dir.join("apple.json");
+    std::fs::write(&file, data.to_string()).unwrap();
+    let script = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("testdata/fake_apple.py");
+    let helper = dir.join("janus-apple");
+    std::fs::write(&helper, format!("#!/bin/sh\nexec python3 '{}' '{}' \"$@\"\n", script.display(), file.display()))
+        .unwrap();
+    use std::os::unix::fs::PermissionsExt;
+    std::fs::set_permissions(&helper, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let path = helper.display().to_string();
+    let app = test_app_with(&dir.join("home"), |c| c.apple_helper = path);
+    app.save_steward_settings(
+        &json!({ "api": "openai", "baseUrl": "https://example.test/v1", "model": "m-1", "key": "sk-secret-key-123" }),
+    )
+    .unwrap();
+    app.steward_consent(&json!({ "agree": true })).unwrap();
+    let log = PathBuf::from(format!("{}.log", file.display()));
+    (app, file, log)
+}
+
+/// Connect `preset` on this Mac as the sheet does: begin, ask macOS, finish. The source's id.
+async fn connect_on_this_mac(app: &Arc<App>, preset: &str) -> String {
+    let flow = flow_of(&app.connect_begin(ask(json!({ "preset": preset }))).await.unwrap());
+    let view = app.connect_update(&flow, ask(json!({ "allow": true }))).await.unwrap();
+    assert_eq!(view["signed"], "done", "{view}");
+    app.connect_finish(&flow, choice(json!({}))).unwrap()["id"].as_str().unwrap().to_string()
+}
+
+/// Calendar is read only once macOS allowed it, and only once the person asked macOS: each
+/// occurrence of an event in the two weeks ahead is an item, invitations declined and holidays left
+/// aside with why. Nothing is kept to sign in with, and there is no signing out: once macOS takes
+/// the permission back, the card says to allow it again and keeps what came in.
+#[tokio::test(flavor = "multi_thread")]
+async fn calendar_is_read_once_macos_allows_it() {
+    let now = crate::util::now_ms();
+    let h = 3600 * 1000;
+    let event = |id: &str, title: &str, start: i64, extra: Value| {
+        let mut e = json!({ "id": id, "title": title, "start": start, "end": start + h, "allDay": false,
+            "location": "", "notes": "", "calendar": "工作", "subscribed": false, "declined": false,
+            "attendees": 0, "organizer": "", "modified": now - h });
+        e.as_object_mut().unwrap().extend(extra.as_object().unwrap().clone());
+        e
+    };
+    let data = json!({ "calendar": { "events": [
+        event("W", "产品周会", now + 24 * h, json!({ "attendees": 8, "organizer": "王磊", "location": "3F" })),
+        event("W", "产品周会", now + 8 * 24 * h, json!({ "attendees": 8, "organizer": "王磊" })),
+        event("D", "供应商路演", now + 48 * h, json!({ "declined": true })),
+        event("H", "元旦", now + 72 * h, json!({ "calendar": "中国节假日", "subscribed": true, "allDay": true })),
+        event("F", "明年的事", now + 40 * 24 * h, json!({})),
+    ]}});
+    let (app, file, log) = ready_on_this_mac("calendar", &data);
+    let view = app.connect_begin(ask(json!({ "preset": "calendar" }))).await.unwrap();
+    let flow = flow_of(&view);
+    assert_eq!((view["login"].as_str(), view["signed"].as_str()), (Some("system"), Some("needed")));
+    assert!(view["allow"]["line"].as_str().unwrap().contains("日历"), "{view}");
+    assert!(!log.exists(), "macOS is asked only once the person says so");
+    assert!(app.connect_login(&flow).await.is_err(), "nothing to open in the browser");
+    let view = app.connect_update(&flow, ask(json!({ "allow": true }))).await.unwrap();
+    assert_eq!(view["signed"], "done");
+    assert!(view["signedLine"].as_str().unwrap().contains("macOS 已允许"), "{view}");
+
+    let preview = app.connect_preview(&flow, choice(json!({}))).await.unwrap();
+    assert!(preview["line"].as_str().unwrap().contains("收进 2，跳过 2"), "{preview}");
+    let id = app.connect_finish(&flow, choice(json!({}))).unwrap()["id"].as_str().unwrap().to_string();
+    until("the first collection", || !titles(&app, &id).is_empty()).await;
+    assert_eq!(titles(&app, &id), ["产品周会", "产品周会"], "each occurrence, none a month on");
+    let first = app.db.latest_items(&id, 10).unwrap().into_iter().find(|i| i.body.contains("3F")).unwrap();
+    assert!(first.body.contains("8 人参加 · 组织者 王磊"), "{}", first.body);
+    assert_eq!(skipped(&app, &id), [("供应商路演".into(), "rule".into()), ("元旦".into(), "rule".into())]);
+    assert!(!app.cfg.layout.steward_source_secrets(&id).exists(), "nothing kept to sign in with");
+    let c = card(&app, &id);
+    assert_eq!((c["status"]["kind"].as_str(), c["canSignOut"].as_bool()), (Some("ok"), Some(false)));
+    assert!(c["revoke"].as_str().unwrap().contains("隐私与安全性 › 日历"), "{c}");
+    let calls = std::fs::read_to_string(&log).unwrap();
+    assert_eq!(calls.lines().filter(|l| l.starts_with("calendar allow")).count(), 1, "{calls}");
+
+    // The person turns Janus off in System Settings.
+    let mut off = data.clone();
+    off["calendar"]["allowed"] = json!(false);
+    std::fs::write(&file, off.to_string()).unwrap();
+    app.steward.collected.lock().unwrap().get_mut(&id).unwrap().at -= 20 * 60 * 1000;
+    app.collect_steward(super::work::CONNECTOR_SOURCES).await.unwrap();
+    let c = card(&app, &id);
+    assert_eq!((c["status"]["kind"].as_str(), c["status"]["label"].as_str()), (Some("login"), Some("需要允许")));
+    assert!(c["status"]["line"].as_str().unwrap().contains("macOS 没有允许 Janus 读日历 · 2 条留着"), "{c}");
+    assert_eq!(c["signInAgain"], "重新允许");
+}
+
+/// Reminders open and done lately, and Notes changed lately: a note's text without its title
+/// again, an empty note left aside, an old one not read. When macOS refuses, the sheet says where
+/// to allow it and offers to check again.
+#[tokio::test(flavor = "multi_thread")]
+async fn reminders_and_notes_are_read_once_macos_allows_them() {
+    let now = crate::util::now_ms();
+    let h = 3600 * 1000;
+    let reminder = |id: &str, title: &str, done: bool| {
+        json!({ "id": id, "title": title, "notes": "", "list": "工作", "due": now + 6 * h, "dueHasTime": true,
+            "completed": done, "completedAt": if done { json!(now - h) } else { json!(null) }, "priority": 1, "modified": now - h })
+    };
+    let note = |id: &str, title: &str, text: &str, modified: i64| json!({ "id": id, "title": title, "folder": "个人", "text": text, "modified": modified });
+    let data = json!({
+        "reminders": { "reminders": [reminder("R1", "给小王回合同意见", false), reminder("R2", "买猫粮", true)] },
+        "notes": { "allowed": false, "notes": [
+            note("N1", "2027 年计划", "2027 年计划\n1. 跑一次半马", now - h),
+            note("N2", "空的", "空的", now - 2 * h),
+            note("N3", "去年的清单", "去年的清单\n很久没改", now - 30 * 24 * h),
+        ]},
+    });
+    let (app, file, log) = ready_on_this_mac("reminders-notes", &data);
+
+    let id = connect_on_this_mac(&app, "reminders").await;
+    until("the first collection", || titles(&app, &id).len() == 2).await;
+    let open = app.db.latest_items(&id, 10).unwrap().into_iter().find(|i| i.title == "给小王回合同意见").unwrap();
+    assert!(open.body.starts_with("工作 · 截止 "), "{}", open.body);
+    assert!(open.body.contains("优先级高"));
+
+    let flow = flow_of(&app.connect_begin(ask(json!({ "preset": "notes" }))).await.unwrap());
+    let view = app.connect_update(&flow, ask(json!({ "allow": true }))).await.unwrap();
+    assert_eq!(view["signed"], "needed");
+    assert!(view["error"].as_str().unwrap().contains("自动化 › Janus"), "{view}");
+    assert_eq!(view["allow"]["line"], "再检查一次");
+    assert!(view["allow"]["settings"]["url"].as_str().unwrap().ends_with("Privacy_Automation"));
+    assert!(view["allow"]["note"].as_str().unwrap().contains("控制"), "{view}");
+
+    // The person allows it in System Settings and checks again.
+    let mut on = data.clone();
+    on["notes"]["allowed"] = json!(true);
+    std::fs::write(&file, on.to_string()).unwrap();
+    let view = app.connect_update(&flow, ask(json!({ "allow": true }))).await.unwrap();
+    assert_eq!(view["signed"], "done", "{view}");
+    assert!(view["allow"]["settings"].is_null());
+    let id = app.connect_finish(&flow, choice(json!({}))).unwrap()["id"].as_str().unwrap().to_string();
+    until("the first collection", || !titles(&app, &id).is_empty()).await;
+    assert_eq!(titles(&app, &id), ["2027 年计划"]);
+    assert_eq!(app.db.latest_items(&id, 10).unwrap()[0].body, "1. 跑一次半马");
+    assert_eq!(skipped(&app, &id), [("空的".into(), "rule".into())]);
+    let calls = std::fs::read_to_string(&log).unwrap();
+    assert!(calls.lines().any(|l| l.starts_with("notes read ") && l.ends_with(" 50")), "{calls}");
 }

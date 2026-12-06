@@ -117,6 +117,7 @@ app="$out/Janus.app"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
 cp "$bin_dir/Janus" "$app/Contents/MacOS/Janus"
 cp "$work/janus-server" "$app/Contents/MacOS/janus-server"
+cp "$bin_dir/janus-apple" "$app/Contents/MacOS/janus-apple"
 cp "$work/AppIcon.icns" "$app/Contents/Resources/AppIcon.icns"
 cp -R "$root/frontend/macos/Sources/Janus/"*.lproj "$app/Contents/Resources/"
 cp -R "$node_dir" "$app/Contents/Resources/node"
@@ -128,6 +129,7 @@ identity="${JANUS_SIGN_IDENTITY:--}"
 sign=(codesign --force --sign "$identity")
 [ -n "${JANUS_SIGN_KEYCHAIN:-}" ] && sign+=(--keychain "$JANUS_SIGN_KEYCHAIN")
 "${sign[@]}" "$app/Contents/MacOS/janus-server"
+"${sign[@]}" "$app/Contents/MacOS/janus-apple"
 "${sign[@]}" "$app"
 codesign --verify --deep --strict "$app"
 codesign -dr - "$app" 2>&1 | sed -n 's/^designated => /==> designated requirement: /p'

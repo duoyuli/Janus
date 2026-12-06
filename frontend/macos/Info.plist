@@ -19,6 +19,11 @@
   <key>JanusUpdateRepo</key><string>__UPDATE_REPO__</string>
   <key>NSHumanReadableCopyright</key><string>Janus · 本地优先的多 Agent 协作工作空间</string>
   <key>NSAppBundlesUsageDescription</key><string>允许 Janus 和由它启动的 Agent 按你的任务更新或管理应用程序。</string>
+  <!-- What macOS shows when janus-apple, run by the server from this app, asks to read Calendar,
+       Reminders and Notes for the steward (docs/decisions/20261206-steward_apple_apps.md). -->
+  <key>NSCalendarsFullAccessUsageDescription</key><string>管家读你的日程，好知道你接下来要忙什么。Janus 只读，不建、不改、不删日程。</string>
+  <key>NSRemindersFullAccessUsageDescription</key><string>管家读你的提醒事项，好知道你要做什么、做完了什么。Janus 只读，不建、不勾、不改、不删。</string>
+  <key>NSAppleEventsUsageDescription</key><string>管家用它读「备忘录」里最近改过的内容：只读，加了密码的不读。由 Janus 启动的 Agent 也可能按你的任务控制别的应用。</string>
   <!-- The app only talks to its own server on the loopback address. -->
   <key>NSAppTransportSecurity</key>
   <dict><key>NSAllowsLocalNetworking</key><true/></dict>
