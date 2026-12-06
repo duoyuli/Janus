@@ -188,6 +188,14 @@ impl App {
         Ok(out)
     }
 
+    /// Write a role's record and tell the app it changed: the `janus` command saves roles too,
+    /// and the app shows each one's agent and model from what it last read.
+    pub(super) fn put_role(&self, role: &Role) -> Result<()> {
+        self.db.put(role, now_ms())?;
+        let _ = self.changes.send(crate::orchestrator::Change::Roles);
+        Ok(())
+    }
+
     /// The role `id`.
     pub fn role(&self, id: &str) -> Result<Role> {
         self.db.get::<Role>(id)?.ok_or_else(|| anyhow!("数字员工 {id} 不存在"))
@@ -236,7 +244,7 @@ impl App {
             avatar: prev.as_ref().map(|p| p.avatar.clone()).unwrap_or_default(),
             seed: prev.and_then(|p| p.seed),
         };
-        self.db.put(&role, now_ms())?;
+        self.put_role(&role)?;
         Ok(role)
     }
 
@@ -263,6 +271,7 @@ impl App {
         for path in self.cfg.layout.role_paths(id) {
             crate::layout::remove(&path);
         }
+        let _ = self.changes.send(crate::orchestrator::Change::Roles);
         Ok(())
     }
 
@@ -287,13 +296,13 @@ impl App {
                 let bytes = square_png(&bytes)?;
                 crate::util::write_whole(&file, &bytes)?;
                 role.avatar = avatar_hash(&bytes);
-                self.db.put(&role, now_ms())?;
+                self.put_role(&role)?;
                 Ok(role)
             }
             None => {
                 crate::layout::remove(&file);
                 role.avatar = String::new();
-                self.db.put(&role, now_ms())?;
+                self.put_role(&role)?;
                 Ok(role)
             }
         }
@@ -353,7 +362,7 @@ impl App {
                     avatar: None,
                 });
                 self.ship_avatar(r, &mut role)?;
-                self.db.put(&role, now_ms())?;
+                self.put_role(&role)?;
             }
             return self.db.put_config(ConfigKind::Meta, "seeded", &json!(true), now_ms());
         }
@@ -382,7 +391,7 @@ impl App {
                 changed = true;
             }
             if changed {
-                self.db.put(&role, now_ms())?;
+                self.put_role(&role)?;
             }
         }
         Ok(())
@@ -424,7 +433,7 @@ impl App {
             *field.in_role(&mut role) = text.to_string();
         }
         *field.in_mark(role.seed.as_mut().expect("a seeded role")) = text_hash(text);
-        self.db.put(&role, now_ms())?;
+        self.put_role(&role)?;
         Ok(role)
     }
 }

@@ -599,7 +599,7 @@ impl App {
                 session: json!({}),
                 ..role
             };
-            self.db.put(&unbound, now_ms())?;
+            self.put_role(&unbound)?;
         }
         self.db.delete_config(ConfigKind::Connection, id)?;
         for path in self.cfg.layout.agent_paths(id) {

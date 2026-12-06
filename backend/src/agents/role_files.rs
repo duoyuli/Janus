@@ -172,7 +172,7 @@ impl App {
         let mut moved = 0;
         for mut role in self.db.list::<Role>()?.into_iter().filter(|r| r.group == from) {
             role.group = to.clone();
-            self.db.put(&role, now_ms())?;
+            self.put_role(&role)?;
             moved += 1;
         }
         Ok(moved)

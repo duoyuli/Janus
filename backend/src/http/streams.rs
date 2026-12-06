@@ -141,6 +141,7 @@ pub(super) async fn all(
         Ok(Change::Connection(id)) => {
             Ok(SseEvent::default().event("connection").data(json!({ "connection": id }).to_string()))
         }
+        Ok(Change::Roles) => Ok(SseEvent::default().event("roles").data("{}")),
         Ok(Change::Adapters) => Ok(SseEvent::default().event("adapters").data("{}")),
         Ok(Change::Inbox) => Ok(SseEvent::default().event("inbox").data("{}")),
         Ok(Change::Devices) => Ok(SseEvent::default().event("devices").data("{}")),

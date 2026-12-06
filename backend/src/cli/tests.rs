@@ -116,9 +116,14 @@ async fn the_command_sets_up_the_three_and_prints_no_credential() {
     assert!(std::fs::read_to_string(app.cfg.layout.agent_secrets("cx")).unwrap().contains("sk-cli-secret-1"));
     assert!(agent["envText"].as_str().unwrap().contains("FAKE_DIR=/x"), "{agent}");
 
-    // Bound, as a lead: Codex can lead.
+    // Bound, as a lead: Codex can lead. The app hears of it and reads the roles again.
+    let mut heard = app.changes.subscribe();
     let (role, code) = janus(j(), "role bind recruiter --agent cx --model gpt-x --lead", "", &no_env).await.unwrap();
     assert_eq!(code, 0);
+    assert!(
+        std::iter::from_fn(|| heard.try_recv().ok()).any(|c| matches!(c, crate::orchestrator::Change::Roles)),
+        "a role bound from the command reaches the app"
+    );
     assert_eq!(
         (role["agent"].as_str(), role["model"].as_str(), role["lead"].as_bool()),
         (Some("cx"), Some("gpt-x"), Some(true))

@@ -1354,6 +1354,9 @@ pub enum Change {
     Library,
     /// An Agent connection's record: its check or login moved on.
     Connection(String),
+    /// A digital employee was saved, renamed into a group, bound or deleted, by any client or the
+    /// `janus` command.
+    Roles,
     /// An adapter's install or update started or ended, or a newer version became known.
     Adapters,
     /// The person put an inbox entry off, brought it back or ignored it, from some client.
