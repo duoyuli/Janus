@@ -557,7 +557,7 @@ struct LibraryView: View {
             do {
                 let r = try await store.api.post("/api/library/items/\(i["id"].str)/refresh")
                 await store.loadLibrary()
-                store.show(r["revision"].str == i["revision"].str ? L.text("\(i["name"].str) 没有变化") : L.text("已刷新 \(i["name"].str)，下个任务起生效"))
+                store.show(r["text"].str)
             } catch { store.show(error.localizedDescription) }
         }
     }

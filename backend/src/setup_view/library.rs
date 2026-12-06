@@ -172,10 +172,76 @@ pub fn dress_library(lib: &mut Value, lang: Lang) {
     }
 }
 
+/// Names in a list as a sentence reads them: 「a、b」 / "a, b".
+fn names(list: &[String], lang: Lang) -> String {
+    list.join(lang.pick("、", ", "))
+}
+
+/// The strings of the list `v`.
+fn strings(v: &Value) -> Vec<String> {
+    v.as_array().into_iter().flatten().filter_map(|x| x.as_str().map(String::from)).collect()
+}
+
+/// What checking the sources found (`POST /api/library/sources/check`): how many sources wait
+/// with an update, else the items auto-update changed, else that all are current.
+pub fn checked_text(result: &Value, lang: Lang) -> String {
+    let waiting = result["sources"].as_array().map_or(0, |s| s.iter().filter(|s| s["updateAvailable"] == true).count());
+    let auto = strings(&result["autoUpdated"]);
+    if waiting > 0 {
+        tr!(lang, "{waiting} 个来源有更新", "Sources with updates: {waiting}")
+    } else if auto.is_empty() {
+        lang.pick("所有来源都是最新的", "All sources are up to date").into()
+    } else {
+        let auto = names(&auto, lang);
+        tr!(lang, "已自动更新 {auto}", "Auto-updated {auto}")
+    }
+}
+
+/// What updating a source did (`POST /api/library/sources/{id}/update`): the items that changed,
+/// and those the source no longer has.
+pub fn updated_text(result: &Value, lang: Lang) -> String {
+    let updated = strings(&result["updated"]);
+    let missing = strings(&result["missing"]);
+    let mut text = if updated.is_empty() {
+        lang.pick("已更新来源，导入的资源没有变化", "Source updated. Imported resources are unchanged.").to_string()
+    } else {
+        let updated = names(&updated, lang);
+        tr!(lang, "已更新 {updated}", "Updated {updated}")
+    };
+    if !missing.is_empty() {
+        let missing = names(&missing, lang);
+        text += &tr!(lang, "；{missing} 已不在来源中，保持原样", ". Kept {missing}, which is no longer in the source.");
+    }
+    text
+}
+
+/// What refreshing a folder skill did (`POST /api/library/items/{id}/refresh`).
+pub fn refreshed_text(name: &str, changed: bool, lang: Lang) -> String {
+    if changed {
+        tr!(lang, "已刷新 {name}，下个任务起生效", "Refreshed {name} · applies from the next run")
+    } else {
+        tr!(lang, "{name} 没有变化", "{name} is unchanged")
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::lang::Lang::{En, Zh};
+
+    #[test]
+    fn checking_updating_and_refreshing_say_what_they_did() {
+        let waiting = json!({ "sources": [{ "updateAvailable": true }, { "updateAvailable": false }], "autoUpdated": [] });
+        assert_eq!(checked_text(&waiting, Zh), "1 个来源有更新");
+        let auto = json!({ "sources": [], "autoUpdated": ["a", "b"] });
+        assert_eq!((checked_text(&auto, Zh), checked_text(&auto, En)), ("已自动更新 a、b".into(), "Auto-updated a, b".into()));
+        assert_eq!(checked_text(&json!({ "sources": [] }), Zh), "所有来源都是最新的");
+        let both = json!({ "updated": ["a"], "missing": ["b", "c"] });
+        assert_eq!(updated_text(&both, Zh), "已更新 a；b、c 已不在来源中，保持原样");
+        assert_eq!(updated_text(&json!({ "updated": [], "missing": [] }), En), "Source updated. Imported resources are unchanged.");
+        assert_eq!(refreshed_text("s", false, Zh), "s 没有变化");
+        assert_eq!(refreshed_text("s", true, En), "Refreshed s · applies from the next run");
+    }
 
     #[test]
     fn an_item_says_where_it_came_from_and_what_keeps_it_from_working() {

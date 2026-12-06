@@ -356,32 +356,26 @@ final class AppStore {
             // With auto-update on, the check fetches what moved on: as long as a few clones.
             let r = try await api.post("/api/library/sources/check", timeout: 600)
             await loadLibrary()
-            let n = sourceUpdates.count
-            let auto = r["autoUpdated"].strings
-            show(n > 0 ? L.text("\(n) 个来源有更新")
-                 : auto.isEmpty ? L.text("所有来源都是最新的") : L.text("已自动更新 \(auto.joined(separator: L.text("、")))"))
+            show(r["text"].str)
         } catch { show(error.localizedDescription) }
     }
 
     /// Fetch the given sources again (all with updates when nil); items imported from them follow.
+    /// Each source's answer says what changed (`text`); they show one after another.
     func updateSources(_ ids: [String]? = nil) async {
         let ids = ids ?? sourceUpdates.map { $0["id"].str }
         guard !ids.isEmpty else { return }
         updatingSources.formUnion(ids)
-        var updated: [String] = [], missing: [String] = [], failed: [String] = []
+        var said: [String] = []
         for id in ids {
             do {
-                let r = try await api.post("/api/library/sources/\(id)/update", timeout: 240)
-                updated += r["updated"].strings
-                missing += r["missing"].strings
-            } catch { failed.append(error.localizedDescription) }
+                let r = try await api.post("/api/library/sources/\(API.q(id))/update", timeout: 240)
+                said.append(r["text"].str)
+            } catch { said.append(L.text("更新失败：\(error.localizedDescription)")) }
             updatingSources.remove(id)
         }
         await loadLibrary()
-        if !failed.isEmpty { show(L.text("更新失败：\(failed.joined(separator: L.text("；")))")); return }
-        var msg = updated.isEmpty ? L.text("已更新来源，导入的资源没有变化") : L.text("已更新 \(updated.joined(separator: L.text("、")))")
-        if !missing.isEmpty { msg += L.text("；\(missing.joined(separator: L.text("、"))) 已不在来源中，保持原样") }
-        show(msg)
+        show(said.joined(separator: "\n"))
     }
 
     /// Whether the lists changed since the last batch of news from the global stream, gathered

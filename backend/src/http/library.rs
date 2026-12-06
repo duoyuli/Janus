@@ -153,8 +153,18 @@ pub(super) async fn delete_item(State(app): State<Arc<App>>, UrlPath(id): UrlPat
     ok()
 }
 
-pub(super) async fn refresh_item(State(app): State<Arc<App>>, UrlPath(id): UrlPath<String>) -> ApiResult {
-    reply(app.refresh_item(&id).await?)
+/// Copy a folder skill again; `text` says whether it changed, in `lang`.
+pub(super) async fn refresh_item(
+    State(app): State<Arc<App>>,
+    UrlPath(id): UrlPath<String>,
+    Wording(lang): Wording,
+) -> ApiResult {
+    let before = app.item(&id)?.revision;
+    let item = app.refresh_item(&id).await?;
+    let text = crate::setup_view::library::refreshed_text(&item.name, item.revision != before, lang);
+    let mut out = json!(item);
+    out["text"] = json!(text);
+    reply(out)
 }
 
 pub(super) async fn create_skill(State(app): State<Arc<App>>, Body(body): Body<Value>) -> ApiResult {
@@ -241,8 +251,11 @@ pub(super) async fn add_source(State(app): State<Arc<App>>, Body(s): Body<NewSou
     reply(app.add_source(&s.url).await?)
 }
 
-pub(super) async fn check_sources(State(app): State<Arc<App>>) -> ApiResult {
-    reply(app.check_sources().await?)
+/// Ask every source's remote; `text` says what that found, in `lang`.
+pub(super) async fn check_sources(State(app): State<Arc<App>>, Wording(lang): Wording) -> ApiResult {
+    let mut out = app.check_sources().await?;
+    out["text"] = json!(crate::setup_view::library::checked_text(&out, lang));
+    reply(out)
 }
 
 pub(super) async fn import_from_source(
@@ -260,8 +273,15 @@ pub(super) struct Chosen {
     paths: Vec<String>,
 }
 
-pub(super) async fn update_source(State(app): State<Arc<App>>, UrlPath(id): UrlPath<String>) -> ApiResult {
-    reply(app.update_source(&id).await?)
+/// Fetch a source again; `text` says what changed, in `lang`.
+pub(super) async fn update_source(
+    State(app): State<Arc<App>>,
+    UrlPath(id): UrlPath<String>,
+    Wording(lang): Wording,
+) -> ApiResult {
+    let mut out = app.update_source(&id).await?;
+    out["text"] = json!(crate::setup_view::library::updated_text(&out, lang));
+    reply(out)
 }
 
 pub(super) async fn delete_source(State(app): State<Arc<App>>, UrlPath(id): UrlPath<String>) -> ApiResult {

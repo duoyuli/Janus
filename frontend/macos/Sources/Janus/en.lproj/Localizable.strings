@@ -22,7 +22,6 @@
 "%@ 担任负责人" = "Make %@ the lead";
 "%@ 提供" = "Provided by %@";
 "%@ 未确认（%@）" = "%@ unconfirmed (%@)";
-"%@ 没有变化" = "%@ is unchanged";
 "%@ 没有权限模式：工具直接执行，不经审批，能改工作目录里的文件。" = "%@ has no permission modes: tools run without approval and can change files in the working directory.";
 "%@ 的权限模式" = "Permission modes for %@";
 "%@ 的校验和不符，可能下载不完整" = "The checksum for %@ does not match. The download may be incomplete.";
@@ -336,7 +335,6 @@
 "已中断" = "Interrupted";
 "已中断，可以从中断处继续" = "Interrupted and ready to resume";
 "已从中断处继续" = "Resumed the interrupted run";
-"已刷新 %@，下个任务起生效" = "Refreshed %@ · applies from the next run";
 "已保存 %@" = "Saved %@";
 "已保存 %@，正在检查配置" = "Saved %@. Checking its configuration.";
 "已保存 Skill %@" = "Saved skill %@";
@@ -365,8 +363,6 @@
 "已收起" = "Collapsed";
 "已是最新版本。" = "You’re up to date.";
 "已暂停" = "Paused";
-"已更新 %@" = "Updated %@";
-"已更新来源，导入的资源没有变化" = "Source updated. Imported resources are unchanged.";
 "已添加 %@；跳过：%@" = "Added %@. Skipped: %@";
 "已登录 %@。" = "Signed in to %@.";
 "已确认这个子任务的结论" = "The subtask’s findings were confirmed";
@@ -390,7 +386,6 @@
 "我已完成" = "I’ve Finished";
 "所有工作区" = "All Workspaces";
 "所有工作区的待处理" = "Pending across all workspaces";
-"所有来源都是最新的" = "All sources are up to date";
 "所有会话都会结束，已有改动保留。停了就不能再继续。" = "All sessions end and existing changes are kept. A stopped run can't continue.";
 "手动添加" = "Added Manually";
 "打不开这个任务" = "Could not open this run";
@@ -839,7 +834,6 @@
 "：GitHub 上有新的提交，打开资源库更新" = ": New commits on GitHub. Open the Resource Library to update.";
 "；" = " · ";
 "；%@" = " · %@";
-"；%@ 已不在来源中，保持原样" = ". Kept %@, which is no longer in the source.";
 
 /* Janus-owned Agent catalog and resource support labels from the service. */
 "Claude 订阅" = "Claude Subscription";
@@ -1439,7 +1433,6 @@
 "找招聘顾问" = "Ask the Recruiter";
 "自动更新 GitHub 来源" = "Auto-Update GitHub Sources";
 "服务每 6 小时检查一次，来源有新提交就拉取，导入的 Skill 跟着更新。关掉后只提示有更新。" = "Janus checks every 6 hours and pulls a source with new commits; the skills imported from it follow. Turned off, it only tells you there are updates.";
-"已自动更新 %@" = "Auto-updated %@";
 "代码模式" = "Code Mode";
 "Agent 可以用 run_code 写一段调用这些工具的 JavaScript，一步完成多次调用。" = "Agents can use run_code to write JavaScript that calls these tools, making several calls in one step.";
 "运行 %lld 条命令" = "Ran %lld commands";
