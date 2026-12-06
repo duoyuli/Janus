@@ -40,7 +40,7 @@
 
 1. 判断标签属于哪个渠道、能不能发布（`.github/scripts/release-channel.sh`），不行就在打包之前失败，见[发布渠道](#channels)。
 2. 安装 Rust 和 Node.js 24（Node.js 用来构建嵌进服务的 Web 客户端；本机运行器用机器自己的 Rust 和 Node.js）。运行环境 `macos-15` 是 Apple 芯片，构建出的都是 arm64。不用 Rust 缓存：标签上存的缓存只有这个标签自己能读，下一次发布用不上，main 上的缓存是 debug 的，对 release 构建没用。
-3. 不在这里跑测试：测试是 CI 的，标签指向的提交推到 main 时 CI 已经在跑，和这里的打包同时进行；发布前一步等这个提交在 main 上的 CI 给出结论（任务「CI result」，见[本机运行器](#local_runner)），没通过（失败、被取消）或找不到这个提交的 CI 时不发布（`publish` 的「Wait for CI on this commit」）。找 CI 时读 CI 工作流最新的 50 次运行，自己按提交和 `push` 挑，不用 GitHub 按提交、分支或事件过滤的查询：那份索引会比新的运行落后十几分钟，2026.12.02.7 因此在 CI 已经通过时判成「找不到 CI」而没发出去。测试版的提交推到 `rc/` 分支时同样会跑 CI。
+3. 不在这里跑测试：测试是 CI 的，标签指向的提交推到 main 时 CI 已经在跑，和这里的打包同时进行；发布前一步等这个提交在 main 上的 CI 给出结论（任务「CI result」，见[本机运行器](#local_runner)），没通过（失败、被取消）或找不到这个提交的 CI 时不发布（`publish` 的「Wait for CI on this commit」）。找 CI 时从新到旧读 CI 工作流最多 300 次运行（3 页，每页 100），自己按提交和 `push` 挑，读失败时下一轮再找，不用 GitHub 按提交、分支或事件过滤的查询：那份索引会比新的运行落后十几分钟，2026.12.02.7 因此在 CI 已经通过时判成「找不到 CI」而没发出去。测试版的提交推到 `rc/` 分支时同样会跑 CI。
 4. 有 `MACOS_SIGNING_P12` secret 时，把证书导入临时钥匙串，设置 `JANUS_SIGN_IDENTITY` 和 `JANUS_SIGN_KEYCHAIN`，见[签名](#signing)；没有时用 ad-hoc 签名。
 5. 执行 `frontend/macos/scripts/package.sh --version <标签去掉 v>`（先按 lockfile 构建 Web 客户端，服务编译时把它嵌进去；服务和应用互不依赖，同时编译），得到 `dist/Janus.app`、`dist/Janus-<版本>.dmg` 和[更新部分](#update_parts)。这一步带上 Actions 密钥 `JANUS_GITHUB_CLIENT_SECRET`：它是 Janus 在 GitHub 上的 OAuth 应用的密钥，编进服务里给管家的 GitHub 连接器用（见[安全边界](20261031-security.md#steward_connectors)）。打标签发布时缺这个密钥，这一步直接失败；手动跑、不打标签时可以没有。
 6. 检查应用、服务和内置 Node.js 都是 arm64，校验签名；把两个更新部分重新拼装成应用再校验一次签名（更新器就是这样拼装的）；计算 SHA-256 写入 `SHA256SUMS.txt`（只写文件名，下载后在同一目录执行 `shasum -a 256 -c SHA256SUMS.txt` 即可核对）。
@@ -136,7 +136,7 @@
 ### 发布失败时
 
 - **CI 没通过，Release 等不到它**：在 main（测试版在 `rc/` 分支）上修好再发。推送过的标签不再用，改用下一个序号；用 `gh release view <标签>` 确认那个标签没有 Release，用户同意后删掉它（`git push origin --delete <标签>`）；没发布出去的那一节 change log 并入新版本的一节，提交说明里写明原因。
-- **偶发失败**：先看是不是 `LESSONS.md` 未解决项里记过的，或单独重跑能通过。重跑 CI 失败的任务用 `gh run rerun <CI 的 run id> --failed`；失败的是 macOS 应用的一条腿时整个重跑（不带 `--failed`）：「CI result」只认这一轮里跑过测试的腿，没重跑的那条腿这一轮没有测试记录，只重跑失败的任务它仍判失败；Release 已经因为等 CI 失败而结束时，CI 通过后再 `gh run rerun <Release 的 run id> --failed`：只重跑没成功的任务，`publish` 用的还是这次运行已经上传的安装包，不重新打包。
+- **偶发失败**：先看是不是 `LESSONS.md` 未解决项里记过的，或单独重跑能通过。重跑 CI 失败的任务用 `gh run rerun <CI 的 run id> --failed`，macOS 应用的一条腿失败时也一样：没重跑的那条腿带着上一轮的步骤留在这一轮里，重跑的腿看到它没跑过「Test」就自己接手测试（见[本机运行器](#local_runner)）。唯一的例外是本机这条腿测试失败、本机运行器又已离线：重跑的只有本机这条腿，它一直排队，这时整个重跑（不带 `--failed`），让托管的腿也重新排；Release 已经因为等 CI 失败而结束时，CI 通过后再 `gh run rerun <Release 的 run id> --failed`：只重跑没成功的任务，`publish` 用的还是这次运行已经上传的安装包，不重新打包。
 - **`release-channel.sh` 拒绝了标签**：按它的提示改（稳定版不在 main 上、测试版不比稳定版新、测试版改了迁移却不在最新的 main 上），用新的标签名重发。
 
 <a id="versioning"></a>
@@ -179,7 +179,7 @@ GitHub 托管的 macOS arm64 运行器常常要排几分钟，容量不足时排
 **两条腿**：CI 的 `macos-app` 用矩阵从同一份步骤生成两个任务，`hosted`（`macos-15`）和 `local`（`[self-hosted, macOS, ARM64, janus-local]`）。检出之后的第一步是 `.github/scripts/claim-runner.sh`，它决定这条腿干不干活（输出 `work`），后面每一步都带 `if: steps.claim.outputs.work == 'true'`：
 
 - `local` 一开始就干活，只在 `hosted` 已经有成功的「Take over」步骤时让出（本机运行器离线期间托管机器做完了，它后来才上线）。
-- `hosted` 的机器到了以后看 `local`：已经开始执行或已经结束（成功或失败）就让出；还在排队（本机运行器离线）、被取消，或这次运行没有 `local`（Pull Request）就接手，执行名为「Take over」的步骤。
+- `hosted` 的机器到了以后看 `local`：正在执行、「Test」步骤已经成功或任务失败了就让出；还在排队（本机运行器离线）、被取消、这次运行没有 `local`（Pull Request），或者结束了却没跑过「Test」（它自己让出过）就接手，执行名为「Take over」的步骤。最后一种出现在只重跑失败任务时：没重跑的任务带着上一轮的步骤和结论出现在新一轮里，托管的腿接手后测试失败、`local` 当时让出并以「成功」结束，重跑的 `hosted` 不能把这个「成功」当成本机测过（2026-12-06 的 CI 运行 47681007155 因此重跑两次都判失败）。
 - 两条腿让出的条件不同，不会都让出。托管机器恰好在本机开始的那一刻到达时，两条腿都会干活：测试跑两遍，结果相同。
 - 读这次运行的任务状态失败时（GitHub API 偶尔重置连接）最多试 5 次，还读不到这一步才失败。
 - CI 里推送（`main` 和 `rc/` 分支）的运行和手动运行有 `local`；Pull Request 的运行只有 `hosted`，排不到就失败。手动运行时 `leg` 选 `local` 只跑本机这条腿，用来单独试本机运行器上的应用测试（`gh workflow run ci.yml -f leg=local`）。

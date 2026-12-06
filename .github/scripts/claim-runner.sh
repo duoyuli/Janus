@@ -7,9 +7,15 @@
 #
 #   local   works at once, unless the hosted leg has already taken the job over (its step named
 #           "Take over"): the local runner came back online after the hosted machine did the work.
-#   hosted  takes the job over (the step "Take over") only when the local leg has not started:
-#           the local runner is offline, or the run has no local leg (pull requests). Otherwise it
-#           stands down.
+#   hosted  stands down only when the local leg is doing the work or did it: it is running, its
+#           step "Test" succeeded, or it failed. Otherwise it takes the job over (the step "Take
+#           over"): the local runner is offline, the run has no local leg (pull requests), or the
+#           local leg ended without testing because it had stood down.
+#
+# The last case is a rerun of failed jobs: a job that is not rerun keeps its steps from the earlier
+# attempt and shows up in the new attempt's listing as it ended. When the hosted leg took over and
+# failed, the local leg had stood down and ended "success" without testing; the rerun hosted leg
+# must not take that success for the local leg's tests (run 47681007155, attempts 2 and 3).
 #
 # The legs stand down on different conditions, so they never both stand down; at worst both work
 # (the hosted machine arrives in the moment the local leg starts), which only repeats the work.
@@ -39,14 +45,15 @@ if [ "$me" = local ]; then
     echo "The local runner does the job."
   fi
 else
-  state="$(jobs ".jobs[] | select(.name == \"${other}\") | \"\(.status) \(.conclusion)\"")"
+  # "<status> <conclusion> tested=<whether its step Test succeeded>"
+  state="$(jobs ".jobs[] | select(.name == \"${other}\") | \"\(.status) \(.conclusion) tested=\([.steps[]? | select(.name == \"Test\" and .conclusion == \"success\")] | length > 0)\"")"
   case "$state" in
-    in_progress*|"completed success"|"completed failure")
+    in_progress*|"completed success tested=true"|"completed failure "*)
       echo "The local runner has the job (${state}): the hosted machine stands down."
       work=false
       ;;
     *)
-      echo "The local runner has not started (${state:-this run has no local leg}): the hosted machine takes the job over."
+      echo "The local runner has not tested this commit (${state:-this run has no local leg}): the hosted machine takes the job over."
       ;;
   esac
 fi

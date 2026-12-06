@@ -174,17 +174,26 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           # CI's newest runs, picked by commit and event here: GitHub's filters (head_sha, event, branch)
-          # read an index that can lag a new run by more than ten minutes.
+          # read an index that can lag a new run by more than ten minutes. Up to three pages of 100
+          # newest-first runs, so a burst of pushes and pull requests after the tag's commit does not
+          # hide its run. A failed API call counts as "not found yet" and is tried again next round.
+          ci_run() {
+            local page found
+            for page in 1 2 3; do
+              found="$(gh api "repos/${GITHUB_REPOSITORY}/actions/workflows/ci.yml/runs?per_page=100&page=${page}" \
+                        --jq "first(.workflow_runs[] | select(.head_sha == \"${GITHUB_SHA}\" and .event == \"push\")) | \"\(.id) \(.html_url)\"")" || return 0
+              if [ -n "$found" ]; then echo "$found"; return 0; fi
+            done
+          }
           for i in $(seq 1 120); do
-            run="$(gh api "repos/${GITHUB_REPOSITORY}/actions/workflows/ci.yml/runs?per_page=50" \
-                    --jq "first(.workflow_runs[] | select(.head_sha == \"${GITHUB_SHA}\" and .event == \"push\")) | \"\(.id) \(.html_url)\"" || true)"
-            set -- $run
-            if [ -n "${1:-}" ]; then
-              r="$(gh api "repos/${GITHUB_REPOSITORY}/actions/runs/$1/jobs?per_page=100" \
-                    --jq '.jobs[] | select(.name == "CI result") | "\(.status) \(.conclusion)"')"
+            id="" url=""
+            read -r id url <<<"$(ci_run)" || true
+            if [ -n "$id" ]; then
+              r="$(gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${id}/jobs?per_page=100" \
+                    --jq '.jobs[] | select(.name == "CI result") | "\(.status) \(.conclusion)"' || true)"
               case "$r" in
-                "completed success") echo "CI passed: $2"; exit 0 ;;
-                completed*) echo "CI for ${GITHUB_SHA} ended with ${r#completed }: $2. Fix it (or rerun it) and run this workflow again."; exit 1 ;;
+                "completed success") echo "CI passed: ${url}"; exit 0 ;;
+                completed*) echo "CI for ${GITHUB_SHA} ended with ${r#completed }: ${url}. Fix it (or rerun it) and run this workflow again."; exit 1 ;;
               esac
             elif [ "$i" -ge 30 ]; then
               echo "No CI run for ${GITHUB_SHA}: push the commit (to main, or to an rc/ branch for a candidate) before tagging it."; exit 1
