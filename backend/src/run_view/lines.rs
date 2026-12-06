@@ -338,76 +338,9 @@ fn line(c: &Ctx<'_>, e: &Event, woke: Option<i64>) -> Option<Line> {
     let st = c.st;
     let kind = e.kind();
     let when = |ms: i64| c.clock.date_time(ms, l);
-    let task = e.task.clone().unwrap_or_default();
     match kind {
-        EventKind::AttemptStarted => {
-            let n = super::aside::section_note(e, l);
-            let prefix = e.task.as_ref().map(|t| format!("{t} · ")).unwrap_or_default();
-            let attempt = e.attempt.unwrap_or(0);
-            let runtime = text(&d["runtime"]);
-            let model = text(&d["config"]["model"]);
-            let model = if model.is_empty() { String::new() } else { format!(" · {model}") };
-            let note = n.as_ref().map(|n| n.note.clone()).unwrap_or_default();
-            Some(Line::Attempt {
-                title: tr!(
-                    l,
-                    "{prefix}尝试 {attempt} · {runtime}{model}{note}",
-                    "{prefix}Attempt {attempt} · {runtime}{model}{note}"
-                ),
-                git: n.and_then(|n| n.git),
-                brief: l.pick("Janus 发出的子任务说明", "Subtask brief from Janus").into(),
-            })
-        }
-        EventKind::RunCreated => match RunKind::parse(&text(&d["kind"])) {
-            Some(RunKind::Chat) => {
-                // A chat from before it could be with an Agent itself, or in a project folder,
-                // says neither: it is with an employee, in a directory of its own.
-                let chat = ChatPlace::of(d);
-                let name = match chat.map(|c| c.with) {
-                    Some(ChatWith::Agent) => text(&d["agent"]["name"]),
-                    _ => text(&d["role"]["name"]),
-                };
-                let at = when(e.ts);
-                let cwd = super::docs::tilde(&text(&d["cwd"]));
-                let project = chat.is_some_and(|c| c.dir == ChatDir::Project);
-                Some(Line::Divider {
-                    text: tr!(l, "对话 · {name} · {at}", "Chat · {name} · {at}"),
-                    sub: Some(if project {
-                        tr!(
-                            l,
-                            "在 {cwd} 里直接改，不另建副本 · 删对话不影响这个文件夹",
-                            "Works in {cwd} itself, no copy · deleting the chat leaves the folder as it is"
-                        )
-                    } else {
-                        tr!(
-                            l,
-                            "工作目录 {cwd} · 对话专用，删对话时一起删",
-                            "Working directory {cwd} · just for this chat, deleted with it"
-                        )
-                    }),
-                    git: None,
-                    images: vec![],
-                })
-            }
-            Some(RunKind::Dream) => {
-                let at = when(e.ts);
-                Some(Line::Divider {
-                    text: tr!(l, "整理团队记忆 · {at}", "Consolidate team memory · {at}"),
-                    sub: None,
-                    git: None,
-                    images: vec![],
-                })
-            }
-            _ => {
-                let title = goal_title(&st.run.goal);
-                Some(Line::Divider {
-                    text: tr!(l, "目标 · {title}", "Goal · {title}"),
-                    sub: None,
-                    git: super::aside::section_note(e, l).and_then(|n| n.git),
-                    images: image_paths(d),
-                })
-            }
-        },
+        EventKind::AttemptStarted => attempt_line(c, e, d),
+        EventKind::RunCreated => created_line(c, e, d),
         EventKind::AgentMessage | EventKind::AgentThought => None,
         // A session option switched, written from its data in the reader's language.
         EventKind::SessionControl => {
@@ -431,78 +364,7 @@ fn line(c: &Ctx<'_>, e: &Event, woke: Option<i64>) -> Option<Line> {
             };
             note(format!("{} {said}", if failed { "⚠" } else { "↺" }), failed.then_some(Tone::Amber))
         }
-        EventKind::SessionPrompt => {
-            let via = if text(&d["via"]) == "developer" {
-                l.pick("开发者指令", "Developer Instructions")
-            } else {
-                l.pick("系统提示", "System Prompt")
-            };
-            let run_kind = st.run.kind;
-            let (label, hint) = match text(&d["channel"]).as_str() {
-                "instructions" => (
-                    tr!(l, "数字员工的指令 · {via}", "Digital Employee Instructions · {via}"),
-                    l.pick(
-                        "数字员工的指令 + Agent 的自定义提示词。一对一对话只带这一份。",
-                        "The digital employee's instructions plus the Agent's custom prompt. A one-on-one chat gets only this.",
-                    ),
-                ),
-                "system" => match run_kind {
-                    RunKind::Loop => (
-                        tr!(l, "值班的工作方式 · {via}", "How a Loop works · {via}"),
-                        l.pick(
-                            "值班守则：不亲自改文件，活儿派成任务，拿不准才问你；附带共享资料。",
-                            "Loop rules: never edits files itself, dispatches work as runs, asks you only when unsure; plus shared context.",
-                        ),
-                    ),
-                    RunKind::Dream => (
-                        tr!(l, "怎么整理团队记忆 · {via}", "How to consolidate team memory · {via}"),
-                        l.pick(
-                            "只动笔记：合并重复的、改正过时的、删掉没用的；附带全部笔记的索引。",
-                            "Notes only: merge duplicates, correct what is outdated, remove what is of no use; with the index of every note.",
-                        ),
-                    ),
-                    _ => (
-                        tr!(l, "团队协作指令 · {via}", "Team Instructions · {via}"),
-                        l.pick(
-                            "团队任务专属：分工、看板、派工和验证规则。",
-                            "Team runs only: roles, the board, dispatching, and verification rules.",
-                        ),
-                    ),
-                },
-                "history" => (
-                    tr!(l, "之前的对话 · {via}", "Earlier Conversation · {via}"),
-                    l.pick(
-                        "重开对话时带上最近的聊天，接着聊。",
-                        "When a chat reopens, recent messages come along so it picks up where it left off.",
-                    ),
-                ),
-                other => {
-                    let label = match other {
-                        "goal" => l.pick("目标提示", "Goal Prompt"),
-                        "followup" => l.pick("继续提示", "Resume Prompt"),
-                        "fix" => l.pick(
-                            "提醒交结果 · 这一轮结束了还没交",
-                            "Reminded to hand in · the turn ended without a result",
-                        ),
-                        "board" => l.pick(
-                            "看板推送 · 插入正在进行的这一轮",
-                            "Board Update · Steered into the Active Turn",
-                        ),
-                        "goal_check" => l.pick(
-                            "目标确认 · 负责人停了，但目标还没完成",
-                            "Goal check · The lead stopped, but the goal isn't done",
-                        ),
-                        "resume" => l.pick(
-                            "恢复会话 · 从中断处接着推进目标",
-                            "Session Restored · Continuing the Goal Where It Stopped",
-                        ),
-                        _ => l.pick("Janus 提示", "Janus Prompt"),
-                    };
-                    (label.to_string(), l.pick("Janus 发给 Agent", "Sent by Janus"))
-                }
-            };
-            Some(Line::Prompt { label, hint: hint.into() })
-        }
+        EventKind::SessionPrompt => prompt_line(c, d),
         // Goal mode: a collaborator asks the lead, which answers on the board.
         EventKind::QuestionAsked => {
             let q = if d["question"].is_string() { text(&d["question"]) } else { e.text.clone() };
@@ -574,26 +436,7 @@ fn line(c: &Ctx<'_>, e: &Event, woke: Option<i64>) -> Option<Line> {
             let t = if d["text"].is_string() { text(&d["text"]) } else { e.text.clone() };
             note(tr!(l, "{m} 协作者写回看板：{t}", "{m} Collaborator posted to the board: {t}"), None)
         }
-        EventKind::TaskConflict => {
-            let other = text(&d["other"]);
-            let paths = texts(&d["paths"]).join(and);
-            note(
-                if truthy(&d["owned"]) {
-                    tr!(
-                        l,
-                        "⚠ 越界：{task} 改了 {other} 负责的 {paths}。已提醒 {task} 不要再改，并告诉负责人",
-                        "⚠ {task} edited {paths}, which belongs to {other}. Janus asked {task} to stop editing these files and notified the lead."
-                    )
-                } else {
-                    tr!(
-                        l,
-                        "⚠ {task} 和 {other} 同时在改 {paths}。已提醒双方先读最新内容，并告诉负责人",
-                        "⚠ {task} and {other} are both editing {paths}. Janus asked both to read the latest contents first and notified the lead."
-                    )
-                },
-                Some(Tone::Amber),
-            )
-        }
+        EventKind::TaskConflict => conflict_line(c, e, d),
         EventKind::UserMessage => {
             let via = match text(&d["delivery"]).as_str() {
                 "steer" => l.pick("插话 · 已插进这一轮", "Steered into this turn"),
@@ -605,101 +448,16 @@ fn line(c: &Ctx<'_>, e: &Event, woke: Option<i64>) -> Option<Line> {
             let images = image_paths(d);
             Some(Line::Bubbles { items: vec![bubble(&text(&d["text"]), images, via.into(), false)] })
         }
-        EventKind::MessageRouted => {
-            let m = st.msgs.iter().find(|m| m.id == text(&d["id"]))?;
-            let lead = m.by == "lead";
-            let item = if text(&d["delivery"]) == "steer" {
-                let who = if lead { l.pick("负责人插话", "Lead Steering") } else { l.pick("插话", "Steer") };
-                let state = if m.delivered_seq.is_some() {
-                    l.pick("Agent 已读到", "Seen by the Agent")
-                } else {
-                    l.pick(
-                        "插话 · 已插进这一轮，做完手头这步就会读到",
-                        "Steered into this turn · read after the current step",
-                    )
-                };
-                bubble(&m.text, m.images.clone(), taken_back(m, l).unwrap_or(format!("{who} · {state}")), true)
-            } else {
-                let by = if lead { l.pick("负责人 · ", "Lead · ") } else { "" };
-                let via = format!("{by}{}", l.pick("作为新一轮发送", "Sent as a new turn"));
-                bubble(&m.text, m.images.clone(), taken_back(m, l).unwrap_or(via), false)
-            };
-            Some(Line::Bubbles { items: vec![item] })
-        }
-        EventKind::MessageDelivered if !d["ids"].is_null() => {
-            let items = texts(&d["ids"])
-                .iter()
-                .filter_map(|id| st.msgs.iter().find(|m| &m.id == id))
-                .filter(|m| m.delivery != "steer")
-                .map(|m| {
-                    let by = if m.by == "lead" { l.pick("负责人 · ", "Lead · ") } else { "" };
-                    let how = match m.delivery.as_str() {
-                        "next" => l.pick("留言 · 这次会话开始时已带上", "Note · Delivered when this session started"),
-                        "interrupt" => {
-                            l.pick("插话 · 打断上一轮后立刻送达", "Interrupted the previous turn and delivered")
-                        }
-                        _ => l.pick("排队 · 这一轮结束后发送", "Queued · Sends after this turn"),
-                    };
-                    bubble(&m.text, m.images.clone(), taken_back(m, l).unwrap_or(format!("{by}{how}")), false)
-                })
-                .collect();
-            Some(Line::Bubbles { items })
-        }
-        EventKind::MessageRetracted => {
-            let who = w.name(e.to.as_deref().unwrap_or_default());
-            let said = match (truthy(&d["read"]), truthy(&d["stopped"])) {
-                (false, _) => tr!(l, "撤回了还没送到 {who} 的消息", "Took back a message before it reached {who}"),
-                (true, true) => tr!(
-                    l,
-                    "撤回了 {who} 已读到的消息，停下这一轮；下一条消息会告诉它以新的为准",
-                    "Took back a message {who} had read and stopped this turn; the next message tells it to go by the new one"
-                ),
-                (true, false) => tr!(
-                    l,
-                    "撤回了 {who} 已读到的消息；下一条消息会告诉它以新的为准",
-                    "Took back a message {who} had read; the next message tells it to go by the new one"
-                ),
-            };
-            note(format!("↶ {said}"), Some(Tone::Gray))
-        }
+        EventKind::MessageRouted => routed_line(c, d),
+        EventKind::MessageDelivered if !d["ids"].is_null() => delivered_line(c, d),
+        EventKind::MessageRetracted => retracted_line(c, e, d),
         EventKind::MessageDelivered => {
             let (icon, tone) = mark(kind);
             note(format!("{icon} {}", e.text), tone)
         }
         // One line in the conversation; each criterion is a click away (and on the task page).
         EventKind::RolesProposed => Some(proposal(e, d, st, w)),
-        EventKind::ResultSubmitted => {
-            let checks = list(&d["checks"]);
-            let passed = checks.iter().filter(|c| truthy(&c["passed"])).count();
-            let total = checks.len();
-            let risks = texts(&d["risks"]);
-            let evidence = texts(&d["evidence"]);
-            let semi = l.pick("；", " · ");
-            let summary = if d["summary"].is_string() { text(&d["summary"]) } else { e.text.clone() };
-            let mut pills = vec![];
-            if total > 0 {
-                pills.push(Pill {
-                    text: tr!(l, "{passed}/{total} 通过", "{passed}/{total} passed"),
-                    tone: if passed == total { Tone::Green } else { Tone::Amber },
-                });
-            }
-            if !risks.is_empty() {
-                let n = risks.len();
-                pills.push(Pill { text: tr!(l, "{n} 个风险", "Risks: {n}"), tone: Tone::Amber });
-            }
-            Some(Line::Result {
-                title: tr!(l, "⇪ 提交结果：{summary}", "⇪ Result submitted: {summary}"),
-                pills,
-                evidence: (!evidence.is_empty()).then(|| {
-                    let t = evidence.join(semi);
-                    tr!(l, "证据：{t}", "Evidence: {t}")
-                }),
-                risks: (!risks.is_empty()).then(|| {
-                    let t = risks.join(semi);
-                    tr!(l, "风险：{t}", "Risks: {t}")
-                }),
-            })
-        }
+        EventKind::ResultSubmitted => result_line(c, e, d),
         // What Janus said in the reader's language; an agent's own words as it wrote them.
         EventKind::AgentStatus => {
             let said = StatusNote::parse(&text(&d["note"]))
@@ -707,49 +465,8 @@ fn line(c: &Ctx<'_>, e: &Event, woke: Option<i64>) -> Option<Line> {
             note(format!("◌ {said}"), Some(Tone::Amber))
         }
         // A Loop's wake: when it started and why, then when it ended and when the next one is.
-        EventKind::LoopWoke => {
-            let n = d["n"].as_i64().unwrap_or(0);
-            let at = when(e.ts);
-            let reason = text(&d["reason"]);
-            let why = match reason.as_str() {
-                "timer" => l.pick("按时间表", "on schedule").to_string(),
-                "self" => l.pick("它约的时间到了", "at the time it asked for").into(),
-                "manual" => l.pick("你让它开工", "you woke it").into(),
-                "answer" => l.pick("你回答了它的问题", "you answered its question").into(),
-                "dispatch" => l.pick("派出的任务结束了", "a run it dispatched ended").into(),
-                _ => reason,
-            };
-            Some(Line::Divider {
-                text: tr!(l, "第 {n} 次开工 · {at} · {why}", "Wake {n} · {at} · {why}"),
-                sub: None,
-                git: None,
-                images: vec![],
-            })
-        }
-        EventKind::LoopSlept => {
-            let next = match d["until"].as_i64() {
-                Some(t) => {
-                    let at = when(t);
-                    if text(&d["reason"]) == "self" {
-                        tr!(l, "下次开工：{at}（它约的）", "next wake: {at} (it asked)")
-                    } else {
-                        tr!(l, "下次开工：{at}", "next wake: {at}")
-                    }
-                }
-                None => l.pick("下次等你叫它", "next when you call it").into(),
-            };
-            let at = when(e.ts);
-            note(
-                match woke {
-                    Some(start) => {
-                        let took = duration(e.ts - start, l);
-                        tr!(l, "○ {at} 收工（{took}）· {next}", "○ Ended {at} ({took}) · {next}")
-                    }
-                    None => tr!(l, "○ {at} 收工 · {next}", "○ Ended {at} · {next}"),
-                },
-                None,
-            )
-        }
+        EventKind::LoopWoke => woke_line(c, e, d),
+        EventKind::LoopSlept => slept_line(c, e, d, woke),
         EventKind::LoopFailed => {
             let why = text(&d["error"]);
             note(
@@ -783,6 +500,335 @@ fn line(c: &Ctx<'_>, e: &Event, woke: Option<i64>) -> Option<Line> {
             note(tr!(l, "{icon} {who}：{said}", "{icon} {who}: {said}"), tone)
         }
     }
+}
+
+/// An attempt starting: its title, with the runtime and model.
+fn attempt_line(c: &Ctx<'_>, e: &Event, d: &Value) -> Option<Line> {
+    let l = c.words.lang;
+    let n = super::aside::section_note(e, l);
+    let prefix = e.task.as_ref().map(|t| format!("{t} · ")).unwrap_or_default();
+    let attempt = e.attempt.unwrap_or(0);
+    let runtime = text(&d["runtime"]);
+    let model = text(&d["config"]["model"]);
+    let model = if model.is_empty() { String::new() } else { format!(" · {model}") };
+    let note = n.as_ref().map(|n| n.note.clone()).unwrap_or_default();
+    Some(Line::Attempt {
+        title: tr!(
+            l,
+            "{prefix}尝试 {attempt} · {runtime}{model}{note}",
+            "{prefix}Attempt {attempt} · {runtime}{model}{note}"
+        ),
+        git: n.and_then(|n| n.git),
+        brief: l.pick("Janus 发出的子任务说明", "Subtask brief from Janus").into(),
+    })
+}
+
+/// The divider a run opens with: a chat, a memory consolidation or a goal.
+fn created_line(c: &Ctx<'_>, e: &Event, d: &Value) -> Option<Line> {
+    let l = c.words.lang;
+    let st = c.st;
+    let when = |ms: i64| c.clock.date_time(ms, l);
+    match RunKind::parse(&text(&d["kind"])) {
+        Some(RunKind::Chat) => {
+            // A chat from before it could be with an Agent itself, or in a project folder,
+            // says neither: it is with an employee, in a directory of its own.
+            let chat = ChatPlace::of(d);
+            let name = match chat.map(|c| c.with) {
+                Some(ChatWith::Agent) => text(&d["agent"]["name"]),
+                _ => text(&d["role"]["name"]),
+            };
+            let at = when(e.ts);
+            let cwd = super::docs::tilde(&text(&d["cwd"]));
+            let project = chat.is_some_and(|c| c.dir == ChatDir::Project);
+            Some(Line::Divider {
+                text: tr!(l, "对话 · {name} · {at}", "Chat · {name} · {at}"),
+                sub: Some(if project {
+                    tr!(
+                        l,
+                        "在 {cwd} 里直接改，不另建副本 · 删对话不影响这个文件夹",
+                        "Works in {cwd} itself, no copy · deleting the chat leaves the folder as it is"
+                    )
+                } else {
+                    tr!(
+                        l,
+                        "工作目录 {cwd} · 对话专用，删对话时一起删",
+                        "Working directory {cwd} · just for this chat, deleted with it"
+                    )
+                }),
+                git: None,
+                images: vec![],
+            })
+        }
+        Some(RunKind::Dream) => {
+            let at = when(e.ts);
+            Some(Line::Divider {
+                text: tr!(l, "整理团队记忆 · {at}", "Consolidate team memory · {at}"),
+                sub: None,
+                git: None,
+                images: vec![],
+            })
+        }
+        _ => {
+            let title = goal_title(&st.run.goal);
+            Some(Line::Divider {
+                text: tr!(l, "目标 · {title}", "Goal · {title}"),
+                sub: None,
+                git: super::aside::section_note(e, l).and_then(|n| n.git),
+                images: image_paths(d),
+            })
+        }
+    }
+}
+
+/// What Janus sent a session, named by its channel.
+fn prompt_line(c: &Ctx<'_>, d: &Value) -> Option<Line> {
+    let l = c.words.lang;
+    let st = c.st;
+    let via = if text(&d["via"]) == "developer" {
+        l.pick("开发者指令", "Developer Instructions")
+    } else {
+        l.pick("系统提示", "System Prompt")
+    };
+    let run_kind = st.run.kind;
+    let (label, hint) = match text(&d["channel"]).as_str() {
+        "instructions" => (
+            tr!(l, "数字员工的指令 · {via}", "Digital Employee Instructions · {via}"),
+            l.pick(
+                "数字员工的指令 + Agent 的自定义提示词。一对一对话只带这一份。",
+                "The digital employee's instructions plus the Agent's custom prompt. A one-on-one chat gets only this.",
+            ),
+        ),
+        "system" => match run_kind {
+            RunKind::Loop => (
+                tr!(l, "值班的工作方式 · {via}", "How a Loop works · {via}"),
+                l.pick(
+                    "值班守则：不亲自改文件，活儿派成任务，拿不准才问你；附带共享资料。",
+                    "Loop rules: never edits files itself, dispatches work as runs, asks you only when unsure; plus shared context.",
+                ),
+            ),
+            RunKind::Dream => (
+                tr!(l, "怎么整理团队记忆 · {via}", "How to consolidate team memory · {via}"),
+                l.pick(
+                    "只动笔记：合并重复的、改正过时的、删掉没用的；附带全部笔记的索引。",
+                    "Notes only: merge duplicates, correct what is outdated, remove what is of no use; with the index of every note.",
+                ),
+            ),
+            _ => (
+                tr!(l, "团队协作指令 · {via}", "Team Instructions · {via}"),
+                l.pick(
+                    "团队任务专属：分工、看板、派工和验证规则。",
+                    "Team runs only: roles, the board, dispatching, and verification rules.",
+                ),
+            ),
+        },
+        "history" => (
+            tr!(l, "之前的对话 · {via}", "Earlier Conversation · {via}"),
+            l.pick(
+                "重开对话时带上最近的聊天，接着聊。",
+                "When a chat reopens, recent messages come along so it picks up where it left off.",
+            ),
+        ),
+        other => {
+            let label = match other {
+                "goal" => l.pick("目标提示", "Goal Prompt"),
+                "followup" => l.pick("继续提示", "Resume Prompt"),
+                "fix" => l.pick(
+                    "提醒交结果 · 这一轮结束了还没交",
+                    "Reminded to hand in · the turn ended without a result",
+                ),
+                "board" => l.pick(
+                    "看板推送 · 插入正在进行的这一轮",
+                    "Board Update · Steered into the Active Turn",
+                ),
+                "goal_check" => l.pick(
+                    "目标确认 · 负责人停了，但目标还没完成",
+                    "Goal check · The lead stopped, but the goal isn't done",
+                ),
+                "resume" => l.pick(
+                    "恢复会话 · 从中断处接着推进目标",
+                    "Session Restored · Continuing the Goal Where It Stopped",
+                ),
+                _ => l.pick("Janus 提示", "Janus Prompt"),
+            };
+            (label.to_string(), l.pick("Janus 发给 Agent", "Sent by Janus"))
+        }
+    };
+    Some(Line::Prompt { label, hint: hint.into() })
+}
+
+/// Two tasks changing the same files, or one changing another's.
+fn conflict_line(c: &Ctx<'_>, e: &Event, d: &Value) -> Option<Line> {
+    let l = c.words.lang;
+    let and = c.words.and();
+    let task = e.task.clone().unwrap_or_default();
+    let other = text(&d["other"]);
+    let paths = texts(&d["paths"]).join(and);
+    note(
+        if truthy(&d["owned"]) {
+            tr!(
+                l,
+                "⚠ 越界：{task} 改了 {other} 负责的 {paths}。已提醒 {task} 不要再改，并告诉负责人",
+                "⚠ {task} edited {paths}, which belongs to {other}. Janus asked {task} to stop editing these files and notified the lead."
+            )
+        } else {
+            tr!(
+                l,
+                "⚠ {task} 和 {other} 同时在改 {paths}。已提醒双方先读最新内容，并告诉负责人",
+                "⚠ {task} and {other} are both editing {paths}. Janus asked both to read the latest contents first and notified the lead."
+            )
+        },
+        Some(Tone::Amber),
+    )
+}
+
+/// A message the person or the lead sent, as it went in.
+fn routed_line(c: &Ctx<'_>, d: &Value) -> Option<Line> {
+    let l = c.words.lang;
+    let st = c.st;
+    let m = st.msgs.iter().find(|m| m.id == text(&d["id"]))?;
+    let lead = m.by == "lead";
+    let item = if text(&d["delivery"]) == "steer" {
+        let who = if lead { l.pick("负责人插话", "Lead Steering") } else { l.pick("插话", "Steer") };
+        let state = if m.delivered_seq.is_some() {
+            l.pick("Agent 已读到", "Seen by the Agent")
+        } else {
+            l.pick("插话 · 已插进这一轮，做完手头这步就会读到", "Steered into this turn · read after the current step")
+        };
+        bubble(&m.text, m.images.clone(), taken_back(m, l).unwrap_or(format!("{who} · {state}")), true)
+    } else {
+        let by = if lead { l.pick("负责人 · ", "Lead · ") } else { "" };
+        let via = format!("{by}{}", l.pick("作为新一轮发送", "Sent as a new turn"));
+        bubble(&m.text, m.images.clone(), taken_back(m, l).unwrap_or(via), false)
+    };
+    Some(Line::Bubbles { items: vec![item] })
+}
+
+/// Messages delivered together, each as it went in.
+fn delivered_line(c: &Ctx<'_>, d: &Value) -> Option<Line> {
+    let l = c.words.lang;
+    let st = c.st;
+    let items = texts(&d["ids"])
+        .iter()
+        .filter_map(|id| st.msgs.iter().find(|m| &m.id == id))
+        .filter(|m| m.delivery != "steer")
+        .map(|m| {
+            let by = if m.by == "lead" { l.pick("负责人 · ", "Lead · ") } else { "" };
+            let how = match m.delivery.as_str() {
+                "next" => l.pick("留言 · 这次会话开始时已带上", "Note · Delivered when this session started"),
+                "interrupt" => l.pick("插话 · 打断上一轮后立刻送达", "Interrupted the previous turn and delivered"),
+                _ => l.pick("排队 · 这一轮结束后发送", "Queued · Sends after this turn"),
+            };
+            bubble(&m.text, m.images.clone(), taken_back(m, l).unwrap_or(format!("{by}{how}")), false)
+        })
+        .collect();
+    Some(Line::Bubbles { items })
+}
+
+/// A message taken back.
+fn retracted_line(c: &Ctx<'_>, e: &Event, d: &Value) -> Option<Line> {
+    let w = c.words;
+    let l = w.lang;
+    let who = w.name(e.to.as_deref().unwrap_or_default());
+    let said = match (truthy(&d["read"]), truthy(&d["stopped"])) {
+        (false, _) => tr!(l, "撤回了还没送到 {who} 的消息", "Took back a message before it reached {who}"),
+        (true, true) => tr!(
+            l,
+            "撤回了 {who} 已读到的消息，停下这一轮；下一条消息会告诉它以新的为准",
+            "Took back a message {who} had read and stopped this turn; the next message tells it to go by the new one"
+        ),
+        (true, false) => tr!(
+            l,
+            "撤回了 {who} 已读到的消息；下一条消息会告诉它以新的为准",
+            "Took back a message {who} had read; the next message tells it to go by the new one"
+        ),
+    };
+    note(format!("↶ {said}"), Some(Tone::Gray))
+}
+
+/// A result handed in, with its checks and risks.
+fn result_line(c: &Ctx<'_>, e: &Event, d: &Value) -> Option<Line> {
+    let l = c.words.lang;
+    let checks = list(&d["checks"]);
+    let passed = checks.iter().filter(|c| truthy(&c["passed"])).count();
+    let total = checks.len();
+    let risks = texts(&d["risks"]);
+    let evidence = texts(&d["evidence"]);
+    let semi = l.pick("；", " · ");
+    let summary = if d["summary"].is_string() { text(&d["summary"]) } else { e.text.clone() };
+    let mut pills = vec![];
+    if total > 0 {
+        pills.push(Pill {
+            text: tr!(l, "{passed}/{total} 通过", "{passed}/{total} passed"),
+            tone: if passed == total { Tone::Green } else { Tone::Amber },
+        });
+    }
+    if !risks.is_empty() {
+        let n = risks.len();
+        pills.push(Pill { text: tr!(l, "{n} 个风险", "Risks: {n}"), tone: Tone::Amber });
+    }
+    Some(Line::Result {
+        title: tr!(l, "⇪ 提交结果：{summary}", "⇪ Result submitted: {summary}"),
+        pills,
+        evidence: (!evidence.is_empty()).then(|| {
+            let t = evidence.join(semi);
+            tr!(l, "证据：{t}", "Evidence: {t}")
+        }),
+        risks: (!risks.is_empty()).then(|| {
+            let t = risks.join(semi);
+            tr!(l, "风险：{t}", "Risks: {t}")
+        }),
+    })
+}
+
+/// A Loop's wake: when it started and why.
+fn woke_line(c: &Ctx<'_>, e: &Event, d: &Value) -> Option<Line> {
+    let l = c.words.lang;
+    let when = |ms: i64| c.clock.date_time(ms, l);
+    let n = d["n"].as_i64().unwrap_or(0);
+    let at = when(e.ts);
+    let reason = text(&d["reason"]);
+    let why = match reason.as_str() {
+        "timer" => l.pick("按时间表", "on schedule").to_string(),
+        "self" => l.pick("它约的时间到了", "at the time it asked for").into(),
+        "manual" => l.pick("你让它开工", "you woke it").into(),
+        "answer" => l.pick("你回答了它的问题", "you answered its question").into(),
+        "dispatch" => l.pick("派出的任务结束了", "a run it dispatched ended").into(),
+        _ => reason,
+    };
+    Some(Line::Divider {
+        text: tr!(l, "第 {n} 次开工 · {at} · {why}", "Wake {n} · {at} · {why}"),
+        sub: None,
+        git: None,
+        images: vec![],
+    })
+}
+
+/// A Loop's wake ending, and when the next one is; `woke` is when it started.
+fn slept_line(c: &Ctx<'_>, e: &Event, d: &Value, woke: Option<i64>) -> Option<Line> {
+    let l = c.words.lang;
+    let when = |ms: i64| c.clock.date_time(ms, l);
+    let next = match d["until"].as_i64() {
+        Some(t) => {
+            let at = when(t);
+            if text(&d["reason"]) == "self" {
+                tr!(l, "下次开工：{at}（它约的）", "next wake: {at} (it asked)")
+            } else {
+                tr!(l, "下次开工：{at}", "next wake: {at}")
+            }
+        }
+        None => l.pick("下次等你叫它", "next when you call it").into(),
+    };
+    let at = when(e.ts);
+    note(
+        match woke {
+            Some(start) => {
+                let took = duration(e.ts - start, l);
+                tr!(l, "○ {at} 收工（{took}）· {next}", "○ Ended {at} ({took}) · {next}")
+            }
+            None => tr!(l, "○ {at} 收工 · {next}", "○ Ended {at} · {next}"),
+        },
+        None,
+    )
 }
 
 /// What a bubble says under a message the person took back, in place of how it went in.
