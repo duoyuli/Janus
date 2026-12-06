@@ -4,8 +4,11 @@
 
 use super::*;
 
-// The flows of each area live in their own files under `orchestrator/flow_tests/`; this file keeps
-// the harness and the task lifecycle.
+// The flows of each area live in their own files under `orchestrator/flow_tests/`, the harness
+// they share in `harness.rs`; this file keeps the task lifecycle.
+mod harness;
+use harness::*;
+
 mod actions;
 mod board_rules;
 mod chats;
@@ -25,237 +28,13 @@ mod owners;
 mod pi;
 mod queue;
 mod retract;
+mod rework;
 mod seats;
 mod skill_router;
 mod steward;
 mod teamwork;
 mod usage;
 mod worktrees;
-
-struct Harness {
-    app: Arc<App>,
-    dir: PathBuf,
-    repo: PathBuf,
-}
-
-/// The branch checked out in `repo`.
-/// A request to act on a run, as the HTTP API reads it from its JSON body.
-fn req(body: Value) -> ActionRequest {
-    serde_json::from_value(body).expect("a valid action request")
-}
-
-/// An action on a live run, as `req` reads it.
-fn action_of(body: Value) -> super::actions::RunAction {
-    serde_json::from_value(body).expect("a valid action")
-}
-
-fn git_branch(repo: &Path) -> String {
-    let out = std::process::Command::new("git").args(["branch", "--show-current"]).current_dir(repo).output().unwrap();
-    String::from_utf8_lossy(&out.stdout).trim().to_string()
-}
-
-fn sh(cwd: &Path, args: &[&str]) {
-    let ok = std::process::Command::new("git")
-        .args(["-c", "user.name=t", "-c", "user.email=t@t"])
-        .args(args)
-        .current_dir(cwd)
-        .status()
-        .unwrap()
-        .success();
-    assert!(ok, "git {args:?}");
-}
-
-/// `members`: (role id, writable). The first one leads.
-// @project-doc docs/operations/20261031-testing.md#harness
-fn harness(name: &str, members: &[(&str, bool)], script: Value) -> Harness {
-    harness_with(name, members, script, |_| {})
-}
-
-/// An app over `dir` as a real Janus runs one: its routes served on a free local port, which the
-/// MCP URLs it hands to agents point at, so the scripted agent calls the janus tools over HTTP as
-/// a real one does. `set` changes some of its settings. Restarts in the tests make a new one.
-pub(super) fn served_app(dir: &Path, set: impl FnOnce(&mut Config)) -> Arc<App> {
-    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
-    listener.set_nonblocking(true).unwrap();
-    let addr = listener.local_addr().unwrap().to_string();
-    let app = test_app_with(dir, |cfg| {
-        cfg.addr = addr;
-        set(cfg)
-    });
-    let served = app.clone();
-    tokio::spawn(async move {
-        let listener = tokio::net::TcpListener::from_std(listener).unwrap();
-        let service = crate::http::router(served, crate::http::Via::Local)
-            .into_make_service_with_connect_info::<std::net::SocketAddr>();
-        let _ = axum::serve(listener, service).await;
-    });
-    app
-}
-
-/// The service behind `app` exits, leaving what a process that ends leaves: its agents are killed
-/// and it reads and writes the database no more. The real service's home lock lets a new one start
-/// only then, so a restart in these tests stops the old `App` before making the new one.
-pub(super) async fn stop(app: &App) {
-    app.db.detach();
-    let runs: Vec<Arc<Run>> = app.runs.lock().unwrap().drain().map(|(_, r)| r).collect();
-    for run in runs {
-        let conns: Vec<_> = run.st.lock().unwrap().conns.drain().map(|(_, c)| c).collect();
-        for c in conns {
-            c.kill().await;
-        }
-        run.router.close();
-    }
-}
-
-/// `harness` with some of the app's settings changed by `set`.
-fn harness_with(name: &str, members: &[(&str, bool)], script: Value, set: impl FnOnce(&mut Config)) -> Harness {
-    let dir = crate::scratch::dir(&format!("flow-{name}"));
-    let (repo, fake) = (dir.join("repo"), dir.join("fake"));
-    std::fs::create_dir_all(&repo).unwrap();
-    std::fs::create_dir_all(&fake).unwrap();
-    std::fs::write(fake.join("script.json"), script.to_string()).unwrap();
-    sh(&repo, &["init", "-q"]);
-    // Accepting a run commits as the repository's own identity.
-    sh(&repo, &["config", "user.name", "t"]);
-    sh(&repo, &["config", "user.email", "t@t"]);
-    std::fs::write(repo.join("README.md"), "test\n").unwrap();
-    sh(&repo, &["add", "-A"]);
-    sh(&repo, &["commit", "-q", "-m", "init"]);
-    let app = served_app(&dir, set);
-    // What a check of the fake agent reads: whether a member writes follows from its mode.
-    let modes: Vec<Value> =
-        ["read-only", "ask", "agent", "full"].iter().map(|v| json!({ "value": v, "name": v })).collect();
-    // The scripted agent, through the stand-in Claude Code adapter (`stand_in_adapters`).
-    app.db.put_config(ConfigKind::Connection, "fake", &crate::agents::test_connection("fake", "claude", "claude", json!({
-        "name": "Fake",
-        "env": { "FAKE_DIR": fake.to_string_lossy() },
-        "options": { "controls": [{ "id": "mode", "name": "Mode", "category": "mode", "type": "select", "via": "config", "current": "ask", "permission": true, "options": modes }] }
-    })), now_ms()).unwrap();
-    for (i, (id, writable)) in members.iter().enumerate() {
-        app.db
-            .put_config(
-                ConfigKind::Role,
-                id,
-                &crate::agents::test_role(
-                    id,
-                    json!({
-                        "connection": "fake",
-                        "lead": i == 0,
-                        "session": if *writable { json!({}) } else { json!({ "mode": "read-only" }) },
-                    }),
-                ),
-                now_ms(),
-            )
-            .unwrap();
-    }
-    let ms: Vec<Value> = members.iter().map(|(id, _)| json!({ "role": id })).collect();
-    app.db
-        .put_config(
-            ConfigKind::Workspace,
-            "ws",
-            &json!({
-                "id": "ws", "name": "ws", "path": repo.canonicalize().unwrap(), "lead": members[0].0, "members": ms, "brief": ""
-            }),
-            now_ms(),
-        )
-        .unwrap();
-    Harness { app, dir, repo }
-}
-
-fn events(app: &App, run: &str) -> Vec<Event> {
-    app.db.events(run, 0).unwrap()
-}
-
-async fn wait_until(app: &App, run: &str, what: &str, f: impl Fn(&[Event]) -> bool) {
-    for _ in 0..600 {
-        if f(&events(app, run)) {
-            return;
-        }
-        tokio::time::sleep(Duration::from_millis(100)).await;
-    }
-    let tail: Vec<String> = events(app, run)
-        .iter()
-        .rev()
-        .take(25)
-        .rev()
-        .map(|e| format!("#{} {} {:?} {}", e.seq, e.kind, e.task, e.text))
-        .collect();
-    panic!("timed out waiting for {what}:\n{}", tail.join("\n"));
-}
-
-/// Wait until the scripted agent's `calls.log` has `line`, for example the step it took ("T3 slow"):
-/// an attempt is on record as started before its agent reads the prompt, so the agent of an
-/// attempt stopped right after `attempt.started` may not have taken its step yet, and the next
-/// attempt takes it instead.
-async fn wait_logged(h: &Harness, line: &str) {
-    let calls = h.dir.join("fake/calls.log");
-    for _ in 0..600 {
-        if std::fs::read_to_string(&calls).unwrap_or_default().lines().any(|l| l == line) {
-            return;
-        }
-        tokio::time::sleep(Duration::from_millis(100)).await;
-    }
-    panic!("not logged: {line}\n{}", std::fs::read_to_string(&calls).unwrap_or_default());
-}
-
-fn has(evs: &[Event], kind: &str) -> bool {
-    evs.iter().any(|e| e.kind == kind)
-}
-
-fn status(app: &App, run: &str) -> String {
-    serde_json::to_value(app.db.run(run).unwrap().unwrap()).unwrap()["status"].as_str().unwrap().to_string()
-}
-
-/// Wait for a delivery: its event, then the run's stored status, which is set just after the
-/// event, so a test that only saw the event may still read the status from before.
-async fn wait_delivered(app: &App, run: &str) {
-    wait_until(app, run, "delivery", |e| has(e, "run.delivered")).await;
-    wait_status(app, run, "delivered").await;
-}
-
-/// Wait for the run's stored status.
-async fn wait_status(app: &App, run: &str, want: &str) {
-    for _ in 0..600 {
-        if status(app, run) == want {
-            return;
-        }
-        tokio::time::sleep(Duration::from_millis(100)).await;
-    }
-    panic!("{run} is {} and not {want}", status(app, run));
-}
-
-/// Start a run and play its lead: submit `tasks` as one orchestration through the board.
-/// The scripted lead keeps working until `finish_lead`.
-async fn start(h: &Harness, tasks: Value) -> String {
-    let run =
-        h.app.create_run(NewRun { goal: "测试".into(), workspace: "ws".into(), ..Default::default() }).await.unwrap();
-    for _ in 0..100 {
-        if h.app.run(&run).is_some_and(|r| !r.st.lock().unwrap().mcp_token.is_empty()) {
-            break;
-        }
-        tokio::time::sleep(Duration::from_millis(100)).await;
-    }
-    let (text, err) = tool(&h.app, &run, "lead", "orchestrate", json!({ "tasks": tasks })).await;
-    assert!(!err, "{text}");
-    run
-}
-
-fn finish_lead(h: &Harness) {
-    std::fs::write(h.dir.join("fake/lead-go"), "目标已完成").unwrap();
-}
-
-fn act(h: &Harness, run: &str, a: Value) {
-    let r = h.app.run(run).unwrap();
-    h.app.action(&r, &action_of(a)).unwrap();
-}
-
-fn task(id: &str, assignee: &str, extra: Value) -> Value {
-    let mut t = json!({ "id": id, "title": id, "instructions": id, "assignee": assignee, "accept": [format!("{id} 的结果写清楚")] });
-    for (k, v) in extra.as_object().unwrap() {
-        t[k] = v.clone();
-    }
-    t
-}
 
 /// A role's session controls reach the agent (seeded at session/new and set per session), a
 /// plan mode never runs, and the agent's own permission options and forms come back to the
@@ -342,10 +121,6 @@ async fn a_rejection_with_no_reject_option_is_a_cancellation() {
         .unwrap();
     assert_eq!(summary, "picked cancelled");
     let _ = std::fs::remove_dir_all(&h.dir);
-}
-
-fn task_event(evs: &[Event], kind: &str, task: &str) -> bool {
-    evs.iter().any(|e| e.kind == kind && e.task.as_deref() == Some(task))
 }
 
 /// The watchdog tells the lead about a silent attempt (once per quiet spell) and one repeating
@@ -560,43 +335,6 @@ async fn an_unmet_criterion_may_be_handed_in_once_more() {
     assert_eq!(stats["roles"]["m1"]["firstPass"], 1, "its result passed the first check");
     assert_eq!(stats["roles"]["m2"]["failed"], 1);
     let _ = std::fs::remove_dir_all(&h.dir);
-}
-
-/// The run, token and seat in a session's MCP URL (`…/mcp/<run>/<token>/lead[/tools]` or
-/// `…/mcp/<run>/<token>/task/<id>[/tools]`): the credential a real client holds.
-pub(super) fn mcp_credential(url: &str) -> Option<(String, String, SessionKey)> {
-    let rest = url.split("/mcp/").nth(1)?;
-    let rest = rest.strip_suffix("/tools").unwrap_or(rest);
-    let mut parts = rest.splitn(3, '/');
-    let (run, token, seat) = (parts.next()?, parts.next()?, parts.next()?);
-    let seat = match seat {
-        "lead" => SessionKey::Lead,
-        task => SessionKey::Task(task.strip_prefix("task/")?.to_string()),
-    };
-    Some((run.to_string(), token.to_string(), seat))
-}
-
-/// Call a board tool from the session in `seat`.
-async fn tool_as(app: &Arc<App>, run: &str, seat: &SessionKey, name: &str, args: Value) -> (String, bool) {
-    // A run that was just started or resumed gets its board token when its lead starts.
-    let r = app.run(run).unwrap();
-    for _ in 0..600 {
-        if !r.st.lock().unwrap().mcp_token.is_empty() {
-            break;
-        }
-        tokio::time::sleep(Duration::from_millis(100)).await;
-    }
-    let token = session_token(&r.st.lock().unwrap().mcp_token, seat);
-    let req =
-        json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": { "name": name, "arguments": args } });
-    let r = app.mcp(run, &token, seat, req).await.unwrap().unwrap();
-    (r["result"]["content"][0]["text"].as_str().unwrap_or("").to_string(), r["result"]["isError"] == true)
-}
-
-/// Call a board tool as the lead (`lead`) or as the session of subtask `who`.
-async fn tool(app: &Arc<App>, run: &str, who: &str, name: &str, args: Value) -> (String, bool) {
-    let seat = if who == "lead" { SessionKey::Lead } else { SessionKey::Task(who.to_string()) };
-    tool_as(app, run, &seat, name, args).await
 }
 
 /// A session in Janus shows what the coding agent itself shows: its thinking, its plan, its
