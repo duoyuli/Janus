@@ -4,6 +4,12 @@ Janus 的版本按日期命名，新版本写在最上面，每节列出这一�
 
 Janus versions are named by date, newest first. Each section lists the changes of that version: what people can see, and bug fixes, performance and stability improvements (internal ones included), in Chinese and then in English. Write the section for a version in `CHANGELOG.md` before releasing it: the `Release` workflow uses that section as the GitHub Release notes and fails when there is no `## <version>` section. A release candidate (RC) gets a section too, titled with its version (`## 2026.11.27-rc.1`); when its changes ship in a stable version, merge those RC sections into the stable one. See [CI and releases](docs/operations/20261101-ci_release.md#release) for the format and the release steps.
 
+## 2026.12.06.4
+
+- 文档：免费额度和招募种子用户两篇文章合成一篇，换了新封面。应用本身没有变化。
+
+- Docs: the free-tokens post and the call for seed users are now one post with a new cover. The app itself is unchanged.
+
 ## 2026.12.06.3
 
 - 修复：窗口较窄、输入框下面的模型、推理强度等选项换成两行时，上下文用量和菜单对齐了，不再浮在上面。
