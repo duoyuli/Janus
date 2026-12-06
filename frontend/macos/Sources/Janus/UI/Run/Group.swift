@@ -356,7 +356,7 @@ struct WorkLogBar: View {
             if let t {
                 let (label, tone) = t.pill
                 Pill(label, tone)
-                if t.attempts.count > 1 { Pill(L.text("第 \(t.attempts.count) 次尝试")) }
+                AttemptPill(task: t)
             }
             Button(L.text("子任务详情")) { run.show(.task(taskId)) }
                 .buttonStyle(.link).font(.caption)

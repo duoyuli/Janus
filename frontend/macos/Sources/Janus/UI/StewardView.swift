@@ -406,34 +406,9 @@ struct StewardImages: View {
     var body: some View {
         HStack(spacing: 6) {
             ForEach(Array(images.enumerated()), id: \.offset) { i, img in
-                StewardImage(store: store, url: img["url"].str, n: i + 1)
+                ServedImage(api: store.api, url: img["url"].str, size: 96, label: L.text("第 \(i + 1) 张图片"), click: .enlarge)
             }
         }
-    }
-}
-
-private struct StewardImage: View {
-    let store: AppStore
-    let url: String
-    let n: Int
-    @Local private var data: Data?
-    @Local private var thumb: NSImage?
-    @Local private var open = false
-
-    var body: some View {
-        Button { open = true } label: { Thumb(image: thumb, size: 96) }
-            .buttonStyle(.plain).help(L.text("看大图")).accessibilityLabel(L.text("第 \(n) 张图片"))
-            .disabled(data == nil)
-            .popover(isPresented: $open) {
-                if let data, let image = NSImage(data: data) {
-                    Image(nsImage: image).resizable().scaledToFit().frame(maxWidth: 720, maxHeight: 560).padding(8)
-                }
-            }
-            .task(id: url) {
-                guard let d = try? await store.api.data(url) else { return }
-                data = d
-                thumb = await Task.detached(priority: .userInitiated) { Thumbnails.make(d, side: 96) }.value
-            }
     }
 }
 

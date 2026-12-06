@@ -36,7 +36,7 @@ struct TaskView: View {
                         HStack(spacing: 6) {
                             TaskTag(id: t.id)
                             Pill(label, tone)
-                            if t.attempts.count > 1 { Pill(L.text("第 \(t.attempts.count) 次尝试")) }
+                            AttemptPill(task: t)
                         }
                         Text(t.title).font(.display(.title2)).selectable()
                         if !t.desc.isEmpty { Text(t.desc).foregroundStyle(.secondary).selectable() }
@@ -180,6 +180,14 @@ struct TaskView: View {
 }
 
 /// One row of a task's trace, as the server writes it.
+/// Which attempt a subtask is on, once it has been tried more than once.
+struct AttemptPill: View {
+    let task: TaskState
+    var body: some View {
+        if task.attempts.count > 1 { Pill(L.text("第 \(task.attempts.count) 次尝试")) }
+    }
+}
+
 struct TimelineRow: View {
     let run: RunModel
     let row: TraceRow

@@ -516,27 +516,57 @@ struct StoredImages: View {
     var body: some View {
         if !paths.isEmpty {
             HStack(spacing: 6) {
-                ForEach(paths, id: \.self) { p in StoredImage(run: run, path: p, size: size) }
+                ForEach(paths, id: \.self) { p in
+                    ServedImage(api: run.api, url: "/api/runs/\(run.id)/image?path=\(API.q(p))", size: size,
+                                label: L.text("图片 \((p as NSString).lastPathComponent)"), click: .preview(p))
+                }
             }
         }
     }
 }
 
-private struct StoredImage: View {
-    let run: RunModel
-    let path: String
+/// A picture read from the service (`url`), shown small. A click opens the file on this Mac in
+/// Preview, or shows the picture large over the page.
+struct ServedImage: View {
+    enum Click {
+        /// The file at this path, in Preview.
+        case preview(String)
+        /// The picture read, large in a popover.
+        case enlarge
+    }
+
+    let api: API
+    let url: String
     let size: CGFloat
-    @Local private var image: NSImage?
+    let label: String
+    let click: Click
+    @Local private var thumb: NSImage?
+    /// The picture read, kept for `enlarge`.
+    @Local private var large: NSImage?
+    @Local private var open = false
 
     var body: some View {
-        Button { NSWorkspace.shared.open(URL(fileURLWithPath: path)) } label: { Thumb(image: image, size: size) }
-            .buttonStyle(.plain).help(L.text("在预览中打开")).accessibilityLabel(L.text("图片 \((path as NSString).lastPathComponent)"))
-            .task(id: path) {
-                guard let data = try? await run.api.data("/api/runs/\(run.id)/image?path=\(API.q(path))") else { return }
+        Button {
+            switch click {
+            case .preview(let path): NSWorkspace.shared.open(URL(fileURLWithPath: path))
+            case .enlarge: open = true
+            }
+        } label: { Thumb(image: thumb, size: size) }
+            .buttonStyle(.plain).accessibilityLabel(label)
+            .help(enlarges ? L.text("看大图") : L.text("在预览中打开"))
+            .disabled(enlarges && large == nil)
+            .popover(isPresented: $open) {
+                if let large { Image(nsImage: large).resizable().scaledToFit().frame(maxWidth: 720, maxHeight: 560).padding(8) }
+            }
+            .task(id: url) {
+                guard let data = try? await api.data(url) else { return }
+                if enlarges { large = NSImage(data: data) }
                 let side = size
-                image = await Task.detached(priority: .userInitiated) { Thumbnails.make(data, side: side) }.value
+                thumb = await Task.detached(priority: .userInitiated) { Thumbnails.make(data, side: side) }.value
             }
     }
+
+    private var enlarges: Bool { if case .enlarge = click { true } else { false } }
 }
 
 enum Thumbnails {
