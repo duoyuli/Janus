@@ -558,11 +558,6 @@ final class RunModel {
         let rt = m["connection_name"].str
         return Who(id: id, name: name, initials: initials, color: color, runtime: rt, model: m["model"].str, lead: lead, m: m, role: m["role_id"].str)
     }
-
-    func agentName(_ id: String) -> String {
-        let w = who(id)
-        return w.runtime.isEmpty ? w.name : "\(w.name) · \(w.runtime)"
-    }
 }
 
 /// What the live view shown holds drawn: the session it was read for and the rows whose drawing it

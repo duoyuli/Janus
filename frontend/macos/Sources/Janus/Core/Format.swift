@@ -37,7 +37,6 @@ enum L {
 
     static func clock(_ ms: Double) -> String { language.clock.string(from: Date(timeIntervalSince1970: ms / 1000)) }
     static func calendarDate(_ date: Date) -> String { language.calendarDate.string(from: date) }
-    static func datedTime(_ date: Date) -> String { language.year.string(from: date) }
 
     /// A moment in the app language, with the year when it is not this year.
     static func dateTime(_ ms: Double, now: Date = Date()) -> String {

@@ -293,9 +293,6 @@ struct RunInfo {
     /// A workspace Loop's session (`kind` `loop`): one member like a chat, woken on a rhythm.
     var loop: Bool { kind == .loop }
     var kind = RunKind.goal
-    /// One session and no board: a chat or a Loop. Waiting for the next message is its normal
-    /// state, and its session opening again means it is going.
-    var singleSession: Bool { chat || loop }
 
     init() {}
 
