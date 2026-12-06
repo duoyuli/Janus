@@ -48,8 +48,8 @@ pub fn set_up_steward(app: &App, more: Value) {
     for (k, v) in more.as_object().unwrap() {
         settings[k] = v.clone();
     }
-    app.save_steward_settings(&settings).unwrap();
-    app.steward_consent(&json!({ "agree": true })).unwrap();
+    app.save_steward_settings(crate::steward::tests::typed(settings)).unwrap();
+    app.steward_consent(crate::steward::tests::typed(json!({ "agree": true }))).unwrap();
 }
 
 /// Wait until `ok` holds, looking every 20 ms for ten seconds at most.

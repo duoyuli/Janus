@@ -115,6 +115,23 @@ fn parts_json(text: &str, targets: &std::collections::HashMap<String, String>) -
         .collect()
 }
 
+/// A page the person writes (`PUT /api/steward/wiki/page`): `name` (its path) and the whole
+/// `text`, written over what they began from (`base`); or a new page titled `name` of `kind`.
+#[derive(serde::Deserialize)]
+pub struct PageSave {
+    pub name: String,
+    pub text: Option<String>,
+    pub base: Option<String>,
+    pub kind: Option<PageKind>,
+}
+
+/// A page the person puts back as it was before `commit` (`POST /api/steward/wiki/page/restore`).
+#[derive(serde::Deserialize)]
+pub struct PageRestore {
+    pub name: String,
+    pub commit: String,
+}
+
 impl App {
     /// The pages the steward may read: all but the private ones.
     fn readable_pages(&self) -> Vec<Page> {
@@ -406,9 +423,9 @@ impl App {
 
     /// The person writes page `name` (its path) whole (`text`), or makes a new one titled
     /// `name` of `kind` when it has no text; committed as theirs.
-    pub fn save_wiki_page(&self, body: &Value) -> Result<Value> {
+    pub fn save_wiki_page(&self, ask: PageSave) -> Result<Value> {
         let l = self.language();
-        let name = body["name"].as_str().unwrap_or_default().trim().to_string();
+        let name = ask.name.trim().to_string();
         let store = self.wiki();
         store.ensure(l)?;
         let _wiki = self.steward.wiki.lock().unwrap();
@@ -416,15 +433,15 @@ impl App {
         // Written over what the person began from (`base`): a change the steward or their editor
         // made meanwhile is not lost under it.
         if let Some(p) = &had
-            && body["base"].as_str() != Some(p.text.as_str())
+            && ask.base.as_deref() != Some(p.text.as_str())
         {
             bail!("这一页在你编辑时又改过了：复制你写的，关掉再打开这一页，改好再存");
         }
-        let (path, text) = match (&had, body["text"].as_str()) {
+        let (path, text) = match (&had, ask.text.as_deref()) {
             (Some(_), Some(t)) if !t.trim().is_empty() => (name.clone(), t.to_string()),
             (Some(_), _) => bail!("内容是空的；要删这一页就点删除"),
             (None, text) => {
-                let kind = body["kind"].as_str().and_then(PageKind::parse).unwrap_or_default();
+                let kind = ask.kind.unwrap_or_default();
                 let title = if kind == PageKind::Me { me_name(l) } else { name.clone() };
                 if !page::valid_name(&title) {
                     bail!(
@@ -462,9 +479,8 @@ impl App {
     }
 
     /// The person puts page `name` back as it was before commit `commit`.
-    pub fn restore_wiki_page(&self, body: &Value) -> Result<Value> {
-        let name = body["name"].as_str().unwrap_or_default();
-        self.restore_wiki(name, body["commit"].as_str().unwrap_or_default())?;
+    pub fn restore_wiki_page(&self, ask: PageRestore) -> Result<Value> {
+        self.restore_wiki(&ask.name, &ask.commit)?;
         self.steward_changed();
         Ok(json!({ "ok": true }))
     }

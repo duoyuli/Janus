@@ -6,6 +6,7 @@
 use super::connectors::{AllowAsk, ConnectAsk, ConnectChoice};
 use crate::orchestrator::{App, test_app_with};
 use crate::testkit::until;
+use crate::steward::tests::typed;
 use serde_json::{Value, json};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -345,7 +346,7 @@ async fn a_custom_server_is_looked_into_with_the_tools_turned_on_only() {
     assert!(!servers.log().contains("kb_delete"));
 
     // Paused, it is not looked into.
-    app.update_steward_source(&id, &json!({ "enabled": false })).unwrap();
+    app.update_steward_source(&id, typed(json!({ "enabled": false }))).unwrap();
     assert!(
         app.connector_tool(&mut w, "use_source_tool", &json!({ "source": id, "tool": "kb_search" }), l).await.is_err()
     );

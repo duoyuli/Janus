@@ -7,6 +7,7 @@ use super::tests::ready;
 use super::*;
 use crate::db::{GapKind, NoticesRead, RecordBy};
 use crate::lang::Lang;
+use crate::steward::tests::typed;
 use rusqlite::{Connection, params};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -23,13 +24,13 @@ fn source(name: &str, apps: &[&str]) -> (Arc<App>, String, PathBuf) {
     let (app, d) = ready(name);
     let db = d.join("usernoted/db");
     notifications::fake_db(&db, &[]);
-    let v = app.add_steward_source(&json!({ "kind": "notifications" })).unwrap();
+    let v = app.add_steward_source(typed(json!({ "kind": "notifications" }))).unwrap();
     let id = v["id"].as_str().unwrap().to_string();
     let mut s = app.db.get::<Source>(&id).unwrap().unwrap();
     s.path = db.to_string_lossy().into_owned();
     app.db.put(&s, 0).unwrap();
     let tiers: Vec<Value> = apps.iter().map(|a| json!({ "app": a, "tier": "collect" })).collect();
-    app.update_steward_source(&id, &json!({ "apps": tiers })).unwrap();
+    app.update_steward_source(&id, typed(json!({ "apps": tiers }))).unwrap();
     (app, id, db)
 }
 
@@ -88,10 +89,10 @@ async fn messages_contacts_and_photos_are_never_read() {
     let listed = app.notification_apps(&id).unwrap();
     let listed: Vec<&str> = listed["apps"].as_array().unwrap().iter().map(|a| a["app"].as_str().unwrap()).collect();
     assert_eq!(listed, [SLACK]);
-    let refused = app.update_steward_source(&id, &json!({ "app": { "app": SMS, "tier": "judge" } }));
+    let refused = app.update_steward_source(&id, typed(json!({ "app": { "app": SMS, "tier": "judge" } })));
     assert!(refused.unwrap_err().to_string().contains("不读短信、通讯录和照片"));
     // Turning it off is no refusal.
-    app.update_steward_source(&id, &json!({ "app": { "app": SMS, "tier": "off" } })).unwrap();
+    app.update_steward_source(&id, typed(json!({ "app": { "app": SMS, "tier": "off" } }))).unwrap();
 
     // A tier given before the lines were drawn.
     let mut s = app.db.get::<Source>(&id).unwrap().unwrap();
@@ -103,7 +104,7 @@ async fn messages_contacts_and_photos_are_never_read() {
     let shown = view["sources"].as_array().unwrap().iter().find(|v| v["id"] == id.as_str()).unwrap()["apps"].clone();
     assert_eq!(shown.as_array().unwrap().len(), 1, "{shown}");
     // Another app's tier changed: the old one over the line does not come back.
-    app.update_steward_source(&id, &json!({ "app": { "app": WECHAT, "tier": "collect" } })).unwrap();
+    app.update_steward_source(&id, typed(json!({ "app": { "app": WECHAT, "tier": "collect" } }))).unwrap();
     let s = app.db.get::<Source>(&id).unwrap().unwrap();
     assert!(s.apps.iter().all(|a| a.app != SMS), "{:?}", s.apps);
 }
@@ -121,7 +122,7 @@ async fn only_the_apps_picked_are_read_and_never_janus_itself() {
             Fake::new(JANUS_APP, "Janus", "Janus 有一件事告诉你", at - 20.0),
         ],
     );
-    let v = app.add_steward_source(&json!({ "kind": "notifications" })).unwrap();
+    let v = app.add_steward_source(typed(json!({ "kind": "notifications" }))).unwrap();
     let id = v["id"].as_str().unwrap().to_string();
     assert!(v["path"].as_str().unwrap().ends_with("group.com.apple.usernoted/db2/db"), "{v}");
     // Nothing picked, nothing read, not even the database.
@@ -146,7 +147,7 @@ async fn only_the_apps_picked_are_read_and_never_janus_itself() {
     let tiers = json!({ "apps": [
         { "app": SLACK, "tier": "collect" }, { "app": WECHAT, "tier": "off" }, { "app": JANUS_APP, "tier": "collect" },
     ]});
-    app.update_steward_source(&id, &tiers).unwrap();
+    app.update_steward_source(&id, typed(tiers.clone())).unwrap();
     let s = app.db.get::<Source>(&id).unwrap().unwrap();
     assert_eq!(
         s.apps.iter().map(|a| (a.app.as_str(), a.tier)).collect::<Vec<_>>(),
@@ -164,13 +165,14 @@ async fn only_the_apps_picked_are_read_and_never_janus_itself() {
     std::thread::sleep(std::time::Duration::from_millis(5));
     app.update_steward_source(
         &id,
-        &json!({ "apps": [{ "app": SLACK, "tier": "collect" }, { "app": WECHAT, "tier": "collect" }] }),
+        typed(json!({ "apps": [{ "app": SLACK, "tier": "collect" }, { "app": WECHAT, "tier": "collect" }] })),
     )
     .unwrap();
     let s = app.db.get::<Source>(&id).unwrap().unwrap();
     assert_eq!(s.apps[0].since, since);
     assert!(s.apps[1].since > since);
-    assert!(app.update_steward_source(&id, &json!({ "apps": [{ "app": SLACK, "tier": "loud" }] })).is_err());
+    let loud = json!({ "apps": [{ "app": SLACK, "tier": "loud" }] });
+    assert!(serde_json::from_value::<super::SourceEdit>(loud).is_err());
 }
 
 #[tokio::test]
@@ -325,8 +327,8 @@ async fn words_go_after_30_days_and_with_their_source_but_the_versions_stay() {
     let read = NoticesRead { versions: vec![aged], items: vec![item], skipped: vec![] };
     app.db.keep_notices(&id, &read, &[], None, |_| false).unwrap();
     assert_eq!(app.db.item_counts(0).unwrap()[&id], 2);
-    app.update_steward_source(&id, &json!({ "enabled": false })).unwrap();
-    app.steward_consent(&json!({ "agree": false })).unwrap();
+    app.update_steward_source(&id, typed(json!({ "enabled": false }))).unwrap();
+    app.steward_consent(typed(json!({ "agree": false }))).unwrap();
     app.steward_collect_tick(super::work::NOTICE_SOURCES).await.unwrap();
     assert_eq!(bodies(&app, &id), ["∅", "∅", "刚刚"]);
     assert_eq!(app.db.item_counts(0).unwrap()[&id], 1);
@@ -503,7 +505,7 @@ async fn a_source_removed_leaves_no_collection_state_and_cannot_be_edited_back()
     add(&db, &[Fake::new(SLACK, "王总", "开会", now() - 30.0)]);
     while_a_collection_waits(&app, &id, || assert!(app.remove_steward_source(&id).unwrap())).await;
     assert!(!app.steward.collected.lock().unwrap().contains_key(&id));
-    assert!(app.update_steward_source(&id, &json!({ "enabled": false })).unwrap().is_none());
+    assert!(app.update_steward_source(&id, typed(json!({ "enabled": false }))).unwrap().is_none());
     assert!(app.db.get::<Source>(&id).unwrap().is_none(), "an edit after the removal does not bring it back");
 }
 

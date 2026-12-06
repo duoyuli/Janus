@@ -9,6 +9,7 @@ use crate::lang::Lang;
 use crate::orchestrator::App;
 use crate::steward::SourceKind;
 use crate::steward::tests::ready;
+use crate::steward::tests::typed;
 use crate::steward::work::{Job, Wake};
 use serde_json::{Value, json};
 use std::sync::Arc;
@@ -158,7 +159,7 @@ async fn with_items(name: &str, files: &[(&str, &str)]) -> (Arc<App>, std::path:
     for (n, t) in files {
         std::fs::write(f.join(n), t).unwrap();
     }
-    app.add_steward_source(&json!({ "kind": "folder", "path": f })).unwrap();
+    app.add_steward_source(typed(json!({ "kind": "folder", "path": f }))).unwrap();
     app.collect_steward(SourceKind::ALL).await.unwrap();
     (app, d)
 }
@@ -184,11 +185,11 @@ async fn a_failed_wake_leaves_nothing_to_the_next() {
     let (app, _d) = with_items("wiki-wake-ends", &[("a.md", "下周的设计评审还是张三来主持。")]).await;
     let item = item_id(&app, "张三");
     let read = format!("call read_item {{\"id\":\"{item}\"}}\nfail 模型不可用");
-    app.steward_message(&json!({ "text": read })).await.unwrap_err();
+    app.steward_message(typed(json!({ "text": read }))).await.unwrap_err();
     let cite = format!(
         r#"call edit_page {{"page":"张三","kind":"person","add":[{{"section":"是谁","text":"主持设计评审","refs":[{{"item":"{item}","quote":"张三来主持"}}]}}]}}"#
     );
-    app.steward_message(&json!({ "text": cite })).await.unwrap();
+    app.steward_message(typed(json!({ "text": cite }))).await.unwrap();
     let reply = app.db.messages(0).unwrap().last().unwrap().text.clone();
     assert!(reply.contains("这次没有读到"), "{reply}");
     assert!(!app.wiki().dir.join("人/张三.md").exists(), "nothing written");
@@ -275,7 +276,9 @@ async fn what_it_writes_rests_on_what_it_read() {
 async fn what_the_person_wrote_is_theirs() {
     let (app, _d) = with_items("wiki-owner", &[("a.md", "张三下个月起不再管设计评审，改管发布。")]).await;
     let made = app
-        .save_wiki_page(&json!({ "name": "张三", "kind": "person", "text": "# 张三\n\n## 和你的关系\n- 管设计评审\n" }))
+        .save_wiki_page(typed(
+            json!({ "name": "张三", "kind": "person", "text": "# 张三\n\n## 和你的关系\n- 管设计评审\n" }),
+        ))
         .unwrap();
     assert_eq!(made["name"], "人/张三");
     let p = app.wiki().read("人/张三").unwrap().unwrap();
@@ -461,9 +464,12 @@ async fn edits_in_another_editor_become_the_person_s() {
 async fn a_private_page_is_the_person_s_alone() {
     let (app, _d) = ready("wiki-private");
     let mut w = Wake::new(Job::Organize, None, None);
-    app.save_wiki_page(&json!({ "name": "体检", "text": "---\nprivate: true\n---\n# 体检\n\n## 结果\n- 血压偏高\n" }))
+    app.save_wiki_page(typed(
+        json!({ "name": "体检", "text": "---\nprivate: true\n---\n# 体检\n\n## 结果\n- 血压偏高\n" }),
+    ))
+    .unwrap();
+    app.save_wiki_page(typed(json!({ "name": "张三", "kind": "person", "text": "# 张三\n\n设计评审的负责人。\n" })))
         .unwrap();
-    app.save_wiki_page(&json!({ "name": "张三", "kind": "person", "text": "# 张三\n\n设计评审的负责人。\n" })).unwrap();
     let (text, _) = tool(&app, &mut w, Job::Reply, "wiki_pages", json!({})).await;
     assert!(text.contains("张三") && !text.contains("体检"), "{text}");
     let (text, _) = tool(&app, &mut w, Job::Reply, "wiki_search", json!({ "words": "血压" })).await;
@@ -495,15 +501,15 @@ async fn a_private_page_is_the_person_s_alone() {
 #[tokio::test]
 async fn the_person_edits_pages_and_undoes_changes() {
     let (app, _d) = ready("wiki-person");
-    app.save_wiki_page(&json!({ "name": "跑步", "kind": "topic" })).unwrap();
+    app.save_wiki_page(typed(json!({ "name": "跑步", "kind": "topic" }))).unwrap();
     assert_eq!(app.wiki().read("主题/跑步").unwrap().unwrap().kind, PageKind::Topic);
-    assert!(app.save_wiki_page(&json!({ "name": "a/b", "kind": "topic" })).is_err());
-    assert!(app.save_wiki_page(&json!({ "name": "跑步", "kind": "person" })).is_err(), "one page a name");
+    assert!(app.save_wiki_page(typed(json!({ "name": "a/b", "kind": "topic" }))).is_err());
+    assert!(app.save_wiki_page(typed(json!({ "name": "跑步", "kind": "person" }))).is_err(), "one page a name");
     let base = app.wiki().read("主题/跑步").unwrap().unwrap().text;
     let text = base.clone() + "\n## 概述\n- 每周三次\n";
-    let stale = app.save_wiki_page(&json!({ "name": "主题/跑步", "text": text, "base": "# 跑步\n\n旧的\n" }));
+    let stale = app.save_wiki_page(typed(json!({ "name": "主题/跑步", "text": text, "base": "# 跑步\n\n旧的\n" })));
     assert!(stale.unwrap_err().to_string().contains("又改过了"), "not written over what changed meanwhile");
-    app.save_wiki_page(&json!({ "name": "主题/跑步", "text": text, "base": base })).unwrap();
+    app.save_wiki_page(typed(json!({ "name": "主题/跑步", "text": text, "base": base }))).unwrap();
     let view = app.wiki_page_view("跑步", Lang::Zh).unwrap();
     assert_eq!(view["name"], "主题/跑步", "a page opens by its title too");
     let history = view["history"].as_array().unwrap();
@@ -511,10 +517,10 @@ async fn the_person_edits_pages_and_undoes_changes() {
     assert!(history[0]["canUndo"] == true && history[1]["canUndo"] == false, "{view}");
     assert_eq!(history[0]["who"], "你");
     let first = history[0]["commit"].as_str().unwrap().to_string();
-    app.restore_wiki_page(&json!({ "name": "主题/跑步", "commit": first })).unwrap();
+    app.restore_wiki_page(typed(json!({ "name": "主题/跑步", "commit": first }))).unwrap();
     assert!(app.wiki().read("主题/跑步").unwrap().unwrap().parsed.items.is_empty(), "put back");
     assert!(
-        app.restore_wiki_page(&json!({ "name": "主题/跑步", "commit": first })).is_err(),
+        app.restore_wiki_page(typed(json!({ "name": "主题/跑步", "commit": first }))).is_err(),
         "a change made before a later one is not undone over it"
     );
     app.delete_wiki_page("主题/跑步").unwrap();
@@ -531,8 +537,8 @@ async fn the_first_look_goes_a_month_back() {
     std::fs::create_dir_all(&f).unwrap();
     let old = std::fs::File::create(f.join("old.md")).unwrap();
     old.set_modified(std::time::SystemTime::now() - std::time::Duration::from_secs(10 * 24 * 3600)).unwrap();
-    app.add_steward_source(&json!({ "kind": "folder", "path": f })).unwrap();
-    app.save_steward_settings(&json!({ "briefAt": "" })).unwrap();
+    app.add_steward_source(typed(json!({ "kind": "folder", "path": f }))).unwrap();
+    app.save_steward_settings(typed(json!({ "briefAt": "" }))).unwrap();
     app.steward_tick().await.unwrap();
     let start = app.cfg.layout.steward_tmp().join("start.json");
     let prompt: Value = serde_json::from_str(&std::fs::read_to_string(&start).unwrap()).unwrap();
@@ -672,7 +678,7 @@ async fn the_steward_keeps_the_wiki_s_shape() {
 
     // Its own item out of place is moved; the person's is not.
     let text = p.text.replace("## 往来", "## 工作\n- 管评审 ^i90\n\n## 往来");
-    app.save_wiki_page(&json!({ "name": "人/张三", "text": text, "base": p.text })).unwrap();
+    app.save_wiki_page(typed(json!({ "name": "人/张三", "text": text, "base": p.text }))).unwrap();
     let (text, error) = tool(
         &app,
         &mut w,
@@ -803,7 +809,7 @@ async fn pages_fold_and_hold_what_the_person_wrote() {
     for d in 1..=20 {
         text.push_str(&format!("- 2026-11-{d:02} 见面\n"));
     }
-    app.save_wiki_page(&json!({ "name": "张三", "kind": "person", "text": text })).unwrap();
+    app.save_wiki_page(typed(json!({ "name": "张三", "kind": "person", "text": text }))).unwrap();
     let (out, error) = tool(
         &app,
         &mut w,
@@ -866,7 +872,7 @@ async fn pages_fold_and_hold_what_the_person_wrote() {
     let last = p.parsed.items.iter().map(|it| it.id.clone()).max_by_key(|id| id[1..].parse::<u32>().unwrap()).unwrap();
     let base = p.text.clone();
     let text = base.lines().filter(|l| !l.ends_with(&format!("^{last}"))).collect::<Vec<_>>().join("\n") + "\n";
-    app.save_wiki_page(&json!({ "name": "人/张三", "text": text, "base": base })).unwrap();
+    app.save_wiki_page(typed(json!({ "name": "人/张三", "text": text, "base": base }))).unwrap();
     let (out, _) = tool(
         &app,
         &mut w,

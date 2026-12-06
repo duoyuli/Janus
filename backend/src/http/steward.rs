@@ -5,12 +5,12 @@
 use super::Wording;
 use super::{ApiError, ApiResult, Body, Params, app_only, reply};
 use crate::orchestrator::App;
+use crate::steward;
 use axum::Router;
 use axum::extract::{Path as UrlPath, State};
 use axum::middleware::from_fn_with_state;
 use axum::routing::{delete, get, post, put};
 use serde::Deserialize;
-use serde_json::Value;
 use std::sync::Arc;
 
 pub(super) fn routes() -> Router<Arc<App>> {
@@ -72,12 +72,12 @@ async fn forget(State(app): State<Arc<App>>) -> ApiResult {
     reply(app.forget_steward()?)
 }
 
-async fn settings(State(app): State<Arc<App>>, Body(body): Body<Value>) -> ApiResult {
-    reply(app.save_steward_settings(&body)?)
+async fn settings(State(app): State<Arc<App>>, Body(ask): Body<steward::SettingsAsk>) -> ApiResult {
+    reply(app.save_steward_settings(ask)?)
 }
 
-async fn consent(State(app): State<Arc<App>>, Body(body): Body<Value>) -> ApiResult {
-    reply(app.steward_consent(&body)?)
+async fn consent(State(app): State<Arc<App>>, Body(ask): Body<steward::ConsentAsk>) -> ApiResult {
+    reply(app.steward_consent(ask)?)
 }
 
 async fn test(State(app): State<Arc<App>>) -> ApiResult {
@@ -100,8 +100,8 @@ async fn inspect(State(app): State<Arc<App>>) -> ApiResult {
     reply(app.steward_inspect_now()?)
 }
 
-async fn message(State(app): State<Arc<App>>, Body(body): Body<Value>) -> ApiResult {
-    reply(app.steward_message(&body).await?)
+async fn message(State(app): State<Arc<App>>, Body(ask): Body<steward::MessageAsk>) -> ApiResult {
+    reply(app.steward_message(ask).await?)
 }
 
 /// The `n`th picture (from 1) of a message of the conversation, as it was sent.
@@ -128,16 +128,16 @@ async fn drop_brief(State(app): State<Arc<App>>, UrlPath(id): UrlPath<String>) -
     }
 }
 
-async fn add_source(State(app): State<Arc<App>>, Body(body): Body<Value>) -> ApiResult {
-    reply(app.add_steward_source(&body)?)
+async fn add_source(State(app): State<Arc<App>>, Body(ask): Body<steward::NewSource>) -> ApiResult {
+    reply(app.add_steward_source(ask)?)
 }
 
 async fn update_source(
     State(app): State<Arc<App>>,
     UrlPath(id): UrlPath<String>,
-    Body(body): Body<Value>,
+    Body(ask): Body<steward::SourceEdit>,
 ) -> ApiResult {
-    match app.update_steward_source(&id, &body)? {
+    match app.update_steward_source(&id, ask)? {
         Some(s) => reply(s),
         None => Err(ApiError::not_found(format!("信息源 {id} 不存在"))),
     }
@@ -158,8 +158,12 @@ async fn undo(State(app): State<Arc<App>>, UrlPath(id): UrlPath<String>) -> ApiR
     reply(app.undo_steward(&id).await?)
 }
 
-async fn send_draft(State(app): State<Arc<App>>, UrlPath(id): UrlPath<String>, Body(body): Body<Value>) -> ApiResult {
-    reply(app.send_steward_draft(&id, &body)?)
+async fn send_draft(
+    State(app): State<Arc<App>>,
+    UrlPath(id): UrlPath<String>,
+    Body(ask): Body<steward::DraftSend>,
+) -> ApiResult {
+    reply(app.send_steward_draft(&id, ask)?)
 }
 
 async fn decline_draft(State(app): State<Arc<App>>, UrlPath(id): UrlPath<String>) -> ApiResult {
@@ -179,16 +183,16 @@ async fn wiki_page(State(app): State<Arc<App>>, Params(q): Params<PageQuery>, Wo
     }
 }
 
-async fn save_page(State(app): State<Arc<App>>, Body(body): Body<Value>) -> ApiResult {
-    reply(app.save_wiki_page(&body)?)
+async fn save_page(State(app): State<Arc<App>>, Body(ask): Body<steward::PageSave>) -> ApiResult {
+    reply(app.save_wiki_page(ask)?)
 }
 
 async fn delete_page(State(app): State<Arc<App>>, Params(q): Params<PageQuery>) -> ApiResult {
     reply(app.delete_wiki_page(&q.name)?)
 }
 
-async fn restore_page(State(app): State<Arc<App>>, Body(body): Body<Value>) -> ApiResult {
-    reply(app.restore_wiki_page(&body)?)
+async fn restore_page(State(app): State<Arc<App>>, Body(ask): Body<steward::PageRestore>) -> ApiResult {
+    reply(app.restore_wiki_page(ask)?)
 }
 
 async fn accept_suggestion(State(app): State<Arc<App>>, UrlPath(id): UrlPath<String>) -> ApiResult {
@@ -202,9 +206,9 @@ async fn dismiss_suggestion(State(app): State<Arc<App>>, UrlPath(id): UrlPath<St
 async fn edit_follow_up(
     State(app): State<Arc<App>>,
     UrlPath(id): UrlPath<String>,
-    Body(body): Body<Value>,
+    Body(ask): Body<steward::FollowUpTick>,
 ) -> ApiResult {
-    reply(app.edit_follow_up(&id, Some(&body))?)
+    reply(app.edit_follow_up(&id, Some(ask.done))?)
 }
 
 async fn drop_follow_up(State(app): State<Arc<App>>, UrlPath(id): UrlPath<String>) -> ApiResult {
@@ -214,9 +218,9 @@ async fn drop_follow_up(State(app): State<Arc<App>>, UrlPath(id): UrlPath<String
 async fn send_follow_up(
     State(app): State<Arc<App>>,
     UrlPath(id): UrlPath<String>,
-    Body(body): Body<Value>,
+    Body(ask): Body<steward::FollowUpSend>,
 ) -> ApiResult {
-    reply(app.send_follow_up(&id, &body)?)
+    reply(app.send_follow_up(&id, ask)?)
 }
 
 async fn weixin_connect(State(app): State<Arc<App>>) -> ApiResult {

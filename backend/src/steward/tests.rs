@@ -7,6 +7,71 @@ use crate::orchestrator::{App, test_app};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
+/// Each body the steward's routes take is read as its type: a field of the wrong type, or one that
+/// must be there missing, is refused with 400 and changes nothing (a follow-up sent `{}` used to
+/// be ticked off); the right one goes through.
+#[tokio::test]
+async fn a_body_of_the_wrong_shape_is_refused() {
+    let (app, _d) = ready("bodies");
+    say(&app, r#"call add_follow_up {"text":"回复王总"}"#).await;
+    let f = app.db.follow_ups(0).unwrap()[0].id.clone();
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let base = format!("http://{}", listener.local_addr().unwrap());
+    let service = crate::http::router(app.clone(), crate::http::Via::Local)
+        .into_make_service_with_connect_info::<std::net::SocketAddr>();
+    tokio::spawn(async move {
+        let _ = axum::serve(listener, service).await;
+    });
+    // As the app asks: the local token read from Janus home.
+    let token = std::fs::read_to_string(app.cfg.layout.local_token()).unwrap().trim().to_string();
+    let send = |method: reqwest::Method, path: &str, body: Value| {
+        let req = reqwest::Client::new()
+            .request(method, format!("{base}{path}"))
+            .header(reqwest::header::AUTHORIZATION, format!("Bearer {token}"))
+            .header(reqwest::header::CONTENT_TYPE, "application/json")
+            .body(body.to_string());
+        async move {
+            let r = req.send().await.unwrap();
+            (r.status(), r.text().await.unwrap())
+        }
+    };
+    let before = serde_json::to_value(app.steward_settings().unwrap()).unwrap();
+    use reqwest::Method as M;
+    let tick = format!("/api/steward/follow-ups/{f}");
+    let pass = format!("/api/steward/follow-ups/{f}/send");
+    for (m, path, body) in [
+        (M::PUT, "/api/steward/settings", json!({ "proactive": "yes" })),
+        (M::PUT, "/api/steward/settings", json!({ "organizeMinutes": "30" })),
+        (M::PUT, "/api/steward/settings", json!({ "teams": { "ws": "always" } })),
+        (M::POST, "/api/steward/consent", json!({})),
+        (M::POST, "/api/steward/messages", json!({ "text": 1 })),
+        (M::POST, "/api/steward/sources", json!({ "kind": "mail" })),
+        (M::PUT, "/api/steward/sources/s1", json!({ "enabled": "no" })),
+        (M::POST, "/api/steward/drafts/d1/send", json!({ "goal": 1 })),
+        (M::PUT, "/api/steward/wiki/page", json!({ "text": "x" })),
+        (M::POST, "/api/steward/wiki/page/restore", json!({ "name": "我" })),
+        (M::PUT, &tick, json!({})),
+        (M::POST, &pass, json!({ "goal": "x" })),
+    ] {
+        let (status, text) = send(m, path, body).await;
+        assert_eq!(status, reqwest::StatusCode::BAD_REQUEST, "{path}: {text}");
+        assert!(text.contains("请求体的内容不对"), "{path}: {text}");
+    }
+    assert_eq!(serde_json::to_value(app.steward_settings().unwrap()).unwrap(), before, "nothing changed");
+    assert!(app.db.follow_up(&f).unwrap().unwrap().done_at.is_none(), "still open");
+    let (status, text) = send(M::PUT, &tick, json!({ "done": true })).await;
+    assert!(status.is_success(), "{text}");
+    assert!(app.db.follow_up(&f).unwrap().unwrap().done_at.is_some());
+    let (status, text) = send(M::PUT, "/api/steward/settings", json!({ "name": "小管" })).await;
+    assert!(status.is_success(), "{text}");
+    assert_eq!(app.steward_settings().unwrap().name, "小管");
+}
+
+/// A request body as the route reads it: `v` as the typed body it stands for.
+pub(crate) fn typed<T: serde::de::DeserializeOwned>(v: Value) -> T {
+    serde_json::from_value(v).expect("a body the route reads")
+}
+
 pub(super) fn dir(name: &str) -> PathBuf {
     crate::scratch::dir(&format!("steward-{name}"))
 }
@@ -35,7 +100,7 @@ pub(super) fn ready(name: &str) -> (Arc<App>, PathBuf) {
 }
 
 fn folder(app: &App, path: &Path) -> String {
-    let v = app.add_steward_source(&json!({ "kind": "folder", "path": path })).unwrap();
+    let v = app.add_steward_source(typed(json!({ "kind": "folder", "path": path }))).unwrap();
     v["id"].as_str().unwrap().to_string()
 }
 
@@ -45,7 +110,7 @@ fn started(app: &App) -> Value {
 }
 
 async fn say(app: &Arc<App>, text: &str) -> String {
-    app.steward_message(&json!({ "text": text })).await.unwrap();
+    app.steward_message(typed(json!({ "text": text }))).await.unwrap();
     app.db.messages(0).unwrap().last().unwrap().text.clone()
 }
 
@@ -66,10 +131,10 @@ fn setting_up_goes_model_then_consent_then_sources_and_the_key_stays_secret() {
     );
     let brief_at = |app: &App| app.steward_view(Lang::Zh, None).unwrap()["setup"]["briefAt"].clone();
     assert_eq!(brief_at(&app), "08:30", "a brief every morning unless the person changes it");
-    app.save_steward_settings(&json!({ "model": "gpt-x", "key": "sk-very-secret-value" })).unwrap();
+    app.save_steward_settings(typed(json!({ "model": "gpt-x", "key": "sk-very-secret-value" }))).unwrap();
     assert_eq!(brief_at(&app), "08:30", "saving the model keeps the brief's time");
     assert_eq!(step(&app), "consent");
-    app.steward_consent(&json!({ "agree": true })).unwrap();
+    app.steward_consent(typed(json!({ "agree": true }))).unwrap();
     assert_eq!(step(&app), "sources");
     folder(&app, &dir("setup-folder"));
     assert_eq!(step(&app), Value::Null);
@@ -82,32 +147,33 @@ fn setting_up_goes_model_then_consent_then_sources_and_the_key_stays_secret() {
     let mode = std::fs::metadata(app.cfg.layout.steward_key()).unwrap().permissions().mode();
     assert_eq!(mode & 0o777, 0o600);
 
-    assert!(app.save_steward_settings(&json!({ "baseUrl": "ftp://x" })).is_err());
-    assert!(app.save_steward_settings(&json!({ "briefAt": "25:00" })).is_err());
-    assert!(app.save_steward_settings(&json!({ "api": "openai-compatible" })).is_err(), "an unknown format is refused");
-    app.save_steward_settings(&json!({ "briefAt": "" })).unwrap();
+    assert!(app.save_steward_settings(typed(json!({ "baseUrl": "ftp://x" }))).is_err());
+    assert!(app.save_steward_settings(typed(json!({ "briefAt": "25:00" }))).is_err());
+    let unknown = serde_json::from_value::<SettingsAsk>(json!({ "api": "openai-compatible" }));
+    assert!(unknown.is_err(), "an unknown format is refused");
+    app.save_steward_settings(typed(json!({ "briefAt": "" }))).unwrap();
     assert_eq!(brief_at(&app), "", "turned off, it stays off");
-    app.save_steward_settings(&json!({ "key": "" })).unwrap();
+    app.save_steward_settings(typed(json!({ "key": "" }))).unwrap();
     assert!(!app.cfg.layout.steward_key().exists(), "an emptied key is removed");
 }
 
 #[tokio::test]
 async fn nothing_is_read_or_sent_before_the_person_consents() {
     let (app, d) = app("consent");
-    app.save_steward_settings(&json!({ "model": "m", "key": "k" })).unwrap();
+    app.save_steward_settings(typed(json!({ "model": "m", "key": "k" }))).unwrap();
     let f = d.join("docs");
     std::fs::create_dir_all(&f).unwrap();
     std::fs::write(f.join("a.md"), "hello").unwrap();
     folder(&app, &f);
     assert!(app.collect_steward(SourceKind::ALL).await.is_err());
-    assert!(app.steward_message(&json!({ "text": "hi" })).await.is_err());
+    assert!(app.steward_message(typed(json!({ "text": "hi" }))).await.is_err());
     assert_eq!(app.db.item_counts(0).unwrap().len(), 0);
     assert!(!app.cfg.layout.steward_tmp().join("start.json").exists(), "no wake happened");
 
-    app.steward_consent(&json!({ "agree": true })).unwrap();
+    app.steward_consent(typed(json!({ "agree": true }))).unwrap();
     app.collect_steward(SourceKind::ALL).await.unwrap();
     assert_eq!(app.db.item_counts(0).unwrap().values().sum::<i64>(), 1);
-    app.steward_consent(&json!({ "agree": false })).unwrap();
+    app.steward_consent(typed(json!({ "agree": false }))).unwrap();
     assert!(app.collect_steward(SourceKind::ALL).await.is_err(), "withdrawn consent stops collecting");
 }
 
@@ -235,9 +301,9 @@ async fn sessions_go_through_what_is_never_read() {
     std::fs::write(claude.join("b.jsonl"), said("Bank statement parser: fix the transaction import").to_string())
         .unwrap();
     let v = app
-        .add_steward_source(
-            &json!({ "kind": "sessions", "records": [{ "of": "claude", "path": d.join("claude/projects") }] }),
-        )
+        .add_steward_source(typed(
+            json!({ "kind": "sessions", "records": [{ "of": "claude", "path": d.join("claude/projects") }] }),
+        ))
         .unwrap();
     let id = v["id"].as_str().unwrap();
     assert_eq!(app.collect_steward(SourceKind::ALL).await.unwrap()["new"], 1);
@@ -298,14 +364,14 @@ async fn sessions_keep_only_what_the_person_said() {
     )
     .unwrap();
     let v = app
-        .add_steward_source(&json!({
+        .add_steward_source(typed(json!({
             "kind": "sessions",
             "records": [
                 { "of": "claude", "path": d.join("claude/projects") },
                 { "of": "codex", "path": d.join("codex/sessions") },
                 { "of": "pi", "path": d.join("pi/agent") },
             ],
-        }))
+        })))
         .unwrap();
     assert_eq!(v["records"][2]["path"], json!(d.join("pi/agent/sessions")), "Pi's own directory reads its sessions");
     assert_eq!(app.collect_steward(SourceKind::ALL).await.unwrap()["new"], 3);
@@ -359,16 +425,17 @@ async fn sessions_keep_only_what_the_person_said() {
 async fn session_folders_can_be_another_profiles_and_a_removed_one_takes_its_items() {
     let (app, d) = ready("profiles");
     // Nothing at the usual places: the source starts with no folder.
-    let empty = app.add_steward_source(&json!({ "kind": "sessions" })).unwrap()["id"].as_str().unwrap().to_string();
+    let empty =
+        app.add_steward_source(typed(json!({ "kind": "sessions" }))).unwrap()["id"].as_str().unwrap().to_string();
     assert!(app.db.get::<Source>(&empty).unwrap().unwrap().records.is_empty());
     // There is one sessions source: another folder is added on it, not as a second source.
-    let err = app.add_steward_source(&json!({ "kind": "sessions" })).unwrap_err();
+    let err = app.add_steward_source(typed(json!({ "kind": "sessions" }))).unwrap_err();
     assert!(err.to_string().contains("已经有一个 Agent 会话信息源了"), "{err}");
     app.remove_steward_source(&empty).unwrap();
     // Where an agent keeps its sessions is there, a new source reads it.
     let pi = app.cfg.host_home.join(".pi/agent/sessions");
     std::fs::create_dir_all(&pi).unwrap();
-    let usual = app.add_steward_source(&json!({ "kind": "sessions" })).unwrap();
+    let usual = app.add_steward_source(typed(json!({ "kind": "sessions" }))).unwrap();
     assert_eq!(usual["records"], json!([{ "of": "pi", "path": pi }]), "{usual}");
     let id = usual["id"].as_str().unwrap().to_string();
     // A second Claude Code profile (`CLAUDE_CONFIG_DIR`), given as its own directory.
@@ -393,7 +460,7 @@ async fn session_folders_can_be_another_profiles_and_a_removed_one_takes_its_ite
         { "of": "claude", "path": work.join("projects") },
         { "of": "codex", "path": d.join("codex-home") },
     ]);
-    app.update_steward_source(&id, &json!({ "records": records })).unwrap();
+    app.update_steward_source(&id, typed(json!({ "records": records }))).unwrap();
     let s = app.db.get::<Source>(&id).unwrap().unwrap();
     assert_eq!(
         s.records,
@@ -409,11 +476,12 @@ async fn session_folders_can_be_another_profiles_and_a_removed_one_takes_its_ite
     assert_eq!(app.collect_steward(SourceKind::ALL).await.unwrap()["new"], 2);
 
     let missing = json!({ "records": [{ "of": "claude", "path": d.join("nowhere") }] });
-    let err = app.update_steward_source(&id, &missing).unwrap_err();
+    let err = app.update_steward_source(&id, typed(missing.clone())).unwrap_err();
     assert!(format!("{err:#}").contains("不存在"), "{err:#}");
     assert_eq!(app.db.get::<Source>(&id).unwrap().unwrap().records.len(), 2, "a refused change keeps the folders");
 
-    app.update_steward_source(&id, &json!({ "records": [{ "of": "codex", "path": d.join("codex-home") }] })).unwrap();
+    app.update_steward_source(&id, typed(json!({ "records": [{ "of": "codex", "path": d.join("codex-home") }] })))
+        .unwrap();
     let left = app.db.find_items(&[], None, 10).unwrap();
     assert!(left.len() == 1 && left[0].body.contains("另一个账号"), "the removed folder's items go: {left:?}");
 }
@@ -421,7 +489,7 @@ async fn session_folders_can_be_another_profiles_and_a_removed_one_takes_its_ite
 #[tokio::test]
 async fn a_picked_folder_finds_whose_sessions_it_holds() {
     let (app, d) = ready("picked");
-    let id = app.add_steward_source(&json!({ "kind": "sessions" })).unwrap()["id"].as_str().unwrap().to_string();
+    let id = app.add_steward_source(typed(json!({ "kind": "sessions" }))).unwrap()["id"].as_str().unwrap().to_string();
     let dirs = |p: &[&str]| p.iter().for_each(|p| std::fs::create_dir_all(d.join(p)).unwrap());
     // Each agent's root as it is on disk: Claude Code's beside its own `sessions` of files, Codex's
     // by year, Pi's root above its config folder.
@@ -435,7 +503,7 @@ async fn a_picked_folder_finds_whose_sessions_it_holds() {
     dirs(&["records-only/sessions/2026", "new/.pi/agent/sessions", "elsewhere/notes"]);
     let picked = |paths: &[&str]| {
         let records: Vec<Value> = paths.iter().map(|p| json!({ "path": d.join(p) })).collect();
-        app.update_steward_source(&id, &json!({ "records": records }))
+        app.update_steward_source(&id, typed(json!({ "records": records })))
     };
     picked(&["root-claude", "root-codex", "root-pi", "records-only/sessions", "new/.pi"]).unwrap();
     let found: Vec<(String, String)> = app
@@ -481,7 +549,7 @@ async fn the_settings_name_each_format_by_its_path_and_the_sidecar_gets_the_one_
     );
     assert!(apis[1]["detail"].as_str().unwrap().contains("https://api.openai.com/v1"), "{}", apis[1]["detail"]);
 
-    app.save_steward_settings(&json!({ "api": "openai_responses", "baseUrl": "" })).unwrap();
+    app.save_steward_settings(typed(json!({ "api": "openai_responses", "baseUrl": "" }))).unwrap();
     assert_eq!(say(&app, "你好").await, "收到");
     let s = started(&app);
     assert_eq!(
@@ -489,7 +557,7 @@ async fn the_settings_name_each_format_by_its_path_and_the_sidecar_gets_the_one_
         (Some("openai_responses"), Some("https://api.openai.com/v1")),
         "an empty address goes as the provider's own"
     );
-    app.save_steward_settings(&json!({ "api": "anthropic" })).unwrap();
+    app.save_steward_settings(typed(json!({ "api": "anthropic" }))).unwrap();
     assert_eq!(say(&app, "再问").await, "收到");
     assert_eq!(started(&app)["baseUrl"], "https://api.anthropic.com");
 }
@@ -526,7 +594,7 @@ async fn a_message_wakes_the_agent_with_the_model_the_history_and_only_its_own_t
 
     let reply = say(&app, "call propose_folder_changes {}").await;
     assert!(reply.contains("没有这个工具"), "{reply}");
-    app.steward_message(&json!({ "text": "fail 模型不可用" })).await.unwrap_err();
+    app.steward_message(typed(json!({ "text": "fail 模型不可用" }))).await.unwrap_err();
     let failure = app.steward_view(Lang::Zh, None).unwrap()["failure"].as_str().unwrap().to_string();
     assert!(failure.contains("回你的消息没做成：") && failure.contains("模型不可用"), "{failure}");
     // A brief that failed earlier is not taken for the answer that failed later, nor the other way.
@@ -608,7 +676,7 @@ async fn the_steward_closes_and_changes_follow_ups_and_both_undo() {
     assert!(back.iter().any(|(t, done, _)| t == "周三前把接口文档发给小李" && !done), "the words put back: {back:?}");
     assert!(rows(&app).iter().any(|f| f["due"].is_string()), "and its due time");
     // The person ticks it off: theirs, not the steward's.
-    app.edit_follow_up(&quote, Some(&json!({ "done": true }))).unwrap();
+    app.edit_follow_up(&quote, Some(true)).unwrap();
     assert!(rows(&app).iter().all(|f| f["closed"].is_null()));
 }
 
@@ -619,10 +687,10 @@ async fn the_brief_comes_at_its_time_once_a_day() {
     std::fs::create_dir_all(&f).unwrap();
     std::fs::write(f.join("meeting.md"), "周三 15:00 和设计评审").unwrap();
     folder(&app, &f);
-    app.save_steward_settings(&json!({ "briefAt": "" })).unwrap();
+    app.save_steward_settings(typed(json!({ "briefAt": "" }))).unwrap();
     app.steward_tick().await.unwrap();
     assert!(app.db.latest_brief().unwrap().is_none(), "turned off, no brief");
-    app.save_steward_settings(&json!({ "briefAt": "00:00" })).unwrap();
+    app.save_steward_settings(typed(json!({ "briefAt": "00:00" }))).unwrap();
     // A brief that failed today is not tried again every minute; one that failed yesterday is.
     let failed = |at: i64| {
         let f = super::Failure { at, why: "模型不可用".into() };
@@ -657,7 +725,7 @@ async fn it_looks_over_what_came_in_at_the_interval_chosen() {
     let old = std::fs::File::create(f.join("old.md")).unwrap();
     old.set_modified(std::time::SystemTime::now() - std::time::Duration::from_secs(5 * 3600)).unwrap();
     folder(&app, &f);
-    app.save_steward_settings(&json!({ "briefAt": "" })).unwrap();
+    app.save_steward_settings(typed(json!({ "briefAt": "" }))).unwrap();
     let start = app.cfg.layout.steward_tmp().join("start.json");
     let minutes_ago = |m: i64| *app.steward.organized.lock().unwrap() = Some(crate::util::now_ms() - m * 60 * 1000);
     // A look went well before (the old file was in it): the next reads on from it, not the
@@ -684,11 +752,11 @@ async fn it_looks_over_what_came_in_at_the_interval_chosen() {
     assert!(!start.exists(), "not before half an hour");
     for refused in [0, 5, 10, 1440] {
         assert!(
-            app.save_steward_settings(&json!({ "organizeMinutes": refused })).is_err(),
+            app.save_steward_settings(typed(json!({ "organizeMinutes": refused }))).is_err(),
             "{refused}: only the listed choices"
         );
     }
-    app.save_steward_settings(&json!({ "organizeMinutes": 15 })).unwrap();
+    app.save_steward_settings(typed(json!({ "organizeMinutes": 15 }))).unwrap();
     app.steward_tick().await.unwrap();
     assert!(!start.exists(), "the first wake is a whole interval after choosing it");
 
@@ -739,7 +807,7 @@ async fn it_looks_over_what_came_in_at_the_interval_chosen() {
         .lock()
         .unwrap()
         .insert(super::work::Job::Organize, super::Failure { at: 0, why: "模型不可用".into() });
-    app.save_steward_settings(&json!({ "briefAt": "00:00" })).unwrap();
+    app.save_steward_settings(typed(json!({ "briefAt": "00:00" }))).unwrap();
     app.steward_tick().await.unwrap();
     assert!(app.db.latest_brief().unwrap().is_some(), "the brief is written after a failed look");
 }
@@ -795,7 +863,7 @@ async fn a_key_that_cannot_be_removed_is_not_said_gone() {
     let dir = key.parent().unwrap();
     let lock = |mode| std::fs::set_permissions(dir, std::fs::Permissions::from_mode(mode)).unwrap();
     lock(0o555);
-    let emptied = app.save_steward_settings(&json!({ "key": "" }));
+    let emptied = app.save_steward_settings(typed(json!({ "key": "" })));
     let forgot = app.forget_steward();
     lock(0o755);
     assert!(emptied.unwrap_err().to_string().contains("删不掉"));
@@ -826,7 +894,7 @@ async fn every_brief_is_kept_with_what_it_did_and_what_happened_after() {
     say(&app, r#"call edit_page {"page":"我","kind":"me","add":[{"section":"习惯","text":"下周三到周五在上海出差"}]}"#)
         .await;
     let f = app.db.follow_ups(0).unwrap()[0].id.clone();
-    app.edit_follow_up(&f, Some(&json!({ "done": true }))).unwrap();
+    app.edit_follow_up(&f, Some(true)).unwrap();
     let brief = app.steward_view(Lang::Zh, None).unwrap()["brief"].clone();
     let after: Vec<&str> = brief["after"].as_array().unwrap().iter().map(|l| l.as_str().unwrap()).collect();
     assert_eq!(
@@ -865,13 +933,13 @@ async fn the_steward_is_called_janus_until_the_person_names_it() {
     let (app, _d) = ready("name");
     let name = |app: &App| app.steward_view(Lang::Zh, None).unwrap()["name"].clone();
     assert_eq!(name(&app), "Janus");
-    app.save_steward_settings(&json!({ "name": "  小周 " })).unwrap();
+    app.save_steward_settings(typed(json!({ "name": "  小周 " }))).unwrap();
     assert_eq!(name(&app), "小周");
     assert_eq!(app.steward_view(Lang::Zh, None).unwrap()["setup"]["name"], "小周", "the form gets what was saved");
     say(&app, "你好").await;
     assert!(started(&app)["system"].as_str().unwrap().contains("名字叫 小周"), "it knows its name");
-    assert!(app.save_steward_settings(&json!({ "name": "一".repeat(21) })).is_err(), "too long");
-    app.save_steward_settings(&json!({ "name": "" })).unwrap();
+    assert!(app.save_steward_settings(typed(json!({ "name": "一".repeat(21) }))).is_err(), "too long");
+    app.save_steward_settings(typed(json!({ "name": "" }))).unwrap();
     assert_eq!(name(&app), "Janus", "emptied, it is Janus again");
 }
 
@@ -1024,7 +1092,7 @@ async fn janus_chats_and_teams_are_read_from_janus_records() {
     said("g1", 2, "janus", "user.message", json!({ "id": "m5", "text": "Janus 给负责人的说明" }));
     said("g1", 3, "user", "user.message", json!({ "id": "m6", "text": "顺便把测试补上" }));
 
-    let v = app.add_steward_source(&json!({ "kind": "sessions", "records": [] })).unwrap();
+    let v = app.add_steward_source(typed(json!({ "kind": "sessions", "records": [] }))).unwrap();
     let id = v["id"].as_str().unwrap().to_string();
     assert_eq!(v["janus"], json!(["chats", "teams"]), "a new sessions source reads both");
     let view = app.steward_view(Lang::Zh, None).unwrap();
@@ -1055,15 +1123,16 @@ async fn janus_chats_and_teams_are_read_from_janus_records() {
     assert_eq!(app.collect_steward(SourceKind::ALL).await.unwrap()["new"], 1, "the chat with something new");
 
     // Leaving the chats out takes their items; added back, they are listed first again.
-    app.update_steward_source(&id, &json!({ "janus": ["teams"] })).unwrap();
+    app.update_steward_source(&id, typed(json!({ "janus": ["teams"] }))).unwrap();
     let left = app.db.find_items(&[], None, 10).unwrap();
     assert_eq!(
         left.iter().map(|i| i.title.as_str()).collect::<Vec<_>>(),
         ["Janus 团队 · 把结账页改成两步，周五前上线"]
     );
-    let v = app.update_steward_source(&id, &json!({ "janus": ["teams", "chats"] })).unwrap().unwrap();
+    let v = app.update_steward_source(&id, typed(json!({ "janus": ["teams", "chats"] }))).unwrap().unwrap();
     assert_eq!(v["janus"], json!(["chats", "teams"]));
-    assert!(app.update_steward_source(&id, &json!({ "janus": ["mail"] })).is_err(), "only Janus's own");
+    let mail = serde_json::from_value::<SourceEdit>(json!({ "janus": ["mail"] }));
+    assert!(mail.is_err(), "only Janus's own");
 }
 
 /// Saving the settings while the consent is withdrawn: the save reads and writes under `acting`
@@ -1074,11 +1143,11 @@ fn a_save_does_not_bring_back_a_withdrawn_consent() {
     let held = app.steward.acting.lock().unwrap();
     let saving = {
         let app = app.clone();
-        std::thread::spawn(move || app.save_steward_settings(&json!({ "name": "小周" })).is_ok())
+        std::thread::spawn(move || app.save_steward_settings(typed(json!({ "name": "小周" }))).is_ok())
     };
     let withdrawing = {
         let app = app.clone();
-        std::thread::spawn(move || app.steward_consent(&json!({ "agree": false })).is_ok())
+        std::thread::spawn(move || app.steward_consent(typed(json!({ "agree": false }))).is_ok())
     };
     std::thread::sleep(std::time::Duration::from_millis(100));
     assert!(!saving.is_finished() && !withdrawing.is_finished(), "both wait for the tool at work");
@@ -1110,7 +1179,7 @@ async fn a_tool_after_the_consent_went_keeps_nothing() {
     assert!(app.db.follow_ups(0).unwrap().is_empty(), "nothing kept after the steward was forgotten");
 
     let (app, _d) = ready("acting-consent");
-    app.steward_consent(&json!({ "agree": false })).unwrap();
+    app.steward_consent(typed(json!({ "agree": false }))).unwrap();
     let (_, error) = app
         .steward_tool(
             w.with(Job::Reply),
@@ -1133,12 +1202,12 @@ async fn a_picture_goes_with_its_own_message_only_and_stays_until_the_conversati
 
     // One picture refused refuses the message: nothing kept, no wake.
     let refused =
-        app.steward_message(&json!({ "text": "看看", "images": [{ "data": data }, { "data": not_png }] })).await;
+        app.steward_message(typed(json!({ "text": "看看", "images": [{ "data": data }, { "data": not_png }] }))).await;
     assert!(refused.unwrap_err().to_string().contains("第 2 张"));
     assert!(app.db.messages(0).unwrap().is_empty() && !app.cfg.layout.steward_images().exists());
 
     // A picture alone is a message; the model is shown it, the prompt says it came.
-    app.steward_message(&json!({ "text": "", "images": [{ "data": data, "name": "截图.png" }] })).await.unwrap();
+    app.steward_message(typed(json!({ "text": "", "images": [{ "data": data, "name": "截图.png" }] }))).await.unwrap();
     let s = started(&app);
     assert_eq!(s["images"], json!([{ "type": "image", "mimeType": "image/png", "data": data }]));
     assert_eq!(s["prompt"], "[图片 1 张]");

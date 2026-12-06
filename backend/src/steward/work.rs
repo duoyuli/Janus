@@ -93,6 +93,16 @@ pub fn brief_minute(at: &str) -> Option<i64> {
     ((0..24).contains(&h) && (0..60).contains(&m)).then_some(h * 60 + m)
 }
 
+/// What the person writes in the app (`POST /api/steward/messages`): words, pictures, or both.
+#[derive(serde::Deserialize, Default)]
+pub struct MessageAsk {
+    #[serde(default)]
+    pub text: String,
+    /// Pictures as a run's message takes them (`attachments::decode` checks each).
+    #[serde(default)]
+    pub images: Vec<Value>,
+}
+
 /// While a wake runs: once it ends, however it ends, the steward is doing nothing.
 struct Awake<'a>(&'a App);
 
@@ -338,10 +348,9 @@ impl App {
 
     /// The person writes to the steward in the app, maybe with pictures (`images`, as a run's
     /// message takes them: any refused refuses the message); its answer comes back once written.
-    pub async fn steward_message(self: &Arc<Self>, body: &Value) -> Result<Value> {
-        let text = body["text"].as_str().unwrap_or_default();
-        let images = crate::attachments::decode(body["images"].as_array().map_or(&[][..], |a| a.as_slice()))?;
-        let mut said = Self::steward_said(text, Via::App, images.len()).context("消息是空的")?;
+    pub async fn steward_message(self: &Arc<Self>, ask: MessageAsk) -> Result<Value> {
+        let images = crate::attachments::decode(&ask.images)?;
+        let mut said = Self::steward_said(&ask.text, Via::App, images.len()).context("消息是空的")?;
         said.images = self.keep_steward_images(&said.id, images.into_iter().map(|(c, _)| c).collect())?;
         self.db.add_message(&said)?;
         self.steward_changed();

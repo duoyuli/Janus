@@ -33,6 +33,7 @@ use std::sync::Mutex;
 mod bplist;
 pub mod connectors;
 mod follow_ups;
+pub use follow_ups::{FollowUpSend, FollowUpTick};
 mod judge;
 pub use judge::QUIET_TALK;
 mod notices;
@@ -44,13 +45,17 @@ mod review;
 mod seen;
 pub mod sidecar;
 mod sources;
+pub use sources::{NewSource, SourceEdit};
 mod team_notes;
 mod teams;
+pub use teams::DraftSend;
 mod tools;
 mod view;
 pub mod weixin;
 pub mod wiki;
+pub use wiki::{PageRestore, PageSave};
 pub mod work;
+pub use work::MessageAsk;
 
 #[cfg(test)]
 mod connector_tests;
@@ -59,7 +64,7 @@ mod judge_tests;
 #[cfg(test)]
 mod notice_tests;
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;
 
 wire_enum! {
     /// The kind of model endpoint the person configured.
@@ -457,6 +462,33 @@ pub struct StewardState {
     pub(crate) connectors: connectors::ConnectorState,
 }
 
+/// What `PUT /api/steward/settings` changes: each field given, the others stay. `teams` maps
+/// workspace ids to what it may do there, the ones named changed; an empty `key` removes it.
+/// No `Debug`: it may carry the key.
+#[derive(Deserialize, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct SettingsAsk {
+    pub name: Option<String>,
+    pub api: Option<ApiKind>,
+    pub base_url: Option<String>,
+    pub model: Option<String>,
+    pub brief_at: Option<String>,
+    pub brief_weixin: Option<bool>,
+    pub organize_minutes: Option<u32>,
+    pub proactive: Option<bool>,
+    pub quiet_from: Option<String>,
+    pub quiet_to: Option<String>,
+    #[serde(default)]
+    pub teams: std::collections::BTreeMap<String, TeamAccess>,
+    pub key: Option<String>,
+}
+
+/// The person accepts (`true`) or withdraws their consent (`POST /api/steward/consent`).
+#[derive(Deserialize)]
+pub struct ConsentAsk {
+    pub agree: bool,
+}
+
 impl App {
     /// The steward's settings; the defaults until the person saves some.
     pub fn steward_settings(&self) -> Result<Settings> {
@@ -479,44 +511,42 @@ impl App {
         Ok(v["key"].as_str().unwrap_or_default().to_string())
     }
 
-    /// Save the settings: `name`, `api`, `baseUrl`, `model`, `briefAt`, `briefWeixin`, `organizeMinutes`,
-    /// `proactive`, `quietFrom`, `quietTo`, `teams` (workspace ids to what it may do there, the
-    /// ones named changed) and `key` when given (an empty one removes it). Read and written under
-    /// `acting`, as the consent is: a save never writes back a consent withdrawn while it was
-    /// under way. A change to what may be sent where (the endpoint, model, key, proactive judging,
-    /// a team's access) raises the grant: judgments claimed before it are refused.
-    pub fn save_steward_settings(&self, body: &Value) -> Result<Value> {
+    /// Save the settings `ask` names; the others stay. Read and written under `acting`, as the
+    /// consent is: a save never writes back a consent withdrawn while it was under way. A change
+    /// to what may be sent where (the endpoint, model, key, proactive judging, a team's access)
+    /// raises the grant: judgments claimed before it are refused.
+    pub fn save_steward_settings(&self, ask: SettingsAsk) -> Result<Value> {
         let acting = self.steward.acting.lock().unwrap();
         let before = self.steward_settings()?;
         let mut s = before.clone();
-        if let Some(name) = body.get("name").and_then(Value::as_str) {
+        if let Some(name) = &ask.name {
             let name = name.trim();
             if name.chars().count() > Settings::NAME_MAX {
                 bail!("名字最多 {} 个字", Settings::NAME_MAX);
             }
             s.name = name.to_string();
         }
-        if let Some(api) = body.get("api").and_then(Value::as_str) {
-            s.api = ApiKind::parse(api).with_context(|| format!("未知的接口类型：{api}"))?;
+        if let Some(api) = ask.api {
+            s.api = api;
         }
-        if let Some(url) = body.get("baseUrl").and_then(Value::as_str) {
+        if let Some(url) = &ask.base_url {
             let url = url.trim();
             if !url.is_empty() && !(url.starts_with("https://") || url.starts_with("http://")) {
                 bail!("接口地址要以 https:// 或 http:// 开头");
             }
             s.base_url = url.trim_end_matches('/').to_string();
         }
-        if let Some(model) = body.get("model").and_then(Value::as_str) {
+        if let Some(model) = &ask.model {
             s.model = model.trim().to_string();
         }
-        if let Some(at) = body.get("briefAt").and_then(Value::as_str) {
+        if let Some(at) = &ask.brief_at {
             let at = at.trim();
             if !at.is_empty() && work::brief_minute(at).is_none() {
                 bail!("简报时间要写成 HH:MM，例如 08:30");
             }
             s.brief_at = at.to_string();
         }
-        if let Some(on) = body.get("briefWeixin").and_then(Value::as_bool) {
+        if let Some(on) = ask.brief_weixin {
             if on && !before.brief_weixin && self.db.weixin_link()?.is_none() {
                 bail!("先在「微信」页签连上微信，再让简报发到微信");
             }
@@ -526,17 +556,16 @@ impl App {
             }
             s.brief_weixin = on;
         }
-        if let Some(every) = body.get("organizeMinutes") {
-            let every = every.as_u64().and_then(|n| u32::try_from(n).ok());
-            match every.filter(|n| Settings::ORGANIZE_CHOICES.contains(n)) {
-                Some(n) => s.organize_minutes = n,
-                None => bail!("整理间隔只能是 {:?} 分钟之一", Settings::ORGANIZE_CHOICES),
+        if let Some(every) = ask.organize_minutes {
+            if !Settings::ORGANIZE_CHOICES.contains(&every) {
+                bail!("整理间隔只能是 {:?} 分钟之一", Settings::ORGANIZE_CHOICES);
             }
+            s.organize_minutes = every;
             // The next look is a whole interval from now; it reads from where the last one
             // stopped all the same.
             *self.steward.organized.lock().unwrap() = Some(now_ms());
         }
-        if let Some(on) = body.get("proactive").and_then(Value::as_bool) {
+        if let Some(on) = ask.proactive {
             // Turned back on: what came while it was off is not judged. Before the settings
             // turn it on, so no collection in between makes events of it.
             if on && !before.proactive {
@@ -549,20 +578,16 @@ impl App {
             }
             s.proactive = on;
         }
-        for (field, value) in [("quietFrom", &mut s.quiet_from), ("quietTo", &mut s.quiet_to)] {
-            if let Some(at) = body.get(field).and_then(Value::as_str) {
+        for (asked, value) in [(&ask.quiet_from, &mut s.quiet_from), (&ask.quiet_to, &mut s.quiet_to)] {
+            if let Some(at) = asked {
                 if work::brief_minute(at.trim()).is_none() {
                     bail!("安静时段要写成 HH:MM，例如 22:00");
                 }
                 *value = at.trim().to_string();
             }
         }
-        let teams_changed = match body.get("teams").and_then(Value::as_object) {
-            Some(teams) => self.set_steward_teams(&mut s, teams)?,
-            None => false,
-        };
-        let key = body.get("key").and_then(Value::as_str);
-        if let Some(key) = key {
+        let teams_changed = self.set_steward_teams(&mut s, &ask.teams)?;
+        if let Some(key) = &ask.key {
             let file = self.cfg.layout.steward_key();
             // The file first, then the settings naming its version: in between, neither the
             // settings read before nor those read after use it with the other's endpoint.
@@ -574,7 +599,7 @@ impl App {
                 crate::agents::write_secrets(&file, &json!({ "key": key.trim(), "version": s.key_version }))?;
             }
         }
-        let granted = key.is_some()
+        let granted = ask.key.is_some()
             || teams_changed
             || (s.api, &s.base_url, &s.model, s.proactive)
                 != (before.api, &before.base_url, &before.model, before.proactive);
@@ -593,11 +618,11 @@ impl App {
     /// hold to the model. Withdrawing stops collecting and waking, disconnects WeChat and raises
     /// the grant: a judgment under way is refused its next request. What was collected stays
     /// until they remove it.
-    pub fn steward_consent(&self, body: &Value) -> Result<Value> {
+    pub fn steward_consent(&self, ask: ConsentAsk) -> Result<Value> {
         let s = {
             let _acting = self.steward.acting.lock().unwrap();
             let mut s = self.steward_settings()?;
-            s.consented_at = body["agree"].as_bool().unwrap_or(false).then(now_ms);
+            s.consented_at = ask.agree.then(now_ms);
             self.db.put_granted(&s, now_ms())?;
             s
         };

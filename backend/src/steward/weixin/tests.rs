@@ -7,6 +7,7 @@ use crate::db::Lapse;
 use crate::lang::Lang;
 use crate::orchestrator::{App, test_app_with};
 use crate::testkit::until;
+use crate::steward::tests::typed;
 use axum::extract::{RawQuery, State};
 use axum::http::{HeaderMap, StatusCode};
 use axum::routing::{get, post};
@@ -467,11 +468,11 @@ async fn disconnecting_withdrawing_consent_or_forgetting_stops_and_removes_the_t
     assert_eq!(s.lock().unwrap().cursors.len(), polled, "no longer receiving");
 
     connected(&app, &url, &s).await;
-    app.steward_consent(&json!({ "agree": false })).unwrap();
+    app.steward_consent(typed(json!({ "agree": false }))).unwrap();
     assert!(app.db.weixin_link().unwrap().is_none() && !app.cfg.layout.steward_weixin().exists());
     assert!(app.weixin_connect().is_err(), "not without the steward's consent");
 
-    app.steward_consent(&json!({ "agree": true })).unwrap();
+    app.steward_consent(typed(json!({ "agree": true }))).unwrap();
     connected(&app, &url, &s).await;
     app.forget_steward().unwrap();
     assert!(app.db.weixin_link().unwrap().is_none() && !app.cfg.layout.steward_weixin().exists());
@@ -773,7 +774,7 @@ async fn typing_stops_when_the_answer_is_stopped() {
         .updates
         .push_back(json!({ "ret": 0, "msgs": [said(111, "me", &slow, "c1"), said(112, "me", "后面的", "c2")] }));
     until("typing again", || s.lock().unwrap().typing.iter().filter(|t| **t == 1).count() >= 2).await;
-    app.steward_consent(&json!({ "agree": false })).unwrap();
+    app.steward_consent(typed(json!({ "agree": false }))).unwrap();
     let typed = s.lock().unwrap().typing.len();
     tokio::time::sleep(Duration::from_millis(300)).await;
     assert_eq!(s.lock().unwrap().typing.len(), typed, "no more typing after the answer stopped");
@@ -851,7 +852,7 @@ async fn an_answer_left_by_a_disconnect_stops_when_consent_goes() {
         if forget {
             app.forget_steward().unwrap();
         } else {
-            app.steward_consent(&json!({ "agree": false })).unwrap();
+            app.steward_consent(typed(json!({ "agree": false }))).unwrap();
         }
         until("stopped", || app.steward.doing.lock().unwrap().is_none()).await;
         std::fs::write(&go, "").unwrap();
@@ -1040,7 +1041,10 @@ async fn a_brief_goes_to_wechat_only_when_chosen_within_24_hours_and_else_when_t
     let app = ready("brief", &url);
     let to = |app: &App| app.steward_view(Lang::Zh, None).unwrap()["setup"]["briefTo"][0].clone();
     assert_eq!((to(&app)["field"].as_str(), to(&app)["enabled"].as_bool()), (Some("briefWeixin"), Some(false)));
-    assert!(app.save_steward_settings(&json!({ "briefWeixin": true })).is_err(), "not before WeChat is connected");
+    assert!(
+        app.save_steward_settings(typed(json!({ "briefWeixin": true }))).is_err(),
+        "not before WeChat is connected"
+    );
 
     connected(&app, &url, &s).await;
     assert_eq!(to(&app)["enabled"], true);
@@ -1059,7 +1063,7 @@ async fn a_brief_goes_to_wechat_only_when_chosen_within_24_hours_and_else_when_t
     assert!(brief_sent(&app, &first).is_null());
 
     // Chosen, within the 24 hours: it goes at once, in the latest message's context.
-    app.save_steward_settings(&json!({ "briefWeixin": true })).unwrap();
+    app.save_steward_settings(typed(json!({ "briefWeixin": true }))).unwrap();
     let second = app.steward_brief().await.unwrap()["id"].as_str().unwrap().to_string();
     until("the brief sent", || s.lock().unwrap().sent.len() == 2).await;
     let (context, text) = texts_sent(&s)[1].clone();
@@ -1087,7 +1091,7 @@ async fn a_brief_goes_to_wechat_only_when_chosen_within_24_hours_and_else_when_t
     // Turned off: what waited does not go.
     context_aged(&app, 25);
     let fourth = app.steward_brief().await.unwrap()["id"].as_str().unwrap().to_string();
-    app.save_steward_settings(&json!({ "briefWeixin": false })).unwrap();
+    app.save_steward_settings(typed(json!({ "briefWeixin": false }))).unwrap();
     assert_eq!(app.db.weixin_brief(&fourth).unwrap(), None);
     s.lock()
         .unwrap()
@@ -1097,7 +1101,7 @@ async fn a_brief_goes_to_wechat_only_when_chosen_within_24_hours_and_else_when_t
     assert_eq!(texts_sent(&s)[4].1, "收到", "only the answer");
 
     // Disconnected: one waiting is noted as not sent, and the kept context goes with the file.
-    app.save_steward_settings(&json!({ "briefWeixin": true })).unwrap();
+    app.save_steward_settings(typed(json!({ "briefWeixin": true }))).unwrap();
     context_aged(&app, 25);
     let fifth = app.steward_brief().await.unwrap()["id"].as_str().unwrap().to_string();
     app.weixin_disconnect().unwrap();
@@ -1120,7 +1124,7 @@ async fn only_the_latest_brief_waiting_goes_when_the_person_writes() {
         .updates
         .push_back(json!({ "ret": 0, "get_updates_buf": "c1", "msgs": [said(1, "me", "你好", "ctx-1")] }));
     until("answered", || s.lock().unwrap().sent.len() == 1).await;
-    app.save_steward_settings(&json!({ "briefWeixin": true })).unwrap();
+    app.save_steward_settings(typed(json!({ "briefWeixin": true }))).unwrap();
     context_aged(&app, 30);
     let older = app.steward_brief().await.unwrap()["id"].as_str().unwrap().to_string();
     let newer = app.steward_brief().await.unwrap()["id"].as_str().unwrap().to_string();

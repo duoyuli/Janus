@@ -31,6 +31,20 @@ const TEXT_MAX: usize = 300;
 const GOAL_MAX: usize = 2000;
 const DAY_MS: i64 = 24 * 3600 * 1000;
 
+/// A follow-up ticked off or brought back (`PUT /api/steward/follow-ups/{id}`).
+#[derive(serde::Deserialize)]
+pub struct FollowUpTick {
+    pub done: bool,
+}
+
+/// A follow-up the person passes to team `workspace` with `goal`, the one they were shown, maybe
+/// edited (`POST /api/steward/follow-ups/{id}/send`).
+#[derive(serde::Deserialize)]
+pub struct FollowUpSend {
+    pub workspace: String,
+    pub goal: String,
+}
+
 impl App {
     /// The `add_follow_up` tool: `text`, `due` (Janus's time zone), the `team` it is for (a team
     /// the person lets the steward see) and the wiki `page` it is about, both optional.
@@ -266,13 +280,13 @@ impl App {
         ))
     }
 
-    /// Tick follow-up `id` off (`done: true`) or bring it back; with no body, drop it.
-    pub fn edit_follow_up(&self, id: &str, body: Option<&Value>) -> Result<Value> {
+    /// Tick follow-up `id` off or bring it back (`done`); with none, drop it.
+    pub fn edit_follow_up(&self, id: &str, done: Option<bool>) -> Result<Value> {
         let mut f = self.db.follow_up(id)?.context("没有这条跟进")?;
-        match body {
+        match done {
             None => self.db.drop_follow_up(id)?,
-            Some(b) => {
-                f.done_at = b["done"].as_bool().unwrap_or(true).then(now_ms);
+            Some(done) => {
+                f.done_at = done.then(now_ms);
                 // The person's own say: ticked off by them, or open again.
                 f.closed_why = None;
                 self.db.put_follow_up(&f)?;
@@ -284,7 +298,7 @@ impl App {
 
     /// The person passes follow-up `id` to team `workspace` with `goal` (the one they were shown,
     /// maybe edited): a goal run of that team, once.
-    pub fn send_follow_up(&self, id: &str, body: &Value) -> Result<Value> {
+    pub fn send_follow_up(&self, id: &str, ask: FollowUpSend) -> Result<Value> {
         let _one = self.steward.delegating.lock().unwrap();
         let f = self.db.follow_up(id)?.context("没有这条跟进")?;
         if f.done_at.is_some() {
@@ -293,8 +307,8 @@ impl App {
         if self.follow_up_out(&f)? {
             bail!("这条跟进已经派出去了");
         }
-        let ws = self.workspace(body["workspace"].as_str().unwrap_or_default()).context("没有这个团队")?;
-        let goal = body["goal"].as_str().map(str::trim).unwrap_or_default();
+        let ws = self.workspace(&ask.workspace).context("没有这个团队")?;
+        let goal = ask.goal.trim();
         if goal.is_empty() {
             bail!("目标是空的");
         }

@@ -24,7 +24,7 @@ use crate::status::{RunKind, RunStatus};
 use crate::text::{Clock, clip};
 use crate::util::{new_id, now_ms};
 use anyhow::{Context, Result, anyhow, bail};
-use serde_json::{Map, Value, json};
+use serde_json::{Value, json};
 use std::sync::Arc;
 
 const DAY: i64 = 24 * 3600 * 1000;
@@ -184,6 +184,13 @@ fn goal_text(d: &Delegation, c: &Clock, l: Lang) -> String {
 }
 
 /// A refusal of a run's action, as the steward reads it.
+/// A draft the person sends (`POST /api/steward/drafts/{id}/send`): the goal as they edited it,
+/// none to send it as written.
+#[derive(serde::Deserialize, Default)]
+pub struct DraftSend {
+    pub goal: Option<String>,
+}
+
 /// The person's message the wake answers.
 fn answering(wake: &Wake) -> Result<&Message> {
     wake.said.as_ref().context("只有回答用户的消息时才能这样做")
@@ -206,11 +213,17 @@ impl App {
     /// Set what the steward may do with each team named in `teams` (workspace id to `off`,
     /// `ask` or `auto`) in `s`; whether anything changed. `off` drops the entry: a team not listed
     /// is off.
-    pub(super) fn set_steward_teams(&self, s: &mut Settings, teams: &Map<String, Value>) -> Result<bool> {
+    pub(super) fn set_steward_teams(
+        &self,
+        s: &mut Settings,
+        teams: &std::collections::BTreeMap<String, TeamAccess>,
+    ) -> Result<bool> {
+        if teams.is_empty() {
+            return Ok(false);
+        }
         let known: Vec<String> = self.workspaces()?.into_iter().map(|w| w.id).collect();
         let mut changed = false;
-        for (id, v) in teams {
-            let access = v.as_str().and_then(TeamAccess::parse).with_context(|| format!("看不懂团队 {id} 的设置"))?;
+        for (id, &access) in teams {
             if access != TeamAccess::Off && !known.contains(id) {
                 bail!("工作区 {id} 不存在");
             }
@@ -536,9 +549,9 @@ impl App {
     }
 
     /// The person sends draft `id` from the app (`goal`: the goal as they edited it).
-    pub fn send_steward_draft(&self, id: &str, body: &Value) -> Result<Value> {
+    pub fn send_steward_draft(&self, id: &str, ask: DraftSend) -> Result<Value> {
         let d = self.db.delegation(id)?.context("没有这个草稿")?;
-        let run = self.send_draft(&d, body["goal"].as_str(), None)?;
+        let run = self.send_draft(&d, ask.goal.as_deref(), None)?;
         self.steward_changed();
         Ok(json!({ "run": run }))
     }

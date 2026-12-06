@@ -372,10 +372,34 @@ fn janus_key(records: JanusRecords, run: &str) -> String {
     format!("janus:{records}:{run}")
 }
 
+/// A source the person adds (`POST /api/steward/sources`): its kind and its fields.
+#[derive(Deserialize)]
+pub struct NewSource {
+    pub kind: SourceKind,
+    #[serde(flatten)]
+    pub edit: SourceEdit,
+}
+
+/// What a change to a source names (`PUT /api/steward/sources/{id}`); the rest stays. `path` is a
+/// folder's; `records` and `janus` a sessions source's; `apps` (every app's tier) and `app` (one
+/// app's) a notifications source's; `both` a connector's.
+#[derive(Deserialize, Default)]
+pub struct SourceEdit {
+    pub name: Option<String>,
+    pub enabled: Option<bool>,
+    pub path: Option<String>,
+    pub records: Option<Vec<RecordsAsked>>,
+    pub janus: Option<Vec<JanusRecords>>,
+    pub apps: Option<Vec<TierAsked>>,
+    pub app: Option<TierAsked>,
+    /// Which connectors' mail a connector collects though another collects it too.
+    pub both: Option<Vec<Preset>>,
+}
+
 /// A folder of session records as the app sends it: one already read names its agent (`of`); one
 /// the person just picked does not, and is worked out from the folder.
 #[derive(Deserialize)]
-struct RecordsAsked {
+pub struct RecordsAsked {
     of: Option<Runtime>,
     path: String,
 }
@@ -444,7 +468,7 @@ fn sessions(source: &Source, known: &std::collections::HashMap<String, i64>) -> 
 
 /// An app's tier as the app sends it.
 #[derive(Deserialize)]
-struct TierAsked {
+pub struct TierAsked {
     app: String,
     tier: Tier,
 }
@@ -611,9 +635,9 @@ impl App {
     /// Add a source from the app: `kind` and its fields. A sessions source without `records`
     /// reads Janus's chats and team runs, and each agent's usual place in the person's home that
     /// is there; a notifications source reads Notification Center's database.
-    pub fn add_steward_source(&self, body: &Value) -> Result<Value> {
+    pub fn add_steward_source(&self, ask: NewSource) -> Result<Value> {
         let _acting = self.steward.acting.lock().unwrap();
-        let kind = body["kind"].as_str().and_then(SourceKind::parse).context("未知的信息源类型")?;
+        let kind = ask.kind;
         // One of each: two would read the same sessions or notifications, and tell each twice.
         if kind.only_one() && self.db.list::<Source>()?.iter().any(|s| s.kind == kind) {
             match kind {
@@ -654,19 +678,18 @@ impl App {
             // An account is connected through its sign-in (`connect_begin`), not added here.
             SourceKind::Connector => anyhow::bail!("连接账号要走「添加 › 连接」"),
         }
-        self.edit_source(&mut source, body)?;
+        self.edit_source(&mut source, ask.edit)?;
         self.db.put_granted(&source, crate::util::now_ms())?;
         self.steward_changed();
         Ok(serde_json::to_value(&source)?)
     }
 
-    /// Change a source: any of `name`, `enabled`, `path` (a folder's), `records`, `janus`, `apps`
-    /// (every app's tier), `app` (one app's, `{app, tier}`), `organize`.
-    pub fn update_steward_source(&self, id: &str, body: &Value) -> Result<Option<Value>> {
+    /// Change a source: what `ask` names.
+    pub fn update_steward_source(&self, id: &str, ask: SourceEdit) -> Result<Option<Value>> {
         let _acting = self.steward.acting.lock().unwrap();
         let Some(mut source) = self.db.get::<Source>(id)? else { return Ok(None) };
         let before = (source.enabled, source.apps.iter().map(|a| (a.app.clone(), a.tier)).collect::<Vec<_>>());
-        self.edit_source(&mut source, body)?;
+        self.edit_source(&mut source, ask)?;
         let after = (source.enabled, source.apps.iter().map(|a| (a.app.clone(), a.tier)).collect::<Vec<_>>());
         // Pausing a source or changing an app's tier changes what may be judged: the grant rises.
         let now = crate::util::now_ms();
@@ -696,11 +719,11 @@ impl App {
         Ok(Some(serde_json::to_value(&source)?))
     }
 
-    fn edit_source(&self, source: &mut Source, body: &Value) -> Result<()> {
-        if let Some(name) = body["name"].as_str() {
+    fn edit_source(&self, source: &mut Source, ask: SourceEdit) -> Result<()> {
+        if let Some(name) = ask.name {
             source.name = name.trim().to_string();
         }
-        if let Some(on) = body["enabled"].as_bool() {
+        if let Some(on) = ask.enabled {
             // Resumed: what came while it was paused is collected, not judged.
             if on && !source.enabled {
                 source.judge_from(crate::util::now_ms());
@@ -708,11 +731,11 @@ impl App {
             source.enabled = on;
         }
         // Which connectors' mail a connector collects though another collects it too.
-        if let (Some(c), Some(both)) = (source.connector.as_mut(), body.get("both")) {
-            c.both = serde_json::from_value(both.clone()).context("两边都收的写得不对")?;
+        if let (Some(c), Some(both)) = (source.connector.as_mut(), ask.both) {
+            c.both = both;
         }
         if source.kind == SourceKind::Folder {
-            if let Some(path) = body["path"].as_str() {
+            if let Some(path) = &ask.path {
                 let p = crate::util::expand_home(path.trim(), &self.cfg.host_home);
                 if !p.is_absolute() || !p.is_dir() {
                     anyhow::bail!("文件夹 {} 不存在", p.display());
@@ -723,9 +746,7 @@ impl App {
                 anyhow::bail!("要选一个文件夹");
             }
         }
-        if source.kind == SourceKind::Sessions && body.get("records").is_some() {
-            let asked: Vec<RecordsAsked> =
-                serde_json::from_value(body["records"].clone()).context("会话记录的目录写得不对")?;
+        if let (SourceKind::Sessions, Some(asked)) = (source.kind, ask.records) {
             source.records = vec![];
             for r in asked {
                 let r = records_dir(r, &self.cfg.host_home)?;
@@ -734,17 +755,14 @@ impl App {
                 }
             }
         }
-        if source.kind == SourceKind::Sessions && body.get("janus").is_some() {
-            let asked: Vec<JanusRecords> =
-                serde_json::from_value(body["janus"].clone()).context("Janus 的会话写得不对")?;
+        if let (SourceKind::Sessions, Some(asked)) = (source.kind, ask.janus) {
             // Always in the same order, whichever the person added back first.
             source.janus = JanusRecords::ALL.iter().copied().filter(|r| asked.contains(r)).collect();
         }
-        if source.kind == SourceKind::Notifications && (body.get("apps").is_some() || body.get("app").is_some()) {
-            let asked: Vec<TierAsked> = match body.get("app") {
+        if source.kind == SourceKind::Notifications && (ask.apps.is_some() || ask.app.is_some()) {
+            let asked: Vec<TierAsked> = match (ask.app, ask.apps) {
                 // One app's tier; the others' stay as they are.
-                Some(one) => {
-                    let one: TierAsked = serde_json::from_value(one.clone()).context("应用写得不对")?;
+                (Some(one), _) => {
                     let mut all: Vec<TierAsked> =
                         source.tiers().map(|a| TierAsked { app: a.app.clone(), tier: a.tier }).collect();
                     match all.iter_mut().find(|a| a.app == one.app) {
@@ -753,7 +771,7 @@ impl App {
                     }
                     all
                 }
-                None => serde_json::from_value(body["apps"].clone()).context("应用列表写得不对")?,
+                (None, apps) => apps.unwrap_or_default(),
             };
             let now = crate::util::now_ms();
             let mut apps: Vec<AppTier> = vec![];

@@ -8,6 +8,7 @@ use super::tests::ready;
 use super::*;
 use crate::db::{BatchState, Claim, Judged, LogEntry, Message, MessageKind, Outcome, Refused, Snapshot};
 use crate::lang::Lang;
+use crate::steward::tests::typed;
 use std::path::PathBuf;
 use std::sync::Arc;
 
@@ -23,10 +24,10 @@ const MINUTE: i64 = 60 * 1000;
 fn judging(name: &str) -> (Arc<App>, String, PathBuf) {
     let (app, d) = ready(name);
     app.save_time_zone(&json!({ "zone": noon_zone() })).unwrap();
-    app.save_steward_settings(&json!({ "quietFrom": "00:00", "quietTo": "00:00" })).unwrap();
+    app.save_steward_settings(typed(json!({ "quietFrom": "00:00", "quietTo": "00:00" }))).unwrap();
     let db = d.join("usernoted/db");
     notifications::fake_db(&db, &[]);
-    let v = app.add_steward_source(&json!({ "kind": "notifications" })).unwrap();
+    let v = app.add_steward_source(typed(json!({ "kind": "notifications" }))).unwrap();
     let id = v["id"].as_str().unwrap().to_string();
     let mut s = app.db.get::<Source>(&id).unwrap().unwrap();
     s.path = db.to_string_lossy().into_owned();
@@ -36,7 +37,7 @@ fn judging(name: &str) -> (Arc<App>, String, PathBuf) {
         { "app": WECHAT, "tier": "collect" },
         { "app": MAIL, "tier": "judge" },
     ]);
-    app.update_steward_source(&id, &json!({ "apps": apps })).unwrap();
+    app.update_steward_source(&id, typed(json!({ "apps": apps }))).unwrap();
     (app, id, db)
 }
 
@@ -121,23 +122,23 @@ async fn only_what_came_while_judging_was_on_is_judged_once_by_when_it_came() {
     app.db.put(&settings, 0).unwrap();
     let c = app.clock();
     let hhmm = |ms: i64| c.format(crate::util::now_ms() - ms, "%H:%M");
-    app.save_steward_settings(&json!({ "quietFrom": hhmm(120 * MINUTE), "quietTo": hhmm(60 * MINUTE) })).unwrap();
+    app.save_steward_settings(typed(json!({ "quietFrom": hhmm(120 * MINUTE), "quietTo": hhmm(60 * MINUTE) }))).unwrap();
     notifications::fake_db(&db, &[Fake::new(SLACK, "夜里", "随便", ago(90 * MINUTE))]);
     app.collect_steward(&[SourceKind::Notifications]).await.unwrap();
     assert_eq!(state(&app, "夜里"), "held");
     let e = app.db.seen_events(0).unwrap().into_iter().find(|e| e.title.as_deref() == Some("夜里")).unwrap();
     assert!((e.expires_at - (crate::util::now_ms() - 90 * MINUTE + 6 * 60 * MINUTE)).abs() < 2000);
-    app.save_steward_settings(&json!({ "quietFrom": "00:00", "quietTo": "00:00" })).unwrap();
+    app.save_steward_settings(typed(json!({ "quietFrom": "00:00", "quietTo": "00:00" }))).unwrap();
 
-    app.update_steward_source(&id, &json!({ "enabled": false })).unwrap();
+    app.update_steward_source(&id, typed(json!({ "enabled": false }))).unwrap();
     std::thread::sleep(std::time::Duration::from_millis(30));
     notifications::fake_db(&db, &[Fake::new(SLACK, "暂停时", "随便", ago(10))]);
-    app.update_steward_source(&id, &json!({ "enabled": true })).unwrap();
+    app.update_steward_source(&id, typed(json!({ "enabled": true }))).unwrap();
     app.collect_steward(&[SourceKind::Notifications]).await.unwrap();
-    app.save_steward_settings(&json!({ "proactive": false })).unwrap();
+    app.save_steward_settings(typed(json!({ "proactive": false }))).unwrap();
     std::thread::sleep(std::time::Duration::from_millis(30));
     notifications::fake_db(&db, &[Fake::new(SLACK, "关着时", "随便", ago(10))]);
-    app.save_steward_settings(&json!({ "proactive": true })).unwrap();
+    app.save_steward_settings(typed(json!({ "proactive": true }))).unwrap();
     app.collect_steward(&[SourceKind::Notifications]).await.unwrap();
     let titles: Vec<String> = seen(&app).into_iter().map(|(t, _)| t).collect();
     assert_eq!(titles, ["夜里"], "what came while paused or off is not judged");
@@ -220,7 +221,7 @@ async fn a_batch_is_judged_while_the_person_is_idle_one_decision_each_with_its_o
 #[tokio::test]
 async fn a_judgment_with_no_address_goes_to_the_provider_s_own() {
     let (app, _, db) = judging("judge-no-address");
-    app.save_steward_settings(&json!({ "baseUrl": "" })).unwrap();
+    app.save_steward_settings(typed(json!({ "baseUrl": "" }))).unwrap();
     arrive(&app, &db, &[Fake::new(SLACK, "王总", "急：报价今天就要", soon())]).await;
     app.db.age_for_test(5 * MINUTE).unwrap();
     app.steward_judge_tick().await.unwrap();
@@ -307,7 +308,7 @@ async fn withdrawing_consent_or_a_lower_tier_stops_what_was_claimed_before() {
     let at = soon();
     arrive(&app, &db, &[Fake::new(SLACK, "甲", "随便", at), Fake::new(MAIL, "丁", "随便", at + 1.0)]).await;
     let claim = app.db.claim(&snapshot(&app), crate::util::now_ms(), app.cfg.steward_first_wait).unwrap().unwrap();
-    app.steward_consent(&json!({ "agree": false })).unwrap();
+    app.steward_consent(typed(json!({ "agree": false }))).unwrap();
     assert!(
         app.db.admit(&claim.attempt, crate::util::now_ms()).unwrap().is_err(),
         "no request after the consent is withdrawn"
@@ -320,7 +321,7 @@ async fn withdrawing_consent_or_a_lower_tier_stops_what_was_claimed_before() {
 
     // Back on, only what comes after is judged; then Slack goes down to collect only, and Mail is
     // turned off.
-    app.steward_consent(&json!({ "agree": true })).unwrap();
+    app.steward_consent(typed(json!({ "agree": true }))).unwrap();
     assert!(
         app.db.claim(&snapshot(&app), crate::util::now_ms(), app.cfg.steward_first_wait).unwrap().is_none(),
         "the old ones stay revoked"
@@ -333,11 +334,11 @@ async fn withdrawing_consent_or_a_lower_tier_stops_what_was_claimed_before() {
     let at = since as f64 / 1000.0 + 0.01;
     arrive(&app, &db, &[Fake::new(SLACK, "乙", "随便", at), Fake::new(MAIL, "丙", "随便", at)]).await;
     let claim = app.db.claim(&snapshot(&app), crate::util::now_ms(), app.cfg.steward_first_wait).unwrap().unwrap();
-    app.update_steward_source(&id, &json!({ "app": { "app": SLACK, "tier": "collect" } })).unwrap();
+    app.update_steward_source(&id, typed(json!({ "app": { "app": SLACK, "tier": "collect" } }))).unwrap();
     assert!(app.db.admit(&claim.attempt, crate::util::now_ms()).unwrap().is_err());
     assert_eq!(state(&app, "乙"), "revoked", "a lower tier revokes what waits");
     assert_eq!(state(&app, "丙"), "queued", "another app's events stay");
-    app.update_steward_source(&id, &json!({ "app": { "app": MAIL, "tier": "off" } })).unwrap();
+    app.update_steward_source(&id, typed(json!({ "app": { "app": MAIL, "tier": "off" } }))).unwrap();
     assert_eq!(state(&app, "丙"), "revoked", "so does turning the app off");
     let tiers: Vec<(String, Tier)> =
         app.db.get::<Source>(&id).unwrap().unwrap().apps.iter().map(|a| (a.app.clone(), a.tier)).collect();
@@ -353,9 +354,9 @@ async fn withdrawing_consent_or_a_lower_tier_stops_what_was_claimed_before() {
 
     // A key saved and proactive judging turned off raise the grant too.
     let g = app.db.grant().unwrap();
-    app.save_steward_settings(&json!({ "key": "sk-other" })).unwrap();
-    app.save_steward_settings(&json!({ "proactive": false })).unwrap();
-    app.save_steward_settings(&json!({ "briefAt": "09:00" })).unwrap();
+    app.save_steward_settings(typed(json!({ "key": "sk-other" }))).unwrap();
+    app.save_steward_settings(typed(json!({ "proactive": false }))).unwrap();
+    app.save_steward_settings(typed(json!({ "briefAt": "09:00" }))).unwrap();
     assert_eq!(app.db.grant().unwrap(), g + 2, "the brief's time is not a grant");
     app.forget_steward().unwrap();
     assert_eq!(app.db.grant().unwrap(), g + 4, "forgetting withdraws the consent, then removes all: two more");
@@ -433,7 +434,7 @@ async fn a_judgment_cut_off_by_a_restart_is_tried_again() {
 async fn a_failed_judgment_does_not_hold_the_brief_back() {
     let (app, _, _) = judging("judge-brief");
     app.steward.failure.lock().unwrap().insert(work::Job::Judge, super::Failure { at: 0, why: "模型不可用".into() });
-    app.save_steward_settings(&json!({ "briefAt": "00:00" })).unwrap();
+    app.save_steward_settings(typed(json!({ "briefAt": "00:00" }))).unwrap();
     app.steward_tick().await.unwrap();
     assert!(app.db.latest_brief().unwrap().is_some());
     let view = app.steward_view(Lang::Zh, None).unwrap();
@@ -447,7 +448,7 @@ async fn the_quiet_hours_hold_what_comes_and_a_digest_lists_it_after() {
     let c = app.clock();
     let (_, minute) = c.today();
     let hhmm = |m: i64| format!("{:02}:{:02}", m.rem_euclid(1440) / 60, m.rem_euclid(60));
-    app.save_steward_settings(&json!({ "quietFrom": hhmm(minute - 60), "quietTo": hhmm(minute + 60) })).unwrap();
+    app.save_steward_settings(typed(json!({ "quietFrom": hhmm(minute - 60), "quietTo": hhmm(minute + 60) }))).unwrap();
     arrive(&app, &db, &[Fake::new(SLACK, "甲", "急 夜里的", soon())]).await;
     assert_eq!(state(&app, "甲"), "held", "held as it came, before any minute's judging");
     app.steward_judge_tick().await.unwrap();
@@ -455,7 +456,7 @@ async fn the_quiet_hours_hold_what_comes_and_a_digest_lists_it_after() {
     assert!(app.db.messages(0).unwrap().iter().all(|m| m.kind != MessageKind::Digest), "no digest in the quiet hours");
 
     // The quiet hours end: the first idle minute lists what was held, once.
-    app.save_steward_settings(&json!({ "quietFrom": hhmm(minute - 120), "quietTo": hhmm(minute - 60) })).unwrap();
+    app.save_steward_settings(typed(json!({ "quietFrom": hhmm(minute - 120), "quietTo": hhmm(minute - 60) }))).unwrap();
     app.steward_judge_tick().await.unwrap();
     assert_eq!(state(&app, "甲"), "digested");
     let view = app.steward_view(Lang::Zh, None).unwrap();
@@ -496,9 +497,9 @@ async fn a_removed_source_s_tell_says_so_and_no_words_of_them_stay() {
     arrive(&app, &db, &[Fake::new(SLACK, "甲", "急 合同", at)]).await;
     app.steward_judge_tick().await.unwrap();
     // One held in the quiet hours, listed when they end.
-    app.save_steward_settings(&json!({ "quietFrom": hhmm(minute - 60), "quietTo": hhmm(minute + 60) })).unwrap();
+    app.save_steward_settings(typed(json!({ "quietFrom": hhmm(minute - 60), "quietTo": hhmm(minute + 60) }))).unwrap();
     arrive(&app, &db, &[Fake::new(SLACK, "乙", "唯一的标记词", at + 1.0)]).await;
-    app.save_steward_settings(&json!({ "quietFrom": hhmm(minute - 120), "quietTo": hhmm(minute - 60) })).unwrap();
+    app.save_steward_settings(typed(json!({ "quietFrom": hhmm(minute - 120), "quietTo": hhmm(minute - 60) }))).unwrap();
     app.steward_judge_tick().await.unwrap();
     assert_eq!(state(&app, "乙"), "digested");
     app.remove_steward_source(&id).unwrap();
@@ -517,7 +518,7 @@ async fn a_judgment_uses_the_key_saved_with_the_settings_it_read() {
     let (app, _, _) = judging("judge-key");
     let (before, grant) = app.db.granted_settings().unwrap();
     assert!(app.steward_key(&before).is_ok());
-    app.save_steward_settings(&json!({ "baseUrl": "https://other.example/v1", "key": "sk-new" })).unwrap();
+    app.save_steward_settings(typed(json!({ "baseUrl": "https://other.example/v1", "key": "sk-new" }))).unwrap();
     assert!(app.steward_key(&before).is_err(), "settings read before do not get the key saved since");
     let (after, now) = app.db.granted_settings().unwrap();
     assert_eq!(
@@ -639,11 +640,11 @@ async fn a_digest_counts_what_was_held_too_long_and_old_judging_goes() {
     let (app, _, db) = judging("judge-stale");
     let (_, minute) = app.clock().today();
     let hhmm = |m: i64| format!("{:02}:{:02}", m.rem_euclid(1440) / 60, m.rem_euclid(60));
-    app.save_steward_settings(&json!({ "quietFrom": hhmm(minute - 60), "quietTo": hhmm(minute + 60) })).unwrap();
+    app.save_steward_settings(typed(json!({ "quietFrom": hhmm(minute - 60), "quietTo": hhmm(minute + 60) }))).unwrap();
     arrive(&app, &db, &[Fake::new(SLACK, "甲", "早就留下的", soon())]).await;
     app.db.age_for_test(4 * 24 * 60 * MINUTE).unwrap();
     arrive(&app, &db, &[Fake::new(SLACK, "乙", "刚留下的", soon() + 1.0)]).await;
-    app.save_steward_settings(&json!({ "quietFrom": hhmm(minute - 120), "quietTo": hhmm(minute - 60) })).unwrap();
+    app.save_steward_settings(typed(json!({ "quietFrom": hhmm(minute - 120), "quietTo": hhmm(minute - 60) }))).unwrap();
     app.steward_judge_tick().await.unwrap();
     assert_eq!((state(&app, "甲"), state(&app, "乙")), ("stale".into(), "digested".into()));
     let digest = app.db.messages(0).unwrap().into_iter().find(|m| m.kind == MessageKind::Digest).unwrap();
@@ -652,7 +653,7 @@ async fn a_digest_counts_what_was_held_too_long_and_old_judging_goes() {
     assert_eq!(view["seen"]["today"][2]["n"], 1, "today's: 乙 held, 甲 came days ago: {}", view["seen"]);
 
     // Only one notifications source: a second would tell each notification twice.
-    let refused = app.add_steward_source(&json!({ "kind": "notifications" })).unwrap_err().to_string();
+    let refused = app.add_steward_source(typed(json!({ "kind": "notifications" }))).unwrap_err().to_string();
     assert!(refused.contains("已经有一个"), "{refused}");
 
     assert_eq!(app.db.prune_judging(crate::util::now_ms()).unwrap(), 0, "nothing is a month old");
@@ -679,6 +680,6 @@ async fn not_getting_to_the_model_is_no_failure_and_the_quiet_hours_stop_request
     let hhmm = |m: i64| format!("{:02}:{:02}", m.rem_euclid(1440) / 60, m.rem_euclid(60));
     let claim = app.db.claim(&snapshot(&app), crate::util::now_ms(), app.cfg.steward_first_wait).unwrap().unwrap();
     assert!(app.judge_admit(&claim.attempt).is_ok());
-    app.save_steward_settings(&json!({ "quietFrom": hhmm(minute - 60), "quietTo": hhmm(minute + 60) })).unwrap();
+    app.save_steward_settings(typed(json!({ "quietFrom": hhmm(minute - 60), "quietTo": hhmm(minute + 60) }))).unwrap();
     assert!(app.judge_admit(&claim.attempt).unwrap_err().contains("quiet"));
 }
