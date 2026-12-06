@@ -73,6 +73,13 @@ pub(super) async fn guard(State((app, via)): State<(Arc<App>, Via)>, mut req: Re
         return next.run(req).await;
     }
     let peer = req.extensions().get::<ConnectInfo<SocketAddr>>().map(|c| c.0.ip());
+    if path.starts_with("/oauth/") {
+        // A sign-in coming back in the person's browser on this Mac: the loopback listener only.
+        if via == Via::Lan || !peer.is_some_and(|ip| ip.is_loopback()) {
+            return StatusCode::NOT_FOUND.into_response();
+        }
+        return next.run(req).await;
+    }
     if via == Via::Lan {
         let why = if !app.lan_listening() {
             Some("手机访问已关闭")

@@ -199,6 +199,7 @@ impl Db {
             params![ConfigKind::StewardSource.as_str(), source],
         )?;
         tx.execute("DELETE FROM steward_items WHERE source = ?1", params![source])?;
+        tx.execute("DELETE FROM steward_skipped WHERE source = ?1", params![source])?;
         tx.execute(
             "UPDATE steward_evidence SET title = NULL, subtitle = NULL, body = NULL WHERE source = ?1",
             params![source],

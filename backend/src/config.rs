@@ -40,6 +40,10 @@ pub struct Settings {
     /// Where binding the steward to WeChat starts: `JANUS_WEIXIN_URL`, default Tencent's iLink
     /// (`https://ilinkai.weixin.qq.com`). Only the tests set it, to a stand-in on the loopback.
     pub weixin_url: String,
+    /// Where the steward's connector presets are reached instead of their makers' servers:
+    /// `JANUS_CONNECTORS_URL`, each preset under it (`<it>/github`). Empty, the default, for the
+    /// makers' own. Only the tests set it, to a stand-in on the loopback.
+    pub connectors_url: String,
     /// The waits the end-to-end tests shorten (`Timers`).
     pub timers: Timers,
 }
@@ -160,6 +164,7 @@ static SETTINGS: LazyLock<Settings> = LazyLock::new(|| {
             .unwrap_or_else(|| PathBuf::from(std::env::var("HOME").unwrap_or_default())),
         // Read lossily: a value that is not text fails as an address instead of reading as unset.
         weixin_url: pick("JANUS_WEIXIN_URL", "weixin_url", "https://ilinkai.weixin.qq.com"),
+        connectors_url: pick("JANUS_CONNECTORS_URL", "connectors_url", ""),
         lan_host: lan_host(std::env::var_os("JANUS_LAN_HOST").map(|v| v.to_string_lossy().into_owned()).as_deref()),
         timers: {
             let millis = |env: &str| parse_millis(std::env::var(env).ok().as_deref());

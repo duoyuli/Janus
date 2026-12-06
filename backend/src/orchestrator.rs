@@ -54,7 +54,7 @@ mod lead_tools;
 mod lifecycle;
 mod live;
 mod loops;
-mod mcp_client;
+pub(crate) mod mcp_client;
 mod mcp_router;
 mod mcp_server;
 mod memory;
@@ -1251,6 +1251,9 @@ pub struct Config {
     /// Where binding the steward to WeChat starts: Tencent's iLink, a stand-in in tests
     /// (`steward::weixin`).
     pub weixin_url: String,
+    /// Where the connector presets are reached; empty for their makers' own servers, a
+    /// stand-in in tests (`steward::connectors`).
+    pub connectors_url: String,
 }
 
 impl Config {

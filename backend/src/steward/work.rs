@@ -26,6 +26,8 @@ pub const TICK: std::time::Duration = std::time::Duration::from_secs(60);
 /// The sources each collection reads.
 pub const NOTICE_SOURCES: &[SourceKind] = &[SourceKind::Notifications];
 pub const OTHER_SOURCES: &[SourceKind] = &[SourceKind::Folder, SourceKind::Sessions];
+/// Connected accounts are looked at every minute, and each collected once it is due (`every`).
+pub const CONNECTOR_SOURCES: &[SourceKind] = &[SourceKind::Connector];
 /// How much of today's conversation a wake gets as history.
 const HISTORY_MAX: usize = 40;
 /// How far back the first look over what came in goes, before the wiki has been made.
@@ -160,8 +162,9 @@ impl App {
         // Each wake starts having read nothing from outside (`teams`).
         *self.steward.answering.lock().unwrap() = said.cloned();
         self.steward.outside.store(false, std::sync::atomic::Ordering::SeqCst);
-        // Nor any item it could cite in the wiki.
+        // Nor any item it could cite in the wiki, nor looked into any connector.
         self.steward.read_items.lock().unwrap().clear();
+        self.steward.connectors.looked.lock().unwrap().clear();
         self.steward_changed();
         // Said done also when the wake is dropped half way (its WeChat answering stopped).
         let _done = Awake(self);
@@ -172,6 +175,16 @@ impl App {
             let c = self.clock();
             let sources = self.db.list::<Source>()?;
             let mut system = prompts::system(l, settings.name(), &sources, &c.now_line());
+            // Who the person is in their accounts, to tell them from others mentioning them.
+            let me: Vec<String> = self.steward_me(&settings)?.into_iter().map(|(m, _)| m).collect();
+            if !me.is_empty() {
+                system.push_str(&tr!(
+                    l,
+                    "\n\n用户在各处的名字和地址：{}",
+                    "\n\nThe person's names and addresses: {}",
+                    me.join(", ")
+                ));
+            }
             let teams = if job.may_use(tools::Purpose::Team) { self.teams_prompt(&settings, l)? } else { None };
             if let Some(teams) = &teams {
                 system.push_str("\n\n");
@@ -191,7 +204,7 @@ impl App {
                 "history": history,
                 "prompt": prompt,
                 "images": images,
-                "tools": tools::definitions(l, job, teams.is_some()),
+                "tools": tools::definitions(l, job, teams.is_some(), self.has_source_tools()),
                 // Only against a model that never stops: lookups are counted by the tools.
                 "maxTurns": 40,
             });
@@ -234,7 +247,8 @@ impl App {
         let id = new_id("b");
         let prompt = prompts::brief(l, &since, &journal) + &new + &self.follow_up_teams(l)?;
         let text = self.wake(Job::Brief, Some(&id), prompt, vec![]).await?;
-        let m = Message { id, kind: MessageKind::Brief, text, at: now_ms(), via: Via::App, images: vec![] };
+        let m =
+            Message { id, kind: MessageKind::Brief, text, at: now_ms(), via: Via::App, images: vec![], looked: vec![] };
         // What came in for it, kept with it: items go (notifications after 30 days), the count stays.
         let names: std::collections::HashMap<String, String> =
             self.db.list::<Source>()?.into_iter().map(|s| (s.id, s.name)).collect();
@@ -312,6 +326,7 @@ impl App {
             at: now_ms(),
             via,
             images: vec![],
+            looked: vec![],
         })
     }
 
@@ -406,7 +421,9 @@ impl App {
         let Some(reply) = wake.await? else {
             return Ok(None);
         };
-        let m = Message { id, kind: MessageKind::Reply, text: reply, at: now_ms(), via: said.via, images: vec![] };
+        let looked = std::mem::take(&mut *self.steward.connectors.looked.lock().unwrap());
+        let m =
+            Message { id, kind: MessageKind::Reply, text: reply, at: now_ms(), via: said.via, images: vec![], looked };
         let kept = self.db.add_reply(&said.id, &m)?;
         self.steward_changed();
         Ok(kept.then_some(m))

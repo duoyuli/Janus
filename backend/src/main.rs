@@ -137,7 +137,7 @@ async fn main() -> Result<()> {
         }
         Some("--help" | "-h") => {
             println!(
-                "janus {}: local multi-agent workspace. Run without arguments to start the server.\n`janus migrate --dry-run` previews the data upgrade without changing anything.\n`janus guide` tells an agent how to set Janus up from a terminal (`janus status`, `janus agent`, `janus role`, `janus steward`), on the running Janus.\n\nSettings (environment, else ~/.janus/config.toml): JANUS_HOME, JANUS_ADDR (addr), JANUS_NODE (node), JANUS_MAX_CONCURRENT_ATTEMPTS (max_concurrent_attempts), JANUS_MAX_RUNNING_RUNS (max_running_runs), JANUS_MAX_AGENT_SESSIONS (max_agent_sessions), JANUS_MAX_OPEN_CHATS (max_open_chats), JANUS_RUN_TOKEN_BUDGET (run_token_budget), JANUS_HOST_HOME.\nFor tests only: JANUS_LAN_HOST, JANUS_WEIXIN_URL (weixin_url) and the JANUS_*_MS waits.\nSee docs/interfaces/20261031-configuration.md.",
+                "janus {}: local multi-agent workspace. Run without arguments to start the server.\n`janus migrate --dry-run` previews the data upgrade without changing anything.\n`janus guide` tells an agent how to set Janus up from a terminal (`janus status`, `janus agent`, `janus role`, `janus steward`), on the running Janus.\n\nSettings (environment, else ~/.janus/config.toml): JANUS_HOME, JANUS_ADDR (addr), JANUS_NODE (node), JANUS_MAX_CONCURRENT_ATTEMPTS (max_concurrent_attempts), JANUS_MAX_RUNNING_RUNS (max_running_runs), JANUS_MAX_AGENT_SESSIONS (max_agent_sessions), JANUS_MAX_OPEN_CHATS (max_open_chats), JANUS_RUN_TOKEN_BUDGET (run_token_budget), JANUS_HOST_HOME.\nFor tests only: JANUS_LAN_HOST, JANUS_WEIXIN_URL (weixin_url), JANUS_CONNECTORS_URL (connectors_url) and the JANUS_*_MS waits.\nSee docs/interfaces/20261031-configuration.md.",
                 VERSION
             );
             return Ok(());
@@ -183,6 +183,7 @@ async fn main() -> Result<()> {
         host_home: settings.host_home.clone(),
         lan_host: settings.lan_host.clone().map_err(anyhow::Error::msg)?,
         weixin_url: settings.weixin_url.clone(),
+        connectors_url: settings.connectors_url.clone(),
     };
     cfg.shorten(&settings.timers);
     let app = App::new(db, cfg);
@@ -221,6 +222,9 @@ async fn main() -> Result<()> {
     });
     periodic(&app, "steward notifications not collected", minute, minute, |app| async move {
         app.steward_collect_tick(steward::work::NOTICE_SOURCES).await
+    });
+    periodic(&app, "steward connectors not collected", minute.mul_f32(1.1), minute, |app| async move {
+        app.steward_collect_tick(steward::work::CONNECTOR_SOURCES).await
     });
     periodic(
         &app,

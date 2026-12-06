@@ -608,7 +608,7 @@ impl App {
         };
         // After the person's message even within its millisecond, so it reads after it.
         let at = now_ms().max(said.at + 1);
-        let m = Message { id, kind: MessageKind::Reply, text, at, via: said.via, images: vec![] };
+        let m = Message { id, kind: MessageKind::Reply, text, at, via: said.via, images: vec![], looked: vec![] };
         let kept = self.db.add_reply(&said.id, &m)?;
         self.steward_changed();
         Ok(kept.then_some(m))
@@ -921,7 +921,15 @@ mod tests {
     }
 
     fn said(at: i64) -> Message {
-        Message { id: "u2".into(), kind: MessageKind::User, text: "不派".into(), at, via: Via::App, images: vec![] }
+        Message {
+            id: "u2".into(),
+            kind: MessageKind::User,
+            text: "不派".into(),
+            at,
+            via: Via::App,
+            images: vec![],
+            looked: vec![],
+        }
     }
 
     #[test]
