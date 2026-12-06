@@ -12,9 +12,11 @@ axum = "0.8"
 rusqlite = { version = "0.41", features = ["bundled"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+# Writing a file whole through a temporary file beside it (`util::write_whole`); already in the
+# tree through native-tls.
 tempfile = "3"
 sha2 = "0.11"
-tokio = { version = "1", features = ["full"] }
+tokio = { version = "1", features = ["macros", "rt-multi-thread", "io-util", "net", "process", "sync", "time"] }
 toml = "0.8"
 tokio-stream = { version = "0.1", features = ["sync"] }
 tokio-util = { version = "0.7", features = ["compat"] }
