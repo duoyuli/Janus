@@ -440,6 +440,11 @@ pub const MIGRATIONS: &[Migration] = &[
         name: "Agent 的类型就是它的运行时：Agent 的记录去掉和 base 一样的 kind",
         steps: &[Step::Drop { at: Target::Config("connection"), field: "kind" }],
     },
+    Migration {
+        version: 69,
+        name: "管家的操作记录按种类读成各自的结构：改名前以助理身份写进 Wiki 的行记成用户写的，种类已经没有、数据不是 JSON 或缺了该有的字段的行删掉",
+        steps: &[Step::Custom(steps::steward::log_rows_fit_their_kind)],
+    },
 ];
 
 /// The data version this build reads and writes.

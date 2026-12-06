@@ -853,3 +853,92 @@ pub fn weixin_outbox_in_one_table(tx: &Transaction) -> Result<usize> {
     }
     Ok(moved)
 }
+
+/// The email the steward's wiki commits carried before version 53 named it the steward. Its
+/// rows in the log count as the person's, as its commits in the wiki do since 53.
+const ASSISTANT_AUTHOR: &str = "assistant@janus.local";
+
+/// Version 69: the steward's log is read as each kind's own shape, and a row that does not fit
+/// its kind is an error. A wiki row by the assistant's old email takes the person's; a row of
+/// a kind no release reads any more, with data that is not JSON, or that lacks what its kind
+/// has, goes (no release wrote one; nothing could show or undo it).
+pub fn log_rows_fit_their_kind(tx: &Transaction) -> Result<usize> {
+    let rows: Vec<(String, String, String)> = tx
+        .prepare("SELECT id, kind, data FROM steward_log")?
+        .query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?
+        .collect::<rusqlite::Result<_>>()?;
+    let mut changed = 0;
+    for (id, kind, data) in rows {
+        let mut data: Option<serde_json::Value> = serde_json::from_str(&data).ok();
+        let author = data.as_mut().filter(|_| kind == "wiki").and_then(|d| d.get_mut("author"));
+        let repaired = match author {
+            Some(a) if a == ASSISTANT_AUTHOR => {
+                *a = serde_json::json!("person@janus.local");
+                true
+            }
+            _ => false,
+        };
+        match data.filter(|d| log_row_fits(&kind, d)) {
+            None => changed += tx.execute("DELETE FROM steward_log WHERE id = ?1", [&id])?,
+            Some(d) if repaired => {
+                changed += tx.execute("UPDATE steward_log SET data = ?2 WHERE id = ?1", [&id, &d.to_string()])?
+            }
+            Some(_) => {}
+        }
+    }
+    Ok(changed)
+}
+
+/// Whether a log row's data has what its kind has as of version 69, by the JSON type of each
+/// field: the readers of the log as they were then, copied here so this version keeps doing
+/// what it did.
+fn log_row_fits(kind: &str, d: &serde_json::Value) -> bool {
+    use serde_json::Value;
+    let Some(o) = d.as_object() else { return false };
+    let text = |k: &str| o.get(k).is_some_and(Value::is_string);
+    let count = |k: &str| o.get(k).is_some_and(Value::is_u64);
+    let int = |k: &str| o.get(k).is_some_and(Value::is_i64);
+    let due = |v: Option<&Value>| v.is_some_and(|v| v.is_null() || v.is_i64());
+    let by = o.get("by").is_none_or(|b| b.is_null() || b.is_string());
+    let all = |keys: &[&str]| keys.iter().all(|k| text(k));
+    let fits = match kind {
+        "wiki" => {
+            let authors = ["steward@janus.local", "person@janus.local", "relayed@janus.local"];
+            all(&["page", "commit", "line"])
+                && o.get("author").and_then(Value::as_str).is_some_and(|a| authors.contains(&a))
+        }
+        "suggested" => all(&["suggestion", "page", "text"]),
+        "follow_up" => all(&["followUp", "text"]),
+        "follow_up_changed" => {
+            let was = o.get("was").and_then(Value::as_object);
+            all(&["followUp", "text", "why"])
+                && due(o.get("due"))
+                && was.is_some_and(|w| w.get("text").is_some_and(Value::is_string) && due(w.get("due")))
+        }
+        "follow_up_closed" => all(&["followUp", "text", "why"]),
+        "organized" => int("since") && int("until") && count("count"),
+        "inspected" => count("changed"),
+        "brief" => {
+            let source = |c: &Value| {
+                ["source", "name"].iter().all(|k| c.get(k).is_some_and(Value::is_string))
+                    && c.get("count").is_some_and(Value::is_u64)
+            };
+            text("brief") && o.get("collected").and_then(Value::as_array).is_some_and(|c| c.iter().all(source))
+        }
+        "judged" => {
+            text("batch")
+                && count("count")
+                && count("skipped")
+                && o.get("told").and_then(Value::as_array).is_some_and(|t| t.iter().all(Value::is_string))
+        }
+        "digest" => text("message") && count("count"),
+        // From the person's message or a follow-up: one of the two.
+        "delegated" => all(&["run", "team", "goal"]) && (text("delegation") != text("followUp")),
+        "drafted" => all(&["delegation", "team", "goal"]) && int("code"),
+        "relayed" => all(&["run", "team", "text"]),
+        "answered" => all(&["run", "team", "answer"]) && int("n"),
+        "stopped" => all(&["run", "team"]),
+        _ => false,
+    };
+    fits && by
+}

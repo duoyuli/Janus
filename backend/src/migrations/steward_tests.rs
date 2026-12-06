@@ -292,3 +292,59 @@ fn what_goes_to_wechat_is_in_one_outbox() {
     assert_eq!(gone, 0);
     assert!(!columns(&conn, "steward_team_notes").contains(&"weixin".to_string()));
 }
+
+#[test]
+fn log_rows_fit_their_kind_or_go() {
+    let path = temp_path("log-shapes");
+    drop(super::tests::open(&path).unwrap());
+    let mut conn = Connection::open(&path).unwrap();
+    let rows = [
+        // As each release wrote them: they stay as they are.
+        ("w1", "wiki", r#"{"page":"人/张三","commit":"c1","author":"steward@janus.local","line":"加了","by":"a1"}"#),
+        ("f1", "follow_up", r#"{"followUp":"t1","text":"回复王总","by":null}"#),
+        ("c1", "follow_up_changed", r#"{"followUp":"t1","text":"b","due":null,"was":{"text":"a","due":5},"why":"w"}"#),
+        ("o1", "organized", r#"{"since":1,"until":2,"count":0}"#),
+        ("b1", "brief", r#"{"brief":"m1","collected":[{"source":"s","name":"文件夹","count":3}]}"#),
+        ("j1", "judged", r#"{"batch":"x","count":2,"told":["m2"],"skipped":1}"#),
+        ("d1", "delegated", r#"{"delegation":"g1","run":"r","team":"T","goal":"做"}"#),
+        ("d2", "delegated", r#"{"followUp":"t1","run":"r","team":"T","goal":"做"}"#),
+        ("r1", "drafted", r#"{"delegation":"g1","team":"T","goal":"做","code":1}"#),
+        ("q1", "answered", r#"{"run":"r","team":"T","n":3,"answer":"好"}"#),
+        // Written by the assistant before it was the steward: the person's.
+        ("w2", "wiki", r#"{"page":"人/李四","commit":"c2","author":"assistant@janus.local","line":"改了"}"#),
+        // Not of any kind's shape: they go.
+        ("x1", "memory", r#"{"text":"old"}"#),
+        ("x2", "organized", "not json"),
+        ("x3", "organized", r#"{"since":1,"until":2}"#),
+        ("x4", "delegated", r#"{"run":"r","team":"T","goal":"做"}"#),
+        ("x5", "wiki", r#"{"page":"p","commit":"c","author":"someone@else","line":"l"}"#),
+        ("x6", "stopped", r#"{"run":"r","team":"T","by":7}"#),
+    ];
+    for (id, kind, data) in rows {
+        conn.execute("INSERT INTO steward_log (id, kind, data, at) VALUES (?1, ?2, ?3, 0)", params![id, kind, data])
+            .unwrap();
+    }
+    let tx = conn.transaction().unwrap();
+    let step = Step::Custom(steps::steward::log_rows_fit_their_kind);
+    assert_eq!(apply(&tx, &step, None).unwrap(), 7, "one repaired, six gone");
+    assert_eq!(apply(&tx, &step, None).unwrap(), 0, "run again, nothing to change");
+    tx.commit().unwrap();
+    let data = |id: &str| -> Option<String> {
+        rusqlite::OptionalExtension::optional(
+            conn.query_row("SELECT data FROM steward_log WHERE id = ?1", [id], |r| r.get(0)),
+        )
+        .unwrap()
+    };
+    for (id, _, stored) in &rows[..10] {
+        assert_eq!(data(id).as_deref(), Some(*stored), "{id} stays as it was");
+    }
+    let w2: Value = serde_json::from_str(&data("w2").unwrap()).unwrap();
+    assert_eq!(w2["author"], "person@janus.local");
+    for id in ["x1", "x2", "x3", "x4", "x5", "x6"] {
+        assert_eq!(data(id), None, "{id} goes");
+    }
+    drop(conn);
+    // What is left reads as its kind.
+    let (db, _) = super::tests::open(&path).unwrap();
+    assert_eq!(db.log(100).unwrap().len(), 10, "every row but the look over what came in");
+}
