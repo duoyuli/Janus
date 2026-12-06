@@ -21,12 +21,14 @@ enum SettingsSection: String, Hashable {
     case hostEnv
     /// 管家 › 微信.
     case weixin
+    /// 管家 › 隐私: who the person is and what is never read.
+    case privacy
 
     var tab: AppStore.SettingsTab {
         switch self {
         case .updates: .general
         case .hostEnv: .permissions
-        case .weixin: .steward
+        case .weixin, .privacy: .steward
         }
     }
 }
@@ -87,6 +89,10 @@ final class AppStore {
     var stewardSend: FollowUpSend?
     /// The source cards on the steward's context page opened to their settings, by source id.
     var stewardSourcesOpen: Set<String> = []
+    /// The connector cards showing what they left aside today, by source id.
+    var stewardSkippedOpen: Set<String> = []
+    /// An account being connected to the steward, while its sheet shows.
+    var stewardConnect: StewardConnect?
     /// The panel of when the daily brief is written, on the briefs page, is open.
     var stewardScheduleOpen = false
     /// The brief the steward's page shows; none for the latest.

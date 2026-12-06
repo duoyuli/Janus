@@ -100,6 +100,13 @@ struct StewardSources: View {
                         .disabled(sources.contains { $0["kind"].str == "sessions" })
                     Button(L.text("系统通知")) { Task { await store.addStewardSource(["kind": "notifications"]) } }
                         .disabled(sources.contains { $0["kind"].str == "notifications" })
+                    Section(L.text("连接")) {
+                        ForEach(view["setup"]["presets"].array, id: \.["preset"].str) { p in
+                            Button { store.openConnect(p) } label: {
+                                Text(p["name"].str) + Text(verbatim: "  ") + Text(p["sub"].str).foregroundStyle(.secondary)
+                            }
+                        }
+                    }
                 } label: {
                     Label(L.text("添加"), systemImage: "plus")
                 }
@@ -109,7 +116,7 @@ struct StewardSources: View {
                     .help(L.text("马上从各个信息源收一遍新内容；平时系统通知每分钟、其他每 15 分钟自动收一次"))
                 Spacer(minLength: 0)
             }
-            Text(L.text("都只读，系统通知每分钟看一遍，其他每 15 分钟看一遍，写简报和整理前也看一遍。会话只取你自己说的话；系统通知要给 Janus 完整磁盘访问，只读你选了档的应用。"))
+            Text(L.text("都只读，系统通知每分钟看一遍，连接的账号每 5 到 15 分钟，其他每 15 分钟看一遍，写简报和整理前也看一遍。会话只取你自己说的话；系统通知要给 Janus 完整磁盘访问，只读你选了档的应用。"))
                 .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             if sources.isEmpty {
                 EmptyNote(L.text("还没有信息源。从「添加」加一个。"))
@@ -142,13 +149,17 @@ struct StewardSourceCard: View {
     var body: some View {
         let id = source["id"].str
         let open = store.stewardSourcesOpen.contains(id)
-        Card(tint: source["error"].string == nil ? nil : Tone.red.color) {
+        Card(tint: tint) {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
                 Button { withAnimation(Motion.quick) { toggle(id) } } label: {
                     HStack(alignment: .firstTextBaseline, spacing: 8) {
                         Image(systemName: "chevron.right").font(.caption).foregroundStyle(.secondary)
                             .rotationEffect(.degrees(open ? 90 : 0))
-                        Image(systemName: icon).foregroundStyle(.secondary).accessibilityHidden(true)
+                        if connector.isNull {
+                            Image(systemName: icon).foregroundStyle(.secondary).accessibilityHidden(true)
+                        } else {
+                            ConnectorIcon(preset: connector["preset"].str)
+                        }
                         Text(source["name"].str).font(.headline).lineLimit(1).truncationMode(.middle)
                     }
                     .contentShape(Rectangle())
@@ -162,6 +173,10 @@ struct StewardSourceCard: View {
                 }))
                 .toggleStyle(.switch).labelsHidden().controlSize(.small)
                 MoreMenu {
+                    if !connector.isNull {
+                        Button(L.text("改读什么…")) { Task { await store.connectAgain(source, at: "reads") } }
+                        Button(L.text("重新登录…")) { Task { await store.connectAgain(source, at: "login") } }
+                    }
                     if source["kind"].str == "folder" {
                         Button(L.text("在 Finder 中显示")) { NSWorkspace.shared.open(URL(fileURLWithPath: source["path"].str)) }
                     }
@@ -169,8 +184,16 @@ struct StewardSourceCard: View {
                     Button(L.text("移除…"), role: .destructive) { Task { await store.removeStewardSource(source) } }
                 }
             }
-            Text(source["line"].str).font(.callout).foregroundStyle(source["error"].string == nil ? Color.secondary : Tone.red.color)
-                .fixedSize(horizontal: false, vertical: true)
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                if let label = connector["status"]["label"].string { Pill(label, statusTone) }
+                Text(source["line"].str).font(.callout).foregroundStyle(source["error"].string == nil ? Color.secondary : statusTone.color)
+                    .fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: 0)
+                if !connector.isNull { ConnectorStatusAction(store: store, source: source) }
+            }
+            if !open, let today = connector["today"]["line"].string {
+                Text(L.text("今天：\(today)")).font(.caption).foregroundStyle(.secondary)
+            }
             if source["kind"].str == "notifications", let seen = store.steward?["seen"], let line = seen["line"].string {
                 Text(line).font(.callout).fixedSize(horizontal: false, vertical: true)
                 if let f = seen["failure"].string {
@@ -184,6 +207,8 @@ struct StewardSourceCard: View {
                     Text(L.tilde(source["path"].str)).font(.caption).foregroundStyle(.secondary).textSelection(.enabled)
                 case "sessions":
                     SessionFolders(store: store, source: source)
+                case "connector":
+                    ConnectorDetails(store: store, source: source)
                 default:
                     NotificationApps(store: store, source: source)
                     Divider()
@@ -196,6 +221,25 @@ struct StewardSourceCard: View {
 
     private func toggle(_ id: String) {
         if store.stewardSourcesOpen.contains(id) { store.stewardSourcesOpen.remove(id) } else { store.stewardSourcesOpen.insert(id) }
+    }
+
+    private var connector: JSON { source["connector"] }
+
+    /// How the card stands out: a connector by its status, the others when they failed.
+    private var tint: Color? {
+        if !connector.isNull { return ["login", "down", "limited", "newTools"].contains(connector["status"]["kind"].str) ? statusTone.color : nil }
+        return source["error"].string == nil ? nil : Tone.red.color
+    }
+
+    private var statusTone: Tone {
+        switch connector["status"]["kind"].str {
+        case "ok", "lookup": .green
+        case "first": .blue
+        case "login", "down": .red
+        case "limited", "newTools": .amber
+        case "off": .gray
+        default: source["error"].string == nil ? .gray : .red
+        }
     }
 
     private var icon: String {

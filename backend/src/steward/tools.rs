@@ -9,6 +9,7 @@
 //! | `skip_page` | logged | note a page it chose not to make, and why, in the wiki's `log.md` |
 //! | `add_follow_up` | done then reported | note a follow-up; logged, can be taken back |
 //! | `update_follow_up`, `close_follow_up` | done then reported | change or close an open follow-up as what came in says; logged, can be undone |
+//! | `source_tools`, `use_source_tool` | read | the read-only tools of the accounts the person connected (`connectors::lookup`), only while answering |
 //! | `list_teams`, `team_status` | read | the teams the person lets it see, a run it passed on |
 //! | `delegate` | done then reported, or approved first | pass the person's ask on to a team (`teams`) |
 //! | `tell_team`, `answer_team`, `stop_team` | done then reported | the person's words to a run it passed on, or stop it |
@@ -50,6 +51,8 @@ pub enum Purpose {
     Keep,
     /// The person's teams: only an answer to the person reaches them.
     Team,
+    /// Looking things up in the person's connected accounts: only while answering them.
+    Look,
 }
 
 /// What the tool `name` is for; none for a name that is no tool.
@@ -60,16 +63,19 @@ pub fn purpose(name: &str) -> Option<Purpose> {
         "add_follow_up" => Purpose::FollowUp,
         "update_follow_up" | "close_follow_up" => Purpose::Keep,
         "list_teams" | "team_status" | "delegate" | "tell_team" | "answer_team" | "stop_team" => Purpose::Team,
+        "source_tools" | "use_source_tool" => Purpose::Look,
         _ => return None,
     })
 }
 
 /// The definitions of the tools `job` may use, as the sidecar hands them to the model; the
-/// teams' only when the person lets it see a team (`teams`).
-pub fn definitions(l: Lang, job: Job, teams: bool) -> Value {
+/// teams' only when the person lets it see a team (`teams`), the connectors' only when an account
+/// has a tool turned on (`looks`).
+pub fn definitions(l: Lang, job: Job, teams: bool, looks: bool) -> Value {
     let all = all_definitions(l);
     let mine = all.as_array().into_iter().flatten().filter(|t| {
-        purpose(t["name"].as_str().unwrap_or_default()).is_some_and(|p| job.may_use(p) && (teams || p != Purpose::Team))
+        purpose(t["name"].as_str().unwrap_or_default())
+            .is_some_and(|p| job.may_use(p) && (teams || p != Purpose::Team) && (looks || p != Purpose::Look))
     });
     Value::Array(mine.cloned().collect())
 }
@@ -213,6 +219,7 @@ fn all_definitions(l: Lang) -> Value {
     ]);
     if let Some(all) = all.as_array_mut() {
         all.extend(teams::definitions(l));
+        all.extend(super::connectors::lookup::definitions(l));
     }
     all
 }
@@ -304,7 +311,7 @@ impl App {
         if p.is_some_and(|p| !job.may_use(p)) {
             return (tr!(l, "这次唤醒不能用 {name}。", "This wake cannot use {name}."), true);
         }
-        if p == Some(Purpose::Read) {
+        if matches!(p, Some(Purpose::Read | Purpose::Look)) {
             *lookups += 1;
             if *lookups > LOOKUPS_MAX {
                 let text = tr!(
@@ -328,6 +335,13 @@ impl App {
                 return withdrawn();
             }
             self.steward_team_tool(name, args, l).await
+        } else if p == Some(Purpose::Look) {
+            // A connector answers over the network: consent is checked as it begins, and what
+            // it brings back writes nothing.
+            if !ready() {
+                return withdrawn();
+            }
+            self.connector_tool(name, args, l).await
         } else {
             let _acting = self.steward.acting.lock().unwrap();
             if !ready() {
@@ -341,11 +355,14 @@ impl App {
         }
     }
 
-    /// The wake read words from outside (`sources` of these items are notifications or folders):
+    /// The wake read words from outside (`sources` of these items are notifications, folders or
+    /// connected accounts):
     /// a goal it writes from now on waits for the person's go (`teams`).
     fn note_outside_words<'a>(&self, sources: &[Source], items: impl IntoIterator<Item = &'a Item>) {
         let outside = |id: &str| {
-            sources.iter().any(|s| s.id == id && matches!(s.kind, SourceKind::Notifications | SourceKind::Folder))
+            sources.iter().any(|s| {
+                s.id == id && matches!(s.kind, SourceKind::Notifications | SourceKind::Folder | SourceKind::Connector)
+            })
         };
         if items.into_iter().any(|it| outside(&it.source)) {
             self.steward.outside.store(true, Ordering::SeqCst);

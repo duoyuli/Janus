@@ -23,6 +23,28 @@ pub struct Item {
     pub body: String,
     /// When it happened: the file's or record's last change, the notification's delivery.
     pub at: i64,
+    /// Where the person reads it in its own place (a connector's page or thread); empty for the
+    /// local sources.
+    pub link: String,
+}
+
+/// One thing a connector found and left aside (`steward::connectors`): its title, who and where,
+/// why, and when it happened. Only shown to the person, never to the model; kept a week.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Skipped {
+    pub key: String,
+    pub title: String,
+    pub who: String,
+    /// Why, as `steward::connectors::Why` writes it.
+    pub why: Value,
+    pub at: i64,
+}
+
+/// One source the steward looked into while answering, and how many times.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Looked {
+    pub source: String,
+    pub count: usize,
 }
 
 wire_enum! {
@@ -67,6 +89,8 @@ pub struct Message {
     pub via: Via,
     /// The pictures the person sent with it, in `Layout::steward_images` under its id.
     pub images: Vec<Picture>,
+    /// The connectors a reply looked into, and how often; empty for the others.
+    pub looked: Vec<Looked>,
 }
 
 /// A picture of a message: its file under the message's folder, its type and size.
@@ -140,15 +164,24 @@ pub struct LogEntry {
 }
 
 fn item_of(r: &rusqlite::Row) -> rusqlite::Result<Item> {
-    Ok(Item { id: r.get(0)?, source: r.get(1)?, key: r.get(2)?, title: r.get(3)?, body: r.get(4)?, at: r.get(5)? })
+    Ok(Item {
+        id: r.get(0)?,
+        source: r.get(1)?,
+        key: r.get(2)?,
+        title: r.get(3)?,
+        body: r.get(4)?,
+        at: r.get(5)?,
+        link: r.get(6)?,
+    })
 }
 
-const ITEM: &str = "SELECT id, source, key, title, body, at FROM steward_items";
+const ITEM: &str = "SELECT id, source, key, title, body, at, link FROM steward_items";
 
 pub(super) fn message_of(r: &rusqlite::Row) -> rusqlite::Result<Message> {
     let kind: String = r.get(1)?;
     let via: String = r.get(4)?;
     let images: String = r.get(5)?;
+    let looked: String = r.get(6)?;
     Ok(Message {
         id: r.get(0)?,
         kind: MessageKind::parse(&kind).unwrap_or(MessageKind::Reply),
@@ -156,6 +189,7 @@ pub(super) fn message_of(r: &rusqlite::Row) -> rusqlite::Result<Message> {
         at: r.get(3)?,
         via: Via::parse(&via).unwrap_or_default(),
         images: serde_json::from_str(&images).unwrap_or_default(),
+        looked: serde_json::from_str(&looked).unwrap_or_default(),
     })
 }
 
@@ -250,6 +284,67 @@ impl Db {
         Ok(new)
     }
 
+    /// Note what a connector left aside, each once by its key (the latest reason).
+    pub fn put_skipped(&self, source: &str, rows: &[Skipped]) -> Result<()> {
+        let mut conn = self.0.lock().unwrap();
+        let tx = conn.transaction()?;
+        if !source_kept(&tx, source)? {
+            return Ok(());
+        }
+        let now = crate::util::now_ms();
+        for s in rows {
+            tx.execute(
+                "INSERT INTO steward_skipped (source, key, title, who, why, at, seen_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)
+                 ON CONFLICT(source, key) DO UPDATE SET title = ?3, who = ?4, why = ?5, at = ?6,
+                   seen_at = CASE WHEN steward_skipped.why = ?5 AND steward_skipped.at = ?6 THEN steward_skipped.seen_at ELSE ?7 END",
+                params![source, s.key, s.title, s.who, s.why.to_string(), s.at, now],
+            )?;
+        }
+        tx.commit()?;
+        Ok(())
+    }
+
+    /// What a connector left aside since `since` (by when it was noted), newest first, at most
+    /// `limit`.
+    pub fn skipped(&self, source: &str, since: i64, limit: usize) -> Result<Vec<Skipped>> {
+        let conn = self.0.lock().unwrap();
+        let mut stmt = conn.prepare(
+            "SELECT key, title, who, why, at FROM steward_skipped WHERE source = ?1 AND seen_at >= ?2
+             ORDER BY at DESC, key LIMIT ?3",
+        )?;
+        let rows = stmt.query_map(params![source, since, limit as i64], |r| {
+            let why: String = r.get(3)?;
+            Ok(Skipped {
+                key: r.get(0)?,
+                title: r.get(1)?,
+                who: r.get(2)?,
+                why: serde_json::from_str(&why).unwrap_or(Value::Null),
+                at: r.get(4)?,
+            })
+        })?;
+        Ok(rows.collect::<rusqlite::Result<_>>()?)
+    }
+
+    /// Forget what was left aside before `before`, or a key a source has since kept.
+    pub fn expire_skipped(&self, before: i64) -> Result<()> {
+        let conn = self.0.lock().unwrap();
+        conn.execute("DELETE FROM steward_skipped WHERE seen_at < ?1", params![before])?;
+        conn.execute(
+            "DELETE FROM steward_skipped WHERE EXISTS
+               (SELECT 1 FROM steward_items i WHERE i.source = steward_skipped.source AND i.key = steward_skipped.key)",
+            [],
+        )?;
+        Ok(())
+    }
+
+    /// A source's newest items, by when they happened.
+    pub fn latest_items(&self, source: &str, limit: usize) -> Result<Vec<Item>> {
+        let conn = self.0.lock().unwrap();
+        let mut stmt = conn.prepare(&format!("{ITEM} WHERE source = ?1 ORDER BY at DESC, id LIMIT ?2"))?;
+        let rows = stmt.query_map(params![source, limit as i64], item_of)?;
+        Ok(rows.collect::<rusqlite::Result<_>>()?)
+    }
+
     /// The keys a source's items have, with when each happened.
     pub fn item_keys(&self, source: &str) -> Result<std::collections::HashMap<String, i64>> {
         let conn = self.0.lock().unwrap();
@@ -268,10 +363,12 @@ impl Db {
     }
 
     /// How many items each source has.
-    pub fn item_counts(&self) -> Result<std::collections::HashMap<String, i64>> {
+    /// How many items each source has that came in (were new or changed) since `seen_since`.
+    pub fn item_counts(&self, seen_since: i64) -> Result<std::collections::HashMap<String, i64>> {
         let conn = self.0.lock().unwrap();
-        let mut stmt = conn.prepare("SELECT source, COUNT(*) FROM steward_items GROUP BY source")?;
-        let rows = stmt.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?;
+        let mut stmt =
+            conn.prepare("SELECT source, COUNT(*) FROM steward_items WHERE seen_at >= ?1 GROUP BY source")?;
+        let rows = stmt.query_map(params![seen_since], |r| Ok((r.get(0)?, r.get(1)?)))?;
         Ok(rows.collect::<rusqlite::Result<_>>()?)
     }
 
@@ -358,9 +455,9 @@ impl Db {
         let mut conn = self.0.lock().unwrap();
         let tx = conn.transaction()?;
         let n = tx.execute(
-            "INSERT INTO steward_messages (id, kind, text, at, via, images) SELECT ?1, ?2, ?3, ?4, ?5, ?6
+            "INSERT INTO steward_messages (id, kind, text, at, via, images, looked) SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?8
              WHERE EXISTS (SELECT 1 FROM steward_messages WHERE id = ?7)",
-            params![m.id, m.kind.as_str(), m.text, m.at, m.via.as_str(), pictures(&m.images), said],
+            params![m.id, m.kind.as_str(), m.text, m.at, m.via.as_str(), pictures(&m.images), said, looked(&m.looked)],
         )?;
         tx.execute("UPDATE steward_weixin_replies SET reply = ?1 WHERE said = ?2", params![m.id, said])?;
         tx.commit()?;
@@ -370,8 +467,9 @@ impl Db {
     /// The conversation's messages since `since`, oldest first.
     pub fn messages(&self, since: i64) -> Result<Vec<Message>> {
         let conn = self.0.lock().unwrap();
-        let mut stmt = conn
-            .prepare("SELECT id, kind, text, at, via, images FROM steward_messages WHERE at >= ?1 ORDER BY at, id")?;
+        let mut stmt = conn.prepare(
+            "SELECT id, kind, text, at, via, images, looked FROM steward_messages WHERE at >= ?1 ORDER BY at, id",
+        )?;
         let rows = stmt.query_map(params![since], message_of)?;
         Ok(rows.collect::<rusqlite::Result<_>>()?)
     }
@@ -381,7 +479,7 @@ impl Db {
         let conn = self.0.lock().unwrap();
         Ok(conn
             .query_row(
-                "SELECT id, kind, text, at, via, images FROM steward_messages WHERE id = ?1",
+                "SELECT id, kind, text, at, via, images, looked FROM steward_messages WHERE id = ?1",
                 params![id],
                 message_of,
             )
@@ -423,6 +521,7 @@ impl Db {
                         at: r.get(2)?,
                         via: Via::App,
                         images: vec![],
+                        looked: vec![],
                     })
                 },
             )
@@ -472,6 +571,7 @@ impl Db {
                 at: r.get(2)?,
                 via: Via::App,
                 images: vec![],
+                looked: vec![],
             })
         })?;
         Ok(rows.collect::<rusqlite::Result<_>>()?)
@@ -543,7 +643,7 @@ impl Db {
              DELETE FROM steward_events; DELETE FROM steward_batches; DELETE FROM steward_batch_members;
              DELETE FROM steward_attempts; DELETE FROM steward_decisions; DELETE FROM steward_digests;
              DELETE FROM steward_digest_members; DELETE FROM steward_tells;
-             DELETE FROM steward_delegations; DELETE FROM steward_team_notes;",
+             DELETE FROM steward_delegations; DELETE FROM steward_team_notes; DELETE FROM steward_skipped;",
         )?;
         super::judge::bump_grant(&tx, crate::util::now_ms())?;
         tx.commit()?;
@@ -578,11 +678,16 @@ pub(super) fn put_item_in(conn: &rusqlite::Connection, it: &Item) -> Result<bool
         return Ok(false);
     }
     conn.execute(
-        "INSERT INTO steward_items (id, source, key, title, body, at, seen_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)
-         ON CONFLICT(source, key) DO UPDATE SET title = ?4, body = ?5, at = ?6, seen_at = ?7",
-        params![it.id, it.source, it.key, it.title, it.body, it.at, crate::util::now_ms()],
+        "INSERT INTO steward_items (id, source, key, title, body, at, seen_at, link) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)
+         ON CONFLICT(source, key) DO UPDATE SET title = ?4, body = ?5, at = ?6, seen_at = ?7, link = ?8",
+        params![it.id, it.source, it.key, it.title, it.body, it.at, crate::util::now_ms(), it.link],
     )?;
     Ok(true)
+}
+
+/// What a reply looked into, as stored.
+fn looked(l: &[Looked]) -> String {
+    serde_json::to_string(l).unwrap_or_else(|_| "[]".into())
 }
 
 /// A message's pictures as stored.
@@ -592,8 +697,8 @@ fn pictures(p: &[Picture]) -> String {
 
 pub(super) fn add_message_in(conn: &rusqlite::Connection, m: &Message) -> Result<()> {
     conn.execute(
-        "INSERT INTO steward_messages (id, kind, text, at, via, images) VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
-        params![m.id, m.kind.as_str(), m.text, m.at, m.via.as_str(), pictures(&m.images)],
+        "INSERT INTO steward_messages (id, kind, text, at, via, images, looked) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
+        params![m.id, m.kind.as_str(), m.text, m.at, m.via.as_str(), pictures(&m.images), looked(&m.looked)],
     )?;
     Ok(())
 }

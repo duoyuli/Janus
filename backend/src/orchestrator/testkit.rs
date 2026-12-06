@@ -62,6 +62,7 @@ pub(crate) fn test_app_with(dir: &Path, set: impl FnOnce(&mut Config)) -> Arc<Ap
         lan_host: Some(std::net::Ipv6Addr::LOCALHOST.into()),
         // Nothing listens there: a test that binds WeChat starts a stand-in and sets its address.
         weixin_url: "http://127.0.0.1:9".into(),
+        connectors_url: String::new(),
     };
     set(&mut cfg);
     App::new(Db::open(&cfg.layout).unwrap().0, cfg)

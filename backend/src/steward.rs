@@ -31,11 +31,14 @@ use std::collections::HashMap;
 use std::sync::Mutex;
 
 mod bplist;
+pub mod connectors;
 mod follow_ups;
 mod judge;
 pub use judge::QUIET_TALK;
 mod notices;
 mod notifications;
+mod privacy;
+pub use privacy::{Builtin, NeverRule, RuleKind};
 mod prompts;
 mod review;
 mod seen;
@@ -49,6 +52,8 @@ pub mod weixin;
 pub mod wiki;
 pub mod work;
 
+#[cfg(test)]
+mod connector_tests;
 #[cfg(test)]
 mod judge_tests;
 #[cfg(test)]
@@ -109,6 +114,9 @@ wire_enum! {
         Sessions = "sessions",
         /// The notifications macOS delivered, of the apps the person picked.
         Notifications = "notifications",
+        /// A remote MCP server the person connected (`connectors`): GitHub, Gmail, Notion or one
+        /// of their own.
+        Connector = "connector",
     }
 }
 
@@ -222,6 +230,14 @@ pub struct Settings {
     pub key_version: String,
     /// What it may do with each team, by workspace id; a workspace not listed is `Off`.
     pub teams: std::collections::BTreeMap<String, TeamAccess>,
+    /// The built-in rules of what is never read that the person turned off (`privacy`); none
+    /// listed, all are on.
+    pub never_off: Vec<Builtin>,
+    /// The person's own rules of what is never read.
+    pub never: Vec<NeverRule>,
+    /// Who else the person is (an address, a name), besides what their connected accounts say:
+    /// what is theirs is told from what others said to them.
+    pub me: Vec<String>,
 }
 
 /// Before anything is saved: a brief every morning at 08:30, changed or turned off on the briefs
@@ -242,6 +258,9 @@ impl Default for Settings {
             quiet_to: "08:00".into(),
             key_version: String::new(),
             teams: Default::default(),
+            never_off: vec![],
+            never: vec![],
+            me: vec![],
         }
     }
 }
@@ -319,6 +338,8 @@ pub struct Source {
     /// A notifications source's apps that are read, each with its tier; an app not listed is off,
     /// and none listed reads none.
     pub apps: Vec<AppTier>,
+    /// A connector's server, how it signs in and what it reads; none for the other kinds.
+    pub connector: Option<connectors::Connector>,
     pub created_at: i64,
 }
 
@@ -413,6 +434,8 @@ pub struct StewardState {
     /// The night (its 03:00) whose inspection was last looked into: done, not needed, or
     /// failed, it is not looked into again before the next night.
     pub(crate) inspect_checked: Mutex<Option<i64>>,
+    /// The connectors' sign-ins under way and what they keep between their requests.
+    pub(crate) connectors: connectors::ConnectorState,
 }
 
 impl App {
@@ -593,6 +616,8 @@ impl App {
             self.db.forget_steward()?;
             crate::layout::remove(&self.cfg.layout.steward_key());
             crate::layout::remove(&self.cfg.layout.steward_images());
+            crate::layout::remove(&self.cfg.layout.steward_sources_secrets());
+            self.steward.connectors.clear();
             let _wiki = self.steward.wiki.lock().unwrap();
             crate::layout::remove(&self.cfg.layout.steward_wiki());
         }

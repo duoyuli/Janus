@@ -573,6 +573,23 @@ pub const MIGRATIONS: &[Migration] = &[
         name: "管家能改和关掉跟进：跟进记下管家关掉它的原因（closed_why），已有的为空（开着的，或你自己勾掉的）",
         steps: &[Step::Custom(steps::steward::follow_ups_keep_why_closed)],
     },
+    Migration {
+        version: 59,
+        name: "管家能连 GitHub、Gmail、Notion 和你自己的远程 MCP：信息源记下连接器（已有的都没有），条目记下原文链接（已有的为空），回答记下查了哪些连接器（已有的为空），新增一张表记下连接器跳过的内容；设置加上「永远不读」（内置的都开着，没有自己加的）和「管家认得的你」（空）",
+        steps: &[
+            Step::Custom(steps::steward::items_keep_links_and_replies_what_they_looked_into),
+            Step::Sql(
+                "CREATE TABLE IF NOT EXISTS steward_skipped (
+                   source TEXT NOT NULL, key TEXT NOT NULL, title TEXT NOT NULL, who TEXT NOT NULL,
+                   why TEXT NOT NULL, at INTEGER NOT NULL, seen_at INTEGER NOT NULL, PRIMARY KEY (source, key));
+                 CREATE INDEX IF NOT EXISTS steward_skipped_seen ON steward_skipped (seen_at);",
+            ),
+            Step::Add { at: Target::Config("steward_source"), field: "connector", default: || serde_json::Value::Null },
+            Step::Add { at: Target::Config("steward"), field: "neverOff", default: || serde_json::json!([]) },
+            Step::Add { at: Target::Config("steward"), field: "never", default: || serde_json::json!([]) },
+            Step::Add { at: Target::Config("steward"), field: "me", default: || serde_json::json!([]) },
+        ],
+    },
 ];
 
 /// The data version this build reads and writes.

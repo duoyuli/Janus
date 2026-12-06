@@ -27,6 +27,8 @@ use std::sync::Arc;
 pub struct Collected {
     pub at: i64,
     pub error: Option<String>,
+    /// What the error means for a connector: sign in again, a limit, or down.
+    pub fault: Option<super::connectors::Fault>,
 }
 
 impl Collected {
@@ -34,7 +36,9 @@ impl Collected {
     /// or another minute in the times it writes ("收集", "看过一遍"), which are to the minute.
     pub(crate) fn shows_otherwise_than(&self, before: &Collected) -> bool {
         const MINUTE: i64 = 60_000;
-        self.error != before.error || self.at.div_euclid(MINUTE) != before.at.div_euclid(MINUTE)
+        self.error != before.error
+            || self.fault != before.fault
+            || self.at.div_euclid(MINUTE) != before.at.div_euclid(MINUTE)
     }
 }
 
@@ -118,6 +122,7 @@ fn folder(source: &Source, known: &std::collections::HashMap<String, i64>) -> Re
                 // An unchanged file keeps the text it has; `collect` leaves it alone.
                 body: head.map(|h| format!("{rel}\n{size}\n{h}").trim_end().to_string()).unwrap_or_default(),
                 at,
+                link: String::new(),
             });
         }
     }
@@ -291,6 +296,7 @@ fn sessions(source: &Source, known: &std::collections::HashMap<String, i64>) -> 
                 title: format!("{agent} · {}", crate::text::one_line(first, 80)),
                 body: crate::text::clip(&body, SESSION_TEXT),
                 at,
+                link: String::new(),
             });
         }
     }
@@ -313,29 +319,16 @@ impl App {
         if settings.consented_at.is_none() {
             anyhow::bail!("还没有同意管家读取这些信息");
         }
+        // A connector is collected when it is due on the minute's tick, and at once otherwise
+        // (the person asked, or the wiki is looked over).
+        let force = kinds != super::work::CONNECTOR_SOURCES;
         let mut total = 0;
         let mut news = false;
         for source in self.db.list::<Source>()?.into_iter().filter(|s| s.enabled && kinds.contains(&s.kind)) {
-            let app = self.clone();
-            let id = source.id.clone();
-            let result = tokio::task::spawn_blocking(move || app.collect_source(&id)).await?;
-            let collected = match result {
-                Ok(None) => continue,
-                Ok(Some(n)) => {
-                    total += n;
-                    Collected { at: crate::util::now_ms(), error: None }
-                }
-                Err(e) => Collected { at: crate::util::now_ms(), error: Some(format!("{e:#}")) },
-            };
-            // Kept only while the source is: one removed while it was read leaves no state behind.
-            let mut all = self.steward.collected.lock().unwrap();
-            if self.db.get::<Source>(&source.id)?.is_none() {
-                continue;
+            if let Some((n, changed)) = self.collect_and_note(&source.id, force).await? {
+                total += n;
+                news |= changed;
             }
-            let before = all.insert(source.id.clone(), collected.clone());
-            // A look that found nothing still moves the time the page shows: the app hears of it
-            // once that minute changes, not on every look.
-            news |= before.is_none_or(|b| collected.shows_otherwise_than(&b));
         }
         if total > 0 || news {
             self.steward_changed();
@@ -345,6 +338,46 @@ impl App {
             _ => crate::lang::tr!(self.language(), "收进 {total} 条新内容", "Collected {total} new items"),
         };
         Ok(json!({ "new": total, "note": note }))
+    }
+
+    /// Collect source `id` once and note how it went: how many items are new, and whether the
+    /// page shows otherwise now; None when it was not collected.
+    async fn collect_and_note(self: &Arc<Self>, id: &str, force: bool) -> Result<Option<(usize, bool)>> {
+        let result = match self.db.get::<Source>(id)?.map(|s| s.kind) {
+            None => return Ok(None),
+            Some(SourceKind::Connector) => self.collect_connector(id, force).await,
+            Some(_) => {
+                let app = self.clone();
+                let id = id.to_string();
+                tokio::task::spawn_blocking(move || app.collect_source(&id)).await?
+            }
+        };
+        let now = crate::util::now_ms();
+        let (n, collected) = match result {
+            Ok(None) => return Ok(None),
+            Ok(Some(n)) => (n, Collected { at: now, error: None, fault: None }),
+            Err(e) => {
+                let fault = super::connectors::fault_of(&e);
+                (0, Collected { at: now, error: Some(format!("{e:#}")), fault: Some(fault) })
+            }
+        };
+        // Kept only while the source is: one removed while it was read leaves no state behind.
+        let mut all = self.steward.collected.lock().unwrap();
+        let Some(source) = self.db.get::<Source>(id)? else { return Ok(None) };
+        let collected =
+            if source.kind == SourceKind::Connector { collected } else { Collected { fault: None, ..collected } };
+        let before = all.insert(id.to_string(), collected.clone());
+        // A look that found nothing still moves the time the page shows: the app hears of it
+        // once that minute changes, not on every look.
+        Ok(Some((n, before.is_none_or(|b| collected.shows_otherwise_than(&b)))))
+    }
+
+    /// Collect source `id` now, as its first collection once it was connected.
+    pub(crate) async fn collect_steward_one(self: &Arc<Self>, id: &str) -> Result<()> {
+        if self.collect_and_note(id, true).await?.is_some() {
+            self.steward_changed();
+        }
+        Ok(())
     }
 
     /// Collect one source, while no other collection does: keep what is new or changed, drop a
@@ -360,6 +393,8 @@ impl App {
             return Ok(None);
         }
         let new = match source.kind {
+            // Collected on its own (`collect_connector`), over the network.
+            SourceKind::Connector => return Ok(None),
             SourceKind::Folder => {
                 let known = self.db.item_keys(&source.id)?;
                 let (items, whole) = folder(&source, &known)?;
@@ -410,6 +445,7 @@ impl App {
                     title: format!("{label} · {}", crate::text::one_line(first, 80)),
                     body: crate::text::clip(&body, SESSION_TEXT),
                     at,
+                    link: String::new(),
                 });
             }
         }
@@ -432,6 +468,7 @@ impl App {
             records: vec![],
             janus: vec![],
             apps: vec![],
+            connector: None,
             created_at: crate::util::now_ms(),
         };
         match kind {
@@ -455,6 +492,8 @@ impl App {
                 }
                 source.path = notifications::default_path(home).to_string_lossy().into_owned();
             }
+            // An account is connected through its sign-in (`connect_begin`), not added here.
+            SourceKind::Connector => anyhow::bail!("连接账号要走「添加 › 连接」"),
         }
         self.edit_source(&mut source, body)?;
         self.db.put_granted(&source, crate::util::now_ms())?;
@@ -508,6 +547,10 @@ impl App {
                 source.judge_from(crate::util::now_ms());
             }
             source.enabled = on;
+        }
+        // Which connectors' mail a connector collects though another collects it too.
+        if let (Some(c), Some(both)) = (source.connector.as_mut(), body.get("both")) {
+            c.both = serde_json::from_value(both.clone()).context("两边都收的写得不对")?;
         }
         if source.kind == SourceKind::Folder {
             if let Some(path) = body["path"].as_str() {
@@ -572,6 +615,9 @@ impl App {
                 }
                 SourceKind::Sessions => "Agent 会话".into(),
                 SourceKind::Notifications => "系统通知".into(),
+                SourceKind::Connector => {
+                    source.connector.as_ref().map(|c| c.preset.name(self.language())).unwrap_or_default()
+                }
             };
         }
         Ok(())
@@ -587,6 +633,12 @@ impl App {
         self.stop_judging();
         self.steward.collected.lock().unwrap().remove(id);
         self.steward.collecting.lock().unwrap().remove(id);
+        // Its sign-in goes with it; the service's own grant the person revokes there.
+        self.steward.connectors.drop_source(id);
+        let secrets = self.cfg.layout.steward_source_secrets(id);
+        if secrets.exists() {
+            std::fs::remove_file(&secrets).with_context(|| format!("删不掉 {}", secrets.display()))?;
+        }
         self.steward_changed();
         Ok(true)
     }
