@@ -186,8 +186,8 @@ struct StewardSourceCard: View {
                     SessionFolders(store: store, source: source)
                 default:
                     NotificationApps(store: store, source: source)
-                    Button(L.text("主动提醒和安静时段…")) { store.openSettings(.proactive) }
-                        .buttonStyle(.link).font(.caption)
+                    Divider()
+                    StewardProactive(store: store, setup: store.steward?["setup"] ?? .null, caption: store.steward?["seen"]["caption"].str ?? "")
                 }
             }
         }

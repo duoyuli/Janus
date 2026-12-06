@@ -5,7 +5,7 @@ import SwiftUI
 /// `<dir>/cmd` and saves pictures of its own window, so screens can be checked without screen
 /// recording rights (docs/operations/20261031-testing.md#macos_app).
 ///
-///     open inbox | open steward | open run:<id> | open home:<ws> | open settings:<tab> (library:skill|library:mcp for the library's tabs; updates|host-env|weixin|brief|organize|proactive|teams for a section of a pane) | page board|audit|team|task:<id>|agent:<id>
+///     open inbox | open steward | open run:<id> | open home:<ws> | open settings:<tab> (library:skill|library:mcp for the library's tabs; updates|host-env|weixin for a section of a pane) | page board|audit|team|task:<id>|agent:<id>
 ///     workspace <id> | brief <id> (its settings, or its shared material) | loop-new <id> | host-hide <path> on|off | host-defaults | host-try <command>
 ///     role <id> | agent-edit <id>|new | mcp-edit new|<name>|catalog:<pick> [json] | close-sheet (done once no sheet is left) | doc <path> | size <w>x<h> | shot <name>
 ///     fold usage|review|tasks|all|<task>|row:<id> [open|closed]
@@ -101,7 +101,7 @@ enum Snapshots {
             case "home": store.open(.home(kv.last ?? ""))
             case "settings":
                 // A pane (`settings:steward`), or a section of one (`settings:updates`, `settings:host-env`,
-                // `settings:weixin`, `brief`, `organize`, `proactive`, `teams`).
+                // `settings:weixin`).
                 switch kv.last {
                 case "host-env": store.openSettings(.hostEnv)
                 case let section? where SettingsSection(rawValue: section) != nil: store.openSettings(SettingsSection(rawValue: section)!)
@@ -320,7 +320,7 @@ enum Snapshots {
         // The steward's name as the settings set it (`steward-name 小周`, `steward-name` for the default).
         case "steward-name": await store.setStewardName(arg)
         // The daily brief's time, with the channels it also goes to switched on, and the organizing
-        // interval, as Settings › 管家 saves them (`steward-brief-at 07:45`, `off`,
+        // interval, as the briefs page's panel and the wiki save them (`steward-brief-at 07:45`, `off`,
         // `off briefWeixin`; `steward-organize-minutes 30`, `0`).
         case "steward-brief-at":
             let p = arg.split(separator: " ").map(String.init)
@@ -333,6 +333,9 @@ enum Snapshots {
         case "steward-quiet":
             let p = arg.split(separator: " ").map(String.init)
             if p.count == 2 { await store.setStewardQuiet(from: p[0], to: p[1]) }
+        // The briefs page's schedule panel opened or closed as its button and 「取消」 do
+        // (`steward-schedule open`, `steward-schedule`).
+        case "steward-schedule": store.stewardScheduleOpen = arg == "open"
         // A brief deleted, and the conversation cleared, as their buttons do once confirmed
         // (`steward-drop-brief <id>`, `steward-clear`).
         case "steward-drop-brief": await store.dropStewardBrief(arg)
@@ -496,7 +499,7 @@ enum Snapshots {
                 // 反馈: whether its pane is open, what is written in it and the GitHub page it last opened.
                 "feedback": ["open": JSON(store.showingSettings && store.settingsTab == .feedback), "text": JSON(store.feedbackText),
                              "link": store.feedbackLink.map { JSON($0.absoluteString) } ?? .null],
-                "stewardDraft": JSON(store.stewardDraft), "stewardTest": store.stewardTest ?? .null,
+                "stewardDraft": JSON(store.stewardDraft), "stewardScheduleOpen": JSON(store.stewardScheduleOpen), "stewardTest": store.stewardTest ?? .null,
                 "notificationApps": .object(store.notificationApps),
                 // Settings › 通用 › 时区 as read from the server, and the zone the app writes its own dates in.
                 "timeZone": store.timeZone ?? .null, "timeZoneMatches": store.timeZonePicker ? JSON.array(TimeZoneSearch.matches(store.timeZone?["zones"].array ?? [], store.timeZoneQuery.trimmingCharacters(in: .whitespaces)).map { $0["id"] }) : .null, "appZone": JSON(NSTimeZone.default.identifier),

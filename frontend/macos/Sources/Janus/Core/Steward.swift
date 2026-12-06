@@ -2,8 +2,8 @@ import Foundation
 
 /// The steward's pages, in the order of the toolbar's segments: the conversation (with what
 /// waits for approval and the follow-ups at its head), the briefs to look back at, its context
-/// (`StewardContext`), and how it works with the teams. How it is set is Settings › 管家
-/// (`StewardSettingsView`).
+/// (`StewardContext`), and how it works with the teams. Its name, model, WeChat
+/// and privacy are Settings › 管家 (`StewardSettingsView`); the rest is set on the page it belongs to.
 enum StewardPage: String, CaseIterable, Identifiable {
     case home, briefs, context, teams
     var id: String { rawValue }

@@ -5,6 +5,97 @@ import SwiftUI
 // the page only lays it out.
 // @project-doc docs/architecture/20261031-frontend.md#steward
 
+/// When the daily brief is written, behind a button that says how it stands (the server's words:
+/// 「每天 08:30」 or 「每日简报已关闭」): a panel with the brief's switch and time. Saved only by
+/// 「保存」; 「取消」 leaves it as it was. The time is in Janus's time zone. How often it organizes
+/// in between is chosen on the wiki.
+// @project-doc docs/architecture/20261031-frontend.md#steward
+struct StewardSchedule: View {
+    let store: AppStore
+    /// The view's `setup`: `briefAt` (`HH:MM`, or empty for none), `briefDefault` (the time it
+    /// takes when switched back on), `briefLine`, what the button says, and `briefTo`, where else
+    /// each brief goes (a row per channel, with the settings field that saves it).
+    let setup: JSON
+    @Local private var on = true
+    /// Each `briefTo` row's choice, by its field.
+    @Local private var to: [String: Bool] = [:]
+    @Local private var hour = 8
+    @Local private var minute = 30
+    @Local private var saving = false
+
+    var body: some View {
+        let open = Binding(get: { store.stewardScheduleOpen }, set: { store.stewardScheduleOpen = $0 })
+        Button { open.wrappedValue = true } label: {
+            Label(setup["briefLine"].str, systemImage: setup["briefAt"].str.isEmpty ? "bell.slash" : "alarm")
+        }
+        .help(L.text("每日简报什么时候写"))
+        .popover(isPresented: open, arrowEdge: .bottom) {
+            VStack(alignment: .leading, spacing: 12) {
+                Text(L.text("每日简报")).font(.headline)
+                HStack {
+                    Text(L.text("每天写一份"))
+                    Spacer()
+                    Toggle(L.text("每天写一份"), isOn: $on).toggleStyle(.switch).labelsHidden().controlSize(.small)
+                }
+                if on {
+                    HStack {
+                        Text(L.text("时间"))
+                        Spacer()
+                        ClockPicker(hour: $hour, minute: $minute)
+                    }
+                }
+                Text(L.text("按 Janus 的时区（\(store.timeZone?["using"].string ?? NSTimeZone.default.identifier)）"))
+                    .font(.caption).foregroundStyle(.secondary)
+                let channels = setup["briefTo"].array
+                if !channels.isEmpty {
+                    Divider()
+                    Text(L.text("简报同时发到")).font(.subheadline.weight(.semibold))
+                    ForEach(channels, id: \.["field"].str) { c in
+                        VStack(alignment: .leading, spacing: 4) {
+                            HStack {
+                                Text(c["label"].str)
+                                Spacer()
+                                Toggle(c["label"].str, isOn: Binding(get: { to[c["field"].str] ?? false }, set: { to[c["field"].str] = $0 }))
+                                    .toggleStyle(.switch).labelsHidden().controlSize(.small)
+                                    .disabled(!c["enabled"].truthy)
+                            }
+                            Text(c["note"].str).font(.caption).foregroundStyle(.secondary)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                    }
+                }
+                HStack {
+                    Spacer()
+                    Button(L.text("取消")) { open.wrappedValue = false }.keyboardShortcut(.cancelAction)
+                    Button(L.text("保存")) { save() }.buttonStyle(.primary).keyboardShortcut(.defaultAction).disabled(saving)
+                }
+            }
+            .popoverBody()
+            .onAppear(perform: reset)
+        }
+    }
+
+    /// The panel starts from what is saved: the brief off, or on at the saved time (the default
+    /// when off).
+    private func reset() {
+        let at = setup["briefAt"].str
+        on = !at.isEmpty
+        to = Dictionary(uniqueKeysWithValues: setup["briefTo"].array.map { ($0["field"].str, $0["on"].truthy) })
+        let parts = (at.isEmpty ? setup["briefDefault"].str : at).split(separator: ":").compactMap { Int($0) }
+        guard parts.count == 2 else { return }
+        (hour, minute) = (parts[0], parts[1])
+    }
+
+    private func save() {
+        let at = on ? String(format: "%02d:%02d", hour, minute) : ""
+        saving = true
+        Task {
+            if await store.setStewardBrief(at: at, to: to) { store.stewardScheduleOpen = false }
+            saving = false
+        }
+    }
+}
+
 /// The briefs, kept until the person deletes them: the days on the left, the one picked on the
 /// right with what it read, what it did, and what happened after it, for looking back. Under the
 /// latest, what Janus lists for the person to act on (`StewardBriefBlocks`).
@@ -16,11 +107,7 @@ struct StewardBriefs: View {
         let briefs = view["briefs"].array
         let b = view["brief"]
         PageHeader(title: L.text("简报"), subtitle: L.text("按日期留着，不要的可以删掉")) {
-            // How it stands (「每天 08:30」 or 「每日简报已关闭」), set in Settings › 管家.
-            Button { store.openSettings(.brief) } label: {
-                Label(view["setup"]["briefLine"].str, systemImage: view["setup"]["briefAt"].str.isEmpty ? "bell.slash" : "alarm")
-            }
-            .help(L.text("每日简报什么时候写、发到哪里，在设置 › 管家里改"))
+            StewardSchedule(store: store, setup: view["setup"])
             Button(L.text("现在写一份")) { Task { await store.showStewardBrief(nil); await store.stewardBrief() } }
                 .disabled(view["working"].string != nil || view["sources"].array.isEmpty)
                 .help(L.text("先收一遍新内容，再写一份新的简报"))

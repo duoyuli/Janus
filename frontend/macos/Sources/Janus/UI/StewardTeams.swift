@@ -1,13 +1,13 @@
 import SwiftUI
 
 // The steward and the person's teams (docs/domains/20261202-steward.md#teams): how passing
-// work on goes, which teams it may pass work to (chosen in Settings › 管家), the runs it passed on, the goals it drafted
+// work on goes, which teams it may pass work to, the runs it passed on, the goals it drafted
 // waiting for the person's go, and what those runs asked and delivered. Every word and state is
 // the server's (`teams`, `messages[].parts`); these only lay it out.
 // @project-doc docs/architecture/20261031-frontend.md#steward
 
-/// The teams page of the toolbar: how it goes, step by step; each workspace with what it chose; and
-/// the runs passed on this week.
+/// The teams page of the toolbar: how it goes, step by step; each workspace with its three choices
+/// (each change saves at once); and the runs passed on this week.
 struct StewardTeamsPage: View {
     let store: AppStore
     let teams: JSON
@@ -31,9 +31,7 @@ struct StewardTeamsPage: View {
                 }
             }
         }
-        SectionTitle(title: L.text("哪些团队可以协作")) {
-            Button(L.text("在设置里改…")) { store.openSettings(.teams) }
-        }
+        SectionTitle(title: L.text("哪些团队可以协作"), subtitle: teams["note"].str)
         choices
         let sent = teams["sent"].array
         SectionTitle(title: L.text("最近派出的"), count: sent.isEmpty ? nil : sent.count, subtitle: L.text("最近 7 天管家派出的任务，新的在前"))
@@ -60,7 +58,6 @@ struct StewardTeamsPage: View {
         }
     }
 
-    /// Each workspace with what it chose, as a line; the choice is made in Settings › 管家.
     private var choices: some View {
         let options = teams["choices"].array
         return Card {
@@ -70,10 +67,15 @@ struct StewardTeamsPage: View {
             }
             ForEach(Array(rows.enumerated()), id: \.element["id"].str) { i, w in
                 if i > 0 { Divider() }
-                HStack {
-                    Text(w["name"].str)
-                    Spacer(minLength: 8)
-                    Text(options.first { $0["access"] == w["access"] }?["label"].str ?? "").foregroundStyle(.secondary)
+                let picked = options.first { $0["access"] == w["access"] }
+                SettingRow(title: w["name"].str, detail: picked?["detail"].str ?? "") {
+                    Picker(L.text("管家能不能把事交给「\(w["name"].str)」"), selection: Binding(
+                        get: { w["access"].str },
+                        set: { a in Task { await store.setStewardTeam(w["id"].str, access: a) } }
+                    )) {
+                        ForEach(options, id: \.["access"].str) { c in Text(c["label"].str).tag(c["access"].str) }
+                    }
+                    .pickerStyle(.segmented).labelsHidden().fixedSize()
                 }
                 .help(w["path"].str)
             }

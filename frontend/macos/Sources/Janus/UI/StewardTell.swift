@@ -1,7 +1,7 @@
 import SwiftUI
 
 // What the steward judged on its own (docs/domains/20261202-steward.md#judging): a message it
-// told unasked or a list of what was held, and, in Settings › 管家, whether and
+// told unasked or a list of what was held, and, on the notifications source's card, whether and
 // when it judges. Every word and state is the server's (`setup`, `seen`, `messages[].parts`);
 // these only lay it out.
 // @project-doc docs/architecture/20261031-frontend.md#steward
@@ -40,7 +40,7 @@ struct StewardTellCard: View {
     }
 }
 
-/// Proactive judging, in Settings › 管家: when it judges (the server's
+/// Proactive judging, in the notifications source's settings: when it judges (the server's
 /// `seen.caption`), the switch, and the quiet hours (Janus's time zone).
 struct StewardProactive: View {
     let store: AppStore

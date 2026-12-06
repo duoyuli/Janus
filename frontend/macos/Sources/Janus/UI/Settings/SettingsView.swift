@@ -1,10 +1,10 @@
 import SwiftUI
 
 /// The settings panel (⌘,): a floating card in the middle of the window, a pane each for general preferences (language,
-/// time zone, appearance, updates), the steward, digital workers (the Agents they run on, with their ACP adapters, and
-/// the workers), the resource library, the usage bill, phone access (pairing browsers and phones), permissions (macOS
-/// and what of the home folder agents may use) and feedback. Every setting the app gains goes into one of these panes,
-/// not onto the page it is about. Clicking the dimmed area or pressing Esc closes it and shows the screen underneath unchanged;
+/// time zone, appearance, updates), permissions (macOS and what of the home folder agents may use), the steward (what
+/// is set about it as a whole), digital workers (the Agents they run on, with their ACP adapters, and the workers), the
+/// resource library, the usage bill, phone access (pairing browsers and phones) and feedback. A setting that belongs to
+/// one feature stays on that feature's page. Clicking the dimmed area or pressing Esc closes it and shows the screen underneath unchanged;
 /// the last pane opened comes back next time. Language and appearance are local preferences.
 // @project-doc docs/architecture/20261031-frontend.md#screens
 struct SettingsView: View {
@@ -53,12 +53,12 @@ struct SettingsView: View {
             .padding(.leading, 16).padding(.trailing, 10).padding(.top, 18).padding(.bottom, 10)
             VStack(spacing: 2) {
                 nav(.general, L.text("通用"), "gearshape")
+                nav(.permissions, L.text("权限"), "lock.shield")
                 nav(.steward, L.text("管家"), "person.crop.circle")
                 nav(.agents, L.text("数字员工"), "person.2")
                 nav(.library, L.text("资源库"), "books.vertical", updates: store.sourceUpdates.count)
                 nav(.usage, L.text("用量账单"), "list.bullet.rectangle")
                 nav(.devices, L.text("手机访问"), "iphone")
-                nav(.permissions, L.text("权限"), "lock.shield")
                 nav(.feedback, L.text("反馈"), "bubble.left")
             }
             .padding(.horizontal, 8)

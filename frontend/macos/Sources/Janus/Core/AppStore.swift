@@ -19,14 +19,14 @@ enum SettingsSection: String, Hashable {
     case updates
     /// 权限 › 本机环境: what of the home folder agents may use.
     case hostEnv
-    /// 管家's sections: WeChat, the daily brief, how often it organizes, proactive reminders and the teams.
-    case weixin, brief, organize, proactive, teams
+    /// 管家 › 微信.
+    case weixin
 
     var tab: AppStore.SettingsTab {
         switch self {
         case .updates: .general
         case .hostEnv: .permissions
-        case .weixin, .brief, .organize, .proactive, .teams: .steward
+        case .weixin: .steward
         }
     }
 }
@@ -87,6 +87,8 @@ final class AppStore {
     var stewardSend: FollowUpSend?
     /// The source cards on the steward's context page opened to their settings, by source id.
     var stewardSourcesOpen: Set<String> = []
+    /// The panel of when the daily brief is written, on the briefs page, is open.
+    var stewardScheduleOpen = false
     /// The brief the steward's page shows; none for the latest.
     var stewardBrief: String?
     /// The goal the steward drafted for a team, opened to edit before it goes.
@@ -619,7 +621,7 @@ final class AppStore {
 
     /// The settings panel's panes.
     enum SettingsTab: String, CaseIterable {
-        case general, steward, agents, library, usage, devices, permissions, feedback
+        case general, permissions, steward, agents, library, usage, devices, feedback
     }
 
     /// The settings page's pane. The last one opened comes back.

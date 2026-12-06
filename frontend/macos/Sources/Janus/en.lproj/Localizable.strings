@@ -1721,6 +1721,7 @@
 "改时区失败：%@" = "Couldn't change the time zone: %@";
 "每日简报什么时候写" = "When the daily brief is written";
 "每天写一份" = "Write one every day";
+"简报同时发到" = "Also send the brief to";
 "时间" = "Time";
 "按 Janus 的时区（%@）" = "In Janus's time zone (%@)";
 "按日期留着，不要的可以删掉" = "Kept by date; delete the ones you don't need";
@@ -1832,12 +1833,7 @@
 "已复制，粘贴给你的 Agent" = "Copied. Paste it into your agent.";
 
 /* Settings › 管家, 权限 and 反馈 */
-"同时发到%@" = "Also send to %@";
 "微信的连接，在设置 › 管家里" = "The WeChat connection, in Settings › Steward";
-"每日简报什么时候写、发到哪里，在设置 › 管家里改" = "When the daily brief is written and where it goes: change it in Settings › Steward";
-"多久整理一次…" = "How Often to Organize…";
-"主动提醒和安静时段…" = "Proactive reminders and quiet hours…";
-"在设置里改…" = "Change in Settings…";
 
 /* The guide */
 "最快的配法：找一个你电脑上的 Agent（比如终端里的 Claude Code 或 Codex），把下面这句话发给它，照它说的做。" = "The quickest way: find an agent on this Mac (Claude Code or Codex in your terminal, say), send it the line below, and do as it says.";

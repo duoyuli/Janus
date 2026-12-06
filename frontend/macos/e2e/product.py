@@ -70,19 +70,19 @@ class Apps:
     pictures end up in one folder, `report/app`."""
 
     # What a scenario can leave open or changed, put back: sheets and the settings panel (closed
-    # once no sheet is left), the time zone search,
+    # once no sheet is left), the time zone search, the steward's schedule panel,
     # the window pictures are taken of, the conversation's display level, the send key and the
     # update channel; then the inbox.
-    RESET = ("close-sheet", "time-zone-search", "window",
+    RESET = ("close-sheet", "time-zone-search", "steward-schedule", "window",
              "density summary", "send-key commandReturn", "update-channel stable", "open inbox")
 
     @staticmethod
     def reset(app):
         """Put `app` back as a scenario expects to find it, checked from its state."""
         st = app.do(*Apps.RESET)
-        left = {k: st.get(k) for k in ("sheets", "settings", "screen", "timeZoneMatches",
+        left = {k: st.get(k) for k in ("sheets", "settings", "screen", "timeZoneMatches", "stewardScheduleOpen",
                                        "sendKey", "updateChannel")}
-        if left != {"sheets": 0, "settings": False, "screen": "Optional(Janus.Screen.inbox)", "timeZoneMatches": None,
+        if left != {"sheets": 0, "settings": False, "screen": "Optional(Janus.Screen.inbox)", "timeZoneMatches": None, "stewardScheduleOpen": False,
                     "sendKey": "commandReturn", "updateChannel": "stable"}:
             raise Failure(f"应用没能回到干净的状态：{left}")
 

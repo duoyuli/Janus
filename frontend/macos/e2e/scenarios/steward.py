@@ -75,7 +75,7 @@ def call(tool, args):
 
 @scenario("steward", budget=100)
 def steward(ctx, c):
-    """管家：应用里先选模型、再同意读取，密钥不出现在任何返回里；加文件夹和 Agent 会话两个信息源并收集，会话只收用户说的话；管家经工具把用户说的写进 Wiki 的「我」、记一条跟进，回答下列出记下的；后来的话说这件事办完了，管家关掉这条跟进并写明原因，从「操作记录」撤销后重新打开；管家不再整理文件夹；简报在简报页看，每天几点写在设置 › 管家里改；信息源、Wiki 和操作记录在管家页的「上下文」上，三张卡片的数字是服务端写的；用户改了 Wiki 的一页，历史写着是用户改的，从操作记录撤销后放回原样；「现在整理」把新内容写进「主题」文件夹的一页，列表上标着没看、打开后去掉，这次整理记进 Wiki 的 log.md，index.md 列着这一页；整理间隔、名字、模型、主动提醒都在设置里「通用」之后的「管家」一栏改，没起名字叫 Janus；系统通知的应用设成「主动判断」后，用户空闲时管家判断来的事，急的主动告诉、其余不打扰，通知信息源的卡片写着今天的数字；应用显示的每一块都和服务端的视图一致"""
+    """管家：应用里先选模型、再同意读取，密钥不出现在任何返回里；加文件夹和 Agent 会话两个信息源并收集，会话只收用户说的话；管家经工具把用户说的写进 Wiki 的「我」、记一条跟进，回答下列出记下的；后来的话说这件事办完了，管家关掉这条跟进并写明原因，从「操作记录」撤销后重新打开；管家不再整理文件夹；简报在简报页看，每天几点写也在简报页改；信息源、Wiki 和操作记录在管家页的「上下文」上，三张卡片的数字是服务端写的；用户改了 Wiki 的一页，历史写着是用户改的，从操作记录撤销后放回原样；「现在整理」把新内容写进「主题」文件夹的一页，列表上标着没看、打开后去掉，这次整理记进 Wiki 的 log.md，index.md 列着这一页；整理间隔在 Wiki 上改；名字、模型在设置 › 管家里改，没起名字叫 Janus；系统通知的应用设成「主动判断」后，用户空闲时管家判断来的事，急的主动告诉、其余不打扰，通知信息源的卡片写着今天的数字，主动提醒的开关和安静时段也在这张卡片上；应用显示的每一块都和服务端的视图一致"""
     stand_in_sidecar(ctx.home, ctx.python)
     app = ctx.app
     wiki_page = lambda name: ctx.api("GET", f"/api/steward/wiki/page?name={quote(name)}&lang=zh")
@@ -304,30 +304,30 @@ def steward(ctx, c):
     with open(os.path.join(view["wiki"]["path"], "我.md")) as f:
         c(f.read() == on_disk and me["history"][0]["line"] == "撤销了一次修改", "在应用里撤销这次修改：这一页回到原样，撤销本身也记在历史里")
 
-    # When the brief is written: the briefs page (not the home page) says how it stands on a
-    # button that opens Settings › 管家 at the daily brief, where its switch and time are.
-    st = same("应用的简报时间和服务端一致", lambda a: a["setup"]["briefLine"])
-    c(st["steward"]["setup"]["briefLine"] == "每天 08:30", "简报页的按钮写着「每天 08:30」")
-    st = app.do("open settings:brief", "shot steward-brief-settings")
-    c(drawn(app.picture("steward-brief-settings")) and st["settings"] is True and st["settingsTab"] == "steward",
-      "应用：每日简报的开关和时间在设置 › 管家里（steward-brief-settings.png）")
-    app.do("close-sheet")
+    # When the brief is written: a button on the briefs page (not on the home page) saying how it
+    # stands opens a panel with the daily brief's switch and time, saved by 「保存」.
+    app.do("open steward", "steward-page briefs", "steward-schedule open")
+    st = app.until(lambda s: s.get("stewardScheduleOpen") is True, "简报设置的面板打开了", "open steward")
+    app.do("open steward", "shot steward-brief-settings")
+    c(drawn(app.picture("steward-brief-settings")) and st["steward"]["setup"]["briefLine"] == "每天 08:30" and st["settings"] is False,
+      "应用：简报页的按钮写着「每天 08:30」，点开是每日简报的开关和时间，不在设置里（steward-brief-settings.png）")
+    app.do("open steward", "steward-schedule")
 
-    # How often it organizes what came in is chosen in Settings › 管家, from 15 minutes to 4 hours
-    # (half an hour by default), with what a look and the nightly inspection do under it.
+    # How often it organizes what came in is chosen on the wiki itself, from 15 minutes to 4 hours
+    # (half an hour by default), in the line saying what a look and the nightly inspection do.
     st = same("应用的整理间隔和服务端一致", lambda a: a["setup"]["organizeMinutes"])
     choices = [x["label"] for x in st["steward"]["setup"]["organizeChoices"]]
     status = st["steward"]["wiki"]["status"]
     c(st["steward"]["setup"]["organizeMinutes"] == 30 and choices == ["每 15 分钟", "每 30 分钟", "每小时", "每 2 小时", "每 4 小时"],
-      f"能选多久整理一次新内容，默认每 30 分钟：{choices}")
+      f"Wiki 上能选多久整理一次新内容，默认每 30 分钟：{choices}")
     c("没有新内容就不调用模型" in status["note"] and "每天凌晨 3 点巡检" in status["note"] and status["inspect"] == "现在巡检",
-      f"间隔下面写着整理做什么、夜里的巡检做什么：{status['note']}")
-    app.do("steward-organize-minutes 60")
+      f"间隔后面写着整理做什么、夜里的巡检做什么：{status['note']}")
+    app.do("open steward", "steward-page wiki", "steward-organize-minutes 60")
     st = same("应用改了整理间隔，和服务端一致", lambda a: a["setup"]["organizeMinutes"])
     c(st["steward"]["setup"]["organizeMinutes"] == 60, "把整理新内容设成每小时，服务端存下了")
-    app.do("open settings:organize", "shot steward-organize")
-    c(drawn(app.picture("steward-organize")), "应用：设置 › 管家里多久整理一次和说明画出来了（steward-organize.png）")
-    app.do("close-sheet", "open steward", "steward-organize-minutes 30")
+    app.do("open steward", "steward-page wiki", "shot steward-organize")
+    c(drawn(app.picture("steward-organize")), "应用：Wiki 上面一行下面是多久整理一次和说明（steward-organize.png）")
+    app.do("open steward", "steward-organize-minutes 30")
     same("整理间隔改回每 30 分钟，和服务端一致", lambda a: a["setup"]["organizeMinutes"])
 
     # 「现在整理」: what came in goes into a page of its kind's folder, marked for the person until
@@ -435,7 +435,7 @@ def steward(ctx, c):
     c(all("周四要给客户演示" not in h["text"] and "季度报表" not in h["text"] for h in history),
       f"清空之后再问，之前的对话不再带上（带了 {len(history)} 条）")
 
-    # Its name, set in its settings sheet: the sidebar and its pages say it; emptied, it is Janus again.
+    # Its name, set in Settings › 管家: the sidebar and its pages say it; emptied, it is Janus again.
     app.do("open steward", "steward-name 小周")
     st = same("应用里管家改了名字，和服务端一致", lambda a: (a["name"], a["setup"]["name"]))
     c(st["steward"]["name"] == "小周", "设置里把管家改名「小周」，服务端存下了")
@@ -479,10 +479,9 @@ def steward(ctx, c):
     app.do("open steward", "steward-page sources", "shot steward-seen", "steward-page home", "shot steward-tell")
     c(drawn(app.picture("steward-seen")) and drawn(app.picture("steward-tell")),
       "应用：通知信息源的卡片写着今天的数字（steward-seen.png）；主页对话里是「主动告诉你」的卡片（steward-tell.png）")
-    st = app.do("open settings:proactive", "shot steward-proactive")
-    c(drawn(app.picture("steward-proactive")) and st["settingsTab"] == "steward",
-      "应用：主动提醒的开关和安静时段在设置 › 管家里（steward-proactive.png）")
-    app.do("close-sheet")
+    st = app.do("open steward", "steward-page sources", "shot steward-proactive")
+    c(drawn(app.picture("steward-proactive")) and st["settings"] is False,
+      "应用：通知信息源的卡片上有主动提醒的开关和安静时段（steward-proactive.png）")
     # Switched off, nothing is judged any more and judged apps stay as they were.
     app.do("open steward", "steward-proactive off")
     st = same("应用关掉了主动提醒，和服务端一致", lambda a: a["setup"]["proactive"])

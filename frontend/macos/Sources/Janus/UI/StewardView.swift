@@ -3,8 +3,8 @@ import SwiftUI
 /// The steward's page: setting it up (the model, then consent to send what the sources
 /// hold to it), then its pages, a segment each in the window's toolbar: the conversation, laid out
 /// as a chat is, with what waits for approval and the follow-ups at its head; the briefs; its
-/// context: the sources, the wiki it writes, and what it did; and how it works with the teams. How it is
-/// set (its name, model, WeChat, brief, reminders, teams, privacy) is Settings › 管家. Everything shown is the server's
+/// context: the sources, the wiki it writes, and what it did; and how it works with the teams. What belongs
+/// to a page is set on it; its name, model, WeChat and privacy are Settings › 管家. Everything shown is the server's
 /// view (`GET /api/steward`); the page only lays it out and sends what the person does.
 // @project-doc docs/architecture/20261031-frontend.md#steward
 struct StewardView: View {

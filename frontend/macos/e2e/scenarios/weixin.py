@@ -82,7 +82,7 @@ def message(mid, sender, text, context):
 
 @scenario("weixin", own=True, budget=45)
 def weixin(ctx, c):
-    """管家接微信：设置 › 管家的「微信」先写明经过微信的服务器才连；应用画出服务端给的二维码，在 Mac 上输入手机显示的数字（输错一次重输）后连上，凭据只在密钥文件里；手机上扫码的人发来的话写进对话、标着「微信」，回答带着那条消息的 context_token 发回去，回答下写「已发回微信」；别人发的不进对话；在设置 › 管家的每日简报里选了「同时发到微信」后，写好的简报带着最近那条消息的 context_token 发到微信，简报页写「已发到微信」；令牌失效时微信一节写着连接失效；断开后凭据删掉、通知了 iLink；应用显示的每一块都和服务端的视图一致"""
+    """管家接微信：设置 › 管家的「微信」先写明经过微信的服务器才连；应用画出服务端给的二维码，在 Mac 上输入手机显示的数字（输错一次重输）后连上，凭据只在密钥文件里；手机上扫码的人发来的话写进对话、标着「微信」，回答带着那条消息的 context_token 发回去，回答下写「已发回微信」；别人发的不进对话；在简报页的面板里选了「简报同时发到 微信」后，写好的简报带着最近那条消息的 context_token 发到微信，简报页写「已发到微信」；令牌失效时微信一节写着连接失效；断开后凭据删掉、通知了 iLink；应用显示的每一块都和服务端的视图一致"""
     ilink = ILink()
     try:
         with ctx.private("weixin", JANUS_WEIXIN_URL=ilink.url) as ctx:
@@ -173,20 +173,20 @@ def run(ctx, c, ilink):
     app.do("open settings:weixin", "shot steward-weixin-connected")
     c(drawn(app.picture("steward-weixin-connected")), "应用：已连接的微信一节画出来了（steward-weixin-connected.png）")
 
-    # The brief also goes to WeChat once chosen in Settings › 管家: at once, within the 24 hours of the
+    # The brief also goes to WeChat once chosen in its panel: at once, within the 24 hours of the
     # person's message, in its context; the brief page says it went.
     server = lambda: ctx.api("GET", "/api/steward?lang=zh")
     st = app.until(lambda s: s.get("steward") is not None and s["steward"]["setup"]["briefTo"] == server()["setup"]["briefTo"],
-                   "应用的「同时发到」和服务端一致", "open settings:brief")
+                   "应用的「简报同时发到」和服务端一致", "open steward", "steward-page briefs")
     to = st["steward"]["setup"]["briefTo"]
     c(len(to) == 1 and to[0]["label"] == "微信" and to[0]["on"] is False and to[0]["enabled"] is True and "24 小时" in to[0]["note"],
-      f"连上微信后，设置 › 管家的每日简报里能选「同时发到微信」，默认不发，写明经过微信的服务器和 24 小时（{to}）")
-    app.do("steward-brief-at off briefWeixin")
-    st = app.until(lambda s: s["steward"]["setup"]["briefTo"][0]["on"] is True, "选了发到微信", "open settings:brief")
-    app.do("open settings:brief", "shot steward-brief-weixin")
-    c(st["settingsTab"] == "steward" and drawn(app.picture("steward-brief-weixin")),
-      "应用：设置 › 管家的「同时发到微信」画出来了（steward-brief-weixin.png）")
-    app.do("close-sheet")
+      f"连上微信后，简报面板里能选「简报同时发到 微信」，默认不发，写明经过微信的服务器和 24 小时（{to}）")
+    app.do("open steward", "steward-page briefs", "steward-brief-at off briefWeixin", "steward-schedule open")
+    st = app.until(lambda s: s.get("stewardScheduleOpen") is True and s["steward"]["setup"]["briefTo"][0]["on"] is True,
+                   "选了发到微信，面板打开", "open steward")
+    app.do("open steward", "shot steward-brief-weixin")
+    c(drawn(app.picture("steward-brief-weixin")), "应用：简报面板里「简报同时发到 微信」画出来了（steward-brief-weixin.png）")
+    app.do("open steward", "steward-schedule")
     brief = ctx.api("POST", "/api/steward/brief", timeout=120)["id"]
     wait(lambda: len(ilink.sent) == 2, "简报发到微信", 60)
     sent = ilink.sent[1]
