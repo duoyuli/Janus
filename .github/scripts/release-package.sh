@@ -24,8 +24,9 @@ asked="" hosted=""
 # Every 20 seconds for 50 minutes: the local runner's 10, then GitHub's queue and its build.
 for _ in $(seq 1 150); do
   for run in "$GITHUB_RUN_ID" $hosted; do
-    if packaged "$run"; then
-      gh run download "$run" --repo "$repo" --name "$name" --dir dist
+    # Listed is not yet downloadable: right after the upload GitHub can answer 404, so a failed
+    # download is tried again on the next round.
+    if packaged "$run" && gh run download "$run" --repo "$repo" --name "$name" --dir dist; then
       ls dist
       echo "The package comes from ${GITHUB_SERVER_URL}/${repo}/actions/runs/${run}"
       echo "run=${run}" >>"$GITHUB_OUTPUT"
