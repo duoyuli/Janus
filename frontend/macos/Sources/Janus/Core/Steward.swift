@@ -161,6 +161,21 @@ extension AppStore {
         await stewardDo("PUT", "/sources/\(API.q(id))", body, failed: L.text("没改成"))
     }
 
+    /// Add a folder of agent sessions to `source`, its agent left to the server; the card opens
+    /// with the folders the server made of it marked a moment.
+    func addSessionFolder(_ source: JSON, _ path: String) async {
+        let id = source["id"].str
+        let records = source["records"].array
+        let before = Set(records.map { $0["path"].str })
+        let all: [JSON] = records.map { ["of": $0["of"], "path": $0["path"]] } + [["path": JSON(path)]]
+        await updateStewardSource(id, ["records": JSON.array(all)])
+        let now = steward?["sources"].array.first { $0["id"].str == id }?["records"].array ?? []
+        stewardFreshFolders = Set(now.map { $0["path"].str }).subtracting(before)
+        stewardSourcesOpen.insert(id)
+        try? await Task.sleep(for: .seconds(4))
+        stewardFreshFolders = []
+    }
+
     /// Put an app of a notifications source in a tier (`off`, `collect`, `judge`):
     /// only that app changes.
     func setNotificationTier(_ source: JSON, _ app: String, _ tier: String) async {

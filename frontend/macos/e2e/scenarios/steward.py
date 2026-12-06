@@ -210,8 +210,14 @@ def steward(ctx, c):
     app.do("open steward", "steward-page sources", f"steward-source {sessions['id']} {json.dumps({'janus': ['chats', 'teams']})}")
     st = app.until(lambda s: all(j["on"] for j in next(x for x in s["steward"]["sources"] if x["kind"] == "sessions")["janus"]),
                    "加回 Janus 的对话和团队", "open steward", "steward-page sources")
-    st = same("应用「添加」菜单和选目录的说明列出全部三个 Agent，和服务端一致", lambda a: a["sessions"])
-    c(all(n in st["steward"]["sessions"]["add"] for n in ("Claude Code", "Codex", "Pi")), f"「添加」菜单写着：{st['steward']['sessions']['add']}")
+    st = same("应用的「添加」菜单、分组和选目录的说明和服务端一致", lambda a: (a["setup"]["parts"], a["sessions"]))
+    parts = st["steward"]["setup"]["parts"]
+    mine, notices = parts[0]["items"], parts[1]["items"][0]
+    c([(i["kind"], i["added"]) for i in mine] == [("folder", False), ("sessions", False)]
+      and mine[1]["sub"] == "加另一个账号的目录…" and mine[1]["source"] == sessions["id"] and sessions["id"] in parts[0]["sources"]
+      and (notices["kind"], notices["added"], notices["sub"]) == ("notifications", True, "已添加")
+      and all(n in st["steward"]["sessions"]["pick"] for n in ("Claude Code", "Codex", "Pi")),
+      f"「添加」菜单：Agent 会话加另一个账号的目录到已有的卡片上，系统通知置灰写着「已添加」，选目录的说明列出全部三个 Agent（{parts[:2]}）")
     st = app.do("open steward", "steward-page sources", f"steward-source-open {sessions['id']}", "shot steward-sources")
     c(drawn(app.picture("steward-sources")) and st["stewardPage"] == "context" and st["stewardContext"] == "sources"
       and st["settings"] is False and st["stewardSourcesOpen"] == [sessions["id"]],

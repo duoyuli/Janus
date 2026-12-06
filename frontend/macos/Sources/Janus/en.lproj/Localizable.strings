@@ -1619,6 +1619,7 @@
 "读你这台电脑上的信息，每天写简报、找出要跟进的事、写你的个人 Wiki" = "Reads what's on this Mac, writes a daily brief, finds what to follow up and keeps your personal wiki";
 "还没有操作记录。管家做的每件事都记在这里。" = "Nothing yet. Everything the steward does is listed here.";
 "马上从各个信息源收一遍新内容；平时系统通知每分钟、其他每 15 分钟自动收一次" = "Collect new items from every source now; it also does so every minute for notifications and every 15 minutes for the rest";
+"都只读，写简报和整理前也看一遍。" = "All read only; each is also read before a brief is written or the wiki is organized.";
 "选模型" = "Pick a model";
 "同意读取" = "Consent";
 "加信息源" = "Add sources";
@@ -1647,8 +1648,6 @@
 "今天的简报" = "Today's brief";
 "跟进" = "Follow-ups";
 "删掉这条跟进" = "Delete this follow-up";
-"文件夹…" = "Folder…";
-"系统通知" = "System notifications";
 "加为信息源" = "Add as Source";
 "读这个信息源" = "Read this source";
 "移除…" = "Remove…";
@@ -1679,7 +1678,6 @@
 "现在写一份" = "Write One Now";
 "先收一遍新内容，再写一份新的简报" = "Collect what is new, then write a new brief";
 "现在看一遍" = "Look Now";
-"还没有信息源。从「添加」加一个。" = "No sources yet. Add one with Add.";
 "侧栏和页面上都用这个名字，它自己也这么称呼自己；留空用默认的" = "Shown in the sidebar and on its pages, and what it calls itself. Leave empty for the default";
 "那天之后" = "After It";
 "之后还没有别的动静。" = "Nothing else has happened since.";
@@ -1885,8 +1883,6 @@
 "退出「%@」的登录？" = "Sign out of “%@”?";
 "收进来的内容留着，重新登录后接着收。" = "What it collected stays; it goes on once you sign in again.";
 "没退出" = "Not signed out";
-"连接" = "Connect";
-"都只读，系统通知每分钟看一遍，连接的账号、日历、提醒事项和备忘录每 5 到 15 分钟，其他每 15 分钟看一遍，写简报和整理前也看一遍。会话只取你自己说的话；系统通知要给 Janus 完整磁盘访问，只读你选了档的应用；日历、提醒事项和备忘录由 macOS 先问你允不允许。" = "All read-only: notifications every minute, connected accounts, Calendar, Reminders and Notes every 5 to 15 minutes, the rest every 15 minutes, and all before a brief or a look-over. Sessions keep only what you said; notifications need Full Disk Access for Janus and read only the apps you gave a tier; for Calendar, Reminders and Notes, macOS asks you first.";
 "改读什么…" = "Change What It Reads…";
 "重新登录…" = "Sign In Again…";
 "今天：%@" = "Today: %@";

@@ -434,7 +434,6 @@ impl App {
             },
             {
                 "preset": Preset::Calendar,
-                "local": true,
                 "name": tr!(l, "日历", "Calendar"),
                 "sub": tr!(l, "今天前后两周的日程", "Events around the next two weeks"),
                 "title": tr!(l, "连接日历", "Connect Calendar"),
@@ -449,7 +448,6 @@ impl App {
             },
             {
                 "preset": Preset::Reminders,
-                "local": true,
                 "name": tr!(l, "提醒事项", "Reminders"),
                 "sub": tr!(l, "没完成的和最近完成的", "Open, and done lately"),
                 "title": tr!(l, "连接提醒事项", "Connect Reminders"),
@@ -464,7 +462,6 @@ impl App {
             },
             {
                 "preset": Preset::Notes,
-                "local": true,
                 "name": tr!(l, "备忘录", "Notes"),
                 "sub": tr!(l, "最近改过的备忘录", "Notes changed lately"),
                 "title": tr!(l, "连接备忘录", "Connect Notes"),

@@ -396,14 +396,15 @@ fn the_presets_say_what_they_read_and_never_do() {
     let presets = app.connector_presets(&s, crate::lang::Lang::Zh).unwrap();
     let names: Vec<&str> = presets.as_array().unwrap().iter().map(|p| p["preset"].as_str().unwrap()).collect();
     assert_eq!(names, ["github", "gmail", "notion", "calendar", "reminders", "notes", "custom"]);
-    let local: Vec<&str> = presets
-        .as_array()
-        .unwrap()
-        .iter()
-        .filter(|p| p["local"] == true)
-        .map(|p| p["preset"].as_str().unwrap())
-        .collect();
-    assert_eq!(local, ["calendar", "reminders", "notes"]);
+    // The add menu puts Apple's apps together, the accounts apart from the person's own servers.
+    let menu = super::sources::parts(&[], &presets, crate::lang::Lang::Zh);
+    let part = |i: usize| -> Vec<&str> {
+        menu[i]["items"].as_array().unwrap().iter().map(|p| p["preset"].as_str().unwrap_or("-")).collect()
+    };
+    assert_eq!(
+        (part(1), part(2), part(3)),
+        (vec!["-", "calendar", "reminders", "notes"], vec!["github", "gmail", "notion"], vec!["custom"])
+    );
     assert!(presets[3]["say"].as_array().unwrap().iter().any(|r| r["v"].as_str().unwrap().contains("不读通讯录")));
     assert!(
         presets[1]["say"]
@@ -493,6 +494,19 @@ async fn calendar_is_read_once_macos_allows_it() {
     assert!(c["revoke"].as_str().unwrap().contains("隐私与安全性 › 日历"), "{c}");
     let calls = std::fs::read_to_string(&log).unwrap();
     assert_eq!(calls.lines().filter(|l| l.starts_with("calendar allow")).count(), 1, "{calls}");
+    // There is one calendar: the add menu greys it, and a second is refused.
+    let view = app.steward_view(crate::lang::Lang::Zh, None).unwrap();
+    let apple = &view["setup"]["parts"][1]["items"];
+    let row = |i: usize| {
+        (apple[i]["preset"].as_str().unwrap(), apple[i]["sub"].as_str().unwrap(), apple[i]["added"].as_bool().unwrap())
+    };
+    assert_eq!(apple[0]["kind"], "notifications", "notifications sit with Apple's apps");
+    assert_eq!(row(1), ("calendar", "已添加", true));
+    assert_eq!(row(2), ("reminders", "没完成的和最近完成的", false));
+    assert_eq!(view["setup"]["parts"][1]["hint"], "还能加");
+    assert!(apple[1]["suggest"] == false && apple[2]["suggest"] == true, "the page offers what is not there yet");
+    let err = app.connect_begin(ask(json!({ "preset": "calendar" }))).await.unwrap_err();
+    assert!(err.to_string().contains("日历已经加过了"), "{err}");
 
     // The person turns Janus off in System Settings.
     let mut off = data.clone();

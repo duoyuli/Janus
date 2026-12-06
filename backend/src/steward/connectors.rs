@@ -615,6 +615,14 @@ impl App {
     }
 
     /// The connector sources, enabled or not.
+    /// An app on this Mac is read by one source: a second would read the same events twice.
+    fn refuse_second(&self, preset: Preset) -> Result<()> {
+        if preset.on_this_mac() && self.connector_sources()?.iter().any(|(_, c)| c.preset == preset) {
+            bail!("{}已经加过了：在它的卡片上改", preset.name(Lang::Zh));
+        }
+        Ok(())
+    }
+
     pub(crate) fn connector_sources(&self) -> Result<Vec<(Source, Connector)>> {
         Ok(self
             .db

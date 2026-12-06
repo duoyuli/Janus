@@ -120,6 +120,13 @@ wire_enum! {
     }
 }
 
+impl SourceKind {
+    /// Whether there is at most one source of the kind: a second would read the same things.
+    pub fn only_one(self) -> bool {
+        matches!(self, SourceKind::Sessions | SourceKind::Notifications)
+    }
+}
+
 wire_enum! {
     /// What the steward does with one app's notifications. Every app starts off; the person
     /// picks each one's tier.

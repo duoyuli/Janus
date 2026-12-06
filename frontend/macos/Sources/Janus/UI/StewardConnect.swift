@@ -13,7 +13,7 @@ struct StewardConnectSheet: View {
     var body: some View {
         if let c = store.stewardConnect {
             SheetLayout(title: c.preset["title"].str, subtitle: c.preset["lead"].str, lead: {
-                ConnectorIcon(preset: c.preset["preset"].str, size: 30)
+                SourceMarkView(kind: "connector", preset: c.preset["preset"].str, size: 30)
             }, content: {
                 VStack(alignment: .leading, spacing: 16) {
                     ConnectSteps(steps: c.steps.map { $0["label"].str }, at: c.step)
@@ -363,29 +363,6 @@ private struct ConnectUse: View {
             }
             Label(L.text("只查不收：回答你时用勾上的工具查，回答下面写明查了几次"), systemImage: "magnifyingglass").font(.callout)
             Label(L.text("定时看一遍、收它的内容：之后的版本再做"), systemImage: "clock").font(.callout).foregroundStyle(.secondary)
-        }
-    }
-}
-
-/// A connector's mark: its service's, or a server's.
-struct ConnectorIcon: View {
-    let preset: String
-    var size: CGFloat = 16
-
-    var body: some View {
-        Image(systemName: symbol).font(.system(size: size * 0.6)).foregroundStyle(.secondary)
-            .frame(width: size, height: size).accessibilityHidden(true)
-    }
-
-    private var symbol: String {
-        switch preset {
-        case "github": "chevron.left.forwardslash.chevron.right"
-        case "gmail": "envelope"
-        case "notion": "doc.text"
-        case "calendar": "calendar"
-        case "reminders": "checklist"
-        case "notes": "note.text"
-        default: "server.rack"
         }
     }
 }

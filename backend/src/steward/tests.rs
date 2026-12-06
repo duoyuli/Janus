@@ -253,21 +253,50 @@ async fn sessions_keep_only_what_the_person_said() {
     let agents: Vec<&str> =
         view["sources"][0]["records"].as_array().unwrap().iter().map(|r| r["agent"].as_str().unwrap()).collect();
     assert_eq!(agents, ["Claude Code", "Codex", "Pi"], "{view}");
-    assert_eq!(view["sessions"]["add"], "Agent 会话（Codex、Claude Code、Pi）", "{view}");
+    // The page in four parts: this Mac holds the sessions source, whose entry in the add menu
+    // takes another account's folder onto it; Apple's apps hold nothing yet and offer them all.
+    let parts = view["setup"]["parts"].as_array().unwrap();
+    let titles: Vec<&str> = parts.iter().map(|p| p["title"].as_str().unwrap()).collect();
+    assert_eq!(titles, ["这台 Mac", "Apple 应用", "账号", "服务"]);
+    let id = v["id"].as_str().unwrap();
+    assert_eq!(parts[0]["sources"], json!([id]));
+    let mac = &parts[0]["items"];
+    let row = |i: usize| {
+        (
+            mac[i]["kind"].as_str().unwrap(),
+            mac[i]["sub"].as_str().unwrap(),
+            mac[i]["added"] == true,
+            mac[i]["source"].as_str(),
+        )
+    };
+    assert_eq!(
+        [row(0), row(1)],
+        [("folder", "读里面的文件", false, None), ("sessions", "加另一个账号的目录…", false, Some(id))],
+        "{view}"
+    );
+    assert!(parts[0]["hint"].is_null(), "nothing of this Mac's is left to offer");
+    let apple = &parts[1];
+    assert_eq!(apple["hint"], "还没有。加");
+    assert!(apple["items"].as_array().unwrap().iter().all(|i| i["suggest"] == true && i["added"] == false));
+    assert_eq!(apple["items"][0]["kind"], "notifications", "notifications sit with Apple's apps");
 }
 
 #[tokio::test]
 async fn session_folders_can_be_another_profiles_and_a_removed_one_takes_its_items() {
     let (app, d) = ready("profiles");
     // Nothing at the usual places: the source starts with no folder.
-    let id = app.add_steward_source(&json!({ "kind": "sessions" })).unwrap()["id"].as_str().unwrap().to_string();
-    assert!(app.db.get::<Source>(&id).unwrap().unwrap().records.is_empty());
+    let empty = app.add_steward_source(&json!({ "kind": "sessions" })).unwrap()["id"].as_str().unwrap().to_string();
+    assert!(app.db.get::<Source>(&empty).unwrap().unwrap().records.is_empty());
+    // There is one sessions source: another folder is added on it, not as a second source.
+    let err = app.add_steward_source(&json!({ "kind": "sessions" })).unwrap_err();
+    assert!(err.to_string().contains("已经有一个 Agent 会话信息源了"), "{err}");
+    app.remove_steward_source(&empty).unwrap();
     // Where an agent keeps its sessions is there, a new source reads it.
     let pi = app.cfg.host_home.join(".pi/agent/sessions");
     std::fs::create_dir_all(&pi).unwrap();
     let usual = app.add_steward_source(&json!({ "kind": "sessions" })).unwrap();
     assert_eq!(usual["records"], json!([{ "of": "pi", "path": pi }]), "{usual}");
-    app.remove_steward_source(usual["id"].as_str().unwrap()).unwrap();
+    let id = usual["id"].as_str().unwrap().to_string();
     // A second Claude Code profile (`CLAUDE_CONFIG_DIR`), given as its own directory.
     let work = d.join("claude-work");
     std::fs::create_dir_all(work.join("projects/-site")).unwrap();

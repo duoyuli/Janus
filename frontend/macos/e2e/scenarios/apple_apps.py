@@ -73,8 +73,10 @@ def run(ctx, c, file, now):
                                                "key": "sk-e2e-apple-0123456789"})
     ctx.api("POST", "/api/steward/consent", {"agree": True})
 
-    local = [p["preset"] for p in server()["setup"]["presets"] if p.get("local")]
-    c(local == ["calendar", "reminders", "notes"], f"添加菜单里，日历、提醒事项、备忘录和系统通知放在一起（{local}）")
+    parts = [(p["title"], [i["preset"] or i["kind"] for i in p["items"]]) for p in server()["setup"]["parts"]]
+    c([t for t, _ in parts] == ["这台 Mac", "Apple 应用", "账号", "服务"]
+      and parts[1][1] == ["notifications", "calendar", "reminders", "notes"] and parts[3][1] == ["custom"],
+      f"添加菜单分四组，系统通知、日历、提醒事项、备忘录在「Apple 应用」里，自己的 MCP 在「服务」里（{parts}）")
 
     # Calendar: macOS is asked only when the person clicks.
     st = sheet("打开连接日历的表单", lambda s: s["step"] == "about", "open steward", "steward-page sources", "steward-connect calendar")
@@ -97,6 +99,14 @@ def run(ctx, c, file, now):
     card = cal["connector"]
     c(card["today"]["line"] == "收进 2 · 跳过 1" and not card["canSignOut"] and "隐私与安全性 › 日历" in card["revoke"],
       f"卡片写收进 2、跳过 1，没有退出登录，收回授权去系统设置（{card['today']['line']}）")
+    st = app.until(lambda s: s.get("steward") is not None and s["steward"]["setup"]["parts"] == server()["setup"]["parts"],
+                   "应用的添加菜单跟上服务端", "open steward")
+    part = st["steward"]["setup"]["parts"][1]
+    apple = part["items"]
+    c([(i["preset"], i["added"]) for i in apple[1:]] == [("calendar", True), ("reminders", False), ("notes", False)]
+      and apple[1]["sub"] == "已添加" and part["sources"] == [cal["id"]] and part["hint"] == "还能加"
+      and [i["name"] for i in apple if i["suggest"]] == ["系统通知", "提醒事项", "备忘录"],
+      f"日历加过以后：卡片在「Apple 应用」下，菜单里的「日历」置灰写着「已添加」，下面提示还能加的（{part}）")
 
     # Notes: macOS says no; the person turns Janus on in System Settings and checks again.
     st = sheet("备忘录：macOS 没有允许", lambda s: s["step"] == "allow" and s["flow"] and s["flow"].get("error"),

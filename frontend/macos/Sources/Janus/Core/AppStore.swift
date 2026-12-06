@@ -89,6 +89,8 @@ final class AppStore {
     var stewardSend: FollowUpSend?
     /// The source cards on the steward's context page opened to their settings, by source id.
     var stewardSourcesOpen: Set<String> = []
+    /// The session folders just added, shown a moment where they went.
+    var stewardFreshFolders: Set<String> = []
     /// The connector cards showing what they left aside today, by source id.
     var stewardSkippedOpen: Set<String> = []
     /// An account being connected to the steward, while its sheet shows.

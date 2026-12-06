@@ -381,7 +381,7 @@ struct StewardMessage: View {
                 FlowLayout(spacing: 6) {
                     ForEach(looked, id: \.self) { x in
                         HStack(spacing: 4) {
-                            ConnectorIcon(preset: x["preset"].str, size: 12)
+                            SourceMarkView(kind: "connector", preset: x["preset"].str, size: 14)
                             Text(x["line"].str)
                         }
                         .font(.caption).foregroundStyle(.secondary)

@@ -82,34 +82,33 @@ struct StewardContextLead<Actions: View>: View {
     }
 }
 
-/// 信息源: one column of the sources, each a card whose own settings open under it, headed by how
-/// many it reads with the ways to add one and to read them all now right beside.
+/// 信息源: the sources in the server's parts (this Mac, Apple's apps, accounts, services), each
+/// headed by how often it is looked at and followed by what it can still add; above them how
+/// many it reads, the add menu in the same parts and the button to read them all now.
 struct StewardSources: View {
     let store: AppStore
     let view: JSON
 
     var body: some View {
         let sources = view["sources"].array
+        let parts = view["setup"]["parts"].array
         VStack(alignment: .leading, spacing: 10) {
             HStack(alignment: .firstTextBaseline, spacing: 10) {
                 Text(L.text("在读")).font(.display(.title3)).accessibilityAddTraits(.isHeader)
                 Text(verbatim: "\(sources.count)").font(.callout.monospacedDigit()).foregroundStyle(.secondary)
                 Menu {
-                    Button(L.text("文件夹…")) { addFolder() }
-                    Button(view["sessions"]["add"].str) { Task { await store.addStewardSource(["kind": "sessions"]) } }
-                        .disabled(sources.contains { $0["kind"].str == "sessions" })
-                    Button(L.text("系统通知")) { Task { await store.addStewardSource(["kind": "notifications"]) } }
-                        .disabled(sources.contains { $0["kind"].str == "notifications" })
-                    // Calendar, Reminders and Notes are on this Mac too; the accounts are connected.
-                    ForEach(view["setup"]["presets"].array.filter { $0["local"].truthy }, id: \.["preset"].str) { p in
-                        Button { store.openConnect(p) } label: {
-                            Text(p["name"].str) + Text(verbatim: "  ") + Text(p["sub"].str).foregroundStyle(.secondary)
-                        }
-                    }
-                    Section(L.text("连接")) {
-                        ForEach(view["setup"]["presets"].array.filter { !$0["local"].truthy }, id: \.["preset"].str) { p in
-                            Button { store.openConnect(p) } label: {
-                                Text(p["name"].str) + Text(verbatim: "  ") + Text(p["sub"].str).foregroundStyle(.secondary)
+                    // The server says what goes where, and which there is one of and is there.
+                    ForEach(parts, id: \.["title"].str) { part in
+                        Section(part["title"].str) {
+                            ForEach(part["items"].array, id: \.["name"].str) { item in
+                                Button { add(item) } label: {
+                                    Label {
+                                        Text(item["name"].str) + Text(verbatim: "  ") + Text(item["sub"].str).foregroundStyle(.secondary)
+                                    } icon: {
+                                        Image(nsImage: SourceMark.image(kind: item["kind"].str, preset: item["preset"].str, size: 16))
+                                    }
+                                }
+                                .disabled(item["added"].truthy)
                             }
                         }
                     }
@@ -122,14 +121,25 @@ struct StewardSources: View {
                     .help(L.text("马上从各个信息源收一遍新内容；平时系统通知每分钟、其他每 15 分钟自动收一次"))
                 Spacer(minLength: 0)
             }
-            Text(L.text("都只读，系统通知每分钟看一遍，连接的账号、日历、提醒事项和备忘录每 5 到 15 分钟，其他每 15 分钟看一遍，写简报和整理前也看一遍。会话只取你自己说的话；系统通知要给 Janus 完整磁盘访问，只读你选了档的应用；日历、提醒事项和备忘录由 macOS 先问你允不允许。"))
+            Text(L.text("都只读，写简报和整理前也看一遍。"))
                 .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-            if sources.isEmpty {
-                EmptyNote(L.text("还没有信息源。从「添加」加一个。"))
-            }
             // A card is its source, whatever its line says: collecting rewrites the line, and must not
             // build the card anew under the person's hand.
-            ForEach(sources, id: \.["id"].str) { s in StewardSourceCard(store: store, source: s) }
+            ForEach(parts, id: \.["title"].str) { part in
+                VStack(alignment: .leading, spacing: 8) {
+                    HStack(alignment: .firstTextBaseline, spacing: 10) {
+                        Text(part["title"].str).font(.subheadline.weight(.semibold)).accessibilityAddTraits(.isHeader)
+                        Text(part["how"].str).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                    }
+                    ForEach(part["sources"].array.compactMap { id in sources.first { $0["id"] == id } }, id: \.["id"].str) { s in
+                        StewardSourceCard(store: store, source: s)
+                    }
+                    if let hint = part["hint"].string {
+                        SourceHint(lead: hint, items: part["items"].array.filter { $0["suggest"].truthy }, add: add)
+                    }
+                }
+                .padding(.top, 6)
+            }
         }
     }
 
@@ -141,6 +151,64 @@ struct StewardSources: View {
         guard p.runModal() == .OK, let url = p.url else { return }
         Task { await store.addStewardSource(["kind": "folder", "path": JSON(url.path)]) }
     }
+
+    /// Add what the menu's `item` names: a folder is picked first, an account or an Apple app is
+    /// connected through its sheet, another account's folder goes on the sessions source there
+    /// is, the rest are added as they are.
+    private func add(_ item: JSON) {
+        switch item["kind"].str {
+        case "folder": addFolder()
+        case "connector":
+            if let p = view["setup"]["presets"].array.first(where: { $0["preset"].str == item["preset"].str }) {
+                store.openConnect(p)
+            }
+        case "sessions" where item["source"].string != nil:
+            if let s = view["sources"].array.first(where: { $0["id"] == item["source"] }), let path = pickSessionFolder(store) {
+                Task { await store.addSessionFolder(s, path) }
+            }
+        default: Task { await store.addStewardSource(["kind": item["kind"]]) }
+        }
+    }
+}
+
+/// What a part of the sources page can still add, each a link: everything when it holds nothing.
+struct SourceHint: View {
+    let lead: String
+    let items: [JSON]
+    let add: (JSON) -> Void
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Text(lead).foregroundStyle(.secondary)
+            ForEach(items, id: \.["name"].str) { item in
+                Button { add(item) } label: {
+                    HStack(spacing: 4) {
+                        SourceMarkView(kind: item["kind"].str, preset: item["preset"].str, size: 14)
+                        Text(item["name"].str.replacingOccurrences(of: "…", with: ""))
+                    }
+                }
+                .buttonStyle(.link)
+            }
+            Spacer(minLength: 0)
+        }
+        .font(.callout)
+        .padding(.horizontal, 12).padding(.vertical, 8)
+        .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Color.secondary.opacity(0.3), style: StrokeStyle(lineWidth: 1, dash: [4, 3])))
+    }
+}
+
+/// Pick a folder of agent sessions: another account's or profile's, in hidden folders as often.
+@MainActor
+func pickSessionFolder(_ store: AppStore) -> String? {
+    let p = NSOpenPanel()
+    p.canChooseDirectories = true
+    p.canChooseFiles = false
+    // Profiles live in hidden folders (~/.claude-work, ~/.codex-2).
+    p.showsHiddenFiles = true
+    p.directoryURL = URL(fileURLWithPath: NSHomeDirectory())
+    p.message = store.steward?["sessions"]["pick"].str ?? ""
+    p.prompt = L.text("添加")
+    return p.runModal() == .OK ? p.url?.path : nil
 }
 
 /// One source: its name, what it holds and its switch, always (the notifications source also with
@@ -161,11 +229,9 @@ struct StewardSourceCard: View {
                     HStack(alignment: .firstTextBaseline, spacing: 8) {
                         Image(systemName: "chevron.right").font(.caption).foregroundStyle(.secondary)
                             .rotationEffect(.degrees(open ? 90 : 0))
-                        if connector.isNull {
-                            Image(systemName: icon).foregroundStyle(.secondary).accessibilityHidden(true)
-                        } else {
-                            ConnectorIcon(preset: connector["preset"].str)
-                        }
+                        SourceMarkView(kind: source["kind"].str, preset: connector["preset"].str)
+                            // Its body sits on the name's line, as an emoji would.
+                            .alignmentGuide(.firstTextBaseline) { d in d.height * 0.8 }
                         Text(source["name"].str).font(.headline).lineLimit(1).truncationMode(.middle)
                     }
                     .contentShape(Rectangle())
@@ -247,14 +313,6 @@ struct StewardSourceCard: View {
         default: source["error"].string == nil ? .gray : .red
         }
     }
-
-    private var icon: String {
-        switch source["kind"].str {
-        case "folder": "folder"
-        case "sessions": "terminal"
-        default: "bell"
-        }
-    }
 }
 
 /// What a sessions source reads, each to remove: Janus's own chats and team runs first (the
@@ -280,6 +338,7 @@ struct SessionFolders: View {
                         Task { await saveJanus(janus.filter { $0["on"].truthy && $0 != j }) }
                     }
                 }
+                .padding(.horizontal, 4)
             }
             ForEach(records, id: \.self) { r in
                 HStack(spacing: 6) {
@@ -291,6 +350,9 @@ struct SessionFolders: View {
                         Task { await save(records.filter { $0 != r }) }
                     }
                 }
+                .padding(.horizontal, 4).padding(.vertical, 1)
+                // A folder just added shows where it went.
+                .background(store.stewardFreshFolders.contains(r["path"].str) ? Color.accentColor.opacity(0.15) : .clear)
             }
             HStack {
                 Text(L.text("多个账号或 profile 时，把它们的目录也加进来")).font(.caption).foregroundStyle(.secondary)
@@ -298,7 +360,9 @@ struct SessionFolders: View {
                 ForEach(janus.filter { !$0["on"].truthy }, id: \.self) { j in
                     Button(L.text("加回「\(j["label"].str)」")) { Task { await saveJanus(janus.filter { $0["on"].truthy || $0 == j }) } }
                 }
-                Button(L.text("添加目录…")) { add(records) }
+                Button(L.text("添加目录…")) {
+                    if let path = pickSessionFolder(store) { Task { await store.addSessionFolder(source, path) } }
+                }
                     .help(pick)
             }
             .padding(.top, 4)
@@ -306,20 +370,6 @@ struct SessionFolders: View {
     }
 
     private var pick: String { store.steward?["sessions"]["pick"].str ?? "" }
-
-    private func add(_ records: [JSON]) {
-        let p = NSOpenPanel()
-        p.canChooseDirectories = true
-        p.canChooseFiles = false
-        // Profiles live in hidden folders (~/.claude-work, ~/.codex-2).
-        p.showsHiddenFiles = true
-        p.directoryURL = URL(fileURLWithPath: NSHomeDirectory())
-        p.message = pick
-        p.prompt = L.text("添加")
-        guard p.runModal() == .OK, let url = p.url else { return }
-        // A new folder goes without its agent: the server works it out.
-        Task { await save(records + [["path": JSON(url.path)]]) }
-    }
 
     private func saveJanus(_ on: [JSON]) async {
         await store.updateStewardSource(source["id"].str, ["janus": JSON.array(on.map { $0["of"] })])

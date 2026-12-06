@@ -212,6 +212,7 @@ impl App {
         let s = self.steward_settings()?;
         let key_set = self.steward_key_set();
         let sources = self.db.list::<Source>()?;
+        let presets = self.connector_presets(&s, l)?;
         let step = if s.model.is_empty() || !key_set {
             Some("model")
         } else if s.consented_at.is_none() {
@@ -419,7 +420,8 @@ impl App {
                 // The choices of how often it looks over what came in, worded.
                 "organizeChoices": super::Settings::ORGANIZE_CHOICES.iter().map(|&m| json!({ "minutes": m, "label": organize_label(m, l) })).collect::<Vec<_>>(),
                 // What the add menu connects, and who the person is and what is never read.
-                "presets": self.connector_presets(&s, l)?,
+                "presets": presets,
+                "parts": super::sources::parts(&sources, &presets, l),
                 "privacy": self.privacy_view(&s, &c, l)?,
             },
             // The teams page (how passing work on goes, which teams may get it) and the goals

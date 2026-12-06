@@ -12,9 +12,11 @@
 //!   hour. A source is collected by one collection at a time.
 // @project-doc docs/domains/20261202-steward.md#sources
 
+use super::connectors::Preset;
 use super::{AppTier, JanusRecords, Records, Source, SourceKind, Tier, notifications};
 use crate::agents::{Fit, Runtime};
 use crate::db::Item;
+use crate::lang::{Lang, tr};
 use crate::orchestrator::App;
 use anyhow::{Context, Result, bail};
 use serde::Deserialize;
@@ -211,16 +213,152 @@ fn said(of: Runtime, file: &Path) -> (Vec<String>, String) {
     (said, project)
 }
 
-/// The agents a sessions source reads, by name, as the app words its buttons: every one, so a
-/// new agent shows up in them by itself.
+/// The agents a sessions source reads, by name: every one, so a new agent shows up by itself.
+fn agent_names(l: Lang) -> String {
+    Runtime::ALL.iter().map(|r| r.product_name()).collect::<Vec<_>>().join(l.pick("、", ", "))
+}
+
+/// Where a source sits on the sources page, and its entry in the add menu.
+#[derive(Clone, Copy, PartialEq)]
+enum Part {
+    /// Folders and agent sessions.
+    Mac,
+    /// Notifications, Calendar, Reminders and Notes.
+    Apple,
+    /// The services Janus has presets for: GitHub, Gmail, Notion.
+    Accounts,
+    /// The MCP servers the person adds.
+    Services,
+}
+
+impl Part {
+    const ALL: [Part; 4] = [Part::Mac, Part::Apple, Part::Accounts, Part::Services];
+
+    fn of(kind: SourceKind, preset: Option<Preset>) -> Part {
+        match (kind, preset) {
+            (SourceKind::Notifications, _) => Part::Apple,
+            (SourceKind::Connector, Some(Preset::Custom)) => Part::Services,
+            (SourceKind::Connector, Some(p)) if p.on_this_mac() => Part::Apple,
+            (SourceKind::Connector, _) => Part::Accounts,
+            (SourceKind::Folder | SourceKind::Sessions, _) => Part::Mac,
+        }
+    }
+
+    fn title(self, l: Lang) -> String {
+        match self {
+            Part::Mac => tr!(l, "这台 Mac", "This Mac"),
+            Part::Apple => tr!(l, "Apple 应用", "Apple apps"),
+            Part::Accounts => tr!(l, "账号", "Accounts"),
+            Part::Services => tr!(l, "服务", "Services"),
+        }
+    }
+
+    /// How often its sources are looked at, and what they need.
+    fn how(self, l: Lang) -> String {
+        match self {
+            Part::Mac => tr!(
+                l,
+                "每 15 分钟看一遍；会话只取你自己说的话",
+                "Looked at every 15 minutes; sessions only take what you said"
+            ),
+            Part::Apple => tr!(
+                l,
+                "系统通知每分钟，日历和提醒事项每 5 分钟，备忘录每 15 分钟；系统通知要完整磁盘访问，其余由 macOS 先问你",
+                "Notifications every minute, Calendar and Reminders every 5 minutes, Notes every 15; notifications need Full Disk Access, the rest macOS asks you about"
+            ),
+            Part::Accounts => tr!(
+                l,
+                "GitHub 和 Gmail 每 5 分钟、Notion 每 15 分钟看一遍；只请求读的权限",
+                "GitHub and Gmail every 5 minutes, Notion every 15; Janus asks only to read"
+            ),
+            Part::Services => tr!(
+                l,
+                "回答你时去查；只开服务器标了只读的工具",
+                "Looked into when answering you; only the tools the server marks read-only"
+            ),
+        }
+    }
+}
+
+/// The sources page in parts, each with the sources in it and its entries in the add menu.
+/// What there is one of on this Mac (notifications, each Apple app) is `added` once it is there,
+/// its line saying so, and the app greys it; agent sessions, one source too, takes another
+/// account's folder on the one there (`source`). Under a part the page offers (`suggest`, after
+/// `hint`) everything when it holds nothing, else what there is one of and is not there yet.
 // @project-doc docs/domains/20261202-steward.md#sources
-pub(super) fn sessions_words(l: crate::lang::Lang) -> Value {
-    let sep = l.pick("、", ", ");
-    let all = Runtime::ALL.iter().map(|r| r.product_name()).collect::<Vec<_>>().join(sep);
-    let homes = Runtime::ALL.iter().map(|r| format!("~/{}", r.home_folder())).collect::<Vec<_>>().join(sep);
+pub(super) fn parts(sources: &[Source], presets: &Value, l: Lang) -> Value {
+    let preset_of = |s: &Source| s.connector.as_ref().map(|c| c.preset);
+    let mut entries = vec![
+        (SourceKind::Folder, None, tr!(l, "文件夹…", "Folder…"), tr!(l, "读里面的文件", "The files in it")),
+        (SourceKind::Sessions, None, tr!(l, "Agent 会话", "Agent sessions"), agent_names(l)),
+        (
+            SourceKind::Notifications,
+            None,
+            tr!(l, "系统通知", "Notifications"),
+            tr!(l, "你选了档的应用", "Apps you give a tier"),
+        ),
+    ];
+    for p in presets.as_array().into_iter().flatten() {
+        if let Some(preset) = p["preset"].as_str().and_then(Preset::parse) {
+            let (name, sub) = (p["name"].as_str().unwrap_or_default(), p["sub"].as_str().unwrap_or_default());
+            entries.push((SourceKind::Connector, Some(preset), name.to_string(), sub.to_string()));
+        }
+    }
+    let parts: Vec<Value> = Part::ALL
+        .iter()
+        .map(|&part| {
+            let mine: Vec<&Source> = sources.iter().filter(|s| Part::of(s.kind, preset_of(s)) == part).collect();
+            let items: Vec<Value> = entries
+                .iter()
+                .filter(|(kind, preset, ..)| Part::of(*kind, *preset) == part)
+                .map(|(kind, preset, name, sub)| {
+                    let single = kind.only_one() || preset.is_some_and(Preset::on_this_mac);
+                    let one = mine.iter().find(|s| single && s.kind == *kind && preset_of(s) == *preset);
+                    let (added, sub) = match one {
+                        Some(_) if *kind == SourceKind::Sessions => {
+                            (false, tr!(l, "加另一个账号的目录…", "Another account's folder…"))
+                        }
+                        Some(_) => (true, tr!(l, "已添加", "Added")),
+                        None => (false, sub.clone()),
+                    };
+                    json!({
+                        "kind": kind,
+                        "preset": preset,
+                        "name": name,
+                        "sub": sub,
+                        "added": added,
+                        "source": one.map(|s| s.id.as_str()),
+                        "suggest": mine.is_empty() || (single && one.is_none()),
+                    })
+                })
+                .collect();
+            let hint = if mine.is_empty() {
+                Some(tr!(l, "还没有。加", "None yet. Add"))
+            } else if items.iter().any(|i| i["suggest"] == true) {
+                Some(tr!(l, "还能加", "You can also add"))
+            } else {
+                None
+            };
+            json!({
+                "title": part.title(l),
+                "how": part.how(l),
+                "sources": mine.iter().map(|s| s.id.as_str()).collect::<Vec<_>>(),
+                "items": items,
+                "hint": hint,
+            })
+        })
+        .collect();
+    json!(parts)
+}
+
+/// How the app words picking a folder of session records.
+// @project-doc docs/domains/20261202-steward.md#sources
+pub(super) fn sessions_words(l: Lang) -> Value {
+    let all = agent_names(l);
+    let homes =
+        Runtime::ALL.iter().map(|r| format!("~/{}", r.home_folder())).collect::<Vec<_>>().join(l.pick("、", ", "));
     json!({
-        "add": crate::lang::tr!(l, "Agent 会话（{all}）", "Agent sessions ({all})"),
-        "pick": crate::lang::tr!(
+        "pick": tr!(
             l,
             "选 {all} 的目录（如 {homes}），另一个账号或 profile 的目录，或其中存会话记录的目录",
             "Pick the folder of {all} (like {homes}), another account's or profile's, or the session records in it"
@@ -271,7 +409,7 @@ fn records_dir(r: RecordsAsked, home: &Path) -> Result<Records> {
         (None, None) => anyhow::bail!(
             "认不出 {} 是哪个 Agent 的会话目录：{}",
             p.display(),
-            sessions_words(crate::lang::Lang::Zh)["pick"].as_str().unwrap_or_default()
+            sessions_words(Lang::Zh)["pick"].as_str().unwrap_or_default()
         ),
     };
     Ok(Records { of, path: dir.to_string_lossy().into_owned() })
@@ -334,8 +472,8 @@ impl App {
             self.steward_changed();
         }
         let note = match total {
-            0 => crate::lang::tr!(self.language(), "没有新内容", "Nothing new"),
-            _ => crate::lang::tr!(self.language(), "收进 {total} 条新内容", "Collected {total} new items"),
+            0 => tr!(self.language(), "没有新内容", "Nothing new"),
+            _ => tr!(self.language(), "收进 {total} 条新内容", "Collected {total} new items"),
         };
         Ok(json!({ "new": total, "note": note }))
     }
@@ -458,6 +596,13 @@ impl App {
     pub fn add_steward_source(&self, body: &Value) -> Result<Value> {
         let _acting = self.steward.acting.lock().unwrap();
         let kind = body["kind"].as_str().and_then(SourceKind::parse).context("未知的信息源类型")?;
+        // One of each: two would read the same sessions or notifications, and tell each twice.
+        if kind.only_one() && self.db.list::<Source>()?.iter().any(|s| s.kind == kind) {
+            match kind {
+                SourceKind::Notifications => bail!("已经有一个系统通知信息源了：在它上面选要读的应用"),
+                _ => bail!("已经有一个 Agent 会话信息源了：在它上面添加目录"),
+            }
+        }
         let home = &self.cfg.host_home;
         let mut source = Source {
             id: crate::util::new_id("s"),
@@ -486,10 +631,6 @@ impl App {
                     .collect();
             }
             SourceKind::Notifications => {
-                // One: two would read the same notifications, and tell each twice.
-                if self.db.list::<Source>()?.iter().any(|s| s.kind == SourceKind::Notifications) {
-                    anyhow::bail!("已经有一个系统通知信息源了：在它上面选要读的应用");
-                }
                 source.path = notifications::default_path(home).to_string_lossy().into_owned();
             }
             // An account is connected through its sign-in (`connect_begin`), not added here.
@@ -652,9 +793,9 @@ impl App {
     pub fn notification_apps(&self, id: &str) -> Result<Value> {
         let source = self.db.get::<Source>(id)?.context("没有这个信息源")?;
         let mut apps = notifications::apps(Path::new(&source.path))?;
-        let line = apps.is_empty().then(|| {
-            crate::lang::tr!(self.language(), "通知中心里还没有通知", "Notification Center has no notifications yet")
-        });
+        let line = apps
+            .is_empty()
+            .then(|| tr!(self.language(), "通知中心里还没有通知", "Notification Center has no notifications yet"));
         let mut left: Vec<&str> =
             source.tiers().map(|a| a.app.as_str()).filter(|p| !apps.iter().any(|a| a["app"] == *p)).collect();
         left.sort();
