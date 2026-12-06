@@ -132,10 +132,10 @@ wire_enum! {
         /// The steward wrote a brief (`brief`); the row stays when the person deletes the brief,
         /// and it is what says today's brief was written.
         Brief = "brief",
-        /// A judgment of what came in was kept (`batch`, `told`: the messages, `skipped`: how
-        /// many were let be).
+        /// A judgment of what came in was kept (`batch`, `count`: how many events it decided,
+        /// `told`: the messages, `skipped`: how many were let be).
         Judged = "judged",
-        /// Janus listed what was held (`digest`, `message`, `count`).
+        /// Janus listed what was held (`message`, `count`: how many it listed).
         Digest = "digest",
         /// A goal went to a team (`run`, `team`, `goal`, and `delegation` when the steward
         /// wrote it from the person's message, `followUp` when the person passed a follow-up on);
