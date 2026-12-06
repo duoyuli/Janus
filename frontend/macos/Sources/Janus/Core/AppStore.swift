@@ -74,9 +74,8 @@ final class AppStore {
     var steward: JSON?
     /// The time zone Janus keeps time in, with the zones to choose from (`GET /api/time-zone`).
     var timeZone: JSON?
-    /// The time zone panel of Settings › 通用 is open, and what is typed in its search.
-    var timeZonePicker = false
-    var timeZoneQuery = ""
+    /// The time zone panel of Settings › 通用: open or not, and what is typed in its search.
+    var timeZonePick = TimeZonePick()
     /// The part of the steward's page shown.
     var stewardPage: StewardPage = .home
     /// The part of the context page shown.
@@ -87,16 +86,10 @@ final class AppStore {
     var stewardWikiPage: JSON?
     /// A follow-up's goal opened to read and edit before it goes to a team.
     var stewardSend: FollowUpSend?
-    /// The source cards on the steward's context page opened to their settings, by source id.
-    var stewardSourcesOpen: Set<String> = []
-    /// The session folders just added, shown a moment where they went.
-    var stewardFreshFolders: Set<String> = []
-    /// The connector cards showing what they left aside today, by source id.
-    var stewardSkippedOpen: Set<String> = []
+    /// What the steward's pages have open.
+    let stewardPanels = StewardPanels()
     /// An account being connected to the steward, while its sheet shows.
     var stewardConnect: StewardConnect?
-    /// The panel of when the daily brief is written, on the briefs page, is open.
-    var stewardScheduleOpen = false
     /// The brief the steward's page shows; none for the latest.
     var stewardBrief: String?
     /// The goal the steward drafted for a team, opened to edit before it goes.

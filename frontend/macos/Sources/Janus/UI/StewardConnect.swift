@@ -389,7 +389,7 @@ struct ConnectorDetails: View {
                 }
             }
             if !c["today"].isNull {
-                let open = store.stewardSkippedOpen.contains(id)
+                let open = store.stewardPanels.skippedOpen.contains(id)
                 let skipped = c["today"]["skipped"].array
                 row(L.text("今天")) {
                     Text(c["today"]["line"].str).font(.callout)
@@ -400,7 +400,7 @@ struct ConnectorDetails: View {
                     Spacer(minLength: 8)
                     if !skipped.isEmpty {
                         Button(open ? L.text("收起跳过的") : L.text("看跳过的")) {
-                            if open { store.stewardSkippedOpen.remove(id) } else { store.stewardSkippedOpen.insert(id) }
+                            if open { store.stewardPanels.skippedOpen.remove(id) } else { store.stewardPanels.skippedOpen.insert(id) }
                         }
                         .buttonStyle(.link)
                     }

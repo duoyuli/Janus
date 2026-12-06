@@ -24,7 +24,7 @@ struct StewardSchedule: View {
     @Local private var saving = false
 
     var body: some View {
-        let open = Binding(get: { store.stewardScheduleOpen }, set: { store.stewardScheduleOpen = $0 })
+        let open = Binding(get: { store.stewardPanels.scheduleOpen }, set: { store.stewardPanels.scheduleOpen = $0 })
         Button { open.wrappedValue = true } label: {
             Label(setup["briefLine"].str, systemImage: setup["briefAt"].str.isEmpty ? "bell.slash" : "alarm")
         }
@@ -90,7 +90,7 @@ struct StewardSchedule: View {
         let at = on ? String(format: "%02d:%02d", hour, minute) : ""
         saving = true
         Task {
-            if await store.setStewardBrief(at: at, to: to) { store.stewardScheduleOpen = false }
+            if await store.setStewardBrief(at: at, to: to) { store.stewardPanels.scheduleOpen = false }
             saving = false
         }
     }

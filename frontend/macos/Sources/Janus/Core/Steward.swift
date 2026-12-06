@@ -1,5 +1,19 @@
 import Foundation
 
+/// What the steward's pages have open: kept by the store so a page keeps it while the person looks
+/// elsewhere (and a test can open it). Only the pages' own state; nothing the server knows.
+@Observable @MainActor
+final class StewardPanels {
+    /// The source cards on the context page opened to their settings, by source id.
+    var sourcesOpen: Set<String> = []
+    /// The session folders just added, shown a moment where they went.
+    var freshFolders: Set<String> = []
+    /// The connector cards showing what they left aside today, by source id.
+    var skippedOpen: Set<String> = []
+    /// The panel of when the daily brief is written, on the briefs page, is open.
+    var scheduleOpen = false
+}
+
 /// The steward's pages, in the order of the toolbar's segments: the conversation (with what
 /// waits for approval and the follow-ups at its head), the briefs to look back at, its context
 /// (`StewardContext`), and how it works with the teams. Its name, model, WeChat
@@ -170,10 +184,10 @@ extension AppStore {
         let all: [JSON] = records.map { ["of": $0["of"], "path": $0["path"]] } + [["path": JSON(path)]]
         await updateStewardSource(id, ["records": JSON.array(all)])
         let now = steward?["sources"].array.first { $0["id"].str == id }?["records"].array ?? []
-        stewardFreshFolders = Set(now.map { $0["path"].str }).subtracting(before)
-        stewardSourcesOpen.insert(id)
+        stewardPanels.freshFolders = Set(now.map { $0["path"].str }).subtracting(before)
+        stewardPanels.sourcesOpen.insert(id)
         try? await Task.sleep(for: .seconds(4))
-        stewardFreshFolders = []
+        stewardPanels.freshFolders = []
     }
 
     /// Put an app of a notifications source in a tier (`off`, `collect`, `judge`):

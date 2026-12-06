@@ -79,7 +79,7 @@ struct TimeZoneRow: View {
         let tz = store.timeZone ?? .null
         let chosen = tz["zone"].str
         let label = chosen.isEmpty ? tz["system"].str : tz["zones"].array.first(where: { $0["id"].str == chosen })?["label"].str ?? chosen
-        let open = Binding(get: { store.timeZonePicker }, set: { store.timeZonePicker = $0 })
+        let open = Binding(get: { store.timeZonePick.open }, set: { store.timeZonePick.open = $0 })
         SettingRow(title: L.text("时区"), detail: L.text("值班按时间表开工、管家写简报，以及界面上的时间都按这个时区")) {
             Button { open.wrappedValue = true } label: {
                 HStack {
@@ -96,6 +96,12 @@ struct TimeZoneRow: View {
     }
 }
 
+/// The time zone panel's own state, kept by the store so a test can open it with a search typed.
+struct TimeZonePick: Equatable {
+    var open = false
+    var query = ""
+}
+
 /// The zones to choose from, found by typing: a part of the name (`shang`, `New_York`) or of the
 /// offset (`+08`). 「跟随系统」 is first while nothing is typed. Choosing one saves it.
 struct TimeZoneSearch: View {
@@ -104,10 +110,10 @@ struct TimeZoneSearch: View {
     @FocusState private var focused: Bool
 
     var body: some View {
-        let query = store.timeZoneQuery.trimmingCharacters(in: .whitespaces)
+        let query = store.timeZonePick.query.trimmingCharacters(in: .whitespaces)
         let matches = TimeZoneSearch.matches(zone["zones"].array, query)
         VStack(alignment: .leading, spacing: 8) {
-            TextField(L.text("搜索时区，比如 Shanghai、+08"), text: Binding(get: { store.timeZoneQuery }, set: { store.timeZoneQuery = $0 }))
+            TextField(L.text("搜索时区，比如 Shanghai、+08"), text: Binding(get: { store.timeZonePick.query }, set: { store.timeZonePick.query = $0 }))
                 .textFieldStyle(.roundedBorder).focused($focused)
                 .onSubmit { if let first = matches.first, !query.isEmpty { choose(first["id"].str) } }
             ScrollView {
@@ -150,8 +156,8 @@ struct TimeZoneSearch: View {
     }
 
     private func choose(_ id: String) {
-        store.timeZonePicker = false
-        store.timeZoneQuery = ""
+        store.timeZonePick.open = false
+        store.timeZonePick.query = ""
         Task { await store.setTimeZone(id) }
     }
 }

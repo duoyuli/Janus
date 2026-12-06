@@ -214,7 +214,7 @@ func pickSessionFolder(_ store: AppStore) -> String? {
 /// One source: its name, what it holds and its switch, always (the notifications source also with
 /// what it judged today); what it reads (a folder's path and whether it may propose changes, a
 /// sessions source's folders, the notification apps' tiers and proactive judging) under it once
-/// opened (`AppStore.stewardSourcesOpen`). The notification apps are read as the
+/// opened (`AppStore.stewardPanels.sourcesOpen`). The notification apps are read as the
 /// card shows, open or not, so its line and the tiers are current when it opens.
 struct StewardSourceCard: View {
     let store: AppStore
@@ -222,7 +222,7 @@ struct StewardSourceCard: View {
 
     var body: some View {
         let id = source["id"].str
-        let open = store.stewardSourcesOpen.contains(id)
+        let open = store.stewardPanels.sourcesOpen.contains(id)
         Card(tint: tint) {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
                 Button { withAnimation(Motion.quick) { toggle(id) } } label: {
@@ -295,7 +295,7 @@ struct StewardSourceCard: View {
     }
 
     private func toggle(_ id: String) {
-        if store.stewardSourcesOpen.contains(id) { store.stewardSourcesOpen.remove(id) } else { store.stewardSourcesOpen.insert(id) }
+        if store.stewardPanels.sourcesOpen.contains(id) { store.stewardPanels.sourcesOpen.remove(id) } else { store.stewardPanels.sourcesOpen.insert(id) }
     }
 
     private var connector: JSON { source["connector"] }
@@ -353,7 +353,7 @@ struct SessionFolders: View {
                 }
                 .padding(.horizontal, 4).padding(.vertical, 1)
                 // A folder just added shows where it went.
-                .background(store.stewardFreshFolders.contains(r["path"].str) ? Color.accentColor.opacity(0.15) : .clear)
+                .background(store.stewardPanels.freshFolders.contains(r["path"].str) ? Color.accentColor.opacity(0.15) : .clear)
             }
             HStack {
                 Text(L.text("多个账号或 profile 时，把它们的目录也加进来")).font(.caption).foregroundStyle(.secondary)

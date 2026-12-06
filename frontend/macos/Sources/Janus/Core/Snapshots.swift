@@ -303,7 +303,7 @@ enum Snapshots {
         // Its settings are Settings › 管家 (`open settings:steward`).
         case "steward-page":
             if let part = StewardContext(rawValue: arg) { store.showStewardContext(part) } else { store.stewardPage = StewardPage(rawValue: arg) ?? .home }
-        case "steward-source-open": store.stewardSourcesOpen.insert(arg)
+        case "steward-source-open": store.stewardPanels.sourcesOpen.insert(arg)
         case "steward-brief": await store.showStewardBrief(arg == "latest" ? nil : arg)
         case "steward-draft": store.stewardDraft = arg
         // Trying the model as the button does (`steward-test`), collecting as 「现在看一遍」 does
@@ -315,8 +315,8 @@ enum Snapshots {
         // The time zone panel opened with something typed in its search (`time-zone-search shang`),
         // or closed (`time-zone-search`).
         case "time-zone-search":
-            store.timeZoneQuery = arg
-            store.timeZonePicker = !arg.isEmpty
+            store.timeZonePick.query = arg
+            store.timeZonePick.open = !arg.isEmpty
         // The steward's name as the settings set it (`steward-name 小周`, `steward-name` for the default).
         case "steward-name": await store.setStewardName(arg)
         // The daily brief's time, with the channels it also goes to switched on, and the organizing
@@ -335,7 +335,7 @@ enum Snapshots {
             if p.count == 2 { await store.setStewardQuiet(from: p[0], to: p[1]) }
         // The briefs page's schedule panel opened or closed as its button and 「取消」 do
         // (`steward-schedule open`, `steward-schedule`).
-        case "steward-schedule": store.stewardScheduleOpen = arg == "open"
+        case "steward-schedule": store.stewardPanels.scheduleOpen = arg == "open"
         // A brief deleted, and the conversation cleared, as their buttons do once confirmed
         // (`steward-drop-brief <id>`, `steward-clear`).
         case "steward-drop-brief": await store.dropStewardBrief(arg)
@@ -387,7 +387,7 @@ enum Snapshots {
         // A connector card's skipped list opened (`steward-skipped <source>`), its first row's
         // 「以后收这类」 (`steward-allow <source>`), its sign-in out (`steward-signout <source>`, as
         // its button does once confirmed), the privacy rules saved (`steward-privacy <JSON body>`).
-        case "steward-skipped": store.stewardSkippedOpen.insert(arg)
+        case "steward-skipped": store.stewardPanels.skippedOpen.insert(arg)
         case "steward-allow":
             if let s = store.steward?["sources"].array.first(where: { $0["id"].str == arg }),
                let row = s["connector"]["today"]["skipped"].array.first(where: { !$0["allow"].isNull }) {
@@ -536,8 +536,8 @@ enum Snapshots {
                     ["preset": c.preset["preset"], "step": JSON(c.key), "ready": JSON(c.ready), "busy": JSON(c.busy),
                      "flow": c.flow ?? .null, "preview": c.preview ?? .null, "error": c.error.map { JSON($0) } ?? .null]
                 } ?? .null,
-                "stewardSkippedOpen": JSON.array(store.stewardSkippedOpen.sorted().map { JSON($0) }),
-                "stewardSourcesOpen": JSON.array(store.stewardSourcesOpen.sorted().map { JSON($0) }),
+                "stewardSkippedOpen": JSON.array(store.stewardPanels.skippedOpen.sorted().map { JSON($0) }),
+                "stewardSourcesOpen": JSON.array(store.stewardPanels.sourcesOpen.sorted().map { JSON($0) }),
                 "stewardGoalDraft": store.stewardGoalDraft.map { JSON($0) } ?? .null,
                 // The wiki page open (its name, and the page as the app last read it), and the
                 // follow-up opened to send (`id`, `team`, `goal`).
@@ -552,10 +552,10 @@ enum Snapshots {
                 // 反馈: whether its pane is open, what is written in it and the GitHub page it last opened.
                 "feedback": ["open": JSON(store.showingSettings && store.settingsTab == .feedback), "text": JSON(store.feedbackText),
                              "link": store.feedbackLink.map { JSON($0.absoluteString) } ?? .null],
-                "stewardDraft": JSON(store.stewardDraft), "stewardScheduleOpen": JSON(store.stewardScheduleOpen), "stewardTest": store.stewardTest ?? .null,
+                "stewardDraft": JSON(store.stewardDraft), "stewardScheduleOpen": JSON(store.stewardPanels.scheduleOpen), "stewardTest": store.stewardTest ?? .null,
                 "notificationApps": .object(store.notificationApps),
                 // Settings › 通用 › 时区 as read from the server, and the zone the app writes its own dates in.
-                "timeZone": store.timeZone ?? .null, "timeZoneMatches": store.timeZonePicker ? JSON.array(TimeZoneSearch.matches(store.timeZone?["zones"].array ?? [], store.timeZoneQuery.trimmingCharacters(in: .whitespaces)).map { $0["id"] }) : .null, "appZone": JSON(NSTimeZone.default.identifier),
+                "timeZone": store.timeZone ?? .null, "timeZoneMatches": store.timeZonePick.open ? JSON.array(TimeZoneSearch.matches(store.timeZone?["zones"].array ?? [], store.timeZonePick.query.trimmingCharacters(in: .whitespaces)).map { $0["id"] }) : .null, "appZone": JSON(NSTimeZone.default.identifier),
                 "sendKey": JSON(SendKeySetting.shared.value.rawValue),
                 // Settings › 通用 › 更新: whether updates install themselves.
                 "autoUpdate": JSON(Updater.shared.automatic),
