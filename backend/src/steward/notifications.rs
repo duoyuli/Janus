@@ -22,6 +22,28 @@ const APPLE_EPOCH: f64 = 978_307_200.0;
 /// Janus's own app (`frontend/macos/Info.plist`): its notifications are never read, or what the
 /// steward tells the person would come back to it as something that happened.
 pub const JANUS_APP: &str = "io.github.duoyuli.janus";
+/// The apps over the person's red lines: the steward never reads Messages (and its older name),
+/// Contacts or Photos (and the services that notify for it), whatever tier they were given
+/// (docs/decisions/20261206-steward_red_lines.md).
+pub const RED_LINES: &[&str] = &[
+    "com.apple.MobileSMS",
+    "com.apple.iChat",
+    "com.apple.AddressBook",
+    "com.apple.Photos",
+    "com.apple.photoanalysisd",
+    "com.apple.cloudphotod",
+];
+
+/// Whether `app` is over a red line.
+pub fn over_red_line(app: &str) -> bool {
+    RED_LINES.contains(&app)
+}
+
+/// The apps whose notifications are never read nor listed, as a JSON array for the queries'
+/// `json_each`: Janus's own and those over a red line.
+fn never_read() -> String {
+    serde_json::to_string(&[&[JANUS_APP][..], RED_LINES].concat()).unwrap_or_default()
+}
 
 /// Where Notification Center keeps its database, under the person's home.
 pub fn default_path(home: &Path) -> PathBuf {
@@ -72,14 +94,15 @@ pub fn open_file(path: &Path) -> Result<(Connection, i64)> {
 }
 
 /// The apps that have notifications in the database, with how many each has, most first; Janus
-/// itself is never one of them.
+/// itself and the apps over a red line are never among them.
 pub fn apps(path: &Path) -> Result<Vec<Value>> {
     let conn = open(path)?;
     let mut stmt = conn.prepare(
         "SELECT a.identifier, COUNT(r.rec_id) FROM app a LEFT JOIN record r ON r.app_id = a.app_id
-         WHERE a.identifier != ?1 GROUP BY a.app_id HAVING COUNT(r.rec_id) > 0 ORDER BY 2 DESC, 1",
+         WHERE a.identifier NOT IN (SELECT value FROM json_each(?1))
+         GROUP BY a.app_id HAVING COUNT(r.rec_id) > 0 ORDER BY 2 DESC, 1",
     )?;
-    let rows = stmt.query_map(params![JANUS_APP], |r| {
+    let rows = stmt.query_map(params![never_read()], |r| {
         Ok(json!({ "app": r.get::<_, String>(0)?, "count": r.get::<_, i64>(1)? }))
     })?;
     Ok(rows.collect::<rusqlite::Result<_>>()?)
@@ -128,19 +151,19 @@ pub struct Page {
     pub notices: Vec<Notice>,
 }
 
-/// Every delivered row, with its id and delivery time; its notification's own id (`?1`) and words
-/// only when its app is one asked for (`?2`, a JSON array) and not Janus: the others' words are
-/// never read out of the database.
+/// Every delivered row, with its id and delivery time; its notification's own id and words only
+/// when its app is one asked for (`?2`, a JSON array) and not one never read (`?1`, Janus's own and
+/// those over a red line): the others' words are never read out of the database.
 /// A row whose delivery time is not a finite number is not one: it could not be placed in the order
 /// (nor become a mark every later row would come before).
 const ROWS: &str = "SELECT r.rec_id, COALESCE(a.identifier, ''), r.delivered_date,
-         CASE WHEN a.identifier != ?1 AND a.identifier IN (SELECT value FROM json_each(?2)) THEN r.uuid END,
-         CASE WHEN a.identifier != ?1 AND a.identifier IN (SELECT value FROM json_each(?2)) THEN r.data END
+         CASE WHEN a.identifier NOT IN (SELECT value FROM json_each(?1)) AND a.identifier IN (SELECT value FROM json_each(?2)) THEN r.uuid END,
+         CASE WHEN a.identifier NOT IN (SELECT value FROM json_each(?1)) AND a.identifier IN (SELECT value FROM json_each(?2)) THEN r.data END
      FROM record r JOIN app a ON a.app_id = r.app_id WHERE typeof(r.delivered_date) IN ('real', 'integer')
          AND abs(r.delivered_date) < 1e12";
 
 /// The next `limit` rows after `after`, in order of delivery, with the notifications of the apps
-/// `wanted` (never Janus's own).
+/// `wanted` (never Janus's own, nor those over a red line).
 pub fn page(conn: &Connection, after: Mark, limit: usize, wanted: &[&str]) -> Result<Page> {
     let sql =
         format!("{ROWS} AND (r.delivered_date, r.rec_id) > (?3, ?4) ORDER BY r.delivered_date, r.rec_id LIMIT {limit}");
@@ -164,8 +187,8 @@ fn rows(conn: &Connection, sql: &str, wanted: &[&str], at: f64, rec_id: i64, fro
         Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?))
     };
     let raw: Vec<_> = match from {
-        Some(from) => stmt.query_map(params![JANUS_APP, wanted, at, rec_id, from], map)?.collect(),
-        None => stmt.query_map(params![JANUS_APP, wanted, at, rec_id], map)?.collect(),
+        Some(from) => stmt.query_map(params![never_read(), wanted, at, rec_id, from], map)?.collect(),
+        None => stmt.query_map(params![never_read(), wanted, at, rec_id], map)?.collect(),
     };
     let mut page = Page { last: None, rec_ids: vec![], notices: vec![] };
     for row in raw {

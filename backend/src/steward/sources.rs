@@ -16,7 +16,7 @@ use super::{AppTier, JanusRecords, Records, Source, SourceKind, Tier, notificati
 use crate::agents::{Fit, Runtime};
 use crate::db::Item;
 use crate::orchestrator::App;
-use anyhow::{Context, Result};
+use anyhow::{Context, Result, bail};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use std::path::{Path, PathBuf};
@@ -544,7 +544,7 @@ impl App {
                 Some(one) => {
                     let one: TierAsked = serde_json::from_value(one.clone()).context("应用写得不对")?;
                     let mut all: Vec<TierAsked> =
-                        source.apps.iter().map(|a| TierAsked { app: a.app.clone(), tier: a.tier }).collect();
+                        source.tiers().map(|a| TierAsked { app: a.app.clone(), tier: a.tier }).collect();
                     match all.iter_mut().find(|a| a.app == one.app) {
                         Some(a) => a.tier = one.tier,
                         None => all.push(one),
@@ -556,6 +556,9 @@ impl App {
             let now = crate::util::now_ms();
             let mut apps: Vec<AppTier> = vec![];
             for a in asked.into_iter().filter(|a| a.tier != Tier::Off) {
+                if notifications::over_red_line(&a.app) {
+                    bail!("管家不读短信、通讯录和照片，它们的通知也不读");
+                }
                 if apps.iter().any(|t| t.app == a.app) {
                     continue;
                 }
@@ -601,7 +604,7 @@ impl App {
             crate::lang::tr!(self.language(), "通知中心里还没有通知", "Notification Center has no notifications yet")
         });
         let mut left: Vec<&str> =
-            source.apps.iter().map(|a| a.app.as_str()).filter(|p| !apps.iter().any(|a| a["app"] == *p)).collect();
+            source.tiers().map(|a| a.app.as_str()).filter(|p| !apps.iter().any(|a| a["app"] == *p)).collect();
         left.sort();
         apps.extend(left.into_iter().map(|app| json!({ "app": app, "count": 0 })));
         Ok(json!({ "apps": apps, "line": line }))

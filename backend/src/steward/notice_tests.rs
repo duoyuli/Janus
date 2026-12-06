@@ -1,5 +1,5 @@
 //! Collecting notifications: the cursor, the versions of evidence, the gaps, the apps' tiers,
-//! keeping words for 30 days, and never reading Janus's own.
+//! keeping words for 30 days, and never reading Janus's own nor those over the person's red lines.
 
 use super::notices::{AGAIN_MS, KEEP_MS};
 use super::notifications::{self, Fake, JANUS_APP, Mark};
@@ -12,7 +12,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 const SLACK: &str = "com.tinyspeck.slackmacgap";
-const SMS: &str = "com.apple.MobileSMS";
+const WECHAT: &str = "com.tencent.xinWeChat";
 
 fn now() -> f64 {
     crate::util::now_ms() as f64 / 1000.0
@@ -68,6 +68,46 @@ fn a_page_goes_on_from_its_mark_through_rows_delivered_at_the_same_time() {
     assert_eq!(after.rec_id, *ids.last().unwrap());
 }
 
+/// Messages, Contacts and Photos are over the person's red lines: never listed, never put in a
+/// tier, and never read, though one was in a tier from before the lines were drawn; the other
+/// apps' tiers go on as they were.
+#[tokio::test]
+async fn messages_contacts_and_photos_are_never_read() {
+    const SMS: &str = "com.apple.MobileSMS";
+    let (app, id, db) = source("notice-red-lines", &[SLACK]);
+    let at = now() - 30.0;
+    add(
+        &db,
+        &[
+            Fake::new(SMS, "妈妈", "周末回家吃饭吗", at),
+            Fake::new("com.apple.Photos", "回忆", "一年前的今天", at),
+            Fake::new("com.apple.AddressBook", "通讯录", "生日", at),
+            Fake::new(SLACK, "王总", "明天上午十点开会", at),
+        ],
+    );
+    let listed = app.notification_apps(&id).unwrap();
+    let listed: Vec<&str> = listed["apps"].as_array().unwrap().iter().map(|a| a["app"].as_str().unwrap()).collect();
+    assert_eq!(listed, [SLACK]);
+    let refused = app.update_steward_source(&id, &json!({ "app": { "app": SMS, "tier": "judge" } }));
+    assert!(refused.unwrap_err().to_string().contains("不读短信、通讯录和照片"));
+    // Turning it off is no refusal.
+    app.update_steward_source(&id, &json!({ "app": { "app": SMS, "tier": "off" } })).unwrap();
+
+    // A tier given before the lines were drawn.
+    let mut s = app.db.get::<Source>(&id).unwrap().unwrap();
+    s.apps.push(AppTier { app: SMS.into(), tier: Tier::Judge, since: 0 });
+    app.db.put(&s, 0).unwrap();
+    assert_eq!(collect(&app).await, 1);
+    assert_eq!(bodies(&app, &id), ["明天上午十点开会"], "only Slack's words were read");
+    let view = app.steward_view(Lang::Zh, None).unwrap();
+    let shown = view["sources"].as_array().unwrap().iter().find(|v| v["id"] == id.as_str()).unwrap()["apps"].clone();
+    assert_eq!(shown.as_array().unwrap().len(), 1, "{shown}");
+    // Another app's tier changed: the old one over the line does not come back.
+    app.update_steward_source(&id, &json!({ "app": { "app": WECHAT, "tier": "collect" } })).unwrap();
+    let s = app.db.get::<Source>(&id).unwrap().unwrap();
+    assert!(s.apps.iter().all(|a| a.app != SMS), "{:?}", s.apps);
+}
+
 #[tokio::test]
 async fn only_the_apps_picked_are_read_and_never_janus_itself() {
     let (app, d) = ready("notice-apps");
@@ -77,7 +117,7 @@ async fn only_the_apps_picked_are_read_and_never_janus_itself() {
         &db,
         &[
             Fake::new(SLACK, "王总", "明天上午十点开会", at - 60.0),
-            Fake::new(SMS, "妈妈", "周末回家吃饭吗", at - 30.0),
+            Fake::new(WECHAT, "妈妈", "周末回家吃饭吗", at - 30.0),
             Fake::new(JANUS_APP, "Janus", "Janus 有一件事告诉你", at - 20.0),
         ],
     );
@@ -104,7 +144,7 @@ async fn only_the_apps_picked_are_read_and_never_janus_itself() {
 
     // Janus asked for too: never read.
     let tiers = json!({ "apps": [
-        { "app": SLACK, "tier": "collect" }, { "app": SMS, "tier": "off" }, { "app": JANUS_APP, "tier": "collect" },
+        { "app": SLACK, "tier": "collect" }, { "app": WECHAT, "tier": "off" }, { "app": JANUS_APP, "tier": "collect" },
     ]});
     app.update_steward_source(&id, &tiers).unwrap();
     let s = app.db.get::<Source>(&id).unwrap().unwrap();
@@ -124,7 +164,7 @@ async fn only_the_apps_picked_are_read_and_never_janus_itself() {
     std::thread::sleep(std::time::Duration::from_millis(5));
     app.update_steward_source(
         &id,
-        &json!({ "apps": [{ "app": SLACK, "tier": "collect" }, { "app": SMS, "tier": "collect" }] }),
+        &json!({ "apps": [{ "app": SLACK, "tier": "collect" }, { "app": WECHAT, "tier": "collect" }] }),
     )
     .unwrap();
     let s = app.db.get::<Source>(&id).unwrap().unwrap();
@@ -175,15 +215,15 @@ async fn a_notification_changed_in_place_is_a_new_version_and_the_same_words_are
 
 #[tokio::test]
 async fn the_same_title_in_two_threads_or_without_an_id_is_two_notifications() {
-    let (app, id, db) = source("notice-threads", &[SMS]);
+    let (app, id, db) = source("notice-threads", &[WECHAT]);
     let at = now() - 60.0;
     add(
         &db,
         &[
-            Fake { uuid: Some(&[1]), thread: Some("群聊 A"), ..Fake::new(SMS, "收到", "好的", at) },
-            Fake { uuid: Some(&[2]), thread: Some("群聊 B"), ..Fake::new(SMS, "收到", "好的", at) },
-            Fake::new(SMS, "验证码", "123456", at),
-            Fake::new(SMS, "验证码", "123456", at),
+            Fake { uuid: Some(&[1]), thread: Some("群聊 A"), ..Fake::new(WECHAT, "收到", "好的", at) },
+            Fake { uuid: Some(&[2]), thread: Some("群聊 B"), ..Fake::new(WECHAT, "收到", "好的", at) },
+            Fake::new(WECHAT, "验证码", "123456", at),
+            Fake::new(WECHAT, "验证码", "123456", at),
         ],
     );
     assert_eq!(collect(&app).await, 4);
@@ -440,7 +480,7 @@ async fn a_replaced_database_is_kept_as_a_gap_even_when_its_first_reading_fails(
 #[tokio::test]
 async fn the_words_of_apps_not_read_are_never_taken_out_of_the_database() {
     let (app, id, db) = source("notice-off", &[SLACK]);
-    add(&db, &[Fake::new(SMS, "银行", "验证码", now() - 60.0), Fake::new(SLACK, "王总", "开会", now() - 30.0)]);
+    add(&db, &[Fake::new(WECHAT, "银行", "验证码", now() - 60.0), Fake::new(SLACK, "王总", "开会", now() - 30.0)]);
     // A row of an app not read that Janus could not even decode does not hold up the others.
     let conn = Connection::open(&db).unwrap();
     conn.execute("UPDATE record SET data = 'not a plist', uuid = 42 WHERE rec_id = 1", []).unwrap();
@@ -478,7 +518,7 @@ async fn a_text_id_like_a_row_s_does_not_take_its_item() {
 #[tokio::test]
 async fn a_row_delivered_at_no_time_is_passed_over() {
     let (app, id, db) = source("notice-bad-time", &[SLACK]);
-    add(&db, &[Fake::new(SMS, "银行", "验证码", now() - 60.0), Fake::new(SLACK, "王总", "开会", now() - 30.0)]);
+    add(&db, &[Fake::new(WECHAT, "银行", "验证码", now() - 60.0), Fake::new(SLACK, "王总", "开会", now() - 30.0)]);
     Connection::open(&db).unwrap().execute("UPDATE record SET delivered_date = 'x' WHERE rec_id = 1", []).unwrap();
     assert_eq!(collect(&app).await, 1);
     assert_eq!(app.steward.collected.lock().unwrap()[&id].error, None);
@@ -515,7 +555,7 @@ async fn an_item_of_another_app_is_never_taken_over() {
     let conn = notifications::open(&db).unwrap();
     let at = notifications::page(&conn, Mark::START, 1, &[SLACK]).unwrap().notices[0].delivered;
     // The same row id and time, but version 42 kept it as another app's (a database since replaced).
-    let old = kept_by_42(&app, &id, rec, SMS, "银行 验证码", at);
+    let old = kept_by_42(&app, &id, rec, WECHAT, "银行 验证码", at);
     collect(&app).await;
     assert_eq!(app.db.item(&old.id).unwrap().unwrap().body, old.body, "the old one stays as it was");
     assert_eq!(app.db.item_counts().unwrap()[&id], 2);
@@ -536,7 +576,7 @@ async fn after_the_upgrade_the_last_half_hour_is_read_even_when_the_newest_row_i
 #[tokio::test]
 async fn a_row_delivered_at_an_endless_time_does_not_become_the_mark() {
     let (app, id, db) = source("notice-inf", &[SLACK]);
-    add(&db, &[Fake::new(SMS, "银行", "验证码", now() - 60.0)]);
+    add(&db, &[Fake::new(WECHAT, "银行", "验证码", now() - 60.0)]);
     Connection::open(&db)
         .unwrap()
         .execute("UPDATE record SET delivered_date = ?1 WHERE rec_id = 1", params![f64::INFINITY])

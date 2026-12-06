@@ -233,7 +233,7 @@ fn judged_apps(conn: &rusqlite::Connection) -> Result<HashMap<(String, String), 
         if !s.enabled || s.kind != SourceKind::Notifications {
             continue;
         }
-        for a in s.apps.iter().filter(|a| a.tier.judged()) {
+        for a in s.tiers().filter(|a| a.tier.judged()) {
             out.insert((s.id.clone(), a.app.clone()), a.since.max(consented));
         }
     }

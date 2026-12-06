@@ -324,7 +324,7 @@ impl App {
                     } else {
                         vec![]
                     },
-                    "apps": s.apps,
+                    "apps": s.tiers().collect::<Vec<_>>(),
                     "count": count,
                     "line": source_line(s, count, collected.get(&s.id), l, &c),
                     "error": collected.get(&s.id).and_then(|c| c.error.clone()),

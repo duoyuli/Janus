@@ -108,7 +108,7 @@ impl App {
     pub(super) fn collect_notices(&self, source: &Source) -> Result<usize> {
         let now = now_ms();
         let keep_from = now - KEEP_MS;
-        let wanted: Vec<&str> = source.apps.iter().filter(|a| a.tier != Tier::Off).map(|a| a.app.as_str()).collect();
+        let wanted: Vec<&str> = source.tiers().filter(|a| a.tier != Tier::Off).map(|a| a.app.as_str()).collect();
         // No app picked: the database is not even opened.
         if wanted.is_empty() {
             return Ok(0);

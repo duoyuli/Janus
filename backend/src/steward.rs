@@ -330,6 +330,12 @@ impl Setting for Source {
 }
 
 impl Source {
+    /// Its apps and their tiers, but those over a red line: never read, whatever tier they were
+    /// given before the line was drawn.
+    pub(crate) fn tiers(&self) -> impl Iterator<Item = &AppTier> {
+        self.apps.iter().filter(|a| !notifications::over_red_line(&a.app))
+    }
+
     /// Judge its apps' notifications only from `now` on: it was paused, or proactive judging was
     /// off, and what came meanwhile is old news.
     pub(crate) fn judge_from(&mut self, now: i64) {

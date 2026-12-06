@@ -12,7 +12,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 const SLACK: &str = "com.tinyspeck.slackmacgap";
-const SMS: &str = "com.apple.MobileSMS";
+const WECHAT: &str = "com.tencent.xinWeChat";
 const MAIL: &str = "com.apple.mail";
 const MINUTE: i64 = 60 * 1000;
 
@@ -30,7 +30,7 @@ fn judging(name: &str) -> (Arc<App>, String, PathBuf) {
     app.db.put(&s, 0).unwrap();
     let apps = json!([
         { "app": SLACK, "tier": "judge" },
-        { "app": SMS, "tier": "collect" },
+        { "app": WECHAT, "tier": "collect" },
         { "app": MAIL, "tier": "judge" },
     ]);
     app.update_steward_source(&id, &json!({ "apps": apps })).unwrap();
@@ -80,7 +80,7 @@ async fn only_new_notifications_of_judged_apps_become_events_once_each() {
     arrive(
         &app,
         &db,
-        &[Fake::new(SLACK, "王总", "急：报价今天要", at), Fake::new(SMS, "妈妈", "周末回家吃饭吗", at + 1.0)],
+        &[Fake::new(SLACK, "王总", "急：报价今天要", at), Fake::new(WECHAT, "妈妈", "周末回家吃饭吗", at + 1.0)],
     )
     .await;
     let s = seen(&app);
@@ -332,7 +332,7 @@ async fn withdrawing_consent_or_a_lower_tier_stops_what_was_claimed_before() {
         app.db.get::<Source>(&id).unwrap().unwrap().apps.iter().map(|a| (a.app.clone(), a.tier)).collect();
     assert_eq!(
         tiers,
-        [(SLACK.into(), Tier::Collect), (SMS.into(), Tier::Collect)],
+        [(SLACK.into(), Tier::Collect), (WECHAT.into(), Tier::Collect)],
         "one app's tier changed, the others' kept"
     );
     assert!(
