@@ -4,6 +4,16 @@ Janus 的版本按日期命名，新版本写在最上面，每节列出这一�
 
 Janus versions are named by date, newest first. Each section lists the changes of that version: what people can see, and bug fixes, performance and stability improvements (internal ones included), in Chinese and then in English. Write the section for a version in `CHANGELOG.md` before releasing it: the `Release` workflow uses that section as the GitHub Release notes and fails when there is no `## <version>` section. A release candidate (RC) gets a section too, titled with its version (`## 2026.11.27-rc.1`); when its changes ship in a stable version, merge those RC sections into the stable one. See [CI and releases](docs/operations/20261101-ci_release.md#release) for the format and the release steps.
 
+## 2026.12.07-rc.2
+
+- 改进（测试版）：连接 GitHub 不用再建令牌了。点「在浏览器里登录 GitHub」，在 GitHub 的页面上授权，回到这台 Mac 就连上了。Janus 只请求读通知的权限。rc.1 用细粒度令牌读不到通知（GitHub 报 403），这一版修好了。
+- 改进（测试版）：连接 Gmail 不用再建 Google 客户端了。在 Google 账号里生成一个应用专用密码（要先开两步验证），和邮箱一起填进来就行。Janus 用它只读地打开邮箱，不发信、不改动，连「已读」都不会标；同一封邮件的回复归在一个会话里。
+- 升级说明：数据版本 60 把 rc.1 里连过的 GitHub 和 Gmail 换成新的登录方式，删掉旧的令牌和 Google 客户端。卡片会显示「需要登录」，重新登录一次即可；已经收进来的内容都留着。
+
+- Improved (RC): connecting GitHub needs no token any more. Click Sign In to GitHub in the Browser, authorize on GitHub's page, and you're connected when it comes back to this Mac. Janus asks only to read notifications. This also fixes rc.1, where a fine-grained token could not read notifications (GitHub answered 403).
+- Improved (RC): connecting Gmail needs no Google client any more. Make an app password in your Google Account (2-Step Verification must be on) and enter it with your address. Janus opens the mailbox read-only with it: it never sends or changes anything, and doesn't even mark mail read. Replies are grouped into one conversation with the mail they answer.
+- Upgrade note: data version 60 moves the GitHub and Gmail accounts connected in rc.1 to the new way of signing in and deletes their old token and Google client. Their cards say Sign in; sign in once again. What they already collected stays.
+
 ## 2026.12.07-rc.1
 
 - 新功能（测试版）：管家能连接你的账号了。在「上下文 › 信息源」的「添加 › 连接」里选 GitHub、Gmail、Notion，或者填一个自己的远程 MCP 服务器（HTTP 或 SSE）。连接前先写明会读什么、不读什么、经过谁；GitHub 用只读的令牌，Gmail 用你自己的 Google 客户端，Notion 在浏览器里登录后回到这台 Mac。保存前能预览按现在的设置会收进几条、跳过几条。
