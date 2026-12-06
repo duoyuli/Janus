@@ -553,8 +553,7 @@ impl RunState {
         if !e.actor.is_empty() && e.actor != "user" && e.actor != "janus" {
             self.agent(&e.actor).beat = e.ts;
         }
-        let task = e.task.clone().filter(|t| self.task(t).is_some());
-        let mut t = task.clone();
+        let mut t = e.task.clone().filter(|t| self.task(t).is_some());
         match e.kind() {
             EventKind::RunQueued => {
                 self.run.move_to(RunStatus::Queued);
@@ -564,24 +563,7 @@ impl RunState {
             }
             EventKind::RunStarting => self.run.move_to(RunStatus::Planning),
             EventKind::RunRequeued => self.run.move_to(RunStatus::Queued),
-            EventKind::RunCreated => {
-                self.run.move_to(RunStatus::Running);
-                self.run.goal = text(&d["goal"]);
-                self.run.images = image_paths(d);
-                self.run.start = e.ts;
-                self.run.cwd = text(&d["cwd"]);
-                self.run.repo = text(&d["worktree"]["repo"]);
-                self.run.branch = text(&d["worktree"]["branch"]);
-                self.run.carried = list(&d["worktree"]["carried"]).len();
-                if !self.run.repo.is_empty() {
-                    self.run.own_branch = crate::worktrees::own_branch(&e.run_id);
-                }
-                self.run.git = truthy(&d["git"]);
-                self.run.base_ref = text(&d["baseRef"]);
-                self.run.workspace = text(&d["workspace"]);
-                self.run.kind = RunKind::parse(&text(&d["kind"])).unwrap_or_default();
-                self.agent("lead").phase = AgentPhase::Thinking;
-            }
+            EventKind::RunCreated => self.on_created(e, d),
             EventKind::OrchestrationAccepted => {
                 for x in list(&d["tasks"]) {
                     let nt = TaskView::new(x);
@@ -674,89 +656,8 @@ impl RunState {
                     self.end_live(&id);
                 }
             }
-            EventKind::AttemptStarted => {
-                if let Some(id) = t.as_deref() {
-                    let session = d["session"].as_str().map(str::to_owned);
-                    let x = self.task_mut(id).expect("task");
-                    if let Some(prev) = x.attempts.last_mut().filter(|a| a.end.is_none()) {
-                        prev.end = Some(e.ts);
-                    }
-                    let n = e.attempt.unwrap_or(x.attempts.len() as i64 + 1);
-                    x.attempts.push(AttemptView {
-                        n,
-                        session: text(&d["session"]),
-                        workspace: text(&d["workspace"]),
-                        start: e.ts,
-                        status: AttemptShown::Running,
-                        pill: None,
-                        seq: e.seq,
-                        error: None,
-                        end: None,
-                    });
-                    x.session = Some(SessionTurn::OPENED);
-                    x.status = TaskShown::Running;
-                    x.progress = 5.0;
-                    let agent = x.agent.clone();
-                    let a = self.agent(&agent);
-                    a.session = session;
-                    a.phase = AgentPhase::Thinking;
-                    a.say(String::new());
-                    a.progress = Some(5.0);
-                }
-            }
-            EventKind::AgentStatus => {
-                let single = self.run.kind.single_session();
-                let a = self.agent(&e.actor);
-                a.phase = AgentPhase::parse(&text(&d["phase"])).unwrap_or_default();
-                a.say(e.text.clone());
-                a.said = StatusNote::parse(&text(&d["note"])).map(|n| (n, d["seats"].as_u64().unwrap_or(0)));
-                a.progress = d["progress"].as_f64();
-                if !d["session"].is_null() {
-                    a.session = d["session"].as_str().map(str::to_owned);
-                }
-                if let (Some(x), Some(p)) = (t.as_deref().and_then(|id| self.task_mut(id)), d["progress"].as_f64()) {
-                    x.progress = p;
-                }
-                // A chat's session opened (again): the conversation is going, whatever ended the
-                // last one.
-                if single && !d["session"].is_null() {
-                    self.run.move_to(RunStatus::Running);
-                    self.run.error.clear();
-                }
-                // A chat (or a Loop) waiting for the next message is its normal state, not
-                // something to handle.
-                if d["turn"] == "idle" && !single {
-                    if let Some(id) = t.as_deref() {
-                        let x = self.task_mut(id).expect("task");
-                        x.session = x.session.map(|s| s.after(e, d));
-                        if !self.has_session(SessionTarget::Task(id.into())) {
-                            self.inbox.push(Request {
-                                kind: RequestKind::Session,
-                                key: String::new(),
-                                seq: e.seq,
-                                ts: e.ts,
-                                task: Some(id.into()),
-                                agent: None,
-                                d: json!({}),
-                            });
-                        }
-                    // After a delivery the review says where the lead is, so its turn ending is not
-                    // a second entry.
-                    } else if !(e.actor == "lead" && self.result().is_some())
-                        && !self.has_session(SessionTarget::Agent(e.actor.clone()))
-                    {
-                        self.inbox.push(Request {
-                            kind: RequestKind::Session,
-                            key: String::new(),
-                            seq: e.seq,
-                            ts: e.ts,
-                            task: None,
-                            agent: Some(e.actor.clone()),
-                            d: json!({}),
-                        });
-                    }
-                }
-            }
+            EventKind::AttemptStarted => self.on_attempt_started(e, d, t.as_deref()),
+            EventKind::AgentStatus => self.on_agent_status(e, d, t.as_deref()),
             EventKind::ToolStarted => {
                 let a = self.agent(&e.actor);
                 a.phase = if d["tool"] == "janus.wait" { AgentPhase::WaitingForAgent } else { AgentPhase::RunningTool };
@@ -784,32 +685,7 @@ impl RunState {
                     self.drop_session(SessionTarget::Agent(to.clone()));
                 }
             }
-            EventKind::UserMessage => {
-                if let Some(id) = d["id"].as_str() {
-                    if e.actor == "user" && e.to.as_deref() == Some("lead") && e.task.is_none() {
-                        self.lead_asks.push((e.seq, visible_text(&text(&d["text"]))));
-                        if let Some(goal) = text(&d["text"]).trim_start().strip_prefix("/goal ") {
-                            self.run.goal_now = Some(goal.trim().to_string());
-                        }
-                    }
-                    self.msgs.push(MsgView {
-                        id: id.into(),
-                        text: text(&d["text"]),
-                        by: e.actor.clone(),
-                        to: e.to.clone().unwrap_or_default(),
-                        task: e.task.clone(),
-                        seq: e.seq,
-                        images: image_paths(d),
-                        delivery: "pending".into(),
-                        routed_task: None,
-                        routed_seq: None,
-                        delivered_seq: None,
-                        retracted: None,
-                    });
-                } else if d["delivery"] == "prompt" {
-                    self.prompted(e, d);
-                }
-            }
+            EventKind::UserMessage => self.on_user_message(e, d),
             EventKind::MessageRouted => {
                 let delivery = text(&d["delivery"]);
                 if let Some(m) = self.msg_mut(&text(&d["id"])) {
@@ -838,45 +714,10 @@ impl RunState {
                     }
                 }
             }
-            EventKind::QuestionAsked => {
-                if let Some(id) = t.as_deref() {
-                    let x = self.task_mut(id).expect("task");
-                    x.status = TaskShown::WaitingInput;
-                    x.question = Some(QuestionView {
-                        key: text(&d["key"]),
-                        question: text(&d["question"]),
-                        options: texts(&d["options"]),
-                        blocking: truthy(&d["blocking"]),
-                        seq: e.seq,
-                        from: e.actor.clone(),
-                        answer: None,
-                    });
-                    let a = self.agent(&e.actor);
-                    a.phase = AgentPhase::WaitingForInput;
-                    a.say(e.text.clone());
-                }
-            }
+            EventKind::QuestionAsked => self.on_question_asked(e, d, t.as_deref()),
             // A collaborator's question passed on to the person, or a decision the lead hands over
             // itself (no task).
-            EventKind::QuestionEscalated => {
-                let key = text(&d["key"]);
-                self.drop_key(&key);
-                let mut asked = json!({ "reason": d["reason"], "recommend": d["recommend"] });
-                if e.task.is_none() {
-                    asked["question"] = d["question"].clone();
-                    asked["options"] = if truthy(&d["options"]) { d["options"].clone() } else { json!([]) };
-                    asked["from"] = json!(e.actor);
-                }
-                self.inbox.push(Request {
-                    kind: RequestKind::Question,
-                    key,
-                    seq: e.seq,
-                    ts: e.ts,
-                    task: e.task.clone(),
-                    agent: None,
-                    d: asked,
-                });
-            }
+            EventKind::QuestionEscalated => self.on_question_escalated(e, d),
             EventKind::QuestionAnswered => {
                 let key = text(&d["key"]);
                 self.answers.insert(key.clone(), d["answer"].clone());
@@ -893,24 +734,7 @@ impl RunState {
                     self.agent(&agent).phase = AgentPhase::Thinking;
                 }
             }
-            EventKind::ApprovalRequested | EventKind::InputRequested => {
-                let approval = e.kind() == EventKind::ApprovalRequested;
-                if let Some(x) = t.as_deref().and_then(|id| self.task_mut(id)) {
-                    x.status = if approval { TaskShown::WaitingApproval } else { TaskShown::WaitingInput };
-                }
-                self.inbox.push(Request {
-                    kind: if approval { RequestKind::Approval } else { RequestKind::Input },
-                    key: text(&d["key"]),
-                    seq: e.seq,
-                    ts: e.ts,
-                    task: e.task.clone(),
-                    agent: Some(e.actor.clone()),
-                    d: d.clone(),
-                });
-                let a = self.agent(&e.actor);
-                a.phase = if approval { AgentPhase::WaitingApproval } else { AgentPhase::WaitingForInput };
-                a.say(e.text.clone());
-            }
+            EventKind::ApprovalRequested | EventKind::InputRequested => self.on_request(e, d, t.as_deref()),
             EventKind::InputAnswered => {
                 let key = text(&d["key"]);
                 self.answers.insert(key.clone(), d["action"].clone());
@@ -949,24 +773,7 @@ impl RunState {
                 self.run.move_to(RunStatus::Failed);
                 self.run.error = d["error"].as_str().map(str::to_owned).unwrap_or_else(|| e.text.clone());
             }
-            EventKind::RunInterrupted => {
-                self.run.move_to(RunStatus::Interrupted);
-                // A Loop's questions outlive its session: the answer wakes it whenever it comes.
-                if self.run.kind == RunKind::Loop {
-                    self.inbox.retain(|r| r.kind == RequestKind::Question);
-                } else {
-                    self.inbox.clear();
-                }
-                for x in &mut self.tasks {
-                    x.session = None;
-                    if let Some(at) = x.attempts.last_mut().filter(|a| a.end.is_none()) {
-                        at.end = Some(e.ts);
-                    }
-                }
-                for a in self.agents.values_mut() {
-                    a.phase = AgentPhase::Idle;
-                }
-            }
+            EventKind::RunInterrupted => self.on_interrupted(e),
             // The lead's agent closed while idle to give its seat back: a chat or a Loop's session
             // reads as closed, as after a restart; a goal keeps its status.
             EventKind::SessionParked => {
@@ -990,27 +797,7 @@ impl RunState {
                     }
                 }
             }
-            EventKind::ArtifactCreated => {
-                // Every artifact Janus saves is one of these kinds; one that says another is no
-                // artifact the page can show.
-                let Some(kind) = d["kind"].as_str().and_then(ArtifactKind::parse) else { return };
-                let a = ArtifactView {
-                    name: text(&d["name"]),
-                    kind,
-                    path: text(&d["path"]),
-                    desc: text(&d["desc"]),
-                    hash: text(&d["hash"]),
-                    bytes: d["bytes"].as_i64(),
-                    task: e.task.clone().unwrap_or_default(),
-                    attempt: e.attempt.unwrap_or(0),
-                    seq: e.seq,
-                    by: e.actor.clone(),
-                };
-                if let Some(x) = t.as_deref().and_then(|id| self.task_mut(id)) {
-                    x.artifacts.push(a.clone());
-                }
-                self.artifacts.push(a);
-            }
+            EventKind::ArtifactCreated => self.on_artifact(e, d, t.as_deref()),
             EventKind::AttemptFailed => {
                 if let Some(id) = t.as_deref() {
                     self.end_live(id);
@@ -1039,79 +826,9 @@ impl RunState {
                     x.status = TaskShown::Running;
                 }
             }
-            EventKind::TaskReopened => {
-                if let Some(id) = t.as_deref() {
-                    let x = self.task_mut(id).expect("task");
-                    x.amendments.clear();
-                    x.trace_gaps.clear();
-                    x.verdict = None;
-                    x.handoff.clear();
-                    if let Some(ins) = d["instructions"].as_str().filter(|s| !s.is_empty()) {
-                        x.desc = ins.into();
-                    }
-                    // Rework with revised criteria: the new checks are about these (FL-11).
-                    if !list(&d["accept"]).is_empty() {
-                        x.accept = texts(&d["accept"]);
-                    }
-                    x.status = TaskShown::Ready;
-                    // Tasks held by this one's failure wait for it again instead of showing as stuck.
-                    for y in &mut self.tasks {
-                        if y.status == TaskShown::Blocked && y.blocked_by == id {
-                            y.status = TaskShown::Pending;
-                        }
-                    }
-                    if self.run.is_done() {
-                        self.run.move_to(RunStatus::Running);
-                    }
-                }
-            }
-            EventKind::TaskSucceeded => {
-                if let Some(id) = t.as_deref() {
-                    let x = self.task_mut(id).expect("task");
-                    x.status = TaskShown::Succeeded;
-                    x.progress = 100.0;
-                    x.summary = text(&d["summary"]);
-                    x.evidence = texts(&d["evidence"]);
-                    x.handoff = text(&d["handoff"]);
-                    if let Some(v) = verdict(&d["verdict"]) {
-                        x.verdict = Some(v);
-                    }
-                    // The conclusion carries the whole result: its checks with their methods and
-                    // its risks.
-                    x.checks = list(&d["checks"]).to_vec();
-                    x.risks = texts(&d["risks"]);
-                    if d["acceptedBy"] != "lead" {
-                        x.trace_gaps = texts(&d["traceGaps"]);
-                    }
-                    self.end_live(id);
-                    let x = self.task_mut(id).expect("task");
-                    if let Some(at) = x.attempts.last_mut().filter(|a| a.status == AttemptShown::Running) {
-                        at.status = AttemptShown::Succeeded;
-                    }
-                    let agent = x.agent.clone();
-                    let a = self.agent(&agent);
-                    a.phase = if agent == "lead" { AgentPhase::Coordinating } else { AgentPhase::Idle };
-                    a.say(String::new());
-                    a.progress = None;
-                }
-            }
-            EventKind::RunDelivered => {
-                let since = self.deliveries.last().map_or(0, |r| r.seq);
-                self.deliveries.push(DeliveryView {
-                    d: with_evidence_tasks(d.clone()),
-                    seq: e.seq,
-                    ts: e.ts,
-                    accepted: None,
-                    n: self.deliveries.len() + 1,
-                    since,
-                });
-                self.run.move_to(RunStatus::Delivered);
-                let a = self.agent("lead");
-                a.phase = AgentPhase::Idle;
-                a.say(String::new());
-                self.lead_turn = SessionTurn { person: false, idle: true };
-                self.drop_session(SessionTarget::Agent("lead".into()));
-            }
+            EventKind::TaskReopened => self.on_reopened(d, t.as_deref()),
+            EventKind::TaskSucceeded => self.on_succeeded(d, t.as_deref()),
+            EventKind::RunDelivered => self.on_delivered(e, d),
             EventKind::RiskAccepted => {
                 self.run.move_to(RunStatus::Accepted);
                 if let Some(r) = self.deliveries.last_mut() {
@@ -1132,6 +849,324 @@ impl RunState {
             EventKind::RunMergeTarget => self.run.target = text(&d["branch"]),
             _ => {}
         }
+    }
+
+    /// The run as it was created: its goal, kind, team and settings.
+    fn on_created(&mut self, e: &Event, d: &Value) {
+        self.run.move_to(RunStatus::Running);
+        self.run.goal = text(&d["goal"]);
+        self.run.images = image_paths(d);
+        self.run.start = e.ts;
+        self.run.cwd = text(&d["cwd"]);
+        self.run.repo = text(&d["worktree"]["repo"]);
+        self.run.branch = text(&d["worktree"]["branch"]);
+        self.run.carried = list(&d["worktree"]["carried"]).len();
+        if !self.run.repo.is_empty() {
+            self.run.own_branch = crate::worktrees::own_branch(&e.run_id);
+        }
+        self.run.git = truthy(&d["git"]);
+        self.run.base_ref = text(&d["baseRef"]);
+        self.run.workspace = text(&d["workspace"]);
+        self.run.kind = RunKind::parse(&text(&d["kind"])).unwrap_or_default();
+        self.agent("lead").phase = AgentPhase::Thinking;
+    }
+
+    /// An attempt of task `t` starting: a new attempt on its page, its agent at work.
+    fn on_attempt_started(&mut self, e: &Event, d: &Value, t: Option<&str>) {
+        if let Some(id) = t {
+            let session = d["session"].as_str().map(str::to_owned);
+            let x = self.task_mut(id).expect("task");
+            if let Some(prev) = x.attempts.last_mut().filter(|a| a.end.is_none()) {
+                prev.end = Some(e.ts);
+            }
+            let n = e.attempt.unwrap_or(x.attempts.len() as i64 + 1);
+            x.attempts.push(AttemptView {
+                n,
+                session: text(&d["session"]),
+                workspace: text(&d["workspace"]),
+                start: e.ts,
+                status: AttemptShown::Running,
+                pill: None,
+                seq: e.seq,
+                error: None,
+                end: None,
+            });
+            x.session = Some(SessionTurn::OPENED);
+            x.status = TaskShown::Running;
+            x.progress = 5.0;
+            let agent = x.agent.clone();
+            let a = self.agent(&agent);
+            a.session = session;
+            a.phase = AgentPhase::Thinking;
+            a.say(String::new());
+            a.progress = Some(5.0);
+        }
+    }
+
+    /// An agent saying where it is; at the end of its turn, its session waits for the person.
+    fn on_agent_status(&mut self, e: &Event, d: &Value, t: Option<&str>) {
+        let single = self.run.kind.single_session();
+        let a = self.agent(&e.actor);
+        a.phase = AgentPhase::parse(&text(&d["phase"])).unwrap_or_default();
+        a.say(e.text.clone());
+        a.said = StatusNote::parse(&text(&d["note"])).map(|n| (n, d["seats"].as_u64().unwrap_or(0)));
+        a.progress = d["progress"].as_f64();
+        if !d["session"].is_null() {
+            a.session = d["session"].as_str().map(str::to_owned);
+        }
+        if let (Some(x), Some(p)) = (t.and_then(|id| self.task_mut(id)), d["progress"].as_f64()) {
+            x.progress = p;
+        }
+        // A chat's session opened (again): the conversation is going, whatever ended the
+        // last one.
+        if single && !d["session"].is_null() {
+            self.run.move_to(RunStatus::Running);
+            self.run.error.clear();
+        }
+        // A chat (or a Loop) waiting for the next message is its normal state, not
+        // something to handle.
+        if d["turn"] == "idle" && !single {
+            if let Some(id) = t {
+                let x = self.task_mut(id).expect("task");
+                x.session = x.session.map(|s| s.after(e, d));
+                if !self.has_session(SessionTarget::Task(id.into())) {
+                    self.inbox.push(Request {
+                        kind: RequestKind::Session,
+                        key: String::new(),
+                        seq: e.seq,
+                        ts: e.ts,
+                        task: Some(id.into()),
+                        agent: None,
+                        d: json!({}),
+                    });
+                }
+            // After a delivery the review says where the lead is, so its turn ending is not
+            // a second entry.
+            } else if !(e.actor == "lead" && self.result().is_some())
+                && !self.has_session(SessionTarget::Agent(e.actor.clone()))
+            {
+                self.inbox.push(Request {
+                    kind: RequestKind::Session,
+                    key: String::new(),
+                    seq: e.seq,
+                    ts: e.ts,
+                    task: None,
+                    agent: Some(e.actor.clone()),
+                    d: json!({}),
+                });
+            }
+        }
+    }
+
+    /// A message the person sent.
+    fn on_user_message(&mut self, e: &Event, d: &Value) {
+        if let Some(id) = d["id"].as_str() {
+            if e.actor == "user" && e.to.as_deref() == Some("lead") && e.task.is_none() {
+                self.lead_asks.push((e.seq, visible_text(&text(&d["text"]))));
+                if let Some(goal) = text(&d["text"]).trim_start().strip_prefix("/goal ") {
+                    self.run.goal_now = Some(goal.trim().to_string());
+                }
+            }
+            self.msgs.push(MsgView {
+                id: id.into(),
+                text: text(&d["text"]),
+                by: e.actor.clone(),
+                to: e.to.clone().unwrap_or_default(),
+                task: e.task.clone(),
+                seq: e.seq,
+                images: image_paths(d),
+                delivery: "pending".into(),
+                routed_task: None,
+                routed_seq: None,
+                delivered_seq: None,
+                retracted: None,
+            });
+        } else if d["delivery"] == "prompt" {
+            self.prompted(e, d);
+        }
+    }
+
+    /// A collaborator asking the lead.
+    fn on_question_asked(&mut self, e: &Event, d: &Value, t: Option<&str>) {
+        if let Some(id) = t {
+            let x = self.task_mut(id).expect("task");
+            x.status = TaskShown::WaitingInput;
+            x.question = Some(QuestionView {
+                key: text(&d["key"]),
+                question: text(&d["question"]),
+                options: texts(&d["options"]),
+                blocking: truthy(&d["blocking"]),
+                seq: e.seq,
+                from: e.actor.clone(),
+                answer: None,
+            });
+            let a = self.agent(&e.actor);
+            a.phase = AgentPhase::WaitingForInput;
+            a.say(e.text.clone());
+        }
+    }
+
+    /// A question the lead handed the person.
+    fn on_question_escalated(&mut self, e: &Event, d: &Value) {
+        let key = text(&d["key"]);
+        self.drop_key(&key);
+        let mut asked = json!({ "reason": d["reason"], "recommend": d["recommend"] });
+        if e.task.is_none() {
+            asked["question"] = d["question"].clone();
+            asked["options"] = if truthy(&d["options"]) { d["options"].clone() } else { json!([]) };
+            asked["from"] = json!(e.actor);
+        }
+        self.inbox.push(Request {
+            kind: RequestKind::Question,
+            key,
+            seq: e.seq,
+            ts: e.ts,
+            task: e.task.clone(),
+            agent: None,
+            d: asked,
+        });
+    }
+
+    /// An agent asking the person to approve or answer.
+    fn on_request(&mut self, e: &Event, d: &Value, t: Option<&str>) {
+        let approval = e.kind() == EventKind::ApprovalRequested;
+        if let Some(x) = t.and_then(|id| self.task_mut(id)) {
+            x.status = if approval { TaskShown::WaitingApproval } else { TaskShown::WaitingInput };
+        }
+        self.inbox.push(Request {
+            kind: if approval { RequestKind::Approval } else { RequestKind::Input },
+            key: text(&d["key"]),
+            seq: e.seq,
+            ts: e.ts,
+            task: e.task.clone(),
+            agent: Some(e.actor.clone()),
+            d: d.clone(),
+        });
+        let a = self.agent(&e.actor);
+        a.phase = if approval { AgentPhase::WaitingApproval } else { AgentPhase::WaitingForInput };
+        a.say(e.text.clone());
+    }
+
+    /// The run stopping with Janus, and what it waits for.
+    fn on_interrupted(&mut self, e: &Event) {
+        self.run.move_to(RunStatus::Interrupted);
+        // A Loop's questions outlive its session: the answer wakes it whenever it comes.
+        if self.run.kind == RunKind::Loop {
+            self.inbox.retain(|r| r.kind == RequestKind::Question);
+        } else {
+            self.inbox.clear();
+        }
+        for x in &mut self.tasks {
+            x.session = None;
+            if let Some(at) = x.attempts.last_mut().filter(|a| a.end.is_none()) {
+                at.end = Some(e.ts);
+            }
+        }
+        for a in self.agents.values_mut() {
+            a.phase = AgentPhase::Idle;
+        }
+    }
+
+    /// A file a task (or the lead) made.
+    fn on_artifact(&mut self, e: &Event, d: &Value, t: Option<&str>) {
+        // Every artifact Janus saves is one of these kinds; one that says another is no
+        // artifact the page can show.
+        let Some(kind) = d["kind"].as_str().and_then(ArtifactKind::parse) else { return };
+        let a = ArtifactView {
+            name: text(&d["name"]),
+            kind,
+            path: text(&d["path"]),
+            desc: text(&d["desc"]),
+            hash: text(&d["hash"]),
+            bytes: d["bytes"].as_i64(),
+            task: e.task.clone().unwrap_or_default(),
+            attempt: e.attempt.unwrap_or(0),
+            seq: e.seq,
+            by: e.actor.clone(),
+        };
+        if let Some(x) = t.and_then(|id| self.task_mut(id)) {
+            x.artifacts.push(a.clone());
+        }
+        self.artifacts.push(a);
+    }
+
+    /// Task `t` sent back for another try.
+    fn on_reopened(&mut self, d: &Value, t: Option<&str>) {
+        if let Some(id) = t {
+            let x = self.task_mut(id).expect("task");
+            x.amendments.clear();
+            x.trace_gaps.clear();
+            x.verdict = None;
+            x.handoff.clear();
+            if let Some(ins) = d["instructions"].as_str().filter(|s| !s.is_empty()) {
+                x.desc = ins.into();
+            }
+            // Rework with revised criteria: the new checks are about these (FL-11).
+            if !list(&d["accept"]).is_empty() {
+                x.accept = texts(&d["accept"]);
+            }
+            x.status = TaskShown::Ready;
+            // Tasks held by this one's failure wait for it again instead of showing as stuck.
+            for y in &mut self.tasks {
+                if y.status == TaskShown::Blocked && y.blocked_by == id {
+                    y.status = TaskShown::Pending;
+                }
+            }
+            if self.run.is_done() {
+                self.run.move_to(RunStatus::Running);
+            }
+        }
+    }
+
+    /// Task `t` done, with its result.
+    fn on_succeeded(&mut self, d: &Value, t: Option<&str>) {
+        if let Some(id) = t {
+            let x = self.task_mut(id).expect("task");
+            x.status = TaskShown::Succeeded;
+            x.progress = 100.0;
+            x.summary = text(&d["summary"]);
+            x.evidence = texts(&d["evidence"]);
+            x.handoff = text(&d["handoff"]);
+            if let Some(v) = verdict(&d["verdict"]) {
+                x.verdict = Some(v);
+            }
+            // The conclusion carries the whole result: its checks with their methods and
+            // its risks.
+            x.checks = list(&d["checks"]).to_vec();
+            x.risks = texts(&d["risks"]);
+            if d["acceptedBy"] != "lead" {
+                x.trace_gaps = texts(&d["traceGaps"]);
+            }
+            self.end_live(id);
+            let x = self.task_mut(id).expect("task");
+            if let Some(at) = x.attempts.last_mut().filter(|a| a.status == AttemptShown::Running) {
+                at.status = AttemptShown::Succeeded;
+            }
+            let agent = x.agent.clone();
+            let a = self.agent(&agent);
+            a.phase = if agent == "lead" { AgentPhase::Coordinating } else { AgentPhase::Idle };
+            a.say(String::new());
+            a.progress = None;
+        }
+    }
+
+    /// The lead delivering the goal.
+    fn on_delivered(&mut self, e: &Event, d: &Value) {
+        let since = self.deliveries.last().map_or(0, |r| r.seq);
+        self.deliveries.push(DeliveryView {
+            d: with_evidence_tasks(d.clone()),
+            seq: e.seq,
+            ts: e.ts,
+            accepted: None,
+            n: self.deliveries.len() + 1,
+            since,
+        });
+        self.run.move_to(RunStatus::Delivered);
+        let a = self.agent("lead");
+        a.phase = AgentPhase::Idle;
+        a.say(String::new());
+        self.lead_turn = SessionTurn { person: false, idle: true };
+        self.drop_session(SessionTarget::Agent("lead".into()));
     }
 
     /// What the person asked the lead between the delivery before the one at `seq` (`since`) and
