@@ -197,8 +197,16 @@ impl App {
                     );
                     self.send_weixin(&conn, &text, &context, at).await;
                 }
-                Reply::Brief { id, context, at } => self.send_weixin_brief(&conn, &id, &context, at).await,
-                Reply::Team { id, context, at } => self.send_weixin_team(&conn, &id, &context, at).await,
+                Reply::Brief { id, context, at } => {
+                    if let Err(e) = self.send_weixin_brief(&conn, &id, &context, at).await {
+                        crate::config::log(format!("微信：简报没发：{e:#}"));
+                    }
+                }
+                Reply::Team { id, context, at } => {
+                    if let Err(e) = self.send_weixin_team(&conn, &id, &context, at).await {
+                        crate::config::log(format!("微信：团队消息没发：{e:#}"));
+                    }
+                }
                 Reply::Answer { mut said, pictures, context, at } => {
                     let outcome = if self.weixin_pictures(&conn, &mut said, &pictures).await {
                         self.answer_one(&conn, &said, &context, at).await

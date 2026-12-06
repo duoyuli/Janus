@@ -14,7 +14,7 @@ use crate::db::{Message, WeixinDelivery};
 use crate::lang::tr;
 use crate::orchestrator::App;
 use crate::util::now_ms;
-use anyhow::Result;
+use anyhow::{Context, Result};
 use serde_json::Value;
 
 impl App {
@@ -135,52 +135,50 @@ impl App {
 
     /// Send brief `id` to the person in `context` of their message sent at `at`, unless it no
     /// longer waits (sent already, deleted, or the person turned briefs in WeChat off). When
-    /// WeChat's 24 hours ran out meanwhile, it keeps waiting for the person's next message.
-    pub(super) async fn send_weixin_brief(&self, conn: &Conn, id: &str, context: &str, at: i64) {
-        if self.db.weixin_brief(id).ok().flatten() != Some(WeixinDelivery::Pending) {
-            return;
+    /// WeChat's 24 hours ran out meanwhile, it keeps waiting for the person's next message. What
+    /// the database could not say or keep is an error: the brief is not sent on a guess.
+    pub(super) async fn send_weixin_brief(&self, conn: &Conn, id: &str, context: &str, at: i64) -> Result<()> {
+        if self.db.weixin_brief(id)? != Some(WeixinDelivery::Pending) {
+            return Ok(());
         }
-        let Some(b) = self.db.message(id).ok().flatten() else { return };
+        let Some(b) = self.db.message(id)? else { return Ok(()) };
         let text = self.brief_for_weixin(&b);
         let outcome = self.send_weixin(conn, &text, context, at).await;
-        if self.keeps_waiting(outcome) {
-            return;
+        if self.keeps_waiting(outcome)? {
+            return Ok(());
         }
-        if let Err(e) = self.db.set_weixin_brief(id, outcome, now_ms()) {
-            crate::config::log(format!("微信：没记下简报发出的结果：{e:#}"));
-        }
+        self.db.set_weixin_brief(id, outcome, now_ms()).context("没记下简报发出的结果")?;
         self.steward_changed();
+        Ok(())
     }
 
     /// Send note `id` of a team's run to the person in `context` of their message sent at `at`,
     /// unless it no longer waits (sent already, or the conversation was cleared). When WeChat's 24
-    /// hours ran out meanwhile, it keeps waiting for the person's next message.
-    pub(super) async fn send_weixin_team(&self, conn: &Conn, id: &str, context: &str, at: i64) {
-        if self.db.team_note(id).ok().flatten().and_then(|n| n.weixin) != Some(WeixinDelivery::Pending) {
-            return;
+    /// hours ran out meanwhile, it keeps waiting for the person's next message. What the database
+    /// could not say or keep is an error, as for a brief.
+    pub(super) async fn send_weixin_team(&self, conn: &Conn, id: &str, context: &str, at: i64) -> Result<()> {
+        if self.db.team_note(id)?.and_then(|n| n.weixin) != Some(WeixinDelivery::Pending) {
+            return Ok(());
         }
-        let Some(m) = self.db.message(id).ok().flatten() else { return };
+        let Some(m) = self.db.message(id)? else { return Ok(()) };
         let outcome = self.send_weixin(conn, &m.text, context, at).await;
-        if self.keeps_waiting(outcome) {
-            return;
+        if self.keeps_waiting(outcome)? {
+            return Ok(());
         }
-        if let Err(e) = self.db.set_team_note_weixin(id, outcome, now_ms()) {
-            crate::config::log(format!("微信：没记下团队消息发出的结果：{e:#}"));
-        }
+        self.db.set_team_note_weixin(id, outcome, now_ms()).context("没记下团队消息发出的结果")?;
         self.steward_changed();
+        Ok(())
     }
 
     /// Whether a brief or a team's note that did not go for `outcome` waits for the next chance:
     /// WeChat's 24 hours ran out (the person's next message opens them again), or the token is
     /// paused for its hour (it may come back). Stopped for good, or refused, it does not.
-    fn keeps_waiting(&self, outcome: WeixinDelivery) -> bool {
-        match outcome {
+    fn keeps_waiting(&self, outcome: WeixinDelivery) -> Result<bool> {
+        Ok(match outcome {
             WeixinDelivery::Expired => true,
-            WeixinDelivery::Lapsed => {
-                self.db.weixin_link().ok().flatten().is_some_and(|l| l.lapse == Some(crate::db::Lapse::Paused))
-            }
+            WeixinDelivery::Lapsed => self.db.weixin_link()?.is_some_and(|l| l.lapse == Some(crate::db::Lapse::Paused)),
             _ => false,
-        }
+        })
     }
 
     /// The brief as WeChat gets it: a line naming it and when it was written, then its words.
