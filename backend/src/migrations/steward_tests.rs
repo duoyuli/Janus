@@ -204,3 +204,34 @@ fn a_key_saved_before_versions_gets_one() {
     tx.commit().unwrap();
     assert_eq!(super::tests::config(&conn, "steward", "steward")["keyVersion"], version);
 }
+
+/// Version 66: names stored as their kind's default are cleared, and the view writes them in the
+/// language of the day; a name the person gave stays. Run again, it changes nothing.
+#[test]
+fn default_source_names_follow_the_language() {
+    let path = temp_path("source-names");
+    drop(super::tests::open(&path).unwrap());
+    let mut conn = Connection::open(&path).unwrap();
+    for (id, data) in [
+        ("s1", json!({ "id": "s1", "kind": "sessions", "name": "Agent 会话" })),
+        ("s2", json!({ "id": "s2", "kind": "notifications", "name": "系统通知" })),
+        ("s3", json!({ "id": "s3", "kind": "folder", "name": "notes", "path": "/x/notes" })),
+        ("s4", json!({ "id": "s4", "kind": "folder", "name": "我的笔记", "path": "/x/notes" })),
+        ("s5", json!({ "id": "s5", "kind": "connector", "name": "日历", "connector": { "preset": "calendar" } })),
+        ("s6", json!({ "id": "s6", "kind": "connector", "name": "Wiki", "connector": { "preset": "custom" } })),
+    ] {
+        conn.execute(
+            "INSERT INTO configs (kind, id, data, updated_at) VALUES ('steward_source', ?1, ?2, 0)",
+            params![id, data.to_string()],
+        )
+        .unwrap();
+    }
+    let tx = conn.transaction().unwrap();
+    let step = Step::Custom(steps::steward::default_source_names_go);
+    assert_eq!(apply(&tx, &step, None).unwrap(), 4);
+    assert_eq!(apply(&tx, &step, None).unwrap(), 0, "run again, nothing to change");
+    tx.commit().unwrap();
+    let name = |id: &str| super::tests::config(&conn, "steward_source", id)["name"].clone();
+    let names: Vec<serde_json::Value> = ["s1", "s2", "s3", "s4", "s5", "s6"].iter().map(|id| name(id)).collect();
+    assert_eq!(names, [json!(""), json!(""), json!(""), json!("我的笔记"), json!(""), json!("Wiki")]);
+}

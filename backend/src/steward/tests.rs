@@ -99,6 +99,27 @@ pub(super) fn ready(name: &str) -> (Arc<App>, PathBuf) {
     (app, d)
 }
 
+/// A source's default name is not stored: the view writes it in the language asked for; a name
+/// the person gives is theirs in every language.
+#[test]
+fn a_source_s_default_name_follows_the_language() {
+    let (app, d) = ready("source-names");
+    let sessions =
+        app.add_steward_source(typed(json!({ "kind": "sessions" }))).unwrap()["id"].as_str().unwrap().to_string();
+    let notes = d.join("notes");
+    std::fs::create_dir_all(&notes).unwrap();
+    folder(&app, &notes);
+    assert!(app.db.list::<Source>().unwrap().iter().all(|s| s.name.is_empty()), "nothing stored");
+    let names = |l: Lang| -> Vec<String> {
+        let v = app.steward_view(l, None).unwrap();
+        v["sources"].as_array().unwrap().iter().map(|s| s["name"].as_str().unwrap().to_string()).collect()
+    };
+    assert_eq!(names(Lang::Zh), ["Agent 会话", "notes"]);
+    assert_eq!(names(Lang::En), ["Agent sessions", "notes"]);
+    app.update_steward_source(&sessions, typed(json!({ "name": "我的会话" }))).unwrap();
+    assert_eq!(names(Lang::En), ["我的会话", "notes"]);
+}
+
 fn folder(app: &App, path: &Path) -> String {
     let v = app.add_steward_source(typed(json!({ "kind": "folder", "path": path }))).unwrap();
     v["id"].as_str().unwrap().to_string()

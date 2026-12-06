@@ -759,3 +759,48 @@ pub fn keys_saved_before_versions_get_one(tx: &Transaction, home: Option<&Path>)
     )?;
     Ok(1)
 }
+
+/// Version 66: a source keeps only the name the person gave it; the name of its kind (「Agent
+/// 会话」, 「系统通知」, a folder's own name, a connected service's) is written by the view in the
+/// person's language. Names stored as those defaults (in Chinese or English) are cleared.
+pub fn default_source_names_go(tx: &Transaction) -> Result<usize> {
+    let rows: Vec<(String, String)> = tx
+        .prepare("SELECT id, data FROM configs WHERE kind = 'steward_source'")?
+        .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?
+        .collect::<rusqlite::Result<_>>()?;
+    let mut changed = 0;
+    for (id, data) in rows {
+        let v: serde_json::Value = serde_json::from_str(&data)?;
+        let name = v["name"].as_str().unwrap_or_default();
+        if name.is_empty() {
+            continue;
+        }
+        let defaults: Vec<String> = match v["kind"].as_str().unwrap_or_default() {
+            "sessions" => vec!["Agent 会话".into(), "Agent sessions".into()],
+            "notifications" => vec!["系统通知".into(), "Notifications".into()],
+            "folder" => Path::new(v["path"].as_str().unwrap_or_default())
+                .file_name()
+                .map(|n| n.to_string_lossy().into_owned())
+                .into_iter()
+                .collect(),
+            "connector" => match v["connector"]["preset"].as_str().unwrap_or_default() {
+                "github" => vec!["GitHub".into()],
+                "gmail" => vec!["Gmail".into()],
+                "notion" => vec!["Notion".into()],
+                "calendar" => vec!["日历".into(), "Calendar".into()],
+                "reminders" => vec!["提醒事项".into(), "Reminders".into()],
+                "notes" => vec!["备忘录".into(), "Notes".into()],
+                _ => vec![],
+            },
+            _ => vec![],
+        };
+        if defaults.iter().any(|d| d == name) {
+            tx.execute(
+                "UPDATE configs SET data = json_set(data, '$.name', '') WHERE kind = 'steward_source' AND id = ?1",
+                [&id],
+            )?;
+            changed += 1;
+        }
+    }
+    Ok(changed)
+}

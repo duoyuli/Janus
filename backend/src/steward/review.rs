@@ -52,7 +52,7 @@ impl App {
         &self,
         briefs: &[Message],
         id: Option<&str>,
-        names: &HashMap<&str, &str>,
+        names: &HashMap<&str, String>,
         c: &Clock,
         l: Lang,
     ) -> Result<Value> {
@@ -73,7 +73,7 @@ impl App {
             .find(|e| e.kind == LogKind::Brief && e.data["brief"] == b.id.as_str());
         let mut read: Vec<(String, i64)> = vec![];
         for c in row.iter().flat_map(|e| e.data["collected"].as_array().cloned().unwrap_or_default()) {
-            let name = c["source"].as_str().and_then(|s| names.get(s).copied()).or(c["name"].as_str());
+            let name = c["source"].as_str().and_then(|s| names.get(s).map(String::as_str)).or(c["name"].as_str());
             read.push((name.unwrap_or_default().to_string(), c["count"].as_i64().unwrap_or(0)));
         }
         let read = (!read.is_empty()).then(|| {

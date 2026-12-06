@@ -33,7 +33,7 @@ pub fn system(l: Lang, name: &str, sources: &[Source], now: &str) -> String {
                     _ => tr!(l, "连接的账号，只读", "a connected account, read only"),
                 },
             };
-            format!("- {} ({}): {kind}", s.name, s.id)
+            format!("- {} ({}): {kind}", s.label(l), s.id)
         })
         .collect();
     let list = if list.is_empty() { tr!(l, "（还没有）", "(none yet)") } else { list.join("\n") };

@@ -228,8 +228,8 @@ fn when(ms: i64, c: &Clock) -> String {
     c.format(ms, "%Y-%m-%d %H:%M")
 }
 
-fn item_line(it: &Item, sources: &[Source], c: &Clock) -> String {
-    let source = sources.iter().find(|s| s.id == it.source).map(|s| s.name.as_str()).unwrap_or("?");
+fn item_line(it: &Item, sources: &[Source], c: &Clock, l: Lang) -> String {
+    let source = sources.iter().find(|s| s.id == it.source).map_or_else(|| "?".to_string(), |s| s.label(l));
     let snippet = crate::text::one_line(&it.body, SNIPPET);
     format!("[{}] {} · {} · {}\n  {}", it.id, when(it.at, c), source, it.title, snippet)
 }
@@ -246,7 +246,7 @@ pub(super) fn new_items(app: &App, since: i64, l: Lang) -> Result<String> {
     }
     let sources = app.db.list::<Source>()?;
     let c = app.clock();
-    let lines: Vec<String> = items.iter().map(|it| item_line(it, &sources, &c)).collect();
+    let lines: Vec<String> = items.iter().map(|it| item_line(it, &sources, &c, l)).collect();
     let more = match n > items.len() {
         true => tr!(
             l,
@@ -365,7 +365,7 @@ impl App {
                 let sources = self.db.list::<Source>()?;
                 wake.note_read(&sources, &found);
                 let c = self.clock();
-                Ok(found.iter().map(|it| item_line(it, &sources, &c)).collect::<Vec<_>>().join("\n"))
+                Ok(found.iter().map(|it| item_line(it, &sources, &c, l)).collect::<Vec<_>>().join("\n"))
             }
             "read_item" => {
                 let it = self.db.item(&s("id"))?.context("没有这个条目")?;

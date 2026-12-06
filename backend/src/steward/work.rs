@@ -288,7 +288,7 @@ impl App {
             Message { id, kind: MessageKind::Brief, text, at: now_ms(), via: Via::App, images: vec![], looked: vec![] };
         // What came in for it, kept with it: items go (notifications after 30 days), the count stays.
         let names: std::collections::HashMap<String, String> =
-            self.db.list::<Source>()?.into_iter().map(|s| (s.id, s.name)).collect();
+            self.db.list::<Source>()?.into_iter().map(|s| (s.id.clone(), s.label(self.language()))).collect();
         let collected: Vec<Value> = self
             .db
             .items_seen_by_source(from, m.at + 1)?

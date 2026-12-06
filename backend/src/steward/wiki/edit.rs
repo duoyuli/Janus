@@ -207,7 +207,8 @@ impl App {
             if !all.contains(&squeezed(quote)) {
                 bail!("条目 {id} 里没有「{quote}」：quote 要逐字摘自原文");
             }
-            let source = sources.iter().find(|s| s.id == it.source).map(|s| s.name.clone()).unwrap_or_default();
+            let source =
+                sources.iter().find(|s| s.id == it.source).map(|s| s.label(self.language())).unwrap_or_default();
             out.push(Citation {
                 id: new_id("e"),
                 item: it.id.clone(),

@@ -371,6 +371,24 @@ impl Setting for Source {
 }
 
 impl Source {
+    /// What it is called in `l`: the name the person gave it, else its kind's (a folder's own
+    /// name, the service of a connected account). The kind's name is never stored, so it follows
+    /// the language.
+    pub fn label(&self, l: crate::lang::Lang) -> String {
+        if !self.name.is_empty() {
+            return self.name.clone();
+        }
+        match self.kind {
+            SourceKind::Folder => std::path::Path::new(&self.path)
+                .file_name()
+                .map(|n| n.to_string_lossy().into_owned())
+                .unwrap_or_default(),
+            SourceKind::Sessions => crate::lang::tr!(l, "Agent 会话", "Agent sessions"),
+            SourceKind::Notifications => crate::lang::tr!(l, "系统通知", "Notifications"),
+            SourceKind::Connector => self.connector.as_ref().map(|c| c.preset.name(l)).unwrap_or_default(),
+        }
+    }
+
     /// Its apps and their tiers, but those over a red line: never read, whatever tier they were
     /// given before the line was drawn.
     pub(crate) fn tiers(&self) -> impl Iterator<Item = &AppTier> {

@@ -556,7 +556,7 @@ impl App {
             "reads": super::view::read_options(c, l),
             "titlesOnly": c.titles_only,
             "uses": c.uses,
-            "name": p.source.as_ref().and_then(|id| self.db.get::<Source>(id).ok().flatten()).map(|s| s.name)
+            "name": p.source.as_ref().and_then(|id| self.db.get::<Source>(id).ok().flatten()).map(|s| s.label(l))
                 .unwrap_or_else(|| default_name(c, &p.server.0, &host, l)),
             "error": p.error,
         }))
@@ -631,7 +631,7 @@ impl App {
                 Some(id) => {
                     let mut s = self.db.get::<Source>(id)?.context("这个信息源已经删了")?;
                     if let Some(name) = choice.name.as_deref().map(str::trim).filter(|n| !n.is_empty()) {
-                        s.name = name.to_string();
+                        s.name = given_name(&c, name, l);
                     }
                     s.connector = Some(c.clone());
                     if c.login != Login::System {
@@ -662,6 +662,7 @@ impl App {
                         .filter(|n| !n.is_empty())
                         .map(str::to_string)
                         .unwrap_or_else(|| default_name(&c, &said, &host, l));
+                    let name = given_name(&c, &name, l);
                     let s = Source {
                         id: new_id("s"),
                         kind: SourceKind::Connector,
@@ -724,6 +725,12 @@ fn default_name(c: &Connector, said: &str, host: &str, l: Lang) -> String {
         Preset::Custom if !host.is_empty() => host.to_string(),
         p => p.name(l),
     }
+}
+
+/// The name to keep for a connector called `name`: none when it is its service's own (the
+/// source's `label` says it, in the language of the day).
+fn given_name(c: &Connector, name: &str, l: Lang) -> String {
+    if c.preset != Preset::Custom && name == c.preset.name(l) { String::new() } else { name.to_string() }
 }
 
 /// A custom server's address: given, or the one remote server of a pasted config. A server the

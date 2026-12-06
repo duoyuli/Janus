@@ -88,7 +88,7 @@ impl App {
                         self.steward.connectors.tools.lock().unwrap().get(&s.id).cloned().unwrap_or_default()
                     }
                     Err(e) => {
-                        out.push(json!({ "source": s.id, "name": s.name, "error": self.fault_line(&e, l) }));
+                        out.push(json!({ "source": s.id, "name": s.label(l), "error": self.fault_line(&e, l) }));
                         continue;
                     }
                 },
@@ -97,13 +97,13 @@ impl App {
                 .iter()
                 .filter(|t| t.read_only && c.tools.contains(&t.name))
                 .filter(|t| {
-                    let text = format!("{} {} {}", t.name, t.description, s.name).to_lowercase();
+                    let text = format!("{} {} {}", t.name, t.description, s.label(l)).to_lowercase();
                     words.iter().all(|w| text.contains(w))
                 })
                 .map(|t| json!({ "tool": t.name, "description": t.description, "arguments": t.schema }))
                 .collect();
             if !tools.is_empty() {
-                out.push(json!({ "source": s.id, "name": s.name, "account": c.account, "tools": tools }));
+                out.push(json!({ "source": s.id, "name": s.label(l), "account": c.account, "tools": tools }));
             }
         }
         if out.is_empty() {
@@ -123,7 +123,7 @@ impl App {
         // Checked here, whatever the model was told: only a tool the person turned on and the
         // server marked read-only when they did.
         if !c.tools.iter().any(|t| t == name) || !c.read_only.iter().any(|t| t == name) {
-            bail!("{} 的工具 {name} 没有打开，不能用", s.name);
+            bail!("{} 的工具 {name} 没有打开，不能用", s.label(l));
         }
         let b = self.open_connector(id, &c).await.map_err(|e| anyhow::anyhow!(self.fault_line(&e, l)))?;
         let arguments = if args["arguments"].is_object() { args["arguments"].clone() } else { json!({}) };

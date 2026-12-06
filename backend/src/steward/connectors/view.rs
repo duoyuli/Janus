@@ -515,7 +515,7 @@ impl App {
                 .filter(|k| matches!(k.why, Why::Never { .. }))
                 .count();
             if n > 0 {
-                stopped.push((src.name.clone(), n));
+                stopped.push((src.label(l), n));
             }
         }
         let total: usize = stopped.iter().map(|(_, n)| n).sum();
@@ -662,7 +662,7 @@ impl App {
             .iter()
             .map(|x| {
                 let s = sources.iter().find(|s| s.id == x.source);
-                let name = s.map_or_else(|| tr!(l, "已移除的来源", "a removed source"), |s| s.name.clone());
+                let name = s.map_or_else(|| tr!(l, "已移除的来源", "a removed source"), |s| s.label(l));
                 json!({
                     "source": x.source,
                     "preset": s.and_then(|s| s.connector.as_ref()).map(|c| c.preset),

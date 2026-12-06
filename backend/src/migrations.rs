@@ -426,6 +426,11 @@ pub const MIGRATIONS: &[Migration] = &[
         steps: &[Step::Home(steps::steward::keys_saved_before_versions_get_one)],
     },
     Migration {
+        version: 66,
+        name: "管家的信息源只存用户起的名字：存成默认名（「Agent 会话」「系统通知」、文件夹自己的名字、连接的服务名）的清空，按界面语言显示",
+        steps: &[Step::Custom(steps::steward::default_source_names_go)],
+    },
+    Migration {
         version: 70,
         name: "Agent 的类型就是它的运行时：Agent 的记录去掉和 base 一样的 kind",
         steps: &[Step::Drop { at: Target::Config("connection"), field: "kind" }],

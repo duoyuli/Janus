@@ -639,7 +639,7 @@ impl App {
         for (s, c) in self.connector_sources()? {
             for m in &c.me {
                 if !out.iter().any(|(x, _)| x.eq_ignore_ascii_case(m)) {
-                    out.push((m.clone(), Some(s.name.clone())));
+                    out.push((m.clone(), Some(s.label(self.language()))));
                 }
             }
         }

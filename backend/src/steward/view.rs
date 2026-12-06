@@ -268,8 +268,8 @@ impl App {
             }
         };
 
-        let names: std::collections::HashMap<&str, &str> =
-            sources.iter().map(|s| (s.id.as_str(), s.name.as_str())).collect();
+        let names: std::collections::HashMap<&str, String> =
+            sources.iter().map(|s| (s.id.as_str(), s.label(l))).collect();
         let follow_ups = self.follow_up_rows(&c, l)?;
         let (midnight, _) = c.today();
         let entries = self.db.log(LOG_MAX)?;
@@ -350,7 +350,7 @@ impl App {
                 Ok(json!({
                     "id": s.id,
                     "kind": s.kind,
-                    "name": s.name,
+                    "name": s.label(l),
                     "enabled": s.enabled,
                     "path": s.path,
                     "records": s.records.iter().map(|r| json!({ "of": r.of, "path": r.path, "agent": r.of.product_name() })).collect::<Vec<_>>(),

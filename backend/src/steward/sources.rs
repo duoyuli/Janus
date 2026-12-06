@@ -573,7 +573,11 @@ impl App {
                 let sorted = items
                     .into_iter()
                     .filter(|i| !i.body.is_empty())
-                    .map(|i| rules.judge(&Seen { title: &i.title, body: &i.body, from: "" }).sort(i, &source.name))
+                    .map(|i| {
+                        rules
+                            .judge(&Seen { title: &i.title, body: &i.body, from: "" })
+                            .sort(i, &source.label(self.language()))
+                    })
                     .collect();
                 self.keep_sorted(&source.id, sorted)?
             }
@@ -787,18 +791,6 @@ impl App {
                 apps.push(AppTier { app: a.app, tier: a.tier, since });
             }
             source.apps = apps;
-        }
-        if source.name.is_empty() {
-            source.name = match source.kind {
-                SourceKind::Folder => {
-                    Path::new(&source.path).file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default()
-                }
-                SourceKind::Sessions => "Agent 会话".into(),
-                SourceKind::Notifications => "系统通知".into(),
-                SourceKind::Connector => {
-                    source.connector.as_ref().map(|c| c.preset.name(self.language())).unwrap_or_default()
-                }
-            };
         }
         Ok(())
     }
