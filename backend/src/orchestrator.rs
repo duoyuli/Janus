@@ -1254,6 +1254,9 @@ pub struct Config {
     /// Where the connector presets are reached; empty for their makers' own servers, a
     /// stand-in in tests (`steward::connectors`).
     pub connectors_url: String,
+    /// Where the Gmail preset reads mail over IMAP; empty for Gmail's own (`imap.gmail.com`), a
+    /// stand-in in tests (`steward::connectors::mail`).
+    pub mail_url: String,
 }
 
 impl Config {

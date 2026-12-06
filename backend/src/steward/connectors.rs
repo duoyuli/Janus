@@ -1,14 +1,15 @@
-//! The steward's connectors: remote MCP servers it reads the person's accounts through. Three
-//! are presets on their makers' own servers (GitHub with a token, Gmail with the person's own
-//! Google client, Notion with OAuth); the person can add any other server reached over Streamable
-//! HTTP or SSE. Nothing runs on this Mac for them.
+//! The steward's connectors: the person's accounts it reads. GitHub and Notion are presets on
+//! their makers' own MCP servers, signed in through the browser (GitHub with Janus's own OAuth
+//! app, Notion registering one); Gmail is read over IMAP with the person's address and an app
+//! password (`mail`); the person can add any other MCP server reached over Streamable HTTP or SSE.
+//! Nothing runs on this Mac for them.
 //!
 //! - Only the tools a server marks read-only (`readOnlyHint`) can be turned on; the others are
 //!   locked, and every call is checked against the source's list again.
 //! - A preset collects by its recipe (`recipes`): items like any source's, through the rules of
 //!   what is never read (`privacy`); what is skipped stays here as a title and a reason.
 //! - Any connector can be looked into while the steward answers the person (`lookup`).
-//! - The sign-in (a token, a header's value, an OAuth client and its tokens) is in its own file
+//! - The sign-in (a header's value, an app password, an OAuth client and its tokens) is in its own file
 //!   under Janus home (`Layout::steward_source_secrets`); access tokens only in memory. OAuth is
 //!   rmcp's (`oauth`), its callback on the loopback listener only.
 // @project-doc docs/domains/20261202-steward.md#connectors
@@ -27,6 +28,7 @@ use std::time::Duration;
 
 mod flow;
 pub(crate) mod lookup;
+mod mail;
 mod oauth;
 mod recipes;
 mod view;
@@ -39,8 +41,10 @@ pub use view::{AllowAsk, PrivacyAsk};
 const WAIT: Duration = Duration::from_secs(30);
 /// What the GitHub preset asks its server for: only what it reads, and nothing that writes.
 const GITHUB_TOOLSETS: &str = "context,notifications,issues,pull_requests,repos";
-/// What the Gmail preset asks Google for: reading mail, and who signed in.
-const GMAIL_SCOPES: &[&str] = &["https://www.googleapis.com/auth/gmail.readonly", "openid", "email"];
+/// What the GitHub preset asks GitHub for: reading notifications, and nothing that writes.
+const GITHUB_SCOPES: &[&str] = &["notifications"];
+/// Gmail's IMAP server.
+const GMAIL_IMAP: &str = "imaps://imap.gmail.com:993";
 
 wire_enum! {
     /// Which connector a source is: a preset, or a server the person added.
@@ -53,14 +57,16 @@ wire_enum! {
 }
 
 wire_enum! {
-    /// How a remote MCP server is reached.
+    /// How a connector's server is reached.
     #[derive(Default)]
     pub enum Transport {
-        /// Streamable HTTP.
+        /// MCP over Streamable HTTP.
         #[default]
         Http = "http",
-        /// The older SSE transport.
+        /// MCP over the older SSE transport.
         Sse = "sse",
+        /// A mail server over IMAP (`mail`): no tools, only its preset's recipe.
+        Imap = "imap",
     }
 }
 
@@ -73,6 +79,8 @@ wire_enum! {
         Token = "token",
         /// OAuth, through the person's browser (`oauth`).
         Oauth = "oauth",
+        /// An address and an app password, for a mail server (`Connector::account`, `Secrets::password`).
+        Password = "password",
     }
 }
 
@@ -143,7 +151,8 @@ pub struct Connector {
     pub known: Vec<String>,
     /// Those the server marked read-only then.
     pub read_only: Vec<String>,
-    /// Who it is signed in as, in the service's words (`@login`, an address, a name).
+    /// Who it is signed in as, in the service's words (`@login`, an address, a name); a mail
+    /// server's address signs in with it.
     pub account: String,
     /// What else the service says the person is: their name, address, login.
     pub me: Vec<String>,
@@ -168,23 +177,33 @@ impl Preset {
         }
     }
 
-    /// Its server: the maker's own, or under `JANUS_CONNECTORS_URL` when the tests set it.
-    fn url(self, base: &str) -> String {
-        if !base.is_empty() {
-            return format!("{}/{}", base.trim_end_matches('/'), self.as_str());
+    /// Its server: the maker's own, or the tests' (`JANUS_CONNECTORS_URL`, `JANUS_MAIL_URL`).
+    fn url(self, cfg: &crate::orchestrator::Config) -> String {
+        if self == Preset::Gmail {
+            return if cfg.mail_url.is_empty() { GMAIL_IMAP.into() } else { cfg.mail_url.clone() };
+        }
+        if !cfg.connectors_url.is_empty() {
+            return format!("{}/{}", cfg.connectors_url.trim_end_matches('/'), self.as_str());
         }
         match self {
             Preset::Github => "https://api.githubcopilot.com/mcp/".into(),
-            Preset::Gmail => "https://gmailmcp.googleapis.com/mcp/v1".into(),
             Preset::Notion => "https://mcp.notion.com/mcp".into(),
-            Preset::Custom => String::new(),
+            Preset::Gmail | Preset::Custom => String::new(),
         }
     }
 
     fn login(self) -> Login {
         match self {
-            Preset::Github => Login::Token,
-            _ => Login::Oauth,
+            Preset::Gmail => Login::Password,
+            Preset::Custom => Login::None,
+            Preset::Github | Preset::Notion => Login::Oauth,
+        }
+    }
+
+    fn transport(self) -> Transport {
+        match self {
+            Preset::Gmail => Transport::Imap,
+            _ => Transport::Http,
         }
     }
 
@@ -221,7 +240,7 @@ impl Preset {
     /// The scopes it asks for over OAuth; none lets the server's metadata say.
     fn scopes(self) -> &'static [&'static str] {
         match self {
-            Preset::Gmail => GMAIL_SCOPES,
+            Preset::Github => GITHUB_SCOPES,
             _ => &[],
         }
     }
@@ -229,10 +248,12 @@ impl Preset {
     /// Where the person takes back what they granted, for removing it.
     pub fn revoke_where(self, l: Lang) -> String {
         match self {
-            Preset::Github => tr!(l, "GitHub 的「设置 › 个人访问令牌」", "GitHub’s Settings › Personal access tokens"),
-            Preset::Gmail => {
-                tr!(l, "Google 账号的「第三方应用和服务」", "your Google Account’s Third-party apps & services")
-            }
+            Preset::Github => tr!(
+                l,
+                "GitHub 的「设置 › 应用 › 已授权的 OAuth 应用」",
+                "GitHub’s Settings › Applications › Authorized OAuth Apps"
+            ),
+            Preset::Gmail => tr!(l, "Google 账号的「应用专用密码」", "your Google Account’s App passwords"),
             Preset::Notion => tr!(l, "Notion 的「设置 › 我的连接」", "Notion’s Settings › My connections"),
             Preset::Custom => tr!(l, "这个服务的账号设置", "this service’s account settings"),
         }
@@ -286,7 +307,11 @@ pub(crate) struct Secrets {
     /// The headers its requests carry, by name (a token login's).
     #[serde(default)]
     pub headers: BTreeMap<String, String>,
-    /// The OAuth client: the person's own (Gmail) or registered for Janus (DCR).
+    /// A mail server's app password, for `Connector::account`.
+    #[serde(default)]
+    pub password: String,
+    /// The OAuth client registered for Janus on the server (DCR); a preset's own is Janus's
+    /// (`oauth::client`).
     #[serde(default)]
     pub client_id: String,
     #[serde(default)]
@@ -294,6 +319,18 @@ pub(crate) struct Secrets {
     /// The OAuth tokens and what they were granted, as rmcp keeps them.
     #[serde(default)]
     pub credentials: Option<rmcp::transport::auth::StoredCredentials>,
+}
+
+impl Secrets {
+    /// Whether it holds what `login` signs in with.
+    pub(crate) fn signed(&self, login: Login) -> bool {
+        match login {
+            Login::None => true,
+            Login::Token => !self.headers.is_empty(),
+            Login::Oauth => self.credentials.is_some(),
+            Login::Password => !self.password.is_empty(),
+        }
+    }
 }
 
 /// A tool a server listed: its name, what it says it does, and whether it says it only reads.
@@ -364,6 +401,9 @@ impl Drop for Busy<'_> {
 /// What an error from a server or its sign-in means for the person.
 pub(crate) fn fault_of(e: &anyhow::Error) -> Fault {
     use rmcp::transport::auth::AuthError;
+    if e.downcast_ref::<mail::Refused>().is_some() {
+        return Fault::Login;
+    }
     if let Some(r) = e.downcast_ref::<Refused>() {
         return match r.status {
             401 => Fault::Login,
@@ -446,6 +486,7 @@ impl App {
         let server = match c.transport {
             Transport::Http => crate::library::McpServer::Http { url: c.url.clone(), header_keys: keys },
             Transport::Sse => crate::library::McpServer::Sse { url: c.url.clone(), header_keys: keys },
+            Transport::Imap => bail!("这是邮件服务器，不是 MCP 服务器"),
         };
         let values = crate::library::McpValues { headers: headers.into_iter().collect(), ..Default::default() };
         let tmp = self.cfg.layout.steward_tmp();
@@ -471,13 +512,29 @@ impl App {
 
     /// Reach source `id`'s server, signed in: with its token, or a fresh OAuth access token.
     pub(crate) async fn open_connector(&self, id: &str, c: &Connector) -> Result<Arc<Backend>> {
-        let secrets = self.connector_secrets(id)?;
-        let access = match c.login {
-            Login::Oauth => Some(self.access_token(id, c, &secrets).await?),
-            _ => None,
+        self.open_signed(id, c, &self.connector_secrets(id)?, None).await
+    }
+
+    /// Reach `c`'s server signed in with `secrets` (and `access`, an OAuth access token already
+    /// at hand), and note what it lists for source `id` when there is one.
+    async fn open_signed(
+        &self,
+        id: &str,
+        c: &Connector,
+        secrets: &Secrets,
+        access: Option<String>,
+    ) -> Result<Arc<Backend>> {
+        if c.transport == Transport::Imap {
+            bail!("{} 没有可查的工具", c.preset.name(self.language()));
+        }
+        let access = match (c.login, access) {
+            (Login::Oauth, None) => Some(self.access_token(id, c, secrets).await?),
+            (_, access) => access,
         };
-        let b = self.reach(c, Self::connector_headers(c, &secrets, access)).await?;
-        if let Ok(tools) = b.tools(WAIT).await {
+        let b = self.reach(c, Self::connector_headers(c, secrets, access)).await?;
+        if !id.is_empty()
+            && let Ok(tools) = b.tools(WAIT).await
+        {
             let tools: Vec<ToolInfo> = tools.iter().filter_map(ToolInfo::of).collect();
             self.steward.connectors.tools.lock().unwrap().insert(id.to_string(), tools);
         }
@@ -550,12 +607,31 @@ impl App {
             return Ok(None);
         }
         let _busy = Busy(&self.steward.connectors, id.to_string());
-        let b = self.open_connector(id, &c).await?;
-        let found = recipes::gather(self, &b, &source, &c, recipes::Span::Collect).await;
-        b.stop();
-        let found = found?;
+        let found =
+            self.gather_signed(id, &c, &self.connector_secrets(id)?, None, &source, recipes::Span::Collect).await?;
         let new = self.keep_found(&source, &c, found)?;
         Ok(Some(new))
+    }
+
+    /// Run `c`'s recipe for `source`, signed in with `secrets` (and `access`, an OAuth access
+    /// token already at hand): over IMAP, or through its MCP server reached for it.
+    pub(crate) async fn gather_signed(
+        &self,
+        id: &str,
+        c: &Connector,
+        secrets: &Secrets,
+        access: Option<String>,
+        source: &Source,
+        span: recipes::Span,
+    ) -> Result<Vec<recipes::Found>> {
+        if c.transport == Transport::Imap {
+            let a = mail::Account { url: &c.url, address: &c.account, password: &secrets.password };
+            return recipes::gather(self, &recipes::Via::Mail(a), source, c, span).await;
+        }
+        let b = self.open_signed(id, c, secrets, access).await?;
+        let found = recipes::gather(self, &recipes::Via::Mcp(&b), source, c, span).await;
+        b.stop();
+        found
     }
 }
 

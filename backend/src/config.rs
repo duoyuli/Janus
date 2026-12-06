@@ -44,6 +44,10 @@ pub struct Settings {
     /// `JANUS_CONNECTORS_URL`, each preset under it (`<it>/github`). Empty, the default, for the
     /// makers' own. Only the tests set it, to a stand-in on the loopback.
     pub connectors_url: String,
+    /// Where the steward's Gmail preset reads mail instead of `imaps://imap.gmail.com:993`:
+    /// `JANUS_MAIL_URL` (`imap://127.0.0.1:<port>` takes plain IMAP on the loopback). Empty, the
+    /// default, for Gmail's own. Only the tests set it, to a stand-in on the loopback.
+    pub mail_url: String,
     /// The waits the end-to-end tests shorten (`Timers`).
     pub timers: Timers,
 }
@@ -165,6 +169,7 @@ static SETTINGS: LazyLock<Settings> = LazyLock::new(|| {
         // Read lossily: a value that is not text fails as an address instead of reading as unset.
         weixin_url: pick("JANUS_WEIXIN_URL", "weixin_url", "https://ilinkai.weixin.qq.com"),
         connectors_url: pick("JANUS_CONNECTORS_URL", "connectors_url", ""),
+        mail_url: pick("JANUS_MAIL_URL", "mail_url", ""),
         lan_host: lan_host(std::env::var_os("JANUS_LAN_HOST").map(|v| v.to_string_lossy().into_owned()).as_deref()),
         timers: {
             let millis = |env: &str| parse_millis(std::env::var(env).ok().as_deref());

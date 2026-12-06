@@ -590,6 +590,11 @@ pub const MIGRATIONS: &[Migration] = &[
             Step::Add { at: Target::Config("steward"), field: "me", default: || serde_json::json!([]) },
         ],
     },
+    Migration {
+        version: 60,
+        name: "Gmail 改用邮箱和应用专用密码（IMAP）读，GitHub 改在浏览器里授权：已连的这两种换成新的登录方式，旧的令牌和 Google 客户端从登录文件删掉，要重新登录一次",
+        steps: &[Step::Home(steps::steward::gmail_over_imap_and_github_in_the_browser)],
+    },
 ];
 
 /// The data version this build reads and writes.

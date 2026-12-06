@@ -312,3 +312,34 @@ pub fn items_keep_links_and_replies_what_they_looked_into(tx: &Transaction) -> R
     Ok(super::add_columns(tx, "steward_items", &[("link", "TEXT NOT NULL DEFAULT ''")])?
         + super::add_columns(tx, "steward_messages", &[("looked", "TEXT NOT NULL DEFAULT '[]'")])?)
 }
+
+/// Data version 60: Gmail is read over IMAP with an app password, and GitHub signs in through the
+/// browser with Janus's own OAuth app. Connectors of the two take the new way of signing in, and
+/// their old sign-in (a token, the person's own Google client and its tokens) is removed: they ask
+/// to sign in again.
+pub fn gmail_over_imap_and_github_in_the_browser(tx: &Transaction, home: Option<&Path>) -> Result<usize> {
+    let ids: Vec<String> = tx
+        .prepare(
+            "SELECT id FROM configs WHERE kind = 'steward_source'
+             AND json_extract(data, '$.connector.preset') IN ('gmail', 'github')",
+        )?
+        .query_map([], |r| r.get(0))?
+        .collect::<rusqlite::Result<_>>()?;
+    tx.execute(
+        "UPDATE configs SET data = json_set(data, '$.connector.url', 'imaps://imap.gmail.com:993',
+           '$.connector.transport', 'imap', '$.connector.login', 'password')
+         WHERE kind = 'steward_source' AND json_extract(data, '$.connector.preset') = 'gmail'",
+        [],
+    )?;
+    tx.execute(
+        "UPDATE configs SET data = json_set(data, '$.connector.login', 'oauth')
+         WHERE kind = 'steward_source' AND json_extract(data, '$.connector.preset') = 'github'",
+        [],
+    )?;
+    if let Some(home) = home {
+        for id in &ids {
+            crate::layout::remove(&home.join("data/secrets/steward/sources").join(format!("{id}.json")));
+        }
+    }
+    Ok(ids.len())
+}
