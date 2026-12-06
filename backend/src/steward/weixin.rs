@@ -666,8 +666,5 @@ fn stop_binding(w: &WeixinState, binding: &mut Option<Binding>) {
 
 /// Remove the token's file; that it is gone is fine, that it could not be removed is said.
 fn remove_secret(path: &Path) -> Result<()> {
-    match std::fs::remove_file(path) {
-        Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(e).context("微信的凭据文件没删掉，再断开一次试试"),
-        _ => Ok(()),
-    }
+    super::remove_kept(path).context("微信的凭据文件没删掉，再断开一次试试")
 }

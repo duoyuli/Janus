@@ -383,6 +383,19 @@ impl Source {
     }
 }
 
+/// Remove a file or a directory the steward keeps (a key, a sign-in, what the person sent): that
+/// it is gone already is fine, that it could not be removed is an error, so the person is never
+/// told a secret is gone while it is still there.
+pub(crate) fn remove_kept(path: &std::path::Path) -> Result<()> {
+    let removed = if path.is_dir() { std::fs::remove_dir_all(path) } else { std::fs::remove_file(path) };
+    match removed {
+        Err(e) if e.kind() != std::io::ErrorKind::NotFound => {
+            Err(e).with_context(|| format!("删不掉 {}，再试一次", path.display()))
+        }
+        _ => Ok(()),
+    }
+}
+
 /// What went wrong in a wake, and when.
 #[derive(Clone, Debug)]
 pub(crate) struct Failure {
@@ -571,7 +584,7 @@ impl App {
             // The file first, then the settings naming its version: in between, neither the
             // settings read before nor those read after use it with the other's endpoint.
             if key.trim().is_empty() {
-                crate::layout::remove(&file);
+                remove_kept(&file)?;
                 s.key_version = String::new();
             } else {
                 s.key_version = new_id("k");
@@ -637,12 +650,13 @@ impl App {
             self.db.put_granted(&s, now_ms())?;
             self.weixin_stop()?;
             self.db.forget_steward()?;
-            crate::layout::remove(&self.cfg.layout.steward_key());
-            crate::layout::remove(&self.cfg.layout.steward_images());
-            crate::layout::remove(&self.cfg.layout.steward_sources_secrets());
             self.steward.connectors.clear();
+            // What could not be removed is said, and removing again goes on from there.
+            remove_kept(&self.cfg.layout.steward_key())?;
+            remove_kept(&self.cfg.layout.steward_sources_secrets())?;
+            remove_kept(&self.cfg.layout.steward_images())?;
             let _wiki = self.steward.wiki.lock().unwrap();
-            crate::layout::remove(&self.cfg.layout.steward_wiki());
+            remove_kept(&self.cfg.layout.steward_wiki())?;
         }
         self.steward.collected.lock().unwrap().clear();
         self.steward.failure.lock().unwrap().clear();

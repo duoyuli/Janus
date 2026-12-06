@@ -797,10 +797,7 @@ impl App {
         self.steward.collecting.lock().unwrap().remove(id);
         // Its sign-in goes with it; the service's own grant the person revokes there.
         self.steward.connectors.drop_source(id);
-        let secrets = self.cfg.layout.steward_source_secrets(id);
-        if secrets.exists() {
-            std::fs::remove_file(&secrets).with_context(|| format!("删不掉 {}", secrets.display()))?;
-        }
+        super::remove_kept(&self.cfg.layout.steward_source_secrets(id))?;
         self.steward_changed();
         Ok(true)
     }

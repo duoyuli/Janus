@@ -777,6 +777,26 @@ async fn forgetting_the_steward_removes_everything_it_keeps() {
     assert_eq!(app.steward_view(Lang::Zh, None).unwrap()["setup"]["step"], "model");
 }
 
+/// A key that could not be removed is not said to be gone: forgetting the steward, or saving an
+/// empty key, fails and the key stays; once it can be removed, doing it again goes through.
+#[tokio::test]
+async fn a_key_that_cannot_be_removed_is_not_said_gone() {
+    use std::os::unix::fs::PermissionsExt;
+    let (app, _) = ready("forget-stuck");
+    let key = app.cfg.layout.steward_key();
+    let dir = key.parent().unwrap();
+    let lock = |mode| std::fs::set_permissions(dir, std::fs::Permissions::from_mode(mode)).unwrap();
+    lock(0o555);
+    let emptied = app.save_steward_settings(&json!({ "key": "" }));
+    let forgot = app.forget_steward();
+    lock(0o755);
+    assert!(emptied.unwrap_err().to_string().contains("删不掉"));
+    assert!(forgot.unwrap_err().to_string().contains("删不掉"));
+    assert!(key.exists());
+    app.forget_steward().unwrap();
+    assert!(!key.exists());
+}
+
 #[tokio::test]
 async fn every_brief_is_kept_with_what_it_did_and_what_happened_after() {
     let (app, d) = ready("review");

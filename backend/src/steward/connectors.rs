@@ -662,7 +662,7 @@ impl App {
         if c.login == Login::System {
             bail!("macOS 的授权在「系统设置 › 隐私与安全性」里收回，不用退出登录");
         }
-        crate::layout::remove(&self.cfg.layout.steward_source_secrets(id));
+        super::remove_kept(&self.cfg.layout.steward_source_secrets(id))?;
         self.steward.connectors.drop_source(id);
         self.steward.collected.lock().unwrap().insert(
             id.to_string(),
@@ -757,5 +757,38 @@ mod tests {
         assert_eq!(fault_of(&refused(401).context("收 Gmail")), Fault::Login);
         assert_eq!(fault_of(&rmcp::transport::auth::AuthError::AuthorizationRequired.into()), Fault::Login);
         assert_eq!(fault_of(&anyhow::anyhow!("连不上服务器")), Fault::Down);
+    }
+
+    /// A sign-in that could not be removed is not said to be gone: signing out fails, the file
+    /// stays, and signing out again once it can goes through; one gone already is fine.
+    #[tokio::test]
+    async fn a_sign_in_that_cannot_be_removed_is_not_said_gone() {
+        use std::os::unix::fs::PermissionsExt;
+        let (app, _) = crate::steward::tests::ready("signout-stuck");
+        let source = Source {
+            id: "s-gmail".into(),
+            kind: super::super::SourceKind::Connector,
+            name: "Gmail".into(),
+            enabled: true,
+            path: String::new(),
+            records: vec![],
+            janus: vec![],
+            apps: vec![],
+            connector: Some(Connector::sample(Preset::Gmail)),
+            created_at: 0,
+        };
+        app.db.put(&source, 0).unwrap();
+        let file = app.cfg.layout.steward_source_secrets("s-gmail");
+        let dir = file.parent().unwrap();
+        std::fs::create_dir_all(dir).unwrap();
+        std::fs::write(&file, "{}").unwrap();
+        std::fs::set_permissions(dir, std::fs::Permissions::from_mode(0o555)).unwrap();
+        let refused = app.sign_out_connector("s-gmail");
+        std::fs::set_permissions(dir, std::fs::Permissions::from_mode(0o755)).unwrap();
+        assert!(refused.unwrap_err().to_string().contains("删不掉"));
+        assert!(file.exists());
+        app.sign_out_connector("s-gmail").unwrap();
+        assert!(!file.exists());
+        app.sign_out_connector("s-gmail").unwrap();
     }
 }
