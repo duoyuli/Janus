@@ -602,7 +602,10 @@ pub(crate) fn edit(tx: &Transaction, at: Target, mut f: impl FnMut(&mut Map<Stri
                 .collect::<rusqlite::Result<_>>()?;
             let mut changed = 0;
             for (id, config) in rows {
-                let Ok(mut config) = serde_json::from_str::<Value>(&config) else { continue };
+                let Ok(mut config) = serde_json::from_str::<Value>(&config) else {
+                    left_alone("run", &id);
+                    continue;
+                };
                 let mut any = false;
                 for m in config["team"].as_array_mut().into_iter().flatten() {
                     if let Some(o) = m.as_object_mut()
@@ -619,6 +622,13 @@ pub(crate) fn edit(tx: &Transaction, at: Target, mut f: impl FnMut(&mut Map<Stri
             Ok(changed)
         }
     }
+}
+
+/// A row a field step cannot read (not a JSON object) is left as it is and named in Janus's log:
+/// failing the migration would stop the whole upgrade, and Janus with it, on one bad row
+/// (AT-16 in LESSONS.md).
+fn left_alone(what: &str, id: &str) {
+    crate::config::log(format!("data upgrade: {what} {id} is not a JSON object, left as it is"));
 }
 
 /// Apply `f` (given the id) to every setup object of `kind`, writing back the ones it changed.
@@ -641,8 +651,11 @@ pub(crate) fn try_edit_configs(
         .collect::<rusqlite::Result<_>>()?;
     let mut changed = 0;
     for (id, data) in rows {
-        let Ok(mut data) = serde_json::from_str::<Value>(&data) else { continue };
-        let Some(o) = data.as_object_mut() else { continue };
+        let mut data = serde_json::from_str::<Value>(&data).unwrap_or_default();
+        let Some(o) = data.as_object_mut() else {
+            left_alone(kind, &id);
+            continue;
+        };
         if f(&id, o)? {
             tx.execute(
                 "UPDATE configs SET data = ?1 WHERE kind = ?2 AND id = ?3",
@@ -738,3 +751,5 @@ mod relocate;
 mod steps;
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod unreadable_rows;

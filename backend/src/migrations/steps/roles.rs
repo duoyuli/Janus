@@ -87,7 +87,11 @@ const NAMED_AFTER_PEOPLE: &[(&str, &str, &str, &str)] = &[
 const RENAMED_PEOPLE: &[(&str, &str, &str, &str)] = &[("zhang-ruimin", "张瑞敏", "瑞敏", "lei-jun")];
 
 /// The default role that went by `id` at some data version: older migrations name roles as they
-/// were then, and get today's text.
+/// were then, and get today's text. Today's, not the text shipped with that version, on purpose:
+/// the build keeps no older text, and a default the person has not changed is brought to today's
+/// text at the next start anyway (`sync_seeds`), so an older migration writing today's text only
+/// gets there first. Comparing with today's text also means a role that is the text shipped
+/// then but not now is taken for the person's own (`add_seed`), which keeps their copy theirs.
 pub(crate) fn seed_once_named(id: &str) -> Option<&'static RoleSeed> {
     let next = |id: &str| -> Option<&'static str> {
         RENAMED
