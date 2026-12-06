@@ -39,7 +39,7 @@
 - 「复制本机配置」只复制与模型接入有关的配置项和凭据，见[安全边界](../operations/20261031-security.md#local_config_import)。
 - Pi 的运行组件版本由 Janus 锁定，Agent 上不能另指 Pi 的路径（`Runtime::bin_var` 为空），见[锁定版本的适配器](../architecture/20261031-adapters.md#fixed_versions)。
 - 通过 Anthropic API 或兼容网关接入 Claude Code 时，选择「自定义 API」（`apikey`），在环境变量中整段粘贴服务地址、凭据和模型设置；「填入模板」把 catalog 中这种认证方式的模板（`template`）里还没有填写的变量加到末尾，已填写的不变。网关可使用 `ANTHROPIC_AUTH_TOKEN`，Anthropic API 可使用 `ANTHROPIC_API_KEY`。旧连接中单独填写的 API Key 在数据版本 13 升级为该 Agent 的 `ANTHROPIC_API_KEY`。环境变量框里的灰色示例是这种认证方式的 `placeholder`；编辑器里每种 Agent 的环境变量各存各的，切换类型不带过去。
-- Pi 的「自定义 API」（`apikey`）和 Codex 一样填 Base URL 和 API Key，另选接口格式（OpenAI Chat Completions、Anthropic Messages、OpenAI Responses，`ModelApi`），默认模型可以不填。Pi 启动时从这个地址拉取模型列表，见 [Pi 的自定义 API](../interfaces/20261031-acp_integration.md#pi_gateway)。厂商的 Key 变量（如 `DEEPSEEK_API_KEY`）仍可写在高级设置的环境变量里，但不能再写 `ANTHROPIC_API_KEY`：它和自定义 API 的 Key 共用凭据文件里的同一个位置，保存时拒绝。数据版本 51 把原来用环境变量填 Key 的 Pi Agent 升级过来：只有 DeepSeek、Anthropic 或 OpenAI 一个 Key 的换成对应的地址和格式，其余的留着变量、等用户补上 Base URL。取舍见 [ADR：Pi 的自定义 API](../decisions/20261204-pi_custom_api.md)。
+- Pi 的「自定义 API」（`apikey`）和 Codex 一样填 Base URL 和 API Key，另选接口格式（OpenAI Chat Completions、Anthropic Messages、OpenAI Responses，`ModelApi`），默认模型可以不填。Pi 启动时从这个地址拉取模型列表，见 [Pi 的自定义 API](../interfaces/20261031-acp_integration.md#pi_gateway)。厂商的 Key 变量（如 `DEEPSEEK_API_KEY`）仍可写在高级设置的环境变量里，但不能再写 `ANTHROPIC_API_KEY`：它和自定义 API 的 Key 共用凭据文件里的同一个位置，保存时拒绝。取舍见 [ADR：Pi 的自定义 API](../decisions/20261204-pi_custom_api.md)。
 
 <a id="lead_capable"></a>
 ### 能担任负责人的 Agent
@@ -131,7 +131,7 @@ Janus 不从权限模式推导成员「会修改文件 / 只读」：应用只�
 
 - 保存时，`session` 中只保留与 Agent 声明的控制项匹配的值（`role_session`）。Agent 还没检查过、没有控制项时，先保留字符串和布尔值。
 - 删除 Agent 时，绑定它的角色变成未绑定：`connection`、`model`、`effort` 清空，`session` 变为 `{}`，和不选 Agent 保存的角色相同。
-- 角色不选资源：资源库里的每项资源都给所有数字员工，见 [Run 和会话怎样拿到资源](20261116-resource_library.md#delivery)。数据版本 11 删除了角色的 `resources`。
+- 角色不选资源：资源库里的每项资源都给所有数字员工，见 [Run 和会话怎样拿到资源](20261116-resource_library.md#delivery)。
 - 被工作区使用的角色不能删除。
 - 首次启动时写入 7 个默认角色，分在两个组：「产品研发」是一位负责人和 4 个专职角色，「对话」是「老友」和「招聘顾问」，见[默认角色](#product_launch_roles)。它们都还没有绑定 Agent，职责和角色指令已经填写。
 - 默认角色由 `sync_seeds` 维护：首次启动时写入（写入后记 `meta.seeded`），之后每次启动把用户没改过的职责和指令换成这个版本的默认文本，改过的保留并提示有新版，删除的不会恢复。规则见[默认角色](#product_launch_roles)。
@@ -139,13 +139,13 @@ Janus 不从权限模式推导成员「会修改文件 / 只读」：应用只�
 <a id="product_launch_roles"></a>
 ### 默认角色：产品研发和对话两个组
 
-默认团队是「产品研发」组：一位负责人和 4 个专职角色，分别以中国企业家的名字命名，id 是名字的拼音（数据版本 32 把 `pmo`、`marketing`、`product-manager`、`developer`、`qa` 换成现在的 id，名字仍是旧默认值的默认角色一起换，用户改过的名字保留）。新建工作区的预设是负责人所在的组里绑定了 Agent 的人（服务端 `GET /api/setup` 的 `team`，`agents::readiness::default_team`；负责人不在任何组时是所有绑定了 Agent 的人）。「对话」组的两位用于[对话](20261120-chats.md)。
+默认团队是「产品研发」组：一位负责人和 4 个专职角色，分别以中国企业家的名字命名，id 是名字的拼音。新建工作区的预设是负责人所在的组里绑定了 Agent 的人（服务端 `GET /api/setup` 的 `team`，`agents::readiness::default_team`；负责人不在任何组时是所有绑定了 Agent 的人）。「对话」组的两位用于[对话](20261120-chats.md)。
 
-通用数字员工（`generalist`，「通用」组）不在默认角色中，数据版本 28 把它从已有数据的默认里移出：没有工作区在用、用户也没改过它时删除（连同头像）；工作区在用或改过的留给用户，去掉 `seed`、移出「通用」组。数据版本 6 给旧数据加上它的那一步随之作废（`UndoneBy(28)`）。
+通用数字员工（`generalist`，「通用」组）不在默认角色中。
 
-「招聘顾问」（`recruiter`）也用于对话：陪用户把要做的事聊清楚，为他的行业设计一组数字员工，用 `propose_employees` 交给用户，用户在对话里看过、勾选后创建，见[对话里提议的数字员工](20261120-chats.md#proposed_employees)。它是唯一打开了 `hires` 的默认角色（默认角色文件写 `hires: true`，这个键只有默认角色读）。它的指令写明 Janus 团队怎样运作（负责人只凭名字和职责派活、指令写做事方法而不写协作机制）和怎样交出。入口在「设置 › 数字员工」标题栏的「找招聘顾问…」和新建数字员工表单的顶部，见[对话](20261120-chats.md#chat_app)。数据版本 26 给以前就有默认角色的数据加上它。
+「招聘顾问」（`recruiter`）也用于对话：陪用户把要做的事聊清楚，为他的行业设计一组数字员工，用 `propose_employees` 交给用户，用户在对话里看过、勾选后创建，见[对话里提议的数字员工](20261120-chats.md#proposed_employees)。它是唯一打开了 `hires` 的默认角色（默认角色文件写 `hires: true`，这个键只有默认角色读）。它的指令写明 Janus 团队怎样运作（负责人只凭名字和职责派活、指令写做事方法而不写协作机制）和怎样交出。入口在「设置 › 数字员工」标题栏的「找招聘顾问…」和新建数字员工表单的顶部，见[对话](20261120-chats.md#chat_app)。
 
-「老友」（`friend`）用于[对话](20261120-chats.md)：像老朋友一样陪用户把一件事聊透，好奇、会追问、敢说真话，不急着给建议。它不是 Agent Team 的成员设计，没有负责人能力。数据版本 15 给以前就有默认角色的数据加上它；用户自己已经有一个同 id 的角色（当时的 id 是 `inner-grill`）时保留用户的，只有文本和默认完全一样（手动复制进来的）时才把它认作默认角色。
+「老友」（`friend`）用于[对话](20261120-chats.md)：像老朋友一样陪用户把一件事聊透，好奇、会追问、敢说真话，不急着给建议。它不是 Agent Team 的成员设计，没有负责人能力。
 
 专职角色仍然保留，需要时加进工作区：它们按「一位负责人推进产品从需求到上线」设计。负责人只负责拆解、顺序、分工、跟进和汇总，不定义产品范围和成功标准：产品范围、优先级、成功标准和产品验收归写 PRD 的协作者，市场侧成功指标归做市场的协作者，技术方案归写代码的协作者，质量结论归做质量的协作者。每个默认角色一个文件 `backend/roles/<id>.md`，编译时打进 Janus（`ROLE_FILES`），格式就是[数字员工文件](#role_files)，只是 `id`（和文件名相同；改名要加一条迁移，见数据版本 17 和 32）、`desc`、`color`、`init` 都必须写；`group` 是首次启动时它所在的组，之后不随版本更新。改职责或指令不需要迁移，按下面的规则随版本更新；新增一名要把文件加进 `ROLE_FILES`，再加一条迁移（照数据版本 15，用 `add_seed`），老用户升级时才会有它。
 
@@ -168,7 +168,7 @@ Janus 不从权限模式推导成员「会修改文件 / 只读」：应用只�
 | `friend` | 老友 | 陪你把一件事聊透：会追问、敢说真话，帮你看清自己真正想要什么 |
 | `recruiter` | 招聘顾问 | 陪你把要做的事聊清楚，为你的行业设计一组数字员工，交给你确认后创建 |
 
-默认分组：负责人和 4 个专职角色在「产品研发」，老友和招聘顾问在「对话」。数据版本 25 给已有的默认角色分组，其余角色不分组；数据版本 28 把「产品上线」改名为「产品研发」（组里的人一起改，包括用户自己放进去的）。
+默认分组：负责人和 4 个专职角色在「产品研发」，老友和招聘顾问在「对话」。
 
 指令作为系统提示词注入。Janus 的固定约定只说明协作机制（结构化结果、看板工具、验证判定、只在用户要求时 commit、push、部署），指令不重复；怎样做事、怎样验证、什么时候安排独立验证都写在指令里，Janus 不替数字员工规定，换一个领域就是换一组数字员工，见 [ADR：Janus 只注入协作规则](../decisions/20261125-collaboration_only_injection.md)。共同约定：
 
@@ -223,7 +223,7 @@ lead: false
 
 - **存放**：图片是 256×256 的 PNG，存在 `data/roles/<id>/avatar.png`，不进数据库。角色记录的 `avatar` 是图片内容的哈希，空字符串表示没有图片（数据版本 16 给已有的角色加上这个字段，取空）。删除数字员工时图片一起删除。
 - **更换**：在数字员工编辑器里点标题前的头像，弹出的面板里选颜色（没有图片时显示）、「选择图片…」，有图时还有「移除图片」；也可以把图片文件直接拖到头像上；客户端把选中的图片文件原样上传，服务端从中间裁成正方形、缩到 256 像素、存成 PNG（`agents::roles::square_png`，用 `image` crate 解码 PNG、JPEG、GIF、WebP、BMP），Mac 和 Web 得到同样的头像；和角色一起保存，新建的数字员工也可以先选图。接口是 `PUT`、`DELETE`、`GET /api/roles/{id}/avatar`，上传的文件最大 20 MB，不是这几种图片时拒绝（「这个文件不是图片」）。编辑角色不会改动图片：`avatar` 只由这组接口改变。
-- **默认头像**：每个默认数字员工在 `backend/roles/<id>.png` 带一张拟人的头像（由 OpenAI ImageGen 生成），首次启动时写入。之后的版本换了默认头像时，按职责和指令同样的规则更新（`seed.avatar` 记录用户拿到的那一张）：用户没换过的换成新的，换成自己的图或移除了的保持不变；数据版本 16 之前就有的默认数字员工，升级后得到默认头像。
+- **默认头像**：每个默认数字员工在 `backend/roles/<id>.png` 带一张拟人的头像（由 OpenAI ImageGen 生成），首次启动时写入。之后的版本换了默认头像时，按职责和指令同样的规则更新（`seed.avatar` 记录用户拿到的那一张）：用户没换过的换成新的，换成自己的图或移除了的保持不变。
 - **任务里的显示**：成员快照记着它来自哪个数字员工（`role_id`），头像按这个数字员工现在的图片显示；数字员工被删除后回到文字头像。应用按哈希缓存图片，图片没变不重新读取。
 
 <a id="workspaces"></a>
