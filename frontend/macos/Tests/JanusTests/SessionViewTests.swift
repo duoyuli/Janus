@@ -163,15 +163,26 @@ import Testing
     // Back down to the end, measured late: following again.
     again = f.measured(below: 0, last: 4, person: false)
     #expect(!again && f.following && !f.unseen)
-    // A new reply below it: the view is sent there (`toNewest`), but does not chase the end by itself
-    // until it is sent to the newest item.
+    // A new reply below it, the person left at the very end: the view follows it again, and
+    // goes on after the end while SwiftUI measures the new rows (macOS 15 moves the offset then).
+    f.arrived()
+    #expect(f.following && !f.held)
     again = f.measured(below: 300, last: 5, person: false)
-    #expect(!again && !f.following && f.held)
-    again = f.retry()
-    #expect(!again)
-    f.jumped()
-    again = f.measured(below: 300, last: 5, person: false)
-    #expect(again && f.following && !f.held)
+    #expect(again && f.following)
+}
+
+/// A reply arriving while a swipe the person made is still being measured (the view not at the
+/// very end) does not take the view back down: it stays held where the swipe took it.
+@Test func aReplyDuringALateSwipeLeavesTheViewHeld() {
+    var f = ChatFollow()
+    f.grabbed()
+    // Within the slack, so still following, but not at the very end: the swipe is under way.
+    var again = f.measured(below: 20, last: 3, person: false)
+    #expect(!again && f.following && f.held)
+    f.arrived()
+    #expect(f.held, "a swipe still being applied is not undone")
+    again = f.measured(below: 300, last: 4, person: false)
+    #expect(!again && !f.following)
 }
 
 /// Sent to the newest item, the view keeps going while the lazy list measures the rows on the

@@ -114,11 +114,11 @@ struct ChatScroll: View {
             // A new reply while following: go to it at once; the measurements above finish the landing.
             // Keeping up with what arrives is not a way back to the newest batch: the rows built
             // stay (the window frozen while it opened would otherwise grow to the batch at once).
-            // After the person scrolled, the view still goes to it, but where the view ends up
-            // decides as before: a swipe still being applied is not undone.
+            // After the person scrolled, the view still goes to it; whether it then chases the end
+            // is `ChatFollow.arrived`'s: a swipe still being applied is not undone.
             .onChange(of: last) {
                 guard follow.following && !person else { return }
-                if !follow.held { update { $0.jumped() } }
+                update { $0.arrived() }
                 toNewest()
             }
             // Rows the person loaded stay while they read; back at the newest, the window shrinks
@@ -464,6 +464,14 @@ struct ChatFollow: Equatable {
             return false
         }
         return true
+    }
+
+    /// Something new arrived while following, the person not scrolling. Left by the person at the
+    /// very end, the view follows again as when sent there: on macOS 15 SwiftUI moves the offset
+    /// while it measures the new rows, and a single scroll to them stopped short, the view then
+    /// letting go of the end. Held anywhere else (a swipe measured late took it up), it stays held.
+    mutating func arrived() {
+        if !held || landed { jumped() }
     }
 
     /// The person began to scroll.
