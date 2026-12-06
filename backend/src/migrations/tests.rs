@@ -1695,3 +1695,51 @@ fn gmail_and_github_connectors_sign_in_anew() {
     assert!(!secrets.join("g.json").exists() && !secrets.join("h.json").exists());
     assert!(secrets.join("n.json").exists(), "Notion keeps its sign-in");
 }
+
+/// Version 61: what came in from Messages, Contacts and Photos goes; WeChat's stays.
+#[test]
+fn red_line_notifications_are_forgotten() {
+    let path = temp_path("red-line-notifications");
+    drop(open(&path).unwrap());
+    let mut conn = Connection::open(&path).unwrap();
+    conn.execute_batch(
+        r#"INSERT INTO configs (kind, id, data, updated_at) VALUES ('steward_source', 'n',
+             '{"id":"n","kind":"notifications","apps":[{"app":"com.apple.MobileSMS","tier":"judge"},
+               {"app":"com.tencent.xinWeChat","tier":"collect"},{"app":"com.apple.Photos","tier":"off"}]}', 0);
+           INSERT INTO steward_evidence (id, source, app, record, record_by, digest, title, subtitle, body,
+             delivered_at, observed_at) VALUES
+             ('v1', 'n', 'com.apple.MobileSMS', 'a', 'uuid', 'd', '妈妈', '', '验证码 1234', 1, 1),
+             ('v2', 'n', 'com.tencent.xinWeChat', 'b', 'uuid', 'd', '同事', '', '开会', 1, 1),
+             ('v3', 'n', 'com.apple.Photos', '7:9@1.5', 'row', 'd', '回忆', '', '去年今天', 1, 1);
+           INSERT INTO steward_items (id, source, key, title, body, at, seen_at) VALUES
+             ('i1', 'n', 'uuid:a', 'com.apple.MobileSMS · 妈妈', '验证码 1234', 1, 1),
+             ('i2', 'n', 'uuid:b', 'com.tencent.xinWeChat · 同事', '开会', 1, 1),
+             ('i3', 'n', 'row:7:9@1.5', 'com.apple.Photos · 回忆', '去年今天', 1, 1);"#,
+    )
+    .unwrap();
+
+    let tx = conn.transaction().unwrap();
+    let step = Step::Custom(steps::steward::red_line_notifications_forgotten);
+    assert_eq!(apply(&tx, &step, None).unwrap(), 2);
+    tx.commit().unwrap();
+    let items: Vec<String> = conn
+        .prepare("SELECT id FROM steward_items")
+        .unwrap()
+        .query_map([], |r| r.get(0))
+        .unwrap()
+        .map(Result::unwrap)
+        .collect();
+    assert_eq!(items, ["i2"]);
+    let words: Vec<(String, Option<String>)> = conn
+        .prepare("SELECT id, body FROM steward_evidence ORDER BY id")
+        .unwrap()
+        .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))
+        .unwrap()
+        .map(Result::unwrap)
+        .collect();
+    assert_eq!(words, [("v1".into(), None), ("v2".into(), Some("开会".into())), ("v3".into(), None)]);
+    assert_eq!(
+        config(&conn, "steward_source", "n")["apps"],
+        json!([{ "app": "com.tencent.xinWeChat", "tier": "collect" }])
+    );
+}
