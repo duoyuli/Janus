@@ -21,14 +21,16 @@
 
 | 任务 | 运行环境 | 内容 |
 | --- | --- | --- |
-| Orchestrator | `ubuntu-latest` | `cargo fmt --check`（按 `backend/rustfmt.toml`，格式不一致就失败）、`cargo clippy --all-targets --locked -- -D warnings`（没有诊断才通过），然后 `cargo test --locked`（Rust 编排器的全部测试，含 `flow_tests`） |
+| Orchestrator (cargo fmt + clippy) | `ubuntu-latest` | `cargo fmt --check`（按 `backend/rustfmt.toml`，格式不一致就失败）、`cargo clippy --all-targets --locked -- -D warnings`（没有诊断才通过） |
+| Orchestrator (cargo test) | `ubuntu-latest` | 先构建 Web 客户端（`npm ci --ignore-scripts`、`vite build`，约 5 秒），服务编译时把它嵌进去，和发布的服务一样，服务 Web 文件的测试（`http::web`）才有文件可查；然后 `cargo test --locked`（Rust 编排器的全部测试，含 `flow_tests`） |
 | Web client | `ubuntu-latest` | Node.js 24（`actions/setup-node`，按 `frontend/web/package-lock.json` 缓存 npm 下载），`npm ci --ignore-scripts`、类型检查（`npm run check`）、单元测试（`npm test`）和打包（`vite build`），见 [Web 客户端](../architecture/20261126-web.md#build)。浏览器端到端测试要 Chrome 和服务，在 `just e2e` 里跑 |
 | macOS app (local) / (hosted) | 本机运行器 / `macos-15` | `swift build --build-tests`、`swift test --skip-build`（应用的构建和 Swift Testing 测试，只编译一次）。两条腿只有一条真的干活，本机在线时是本机，见[本机运行器](#local_runner)；Pull Request 只有 `hosted` |
-| CI result | `ubuntu-latest` | CI 的结论：Orchestrator 和 Web client 通过，并且有一条腿通过了应用测试。Release 等的是它 |
+| CI result | `ubuntu-latest` | CI 的结论：Orchestrator 的两个任务和 Web client 通过，并且有一条腿通过了应用测试。Release 等的是它 |
 
 编排器的前两步本地用 `just lint` 执行，`just fmt` 按配置格式化；Web 的检查和测试本地用 `just test-web`。
 
 - **编排器在 Linux 上测**：它的代码和测试不依赖 macOS（测试要 `git` 和 `python3`，运行环境自带），Linux 运行器几乎不用排队、CPU 也更多；macOS arm64 运行器紧张时一个任务要排 5 到 10 分钟，甚至排不到。产品只在 macOS 上运行，打包和发布仍在 macOS 上做，本地的 `just test` 也在 macOS 上。测试以普通用户运行（权限类测试要求文件权限生效），进程组用系统调用结束（`acp::signal_group`：Debian 的 `kill` 命令会把 `kill -TERM -<进程组>` 当成发给所有进程）。
+- **编排器的检查和测试分成两个任务**：两者同时开始。编译加运行测试（约 46 秒加 60 秒）是整个 CI 最长的一段，clippy 排在它前面时又多出 19 到 76 秒。两个任务各有自己的 Rust 缓存：clippy 的 check 构建和测试构建本来就不共用产物，拆开后缓存总量差不多，只多一次启动和缓存恢复（约 10 秒），不在最长的那一段上。
 - **应用只编译一次**：`swift test` 要用打开测试支持的设置编译，和普通的 `swift build` 不共用产物，先 `swift build` 再 `swift test` 会把整个应用编译两遍。
 - **不缓存 SwiftPM 的 `.build`**：应用没有外部依赖，每次检出的源文件都比缓存新，缓存省不了编译，反而多花上传下载的时间。Rust 用 `Swatinem/rust-cache` 只缓存依赖。
 
@@ -194,7 +196,7 @@ GitHub 托管的 macOS arm64 运行器常常要排几分钟，容量不足时排
 - 读这次运行的任务状态失败时（GitHub API 偶尔重置连接）最多试 5 次，还读不到这一步才失败。
 - CI 里推送（`main` 和 `rc/` 分支）的运行和手动运行有 `local`；Pull Request 的运行只有 `hosted`，排不到就失败。手动运行时 `leg` 选 `local` 只跑本机这条腿，用来单独试本机运行器上的应用测试（`gh workflow run ci.yml -f leg=local`）。
 
-**结论看「CI result」**：本机已经做完时，`hosted` 的机器一到就让出；它一直排不到时，GitHub 最后会取消它，整次运行显示失败，即使 `local` 已经通过。任务「CI result」是唯一的判定：Orchestrator 和 Web client 通过，并且某条腿的「Test」步骤成功；某条腿失败、所有腿都结束了却没有一条测过，或者 45 分钟内没有结论，就失败。Release 的「Wait for CI on this commit」读的是这个任务。
+**结论看「CI result」**：本机已经做完时，`hosted` 的机器一到就让出；它一直排不到时，GitHub 最后会取消它，整次运行显示失败，即使 `local` 已经通过。任务「CI result」是唯一的判定：Orchestrator 的两个任务和 Web client 通过，并且某条腿的「Test」步骤成功；某条腿失败、所有腿都结束了却没有一条测过，或者 45 分钟内没有结论，就失败。Release 的「Wait for CI on this commit」读的是这个任务。
 
 **本机这条腿和托管的差别**：不装 Rust 工具链（`dtolnay/rust-toolchain` 会改掉维护者的默认工具链），用机器上已有的 Rust、Swift、Node.js 和 `gh`；机器上只有命令行工具、没有 Xcode 时，Swift Testing 的宏插件要显式指定路径，构建和测试两步的额外参数由 `frontend/macos/scripts/swift-test-flags.sh` 给出（`just test-mac` 用的是同一个脚本，GitHub 的机器装了 Xcode，参数为空）；签名步骤改过的钥匙串搜索列表在最后一步恢复。打出的安装包用的是本机的 SDK 和编译器，和 `macos-15` 上打出的不完全一样，最低系统版本和签名相同。
 

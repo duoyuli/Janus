@@ -28,8 +28,11 @@ permissions:
 jobs:
   # Linux: the orchestrator's code and tests do not depend on macOS, and Linux runners start at once
   # and have more cores, while macOS runners can queue for minutes. The macOS app needs macOS.
-  backend:
-    name: Orchestrator (cargo fmt + clippy + test)
+  # Lints and tests are two jobs that run side by side: building and running the tests is CI's
+  # longest path, and clippy ahead of them added another 19 to 76 seconds. Each keeps its own cache
+  # (clippy's check build and the test build share no artifacts).
+  backend-lint:
+    name: Orchestrator (cargo fmt + clippy)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -45,6 +48,26 @@ jobs:
       - name: Clippy
         working-directory: backend
         run: cargo clippy --all-targets --locked -- -D warnings
+
+  backend:
+    name: Orchestrator (cargo test)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: frontend/web/package-lock.json
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: backend
+      # The service embeds frontend/web/dist when it is built (backend/build.rs), as the released one
+      # does: without it the tests of the served files (http::web) have no file to check.
+      - name: Web client to embed
+        working-directory: frontend/web
+        run: npm ci --ignore-scripts --no-audit --no-fund && npx vite build
       - name: Test
         working-directory: backend
         run: cargo test --locked
@@ -116,13 +139,14 @@ jobs:
   # after the local leg passed and marks the run failed; this job is what the release waits for.
   result:
     name: CI result
-    needs: [backend, web]
+    needs: [backend-lint, backend, web]
     if: always()
     runs-on: ubuntu-latest
     steps:
       - name: Orchestrator
         run: |
-          [ "${{ needs.backend.result }}" = success ] || { echo "The orchestrator's checks ended with ${{ needs.backend.result }}"; exit 1; }
+          [ "${{ needs.backend-lint.result }}" = success ] || { echo "The orchestrator's lints ended with ${{ needs.backend-lint.result }}"; exit 1; }
+          [ "${{ needs.backend.result }}" = success ] || { echo "The orchestrator's tests ended with ${{ needs.backend.result }}"; exit 1; }
       - name: Web client
         run: |
           [ "${{ needs.web.result }}" = success ] || { echo "The web client's checks ended with ${{ needs.web.result }}"; exit 1; }
