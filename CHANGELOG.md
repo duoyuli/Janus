@@ -4,6 +4,12 @@ Janus 的版本按日期命名，新版本写在最上面，每节列出这一�
 
 Janus versions are named by date, newest first. Each section lists the changes of that version: what people can see, and bug fixes, performance and stability improvements (internal ones included), in Chinese and then in English. Write the section for a version in `CHANGELOG.md` before releasing it: the `Release` workflow uses that section as the GitHub Release notes and fails when there is no `## <version>` section. A release candidate (RC) gets a section too, titled with its version (`## 2026.11.27-rc.1`); when its changes ship in a stable version, merge those RC sections into the stable one. See [CI and releases](docs/operations/20261101-ci_release.md#release) for the format and the release steps.
 
+## 2026.12.06.6
+
+- 改进：管家不再读「信息」（短信）、「通讯录」和「照片」的通知。它们不出现在系统通知的应用列表里，也不能选档；以前给它们选过的档不再生效，这些应用的新通知不会被收集，也不会被判断或发给模型。
+
+- Improved: the Steward no longer reads notifications from Messages, Contacts or Photos. They don't appear in the notifications source's list of apps and can't be given a tier; a tier given to them before no longer applies, so their new notifications are never collected, judged or sent to the model.
+
 ## 2026.12.06.5
 
 - 改进：对话输入框下面的模型、推理强度、模式、上下文用量、状态和按钮始终在一行；窗口太窄时左边的选项横向滚动，不再折成两行。
