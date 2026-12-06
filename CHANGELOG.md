@@ -4,6 +4,18 @@ Janus 的版本按日期命名，新版本写在最上面，每节列出这一�
 
 Janus versions are named by date, newest first. Each section lists the changes of that version: what people can see, and bug fixes, performance and stability improvements (internal ones included), in Chinese and then in English. Write the section for a version in `CHANGELOG.md` before releasing it: the `Release` workflow uses that section as the GitHub Release notes and fails when there is no `## <version>` section. A release candidate (RC) gets a section too, titled with its version (`## 2026.11.27-rc.1`); when its changes ship in a stable version, merge those RC sections into the stable one. See [CI and releases](docs/operations/20261101-ci_release.md#release) for the format and the release steps.
 
+## 2026.12.07-rc.5
+
+- 改进（测试版）：管家的「上下文 › 信息源」按「这台 Mac」「Apple 应用」「账号」「服务」四组排，「添加」菜单用同样的分组。每组标题旁写多久看一遍、要什么权限，替掉原来顶上那一大段说明；组里还能加的在最后一行列出来，点了直接加。
+- 改进（测试版）：只能有一个的（系统通知、日历、提醒事项、备忘录）加过以后在菜单里置灰，写「已添加」。Agent 会话加过以后，菜单里这一项改成「加另一个账号的目录…」，选的目录加到已有的卡片上，卡片展开并标出新加的目录。
+- 改进（测试版）：信息源用认得出的图标：文件夹、终端、日历、提醒事项、备忘录是 macOS 自己的应用图标，系统通知是红底白铃铛，GitHub、Gmail、Notion 用各自的标志。
+- 修复：已经有 Agent 会话、日历、提醒事项或备忘录时再加一个会被拒绝，不会把同样的内容读两遍。
+
+- Improved (RC): the Steward's Context › Sources is in four groups: This Mac, Apple apps, Accounts and Services, and the Add menu uses the same groups. Each group says how often it is read and what it needs, in place of the long note at the top; what a group can still add is listed at its end, one click to add.
+- Improved (RC): what there can be only one of (Notifications, Calendar, Reminders, Notes) is greyed in the menu once added and says Added. Once Agent sessions is added, its menu item becomes Another account's folder…, which adds the folder to the existing card, opens it and marks the new folder.
+- Improved (RC): sources have icons you recognize: the Mac's own icons for folders, Terminal, Calendar, Reminders and Notes, a red bell for notifications, and the marks of GitHub, Gmail and Notion.
+- Fixed: adding a second Agent sessions, Calendar, Reminders or Notes source is refused, so nothing is read twice.
+
 ## 2026.12.07-rc.4
 
 - 改进：这个测试版包含稳定版 2026.12.06.6，管家不再读「信息」（短信）、「通讯录」和「照片」的通知。
