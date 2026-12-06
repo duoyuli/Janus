@@ -41,10 +41,11 @@ jobs:
           fetch-depth: 0
       # No Rust cache: caches saved on a tag are visible to that tag only, so the next release could
       # never use one, and main's (debug) cache does not help a release build.
-      # The local runner builds with the toolchain the machine has: installing one would change the
-      # maintainer's own default.
-      - uses: dtolnay/rust-toolchain@stable
-        if: runner.environment == 'github-hosted'
+      # The Rust that backend/rust-toolchain.toml names, on either Mac: rustup adds it beside the
+      # machine's own toolchains and leaves the maintainer's default as it is.
+      - name: Rust (backend/rust-toolchain.toml)
+        working-directory: backend
+        run: rustup toolchain install --no-self-update && rustc --version
       # Node.js for building the web client the server embeds (package.sh runs `npm ci` from
       # frontend/web/package-lock.json, without install scripts); the local runner uses the machine's own.
       - uses: actions/setup-node@v7

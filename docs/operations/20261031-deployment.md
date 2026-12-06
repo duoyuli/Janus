@@ -169,7 +169,7 @@
 
 | 依赖 | 用途 | 要求 |
 | --- | --- | --- |
-| Rust 工具链（`cargo`） | 编译 Janus | 支持 edition 2024 |
+| Rust 工具链（`cargo`，经 rustup 安装） | 编译 Janus | 版本由 `backend/rust-toolchain.toml` 写定，rustup 第一次在 `backend/` 里运行时自动装上 |
 | `just` | 执行构建和服务命令 | macOS 可用 `brew install just` |
 | Swift 6（Xcode 或命令行工具） | 编译 macOS 应用 | 测试需要 Xcode |
 | Node.js | 运行 ACP 适配器，安装适配器 | 22.19 及以上；安装包中的 Janus.app 自带，不需要另装 |

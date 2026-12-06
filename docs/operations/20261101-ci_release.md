@@ -5,6 +5,7 @@
 ## 导航
 
 - [持续集成](#ci)：修改 CI 检查时阅读。
+- [Rust 版本](#rust_toolchain)：升级编译编排器的 Rust 时阅读。
 - [依赖更新](#dependency_updates)：处理 Dependabot 的 Pull Request、调整它的配置时阅读。
 - [发布](#release)：发布新版本时阅读。
 - [发布渠道](#channels)：判断一个标签该怎样发布、两个渠道各给谁时阅读。
@@ -33,6 +34,17 @@
 - **编排器的检查和测试分成两个任务**：两者同时开始。编译加运行测试（约 46 秒加 60 秒）是整个 CI 最长的一段，clippy 排在它前面时又多出 19 到 76 秒。两个任务各有自己的 Rust 缓存：clippy 的 check 构建和测试构建本来就不共用产物，拆开后缓存总量差不多，只多一次启动和缓存恢复（约 10 秒），不在最长的那一段上。
 - **应用只编译一次**：`swift test` 要用打开测试支持的设置编译，和普通的 `swift build` 不共用产物，先 `swift build` 再 `swift test` 会把整个应用编译两遍。
 - **不缓存 SwiftPM 的 `.build`**：应用没有外部依赖，每次检出的源文件都比缓存新，缓存省不了编译，反而多花上传下载的时间。Rust 用 `Swatinem/rust-cache` 只缓存依赖。
+
+<a id="rust_toolchain"></a>
+## Rust 版本
+
+`backend/rust-toolchain.toml` 写定编排器用哪个版本的 Rust（连同 clippy 和 rustfmt）。在 `backend/` 里运行的 `cargo`（`just lint`、`just test`、打包脚本）都用这个版本，rustup 在没有时自动装上，装在机器已有的工具链旁边，不改默认的那个。CI 的两个 Orchestrator 任务和 Release 的两条腿都先在 `backend/` 里运行 `rustup toolchain install --no-self-update`（按这个文件安装）并打印 `rustc --version`。这样 Rust 出新的稳定版时，本地 `just lint` 通过的提交不会在 CI 上被新的 clippy 诊断挡住，安装包也不随机器上的版本变化。
+
+升级时：
+
+1. 把 `channel` 改成新版本号，例如 `1.101.0`。
+2. 在仓库根目录运行 `just lint` 和 `just test`。新版 clippy 报的诊断照常修掉，不加 `#[allow(...)]`。
+3. 升级单独一个提交，提交说明写上新旧版本。CI 的 Rust 缓存按编译器版本分开，升级后第一次运行要从头编译依赖。
 
 <a id="dependency_updates"></a>
 ## 依赖更新
@@ -198,7 +210,7 @@ GitHub 托管的 macOS arm64 运行器常常要排几分钟，容量不足时排
 
 **结论看「CI result」**：本机已经做完时，`hosted` 的机器一到就让出；它一直排不到时，GitHub 最后会取消它，整次运行显示失败，即使 `local` 已经通过。任务「CI result」是唯一的判定：Orchestrator 的两个任务和 Web client 通过，并且某条腿的「Test」步骤成功；某条腿失败、所有腿都结束了却没有一条测过，或者 45 分钟内没有结论，就失败。Release 的「Wait for CI on this commit」读的是这个任务。
 
-**本机这条腿和托管的差别**：不装 Rust 工具链（`dtolnay/rust-toolchain` 会改掉维护者的默认工具链），用机器上已有的 Rust、Swift、Node.js 和 `gh`；机器上只有命令行工具、没有 Xcode 时，Swift Testing 的宏插件要显式指定路径，构建和测试两步的额外参数由 `frontend/macos/scripts/swift-test-flags.sh` 给出（`just test-mac` 用的是同一个脚本，GitHub 的机器装了 Xcode，参数为空）；签名步骤改过的钥匙串搜索列表在最后一步恢复。打出的安装包用的是本机的 SDK 和编译器，和 `macos-15` 上打出的不完全一样，最低系统版本和签名相同。
+**本机这条腿和托管的差别**：Rust 和托管的一样按 `backend/rust-toolchain.toml`（见 [Rust 版本](#rust_toolchain)，rustup 把它装在旁边，不改维护者的默认工具链），用机器上已有的 Swift、Node.js 和 `gh`；机器上只有命令行工具、没有 Xcode 时，Swift Testing 的宏插件要显式指定路径，构建和测试两步的额外参数由 `frontend/macos/scripts/swift-test-flags.sh` 给出（`just test-mac` 用的是同一个脚本，GitHub 的机器装了 Xcode，参数为空）；签名步骤改过的钥匙串搜索列表在最后一步恢复。打出的安装包用的是本机的 SDK 和 Swift 编译器，和 `macos-15` 上打出的不完全一样，最低系统版本和签名相同。
 
 **安装**（已在维护者的机器上做过，换机器或重装时照做）：
 

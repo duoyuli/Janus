@@ -1,0 +1,7 @@
+# The Rust that builds, lints and tests the orchestrator, here and in CI and Release alike, so a
+# new stable release cannot fail CI on a commit that passed `just lint`. How to move it to a newer
+# version: docs/operations/20261101-ci_release.md#rust_toolchain.
+[toolchain]
+channel = "1.100.1"
+components = ["clippy", "rustfmt"]
+profile = "minimal"
