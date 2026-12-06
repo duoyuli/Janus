@@ -1,8 +1,9 @@
 //! The steward's connectors: the person's accounts it reads. GitHub and Notion are presets on
 //! their makers' own MCP servers, signed in through the browser (GitHub with Janus's own OAuth
 //! app, Notion registering one); Gmail is read over IMAP with the person's address and an app
-//! password (`mail`); the person can add any other MCP server reached over Streamable HTTP or SSE.
-//! Nothing runs on this Mac for them.
+//! password (`mail`); Calendar, Reminders and Notes on this Mac are read by `janus-apple` once
+//! macOS allowed it (`apple`); the person can add any other MCP server reached over Streamable
+//! HTTP or SSE. Nothing else runs on this Mac for them.
 //!
 //! - Only the tools a server marks read-only (`readOnlyHint`) can be turned on; the others are
 //!   locked, and every call is checked against the source's list again.
@@ -26,6 +27,7 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+mod apple;
 mod flow;
 pub(crate) mod lookup;
 mod mail;
@@ -52,6 +54,10 @@ wire_enum! {
         Github = "github",
         Gmail = "gmail",
         Notion = "notion",
+        /// Calendar, Reminders and Notes on this Mac (`apple`).
+        Calendar = "calendar",
+        Reminders = "reminders",
+        Notes = "notes",
         Custom = "custom",
     }
 }
@@ -67,6 +73,8 @@ wire_enum! {
         Sse = "sse",
         /// A mail server over IMAP (`mail`): no tools, only its preset's recipe.
         Imap = "imap",
+        /// An app on this Mac, through `janus-apple` (`apple`): no tools, only its preset's recipe.
+        Apple = "apple",
     }
 }
 
@@ -81,6 +89,8 @@ wire_enum! {
         Oauth = "oauth",
         /// An address and an app password, for a mail server (`Connector::account`, `Secrets::password`).
         Password = "password",
+        /// macOS asks the person whether Janus may read the app; nothing is kept to sign in with.
+        System = "system",
     }
 }
 
@@ -119,6 +129,16 @@ wire_enum! {
         Favorites = "favorites",
         /// Empty pages and templates are skipped.
         SkipEmpty = "skip_empty",
+        // Calendar's events, but invitations declined and calendars subscribed to.
+        Events = "events",
+        SkipDeclined = "skip_declined",
+        SkipSubscribed = "skip_subscribed",
+        // Reminders open, and those done lately.
+        Todo = "todo",
+        Done = "done",
+        // Notes changed lately, but empty ones.
+        Edited = "edited",
+        SkipBlank = "skip_blank",
     }
 }
 
@@ -173,12 +193,18 @@ impl Preset {
             Preset::Github => "GitHub".into(),
             Preset::Gmail => "Gmail".into(),
             Preset::Notion => "Notion".into(),
+            Preset::Calendar => tr!(l, "日历", "Calendar"),
+            Preset::Reminders => tr!(l, "提醒事项", "Reminders"),
+            Preset::Notes => tr!(l, "备忘录", "Notes"),
             Preset::Custom => tr!(l, "远程 MCP 服务器", "Remote MCP server"),
         }
     }
 
     /// Its server: the maker's own, or the tests' (`JANUS_CONNECTORS_URL`, `JANUS_MAIL_URL`).
     fn url(self, cfg: &crate::orchestrator::Config) -> String {
+        if self.on_this_mac() {
+            return String::new();
+        }
         if self == Preset::Gmail {
             return if cfg.mail_url.is_empty() { GMAIL_IMAP.into() } else { cfg.mail_url.clone() };
         }
@@ -188,8 +214,13 @@ impl Preset {
         match self {
             Preset::Github => "https://api.githubcopilot.com/mcp/".into(),
             Preset::Notion => "https://mcp.notion.com/mcp".into(),
-            Preset::Gmail | Preset::Custom => String::new(),
+            _ => String::new(),
         }
+    }
+
+    /// Whether it is an app on this Mac, read by `janus-apple`.
+    pub fn on_this_mac(self) -> bool {
+        matches!(self, Preset::Calendar | Preset::Reminders | Preset::Notes)
     }
 
     fn login(self) -> Login {
@@ -197,21 +228,23 @@ impl Preset {
             Preset::Gmail => Login::Password,
             Preset::Custom => Login::None,
             Preset::Github | Preset::Notion => Login::Oauth,
+            Preset::Calendar | Preset::Reminders | Preset::Notes => Login::System,
         }
     }
 
     fn transport(self) -> Transport {
         match self {
             Preset::Gmail => Transport::Imap,
+            Preset::Calendar | Preset::Reminders | Preset::Notes => Transport::Apple,
             _ => Transport::Http,
         }
     }
 
-    /// How often it is collected.
+    /// How often it is collected: Notes, whose app is opened for it, less often.
     pub fn every(self) -> Duration {
         match self {
-            Preset::Github | Preset::Gmail => Duration::from_secs(5 * 60),
-            Preset::Notion | Preset::Custom => Duration::from_secs(15 * 60),
+            Preset::Github | Preset::Gmail | Preset::Calendar | Preset::Reminders => Duration::from_secs(5 * 60),
+            Preset::Notion | Preset::Notes | Preset::Custom => Duration::from_secs(15 * 60),
         }
     }
 
@@ -223,6 +256,9 @@ impl Preset {
             Preset::Github => &[Mentions, Reviews, Assigned, Participating, Watching, SkipBots, SkipCi],
             Preset::Gmail => &[Primary, Sent, Social, Promotions, Updates, Forums],
             Preset::Notion => &[Recent, Favorites, SkipEmpty],
+            Preset::Calendar => &[Events, SkipDeclined, SkipSubscribed],
+            Preset::Reminders => &[Todo, Done],
+            Preset::Notes => &[Edited, SkipBlank],
             Preset::Custom => &[],
         }
     }
@@ -233,6 +269,9 @@ impl Preset {
             Preset::Github => vec![Mentions, Reviews, Assigned, Participating, SkipBots, SkipCi],
             Preset::Gmail => vec![Primary, Sent],
             Preset::Notion => vec![Recent, SkipEmpty],
+            Preset::Calendar => vec![Events, SkipDeclined, SkipSubscribed],
+            Preset::Reminders => vec![Todo, Done],
+            Preset::Notes => vec![Edited, SkipBlank],
             Preset::Custom => vec![],
         }
     }
@@ -255,6 +294,21 @@ impl Preset {
             ),
             Preset::Gmail => tr!(l, "Google 账号的「应用专用密码」", "your Google Account’s App passwords"),
             Preset::Notion => tr!(l, "Notion 的「设置 › 我的连接」", "Notion’s Settings › My connections"),
+            Preset::Calendar => tr!(
+                l,
+                "macOS 的「系统设置 › 隐私与安全性 › 日历」",
+                "macOS’s System Settings › Privacy & Security › Calendars"
+            ),
+            Preset::Reminders => tr!(
+                l,
+                "macOS 的「系统设置 › 隐私与安全性 › 提醒事项」",
+                "macOS’s System Settings › Privacy & Security › Reminders"
+            ),
+            Preset::Notes => tr!(
+                l,
+                "macOS 的「系统设置 › 隐私与安全性 › 自动化 › Janus」",
+                "macOS’s System Settings › Privacy & Security › Automation › Janus"
+            ),
             Preset::Custom => tr!(l, "这个服务的账号设置", "this service’s account settings"),
         }
     }
@@ -263,7 +317,15 @@ impl Preset {
 impl Read {
     /// Whether turning it on leaves something aside rather than reading it.
     pub fn skips(self) -> bool {
-        matches!(self, Read::SkipBots | Read::SkipCi | Read::SkipEmpty)
+        matches!(
+            self,
+            Read::SkipBots
+                | Read::SkipCi
+                | Read::SkipEmpty
+                | Read::SkipDeclined
+                | Read::SkipSubscribed
+                | Read::SkipBlank
+        )
     }
 
     pub fn label(self, l: Lang) -> String {
@@ -284,6 +346,13 @@ impl Read {
             Read::Recent => tr!(l, "我最近看过或改过的页", "Pages I recently viewed or edited"),
             Read::Favorites => tr!(l, "我收藏的页", "My favorite pages"),
             Read::SkipEmpty => tr!(l, "空页和模板", "Empty pages and templates"),
+            Read::Events => tr!(l, "日程：过去一天和之后两周", "Events: the last day and the next two weeks"),
+            Read::SkipDeclined => tr!(l, "我拒绝了的邀请", "Invitations I declined"),
+            Read::SkipSubscribed => tr!(l, "订阅的日历、生日和节假日", "Subscribed calendars, birthdays and holidays"),
+            Read::Todo => tr!(l, "没完成的提醒", "Open reminders"),
+            Read::Done => tr!(l, "最近 7 天完成的", "Done in the last 7 days"),
+            Read::Edited => tr!(l, "最近改过的备忘录", "Notes changed lately"),
+            Read::SkipBlank => tr!(l, "空的备忘录", "Empty notes"),
         }
     }
 
@@ -294,6 +363,8 @@ impl Read {
             Read::SkipCi => tr!(l, "失败的照收", "Failures are still read"),
             Read::Sent => tr!(l, "帮管家知道你答应过什么", "So the steward knows what you promised"),
             Read::Updates => tr!(l, "账单、订单、通知类", "Bills, orders, notices"),
+            Read::SkipSubscribed => tr!(l, "比如节假日、体育赛程", "Such as public holidays or fixtures"),
+            Read::Done => tr!(l, "帮管家知道哪些事已经办完", "So the steward knows what is done"),
             _ => String::new(),
         }
     }
@@ -329,6 +400,7 @@ impl Secrets {
             Login::Token => !self.headers.is_empty(),
             Login::Oauth => self.credentials.is_some(),
             Login::Password => !self.password.is_empty(),
+            Login::System => true,
         }
     }
 }
@@ -401,7 +473,7 @@ impl Drop for Busy<'_> {
 /// What an error from a server or its sign-in means for the person.
 pub(crate) fn fault_of(e: &anyhow::Error) -> Fault {
     use rmcp::transport::auth::AuthError;
-    if e.downcast_ref::<mail::Refused>().is_some() {
+    if e.downcast_ref::<mail::Refused>().is_some() || e.downcast_ref::<apple::Denied>().is_some() {
         return Fault::Login;
     }
     if let Some(r) = e.downcast_ref::<Refused>() {
@@ -487,6 +559,7 @@ impl App {
             Transport::Http => crate::library::McpServer::Http { url: c.url.clone(), header_keys: keys },
             Transport::Sse => crate::library::McpServer::Sse { url: c.url.clone(), header_keys: keys },
             Transport::Imap => bail!("这是邮件服务器，不是 MCP 服务器"),
+            Transport::Apple => bail!("这是这台 Mac 上的应用，不是 MCP 服务器"),
         };
         let values = crate::library::McpValues { headers: headers.into_iter().collect(), ..Default::default() };
         let tmp = self.cfg.layout.steward_tmp();
@@ -524,7 +597,7 @@ impl App {
         secrets: &Secrets,
         access: Option<String>,
     ) -> Result<Arc<Backend>> {
-        if c.transport == Transport::Imap {
+        if matches!(c.transport, Transport::Imap | Transport::Apple) {
             bail!("{} 没有可查的工具", c.preset.name(self.language()));
         }
         let access = match (c.login, access) {
@@ -576,7 +649,10 @@ impl App {
     /// for the person to sign in again.
     pub fn sign_out_connector(&self, id: &str) -> Result<Value> {
         let source = self.db.get::<Source>(id)?.context("没有这个信息源")?;
-        source.connector.as_ref().context("这个信息源不是连接的账号")?;
+        let c = source.connector.as_ref().context("这个信息源不是连接的账号")?;
+        if c.login == Login::System {
+            bail!("macOS 的授权在「系统设置 › 隐私与安全性」里收回，不用退出登录");
+        }
         crate::layout::remove(&self.cfg.layout.steward_source_secrets(id));
         self.steward.connectors.drop_source(id);
         self.steward.collected.lock().unwrap().insert(
@@ -614,7 +690,8 @@ impl App {
     }
 
     /// Run `c`'s recipe for `source`, signed in with `secrets` (and `access`, an OAuth access
-    /// token already at hand): over IMAP, or through its MCP server reached for it.
+    /// token already at hand): over IMAP, through `janus-apple`, or through its MCP server reached
+    /// for it.
     pub(crate) async fn gather_signed(
         &self,
         id: &str,
@@ -627,6 +704,9 @@ impl App {
         if c.transport == Transport::Imap {
             let a = mail::Account { url: &c.url, address: &c.account, password: &secrets.password };
             return recipes::gather(self, &recipes::Via::Mail(a), source, c, span).await;
+        }
+        if c.transport == Transport::Apple {
+            return recipes::gather(self, &recipes::Via::Apple, source, c, span).await;
         }
         let b = self.open_signed(id, c, secrets, access).await?;
         let found = recipes::gather(self, &recipes::Via::Mcp(&b), source, c, span).await;

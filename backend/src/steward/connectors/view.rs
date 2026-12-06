@@ -5,7 +5,7 @@
 // @project-doc docs/interfaces/20261031-http_api.md#steward
 
 use super::recipes::{Found, Outcome, Why};
-use super::{Connector, Fault, Preset, Read, Use};
+use super::{Connector, Fault, Login, Preset, Read, Use};
 use crate::lang::{Lang, tr};
 use crate::orchestrator::App;
 use crate::steward::sources::Collected;
@@ -71,6 +71,19 @@ fn egress_line(c: &Connector, l: Lang) -> String {
             "Sender, recipients, subject, time, the first 1500 characters"
         ),
         Preset::Notion => tr!(l, "页名、时间、正文前 1500 字", "Page title, time, the first 1500 characters"),
+        Preset::Calendar => tr!(
+            l,
+            "标题、时间、地点、日历名、参加人数和组织者、备注前 1500 字",
+            "Title, time, place, calendar, how many attend and who organizes, the first 1500 characters of its notes"
+        ),
+        Preset::Reminders => tr!(
+            l,
+            "标题、清单、截止时间、是否完成、备注前 1500 字",
+            "Title, list, due date, whether done, the first 1500 characters of its notes"
+        ),
+        Preset::Notes => {
+            tr!(l, "标题、文件夹、修改时间、正文前 1500 字", "Title, folder, when changed, the first 1500 characters")
+        }
         Preset::Custom => String::new(),
     }
 }
@@ -94,6 +107,8 @@ wire_enum! {
         About = "about",
         /// A mail address and its app password.
         Password = "password",
+        /// macOS's permission to read an app on this Mac.
+        Allow = "allow",
         /// Signing in in the browser.
         Login = "login",
         /// What it collects and leaves aside.
@@ -116,6 +131,7 @@ fn steps(of: &[Step], l: Lang) -> Value {
     let label = |s: Step| match s {
         Step::About => tr!(l, "看清楚", "Read this"),
         Step::Password => tr!(l, "应用专用密码", "App password"),
+        Step::Allow => tr!(l, "允许访问", "Allow"),
         Step::Login => tr!(l, "登录", "Sign in"),
         Step::Reads => tr!(l, "读什么", "What to read"),
         Step::Preview => tr!(l, "预览", "Preview"),
@@ -181,11 +197,22 @@ impl App {
             .map(|x| x.count)
             .sum();
         let when = got.map(|g| clock.date_time(g.at, l));
+        let system = c.login == Login::System;
         let (kind, label, line) = match (s.enabled, fault) {
             (false, _) => (
                 "off",
                 tr!(l, "暂停", "Paused"),
                 tr!(l, "暂停了：不收也不查", "Paused: neither collected nor looked into"),
+            ),
+            (_, Some(Fault::Login)) if system => (
+                "login",
+                tr!(l, "需要允许", "Allow"),
+                tr!(
+                    l,
+                    "macOS 没有允许 Janus 读{} · {count} 条留着",
+                    "macOS doesn’t allow Janus to read {} · {count} items kept",
+                    c.preset.name(l)
+                ),
             ),
             (_, Some(Fault::Login)) => (
                 "login",
@@ -310,9 +337,10 @@ impl App {
         };
         let on: Vec<&String> = c.tools.iter().filter(|t| c.read_only.contains(t)).collect();
         let off = c.known.len().saturating_sub(c.read_only.len());
-        let signed = match c.signed_at {
-            0 => String::new(),
-            at => tr!(l, "{}登录", "signed in {}", clock.date_time(at, l)),
+        let signed = match (c.signed_at, system) {
+            (0, _) => String::new(),
+            (at, true) => tr!(l, "{}允许", "allowed {}", clock.date_time(at, l)),
+            (at, false) => tr!(l, "{}登录", "signed in {}", clock.date_time(at, l)),
         };
         Ok(json!({
             "preset": c.preset,
@@ -335,7 +363,14 @@ impl App {
             },
             "signed": joined(&[&c.account, &signed]),
             "signedIn": signed_in,
-            "revoke": tr!(l, "服务那边的授权要你自己撤销：{}。", "Revoke its access on the service yourself: {}.", c.preset.revoke_where(l)),
+            // macOS's permission is taken back in System Settings, not by signing out.
+            "canSignOut": !system,
+            "signInAgain": if system { tr!(l, "重新允许", "Allow again") } else { tr!(l, "重新登录", "Sign in again") },
+            "revoke": if system {
+                tr!(l, "要收回授权，到{}里关掉 Janus。", "To take the permission back, turn Janus off in {}.", c.preset.revoke_where(l))
+            } else {
+                tr!(l, "服务那边的授权要你自己撤销：{}。", "Revoke its access on the service yourself: {}.", c.preset.revoke_where(l))
+            },
             "canPreview": c.uses == Use::Collect,
         }))
     }
@@ -396,6 +431,51 @@ impl App {
                     tr!(l, "建页、改页、评论、移动页面。服务器有这些工具，Janus 只开只读的", "Create, edit, comment on or move pages. The server has such tools; Janus opens only read-only ones"),
                 ),
                 "steps": steps(&[Step::About, Step::Login, Step::Reads, Step::Preview], l),
+            },
+            {
+                "preset": Preset::Calendar,
+                "local": true,
+                "name": tr!(l, "日历", "Calendar"),
+                "sub": tr!(l, "今天前后两周的日程", "Events around the next two weeks"),
+                "title": tr!(l, "连接日历", "Connect Calendar"),
+                "lead": tr!(l, "这台 Mac 上的日历 · 只读", "Calendar on this Mac · read-only"),
+                "say": say(
+                    tr!(l, "过去一天和之后两周的日程：标题、时间、地点、参加人数、备注", "Events from a day ago to two weeks on: title, time, place, attendance, notes"),
+                    tr!(l, "macOS 的日历数据（EventKit），macOS 先问你允不允许；不经过别的服务器", "macOS’s calendar data (EventKit), once macOS asks you; no other server"),
+                    egress_line(&Connector::sample(Preset::Calendar), l),
+                    tr!(l, "建、改、删日程或回复邀请；不读通讯录", "Create, change or delete events, or answer invitations; it doesn’t read Contacts"),
+                ),
+                "steps": steps(&[Step::About, Step::Allow, Step::Reads, Step::Preview], l),
+            },
+            {
+                "preset": Preset::Reminders,
+                "local": true,
+                "name": tr!(l, "提醒事项", "Reminders"),
+                "sub": tr!(l, "没完成的和最近完成的", "Open, and done lately"),
+                "title": tr!(l, "连接提醒事项", "Connect Reminders"),
+                "lead": tr!(l, "这台 Mac 上的提醒事项 · 只读", "Reminders on this Mac · read-only"),
+                "say": say(
+                    tr!(l, "没完成的提醒和最近 7 天完成的：标题、清单、截止时间、备注", "Open reminders and those done in the last 7 days: title, list, due date, notes"),
+                    tr!(l, "macOS 的提醒事项数据（EventKit），macOS 先问你允不允许；不经过别的服务器", "macOS’s reminders data (EventKit), once macOS asks you; no other server"),
+                    egress_line(&Connector::sample(Preset::Reminders), l),
+                    tr!(l, "新建、勾掉、改或删提醒", "Create, complete, change or delete reminders"),
+                ),
+                "steps": steps(&[Step::About, Step::Allow, Step::Reads, Step::Preview], l),
+            },
+            {
+                "preset": Preset::Notes,
+                "local": true,
+                "name": tr!(l, "备忘录", "Notes"),
+                "sub": tr!(l, "最近改过的备忘录", "Notes changed lately"),
+                "title": tr!(l, "连接备忘录", "Connect Notes"),
+                "lead": tr!(l, "这台 Mac 上的备忘录 · 只读", "Notes on this Mac · read-only"),
+                "say": say(
+                    tr!(l, "最近改过的备忘录：标题、文件夹、正文", "Notes changed lately: title, folder, text"),
+                    tr!(l, "macOS 的「备忘录」应用（Apple Events），macOS 先问你允不允许；不经过别的服务器", "macOS’s Notes app (Apple Events), once macOS asks you; no other server"),
+                    egress_line(&Connector::sample(Preset::Notes), l),
+                    tr!(l, "读加了密码的备忘录和「最近删除」；新建、改或删备忘录", "Read locked notes or Recently Deleted; create, change or delete notes"),
+                ),
+                "steps": steps(&[Step::About, Step::Allow, Step::Reads, Step::Preview], l),
             },
             {
                 "preset": Preset::Custom,
@@ -533,12 +613,47 @@ impl App {
             }
         }
         let skip: usize = parts.iter().map(|(_, n)| n).sum();
+        let n = kept.len();
+        let (line, note) = match c.preset {
+            Preset::Calendar => (
+                tr!(
+                    l,
+                    "按现在的设置，过去一天和之后两周：收进 {n}，跳过 {skip}",
+                    "As set now, a day back and two weeks on: {n} in, {skip} skipped"
+                ),
+                tr!(
+                    l,
+                    "之后每 5 分钟看一遍这段时间的日程，改了的跟着更新。规则以后在卡片上随时能改。",
+                    "After that it looks at these weeks every 5 minutes and follows changes. Change the rules on the card any time."
+                ),
+            ),
+            Preset::Reminders => (
+                tr!(l, "按现在的设置：收进 {n}，跳过 {skip}", "As set now: {n} in, {skip} skipped"),
+                tr!(
+                    l,
+                    "之后每 5 分钟看一遍，新的和改了的跟着更新。规则以后在卡片上随时能改。",
+                    "After that it looks every 5 minutes and follows what is new or changed. Change the rules on the card any time."
+                ),
+            ),
+            _ => (
+                tr!(
+                    l,
+                    "按现在的设置，最近 7 天：收进 {n}，跳过 {skip}",
+                    "As set now, the last 7 days: {n} in, {skip} skipped"
+                ),
+                tr!(
+                    l,
+                    "第一遍收最近 7 天、最多 200 条，之后只收新的。规则以后在卡片上随时能改。",
+                    "The first pass takes the last 7 days, at most 200; after that only what is new. Change the rules on the card any time."
+                ),
+            ),
+        };
         Ok(json!({
-            "line": tr!(l, "按现在的设置，最近 7 天：收进 {}，跳过 {skip}", "As set now, the last 7 days: {} in, {skip} skipped", kept.len()),
+            "line": line,
             "in": kept.len(),
             "parts": parts.iter().map(|(label, n)| json!({ "label": label, "count": n })).collect::<Vec<_>>(),
             "samples": kept.iter().take(3).map(|f| json!({ "title": f.title, "meta": f.meta })).collect::<Vec<_>>(),
-            "note": tr!(l, "第一遍收最近 7 天、最多 200 条，之后只收新的。规则以后在卡片上随时能改。", "The first pass takes the last 7 days, at most 200; after that only what is new. Change the rules on the card any time."),
+            "note": note,
         }))
     }
 
@@ -561,7 +676,7 @@ impl App {
 
 impl Connector {
     /// A preset's connector as first set up: what its sheet describes.
-    fn sample(preset: Preset) -> Connector {
+    pub(super) fn sample(preset: Preset) -> Connector {
         Connector {
             preset,
             url: String::new(),

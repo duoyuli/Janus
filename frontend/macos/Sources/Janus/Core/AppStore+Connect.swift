@@ -38,7 +38,7 @@ struct StewardConnect: Equatable {
     /// Whether the step has what going on needs.
     var ready: Bool {
         switch key {
-        case "login", "check": signed
+        case "login", "check", "allow": signed
         case "password": signed || (address.contains("@") && !password.isEmpty)
         case "address": pasting ? !config.isEmpty : !url.isEmpty
         case "preview": preview != nil
@@ -80,7 +80,7 @@ extension AppStore {
     }
 
     /// Open the sheet on source `source` again, at its step `at` (`login`, `password`, `check`,
-    /// `reads`, `tools`): signing it in again, or changing what it reads.
+    /// `allow`, `reads`, `tools`): signing it in or allowing it again, or changing what it reads.
     func connectAgain(_ source: JSON, at key: String) async {
         let presets = steward?["setup"]["presets"].array ?? []
         guard let preset = presets.first(where: { $0["preset"] == source["connector"]["preset"] }) else { return }
@@ -90,7 +90,7 @@ extension AppStore {
             c.take(view)
             let keys = c.steps.map { $0["key"].str }
             // Signing in again goes to the step that signs in; a step this kind has not, to the first after the first.
-            let wanted = key == "login" ? ["password", "login", "check"] : key == "reads" ? ["reads", "tools"] : [key]
+            let wanted = key == "login" ? ["password", "login", "check", "allow"] : key == "reads" ? ["reads", "tools"] : [key]
             c.step = keys.firstIndex { wanted.contains($0) } ?? 1
             stewardConnect = c
         } catch {
@@ -150,9 +150,15 @@ extension AppStore {
     /// Give the connection a token (with its header) or a mail address and its app password, and
     /// reach it again.
     @discardableResult
-    func connectSend(_ body: JSON) async -> Bool {
+    func connectSend(_ body: JSON, timeout: TimeInterval? = nil) async -> Bool {
         guard let flow = stewardConnect?.flowId else { return false }
-        return await connectDo { try await api.put("/api/steward/connect/\(API.q(flow))", body) } != nil
+        return await connectDo { try await api.put("/api/steward/connect/\(API.q(flow))", body, timeout: timeout) } != nil
+    }
+
+    /// Have the server ask macOS whether Janus may read the app on this Mac: macOS asks the person
+    /// in its own dialog, which may take them a while.
+    func connectAllow() async {
+        await connectSend(["allow": true], timeout: 11 * 60)
     }
 
     /// Open the server's sign-in page in the browser; the global stream says when it came back. A

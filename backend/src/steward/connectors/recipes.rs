@@ -10,9 +10,10 @@
 //! - Gmail: conversations in the inbox's Primary category and those sent, over IMAP (`mail`).
 //! - Notion: the pages recently viewed or edited (`notion-list-recent-pages`) and favorites,
 //!   each read (`notion-fetch`); empty pages and templates left aside.
+//! - Calendar, Reminders and Notes on this Mac, through `janus-apple` (`apple`).
 // @project-doc docs/domains/20261202-steward.md#connectors
 
-use super::{Connector, Preset, Read, call, mail};
+use super::{Connector, Preset, Read, apple, call, mail};
 use crate::db::Item;
 use crate::lang::{Lang, tr};
 use crate::orchestrator::App;
@@ -126,10 +127,11 @@ pub(crate) struct Found {
     pub why: Option<Why>,
 }
 
-/// What a recipe reads through: an MCP server, or a mail server.
+/// What a recipe reads through: an MCP server, a mail server, or `janus-apple`.
 pub(crate) enum Via<'a> {
     Mcp(&'a Backend),
     Mail(mail::Account<'a>),
+    Apple,
 }
 
 /// What the rules decided of what a recipe found.
@@ -158,6 +160,9 @@ pub(crate) async fn gather(app: &App, via: &Via<'_>, source: &Source, c: &Connec
         (Preset::Github, Via::Mcp(b)) => github(b, c, since).await?,
         (Preset::Gmail, Via::Mail(a)) => mail::gmail(app, a, c, since, &others, &known, span).await?,
         (Preset::Notion, Via::Mcp(b)) => notion(b, c, &known, span).await?,
+        (Preset::Calendar | Preset::Reminders | Preset::Notes, Via::Apple) => {
+            apple::gather(app, c, since, span).await?
+        }
         (Preset::Custom, _) => vec![],
         _ => bail!("{} 的连接方式不对，重新登录一次", c.preset.name(app.language())),
     };

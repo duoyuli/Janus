@@ -53,8 +53,8 @@ final class API: Sendable {
         try await write("POST", path, body, timeout: timeout)
     }
 
-    func put(_ path: String, _ body: JSON) async throws -> JSON {
-        try await write("PUT", path, body, timeout: nil)
+    func put(_ path: String, _ body: JSON, timeout: TimeInterval? = nil) async throws -> JSON {
+        try await write("PUT", path, body, timeout: timeout)
     }
 
     private func write(_ method: String, _ path: String, _ body: JSON, timeout: TimeInterval?) async throws -> JSON {

@@ -40,6 +40,7 @@ struct StewardConnectSheet: View {
         switch c.key {
         case "about": ConnectAbout(say: c.preset["say"].array)
         case "password": ConnectAppPassword(store: store, c: c)
+        case "allow": ConnectAllow(store: store, c: c)
         case "login", "check": ConnectLogin(store: store, c: c)
         case "reads": ConnectReads(store: store, c: c)
         case "preview": ConnectPreview(c: c)
@@ -116,6 +117,39 @@ private struct ConnectAppPassword: View {
             FormField(L.text("应用专用密码"), hint: L.text("这个密码能登录你的邮箱，只存在这台 Mac 上，不进数据库和日志。Janus 只用它读，不发信、不改动，随时可以在 Google 那边删掉。")) {
                 SecureField("xxxx xxxx xxxx xxxx", text: Binding(get: { c.password }, set: { store.stewardConnect?.password = $0 }))
                     .textFieldStyle(.roundedBorder).disabled(c.signed)
+            }
+            SignedLine(c: c)
+        }
+    }
+}
+
+/// macOS's permission to read an app on this Mac: the button has the server ask macOS, which asks
+/// the person in its own dialog; when macOS said no, where to change it.
+private struct ConnectAllow: View {
+    let store: AppStore
+    let c: StewardConnect
+
+    var body: some View {
+        let allow = c.flow?["allow"] ?? .null
+        VStack(alignment: .leading, spacing: 12) {
+            Text(allow["lead"].str).font(.callout).fixedSize(horizontal: false, vertical: true)
+            if let note = allow["note"].string {
+                Text(note).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            }
+            if !c.signed {
+                if c.busy {
+                    HStack(spacing: 8) {
+                        ProgressView().controlSize(.small)
+                        Text(allow["waiting"].str).font(.callout).foregroundStyle(.secondary)
+                    }
+                } else {
+                    HStack(spacing: 8) {
+                        Button(allow["line"].str) { Task { await store.connectAllow() } }
+                        if let url = URL(string: allow["settings"]["url"].str), !allow["settings"].isNull {
+                            Button(allow["settings"]["line"].str) { NSWorkspace.shared.open(url) }
+                        }
+                    }
+                }
             }
             SignedLine(c: c)
         }
@@ -348,6 +382,9 @@ struct ConnectorIcon: View {
         case "github": "chevron.left.forwardslash.chevron.right"
         case "gmail": "envelope"
         case "notion": "doc.text"
+        case "calendar": "calendar"
+        case "reminders": "checklist"
+        case "notes": "note.text"
         default: "server.rack"
         }
     }
@@ -449,14 +486,16 @@ struct ConnectorDetails: View {
                 Text(c["signed"].str).font(.callout).foregroundStyle(.secondary)
                 Spacer(minLength: 8)
                 if c["signedIn"].truthy, c["status"]["kind"].str != "login" {
+                    if c["canSignOut"].truthy {
                     Button(L.text("退出登录")) {
                         guard confirm(L.text("退出「\(source["name"].str)」的登录？"),
                                       L.text("收进来的内容留着，重新登录后接着收。") + " " + source["connector"]["revoke"].str,
                                       ok: L.text("退出登录")) else { return }
                         Task { await store.signOutConnector(source) }
                     }.buttonStyle(.link)
+                    }
                 } else {
-                    Button(L.text("重新登录")) { Task { await store.connectAgain(source, at: "login") } }.buttonStyle(.link)
+                    Button(c["signInAgain"].str) { Task { await store.connectAgain(source, at: "login") } }.buttonStyle(.link)
                 }
             }
         }
@@ -470,15 +509,15 @@ struct ConnectorDetails: View {
     }
 }
 
-/// The buttons a connector's status calls for, beside its line: sign in again, try again, see
-/// the new tools.
+/// The buttons a connector's status calls for, beside its line: sign in or allow again, try again,
+/// see the new tools.
 struct ConnectorStatusAction: View {
     let store: AppStore
     let source: JSON
 
     var body: some View {
         switch source["connector"]["status"]["kind"].str {
-        case "login": Button(L.text("重新登录")) { Task { await store.connectAgain(source, at: "login") } }
+        case "login": Button(source["connector"]["signInAgain"].str) { Task { await store.connectAgain(source, at: "login") } }
         case "down": Button(L.text("再试一次")) { Task { await store.collectSteward() } }
         case "newTools": Button(L.text("看看")) { Task { await store.connectAgain(source, at: "tools") } }
         default: EmptyView()

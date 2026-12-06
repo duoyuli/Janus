@@ -1,2 +1,5 @@
 "NSHumanReadableCopyright" = "Janus · A local-first workspace for multi-agent collaboration";
 "NSAppBundlesUsageDescription" = "Allow Janus and the agents it starts to update or manage apps as required by your task.";
+"NSCalendarsFullAccessUsageDescription" = "The steward reads your events to know what’s coming up. Janus only reads: it never creates, changes or deletes events.";
+"NSRemindersFullAccessUsageDescription" = "The steward reads your reminders to know what you have to do and what’s done. Janus only reads: it never creates, completes, changes or deletes them.";
+"NSAppleEventsUsageDescription" = "The steward uses it to read the notes you changed lately in Notes: only reading, never locked notes. Agents Janus starts may also control other apps as your task requires.";

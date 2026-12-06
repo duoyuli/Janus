@@ -48,6 +48,10 @@ pub struct Settings {
     /// `JANUS_MAIL_URL` (`imap://127.0.0.1:<port>` takes plain IMAP on the loopback). Empty, the
     /// default, for Gmail's own. Only the tests set it, to a stand-in on the loopback.
     pub mail_url: String,
+    /// The program the steward reads Calendar, Reminders and Notes with instead of the
+    /// `janus-apple` beside the server in Janus.app: `JANUS_APPLE_HELPER`. Empty, the default, for
+    /// that one. The tests set it to a stand-in; a server run from source, to one `swift build` made.
+    pub apple_helper: String,
     /// The waits the end-to-end tests shorten (`Timers`).
     pub timers: Timers,
 }
@@ -170,6 +174,7 @@ static SETTINGS: LazyLock<Settings> = LazyLock::new(|| {
         weixin_url: pick("JANUS_WEIXIN_URL", "weixin_url", "https://ilinkai.weixin.qq.com"),
         connectors_url: pick("JANUS_CONNECTORS_URL", "connectors_url", ""),
         mail_url: pick("JANUS_MAIL_URL", "mail_url", ""),
+        apple_helper: pick("JANUS_APPLE_HELPER", "apple_helper", ""),
         lan_host: lan_host(std::env::var_os("JANUS_LAN_HOST").map(|v| v.to_string_lossy().into_owned()).as_deref()),
         timers: {
             let millis = |env: &str| parse_millis(std::env::var(env).ok().as_deref());
