@@ -1,7 +1,6 @@
 # ADR：集中引导 macOS 权限，升级后重新检查
 
-- 状态：accepted
-- 日期：2026-11-17
+- 状态：已采纳（accepted），记录于 2026-11-17。
 - 范围：macOS 应用的完整磁盘访问、应用程序管理和屏幕录制；不改变 [Agent 原生权限模式](20261031-agent_native_permissions.md)。
 
 ## 背景

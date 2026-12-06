@@ -221,7 +221,7 @@ flowchart LR
     <img src="docs/assets/screenshots/steward-zh-light.png" width="880" alt="Janus 的管家：工具栏里是它的四页（对话、简报、上下文、与团队协作）；对话卡片的开头是还开着的跟进，每条旁有「派给团队」；下面的每次回复列出这次记下或关掉的跟进和 Wiki 的修改，都能撤销">
   </picture>
 </p>
-<p align="center"><sub>管家：说过的事记成跟进，能一键派给团队；整理下载文件夹的方案在对话开头等你批准。</sub></p>
+<p align="center"><sub>管家：说过的事记成跟进，能一键派给团队；每次回复记下或关掉的跟进、对 Wiki 的修改都列在下面，都能撤销。</sub></p>
 
 <p align="center">
   <picture>

@@ -221,7 +221,7 @@ Before it collects anything, it explains that this information is sent to your m
     <img src="docs/assets/screenshots/steward-en-light.png" width="880" alt="The Janus Steward: its four pages in the toolbar (Chat, Briefs, Context, Teams); at the head of the conversation the open follow-ups, each with Send to a Team; below, each reply lists the follow-ups it noted or closed and the wiki changes it made, each with Undo">
   </picture>
 </p>
-<p align="center"><sub>The Steward: what you mention becomes a follow-up you can send to a team in one click; its plan for the Downloads folder waits for your approval at the head of the conversation.</sub></p>
+<p align="center"><sub>The Steward: what you mention becomes a follow-up you can send to a team in one click; under each reply, the follow-ups it noted or closed and its wiki changes, each with Undo.</sub></p>
 
 <p align="center">
   <picture>
