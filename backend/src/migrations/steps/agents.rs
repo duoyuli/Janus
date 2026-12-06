@@ -2,12 +2,101 @@
 //! command (9), Claude's API key and private variables leaving the database (13), and Pi's API
 //! key becoming a custom API (51).
 
-use crate::agents::{check_id, private_env_value, protect_claude_env, read_secrets, str_of, write_secrets};
-use crate::db::ConfigKind;
-use anyhow::{Context, Result};
-use serde_json::{Value, json};
+use anyhow::{Context, Result, bail};
+use serde_json::{Map, Value, json};
 use std::collections::BTreeMap;
 use std::path::Path;
+
+// What these versions knew of an agent's ids and credentials, kept here so they keep doing what
+// they did whatever `agents` does later.
+
+/// An agent's id names its folders and files: lowercase letters, digits and `-`, starting with a
+/// letter or digit.
+fn check_id(id: &str) -> Result<()> {
+    let ok = !id.is_empty()
+        && id.len() <= 40
+        && id.chars().next().is_some_and(|c| c.is_ascii_lowercase() || c.is_ascii_digit())
+        && id.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-');
+    if !ok {
+        bail!("ID「{id}」不合法：只能用小写字母、数字和 -，并以字母或数字开头");
+    }
+    Ok(())
+}
+
+fn str_of<'a>(v: &'a Value, key: &str) -> &'a str {
+    v[key].as_str().map(str::trim).unwrap_or("")
+}
+
+/// An agent's secrets file; none yet reads as empty.
+fn read_secrets(file: &Path) -> Result<Value> {
+    match std::fs::read(file) {
+        Ok(bytes) => Ok(Value::Object(serde_json::from_slice(&bytes).context("无法读取 Agent 凭据文件")?)),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(json!({})),
+        Err(e) => Err(e.into()),
+    }
+}
+
+/// Save a secrets file owner-only and whole, so a failed write never truncates the previous
+/// credentials.
+fn write_secrets(file: &Path, secrets: &Value) -> Result<()> {
+    crate::util::write_private(file, &serde_json::to_vec_pretty(secrets)?)
+}
+
+/// A private variable in the secrets file: the API key in its own slot, the others under `env`.
+fn private_env_value<'a>(secrets: &'a Value, name: &str) -> Option<&'a str> {
+    if name == "ANTHROPIC_API_KEY" { &secrets["apiKey"] } else { &secrets["env"][name] }.as_str()
+}
+
+/// Whether a Claude variable may stay in the database: the ordinary settings, and an endpoint
+/// without credentials in it. Anything else may hold a gateway credential.
+fn is_public(name: &str, value: &str) -> bool {
+    match name {
+        "ANTHROPIC_BASE_URL" => reqwest::Url::parse(value).is_ok_and(|url| {
+            matches!(url.scheme(), "http" | "https")
+                && url.username().is_empty()
+                && url.password().is_none()
+                && url.query().is_none()
+                && url.fragment().is_none()
+        }),
+        "ANTHROPIC_MODEL"
+        | "ANTHROPIC_SMALL_FAST_MODEL"
+        | "ANTHROPIC_DEFAULT_FABLE_MODEL"
+        | "ANTHROPIC_DEFAULT_OPUS_MODEL"
+        | "ANTHROPIC_DEFAULT_SONNET_MODEL"
+        | "ANTHROPIC_DEFAULT_HAIKU_MODEL"
+        | "CLAUDE_CODE_SUBAGENT_MODEL"
+        | "CLAUDE_CODE_EFFORT_LEVEL"
+        | "CLAUDE_CODE_AUTO_COMPACT_WINDOW"
+        | "CLAUDE_CODE_MAX_OUTPUT_TOKENS"
+        | "MAX_THINKING_TOKENS"
+        | "API_TIMEOUT_MS"
+        | "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC"
+        | "CLAUDE_CODE_DISABLE_NONSTREAMING_FALLBACK" => true,
+        _ => false,
+    }
+}
+
+/// Move a Claude agent's private variables out of its environment into its secrets: the API key
+/// to its own slot, the others under `env`; the environment keeps their names, with no value.
+fn protect_claude_env(env: &mut BTreeMap<String, Option<String>>, secrets: &mut Value) {
+    let mut private = Map::new();
+    for (name, value) in env {
+        if let Some(s) = value.as_deref()
+            && !s.is_empty()
+            && !is_public(name, s)
+        {
+            let s = json!(value.take());
+            if name == "ANTHROPIC_API_KEY" {
+                secrets["apiKey"] = s;
+            } else {
+                private.insert(name.clone(), s);
+            }
+        }
+    }
+    if !private.is_empty() {
+        secrets["env"] = Value::Object(private);
+    }
+}
 
 /// Data version 7: the presets over Claude Code are gone. An agent made from one becomes a Claude
 /// Code agent signed in with an API key, its preset's variables written into its own (where the
@@ -18,8 +107,7 @@ use std::path::Path;
 pub(crate) fn drop_preset_kinds(tx: &rusqlite::Transaction) -> Result<usize> {
     let rows: Vec<(String, String)> = {
         let mut stmt = tx.prepare("SELECT id, data FROM configs WHERE kind = ?1")?;
-        stmt.query_map([ConfigKind::Connection.as_str()], |r| Ok((r.get(0)?, r.get(1)?)))?
-            .collect::<rusqlite::Result<_>>()?
+        stmt.query_map(["connection"], |r| Ok((r.get(0)?, r.get(1)?)))?.collect::<rusqlite::Result<_>>()?
     };
     let mut changed = 0;
     for (id, data) in rows {
@@ -48,7 +136,7 @@ pub(crate) fn drop_preset_kinds(tx: &rusqlite::Transaction) -> Result<usize> {
         o.insert("status".into(), json!("untested"));
         tx.execute(
             "UPDATE configs SET data = ?1 WHERE kind = ?2 AND id = ?3",
-            rusqlite::params![c.to_string(), ConfigKind::Connection.as_str(), id],
+            rusqlite::params![c.to_string(), "connection", id],
         )?;
         changed += 1;
     }
@@ -63,9 +151,8 @@ pub(crate) fn drop_preset_kinds(tx: &rusqlite::Transaction) -> Result<usize> {
 pub(crate) fn drop_custom_agents(tx: &rusqlite::Transaction) -> Result<usize> {
     let custom: Vec<String> = {
         let mut stmt = tx.prepare("SELECT id, data FROM configs WHERE kind = ?1")?;
-        let rows: Vec<(String, String)> = stmt
-            .query_map([ConfigKind::Connection.as_str()], |r| Ok((r.get(0)?, r.get(1)?)))?
-            .collect::<rusqlite::Result<_>>()?;
+        let rows: Vec<(String, String)> =
+            stmt.query_map(["connection"], |r| Ok((r.get(0)?, r.get(1)?)))?.collect::<rusqlite::Result<_>>()?;
         rows.into_iter()
             .filter(|(_, data)| serde_json::from_str::<Value>(data).is_ok_and(|c| c["base"] == "custom"))
             .map(|(id, _)| id)
@@ -73,12 +160,10 @@ pub(crate) fn drop_custom_agents(tx: &rusqlite::Transaction) -> Result<usize> {
     };
     let mut changed = 0;
     for id in &custom {
-        changed += tx.execute(
-            "DELETE FROM configs WHERE kind = ?1 AND id = ?2",
-            rusqlite::params![ConfigKind::Connection.as_str(), id],
-        )?;
+        changed +=
+            tx.execute("DELETE FROM configs WHERE kind = ?1 AND id = ?2", rusqlite::params!["connection", id])?;
     }
-    changed += super::super::edit_configs(tx, ConfigKind::Role.as_str(), |_, role| {
+    changed += super::super::edit_configs(tx, "role", |_, role| {
         if !role.get("connection").and_then(Value::as_str).is_some_and(|c| custom.iter().any(|id| id == c)) {
             return false;
         }
@@ -103,7 +188,7 @@ pub(crate) fn drop_custom_agents(tx: &rusqlite::Transaction) -> Result<usize> {
 /// first; if the transaction rolls back, running it again finds the values already there.
 // @project-doc docs/architecture/20261031-data_model.md#migrations
 pub(crate) fn migrate_claude_env(tx: &rusqlite::Transaction, home: Option<&Path>) -> Result<usize> {
-    super::super::try_edit_configs(tx, ConfigKind::Connection.as_str(), |id, c| {
+    super::super::try_edit_configs(tx, "connection", |id, c| {
         if c.get("kind").and_then(Value::as_str) != Some("claude") {
             return Ok(false);
         }
@@ -194,7 +279,7 @@ const PI_VENDORS: &[(&str, &str, &str)] = &[
 /// for the Base URL. Each is checked again.
 // @project-doc docs/domains/20261031-agents_and_roles.md#providers
 pub(crate) fn pi_custom_api(tx: &rusqlite::Transaction, home: Option<&Path>) -> Result<usize> {
-    super::super::try_edit_configs(tx, ConfigKind::Connection.as_str(), |id, c| {
+    super::super::try_edit_configs(tx, "connection", |id, c| {
         if c.get("kind").and_then(Value::as_str) != Some("pi")
             || c.get("auth").and_then(Value::as_str) != Some("apikey")
             || c.contains_key("api")
@@ -202,7 +287,8 @@ pub(crate) fn pi_custom_api(tx: &rusqlite::Transaction, home: Option<&Path>) -> 
             return Ok(false);
         }
         check_id(id)?;
-        let file = home.map(|h| crate::layout::Layout::new(h).agent_secrets(id));
+        // Where version 14 put them (`layout::move_to_categories`).
+        let file = home.map(|h| h.join("data/secrets/agents").join(format!("{id}.json")));
         let mut secrets = match &file {
             Some(file) => read_secrets(file)?,
             None => json!({}), // The dry run projects the database shape without touching credential files.

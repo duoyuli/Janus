@@ -2,7 +2,6 @@
 //! the person's home that the mirrored HOME replaced (21).
 
 use super::super::edit_configs;
-use crate::db::ConfigKind;
 use anyhow::Result;
 use rusqlite::Transaction;
 use serde_json::Value;
@@ -14,8 +13,9 @@ pub(crate) const LOOPS_KEEP_NO_TIME_ZONE: &str = "UPDATE configs SET data = json
 /// comes round on the clock now (every 30 minutes: on the hour and the half hour); a self-paced
 /// Loop wakes every 30 minutes and can still ask for another time; a manual one has none.
 pub(crate) fn rhythm_to_schedule(tx: &Transaction) -> Result<usize> {
-    let tz = crate::prefs::zone_name(&jiff::tz::TimeZone::system());
-    edit_configs(tx, ConfigKind::Loop.as_str(), |_, o| {
+    // The zone's IANA name, `UTC` when it has none.
+    let tz = jiff::tz::TimeZone::system().iana_name().unwrap_or("UTC").to_string();
+    edit_configs(tx, "loop", |_, o| {
         let Some(rhythm) = o.remove("rhythm") else { return false };
         let cron = match rhythm["kind"].as_str() {
             Some("interval") => match rhythm["minutes"].as_u64().unwrap_or(30).max(1) {

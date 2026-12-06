@@ -49,7 +49,9 @@ pub(crate) fn record_source_branch(tx: &rusqlite::Transaction) -> Result<usize> 
         }
         let repo = PathBuf::from(config["worktree"]["repo"].as_str().unwrap_or_default());
         let base = config["baseRef"].as_str().unwrap_or_default();
-        let branch = crate::worktrees::current_branch(&repo).filter(|b| {
+        // The branch checked out in the repository; none on a detached `HEAD`.
+        let head = crate::git::read(&repo, &["symbolic-ref", "-q", "HEAD"]);
+        let branch = head.and_then(|h| h.trim().strip_prefix("refs/heads/").map(str::to_owned)).filter(|b| {
             let tip =
                 crate::git::read(&repo, &["rev-parse", "--verify", "--quiet", &format!("refs/heads/{b}^{{commit}}")]);
             tip.is_some_and(|tip| {

@@ -4,12 +4,17 @@
 //! defaults named after people (32, 33). Defaults are named as they
 //! were at each version and get today's text (`seed_once_named`).
 
-use crate::agents::{RoleSeed, SEEDS, text_hash};
-use crate::db::ConfigKind;
+use crate::agents::{RoleSeed, SEEDS};
 use anyhow::Result;
 use rusqlite::OptionalExtension;
 use serde_json::{Value, json};
 use std::path::Path;
+
+/// The hash a default text is remembered by (`seed`): the first 16 hex digits of its SHA-256.
+pub(crate) fn text_hash(text: &str) -> String {
+    use sha2::{Digest, Sha256};
+    crate::util::hex(&Sha256::digest(text.as_bytes())[..8])
+}
 
 /// Every `desc` and `prompt` each default role has shipped with, newest first, by hash. Data
 /// version 2 uses it to tell an untouched default role from one the person edited.
@@ -36,7 +41,7 @@ const SEED_HISTORY: &[(&str, &str, &[&str])] = &[
 /// current one instead of replacing it. Only the default roles of that time count (those in
 /// `SEED_HISTORY`): a role of the person's under the id of a later default is theirs.
 pub(crate) fn record_seed_origins(tx: &rusqlite::Transaction) -> Result<usize> {
-    super::super::edit_configs(tx, ConfigKind::Role.as_str(), |id, role| {
+    super::super::edit_configs(tx, "role", |id, role| {
         if !SEED_HISTORY.iter().any(|h| h.0 == id) {
             return false;
         }
@@ -116,7 +121,7 @@ pub(crate) fn add_recruiter(tx: &rusqlite::Transaction) -> Result<usize> {
 /// Data version 27: the default 招聘顾问 proposes digital employees in its chats; nobody else
 /// does until the person turns it on.
 pub(crate) fn recruiter_hires(tx: &rusqlite::Transaction) -> Result<usize> {
-    super::super::edit_configs(tx, ConfigKind::Role.as_str(), |_, role| {
+    super::super::edit_configs(tx, "role", |_, role| {
         if role.get("seed").and_then(|s| s["id"].as_str()) != Some("recruiter") || role["hires"] == true {
             return false;
         }
@@ -192,11 +197,9 @@ fn rename_roles(
     for &(then, now) in map {
         let row = |id: &str| -> Result<Option<Value>> {
             let data: Option<String> = tx
-                .query_row(
-                    "SELECT data FROM configs WHERE kind = ?1 AND id = ?2",
-                    rusqlite::params![ConfigKind::Role.as_str(), id],
-                    |r| r.get(0),
-                )
+                .query_row("SELECT data FROM configs WHERE kind = ?1 AND id = ?2", rusqlite::params!["role", id], |r| {
+                    r.get(0)
+                })
                 .optional()?;
             Ok(data.map(|d| serde_json::from_str(&d)).transpose()?)
         };
@@ -207,13 +210,10 @@ fn rename_roles(
         role["id"] = json!(now);
         role["seed"]["id"] = json!(now);
         edit(then, now, &mut role);
-        tx.execute(
-            "DELETE FROM configs WHERE kind = ?1 AND id = ?2",
-            rusqlite::params![ConfigKind::Role.as_str(), then],
-        )?;
+        tx.execute("DELETE FROM configs WHERE kind = ?1 AND id = ?2", rusqlite::params!["role", then])?;
         tx.execute(
             "INSERT INTO configs (kind, id, data, updated_at) VALUES (?1, ?2, ?3, ?4)",
-            rusqlite::params![ConfigKind::Role.as_str(), now, role.to_string(), crate::util::now_ms()],
+            rusqlite::params!["role", now, role.to_string(), crate::util::now_ms()],
         )?;
         if let Some(home) = home {
             // Where version 16 kept pictures (`Layout::role`).
@@ -229,7 +229,7 @@ fn rename_roles(
     }
     let renamed = |id: &str| moved.iter().find(|(then, _)| *then == id).map(|(_, now)| *now);
     let mut changed = moved.len();
-    changed += super::super::edit_configs(tx, ConfigKind::Workspace.as_str(), |_, w| {
+    changed += super::super::edit_configs(tx, "workspace", |_, w| {
         let mut any = false;
         if let Some(now) = w.get("lead").and_then(Value::as_str).and_then(renamed) {
             w.insert("lead".into(), json!(now));
@@ -270,11 +270,9 @@ pub(crate) fn add_seed(tx: &rusqlite::Transaction, id: &str) -> Result<usize> {
     let r = seed_once_named(id).expect("a default role");
     let origin = json!({ "id": id, "desc": text_hash(&r.file.desc), "prompt": text_hash(&r.file.prompt) });
     let existing: Option<String> = tx
-        .query_row(
-            "SELECT data FROM configs WHERE kind = ?1 AND id = ?2",
-            rusqlite::params![ConfigKind::Role.as_str(), id],
-            |row| row.get(0),
-        )
+        .query_row("SELECT data FROM configs WHERE kind = ?1 AND id = ?2", rusqlite::params!["role", id], |row| {
+            row.get(0)
+        })
         .optional()?;
     let role = match existing {
         Some(data) => {
@@ -292,7 +290,7 @@ pub(crate) fn add_seed(tx: &rusqlite::Transaction, id: &str) -> Result<usize> {
     };
     tx.execute(
         "INSERT OR REPLACE INTO configs (kind, id, data, updated_at) VALUES (?1, ?2, ?3, ?4)",
-        rusqlite::params![ConfigKind::Role.as_str(), id, role.to_string(), crate::util::now_ms()],
+        rusqlite::params!["role", id, role.to_string(), crate::util::now_ms()],
     )?;
     Ok(1)
 }
@@ -300,7 +298,7 @@ pub(crate) fn add_seed(tx: &rusqlite::Transaction, id: &str) -> Result<usize> {
 /// Data version 25: digital employees are listed by group. A default role takes the group it
 /// ships in (its `seed` says which default it is); everyone else starts in no group.
 pub(crate) fn add_role_groups(tx: &rusqlite::Transaction) -> Result<usize> {
-    super::super::edit_configs(tx, ConfigKind::Role.as_str(), |_, role| {
+    super::super::edit_configs(tx, "role", |_, role| {
         if role.contains_key("group") {
             return false;
         }
@@ -319,17 +317,13 @@ pub(crate) fn add_role_groups(tx: &rusqlite::Transaction) -> Result<usize> {
 pub(crate) fn retire_generalist(tx: &rusqlite::Transaction, home: Option<&Path>) -> Result<usize> {
     const ID: &str = "generalist";
     let mut used = false;
-    super::super::edit_configs(tx, ConfigKind::Workspace.as_str(), |_, w| {
+    super::super::edit_configs(tx, "workspace", |_, w| {
         used |= w.get("lead").and_then(Value::as_str) == Some(ID)
             || w.get("members").and_then(Value::as_array).into_iter().flatten().any(|m| m["role"] == ID);
         false
     })?;
     let data: Option<String> = tx
-        .query_row(
-            "SELECT data FROM configs WHERE kind = ?1 AND id = ?2",
-            rusqlite::params![ConfigKind::Role.as_str(), ID],
-            |r| r.get(0),
-        )
+        .query_row("SELECT data FROM configs WHERE kind = ?1 AND id = ?2", rusqlite::params!["role", ID], |r| r.get(0))
         .optional()?;
     let mut changed = 0;
     if let Some(mut role) = data.map(|d| serde_json::from_str::<Value>(&d)).transpose()?
@@ -346,13 +340,10 @@ pub(crate) fn retire_generalist(tx: &rusqlite::Transaction, home: Option<&Path>)
             }
             tx.execute(
                 "UPDATE configs SET data = ?1 WHERE kind = ?2 AND id = ?3",
-                rusqlite::params![role.to_string(), ConfigKind::Role.as_str(), ID],
+                rusqlite::params![role.to_string(), "role", ID],
             )?;
         } else {
-            tx.execute(
-                "DELETE FROM configs WHERE kind = ?1 AND id = ?2",
-                rusqlite::params![ConfigKind::Role.as_str(), ID],
-            )?;
+            tx.execute("DELETE FROM configs WHERE kind = ?1 AND id = ?2", rusqlite::params!["role", ID])?;
             if let Some(home) = home {
                 // Where its picture is kept (`Layout::role`).
                 crate::layout::remove(&home.join("data/roles").join(ID));
@@ -360,7 +351,7 @@ pub(crate) fn retire_generalist(tx: &rusqlite::Transaction, home: Option<&Path>)
         }
         changed += 1;
     }
-    changed += super::super::edit_configs(tx, ConfigKind::Role.as_str(), |_, role| {
+    changed += super::super::edit_configs(tx, "role", |_, role| {
         if role.get("group").and_then(Value::as_str) != Some("产品上线") {
             return false;
         }

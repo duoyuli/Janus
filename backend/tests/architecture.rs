@@ -2,7 +2,8 @@
 //! keeps them: the merge checklist in `AGENTS.md` (file size, no silenced lints, no placeholder
 //! bindings) and the single entry points the modules document (`git.rs` runs every `git`,
 //! `adapters.rs` every `npm`, `config.rs` reads `HOME`, `util.rs` writes hex and reads randomness, `text.rs` writes numbers,
-//! event kinds are matched as `EventKind`, the foundation modules do not reach for `App`), and the
+//! event kinds are matched as `EventKind`, the foundation modules do not reach for `App`, migration
+//! steps do not call business code), and the
 //! facts written in more than one place that must agree (the Node.js floor). Each rule reads the source as text; a rule
 //! that needs an exception names it here, with the reason.
 // @project-doc docs/architecture/20261116-modules.md#enforced_rules
@@ -548,4 +549,70 @@ fn the_foundation_does_not_reach_above_itself() {
     up.sort();
     up.dedup();
     assert!(up.is_empty(), "a foundation module uses a module above it:\n{}", up.join("\n"));
+}
+
+/// What a migration step may name through `crate::`, and why. Steps hold their own copy of the
+/// formats and rules they need (where a page was, how a commit was written, what a config kind
+/// was called): a step that called business code would do something else once that code
+/// changed, and a data version must keep doing what it did. What is left is mechanism that
+/// holds no rule of Janus's data.
+const STEPS_MAY_USE: &[(&str, &str)] = &[
+    ("util::", "ids, hex digits, the time and owner-only file writes"),
+    ("git::", "every git command goes through git.rs (`only_git_rs_runs_git`)"),
+    ("layout::remove", "removes a file or folder; which one is written in the step"),
+];
+
+/// Business code a step names on purpose: `(file under steps/, path, reason)`.
+const STEPS_ON_PURPOSE: &[(&str, &str, &str)] = &[
+    ("roles.rs", "agents::RoleSeed", "older versions give a default today's text (`seed_once_named`)"),
+    ("roles.rs", "agents::SEEDS", "older versions give a default today's text (`seed_once_named`)"),
+];
+
+/// The paths a piece of Rust names through `crate::`, without the `crate::`, each item of a
+/// grouped `use crate::a::{b, c}` on its own (`a::b`, `a::c`).
+fn crate_paths(text: &str) -> Vec<String> {
+    let mut found = Vec::new();
+    let mut rest = text;
+    while let Some(at) = rest.find("crate::") {
+        rest = &rest[at + "crate::".len()..];
+        let path: String = rest.chars().take_while(|c| c.is_ascii_alphanumeric() || *c == '_' || *c == ':').collect();
+        match rest[path.len()..].strip_prefix('{') {
+            Some(group) => {
+                let end = group.find('}').unwrap_or(group.len());
+                for part in group[..end].split(',') {
+                    let name: String =
+                        part.trim().chars().take_while(|c| c.is_ascii_alphanumeric() || *c == '_').collect();
+                    if !name.is_empty() {
+                        found.push(format!("{path}{name}"));
+                    }
+                }
+            }
+            None if !path.is_empty() => found.push(path),
+            None => {}
+        }
+    }
+    found
+}
+
+#[test]
+fn migration_steps_do_not_call_business_code() {
+    let mut called = Vec::new();
+    for path in sources("backend/src/migrations/steps", &["rs"]) {
+        let file = path.file_name().unwrap().to_string_lossy().to_string();
+        let text = fs::read_to_string(&path).unwrap();
+        for used in crate_paths(production(&path, &text)) {
+            let mechanism = STEPS_MAY_USE.iter().any(|(allowed, _)| used.starts_with(allowed));
+            let on_purpose = STEPS_ON_PURPOSE.iter().any(|(f, p, _)| *f == file && used == *p);
+            if !mechanism && !on_purpose {
+                called.push(format!("{} uses crate::{used}", rel(&path)));
+            }
+        }
+    }
+    called.sort();
+    called.dedup();
+    assert!(
+        called.is_empty(),
+        "copy what a migration step needs into its file (data_model.md, 迁移的写法):\n{}",
+        called.join("\n")
+    );
 }

@@ -254,8 +254,8 @@ fn the_general_worker_leaves_the_defaults() {
     let general = |prompt: &str| {
         json!({ "id": "generalist", "name": "通用数字员工", "desc": seed_desc, "group": "通用", "prompt": prompt,
             "connection": "", "model": "", "effort": "", "session": {}, "lead": false, "hires": false, "color": "#64748b",
-            "init": "通用", "avatar": "abc", "seed": { "id": "generalist", "desc": crate::agents::text_hash(seed_desc),
-            "prompt": crate::agents::text_hash(seed_prompt) } })
+            "init": "通用", "avatar": "abc", "seed": { "id": "generalist", "desc": crate::migrations::steps::roles::text_hash(seed_desc),
+            "prompt": crate::migrations::steps::roles::text_hash(seed_prompt) } })
     };
     // At data version 27, as the last release left it.
     let at_27 = |name: &str, role: Value, workspace: Option<Value>| {
