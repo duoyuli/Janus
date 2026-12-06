@@ -595,6 +595,11 @@ pub const MIGRATIONS: &[Migration] = &[
         name: "Gmail 改用邮箱和应用专用密码（IMAP）读，GitHub 改在浏览器里授权：已连的这两种换成新的登录方式，旧的令牌和 Google 客户端从登录文件删掉，要重新登录一次",
         steps: &[Step::Home(steps::steward::gmail_over_imap_and_github_in_the_browser)],
     },
+    Migration {
+        version: 61,
+        name: "管家不读短信、通讯录和照片：以前从「信息」「通讯录」「照片」的通知收进来的条目删掉，证据的内容清空，系统通知信息源里这几个应用的档去掉",
+        steps: &[Step::Custom(steps::steward::red_line_notifications_forgotten)],
+    },
 ];
 
 /// The data version this build reads and writes.

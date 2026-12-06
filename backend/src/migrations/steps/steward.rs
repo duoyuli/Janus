@@ -343,3 +343,34 @@ pub fn gmail_over_imap_and_github_in_the_browser(tx: &Transaction, home: Option<
     }
     Ok(ids.len())
 }
+
+/// Data version 61: the steward never reads Messages, Contacts or Photos (`notifications::RED_LINES`
+/// as it stood then). What it collected from their notifications before goes: their items are
+/// deleted, the words of their evidence cleared (the version keys stay, as when a source is
+/// removed), and their tiers dropped from the notifications source. How many items went comes back.
+pub fn red_line_notifications_forgotten(tx: &Transaction) -> Result<usize> {
+    const APPS: &str = "('com.apple.MobileSMS', 'com.apple.iChat', 'com.apple.AddressBook',
+        'com.apple.Photos', 'com.apple.photoanalysisd', 'com.apple.cloudphotod')";
+    let items = tx.execute(
+        &format!(
+            "DELETE FROM steward_items WHERE key IN (
+               SELECT e.record_by || ':' || e.record FROM steward_evidence e
+               WHERE e.source = steward_items.source AND e.app IN {APPS})"
+        ),
+        [],
+    )?;
+    tx.execute(
+        &format!("UPDATE steward_evidence SET title = NULL, subtitle = NULL, body = NULL WHERE app IN {APPS}"),
+        [],
+    )?;
+    tx.execute(
+        &format!(
+            "UPDATE configs SET data = json_set(data, '$.apps', json((
+               SELECT json_group_array(json(value)) FROM json_each(configs.data, '$.apps')
+               WHERE json_extract(value, '$.app') NOT IN {APPS})))
+             WHERE kind = 'steward_source' AND json_type(data, '$.apps') = 'array'"
+        ),
+        [],
+    )?;
+    Ok(items)
+}
