@@ -50,7 +50,7 @@ flowchart LR
     you(["You"]) -->|"folder and agent"| chat["Chat<br>one agent"]
     you -->|goal| team["Team<br>lead and collaborators"]
     you <-->|"Mac or WeChat"| steward["Steward"]
-    sources[("Folders<br>agent sessions<br>notifications")] -.->|reads| steward
+    sources[("Folders<br>agent sessions<br>notifications and calendar<br>accounts")] -.->|reads| steward
     chat -.->|"what you said"| steward
     team -.->|"what you said"| steward
     steward -->|"hands off work"| team
@@ -196,11 +196,13 @@ Every paired device is listed in the Mac's settings, and unpairing one cuts it o
 
 The Steward belongs to no team and works for you alone, and it is the only part of Janus that talks to you in WeChat. It reads the folders on your computer and what you said in your agent sessions, works out your preferences and what you want done, and keeps it as a wiki you can edit at any time. When it sees you want something done in a folder where you already set up a team, it writes that as a goal and hands it to the team; for each team, you decide whether it may and whether it asks you first.
 
-It uses a model endpoint you configure (OpenAI Chat Completions, OpenAI Responses or Anthropic Messages format) and reads only what you point it at on your Mac:
+It uses a model endpoint you configure (OpenAI Chat Completions, OpenAI Responses or Anthropic Messages format) and reads only what you point it at:
 
 - **Folders**: the directories you choose for it.
 - **What you said in your agent sessions**: both the Claude Code, Codex and Pi session records already on this computer and your chats and team runs in Janus (goals and the messages you later sent the lead agent). On both sides it reads only your own words, never the agents' replies.
 - **System notifications**: from the apps you pick.
+- **Calendar, Reminders and Notes**: on this Mac, once macOS has asked you.
+- **Accounts you connect**: GitHub notifications, your Gmail inbox, Notion pages you viewed lately, or a remote MCP server of your own.
 
 What it does with them:
 
@@ -315,7 +317,7 @@ The repository holds code only. Janus data, adapters, configuration and logs liv
 - **Team memory**: Notes agents keep in a team's runs for the runs after them. After a few delivered runs the lead agent merges duplicates and removes what is out of date; you can see each change and undo it.
 - **Library**: Skills and MCP servers, kept once and given to every employee. Import skills from a GitHub repository or a local folder, or write them in the app; add MCP servers with a form, pasted JSON, or one click from Recommended.
 - **Phone access**: Phones and browsers paired from the Mac with a QR code, using the web version.
-- **Steward**: Your personal steward. It reads the folders and notifications you point it at and what you said in Claude Code, Codex, Pi and your Janus chats and teams, keeps a wiki of you and your follow-ups, and can hand work to the teams you allow. The only part of Janus that talks in WeChat.
+- **Steward**: Your personal steward. It reads the folders, notifications, calendar and accounts you point it at and what you said in Claude Code, Codex, Pi and your Janus chats and teams, keeps a wiki of you and your follow-ups, and can hand work to the teams you allow. The only part of Janus that talks in WeChat.
 
 ## Documentation
 
