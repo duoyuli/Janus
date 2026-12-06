@@ -1,23 +1,13 @@
 //! The layout: what it recognizes.
 
 use super::*;
-
-fn temp_home(name: &str) -> PathBuf {
-    let dir = crate::scratch::dir(&format!("layout-{name}"));
-    // Recorded paths are resolved ones (`/private/var/…` for `/var/…`), as a worktree's is.
-    dir.canonicalize().unwrap()
-}
-
-fn write(path: &Path, text: &str) {
-    std::fs::create_dir_all(path.parent().unwrap()).unwrap();
-    std::fs::write(path, text).unwrap();
-}
+use crate::testkit::{resolved_dir, write};
 
 /// Only artifacts are served and only stored attachments are sent; a path that leads out does
 /// not count, and anything at the top of the home outside `TOP` is someone else's.
 #[test]
 fn it_recognizes_only_what_janus_stored() {
-    let home = temp_home("recognize");
+    let home = resolved_dir("layout-recognize");
     let layout = Layout::new(&home);
     let run = layout.run(RunKind::Goal, "r1");
     let report = run.artifacts("T1").join("T1-a1-report.md");

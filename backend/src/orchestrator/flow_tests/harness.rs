@@ -9,6 +9,13 @@ pub(super) struct Harness {
     pub(super) repo: PathBuf,
 }
 
+impl Harness {
+    /// What the scripted agent has logged so far (`fake/calls.log`), empty before its first line.
+    pub(super) fn calls(&self) -> String {
+        std::fs::read_to_string(self.dir.join("fake/calls.log")).unwrap_or_default()
+    }
+}
+
 /// A request to act on a run, as the HTTP API reads it from its JSON body.
 pub(super) fn req(body: Value) -> ActionRequest {
     serde_json::from_value(body).expect("a valid action request")
@@ -26,14 +33,7 @@ pub(super) fn git_branch(repo: &Path) -> String {
 }
 
 pub(super) fn sh(cwd: &Path, args: &[&str]) {
-    let ok = std::process::Command::new("git")
-        .args(["-c", "user.name=t", "-c", "user.email=t@t"])
-        .args(args)
-        .current_dir(cwd)
-        .status()
-        .unwrap()
-        .success();
-    assert!(ok, "git {args:?}");
+    crate::testkit::git(cwd, args);
 }
 
 /// `members`: (role id, writable). The first one leads.
@@ -164,14 +164,13 @@ pub(super) async fn wait_until(app: &App, run: &str, what: &str, f: impl Fn(&[Ev
 /// attempt stopped right after `attempt.started` may not have taken its step yet, and the next
 /// attempt takes it instead.
 pub(super) async fn wait_logged(h: &Harness, line: &str) {
-    let calls = h.dir.join("fake/calls.log");
     for _ in 0..600 {
-        if std::fs::read_to_string(&calls).unwrap_or_default().lines().any(|l| l == line) {
+        if h.calls().lines().any(|l| l == line) {
             return;
         }
         tokio::time::sleep(Duration::from_millis(100)).await;
     }
-    panic!("not logged: {line}\n{}", std::fs::read_to_string(&calls).unwrap_or_default());
+    panic!("not logged: {line}\n{}", h.calls());
 }
 
 pub(super) fn has(evs: &[Event], kind: &str) -> bool {
@@ -277,9 +276,8 @@ pub(super) async fn tool(app: &Arc<App>, run: &str, who: &str, name: &str, args:
 /// Extract the `(token, who)` credential handed to a session over ACP (`mcp [...]` in `calls.log`),
 /// never reading `RunState::mcp_token` directly (`AGENTS.md` Rule 1).
 pub(super) async fn client_mcp_cred(h: &Harness, expected_who: &str) -> (String, SessionKey) {
-    let calls = h.dir.join("fake/calls.log");
     for _ in 0..200 {
-        let content = std::fs::read_to_string(&calls).unwrap_or_default();
+        let content = h.calls();
         for line in content.lines().rev() {
             let Some(rest) = line.strip_prefix("mcp ") else { continue };
             let Ok(servers) = serde_json::from_str::<Vec<Value>>(rest) else { continue };
@@ -292,7 +290,7 @@ pub(super) async fn client_mcp_cred(h: &Harness, expected_who: &str) -> (String,
         }
         tokio::time::sleep(Duration::from_millis(50)).await;
     }
-    panic!("no MCP URL for {expected_who} in {}", std::fs::read_to_string(&calls).unwrap_or_default());
+    panic!("no MCP URL for {expected_who} in {}", h.calls());
 }
 
 pub(super) async fn call_with_cred(

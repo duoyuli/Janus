@@ -10,9 +10,8 @@ use super::*;
 /// The router's address as a session got it in `session/new` (`mcp [...]` in `calls.log`): the
 /// credential a real client holds, never read from the run's state (AGENTS.md rule 1).
 async fn router_url(h: &Harness, who: &str) -> (String, String, SessionKey) {
-    let calls = h.dir.join("fake/calls.log");
     for _ in 0..200 {
-        let content = std::fs::read_to_string(&calls).unwrap_or_default();
+        let content = h.calls();
         for line in content.lines().rev().filter_map(|l| l.strip_prefix("mcp ")) {
             let servers: Vec<Value> = serde_json::from_str(line).unwrap_or_default();
             for s in servers.iter().filter(|s| s["name"] == crate::library::MCP_ROUTER) {
@@ -25,7 +24,7 @@ async fn router_url(h: &Harness, who: &str) -> (String, String, SessionKey) {
         }
         tokio::time::sleep(Duration::from_millis(50)).await;
     }
-    panic!("no router for {who} in {}", std::fs::read_to_string(&calls).unwrap_or_default());
+    panic!("no router for {who} in {}", h.calls());
 }
 
 async fn call(h: &Harness, at: &(String, String, SessionKey), method: &str, params: Value) -> Result<Value> {
@@ -105,7 +104,7 @@ async fn command_servers_are_served_by_the_runs_router() {
     wait_until(&h.app, &run, "T1 running", |e| task_event(e, "attempt.started", "T1")).await;
     let at = router_url(&h, "T1").await;
     let lead = router_url(&h, "lead").await;
-    let calls = std::fs::read_to_string(h.dir.join("fake/calls.log")).unwrap();
+    let calls = h.calls();
     assert!(!calls.contains("\"name\":\"probe\""), "the server is not handed to the session itself: {calls}");
     let count = || std::fs::read_to_string(&starts).unwrap_or_default().lines().count();
     tokio::time::sleep(Duration::from_millis(300)).await;
@@ -323,7 +322,7 @@ async fn url_servers_are_reached_by_the_router_with_their_values() {
     let run = start(&h, json!([task("T1", "m1", json!({}))])).await;
     wait_until(&h.app, &run, "T1 running", |e| task_event(e, "attempt.started", "T1")).await;
     let at = router_url(&h, "T1").await;
-    let calls = std::fs::read_to_string(h.dir.join("fake/calls.log")).unwrap();
+    let calls = h.calls();
     assert!(!calls.contains("Bearer") && !calls.contains(&server.base), "the agent gets no URL server: {calls}");
 
     let names = found(&h, &at).await;
@@ -573,10 +572,9 @@ async fn library_resources_reach_the_session_only_through_the_routers() {
         .create_run(NewRun { goal: "带上 MCP".into(), workspace: "ws".into(), ..Default::default() })
         .await
         .unwrap();
-    let calls = h.dir.join("fake/calls.log");
     let mut line = String::new();
     for _ in 0..100 {
-        if let Some(l) = std::fs::read_to_string(&calls).unwrap_or_default().lines().find(|l| l.starts_with("mcp ")) {
+        if let Some(l) = h.calls().lines().find(|l| l.starts_with("mcp ")) {
             line = l.to_string();
             break;
         }

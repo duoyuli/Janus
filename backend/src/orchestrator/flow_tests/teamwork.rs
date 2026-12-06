@@ -189,8 +189,7 @@ async fn conflicting_edits_reach_the_lead_and_both_sides() {
         task_event(e, "task.succeeded", "T1") && task_event(e, "task.succeeded", "T2")
     })
     .await;
-    let notices =
-        std::fs::read_to_string(h.dir.join("fake/calls.log")).unwrap().matches("steer [Janus] 子任务").count();
+    let notices = h.calls().matches("steer [Janus] 子任务").count();
     assert_eq!(notices, 2, "each side hears about the other");
     assert_eq!(
         events(&h.app, &run).iter().filter(|e| e.kind.as_str() == "task.conflict").count(),

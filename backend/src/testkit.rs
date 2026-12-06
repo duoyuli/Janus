@@ -1,0 +1,64 @@
+//! What tests of any module share: a resolved scratch folder, writing a file with its folders,
+//! running `git` in a test repository, a steward set up with the stand-in sidecar, and waiting
+//! for a condition. Building an `App` is `orchestrator::testkit`'s.
+
+use crate::orchestrator::App;
+use serde_json::{Value, json};
+use std::path::{Path, PathBuf};
+use std::time::Duration;
+
+/// A fresh scratch folder for test `name` (`scratch::dir`), resolved (`/private/var/…` for
+/// `/var/…`), as the paths Janus records are.
+pub fn resolved_dir(name: &str) -> PathBuf {
+    crate::scratch::dir(name).canonicalize().unwrap()
+}
+
+/// Write `text` to `path`, making its folders first.
+pub fn write(path: &Path, text: &str) {
+    std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+    std::fs::write(path, text).unwrap();
+}
+
+/// Run `git` in `dir` as a test's own identity, which must succeed; what it printed, trimmed.
+/// Only tests run git directly: the service goes through `crate::git`.
+pub fn git(dir: &Path, args: &[&str]) -> String {
+    let out = std::process::Command::new("git")
+        .args(["-c", "user.name=t", "-c", "user.email=t@t", "-c", "commit.gpgsign=false"])
+        .args(args)
+        .current_dir(dir)
+        .output()
+        .unwrap();
+    assert!(out.status.success(), "git {args:?}: {}", String::from_utf8_lossy(&out.stderr));
+    String::from_utf8_lossy(&out.stdout).trim().to_string()
+}
+
+/// The stand-in steward sidecar (`testdata/fake_pi.py`) in place of the pi SDK, for `app`.
+pub fn stand_in_steward(app: &App) {
+    crate::steward::sidecar::stand_in(
+        &app.cfg.layout,
+        &Path::new(env!("CARGO_MANIFEST_DIR")).join("testdata/fake_pi.py"),
+    );
+}
+
+/// `app`'s steward set up as the app's setup sheet leaves it: a model and its key, and consent;
+/// the settings in `more` are saved with them.
+pub fn set_up_steward(app: &App, more: Value) {
+    let mut settings =
+        json!({ "api": "openai", "baseUrl": "https://example.test/v1", "model": "m-1", "key": "sk-secret-key-123" });
+    for (k, v) in more.as_object().unwrap() {
+        settings[k] = v.clone();
+    }
+    app.save_steward_settings(&settings).unwrap();
+    app.steward_consent(&json!({ "agree": true })).unwrap();
+}
+
+/// Wait until `ok` holds, looking every 20 ms for ten seconds at most.
+pub async fn until(what: &str, mut ok: impl FnMut() -> bool) {
+    for _ in 0..500 {
+        if ok() {
+            return;
+        }
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    panic!("never happened: {what}");
+}

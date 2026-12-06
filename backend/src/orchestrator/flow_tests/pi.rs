@@ -19,10 +19,6 @@ fn on_pi(h: &Harness, role: &str) {
     h.app.db.put_config(ConfigKind::Role, role, &r, now_ms()).unwrap();
 }
 
-fn calls(h: &Harness) -> String {
-    std::fs::read_to_string(h.dir.join("fake").join("calls.log")).unwrap_or_default()
-}
-
 /// Nothing the person sees carries the adapter's startup banner.
 fn no_banner(evs: &[Event]) -> bool {
     !evs.iter().any(|e| {
@@ -44,7 +40,7 @@ async fn a_pi_collaborator_gets_its_opening_at_launch_and_hands_in_through_the_b
 
     let run = start(&h, json!([task("T1", "m1", json!({}))])).await;
     wait_until(&h.app, &run, "T1 handed in", |e| has(e, "task.succeeded")).await;
-    let calls = calls(&h);
+    let calls = h.calls();
     assert!(calls.contains(r#"pi launch ["janus"]"#), "the board came with the launch: {calls}");
     assert!(calls.contains("skill notes read"), "the bundle came with the launch: {calls}");
     // The system layer each session was opened with, logged after the launch line of its own.
@@ -68,6 +64,6 @@ async fn a_chat_on_pi_answers_without_the_startup_banner() {
     assert!(no_banner(&evs), "the startup banner is not the agent's words");
     let reply = evs.iter().find(|e| e.kind.as_str() == "agent.message").unwrap();
     assert!(reply.text.starts_with("回复："), "{}", reply.text);
-    assert!(calls(&h).contains("pi launch"), "the chat's session took its opening at launch");
+    assert!(h.calls().contains("pi launch"), "the chat's session took its opening at launch");
     let _ = std::fs::remove_dir_all(&h.dir);
 }

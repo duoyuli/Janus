@@ -197,8 +197,7 @@ async fn a_follow_up_goal_keeps_questions_with_the_lead_while_it_works() {
     // The fake lead works on a goal until `lead-go` appears again.
     std::fs::remove_file(h.dir.join("fake/lead-go")).unwrap();
     act(&h, &run, json!({ "type": "message", "agent": "lead", "text": "/goal 第二个目标" }));
-    let calls = h.dir.join("fake/calls.log");
-    let logged = |text: &str| std::fs::read_to_string(&calls).unwrap_or_default().contains(text);
+    let logged = |text: &str| h.calls().contains(text);
     for _ in 0..100 {
         if logged("goal 第二个目标") {
             break;
@@ -341,7 +340,7 @@ async fn pasted_images_reach_the_agent() {
     assert!(!serde_json::to_string(&evs).unwrap().contains(&shot), "events hold paths, not bytes");
     std::fs::write(h.dir.join("fake/lead-go"), "看过了").unwrap();
     logged("images image/png", 1).await;
-    assert!(std::fs::read_to_string(&calls).unwrap().contains(&format!("images image/png:{}", shot.len())));
+    assert!(h.calls().contains(&format!("images image/png:{}", shot.len())));
 
     // Not an image: refused, nothing recorded.
     let bad = h.app.action(
@@ -368,7 +367,7 @@ async fn a_slash_command_waits_for_the_turn() {
     wait_until(&h.app, &run, "both routed", |e| routed(e, "steer") + routed(e, "queued") == 2).await;
     let evs = events(&h.app, &run);
     assert_eq!((routed(&evs, "steer"), routed(&evs, "queued")), (1, 1), "text steers, the command waits");
-    let calls = std::fs::read_to_string(h.dir.join("fake/calls.log")).unwrap();
+    let calls = h.calls();
     assert!(calls.contains("steer 先看 README") && !calls.contains("steer /compact"), "{calls}");
     std::fs::write(h.dir.join("fake/go"), "").unwrap();
     wait_until(&h.app, &run, "command delivered", |e| {
@@ -395,7 +394,7 @@ async fn a_message_sent_while_the_session_opens_joins_the_first_turn() {
     std::fs::remove_file(&hold).unwrap();
     wait_until(&h.app, &run, "routed", |e| routed(e, "steer") + routed(e, "queued") == 1).await;
     assert_eq!(routed(&events(&h.app, &run), "steer"), 1, "it joined the turn");
-    let calls = std::fs::read_to_string(h.dir.join("fake/calls.log")).unwrap();
+    let calls = h.calls();
     assert!(calls.contains("steer 先看 README"), "{calls}");
     std::fs::write(h.dir.join("fake/go"), "").unwrap();
     wait_until(&h.app, &run, "T1 done", |e| task_event(e, "task.succeeded", "T1")).await;

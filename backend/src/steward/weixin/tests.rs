@@ -6,12 +6,12 @@
 use crate::db::Lapse;
 use crate::lang::Lang;
 use crate::orchestrator::{App, test_app_with};
+use crate::testkit::until;
 use axum::extract::{RawQuery, State};
 use axum::http::{HeaderMap, StatusCode};
 use axum::routing::{get, post};
 use serde_json::{Value, json};
 use std::collections::VecDeque;
-use std::path::Path;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -165,28 +165,13 @@ fn ready(name: &str, url: &str) -> Arc<App> {
     let home = crate::scratch::dir(&format!("weixin-{name}")).join("home");
     let url = url.to_string();
     let app = test_app_with(&home, |c| c.weixin_url = url);
-    super::super::sidecar::stand_in(
-        &app.cfg.layout,
-        &Path::new(env!("CARGO_MANIFEST_DIR")).join("testdata/fake_pi.py"),
-    );
-    app.save_steward_settings(&json!({ "api": "openai", "model": "m-1", "key": "sk-model-key" })).unwrap();
-    app.steward_consent(&json!({ "agree": true })).unwrap();
+    crate::testkit::stand_in_steward(&app);
+    crate::testkit::set_up_steward(&app, json!({}));
     app
 }
 
 fn weixin(app: &App) -> Value {
     app.steward_view(Lang::Zh, None).unwrap()["weixin"].clone()
-}
-
-/// Wait until `ok` holds, for a few seconds at most.
-async fn until(what: &str, mut ok: impl FnMut() -> bool) {
-    for _ in 0..300 {
-        if ok() {
-            return;
-        }
-        tokio::time::sleep(Duration::from_millis(20)).await;
-    }
-    panic!("never happened: {what}");
 }
 
 async fn step_is(app: &App, step: &str) {
@@ -371,10 +356,7 @@ async fn a_message_fetched_again_is_answered_once_and_receiving_resumes_from_the
     until("answered", || s.lock().unwrap().sent.len() == 1).await;
     // A restart: the same home, receiving again from where it was kept.
     let again = test_app_with(app.cfg.layout.home(), |c| c.weixin_url = url.clone());
-    super::super::sidecar::stand_in(
-        &again.cfg.layout,
-        &Path::new(env!("CARGO_MANIFEST_DIR")).join("testdata/fake_pi.py"),
-    );
+    crate::testkit::stand_in_steward(&again);
     let old = app.steward.weixin.receiving.lock().unwrap().take().unwrap();
     old.poll.abort();
     old.answer.abort();

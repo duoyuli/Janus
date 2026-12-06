@@ -34,7 +34,7 @@ async fn a_skill_found_in_the_catalog_is_read_recorded_and_counted() {
         md.contains("description: 每项任务开始时，先读这份目录"),
         "the run's language, when to read it first: {md}"
     );
-    let calls = std::fs::read_to_string(h.dir.join("fake/calls.log")).unwrap();
+    let calls = h.calls();
     assert!(calls.contains("skill notes read"), "the agent found notes in the catalog: {calls}");
 
     // Reading the router is not using a skill; reading notes' SKILL.md is, once.

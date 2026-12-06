@@ -10,15 +10,8 @@ use crate::db::{MessageKind, TeamNoteKind};
 /// Set up the steward of `h`'s app with the team of its workspace at `access`, and note what
 /// its runs do.
 fn steward(h: &Harness, access: &str) {
-    let fake = Path::new(env!("CARGO_MANIFEST_DIR")).join("testdata/fake_pi.py");
-    crate::steward::sidecar::stand_in(&h.app.cfg.layout, &fake);
-    h.app
-        .save_steward_settings(&json!({
-            "api": "openai", "baseUrl": "https://example.test/v1", "model": "m-1", "key": "sk-k",
-            "teams": { "ws": access },
-        }))
-        .unwrap();
-    h.app.steward_consent(&json!({ "agree": true })).unwrap();
+    crate::testkit::stand_in_steward(&h.app);
+    crate::testkit::set_up_steward(&h.app, json!({ "teams": { "ws": access } }));
     h.app.watch_team_notes();
 }
 

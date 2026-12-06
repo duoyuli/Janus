@@ -5,10 +5,10 @@
 
 use super::connectors::{AllowAsk, ConnectAsk, ConnectChoice};
 use crate::orchestrator::{App, test_app_with};
+use crate::testkit::until;
 use serde_json::{Value, json};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
-use std::time::Duration;
 
 /// The stand-in servers on a free port, stopped when this is dropped.
 struct Servers {
@@ -56,11 +56,7 @@ fn ready(name: &str) -> (Arc<App>, Servers) {
         c.connectors_url = base;
         c.mail_url = mail;
     });
-    app.save_steward_settings(
-        &json!({ "api": "openai", "baseUrl": "https://example.test/v1", "model": "m-1", "key": "sk-secret-key-123" }),
-    )
-    .unwrap();
-    app.steward_consent(&json!({ "agree": true })).unwrap();
+    crate::testkit::set_up_steward(&app, json!({}));
     (app, servers)
 }
 
@@ -74,17 +70,6 @@ fn choice(v: Value) -> ConnectChoice {
 
 fn flow_of(view: &Value) -> String {
     view["flow"].as_str().unwrap().to_string()
-}
-
-/// Wait until `done`, at most ten seconds.
-async fn until(what: &str, mut done: impl FnMut() -> bool) {
-    for _ in 0..200 {
-        if done() {
-            return;
-        }
-        tokio::time::sleep(Duration::from_millis(50)).await;
-    }
-    panic!("never: {what}");
 }
 
 /// The items source `id` keeps, by title.
@@ -430,11 +415,7 @@ fn ready_on_this_mac(name: &str, data: &Value) -> (Arc<App>, PathBuf, PathBuf) {
     std::fs::set_permissions(&helper, std::fs::Permissions::from_mode(0o755)).unwrap();
     let path = helper.display().to_string();
     let app = test_app_with(&dir.join("home"), |c| c.apple_helper = path);
-    app.save_steward_settings(
-        &json!({ "api": "openai", "baseUrl": "https://example.test/v1", "model": "m-1", "key": "sk-secret-key-123" }),
-    )
-    .unwrap();
-    app.steward_consent(&json!({ "agree": true })).unwrap();
+    crate::testkit::set_up_steward(&app, json!({}));
     let log = PathBuf::from(format!("{}.log", file.display()));
     (app, file, log)
 }

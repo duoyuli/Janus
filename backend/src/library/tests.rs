@@ -10,14 +10,7 @@ fn app(name: &str) -> (Arc<App>, PathBuf) {
 }
 
 fn sh(dir: &Path, args: &[&str]) {
-    let ok = std::process::Command::new("git")
-        .args(["-c", "user.name=t", "-c", "user.email=t@t", "-c", "commit.gpgsign=false"])
-        .args(args)
-        .current_dir(dir)
-        .status()
-        .unwrap()
-        .success();
-    assert!(ok, "git {args:?}");
+    crate::testkit::git(dir, args);
 }
 
 fn skill_folder(dir: &Path, name: &str, body: &str) {

@@ -5,10 +5,6 @@ use super::chats::{chat, replied, with_library_server};
 use super::*;
 use crate::lang::Lang;
 
-fn calls(h: &Harness) -> String {
-    std::fs::read_to_string(h.dir.join("fake").join("calls.log")).unwrap_or_default()
-}
-
 /// A project folder of the person's with a file in it, outside Git. The scripted agent answers
 /// as in a chat in a folder under a `chats` one.
 fn project(h: &Harness) -> PathBuf {
@@ -44,7 +40,7 @@ async fn an_agent_itself_works_in_a_project_folder() {
     let member = &row.config["team"][0];
     assert_eq!((member["name"].as_str(), member["role_id"].as_str()), (Some("Fake"), Some("")));
     assert_eq!(member["role_prompt"], "", "no employee's instructions");
-    let log = calls(&h);
+    let log = h.calls();
     assert!(log.contains(&format!("chat session {}", folder.display())), "the session opens in the folder: {log}");
     let mcp = log.lines().find(|l| l.starts_with("mcp ")).unwrap();
     assert!(mcp.contains(crate::library::MCP_ROUTER), "the library reaches it as it reaches an employee: {mcp}");

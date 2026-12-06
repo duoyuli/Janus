@@ -100,8 +100,7 @@ async fn a_run_that_is_not_live_comes_back_once() {
         c.kill().await;
     }
     tokio::time::sleep(Duration::from_secs(1)).await;
-    let calls = h.dir.join("fake/calls.log");
-    let loads = || std::fs::read_to_string(&calls).unwrap().lines().filter(|l| l.starts_with("load ")).count();
+    let loads = || h.calls().lines().filter(|l| l.starts_with("load ")).count();
     let loaded_before = loads();
 
     let send = |text: &'static str| {
@@ -258,14 +257,13 @@ async fn a_new_goal_stops_the_leads_turn_and_goes_in_as_its_goal_command() {
     assert_eq!(sent, ["/goal 只加除法， 先不做乘方"], "one line, as the first goal went");
     // The fake lead was still on its first goal (no lead-go yet): that turn is stopped, and the
     // agent gets the new goal as a prompt of its own.
-    let calls = h.dir.join("fake/calls.log");
     for _ in 0..100 {
-        if std::fs::read_to_string(&calls).unwrap_or_default().contains("goal 只加除法， 先不做乘方") {
+        if h.calls().contains("goal 只加除法， 先不做乘方") {
             break;
         }
         tokio::time::sleep(Duration::from_millis(100)).await;
     }
-    let log = std::fs::read_to_string(&calls).unwrap_or_default();
+    let log = h.calls();
     assert!(
         log.lines().any(|l| l == "goal 只加除法， 先不做乘方"),
         "the agent's own /goal, not words in a message: {log}"

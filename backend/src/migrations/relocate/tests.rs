@@ -1,30 +1,9 @@
 //! Version 14 moving a home of the first layout into the categories of `Layout`.
 
 use super::*;
+use crate::testkit::{git, resolved_dir, write};
 use rusqlite::{Connection, params};
 use serde_json::{Value, json};
-
-fn temp_home(name: &str) -> PathBuf {
-    let dir = crate::scratch::dir(&format!("relocate-{name}"));
-    // Recorded paths are resolved ones (`/private/var/…` for `/var/…`), as a worktree's is.
-    dir.canonicalize().unwrap()
-}
-
-fn write(path: &Path, text: &str) {
-    std::fs::create_dir_all(path.parent().unwrap()).unwrap();
-    std::fs::write(path, text).unwrap();
-}
-
-fn git(dir: &Path, args: &[&str]) -> String {
-    let out = std::process::Command::new("git")
-        .args(["-c", "user.name=t", "-c", "user.email=t@t"])
-        .args(args)
-        .current_dir(dir)
-        .output()
-        .unwrap();
-    assert!(out.status.success(), "git {args:?}: {}", String::from_utf8_lossy(&out.stderr));
-    String::from_utf8_lossy(&out.stdout).trim().to_string()
-}
 
 /// A home of the first layout, with a run in a worktree, a chat, an agent and a library item,
 /// moves into the categories: every file lands in its new place, every recorded path follows
@@ -32,7 +11,7 @@ fn git(dir: &Path, args: &[&str]) -> String {
 /// and running the step again changes nothing.
 #[test]
 fn version_14_moves_the_first_layout_into_categories() {
-    let h = temp_home("v14");
+    let h = resolved_dir("relocate-v14");
     let hs = h.to_string_lossy().to_string();
     let p = |rel: &str| h.join(rel);
 

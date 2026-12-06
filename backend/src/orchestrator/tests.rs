@@ -492,14 +492,7 @@ fn cancelling_is_the_status() {
 fn untracked_files_come_with_their_content() {
     let dir = crate::scratch::dir("untracked-diff");
     let git = |args: &[&str]| {
-        let ok = std::process::Command::new("git")
-            .args(["-c", "user.name=t", "-c", "user.email=t@t"])
-            .args(args)
-            .current_dir(&dir)
-            .status()
-            .unwrap()
-            .success();
-        assert!(ok, "git {args:?}");
+        crate::testkit::git(&dir, args);
     };
     git(&["init", "-q"]);
     std::fs::write(dir.join("a.txt"), "a\n").unwrap();

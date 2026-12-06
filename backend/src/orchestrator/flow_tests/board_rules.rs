@@ -111,7 +111,7 @@ async fn a_failed_attempt_is_retried_after_a_pause() {
     assert!(prompt.contains("上一次尝试因为") && prompt.contains("scripted failure"), "it is told why: {prompt}");
     assert!(!prompt.contains("验收标准"), "the task is not given again: {prompt}");
     let sid = opened[0]["session"].as_str().unwrap();
-    assert!(std::fs::read_to_string(h.dir.join("fake/calls.log")).unwrap().contains(&format!("load {sid}")));
+    assert!(h.calls().contains(&format!("load {sid}")));
     let scheduled = evs.iter().find(|e| e.kind.as_str() == "task.retry_scheduled").unwrap();
     assert!(scheduled.data.as_ref().unwrap()["strategy"].as_str().unwrap().starts_with("回到原来的会话"));
     finish_lead(&h);

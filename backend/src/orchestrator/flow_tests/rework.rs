@@ -146,7 +146,7 @@ async fn verifier_receives_targeted_evidence_and_drives_warm_fix_and_reverify() 
     assert_eq!(handoff["checks"][0]["passed"], false);
     let prompt = t2_started["prompt"].as_str().unwrap();
     assert!(prompt.contains("rejected") && prompt.contains(handoff["checks"][0]["evidence"].as_str().unwrap()));
-    let calls = std::fs::read_to_string(h.dir.join("fake/calls.log")).unwrap();
+    let calls = h.calls();
     assert!(calls.contains(&format!("load {t1_sid}")), "{calls}");
 
     finish_lead(&h);
@@ -360,7 +360,7 @@ async fn rework_goes_back_into_the_original_session_and_is_rechecked() {
         evs.iter().filter(|e| e.kind.as_str() == "orchestration.accepted").count() == 1,
         "no new subtasks for the rework"
     );
-    let calls = std::fs::read_to_string(h.dir.join("fake/calls.log")).unwrap();
+    let calls = h.calls();
     for sid in [&t1a["session"], &v1a["session"]] {
         assert!(calls.contains(&format!("load {}", sid.as_str().unwrap())), "{calls}");
     }

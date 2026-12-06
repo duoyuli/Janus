@@ -95,7 +95,7 @@ async fn agent_requests_reach_the_person() {
         started.data.as_ref().unwrap()["config"]["controls"].get("plan_mode").is_none(),
         "plan mode is not a role choice"
     );
-    let calls = std::fs::read_to_string(h.dir.join("fake/calls.log")).unwrap();
+    let calls = h.calls();
     assert!(calls.contains("set mode \"full\"") && calls.contains("set plan_mode false"), "{calls}");
     assert!(!calls.contains("set plan_mode true"), "{calls}");
     let _ = std::fs::remove_dir_all(&h.dir);
@@ -390,14 +390,13 @@ async fn sessions_show_what_the_agent_shows_and_take_its_controls() {
         &run,
         json!({ "type": "control", "task": "T1", "agent": "", "id": "mode", "value": "full", "via": "config" }),
     );
-    let calls = h.dir.join("fake/calls.log");
     for _ in 0..50 {
-        if std::fs::read_to_string(&calls).unwrap_or_default().contains("set mode \"full\"") {
+        if h.calls().contains("set mode \"full\"") {
             break;
         }
         tokio::time::sleep(Duration::from_millis(100)).await;
     }
-    assert!(std::fs::read_to_string(&calls).unwrap().contains("set mode \"full\""));
+    assert!(h.calls().contains("set mode \"full\""));
     wait_until(&h.app, &run, "control recorded", |e| {
         e.iter().any(|e| e.kind.as_str() == "session.control" && e.data.as_ref().unwrap()["by"] == "user")
     })
@@ -411,12 +410,12 @@ async fn sessions_show_what_the_agent_shows_and_take_its_controls() {
     }
     act(&h, &run, json!({ "type": "message", "task": "T1", "agent": "", "text": "看看 @pay.js 还有 @nope.js" }));
     for _ in 0..50 {
-        if std::fs::read_to_string(&calls).unwrap_or_default().contains("links pay.js") {
+        if h.calls().contains("links pay.js") {
             break;
         }
         tokio::time::sleep(Duration::from_millis(100)).await;
     }
-    let log = std::fs::read_to_string(&calls).unwrap();
+    let log = h.calls();
     assert!(log.contains("links pay.js\n"), "only the file that exists is linked: {log}");
     act(&h, &run, json!({ "type": "finish", "task": "T1", "agent": "" }));
     wait_until(&h.app, &run, "T1 done", |e| task_event(e, "task.succeeded", "T1")).await;

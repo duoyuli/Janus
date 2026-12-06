@@ -36,6 +36,8 @@ mod setup_view;
 mod status;
 mod steward;
 mod teamwork;
+#[cfg(test)]
+mod testkit;
 mod text;
 mod traces;
 mod usage;

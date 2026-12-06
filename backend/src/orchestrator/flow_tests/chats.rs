@@ -4,10 +4,6 @@
 use super::*;
 use crate::agents::RoleFile;
 
-fn calls(h: &Harness) -> String {
-    std::fs::read_to_string(h.dir.join("fake").join("calls.log")).unwrap_or_default()
-}
-
 pub(super) fn replied(evs: &[Event], text: &str) -> bool {
     evs.iter().any(|e| e.kind.as_str() == "agent.message" && e.text.contains(&format!("回复：{text}")))
 }
@@ -39,7 +35,7 @@ async fn a_chat_talks_with_one_employee_in_its_own_directory() {
         evs.iter().any(|e| e.kind.as_str() == "agent.status" && e.data.as_ref().is_some_and(|d| d["turn"] == "idle"))
     })
     .await;
-    assert!(calls(&h).contains("chat session"), "the session opens before anything is said");
+    assert!(h.calls().contains("chat session"), "the session opens before anything is said");
     assert!(!has(&events(&h.app, &id), "agent.message"), "the agent says nothing before the person writes");
     assert_eq!(
         serde_json::to_value(h.app.db.run(&id).unwrap().unwrap()).unwrap()["goal"],
@@ -65,7 +61,7 @@ async fn a_chat_talks_with_one_employee_in_its_own_directory() {
     let team = row["config"]["team"].as_array().unwrap();
     assert_eq!(team.len(), 1, "the employee is the only member");
     assert_eq!(team[0]["role_id"], "m1");
-    let log = calls(&h);
+    let log = h.calls();
     assert!(
         log.contains(&format!("chat session {}", dir.display())),
         "the session works in the chat's directory: {log}"
@@ -83,7 +79,7 @@ async fn a_chat_talks_with_one_employee_in_its_own_directory() {
 
     act(&h, &id, json!({ "type": "message", "agent": "lead", "text": "第二条" }));
     wait_until(&h.app, &id, "the second reply", |e| replied(e, "第二条")).await;
-    assert_eq!(log.matches("chat session").count(), calls(&h).matches("chat session").count(), "the same session");
+    assert_eq!(log.matches("chat session").count(), h.calls().matches("chat session").count(), "the same session");
     assert_eq!(
         serde_json::to_value(h.app.db.run(&id).unwrap().unwrap()).unwrap()["goal"],
         "你好\n第二行",
@@ -112,7 +108,7 @@ async fn a_chat_agent_cannot_reach_a_board() {
     with_library_server(&h).await;
     let id = chat(&h, "m1", "你好").await;
     wait_until(&h.app, &id, "the first reply", |e| replied(e, "你好")).await;
-    let log = calls(&h);
+    let log = h.calls();
     let mcp: Value = serde_json::from_str(log.lines().find(|l| l.starts_with("mcp ")).unwrap()[4..].trim()).unwrap();
     let url = mcp.as_array().unwrap().iter().find_map(|s| s["url"].as_str()).unwrap().to_string();
     let (_, token, seat) = mcp_credential(&url).unwrap();
@@ -140,7 +136,7 @@ async fn a_hiring_chat_proposes_employees_the_person_creates() {
     h.app.db.put_config(ConfigKind::Role, "m1", &r, now_ms()).unwrap();
     let id = chat(&h, "m1", "你好").await;
     wait_until(&h.app, &id, "the first reply", |e| replied(e, "你好")).await;
-    let log = calls(&h);
+    let log = h.calls();
     let mcp: Value = serde_json::from_str(log.lines().find(|l| l.starts_with("mcp ")).unwrap()[4..].trim()).unwrap();
     let url = mcp.as_array().unwrap().iter().find_map(|s| s["url"].as_str().filter(|u| u.ends_with("/lead"))).unwrap();
     let (_, token, seat) = mcp_credential(url).unwrap();
@@ -295,7 +291,7 @@ pub(super) async fn restart(h: &Harness, id: &str) {
 
 /// The system layers the stand-in agent saw, in order: (`new` or `load`, session, layer).
 fn layers(h: &Harness) -> Vec<(String, String, String)> {
-    calls(h)
+    h.calls()
         .lines()
         .filter_map(|l| l.strip_prefix("layer "))
         .map(|l| {
@@ -337,7 +333,7 @@ async fn a_chat_reopens_with_the_next_message() {
     let body = json!({ "type": "message", "agent": "lead", "text": "还在吗" });
     assert!(matches!(h.app.request_action(&id, &req(body)).await, Ok(ActionReply::Done)));
     wait_until(&h.app, &id, "the reply after reopening", |e| replied(e, "还在吗")).await;
-    assert!(calls(&h).contains(&format!("load {sid}")), "the old session is loaded");
+    assert!(h.calls().contains(&format!("load {sid}")), "the old session is loaded");
     assert_eq!(status(&h.app, &id), "running");
     let seen = layers(&h);
     assert_eq!(seen.len(), 2, "{seen:?}");

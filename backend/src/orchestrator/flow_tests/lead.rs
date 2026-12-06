@@ -22,7 +22,7 @@ async fn goal_mode_orchestrates_through_the_board() {
         .unwrap();
     let calls = h.dir.join("fake/calls.log");
     for _ in 0..100 {
-        if std::fs::read_to_string(&calls).unwrap_or_default().contains("goal 写一份笔记") {
+        if h.calls().contains("goal 写一份笔记") {
             break;
         }
         tokio::time::sleep(Duration::from_millis(100)).await;
@@ -332,7 +332,7 @@ async fn goal_mode_resumes_the_leads_own_session() {
     ] {
         assert!(resumed.contains(told), "{told}: {resumed}");
     }
-    let log = std::fs::read_to_string(&calls).unwrap();
+    let log = h.calls();
     assert!(log.contains(&format!("load {lead_sid}")), "{log}");
     // Loaded with the very layer it opened with: nothing new is put in.
     let layer = |how: &str| {
@@ -401,7 +401,7 @@ async fn goal_mode_resumes_in_a_new_session_when_the_lead_cannot_load() {
     app2.recover().unwrap();
     app2.resume_run(&run).await.unwrap();
     lead_started(2).await;
-    assert!(std::fs::read_to_string(&calls).unwrap().contains("brief ok resumed"), "the lead is told it continues");
+    assert!(h.calls().contains("brief ok resumed"), "the lead is told it continues");
     let evs = events(&app2, &run);
     let restart = evs.iter().rposition(|e| e.kind.as_str() == "run.recovered").unwrap();
     let brief = evs[restart..]
@@ -439,15 +439,14 @@ async fn board_events_are_pushed_into_a_steerable_lead() {
     let h = harness("push", &[("lead", false), ("m1", true)], json!({ "T1": ["ask", "ok"] }));
     std::fs::write(h.dir.join("fake/steer"), "").unwrap();
     let run = start(&h, json!([task("T1", "m1", json!({}))])).await;
-    let calls = h.dir.join("fake/calls.log");
     for _ in 0..100 {
-        let log = std::fs::read_to_string(&calls).unwrap_or_default();
+        let log = h.calls();
         if log.contains("steer [Janus 看板推送]") && log.contains("[提问] T1") {
             break;
         }
         tokio::time::sleep(Duration::from_millis(100)).await;
     }
-    let log = std::fs::read_to_string(&calls).unwrap_or_default();
+    let log = h.calls();
     assert!(log.contains("steer [Janus 看板推送]") && log.contains("[提问] T1"), "{log}");
     let evs = events(&h.app, &run);
     assert!(evs.iter().any(|e| e.kind.as_str() == "session.prompt"
@@ -500,7 +499,7 @@ async fn a_goal_that_never_settles_is_confirmed_with_the_lead() {
     .await;
     finish_lead(&h);
     wait_delivered(&h.app, &run).await;
-    let calls = std::fs::read_to_string(h.dir.join("fake/calls.log")).unwrap();
+    let calls = h.calls();
     assert!(calls.contains("goal check") && calls.contains("goal clear"), "{calls}");
     let evs = events(&h.app, &run);
     assert!(
@@ -554,14 +553,13 @@ async fn a_lead_that_breaks_off_goes_back_into_its_session() {
     let run =
         h.app.create_run(NewRun { goal: "测试".into(), workspace: "ws".into(), ..Default::default() }).await.unwrap();
     wait_until(&h.app, &run, "the lead reopened", |e| has(e, "lead.failed")).await;
-    let calls = h.dir.join("fake/calls.log");
     for _ in 0..100 {
-        if std::fs::read_to_string(&calls).unwrap_or_default().contains("lead resumed") {
+        if h.calls().contains("lead resumed") {
             break;
         }
         tokio::time::sleep(Duration::from_millis(100)).await;
     }
-    let log = std::fs::read_to_string(&calls).unwrap();
+    let log = h.calls();
     let failed = events(&h.app, &run).into_iter().find(|e| e.kind == "lead.failed").unwrap();
     assert_eq!(failed.data.as_ref().unwrap()["next"], "reopen");
     let sid = events(&h.app, &run)

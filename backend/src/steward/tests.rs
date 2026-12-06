@@ -15,18 +15,14 @@ pub(super) fn dir(name: &str) -> PathBuf {
 fn app(name: &str) -> (Arc<App>, PathBuf) {
     let d = dir(name);
     let app = test_app(&d.join("home"));
-    sidecar::stand_in(&app.cfg.layout, &Path::new(env!("CARGO_MANIFEST_DIR")).join("testdata/fake_pi.py"));
+    crate::testkit::stand_in_steward(&app);
     (app, d)
 }
 
 /// An app set up the way the app's setup sheet leaves it: model, key, consent.
 pub(super) fn ready(name: &str) -> (Arc<App>, PathBuf) {
     let (app, d) = app(name);
-    app.save_steward_settings(
-        &json!({ "api": "openai", "baseUrl": "https://example.test/v1", "model": "m-1", "key": "sk-secret-key-123" }),
-    )
-    .unwrap();
-    app.steward_consent(&json!({ "agree": true })).unwrap();
+    crate::testkit::set_up_steward(&app, json!({}));
     (app, d)
 }
 
