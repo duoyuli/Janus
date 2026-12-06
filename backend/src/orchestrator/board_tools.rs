@@ -642,42 +642,8 @@ fn answer_note(lang: Lang, d: &Value) -> String {
 pub(super) fn board_entry(run: &Run, e: &Event) -> Option<String> {
     let lang = run.lang;
     let d = e.data.clone().unwrap_or_default();
-    // The person's answer to a decision the lead handed them (`ask_user`): addressed to the lead,
-    // about no task.
-    if e.kind() == EventKind::QuestionAnswered && e.task.is_none() && e.to.as_deref() == Some("lead") {
-        let note = answer_note(lang, &d);
-        let answer = d["answer"].as_str().unwrap_or("");
-        return Some(tr!(
-            lang,
-            "- [用户决定] 用户回答了你交出的问题：{answer}{note}",
-            "- [User decision] The user's answer to the question you handed them: {answer}{note}"
-        ));
-    }
-    // The person stepping into a collaborator's session: the lead runs the board, so it hears of
-    // it, with its next wake-up (this does not wake it by itself).
-    // @project-doc docs/domains/20261031-goal_mode.md#board_flow
-    if e.actor == "user"
-        && let Some(entry) = user_intervention(run, e, &d)
-    {
+    if let Some(entry) = lead_entry(run, e, &d) {
         return Some(entry);
-    }
-    // The lead's own edit after it handed out subtasks: from then on it only manages.
-    if e.kind() == EventKind::LeadEdited {
-        let paths = paths(&d, lang);
-        return Some(tr!(
-            lang,
-            "- [负责人改了文件] 派出子任务后你改了 {paths}，这些改动没有经过任何子任务的验收。",
-            "- [Lead changed files] After handing out subtasks you changed {paths}; no subtask's acceptance covered these changes."
-        ));
-    }
-    // The lead's own call to a library tool after it handed out subtasks: noted, never blocked.
-    if e.kind() == EventKind::LeadRouted {
-        let tool = d["tool"].as_str().unwrap_or_default();
-        return Some(tr!(
-            lang,
-            "- [负责人用了资源库工具] 派出子任务后你调用了 {tool}，这次调用会列为交付风险。",
-            "- [Lead used a library tool] After handing out subtasks you called {tool}; the call is listed as a delivery risk."
-        ));
     }
     let task = e.task.as_deref()?;
     let who = |agent: &str| run.member(agent).map(|m| m.name.clone()).unwrap_or_else(|| agent.to_string());
@@ -688,7 +654,6 @@ pub(super) fn board_entry(run: &Run, e: &Event) -> Option<String> {
     };
     let name = who(&agent);
     let it = titled(lang, task, &title);
-    let sep = list_sep(lang);
     Some(match e.kind() {
         EventKind::AttemptStarted => {
             let n = e.attempt.unwrap_or(1);
@@ -707,150 +672,7 @@ pub(super) fn board_entry(run: &Run, e: &Event) -> Option<String> {
         }
         // Inlined up to a budget: enough to decide what to do next; the full result stays one
         // `janus.board` call away, so a long run does not fill the lead's context.
-        EventKind::TaskSucceeded => {
-            let st = run.st.lock().unwrap();
-            let t = st.tasks.iter().find(|t| t.def.id == task)?;
-            let r = t.result.clone().unwrap_or_default();
-            let arts: Vec<String> = t.artifacts.iter().map(|a| a.path.clone()).collect();
-            let checks: Vec<String> = r.checks.iter().map(|c| clip(&c.line(lang), 60 + INLINE_ITEM)).collect();
-            let (evidence, more_evidence) = inline_list(&r.evidence, lang);
-            let (risks, more_risks) = inline_list(&r.risks, lang);
-            let totals = Summary::of_in(&t.def.accept, &r.checks, lang);
-            let (reminders, more_reminders) = inline_list(&totals.reminders, lang);
-            // Who checked this task independently, once they are done: their verdict is separate
-            // from the executor's own evidence.
-            let verifiers: Vec<String> = st
-                .tasks
-                .iter()
-                .filter(|v| v.def.verifies.as_deref() == Some(task) && v.status().terminal())
-                .map(|v| {
-                    let id = &v.def.id;
-                    match v.verdict() {
-                        Some(vd) => {
-                            let label = vd.label_in(lang);
-                            tr!(lang, "{id} 判定「{label}」", "{id} verdict \"{label}\"")
-                        }
-                        None => format!("{id} {}", v.status().label_in(lang)),
-                    }
-                })
-                .collect();
-            let clipped = more_evidence
-                || more_risks
-                || more_reminders
-                || r.summary.chars().count() > INLINE_SUMMARY
-                || r.checks.iter().any(|c| c.line(lang).chars().count() > 60 + INLINE_ITEM);
-            let gaps: Vec<&str> = d["traceGaps"].as_array().into_iter().flatten().filter_map(|g| g.as_str()).collect();
-            let verdict = t.verdict();
-            let summary = clip(&r.summary, INLINE_SUMMARY);
-            let mut msg = match (&verifies, verdict) {
-                (Some(target), Some(vd)) => {
-                    let label = vd.label_in(lang);
-                    let tag = match vd {
-                        Verdict::Approved => lang.pick("完成", "Done"),
-                        Verdict::Rejected | Verdict::Inconclusive => lang.pick("验证未通过", "Verification not passed"),
-                    };
-                    tr!(
-                        lang,
-                        "- [{tag}] {it}· {name} 验证 {target}，判定「{label}」：{summary}",
-                        "- [{tag}] {it} · {name} verified {target}, verdict \"{label}\": {summary}"
-                    )
-                }
-                _ => tr!(lang, "- [完成] {it}· {name}：{summary}", "- [Done] {it} · {name}: {summary}"),
-            };
-            if let Some(ms) = d["durationMs"].as_i64() {
-                let context = d["contextRatio"]
-                    .as_f64()
-                    .map(|r| {
-                        let pct = format!("{:.0}%", r * 100.0);
-                        tr!(lang, " · 会话上下文 {pct}", " · session context {pct}")
-                    })
-                    .unwrap_or_default();
-                let took = crate::text::duration(ms, lang);
-                msg.push_str(&tr!(lang, "\n  用时：{took}{context}", "\n  Time: {took}{context}"));
-            }
-            let (criteria, passed) = (totals.criteria, totals.passed);
-            msg.push_str(&tr!(
-                lang,
-                "\n  验收标准：{criteria} 条，通过 {passed} 条",
-                "\n  Acceptance criteria: {criteria}, {passed} passed"
-            ));
-            let counts = totals.counts(lang);
-            msg.push_str(&tr!(lang, "\n  证据方法：{counts}", "\n  Evidence methods: {counts}"));
-            if !reminders.is_empty() {
-                msg.push_str(&tr!(
-                    lang,
-                    "\n  提醒（不影响是否通过）：{reminders}",
-                    "\n  Reminders (they do not affect passing): {reminders}"
-                ));
-            }
-            if !checks.is_empty() {
-                let checks = checks.join(item_sep(lang));
-                msg.push_str(&tr!(lang, "\n  逐条验收：{checks}", "\n  Checks: {checks}"));
-            }
-            if !evidence.is_empty() {
-                msg.push_str(&tr!(lang, "\n  其他证据：{evidence}", "\n  Other evidence: {evidence}"));
-            }
-            if !verifiers.is_empty() {
-                let verifiers = verifiers.join(sep);
-                msg.push_str(&tr!(lang, "\n  独立验证：{verifiers}", "\n  Independent verification: {verifiers}"));
-            }
-            // A verification says whether it checked the files the verified task handed in.
-            if let Some(target) = &verifies
-                && let Some(now) = &r.files
-                && let Some(earlier) =
-                    st.tasks.iter().find(|x| &x.def.id == target).and_then(|x| x.result.as_ref()?.files.as_ref())
-            {
-                msg.push_str(&format!("\n  {}", crate::teamwork::FilesSince::of(earlier, now).for_lead(target, lang)));
-            }
-            if !risks.is_empty() {
-                msg.push_str(&tr!(lang, "\n  风险：{risks}", "\n  Risks: {risks}"));
-            }
-            if !arts.is_empty() {
-                let arts = arts.join(sep);
-                msg.push_str(&tr!(lang, "\n  产物：{arts}", "\n  Artifacts: {arts}"));
-            }
-            if verifies.is_some() && matches!(verdict, Some(Verdict::Rejected | Verdict::Inconclusive)) {
-                msg.push_str(&tr!(
-                    lang,
-                    "\n  返工用 janus.retry 发回有问题的子任务，from 填 {task}。",
-                    "\n  To rework, send the subtask at fault back with janus.retry, from set to {task}."
-                ));
-                let downstream: Vec<_> = st
-                    .tasks
-                    .iter()
-                    .filter(|d| {
-                        matches!(d.status(), TaskStatus::Pending | TaskStatus::Blocked)
-                            && d.def.deps.iter().any(|dep| dep == task)
-                            && d.planned_seq < e.seq
-                    })
-                    .map(|d| d.def.id.as_str())
-                    .collect();
-                if !downstream.is_empty() {
-                    let downstream = downstream.join(sep);
-                    msg.push_str(&tr!(
-                        lang,
-                        "\n  受这个判定阻塞的下游：{downstream}",
-                        "\n  Downstream blocked by this verdict: {downstream}"
-                    ));
-                }
-            }
-            if !gaps.is_empty() {
-                let gaps = gaps.join(item_sep(lang));
-                msg.push_str(&tr!(
-                    lang,
-                    "\n  痕迹核对（结果和工作目录对不上）：{gaps}",
-                    "\n  Trace check (the result and the working directory disagree): {gaps}"
-                ));
-            }
-            if clipped {
-                msg.push_str(&tr!(
-                    lang,
-                    "\n  （有删节，完整结果见 janus.board {task}）",
-                    "\n  (Clipped; janus.board {task} has the full result)"
-                ));
-            }
-            msg
-        }
+        EventKind::TaskSucceeded => succeeded_entry(run, e, &d, task, &it, &name, &verifies)?,
         EventKind::TaskConflict if d["byLead"] == true => {
             let paths = paths(&d, lang);
             tr!(
@@ -932,61 +754,8 @@ pub(super) fn board_entry(run: &Run, e: &Event) -> Option<String> {
             let text = d["text"].as_str().unwrap_or(&e.text);
             tr!(lang, "- [{label}] {it}· {name}：{text}", "- [{label}] {it} · {name}: {text}")
         }
-        EventKind::TaskSplitRequested => {
-            let items: Vec<String> = d["subtasks"]
-                .as_array()
-                .into_iter()
-                .flatten()
-                .enumerate()
-                .map(|(i, s)| {
-                    let owns = s["owns"]
-                        .as_array()
-                        .map(|a| a.iter().filter_map(|p| p.as_str()).collect::<Vec<_>>().join(sep))
-                        .filter(|o| !o.is_empty())
-                        .map(|o| tr!(lang, "（负责 {o}）", " (owns {o})"))
-                        .unwrap_or_default();
-                    let title = s["title"].as_str().unwrap_or(lang.pick("子任务", "subtask"));
-                    format!("{}. {title}{owns}", i + 1)
-                })
-                .collect();
-            let completed = d["completed"]
-                .as_str()
-                .filter(|s| !s.is_empty())
-                .map(|s| {
-                    let s = clip(s, INLINE_ITEM);
-                    tr!(lang, "\n  已完成部分：{s}", "\n  Done so far: {s}")
-                })
-                .unwrap_or_default();
-            let (reason, items) =
-                (clip(d["reason"].as_str().unwrap_or(&e.text), INLINE_ITEM), items.join(item_sep(lang)));
-            tr!(
-                lang,
-                "- [请求拆分] {it}· {name}：{reason}{completed}\n  建议拆出：{items}",
-                "- [Split requested] {it} · {name}: {reason}{completed}\n  Proposed subtasks: {items}"
-            )
-        }
-        EventKind::QuestionAsked => {
-            let options: Vec<String> = d["options"]
-                .as_array()
-                .map(|a| a.iter().filter_map(|x| x.as_str().map(str::to_owned)).collect())
-                .unwrap_or_default();
-            let question = d["question"].as_str().unwrap_or(&e.text);
-            let options = if options.is_empty() {
-                String::new()
-            } else {
-                let options = options.join(" / ");
-                tr!(lang, "（选项：{options}）", " (options: {options})")
-            };
-            let options = match d["recommend"].as_str() {
-                Some(r) => options + &tr!(lang, "，建议：{r}", "; recommends: {r}"),
-                None => options,
-            };
-            tr!(
-                lang,
-                "- [提问] {it}· {name} 等你回答：{question}{options}",
-                "- [Question] {it} · {name} waits for your answer: {question}{options}"
-            )
-        }
+        EventKind::TaskSplitRequested => split_entry(lang, e, &d, &it, &name),
+        EventKind::QuestionAsked => question_entry(lang, e, &d, &it, &name),
         EventKind::ApprovalRequested | EventKind::InputRequested => {
             let text = &e.text;
             tr!(
@@ -1025,4 +794,264 @@ pub(super) fn board_entry(run: &Run, e: &Event) -> Option<String> {
         }
         _ => return None,
     })
+}
+
+/// The entries about the lead itself, or about the person stepping in: the answer to a decision
+/// the lead handed the person, the person in a collaborator's session, and the lead's own edits
+/// and library calls after it handed out subtasks.
+fn lead_entry(run: &Run, e: &Event, d: &Value) -> Option<String> {
+    let lang = run.lang;
+    // The person's answer to a decision the lead handed them (`ask_user`): addressed to the lead,
+    // about no task.
+    if e.kind() == EventKind::QuestionAnswered && e.task.is_none() && e.to.as_deref() == Some("lead") {
+        let note = answer_note(lang, d);
+        let answer = d["answer"].as_str().unwrap_or("");
+        return Some(tr!(
+            lang,
+            "- [用户决定] 用户回答了你交出的问题：{answer}{note}",
+            "- [User decision] The user's answer to the question you handed them: {answer}{note}"
+        ));
+    }
+    // The person stepping into a collaborator's session: the lead runs the board, so it hears of
+    // it, with its next wake-up (this does not wake it by itself).
+    // @project-doc docs/domains/20261031-goal_mode.md#board_flow
+    if e.actor == "user"
+        && let Some(entry) = user_intervention(run, e, d)
+    {
+        return Some(entry);
+    }
+    // The lead's own edit after it handed out subtasks: from then on it only manages.
+    if e.kind() == EventKind::LeadEdited {
+        let paths = paths(d, lang);
+        return Some(tr!(
+            lang,
+            "- [负责人改了文件] 派出子任务后你改了 {paths}，这些改动没有经过任何子任务的验收。",
+            "- [Lead changed files] After handing out subtasks you changed {paths}; no subtask's acceptance covered these changes."
+        ));
+    }
+    // The lead's own call to a library tool after it handed out subtasks: noted, never blocked.
+    if e.kind() == EventKind::LeadRouted {
+        let tool = d["tool"].as_str().unwrap_or_default();
+        return Some(tr!(
+            lang,
+            "- [负责人用了资源库工具] 派出子任务后你调用了 {tool}，这次调用会列为交付风险。",
+            "- [Lead used a library tool] After handing out subtasks you called {tool}; the call is listed as a delivery risk."
+        ));
+    }
+    None
+}
+
+/// A task's result as `board_entry` gives it, inlined up to a budget; `it` and `name` name the
+/// task and its member, `verifies` the task it verifies.
+fn succeeded_entry(
+    run: &Run,
+    e: &Event,
+    d: &Value,
+    task: &str,
+    it: &str,
+    name: &str,
+    verifies: &Option<String>,
+) -> Option<String> {
+    let (lang, sep) = (run.lang, list_sep(run.lang));
+    let st = run.st.lock().unwrap();
+    let t = st.tasks.iter().find(|t| t.def.id == task)?;
+    let r = t.result.clone().unwrap_or_default();
+    let arts: Vec<String> = t.artifacts.iter().map(|a| a.path.clone()).collect();
+    let checks: Vec<String> = r.checks.iter().map(|c| clip(&c.line(lang), 60 + INLINE_ITEM)).collect();
+    let (evidence, more_evidence) = inline_list(&r.evidence, lang);
+    let (risks, more_risks) = inline_list(&r.risks, lang);
+    let totals = Summary::of_in(&t.def.accept, &r.checks, lang);
+    let (reminders, more_reminders) = inline_list(&totals.reminders, lang);
+    // Who checked this task independently, once they are done: their verdict is separate
+    // from the executor's own evidence.
+    let verifiers: Vec<String> = st
+        .tasks
+        .iter()
+        .filter(|v| v.def.verifies.as_deref() == Some(task) && v.status().terminal())
+        .map(|v| {
+            let id = &v.def.id;
+            match v.verdict() {
+                Some(vd) => {
+                    let label = vd.label_in(lang);
+                    tr!(lang, "{id} 判定「{label}」", "{id} verdict \"{label}\"")
+                }
+                None => format!("{id} {}", v.status().label_in(lang)),
+            }
+        })
+        .collect();
+    let clipped = more_evidence
+        || more_risks
+        || more_reminders
+        || r.summary.chars().count() > INLINE_SUMMARY
+        || r.checks.iter().any(|c| c.line(lang).chars().count() > 60 + INLINE_ITEM);
+    let gaps: Vec<&str> = d["traceGaps"].as_array().into_iter().flatten().filter_map(|g| g.as_str()).collect();
+    let verdict = t.verdict();
+    let summary = clip(&r.summary, INLINE_SUMMARY);
+    let mut msg = match (&verifies, verdict) {
+        (Some(target), Some(vd)) => {
+            let label = vd.label_in(lang);
+            let tag = match vd {
+                Verdict::Approved => lang.pick("完成", "Done"),
+                Verdict::Rejected | Verdict::Inconclusive => lang.pick("验证未通过", "Verification not passed"),
+            };
+            tr!(
+                lang,
+                "- [{tag}] {it}· {name} 验证 {target}，判定「{label}」：{summary}",
+                "- [{tag}] {it} · {name} verified {target}, verdict \"{label}\": {summary}"
+            )
+        }
+        _ => tr!(lang, "- [完成] {it}· {name}：{summary}", "- [Done] {it} · {name}: {summary}"),
+    };
+    if let Some(ms) = d["durationMs"].as_i64() {
+        let context = d["contextRatio"]
+            .as_f64()
+            .map(|r| {
+                let pct = format!("{:.0}%", r * 100.0);
+                tr!(lang, " · 会话上下文 {pct}", " · session context {pct}")
+            })
+            .unwrap_or_default();
+        let took = crate::text::duration(ms, lang);
+        msg.push_str(&tr!(lang, "\n  用时：{took}{context}", "\n  Time: {took}{context}"));
+    }
+    let (criteria, passed) = (totals.criteria, totals.passed);
+    msg.push_str(&tr!(
+        lang,
+        "\n  验收标准：{criteria} 条，通过 {passed} 条",
+        "\n  Acceptance criteria: {criteria}, {passed} passed"
+    ));
+    let counts = totals.counts(lang);
+    msg.push_str(&tr!(lang, "\n  证据方法：{counts}", "\n  Evidence methods: {counts}"));
+    if !reminders.is_empty() {
+        msg.push_str(&tr!(
+            lang,
+            "\n  提醒（不影响是否通过）：{reminders}",
+            "\n  Reminders (they do not affect passing): {reminders}"
+        ));
+    }
+    if !checks.is_empty() {
+        let checks = checks.join(item_sep(lang));
+        msg.push_str(&tr!(lang, "\n  逐条验收：{checks}", "\n  Checks: {checks}"));
+    }
+    if !evidence.is_empty() {
+        msg.push_str(&tr!(lang, "\n  其他证据：{evidence}", "\n  Other evidence: {evidence}"));
+    }
+    if !verifiers.is_empty() {
+        let verifiers = verifiers.join(sep);
+        msg.push_str(&tr!(lang, "\n  独立验证：{verifiers}", "\n  Independent verification: {verifiers}"));
+    }
+    // A verification says whether it checked the files the verified task handed in.
+    if let Some(target) = &verifies
+        && let Some(now) = &r.files
+        && let Some(earlier) =
+            st.tasks.iter().find(|x| &x.def.id == target).and_then(|x| x.result.as_ref()?.files.as_ref())
+    {
+        msg.push_str(&format!("\n  {}", crate::teamwork::FilesSince::of(earlier, now).for_lead(target, lang)));
+    }
+    if !risks.is_empty() {
+        msg.push_str(&tr!(lang, "\n  风险：{risks}", "\n  Risks: {risks}"));
+    }
+    if !arts.is_empty() {
+        let arts = arts.join(sep);
+        msg.push_str(&tr!(lang, "\n  产物：{arts}", "\n  Artifacts: {arts}"));
+    }
+    if verifies.is_some() && matches!(verdict, Some(Verdict::Rejected | Verdict::Inconclusive)) {
+        msg.push_str(&tr!(
+            lang,
+            "\n  返工用 janus.retry 发回有问题的子任务，from 填 {task}。",
+            "\n  To rework, send the subtask at fault back with janus.retry, from set to {task}."
+        ));
+        let downstream: Vec<_> = st
+            .tasks
+            .iter()
+            .filter(|d| {
+                matches!(d.status(), TaskStatus::Pending | TaskStatus::Blocked)
+                    && d.def.deps.iter().any(|dep| dep == task)
+                    && d.planned_seq < e.seq
+            })
+            .map(|d| d.def.id.as_str())
+            .collect();
+        if !downstream.is_empty() {
+            let downstream = downstream.join(sep);
+            msg.push_str(&tr!(
+                lang,
+                "\n  受这个判定阻塞的下游：{downstream}",
+                "\n  Downstream blocked by this verdict: {downstream}"
+            ));
+        }
+    }
+    if !gaps.is_empty() {
+        let gaps = gaps.join(item_sep(lang));
+        msg.push_str(&tr!(
+            lang,
+            "\n  痕迹核对（结果和工作目录对不上）：{gaps}",
+            "\n  Trace check (the result and the working directory disagree): {gaps}"
+        ));
+    }
+    if clipped {
+        msg.push_str(&tr!(
+            lang,
+            "\n  （有删节，完整结果见 janus.board {task}）",
+            "\n  (Clipped; janus.board {task} has the full result)"
+        ));
+    }
+    Some(msg)
+}
+
+/// A collaborator asking for its task to be split, with the subtasks it proposes.
+fn split_entry(lang: Lang, e: &Event, d: &Value, it: &str, name: &str) -> String {
+    let sep = list_sep(lang);
+    let items: Vec<String> = d["subtasks"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .enumerate()
+        .map(|(i, s)| {
+            let owns = s["owns"]
+                .as_array()
+                .map(|a| a.iter().filter_map(|p| p.as_str()).collect::<Vec<_>>().join(sep))
+                .filter(|o| !o.is_empty())
+                .map(|o| tr!(lang, "（负责 {o}）", " (owns {o})"))
+                .unwrap_or_default();
+            let title = s["title"].as_str().unwrap_or(lang.pick("子任务", "subtask"));
+            format!("{}. {title}{owns}", i + 1)
+        })
+        .collect();
+    let completed = d["completed"]
+        .as_str()
+        .filter(|s| !s.is_empty())
+        .map(|s| {
+            let s = clip(s, INLINE_ITEM);
+            tr!(lang, "\n  已完成部分：{s}", "\n  Done so far: {s}")
+        })
+        .unwrap_or_default();
+    let (reason, items) = (clip(d["reason"].as_str().unwrap_or(&e.text), INLINE_ITEM), items.join(item_sep(lang)));
+    tr!(
+        lang,
+        "- [请求拆分] {it}· {name}：{reason}{completed}\n  建议拆出：{items}",
+        "- [Split requested] {it} · {name}: {reason}{completed}\n  Proposed subtasks: {items}"
+    )
+}
+
+/// A collaborator's question waiting for the lead, with its options.
+fn question_entry(lang: Lang, e: &Event, d: &Value, it: &str, name: &str) -> String {
+    let options: Vec<String> = d["options"]
+        .as_array()
+        .map(|a| a.iter().filter_map(|x| x.as_str().map(str::to_owned)).collect())
+        .unwrap_or_default();
+    let question = d["question"].as_str().unwrap_or(&e.text);
+    let options = if options.is_empty() {
+        String::new()
+    } else {
+        let options = options.join(" / ");
+        tr!(lang, "（选项：{options}）", " (options: {options})")
+    };
+    let options = match d["recommend"].as_str() {
+        Some(r) => options + &tr!(lang, "，建议：{r}", "; recommends: {r}"),
+        None => options,
+    };
+    tr!(
+        lang,
+        "- [提问] {it}· {name} 等你回答：{question}{options}",
+        "- [Question] {it} · {name} waits for your answer: {question}{options}"
+    )
 }
