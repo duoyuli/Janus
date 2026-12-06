@@ -12,6 +12,7 @@
 发现了但没有在当次处理的问题。处理后从本节删除。
 
 - 2026-12-04 发 2026.12.04 前，两处和管家主动判断相关的失败都只出现过一次、重跑就过：午夜刚过（00:09 左右）后端测试 `judge_tests::a_batch_is_judged_while_the_person_is_idle_one_decision_each_with_its_one_tool` 连续 3 次在「今天看了」的计数上得到 0（应为 3），几分钟后通过；00:20 前后 `just e2e --packaged --real` 的 `real-steward` 等了 90 秒，「新来的那条成了要判断的事」也没出现，单独重跑通过。前者像是跨日界时「今天」的算法和事件的时刻对不上，后者可能是场景注释里说的那次收集读过新通知的竞态。再遇到时记下时刻和服务日志，找到原因修掉后删掉这一条。
+- 2026-12-06 发 2026.12.07 时，托管 macOS 那条腿上 `ChatScrollTests` 的 `aConversationKeepsThePlaceThePersonScrolledTo` 失败一次（`gapBelow()` 为 344，应小于 2），同一提交本机那条腿通过，整个 CI 重跑后两条腿都通过；那次提交只改了 CHANGELOG。像是托管机上真实窗口的滚动修正没等到显示周期。再遇到时看那台托管机是否有显示、测试是否该跳过，修掉后删掉这一条。
 
 <a id="checklist"></a>
 ## 规则与教训的对应
