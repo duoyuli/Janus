@@ -64,7 +64,7 @@
 <a id="mobile_access"></a>
 ### 手机访问
 
-设置的「手机访问」（`MobileAccessView`，`UI/Settings/MobileAccessView.swift`；`Core/AppStore+Devices.swift`）让浏览器和局域网里的手机配对后使用 Web 版，规则见[安全边界：配对的设备](../operations/20261031-security.md#paired_devices)，接口见 [HTTP API](../interfaces/20261031-http_api.md#devices)。打开时读 `GET /api/lan-access` 和 `GET /api/devices`（`AppStore.lanAccess`、`devices`）；之后全局事件流的 `devices` 通知（配对、取消配对、开关变化）让它重读。
+设置的「手机访问」（`MobileAccessView`，`UI/Settings/MobileAccessView.swift`；`Core/AppStore+Devices.swift`）让浏览器和局域网里的手机配对后使用 Web 版，规则见[安全边界：配对的设备](../operations/20261206-security_network.md#paired_devices)，接口见 [HTTP API](../interfaces/20261031-http_api.md#devices)。打开时读 `GET /api/lan-access` 和 `GET /api/devices`（`AppStore.lanAccess`、`devices`）；之后全局事件流的 `devices` 通知（配对、取消配对、开关变化）让它重读。
 
 - 最上面是「允许局域网里的手机访问」开关（`PUT /api/lan-access`，默认关），说明写明同一局域网或同一 Tailscale 里的手机能用，局域网明文传输、只在家里或公司这类可信的网络上打开，在外面经 Tailscale、不做端口转发。服务没能在局域网上监听时（端口在网络一侧被占用），原因显示在开关下。
 - 开关打开、服务在局域网上监听时，显示配对二维码（`QRCode.image`，CoreImage 的 `CIQRCodeGenerator`，和微信页签共用）和它的链接：每次显示都取一个新的一次性配对码（`POST /api/devices/pairing`），过期前 20 秒换一个。有多个地址时，上面的下拉菜单选二维码用哪个地址，每段写「Tailscale · 地址」或「局域网 · 地址」，默认是第一个，即 tailnet 的（`links` 中 `network` 不是 `local` 的那些）；下面一行说明用哪个地址配对，手机以后就从那个地址打开，Tailscale 的地址在家里和外面都能用。

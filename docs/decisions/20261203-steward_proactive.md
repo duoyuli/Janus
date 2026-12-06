@@ -1,7 +1,7 @@
 # ADR：管家主动判断，通知按应用分档、判断只交一个工具、横幅由应用投递
 
 - 状态：已采纳（accepted），记录于 2026-12-03。
-- 相关文档：[管家](../domains/20261202-steward.md)、[安全边界：管家](../operations/20261031-security.md#steward)、[ADR：管家读你的信息、用你配置的模型、改文件夹前先审批](20261202-personal_steward.md)。
+- 相关文档：[管家](../domains/20261202-steward.md)、[安全边界：管家](../operations/20261206-security_steward.md#steward)、[ADR：管家读你的信息、用你配置的模型、改文件夹前先审批](20261202-personal_steward.md)。
 
 ## 背景
 

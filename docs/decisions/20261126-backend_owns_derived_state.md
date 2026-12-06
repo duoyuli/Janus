@@ -24,7 +24,7 @@
 
 - `run_view::Fold` 是一个逐事件的折叠：`RunState::apply` 推出状态，`BoardFold::apply` 记下看板需要的其余东西，`sessions::SessionFold` 记下每个会话的事件和每个 Agent 自己的轮次。服务端为被问到的 Run 各留一个折叠，记着推到哪一条事件（`run_view::Views`），下次只折叠新事件；收件箱不再跟踪的 Run 被放掉，删除 Run 时一并忘掉。
 - `Fold::view` 在折叠之上算出看板、审阅和会话，由 `words::Words` 按语言写文字；`inbox::inbox_entries` 用同一个视图写出收件箱条目。会话的行（`turns`）、旁边的计划、控制项、命令、用量和 Git 信息（`aside`）都在视图里；折叠时还记下会话显示的事件、事件带的改动行（`diffs`）和文档候选（`docs`）。输入框的建议是单独的接口（`suggest`），实时预览由每条事件流自己算（`preview`）。
-- 客户端显示的文件（文档和它链到的图片、diff、贴进来的图片、运行组件日志）都经 HTTP 读（`http/files.rs`），只给这个 Run 点名的或 Janus 为它存的文件，见[安全边界](../operations/20261031-security.md#run_files)。
+- 客户端显示的文件（文档和它链到的图片、diff、贴进来的图片、运行组件日志）都经 HTTP 读（`http/files.rs`），只给这个 Run 点名的或 Janus 为它存的文件，见[安全边界](../operations/20261206-security_network.md#run_files)。
 - 应用的 `RunModel.loadServed` 在读入 Run、每批新事件之后、回放位置改变和换语言时读视图，`InboxModel.refresh` 在全局事件流有新事件或 `inbox` 通知、以及下一条推迟的回来时读收件箱。
 
 ## 迁移顺序

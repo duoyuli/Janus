@@ -3,7 +3,7 @@
 //! cookie, refuses a browser's request that another site made, and keeps the network listener to
 //! the person's API (the agents' MCP endpoints stay on this Mac). Also the pairing routes and the
 //! network switch.
-// @project-doc docs/operations/20261031-security.md#paired_devices
+// @project-doc docs/operations/20261206-security_network.md#paired_devices
 
 use super::{ApiError, ApiResult, Body, Client, Via, from_local_app, ok, reply};
 use crate::devices::{COOKIE, ClaimRefused};
@@ -62,7 +62,7 @@ fn same_origin(method: &Method, headers: &HeaderMap) -> bool {
 }
 
 /// Every request passes here first; see the module's comment for the rules.
-// @project-doc docs/operations/20261031-security.md#paired_devices
+// @project-doc docs/operations/20261206-security_network.md#paired_devices
 pub(super) async fn guard(State((app, via)): State<(Arc<App>, Via)>, mut req: Request, next: Next) -> Response {
     let path = req.uri().path().to_string();
     if path.starts_with("/mcp/") {

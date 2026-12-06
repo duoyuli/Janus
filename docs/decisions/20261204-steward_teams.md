@@ -2,7 +2,7 @@
 
 - 状态：已采纳（accepted），记录于 2026-12-04。
 - 修改：[ADR：管家读你的信息、用你配置的模型、改文件夹前先审批](20261202-personal_steward.md) 的第 1 条「不进团队、对话和收件箱」；[ADR：每日简报同时发到微信](20261203-steward_brief_weixin.md) 第 3 条「只发简报」。
-- 相关文档：[管家：团队](../domains/20261206-steward_teams.md#teams)、[安全边界：管家把事交给团队](../operations/20261031-security.md#steward_teams)、[HTTP API：管家](../interfaces/20261206-http_api_steward.md#steward)、[Run 生命周期：派发队列](../domains/20261031-run_lifecycle.md#dispatch_queue)。
+- 相关文档：[管家：团队](../domains/20261206-steward_teams.md#teams)、[安全边界：管家把事交给团队](../operations/20261206-security_steward.md#steward_teams)、[HTTP API：管家](../interfaces/20261206-http_api_steward.md#steward)、[Run 生命周期：派发队列](../domains/20261031-run_lifecycle.md#dispatch_queue)。
 
 ## 背景
 

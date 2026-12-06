@@ -2,7 +2,7 @@ import Foundation
 
 /// 手机访问: the switch that lets phones on the local network reach Janus, pairing codes for the
 /// QR code, and the browsers and phones already paired. Only this app may turn the switch or make
-/// a code (docs/operations/20261031-security.md#paired_devices).
+/// a code (docs/operations/20261206-security_network.md#paired_devices).
 extension AppStore {
     /// Read the switch and the paired devices; the error to show, if any.
     func loadDevices() async -> String? {

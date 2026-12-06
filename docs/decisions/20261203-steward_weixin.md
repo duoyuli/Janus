@@ -2,7 +2,7 @@
 
 - 状态：已采纳（accepted），记录于 2026-12-03。
 - 修改：[ADR：管家读你的信息、用你配置的模型、改文件夹前先审批](20261202-personal_steward.md) 的第 9 条「只回答本机的应用」。
-- 相关文档：[管家：微信](../domains/20261206-steward_weixin.md#weixin)、[安全边界：管家接入微信](../operations/20261031-security.md#steward_weixin)、[HTTP API：管家](../interfaces/20261206-http_api_steward.md#steward)、[目录规范](../operations/20261031-deployment.md#layout)。
+- 相关文档：[管家：微信](../domains/20261206-steward_weixin.md#weixin)、[安全边界：管家接入微信](../operations/20261206-security_steward.md#steward_weixin)、[HTTP API：管家](../interfaces/20261206-http_api_steward.md#steward)、[目录规范](../operations/20261031-deployment.md#layout)。
 
 ## 背景
 

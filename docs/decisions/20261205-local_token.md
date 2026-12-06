@@ -2,7 +2,7 @@
 
 - 状态：已采纳（accepted），记录于 2026-12-05。方案经用户确认，包括下面写明的挡不住的情况。
 - 修改：[ADR：手机在局域网里扫码配对后访问 Janus](20261126-lan_access_pairing.md) 第 4 条中「本机应用照旧放行」的条件，多了一条本机令牌。
-- 相关文档：[安全边界](../operations/20261031-security.md#local_token)、[HTTP API](../interfaces/20261031-http_api.md#errors)。
+- 相关文档：[安全边界](../operations/20261206-security_network.md#local_token)、[HTTP API](../interfaces/20261031-http_api.md#errors)。
 
 ## 背景
 

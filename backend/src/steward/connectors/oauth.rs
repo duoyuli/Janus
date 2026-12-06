@@ -7,7 +7,7 @@
 //!
 //! The browser comes back to `GET /oauth/steward/callback` on the loopback listener; the `state`
 //! it carries is Janus's own, taken once (`flow`).
-// @project-doc docs/operations/20261031-security.md#steward_connectors
+// @project-doc docs/operations/20261206-security_steward.md#steward_connectors
 
 use super::{Connector, Preset, Secrets, is_loopback};
 use crate::lang::{Lang, tr};

@@ -1,5 +1,5 @@
 """Pairing a browser or a phone, and phone access over the local network
-(docs/operations/20261031-security.md#paired_devices)."""
+(docs/operations/20261206-security_network.md#paired_devices)."""
 
 import socket
 

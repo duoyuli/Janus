@@ -1,11 +1,11 @@
 # 管家接入微信
 
-本文记录管家和用户的微信 ClawBot 怎样连接、收发消息、只认谁、回复期限，简报和团队消息怎样发到微信，以及连接失效时怎样处理。微信的表见[管家的存储](20261206-steward_storage.md)，安全上的限制见[安全边界：管家接入微信](../operations/20261031-security.md#steward_weixin)。
+本文记录管家和用户的微信 ClawBot 怎样连接、收发消息、只认谁、回复期限，简报和团队消息怎样发到微信，以及连接失效时怎样处理。微信的表见[管家的存储](20261206-steward_storage.md)，安全上的限制见[安全边界：管家接入微信](../operations/20261206-security_steward.md#steward_weixin)。
 
 <a id="weixin"></a>
 ## 微信
 
-用户可以把自己的微信 ClawBot 连到管家，在手机微信里和它说话（`backend/src/steward/weixin/`）。为什么这样做、扩大了哪些信任边界见 [ADR：管家接入微信](../decisions/20261203-steward_weixin.md)，安全上的限制见[安全边界：管家接入微信](../operations/20261031-security.md#steward_weixin)。
+用户可以把自己的微信 ClawBot 连到管家，在手机微信里和它说话（`backend/src/steward/weixin/`）。为什么这样做、扩大了哪些信任边界见 [ADR：管家接入微信](../decisions/20261203-steward_weixin.md)，安全上的限制见[安全边界：管家接入微信](../operations/20261206-security_steward.md#steward_weixin)。
 
 **协议**：腾讯的 iLink Bot 接口，按 `@tencent-weixin/openclaw-weixin` 2.4.10 实现（`ilink.rs` 的 `PROTOCOL`）：HTTPS 加 JSON，长轮询由 Janus 发起。起始地址是 `App.cfg.weixin_url`（`JANUS_WEIXIN_URL`，默认 `https://ilinkai.weixin.qq.com`，只有测试改它），绑定后用 iLink 返回的地址；只连腾讯的 HTTPS 地址（`qq.com` 下的域名，或起始地址自己的域名），不带用户名、查询参数和片段，明文 HTTP 只在起始地址本身是本机回环地址（测试替身）时允许（`ilink.rs` 的 `address_ok`）。请求带 `iLink-App-Id: bot`、按协议版本编码的 `iLink-App-ClientVersion`，鉴权的请求带 `base_info`（`channel_version` 是 `2.4.10/janus-<版本>`，`bot_agent` 是 `Janus/<版本>`）。2026-12-03 在真实的 iLink 上验证过：扫码绑定（那次手机没有要数字）、文字、语音的转写、带 `context_token` 发回、断开后不再收；输入数字、「正在输入」的显示、超过 4000 字的拆段和令牌失效还没在真实的微信上遇到。
 

@@ -383,7 +383,7 @@
 **文档**
 
 - [ADR：Web 客户端只做手机上的跟进和解卡](../decisions/20261129-minimal_web_client.md)、[ADR：由事件推导的状态只在服务端算](../decisions/20261126-backend_owns_derived_state.md)、[ADR：权限由 Agent 原生模式决定](../decisions/20261031-agent_native_permissions.md)、[ADR：MCP 路由照 magpie 只给三个工具](../decisions/20261126-mcp_router_three_tools.md)、[ADR：资源库的每项资源都给所有数字员工，只经两个路由提供](../decisions/20261120-library_routed_only.md)、[ADR：工作没有时间和费用上限](../decisions/20261121-no_work_limits.md)、[ADR：手机在局域网里扫码配对后访问 Janus](../decisions/20261126-lan_access_pairing.md)。
-- [安全边界：资源库](../operations/20261031-security.md#library)、[配对的设备](../operations/20261031-security.md#paired_devices)。
+- [安全边界：资源库](../operations/20261031-security.md#library)、[配对的设备](../operations/20261206-security_network.md#paired_devices)。
 - [目标模式：团队结构](../domains/20261031-goal_mode.md#team_structure)、[交付](../domains/20261031-goal_mode.md#delivery_in_goal_mode)。
 - [证据方法](../interfaces/20261031-events.md#evidence_methods)、[用量口径](../interfaces/20261031-events.md#usage_accounting)、[编排校验](../interfaces/20261031-board_mcp.md#orchestration_validation)。
 - [资源库：MCP 路由](../domains/20261116-resource_library.md#mcp_router)、[Skill 路由](../domains/20261116-resource_library.md#skill_router)。

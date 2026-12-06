@@ -4,7 +4,7 @@
   - [ADR：MCP 服务器的值在编辑器里能看能改](20261119-mcp_values_visible.md)的第 2 条；
   - [ADR：Agent 的环境变量在编辑器里全部显示](20261121-agent_env_visible.md)的第 2 条。
 - 相关文档：
-  - [安全边界：凭据保存](../operations/20261031-security.md#secrets)、[安全边界：配对的设备](../operations/20261031-security.md#paired_devices)；
+  - [安全边界：凭据保存](../operations/20261031-security.md#secrets)、[安全边界：配对的设备](../operations/20261206-security_network.md#paired_devices)；
   - [ADR：手机在局域网里扫码配对后访问 Janus](20261126-lan_access_pairing.md)；
   - [HTTP API](../interfaces/20261031-http_api.md#devices)。
 

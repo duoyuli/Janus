@@ -57,7 +57,7 @@
 <a id="connectors"></a>
 ## 连接器
 
-连接器是用户连接的一个账号或本机的应用（`connectors.rs`），种类为 `connector` 的信息源：GitHub、Notion 和用户自己加的是远程 MCP 服务器，Gmail 是 IMAP 服务器，日历、提醒事项和备忘录是本机的应用（见[日历、提醒事项和备忘录](#apple_apps)）。为什么这样连、取舍见 [ADR：走远程 MCP](../decisions/20261206-steward_connectors.md) 和 [ADR：GitHub 和 Gmail 怎样登录](../decisions/20261206-connector_sign_in.md)，凭据和回调的限制见[安全边界](../operations/20261031-security.md#steward_connectors)。账号有四种（`Preset`）：
+连接器是用户连接的一个账号或本机的应用（`connectors.rs`），种类为 `connector` 的信息源：GitHub、Notion 和用户自己加的是远程 MCP 服务器，Gmail 是 IMAP 服务器，日历、提醒事项和备忘录是本机的应用（见[日历、提醒事项和备忘录](#apple_apps)）。为什么这样连、取舍见 [ADR：走远程 MCP](../decisions/20261206-steward_connectors.md) 和 [ADR：GitHub 和 Gmail 怎样登录](../decisions/20261206-connector_sign_in.md)，凭据和回调的限制见[安全边界](../operations/20261206-security_steward.md#steward_connectors)。账号有四种（`Preset`）：
 
 | 预设 | 服务器 | 登录 | 怎样用 |
 | --- | --- | --- | --- |
@@ -85,7 +85,7 @@
 <a id="apple_apps"></a>
 ## 日历、提醒事项和备忘录
 
-本机的日历、提醒事项和备忘录是三个连接器预设（`calendar`、`reminders`、`notes`，`Preset::on_this_mac`），在「添加」菜单里和系统通知放在「Apple 应用」一组，各只能有一个。只走 macOS 的授权，不读应用的数据库或文件，为什么这样做见 [ADR：管家读本机的日历、提醒事项和备忘录](../decisions/20261206-steward_apple_apps.md)，安全上的限制见[安全边界](../operations/20261031-security.md#steward_apple_apps)。
+本机的日历、提醒事项和备忘录是三个连接器预设（`calendar`、`reminders`、`notes`，`Preset::on_this_mac`），在「添加」菜单里和系统通知放在「Apple 应用」一组，各只能有一个。只走 macOS 的授权，不读应用的数据库或文件，为什么这样做见 [ADR：管家读本机的日历、提醒事项和备忘录](../decisions/20261206-steward_apple_apps.md)，安全上的限制见[安全边界](../operations/20261206-security_steward.md#steward_apple_apps)。
 
 **谁去读**：服务运行 `janus-apple`（`apple.rs`；Swift 写的命令行程序，`frontend/macos/Sources/JanusApple`，打包在 `Janus.app/Contents/MacOS/`），它在标准输出回一个 JSON 对象，退出码 3 是 macOS 没有允许（`apple::Denied`，算要重新登录的 `Fault::Login`）。日历和提醒事项用 EventKit 的完全访问，备忘录用 Apple Events：先在后台打开「备忘录」应用（不切到前台），用 `AEDeterminePermissionToAutomateTarget` 问能不能发，再用 Scripting Bridge 一次取全部备忘录的编号、标题、修改时间和是否加密，只给最新改过的几条取文件夹和纯文本。程序的位置是 `JANUS_APPLE_HELPER`，空时是服务旁边的 `janus-apple`；源码运行的服务旁边没有它，要另设。
 

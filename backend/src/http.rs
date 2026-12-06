@@ -107,7 +107,7 @@ fn ok() -> ApiResult {
 /// read it from Janus home have: the app and the `janus` command, not an agent that runs `curl`.
 /// Such a request needs no device cookie (`devices::guard`), and only it may do what decides who
 /// gets in or what agents reach (`app_only`).
-// @project-doc docs/operations/20261031-security.md#local_token
+// @project-doc docs/operations/20261206-security_network.md#local_token
 fn from_local_app(headers: &HeaderMap, token: &str) -> bool {
     let host = headers.get(header::HOST).and_then(|h| h.to_str().ok()).unwrap_or("");
     let name = if host.starts_with('[') {
@@ -232,7 +232,7 @@ pub enum Client {
 /// pairing code, unpair, turn phone access on or off, read or change what of the home folder agents
 /// reach, the steward. A route is the app's where the router says so
 /// (`route_layer(from_fn_with_state("<what>", app_only))`), never by a check inside its handler.
-// @project-doc docs/operations/20261031-security.md#paired_devices
+// @project-doc docs/operations/20261206-security_network.md#paired_devices
 async fn app_only(
     State(what): State<&'static str>,
     Extension(client): Extension<Client>,

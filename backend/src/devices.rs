@@ -4,7 +4,7 @@
 //! the device a token in a cookie, and every request it makes carries that token. Janus keeps only
 //! the token's SHA-256, in an owner-only file per device, so neither the database nor a backup of
 //! it holds anything a request could be made with.
-// @project-doc docs/operations/20261031-security.md#paired_devices
+// @project-doc docs/operations/20261206-security_network.md#paired_devices
 
 use crate::db::{ConfigKind, Setting};
 use crate::orchestrator::{App, Change};
@@ -224,7 +224,7 @@ impl App {
     /// `Authorization: Bearer`, read from `Layout::local_token`, or made and written there when
     /// there is none yet. It stays the same across restarts, so a client that read it once keeps
     /// working.
-    // @project-doc docs/operations/20261031-security.md#local_token
+    // @project-doc docs/operations/20261206-security_network.md#local_token
     pub fn local_token(&self) -> Result<String> {
         if let Some(t) = self.with_devices(|inner| inner.local.clone()) {
             return Ok(t);

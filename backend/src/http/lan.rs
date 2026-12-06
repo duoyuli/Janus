@@ -7,7 +7,7 @@
 //! Listening on every interface follows a new Wi-Fi or a tailnet coming up with nothing to redo.
 //! Turning the switch off stops it accepting, closes its idle connections and ends its open
 //! streams.
-// @project-doc docs/operations/20261031-security.md#network_exposure
+// @project-doc docs/operations/20261206-security_network.md#network_exposure
 
 use super::{Via, router};
 use crate::orchestrator::{App, Change};

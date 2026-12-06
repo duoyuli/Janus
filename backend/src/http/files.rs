@@ -2,7 +2,7 @@
 //! Mac's disk (the Web app) shows the same: the run's Markdown documents and what they link to,
 //! the images pasted into it, a task's diff file by file, and an adapter's install log. Each route
 //! serves only what the run names (`run_view::docs`) or Janus stored for it; the rest of the disk,
-//! and of Janus home, is refused (docs/operations/20261031-security.md#run_files).
+//! and of Janus home, is refused (docs/operations/20261206-security_network.md#run_files).
 // @project-doc docs/interfaces/20261031-http_api.md#run_files_read
 
 use super::runs::stored_run;
