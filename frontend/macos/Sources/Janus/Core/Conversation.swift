@@ -193,12 +193,14 @@ enum Conversation {
         let git: String?
     }
 
-    /// A message on its way to the session, and the tray's badge for it.
+    /// A message on its way to the session, and the tray's badge for it, in the server's words
+    /// and colour.
     struct Pending: Equatable {
         let id: String
         let text: String
         let delivery: MessageDelivery
         let label: String
+        let tone: Tone
     }
 
     /// The person's message Esc takes back into the composer: its words as written and the

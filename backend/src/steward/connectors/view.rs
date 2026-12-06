@@ -8,6 +8,7 @@ use super::recipes::{Found, Outcome, Why};
 use super::{Connector, Fault, Login, Preset, Read, Use};
 use crate::lang::{Lang, tr};
 use crate::orchestrator::App;
+use crate::run_view::Tone;
 use crate::steward::sources::Collected;
 use crate::steward::{Builtin, NeverRule, RuleKind, Settings, Source};
 use crate::text::Clock;
@@ -345,7 +346,7 @@ impl App {
         Ok(json!({
             "preset": c.preset,
             "account": c.account,
-            "status": { "kind": kind, "label": label, "line": line },
+            "status": { "kind": kind, "label": label, "line": line, "tone": status_tone(kind), "alert": status_alerts(kind) },
             "reads": reads_line(c, l),
             "dedupe": dedupe,
             "today": (c.uses == Use::Collect).then(|| json!({
@@ -692,4 +693,20 @@ impl Connector {
             signed_at: 0,
         }
     }
+}
+
+/// The colour a connector's status (`kind`) is drawn in.
+fn status_tone(kind: &str) -> Tone {
+    match kind {
+        "ok" | "lookup" => Tone::Green,
+        "first" => Tone::Blue,
+        "login" | "down" => Tone::Red,
+        "limited" | "newTools" => Tone::Amber,
+        _ => Tone::Gray,
+    }
+}
+
+/// Whether a connector's status (`kind`) asks for the person: its card is tinted.
+fn status_alerts(kind: &str) -> bool {
+    matches!(kind, "login" | "down" | "limited" | "newTools")
 }

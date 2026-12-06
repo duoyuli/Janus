@@ -169,6 +169,7 @@ async fn github_signs_in_in_the_browser_and_collects_what_concerns_the_person() 
     );
     let c = card(&app, &id);
     assert_eq!(c["status"]["kind"], "ok");
+    assert_eq!((c["status"]["tone"].as_str(), c["status"]["alert"].as_bool()), (Some("green"), Some(false)));
     assert_eq!(c["today"]["line"], "收进 2 · 跳过 3");
     assert!(!servers.log().contains("create_issue"), "nothing that writes is called");
 
@@ -235,7 +236,9 @@ async fn notion_signs_in_with_oauth_and_the_state_is_taken_once() {
     // Due again: the minute's tick collects it.
     app.steward.collected.lock().unwrap().get_mut(&id).unwrap().at -= 20 * 60 * 1000;
     app.collect_steward(super::work::CONNECTOR_SOURCES).await.unwrap();
-    assert_eq!(card(&app, &id)["status"]["kind"], "login");
+    let c = card(&app, &id);
+    assert_eq!(c["status"]["kind"], "login");
+    assert_eq!((c["status"]["tone"].as_str(), c["status"]["alert"].as_bool()), (Some("red"), Some(true)), "it asks for the person");
     assert_eq!(titles(&app, &id).len(), 2, "what it collected stays");
 }
 

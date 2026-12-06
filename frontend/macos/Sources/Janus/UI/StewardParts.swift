@@ -297,21 +297,15 @@ struct StewardSourceCard: View {
 
     private var connector: JSON { source["connector"] }
 
-    /// How the card stands out: a connector by its status, the others when they failed.
+    /// How the card stands out: a connector when its status says so, the others when they failed.
     private var tint: Color? {
-        if !connector.isNull { return ["login", "down", "limited", "newTools"].contains(connector["status"]["kind"].str) ? statusTone.color : nil }
+        if !connector.isNull { return connector["status"]["alert"].truthy ? statusTone.color : nil }
         return source["error"].string == nil ? nil : Tone.red.color
     }
 
+    /// A connector's status in the server's colour; another source is red when it failed.
     private var statusTone: Tone {
-        switch connector["status"]["kind"].str {
-        case "ok", "lookup": .green
-        case "first": .blue
-        case "login", "down": .red
-        case "limited", "newTools": .amber
-        case "off": .gray
-        default: source["error"].string == nil ? .gray : .red
-        }
+        Tone(rawValue: connector["status"]["tone"].str) ?? (source["error"].string == nil ? .gray : .red)
     }
 }
 

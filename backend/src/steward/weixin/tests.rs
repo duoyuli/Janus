@@ -199,15 +199,17 @@ fn said(id: u64, from: &str, text: &str, context: &str) -> Value {
 async fn binding_shows_the_code_then_keeps_the_token_secret_and_receives() {
     let (url, s) = stand_in().await;
     let app = ready("bind", &url);
-    assert_eq!(weixin(&app)["state"], "off");
+    assert_eq!((weixin(&app)["state"].as_str(), weixin(&app)["tone"].as_str()), (Some("off"), Some("gray")));
     assert!(weixin(&app)["intro"].as_array().unwrap().len() >= 4, "what goes through WeChat is said before connecting");
     app.weixin_connect().unwrap();
     step_is(&app, "scan").await;
+    assert_eq!(weixin(&app)["tone"], "blue");
     assert_eq!(weixin(&app)["binding"]["qr"], "https://qr.test/1", "the app draws what iLink gave");
     s.lock().unwrap().statuses.push_back(json!({ "status": "scaned" }));
     step_is(&app, "scanned").await;
     s.lock().unwrap().statuses.push_back(confirmed(&url, "me"));
     until("connected", || weixin(&app)["state"] == "connected").await;
+    assert_eq!(weixin(&app)["tone"], "green");
     until("receiving", || s.lock().unwrap().notices.contains(&"start")).await;
 
     let link = app.db.weixin_link().unwrap().unwrap();

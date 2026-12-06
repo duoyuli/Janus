@@ -14,7 +14,7 @@ struct StewardWeixin: View {
     var body: some View {
         Card(spacing: 12) {
             HStack(spacing: 8) {
-                Circle().fill(dot).frame(width: 8, height: 8)
+                Circle().fill(dot.color).frame(width: 8, height: 8)
                 Text(w["title"].str).font(.headline)
             }
             if !w["line"].str.isEmpty {
@@ -33,14 +33,8 @@ struct StewardWeixin: View {
         }
     }
 
-    private var dot: Color {
-        switch w["state"].str {
-        case "connected": .weixin
-        case "lapsed": .orange
-        case "binding": .accent
-        default: .secondary
-        }
-    }
+    /// The state's colour, as the server gives it.
+    private var dot: Tone { Tone(rawValue: w["tone"].str) ?? .gray }
 
     /// Not connected: what connecting means, then the button that says the person read it.
     private var off: some View {

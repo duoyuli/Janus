@@ -332,6 +332,8 @@ pub struct Pending {
     pub delivery: String,
     /// The tray's badge for it.
     pub label: String,
+    /// The badge's colour.
+    pub tone: Tone,
 }
 
 /// Whether message `m` belongs to a conversation: to the task (or routed to it), or to an agent;
@@ -351,12 +353,12 @@ fn in_session(st: &RunState, m: &MsgView, task: Option<&str>, agent: Option<&str
 /// The messages to a conversation still on their way, oldest first; one the person took back is
 /// not on its way any more.
 pub(super) fn pending(st: &RunState, task: Option<&str>, agent: Option<&str>, l: Lang) -> Vec<Pending> {
-    let label = |d: &str| -> Option<&'static str> {
+    let label = |d: &str| -> Option<(&'static str, Tone)> {
         Some(match d {
-            "pending" => l.pick("发送中…", "Sending…"),
-            "queued" => l.pick("排队 · 这一轮结束后发送", "Queued · Sends after this turn"),
-            "next" => l.pick("留言 · 下次会话带给它", "Note · Delivered at its next session"),
-            "interrupt" => l.pick("正在打断这一轮，马上送达", "Interrupting this turn to deliver the message"),
+            "pending" => (l.pick("发送中…", "Sending…"), Tone::Blue),
+            "queued" => (l.pick("排队 · 这一轮结束后发送", "Queued · Sends after this turn"), Tone::Amber),
+            "next" => (l.pick("留言 · 下次会话带给它", "Note · Delivered at its next session"), Tone::Gray),
+            "interrupt" => (l.pick("正在打断这一轮，马上送达", "Interrupting this turn to deliver the message"), Tone::Blue),
             _ => return None,
         })
     };
@@ -366,10 +368,10 @@ pub(super) fn pending(st: &RunState, task: Option<&str>, agent: Option<&str>, l:
         .filter(|m| m.delivered_seq.is_none() && m.retracted.is_none())
         .filter(|m| in_session(st, m, task, agent))
         .filter_map(|m| {
-            let label = label(&m.delivery)?;
+            let (label, tone) = label(&m.delivery)?;
             Some((
                 m.seq,
-                Pending { id: m.id.clone(), text: m.text.clone(), delivery: m.delivery.clone(), label: label.into() },
+                Pending { id: m.id.clone(), text: m.text.clone(), delivery: m.delivery.clone(), label: label.into(), tone },
             ))
         })
         .collect();

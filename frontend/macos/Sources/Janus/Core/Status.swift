@@ -75,13 +75,4 @@ enum MessageDelivery: String, CaseIterable {
 
     init?(_ raw: String) { self.init(rawValue: raw) }
 
-
-    /// The tone of the tray's badge for a message still on its way (the server words the badge).
-    var trayTone: Tone {
-        switch self {
-        case .pending, .interrupt: return .blue
-        case .queued: return .amber
-        case .next, .steer, .prompt: return .gray
-        }
-    }
 }

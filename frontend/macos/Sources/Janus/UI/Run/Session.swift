@@ -81,7 +81,8 @@ struct SessionInfo {
         usage = j["usage"].isNull ? nil : Conversation.Usage(j["usage"])
         git = j["git"].string
         notes = Dictionary(j["notes"].object.compactMap { k, v in Int(k).map { ($0, Conversation.Note(note: v["note"].str, git: v["git"].string)) } }, uniquingKeysWith: { a, _ in a })
-        pending = j["pending"].array.map { Conversation.Pending(id: $0["id"].str, text: $0["text"].str, delivery: MessageDelivery($0["delivery"].str) ?? .pending, label: $0["label"].str) }
+        pending = j["pending"].array.map { Conversation.Pending(id: $0["id"].str, text: $0["text"].str, delivery: MessageDelivery($0["delivery"].str) ?? .pending, label: $0["label"].str,
+                                                       tone: Tone(rawValue: $0["tone"].str) ?? .gray) }
         requests = j["requests"].strings
         retract = Conversation.Retract(j["retract"])
         mode = Conversation.Mode(j["mode"])
@@ -373,7 +374,7 @@ struct PendingTray: View {
                         ForEach(list, id: \.id) { m in
                             HStack(spacing: 8) {
                                 if m.delivery == .pending { ProgressView().controlSize(.mini) }
-                                Pill(m.label, m.delivery.trayTone)
+                                Pill(m.label, m.tone)
                                 Text(m.text).font(.callout).lineLimit(2)
                             }
                         }

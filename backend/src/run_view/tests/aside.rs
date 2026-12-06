@@ -172,8 +172,8 @@ fn a_conversation_carries_what_sits_beside_it() {
     let s = &v.sessions["task:T1"];
     assert_eq!(s.requests, ["a-1"]);
     assert_eq!(
-        s.pending.iter().map(|p| (p.text.as_str(), p.label.as_str())).collect::<Vec<_>>(),
-        [("先别改", "排队 · 这一轮结束后发送")]
+        s.pending.iter().map(|p| (p.text.as_str(), p.label.as_str(), p.tone)).collect::<Vec<_>>(),
+        [("先别改", "排队 · 这一轮结束后发送", crate::run_view::Tone::Amber)]
     );
     assert!(!s.rows.is_empty() && s.notes.contains_key(&4), "the attempt's section has its note");
     assert!(matches!(v.lines.get(&4), Some(Line::Attempt { .. })), "and its header");

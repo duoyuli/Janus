@@ -14,6 +14,7 @@ use super::Settings;
 use crate::db::{Lapse, WeixinDelivery, WeixinLink};
 use crate::lang::{Lang, tr};
 use crate::orchestrator::App;
+use crate::run_view::Tone;
 use crate::text::Clock;
 use crate::util::now_ms;
 use crate::wire::wire_enum;
@@ -574,7 +575,7 @@ impl App {
                 "codePlaceholder": tr!(l, "数字", "Number"),
                 "qrLabel": tr!(l, "连接微信的二维码", "Code to connect WeChat"),
             });
-            return Ok(view);
+            return Ok(with_tone(view));
         }
         match link {
             None => {
@@ -631,8 +632,19 @@ impl App {
                 view["disconnect"] = json!(tr!(l, "断开", "Disconnect"));
             }
         }
-        Ok(view)
+        Ok(with_tone(view))
     }
+}
+
+/// The WeChat view with the colour of its state's dot (`tone`).
+fn with_tone(mut view: Value) -> Value {
+    view["tone"] = json!(match view["state"].as_str() {
+        Some("connected") => Tone::Green,
+        Some("lapsed") => Tone::Amber,
+        Some("binding") => Tone::Blue,
+        _ => Tone::Gray,
+    });
+    view
 }
 
 /// Once telling iLink an ended connection stopped (`WeixinState.stopping`) is done, or its task
