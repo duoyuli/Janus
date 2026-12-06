@@ -57,7 +57,7 @@ max_open_chats = 8
 <a id="compile_time"></a>
 ## 编译期常量
 
-| 名称（`orchestrator.rs`） | 值 | 作用 |
+| 名称（`orchestrator/run_state.rs`） | 值 | 作用 |
 | --- | --- | --- |
 | `MAX_ATTEMPTS` | 2 | 每个委派任务的尝试次数 |
 | `STARTUP_TIMEOUT` | 10 分钟 | Agent 启动和打开会话 |
