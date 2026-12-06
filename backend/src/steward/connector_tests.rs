@@ -238,7 +238,11 @@ async fn notion_signs_in_with_oauth_and_the_state_is_taken_once() {
     app.collect_steward(super::work::CONNECTOR_SOURCES).await.unwrap();
     let c = card(&app, &id);
     assert_eq!(c["status"]["kind"], "login");
-    assert_eq!((c["status"]["tone"].as_str(), c["status"]["alert"].as_bool()), (Some("red"), Some(true)), "it asks for the person");
+    assert_eq!(
+        (c["status"]["tone"].as_str(), c["status"]["alert"].as_bool()),
+        (Some("red"), Some(true)),
+        "it asks for the person"
+    );
     assert_eq!(titles(&app, &id).len(), 2, "what it collected stays");
 }
 

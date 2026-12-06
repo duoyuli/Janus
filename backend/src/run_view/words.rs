@@ -38,8 +38,10 @@ impl Words {
         let names = members.iter().map(|m| (text(&m["id"]), text(&m["name"]))).collect();
         let runtimes = members.iter().map(|m| (text(&m["id"]), text(&m["connection_name"]))).collect();
         let team = members.iter().map(|m| (text(&m["id"]), super::truthy(&m["lead"]))).collect();
-        let inits =
-            members.iter().map(|m| (text(&m["id"]), crate::setup_view::initials(&text(&m["init"]), &text(&m["name"])))).collect();
+        let inits = members
+            .iter()
+            .map(|m| (text(&m["id"]), crate::setup_view::initials(&text(&m["init"]), &text(&m["name"]))))
+            .collect();
         let setups = members.iter().map(|m| (text(&m["id"]), setup_line(m, lang))).collect();
         Words { lang, names, runtimes, inits, setups, team, title: String::new(), zone }
     }

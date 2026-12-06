@@ -782,7 +782,10 @@ fn each_member_has_its_initials_and_how_it_runs() {
     ] });
     let zh = log.view_in(Lang::Zh, true, &team);
     let rows: Vec<(&str, &str)> = zh.members.iter().map(|m| (m.display_init.as_str(), m.setup.as_str())).collect();
-    assert_eq!(rows, [("DE", "Codex · gpt-5 · Agent 没有权限模式"), ("财", "Claude · 默认模型 · high · Bypass permissions")]);
+    assert_eq!(
+        rows,
+        [("DE", "Codex · gpt-5 · Agent 没有权限模式"), ("财", "Claude · 默认模型 · high · Bypass permissions")]
+    );
     let en = log.view_in(Lang::En, true, &team);
     assert_eq!(en.members[1].setup, "Claude · Default Model · high · Bypass permissions");
 }

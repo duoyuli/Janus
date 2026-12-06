@@ -47,11 +47,15 @@ fn setting_up_goes_model_then_consent_then_sources_and_the_key_stays_secret() {
     let step = |app: &App| app.steward_view(Lang::Zh, None).unwrap()["setup"]["step"].clone();
     assert_eq!(step(&app), "model");
     let steps = app.steward_view(Lang::En, None).unwrap()["setup"]["steps"].clone();
-    assert_eq!(steps, json!([
-        { "id": "model", "label": "Pick a model" },
-        { "id": "consent", "label": "Consent" },
-        { "id": "sources", "label": "Add sources" },
-    ]), "the steps and their words come from the server");
+    assert_eq!(
+        steps,
+        json!([
+            { "id": "model", "label": "Pick a model" },
+            { "id": "consent", "label": "Consent" },
+            { "id": "sources", "label": "Add sources" },
+        ]),
+        "the steps and their words come from the server"
+    );
     let brief_at = |app: &App| app.steward_view(Lang::Zh, None).unwrap()["setup"]["briefAt"].clone();
     assert_eq!(brief_at(&app), "08:30", "a brief every morning unless the person changes it");
     app.save_steward_settings(&json!({ "model": "gpt-x", "key": "sk-very-secret-value" })).unwrap();

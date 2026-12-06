@@ -231,14 +231,21 @@ mod tests {
 
     #[test]
     fn checking_updating_and_refreshing_say_what_they_did() {
-        let waiting = json!({ "sources": [{ "updateAvailable": true }, { "updateAvailable": false }], "autoUpdated": [] });
+        let waiting =
+            json!({ "sources": [{ "updateAvailable": true }, { "updateAvailable": false }], "autoUpdated": [] });
         assert_eq!(checked_text(&waiting, Zh), "1 个来源有更新");
         let auto = json!({ "sources": [], "autoUpdated": ["a", "b"] });
-        assert_eq!((checked_text(&auto, Zh), checked_text(&auto, En)), ("已自动更新 a、b".into(), "Auto-updated a, b".into()));
+        assert_eq!(
+            (checked_text(&auto, Zh), checked_text(&auto, En)),
+            ("已自动更新 a、b".into(), "Auto-updated a, b".into())
+        );
         assert_eq!(checked_text(&json!({ "sources": [] }), Zh), "所有来源都是最新的");
         let both = json!({ "updated": ["a"], "missing": ["b", "c"] });
         assert_eq!(updated_text(&both, Zh), "已更新 a；b、c 已不在来源中，保持原样");
-        assert_eq!(updated_text(&json!({ "updated": [], "missing": [] }), En), "Source updated. Imported resources are unchanged.");
+        assert_eq!(
+            updated_text(&json!({ "updated": [], "missing": [] }), En),
+            "Source updated. Imported resources are unchanged."
+        );
         assert_eq!(refreshed_text("s", false, Zh), "s 没有变化");
         assert_eq!(refreshed_text("s", true, En), "Refreshed s · applies from the next run");
     }

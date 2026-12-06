@@ -358,7 +358,9 @@ pub(super) fn pending(st: &RunState, task: Option<&str>, agent: Option<&str>, l:
             "pending" => (l.pick("发送中…", "Sending…"), Tone::Blue),
             "queued" => (l.pick("排队 · 这一轮结束后发送", "Queued · Sends after this turn"), Tone::Amber),
             "next" => (l.pick("留言 · 下次会话带给它", "Note · Delivered at its next session"), Tone::Gray),
-            "interrupt" => (l.pick("正在打断这一轮，马上送达", "Interrupting this turn to deliver the message"), Tone::Blue),
+            "interrupt" => {
+                (l.pick("正在打断这一轮，马上送达", "Interrupting this turn to deliver the message"), Tone::Blue)
+            }
             _ => return None,
         })
     };
@@ -371,7 +373,13 @@ pub(super) fn pending(st: &RunState, task: Option<&str>, agent: Option<&str>, l:
             let (label, tone) = label(&m.delivery)?;
             Some((
                 m.seq,
-                Pending { id: m.id.clone(), text: m.text.clone(), delivery: m.delivery.clone(), label: label.into(), tone },
+                Pending {
+                    id: m.id.clone(),
+                    text: m.text.clone(),
+                    delivery: m.delivery.clone(),
+                    label: label.into(),
+                    tone,
+                },
             ))
         })
         .collect();

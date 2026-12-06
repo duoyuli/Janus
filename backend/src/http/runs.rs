@@ -233,10 +233,8 @@ pub(super) async fn proposal(
     let mut out = json!(open);
     out["groups"] = json!(open.groups(lang));
     for r in out["roles"].as_array_mut().into_iter().flatten() {
-        r["displayInit"] = json!(crate::setup_view::initials(
-            r["init"].as_str().unwrap_or(""),
-            r["name"].as_str().unwrap_or("")
-        ));
+        r["displayInit"] =
+            json!(crate::setup_view::initials(r["init"].as_str().unwrap_or(""), r["name"].as_str().unwrap_or("")));
     }
     reply(out)
 }
