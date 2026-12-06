@@ -6,7 +6,7 @@
 
 use super::oauth::{self, Store};
 use super::{
-    Connector, Login, Preset, Read, Secrets, ToolInfo, Transport, Use, WAIT, call, check_server_url, fault_of,
+    Connector, Login, Preset, Read, Secrets, ToolInfo, Transport, Use, WAIT, call, check_server_url, fault_of, mail,
 };
 use crate::lang::{Lang, tr};
 use crate::orchestrator::App;
@@ -27,7 +27,7 @@ const STATE_MS: i64 = 10 * 60 * 1000;
 wire_enum! {
     /// Where signing in stands.
     pub enum Signed {
-        /// It has to: a token, or the browser.
+        /// It has to: a token, a password, or the browser.
         Needed = "needed",
         /// The browser is open; Janus waits for it to come back.
         Waiting = "waiting",
@@ -56,8 +56,8 @@ pub(crate) struct Pending {
 }
 
 /// What the app sends to begin or go on with a sign-in: a preset, or a source to sign in again or
-/// change; a custom server's address or pasted config; a token and the header it goes in; the
-/// person's own OAuth client.
+/// change; a custom server's address or pasted config; a token and the header it goes in; a mail
+/// address and its app password.
 #[derive(Default, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct ConnectAsk {
@@ -67,8 +67,8 @@ pub struct ConnectAsk {
     pub config: Option<String>,
     pub token: Option<String>,
     pub header: Option<String>,
-    pub client_id: Option<String>,
-    pub client_secret: Option<String>,
+    pub address: Option<String>,
+    pub password: Option<String>,
 }
 
 /// What the person chose of a connector: its name, what it reads, whether only titles, the tools
@@ -91,12 +91,7 @@ enum Reached {
 
 /// Reach `c` with `headers` and list its tools; a custom server is tried over Streamable HTTP
 /// first, then SSE. A refusal to sign in comes back as such, not as an error.
-async fn reach_and_list(
-    app: &App,
-    c: &Connector,
-    secrets: &Secrets,
-    headers: Vec<(String, String)>,
-) -> Result<Reached> {
+async fn reach_and_list(app: &App, c: &Connector, headers: Vec<(String, String)>) -> Result<Reached> {
     let tries: &[Transport] = if c.preset == Preset::Custom {
         &[Transport::Http, Transport::Sse]
     } else {
@@ -110,7 +105,7 @@ async fn reach_and_list(
             Ok(b) => {
                 let listed = b.tools(WAIT).await;
                 let said = b.said.lock().unwrap().clone();
-                let (account, me) = who(&b, &c, secrets).await;
+                let (account, me) = who(&b, &c).await;
                 b.stop();
                 let tools = listed?.iter().filter_map(ToolInfo::of).collect();
                 return Ok(Reached::In { tools, server: (said.title, said.says), account, me, transport: t });
@@ -129,8 +124,8 @@ async fn reach_and_list(
 }
 
 /// Who the server says signed in, and what else the person is there: GitHub's login, Notion's
-/// name and workspace, Gmail's address (from Google's ID token); a custom server's host.
-async fn who(b: &Backend, c: &Connector, secrets: &Secrets) -> (String, Vec<String>) {
+/// name and workspace; a custom server's host.
+async fn who(b: &Backend, c: &Connector) -> (String, Vec<String>) {
     let host = reqwest::Url::parse(&c.url).ok().and_then(|u| u.host_str().map(str::to_string)).unwrap_or_default();
     match c.preset {
         Preset::Github => match call(b, "get_me", json!({})).await {
@@ -155,11 +150,7 @@ async fn who(b: &Backend, c: &Connector, secrets: &Secrets) -> (String, Vec<Stri
             }
             Err(_) => (host, vec![]),
         },
-        Preset::Gmail => match oauth::email(&secrets.credentials) {
-            Some(e) => (e.clone(), vec![e]),
-            None => ("Gmail".into(), vec![]),
-        },
-        Preset::Custom => (host, vec![]),
+        Preset::Gmail | Preset::Custom => (host, vec![]),
     }
 }
 
@@ -185,13 +176,12 @@ impl App {
             }
             None => {
                 let preset = ask.preset.context("要选连接哪一种")?;
-                let url =
-                    if preset == Preset::Custom { custom_url(&ask)? } else { preset.url(&self.cfg.connectors_url) };
+                let url = if preset == Preset::Custom { custom_url(&ask)? } else { preset.url(&self.cfg) };
                 let c = Connector {
                     preset,
                     url,
-                    transport: Transport::Http,
-                    login: if preset == Preset::Custom { Login::None } else { preset.login() },
+                    transport: preset.transport(),
+                    login: preset.login(),
                     header: "Authorization".into(),
                     uses: if preset == Preset::Custom { Use::Lookup } else { Use::Collect },
                     tools: vec![],
@@ -232,8 +222,8 @@ impl App {
         self.connect_update(&flow, ask).await
     }
 
-    /// Go on with sign-in `flow`: take a token or the person's OAuth client, and reach the server
-    /// again with what it has. Its view comes back.
+    /// Go on with sign-in `flow`: take a token or a mail address and its app password, and reach
+    /// the server again with what it has. Its view comes back.
     pub async fn connect_update(self: &Arc<Self>, flow: &str, ask: ConnectAsk) -> Result<Value> {
         let (c, secrets, ready) = {
             let mut all = self.steward.connectors.pending.lock().unwrap();
@@ -253,18 +243,23 @@ impl App {
                 p.connector.header = header.to_string();
                 p.signed = Signed::Needed;
             }
-            if let (Some(id), Some(secret)) = (&ask.client_id, &ask.client_secret) {
-                let (id, secret) = (id.trim(), secret.trim());
-                if id.is_empty() || secret.is_empty() {
-                    bail!("先填客户端 ID 和密钥");
+            if let (Some(address), Some(password)) = (&ask.address, &ask.password) {
+                // Google shows an app password in groups of four.
+                let password: String = password.chars().filter(|c| !c.is_whitespace()).collect();
+                let address = address.trim();
+                if !address.contains('@') || password.is_empty() {
+                    bail!("先填邮箱地址和应用专用密码");
                 }
-                s.client_id = id.to_string();
-                s.client_secret = secret.to_string();
+                p.connector.account = address.to_string();
+                s.password = password;
+                p.signed = Signed::Needed;
             }
-            // OAuth is reached once the browser came back; a token or nothing, right away.
+            // OAuth is reached once the browser came back; a token, a password or nothing, right
+            // away.
             let ready = match p.connector.login {
                 Login::Oauth => p.signed == Signed::Done || p.source.is_some(),
                 Login::Token => !s.headers.is_empty(),
+                Login::Password => !s.password.is_empty(),
                 Login::None => true,
             };
             (p.connector.clone(), s.clone(), ready)
@@ -277,6 +272,33 @@ impl App {
 
     /// Reach the server of sign-in `flow` with what it holds, and note how it went.
     async fn connect_reach(&self, flow: &str, c: &Connector, secrets: &Secrets) {
+        if c.transport == Transport::Imap {
+            let a = mail::Account { url: &c.url, address: &c.account, password: &secrets.password };
+            let checked = mail::check(&a).await;
+            let l = self.language();
+            let mut all = self.steward.connectors.pending.lock().unwrap();
+            let Some(p) = all.get_mut(flow) else { return };
+            match checked {
+                Ok(()) => {
+                    p.connector.me = vec![c.account.clone()];
+                    p.signed = Signed::Done;
+                    p.error = None;
+                }
+                Err(e) => {
+                    p.signed = Signed::Needed;
+                    p.error = Some(if e.downcast_ref::<mail::Refused>().is_some() {
+                        tr!(
+                            l,
+                            "Gmail 不认这个邮箱和密码。要填的是 16 位的应用专用密码，不是 Google 账号的登录密码。",
+                            "Gmail refused this address and password. Use the 16-letter app password, not your Google Account password."
+                        )
+                    } else {
+                        format!("{e:#}")
+                    });
+                }
+            }
+            return;
+        }
         let access = match c.login {
             Login::Oauth => {
                 let (auth, again) = {
@@ -299,7 +321,7 @@ impl App {
             _ => Ok(None),
         };
         let reached = match access {
-            Ok(access) => reach_and_list(self, c, secrets, Self::connector_headers(c, secrets, access)).await,
+            Ok(access) => reach_and_list(self, c, Self::connector_headers(c, secrets, access)).await,
             Err(e) if fault_of(&e) == super::Fault::Login => Ok(Reached::Refused { challenge: None, status: 401 }),
             Err(e) => Err(e),
         };
@@ -355,9 +377,6 @@ impl App {
             }
             (p.connector.clone(), p.secrets.clone(), p.challenge.clone())
         };
-        if c.preset == Preset::Gmail && secrets.lock().unwrap().client_id.is_empty() {
-            bail!("先填你自己的 Google 客户端 ID 和密钥");
-        }
         let store = Store { secrets, file: None };
         let (m, url, state) = oauth::begin(&c, challenge.as_deref(), store, &self.oauth_redirect()).await?;
         let st = &self.steward.connectors;
@@ -421,13 +440,21 @@ impl App {
         let host = reqwest::Url::parse(&c.url).ok().and_then(|u| u.host_str().map(str::to_string)).unwrap_or_default();
         let locked = p.tools.iter().filter(|t| !t.read_only).count();
         let signed_line = (p.signed == Signed::Done).then(|| match c.preset {
-            Preset::Github => tr!(l, "已连上 {} · 只开只读的工具", "Connected as {} · read-only tools only", c.account),
-            Preset::Gmail => tr!(l, "已连上 {} · 只有读邮件的权限", "Connected as {} · may only read mail", c.account),
+            Preset::Github => tr!(
+                l,
+                "已连上 {} · 只读通知，只开只读的工具",
+                "Connected as {} · reads notifications, read-only tools only",
+                c.account
+            ),
+            Preset::Gmail => {
+                tr!(l, "已连上 {} · 只读邮件，不改任何东西", "Connected as {} · reads mail, changes nothing", c.account)
+            }
             _ => tr!(l, "已连上 {}", "Connected: {}", c.account),
         });
         let transport = match c.transport {
             Transport::Http => "Streamable HTTP",
             Transport::Sse => "SSE",
+            Transport::Imap => "IMAP",
         };
         let mut checks = vec![];
         if c.preset == Preset::Custom && (p.signed == Signed::Done || p.challenge.is_some() || c.login != Login::None) {
@@ -446,7 +473,7 @@ impl App {
             match c.login {
                 Login::Oauth => checks.push(json!({ "ok": false, "line": l.pick("要登录：支持 OAuth，Janus 会自动注册一个客户端", "Sign-in needed: it supports OAuth; Janus registers a client itself") })),
                 Login::Token => checks.push(json!({ "ok": false, "line": l.pick("要登录：没有 OAuth，填一个 header 的值", "Sign-in needed: no OAuth, give a header’s value") })),
-                Login::None => {}
+                Login::None | Login::Password => {}
             }
             if p.signed == Signed::Done {
                 checks.push(json!({ "ok": true, "line": tr!(l, "提供 {} 个工具，{} 个标了只读", "{} tools, {} marked read-only", p.tools.len(), p.tools.len() - locked) }));
@@ -460,7 +487,10 @@ impl App {
             "signed": p.signed,
             "signedLine": signed_line,
             "account": c.account,
-            "host": host,
+            "loginLine": (c.login == Login::Oauth).then(|| {
+                let to = if c.preset == Preset::Custom { host.clone() } else { c.preset.name(l) };
+                tr!(l, "在浏览器里登录 {to}", "Sign in to {to} in the browser")
+            }),
             "url": c.url,
             "checks": checks,
             "passesThrough": (c.preset == Preset::Custom).then(|| tr!(l, "数据原本不在这个服务里：你的问题和它返回的内容会经过 {host}。", "This service holds data from elsewhere: your questions and what it returns pass through {host}.")),
@@ -527,16 +557,14 @@ impl App {
             bail!("只在回答时查的连接器不收东西，没有预览");
         }
         let auth = self.steward.connectors.pending.lock().unwrap().get(flow).and_then(|p| p.auth.clone());
-        let access = match (c.login, auth, &source) {
-            (Login::Oauth, Some(m), _) => Some(m.get_access_token().await?),
-            (Login::Oauth, None, Some(id)) => Some(self.access_token(id, &c, &secrets).await?),
+        let access = match (c.login, auth) {
+            (Login::Oauth, Some(m)) => Some(m.get_access_token().await?),
             _ => None,
         };
-        let b = self.reach(&c, Self::connector_headers(&c, &secrets, access)).await?;
         let id = source.unwrap_or_default();
-        let found = super::recipes::gather(self, &b, &Source::draft(&id), &c, super::recipes::Span::Preview).await;
-        b.stop();
-        self.preview_view(&c, found?)
+        let found =
+            self.gather_signed(&id, &c, &secrets, access, &Source::draft(&id), super::recipes::Span::Preview).await?;
+        self.preview_view(&c, found)
     }
 
     /// Save sign-in `flow` as the person chose it: a new source, or the one it signed in again or

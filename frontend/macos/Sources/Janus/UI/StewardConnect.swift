@@ -39,8 +39,7 @@ struct StewardConnectSheet: View {
     @ViewBuilder private func step(_ c: StewardConnect) -> some View {
         switch c.key {
         case "about": ConnectAbout(say: c.preset["say"].array)
-        case "token": ConnectToken(store: store, c: c)
-        case "client": ConnectGoogleClient(store: store, c: c)
+        case "password": ConnectAppPassword(store: store, c: c)
         case "login", "check": ConnectLogin(store: store, c: c)
         case "reads": ConnectReads(store: store, c: c)
         case "preview": ConnectPreview(c: c)
@@ -95,64 +94,30 @@ private struct ConnectAbout: View {
     }
 }
 
-/// The token GitHub signs in with: made on GitHub with read-only rights, pasted here and checked.
-private struct ConnectToken: View {
+/// Gmail's address and an app password, made on Google's page for it; the main button checks them.
+private struct ConnectAppPassword: View {
     let store: AppStore
     let c: StewardConnect
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text(L.text("在 GitHub 上新建一个细粒度令牌，权限都选只读（Contents、Issues、Pull requests、Metadata 和 Notifications 的 Read），选好过期时间后生成，粘贴到这里。"))
+            Text(L.text("Gmail 用「应用专用密码」登录：在 Google 账号里生成一个 16 位的密码，和邮箱一起填到这里。"))
                 .font(.callout).fixedSize(horizontal: false, vertical: true)
-            Button(L.text("在浏览器里打开 GitHub 的新建令牌页")) {
-                NSWorkspace.shared.open(URL(string: "https://github.com/settings/personal-access-tokens/new")!)
+            Button(L.text("在浏览器里打开 Google 的应用专用密码页")) {
+                NSWorkspace.shared.open(URL(string: "https://myaccount.google.com/apppasswords")!)
             }
             .buttonStyle(.link)
-            FormField(L.text("令牌"), hint: L.text("只存在这台 Mac 上，不进数据库和日志。")) {
-                HStack {
-                    SecureField("github_pat_…", text: Binding(get: { c.token }, set: { store.stewardConnect?.token = $0 }))
-                        .textFieldStyle(.roundedBorder)
-                    Button(L.text("验证")) { Task { await store.connectSend(["token": JSON(c.token)]) } }
-                        .disabled(c.token.isEmpty || c.busy)
-                }
+            Text(L.text("名字随便起，比如 Janus。打不开这一页，是因为还没开两步验证：先在 Google 账号的「安全性」里打开。"))
+                .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            FormField(L.text("邮箱")) {
+                TextField("you@gmail.com", text: Binding(get: { c.address }, set: { store.stewardConnect?.address = $0 }))
+                    .textFieldStyle(.roundedBorder).disabled(c.signed)
+            }
+            FormField(L.text("应用专用密码"), hint: L.text("这个密码能登录你的邮箱，只存在这台 Mac 上，不进数据库和日志。Janus 只用它读，不发信、不改动，随时可以在 Google 那边删掉。")) {
+                SecureField("xxxx xxxx xxxx xxxx", text: Binding(get: { c.password }, set: { store.stewardConnect?.password = $0 }))
+                    .textFieldStyle(.roundedBorder).disabled(c.signed)
             }
             SignedLine(c: c)
-        }
-    }
-}
-
-/// The person's own Google client, which Gmail signs in with: made once in Google Cloud.
-private struct ConnectGoogleClient: View {
-    let store: AppStore
-    let c: StewardConnect
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text(L.text("Google 不给 Janus 统一的客户端，要用你自己的。只做一次，大约 5 分钟："))
-                .font(.callout).fixedSize(horizontal: false, vertical: true)
-            VStack(alignment: .leading, spacing: 8) {
-                step(1, L.text("在 Google Cloud 控制台新建一个项目。"), "https://console.cloud.google.com/projectcreate")
-                step(2, L.text("在 API 库里启用 Gmail API 和 Gmail MCP API。"), "https://console.cloud.google.com/apis/library/gmail.googleapis.com")
-                step(3, L.text("在 OAuth 同意屏幕里选「外部」，把自己加为测试用户；用久了就发布为「正式」，否则 7 天后要重新登录。"), "https://console.cloud.google.com/auth/overview")
-                step(4, L.text("在凭据页新建 OAuth 客户端 ID，类型选「桌面应用」，复制客户端 ID 和密钥。"), "https://console.cloud.google.com/auth/clients")
-            }
-            FormField(L.text("客户端 ID")) {
-                TextField("…apps.googleusercontent.com", text: Binding(get: { c.clientId }, set: { store.stewardConnect?.clientId = $0 }))
-                    .textFieldStyle(.roundedBorder)
-            }
-            FormField(L.text("客户端密钥"), hint: L.text("只存在这台 Mac 上。")) {
-                SecureField("GOCSPX-…", text: Binding(get: { c.clientSecret }, set: { store.stewardConnect?.clientSecret = $0 }))
-                    .textFieldStyle(.roundedBorder)
-            }
-        }
-    }
-
-    private func step(_ n: Int, _ text: String, _ link: String) -> some View {
-        HStack(alignment: .firstTextBaseline, spacing: 8) {
-            Text(verbatim: "\(n).").font(.callout.monospacedDigit()).foregroundStyle(.secondary)
-            Text(text).font(.callout).fixedSize(horizontal: false, vertical: true)
-            Spacer(minLength: 8)
-            Button(L.text("打开")) { NSWorkspace.shared.open(URL(string: link)!) }.buttonStyle(.link)
         }
     }
 }
@@ -184,12 +149,8 @@ private struct ConnectLogin: View {
                             Text(L.text("等你在浏览器里完成…")).font(.callout).foregroundStyle(.secondary)
                         }
                     }
-                    Button(L.text("在浏览器里登录 \(flow["host"].str)")) { Task { await store.connectLogin() } }
+                    Button(flow["loginLine"].str) { Task { await store.connectLogin() } }
                         .disabled(c.busy)
-                    if c.preset["preset"].str == "gmail" {
-                        Text(L.text("会看到「Google 尚未验证此应用」：这是你刚建的客户端，点「继续」。只会请求读邮件的权限。"))
-                            .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-                    }
                 case "token":
                     Text(L.text("没有 OAuth 的服务器在这里填令牌：header 名（默认 Authorization）和值，值只存在本机。"))
                         .font(.callout).fixedSize(horizontal: false, vertical: true)

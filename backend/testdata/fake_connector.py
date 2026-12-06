@@ -1,36 +1,44 @@
 #!/usr/bin/env python3
-"""Scripted stand-ins for the steward's connectors (`JANUS_CONNECTORS_URL`): GitHub, Gmail and
-Notion's MCP servers and an OAuth authorization server, on a free port of 127.0.0.1. The port is
-printed on the first line. Each preset is at `/<preset>`; `/custom` is a server of the person's
-own, with no sign-in.
+"""Scripted stand-ins for the steward's connectors: GitHub and Notion's MCP servers and an OAuth
+authorization server (`JANUS_CONNECTORS_URL`), and Gmail's IMAP server (`JANUS_MAIL_URL`), on
+free ports of 127.0.0.1. The first line printed is the HTTP port and the IMAP port. Each MCP
+preset is at `/<preset>`; `/custom` is a server of the person's own, with no sign-in.
 
-- `/github` takes `Authorization: Bearer ghp_good`.
-- `/gmail` and `/notion` take an access token from `/token`. Without one they answer 401 with
+- `/github` and `/notion` take an access token from `/token`. Without one they answer 401 with
   `WWW-Authenticate` naming their protected resource metadata, which names this server as the
   authorization server: `/.well-known/oauth-authorization-server`, `/register` (DCR),
   `/authorize` (approves at once: 302 to the redirect with a code and the state) and `/token`
-  (the code with its PKCE verifier, or a refresh token). Gmail's token answer has an ID token
-  with the email `me@example.com`.
-- `POST /control/revoke` forgets every token, as when the person revokes the access.
+  (the code with its PKCE verifier, or a refresh token). `/github` also wants `X-MCP-Readonly`.
+- The IMAP server takes `me@example.com` with the app password `abcdefghijklmnop`; it lets the
+  mail be looked at only (`EXAMINE`, `UID SEARCH X-GM-RAW`, `UID FETCH`), and answers any other
+  command `BAD`, logged as `imap refused <command>`.
+- `POST /control/revoke` forgets every token and the app password, as when the person revokes the
+  access.
 
-Every server has a tool that writes, without `readOnlyHint`, and one that says it does not only
-read. Each tool call goes as a line `call <preset> <tool> <arguments>` to the log named by the
-first argument; each refused request as `refused <preset>`.
+Every MCP server has a tool that writes, without `readOnlyHint`, and one that says it does not
+only read. Each tool call goes as a line `call <preset> <tool> <arguments>` to the log named by
+the first argument; each refused request as `refused <preset>`; what the mail server is asked as
+`imap <command> <uids>`.
 """
 
 import base64
 import hashlib
 import json
+import re
+import socketserver
 import sys
 import threading
 import time
+from email.header import Header
+from email.utils import format_datetime, formataddr
+from datetime import datetime, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlencode, urlparse
 
 # @project-doc docs/operations/20261031-testing.md#fake_agent
 LOG = sys.argv[1]
 LOCK = threading.Lock()
-STATE = {"n": 0, "codes": {}, "access": set(), "refresh": set(), "clients": {}}
+STATE = {"n": 0, "codes": {}, "access": set(), "refresh": set(), "clients": {}, "password": "abcdefghijklmnop"}
 RO = {"readOnlyHint": True}
 WRITES = {"readOnlyHint": False, "destructiveHint": True}
 
@@ -68,11 +76,6 @@ TOOLS = {
         tool("search_issues", "Search issues", RO, {"query": {"type": "string"}}),
         tool("create_issue", "Open an issue", None, {"title": {"type": "string"}}),
     ],
-    "gmail": [
-        tool("search_threads", "Search threads", RO, {"query": {"type": "string"}}),
-        tool("get_thread", "Get a thread", RO, {"threadId": {"type": "string"}}),
-        tool("create_draft", "Create a draft", WRITES, {"body": {"type": "string"}}),
-    ],
     "notion": [
         tool("notion-get-self", "Who is signed in", RO),
         tool("notion-list-recent-pages", "Recent pages", RO),
@@ -104,29 +107,6 @@ def notifications():
     ]
 
 
-THREADS = {
-    "t1": {"subject": "周五评审改到下午", "sender": "王磊 <wang@acme.com>", "labels": ["INBOX", "CATEGORY_PERSONAL"], "hours": 1,
-           "text": "周五的评审改到下午三点，会议室不变。"},
-    "t2": {"subject": "双十二大促", "sender": "Shop <deals@shop.example>", "labels": ["INBOX", "CATEGORY_PROMOTIONS"], "hours": 2,
-           "text": "全场五折。"},
-    "t3": {"subject": "[acme/shop] Fix race in session pool (#482)", "sender": "Wang Lei <notifications@github.com>",
-           "labels": ["INBOX", "CATEGORY_UPDATES"], "hours": 3, "text": "Merged."},
-    "t4": {"subject": "您的登录验证码", "sender": "Bank <no-reply@bank.example>", "labels": ["INBOX", "CATEGORY_PERSONAL"], "hours": 4,
-           "text": "验证码 384921，五分钟内有效。"},
-    "t5": {"subject": "回复：季度计划", "sender": "我 <me@example.com>", "labels": ["SENT"], "hours": 5, "sent": True,
-           "text": "计划附上，周一前给意见。"},
-}
-
-
-def thread(tid, whole):
-    t = THREADS[tid]
-    m = {"id": tid + "m", "subject": t["subject"], "sender": t["sender"], "toRecipients": ["me@example.com"],
-         "internalDate": str(ms(t["hours"])), "labelIds": t["labels"], "snippet": t["text"][:20]}
-    if whole:
-        m["plaintextBody"] = t["text"]
-    return {"id": tid, "messages": [m], "viewUrl": f"https://mail.google.com/mail/u/0/#all/{tid}"}
-
-
 PAGES = {
     "https://www.notion.so/p1": {"title": "Q1 路线图", "text": "第一季度做三件事：连接器、隐私规则、移动端跟进。", "hours": 1},
     "https://www.notion.so/p2": {"title": "周会模板", "text": "", "hours": 2},
@@ -143,13 +123,6 @@ def answer_tool(preset, name, args):
             return notifications() if args.get("page", 1) == 1 else []
         if name == "search_issues":
             return {"items": [{"title": "Session pool leaks", "number": 12}]}
-    if preset == "gmail":
-        if name == "search_threads":
-            sent = "in:sent" in args.get("query", "")
-            ids = [k for k, t in THREADS.items() if bool(t.get("sent")) == sent]
-            return {"threads": [thread(k, False) for k in ids]}
-        if name == "get_thread":
-            return thread(args["threadId"], True)
     if preset == "notion":
         if name == "notion-get-self":
             return {"user": {"name": "王磊", "email": "wl@example.com"}, "workspace": {"name": "Acme"}}
@@ -192,17 +165,13 @@ class Handler(BaseHTTPRequestHandler):
         auth = self.headers.get("Authorization", "")
         if preset == "custom":
             return True
+        ok = auth.removeprefix("Bearer ") in STATE["access"]
         if preset == "github":
-            ok = auth == "Bearer ghp_good" and self.headers.get("X-MCP-Readonly") == "true"
-        else:
-            ok = auth.removeprefix("Bearer ") in STATE["access"]
+            ok = ok and self.headers.get("X-MCP-Readonly") == "true"
         if not ok:
             log(f"refused {preset}")
-            extra = {}
-            if preset in ("gmail", "notion"):
-                meta = f"{self.base()}/.well-known/oauth-protected-resource/{preset}"
-                extra["WWW-Authenticate"] = f'Bearer resource_metadata="{meta}"'
-            self.reply(401, b"unauthorized", extra=extra)
+            meta = f"{self.base()}/.well-known/oauth-protected-resource/{preset}"
+            self.reply(401, b"unauthorized", extra={"WWW-Authenticate": f'Bearer resource_metadata="{meta}"'})
         return ok
 
     def do_GET(self):
@@ -239,6 +208,7 @@ class Handler(BaseHTTPRequestHandler):
             with LOCK:
                 STATE["access"].clear()
                 STATE["refresh"].clear()
+                STATE["password"] = None
             return self.reply(200, {"ok": True})
         if path == "/register":
             req = json.loads(self.read() or b"{}")
@@ -298,13 +268,118 @@ class Handler(BaseHTTPRequestHandler):
         with LOCK:
             STATE["access"].add(access)
             STATE["refresh"].add(refresh)
-        claims = base64.urlsafe_b64encode(json.dumps({"email": "me@example.com"}).encode()).rstrip(b"=").decode()
-        log(f"token {grant}")
-        self.reply(200, {"access_token": access, "token_type": "Bearer", "expires_in": 3600,
-                         "refresh_token": refresh, "id_token": f"h.{claims}.s"})
+        log(f"token {grant} {f.get('client_id', '')} secret={'yes' if f.get('client_secret') else 'no'}")
+        self.reply(200, {"access_token": access, "token_type": "Bearer", "expires_in": 3600, "refresh_token": refresh})
+
+
+def mail(uid, hours, sender, subject, text, kind, reply_to=None):
+    """One message: its UID, when, from whom, and where it lies (an inbox category, or `sent`)."""
+    when = datetime.fromtimestamp(time.time() - hours * 3600, timezone.utc)
+    name, addr = sender
+    head = [
+        f"Message-ID: <m{uid}@example.com>",
+        f"Date: {format_datetime(when)}",
+        f"From: {formataddr((str(Header(name, 'utf-8')), addr)) if name else addr}",
+        "To: me@example.com",
+        f"Subject: {Header(subject, 'utf-8').encode()}",
+        "MIME-Version: 1.0",
+        "Content-Type: text/plain; charset=utf-8",
+        "Content-Transfer-Encoding: 8bit",
+    ]
+    if reply_to:
+        head += [f"In-Reply-To: <m{reply_to}@example.com>", f"References: <m{reply_to}@example.com>"]
+    header = ("\r\n".join(head) + "\r\n\r\n").encode()
+    return {"uid": uid, "when": when, "kind": kind, "header": header, "raw": header + text.encode() + b"\r\n"}
+
+
+MAIL = [
+    mail(1, 6, ("王磊", "wang@acme.com"), "周五评审改到下午", "周五的评审改到下午三点，会议室不变。", "primary"),
+    mail(2, 2, ("Shop", "deals@shop.example"), "双十二大促", "全场五折。", "promotions"),
+    mail(3, 3, ("Wang Lei", "notifications@github.com"), "[acme/shop] Fix race in session pool (#482)", "Merged.", "updates"),
+    mail(4, 4, ("Bank", "no-reply@bank.example"), "您的登录验证码", "验证码 384921，五分钟内有效。", "primary"),
+    mail(5, 5, ("我", "me@example.com"), "回复：季度计划", "计划附上，周一前给意见。", "sent"),
+    mail(6, 1, ("我", "me@example.com"), "Re: 周五评审改到下午", "好的，三点见。", "sent", reply_to=1),
+]
+
+
+def imap_date(when):
+    return when.strftime('"%d-%b-%Y %H:%M:%S +0000"')
+
+
+class Imap(socketserver.StreamRequestHandler):
+    """The commands the Gmail recipe sends, as Gmail answers them."""
+
+    def send(self, line):
+        self.wfile.write(line if isinstance(line, bytes) else (line + "\r\n").encode())
+
+    def handle(self):
+        self.send("* OK [CAPABILITY IMAP4rev1 X-GM-EXT-1] fake Gmail ready")
+        while True:
+            raw = self.rfile.readline()
+            if not raw:
+                return
+            line = raw.decode().rstrip("\r\n")
+            tag, _, rest = line.partition(" ")
+            cmd = rest.split(" ", 1)[0].upper()
+            words = rest.split(" ")
+            if cmd == "CAPABILITY":
+                self.send("* CAPABILITY IMAP4rev1 X-GM-EXT-1")
+                self.send(f"{tag} OK done")
+            elif cmd == "LOGIN":
+                user, password = re.findall(r'"((?:[^"\\]|\\.)*)"', rest)[:2]
+                ok = user == "me@example.com" and password == STATE["password"]
+                log(f"imap login {'ok' if ok else 'refused'}")
+                self.send(f"{tag} OK LOGIN completed" if ok else f"{tag} NO [AUTHENTICATIONFAILED] Invalid credentials (Failure)")
+            elif cmd == "LIST":
+                self.send('* LIST (\\HasNoChildren) "/" "INBOX"')
+                self.send('* LIST (\\All \\HasNoChildren) "/" "[Gmail]/All Mail"')
+                self.send('* LIST (\\HasNoChildren \\Sent) "/" "[Gmail]/Sent Mail"')
+                self.send(f"{tag} OK LIST completed")
+            elif cmd == "EXAMINE":
+                log(f"imap examine {rest.split(' ', 1)[1]}")
+                self.send("* FLAGS (\\Answered \\Flagged \\Draft \\Deleted \\Seen)")
+                self.send(f"* {len(MAIL)} EXISTS")
+                self.send("* OK [UIDVALIDITY 1] UIDs valid")
+                self.send(f"{tag} OK [READ-ONLY] EXAMINE completed")
+            elif cmd == "UID" and words[1].upper() == "SEARCH":
+                query = re.search(r'X-GM-RAW "([^"]*)"', rest).group(1)
+                after = int(re.search(r"after:(\d+)", query).group(1))
+                want = "sent" if "in:sent" in query else re.search(r"category:(\w+)", query).group(1)
+                uids = [m["uid"] for m in MAIL if m["kind"] == want and m["when"].timestamp() > after]
+                log(f"imap search {want}")
+                self.send("* SEARCH" + "".join(f" {u}" for u in uids))
+                self.send(f"{tag} OK SEARCH completed")
+            elif cmd == "UID" and words[1].upper() == "FETCH":
+                uids = [int(u) for u in words[2].split(",")]
+                whole = "BODY.PEEK[]" in rest
+                log(f"imap fetch {'body' if whole else 'header'} {','.join(map(str, sorted(uids)))}")
+                for m in MAIL:
+                    if m["uid"] not in uids:
+                        continue
+                    if whole:
+                        part, data = "BODY[]<0>", m["raw"]
+                    else:
+                        part, data = "BODY[HEADER]", m["header"]
+                    date = f" INTERNALDATE {imap_date(m['when'])}" if not whole else ""
+                    self.send(f"* {m['uid']} FETCH (UID {m['uid']}{date} {part} {{{len(data)}}}\r\n".encode() + data + b")\r\n")
+                self.send(f"{tag} OK FETCH completed")
+            elif cmd == "LOGOUT":
+                self.send("* BYE bye")
+                self.send(f"{tag} OK LOGOUT completed")
+                return
+            else:
+                log(f"imap refused {cmd}")
+                self.send(f"{tag} BAD only looking here")
+
+
+class ImapServer(socketserver.ThreadingTCPServer):
+    daemon_threads = True
+    allow_reuse_address = True
 
 
 server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
 server.daemon_threads = True
-print(server.server_address[1], flush=True)
+imap = ImapServer(("127.0.0.1", 0), Imap)
+threading.Thread(target=imap.serve_forever, daemon=True).start()
+print(server.server_address[1], imap.server_address[1], flush=True)
 server.serve_forever()

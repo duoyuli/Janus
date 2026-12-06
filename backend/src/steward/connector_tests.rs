@@ -1,6 +1,6 @@
 //! Connecting accounts, against stand-ins of their servers (`testdata/fake_connector.py`):
-//! signing in with a token and with OAuth, what is collected and what is left aside, the tools
-//! the steward may call, and where the browser may come back.
+//! signing in with OAuth and with an app password, what is collected and what is left aside, the
+//! tools the steward may call, and where the browser may come back.
 
 use super::connectors::{AllowAsk, ConnectAsk, ConnectChoice};
 use crate::orchestrator::{App, test_app_with};
@@ -13,6 +13,7 @@ use std::time::Duration;
 struct Servers {
     child: std::process::Child,
     base: String,
+    mail: String,
     log: PathBuf,
 }
 
@@ -28,9 +29,10 @@ impl Servers {
             .stdout(std::process::Stdio::piped())
             .spawn()
             .unwrap();
-        let mut port = String::new();
-        std::io::BufReader::new(child.stdout.take().unwrap()).read_line(&mut port).unwrap();
-        Servers { child, base: format!("http://127.0.0.1:{}", port.trim()), log }
+        let mut ports = String::new();
+        std::io::BufReader::new(child.stdout.take().unwrap()).read_line(&mut ports).unwrap();
+        let (http, imap) = ports.trim().split_once(' ').unwrap();
+        Servers { child, base: format!("http://127.0.0.1:{http}"), mail: format!("imap://127.0.0.1:{imap}"), log }
     }
 
     fn log(&self) -> String {
@@ -48,8 +50,11 @@ impl Drop for Servers {
 fn ready(name: &str) -> (Arc<App>, Servers) {
     let dir = crate::scratch::dir(&format!("steward-connectors-{name}"));
     let servers = Servers::start(&dir.join("servers"));
-    let base = servers.base.clone();
-    let app = test_app_with(&dir.join("home"), |c| c.connectors_url = base);
+    let (base, mail) = (servers.base.clone(), servers.mail.clone());
+    let app = test_app_with(&dir.join("home"), |c| {
+        c.connectors_url = base;
+        c.mail_url = mail;
+    });
     app.save_steward_settings(
         &json!({ "api": "openai", "baseUrl": "https://example.test/v1", "model": "m-1", "key": "sk-secret-key-123" }),
     )
@@ -107,11 +112,12 @@ fn card(app: &App, id: &str) -> Value {
     view["sources"].as_array().unwrap().iter().find(|s| s["id"] == id).unwrap()["connector"].clone()
 }
 
-/// Connect GitHub with its token, as the sheet does; the source's id.
+/// Connect GitHub in the browser, as the sheet does; the source's id.
 async fn connect_github(app: &Arc<App>) -> String {
     let view = app.connect_begin(ask(json!({ "preset": "github" }))).await.unwrap();
     let flow = flow_of(&view);
-    app.connect_update(&flow, ask(json!({ "token": "ghp_good" }))).await.unwrap();
+    let (code, state) = sign_in(app, &flow).await;
+    assert!(app.oauth_callback(&code, &state, None).await);
     let id = app.connect_finish(&flow, choice(json!({}))).unwrap()["id"].as_str().unwrap().to_string();
     until("GitHub's first collection", || !titles(app, &id).is_empty()).await;
     id
@@ -129,21 +135,26 @@ async fn sign_in(app: &Arc<App>, flow: &str) -> (String, String) {
     (q("code"), q("state"))
 }
 
-/// GitHub with a token: a wrong one is refused and said so; the tools that write can't be turned
-/// on; it collects what concerns the person and leaves aside, with why, what only watches, CI that
-/// passed and bots' updates; a kind left aside can be collected from then on. The token stays in
-/// the source's sign-in file, nowhere the app reads.
+/// GitHub in the browser with Janus's own OAuth app, asking only for notifications: the tools that
+/// write can't be turned on; it collects what concerns the person and leaves aside, with why, what
+/// only watches, CI that passed and bots' updates; a kind left aside can be collected from then
+/// on. The tokens stay in the source's sign-in file, nowhere the app reads.
 #[tokio::test(flavor = "multi_thread")]
-async fn github_signs_in_with_a_token_and_collects_what_concerns_the_person() {
+async fn github_signs_in_in_the_browser_and_collects_what_concerns_the_person() {
     let (app, servers) = ready("github");
     let view = app.connect_begin(ask(json!({ "preset": "github" }))).await.unwrap();
     let flow = flow_of(&view);
-    assert_eq!(view["signed"], "needed");
-    let view = app.connect_update(&flow, ask(json!({ "token": "ghp_wrong" }))).await.unwrap();
-    assert_eq!(view["signed"], "needed");
-    assert!(view["error"].as_str().unwrap().contains("令牌"), "{view}");
-
-    let view = app.connect_update(&flow, ask(json!({ "token": "ghp_good" }))).await.unwrap();
+    assert_eq!((view["login"].as_str(), view["signed"].as_str()), (Some("oauth"), Some("needed")));
+    assert_eq!(view["loginLine"], "在浏览器里登录 GitHub");
+    let (code, state) = sign_in(&app, &flow).await;
+    let log = servers.log();
+    assert!(
+        log.contains("authorize Ov23liBI986NLPyKNDmL notifications\n"),
+        "Janus's own app, notifications only: {log}"
+    );
+    assert!(!log.contains("register"), "no client registered");
+    assert!(app.oauth_callback(&code, &state, None).await);
+    let view = app.connect_view(&flow).unwrap();
     assert_eq!((view["signed"].as_str(), view["account"].as_str()), (Some("done"), Some("@wanglei")));
     let tool = |name: &str| view["tools"].as_array().unwrap().iter().find(|t| t["name"] == name).unwrap().clone();
     assert_eq!(
@@ -192,14 +203,15 @@ async fn github_signs_in_with_a_token_and_collects_what_concerns_the_person() {
     .unwrap();
     assert!(app.allow_skipped(&id, never).is_err(), "a rule of what is never read is changed in the settings");
 
-    // The token is in the sign-in file only, readable by the person alone.
+    // The tokens are in the sign-in file only, readable by the person alone.
     let file = app.cfg.layout.steward_source_secrets(&id);
-    assert!(std::fs::read_to_string(&file).unwrap().contains("ghp_good"));
+    let secrets = std::fs::read_to_string(&file).unwrap();
+    let token = secrets.split("\"refresh_token\":\"").nth(1).unwrap().split('"').next().unwrap();
     use std::os::unix::fs::PermissionsExt;
     assert_eq!(std::fs::metadata(&file).unwrap().permissions().mode() & 0o777, 0o600);
     let shown = app.steward_view(crate::lang::Lang::Zh, None).unwrap().to_string();
     let stored = serde_json::to_string(&app.db.get::<super::Source>(&id).unwrap().unwrap()).unwrap();
-    assert!(!shown.contains("ghp_good") && !stored.contains("ghp_good"));
+    assert!(!shown.contains(token) && !stored.contains(token));
 
     // Removing the source removes its sign-in.
     assert!(app.remove_steward_source(&id).unwrap());
@@ -241,39 +253,64 @@ async fn notion_signs_in_with_oauth_and_the_state_is_taken_once() {
     assert_eq!(titles(&app, &id).len(), 2, "what it collected stays");
 }
 
-/// Gmail signs in with the person's own Google client, asking only to read; it collects the
-/// Primary inbox and what was sent, and leaves aside promotions, GitHub's mail while GitHub is
-/// connected, and a code, never read.
+/// Gmail over IMAP with the address and an app password (spaces as Google shows it dropped): a
+/// wrong password is refused and said so; it only looks; it collects the Primary inbox and what
+/// was sent, a reply in the conversation it answers, and leaves aside promotions, GitHub's mail
+/// while GitHub is connected, and a code, whose text is never fetched. Once the password is
+/// revoked, the card says to sign in again.
 #[tokio::test(flavor = "multi_thread")]
-async fn gmail_uses_the_persons_own_client_and_reads_what_concerns_them() {
+async fn gmail_signs_in_with_an_app_password_and_reads_what_concerns_the_person() {
     let (app, servers) = ready("gmail");
     connect_github(&app).await;
     let view = app.connect_begin(ask(json!({ "preset": "gmail" }))).await.unwrap();
     let flow = flow_of(&view);
-    assert!(app.connect_login(&flow).await.unwrap_err().to_string().contains("Google 客户端"));
-    app.connect_update(&flow, ask(json!({ "clientId": "my-google-client", "clientSecret": "my-secret" })))
+    assert_eq!((view["login"].as_str(), view["signed"].as_str()), (Some("password"), Some("needed")));
+    assert!(app.connect_login(&flow).await.is_err(), "nothing to open in the browser");
+    let view = app
+        .connect_update(&flow, ask(json!({ "address": "me@example.com", "password": "wrong-password" })))
         .await
         .unwrap();
-    let (code, state) = sign_in(&app, &flow).await;
-    let log = servers.log();
-    assert!(log.contains("authorize my-google-client") && log.contains("gmail.readonly"), "{log}");
-    assert!(!log.contains("register"), "the person's own client: none registered");
-    assert!(app.oauth_callback(&code, &state, None).await);
-    assert_eq!(app.connect_view(&flow).unwrap()["account"], "me@example.com");
+    assert_eq!(view["signed"], "needed");
+    assert!(view["error"].as_str().unwrap().contains("应用专用密码"), "{view}");
+    let view = app
+        .connect_update(&flow, ask(json!({ "address": " me@example.com ", "password": "abcd efgh ijkl mnop" })))
+        .await
+        .unwrap();
+    assert_eq!((view["signed"].as_str(), view["account"].as_str()), (Some("done"), Some("me@example.com")));
+    assert!(view["signedLine"].as_str().unwrap().contains("me@example.com"));
+
+    let preview = app.connect_preview(&flow, choice(json!({}))).await.unwrap();
+    assert!(preview["line"].as_str().unwrap().contains("收进 2，跳过 3"), "{preview}");
+    assert!(!servers.log().contains("imap fetch body"), "a preview reads no text");
 
     let id = app.connect_finish(&flow, choice(json!({}))).unwrap()["id"].as_str().unwrap().to_string();
     until("the first collection", || !titles(&app, &id).is_empty()).await;
     assert_eq!(titles(&app, &id), ["周五评审改到下午", "回复：季度计划"]);
     let review = app.db.latest_items(&id, 10).unwrap().into_iter().find(|i| i.title.starts_with("周五")).unwrap();
-    assert!(review.body.contains("会议室不变"), "the newest message's text: {}", review.body);
+    assert!(review.body.contains("三点见"), "the newest message's text: {}", review.body);
+    assert!(review.link.starts_with("https://mail.google.com/mail/u/me%40example.com/#search/rfc822msgid"));
     let why: Vec<String> = skipped(&app, &id).into_iter().map(|(t, w)| format!("{t}:{w}")).collect();
     assert_eq!(
         why,
         ["[acme/shop] Fix race in session pool (#482):duplicate", "双十二大促:off", "您的登录验证码:never"]
     );
-    assert!(!servers.log().contains("\"threadId\": \"t4\""), "what is never read is not fetched");
+    let log = servers.log();
+    assert!(log.contains("imap examine \"[Gmail]/All Mail\""), "{log}");
+    assert!(!log.contains("imap refused"), "it only looks: {log}");
+    let bodies: Vec<&str> = log.lines().filter(|l| l.starts_with("imap fetch body")).collect();
+    assert!(bodies.iter().all(|l| !l.contains('4')), "what is never read is not fetched: {bodies:?}");
     let c = card(&app, &id);
     assert!(c["dedupe"][0]["line"].as_str().unwrap().contains("GitHub"), "{c}");
+    assert_eq!(c["status"]["kind"], "ok");
+    let secrets = std::fs::read_to_string(app.cfg.layout.steward_source_secrets(&id)).unwrap();
+    assert!(secrets.contains("abcdefghijklmnop"));
+    let shown = app.steward_view(crate::lang::Lang::Zh, None).unwrap().to_string();
+    assert!(!shown.contains("abcdefghijklmnop"));
+
+    reqwest::Client::new().post(format!("{}/control/revoke", servers.base)).send().await.unwrap();
+    app.steward.collected.lock().unwrap().get_mut(&id).unwrap().at -= 20 * 60 * 1000;
+    app.collect_steward(super::work::CONNECTOR_SOURCES).await.unwrap();
+    assert_eq!(card(&app, &id)["status"]["kind"], "login");
 }
 
 /// A server of the person's own is only looked into: the steward may call the read-only tools

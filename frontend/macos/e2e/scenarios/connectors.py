@@ -1,7 +1,7 @@
-"""The steward's connected accounts (docs/domains/20261202-steward.md#connectors): GitHub with a
-token, Notion signed in through the browser, a server of the person's own that is only looked
-into, and what is never read (#privacy), against stand-ins of their servers on the loopback
-(backend/testdata/fake_connector.py, `JANUS_CONNECTORS_URL`)."""
+"""The steward's connected accounts (docs/domains/20261202-steward.md#connectors): GitHub and
+Notion signed in through the browser, Gmail with an app password, a server of the person's own
+that is only looked into, and what is never read (#privacy), against stand-ins of their servers on
+the loopback (backend/testdata/fake_connector.py, `JANUS_CONNECTORS_URL`, `JANUS_MAIL_URL`)."""
 
 import json
 import os
@@ -17,13 +17,14 @@ FAKE = os.path.join(ROOT, "backend", "testdata", "fake_connector.py")
 
 @scenario("connectors", own=True, budget=60)
 def connectors(ctx, c):
-    """管家连账号：「永远不读」的规则在设置 › 管家里存上；GitHub 先说明会读什么，令牌输错时表单说令牌不对，输对后预览写明收进几条、跳过几条，连上后卡片写收进和跳过的条数，规则挡住的那条标着「永远不读」，跳过的一类改成以后收；Notion 在浏览器里登录后回到本机，收进页面；自己的服务器只查不收，只勾了只读工具；退出 GitHub 的登录后卡片说需要登录；令牌只在密钥文件里，日志、数据库和应用都看不到；应用显示的每一块都和服务端的视图一致"""
+    """管家连账号：「永远不读」的规则在设置 › 管家里存上；GitHub 先说明会读什么，在浏览器里授权后回到本机，预览写明收进几条、跳过几条，连上后卡片写收进和跳过的条数，规则挡住的那条标着「永远不读」，跳过的一类改成以后收；Gmail 填邮箱和应用专用密码，密码错时表单说要用应用专用密码，填对后收进主要和发出的邮件，GitHub 的通知邮件跳过；Notion 在浏览器里登录后回到本机，收进页面；自己的服务器只查不收，只勾了只读工具；退出 GitHub 的登录后卡片说需要登录；应用专用密码只在密钥文件里，日志、数据库和应用都看不到，邮件服务器只被读；应用显示的每一块都和服务端的视图一致"""
     d = ctx.path("connectors")
     log = os.path.join(d, "servers.log")
     proc = subprocess.Popen([ctx.python, FAKE, log], stdout=subprocess.PIPE, text=True)
     try:
-        base = f"http://127.0.0.1:{proc.stdout.readline().strip()}"
-        with ctx.private("connectors", JANUS_CONNECTORS_URL=base) as ctx:
+        http, imap = proc.stdout.readline().split()
+        base = f"http://127.0.0.1:{http}"
+        with ctx.private("connectors", JANUS_CONNECTORS_URL=base, JANUS_MAIL_URL=f"imap://127.0.0.1:{imap}") as ctx:
             run(ctx, c, base, log)
     finally:
         proc.kill()
@@ -63,20 +64,21 @@ def run(ctx, c, base, log):
     app.do("open settings:privacy", "shot steward-privacy")
     c(drawn(app.picture("steward-privacy")), "应用：设置 › 管家里的「你是谁」和「永远不读」画出来了（steward-privacy.png）")
 
-    # GitHub with a token: what it reads first, a wrong token said so, the preview, then connected.
+    # GitHub in the browser with Janus's own app: what it reads first, the preview, then connected.
     presets = [p["preset"] for p in server()["setup"]["presets"]]
     c(presets == ["github", "gmail", "notion", "custom"], f"添加菜单的「连接」里有 GitHub、Gmail、Notion 和自己的服务器（{presets}）")
     st = sheet("打开连接 GitHub 的表单", lambda s: s["step"] == "about", "open steward", "steward-page sources", "steward-connect github")
     app.do("shot steward-connect-about")
     c(drawn(app.picture("steward-connect-about")), "应用：连接 GitHub 先说明会读什么（steward-connect-about.png）")
-    st = sheet("到了输令牌的一步", lambda s: s["step"] == "token" and s["flow"] is not None, "steward-connect-next")
-    c(st["flow"]["signed"] == "needed", "开始连接：服务端等令牌")
-    st = sheet("令牌不对", lambda s: s["flow"].get("error"), "steward-connect-set token ghp_wrong", "steward-connect-send")
-    c("令牌" in st["flow"]["error"] and not st["ready"], f"令牌输错：表单说令牌不对，不能往下走（{st['flow']['error']}）")
-    st = sheet("令牌对了", lambda s: s["flow"]["signed"] == "done", "steward-connect-set token ghp_good", "steward-connect-send")
-    c(st["flow"]["account"] == "@wanglei" and st["ready"], "令牌对了：表单写着登录的账号 @wanglei")
-    app.do("shot steward-connect-token")
-    c(drawn(app.picture("steward-connect-token")), "应用：令牌验证过的一步画出来了（steward-connect-token.png）")
+    st = sheet("到了 GitHub 登录的一步", lambda s: s["step"] == "login" and s["flow"] is not None, "steward-connect-next")
+    c(st["flow"]["signed"] == "needed" and st["flow"]["login"] == "oauth" and not st["ready"], "开始连接：等在浏览器里授权，不能往下走")
+    app.do("shot steward-connect-github")
+    c(st["flow"]["loginLine"] == "在浏览器里登录 GitHub" and drawn(app.picture("steward-connect-github")),
+      "应用：登录按钮写「在浏览器里登录 GitHub」（steward-connect-github.png）")
+    st = sheet("GitHub 授权回来", lambda s: s["flow"]["signed"] == "done", "steward-connect-login")
+    c(st["flow"]["account"] == "@wanglei" and st["ready"], "浏览器授权后回到本机：表单写着登录的账号 @wanglei")
+    app.do("shot steward-connect-login")
+    c(drawn(app.picture("steward-connect-login")), "应用：GitHub 授权过的一步画出来了（steward-connect-login.png）")
     sheet("到了读什么", lambda s: s["step"] == "reads", "steward-connect-next")
     st = sheet("预览", lambda s: s["step"] == "preview" and s["preview"] is not None, "steward-connect-next")
     c("收进 1，跳过 4" in st["preview"]["line"], f"预览按现在的设置算：收进 1，跳过 4（{st['preview']['line']}）")
@@ -104,14 +106,32 @@ def run(ctx, c, base, log):
     c(gh["connector"]["reads"] != reads and still[allowed]["allow"] is None,
       f"「以后收这类」改了 GitHub 读什么，「{allowed}」那一行不再提供这个按钮")
 
+    # Gmail with an app password: a wrong one said so; as Google shows it, in groups of four.
+    st = sheet("到了填应用专用密码的一步", lambda s: s["step"] == "password" and s["flow"] is not None,
+               "steward-connect gmail", "steward-connect-next")
+    c(st["flow"]["login"] == "password" and not st["ready"], "Gmail 开始连接：等邮箱和应用专用密码，不能往下走")
+    st = sheet("密码不对", lambda s: s["flow"].get("error"),
+               "steward-connect-set address me@example.com", "steward-connect-set password wrong", "steward-connect-next")
+    c("应用专用密码" in st["flow"]["error"] and st["step"] == "password",
+      f"密码错：表单说要用应用专用密码，停在这一步（{st['flow']['error']}）")
+    app.do("shot steward-connect-password")
+    c(drawn(app.picture("steward-connect-password")), "应用：填应用专用密码的一步画出来了（steward-connect-password.png）")
+    st = sheet("密码对了", lambda s: s["step"] == "reads", "steward-connect-set password abcd efgh ijkl mnop", "steward-connect-next")
+    c(st["flow"]["account"] == "me@example.com" and "me@example.com" in st["flow"]["signedLine"], "密码对了：往下走，写着连上的邮箱")
+    st = sheet("Gmail 的预览", lambda s: s["step"] == "preview" and s["preview"] is not None, "steward-connect-next")
+    c("收进 2，跳过 3" in st["preview"]["line"], f"Gmail 预览：收进 2，跳过 3（{st['preview']['line']}）")
+    c(app.do("steward-connect-next")["stewardConnect"] is None, "Gmail 连上了：表单关上")
+    gm = same_card("Gmail 的卡片收完第一遍", "Gmail", lambda k: k["status"]["kind"] == "ok" and k["today"]["line"])
+    card = gm["connector"]
+    c(card["today"]["line"] == "收进 2 · 跳过 3" and "GitHub" in card["dedupe"][0]["line"],
+      f"Gmail 收进主要和发出的邮件，GitHub 的通知邮件只从 GitHub 收（{card['today']['line']}）")
+
     # Notion: signed in through the browser, which comes back to this Mac.
     st = sheet("到了 Notion 登录的一步", lambda s: s["step"] == "login" and s["flow"] is not None,
                "steward-connect notion", "steward-connect-next")
     c(st["flow"]["signed"] == "needed", "Notion 开始连接：等浏览器登录")
     st = sheet("Notion 登录回来", lambda s: s["flow"]["signed"] == "done", "steward-connect-login")
     c(st["ready"], "浏览器登录后回到本机，表单可以往下走")
-    app.do("shot steward-connect-login")
-    c(drawn(app.picture("steward-connect-login")), "应用：Notion 登录过的一步画出来了（steward-connect-login.png）")
     sheet("Notion 的预览", lambda s: s["step"] == "preview" and s["preview"] is not None, "steward-connect-next", "steward-connect-next")
     c(app.do("steward-connect-next")["stewardConnect"] is None, "Notion 连上了：表单关上")
     notion = same_card("Notion 的卡片收完第一遍", "Notion", lambda k: k["status"]["kind"] == "ok" and k["recent"])
@@ -138,9 +158,9 @@ def run(ctx, c, base, log):
     gh = same_card("GitHub 退出登录", "GitHub", lambda k: k["status"]["kind"] == "login")
     c(gh["connector"]["status"]["line"].startswith("登录已失效"), f"退出后卡片说需要登录（{gh['connector']['status']['line']}）")
     app.do("open steward", "steward-page sources", "shot steward-connectors")
-    c(drawn(app.picture("steward-connectors")), "应用：三个连接的卡片画出来了（steward-connectors.png）")
+    c(drawn(app.picture("steward-connectors")), "应用：四个连接的卡片画出来了（steward-connectors.png）")
 
-    # The token went nowhere but GitHub's sign-in file, which signing out removed.
+    # The app password went nowhere but Gmail's sign-in file.
     secrets = os.path.join(ctx.home, "data", "secrets")
     files = [os.path.join(ctx.report, n) for n in ("janus-connectors.log", "app-connectors.log")]
     files += [os.path.join(dp, f) for dp, _, fs in os.walk(ctx.home) for f in fs if not dp.startswith(secrets)]
@@ -148,10 +168,11 @@ def run(ctx, c, base, log):
     for p in files:
         if os.path.isfile(p):
             with open(p, "rb") as fh:
-                if b"ghp_good" in fh.read():
+                if b"abcdefghijklmnop" in fh.read():
                     leaked.append(p)
-    c(not leaked, f"令牌没进日志、数据库和应用读到的视图（{leaked}）")
+    c(not leaked, f"应用专用密码没进日志、数据库和应用读到的视图（{leaked}）")
     wait(lambda: os.path.exists(log), "连接器的请求日志", 5)
     with open(log) as f:
         calls = f.read()
     c("create_issue" not in calls and "call github list_notifications" in calls, "只调了只读的工具，写东西的一个都没调")
+    c("imap examine" in calls and "imap refused" not in calls, "邮件服务器只被读：只读打开，没有改动的命令")

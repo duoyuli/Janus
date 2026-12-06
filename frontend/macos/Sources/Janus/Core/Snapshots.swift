@@ -353,8 +353,8 @@ enum Snapshots {
             }
         // Connecting an account as its sheet does: opened from the add menu (`steward-connect
         // github|gmail|notion|custom`) or on a card again (`steward-connect again:<source>:login|reads|tools`),
-        // a field typed (`steward-connect-set url|config|token|header|clientId|clientSecret|name <value>`,
-        // `pasting on|off`), 「验证」 (`steward-connect-send`), the browser's sign-in (`steward-connect-login`),
+        // a field typed (`steward-connect-set url|config|token|header|address|password|name <value>`,
+        // `pasting on|off`), the browser's sign-in (`steward-connect-login`),
         // the main button (`steward-connect-next`), 「取消」 (`steward-connect-cancel`).
         case "steward-connect":
             if arg.hasPrefix("again:") {
@@ -374,13 +374,11 @@ enum Snapshots {
             case "pasting": store.stewardConnect?.pasting = v == "on"
             case "token": store.stewardConnect?.token = v
             case "header": store.stewardConnect?.header = v
-            case "clientId": store.stewardConnect?.clientId = v
-            case "clientSecret": store.stewardConnect?.clientSecret = v
+            case "address": store.stewardConnect?.address = v
+            case "password": store.stewardConnect?.password = v
             case "name": store.stewardConnect?.name = v
             default: break
             }
-        case "steward-connect-send":
-            if let c = store.stewardConnect { await store.connectSend(["token": JSON(c.token), "header": JSON(c.header)]) }
         case "steward-connect-login": await store.connectLogin()
         case "steward-connect-next": await store.connectNext()
         case "steward-connect-cancel": await store.connectCancel()

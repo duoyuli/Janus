@@ -1,8 +1,9 @@
 //! Signing a connector in with OAuth, on rmcp's `auth`: discovering the server's authorization
-//! server, registering a client when the person brought none (DCR), PKCE, exchanging the code and
-//! refreshing the token. Janus keeps the client and the tokens in the source's sign-in file
-//! (`Store`); rmcp keeps no secret of its own (`StoredCredentials` has no client secret, so Janus
-//! registers the client itself and keeps it).
+//! server, PKCE, exchanging the code and refreshing the token. GitHub signs in with Janus's own
+//! OAuth app (`client`); any other server with a client Janus registers there (DCR). Janus keeps
+//! that client and the tokens in the source's sign-in file (`Store`); rmcp keeps no secret of its
+//! own (`StoredCredentials` has no client secret, so Janus registers the client itself and keeps
+//! it).
 //!
 //! The browser comes back to `GET /oauth/steward/callback` on the loopback listener; the `state`
 //! it carries is Janus's own, taken once (`flow`).
@@ -61,14 +62,35 @@ impl CredentialStore for Store {
     }
 }
 
-/// Google's endpoints, for when Gmail's server does not name its authorization server.
-fn google_metadata() -> Result<AuthorizationMetadata> {
+/// Janus's OAuth app on GitHub, which the GitHub preset signs in with.
+const GITHUB_CLIENT_ID: &str = "Ov23liBI986NLPyKNDmL";
+/// Its secret, given to the release build (`JANUS_GITHUB_CLIENT_SECRET`), never written in the
+/// repository. An app on the person's Mac keeps no secret truly secret (RFC 8252 §8.5): PKCE and
+/// the loopback redirect are what protect the code.
+const GITHUB_CLIENT_SECRET: Option<&str> = option_env!("JANUS_GITHUB_CLIENT_SECRET");
+
+/// GitHub's endpoints, for when its server does not name its authorization server.
+fn github_metadata() -> Result<AuthorizationMetadata> {
     Ok(serde_json::from_value(serde_json::json!({
-        "authorization_endpoint": "https://accounts.google.com/o/oauth2/v2/auth",
-        "token_endpoint": "https://oauth2.googleapis.com/token",
-        "issuer": "https://accounts.google.com",
+        "authorization_endpoint": "https://github.com/login/oauth/authorize",
+        "token_endpoint": "https://github.com/login/oauth/access_token",
+        "issuer": "https://github.com/login/oauth",
         "code_challenge_methods_supported": ["S256"],
     }))?)
+}
+
+/// The OAuth client `c` signs in with: Janus's own for GitHub (its secret only in a release
+/// build; a stand-in server on this Mac takes none), else the one registered for it.
+fn client(c: &Connector, secrets: &Secrets) -> Result<(String, String)> {
+    if c.preset != Preset::Github {
+        return Ok((secrets.client_id.clone(), secrets.client_secret.clone()));
+    }
+    let secret = GITHUB_CLIENT_SECRET.unwrap_or_default();
+    let on_this_mac = reqwest::Url::parse(&c.url).is_ok_and(|u| is_loopback(&u));
+    if secret.is_empty() && !on_this_mac {
+        anyhow::bail!("这个版本构建时没有带 GitHub 的客户端密钥（JANUS_GITHUB_CLIENT_SECRET），连不了 GitHub");
+    }
+    Ok((GITHUB_CLIENT_ID.into(), secret.into()))
 }
 
 /// A manager for `c`'s server keeping its tokens in `store`, its authorization server found
@@ -88,11 +110,17 @@ pub(super) async fn manager(c: &Connector, challenge: Option<&str>, store: Store
         .await
         .ok()
         .filter(|r| r.source != AuthorizationMetadataSource::LegacyEndpointFallback);
-    let metadata = match found {
+    let mut metadata = match found {
         Some(r) => r.metadata,
-        None if c.preset == Preset::Gmail => google_metadata()?,
+        None if c.preset == Preset::Github => github_metadata()?,
         None => anyhow::bail!("这个服务器没有说明怎样登录（找不到 OAuth 的授权服务器）"),
     };
+    if c.preset == Preset::Github {
+        // GitHub takes the client's secret in the request's body, as its documentation says.
+        metadata
+            .additional_fields
+            .insert("token_endpoint_auth_methods_supported".into(), serde_json::json!(["client_secret_post"]));
+    }
     m.set_metadata(metadata);
     Ok(m)
 }
@@ -103,8 +131,9 @@ pub(super) async fn offers_oauth(c: &Connector, challenge: Option<&str>) -> bool
     manager(c, challenge, store).await.is_ok()
 }
 
-/// Begin signing in: register a client when there is none (kept in `secrets`), and the page the
-/// person's browser opens, with the `state` that brings it back. The manager waits for the code.
+/// Begin signing in: register a client when `c` has none of its own and none is kept in
+/// `secrets`, and the page the person's browser opens, with the `state` that brings it back. The
+/// manager waits for the code.
 pub(super) async fn begin(
     c: &Connector,
     challenge: Option<&str>,
@@ -113,10 +142,7 @@ pub(super) async fn begin(
 ) -> Result<(AuthorizationManager, String, String)> {
     let mut m = manager(c, challenge, store.clone()).await?;
     let scopes = c.preset.scopes();
-    let (id, secret) = {
-        let s = store.secrets.lock().unwrap();
-        (s.client_id.clone(), s.client_secret.clone())
-    };
+    let (id, secret) = client(c, &store.secrets.lock().unwrap())?;
     let (id, secret) = if id.is_empty() {
         let registered = m.register_client("Janus", redirect, scopes).await.context("向服务器注册 Janus 失败")?;
         let secret = registered.client_secret.clone().unwrap_or_default();
@@ -135,24 +161,10 @@ pub(super) async fn begin(
         request = request.with_scopes(scopes.iter().copied());
     }
     let session = AuthorizationSession::new(m, request).await.map_err(|(_, e)| e).context("打不开登录页")?;
-    let mut url = reqwest::Url::parse(&session.auth_url)?;
+    let url = reqwest::Url::parse(&session.auth_url)?;
     let state =
         url.query_pairs().find(|(k, _)| k == "state").map(|(_, v)| v.into_owned()).context("登录页没有 state")?;
-    if c.preset == Preset::Gmail {
-        // Google gives a refresh token only when asked for one this way.
-        url.query_pairs_mut().append_pair("access_type", "offline").append_pair("prompt", "consent");
-    }
     Ok((session.auth_manager, url.to_string(), state))
-}
-
-/// The email address the person signed in with, from the ID token Google gave (`openid email`).
-pub(super) fn email(credentials: &Option<StoredCredentials>) -> Option<String> {
-    use base64::Engine;
-    let token = serde_json::to_value(credentials.as_ref()?.token_response.as_ref()?).ok()?;
-    let payload = token["id_token"].as_str()?.split('.').nth(1)?;
-    let bytes = base64::engine::general_purpose::URL_SAFE_NO_PAD.decode(payload.trim_end_matches('=')).ok()?;
-    let claims: serde_json::Value = serde_json::from_slice(&bytes).ok()?;
-    claims["email"].as_str().map(str::to_string)
 }
 
 impl App {
@@ -169,11 +181,12 @@ impl App {
                 if !m.initialize_from_store().await? {
                     return Err(AuthError::AuthorizationRequired.into());
                 }
-                let mut client = OAuthClientConfig::new(&secrets.client_id, self.oauth_redirect());
-                if !secrets.client_secret.is_empty() {
-                    client = client.with_client_secret(&secrets.client_secret);
+                let (client_id, client_secret) = client(c, secrets)?;
+                let mut config = OAuthClientConfig::new(&client_id, self.oauth_redirect());
+                if !client_secret.is_empty() {
+                    config = config.with_client_secret(&client_secret);
                 }
-                m.configure_client(client)?;
+                m.configure_client(config)?;
                 let m = Arc::new(m);
                 self.steward.connectors.auth.lock().unwrap().insert(id.to_string(), m.clone());
                 m
@@ -205,24 +218,4 @@ pub(crate) fn callback_page(ok: bool, l: Lang) -> String {
          <body style=\"font:15px -apple-system,sans-serif;margin:15vh auto;max-width:28em;padding:0 1em\">\
          <h2>{title}</h2><p>{line}</p></body>"
     )
-}
-
-#[cfg(test)]
-mod tests {
-    #[test]
-    fn the_email_comes_from_googles_id_token() {
-        use base64::Engine;
-        let claims = base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(br#"{"email":"me@example.com"}"#);
-        let token = serde_json::json!({
-            "access_token": "a", "token_type": "bearer", "id_token": format!("h.{claims}.s")
-        });
-        let stored = rmcp::transport::auth::StoredCredentials::new(
-            "c".into(),
-            Some(serde_json::from_value(token).unwrap()),
-            vec![],
-            None,
-        );
-        assert_eq!(super::email(&Some(stored)).as_deref(), Some("me@example.com"));
-        assert_eq!(super::email(&None), None);
-    }
 }
