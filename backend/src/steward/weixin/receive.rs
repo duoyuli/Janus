@@ -4,7 +4,7 @@
 //! twice what came. The messages are answered one after another, in the order they came, the
 //! way the app's are; each answer goes back to WeChat with the context of the message it
 //! answers, while the connection is still the one receiving.
-// @project-doc docs/domains/20261202-steward.md#weixin
+// @project-doc docs/domains/20261206-steward_weixin.md#weixin
 
 use super::REPLY_WINDOW;
 use super::ilink::{Ilink, LONG_POLL, Media, STALE_TOKEN, TEXT_MAX, Updates};

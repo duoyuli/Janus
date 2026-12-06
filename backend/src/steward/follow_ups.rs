@@ -3,7 +3,7 @@
 //! or passes it to a team in one step: the goal is shown to them first, written by Janus from the
 //! follow-up, and goes as a goal run of that team (`Origin::Steward`; again only once that run
 //! stopped or failed), whose state the follow-up then shows.
-// @project-doc docs/domains/20261202-steward.md#follow_ups
+// @project-doc docs/domains/20261206-steward_teams.md#follow_ups
 
 use super::TeamAccess;
 use super::work::Wake;

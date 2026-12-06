@@ -13,7 +13,7 @@
 //! - The sign-in (a header's value, an app password, an OAuth client and its tokens) is in its own file
 //!   under Janus home (`Layout::steward_source_secrets`); access tokens only in memory. OAuth is
 //!   rmcp's (`oauth`), its callback on the loopback listener only.
-// @project-doc docs/domains/20261202-steward.md#connectors
+// @project-doc docs/domains/20261206-steward_sources.md#connectors
 
 use super::Source;
 use crate::lang::{Lang, tr};

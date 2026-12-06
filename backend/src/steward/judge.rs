@@ -8,7 +8,7 @@
 //! process ends as soon as they are. The person writing stops it, without counting against the
 //! batch. What was held (the quiet hours), expired or never handled is listed by Janus itself, in
 //! a digest, without the model.
-// @project-doc docs/domains/20261202-steward.md#judging
+// @project-doc docs/domains/20261206-steward_judging.md#judging
 
 use super::work::Job;
 use super::{prompts, sidecar::Talk};

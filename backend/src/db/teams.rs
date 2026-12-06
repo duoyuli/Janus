@@ -1,7 +1,7 @@
 //! What the steward passed on to the person's teams: each goal it drafted or dispatched for a
 //! message of the person's (`steward_delegations`), and what the teams' runs then asked or
 //! delivered, as messages of its conversation (`steward_team_notes`).
-// @project-doc docs/domains/20261202-steward.md#teams
+// @project-doc docs/domains/20261206-steward_teams.md#teams
 
 use super::Db;
 use super::steward::{Message, Via, add_message_in};

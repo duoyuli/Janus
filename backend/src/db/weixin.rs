@@ -3,7 +3,7 @@
 //! (the answer to each message the person wrote there, the briefs, the teams' notes) and what
 //! became of it. The bot token is not here: it is in `data/secrets/steward/weixin.json`
 //! (`Layout::steward_weixin`).
-// @project-doc docs/domains/20261202-steward.md#weixin
+// @project-doc docs/domains/20261206-steward_weixin.md#weixin
 
 use super::Db;
 use crate::wire::wire_enum;

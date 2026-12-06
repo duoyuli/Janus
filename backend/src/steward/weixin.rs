@@ -8,7 +8,7 @@
 //! nothing is sent but replies to the person's messages, within WeChat's 24 hours. The bot token
 //! is a secret file (`Layout::steward_weixin`); it, the context tokens and the confirmation
 //! number never go into the database's rows the view reads, a log or a route's answer.
-// @project-doc docs/domains/20261202-steward.md#weixin
+// @project-doc docs/domains/20261206-steward_weixin.md#weixin
 
 use super::Settings;
 use crate::db::{Lapse, WeixinDelivery, WeixinLink};

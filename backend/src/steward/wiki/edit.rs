@@ -19,7 +19,7 @@
 //!   its own into another (its names become the other's), so two pages of one thing become one.
 //!
 //! Each call is one commit, logged, and undone by putting the page back.
-// @project-doc docs/domains/20261202-steward.md#wiki
+// @project-doc docs/domains/20261206-steward_wiki.md#wiki
 
 use super::super::work::{Job, Wake};
 use super::page::{self, ITEM_MAX, Lines, PageKind, SUMMARY_MAX, TIMELINE_MAX};

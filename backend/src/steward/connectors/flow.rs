@@ -2,7 +2,7 @@
 //! (`Pending`) kept in memory, never in the database, until the person finishes it. It is
 //! reached, signed in and its tools listed before anything is saved; cancelled or left half an
 //! hour, it is gone with whatever it held.
-// @project-doc docs/domains/20261202-steward.md#connectors
+// @project-doc docs/domains/20261206-steward_sources.md#connectors
 
 use super::oauth::{self, Store};
 use super::{

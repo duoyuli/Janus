@@ -2,7 +2,7 @@
 
 - 状态：已采纳（accepted），记录于 2026-12-06。
 - 取代：[ADR：管家的连接器走远程 MCP](20261206-steward_connectors.md) 第 1 条里 GitHub 和 Gmail 的登录方式，以及取舍里的「不用 IMAP 收 Gmail」。那份 ADR 的其他决策不变。
-- 相关文档：[管家：连接器](../domains/20261202-steward.md#connectors)、[安全边界：管家的连接器](../operations/20261031-security.md#steward_connectors)、[CI 与发布](../operations/20261101-ci_release.md)。
+- 相关文档：[管家：连接器](../domains/20261206-steward_sources.md#connectors)、[安全边界：管家的连接器](../operations/20261031-security.md#steward_connectors)、[CI 与发布](../operations/20261101-ci_release.md)。
 
 ## 背景
 

@@ -44,7 +44,7 @@ struct StewardSettingsView: View {
 
 /// Who the steward knows the person to be: what their connected accounts say (marked, removed
 /// with the account), and the names and addresses they added, each to remove; a field adds one.
-// @project-doc docs/domains/20261202-steward.md#privacy
+// @project-doc docs/domains/20261206-steward_sources.md#privacy
 struct StewardMe: View {
     let store: AppStore
     let privacy: JSON
@@ -87,7 +87,7 @@ struct StewardMe: View {
 
 /// What is never read, from any connected account: the built-in rules to turn off, the person's
 /// own (a sender, a domain, a word) to remove or add; how many it stopped today.
-// @project-doc docs/domains/20261202-steward.md#privacy
+// @project-doc docs/domains/20261206-steward_sources.md#privacy
 struct StewardNeverRead: View {
     let store: AppStore
     let privacy: JSON

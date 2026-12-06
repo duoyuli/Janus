@@ -2,7 +2,7 @@
 
 - 状态：已采纳（accepted），记录于 2026-12-06。
 - 修改：[ADR：管家读你的信息、用你配置的模型、改文件夹前先审批](20261202-personal_steward.md) 的第 7 条（改文件夹只能提方案）和第 8 条（改文件夹的规则），两条中关于文件夹的部分不再适用。
-- 相关文档：[管家：工具与自主等级](../domains/20261202-steward.md#tools)、[管家：信息源](../domains/20261202-steward.md#sources)、[数据模型：迁移](../architecture/20261031-data_model.md#migrations)。
+- 相关文档：[管家：工具与自主等级](../domains/20261202-steward.md#tools)、[管家：信息源](../domains/20261206-steward_sources.md#sources)、[数据模型：迁移](../architecture/20261031-data_model.md#migrations)。
 
 ## 背景
 

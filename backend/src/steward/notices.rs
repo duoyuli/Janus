@@ -11,7 +11,7 @@
 //! notifications missed. A database file replaced (a new inode) starts over from the last half
 //! hour, and that is a gap too, kept as soon as it is seen. Words older than 30 days are never
 //! kept, and those that grow older are cleared every minute, whatever the source's state.
-// @project-doc docs/domains/20261202-steward.md#evidence
+// @project-doc docs/domains/20261206-steward_sources.md#evidence
 
 use super::notifications::{self, Mark, Notice};
 use super::privacy::{self, Seen, Sorted, Verdict};

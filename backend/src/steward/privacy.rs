@@ -6,7 +6,7 @@
 //!   and security alerts, banks, payments and bills; and what holds an ID card or bank card number
 //!   keeps only its title, the number masked.
 //! - The person's own: a sender, a sender's domain, or a word in the title or text.
-// @project-doc docs/domains/20261202-steward.md#privacy
+// @project-doc docs/domains/20261206-steward_sources.md#privacy
 
 use super::connectors::Why;
 use crate::db::{Item, Skipped};

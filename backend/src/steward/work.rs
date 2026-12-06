@@ -65,7 +65,7 @@ impl Job {
     /// wiki). Each of them, as the nightly inspection, keeps the follow-ups already noted true
     /// (`Keep`). An answer to the person may do whatever they ask, and only it reaches
     /// the teams; a test nothing.
-    // @project-doc docs/domains/20261202-steward.md#teams
+    // @project-doc docs/domains/20261206-steward_teams.md#teams
     pub fn may_use(self, p: tools::Purpose) -> bool {
         use tools::Purpose::*;
         match self {

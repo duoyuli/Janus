@@ -10,7 +10,7 @@
 //!   other the person adds (another profile's).
 //! - Notifications: see `notifications` and `notices`, every minute; the others every quarter
 //!   hour. A source is collected by one collection at a time.
-// @project-doc docs/domains/20261202-steward.md#sources
+// @project-doc docs/domains/20261206-steward_sources.md#sources
 
 use super::connectors::Preset;
 use super::privacy::Seen;
@@ -269,7 +269,7 @@ impl Part {
 /// its line saying so, and the app greys it; agent sessions, one source too, takes another
 /// account's folder on the one there (`source`). Under a part the page offers (`suggest`, after
 /// `hint`) everything when it holds nothing, else what there is one of and is not there yet.
-// @project-doc docs/domains/20261202-steward.md#sources
+// @project-doc docs/domains/20261206-steward_sources.md#sources
 pub(super) fn parts(sources: &[Source], presets: &Value, l: Lang) -> Value {
     let preset_of = |s: &Source| s.connector.as_ref().map(|c| c.preset);
     let mut entries = vec![
@@ -336,7 +336,7 @@ pub(super) fn parts(sources: &[Source], presets: &Value, l: Lang) -> Value {
 }
 
 /// How the app words picking a folder of session records.
-// @project-doc docs/domains/20261202-steward.md#sources
+// @project-doc docs/domains/20261206-steward_sources.md#sources
 pub(super) fn sessions_words(l: Lang) -> Value {
     let all = agent_names(l);
     let homes =
@@ -391,7 +391,7 @@ pub struct RecordsAsked {
 /// (Claude Code's, Codex's or Pi's root, a profile's folder, or the records folder itself), the
 /// records in it (`Runtime::records_from`, `Runtime::fits`). An empty `sessions` folder could be
 /// Codex's or Pi's: its path says whose (`.codex`, `.pi`).
-// @project-doc docs/domains/20261202-steward.md#sources
+// @project-doc docs/domains/20261206-steward_sources.md#sources
 fn records_dir(r: RecordsAsked, home: &Path) -> Result<Records> {
     let p = crate::util::expand_home(r.path.trim(), home);
     if !p.is_absolute() || !p.is_dir() {

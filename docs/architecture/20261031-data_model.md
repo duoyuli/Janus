@@ -74,10 +74,10 @@ $JANUS_HOME（默认 ~/.janus，权限 0700）
 | `verifications` | `(run_id, task, attempt, attempt_id)` | 每次验证的结果和细节 |
 | `memories` | `id` | 工作区的[团队记忆](../domains/20261123-team_memory.md#memory_model)：`workspace`、`kind`（`fact`、`decision`、`pitfall`、`howto`、`preference`）、`title`、`hook`、`body`、`refs`（依据的文件和内容哈希，JSON）、`external`（写的时候读过外部内容），这一版的 `run_id`、`who`（成员 id，用户是 `user`）和 `author`，`created_at`、`updated_at`；删除工作区时一并删除 |
 | `memory_revisions` | `seq` | 笔记的[历史版本](../domains/20261123-team_memory.md#memory_history)：每次改写前的版本和整理删掉的笔记（`memory_id`、`workspace` 和这一版的全部字段，`written_at` 是它的修改时间），以及结束它的 `change`（`rewritten`、`merged`、`removed`、`restored`、`user_deleted`）、`changed_at`、`changed_in`（哪个 Run，用户为空）、`reason`、`into_id`；用户删除的笔记只留一行标题，整理开始时清掉；整理删掉 30 天后连同历史清掉；删除工作区时一并删除 |
-| `steward_items`、`steward_follow_ups`、`steward_citations`、`steward_suggestions`、`steward_wiki_marks`、`steward_messages`、`steward_log`、`steward_skipped` | `id`；标记是 `page`；跳过的是 `source` 加 `key` | [管家](../domains/20261202-steward.md#storage)：信息源收来的条目（`source` 加 `key` 唯一，连接器的带原处的 `link`）、跟进、Wiki 脚注引用的原文、等用户决定的建议、管家改过而用户还没打开的页（`page` 是页的路径，`changed_at` 和 `seen_at`）、对话和简报（`via` 记在应用里还是微信里说的，回答的 `looked` 记查了哪些连接器）、做过的事、信息源没收的事（只有标题和原因，留 7 天）；删除信息源时删它的条目和跳过的记录，「删除管家的全部数据」清空这些表 |
-| `steward_evidence`、`steward_notice_cursors`、`steward_gaps` | `id`；游标是 `source` | [通知的证据](../domains/20261202-steward.md#evidence)：读到的每条通知的每个版本（`source`、`record_by`、`record`、`digest` 唯一，文字 30 天后清空）、每个通知信息源读到了哪里、读的时候看到的缺口；删除信息源时清空它的证据文字、删掉游标和缺口，「删除管家的全部数据」清空三张表 |
-| `steward_weixin`、`steward_weixin_seen`、`steward_weixin_outbox` | `id`（这次连接的编号，每次连接新生成，最多一行）、`id`（ClawBot 账号加微信消息的编号）、`message`（回答的那条用户消息、简报或团队消息） | [管家：微信](../domains/20261202-steward.md#weixin)：连着的 ClawBot（扫码的人、接口地址、收消息的游标、失效）；收过的微信消息（7 天）；发件箱：每条微信消息的回答、每份简报、每条团队消息发到微信没有（`kind` 写明是哪一种）。断开时删第一张，「删除管家的全部数据」清空三张表 |
-| `steward_grant`、`steward_events`、`steward_batches`、`steward_batch_members`、`steward_attempts`、`steward_decisions`、`steward_tells`、`steward_digests`、`steward_digest_members` | 代际只有一行；事件 `id`（`evidence` 唯一）；批次、尝试、留下的事 `id`；决定 `event`；告诉你 `message` | [主动判断](../domains/20261202-steward.md#judging)：授权代际、要判断的事件、判断的批次和每次尝试、每个事件的决定、告诉你的消息的组成、留下的事和它列出的事件；事件的状态由这些行推出，不另存；清空对话时决定和留下的事的消息引用清空、行留着；「删除管家的全部数据」清空除代际以外的八张表，代际继续加一 |
+| `steward_items`、`steward_follow_ups`、`steward_citations`、`steward_suggestions`、`steward_wiki_marks`、`steward_messages`、`steward_log`、`steward_skipped` | `id`；标记是 `page`；跳过的是 `source` 加 `key` | [管家](../domains/20261206-steward_storage.md#storage)：信息源收来的条目（`source` 加 `key` 唯一，连接器的带原处的 `link`）、跟进、Wiki 脚注引用的原文、等用户决定的建议、管家改过而用户还没打开的页（`page` 是页的路径，`changed_at` 和 `seen_at`）、对话和简报（`via` 记在应用里还是微信里说的，回答的 `looked` 记查了哪些连接器）、做过的事、信息源没收的事（只有标题和原因，留 7 天）；删除信息源时删它的条目和跳过的记录，「删除管家的全部数据」清空这些表 |
+| `steward_evidence`、`steward_notice_cursors`、`steward_gaps` | `id`；游标是 `source` | [通知的证据](../domains/20261206-steward_sources.md#evidence)：读到的每条通知的每个版本（`source`、`record_by`、`record`、`digest` 唯一，文字 30 天后清空）、每个通知信息源读到了哪里、读的时候看到的缺口；删除信息源时清空它的证据文字、删掉游标和缺口，「删除管家的全部数据」清空三张表 |
+| `steward_weixin`、`steward_weixin_seen`、`steward_weixin_outbox` | `id`（这次连接的编号，每次连接新生成，最多一行）、`id`（ClawBot 账号加微信消息的编号）、`message`（回答的那条用户消息、简报或团队消息） | [管家：微信](../domains/20261206-steward_weixin.md#weixin)：连着的 ClawBot（扫码的人、接口地址、收消息的游标、失效）；收过的微信消息（7 天）；发件箱：每条微信消息的回答、每份简报、每条团队消息发到微信没有（`kind` 写明是哪一种）。断开时删第一张，「删除管家的全部数据」清空三张表 |
+| `steward_grant`、`steward_events`、`steward_batches`、`steward_batch_members`、`steward_attempts`、`steward_decisions`、`steward_tells`、`steward_digests`、`steward_digest_members` | 代际只有一行；事件 `id`（`evidence` 唯一）；批次、尝试、留下的事 `id`；决定 `event`；告诉你 `message` | [主动判断](../domains/20261206-steward_judging.md#judging)：授权代际、要判断的事件、判断的批次和每次尝试、每个事件的决定、告诉你的消息的组成、留下的事和它列出的事件；事件的状态由这些行推出，不另存；清空对话时决定和留下的事的消息引用清空、行留着；「删除管家的全部数据」清空除代际以外的八张表，代际继续加一 |
 | `inbox_marks` | `key` | 用户对[收件箱](20261031-frontend.md#inbox)条目做的事：`snoozed_until`（推迟到的时刻，毫秒）和 `ignored`（不再提醒）。`key` 是条目的 `<run id>/<什么>`；条目消失时它的这一行一并删掉（`Db::keep_inbox_marks`），见 [HTTP API：收件箱](../interfaces/20261031-http_api.md#inbox) |
 | `commands` | `(run_id, command_id)` | 已占用的 Run 操作 id：执行前写入（`state` 为 `running`），生效后改为 `done`，失败时删除；服务启动时把还是 `running` 的改为 `interrupted`（`CommandState`）。用于按 `commandId` 只执行一次 |
 
@@ -159,22 +159,22 @@ $JANUS_HOME（默认 ~/.janus，权限 0700）
 | 51 | Pi 的 API Key 改成和 Codex 一样的自定义 API（接口格式、Base URL、API Key、默认模型）：环境变量里只有一个 DeepSeek、Anthropic 或 OpenAI 的 Key 的换成对应的地址和格式，其余变量留在环境变量里。见 [ADR：Pi 的自定义 API](../decisions/20261204-pi_custom_api.md) |
 | 52 | 助理的了解改写在 Wiki 的文件里：删掉 `assistant_memory` 和 `memory` 日志，不迁移；`assistant_todos` 换成 `assistant_follow_ups`（多 `team`、`page`、`run`，已有的为空），`todo` 日志改成 `follow_up`（`data` 的 `todo` 改成 `followUp`）；新表 `assistant_citations`、`assistant_suggestions`。见 [ADR：助理的 Wiki 和跟进](../decisions/20261205-steward_wiki.md) |
 | 53 | 个人助理改名「管家」（Steward）：`assistant_*` 表和索引改名 `steward_*`，设置的种类和 id `assistant` 改成 `steward`、信息源的种类 `assistant_source` 改成 `steward_source`，它派出的任务（`runs.origin`、`dispatch_key` 的前缀 `assistant:`）和事件（`actor`、`origin.kind`）换成 `steward`；Janus home 里 `data/assistant`、`data/secrets/assistant`、`logs/assistant.log` 移到 `steward` 的名下，`cache/assistant` 删掉，sidecar 下次唤醒时重新安装。Wiki 里已有提交的作者邮箱不改（`assistant@janus.local` 之后算用户写的）。迁移按存储里当时的名字写（`Target::Config("assistant")`），不随今天的枚举改名 |
-| 54 | 管家的 Wiki 按种类分文件夹：新表 `steward_wiki_marks`（管家改过、用户还没打开的页）；Janus home 里已有的 Wiki 先把用户没提交的改动提交，再按每页的 `kind` 行把页移进 `人/`、`组织/`、`项目/`、`主题/`（英文界面用 `People/` 等），`me` 改名「我」（英文 `Me`），去掉 `kind` 行，跟进和建议里的页名一起改；其他种类留在根目录。按管家的提交；`index.md` 在 Wiki 下一次提交时写。见[管家：Wiki](../domains/20261202-steward.md#wiki) |
+| 54 | 管家的 Wiki 按种类分文件夹：新表 `steward_wiki_marks`（管家改过、用户还没打开的页）；Janus home 里已有的 Wiki 先把用户没提交的改动提交，再按每页的 `kind` 行把页移进 `人/`、`组织/`、`项目/`、`主题/`（英文界面用 `People/` 等），`me` 改名「我」（英文 `Me`），去掉 `kind` 行，跟进和建议里的页名一起改；其他种类留在根目录。按管家的提交；`index.md` 在 Wiki 下一次提交时写。见[管家：Wiki](../domains/20261206-steward_wiki.md#wiki) |
 | 55 | 整理间隔只留 15 分钟、30 分钟、1 小时、2 小时、4 小时（默认 30 分钟）：管家设置里原来的 `organizeMinutes` 换成最接近的一档，5、10 分钟成为 15 分钟，8 小时和每天成为 4 小时。见[管家：唤醒](../domains/20261202-steward.md#wakes) |
 | 56 | 管家给你写的内容提的建议按页的路径记（同名的两页分得开）；每份简报记下当时收进了多少条，删掉每次收集的记录；记下整理读到了哪里（Wiki 已经写过的，从升级时接着读）；整理文件夹的记录记下当时的文件夹 |
 | 57 | 管家不再整理文件夹：删掉 `steward_proposals` 表和日志里 `proposed`、`applied` 的行，信息源去掉 `organize`，见 [ADR：管家不再整理文件夹](../decisions/20261206-steward_no_folder_changes.md) |
-| 58 | 跟进加 `closed_why`（管家关掉它的依据），已有的为空（开着的，或用户自己勾掉的）；见[管家：跟进](../domains/20261202-steward.md#follow_ups) |
+| 58 | 跟进加 `closed_why`（管家关掉它的依据），已有的为空（开着的，或用户自己勾掉的）；见[管家：跟进](../domains/20261206-steward_teams.md#follow_ups) |
 | 59 | 管家能连 GitHub、Gmail、Notion 和你自己的远程 MCP：信息源记下连接器（已有的都没有），条目记下原文链接（已有的为空），回答记下查了哪些连接器（已有的为空），新增一张表记下连接器跳过的内容；设置加上「永远不读」（内置的都开着，没有自己加的）和「管家认得的你」（空） |
 | 60 | Gmail 改用邮箱和应用专用密码（IMAP）读，GitHub 改在浏览器里授权：已连的这两种换成新的登录方式，旧的令牌和 Google 客户端从登录文件删掉，要重新登录一次 |
 | 61 | 管家不读短信、通讯录和照片：以前从「信息」「通讯录」「照片」的通知收进来的条目删掉，证据的内容清空，系统通知信息源里这几个应用的档去掉 |
-| 62 | 管家的系统通知：数据版本 42 以行号为键收的条目，按通知中心的数据库改用现在的键（行号、送达时间和应用都对上的才改，条目的 id 不变）；数据库打不开或对不上的留着，30 天后照常删掉。见[管家：通知的证据](../domains/20261202-steward.md#evidence) |
+| 62 | 管家的系统通知：数据版本 42 以行号为键收的条目，按通知中心的数据库改用现在的键（行号、送达时间和应用都对上的才改，条目的 id 不变）；数据库打不开或对不上的留着，30 天后照常删掉。见[管家：通知的证据](../domains/20261206-steward_sources.md#evidence) |
 | 63 | 删掉管家只写不读的列：`steward_decisions` 的 `grp`、`why`、`note`，`steward_evidence` 的 `observed_at`；行都留着 |
 | 64 | 管家设置里的时刻（`briefAt`、`quietFrom`、`quietTo`）从 `HH:MM` 文字改存一天中的第几分钟；空的简报时间改成 `null`，认不出的文字取默认值（08:30、22:00、08:00） |
 | 65 | 管家在密钥有版本之前存的模型密钥补上版本：Janus home 里的 `key.json` 和管家设置的 `keyVersion` 写同一个新版本；文件读不懂的不动，用户重新填一次。之后版本为空的密钥不再使用 |
 | 66 | 管家的信息源只存用户起的名字：存成默认名的（「Agent 会话」「系统通知」和英文的，文件夹自己的名字，预设连接器的服务名）清空，由视图按界面语言写 |
 | 67 | 管家发到微信的结果并成一个发件箱 `steward_weixin_outbox`（`message`、`kind`：`answer`、`brief`、`team`，`reply`、`outcome`、`at`）：`steward_weixin_replies`、`steward_weixin_briefs` 的行和团队消息的 `weixin`、`weixin_at` 列搬进去，旧表和旧列删掉；团队消息没有结果时刻的取消息的时刻 |
 | 68 | Agent 的记录去掉 `kind`：它总和 `base` 一样（Agent 的类型就是它的基础运行时），读到的 Agent 上的 `kind` 由 `base` 得出。见 [Agent 类型](../domains/20261031-agents_and_roles.md#providers) |
-| 69 | 管家的日志按种类读成各自的结构，读不成的是错误：改名「管家」之前以助理身份（`assistant@janus.local`）写进 Wiki 的行记成用户写的（和 Wiki 里这些提交一样），种类已经没有、`data` 不是 JSON 或缺了该种类的字段的行删掉。见[管家：存储](../domains/20261202-steward.md#storage) |
+| 69 | 管家的日志按种类读成各自的结构，读不成的是错误：改名「管家」之前以助理身份（`assistant@janus.local`）写进 Wiki 的行记成用户写的（和 Wiki 里这些提交一样），种类已经没有、`data` 不是 JSON 或缺了该种类的字段的行删掉。见[管家：存储](../domains/20261206-steward_storage.md#storage) |
 
 <a id="snapshots"></a>
 ## Run 快照

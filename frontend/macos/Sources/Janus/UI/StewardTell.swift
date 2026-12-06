@@ -1,6 +1,6 @@
 import SwiftUI
 
-// What the steward judged on its own (docs/domains/20261202-steward.md#judging): a message it
+// What the steward judged on its own (docs/domains/20261206-steward_judging.md#judging): a message it
 // told unasked or a list of what was held, and, on the notifications source's card, whether and
 // when it judges. Every word and state is the server's (`setup`, `seen`, `messages[].parts`);
 // these only lay it out.

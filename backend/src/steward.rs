@@ -135,7 +135,7 @@ impl SourceKind {
 wire_enum! {
     /// What the steward does with one app's notifications. Every app starts off; the person
     /// picks each one's tier.
-    // @project-doc docs/domains/20261202-steward.md#notifications
+    // @project-doc docs/domains/20261206-steward_sources.md#notifications
     pub enum Tier {
         /// Not read: an app not listed in a source's `apps` is off.
         Off = "off",
@@ -150,7 +150,7 @@ wire_enum! {
 wire_enum! {
     /// What the steward may do with one of the person's teams (a workspace). Every team starts
     /// off; the person turns each one on.
-    // @project-doc docs/domains/20261202-steward.md#teams
+    // @project-doc docs/domains/20261206-steward_teams.md#teams
     pub enum TeamAccess {
         /// Not seen: the steward does not know the team is there.
         Off = "off",

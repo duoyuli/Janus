@@ -317,7 +317,7 @@ struct StewardSourceCard: View {
 /// another: any agent's root, a second profile's (`CLAUDE_CONFIG_DIR`, `CODEX_HOME`,
 /// `PI_CODING_AGENT_DIR`) or the records themselves. The server works out whose it is and where
 /// the records are; the words come from it.
-// @project-doc docs/domains/20261202-steward.md#sources
+// @project-doc docs/domains/20261206-steward_sources.md#sources
 struct SessionFolders: View {
     let store: AppStore
     let source: JSON

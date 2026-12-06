@@ -1,4 +1,4 @@
-"""The steward's connected accounts (docs/domains/20261202-steward.md#connectors): GitHub and
+"""The steward's connected accounts (docs/domains/20261206-steward_sources.md#connectors): GitHub and
 Notion signed in through the browser, Gmail with an app password, a server of the person's own
 that is only looked into, and what is never read (#privacy), against stand-ins of their servers on
 the loopback (backend/testdata/fake_connector.py, `JANUS_CONNECTORS_URL`, `JANUS_MAIL_URL`)."""

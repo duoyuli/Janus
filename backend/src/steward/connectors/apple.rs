@@ -8,7 +8,7 @@
 //! - Reminders: those open, and those done in the last week.
 //! - Notes: those changed since the last collection (a week back the first time), the newest
 //!   `TEXTS_MAX`; locked ones and those in Recently Deleted never.
-// @project-doc docs/domains/20261202-steward.md#apple_apps
+// @project-doc docs/domains/20261206-steward_sources.md#apple_apps
 
 use super::recipes::{Found, Span, TEXT, TEXTS_MAX, Why};
 use super::{Connector, Preset, Read};

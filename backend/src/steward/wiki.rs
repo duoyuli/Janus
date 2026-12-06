@@ -4,7 +4,7 @@
 //! them in the app or in any editor (Obsidian), and every change is a commit that says who made
 //! it. The steward reads the pages through its tools, changes them only through `edit_page`
 //! (`edit`), and judges what comes in with the pages it concerns in view.
-// @project-doc docs/domains/20261202-steward.md#wiki
+// @project-doc docs/domains/20261206-steward_wiki.md#wiki
 
 mod edit;
 pub(super) use edit::skip_page;

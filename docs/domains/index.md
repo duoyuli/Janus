@@ -17,4 +17,10 @@
 - [团队记忆](20261123-team_memory.md)：工作区里 Agent 记下、之后的 Run 读到的笔记：只经 `janus` 工具写、记来源和依据的文件、标出写的时候读过外部内容、不跨工作区，会话按需检索、交出去的有记录；每个版本留在历史里，整理删掉的 30 天内可恢复；交付 5 个 Run 或手动时由负责人整理（`kind` 为 `dream` 的 Run），读得到 Run 里用户说的话，可以逐条查看、整次撤销；Claude Code 自带的 auto memory 关闭。阅读时机：修改 `memory.rs` 及其子模块、`memories` 和 `memory_revisions` 表、记忆工具、注入会话的团队记忆一节、整理和撤销，或应用的团队记忆一节和整理页。
 - [资源库](20261116-resource_library.md)：Skill 和 MCP 服务器的资源模型、内容存储、凭据、Git 来源与更新、Run 的资源包，以及会话怎样只经 Skill 路由和 MCP 路由拿到全部资源。阅读时机：修改 `backend/src/library.rs` 或 `backend/src/library/`、`team_for` 中的资源、会话的 `_meta` 和 `mcpServers`，或应用的资源库页面和角色的资源选择。
 - [Janus 的时区](20261202-time_zone.md)：设置 › 通用里选的时区（默认跟随系统），值班按时间表开工、管家写简报、界面上的时刻都按它；换时区时值班重排下次开工。阅读时机：修改 `prefs.rs` 的时区、`schedule.rs`、`text::Clock`，或任何按钟点算时间的地方。
-- [管家](20261202-steward.md)：用户自己的 Agent，和团队、对话分开：信息源插件（文件夹、Agent 会话里用户说的话、勾选应用的系统通知）收集条目，pi SDK 的 sidecar 每次唤醒一个短会话（每日简报、回答消息），只有管家自己的工具，自主等级由代码判定：对用户的了解写在用户能改的 Wiki 里（Markdown 文件加 Git，用户写的只提建议），跟进先做后报、用户一键派给团队，改用户配置的文件夹只能提方案、逐项批准、可撤销。阅读时机：修改 `backend/src/steward/`、`backend/steward/`、`steward_*` 表，或应用的管家页。
+- [管家](20261202-steward.md)：用户自己的 Agent，和团队、对话分开：由哪几部分组成、设置的三步、pi SDK 的 sidecar、只有管家自己的工具和由代码判定的自主等级、每次唤醒的短会话（简报、整理、巡检、回答消息）；各部分的细节链接到下面几篇。阅读时机：第一次修改 `backend/src/steward/` 或 `backend/steward/`，修改管家的设置、sidecar、工具或唤醒的时机。
+- [管家的存储](20261206-steward_storage.md)：管家的 `steward_*` 表各存什么、读写在哪个文件，日志每种 `kind` 的数据和能不能撤销。阅读时机：修改 `backend/src/db/steward*.rs` 或管家的其他表，新增一种日志。
+- [管家的信息源](20261206-steward_sources.md)：信息源插件（文件夹、Agent 会话里用户说的话、勾选应用的系统通知）、通知存成不可变的证据、连接器（GitHub、Gmail、Notion、用户自己的远程 MCP，本机的日历、提醒事项和备忘录）和「永远不读」的规则。阅读时机：修改 `sources.rs`、`notifications.rs`、`notices.rs`、`connectors/`、`privacy.rs`，或应用里信息源的卡片。
+- [管家的 Wiki](20261206-steward_wiki.md)：对用户的了解写在 Markdown 文件加 Git 的 Wiki 里：页的格式、管家改页的规则、用户写的只提建议、用户在别处的编辑、历史和撤销、私有页。阅读时机：修改 `backend/src/steward/wiki/`、`db/wiki.rs`，或应用的 Wiki 页。
+- [管家的主动判断与简报](20261206-steward_judging.md)：新通知怎样成为事件、按批判断、授权代际、提交和留下的事，以及简报的保留和回顾。阅读时机：修改 `judge.rs`、`db/judge.rs`、`seen.rs`、`review.rs`，或主动提醒和简报回顾页。
+- [管家接入微信](20261206-steward_weixin.md)：用户的微信 ClawBot 连到管家：iLink 协议、扫码连接、只认扫码的人、收发消息和回复期限、简报和团队消息发到微信、连接失效。阅读时机：修改 `backend/src/steward/weixin/`、`db/weixin.rs`，或应用里微信的设置。
+- [管家的跟进与团队](20261206-steward_teams.md)：管家记下并维护的跟进和派给团队，每个工作区的档位、起草和直接派、团队消息、管家能对派出的 Run 做什么。阅读时机：修改 `follow_ups.rs`、`teams.rs`、`team_notes.rs`、`db/teams.rs`，或应用的「与团队协作」页和跟进列表。

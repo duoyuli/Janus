@@ -9,7 +9,7 @@
 //! Apple's and undocumented: a macOS that changes it shows up as an error on the source, never as
 //! wrong items. macOS keeps few notifications and drops them as it likes, so a row read once may be
 //! gone the next minute; what is read is kept in Janus's database (`evidence`).
-// @project-doc docs/domains/20261202-steward.md#notifications
+// @project-doc docs/domains/20261206-steward_sources.md#notifications
 
 use super::bplist;
 use anyhow::{Context, Result, bail};

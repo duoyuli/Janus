@@ -1,4 +1,4 @@
-"""The steward reading Calendar, Reminders and Notes on this Mac (docs/domains/20261202-steward.md#apple_apps):
+"""The steward reading Calendar, Reminders and Notes on this Mac (docs/domains/20261206-steward_sources.md#apple_apps):
 added from the menu, read only once macOS allowed it, through a stand-in of janus-apple
 (backend/testdata/fake_apple.py, `JANUS_APPLE_HELPER`) that answers as the apps and macOS would."""
 

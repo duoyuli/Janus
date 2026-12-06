@@ -20,7 +20,7 @@
 //! top), and each kind has its fixed sections. An item is a top-level bullet ending in an
 //! Obsidian block id (`^i1`), which links to it as `[[张三#^i1]]`; its sources are footnotes whose
 //! ids name the citations Janus keeps; `[[页名]]` links another page.
-// @project-doc docs/domains/20261202-steward.md#wiki
+// @project-doc docs/domains/20261206-steward_wiki.md#wiki
 
 use crate::lang::Lang;
 use crate::wire::wire_enum;

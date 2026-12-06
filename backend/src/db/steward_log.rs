@@ -2,7 +2,7 @@
 //! kind in a column and its data as JSON of the kind's own shape. Writers build a `LogData`,
 //! readers match on it; a row whose data does not fit its kind is an error, as no release wrote
 //! one (version 69 dropped those there were).
-// @project-doc docs/domains/20261202-steward.md#storage
+// @project-doc docs/domains/20261206-steward_storage.md#storage
 
 use crate::steward::wiki::store::Author;
 use crate::wire::wire_enum;

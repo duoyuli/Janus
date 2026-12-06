@@ -11,7 +11,7 @@
 //! - Notion: the pages recently viewed or edited (`notion-list-recent-pages`) and favorites,
 //!   each read (`notion-fetch`); empty pages and templates left aside.
 //! - Calendar, Reminders and Notes on this Mac, through `janus-apple` (`apple`).
-// @project-doc docs/domains/20261202-steward.md#connectors
+// @project-doc docs/domains/20261206-steward_sources.md#connectors
 
 use super::{Connector, Preset, Read, apple, call, mail};
 use crate::db::Item;

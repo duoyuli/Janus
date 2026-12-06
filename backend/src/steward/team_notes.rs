@@ -3,7 +3,7 @@
 //! steward's conversation from the run's events, in words of its own, without the model; a run
 //! asked for from WeChat has them sent there too (`weixin::brief`). Each event is noted once, and
 //! numbered, so the person can answer a question by its number.
-// @project-doc docs/domains/20261202-steward.md#teams
+// @project-doc docs/domains/20261206-steward_teams.md#teams
 
 use crate::db::{Delegation, Event, Message, MessageKind, TeamNote, TeamNoteKind, Via, WeixinDelivery};
 use crate::events::EventKind;

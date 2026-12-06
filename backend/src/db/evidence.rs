@@ -1,7 +1,7 @@
 //! The notifications the steward read, kept as evidence: each version of a notification once,
 //! never changed after (only its words cleared when they expire or the source goes), with where
 //! the reading of the source's database got to and the gaps it saw.
-// @project-doc docs/domains/20261202-steward.md#evidence
+// @project-doc docs/domains/20261206-steward_sources.md#evidence
 
 use super::{
     ConfigKind, Db, Item, Skipped,

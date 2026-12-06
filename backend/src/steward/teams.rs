@@ -7,7 +7,7 @@
 //! the model wakes; the model has no tool for it. The goal carries the person's words as they
 //! were, copied by Janus, apart from what the steward wrote. On a run it passed on, it may pass
 //! the person's words to the lead, answer a question the person answered, or stop it.
-// @project-doc docs/domains/20261202-steward.md#teams
+// @project-doc docs/domains/20261206-steward_teams.md#teams
 
 use super::tools::{log, log_by, tool};
 use super::work::Wake;
@@ -823,7 +823,7 @@ impl App {
     /// The steward's teams page: how passing work on goes, each workspace with what the
     /// steward may do there (the choices, and what turning one on sends where), and the runs it
     /// passed on this week; with the goals waiting for the person's go (shown over the conversation).
-    // @project-doc docs/domains/20261202-steward.md#teams
+    // @project-doc docs/domains/20261206-steward_teams.md#teams
     pub(super) fn teams_view(&self, s: &Settings, c: &Clock, l: Lang) -> Result<Value> {
         let rows: Vec<Value> = self
             .workspaces()?

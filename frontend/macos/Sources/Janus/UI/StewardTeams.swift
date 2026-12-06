@@ -1,6 +1,6 @@
 import SwiftUI
 
-// The steward and the person's teams (docs/domains/20261202-steward.md#teams): how passing
+// The steward and the person's teams (docs/domains/20261206-steward_teams.md#teams): how passing
 // work on goes, which teams it may pass work to, the runs it passed on, the goals it drafted
 // waiting for the person's go, and what those runs asked and delivered. Every word and state is
 // the server's (`teams`, `messages[].parts`); these only lay it out.

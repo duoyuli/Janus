@@ -2,7 +2,7 @@
 //! tools, `source_tools` to see which read-only tools each connected account turned on, and
 //! `use_source_tool` to call one. Each call counts as a lookup of the wake; what comes back is
 //! words from outside (`Wake::outside`), and the reply says how often it looked where.
-// @project-doc docs/domains/20261202-steward.md#connectors
+// @project-doc docs/domains/20261206-steward_sources.md#connectors
 
 use super::{ToolInfo, call};
 use crate::lang::{Lang, tr};

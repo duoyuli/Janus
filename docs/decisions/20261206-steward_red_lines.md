@@ -1,7 +1,7 @@
 # ADR：管家不读通讯录、短信和照片
 
 - 状态：已采纳（accepted），记录于 2026-12-06。
-- 相关文档：[管家：系统通知](../domains/20261202-steward.md#notifications)、[ADR：管家主动判断，通知按应用分档](20261203-steward_proactive.md)。
+- 相关文档：[管家：系统通知](../domains/20261206-steward_sources.md#notifications)、[ADR：管家主动判断，通知按应用分档](20261203-steward_proactive.md)。
 
 ## 背景
 

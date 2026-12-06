@@ -4,7 +4,7 @@
 //! sending text, typing, and the start and stop notices. No token, context token, confirmation
 //! code, picture address or key ever goes into an error: errors drop the URL (`without_url`),
 //! and nothing here logs a request.
-// @project-doc docs/domains/20261202-steward.md#weixin
+// @project-doc docs/domains/20261206-steward_weixin.md#weixin
 
 use anyhow::{Context, Result, bail};
 use base64::Engine;

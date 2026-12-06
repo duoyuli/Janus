@@ -3,7 +3,7 @@
 //! then and how many are done, the folder changes approved, what the person told it. Under the
 //! latest one Janus lists, without the model, what the person may act on: the follow-ups that can
 //! go to a team, the suggestions on what they wrote in the wiki, and what changed in the wiki.
-// @project-doc docs/domains/20261202-steward.md#briefs
+// @project-doc docs/domains/20261206-steward_judging.md#briefs
 
 use super::view::joined;
 use crate::db::{LogData, LogEntry, LogKind, Message};

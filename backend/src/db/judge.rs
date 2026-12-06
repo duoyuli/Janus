@@ -3,7 +3,7 @@
 //! they are judged in with each attempt at it, the decision on each event, and the digests that
 //! list what was held. Every state the page shows of an event is worked out from these rows, none
 //! is stored as such.
-// @project-doc docs/domains/20261202-steward.md#judging
+// @project-doc docs/domains/20261206-steward_judging.md#judging
 
 use super::{ConfigKind, Db, LogEntry, Message, Setting};
 use crate::steward::{Settings, Source, SourceKind};

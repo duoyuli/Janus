@@ -1,5 +1,5 @@
 """The steward's real sidecar (`--real`): Janus installs `backend/steward` and the pi SDK from
-npm, the versions its lock file fixes, and judges a notification with it (docs/domains/20261202-steward.md#judging).
+npm, the versions its lock file fixes, and judges a notification with it (docs/domains/20261206-steward_judging.md#judging).
 The model is a stand-in on 127.0.0.1 that speaks OpenAI's chat completions, so no tokens are spent;
 it records every request, which shows how many reached the model per attempt: one when the model
 fails (the SDK does not retry), two when the first hand-in is wrong and corrected, never more.

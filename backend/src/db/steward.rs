@@ -2,7 +2,7 @@
 //! the items its sources collected, the folder changes it proposed, its conversation and briefs,
 //! and the log of everything it did. Its wiki is files (`steward::wiki`); what goes with it is
 //! in `wiki`.
-// @project-doc docs/domains/20261202-steward.md#storage
+// @project-doc docs/domains/20261206-steward_storage.md#storage
 
 use super::Db;
 use super::steward_log::{LogData, LogEntry, LogKind, log_of};

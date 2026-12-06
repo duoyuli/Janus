@@ -16,7 +16,7 @@ import ScriptingBridge
 //
 // It answers one JSON object on stdout. Exit 0: done; 3: macOS has not allowed it
 // (`{"denied": true}`); 1: anything else (`{"error": "…"}`).
-// @project-doc docs/domains/20261202-steward.md#apple_apps
+// @project-doc docs/domains/20261206-steward_sources.md#apple_apps
 
 /// How much of a text it hands over: the server keeps less.
 let textMost = 4000

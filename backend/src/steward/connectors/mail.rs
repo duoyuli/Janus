@@ -8,7 +8,7 @@
 //!   are connected.
 //! - The text is read only for what is new or changed and will be kept: what the rules of what is
 //!   never read stop by its sender and subject is never fetched.
-// @project-doc docs/domains/20261202-steward.md#connectors
+// @project-doc docs/domains/20261206-steward_sources.md#connectors
 
 use super::recipes::{Found, Span, TEXT, TEXTS_MAX, Why};
 use super::{Connector, Preset, Read, WAIT, is_loopback};
