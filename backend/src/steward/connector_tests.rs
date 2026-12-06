@@ -5,8 +5,8 @@
 
 use super::connectors::{AllowAsk, ConnectAsk, ConnectChoice};
 use crate::orchestrator::{App, test_app_with};
-use crate::testkit::until;
 use crate::steward::tests::typed;
+use crate::testkit::until;
 use serde_json::{Value, json};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;

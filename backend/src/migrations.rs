@@ -436,7 +436,7 @@ pub const MIGRATIONS: &[Migration] = &[
         steps: &[Step::Custom(steps::steward::weixin_outbox_in_one_table)],
     },
     Migration {
-        version: 70,
+        version: 68,
         name: "Agent 的类型就是它的运行时：Agent 的记录去掉和 base 一样的 kind",
         steps: &[Step::Drop { at: Target::Config("connection"), field: "kind" }],
     },

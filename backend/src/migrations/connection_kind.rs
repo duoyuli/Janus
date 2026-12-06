@@ -1,4 +1,4 @@
-//! Version 70: an agent's kind is its base runtime, so the record keeps `base` alone.
+//! Version 68: an agent's kind is its base runtime, so the record keeps `base` alone.
 
 use super::*;
 
@@ -15,7 +15,7 @@ fn a_connection_keeps_its_base_and_drops_its_kind() {
         params![old.to_string()],
     )
     .unwrap();
-    let drop_kind = &MIGRATIONS.iter().find(|m| m.version == 70).unwrap().steps[0];
+    let drop_kind = &MIGRATIONS.iter().find(|m| m.version == 68).unwrap().steps[0];
     let tx = conn.transaction().unwrap();
     assert_eq!(apply(&tx, drop_kind, None).unwrap(), 1);
     assert_eq!(apply(&tx, drop_kind, None).unwrap(), 0, "a second run changes nothing");

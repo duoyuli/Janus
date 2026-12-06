@@ -161,15 +161,19 @@ $JANUS_HOME（默认 ~/.janus，权限 0700）
 | 53 | 个人助理改名「管家」（Steward）：`assistant_*` 表和索引改名 `steward_*`，设置的种类和 id `assistant` 改成 `steward`、信息源的种类 `assistant_source` 改成 `steward_source`，它派出的任务（`runs.origin`、`dispatch_key` 的前缀 `assistant:`）和事件（`actor`、`origin.kind`）换成 `steward`；Janus home 里 `data/assistant`、`data/secrets/assistant`、`logs/assistant.log` 移到 `steward` 的名下，`cache/assistant` 删掉，sidecar 下次唤醒时重新安装。Wiki 里已有提交的作者邮箱不改（`assistant@janus.local` 之后算用户写的）。迁移按存储里当时的名字写（`Target::Config("assistant")`），不随今天的枚举改名 |
 | 54 | 管家的 Wiki 按种类分文件夹：新表 `steward_wiki_marks`（管家改过、用户还没打开的页）；Janus home 里已有的 Wiki 先把用户没提交的改动提交，再按每页的 `kind` 行把页移进 `人/`、`组织/`、`项目/`、`主题/`（英文界面用 `People/` 等），`me` 改名「我」（英文 `Me`），去掉 `kind` 行，跟进和建议里的页名一起改；其他种类留在根目录。按管家的提交；`index.md` 在 Wiki 下一次提交时写。见[管家：Wiki](../domains/20261202-steward.md#wiki) |
 | 55 | 整理间隔只留 15 分钟、30 分钟、1 小时、2 小时、4 小时（默认 30 分钟）：管家设置里原来的 `organizeMinutes` 换成最接近的一档，5、10 分钟成为 15 分钟，8 小时和每天成为 4 小时。见[管家：唤醒](../domains/20261202-steward.md#wakes) |
+| 56 | 管家给你写的内容提的建议按页的路径记（同名的两页分得开）；每份简报记下当时收进了多少条，删掉每次收集的记录；记下整理读到了哪里（Wiki 已经写过的，从升级时接着读）；整理文件夹的记录记下当时的文件夹 |
 | 57 | 管家不再整理文件夹：删掉 `steward_proposals` 表和日志里 `proposed`、`applied` 的行，信息源去掉 `organize`，见 [ADR：管家不再整理文件夹](../decisions/20261206-steward_no_folder_changes.md) |
 | 58 | 跟进加 `closed_why`（管家关掉它的依据），已有的为空（开着的，或用户自己勾掉的）；见[管家：跟进](../domains/20261202-steward.md#follow_ups) |
+| 59 | 管家能连 GitHub、Gmail、Notion 和你自己的远程 MCP：信息源记下连接器（已有的都没有），条目记下原文链接（已有的为空），回答记下查了哪些连接器（已有的为空），新增一张表记下连接器跳过的内容；设置加上「永远不读」（内置的都开着，没有自己加的）和「管家认得的你」（空） |
+| 60 | Gmail 改用邮箱和应用专用密码（IMAP）读，GitHub 改在浏览器里授权：已连的这两种换成新的登录方式，旧的令牌和 Google 客户端从登录文件删掉，要重新登录一次 |
+| 61 | 管家不读短信、通讯录和照片：以前从「信息」「通讯录」「照片」的通知收进来的条目删掉，证据的内容清空，系统通知信息源里这几个应用的档去掉 |
 | 62 | 管家的系统通知：数据版本 42 以行号为键收的条目，按通知中心的数据库改用现在的键（行号、送达时间和应用都对上的才改，条目的 id 不变）；数据库打不开或对不上的留着，30 天后照常删掉。见[管家：通知的证据](../domains/20261202-steward.md#evidence) |
 | 63 | 删掉管家只写不读的列：`steward_decisions` 的 `grp`、`why`、`note`，`steward_evidence` 的 `observed_at`；行都留着 |
 | 64 | 管家设置里的时刻（`briefAt`、`quietFrom`、`quietTo`）从 `HH:MM` 文字改存一天中的第几分钟；空的简报时间改成 `null`，认不出的文字取默认值（08:30、22:00、08:00） |
 | 65 | 管家在密钥有版本之前存的模型密钥补上版本：Janus home 里的 `key.json` 和管家设置的 `keyVersion` 写同一个新版本；文件读不懂的不动，用户重新填一次。之后版本为空的密钥不再使用 |
 | 66 | 管家的信息源只存用户起的名字：存成默认名的（「Agent 会话」「系统通知」和英文的，文件夹自己的名字，预设连接器的服务名）清空，由视图按界面语言写 |
 | 67 | 管家发到微信的结果并成一个发件箱 `steward_weixin_outbox`（`message`、`kind`：`answer`、`brief`、`team`，`reply`、`outcome`、`at`）：`steward_weixin_replies`、`steward_weixin_briefs` 的行和团队消息的 `weixin`、`weixin_at` 列搬进去，旧表和旧列删掉；团队消息没有结果时刻的取消息的时刻 |
-| 70 | Agent 的记录去掉 `kind`：它总和 `base` 一样（Agent 的类型就是它的基础运行时），读到的 Agent 上的 `kind` 由 `base` 得出。见 [Agent 类型](../domains/20261031-agents_and_roles.md#providers) |
+| 68 | Agent 的记录去掉 `kind`：它总和 `base` 一样（Agent 的类型就是它的基础运行时），读到的 Agent 上的 `kind` 由 `base` 得出。见 [Agent 类型](../domains/20261031-agents_and_roles.md#providers) |
 
 <a id="snapshots"></a>
 ## Run 快照
