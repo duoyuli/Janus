@@ -6,6 +6,7 @@
 // @project-doc docs/domains/20261202-steward.md#follow_ups
 
 use super::TeamAccess;
+use super::work::Wake;
 use crate::db::{FollowUp, LogKind};
 use crate::lang::{Lang, tr};
 use crate::orchestrator::{App, Origin};
@@ -33,7 +34,7 @@ const DAY_MS: i64 = 24 * 3600 * 1000;
 impl App {
     /// The `add_follow_up` tool: `text`, `due` (Janus's time zone), the `team` it is for (a team
     /// the person lets the steward see) and the wiki `page` it is about, both optional.
-    pub(super) fn add_follow_up(&self, args: &Value, l: Lang) -> Result<String> {
+    pub(super) fn add_follow_up(&self, args: &Value, wake: &Wake, l: Lang) -> Result<String> {
         let s = |k: &str| args[k].as_str().map(str::trim).unwrap_or_default().to_string();
         let text = s("text");
         if text.is_empty() {
@@ -78,7 +79,7 @@ impl App {
             closed_why: None,
         };
         self.db.put_follow_up(&f)?;
-        super::tools::log(self, LogKind::FollowUp, json!({ "followUp": f.id, "text": f.text }))?;
+        super::tools::log(self, wake, LogKind::FollowUp, json!({ "followUp": f.id, "text": f.text }))?;
         Ok(tr!(
             l,
             "已记进跟进：用户能看到，可以一键派给团队，也能撤回。",
@@ -113,7 +114,7 @@ impl App {
 
     /// The `update_follow_up` tool: new words and/or due time (`none` takes it away) for an open
     /// follow-up, with `why`. Logged with what it was, so it can be put back.
-    pub(super) fn update_follow_up(&self, args: &Value, l: Lang) -> Result<String> {
+    pub(super) fn update_follow_up(&self, args: &Value, wake: &Wake, l: Lang) -> Result<String> {
         let mut f = self.open_follow_up(args)?;
         let why = why(args)?;
         let was = json!({ "text": f.text, "due": f.due });
@@ -131,6 +132,7 @@ impl App {
         self.db.put_follow_up(&f)?;
         super::tools::log(
             self,
+            wake,
             LogKind::FollowUpChanged,
             json!({ "followUp": f.id, "text": f.text, "due": f.due, "was": was, "why": why }),
         )?;
@@ -143,13 +145,18 @@ impl App {
 
     /// The `close_follow_up` tool: an open follow-up closed with `why`, for what the steward learned
     /// settled it. Logged; undoing it opens the follow-up again.
-    pub(super) fn close_follow_up(&self, args: &Value, l: Lang) -> Result<String> {
+    pub(super) fn close_follow_up(&self, args: &Value, wake: &Wake, l: Lang) -> Result<String> {
         let mut f = self.open_follow_up(args)?;
         let why = why(args)?;
         f.done_at = Some(now_ms());
         f.closed_why = Some(why.clone());
         self.db.put_follow_up(&f)?;
-        super::tools::log(self, LogKind::FollowUpClosed, json!({ "followUp": f.id, "text": f.text, "why": why }))?;
+        super::tools::log(
+            self,
+            wake,
+            LogKind::FollowUpClosed,
+            json!({ "followUp": f.id, "text": f.text, "why": why }),
+        )?;
         Ok(tr!(
             l,
             "已关掉这条跟进，用户能看到原因，也能撤销。",

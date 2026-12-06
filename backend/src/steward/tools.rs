@@ -20,7 +20,7 @@
 //! only it reaches the teams.
 // @project-doc docs/domains/20261202-steward.md#tools
 
-use super::work::Job;
+use super::work::{Job, Wake};
 use super::{Source, SourceKind, teams};
 use crate::db::{Item, LogEntry, LogKind};
 use crate::lang::{Lang, tr};
@@ -30,7 +30,6 @@ use crate::util::{new_id, now_ms};
 use anyhow::{Context, Result, bail};
 use serde_json::{Value, json};
 use std::sync::Arc;
-use std::sync::atomic::Ordering;
 
 /// The most items a search returns, and how much of an item's text a search shows.
 const FOUND_MAX: usize = 20;
@@ -266,9 +265,8 @@ pub(super) fn new_items(app: &App, since: i64, l: Lang) -> Result<String> {
 }
 
 /// Log what a tool did, with the message of the wake that did it (`by`).
-pub(super) fn log(app: &App, kind: LogKind, data: Value) -> Result<()> {
-    let by = app.steward.wake.lock().unwrap().clone();
-    log_by(app, kind, data, by)
+pub(super) fn log(app: &App, wake: &Wake, kind: LogKind, data: Value) -> Result<()> {
+    log_by(app, kind, data, wake.by.clone())
 }
 
 /// Log what was done, shown under message `by` (none: under no message).
@@ -301,19 +299,18 @@ impl App {
     /// the model was told.
     pub(crate) async fn steward_tool(
         self: &Arc<Self>,
-        job: Job,
-        lookups: &mut usize,
+        wake: &mut Wake,
         name: &str,
         args: &Value,
         l: Lang,
     ) -> (String, bool) {
         let p = purpose(name);
-        if p.is_some_and(|p| !job.may_use(p)) {
+        if p.is_some_and(|p| !wake.job.may_use(p)) {
             return (tr!(l, "这次唤醒不能用 {name}。", "This wake cannot use {name}."), true);
         }
         if matches!(p, Some(Purpose::Read | Purpose::Look)) {
-            *lookups += 1;
-            if *lookups > LOOKUPS_MAX {
+            wake.lookups += 1;
+            if wake.lookups > LOOKUPS_MAX {
                 let text = tr!(
                     l,
                     "这一轮已经查了 {LOOKUPS_MAX} 次，不要再查了：要记的现在用工具记下，然后回答。",
@@ -334,20 +331,20 @@ impl App {
             if !ready() {
                 return withdrawn();
             }
-            self.steward_team_tool(name, args, l).await
+            self.steward_team_tool(wake, name, args, l).await
         } else if p == Some(Purpose::Look) {
             // A connector answers over the network: consent is checked as it begins, and what
             // it brings back writes nothing.
             if !ready() {
                 return withdrawn();
             }
-            self.connector_tool(name, args, l).await
+            self.connector_tool(wake, name, args, l).await
         } else {
             let _acting = self.steward.acting.lock().unwrap();
             if !ready() {
                 return withdrawn();
             }
-            self.steward_tool_inner(job, name, args, l)
+            self.steward_tool_inner(wake, name, args, l)
         };
         match done {
             Ok(text) => (text, false),
@@ -355,26 +352,7 @@ impl App {
         }
     }
 
-    /// The wake read words from outside (`sources` of these items are notifications, folders or
-    /// connected accounts):
-    /// a goal it writes from now on waits for the person's go (`teams`).
-    fn note_outside_words<'a>(&self, sources: &[Source], items: impl IntoIterator<Item = &'a Item>) {
-        let outside = |id: &str| {
-            sources.iter().any(|s| {
-                s.id == id && matches!(s.kind, SourceKind::Notifications | SourceKind::Folder | SourceKind::Connector)
-            })
-        };
-        if items.into_iter().any(|it| outside(&it.source)) {
-            self.steward.outside.store(true, Ordering::SeqCst);
-        }
-    }
-
-    /// The wake read these items: it may cite them in the wiki.
-    fn note_read<'a>(&self, items: impl IntoIterator<Item = &'a Item>) {
-        self.steward.read_items.lock().unwrap().extend(items.into_iter().map(|it| it.id.clone()));
-    }
-
-    fn steward_tool_inner(&self, job: Job, name: &str, args: &Value, l: Lang) -> Result<String> {
+    fn steward_tool_inner(&self, wake: &mut Wake, name: &str, args: &Value, l: Lang) -> Result<String> {
         let s = |k: &str| args[k].as_str().map(str::trim).unwrap_or_default().to_string();
         match name {
             "search_items" => {
@@ -385,15 +363,13 @@ impl App {
                     return Ok(tr!(l, "没有找到。", "Nothing found."));
                 }
                 let sources = self.db.list::<Source>()?;
-                self.note_outside_words(&sources, &found);
-                self.note_read(&found);
+                wake.note_read(&sources, &found);
                 let c = self.clock();
                 Ok(found.iter().map(|it| item_line(it, &sources, &c)).collect::<Vec<_>>().join("\n"))
             }
             "read_item" => {
                 let it = self.db.item(&s("id"))?.context("没有这个条目")?;
-                self.note_outside_words(&self.db.list::<Source>()?, [&it]);
-                self.note_read([&it]);
+                wake.note_read(&self.db.list::<Source>()?, [&it]);
                 Ok(format!(
                     "{} · {}\n\n{}",
                     when(it.at, &self.clock()),
@@ -404,12 +380,29 @@ impl App {
             "wiki_pages" => Ok(self.wiki_pages_text(l)),
             "read_page" => self.read_page_text(&s("page"), l),
             "wiki_search" => Ok(self.wiki_search_text(&s("words"), l)),
-            "edit_page" => self.edit_page(args, job, l),
-            "skip_page" => self.skip_page(args, l),
-            "add_follow_up" => self.add_follow_up(args, l),
-            "update_follow_up" => self.update_follow_up(args, l),
-            "close_follow_up" => self.close_follow_up(args, l),
+            "edit_page" => self.edit_page(args, wake, l),
+            "skip_page" => super::wiki::skip_page(args, wake, l),
+            "add_follow_up" => self.add_follow_up(args, wake, l),
+            "update_follow_up" => self.update_follow_up(args, wake, l),
+            "close_follow_up" => self.close_follow_up(args, wake, l),
             other => bail!("没有这个工具：{other}"),
+        }
+    }
+}
+
+impl Wake {
+    /// The wake read these items: it may cite them in the wiki; and when any is from outside
+    /// (`sources` says it is of notifications, a folder or a connected account), a goal it writes
+    /// from now on waits for the person's go (`teams`).
+    fn note_read<'a>(&mut self, sources: &[Source], items: impl IntoIterator<Item = &'a Item>) {
+        let from_outside = |id: &str| {
+            sources.iter().any(|s| {
+                s.id == id && matches!(s.kind, SourceKind::Notifications | SourceKind::Folder | SourceKind::Connector)
+            })
+        };
+        for it in items {
+            self.outside |= from_outside(&it.source);
+            self.read.insert(it.id.clone());
         }
     }
 }

@@ -410,9 +410,6 @@ pub struct StewardState {
     /// The work the steward's agent is at (`work::Job`), one at a time.
     pub(crate) busy: tokio::sync::Mutex<()>,
     pub(crate) doing: Mutex<Option<work::Job>>,
-    /// The message the wake under way will write (its brief, or its reply): what it logs carries
-    /// it as `by`, so the page can say what each brief and reply did.
-    pub(crate) wake: Mutex<Option<String>>,
     /// How installing the sidecar went (`sidecar`).
     pub(crate) install: Mutex<sidecar::Install>,
     /// What last went wrong in each kind of wake, and when, until the next of its kind goes
@@ -445,28 +442,14 @@ pub struct StewardState {
     pub(crate) acting: Mutex<()>,
     /// The WeChat connection's binding and receiving (`weixin`).
     pub(crate) weixin: weixin::WeixinState,
-    /// The person's message the wake under way answers: only an answer to the person may pass a
-    /// goal on to a team, and the goal carries their words (`teams`).
-    pub(crate) answering: Mutex<Option<crate::db::Message>>,
-    /// Whether the wake under way read words from outside (a notification, a file in a folder):
-    /// a goal it writes after that only goes once the person says so (`teams`).
-    pub(crate) outside: std::sync::atomic::AtomicBool,
-    /// The items the wake under way read: the only ones it may cite in the wiki.
-    pub(crate) read_items: Mutex<std::collections::HashSet<String>>,
     /// Held while the wiki's files and history are written, by the steward, the person's
     /// routes, or the minute's commit of what they wrote elsewhere: one change at a time.
     pub(crate) wiki: Mutex<()>,
     /// Held while a goal goes to a team or a draft is decided, from the check to the record: a
     /// draft sent and declined at once, or a follow-up sent twice, does one of them.
     pub(crate) delegating: Mutex<()>,
-    /// Whether the look under way is the first, a month back: the pages it writes are not
-    /// marked new to the person, or every page would be.
-    pub(crate) first_look: std::sync::atomic::AtomicBool,
     /// When the last look over what came in ended; none since the service started.
     pub(crate) looked: Mutex<Option<i64>>,
-    /// What the wake under way did to the wiki, a line each (pages changed, pages let be and
-    /// why): what a look appends to `log.md`.
-    pub(crate) wiki_lines: Mutex<Vec<String>>,
     /// The night (its 03:00) whose inspection was last looked into: done, not needed, or
     /// failed, it is not looked into again before the next night.
     pub(crate) inspect_checked: Mutex<Option<i64>>,

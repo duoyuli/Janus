@@ -1,17 +1,17 @@
 //! Looking things up in the person's connectors while answering them: the reply's wake has two
 //! tools, `source_tools` to see which read-only tools each connected account turned on, and
 //! `use_source_tool` to call one. Each call counts as a lookup of the wake; what comes back is
-//! words from outside (`StewardState::outside`), and the reply says how often it looked where.
+//! words from outside (`Wake::outside`), and the reply says how often it looked where.
 // @project-doc docs/domains/20261202-steward.md#connectors
 
 use super::{ToolInfo, call};
 use crate::lang::{Lang, tr};
 use crate::orchestrator::App;
 use crate::steward::tools::tool;
+use crate::steward::work::Wake;
 use anyhow::{Context, Result, bail};
 use serde_json::{Value, json};
 use std::sync::Arc;
-use std::sync::atomic::Ordering;
 
 /// How much of what a tool answered the model reads.
 const ANSWER_MAX: usize = 8000;
@@ -56,15 +56,21 @@ impl App {
     }
 
     /// Answer `source_tools` or `use_source_tool`.
-    pub(crate) async fn connector_tool(self: &Arc<Self>, name: &str, args: &Value, l: Lang) -> Result<String> {
+    pub(crate) async fn connector_tool(
+        self: &Arc<Self>,
+        wake: &mut Wake,
+        name: &str,
+        args: &Value,
+        l: Lang,
+    ) -> Result<String> {
         match name {
-            "source_tools" => self.source_tools(args, l).await,
-            "use_source_tool" => self.use_source_tool(args, l).await,
+            "source_tools" => self.source_tools(wake, args, l).await,
+            "use_source_tool" => self.use_source_tool(wake, args, l).await,
             other => bail!("没有这个工具：{other}"),
         }
     }
 
-    async fn source_tools(self: &Arc<Self>, args: &Value, l: Lang) -> Result<String> {
+    async fn source_tools(self: &Arc<Self>, wake: &mut Wake, args: &Value, l: Lang) -> Result<String> {
         let words: Vec<String> =
             args["words"].as_str().unwrap_or_default().split_whitespace().map(str::to_lowercase).collect();
         let only = args["source"].as_str().filter(|s| !s.is_empty());
@@ -104,11 +110,11 @@ impl App {
             return Ok(tr!(l, "没有能用的工具。", "No tools to use."));
         }
         // What the servers say of their tools is their words, not the person's.
-        self.steward.outside.store(true, Ordering::SeqCst);
+        wake.outside = true;
         Ok(serde_json::to_string(&out)?)
     }
 
-    async fn use_source_tool(self: &Arc<Self>, args: &Value, l: Lang) -> Result<String> {
+    async fn use_source_tool(self: &Arc<Self>, wake: &mut Wake, args: &Value, l: Lang) -> Result<String> {
         let id = args["source"].as_str().unwrap_or_default();
         let name = args["tool"].as_str().unwrap_or_default();
         let s =
@@ -123,13 +129,10 @@ impl App {
         let arguments = if args["arguments"].is_object() { args["arguments"].clone() } else { json!({}) };
         let answer = call(&b, name, arguments).await;
         b.stop();
-        self.steward.outside.store(true, Ordering::SeqCst);
-        {
-            let mut looked = self.steward.connectors.looked.lock().unwrap();
-            match looked.iter_mut().find(|x| x.source == id) {
-                Some(x) => x.count += 1,
-                None => looked.push(crate::db::Looked { source: id.to_string(), count: 1 }),
-            }
+        wake.outside = true;
+        match wake.looked.iter_mut().find(|x| x.source == id) {
+            Some(x) => x.count += 1,
+            None => wake.looked.push(crate::db::Looked { source: id.to_string(), count: 1 }),
         }
         let answer = answer?;
         let text = match answer {

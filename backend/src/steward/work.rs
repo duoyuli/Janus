@@ -99,23 +99,65 @@ struct Awake<'a>(&'a App);
 impl Drop for Awake<'_> {
     fn drop(&mut self) {
         *self.0.steward.doing.lock().unwrap() = None;
-        *self.0.steward.wake.lock().unwrap() = None;
-        *self.0.steward.answering.lock().unwrap() = None;
         self.0.steward_changed();
+    }
+}
+
+/// What one wake keeps while it runs: made by whoever wakes the agent, handed to each of its
+/// tools, and read back once it ends. Nothing of it is on `App`, so a wake that fails or is
+/// stopped half way leaves nothing to the next.
+pub(crate) struct Wake {
+    pub job: Job,
+    /// The message it will write (its brief, or its reply): what it logs carries it as `by`, so
+    /// the page can say what each brief and reply did.
+    pub by: Option<String>,
+    /// The person's message it answers: only an answer to the person may pass a goal on to a
+    /// team, and the goal carries their words (`teams`).
+    pub said: Option<Message>,
+    /// Whether it read words from outside (a notification, a file in a folder, a connector's
+    /// answer): a goal it writes after that only goes once the person says so (`teams`).
+    pub outside: bool,
+    /// The items it read: the only ones it may cite in the wiki.
+    pub read: std::collections::HashSet<String>,
+    /// How many times it looked (searched, read an item, asked a connector), up to
+    /// `tools::LOOKUPS_MAX`.
+    pub lookups: usize,
+    /// The connectors it looked into, and how many times each.
+    pub looked: Vec<crate::db::Looked>,
+    /// Whether it is the first look over what came in, a month back: the pages it writes are not
+    /// marked new to the person, or every page would be.
+    pub first_look: bool,
+    /// What it did to the wiki, a line each (pages changed, pages let be and why): what a look
+    /// appends to `log.md`.
+    pub wiki_lines: Vec<String>,
+}
+
+impl Wake {
+    pub(crate) fn new(job: Job, by: Option<String>, said: Option<Message>) -> Wake {
+        Wake {
+            job,
+            by,
+            said,
+            outside: false,
+            read: Default::default(),
+            lookups: 0,
+            looked: vec![],
+            first_look: false,
+            wiki_lines: vec![],
+        }
     }
 }
 
 /// A wake's tool calls, answered by the steward's tools.
 struct WakeTalk<'a> {
     app: &'a Arc<App>,
-    job: Job,
-    lookups: usize,
+    wake: &'a mut Wake,
     l: crate::lang::Lang,
 }
 
 impl super::sidecar::Talk for WakeTalk<'_> {
     async fn tool(&mut self, name: &str, args: &Value) -> (String, bool) {
-        self.app.steward_tool(self.job, &mut self.lookups, name, args, self.l).await
+        self.app.steward_tool(self.wake, name, args, self.l).await
     }
 }
 
@@ -124,27 +166,26 @@ impl App {
     /// words come back. One at a time: a second waits for the first.
     async fn wake(self: &Arc<Self>, job: Job, by: Option<&str>, prompt: String, history: Vec<Value>) -> Result<String> {
         let one = self.steward.busy.lock().await;
+        let mut wake = Wake::new(job, by.map(str::to_string), None);
         // Nothing to check before it begins: it always does.
-        Ok(self.wake_held(&one, job, by, None, prompt, history, vec![], || Ok(true)).await?.unwrap_or_default())
+        Ok(self.wake_held(&one, &mut wake, prompt, history, vec![], || Ok(true)).await?.unwrap_or_default())
     }
 
-    /// `wake`, with its lock (`busy`) already held, the person's message it answers (`said`, an
-    /// answer's) and the pictures to show with the prompt (`images`, pi's image content); none,
-    /// and no wake, when `begin` says no as it begins. `begin` is asked under `doing`'s lock, the
-    /// one clearing the conversation checks, so a clear comes whole before it or after the wake
-    /// is marked begun.
-    #[allow(clippy::too_many_arguments)] // the wake's lock and its prompt's parts, each its own
+    /// `wake`, with its lock (`busy`) already held, what it keeps (`wake`: its job, the message
+    /// it writes, the person's message it answers) and the pictures to show with the prompt
+    /// (`images`, pi's image content); none, and no wake, when `begin` says no as it begins.
+    /// `begin` is asked under `doing`'s lock, the one clearing the conversation checks, so a clear
+    /// comes whole before it or after the wake is marked begun.
     async fn wake_held(
         self: &Arc<Self>,
         _one: &tokio::sync::MutexGuard<'_, ()>,
-        job: Job,
-        by: Option<&str>,
-        said: Option<&Message>,
+        wake: &mut Wake,
         prompt: String,
         history: Vec<Value>,
         images: Vec<Value>,
         begin: impl FnOnce() -> Result<bool>,
     ) -> Result<Option<String>> {
+        let job = wake.job;
         // Read once the wake before it is done: the person may have withdrawn consent meanwhile.
         let settings = self.steward_settings()?;
         if !self.steward_ready(&settings) {
@@ -158,13 +199,6 @@ impl App {
             }
             *doing = Some(job);
         }
-        *self.steward.wake.lock().unwrap() = by.map(str::to_string);
-        // Each wake starts having read nothing from outside (`teams`).
-        *self.steward.answering.lock().unwrap() = said.cloned();
-        self.steward.outside.store(false, std::sync::atomic::Ordering::SeqCst);
-        // Nor any item it could cite in the wiki, nor looked into any connector.
-        self.steward.read_items.lock().unwrap().clear();
-        self.steward.connectors.looked.lock().unwrap().clear();
         self.steward_changed();
         // Said done also when the wake is dropped half way (its WeChat answering stopped).
         let _done = Awake(self);
@@ -208,7 +242,7 @@ impl App {
                 // Only against a model that never stops: lookups are counted by the tools.
                 "maxTurns": 40,
             });
-            let mut talk = WakeTalk { app: self, job, lookups: 0, l };
+            let mut talk = WakeTalk { app: self, wake, l };
             self.run_sidecar(&dir, &start, &mut talk, None).await
         }
         .await;
@@ -417,13 +451,19 @@ impl App {
         let images = self.steward_images_of(said);
         // Checked again as the wake begins: the conversation may be cleared just before.
         let begin = || Ok(self.db.has_message(&said.id)? && still());
-        let wake = self.wake_held(&one, Job::Reply, Some(&id), Some(said), prompt, history, images, begin);
-        let Some(reply) = wake.await? else {
+        let mut wake = Wake::new(Job::Reply, Some(id.clone()), Some(said.clone()));
+        let Some(reply) = self.wake_held(&one, &mut wake, prompt, history, images, begin).await? else {
             return Ok(None);
         };
-        let looked = std::mem::take(&mut *self.steward.connectors.looked.lock().unwrap());
-        let m =
-            Message { id, kind: MessageKind::Reply, text: reply, at: now_ms(), via: said.via, images: vec![], looked };
+        let m = Message {
+            id,
+            kind: MessageKind::Reply,
+            text: reply,
+            at: now_ms(),
+            via: said.via,
+            images: vec![],
+            looked: wake.looked,
+        };
         let kept = self.db.add_reply(&said.id, &m)?;
         self.steward_changed();
         Ok(kept.then_some(m))
@@ -601,11 +641,9 @@ impl App {
     ) -> Result<Vec<String>> {
         // Held through the wake and its log: what the wake did to the wiki is its own.
         let one = self.steward.busy.lock().await;
-        self.steward.wiki_lines.lock().unwrap().clear();
-        self.steward.first_look.store(first, std::sync::atomic::Ordering::SeqCst);
-        let woke = self.wake_held(&one, job, None, None, prompt, vec![], vec![], || Ok(true)).await;
-        self.steward.first_look.store(false, std::sync::atomic::Ordering::SeqCst);
-        let lines = std::mem::take(&mut *self.steward.wiki_lines.lock().unwrap());
+        let mut wake = Wake { first_look: first, ..Wake::new(job, None, None) };
+        let woke = self.wake_held(&one, &mut wake, prompt, vec![], vec![], || Ok(true)).await;
+        let lines = wake.wiki_lines;
         let written = match (lines.is_empty(), &nothing, &woke) {
             (false, _, _) => lines.clone(),
             (true, Some(n), Ok(_)) => vec![n.clone()],

@@ -324,13 +324,15 @@ async fn a_custom_server_is_looked_into_with_the_tools_turned_on_only() {
     assert!(app.has_source_tools());
 
     let l = crate::lang::Lang::Zh;
-    let listed = app.connector_tool("source_tools", &json!({}), l).await.unwrap();
+    let mut w = super::work::Wake::new(super::work::Job::Reply, None, None);
+    let listed = app.connector_tool(&mut w, "source_tools", &json!({}), l).await.unwrap();
     assert!(listed.contains("kb_search") && !listed.contains("kb_delete"), "{listed}");
-    let refused = app.connector_tool("use_source_tool", &json!({ "source": id, "tool": "kb_delete" }), l).await;
+    let refused = app.connector_tool(&mut w, "use_source_tool", &json!({ "source": id, "tool": "kb_delete" }), l).await;
     assert!(refused.is_err());
-    app.steward.outside.store(false, std::sync::atomic::Ordering::SeqCst);
+    w.outside = false;
     let found = app
         .connector_tool(
+            &mut w,
             "use_source_tool",
             &json!({ "source": id, "tool": "kb_search", "arguments": { "q": "发布" } }),
             l,
@@ -338,13 +340,15 @@ async fn a_custom_server_is_looked_into_with_the_tools_turned_on_only() {
         .await
         .unwrap();
     assert!(found.contains("wiki/release.md"), "{found}");
-    assert!(app.steward.outside.load(std::sync::atomic::Ordering::SeqCst), "what came back is from outside");
-    assert_eq!(app.steward.connectors.looked.lock().unwrap()[0].count, 1);
+    assert!(w.outside, "what came back is from outside");
+    assert_eq!(w.looked[0].count, 1);
     assert!(!servers.log().contains("kb_delete"));
 
     // Paused, it is not looked into.
     app.update_steward_source(&id, &json!({ "enabled": false })).unwrap();
-    assert!(app.connector_tool("use_source_tool", &json!({ "source": id, "tool": "kb_search" }), l).await.is_err());
+    assert!(
+        app.connector_tool(&mut w, "use_source_tool", &json!({ "source": id, "tool": "kb_search" }), l).await.is_err()
+    );
     assert!(!app.has_source_tools());
 }
 

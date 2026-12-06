@@ -10,6 +10,7 @@
 // @project-doc docs/domains/20261202-steward.md#teams
 
 use super::tools::{log, log_by, tool};
+use super::work::Wake;
 use super::{Settings, TeamAccess};
 use crate::agents::Workspace;
 use crate::db::{
@@ -25,7 +26,6 @@ use crate::util::{new_id, now_ms};
 use anyhow::{Context, Result, anyhow, bail};
 use serde_json::{Map, Value, json};
 use std::sync::Arc;
-use std::sync::atomic::Ordering;
 
 const DAY: i64 = 24 * 3600 * 1000;
 /// How long a draft waits for the person's go.
@@ -184,6 +184,11 @@ fn goal_text(d: &Delegation, c: &Clock, l: Lang) -> String {
 }
 
 /// A refusal of a run's action, as the steward reads it.
+/// The person's message the wake answers.
+fn answering(wake: &Wake) -> Result<&Message> {
+    wake.said.as_ref().context("只有回答用户的消息时才能这样做")
+}
+
 fn refused(r: Refused) -> anyhow::Error {
     match r {
         Refused::NotFound => anyhow!("没有这个任务"),
@@ -259,13 +264,14 @@ impl App {
         Ok((d, ws, row))
     }
 
-    /// The person's message the wake under way answers.
-    fn answering(&self) -> Result<Message> {
-        self.steward.answering.lock().unwrap().clone().context("只有回答用户的消息时才能这样做")
-    }
-
     /// Call team tool `name` for the wake answering the person.
-    pub(super) async fn steward_team_tool(self: &Arc<Self>, name: &str, args: &Value, l: Lang) -> Result<String> {
+    pub(super) async fn steward_team_tool(
+        self: &Arc<Self>,
+        wake: &mut Wake,
+        name: &str,
+        args: &Value,
+        l: Lang,
+    ) -> Result<String> {
         let s = |k: &str| args[k].as_str().map(str::trim).unwrap_or_default().to_string();
         let settings = self.steward_settings()?;
         match name {
@@ -274,16 +280,16 @@ impl App {
                 let (_, ws, row) = self.passed_on(&settings, &s("run"))?;
                 self.team_status(&ws, &row, l)
             }
-            "delegate" => self.delegate(&settings, &s("workspace"), &s("goal"), &s("context"), l),
-            "tell_team" => self.tell_team(&settings, &s("run"), &s("text"), l).await,
+            "delegate" => self.delegate(wake, &settings, &s("workspace"), &s("goal"), &s("context"), l),
+            "tell_team" => self.tell_team(wake, &settings, &s("run"), &s("text"), l).await,
             "answer_team" => {
                 let n = args["n"].as_i64().context("n 要写提问的编号")?;
-                self.answer_team(&settings, n, &s("answer"), l).await
+                self.answer_team(wake, &settings, n, &s("answer"), l).await
             }
             "stop_team" => {
                 let (_, ws, row) = self.passed_on(&settings, &s("run"))?;
                 self.stop_passed_on(&row).await?;
-                log(self, LogKind::Stopped, json!({ "run": row.id, "team": ws.name }))?;
+                log(self, wake, LogKind::Stopped, json!({ "run": row.id, "team": ws.name }))?;
                 Ok(tr!(l, "已停止。", "Stopped."))
             }
             other => bail!("没有这个工具：{other}"),
@@ -361,9 +367,17 @@ impl App {
         Ok(out.join("\n"))
     }
 
-    fn delegate(self: &Arc<Self>, s: &Settings, team: &str, goal: &str, context: &str, l: Lang) -> Result<String> {
+    fn delegate(
+        self: &Arc<Self>,
+        wake: &Wake,
+        s: &Settings,
+        team: &str,
+        goal: &str,
+        context: &str,
+        l: Lang,
+    ) -> Result<String> {
         let _one = self.steward.delegating.lock().unwrap();
-        let said = self.answering()?;
+        let said = answering(wake)?;
         let (ws, access) = self.steward_team(s, team)?;
         if goal.is_empty() {
             bail!("goal 要写");
@@ -381,7 +395,7 @@ impl App {
         }
         // Words from outside could have asked for it: only the person's own go sends it then.
         let why = match access {
-            TeamAccess::Auto if !self.steward.outside.load(Ordering::SeqCst) => None,
+            TeamAccess::Auto if !wake.outside => None,
             TeamAccess::Auto => Some(DraftWhy::Outside),
             _ => Some(DraftWhy::Ask),
         };
@@ -409,17 +423,19 @@ impl App {
             self.db.put_delegation(&d)?;
             log(
                 self,
+                wake,
                 LogKind::Drafted,
                 json!({ "delegation": d.id, "team": ws.name, "goal": goal_title(goal), "code": d.code }),
             )?;
         } else {
-            let run = self.enqueue_delegation(&d, Some(&said))?;
+            let run = self.enqueue_delegation(&d, Some(said))?;
             d.state = DelegationState::Dispatched;
             d.run = Some(run.clone());
             d.decided_at = Some(now);
             self.db.put_delegation(&d)?;
             log(
                 self,
+                wake,
                 LogKind::Delegated,
                 json!({ "delegation": d.id, "run": run, "team": ws.name, "goal": goal_title(goal) }),
             )?;
@@ -614,8 +630,8 @@ impl App {
         Ok(kept.then_some(m))
     }
 
-    async fn tell_team(self: &Arc<Self>, s: &Settings, run: &str, text: &str, l: Lang) -> Result<String> {
-        let said = self.answering()?;
+    async fn tell_team(self: &Arc<Self>, wake: &Wake, s: &Settings, run: &str, text: &str, l: Lang) -> Result<String> {
+        let said = answering(wake)?;
         let (_, ws, row) = self.passed_on(s, run)?;
         if text.is_empty() {
             bail!("text 要写");
@@ -631,14 +647,14 @@ impl App {
         self.request_action(&row.id, &ActionRequest { command_id: None, expected_sequence: None, action })
             .await
             .map_err(refused)?;
-        log(self, LogKind::Relayed, json!({ "run": row.id, "team": ws.name, "text": clip(text, 300) }))?;
+        log(self, wake, LogKind::Relayed, json!({ "run": row.id, "team": ws.name, "text": clip(text, 300) }))?;
         Ok(tr!(l, "已转给「{}」团队的负责人。", "Passed on to the {} team's lead.", ws.name))
     }
 
     /// Answer question `n` of the conversation with what the person said: only a question still
     /// open, of a run it passed on, that the person saw before writing.
-    async fn answer_team(self: &Arc<Self>, s: &Settings, n: i64, answer: &str, l: Lang) -> Result<String> {
-        let said = self.answering()?;
+    async fn answer_team(self: &Arc<Self>, wake: &Wake, s: &Settings, n: i64, answer: &str, l: Lang) -> Result<String> {
+        let said = answering(wake)?;
         let (note, at, weixin_at) = self.db.team_note_numbered(n)?.with_context(|| format!("对话里没有 #{n}"))?;
         if note.kind != crate::db::TeamNoteKind::Question {
             bail!("#{n} 不是提问：批准和填写只能由用户在 Mac 或手机网页上处理");
@@ -679,7 +695,12 @@ impl App {
         self.request_action(&row.id, &ActionRequest { command_id: None, expected_sequence: None, action })
             .await
             .map_err(refused)?;
-        log(self, LogKind::Answered, json!({ "run": row.id, "team": ws.name, "n": n, "answer": clip(answer, 300) }))?;
+        log(
+            self,
+            wake,
+            LogKind::Answered,
+            json!({ "run": row.id, "team": ws.name, "n": n, "answer": clip(answer, 300) }),
+        )?;
         Ok(tr!(l, "已把回答转给「{}」团队。", "The answer went to the {} team.", ws.name))
     }
 

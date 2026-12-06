@@ -20,6 +20,14 @@ fn app(name: &str) -> (Arc<App>, PathBuf) {
 }
 
 /// An app set up the way the app's setup sheet leaves it: model, key, consent.
+impl super::work::Wake {
+    /// This wake, now doing `job`: a test calls tools of several jobs in one wake.
+    fn with(&mut self, job: super::work::Job) -> &mut Self {
+        self.job = job;
+        self
+    }
+}
+
 pub(super) fn ready(name: &str) -> (Arc<App>, PathBuf) {
     let (app, d) = app(name);
     crate::testkit::set_up_steward(&app, json!({}));
@@ -924,11 +932,10 @@ async fn the_brief_finds_follow_ups_and_organizing_keeps_the_wiki() {
 
     // A tool outside the job is refused whatever the model was told, and nothing is kept.
     let (app, _d) = ready("purposes");
-    let mut lookups = 0;
+    let mut w = super::work::Wake::new(Job::Reply, None, None);
     let (text, error) = app
         .steward_tool(
-            Job::Brief,
-            &mut lookups,
+            w.with(Job::Brief),
             "edit_page",
             &json!({ "page": "我", "kind": "me", "summary": "喜欢早上开会" }),
             Lang::Zh,
@@ -937,13 +944,13 @@ async fn the_brief_finds_follow_ups_and_organizing_keeps_the_wiki() {
     assert!(error && text.contains("edit_page"), "{text}");
     assert!(!app.wiki().exists(), "nothing written");
     let (_, error) =
-        app.steward_tool(Job::Organize, &mut lookups, "add_follow_up", &json!({ "text": "回复王总" }), Lang::Zh).await;
+        app.steward_tool(w.with(Job::Organize), "add_follow_up", &json!({ "text": "回复王总" }), Lang::Zh).await;
     assert!(error, "organizing notes no follow-ups");
     let (_, error) =
-        app.steward_tool(Job::Brief, &mut lookups, "add_follow_up", &json!({ "text": "回复王总" }), Lang::Zh).await;
+        app.steward_tool(w.with(Job::Brief), "add_follow_up", &json!({ "text": "回复王总" }), Lang::Zh).await;
     assert!(!error, "the brief notes follow-ups");
     let (text, error) =
-        app.steward_tool(Job::Brief, &mut lookups, "add_follow_up", &json!({ "text": "回复王总。" }), Lang::Zh).await;
+        app.steward_tool(w.with(Job::Brief), "add_follow_up", &json!({ "text": "回复王总。" }), Lang::Zh).await;
     assert!(error && text.contains("已经记着"), "the same one is not noted twice: {text}");
 
     // Writing the brief is not organizing: the next organizing wake keeps its time.
@@ -962,18 +969,17 @@ async fn the_brief_finds_follow_ups_and_organizing_keeps_the_wiki() {
 async fn a_wake_that_looked_its_fill_can_still_keep_what_it_found() {
     use super::work::Job;
     let (app, _d) = ready("lookups");
-    let mut lookups = 0;
+    let mut w = super::work::Wake::new(Job::Reply, None, None);
     for _ in 0..16 {
-        assert!(!app.steward_tool(Job::Reply, &mut lookups, "wiki_pages", &json!({}), Lang::Zh).await.1);
+        assert!(!app.steward_tool(w.with(Job::Reply), "wiki_pages", &json!({}), Lang::Zh).await.1);
     }
     let (text, error) =
-        app.steward_tool(Job::Reply, &mut lookups, "search_items", &json!({ "words": "报价" }), Lang::Zh).await;
+        app.steward_tool(w.with(Job::Reply), "search_items", &json!({ "words": "报价" }), Lang::Zh).await;
     assert!(error && text.contains("不要再查"), "{text}");
     for _ in 0..3 {
         let (text, error) = app
             .steward_tool(
-                Job::Reply,
-                &mut lookups,
+                w.with(Job::Reply),
                 "edit_page",
                 &json!({ "page": "我", "kind": "me", "add": [{ "section": "身份与工作", "text": "Janus 的作者" }] }),
                 Lang::Zh,
@@ -981,11 +987,7 @@ async fn a_wake_that_looked_its_fill_can_still_keep_what_it_found() {
             .await;
         assert!(!error, "{text}");
     }
-    assert!(
-        !app.steward_tool(Job::Reply, &mut lookups, "add_follow_up", &json!({ "text": "调研 Gmail" }), Lang::Zh)
-            .await
-            .1
-    );
+    assert!(!app.steward_tool(w.with(Job::Reply), "add_follow_up", &json!({ "text": "调研 Gmail" }), Lang::Zh).await.1);
 }
 
 /// Janus's own chats and team runs are read from Janus's records, first in a sessions source:
@@ -1092,7 +1094,7 @@ fn a_save_does_not_bring_back_a_withdrawn_consent() {
 async fn a_tool_after_the_consent_went_keeps_nothing() {
     use super::work::Job;
     let (app, _d) = ready("acting");
-    let mut lookups = 0;
+    let mut w = super::work::Wake::new(Job::Reply, None, None);
     let held = app.steward.acting.lock().unwrap();
     let forgetting = {
         let app = app.clone();
@@ -1103,7 +1105,7 @@ async fn a_tool_after_the_consent_went_keeps_nothing() {
     drop(held);
     assert!(forgetting.join().unwrap());
     let (text, error) =
-        app.steward_tool(Job::Reply, &mut lookups, "add_follow_up", &json!({ "text": "回复王总" }), Lang::Zh).await;
+        app.steward_tool(w.with(Job::Reply), "add_follow_up", &json!({ "text": "回复王总" }), Lang::Zh).await;
     assert!(error && text.contains("同意已经撤回"), "{text}");
     assert!(app.db.follow_ups(0).unwrap().is_empty(), "nothing kept after the steward was forgotten");
 
@@ -1111,8 +1113,7 @@ async fn a_tool_after_the_consent_went_keeps_nothing() {
     app.steward_consent(&json!({ "agree": false })).unwrap();
     let (_, error) = app
         .steward_tool(
-            Job::Reply,
-            &mut lookups,
+            w.with(Job::Reply),
             "edit_page",
             &json!({ "page": "我", "kind": "me", "summary": "早上开会" }),
             Lang::Zh,

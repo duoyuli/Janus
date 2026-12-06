@@ -7,6 +7,7 @@
 // @project-doc docs/domains/20261202-steward.md#wiki
 
 mod edit;
+pub(super) use edit::skip_page;
 pub mod page;
 pub mod store;
 #[cfg(test)]
@@ -688,8 +689,9 @@ impl App {
                 "more": (!rest.is_empty()).then(|| tr!(l, "还有 {} 个", "{} more", rest.len())),
             }));
         }
+        // The first look is the one before any went well (`organized_until`).
         let first = *self.steward.doing.lock().unwrap() == Some(super::work::Job::Organize)
-            && self.steward.first_look.load(std::sync::atomic::Ordering::SeqCst);
+            && self.organized_until()?.is_none();
         let empty = pages.is_empty().then(|| match first {
             true => tr!(
                 l,

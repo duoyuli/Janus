@@ -9,7 +9,7 @@ use crate::lang::Lang;
 use crate::orchestrator::App;
 use crate::steward::SourceKind;
 use crate::steward::tests::ready;
-use crate::steward::work::Job;
+use crate::steward::work::{Job, Wake};
 use serde_json::{Value, json};
 use std::sync::Arc;
 
@@ -167,13 +167,31 @@ fn item_id(app: &App, word: &str) -> String {
     app.db.find_items(&[word.to_string()], None, 1).unwrap()[0].id.clone()
 }
 
-async fn tool(app: &Arc<App>, job: Job, name: &str, args: Value) -> (String, bool) {
-    let mut lookups = 0;
-    app.steward_tool(job, &mut lookups, name, &args, Lang::Zh).await
+/// Call tool `name` in `w`, as a wake doing `job`.
+async fn tool(app: &Arc<App>, w: &mut Wake, job: Job, name: &str, args: Value) -> (String, bool) {
+    w.job = job;
+    app.steward_tool(w, name, &args, Lang::Zh).await
 }
 
 fn wiki_log(app: &App) -> Vec<crate::db::LogEntry> {
     app.db.log(100).unwrap().into_iter().filter(|e| e.kind == LogKind::Wiki).collect()
+}
+
+/// What a wake read is its own: once it fails half way, the next wake has read nothing and cannot
+/// cite what the failed one read.
+#[tokio::test]
+async fn a_failed_wake_leaves_nothing_to_the_next() {
+    let (app, _d) = with_items("wiki-wake-ends", &[("a.md", "下周的设计评审还是张三来主持。")]).await;
+    let item = item_id(&app, "张三");
+    let read = format!("call read_item {{\"id\":\"{item}\"}}\nfail 模型不可用");
+    app.steward_message(&json!({ "text": read })).await.unwrap_err();
+    let cite = format!(
+        r#"call edit_page {{"page":"张三","kind":"person","add":[{{"section":"是谁","text":"主持设计评审","refs":[{{"item":"{item}","quote":"张三来主持"}}]}}]}}"#
+    );
+    app.steward_message(&json!({ "text": cite })).await.unwrap();
+    let reply = app.db.messages(0).unwrap().last().unwrap().text.clone();
+    assert!(reply.contains("这次没有读到"), "{reply}");
+    assert!(!app.wiki().dir.join("人/张三.md").exists(), "nothing written");
 }
 
 /// While looking over what came in, what it writes rests on items it read in this wake, each
@@ -182,18 +200,19 @@ fn wiki_log(app: &App) -> Vec<crate::db::LogEntry> {
 async fn what_it_writes_rests_on_what_it_read() {
     let (app, _d) = with_items("wiki-refs", &[("a.md", "下周的设计评审还是张三来主持，地点在三楼。")]).await;
     let item = item_id(&app, "张三");
+    let mut w = Wake::new(Job::Organize, None, None);
     let add = |quote: &str| {
         json!({ "page": "张三", "kind": "person", "summary": "管设计评审",
                 "add": [{ "section": "和你的关系", "text": "主持设计评审", "refs": [{ "item": item, "quote": quote }] }] })
     };
     // Not read in this wake: refused.
-    let (text, error) = tool(&app, Job::Organize, "edit_page", add("张三来主持")).await;
+    let (text, error) = tool(&app, &mut w, Job::Organize, "edit_page", add("张三来主持")).await;
     assert!(error && text.contains("没有读到"), "{text}");
     // Nothing to rest on: refused.
-    let mut lookups = 0;
-    app.steward_tool(Job::Organize, &mut lookups, "search_items", &json!({ "words": "张三" }), Lang::Zh).await;
+    tool(&app, &mut w, Job::Organize, "search_items", json!({ "words": "张三" })).await;
     let (text, error) = tool(
         &app,
+        &mut w,
         Job::Organize,
         "edit_page",
         json!({ "page": "张三", "kind": "person", "add": [{ "section": "和你的关系", "text": "主持设计评审" }] }),
@@ -201,11 +220,11 @@ async fn what_it_writes_rests_on_what_it_read() {
     .await;
     assert!(error && text.contains("依据"), "{text}");
     // A quote that is not in the item: refused.
-    let (text, error) = tool(&app, Job::Organize, "edit_page", add("张三不主持")).await;
+    let (text, error) = tool(&app, &mut w, Job::Organize, "edit_page", add("张三不主持")).await;
     assert!(error && text.contains("逐字"), "{text}");
     assert!(app.wiki().names().is_empty(), "nothing written while refused");
 
-    let (text, error) = tool(&app, Job::Organize, "edit_page", add("张三来主持")).await;
+    let (text, error) = tool(&app, &mut w, Job::Organize, "edit_page", add("张三来主持")).await;
     assert!(!error, "{text}");
     assert_eq!(app.wiki().names(), ["人/张三"], "a person's page goes in their folder");
     let p = app.wiki().read("人/张三").unwrap().unwrap();
@@ -224,13 +243,13 @@ async fn what_it_writes_rests_on_what_it_read() {
     let index = std::fs::read_to_string(app.wiki().dir.join("index.md")).unwrap();
     assert!(index.contains("## 人\n\n- [[张三]]：管设计评审"), "the index goes with the change: {index}");
     // A second page under the same name or another name of it is refused.
-    app.steward_tool(Job::Organize, &mut lookups, "read_item", &json!({ "id": item }), Lang::Zh).await;
+    tool(&app, &mut w, Job::Organize, "read_item", json!({ "id": item })).await;
     let again = json!({ "page": "老张", "kind": "person", "aliases": ["张三"],
                         "add": [{ "section": "是谁", "text": "x", "refs": [{ "item": item, "quote": "三楼" }] }] });
-    let (text, error) = tool(&app, Job::Organize, "edit_page", again).await;
+    let (text, error) = tool(&app, &mut w, Job::Organize, "edit_page", again).await;
     assert!(error && text.contains("已经有「张三」"), "{text}");
     let secret = json!({ "page": "张三", "add": [{ "section": "是谁", "text": "key sk-abcdefghijklmnopqrstuvwxyz0123456789", "refs": [{ "item": item, "quote": "三楼" }] }] });
-    let (text, error) = tool(&app, Job::Organize, "edit_page", secret).await;
+    let (text, error) = tool(&app, &mut w, Job::Organize, "edit_page", secret).await;
     assert!(error && text.contains("密钥"), "{text}");
 
     // Changed since (here in the person's editor, not committed yet): no undo is offered.
@@ -265,30 +284,35 @@ async fn what_the_person_wrote_is_theirs() {
     assert_eq!(view["sections"][0]["items"][0]["mine"], true, "{view}");
 
     let item = item_id(&app, "张三");
-    let mut lookups = 0;
-    app.steward_tool(Job::Organize, &mut lookups, "read_item", &json!({ "id": item }), Lang::Zh).await;
-    let (text, _) = tool(&app, Job::Organize, "read_page", json!({ "page": "张三" })).await;
+    let mut w = Wake::new(Job::Organize, None, None);
+    tool(&app, &mut w, Job::Organize, "read_item", json!({ "id": item })).await;
+    let (text, _) = tool(&app, &mut w, Job::Organize, "read_page", json!({ "page": "张三" })).await;
     assert!(text.contains("用户自己写的条目") && text.contains("^i1"), "{text}");
     let rewrite = |why: &str| {
         json!({ "page": "张三", "update": [{ "id": "i1", "text": "管发布", "why": why,
                 "refs": [{ "item": item, "quote": "改管发布" }] }] })
     };
-    let (text, error) = tool(&app, Job::Organize, "edit_page", rewrite("")).await;
+    let (text, error) = tool(&app, &mut w, Job::Organize, "edit_page", rewrite("")).await;
     assert!(error && text.contains("why"), "a change to theirs says why: {text}");
-    let (text, error) = tool(&app, Job::Organize, "edit_page", rewrite("下个月起改管发布")).await;
+    let (text, error) = tool(&app, &mut w, Job::Organize, "edit_page", rewrite("下个月起改管发布")).await;
     assert!(!error && text.contains("建议"), "{text}");
     assert_eq!(app.wiki().read("人/张三").unwrap().unwrap().parsed.items[0].text, "管设计评审", "their words stay");
     let open = app.db.open_suggestions().unwrap();
     assert_eq!((open.len(), open[0].was.as_str(), open[0].text.as_str()), (1, "管设计评审", "管发布"));
-    let (text, _) =
-        tool(&app, Job::Organize, "edit_page", json!({ "page": "张三", "retract": [{ "id": "i1", "why": "过时" }] }))
-            .await;
+    let (text, _) = tool(
+        &app,
+        &mut w,
+        Job::Organize,
+        "edit_page",
+        json!({ "page": "张三", "retract": [{ "id": "i1", "why": "过时" }] }),
+    )
+    .await;
     assert!(text.contains("建议"), "{text}");
     assert_eq!(app.db.open_suggestions().unwrap().len(), 1, "a newer one on the same item replaces it");
     app.dismiss_suggestion(&app.db.open_suggestions().unwrap()[0].id).unwrap();
 
     // Accepted, the change is made as theirs.
-    tool(&app, Job::Organize, "edit_page", rewrite("下个月起改管发布")).await;
+    tool(&app, &mut w, Job::Organize, "edit_page", rewrite("下个月起改管发布")).await;
     let g = app.db.open_suggestions().unwrap()[0].clone();
     let view = app.steward_view(Lang::Zh, None).unwrap();
     assert_eq!(view["wiki"]["suggestions"][0]["id"], g.id.as_str(), "{}", view["wiki"]);
@@ -301,21 +325,32 @@ async fn what_the_person_wrote_is_theirs() {
     assert!(app.accept_suggestion(&g.id).is_err(), "once");
 
     // The same change the person turned down is not suggested again.
-    let (text, _) =
-        tool(&app, Job::Organize, "edit_page", json!({ "page": "张三", "retract": [{ "id": "i1", "why": "过时" }] }))
-            .await;
+    let (text, _) = tool(
+        &app,
+        &mut w,
+        Job::Organize,
+        "edit_page",
+        json!({ "page": "张三", "retract": [{ "id": "i1", "why": "过时" }] }),
+    )
+    .await;
     assert!(text.contains("建议"), "{text}");
     let g = app.db.open_suggestions().unwrap()[0].clone();
     app.dismiss_suggestion(&g.id).unwrap();
-    let (text, _) =
-        tool(&app, Job::Organize, "edit_page", json!({ "page": "张三", "retract": [{ "id": "i1", "why": "过时了" }] }))
-            .await;
+    let (text, _) = tool(
+        &app,
+        &mut w,
+        Job::Organize,
+        "edit_page",
+        json!({ "page": "张三", "retract": [{ "id": "i1", "why": "过时了" }] }),
+    )
+    .await;
     assert!(text.contains("不要过"), "{text}");
     assert!(app.db.open_suggestions().unwrap().is_empty(), "turned down once is enough");
 
     // Answering the person, what they wrote themselves is still theirs: a suggestion.
     let (text, error) = tool(
         &app,
+        &mut w,
         Job::Reply,
         "edit_page",
         json!({ "page": "张三", "update": [{ "id": "i1", "text": "管发布和上线", "why": "用户刚说的" }] }),
@@ -324,12 +359,14 @@ async fn what_the_person_wrote_is_theirs() {
     assert!(!error && text.contains("建议"), "{text}");
     assert_eq!(app.wiki().read("人/张三").unwrap().unwrap().parsed.items[0].text, "管发布");
     let (text, error) =
-        tool(&app, Job::Reply, "edit_page", json!({ "page": "张三", "retract": [{ "id": "i1", "why": "x" }] })).await;
+        tool(&app, &mut w, Job::Reply, "edit_page", json!({ "page": "张三", "retract": [{ "id": "i1", "why": "x" }] }))
+            .await;
     assert!(!error && text.contains("建议"), "nor take it back: {text}");
 
     // What it writes down of what the person told it is theirs too.
     let (text, error) = tool(
         &app,
+        &mut w,
         Job::Reply,
         "edit_page",
         json!({ "page": "张三", "add": [{ "section": "往来", "text": "2026-12-04 说下周一起吃饭" }] }),
@@ -341,20 +378,27 @@ async fn what_the_person_wrote_is_theirs() {
     let said = p.parsed.items.iter().find(|it| it.text.contains("吃饭")).unwrap().id.clone();
     let (text, error) = tool(
         &app,
+        &mut w,
         Job::Reply,
         "edit_page",
         json!({ "page": "张三", "update": [{ "id": said, "text": "2026-12-04 说下周二一起吃饭" }] }),
     )
     .await;
     assert!(!error && !text.contains("建议"), "answering, it corrects what it wrote down of them: {text}");
-    let (text, _) =
-        tool(&app, Job::Organize, "edit_page", json!({ "page": "张三", "retract": [{ "id": said, "why": "x" }] }))
-            .await;
+    let (text, _) = tool(
+        &app,
+        &mut w,
+        Job::Organize,
+        "edit_page",
+        json!({ "page": "张三", "retract": [{ "id": said, "why": "x" }] }),
+    )
+    .await;
     assert!(text.contains("建议"), "looking over what came in, it cannot take it back: {text}");
 
     // Answering with what it found in items (cited), it writes as itself.
     let (text, error) = tool(
         &app,
+        &mut w,
         Job::Reply,
         "edit_page",
         json!({ "page": "张三", "add": [{ "section": "往来", "text": "2026-12-03 改管发布",
@@ -370,13 +414,19 @@ async fn what_the_person_wrote_is_theirs() {
 #[tokio::test]
 async fn edits_in_another_editor_become_the_person_s() {
     let (app, _d) = ready("wiki-editor");
+    let mut w = Wake::new(Job::Organize, None, None);
     let store = app.wiki();
     store.ensure(Lang::Zh).unwrap();
     let file = store.dir.join("我.md");
     std::fs::write(&file, "# 我\n\n## 偏好\n- 不喝咖啡\n").unwrap();
-    let (text, error) =
-        tool(&app, Job::Reply, "edit_page", json!({ "page": "我", "add": [{ "section": "偏好", "text": "早睡" }] }))
-            .await;
+    let (text, error) = tool(
+        &app,
+        &mut w,
+        Job::Reply,
+        "edit_page",
+        json!({ "page": "我", "add": [{ "section": "偏好", "text": "早睡" }] }),
+    )
+    .await;
     assert!(error && text.contains("还没改完"), "{text}");
     assert_eq!(app.sync_wiki().unwrap(), 0, "not while it was just changed");
 
@@ -388,9 +438,14 @@ async fn edits_in_another_editor_become_the_person_s() {
     assert_eq!(store.history("我", 1)[0].author, Some(Author::Person));
     assert!(store.blame("我").iter().all(|a| *a == Some(Author::Person)));
     assert!(store.pending().is_empty());
-    let (text, error) =
-        tool(&app, Job::Reply, "edit_page", json!({ "page": "我", "add": [{ "section": "偏好", "text": "早睡" }] }))
-            .await;
+    let (text, error) = tool(
+        &app,
+        &mut w,
+        Job::Reply,
+        "edit_page",
+        json!({ "page": "我", "add": [{ "section": "偏好", "text": "早睡" }] }),
+    )
+    .await;
     assert!(!error, "{text}");
 
     // Removed in the editor: committed as theirs too.
@@ -405,18 +460,24 @@ async fn edits_in_another_editor_become_the_person_s() {
 #[tokio::test]
 async fn a_private_page_is_the_person_s_alone() {
     let (app, _d) = ready("wiki-private");
+    let mut w = Wake::new(Job::Organize, None, None);
     app.save_wiki_page(&json!({ "name": "体检", "text": "---\nprivate: true\n---\n# 体检\n\n## 结果\n- 血压偏高\n" }))
         .unwrap();
     app.save_wiki_page(&json!({ "name": "张三", "kind": "person", "text": "# 张三\n\n设计评审的负责人。\n" })).unwrap();
-    let (text, _) = tool(&app, Job::Reply, "wiki_pages", json!({})).await;
+    let (text, _) = tool(&app, &mut w, Job::Reply, "wiki_pages", json!({})).await;
     assert!(text.contains("张三") && !text.contains("体检"), "{text}");
-    let (text, _) = tool(&app, Job::Reply, "wiki_search", json!({ "words": "血压" })).await;
+    let (text, _) = tool(&app, &mut w, Job::Reply, "wiki_search", json!({ "words": "血压" })).await;
     assert!(!text.contains("血压"), "{text}");
-    let (text, error) = tool(&app, Job::Reply, "read_page", json!({ "page": "体检" })).await;
+    let (text, error) = tool(&app, &mut w, Job::Reply, "read_page", json!({ "page": "体检" })).await;
     assert!(error && text.contains("私有"), "{text}");
-    let (text, error) =
-        tool(&app, Job::Reply, "edit_page", json!({ "page": "体检", "add": [{ "section": "结果", "text": "x" }] }))
-            .await;
+    let (text, error) = tool(
+        &app,
+        &mut w,
+        Job::Reply,
+        "edit_page",
+        json!({ "page": "体检", "add": [{ "section": "结果", "text": "x" }] }),
+    )
+    .await;
     assert!(error && text.contains("私有"), "{text}");
     let slices = app.wiki_slices(&["体检报告出来了", "张三说评审改期"], Lang::Zh);
     assert!(slices.contains("设计评审的负责人") && !slices.contains("血压"), "{slices}");
@@ -486,43 +547,79 @@ async fn the_first_look_goes_a_month_back() {
 async fn the_steward_keeps_the_wiki_s_shape() {
     let (app, _d) = with_items("wiki-shape", &[("a.md", "和张三在三楼过了 Janus 的设计评审，定下周五发布。")]).await;
     let item = item_id(&app, "张三");
-    let mut lookups = 0;
-    app.steward_tool(Job::Organize, &mut lookups, "read_item", &json!({ "id": item }), Lang::Zh).await;
+    let mut w = Wake::new(Job::Organize, None, None);
+    tool(&app, &mut w, Job::Organize, "read_item", json!({ "id": item })).await;
     let r = |quote: &str| json!([{ "item": item, "quote": quote }]);
-    let edit = |args: Value| {
-        let app = app.clone();
-        async move { tool(&app, Job::Organize, "edit_page", args).await }
-    };
 
-    let (text, error) = edit(
+    let (text, error) = tool(
+        &app,
+        &mut w,
+        Job::Organize,
+        "edit_page",
         json!({ "page": "张三", "kind": "person", "add": [{ "section": "工作", "text": "设计", "refs": r("张三") }] }),
     )
     .await;
     assert!(error && text.contains("是谁、和你的关系、怎么打交道、关心什么、往来"), "{text}");
-    let (text, error) = edit(json!({ "page": "张三", "kind": "person",
-        "add": [{ "section": "和你的关系", "text": "一起做 [[Janus]]", "refs": r("张三") }] }))
+    let (text, error) = tool(
+        &app,
+        &mut w,
+        Job::Organize,
+        "edit_page",
+        json!({ "page": "张三", "kind": "person",
+        "add": [{ "section": "和你的关系", "text": "一起做 [[Janus]]", "refs": r("张三") }] }),
+    )
     .await;
     assert!(error && text.contains("[[Janus]] 这一页不存在"), "{text}");
-    let (text, error) = edit(json!({ "page": "Janus", "kind": "project",
-        "add": [{ "section": "定下的事", "text": "周五发布", "refs": r("定下周五发布") }] }))
+    let (text, error) = tool(
+        &app,
+        &mut w,
+        Job::Organize,
+        "edit_page",
+        json!({ "page": "Janus", "kind": "project",
+        "add": [{ "section": "定下的事", "text": "周五发布", "refs": r("定下周五发布") }] }),
+    )
     .await;
     assert!(!error, "{text}");
-    let (text, error) = edit(json!({ "page": "张三", "kind": "person",
+    let (text, error) = tool(
+        &app,
+        &mut w,
+        Job::Organize,
+        "edit_page",
+        json!({ "page": "张三", "kind": "person",
         "add": [{ "section": "和你的关系", "text": "一起做 [[Janus]] 的设计评审", "refs": r("设计评审") },
-                { "section": "往来", "text": "上周评审", "refs": r("三楼") }] }))
+                { "section": "往来", "text": "上周评审", "refs": r("三楼") }] }),
+    )
     .await;
     assert!(error && text.contains("以日期开头"), "{text}");
-    let (text, error) = edit(json!({ "page": "张三", "kind": "person",
+    let (text, error) = tool(
+        &app,
+        &mut w,
+        Job::Organize,
+        "edit_page",
+        json!({ "page": "张三", "kind": "person",
         "add": [{ "section": "和你的关系", "text": "一起做 [[Janus]] 的设计评审", "refs": r("设计评审") },
-                { "section": "往来", "text": "2026-12-04 在三楼过了评审", "refs": r("三楼") }] }))
+                { "section": "往来", "text": "2026-12-04 在三楼过了评审", "refs": r("三楼") }] }),
+    )
     .await;
     assert!(!error, "{text}");
-    let (text, error) = edit(json!({ "page": "12月5日", "kind": "journal",
-        "add": [{ "section": "发生了什么", "text": "评审", "refs": r("三楼") }] }))
+    let (text, error) = tool(
+        &app,
+        &mut w,
+        Job::Organize,
+        "edit_page",
+        json!({ "page": "12月5日", "kind": "journal",
+        "add": [{ "section": "发生了什么", "text": "评审", "refs": r("三楼") }] }),
+    )
     .await;
     assert!(error && text.contains("YYYY-MM-DD"), "{text}");
-    let (text, error) = edit(json!({ "page": "2026-12-04", "kind": "journal",
-        "add": [{ "section": "和谁有往来", "text": "[[张三]]：过了 [[Janus]] 的评审", "refs": r("三楼") }] }))
+    let (text, error) = tool(
+        &app,
+        &mut w,
+        Job::Organize,
+        "edit_page",
+        json!({ "page": "2026-12-04", "kind": "journal",
+        "add": [{ "section": "和谁有往来", "text": "[[张三]]：过了 [[Janus]] 的评审", "refs": r("三楼") }] }),
+    )
     .await;
     assert!(!error, "{text}");
     assert_eq!(app.wiki().names(), ["人/张三", "日记/2026-12-04", "项目/Janus"]);
@@ -541,22 +638,32 @@ async fn the_steward_keeps_the_wiki_s_shape() {
     let dates: Vec<Value> = (1..=19)
         .map(|d| json!({ "section": "往来", "text": format!("2026-11-{d:02} 来往"), "refs": r("三楼") }))
         .collect();
-    let (text, error) = edit(json!({ "page": "张三", "add": dates })).await;
+    let (text, error) = tool(&app, &mut w, Job::Organize, "edit_page", json!({ "page": "张三", "add": dates })).await;
     assert!(!error, "{text}");
     let p = app.wiki().read("人/张三").unwrap().unwrap();
     let timeline: Vec<&str> =
         p.parsed.items.iter().filter(|it| it.section == "往来").map(|it| it.text.as_str()).collect();
     assert_eq!((timeline.len(), timeline[0], timeline[1]), (20, "2026-11-01 来往", "2026-11-02 来往"), "{timeline:?}");
-    let (text, error) =
-        edit(json!({ "page": "张三", "add": [{ "section": "往来", "text": "2026-12-05 又见", "refs": r("三楼") }] }))
-            .await;
+    let (text, error) = tool(
+        &app,
+        &mut w,
+        Job::Organize,
+        "edit_page",
+        json!({ "page": "张三", "add": [{ "section": "往来", "text": "2026-12-05 又见", "refs": r("三楼") }] }),
+    )
+    .await;
     assert!(error && text.contains("merge"), "{text}");
     let old: Vec<String> =
         p.parsed.items.iter().filter(|it| it.text.starts_with("2026-11-1")).map(|it| it.id.clone()).collect();
-    let (text, error) =
-        edit(json!({ "page": "张三", "merge": [{ "ids": old, "text": "2026-11-10 至 2026-11-19 常来往" }],
-        "add": [{ "section": "往来", "text": "2026-12-05 又见", "refs": r("三楼") }] }))
-        .await;
+    let (text, error) = tool(
+        &app,
+        &mut w,
+        Job::Organize,
+        "edit_page",
+        json!({ "page": "张三", "merge": [{ "ids": old, "text": "2026-11-10 至 2026-11-19 常来往" }],
+        "add": [{ "section": "往来", "text": "2026-12-05 又见", "refs": r("三楼") }] }),
+    )
+    .await;
     assert!(!error && text.contains("合成一条"), "{text}");
     let p = app.wiki().read("人/张三").unwrap().unwrap();
     let merged = p.parsed.items.iter().find(|it| it.text.starts_with("2026-11-10 至")).unwrap();
@@ -566,7 +673,14 @@ async fn the_steward_keeps_the_wiki_s_shape() {
     // Its own item out of place is moved; the person's is not.
     let text = p.text.replace("## 往来", "## 工作\n- 管评审 ^i90\n\n## 往来");
     app.save_wiki_page(&json!({ "name": "人/张三", "text": text, "base": p.text })).unwrap();
-    let (text, error) = edit(json!({ "page": "张三", "move": [{ "id": "i90", "section": "是谁" }] })).await;
+    let (text, error) = tool(
+        &app,
+        &mut w,
+        Job::Organize,
+        "edit_page",
+        json!({ "page": "张三", "move": [{ "id": "i90", "section": "是谁" }] }),
+    )
+    .await;
     assert!(error && text.contains("用户写的"), "{text}");
     assert!(app.wiki_lint(Lang::Zh).is_empty(), "nothing of its own astray, every page linked");
 }
@@ -577,8 +691,8 @@ async fn the_steward_keeps_the_wiki_s_shape() {
 async fn pages_it_changed_are_new_until_opened() {
     let (app, _d) = with_items("wiki-seen", &[("a.md", "张三负责 Janus 的设计评审。")]).await;
     let item = item_id(&app, "张三");
-    let mut lookups = 0;
-    app.steward_tool(Job::Organize, &mut lookups, "read_item", &json!({ "id": item }), Lang::Zh).await;
+    let mut w = Wake::new(Job::Organize, None, None);
+    tool(&app, &mut w, Job::Organize, "read_item", json!({ "id": item })).await;
     let add = |page: &str, kind: &str| {
         json!({ "page": page, "kind": kind, "add": [{ "section": "是谁", "text": "设计评审的负责人",
                 "refs": [{ "item": item, "quote": "设计评审" }] }] })
@@ -594,15 +708,15 @@ async fn pages_it_changed_are_new_until_opened() {
             .map(|p| p["name"].as_str().unwrap().to_string())
             .collect()
     };
-    app.steward.first_look.store(true, std::sync::atomic::Ordering::SeqCst);
+    w.first_look = true;
     *app.steward.doing.lock().unwrap() = Some(Job::Organize);
-    tool(&app, Job::Organize, "edit_page", add("张三", "person")).await;
-    tool(&app, Job::Organize, "skip_page", json!({ "page": "李四", "why": "只出现过一次" })).await;
+    tool(&app, &mut w, Job::Organize, "edit_page", add("张三", "person")).await;
+    tool(&app, &mut w, Job::Organize, "skip_page", json!({ "page": "李四", "why": "只出现过一次" })).await;
     assert!(unseen(&app).is_empty(), "the first look lights up nothing");
-    app.steward.first_look.store(false, std::sync::atomic::Ordering::SeqCst);
-    tool(&app, Job::Organize, "edit_page", add("王五", "person")).await;
+    w.first_look = false;
+    tool(&app, &mut w, Job::Organize, "edit_page", add("王五", "person")).await;
     assert_eq!(unseen(&app), ["人/王五"]);
-    let lines = std::mem::take(&mut *app.steward.wiki_lines.lock().unwrap());
+    let lines = std::mem::take(&mut w.wiki_lines);
     assert_eq!(lines, ["「张三」：新增 1 条", "没建「李四」：只出现过一次", "「王五」：新增 1 条"]);
     *app.steward.doing.lock().unwrap() = None;
     app.wiki().append_log("2026-12-05 06:00", &lines).unwrap();
@@ -680,8 +794,8 @@ async fn the_night_inspects_what_changed() {
 async fn pages_fold_and_hold_what_the_person_wrote() {
     let (app, _d) = with_items("wiki-fold", &[("a.md", "和张三过了评审。老张说周五发布。")]).await;
     let item = item_id(&app, "张三");
-    let mut lookups = 0;
-    app.steward_tool(Job::Organize, &mut lookups, "read_item", &json!({ "id": item }), Lang::Zh).await;
+    let mut w = Wake::new(Job::Organize, None, None);
+    tool(&app, &mut w, Job::Organize, "read_item", json!({ "id": item })).await;
     let r = |quote: &str| json!([{ "item": item, "quote": quote }]);
 
     // Twenty dated items of the person's own: the steward still adds its own.
@@ -692,6 +806,7 @@ async fn pages_fold_and_hold_what_the_person_wrote() {
     app.save_wiki_page(&json!({ "name": "张三", "kind": "person", "text": text })).unwrap();
     let (out, error) = tool(
         &app,
+        &mut w,
         Job::Organize,
         "edit_page",
         json!({ "page": "张三",
@@ -703,6 +818,7 @@ async fn pages_fold_and_hold_what_the_person_wrote() {
     // A second page of the same man, wholly the steward's.
     let (out, error) = tool(
         &app,
+        &mut w,
         Job::Organize,
         "edit_page",
         json!({ "page": "老张", "kind": "person",
@@ -711,14 +827,16 @@ async fn pages_fold_and_hold_what_the_person_wrote() {
     .await;
     assert!(!error, "{out}");
     let (out, error) =
-        tool(&app, Job::Inspect, "edit_page", json!({ "page": "李四", "kind": "person", "summary": "同事" })).await;
+        tool(&app, &mut w, Job::Inspect, "edit_page", json!({ "page": "李四", "kind": "person", "summary": "同事" }))
+            .await;
     assert!(error && out.contains("不建新页"), "{out}");
-    let (out, error) = tool(&app, Job::Inspect, "edit_page", json!({ "page": "张三", "into": "老张" })).await;
+    let (out, error) = tool(&app, &mut w, Job::Inspect, "edit_page", json!({ "page": "张三", "into": "老张" })).await;
     assert!(error && out.contains("用户写的"), "the person's page is not folded: {out}");
-    let (out, error) = tool(&app, Job::Inspect, "edit_page", json!({ "page": "老张", "into": "张三" })).await;
+    let (out, error) = tool(&app, &mut w, Job::Inspect, "edit_page", json!({ "page": "老张", "into": "张三" })).await;
     assert!(error && out.contains("还有条目"), "{out}");
     let (out, error) = tool(
         &app,
+        &mut w,
         Job::Inspect,
         "edit_page",
         json!({ "page": "老张",
@@ -751,6 +869,7 @@ async fn pages_fold_and_hold_what_the_person_wrote() {
     app.save_wiki_page(&json!({ "name": "人/张三", "text": text, "base": base })).unwrap();
     let (out, _) = tool(
         &app,
+        &mut w,
         Job::Organize,
         "edit_page",
         json!({ "page": "张三",
@@ -765,6 +884,7 @@ async fn pages_fold_and_hold_what_the_person_wrote() {
     crate::git::write(&store.dir, &["add", "草稿.md"]).unwrap();
     tool(
         &app,
+        &mut w,
         Job::Organize,
         "edit_page",
         json!({ "page": "张三",
@@ -776,6 +896,7 @@ async fn pages_fold_and_hold_what_the_person_wrote() {
     // A page removed: its suggestions void, the follow-ups naming it name none.
     let (_, error) = tool(
         &app,
+        &mut w,
         Job::Organize,
         "edit_page",
         json!({ "page": "张三",

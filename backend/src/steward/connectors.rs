@@ -441,8 +441,6 @@ pub(crate) struct ConnectorState {
     busy: Mutex<HashSet<String>>,
     /// What each source's server listed last, for the tools the steward may call.
     tools: Mutex<HashMap<String, Vec<ToolInfo>>>,
-    /// The sources the wake under way looked into.
-    pub(crate) looked: Mutex<Vec<crate::db::Looked>>,
 }
 
 impl ConnectorState {
@@ -452,7 +450,6 @@ impl ConnectorState {
         self.states.lock().unwrap().clear();
         self.auth.lock().unwrap().clear();
         self.tools.lock().unwrap().clear();
-        self.looked.lock().unwrap().clear();
     }
 
     /// Forget what is kept of one source: its sign-in or server changed, or it is gone.

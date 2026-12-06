@@ -21,7 +21,7 @@
 //! Each call is one commit, logged, and undone by putting the page back.
 // @project-doc docs/domains/20261202-steward.md#wiki
 
-use super::super::work::Job;
+use super::super::work::{Job, Wake};
 use super::page::{self, ITEM_MAX, Lines, PageKind, SUMMARY_MAX, TIMELINE_MAX};
 use super::store::{Author, Page, Store};
 use crate::db::{Citation, LogKind, Suggestion, SuggestionAction, SuggestionState};
@@ -30,7 +30,6 @@ use crate::orchestrator::App;
 use crate::util::{new_id, now_ms};
 use anyhow::{Context, Result, bail};
 use serde_json::{Value, json};
-use std::sync::atomic::Ordering;
 
 /// The most items a page holds, and the longest quote and section heading.
 pub const PAGE_ITEMS: usize = 100;
@@ -167,6 +166,18 @@ impl Other {
     }
 }
 
+/// The `skip_page` tool: a page `wake` did not make, and why, for the look's log.
+pub(in crate::steward) fn skip_page(args: &Value, wake: &mut Wake, l: Lang) -> Result<String> {
+    let page = args["page"].as_str().unwrap_or_default().trim();
+    let why = args["why"].as_str().unwrap_or_default().trim();
+    if page.is_empty() || why.is_empty() {
+        bail!("page 和 why 都要写");
+    }
+    let line = tr!(l, "没建「{page}」：{why}", "Let {page} be: {why}");
+    wake.wiki_lines.push(crate::text::clip(&line, 200));
+    Ok(tr!(l, "记下了。", "Noted."))
+}
+
 impl App {
     /// The wiki's folder and history.
     pub(crate) fn wiki(&self) -> Store {
@@ -175,12 +186,11 @@ impl App {
 
     /// Make each citation `refs` names (`[{item, quote}]`): items read in this wake, the quote
     /// found in it. Kept only once the whole change is good (`keep`).
-    fn citations(&self, refs: &Value, need: bool) -> Result<Vec<Citation>> {
+    fn citations(&self, refs: &Value, need: bool, read: &std::collections::HashSet<String>) -> Result<Vec<Citation>> {
         let refs = refs.as_array().map(Vec::as_slice).unwrap_or_default();
         if need && refs.is_empty() {
             bail!("每一条都要有依据：refs 写这次读到的条目 id 和从条目原文里摘的一句");
         }
-        let read = self.steward.read_items.lock().unwrap().clone();
         let sources = self.db.list::<super::super::Source>()?;
         let mut out = vec![];
         for r in refs {
@@ -260,10 +270,11 @@ impl App {
         Ok(others.last_mut().expect("just pushed"))
     }
 
-    /// The `edit_page` tool for a wake doing `job`: the change checked whole, then written as one
-    /// commit; what it did, for the model.
-    pub(crate) fn edit_page(&self, args: &Value, job: Job, l: Lang) -> Result<String> {
+    /// The `edit_page` tool for `wake`: the change checked whole, then written as one commit;
+    /// what it did, for the model.
+    pub(crate) fn edit_page(&self, args: &Value, wake: &mut Wake, l: Lang) -> Result<String> {
         let s = |k: &str| args[k].as_str().map(str::trim).unwrap_or_default().to_string();
+        let job = wake.job;
         let author = author_of(job, args);
         let asked = s("page");
         let _wiki = self.steward.wiki.lock().unwrap();
@@ -396,7 +407,7 @@ impl App {
             let text = checked_words(u["text"].as_str().unwrap_or_default(), ITEM_MAX, "条目", true)?;
             linked(&text)?;
             dated(&it.section, &text)?;
-            let refs = self.citations(&u["refs"], false)?;
+            let refs = self.citations(&u["refs"], false, &wake.read)?;
             let why = u["why"].as_str().unwrap_or_default().trim();
             if protected(it.line) {
                 if why.is_empty() {
@@ -514,7 +525,7 @@ impl App {
             let text = checked_words(a["text"].as_str().unwrap_or_default(), ITEM_MAX, "条目", true)?;
             linked(&text)?;
             dated(section, &text)?;
-            let refs = self.citations(&a["refs"], need_refs(author))?;
+            let refs = self.citations(&a["refs"], need_refs(author), &wake.read)?;
             let id = format!("i{next}");
             let marks: Vec<String> = refs.iter().map(|c| c.id.clone()).collect();
             adds.push((section.to_string(), page::render_item(&id, &text, &marks)));
@@ -614,13 +625,14 @@ impl App {
                 for (page, line) in &changed {
                     super::super::tools::log(
                         self,
+                        wake,
                         LogKind::Wiki,
                         json!({ "page": page, "commit": sha, "author": author.email(), "line": line }),
                     )?;
                     // New to the person until they open it; not what the first look writes, or
                     // every page would be.
                     let gone = folded && *page == name;
-                    if author == Author::Steward && !gone && !self.steward.first_look.load(Ordering::SeqCst) {
+                    if author == Author::Steward && !gone && !wake.first_look {
                         self.db.wiki_changed(page, now)?;
                     }
                 }
@@ -628,8 +640,8 @@ impl App {
                     self.wiki_page_gone(&store, &name)?;
                 }
                 // A look over what came in, or an inspection, lists it in the wiki's log.
-                if matches!(*self.steward.doing.lock().unwrap(), Some(Job::Organize | Job::Inspect)) {
-                    self.steward.wiki_lines.lock().unwrap().push(message);
+                if matches!(wake.job, Job::Organize | Job::Inspect) {
+                    wake.wiki_lines.push(message);
                 }
             }
         }
@@ -645,6 +657,7 @@ impl App {
                 if g.text.is_empty() { tr!(l, "撤回「{}」", "Retract \"{}\"", g.was) } else { g.text.clone() };
             super::super::tools::log(
                 self,
+                wake,
                 LogKind::Suggested,
                 json!({ "suggestion": g.id, "page": title, "text": text }),
             )?;
@@ -673,18 +686,6 @@ impl App {
             out = tr!(l, "没有要改的。", "Nothing to change.");
         }
         Ok(out)
-    }
-
-    /// The `skip_page` tool: a page it did not make, and why, for the look's log.
-    pub(crate) fn skip_page(&self, args: &Value, l: Lang) -> Result<String> {
-        let page = args["page"].as_str().unwrap_or_default().trim();
-        let why = args["why"].as_str().unwrap_or_default().trim();
-        if page.is_empty() || why.is_empty() {
-            bail!("page 和 why 都要写");
-        }
-        let line = tr!(l, "没建「{page}」：{why}", "Let {page} be: {why}");
-        self.steward.wiki_lines.lock().unwrap().push(crate::text::clip(&line, 200));
-        Ok(tr!(l, "记下了。", "Noted."))
     }
 
     /// Commit pages the person changed outside Janus, as theirs: bullets without a block id get
