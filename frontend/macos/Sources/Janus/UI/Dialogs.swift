@@ -1,0 +1,70 @@
+import AppKit
+
+/// Asks before something that cannot be undone. With `dontAskAgainFor`, the alert offers a
+/// "不再提醒" checkbox whose state is remembered in the given `UserDefaults` key; once set, the
+/// answer is yes without asking.
+@MainActor
+func confirm(
+    _ title: String, _ message: String = "", ok: String = L.text("继续"), destructive: Bool = true,
+    dontAskAgainFor key: String? = nil
+) -> Bool {
+    if let key, UserDefaults.janus.bool(forKey: key) { return true }
+    let a = NSAlert()
+    a.messageText = title
+    a.informativeText = message
+    a.alertStyle = destructive ? .warning : .informational
+    a.addButton(withTitle: ok)
+    // A Chinese "取消" is not recognized as Cancel, so give it Esc (and ⌘.) explicitly.
+    a.addButton(withTitle: L.text("取消")).keyEquivalent = "\u{1b}"
+    if destructive { a.buttons.first?.hasDestructiveAction = true }
+    if key != nil {
+        a.showsSuppressionButton = true
+        a.suppressionButton?.title = L.text("不再提醒")
+    }
+    let confirmed = a.runModal() == .alertFirstButtonReturn
+    if confirmed, let key, a.suppressionButton?.state == .on {
+        UserDefaults.janus.set(true, forKey: key)
+    }
+    return confirmed
+}
+
+/// A question with more than one way to go on: the index of the option chosen (the first is the
+/// default, on Return), or `nil` for Cancel (Esc).
+func choose(_ title: String, _ message: String, _ options: [String]) -> Int? {
+    let a = NSAlert()
+    a.messageText = title
+    a.informativeText = message
+    a.alertStyle = .informational
+    for o in options { a.addButton(withTitle: o) }
+    a.addButton(withTitle: L.text("取消")).keyEquivalent = "\u{1b}"
+    let picked = a.runModal().rawValue - NSApplication.ModalResponse.alertFirstButtonReturn.rawValue
+    return picked < options.count ? picked : nil
+}
+
+/// The one warning before a run and everything Janus kept for it go away. The workspace's files
+/// are not touched, so they are not part of the warning's promise.
+@MainActor
+func confirmDeleteRun(_ title: String) -> Bool {
+    let name = title.isEmpty ? L.text("这个任务") : L.text("「\(title)」")
+    return confirm(
+        L.text("删除任务？"),
+        L.text("\(name)的记录、子任务、产物和日志都会删除，找不回来。没提交的改动先存成补丁；你的目录和已合并的结果不受影响。"),
+        ok: L.text("删除"),
+        dontAskAgainFor: "janus.deleteRunNoConfirm"
+    )
+}
+
+/// Asks before a chat goes: its record and its scratch directory, files the agent left there included.
+@MainActor
+func confirmDeleteChat(_ title: String, role: String, folder: String?) -> Bool {
+    let name = title.isEmpty ? L.text("这个对话") : L.text("「\(title)」")
+    let what = folder.map { L.text("\(name)的聊天记录和日志都会删除，找不回来；进行中的会话会停止。项目 \($0) 里的文件不受影响。") }
+        ?? L.text("\(name)的聊天记录、日志和专属工作目录（含\(role.isEmpty ? L.text("这名数字员工") : role)留下的文件）都会删除，找不回来；进行中的会话会停止。")
+    return confirm(L.text("删除对话？"), what, ok: L.text("删除"))
+}
+
+/// Asks before a sheet closes with edits that were not saved.
+@MainActor
+func confirmDiscard() -> Bool {
+    confirm(L.text("放弃未保存的更改？"), L.text("关闭后，这次的修改不会保存。"), ok: L.text("放弃更改"))
+}

@@ -1,0 +1,360 @@
+import AppKit
+import SwiftUI
+
+/// A text field that grows with its content, sent with the key chosen in Settings › 通用
+/// (`SendKey`, ⌘↩ unless changed). Given `images`, it also takes
+/// images: ⌘V pastes a screenshot or image files copied in Finder, images can be dropped on it,
+/// and the paperclip picks files. They show as thumbnails above the text until sent. Given a
+/// `footer` (the page's send button), the box ends in a bar: the paperclip at its start, the
+/// footer after it.
+struct Composer<Footer: View>: View {
+    @Binding var text: String
+    var images: Binding<[PastedImage]>?
+    var placeholder: String
+    var disabled: Bool
+    var minHeight: CGFloat
+    /// Each change puts the cursor here (and scrolls to it).
+    var focus: Int
+    /// Takes the keyboard as it first appears, so the person can type at once.
+    var focusOnAppear: Bool
+    var onSubmit: () -> Void
+    /// Arrow keys, Tab, ↩ and Esc while a list of suggestions is open; true when it took the key.
+    var onNavigate: ((ComposerNav) -> Bool)?
+    /// Grey text after what is typed, such as a command's arguments still to write.
+    var ghost: String?
+    /// The start page's size: larger type, rounder and roomier than in a conversation.
+    var large: Bool
+    var footer: Footer
+    @Local private var height: CGFloat = 0
+    private var sendKey: SendKey { SendKeySetting.shared.value }
+
+    init(text: Binding<String>, images: Binding<[PastedImage]>? = nil, placeholder: String, disabled: Bool = false, minHeight: CGFloat = 60,
+         focus: Int = 0, focusOnAppear: Bool = false, onNavigate: ((ComposerNav) -> Bool)? = nil, ghost: String? = nil,
+         large: Bool = false, onSubmit: @escaping () -> Void, @ViewBuilder footer: () -> Footer) {
+        _text = text
+        self.large = large
+        self.onNavigate = onNavigate
+        self.ghost = ghost
+        self.images = images
+        self.placeholder = placeholder
+        self.disabled = disabled
+        self.minHeight = minHeight
+        self.focus = focus
+        self.focusOnAppear = focusOnAppear
+        self.onSubmit = onSubmit
+        self.footer = footer()
+    }
+
+    private var fontSize: CGFloat { large ? 15 : NSFont.systemFontSize }
+    private var radius: CGFloat { large ? 14 : 9 }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: large ? 10 : 8) {
+            if let images, !images.wrappedValue.isEmpty { AttachmentStrip(images: images) }
+            if Footer.self == EmptyView.self {
+                HStack(alignment: .bottom, spacing: 6) {
+                    field
+                    clip
+                }
+            } else {
+                field
+                HStack(spacing: 8) {
+                    clip
+                    footer
+                }
+            }
+        }
+        .padding(large ? EdgeInsets(top: 14, leading: 16, bottom: 12, trailing: 14) : EdgeInsets(top: 10, leading: 10, bottom: 10, trailing: 10))
+        // An inset well: darker than a card, so typing reads as going into the system.
+        .background(Color.soft, in: RoundedRectangle(cornerRadius: radius))
+        .overlay(RoundedRectangle(cornerRadius: radius).strokeBorder(Color.line))
+        .opacity(disabled ? 0.6 : 1)
+    }
+
+    private var field: some View {
+        ZStack(alignment: .topLeading) {
+            if text.isEmpty {
+                Text(placeholder).font(.system(size: fontSize)).foregroundStyle(.tertiary).padding(.leading, 5).allowsHitTesting(false).accessibilityHidden(true)
+            } else if let ghost, !text.contains("\n") {
+                // Laid out like the field's own line: what is typed, invisible, then the grey rest.
+                (Text(verbatim: text).foregroundStyle(.clear) + Text(verbatim: ghost).foregroundStyle(.tertiary))
+                    .font(.system(size: fontSize)).lineLimit(1)
+                    .padding(.leading, 5).allowsHitTesting(false).accessibilityHidden(true)
+            }
+            ComposerField(text: $text, height: $height, disabled: disabled, sendKey: sendKey, fontSize: fontSize, focus: focus, focusOnAppear: focusOnAppear, onImages: images.map { b in { add($0, to: b) } }, onNavigate: onNavigate, onSubmit: onSubmit)
+                .frame(height: max(minHeight, min(max(height, 18), 240)))
+                .accessibilityLabel(placeholder)
+        }
+    }
+
+    @ViewBuilder private var clip: some View {
+        if let images {
+            Button { pick(into: images) } label: { Image(systemName: "paperclip") }
+                .buttonStyle(.borderless)
+                .foregroundStyle(.secondary)
+                .disabled(disabled || images.wrappedValue.count >= Attach.maxImages)
+                .help(L.text("添加图片（也可以直接 ⌘V 粘贴截图，或把图片拖进来）"))
+                .accessibilityLabel(L.text("添加图片"))
+        }
+    }
+
+    private func add(_ new: [PastedImage], to images: Binding<[PastedImage]>) {
+        let room = Attach.maxImages - images.wrappedValue.count
+        images.wrappedValue.append(contentsOf: new.prefix(max(0, room)))
+        if new.count > room { NSSound.beep() }
+    }
+
+    private func pick(into images: Binding<[PastedImage]>) {
+        let panel = NSOpenPanel()
+        panel.allowedContentTypes = [.image]
+        panel.allowsMultipleSelection = true
+        panel.message = L.text("选择要附上的图片")
+        guard panel.runModal() == .OK else { return }
+        add(panel.urls.compactMap { Attach.prepare(try? Data(contentsOf: $0), name: $0.lastPathComponent) }, to: images)
+    }
+}
+
+extension Composer where Footer == EmptyView {
+    init(text: Binding<String>, images: Binding<[PastedImage]>? = nil, placeholder: String, disabled: Bool = false, minHeight: CGFloat = 60,
+         focus: Int = 0, onNavigate: ((ComposerNav) -> Bool)? = nil, ghost: String? = nil, onSubmit: @escaping () -> Void) {
+        self.init(text: text, images: images, placeholder: placeholder, disabled: disabled, minHeight: minHeight, focus: focus, onNavigate: onNavigate, ghost: ghost, onSubmit: onSubmit) { EmptyView() }
+    }
+}
+
+/// The keys a composer hands to the suggestions open above it.
+enum ComposerNav { case up, down, accept, dismiss }
+
+/// Thumbnails of the images about to be sent, each with a way to take it out.
+struct AttachmentStrip: View {
+    @Binding var images: [PastedImage]
+    var body: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 8) {
+                ForEach(images) { img in
+                    ZStack(alignment: .topTrailing) {
+                        Thumb(image: NSImage(data: img.data), size: 56).help(img.name)
+                        Button { images.removeAll { $0.id == img.id } } label: {
+                            Image(systemName: "xmark.circle.fill").symbolRenderingMode(.palette).foregroundStyle(.white, .black.opacity(0.6))
+                        }
+                        .buttonStyle(.plain).offset(x: 5, y: -5).help(L.text("移除这张图片")).accessibilityLabel(L.text("移除 \(img.name)"))
+                    }
+                }
+            }
+            .padding(.top, 5).padding(.trailing, 5)
+        }
+    }
+}
+
+/// The editable text of a `Composer`: an NSTextView, so that paste and drop can take images
+/// (a SwiftUI text field only takes text), sent with `sendKey`.
+struct ComposerField: NSViewRepresentable {
+    @Binding var text: String
+    @Binding var height: CGFloat
+    var disabled: Bool
+    var sendKey: SendKey
+    var fontSize = NSFont.systemFontSize
+    var focus = 0
+    var focusOnAppear = false
+    var onImages: (([PastedImage]) -> Void)?
+    var onNavigate: ((ComposerNav) -> Bool)?
+    var onSubmit: () -> Void
+
+    final class TextView: NSTextView {
+        var onImages: (([PastedImage]) -> Void)?
+        var onNavigate: ((ComposerNav) -> Bool)?
+        var onSubmit: () -> Void = {}
+        var sendKey = SendKey.standard
+        /// Take the keyboard once, when first shown in a window.
+        var focusWhenShown = false
+
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            guard focusWhenShown, let window else { return }
+            focusWhenShown = false
+            DispatchQueue.main.async { [weak self] in
+                // Not from under a sheet, nor from a field the person is already typing in.
+                guard let self, window.attachedSheet == nil, !(window.firstResponder is NSTextView) else { return }
+                window.makeFirstResponder(self)
+            }
+        }
+        /// Where ⌘V and Edit > Paste read from; a test gives it a pasteboard of its own.
+        var pasteboard: NSPasteboard = .general
+
+        override func keyDown(with event: NSEvent) {
+            // Suggestions above the field take the arrows, Tab, a bare ↩ and Esc while open.
+            if !hasMarkedText(), let onNavigate, let nav = Self.nav(event), onNavigate(nav) { return }
+            // The send key sends; anything else edits as usual. An input method's composition is
+            // not in the draft yet: ⌘↩ waits for it to be committed, and a bare ↩ goes to the
+            // input method, which commits the composition with it.
+            guard sendKey.sends(keyCode: event.keyCode, modifiers: event.modifierFlags) else { return super.keyDown(with: event) }
+            if !hasMarkedText() { onSubmit() }
+            else if !event.modifierFlags.contains(.command) { super.keyDown(with: event) }
+        }
+
+        /// What a key does to open suggestions: ↑ ↓ move, Tab and a bare ↩ take one, Esc closes them.
+        static func nav(_ event: NSEvent) -> ComposerNav? {
+            let mods = event.modifierFlags.intersection([.command, .shift, .option, .control])
+            switch event.keyCode {
+            case 126 where mods.isEmpty: return .up
+            case 125 where mods.isEmpty: return .down
+            case 48 where mods.isEmpty, 36 where mods.isEmpty, 76 where mods.isEmpty: return .accept
+            case 53: return .dismiss
+            default: return nil
+            }
+        }
+
+        /// Applies text from SwiftUI, except while an input method is composing. The marked
+        /// text is already in `string` but has not reached the bindings yet; writing the old
+        /// text back would end the composition and drop what the person is typing.
+        func syncText(_ text: String) {
+            guard string != text, !hasMarkedText() else { return }
+            let length = (text as NSString).length
+            // Words put into an empty field (a message taken back) are there to go on with.
+            let caret = string.isEmpty ? NSNotFound : selectedRange().location
+            string = text
+            setSelectedRange(NSRange(location: caret == NSNotFound ? length : min(caret, length), length: 0))
+        }
+
+        override func paste(_ sender: Any?) {
+            if takeImages(from: pasteboard) { return }
+            pasteAsPlainText(sender)
+        }
+
+        /// A text view alone refuses an image-only pasteboard, which leaves the Edit > Paste
+        /// item disabled, so ⌘V never reaches `paste(_:)`. This field does take images.
+        override func validateUserInterfaceItem(_ item: NSValidatedUserInterfaceItem) -> Bool {
+            if takesImages(item) { return true }
+            return super.validateUserInterfaceItem(item)
+        }
+
+        override func validateMenuItem(_ item: NSMenuItem) -> Bool {
+            if takesImages(item) { return true }
+            return super.validateMenuItem(item)
+        }
+
+        private func takesImages(_ item: any NSValidatedUserInterfaceItem) -> Bool {
+            item.action == #selector(paste(_:)) && onImages != nil && isEditable && Attach.hasImages(pasteboard)
+        }
+
+        /// What ⌘V does with a pasteboard holding images; false leaves it to the text paste.
+        @discardableResult
+        func takeImages(from pb: NSPasteboard) -> Bool {
+            guard let onImages, isEditable else { return false }
+            let images = Attach.images(from: pb)
+            if images.isEmpty { return false }
+            onImages(images)
+            return true
+        }
+
+        override func draggingEntered(_ sender: NSDraggingInfo) -> NSDragOperation {
+            if onImages != nil, isEditable, Attach.hasImages(sender.draggingPasteboard) { return .copy }
+            return super.draggingEntered(sender)
+        }
+
+        override func draggingUpdated(_ sender: NSDraggingInfo) -> NSDragOperation {
+            if onImages != nil, isEditable, Attach.hasImages(sender.draggingPasteboard) { return .copy }
+            return super.draggingUpdated(sender)
+        }
+
+        override func performDragOperation(_ sender: NSDraggingInfo) -> Bool {
+            if let onImages, isEditable, Attach.hasImages(sender.draggingPasteboard) {
+                let images = Attach.images(from: sender.draggingPasteboard)
+                if !images.isEmpty { onImages(images); return true }
+            }
+            return super.performDragOperation(sender)
+        }
+    }
+
+    final class Coordinator: NSObject, NSTextViewDelegate {
+        var parent: ComposerField
+        /// The `focus` already acted on.
+        var focused: Int
+        init(_ parent: ComposerField) { self.parent = parent; focused = parent.focus }
+        func textDidChange(_ n: Notification) {
+            guard let tv = n.object as? NSTextView else { return }
+            // Only committed text goes into the draft; a composition belongs to the input method.
+            if !tv.hasMarkedText() { parent.text = tv.string }
+            measure(tv)
+        }
+        func measure(_ tv: NSTextView) {
+            guard let lm = tv.layoutManager, let tc = tv.textContainer else { return }
+            lm.ensureLayout(for: tc)
+            let h = ceil(lm.usedRect(for: tc).height)
+            if abs(h - parent.height) > 0.5 { DispatchQueue.main.async { self.parent.height = h } }
+        }
+    }
+
+    func makeCoordinator() -> Coordinator { Coordinator(self) }
+
+    func makeNSView(context: Context) -> NSScrollView {
+        let scroll = NSScrollView()
+        scroll.drawsBackground = false
+        scroll.borderType = .noBorder
+        scroll.hasVerticalScroller = true
+        scroll.autohidesScrollers = true
+        let tv = TextView()
+        tv.delegate = context.coordinator
+        tv.isRichText = false
+        tv.importsGraphics = false
+        tv.allowsUndo = true
+        tv.drawsBackground = false
+        tv.font = .systemFont(ofSize: fontSize)
+        tv.textColor = .labelColor
+        tv.textContainerInset = .zero
+        tv.isAutomaticQuoteSubstitutionEnabled = false
+        tv.isAutomaticDashSubstitutionEnabled = false
+        tv.isVerticallyResizable = true
+        tv.isHorizontallyResizable = false
+        tv.autoresizingMask = [.width]
+        tv.textContainer?.widthTracksTextView = true
+        tv.textContainer?.containerSize = NSSize(width: 0, height: CGFloat.greatestFiniteMagnitude)
+        tv.registerForDraggedTypes([.fileURL, .png, .tiff])
+        tv.focusWhenShown = focusOnAppear
+        scroll.documentView = tv
+        return scroll
+    }
+
+    func updateNSView(_ scroll: NSScrollView, context: Context) {
+        context.coordinator.parent = self
+        guard let tv = scroll.documentView as? TextView else { return }
+        tv.syncText(text)
+        tv.isEditable = !disabled
+        tv.isSelectable = !disabled
+        tv.onImages = onImages
+        tv.onSubmit = onSubmit
+        tv.onNavigate = onNavigate
+        tv.sendKey = sendKey
+        context.coordinator.measure(tv)
+        if focus != context.coordinator.focused {
+            context.coordinator.focused = focus
+            DispatchQueue.main.async {
+                tv.window?.makeFirstResponder(tv)
+                scroll.scrollToVisible(scroll.bounds)
+            }
+        }
+    }
+}
+
+/// The send button of a composer: a round arrow, blue when there is something to send. `label`
+/// says what it does ("发送", "插话") to VoiceOver and in its help.
+struct SendButton: View {
+    let label: String
+    let enabled: Bool
+    var busy = false
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            ZStack {
+                Circle().fill(enabled ? Color.accent : Color.primary.opacity(0.12))
+                if busy { ProgressView().controlSize(.small) }
+                else { Image(systemName: "arrow.up").font(.system(size: 14, weight: .bold)).foregroundStyle(enabled ? Color.white : Color.secondary) }
+            }
+            .frame(width: 30, height: 30)
+            .contentShape(Circle())
+        }
+        .buttonStyle(.plain)
+        .disabled(!enabled)
+        .accessibilityLabel(label)
+    }
+}
