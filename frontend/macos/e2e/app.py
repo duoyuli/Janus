@@ -86,8 +86,13 @@ class App:
         end, st = time.time() + timeout, None
         while time.time() < end:
             st = self.do(*lines, timeout=max(5, end - time.time()))
-            if pred(st):
-                return st
+            # A state still loading lacks what `pred` looks up (no such task yet): not yet, not
+            # a failure. Seen with the full suite running: the run's tasks were still empty.
+            try:
+                if pred(st):
+                    return st
+            except (StopIteration, KeyError, IndexError, TypeError):
+                pass
             time.sleep(0.5)
         shown = (st or {}).get("run") or st
         raise Failure(f"应用状态等待超时：{what}；最后的状态：{json.dumps(shown, ensure_ascii=False)[:2500]}")
