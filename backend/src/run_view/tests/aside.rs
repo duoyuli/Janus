@@ -30,6 +30,8 @@ fn session_state_comes_from_the_latest_events() {
                 "controls": [
                     { "id": "mode", "name": "Mode", "category": "mode", "type": "select", "via": "mode", "current": "ask",
                       "options": [{ "value": "ask" }, { "value": "full" }] },
+                    { "id": "ultracode", "name": "Ultracode", "category": "model_config", "type": "select", "via": "config",
+                      "current": "off", "permission": false, "options": [{ "value": "on" }, { "value": "off" }] },
                     { "id": "solo", "type": "select", "current": "x", "options": [{ "value": "x" }] }] }),
     );
     add(
@@ -45,7 +47,11 @@ fn session_state_comes_from_the_latest_events() {
     let evs = task_events(&log);
     assert_eq!(aside::plan(&evs).iter().map(|s| s.status.as_str()).collect::<Vec<_>>(), ["completed", "in_progress"]);
     let c = aside::controls(&evs, Lang::Zh);
-    assert_eq!(c.iter().map(|c| c.id.as_str()).collect::<Vec<_>>(), ["model", "mode"], "one choice is not offered");
+    assert_eq!(
+        c.iter().map(|c| c.id.as_str()).collect::<Vec<_>>(),
+        ["model", "mode"],
+        "one choice is not offered, nor an option that is not a permission"
+    );
     assert!(c[0].current == "a" && c[1].current == "full" && c[1].name == "模式" && c[1].via == "mode");
     assert_eq!(
         (c[0].value.as_str(), c[0].label.as_str()),

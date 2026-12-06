@@ -254,8 +254,9 @@ struct ComposerArea: View {
             if m.enabled { Suggestions(run: run, target: to, draft: draft, picker: picker) }
             Composer(text: draft, images: Binding(get: { run.sessionImages[to] ?? [] }, set: { run.sessionImages[to] = $0 }), placeholder: placeholder, disabled: !m.enabled, minHeight: 44, focus: to == .agent("lead") ? run.leadFocus : 0,
                      onNavigate: { picker.handle($0, draft: draft) || ($0 == .dismiss && takeBack()) }, ghost: run.suggestions[to].flatMap { $0.draft == draft.wrappedValue ? $0.ghost : nil }) { send(.message) }
-            // One row while it fits; narrower, the session's settings wrap and the buttons get
-            // their own row, so nothing pushes the conversation wider than its place.
+            // Always one row; narrower than it needs, the session's settings scroll sideways
+            // under the composer, as on the new-chat page, so nothing pushes the conversation
+            // wider than its place.
             ViewThatFits(in: .horizontal) {
                 HStack(spacing: 10) {
                     settings(live)
@@ -263,13 +264,10 @@ struct ComposerArea: View {
                     if !chrome { Pill(m.state, m.tone) }
                     buttons(m)
                 }
-                VStack(alignment: .leading, spacing: 8) {
-                    FlowLayout(spacing: 10) { settings(live) }
-                    HStack(spacing: 10) {
-                        if !chrome { Pill(m.state, m.tone) }
-                        Spacer(minLength: 0)
-                        buttons(m)
-                    }
+                HStack(spacing: 10) {
+                    ScrollView(.horizontal, showsIndicators: false) { HStack(spacing: 10) { settings(live) } }
+                    if !chrome { Pill(m.state, m.tone).fixedSize() }
+                    buttons(m).fixedSize()
                 }
             }
         }

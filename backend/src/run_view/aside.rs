@@ -80,8 +80,9 @@ pub fn session_controls(options: &Value, l: Lang) -> Vec<Control> {
     labelled(offered(options, l), l)
 }
 
-/// The model, the effort and every other control in session options `d` with more than one
-/// choice, at their current values.
+/// The model, the effort and the permission mode in session options `d`, each with more than one
+/// choice, at their current values. The agent's other options (Claude Code's Ultracode, Codex's
+/// Fast) are its own settings, not a session's: they are not offered beside a conversation.
 fn offered(d: &Value, l: Lang) -> Vec<Control> {
     let mut out: Vec<Control> = vec![];
     let mut add = |id: String, name: String, via: &str, c: &Value| {
@@ -111,7 +112,10 @@ fn offered(d: &Value, l: Lang) -> Vec<Control> {
     if truthy(&d["effort"]) {
         add(text(&d["effort"]["id"]), l.pick("推理强度", "Reasoning Effort").into(), "config", &d["effort"]);
     }
-    for c in list(&d["controls"]).iter().filter(|c| c["type"] == "select" || list(&c["options"]).len() > 1) {
+    for c in list(&d["controls"])
+        .iter()
+        .filter(|c| c["permission"] != false && (c["type"] == "select" || list(&c["options"]).len() > 1))
+    {
         let name = if c["category"] == "mode" { l.pick("模式", "Mode").into() } else { text(&c["name"]) };
         add(text(&c["id"]), name, if c["via"] == "mode" { "mode" } else { "config" }, c);
     }
