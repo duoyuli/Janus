@@ -17,9 +17,12 @@ const MAIL: &str = "com.apple.mail";
 const MINUTE: i64 = 60 * 1000;
 
 /// An app set up with no quiet hours and a notifications source: Slack judged, Messages only
-/// collected, Mail judged.
+/// collected, Mail judged. Its time zone puts now between noon and one: the tests move events
+/// minutes into the past and count "today's", which must not cross midnight (run just after
+/// midnight in the system's zone, the events landed in yesterday).
 fn judging(name: &str) -> (Arc<App>, String, PathBuf) {
     let (app, d) = ready(name);
+    app.save_time_zone(&json!({ "zone": noon_zone() })).unwrap();
     app.save_steward_settings(&json!({ "quietFrom": "00:00", "quietTo": "00:00" })).unwrap();
     let db = d.join("usernoted/db");
     notifications::fake_db(&db, &[]);
@@ -35,6 +38,17 @@ fn judging(name: &str) -> (Arc<App>, String, PathBuf) {
     ]);
     app.update_steward_source(&id, &json!({ "apps": apps })).unwrap();
     (app, id, db)
+}
+
+/// The fixed-offset zone where it is now between 12:00 and 13:00. `Etc/GMT-N` is N hours ahead
+/// of UTC; the offsets needed, -11 to +12, all exist.
+fn noon_zone() -> String {
+    let hour = jiff::Timestamp::now().to_zoned(jiff::tz::TimeZone::UTC).hour();
+    match 12 - i32::from(hour) {
+        0 => "Etc/GMT".into(),
+        ahead if ahead > 0 => format!("Etc/GMT-{ahead}"),
+        behind => format!("Etc/GMT+{}", -behind),
+    }
 }
 
 /// Seconds since 1970, a second ahead: after any app entered its tier.
