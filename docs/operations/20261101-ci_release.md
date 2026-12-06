@@ -75,6 +75,8 @@
 
 每一版都要写 change log：小节标题是「`## <版本>`」，内容和标签里的版本一致；内容写用户能看到的变化，以及缺陷修复、性能优化和稳定性改进，内部的也写（用户看不到，但会影响他们的使用体验）；不涉及这些的纯内部重构不写。每节中英双语：先写中文条目，空一行，再写对应的英文条目；节内不用二级标题，工作流读到下一个「`## `」就停。工作流按标签取这一节作为 Release 说明，应用内更新的「更新内容」也读它，所以缺少这一节时不允许发布。
 
+`CHANGELOG.md` 只留当月的版本，更早的按月归档在 `docs/changelog/CHANGELOG-<年>-<月>.md`。每月第一次写 change log 时，先把上个月的小节原样移进那个月的归档（开头一句写明是哪个月，链接回 `CHANGELOG.md`），再在 `CHANGELOG.md` 开头的说明里加上它的链接。工作流只读 `CHANGELOG.md`，所以要发布的版本和要合并的 RC 小节都要在这里，不在归档里。
+
 在 GitHub 的 Actions 页面手动运行 Release 工作流（填写版本号）只构建 DMG 并作为工作流产物上传，不创建 Release，用来试打包：`leg` 选 `local`（默认）在[本机运行器](#local_runner)上打包和签名，选 `hosted` 在 GitHub 的 `macos-15` 上（`gh workflow run release.yml -f version=0.0.0-dev -f leg=hosted`）。只有推标签的运行有 `publish`，在标签上手动运行或备用运行都不发布。
 
 <a id="channels"></a>
@@ -118,7 +120,7 @@
    ```
 
 3. **验证**：`just e2e` 必须通过。发布前还要按合并前检查第 12 条运行 `just e2e --packaged --real`；用户明确说不跑时不跑，并在 change log 提交的说明里写明跳过了它、之前跑过哪些检查。只在 CI 满载时偶发、单独重跑能通过的失败，对照 `LESSONS.md` 的未解决项判断，新出现的记进去。
-4. **写 change log**：在 `CHANGELOG.md` 最上面写这一版的一节（规则见[发布](#release)），单独一个提交，提交说明是 `Write the change log for <版本>`。
+4. **写 change log**：在 `CHANGELOG.md` 最上面写这一版的一节（规则见[发布](#release)，每月第一次时先归档上个月），单独一个提交，提交说明是 `Write the change log for <版本>`。
 5. **先推提交，再打标签**：推送前再 `git fetch`，main 动过就先 rebase。标签推上去之后不要再推 main：新的推送会取消上一个提交还在跑的 CI，而 Release 要等标签所在提交的 CI。
 6. **看到结果再收尾**：`gh run list` 找到这次的 CI 和 Release，等 Release 结束（它打包的同时等 CI 的「CI result」通过，两样都好了再发布），用 `gh release view <标签>` 确认附件齐全（5 个）。CI 的结论只看「CI result」任务：托管机器没排到时，那条腿显示失败或没有结论，不影响结论。
 
