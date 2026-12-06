@@ -674,256 +674,26 @@ impl App {
         let (mut done, mut open) = (0, 0);
         let mut tasks = vec![];
         for (accepted_seq, planned, item) in board {
-            let mut def: TaskDef = serde_json::from_value(item.clone())?;
-            def.assignee = item["agent"].as_str().unwrap_or("").to_string();
-            let id = def.id.clone();
-            // The lead may have retried it with new instructions or acceptance criteria, and in a
-            // chosen session; a verification of reworked work checks it again after it.
-            let mut last_reopen_seq = 0i64;
-            let mut reopen = None;
-            for e in
-                events.iter().filter(|e| e.kind() == EventKind::TaskReopened && e.task.as_deref() == Some(id.as_str()))
-            {
-                let d = e.data.clone().unwrap_or_default();
-                if let Some(i) = d["instructions"].as_str() {
-                    def.desc = i.to_string();
-                }
-                if let Some(a) = d["accept"].as_array() {
-                    def.accept = a.iter().filter_map(|x| x.as_str().map(str::to_owned)).collect();
-                }
-                reopen = Reopen::of_event(&d);
-                if let Some(Reopen::Reverify { target }) = &reopen
-                    && !def.deps.contains(target)
-                {
-                    def.deps.push(target.clone());
-                }
-                last_reopen_seq = e.seq;
-            }
-            let agent = def.assignee.clone();
-            let mine = |kind: EventKind| -> Vec<&Event> {
-                events.iter().filter(|e| e.kind() == kind && e.task.as_deref() == Some(id.as_str())).collect()
-            };
-            // An attempt started since took it.
-            if mine(EventKind::AttemptStarted).iter().any(|e| e.seq > last_reopen_seq) {
-                reopen = None;
-            }
-            let attempts = mine(EventKind::AttemptStarted).len() as i64;
-            // The current retry budget starts at the last user retry.
-            let retry_base = events
-                .iter()
-                .rposition(|e| e.kind() == EventKind::TaskReopened && e.task.as_deref() == Some(id.as_str()))
-                .map(|j| {
-                    events[..j]
-                        .iter()
-                        .filter(|e| e.kind() == EventKind::AttemptStarted && e.task.as_deref() == Some(id.as_str()))
-                        .count() as i64
-                })
-                .unwrap_or(0);
-            // Only an attempt that was still open when the orchestrator stopped is reloaded;
-            // a finished one (failed or succeeded) starts a fresh session.
-            let interrupted_attempt = events
-                .iter()
-                .rposition(|e| e.kind() == EventKind::AttemptStarted && e.task.as_deref() == Some(id.as_str()))
-                .is_some_and(|j| {
-                    !events[j + 1..].iter().any(|e| {
-                        e.task.as_deref() == Some(id.as_str())
-                            && matches!(
-                                e.kind(),
-                                EventKind::AttemptFailed
-                                    | EventKind::TaskSucceeded
-                                    | EventKind::TaskReopened
-                                    | EventKind::AttemptLateResult
-                            )
-                    })
-                });
-            let succeeded = events
-                .iter()
-                .rfind(|e| {
-                    e.task.as_deref() == Some(id.as_str())
-                        && matches!(e.kind(), EventKind::TaskSucceeded | EventKind::TaskReopened)
-                })
-                .filter(|e| e.kind() == EventKind::TaskSucceeded);
-            // A finished task's conclusion carries its whole result; an unfinished one has the last
-            // result it submitted.
-            let concluded = succeeded.and_then(|e| e.data.clone());
-            let result = concluded
-                .as_ref()
-                .or_else(|| mine(EventKind::ResultSubmitted).last().and_then(|e| e.data.as_ref()))
-                .map(result_from_json);
-            let trace_gaps: Vec<String> = concluded
-                .as_ref()
-                .and_then(|d| d["traceGaps"].as_array())
-                .map(|a| a.iter().filter_map(|x| x.as_str().map(str::to_owned)).collect())
-                .unwrap_or_default();
-            let artifacts: Vec<Artifact> =
-                mine(EventKind::ArtifactCreated).iter().filter_map(|e| Artifact::of_event(e)).collect();
-            let last_session = mine(EventKind::AttemptStarted)
-                .last()
-                .and_then(|e| e.data.as_ref().and_then(|d| d["session"].as_str().map(str::to_owned)));
-            let last_task_event = events
-                .iter()
-                .filter(|e| e.task.as_deref() == Some(id.as_str()))
-                .rfind(|e| {
-                    matches!(
-                        e.kind(),
-                        EventKind::TaskSucceeded
-                            | EventKind::TaskFailed
-                            | EventKind::TaskBlocked
-                            | EventKind::TaskSkippedByDecision
-                            | EventKind::TaskReopened
-                    )
-                })
-                .map(|e| e.kind());
-            // Everything unfinished restarts from `pending`: the sessions and open requests of a
-            // restart are gone, so a task that was waiting on a person cannot stay waiting.
-            let status = match last_task_event {
-                Some(EventKind::TaskSucceeded) => TaskStatus::Succeeded,
-                Some(EventKind::TaskFailed) => TaskStatus::Failed,
-                Some(EventKind::TaskBlocked) => TaskStatus::Blocked,
-                Some(EventKind::TaskSkippedByDecision) => TaskStatus::SkippedByDecision,
-                _ => TaskStatus::Pending,
-            };
-            // What a blocked task waits on: its failed dependency.
-            let blocked =
-                events.iter().rfind(|e| e.task.as_deref() == Some(id.as_str()) && e.kind() == EventKind::TaskBlocked);
-            let blocked_by = blocked.and_then(|e| e.data.as_ref()?["dependency"].as_str()).map(str::to_owned);
-            if status == TaskStatus::Succeeded {
+            let (task, reload) = restored_task(&events, accepted_seq, planned, item)?;
+            if task.status() == TaskStatus::Succeeded {
                 done += 1;
             } else {
                 open += 1;
-                if status == TaskStatus::Pending
-                    && interrupted_attempt
-                    && let Some(sid) = last_session
-                {
-                    run.st
-                        .lock()
-                        .unwrap()
-                        .resume_session
-                        .insert(id.clone(), Reload { session: sid, broke: BrokeOff::Restart });
+                if let Some(session) = reload {
+                    let reload = Reload { session, broke: BrokeOff::Restart };
+                    run.st.lock().unwrap().resume_session.insert(task.def.id.clone(), reload);
                 }
             }
-            // A recorded negative gate is evidence of ordering even in logs written before plannedSeq.
-            let planned = planned.unwrap_or_else(|| {
-                let mut before = accepted_seq - 1;
-                if let (TaskStatus::Blocked, Some(block), Some(dep)) = (status, blocked, blocked_by.as_deref())
-                    && block.data.as_ref().is_some_and(|d| d["verdict"].is_string())
-                    && let Some(result) = events.iter().rfind(|e| {
-                        e.seq < block.seq && e.kind() == EventKind::TaskSucceeded && e.task.as_deref() == Some(dep)
-                    })
-                {
-                    before = before.min(result.seq - 1);
-                }
-                before
-            });
-            let mut task = Task::new(def, agent, planned);
-            // Rebuilding the board, not a transition: the event log already decided this state.
-            task.restore(match status {
-                TaskStatus::Succeeded => TaskPhase::Succeeded,
-                TaskStatus::Failed => TaskPhase::Failed,
-                TaskStatus::Blocked => TaskPhase::Blocked { by: blocked_by.unwrap_or_default() },
-                TaskStatus::SkippedByDecision => TaskPhase::SkippedByDecision {
-                    because: mine(EventKind::TaskSkippedByDecision)
-                        .last()
-                        .and_then(|e| e.data.as_ref()?["dependency"].as_str().map(str::to_owned)),
-                },
-                // Everything unfinished restarts from pending (see above).
-                _ => TaskPhase::Pending,
-            });
-            task.attempts = attempts;
-            task.result = result;
-            task.last_success_seq = succeeded.map(|e| e.seq);
-            task.trace_gaps = trace_gaps;
-            task.reopen = reopen;
-            task.artifacts = artifacts;
-            task.retry_base = retry_base;
-            let since = events
-                .iter()
-                .rposition(|e| e.kind() == EventKind::TaskReopened && e.task.as_deref() == Some(id.as_str()))
-                .map(|j| events[j].seq)
-                .unwrap_or(0);
-            task.amendments = mine(EventKind::ResultAmended)
-                .iter()
-                .filter(|e| e.seq > since)
-                .filter_map(|e| e.data.as_ref().and_then(|d| d["text"].as_str().map(str::to_owned)))
-                .collect();
             tasks.push(task);
         }
         run.st.lock().unwrap().tasks = tasks;
         // What the tasks left in the workspace and what was already reported about it, so peers,
         // conflicts and the out-of-date marks carry on where they were.
-        {
-            let mut st = run.st.lock().unwrap();
-            for e in &events {
-                let Some(d) = e.data.as_ref() else { continue };
-                let paths: Vec<String> =
-                    d["paths"].as_array().into_iter().flatten().filter_map(|p| p.as_str().map(str::to_owned)).collect();
-                match (e.kind(), e.task.as_deref()) {
-                    (EventKind::ToolCall, Some(task)) if !paths.is_empty() => st.traces.record(task, &paths, e.seq),
-                    (EventKind::ToolCall, None) if e.actor == "lead" && !paths.is_empty() => {
-                        st.traces.record_lead(&paths, e.seq);
-                    }
-                    (EventKind::LeadEdited, None) => {
-                        st.traces.record_lead_after_plan(&paths);
-                    }
-                    (EventKind::LeadRouted, None) => {
-                        st.traces.record_lead_tool_after_plan(d["tool"].as_str().unwrap_or_default());
-                    }
-                    (EventKind::TaskConflict, Some(task)) => {
-                        let kind = if d["owned"] == true { Overlap::Owned } else { Overlap::Same };
-                        if d["byLead"] == true {
-                            for p in &paths {
-                                st.traces.first_actor_report(
-                                    kind,
-                                    crate::traces::Actor::Lead,
-                                    crate::traces::Actor::task(task),
-                                    p,
-                                );
-                            }
-                        } else {
-                            let other = d["other"].as_str().unwrap_or_default();
-                            for p in &paths {
-                                st.traces.first_report(kind, task, other, p);
-                            }
-                        }
-                    }
-                    _ => {}
-                }
-            }
-        }
+        restore_traces(&mut run.st.lock().unwrap(), &events);
         // Messages that were sent, queued or left for an agent but never reached it survive the
         // restart: every message not delivered, not joined into a turn (steer / prompt) and not
         // taken back. One sent after taking back a message the agent read says so again.
-        {
-            let taken = taken_back(&events);
-            let said = |id: &str| {
-                events.iter().find_map(|e| {
-                    let d = e.data.as_ref()?;
-                    (e.kind() == EventKind::UserMessage && d["id"] == id).then(|| text_of(d))
-                })
-            };
-            let mut st = run.st.lock().unwrap();
-            for (i, e) in events.iter().enumerate() {
-                let Some(agent) = e.to.as_deref() else {
-                    continue;
-                };
-                let d = e.data.clone().unwrap_or_default();
-                if e.kind() != EventKind::UserMessage {
-                    continue;
-                }
-                let Some(id) = d["id"].as_str() else { continue };
-                if !reached_agent(id, &events[i + 1..]) && !taken.contains(id) {
-                    let text = match d["replaces"].as_str().and_then(said) {
-                        Some(before) => format!("{}{}", super::messages::after_retract(&before, run.lang), text_of(&d)),
-                        None => text_of(&d),
-                    };
-                    let msg = Msg { id: id.to_string(), text };
-                    st.notes
-                        .entry(agent.to_string())
-                        .or_default()
-                        .push(Note::new(msg, e.task.as_deref().unwrap_or("")));
-                }
-            }
-        }
+        restore_notes(&mut run.st.lock().unwrap(), &events, run.lang);
         if kind.questions_outlive_session() {
             self.restore_loop_questions(&run, &events);
         }
@@ -1102,6 +872,244 @@ impl App {
             }
         }
         Ok(())
+    }
+}
+
+/// Task `item` of the orchestration the lead got accepted at `accepted_seq` (planned at `planned`),
+/// as run `events` left it, and the session to reload for it: its last one, when an attempt
+/// was still open when Janus stopped.
+fn restored_task(
+    events: &[Event],
+    accepted_seq: i64,
+    planned: Option<i64>,
+    item: &Value,
+) -> Result<(Task, Option<String>)> {
+    let mut def: TaskDef = serde_json::from_value(item.clone())?;
+    def.assignee = item["agent"].as_str().unwrap_or("").to_string();
+    let id = def.id.clone();
+    // The lead may have retried it with new instructions or acceptance criteria, and in a
+    // chosen session; a verification of reworked work checks it again after it.
+    let mut last_reopen_seq = 0i64;
+    let mut reopen = None;
+    for e in events.iter().filter(|e| e.kind() == EventKind::TaskReopened && e.task.as_deref() == Some(id.as_str())) {
+        let d = e.data.clone().unwrap_or_default();
+        if let Some(i) = d["instructions"].as_str() {
+            def.desc = i.to_string();
+        }
+        if let Some(a) = d["accept"].as_array() {
+            def.accept = a.iter().filter_map(|x| x.as_str().map(str::to_owned)).collect();
+        }
+        reopen = Reopen::of_event(&d);
+        if let Some(Reopen::Reverify { target }) = &reopen
+            && !def.deps.contains(target)
+        {
+            def.deps.push(target.clone());
+        }
+        last_reopen_seq = e.seq;
+    }
+    let agent = def.assignee.clone();
+    let mine = |kind: EventKind| -> Vec<&Event> {
+        events.iter().filter(|e| e.kind() == kind && e.task.as_deref() == Some(id.as_str())).collect()
+    };
+    // An attempt started since took it.
+    if mine(EventKind::AttemptStarted).iter().any(|e| e.seq > last_reopen_seq) {
+        reopen = None;
+    }
+    let attempts = mine(EventKind::AttemptStarted).len() as i64;
+    // The current retry budget starts at the last user retry.
+    let retry_base = events
+        .iter()
+        .rposition(|e| e.kind() == EventKind::TaskReopened && e.task.as_deref() == Some(id.as_str()))
+        .map(|j| {
+            events[..j]
+                .iter()
+                .filter(|e| e.kind() == EventKind::AttemptStarted && e.task.as_deref() == Some(id.as_str()))
+                .count() as i64
+        })
+        .unwrap_or(0);
+    // Only an attempt that was still open when the orchestrator stopped is reloaded;
+    // a finished one (failed or succeeded) starts a fresh session.
+    let interrupted_attempt = events
+        .iter()
+        .rposition(|e| e.kind() == EventKind::AttemptStarted && e.task.as_deref() == Some(id.as_str()))
+        .is_some_and(|j| {
+            !events[j + 1..].iter().any(|e| {
+                e.task.as_deref() == Some(id.as_str())
+                    && matches!(
+                        e.kind(),
+                        EventKind::AttemptFailed
+                            | EventKind::TaskSucceeded
+                            | EventKind::TaskReopened
+                            | EventKind::AttemptLateResult
+                    )
+            })
+        });
+    let succeeded = events
+        .iter()
+        .rfind(|e| {
+            e.task.as_deref() == Some(id.as_str())
+                && matches!(e.kind(), EventKind::TaskSucceeded | EventKind::TaskReopened)
+        })
+        .filter(|e| e.kind() == EventKind::TaskSucceeded);
+    // A finished task's conclusion carries its whole result; an unfinished one has the last
+    // result it submitted.
+    let concluded = succeeded.and_then(|e| e.data.clone());
+    let result = concluded
+        .as_ref()
+        .or_else(|| mine(EventKind::ResultSubmitted).last().and_then(|e| e.data.as_ref()))
+        .map(result_from_json);
+    let trace_gaps: Vec<String> = concluded
+        .as_ref()
+        .and_then(|d| d["traceGaps"].as_array())
+        .map(|a| a.iter().filter_map(|x| x.as_str().map(str::to_owned)).collect())
+        .unwrap_or_default();
+    let artifacts: Vec<Artifact> =
+        mine(EventKind::ArtifactCreated).iter().filter_map(|e| Artifact::of_event(e)).collect();
+    let last_session = mine(EventKind::AttemptStarted)
+        .last()
+        .and_then(|e| e.data.as_ref().and_then(|d| d["session"].as_str().map(str::to_owned)));
+    let last_task_event = events
+        .iter()
+        .filter(|e| e.task.as_deref() == Some(id.as_str()))
+        .rfind(|e| {
+            matches!(
+                e.kind(),
+                EventKind::TaskSucceeded
+                    | EventKind::TaskFailed
+                    | EventKind::TaskBlocked
+                    | EventKind::TaskSkippedByDecision
+                    | EventKind::TaskReopened
+            )
+        })
+        .map(|e| e.kind());
+    // Everything unfinished restarts from `pending`: the sessions and open requests of a
+    // restart are gone, so a task that was waiting on a person cannot stay waiting.
+    let status = match last_task_event {
+        Some(EventKind::TaskSucceeded) => TaskStatus::Succeeded,
+        Some(EventKind::TaskFailed) => TaskStatus::Failed,
+        Some(EventKind::TaskBlocked) => TaskStatus::Blocked,
+        Some(EventKind::TaskSkippedByDecision) => TaskStatus::SkippedByDecision,
+        _ => TaskStatus::Pending,
+    };
+    // What a blocked task waits on: its failed dependency.
+    let blocked = events.iter().rfind(|e| e.task.as_deref() == Some(id.as_str()) && e.kind() == EventKind::TaskBlocked);
+    let blocked_by = blocked.and_then(|e| e.data.as_ref()?["dependency"].as_str()).map(str::to_owned);
+    // Only an attempt still open when Janus stopped goes back into its session.
+    let reload = last_session.filter(|_| status == TaskStatus::Pending && interrupted_attempt);
+    // A recorded negative gate is evidence of ordering even in logs written before plannedSeq.
+    let planned = planned.unwrap_or_else(|| {
+        let mut before = accepted_seq - 1;
+        if let (TaskStatus::Blocked, Some(block), Some(dep)) = (status, blocked, blocked_by.as_deref())
+            && block.data.as_ref().is_some_and(|d| d["verdict"].is_string())
+            && let Some(result) = events
+                .iter()
+                .rfind(|e| e.seq < block.seq && e.kind() == EventKind::TaskSucceeded && e.task.as_deref() == Some(dep))
+        {
+            before = before.min(result.seq - 1);
+        }
+        before
+    });
+    let mut task = Task::new(def, agent, planned);
+    // Rebuilding the board, not a transition: the event log already decided this state.
+    task.restore(match status {
+        TaskStatus::Succeeded => TaskPhase::Succeeded,
+        TaskStatus::Failed => TaskPhase::Failed,
+        TaskStatus::Blocked => TaskPhase::Blocked { by: blocked_by.unwrap_or_default() },
+        TaskStatus::SkippedByDecision => TaskPhase::SkippedByDecision {
+            because: mine(EventKind::TaskSkippedByDecision)
+                .last()
+                .and_then(|e| e.data.as_ref()?["dependency"].as_str().map(str::to_owned)),
+        },
+        // Everything unfinished restarts from pending (see above).
+        _ => TaskPhase::Pending,
+    });
+    task.attempts = attempts;
+    task.result = result;
+    task.last_success_seq = succeeded.map(|e| e.seq);
+    task.trace_gaps = trace_gaps;
+    task.reopen = reopen;
+    task.artifacts = artifacts;
+    task.retry_base = retry_base;
+    let since = events
+        .iter()
+        .rposition(|e| e.kind() == EventKind::TaskReopened && e.task.as_deref() == Some(id.as_str()))
+        .map(|j| events[j].seq)
+        .unwrap_or(0);
+    task.amendments = mine(EventKind::ResultAmended)
+        .iter()
+        .filter(|e| e.seq > since)
+        .filter_map(|e| e.data.as_ref().and_then(|d| d["text"].as_str().map(str::to_owned)))
+        .collect();
+    Ok((task, reload))
+}
+
+/// What the tasks left in the workspace, and what was already reported about it, from run
+/// `events`.
+fn restore_traces(st: &mut RunState, events: &[Event]) {
+    for e in events {
+        let Some(d) = e.data.as_ref() else { continue };
+        let paths: Vec<String> =
+            d["paths"].as_array().into_iter().flatten().filter_map(|p| p.as_str().map(str::to_owned)).collect();
+        match (e.kind(), e.task.as_deref()) {
+            (EventKind::ToolCall, Some(task)) if !paths.is_empty() => st.traces.record(task, &paths, e.seq),
+            (EventKind::ToolCall, None) if e.actor == "lead" && !paths.is_empty() => {
+                st.traces.record_lead(&paths, e.seq);
+            }
+            (EventKind::LeadEdited, None) => {
+                st.traces.record_lead_after_plan(&paths);
+            }
+            (EventKind::LeadRouted, None) => {
+                st.traces.record_lead_tool_after_plan(d["tool"].as_str().unwrap_or_default());
+            }
+            (EventKind::TaskConflict, Some(task)) => {
+                let kind = if d["owned"] == true { Overlap::Owned } else { Overlap::Same };
+                if d["byLead"] == true {
+                    for p in &paths {
+                        st.traces.first_actor_report(
+                            kind,
+                            crate::traces::Actor::Lead,
+                            crate::traces::Actor::task(task),
+                            p,
+                        );
+                    }
+                } else {
+                    let other = d["other"].as_str().unwrap_or_default();
+                    for p in &paths {
+                        st.traces.first_report(kind, task, other, p);
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+}
+
+/// The messages in run `events` that never reached their agent, queued for it again.
+fn restore_notes(st: &mut RunState, events: &[Event], lang: crate::lang::Lang) {
+    let taken = taken_back(events);
+    let said = |id: &str| {
+        events.iter().find_map(|e| {
+            let d = e.data.as_ref()?;
+            (e.kind() == EventKind::UserMessage && d["id"] == id).then(|| text_of(d))
+        })
+    };
+    for (i, e) in events.iter().enumerate() {
+        let Some(agent) = e.to.as_deref() else {
+            continue;
+        };
+        let d = e.data.clone().unwrap_or_default();
+        if e.kind() != EventKind::UserMessage {
+            continue;
+        }
+        let Some(id) = d["id"].as_str() else { continue };
+        if !reached_agent(id, &events[i + 1..]) && !taken.contains(id) {
+            let text = match d["replaces"].as_str().and_then(said) {
+                Some(before) => format!("{}{}", super::messages::after_retract(&before, lang), text_of(&d)),
+                None => text_of(&d),
+            };
+            let msg = Msg { id: id.to_string(), text };
+            st.notes.entry(agent.to_string()).or_default().push(Note::new(msg, e.task.as_deref().unwrap_or("")));
+        }
     }
 }
 
