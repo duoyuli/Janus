@@ -4,6 +4,16 @@ Janus 的版本按日期命名，新版本写在最上面，每节列出这一�
 
 Janus versions are named by date, newest first. Each section lists the changes of that version: what people can see, and bug fixes, performance and stability improvements (internal ones included), in Chinese and then in English. Write the section for a version in `CHANGELOG.md` before releasing it: the `Release` workflow uses that section as the GitHub Release notes and fails when there is no `## <version>` section. A release candidate (RC) gets a section too, titled with its version (`## 2026.11.27-rc.1`); when its changes ship in a stable version, merge those RC sections into the stable one. See [CI and releases](docs/operations/20261101-ci_release.md#release) for the format and the release steps.
 
+## 2026.12.07-rc.4
+
+- 改进：这个测试版包含稳定版 2026.12.06.6，管家不再读「信息」（短信）、「通讯录」和「照片」的通知。
+- 改进：以前从这三个应用的通知收进来的内容在升级时删掉，系统通知里给它们选过的档也去掉。
+- 升级说明：数据版本 61 删掉从「信息」「通讯录」「照片」的通知收进来的条目，清空它们证据的内容，去掉它们的档。
+
+- Improved: this RC includes the stable 2026.12.06.6: the Steward no longer reads notifications from Messages, Contacts or Photos.
+- Improved: what was collected from those three apps' notifications before is deleted on upgrade, and the tiers given to them in the notifications source are removed.
+- Upgrade note: data version 61 deletes the items collected from Messages, Contacts and Photos notifications, clears the words of their evidence and removes their tiers.
+
 ## 2026.12.07-rc.3
 
 - 新功能（测试版）：管家能读这台 Mac 上的日历、提醒事项和备忘录了。在「上下文 › 信息源」的「添加」里选一个，读过说明后点「允许 Janus 读…」，在 macOS 弹出的对话框里点「允许」就连上了。Janus 不读这些应用的数据库和文件，不需要完全磁盘访问；只读，不建、不改、不删。
