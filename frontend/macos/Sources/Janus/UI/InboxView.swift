@@ -12,7 +12,7 @@ struct InboxView: View {
         let inbox = store.inbox
         let open = inbox.open
         let later = inbox.later
-        let working = store.attention.filter { $0["active"].truthy }
+        let working = store.goalsAtWork
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
                 PageHeader(title: L.text("收件箱"),

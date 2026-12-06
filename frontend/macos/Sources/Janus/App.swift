@@ -112,7 +112,7 @@ struct StatusMenu: View {
     var body: some View {
         let store = model.store
         let waiting = store?.inbox.open.count ?? 0
-        let active = store?.working.count ?? 0
+        let active = store?.goalsAtWork.count ?? 0
         Button(waiting > 0 ? L.text("收件箱：\(waiting) 件待处理") : L.text("收件箱：没有待处理")) { show(); store?.open(.inbox) }.disabled(store == nil)
         Button(L.text("打开 Janus")) { show() }
         if active > 0 { Text(L.text("\(active) 个任务在干活")) }

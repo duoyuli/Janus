@@ -280,6 +280,9 @@ final class AppStore {
 
     /// Goals and chats still at work: quitting the server Janus started would interrupt them.
     var working: [JSON] { (attention + chatAttention + loopAttention).filter { $0["active"].truthy } }
+    /// The goals at work (the server's `active`), which the inbox and the menu bar count as
+    /// "N 个任务在干活"; chats and Loops are not tasks.
+    var goalsAtWork: [JSON] { attention.filter { $0["active"].truthy } }
 
     /// The team a new workspace starts with, and each group's (`team` of `GET /api/setup`).
     var defaultTeam: JSON = .null
