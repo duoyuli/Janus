@@ -171,10 +171,29 @@ import Testing
     #expect(again && f.following)
 }
 
+/// Back at the very end after scrolling, new content is measured below the end before the new
+/// event reaches the view (`arrived`): it is content growing, not the person leaving, so the view
+/// chases the end again (macOS 15 moves the offset while it measures the new rows).
+@Test func newContentUnderTheEndIsFollowedAfterTheyScrolledBack() {
+    var f = ChatFollow()
+    _ = f.measured(below: 0, last: 3, person: false)
+    f.grabbed()
+    var again = f.measured(below: 0, last: 3, person: false)
+    #expect(!again && f.following && f.held)
+    again = f.measured(below: 344, last: 4, person: false)
+    #expect(again && f.following && !f.held)
+    // The same growth without a new event is a swipe measured late: it stays the person's.
+    f.grabbed()
+    _ = f.measured(below: 0, last: 4, person: false)
+    again = f.measured(below: 344, last: 4, person: false)
+    #expect(!again && !f.following && f.held)
+}
+
 /// A reply arriving while a swipe the person made is still being measured (the view not at the
 /// very end) does not take the view back down: it stays held where the swipe took it.
 @Test func aReplyDuringALateSwipeLeavesTheViewHeld() {
     var f = ChatFollow()
+    _ = f.measured(below: 0, last: 3, person: false)
     f.grabbed()
     // Within the slack, so still following, but not at the very end: the swipe is under way.
     var again = f.measured(below: 20, last: 3, person: false)

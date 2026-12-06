@@ -424,6 +424,11 @@ struct ChatFollow: Equatable {
     mutating func measured(below: CGFloat, last: Int, person: Bool, now: Double = Date.timeIntervalSinceReferenceDate) -> Bool {
         let atEnd = below <= Self.slack
         let new = last != seen
+        // Held at the very end and not scrolling, the view measured below it because something new
+        // arrived: content grew under the end, the person did not leave it. SwiftUI reports this
+        // before the new event reaches `arrived`, and on macOS 15 it moves the offset while it
+        // measures the new rows, so the end is chased again. A swipe measured late brings nothing new.
+        if held && !person && new && landed { jumped() }
         self.atEnd = atEnd
         self.landed = below <= 1
         seen = last
