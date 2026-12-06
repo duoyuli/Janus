@@ -4,6 +4,18 @@ Janus 的版本按日期命名，新版本写在最上面，每节列出这一�
 
 Janus versions are named by date, newest first. Each section lists the changes of that version: what people can see, and bug fixes, performance and stability improvements (internal ones included), in Chinese and then in English. Write the section for a version in `CHANGELOG.md` before releasing it: the `Release` workflow uses that section as the GitHub Release notes and fails when there is no `## <version>` section. A release candidate (RC) gets a section too, titled with its version (`## 2026.11.27-rc.1`); when its changes ship in a stable version, merge those RC sections into the stable one. See [CI and releases](docs/operations/20261101-ci_release.md#release) for the format and the release steps.
 
+## 2026.12.07-rc.3
+
+- 新功能（测试版）：管家能读这台 Mac 上的日历、提醒事项和备忘录了。在「上下文 › 信息源」的「添加」里选一个，读过说明后点「允许 Janus 读…」，在 macOS 弹出的对话框里点「允许」就连上了。Janus 不读这些应用的数据库和文件，不需要完全磁盘访问；只读，不建、不改、不删。
+- 日历读过去一天和之后两周的日程，默认跳过拒绝了的邀请、订阅的日历和节假日；提醒事项读没完成的和最近 7 天完成的；备忘录读最近改过的，加了密码的和「最近删除」里的不读。
+- 不小心点了「不允许」也没关系：表单会说去「系统设置」的哪一栏打开，打开后点「再检查一次」。之后在系统设置里收回授权，卡片会说「需要允许」，已经收进来的内容留着。
+- 管家不读通讯录、短信和照片。
+
+- New (RC): the Steward can read Calendar, Reminders and Notes on this Mac. Under Context › Sources, pick one from Add, read what it does, click Allow Janus to Read…, and click Allow in the dialog macOS shows. Janus doesn't read these apps' databases or files and needs no Full Disk Access; it only reads, and never creates, changes or deletes anything.
+- Calendar reads events from a day ago to two weeks on, skipping declined invitations, subscribed calendars and holidays by default; Reminders reads open reminders and those done in the last 7 days; Notes reads notes changed lately, never locked notes or Recently Deleted.
+- Clicked Don't Allow by mistake? The sheet says which pane of System Settings to turn it on in; then click Check Again. If you take the permission back in System Settings later, the card says Allow, and what it collected stays.
+- The Steward never reads Contacts, Messages or Photos.
+
 ## 2026.12.07-rc.2
 
 - 改进（测试版）：连接 GitHub 不用再建令牌了。点「在浏览器里登录 GitHub」，在 GitHub 的页面上授权，回到这台 Mac 就连上了。Janus 只请求读通知的权限。rc.1 用细粒度令牌读不到通知（GitHub 报 403），这一版修好了。
