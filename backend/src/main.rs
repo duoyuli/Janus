@@ -53,8 +53,8 @@ use std::time::Duration;
 
 /// Janus home (~/.janus): every user-level thing Janus keeps. Owner-only,
 /// since it holds credentials.
-fn janus_home() -> Result<PathBuf> {
-    let dir = config::settings().home.clone();
+fn janus_home(settings: &config::Settings) -> Result<PathBuf> {
+    let dir = settings.home.clone();
     if dir.as_os_str().is_empty() {
         anyhow::bail!("找不到用户目录：请设置 HOME 或 JANUS_HOME");
     }
@@ -127,7 +127,8 @@ async fn main() -> Result<()> {
         Some("migrate") => {
             match args.next().as_deref() {
                 Some("--dry-run") => {
-                    print!("{}", migrations::dry_run(&migrations::current_db(&layout::Layout::new(janus_home()?)))?)
+                    let home = janus_home(&config::read())?;
+                    print!("{}", migrations::dry_run(&migrations::current_db(&layout::Layout::new(home)))?)
                 }
                 Some("--shape") => println!("{}", serde_json::to_string_pretty(&data_shape::snapshot()?)?),
                 _ => anyhow::bail!(
@@ -147,8 +148,10 @@ async fn main() -> Result<()> {
         Some(other) => anyhow::bail!("unknown argument {other}; see janus --help"),
         None => {}
     }
-    let layout = layout::Layout::new(janus_home()?);
+    let settings = config::read();
+    let layout = layout::Layout::new(janus_home(&settings)?);
     let _home_lock = lock_home(&layout)?;
+    config::log_into(layout.janus_log());
     // Nothing runs yet that could be using the scratch of the last run.
     let _ = std::fs::remove_dir_all(layout.tmp());
     migrations::adopt_db(&layout)?;
@@ -164,7 +167,6 @@ async fn main() -> Result<()> {
     if !foreign.is_empty() {
         config::log(format!("Janus home 中这些不是 Janus 的：{}（Janus 不读也不删它们）", foreign.join("、")));
     }
-    let settings = config::settings();
     let mut cfg = Config {
         layout,
         addr: settings.addr.clone(),

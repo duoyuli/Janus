@@ -260,7 +260,7 @@ fn pretty(v: &Value) -> String {
 impl Janus {
     /// The Janus serving this Janus home.
     async fn find() -> Result<Janus> {
-        let settings = crate::config::settings();
+        let settings = crate::config::read();
         Janus::find_in(&crate::layout::Layout::new(settings.home.clone()), &settings.addr).await
     }
 

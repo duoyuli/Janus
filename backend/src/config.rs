@@ -6,7 +6,7 @@
 
 use std::io::Write;
 use std::path::PathBuf;
-use std::sync::LazyLock;
+use std::sync::OnceLock;
 use std::time::Duration;
 
 // @project-doc docs/interfaces/20261031-configuration.md#settings
@@ -79,7 +79,7 @@ pub struct Timers {
 
 /// A wait in milliseconds: a positive whole number, anything else is unset.
 fn parse_millis(env: Option<&str>) -> Option<Duration> {
-    parse_positive_i64(env, None).map(|ms| Duration::from_millis(ms as u64))
+    parse_positive(env, None).map(|ms| Duration::from_millis(ms as u64))
 }
 
 /// `JANUS_LAN_HOST` read: unset or empty is every interface; anything else must be an address.
@@ -95,29 +95,28 @@ pub const DEFAULT_MAX_RUNNING_RUNS: usize = 8;
 pub const DEFAULT_MAX_AGENT_SESSIONS: usize = 12;
 pub const DEFAULT_MAX_OPEN_CHATS: usize = 8;
 
+/// A whole number from the environment, else `config.toml` (a number or a text of one).
+fn parse_number(env: Option<&str>, toml_val: Option<&toml::Value>) -> Option<i64> {
+    env.filter(|v| !v.trim().is_empty())
+        .and_then(|v| v.trim().parse::<i64>().ok())
+        .or_else(|| toml_val.and_then(|v| v.as_integer().or_else(|| v.as_str()?.trim().parse().ok())))
+}
+
 /// A count from 1 to `max` from the environment, else `config.toml`, else `default`.
 fn parse_count(env: Option<&str>, toml_val: Option<&toml::Value>, default: usize, max: i64) -> usize {
-    env.filter(|v| !v.trim().is_empty())
-        .and_then(|v| v.trim().parse::<i64>().ok())
-        .or_else(|| toml_val.and_then(|v| v.as_integer().or_else(|| v.as_str()?.trim().parse().ok())))
-        .map(|n| n.clamp(1, max) as usize)
-        .unwrap_or(default)
+    parse_number(env, toml_val).map(|n| n.clamp(1, max) as usize).unwrap_or(default)
 }
 
-/// A count from 1 to 32 from the environment, else `config.toml`, else `default`.
-fn parse_concurrency(env: Option<&str>, toml_val: Option<&toml::Value>, default: usize) -> usize {
-    parse_count(env, toml_val, default, 32)
+/// A positive number from the environment, else `config.toml`; anything else is unset.
+fn parse_positive(env: Option<&str>, toml_val: Option<&toml::Value>) -> Option<i64> {
+    parse_number(env, toml_val).filter(|n| *n > 0)
 }
 
-fn parse_positive_i64(env: Option<&str>, toml_val: Option<&toml::Value>) -> Option<i64> {
-    env.filter(|v| !v.trim().is_empty())
-        .and_then(|v| v.trim().parse::<i64>().ok())
-        .or_else(|| toml_val.and_then(|v| v.as_integer().or_else(|| v.as_str()?.trim().parse().ok())))
-        .filter(|n| *n > 0)
-}
-
+/// The settings as the environment and `config.toml` give them now. Read once where Janus
+/// starts (`main`, which hands them to `App` as its `Config`) and once where the `janus` command
+/// looks for the running Janus.
 // @project-doc docs/operations/20261031-deployment.md#layout
-static SETTINGS: LazyLock<Settings> = LazyLock::new(|| {
+pub fn read() -> Settings {
     let home = std::env::var("JANUS_HOME")
         .map(PathBuf::from)
         .unwrap_or_else(|_| PathBuf::from(std::env::var("HOME").unwrap_or_default()).join(".janus"));
@@ -132,39 +131,22 @@ static SETTINGS: LazyLock<Settings> = LazyLock::new(|| {
             .or_else(|| file.get(key).and_then(|v| v.as_str()).map(str::to_owned))
             .unwrap_or_else(|| default.to_string())
     };
-    let max_concurrent_attempts = parse_concurrency(
-        std::env::var("JANUS_MAX_CONCURRENT_ATTEMPTS").ok().as_deref(),
-        file.get("max_concurrent_attempts"),
-        DEFAULT_MAX_CONCURRENT_ATTEMPTS,
-    );
-    let max_running_runs = parse_concurrency(
-        std::env::var("JANUS_MAX_RUNNING_RUNS").ok().as_deref(),
-        file.get("max_running_runs"),
-        DEFAULT_MAX_RUNNING_RUNS,
-    );
-    let max_agent_sessions = parse_count(
-        std::env::var("JANUS_MAX_AGENT_SESSIONS").ok().as_deref(),
-        file.get("max_agent_sessions"),
-        DEFAULT_MAX_AGENT_SESSIONS,
-        64,
-    );
-    let max_open_chats = parse_count(
-        std::env::var("JANUS_MAX_OPEN_CHATS").ok().as_deref(),
-        file.get("max_open_chats"),
-        DEFAULT_MAX_OPEN_CHATS,
-        64,
-    );
-    let run_token_budget =
-        parse_positive_i64(std::env::var("JANUS_RUN_TOKEN_BUDGET").ok().as_deref(), file.get("run_token_budget"));
+    let count = |env: &str, key: &str, default: usize, max: i64| {
+        parse_count(std::env::var(env).ok().as_deref(), file.get(key), default, max)
+    };
+    let attempts = DEFAULT_MAX_CONCURRENT_ATTEMPTS;
     Settings {
         addr: pick("JANUS_ADDR", "addr", "127.0.0.1:7878"),
         node: pick("JANUS_NODE", "node", "node"),
+        max_concurrent_attempts: count("JANUS_MAX_CONCURRENT_ATTEMPTS", "max_concurrent_attempts", attempts, 32),
+        max_running_runs: count("JANUS_MAX_RUNNING_RUNS", "max_running_runs", DEFAULT_MAX_RUNNING_RUNS, 32),
+        max_agent_sessions: count("JANUS_MAX_AGENT_SESSIONS", "max_agent_sessions", DEFAULT_MAX_AGENT_SESSIONS, 64),
+        max_open_chats: count("JANUS_MAX_OPEN_CHATS", "max_open_chats", DEFAULT_MAX_OPEN_CHATS, 64),
+        run_token_budget: parse_positive(
+            std::env::var("JANUS_RUN_TOKEN_BUDGET").ok().as_deref(),
+            file.get("run_token_budget"),
+        ),
         home,
-        max_concurrent_attempts,
-        max_running_runs,
-        max_agent_sessions,
-        max_open_chats,
-        run_token_budget,
         host_home: std::env::var("JANUS_HOST_HOME")
             .ok()
             .filter(|v| !v.is_empty())
@@ -187,22 +169,26 @@ static SETTINGS: LazyLock<Settings> = LazyLock::new(|| {
             }
         },
     }
-});
-
-pub fn settings() -> &'static Settings {
-    &SETTINGS
 }
 
-/// One line of Janus's own log: printed after `janus: `, and appended to `logs/janus.log` in
-/// Janus home.
+/// The file Janus's own log goes to, once the server has named it (`log_into`). Process-wide
+/// because a line is logged from anywhere, with an `App` at hand or not; it is set once and never
+/// changes.
+static LOG_FILE: OnceLock<PathBuf> = OnceLock::new();
+
+/// Append Janus's own log to `file` from now on: the server's `logs/janus.log`, named once when
+/// it starts. A process that never names one (the `janus` command, the tests, whose homes are
+/// throwaway and must not write into the person's log) only prints its lines.
+pub fn log_into(file: PathBuf) {
+    LOG_FILE.get_or_init(|| file);
+}
+
+/// One line of Janus's own log: printed after `janus: `, and appended to the log file
+/// (`log_into`).
 pub fn log(line: impl AsRef<str>) {
     let line = line.as_ref();
     eprintln!("janus: {line}");
-    // Tests run against throwaway homes of their own; they must not write into the user's log.
-    if cfg!(test) {
-        return;
-    }
-    if let Ok(mut f) = crate::util::open_log(&crate::layout::Layout::new(settings().home.clone()).janus_log()) {
+    if let Some(Ok(mut f)) = LOG_FILE.get().map(|file| crate::util::open_log(file)) {
         let _ = writeln!(f, "{} {line}", utc(crate::util::now_ms()));
     }
 }
@@ -242,13 +228,13 @@ mod tests {
     fn concurrency_and_token_settings_clamp_and_ignore_non_positive() {
         let t: toml::Table =
             "max_concurrent_attempts = 6\nmax_running_runs = 2\nrun_token_budget = 500000".parse().unwrap();
-        assert_eq!(parse_concurrency(None, t.get("max_concurrent_attempts"), 3), 6);
-        assert_eq!(parse_concurrency(None, t.get("max_running_runs"), DEFAULT_MAX_RUNNING_RUNS), 2);
-        assert_eq!(parse_concurrency(Some("99"), t.get("max_concurrent_attempts"), 3), 32);
-        assert_eq!(parse_concurrency(Some("0"), None, 3), 1);
-        assert_eq!(parse_concurrency(None, None, DEFAULT_MAX_RUNNING_RUNS), DEFAULT_MAX_RUNNING_RUNS);
-        assert_eq!(parse_positive_i64(None, t.get("run_token_budget")), Some(500_000));
-        assert_eq!(parse_positive_i64(Some("0"), t.get("run_token_budget")), None);
+        assert_eq!(parse_count(None, t.get("max_concurrent_attempts"), 3, 32), 6);
+        assert_eq!(parse_count(None, t.get("max_running_runs"), DEFAULT_MAX_RUNNING_RUNS, 32), 2);
+        assert_eq!(parse_count(Some("99"), t.get("max_concurrent_attempts"), 3, 32), 32);
+        assert_eq!(parse_count(Some("0"), None, 3, 32), 1);
+        assert_eq!(parse_count(None, None, DEFAULT_MAX_RUNNING_RUNS, 32), DEFAULT_MAX_RUNNING_RUNS);
+        assert_eq!(parse_positive(None, t.get("run_token_budget")), Some(500_000));
+        assert_eq!(parse_positive(Some("0"), t.get("run_token_budget")), None);
     }
 
     /// A wait a test shortens is a positive number of milliseconds; anything else leaves the
