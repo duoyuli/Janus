@@ -9,7 +9,7 @@
   "scripts": {
     "dev": "vite",
     "check": "tsc --noEmit -p .",
-    "test": "node --test \"tests/**/*.test.ts\"",
+    "test": "node --import ./tests/hooks.ts --test \"tests/**/*.test.ts\"",
     "build": "npm run check && vite build",
     "e2e": "playwright test -c e2e/playwright.config.ts"
   },
