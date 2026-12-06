@@ -7,14 +7,12 @@
 //! - GitHub: notifications (`list_notifications`), by why they came: mentions, reviews asked,
 //!   assignments, threads taken part in; dependency updates from bots and CI that passed left
 //!   aside.
-//! - Gmail: threads in the inbox's Primary category and those sent (`search_threads`), the newest
-//!   message's text of each new one (`get_thread`); GitHub's and Notion's own mail left aside
-//!   when they are connected.
+//! - Gmail: conversations in the inbox's Primary category and those sent, over IMAP (`mail`).
 //! - Notion: the pages recently viewed or edited (`notion-list-recent-pages`) and favorites,
 //!   each read (`notion-fetch`); empty pages and templates left aside.
 // @project-doc docs/domains/20261202-steward.md#connectors
 
-use super::{Connector, Preset, Read, call};
+use super::{Connector, Preset, Read, call, mail};
 use crate::db::Item;
 use crate::lang::{Lang, tr};
 use crate::orchestrator::App;
@@ -22,7 +20,7 @@ use crate::orchestrator::mcp_client::Backend;
 use crate::steward::Source;
 use crate::steward::privacy::{self, Never, Seen, Verdict};
 use crate::util::now_ms;
-use anyhow::Result;
+use anyhow::{Result, bail};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::collections::HashMap;
@@ -34,9 +32,9 @@ const MOST: usize = 200;
 /// How far before its newest item a later collection looks again: what changed meanwhile.
 const AGAIN_MS: i64 = 30 * 60 * 1000;
 /// How much of a text is kept.
-const TEXT: usize = 1500;
-/// At most this many texts are read in one collection (Gmail's threads, Notion's pages).
-const TEXTS_MAX: usize = 50;
+pub(super) const TEXT: usize = 1500;
+/// At most this many texts are read in one collection (Gmail's conversations, Notion's pages).
+pub(super) const TEXTS_MAX: usize = 50;
 /// How many of the recent Notion pages are read again each time, besides new ones.
 const NOTION_AGAIN: usize = 10;
 /// How long what was skipped is kept to show.
@@ -128,14 +126,20 @@ pub(crate) struct Found {
     pub why: Option<Why>,
 }
 
-/// What a recipe found, as the rules decided.
+/// What a recipe reads through: an MCP server, or a mail server.
+pub(crate) enum Via<'a> {
+    Mcp(&'a Backend),
+    Mail(mail::Account<'a>),
+}
+
+/// What the rules decided of what a recipe found.
 pub(crate) enum Outcome {
     Keep(Item),
     Skip(Why),
 }
 
-/// Run `c`'s recipe for `source` through `b`.
-pub(crate) async fn gather(app: &App, b: &Backend, source: &Source, c: &Connector, span: Span) -> Result<Vec<Found>> {
+/// Run `c`'s recipe for `source` through `via`.
+pub(crate) async fn gather(app: &App, via: &Via<'_>, source: &Source, c: &Connector, span: Span) -> Result<Vec<Found>> {
     let now = now_ms();
     let known = if source.id.is_empty() { HashMap::new() } else { app.db.item_keys(&source.id)? };
     let since = match span {
@@ -150,11 +154,12 @@ pub(crate) async fn gather(app: &App, b: &Backend, source: &Source, c: &Connecto
         .filter(|(s, _)| s.id != source.id && s.enabled)
         .map(|(_, c)| c.preset)
         .collect();
-    let mut found = match c.preset {
-        Preset::Github => github(b, c, since).await?,
-        Preset::Gmail => gmail(app, b, c, since, &others, &known, span).await?,
-        Preset::Notion => notion(b, c, &known, span).await?,
-        Preset::Custom => vec![],
+    let mut found = match (c.preset, via) {
+        (Preset::Github, Via::Mcp(b)) => github(b, c, since).await?,
+        (Preset::Gmail, Via::Mail(a)) => mail::gmail(app, a, c, since, &others, &known, span).await?,
+        (Preset::Notion, Via::Mcp(b)) => notion(b, c, &known, span).await?,
+        (Preset::Custom, _) => vec![],
+        _ => bail!("{} 的连接方式不对，重新登录一次", c.preset.name(app.language())),
     };
     found.sort_by_key(|f| std::cmp::Reverse(f.at));
     found.truncate(MOST);
@@ -258,139 +263,6 @@ async fn github(b: &Backend, c: &Connector, since: i64) -> Result<Vec<Found>> {
         }
     }
     Ok(out)
-}
-
-/// Whether a mail is a connector's own notification: GitHub's or Notion's.
-fn mail_of(from: &str) -> Option<Preset> {
-    let f = from.to_lowercase();
-    if f.contains("@github.com") && (f.contains("notifications@") || f.contains("noreply@")) {
-        return Some(Preset::Github);
-    }
-    if f.contains("@mail.notion.so") || f.contains("@makenotion.com") || f.contains("notify@notion.so") {
-        return Some(Preset::Notion);
-    }
-    None
-}
-
-/// The name in `Name <a@b.c>`, or the address.
-fn name_in(from: &str) -> String {
-    let name = from.split('<').next().unwrap_or_default().trim().trim_matches('"');
-    if name.is_empty() { from.trim_matches(['<', '>', ' ']).to_string() } else { name.to_string() }
-}
-
-async fn gmail(
-    app: &App,
-    b: &Backend,
-    c: &Connector,
-    since: i64,
-    others: &[Preset],
-    known: &HashMap<String, i64>,
-    span: Span,
-) -> Result<Vec<Found>> {
-    let l = app.language();
-    let after = since / 1000;
-    let mut threads: Vec<(Value, bool)> = vec![];
-    for (query, sent) in [(format!("in:inbox after:{after}"), false), (format!("in:sent after:{after}"), true)] {
-        if sent && !c.reads.contains(&Read::Sent) {
-            continue;
-        }
-        let mut token: Option<String> = None;
-        for _ in 0..4 {
-            let mut args = json!({ "query": query, "pageSize": 50 });
-            if let Some(t) = &token {
-                args["pageToken"] = json!(t);
-            }
-            let v = call(b, "search_threads", args).await?;
-            threads.extend(listed(&v).into_iter().map(|t| (t, sent)));
-            token = v["nextPageToken"].as_str().filter(|t| !t.is_empty()).map(str::to_string);
-            if token.is_none() {
-                break;
-            }
-        }
-    }
-    let mut seen = std::collections::HashSet::new();
-    let mut out = vec![];
-    for (t, sent) in threads {
-        let Some(id) = t["id"].as_str().map(str::to_string) else { continue };
-        if !seen.insert(id.clone()) {
-            continue;
-        }
-        let msgs = t["messages"].as_array().cloned().unwrap_or_default();
-        let at_of = |m: &Value| time_of(&m["internalDate"]).or_else(|| time_of(&m["date"])).unwrap_or(0);
-        let Some(last) = msgs.iter().max_by_key(|m| at_of(m)) else { continue };
-        let subject =
-            msgs.iter().find_map(|m| m["subject"].as_str().filter(|s| !s.trim().is_empty())).unwrap_or_default();
-        let from = last["sender"].as_str().unwrap_or_default().to_string();
-        let to: Vec<&str> = last["toRecipients"].as_array().into_iter().flatten().filter_map(Value::as_str).collect();
-        let labels: Vec<&str> = msgs
-            .iter()
-            .flat_map(|m| m["labelIds"].as_array().into_iter().flatten().filter_map(Value::as_str))
-            .collect();
-        let category = if sent {
-            Read::Sent
-        } else if labels.contains(&"CATEGORY_PROMOTIONS") {
-            Read::Promotions
-        } else if labels.contains(&"CATEGORY_SOCIAL") {
-            Read::Social
-        } else if labels.contains(&"CATEGORY_UPDATES") {
-            Read::Updates
-        } else if labels.contains(&"CATEGORY_FORUMS") {
-            Read::Forums
-        } else {
-            Read::Primary
-        };
-        // Another connector's mail first: GitHub's lands in Updates, and that it comes from
-        // GitHub already is what the person wants to know.
-        let why = mail_of(&from)
-            .filter(|p| others.contains(p) && !c.both.contains(p))
-            .map(|of| Why::Duplicate { of })
-            .or_else(|| (!c.reads.contains(&category)).then_some(Why::Off { read: category }));
-        let at = at_of(last);
-        let head = format!("{from}\n→ {}", to.join(", "));
-        out.push(Found {
-            body: format!("{head}\n\n{}", last["snippet"].as_str().unwrap_or_default()),
-            meta: format!("{} · {}", name_in(&from), category_word(category, l)),
-            link: t["viewUrl"].as_str().unwrap_or_default().to_string(),
-            title: subject.to_string(),
-            key: id,
-            at,
-            from,
-            why,
-        });
-    }
-    // The newest message's text, of what is new or changed and will be kept: what the rules of
-    // what is never read stop by its sender, subject and snippet is not fetched at all.
-    if span == Span::Collect && !c.titles_only {
-        let s = app.steward_settings()?;
-        out.sort_by_key(|f| std::cmp::Reverse(f.at));
-        let fresh = out
-            .iter_mut()
-            .filter(|f| f.why.is_none() && known.get(&f.key) != Some(&f.at))
-            .filter(|f| {
-                let seen = Seen { title: &f.title, body: &f.body, from: &f.from };
-                !matches!(privacy::judge(&s.never_off, &s.never, &seen), Verdict::Never(_))
-            })
-            .take(TEXTS_MAX);
-        for f in fresh {
-            let Ok(t) = call(b, "get_thread", json!({ "threadId": f.key, "messageFormat": "PLAIN_TEXT" })).await else {
-                continue;
-            };
-            let msgs = t["messages"].as_array().cloned().unwrap_or_default();
-            if let Some(text) = msgs.last().and_then(|m| m["plaintextBody"].as_str()).filter(|s| !s.trim().is_empty()) {
-                let head = f.body.split("\n\n").next().unwrap_or_default().to_string();
-                f.body = format!("{head}\n\n{}", crate::text::clip(text, TEXT));
-            }
-        }
-    }
-    Ok(out)
-}
-
-fn category_word(r: Read, l: Lang) -> String {
-    match r {
-        Read::Sent => tr!(l, "你发出的", "sent"),
-        Read::Primary => tr!(l, "主要", "Primary"),
-        r => r.label(l),
-    }
 }
 
 async fn notion(b: &Backend, c: &Connector, known: &HashMap<String, i64>, span: Span) -> Result<Vec<Found>> {
@@ -537,21 +409,16 @@ mod tests {
     }
 
     #[test]
-    fn bots_and_other_connectors_mail_are_told_apart() {
+    fn bots_are_told_apart() {
         assert!(from_a_bot("Bump serde from 1.0.1 to 1.0.2"));
         assert!(from_a_bot("chore(deps): update rust crate tokio"));
         assert!(!from_a_bot("Fix race in session pool"));
-        assert_eq!(mail_of("Wang Lei <notifications@github.com>"), Some(Preset::Github));
-        assert_eq!(mail_of("Notion <notify@mail.notion.so>"), Some(Preset::Notion));
-        assert_eq!(mail_of("王磊 <wang@acme.com>"), None);
-        assert_eq!(name_in("\"王磊\" <wang@acme.com>"), "王磊");
-        assert_eq!(name_in("<wang@acme.com>"), "wang@acme.com");
     }
 
     #[test]
     fn allowing_a_kind_changes_the_connector() {
         let mut c: Connector = serde_json::from_value(json!({
-            "preset": "gmail", "url": "", "transport": "http", "login": "oauth", "header": "",
+            "preset": "gmail", "url": "", "transport": "imap", "login": "password", "header": "",
             "uses": "collect", "tools": [], "known": [], "readOnly": [], "account": "", "me": [],
             "reads": ["primary", "sent"], "titlesOnly": false, "both": [], "signedAt": 0
         }))

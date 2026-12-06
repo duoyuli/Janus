@@ -1653,3 +1653,45 @@ fn folder_tidying_goes() {
     let source = config(&conn, "steward_source", "s1");
     assert!(source.get("organize").is_none() && source["path"] == "/x", "{source}");
 }
+
+/// Version 60: a Gmail connector reads over IMAP with a password and a GitHub one signs in
+/// through the browser; both lose their old sign-in, a Notion one keeps its own.
+#[test]
+fn gmail_and_github_connectors_sign_in_anew() {
+    let path = temp_path("connectors-sign-in-anew");
+    let home = home_of(&path).to_path_buf();
+    drop(open(&path).unwrap());
+    let conn = Connection::open(&path).unwrap();
+    let source = |id: &str, preset: &str, login: &str| {
+        format!(
+            r#"INSERT INTO configs (kind, id, data, updated_at) VALUES ('steward_source', '{id}',
+                 '{{"id":"{id}","connector":{{"preset":"{preset}","url":"https://x/mcp","transport":"http","login":"{login}"}}}}', 0);"#
+        )
+    };
+    conn.execute_batch(
+        &[source("g", "gmail", "oauth"), source("h", "github", "token"), source("n", "notion", "oauth")].concat(),
+    )
+    .unwrap();
+    conn.pragma_update(None, "user_version", 59).unwrap();
+    drop(conn);
+    let secrets = Layout::new(&home).steward_sources_secrets();
+    std::fs::create_dir_all(&secrets).unwrap();
+    for id in ["g", "h", "n"] {
+        std::fs::write(secrets.join(format!("{id}.json")), "{}").unwrap();
+    }
+
+    let mut conn = Connection::open(&path).unwrap();
+    let tx = conn.transaction().unwrap();
+    let step = Step::Home(steps::steward::gmail_over_imap_and_github_in_the_browser);
+    assert_eq!(apply(&tx, &step, Some(&home)).unwrap(), 2);
+    tx.commit().unwrap();
+    let c = |id: &str| config(&conn, "steward_source", id)["connector"].clone();
+    assert_eq!(
+        (c("g")["url"].as_str(), c("g")["transport"].as_str(), c("g")["login"].as_str()),
+        (Some("imaps://imap.gmail.com:993"), Some("imap"), Some("password"))
+    );
+    assert_eq!(c("h")["login"], "oauth");
+    assert_eq!(c("n"), json!({ "preset": "notion", "url": "https://x/mcp", "transport": "http", "login": "oauth" }));
+    assert!(!secrets.join("g.json").exists() && !secrets.join("h.json").exists());
+    assert!(secrets.join("n.json").exists(), "Notion keeps its sign-in");
+}

@@ -20,8 +20,8 @@ struct StewardConnect: Equatable {
     var pasting = false
     var token = ""
     var header = ""
-    var clientId = ""
-    var clientSecret = ""
+    var address = ""
+    var password = ""
     // What the person chose, filled from the connection the first time it comes.
     var name = ""
     var reads: Set<String> = []
@@ -38,8 +38,8 @@ struct StewardConnect: Equatable {
     /// Whether the step has what going on needs.
     var ready: Bool {
         switch key {
-        case "token", "login", "check": signed
-        case "client": signed || (!clientId.isEmpty && !clientSecret.isEmpty)
+        case "login", "check": signed
+        case "password": signed || (address.contains("@") && !password.isEmpty)
         case "address": pasting ? !config.isEmpty : !url.isEmpty
         case "preview": preview != nil
         default: true
@@ -79,7 +79,7 @@ extension AppStore {
         stewardConnect = StewardConnect(preset: preset)
     }
 
-    /// Open the sheet on source `source` again, at its step `at` (`token`, `login`, `check`,
+    /// Open the sheet on source `source` again, at its step `at` (`login`, `password`, `check`,
     /// `reads`, `tools`): signing it in again, or changing what it reads.
     func connectAgain(_ source: JSON, at key: String) async {
         let presets = steward?["setup"]["presets"].array ?? []
@@ -90,7 +90,7 @@ extension AppStore {
             c.take(view)
             let keys = c.steps.map { $0["key"].str }
             // Signing in again goes to the step that signs in; a step this kind has not, to the first after the first.
-            let wanted = key == "login" ? ["token", "login", "check"] : key == "reads" ? ["reads", "tools"] : [key]
+            let wanted = key == "login" ? ["password", "login", "check"] : key == "reads" ? ["reads", "tools"] : [key]
             c.step = keys.firstIndex { wanted.contains($0) } ?? 1
             stewardConnect = c
         } catch {
@@ -127,15 +127,16 @@ extension AppStore {
     }
 
     /// The sheet's main button: begin once the person read what it does or gave the address,
-    /// hand the Google client over, go to the next step (previewing on the way to the preview),
-    /// and save on the last.
+    /// check the mail address and app password, go to the next step (previewing on the way to the
+    /// preview), and save on the last.
     func connectNext() async {
         guard let c = stewardConnect, c.ready else { return }
         switch c.key {
         case "about", "address":
             if c.flow == nil, !(await connectBegin()) { return }
-        case "client":
-            if !c.signed, !(await connectSend(["clientId": JSON(c.clientId), "clientSecret": JSON(c.clientSecret)])) { return }
+        case "password" where !c.signed:
+            await connectSend(["address": JSON(c.address), "password": JSON(c.password)])
+            if stewardConnect?.signed != true { return }
         default: break
         }
         if c.step == c.steps.count - 1 {
@@ -146,7 +147,8 @@ extension AppStore {
         if stewardConnect?.key == "preview" { await connectPreview() }
     }
 
-    /// Give the connection a token (with its header) or the person's Google client, and reach it again.
+    /// Give the connection a token (with its header) or a mail address and its app password, and
+    /// reach it again.
     @discardableResult
     func connectSend(_ body: JSON) async -> Bool {
         guard let flow = stewardConnect?.flowId else { return false }

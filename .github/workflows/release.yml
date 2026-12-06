@@ -92,8 +92,17 @@ jobs:
           echo "JANUS_SIGN_IDENTITY=$id" >>"$GITHUB_ENV"
           echo "JANUS_SIGN_KEYCHAIN=$kc" >>"$GITHUB_ENV"
 
+      # The GitHub connector signs in with Janus's own OAuth app: its secret goes into the build
+      # (`steward::connectors::oauth`, docs/decisions/20261206-steward_connectors.md) and nowhere
+      # in the repository. A tag is not packaged without it.
       - name: Package
-        run: frontend/macos/scripts/package.sh --version "${{ steps.v.outputs.version }}"
+        env:
+          JANUS_GITHUB_CLIENT_SECRET: ${{ secrets.JANUS_GITHUB_CLIENT_SECRET }}
+        run: |
+          if [ "${GITHUB_REF_TYPE}" = "tag" ] && [ -z "$JANUS_GITHUB_CLIENT_SECRET" ]; then
+            echo "No JANUS_GITHUB_CLIENT_SECRET secret: the GitHub connector could not sign in"; exit 1
+          fi
+          frontend/macos/scripts/package.sh --version "${{ steps.v.outputs.version }}"
 
       - name: Check the app
         run: |

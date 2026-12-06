@@ -92,10 +92,8 @@ wire_enum! {
     pub enum Step {
         /// What it reads, where through, what goes to the model, what it never does.
         About = "about",
-        /// A token to paste.
-        Token = "token",
-        /// The person's own OAuth client (Google's).
-        Client = "client",
+        /// A mail address and its app password.
+        Password = "password",
         /// Signing in in the browser.
         Login = "login",
         /// What it collects and leaves aside.
@@ -117,8 +115,7 @@ wire_enum! {
 fn steps(of: &[Step], l: Lang) -> Value {
     let label = |s: Step| match s {
         Step::About => tr!(l, "看清楚", "Read this"),
-        Step::Token => tr!(l, "令牌", "Token"),
-        Step::Client => tr!(l, "准备 Google 客户端", "Your Google client"),
+        Step::Password => tr!(l, "应用专用密码", "App password"),
         Step::Login => tr!(l, "登录", "Sign in"),
         Step::Reads => tr!(l, "读什么", "What to read"),
         Step::Preview => tr!(l, "预览", "Preview"),
@@ -166,7 +163,7 @@ impl App {
         let settings = self.steward_settings()?;
         let (midnight, _) = clock.today();
         let busy = self.steward.connectors.busy.lock().unwrap().contains(&s.id);
-        let signed_in = self.cfg.layout.steward_source_secrets(&s.id).exists() || c.login == super::Login::None;
+        let signed_in = self.connector_secrets(&s.id).is_ok_and(|x| x.signed(c.login));
         let fault = if signed_in { got.and_then(|g| g.fault) } else { Some(Fault::Login) };
         let listed = self.steward.connectors.tools.lock().unwrap().get(&s.id).cloned();
         let fresh: Vec<String> = listed
@@ -368,23 +365,23 @@ impl App {
                     tr!(l, "通知：提到你的、请你审的、指派给你的、你参与的", "Notifications: mentions, review requests, assignments, threads you’re in"),
                     tr!(l, "GitHub 官方的服务器 api.githubcopilot.com，数据本来就在 GitHub", "GitHub’s own server api.githubcopilot.com; the data is GitHub’s already"),
                     egress_line(&Connector::sample(Preset::Github), l),
-                    tr!(l, "评论、合并、关 issue、改代码。服务器有这些工具，Janus 只开只读的", "Comment, merge, close issues, change code. The server has such tools; Janus opens only read-only ones"),
+                    tr!(l, "评论、合并、关 issue、改代码。Janus 只请求读通知的权限，服务器的工具只开只读的", "Comment, merge, close issues, change code. Janus asks only to read notifications, and opens only the server’s read-only tools"),
                 ),
-                "steps": steps(&[Step::About, Step::Token, Step::Reads, Step::Preview], l),
+                "steps": steps(&[Step::About, Step::Login, Step::Reads, Step::Preview], l),
             },
             {
                 "preset": Preset::Gmail,
                 "name": "Gmail",
                 "sub": if has(Preset::Gmail) { tr!(l, "再加一个账号", "Another account") } else { tr!(l, "收件箱「主要」和你发出的", "Primary inbox and sent mail") },
                 "title": tr!(l, "连接 Gmail", "Connect Gmail"),
-                "lead": tr!(l, "Google 官方的 Gmail MCP 服务器 · 只读", "Google’s own Gmail MCP server · read-only"),
+                "lead": tr!(l, "用邮箱和应用专用密码 · 只读", "With your address and an app password · read-only"),
                 "say": say(
                     tr!(l, "收件箱「主要」里的邮件和你发出的邮件", "Mail in the Primary inbox, and mail you sent"),
-                    tr!(l, "Google 官方的服务器 gmailmcp.googleapis.com，数据本来就在 Google", "Google’s own server gmailmcp.googleapis.com; the data is Google’s already"),
+                    tr!(l, "Google 的邮件服务器 imap.gmail.com（IMAP），数据本来就在 Google", "Google’s mail server imap.gmail.com (IMAP); the data is Google’s already"),
                     egress_line(&Connector::sample(Preset::Gmail), l),
-                    tr!(l, "发信、回复、转发、删除、改标签、建草稿。Janus 只请求读邮件的权限", "Send, reply, forward, delete, label, draft. Janus asks only to read mail"),
+                    tr!(l, "发信、回复、删除、改标签。Janus 只看不改，连「已读」都不会标", "Send, reply, delete or label. Janus only looks, and doesn’t even mark mail read"),
                 ),
-                "steps": steps(&[Step::About, Step::Client, Step::Login, Step::Reads, Step::Preview], l),
+                "steps": steps(&[Step::About, Step::Password, Step::Reads, Step::Preview], l),
             },
             {
                 "preset": Preset::Notion,
@@ -568,7 +565,7 @@ impl Connector {
         Connector {
             preset,
             url: String::new(),
-            transport: super::Transport::Http,
+            transport: preset.transport(),
             login: preset.login(),
             header: String::new(),
             uses: if preset == Preset::Custom { Use::Lookup } else { Use::Collect },

@@ -23,8 +23,8 @@ pub(crate) fn definitions(l: Lang) -> Vec<Value> {
             "source_tools",
             tr!(
                 l,
-                "列出用户连接的账号（GitHub、Gmail、Notion 和他自己加的服务器）里你能用的只读工具：来源、工具名、说明和参数。words 只列名字或说明里有这些词的；source 只列一个来源。收进来的条目先用 search_items 找，找不到或要最新的再查。",
-                "List the read-only tools you may use in the accounts the person connected (GitHub, Gmail, Notion and servers of their own): source, tool, what it does and its arguments. `words` keeps those whose name or description has them; `source` one source. Search the collected items with search_items first; look here when they lack it or it must be current."
+                "列出用户连接的账号（GitHub、Notion 和他自己加的服务器）里你能用的只读工具：来源、工具名、说明和参数。words 只列名字或说明里有这些词的；source 只列一个来源。收进来的条目先用 search_items 找，找不到或要最新的再查。",
+                "List the read-only tools you may use in the accounts the person connected (GitHub, Notion and servers of their own): source, tool, what it does and its arguments. `words` keeps those whose name or description has them; `source` one source. Search the collected items with search_items first; look here when they lack it or it must be current."
             ),
             json!({
                 "words": { "type": "string", "description": tr!(l, "空格分开的词", "Words separated by spaces") },
