@@ -352,9 +352,10 @@ enum Snapshots {
             default: break
             }
         // Connecting an account as its sheet does: opened from the add menu (`steward-connect
-        // github|gmail|notion|custom`) or on a card again (`steward-connect again:<source>:login|reads|tools`),
-        // a field typed (`steward-connect-set url|config|token|header|address|password|name <value>`,
-        // `pasting on|off`), the browser's sign-in (`steward-connect-login`),
+        // github|gmail|notion|calendar|reminders|notes|custom`) or on a card again (`steward-connect
+        // again:<source>:login|reads|tools`), a field typed (`steward-connect-set
+        // url|config|token|header|address|password|name <value>`, `pasting on|off`), the browser's
+        // sign-in (`steward-connect-login`), macOS asked (`steward-connect-allow`),
         // the main button (`steward-connect-next`), 「取消」 (`steward-connect-cancel`).
         case "steward-connect":
             if arg.hasPrefix("again:") {
@@ -380,6 +381,7 @@ enum Snapshots {
             default: break
             }
         case "steward-connect-login": await store.connectLogin()
+        case "steward-connect-allow": await store.connectAllow()
         case "steward-connect-next": await store.connectNext()
         case "steward-connect-cancel": await store.connectCancel()
         // A connector card's skipped list opened (`steward-skipped <source>`), its first row's

@@ -1886,7 +1886,7 @@
 "收进来的内容留着，重新登录后接着收。" = "What it collected stays; it goes on once you sign in again.";
 "没退出" = "Not signed out";
 "连接" = "Connect";
-"都只读，系统通知每分钟看一遍，连接的账号每 5 到 15 分钟，其他每 15 分钟看一遍，写简报和整理前也看一遍。会话只取你自己说的话；系统通知要给 Janus 完整磁盘访问，只读你选了档的应用。" = "All read-only: notifications every minute, connected accounts every 5 to 15 minutes, the rest every 15 minutes, and all before a brief or a look-over. Sessions keep only what you said; notifications need Full Disk Access for Janus and read only the apps you gave a tier.";
+"都只读，系统通知每分钟看一遍，连接的账号、日历、提醒事项和备忘录每 5 到 15 分钟，其他每 15 分钟看一遍，写简报和整理前也看一遍。会话只取你自己说的话；系统通知要给 Janus 完整磁盘访问，只读你选了档的应用；日历、提醒事项和备忘录由 macOS 先问你允不允许。" = "All read-only: notifications every minute, connected accounts, Calendar, Reminders and Notes every 5 to 15 minutes, the rest every 15 minutes, and all before a brief or a look-over. Sessions keep only what you said; notifications need Full Disk Access for Janus and read only the apps you gave a tier; for Calendar, Reminders and Notes, macOS asks you first.";
 "改读什么…" = "Change What It Reads…";
 "重新登录…" = "Sign In Again…";
 "今天：%@" = "Today: %@";

@@ -66,7 +66,8 @@ def run(ctx, c, base, log):
 
     # GitHub in the browser with Janus's own app: what it reads first, the preview, then connected.
     presets = [p["preset"] for p in server()["setup"]["presets"]]
-    c(presets == ["github", "gmail", "notion", "custom"], f"添加菜单的「连接」里有 GitHub、Gmail、Notion 和自己的服务器（{presets}）")
+    c(presets == ["github", "gmail", "notion", "calendar", "reminders", "notes", "custom"],
+      f"添加菜单里有 GitHub、Gmail、Notion、这台 Mac 上的日历、提醒事项、备忘录和自己的服务器（{presets}）")
     st = sheet("打开连接 GitHub 的表单", lambda s: s["step"] == "about", "open steward", "steward-page sources", "steward-connect github")
     app.do("shot steward-connect-about")
     c(drawn(app.picture("steward-connect-about")), "应用：连接 GitHub 先说明会读什么（steward-connect-about.png）")

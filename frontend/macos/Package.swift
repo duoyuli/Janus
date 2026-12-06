@@ -1,6 +1,7 @@
 // swift-tools-version:5.9
 // Janus for macOS: the workbench. It runs the Rust orchestrator (`janus`) it ships with, talks to
-// it over its HTTP API, and renders every view in SwiftUI.
+// it over its HTTP API, and renders every view in SwiftUI. `janus-apple` ships beside it, for the
+// server to read Calendar, Reminders and Notes once macOS allows it.
 // Build and package with `just app` / `just dmg` (frontend/macos/scripts/package.sh).
 import PackageDescription
 
@@ -15,6 +16,9 @@ let package = Package(
             // Keep the language tags intact on SwiftPM versions that lowercase processed localizations.
             resources: [.copy("en.lproj"), .copy("zh-Hans.lproj")]
         ),
+        // The steward's reader of Calendar, Reminders and Notes, run by the server from Janus.app
+        // (docs/decisions/20261206-steward_apple_apps.md).
+        .executableTarget(name: "janus-apple", path: "Sources/JanusApple"),
         .testTarget(name: "JanusTests", dependencies: ["Janus"], path: "Tests/JanusTests"),
     ]
 )

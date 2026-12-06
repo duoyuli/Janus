@@ -6,7 +6,8 @@
 
 use super::oauth::{self, Store};
 use super::{
-    Connector, Login, Preset, Read, Secrets, ToolInfo, Transport, Use, WAIT, call, check_server_url, fault_of, mail,
+    Connector, Login, Preset, Read, Secrets, ToolInfo, Transport, Use, WAIT, apple, call, check_server_url, fault_of,
+    mail,
 };
 use crate::lang::{Lang, tr};
 use crate::orchestrator::App;
@@ -27,7 +28,7 @@ const STATE_MS: i64 = 10 * 60 * 1000;
 wire_enum! {
     /// Where signing in stands.
     pub enum Signed {
-        /// It has to: a token, a password, or the browser.
+        /// It has to: a token, a password, the browser, or macOS's question.
         Needed = "needed",
         /// The browser is open; Janus waits for it to come back.
         Waiting = "waiting",
@@ -51,13 +52,15 @@ pub(crate) struct Pending {
     tools: Vec<ToolInfo>,
     /// What the server said of itself: its title and what it is for.
     server: (String, String),
+    /// macOS said Janus may not read the app: the person allows it in System Settings.
+    denied: bool,
     error: Option<String>,
     at: i64,
 }
 
 /// What the app sends to begin or go on with a sign-in: a preset, or a source to sign in again or
 /// change; a custom server's address or pasted config; a token and the header it goes in; a mail
-/// address and its app password.
+/// address and its app password; that macOS be asked whether Janus may read an app on this Mac.
 #[derive(Default, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct ConnectAsk {
@@ -69,6 +72,7 @@ pub struct ConnectAsk {
     pub header: Option<String>,
     pub address: Option<String>,
     pub password: Option<String>,
+    pub allow: Option<bool>,
 }
 
 /// What the person chose of a connector: its name, what it reads, whether only titles, the tools
@@ -150,7 +154,7 @@ async fn who(b: &Backend, c: &Connector) -> (String, Vec<String>) {
             }
             Err(_) => (host, vec![]),
         },
-        Preset::Gmail | Preset::Custom => (host, vec![]),
+        Preset::Gmail | Preset::Custom | Preset::Calendar | Preset::Reminders | Preset::Notes => (host, vec![]),
     }
 }
 
@@ -215,6 +219,7 @@ impl App {
             state: None,
             tools: vec![],
             server: Default::default(),
+            denied: false,
             error: None,
             at: now_ms(),
         };
@@ -223,7 +228,8 @@ impl App {
     }
 
     /// Go on with sign-in `flow`: take a token or a mail address and its app password, and reach
-    /// the server again with what it has. Its view comes back.
+    /// the server again with what it has; or ask macOS whether Janus may read an app on this Mac
+    /// (when the person asked, or a source of one is opened again). Its view comes back.
     pub async fn connect_update(self: &Arc<Self>, flow: &str, ask: ConnectAsk) -> Result<Value> {
         let (c, secrets, ready) = {
             let mut all = self.steward.connectors.pending.lock().unwrap();
@@ -255,19 +261,53 @@ impl App {
                 p.signed = Signed::Needed;
             }
             // OAuth is reached once the browser came back; a token, a password or nothing, right
-            // away.
+            // away; macOS is asked when the person said so.
             let ready = match p.connector.login {
                 Login::Oauth => p.signed == Signed::Done || p.source.is_some(),
                 Login::Token => !s.headers.is_empty(),
                 Login::Password => !s.password.is_empty(),
                 Login::None => true,
+                Login::System => ask.allow == Some(true) || p.source.is_some(),
             };
             (p.connector.clone(), s.clone(), ready)
         };
-        if ready {
+        if ready && c.login == Login::System {
+            self.connect_allow(flow, c.preset).await;
+        } else if ready {
             self.connect_reach(flow, &c, &secrets).await;
         }
         self.connect_view(flow)
+    }
+
+    /// Ask macOS whether Janus may read `preset`'s app for sign-in `flow` (it asks the person the
+    /// first time only), and note what it said.
+    async fn connect_allow(&self, flow: &str, preset: Preset) {
+        let allowed = apple::allow(self, preset).await;
+        let l = self.language();
+        let mut all = self.steward.connectors.pending.lock().unwrap();
+        let Some(p) = all.get_mut(flow) else { return };
+        p.denied = matches!(&allowed, Err(e) if e.downcast_ref::<apple::Denied>().is_some());
+        match allowed {
+            Ok(()) => {
+                p.connector.account = tr!(l, "这台 Mac", "This Mac");
+                p.signed = Signed::Done;
+                p.error = None;
+            }
+            Err(_) if p.denied => {
+                p.signed = Signed::Needed;
+                p.error = Some(tr!(
+                    l,
+                    "macOS 没有允许 Janus 读{}，它只问一次。要改的话到 {}里打开，回来再点「再检查一次」。",
+                    "macOS didn’t allow Janus to read {}, and it asks only once. Turn it on in {}, then come back and check again.",
+                    preset.name(l),
+                    preset.revoke_where(l)
+                ));
+            }
+            Err(e) => {
+                p.signed = Signed::Needed;
+                p.error = Some(format!("{e:#}"));
+            }
+        }
     }
 
     /// Reach the server of sign-in `flow` with what it holds, and note how it went.
@@ -449,12 +489,16 @@ impl App {
             Preset::Gmail => {
                 tr!(l, "已连上 {} · 只读邮件，不改任何东西", "Connected as {} · reads mail, changes nothing", c.account)
             }
+            p if p.on_this_mac() => {
+                tr!(l, "macOS 已允许 · 只读{}，不改任何东西", "macOS allowed it · reads {}, changes nothing", p.name(l))
+            }
             _ => tr!(l, "已连上 {}", "Connected: {}", c.account),
         });
         let transport = match c.transport {
             Transport::Http => "Streamable HTTP",
             Transport::Sse => "SSE",
             Transport::Imap => "IMAP",
+            Transport::Apple => "macOS",
         };
         let mut checks = vec![];
         if c.preset == Preset::Custom && (p.signed == Signed::Done || p.challenge.is_some() || c.login != Login::None) {
@@ -473,7 +517,7 @@ impl App {
             match c.login {
                 Login::Oauth => checks.push(json!({ "ok": false, "line": l.pick("要登录：支持 OAuth，Janus 会自动注册一个客户端", "Sign-in needed: it supports OAuth; Janus registers a client itself") })),
                 Login::Token => checks.push(json!({ "ok": false, "line": l.pick("要登录：没有 OAuth，填一个 header 的值", "Sign-in needed: no OAuth, give a header’s value") })),
-                Login::None | Login::Password => {}
+                Login::None | Login::Password | Login::System => {}
             }
             if p.signed == Signed::Done {
                 checks.push(json!({ "ok": true, "line": tr!(l, "提供 {} 个工具，{} 个标了只读", "{} tools, {} marked read-only", p.tools.len(), p.tools.len() - locked) }));
@@ -491,6 +535,13 @@ impl App {
                 let to = if c.preset == Preset::Custom { host.clone() } else { c.preset.name(l) };
                 tr!(l, "在浏览器里登录 {to}", "Sign in to {to} in the browser")
             }),
+            "allow": (c.login == Login::System).then(|| json!({
+                "line": if p.denied { tr!(l, "再检查一次", "Check again") } else { tr!(l, "允许 Janus 读{}…", "Allow Janus to read {}…", c.preset.name(l)) },
+                "lead": tr!(l, "读{}要 macOS 允许。点下面的按钮，macOS 会弹出对话框，在那里点「允许」。", "Reading {} takes macOS’s permission. Click below, then Allow in the dialog macOS shows.", c.preset.name(l)),
+                "note": (c.preset == Preset::Notes).then(|| tr!(l, "macOS 的对话框会说「控制“备忘录”」，这是它对所有应用的统一说法。Janus 只读，读的时候「备忘录」会在后台打开。", "macOS’s dialog says “control Notes”, as it does for any app. Janus only reads; Notes opens in the background while it does.")),
+                "waiting": tr!(l, "等你在 macOS 的对话框里选择…", "Waiting for your answer in macOS’s dialog…"),
+                "settings": p.denied.then(|| json!({ "line": tr!(l, "打开系统设置", "Open System Settings"), "url": apple::settings_url(c.preset) })),
+            })),
             "url": c.url,
             "checks": checks,
             "passesThrough": (c.preset == Preset::Custom).then(|| tr!(l, "数据原本不在这个服务里：你的问题和它返回的内容会经过 {host}。", "This service holds data from elsewhere: your questions and what it returns pass through {host}.")),
@@ -582,7 +633,9 @@ impl App {
                         s.name = name.to_string();
                     }
                     s.connector = Some(c.clone());
-                    self.save_connector_secrets(id, &secrets)?;
+                    if c.login != Login::System {
+                        self.save_connector_secrets(id, &secrets)?;
+                    }
                     self.db.replace_granted(&s, now_ms())?;
                     id.clone()
                 }
@@ -619,7 +672,10 @@ impl App {
                         connector: Some(c.clone()),
                         created_at: now_ms(),
                     };
-                    self.save_connector_secrets(&s.id, &secrets)?;
+                    // macOS keeps an app's permission: nothing to keep to sign in with.
+                    if c.login != Login::System {
+                        self.save_connector_secrets(&s.id, &secrets)?;
+                    }
                     self.db.put_granted(&s, now_ms())?;
                     s.id
                 }

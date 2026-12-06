@@ -1257,6 +1257,9 @@ pub struct Config {
     /// Where the Gmail preset reads mail over IMAP; empty for Gmail's own (`imap.gmail.com`), a
     /// stand-in in tests (`steward::connectors::mail`).
     pub mail_url: String,
+    /// The program that reads Calendar, Reminders and Notes; empty for the `janus-apple` beside
+    /// the server, a stand-in in tests (`steward::connectors::apple`).
+    pub apple_helper: String,
 }
 
 impl Config {
