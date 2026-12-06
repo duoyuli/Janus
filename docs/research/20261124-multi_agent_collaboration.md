@@ -49,7 +49,7 @@
 
 - **已落地**：Janus 在 worktree 池根写 `.metadata_never_index`（`backend/src/worktrees.rs:86`）；所有 Git 调用关掉 `core.fsmonitor`，并清理继承的 `GIT_DIR`、`GIT_CONFIG_PARAMETERS` 等变量（`backend/src/git.rs:85-106`）。这两条对应上一份报告的 Spotlight 索引和 Git 环境加固建议。
 - **未见变化**：worktree 路径仍是 `<Janus home>/work/runs/<run>`，没有把仓库目录名放进路径；变基失败时把提交绑定到命名 ref 的做法也没有在 `backend/src/worktrees.rs` 中看到。上一份报告自己把它们标为建议，不是缺陷。
-- **没有新增结论**：worktree 的创建参数、`.worktreeinclude`、清理和冲突处理不再重复；本报告只引用[工作目录](../domains/20261031-run_lifecycle.md#workspace_model)的现状。
+- **没有新增结论**：worktree 的创建参数、`.worktreeinclude`、清理和冲突处理不再重复；本报告只引用[工作目录](../domains/20261206-run_workspace.md#workspace_model)的现状。
 
 **相对 2026-11-16 市场研究的状态变化**
 
@@ -265,7 +265,7 @@
 | DeepMind 的 Lean 验证门禁 | F：团队改进先经 Lean 证明，再进共享笔记本 | 独立验证、交付条件 | 验证不通过时下游 `blocked`（[任务调度](../domains/20261031-run_lifecycle.md#scheduling)）；证据方法没有 `proof`（[证据方法](../interfaces/20261031-events.md#evidence_methods)） | **不引入（现在）**：机制已有等价物，新增证据方法需要数据升级 |
 | Uber 的 Skill 规模数据 | F：5,000+ Skill、100 万次调用 / 月、描述路由、`find-skills`、质量分 | Skill 路由、使用记录 | 描述 + 使用次数 + 两档目录（[Skill 路由](../domains/20261116-resource_library.md#skill_router)） | **P2-3**：设规模阈值，超过再评估；不现在做 |
 | REPA 错误传播模型 | F：局部响应到系统错误，0.84 vs 0.47 相关 | 验证、重试、痕迹 | `traceGaps`（[工作目录里的痕迹](../domains/20261031-goal_mode.md#traces)）、验证者逐条证据、`retry` 的 `from`（[重试](../domains/20261031-run_lifecycle.md#retry)） | **不引入**：定位能力已够；可作为验证者提示的一句话 |
-| Agent Hive | F 产品行为，U 采用信号：本地、worktree、最后合并、触发、每日预算、无遥测 | 工作区、worktree、值班 | 本地、worktree（[工作目录](../domains/20261031-run_lifecycle.md#workspace_model)）、交付合并、工作区值班（[值班](../domains/20261121-loops.md)）；没有事件触发和每日预算 | **已有方向，不追功能**：29 star，信任边界变化需要单独决定 |
+| Agent Hive | F 产品行为，U 采用信号：本地、worktree、最后合并、触发、每日预算、无遥测 | 工作区、worktree、值班 | 本地、worktree（[工作目录](../domains/20261206-run_workspace.md#workspace_model)）、交付合并、工作区值班（[值班](../domains/20261121-loops.md)）；没有事件触发和每日预算 | **已有方向，不追功能**：29 star，信任边界变化需要单独决定 |
 | TalkTo | F：Agent 消息板，频道和直接聊天都对有权限的人可见，Agent 间聊天人类只读 | 看板 | 看板是唯一通道，没有私聊（[ADR](../decisions/20261031-board_over_mcp.md)） | **不引入**：不增加私有通道；「不私密」这一点与 Janus 一致 |
 | Shirudo | F：Linux eBPF 运行时，Agent 生成临时防护，需操作者批准 | 权限、沙箱 | 权限归 Agent 原生模式（[权限模式](../domains/20261031-agents_and_roles.md#permission_modes)）；macOS 本地 | **不引入**：不在同一层 |
 | Anthropic 企业安全指南 | F：deny / ask / allow、托管 deny、沙箱严格模式、出口白名单、高 stakes 人工批准 | 权限模式、应用说明 | 权限由 Agent 原生模式决定（[ADR](../decisions/20261031-agent_native_permissions.md)） | **不引入**：不复制权限层；可作为说明文字 |
@@ -311,7 +311,7 @@
 - **独立验证和证据**：`verifies`、验证者不能改文件、证据方法 `test` / `command` / `inspection` / `reasoning` / `unverified`、`traceGaps`、交付 `acceptance.verifications` 和 `unverified`（[团队结构](../domains/20261031-goal_mode.md#team_structure)、[证据方法](../interfaces/20261031-events.md#evidence_methods)）。Claude Ship 和 DeepMind 的做法与这条路线一致。
 - **审批归用户、权限归 Agent 原生模式**：审批和表单始终交给用户，负责人不能代批（[审批和表单](../domains/20261031-goal_mode.md#user_requests_in_goal_mode)）；Janus 不另加读写开关（[ADR](../decisions/20261031-agent_native_permissions.md)）。Claude Approvals 的自动批准和 Anthropic 的 deny/ask/allow 都不复制。
 - **看板是唯一通道**：任务、进展、阻塞、提问都走看板；没有 Agent 间私聊（[ADR](../decisions/20261031-board_over_mcp.md)）。TalkTo 的「直接聊天也对所有人可见」从侧面确认了不做私密通道。
-- **worktree 和交付合并**：每个 Git Run 在自己的 worktree 中运行，交付时提交、必要时变基并快进用户的分支，冲突交给负责人一次（[工作目录](../domains/20261031-run_lifecycle.md#workspace_model)、`backend/src/worktrees.rs:340` 的 `accept`）。Agent Hive 在团队内部合并并行结果，Codex 把 Git 交接留给用户；Janus 是交付时合并回源分支并把冲突交给负责人。
+- **worktree 和交付合并**：每个 Git Run 在自己的 worktree 中运行，交付时提交、必要时变基并快进用户的分支，冲突交给负责人一次（[工作目录](../domains/20261206-run_workspace.md#workspace_model)、`backend/src/worktrees.rs:340` 的 `accept`）。Agent Hive 在团队内部合并并行结果，Codex 把 Git 交接留给用户；Janus 是交付时合并回源分支并把冲突交给负责人。
 - **并发和资源上限**：`max_concurrent_attempts` 默认 3、`max_running_runs` 默认 8、`max_agent_sessions` 默认 12，外加派发队列和闲置回收（[任务调度](../domains/20261031-run_lifecycle.md#scheduling)、[座位](../domains/20261031-run_lifecycle.md#agent_seats)、[派发队列](../domains/20261031-run_lifecycle.md#dispatch_queue)）。这比 MAC Bench 的 8 Agent 团队更克制。
 - **团队记忆**：Agent 直接写笔记、记来源、按需 `recall`、定期整理；共享资料仍只有用户写（[团队记忆](../domains/20261123-team_memory.md#memory_write)、[整理](../domains/20261123-team_memory.md#dream)）。窗口外线索中的 Devin Bots 持久记忆（2026-11-17，[官方博客](https://devin.ai/blog/introducing-devin-bots)，访问 2026-11-24）没有改变这套机制的必要性。
 - **Skill / MCP 路由**：Skill 走描述目录和使用记录（[Skill 路由](../domains/20261116-resource_library.md#skill_router)）；MCP 走 `janus-tools` 单端点、按需启动、支持到协议 `2025-11-25`（[MCP 路由](../domains/20261116-resource_library.md#mcp_router)）。Uber 的数据支持描述路由，ACP 1.35 不影响 HTTP 路由。
@@ -455,7 +455,7 @@
 本报告引用的 Janus 文档和代码：
 
 - [交付](../domains/20261031-goal_mode.md#delivery_in_goal_mode)；[团队结构](../domains/20261031-goal_mode.md#team_structure)；[审批和表单](../domains/20261031-goal_mode.md#user_requests_in_goal_mode)。
-- [任务调度](../domains/20261031-run_lifecycle.md#scheduling)；[座位](../domains/20261031-run_lifecycle.md#agent_seats)；[派发队列](../domains/20261031-run_lifecycle.md#dispatch_queue)；[工作目录](../domains/20261031-run_lifecycle.md#workspace_model)；[一次尝试](../domains/20261031-run_lifecycle.md#attempt)。
+- [任务调度](../domains/20261031-run_lifecycle.md#scheduling)；[座位](../domains/20261031-run_lifecycle.md#agent_seats)；[派发队列](../domains/20261031-run_lifecycle.md#dispatch_queue)；[工作目录](../domains/20261206-run_workspace.md#workspace_model)；[一次尝试](../domains/20261031-run_lifecycle.md#attempt)。
 - [证据方法](../interfaces/20261031-events.md#evidence_methods)；[校验规则](../interfaces/20261031-board_mcp.md#orchestration_validation)；[完成消息的限额](../interfaces/20261031-board_mcp.md#inline_budget)。
 - [ACP 传输](../interfaces/20261031-acp_integration.md#transport)；[ACP 的 `_meta` 扩展](../interfaces/20261031-acp_integration.md#session_meta)。
 - [Skill 路由](../domains/20261116-resource_library.md#skill_router)；[Skill 使用记录](../domains/20261116-resource_library.md#skill_uses)；[MCP 路由](../domains/20261116-resource_library.md#mcp_router)。

@@ -2,7 +2,7 @@
 
 - 状态：已采纳（accepted），记录于 2026-11-28。
 - 部分取代：[ADR：交付时把结果合并回分支](20261123-merge_back_on_delivery.md) 的第 2 条：冲突不再「只交一次」，用户那边挡住时也交给负责人；[ADR：验收冲突交给负责人解决](20261123-lead_resolves_accept_conflicts.md) 的第 4 条「其他失败仍交给用户」；[ADR：验收时把结果合并回任务开始时的分支](20261120-merge_back_on_accept.md) 中 detached HEAD 的处理和「不建 `janus/` 分支」。
-- 相关文档：[Run 生命周期](../domains/20261031-run_lifecycle.md#workspace_model)、[事件](../interfaces/20261031-events.md)、[安全边界](../operations/20261031-security.md#workspace_access)。
+- 相关文档：[Run 生命周期](../domains/20261206-run_workspace.md#workspace_model)、[事件](../interfaces/20261031-events.md)、[安全边界](../operations/20261031-security.md#workspace_access)。
 
 ## 背景
 

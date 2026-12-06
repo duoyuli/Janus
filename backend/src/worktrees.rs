@@ -8,7 +8,7 @@
 //! it; when they would not, nothing is merged, the result stays in the run's commit and the lead
 //! deals with it (`Stop`). Nothing is pushed by Janus and the
 //! repository's hooks never run on Janus's writes.
-// @project-doc docs/domains/20261031-run_lifecycle.md#workspace_model
+// @project-doc docs/domains/20261206-run_workspace.md#workspace_model
 // @project-doc docs/operations/20261031-security.md#workspace_access
 
 use crate::git::{read, write};
@@ -559,7 +559,7 @@ pub fn remove(repo: &Path, path: &Path, kept: &Path, run_id: &str) -> Result<Opt
         return Ok(None);
     }
     // Nothing goes before the changes are safe: a step that fails leaves the worktree in place.
-    // @project-doc docs/domains/20261031-run_lifecycle.md#workspace_model
+    // @project-doc docs/domains/20261206-run_workspace.md#workspace_model
     write(path, &["add", "-A"]).context("暂存副本里的改动失败，任务的副本保留，没有删除")?;
     let patch = write(path, &["diff", "--cached", "--binary", "HEAD"])
         .context("读取副本里没提交的改动失败，任务的副本保留，没有删除")?;

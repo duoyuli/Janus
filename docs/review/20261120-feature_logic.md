@@ -110,7 +110,7 @@
 
 - **角色资源**。工程索引和角色文档开头仍说角色指定或选择 Skill、MCP。当前已采纳的方案将资源库经路由提供给所有数字员工，编辑器已移除逐角色选择。读者按旧说明配置，会寻找已经去掉的入口。[工程术语](../index.md#glossary) · [角色说明](../domains/20261031-agents_and_roles.md) · [资源路由决策](../decisions/20261120-library_routed_only.md#决策)
 - **Run 的范围**。工程术语把 Run 定义为在工作区提交并走到验收的目标。一对一对话同样写入 `runs`，却没有工作区和验收。按这个旧定义判断「运行中」，容易在退出确认和统计中漏掉对话。[工程术语](../index.md#glossary) · [对话数据与生命周期](../decisions/20261120-chats_as_runs.md#决策)
-- **停止与恢复**。生命周期文档把「取消或失败」一起写成可以从中断处继续。界面确认明确写着停止后不能继续，服务也只允许特定状态恢复。应分别交代保留的文件、能否重开会话、能否继续调度。[生命周期说明](../domains/20261031-run_lifecycle.md#workspace_model) · [恢复条件](../../backend/src/orchestrator/actions.rs#L406-L425) · [停止确认](../../frontend/Sources/Janus/UI/Run/Requests.swift#L430-L434)
+- **停止与恢复**。生命周期文档把「取消或失败」一起写成可以从中断处继续。界面确认明确写着停止后不能继续，服务也只允许特定状态恢复。应分别交代保留的文件、能否重开会话、能否继续调度。[生命周期说明](../domains/20261206-run_workspace.md#workspace_model) · [恢复条件](../../backend/src/orchestrator/actions.rs#L406-L425) · [停止确认](../../frontend/Sources/Janus/UI/Run/Requests.swift#L430-L434)
 - **预算耗尽**。墙钟预算事件告诉用户可以「接受部分结果」。预算卡提供追加和停止，用户验收接口只接受 `delivered`。用户在 `waiting_input` 看见这条指引时无法直接完成所说的动作。[预算事件](../../backend/src/orchestrator/lifecycle.rs#L357-L371) · [预算卡](../../frontend/Sources/Janus/UI/Run/Requests.swift#L396-L427) · [验收条件](../../backend/src/orchestrator/actions.rs#L320-L326)
 
 <a id="validation"></a>

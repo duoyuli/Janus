@@ -7,7 +7,7 @@
 - 部分取代：合并的时机被 [ADR：交付时把结果合并回分支](20261123-merge_back_on_delivery.md) 取代（superseded，2026-11-23）：结果在每次交付时带回，验收只在交付没能带回时再合并；合并的做法不变。
 - 部分取代：detached HEAD 的处理和「不建 `janus/` 分支」被 [ADR：合并不下去时由负责人处理](20261128-lead_handles_merge_back.md) 取代（superseded，2026-11-28）：从 detached HEAD 开始、或源分支被删时，结果放到新分支 `janus/<run>`；默认仍合回原来的分支。
 - 部分取代：「未提交的改动会被覆盖时不合并、不自动暂存」被 [ADR：合并时保留用户未提交的改动](20261128-merge_over_uncommitted_changes.md) 取代（superseded，2026-11-28）：试算三方合并干净时暂存、快进、再放回。
-- 相关文档：[Run 生命周期](../domains/20261031-run_lifecycle.md#workspace_model)、[安全边界](../operations/20261031-security.md#workspace_access)、[数据模型](../architecture/20261031-data_model.md#migrations)。
+- 相关文档：[Run 生命周期](../domains/20261206-run_workspace.md#workspace_model)、[安全边界](../operations/20261031-security.md#workspace_access)、[数据模型](../architecture/20261031-data_model.md#migrations)。
 
 ## 背景
 

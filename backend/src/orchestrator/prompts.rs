@@ -163,7 +163,7 @@ pub(super) fn merge_target_note(w: &WorktreeOf, target: &str, lang: Lang) -> Str
 
 /// What the lead is told about the run's working directory, after its path: a worktree is the
 /// run's own checkout, which delivery brings back to the user's branch.
-// @project-doc docs/domains/20261031-run_lifecycle.md#workspace_model
+// @project-doc docs/domains/20261206-run_workspace.md#workspace_model
 pub(super) fn workdir_brief(run: &Run, target: &str) -> String {
     let lang = run.lang;
     match &run.worktree {
@@ -484,7 +484,7 @@ pub(super) struct HandBack {
 /// (`crate::worktrees::Stop`): what happened, what to run in the worktree, and that a choice that
 /// is the person's goes to them with `ask_user`. `None` for any other failure (the worktree or the
 /// repository gone, git failing), which nobody in the run can deal with.
-// @project-doc docs/domains/20261031-run_lifecycle.md#workspace_model
+// @project-doc docs/domains/20261206-run_workspace.md#workspace_model
 pub(super) fn merge_handback(err: &anyhow::Error, at: MergeAt, lang: Lang) -> Option<HandBack> {
     use crate::worktrees::Stop;
     let stop = err.downcast_ref::<Stop>()?;

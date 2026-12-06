@@ -2,7 +2,7 @@
 
 - 状态：已采纳（accepted），记录于 2026-11-28。
 - 部分取代：[ADR：验收时把结果合并回任务开始时的分支](20261120-merge_back_on_accept.md) 和[安全边界](../operations/20261031-security.md#workspace_access)中的「不自动暂存用户的改动」：用户未提交的改动和任务的结果能干净合并时，Janus 暂存、快进、再放回；同名的未纳入版本的文件内容和结果相同时直接合并。
-- 相关文档：[Run 生命周期](../domains/20261031-run_lifecycle.md#workspace_model)、[ADR：合并不下去时由负责人处理](20261128-lead_handles_merge_back.md)、[安全边界](../operations/20261031-security.md#workspace_access)。
+- 相关文档：[Run 生命周期](../domains/20261206-run_workspace.md#workspace_model)、[ADR：合并不下去时由负责人处理](20261128-lead_handles_merge_back.md)、[安全边界](../operations/20261031-security.md#workspace_access)。
 
 ## 背景
 
