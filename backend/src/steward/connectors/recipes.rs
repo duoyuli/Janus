@@ -19,7 +19,7 @@ use crate::lang::{Lang, tr};
 use crate::orchestrator::App;
 use crate::orchestrator::mcp_client::Backend;
 use crate::steward::Source;
-use crate::steward::privacy::{self, Never, Seen, Verdict};
+use crate::steward::privacy::{self, Never, Seen, Sorted};
 use crate::util::now_ms;
 use anyhow::{Result, bail};
 use serde::{Deserialize, Serialize};
@@ -38,8 +38,6 @@ pub(super) const TEXT: usize = 1500;
 pub(super) const TEXTS_MAX: usize = 50;
 /// How many of the recent Notion pages are read again each time, besides new ones.
 const NOTION_AGAIN: usize = 10;
-/// How long what was skipped is kept to show.
-pub(super) const SKIPPED_MS: i64 = 7 * DAY_MS;
 
 /// What a recipe runs for.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -132,12 +130,6 @@ pub(crate) enum Via<'a> {
     Mcp(&'a Backend),
     Mail(mail::Account<'a>),
     Apple,
-}
-
-/// What the rules decided of what a recipe found.
-pub(crate) enum Outcome {
-    Keep(Item),
-    Skip(Why),
 }
 
 /// Run `c`'s recipe for `source` through `via`.
@@ -332,64 +324,40 @@ impl App {
     /// What the rules make of what `c`'s recipe found for `source`: each kept as an item (only its
     /// title, numbers masked, when it holds a card or ID number; only who and the title when the
     /// person asked for titles only), or left aside and why.
-    pub(crate) fn sort_out(&self, source: &str, c: &Connector, found: Vec<Found>) -> Result<Vec<(Found, Outcome)>> {
-        let s = self.steward_settings()?;
+    pub(crate) fn sort_out(&self, source: &str, c: &Connector, found: Vec<Found>) -> Result<Vec<(Found, Sorted)>> {
+        let rules = self.never_rules()?;
         Ok(found
             .into_iter()
             .map(|f| {
-                let outcome = match &f.why {
-                    Some(w) => Outcome::Skip(w.clone()),
-                    None => match privacy::judge(
-                        &s.never_off,
-                        &s.never,
-                        &Seen { title: &f.title, body: &f.body, from: &f.from },
-                    ) {
-                        Verdict::Never(n) => Outcome::Skip(Why::Never { never: n }),
-                        v => {
-                            let (title, whole) = match v {
-                                Verdict::TitleOnly(t) => (t, false),
-                                _ => (f.title.clone(), !c.titles_only),
-                            };
-                            let body = if whole { f.body.clone() } else { f.meta.clone() };
-                            Outcome::Keep(Item {
-                                id: crate::util::new_id("i"),
-                                source: source.to_string(),
-                                key: f.key.clone(),
-                                title,
-                                body,
-                                at: f.at,
-                                link: f.link.clone(),
-                            })
+                let item = Item {
+                    id: crate::util::new_id("i"),
+                    source: source.to_string(),
+                    key: f.key.clone(),
+                    title: f.title.clone(),
+                    body: f.body.clone(),
+                    at: f.at,
+                    link: f.link.clone(),
+                };
+                let sorted = match &f.why {
+                    Some(why) => Sorted::Skip(privacy::skipped(&item, &f.meta, why.clone())),
+                    None => match rules.sort(item, &Seen { title: &f.title, body: &f.body, from: &f.from }, &f.meta) {
+                        Sorted::Keep(mut item) if c.titles_only => {
+                            item.body = f.meta.clone();
+                            Sorted::Keep(item)
                         }
+                        sorted => sorted,
                     },
                 };
-                (f, outcome)
+                (f, sorted)
             })
             .collect())
     }
 
-    /// Keep what the rules let through as `source`'s items and note what they left aside; what was
-    /// left aside more than a week ago goes. How many items are new or changed.
+    /// Keep what the rules let through as `source`'s items and note what they left aside. How
+    /// many items are new or changed.
     pub(crate) fn keep_found(&self, source: &Source, c: &Connector, found: Vec<Found>) -> Result<usize> {
-        let sorted = self.sort_out(&source.id, c, found)?;
-        let mut items = vec![];
-        let mut skipped = vec![];
-        for (f, o) in sorted {
-            match o {
-                Outcome::Keep(item) => items.push(item),
-                Outcome::Skip(why) => skipped.push(crate::db::Skipped {
-                    key: f.key,
-                    title: privacy::mask_numbers(&f.title),
-                    who: f.meta,
-                    why: serde_json::to_value(&why)?,
-                    at: f.at,
-                }),
-            }
-        }
-        let new = self.db.put_items(&source.id, items.iter())?;
-        self.db.put_skipped(&source.id, &skipped)?;
-        self.db.expire_skipped(now_ms() - SKIPPED_MS)?;
-        Ok(new)
+        let sorted = self.sort_out(&source.id, c, found)?.into_iter().map(|(_, s)| s).collect();
+        self.keep_sorted(&source.id, sorted)
     }
 }
 

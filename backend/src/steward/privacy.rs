@@ -8,8 +8,13 @@
 //! - The person's own: a sender, a sender's domain, or a word in the title or text.
 // @project-doc docs/domains/20261202-steward.md#privacy
 
+use super::connectors::Why;
+use crate::db::{Item, Skipped};
 use crate::lang::{Lang, tr};
+use crate::orchestrator::App;
+use crate::util::now_ms;
 use crate::wire::wire_enum;
+use anyhow::Result;
 use serde::{Deserialize, Serialize};
 
 wire_enum! {
@@ -313,6 +318,88 @@ pub fn mask_numbers(s: &str) -> String {
     }
     out.push_str(&s[at..]);
     out
+}
+
+/// How long what was left aside is kept to show.
+pub(crate) const SKIPPED_MS: i64 = 7 * 24 * 3600 * 1000;
+
+/// The rules as the person has them now: their own, and the built-in ones they left on.
+pub(crate) struct Rules {
+    off: Vec<Builtin>,
+    never: Vec<NeverRule>,
+}
+
+impl Rules {
+    pub fn of(s: &super::Settings) -> Rules {
+        Rules { off: s.never_off.clone(), never: s.never.clone() }
+    }
+
+    pub fn judge(&self, x: &Seen) -> Verdict {
+        judge(&self.off, &self.never, x)
+    }
+
+    /// What the rules make of `item`, which they read as `x`: kept whole, kept as its title only
+    /// (numbers masked, `who` its text), or left aside as a row naming `who` and the rule.
+    pub fn sort(&self, item: Item, x: &Seen, who: &str) -> Sorted {
+        self.judge(x).sort(item, who)
+    }
+}
+
+/// What the rules made of one thing a source found.
+pub(crate) enum Sorted {
+    Keep(Item),
+    Skip(Skipped),
+}
+
+impl Verdict {
+    /// `item` as this verdict lets it be kept: whole, or only its title (numbers masked) with
+    /// `who` for its text; or, never read, the row that says so.
+    pub fn sort(self, mut item: Item, who: &str) -> Sorted {
+        match self {
+            Verdict::Keep => Sorted::Keep(item),
+            Verdict::TitleOnly(title) => {
+                item.title = title;
+                item.body = who.to_string();
+                Sorted::Keep(item)
+            }
+            Verdict::Never(never) => Sorted::Skip(skipped(&item, who, Why::Never { never })),
+        }
+    }
+}
+
+/// The row that says `item` was left aside for `why`: its title, numbers masked, and who.
+pub(crate) fn skipped(item: &Item, who: &str, why: Why) -> Skipped {
+    Skipped { key: item.key.clone(), title: mask_numbers(&item.title), who: who.to_string(), why, at: item.at }
+}
+
+impl App {
+    pub(crate) fn never_rules(&self) -> Result<Rules> {
+        Ok(Rules::of(&self.steward_settings()?))
+    }
+
+    /// Keep what the rules let through as `source`'s items and note what they left aside, in one
+    /// transaction; what was left aside more than a week ago goes. Every kind of source but
+    /// notifications (whose items go with their evidence) keeps what it found this way. How many
+    /// items are new or changed comes back.
+    pub(crate) fn keep_sorted(&self, source: &str, sorted: Vec<Sorted>) -> Result<usize> {
+        let (items, skipped) = split(sorted);
+        let new = self.db.keep_items(source, &items, &skipped)?;
+        self.db.expire_skipped(now_ms() - SKIPPED_MS)?;
+        Ok(new)
+    }
+}
+
+/// What was kept, and what was left aside.
+pub(crate) fn split(sorted: Vec<Sorted>) -> (Vec<Item>, Vec<Skipped>) {
+    let mut items = vec![];
+    let mut skipped = vec![];
+    for s in sorted {
+        match s {
+            Sorted::Keep(i) => items.push(i),
+            Sorted::Skip(s) => skipped.push(s),
+        }
+    }
+    (items, skipped)
 }
 
 #[cfg(test)]

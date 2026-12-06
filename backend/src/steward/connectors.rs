@@ -37,6 +37,7 @@ mod view;
 
 pub use flow::{ConnectAsk, ConnectChoice};
 pub(crate) use oauth::callback_page;
+pub(crate) use recipes::Why;
 pub use view::{AllowAsk, PrivacyAsk};
 
 /// How long reaching a server and one call to it may take.

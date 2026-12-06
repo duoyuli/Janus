@@ -181,6 +181,66 @@ async fn a_folder_past_the_most_it_reads_keeps_what_it_did_not_get_to() {
     assert!(keys.contains_key("a.txt") && keys.contains_key("b2999.txt"));
 }
 
+/// The built-in rules of what is never read and the person's own (here a word) apply to a
+/// folder's files: a file that holds a code is not kept, only noted; one with a card number keeps
+/// its path, masked; the rest is kept whole, a word of money deep in it stopping nothing.
+#[tokio::test]
+async fn a_folders_files_go_through_what_is_never_read() {
+    let (app, d) = ready("folder-never");
+    let mut s = app.steward_settings().unwrap();
+    s.never.push(NeverRule::tidy(RuleKind::Word, "工资条").unwrap());
+    app.db.put(&s, 0).unwrap();
+    let f = d.join("docs");
+    std::fs::create_dir_all(&f).unwrap();
+    std::fs::write(f.join("login.txt"), "你的验证码是 482913").unwrap();
+    std::fs::write(f.join("pay 4111111111111111.md"), "报销").unwrap();
+    std::fs::write(f.join("salary.md"), "十一月工资条").unwrap();
+    std::fs::write(f.join("plan.md"), "季度计划：银行对账的 statement 解析").unwrap();
+    let id = folder(&app, &f);
+    assert_eq!(app.collect_steward(SourceKind::ALL).await.unwrap()["new"], 2);
+    let items = app.db.latest_items(&id, 10).unwrap();
+    let mut titles: Vec<&str> = items.iter().map(|i| i.title.as_str()).collect();
+    titles.sort();
+    assert_eq!(titles, ["pay ****1111.md", "plan.md"]);
+    let pay = items.iter().find(|i| i.title.starts_with("pay")).unwrap();
+    assert_eq!(pay.body, "docs", "only its name: {pay:?}");
+    let plan = items.iter().find(|i| i.key == "plan.md").unwrap();
+    assert!(plan.body.contains("银行对账"), "a word deep in a file stops nothing");
+    let mut skipped: Vec<String> = app.db.skipped(&id, 0, 10).unwrap().into_iter().map(|k| k.title).collect();
+    skipped.sort();
+    assert_eq!(skipped, ["login.txt", "salary.md"]);
+    // Unchanged, nothing is read again or noted twice.
+    assert_eq!(app.collect_steward(SourceKind::ALL).await.unwrap()["new"], 0);
+    assert_eq!(app.db.skipped(&id, 0, 10).unwrap().len(), 2);
+}
+
+/// A session's words go through the rules too, but only the words: a title made of them does not
+/// stop a session for a word of work.
+#[tokio::test]
+async fn sessions_go_through_what_is_never_read() {
+    let (app, d) = ready("sessions-never");
+    let claude = d.join("claude/projects/-Users-me-shop");
+    std::fs::create_dir_all(&claude).unwrap();
+    let said =
+        |text: &str| json!({ "type": "user", "cwd": "/Users/me/shop", "message": { "role": "user", "content": text } });
+    std::fs::write(claude.join("a.jsonl"), said("我的验证码是 482913，帮我登录测试账号").to_string()).unwrap();
+    std::fs::write(claude.join("b.jsonl"), said("Bank statement parser: fix the transaction import").to_string())
+        .unwrap();
+    let v = app
+        .add_steward_source(
+            &json!({ "kind": "sessions", "records": [{ "of": "claude", "path": d.join("claude/projects") }] }),
+        )
+        .unwrap();
+    let id = v["id"].as_str().unwrap();
+    assert_eq!(app.collect_steward(SourceKind::ALL).await.unwrap()["new"], 1);
+    let items = app.db.latest_items(id, 10).unwrap();
+    assert!(items[0].body.contains("Bank statement parser"), "{items:?}");
+    let skipped = app.db.skipped(id, 0, 10).unwrap();
+    assert_eq!(skipped.len(), 1);
+    assert_eq!(skipped[0].who, "Claude Code · /Users/me/shop");
+    assert!(app.db.find_items(&["482913".into()], None, 10).unwrap().is_empty());
+}
+
 #[tokio::test]
 async fn sessions_keep_only_what_the_person_said() {
     let (app, d) = ready("sessions");

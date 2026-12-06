@@ -18,7 +18,7 @@ mod steward;
 mod teams;
 mod weixin;
 mod wiki;
-pub use evidence::{Evidence, Gap, GapKind, NoticeCursor, NoticeItem, RecordBy};
+pub use evidence::{Evidence, Gap, GapKind, NoticeCursor, NoticeItem, NoticesRead, RecordBy};
 pub use inbox_marks::InboxMark;
 #[cfg(test)]
 pub use judge::Judged;

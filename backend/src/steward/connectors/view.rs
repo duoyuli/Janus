@@ -4,11 +4,12 @@
 //! rules of what is never read. The app only lays it out.
 // @project-doc docs/interfaces/20261031-http_api.md#steward
 
-use super::recipes::{Found, Outcome, Why};
+use super::recipes::{Found, Why};
 use super::{Connector, Fault, Login, Preset, Read, Use};
 use crate::lang::{Lang, tr};
 use crate::orchestrator::App;
 use crate::run_view::Tone;
+use crate::steward::privacy::Sorted;
 use crate::steward::sources::Collected;
 use crate::steward::{Builtin, NeverRule, RuleKind, Settings, Source};
 use crate::text::Clock;
@@ -278,7 +279,7 @@ impl App {
         let mut parts: Vec<(String, usize)> = vec![];
         let mut rows = vec![];
         for k in &skipped {
-            let Ok(why) = serde_json::from_value::<Why>(k.why.clone()) else { continue };
+            let why = &k.why;
             let label = why.label(l);
             match parts.iter_mut().find(|(p, _)| *p == label) {
                 Some((_, n)) => *n += 1,
@@ -506,12 +507,12 @@ impl App {
             })
             .collect();
         let mut stopped: Vec<(String, usize)> = vec![];
-        for (src, _) in self.connector_sources()? {
+        for src in self.db.list::<Source>()? {
             let n = self
                 .db
                 .skipped(&src.id, midnight, 10_000)?
                 .iter()
-                .filter(|k| matches!(serde_json::from_value::<Why>(k.why.clone()), Ok(Why::Never { .. })))
+                .filter(|k| matches!(k.why, Why::Never { .. }))
                 .count();
             if n > 0 {
                 stopped.push((src.name.clone(), n));
@@ -600,9 +601,9 @@ impl App {
         let mut parts: Vec<(String, usize)> = vec![];
         for (f, o) in &sorted {
             match o {
-                Outcome::Keep(_) => kept.push(f),
-                Outcome::Skip(why) => {
-                    let label = why.label(l);
+                Sorted::Keep(_) => kept.push(f),
+                Sorted::Skip(skip) => {
+                    let label = skip.why.label(l);
                     match parts.iter_mut().find(|(p, _)| *p == label) {
                         Some((_, n)) => *n += 1,
                         None => parts.push((label, 1)),

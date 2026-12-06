@@ -14,8 +14,9 @@
 // @project-doc docs/domains/20261202-steward.md#evidence
 
 use super::notifications::{self, Mark, Notice};
+use super::privacy::{self, Seen, Sorted, Verdict};
 use super::{Source, SourceKind, Tier};
-use crate::db::{Evidence, Gap, GapKind, Item, NoticeCursor, NoticeItem, RecordBy};
+use crate::db::{Evidence, Gap, GapKind, Item, NoticeCursor, NoticeItem, NoticesRead, RecordBy};
 use crate::orchestrator::App;
 use crate::util::{new_id, now_ms};
 use anyhow::Result;
@@ -50,10 +51,19 @@ fn record(n: &Notice, file: i64) -> (String, RecordBy) {
     }
 }
 
-/// A version of a notification; delivered before `keep_from`, only its key, times and app.
-fn version(source: &str, n: &Notice, file: i64, now: i64, keep_from: i64) -> Evidence {
+/// A version of a notification; delivered before `keep_from`, only its key, times and app; with
+/// `title_only` (it holds a card or ID number), only its title, the numbers masked.
+fn version(source: &str, n: &Notice, file: i64, now: i64, keep_from: i64, title_only: bool) -> Evidence {
     let (record, record_by) = record(n, file);
-    let words = |w: &str, max: usize| (n.delivered >= keep_from).then(|| crate::text::clip(w, max));
+    let words = |w: &str, max: usize| match (n.delivered >= keep_from, title_only) {
+        (false, _) => None,
+        (true, false) => Some(crate::text::clip(w, max)),
+        (true, true) => Some(String::new()),
+    };
+    let title = (n.delivered >= keep_from).then(|| {
+        let title = crate::text::clip(&n.title, TITLE_MAX);
+        if title_only { privacy::mask_numbers(&title) } else { title }
+    });
     Evidence {
         id: new_id("v"),
         source: source.to_string(),
@@ -61,7 +71,7 @@ fn version(source: &str, n: &Notice, file: i64, now: i64, keep_from: i64) -> Evi
         record,
         record_by,
         digest: digest(n),
-        title: words(&n.title, TITLE_MAX),
+        title,
         subtitle: words(&n.subtitle, TITLE_MAX),
         body: words(&n.body, BODY_MAX),
         thread: n.thread.clone(),
@@ -119,12 +129,27 @@ impl App {
         // What was delivered in the quiet hours is held as it comes, for apps not judged then.
         let (settings, clock) = (self.steward_settings()?, self.clock());
         let quiet = |at: i64| settings.quiet_at(clock.minute_of(at));
+        // What is never read is neither a version nor an item: only the row that says so.
+        let rules = self.never_rules()?;
         let keep = |notices: &[Notice], gaps: &[Gap], cursor: Option<&NoticeCursor>| -> Result<usize> {
-            let versions: Vec<Evidence> =
-                notices.iter().map(|n| version(&source.id, n, file, now, keep_from)).collect();
-            let items: Vec<NoticeItem> =
-                notices.iter().filter(|n| n.delivered >= keep_from).map(|n| item(&source.id, n, file)).collect();
-            self.db.keep_notices(&source.id, &versions, &items, gaps, cursor, quiet)
+            let mut read = NoticesRead::default();
+            for n in notices {
+                let fresh = n.delivered >= keep_from;
+                let NoticeItem { item, app, was } = item(&source.id, n, file);
+                let text = [n.subtitle.as_str(), n.body.as_str()].join("\n");
+                let verdict = rules.judge(&Seen { title: &item.title, body: &text, from: &n.app });
+                let title_only = matches!(verdict, Verdict::TitleOnly(_));
+                match verdict.sort(item, &n.app) {
+                    Sorted::Skip(s) => read.skipped.extend(fresh.then_some(s)),
+                    Sorted::Keep(item) => {
+                        read.versions.push(version(&source.id, n, file, now, keep_from, title_only));
+                        read.items.extend(fresh.then_some(NoticeItem { item, app, was }));
+                    }
+                }
+            }
+            let changed = self.db.keep_notices(&source.id, &read, gaps, cursor, quiet)?;
+            self.db.expire_skipped(now - privacy::SKIPPED_MS)?;
+            Ok(changed)
         };
         let mut changed = 0;
         // Where reading goes on from, the highest row id read in this file, and the row ids read

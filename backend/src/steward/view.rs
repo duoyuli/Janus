@@ -91,7 +91,16 @@ fn log_line(e: &LogEntry, l: Lang) -> String {
     }
 }
 
-fn source_line(s: &Source, count: i64, collected: Option<&super::sources::Collected>, l: Lang, c: &Clock) -> String {
+/// A source's line on its card; what the rules of what is never read stopped today (`stopped`)
+/// is said after how many items it has.
+fn source_line(
+    s: &Source,
+    count: i64,
+    stopped: usize,
+    collected: Option<&super::sources::Collected>,
+    l: Lang,
+    c: &Clock,
+) -> String {
     if !s.enabled {
         return tr!(l, "已暂停", "Paused");
     }
@@ -104,9 +113,13 @@ fn source_line(s: &Source, count: i64, collected: Option<&super::sources::Collec
     if s.kind == SourceKind::Sessions && s.records.is_empty() && s.janus.is_empty() {
         return tr!(l, "还没有会话目录，加一个", "No session folders yet; add one");
     }
-    match collected {
+    let line = match collected {
         Some(got) => tr!(l, "{count} 条 · {}收集", "{count} items · collected {}", c.date_time(got.at, l)),
         None => tr!(l, "{count} 条", "{count} items"),
+    };
+    match stopped {
+        0 => line,
+        n => tr!(l, "{line} · 今天有 {n} 条永远不读", "{line} · {n} never read today"),
     }
 }
 
@@ -329,7 +342,10 @@ impl App {
                 };
                 let line = match &card {
                     Some(card) => card["status"]["line"].as_str().unwrap_or_default().to_string(),
-                    None => source_line(s, count, collected.get(&s.id), l, &c),
+                    None => {
+                        let stopped = self.db.skipped(&s.id, midnight, 10_000)?.len();
+                        source_line(s, count, stopped, collected.get(&s.id), l, &c)
+                    }
                 };
                 Ok(json!({
                     "id": s.id,

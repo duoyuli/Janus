@@ -5,7 +5,7 @@ use super::notices::{AGAIN_MS, KEEP_MS};
 use super::notifications::{self, Fake, JANUS_APP, Mark};
 use super::tests::ready;
 use super::*;
-use crate::db::{GapKind, NoticeItem, RecordBy};
+use crate::db::{GapKind, NoticeItem, NoticesRead, RecordBy};
 use crate::lang::Lang;
 use rusqlite::{Connection, params};
 use std::path::{Path, PathBuf};
@@ -222,8 +222,8 @@ async fn the_same_title_in_two_threads_or_without_an_id_is_two_notifications() {
         &[
             Fake { uuid: Some(&[1]), thread: Some("群聊 A"), ..Fake::new(WECHAT, "收到", "好的", at) },
             Fake { uuid: Some(&[2]), thread: Some("群聊 B"), ..Fake::new(WECHAT, "收到", "好的", at) },
-            Fake::new(WECHAT, "验证码", "123456", at),
-            Fake::new(WECHAT, "验证码", "123456", at),
+            Fake::new(WECHAT, "快递", "到了", at),
+            Fake::new(WECHAT, "快递", "到了", at),
         ],
     );
     assert_eq!(collect(&app).await, 4);
@@ -285,7 +285,7 @@ async fn reading_again_after_a_cut_short_collection_keeps_nothing_twice() {
     // As if Janus stopped after keeping the page and before moving the cursor: it is back at the start.
     let c = app.db.notice_cursor(&id).unwrap().unwrap();
     let back = crate::db::NoticeCursor { delivered: f64::MIN, rec_id: i64::MIN, ..c };
-    app.db.keep_notices(&id, &[], &[], &[], Some(&back), |_| false).unwrap();
+    app.db.keep_notices(&id, &NoticesRead::default(), &[], Some(&back), |_| false).unwrap();
     assert_eq!(collect(&app).await, 0, "the same rows again change nothing");
     assert_eq!(app.db.evidence_of(&id).unwrap().len(), 4);
     assert_eq!(app.db.item_counts(0).unwrap()[&id], 4);
@@ -322,9 +322,12 @@ async fn words_go_after_30_days_and_with_their_source_but_the_versions_stay() {
     aged.digest = "aged".into();
     aged.delivered_at -= KEEP_MS + 1000;
     let item = crate::db::Item { id: "i-aged".into(), key: "aged".into(), at: aged.delivered_at, ..items[0].clone() };
-    app.db
-        .keep_notices(&id, &[aged], &[NoticeItem { item, app: SLACK.into(), was: String::new() }], &[], None, |_| false)
-        .unwrap();
+    let read = NoticesRead {
+        versions: vec![aged],
+        items: vec![NoticeItem { item, app: SLACK.into(), was: String::new() }],
+        skipped: vec![],
+    };
+    app.db.keep_notices(&id, &read, &[], None, |_| false).unwrap();
     assert_eq!(app.db.item_counts(0).unwrap()[&id], 2);
     app.update_steward_source(&id, &json!({ "enabled": false })).unwrap();
     app.steward_consent(&json!({ "agree": false })).unwrap();
@@ -399,9 +402,12 @@ async fn removed_while_a_collection_waits(forget: bool) {
         link: String::new(),
     };
     let cursor = crate::db::NoticeCursor { delivered: 0.0, rec_id: 1, file: 1, high_rec: Some(1) };
-    let kept = [NoticeItem { item: late.clone(), app: SLACK.into(), was: String::new() }];
-    assert_eq!(app.db.keep_notices(&id, &[], &kept, &[], Some(&cursor), |_| false).unwrap(), 0);
-    assert_eq!(app.db.put_items(&id, [&late].into_iter()).unwrap(), 0);
+    let read = NoticesRead {
+        items: vec![NoticeItem { item: late.clone(), app: SLACK.into(), was: String::new() }],
+        ..Default::default()
+    };
+    assert_eq!(app.db.keep_notices(&id, &read, &[], Some(&cursor), |_| false).unwrap(), 0);
+    assert_eq!(app.db.keep_items(&id, std::slice::from_ref(&late), &[]).unwrap(), 0);
     assert!(app.db.notice_cursor(&id).unwrap().is_none());
     assert!(app.db.find_items(&["不该回来".into()], None, 10).unwrap().is_empty());
 }
@@ -432,7 +438,7 @@ async fn after_the_upgrade_a_notification_kept_under_its_row_id_is_not_kept_agai
         at: n.delivered,
         link: String::new(),
     };
-    app.db.put_items(&id, [&old].into_iter()).unwrap();
+    app.db.keep_items(&id, &[old], &[]).unwrap();
     add(&db, &[Fake::new(SLACK, "升级后", "新来的", now() - 60.0)]);
     assert_eq!(collect(&app).await, 1, "only the one after it");
     // The next collection reads the last half hour again, the old one among it.
@@ -547,7 +553,7 @@ fn kept_by_42(app: &App, id: &str, rec: i64, from: &str, words: &str, at: i64) -
         at,
         link: String::new(),
     };
-    app.db.put_items(id, [&it].into_iter()).unwrap();
+    app.db.keep_items(id, std::slice::from_ref(&it), &[]).unwrap();
     it
 }
 
@@ -588,4 +594,50 @@ async fn a_row_delivered_at_an_endless_time_does_not_become_the_mark() {
     add(&db, &[Fake::new(SLACK, "王总", "开会", now() - 3600.0)]);
     assert_eq!(collect(&app).await, 1, "a row after a real mark is still read, though older than the half hour");
     assert!(app.db.notice_cursor(&id).unwrap().is_some_and(|c| c.delivered.is_finite()));
+}
+
+/// What is never read is never read from a notification either: no version of it (so nothing to
+/// judge), no item, only its title and why, kept to show; a card number keeps only the title,
+/// masked, in the version and the item; the rest is kept as it came.
+#[tokio::test]
+async fn notifications_go_through_what_is_never_read() {
+    let (app, id, db) = source("notice-never", &[SLACK, WECHAT]);
+    let mut s = app.steward_settings().unwrap();
+    s.never.push(NeverRule::tidy(RuleKind::Word, "工资条").unwrap());
+    app.db.put(&s, 0).unwrap();
+    let at = now() - 60.0;
+    add(
+        &db,
+        &[
+            Fake::new(WECHAT, "微信支付", "你的验证码是 482913，5 分钟内有效", at),
+            Fake::new(SLACK, "HR", "十一月工资条已发出", at + 1.0),
+            Fake::new(SLACK, "财务", "报销打到卡 4111 1111 1111 1111", at + 2.0),
+            Fake::new(SLACK, "王总", "明天上午十点开会", at + 3.0),
+        ],
+    );
+    assert_eq!(collect(&app).await, 2);
+    let ev = app.db.evidence_of(&id).unwrap();
+    assert_eq!(ev.len(), 2, "no version of what is never read: {ev:?}");
+    assert!(ev.iter().all(|v| !v.body.as_deref().unwrap_or_default().contains("4111")), "{ev:?}");
+    let items = app.db.latest_items(&id, 10).unwrap();
+    let card = items.iter().find(|i| i.title.contains("财务")).unwrap();
+    assert_eq!(card.body, SLACK, "only its title: {card:?}");
+    let meeting = items.iter().find(|i| i.title.contains("王总")).unwrap();
+    assert!(meeting.body.contains("明天上午十点开会"), "the rest is kept whole");
+    assert!(app.db.find_items(&["482913".into()], None, 10).unwrap().is_empty());
+    let mut why: Vec<(String, String)> = app
+        .db
+        .skipped(&id, 0, 10)
+        .unwrap()
+        .iter()
+        .map(|k| (k.who.clone(), serde_json::to_value(&k.why).unwrap()["never"]["rule"].to_string()))
+        .collect();
+    why.sort();
+    assert_eq!(why, [(WECHAT.to_string(), "\"builtin\"".to_string()), (SLACK.to_string(), "\"own\"".to_string())]);
+    let view = app.steward_view(Lang::Zh, None).unwrap();
+    let line = view["sources"][0]["line"].as_str().unwrap();
+    assert!(line.ends_with("今天有 2 条永远不读"), "{line}");
+    // Read again, nothing comes back and nothing is noted twice.
+    assert_eq!(collect(&app).await, 0);
+    assert_eq!(app.db.skipped(&id, 0, 10).unwrap().len(), 2);
 }

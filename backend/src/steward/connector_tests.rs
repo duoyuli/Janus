@@ -86,7 +86,7 @@ fn skipped(app: &App, id: &str) -> Vec<(String, String)> {
         .skipped(id, 0, 100)
         .unwrap()
         .into_iter()
-        .map(|k| (k.title, k.why["why"].as_str().unwrap().to_string()))
+        .map(|k| (k.title, serde_json::to_value(&k.why).unwrap()["why"].as_str().unwrap().to_string()))
         .collect();
     s.sort();
     s

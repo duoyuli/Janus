@@ -28,15 +28,15 @@ pub struct Item {
     pub link: String,
 }
 
-/// One thing a connector found and left aside (`steward::connectors`): its title, who and where,
-/// why, and when it happened. Only shown to the person, never to the model; kept a week.
+/// One thing a source found and left aside (a connector's rule, or what is never read): its
+/// title, who and where, why, and when it happened. Only shown to the person, never to the model;
+/// kept a week.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Skipped {
     pub key: String,
     pub title: String,
     pub who: String,
-    /// Why, as `steward::connectors::Why` writes it.
-    pub why: Value,
+    pub why: crate::steward::connectors::Why,
     pub at: i64,
 }
 
@@ -266,11 +266,10 @@ impl Db {
         Ok(out)
     }
 
-    /// Keep item `it`, replacing the one its source already has under the same key. Whether it is
-    /// new or changed comes back: an unchanged item is left alone.
-    /// Keep a source's `items` from one collection, all or nothing, unless the source was removed
-    /// meanwhile; how many are new or changed.
-    pub fn put_items<'a>(&self, source: &str, items: impl Iterator<Item = &'a Item>) -> Result<usize> {
+    /// Keep a source's `items` from one collection and note what the rules of what is never read
+    /// left aside (`skipped`), all or nothing, unless the source was removed meanwhile; how many
+    /// items are new or changed. An unchanged item is left alone.
+    pub fn keep_items(&self, source: &str, items: &[Item], skipped: &[Skipped]) -> Result<usize> {
         let mut conn = self.0.lock().unwrap();
         let tx = conn.transaction()?;
         if !source_kept(&tx, source)? {
@@ -280,31 +279,12 @@ impl Db {
         for it in items {
             new += usize::from(put_item_in(&tx, it)?);
         }
+        put_skipped_in(&tx, source, skipped)?;
         tx.commit()?;
         Ok(new)
     }
 
-    /// Note what a connector left aside, each once by its key (the latest reason).
-    pub fn put_skipped(&self, source: &str, rows: &[Skipped]) -> Result<()> {
-        let mut conn = self.0.lock().unwrap();
-        let tx = conn.transaction()?;
-        if !source_kept(&tx, source)? {
-            return Ok(());
-        }
-        let now = crate::util::now_ms();
-        for s in rows {
-            tx.execute(
-                "INSERT INTO steward_skipped (source, key, title, who, why, at, seen_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)
-                 ON CONFLICT(source, key) DO UPDATE SET title = ?3, who = ?4, why = ?5, at = ?6,
-                   seen_at = CASE WHEN steward_skipped.why = ?5 AND steward_skipped.at = ?6 THEN steward_skipped.seen_at ELSE ?7 END",
-                params![source, s.key, s.title, s.who, s.why.to_string(), s.at, now],
-            )?;
-        }
-        tx.commit()?;
-        Ok(())
-    }
-
-    /// What a connector left aside since `since` (by when it was noted), newest first, at most
+    /// What a source left aside since `since` (by when it was noted), newest first, at most
     /// `limit`.
     pub fn skipped(&self, source: &str, since: i64, limit: usize) -> Result<Vec<Skipped>> {
         let conn = self.0.lock().unwrap();
@@ -313,14 +293,7 @@ impl Db {
              ORDER BY at DESC, key LIMIT ?3",
         )?;
         let rows = stmt.query_map(params![source, since, limit as i64], |r| {
-            let why: String = r.get(3)?;
-            Ok(Skipped {
-                key: r.get(0)?,
-                title: r.get(1)?,
-                who: r.get(2)?,
-                why: serde_json::from_str(&why).unwrap_or(Value::Null),
-                at: r.get(4)?,
-            })
+            Ok(Skipped { key: r.get(0)?, title: r.get(1)?, who: r.get(2)?, why: json_at(r, 3)?, at: r.get(4)? })
         })?;
         Ok(rows.collect::<rusqlite::Result<_>>()?)
     }
@@ -683,6 +656,28 @@ pub(super) fn put_item_in(conn: &rusqlite::Connection, it: &Item) -> Result<bool
         params![it.id, it.source, it.key, it.title, it.body, it.at, crate::util::now_ms(), it.link],
     )?;
     Ok(true)
+}
+
+/// The JSON in column `i`, read as a `T`: what does not read is an error, never taken for none.
+pub(super) fn json_at<T: serde::de::DeserializeOwned>(r: &rusqlite::Row<'_>, i: usize) -> rusqlite::Result<T> {
+    let text: String = r.get(i)?;
+    serde_json::from_str(&text)
+        .map_err(|e| rusqlite::Error::FromSqlConversionFailure(i, rusqlite::types::Type::Text, Box::new(e)))
+}
+
+/// Note what a source left aside, each once by its key (the latest reason), on a transaction
+/// already held.
+pub(super) fn put_skipped_in(conn: &rusqlite::Connection, source: &str, rows: &[Skipped]) -> Result<()> {
+    let now = crate::util::now_ms();
+    for s in rows {
+        conn.execute(
+            "INSERT INTO steward_skipped (source, key, title, who, why, at, seen_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)
+             ON CONFLICT(source, key) DO UPDATE SET title = ?3, who = ?4, why = ?5, at = ?6,
+               seen_at = CASE WHEN steward_skipped.why = ?5 AND steward_skipped.at = ?6 THEN steward_skipped.seen_at ELSE ?7 END",
+            params![source, s.key, s.title, s.who, serde_json::to_string(&s.why)?, s.at, now],
+        )?;
+    }
+    Ok(())
 }
 
 /// What a reply looked into, as stored.

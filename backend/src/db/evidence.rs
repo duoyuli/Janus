@@ -4,8 +4,8 @@
 // @project-doc docs/domains/20261202-steward.md#evidence
 
 use super::{
-    ConfigKind, Db, Item,
-    steward::{put_item_in, source_kept},
+    ConfigKind, Db, Item, Skipped,
+    steward::{put_item_in, put_skipped_in, source_kept},
 };
 use crate::wire::wire_enum;
 use anyhow::Result;
@@ -77,6 +77,15 @@ pub struct NoticeItem {
     pub was: String,
 }
 
+/// What one page of a source's notifications came to: the versions read, the items they make,
+/// and what the rules of what is never read left aside (neither a version nor an item).
+#[derive(Default)]
+pub struct NoticesRead {
+    pub versions: Vec<Evidence>,
+    pub items: Vec<NoticeItem>,
+    pub skipped: Vec<Skipped>,
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct Gap {
     pub kind: GapKind,
@@ -97,16 +106,15 @@ impl Db {
     }
 
     /// Keep what one page of a source's notifications held, all or nothing: the new versions (one
-    /// already kept is left alone), the items (`put_item`), the gaps seen, and then where reading
-    /// got to; each new version of an app judged now becomes an event (`judge::add_events`), held
+    /// already kept is left alone), the items (`put_item`), what was left aside, the gaps seen, and
+    /// then where reading got to; each new version of an app judged now becomes an event (`judge::add_events`), held
     /// for the digest if it was delivered in the quiet hours (`quiet` of its delivery).
     /// Reading the same rows again changes nothing; a source removed meanwhile (or all the
     /// steward's data) gets nothing. How many items are new or changed comes back.
     pub fn keep_notices(
         &self,
         source: &str,
-        versions: &[Evidence],
-        items: &[NoticeItem],
+        read: &NoticesRead,
         gaps: &[Gap],
         cursor: Option<&NoticeCursor>,
         quiet: impl Fn(i64) -> bool,
@@ -117,7 +125,7 @@ impl Db {
             return Ok(0);
         }
         let mut new = vec![];
-        for v in versions {
+        for v in &read.versions {
             let kept = tx.execute(
                 "INSERT OR IGNORE INTO steward_evidence (id, source, app, record, record_by, digest, title, subtitle, body,
                      thread, delivered_at, observed_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)",
@@ -143,7 +151,7 @@ impl Db {
         let now = crate::util::now_ms();
         super::judge::add_events(&tx, source, &new, quiet, now)?;
         let mut changed = 0;
-        for NoticeItem { item, app, was } in items {
+        for NoticeItem { item, app, was } in &read.items {
             tx.execute(
                 "UPDATE steward_items SET key = ?3 WHERE source = ?1 AND key = ?2 AND at = ?4
                  AND substr(title, 1, length(?5) + 3) = ?5 || ' · '
@@ -152,6 +160,7 @@ impl Db {
             )?;
             changed += usize::from(put_item_in(&tx, item)?);
         }
+        put_skipped_in(&tx, source, &read.skipped)?;
         for g in gaps {
             tx.execute(
                 "INSERT INTO steward_gaps (id, source, kind, first, last, at) VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
