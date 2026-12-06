@@ -4,6 +4,28 @@ Janus 的版本按日期命名，新版本写在最上面，每节列出这一�
 
 Janus versions are named by date, newest first. Each section lists the changes of that version: what people can see, and bug fixes, performance and stability improvements (internal ones included), in Chinese and then in English. Write the section for a version in `CHANGELOG.md` before releasing it: the `Release` workflow uses that section as the GitHub Release notes and fails when there is no `## <version>` section. A release candidate (RC) gets a section too, titled with its version (`## 2026.11.27-rc.1`); when its changes ship in a stable version, merge those RC sections into the stable one. See [CI and releases](docs/operations/20261101-ci_release.md#release) for the format and the release steps.
 
+## 2026.12.06
+
+- 改进：所有设置都收进「设置」。侧栏依次是通用、管家、数字员工、资源库、用量账单、手机访问、权限、反馈。管家的名字、模型、微信、每日简报、整理间隔、主动提醒和安静时段、能把事交给哪些团队、隐私都在「设置 › 管家」；管家页上不再有齿轮和弹出的设置，写着现在怎样的地方点一下就打开对应的那一节。
+- 改进：macOS 权限和本机环境从「通用」挪到单独的「权限」一栏；反馈也成了设置里的一栏，「帮助 › 反馈问题…」打开它，侧栏底部不再有单独的反馈按钮。
+- 改进：新手引导只剩一页：找一个你电脑上的 Agent（比如终端里的 Claude Code 或 Codex），把引导给的一句话发给它，由它帮你配好 Janus。引导右上角能直接切换中文和 English。
+- 新功能：管家会把跟进维护成真的：后来的信息说明一件事办完了、不需要了或被别的取代，它关掉这条跟进并写明原因；内容或截止时间变了，它直接改。两种都记在操作记录里，能撤销。
+- 移除：管家不再整理文件夹（新建文件夹、移动文件的方案和审批都去掉了）。文件夹信息源还在，只读。已经按方案移动过的文件留在原处。
+- 修复：用 Agent 或 `janus` 命令配好数字员工后，应用里马上显示它用的 Agent 和模型，不用重启。
+- 修复：管家对话下方的失败提示写明是哪件事、什么时候没做成（例如「10:31 写简报没做成：…」），不再一直挂着一句不知来由的「上次没做成」。
+- 修复：管家看到的当前时间带上 UTC 偏移和时区名（例如「UTC+08:00 (Asia/Shanghai)」），不再写成可以指中国也可以指美国中部的「CST」。管家按「设置 › 通用 › 时区」计时，没选时跟着 macOS 的时区。
+- 升级说明：数据版本 57 删掉整理文件夹的方案和相关的操作记录，58 给跟进加上管家关掉它的原因。
+
+- Improved: every setting is in Settings now. Its sidebar reads General, Steward, Employees, Library, Usage, Phone Access, Permissions, Feedback. The Steward's name, model, WeChat, daily brief, organizing interval, proactive reminders and quiet hours, which teams it may pass work to, and privacy are all under Settings › Steward; the Steward's page has no gear or settings popups any more, and where it says how something stands, a click opens that section.
+- Improved: macOS permissions and the host environment moved out of General into their own Permissions pane; Feedback is a pane too, opened by Help › Send Feedback…, and the separate feedback button at the bottom of the sidebar is gone.
+- Improved: the guide is one page: find an agent on your Mac (Claude Code or Codex in your terminal, say), send it the line the guide gives, and it sets Janus up for you. A switch at the top right changes between 中文 and English right there.
+- New: the Steward keeps follow-ups true: when something later says one is done, no longer needed or replaced, it closes it and says why; when its text or due time changed, it changes it. Both are in the log and can be undone.
+- Removed: the Steward no longer tidies folders (the proposals to make folders and move files, and approving them, are gone). Folder sources stay, read only. Files already moved by a proposal stay where they are.
+- Fixed: a digital employee set up by an agent or the `janus` command shows its agent and model in the app at once, without a restart.
+- Fixed: the failure under the Steward's conversation says what failed and when ("Writing the brief failed (10:31): …") instead of a lingering, unexplained "last attempt failed".
+- Fixed: the time the Steward is told now carries its UTC offset and zone name ("UTC+08:00 (Asia/Shanghai)") instead of "CST", which is both China's and the US Central's. The Steward keeps time by Settings › General › Time zone, following macOS when none is chosen.
+- Upgrade note: data version 57 removes the folder proposals and their log rows; 58 lets a follow-up keep why the Steward closed it.
+
 ## 2026.12.05.5
 
 - 修复：你在 Wiki 里自己写的内容，管家回答你时也不再改写、合并或撤回；页的条数上限只算管家写的，不会因为你写得多就挡住它。在应用里保存页面时，如果这期间 Obsidian 里改过，不会覆盖掉。
