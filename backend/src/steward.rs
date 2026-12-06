@@ -389,8 +389,9 @@ impl Source {
         }
     }
 
-    /// Its apps and their tiers, but those over a red line: never read, whatever tier they were
-    /// given before the line was drawn.
+    /// Its apps and their tiers, but those over a red line. None should be there (version 61 took
+    /// them out, and a change that names one is refused); this keeps them unread even so, as
+    /// defense in depth.
     pub(crate) fn tiers(&self) -> impl Iterator<Item = &AppTier> {
         self.apps.iter().filter(|a| !notifications::over_red_line(&a.app))
     }

@@ -11,6 +11,11 @@ pub fn now_ms() -> i64 {
     SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_millis() as i64
 }
 
+/// When a file was last changed, in milliseconds since the epoch; 0 when the system does not say.
+pub fn modified_ms(meta: &std::fs::Metadata) -> i64 {
+    meta.modified().ok().and_then(|t| t.duration_since(UNIX_EPOCH).ok()).map_or(0, |d| d.as_millis() as i64)
+}
+
 /// A path the person wrote, with a leading `~` resolved against their home (`Config::host_home`,
 /// never the process's `HOME`: tests point it at a stand-in).
 pub fn expand_home(p: &str, home: &Path) -> PathBuf {

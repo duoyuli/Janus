@@ -59,23 +59,6 @@ const SESSIONS_MAX: usize = 300;
 const SESSION_TEXT: usize = 6000;
 const SAID_TEXT: usize = 1200;
 
-fn mtime_ms(meta: &std::fs::Metadata) -> i64 {
-    meta.modified()
-        .ok()
-        .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
-        .map(|d| d.as_millis() as i64)
-        .unwrap_or(0)
-}
-
-/// A file's size in a few characters: `812 B`, `14 KB`, `3.2 MB`.
-fn size_text(n: u64) -> String {
-    match n {
-        0..1024 => format!("{n} B"),
-        1024..1_048_576 => format!("{} KB", n / 1024),
-        _ => format!("{:.1} MB", n as f64 / 1_048_576.0),
-    }
-}
-
 /// Every file of a folder, as items, with a file's text head only when it changed since `known`;
 /// and whether that is all of it. Each folder is read in name order, so a folder past
 /// `FOLDER_FILES` gives the same files each time.
@@ -107,9 +90,9 @@ fn folder(source: &Source, known: &std::collections::HashMap<String, i64>) -> Re
                 return Ok((items, false));
             }
             let rel = path.strip_prefix(&root).unwrap_or(&path).to_string_lossy().into_owned();
-            let at = mtime_ms(&meta);
+            let at = crate::util::modified_ms(&meta);
             let ext = path.extension().map(|x| x.to_string_lossy().to_lowercase()).unwrap_or_default();
-            let size = size_text(meta.len());
+            let size = crate::text::file_size(meta.len());
             let head = if known.get(&rel) == Some(&at) {
                 None
             } else if TEXT_EXTENSIONS.contains(&ext.as_str()) && meta.len() <= TEXT_MAX_BYTES {
@@ -145,7 +128,7 @@ fn record_files(records: &Records) -> Vec<(PathBuf, i64)> {
                     walk(&e.path(), depth - 1, of, out);
                 }
             } else if name.ends_with(".jsonl") && (of != Runtime::Codex || name.starts_with("rollout-")) {
-                out.push((e.path(), mtime_ms(&meta)));
+                out.push((e.path(), crate::util::modified_ms(&meta)));
             }
         }
     }

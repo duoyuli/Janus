@@ -176,12 +176,7 @@ impl Store {
     pub fn read(&self, name: &str) -> Result<Option<Page>> {
         let file = self.file(name)?;
         let Ok(text) = std::fs::read_to_string(&file) else { return Ok(None) };
-        let modified = std::fs::metadata(&file)
-            .and_then(|m| m.modified())
-            .ok()
-            .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
-            .map(|d| d.as_millis() as i64)
-            .unwrap_or_default();
+        let modified = std::fs::metadata(&file).map(|m| crate::util::modified_ms(&m)).unwrap_or_default();
         Ok(Some(Page { name: name.to_string(), kind: page::kind_of(name), parsed: page::parse(&text), text, modified }))
     }
 

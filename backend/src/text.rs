@@ -231,6 +231,15 @@ impl Clock {
     }
 }
 
+/// A file's size in a few characters: `812 B`, `14 KB`, `3.2 MB`.
+pub fn file_size(n: u64) -> String {
+    match n {
+        0..1024 => format!("{n} B"),
+        1024..1_048_576 => format!("{} KB", n / 1024),
+        _ => format!("{:.1} MB", n as f64 / 1_048_576.0),
+    }
+}
+
 /// Minute `minute` of the day as a clock shows it, `HH:MM`.
 pub fn hh_mm(minute: i64) -> String {
     format!("{:02}:{:02}", minute / 60, minute % 60)
