@@ -4,6 +4,12 @@ Janus 的版本按日期命名，新版本写在最上面，每节列出这一�
 
 Janus versions are named by date, newest first. Each section lists the changes of that version: what people can see, and bug fixes, performance and stability improvements (internal ones included), in Chinese and then in English. Write the section for a version in `CHANGELOG.md` before releasing it: the `Release` workflow uses that section as the GitHub Release notes and fails when there is no `## <version>` section. A release candidate (RC) gets a section too, titled with its version (`## 2026.11.27-rc.1`); when its changes ship in a stable version, merge those RC sections into the stable one. See [CI and releases](docs/operations/20261101-ci_release.md#release) for the format and the release steps.
 
+## 2026.12.07-rc.6
+
+- 改进（测试版）：Agent 会话卡片上的「Janus 对话」「Janus 团队」标着「Janus 数据库」，和下面的目录区分开，并写明读的是什么：你在对话里发的消息，团队的目标和你之后发的消息。
+
+- Improved (RC): Janus chats and Janus teams on the Agent sessions card are marked Janus database, apart from the folders below, and say what is read: what you sent in chats, and team goals with what you sent after.
+
 ## 2026.12.07-rc.5
 
 - 改进（测试版）：管家的「上下文 › 信息源」按「这台 Mac」「Apple 应用」「账号」「服务」四组排，「添加」菜单用同样的分组。每组标题旁写多久看一遍、要什么权限，替掉原来顶上那一大段说明；组里还能加的在最后一行列出来，点了直接加。
