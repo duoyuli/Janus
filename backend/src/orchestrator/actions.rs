@@ -1000,14 +1000,17 @@ impl App {
                 // Working again (it holds its slot as a running run now), or waiting for the person.
                 app.continuing.lock().unwrap().remove(&id);
                 if let Err(err) = resumed {
-                    let _ = app.record(
-                        &id,
-                        ev(
-                            EventKind::RunInterrupted,
-                            "janus",
-                            format!("服务重启后没能自动继续：{err:#}。可以从中断处继续"),
-                        )
-                        .data(json!({ "after": AfterRestart::Person, "error": format!("{err:#}") })),
+                    crate::config::logged(
+                        app.record(
+                            &id,
+                            ev(
+                                EventKind::RunInterrupted,
+                                "janus",
+                                format!("服务重启后没能自动继续：{err:#}。可以从中断处继续"),
+                            )
+                            .data(json!({ "after": AfterRestart::Person, "error": format!("{err:#}") })),
+                        ),
+                        "recording that a run did not continue after the restart",
                     );
                     crate::config::log(format!("could not continue run {id} after the restart: {err:#}"));
                 }

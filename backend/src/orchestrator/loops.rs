@@ -287,13 +287,16 @@ impl App {
         let mut def = self.loop_def(id)?;
         def.state = if pause { LoopState::Paused } else { LoopState::Active };
         self.save_loop(&def)?;
-        let _ = self.note(
-            &def.run,
-            ev(
-                if pause { EventKind::LoopPaused } else { EventKind::LoopResumed },
-                "user",
-                if pause { "暂停值班" } else { "继续值班" },
+        crate::config::logged(
+            self.note(
+                &def.run,
+                ev(
+                    if pause { EventKind::LoopPaused } else { EventKind::LoopResumed },
+                    "user",
+                    if pause { "暂停值班" } else { "继续值班" },
+                ),
             ),
+            "recording a Loop's pause",
         );
         self.set_timer(&def, def.next_wake(now_ms(), None, &self.time_zone()));
         self.loop_view(&def)
@@ -339,10 +342,13 @@ impl App {
     /// back from these records after a restart.
     fn set_timer(&self, def: &LoopDef, next: Option<(i64, WakeReason)>) {
         self.loops.timers.lock().unwrap().entry(def.id.clone()).or_default().next = next;
-        let _ = self.note(
-            &def.run,
-            ev(EventKind::LoopScheduled, "janus", "排好下次开工")
-                .data(json!({ "until": next.map(|n| n.0), "reason": next.map(|n| n.1) })),
+        crate::config::logged(
+            self.note(
+                &def.run,
+                ev(EventKind::LoopScheduled, "janus", "排好下次开工")
+                    .data(json!({ "until": next.map(|n| n.0), "reason": next.map(|n| n.1) })),
+            ),
+            "recording a Loop's next wake",
         );
         self.loops.bell.notify_one();
         let _ = self.changes.send(Change::Loop(def.id.clone()));
@@ -535,11 +541,11 @@ impl App {
             }
         }
         self.db.set_run_cwd(&def.run, &cwd.to_string_lossy())?;
-        let _ = self.record(
+        self.record(
             &def.run,
             ev(EventKind::LoopMoved, "janus", format!("工作区目录改为 {}，值班的会话随之移过去", cwd.display()))
                 .data(json!({ "from": was, "to": cwd })),
-        );
+        )?;
         Ok(())
     }
 
@@ -614,10 +620,13 @@ impl App {
             let Some(loop_id) = row.loop_id.as_deref() else { return };
             let Ok(def) = app.loop_def(loop_id) else { return };
             let key = row.dispatch_key.as_deref().unwrap_or("");
-            let _ = app.note(
-                &def.run,
-                ev(EventKind::LoopDispatchEnded, "janus", format!("派出的任务 {run_id}（{key}）{status}"))
-                    .data(json!({ "run": run_id, "key": key, "status": status })),
+            crate::config::logged(
+                app.note(
+                    &def.run,
+                    ev(EventKind::LoopDispatchEnded, "janus", format!("派出的任务 {run_id}（{key}）{status}"))
+                        .data(json!({ "run": run_id, "key": key, "status": status })),
+                ),
+                "recording that a dispatched run ended",
             );
             let _ = app.changes.send(Change::Loop(def.id.clone()));
             app.wake_loop_later(&def.id, WakeReason::Dispatch);
@@ -636,9 +645,12 @@ impl App {
         if let Some(run) = self.run(&def.run) {
             run.watch.lock().unwrap().remove(&SessionKey::Lead);
         }
-        let _ = self.note(
-            &def.run,
-            ev(EventKind::LoopFailed, "janus", format!("值班没能开工：{error}")).data(json!({ "error": error })),
+        crate::config::logged(
+            self.note(
+                &def.run,
+                ev(EventKind::LoopFailed, "janus", format!("值班没能开工：{error}")).data(json!({ "error": error })),
+            ),
+            "recording that a Loop's wake failed",
         );
         self.set_timer(def, def.next_wake(now_ms(), kept, &self.time_zone()));
         if let Some(reason) = pending {

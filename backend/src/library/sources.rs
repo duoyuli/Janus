@@ -381,7 +381,7 @@ impl App {
                     let _guard = self.library.lock.lock().await;
                     if let Ok(mut s) = self.source(&s.id) {
                         s.check_error = format!("自动更新失败：{e:#}");
-                        let _ = self.put_source(&s);
+                        crate::config::logged(self.put_source(&s), "storing a source's update error");
                     }
                 }
             }

@@ -208,16 +208,19 @@ fn the_route_table_lists_every_route() {
 }
 
 /// A write to the database whose failure is thrown away leaves what Janus holds in memory and
-/// what it finds after a restart apart, without a word (a run's status, an attempt's end). Its
-/// error goes up with `?`, or into Janus's log with `config::logged`.
+/// what it finds after a restart apart, without a word (a run's status, an attempt's end, an
+/// event). Its error goes up with `?`, or into Janus's log with `config::logged`. A store write is
+/// a call on the database (`.db.`) or on one of the writers over it: an event (`record`, `note`)
+/// or a stored object (`put_*`, `save_*`).
 #[test]
 fn no_database_write_is_thrown_away() {
+    let writes = [".db.", ".record(", ".note(", ".put_", ".save_"];
     let mut found = Vec::new();
     for path in sources("backend/src", &["rs"]) {
         let text = fs::read_to_string(&path).unwrap();
         for (i, line) in production(&path, &text).lines().enumerate() {
             let t = line.trim();
-            if t.strip_prefix("let _ = ").is_some_and(|r| r.contains(".db.")) {
+            if t.strip_prefix("let _ = ").is_some_and(|r| writes.iter().any(|w| r.contains(w))) {
                 found.push(format!("{}:{}: {t}", rel(&path), i + 1));
             }
         }

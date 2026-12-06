@@ -286,10 +286,13 @@ impl App {
     /// A run left the queue to start: set it up as it is now, or record why it cannot start.
     async fn start_queued(self: &Arc<Self>, id: &str) {
         if let Err(err) = self.start_run(id).await {
-            let _ = self.record(
-                id,
-                ev(EventKind::RunFailed, "janus", format!("任务没能开始：{err:#}"))
-                    .data(json!({ "error": format!("{err:#}") })),
+            crate::config::logged(
+                self.record(
+                    id,
+                    ev(EventKind::RunFailed, "janus", format!("任务没能开始：{err:#}"))
+                        .data(json!({ "error": format!("{err:#}") })),
+                ),
+                "recording that a run could not start",
             );
             if let Err(err) = self.set_stored_status(id, RunStatus::Failed) {
                 crate::config::log(format!("run {id} could not start nor be marked failed: {err:#}"));
