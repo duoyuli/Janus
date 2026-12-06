@@ -34,7 +34,7 @@ struct StewardTeamsPage: View {
         SectionTitle(title: L.text("哪些团队可以协作"), subtitle: teams["note"].str)
         choices
         let sent = teams["sent"].array
-        SectionTitle(title: L.text("最近派出的"), count: sent.isEmpty ? nil : sent.count, subtitle: L.text("最近 7 天管家派出的任务，新的在前"))
+        SectionTitle(title: L.text("最近派出的"), count: sent.isEmpty ? nil : sent.count, subtitle: teams["sentNote"].str)
         Card {
             if sent.isEmpty {
                 Text(L.text("还没有派出过任务")).foregroundStyle(.secondary)

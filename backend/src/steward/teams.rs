@@ -892,6 +892,11 @@ impl App {
             ),
             "drafts": drafts,
             "sent": sent,
+            "sentNote": tr!(
+                l,
+                "最近 {SENT_DAYS} 天管家派出的任务，新的在前",
+                "Runs the steward passed on in the last {SENT_DAYS} days, newest first"
+            ),
         }))
     }
 }

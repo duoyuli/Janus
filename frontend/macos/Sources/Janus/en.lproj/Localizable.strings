@@ -1612,11 +1612,7 @@
 "还没有操作记录。管家做的每件事都记在这里。" = "Nothing yet. Everything the steward does is listed here.";
 "马上从各个信息源收一遍新内容；平时系统通知每分钟、其他每 15 分钟自动收一次" = "Collect new items from every source now; it also does so every minute for notifications and every 15 minutes for the rest";
 "都只读，写简报和整理前也看一遍。" = "All read only; each is also read before a brief is written or the wiki is organized.";
-"选模型" = "Pick a model";
-"同意读取" = "Consent";
-"加信息源" = "Add sources";
 "先选一个模型" = "First, pick a model";
-"管家用你自己的模型接口，支持三种格式：OpenAI Chat Completions（OpenAI、OpenRouter、DeepSeek 和本机的模型服务大多用它）、OpenAI Responses 和 Anthropic Messages。" = "The steward uses your own model endpoint, in one of three formats: OpenAI Chat Completions (what OpenAI, OpenRouter, DeepSeek and most local model servers speak), OpenAI Responses, or Anthropic Messages.";
 "接口类型" = "Endpoint type";
 "接口地址" = "Endpoint URL";
 "密钥" = "Key";
@@ -1690,7 +1686,6 @@
 "怎么协作" = "How it works";
 "哪些团队可以协作" = "Which teams it may work with";
 "最近派出的" = "Passed on lately";
-"最近 7 天管家派出的任务，新的在前" = "Runs the steward passed on in the last 7 days, newest first";
 "还没有派出过任务" = "Nothing passed on yet";
 "打开任务" = "Open run";
 "它读哪些地方、做了什么、沉淀下什么" = "Where it reads, what it did, and what it kept";

@@ -421,7 +421,7 @@ struct StewardSetup: View {
 
     var body: some View {
         let step = view["setup"]["step"].str
-        let steps = [("model", L.text("选模型")), ("consent", L.text("同意读取")), ("sources", L.text("加信息源"))]
+        let steps = view["setup"]["steps"].array.map { ($0["id"].str, $0["label"].str) }
         let at = steps.firstIndex { $0.0 == step } ?? 0
         HStack(spacing: 14) {
             ForEach(Array(steps.enumerated()), id: \.offset) { i, s in
@@ -437,7 +437,7 @@ struct StewardSetup: View {
         if step == "model" || editModel {
             Card {
                 Text(L.text("先选一个模型")).font(.headline)
-                Text(L.text("管家用你自己的模型接口，支持三种格式：OpenAI Chat Completions（OpenAI、OpenRouter、DeepSeek 和本机的模型服务大多用它）、OpenAI Responses 和 Anthropic Messages。"))
+                Text(view["setup"]["apisNote"].str)
                     .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 StewardModelForm(store: store, setup: view["setup"]) { editModel = false }
             }

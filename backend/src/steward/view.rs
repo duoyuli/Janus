@@ -384,9 +384,20 @@ impl App {
             "setup": {
                 "name": s.name,
                 "step": step,
+                // The setup's steps in order, `step` among them.
+                "steps": [
+                    { "id": "model", "label": tr!(l, "选模型", "Pick a model") },
+                    { "id": "consent", "label": tr!(l, "同意读取", "Consent") },
+                    { "id": "sources", "label": tr!(l, "加信息源", "Add sources") },
+                ],
                 "api": s.api,
                 // The formats the settings offer, each with the path it requests and its defaults.
                 "apis": super::ApiKind::ALL.iter().map(|&k| api_choice(k, l)).collect::<Vec<_>>(),
+                "apisNote": tr!(
+                    l,
+                    "管家用你自己的模型接口，支持三种格式：OpenAI Chat Completions（OpenAI、OpenRouter、DeepSeek 和本机的模型服务大多用它）、OpenAI Responses 和 Anthropic Messages。",
+                    "The steward uses your own model endpoint, in one of three formats: OpenAI Chat Completions (what OpenAI, OpenRouter, DeepSeek and most local model servers speak), OpenAI Responses, or Anthropic Messages."
+                ),
                 "baseUrl": s.base_url,
                 "model": s.model,
                 "keySet": key_set,
