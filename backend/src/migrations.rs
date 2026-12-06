@@ -559,6 +559,20 @@ pub const MIGRATIONS: &[Migration] = &[
             ),
         ],
     },
+    Migration {
+        version: 57,
+        name: "管家不再整理文件夹：删掉整理方案（steward_proposals）和操作记录里提方案、按方案整理的行，文件夹信息源去掉「允许提整理方案」（organize），只读",
+        steps: &[Step::Sql(
+            "DROP TABLE IF EXISTS steward_proposals;
+             DELETE FROM steward_log WHERE kind IN ('proposed', 'applied');
+             UPDATE configs SET data = json_remove(data, '$.organize') WHERE kind = 'steward_source';",
+        )],
+    },
+    Migration {
+        version: 58,
+        name: "管家能改和关掉跟进：跟进记下管家关掉它的原因（closed_why），已有的为空（开着的，或你自己勾掉的）",
+        steps: &[Step::Custom(steps::steward::follow_ups_keep_why_closed)],
+    },
 ];
 
 /// The data version this build reads and writes.

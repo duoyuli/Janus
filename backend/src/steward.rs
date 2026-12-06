@@ -2,8 +2,8 @@
 //! person turns on (a folder, the records of their Claude Code and Codex sessions, the
 //! notifications of chosen apps) are collected into items in Janus's database; the steward reads
 //! them through its tools, keeps what it learns about the person in their wiki (`wiki`: Markdown
-//! files they can change themselves), writes a daily brief, answers in its conversation, notes
-//! follow-ups the person can pass to a team (`follow_ups`) and proposes changes to a folder.
+//! files they can change themselves), writes a daily brief, answers in its conversation and keeps
+//! the follow-ups the person can pass to a team (`follow_ups`).
 //!
 //! The agent is the pi SDK in a Node.js sidecar (`sidecar`), with the model, endpoint and key the
 //! person configured; it runs one short session per wake (a brief, a message) and has no tools but
@@ -12,11 +12,9 @@
 //! - reading items and the wiki, and keeping the wiki, it just does (each change a commit, logged
 //!   and undone by putting the page back), but what the person wrote there it only suggests
 //!   changing;
-//! - a follow-up it notes is done then reported, and can be taken back;
-//! - a change to a folder the person configured is only ever a proposal: each move and new folder
-//!   listed, nothing done until the person approves the ones they keep (`changes`), and undone
-//!   from the log afterwards. Nothing the steward reads (an item's text) can approve anything:
-//!   only the app's request does.
+//! - a follow-up it notes, changes or closes is done then reported, and can be taken back.
+//!
+//! It never changes the person's folders: it only reads them.
 //!
 //! Nothing here runs before the person has configured a model and accepted, in words, that what
 //! the sources hold is sent to that model (`consented_at`).
@@ -33,7 +31,6 @@ use std::collections::HashMap;
 use std::sync::Mutex;
 
 mod bplist;
-mod changes;
 mod follow_ups;
 mod judge;
 pub use judge::QUIET_TALK;
@@ -322,8 +319,6 @@ pub struct Source {
     /// A notifications source's apps that are read, each with its tier; an app not listed is off,
     /// and none listed reads none.
     pub apps: Vec<AppTier>,
-    /// Whether the steward may propose changes to a folder source; every one is approved first.
-    pub organize: bool,
     pub created_at: i64,
 }
 
@@ -583,7 +578,7 @@ impl App {
     }
 
     /// Remove everything the steward keeps: settings, key, sources, items, the wiki (its files
-    /// and history), proposals, follow-ups, messages and log, and the WeChat connection
+    /// and history), follow-ups, messages and log, and the WeChat connection
     /// (disconnected first). Its sidecar stays
     /// installed (it is cache).
     pub fn forget_steward(&self) -> Result<Value> {

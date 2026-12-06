@@ -2,7 +2,6 @@
 //! `testdata/fake_pi.py`), and what it may and may not do to a folder.
 
 use super::*;
-use crate::db::FolderOp;
 use crate::lang::Lang;
 use crate::orchestrator::{App, test_app};
 use std::path::{Path, PathBuf};
@@ -31,8 +30,8 @@ pub(super) fn ready(name: &str) -> (Arc<App>, PathBuf) {
     (app, d)
 }
 
-fn folder(app: &App, path: &Path, organize: bool) -> String {
-    let v = app.add_steward_source(&json!({ "kind": "folder", "path": path, "organize": organize })).unwrap();
+fn folder(app: &App, path: &Path) -> String {
+    let v = app.add_steward_source(&json!({ "kind": "folder", "path": path })).unwrap();
     v["id"].as_str().unwrap().to_string()
 }
 
@@ -58,7 +57,7 @@ fn setting_up_goes_model_then_consent_then_sources_and_the_key_stays_secret() {
     assert_eq!(step(&app), "consent");
     app.steward_consent(&json!({ "agree": true })).unwrap();
     assert_eq!(step(&app), "sources");
-    folder(&app, &dir("setup-folder"), false);
+    folder(&app, &dir("setup-folder"));
     assert_eq!(step(&app), Value::Null);
 
     let view = app.steward_view(Lang::Zh, None).unwrap().to_string();
@@ -85,7 +84,7 @@ async fn nothing_is_read_or_sent_before_the_person_consents() {
     let f = d.join("docs");
     std::fs::create_dir_all(&f).unwrap();
     std::fs::write(f.join("a.md"), "hello").unwrap();
-    folder(&app, &f, false);
+    folder(&app, &f);
     assert!(app.collect_steward(SourceKind::ALL).await.is_err());
     assert!(app.steward_message(&json!({ "text": "hi" })).await.is_err());
     assert_eq!(app.db.item_counts().unwrap().len(), 0);
@@ -106,7 +105,7 @@ async fn a_look_with_nothing_new_tells_the_app_once_its_minute_changes() {
     let f = d.join("notes");
     std::fs::create_dir_all(&f).unwrap();
     std::fs::write(f.join("a.md"), "x").unwrap();
-    let id = folder(&app, &f, false);
+    let id = folder(&app, &f);
     app.collect_steward(SourceKind::ALL).await.unwrap();
     app.steward.collected.lock().unwrap().get_mut(&id).unwrap().at -= 60_000;
     let mut heard = app.changes.subscribe();
@@ -131,7 +130,7 @@ async fn a_folder_is_collected_file_by_file_and_follows_changes() {
     std::fs::write(f.join(".secret"), "x").unwrap();
     std::fs::write(f.join("work/.hidden/a.md"), "x").unwrap();
     std::fs::write(f.join("node_modules/x/i.js"), "x").unwrap();
-    let id = folder(&app, &f, false);
+    let id = folder(&app, &f);
     let got = app.collect_steward(SourceKind::ALL).await.unwrap();
     assert_eq!((got["new"].as_i64(), got["note"].as_str()), (Some(2), Some("收进 2 条新内容")));
     let items = app.db.find_items(&[], None, 10).unwrap();
@@ -164,7 +163,7 @@ async fn a_folder_past_the_most_it_reads_keeps_what_it_did_not_get_to() {
     for n in 0..3000 {
         std::fs::write(f.join(format!("b{n:04}.txt")), "").unwrap();
     }
-    let id = folder(&app, &f, false);
+    let id = folder(&app, &f);
     app.collect_steward(SourceKind::ALL).await.unwrap();
     assert_eq!(app.db.item_keys(&id).unwrap().len(), 3000);
     // One more, first by name: the last by name is not read now, and is not taken for removed.
@@ -411,8 +410,8 @@ async fn a_message_wakes_the_agent_with_the_model_the_history_and_only_its_own_t
             "edit_page",
             "skip_page",
             "add_follow_up",
-            "list_folder",
-            "propose_folder_changes"
+            "update_follow_up",
+            "close_follow_up"
         ]
     );
 
@@ -421,10 +420,19 @@ async fn a_message_wakes_the_agent_with_the_model_the_history_and_only_its_own_t
     assert_eq!(history[0]["text"], "你好");
     assert_eq!(history[1]["role"], "assistant");
 
-    let reply = say(&app, "call approve_proposal {\"id\":\"p1\"}").await;
+    let reply = say(&app, "call propose_folder_changes {}").await;
     assert!(reply.contains("没有这个工具"), "{reply}");
     app.steward_message(&json!({ "text": "fail 模型不可用" })).await.unwrap_err();
-    assert!(app.steward_view(Lang::Zh, None).unwrap()["failure"].as_str().unwrap().contains("模型不可用"));
+    let failure = app.steward_view(Lang::Zh, None).unwrap()["failure"].as_str().unwrap().to_string();
+    assert!(failure.contains("回你的消息没做成：") && failure.contains("模型不可用"), "{failure}");
+    // A brief that failed earlier is not taken for the answer that failed later, nor the other way.
+    let earlier = super::Failure { at: crate::util::now_ms() - 60_000, why: "404 page not found".into() };
+    app.steward.failure.lock().unwrap().insert(super::work::Job::Brief, earlier);
+    let failure = app.steward_view(Lang::Zh, None).unwrap()["failure"].as_str().unwrap().to_string();
+    assert!(failure.contains("回你的消息没做成") && !failure.contains("404"), "the newest: {failure}");
+    say(&app, "好了吗").await;
+    let failure = app.steward_view(Lang::Zh, None).unwrap()["failure"].as_str().unwrap().to_string();
+    assert!(failure.contains("写简报没做成：404"), "the brief's, named as the brief's: {failure}");
     assert!(!app.steward_view(Lang::Zh, None).unwrap().to_string().contains("sk-secret-key-123"));
 }
 
@@ -442,109 +450,62 @@ async fn a_follow_up_is_done_then_reported_and_can_be_taken_back() {
     assert!(app.steward_view(Lang::Zh, None).unwrap()["today"]["followUps"].as_array().unwrap().is_empty());
 }
 
+/// What came in later keeps the follow-ups true: the steward closes one that is done and changes
+/// one whose time moved, each with its grounds, shown and undone like what it noted.
 #[tokio::test]
-async fn folder_changes_wait_for_approval_and_only_the_approved_ones_are_made() {
-    let (app, d) = ready("organize");
-    let f = d.join("downloads");
-    std::fs::create_dir_all(&f).unwrap();
-    for n in ["invoice-1.pdf", "invoice-2.pdf", "notes.txt"] {
-        std::fs::write(f.join(n), n).unwrap();
-    }
-    let read_only = folder(&app, &f, false);
-    let propose = |source: &str| {
-        format!(
-            r#"call propose_folder_changes {{"source":"{source}","title":"把发票放进一个文件夹","why":"下载目录里有两张发票","changes":[{{"op":"mkdir","path":"发票"}},{{"op":"move","from":"invoice-1.pdf","to":"发票/invoice-1.pdf"}},{{"op":"move","from":"invoice-2.pdf","to":"发票/invoice-2.pdf"}}]}}"#
-        )
+async fn the_steward_closes_and_changes_follow_ups_and_both_undo() {
+    let (app, _d) = ready("follow-up-keep");
+    say(&app, "call add_follow_up {\"text\":\"周五前回复王总的报价\"}\ncall add_follow_up {\"text\":\"周三前把接口文档发给小李\",\"due\":\"2099-01-07\"}").await;
+    let rows = |app: &App| app.steward_view(Lang::Zh, None).unwrap()["today"]["followUps"].as_array().unwrap().clone();
+    let id = |app: &App, text: &str| {
+        rows(app).iter().find(|f| f["text"] == text).unwrap()["id"].as_str().unwrap().to_string()
     };
-    let refused = say(&app, &propose(&read_only)).await;
-    assert!(refused.contains("没有允许整理"), "{refused}");
-    app.update_steward_source(&read_only, &json!({ "organize": true })).unwrap();
-    say(&app, &propose(&read_only)).await;
-    let again = say(&app, &propose(&read_only)).await;
-    assert!(again.contains("同样的方案已经在等"), "the same proposal is not made twice: {again}");
+    let (quote, docs) = (id(&app, "周五前回复王总的报价"), id(&app, "周三前把接口文档发给小李"));
+    // Every wake that may keep them sees them all, with their ids.
+    say(&app, "你好").await;
+    let system = started(&app)["system"].as_str().unwrap().to_string();
+    assert!(
+        system.contains(&format!("- {quote}：周五前回复王总的报价")) && system.contains("close_follow_up"),
+        "{system}"
+    );
+
+    let refused = say(&app, &format!("call close_follow_up {{\"id\":\"{quote}\"}}")).await;
+    assert!(refused.contains("why 要写"), "grounds are required: {refused}");
+    say(&app, &format!("call close_follow_up {{\"id\":\"{quote}\",\"why\":\"用户说报价昨天已经回了\"}}")).await;
+    say(&app, "call update_follow_up {\"id\":\"周三前把接口文档发给小李\",\"text\":\"周五前把接口文档发给小李\",\"due\":\"none\",\"why\":\"小李说周五前给就行\"}").await;
+    let closed = rows(&app).into_iter().find(|f| f["id"] == quote.as_str()).unwrap();
+    assert!(closed["done"] == true && closed["closed"] == "管家关掉：用户说报价昨天已经回了", "{closed}");
+    let changed = rows(&app).into_iter().find(|f| f["id"] == docs.as_str()).unwrap();
+    assert!(changed["text"] == "周五前把接口文档发给小李" && changed["due"].is_null(), "{changed}");
+    let again = say(&app, &format!("call close_follow_up {{\"id\":\"{quote}\",\"why\":\"x\"}}")).await;
+    assert!(again.contains("已经关掉了"), "{again}");
 
     let view = app.steward_view(Lang::Zh, None).unwrap();
-    assert_eq!(view["today"]["proposals"].as_array().unwrap().len(), 1);
-    let card = &view["today"]["proposals"][0];
-    let lines: Vec<&str> = card["changes"].as_array().unwrap().iter().map(|c| c["line"].as_str().unwrap()).collect();
-    assert_eq!(lines, ["新建文件夹 发票/", "invoice-1.pdf → 发票/invoice-1.pdf", "invoice-2.pdf → 发票/invoice-2.pdf"]);
-    assert!(card["keeps"].as_array().unwrap().iter().any(|k| k == "不删除任何文件"));
-    assert!(f.join("invoice-1.pdf").exists() && !f.join("发票").exists(), "nothing changes before approval");
+    let kept: Vec<Value> = view["messages"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .flat_map(|m| m["kept"].as_array().cloned().unwrap_or_default())
+        .collect();
+    let find =
+        |text: &str| kept.iter().find(|k| k["text"] == text).unwrap_or_else(|| panic!("{text}: {kept:?}")).clone();
+    let (close_row, change_row) = (find("关掉：周五前回复王总的报价"), find("改了：周五前把接口文档发给小李"));
+    assert!(close_row["canUndo"] == true && change_row["canUndo"] == true && close_row["label"] == "跟进");
+    let log = view["log"].to_string();
+    assert!(log.contains("关掉了跟进「周五前回复王总的报价」：用户说报价昨天已经回了"), "{log}");
 
-    let id = card["id"].as_str().unwrap();
-    // The new folder left out: the moves into it cannot be made.
-    assert!(app.approve_proposal(id, &json!({ "changes": [1] })).is_err());
-    assert!(f.join("invoice-1.pdf").exists());
-    let r = app.approve_proposal(id, &json!({ "changes": [0, 1] })).unwrap();
-    assert_eq!(r["done"], 2);
-    assert!(f.join("发票/invoice-1.pdf").exists() && f.join("invoice-2.pdf").exists(), "only the approved ones");
-    assert!(app.approve_proposal(id, &json!({})).is_err(), "a proposal is approved once");
-
-    let view = app.steward_view(Lang::Zh, None).unwrap();
-    let rows = view["log"][0]["rows"].as_array().unwrap();
-    let applied = rows.iter().find(|e| e["kind"] == "整理文件夹").unwrap().clone();
-    assert!(applied["action"] == "undo", "{applied}");
-    assert!(
-        rows.iter().all(|e| e["kind"] != "整理方案" || e["action"].is_null()),
-        "a decided proposal has nothing to open"
-    );
-    // The source moved to another folder: nothing is moved back there, and no undo is offered.
-    let elsewhere = d.join("elsewhere");
-    std::fs::create_dir_all(&elsewhere).unwrap();
-    let path = |p: &std::path::Path| json!({ "path": p.to_string_lossy() });
-    app.update_steward_source(&read_only, &path(&elsewhere)).unwrap();
-    let row = |app: &App| {
-        let view = app.steward_view(Lang::Zh, None).unwrap();
-        view["log"][0]["rows"].as_array().unwrap().iter().find(|e| e["id"] == applied["id"]).unwrap().clone()
-    };
-    assert!(row(&app)["action"].is_null(), "{}", row(&app));
-    let refused = app.undo_steward(applied["target"].as_str().unwrap()).await.unwrap_err().to_string();
-    assert!(refused.contains("换了文件夹"), "{refused}");
-    app.update_steward_source(&read_only, &path(&f)).unwrap();
-    assert_eq!(row(&app)["action"], "undo");
-    app.undo_steward(applied["target"].as_str().unwrap()).await.unwrap();
-    assert!(
-        f.join("invoice-1.pdf").exists() && !f.join("发票").exists(),
-        "undone: moved back, the folder made is gone"
-    );
-}
-
-#[test]
-fn a_change_never_leaves_the_folder_deletes_or_overwrites() {
-    let root = dir("changes");
-    std::fs::create_dir_all(root.join("a")).unwrap();
-    std::fs::write(root.join("a/x.txt"), "x").unwrap();
-    std::fs::write(root.join("y.txt"), "y").unwrap();
-    let outside = dir("changes-outside");
-    std::os::unix::fs::symlink(&outside, root.join("link")).unwrap();
-    let mv = |from: &str, to: &str| FolderOp::Move { from: from.into(), to: to.into() };
-    for (ops, why) in [
-        (vec![mv("y.txt", "../y.txt")], "不在这个文件夹里"),
-        (vec![mv("/etc/hosts", "h")], "不在这个文件夹里"),
-        (vec![mv("y.txt", "a/x.txt")], "不会覆盖"),
-        (vec![mv("y.txt", "link/y.txt")], "文件夹外面"),
-        (vec![mv("missing", "z")], "不存在"),
-        (vec![mv("a", "a/inner")], "自己里面"),
-        (vec![FolderOp::Mkdir { path: "a".into() }], "已经存在"),
-        (vec![FolderOp::Mkdir { path: "n/m".into() }], "上一级文件夹不存在"),
-        (vec![], "没有要改的"),
-    ] {
-        let err = format!("{:#}", changes::check(&root, &ops).unwrap_err());
-        assert!(err.contains(why), "{ops:?}: {err}");
-    }
-    // Later changes count the earlier ones: a folder made, then moved into, then renamed.
-    let ok = vec![FolderOp::Mkdir { path: "b".into() }, mv("y.txt", "b/y.txt"), mv("b", "c")];
-    changes::check(&root, &ok).unwrap();
-    let (done, err) = changes::apply(&root, &ok);
-    assert!(err.is_none() && done.len() == 3);
-    assert!(root.join("c/y.txt").exists());
-    assert!(std::fs::read_dir(&outside).unwrap().next().is_none(), "nothing went outside");
-
-    // A file put in the made folder since: undo leaves the folder and says so.
-    std::fs::write(root.join("c/new.txt"), "n").unwrap();
-    let left = changes::undo(&root, &done);
-    assert!(root.join("y.txt").exists(), "{left:?}");
-    assert_eq!(left.len(), 1, "{left:?}");
+    app.undo_steward(close_row["id"].as_str().unwrap()).await.unwrap();
+    app.undo_steward(change_row["id"].as_str().unwrap()).await.unwrap();
+    let back: Vec<(String, bool, Value)> = rows(&app)
+        .iter()
+        .map(|f| (f["text"].as_str().unwrap().to_string(), f["done"] == true, f["closed"].clone()))
+        .collect();
+    assert!(back.contains(&("周五前回复王总的报价".into(), false, Value::Null)), "open again: {back:?}");
+    assert!(back.iter().any(|(t, done, _)| t == "周三前把接口文档发给小李" && !done), "the words put back: {back:?}");
+    assert!(rows(&app).iter().any(|f| f["due"].is_string()), "and its due time");
+    // The person ticks it off: theirs, not the steward's.
+    app.edit_follow_up(&quote, Some(&json!({ "done": true }))).unwrap();
+    assert!(rows(&app).iter().all(|f| f["closed"].is_null()));
 }
 
 #[tokio::test]
@@ -553,7 +514,7 @@ async fn the_brief_comes_at_its_time_once_a_day() {
     let f = d.join("inbox");
     std::fs::create_dir_all(&f).unwrap();
     std::fs::write(f.join("meeting.md"), "周三 15:00 和设计评审").unwrap();
-    folder(&app, &f, false);
+    folder(&app, &f);
     app.save_steward_settings(&json!({ "briefAt": "" })).unwrap();
     app.steward_tick().await.unwrap();
     assert!(app.db.latest_brief().unwrap().is_none(), "turned off, no brief");
@@ -591,7 +552,7 @@ async fn it_looks_over_what_came_in_at_the_interval_chosen() {
     std::fs::create_dir_all(&f).unwrap();
     let old = std::fs::File::create(f.join("old.md")).unwrap();
     old.set_modified(std::time::SystemTime::now() - std::time::Duration::from_secs(5 * 3600)).unwrap();
-    folder(&app, &f, false);
+    folder(&app, &f);
     app.save_steward_settings(&json!({ "briefAt": "" })).unwrap();
     let start = app.cfg.layout.steward_tmp().join("start.json");
     let minutes_ago = |m: i64| *app.steward.organized.lock().unwrap() = Some(crate::util::now_ms() - m * 60 * 1000);
@@ -706,7 +667,7 @@ async fn forgetting_the_steward_removes_everything_it_keeps() {
     let f = d.join("docs");
     std::fs::create_dir_all(&f).unwrap();
     std::fs::write(f.join("a.md"), "a").unwrap();
-    folder(&app, &f, false);
+    folder(&app, &f);
     app.collect_steward(SourceKind::ALL).await.unwrap();
     say(&app, r#"call edit_page {"page":"我","kind":"me","summary":"x"}"#).await;
     say(&app, r#"call add_follow_up {"text":"回复王总"}"#).await;
@@ -726,7 +687,7 @@ async fn every_brief_is_kept_with_what_it_did_and_what_happened_after() {
     let f = d.join("notes");
     std::fs::create_dir_all(&f).unwrap();
     std::fs::write(f.join("promise.md"), "答应小李周五前回复接口文档").unwrap();
-    folder(&app, &f, false);
+    folder(&app, &f);
     app.steward_brief().await.unwrap();
     let first = app.db.latest_brief().unwrap().unwrap();
 
@@ -806,7 +767,16 @@ async fn the_brief_finds_follow_ups_and_organizing_keeps_the_wiki() {
     };
     assert_eq!(
         names(Job::Brief),
-        ["search_items", "read_item", "wiki_pages", "read_page", "wiki_search", "add_follow_up", "list_folder"]
+        [
+            "search_items",
+            "read_item",
+            "wiki_pages",
+            "read_page",
+            "wiki_search",
+            "add_follow_up",
+            "update_follow_up",
+            "close_follow_up"
+        ]
     );
     assert_eq!(
         names(Job::Organize),
@@ -818,8 +788,8 @@ async fn the_brief_finds_follow_ups_and_organizing_keeps_the_wiki() {
             "wiki_search",
             "edit_page",
             "skip_page",
-            "list_folder",
-            "propose_folder_changes"
+            "update_follow_up",
+            "close_follow_up"
         ]
     );
     assert_eq!(names(Job::Reply).len(), 10);

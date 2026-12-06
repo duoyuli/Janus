@@ -1591,6 +1591,65 @@ fn briefs_keep_what_came_in_and_looks_read_on() {
     let organized = rows.iter().filter(|r| r.1 == "organized").count();
     assert_eq!(organized, 1, "the wiki was written: the next look reads on from now");
     assert!(data("l-organized-56")["until"].as_i64().unwrap() > 1_000_000_000_000);
-    assert_eq!(data("a1")["path"], "/Users/me/Downloads");
-    assert!(data("a2")["path"].is_null(), "its source is gone: it cannot be undone anyway");
+    // Version 57 then drops what folder changes left: the steward no longer changes folders.
+    assert!(rows.iter().all(|r| r.1 != "applied"), "{rows:?}");
+}
+
+/// Version 58: a follow-up keeps why the steward closed it; those there were open, or the person's.
+#[test]
+fn follow_ups_keep_why_the_steward_closed_them() {
+    let path = temp_path("follow-up-closed");
+    drop(open(&path).unwrap());
+    let conn = Connection::open(&path).unwrap();
+    conn.execute_batch(
+        "ALTER TABLE steward_follow_ups DROP COLUMN closed_why;
+         INSERT INTO steward_follow_ups (id, text, created_at, done_at) VALUES ('t1', '回复', 0, 5);",
+    )
+    .unwrap();
+    conn.pragma_update(None, "user_version", 57).unwrap();
+    drop(conn);
+    open(&path).unwrap();
+    let conn = Connection::open(&path).unwrap();
+    let (done, why): (Option<i64>, Option<String>) = conn
+        .query_row("SELECT done_at, closed_why FROM steward_follow_ups WHERE id = 't1'", [], |r| {
+            Ok((r.get(0)?, r.get(1)?))
+        })
+        .unwrap();
+    assert_eq!((done, why), (Some(5), None), "ticked off by the person");
+}
+
+/// Version 57: the steward no longer tidies folders: proposals and their log rows go, and a folder
+/// source loses `organize`.
+#[test]
+fn folder_tidying_goes() {
+    let path = temp_path("no-folder-changes");
+    drop(open(&path).unwrap());
+    let conn = Connection::open(&path).unwrap();
+    conn.execute_batch(
+        r#"INSERT INTO steward_log (id, kind, data, at) VALUES
+             ('p1', 'proposed', '{"proposal":"p1","title":"t","count":1}', 100),
+             ('a1', 'applied', '{"proposal":"p1","done":[]}', 200),
+             ('f1', 'follow_up', '{"followUp":"t1","text":"x"}', 300);
+           INSERT INTO configs (kind, id, data, updated_at) VALUES ('steward_source', 's1',
+             '{"id":"s1","kind":"folder","name":"x","enabled":true,"path":"/x","records":[],"janus":[],"apps":[],"organize":true,"createdAt":0}', 0);"#,
+    )
+    .unwrap();
+    conn.pragma_update(None, "user_version", 56).unwrap();
+    drop(conn);
+    open(&path).unwrap();
+    let conn = Connection::open(&path).unwrap();
+    let kinds: Vec<String> = conn
+        .prepare("SELECT kind FROM steward_log")
+        .unwrap()
+        .query_map([], |r| r.get(0))
+        .unwrap()
+        .map(Result::unwrap)
+        .collect();
+    assert_eq!(kinds, ["follow_up"]);
+    let tables: i64 = conn
+        .query_row("SELECT COUNT(*) FROM sqlite_master WHERE name = 'steward_proposals'", [], |r| r.get(0))
+        .unwrap();
+    assert_eq!(tables, 0);
+    let source = config(&conn, "steward_source", "s1");
+    assert!(source.get("organize").is_none() && source["path"] == "/x", "{source}");
 }

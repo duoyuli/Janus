@@ -25,38 +25,6 @@ pub struct Item {
     pub at: i64,
 }
 
-/// One change in a folder: a new folder, or a file or folder moved (a rename is a move in place).
-/// Paths are relative to the source's folder.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-#[serde(tag = "op", rename_all = "camelCase")]
-pub enum FolderOp {
-    Mkdir { path: String },
-    Move { from: String, to: String },
-}
-
-wire_enum! {
-    /// Where a proposal is: waiting for the person, approved (some or all of its changes made),
-    /// or set aside.
-    pub enum ProposalStatus {
-        Open = "open",
-        Approved = "approved",
-        Dismissed = "dismissed",
-    }
-}
-
-/// Folder changes the steward proposed, waiting for the person.
-#[derive(Clone, Debug)]
-pub struct Proposal {
-    pub id: String,
-    pub source: String,
-    pub title: String,
-    pub why: String,
-    pub ops: Vec<FolderOp>,
-    pub status: ProposalStatus,
-    pub created_at: i64,
-    pub decided_at: Option<i64>,
-}
-
 wire_enum! {
     /// Who wrote a message of the steward's conversation.
     pub enum MessageKind {
@@ -123,11 +91,13 @@ wire_enum! {
         Suggested = "suggested",
         /// The steward noted a follow-up (`followUp`, `text`).
         FollowUp = "follow_up",
-        /// The steward proposed folder changes (`proposal`, `title`, `count`).
-        Proposed = "proposed",
-        /// The person approved some of a proposal's changes, and they were made (`proposal`,
-        /// `title`, `done`: the changes made, in order).
-        Applied = "applied",
+        /// The steward changed an open follow-up's words or due time because what it learned
+        /// changed it (`followUp`, `text`, `due`: as it made them; `was`: `{text, due}` before;
+        /// `why`).
+        FollowUpChanged = "follow_up_changed",
+        /// The steward closed an open follow-up: done, no longer needed or overtaken (`followUp`,
+        /// `text`, `why`).
+        FollowUpClosed = "follow_up_closed",
         /// A look over what came in woke the agent and went well (`since`, `until`: what it read,
         /// by when items came in, until the look began; `count`: how many were new). The next
         /// look reads from `until`; before the first, it goes a month back.
@@ -174,21 +144,6 @@ fn item_of(r: &rusqlite::Row) -> rusqlite::Result<Item> {
 }
 
 const ITEM: &str = "SELECT id, source, key, title, body, at FROM steward_items";
-
-fn proposal_of(r: &rusqlite::Row) -> rusqlite::Result<Proposal> {
-    let ops: String = r.get(4)?;
-    let status: String = r.get(5)?;
-    Ok(Proposal {
-        id: r.get(0)?,
-        source: r.get(1)?,
-        title: r.get(2)?,
-        why: r.get(3)?,
-        ops: serde_json::from_str(&ops).unwrap_or_default(),
-        status: ProposalStatus::parse(&status).unwrap_or(ProposalStatus::Dismissed),
-        created_at: r.get(6)?,
-        decided_at: r.get(7)?,
-    })
-}
 
 pub(super) fn message_of(r: &rusqlite::Row) -> rusqlite::Result<Message> {
     let kind: String = r.get(1)?;
@@ -381,47 +336,6 @@ impl Db {
         sql.push_str(&format!(" ORDER BY at DESC LIMIT {limit}"));
         let mut stmt = conn.prepare(&sql)?;
         let rows = stmt.query_map(rusqlite::params_from_iter(args), item_of)?;
-        Ok(rows.collect::<rusqlite::Result<_>>()?)
-    }
-
-    pub fn put_proposal(&self, p: &Proposal) -> Result<()> {
-        self.0.lock().unwrap().execute(
-            "INSERT INTO steward_proposals (id, source, title, why, ops, status, created_at, decided_at)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)
-             ON CONFLICT(id) DO UPDATE SET status = ?6, decided_at = ?8",
-            params![
-                p.id,
-                p.source,
-                p.title,
-                p.why,
-                serde_json::to_string(&p.ops)?,
-                p.status.as_str(),
-                p.created_at,
-                p.decided_at
-            ],
-        )?;
-        Ok(())
-    }
-
-    pub fn proposal(&self, id: &str) -> Result<Option<Proposal>> {
-        let conn = self.0.lock().unwrap();
-        Ok(conn
-            .query_row(
-                "SELECT id, source, title, why, ops, status, created_at, decided_at FROM steward_proposals WHERE id = ?1",
-                params![id],
-                proposal_of,
-            )
-            .optional()?)
-    }
-
-    /// Proposals still waiting for the person, oldest first.
-    pub fn open_proposals(&self) -> Result<Vec<Proposal>> {
-        let conn = self.0.lock().unwrap();
-        let mut stmt = conn.prepare(
-            "SELECT id, source, title, why, ops, status, created_at, decided_at FROM steward_proposals
-             WHERE status = 'open' ORDER BY created_at",
-        )?;
-        let rows = stmt.query_map([], proposal_of)?;
         Ok(rows.collect::<rusqlite::Result<_>>()?)
     }
 
@@ -621,7 +535,7 @@ impl Db {
             params![super::ConfigKind::Steward.as_str(), super::ConfigKind::StewardSource.as_str()],
         )?;
         tx.execute_batch(
-            "DELETE FROM steward_items; DELETE FROM steward_proposals;
+            "DELETE FROM steward_items;
              DELETE FROM steward_follow_ups; DELETE FROM steward_citations; DELETE FROM steward_suggestions; DELETE FROM steward_wiki_marks; DELETE FROM steward_messages; DELETE FROM steward_log;
              DELETE FROM steward_evidence; DELETE FROM steward_notice_cursors; DELETE FROM steward_gaps;
              DELETE FROM steward_weixin; DELETE FROM steward_weixin_seen; DELETE FROM steward_weixin_replies;

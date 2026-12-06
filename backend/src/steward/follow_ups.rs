@@ -16,6 +16,15 @@ use crate::util::{new_id, now_ms};
 use anyhow::{Context, Result, bail};
 use serde_json::{Value, json};
 
+/// The `why` a tool must give for changing or closing a follow-up.
+fn why(args: &Value) -> Result<String> {
+    let why = args["why"].as_str().map(str::trim).unwrap_or_default();
+    if why.is_empty() {
+        bail!("why 要写：依据是哪条信息");
+    }
+    Ok(crate::text::clip(why, 200))
+}
+
 /// The longest follow-up, and the longest goal the person may send.
 const TEXT_MAX: usize = 300;
 const GOAL_MAX: usize = 2000;
@@ -66,6 +75,7 @@ impl App {
             team,
             page,
             run: None,
+            closed_why: None,
         };
         self.db.put_follow_up(&f)?;
         super::tools::log(self, LogKind::FollowUp, json!({ "followUp": f.id, "text": f.text }))?;
@@ -76,22 +86,153 @@ impl App {
         ))
     }
 
-    /// The follow-ups still open, for a brief's prompt: what is noted already is not noted again.
+    /// The open follow-up a tool names (`id`: its id, or its words as listed), one the steward
+    /// may still change: not done, not out with a team.
+    fn open_follow_up(&self, args: &Value) -> Result<FollowUp> {
+        let id = args["id"].as_str().map(str::trim).unwrap_or_default();
+        if id.is_empty() {
+            bail!("id 要写：跟进列表里的 id");
+        }
+        let f = match self.db.follow_up(id)? {
+            Some(f) => f,
+            None => self
+                .db
+                .follow_ups(now_ms())?
+                .into_iter()
+                .find(|f| f.done_at.is_none() && f.text == id)
+                .context("没有这条跟进：id 要写跟进列表里的 id")?,
+        };
+        if f.done_at.is_some() {
+            bail!("这条跟进已经关掉了");
+        }
+        if self.follow_up_out(&f)? {
+            bail!("这条跟进已经派给团队了，由团队那边跟进，不用改");
+        }
+        Ok(f)
+    }
+
+    /// The `update_follow_up` tool: new words and/or due time (`none` takes it away) for an open
+    /// follow-up, with `why`. Logged with what it was, so it can be put back.
+    pub(super) fn update_follow_up(&self, args: &Value, l: Lang) -> Result<String> {
+        let mut f = self.open_follow_up(args)?;
+        let why = why(args)?;
+        let was = json!({ "text": f.text, "due": f.due });
+        if let Some(text) = args["text"].as_str().map(str::trim).filter(|t| !t.is_empty()) {
+            f.text = crate::text::clip(text, TEXT_MAX);
+        }
+        match args["due"].as_str().map(str::trim) {
+            None | Some("") => {}
+            Some("none") => f.due = None,
+            Some(raw) => f.due = Some(super::tools::due_ms(raw, &self.time_zone())?),
+        }
+        if was == json!({ "text": f.text, "due": f.due }) {
+            bail!("text 和 due 都没变：要改就给出新的");
+        }
+        self.db.put_follow_up(&f)?;
+        super::tools::log(
+            self,
+            LogKind::FollowUpChanged,
+            json!({ "followUp": f.id, "text": f.text, "due": f.due, "was": was, "why": why }),
+        )?;
+        Ok(tr!(
+            l,
+            "已改好这条跟进，用户能看到，也能撤销。",
+            "The follow-up is changed; the person sees it and may undo it."
+        ))
+    }
+
+    /// The `close_follow_up` tool: an open follow-up closed with `why`, for what the steward learned
+    /// settled it. Logged; undoing it opens the follow-up again.
+    pub(super) fn close_follow_up(&self, args: &Value, l: Lang) -> Result<String> {
+        let mut f = self.open_follow_up(args)?;
+        let why = why(args)?;
+        f.done_at = Some(now_ms());
+        f.closed_why = Some(why.clone());
+        self.db.put_follow_up(&f)?;
+        super::tools::log(self, LogKind::FollowUpClosed, json!({ "followUp": f.id, "text": f.text, "why": why }))?;
+        Ok(tr!(
+            l,
+            "已关掉这条跟进，用户能看到原因，也能撤销。",
+            "The follow-up is closed; the person sees why and may undo it."
+        ))
+    }
+
+    /// Undo what the steward did to follow-up `id`: put back its words and due time (`was`), or
+    /// open it again.
+    pub(super) fn undo_follow_up(&self, id: &str, was: Option<&Value>) -> Result<()> {
+        let mut f = self.db.follow_up(id)?.context("这条跟进已经删了")?;
+        match was {
+            Some(was) => {
+                f.text = was["text"].as_str().unwrap_or_default().to_string();
+                f.due = was["due"].as_i64();
+            }
+            None => {
+                f.done_at = None;
+                f.closed_why = None;
+            }
+        }
+        self.db.put_follow_up(&f)
+    }
+
+    /// Why what the steward did to follow-up `id` cannot be undone now; none when it can. A change
+    /// is undone while the follow-up is as the change left it; a close while it is still closed by
+    /// it. Neither once the follow-up is out with a team.
+    pub(super) fn follow_up_undo_blocked(&self, d: &Value, kind: LogKind) -> Result<Option<String>> {
+        let Some(f) = self.db.follow_up(d["followUp"].as_str().unwrap_or_default())? else {
+            return Ok(Some("这条跟进已经删了".into()));
+        };
+        if self.follow_up_out(&f)? {
+            return Ok(Some("这条跟进已经派给团队了：先停止那个任务".into()));
+        }
+        Ok(match kind {
+            LogKind::FollowUpChanged if f.done_at.is_some() => Some("这条跟进已经关掉了".into()),
+            LogKind::FollowUpChanged if d["text"] != f.text.as_str() || d["due"].as_i64() != f.due => {
+                Some("这条跟进之后又改过".into())
+            }
+            LogKind::FollowUpClosed if f.done_at.is_none() || f.closed_why.is_none() => {
+                Some("这条跟进已经重新打开或被你勾掉了".into())
+            }
+            _ => None,
+        })
+    }
+
+    /// The follow-ups still open, for a wake's system prompt: each with its id, so the steward can
+    /// change or close it as what it reads says, and does not note it again.
     pub(super) fn open_follow_ups_text(&self, l: Lang) -> Result<String> {
+        let c = self.clock();
+        let workspaces = self.workspaces()?;
         let open: Vec<String> = self
             .db
             .follow_ups(now_ms())?
             .iter()
             .filter(|f| f.done_at.is_none())
-            .map(|f| format!("- {}", f.text))
+            .map(|f| {
+                let mut line = format!(
+                    "- {}：{}（{}",
+                    f.id,
+                    f.text,
+                    tr!(l, "记于 {}", "noted {}", c.format(f.created_at, "%Y-%m-%d"))
+                );
+                if let Some(due) = f.due {
+                    line.push_str(&tr!(l, "，截止 {}", ", due {}", c.format(due, "%Y-%m-%d %H:%M")));
+                }
+                if let Some(w) = f.team.as_deref().and_then(|t| workspaces.iter().find(|w| w.id == t)) {
+                    line.push_str(&tr!(l, "，{} 团队的事", ", the {} team's", w.name));
+                }
+                if self.follow_up_out(f).unwrap_or(false) {
+                    line.push_str(&tr!(l, "，已派给团队", ", passed to the team"));
+                }
+                line.push_str(&tr!(l, "）", ")"));
+                line
+            })
             .collect();
         if open.is_empty() {
-            return Ok(String::new());
+            return Ok(tr!(l, "\n\n还开着的跟进：没有。", "\n\nOpen follow-ups: none."));
         }
         Ok(tr!(
             l,
-            "\n\n已经记着、还没做完的跟进（不要重复记）：\n{}",
-            "\n\nFollow-ups noted and still open (do not note them again):\n{}",
+            "\n\n还开着的跟进（不要重复记；新信息表明哪条做完了、不再需要或被取代，用 close_follow_up 关掉；内容或时间变了用 update_follow_up 改；已派给团队的不用管）：\n{}",
+            "\n\nOpen follow-ups (do not note them again; when new information shows one is done, no longer needed or overtaken, close it with close_follow_up; when what it is or when it is due changed, change it with update_follow_up; leave the ones passed to a team):\n{}",
             open.join("\n")
         ))
     }
@@ -125,6 +266,8 @@ impl App {
             None => self.db.drop_follow_up(id)?,
             Some(b) => {
                 f.done_at = b["done"].as_bool().unwrap_or(true).then(now_ms);
+                // The person's own say: ticked off by them, or open again.
+                f.closed_why = None;
                 self.db.put_follow_up(&f)?;
             }
         }
@@ -233,6 +376,8 @@ impl App {
                     "id": f.id,
                     "text": f.text,
                     "done": f.done_at.is_some(),
+                    // Why the steward closed it, worded: none while open or ticked off by the person.
+                    "closed": f.closed_why.as_ref().map(|why| tr!(l, "管家关掉：{why}", "Closed by the steward: {why}")),
                     "due": f.due.map(|d| c.date_time(d, l)),
                     "overdue": f.done_at.is_none() && f.due.is_some_and(|d| d < now),
                     "page": f.page,

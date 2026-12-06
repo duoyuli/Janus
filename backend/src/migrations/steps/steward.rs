@@ -55,10 +55,17 @@ pub fn assistant_becomes_steward(tx: &Transaction) -> Result<usize> {
             tx.query_row("SELECT COUNT(*) > 0 FROM sqlite_master WHERE type = 'table' AND name = ?1", [&new], |r| {
                 r.get(0)
             })?;
-        // Run again on a database that has both (its version set back), the rows join the new table.
+        // Run again on a database that has both (its version set back), the rows join the new table,
+        // column by column: a later version may have added columns to it.
         if there {
+            let columns: Vec<String> = tx
+                .prepare(&format!("SELECT name FROM pragma_table_info('{name}')"))?
+                .query_map([], |r| r.get::<_, String>(0))?
+                .map(|c| c.map(|c| format!("\"{c}\"")))
+                .collect::<rusqlite::Result<_>>()?;
+            let columns = columns.join(", ");
             tx.execute_batch(&format!(
-                "INSERT OR IGNORE INTO \"{new}\" SELECT * FROM \"{name}\"; DROP TABLE \"{name}\";"
+                "INSERT OR IGNORE INTO \"{new}\" ({columns}) SELECT {columns} FROM \"{name}\"; DROP TABLE \"{name}\";"
             ))?;
         } else {
             tx.execute_batch(&format!("ALTER TABLE \"{name}\" RENAME TO \"{new}\";"))?;
@@ -291,4 +298,10 @@ pub fn briefs_keep_what_came_in(tx: &Transaction) -> Result<usize> {
     }
     changed += tx.execute("DELETE FROM steward_log WHERE kind = 'collected'", [])?;
     Ok(changed)
+}
+
+/// Version 58: a follow-up keeps why the steward closed it (`closed_why`); the ones there are
+/// open, or were ticked off by the person.
+pub fn follow_ups_keep_why_closed(tx: &Transaction) -> Result<usize> {
+    super::add_columns(tx, "steward_follow_ups", &[("closed_why", "TEXT")])
 }

@@ -533,7 +533,7 @@ impl App {
                 "model": s.model,
                 "key": key,
                 "admit": true,
-                "system": prompts::judge_system(l, s.name(), &c.format(c.now, "%Y-%m-%d %H:%M %Z")),
+                "system": prompts::judge_system(l, s.name(), &c.now_line()),
                 "history": [],
                 "prompt": self.wiki_slices(&event_words(&claim), l) + &judge_prompt(&claim, &c, l),
                 "tools": submit_definition(l),

@@ -1,13 +1,12 @@
 //! What the app shows of the steward, written here in the person's language: where setting it up
-//! stands, today (the brief, proposals waiting for approval with each change spelled out,
-//! follow-ups with the team each can go to, what it did), the conversation, the sources, the wiki
+//! stands, today (the brief, follow-ups with the team each can go to, what it did), the conversation, the sources, the wiki
 //! and the log. The app only lays it out.
 // @project-doc docs/interfaces/20261031-http_api.md#steward
 
 use super::sidecar::Install;
 use super::work::Job;
 use super::{Source, SourceKind};
-use crate::db::{FolderOp, LogEntry, LogKind, MessageKind, Via, WeixinDelivery};
+use crate::db::{LogEntry, LogKind, MessageKind, Via, WeixinDelivery};
 use crate::lang::{Lang, tr};
 use crate::orchestrator::App;
 use crate::text::Clock;
@@ -18,32 +17,6 @@ const DAY_MS: i64 = 24 * 3600 * 1000;
 /// How many log entries and conversation messages the view carries.
 const LOG_MAX: usize = 100;
 const MESSAGES_DAYS: i64 = 7;
-
-/// One change of a proposal in words: what moves where, what folder is new.
-fn op_line(op: &FolderOp, l: Lang) -> (&'static str, String) {
-    match op {
-        FolderOp::Mkdir { path } => ("mkdir", tr!(l, "新建文件夹 {path}/", "New folder {path}/")),
-        FolderOp::Move { from, to } => {
-            let (fa, fb) = (std::path::Path::new(from), std::path::Path::new(to));
-            let line = if fa.parent() == fb.parent() {
-                tr!(l, "{from} 改名为 {}", "Rename {from} to {}", fb.file_name().unwrap_or_default().to_string_lossy())
-            } else {
-                tr!(l, "{from} → {to}", "{from} → {to}")
-            };
-            ("move", line)
-        }
-    }
-}
-
-/// What approving a proposal never does, said on every card.
-fn keeps(l: Lang) -> Vec<String> {
-    vec![
-        tr!(l, "不删除任何文件", "Nothing is deleted"),
-        tr!(l, "不覆盖已有的文件", "Nothing is overwritten"),
-        tr!(l, "不改文件的内容", "No file's content changes"),
-        tr!(l, "列出的以外，别的文件都不动", "Nothing outside this list moves"),
-    ]
-}
 
 /// What log row `e` says it did. Whether it can be undone now is `App::undo_blocked`.
 fn log_line(e: &LogEntry, l: Lang) -> String {
@@ -67,16 +40,11 @@ fn log_line(e: &LogEntry, l: Lang) -> String {
             s(&d["text"])
         ),
         LogKind::FollowUp => tr!(l, "记了一条跟进：{}", "Noted a follow-up: {}", s(&d["text"])),
-        LogKind::Proposed => tr!(
-            l,
-            "提了整理方案「{}」，{} 项改动，等你审批",
-            "Proposed \"{}\", {} changes, for your approval",
-            s(&d["title"]),
-            d["count"]
-        ),
-        LogKind::Applied => {
-            let n = d["done"].as_array().map(Vec::len).unwrap_or(0);
-            tr!(l, "按你的批准整理了「{}」：{} 项改动", "Made {1} changes of \"{0}\" you approved", s(&d["title"]), n)
+        LogKind::FollowUpChanged => {
+            tr!(l, "改了跟进「{}」：{}", "Changed the follow-up \"{}\": {}", s(&d["text"]), s(&d["why"]))
+        }
+        LogKind::FollowUpClosed => {
+            tr!(l, "关掉了跟进「{}」：{}", "Closed the follow-up \"{}\": {}", s(&d["text"]), s(&d["why"]))
         }
         LogKind::Organized => tr!(l, "整理了 {} 条新内容", "Looked over {} new items", d["count"]),
         LogKind::Inspected => match d["changed"].as_u64().unwrap_or(0) {
@@ -183,9 +151,7 @@ fn context_lines(reading: usize, pages: usize, did_today: usize, l: Lang) -> Val
 fn kind_label(kind: LogKind, l: Lang) -> Option<String> {
     Some(match kind {
         LogKind::Wiki | LogKind::Suggested => "Wiki".to_string(),
-        LogKind::FollowUp => tr!(l, "跟进", "Follow-up"),
-        LogKind::Proposed => tr!(l, "整理方案", "Proposal"),
-        LogKind::Applied => tr!(l, "整理文件夹", "Folder"),
+        LogKind::FollowUp | LogKind::FollowUpChanged | LogKind::FollowUpClosed => tr!(l, "跟进", "Follow-up"),
         LogKind::Brief => tr!(l, "简报", "Brief"),
         LogKind::Inspected => tr!(l, "巡检", "Inspection"),
         LogKind::Judged => tr!(l, "告诉你", "Told you"),
@@ -198,7 +164,7 @@ fn kind_label(kind: LogKind, l: Lang) -> Option<String> {
 }
 
 /// What one wake kept, as a reply shows it under its text: each change of the wiki, each
-/// follow-up and proposal, to undo where it can be (`can_undo`).
+/// follow-up, to undo where it can be (`can_undo`).
 fn kept(entries: &[&LogEntry], can_undo: impl Fn(&LogEntry) -> bool, l: Lang) -> Vec<Value> {
     entries
         .iter()
@@ -218,7 +184,12 @@ fn kept(entries: &[&LogEntry], can_undo: impl Fn(&LogEntry) -> bool, l: Lang) ->
                     d["text"].as_str().unwrap_or_default()
                 ),
                 LogKind::FollowUp => d["text"].as_str().unwrap_or_default().to_string(),
-                LogKind::Proposed | LogKind::Applied => d["title"].as_str().unwrap_or_default().to_string(),
+                LogKind::FollowUpChanged => {
+                    tr!(l, "改了：{}", "Changed: {}", d["text"].as_str().unwrap_or_default())
+                }
+                LogKind::FollowUpClosed => {
+                    tr!(l, "关掉：{}", "Closed: {}", d["text"].as_str().unwrap_or_default())
+                }
                 _ => log_line(e, l),
             };
             Some(json!({
@@ -267,43 +238,24 @@ impl App {
             _ => None,
         };
         let failure = match &install {
-            Install::Failed(e) => Some(e.clone()),
-            // The judgment's failure is on its own page: it does not hold the rest back.
+            Install::Failed(e) => {
+                Some(tr!(l, "管家的运行组件没装好：{e}", "The steward's runtime did not install: {e}"))
+            }
+            // The judgment's failure is on its own page: it does not hold the rest back. The
+            // newest of the others, saying which work it was and when: a brief that failed in the
+            // morning is not taken for the answer just given.
             _ => {
                 let failure = self.steward.failure.lock().unwrap();
                 [Job::Reply, Job::Test, Job::Brief, Job::Organize, Job::Inspect]
                     .iter()
-                    .find_map(|j| failure.get(j).map(|f| f.why.clone()))
+                    .filter_map(|&j| failure.get(&j).map(|f| (j, f)))
+                    .max_by_key(|(_, f)| f.at)
+                    .map(|(j, f)| failed_line(j, &f.why, &c.date_time(f.at, l), l))
             }
         };
 
         let names: std::collections::HashMap<&str, &str> =
             sources.iter().map(|s| (s.id.as_str(), s.name.as_str())).collect();
-        let proposals: Vec<Value> = self
-            .db
-            .open_proposals()?
-            .iter()
-            .map(|p| {
-                let changes: Vec<Value> = p
-                    .ops
-                    .iter()
-                    .enumerate()
-                    .map(|(i, op)| {
-                        let (kind, line) = op_line(op, l);
-                        json!({ "index": i, "kind": kind, "line": line })
-                    })
-                    .collect();
-                json!({
-                    "id": p.id,
-                    "title": p.title,
-                    "why": p.why,
-                    "source": names.get(p.source.as_str()).copied().unwrap_or_default(),
-                    "at": c.date_time(p.created_at, l),
-                    "changes": changes,
-                    "keeps": keeps(l),
-                })
-            })
-            .collect();
         let follow_ups = self.follow_up_rows(&c, l)?;
         let (midnight, _) = c.today();
         let entries = self.db.log(LOG_MAX)?;
@@ -373,7 +325,6 @@ impl App {
                         vec![]
                     },
                     "apps": s.apps,
-                    "organize": s.organize,
                     "count": count,
                     "line": source_line(s, count, collected.get(&s.id), l, &c),
                     "error": collected.get(&s.id).and_then(|c| c.error.clone()),
@@ -429,7 +380,7 @@ impl App {
                             "The whole brief goes through WeChat's servers. WeChat takes it only within 24 hours of your last message there; after that it waits until you next write."
                         )
                     } else {
-                        tr!(l, "先在管家设置的「微信」里连上微信。", "Connect WeChat first, under WeChat in the steward's settings.")
+                        tr!(l, "先在「设置 › 管家」的「微信」里连上微信。", "Connect WeChat first, under WeChat in Settings › Steward.")
                     },
                 }],
                 "organizeMinutes": s.organize_minutes,
@@ -455,7 +406,6 @@ impl App {
             "failure": failure,
             "glance": glance(sources.iter().filter(|s| s.enabled).count(), last_look, &c, l),
             "today": {
-                "proposals": proposals,
                 "followUps": follow_ups,
                 // The teams a follow-up can go to.
                 "sendTo": self.follow_up_targets()?,
@@ -475,10 +425,8 @@ impl App {
     }
 
     /// 操作记录: what it did, by day, newest first, with the briefs it wrote; each row with what
-    /// can be done about it (undo it, see the brief while it is kept, see the proposal while it
-    /// waits).
+    /// can be done about it (undo it, see the brief while it is kept).
     fn log_page(&self, entries: &[LogEntry], briefs: &[crate::db::Message], c: &Clock, l: Lang) -> Result<Value> {
-        let open: Vec<String> = self.db.open_proposals()?.into_iter().map(|p| p.id).collect();
         let look = self.undo_look();
         let rows: Vec<(i64, Value)> = entries
             .iter()
@@ -496,12 +444,9 @@ impl App {
                     ));
                 }
                 let line = log_line(e, l);
-                let proposal =
-                    e.data["proposal"].as_str().filter(|p| e.kind == LogKind::Proposed && open.iter().any(|o| o == p));
-                let (action, target) = match (self.undo_blocked(e, &look).is_none(), proposal) {
-                    (true, _) => (Some("undo"), Some(e.id.clone())),
-                    (false, Some(p)) => (Some("proposal"), Some(p.to_string())),
-                    _ => (None, None),
+                let (action, target) = match self.undo_blocked(e, &look) {
+                    None => (Some("undo"), Some(e.id.clone())),
+                    Some(_) => (None, None),
                 };
                 Some((
                     e.at,
@@ -581,6 +526,19 @@ fn unanswered_because(d: WeixinDelivery, l: Lang) -> Option<Value> {
 
 /// How often it looks over what came in, as the choices and the button say it.
 /// What a tier is called.
+/// What failed, as the page says it: which work, when, and why.
+fn failed_line(job: Job, why: &str, when: &str, l: Lang) -> String {
+    let what = match job {
+        Job::Brief => tr!(l, "写简报", "Writing the brief"),
+        Job::Organize => tr!(l, "整理新内容", "Looking over what came in"),
+        Job::Inspect => tr!(l, "巡检 Wiki", "Inspecting the wiki"),
+        Job::Reply => tr!(l, "回你的消息", "Answering your message"),
+        Job::Test => tr!(l, "试连模型", "Trying the model"),
+        Job::Judge => tr!(l, "判断刚来的事", "Judging what came in"),
+    };
+    tr!(l, "{when} {what}没做成：{why}", "{what} failed ({when}): {why}")
+}
+
 fn tier_label(t: super::Tier, l: Lang) -> String {
     match t {
         super::Tier::Off => tr!(l, "不读", "Off"),

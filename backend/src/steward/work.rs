@@ -4,20 +4,18 @@
 //! Notifications are collected every minute (macOS keeps them only a while), the other sources
 //! every quarter hour, and all of them before a brief or a look.
 //!
-//! The person's actions: approve some changes of a proposal (they are made and logged), set one
-//! aside, undo a logged action (a page of the wiki put back, a follow-up taken back, folder
-//! changes moved back, a run passed on stopped).
+//! The person's action: undo a logged action (a page of the wiki put back, a follow-up taken back
+//! or reopened, a run passed on stopped).
 // @project-doc docs/domains/20261202-steward.md#wakes
 
-use super::{Source, SourceKind, changes, prompts, tools};
+use super::{Source, SourceKind, prompts, tools};
 use crate::attachments::Checked;
-use crate::db::{FolderOp, LogEntry, LogKind, Message, MessageKind, Picture, ProposalStatus, Via};
+use crate::db::{LogEntry, LogKind, Message, MessageKind, Picture, Via};
 use crate::lang::tr;
 use crate::orchestrator::App;
 use crate::util::{new_id, now_ms};
 use anyhow::{Context, Result, bail};
 use serde_json::{Value, json};
-use std::path::Path;
 use std::sync::Arc;
 
 /// How often folders and session records are collected while the steward is set up.
@@ -46,7 +44,7 @@ pub enum Job {
     /// The daily brief: what the person has to do and what is still unsettled; it notes
     /// follow-ups.
     Brief,
-    /// Looking over what came in for who the person is (the wiki) and folders to tidy; no brief.
+    /// Looking over what came in for who the person is (the wiki); no brief.
     Organize,
     /// The nightly inspection of the wiki as it is: duplicates, stale items, missing links; no
     /// new items.
@@ -60,15 +58,16 @@ pub enum Job {
 impl Job {
     /// Whether this wake may use a tool for `p`. The brief and organizing have different ends:
     /// the brief finds what the person has to do (follow-ups), organizing finds who they are (the
-    /// wiki) and folders to tidy. An answer to the person may do whatever they ask, and only it reaches
+    /// wiki). Each of them, as the nightly inspection, keeps the follow-ups already noted true
+    /// (`Keep`). An answer to the person may do whatever they ask, and only it reaches
     /// the teams; a test nothing.
     // @project-doc docs/domains/20261202-steward.md#teams
     pub fn may_use(self, p: tools::Purpose) -> bool {
         use tools::Purpose::*;
         match self {
-            Job::Brief => matches!(p, Read | FollowUp),
-            Job::Organize => matches!(p, Read | Wiki | Folder),
-            Job::Inspect => matches!(p, Read | Wiki),
+            Job::Brief => matches!(p, Read | FollowUp | Keep),
+            Job::Organize => matches!(p, Read | Wiki | Keep),
+            Job::Inspect => matches!(p, Read | Wiki | Keep),
             Job::Reply => true,
             Job::Test | Job::Judge => false,
         }
@@ -172,11 +171,15 @@ impl App {
             let l = self.language();
             let c = self.clock();
             let sources = self.db.list::<Source>()?;
-            let mut system = prompts::system(l, settings.name(), &sources, &c.format(c.now, "%Y-%m-%d %H:%M %Z"));
+            let mut system = prompts::system(l, settings.name(), &sources, &c.now_line());
             let teams = if job.may_use(tools::Purpose::Team) { self.teams_prompt(&settings, l)? } else { None };
             if let Some(teams) = &teams {
                 system.push_str("\n\n");
                 system.push_str(teams);
+            }
+            // What it may keep true: every wake that may change or close a follow-up sees them all.
+            if job.may_use(tools::Purpose::Keep) {
+                system.push_str(&self.open_follow_ups_text(l)?);
             }
             let start = json!({
                 "type": "start",
@@ -229,8 +232,7 @@ impl App {
         let since = c.format(since, "%Y-%m-%d %H:%M");
         let journal = [c.now - 24 * 3600 * 1000, c.now].map(|t| c.format(t, "%Y-%m-%d")).join(l.pick("、", ", "));
         let id = new_id("b");
-        let prompt =
-            prompts::brief(l, &since, &journal) + &new + &self.open_follow_ups_text(l)? + &self.follow_up_teams(l)?;
+        let prompt = prompts::brief(l, &since, &journal) + &new + &self.follow_up_teams(l)?;
         let text = self.wake(Job::Brief, Some(&id), prompt, vec![]).await?;
         let m = Message { id, kind: MessageKind::Brief, text, at: now_ms(), via: Via::App, images: vec![] };
         // What came in for it, kept with it: items go (notifications after 30 days), the count stays.
@@ -603,7 +605,7 @@ impl App {
 
     /// Look over what came in since `since` (the `first` look, a month back, marks no page new to
     /// the person): collect, and when anything is new, wake the agent to keep the wiki up to date
-    /// (and propose folder changes it may). No brief is written; what it changed is logged as
+    /// No brief is written; what it changed is logged as
     /// always, and appended to the wiki's `log.md` with the pages it let be. A failure is not
     /// retried before the next interval.
     pub async fn steward_organize(self: &Arc<Self>, since: i64, first: bool) -> Result<()> {
@@ -623,8 +625,7 @@ impl App {
         let l = self.language();
         let c = self.clock();
         let prompt = prompts::organize(l, &c.format(since, "%Y-%m-%d %H:%M"), &super::wiki::me_name(l))
-            + &tools::new_items(self, since, l)?
-            + &self.open_proposals_text(l)?;
+            + &tools::new_items(self, since, l)?;
         let woke = self.wiki_wake(Job::Organize, prompt, first, &c.format(started, "%Y-%m-%d %H:%M"), None).await;
         *self.steward.looked.lock().unwrap() = Some(now_ms());
         woke?;
@@ -654,114 +655,33 @@ impl App {
         Ok(())
     }
 
-    /// Approve the changes of proposal `id` at `changes` (their positions; all when none are
-    /// named): they are made in order, and what was made is logged so it can be undone.
-    pub fn approve_proposal(&self, id: &str, body: &Value) -> Result<Value> {
-        let mut p = self.db.proposal(id)?.context("没有这个方案")?;
-        if p.status != ProposalStatus::Open {
-            bail!("这个方案已经处理过了");
-        }
-        let source = self.db.get::<Source>(&p.source)?.context("这个方案的文件夹信息源已经删了")?;
-        let picked: Vec<FolderOp> = match body["changes"].as_array() {
-            Some(at) => {
-                let mut idx: Vec<usize> = at.iter().filter_map(|v| v.as_u64().map(|n| n as usize)).collect();
-                idx.sort_unstable();
-                idx.dedup();
-                idx.iter().map(|i| p.ops.get(*i).cloned().context("没有这一项改动")).collect::<Result<_>>()?
-            }
-            None => p.ops.clone(),
-        };
-        if picked.is_empty() {
-            bail!("一项都没有选");
-        }
-        let (done, error) = changes::apply(Path::new(&source.path), &picked);
-        if !done.is_empty() {
-            p.status = ProposalStatus::Approved;
-            p.decided_at = Some(now_ms());
-            self.db.put_proposal(&p)?;
-            self.db.add_log(&LogEntry {
-                id: new_id("l"),
-                kind: LogKind::Applied,
-                data: json!({ "proposal": p.id, "title": p.title, "source": source.id, "path": source.path, "done": done }),
-                at: now_ms(),
-                undone_at: None,
-            })?;
-        }
-        self.steward_changed();
-        match error {
-            Some(e) if done.is_empty() => Err(e),
-            Some(e) => Ok(json!({ "done": done.len(), "error": format!("{e:#}") })),
-            None => Ok(json!({ "done": done.len() })),
-        }
-    }
-
-    /// The folder proposals still waiting for the person, for a look's prompt: what waits is not
-    /// proposed again.
-    pub(super) fn open_proposals_text(&self, l: crate::lang::Lang) -> Result<String> {
-        let open: Vec<String> =
-            self.db.open_proposals()?.iter().map(|p| format!("- {}（{}）", p.title, p.why)).collect();
-        if open.is_empty() {
-            return Ok(String::new());
-        }
-        Ok(tr!(
-            l,
-            "\n\n还在等用户审批的整理方案（不要再提一样的）：\n{}",
-            "\n\nFolder proposals still waiting for the person (do not propose them again):\n{}",
-            open.join("\n")
-        ))
-    }
-
-    /// Set proposal `id` aside: nothing in the folder changes.
-    pub fn dismiss_proposal(&self, id: &str) -> Result<Value> {
-        let mut p = self.db.proposal(id)?.context("没有这个方案")?;
-        if p.status != ProposalStatus::Open {
-            bail!("这个方案已经处理过了");
-        }
-        p.status = ProposalStatus::Dismissed;
-        p.decided_at = Some(now_ms());
-        self.db.put_proposal(&p)?;
-        self.steward_changed();
-        Ok(json!({ "ok": true }))
-    }
-
     /// Undo logged action `id`: put a page of the wiki back as it was before, take a follow-up
-    /// back, move folder changes back, stop a run passed on to a team before it delivers. What could not be undone
-    /// is named in `left`.
+    /// back, put back what the steward changed of one or open one it closed, stop a run passed on to a team before it delivers.
     pub async fn undo_steward(self: &Arc<Self>, id: &str) -> Result<Value> {
         let e = self.db.log_entry(id)?.context("没有这条记录")?;
         if let Some(why) = self.undo_blocked(&e, &self.undo_look()) {
             bail!(why);
         }
-        let left = match e.kind {
+        match e.kind {
             LogKind::Wiki => {
                 let page = e.data["page"].as_str().unwrap_or_default();
                 self.restore_wiki(page, e.data["commit"].as_str().unwrap_or_default())?;
-                vec![]
             }
-            LogKind::FollowUp => {
-                self.db.drop_follow_up(e.data["followUp"].as_str().unwrap_or_default())?;
-                vec![]
+            LogKind::FollowUp => self.db.drop_follow_up(e.data["followUp"].as_str().unwrap_or_default())?,
+            LogKind::FollowUpChanged => {
+                self.undo_follow_up(e.data["followUp"].as_str().unwrap_or_default(), Some(&e.data["was"]))?
             }
-            LogKind::Applied => {
-                let done: Vec<FolderOp> = serde_json::from_value(e.data["done"].clone())?;
-                let left = changes::undo(Path::new(e.data["path"].as_str().unwrap_or_default()), &done);
-                // Nothing moved back is not undone: the person sees why, and may try again.
-                if !done.is_empty() && left.len() == done.len() {
-                    bail!("一项都没能移回：{}", left.join("；"));
-                }
-                left
-            }
+            LogKind::FollowUpClosed => self.undo_follow_up(e.data["followUp"].as_str().unwrap_or_default(), None)?,
             LogKind::Delegated => {
                 let run = e.data["run"].as_str().unwrap_or_default();
                 let row = self.db.run(run)?.context("这个任务已经删了")?;
                 self.stop_passed_on(&row).await?;
-                vec![]
             }
             _ => bail!("这一步没有可以撤销的"),
-        };
+        }
         self.db.set_log_undone(id, now_ms())?;
         self.steward_changed();
-        Ok(json!({ "left": left }))
+        Ok(json!({ "ok": true }))
     }
 
     /// What undoing a log row needs to know of the wiki, read once for a page of rows: each
@@ -786,17 +706,12 @@ impl App {
                     Some(f) if self.follow_up_out(&f)? => Some("这条跟进已经派给团队了：先停止那个任务".into()),
                     Some(_) => None,
                 },
-                LogKind::Applied => match self.db.get::<Source>(&s("source"))? {
-                    None => Some("这个文件夹信息源已经删了，没法撤销".into()),
-                    Some(source) if source.path != s("path") => Some("这个文件夹信息源换了文件夹，没法撤销".into()),
-                    Some(_) => None,
-                },
+                LogKind::FollowUpChanged | LogKind::FollowUpClosed => self.follow_up_undo_blocked(&e.data, e.kind)?,
                 LogKind::Delegated => match self.db.run(&s("run"))? {
                     None => Some("这个任务已经删了".into()),
                     Some(row) => self.stop_blocked(&row),
                 },
-                LogKind::Proposed
-                | LogKind::Suggested
+                LogKind::Suggested
                 | LogKind::Organized
                 | LogKind::Brief
                 | LogKind::Inspected

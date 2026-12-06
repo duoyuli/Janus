@@ -180,6 +180,17 @@ impl Clock {
             .unwrap_or_default()
     }
 
+    /// Now for a model to read: the date and time with the offset and the zone's name, e.g.
+    /// `2026-12-06 20:36 UTC+08:00 (Asia/Shanghai)`. An abbreviation would be ambiguous: `CST` is
+    /// China's and the US Central's.
+    pub fn now_line(&self) -> String {
+        let at = self.format(self.now, "%Y-%m-%d %H:%M UTC%:z");
+        match self.zone.iana_name() {
+            Some(name) => format!("{at} ({name})"),
+            None => at,
+        }
+    }
+
     /// A moment as the person reads it: 「今天 20:16」, 「昨天 …」, 「明天 …」, else the day (with the
     /// year when it is not this year), as the app wrote it (`L.dateTime`).
     pub fn date_time(&self, ms: i64, lang: Lang) -> String {
@@ -368,6 +379,10 @@ mod tests {
         let sh = Clock { now: noon, zone: jiff::tz::TimeZone::get("Asia/Shanghai").unwrap() };
         assert_eq!((utc.time(noon), sh.time(noon)), ("12:00".to_string(), "20:00".to_string()));
         assert_eq!(sh.today().1, 20 * 60);
+        // Now for a model: the offset and the zone's name, never an abbreviation like `CST`.
+        assert_eq!(sh.now_line(), "2026-12-02 20:00 UTC+08:00 (Asia/Shanghai)");
+        let chicago = Clock { now: noon, zone: jiff::tz::TimeZone::get("America/Chicago").unwrap() };
+        assert_eq!(chicago.now_line(), "2026-12-02 06:00 UTC-06:00 (America/Chicago)");
         assert_eq!(duration(3_840_000, Lang::Zh), "1 小时 4 分");
         assert_eq!(duration(400, Lang::Zh), "不到 1 秒");
         assert_eq!(duration(65_000, Lang::En), "1 min 05 s");

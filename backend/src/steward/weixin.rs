@@ -490,8 +490,8 @@ impl App {
             ),
             tr!(
                 l,
-                "在微信里只能和它对话：批准整理方案、撤销、改设置只能在这台 Mac 上做。",
-                "In WeChat you can only talk to it: approving proposals, undoing and settings stay on this Mac."
+                "在微信里只能和它对话：撤销、改设置只能在这台 Mac 上做。",
+                "In WeChat you can only talk to it: undoing and settings stay on this Mac."
             ),
             tr!(
                 l,

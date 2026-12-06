@@ -432,7 +432,6 @@ impl App {
             records: vec![],
             janus: vec![],
             apps: vec![],
-            organize: false,
             created_at: crate::util::now_ms(),
         };
         match kind {
@@ -517,9 +516,6 @@ impl App {
                     anyhow::bail!("文件夹 {} 不存在", p.display());
                 }
                 source.path = p.to_string_lossy().into_owned();
-            }
-            if let Some(on) = body["organize"].as_bool() {
-                source.organize = on;
             }
             if source.path.is_empty() {
                 anyhow::bail!("要选一个文件夹");

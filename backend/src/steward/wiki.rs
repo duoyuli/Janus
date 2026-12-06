@@ -645,11 +645,11 @@ impl App {
             "busy": doing.is_some(),
             "action": tr!(l, "现在整理", "Organize now"),
             "inspect": tr!(l, "现在巡检", "Inspect now"),
-            // Read after the interval the person picks: 「每 30 分钟」看一遍…
+            // Under the interval in Settings › 管家: what a look and the nightly inspection do.
             "note": tr!(
                 l,
-                "看一遍新收进来的内容，值得长期记住的写进 Wiki；没有新内容就不调用模型。每天凌晨 3 点巡检一遍已有的页：合并重复的、改掉过时的、补上链接；那时 Mac 在睡眠就醒来后补上。",
-                "look over what came in and write what is worth keeping into the wiki; with nothing new, no model is called. At 3 AM each night it inspects the pages there are: merging duplicates, fixing what went stale, adding links; if the Mac is asleep then, once it wakes."
+                "每隔这么久看一遍新收进来的内容，值得长期记住的写进 Wiki；没有新内容就不调用模型。每天凌晨 3 点巡检一遍已有的页：合并重复的、改掉过时的、补上链接；那时 Mac 在睡眠就醒来后补上。",
+                "Each time, it looks over what came in and writes what is worth keeping into the wiki; with nothing new, no model is called. At 3 AM each night it inspects the pages there are: merging duplicates, fixing what went stale, adding links; if the Mac is asleep then, once it wakes."
             ),
         })))
     }

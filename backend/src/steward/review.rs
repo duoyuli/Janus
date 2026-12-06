@@ -86,22 +86,9 @@ impl App {
         let alive = |e: &&LogEntry| e.undone_at.is_none();
         let mine: Vec<&LogEntry> = after.iter().filter(alive).filter(|e| e.data["by"] == b.id.as_str()).collect();
         let count = |k: LogKind| mine.iter().filter(|e| e.kind == k).count();
-        let waiting = mine
-            .iter()
-            .filter(|e| e.kind == LogKind::Proposed)
-            .filter_map(|e| e.data["proposal"].as_str())
-            .filter(|p| self.db.proposal(p).ok().flatten().is_some_and(|p| p.status == crate::db::ProposalStatus::Open))
-            .count();
-        let (noted, proposed) = (count(LogKind::FollowUp), count(LogKind::Proposed));
-        let result = joined(
-            vec![
-                (noted, tr!(l, "记了 {noted} 条跟进", "noted {noted} follow-ups")),
-                (proposed, tr!(l, "提了 {proposed} 个整理方案", "proposed {proposed} folder changes")),
-                (waiting, tr!(l, "{waiting} 个在等你批", "{waiting} waiting for you")),
-            ],
-            l,
-        )
-        .map(|s| tr!(l, "这份简报{s}", "With this brief it {s}"));
+        let noted = count(LogKind::FollowUp);
+        let result = joined(vec![(noted, tr!(l, "记了 {noted} 条跟进", "noted {noted} follow-ups"))], l)
+            .map(|s| tr!(l, "这份简报{s}", "With this brief it {s}"));
 
         // From the brief on, with what its own wake did just before it was written.
         let since: Vec<&LogEntry> =
@@ -122,23 +109,6 @@ impl App {
                 "跟进：记了 {} 条，完成 {done} 条、派给团队 {sent} 条、还开着 {open} 条",
                 "Follow-ups: {} noted, {done} done, {sent} passed to a team, {open} open",
                 noted.len()
-            ));
-        }
-        let applied: Vec<String> = since
-            .iter()
-            .filter(|e| e.kind == LogKind::Applied)
-            .map(|e| {
-                let n = e.data["done"].as_array().map(Vec::len).unwrap_or(0);
-                tr!(l, "「{}」{n} 项", "\"{}\", {n} changes", e.data["title"].as_str().unwrap_or_default())
-            })
-            .collect();
-        if !applied.is_empty() {
-            lines.push(tr!(
-                l,
-                "整理文件夹：按你的批准做了 {} 次（{}）",
-                "Folders: changed {} times as you approved ({})",
-                applied.len(),
-                applied.join(&tr!(l, "；", "; "))
             ));
         }
         let told = since

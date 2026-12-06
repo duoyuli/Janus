@@ -1,5 +1,5 @@
 {
-  "dataVersion": 56,
+  "dataVersion": 58,
   "tables": [
     "CREATE INDEX events_type_ts ON events (type, ts)",
     "CREATE INDEX memories_workspace ON memories (workspace, updated_at)",
@@ -38,14 +38,13 @@
     "CREATE TABLE \"steward_digests\" ( id TEXT PRIMARY KEY, at INTEGER NOT NULL, message TEXT, more INTEGER NOT NULL)",
     "CREATE TABLE \"steward_events\" ( id TEXT PRIMARY KEY, source TEXT NOT NULL, app TEXT NOT NULL, evidence TEXT NOT NULL UNIQUE, delivered_at INTEGER NOT NULL, created_at INTEGER NOT NULL, expires_at INTEGER NOT NULL, held TEXT, dropped TEXT)",
     "CREATE TABLE \"steward_evidence\" ( id TEXT PRIMARY KEY, source TEXT NOT NULL, app TEXT NOT NULL, record TEXT NOT NULL, record_by TEXT NOT NULL, digest TEXT NOT NULL, title TEXT, subtitle TEXT, body TEXT, thread TEXT, delivered_at INTEGER NOT NULL, observed_at INTEGER NOT NULL, UNIQUE (source, record_by, record, digest))",
-    "CREATE TABLE \"steward_follow_ups\" ( id TEXT PRIMARY KEY, text TEXT NOT NULL, due INTEGER, done_at INTEGER, created_at INTEGER NOT NULL, team TEXT, page TEXT, run TEXT)",
+    "CREATE TABLE \"steward_follow_ups\" ( id TEXT PRIMARY KEY, text TEXT NOT NULL, due INTEGER, done_at INTEGER, created_at INTEGER NOT NULL, team TEXT, page TEXT, run TEXT, closed_why TEXT)",
     "CREATE TABLE \"steward_gaps\" ( id TEXT PRIMARY KEY, source TEXT NOT NULL, kind TEXT NOT NULL, first INTEGER, last INTEGER, at INTEGER NOT NULL)",
     "CREATE TABLE \"steward_grant\" (id INTEGER PRIMARY KEY CHECK (id = 1), n INTEGER NOT NULL)",
     "CREATE TABLE \"steward_items\" ( id TEXT PRIMARY KEY, source TEXT NOT NULL, key TEXT NOT NULL, title TEXT NOT NULL, body TEXT NOT NULL, at INTEGER NOT NULL, seen_at INTEGER NOT NULL, UNIQUE (source, key))",
     "CREATE TABLE \"steward_log\" ( id TEXT PRIMARY KEY, kind TEXT NOT NULL, data TEXT NOT NULL, at INTEGER NOT NULL, undone_at INTEGER)",
     "CREATE TABLE \"steward_messages\" ( id TEXT PRIMARY KEY, kind TEXT NOT NULL, text TEXT NOT NULL, at INTEGER NOT NULL, via TEXT NOT NULL DEFAULT 'app', images TEXT NOT NULL DEFAULT '[]')",
     "CREATE TABLE \"steward_notice_cursors\" ( source TEXT PRIMARY KEY, delivered REAL NOT NULL, rec_id INTEGER NOT NULL, file INTEGER NOT NULL, high_rec INTEGER, at INTEGER NOT NULL)",
-    "CREATE TABLE \"steward_proposals\" ( id TEXT PRIMARY KEY, source TEXT NOT NULL, title TEXT NOT NULL, why TEXT NOT NULL, ops TEXT NOT NULL, status TEXT NOT NULL, created_at INTEGER NOT NULL, decided_at INTEGER)",
     "CREATE TABLE \"steward_suggestions\" ( id TEXT PRIMARY KEY, page TEXT NOT NULL, item TEXT, action TEXT NOT NULL, was TEXT NOT NULL, text TEXT NOT NULL, why TEXT NOT NULL, refs TEXT NOT NULL, state TEXT NOT NULL, created_at INTEGER NOT NULL, decided_at INTEGER)",
     "CREATE TABLE \"steward_team_notes\" ( message TEXT PRIMARY KEY, run TEXT NOT NULL, seq INTEGER NOT NULL, kind TEXT NOT NULL, n INTEGER NOT NULL, key TEXT, weixin TEXT, weixin_at INTEGER, UNIQUE (run, seq))",
     "CREATE TABLE \"steward_tells\" ( message TEXT PRIMARY KEY, title TEXT NOT NULL, next TEXT, evidence TEXT NOT NULL)",

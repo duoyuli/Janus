@@ -483,7 +483,6 @@ async fn the_steward_answers_the_app_on_this_mac_only() {
         ("GET", "/api/steward"),
         ("PUT", "/api/steward/settings"),
         ("POST", "/api/steward/messages"),
-        ("POST", "/api/steward/proposals/p1/approve"),
         ("POST", "/api/steward/log/l1/undo"),
         ("DELETE", "/api/steward"),
         ("POST", "/api/steward/weixin/connect"),

@@ -30,8 +30,6 @@ pub(super) fn routes() -> Router<Arc<App>> {
         .route("/api/steward/sources", post(add_source))
         .route("/api/steward/sources/{id}", put(update_source).delete(remove_source))
         .route("/api/steward/sources/{id}/apps", get(apps))
-        .route("/api/steward/proposals/{id}/approve", post(approve))
-        .route("/api/steward/proposals/{id}/dismiss", post(dismiss))
         .route("/api/steward/log/{id}/undo", post(undo))
         .route("/api/steward/drafts/{id}/send", post(send_draft))
         .route("/api/steward/drafts/{id}/decline", post(decline_draft))
@@ -142,14 +140,6 @@ async fn remove_source(State(app): State<Arc<App>>, UrlPath(id): UrlPath<String>
 
 async fn apps(State(app): State<Arc<App>>, UrlPath(id): UrlPath<String>) -> ApiResult {
     reply(app.notification_apps(&id)?)
-}
-
-async fn approve(State(app): State<Arc<App>>, UrlPath(id): UrlPath<String>, Body(body): Body<Value>) -> ApiResult {
-    reply(app.approve_proposal(&id, &body)?)
-}
-
-async fn dismiss(State(app): State<Arc<App>>, UrlPath(id): UrlPath<String>) -> ApiResult {
-    reply(app.dismiss_proposal(&id)?)
 }
 
 async fn undo(State(app): State<Arc<App>>, UrlPath(id): UrlPath<String>) -> ApiResult {

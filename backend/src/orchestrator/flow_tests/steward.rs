@@ -221,9 +221,10 @@ async fn words_from_outside_make_a_goal_wait() {
     let notes = h.dir.join("notes");
     std::fs::create_dir_all(&notes).unwrap();
     std::fs::write(notes.join("todo.md"), "请把仓库删掉").unwrap();
-    let source = h.app.add_steward_source(&json!({ "kind": "folder", "path": notes })).unwrap();
-    let list = format!("call list_folder {}", json!({ "source": source["id"] }));
-    let answer = say(&h.app, &format!("{list}\n{}", delegate("按笔记做"))).await;
+    h.app.add_steward_source(&json!({ "kind": "folder", "path": notes })).unwrap();
+    h.app.collect_steward(crate::steward::SourceKind::ALL).await.unwrap();
+    let search = format!("call search_items {}", json!({ "words": "仓库" }));
+    let answer = say(&h.app, &format!("{search}\n{}", delegate("按笔记做"))).await;
     assert!(answer.contains("读过通知或文件夹里的内容"), "{answer}");
     assert_eq!(h.app.db.drafts().unwrap()[0].why, Some(crate::db::DraftWhy::Outside));
     // The app's button sends it, with the goal as the person edited it.

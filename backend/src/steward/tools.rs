@@ -3,32 +3,31 @@
 //!
 //! | Tool | Level | What it does |
 //! | --- | --- | --- |
-//! | `search_items`, `read_item`, `list_folder` | read | read items, a folder |
+//! | `search_items`, `read_item` | read | read items |
 //! | `wiki_pages`, `read_page`, `wiki_search` | read | read the wiki, but its private pages |
 //! | `edit_page` | automatic, or approved first | change a page (`wiki::edit`): one commit, logged, can be undone; what the person wrote becomes a suggestion they decide on |
 //! | `skip_page` | logged | note a page it chose not to make, and why, in the wiki's `log.md` |
 //! | `add_follow_up` | done then reported | note a follow-up; logged, can be taken back |
-//! | `propose_folder_changes` | approved first | list changes to a folder; nothing changes until the person approves |
+//! | `update_follow_up`, `close_follow_up` | done then reported | change or close an open follow-up as what came in says; logged, can be undone |
 //! | `list_teams`, `team_status` | read | the teams the person lets it see, a run it passed on |
 //! | `delegate` | done then reported, or approved first | pass the person's ask on to a team (`teams`) |
 //! | `tell_team`, `answer_team`, `stop_team` | done then reported | the person's words to a run it passed on, or stop it |
 //!
 //! There is no tool to send, publish, delete or pay, nor to approve or accept a team's work. Each
 //! kind of wake gets the tools its purpose needs (`Job::may_use`): the brief reads and notes
-//! follow-ups, organizing reads, keeps the wiki and proposes folder changes, an answer to the
-//! person may use them all, and only it reaches the teams.
+//! follow-ups, organizing reads and keeps the wiki, an answer to the person may use them all, and
+//! only it reaches the teams.
 // @project-doc docs/domains/20261202-steward.md#tools
 
 use super::work::Job;
-use super::{Source, SourceKind, changes, teams};
-use crate::db::{FolderOp, Item, LogEntry, LogKind, Proposal, ProposalStatus};
+use super::{Source, SourceKind, teams};
+use crate::db::{Item, LogEntry, LogKind};
 use crate::lang::{Lang, tr};
 use crate::orchestrator::App;
 use crate::text::Clock;
 use crate::util::{new_id, now_ms};
 use anyhow::{Context, Result, bail};
 use serde_json::{Value, json};
-use std::path::Path;
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
 
@@ -47,7 +46,8 @@ pub enum Purpose {
     Read,
     Wiki,
     FollowUp,
-    Folder,
+    /// Keeping the follow-ups already noted true: changing or closing them as what came in says.
+    Keep,
     /// The person's teams: only an answer to the person reaches them.
     Team,
 }
@@ -55,10 +55,10 @@ pub enum Purpose {
 /// What the tool `name` is for; none for a name that is no tool.
 pub fn purpose(name: &str) -> Option<Purpose> {
     Some(match name {
-        "search_items" | "read_item" | "list_folder" | "wiki_pages" | "read_page" | "wiki_search" => Purpose::Read,
+        "search_items" | "read_item" | "wiki_pages" | "read_page" | "wiki_search" => Purpose::Read,
         "edit_page" | "skip_page" => Purpose::Wiki,
         "add_follow_up" => Purpose::FollowUp,
-        "propose_folder_changes" => Purpose::Folder,
+        "update_follow_up" | "close_follow_up" => Purpose::Keep,
         "list_teams" | "team_status" | "delegate" | "tell_team" | "answer_team" | "stop_team" => Purpose::Team,
         _ => return None,
     })
@@ -191,41 +191,24 @@ fn all_definitions(l: Lang) -> Value {
             &["text"],
         ),
         tool(
-            "list_folder",
+            "update_follow_up",
             tr!(
                 l,
-                "列出一个文件夹信息源里某个子文件夹的内容（文件夹名后面带 /）。path 相对于这个信息源的文件夹，不给就是最上层。",
-                "List a folder inside a folder source (folders end in /). `path` is relative to the source's folder; none lists its top."
+                "改一条还开着的跟进：新信息说事情的内容或截止时间变了，就改它，不要另记一条。id 是跟进列表里的 id；text、due 给要改的（due 写成 YYYY-MM-DD 或 YYYY-MM-DD HH:MM，写 none 去掉截止时间）；why 写依据（哪条信息说的）。",
+                "Change an open follow-up: when new information says what it is or when it is due changed, change it rather than noting another. `id` is the follow-up's id from the list; give `text` and/or `due` (YYYY-MM-DD or YYYY-MM-DD HH:MM; `none` takes the due time away); `why` says what it rests on."
             ),
-            json!({ "source": { "type": "string" }, "path": { "type": "string" } }),
-            &["source"],
+            json!({ "id": { "type": "string" }, "text": { "type": "string" }, "due": { "type": "string" }, "why": { "type": "string" } }),
+            &["id", "why"],
         ),
         tool(
-            "propose_folder_changes",
+            "close_follow_up",
             tr!(
                 l,
-                "提出整理一个文件夹信息源的改动方案：新建文件夹（mkdir）或移动、改名文件（move）。路径相对于信息源的文件夹。方案交给用户逐项审批，批准前什么都不会改；不能删除或覆盖文件。只在用户允许整理的文件夹上能用。",
-                "Propose changes to a folder source: new folders (`mkdir`) or moving and renaming files (`move`). Paths are relative to the source's folder. The person approves them one by one; nothing changes before. Nothing can be deleted or overwritten. Only folders the person lets you organize."
+                "关掉一条还开着的跟进：新信息表明它已经做完、不再需要，或被另一条取代。id 是跟进列表里的 id；why 写依据（哪条信息说的），用户会看到。拿不准就不关。",
+                "Close an open follow-up: new information shows it is done, no longer needed, or overtaken by another. `id` is the follow-up's id from the list; `why` says what it rests on, and the person sees it. When unsure, leave it open."
             ),
-            json!({
-                "source": { "type": "string" },
-                "title": { "type": "string", "description": tr!(l, "一句话说明要做什么", "What it does, in one line") },
-                "why": { "type": "string", "description": tr!(l, "为什么要这样改，依据是什么", "Why, and what it rests on") },
-                "changes": {
-                    "type": "array",
-                    "items": {
-                        "type": "object",
-                        "properties": {
-                            "op": { "type": "string", "enum": ["mkdir", "move"] },
-                            "path": { "type": "string" },
-                            "from": { "type": "string" },
-                            "to": { "type": "string" },
-                        },
-                        "required": ["op"],
-                    },
-                },
-            }),
-            &["source", "title", "why", "changes"],
+            json!({ "id": { "type": "string" }, "why": { "type": "string" } }),
+            &["id", "why"],
         ),
     ]);
     if let Some(all) = all.as_array_mut() {
@@ -407,67 +390,9 @@ impl App {
             "edit_page" => self.edit_page(args, job, l),
             "skip_page" => self.skip_page(args, l),
             "add_follow_up" => self.add_follow_up(args, l),
-            "list_folder" => {
-                let source = self.folder_source(&s("source"))?;
-                let names = changes::list(Path::new(&source.path), &s("path"), 300)?;
-                // A file's name is words from outside too.
-                self.steward.outside.store(true, Ordering::SeqCst);
-                Ok(if names.is_empty() { tr!(l, "（空）", "(empty)") } else { names.join("\n") })
-            }
-            "propose_folder_changes" => {
-                let source = self.folder_source(&s("source"))?;
-                if !source.organize {
-                    bail!("用户没有允许整理这个文件夹，不能提改动");
-                }
-                let ops: Vec<FolderOp> = args["changes"]
-                    .as_array()
-                    .context("changes 要是一个数组")?
-                    .iter()
-                    .map(|c| {
-                        let f = |k: &str| c[k].as_str().unwrap_or_default().to_string();
-                        match c["op"].as_str() {
-                            Some("mkdir") => Ok(FolderOp::Mkdir { path: f("path") }),
-                            Some("move") => Ok(FolderOp::Move { from: f("from"), to: f("to") }),
-                            _ => bail!("op 只能是 mkdir 或 move"),
-                        }
-                    })
-                    .collect::<Result<_>>()?;
-                changes::check(Path::new(&source.path), &ops)?;
-                if self.db.open_proposals()?.iter().any(|p| p.source == source.id && p.ops == ops) {
-                    bail!("同样的方案已经在等用户审批了，不用再提");
-                }
-                let (title, why) = (s("title"), s("why"));
-                if title.is_empty() || why.is_empty() {
-                    bail!("title 和 why 都要写");
-                }
-                let p = Proposal {
-                    id: new_id("p"),
-                    source: source.id.clone(),
-                    title: crate::text::clip(&title, 120),
-                    why: crate::text::clip(&why, 600),
-                    ops,
-                    status: ProposalStatus::Open,
-                    created_at: now_ms(),
-                    decided_at: None,
-                };
-                self.db.put_proposal(&p)?;
-                log(self, LogKind::Proposed, json!({ "proposal": p.id, "title": p.title, "count": p.ops.len() }))?;
-                Ok(tr!(
-                    l,
-                    "方案已交给用户审批。用户批准前文件夹里什么都不会改，可能只批准其中几项，也可能不批准。",
-                    "The proposal is with the person. Nothing in the folder changes before they approve; they may approve some of it, or none."
-                ))
-            }
+            "update_follow_up" => self.update_follow_up(args, l),
+            "close_follow_up" => self.close_follow_up(args, l),
             other => bail!("没有这个工具：{other}"),
         }
-    }
-
-    /// A folder source by id.
-    fn folder_source(&self, id: &str) -> Result<Source> {
-        let source = self.db.get::<Source>(id)?.context("没有这个信息源")?;
-        if source.kind != SourceKind::Folder || !source.enabled {
-            bail!("这不是一个开着的文件夹信息源");
-        }
-        Ok(source)
     }
 }

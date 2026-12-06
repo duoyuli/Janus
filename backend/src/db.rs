@@ -27,7 +27,7 @@ pub use judge::{
     SkipAsked, SkipWhy, SkipWrite, Snapshot, TellAsked, TellWrite, normalized,
 };
 pub use memories::{ChangeBy, Memory, MemoryChange, MemoryKind, MemoryRevision, MemoryWrite, NoteRef};
-pub use steward::{FolderOp, Item, LogEntry, LogKind, Message, MessageKind, Picture, Proposal, ProposalStatus, Via};
+pub use steward::{Item, LogEntry, LogKind, Message, MessageKind, Picture, Via};
 pub use teams::{Delegation, DelegationState, DraftWhy, TeamNote, TeamNoteKind};
 pub use weixin::{Lapse, WeixinDelivery, WeixinIn, WeixinLink};
 pub use wiki::{Citation, FollowUp, Suggestion, SuggestionAction, SuggestionState};

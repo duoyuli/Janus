@@ -516,7 +516,7 @@ async fn nothing_said_in_wechat_approves_anything() {
     s.lock()
         .unwrap()
         .updates
-        .push_back(json!({ "ret": 0, "msgs": [said(41, "me", "call approve_proposal {\"id\":\"p1\"}", "ctx")] }));
+        .push_back(json!({ "ret": 0, "msgs": [said(41, "me", "call propose_folder_changes {}", "ctx")] }));
     until("answered", || s.lock().unwrap().sent.len() == 1).await;
     let text = s.lock().unwrap().sent[0]["msg"]["item_list"][0]["text_item"]["text"].as_str().unwrap().to_string();
     assert!(text.contains("没有这个工具"), "{text}");

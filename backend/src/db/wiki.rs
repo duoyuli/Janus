@@ -86,12 +86,16 @@ pub struct FollowUp {
     pub page: Option<String>,
     /// The goal run it went to.
     pub run: Option<String>,
+    /// Why the steward closed it, when it did: what it learned that settled it. None while open,
+    /// or when the person ticked it off.
+    pub closed_why: Option<String>,
 }
 
 const CITATION: &str = "SELECT id, item, source, title, quote, body, at, created_at FROM steward_citations";
 const SUGGESTION: &str =
     "SELECT id, page, item, action, was, text, why, refs, state, created_at, decided_at FROM steward_suggestions";
-const FOLLOW_UP: &str = "SELECT id, text, due, done_at, created_at, team, page, run FROM steward_follow_ups";
+const FOLLOW_UP: &str =
+    "SELECT id, text, due, done_at, created_at, team, page, run, closed_why FROM steward_follow_ups";
 
 fn citation_of(r: &rusqlite::Row) -> rusqlite::Result<Citation> {
     Ok(Citation {
@@ -133,6 +137,7 @@ fn follow_up_of(r: &rusqlite::Row) -> rusqlite::Result<FollowUp> {
         team: r.get(5)?,
         page: r.get(6)?,
         run: r.get(7)?,
+        closed_why: r.get(8)?,
     })
 }
 
@@ -226,10 +231,10 @@ impl Db {
 
     pub fn put_follow_up(&self, f: &FollowUp) -> Result<()> {
         self.0.lock().unwrap().execute(
-            "INSERT INTO steward_follow_ups (id, text, due, done_at, created_at, team, page, run)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)
-             ON CONFLICT(id) DO UPDATE SET text = ?2, due = ?3, done_at = ?4, team = ?6, page = ?7, run = ?8",
-            params![f.id, f.text, f.due, f.done_at, f.created_at, f.team, f.page, f.run],
+            "INSERT INTO steward_follow_ups (id, text, due, done_at, created_at, team, page, run, closed_why)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)
+             ON CONFLICT(id) DO UPDATE SET text = ?2, due = ?3, done_at = ?4, team = ?6, page = ?7, run = ?8, closed_why = ?9",
+            params![f.id, f.text, f.due, f.done_at, f.created_at, f.team, f.page, f.run, f.closed_why],
         )?;
         Ok(())
     }
