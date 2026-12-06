@@ -1023,23 +1023,21 @@ impl App {
     /// The failure of the previous attempt, if the previous attempt failed. A task that succeeded
     /// since (and was retried by the person) starts fresh, not from an old error.
     pub(super) fn db_last_error(&self, run_id: &str, task: &str) -> Option<String> {
-        crate::config::logged(self.db.events(run_id, 0), "reading a task's last error")?
+        let ends = [EventKind::AttemptFailed, EventKind::TaskSucceeded];
+        crate::config::logged(self.db.events_of_kinds(run_id, &ends), "reading a task's last error")?
             .into_iter()
             .rev()
-            .find(|e| {
-                matches!(e.kind(), EventKind::AttemptFailed | EventKind::TaskSucceeded)
-                    && e.task.as_deref() == Some(task)
-            })
+            .find(|e| e.task.as_deref() == Some(task))
             .filter(|e| e.kind() == EventKind::AttemptFailed)
             .and_then(|e| e.data?["error"].as_str().map(str::to_owned))
     }
 
     /// Last non-empty ACP `sessionId` opened for `task` in this run.
     pub(super) fn last_task_session(&self, run_id: &str, task: &str) -> Option<String> {
-        crate::config::logged(self.db.events(run_id, 0), "reading a task's last session")?
+        crate::config::logged(self.db.events_of(run_id, EventKind::AttemptStarted, 0), "reading a task's last session")?
             .into_iter()
             .rev()
-            .filter(|e| e.kind() == EventKind::AttemptStarted && e.task.as_deref() == Some(task))
+            .filter(|e| e.task.as_deref() == Some(task))
             .find_map(|e| e.data?["session"].as_str().filter(|s| !s.is_empty()).map(str::to_owned))
     }
 
@@ -1056,9 +1054,9 @@ impl App {
 
     /// Whether `task` submitted a `task.split_requested` event after `since_seq`.
     pub(super) fn has_split_request_since(&self, run_id: &str, task: &str, since_seq: i64) -> bool {
-        crate::config::logged(self.db.events(run_id, since_seq), "reading a task's split request").is_some_and(|evts| {
-            evts.iter().any(|e| e.kind() == EventKind::TaskSplitRequested && e.task.as_deref() == Some(task))
-        })
+        let asked = self.db.events_of(run_id, EventKind::TaskSplitRequested, since_seq);
+        crate::config::logged(asked, "reading a task's split request")
+            .is_some_and(|evts| evts.iter().any(|e| e.task.as_deref() == Some(task)))
     }
 
     /// Working in place there is nothing to commit. In a Git directory, keep what the working

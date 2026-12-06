@@ -530,7 +530,8 @@ impl App {
     /// in. The task counts as done; the failure stays on record as a risk, with `reason`.
     fn accept_result(&self, run: &Arc<Run>, task: &str, reason: &str) -> std::result::Result<String, String> {
         let lang = run.lang;
-        let events = self.db.events(&run.id, 0).map_err(|e| format!("{e:#}"))?;
+        let kinds = [EventKind::TaskFailed, EventKind::ResultSubmitted];
+        let events = self.db.events_of_kinds(&run.id, &kinds).map_err(|e| format!("{e:#}"))?;
         let mine = |kind: EventKind| events.iter().rev().find(|e| e.kind() == kind && e.task.as_deref() == Some(task));
         let failed =
             mine(EventKind::TaskFailed).filter(|e| e.data.as_ref().is_some_and(|d| d["reason"] == "verification"));
@@ -586,10 +587,11 @@ impl App {
     /// rebuilds it, and its conclusion on the earlier result stays in the log.
     // @project-doc docs/domains/20261031-goal_mode.md#team_structure
     pub(super) fn recheck_verifications(&self, run: &Arc<Run>, task: &str, n: i64, seq: i64) {
-        let started = crate::config::logged(self.db.events(&run.id, 0), "reading when a task started")
+        let starts = self.db.events_of(&run.id, EventKind::AttemptStarted, 0);
+        let started = crate::config::logged(starts, "reading when a task started")
             .unwrap_or_default()
             .iter()
-            .rfind(|e| e.kind() == EventKind::AttemptStarted && e.task.as_deref() == Some(task) && e.attempt == Some(n))
+            .rfind(|e| e.task.as_deref() == Some(task) && e.attempt == Some(n))
             .map_or(0, |e| e.seq);
         let reopened: Vec<(String, String)> = {
             let mut st = run.st.lock().unwrap();
