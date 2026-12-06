@@ -450,7 +450,7 @@ struct ConnectorDetails: View {
             if !c["tools"]["on"].array.isEmpty || c["tools"]["offLine"].string != nil {
                 row(L.text("回答时能查")) {
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(verbatim: c["tools"]["on"].strings.joined(separator: "、")).font(.system(.caption, design: .monospaced))
+                        Text(verbatim: c["tools"]["on"].strings.joined(separator: L.text("、"))).font(.system(.caption, design: .monospaced))
                         if let off = c["tools"]["offLine"].string { Text(off).font(.caption).foregroundStyle(.secondary) }
                     }
                     Spacer(minLength: 8)

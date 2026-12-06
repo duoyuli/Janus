@@ -24,7 +24,7 @@ export function Card(p: Props) {
       {card.command && <pre class="code">{card.command}</pre>}
       {(card.facts ?? []).map(([k, v]: [string, string]) => (
         <p class="meta" key={k}>
-          {k}：{v}
+          {t`${k}：${v}`}
         </p>
       ))}
       <Answer {...p} />

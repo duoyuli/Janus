@@ -145,7 +145,7 @@ struct GroupHeader: View {
             }
         }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(L.text("成员：\(st.members.map { run.who($0.id).name }.joined(separator: "、"))"))
+        .accessibilityLabel(L.text("成员：\(st.members.map { run.who($0.id).name }.joined(separator: L.text("、")))"))
     }
 
     /// Pause and stop, as the server allows them.

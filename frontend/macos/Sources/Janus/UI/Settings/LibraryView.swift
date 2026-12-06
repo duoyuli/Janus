@@ -611,7 +611,7 @@ struct LibraryView: View {
                 }
                 await store.loadLibrary()
                 if !imported.isEmpty {
-                    store.show(L.text("已导入 \(imported.map { $0["name"].str }.joined(separator: "、"))"))
+                    store.show(L.text("已导入 \(imported.map { $0["name"].str }.joined(separator: L.text("、")))"))
                 }
             } catch {
                 folder = .choosing(preview)

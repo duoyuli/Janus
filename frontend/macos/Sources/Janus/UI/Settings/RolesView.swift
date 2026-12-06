@@ -171,10 +171,10 @@ struct RoleEditor: View {
             }
         } content: {
                 VStack(alignment: .leading, spacing: 14) {
-                    if store.offersRecruiter(r) {
+                    if store.offersRecruiter(r), let recruiter = store.role(AppStore.recruiter) {
                         // The shortcut from adding someone by hand to having them designed in a chat.
                         HStack(spacing: 10) {
-                            Avatar(initials: "招聘", color: store.role(AppStore.recruiter)?.color ?? "#c2410c", size: 26, role: AppStore.recruiter)
+                            Avatar(initials: recruiter.displayInitials, color: recruiter.color, size: 26, role: recruiter.id)
                             Text(L.text("不知道怎么写职责和指令？和招聘顾问聊聊你要做的事，它帮你设计好，你确认后创建。"))
                                 .font(.callout).fixedSize(horizontal: false, vertical: true)
                             Spacer()
