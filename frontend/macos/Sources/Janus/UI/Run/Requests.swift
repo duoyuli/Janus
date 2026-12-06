@@ -294,31 +294,42 @@ func cancelRun(_ run: RunModel) {
     if confirm(L.text("停止这个任务？"), L.text("所有会话都会结束，已有改动保留。停了就不能再继续。"), ok: L.text("停止")) { Task { await run.act(.cancel) } }
 }
 
-/// Wraps its children onto as many rows as needed.
+/// Wraps its children onto as many rows as needed, each centred in its row's height so a short
+/// one (a line of caption text) lines up with the menus beside it.
 struct FlowLayout: Layout {
     var spacing: CGFloat = 8
 
-    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
-        let width = proposal.width ?? .infinity
-        var x: CGFloat = 0, y: CGFloat = 0, rowH: CGFloat = 0, maxX: CGFloat = 0
+    /// The children by row, each with its size, and the row's height, for a width of `width`.
+    private func rows(_ subviews: Subviews, width: CGFloat) -> [(items: [(LayoutSubview, CGSize)], height: CGFloat)] {
+        var rows: [(items: [(LayoutSubview, CGSize)], height: CGFloat)] = []
+        var x: CGFloat = 0
         for s in subviews {
             let size = s.sizeThatFits(ProposedViewSize(width: width, height: nil))
-            if x > 0 && x + size.width > width { x = 0; y += rowH + spacing; rowH = 0 }
+            if rows.isEmpty || (x > 0 && x + size.width > width) { rows.append(([], 0)); x = 0 }
+            rows[rows.count - 1].items.append((s, size))
+            rows[rows.count - 1].height = max(rows[rows.count - 1].height, size.height)
             x += size.width + spacing
-            rowH = max(rowH, size.height)
-            maxX = max(maxX, x - spacing)
         }
-        return CGSize(width: width.isFinite ? width : maxX, height: y + rowH)
+        return rows
+    }
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let width = proposal.width ?? .infinity
+        let rows = rows(subviews, width: width)
+        let maxX = rows.map { r in r.items.reduce(0) { $0 + $1.1.width } + spacing * CGFloat(max(r.items.count - 1, 0)) }.max() ?? 0
+        let height = rows.reduce(0) { $0 + $1.height } + spacing * CGFloat(max(rows.count - 1, 0))
+        return CGSize(width: width.isFinite ? width : maxX, height: height)
     }
 
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
-        var x = bounds.minX, y = bounds.minY, rowH: CGFloat = 0
-        for s in subviews {
-            let size = s.sizeThatFits(ProposedViewSize(width: bounds.width, height: nil))
-            if x > bounds.minX && x + size.width > bounds.maxX { x = bounds.minX; y += rowH + spacing; rowH = 0 }
-            s.place(at: CGPoint(x: x, y: y), proposal: ProposedViewSize(size))
-            x += size.width + spacing
-            rowH = max(rowH, size.height)
+        var y = bounds.minY
+        for row in rows(subviews, width: bounds.width) {
+            var x = bounds.minX
+            for (s, size) in row.items {
+                s.place(at: CGPoint(x: x, y: y + (row.height - size.height) / 2), proposal: ProposedViewSize(size))
+                x += size.width + spacing
+            }
+            y += row.height + spacing
         }
     }
 }
