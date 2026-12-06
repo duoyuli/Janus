@@ -4,6 +4,20 @@ Janus 的版本按日期命名，新版本写在最上面，每节列出这一�
 
 Janus versions are named by date, newest first. Each section lists the changes of that version: what people can see, and bug fixes, performance and stability improvements (internal ones included), in Chinese and then in English. Write the section for a version in `CHANGELOG.md` before releasing it: the `Release` workflow uses that section as the GitHub Release notes and fails when there is no `## <version>` section. A release candidate (RC) gets a section too, titled with its version (`## 2026.11.27-rc.1`); when its changes ship in a stable version, merge those RC sections into the stable one. See [CI and releases](docs/operations/20261101-ci_release.md#release) for the format and the release steps.
 
+## 2026.12.07-rc.1
+
+- 新功能（测试版）：管家能连接你的账号了。在「上下文 › 信息源」的「添加 › 连接」里选 GitHub、Gmail、Notion，或者填一个自己的远程 MCP 服务器（HTTP 或 SSE）。连接前先写明会读什么、不读什么、经过谁；GitHub 用只读的令牌，Gmail 用你自己的 Google 客户端，Notion 在浏览器里登录后回到这台 Mac。保存前能预览按现在的设置会收进几条、跳过几条。
+- 新功能（测试版）：只读。只有标了只读的工具能用，会改东西的工具勾不上。每张卡片写今天收进几条、跳过几条和为什么，跳过的列出标题，一类跳过的可以改成以后收。自己的服务器只在回答时查，不收进来，回答下面写着查了哪个。
+- 新功能（测试版）：「设置 › 管家 › 隐私」多了「管家认得的你」和「永远不读」。验证码和登录提醒、密码和安全提醒、银行和账单默认不读，含证件号或卡号的只收标题；也可以自己加发件人、域名或关键词。挡住的不收、不发给模型。
+- 登录凭据只存在这台 Mac 上的单独文件里，不进数据库和日志；退出登录或移除信息源时一起删掉。
+- 升级说明：数据版本 59 给收进来的内容加上链接，记下每次回答查过什么和跳过的标题。
+
+- New (RC): the Steward can connect your accounts. Under Context › Sources, Add › Connect offers GitHub, Gmail, Notion, or a remote MCP server of your own (HTTP or SSE). Before connecting it says what it reads, what it doesn't, and who the data passes through; GitHub takes a read-only token, Gmail your own Google client, and Notion signs in in the browser and comes back to this Mac. Before saving, a preview shows how many items would come in and how many would be skipped as set now.
+- New (RC): read only. Only tools marked read-only can be used; tools that change things can't be turned on. Each card says what came in today, what was skipped and why, lists the skipped titles, and lets you collect a skipped kind from now on. Your own servers are only looked into while answering, not collected, and the reply says which one it looked into.
+- New (RC): Settings › Steward › Privacy adds "Who You Are to the Steward" and "Never Read". Codes and sign-in alerts, password and security alerts, and bank and billing mail are never read by default, and anything with an ID or card number keeps only its title; you can add senders, domains or words of your own. What they stop is neither collected nor sent to the model.
+- Sign-ins are kept only on this Mac, in a file of their own, never in the database or logs; signing out or removing the source deletes them.
+- Upgrade note: data version 59 adds links to collected items, and records what each reply looked into and the skipped titles.
+
 ## 2026.12.06.5
 
 - 改进：对话输入框下面的模型、推理强度、模式、上下文用量、状态和按钮始终在一行；窗口太窄时左边的选项横向滚动，不再折成两行。
