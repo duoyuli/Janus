@@ -163,6 +163,9 @@ $JANUS_HOME（默认 ~/.janus，权限 0700）
 | 55 | 整理间隔只留 15 分钟、30 分钟、1 小时、2 小时、4 小时（默认 30 分钟）：管家设置里原来的 `organizeMinutes` 换成最接近的一档，5、10 分钟成为 15 分钟，8 小时和每天成为 4 小时。见[管家：唤醒](../domains/20261202-steward.md#wakes) |
 | 57 | 管家不再整理文件夹：删掉 `steward_proposals` 表和日志里 `proposed`、`applied` 的行，信息源去掉 `organize`，见 [ADR：管家不再整理文件夹](../decisions/20261206-steward_no_folder_changes.md) |
 | 58 | 跟进加 `closed_why`（管家关掉它的依据），已有的为空（开着的，或用户自己勾掉的）；见[管家：跟进](../domains/20261202-steward.md#follow_ups) |
+| 62 | 管家的系统通知：数据版本 42 以行号为键收的条目，按通知中心的数据库改用现在的键（行号、送达时间和应用都对上的才改，条目的 id 不变）；数据库打不开或对不上的留着，30 天后照常删掉。见[管家：通知的证据](../domains/20261202-steward.md#evidence) |
+| 63 | 删掉管家只写不读的列：`steward_decisions` 的 `grp`、`why`、`note`，`steward_evidence` 的 `observed_at`；行都留着 |
+| 64 | 管家设置里的时刻（`briefAt`、`quietFrom`、`quietTo`）从 `HH:MM` 文字改存一天中的第几分钟；空的简报时间改成 `null`，认不出的文字取默认值（08:30、22:00、08:00） |
 | 70 | Agent 的记录去掉 `kind`：它总和 `base` 一样（Agent 的类型就是它的基础运行时），读到的 Agent 上的 `kind` 由 `base` 得出。见 [Agent 类型](../domains/20261031-agents_and_roles.md#providers) |
 
 <a id="snapshots"></a>

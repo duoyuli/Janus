@@ -233,8 +233,8 @@ pub struct Settings {
     /// When the person accepted that what the sources hold is sent to the model; none until then,
     /// and nothing is collected or sent before it.
     pub consented_at: Option<i64>,
-    /// The local time of the daily brief, `HH:MM`; empty for none.
-    pub brief_at: String,
+    /// The local time of the daily brief; none for no brief.
+    pub brief_at: Option<DayMinute>,
     /// Whether each brief also goes to the person's WeChat, within WeChat's 24 hours.
     pub brief_weixin: bool,
     /// Every how many minutes it looks at what came in and keeps the wiki up to date (one of
@@ -242,10 +242,10 @@ pub struct Settings {
     pub organize_minutes: u32,
     /// Whether the notifications of apps in a judging tier are judged at all (主动提醒).
     pub proactive: bool,
-    /// The quiet hours, `HH:MM` each in Janus's time zone: what comes in between is held for the
-    /// digest instead of judged. The same time twice is none.
-    pub quiet_from: String,
-    pub quiet_to: String,
+    /// The quiet hours, in Janus's time zone: what comes in between is held for the digest
+    /// instead of judged. The same time twice is none.
+    pub quiet_from: DayMinute,
+    pub quiet_to: DayMinute,
     /// The version of the key in `key.json`, written with it: a key read is used only with the
     /// settings that name its version, so a judgment never goes to one endpoint with the key
     /// saved for another. Empty for a key saved before versions.
@@ -272,12 +272,12 @@ impl Default for Settings {
             base_url: String::new(),
             model: String::new(),
             consented_at: None,
-            brief_at: "08:30".into(),
+            brief_at: Some(DayMinute(8 * 60 + 30)),
             brief_weixin: false,
             organize_minutes: 30,
             proactive: true,
-            quiet_from: "22:00".into(),
-            quiet_to: "08:00".into(),
+            quiet_from: DayMinute(22 * 60),
+            quiet_to: DayMinute(8 * 60),
             key_version: String::new(),
             teams: Default::default(),
             never_off: vec![],
@@ -316,9 +316,7 @@ impl Settings {
     /// Whether `minute` of the day falls in the quiet hours. Worked out each time from the local
     /// minute, so midnight, daylight saving and a new time zone need nothing kept.
     pub fn quiet_at(&self, minute: i64) -> bool {
-        let (Some(from), Some(to)) = (work::brief_minute(&self.quiet_from), work::brief_minute(&self.quiet_to)) else {
-            return false;
-        };
+        let (from, to) = (self.quiet_from.get(), self.quiet_to.get());
         match from.cmp(&to) {
             std::cmp::Ordering::Equal => false,
             std::cmp::Ordering::Less => (from..to).contains(&minute),
@@ -462,6 +460,42 @@ pub struct StewardState {
     pub(crate) connectors: connectors::ConnectorState,
 }
 
+/// A minute of the day, 0 to 1439: how settings keep a time of day. Asked and shown as `HH:MM`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(try_from = "u16", into = "u16")]
+pub struct DayMinute(u16);
+
+impl DayMinute {
+    /// The minute `HH:MM` names.
+    pub fn parse(at: &str) -> Option<DayMinute> {
+        let (h, m) = at.split_once(':')?;
+        let (h, m): (u16, u16) = (h.parse().ok()?, m.parse().ok()?);
+        (h < 24 && m < 60).then_some(DayMinute(h * 60 + m))
+    }
+
+    pub fn get(self) -> i64 {
+        i64::from(self.0)
+    }
+
+    /// As a clock shows it, `HH:MM`.
+    pub fn text(self) -> String {
+        crate::text::hh_mm(self.get())
+    }
+}
+
+impl TryFrom<u16> for DayMinute {
+    type Error = String;
+    fn try_from(m: u16) -> Result<DayMinute, String> {
+        if m < 24 * 60 { Ok(DayMinute(m)) } else { Err(format!("一天没有第 {m} 分钟")) }
+    }
+}
+
+impl From<DayMinute> for u16 {
+    fn from(m: DayMinute) -> u16 {
+        m.0
+    }
+}
+
 /// What `PUT /api/steward/settings` changes: each field given, the others stay. `teams` maps
 /// workspace ids to what it may do there, the ones named changed; an empty `key` removes it.
 /// No `Debug`: it may carry the key.
@@ -540,11 +574,10 @@ impl App {
             s.model = model.trim().to_string();
         }
         if let Some(at) = &ask.brief_at {
-            let at = at.trim();
-            if !at.is_empty() && work::brief_minute(at).is_none() {
-                bail!("简报时间要写成 HH:MM，例如 08:30");
-            }
-            s.brief_at = at.to_string();
+            s.brief_at = match at.trim() {
+                "" => None,
+                at => Some(DayMinute::parse(at).context("简报时间要写成 HH:MM，例如 08:30")?),
+            };
         }
         if let Some(on) = ask.brief_weixin {
             if on && !before.brief_weixin && self.db.weixin_link()?.is_none() {
@@ -580,10 +613,7 @@ impl App {
         }
         for (asked, value) in [(&ask.quiet_from, &mut s.quiet_from), (&ask.quiet_to, &mut s.quiet_to)] {
             if let Some(at) = asked {
-                if work::brief_minute(at.trim()).is_none() {
-                    bail!("安静时段要写成 HH:MM，例如 22:00");
-                }
-                *value = at.trim().to_string();
+                *value = DayMinute::parse(at.trim()).context("安静时段要写成 HH:MM，例如 22:00")?;
             }
         }
         let teams_changed = self.set_steward_teams(&mut s, &ask.teams)?;

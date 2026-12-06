@@ -455,8 +455,7 @@ impl App {
     /// and those held past `HOLD_MS` are only counted. What is due and whether it is time are read
     /// in the transaction that writes it.
     fn steward_digest(&self, s: &super::Settings, c: &Clock) -> Result<()> {
-        let quiet_end =
-            super::work::brief_minute(&s.quiet_to).filter(|_| s.quiet_from != s.quiet_to).map(|m| c.last_at_minute(m));
+        let quiet_end = (s.quiet_from != s.quiet_to).then(|| c.last_at_minute(s.quiet_to.get()));
         let ready = |last: Option<i64>| match last {
             None => true,
             Some(at) => quiet_end.is_some_and(|end| at < end) || c.now - at >= DIGEST_EVERY_MS,

@@ -203,7 +203,7 @@ fn messages_say_they_were_said_in_the_app() {
     let conn = Connection::open(&path).unwrap();
     before_steward(&conn);
     conn.execute_batch(
-        "DROP TABLE assistant_weixin; DROP TABLE assistant_weixin_seen; DROP TABLE assistant_weixin_replies;
+        "DROP TABLE assistant_weixin; DROP TABLE assistant_weixin_seen; DROP TABLE assistant_weixin_outbox;
          DROP TABLE assistant_messages;
          CREATE TABLE assistant_messages (id TEXT PRIMARY KEY, kind TEXT NOT NULL, text TEXT NOT NULL, at INTEGER NOT NULL);
          INSERT INTO assistant_messages (id, kind, text, at) VALUES ('u1', 'user', '你好', 100);
@@ -220,7 +220,8 @@ fn messages_say_they_were_said_in_the_app() {
     assert!(db.weixin_link().unwrap().is_none());
     drop(db);
     let conn = Connection::open(&path).unwrap();
-    for (table, n) in [("steward_weixin_seen", 0), ("steward_weixin_replies", 0), ("steward_evidence", 1)] {
+    // What went back is in the outbox since version 67.
+    for (table, n) in [("steward_weixin_seen", 0), ("steward_weixin_outbox", 0), ("steward_evidence", 1)] {
         let got: i64 = conn.query_row(&format!("SELECT COUNT(*) FROM {table}"), [], |r| r.get(0)).unwrap();
         assert_eq!(got, n, "{table}");
     }
@@ -256,7 +257,11 @@ fn assistant_settings_get_proactive_judging_and_quiet_hours() {
     open(&path).unwrap();
     let conn = Connection::open(&path).unwrap();
     let s = config(&conn, "steward", "steward");
-    assert_eq!((&s["proactive"], &s["quietFrom"], &s["quietTo"]), (&json!(true), &json!("22:00"), &json!("08:00")));
+    assert_eq!(
+        (&s["proactive"], &s["quietFrom"], &s["quietTo"]),
+        (&json!(true), &json!(22 * 60), &json!(8 * 60)),
+        "minutes since version 64"
+    );
     let n: i64 = conn.query_row("SELECT n FROM steward_grant", [], |r| r.get(0)).unwrap();
     assert_eq!(n, 0);
     assert_eq!(problems(&conn).unwrap(), Vec::<String>::new());
@@ -332,13 +337,14 @@ fn briefs_do_not_go_to_wechat_until_chosen() {
         params![s.to_string()],
     )
     .unwrap();
-    conn.execute_batch("DROP TABLE assistant_weixin_briefs;").unwrap();
+    conn.execute_batch("DROP TABLE assistant_weixin_outbox;").unwrap();
     conn.pragma_update(None, "user_version", 47).unwrap();
     drop(conn);
     open(&path).unwrap();
     let conn = Connection::open(&path).unwrap();
     assert_eq!(config(&conn, "steward", "steward")["briefWeixin"], json!(false));
-    let n: i64 = conn.query_row("SELECT COUNT(*) FROM steward_weixin_briefs", [], |r| r.get(0)).unwrap();
+    // What became of the briefs in WeChat is in the outbox since version 67.
+    let n: i64 = conn.query_row("SELECT COUNT(*) FROM steward_weixin_outbox", [], |r| r.get(0)).unwrap();
     assert_eq!(n, 0);
     assert_eq!(problems(&conn).unwrap(), Vec::<String>::new());
 }
@@ -434,7 +440,7 @@ fn the_assistant_becomes_the_steward() {
     assert_eq!(old, 0, "no table or index keeps the old name");
     let text: String = conn.query_row("SELECT text FROM steward_follow_ups WHERE id = 't1'", [], |r| r.get(0)).unwrap();
     assert_eq!(text, "周五前回复");
-    assert_eq!(config(&conn, "steward", "steward")["briefAt"], json!("08:30"));
+    assert_eq!(config(&conn, "steward", "steward")["briefAt"], json!(8 * 60 + 30), "a minute since version 64");
     assert_eq!(config(&conn, "steward_source", "s1")["name"], json!("下载"));
     let runs: Vec<(String, String)> = conn
         .prepare("SELECT origin, dispatch_key FROM runs ORDER BY id")
@@ -498,6 +504,8 @@ fn wiki_pages_go_into_folders_for_their_kind() {
     let blame = store.blame("项目/Janus");
     let line = read("项目/Janus").lines().position(|l| l == "本地优先。").unwrap();
     assert_eq!(blame[line], Some(Author::Person), "what the person wrote stays theirs: {blame:?}");
+    // The index is the live wiki's: written again at its next commit.
+    store.commit(&[], Author::Steward, "next").unwrap();
     let index = std::fs::read_to_string(wiki.join("index.md")).unwrap();
     assert!(index.contains("## 人\n\n- [[张三]]") && index.contains("## 项目\n\n- [[Janus]]：本地优先。"), "{index}");
 

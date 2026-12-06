@@ -86,13 +86,6 @@ pub fn inspect_slot(midnight: i64, minute: i64) -> i64 {
     if minute >= INSPECT_MINUTE { at } else { at - DAY_MS }
 }
 
-/// The minute of the day `HH:MM` names.
-pub fn brief_minute(at: &str) -> Option<i64> {
-    let (h, m) = at.split_once(':')?;
-    let (h, m): (i64, i64) = (h.parse().ok()?, m.parse().ok()?);
-    ((0..24).contains(&h) && (0..60).contains(&m)).then_some(h * 60 + m)
-}
-
 /// What the person writes in the app (`POST /api/steward/messages`): words, pictures, or both.
 #[derive(serde::Deserialize, Default)]
 pub struct MessageAsk {
@@ -498,7 +491,7 @@ impl App {
         if !self.steward_ready(&s) || self.steward.doing.lock().unwrap().is_some() {
             return Ok(());
         }
-        if let Some(at) = brief_minute(&s.brief_at) {
+        if let Some(at) = s.brief_at.map(super::DayMinute::get) {
             let (midnight, minute) = self.clock().today();
             // Written today, even if the person deleted it since.
             let done_today = self.db.latest_log(LogKind::Brief)?.is_some_and(|e| e.at >= midnight);

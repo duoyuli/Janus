@@ -231,6 +231,11 @@ impl Clock {
     }
 }
 
+/// Minute `minute` of the day as a clock shows it, `HH:MM`.
+pub fn hh_mm(minute: i64) -> String {
+    format!("{:02}:{:02}", minute / 60, minute % 60)
+}
+
 /// A message that is a slash command (`/compact`, `/review main`): `/` and a name, not a path.
 pub fn is_command(text: &str) -> bool {
     let Some(name) = text.trim_start().strip_prefix('/').and_then(|t| t.split_whitespace().next()) else {

@@ -416,6 +416,11 @@ pub const MIGRATIONS: &[Migration] = &[
         steps: &[Step::Custom(steps::steward::write_only_columns_go)],
     },
     Migration {
+        version: 64,
+        name: "管家的简报时间和安静时段改存一天中的第几分钟（0 到 1439），不再存「HH:MM」文字；没有简报存空值",
+        steps: &[Step::Custom(steps::steward::times_of_day_in_minutes)],
+    },
+    Migration {
         version: 70,
         name: "Agent 的类型就是它的运行时：Agent 的记录去掉和 base 一样的 kind",
         steps: &[Step::Drop { at: Target::Config("connection"), field: "kind" }],

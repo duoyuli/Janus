@@ -679,3 +679,44 @@ pub fn write_only_columns_go(tx: &Transaction) -> Result<usize> {
     Ok(super::drop_columns(tx, "steward_decisions", &["grp", "why", "note"])?
         + super::drop_columns(tx, "steward_evidence", &["observed_at"])?)
 }
+
+/// Version 64: the steward keeps a time of day as its minute (0 to 1439), not as `HH:MM` text:
+/// `briefAt` (null for no brief, the empty text before), `quietFrom` and `quietTo`. A text that
+/// names no minute takes the default (08:30, 22:00, 08:00); a number is left as it is.
+pub fn times_of_day_in_minutes(tx: &Transaction) -> Result<usize> {
+    fn minute(at: &str) -> Option<u16> {
+        let (h, m) = at.trim().split_once(':')?;
+        let (h, m): (u16, u16) = (h.parse().ok()?, m.parse().ok()?);
+        (h < 24 && m < 60).then_some(h * 60 + m)
+    }
+    let rows: Vec<(String, String)> = tx
+        .prepare("SELECT id, data FROM configs WHERE kind = 'steward'")?
+        .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?
+        .collect::<rusqlite::Result<_>>()?;
+    let mut changed = 0;
+    for (id, data) in rows {
+        let mut v: serde_json::Value = serde_json::from_str(&data)?;
+        let Some(o) = v.as_object_mut() else { continue };
+        let mut touched = false;
+        if let Some(at) = o.get("briefAt").and_then(|a| a.as_str()) {
+            let m = match at.trim() {
+                "" => serde_json::Value::Null,
+                at => serde_json::json!(minute(at).unwrap_or(8 * 60 + 30)),
+            };
+            o.insert("briefAt".into(), m);
+            touched = true;
+        }
+        for (field, default) in [("quietFrom", 22 * 60), ("quietTo", 8 * 60)] {
+            if let Some(at) = o.get(field).and_then(|a| a.as_str()) {
+                let m = minute(at).unwrap_or(default);
+                o.insert(field.into(), serde_json::json!(m));
+                touched = true;
+            }
+        }
+        if touched {
+            tx.execute("UPDATE configs SET data = ?2 WHERE kind = 'steward' AND id = ?1", [&id, &v.to_string()])?;
+            changed += 1;
+        }
+    }
+    Ok(changed)
+}

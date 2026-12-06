@@ -385,9 +385,10 @@ impl App {
             .filter_map(|s| collected.get(&s.id).filter(|c| c.error.is_none()).map(|c| c.at))
             .max();
         let briefs = self.db.briefs()?;
-        let no_brief = match s.brief_at.as_str() {
-            "" => tr!(l, "还没有简报", "No brief yet"),
-            at => tr!(l, "还没有简报，每天 {at} 写一份", "No brief yet; one is written daily at {at}"),
+        let brief_at = s.brief_at.map(super::DayMinute::text);
+        let no_brief = match &brief_at {
+            None => tr!(l, "还没有简报", "No brief yet"),
+            Some(at) => tr!(l, "还没有简报，每天 {at} 写一份", "No brief yet; one is written daily at {at}"),
         };
         // Briefs in WeChat are turned on only while connected; off, always.
         let brief_weixin_enabled = s.brief_weixin || self.db.weixin_link()?.is_some();
@@ -418,13 +419,14 @@ impl App {
                 "model": s.model,
                 "keySet": key_set,
                 "consented": s.consented_at.map(|t| c.date_time(t, l)),
-                "briefAt": s.brief_at,
+                // `HH:MM`, empty for no brief.
+                "briefAt": brief_at.clone().unwrap_or_default(),
                 // The time the daily brief takes when it is turned back on.
-                "briefDefault": super::Settings::default().brief_at,
+                "briefDefault": super::Settings::default().brief_at.map(super::DayMinute::text),
                 // The briefs page's button that opens the daily brief's settings.
-                "briefLine": match s.brief_at.as_str() {
-                    "" => tr!(l, "每日简报已关闭", "Daily brief off"),
-                    at => tr!(l, "每天 {at}", "Daily at {at}"),
+                "briefLine": match &brief_at {
+                    None => tr!(l, "每日简报已关闭", "Daily brief off"),
+                    Some(at) => tr!(l, "每天 {at}", "Daily at {at}"),
                 },
                 // Where else each brief goes, one row per channel, with the field that saves it.
                 "briefTo": [{
@@ -444,8 +446,8 @@ impl App {
                 }],
                 "organizeMinutes": s.organize_minutes,
                 "proactive": s.proactive,
-                "quietFrom": s.quiet_from,
-                "quietTo": s.quiet_to,
+                "quietFrom": s.quiet_from.text(),
+                "quietTo": s.quiet_to.text(),
                 // The tiers an app's notifications can be in, worded, and what judging sends where.
                 "tiers": super::Tier::ALL.iter().map(|&t| json!({ "tier": t, "label": tier_label(t, l) })).collect::<Vec<_>>(),
                 "tierNote": tr!(

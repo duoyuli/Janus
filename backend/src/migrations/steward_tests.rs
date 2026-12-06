@@ -2,6 +2,7 @@
 
 use super::tests::temp_path;
 use super::*;
+use serde_json::json;
 
 /// The rows of `steward_items`, by id, with their keys.
 fn keys(conn: &Connection) -> Vec<(String, String)> {
@@ -129,4 +130,40 @@ fn columns_only_ever_written_go_and_the_rows_stay() {
     assert_eq!(kinds, [("skip".into(), None), ("tell".into(), Some("m".into()))]);
     let n: i64 = conn.query_row("SELECT COUNT(*) FROM steward_evidence", [], |r| r.get(0)).unwrap();
     assert_eq!(n, 1);
+}
+
+/// Version 64: times of day become minutes; the empty brief time none, a text that names no
+/// minute the default. Run again, it changes nothing; what comes out reads as today's settings.
+#[test]
+fn times_of_day_become_minutes() {
+    let path = temp_path("times-of-day");
+    drop(super::tests::open(&path).unwrap());
+    let mut conn = Connection::open(&path).unwrap();
+    conn.execute("DELETE FROM configs WHERE kind = 'steward'", []).unwrap();
+    for (id, brief, from, to) in [("a", "07:05", "23:30", "06:00"), ("b", "", "25:00", "x")] {
+        let mut s = serde_json::to_value(crate::steward::Settings::default()).unwrap();
+        s["briefAt"] = json!(brief);
+        s["quietFrom"] = json!(from);
+        s["quietTo"] = json!(to);
+        conn.execute(
+            "INSERT INTO configs (kind, id, data, updated_at) VALUES ('steward', ?1, ?2, 0)",
+            params![id, s.to_string()],
+        )
+        .unwrap();
+    }
+    let tx = conn.transaction().unwrap();
+    let step = Step::Custom(steps::steward::times_of_day_in_minutes);
+    assert_eq!(apply(&tx, &step, None).unwrap(), 2);
+    assert_eq!(apply(&tx, &step, None).unwrap(), 0, "run again, nothing to change");
+    tx.commit().unwrap();
+    let times = |id: &str| {
+        let v = super::tests::config(&conn, "steward", id);
+        (v["briefAt"].clone(), v["quietFrom"].clone(), v["quietTo"].clone())
+    };
+    assert_eq!(times("a"), (json!(7 * 60 + 5), json!(23 * 60 + 30), json!(6 * 60)));
+    assert_eq!(times("b"), (json!(null), json!(22 * 60), json!(8 * 60)));
+    let a: crate::steward::Settings = serde_json::from_value(super::tests::config(&conn, "steward", "a")).unwrap();
+    assert!(a.quiet_at(23 * 60 + 45) && !a.quiet_at(6 * 60));
+    let b: crate::steward::Settings = serde_json::from_value(super::tests::config(&conn, "steward", "b")).unwrap();
+    assert_eq!(b.brief_at, None);
 }

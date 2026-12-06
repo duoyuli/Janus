@@ -102,7 +102,7 @@ impl App {
                 { "n": today[4], "label": tr!(l, "还在等", "Waiting") },
             ],
             "caption": if s.quiet_at(minute) {
-                tr!(l, "安静时段：来的事先留着，{} 后列一份「留下的事」给你。", "Quiet hours: what comes in is held, and listed after {}.", s.quiet_to)
+                tr!(l, "安静时段：来的事先留着，{} 后列一份「留下的事」给你。", "Quiet hours: what comes in is held, and listed after {}.", s.quiet_to.text())
             } else {
                 tr!(
                     l,
