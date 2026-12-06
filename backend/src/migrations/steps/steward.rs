@@ -720,3 +720,42 @@ pub fn times_of_day_in_minutes(tx: &Transaction) -> Result<usize> {
     }
     Ok(changed)
 }
+
+/// Version 65: a model key saved before keys had versions gets one, in `key.json` and in the
+/// settings, so the key is read only with the version the settings name. A key whose file has a
+/// version the settings lack (a run of this step stopped after the file was written) gives the
+/// settings its version. A key file it cannot read is left as it is: the steward asks for the key
+/// again.
+pub fn keys_saved_before_versions_get_one(tx: &Transaction, home: Option<&Path>) -> Result<usize> {
+    let Some(home) = home else { return Ok(0) };
+    let file = home.join("data/secrets/steward/key.json");
+    let Ok(text) = std::fs::read_to_string(&file) else { return Ok(0) };
+    let Ok(mut key) = serde_json::from_str::<serde_json::Value>(&text) else { return Ok(0) };
+    let Some(settings) = tx
+        .query_row(
+            "SELECT json_extract(data, '$.keyVersion') FROM configs WHERE kind = 'steward' AND id = 'steward'",
+            [],
+            |r| r.get::<_, Option<String>>(0),
+        )
+        .ok()
+    else {
+        return Ok(0);
+    };
+    if settings.is_some_and(|v| !v.is_empty()) {
+        return Ok(0);
+    }
+    let version = match key["version"].as_str().filter(|v| !v.is_empty()) {
+        Some(v) => v.to_string(),
+        None => {
+            let v = crate::util::new_id("k");
+            key["version"] = serde_json::json!(v);
+            crate::util::write_private(&file, &serde_json::to_vec_pretty(&key)?)?;
+            v
+        }
+    };
+    tx.execute(
+        "UPDATE configs SET data = json_set(data, '$.keyVersion', ?1) WHERE kind = 'steward' AND id = 'steward'",
+        [&version],
+    )?;
+    Ok(1)
+}

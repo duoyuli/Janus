@@ -421,6 +421,11 @@ pub const MIGRATIONS: &[Migration] = &[
         steps: &[Step::Custom(steps::steward::times_of_day_in_minutes)],
     },
     Migration {
+        version: 65,
+        name: "管家在密钥有版本之前存的模型密钥补上版本，写进密钥文件和设置；之后只认版本对上的密钥",
+        steps: &[Step::Home(steps::steward::keys_saved_before_versions_get_one)],
+    },
+    Migration {
         version: 70,
         name: "Agent 的类型就是它的运行时：Agent 的记录去掉和 base 一样的 kind",
         steps: &[Step::Drop { at: Target::Config("connection"), field: "kind" }],

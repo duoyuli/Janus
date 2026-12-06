@@ -167,3 +167,40 @@ fn times_of_day_become_minutes() {
     let b: crate::steward::Settings = serde_json::from_value(super::tests::config(&conn, "steward", "b")).unwrap();
     assert_eq!(b.brief_at, None);
 }
+
+/// Version 65: a key saved before versions gets one, in its file and the settings; the file keeps
+/// the key and stays private. Run again, it changes nothing; a key with its version is left alone.
+#[test]
+fn a_key_saved_before_versions_gets_one() {
+    use std::os::unix::fs::PermissionsExt;
+    let path = temp_path("key-versions");
+    let home = super::tests::home_of(&path).to_path_buf();
+    drop(super::tests::open(&path).unwrap());
+    let file = home.join("data/secrets/steward/key.json");
+    crate::util::write_private(&file, br#"{"key":"sk-old"}"#).unwrap();
+    let mut conn = Connection::open(&path).unwrap();
+    let s = serde_json::to_value(crate::steward::Settings::default()).unwrap();
+    conn.execute(
+        "INSERT OR REPLACE INTO configs (kind, id, data, updated_at) VALUES ('steward', 'steward', ?1, 0)",
+        params![s.to_string()],
+    )
+    .unwrap();
+    let tx = conn.transaction().unwrap();
+    let step = Step::Home(steps::steward::keys_saved_before_versions_get_one);
+    assert_eq!(apply(&tx, &step, Some(&home)).unwrap(), 1);
+    assert_eq!(apply(&tx, &step, Some(&home)).unwrap(), 0, "run again, nothing to change");
+    tx.commit().unwrap();
+    let key: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(&file).unwrap()).unwrap();
+    let version = key["version"].as_str().unwrap();
+    assert_eq!(key["key"], "sk-old");
+    assert!(!version.is_empty());
+    assert_eq!(super::tests::config(&conn, "steward", "steward")["keyVersion"], version);
+    assert_eq!(std::fs::metadata(&file).unwrap().permissions().mode() & 0o777, 0o600);
+
+    // Stopped after the file was written: the settings take the file's version.
+    conn.execute("UPDATE configs SET data = json_set(data, '$.keyVersion', '') WHERE kind = 'steward'", []).unwrap();
+    let tx = conn.transaction().unwrap();
+    assert_eq!(apply(&tx, &step, Some(&home)).unwrap(), 1);
+    tx.commit().unwrap();
+    assert_eq!(super::tests::config(&conn, "steward", "steward")["keyVersion"], version);
+}

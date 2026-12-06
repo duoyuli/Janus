@@ -248,7 +248,7 @@ pub struct Settings {
     pub quiet_to: DayMinute,
     /// The version of the key in `key.json`, written with it: a key read is used only with the
     /// settings that name its version, so a judgment never goes to one endpoint with the key
-    /// saved for another. Empty for a key saved before versions.
+    /// saved for another. Empty for no key.
     pub key_version: String,
     /// What it may do with each team, by workspace id; a workspace not listed is `Off`.
     pub teams: std::collections::BTreeMap<String, TeamAccess>,
@@ -537,12 +537,18 @@ impl App {
     /// The key for the model saved with settings `s`, read when a session starts; never returned
     /// by any route. A key of another version (saved since `s` was read) is not used.
     fn steward_key(&self, s: &Settings) -> Result<String> {
+        /// `key.json` as it is written with the settings.
+        #[derive(Deserialize)]
+        struct KeyFile {
+            key: String,
+            version: String,
+        }
         let text = std::fs::read_to_string(self.cfg.layout.steward_key()).context("还没有填写模型的 API Key")?;
-        let v: Value = serde_json::from_str(&text)?;
-        if v["version"].as_str().unwrap_or_default() != s.key_version {
+        let file: KeyFile = serde_json::from_str(&text).context("模型的 API Key 文件读不懂，重新填一次")?;
+        if s.key_version.is_empty() || file.version != s.key_version {
             bail!("模型的 API Key 刚改过，和这次读到的设置对不上");
         }
-        Ok(v["key"].as_str().unwrap_or_default().to_string())
+        Ok(file.key)
     }
 
     /// Save the settings `ask` names; the others stay. Read and written under `acting`, as the

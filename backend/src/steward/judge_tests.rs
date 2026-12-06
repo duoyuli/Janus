@@ -526,11 +526,12 @@ async fn a_judgment_uses_the_key_saved_with_the_settings_it_read() {
         ("sk-new", "https://other.example/v1")
     );
     assert!(now > grant);
-    // A key saved before versions goes with settings that name none.
+    // A key without a version (version 65 gives every one a version) is not used, nor are
+    // settings that name none.
     crate::agents::write_secrets(&app.cfg.layout.steward_key(), &json!({ "key": "sk-old" })).unwrap();
     let mut old = after.clone();
     old.key_version = String::new();
-    assert_eq!(app.steward_key(&old).unwrap(), "sk-old");
+    assert!(app.steward_key(&old).is_err() && app.steward_key(&after).is_err());
 }
 
 #[tokio::test]

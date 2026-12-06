@@ -21,7 +21,7 @@ pub(super) fn temp_path(name: &str) -> PathBuf {
 }
 
 /// The home a test database belongs to.
-fn home_of(db: &Path) -> &Path {
+pub(super) fn home_of(db: &Path) -> &Path {
     db.parent().and_then(Path::parent).unwrap()
 }
 
