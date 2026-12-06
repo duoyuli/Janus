@@ -237,8 +237,8 @@ struct RoleEditor: View {
                                     ForEach(opt["model"]["options"].array, id: \.self) { o in Text(o["name"].truthy ? o["name"].str : o["value"].str).tag(o["value"].str) }
                                 }
                                 .labelsHidden()
-                            } else if c?["status"].str == "testing" { Text(L.text("读取模型中…")).foregroundStyle(.secondary) }
-                            else { Button(c?["status"].str == "error" ? L.text("检查没通过，再查一次") : L.text("检查 Agent 以读取模型")) { Task { await store.testConnection(c!["id"].str) } }.buttonStyle(.link) }
+                            } else if c.flatMap(CheckStatus.of) == .testing { Text(L.text("读取模型中…")).foregroundStyle(.secondary) }
+                            else { Button(c.flatMap(CheckStatus.of) == .error ? L.text("检查没通过，再查一次") : L.text("检查 Agent 以读取模型")) { Task { await store.testConnection(c!["id"].str) } }.buttonStyle(.link) }
                         }
                         FormField(L.text("推理强度")) {
                             if !opt["effort"]["options"].array.isEmpty {
@@ -326,7 +326,7 @@ struct RoleEditor: View {
 
     @ViewBuilder private func permissions(_ c: JSON?) -> some View {
         if let c {
-            if c["status"].str == "testing" { Note(text: L.text("正在检查 \(c["name"].str)，读取它的权限模式…")) }
+            if CheckStatus.of(c) == .testing { Note(text: L.text("正在检查 \(c["name"].str)，读取它的权限模式…")) }
             else if !c["options"]["controls"].exists {
                 Note(text: L.text("还没有读取 \(c["name"].str) 的权限模式。"), tone: .amber) {
                     Button(L.text("检查 Agent")) { Task { await store.testConnection(c["id"].str) } }

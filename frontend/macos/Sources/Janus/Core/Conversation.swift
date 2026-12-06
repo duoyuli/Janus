@@ -148,7 +148,9 @@ enum Conversation {
 
     // MARK: Beside the conversation
 
-    struct Step: Equatable { let content: String; let status: String }
+    /// A step of the agent's plan, and how far it is (nil: a status this app does not know,
+    /// shown as not started).
+    struct Step: Equatable { let content: String; let status: PlanStepStatus? }
 
     /// A control the agent offers for its session, in its own terms; `label` is its name and the
     /// current choice's.

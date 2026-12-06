@@ -9,14 +9,14 @@ struct PlanStrip: View {
 
     var body: some View {
         if !steps.isEmpty {
-            let done = steps.filter { $0.status == "completed" }.count
+            let done = steps.filter { $0.status == .completed }.count
             VStack(alignment: .leading, spacing: 4) {
                 Button { open.toggle() } label: {
                     HStack(spacing: 6) {
                         DisclosureChevron(open: open)
                         Text(L.text("计划")).font(.caption.weight(.semibold))
                         Text(verbatim: "\(done)/\(steps.count)").font(.caption.monospacedDigit()).foregroundStyle(.secondary)
-                        if !open, let now = steps.first(where: { $0.status == "in_progress" }) { Text(now.content).font(.caption).foregroundStyle(.secondary).lineLimit(1) }
+                        if !open, let now = steps.first(where: { $0.status == .inProgress }) { Text(now.content).font(.caption).foregroundStyle(.secondary).lineLimit(1) }
                         Spacer()
                     }
                     .contentShape(Rectangle())
@@ -30,12 +30,13 @@ struct PlanStrip: View {
                         VStack(alignment: .leading, spacing: 4) {
                             ForEach(Array(steps.enumerated()), id: \.offset) { _, s in
                                 HStack(alignment: .firstTextBaseline, spacing: 7) {
-                                    Image(systemName: s.status == "completed" ? "checkmark.circle.fill" : s.status == "in_progress" ? "circle.dotted" : "circle")
-                                        .font(.caption).foregroundStyle(s.status == "completed" ? Color.secondary : s.status == "in_progress" ? Color.accent : Color.secondary.opacity(0.6))
-                                        .accessibilityLabel(s.status == "completed" ? L.text("已完成") : s.status == "in_progress" ? L.text("进行中") : L.text("未开始"))
+                                    let done = s.status == .completed, now = s.status == .inProgress
+                                    Image(systemName: done ? "checkmark.circle.fill" : now ? "circle.dotted" : "circle")
+                                        .font(.caption).foregroundStyle(done ? Color.secondary : now ? Color.accent : Color.secondary.opacity(0.6))
+                                        .accessibilityLabel(done ? L.text("已完成") : now ? L.text("进行中") : L.text("未开始"))
                                     Text(s.content).font(.callout)
-                                        .strikethrough(s.status == "completed", color: .secondary)
-                                        .foregroundStyle(s.status == "completed" ? Color.secondary : Color.primary)
+                                        .strikethrough(done, color: .secondary)
+                                        .foregroundStyle(done ? Color.secondary : Color.primary)
                                 }
                             }
                         }

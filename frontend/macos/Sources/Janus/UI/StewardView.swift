@@ -105,7 +105,7 @@ struct StewardIdentity: View {
 
     var body: some View {
         let w = view["weixin"]
-        let linked = w["state"].str == "connected" || w["state"].str == "lapsed"
+        let linked = WeixinState.of(w).linked
         HStack(alignment: .center, spacing: 12) {
             StewardAvatar(size: 34)
             VStack(alignment: .leading, spacing: 2) {

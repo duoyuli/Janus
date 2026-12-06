@@ -32,6 +32,22 @@ private func backendEnum(_ name: String) throws -> Set<String> {
     #expect(Set(AgentPhase.allCases.map(\.rawValue)) == (try backendEnum("AgentPhase")))
 }
 
+/// The settings' and the steward's states the app compares: a source's kind, a connection's check
+/// and login, an adapter's job.
+@Test func settingsAndStewardStatesMatchTheBackend() throws {
+    #expect(Set(SourceKind.allCases.map(\.rawValue)) == (try backendEnum("SourceKind")))
+    #expect(Set(CheckStatus.allCases.map(\.rawValue)) == (try backendEnum("CheckStatus")))
+    #expect(Set(LoginState.allCases.map(\.rawValue)) == (try backendEnum("LoginState")))
+    #expect(Set(AdapterJob.State.allCases.map(\.rawValue)) == (try backendEnum("JobState")))
+    #expect(Set(AdapterJob.Action.allCases.map(\.rawValue)) == (try backendEnum("JobAction")))
+    // The WeChat view's states are written where the view is built.
+    let weixin = try String(contentsOf: URL(fileURLWithPath: #filePath).deletingLastPathComponent()
+        .appendingPathComponent("../../../../backend/src/steward/weixin.rs").standardizedFileURL, encoding: .utf8)
+    let states = Set(weixin.matches(of: try Regex(#"view\["state"\] = json!\("(\w+)"\)"#)).compactMap { $0.output[1].substring.map(String.init) })
+    #expect(Set(WeixinState.allCases.map(\.rawValue)) == states)
+    #expect(WeixinState.of(["state": "lapsed"]).linked && WeixinState.of(["state": "新的"]) == .off)
+}
+
 /// How a message went into a session, which the app also knows as `pending` before the server said.
 @Test func deliveriesMatchTheBackend() throws {
     #expect(Set(MessageDelivery.allCases.map(\.rawValue)) == (try backendEnum("Delivery")).union(["pending"]))

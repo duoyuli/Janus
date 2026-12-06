@@ -22,8 +22,8 @@ extension AppStore {
         await loadSetup()
         guard let c = connection(id) else { loggingIn.remove(id); return }
         // The server words how the check ended (`checkNote`).
-        if before?["status"].str == "testing", let note = c["checkNote"].string { show(note) }
-        if loggingIn.contains(id) && c["login"]["state"].str != "running" {
+        if before.flatMap(CheckStatus.of) == .testing, let note = c["checkNote"].string { show(note) }
+        if loggingIn.contains(id) && LoginState.of(c) != .running {
             loggingIn.remove(id)
             if c["loggedIn"].truthy { await testConnection(id) }
         }
@@ -31,7 +31,8 @@ extension AppStore {
 
     /// Called when an Agent card's runtime line goes away: the person has seen this update's word.
     func acknowledgeAutoUpdate(_ a: JSON) {
-        guard a["job"]["action"].str == "auto", a["job"]["state"].str == "ok", a["job"]["ended"].truthy else { return }
+        let job = a["job"]
+        guard AdapterJob.Action.of(job) == .auto, AdapterJob.State.of(job) == .ok, job["ended"].truthy else { return }
         autoUpdateSeen.insert(a["line"]["autoUpdated"]["key"].str)
     }
 
@@ -40,7 +41,7 @@ extension AppStore {
     /// with a toast when it ends; an automatic update finishes silently. `quiet` for the
     /// background read: a failed read keeps what was shown and says nothing.
     func loadAdapters(quiet: Bool = false) async {
-        let running = Set(adapters["adapters"].array.filter { $0["job"]["state"].str == "running" }.map { $0["id"].str })
+        let running = Set(adapters["adapters"].array.filter { AdapterJob.State.of($0["job"]) == .running }.map { $0["id"].str })
         do {
             let a = try await api.get("/api/adapters")
             // Read in the background: an unchanged list leaves the sidebar alone.
@@ -51,7 +52,8 @@ extension AppStore {
             show(L.text("读取运行组件失败：\(error.localizedDescription)"))
             return
         }
-        for x in adapters["adapters"].array where running.contains(x["id"].str) && x["job"]["state"].str != "running" && x["job"]["action"].str != "auto" {
+        for x in adapters["adapters"].array
+        where running.contains(x["id"].str) && AdapterJob.State.of(x["job"]) != .running && AdapterJob.Action.of(x["job"]) != .auto {
             show(L.text("\(x["name"].str)：\(x["job"]["detail"].str)"))
         }
     }

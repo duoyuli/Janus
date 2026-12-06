@@ -74,5 +74,60 @@ enum MessageDelivery: String, CaseIterable {
     case pending, steer, queued, interrupt, prompt, next
 
     init?(_ raw: String) { self.init(rawValue: raw) }
+}
 
+/// What a steward source collects from (`backend/src/steward.rs`, `SourceKind`).
+enum SourceKind: String, CaseIterable {
+    case folder, sessions, notifications, connector
+
+    /// Source `s`'s kind; nil for one from a newer service, which the page shows without its settings.
+    static func of(_ s: JSON) -> SourceKind? { SourceKind(rawValue: s["kind"].str) }
+}
+
+/// Where an Agent connection's configuration check is (`agents/connections.rs`, `CheckStatus`).
+enum CheckStatus: String, CaseIterable {
+    case untested, testing, ok, error
+
+    /// Connection `c`'s check; nil for a state this app does not know, which offers no action.
+    static func of(_ c: JSON) -> CheckStatus? { CheckStatus(rawValue: c["status"].str) }
+}
+
+/// Where an account login is (`agents/connections.rs`, `LoginState`).
+enum LoginState: String, CaseIterable {
+    case running, done, failed, timeout
+
+    /// Connection `c`'s login; nil when none was started (or a state this app does not know).
+    static func of(_ c: JSON) -> LoginState? { LoginState(rawValue: c["login"]["state"].str) }
+}
+
+/// An adapter's job (`backend/src/adapters.rs`): where it is and who started it.
+enum AdapterJob {
+    enum State: String, CaseIterable {
+        case idle, running, ok, error
+
+        /// Of `job`; nil for a state this app does not know, which is not running.
+        static func of(_ job: JSON) -> State? { State(rawValue: job["state"].str) }
+    }
+
+    enum Action: String, CaseIterable {
+        case install, auto
+
+        static func of(_ job: JSON) -> Action? { Action(rawValue: job["action"].str) }
+    }
+}
+
+/// The WeChat connection as the steward view gives it (`steward/weixin.rs`, `weixin_view`).
+enum WeixinState: String, CaseIterable {
+    case off, binding, connected, lapsed
+
+    /// Of the view's `weixin`; a state this app does not know reads as not connected.
+    static func of(_ w: JSON) -> WeixinState { WeixinState(rawValue: w["state"].str) ?? .off }
+
+    /// Connected once, whether or not the connection still holds.
+    var linked: Bool { self == .connected || self == .lapsed }
+}
+
+/// How far a step of an agent's plan is, as the agent says (ACP's plan entries).
+enum PlanStepStatus: String {
+    case pending, inProgress = "in_progress", completed
 }

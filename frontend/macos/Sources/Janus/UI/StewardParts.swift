@@ -249,7 +249,7 @@ struct StewardSourceCard: View {
                         Button(L.text("改读什么…")) { Task { await store.connectAgain(source, at: "reads") } }
                         Button(L.text("重新登录…")) { Task { await store.connectAgain(source, at: "login") } }
                     }
-                    if source["kind"].str == "folder" {
+                    if SourceKind.of(source) == .folder {
                         Button(L.text("在 Finder 中显示")) { NSWorkspace.shared.open(URL(fileURLWithPath: source["path"].str)) }
                     }
                     Divider()
@@ -266,7 +266,7 @@ struct StewardSourceCard: View {
             if !open, let today = connector["today"]["line"].string {
                 Text(L.text("今天：\(today)")).font(.caption).foregroundStyle(.secondary)
             }
-            if source["kind"].str == "notifications", let seen = store.steward?["seen"], let line = seen["line"].string {
+            if SourceKind.of(source) == .notifications, let seen = store.steward?["seen"], let line = seen["line"].string {
                 Text(line).font(.callout).fixedSize(horizontal: false, vertical: true)
                 if let f = seen["failure"].string {
                     Text(f).font(.callout).foregroundStyle(Tone.red.color).fixedSize(horizontal: false, vertical: true)
@@ -274,21 +274,24 @@ struct StewardSourceCard: View {
             }
             if open {
                 Divider()
-                switch source["kind"].str {
-                case "folder":
+                switch SourceKind.of(source) {
+                case .folder:
                     Text(L.tilde(source["path"].str)).font(.caption).foregroundStyle(.secondary).textSelection(.enabled)
-                case "sessions":
+                case .sessions:
                     SessionFolders(store: store, source: source)
-                case "connector":
+                case .connector:
                     ConnectorDetails(store: store, source: source)
-                default:
+                case .notifications:
                     NotificationApps(store: store, source: source)
                     Divider()
                     StewardProactive(store: store, setup: store.steward?["setup"] ?? .null, caption: store.steward?["seen"]["caption"].str ?? "")
+                case nil:
+                    // A kind from a newer service: its line above says what it is; nothing to set here.
+                    EmptyView()
                 }
             }
         }
-        .task(id: id) { if source["kind"].str == "notifications" { await store.loadNotificationApps(id) } }
+        .task(id: id) { if SourceKind.of(source) == .notifications { await store.loadNotificationApps(id) } }
     }
 
     private func toggle(_ id: String) {

@@ -20,14 +20,14 @@ struct StewardWeixin: View {
             if !w["line"].str.isEmpty {
                 Text(w["line"].str).font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             }
-            switch w["state"].str {
-            case "binding": binding(w["binding"])
-            case "connected": connected
-            case "lapsed": lapsed
-            default: off
+            switch WeixinState.of(w) {
+            case .binding: binding(w["binding"])
+            case .connected: connected
+            case .lapsed: lapsed
+            case .off: off
             }
         }
-        if w["state"].str == "connected" || w["state"].str == "lapsed" {
+        if WeixinState.of(w).linked {
             SectionTitle(title: w["about"]["title"].str)
             Text(w["about"]["text"].str).font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
         }

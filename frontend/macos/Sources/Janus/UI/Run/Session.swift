@@ -75,7 +75,7 @@ struct SessionInfo {
         composer = SessionComposer(served: j["composer"].str, idle: idle)
         busy = j["busy"].bool ?? false
         rows = j["rows"]
-        plan = j["plan"].array.map { Conversation.Step(content: $0["content"].str, status: $0["status"].str) }
+        plan = j["plan"].array.map { Conversation.Step(content: $0["content"].str, status: PlanStepStatus(rawValue: $0["status"].str)) }
         controls = j["controls"].array.map(Conversation.Control.init)
         controlsState = ControlsState(rawValue: j["controlsState"].str) ?? .hidden
         usage = j["usage"].isNull ? nil : Conversation.Usage(j["usage"])

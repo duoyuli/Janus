@@ -138,7 +138,7 @@ struct ConnectionRow: View {
     }
 
     @ViewBuilder private func extra(_ login: String?) -> some View {
-        if let login, c["login"]["state"].str == "running" {
+        if let login, LoginState.of(c) == .running {
             VStack(alignment: .leading, spacing: 6) {
                 Text(verbatim: L.text("按提示完成 \(login) 登录，完成后自动检查。")).font(.callout)
                 if c["loginLog"].truthy {
@@ -148,14 +148,14 @@ struct ConnectionRow: View {
             }
         } else if let login, !c["loggedIn"].truthy {
             Note(text: L.text("还没有登录 \(login)。"), tone: .amber) { Button(L.text("登录")) { Task { await store.login(c["id"].str) } } }
-        } else if c["status"].str == "testing" {
+        } else if CheckStatus.of(c) == .testing {
             CheckList(c: c)
-        } else if c["status"].str == "error" {
+        } else if CheckStatus.of(c) == .error {
             Note(text: c["error"].str, tone: .red) {
                 Button(L.text("重新检查")) { Task { await store.testConnection(c["id"].str) } }
                 Button(L.text("修改配置"), action: edit)
             }
-        } else if c["status"].str == "untested" {
+        } else if CheckStatus.of(c) == .untested {
             HStack { Text(L.text("还没有检查配置，读到模型后才能给数字员工使用。")).font(.callout).foregroundStyle(.secondary); Button(L.text("检查")) { Task { await store.testConnection(c["id"].str) } }.buttonStyle(.link) }
         }
     }
