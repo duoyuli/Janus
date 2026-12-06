@@ -835,7 +835,6 @@
 "，%@" = ", %@";
 "，没有给出证据" = ", no evidence provided";
 "，证据：%@" = ", evidence: %@";
-"：" = ": ";
 "：%@" = ": %@";
 "：GitHub 上有新的提交，打开资源库更新" = ": New commits on GitHub. Open the Resource Library to update.";
 "；" = " · ";

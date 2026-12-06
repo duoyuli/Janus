@@ -415,7 +415,8 @@ pub(super) enum SessionTarget {
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct DeliveryView {
-    /// The delivery as recorded.
+    /// The delivery as recorded, each piece of its evidence with its task apart
+    /// (`with_evidence_tasks`).
     pub d: Value,
     pub seq: i64,
     pub ts: i64,
@@ -1094,7 +1095,7 @@ impl RunState {
             EventKind::RunDelivered => {
                 let since = self.deliveries.last().map_or(0, |r| r.seq);
                 self.deliveries.push(DeliveryView {
-                    d: d.clone(),
+                    d: with_evidence_tasks(d.clone()),
                     seq: e.seq,
                     ts: e.ts,
                     accepted: None,
@@ -1140,4 +1141,22 @@ impl RunState {
         let taken_back = |seq: i64| self.msgs.iter().any(|m| m.seq == seq && m.retracted.is_some());
         self.lead_asks.iter().filter(|(seq, _)| *seq > r.since && *seq < r.seq && !taken_back(*seq)).cloned().collect()
     }
+}
+
+/// A delivery's evidence names its task in front of each piece, as Janus writes it
+/// (`orchestrator/lifecycle.rs`: "T1：…", in any language): the view gives the task apart
+/// (`task`) and the piece without it, so no client splits the text.
+fn with_evidence_tasks(mut d: Value) -> Value {
+    for e in d["evidence"].as_array_mut().into_iter().flatten() {
+        let piece = text(&e["text"]);
+        let Some((task, rest)) = piece.split_once('：') else { continue };
+        let mut chars = task.chars();
+        let is_id = chars.next().is_some_and(|c| c.is_ascii_alphabetic())
+            && chars.all(|c| c.is_alphanumeric() || c == '_' || c == '-');
+        if is_id {
+            e["task"] = json!(task);
+            e["text"] = json!(rest);
+        }
+    }
+    d
 }

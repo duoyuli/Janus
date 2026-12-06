@@ -190,6 +190,8 @@ impl App {
             "head": tr!(l, "◆ {team} 团队", "◆ {team} team"),
             "src": kind_words(note.kind, note.n, l),
             "title": goal_title(&title),
+            // Its words: the text without its first line, which names the team and the run.
+            "words": m.text.split_once('\n').map_or("", |(_, words)| words),
             "run": note.run,
             "open": tr!(l, "打开任务", "Open run"),
             // How it went to WeChat, when it was to go there.

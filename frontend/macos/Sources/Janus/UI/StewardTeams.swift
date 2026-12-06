@@ -91,8 +91,7 @@ struct StewardTeamCard: View {
 
     var body: some View {
         let parts = message["parts"]
-        // The message's first line names the team and the run: the card's head says it.
-        let words = message["text"].str.split(separator: "\n", maxSplits: 1).dropFirst().first.map(String.init) ?? ""
+        let words = parts["words"].str
         Card(padding: 10, spacing: 4) {
             HStack(spacing: 6) {
                 Text(parts["head"].str).font(.caption.weight(.semibold)).foregroundStyle(Tone.blue.color)

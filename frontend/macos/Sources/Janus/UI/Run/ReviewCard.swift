@@ -254,7 +254,7 @@ struct ReviewBody: View {
             DisclosureGroup(L.text("其他证据 \(d.evidence.count) 条")) {
                 VStack(alignment: .leading, spacing: 4) {
                     ForEach(d.evidence.indices, id: \.self) { i in
-                        HStack(alignment: .firstTextBaseline) { tagged(d.evidence[i]["text"].str); SeqButton(seq: d.evidence[i]["seq"].int, run: run) }
+                        HStack(alignment: .firstTextBaseline) { tagged(d.evidence[i]); SeqButton(seq: d.evidence[i]["seq"].int, run: run) }
                     }
                 }
                 .padding(.top, 4)
@@ -279,15 +279,11 @@ struct ReviewBody: View {
         }
     }
 
-    private static let taskId = regex(#"^[A-Za-z][\w-]*$"#)
-
-    /// "T1：text" from the orchestrator: the task id as a tag.
-    private func tagged(_ x: String) -> some View {
-        let parts = x.split(separator: L.text("："), maxSplits: 1).map(String.init)
-        let isTag = parts.count == 2 && Self.taskId.found(in: parts[0])
-        return HStack(alignment: .firstTextBaseline, spacing: 6) {
-            if isTag { TaskTag(id: parts[0]) }
-            Text(MD.inline(isTag ? parts[1] : x)).font(.callout).selectable()
+    /// A piece of evidence, its task (the view gives it apart) as a tag.
+    private func tagged(_ e: JSON) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 6) {
+            if let task = e["task"].string { TaskTag(id: task) }
+            Text(MD.inline(e["text"].str)).font(.callout).selectable()
         }
     }
 }
