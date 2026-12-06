@@ -1,7 +1,7 @@
 # ADR：由事件推导的状态只在服务端算
 
 - 状态：已采纳（accepted），记录于 2026-11-26，用户在 2026-11-25 定下方向，2026-11-26 补充了 Web 版本的目标和下面第 2、5 条。取代 [ADR：用原生 macOS 应用做展示层](20261101-native_macos_app.md) 的第 4 条（事件推导 `derive` / `boardFacts` 在 Swift 中实现）。还没迁完的部分见下文「迁移顺序」和 `LESSONS.md` 的未解决项。
-- 相关文档：[由事件推导状态](../architecture/20261031-frontend.md#event_derivation)、[收件箱](../architecture/20261031-frontend.md#inbox)、[交付的审阅](../architecture/20261031-frontend.md#review)、[HTTP API：Run 的视图](../interfaces/20261031-http_api.md#run_view)、[ADR：事件是唯一事实来源](20261031-events_as_source_of_truth.md)。
+- 相关文档：[由事件推导状态](../architecture/20261031-frontend.md#event_derivation)、[收件箱](../architecture/20261206-macos_screens.md#inbox)、[交付的审阅](../architecture/20261206-macos_run_page.md#review)、[HTTP API：Run 的视图](../interfaces/20261031-http_api.md#run_view)、[ADR：事件是唯一事实来源](20261031-events_as_source_of_truth.md)。
 
 ## 背景
 

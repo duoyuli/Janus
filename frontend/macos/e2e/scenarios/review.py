@@ -1,4 +1,4 @@
-"""Reviewing a delivery (docs/architecture/20261031-frontend.md#review): the lead's conclusion and
+"""Reviewing a delivery (docs/architecture/20261206-macos_run_page.md#review): the lead's conclusion and
 the questions it leaves, one round at a time, and no stopping once a result is out."""
 
 from app import drawn

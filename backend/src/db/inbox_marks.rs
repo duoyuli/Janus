@@ -1,7 +1,7 @@
 //! What the person did with inbox entries (`inbox_marks`): put one off until a time, or stopped
 //! being reminded of it. Kept by the service, so every client shows the same inbox; nothing about
 //! the run itself changes.
-// @project-doc docs/architecture/20261031-frontend.md#inbox
+// @project-doc docs/architecture/20261206-macos_screens.md#inbox
 
 use super::Db;
 use anyhow::Result;

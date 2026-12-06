@@ -3,7 +3,7 @@
 //! request, a tool call's verb and what it worked on. The rows (`turns`) say where an event goes;
 //! this says what it reads, so no client words an event itself
 //! (docs/decisions/20261126-backend_owns_derived_state.md).
-// @project-doc docs/architecture/20261031-frontend.md#session_turns
+// @project-doc docs/architecture/20261206-macos_run_page.md#session_turns
 
 use super::card::{Pill, Tone};
 use super::words::Words;

@@ -18,7 +18,7 @@ pub fn clip(s: &str, n: usize) -> String {
 /// or list (no heading, table, code block or rule; one too short to say anything, such as a lone
 /// marker, is passed over), clipped to `n` characters. `None` when that is nearly all of it, so
 /// folding it to the opening would hide next to nothing.
-// @project-doc docs/architecture/20261031-frontend.md#session_turns
+// @project-doc docs/architecture/20261206-macos_run_page.md#session_turns
 pub fn excerpt(md: &str, n: usize) -> Option<String> {
     let mut para: Vec<&str> = vec![];
     let mut fence = false;

@@ -6,7 +6,7 @@ import Foundation
 /// the requests waiting above its composer. The app decodes them and applies only the person's own
 /// clicks (`rows(_:events:open:)`); it groups and words nothing itself
 /// (docs/decisions/20261126-backend_owns_derived_state.md).
-// @project-doc docs/architecture/20261031-frontend.md#session_turns
+// @project-doc docs/architecture/20261206-macos_run_page.md#session_turns
 enum Conversation {
     /// The space above a row: turns and sections stand apart, the blocks of one turn sit close.
     enum Gap: String {
@@ -280,7 +280,7 @@ struct RunDoc: Equatable {
 
 /// What a conversation's session is writing and running right now, before it is on record, as
 /// the run's stream sends it (`live` frames: `backend/src/run_view/preview.rs`).
-// @project-doc docs/architecture/20261031-frontend.md#live_preview
+// @project-doc docs/architecture/20261206-macos_run_page.md#live_preview
 struct LivePreview: Equatable {
     struct Tool: Equatable {
         let title: String
@@ -310,7 +310,7 @@ struct LivePreview: Equatable {
 
 /// One event of a conversation in one line, as the server words it (`backend/src/run_view/lines.rs`).
 /// A reply or a thought has none: it is the agent's own text.
-// @project-doc docs/architecture/20261031-frontend.md#session_turns
+// @project-doc docs/architecture/20261206-macos_run_page.md#session_turns
 enum ServedLine {
     struct Bubble { let text: String; let images: [String]; let via: String; let insert: Bool }
     struct Tool {
@@ -360,7 +360,7 @@ enum ServedLine {
 
 /// The card a request waiting on the person is answered with, as the server words it
 /// (`backend/src/run_view/cards.rs`), its form already read into fields.
-// @project-doc docs/architecture/20261031-frontend.md#request_cards
+// @project-doc docs/architecture/20261206-macos_run_page.md#request_cards
 struct ServedCard {
     enum Kind: String { case question, decision, approval, link, form, session }
     struct Field {

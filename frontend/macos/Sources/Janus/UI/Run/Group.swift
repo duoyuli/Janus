@@ -3,10 +3,10 @@ import SwiftUI
 // The run page: the goal and who is in it at the top; in the middle, the person's conversation
 // with the lead, with the team's updates in their place, and a tab for each collaborator's work
 // log; beside it the tasks and the files, or one task's topic. No phases: what it says comes from
-// what happened (docs/architecture/20261031-frontend.md#run_group).
+// what happened (docs/architecture/20261206-macos_run_page.md#run_group).
 
 /// The run's 工作台. (Named `GroupView` after its first design as a team's group chat.)
-// @project-doc docs/architecture/20261031-frontend.md#run_group
+// @project-doc docs/architecture/20261206-macos_run_page.md#run_group
 struct GroupView: View {
     let run: RunModel
     /// Narrower than this, the side panel shows over the conversation on request.
@@ -246,7 +246,7 @@ struct GroupHeader: View {
 /// then each task's collaborator in the order the lead put them on the board, each with who it
 /// is and a dot for how it stands. A click shows that conversation, and the side panel follows:
 /// the lead's shows the tasks and files, a task's shows its topic beside its work log.
-// @project-doc docs/architecture/20261031-frontend.md#run_group
+// @project-doc docs/architecture/20261206-macos_run_page.md#run_group
 struct SessionTabs: View {
     let run: RunModel
     let st: RunState

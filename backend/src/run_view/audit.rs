@@ -1,7 +1,7 @@
 //! The audit page's system rules, checked over the whole log: at most one attempt of a task at a
 //! time, retries numbered in order, task states changed only by Janus, results and evidence before
 //! completion, a question with something to answer. Counted event by event.
-// @project-doc docs/architecture/20261031-frontend.md#run_page
+// @project-doc docs/architecture/20261206-macos_screens.md#run_page
 
 use super::words::Words;
 use super::{list, truthy};

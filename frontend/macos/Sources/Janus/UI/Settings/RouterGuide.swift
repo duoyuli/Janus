@@ -4,7 +4,7 @@ import SwiftUI
 /// steps in words, the one shown highlighted, moving on to the next step every `beat` seconds.
 /// Each step is one still picture, the moment that shows what it does (a packet on its way, a
 /// server starting): a picture redrawn every frame would redraw the whole window with it
-/// (docs/architecture/20261031-frontend.md#constraints). Clicking a step jumps to it; with reduced
+/// (docs/architecture/20261206-macos_ui_conventions.md#constraints). Clicking a step jumps to it; with reduced
 /// motion the picture stands on the last step and the steps read as a list. It can fold down to the
 /// one line that says what the router does with the library as it is now.
 // @project-doc docs/domains/20261116-resource_library.md#skill_router

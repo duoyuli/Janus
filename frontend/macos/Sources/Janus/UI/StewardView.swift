@@ -6,7 +6,7 @@ import SwiftUI
 /// context: the sources, the wiki it writes, and what it did; and how it works with the teams. What belongs
 /// to a page is set on it; its name, model, WeChat and privacy are Settings › 管家. Everything shown is the server's
 /// view (`GET /api/steward`); the page only lays it out and sends what the person does.
-// @project-doc docs/architecture/20261031-frontend.md#steward
+// @project-doc docs/architecture/20261206-macos_steward_pages.md#steward
 struct StewardView: View {
     let store: AppStore
 

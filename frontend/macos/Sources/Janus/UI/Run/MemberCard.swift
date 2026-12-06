@@ -1,7 +1,7 @@
 import SwiftUI
 
 // Who a member of the run is, shown when the pointer rests on its picture or name: its
-// responsibility and how it runs (docs/architecture/20261031-frontend.md#run_group).
+// responsibility and how it runs (docs/architecture/20261206-macos_run_page.md#run_group).
 
 /// The card: picture, name, what it is doing now when known, its responsibility and how it runs.
 struct MemberCard: View {

@@ -1,4 +1,4 @@
-"""The guide for a new Janus (docs/architecture/20261031-frontend.md#guide): one page that opens by
+"""The guide for a new Janus (docs/architecture/20261206-macos_screens.md#guide): one page that opens by
 itself on a Janus not set up yet, gives the line to hand to an agent on this Mac, switches the
 language right there, and Settings › 通用 opens it again."""
 

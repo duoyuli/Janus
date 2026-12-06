@@ -1,7 +1,7 @@
 //! What the composer offers while the person types: the agent's slash commands after `/` at the
 //! start, ranked as Lody ranks them, and workspace files after `@` as the last word; each with
 //! the draft it leaves when picked, and the arguments a picked command still takes.
-// @project-doc docs/architecture/20261031-frontend.md#session_view
+// @project-doc docs/architecture/20261206-macos_run_page.md#session_view
 
 use super::aside::Command;
 use crate::lang::{Lang, tr};

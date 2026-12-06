@@ -176,7 +176,7 @@ Janus 把会话的更新转成事件（`acp_view.rs`），应用照着显示，�
 - 缺的字段写 `null`，不写 0。
 - `session/prompt` 返回的 token 只在这一轮正常返回时才有：进行中的一轮看不到，崩溃、超时或被杀掉的一轮永远没有。所以 Janus 还读 Agent 自己的会话记录（`agent_records`），找到记录的会话只按记录计 token，返回值里的 token 照常记下但不再计入，见[用量口径](20261031-events.md#usage_accounting)。
 
-每轮相加、按模型归集、费用和提醒的规则见[用量口径](20261031-events.md#usage_accounting)。会话卡片的「本会话 上下文」「上一轮 N tokens」读的是这个会话最后一条带上下文或顶层 `totalTokens` 的 `session.usage`（会话记录的读数只有按模型的累计值，不改变它们），和 Run 累计值分开，见 [macOS 应用](../architecture/20261031-frontend.md#usage_ledger)。
+每轮相加、按模型归集、费用和提醒的规则见[用量口径](20261031-events.md#usage_accounting)。会话卡片的「本会话 上下文」「上一轮 N tokens」读的是这个会话最后一条带上下文或顶层 `totalTokens` 的 `session.usage`（会话记录的读数只有按模型的累计值，不改变它们），和 Run 累计值分开，见 [macOS 应用](../architecture/20261206-macos_run_page.md#usage_ledger)。
 
 Janus 仍然声明不提供文件读写和终端（`clientCapabilities.fs`、`terminal` 都是 `false`）：Agent 直接在工作目录里读写、运行命令，输出随工具调用回来。
 

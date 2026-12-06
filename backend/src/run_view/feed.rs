@@ -5,7 +5,7 @@
 //! what got stuck, what waits on the person, and each delivery. Each task's topic holds everything
 //! said about it, the back and forth between its collaborator and the lead included. Written here
 //! for every client (docs/decisions/20261126-backend_owns_derived_state.md).
-// @project-doc docs/architecture/20261031-frontend.md#run_group
+// @project-doc docs/architecture/20261206-macos_run_page.md#run_group
 
 use super::card::Tone;
 use super::review::{Review, ReviewStage};
@@ -655,7 +655,7 @@ pub(super) fn merge(rows: &mut Vec<Row>, posts: &[Post], pushes: &[i64]) {
 /// of what it says (`brief`) and its numbers; its checks, handoffs and risks wait until the person
 /// opens it. One that did not pass shows whole: it is what the person reads it for. `checked`:
 /// the post's event carries checks.
-// @project-doc docs/architecture/20261031-frontend.md#run_group
+// @project-doc docs/architecture/20261206-macos_run_page.md#run_group
 pub(super) fn brief_results(rows: &mut [Row], checked: impl Fn(i64) -> bool) {
     for r in rows {
         let Row::Post { post, brief, open, .. } = r else { continue };

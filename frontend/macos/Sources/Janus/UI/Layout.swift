@@ -40,7 +40,7 @@ struct AdaptiveColumns: Layout {
 /// messages not sent yet) must never push the page past the window. Its height is what the content
 /// measures inside the scroll view, so the room the page gives it never feeds back into it; the
 /// page's stack then gives it at most a fair share of the room left, the conversation the rest.
-// @project-doc docs/architecture/20261031-frontend.md#constraints
+// @project-doc docs/architecture/20261206-macos_ui_conventions.md#constraints
 struct Yielding<Content: View>: View {
     @ViewBuilder var content: Content
     @Local private var height: CGFloat = 0

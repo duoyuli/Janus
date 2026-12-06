@@ -3,7 +3,7 @@
 //! lines a tool call's edit removed and added, with three lines of context; and a review of a diff
 //! written back to an agent as one message. Worked out here once for every client
 //! (docs/decisions/20261126-backend_owns_derived_state.md).
-// @project-doc docs/architecture/20261031-frontend.md#diff_review
+// @project-doc docs/architecture/20261206-macos_run_page.md#diff_review
 
 use crate::lang::{Lang, tr};
 use serde::Serialize;

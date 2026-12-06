@@ -4,7 +4,7 @@ import SwiftUI
 // Connecting accounts to the steward: the sheet that goes through a preset's steps, and what a
 // connector's card shows once it is there. Every line, choice, check and count is the server's
 // (`setup.presets`, the connection's view, the source's `connector`); the app only lays them out.
-// @project-doc docs/architecture/20261031-frontend.md#steward
+// @project-doc docs/architecture/20261206-macos_steward_pages.md#steward
 
 /// The sheet that connects an account, step by step as its preset lists them (`steps[].key`).
 struct StewardConnectSheet: View {

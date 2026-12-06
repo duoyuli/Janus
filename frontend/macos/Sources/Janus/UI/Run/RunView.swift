@@ -116,7 +116,7 @@ struct RunView: View {
 
 /// A run waiting in the dispatch queue: it starts by itself once a slot is free; the person may
 /// start it now (past the slots) or cancel it.
-// @project-doc docs/architecture/20261031-frontend.md#queued_run
+// @project-doc docs/architecture/20261206-macos_screens.md#queued_run
 struct QueuedView: View {
     let run: RunModel
 

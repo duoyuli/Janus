@@ -1,6 +1,6 @@
 //! The ledger as the run page reads it, in the person's language: the run card's line of numbers,
 //! the reminders, the rows of the expanded usage and each task's and member's detail. Written once
-//! here for every client (docs/architecture/20261031-frontend.md#usage_ledger); a missing number is
+//! here for every client (docs/architecture/20261206-macos_run_page.md#usage_ledger); a missing number is
 //! a word, never 0. The `agent` part is the same ledger as an agent reads it on `janus.board`.
 
 use super::{Completeness, Cost, Ledger, Reminder, Scope, TimeSplit};

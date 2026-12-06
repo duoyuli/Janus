@@ -4,7 +4,7 @@ import SwiftUI
 /// (not connected, scanning, a number to type, connected, lapsed), every line and every button's
 /// words come from the server's `weixin` view; the app draws the QR code from what the server
 /// gives and sends what the person types.
-// @project-doc docs/architecture/20261031-frontend.md#steward
+// @project-doc docs/architecture/20261206-macos_steward_pages.md#steward
 struct StewardWeixin: View {
     let store: AppStore
     /// The view's `weixin`.

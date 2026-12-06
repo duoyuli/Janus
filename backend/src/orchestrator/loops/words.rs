@@ -2,7 +2,7 @@
 //! the Loop form edits), its state as a pill, when it wakes next, the time it asked for itself and
 //! how many runs it dispatched. Times are written here too, in Janus's time zone (`text::Clock`):
 //! a client never converts one through its own zone.
-// @project-doc docs/architecture/20261031-frontend.md#loops
+// @project-doc docs/architecture/20261206-macos_screens.md#loops
 
 use crate::lang::{Lang, tr};
 use crate::text::Clock;

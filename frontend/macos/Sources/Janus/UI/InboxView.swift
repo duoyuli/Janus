@@ -4,7 +4,7 @@ import SwiftUI
 /// choices: deal with it now (open the run), later (put it off, only when nothing waits on it),
 /// or ignore it (stop showing it; the run stays as it is). Runs that are just working are folded
 /// away by default, so the window is not a place to watch them work.
-// @project-doc docs/architecture/20261031-frontend.md#inbox
+// @project-doc docs/architecture/20261206-macos_screens.md#inbox
 struct InboxView: View {
     let store: AppStore
 

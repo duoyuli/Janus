@@ -3,7 +3,7 @@ import SwiftUI
 /// Settings › 权限: the macOS permissions Janus needs, then what of the person's home folder agents
 /// may use (本机环境). The notification source's 「打开权限设置」 opens this pane; other places open
 /// it at 本机环境 through `AppStore.settingsSection`.
-// @project-doc docs/architecture/20261031-frontend.md#screens
+// @project-doc docs/architecture/20261206-macos_screens.md#screens
 struct PermissionsSettingsView: View {
     let store: AppStore
 

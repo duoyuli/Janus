@@ -1,6 +1,6 @@
 //! Reviewing a delivery: where the run stands after its latest one (`ReviewStage`), what in it
 //! the person should look at before accepting (`Signal`), and what they asked for in its round.
-// @project-doc docs/architecture/20261031-frontend.md#review
+// @project-doc docs/architecture/20261206-macos_run_page.md#review
 
 use super::{DeliveryView, RequestKind, RunState, SessionTurn, list, text, texts, truthy};
 use crate::status::{MergeState, RunStatus};

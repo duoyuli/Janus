@@ -5,7 +5,7 @@ import SwiftUI
 /// on the briefs page, how often it organizes on the wiki, proactive reminders on the notifications
 /// source, which teams it may pass work to on the teams page. Every line and choice is the server's
 /// view (`GET /api/steward`); each part saves on its own.
-// @project-doc docs/architecture/20261031-frontend.md#steward
+// @project-doc docs/architecture/20261206-macos_steward_pages.md#steward
 struct StewardSettingsView: View {
     let store: AppStore
 

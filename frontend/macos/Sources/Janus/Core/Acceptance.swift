@@ -4,7 +4,7 @@ import Foundation
 // `backend/src/run_view/evidence.rs`): each task's checks against its criteria with the method
 // counts and reminders, its independent verifications, and the delivery's per-task rows. The app
 // decodes and draws them; whether a task passed stays with `task.succeeded` and `verification.*`
-// (docs/architecture/20261031-frontend.md#evidence_methods).
+// (docs/architecture/20261206-macos_run_page.md#evidence_methods).
 
 /// A criterion with the check that answered it, as the server writes it (`CheckLine`,
 /// `backend/src/run_view/checks.rs`): how it came out, how it was checked (a word, a colour, a

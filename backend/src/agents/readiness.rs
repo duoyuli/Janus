@@ -216,7 +216,7 @@ pub struct Step {
 
 /// What a first goal needs, in order: an Agent that passed its check, digital employees bound to
 /// an Agent (at least two, one of them able to lead), a workspace.
-// @project-doc docs/architecture/20261031-frontend.md#screens
+// @project-doc docs/architecture/20261206-macos_screens.md#screens
 pub fn onboarding(connections: &[Value], roles: &[Value], workspaces: usize, lang: Lang) -> Vec<Step> {
     let bound: Vec<&Value> = roles.iter().filter(|r| connection(connections, s(&r["connection"])).is_some()).collect();
     let l = lang;

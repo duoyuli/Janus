@@ -25,7 +25,7 @@ extension Color {
     // The Janus palette: cool slate surfaces in light, and in dark the neutral grays and soft
     // blue accent of Zed's One Dark; near-black (or near-white) for primary actions. Depth comes
     // from tone and hairlines, not from tinted panels and shadows
-    // (docs/architecture/20261031-frontend.md#design_tokens).
+    // (docs/architecture/20261206-macos_ui_conventions.md#design_tokens).
 
     /// Signal blue: links, the current stage, "now", work in progress.
     static let accent = Color(light: "#0757c2", dark: "#61afef")
@@ -187,10 +187,10 @@ struct Avatar: View {
 }
 
 /// The one card: a neutral surface, one corner radius and one hairline round it
-/// (docs/architecture/20261031-frontend.md#design_tokens). Its parts stack `spacing` apart inside
+/// (docs/architecture/20261206-macos_ui_conventions.md#design_tokens). Its parts stack `spacing` apart inside
 /// `padding`; a list of rows that bring their own insets and dividers uses `padding: 0, spacing: 0`
 /// (or `padding: 4` for rows that highlight on hover), and what is drawn inside is clipped to it.
-// @project-doc docs/architecture/20261031-frontend.md#design_tokens
+// @project-doc docs/architecture/20261206-macos_ui_conventions.md#design_tokens
 struct Card<Content: View>: View {
     var padding: CGFloat = 14
     var spacing: CGFloat = 10
@@ -380,7 +380,7 @@ extension View {
 }
 
 /// See `View.selectable()`.
-// @project-doc docs/architecture/20261031-frontend.md#constraints
+// @project-doc docs/architecture/20261206-macos_ui_conventions.md#constraints
 private struct Selectable: ViewModifier {
     @Local private var on = false
 

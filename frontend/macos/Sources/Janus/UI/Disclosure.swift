@@ -2,7 +2,7 @@ import SwiftUI
 
 /// The fold mark every collapsible row uses: a chevron on a small neutral plate, so it reads as a
 /// control and not as a stray glyph, turning down when open.
-// @project-doc docs/architecture/20261031-frontend.md#interaction
+// @project-doc docs/architecture/20261206-macos_ui_conventions.md#interaction
 struct DisclosureChevron: View {
     let open: Bool
     @Environment(\.accessibilityReduceMotion) private var reduceMotion

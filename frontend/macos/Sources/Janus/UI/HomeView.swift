@@ -6,7 +6,7 @@ import SwiftUI
 /// Beside the name, what the workspace's runs know (the shared material every run is given, the
 /// team memory its agents search); under the box, what waits on the person and the task records,
 /// with the Loops in a column of their own.
-// @project-doc docs/architecture/20261031-frontend.md#screens
+// @project-doc docs/architecture/20261206-macos_screens.md#screens
 struct HomeView: View {
     let store: AppStore
     let ws: Workspace
@@ -211,7 +211,7 @@ struct HomeView: View {
 /// from the other, its name, and a line saying whether there is anything and how it reaches the
 /// agents. A click shows it in a popover; `content` gets the way to close it before a sheet or a
 /// page opens.
-// @project-doc docs/architecture/20261031-frontend.md#screens
+// @project-doc docs/architecture/20261206-macos_screens.md#screens
 struct KnowledgeTile<Content: View>: View {
     let symbol: String
     let tint: Color
@@ -251,7 +251,7 @@ struct KnowledgeTile<Content: View>: View {
 /// Every task record of a workspace, newest first, read a page at a time as the list scrolls; it
 /// follows the run list, which the global stream keeps current. Also the page of a deleted
 /// workspace, whose runs stay.
-// @project-doc docs/architecture/20261031-frontend.md#screens
+// @project-doc docs/architecture/20261206-macos_screens.md#screens
 struct WorkspaceHistory: View {
     let store: AppStore
     let workspace: String
@@ -347,7 +347,7 @@ struct LoopMark: View {
 
 /// What waits on the person in a workspace, one row per goal or Loop: a glyph and pill for what it
 /// waits on (「等你验收」「等你拍板」「2 件事」…), then what it is; a click opens it.
-// @project-doc docs/architecture/20261031-frontend.md#screens
+// @project-doc docs/architecture/20261206-macos_screens.md#screens
 struct WaitingRows: View {
     let store: AppStore
     let rows: [WaitingRow]
@@ -382,7 +382,7 @@ struct WaitingRows: View {
 
 /// Runs of a workspace in one card, one row each: the goal (marked when a Loop dispatched it), when
 /// it started (`dated`), how it stands, a click to open it and a right click to delete it.
-// @project-doc docs/architecture/20261031-frontend.md#screens
+// @project-doc docs/architecture/20261206-macos_screens.md#screens
 struct RunRows: View {
     let store: AppStore
     let runs: [JSON]

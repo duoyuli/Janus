@@ -47,7 +47,7 @@ private func lines(containing text: String, except: Set<String> = []) throws -> 
 }
 
 /// A lasting animation is not driven frame by frame through SwiftUI: every frame walks the whole
-/// window's display list (docs/architecture/20261031-frontend.md#constraints).
+/// window's display list (docs/architecture/20261206-macos_ui_conventions.md#constraints).
 @Test func noFrameByFrameAnimation() throws {
     #expect(try lines(containing: "TimelineView(.animation").isEmpty)
     #expect(try lines(containing: "repeatForever").isEmpty)

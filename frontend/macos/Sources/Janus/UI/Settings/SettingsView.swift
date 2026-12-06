@@ -6,7 +6,7 @@ import SwiftUI
 /// resource library, the usage bill, phone access (pairing browsers and phones) and feedback. A setting that belongs to
 /// one feature stays on that feature's page. Clicking the dimmed area or pressing Esc closes it and shows the screen underneath unchanged;
 /// the last pane opened comes back next time. Language and appearance are local preferences.
-// @project-doc docs/architecture/20261031-frontend.md#screens
+// @project-doc docs/architecture/20261206-macos_screens.md#screens
 struct SettingsView: View {
     let store: AppStore
 

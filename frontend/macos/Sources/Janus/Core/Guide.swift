@@ -22,10 +22,10 @@ struct SetupProgress: Equatable {
     }
 }
 
-/// The guide for a new Janus (docs/architecture/20261031-frontend.md#guide): one page that hands
+/// The guide for a new Janus (docs/architecture/20261206-macos_screens.md#guide): one page that hands
 /// the setting up to an agent on this Mac, with the line to give it. It opens by itself once, on a
 /// Janus with first steps still to take; Settings › 通用 and the Help menu open it again.
-// @project-doc docs/architecture/20261031-frontend.md#guide
+// @project-doc docs/architecture/20261206-macos_screens.md#guide
 @Observable @MainActor
 final class Guide {
     /// The guide is showing.

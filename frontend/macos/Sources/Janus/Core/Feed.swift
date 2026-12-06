@@ -5,7 +5,7 @@ import Foundation
 /// each task's topic holds everything said about it; who is at work is one line each. The app
 /// decodes and draws them; it groups and words nothing itself
 /// (docs/decisions/20261126-backend_owns_derived_state.md).
-// @project-doc docs/architecture/20261031-frontend.md#run_group
+// @project-doc docs/architecture/20261206-macos_run_page.md#run_group
 struct Post: Equatable, Identifiable {
     enum Kind: String {
         case dispatch, start, result, failed, rework, lead, conflict, stuck, note, question, message, ask, delivery

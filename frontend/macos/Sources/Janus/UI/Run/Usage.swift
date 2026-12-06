@@ -1,7 +1,7 @@
 import SwiftUI
 
 // The usage ledger on the run page and the receipt the settings' usage bill draws
-// (docs/architecture/20261031-frontend.md#usage_ledger). The numbers come from `RunState.usage`;
+// (docs/architecture/20261206-macos_run_page.md#usage_ledger). The numbers come from `RunState.usage`;
 // these views only lay them out.
 
 /// The run's usage ledger, opened from the run card's summary line (W1 F3). It is the expanded
@@ -9,7 +9,7 @@ import SwiftUI
 /// not repeat the card title, the completeness capsule or the reminders. Its rows and the task and
 /// member detail are the server's words (`UsageWords`). A missing number is written in words and
 /// never as 0.
-// @project-doc docs/architecture/20261031-frontend.md#usage_ledger
+// @project-doc docs/architecture/20261206-macos_run_page.md#usage_ledger
 struct UsageSection: View {
     let run: RunModel
     let st: RunState

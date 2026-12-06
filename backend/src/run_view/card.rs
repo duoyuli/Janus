@@ -1,6 +1,6 @@
 //! What the run card and the team panel say: the run's status in a word or two (the first of the
 //! states that applies), and for each member what it is doing, what it is on and how its work went.
-// @project-doc docs/architecture/20261031-frontend.md#run_page
+// @project-doc docs/architecture/20261206-macos_screens.md#run_page
 
 use super::review::{Review, ReviewStage};
 use super::words::Words;

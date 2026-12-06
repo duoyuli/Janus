@@ -1,7 +1,7 @@
 # ADR：任务页是一个群
 
 - 状态：部分被取代（superseded，2026-11-28）：任务页是「一个群」的说法和「把工作记录展开到群的位置」，见 [ADR：任务页是和负责人的对话，组员的工作记录各占一个标签](20261128-run_page_as_lead_conversation.md)；其余决定仍然有效。记录于 2026-11-27。只改 Mac 应用；Web 客户端暂时保留原来的版式。为 Web 保留的 `group` 参数和进展时间线已被 [ADR：Web 客户端只做手机上的跟进和解卡](20261129-minimal_web_client.md) 删除：负责人的会话总是插进团队动态。
-- 相关文档：[macOS 应用：任务页](../architecture/20261031-frontend.md#run_group)、[HTTP API：Run 的视图](../interfaces/20261031-http_api.md#run_view)、[共享看板](../domains/20261031-goal_mode.md#board_flow)、[ADR：由事件推导的状态只在服务端算](20261126-backend_owns_derived_state.md)、[ADR：负责人派出子任务后只做管理](20261119-lead_manages_after_delegating.md)。
+- 相关文档：[macOS 应用：任务页](../architecture/20261206-macos_run_page.md#run_group)、[HTTP API：Run 的视图](../interfaces/20261031-http_api.md#run_view)、[共享看板](../domains/20261031-goal_mode.md#board_flow)、[ADR：由事件推导的状态只在服务端算](20261126-backend_owns_derived_state.md)、[ADR：负责人派出子任务后只做管理](20261119-lead_manages_after_delegating.md)。
 
 ## 背景
 
@@ -23,7 +23,7 @@
 
 ## 取舍
 
-- **负责人的会话就是群，不另建一条消息流**：负责人说的话、它折叠起来的工具调用本来就在它的会话里，按轮分组、折叠、实时预览、滚动跟随都已经做好（[会话卡片](../architecture/20261031-frontend.md#session_view)）。把群消息作为一种行插进去，比另建一条要和会话对齐时间的消息流简单，也不会出现两边顺序对不上。代价是看板推进负责人这一轮的消息和群消息重复，群里不再单列它们。
+- **负责人的会话就是群，不另建一条消息流**：负责人说的话、它折叠起来的工具调用本来就在它的会话里，按轮分组、折叠、实时预览、滚动跟随都已经做好（[会话卡片](../architecture/20261206-macos_run_page.md#session_view)）。把群消息作为一种行插进去，比另建一条要和会话对齐时间的消息流简单，也不会出现两边顺序对不上。代价是看板推进负责人这一轮的消息和群消息重复，群里不再单列它们。
 - **话题而不是全部进群**：协作者的进展和它与负责人的来回量大，全进群就回到一块大看板。人的项目群也是这样分的：要大家知道的发群里，细节在话题里。哪些消息进群定在服务端一处（`Post::group`），以后要调只改一处。
 - **用 `group=1` 而不是直接改负责人的会话**：Web 客户端这次不动，它不认识 `post` 行，看板推送也还要单列。等 Web 跟上，两边都按群排时可以去掉这个参数。
 - **左对齐**：Agent 的回复常有长文、代码和表格，卡片也宽；左对齐（像 Slack 和飞书话题群）比左右气泡好排。

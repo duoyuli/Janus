@@ -1,7 +1,7 @@
 //! The resource library in words: where each item came from, where an MCP server is, how many of
 //! its values are set, how often a skill was read, the hints on its description, what keeps it
 //! from working; and each GitHub source's name, its line and the skills not imported from it yet.
-// @project-doc docs/architecture/20261031-frontend.md#setup_lines
+// @project-doc docs/architecture/20261206-macos_screens.md#setup_lines
 
 use super::{item_kind, s};
 use crate::lang::{Lang, tr};

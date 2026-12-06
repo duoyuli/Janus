@@ -2,7 +2,7 @@
 //! is, and what its composer offers. A task's conversation is its attempts; an agent's is
 //! everything it did in the run; a chat's, a Loop's or a consolidation's one session is a
 //! conversation that any message reopens.
-// @project-doc docs/architecture/20261031-frontend.md#session_view
+// @project-doc docs/architecture/20261206-macos_run_page.md#session_view
 
 use super::aside::{self, Command, Control, Pending, Retract, SectionNote, Step, Usage};
 use super::card::Tone;
@@ -262,7 +262,7 @@ impl Facts {
 
 /// Every conversation of the run: each task's, each agent's (the lead's is the run's one session
 /// in a chat, a Loop or a consolidation). `live`: the run is in the service's memory.
-// @project-doc docs/architecture/20261031-frontend.md#session_view
+// @project-doc docs/architecture/20261206-macos_run_page.md#session_view
 pub(super) fn sessions(st: &RunState, live: bool, replaying: bool, drawn: &Drawn<'_>) -> BTreeMap<String, SessionView> {
     let status = st.run.status;
     let l = drawn.lang;

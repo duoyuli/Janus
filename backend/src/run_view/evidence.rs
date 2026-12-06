@@ -3,7 +3,7 @@
 //! each task's one-line row (numbers, how strong the evidence is, what needs attention) and the
 //! round's line of numbers. Whether a task passed stays with the scheduler's records; this only
 //! groups what was recorded (`crate::evidence` holds the rules).
-// @project-doc docs/architecture/20261031-frontend.md#evidence_methods
+// @project-doc docs/architecture/20261206-macos_run_page.md#evidence_methods
 
 use super::checks::CheckTable;
 use super::words::Words;

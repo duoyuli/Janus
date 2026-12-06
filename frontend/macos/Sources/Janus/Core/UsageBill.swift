@@ -2,7 +2,7 @@ import Foundation
 
 // A usage bill as the receipt shows it (`UsageReceipt`): a period's bill across runs, worded by the
 // service (`GET /api/usage/receipt`, `backend/src/setup_view/bill.rs`;
-// docs/architecture/20261031-frontend.md#usage_bill). It lists who paid (Agents) with their models.
+// docs/architecture/20261206-macos_run_page.md#usage_bill). It lists who paid (Agents) with their models.
 // The cost the agents reported stays apart from the estimate at models.dev list prices, which is
 // never an invoice.
 

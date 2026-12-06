@@ -2,7 +2,7 @@
 //! to one line, the delivery as text to copy, what the round changed and the deliveries before it,
 //! the inspector's lists of changes, files and deliverables, each task page's trace and setting,
 //! and the team page's notes on where the run works.
-// @project-doc docs/architecture/20261031-frontend.md#run_page
+// @project-doc docs/architecture/20261206-macos_screens.md#run_page
 
 use super::aside::SectionNote;
 use super::card::Tone;
@@ -237,7 +237,7 @@ pub struct TeamNotes {
 
 /// Where a run's worktree was made from and where its result goes, for the person to read, with
 /// the places it can go instead.
-// @project-doc docs/architecture/20261031-frontend.md#run_group
+// @project-doc docs/architecture/20261206-macos_run_page.md#run_group
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct GitPlace {

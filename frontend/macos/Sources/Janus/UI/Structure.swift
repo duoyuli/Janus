@@ -2,12 +2,12 @@ import AppKit
 import SwiftUI
 
 // The three levels of text that head things, the same on every page
-// (docs/architecture/20261031-frontend.md#hierarchy): a page's title, a section's title, and a
+// (docs/architecture/20261206-macos_ui_conventions.md#hierarchy): a page's title, a section's title, and a
 // group's label inside a section (`.headline`, no component of its own).
 
 /// The head of a page in the window: its title in the display face, at most one line of what it is
 /// under it, and the page's own actions at the trailing edge.
-// @project-doc docs/architecture/20261031-frontend.md#hierarchy
+// @project-doc docs/architecture/20261206-macos_ui_conventions.md#hierarchy
 struct PageHeader<Accessory: View, Actions: View>: View {
     let title: String
     var subtitle = ""
@@ -48,7 +48,7 @@ extension PageHeader where Accessory == EmptyView, Actions == EmptyView {
 /// it wait on the person (the same amber number as the sidebar's), a quiet note, at most one line
 /// under it on what the section is, and the section's own actions (an `IconButton` 「+」) at the
 /// trailing edge.
-// @project-doc docs/architecture/20261031-frontend.md#hierarchy
+// @project-doc docs/architecture/20261206-macos_ui_conventions.md#hierarchy
 struct SectionTitle<Actions: View>: View {
     let title: String
     /// Things that wait on the person; nothing shows at zero.
@@ -88,7 +88,7 @@ extension SectionTitle where Actions == EmptyView {
 /// A place with nothing in it yet where starting is the point (no workspace, no Agent, no digital
 /// employee, no source to read): what is missing in the section's face, one line on what it is
 /// for, and the way to start. `tint` marks one the page can't work without.
-// @project-doc docs/architecture/20261031-frontend.md#hierarchy
+// @project-doc docs/architecture/20261206-macos_ui_conventions.md#hierarchy
 struct EmptyState<Actions: View>: View {
     let title: String
     let detail: String
@@ -122,7 +122,7 @@ struct EmptyNote: View {
 
 /// One setting: what it is and one line on what it does at the leading edge, its control (a
 /// switch, a menu, a choice, a button) at the trailing edge, so every control lines up down a page.
-// @project-doc docs/architecture/20261031-frontend.md#hierarchy
+// @project-doc docs/architecture/20261206-macos_ui_conventions.md#hierarchy
 struct SettingRow<Control: View>: View {
     let title: String
     var detail = ""
@@ -150,7 +150,7 @@ struct SettingRow<Control: View>: View {
 /// chosen one on a card in a well. Drawn by the app, so it follows a change of appearance at once,
 /// the appearance it changes included. Switching what a page shows (tabs) uses the system's
 /// segmented control instead.
-// @project-doc docs/architecture/20261031-frontend.md#hierarchy
+// @project-doc docs/architecture/20261206-macos_ui_conventions.md#hierarchy
 struct ChoiceBar<T: Identifiable & Equatable>: View {
     let items: [T]
     let selected: T
@@ -192,7 +192,7 @@ struct ChoiceBar<T: Identifiable & Equatable>: View {
 /// The app's one motion for things that appear, fold open or float in (settings, a toast, a fold):
 /// short and easing out, so the result is there before the eye waits for it; none with Reduce
 /// Motion. Pages swap without motion: going somewhere is instant.
-// @project-doc docs/architecture/20261031-frontend.md#motion
+// @project-doc docs/architecture/20261206-macos_ui_conventions.md#motion
 enum Motion {
     static func quick(_ reduce: Bool) -> Animation? { reduce ? nil : .easeOut(duration: 0.18) }
     /// For places without the SwiftUI environment at hand (styles, actions).

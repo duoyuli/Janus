@@ -48,7 +48,7 @@ struct InboxEntry: Identifiable, Equatable {
 
 /// The global inbox as the server keeps it: what every run waits on the person for, from the same
 /// facts the run page shows, and what the person put off or ignored, the same on every client.
-// @project-doc docs/architecture/20261031-frontend.md#inbox
+// @project-doc docs/architecture/20261206-macos_screens.md#inbox
 @Observable @MainActor
 final class InboxModel {
     /// What waits now, newest first.
@@ -184,7 +184,7 @@ extension AppStore {
     /// What waits on the person in one workspace, one row per goal or Loop, newest first, as the
     /// server folds the inbox's entries (`byWorkspace` of `GET /api/inbox`): the same entries as the
     /// inbox, so the workspace's count in the sidebar, its page and the inbox agree.
-    // @project-doc docs/architecture/20261031-frontend.md#screens
+    // @project-doc docs/architecture/20261206-macos_screens.md#screens
     func waiting(in ws: Workspace) -> [WaitingRow] {
         (inbox.byWorkspace[ws.id]?.array ?? []).map { w in
             let run = w["run"].str

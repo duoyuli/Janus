@@ -1,7 +1,7 @@
 # ADR：用户自己选择共享给 Agent 的本机登录和工具配置
 
 - 状态：已被取代（superseded），记录于 2026-11-22。被 [ADR：Agent 的用户目录镜像用户自己的，只挡列出的路径](20261122-mirror_host_home.md) 取代：逐项共享的路径清单补不全。补充 [ADR：每个 Agent 使用独立的配置目录](20261031-isolated_agent_homes.md)：隔离的 HOME 不变，用户可以逐项把本机的路径链接进去。
-- 相关文档：[安全边界：共享的本机环境](../operations/20261031-security.md#host_env)、[配置：传给 Agent 的变量](../interfaces/20261031-configuration.md#agent_env)、[macOS 应用：本机环境](../architecture/20261031-frontend.md#host_env)、[ADR：角色的 Skill、MCP 和指令只在会话启动时注入](20261116-launch_time_resources.md)。
+- 相关文档：[安全边界：共享的本机环境](../operations/20261031-security.md#host_env)、[配置：传给 Agent 的变量](../interfaces/20261031-configuration.md#agent_env)、[macOS 应用：本机环境](../architecture/20261206-macos_screens.md#host_env)、[ADR：角色的 Skill、MCP 和指令只在会话启动时注入](20261116-launch_time_resources.md)。
 
 ## 背景
 

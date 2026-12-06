@@ -4,7 +4,7 @@ import SwiftUI
 // work on goes, which teams it may pass work to, the runs it passed on, the goals it drafted
 // waiting for the person's go, and what those runs asked and delivered. Every word and state is
 // the server's (`teams`, `messages[].parts`); these only lay it out.
-// @project-doc docs/architecture/20261031-frontend.md#steward
+// @project-doc docs/architecture/20261206-macos_steward_pages.md#steward
 
 /// The teams page of the toolbar: how it goes, step by step; each workspace with its three choices
 /// (each change saves at once); and the runs passed on this week.

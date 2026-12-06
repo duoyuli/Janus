@@ -2,7 +2,7 @@ import SwiftUI
 
 /// Settings › 通用: language, time zone, appearance, the send key and the guide again, then the update section. Other places
 /// (the update badge, "Check for Updates…") open this pane at it through `AppStore.settingsSection`.
-// @project-doc docs/architecture/20261031-frontend.md#screens
+// @project-doc docs/architecture/20261206-macos_screens.md#screens
 struct GeneralSettingsView: View {
     let store: AppStore
     @Local private var appearance = Appearance.saved

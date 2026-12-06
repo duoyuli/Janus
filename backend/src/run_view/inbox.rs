@@ -1,7 +1,7 @@
 //! The inbox: what every run in every workspace waits on the person for, from the same facts the
 //! run page shows (`RunView`), so the two never disagree; and what a run's own record asks of them
 //! (a run that stopped, a consolidation to look at).
-// @project-doc docs/architecture/20261031-frontend.md#inbox
+// @project-doc docs/architecture/20261206-macos_screens.md#inbox
 
 use super::Asks;
 use super::board::{OpenKind, QuickAction};

@@ -4,7 +4,7 @@ import SwiftUI
 // follow-ups it found, each to pass to a team once its goal was read, and its suggestions on what
 // the person wrote in the wiki. Every word and state is the server's (`today.followUps`,
 // `brief.send`, `wiki.suggestions`); these only lay it out and send what the person does.
-// @project-doc docs/architecture/20261031-frontend.md#steward
+// @project-doc docs/architecture/20261206-macos_steward_pages.md#steward
 
 /// One follow-up: what it is, when it is due (red once overdue), the wiki page it hangs on, and
 /// once sent the run's state with a way to it; until then a way to send it to a team. In the

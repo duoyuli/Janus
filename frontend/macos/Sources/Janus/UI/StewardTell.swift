@@ -4,7 +4,7 @@ import SwiftUI
 // told unasked or a list of what was held, and, on the notifications source's card, whether and
 // when it judges. Every word and state is the server's (`setup`, `seen`, `messages[].parts`);
 // these only lay it out.
-// @project-doc docs/architecture/20261031-frontend.md#steward
+// @project-doc docs/architecture/20261206-macos_steward_pages.md#steward
 
 /// A message the steward wrote unasked: what it tells (where it came from, the conclusion, the
 /// words it rests on, the next step), or what was held for the person, listed by Janus.

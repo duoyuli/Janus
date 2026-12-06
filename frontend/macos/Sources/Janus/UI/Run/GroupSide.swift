@@ -2,7 +2,7 @@ import SwiftUI
 
 // Beside the conversation: the tasks and the files while the lead's tab is open; a task's topic,
 // with what was said about it, while its tab is open
-// (docs/architecture/20261031-frontend.md#run_group).
+// (docs/architecture/20261206-macos_run_page.md#run_group).
 
 struct GroupSidePanel: View {
     let run: RunModel
@@ -54,7 +54,7 @@ struct GroupSidePanel: View {
 
 /// Where the run's code was made from and where its result goes, as the server words it, and the
 /// choice of where: the branch it started on or its own new one.
-// @project-doc docs/architecture/20261031-frontend.md#run_group
+// @project-doc docs/architecture/20261206-macos_run_page.md#run_group
 struct GitPlaceRow: View {
     let run: RunModel
     let git: ServedPage.GitPlace

@@ -3,7 +3,7 @@ import SwiftUI
 
 /// A workspace's team memory (its tile on the workspace page, the popover the tile opens), the
 /// sheet to read and change one note, and the page of a consolidation.
-// @project-doc docs/architecture/20261031-frontend.md#team_memory
+// @project-doc docs/architecture/20261206-macos_screens.md#team_memory
 
 /// The notes of one workspace, in the popover of its tile on the workspace page: what its runs
 /// kept for the runs after them. A note is one line (kind and title); hovering shows the line the

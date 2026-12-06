@@ -5,7 +5,7 @@
 //! criteria come in a result, its check and the task's success, and again in the task's evidence
 //! and the delivery, so everything that shows a line names it by its place in the table.
 // @project-doc docs/interfaces/20261031-http_api.md#run_view
-// @project-doc docs/architecture/20261031-frontend.md#evidence_methods
+// @project-doc docs/architecture/20261206-macos_run_page.md#evidence_methods
 
 use super::card::Tone;
 use super::text;

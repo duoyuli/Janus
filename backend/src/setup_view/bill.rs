@@ -2,7 +2,7 @@
 //! headline (an estimate at list prices, or the token total), the stats, each Agent with its models,
 //! the token parts, the notes and the whole bill as text to copy. Built from `bill::period`; the
 //! clients draw the lines (`GET /api/usage/receipt`).
-// @project-doc docs/architecture/20261031-frontend.md#usage_bill
+// @project-doc docs/architecture/20261206-macos_run_page.md#usage_bill
 
 use crate::lang::{Lang, tr};
 use crate::text::{compact, money, num};

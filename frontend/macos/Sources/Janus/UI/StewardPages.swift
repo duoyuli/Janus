@@ -3,13 +3,13 @@ import SwiftUI
 // The steward's pages of what it wrote: every brief to look back at, and, on its context page,
 // what it did (操作记录); the wiki it keeps is in `StewardWiki`. Each is the server's view;
 // the page only lays it out.
-// @project-doc docs/architecture/20261031-frontend.md#steward
+// @project-doc docs/architecture/20261206-macos_steward_pages.md#steward
 
 /// When the daily brief is written, behind a button that says how it stands (the server's words:
 /// 「每天 08:30」 or 「每日简报已关闭」): a panel with the brief's switch and time. Saved only by
 /// 「保存」; 「取消」 leaves it as it was. The time is in Janus's time zone. How often it organizes
 /// in between is chosen on the wiki.
-// @project-doc docs/architecture/20261031-frontend.md#steward
+// @project-doc docs/architecture/20261206-macos_steward_pages.md#steward
 struct StewardSchedule: View {
     let store: AppStore
     /// The view's `setup`: `briefAt` (`HH:MM`, or empty for none), `briefDefault` (the time it

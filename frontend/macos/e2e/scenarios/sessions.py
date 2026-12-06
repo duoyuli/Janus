@@ -58,7 +58,7 @@ def sessions(ctx, c):
 
 def conversation_in_turns(ctx, c, run):
     """The app lays T1's session out in turns, from the same events the server holds
-    (docs/architecture/20261031-frontend.md#session_turns)."""
+    (docs/architecture/20261206-macos_run_page.md#session_turns)."""
     evs = [e for e in run.events() if e.get("task") == "T1"]
     commands = [x["name"] for x in next(e for e in reversed(evs) if e["type"] == "session.commands")["data"]["commands"]]
     hint = next(x["hint"] for x in next(e for e in reversed(evs) if e["type"] == "session.commands")["data"]["commands"] if x["name"] == "review")

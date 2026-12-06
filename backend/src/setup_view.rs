@@ -3,7 +3,7 @@
 //! permission choices; each digital employee's initials, line and the line of its model (its
 //! permission line and the groups the lists show are `agents::readiness`'s). The Mac app and the web client draw these as they come
 //! (docs/decisions/20261126-backend_owns_derived_state.md).
-// @project-doc docs/architecture/20261031-frontend.md#setup_lines
+// @project-doc docs/architecture/20261206-macos_screens.md#setup_lines
 
 use crate::lang::{Lang, tr};
 use serde_json::{Value, json};

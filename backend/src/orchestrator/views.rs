@@ -113,7 +113,7 @@ fn listed_config(config: &Value) -> Value {
 
 /// The workspace run `row` is one of: the one its record names, or (an older record that names
 /// none) the one working in its folder. Every client groups runs by it.
-// @project-doc docs/architecture/20261031-frontend.md#screens
+// @project-doc docs/architecture/20261206-macos_screens.md#screens
 pub fn workspace_of(row: &RunRow, workspaces: &[crate::agents::Workspace]) -> Option<String> {
     if row.kind == RunKind::Chat {
         return None;
@@ -168,7 +168,7 @@ impl App {
 
     /// The workspaces with something at work now: a goal of theirs (`workspace_of`) that is queued,
     /// planning or running, or one of their Loops awake. The sidebar marks them.
-    // @project-doc docs/architecture/20261031-frontend.md#screens
+    // @project-doc docs/architecture/20261206-macos_screens.md#screens
     pub fn working_workspaces(&self) -> Result<Vec<String>> {
         use RunStatus::*;
         let page = RunsPage {
@@ -298,7 +298,7 @@ impl App {
 
     /// Everything that waits on the person, in `lang`, split by what they put off; `now` is the
     /// time a snooze is compared with. Marks of entries that are gone are forgotten.
-    // @project-doc docs/architecture/20261031-frontend.md#inbox
+    // @project-doc docs/architecture/20261206-macos_screens.md#inbox
     pub fn inbox(&self, lang: Lang, now: i64) -> Result<Inbox> {
         use RunStatus::*;
         let rows = |kind: RunKind| -> Result<Vec<RunRow>> {
@@ -371,7 +371,7 @@ impl App {
     /// record names the workspace, or works in its folder) or per Loop of it, newest first, so the
     /// workspace's page, its count in the sidebar and the inbox agree. Chats and consolidations
     /// are not a workspace's rows.
-    // @project-doc docs/architecture/20261031-frontend.md#screens
+    // @project-doc docs/architecture/20261206-macos_screens.md#screens
     fn waiting_by_workspace(
         &self,
         open: &[InboxEntry],

@@ -3,7 +3,7 @@
 //! only previews, so it shows only while no newer record of the same output has gone out, and the
 //! end of a turn drops whatever it previewed. Each stream works this out for what it sends, and
 //! sends each conversation's whole preview when it changes, so a client only puts it in place.
-// @project-doc docs/architecture/20261031-frontend.md#live_preview
+// @project-doc docs/architecture/20261206-macos_run_page.md#live_preview
 
 use super::sessions::{agent_key, task_key};
 use super::text;

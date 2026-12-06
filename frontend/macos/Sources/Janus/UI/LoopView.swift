@@ -2,7 +2,7 @@ import SwiftUI
 
 /// Workspace Loops in the app: the section on a workspace's home, the form to make or change one,
 /// and its page (its session and what it dispatched).
-// @project-doc docs/architecture/20261031-frontend.md#loops
+// @project-doc docs/architecture/20261206-macos_screens.md#loops
 
 /// What the app says about a Loop: its schedule, what it is doing now and when it wakes, as the
 /// server words it (`GET /api/loops`, `backend/src/orchestrator/loops/words.rs`). Its times are
@@ -26,7 +26,7 @@ enum LoopText {
 /// The Loops of one workspace, the right-hand column of its page (under what waits on the person
 /// when the window is narrow). One compact row each, the ones to look at first on top; a few at a
 /// time, the rest a click away.
-// @project-doc docs/architecture/20261031-frontend.md#loops
+// @project-doc docs/architecture/20261206-macos_screens.md#loops
 struct LoopSection: View {
     let store: AppStore
     let ws: Workspace
@@ -95,7 +95,7 @@ struct LoopSection: View {
 /// Make a Loop, or change one: what it does each time it wakes, and when it wakes: on a schedule
 /// (a common shape or a cron expression, with the next times the server reads from it) or only when
 /// called. Its name is optional: the first line of its prompt stands in for it.
-// @project-doc docs/architecture/20261031-frontend.md#loops
+// @project-doc docs/architecture/20261206-macos_screens.md#loops
 struct LoopEditor: View {
     let store: AppStore
     let original: JSON
@@ -336,7 +336,7 @@ struct LoopEditor: View {
 
 /// A Loop's page: what it is and does now, its session (the same conversation card as a chat:
 /// talk to it any time, which does not change when it wakes), and what it dispatched.
-// @project-doc docs/architecture/20261031-frontend.md#loops
+// @project-doc docs/architecture/20261206-macos_screens.md#loops
 struct LoopView: View {
     let run: RunModel
 

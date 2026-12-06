@@ -4,7 +4,7 @@ import SwiftUI
 /// Markdown in two sizes: a document read in its own window, and agent prose (messages, the
 /// goal, the delivery summary) inside the run page. Both parse with `MDDoc`, so tables, code
 /// blocks, quotes and nested lists look the same wherever an agent writes them.
-// @project-doc docs/architecture/20261031-frontend.md#markdown_viewer
+// @project-doc docs/architecture/20261206-macos_screens.md#markdown_viewer
 struct MDStyle {
     let body: Font
     let code: Font

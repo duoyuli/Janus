@@ -167,7 +167,7 @@ struct JanusCommands: Commands {
         CommandGroup(before: .sidebar) {
             Button(L.text("工作台")) { run?.show(.board) }.keyboardShortcut("1").disabled(!onGoal)
             Button(L.text("审计与回放")) { run?.show(.audit) }.keyboardShortcut("2").disabled(!onGoal)
-            // One way back everywhere (docs/architecture/20261031-frontend.md#navigation): first out of
+            // One way back everywhere (docs/architecture/20261206-macos_ui_conventions.md#navigation): first out of
             // a task's or an agent's page or a collaborator's work log in the middle, then to the
             // page the person came from.
             Button(L.text("返回")) { store?.back() }.keyboardShortcut("[").disabled(!(store?.canGoBack ?? false))

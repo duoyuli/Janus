@@ -358,5 +358,5 @@
 - [目标模式：团队结构](../domains/20261031-goal_mode.md#team_structure)、[交付](../domains/20261031-goal_mode.md#delivery_in_goal_mode)。
 - [证据方法](../interfaces/20261031-events.md#evidence_methods)、[用量口径](../interfaces/20261031-events.md#usage_accounting)、[编排校验](../interfaces/20261031-board_mcp.md#orchestration_validation)。
 - [资源库：MCP 路由](../domains/20261116-resource_library.md#mcp_router)、[Skill 路由](../domains/20261116-resource_library.md#skill_router)。
-- [前端架构：实时预览](../architecture/20261031-frontend.md#live_preview)、[ACP 集成：实时帧](../interfaces/20261031-acp_integration.md#live_frames)、[端到端验证](../operations/20261031-testing.md#e2e)。
+- [前端架构：实时预览](../architecture/20261206-macos_run_page.md#live_preview)、[ACP 集成：实时帧](../interfaces/20261031-acp_integration.md#live_frames)、[端到端验证](../operations/20261031-testing.md#e2e)。
 - [`LESSONS.md` 的 L-48](../../LESSONS.md#l48)、[L-49](../../LESSONS.md#l49)。

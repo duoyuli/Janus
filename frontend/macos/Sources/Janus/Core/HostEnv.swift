@@ -3,7 +3,7 @@ import Foundation
 /// What of the person's home folder agents and MCP servers do not see (`GET/PUT /api/host-env`):
 /// their HOME mirrors the person's but for a list of hidden paths, and a command can be tried both
 /// ways (`POST /api/host-env/try`).
-// @project-doc docs/architecture/20261031-frontend.md#host_env
+// @project-doc docs/architecture/20261206-macos_screens.md#host_env
 enum HostEnv {
     /// The hidden list with `path` added (`hide`) or taken out.
     static func with(_ hidden: [String], _ path: String, hide: Bool) -> [String] {

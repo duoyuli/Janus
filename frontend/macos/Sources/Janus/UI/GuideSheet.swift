@@ -4,7 +4,7 @@ import SwiftUI
 /// shows the line the server gives (`byAgent.prompt`, with this Janus's own path) and copies it;
 /// a switch at the top changes the app's language at once, since a new Janus opens here before
 /// the person has found Settings. Esc or 「自己来配」 closes it.
-// @project-doc docs/architecture/20261031-frontend.md#guide
+// @project-doc docs/architecture/20261206-macos_screens.md#guide
 struct GuideSheet: View {
     let store: AppStore
 

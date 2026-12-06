@@ -2,7 +2,7 @@ import SwiftUI
 
 /// Settings › 数字员工: the Agents the digital workers run on, each card with its login, check and
 /// ACP adapter version, then the digital workers themselves.
-// @project-doc docs/architecture/20261031-frontend.md#screens
+// @project-doc docs/architecture/20261206-macos_screens.md#screens
 struct WorkersSettingsView: View {
     let store: AppStore
 

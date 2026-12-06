@@ -2,7 +2,7 @@ import SwiftUI
 
 // The rows of a conversation in turns (`Conversation`): the agent's line for each turn, its calls
 // grouped, its text, the files it changed, and the preview of what it is writing right now.
-// @project-doc docs/architecture/20261031-frontend.md#session_turns
+// @project-doc docs/architecture/20261206-macos_run_page.md#session_turns
 
 /// The vertical rhythm of a conversation: a turn's blocks sit close, turns stand apart.
 enum ChatRhythm {
@@ -105,7 +105,7 @@ private struct ShimmerLabel: NSViewRepresentable {
 }
 
 /// Layers this view owns (a layer-hosting view): the text twice, and the mask on the second.
-// @project-doc docs/architecture/20261031-frontend.md#session_turns
+// @project-doc docs/architecture/20261206-macos_run_page.md#session_turns
 final class ShimmerView: NSView {
     private let base = CATextLayer()
     private let lit = CATextLayer()
@@ -303,7 +303,7 @@ struct TextRow: View {
 }
 
 /// Under a reply or a result the summary shows in brief: 「显示全文」, and once open, 「收起」.
-// @project-doc docs/architecture/20261031-frontend.md#session_turns
+// @project-doc docs/architecture/20261206-macos_run_page.md#session_turns
 struct WholeToggle: View {
     let open: Bool
     let action: () -> Void
@@ -319,7 +319,7 @@ struct WholeToggle: View {
 /// of the agent's thinking while it thinks. One line whatever it holds: a thought shown in full
 /// grew and then went away when it went on record (the summary level does not show recorded
 /// thoughts), and the conversation jumped at every step of the agent's work.
-// @project-doc docs/architecture/20261031-frontend.md#live_preview
+// @project-doc docs/architecture/20261206-macos_run_page.md#live_preview
 struct WorkingLine: View {
     let thought: String
 

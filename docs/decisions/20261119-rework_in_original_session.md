@@ -2,7 +2,7 @@
 
 - 状态：已采纳（accepted），记录于 2026-11-19。
 - 取代：[ADR：基于 `session/load` 复用前置任务会话](20261118-session_continuation.md) 的第 2 条（`retry` 的布尔参数 `continue_session`）和「验证没通过后派修复子任务」的用法；该 ADR 的 `continues`、75% 回退和能力检查仍然有效。
-- 相关文档：[Run 生命周期](../domains/20261031-run_lifecycle.md#retry)、[目标模式与共享看板](../domains/20261031-goal_mode.md#team_structure)、[看板 MCP 工具](../interfaces/20261031-board_mcp.md#retry_tool)、[事件](../interfaces/20261031-events.md)、[macOS 应用](../architecture/20261031-frontend.md#session_view)。
+- 相关文档：[Run 生命周期](../domains/20261031-run_lifecycle.md#retry)、[目标模式与共享看板](../domains/20261031-goal_mode.md#team_structure)、[看板 MCP 工具](../interfaces/20261031-board_mcp.md#retry_tool)、[事件](../interfaces/20261031-events.md)、[macOS 应用](../architecture/20261206-macos_run_page.md#session_view)。
 
 ## 背景
 

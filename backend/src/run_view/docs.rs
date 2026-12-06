@@ -5,7 +5,7 @@
 //! stay openable from the conversation that names them. The fold only collects candidates as events go by; the view lists those
 //! that exist. These are also the only files of the workspace a client may read through the run
 //! (`GET /api/runs/{id}/doc`).
-// @project-doc docs/architecture/20261031-frontend.md#markdown_viewer
+// @project-doc docs/architecture/20261206-macos_screens.md#markdown_viewer
 
 use super::text;
 use crate::db::Event;

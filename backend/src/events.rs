@@ -187,7 +187,7 @@ impl EventKind {
 
     /// The audit log's filter that shows this kind (`GET /api/meta` gives every kind's, so the
     /// clients filter the log the same way).
-    // @project-doc docs/architecture/20261031-frontend.md#run_page
+    // @project-doc docs/architecture/20261206-macos_screens.md#run_page
     pub fn audit_category(self) -> AuditCategory {
         use EventKind::*;
         let family = self.as_str().split('.').next().unwrap_or("");

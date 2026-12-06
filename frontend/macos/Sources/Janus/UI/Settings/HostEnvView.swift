@@ -7,7 +7,7 @@ import SwiftUI
 /// person adds (from the header) or takes out (each row's ×). Janus home is always hidden. Below, a command can be tried as the
 /// person and as an agent, to see whether a tool works for agents. Changes apply at once,
 /// sessions already running included.
-// @project-doc docs/architecture/20261031-frontend.md#host_env
+// @project-doc docs/architecture/20261206-macos_screens.md#host_env
 struct HostEnvView: View {
     let store: AppStore
     @Local private var command = ""

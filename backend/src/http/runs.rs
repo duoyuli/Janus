@@ -194,7 +194,7 @@ pub(super) struct ReceiptQuery {
 
 /// The usage bill of a period as the settings page shows it: its lines worded in `lang`
 /// (`setup_view::bill`), and the bill itself (`bill`).
-// @project-doc docs/architecture/20261031-frontend.md#usage_bill
+// @project-doc docs/architecture/20261206-macos_run_page.md#usage_bill
 pub(super) async fn usage_receipt(
     State(app): State<Arc<App>>,
     Params(q): Params<ReceiptQuery>,

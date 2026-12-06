@@ -1,7 +1,7 @@
 # ADR：权限交给 Agent 原生模式
 
 - 状态：已采纳（accepted），记录于 2026-10-30，2026-10-31 修订第 3 条，并增加第 7 条；2026-11-18 修订第 3、5 条。取代早期角色上的「可以修改文件」「工具调用需要我批准」开关和能力标签。
-- 相关文档：[Agent、角色与工作区](../domains/20261031-agents_and_roles.md#permission_modes)、[ACP 集成](../interfaces/20261031-acp_integration.md#session_setup)、[macOS 应用](../architecture/20261031-frontend.md#request_cards)。
+- 相关文档：[Agent、角色与工作区](../domains/20261031-agents_and_roles.md#permission_modes)、[ACP 集成](../interfaces/20261031-acp_integration.md#session_setup)、[macOS 应用](../architecture/20261206-macos_run_page.md#request_cards)。
 
 ## 背景
 

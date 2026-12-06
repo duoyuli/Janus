@@ -140,7 +140,7 @@ Team
 ### 4.1 已经有的、和外层相关的能力
 
 - **工作区**是长期对象：目录、成员、负责人、共享资料（`brief`，最多 8000 个字符，只有用户能写），见 [Agent、角色与工作区](../domains/20261031-agents_and_roles.md#workspaces)（F）。
-- **收件箱**由应用每 5 秒轮询并在本地推导，跨工作区汇总待办。目标任务的候选范围是最新 50 条，更早任务的表单可能仍在等待。「稍后」和「标记已处理」保存在本机 `UserDefaults`（F）。[收件箱](../architecture/20261031-frontend.md#inbox) · [跨工作区待办实测](../review/20261120-feature_logic.md#inbox_coverage)
+- **收件箱**由应用每 5 秒轮询并在本地推导，跨工作区汇总待办。目标任务的候选范围是最新 50 条，更早任务的表单可能仍在等待。「稍后」和「标记已处理」保存在本机 `UserDefaults`（F）。[收件箱](../architecture/20261206-macos_screens.md#inbox) · [跨工作区待办实测](../review/20261120-feature_logic.md#inbox_coverage)
 - **事件流**按 Run 提供：`GET /api/runs/{id}/stream?after=<seq>` 是 SSE，先补历史再推新事件，订阅在读取历史之前，不会漏事件，见[事件流](../interfaces/20261031-http_api.md#sse)（F）。
 - **幂等**：Run 操作按 `commandId` 只执行一次，记录在 `commands` 表（F）。
 - **并发和预算**：角色可以配置 `slots`（1 到 8）展开为多个成员实例；每个 Run 的协作者尝试数受 `max_concurrent_attempts` 限制（默认 3）；Run 预算是 6 小时墙钟加可选的美元上限，见[时间限制](../domains/20261031-run_lifecycle.md#timeouts)（F）。
@@ -268,7 +268,7 @@ received ──分流──▶ waiting_user ──你确认──▶ started（�
 
 - **做什么**：把收件箱的推导和「稍后」「已处理」状态从应用迁到服务端，提供一个跨工作区的收件箱接口；Mac 应用改为读取它。
 - **为什么**：手机端和自动入口都要求所有客户端看到同一份待处理事项；现在的状态只在本机 `UserDefaults`（F）。
-- **落点**：`frontend/Sources/Janus/Core/Inbox.swift` 的推导迁到后端，`docs/architecture/20261031-frontend.md#inbox`、`docs/interfaces/20261031-http_api.md`；推迟状态是新的存储数据，按合并前检查第 11 条加迁移。
+- **落点**：`frontend/Sources/Janus/Core/Inbox.swift` 的推导迁到后端，`docs/architecture/20261206-macos_screens.md#inbox`、`docs/interfaces/20261031-http_api.md`；推迟状态是新的存储数据，按合并前检查第 11 条加迁移。
 - **指标**：Mac 应用和服务端推导结果一致（用现有 `DeriveTests` 的用例对照）；收件箱刷新不再需要逐个 Run 轮询。
 - **风险**：推导逻辑在 Swift 和 Rust 各有一份会漂移；迁移后应用只展示，不再推导。
 

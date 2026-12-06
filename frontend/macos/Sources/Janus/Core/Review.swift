@@ -3,7 +3,7 @@ import Foundation
 // Reviewing a delivery: where the run stands after one (`ReviewStage`), what the latest delivery
 // says (`Delivery`), what in it needs the person (`ReviewSignal`) and how strong each task's
 // evidence is (the run view's `delivery`). The stage and the signals are the server's
-// (docs/architecture/20261031-frontend.md#review).
+// (docs/architecture/20261206-macos_run_page.md#review).
 
 /// How a delivery's result reached the person's branch (`run.delivered` `merge.state`).
 enum MergeState: String {
@@ -52,7 +52,7 @@ struct Delivery {
 
 /// Where a run stands after a delivery: the delivery is reviewed in full only while it waits for
 /// the person (`awaiting`, `blocked`); otherwise the page says who it waits on now.
-// @project-doc docs/architecture/20261031-frontend.md#review
+// @project-doc docs/architecture/20261206-macos_run_page.md#review
 enum ReviewStage: Equatable {
     /// S1: the latest delivery waits for acceptance.
     case awaiting

@@ -3,7 +3,7 @@ import SwiftUI
 // The delivery in the run's group, reviewed one round at a time. While it waits for the person the
 // card is the whole review: the lead's conclusion, what needs looking at, what changed, the action,
 // then the subtasks and the rest folded. At any other stage it folds to one line that says who it
-// waits on now (docs/architecture/20261031-frontend.md#review).
+// waits on now (docs/architecture/20261206-macos_run_page.md#review).
 
 struct ResultCard: View {
     let run: RunModel

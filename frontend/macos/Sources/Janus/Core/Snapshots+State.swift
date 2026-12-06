@@ -238,7 +238,7 @@ extension Snapshots {
                 "members": JSON.array(r.shown.members.map { ["id": JSON($0.id), "phase": JSON($0.phase.rawValue), "line": JSON($0.line), "stats": JSON($0.stats)] }),
                 // The group as drawn: each post in the lead's conversation (kind, by, task, text,
                 // whether it waits on the person), each task's topic, who is at work, and the
-                // composer's addressee (docs/architecture/20261031-frontend.md#run_group).
+                // composer's addressee (docs/architecture/20261206-macos_run_page.md#run_group).
                 "group": JSON.array(ChatCard.rows(run: r, st: r.shown, info: r.shown.session(.agent("lead")), target: .agent("lead")).compactMap { row -> JSON? in
                     guard case .post(_, let p, _, _) = row else { return nil }
                     return Self.post(p)
@@ -280,7 +280,7 @@ extension Snapshots {
                 "draftImages": .object(Dictionary(uniqueKeysWithValues: r.sessionImages.map { ($0.key.label, JSON($0.value.count)) })),
                 // Each task's conversation and the lead's, as their cards lay them out: the rows in
                 // turns at the display level chosen, what the composer suggests for its draft and the
-                // live preview (docs/architecture/20261031-frontend.md#session_turns).
+                // live preview (docs/architecture/20261206-macos_run_page.md#session_turns).
                 "conversations": .object(Dictionary(uniqueKeysWithValues: (s.orderedTasks.map { (SessionTarget.task($0.id), s.session(.task($0.id))) } + [(SessionTarget.agent("lead"), s.session(.agent("lead")))]).map { target, info in
                     let draft = r.sessionDrafts[target] ?? ""
                     let live = r.preview[target.label]
@@ -309,7 +309,7 @@ extension Snapshots {
                 "status": JSON(s.run.status.rawValue), "paused": JSON(s.run.paused), "delivered": JSON(s.result != nil),
                 "goal": JSON(s.run.goal), "queuePosition": r.queuePosition.map { JSON($0) } ?? .null,
                 "accepted": JSON(s.result?.accepted != nil), "events": JSON(r.replay ?? r.lastSeq),
-                // The delivery under review as its card shows it (docs/architecture/20261031-frontend.md#review).
+                // The delivery under review as its card shows it (docs/architecture/20261206-macos_run_page.md#review).
                 "review": s.result.map { res -> JSON in
                     let d = Delivery(res)
                     let strings = { (xs: [String]) in JSON.array(xs.map { JSON($0) }) }

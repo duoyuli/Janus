@@ -6,7 +6,7 @@
 //! The rows are worked out at one display level (`detail`) with nothing opened or folded by hand;
 //! each row says what the person's own click changes (`fold`, `open`, `whole`), so a client only
 //! applies its clicks and never regroups the events.
-// @project-doc docs/architecture/20261031-frontend.md#session_turns
+// @project-doc docs/architecture/20261206-macos_run_page.md#session_turns
 
 use super::{RunState, list, text, truthy};
 use crate::db::Event;
@@ -554,7 +554,7 @@ pub const BRIEF: usize = 200;
 /// In the summary, each earlier turn's long reply shows its opening, worked out here once
 /// (`text::excerpt`); the newest reply shows whole. A finished run's conversation is mostly the
 /// lead's long reports, and drawing every one whole made its page slow to open.
-// @project-doc docs/architecture/20261031-frontend.md#session_turns
+// @project-doc docs/architecture/20261206-macos_run_page.md#session_turns
 fn brief_replies(rows: &mut [Row], evs: &[&Event]) {
     let newest = rows.iter().rposition(|r| matches!(r, Row::Text { reply: true, .. }));
     let by_seq: std::collections::HashMap<i64, &Event> = evs.iter().map(|e| (e.seq, *e)).collect();

@@ -2,7 +2,7 @@ import Foundation
 import Testing
 @testable import Janus
 
-// Reviewing a delivery (docs/architecture/20261031-frontend.md#review): where the run stands after
+// Reviewing a delivery (docs/architecture/20261206-macos_run_page.md#review): where the run stands after
 // one and what to look at are the server's (`backend/src/run_view/review.rs`), tested there. These
 // tests read the served review and the app's own numbers for a delivery.
 

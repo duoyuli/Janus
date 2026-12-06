@@ -1,7 +1,7 @@
 //! The card each request waiting on the person is answered with, in their language: who asks and
 //! where, what about, the options or the form, and what the answer does. A form's JSON Schema is
 //! read here into the fields a client draws (`Field`), so no client interprets a schema itself.
-// @project-doc docs/architecture/20261031-frontend.md#request_cards
+// @project-doc docs/architecture/20261206-macos_run_page.md#request_cards
 
 use super::board::QuickAction;
 use super::card::{Pill, Tone};

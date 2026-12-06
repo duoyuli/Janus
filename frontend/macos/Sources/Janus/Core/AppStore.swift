@@ -541,7 +541,7 @@ final class AppStore {
     /// Where the person came from and went back from, for 返回 and 前进 (⌘[ and ⌘], and the arrows in
     /// the toolbar): every way of going to a page (the sidebar, a row, the inbox, a notification)
     /// is one step, the same way back.
-    // @project-doc docs/architecture/20261031-frontend.md#navigation
+    // @project-doc docs/architecture/20261206-macos_ui_conventions.md#navigation
     private(set) var backStack: [Screen] = []
     private(set) var forwardStack: [Screen] = []
     /// Steps kept each way: enough for a session, never a growing list.

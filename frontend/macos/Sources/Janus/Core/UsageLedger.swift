@@ -1,7 +1,7 @@
 import Foundation
 
 // The run's read-only usage ledger, as the server computes it from the event log
-// (`GET /api/runs/{id}/usage`, `backend/src/usage.rs`, docs/architecture/20261031-frontend.md#usage_ledger).
+// (`GET /api/runs/{id}/usage`, `backend/src/usage.rs`, docs/architecture/20261206-macos_run_page.md#usage_ledger).
 // The app reads it for the live run and for each replayed position, with the words the server
 // writes for it (`words`, `backend/src/usage/words.rs`): the numbers, the reminders and their
 // thresholds have one source, the server's. Missing numbers are words, never 0.
@@ -234,7 +234,7 @@ struct UsageLedger: Equatable {
     /// The run's wall-clock time at `now`. While the run is `ticking` (live, not a replayed
     /// position, still going) and has a start, it counts from `start` to `now`, never below the
     /// recorded value, so a clock that moves back does not make it shrink. Otherwise the recorded value.
-    // @project-doc docs/architecture/20261031-frontend.md#usage_ledger
+    // @project-doc docs/architecture/20261206-macos_run_page.md#usage_ledger
     func elapsedMs(at now: Double, since start: Double, ticking: Bool) -> Int? {
         guard ticking, start > 0 else { return run.durationMs }
         return max(run.durationMs ?? 0, Int(max(0, now - start).rounded()))

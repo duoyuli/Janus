@@ -67,10 +67,10 @@ final class RunModel {
     var elapsedTicks: Bool { canAct && shown.atWork && shown.run.start > 0 }
 
     /// The ledger the run card's summary line shows at `now`
-    /// (docs/architecture/20261031-frontend.md#usage_ledger): the card and the snapshot's
+    /// (docs/architecture/20261206-macos_run_page.md#usage_ledger): the card and the snapshot's
     /// `elapsedMs` ask here, so the number they show and the live judgement cannot drift apart.
     /// The expanded usage detail keeps the recorded ledger and does not follow the clock.
-    // @project-doc docs/architecture/20261031-frontend.md#usage_ledger
+    // @project-doc docs/architecture/20261206-macos_run_page.md#usage_ledger
     func usageCard(at now: Double) -> (line: String, voice: String) {
         usage.cardLine(progress: shown.page.progress, at: now, since: shown.run.start, ticking: canAct && shown.atWork)
     }
@@ -454,7 +454,7 @@ final class RunModel {
     /// Put in place each preview whose event the view shown covers. A preview cleared because its
     /// text went on record waits for the view that has the record: cleared at once, the conversation
     /// shrank for the moment the view took to come and grew back, and jumped while an agent worked.
-    // @project-doc docs/architecture/20261031-frontend.md#live_preview
+    // @project-doc docs/architecture/20261206-macos_run_page.md#live_preview
     private func showPreviews() {
         for (key, next) in nextPreview where next.seq <= viewSeq {
             if preview[key] != next.preview { preview[key] = next.preview }
