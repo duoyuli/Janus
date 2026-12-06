@@ -222,6 +222,14 @@ flowchart LR
 </p>
 <p align="center"><sub>管家：说过的事记成跟进，能一键派给团队；整理下载文件夹的方案在对话开头等你批准。</sub></p>
 
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/wechat/wechat-zh-dark.png">
+    <img src="docs/assets/wechat/wechat-zh-light.png" width="300" alt="微信里和管家 Janus 的对话：你让它修登录页的报错，它起草给 storefront 团队的目标，你回「派1」后派出；团队的提问你回了 A；最后收到交付：回调地址已修正，补了两条测试，改了 3 个文件">
+  </picture>
+</p>
+<p align="center"><sub>在微信里派活（示意图）：管家起草目标，你回「派1」派出，团队的提问直接回复，交付也发回微信。</sub></p>
+
 ## 共同的底座
 
 - **本地优先，全程可回放。** 一台 Mac，不用注册账号。数据都在 `~/.janus`，每一步都记成事件：任务可以回放到任意一条事件，服务重启后接着做。

@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Janus 微信对话</title>
+  <link rel="stylesheet" href="wechat.css">
+</head>
+<body>
+  <header class="phone-header">
+    <div class="status-bar">
+      <time class="clock">9:41</time>
+      <div class="status-icons">
+        <span class="signal" aria-hidden="true"><span></span><span></span><span></span><span></span></span>
+        <span>4G</span>
+        <span class="battery" aria-label="电量 84%">84</span>
+      </div>
+    </div>
+    <div class="navigation">
+      <span class="back-icon" aria-hidden="true"></span>
+      <h1>Janus<span class="ai-label">AI</span></h1>
+      <svg class="settings-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M19.11 10.36 L21.90 10.61 L21.90 13.39 L19.11 13.64 L18.19 15.87 L19.99 18.02 L18.02 19.99 L15.87 18.19 L13.64 19.11 L13.39 21.90 L10.61 21.90 L10.36 19.11 L8.13 18.19 L5.98 19.99 L4.01 18.02 L5.81 15.87 L4.89 13.64 L2.10 13.39 L2.10 10.61 L4.89 10.36 L5.81 8.13 L4.01 5.98 L5.98 4.01 L8.13 5.81 L10.36 4.89 L10.61 2.10 L13.39 2.10 L13.64 4.89 L15.87 5.81 L18.02 4.01 L19.99 5.98 L18.19 8.13 Z"/><circle cx="12" cy="12" r="3.1"/></svg>
+    </div>
+  </header>
+
+  <main class="conversation" aria-label="微信对话">
+    <p class="time-divider">今天 09:12</p>
+    <p class="message sent" aria-label="你">把登录页的报错修一下，用户反馈手机上点登录没反应</p>
+    <p class="message" aria-label="Janus">这是 storefront 那边的事，我起草了目标：修复手机端点登录无响应，先查第三方登录的回调，补上能复现的测试。storefront 派出前要你确认。你在微信里回「派1」，或者在应用里点「派出」，它才会正式开工。</p>
+    <p class="message sent" aria-label="你">派1</p>
+    <p class="message" aria-label="Janus">已派出草稿 1：交给「storefront」团队，负责人上岗中。</p>
+
+    <p class="time-divider">今天 09:31</p>
+    <div class="message" aria-label="Janus">
+      <p>storefront 团队 · 提问 #1 · 修复手机端登录无响应</p>
+      <p>问题出在第三方登录的回调地址。A. 只修回调地址；B. 顺便把旧的登录方式下线。建议 A。直接回复就行。</p>
+    </div>
+    <p class="message sent" aria-label="你">A</p>
+    <p class="message" aria-label="Janus">已转给负责人。</p>
+
+    <p class="time-divider">今天 10:05</p>
+    <div class="message" aria-label="Janus">
+      <p>storefront 团队 · 交付 · 修复手机端登录无响应</p>
+      <p>回调地址已修正，补了两条测试，改了 3 个文件。详情在 Mac 上的任务页。</p>
+    </div>
+  </main>
+
+  <footer class="composer">
+    <span class="composer-icon voice-icon" aria-hidden="true"><span></span></span>
+    <span class="entry">可按住 转文字</span>
+    <span class="composer-icon smile-icon" aria-hidden="true"></span>
+    <span class="composer-icon plus-icon" aria-hidden="true"></span>
+  </footer>
+</body>
+</html>

@@ -222,6 +222,14 @@ Before it collects anything, it explains that this information is sent to your m
 </p>
 <p align="center"><sub>The Steward: what you mention becomes a follow-up you can send to a team in one click; its plan for the Downloads folder waits for your approval at the head of the conversation.</sub></p>
 
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/wechat/wechat-en-dark.png">
+    <img src="docs/assets/wechat/wechat-en-light.png" width="300" alt="A WeChat conversation with the Steward, Janus: you ask it to fix the login page error, it drafts a goal for the storefront team and sends it after you reply 派1; you answer the team's question with A; then the delivery arrives: callback URL fixed, two tests added, 3 files changed">
+  </picture>
+</p>
+<p align="center"><sub>Passing work on from WeChat (illustration): the Steward drafts a goal, you reply “派1” to send it, answer the team's question right there, and the delivery comes back to WeChat.</sub></p>
+
 ## Underneath it all
 
 - **Local-first, replayable end to end.** One Mac, no account. Data lives in `~/.janus`, and every step is recorded as an event: a run replays to any event, and work continues after a restart.

@@ -1,0 +1,340 @@
+/*
+ * README 里「在微信里派活」的示意图：仿微信的对话页，不是应用截图。
+ * 改了内容后在仓库根目录重新出图（浅色在 <html> 上加 class="light"）：
+ *   chrome --headless=new --hide-scrollbars --force-device-scale-factor=3 --window-size=430,932 \
+ *     --screenshot=docs/assets/wechat/wechat-zh-dark.png file://$PWD/docs/assets/wechat/wechat-zh.html
+ * 文件名是 wechat-<zh|en>-<light|dark>.png，1290×2796。
+ */
+
+:root {
+  color-scheme: dark;
+  --chat-background: #111;
+  --chrome-background: #171717;
+  --composer-background: #202020;
+  --message-background: #2b2b2b;
+  --sent-background: #3bb36f;
+  --text: #d3d3d3;
+  --muted: #656565;
+  --title: #fff;
+  --sent-text: #07180d;
+  --line: #1e1e1e;
+  --entry-background: #2b2b2b;
+  --ai-background: #424242;
+  --ai-text: #111;
+  --icon: #d3d3d3;
+  font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif;
+  color: var(--text);
+  background: var(--chat-background);
+}
+
+/* 微信浅色模式 */
+:root.light {
+  color-scheme: light;
+  --chat-background: #ededed;
+  --chrome-background: #ededed;
+  --composer-background: #f7f7f7;
+  --message-background: #fff;
+  --sent-background: #95ec69;
+  --text: #191919;
+  --muted: #b2b2b2;
+  --title: #191919;
+  --sent-text: #191919;
+  --line: #d9d9d9;
+  --entry-background: #fff;
+  --ai-background: #d6d6d6;
+  --ai-text: #fff;
+  --icon: #191919;
+}
+
+:root:lang(zh-CN) {
+  font-family: "PingFang SC", -apple-system, BlinkMacSystemFont, sans-serif;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  width: 430px;
+  height: 932px;
+  margin: 0;
+  display: grid;
+  grid-template-rows: 98px 1fr 90px;
+}
+
+.phone-header {
+  background: var(--chrome-background);
+  border-bottom: 1px solid var(--line);
+}
+
+.status-bar {
+  height: 54px;
+  padding: 3px 39px 0 46px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  color: var(--title);
+}
+
+.clock {
+  font: 600 18px/1 -apple-system, BlinkMacSystemFont, sans-serif;
+  font-variant-numeric: tabular-nums;
+}
+
+.status-icons,
+.signal {
+  display: flex;
+  align-items: center;
+}
+
+.status-icons {
+  gap: 7px;
+  font: 500 15px/1 -apple-system, BlinkMacSystemFont, sans-serif;
+}
+
+.signal {
+  height: 14px;
+  align-items: end;
+  gap: 2px;
+}
+
+.signal span {
+  width: 3px;
+  border-radius: 2px;
+  background: currentColor;
+}
+
+.signal span:nth-child(1) { height: 5px; }
+.signal span:nth-child(2) { height: 7px; }
+.signal span:nth-child(3) { height: 10px; }
+.signal span:nth-child(4) { height: 13px; }
+
+.battery {
+  position: relative;
+  width: 27px;
+  height: 15px;
+  display: grid;
+  place-items: center;
+  border-radius: 4px;
+  background: linear-gradient(to right, var(--title) 84%, #8e8e8e 84%);
+  color: var(--chat-background);
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.battery::after {
+  content: "";
+  position: absolute;
+  left: 100%;
+  width: 2px;
+  height: 5px;
+  margin-left: 1px;
+  border-radius: 0 2px 2px 0;
+  background: #777;
+}
+
+.navigation {
+  position: relative;
+  height: 43px;
+  display: grid;
+  place-items: center;
+}
+
+.navigation h1 {
+  position: relative;
+  margin: 0;
+  font: 600 17px/1 -apple-system, BlinkMacSystemFont, sans-serif;
+  color: var(--title);
+}
+
+.ai-label {
+  position: absolute;
+  top: 50%;
+  left: calc(100% + 5px);
+  transform: translateY(-50%);
+  padding: 2px 3px 1px;
+  border-radius: 2px;
+  background: var(--ai-background);
+  color: var(--ai-text);
+  font-size: 11px;
+  line-height: 1;
+}
+
+.back-icon {
+  position: absolute;
+  left: 19px;
+  width: 12px;
+  height: 12px;
+  border-bottom: 1.5px solid;
+  border-left: 1.5px solid;
+  transform: rotate(45deg);
+}
+
+.settings-icon {
+  position: absolute;
+  right: 16px;
+  width: 24px;
+  height: 24px;
+  fill: none;
+  stroke: var(--title);
+  stroke-width: 1.5;
+  stroke-linejoin: round;
+}
+
+.back-icon { color: var(--title); }
+
+.conversation {
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 7px;
+  padding: 11px 7px 12px;
+}
+
+:root:lang(en) .conversation {
+  gap: 6px;
+}
+
+.time-divider {
+  align-self: center;
+  margin: 0;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 17px;
+}
+
+.message {
+  align-self: start;
+  flex: none;
+  width: fit-content;
+  max-width: 373px;
+  margin: 0;
+  padding: 8px 17px;
+  border-radius: 8px;
+  background: var(--message-background);
+  font-size: 16.5px;
+  line-height: 22px;
+}
+
+.message.sent {
+  align-self: end;
+  padding-inline: 12px;
+  background: var(--sent-background);
+  color: var(--sent-text);
+}
+
+:root:lang(en) .message {
+  padding-block: 7px;
+  font-size: 16px;
+  line-height: 20px;
+}
+
+.message p {
+  margin: 0;
+}
+
+.message p:first-child {
+  text-wrap: pretty;
+}
+
+.message p + p {
+  margin-top: 3px;
+}
+
+.composer {
+  display: grid;
+  grid-template-columns: 27px 1fr 27px 27px;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 11px 41px;
+  border-top: 1px solid var(--line);
+  background: var(--composer-background);
+}
+
+.entry {
+  height: 40px;
+  display: grid;
+  place-items: center;
+  border-radius: 5px;
+  background: var(--entry-background);
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.composer-icon {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 27px;
+  height: 27px;
+  border: 1.6px solid;
+  border-radius: 50%;
+  color: var(--icon);
+}
+
+.voice-icon::before {
+  content: "";
+  position: absolute;
+  left: 6px;
+  border-block: 3px solid transparent;
+  border-right: 3px solid;
+}
+
+.voice-icon::after,
+.voice-icon span {
+  content: "";
+  position: absolute;
+  left: 4px;
+  width: 12px;
+  height: 17px;
+  border: 1.4px solid transparent;
+  border-right-color: currentColor;
+  border-radius: 50%;
+}
+
+.voice-icon span {
+  left: 5px;
+  width: 8px;
+  height: 11px;
+}
+
+.smile-icon::before {
+  content: "";
+  position: absolute;
+  top: 6px;
+  left: 5px;
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: currentColor;
+  box-shadow: 9px 0 currentColor;
+}
+
+.smile-icon::after {
+  content: "";
+  position: absolute;
+  top: 12px;
+  width: 13px;
+  height: 6px;
+  border: 1.5px solid;
+  border-radius: 1px 1px 9px 9px;
+}
+
+.plus-icon::before,
+.plus-icon::after {
+  content: "";
+  grid-area: 1 / 1;
+  background: currentColor;
+  border-radius: 1px;
+}
+
+.plus-icon::before {
+  width: 13px;
+  height: 1.5px;
+}
+
+.plus-icon::after {
+  width: 1.5px;
+  height: 13px;
+}
