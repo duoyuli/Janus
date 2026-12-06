@@ -25,6 +25,7 @@ mod runs;
 mod setup;
 mod steward;
 mod streams;
+pub(crate) use streams::{ConnectionNotice, StreamEvent};
 mod views;
 mod web;
 

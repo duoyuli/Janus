@@ -5,6 +5,8 @@
 //! prints a credential: those come in from stdin or from an environment variable it reads.
 // @project-doc docs/interfaces/20261205-cli.md#commands
 
+use crate::agents::{ConnPhase, ConnectionInput, FieldKey};
+use crate::http::{ConnectionNotice, StreamEvent};
 use anyhow::{Context, Result, anyhow, bail};
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
@@ -187,8 +189,12 @@ fn merge_env(current: &str, given: &str) -> String {
 }
 
 /// The fields an agent's sign-in takes from options: `--source`, `--base-url`, `--api`, `--model`.
-const AGENT_FIELDS: [(&str, &str); 4] =
-    [("--source", "source"), ("--base-url", "baseUrl"), ("--api", "api"), ("--model", "model")];
+const AGENT_FIELDS: [(&str, FieldKey); 4] = [
+    ("--source", FieldKey::Source),
+    ("--base-url", FieldKey::BaseUrl),
+    ("--api", FieldKey::Api),
+    ("--model", FieldKey::Model),
+];
 const AGENT_OPTIONS: [&str; 13] = [
     "--id",
     "--name",
@@ -252,21 +258,29 @@ fn pretty(v: &Value) -> String {
 }
 
 impl Janus {
-    /// The Janus serving this Janus home: at its configured address, else at the one it logged
-    /// when it started (the app moves to another port when the configured one is taken).
+    /// The Janus serving this Janus home.
     async fn find() -> Result<Janus> {
         let settings = crate::config::settings();
-        let layout = crate::layout::Layout::new(settings.home.clone());
+        Janus::find_in(&crate::layout::Layout::new(settings.home.clone()), &settings.addr).await
+    }
+
+    /// The Janus serving the home `layout` lays out: at the configured address `configured`, else
+    /// at the one it wrote down when it started (`Layout::addr_file`; the app moves it to another
+    /// port when the configured one is taken).
+    async fn find_in(layout: &crate::layout::Layout, configured: &str) -> Result<Janus> {
         let token = std::fs::read_to_string(layout.local_token()).map(|t| t.trim().to_string()).map_err(|_| {
             anyhow!(
                 "{} 里没有 Janus 的本机令牌：Janus 还没在这个 Janus home 上启动过，或者这条命令不在用户自己的终端里运行。先打开 Janus 应用",
-                settings.home.display()
+                layout.home().display()
             )
         })?;
         let http = reqwest::Client::builder().no_proxy().build()?;
-        let mut tried = vec![settings.addr.clone()];
-        if let Some(logged) = logged_addr(&layout) {
-            tried.push(logged);
+        let mut tried = vec![configured.to_string()];
+        if let Ok(written) = std::fs::read_to_string(layout.addr_file())
+            && !written.trim().is_empty()
+            && written.trim() != configured
+        {
+            tried.push(written.trim().to_string());
         }
         for addr in tried.iter() {
             let j = Janus { base: format!("http://{addr}"), token: token.clone(), http: http.clone() };
@@ -335,12 +349,17 @@ impl Janus {
     }
 
     /// Read agent `id` again at each change the stream names for it, until `done` says so.
-    async fn watch(&self, stream: &mut reqwest::Response, id: &str, done: impl Fn(&Value) -> bool) -> Result<Value> {
+    async fn watch(
+        &self,
+        stream: &mut reqwest::Response,
+        id: &str,
+        done: impl Fn(&Value, Option<ConnPhase>) -> bool,
+    ) -> Result<Value> {
+        let finished = |a: &Value| done(a, phase(a));
         let a = self.agent(id).await?;
-        if done(&a) {
+        if finished(&a) {
             return Ok(a);
         }
-        let needle = json!({ "connection": id }).to_string();
         let waited = tokio::time::timeout(WAIT, async {
             let mut seen = String::new();
             loop {
@@ -349,9 +368,9 @@ impl Janus {
                 // Whole messages only; a change of this agent, or a `lagged` asking to read again.
                 while let Some(end) = seen.find("\n\n") {
                     let message: String = seen.drain(..end + 2).collect();
-                    if message.contains(&needle) || message.contains("event: lagged") {
+                    if names_agent(&message, id) {
                         let a = self.agent(id).await?;
-                        if done(&a) {
+                        if finished(&a) {
                             return Ok(a);
                         }
                     }
@@ -367,8 +386,8 @@ impl Janus {
     async fn check(&self, id: &str) -> Result<(String, i32)> {
         let mut stream = self.changes().await?;
         self.send("POST", &format!("/api/connections/{id}/test"), &json!({})).await?;
-        let a = self.watch(&mut stream, id, |a| a["phase"] != "testing").await?;
-        let code = if a["phase"] == "ok" { 0 } else { 1 };
+        let a = self.watch(&mut stream, id, |_, phase| phase != Some(ConnPhase::Testing)).await?;
+        let code = if phase(&a) == Some(ConnPhase::Ok) { 0 } else { 1 };
         Ok((pretty(&a), code))
     }
 
@@ -378,17 +397,17 @@ impl Janus {
         let mut stream = self.changes().await?;
         self.send("POST", &format!("/api/connections/{id}/login"), &json!({})).await?;
         let a = self
-            .watch(&mut stream, id, |a| {
+            .watch(&mut stream, id, |a, phase| {
                 let urls = a["login"]["urls"].as_array().is_some_and(|u| !u.is_empty());
-                urls || a["phase"] != "logging_in"
+                urls || phase != Some(ConnPhase::LoggingIn)
             })
             .await?;
         Ok((pretty(&a), 0))
     }
 
-    /// Save the agent `body` and check it unless asked not to.
-    async fn save_agent(&self, body: Value, line: &Line) -> Result<(String, i32)> {
-        let saved = self.send("POST", "/api/setup/connections", &body).await?;
+    /// Save the agent `input` and check it unless asked not to.
+    async fn save_agent(&self, input: &ConnectionInput, line: &Line) -> Result<(String, i32)> {
+        let saved = self.send("POST", "/api/setup/connections", &json!(input)).await?;
         let id = saved["id"].as_str().context("Janus 没有说保存的是哪个 Agent")?.to_string();
         if line.has("--no-check") {
             return Ok((pretty(&self.agent(&id).await?), 0));
@@ -396,9 +415,9 @@ impl Janus {
         self.check(&id).await
     }
 
-    /// The sign-in fields and credentials the options give, laid on `body`.
+    /// The sign-in fields and credentials the options give, laid on `input`.
     fn fill_agent(
-        body: &mut Value,
+        input: &mut ConnectionInput,
         line: &Line,
         stdin: &mut dyn Read,
         env: &dyn Fn(&str) -> Option<String>,
@@ -406,19 +425,20 @@ impl Janus {
         one_stdin(line)?;
         for (option, field) in AGENT_FIELDS {
             if let Some(v) = line.one(option) {
-                body[field] = json!(v);
+                input.set(field, v.to_string());
             }
         }
-        for (option, field) in [("--name", "name"), ("--auth", "auth")] {
-            if let Some(v) = line.one(option) {
-                body[field] = json!(v);
-            }
+        if let Some(v) = line.one("--name") {
+            input.name = v.to_string();
+        }
+        if let Some(v) = line.one("--auth") {
+            input.auth = v.to_string();
         }
         if let Some(key) = secret(line, "--api-key-env", "--api-key-stdin", stdin, env)? {
-            body["apiKey"] = json!(key);
+            input.set(FieldKey::ApiKey, key);
         }
         if let Some(token) = secret(line, "--token-env", "--token-stdin", stdin, env)? {
-            body["token"] = json!(token);
+            input.set(FieldKey::Token, token);
         }
         if line.has("--env-stdin") {
             let mut text = String::new();
@@ -440,11 +460,15 @@ impl Janus {
         if !line.has("--auth") {
             return Err(usage("要写 --auth：这种 Agent 怎样登录，janus status 的 kinds 列出每种的方式"));
         }
-        let mut body = json!({ "kind": kind, "newId": line.one("--id").unwrap_or_default() });
-        if let Some(text) = Self::fill_agent(&mut body, line, stdin, env)? {
-            body["envText"] = json!(merge_env("", &text));
+        let mut input = ConnectionInput {
+            kind: kind.clone(),
+            new_id: line.one("--id").unwrap_or_default().to_string(),
+            ..ConnectionInput::default()
+        };
+        if let Some(text) = Self::fill_agent(&mut input, line, stdin, env)? {
+            input.env_text = merge_env("", &text);
         }
-        self.save_agent(body, line).await
+        self.save_agent(&input, line).await
     }
 
     async fn set_agent(
@@ -454,21 +478,17 @@ impl Janus {
         env: &dyn Fn(&str) -> Option<String>,
     ) -> Result<(String, i32)> {
         let [id] = line.words.as_slice() else { return Err(usage("janus agent set 后面写 Agent 的 id")) };
-        let a = self.agent(id).await?;
-        // As the editor sends it back: what is not given stays, a credential left out is kept.
-        let mut body = json!({
-            "id": id, "kind": a["kind"], "name": a["name"], "auth": a["auth"], "bin": a["bin"], "prompt": a["prompt"],
-            "source": a["source"], "baseUrl": a["baseUrl"], "api": a["api"], "model": a["model"], "envText": a["envText"],
-        });
-        for field in ["source", "baseUrl", "api", "model", "bin", "prompt"] {
-            if body[field].is_null() {
-                body[field] = json!("");
-            }
+        // The whole connection, as the editor sends it back: what is not given stays, a credential
+        // left out is kept.
+        let setup = self.get("/api/setup").await?;
+        let found = setup["connections"].as_array().into_iter().flatten().find(|c| c["id"] == id.as_str());
+        let current = found.with_context(|| format!("没有 Agent「{id}」，janus status 列出已有的"))?;
+        let mut input: ConnectionInput =
+            serde_json::from_value(current.clone()).context("Janus 给的 Agent 读不出来")?;
+        if let Some(text) = Self::fill_agent(&mut input, line, stdin, env)? {
+            input.env_text = merge_env(&input.env_text, &text);
         }
-        if let Some(text) = Self::fill_agent(&mut body, line, stdin, env)? {
-            body["envText"] = json!(merge_env(a["envText"].as_str().unwrap_or_default(), &text));
-        }
-        self.save_agent(body, line).await
+        self.save_agent(&input, line).await
     }
 
     async fn bind_role(&self, line: &Line) -> Result<(String, i32)> {
@@ -560,11 +580,27 @@ impl Janus {
     }
 }
 
-/// The address the Janus holding this home logged when it started: its log's last
-/// `… · http://<addr>  ·  home <dir>` line.
-fn logged_addr(layout: &crate::layout::Layout) -> Option<String> {
-    let log = std::fs::read_to_string(layout.janus_log()).ok()?;
-    let line = log.lines().rev().find(|l| l.contains(" · http://"))?;
-    let rest = line.split(" · http://").nth(1)?;
-    Some(rest.split_whitespace().next()?.to_string())
+/// Where an agent stands, as `janus status` shows it (`phase`).
+fn phase(agent: &Value) -> Option<ConnPhase> {
+    serde::Deserialize::deserialize(&agent["phase"]).ok()
+}
+
+/// Whether one message of the global stream is about agent `id`, or a `lagged` asking to read
+/// everything again.
+fn names_agent(message: &str, id: &str) -> bool {
+    let (mut event, mut data) = (None, String::new());
+    for line in message.lines() {
+        if let Some(name) = line.strip_prefix("event:") {
+            event = StreamEvent::parse(name.trim());
+        } else if let Some(d) = line.strip_prefix("data:") {
+            data.push_str(d.strip_prefix(' ').unwrap_or(d));
+        }
+    }
+    match event {
+        Some(StreamEvent::Lagged) => true,
+        Some(StreamEvent::Connection) => {
+            serde_json::from_str::<ConnectionNotice>(&data).is_ok_and(|n| n.connection == id)
+        }
+        _ => false,
+    }
 }

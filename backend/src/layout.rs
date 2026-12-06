@@ -79,6 +79,12 @@ impl Layout {
         self.home.join("tmp")
     }
 
+    /// The address the Janus serving this home listens on, written once it listens: the `janus`
+    /// command finds it there when the app started it on another port than the configured one.
+    pub fn addr_file(&self) -> PathBuf {
+        self.tmp().join("janus.addr")
+    }
+
     pub fn logs(&self) -> PathBuf {
         self.home.join("logs")
     }

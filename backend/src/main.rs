@@ -248,6 +248,9 @@ async fn main() -> Result<()> {
 
     let addr = app.cfg.addr.clone();
     let listener = tokio::net::TcpListener::bind(&addr).await?;
+    // Where the `janus` command finds this Janus (`cli::Janus::find`).
+    let bound = listener.local_addr()?.to_string();
+    config::logged(util::write_whole(&app.cfg.layout.addr_file(), bound.as_bytes()), "address not written down");
     // Only once nothing can stop the start: goals the restart broke off go on by themselves, and
     // runs queued before the restart start when slots are free, as they did before it.
     app.continue_after_restart();

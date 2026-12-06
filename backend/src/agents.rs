@@ -38,10 +38,10 @@ mod workspaces;
 
 pub use catalog::kinds;
 use catalog::*;
-pub(crate) use catalog::{FieldType, kind_of};
+pub(crate) use catalog::{FieldKey, FieldType, kind_of};
 pub use checks::CheckState;
 pub(crate) use connections::{
-    AuthMethod, CheckStep, ConnCheck, Connection, LoginState, ModelApi, is_sandbox_var, sandbox_vars,
+    AuthMethod, CheckStep, ConnCheck, Connection, ConnectionInput, LoginState, ModelApi, is_sandbox_var, sandbox_vars,
 };
 pub(crate) use environment::{private_env_value, protect_claude_env, read_secrets, write_secrets};
 pub use local_config::local_preview;

@@ -282,8 +282,9 @@ impl Connection {
 
 /// A connection as the editor sends it (`POST /api/setup/connections`): what the person sets,
 /// including the secrets of its sign-in method, which are stored apart. The editor may send the
-/// whole connection it is editing; what is not here is ignored.
-#[derive(Deserialize, Default)]
+/// whole connection it is editing; what is not here is ignored. The `janus` command reads the
+/// connection it changes into one and sends it back (`janus agent set`).
+#[derive(Serialize, Deserialize, Default)]
 #[serde(default, rename_all = "camelCase")]
 pub struct ConnectionInput {
     /// The agent being edited; empty for a new one.
@@ -318,6 +319,18 @@ impl ConnectionInput {
             FieldKey::Token => &self.token,
         }
         .trim()
+    }
+
+    /// Give a field of the sign-in method a value.
+    pub(crate) fn set(&mut self, key: FieldKey, value: String) {
+        *match key {
+            FieldKey::Source => &mut self.source,
+            FieldKey::BaseUrl => &mut self.base_url,
+            FieldKey::Api => &mut self.api,
+            FieldKey::Model => &mut self.model,
+            FieldKey::ApiKey => &mut self.api_key,
+            FieldKey::Token => &mut self.token,
+        } = value;
     }
 }
 

@@ -18,9 +18,47 @@ use std::sync::Arc;
 use tokio_stream::StreamExt;
 use tokio_stream::wrappers::{BroadcastStream, ReceiverStream};
 
+crate::wire::wire_enum! {
+    /// What a message of a stream is (its SSE `event:` line): the global stream's notices, and
+    /// `live` and `lagged` of a run's stream too. A run's own events come with none.
+    // @project-doc docs/interfaces/20261031-http_api.md#global_stream
+    pub(crate) enum StreamEvent {
+        /// The stream is open: read the lists once now.
+        Ready = "ready",
+        /// Events were missed: read again rather than skip them.
+        Lagged = "lagged",
+        /// A run's new event, in short.
+        Event = "event",
+        Run = "run",
+        Loop = "loop",
+        Memory = "memory",
+        Library = "library",
+        Connection = "connection",
+        Roles = "roles",
+        Adapters = "adapters",
+        Inbox = "inbox",
+        Devices = "devices",
+        Steward = "steward",
+        TimeZone = "timeZone",
+        /// A run's preview of what its conversations are doing (a run's stream only).
+        Live = "live",
+    }
+}
+
+/// The global stream's notice that an agent connection changed (`connection`).
+#[derive(serde::Serialize, serde::Deserialize)]
+pub(crate) struct ConnectionNotice {
+    pub connection: String,
+}
+
+/// A stream message named `event` with `data`.
+fn message(event: StreamEvent, data: impl AsRef<str>) -> Result<SseEvent, Infallible> {
+    Ok(SseEvent::default().event(event.as_str()).data(data))
+}
+
 /// Tells the app it missed events and should read again rather than silently skip them.
 fn lagged() -> Result<SseEvent, Infallible> {
-    Ok(SseEvent::default().event("lagged").data("{}"))
+    message(StreamEvent::Lagged, "{}")
 }
 
 /// A run's events from `after` on: the backlog, then each new one as it is stored. Beside them,
@@ -60,7 +98,7 @@ fn run_events(
     tokio::spawn(async move {
         use tokio::sync::broadcast::error::RecvError;
         let to_sse = |e: &db::Event| Ok(SseEvent::default().data(serde_json::to_string(e).unwrap()));
-        let live = |f: Value| Ok(SseEvent::default().event("live").data(f.to_string()));
+        let live = |f: Value| message(StreamEvent::Live, f.to_string());
         let mut previews = Previews::new(lang, cwd);
         for e in &backlog {
             previews.recorded(e);
@@ -119,9 +157,7 @@ pub(super) async fn all(
     State(app): State<Arc<App>>,
 ) -> Sse<impl tokio_stream::Stream<Item = Result<SseEvent, Infallible>>> {
     let events = BroadcastStream::new(app.tx.subscribe()).map(move |msg| match msg {
-        Ok(e) => Ok(SseEvent::default()
-            .event("event")
-            .data(json!({ "run": e.run_id, "seq": e.seq, "type": e.kind }).to_string())),
+        Ok(e) => message(StreamEvent::Event, json!({ "run": e.run_id, "seq": e.seq, "type": e.kind }).to_string()),
         Err(_) => lagged(),
     });
     let changes = BroadcastStream::new(app.changes.subscribe()).map(move |msg| match msg {
@@ -131,25 +167,23 @@ pub(super) async fn all(
             if let Some(l) = loop_id {
                 notice["loop"] = json!(l);
             }
-            Ok(SseEvent::default().event("run").data(notice.to_string()))
+            message(StreamEvent::Run, notice.to_string())
         }
-        Ok(Change::Loop(id)) => Ok(SseEvent::default().event("loop").data(json!({ "loop": id }).to_string())),
-        Ok(Change::Memory { workspace }) => {
-            Ok(SseEvent::default().event("memory").data(json!({ "workspace": workspace }).to_string()))
+        Ok(Change::Loop(id)) => message(StreamEvent::Loop, json!({ "loop": id }).to_string()),
+        Ok(Change::Memory { workspace }) => message(StreamEvent::Memory, json!({ "workspace": workspace }).to_string()),
+        Ok(Change::Library) => message(StreamEvent::Library, "{}"),
+        Ok(Change::Connection(connection)) => {
+            message(StreamEvent::Connection, json!(ConnectionNotice { connection }).to_string())
         }
-        Ok(Change::Library) => Ok(SseEvent::default().event("library").data("{}")),
-        Ok(Change::Connection(id)) => {
-            Ok(SseEvent::default().event("connection").data(json!({ "connection": id }).to_string()))
-        }
-        Ok(Change::Roles) => Ok(SseEvent::default().event("roles").data("{}")),
-        Ok(Change::Adapters) => Ok(SseEvent::default().event("adapters").data("{}")),
-        Ok(Change::Inbox) => Ok(SseEvent::default().event("inbox").data("{}")),
-        Ok(Change::Devices) => Ok(SseEvent::default().event("devices").data("{}")),
-        Ok(Change::Steward) => Ok(SseEvent::default().event("steward").data("{}")),
-        Ok(Change::TimeZone) => Ok(SseEvent::default().event("timeZone").data("{}")),
+        Ok(Change::Roles) => message(StreamEvent::Roles, "{}"),
+        Ok(Change::Adapters) => message(StreamEvent::Adapters, "{}"),
+        Ok(Change::Inbox) => message(StreamEvent::Inbox, "{}"),
+        Ok(Change::Devices) => message(StreamEvent::Devices, "{}"),
+        Ok(Change::Steward) => message(StreamEvent::Steward, "{}"),
+        Ok(Change::TimeZone) => message(StreamEvent::TimeZone, "{}"),
         Err(_) => lagged(),
     });
-    let ready = tokio_stream::once(Ok(SseEvent::default().event("ready").data("{}")));
+    let ready = tokio_stream::once(message(StreamEvent::Ready, "{}"));
     Sse::new(ready.chain(events.merge(changes))).keep_alive(KeepAlive::default())
 }
 

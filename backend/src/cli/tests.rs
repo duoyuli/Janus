@@ -107,6 +107,11 @@ async fn the_command_sets_up_the_three_and_prints_no_credential() {
     let kept = std::fs::read_to_string(app.cfg.layout.agent_secrets("cx")).unwrap();
     assert!(kept.contains("sk-cli-secret-1"), "the key is in the agent's secrets file");
 
+    // Standing instructions given in the app, which the command has no option for.
+    let mut edited = app.connections().unwrap().into_iter().find(|c| c["id"] == "cx").unwrap();
+    edited["prompt"] = json!("Answer in French.");
+    j().send("POST", "/api/setup/connections", &edited).await.unwrap();
+
     // Changed: what is not given stays, the key is kept, environment lines are laid over.
     let (agent, _) =
         janus(j(), "agent set cx --name Codex2 --env-stdin --no-check", "FAKE_DIR=/x\nTOKEN_X=t-1", &no_env)
@@ -115,6 +120,7 @@ async fn the_command_sets_up_the_three_and_prints_no_credential() {
     assert_eq!((agent["name"].as_str(), agent["baseUrl"].as_str()), (Some("Codex2"), Some("https://gw.example/v1")));
     assert!(std::fs::read_to_string(app.cfg.layout.agent_secrets("cx")).unwrap().contains("sk-cli-secret-1"));
     assert!(agent["envText"].as_str().unwrap().contains("FAKE_DIR=/x"), "{agent}");
+    assert_eq!(agent["prompt"], "Answer in French.", "a field the command does not name is kept");
 
     // Bound, as a lead: Codex can lead. The app hears of it and reads the roles again.
     let mut heard = app.changes.subscribe();
@@ -161,4 +167,32 @@ async fn usage_and_a_wrong_token_are_told_apart() {
     assert!(err.to_string().contains("本机令牌"), "{err}");
     let (guide, _) = janus(j(), "guide", "", &no_env).await.unwrap();
     assert!(guide.as_str().unwrap().starts_with("# 用命令行配置 Janus"), "in the app's language");
+}
+
+/// The command finds a Janus that is not on the configured address by the address it wrote down
+/// when it started listening; without that, it says it cannot reach Janus.
+#[tokio::test]
+async fn janus_is_found_where_it_wrote_its_address() {
+    let (app, j) = served("find").await;
+    let layout = &app.cfg.layout;
+    let closed = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap().local_addr().unwrap().to_string();
+    let err = Janus::find_in(layout, &closed).await.err().unwrap();
+    assert!(err.to_string().contains("连不上 Janus"), "{err}");
+    let served = j().base.trim_start_matches("http://").to_string();
+    crate::util::write_whole(&layout.addr_file(), served.as_bytes()).unwrap();
+    let found = Janus::find_in(layout, &closed).await.unwrap();
+    assert_eq!(found.base, j().base);
+}
+
+/// Only a `connection` message naming the agent, or a `lagged`, sends the command to read it
+/// again; the same words inside another message do not.
+#[test]
+fn a_stream_message_is_read_by_its_event_and_data() {
+    let about = |event: &str, data: &str| format!("event: {event}\ndata: {data}\n\n");
+    assert!(names_agent(&about("connection", r#"{"connection":"cx"}"#), "cx"));
+    assert!(!names_agent(&about("connection", r#"{"connection":"cx2"}"#), "cx"));
+    assert!(names_agent(&about("lagged", "{}"), "cx"));
+    assert!(!names_agent(&about("run", r#"{"connection":"cx"}"#), "cx"), "another kind of message");
+    assert!(!names_agent(&about("connection", "not json"), "cx"));
+    assert!(!names_agent(": keep-alive\n\n", "cx"));
 }

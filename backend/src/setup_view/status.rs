@@ -45,7 +45,7 @@ fn agent(c: &Value) -> Value {
         "efforts": choices(&c["options"]["effort"]),
         "permissions": controls.iter().filter(|x| x["permission"] == true).map(control).collect::<Vec<_>>(),
         "otherControls": controls.iter().filter(|x| x["permission"] != true).map(control).collect::<Vec<_>>(),
-        // Kept as they are when the command changes something else (`janus agent set`).
+        // The binary chosen for it and its standing instructions.
         "bin": c["bin"], "prompt": c["prompt"],
     })
 }

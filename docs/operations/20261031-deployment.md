@@ -69,6 +69,7 @@
 │   ├── mcp-tools/<资源>/<revision>.json  # MCP 服务器的名片：最近一次说的标题、用途和列出的工具，只留当前 revision
 │   └── updates/                     # 应用内更新：<版本>/ 下载中的新版本，previous/ 上一个版本（应用写）
 ├── tmp/                             # 每次启动 Janus 时清空
+│   ├── janus.addr                   # 服务实际监听的地址，开始监听时写下，janus 命令据此找到服务
 │   ├── agents/<agent>/              # Agent 的 TMPDIR，配置检查用的空目录
 │   ├── steward/                   # 管家 sidecar 的工作目录、HOME 和 TMPDIR
 │   ├── host-probe/                  # 设置里「试一条命令」以 Agent 的方式运行的沙箱（home/ 镜像用户目录，tmp/）
