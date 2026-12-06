@@ -70,6 +70,17 @@ enum SessionResume {
     Missing { from: String },
 }
 
+/// The session an attempt opened (`App::attempt_session`).
+struct Opened {
+    session: Value,
+    /// What broke off the session it went back into, when it did.
+    resumed: Option<BrokeOff>,
+    /// The task whose session it continues, when that session loaded.
+    followup_from: Option<String>,
+    /// How a continuation asked for went: loaded, or a new session and why.
+    continuation: Option<Continuation>,
+}
+
 impl App {
     pub(super) async fn run_attempt(self: &Arc<Self>, run: &Arc<Run>, id: &str, n: i64, attempt_id: &str) {
         let result = self.attempt(run, id, n, attempt_id).await;
@@ -209,127 +220,12 @@ impl App {
             // How this attempt was asked to start, once: a later automatic retry starts afresh.
             let reopen = Run::task_mut(&mut st, id).and_then(|t| t.reopen.take());
             let t = st.tasks.iter().find(|t| t.def.id == id).context("task missing")?;
-            let v_task = t.def.verifies.as_deref().and_then(|v| st.tasks.iter().find(|x| x.def.id == v));
-            let team_note = match v_task {
-                Some(vt) => {
-                    let diff_path =
-                        vt.artifacts.iter().rev().find(|a| a.kind == ArtifactKind::GitDiff).map(|a| a.path.as_str());
-                    let edited_files: Vec<String> = st.traces.files(&vt.def.id).into_iter().collect();
-                    let vr = vt.result.as_ref();
-                    let weak_checks =
-                        vr.map(|r| Summary::of_in(&vt.def.accept, &r.checks, run.lang).reminders).unwrap_or_default();
-                    let risks = vr.map(|r| r.risks.as_slice()).unwrap_or(&[]);
-                    let vc = crate::teamwork::VerifiedContext {
-                        def: &vt.def,
-                        diff_path,
-                        edited_files: &edited_files,
-                        trace_gaps: &vt.trace_gaps,
-                        weak_checks: &weak_checks,
-                        risks,
-                        files_since: &files_since,
-                    };
-                    crate::teamwork::task_section(&t.def, Some(&vc), run.lang)
-                }
-                None => crate::teamwork::task_section(&t.def, None, run.lang),
-            };
+            let team_note = task_brief(&st, t, run.lang, &files_since);
             // What an upstream task hands this one: a line for the prompt and the handoff record.
             // A verification whose findings the lead's retry hands over (`from`) is described the
             // same way.
             let lang = run.lang;
-            let describe = |u: &Task| -> (String, Value) {
-                let r = u.result.clone().unwrap_or_default();
-                let files: Vec<String> = u.artifacts.iter().map(|a| a.path.clone()).collect();
-                let names: Vec<&str> = u.artifacts.iter().map(|a| a.name.as_str()).collect();
-                let amended = if u.amendments.is_empty() {
-                    String::new()
-                } else {
-                    let amendments = u.amendments.join(lang.pick("；", "; "));
-                    tr!(
-                        lang,
-                        "\n  负责人修订了这个结论，以修订为准：{amendments}",
-                        "\n  The lead amended this result; the amendment holds: {amendments}"
-                    )
-                };
-                let handoff_note = r
-                    .handoff
-                    .as_deref()
-                    .map(|h| tr!(lang, "\n  交接说明：{h}", "\n  Handoff: {h}"))
-                    .unwrap_or_default();
-                let risk_note = if r.risks.is_empty() {
-                    String::new()
-                } else {
-                    let risks = r
-                        .risks
-                        .iter()
-                        .take(5)
-                        .map(|x| clip(x, INLINE_ITEM))
-                        .collect::<Vec<_>>()
-                        .join(lang.pick("；", "; "));
-                    tr!(lang, "\n  上游风险：{risks}", "\n  Upstream risks: {risks}")
-                };
-                // Where to look, not only what it said: the files it changed, and which of them
-                // others changed after it finished.
-                let edited: Vec<String> = st.traces.files(&u.def.id).into_iter().collect();
-                let stale = u.last_success_seq.map(|s| st.traces.edited_after(&u.def.id, s)).unwrap_or_default();
-                let traces = format!(
-                    "{}{}",
-                    if edited.is_empty() {
-                        String::new()
-                    } else {
-                        let files = edited.join(lang.pick("、", ", "));
-                        tr!(
-                            lang,
-                            "\n  改过的文件：{files}（以工作目录里的现状为准）",
-                            "\n  Files it changed: {files} (what is in the working directory now holds)"
-                        )
-                    },
-                    if stale.is_empty() {
-                        String::new()
-                    } else {
-                        format!("\n  {}", crate::traces::stale_note(&stale, lang))
-                    }
-                );
-                let verdict = u.last_verdict();
-                let review = verdict
-                    .map(|v| {
-                        let mut note = match lang {
-                            Lang::Zh => format!("\n  独立验证判定：{}（{}）", v.label(), v.as_str()),
-                            Lang::En => format!("\n  Independent verification verdict: {}", v.as_str()),
-                        };
-                        for c in r.checks.iter().filter(|c| !c.passed) {
-                            let method = c.method_label(lang);
-                            let (criterion, evidence) =
-                                (clip(&c.criterion, INLINE_ITEM), clip(&c.evidence, INLINE_SUMMARY));
-                            note.push_str(&tr!(
-                                lang,
-                                "\n  未通过：[{method}] {criterion}：{evidence}",
-                                "\n  Not met: [{method}] {criterion}: {evidence}"
-                            ));
-                        }
-                        note
-                    })
-                    .unwrap_or_default();
-                let (uid, title, agent, status) = (&u.def.id, &u.def.title, &u.agent, u.status());
-                let summary = clip(&r.summary, INLINE_SUMMARY);
-                let artifacts =
-                    if files.is_empty() { lang.pick("无", "none").into() } else { files.join(lang.pick("，", ", ")) };
-                let line = tr!(
-                    lang,
-                    "- {uid} {title}（{agent}，状态 {status}）：{summary}{review}{handoff_note}{risk_note}{amended}{traces}\n  产物：{artifacts}",
-                    "- {uid} {title} ({agent}, status {status}): {summary}{review}{handoff_note}{risk_note}{amended}{traces}\n  Artifacts: {artifacts}"
-                );
-                let mut handoff = json!({
-                    "from": u.def.id, "fromAgent": u.agent, "status": u.status(), "summary": r.summary,
-                    "handoff": r.handoff, "artifacts": names, "risks": r.risks.len(), "riskItems": r.risks,
-                    "amendments": u.amendments, "files": edited,
-                    "stale": stale.iter().map(|(p, by)| json!({ "path": p, "by": by.label(Lang::Zh) })).collect::<Vec<_>>()
-                });
-                if let Some(v) = verdict {
-                    handoff["verdict"] = json!(v.as_str());
-                    handoff["checks"] = json!(r.checks);
-                }
-                (line, handoff)
-            };
+            let describe = |u: &Task| upstream_entry(&st, u, lang);
             let from = match &reopen {
                 Some(Reopen::Retry { from: Some(v), .. }) => st.tasks.iter().find(|x| &x.def.id == v),
                 _ => None,
@@ -431,64 +327,12 @@ impl App {
             }
         };
         let opened = tokio::time::timeout(STARTUP_TIMEOUT, async {
-            let mut resumed: Option<BrokeOff> = None;
-            let mut followup_from: Option<String> = None;
-            let mut continuation: Option<Continuation> = None;
             if !member.runtime.takes_http_mcp(&conn.capabilities) {
                 bail!("{agent} 的 Agent 不支持 HTTP MCP，没法用 janus.submit 交结果");
             }
             let opening = opening();
-            let session = match resume {
-                // A session a failure broke off is only worth going back to with room left in it;
-                // one a restart broke off was working fine and goes on whatever its size.
-                Some(SessionResume::BrokeOff(Reload { session: old, broke }))
-                    if matches!(broke, BrokeOff::Failure(_)) && self.session_too_full(run, &old).is_some() =>
-                {
-                    continuation = Some(Continuation::new_session(id, Some(&old), Fallback::ContextOverLimit));
-                    new_session(&conn, &mut rx, &workspace, &opening).await?
-                }
-                Some(SessionResume::BrokeOff(Reload { session: old, broke })) if conn.capabilities["loadSession"] == true => {
-                    // The reload replays history as updates; it is already in the event log.
-                    match load_session(&conn, &mut rx, opening.load_params(&old, &workspace), &old).await {
-                        Ok(r) => {
-                            resumed = Some(broke);
-                            r
-                        }
-                        Err(_) => new_session(&conn, &mut rx, &workspace, &opening).await?,
-                    }
-                }
-                Some(SessionResume::Followup { from, session: old }) => {
-                    let unloaded = if self.session_too_full(run, &old).is_some() {
-                        Some(Fallback::ContextOverLimit)
-                    } else if conn.capabilities["loadSession"] != true {
-                        Some(Fallback::Unsupported)
-                    } else {
-                        None
-                    };
-                    match unloaded {
-                        Some(why) => {
-                            continuation = Some(Continuation::new_session(&from, Some(&old), why));
-                            new_session(&conn, &mut rx, &workspace, &opening).await?
-                        }
-                        None => match load_session(&conn, &mut rx, opening.load_params(&old, &workspace), &old).await {
-                            Ok(r) => {
-                                followup_from = Some(from.clone());
-                                continuation = Some(Continuation::loaded(&from, &old));
-                                r
-                            }
-                            Err(_) => {
-                                continuation = Some(Continuation::new_session(&from, Some(&old), Fallback::LoadFailed));
-                                new_session(&conn, &mut rx, &workspace, &opening).await?
-                            }
-                        },
-                    }
-                }
-                Some(SessionResume::Missing { from }) => {
-                    continuation = Some(Continuation::new_session(&from, None, Fallback::NoSession));
-                    new_session(&conn, &mut rx, &workspace, &opening).await?
-                }
-                _ => new_session(&conn, &mut rx, &workspace, &opening).await?,
-            };
+            let Opened { session, resumed, followup_from, continuation } =
+                self.attempt_session(run, id, &conn, &mut rx, &opening, resume).await?;
             let mut applied = configure_session(&conn, &session, &member).await?;
             applied["resources"] = json!(opening.resources);
             Ok::<_, anyhow::Error>((session, applied, resumed, followup_from, continuation))
@@ -885,6 +729,78 @@ impl App {
         Ok(())
     }
 
+    /// The session attempt `id` works in: back in the one a restart or a failure broke off, or in
+    /// the one a follow-up continues, when the agent can load it and it has room left; else a new
+    /// one, with the reason a continuation fell back on record.
+    async fn attempt_session(
+        &self,
+        run: &Run,
+        id: &str,
+        conn: &AcpConn,
+        rx: &mut mpsc::UnboundedReceiver<Incoming>,
+        opening: &Opening,
+        resume: Option<SessionResume>,
+    ) -> Result<Opened> {
+        let workspace = run.cwd.as_path();
+        let mut resumed: Option<BrokeOff> = None;
+        let mut followup_from: Option<String> = None;
+        let mut continuation: Option<Continuation> = None;
+        let session = match resume {
+            // A session a failure broke off is only worth going back to with room left in it;
+            // one a restart broke off was working fine and goes on whatever its size.
+            Some(SessionResume::BrokeOff(Reload { session: old, broke }))
+                if matches!(broke, BrokeOff::Failure(_)) && self.session_too_full(run, &old).is_some() =>
+            {
+                continuation = Some(Continuation::new_session(id, Some(&old), Fallback::ContextOverLimit));
+                new_session(conn, rx, workspace, opening).await?
+            }
+            Some(SessionResume::BrokeOff(Reload { session: old, broke }))
+                if conn.capabilities["loadSession"] == true =>
+            {
+                // The reload replays history as updates; it is already in the event log.
+                match load_session(conn, rx, opening.load_params(&old, workspace), &old).await {
+                    Ok(r) => {
+                        resumed = Some(broke);
+                        r
+                    }
+                    Err(_) => new_session(conn, rx, workspace, opening).await?,
+                }
+            }
+            Some(SessionResume::Followup { from, session: old }) => {
+                let unloaded = if self.session_too_full(run, &old).is_some() {
+                    Some(Fallback::ContextOverLimit)
+                } else if conn.capabilities["loadSession"] != true {
+                    Some(Fallback::Unsupported)
+                } else {
+                    None
+                };
+                match unloaded {
+                    Some(why) => {
+                        continuation = Some(Continuation::new_session(&from, Some(&old), why));
+                        new_session(conn, rx, workspace, opening).await?
+                    }
+                    None => match load_session(conn, rx, opening.load_params(&old, workspace), &old).await {
+                        Ok(r) => {
+                            followup_from = Some(from.clone());
+                            continuation = Some(Continuation::loaded(&from, &old));
+                            r
+                        }
+                        Err(_) => {
+                            continuation = Some(Continuation::new_session(&from, Some(&old), Fallback::LoadFailed));
+                            new_session(conn, rx, workspace, opening).await?
+                        }
+                    },
+                }
+            }
+            Some(SessionResume::Missing { from }) => {
+                continuation = Some(Continuation::new_session(&from, None, Fallback::NoSession));
+                new_session(conn, rx, workspace, opening).await?
+            }
+            _ => new_session(conn, rx, workspace, opening).await?,
+        };
+        Ok(Opened { session, resumed, followup_from, continuation })
+    }
+
     /// Stop an attempt whose run was cancelled, even if the cancel reached it while it was not
     /// listening (between turns or during verification).
     pub(super) fn check_aborted(&self, run: &Run, id: &str, ctl: &mut Control) -> Result<()> {
@@ -1213,6 +1129,118 @@ impl App {
         }
         Ok(artifact)
     }
+}
+
+/// Task `t`'s section of its prompt; for a verification, with what it checks: the verified
+/// task's diff, the files it changed, its trace gaps, weak checks and risks, and whether the files
+/// are still those it handed in (`files_since`).
+fn task_brief(st: &RunState, t: &Task, lang: Lang, files_since: &str) -> String {
+    let v_task = t.def.verifies.as_deref().and_then(|v| st.tasks.iter().find(|x| x.def.id == v));
+    match v_task {
+        Some(vt) => {
+            let diff_path =
+                vt.artifacts.iter().rev().find(|a| a.kind == ArtifactKind::GitDiff).map(|a| a.path.as_str());
+            let edited_files: Vec<String> = st.traces.files(&vt.def.id).into_iter().collect();
+            let vr = vt.result.as_ref();
+            let weak_checks = vr.map(|r| Summary::of_in(&vt.def.accept, &r.checks, lang).reminders).unwrap_or_default();
+            let risks = vr.map(|r| r.risks.as_slice()).unwrap_or(&[]);
+            let vc = crate::teamwork::VerifiedContext {
+                def: &vt.def,
+                diff_path,
+                edited_files: &edited_files,
+                trace_gaps: &vt.trace_gaps,
+                weak_checks: &weak_checks,
+                risks,
+                files_since,
+            };
+            crate::teamwork::task_section(&t.def, Some(&vc), lang)
+        }
+        None => crate::teamwork::task_section(&t.def, None, lang),
+    }
+}
+
+/// What upstream task `u` hands the task that uses its result: a line for the prompt and the
+/// handoff record. A verification whose findings the lead's retry hands over is described the
+/// same way.
+fn upstream_entry(st: &RunState, u: &Task, lang: Lang) -> (String, Value) {
+    let r = u.result.clone().unwrap_or_default();
+    let files: Vec<String> = u.artifacts.iter().map(|a| a.path.clone()).collect();
+    let names: Vec<&str> = u.artifacts.iter().map(|a| a.name.as_str()).collect();
+    let amended = if u.amendments.is_empty() {
+        String::new()
+    } else {
+        let amendments = u.amendments.join(lang.pick("；", "; "));
+        tr!(
+            lang,
+            "\n  负责人修订了这个结论，以修订为准：{amendments}",
+            "\n  The lead amended this result; the amendment holds: {amendments}"
+        )
+    };
+    let handoff_note =
+        r.handoff.as_deref().map(|h| tr!(lang, "\n  交接说明：{h}", "\n  Handoff: {h}")).unwrap_or_default();
+    let risk_note = if r.risks.is_empty() {
+        String::new()
+    } else {
+        let risks =
+            r.risks.iter().take(5).map(|x| clip(x, INLINE_ITEM)).collect::<Vec<_>>().join(lang.pick("；", "; "));
+        tr!(lang, "\n  上游风险：{risks}", "\n  Upstream risks: {risks}")
+    };
+    // Where to look, not only what it said: the files it changed, and which of them
+    // others changed after it finished.
+    let edited: Vec<String> = st.traces.files(&u.def.id).into_iter().collect();
+    let stale = u.last_success_seq.map(|s| st.traces.edited_after(&u.def.id, s)).unwrap_or_default();
+    let traces = format!(
+        "{}{}",
+        if edited.is_empty() {
+            String::new()
+        } else {
+            let files = edited.join(lang.pick("、", ", "));
+            tr!(
+                lang,
+                "\n  改过的文件：{files}（以工作目录里的现状为准）",
+                "\n  Files it changed: {files} (what is in the working directory now holds)"
+            )
+        },
+        if stale.is_empty() { String::new() } else { format!("\n  {}", crate::traces::stale_note(&stale, lang)) }
+    );
+    let verdict = u.last_verdict();
+    let review = verdict
+        .map(|v| {
+            let mut note = match lang {
+                Lang::Zh => format!("\n  独立验证判定：{}（{}）", v.label(), v.as_str()),
+                Lang::En => format!("\n  Independent verification verdict: {}", v.as_str()),
+            };
+            for c in r.checks.iter().filter(|c| !c.passed) {
+                let method = c.method_label(lang);
+                let (criterion, evidence) = (clip(&c.criterion, INLINE_ITEM), clip(&c.evidence, INLINE_SUMMARY));
+                note.push_str(&tr!(
+                    lang,
+                    "\n  未通过：[{method}] {criterion}：{evidence}",
+                    "\n  Not met: [{method}] {criterion}: {evidence}"
+                ));
+            }
+            note
+        })
+        .unwrap_or_default();
+    let (uid, title, agent, status) = (&u.def.id, &u.def.title, &u.agent, u.status());
+    let summary = clip(&r.summary, INLINE_SUMMARY);
+    let artifacts = if files.is_empty() { lang.pick("无", "none").into() } else { files.join(lang.pick("，", ", ")) };
+    let line = tr!(
+        lang,
+        "- {uid} {title}（{agent}，状态 {status}）：{summary}{review}{handoff_note}{risk_note}{amended}{traces}\n  产物：{artifacts}",
+        "- {uid} {title} ({agent}, status {status}): {summary}{review}{handoff_note}{risk_note}{amended}{traces}\n  Artifacts: {artifacts}"
+    );
+    let mut handoff = json!({
+        "from": u.def.id, "fromAgent": u.agent, "status": u.status(), "summary": r.summary,
+        "handoff": r.handoff, "artifacts": names, "risks": r.risks.len(), "riskItems": r.risks,
+        "amendments": u.amendments, "files": edited,
+        "stale": stale.iter().map(|(p, by)| json!({ "path": p, "by": by.label(Lang::Zh) })).collect::<Vec<_>>()
+    });
+    if let Some(v) = verdict {
+        handoff["verdict"] = json!(v.as_str());
+        handoff["checks"] = json!(r.checks);
+    }
+    (line, handoff)
 }
 
 /// What the working tree differs from the commit `against` by within `scope` (everything when
