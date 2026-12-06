@@ -142,12 +142,31 @@ pub(super) fn events(app: &App, run: &str) -> Vec<Event> {
     app.db.events(run, 0).unwrap()
 }
 
-pub(super) async fn wait_until(app: &App, run: &str, what: &str, f: impl Fn(&[Event]) -> bool) {
-    for _ in 0..600 {
-        if f(&events(app, run)) {
-            return;
+/// Wait until `ok` holds, for `limit` at most: looking again as soon as the app records an event
+/// or a run's status changes, and every 50 ms for what has no signal (`calls.log`, a run's
+/// state). Whether it came to hold.
+pub(super) async fn settle(app: &App, limit: Duration, mut ok: impl FnMut() -> bool) -> bool {
+    let mut events = app.tx.subscribe();
+    let mut changes = app.changes.subscribe();
+    let deadline = tokio::time::Instant::now() + limit;
+    loop {
+        if ok() {
+            return true;
         }
-        tokio::time::sleep(Duration::from_millis(100)).await;
+        if tokio::time::Instant::now() >= deadline {
+            return false;
+        }
+        tokio::select! {
+            _ = events.recv() => {}
+            _ = changes.recv() => {}
+            _ = tokio::time::sleep(Duration::from_millis(50)) => {}
+        }
+    }
+}
+
+pub(super) async fn wait_until(app: &App, run: &str, what: &str, f: impl Fn(&[Event]) -> bool) {
+    if settle(app, Duration::from_secs(60), || f(&events(app, run))).await {
+        return;
     }
     let tail: Vec<String> = events(app, run)
         .iter()
@@ -164,11 +183,8 @@ pub(super) async fn wait_until(app: &App, run: &str, what: &str, f: impl Fn(&[Ev
 /// attempt stopped right after `attempt.started` may not have taken its step yet, and the next
 /// attempt takes it instead.
 pub(super) async fn wait_logged(h: &Harness, line: &str) {
-    for _ in 0..600 {
-        if h.calls().lines().any(|l| l == line) {
-            return;
-        }
-        tokio::time::sleep(Duration::from_millis(100)).await;
+    if settle(&h.app, Duration::from_secs(60), || h.calls().lines().any(|l| l == line)).await {
+        return;
     }
     panic!("not logged: {line}\n{}", h.calls());
 }
@@ -190,11 +206,8 @@ pub(super) async fn wait_delivered(app: &App, run: &str) {
 
 /// Wait for the run's stored status.
 pub(super) async fn wait_status(app: &App, run: &str, want: &str) {
-    for _ in 0..600 {
-        if status(app, run) == want {
-            return;
-        }
-        tokio::time::sleep(Duration::from_millis(100)).await;
+    if settle(app, Duration::from_secs(60), || status(app, run) == want).await {
+        return;
     }
     panic!("{run} is {} and not {want}", status(app, run));
 }
@@ -204,12 +217,10 @@ pub(super) async fn wait_status(app: &App, run: &str, want: &str) {
 pub(super) async fn start(h: &Harness, tasks: Value) -> String {
     let run =
         h.app.create_run(NewRun { goal: "测试".into(), workspace: "ws".into(), ..Default::default() }).await.unwrap();
-    for _ in 0..100 {
-        if h.app.run(&run).is_some_and(|r| !r.st.lock().unwrap().mcp_token.is_empty()) {
-            break;
-        }
-        tokio::time::sleep(Duration::from_millis(100)).await;
-    }
+    settle(&h.app, Duration::from_secs(10), || {
+        h.app.run(&run).is_some_and(|r| !r.st.lock().unwrap().mcp_token.is_empty())
+    })
+    .await;
     let (text, err) = tool(&h.app, &run, "lead", "orchestrate", json!({ "tasks": tasks })).await;
     assert!(!err, "{text}");
     run
@@ -254,12 +265,7 @@ pub(super) fn mcp_credential(url: &str) -> Option<(String, String, SessionKey)> 
 pub(super) async fn tool_as(app: &Arc<App>, run: &str, seat: &SessionKey, name: &str, args: Value) -> (String, bool) {
     // A run that was just started or resumed gets its board token when its lead starts.
     let r = app.run(run).unwrap();
-    for _ in 0..600 {
-        if !r.st.lock().unwrap().mcp_token.is_empty() {
-            break;
-        }
-        tokio::time::sleep(Duration::from_millis(100)).await;
-    }
+    settle(app, Duration::from_secs(60), || !r.st.lock().unwrap().mcp_token.is_empty()).await;
     let token = session_token(&r.st.lock().unwrap().mcp_token, seat);
     let req =
         json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": { "name": name, "arguments": args } });
