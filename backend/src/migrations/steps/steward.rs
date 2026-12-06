@@ -275,14 +275,13 @@ pub fn assistant_files_become_steward(tx: &Transaction, home: Option<&Path>) -> 
 }
 
 /// Version 54: the wiki's pages go into a folder for their kind (人, 组织, 项目, 主题; the person's
-/// own page stays at the top as 「我」, a page of no kind stays at the top too), their `kind:`
-/// line goes, and Janus writes `index.md`; one commit as the steward's, after the person's own
-/// changes not committed yet are committed as theirs. The pages the steward changed and the
-/// person has not opened are kept from now on (`steward_wiki_marks`, none before).
+/// own page stays at the top as 「我」, a page of no kind stays at the top too) and their `kind:`
+/// line goes; one commit as the steward's, after the person's own changes not committed yet are
+/// committed as theirs. `index.md` is the live wiki's to write, at its next commit. The pages the
+/// steward changed and the person has not opened are kept from now on (`steward_wiki_marks`,
+/// none before). What it needs of the wiki is written out here as it was then (`OldWiki`), so a
+/// later change to the wiki's code does not change what this step does.
 pub fn wiki_into_folders(tx: &Transaction, home: Option<&Path>) -> Result<usize> {
-    use crate::lang::Lang;
-    use crate::steward::wiki::page::{self, PageKind};
-    use crate::steward::wiki::store::{Author, Store};
     tx.execute_batch(
         "CREATE TABLE IF NOT EXISTS steward_wiki_marks (page TEXT PRIMARY KEY, changed_at INTEGER NOT NULL, seen_at INTEGER);",
     )?;
@@ -291,7 +290,7 @@ pub fn wiki_into_folders(tx: &Transaction, home: Option<&Path>) -> Result<usize>
     if !dir.join(".git").is_dir() {
         return Ok(0);
     }
-    let lang = tx
+    let zh = tx
         .query_row(
             "SELECT json_extract(data, '$.language') FROM configs WHERE kind = 'language' AND id = 'app'",
             [],
@@ -299,15 +298,15 @@ pub fn wiki_into_folders(tx: &Transaction, home: Option<&Path>) -> Result<usize>
         )
         .ok()
         .flatten()
-        .and_then(|l| Lang::parse(&l))
-        .unwrap_or_default();
-    let store = Store::new(dir.clone(), lang);
-    let pending: Vec<String> = store.pending().into_iter().map(|(n, _)| format!("{n}.md")).collect();
+        .is_none_or(|l| l != "en");
+    let pick = |zh_text: &'static str, en: &'static str| if zh { zh_text } else { en };
+    let wiki = OldWiki { dir: dir.clone() };
+    let pending = wiki.pending();
     if !pending.is_empty() {
         let paths: Vec<&str> = pending.iter().map(String::as_str).collect();
-        store.commit(&paths, Author::Person, lang.pick("你改了这些页", "You changed these pages"))?;
+        wiki.commit(&paths, OldWiki::PERSON, pick("你改了这些页", "You changed these pages"))?;
     }
-    let me = lang.pick("我", "Me");
+    let me = pick("我", "Me");
     let mut changed = 0;
     let mut files: Vec<std::path::PathBuf> = std::fs::read_dir(&dir)?
         .flatten()
@@ -317,29 +316,32 @@ pub fn wiki_into_folders(tx: &Transaction, home: Option<&Path>) -> Result<usize>
     files.sort();
     for file in files {
         let Some(stem) = file.file_stem().map(|s| s.to_string_lossy().to_string()) else { continue };
-        if page::RESERVED.contains(&stem.as_str()) {
+        if OldWiki::RESERVED.contains(&stem.as_str()) {
             continue;
         }
         let was = std::fs::read_to_string(&file)?;
         let (kind, text) = without_kind(&was);
-        let kind = match kind.as_str() {
-            "me" => PageKind::Me,
-            "person" => PageKind::Person,
-            "org" => PageKind::Org,
-            "project" => PageKind::Project,
-            "topic" => PageKind::Topic,
-            _ => PageKind::Other,
+        let folders = match kind.as_str() {
+            "person" => Some(["人", "People"]),
+            "org" => Some(["组织", "Organizations"]),
+            "project" => Some(["项目", "Projects"]),
+            "topic" => Some(["主题", "Topics"]),
+            _ => None,
         };
-        let name = match kind {
-            PageKind::Me if !page::ME_NAMES.contains(&stem.as_str()) && !dir.join(format!("{me}.md")).exists() => {
+        let name = match (kind.as_str(), folders) {
+            ("me", _) if !OldWiki::ME_NAMES.contains(&stem.as_str()) && !dir.join(format!("{me}.md")).exists() => {
                 // The person's own page is 「我」 now: what named the old one names the new.
                 for table in ["steward_suggestions", "steward_follow_ups"] {
                     tx.execute(&format!("UPDATE {table} SET page = ?1 WHERE page = ?2"), [me, stem.as_str()])?;
                 }
                 me.to_string()
             }
-            PageKind::Me | PageKind::Other => stem.clone(),
-            _ => store.place(kind, &stem),
+            // In its kind's folder there is, else the one in the wiki's language.
+            (_, Some(f)) => {
+                let folder = f.iter().find(|f| dir.join(f).is_dir()).copied().unwrap_or(pick(f[0], f[1]));
+                format!("{folder}/{stem}")
+            }
+            _ => stem.clone(),
         };
         let target = dir.join(format!("{name}.md"));
         if (target != file && target.exists()) || (target == file && text == was) {
@@ -354,12 +356,82 @@ pub fn wiki_into_folders(tx: &Transaction, home: Option<&Path>) -> Result<usize>
         }
         changed += 1;
     }
-    store.commit(
-        &[],
-        Author::Steward,
-        lang.pick("把页按种类放进文件夹，写了索引", "Put the pages in a folder for their kind, and wrote the index"),
-    )?;
+    wiki.commit(&[], OldWiki::STEWARD, pick("把页按种类放进文件夹", "Put the pages in a folder for their kind"))?;
     Ok(changed)
+}
+
+/// The wiki as versions 54 and 56 found it: a git repository of Markdown pages, what the steward
+/// and the person commit told apart by the author's email.
+struct OldWiki {
+    dir: std::path::PathBuf,
+}
+
+impl OldWiki {
+    /// Janus's own files, not pages.
+    const RESERVED: [&str; 2] = ["index", "log"];
+    /// What the person's own page was called.
+    const ME_NAMES: [&str; 2] = ["我", "Me"];
+    const STEWARD: (&str, &str) = ("Janus steward", "steward@janus.local");
+    const PERSON: (&str, &str) = ("Person", "person@janus.local");
+
+    /// Every page's name, sorted: the Markdown files of the folder and its folders, the hidden
+    /// ones and Janus's own files left out.
+    fn names(&self) -> Vec<String> {
+        fn walk(dir: &Path, prefix: &str, out: &mut Vec<String>) {
+            let Ok(rd) = std::fs::read_dir(dir) else { return };
+            for e in rd.flatten() {
+                let name = e.file_name().to_string_lossy().to_string();
+                if name.starts_with('.') {
+                    continue;
+                }
+                let path = e.path();
+                if path.is_dir() {
+                    walk(&path, &format!("{prefix}{name}/"), out);
+                } else if let Some(stem) = name.strip_suffix(".md") {
+                    out.push(format!("{prefix}{stem}"));
+                }
+            }
+        }
+        let mut out = vec![];
+        walk(&self.dir, "", &mut out);
+        out.retain(|n| !Self::RESERVED.contains(&n.as_str()));
+        out.sort();
+        out
+    }
+
+    /// The page files changed and not committed.
+    fn pending(&self) -> Vec<String> {
+        let out =
+            crate::git::output(&self.dir, &["-c", "core.quotepath=false", "status", "--porcelain", "-z", "-uall"]);
+        out.split('\0')
+            .filter(|e| e.len() > 3)
+            .filter(|e| e[3..].strip_suffix(".md").is_some_and(|n| !Self::RESERVED.contains(&n)))
+            .map(|e| e[3..].to_string())
+            .collect()
+    }
+
+    /// Commit `paths` (all, when none) as `author` (name and email), when anything changed.
+    fn commit(&self, paths: &[&str], author: (&str, &str), message: &str) -> Result<()> {
+        let mut only: Vec<&str> = vec!["--"];
+        if paths.is_empty() {
+            only.push(".");
+        } else {
+            only.extend(paths);
+        }
+        let mut add = vec!["add", "-A"];
+        add.extend(&only);
+        crate::git::write(&self.dir, &add)?;
+        let mut diff = vec!["-c", "core.quotepath=false", "diff", "--cached", "--no-renames", "--name-only"];
+        diff.extend(&only);
+        let staged = crate::git::read(&self.dir, &diff).unwrap_or_default();
+        if staged.trim().is_empty() {
+            return Ok(());
+        }
+        let mut commit = vec!["commit", "-q", "-m", message, "--"];
+        commit.extend(staged.lines().map(str::trim).filter(|p| !p.is_empty()));
+        crate::git::write_as(&self.dir, &commit, author.0, author.1)?;
+        Ok(())
+    }
 }
 
 /// A page's `kind:` line taken out of its front matter (the front matter too when nothing else is
@@ -398,21 +470,26 @@ fn without_kind(text: &str) -> (String, String) {
 
 /// Version 56: a suggestion names its page by its path (`人/张三`), not its title, so two pages of
 /// one title (made in the person's editor) are told apart. A page no longer there keeps the title.
+/// A suggestion named its page as the steward resolved it, so its title as it stands is enough
+/// here: the first page of that path or title.
 pub fn suggestions_name_pages_by_path(tx: &Transaction, home: Option<&Path>) -> Result<usize> {
-    use crate::steward::wiki::store::Store;
     let Some(home) = home else { return Ok(0) };
     let dir = home.join("data/steward/wiki");
     if !dir.join(".git").is_dir() {
         return Ok(0);
     }
-    let store = Store::new(dir, crate::lang::Lang::default());
+    let names = OldWiki { dir }.names();
+    let resolve = |page: &str| {
+        let title = |n: &str| n.rsplit('/').next().unwrap_or(n).to_string();
+        names.iter().find(|n| *n == page).or_else(|| names.iter().find(|n| title(n) == page)).cloned()
+    };
     let pages: Vec<String> = tx
         .prepare("SELECT DISTINCT page FROM steward_suggestions")?
         .query_map([], |r| r.get(0))?
         .collect::<rusqlite::Result<_>>()?;
     let mut changed = 0;
     for page in pages {
-        if let Some(path) = store.resolve(&page).filter(|p| *p != page) {
+        if let Some(path) = resolve(&page).filter(|p| *p != page) {
             changed += tx.execute("UPDATE steward_suggestions SET page = ?2 WHERE page = ?1", [&page, &path])?;
         }
     }
