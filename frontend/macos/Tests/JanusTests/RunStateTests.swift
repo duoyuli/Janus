@@ -42,7 +42,6 @@ private func servedTask(_ id: String, agent: String = "m1", status: String = "ru
     let view: JSON = [
         "run": ["status": "delivered", "goal": "g", "kind": "goal", "start": 1_000_000, "merged": true],
         "tasks": [servedTask("T2", ["session": ["person": true, "idle": true]]), servedTask("T1", status: "succeeded")],
-        "agents": ["m1": ["phase": "waiting_for_input", "note": "等你", "beat": 5]],
         "inbox": [["kind": "approval", "key": "a-1", "seq": 9, "task": "T2", "agent": "m1", "d": ["command": "rm"]],
                   ["kind": "session", "key": "", "seq": 10, "agent": "lead", "d": [:]]],
         "msgs": [["id": "m9", "text": "顺便", "by": "user", "to": "lead", "seq": 7, "images": [], "delivery": "steer", "deliveredSeq": 8]],
@@ -58,7 +57,7 @@ private func servedTask(_ id: String, agent: String = "m1", status: String = "ru
     #expect(st.order == ["T2", "T1"] && st.tasks["T2"]?.human == true && st.tasks["T2"]?.idle == true && st.tasks["T1"]?.live == false)
     #expect(st.run.status == .delivered && st.run.merged && st.result?.d["summary"] == "完成")
     #expect(st.inbox.map(\.ref) == [.decision("a-1"), .session(.agent("lead"))])
-    #expect(st.agents["m1"]?.phase == .waitingForInput && st.msgs["m9"]?.delivery == .steer)
+    #expect(st.msgs["m9"]?.delivery == .steer)
     #expect(st.board.open.first?.actions.first?.body["key"] == "a-1")
     #expect(st.review?.stage == .blocked(conflict: true) && st.review?.requests.map(\.text) == ["再改"])
     let s = st.session(.task("T2"))

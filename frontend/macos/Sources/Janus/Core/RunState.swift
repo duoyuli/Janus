@@ -125,6 +125,7 @@ struct TaskState {
     let title, desc, agent: String
     let deps: [String]
     let accept: [String]
+    /// The scheduler's status: the page draws `pill`; the end-to-end state reports this one.
     let status: TaskStatus
     /// Its status in the server's words and colour.
     let pill: (String, Tone)
@@ -183,24 +184,6 @@ struct TaskState {
         handoff = j["handoff"].str
         verdict = j["verdict"].string.flatMap(Verdict.init(rawValue:))
         traceGaps = j["traceGaps"].strings
-    }
-}
-
-struct AgentState {
-    var phase = AgentPhase.idle
-    var note = ""
-    var progress: Double?
-    var beat: Double = 0
-    var session: String?
-
-    init() {}
-
-    init(_ j: JSON) {
-        phase = AgentPhase(j["phase"].str)
-        note = j["note"].str
-        progress = j["progress"].double
-        beat = j["beat"].double ?? 0
-        session = j["session"].string
     }
 }
 
@@ -339,7 +322,6 @@ struct RunState {
     var run = RunInfo()
     var tasks: [String: TaskState] = [:]
     var order: [String] = []
-    var agents: [String: AgentState] = [:]
     var inbox: [InboxItem] = []
     var artifacts: [Artifact] = []
     var answers: [String: JSON] = [:]
@@ -409,7 +391,6 @@ struct RunState {
         let ts = j["tasks"].array.map(TaskState.init)
         order = ts.map(\.id)
         tasks = Dictionary(ts.map { ($0.id, $0) }, uniquingKeysWith: { _, b in b })
-        agents = j["agents"].object.mapValues(AgentState.init)
         inbox = j["inbox"].array.map(InboxItem.init)
         artifacts = j["artifacts"].array.map(Artifact.init)
         answers = j["answers"].object
@@ -480,6 +461,7 @@ struct MemberLine {
     /// How it runs: its Agent, model, effort and permission mode, in the server's words.
     let setup: String
     let lead: Bool
+    /// What it is doing as a phase: the panel draws `pill`; the end-to-end state reports this one.
     let phase: AgentPhase
     /// What it is doing, in the server's words and colour.
     let pill: (String, Tone)
