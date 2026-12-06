@@ -2,7 +2,7 @@
 
 - 状态：已采纳（accepted），记录于 2026-12-06。第 1 条里 GitHub 和 Gmail 的登录方式、取舍里的「不用 IMAP 收 Gmail」已被 [ADR：GitHub 用 Janus 自己的 OAuth 应用，Gmail 用应用专用密码走 IMAP](20261206-connector_sign_in.md) 取代（superseded），其余不变。
 - 补充：[ADR：管家读你的信息、用你配置的模型、改文件夹前先审批](20261202-personal_steward.md) 第 6 条写明「联网信息源要新 ADR」，本文就是那一份。
-- 相关文档：[管家：连接器](../domains/20261206-steward_sources.md#connectors)、[安全边界：管家的连接器](../operations/20261031-security.md#steward_connectors)、[HTTP API：管家](../interfaces/20261031-http_api.md#steward)。
+- 相关文档：[管家：连接器](../domains/20261206-steward_sources.md#connectors)、[安全边界：管家的连接器](../operations/20261031-security.md#steward_connectors)、[HTTP API：管家](../interfaces/20261206-http_api_steward.md#steward)。
 
 ## 背景
 

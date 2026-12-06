@@ -1,6 +1,6 @@
 //! The steward, for the app on this Mac only: what it holds is the person's most
 //! private material, so no paired browser or phone reaches any of these routes.
-// @project-doc docs/interfaces/20261031-http_api.md#steward
+// @project-doc docs/interfaces/20261206-http_api_steward.md#steward
 
 use super::Wording;
 use super::{ApiError, ApiResult, Body, Params, app_only, reply};

@@ -491,7 +491,7 @@ final class RunModel {
     /// The least time between two reads of a live run's view (seconds).
     static let spacing = 0.3
 
-    /// A Run action (docs/interfaces/20261031-http_api.md#run_actions): de-duplicated by `commandId`,
+    /// A Run action (docs/interfaces/20261206-http_api_runs.md#run_actions): de-duplicated by `commandId`,
     /// guarded by `expectedSequence`; a 409 refreshes once and tries again.
     @discardableResult
     func act(_ action: RunAction) async -> Bool {

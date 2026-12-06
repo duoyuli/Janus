@@ -158,7 +158,7 @@ impl App {
     }
 
     /// Every Loop (of one workspace), with what it is doing now.
-    // @project-doc docs/interfaces/20261031-http_api.md#loops
+    // @project-doc docs/interfaces/20261206-http_api_runs.md#loops
     pub fn loops(&self, workspace: Option<&str>) -> Result<Vec<Value>> {
         let mut out = vec![];
         for def in self.db.list::<LoopDef>()? {
@@ -322,7 +322,7 @@ impl App {
 
     /// Delete a run the person asked to delete. A Loop's session goes only with its Loop, so
     /// deleting it deletes the Loop.
-    // @project-doc docs/interfaces/20261031-http_api.md#run_delete
+    // @project-doc docs/interfaces/20261206-http_api_runs.md#run_delete
     pub async fn delete_run_or_loop(self: &Arc<Self>, run_id: &str) -> Result<(), Refused> {
         match self.loop_of(run_id) {
             Some(def) => Ok(self.delete_loop(&def.id).await?),
@@ -1187,7 +1187,7 @@ fn same_dir(a: &Path, b: &Path) -> bool {
 /// Loops by what needs the person first: one that failed, then those at work, then the sleeping
 /// ones by when they wake next (those without a time after them), the paused last; otherwise in
 /// the order they were made.
-// @project-doc docs/interfaces/20261031-http_api.md#loops
+// @project-doc docs/interfaces/20261206-http_api_runs.md#loops
 fn by_attention(loops: &mut [Value]) {
     loops.sort_by_key(|l| {
         let rank = match l["status"]["phase"].as_str() {

@@ -78,7 +78,7 @@ $JANUS_HOME（默认 ~/.janus，权限 0700）
 | `steward_evidence`、`steward_notice_cursors`、`steward_gaps` | `id`；游标是 `source` | [通知的证据](../domains/20261206-steward_sources.md#evidence)：读到的每条通知的每个版本（`source`、`record_by`、`record`、`digest` 唯一，文字 30 天后清空）、每个通知信息源读到了哪里、读的时候看到的缺口；删除信息源时清空它的证据文字、删掉游标和缺口，「删除管家的全部数据」清空三张表 |
 | `steward_weixin`、`steward_weixin_seen`、`steward_weixin_outbox` | `id`（这次连接的编号，每次连接新生成，最多一行）、`id`（ClawBot 账号加微信消息的编号）、`message`（回答的那条用户消息、简报或团队消息） | [管家：微信](../domains/20261206-steward_weixin.md#weixin)：连着的 ClawBot（扫码的人、接口地址、收消息的游标、失效）；收过的微信消息（7 天）；发件箱：每条微信消息的回答、每份简报、每条团队消息发到微信没有（`kind` 写明是哪一种）。断开时删第一张，「删除管家的全部数据」清空三张表 |
 | `steward_grant`、`steward_events`、`steward_batches`、`steward_batch_members`、`steward_attempts`、`steward_decisions`、`steward_tells`、`steward_digests`、`steward_digest_members` | 代际只有一行；事件 `id`（`evidence` 唯一）；批次、尝试、留下的事 `id`；决定 `event`；告诉你 `message` | [主动判断](../domains/20261206-steward_judging.md#judging)：授权代际、要判断的事件、判断的批次和每次尝试、每个事件的决定、告诉你的消息的组成、留下的事和它列出的事件；事件的状态由这些行推出，不另存；清空对话时决定和留下的事的消息引用清空、行留着；「删除管家的全部数据」清空除代际以外的八张表，代际继续加一 |
-| `inbox_marks` | `key` | 用户对[收件箱](20261206-macos_screens.md#inbox)条目做的事：`snoozed_until`（推迟到的时刻，毫秒）和 `ignored`（不再提醒）。`key` 是条目的 `<run id>/<什么>`；条目消失时它的这一行一并删掉（`Db::keep_inbox_marks`），见 [HTTP API：收件箱](../interfaces/20261031-http_api.md#inbox) |
+| `inbox_marks` | `key` | 用户对[收件箱](20261206-macos_screens.md#inbox)条目做的事：`snoozed_until`（推迟到的时刻，毫秒）和 `ignored`（不再提醒）。`key` 是条目的 `<run id>/<什么>`；条目消失时它的这一行一并删掉（`Db::keep_inbox_marks`），见 [HTTP API：收件箱](../interfaces/20261206-http_api_run_views.md#inbox) |
 | `commands` | `(run_id, command_id)` | 已占用的 Run 操作 id：执行前写入（`state` 为 `running`），生效后改为 `done`，失败时删除；服务启动时把还是 `running` 的改为 `interrupted`（`CommandState`）。用于按 `commandId` 只执行一次 |
 
 约束：
@@ -86,9 +86,9 @@ $JANUS_HOME（默认 ~/.janus，权限 0700）
 - `configs` 不保存凭据。Agent 的凭据在 `data/secrets/agents/<id>.json`，资源库 MCP 服务器的环境变量和 HTTP header 值在 `data/secrets/library/`，`configs` 中只记录变量名（`envKeys`、`headerKeys`）。
 - 事件按 `seq` 递增，`seq` 在单个 Run 内唯一，由写入事件的那条插入语句分配（见[事件的形状](../interfaces/20261031-events.md#event_shape)）。应用用 `after` 参数从某个 `seq` 之后续读。
 - `runs` 另有索引 `runs_listed (kind, created_at, id)` 和 `runs_queue (status, created_at, id)`：列表按类型和创建时间翻页，排队名次按状态和创建时间数，不扫整张表（2000 个排队的 Run 时一页列表从约 600 毫秒降到 10 毫秒以内）。
-- `events` 另有索引 `events_type_ts (type, ts)`，按时间段的用量账单用它找出区间里有 `session.usage` 的 Run，不必读全部事件（[用量账单](../interfaces/20261031-http_api.md#usage_bill)）。
+- `events` 另有索引 `events_type_ts (type, ts)`，按时间段的用量账单用它找出区间里有 `session.usage` 的 Run，不必读全部事件（[用量账单](../interfaces/20261206-http_api_run_views.md#usage_bill)）。
 - 一个 Janus home 同一时间只有一个服务（[`janus.pid` 的独占锁](../operations/20261031-deployment.md#single_instance)），所以数据库里不记录 Run 归哪个进程驱动。同一个服务里，恢复、验收历史交付和删除一个不在运行的 Run 依次进行（`App.gates.revival`），见 [Run 生命周期](../domains/20261031-run_lifecycle.md#recovery)。
-- 删除一个 Run 会删掉 `runs` 和其余各表中属于它的行、它在 `data/`、`work/`、`logs/` 下的目录（`RunDirs`），以及它的会话在 Agent 配置目录里留下的会话记录；工作区的目录不受影响。正在进行的 Run 不能删除，规则见 [HTTP API](../interfaces/20261031-http_api.md#run_delete)。
+- 删除一个 Run 会删掉 `runs` 和其余各表中属于它的行、它在 `data/`、`work/`、`logs/` 下的目录（`RunDirs`），以及它的会话在 Agent 配置目录里留下的会话记录；工作区的目录不受影响。正在进行的 Run 不能删除，规则见 [HTTP API](../interfaces/20261206-http_api_runs.md#run_delete)。
 
 <a id="migrations"></a>
 ## 数据升级

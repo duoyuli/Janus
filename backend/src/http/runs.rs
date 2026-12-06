@@ -29,7 +29,7 @@ pub(super) struct RunsQuery {
 /// Runs of one kind, newest first, a page at a time: goals (the default), chats (`?kind=chat`) or
 /// Loop sessions (`?kind=loop`), of one workspace with `?workspace=`, dispatched by one Loop with `?loop=`. A page has `limit` runs (50 by default, at most 500) and
 /// `next`, the cursor of the page after it (`null` on the last page).
-// @project-doc docs/interfaces/20261031-http_api.md#run_list
+// @project-doc docs/interfaces/20261206-http_api_runs.md#run_list
 pub(super) async fn list(
     State(app): State<Arc<App>>,
     Params(q): Params<RunsQuery>,
@@ -64,7 +64,7 @@ pub(super) async fn list(
 
 /// Every workspace that goal runs were made in, as their snapshots name it, deleted ones included
 /// and marked (`deleted`), and the workspaces with something at work now (`working`).
-// @project-doc docs/interfaces/20261031-http_api.md#run_list
+// @project-doc docs/interfaces/20261206-http_api_runs.md#run_list
 pub(super) async fn workspaces(State(app): State<Arc<App>>) -> ApiResult {
     let current = app.workspaces()?;
     let mut listed = app.db.run_workspaces()?;
@@ -76,21 +76,21 @@ pub(super) async fn workspaces(State(app): State<Arc<App>>) -> ApiResult {
 
 /// Start a conversation with a digital employee or an Agent itself, in a directory of its own or
 /// a project folder of the person's, with its first message if there is one.
-// @project-doc docs/interfaces/20261031-http_api.md#chats
+// @project-doc docs/interfaces/20261206-http_api_runs.md#chats
 pub(super) async fn create_chat(State(app): State<Arc<App>>, Body(req): Body<NewChat>) -> ApiResult {
     reply(json!({ "id": app.create_chat(req).await? }))
 }
 
 /// The session controls a chat would start with, at the values it would take (the picks in
 /// `controls`, else the employee's or the Agent's own), labelled as a session's.
-// @project-doc docs/interfaces/20261031-http_api.md#chats
+// @project-doc docs/interfaces/20261206-http_api_runs.md#chats
 pub(super) async fn chat_draft(State(app): State<Arc<App>>, Body(req): Body<NewChat>) -> ApiResult {
     let options = app.chat_options(&req)?;
     reply(json!({ "controls": crate::run_view::session_controls(&options, app.language()) }))
 }
 
 /// The project folders the new-chat page offers.
-// @project-doc docs/interfaces/20261031-http_api.md#chats
+// @project-doc docs/interfaces/20261206-http_api_runs.md#chats
 pub(super) async fn chat_folders(State(app): State<Arc<App>>) -> ApiResult {
     reply(json!({ "folders": app.project_folders()? }))
 }
@@ -101,7 +101,7 @@ pub(super) struct FolderQuery {
 }
 
 /// What a chat in a project folder will do there, and what else is at work in it.
-// @project-doc docs/interfaces/20261031-http_api.md#chats
+// @project-doc docs/interfaces/20261206-http_api_runs.md#chats
 pub(super) async fn chat_folder(State(app): State<Arc<App>>, Params(q): Params<FolderQuery>) -> ApiResult {
     reply(json!(app.folder_note(&q.path).await?))
 }
@@ -112,7 +112,7 @@ pub(super) struct PreflightQuery {
 }
 
 /// What to remind the person of before a run starts in a workspace (they may go ahead anyway).
-// @project-doc docs/interfaces/20261031-http_api.md#run_preflight
+// @project-doc docs/interfaces/20261206-http_api_runs.md#run_preflight
 pub(super) async fn preflight(State(app): State<Arc<App>>, Params(q): Params<PreflightQuery>) -> ApiResult {
     reply(json!(app.preflight(&q.workspace).await?))
 }
@@ -123,7 +123,7 @@ pub(super) async fn create(State(app): State<Arc<App>>, Body(req): Body<NewRun>)
 
 /// Remove a run with every record and file Janus kept for it. Only a run that is not working can
 /// go; the workspace's own files are not touched.
-// @project-doc docs/interfaces/20261031-http_api.md#run_delete
+// @project-doc docs/interfaces/20261206-http_api_runs.md#run_delete
 pub(super) async fn remove(State(app): State<Arc<App>>, UrlPath(id): UrlPath<String>) -> ApiResult {
     app.delete_run_or_loop(&id).await?;
     ok()
@@ -149,7 +149,7 @@ pub(super) struct RunQuery {
 /// One run, the seq of its newest event and its events; with `after`, only the events past that
 /// seq, so a client that already holds the rest (the app's inbox) reads just what is new; with
 /// `events=0`, none.
-// @project-doc docs/interfaces/20261031-http_api.md#runs
+// @project-doc docs/interfaces/20261206-http_api_runs.md#runs
 pub(super) async fn get(
     State(app): State<Arc<App>>,
     UrlPath(id): UrlPath<String>,
@@ -169,7 +169,7 @@ pub(super) struct Until {
 /// The run's read-only usage ledger over its event log up to and including seq `until` (all of it
 /// without), from `backend/src/usage.rs`: the app reads it for the live run and for each replayed
 /// position. A run always has its `run.created` event, so no events means no such run.
-// @project-doc docs/interfaces/20261031-http_api.md#run_usage
+// @project-doc docs/interfaces/20261206-http_api_run_views.md#run_usage
 pub(super) async fn usage(
     State(app): State<Arc<App>>,
     UrlPath(id): UrlPath<String>,
@@ -213,7 +213,7 @@ pub(super) async fn usage_receipt(
 
 /// Download the models.dev list now instead of waiting for the daily sync: where it came from,
 /// when, and how many models it priced.
-// @project-doc docs/interfaces/20261031-http_api.md#prices
+// @project-doc docs/interfaces/20261206-http_api_run_views.md#prices
 pub(super) async fn sync_prices(State(app): State<Arc<App>>) -> ApiResult {
     let table = app.sync_prices(true).await?;
     reply(json!({ "source": prices::SOURCE, "fetchedAt": table.fetched_at, "count": table.models.len() }))

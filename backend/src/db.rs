@@ -583,7 +583,7 @@ impl Db {
     /// older than the cursor `before` (the last run of the previous page). Whether more follow is
     /// the second value. The order is total (creation time, then id), so paging never skips or
     /// repeats a run, however many were created in the same millisecond.
-    // @project-doc docs/interfaces/20261031-http_api.md#run_list
+    // @project-doc docs/interfaces/20261206-http_api_runs.md#run_list
     pub fn runs_page(&self, page: &RunsPage) -> Result<(Vec<RunRow>, bool)> {
         let conn = self.0.lock().unwrap();
         let (time, id) = page.before.clone().unwrap_or((i64::MAX, String::new()));
@@ -611,7 +611,7 @@ impl Db {
 
     /// Every workspace goal runs were made in, from their snapshots, with how many runs each has and
     /// when the last began: so a workspace deleted since still leads to its runs.
-    // @project-doc docs/interfaces/20261031-http_api.md#run_list
+    // @project-doc docs/interfaces/20261206-http_api_runs.md#run_list
     pub fn run_workspaces(&self) -> Result<Vec<Value>> {
         let conn = self.0.lock().unwrap();
         let mut stmt = conn.prepare(

@@ -222,7 +222,7 @@ impl App {
     /// each came from, where it first came from, how often it was found, the files it rests on),
     /// the notes a consolidation took out that can still be brought back, the consolidation
     /// running now, the last one, and how many delivered runs came since.
-    // @project-doc docs/interfaces/20261031-http_api.md#memories
+    // @project-doc docs/interfaces/20261206-http_api_runs.md#memories
     pub fn memories(&self, workspace: &str, lang: Lang) -> Result<Value> {
         let ws = self.workspace(workspace)?;
         let dreams = self.dreams(workspace)?;
@@ -339,7 +339,7 @@ impl App {
 /// What the clients say about note `m` (as `memories` lists it), written in `lang`: its kind in a
 /// word (`kindLabel`), who wrote it last and in which run (`source`; the client adds when), and the
 /// line it adds to the shared material (`briefLine`).
-// @project-doc docs/interfaces/20261031-http_api.md#memories
+// @project-doc docs/interfaces/20261206-http_api_runs.md#memories
 fn note_words(m: &mut Value, lang: Lang) {
     let l = lang;
     let s = |k: &str| m[k].as_str().unwrap_or_default().to_string();

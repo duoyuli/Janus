@@ -59,7 +59,7 @@ enum StewardContext: String, CaseIterable, Identifiable {
 /// server writes in the app's language; the app reads it when the page first shows, and again
 /// when the global stream says the steward changed. Every action is one request, after which
 /// the stream brings the new view.
-// @project-doc docs/interfaces/20261031-http_api.md#steward
+// @project-doc docs/interfaces/20261206-http_api_steward.md#steward
 extension AppStore {
     func loadSteward() async {
         let brief = stewardBrief.map { "?brief=\(API.q($0))" } ?? ""

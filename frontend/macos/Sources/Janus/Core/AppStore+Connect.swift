@@ -5,7 +5,7 @@ import Foundation
 /// row of the view's `setup.presets`, with its steps), the connection on the server once begun
 /// (`/api/steward/connect`, as it last said), the step shown, the preview, and what the person
 /// typed and chose. What it reads, the checks, the tools and every line come from the server.
-// @project-doc docs/interfaces/20261031-http_api.md#steward
+// @project-doc docs/interfaces/20261206-http_api_steward.md#steward
 struct StewardConnect: Equatable {
     var preset: JSON
     var flow: JSON?

@@ -46,7 +46,7 @@ Run 快照中的工作区带着开始时的[共享资料](20261031-agents_and_ro
 - **有空位时准备好才返回**：创建请求自己的 Run 在这个请求轮到补位之前不会被别的补位领走（`App.fresh`），所以有空位时请求返回时 Run 已经准备好、在运行；没轮上就立即再补位一次，不会空等。管家派的 Run 例外（`enqueue_now`）：进队就返回，补位在后台，管家的一轮不等 worktree。
 - **准备没完成的 Run**：领走后、写入快照前服务停了的 Run，重启时回到队列原来的位置（`run.requeued`），不记为中断；准备失败（工作区不在、Agent 不能运行）的记为 `failed`，用户「从中断处继续」时重新排队。这类 Run 没有快照，不能直接恢复，也不能发消息。开始准备时如果发现上次留下的同名 worktree，先移走再重建。
 - **用户操作**：排队的 Run 只接受 `start`（立即开始，不等空位）和 `cancel`（取消，`run.cancelled` 和状态在同一个事务里），其余操作返回 409；已经被领走时这两个操作也返回 409。也可以删除。「从中断处继续」和给中断的任务发消息同「马上开工」一样，是用户直接要求开始，不等空位。暂停一个 Run 会让出槽位，继续后它照常进行，这时同时在做的 Run 可能超过槽位数，新的 Run 继续排队直到有空位。
-- **排位**：`GET /api/runs` 和 `GET /api/runs/{id}` 中排队的 Run 带 `queuePosition`（1 是下一个），和状态在同一条查询里算出，见 [HTTP API](../interfaces/20261031-http_api.md#run_list)。删除 Run 也发全局事件流通知，排在后面的 Run 的排位随之更新。
+- **排位**：`GET /api/runs` 和 `GET /api/runs/{id}` 中排队的 Run 带 `queuePosition`（1 是下一个），和状态在同一条查询里算出，见 [HTTP API](../interfaces/20261206-http_api_runs.md#run_list)。删除 Run 也发全局事件流通知，排在后面的 Run 的排位随之更新。
 
 <a id="agent_seats"></a>
 ## Agent 进程的上限与闲置回收
@@ -62,7 +62,7 @@ Run 快照中的工作区带着开始时的[共享资料](20261031-agents_and_ro
 <a id="attachments"></a>
 ## 图片附件
 
-用户可以在目标和发给会话的消息里粘贴图片。实现在 `backend/src/attachments.rs`，接口见 [HTTP API](../interfaces/20261031-http_api.md#images)。
+用户可以在目标和发给会话的消息里粘贴图片。实现在 `backend/src/attachments.rs`，接口见 [HTTP API](../interfaces/20261206-http_api_runs.md#images)。
 
 - **保存**：图片随请求以 base64 上传，按文件头识别类型（PNG、JPEG、GIF、WebP，声明的类型不作数），每张最多 10 MB，一次最多 10 张；任何一张不合格时整条请求拒绝，不保存任何文件。文件写入 `~/.janus/data/runs/<run>/attachments/`（对话在 `data/chats/<run>/attachments/`），和这个 Run 的 Skill 快照放在一起。
 - **点名**：Agent 收到的文字中，每张图片单独占一行 `[Image N] <路径>`。只有图片的消息会带英文查看提示。目标的图片写进负责人说明，并提示负责人把路径写进任务说明，方便协作者参考。
@@ -74,7 +74,7 @@ Run 快照中的工作区带着开始时的[共享资料](20261031-agents_and_ro
 ## 工作目录
 
 - **Git 仓库（有提交）**：每个 Run 在自己的 worktree 中运行（`crate::worktrees`），位置是 `<Janus home>/work/runs/<run>`，从创建时的 `HEAD` 开始、处于 detached HEAD、用 `git worktree lock` 锁住。Run 的负责人和所有子任务共用这个 worktree，改动彼此立即可见；同一个仓库上的其他 Run 和用户自己的目录都不受影响。`runs.cwd` 是 worktree 的路径（规范化后的真实路径，和 Agent 自己的工具报告的路径一致），`runs.config.worktree.repo` 是原仓库，`runs.config.worktree.branch` 是创建时检出的分支（处于 detached HEAD 时为 `null`）。
-- **worktree 里有什么**：仓库跟踪的文件，加上原仓库根目录 `.worktreeinclude`（`.gitignore` 语法，用户自己维护）列出、并且被忽略的文件，创建时复制过去（跳过符号链接，不覆盖已有文件；文件名不限于 ASCII），复制了哪些记在 `run.created` 的 `data.worktree.included`。用户目录里没提交的改动默认不带过去，创建前提醒，用户可以选择带上（[创建前的提醒](../interfaces/20261031-http_api.md#run_preflight)，`carry`）：Janus 用 `git stash create` 把跟踪文件的改动做成一个提交（不改用户的文件）在 worktree 里应用，再复制没纳入版本、没被忽略的新文件（只复制普通文件），带上了哪些记在 `run.created` 的 `data.worktree.carried`（`worktrees::carry`）。交付时用户目录里同样的改动和结果合并是干净的，合并后这些文件就是结果。依赖、构建产物等不复制，负责人说明和任务提示告诉 Agent 按项目自己的方式在 worktree 里准备环境、改了依赖就重新安装。
+- **worktree 里有什么**：仓库跟踪的文件，加上原仓库根目录 `.worktreeinclude`（`.gitignore` 语法，用户自己维护）列出、并且被忽略的文件，创建时复制过去（跳过符号链接，不覆盖已有文件；文件名不限于 ASCII），复制了哪些记在 `run.created` 的 `data.worktree.included`。用户目录里没提交的改动默认不带过去，创建前提醒，用户可以选择带上（[创建前的提醒](../interfaces/20261206-http_api_runs.md#run_preflight)，`carry`）：Janus 用 `git stash create` 把跟踪文件的改动做成一个提交（不改用户的文件）在 worktree 里应用，再复制没纳入版本、没被忽略的新文件（只复制普通文件），带上了哪些记在 `run.created` 的 `data.worktree.carried`（`worktrees::carry`）。交付时用户目录里同样的改动和结果合并是干净的，合并后这些文件就是结果。依赖、构建产物等不复制，负责人说明和任务提示告诉 Agent 按项目自己的方式在 worktree 里准备环境、改了依赖就重新安装。
 - **合并目标**：结果回到创建时检出的分支，用户可以在任务页右栏改成任务自己的新分支 `janus/<run>` 或改回来（`mergeTarget` 操作，`App::set_merge_target`，从下一次合并起生效；负责人会话开着时 Janus 告诉它，负责人说明里的去向和推送规则也按当前的合并目标写）；创建时处于 detached HEAD 的 Run 回到新分支 `janus/<run>`，不移动用户的 HEAD；原来的分支被删除时改放到 `janus/<run>`，记一条 `run.merge_target`，之后都合并到那里（`App::merge_target`）。读不出用户选过的合并目标时这次不合并，报错，不按默认分支合并。新分支在第一次有改动可带回时建在结果上，没有改动时不建。每个分支各自记上次合并到的提交（`run.merged` 和 `risk.accepted` 的 `data.branch`、`data.result`），合并到它时从那里开始。
 - **交付时合并回分支**：Run 每次交付（`deliver`，以及交付之后对话里的一轮又改了文件或做了提交时的再次交付），Janus 都把结果带回合并目标（`App::merge_at_delivery` → `worktrees::accept`），用户的目录里随即能看到，和不用 worktree 时一样；验收只表示用户认可、结束这次交付，不再是代码回到分支的时机。见 [ADR：交付时把结果合并回分支](../decisions/20261123-merge_back_on_delivery.md)。合并的做法：Janus 在 worktree 里提交剩下的全部改动（提交说明是目标的第一行；Agent 按用户要求自己做的提交排在它前面，一起带回，见 [ADR：用户要求时 Agent 提交、推送和部署](../decisions/20261123-commit_push_on_request.md)），分支没动过时直接快进；有了新提交时先在 worktree 里把分支还没有的提交（任务开始或上次合并之后的）变基到最新的分支上再快进，历史是线性的。worktree 在这期间已经并入的分支提交（负责人解决冲突时变基过，或推送前变基到了最新的分支）不再重放。分支必须仍在任务开始时（或上次合并带到）的提交上，或者从那里往前走了；被回退、强推或重新建过时，只有在任务之后的提交已经接到分支现在的提交上（结果不再建立在被丢掉的提交上）时才快进，不会把用户删掉的历史带回来。分支检出在用户的目录（或用户的其他 worktree）时在那里 `git merge --ff-only`，文件随之更新，和任务无关的未提交改动保留；用户未提交的改动碰到任务也改了的文件时，先在内存里试算三方合并，干净就暂存（登记在 stash 列表里）、快进、再放回，暂存区原样保留，冲突才停下（`worktrees::set_aside`，见 [ADR：合并时保留用户未提交的改动](../decisions/20261128-merge_over_uncommitted_changes.md)）；任务新建的文件在用户目录里有内容完全相同的同名文件时不算挡路；没有检出时只移动分支。带回了提交时记一条 `run.merged`（`actor` 为 `janus`），之后的合并从它的 `data.result` 开始；交付摘要写明合并到了哪个提交、没有新的改动，或没能合并的原因。
 - **合并不下去时交给负责人**：要判断的停止点（`worktrees::Stop`）一律交给负责人（`hand_merge_to_lead`，见 [ADR：合并不下去时由负责人处理](../decisions/20261128-lead_handles_merge_back.md)），用户的目录和分支不动，照常交付：变基冲突（Janus 先中止变基）、worktree 里有没做完的变基、合并、拣选、还原或还有冲突的文件（Janus 什么都不提交）、分支被改写、worktree 的历史被改写、用户目录里未提交的改动和任务的改动冲突、任务新建的文件在用户目录里已经有一个内容不同、没纳入版本管理的同名文件（包括被忽略的，例如 `.env`；git 快进时会悄悄覆盖被忽略的文件，所以 Janus 先查）。Janus 给负责人发一条消息（`merge_handback`），写明发生了什么、在 worktree 里运行的确切命令（`git rebase <分支现在的提交>`，分支被改写时 `git rebase --onto <分支现在的提交> <上次合并到的提交>`），用户自己的东西和意图不明的选择用 `ask_user` 问用户；负责人只读用户的目录，不在那里运行会改东西的 git。之后负责人的每一轮结束都再次交付、再合并一次（`lead.merge_stop`），直到合并成功；这一轮结束时仍是同一个停止点（`Stop::key`），就不再重复交给它，交付说明请用户在对话里告诉负责人怎么做，或点验收再交一次。worktree 或仓库不在了、git 出错这类谁都处理不了的，交付说明写明原因（`merge.state` 为 `blocked`）。Janus 的所有 Git 写操作都带 `-c core.hooksPath=/dev/null`，不运行仓库的钩子。worktree 始终 detached。
@@ -273,12 +273,12 @@ Run 快照中的工作区带着开始时的[共享资料](20261031-agents_and_ro
 <a id="user_actions"></a>
 ## 用户操作
 
-用户通过 `POST /api/runs/{id}/actions` 操作 Run，参数见 [HTTP API](../interfaces/20261031-http_api.md#run_actions)：
+用户通过 `POST /api/runs/{id}/actions` 操作 Run，参数见 [HTTP API](../interfaces/20261206-http_api_runs.md#run_actions)：
 
 - **回答与审批**：`answer`、`approve`、`input`。
 - **介入会话**：`message`、`retract`、`interrupt`、`takeover`、`release`、`finish`。`retract` 撤回用户在这个会话里最近发的一条消息，见[撤回消息](#retract)。会话正在运行时，消息通过 ACP 实时插入（支持 `_session/steering` 时，见[插话](../interfaces/20261031-acp_integration.md#steering)）或排队到这一轮结束；会话已结束时，消息保留到这个 Agent 下一次开始工作。每条消息发出时立即记录，之后再记录它的去向和送达时刻，见[消息的流转](../interfaces/20261031-events.md#message_flow)。
 - **控制 Run**：`pause`、`resume`、`cancel`（界面上叫「停止」）、`accept`、`resumeRun`。交付过一次之后 `cancel` 返回错误：结果已经在用户的分支或目录里，停止只会关掉负责人的对话、把 Run 记为已取消，撤不回结果；要停下负责人这一轮用 `interrupt`，不想要这个结果就让负责人回退（新的一轮）。
-- **删除 Run**：应用里删除一个已结束的 Run（`DELETE /api/runs/{id}`，见 [HTTP API](../interfaces/20261031-http_api.md#run_delete)）。删除会移除它的事件、派生索引，以及 `~/.janus` 下的产物、日志、附件和成员资源包，不可恢复；工作目录中的文件不动。`planning`、`running` 的 Run 不能删除，要先停止；排队中的 Run 可以删除，先离开队列（记 `run.cancelled`），不会在删除期间开始。删除不是取消，也不影响其他 Run。
+- **删除 Run**：应用里删除一个已结束的 Run（`DELETE /api/runs/{id}`，见 [HTTP API](../interfaces/20261206-http_api_runs.md#run_delete)）。删除会移除它的事件、派生索引，以及 `~/.janus` 下的产物、日志、附件和成员资源包，不可恢复；工作目录中的文件不动。`planning`、`running` 的 Run 不能删除，要先停止；排队中的 Run 可以删除，先离开队列（记 `run.cancelled`），不会在删除期间开始。删除不是取消，也不影响其他 Run。
 
 取消 Run（`run.cancelled`）和取消任务（`task.skipped_by_decision`）在用量账本里的范围不同：前者把取消时刻仍在跑的所有尝试记「已取消」，备注「任务被取消」；后者只影响那个任务的尝试，备注「负责人取消了这个子任务」，同一个 Run 里其他任务的尝试保持「未完成」。两者都不改动取消前已经结束的尝试（失败、验证没通过、过期保持原状态），已经上报的用量照常计入。Janus 不为这两类取消写尝试级事件，杀连接后可能还有一条失败事件，也不算真的失败。见[用量口径](../interfaces/20261031-events.md#usage_accounting)。
 

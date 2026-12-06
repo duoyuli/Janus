@@ -1,7 +1,7 @@
 # ADR：所有目标 Run 经过一个派发队列
 
 - 状态：已采纳（accepted），记录于 2026-11-21。
-- 相关文档：[Run 生命周期：派发队列](../domains/20261031-run_lifecycle.md#dispatch_queue)、[创建 Run](../domains/20261031-run_lifecycle.md#create_run)、[HTTP API](../interfaces/20261031-http_api.md#run_actions)、[配置](../interfaces/20261031-configuration.md#settings)、[ADR：工作没有时间和费用上限](20261121-no_work_limits.md)。
+- 相关文档：[Run 生命周期：派发队列](../domains/20261031-run_lifecycle.md#dispatch_queue)、[创建 Run](../domains/20261031-run_lifecycle.md#create_run)、[HTTP API](../interfaces/20261206-http_api_runs.md#run_actions)、[配置](../interfaces/20261031-configuration.md#settings)、[ADR：工作没有时间和费用上限](20261121-no_work_limits.md)。
 
 ## 背景
 

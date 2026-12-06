@@ -1,6 +1,6 @@
 //! What the person's clients read about runs, from `run_view`: one run's view at a position of
 //! its log, and the inbox across every run, with what the person did with its entries.
-// @project-doc docs/interfaces/20261031-http_api.md#run_view
+// @project-doc docs/interfaces/20261206-http_api_run_views.md#run_view
 
 use super::App;
 use crate::db::{InboxMark, RunRow, RunsPage};
@@ -92,7 +92,7 @@ pub struct ListedRun {
 /// What a list shows of a run's snapshot (`config`): its workspace, and who is in its team by name
 /// and face. The whole snapshot, every member's instructions and resources, is the run page's
 /// (`GET /api/runs/{id}`); a page of thirty runs with it came to hundreds of kilobytes.
-// @project-doc docs/interfaces/20261031-http_api.md#run_list
+// @project-doc docs/interfaces/20261206-http_api_runs.md#run_list
 fn listed_config(config: &Value) -> Value {
     let pick = |v: &Value, keys: &[&str]| -> Value {
         Value::Object(keys.iter().filter_map(|k| v.get(*k).map(|x| (k.to_string(), x.clone()))).collect())
@@ -140,7 +140,7 @@ fn waiting_by_run(open: &[InboxEntry], lang: Lang) -> BTreeMap<String, RunWaitin
 
 impl App {
     /// `rows` as the run lists show them, written in `lang`.
-    // @project-doc docs/interfaces/20261031-http_api.md#run_list
+    // @project-doc docs/interfaces/20261206-http_api_runs.md#run_list
     pub fn listed(&self, rows: Vec<RunRow>, lang: Lang) -> Result<Vec<ListedRun>> {
         let workspaces = self.workspaces()?;
         let listed = rows

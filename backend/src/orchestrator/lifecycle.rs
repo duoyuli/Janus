@@ -10,7 +10,7 @@ impl App {
     /// not committed yet only when the person chooses to bring them (`Preflight::uncommitted`); a
     /// directory outside git has no worktree, so another run still working there would edit the
     /// same files.
-    // @project-doc docs/interfaces/20261031-http_api.md#run_preflight
+    // @project-doc docs/interfaces/20261206-http_api_runs.md#run_preflight
     pub async fn preflight(&self, workspace: &str) -> Result<Preflight> {
         let ws = self.workspace(workspace)?;
         let (cwd, _) = self.team_for(&ws)?;
@@ -600,7 +600,7 @@ impl App {
     /// sessions left in the agents' own configuration directories. A run that is still working is refused, because its sessions and attempts would keep writing;
     /// stop it first. A chat has only its own session, which is stopped here. The workspace's own
     /// files are not touched.
-    // @project-doc docs/interfaces/20261031-http_api.md#run_delete
+    // @project-doc docs/interfaces/20261206-http_api_runs.md#run_delete
     pub async fn delete_run(self: &Arc<Self>, run_id: &str) -> Result<(), Refused> {
         let _turn = self.gates.revival.lock().await;
         let row = self.db.run(run_id)?;

@@ -1,6 +1,6 @@
 //! Workspace Loops: listing, making, changing, waking, pausing and deleting them. A Loop's session
 //! is a run of kind `loop`, read and acted on like any run (`/api/runs/{id}`).
-// @project-doc docs/interfaces/20261031-http_api.md#loops
+// @project-doc docs/interfaces/20261206-http_api_runs.md#loops
 
 use super::Wording;
 use super::{ApiError, ApiResult, Body, Params, ok, reply};

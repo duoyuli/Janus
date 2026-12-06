@@ -393,7 +393,7 @@ impl App {
 
     /// Remove what the agent itself kept of these sessions in its configuration directory
     /// (`agent_records::forget`).
-    // @project-doc docs/interfaces/20261031-http_api.md#run_delete
+    // @project-doc docs/interfaces/20261206-http_api_runs.md#run_delete
     pub(crate) fn forget_sessions(&self, id: &str, sessions: &std::collections::HashSet<String>) -> Result<()> {
         check_id(id)?;
         crate::agent_records::forget(&self.agent_config(id), sessions);

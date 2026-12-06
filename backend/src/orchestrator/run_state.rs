@@ -169,7 +169,7 @@ pub struct Preflight {
 /// or an Agent itself (`agent`, a connection's id), exactly one of the two; the project folder it
 /// works in (`folder`, none for a directory of its own); and its first message, if the person
 /// wrote one before it started (`text`, `images`), which goes to it as soon as its session is open.
-// @project-doc docs/interfaces/20261031-http_api.md#chats
+// @project-doc docs/interfaces/20261206-http_api_runs.md#chats
 #[derive(Deserialize, Default)]
 #[serde(deny_unknown_fields)]
 pub struct NewChat {

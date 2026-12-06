@@ -1,7 +1,7 @@
 # ADR：任务页是和负责人的对话，组员的工作记录各占一个标签
 
 - 状态：已采纳（accepted），记录于 2026-11-28。取代 [ADR：任务页是一个群](20261127-run_page_as_group.md) 里把任务页当成一个群的说法（第 1 条和第 3 条中「把工作记录展开到群的位置」）；那份 ADR 的其余决定（哪些动态插进对话、话题、@你、派工卡片原位更新、由服务端写好、`group=1`、去掉「团队与权限」页）仍然有效。只改 Mac 应用。
-- 相关文档：[macOS 应用：任务页](../architecture/20261206-macos_run_page.md#run_group)、[HTTP API：Run 的视图](../interfaces/20261031-http_api.md#run_view)、[ADR：由事件推导的状态只在服务端算](20261126-backend_owns_derived_state.md)。
+- 相关文档：[macOS 应用：任务页](../architecture/20261206-macos_run_page.md#run_group)、[HTTP API：Run 的视图](../interfaces/20261206-http_api_run_views.md#run_view)、[ADR：由事件推导的状态只在服务端算](20261126-backend_owns_derived_state.md)。
 
 ## 背景
 

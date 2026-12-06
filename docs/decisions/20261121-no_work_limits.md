@@ -1,7 +1,7 @@
 # ADR：工作没有时间和费用上限
 
 - 状态：已采纳（accepted），记录于 2026-11-21。
-- 相关文档：[Run 生命周期：时间限制](../domains/20261031-run_lifecycle.md#timeouts)、[Run 状态](../domains/20261031-run_lifecycle.md#run_statuses)、[停滞检测](../domains/20261031-run_lifecycle.md#watchdog)、[配置](../interfaces/20261031-configuration.md#compile_time)、[HTTP API：Run 操作](../interfaces/20261031-http_api.md#run_actions)。
+- 相关文档：[Run 生命周期：时间限制](../domains/20261031-run_lifecycle.md#timeouts)、[Run 状态](../domains/20261031-run_lifecycle.md#run_statuses)、[停滞检测](../domains/20261031-run_lifecycle.md#watchdog)、[配置](../interfaces/20261031-configuration.md#compile_time)、[HTTP API：Run 操作](../interfaces/20261206-http_api_runs.md#run_actions)。
 
 ## 背景
 

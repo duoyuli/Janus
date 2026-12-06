@@ -5,7 +5,7 @@
 //! each with its models. Read-only, computed from the event log on request; nothing is stored.
 //! It reads of each run only the events sessions are made of (`usage::SESSION_KINDS`), not the
 //! conversations around them.
-//! See `docs/interfaces/20261031-http_api.md#usage_bill`.
+//! See `docs/interfaces/20261206-http_api_run_views.md#usage_bill`.
 
 use crate::db::Db;
 use crate::prices::{Estimate, Table};
@@ -44,7 +44,7 @@ pub struct PeriodBill {
 
 /// The bill of `[from, to)` (milliseconds), priced with `prices` when there are any. Its days are
 /// the days of `zone` (Janus's time zone) that it touches, and so are the active days.
-// @project-doc docs/interfaces/20261031-http_api.md#usage_bill
+// @project-doc docs/interfaces/20261206-http_api_run_views.md#usage_bill
 pub fn period(db: &Db, from: i64, to: i64, zone: &TimeZone, prices: Option<&Table>) -> Result<PeriodBill> {
     let day = |ms: i64| Timestamp::from_millisecond(ms).ok().map(|t| t.to_zoned(zone.clone()).date());
     let span = day(from).zip(day(to - 1)).and_then(|(a, b)| b.since(a).ok()).map_or(0, |s| s.get_days() + 1);

@@ -3,7 +3,7 @@ import Foundation
 /// A workspace's team memory: the notes its runs' agents keep for the runs after them, and their
 /// consolidation (`/api/workspaces/{id}/memories`). Read when the workspace's page shows, and
 /// again when the global stream says that workspace's memory changed.
-// @project-doc docs/interfaces/20261031-http_api.md#memories
+// @project-doc docs/interfaces/20261206-http_api_runs.md#memories
 extension AppStore {
     func loadMemories(_ workspace: String) async {
         guard !workspace.isEmpty else { return }

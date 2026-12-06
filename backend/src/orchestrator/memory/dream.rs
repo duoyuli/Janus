@@ -353,7 +353,7 @@ When you finish: send a message whose first line says what you changed (how many
     /// What consolidation `dream` changed, note by note, as its page lists them: what it did, why,
     /// the note before and after, and whether it is still as the consolidation left it; whether
     /// the whole consolidation can still be undone, and what undoing it did.
-    // @project-doc docs/interfaces/20261031-http_api.md#memories
+    // @project-doc docs/interfaces/20261206-http_api_runs.md#memories
     pub fn consolidation_changes(&self, dream: &str, lang: Lang) -> std::result::Result<Value, Refused> {
         let row = self.dream_row(dream)?;
         let changes = self.dream_changes(dream)?;

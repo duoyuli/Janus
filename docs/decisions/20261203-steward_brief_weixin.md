@@ -3,7 +3,7 @@
 - 状态：已采纳（accepted），记录于 2026-12-03。
 - 修改：[ADR：管家接入微信](20261203-steward_weixin.md) 的第 7 条「不主动推送」和第 8 条「`context_token` 只在内存里」。
 - 被修改：第 3 条「只发简报」被 [ADR：管家把用户的事交给团队](20261204-steward_teams.md) 修改，管家派出的 Run 的团队消息也发到微信。
-- 相关文档：[管家：微信](../domains/20261206-steward_weixin.md#weixin)、[安全边界：管家接入微信](../operations/20261031-security.md#steward_weixin)、[HTTP API：管家](../interfaces/20261031-http_api.md#steward)。
+- 相关文档：[管家：微信](../domains/20261206-steward_weixin.md#weixin)、[安全边界：管家接入微信](../operations/20261031-security.md#steward_weixin)、[HTTP API：管家](../interfaces/20261206-http_api_steward.md#steward)。
 
 ## 背景
 

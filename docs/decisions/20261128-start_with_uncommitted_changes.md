@@ -2,7 +2,7 @@
 
 - 状态：已采纳（accepted），记录于 2026-11-28。
 - 修订：[ADR：Git 仓库上的每个任务在自己的 worktree 中运行](20261119-run_worktrees.md) 中「用户目录里没提交的改动不带过去」：默认仍不带，用户可以选择带上。
-- 相关文档：[Run 生命周期](../domains/20261031-run_lifecycle.md#workspace_model)、[创建前的提醒](../interfaces/20261031-http_api.md#run_preflight)、[ADR：合并时保留用户未提交的改动](20261128-merge_over_uncommitted_changes.md)、[安全边界](../operations/20261031-security.md#workspace_access)。
+- 相关文档：[Run 生命周期](../domains/20261031-run_lifecycle.md#workspace_model)、[创建前的提醒](../interfaces/20261206-http_api_runs.md#run_preflight)、[ADR：合并时保留用户未提交的改动](20261128-merge_over_uncommitted_changes.md)、[安全边界](../operations/20261031-security.md#workspace_access)。
 
 ## 背景
 

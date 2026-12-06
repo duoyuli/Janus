@@ -16,7 +16,7 @@ pub struct ActionRequest {
 }
 
 /// What a person can do to a run, by `type`.
-// @project-doc docs/interfaces/20261031-http_api.md#run_actions
+// @project-doc docs/interfaces/20261206-http_api_runs.md#run_actions
 #[derive(Deserialize, Debug, Clone)]
 #[serde(tag = "type", rename_all = "camelCase")]
 pub enum RunAction {
@@ -187,7 +187,7 @@ impl App {
     /// whether it took effect. An action that fails gives the id back so it can be retried.
     /// `expectedSequence`, when given, must still be the run's last event. A run that is not live
     /// can be accepted, resumed, or talked to (which resumes it).
-    // @project-doc docs/interfaces/20261031-http_api.md#run_actions
+    // @project-doc docs/interfaces/20261206-http_api_runs.md#run_actions
     pub async fn request_action(self: &Arc<Self>, run_id: &str, req: &ActionRequest) -> Result<ActionReply, Refused> {
         if self.db.run(run_id)?.is_none() {
             return Err(Refused::NotFound);
@@ -335,7 +335,7 @@ impl App {
         Ok(())
     }
 
-    // @project-doc docs/interfaces/20261031-http_api.md#run_actions
+    // @project-doc docs/interfaces/20261206-http_api_runs.md#run_actions
     pub fn action(self: &Arc<Self>, run: &Arc<Run>, action: &RunAction) -> Result<()> {
         // Cancelling asks the rule itself, under the lock it changes the status in.
         if let Some(op) = action.op().filter(|op| *op != RunOp::Cancel) {

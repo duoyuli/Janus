@@ -3,7 +3,7 @@
 - 状态：已采纳（accepted），记录于 2026-11-30。
 - 补充：[ADR：工作区的团队记忆由 Agent 写、记来源、定期整理](20261123-team_memory.md)（来源从「最后写它的人」扩成两层，`forget` 不再是硬删除），[ADR：团队记忆按需检索](20261123-memory_on_demand.md) 不变。
 - 调研：[2026-11-30 Agent 记忆的做法](../research/20261130-agent_memory_practices.md)。
-- 相关文档：[团队记忆](../domains/20261123-team_memory.md)、[看板 MCP 工具：团队记忆的工具](../interfaces/20261031-board_mcp.md#memory_tools)、[HTTP API：团队记忆](../interfaces/20261031-http_api.md#memories)、[安全边界：团队记忆](../operations/20261031-security.md#team_memory)。
+- 相关文档：[团队记忆](../domains/20261123-team_memory.md)、[看板 MCP 工具：团队记忆的工具](../interfaces/20261031-board_mcp.md#memory_tools)、[HTTP API：团队记忆](../interfaces/20261206-http_api_runs.md#memories)、[安全边界：团队记忆](../operations/20261031-security.md#team_memory)。
 
 ## 背景
 

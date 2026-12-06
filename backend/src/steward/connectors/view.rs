@@ -2,7 +2,7 @@
 //! stands, what it reads, what came in and what was skipped today, what goes to the model, its
 //! tools and account), the presets to connect, who the steward knows the person to be, and the
 //! rules of what is never read. The app only lays it out.
-// @project-doc docs/interfaces/20261031-http_api.md#steward
+// @project-doc docs/interfaces/20261206-http_api_steward.md#steward
 
 use super::recipes::{Found, Why};
 use super::{Connector, Fault, Login, Preset, Read, Use};

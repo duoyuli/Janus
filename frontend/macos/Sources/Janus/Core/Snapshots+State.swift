@@ -323,7 +323,7 @@ extension Snapshots {
                 } ?? .null,
                 // The check lines as the app holds them where they show: each event's (a result
                 // card, the audit page, a task's trace), each task page's rows and its independent
-                // verifications', and each delivery row's (docs/interfaces/20261031-http_api.md#run_view).
+                // verifications', and each delivery row's (docs/interfaces/20261206-http_api_run_views.md#run_view).
                 "checkLines": [
                     "byEvent": .object(Dictionary(uniqueKeysWithValues: s.checks.map { (String($0.key), JSON.array($0.value.map(Self.check))) })),
                     "evidence": .object(s.evidence.mapValues { e in

@@ -36,7 +36,7 @@ fn ids(list: &str) -> Vec<i64> {
 }
 
 /// Run `id`'s tasks, agents, requests, messages, deliveries, board and review at one position.
-// @project-doc docs/interfaces/20261031-http_api.md#run_view
+// @project-doc docs/interfaces/20261206-http_api_run_views.md#run_view
 pub(super) async fn run(
     State(app): State<Arc<App>>,
     UrlPath(id): UrlPath<String>,
@@ -54,7 +54,7 @@ pub(super) async fn run(
 
 /// What rows the person just opened in the shown session bring, besides what was open before
 /// (`had`): their events and lines, so the client adds them without reading the whole view again.
-// @project-doc docs/interfaces/20261031-http_api.md#run_view
+// @project-doc docs/interfaces/20261206-http_api_run_views.md#run_view
 pub(super) async fn drawn(
     State(app): State<Arc<App>>,
     UrlPath(id): UrlPath<String>,
@@ -82,7 +82,7 @@ pub(super) struct SuggestQuery {
 /// What the composer of conversation `key` offers for `draft`: the agent's slash commands after
 /// `/`, the workspace's files after `@`, each with the draft it leaves; and a picked command's
 /// arguments.
-// @project-doc docs/interfaces/20261031-http_api.md#run_suggest
+// @project-doc docs/interfaces/20261206-http_api_run_views.md#run_suggest
 pub(super) async fn suggest(
     State(app): State<Arc<App>>,
     UrlPath(id): UrlPath<String>,
@@ -106,7 +106,7 @@ pub(super) async fn suggest(
 }
 
 /// Everything that waits on the person, across runs.
-// @project-doc docs/interfaces/20261031-http_api.md#inbox
+// @project-doc docs/interfaces/20261206-http_api_run_views.md#inbox
 pub(super) async fn inbox(State(app): State<Arc<App>>, Wording(lang): Wording) -> ApiResult {
     reply(super::blocking(move || Ok(json!(app.inbox(lang, crate::util::now_ms())?))).await?)
 }
@@ -122,7 +122,7 @@ pub(super) struct MarkBody {
 }
 
 /// Put an inbox entry off, bring it back, or stop being reminded of it.
-// @project-doc docs/interfaces/20261031-http_api.md#inbox
+// @project-doc docs/interfaces/20261206-http_api_run_views.md#inbox
 pub(super) async fn mark(State(app): State<Arc<App>>, Body(b): Body<MarkBody>) -> ApiResult {
     if b.key.is_empty() {
         return Err(ApiError::bad_request("缺少 key"));

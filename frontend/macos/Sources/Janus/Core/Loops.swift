@@ -2,7 +2,7 @@ import Foundation
 
 /// Workspace Loops: reading them, making and changing them, waking, pausing and deleting them
 /// (`/api/loops`). The Loop's session is a run of kind `loop`, opened like any run.
-// @project-doc docs/interfaces/20261031-http_api.md#loops
+// @project-doc docs/interfaces/20261206-http_api_runs.md#loops
 extension AppStore {
     static func blankLoop(_ workspace: String) -> JSON {
         ["id": "", "workspace": JSON(workspace), "name": "", "prompt": "",

@@ -360,7 +360,7 @@ pub enum Row {
 /// The events a client draws of `rows` as they start, with the rows the person opened (`open`, by
 /// id): what is in a folded turn, and the calls of a folded group (which shows one line of its
 /// own), are not drawn until they are opened. A group of one call is that call's line.
-// @project-doc docs/interfaces/20261031-http_api.md#run_view
+// @project-doc docs/interfaces/20261206-http_api_run_views.md#run_view
 pub fn in_view(rows: &[Row], open: &[i64]) -> HashSet<i64> {
     let opened = |id: &i64, start: Option<bool>| open.contains(id) || start != Some(false);
     let folded: HashSet<i64> = rows

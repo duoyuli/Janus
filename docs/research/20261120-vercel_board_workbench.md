@@ -141,7 +141,7 @@ Team
 
 - **工作区**是长期对象：目录、成员、负责人、共享资料（`brief`，最多 8000 个字符，只有用户能写），见 [Agent、角色与工作区](../domains/20261031-agents_and_roles.md#workspaces)（F）。
 - **收件箱**由应用每 5 秒轮询并在本地推导，跨工作区汇总待办。目标任务的候选范围是最新 50 条，更早任务的表单可能仍在等待。「稍后」和「标记已处理」保存在本机 `UserDefaults`（F）。[收件箱](../architecture/20261206-macos_screens.md#inbox) · [跨工作区待办实测](../review/20261120-feature_logic.md#inbox_coverage)
-- **事件流**按 Run 提供：`GET /api/runs/{id}/stream?after=<seq>` 是 SSE，先补历史再推新事件，订阅在读取历史之前，不会漏事件，见[事件流](../interfaces/20261031-http_api.md#sse)（F）。
+- **事件流**按 Run 提供：`GET /api/runs/{id}/stream?after=<seq>` 是 SSE，先补历史再推新事件，订阅在读取历史之前，不会漏事件，见[事件流](../interfaces/20261206-http_api_runs.md#sse)（F）。
 - **幂等**：Run 操作按 `commandId` 只执行一次，记录在 `commands` 表（F）。
 - **并发和预算**：角色可以配置 `slots`（1 到 8）展开为多个成员实例；每个 Run 的协作者尝试数受 `max_concurrent_attempts` 限制（默认 3）；Run 预算是 6 小时墙钟加可选的美元上限，见[时间限制](../domains/20261031-run_lifecycle.md#timeouts)（F）。
 - **交付**在有初始提交的 Git 仓库中使用独立 worktree。验收通常把结果提交并快进合回开始时的分支。非 Git 目录和没有初始提交的仓库直接在工作区目录执行。变基冲突时保留任务提交供人工处理。目录缺失、游离 HEAD 等边界的实际行为见同日审查（F）。[验收决策](../decisions/20261120-merge_back_on_accept.md) · [验收边界实测](../review/20261120-feature_logic.md#high_impact)
@@ -276,7 +276,7 @@ received ──分流──▶ waiting_user ──你确认──▶ started（�
 
 - **做什么**：提供跨 Run 的工作区事件流（SSE，带游标），内容是 Run 级别的摘要事件（创建、状态变化、需要你处理、交付），不是所有事件的复制。
 - **为什么**：Board 的单一日志加游标让多个客户端各自续读不漏事件（F）；Janus 现在只有单个 Run 的 SSE。
-- **落点**：`docs/interfaces/20261031-http_api.md#sse`、`docs/interfaces/20261031-events.md`；事件来源仍是各 Run 的 `events` 表，工作区流是派生视图还是独立存储，要在设计时用 ADR 决定。
+- **落点**：`docs/interfaces/20261206-http_api_runs.md#sse`、`docs/interfaces/20261031-events.md`；事件来源仍是各 Run 的 `events` 表，工作区流是派生视图还是独立存储，要在设计时用 ADR 决定。
 - **风险**：如果另存一份，会有两个事实来源；优先做成派生视图。
 
 **P0-3 请求与 Run 的来源字段**

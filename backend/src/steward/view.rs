@@ -1,7 +1,7 @@
 //! What the app shows of the steward, written here in the person's language: where setting it up
 //! stands, today (the brief, follow-ups with the team each can go to, what it did), the conversation, the sources, the wiki
 //! and the log. The app only lays it out.
-// @project-doc docs/interfaces/20261031-http_api.md#steward
+// @project-doc docs/interfaces/20261206-http_api_steward.md#steward
 
 use super::sidecar::Install;
 use super::wiki::store::Author;

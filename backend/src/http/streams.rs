@@ -21,7 +21,7 @@ use tokio_stream::wrappers::{BroadcastStream, ReceiverStream};
 crate::wire::wire_enum! {
     /// What a message of a stream is (its SSE `event:` line): the global stream's notices, and
     /// `live` and `lagged` of a run's stream too. A run's own events come with none.
-    // @project-doc docs/interfaces/20261031-http_api.md#global_stream
+    // @project-doc docs/interfaces/20261206-http_api_runs.md#global_stream
     pub(crate) enum StreamEvent {
         /// The stream is open: read the lists once now.
         Ready = "ready",
@@ -152,7 +152,7 @@ fn run_events(
 /// team memory (`memory`: workspace). The app
 /// reads what it needs about a run only when that run has news, instead of polling every run.
 /// `ready` opens the stream (the app reads its lists once then), `lagged` asks it to read again.
-// @project-doc docs/interfaces/20261031-http_api.md#global_stream
+// @project-doc docs/interfaces/20261206-http_api_runs.md#global_stream
 pub(super) async fn all(
     State(app): State<Arc<App>>,
 ) -> Sse<impl tokio_stream::Stream<Item = Result<SseEvent, Infallible>>> {

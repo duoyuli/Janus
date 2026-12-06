@@ -3,7 +3,7 @@
 //! carrying the action out (`App::request_action`, `App::delete_run`) and for the clients, which
 //! show each action's answer from the run's view (`RunView::actions`) instead of judging the run's
 //! state themselves.
-// @project-doc docs/interfaces/20261031-http_api.md#run_actions
+// @project-doc docs/interfaces/20261206-http_api_runs.md#run_actions
 
 use crate::lang::{Lang, tr};
 use crate::status::{RunKind, RunStatus};
@@ -207,7 +207,7 @@ pub fn not_going(f: &OpFacts) -> Why {
 }
 
 /// Whether `op` can be done to the run `f` describes now, or why not.
-// @project-doc docs/interfaces/20261031-http_api.md#run_actions
+// @project-doc docs/interfaces/20261206-http_api_runs.md#run_actions
 pub fn allowed(f: &OpFacts, op: RunOp) -> Result<(), Why> {
     if op == RunOp::Delete {
         // A goal's sessions and attempts would keep writing; a chat or a Loop goes while it talks.

@@ -8,7 +8,10 @@
 
 ## 文档列表
 
-- [HTTP API](20261031-http_api.md)：路由、设置对象、Run 创建与详情、SSE 事件流、Run 操作和产物读取。阅读时机：修改 `backend/src/http.rs` 和 `backend/src/http/` 的路由或处理函数、`App::action`，或应用调用的接口。
+- [HTTP API](20261031-http_api.md)：通用约定、鉴权、全部路由，设置对象、资源库、适配器、读文件、时区和设备与手机访问的接口。阅读时机：修改 `backend/src/http.rs` 的路由或鉴权，`backend/src/http/` 中这些对象的处理函数，或查有哪些接口。
+- [HTTP API：Run](20261206-http_api_runs.md)：Run 的创建、列表、全局事件流、创建前的提醒、图片、详情、删除、对话、值班、团队记忆、事件流和导出，以及 Run 操作。阅读时机：修改 `backend/src/http/` 的 `runs.rs`、`streams.rs`、`loops.rs`、`memory.rs`，`App::action`，或应用调用的 Run 接口。
+- [HTTP API：Run 的视图与用量](20261206-http_api_run_views.md)：服务端由事件推出、客户端只展示的 Run 的视图、输入框的建议、收件箱和用量账本，以及用量账单和模型价格。阅读时机：修改 `backend/src/http/views.rs`、`backend/src/run_view.rs` 和 `backend/src/run_view/` 给出的字段、收件箱、用量或价格的接口。
+- [HTTP API：管家](20261206-http_api_steward.md)：`/api/steward` 下只回答本机应用的管家接口。阅读时机：修改 `backend/src/http/steward.rs` 或应用调用的管家接口。
 - [事件参考](20261031-events.md)：事件结构、`data.key` 约定和全部事件类型。阅读时机：新增、修改或依赖某个事件类型或 `data` 字段。
 - [看板 MCP 工具](20261031-board_mcp.md)：MCP 端点与传输（按席位分辨负责人和子任务）、负责人和协作者的工具（含交结果的 `submit` 和提问的 `ask`）、值班和团队记忆的工具、编排校验规则、验收标准。阅读时机：修改 `App::mcp`、`LeadTool`、`MemberTool`、`hand_in`、`validate_orchestration`、`evidence::gaps_for`，或负责人调用看板出现问题。
 - [ACP 集成](20261031-acp_integration.md)：stdio 传输、`initialize` 能力、使用的 ACP 方法、`_meta` 扩展、会话设置、Codex 目标状态和用户请求的回复格式。阅读时机：修改 `backend/src/acp.rs`、`new_session`、`configure_session`、`stream_prompt`、`user_request`，或接入新的 ACP 适配器。

@@ -1,7 +1,7 @@
 //! What the app shows of proactive judging, in the person's words: today's counts on the
 //! notifications source (worked out from the events' rows, never stored), and the messages it
 //! wrote (a tell, a digest).
-// @project-doc docs/interfaces/20261031-http_api.md#steward
+// @project-doc docs/interfaces/20261206-http_api_steward.md#steward
 
 use super::{Settings, Source};
 use crate::db::{BatchState, DecisionKind, Dropped, HOLD_MS, Listed, Message, MessageKind, SeenEvent};

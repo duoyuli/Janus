@@ -43,7 +43,7 @@
 | 权限交给 Agent | [L-09](#l09) | [ADR](docs/decisions/20261031-agent_native_permissions.md) |
 | 注入的说明只写协作机制；交回结构化的东西时给工具 | [L-42](#l42)、[L-43](#l43) | [只注入协作规则](docs/decisions/20261125-collaboration_only_injection.md)、[用工具交结果](docs/decisions/20261125-hand_in_with_tools.md)、[交付报告是文字](docs/decisions/20261126-lead_report_in_prose.md) |
 | 凭据不外露 | | [安全边界：凭据保存](docs/operations/20261031-security.md#secrets) |
-| 客户端只展示；用事件流不轮询；Web 客户端只做跟进和解卡 | [L-48](#l48)、[L-28](#l28)、[L-47](#l47)、[L-51](#l51) | [服务端算派生状态](docs/decisions/20261126-backend_owns_derived_state.md)、[全局事件流](docs/interfaces/20261031-http_api.md#global_stream)、[最小的 Web 客户端](docs/decisions/20261129-minimal_web_client.md) |
+| 客户端只展示；用事件流不轮询；Web 客户端只做跟进和解卡 | [L-48](#l48)、[L-28](#l28)、[L-47](#l47)、[L-51](#l51) | [服务端算派生状态](docs/decisions/20261126-backend_owns_derived_state.md)、[全局事件流](docs/interfaces/20261206-http_api_runs.md#global_stream)、[最小的 Web 客户端](docs/decisions/20261129-minimal_web_client.md) |
 | 文字跟着行为改 | [L-13](#l13)、[L-14](#l14) | |
 | 外部贡献者的工作流不放行 | [L-41](#l41) | [安全边界：本机运行器](docs/operations/20261031-security.md#local_runner) |
 | 提交由用户决定 | [L-20](#l20) | |
@@ -247,7 +247,7 @@ MCP 路由的目的是会话只拿到一个入口、上下文不随资源库增�
 
 2026-11-20 为了让收件箱看到已交付任务的新请求，把已交付的任务也加进了每 5 秒逐个读事件的轮询。用户指出任务一多应用会越来越卡。
 
-教训：应用跟进服务端的变化用事件流：先收到「谁变了」，再只读变了的那一个。不加按固定间隔、随对象数量增长的轮询。见 [HTTP API：全局事件流](docs/interfaces/20261031-http_api.md#global_stream)。
+教训：应用跟进服务端的变化用事件流：先收到「谁变了」，再只读变了的那一个。不加按固定间隔、随对象数量增长的轮询。见 [HTTP API：全局事件流](docs/interfaces/20261206-http_api_runs.md#global_stream)。
 
 <a id="l29"></a>
 ### L-29：把团队协作的说明带进了单 Agent 对话

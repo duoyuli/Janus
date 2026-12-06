@@ -1,7 +1,7 @@
 # ADR：打开对话就打开会话，同时开着的对话有上限
 
 - 状态：已采纳（accepted），记录于 2026-12-02。
-- 相关文档：[对话：会话](../domains/20261120-chats.md#chat_session)、[对话：应用](../domains/20261120-chats.md#chat_app)、[Run 生命周期：Agent 进程的上限与闲置回收](../domains/20261031-run_lifecycle.md#agent_seats)、[配置](../interfaces/20261031-configuration.md#settings)、[HTTP API：Run 操作](../interfaces/20261031-http_api.md#run_actions)。
+- 相关文档：[对话：会话](../domains/20261120-chats.md#chat_session)、[对话：应用](../domains/20261120-chats.md#chat_app)、[Run 生命周期：Agent 进程的上限与闲置回收](../domains/20261031-run_lifecycle.md#agent_seats)、[配置](../interfaces/20261031-configuration.md#settings)、[HTTP API：Run 操作](../interfaces/20261206-http_api_runs.md#run_actions)。
 - 修改：[ADR：Agent 进程按座位限量，闲着的会话关掉进程](20261122-agent_seats.md) 第 1 条中对话的闲置回收。
 - 来由：[issue #12](https://github.com/duoyuli/Janus/issues/12)。
 

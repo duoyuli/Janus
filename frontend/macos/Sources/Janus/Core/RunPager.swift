@@ -2,7 +2,7 @@ import Foundation
 import Observation
 
 /// A run list read from the server a page at a time, newest first (`GET /api/runs`, see
-/// docs/interfaces/20261031-http_api.md#run_list): the sidebar's chats, a workspace's task records.
+/// docs/interfaces/20261206-http_api_runs.md#run_list): the sidebar's chats, a workspace's task records.
 /// Scrolling to the end reads the next page (`loadMore`), until there is none, so every run can be
 /// reached however many there are. `refresh` reads again what is already shown, in one request, so
 /// statuses stay current and new runs appear at the top.
