@@ -1,4 +1,4 @@
-"""Shared pieces of the end-to-end tests (docs/operations/20261031-testing.md#product_e2e).
+"""Shared pieces of the end-to-end tests (docs/operations/20261206-e2e_tests.md#product_e2e).
 
 A scratch Janus home and workspaces outside the checkout, a server on a free port of 127.0.0.1 (never the
 person's own 7878; two test runs, for example two Janus tasks in their own worktrees, do not collide), the HTTP API the app uses, the board's MCP endpoint the agents use, the

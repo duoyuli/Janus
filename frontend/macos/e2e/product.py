@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Product end-to-end test: the real server and app, with scripted agents standing in for Codex
-and Claude Code (docs/operations/20261031-testing.md#product_e2e).
+and Claude Code (docs/operations/20261206-e2e_tests.md#product_e2e).
 
 Builds the server and the app from this checkout (or uses dist/Janus.app with `--packaged`),
 starts the server on a scratch Janus home at a free port of 127.0.0.1, installs stand-in adapters that run

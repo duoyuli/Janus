@@ -30,7 +30,7 @@
 | 8 | 复用 | [L-07](#l07) | |
 | 9 | 仓库不被修改 | [L-11](#l11) | |
 | 10 | 类型化状态 | [L-08](#l08)、[L-47](#l47) | |
-| 11 | 数据升级 | [L-22](#l22) | [ADR：数据随版本自动升级](docs/decisions/20261118-data_migrations.md)、[数据升级测试](docs/operations/20261031-testing.md#upgrade_tests) |
+| 11 | 数据升级 | [L-22](#l22) | [ADR：数据随版本自动升级](docs/decisions/20261118-data_migrations.md)、[数据升级测试](docs/operations/20261206-e2e_tests.md#upgrade_tests) |
 | 12 | 端到端验证 | [L-23](#l23)、[L-30](#l30)、[L-49](#l49)、[L-54](#l54) | [端到端验证](docs/operations/20261031-testing.md#e2e) |
 | 13 | 测试版的迁移 | [L-46](#l46) | [发布渠道](docs/operations/20261101-ci_release.md#channels) |
 

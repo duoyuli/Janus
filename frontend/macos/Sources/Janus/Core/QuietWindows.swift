@@ -6,7 +6,7 @@ import ObjectiveC
 /// shows is fully transparent and lets the pointer through, while it lays out, draws and reacts as
 /// on screen (`Snapshots` pictures it with `cacheDisplay`). `JANUS_E2E_VISIBLE` set shows it as
 /// usual: to watch a test, and for the README's screenshots, which need the window server's picture.
-// @project-doc docs/operations/20261031-testing.md#quiet_app
+// @project-doc docs/operations/20261206-test_layout.md#quiet_app
 @MainActor
 enum QuietWindows {
     /// Out of the person's way (see the type).

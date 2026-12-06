@@ -76,7 +76,7 @@ jobs:
 
   # The web client (frontend/web/): its packages exactly as package-lock.json names them, without their
   # install scripts; type checks, unit tests and the build the service embeds. Its end-to-end test
-  # needs Chrome and the service and runs in `just e2e` (docs/operations/20261031-testing.md#web_e2e).
+  # needs Chrome and the service and runs in `just e2e` (docs/operations/20261206-e2e_tests.md#web_e2e).
   web:
     name: Web client (check + test + build)
     runs-on: ubuntu-latest

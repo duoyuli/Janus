@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Web end-to-end test: the web client in Chrome, on the real server it is built into
-(docs/operations/20261031-testing.md#web_e2e).
+(docs/operations/20261206-e2e_tests.md#web_e2e).
 
 Builds the web client (`just web`) and the server that embeds it (cargo build),
 starts the server on a scratch Janus home at a free port of 127.0.0.1 with the stand-in agents,

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The screenshots in docs/assets/screenshots (docs/operations/20261031-testing.md#screenshots).
+"""The screenshots in docs/assets/screenshots (docs/operations/20261206-e2e_tests.md#screenshots).
 
 Stages demonstration data on a scratch Janus home with the end-to-end test's drivers, in English
 and in Chinese, and pictures five pages of the app in the light and the dark appearance: the

@@ -34,7 +34,7 @@ e2e-product *args:
 e2e-upgrade *args:
     python3 -I backend/e2e/upgrade.py {{args}}
 
-# @project-doc docs/operations/20261031-testing.md#screenshots
+# @project-doc docs/operations/20261206-e2e_tests.md#screenshots
 # 重拍 docs/assets/screenshots 里的界面截图：演示数据，中英文、浅色和深色各一套（--lang en|zh、--out <目录>、--keep）；需要 ImageMagick
 screenshots *args:
     python3 -I frontend/macos/e2e/screenshots.py {{args}}

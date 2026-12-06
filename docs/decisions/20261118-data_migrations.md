@@ -1,7 +1,7 @@
 # ADR：数据随版本自动升级
 
 - 状态：已采纳（accepted），记录于 2026-11-18。
-- 相关文档：[数据升级](../architecture/20261031-data_model.md#migrations)、[默认角色：产品上线团队](../domains/20261031-agents_and_roles.md#product_launch_roles)、[与 Janus 服务的关系](../architecture/20261031-frontend.md#server_process)、[升级](../operations/20261031-deployment.md#upgrade)、[数据升级测试](../operations/20261031-testing.md#upgrade_tests)。
+- 相关文档：[数据升级](../architecture/20261031-data_model.md#migrations)、[默认角色：产品上线团队](../domains/20261031-agents_and_roles.md#product_launch_roles)、[与 Janus 服务的关系](../architecture/20261031-frontend.md#server_process)、[升级](../operations/20261031-deployment.md#upgrade)、[数据升级测试](../operations/20261206-e2e_tests.md#upgrade_tests)。
 
 ## 背景
 

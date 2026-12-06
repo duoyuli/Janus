@@ -1,5 +1,5 @@
 // The web client's end-to-end tests, run by web.py (beside it) against a server it started
-// (docs/operations/20261031-testing.md#web_e2e). The Chrome installed on this Mac drives them;
+// (docs/operations/20261206-e2e_tests.md#web_e2e). The Chrome installed on this Mac drives them;
 // nothing is downloaded. Results and pictures go to the run's report directory, never the repository.
 //
 // The projects run one after another on one server: `pair` pairs Chrome the way a phone does and

@@ -1,4 +1,4 @@
-"""The product end-to-end scenarios and what they share (docs/operations/20261031-testing.md#product_e2e).
+"""The product end-to-end scenarios and what they share (docs/operations/20261206-e2e_tests.md#product_e2e).
 
 A scenario is a function `(ctx, c)` registered with `@scenario`: `ctx` is the running server (and
 app), `c` records checks. Each one builds its own team (agents, digital employees, workspace and

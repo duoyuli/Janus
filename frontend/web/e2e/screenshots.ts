@@ -1,5 +1,5 @@
 // The web version's pictures in the README, taken at a phone's width by frontend/macos/e2e/screenshots.py
-// on the demonstration data it staged (docs/operations/20261031-testing.md#screenshots). The Chrome
+// on the demonstration data it staged (docs/operations/20261206-e2e_tests.md#screenshots). The Chrome
 // installed on this Mac draws them; nothing is downloaded.
 //
 // Usage: JANUS_WEB_TOKEN=<local token> node e2e/screenshots.ts <service URL> <lang zh|en> <run id> <out dir>
