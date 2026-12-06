@@ -378,8 +378,9 @@ fn todos_become_follow_ups_and_the_memory_goes() {
     assert!(f.team.is_none() && f.page.is_none() && f.run.is_none());
     let log = db.log(10).unwrap();
     assert_eq!(log.len(), 1, "the memory's row is gone");
-    assert_eq!(log[0].kind, crate::db::LogKind::FollowUp);
-    assert_eq!(log[0].data, json!({ "followUp": "t1", "text": "回复王总", "by": "a1" }));
+    assert_eq!(log[0].by.as_deref(), Some("a1"));
+    let noted = crate::db::FollowUpLog { follow_up: "t1".into(), text: "回复王总".into() };
+    assert_eq!(log[0].data, crate::db::LogData::FollowUp(noted));
     drop(db);
     let conn = Connection::open(&path).unwrap();
     let tables: i64 = conn

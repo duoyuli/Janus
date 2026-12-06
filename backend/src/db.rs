@@ -15,6 +15,7 @@ mod inbox_marks;
 mod judge;
 mod memories;
 mod steward;
+mod steward_log;
 mod teams;
 mod weixin;
 mod wiki;
@@ -27,7 +28,12 @@ pub use judge::{
     SkipAsked, SkipWhy, Snapshot, TellAsked, TellWrite, normalized,
 };
 pub use memories::{ChangeBy, Memory, MemoryChange, MemoryKind, MemoryRevision, MemoryWrite, NoteRef};
-pub use steward::{Item, LogEntry, LogKind, Looked, Message, MessageKind, Picture, Skipped, Via};
+pub use steward::{Item, Looked, Message, MessageKind, Picture, Skipped, Via};
+pub use steward_log::{
+    AnsweredLog, BriefLog, DelegatedFrom, DelegatedLog, DigestLog, DraftedLog, FollowUpChangedLog, FollowUpClosedLog,
+    FollowUpLog, FollowUpWas, InspectedLog, JudgedLog, LogData, LogEntry, LogKind, OrganizedLog, RelayedLog,
+    SourceCount, StoppedLog, SuggestedLog, WikiLog,
+};
 pub use teams::{Delegation, DelegationState, DraftWhy, TeamNote, TeamNoteKind};
 pub use weixin::{Lapse, OutboxKind, WeixinDelivery, WeixinIn, WeixinLink};
 pub use wiki::{Citation, FollowUp, Suggestion, SuggestionAction, SuggestionState};

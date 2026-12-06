@@ -13,8 +13,8 @@
 use super::work::Job;
 use super::{prompts, sidecar::Talk};
 use crate::db::{
-    Claim, LogEntry, LogKind, Message, MessageKind, Outcome, REQUESTS_MAX, Refused, SkipAsked, SkipWhy, Snapshot,
-    TellAsked, TellWrite, Via, normalized,
+    Claim, DigestLog, JudgedLog, LogData, LogEntry, Message, MessageKind, Outcome, REQUESTS_MAX, Refused, SkipAsked,
+    SkipWhy, Snapshot, TellAsked, TellWrite, Via, normalized,
 };
 use crate::lang::{Lang, tr};
 use crate::orchestrator::App;
@@ -313,18 +313,13 @@ impl JudgeTalk<'_> {
         // Why each was let be goes into the receipt's request, not into the decisions: nothing
         // reads it after.
         let skips: Vec<String> = skips.into_iter().map(|(event, _, _)| event).collect();
-        let log = LogEntry {
-            id: new_id("l"),
-            kind: LogKind::Judged,
-            data: json!({
-                "batch": self.claim.batch,
-                "count": self.claim.events.len(),
-                "told": tells.iter().map(|t| t.message.id.as_str()).collect::<Vec<_>>(),
-                "skipped": skips.len(),
-            }),
-            at: now,
-            undone_at: None,
+        let judged = JudgedLog {
+            batch: self.claim.batch.clone(),
+            count: self.claim.events.len(),
+            told: tells.iter().map(|t| t.message.id.clone()).collect(),
+            skipped: skips.len(),
         };
+        let log = LogEntry::new(LogData::Judged(judged), None, now);
         Ok(match self.app.db.commit_decisions(&self.claim.attempt, &request, &tells, &skips, &log, now)? {
             Ok(receipt) => {
                 self.committed = true;
@@ -482,13 +477,7 @@ impl App {
                 images: vec![],
                 looked: vec![],
             };
-            let log = LogEntry {
-                id: new_id("l"),
-                kind: LogKind::Digest,
-                data: json!({ "message": m.id, "count": listed }),
-                at: c.now,
-                undone_at: None,
-            };
+            let log = LogEntry::new(LogData::Digest(DigestLog { message: m.id.clone(), count: listed }), None, c.now);
             (m, log)
         };
         if self.db.write_digest(c.now, ready, words)? {

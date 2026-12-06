@@ -340,10 +340,11 @@ async fn a_follow_up_goes_to_its_team_in_one_step() {
         "sent, not listed to send"
     );
     let log = h.app.db.log(10).unwrap();
-    let delegated = log.iter().find(|e| e.kind == crate::db::LogKind::Delegated).unwrap();
-    assert_eq!(delegated.data["followUp"], id);
+    let delegated = log.iter().find(|e| e.kind() == crate::db::LogKind::Delegated).unwrap();
+    let crate::db::LogData::Delegated(d) = &delegated.data else { unreachable!() };
+    assert_eq!(d.from, crate::db::DelegatedFrom::FollowUp(id.to_string()));
     // Out with the team, the follow-up is not taken back: the run is stopped first.
-    let noting = log.iter().find(|e| e.kind == crate::db::LogKind::FollowUp && e.data["followUp"] == id).unwrap();
+    let noting = log.iter().find(|e| matches!(&e.data, crate::db::LogData::FollowUp(f) if f.follow_up == id)).unwrap();
     let kept = h.app.undo_steward(&noting.id).await.unwrap_err().to_string();
     assert!(kept.contains("先停止"), "{kept}");
 

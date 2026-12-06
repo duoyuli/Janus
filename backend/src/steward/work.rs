@@ -10,7 +10,9 @@
 
 use super::{Source, SourceKind, prompts, tools};
 use crate::attachments::Checked;
-use crate::db::{LogEntry, LogKind, Message, MessageKind, Picture, Via};
+use crate::db::{
+    BriefLog, InspectedLog, LogData, LogEntry, LogKind, Message, MessageKind, OrganizedLog, Picture, SourceCount, Via,
+};
 use crate::lang::tr;
 use crate::orchestrator::App;
 use crate::util::{new_id, now_ms};
@@ -289,23 +291,17 @@ impl App {
         // What came in for it, kept with it: items go (notifications after 30 days), the count stays.
         let names: std::collections::HashMap<String, String> =
             self.db.list::<Source>()?.into_iter().map(|s| (s.id.clone(), s.label(self.language()))).collect();
-        let collected: Vec<Value> = self
+        let collected: Vec<SourceCount> = self
             .db
             .items_seen_by_source(from, m.at + 1)?
             .into_iter()
             .map(|(source, count)| {
                 let name = names.get(&source).cloned().unwrap_or_default();
-                json!({ "source": source, "name": name, "count": count })
+                SourceCount { source, name, count }
             })
             .collect();
         self.db.add_message(&m)?;
-        self.db.add_log(&LogEntry {
-            id: new_id("l"),
-            kind: LogKind::Brief,
-            data: json!({ "brief": m.id, "collected": collected }),
-            at: m.at,
-            undone_at: None,
-        })?;
+        self.db.add_log(&LogEntry::new(LogData::Brief(BriefLog { brief: m.id.clone(), collected }), None, m.at))?;
         self.weixin_brief_written(&m.id)?;
         self.steward_changed();
         Ok(json!({ "id": m.id }))
@@ -528,7 +524,10 @@ impl App {
     /// Where the next look over what came in reads from: where the last one that went well
     /// began; none before the first.
     pub(crate) fn organized_until(&self) -> Result<Option<i64>> {
-        Ok(self.db.latest_log(LogKind::Organized)?.and_then(|e| e.data["until"].as_i64()))
+        Ok(self.db.latest_log(LogKind::Organized)?.and_then(|e| match e.data {
+            LogData::Organized(o) => Some(o.until),
+            _ => None,
+        }))
     }
 
     /// The settings, when the steward may start a wake the person asked for now: set up, and
@@ -577,7 +576,7 @@ impl App {
     /// When the wiki was last inspected; none in the last month.
     fn last_inspection(&self) -> Result<Option<i64>> {
         let since = now_ms() - FIRST_LOOK_MS;
-        Ok(self.db.log_between(since, i64::MAX)?.iter().filter(|e| e.kind == LogKind::Inspected).map(|e| e.at).max())
+        Ok(self.db.log_between(since, i64::MAX)?.iter().filter(|e| e.kind() == LogKind::Inspected).map(|e| e.at).max())
     }
 
     /// Whether tonight's inspection is due, and since when to look: once a night, from 03:00 (or
@@ -619,13 +618,7 @@ impl App {
         let lines = self
             .wiki_wake(Job::Inspect, prompt, false, &heading, Some(tr!(l, "没有要改的", "Nothing needed changing")))
             .await?;
-        self.db.add_log(&LogEntry {
-            id: new_id("l"),
-            kind: LogKind::Inspected,
-            data: json!({ "changed": lines.len() }),
-            at: now_ms(),
-            undone_at: None,
-        })?;
+        self.db.add_log(&LogEntry::new(LogData::Inspected(InspectedLog { changed: lines.len() }), None, now_ms()))?;
         self.steward_changed();
         Ok(())
     }
@@ -688,13 +681,7 @@ impl App {
         woke?;
         // Read up to where this look began: the next reads on from there. A look that failed
         // leaves it, and the next tries the same again.
-        self.db.add_log(&LogEntry {
-            id: new_id("l"),
-            kind: LogKind::Organized,
-            data: json!({ "since": since, "until": until, "count": count }),
-            at: now_ms(),
-            undone_at: None,
-        })?;
+        self.db.add_log(&LogEntry::new(LogData::Organized(OrganizedLog { since, until, count }), None, now_ms()))?;
         Ok(())
     }
 
@@ -719,19 +706,13 @@ impl App {
         if let Some(why) = self.undo_blocked(&e, &self.undo_look()) {
             bail!(why);
         }
-        match e.kind {
-            LogKind::Wiki => {
-                let page = e.data["page"].as_str().unwrap_or_default();
-                self.restore_wiki(page, e.data["commit"].as_str().unwrap_or_default())?;
-            }
-            LogKind::FollowUp => self.db.drop_follow_up(e.data["followUp"].as_str().unwrap_or_default())?,
-            LogKind::FollowUpChanged => {
-                self.undo_follow_up(e.data["followUp"].as_str().unwrap_or_default(), Some(&e.data["was"]))?
-            }
-            LogKind::FollowUpClosed => self.undo_follow_up(e.data["followUp"].as_str().unwrap_or_default(), None)?,
-            LogKind::Delegated => {
-                let run = e.data["run"].as_str().unwrap_or_default();
-                let row = self.db.run(run)?.context("这个任务已经删了")?;
+        match &e.data {
+            LogData::Wiki(w) => self.restore_wiki(&w.page, &w.commit)?,
+            LogData::FollowUp(f) => self.db.drop_follow_up(&f.follow_up)?,
+            LogData::FollowUpChanged(c) => self.undo_follow_up(&c.follow_up, Some(&c.was))?,
+            LogData::FollowUpClosed(c) => self.undo_follow_up(&c.follow_up, None)?,
+            LogData::Delegated(d) => {
+                let row = self.db.run(&d.run)?.context("这个任务已经删了")?;
                 self.stop_passed_on(&row).await?;
             }
             _ => bail!("这一步没有可以撤销的"),
@@ -754,30 +735,30 @@ impl App {
         if e.undone_at.is_some() {
             return Some("这一步已经撤销过了".into());
         }
-        let s = |k: &str| e.data[k].as_str().unwrap_or_default().to_string();
         let why: Result<Option<String>> = (|| {
-            Ok(match e.kind {
-                LogKind::Wiki => self.wiki_restore_blocked(&s("page"), &s("commit"), &look.latest, &look.pending),
-                LogKind::FollowUp => match self.db.follow_up(&s("followUp"))? {
+            Ok(match &e.data {
+                LogData::Wiki(w) => self.wiki_restore_blocked(&w.page, &w.commit, &look.latest, &look.pending),
+                LogData::FollowUp(f) => match self.db.follow_up(&f.follow_up)? {
                     None => Some("这条跟进已经删了".into()),
                     Some(f) if self.follow_up_out(&f)? => Some("这条跟进已经派给团队了：先停止那个任务".into()),
                     Some(_) => None,
                 },
-                LogKind::FollowUpChanged | LogKind::FollowUpClosed => self.follow_up_undo_blocked(&e.data, e.kind)?,
-                LogKind::Delegated => match self.db.run(&s("run"))? {
+                LogData::FollowUpChanged(c) => self.follow_up_undo_blocked(&c.follow_up, &e.data)?,
+                LogData::FollowUpClosed(c) => self.follow_up_undo_blocked(&c.follow_up, &e.data)?,
+                LogData::Delegated(d) => match self.db.run(&d.run)? {
                     None => Some("这个任务已经删了".into()),
                     Some(row) => self.stop_blocked(&row),
                 },
-                LogKind::Suggested
-                | LogKind::Organized
-                | LogKind::Brief
-                | LogKind::Inspected
-                | LogKind::Judged
-                | LogKind::Digest
-                | LogKind::Drafted
-                | LogKind::Relayed
-                | LogKind::Answered
-                | LogKind::Stopped => Some("这一步没有可以撤销的".into()),
+                LogData::Suggested(_)
+                | LogData::Organized(_)
+                | LogData::Brief(_)
+                | LogData::Inspected(_)
+                | LogData::Judged(_)
+                | LogData::Digest(_)
+                | LogData::Drafted(_)
+                | LogData::Relayed(_)
+                | LogData::Answered(_)
+                | LogData::Stopped(_) => Some("这一步没有可以撤销的".into()),
             })
         })();
         why.unwrap_or_else(|e| Some(format!("{e:#}")))

@@ -5,11 +5,11 @@
 // @project-doc docs/domains/20261202-steward.md#storage
 
 use super::Db;
+use super::steward_log::{LogData, LogEntry, LogKind, log_of};
 use crate::wire::wire_enum;
 use anyhow::Result;
 use rusqlite::{OptionalExtension, params};
 use serde::{Deserialize, Serialize};
-use serde_json::Value;
 
 /// One thing a source collected: a file, a session's words, a notification (its latest version).
 #[derive(Clone, Debug, PartialEq)]
@@ -102,67 +102,6 @@ pub struct Picture {
     pub size: u64,
 }
 
-wire_enum! {
-    /// What a log entry records. Its data has what the view writes it with and what undoing it
-    /// needs.
-    pub enum LogKind {
-        /// A page of the wiki changed in one commit (`page`, `commit`, `author`: who wrote it,
-        /// `line`: what changed, in words); undoing it puts the page back as it was before, while
-        /// nothing changed it since.
-        Wiki = "wiki",
-        /// The steward would change what the person wrote in the wiki, and asks them
-        /// (`suggestion`, `page`, `text`).
-        Suggested = "suggested",
-        /// The steward noted a follow-up (`followUp`, `text`).
-        FollowUp = "follow_up",
-        /// The steward changed an open follow-up's words or due time because what it learned
-        /// changed it (`followUp`, `text`, `due`: as it made them; `was`: `{text, due}` before;
-        /// `why`).
-        FollowUpChanged = "follow_up_changed",
-        /// The steward closed an open follow-up: done, no longer needed or overtaken (`followUp`,
-        /// `text`, `why`).
-        FollowUpClosed = "follow_up_closed",
-        /// A look over what came in woke the agent and went well (`since`, `until`: what it read,
-        /// by when items came in, until the look began; `count`: how many were new). The next
-        /// look reads from `until`; before the first, it goes a month back.
-        Organized = "organized",
-        /// The steward inspected the wiki at night or when asked (`changed`: how many of its
-        /// commits); the row is what says tonight's inspection was done.
-        Inspected = "inspected",
-        /// The steward wrote a brief (`brief`); the row stays when the person deletes the brief,
-        /// and it is what says today's brief was written.
-        Brief = "brief",
-        /// A judgment of what came in was kept (`batch`, `count`: how many events it decided,
-        /// `told`: the messages, `skipped`: how many were let be).
-        Judged = "judged",
-        /// Janus listed what was held (`message`, `count`: how many it listed).
-        Digest = "digest",
-        /// A goal went to a team (`run`, `team`, `goal`, and `delegation` when the steward
-        /// wrote it from the person's message, `followUp` when the person passed a follow-up on);
-        /// undoing it stops the run, while it is not delivered.
-        Delegated = "delegated",
-        /// The steward wrote a goal for a team, to go once the person says so (`delegation`,
-        /// `team`, `goal`, `code`).
-        Drafted = "drafted",
-        /// The steward passed the person's words on to a team's lead (`run`, `team`, `text`).
-        Relayed = "relayed",
-        /// The steward answered a team's question with the person's words (`run`, `team`, `n`,
-        /// `answer`).
-        Answered = "answered",
-        /// The steward stopped a team's run the person asked it to (`run`, `team`).
-        Stopped = "stopped",
-    }
-}
-
-#[derive(Clone, Debug)]
-pub struct LogEntry {
-    pub id: String,
-    pub kind: LogKind,
-    pub data: Value,
-    pub at: i64,
-    pub undone_at: Option<i64>,
-}
-
 fn item_of(r: &rusqlite::Row) -> rusqlite::Result<Item> {
     Ok(Item {
         id: r.get(0)?,
@@ -190,20 +129,6 @@ pub(super) fn message_of(r: &rusqlite::Row) -> rusqlite::Result<Message> {
         via: Via::parse(&via).unwrap_or_default(),
         images: serde_json::from_str(&images).unwrap_or_default(),
         looked: serde_json::from_str(&looked).unwrap_or_default(),
-    })
-}
-
-fn log_of(r: &rusqlite::Row) -> rusqlite::Result<LogEntry> {
-    let kind: String = r.get(1)?;
-    let data: String = r.get(2)?;
-    Ok(LogEntry {
-        id: r.get(0)?,
-        kind: LogKind::parse(&kind).ok_or_else(|| {
-            rusqlite::Error::FromSqlConversionFailure(1, rusqlite::types::Type::Text, format!("log kind {kind}").into())
-        })?,
-        data: serde_json::from_str(&data).unwrap_or(Value::Null),
-        at: r.get(3)?,
-        undone_at: r.get(4)?,
     })
 }
 
@@ -579,11 +504,16 @@ impl Db {
     /// Every change of the wiki logged for commit `sha` is undone: putting its pages back undid
     /// all of them.
     pub fn set_wiki_commit_undone(&self, sha: &str, at: i64) -> Result<()> {
-        self.0.lock().unwrap().execute(
-            "UPDATE steward_log SET undone_at = ?2
-             WHERE kind = 'wiki' AND json_extract(data, '$.commit') = ?1 AND undone_at IS NULL",
-            params![sha, at],
-        )?;
+        let mut conn = self.0.lock().unwrap();
+        let tx = conn.transaction()?;
+        let rows: Vec<LogEntry> = tx
+            .prepare("SELECT id, kind, data, at, undone_at FROM steward_log WHERE kind = ?1 AND undone_at IS NULL")?
+            .query_map(params![LogKind::Wiki.as_str()], log_of)?
+            .collect::<rusqlite::Result<_>>()?;
+        for e in rows.iter().filter(|e| matches!(&e.data, LogData::Wiki(w) if w.commit == sha)) {
+            tx.execute("UPDATE steward_log SET undone_at = ?2 WHERE id = ?1", params![e.id, at])?;
+        }
+        tx.commit()?;
         Ok(())
     }
 
@@ -710,7 +640,7 @@ pub(super) fn add_message_in(conn: &rusqlite::Connection, m: &Message) -> Result
 pub(super) fn add_log_in(conn: &rusqlite::Connection, e: &LogEntry) -> Result<()> {
     conn.execute(
         "INSERT INTO steward_log (id, kind, data, at, undone_at) VALUES (?1, ?2, ?3, ?4, ?5)",
-        params![e.id, e.kind.as_str(), e.data.to_string(), e.at, e.undone_at],
+        params![e.id, e.kind().as_str(), e.stored()?, e.at, e.undone_at],
     )?;
     Ok(())
 }

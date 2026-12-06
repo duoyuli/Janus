@@ -291,13 +291,8 @@ fn snapshot(app: &App) -> Snapshot {
 }
 
 fn commit(app: &App, claim: &Claim, request: &str) -> Result<Value, Refused> {
-    let log = LogEntry {
-        id: crate::util::new_id("l"),
-        kind: crate::db::LogKind::Judged,
-        data: json!({}),
-        at: 0,
-        undone_at: None,
-    };
+    let judged = crate::db::JudgedLog { batch: claim.batch.clone(), count: 0, told: vec![], skipped: 0 };
+    let log = LogEntry::new(crate::db::LogData::Judged(judged), None, 0);
     let skips: Vec<String> = claim.events.iter().map(|e| e.event.clone()).collect();
     app.db.commit_decisions(&claim.attempt, request, &[], &skips, &log, crate::util::now_ms()).unwrap()
 }

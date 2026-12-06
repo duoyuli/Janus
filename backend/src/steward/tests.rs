@@ -753,13 +753,11 @@ async fn it_looks_over_what_came_in_at_the_interval_chosen() {
     // month back (`wiki::tests`).
     app.collect_steward(super::SourceKind::ALL).await.unwrap();
     app.db
-        .add_log(&crate::db::LogEntry {
-            id: "l-before".into(),
-            kind: crate::db::LogKind::Organized,
-            data: json!({ "since": 0, "until": crate::util::now_ms(), "count": 1 }),
-            at: crate::util::now_ms(),
-            undone_at: None,
-        })
+        .add_log(&crate::db::LogEntry::new(
+            crate::db::LogData::Organized(crate::db::OrganizedLog { since: 0, until: crate::util::now_ms(), count: 1 }),
+            None,
+            crate::util::now_ms(),
+        ))
         .unwrap();
 
     // Half an hour by default: not before.

@@ -16,7 +16,7 @@ mod tests;
 use page::{Lines, PageKind};
 use store::{Author, Commit, Page, Store, title};
 
-use crate::db::{LogKind, Suggestion, SuggestionAction, SuggestionState};
+use crate::db::{LogData, Suggestion, SuggestionAction, SuggestionState, WikiLog};
 use crate::lang::{Lang, tr};
 use crate::orchestrator::App;
 use crate::text::Clock;
@@ -398,12 +398,9 @@ impl App {
         let t = title(name);
         if let Some(sha) = store.commit(&paths, Author::Person, &tr!(l, "「{t}」：{line}", "{t}: {line}"))? {
             for p in &pages {
-                super::tools::log_by(
-                    self,
-                    LogKind::Wiki,
-                    json!({ "page": p, "commit": sha, "author": Author::Person.email(), "line": line }),
-                    None,
-                )?;
+                let change =
+                    WikiLog { page: p.clone(), commit: sha.clone(), author: Author::Person, line: line.clone() };
+                super::tools::log_by(self, LogData::Wiki(change), None)?;
                 if store.read(p)?.is_none() {
                     self.wiki_page_gone(&store, p)?;
                 }
@@ -491,12 +488,8 @@ impl App {
         let t = title(name);
         let sha = store.commit(&[&format!("{name}.md")], author, &tr!(l, "「{t}」：{line}", "{t}: {line}"))?;
         if let Some(sha) = &sha {
-            super::tools::log_by(
-                self,
-                LogKind::Wiki,
-                json!({ "page": name, "commit": sha, "author": author.email(), "line": line }),
-                None,
-            )?;
+            let change = WikiLog { page: name.to_string(), commit: sha.clone(), author, line: line.to_string() };
+            super::tools::log_by(self, LogData::Wiki(change), None)?;
         }
         Ok(sha)
     }

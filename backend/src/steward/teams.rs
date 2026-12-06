@@ -14,7 +14,8 @@ use super::work::Wake;
 use super::{Settings, TeamAccess};
 use crate::agents::Workspace;
 use crate::db::{
-    Delegation, DelegationState, DraftWhy, LogKind, Message, MessageKind, RunRow, RunsPage, Via, WeixinDelivery,
+    AnsweredLog, DelegatedFrom, DelegatedLog, Delegation, DelegationState, DraftWhy, DraftedLog, LogData, Message,
+    MessageKind, RelayedLog, RunRow, RunsPage, StoppedLog, Via, WeixinDelivery,
 };
 use crate::events::EventKind;
 use crate::lang::{Lang, tr};
@@ -302,7 +303,7 @@ impl App {
             "stop_team" => {
                 let (_, ws, row) = self.passed_on(&settings, &s("run"))?;
                 self.stop_passed_on(&row).await?;
-                log(self, wake, LogKind::Stopped, json!({ "run": row.id, "team": ws.name }))?;
+                log(self, wake, LogData::Stopped(StoppedLog { run: row.id, team: ws.name }))?;
                 Ok(tr!(l, "已停止。", "Stopped."))
             }
             other => bail!("没有这个工具：{other}"),
@@ -432,26 +433,24 @@ impl App {
         if why.is_some() {
             // One past the drafts still open, so the numbers stay short.
             let top = self.open_drafts(s)?.iter().filter_map(|d| d.code).max();
-            d.code = Some(top.unwrap_or(0) + 1);
+            let code = top.unwrap_or(0) + 1;
+            d.code = Some(code);
             self.db.put_delegation(&d)?;
-            log(
-                self,
-                wake,
-                LogKind::Drafted,
-                json!({ "delegation": d.id, "team": ws.name, "goal": goal_title(goal), "code": d.code }),
-            )?;
+            let drafted = DraftedLog { delegation: d.id.clone(), team: ws.name.clone(), goal: goal_title(goal), code };
+            log(self, wake, LogData::Drafted(drafted))?;
         } else {
             let run = self.enqueue_delegation(&d, Some(said))?;
             d.state = DelegationState::Dispatched;
             d.run = Some(run.clone());
             d.decided_at = Some(now);
             self.db.put_delegation(&d)?;
-            log(
-                self,
-                wake,
-                LogKind::Delegated,
-                json!({ "delegation": d.id, "run": run, "team": ws.name, "goal": goal_title(goal) }),
-            )?;
+            let delegated = DelegatedLog {
+                from: DelegatedFrom::Delegation(d.id.clone()),
+                run,
+                team: ws.name.clone(),
+                goal: goal_title(goal),
+            };
+            log(self, wake, LogData::Delegated(delegated))?;
         }
         self.steward_changed();
         self.delegation_line(&d, &ws, l)
@@ -543,8 +542,9 @@ impl App {
             bail!("这个草稿已经处理过了");
         }
         let team = self.workspace(&d.workspace).map(|w| w.name).unwrap_or_default();
-        let data = json!({ "delegation": d.id, "run": run, "team": team, "goal": goal_title(&d.goal) });
-        log_by(self, LogKind::Delegated, data, by)?;
+        let goal = goal_title(&d.goal);
+        let delegated = DelegatedLog { from: DelegatedFrom::Delegation(d.id), run: run.clone(), team, goal };
+        log_by(self, LogData::Delegated(delegated), by)?;
         Ok(run)
     }
 
@@ -660,7 +660,7 @@ impl App {
         self.request_action(&row.id, &ActionRequest { command_id: None, expected_sequence: None, action })
             .await
             .map_err(refused)?;
-        log(self, wake, LogKind::Relayed, json!({ "run": row.id, "team": ws.name, "text": clip(text, 300) }))?;
+        log(self, wake, LogData::Relayed(RelayedLog { run: row.id, team: ws.name.clone(), text: clip(text, 300) }))?;
         Ok(tr!(l, "已转给「{}」团队的负责人。", "Passed on to the {} team's lead.", ws.name))
     }
 
@@ -708,12 +708,8 @@ impl App {
         self.request_action(&row.id, &ActionRequest { command_id: None, expected_sequence: None, action })
             .await
             .map_err(refused)?;
-        log(
-            self,
-            wake,
-            LogKind::Answered,
-            json!({ "run": row.id, "team": ws.name, "n": n, "answer": clip(answer, 300) }),
-        )?;
+        let answered = AnsweredLog { run: row.id, team: ws.name.clone(), n, answer: clip(answer, 300) };
+        log(self, wake, LogData::Answered(answered))?;
         Ok(tr!(l, "已把回答转给「{}」团队。", "The answer went to the {} team.", ws.name))
     }
 

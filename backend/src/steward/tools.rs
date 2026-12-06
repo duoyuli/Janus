@@ -22,11 +22,11 @@
 
 use super::work::{Job, Wake};
 use super::{Source, SourceKind, teams};
-use crate::db::{Item, LogEntry, LogKind};
+use crate::db::{Item, LogData, LogEntry};
 use crate::lang::{Lang, tr};
 use crate::orchestrator::App;
 use crate::text::Clock;
-use crate::util::{new_id, now_ms};
+use crate::util::now_ms;
 use anyhow::{Context, Result, bail};
 use serde_json::{Value, json};
 use std::sync::Arc;
@@ -265,14 +265,13 @@ pub(super) fn new_items(app: &App, since: i64, l: Lang) -> Result<String> {
 }
 
 /// Log what a tool did, with the message of the wake that did it (`by`).
-pub(super) fn log(app: &App, wake: &Wake, kind: LogKind, data: Value) -> Result<()> {
-    log_by(app, kind, data, wake.by.clone())
+pub(super) fn log(app: &App, wake: &Wake, data: LogData) -> Result<()> {
+    log_by(app, data, wake.by.clone())
 }
 
 /// Log what was done, shown under message `by` (none: under no message).
-pub(super) fn log_by(app: &App, kind: LogKind, mut data: Value, by: Option<String>) -> Result<()> {
-    data["by"] = json!(by);
-    app.db.add_log(&LogEntry { id: new_id("l"), kind, data, at: now_ms(), undone_at: None })
+pub(super) fn log_by(app: &App, data: LogData, by: Option<String>) -> Result<()> {
+    app.db.add_log(&LogEntry::new(data, by, now_ms()))
 }
 
 /// Text that looks like a credential, which the steward never writes in the wiki.

@@ -6,7 +6,7 @@
 // @project-doc docs/domains/20261202-steward.md#briefs
 
 use super::view::joined;
-use crate::db::{LogEntry, LogKind, Message};
+use crate::db::{LogData, LogEntry, LogKind, Message};
 use crate::lang::{Lang, tr};
 use crate::orchestrator::App;
 use crate::text::Clock;
@@ -66,15 +66,14 @@ impl App {
         let start = older.map(|o| o.at).unwrap_or(b.at - DAY_MS);
 
         // What came in for it since the brief before, as its log row kept it.
-        let row = self
-            .db
-            .log_between(b.at, b.at + 1)?
-            .into_iter()
-            .find(|e| e.kind == LogKind::Brief && e.data["brief"] == b.id.as_str());
-        let mut read: Vec<(String, i64)> = vec![];
-        for c in row.iter().flat_map(|e| e.data["collected"].as_array().cloned().unwrap_or_default()) {
-            let name = c["source"].as_str().and_then(|s| names.get(s).map(String::as_str)).or(c["name"].as_str());
-            read.push((name.unwrap_or_default().to_string(), c["count"].as_i64().unwrap_or(0)));
+        let collected = self.db.log_between(b.at, b.at + 1)?.into_iter().find_map(|e| match e.data {
+            LogData::Brief(brief) if brief.brief == b.id => Some(brief.collected),
+            _ => None,
+        });
+        let mut read: Vec<(String, usize)> = vec![];
+        for c in collected.unwrap_or_default() {
+            let name = names.get(c.source.as_str()).cloned().unwrap_or(c.name);
+            read.push((name, c.count));
         }
         let read = (!read.is_empty()).then(|| {
             let parts: Vec<String> = read.iter().map(|(name, n)| tr!(l, "{name} {n} 条", "{n} from {name}")).collect();
@@ -84,21 +83,20 @@ impl App {
         // What its own wake did, and what happened until the next brief.
         let after = self.db.log_between(start, end)?;
         let alive = |e: &&LogEntry| e.undone_at.is_none();
-        let mine: Vec<&LogEntry> = after.iter().filter(alive).filter(|e| e.data["by"] == b.id.as_str()).collect();
-        let count = |k: LogKind| mine.iter().filter(|e| e.kind == k).count();
-        let noted = count(LogKind::FollowUp);
+        let by_it = |e: &&LogEntry| e.by.as_deref() == Some(b.id.as_str());
+        let noted = after.iter().filter(alive).filter(by_it).filter(|e| e.kind() == LogKind::FollowUp).count();
         let result = joined(vec![(noted, tr!(l, "记了 {noted} 条跟进", "noted {noted} follow-ups"))], l)
             .map(|s| tr!(l, "这份简报{s}", "With this brief it {s}"));
 
         // From the brief on, with what its own wake did just before it was written.
-        let since: Vec<&LogEntry> =
-            after.iter().filter(alive).filter(|e| e.at >= b.at || e.data["by"] == b.id.as_str()).collect();
+        let since: Vec<&LogEntry> = after.iter().filter(alive).filter(|e| e.at >= b.at || by_it(e)).collect();
         let mut lines = vec![];
         let noted: Vec<crate::db::FollowUp> = since
             .iter()
-            .filter(|e| e.kind == LogKind::FollowUp)
-            .filter_map(|e| e.data["followUp"].as_str())
-            .filter_map(|t| self.db.follow_up(t).ok().flatten())
+            .filter_map(|e| match &e.data {
+                LogData::FollowUp(f) => self.db.follow_up(&f.follow_up).ok().flatten(),
+                _ => None,
+            })
             .collect();
         if !noted.is_empty() {
             let done = noted.iter().filter(|f| f.done_at.is_some()).count();
@@ -113,7 +111,7 @@ impl App {
         }
         let told = since
             .iter()
-            .filter(|e| e.kind == LogKind::Wiki && e.data["author"] == super::wiki::store::Author::Relayed.email())
+            .filter(|e| matches!(&e.data, LogData::Wiki(w) if w.author == super::wiki::store::Author::Relayed))
             .count();
         if told > 0 {
             lines.push(tr!(

@@ -7,7 +7,9 @@
 
 use super::TeamAccess;
 use super::work::Wake;
-use crate::db::{FollowUp, LogKind};
+use crate::db::{
+    DelegatedFrom, DelegatedLog, FollowUp, FollowUpChangedLog, FollowUpClosedLog, FollowUpLog, FollowUpWas, LogData,
+};
 use crate::lang::{Lang, tr};
 use crate::orchestrator::{App, Origin};
 use crate::run_view::{goal_title, row_label};
@@ -93,7 +95,7 @@ impl App {
             closed_why: None,
         };
         self.db.put_follow_up(&f)?;
-        super::tools::log(self, wake, LogKind::FollowUp, json!({ "followUp": f.id, "text": f.text }))?;
+        super::tools::log(self, wake, LogData::FollowUp(FollowUpLog { follow_up: f.id, text: f.text }))?;
         Ok(tr!(
             l,
             "已记进跟进：用户能看到，可以一键派给团队，也能撤回。",
@@ -131,7 +133,7 @@ impl App {
     pub(super) fn update_follow_up(&self, args: &Value, wake: &Wake, l: Lang) -> Result<String> {
         let mut f = self.open_follow_up(args)?;
         let why = why(args)?;
-        let was = json!({ "text": f.text, "due": f.due });
+        let was = FollowUpWas { text: f.text.clone(), due: f.due };
         if let Some(text) = args["text"].as_str().map(str::trim).filter(|t| !t.is_empty()) {
             f.text = crate::text::clip(text, TEXT_MAX);
         }
@@ -140,15 +142,14 @@ impl App {
             Some("none") => f.due = None,
             Some(raw) => f.due = Some(super::tools::due_ms(raw, &self.time_zone())?),
         }
-        if was == json!({ "text": f.text, "due": f.due }) {
+        if was.text == f.text && was.due == f.due {
             bail!("text 和 due 都没变：要改就给出新的");
         }
         self.db.put_follow_up(&f)?;
         super::tools::log(
             self,
             wake,
-            LogKind::FollowUpChanged,
-            json!({ "followUp": f.id, "text": f.text, "due": f.due, "was": was, "why": why }),
+            LogData::FollowUpChanged(FollowUpChangedLog { follow_up: f.id, text: f.text, due: f.due, was, why }),
         )?;
         Ok(tr!(
             l,
@@ -168,8 +169,7 @@ impl App {
         super::tools::log(
             self,
             wake,
-            LogKind::FollowUpClosed,
-            json!({ "followUp": f.id, "text": f.text, "why": why }),
+            LogData::FollowUpClosed(FollowUpClosedLog { follow_up: f.id, text: f.text, why }),
         )?;
         Ok(tr!(
             l,
@@ -180,12 +180,12 @@ impl App {
 
     /// Undo what the steward did to follow-up `id`: put back its words and due time (`was`), or
     /// open it again.
-    pub(super) fn undo_follow_up(&self, id: &str, was: Option<&Value>) -> Result<()> {
+    pub(super) fn undo_follow_up(&self, id: &str, was: Option<&FollowUpWas>) -> Result<()> {
         let mut f = self.db.follow_up(id)?.context("这条跟进已经删了")?;
         match was {
             Some(was) => {
-                f.text = was["text"].as_str().unwrap_or_default().to_string();
-                f.due = was["due"].as_i64();
+                f.text = was.text.clone();
+                f.due = was.due;
             }
             None => {
                 f.done_at = None;
@@ -195,22 +195,20 @@ impl App {
         self.db.put_follow_up(&f)
     }
 
-    /// Why what the steward did to follow-up `id` cannot be undone now; none when it can. A change
-    /// is undone while the follow-up is as the change left it; a close while it is still closed by
-    /// it. Neither once the follow-up is out with a team.
-    pub(super) fn follow_up_undo_blocked(&self, d: &Value, kind: LogKind) -> Result<Option<String>> {
-        let Some(f) = self.db.follow_up(d["followUp"].as_str().unwrap_or_default())? else {
+    /// Why what the steward did to follow-up `id` (`did`) cannot be undone now; none when it can.
+    /// A change is undone while the follow-up is as the change left it; a close while it is still
+    /// closed by it. Neither once the follow-up is out with a team.
+    pub(super) fn follow_up_undo_blocked(&self, id: &str, did: &LogData) -> Result<Option<String>> {
+        let Some(f) = self.db.follow_up(id)? else {
             return Ok(Some("这条跟进已经删了".into()));
         };
         if self.follow_up_out(&f)? {
             return Ok(Some("这条跟进已经派给团队了：先停止那个任务".into()));
         }
-        Ok(match kind {
-            LogKind::FollowUpChanged if f.done_at.is_some() => Some("这条跟进已经关掉了".into()),
-            LogKind::FollowUpChanged if d["text"] != f.text.as_str() || d["due"].as_i64() != f.due => {
-                Some("这条跟进之后又改过".into())
-            }
-            LogKind::FollowUpClosed if f.done_at.is_none() || f.closed_why.is_none() => {
+        Ok(match did {
+            LogData::FollowUpChanged(_) if f.done_at.is_some() => Some("这条跟进已经关掉了".into()),
+            LogData::FollowUpChanged(c) if c.text != f.text || c.due != f.due => Some("这条跟进之后又改过".into()),
+            LogData::FollowUpClosed(_) if f.done_at.is_none() || f.closed_why.is_none() => {
                 Some("这条跟进已经重新打开或被你勾掉了".into())
             }
             _ => None,
@@ -330,12 +328,13 @@ impl App {
         let mut sent = self.db.follow_up(&f.id)?.context("这条跟进刚被删了")?;
         sent.team = Some(ws.id.clone());
         self.db.put_follow_up(&sent)?;
-        super::tools::log_by(
-            self,
-            LogKind::Delegated,
-            json!({ "followUp": f.id, "run": run, "team": ws.name, "goal": goal_title(goal) }),
-            None,
-        )?;
+        let delegated = DelegatedLog {
+            from: DelegatedFrom::FollowUp(f.id.clone()),
+            run: run.clone(),
+            team: ws.name.clone(),
+            goal: goal_title(goal),
+        };
+        super::tools::log_by(self, LogData::Delegated(delegated), None)?;
         self.steward_changed();
         Ok(json!({ "run": run }))
     }

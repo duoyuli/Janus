@@ -11,31 +11,21 @@
 
 use super::page::{self, PageKind, Parsed};
 use crate::lang::{Lang, tr};
+use crate::wire::wire_enum;
 use anyhow::{Context, Result, bail};
 use std::path::{Path, PathBuf};
 
-/// Who wrote a change.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Author {
-    Steward,
-    Person,
-    /// The steward, writing what the person said in the conversation.
-    Relayed,
+wire_enum! {
+    /// Who wrote a change, as the commit's author email says.
+    pub enum Author {
+        Steward = "steward@janus.local",
+        Person = "person@janus.local",
+        /// The steward, writing what the person said in the conversation.
+        Relayed = "relayed@janus.local",
+    }
 }
 
 impl Author {
-    pub fn email(self) -> &'static str {
-        match self {
-            Author::Steward => "steward@janus.local",
-            Author::Person => "person@janus.local",
-            Author::Relayed => "relayed@janus.local",
-        }
-    }
-
-    pub fn of_email(email: &str) -> Option<Author> {
-        [Author::Steward, Author::Person, Author::Relayed].into_iter().find(|a| a.email() == email)
-    }
-
     /// Whether what it wrote is the person's: the steward may not change it, only suggest.
     pub fn persons(self) -> bool {
         self != Author::Steward
@@ -231,7 +221,7 @@ impl Store {
         // Only the staged paths among them: a path with nothing to commit would stop git.
         let mut commit = vec!["commit", "-q", "-m", message, "--"];
         commit.extend(staged.lines().map(str::trim).filter(|p| !p.is_empty()));
-        crate::git::write_as(&self.dir, &commit, name, author.email())?;
+        crate::git::write_as(&self.dir, &commit, name, author.as_str())?;
         Ok(crate::git::read(&self.dir, &["rev-parse", "HEAD"]).map(|s| s.trim().to_string()))
     }
 
@@ -275,7 +265,7 @@ impl Store {
                 final_line = parts.nth(1).and_then(|n| n.parse::<usize>().ok()).unwrap_or(1);
             } else if let Some(mail) = l.strip_prefix("author-mail ") {
                 let mail = mail.trim_matches(['<', '>']);
-                by_sha.entry(current.clone()).or_insert_with(|| Author::of_email(mail));
+                by_sha.entry(current.clone()).or_insert_with(|| Author::parse(mail));
             }
         }
         let n = lines.iter().map(|(n, _)| *n).max().unwrap_or(0);
@@ -461,7 +451,7 @@ fn commit_line(l: &str, pages: Vec<String>) -> Option<Commit> {
     let [sha, mail, at, subject] = f.as_slice() else { return None };
     Some(Commit {
         sha: sha.to_string(),
-        author: Author::of_email(mail),
+        author: Author::parse(mail),
         at: at.parse::<i64>().ok()? * 1000,
         subject: subject.to_string(),
         pages,

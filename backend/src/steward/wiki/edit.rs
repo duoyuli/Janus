@@ -24,12 +24,12 @@
 use super::super::work::{Job, Wake};
 use super::page::{self, ITEM_MAX, Lines, PageKind, SUMMARY_MAX, TIMELINE_MAX};
 use super::store::{Author, Page, Store};
-use crate::db::{Citation, LogKind, Suggestion, SuggestionAction, SuggestionState};
+use crate::db::{Citation, LogData, SuggestedLog, Suggestion, SuggestionAction, SuggestionState, WikiLog};
 use crate::lang::{Lang, tr};
 use crate::orchestrator::App;
 use crate::util::{new_id, now_ms};
 use anyhow::{Context, Result, bail};
-use serde_json::{Value, json};
+use serde_json::Value;
 
 /// The most items a page holds, and the longest quote and section heading.
 pub const PAGE_ITEMS: usize = 100;
@@ -624,12 +624,8 @@ impl App {
             commit = store.commit(&paths, author, &message)?;
             if let Some(sha) = &commit {
                 for (page, line) in &changed {
-                    super::super::tools::log(
-                        self,
-                        wake,
-                        LogKind::Wiki,
-                        json!({ "page": page, "commit": sha, "author": author.email(), "line": line }),
-                    )?;
+                    let change = WikiLog { page: page.clone(), commit: sha.clone(), author, line: line.clone() };
+                    super::super::tools::log(self, wake, LogData::Wiki(change))?;
                     // New to the person until they open it; not what the first look writes, or
                     // every page would be.
                     let gone = folded && *page == name;
@@ -656,12 +652,8 @@ impl App {
             self.db.put_suggestion(g)?;
             let text =
                 if g.text.is_empty() { tr!(l, "撤回「{}」", "Retract \"{}\"", g.was) } else { g.text.clone() };
-            super::super::tools::log(
-                self,
-                wake,
-                LogKind::Suggested,
-                json!({ "suggestion": g.id, "page": title, "text": text }),
-            )?;
+            let suggested = SuggestedLog { suggestion: g.id.clone(), page: title.to_string(), text };
+            super::super::tools::log(self, wake, LogData::Suggested(suggested))?;
         }
         let mut out = match (commit.is_some(), words.is_empty()) {
             (true, _) => tr!(l, "已改「{title}」：{words}。", "Changed {title}: {words}."),
@@ -708,12 +700,8 @@ impl App {
             };
             let message = tr!(l, "「{name}」：{line}", "{name}: {line}");
             if let Some(sha) = store.commit(&[&format!("{name}.md")], Author::Person, &message)? {
-                super::super::tools::log_by(
-                    self,
-                    LogKind::Wiki,
-                    json!({ "page": name, "commit": sha, "author": Author::Person.email(), "line": line }),
-                    None,
-                )?;
+                let change = WikiLog { page: name.clone(), commit: sha, author: Author::Person, line };
+                super::super::tools::log_by(self, LogData::Wiki(change), None)?;
                 if store.read(name)?.is_none() {
                     self.wiki_page_gone(store, name)?;
                 }

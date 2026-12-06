@@ -4,7 +4,7 @@
 
 use super::page::{self, Lines, PageKind};
 use super::store::Author;
-use crate::db::LogKind;
+use crate::db::{LogData, LogKind, WikiLog};
 use crate::lang::Lang;
 use crate::orchestrator::App;
 use crate::steward::SourceKind;
@@ -175,7 +175,15 @@ async fn tool(app: &Arc<App>, w: &mut Wake, job: Job, name: &str, args: Value) -
 }
 
 fn wiki_log(app: &App) -> Vec<crate::db::LogEntry> {
-    app.db.log(100).unwrap().into_iter().filter(|e| e.kind == LogKind::Wiki).collect()
+    app.db.log(100).unwrap().into_iter().filter(|e| e.kind() == LogKind::Wiki).collect()
+}
+
+/// The change of the wiki a row of `wiki_log` records.
+fn change(e: &crate::db::LogEntry) -> &WikiLog {
+    match &e.data {
+        LogData::Wiki(w) => w,
+        other => panic!("not a change of the wiki: {other:?}"),
+    }
 }
 
 /// What a wake read is its own: once it fails half way, the next wake has read nothing and cannot
@@ -238,9 +246,9 @@ async fn what_it_writes_rests_on_what_it_read() {
     // One commit by the steward, logged and undone by putting the page back.
     let log = wiki_log(&app);
     assert_eq!(log.len(), 1);
-    assert_eq!(log[0].data["author"], Author::Steward.email());
+    assert_eq!(change(&log[0]).author, Author::Steward);
     assert_eq!(app.wiki().history("人/张三", 5)[0].author, Some(Author::Steward));
-    assert_eq!(log[0].data["page"], "人/张三");
+    assert_eq!(change(&log[0]).page, "人/张三");
     let index = std::fs::read_to_string(app.wiki().dir.join("index.md")).unwrap();
     assert!(index.contains("## 人\n\n- [[张三]]：管设计评审"), "the index goes with the change: {index}");
     // A second page under the same name or another name of it is refused.
@@ -859,12 +867,12 @@ async fn pages_fold_and_hold_what_the_person_wrote() {
     assert_eq!(store.resolve("老张").as_deref(), Some("人/张三"), "links to it still find it");
 
     // Undone from the log: both pages as they were.
-    let rows: Vec<_> = wiki_log(&app).into_iter().filter(|e| e.data["page"] == "人/老张").collect();
+    let rows: Vec<_> = wiki_log(&app).into_iter().filter(|e| change(e).page == "人/老张").collect();
     app.undo_steward(&rows[0].id).await.unwrap();
     assert!(store.read("人/老张").unwrap().is_some());
     assert!(store.read("人/张三").unwrap().unwrap().parsed.aliases.is_empty());
     assert!(
-        wiki_log(&app).iter().filter(|e| e.data["commit"] == rows[0].data["commit"]).all(|e| e.undone_at.is_some())
+        wiki_log(&app).iter().filter(|e| change(e).commit == change(&rows[0]).commit).all(|e| e.undone_at.is_some())
     );
 
     // An id taken out is not given again.

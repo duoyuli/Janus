@@ -4,9 +4,10 @@
 // @project-doc docs/interfaces/20261031-http_api.md#steward
 
 use super::sidecar::Install;
+use super::wiki::store::Author;
 use super::work::Job;
 use super::{Source, SourceKind};
-use crate::db::{LogEntry, LogKind, MessageKind, Via, WeixinDelivery};
+use crate::db::{LogData, LogEntry, LogKind, MessageKind, Via, WeixinDelivery};
 use crate::lang::{Lang, tr};
 use crate::orchestrator::App;
 use crate::text::Clock;
@@ -20,74 +21,66 @@ const MESSAGES_DAYS: i64 = 7;
 
 /// What log row `e` says it did. Whether it can be undone now is `App::undo_blocked`.
 fn log_line(e: &LogEntry, l: Lang) -> String {
-    let d = &e.data;
-    let s = |v: &Value| v.as_str().unwrap_or_default().to_string();
-    match e.kind {
-        LogKind::Wiki => {
-            let who = match super::wiki::store::Author::of_email(d["author"].as_str().unwrap_or_default()) {
-                Some(super::wiki::store::Author::Steward) => tr!(l, "改了", "Changed"),
-                _ => tr!(l, "你改了", "You changed"),
+    match &e.data {
+        LogData::Wiki(w) => {
+            let who = match w.author {
+                Author::Steward => tr!(l, "改了", "Changed"),
+                Author::Person | Author::Relayed => tr!(l, "你改了", "You changed"),
             };
-            let page = s(&d["page"]);
-            let page = super::wiki::store::title(&page);
-            tr!(l, "{who}「{page}」：{}", "{who} {page}: {}", s(&d["line"]))
+            let page = super::wiki::store::title(&w.page);
+            tr!(l, "{who}「{page}」：{}", "{who} {page}: {}", w.line)
         }
-        LogKind::Suggested => tr!(
-            l,
-            "建议改你在「{}」里写的：{}",
-            "Suggested changing what you wrote in {}: {}",
-            s(&d["page"]),
-            s(&d["text"])
-        ),
-        LogKind::FollowUp => tr!(l, "记了一条跟进：{}", "Noted a follow-up: {}", s(&d["text"])),
-        LogKind::FollowUpChanged => {
-            tr!(l, "改了跟进「{}」：{}", "Changed the follow-up \"{}\": {}", s(&d["text"]), s(&d["why"]))
+        LogData::Suggested(g) => {
+            tr!(l, "建议改你在「{}」里写的：{}", "Suggested changing what you wrote in {}: {}", g.page, g.text)
         }
-        LogKind::FollowUpClosed => {
-            tr!(l, "关掉了跟进「{}」：{}", "Closed the follow-up \"{}\": {}", s(&d["text"]), s(&d["why"]))
+        LogData::FollowUp(f) => tr!(l, "记了一条跟进：{}", "Noted a follow-up: {}", f.text),
+        LogData::FollowUpChanged(c) => {
+            tr!(l, "改了跟进「{}」：{}", "Changed the follow-up \"{}\": {}", c.text, c.why)
         }
-        LogKind::Organized => tr!(l, "整理了 {} 条新内容", "Looked over {} new items", d["count"]),
-        LogKind::Inspected => match d["changed"].as_u64().unwrap_or(0) {
+        LogData::FollowUpClosed(c) => {
+            tr!(l, "关掉了跟进「{}」：{}", "Closed the follow-up \"{}\": {}", c.text, c.why)
+        }
+        LogData::Organized(o) => tr!(l, "整理了 {} 条新内容", "Looked over {} new items", o.count),
+        LogData::Inspected(i) => match i.changed {
             0 => tr!(l, "巡检了 Wiki：没有要改的", "Inspected the wiki: nothing needed changing"),
             n => tr!(l, "巡检了 Wiki：改了 {n} 处", "Inspected the wiki: {n} changes"),
         },
         // The brief's title needs the clock: `log_page` writes this row.
-        LogKind::Brief => String::new(),
-        LogKind::Judged => {
-            let told = d["told"].as_array().map(Vec::len).unwrap_or(0);
-            let skipped = d["skipped"].as_u64().unwrap_or(0);
+        LogData::Brief(_) => String::new(),
+        LogData::Judged(j) => {
+            let (told, skipped) = (j.told.len(), j.skipped);
             tr!(
                 l,
                 "看了 {} 件新来的事：告诉你 {told} 件，{skipped} 件没打扰",
                 "Looked at {} things that came in: told you of {told}, let {skipped} be",
-                d["count"]
+                j.count
             )
         }
-        LogKind::Digest => tr!(
+        LogData::Digest(d) => tr!(
             l,
             "把留下的 {} 件事列进对话（没用模型）",
             "Listed {} held things in the conversation (no model)",
-            d["count"]
+            d.count
         ),
-        LogKind::Delegated => tr!(l, "交给「{}」团队：{}", "Passed to the {} team: {}", s(&d["team"]), s(&d["goal"])),
-        LogKind::Drafted => tr!(
+        LogData::Delegated(d) => tr!(l, "交给「{}」团队：{}", "Passed to the {} team: {}", d.team, d.goal),
+        LogData::Drafted(d) => tr!(
             l,
             "起草了给「{}」团队的目标（草稿 {}）：{}，等你确认",
             "Drafted a goal for the {} team (draft {}): {}, for your go",
-            s(&d["team"]),
-            d["code"],
-            s(&d["goal"])
+            d.team,
+            d.code,
+            d.goal
         ),
-        LogKind::Relayed => tr!(l, "转给「{}」团队：{}", "Passed on to the {} team: {}", s(&d["team"]), s(&d["text"])),
-        LogKind::Answered => tr!(
+        LogData::Relayed(r) => tr!(l, "转给「{}」团队：{}", "Passed on to the {} team: {}", r.team, r.text),
+        LogData::Answered(a) => tr!(
             l,
             "替你回答了「{}」团队的提问 #{}：{}",
             "Answered the {} team's question #{} for you: {}",
-            s(&d["team"]),
-            d["n"],
-            s(&d["answer"])
+            a.team,
+            a.n,
+            a.answer
         ),
-        LogKind::Stopped => tr!(l, "停止了「{}」团队的任务", "Stopped the {} team's run", s(&d["team"])),
+        LogData::Stopped(s) => tr!(l, "停止了「{}」团队的任务", "Stopped the {} team's run", s.team),
     }
 }
 
@@ -182,27 +175,13 @@ fn kept(entries: &[&LogEntry], can_undo: impl Fn(&LogEntry) -> bool, l: Lang) ->
     entries
         .iter()
         .filter_map(|e| {
-            let label = kind_label(e.kind, l)?;
-            let d = &e.data;
-            let text = match e.kind {
-                LogKind::Wiki => {
-                    let page = super::wiki::store::title(d["page"].as_str().unwrap_or_default());
-                    format!("「{page}」{}", d["line"].as_str().unwrap_or_default())
-                }
-                LogKind::Suggested => tr!(
-                    l,
-                    "建议改「{}」：{}",
-                    "Suggests in {}: {}",
-                    d["page"].as_str().unwrap_or_default(),
-                    d["text"].as_str().unwrap_or_default()
-                ),
-                LogKind::FollowUp => d["text"].as_str().unwrap_or_default().to_string(),
-                LogKind::FollowUpChanged => {
-                    tr!(l, "改了：{}", "Changed: {}", d["text"].as_str().unwrap_or_default())
-                }
-                LogKind::FollowUpClosed => {
-                    tr!(l, "关掉：{}", "Closed: {}", d["text"].as_str().unwrap_or_default())
-                }
+            let label = kind_label(e.kind(), l)?;
+            let text = match &e.data {
+                LogData::Wiki(w) => format!("「{}」{}", super::wiki::store::title(&w.page), w.line),
+                LogData::Suggested(g) => tr!(l, "建议改「{}」：{}", "Suggests in {}: {}", g.page, g.text),
+                LogData::FollowUp(f) => f.text.clone(),
+                LogData::FollowUpChanged(c) => tr!(l, "改了：{}", "Changed: {}", c.text),
+                LogData::FollowUpClosed(c) => tr!(l, "关掉：{}", "Closed: {}", c.text),
                 _ => log_line(e, l),
             };
             Some(json!({
@@ -294,7 +273,7 @@ impl App {
             .iter()
             .filter(|m| m.kind != MessageKind::Brief)
             .map(|m| {
-                let by: Vec<&LogEntry> = week.iter().filter(|e| e.data["by"] == m.id.as_str()).collect();
+                let by: Vec<&LogEntry> = week.iter().filter(|e| e.by.as_deref() == Some(m.id.as_str())).collect();
                 Ok(json!({
                     "id": m.id,
                     "kind": m.kind,
@@ -393,7 +372,7 @@ impl App {
         // Briefs in WeChat are turned on only while connected; off, always.
         let brief_weixin_enabled = s.brief_weixin || self.db.weixin_link()?.is_some();
         let (wiki, pages) = self.wiki_view(&c, l)?;
-        let did_today = entries.iter().filter(|e| e.at >= midnight && kind_label(e.kind, l).is_some()).count();
+        let did_today = entries.iter().filter(|e| e.at >= midnight && kind_label(e.kind(), l).is_some()).count();
         let reading = sources.iter().filter(|s| s.enabled).count();
         Ok(json!({
             "name": s.name(),
@@ -496,9 +475,9 @@ impl App {
         let rows: Vec<(i64, Value)> = entries
             .iter()
             .filter_map(|e| {
-                let kind = kind_label(e.kind, l)?;
-                if e.kind == LogKind::Brief {
-                    let id = e.data["brief"].as_str().unwrap_or_default();
+                let kind = kind_label(e.kind(), l)?;
+                if let LogData::Brief(brief) = &e.data {
+                    let id = brief.brief.as_str();
                     let wrote = tr!(l, "写了{}", "Wrote {}", super::review::title(e.at, c, l).to_lowercase());
                     let kept = briefs.iter().any(|b| b.id == id);
                     let line = if kept { wrote } else { tr!(l, "{wrote}（已删除）", "{wrote} (deleted)") };
