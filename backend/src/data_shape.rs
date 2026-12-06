@@ -175,8 +175,109 @@ fn round_trip<T: Serialize + DeserializeOwned>(data: &Value) -> Vec<String> {
     problems
 }
 
+/// A sample read as its kind's struct and written back.
+type RoundTrip = fn(&Value) -> anyhow::Result<Value>;
+
+/// Samples of the kinds kept as typed structs (`check` reads them by round trip), every optional
+/// part and every variant filled in. Each is read as its struct and written back; the key paths of
+/// what comes back are what the snapshot records of the kind, so a field added, dropped or renamed
+/// changes the snapshot. A sample the struct no longer reads fails it: fill in the new field.
+fn typed_samples() -> Vec<(ConfigKind, RoundTrip, Vec<Value>)> {
+    fn back<T: Serialize + DeserializeOwned>(v: &Value) -> anyhow::Result<Value> {
+        Ok(serde_json::to_value(serde_json::from_value::<T>(v.clone())?)?)
+    }
+    let connector = json!({
+        "preset": "gmail", "url": "imaps://imap.gmail.com:993", "transport": "imap", "login": "password",
+        "header": "", "uses": "collect", "tools": ["t"], "known": ["t"], "readOnly": ["t"], "account": "a@b.c",
+        "me": ["a@b.c"], "reads": ["primary"], "titlesOnly": false, "both": ["github"], "signedAt": 1,
+    });
+    let item = |origin: Value, body: Value| {
+        let mut v =
+            json!({ "id": "i", "name": "n", "description": "", "origin": origin, "revision": "r", "updatedAt": 1 });
+        v.as_object_mut().unwrap().extend(body.as_object().unwrap().clone());
+        v
+    };
+    vec![
+        (
+            ConfigKind::Steward,
+            back::<crate::steward::Settings>,
+            vec![json!({
+                "name": "", "api": "openai", "baseUrl": "", "model": "m", "consentedAt": 1, "briefAt": "08:30",
+                "briefWeixin": false, "organizeMinutes": 30, "proactive": true, "quietFrom": "22:00",
+                "quietTo": "08:00", "keyVersion": "k", "teams": {}, "neverOff": ["codes"],
+                "never": [{ "kind": "word", "text": "x" }], "me": ["a@b.c"],
+            })],
+        ),
+        (
+            ConfigKind::StewardSource,
+            back::<crate::steward::Source>,
+            vec![json!({
+                "id": "s", "kind": "connector", "name": "n", "enabled": true, "path": "/p",
+                "records": [{ "of": "claude", "path": "/p" }], "janus": ["chats"],
+                "apps": [{ "app": "a", "tier": "collect", "since": 1 }], "connector": connector, "createdAt": 1,
+            })],
+        ),
+        (
+            ConfigKind::Loop,
+            back::<crate::orchestrator::LoopDef>,
+            vec![json!({
+                "id": "l", "workspace": "w", "name": "n", "prompt": "p", "schedule": { "cron": "0 9 * * *" },
+                "state": "active", "run": "r",
+            })],
+        ),
+        (
+            ConfigKind::LibraryItem,
+            back::<crate::library::Item>,
+            vec![
+                item(json!({ "type": "created" }), json!({ "kind": "skill" })),
+                item(
+                    json!({ "type": "folder", "path": "/p" }),
+                    json!({ "kind": "mcp", "server": { "transport": "stdio", "command": "c", "args": ["a"], "envKeys": ["K"] } }),
+                ),
+                item(
+                    json!({ "type": "git", "source": "s", "path": "p" }),
+                    json!({ "kind": "mcp", "server": { "transport": "http", "url": "https://x", "headerKeys": ["H"] } }),
+                ),
+                item(
+                    json!({ "type": "created" }),
+                    json!({ "kind": "mcp", "server": { "transport": "sse", "url": "https://x", "headerKeys": ["H"] } }),
+                ),
+            ],
+        ),
+        (
+            ConfigKind::LibrarySource,
+            back::<crate::library::Source>,
+            vec![json!({
+                "id": "s", "url": "u", "cloneUrl": "c", "repo": "o/n", "gitRef": "", "path": "", "commit": "c",
+                "fetchedAt": 1, "latest": "", "checkError": "", "checkedAt": 1,
+                "offers": [{ "kind": "skill", "path": "p", "name": "n", "description": "" }], "warnings": ["w"],
+            })],
+        ),
+    ]
+}
+
+/// The key paths of `v` under `at`: each object's keys, and what an array's items hold (`[]`).
+fn key_paths(v: &Value, at: &str, out: &mut std::collections::BTreeSet<String>) {
+    match v {
+        Value::Object(o) => {
+            for (k, x) in o {
+                let path = if at.is_empty() { k.clone() } else { format!("{at}.{k}") };
+                out.insert(path.clone());
+                key_paths(x, &path, out);
+            }
+        }
+        Value::Array(items) => {
+            for x in items {
+                key_paths(x, &format!("{at}[]"), out);
+            }
+        }
+        _ => {}
+    }
+}
+
 /// The data shape as `testdata/data_shape.json` records it: the data version, the tables a fresh
-/// database ends up with, and the registered fields of each kind.
+/// database ends up with, the registered fields of each kind, and the key paths of each kind kept
+/// as a typed struct.
 pub fn snapshot() -> anyhow::Result<Value> {
     let mut conn = rusqlite::Connection::open_in_memory()?;
     crate::migrations::upgrade(&mut conn, None)?;
@@ -190,10 +291,20 @@ pub fn snapshot() -> anyhow::Result<Value> {
         .map(|s| (s.kind.to_string(), json!({ "required": s.required, "optional": s.optional })))
         .collect::<serde_json::Map<_, _>>()
         .into();
+    let mut typed = serde_json::Map::new();
+    for (kind, back, samples) in typed_samples() {
+        let mut paths = std::collections::BTreeSet::new();
+        for s in &samples {
+            let v = back(s).map_err(|e| anyhow::anyhow!("{kind} 的样本读不出来，按新的结构补上：{e}"))?;
+            key_paths(&v, "", &mut paths);
+        }
+        typed.insert(kind.to_string(), json!(paths));
+    }
     Ok(json!({
         "dataVersion": crate::migrations::latest(),
         "tables": tables,
         "kinds": kinds,
+        "typedKinds": typed,
         "connectionFields": connection_fields(),
         "workspaceMembers": { "required": MEMBER_ENTRY.0, "optional": MEMBER_ENTRY.1 },
     }))
