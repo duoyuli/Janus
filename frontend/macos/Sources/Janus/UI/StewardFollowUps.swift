@@ -40,6 +40,10 @@ struct StewardFollowUpRow: View {
                     }
                 }
                 .font(.caption)
+                // Closed by the steward, with what it rests on (the server's words).
+                if let closed = row["closed"].string {
+                    Text(closed).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                }
             }
             Spacer(minLength: 8)
             if row["sendable"].truthy {

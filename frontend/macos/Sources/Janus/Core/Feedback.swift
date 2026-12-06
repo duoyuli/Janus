@@ -50,12 +50,12 @@ enum Feedback {
 
 extension AppStore {
     /// Opens GitHub's new-issue page with what the person wrote, puts an over-long body on the
-    /// clipboard, and closes the sheet. An app a test drives keeps the link instead of opening it.
+    /// clipboard, and clears what was written. An app a test drives keeps the link instead of opening it.
     func sendFeedback(_ text: String, withInfo: Bool) {
         let body = Feedback.body(text, info: withInfo ? Feedback.info(version: Updater.shared.current) : nil)
         let (url, clipboard) = Feedback.link(repo: Feedback.repo, title: Feedback.title(text), body: body)
         feedbackLink = url
-        givingFeedback = false
+        feedbackText = ""
         if !Snapshots.active {
             if let clipboard { copyText(clipboard) }
             NSWorkspace.shared.open(url)

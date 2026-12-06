@@ -33,7 +33,7 @@ def run(ctx, c):
                    "open steward", "steward-page teams")
     teams = st["steward"]["teams"]
     row = next(r for r in teams["rows"] if r["id"] == ws)
-    c(st["stewardPage"] == "teams" and st["stewardSettings"] is False, "工具栏有「与团队协作」一页，不在管家设置里")
+    c(st["stewardPage"] == "teams" and st["settings"] is False, "工具栏有「与团队协作」一页，不在设置里")
     c([x["title"] for x in teams["flow"]] == ["你说一句", "管家选团队、写目标", "派出，或先问你", "团队做，消息回到对话"],
       "「怎么协作」按四步写出流程")
     c(row["access"] == "off" and [x["access"] for x in teams["choices"]] == ["off", "ask", "auto"],

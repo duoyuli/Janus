@@ -8,7 +8,7 @@ import SwiftUI
 // @project-doc docs/architecture/20261031-frontend.md#steward
 
 /// The wiki part of the context page: when the steward last looked over what came in and next
-/// will (with a way to look now), how often it looks and what it does at night, the suggestions on what the person wrote, a way to start a page;
+/// will (with a way to look now; how often is set in Settings › 管家), the suggestions on what the person wrote, a way to start a page;
 /// then the pages on the left (the person's own first, the others by kind, each kind folded to
 /// its latest few) and the one open on the right.
 struct StewardWiki: View {
@@ -43,12 +43,12 @@ struct StewardWiki: View {
                 if status != .null {
                     Button(status["inspect"].str) { Task { await store.inspectStewardNow() } }
                         .disabled(status["busy"].truthy || wiki["empty"].string != nil)
+                    Button(L.text("多久整理一次…")) { store.openSettings(.organize) }
                 }
                 Button(L.text("在 Finder 中显示")) { NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: wiki["path"].str)]) }
                     .disabled(wiki["path"].str.isEmpty)
             }
         }
-        if status != .null { interval(status) }
         if adding { newPage(wiki["kinds"].array) }
         let suggestions = wiki["suggestions"].array
         if !suggestions.isEmpty {
@@ -76,21 +76,6 @@ struct StewardWiki: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
         }
-    }
-
-    /// How often it looks over what came in, chosen right here, followed by what a look and the
-    /// nightly inspection do: the line under the header, as the sources have theirs.
-    private func interval(_ status: JSON) -> some View {
-        let setup = view["setup"]
-        let chosen = Binding(get: { setup["organizeMinutes"].int ?? 0 }, set: { m in Task { await store.setStewardOrganize(minutes: m) } })
-        return HStack(alignment: .firstTextBaseline, spacing: 4) {
-            Picker(L.text("多久整理一次"), selection: chosen) {
-                ForEach(setup["organizeChoices"].array, id: \.self) { c in Text(c["label"].str).tag(c["minutes"].int ?? 0) }
-            }
-            .labelsHidden().fixedSize().controlSize(.small)
-            Text(status["note"].str).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-        }
-        .font(.caption)
     }
 
     private func newPage(_ kinds: [JSON]) -> some View {

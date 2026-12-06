@@ -17,8 +17,6 @@ struct MainView: View {
             }
         }
         .animation(Motion.quick(reduceMotion), value: store.showingSettings)
-        // Back from the settings a step of the guide opened: the guide again, on that step.
-        .onChange(of: store.showingSettings) { _, open in if !open { store.guide.comeBack() } }
         // What the app tells the person comes in at the top right, above the settings too, the
         // way the system's notifications do; never from below, over what they are working on. Only
         // the notice is animated, not the window under it.
@@ -64,17 +62,11 @@ struct MainView: View {
                 }
             }
         }
-        .sheet(isPresented: Binding(get: { store.editingWorkspace != nil }, set: { if !$0 { store.editingWorkspace = nil } }),
-               onDismiss: { store.guide.comeBack() }) {
+        .sheet(isPresented: Binding(get: { store.editingWorkspace != nil }, set: { if !$0 { store.editingWorkspace = nil } })) {
             if let ws = store.editingWorkspace { WorkspaceEditor(store: store, original: ws) }
         }
-        // The guide; a step's button closes it, and goes where the step is done once it is gone.
-        .sheet(isPresented: Binding(get: { store.guide.page != nil }, set: { if !$0 { store.guide.close() } }),
-               onDismiss: { store.guideDismissed() }) {
+        .sheet(isPresented: Binding(get: { store.guide.shown }, set: { if !$0 { store.guide.close() } })) {
             GuideSheet(store: store)
-        }
-        .sheet(isPresented: Binding(get: { store.givingFeedback }, set: { store.givingFeedback = $0 })) {
-            FeedbackSheet(store: store)
         }
         .sheet(isPresented: Binding(get: { store.editingBrief != nil }, set: { if !$0 { store.editingBrief = nil } })) {
             if let ws = store.editingBrief { BriefEditor(store: store, original: ws) }
@@ -165,10 +157,6 @@ struct Sidebar: View {
                         .font(.caption).foregroundStyle(.secondary)
                         .help(L.text("Janus 服务地址：\(store.api.base.host ?? ""):\(String(store.api.base.port ?? 80))"))
                     Spacer()
-                    Button { store.givingFeedback = true } label: { Label(L.text("反馈"), systemImage: "bubble.left") }
-                        .labelStyle(.iconOnly)
-                        .buttonStyle(.borderless)
-                        .help(L.text("反馈问题或想法，提交到 GitHub"))
                     Button { store.openSettings(store.settingsTab) } label: { Label(L.text("设置"), systemImage: "gearshape") }
                         .labelStyle(.iconOnly)
                         .buttonStyle(.borderless)
@@ -347,8 +335,6 @@ struct OnboardingBar: View {
                         Text(s.text).foregroundStyle(s.done ? .secondary : .primary).padding(.leading, -9)
                     }
                     Spacer()
-                    Button(L.text("看引导")) { store.guide.open() }
-                        .help(L.text("一步步带你配好，再讲讲怎么用"))
                     AgentSetupButton(store: store, place: .home)
                     if let next = steps.first(where: { !$0.done }) {
                         Button(next.text) { store.take(next.step) }
@@ -450,10 +436,8 @@ struct StewardButton: View {
     }
 
     var body: some View {
-        let n = store.steward?["today"]["proposals"].array.count ?? 0
-        SidebarItem(title: store.stewardName, selected: on, waiting: n, live: store.steward?["working"].string != nil,
+        SidebarItem(title: store.stewardName, selected: on, live: store.steward?["working"].string != nil,
                     help: L.text("你的管家：简报、跟进和个人 Wiki"),
-                    accessibility: n > 0 ? L.text("\(n) 个整理方案等你审批") : "",
                     action: { store.open(.steward) }) {
             Image(systemName: "person.crop.circle").foregroundStyle(on ? Color.primary : Color.secondary)
         }

@@ -182,18 +182,12 @@ struct StewardSourceCard: View {
                 switch source["kind"].str {
                 case "folder":
                     Text(L.tilde(source["path"].str)).font(.caption).foregroundStyle(.secondary).textSelection(.enabled)
-                    Toggle(isOn: Binding(get: { source["organize"].truthy }, set: { on in
-                        Task { await store.updateStewardSource(id, ["organize": JSON(on)]) }
-                    })) {
-                        Text(L.text("允许提整理方案（每次都要你逐项批准）"))
-                    }
-                    .toggleStyle(.checkbox).font(.callout)
                 case "sessions":
                     SessionFolders(store: store, source: source)
                 default:
                     NotificationApps(store: store, source: source)
-                    Divider()
-                    StewardProactive(store: store, setup: store.steward?["setup"] ?? .null, caption: store.steward?["seen"]["caption"].str ?? "")
+                    Button(L.text("主动提醒和安静时段…")) { store.openSettings(.proactive) }
+                        .buttonStyle(.link).font(.caption)
                 }
             }
         }
@@ -363,32 +357,5 @@ struct StewardNameRow: View {
 
     private func save() {
         Task { await store.setStewardName(draft) }
-    }
-}
-
-/// The model, consent, and deleting all it keeps.
-struct StewardSettings: View {
-    let store: AppStore
-    let view: JSON
-
-    var body: some View {
-        let setup = view["setup"]
-        SectionTitle(title: L.text("模型"))
-        Card { StewardModelForm(store: store, setup: setup) }
-        SectionTitle(title: L.text("隐私"))
-        Card {
-            SettingRow(title: L.text("同意读取并发给模型"),
-                       detail: setup["consented"].string.map { L.text("\($0) 同意的；撤回后管家停下。") + setup["withdrawNote"].str } ?? L.text("还没同意，管家不收集也不干活")) {
-                if setup["consented"].string != nil {
-                    Button(L.text("撤回")) { Task { await store.stewardConsent(false) } }
-                } else {
-                    Button(L.text("同意")) { Task { await store.stewardConsent(true) } }
-                }
-            }
-            Divider()
-            SettingRow(title: L.text("删除管家的全部数据"), detail: L.text("设置、密钥、信息源、收进来的内容、Wiki、跟进、对话和日志")) {
-                Button(L.text("全部删除…"), role: .destructive) { Task { await store.forgetSteward() } }
-            }
-        }
     }
 }

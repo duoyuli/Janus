@@ -3,8 +3,8 @@ import SwiftUI
 /// The steward's page: setting it up (the model, then consent to send what the sources
 /// hold to it), then its pages, a segment each in the window's toolbar: the conversation, laid out
 /// as a chat is, with what waits for approval and the follow-ups at its head; the briefs; its
-/// context: the sources, the wiki it writes, and what it did; and how it works with the teams. Its name, model, privacy and
-/// WeChat are in its settings sheet, behind the toolbar's gear. Everything shown is the server's
+/// context: the sources, the wiki it writes, and what it did; and how it works with the teams. How it is
+/// set (its name, model, WeChat, brief, reminders, teams, privacy) is Settings › 管家. Everything shown is the server's
 /// view (`GET /api/steward`); the page only lays it out and sends what the person does.
 // @project-doc docs/architecture/20261031-frontend.md#steward
 struct StewardView: View {
@@ -56,18 +56,6 @@ struct StewardView: View {
         .sheet(isPresented: Binding(get: { store.stewardSend != nil }, set: { if !$0 { store.stewardSend = nil } })) {
             StewardFollowUpSendSheet(store: store)
         }
-        .sheet(isPresented: Binding(get: { store.stewardProposal != nil }, set: { if !$0 { store.stewardProposal = nil } })) {
-            if let p = a["today"]["proposals"].array.first(where: { $0["id"].str == store.stewardProposal }) {
-                StewardProposalSheet(store: store, proposal: p) { store.stewardProposal = nil }
-            } else {
-                // Decided meanwhile (or from another window): nothing left to approve.
-                VStack(spacing: 12) {
-                    Text(L.text("这个方案已经处理过了")).foregroundStyle(.secondary)
-                    Button(L.text("关闭")) { store.stewardProposal = nil }
-                }
-                .padding(24).frame(width: 360)
-            }
-        }
         .navigationTitle(store.stewardName)
         .toolbar {
             if ready {
@@ -78,14 +66,7 @@ struct StewardView: View {
                     .pickerStyle(.segmented)
                     .fixedSize()
                 }
-                ToolbarItem {
-                    Button { store.stewardSettingsOpen = true } label: { Label(L.text("管家设置"), systemImage: "gearshape") }
-                        .help(L.text("名字、模型、隐私、整理和微信"))
-                }
             }
-        }
-        .sheet(isPresented: Binding(get: { store.stewardSettingsOpen }, set: { store.stewardSettingsOpen = $0 })) {
-            StewardSettingsSheet(store: store)
         }
         .task { await store.loadSteward() }
     }
@@ -114,7 +95,7 @@ struct StewardAvatar: View {
 }
 
 /// Above the conversation, as above a chat: the steward, its model and what it watches (the
-/// server's `glance`); WeChat's state on the right once it was connected, a way to its settings.
+/// server's `glance`); WeChat's state on the right once it was connected, a way to Settings › 管家 › 微信.
 struct StewardIdentity: View {
     let store: AppStore
     let view: JSON
@@ -131,17 +112,14 @@ struct StewardIdentity: View {
             }
             Spacer()
             if linked {
-                Button {
-                    store.stewardSettingsTab = .weixin
-                    store.stewardSettingsOpen = true
-                } label: {
+                Button { store.openSettings(.weixin) } label: {
                     HStack(spacing: 5) {
                         Circle().fill(w["state"].str == "connected" ? Color.weixin : Color.orange).frame(width: 7, height: 7)
                         Text(L.text("微信 · \(w["title"].str)"))
                     }
                 }
                 .buttonStyle(.borderless)
-                .help(L.text("微信的连接，在管家设置里"))
+                .help(L.text("微信的连接，在设置 › 管家里"))
             }
         }
     }
@@ -188,7 +166,7 @@ struct StewardConversation: View {
                         if let w = view["working"].string {
                             HStack(spacing: 8) { ProgressView().controlSize(.small); Text(w).font(.callout).foregroundStyle(.secondary) }
                         } else if let f = view["failure"].string {
-                            Note(text: L.text("上次没做成：\(f)"), tone: .red)
+                            Note(text: f, tone: .red)
                         }
                         Color.clear.frame(height: 1).id("end")
                     }
@@ -259,9 +237,9 @@ struct StewardConversation: View {
     }
 }
 
-/// At the head of the conversation, as a chat's plan sits at the head of its card: each proposal
-/// that waits for approval on a line with 「看看再批」, and the follow-ups on one line that opens
-/// into the list (send to a team, tick, delete). Nothing when neither has anything.
+/// At the head of the conversation, as a chat's plan sits at the head of its card: each goal the
+/// steward drafted for a team, and the follow-ups on one line that opens into the list (send to a
+/// team, tick, delete). Nothing when neither has anything.
 struct StewardStrip: View {
     let store: AppStore
     let view: JSON
@@ -270,9 +248,8 @@ struct StewardStrip: View {
     var body: some View {
         let t = view["today"]
         let drafts = view["teams"]["drafts"].array
-        let proposals = t["proposals"].array
         let followUps = t["followUps"].array
-        if !drafts.isEmpty || !proposals.isEmpty || !followUps.isEmpty {
+        if !drafts.isEmpty || !followUps.isEmpty {
             // As tall as it is while the card has room, scrolling in place when not: a long list of
             // follow-ups never pushes the conversation and its field out of the window.
             Yielding {
@@ -281,20 +258,8 @@ struct StewardStrip: View {
                         if i > 0 { Divider().padding(.leading, 12) }
                         StewardDraftLine(store: store, draft: d)
                     }
-                    ForEach(Array(proposals.enumerated()), id: \.element["id"].str) { i, p in
-                        if i > 0 || !drafts.isEmpty { Divider().padding(.leading, 12) }
-                        HStack(spacing: 8) {
-                            Text(L.text("等你批")).fontWeight(.semibold).foregroundStyle(Tone.amber.color)
-                            Text(p["title"].str).lineLimit(1)
-                            Text(L.text("\(p["source"].str) · \(p["changes"].array.count) 项改动 · \(p["at"].str)"))
-                                .foregroundStyle(.secondary).lineLimit(1)
-                            Spacer(minLength: 8)
-                            Button(L.text("看看再批")) { store.stewardProposal = p["id"].str }.buttonStyle(.primary).controlSize(.small)
-                        }
-                        .padding(.horizontal, 12).padding(.vertical, 7)
-                    }
                     if !followUps.isEmpty {
-                        if !proposals.isEmpty || !drafts.isEmpty { Divider().padding(.leading, 12) }
+                        if !drafts.isEmpty { Divider().padding(.leading, 12) }
                         followUpLine(followUps)
                         if open {
                             VStack(alignment: .leading, spacing: 8) {
@@ -454,42 +419,6 @@ private struct StewardImage: View {
     }
 }
 
-/// The steward's settings, behind the gear of its toolbar: what the person set that is not about
-/// its sources or briefs. A tab for its name, model, privacy and how often it organizes, and one
-/// for WeChat; each part saves on its own, as Settings does, and 「完成」 closes the sheet.
-// @project-doc docs/architecture/20261031-frontend.md#steward
-struct StewardSettingsSheet: View {
-    let store: AppStore
-
-    var body: some View {
-        let view = store.steward ?? .null
-        SheetLayout(title: L.text("管家设置"), subtitle: L.text("它叫什么、用哪个模型、能读到多少，以及微信")) {
-            StewardAvatar(size: 34)
-        } trailing: {
-            Picker(L.text("设置的页面"), selection: Binding(get: { store.stewardSettingsTab }, set: { store.stewardSettingsTab = $0 })) {
-                ForEach(StewardSettingsTab.allCases) { t in Text(t.title).tag(t) }
-            }
-            .pickerStyle(.segmented).labelsHidden().fixedSize()
-        } content: {
-            VStack(alignment: .leading, spacing: 16) {
-                switch store.stewardSettingsTab {
-                case .general:
-                    Card { StewardNameRow(store: store, name: view["setup"]["name"].str, shown: view["name"].str) }
-                    StewardSettings(store: store, view: view)
-                case .weixin:
-                    StewardWeixin(store: store, w: view["weixin"])
-                }
-            }
-        } footer: {
-            Spacer(minLength: 0)
-            Button(L.text("完成")) { store.stewardSettingsOpen = false }
-                .buttonStyle(.primary)
-                .keyboardShortcut(.cancelAction)
-        }
-        .frame(minWidth: 640, idealWidth: 680, minHeight: 480, idealHeight: 640)
-    }
-}
-
 /// The first two steps: the model, then consent. The third (sources) is the sources page.
 struct StewardSetup: View {
     let store: AppStore
@@ -642,55 +571,3 @@ struct StewardConsent: View {
     }
 }
 
-/// A proposal to change a folder, as a form sheet: each change with a box to keep or leave it out,
-/// what approving never does, and the answers: 「不用了」 drops the proposal, the main action makes
-/// only the ticked changes; Cancel (Esc) closes it undecided.
-// @project-doc docs/domains/20261202-steward.md#folder_changes
-struct StewardProposalSheet: View {
-    let store: AppStore
-    let proposal: JSON
-    /// After the person answered.
-    var answered: () -> Void = {}
-    @Local private var left: Set<Int> = []
-    @Local private var busy = false
-
-    var body: some View {
-        let changes = proposal["changes"].array
-        let picked = changes.map { $0["index"].int ?? 0 }.filter { !left.contains($0) }
-        SheetLayout(title: proposal["title"].str, subtitle: "\(proposal["source"].str) · \(proposal["at"].str)") {
-            VStack(alignment: .leading, spacing: 10) {
-                if !proposal["why"].str.isEmpty {
-                    Text(proposal["why"].str).font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-                }
-                Text(L.text("会改的（\(picked.count)/\(changes.count)）")).font(.subheadline.weight(.semibold))
-                VStack(alignment: .leading, spacing: 4) {
-                    ForEach(changes, id: \.self) { c in
-                        let i = c["index"].int ?? 0
-                        Toggle(isOn: Binding(get: { !left.contains(i) }, set: { on in if on { left.remove(i) } else { left.insert(i) } })) {
-                            HStack(spacing: 6) {
-                                Image(systemName: c["kind"].str == "mkdir" ? "folder.badge.plus" : "arrow.right.doc.on.clipboard")
-                                    .foregroundStyle(.secondary).accessibilityHidden(true)
-                                Text(c["line"].str).font(.system(.callout, design: .monospaced)).textSelection(.enabled)
-                            }
-                        }
-                        .toggleStyle(.checkbox)
-                    }
-                }
-                Text(L.text("不会动的")).font(.subheadline.weight(.semibold))
-                VStack(alignment: .leading, spacing: 3) {
-                    ForEach(proposal["keeps"].array.map(\.str), id: \.self) { k in
-                        Label(k, systemImage: "checkmark.shield").font(.callout).foregroundStyle(.secondary)
-                    }
-                }
-                Text(L.text("批准时按文件夹现在的样子再查一遍；做完可以在「操作记录」里撤销。")).font(.caption).foregroundStyle(.secondary)
-            }
-        } footer: {
-            SheetActions(primary: picked.count == changes.count ? L.text("全部批准") : L.text("批准选中的 \(picked.count) 项"),
-                         busy: busy, disabled: picked.isEmpty,
-                         secondary: (L.text("不用了"), { Task { busy = true; await store.dismissProposal(proposal["id"].str); busy = false; answered() } })) {
-                Task { busy = true; await store.approveProposal(proposal["id"].str, changes: picked); busy = false; answered() }
-            }
-        }
-        .frame(minWidth: 560, idealWidth: 600, minHeight: 360, idealHeight: 480)
-    }
-}

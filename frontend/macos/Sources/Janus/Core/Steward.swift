@@ -2,8 +2,8 @@ import Foundation
 
 /// The steward's pages, in the order of the toolbar's segments: the conversation (with what
 /// waits for approval and the follow-ups at its head), the briefs to look back at, its context
-/// (`StewardContext`), and how it works with the teams. Its name, model, privacy and WeChat are
-/// in its settings sheet (`StewardSettingsTab`).
+/// (`StewardContext`), and how it works with the teams. How it is set is Settings › 管家
+/// (`StewardSettingsView`).
 enum StewardPage: String, CaseIterable, Identifiable {
     case home, briefs, context, teams
     var id: String { rawValue }
@@ -37,20 +37,6 @@ enum StewardContext: String, CaseIterable, Identifiable {
         case .sources: "tray.and.arrow.down"
         case .wiki: "book.closed"
         case .log: "checklist"
-        }
-    }
-}
-
-/// The tabs of the steward's settings sheet: what the person set that is not about its sources,
-/// briefs or teams (those are on their pages).
-enum StewardSettingsTab: String, CaseIterable, Identifiable {
-    case general, weixin
-    var id: String { rawValue }
-
-    var title: String {
-        switch self {
-        case .general: L.text("通用")
-        case .weixin: L.text("微信")
         }
     }
 }
@@ -232,12 +218,6 @@ extension AppStore {
         if notificationApps[source] != r { notificationApps[source] = r }
     }
 
-    /// Approve the changes of a proposal at `changes` (their `index`).
-    func approveProposal(_ id: String, changes: [Int]) async {
-        guard let r = await stewardDo("POST", "/proposals/\(API.q(id))/approve", ["changes": JSON.array(changes.map { JSON($0) })], failed: L.text("没整理成")) else { return }
-        if let e = r["error"].string { show(L.text("做了 \(r["done"].int ?? 0) 项，后面的停下了：\(e)")) } else { show(L.text("整理好了：\(r["done"].int ?? 0) 项，可以在「操作记录」里撤销")) }
-    }
-
     /// What the steward may do with the team of workspace `id`: `off`, `ask` or `auto`.
     func setStewardTeam(_ id: String, access: String) async {
         await saveStewardSettings(["teams": [id: JSON(access)]])
@@ -255,14 +235,8 @@ extension AppStore {
         await stewardDo("POST", "/drafts/\(API.q(id))/decline", failed: L.text("没存上"))
     }
 
-    func dismissProposal(_ id: String) async {
-        await stewardDo("POST", "/proposals/\(API.q(id))/dismiss", failed: L.text("没存上"))
-    }
-
     func undoSteward(_ id: String) async {
-        guard let r = await stewardDo("POST", "/log/\(API.q(id))/undo", failed: L.text("没撤销成")) else { return }
-        let left = r["left"].array.map(\.str)
-        show(left.isEmpty ? L.text("已撤销") : L.text("撤销了，这些没能移回：\(left.joined(separator: L.text("、")))"))
+        if await stewardDo("POST", "/log/\(API.q(id))/undo", failed: L.text("没撤销成")) != nil { show(L.text("已撤销")) }
     }
 
     /// Delete a brief; the page goes on with the latest. The button asks first.
@@ -374,7 +348,6 @@ extension AppStore {
     func forgetSteward() async {
         guard confirm(L.text("删除管家的全部数据？"), L.text("模型设置、密钥、信息源、收进来的内容、个人 Wiki、跟进、对话和日志都删掉，删了就找不回来。原来的文件不受影响。"), ok: L.text("全部删除")) else { return }
         await stewardDo("DELETE", "", failed: L.text("没删掉"))
-        stewardSettingsOpen = false
         stewardPage = .home
         stewardContext = .wiki
         stewardBrief = nil

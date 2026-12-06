@@ -1,7 +1,7 @@
 import AppKit
 import SwiftUI
 
-/// The same permission checklist is used in Settings › 通用 and after installation or an update.
+/// The same permission checklist is used in Settings › 权限 and after installation or an update.
 /// The caller supplies the title and the scroll view.
 struct MacPermissionsView: View {
     let permissions: MacPermissions

@@ -239,26 +239,22 @@ TEXTS = {
             "H2": {"summary": "All 23 links resolve.", "verdict": "approved", "checks": [{"method": "command", "evidence": "lychee docs/onboarding.md: 23 OK, 0 errors"}],
                    "evidence": ["lychee docs/onboarding.md: 23 OK, 0 errors"]},
         },
-        # The steward: a Downloads folder it may organize, what the person said in Claude
+        # The steward: a Downloads folder it reads, what the person said in Claude
         # Code, and three exchanges. `files` are the folder's; `said` the person's session lines.
         "steward": {
             "folder": "Downloads",
             "files": {"Q3 revenue report.xlsx": "", "Contract draft - Northwind.docx": "", "Invoice 2026-11.pdf": "",
                       "notes from the offsite.txt": "Offsite notes: hire a second QA engineer, move the release to Thursdays."},
             "said": ["I promised Maria the Q3 revenue report by Friday", "Tell Sam the API docs will be ready Wednesday"],
-            "brief": "## Today\n- Maria is waiting on the **Q3 revenue report**; you promised it by Friday.\n- Sam asked about the API docs; you said Wednesday.\n- Your Downloads folder has two documents worth filing.",
+            "brief": "## Today\n- Maria is waiting on the **Q3 revenue report**; you promised it by Friday.\n- Sam asked about the API docs; you said Wednesday.\n- Your Downloads folder has the Northwind contract draft you may want to review.",
             "talk": [
                 ("Who is waiting on me this week?",
                  [("add_follow_up", {"text": "Send Maria the Q3 revenue report by Friday"}),
                   ("add_follow_up", {"text": "Send Sam the API docs by Wednesday"})],
                  "Two people:\n\n- **Maria** is waiting on the Q3 revenue report; you promised it by Friday.\n- **Sam** asked about the API docs; you said Wednesday.\n\nBoth are on your follow-ups.\n\nBased on: Agent sessions, 2 items"),
-                ("My Downloads folder is a mess, can you tidy it up?",
-                 [("propose_folder_changes", {"title": "File the documents in Downloads", "why": "Reports and contracts are mixed with everything else; a Documents folder keeps them together.",
-                                              "changes": [{"op": "mkdir", "path": "Documents"},
-                                                          {"op": "move", "from": "Q3 revenue report.xlsx", "to": "Documents/Q3 revenue report.xlsx"},
-                                                          {"op": "move", "from": "Contract draft - Northwind.docx", "to": "Documents/Contract draft - Northwind.docx"},
-                                                          {"op": "move", "from": "Invoice 2026-11.pdf", "to": "Documents/Invoice 2026-11.pdf"}]})],
-                 "I proposed a new Documents folder for the report, the contract and the invoice. Approve the moves you want above the chat; nothing is deleted or overwritten."),
+                ("I sent Sam the API docs this morning",
+                 [("close_follow_up", {"id": "Send Sam the API docs by Wednesday", "why": "You sent Sam the API docs this morning."})],
+                 "Closed the follow-up for Sam's API docs. Maria's Q3 revenue report is still open."),
                 ("I'm in Berlin Tuesday to Thursday next week",
                  [("edit_page", {"page": time.strftime("%Y-%m-%d"), "kind": "journal", "add": [{"section": "What happened", "text": "Said they'll be in Berlin Tuesday to Thursday next week"}]})],
                  "Noted."),
@@ -359,19 +355,15 @@ TEXTS = {
             "files": {"第三季度营收报表.xlsx": "", "合作合同草稿-星河.docx": "", "发票-2026-11.pdf": "",
                       "团建会议记录.txt": "团建会议记录：再招一名测试，发布改到每周四。"},
             "said": ["我答应王总周五前把第三季度营收报表发给他", "跟小李说接口文档周三前给他"],
-            "brief": "## 今天\n- 王总在等**第三季度营收报表**，你答应了周五前发。\n- 小李问接口文档，你说周三前给他。\n- 下载文件夹里有两份文档值得归档。",
+            "brief": "## 今天\n- 王总在等**第三季度营收报表**，你答应了周五前发。\n- 小李问接口文档，你说周三前给他。\n- 下载文件夹里有星河的合同草稿，可能要看一眼。",
             "talk": [
                 ("这周有谁在等我回复？",
                  [("add_follow_up", {"text": "周五前把第三季度营收报表发给王总"}),
                   ("add_follow_up", {"text": "周三前把接口文档发给小李"})],
                  "有两位：\n\n- **王总**在等第三季度营收报表，你答应了周五前发。\n- **小李**问接口文档，你说周三前给他。\n\n都记成了跟进。\n\n依据：Agent 会话 2 条"),
-                ("下载文件夹有点乱，帮我理一下",
-                 [("propose_folder_changes", {"title": "把下载里的文档归档", "why": "报表、合同和发票混在下载里，放进「文档」好找。",
-                                              "changes": [{"op": "mkdir", "path": "文档"},
-                                                          {"op": "move", "from": "第三季度营收报表.xlsx", "to": "文档/第三季度营收报表.xlsx"},
-                                                          {"op": "move", "from": "合作合同草稿-星河.docx", "to": "文档/合作合同草稿-星河.docx"},
-                                                          {"op": "move", "from": "发票-2026-11.pdf", "to": "文档/发票-2026-11.pdf"}]})],
-                 "提了一个方案：新建「文档」，把报表、合同和发票移进去。在对话上方逐项批准，不删除、不覆盖任何文件。"),
+                ("接口文档今天上午已经发给小李了",
+                 [("close_follow_up", {"id": "周三前把接口文档发给小李", "why": "你说今天上午已经发给小李了。"})],
+                 "关掉了给小李发接口文档那条跟进。王总的第三季度营收报表还开着。"),
                 ("下周二到周四我在上海出差",
                  [("edit_page", {"page": time.strftime("%Y-%m-%d"), "kind": "journal", "add": [{"section": "发生了什么", "text": "说下周二到周四在上海出差"}]})],
                  "记下了。"),
@@ -410,7 +402,7 @@ def content(t):
 
 def steward(api, t, lines):
     """The steward set up on the demonstration data, its lines file written to `lines`:
-    a brief, and three exchanges that leave follow-ups, a folder proposal and a line in the wiki."""
+    a brief, and three exchanges that note follow-ups, close one and add a line to the wiki."""
     a = t["steward"]
     folder = os.path.join(BASE, "host", a["folder"])
     os.makedirs(folder)
@@ -424,13 +416,13 @@ def steward(api, t, lines):
             f.write(json.dumps({"type": "user", "cwd": "/work/ledger", "message": {"role": "user", "content": said}}, ensure_ascii=False) + "\n")
     api("PUT", "/api/steward/settings", {"api": "anthropic", "baseUrl": "https://api.anthropic.com", "model": "claude-haiku-5-5", "key": "demo-not-a-key"})
     api("POST", "/api/steward/consent", {"agree": True})
-    source = api("POST", "/api/steward/sources", {"kind": "folder", "path": folder, "organize": True})["id"]
+    api("POST", "/api/steward/sources", {"kind": "folder", "path": folder})
     api("POST", "/api/steward/sources", {"kind": "sessions"})
     # The brief's prompt is in the language the Mac app gives agents.
     script = [{"when": when, "say": a["brief"]} for when in ("写今天的简报", "Write today's brief")]
     for said, calls, reply in a["talk"]:
         script.append({"when": said, "say": reply,
-                       "calls": [[name, dict(args, source=source) if name == "propose_folder_changes" else args] for name, args in calls]})
+                       "calls": [[name, args] for name, args in calls]})
     with open(lines, "w") as f:
         json.dump(script, f, ensure_ascii=False)
     api("POST", "/api/steward/brief", None, 120)

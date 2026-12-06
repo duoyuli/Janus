@@ -45,7 +45,7 @@
 5. 执行 `frontend/macos/scripts/package.sh --version <标签去掉 v>`（先按 lockfile 构建 Web 客户端，服务编译时把它嵌进去；服务和应用互不依赖，同时编译），得到 `dist/Janus.app`、`dist/Janus-<版本>.dmg` 和[更新部分](#update_parts)。
 6. 检查应用、服务和内置 Node.js 都是 arm64，校验签名；把两个更新部分重新拼装成应用再校验一次签名（更新器就是这样拼装的）；计算 SHA-256 写入 `SHA256SUMS.txt`（只写文件名，下载后在同一目录执行 `shasum -a 256 -c SHA256SUMS.txt` 即可核对）。
 7. 上传为工作流产物（`Janus-<版本>`），`dmg` 到此结束，本机运行器空出来。
-8. `publish` 用 `release-channel.sh` 再取一次渠道；等这次运行（或上面说的备用运行）出现 `Janus-<版本>` 产物并下载（本机的 `dmg` 失败、或备用运行没成功时停下，最多等 50 分钟），再等这个提交的 CI 通过（见第 3 步）：先等安装包，本机离线时 10 分钟一到就能起备用运行，不用先等 CI。然后创建同名的 GitHub Release（测试版是 prerelease；已存在时覆盖上传并刷新说明），附上 DMG、更新部分、`update.json` 和校验和。Release 说明由 `CHANGELOG.md` 中「`## <版本>`」一节（中英双语）加上中英文的首次打开步骤和系统权限提示组成；找不到这一节时工作流失败。首次打开的 Gatekeeper 放行与资源访问授权分别说明，升级后可在「设置 › 通用 › macOS 权限」处理后者。
+8. `publish` 用 `release-channel.sh` 再取一次渠道；等这次运行（或上面说的备用运行）出现 `Janus-<版本>` 产物并下载（本机的 `dmg` 失败、或备用运行没成功时停下，最多等 50 分钟），再等这个提交的 CI 通过（见第 3 步）：先等安装包，本机离线时 10 分钟一到就能起备用运行，不用先等 CI。然后创建同名的 GitHub Release（测试版是 prerelease；已存在时覆盖上传并刷新说明），附上 DMG、更新部分、`update.json` 和校验和。Release 说明由 `CHANGELOG.md` 中「`## <版本>`」一节（中英双语）加上中英文的首次打开步骤和系统权限提示组成；找不到这一节时工作流失败。首次打开的 Gatekeeper 放行与资源访问授权分别说明，升级后可在「设置 › 权限」处理后者。
 
 发布一个稳定版本或测试版的完整操作见[发布步骤](#release_steps)。
 

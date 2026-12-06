@@ -1,8 +1,7 @@
 import SwiftUI
 
-/// Settings › 通用: language, time zone, appearance, the send key and the guide again, then the update section and 权限: the macOS
-/// permissions Janus needs, and what of the person's home folder agents may use (本机环境). Other places
-/// (the update badge, "Check for Updates…") open this pane at a section through `AppStore.generalSection`.
+/// Settings › 通用: language, time zone, appearance, the send key and the guide again, then the update section. Other places
+/// (the update badge, "Check for Updates…") open this pane at it through `AppStore.settingsSection`.
 // @project-doc docs/architecture/20261031-frontend.md#screens
 struct GeneralSettingsView: View {
     let store: AppStore
@@ -14,16 +13,8 @@ struct GeneralSettingsView: View {
             ScrollView {
                 content
             }
-            .onAppear { scroll(proxy) }
-            .onChange(of: store.generalSection) { scroll(proxy) }
+            .scrollsOnce(proxy, to: Binding(get: { store.settingsSection }, set: { store.settingsSection = $0 }))
         }
-    }
-
-    private func scroll(_ proxy: ScrollViewProxy) {
-        guard let section = store.generalSection else { return }
-        store.generalSection = nil
-        // On first appearance the sections are laid out after this call; scroll on the next turn.
-        DispatchQueue.main.async { withAnimation { proxy.scrollTo(section, anchor: .top) } }
     }
 
     private var content: some View {
@@ -59,21 +50,13 @@ struct GeneralSettingsView: View {
                 ChoiceBar(items: SendKey.allCases, selected: sendKey, label: L.text("发送消息"), title: \.title) { SendKeySetting.shared.value = $0 }
             }
             Divider()
-            SettingRow(title: L.text("新手引导"), detail: L.text("一步步配好 Agent、数字员工和工作区，再讲讲怎么用")) {
+            SettingRow(title: L.text("新手引导"), detail: L.text("复制一句话交给你电脑上的 Agent，由它配好 Janus")) {
                 Button(L.text("重新看一遍")) { store.replayGuide() }
             }
             Divider()
             sectionTitle(L.text("更新"))
-                .id(GeneralSection.updates)
+                .id(SettingsSection.updates)
             UpdatesView()
-            Divider()
-            sectionTitle(L.text("权限"))
-                .id(GeneralSection.permissions)
-            Text(L.text("macOS 权限")).font(.headline)
-            MacPermissionsView(permissions: store.permissions)
-            Text(L.text("本机环境")).font(.headline).padding(.top, 10)
-                .id(GeneralSection.hostEnv)
-            HostEnvView(store: store)
         }
         .frame(maxWidth: 760, alignment: .leading)
         .padding(20)

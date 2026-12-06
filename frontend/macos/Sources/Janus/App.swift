@@ -203,7 +203,7 @@ struct JanusCommands: Commands {
         }
         CommandGroup(replacing: .help) {
             Button(L.text("新手引导")) { store?.replayGuide() }.disabled(store == nil)
-            Button(L.text("反馈问题…")) { store?.givingFeedback = true }.disabled(store == nil)
+            Button(L.text("反馈问题…")) { store?.openSettings(.feedback) }.disabled(store == nil)
             Button(L.text("打开 Janus 日志")) { model.openLogs() }
         }
     }

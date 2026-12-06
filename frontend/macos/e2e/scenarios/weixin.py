@@ -82,7 +82,7 @@ def message(mid, sender, text, context):
 
 @scenario("weixin", own=True, budget=45)
 def weixin(ctx, c):
-    """管家接微信：管家设置的「微信」页签先写明经过微信的服务器才连；应用画出服务端给的二维码，在 Mac 上输入手机显示的数字（输错一次重输）后连上，凭据只在密钥文件里；手机上扫码的人发来的话写进对话、标着「微信」，回答带着那条消息的 context_token 发回去，回答下写「已发回微信」；别人发的不进对话；在简报面板里选了「简报同时发到 微信」后，写好的简报带着最近那条消息的 context_token 发到微信，简报页写「已发到微信」；令牌失效时页签写着连接失效；断开后凭据删掉、通知了 iLink；应用显示的每一块都和服务端的视图一致"""
+    """管家接微信：设置 › 管家的「微信」先写明经过微信的服务器才连；应用画出服务端给的二维码，在 Mac 上输入手机显示的数字（输错一次重输）后连上，凭据只在密钥文件里；手机上扫码的人发来的话写进对话、标着「微信」，回答带着那条消息的 context_token 发回去，回答下写「已发回微信」；别人发的不进对话；在设置 › 管家的每日简报里选了「同时发到微信」后，写好的简报带着最近那条消息的 context_token 发到微信，简报页写「已发到微信」；令牌失效时微信一节写着连接失效；断开后凭据删掉、通知了 iLink；应用显示的每一块都和服务端的视图一致"""
     ilink = ILink()
     try:
         with ctx.private("weixin", JANUS_WEIXIN_URL=ilink.url) as ctx:
@@ -105,12 +105,12 @@ def run(ctx, c, ilink):
                                                "key": "sk-e2e-weixin-0123456789"})
     ctx.api("POST", "/api/steward/consent", {"agree": True})
 
-    st = same("应用的微信页签：没连", lambda w: (w["state"], w["intro"], w["button"]), "steward-page weixin", want=lambda p: p[0] == "off")
+    st = same("应用的微信一节：没连", lambda w: (w["state"], w["intro"], w["button"]), "open settings:weixin", want=lambda p: p[0] == "off")
     w = st["steward"]["weixin"]
-    c(st["stewardSettings"] is True and st["stewardSettingsTab"] == "weixin" and w["state"] == "off", "管家设置有「微信」页签，没连")
+    c(st["settings"] is True and st["settingsTab"] == "steward" and w["state"] == "off", "设置 › 管家里有「微信」一节，没连")
     c(any("微信的服务器" in line for line in w["intro"]) and w["button"] == "我知道了，连接微信", "连接前写明经过微信的服务器，按钮是「我知道了，连接微信」")
-    app.do("steward-page weixin", "shot steward-weixin-off")
-    c(drawn(app.picture("steward-weixin-off")), "应用：没连时的页签画出来了（steward-weixin-off.png）")
+    app.do("open settings:weixin", "shot steward-weixin-off")
+    c(drawn(app.picture("steward-weixin-off")), "应用：没连时的微信一节画出来了（steward-weixin-off.png）")
 
     # Connect as the button does: the code shows, the phone asks for a number, the Mac types it.
     st = app.do("steward-weixin connect")
@@ -118,12 +118,12 @@ def run(ctx, c, ilink):
               want=lambda p: p[1] == "scan")
     b = st["steward"]["weixin"]["binding"]
     c(b["step"] == "scan" and b["qr"] == "https://liteapp.weixin.qq.com/q/janus-e2e", "正在连：应用拿到服务端给的二维码内容")
-    app.do("steward-page weixin", "shot steward-weixin-scan")
+    app.do("open settings:weixin", "shot steward-weixin-scan")
     c(drawn(app.picture("steward-weixin-scan")), "应用：二维码和接下来的几步画出来了（steward-weixin-scan.png）")
     ilink.then(statuses=[{"status": "scaned"}, {"status": "need_verifycode"}])
     st = same("手机要数字", lambda w: (w["binding"] or {}).get("step"), want=lambda p: p == "code")
-    c(st["steward"]["weixin"]["binding"]["step"] == "code" and st["steward"]["weixin"]["binding"]["qr"] is None, "手机要数字：页签换成输入框，不再画二维码")
-    app.do("steward-page weixin", "shot steward-weixin-code")
+    c(st["steward"]["weixin"]["binding"]["step"] == "code" and st["steward"]["weixin"]["binding"]["qr"] is None, "手机要数字：微信一节换成输入框，不再画二维码")
+    app.do("open settings:weixin", "shot steward-weixin-code")
     c(drawn(app.picture("steward-weixin-code")), "应用：输入数字的一步画出来了（steward-weixin-code.png）")
     # A wrong number: the phone asks again, the tab says so, and the next one goes through.
     polled = len(ilink.polls)
@@ -131,9 +131,9 @@ def run(ctx, c, ilink):
     app.do("steward-weixin pin 135790")
     st = same("数字不对", lambda w: (w["line"], (w["binding"] or {}).get("wrong")), want=lambda p: p[1] is True)
     w = st["steward"]["weixin"]
-    c(w["line"] == "数字不对，重新输入。" and w["binding"]["step"] == "code", "数字不对：页签说重新输入，还是输入框")
+    c(w["line"] == "数字不对，重新输入。" and w["binding"]["step"] == "code", "数字不对：微信一节说重新输入，还是输入框")
     c(any("verify_code=135790" in p for p in ilink.polls[polled:]), "输错的数字也随下一次轮询发给了 iLink")
-    app.do("steward-page weixin", "shot steward-weixin-wrong")
+    app.do("open settings:weixin", "shot steward-weixin-wrong")
     c(drawn(app.picture("steward-weixin-wrong")), "应用：数字不对的一步画出来了（steward-weixin-wrong.png）")
     polled = len(ilink.polls)
     ilink.then(statuses=[{"status": "scaned"}, {"status": "confirmed", "bot_token": "bt-e2e-secret", "ilink_bot_id": "bot-e2e",
@@ -167,26 +167,26 @@ def run(ctx, c, ilink):
     app.do("open steward", "steward-page home", "shot steward-weixin-chat")
     c(drawn(app.picture("steward-weixin-chat")), "应用：对话里微信的标记和发回的结果画出来了（steward-weixin-chat.png）")
 
-    st = same("已连接的几行", lambda w: (w["state"], w["rows"]), "steward-page weixin", want=lambda p: p[0] == "connected")
+    st = same("已连接的几行", lambda w: (w["state"], w["rows"]), "open settings:weixin", want=lambda p: p[0] == "connected")
     rows = {r["label"]: r["value"] for r in st["steward"]["weixin"]["rows"]}
     c("24 小时内能回你" in rows.get("回复期限", ""), f"已连接：写着回复期限 {rows}")
-    app.do("steward-page weixin", "shot steward-weixin-connected")
-    c(drawn(app.picture("steward-weixin-connected")), "应用：已连接的页签画出来了（steward-weixin-connected.png）")
+    app.do("open settings:weixin", "shot steward-weixin-connected")
+    c(drawn(app.picture("steward-weixin-connected")), "应用：已连接的微信一节画出来了（steward-weixin-connected.png）")
 
-    # The brief also goes to WeChat once chosen in its panel: at once, within the 24 hours of the
+    # The brief also goes to WeChat once chosen in Settings › 管家: at once, within the 24 hours of the
     # person's message, in its context; the brief page says it went.
     server = lambda: ctx.api("GET", "/api/steward?lang=zh")
     st = app.until(lambda s: s.get("steward") is not None and s["steward"]["setup"]["briefTo"] == server()["setup"]["briefTo"],
-                   "应用的「简报同时发到」和服务端一致", "open steward", "steward-page briefs")
+                   "应用的「同时发到」和服务端一致", "open settings:brief")
     to = st["steward"]["setup"]["briefTo"]
     c(len(to) == 1 and to[0]["label"] == "微信" and to[0]["on"] is False and to[0]["enabled"] is True and "24 小时" in to[0]["note"],
-      f"连上微信后，简报面板里能选「简报同时发到 微信」，默认不发，写明经过微信的服务器和 24 小时（{to}）")
-    app.do("open steward", "steward-page briefs", "steward-brief-at off briefWeixin", "steward-schedule open")
-    st = app.until(lambda s: s.get("stewardScheduleOpen") is True and s["steward"]["setup"]["briefTo"][0]["on"] is True,
-                   "选了发到微信，面板打开", "open steward")
-    app.do("open steward", "shot steward-brief-weixin")
-    c(drawn(app.picture("steward-brief-weixin")), "应用：简报面板里「简报同时发到 微信」画出来了（steward-brief-weixin.png）")
-    app.do("open steward", "steward-schedule")
+      f"连上微信后，设置 › 管家的每日简报里能选「同时发到微信」，默认不发，写明经过微信的服务器和 24 小时（{to}）")
+    app.do("steward-brief-at off briefWeixin")
+    st = app.until(lambda s: s["steward"]["setup"]["briefTo"][0]["on"] is True, "选了发到微信", "open settings:brief")
+    app.do("open settings:brief", "shot steward-brief-weixin")
+    c(st["settingsTab"] == "steward" and drawn(app.picture("steward-brief-weixin")),
+      "应用：设置 › 管家的「同时发到微信」画出来了（steward-brief-weixin.png）")
+    app.do("close-sheet")
     brief = ctx.api("POST", "/api/steward/brief", timeout=120)["id"]
     wait(lambda: len(ilink.sent) == 2, "简报发到微信", 60)
     sent = ilink.sent[1]
@@ -204,14 +204,14 @@ def run(ctx, c, ilink):
     st = same("连接失效", lambda w: (w["state"], w["title"], w["line"], w["note"], w.get("button")), want=lambda p: p[0] == "lapsed")
     w = st["steward"]["weixin"]
     c(w["title"] == "连接失效" and "一小时后" in w["note"] and w["button"] == "重新连接" and w["disconnect"] == "断开",
-      "iLink 说令牌失效后，页签写着连接失效、一小时后再试，可以重新连接或断开")
+      "iLink 说令牌失效后，微信一节写着连接失效、一小时后再试，可以重新连接或断开")
     c(w["confirm"] == ctx.api("GET", "/api/steward?lang=zh")["weixin"]["confirm"] and w["confirm"]["ok"] == "断开",
       "断开前确认框的文字来自服务端")
-    app.do("steward-page weixin", "shot steward-weixin-lapsed")
-    c(drawn(app.picture("steward-weixin-lapsed")), "应用：连接失效的页签画出来了（steward-weixin-lapsed.png）")
+    app.do("open settings:weixin", "shot steward-weixin-lapsed")
+    c(drawn(app.picture("steward-weixin-lapsed")), "应用：连接失效的微信一节画出来了（steward-weixin-lapsed.png）")
 
     st = app.do("steward-weixin disconnect")
-    st = same("断开了", lambda w: w["state"], "steward-page weixin", want=lambda p: p == "off")
+    st = same("断开了", lambda w: w["state"], "open settings:weixin", want=lambda p: p == "off")
     c(st["steward"]["weixin"]["state"] == "off" and not os.path.exists(secret), "断开后回到没连，凭据文件删掉了")
     wait(lambda: "notifystop" in ilink.notices, "通知 iLink 停止", 30)
     c(True, "断开时通知了 iLink")

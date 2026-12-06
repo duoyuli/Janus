@@ -60,7 +60,7 @@ flowchart LR
 
 Janus needs an Apple silicon Mac on macOS 15 or later. The app bundles the Janus service and Node.js, and the agents' adapters bundle their CLIs, so it works out of the box with nothing else to install.
 
-1. **Download and install** `Janus-<version>.dmg` from [GitHub Releases](https://github.com/duoyuli/Janus/releases/latest) and drag Janus into Applications. The package is not signed with an Apple certificate, so on first launch macOS may say the developer cannot be verified: open System Settings › Privacy & Security and choose Open Anyway. A short guide then walks you through the steps below; see it again under Settings › General › Guide.
+1. **Download and install** `Janus-<version>.dmg` from [GitHub Releases](https://github.com/duoyuli/Janus/releases/latest) and drag Janus into Applications. The package is not signed with an Apple certificate, so on first launch macOS may say the developer cannot be verified: open System Settings › Privacy & Security and choose Open Anyway. The guide is one page: send the line it gives to Claude Code or Codex on your Mac, and it sets Janus up for you. You can switch between Chinese and English right in the guide, and see it again under Settings › General › Guide. You can also follow the steps below yourself.
 2. **Connect an agent** under Settings › Employees and run the configuration check. Choose **Copy Local Settings** to reuse the model settings and sign-in already on this Mac, or sign in again, or use a custom API.
 
 That is all a **chat** needs: click + beside Chat in the sidebar (⌥⌘N), pick an agent and a project folder, and start talking.
@@ -205,19 +205,19 @@ It uses a model endpoint you configure (OpenAI Chat Completions, OpenAI Response
 What it does with them:
 
 - **A wiki of you.** What it learns about you, your projects, the people and organizations you deal with and the topics you care about is written as Markdown pages in folders by kind, each kind with a fixed set of sections, plus a journal page a day; each item says where it came from, and pages link to each other with `[[page name]]`. It organizes what came in at the interval you choose (30 minutes by default) and inspects the whole wiki at 3 AM each night, merging duplicates, fixing what went stale and adding links. The folder is both a Git repository and an Obsidian vault: edit pages in Janus or in Obsidian, see who changed what, and undo any change. It never rewrites what you wrote; when something new contradicts it, it suggests a change and waits for you. Pages you mark private it never reads.
-- **Follow-ups: promises are not forgotten.** It notes what you need to follow up (promises you made, people waiting on you, deadlines) and which team it belongs to. Pass one to that team in one click after reading the goal Janus wrote; the follow-up then shows how the run is going.
+- **Follow-ups: promises are not forgotten.** It notes what you need to follow up (promises you made, people waiting on you, deadlines) and which team it belongs to. When later information shows one is done, no longer needed or moved, it closes or changes it itself, says why, and you can undo it. Pass one to that team in one click after reading the goal Janus wrote; the follow-up then shows how the run is going.
 - **Briefs: one a day.** At 08:30 by default, listing what changed in the wiki, the suggestions waiting for you and the follow-ups ready to pass on. Every brief is kept, so you can page back by date to see what it read, what it noted and what came of it.
 - **Passes work on to your teams.** On the Steward's Teams page, give each team one of three choices: Off (the default), Ask me first, or Send directly. It writes what you ask as a goal for the right team, with your own words kept apart from the background it adds. Whenever it has read notifications or folder contents, it only drafts, and waits for you to click Send or reply "派1". Janus writes the team's questions and deliveries into your conversation (and to WeChat when you asked there); reply and it passes your words to the lead. Approvals and acceptance stay on the Mac or the phone's web page.
 - **Always a message away in WeChat.** Scan a QR code to connect your own WeChat ClawBot. What you write there is the same conversation as on the Mac, and the daily brief can go there too if you choose. Only the account that scanned is listened to, and approving and settings stay on the Mac.
 - **Speaks up only when it matters.** For the apps you choose, it decides which notifications are worth telling you, and holds them during quiet hours.
-- **Proposes, never acts alone.** It can only propose folder changes, item by item. You approve some or all, and can undo them later. It cannot send messages, delete files or pay for anything.
+- **Reads your files, undoes what it did.** It reads your folders but never changes them; every wiki change and every follow-up it notes or closes can be undone. It cannot send messages, delete files or pay for anything.
 
 Before it collects anything, it explains that this information is sent to your model endpoint and stored unencrypted on this Mac, and starts only once you agree. You can withdraw at any time or delete all its data. The Steward's API answers only the app on this Mac; paired phones cannot read it. When you connect WeChat, what you and it say there goes through WeChat's servers.
 
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/assets/screenshots/steward-en-dark.png">
-    <img src="docs/assets/screenshots/steward-en-light.png" width="880" alt="The Janus Steward: its four pages in the toolbar (Chat, Briefs, Context, Teams); at the head of the conversation the folder proposal waiting for approval and two follow-ups, each with Send to a Team; below, each reply lists the follow-ups, folder proposal and wiki changes it made, each with Undo">
+    <img src="docs/assets/screenshots/steward-en-light.png" width="880" alt="The Janus Steward: its four pages in the toolbar (Chat, Briefs, Context, Teams); at the head of the conversation the open follow-ups, each with Send to a Team; below, each reply lists the follow-ups it noted or closed and the wiki changes it made, each with Undo">
   </picture>
 </p>
 <p align="center"><sub>The Steward: what you mention becomes a follow-up you can send to a team in one click; its plan for the Downloads folder waits for your approval at the head of the conversation.</sub></p>
@@ -229,7 +229,7 @@ Before it collects anything, it explains that this information is sent to your m
 - **Native permissions.** Each agent keeps its own permission modes, and Janus adds no second switchboard.
 - **One library for skills and MCP servers.** Kept once and shared by every employee, through a single skill and a single MCP server per session. No agent configuration file is written.
 - **Incremental updates.** New releases install from Settings, downloading only the changed parts. The interface is in English and 简体中文.
-- **Feedback in one go.** The speech bubble at the bottom of the sidebar (or Help › Send Feedback…) turns a few lines into a filled-in GitHub issue for you to submit.
+- **Feedback in one go.** Settings › Feedback (or Help › Send Feedback…) turns a few lines into a filled-in GitHub issue for you to submit.
 - **[Built by agents.](#built-the-same-way)** Janus's own changes are written, reviewed and merged by coding agents, under rules that each come from something that went wrong.
 
 ## Why Janus
@@ -268,7 +268,7 @@ Janus is developed by agents. Its own changes are written, reviewed and merged b
 ## Installation notes
 
 - **macOS versions.** Janus supports the three latest major versions of macOS (15, 26 and 27).
-- **Permissions.** On first launch Janus shows a checklist for Full Disk Access, App Management and Screen Recording. One button walks through them in order; you still switch each one on in macOS. It is also under Settings › General › macOS Permissions. See [macOS permissions](docs/architecture/20261031-frontend.md#macos_permissions).
+- **Permissions.** On first launch Janus shows a checklist for Full Disk Access, App Management and Screen Recording. One button walks through them in order; you still switch each one on in macOS. It is also under Settings › Permissions. See [macOS permissions](docs/architecture/20261031-frontend.md#macos_permissions).
 - **Updates.** Later releases install from Settings › General › Updates, and the app restarts into the new version. The app follows stable releases by default. To try features still in testing, set the update channel to Release candidates (RC).
 - **Language.** Press ⌘, and choose Follow System, 简体中文 or English under General › Language.
 - **Claude through an API.** Select **Custom API** under authentication, then click **Insert Template** or paste your `export KEY=value` lines for the endpoint, token and models.

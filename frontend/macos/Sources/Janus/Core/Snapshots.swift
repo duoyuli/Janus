@@ -5,7 +5,7 @@ import SwiftUI
 /// `<dir>/cmd` and saves pictures of its own window, so screens can be checked without screen
 /// recording rights (docs/operations/20261031-testing.md#macos_app).
 ///
-///     open inbox | open steward | open run:<id> | open home:<ws> | open settings:<tab> (library:skill|library:mcp for the library's tabs; permissions|updates|host-env for a section of 通用) | page board|audit|team|task:<id>|agent:<id>
+///     open inbox | open steward | open run:<id> | open home:<ws> | open settings:<tab> (library:skill|library:mcp for the library's tabs; updates|host-env|weixin|brief|organize|proactive|teams for a section of a pane) | page board|audit|team|task:<id>|agent:<id>
 ///     workspace <id> | brief <id> (its settings, or its shared material) | loop-new <id> | host-hide <path> on|off | host-defaults | host-try <command>
 ///     role <id> | agent-edit <id>|new | mcp-edit new|<name>|catalog:<pick> [json] | close-sheet (done once no sheet is left) | doc <path> | size <w>x<h> | shot <name>
 ///     fold usage|review|tasks|all|<task>|row:<id> [open|closed]
@@ -16,7 +16,7 @@ import SwiftUI
 ///     inbox-act <entry key>:<action> (clicks a quick answer of that inbox entry, actions from 0) | density detail|summary | draft task:<id>|agent:<id> <text>
 ///     card-pick <key> <option> | card-note <key> <text> | card-field <key> <field> <JSON> | card-send <key> [decline|cancel] (a waiting card of the open run)
 ///     send-key commandReturn|return | press return|shift-return|command-return|escape (into the first composer) | update-channel stable|rc
-///     feedback (its sheet) | feedback-send <text> (as the sheet sends it, with version and system info)
+///     feedback (Settings › 反馈) | feedback-send <text> (as its button sends it, with version and system info)
 ///     agent-setup home|settings (「让 Agent 来配置」's popover there; no place closes it)
 @MainActor
 enum Snapshots {
@@ -100,11 +100,11 @@ enum Snapshots {
             case "steward": store.showingSettings = false; store.open(.steward)
             case "home": store.open(.home(kv.last ?? ""))
             case "settings":
-                // Permissions and updates are sections of the general pane, not tabs.
+                // A pane (`settings:steward`), or a section of one (`settings:updates`, `settings:host-env`,
+                // `settings:weixin`, `brief`, `organize`, `proactive`, `teams`).
                 switch kv.last {
-                case "permissions": store.openSettings(.permissions)
-                case "updates": store.openSettings(.updates)
                 case "host-env": store.openSettings(.hostEnv)
+                case let section? where SettingsSection(rawValue: section) != nil: store.openSettings(SettingsSection(rawValue: section)!)
                 // The library's tabs: `library:skill`, `library:mcp`.
                 case let tab? where tab.hasPrefix("library:"):
                     store.openLibrary(AppStore.LibraryKind(rawValue: String(tab.dropFirst("library:".count))) ?? .skill)
@@ -282,7 +282,7 @@ enum Snapshots {
         // Settings › 数字员工 › 找招聘顾问….
         case "recruiter-chat": await store.chatWithRecruiter()
         case "close-sheet":
-            store.guide.page = nil; store.closeRoleEditor(); store.closeProposal(); store.editingWorkspace = nil; store.editingBrief = nil; store.editingLoop = nil; store.editingMemory = nil; store.editingMcp = nil; store.showingSettings = false
+            store.guide.shown = false; store.closeRoleEditor(); store.closeProposal(); store.editingWorkspace = nil; store.editingBrief = nil; store.editingLoop = nil; store.editingMemory = nil; store.editingMcp = nil; store.showingSettings = false
             model.permissions.dismissReview()
             // Done once the sheets are off the windows: a window shows one sheet at a time, and the
             // next command (`role <id>` above all) opened its own while the last one was still
@@ -295,27 +295,16 @@ enum Snapshots {
         case "wake-all": for e in store.inbox.later { await store.inbox.wake(e.key, store: store) }
         case "ignore": await store.inbox.ignore(arg, store: store)
         case "close-window": NSApp.windows.first { $0.isVisible && $0.canBecomeMain }?.close()
-        // The steward's page as the person uses it: a page (`steward-page home|briefs`, a part
-        // of the context page `sources|log|wiki`, or `general|weixin`, a tab of its settings sheet), a source card opened to its settings
-        // (`steward-source-open <id>`), a brief (`steward-brief <id>`, `latest`), a proposal
-        // opened for approval (`steward-proposal <id>`), approving some of its changes
-        // (`steward-approve <id> 0,2`), undoing a log entry (`steward-undo <id>`), ticking a
-        // follow-up off (`steward-follow-up-done <id>`), changing a source (`steward-source`),
-        // writing in the field (`steward-draft <text>`).
+        // The steward's page as the person uses it: a page (`steward-page home|briefs`, or a part
+        // of the context page `sources|log|wiki`), a source card opened to its settings
+        // (`steward-source-open <id>`), a brief (`steward-brief <id>`, `latest`), undoing a log
+        // entry (`steward-undo <id>`), ticking a follow-up off (`steward-follow-up-done <id>`),
+        // changing a source (`steward-source`), writing in the field (`steward-draft <text>`).
+        // Its settings are Settings › 管家 (`open settings:steward`).
         case "steward-page":
-            if let tab = StewardSettingsTab(rawValue: arg) {
-                // The sheet is the steward page's: shown over it.
-                store.showingSettings = false
-                if store.screen != .steward { store.open(.steward) }
-                store.stewardSettingsTab = tab
-                store.stewardSettingsOpen = true
-            } else {
-                store.stewardSettingsOpen = false
-                if let part = StewardContext(rawValue: arg) { store.showStewardContext(part) } else { store.stewardPage = StewardPage(rawValue: arg) ?? .home }
-            }
+            if let part = StewardContext(rawValue: arg) { store.showStewardContext(part) } else { store.stewardPage = StewardPage(rawValue: arg) ?? .home }
         case "steward-source-open": store.stewardSourcesOpen.insert(arg)
         case "steward-brief": await store.showStewardBrief(arg == "latest" ? nil : arg)
-        case "steward-proposal": store.stewardProposal = arg.isEmpty ? nil : arg
         case "steward-draft": store.stewardDraft = arg
         // Trying the model as the button does (`steward-test`), collecting as 「现在看一遍」 does
         // (`steward-collect`).
@@ -331,7 +320,7 @@ enum Snapshots {
         // The steward's name as the settings set it (`steward-name 小周`, `steward-name` for the default).
         case "steward-name": await store.setStewardName(arg)
         // The daily brief's time, with the channels it also goes to switched on, and the organizing
-        // interval, as the schedule panel saves them (`steward-brief-at 07:45`, `off`,
+        // interval, as Settings › 管家 saves them (`steward-brief-at 07:45`, `off`,
         // `off briefWeixin`; `steward-organize-minutes 30`, `0`).
         case "steward-brief-at":
             let p = arg.split(separator: " ").map(String.init)
@@ -344,9 +333,6 @@ enum Snapshots {
         case "steward-quiet":
             let p = arg.split(separator: " ").map(String.init)
             if p.count == 2 { await store.setStewardQuiet(from: p[0], to: p[1]) }
-        // The schedule panel opened or closed as its button and 「取消」 do
-        // (`steward-schedule open`, `steward-schedule`).
-        case "steward-schedule": store.stewardScheduleOpen = arg == "open"
         // A brief deleted, and the conversation cleared, as their buttons do once confirmed
         // (`steward-drop-brief <id>`, `steward-clear`).
         case "steward-drop-brief": await store.dropStewardBrief(arg)
@@ -362,9 +348,6 @@ enum Snapshots {
             case "pin": await store.weixinPin(p.count > 1 ? p[1] : "")
             default: break
             }
-        case "steward-approve":
-            let p = arg.split(separator: " ").map(String.init)
-            await store.approveProposal(p.first ?? "", changes: (p.count > 1 ? p[1] : "").split(separator: ",").compactMap { Int($0) })
         case "steward-undo": await store.undoSteward(arg)
         // The teams as their settings tab and the drafts' buttons do: a workspace's choice
         // (`steward-team <workspace> off|ask|auto`), a draft opened to edit (`steward-goal-draft
@@ -373,23 +356,16 @@ enum Snapshots {
         case "steward-team":
             let p = arg.split(separator: " ").map(String.init)
             if p.count == 2 { await store.setStewardTeam(p[0], access: p[1]) }
-        // 反馈: open its sheet, or send text as the sheet's button does (no browser while a test drives).
-        case "feedback": store.givingFeedback = true
-        // The guide as its buttons drive it: opened again from Settings › 通用 (`guide`, or
-        // `guide team` on a page), the next page (`guide-next`), a step's button (`guide-go`), skipped
-        // (`guide-skip`); back from a step with `guide-return` below.
-        case "guide":
-            store.replayGuide()
-            if let p = GuidePage(rawValue: arg) { store.guide.page = p }
+        // 反馈: open its pane as Help › 反馈问题… does, or send text as its button does (no browser while a test drives).
+        case "feedback": store.openSettings(.feedback)
+        // The guide as its buttons drive it: opened again from Settings › 通用 (`guide`), closed
+        // (`guide-close`), its language switch (`guide-language zh-Hans|en`). Copying is left out:
+        // it writes the person's clipboard.
+        case "guide": store.replayGuide()
+        case "guide-close": store.guide.close()
+        case "guide-language": if let l = AppLanguage(rawValue: arg) { await store.chooseLanguage(l) }
         // 「让 Agent 来配置」 opened where it sits (`agent-setup home|settings`), or closed (`agent-setup`).
         case "agent-setup": store.agentSetupOpen = AgentSetupPlace(rawValue: arg)
-        case "guide-next": store.guide.page = store.guide.page?.next
-        case "guide-go": if let p = store.guide.page { store.guide.leave(for: p) }
-        case "guide-skip": store.guide.close()
-        // The person closes what a step of the guide opened: the settings, or the new workspace sheet.
-        case "guide-return":
-            store.showingSettings = false
-            store.editingWorkspace = nil
         case "feedback-send": store.sendFeedback(arg, withInfo: true)
         case "steward-goal-draft": store.stewardGoalDraft = arg.isEmpty ? nil : arg
         case "steward-send-draft":
@@ -505,23 +481,22 @@ enum Snapshots {
                 }),
                 // The steward's page as the app last read it, and the tab shown.
                 "steward": store.steward ?? .null, "stewardPage": JSON(store.stewardPage.rawValue), "stewardContext": JSON(store.stewardContext.rawValue),
-                "stewardSettings": JSON(store.stewardSettingsOpen), "stewardSettingsTab": JSON(store.stewardSettingsTab.rawValue),
-                "stewardSourcesOpen": JSON.array(store.stewardSourcesOpen.sorted().map { JSON($0) }), "stewardProposal": store.stewardProposal.map { JSON($0) } ?? .null,
+                "stewardSourcesOpen": JSON.array(store.stewardSourcesOpen.sorted().map { JSON($0) }),
                 "stewardGoalDraft": store.stewardGoalDraft.map { JSON($0) } ?? .null,
                 // The wiki page open (its name, and the page as the app last read it), and the
                 // follow-up opened to send (`id`, `team`, `goal`).
                 "stewardWikiName": store.stewardWikiName.map { JSON($0) } ?? .null, "stewardWikiPage": store.stewardWikiPage ?? .null,
                 "stewardSend": store.stewardSend.map { ["id": JSON($0.id), "team": JSON($0.team), "goal": JSON($0.goal)] } ?? .null,
-                // 反馈: whether its sheet is open and the GitHub page it last opened.
-                // The guide: the page shown, the one left to do its step, whether it was seen, and
-                // the first steps as its pages show them.
-                "guide": ["page": store.guide.page.map { JSON($0.rawValue) } ?? .null, "away": store.guide.away.map { JSON($0.rawValue) } ?? .null,
-                          "seen": JSON(store.guide.seen),
+                // The guide: whether it shows and was seen, the line it gives to copy, the app's
+                // language, and the first steps the server counts.
+                "guide": ["shown": JSON(store.guide.shown), "seen": JSON(store.guide.seen), "prompt": store.byAgent["prompt"], "language": JSON(L.serverLanguage),
                           "steps": JSON.array(store.onboarding.map { ["id": JSON($0.step.rawValue), "text": JSON($0.text), "done": JSON($0.done)] })],
                 // 「让 Agent 来配置」: where its popover is open and the line it shows and copies.
                 "agentSetup": ["open": store.agentSetupOpen.map { JSON($0.rawValue) } ?? .null, "prompt": store.byAgent["prompt"]],
-                "feedback": ["open": JSON(store.givingFeedback), "link": store.feedbackLink.map { JSON($0.absoluteString) } ?? .null],
-                "stewardDraft": JSON(store.stewardDraft), "stewardScheduleOpen": JSON(store.stewardScheduleOpen), "stewardTest": store.stewardTest ?? .null,
+                // 反馈: whether its pane is open, what is written in it and the GitHub page it last opened.
+                "feedback": ["open": JSON(store.showingSettings && store.settingsTab == .feedback), "text": JSON(store.feedbackText),
+                             "link": store.feedbackLink.map { JSON($0.absoluteString) } ?? .null],
+                "stewardDraft": JSON(store.stewardDraft), "stewardTest": store.stewardTest ?? .null,
                 "notificationApps": .object(store.notificationApps),
                 // Settings › 通用 › 时区 as read from the server, and the zone the app writes its own dates in.
                 "timeZone": store.timeZone ?? .null, "timeZoneMatches": store.timeZonePicker ? JSON.array(TimeZoneSearch.matches(store.timeZone?["zones"].array ?? [], store.timeZoneQuery.trimmingCharacters(in: .whitespaces)).map { $0["id"] }) : .null, "appZone": JSON(NSTimeZone.default.identifier),

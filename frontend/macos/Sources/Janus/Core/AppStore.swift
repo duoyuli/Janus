@@ -13,13 +13,22 @@ enum Screen: Hashable {
     case newWorkspace
 }
 
-/// The sections of the general settings pane that other places link to directly.
-enum GeneralSection: Hashable {
+/// The sections of settings panes that other places link to directly, each in its pane.
+enum SettingsSection: String, Hashable {
+    /// 通用 › 更新.
     case updates
-    /// 权限: the macOS permissions Janus needs, and what of the home folder agents may use.
-    case permissions
-    /// 本机环境, the second part of 权限.
+    /// 权限 › 本机环境: what of the home folder agents may use.
     case hostEnv
+    /// 管家's sections: WeChat, the daily brief, how often it organizes, proactive reminders and the teams.
+    case weixin, brief, organize, proactive, teams
+
+    var tab: AppStore.SettingsTab {
+        switch self {
+        case .updates: .general
+        case .hostEnv: .permissions
+        case .weixin, .brief, .organize, .proactive, .teams: .steward
+        }
+    }
 }
 
 /// Global state: setup objects (Agents, roles, workspaces), runs, adapters and the resource library.
@@ -76,17 +85,10 @@ final class AppStore {
     var stewardWikiPage: JSON?
     /// A follow-up's goal opened to read and edit before it goes to a team.
     var stewardSend: FollowUpSend?
-    /// The steward's settings sheet (its name, model, privacy and organizing; WeChat): whether it is open, and its tab.
-    var stewardSettingsOpen = false
-    var stewardSettingsTab: StewardSettingsTab = .general
     /// The source cards on the steward's context page opened to their settings, by source id.
     var stewardSourcesOpen: Set<String> = []
     /// The brief the steward's page shows; none for the latest.
     var stewardBrief: String?
-    /// The panel of when it works (the daily brief, the organizing interval) is open.
-    var stewardScheduleOpen = false
-    /// The proposal opened for approval, over the home page.
-    var stewardProposal: String?
     /// The goal the steward drafted for a team, opened to edit before it goes.
     var stewardGoalDraft: String?
     /// What the person is writing to the steward, and the pictures pasted with it, kept while
@@ -153,8 +155,8 @@ final class AppStore {
     var editingLoop: JSON?
     /// Team memory note read or changed in the sheet.
     var editingMemory: JSON?
-    /// The feedback sheet is open (the sidebar's 反馈 and Help › 反馈问题…).
-    var givingFeedback = false
+    /// What the person is writing in Settings › 反馈, kept while they look at other panes.
+    var feedbackText = ""
     /// The GitHub new-issue page the last feedback opened.
     var feedbackLink: URL?
     /// What of the person's home agents do not see, as the settings page last read it.
@@ -410,6 +412,8 @@ final class AppStore {
                         // the sources checked): read it again if it has shown.
                         case .named("library", _): if self.library != nil { await self.loadLibrary() }
                         case .named("connection", let c): await self.connectionChanged(c["connection"].str)
+                        // A digital employee changed elsewhere (another client, the `janus` command).
+                        case .named("roles", _): await self.loadSetup()
                         case .named("adapters", _): if self.adapters != .null { await self.loadAdapters(quiet: true) }
                         // Another client put an inbox entry off, brought it back or ignored it.
                         case .named("inbox", _): await self.inbox.refresh(self)
@@ -449,6 +453,12 @@ final class AppStore {
 
     /// The interface language changed: tell the server, and read again what it writes in that
     /// language (the setup, the lists, the inbox, the Loops and the team memory shown).
+    /// A language chosen where it is offered outside Settings (the guide's switch).
+    func chooseLanguage(_ language: AppLanguage) async {
+        LanguageSettings.shared.selection = language
+        await languageChanged()
+    }
+
     func languageChanged() async {
         await sendLanguage()
         await loadSetup()
@@ -609,7 +619,7 @@ final class AppStore {
 
     /// The settings panel's panes.
     enum SettingsTab: String, CaseIterable {
-        case general, agents, library, usage, devices
+        case general, steward, agents, library, usage, devices, permissions, feedback
     }
 
     /// The settings page's pane. The last one opened comes back.
@@ -696,8 +706,8 @@ final class AppStore {
 
     /// The settings page covers the main window; closing it shows the screen underneath again.
     var showingSettings = false
-    /// A section of the general pane to scroll to once it shows; the pane clears it after scrolling.
-    var generalSection: GeneralSection?
+    /// A section of a pane to scroll to once it shows; the pane clears it after scrolling.
+    var settingsSection: SettingsSection?
 
     func openSettings(_ tab: SettingsTab) {
         settingsTab = tab
@@ -714,10 +724,10 @@ final class AppStore {
         editingRole = nil
     }
 
-    /// Opens the general pane scrolled to one of its sections.
-    func openSettings(_ section: GeneralSection) {
-        generalSection = section
-        openSettings(.general)
+    /// Opens a pane scrolled to one of its sections.
+    func openSettings(_ section: SettingsSection) {
+        settingsSection = section
+        openSettings(section.tab)
     }
     var currentWorkspace: Workspace? { workspace(currentWorkspaceId) ?? workspaces.first }
 

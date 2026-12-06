@@ -1,7 +1,7 @@
 import AppKit
 import SwiftUI
 
-/// 本机环境, in Settings › 通用 › 权限: every agent's and MCP server's HOME mirrors the person's home
+/// 本机环境, in Settings › 权限: every agent's and MCP server's HOME mirrors the person's home
 /// folder, so their sign-ins, toolchains and settings work there as in their terminal, except the
 /// paths in one list: agents' own settings and sensitive data to begin with, then whatever the
 /// person adds (from the header) or takes out (each row's ×). Janus home is always hidden. Below, a command can be tried as the

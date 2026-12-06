@@ -210,7 +210,7 @@ def setup_settings(ctx, c):
     served = {x["id"]: x["pill"] for x in ctx.api("GET", "/api/setup")["connections"]}.get("setup-codex")
     c(pill == served == {"text": "可用", "tone": "green"}, f"应用：设置里的 Agent 状态与服务一致（检查通过，{pill}）")
     c({"zhang-yiming", "qiu-bojun"} <= {r["id"] for r in st["roles"]}, "应用：读到默认数字员工")
-    for tab in ("general", "agents", "library:skill", "library:mcp", "usage", "permissions", "updates"):
+    for tab in ("general", "steward", "agents", "library:skill", "library:mcp", "usage", "permissions", "feedback", "updates"):
         shot = "settings-" + tab.replace(":", "-")
         ctx.app.do(f"open settings:{tab}", f"shot {shot}")
         c(_drawn(ctx, shot), f"应用：设置 › {tab} 画出来了")
