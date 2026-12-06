@@ -1,0 +1,43 @@
+# Weekly update pull requests for the Rust crates, the two npm packages (the web client and the
+# steward's sidecar) and the workflows' actions; one pull request per ecosystem and directory, so a
+# week brings at most four. Security updates, when turned on in the repository's settings, come on
+# their own.
+# See docs/operations/20261101-ci_release.md#dependency_updates.
+version: 2
+updates:
+  - package-ecosystem: cargo
+    directory: /backend
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 2
+    groups:
+      crates:
+        patterns: ["*"]
+
+  - package-ecosystem: npm
+    directory: /frontend/web
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 2
+    groups:
+      web:
+        patterns: ["*"]
+
+  # The pi SDK and what it needs; installed on the person's Mac when the steward is first used.
+  - package-ecosystem: npm
+    directory: /backend/steward
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 2
+    groups:
+      steward:
+        patterns: ["*"]
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 2
+    groups:
+      actions:
+        patterns: ["*"]

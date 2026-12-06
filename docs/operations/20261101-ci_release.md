@@ -5,6 +5,7 @@
 ## 导航
 
 - [持续集成](#ci)：修改 CI 检查时阅读。
+- [依赖更新](#dependency_updates)：处理 Dependabot 的 Pull Request、调整它的配置时阅读。
 - [发布](#release)：发布新版本时阅读。
 - [发布渠道](#channels)：判断一个标签该怎样发布、两个渠道各给谁时阅读。
 - [发布步骤](#release_steps)：用户让你「发布新版本」「发一个 RC」「把 RC 转正」时，照着一步步做；没说渠道时先问发稳定版还是测试版。
@@ -30,6 +31,15 @@
 - **编排器在 Linux 上测**：它的代码和测试不依赖 macOS（测试要 `git` 和 `python3`，运行环境自带），Linux 运行器几乎不用排队、CPU 也更多；macOS arm64 运行器紧张时一个任务要排 5 到 10 分钟，甚至排不到。产品只在 macOS 上运行，打包和发布仍在 macOS 上做，本地的 `just test` 也在 macOS 上。测试以普通用户运行（权限类测试要求文件权限生效），进程组用系统调用结束（`acp::signal_group`：Debian 的 `kill` 命令会把 `kill -TERM -<进程组>` 当成发给所有进程）。
 - **应用只编译一次**：`swift test` 要用打开测试支持的设置编译，和普通的 `swift build` 不共用产物，先 `swift build` 再 `swift test` 会把整个应用编译两遍。
 - **不缓存 SwiftPM 的 `.build`**：应用没有外部依赖，每次检出的源文件都比缓存新，缓存省不了编译，反而多花上传下载的时间。Rust 用 `Swatinem/rust-cache` 只缓存依赖。
+
+<a id="dependency_updates"></a>
+## 依赖更新
+
+`.github/dependabot.yml` 让 GitHub 的 Dependabot 每周检查一次依赖，按生态和目录各开一个合并了所有更新的 Pull Request：Rust crate（`backend/`）、Web 客户端的 npm 包（`frontend/web/`）、管家 sidecar 的 npm 包（`backend/steward/`，用户第一次用管家时装到他的 Mac 上）和工作流用到的 Actions，每类最多同时开 2 个。
+
+- **按普通分支对待**：Dependabot 的分支在本仓库里，不是外部贡献者的 fork，它的 Pull Request 和其他 Pull Request 一样触发 CI（只有托管的 macOS 腿），不需要也不涉及外部贡献者工作流的审批。它的运行拿不到 Actions secrets，CI 也用不到。
+- **合并前照常验证**：CI 通过只说明能编译、测试通过。管家 sidecar 的包（pi SDK）升级会改变用户装到的版本，合并前跑 `just e2e`；改了工作流 Actions 的大版本时看一眼它的发布说明。
+- **漏洞检查**：`cargo audit`、`cargo deny` 要从 crates.io 下载工具和漏洞库，是新的下载来源，现在不在 CI 里跑；要加先写 ADR（合并前检查第 5 条）。
 
 <a id="release"></a>
 ## 发布
