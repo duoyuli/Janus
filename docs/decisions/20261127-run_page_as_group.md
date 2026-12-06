@@ -1,6 +1,6 @@
 # ADR：任务页是一个群
 
-- 状态：部分被取代（superseded，2026-11-28）：任务页是「一个群」的说法和「把工作记录展开到群的位置」，见 [ADR：任务页是和负责人的对话，组员的工作记录各占一个标签](20261128-run_page_as_lead_conversation.md)；其余决定仍然有效。记录于 2026-11-27。只改 Mac 应用；Web 客户端暂时保留原来的版式。为 Web 保留的 `group` 参数和进展时间线已被 [ADR：Web 客户端只做手机上的跟进和解卡](20261129-minimal_web_client.md) 删除：负责人的会话总是插进团队动态。
+- 状态：部分被取代（superseded），记录于 2026-11-27。2026-11-28 起，任务页是「一个群」的说法和「把工作记录展开到群的位置」已被 [ADR：任务页是和负责人的对话，组员的工作记录各占一个标签](20261128-run_page_as_lead_conversation.md) 取代；其余决定仍然有效。只改 Mac 应用；Web 客户端暂时保留原来的版式。为 Web 保留的 `group` 参数和进展时间线已被 [ADR：Web 客户端只做手机上的跟进和解卡](20261129-minimal_web_client.md) 删除：负责人的会话总是插进团队动态。
 - 相关文档：[macOS 应用：任务页](../architecture/20261206-macos_run_page.md#run_group)、[HTTP API：Run 的视图](../interfaces/20261206-http_api_run_views.md#run_view)、[共享看板](../domains/20261031-goal_mode.md#board_flow)、[ADR：由事件推导的状态只在服务端算](20261126-backend_owns_derived_state.md)、[ADR：负责人派出子任务后只做管理](20261119-lead_manages_after_delegating.md)。
 
 ## 背景

@@ -1,6 +1,6 @@
 # ADR：去掉「自定义命令」，Agent 只有 Codex 和 Claude Code
 
-- 状态：已采纳（accepted），记录于 2026-11-20。第 1 条的「只有 Codex 和 Claude Code」和第 2 条的「每个 Agent 都能做负责人」已被 [ADR：加入 Pi](20261202-pi_runtime.md) 取代（superseded）。
+- 状态：部分被取代（superseded），记录于 2026-11-20。第 1 条的「只有 Codex 和 Claude Code」和第 2 条的「每个 Agent 都能做负责人」已被 [ADR：加入 Pi](20261202-pi_runtime.md) 取代（superseded）。
 - 取代：[ADR：内置运行时只保留 Codex 和 Claude Code](20261116-codex_and_claude_only.md) 中「保留自定义命令」的第 3 条。
 - 相关文档：[Agent、角色与工作区](../domains/20261031-agents_and_roles.md#providers)、[ACP 集成](../interfaces/20261031-acp_integration.md#standing_instructions)、[测试](../operations/20261031-testing.md#fake_agent)、[数据模型与存储](../architecture/20261031-data_model.md#migrations)。
 

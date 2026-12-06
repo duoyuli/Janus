@@ -1,6 +1,6 @@
 # ADR：用原生 macOS 应用做展示层
 
-- 状态：已采纳（accepted），记录于 2026-11-01；同日修订：删除 Web 工作台，应用移到 `frontend/`（2026-11-29 起在 `frontend/macos/`，客户端都放在 `frontend/` 下）。第 4 条被 [ADR：由事件推导的状态只在服务端算](20261126-backend_owns_derived_state.md) 取代（superseded），迁移按那份 ADR 的顺序进行。第 2 条中「macOS 应用是唯一的界面，编排器不提供 `/` 页面」被 [ADR：Web 客户端用 TypeScript、Vite 和 Preact，由 Janus 服务提供](20261126-web_client.md) 取代（superseded）：服务又提供 Web 客户端，删除 `/api/fs`、选择目录用系统文件夹选择框的部分仍然有效。
+- 状态：部分被取代（superseded），记录于 2026-11-01。同日修订：删除 Web 工作台，应用移到 `frontend/`（2026-11-29 起在 `frontend/macos/`，客户端都放在 `frontend/` 下）。第 4 条被 [ADR：由事件推导的状态只在服务端算](20261126-backend_owns_derived_state.md) 取代（superseded），迁移按那份 ADR 的顺序进行。第 2 条中「macOS 应用是唯一的界面，编排器不提供 `/` 页面」被 [ADR：Web 客户端用 TypeScript、Vite 和 Preact，由 Janus 服务提供](20261126-web_client.md) 取代（superseded）：服务又提供 Web 客户端，删除 `/api/fs`、选择目录用系统文件夹选择框的部分仍然有效。
 - 相关文档：[macOS 应用](../architecture/20261031-frontend.md)、[部署方案](../operations/20261031-deployment.md#macos_app)、[CI 与发布](../operations/20261101-ci_release.md)。
 
 ## 背景
