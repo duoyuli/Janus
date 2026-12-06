@@ -1,5 +1,5 @@
 {
-  "dataVersion": 70,
+  "dataVersion": 62,
   "tables": [
     "CREATE INDEX events_type_ts ON events (type, ts)",
     "CREATE INDEX memories_workspace ON memories (workspace, updated_at)",
@@ -129,6 +129,7 @@
     "connection": {
       "required": [
         "id",
+        "kind",
         "base",
         "name",
         "auth",

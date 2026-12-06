@@ -528,3 +528,66 @@ pub fn red_line_notifications_forgotten(tx: &Transaction) -> Result<usize> {
     )?;
     Ok(items)
 }
+
+/// Version 62: a notification data version 42 kept under its row id (a bare number) takes the key
+/// it has had since version 43 (`uuid:<its id>`, or `row:<file>:<row>@<delivered>` without one)
+/// once, keeping its item id: what versions 43 to 61 did each time they read its row again. Its
+/// row is read from Notification Center's database (only read, as collecting reads it) and must
+/// be the same: the same row id, delivered at the item's time, of the app its title starts with.
+/// A row gone, a database that cannot be opened (no Full Disk Access), or another item under the
+/// new key leave it as it is, gone with its 30 days. How many items took their key comes back.
+/// What it needs of the notifications' format is written here as it stood then.
+pub fn notices_kept_by_row_take_their_key(tx: &Transaction) -> Result<usize> {
+    use rusqlite::{OpenFlags, OptionalExtension, params, types::Value as Sql};
+    use std::os::unix::fs::MetadataExt;
+    /// Notification Center's delivery times are seconds since 2001.
+    const APPLE_EPOCH: f64 = 978_307_200.0;
+    let sources: Vec<(String, String)> = tx
+        .prepare(
+            "SELECT id, COALESCE(json_extract(data, '$.path'), '') FROM configs
+             WHERE kind = 'steward_source' AND json_extract(data, '$.kind') = 'notifications'",
+        )?
+        .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?
+        .collect::<rusqlite::Result<_>>()?;
+    let mut changed = 0;
+    for (source, path) in sources {
+        let items: Vec<(String, String, i64, String)> = tx
+            .prepare(
+                "SELECT id, key, at, title FROM steward_items
+                 WHERE source = ?1 AND key != '' AND key NOT GLOB '*[^0-9]*'",
+            )?
+            .query_map(params![source], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)))?
+            .collect::<rusqlite::Result<_>>()?;
+        if items.is_empty() {
+            continue;
+        }
+        let Ok(file) = std::fs::metadata(&path).map(|m| m.ino() as i64) else { continue };
+        let Ok(nc) = rusqlite::Connection::open_with_flags(&path, OpenFlags::SQLITE_OPEN_READ_ONLY) else { continue };
+        for (id, key, at, title) in items {
+            let Ok(rec) = key.parse::<i64>() else { continue };
+            let row = nc
+                .query_row(
+                    "SELECT COALESCE(a.identifier, ''), r.delivered_date, r.uuid FROM record r
+                     JOIN app a ON a.app_id = r.app_id WHERE r.rec_id = ?1",
+                    params![rec],
+                    |r| Ok((r.get::<_, String>(0)?, r.get::<_, f64>(1)?, r.get::<_, Sql>(2)?)),
+                )
+                .optional();
+            let Ok(Some((app, delivered, uuid))) = row else { continue };
+            let delivered = ((delivered + APPLE_EPOCH) * 1000.0) as i64;
+            if delivered != at || !title.starts_with(&format!("{app} · ")) {
+                continue;
+            }
+            let new = match uuid {
+                Sql::Blob(b) if !b.is_empty() => format!("uuid:{}", crate::util::hex(&b)),
+                _ => format!("row:{file}:{rec}@{delivered}"),
+            };
+            changed += tx.execute(
+                "UPDATE steward_items SET key = ?2 WHERE id = ?1
+                 AND NOT EXISTS (SELECT 1 FROM steward_items WHERE source = ?3 AND key = ?2)",
+                params![id, new, source],
+            )?;
+        }
+    }
+    Ok(changed)
+}

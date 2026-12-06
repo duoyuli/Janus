@@ -5,7 +5,7 @@ use super::notices::{AGAIN_MS, KEEP_MS};
 use super::notifications::{self, Fake, JANUS_APP, Mark};
 use super::tests::ready;
 use super::*;
-use crate::db::{GapKind, NoticeItem, NoticesRead, RecordBy};
+use crate::db::{GapKind, NoticesRead, RecordBy};
 use crate::lang::Lang;
 use rusqlite::{Connection, params};
 use std::path::{Path, PathBuf};
@@ -322,11 +322,7 @@ async fn words_go_after_30_days_and_with_their_source_but_the_versions_stay() {
     aged.digest = "aged".into();
     aged.delivered_at -= KEEP_MS + 1000;
     let item = crate::db::Item { id: "i-aged".into(), key: "aged".into(), at: aged.delivered_at, ..items[0].clone() };
-    let read = NoticesRead {
-        versions: vec![aged],
-        items: vec![NoticeItem { item, app: SLACK.into(), was: String::new() }],
-        skipped: vec![],
-    };
+    let read = NoticesRead { versions: vec![aged], items: vec![item], skipped: vec![] };
     app.db.keep_notices(&id, &read, &[], None, |_| false).unwrap();
     assert_eq!(app.db.item_counts(0).unwrap()[&id], 2);
     app.update_steward_source(&id, &json!({ "enabled": false })).unwrap();
@@ -402,10 +398,7 @@ async fn removed_while_a_collection_waits(forget: bool) {
         link: String::new(),
     };
     let cursor = crate::db::NoticeCursor { delivered: 0.0, rec_id: 1, file: 1, high_rec: Some(1) };
-    let read = NoticesRead {
-        items: vec![NoticeItem { item: late.clone(), app: SLACK.into(), was: String::new() }],
-        ..Default::default()
-    };
+    let read = NoticesRead { items: vec![late.clone()], ..Default::default() };
     assert_eq!(app.db.keep_notices(&id, &read, &[], Some(&cursor), |_| false).unwrap(), 0);
     assert_eq!(app.db.keep_items(&id, std::slice::from_ref(&late), &[]).unwrap(), 0);
     assert!(app.db.notice_cursor(&id).unwrap().is_none());
@@ -420,34 +413,6 @@ async fn a_source_removed_while_its_collection_waits_gets_nothing() {
 #[tokio::test]
 async fn forgetting_everything_while_a_collection_waits_leaves_nothing() {
     removed_while_a_collection_waits(true).await;
-}
-
-#[tokio::test]
-async fn after_the_upgrade_a_notification_kept_under_its_row_id_is_not_kept_again() {
-    let (app, id, db) = source("notice-upgrade", &[SLACK]);
-    let rec = add(&db, &[Fake { uuid: Some(&[12]), ..Fake::new(SLACK, "升级前", "收过了", now() - 120.0) }])[0];
-    let conn = notifications::open(&db).unwrap();
-    let n = &notifications::page(&conn, Mark::START, 1, &[SLACK]).unwrap().notices[0];
-    // What data version 42 kept: the row id as the key.
-    let old = crate::db::Item {
-        id: "i-42".into(),
-        source: id.clone(),
-        key: rec.to_string(),
-        title: format!("{SLACK} · 升级前"),
-        body: format!("{SLACK}\n升级前\n收过了"),
-        at: n.delivered,
-        link: String::new(),
-    };
-    app.db.keep_items(&id, &[old], &[]).unwrap();
-    add(&db, &[Fake::new(SLACK, "升级后", "新来的", now() - 60.0)]);
-    assert_eq!(collect(&app).await, 1, "only the one after it");
-    // The next collection reads the last half hour again, the old one among it.
-    add(&db, &[Fake::new(SLACK, "再后来", "又一条", now() - 30.0)]);
-    collect(&app).await;
-    let items = app.db.find_items(&["收过了".into()], None, 10).unwrap();
-    assert_eq!(items.len(), 1, "kept once: {items:?}");
-    assert_eq!((items[0].id.as_str(), items[0].key.as_str()), ("i-42", "uuid:0c"), "taken over under its id");
-    assert_eq!(app.db.find_items(&[], None, 10).unwrap().len(), 3);
 }
 
 #[tokio::test]
@@ -542,12 +507,12 @@ async fn a_source_removed_leaves_no_collection_state_and_cannot_be_edited_back()
     assert!(app.db.get::<Source>(&id).unwrap().is_none(), "an edit after the removal does not bring it back");
 }
 
-/// What data version 42 kept for a notification: its row id as the key.
-fn kept_by_42(app: &App, id: &str, rec: i64, from: &str, words: &str, at: i64) -> crate::db::Item {
+/// A notification's item kept before, under `key`.
+fn kept_before(app: &App, id: &str, key: &str, from: &str, words: &str, at: i64) -> crate::db::Item {
     let it = crate::db::Item {
-        id: format!("i-42-{rec}"),
+        id: format!("i-{key}"),
         source: id.to_string(),
-        key: rec.to_string(),
+        key: key.to_string(),
         title: format!("{from} · {words}"),
         body: format!("{from}\n{words}"),
         at,
@@ -558,25 +523,12 @@ fn kept_by_42(app: &App, id: &str, rec: i64, from: &str, words: &str, at: i64) -
 }
 
 #[tokio::test]
-async fn an_item_of_another_app_is_never_taken_over() {
-    let (app, id, db) = source("notice-takeover-app", &[SLACK]);
-    let rec = add(&db, &[Fake::new(SLACK, "王总", "开会", now() - 60.0)])[0];
-    let conn = notifications::open(&db).unwrap();
-    let at = notifications::page(&conn, Mark::START, 1, &[SLACK]).unwrap().notices[0].delivered;
-    // The same row id and time, but version 42 kept it as another app's (a database since replaced).
-    let old = kept_by_42(&app, &id, rec, WECHAT, "银行 验证码", at);
-    collect(&app).await;
-    assert_eq!(app.db.item(&old.id).unwrap().unwrap().body, old.body, "the old one stays as it was");
-    assert_eq!(app.db.item_counts(0).unwrap()[&id], 2);
-}
-
-#[tokio::test]
-async fn after_the_upgrade_the_last_half_hour_is_read_even_when_the_newest_row_is_gone() {
+async fn the_first_reading_takes_the_last_half_hour_even_when_the_newest_row_is_gone() {
     let (app, id, db) = source("notice-upgrade-window", &[SLACK]);
     let at = now() - 600.0;
     add(&db, &[Fake::new(SLACK, "早一分钟", "还在", at - 60.0)]);
-    // Version 42's newest item is of a row macOS has since dropped.
-    kept_by_42(&app, &id, 99, SLACK, "已经清掉", (at * 1000.0) as i64);
+    // The newest item is of a row macOS has since dropped.
+    kept_before(&app, &id, "uuid:99", SLACK, "已经清掉", (at * 1000.0) as i64);
     assert_eq!(collect(&app).await, 1);
     assert_eq!(app.db.find_items(&["还在".into()], None, 10).unwrap().len(), 1);
     assert!(app.db.notice_cursor(&id).unwrap().is_some());

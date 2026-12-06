@@ -13,7 +13,7 @@ mod runs;
 mod steward;
 
 /// Where the database of a fresh home for `name` is (`data/janus.db`).
-fn temp_path(name: &str) -> PathBuf {
+pub(super) fn temp_path(name: &str) -> PathBuf {
     let dir = crate::scratch::dir(&format!("migrate-{name}"));
     let db = Layout::new(&dir).db();
     std::fs::create_dir_all(db.parent().unwrap()).unwrap();
@@ -26,7 +26,7 @@ fn home_of(db: &Path) -> &Path {
 }
 
 /// Open the database the way the service does, upgrading it.
-fn open(db: &Path) -> Result<(crate::db::Db, Report)> {
+pub(super) fn open(db: &Path) -> Result<(crate::db::Db, Report)> {
     crate::db::Db::open(&Layout::new(home_of(db)))
 }
 
@@ -39,7 +39,7 @@ fn old_database(name: &str) -> PathBuf {
     path
 }
 
-fn config(conn: &Connection, kind: &str, id: &str) -> Value {
+pub(super) fn config(conn: &Connection, kind: &str, id: &str) -> Value {
     let data: String = conn
         .query_row("SELECT data FROM configs WHERE kind = ?1 AND id = ?2", params![kind, id], |r| r.get(0))
         .unwrap();

@@ -16,7 +16,7 @@
 use super::notifications::{self, Mark, Notice};
 use super::privacy::{self, Seen, Sorted, Verdict};
 use super::{Source, SourceKind, Tier};
-use crate::db::{Evidence, Gap, GapKind, Item, NoticeCursor, NoticeItem, NoticesRead, RecordBy};
+use crate::db::{Evidence, Gap, GapKind, Item, NoticeCursor, NoticesRead, RecordBy};
 use crate::orchestrator::App;
 use crate::util::{new_id, now_ms};
 use anyhow::Result;
@@ -82,10 +82,10 @@ fn version(source: &str, n: &Notice, file: i64, now: i64, keep_from: i64, title_
 
 /// The item a notification is, under its record and what names it (`uuid:…`, `row:…`, so the two
 /// never meet): its latest words replace the ones before.
-fn item(source: &str, n: &Notice, file: i64) -> NoticeItem {
+fn item(source: &str, n: &Notice, file: i64) -> Item {
     let text: Vec<&str> = [n.subtitle.as_str(), n.body.as_str()].into_iter().filter(|s| !s.is_empty()).collect();
     let (record, by) = record(n, file);
-    let item = Item {
+    Item {
         id: new_id("i"),
         source: source.to_string(),
         key: format!("{}:{record}", by.as_str()),
@@ -93,8 +93,7 @@ fn item(source: &str, n: &Notice, file: i64) -> NoticeItem {
         body: format!("{}\n{}\n{}", n.app, n.title, text.join("\n")),
         at: n.delivered,
         link: String::new(),
-    };
-    NoticeItem { item, app: n.app.clone(), was: n.rec_id.to_string() }
+    }
 }
 
 /// The row ids never read between `high` (the highest read before) and the ones read now.
@@ -135,7 +134,7 @@ impl App {
             let mut read = NoticesRead::default();
             for n in notices {
                 let fresh = n.delivered >= keep_from;
-                let NoticeItem { item, app, was } = item(&source.id, n, file);
+                let item = item(&source.id, n, file);
                 let text = [n.subtitle.as_str(), n.body.as_str()].join("\n");
                 let verdict = rules.judge(&Seen { title: &item.title, body: &text, from: &n.app });
                 let title_only = matches!(verdict, Verdict::TitleOnly(_));
@@ -143,7 +142,7 @@ impl App {
                     Sorted::Skip(s) => read.skipped.extend(fresh.then_some(s)),
                     Sorted::Keep(item) => {
                         read.versions.push(version(&source.id, n, file, now, keep_from, title_only));
-                        read.items.extend(fresh.then_some(NoticeItem { item, app, was }));
+                        read.items.extend(fresh.then_some(item));
                     }
                 }
             }
@@ -171,8 +170,7 @@ impl App {
                 (window, None, vec![])
             }
             // Never read: from the newest item it has on, or the last half hour if that is
-            // earlier (items kept before data version 43 are taken over, `NoticeItem`); with
-            // none, from the start.
+            // earlier; with none, from the start.
             None => {
                 let from =
                     self.db.latest_item_at(&source.id)?.map_or(Mark::START, |at| Mark::at(at.min(now - AGAIN_MS)));

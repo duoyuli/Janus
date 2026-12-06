@@ -406,6 +406,11 @@ pub const MIGRATIONS: &[Migration] = &[
         steps: &[Step::Custom(steps::steward::red_line_notifications_forgotten)],
     },
     Migration {
+        version: 62,
+        name: "管家的系统通知：数据版本 42 以行号为键收的条目，在升级时按通知中心的数据库改用现在的键（行号、送达时间和应用都对上的才改，条目的 id 不变）；对不上的留着，30 天后照常删掉",
+        steps: &[Step::Custom(steps::steward::notices_kept_by_row_take_their_key)],
+    },
+    Migration {
         version: 70,
         name: "Agent 的类型就是它的运行时：Agent 的记录去掉和 base 一样的 kind",
         steps: &[Step::Drop { at: Target::Config("connection"), field: "kind" }],
@@ -756,6 +761,8 @@ pub fn problems(conn: &Connection) -> Result<Vec<String>> {
 mod connection_kind;
 mod relocate;
 mod steps;
+#[cfg(test)]
+mod steward_tests;
 #[cfg(test)]
 mod tests;
 #[cfg(test)]

@@ -68,21 +68,12 @@ pub struct NoticeCursor {
     pub high_rec: Option<i64>,
 }
 
-/// A notification's item, with the key data version 42 kept it under (its row id): an item still
-/// under that key, delivered at the same time and of the same app (its title starts with the
-/// bundle id) is this one, taken over with its id (memory may rest on it) rather than kept twice.
-pub struct NoticeItem {
-    pub item: Item,
-    pub app: String,
-    pub was: String,
-}
-
 /// What one page of a source's notifications came to: the versions read, the items they make,
 /// and what the rules of what is never read left aside (neither a version nor an item).
 #[derive(Default)]
 pub struct NoticesRead {
     pub versions: Vec<Evidence>,
-    pub items: Vec<NoticeItem>,
+    pub items: Vec<Item>,
     pub skipped: Vec<Skipped>,
 }
 
@@ -151,13 +142,7 @@ impl Db {
         let now = crate::util::now_ms();
         super::judge::add_events(&tx, source, &new, quiet, now)?;
         let mut changed = 0;
-        for NoticeItem { item, app, was } in &read.items {
-            tx.execute(
-                "UPDATE steward_items SET key = ?3 WHERE source = ?1 AND key = ?2 AND at = ?4
-                 AND substr(title, 1, length(?5) + 3) = ?5 || ' · '
-                 AND NOT EXISTS (SELECT 1 FROM steward_items WHERE source = ?1 AND key = ?3)",
-                params![source, was, item.key, item.at, app],
-            )?;
+        for item in &read.items {
             changed += usize::from(put_item_in(&tx, item)?);
         }
         put_skipped_in(&tx, source, &read.skipped)?;
