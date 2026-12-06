@@ -3,6 +3,22 @@
 use anyhow::Result;
 use rusqlite::Transaction;
 
+/// Data version 22.
+pub(crate) const MEMORIES_TABLE: &str = "CREATE TABLE IF NOT EXISTS memories (
+               id TEXT PRIMARY KEY,
+               workspace TEXT NOT NULL,
+               kind TEXT NOT NULL,
+               title TEXT NOT NULL,
+               hook TEXT NOT NULL,
+               body TEXT NOT NULL,
+               run_id TEXT,
+               who TEXT NOT NULL,
+               author TEXT NOT NULL,
+               created_at INTEGER NOT NULL,
+               updated_at INTEGER NOT NULL
+             );
+             CREATE INDEX IF NOT EXISTS memories_workspace ON memories (workspace, updated_at);";
+
 /// Data version 34: a note records the files it rests on (`refs`) and whether its writer had read
 /// outside content (`external`); the versions a note had before a rewrite, and the notes a
 /// consolidation took out, are kept in `memory_revisions`. Notes so far rest on no file, are not

@@ -7,6 +7,9 @@ use anyhow::Result;
 use rusqlite::Transaction;
 use serde_json::Value;
 
+/// Data version 38.
+pub(crate) const LOOPS_KEEP_NO_TIME_ZONE: &str = "UPDATE configs SET data = json_remove(data, '$.schedule.tz') WHERE kind = 'loop' AND json_type(data, '$.schedule') = 'object';";
+
 /// Data version 20: a Loop's `rhythm` becomes a `schedule` in the service's time zone. An interval
 /// comes round on the clock now (every 30 minutes: on the hour and the half hour); a self-paced
 /// Loop wakes every 30 minutes and can still ask for another time; a manual one has none.

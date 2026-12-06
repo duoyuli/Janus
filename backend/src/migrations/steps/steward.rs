@@ -4,6 +4,160 @@ use anyhow::Result;
 use rusqlite::Transaction;
 use std::path::Path;
 
+/// Data version 36.
+pub(crate) const ASSISTANT_TABLES: &str = "CREATE TABLE IF NOT EXISTS assistant_items (
+                 id TEXT PRIMARY KEY, source TEXT NOT NULL, key TEXT NOT NULL, title TEXT NOT NULL,
+                 body TEXT NOT NULL, at INTEGER NOT NULL, seen_at INTEGER NOT NULL, UNIQUE (source, key));
+             CREATE INDEX IF NOT EXISTS assistant_items_at ON assistant_items (at);
+             CREATE TABLE IF NOT EXISTS assistant_memory (
+                 id TEXT PRIMARY KEY, topic TEXT NOT NULL, text TEXT NOT NULL, basis TEXT NOT NULL,
+                 created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL);
+             CREATE TABLE IF NOT EXISTS assistant_proposals (
+                 id TEXT PRIMARY KEY, source TEXT NOT NULL, title TEXT NOT NULL, why TEXT NOT NULL, ops TEXT NOT NULL,
+                 status TEXT NOT NULL, created_at INTEGER NOT NULL, decided_at INTEGER);
+             CREATE TABLE IF NOT EXISTS assistant_todos (
+                 id TEXT PRIMARY KEY, text TEXT NOT NULL, due INTEGER, done_at INTEGER, created_at INTEGER NOT NULL);
+             CREATE TABLE IF NOT EXISTS assistant_messages (
+                 id TEXT PRIMARY KEY, kind TEXT NOT NULL, text TEXT NOT NULL, at INTEGER NOT NULL);
+             CREATE INDEX IF NOT EXISTS assistant_messages_at ON assistant_messages (at);
+             CREATE TABLE IF NOT EXISTS assistant_log (
+                 id TEXT PRIMARY KEY, kind TEXT NOT NULL, data TEXT NOT NULL, at INTEGER NOT NULL, undone_at INTEGER);
+             CREATE INDEX IF NOT EXISTS assistant_log_at ON assistant_log (at);";
+/// Data version 37.
+pub(crate) const ASSISTANT_NAME: &str = "UPDATE configs SET data = json_set(data, '$.name', '') WHERE kind = 'assistant' AND json_extract(data, '$.name') IS NULL;";
+/// Data version 39.
+pub(crate) const BRIEFS_LOGGED: &str = "INSERT OR IGNORE INTO assistant_log (id, kind, data, at, undone_at)
+             SELECT 'l' || id, 'brief', json_object('brief', id), at, NULL FROM assistant_messages WHERE kind = 'brief';";
+/// Data version 41.
+pub(crate) const ORGANIZE_IN_MINUTES: &str = "UPDATE configs SET data = json_remove(json_set(data, '$.organizeMinutes',
+               CASE CAST(json_extract(data, '$.organizeEvery') AS INTEGER) WHEN 0 THEN 1440 WHEN 12 THEN 480
+               ELSE CAST(json_extract(data, '$.organizeEvery') AS INTEGER) * 60 END), '$.organizeEvery')
+             WHERE kind = 'assistant';";
+/// Data version 42.
+pub(crate) const SESSIONS_READ_JANUS: &str = "UPDATE configs SET data = json_set(data, '$.janus',
+               CASE json_extract(data, '$.kind') WHEN 'sessions' THEN json('[\"chats\",\"teams\"]') ELSE json('[]') END)
+             WHERE kind = 'assistant_source';";
+/// Data version 43.
+pub(crate) const NOTICE_EVIDENCE: &str = "CREATE TABLE IF NOT EXISTS assistant_evidence (
+                 id TEXT PRIMARY KEY, source TEXT NOT NULL, app TEXT NOT NULL, record TEXT NOT NULL, record_by TEXT NOT NULL,
+                 digest TEXT NOT NULL, title TEXT, subtitle TEXT, body TEXT, thread TEXT,
+                 delivered_at INTEGER NOT NULL, observed_at INTEGER NOT NULL, UNIQUE (source, record_by, record, digest));
+             CREATE INDEX IF NOT EXISTS assistant_evidence_delivered ON assistant_evidence (source, delivered_at);
+             CREATE TABLE IF NOT EXISTS assistant_notice_cursors (
+                 source TEXT PRIMARY KEY, delivered REAL NOT NULL, rec_id INTEGER NOT NULL, file INTEGER NOT NULL,
+                 high_rec INTEGER, at INTEGER NOT NULL);
+             CREATE TABLE IF NOT EXISTS assistant_gaps (
+                 id TEXT PRIMARY KEY, source TEXT NOT NULL, kind TEXT NOT NULL, first INTEGER, last INTEGER, at INTEGER NOT NULL);
+             UPDATE configs SET data = json_set(data, '$.apps', json((
+                 SELECT json_group_array(json_object('app', value, 'tier', 'collect',
+                     'since', CAST(strftime('%s', 'now') AS INTEGER) * 1000))
+                 FROM json_each(configs.data, '$.apps'))))
+             WHERE kind = 'assistant_source' AND json_type(data, '$.apps') = 'array';
+             DELETE FROM assistant_items WHERE title LIKE 'io.github.duoyuli.janus · %' AND source IN (
+                 SELECT id FROM configs WHERE kind = 'assistant_source' AND json_extract(data, '$.kind') = 'notifications');";
+/// Data version 44.
+pub(crate) const WEIXIN_TABLES: &str = "CREATE TABLE IF NOT EXISTS assistant_weixin (
+                     id TEXT PRIMARY KEY, bot_id TEXT NOT NULL, user_id TEXT NOT NULL, base_url TEXT NOT NULL,
+                     protocol TEXT NOT NULL, consented_at INTEGER NOT NULL, connected_at INTEGER NOT NULL,
+                     cursor TEXT NOT NULL, last_in INTEGER, lapse TEXT, lapsed_at INTEGER);
+                 CREATE TABLE IF NOT EXISTS assistant_weixin_seen (id TEXT PRIMARY KEY, at INTEGER NOT NULL);
+                 CREATE TABLE IF NOT EXISTS assistant_weixin_replies (
+                     said TEXT PRIMARY KEY, reply TEXT, outcome TEXT NOT NULL, at INTEGER NOT NULL);";
+/// Data version 45.
+pub(crate) const JUDGING_TABLES: &str =
+    "CREATE TABLE IF NOT EXISTS assistant_grant (id INTEGER PRIMARY KEY CHECK (id = 1), n INTEGER NOT NULL);
+                 INSERT OR IGNORE INTO assistant_grant (id, n) VALUES (1, 0);
+                 CREATE TABLE IF NOT EXISTS assistant_events (
+                     id TEXT PRIMARY KEY, source TEXT NOT NULL, app TEXT NOT NULL, evidence TEXT NOT NULL UNIQUE,
+                     delivered_at INTEGER NOT NULL, created_at INTEGER NOT NULL, expires_at INTEGER NOT NULL,
+                     held TEXT, dropped TEXT);
+                 CREATE INDEX IF NOT EXISTS assistant_events_created ON assistant_events (created_at);
+                 CREATE TABLE IF NOT EXISTS assistant_batches (
+                     id TEXT PRIMARY KEY, state TEXT NOT NULL, created_at INTEGER NOT NULL, receipt TEXT);
+                 CREATE TABLE IF NOT EXISTS assistant_batch_members (
+                     batch TEXT NOT NULL, event TEXT NOT NULL, PRIMARY KEY (batch, event));
+                 CREATE INDEX IF NOT EXISTS assistant_batch_members_event ON assistant_batch_members (event);
+                 CREATE TABLE IF NOT EXISTS assistant_attempts (
+                     id TEXT PRIMARY KEY, batch TEXT NOT NULL, grant_n INTEGER NOT NULL, api TEXT NOT NULL,
+                     base_url TEXT NOT NULL, model TEXT NOT NULL, requests INTEGER NOT NULL,
+                     started_at INTEGER NOT NULL, ended_at INTEGER, outcome TEXT, error TEXT);
+                 CREATE INDEX IF NOT EXISTS assistant_attempts_batch ON assistant_attempts (batch);
+                 CREATE TABLE IF NOT EXISTS assistant_decisions (
+                     event TEXT PRIMARY KEY, batch TEXT NOT NULL, attempt TEXT NOT NULL, kind TEXT NOT NULL,
+                     why TEXT, note TEXT, grp INTEGER, message TEXT, at INTEGER NOT NULL);
+                 CREATE TABLE IF NOT EXISTS assistant_digests (
+                     id TEXT PRIMARY KEY, at INTEGER NOT NULL, message TEXT, more INTEGER NOT NULL);
+                 CREATE TABLE IF NOT EXISTS assistant_digest_members (digest TEXT NOT NULL, event TEXT NOT NULL UNIQUE);
+                 CREATE TABLE IF NOT EXISTS assistant_tells (
+                     message TEXT PRIMARY KEY, title TEXT NOT NULL, next TEXT, evidence TEXT NOT NULL);";
+/// Data version 46.
+pub(crate) const NO_JUDGE_ALWAYS: &str = "UPDATE configs SET data = json_set(data, '$.apps', json((
+                 SELECT json_group_array(CASE WHEN json_extract(value, '$.tier') = 'judge_always'
+                     THEN json_set(value, '$.tier', 'judge') ELSE json(value) END)
+                 FROM json_each(configs.data, '$.apps'))))
+             WHERE kind = 'assistant_source' AND json_type(data, '$.apps') = 'array'
+               AND EXISTS (SELECT 1 FROM json_each(configs.data, '$.apps') WHERE json_extract(value, '$.tier') = 'judge_always');";
+/// Data version 48.
+pub(crate) const WEIXIN_BRIEFS: &str = "CREATE TABLE IF NOT EXISTS assistant_weixin_briefs (
+                     brief TEXT PRIMARY KEY, outcome TEXT NOT NULL, at INTEGER NOT NULL);";
+/// Data version 49.
+pub(crate) const DELEGATION_TABLES: &str = "CREATE TABLE IF NOT EXISTS assistant_delegations (
+                     id TEXT PRIMARY KEY, said TEXT NOT NULL, via TEXT NOT NULL, said_at INTEGER NOT NULL,
+                     words TEXT NOT NULL, workspace TEXT NOT NULL, goal TEXT NOT NULL, context TEXT NOT NULL,
+                     state TEXT NOT NULL, why TEXT, code INTEGER, run TEXT,
+                     created_at INTEGER NOT NULL, decided_at INTEGER);
+                 CREATE INDEX IF NOT EXISTS assistant_delegations_run ON assistant_delegations (run);
+                 CREATE TABLE IF NOT EXISTS assistant_team_notes (
+                     message TEXT PRIMARY KEY, run TEXT NOT NULL, seq INTEGER NOT NULL, kind TEXT NOT NULL,
+                     n INTEGER NOT NULL, key TEXT, weixin TEXT, weixin_at INTEGER, UNIQUE (run, seq));";
+/// Data version 52.
+pub(crate) const WIKI_TABLES: &str = "DROP TABLE IF EXISTS assistant_memory;
+             DELETE FROM assistant_log WHERE kind = 'memory';
+             CREATE TABLE IF NOT EXISTS assistant_follow_ups (
+                 id TEXT PRIMARY KEY, text TEXT NOT NULL, due INTEGER, done_at INTEGER, created_at INTEGER NOT NULL,
+                 team TEXT, page TEXT, run TEXT);
+             UPDATE assistant_log SET kind = 'follow_up',
+                 data = json_set(json_remove(data, '$.todo'), '$.followUp', json_extract(data, '$.todo'))
+             WHERE kind = 'todo';
+             CREATE TABLE IF NOT EXISTS assistant_citations (
+                 id TEXT PRIMARY KEY, item TEXT NOT NULL, source TEXT NOT NULL, title TEXT NOT NULL, quote TEXT NOT NULL,
+                 body TEXT NOT NULL, at INTEGER NOT NULL, created_at INTEGER NOT NULL);
+             CREATE TABLE IF NOT EXISTS assistant_suggestions (
+                 id TEXT PRIMARY KEY, page TEXT NOT NULL, item TEXT, action TEXT NOT NULL, was TEXT NOT NULL,
+                 text TEXT NOT NULL, why TEXT NOT NULL, refs TEXT NOT NULL, state TEXT NOT NULL,
+                 created_at INTEGER NOT NULL, decided_at INTEGER);
+             CREATE INDEX IF NOT EXISTS assistant_suggestions_open ON assistant_suggestions (state, created_at);";
+/// Data version 55.
+pub(crate) const ORGANIZE_TIERS: &str = "UPDATE configs SET data = json_set(data, '$.organizeMinutes',
+               CASE WHEN CAST(json_extract(data, '$.organizeMinutes') AS INTEGER) <= 20 THEN 15
+                    WHEN CAST(json_extract(data, '$.organizeMinutes') AS INTEGER) <= 45 THEN 30
+                    WHEN CAST(json_extract(data, '$.organizeMinutes') AS INTEGER) <= 90 THEN 60
+                    WHEN CAST(json_extract(data, '$.organizeMinutes') AS INTEGER) <= 180 THEN 120
+                    ELSE 240 END)
+             WHERE kind = 'steward' AND json_extract(data, '$.organizeMinutes') IS NOT NULL;";
+/// Data version 56.
+pub(crate) const ORGANIZED_FROM_THE_UPGRADE: &str = "INSERT INTO steward_log (id, kind, data, at)
+                 SELECT 'l-organized-56', 'organized',
+                        json_object('since', CAST(strftime('%s', 'now') AS INTEGER) * 1000,
+                                    'until', CAST(strftime('%s', 'now') AS INTEGER) * 1000, 'count', 0),
+                        CAST(strftime('%s', 'now') AS INTEGER) * 1000
+                 WHERE EXISTS (SELECT 1 FROM steward_log WHERE kind = 'wiki')
+                   AND NOT EXISTS (SELECT 1 FROM steward_log WHERE kind = 'organized');";
+/// Data version 56.
+pub(crate) const APPLIED_KEEP_THEIR_FOLDER: &str = "UPDATE steward_log SET data = json_set(data, '$.path',
+                        (SELECT json_extract(c.data, '$.path') FROM configs c
+                         WHERE c.kind = 'steward_source' AND c.id = json_extract(steward_log.data, '$.source')))
+                 WHERE kind = 'applied' AND json_type(data, '$.path') IS NULL;";
+/// Data version 57.
+pub(crate) const NO_PROPOSALS: &str = "DROP TABLE IF EXISTS steward_proposals;
+             DELETE FROM steward_log WHERE kind IN ('proposed', 'applied');
+             UPDATE configs SET data = json_remove(data, '$.organize') WHERE kind = 'steward_source';";
+/// Data version 59.
+pub(crate) const SKIPPED_TABLE: &str = "CREATE TABLE IF NOT EXISTS steward_skipped (
+                   source TEXT NOT NULL, key TEXT NOT NULL, title TEXT NOT NULL, who TEXT NOT NULL,
+                   why TEXT NOT NULL, at INTEGER NOT NULL, seen_at INTEGER NOT NULL, PRIMARY KEY (source, key));
+                 CREATE INDEX IF NOT EXISTS steward_skipped_seen ON steward_skipped (seen_at);";
+
 /// Version 44: each message of the conversation says where it was said (`via`, the app for every
 /// one before).
 pub fn messages_say_where(tx: &Transaction) -> Result<usize> {

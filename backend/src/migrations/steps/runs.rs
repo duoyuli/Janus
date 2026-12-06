@@ -4,6 +4,32 @@ use anyhow::Result;
 use rusqlite::Transaction;
 use std::path::PathBuf;
 
+/// Data version 3.
+pub(crate) const COMMANDS_KEEP_STATE: &str = "ALTER TABLE commands ADD COLUMN state TEXT NOT NULL DEFAULT 'done';";
+/// Data version 4.
+pub(crate) const NO_LEASES: &str = "DROP TABLE IF EXISTS leases;";
+/// Data version 12.
+pub(crate) const RUNS_HAVE_A_KIND: &str = "ALTER TABLE runs ADD COLUMN kind TEXT NOT NULL DEFAULT 'goal';";
+/// Data version 18.
+pub(crate) const NO_TIME_OR_COST_LIMITS: &str = "INSERT INTO events (run_id, seq, ts, type, actor, text)
+               SELECT id, (SELECT COALESCE(MAX(seq), 0) + 1 FROM events WHERE run_id = runs.id),
+                      CAST(strftime('%s', 'now') AS INTEGER) * 1000, 'run.interrupted', 'janus',
+                      '任务不再有时间和费用上限：等你追加预算的任务改为已中断，可以从中断处继续'
+               FROM runs WHERE status = 'waiting_input';
+             UPDATE runs SET status = 'interrupted' WHERE status = 'waiting_input';
+             UPDATE runs SET config = json_remove(config, '$.costLimitUsd') WHERE json_type(config, '$.costLimitUsd') IS NOT NULL;";
+/// Data version 30.
+pub(crate) const LOOP_SESSIONS_ARE_NOT_DISPATCHED: &str = "UPDATE runs SET loop_id = NULL WHERE kind = 'loop';";
+/// Data version 31.
+pub(crate) const INBOX_MARKS: &str = "CREATE TABLE IF NOT EXISTS inbox_marks (key TEXT PRIMARY KEY, snoozed_until INTEGER, ignored INTEGER NOT NULL DEFAULT 0);";
+/// Data version 35.
+pub(crate) const RUN_INDEXES: &str = "CREATE INDEX IF NOT EXISTS runs_listed ON runs (kind, created_at, id);
+             CREATE INDEX IF NOT EXISTS runs_queue ON runs (status, created_at, id);";
+/// Data version 50.
+pub(crate) const CHATS_SAY_WITH_WHOM_AND_WHERE: &str =
+    "UPDATE runs SET config = json_set(config, '$.chat', json('{\"with\":\"role\",\"dir\":\"own\"}'))
+             WHERE kind = 'chat' AND json_type(config, '$.chat') IS NULL;";
+
 /// Data version 10: a run in a worktree records the branch accepting brings its result back to
 /// (`runs.config.worktree.branch`, `null` for a detached `HEAD`). Runs from before take the branch
 /// the checkout is on now when the run's start is in its history, so replaying the run's commits

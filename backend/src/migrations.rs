@@ -79,21 +79,19 @@ pub const MIGRATIONS: &[Migration] = &[
         name: "操作的 commandId 记录执行状态，服务重启时还在执行的标为中断",
         // Commands recorded before this version are ones whose action finished (a failed one
         // released its id); one a crash left behind could not be told apart and counts as done.
-        steps: &[Step::Sql("ALTER TABLE commands ADD COLUMN state TEXT NOT NULL DEFAULT 'done';")],
+        steps: &[Step::Sql(steps::runs::COMMANDS_KEEP_STATE)],
     },
     Migration {
         version: 4,
         name: "去掉 Run 租约：一个 Janus home 只有一个服务，由目录锁保证",
-        steps: &[Step::Sql("DROP TABLE IF EXISTS leases;")],
+        steps: &[Step::Sql(steps::runs::NO_LEASES)],
     },
     Migration {
         version: 5,
         name: "资源记录给谁用：Skill 给所有数字员工，MCP 只给选中它的数字员工",
         steps: &[Step::UndoneBy(11)],
     },
-    Migration {
-        version: 6, name: "新增默认的通用数字员工", steps: &[Step::UndoneBy(28)]
-    },
+    Migration { version: 6, name: "新增默认的通用数字员工", steps: &[Step::UndoneBy(28)] },
     Migration {
         version: 7,
         name: "去掉预设的 Agent 类型：DeepSeek、MiniMax、GLM over Claude Code 改为用 API Key 登录的 Claude Code，原来的变量写进它自己的环境变量",
@@ -125,7 +123,7 @@ pub const MIGRATIONS: &[Migration] = &[
     Migration {
         version: 12,
         name: "Run 记录是目标还是和一名数字员工的对话：已有的 Run 都是目标",
-        steps: &[Step::Sql("ALTER TABLE runs ADD COLUMN kind TEXT NOT NULL DEFAULT 'goal';")],
+        steps: &[Step::Sql(steps::runs::RUNS_HAVE_A_KIND)],
     },
     Migration {
         version: 13,
@@ -138,9 +136,7 @@ pub const MIGRATIONS: &[Migration] = &[
         steps: &[Step::Home(relocate::move_to_categories)],
     },
     Migration {
-        version: 15,
-        name: "新增默认的数字员工「老友」",
-        steps: &[Step::Custom(steps::roles::add_old_friend)],
+        version: 15, name: "新增默认的数字员工「老友」", steps: &[Step::Custom(steps::roles::add_old_friend)]
     },
     Migration {
         version: 16,
@@ -155,15 +151,7 @@ pub const MIGRATIONS: &[Migration] = &[
     Migration {
         version: 18,
         name: "去掉任务的时间和费用上限：等你追加预算的任务改为已中断，快照去掉费用上限",
-        steps: &[Step::Sql(
-            "INSERT INTO events (run_id, seq, ts, type, actor, text)
-               SELECT id, (SELECT COALESCE(MAX(seq), 0) + 1 FROM events WHERE run_id = runs.id),
-                      CAST(strftime('%s', 'now') AS INTEGER) * 1000, 'run.interrupted', 'janus',
-                      '任务不再有时间和费用上限：等你追加预算的任务改为已中断，可以从中断处继续'
-               FROM runs WHERE status = 'waiting_input';
-             UPDATE runs SET status = 'interrupted' WHERE status = 'waiting_input';
-             UPDATE runs SET config = json_remove(config, '$.costLimitUsd') WHERE json_type(config, '$.costLimitUsd') IS NOT NULL;",
-        )],
+        steps: &[Step::Sql(steps::runs::NO_TIME_OR_COST_LIMITS)],
     },
     Migration {
         version: 19,
@@ -184,22 +172,7 @@ pub const MIGRATIONS: &[Migration] = &[
     Migration {
         version: 22,
         name: "工作区的团队记忆：Agent 在 Run 里记下、之后的 Run 读到的笔记，记着是谁在哪个 Run 里写的",
-        steps: &[Step::Sql(
-            "CREATE TABLE IF NOT EXISTS memories (
-               id TEXT PRIMARY KEY,
-               workspace TEXT NOT NULL,
-               kind TEXT NOT NULL,
-               title TEXT NOT NULL,
-               hook TEXT NOT NULL,
-               body TEXT NOT NULL,
-               run_id TEXT,
-               who TEXT NOT NULL,
-               author TEXT NOT NULL,
-               created_at INTEGER NOT NULL,
-               updated_at INTEGER NOT NULL
-             );
-             CREATE INDEX IF NOT EXISTS memories_workspace ON memories (workspace, updated_at);",
-        )],
+        steps: &[Step::Sql(steps::memories::MEMORIES_TABLE)],
     },
     Migration {
         version: 23,
@@ -243,14 +216,12 @@ pub const MIGRATIONS: &[Migration] = &[
     Migration {
         version: 30,
         name: "Run 的 loop_id 只表示派出它的值班：值班自己的会话 Run 不再记 loop_id，由值班的 run 找到",
-        steps: &[Step::Sql("UPDATE runs SET loop_id = NULL WHERE kind = 'loop';")],
+        steps: &[Step::Sql(steps::runs::LOOP_SESSIONS_ARE_NOT_DISPATCHED)],
     },
     Migration {
         version: 31,
         name: "收件箱的「稍后」和「忽略」记在服务端（inbox_marks），每个客户端看到同一个收件箱",
-        steps: &[Step::Sql(
-            "CREATE TABLE IF NOT EXISTS inbox_marks (key TEXT PRIMARY KEY, snoozed_until INTEGER, ignored INTEGER NOT NULL DEFAULT 0);",
-        )],
+        steps: &[Step::Sql(steps::runs::INBOX_MARKS)],
     },
     Migration {
         version: 32,
@@ -270,56 +241,27 @@ pub const MIGRATIONS: &[Migration] = &[
     Migration {
         version: 35,
         name: "Run 表加索引：列表按类型和创建时间读，排队名次按状态和创建时间数，不再每次扫整张表",
-        steps: &[Step::Sql(
-            "CREATE INDEX IF NOT EXISTS runs_listed ON runs (kind, created_at, id);
-             CREATE INDEX IF NOT EXISTS runs_queue ON runs (status, created_at, id);",
-        )],
+        steps: &[Step::Sql(steps::runs::RUN_INDEXES)],
     },
     Migration {
         version: 36,
         name: "个人助理：信息源收集的条目、它对用户的记忆、整理文件夹的方案、待办、对话和简报、它做过的事",
-        steps: &[Step::Sql(
-            "CREATE TABLE IF NOT EXISTS assistant_items (
-                 id TEXT PRIMARY KEY, source TEXT NOT NULL, key TEXT NOT NULL, title TEXT NOT NULL,
-                 body TEXT NOT NULL, at INTEGER NOT NULL, seen_at INTEGER NOT NULL, UNIQUE (source, key));
-             CREATE INDEX IF NOT EXISTS assistant_items_at ON assistant_items (at);
-             CREATE TABLE IF NOT EXISTS assistant_memory (
-                 id TEXT PRIMARY KEY, topic TEXT NOT NULL, text TEXT NOT NULL, basis TEXT NOT NULL,
-                 created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL);
-             CREATE TABLE IF NOT EXISTS assistant_proposals (
-                 id TEXT PRIMARY KEY, source TEXT NOT NULL, title TEXT NOT NULL, why TEXT NOT NULL, ops TEXT NOT NULL,
-                 status TEXT NOT NULL, created_at INTEGER NOT NULL, decided_at INTEGER);
-             CREATE TABLE IF NOT EXISTS assistant_todos (
-                 id TEXT PRIMARY KEY, text TEXT NOT NULL, due INTEGER, done_at INTEGER, created_at INTEGER NOT NULL);
-             CREATE TABLE IF NOT EXISTS assistant_messages (
-                 id TEXT PRIMARY KEY, kind TEXT NOT NULL, text TEXT NOT NULL, at INTEGER NOT NULL);
-             CREATE INDEX IF NOT EXISTS assistant_messages_at ON assistant_messages (at);
-             CREATE TABLE IF NOT EXISTS assistant_log (
-                 id TEXT PRIMARY KEY, kind TEXT NOT NULL, data TEXT NOT NULL, at INTEGER NOT NULL, undone_at INTEGER);
-             CREATE INDEX IF NOT EXISTS assistant_log_at ON assistant_log (at);",
-        )],
+        steps: &[Step::Sql(steps::steward::ASSISTANT_TABLES)],
     },
     Migration {
         version: 37,
         name: "助理可以改名字：设置加 name，已有的为空（叫 Janus）",
-        steps: &[Step::Sql(
-            "UPDATE configs SET data = json_set(data, '$.name', '') WHERE kind = 'assistant' AND json_extract(data, '$.name') IS NULL;",
-        )],
+        steps: &[Step::Sql(steps::steward::ASSISTANT_NAME)],
     },
     Migration {
         version: 38,
         name: "值班的时间表不再各存时区，都按 Janus 的时区（通用设置里选，默认跟随系统）到点",
-        steps: &[Step::Sql(
-            "UPDATE configs SET data = json_remove(data, '$.schedule.tz') WHERE kind = 'loop' AND json_type(data, '$.schedule') = 'object';",
-        )],
+        steps: &[Step::Sql(steps::settings::LOOPS_KEEP_NO_TIME_ZONE)],
     },
     Migration {
         version: 39,
         name: "助理写的每份简报在「它做过的事」里各记一行，删掉简报后这一行还在，当天也不再重写",
-        steps: &[Step::Sql(
-            "INSERT OR IGNORE INTO assistant_log (id, kind, data, at, undone_at)
-             SELECT 'l' || id, 'brief', json_object('brief', id), at, NULL FROM assistant_messages WHERE kind = 'brief';",
-        )],
+        steps: &[Step::Sql(steps::steward::BRIEFS_LOGGED)],
     },
     Migration {
         version: 40,
@@ -333,92 +275,28 @@ pub const MIGRATIONS: &[Migration] = &[
     Migration {
         version: 41,
         name: "整理间隔改按分钟存（organizeMinutes），可选 5 分钟到每天：0（只在写简报时）成为每天，几小时换成分钟，12 小时不再可选，成为 8 小时",
-        steps: &[Step::Sql(
-            "UPDATE configs SET data = json_remove(json_set(data, '$.organizeMinutes',
-               CASE CAST(json_extract(data, '$.organizeEvery') AS INTEGER) WHEN 0 THEN 1440 WHEN 12 THEN 480
-               ELSE CAST(json_extract(data, '$.organizeEvery') AS INTEGER) * 60 END), '$.organizeEvery')
-             WHERE kind = 'assistant';",
-        )],
+        steps: &[Step::Sql(steps::steward::ORGANIZE_IN_MINUTES)],
     },
     Migration {
         version: 42,
         name: "助理的 Agent 会话也读 Janus 自己的对话和团队里用户说的话：信息源加 janus，已有的会话信息源两个都读，其他种类为空",
-        steps: &[Step::Sql(
-            "UPDATE configs SET data = json_set(data, '$.janus',
-               CASE json_extract(data, '$.kind') WHEN 'sessions' THEN json('[\"chats\",\"teams\"]') ELSE json('[]') END)
-             WHERE kind = 'assistant_source';",
-        )],
+        steps: &[Step::Sql(steps::steward::SESSIONS_READ_JANUS)],
     },
     Migration {
         version: 43,
         name: "助理的系统通知每分钟读一次：读到的每个版本存成证据，记下读到了哪里和看到的缺口；读哪些应用改成每个应用一档，原来勾上的都是「只收集」；以前收进来的 Janus 自己的通知删掉",
-        steps: &[Step::Sql(
-            "CREATE TABLE IF NOT EXISTS assistant_evidence (
-                 id TEXT PRIMARY KEY, source TEXT NOT NULL, app TEXT NOT NULL, record TEXT NOT NULL, record_by TEXT NOT NULL,
-                 digest TEXT NOT NULL, title TEXT, subtitle TEXT, body TEXT, thread TEXT,
-                 delivered_at INTEGER NOT NULL, observed_at INTEGER NOT NULL, UNIQUE (source, record_by, record, digest));
-             CREATE INDEX IF NOT EXISTS assistant_evidence_delivered ON assistant_evidence (source, delivered_at);
-             CREATE TABLE IF NOT EXISTS assistant_notice_cursors (
-                 source TEXT PRIMARY KEY, delivered REAL NOT NULL, rec_id INTEGER NOT NULL, file INTEGER NOT NULL,
-                 high_rec INTEGER, at INTEGER NOT NULL);
-             CREATE TABLE IF NOT EXISTS assistant_gaps (
-                 id TEXT PRIMARY KEY, source TEXT NOT NULL, kind TEXT NOT NULL, first INTEGER, last INTEGER, at INTEGER NOT NULL);
-             UPDATE configs SET data = json_set(data, '$.apps', json((
-                 SELECT json_group_array(json_object('app', value, 'tier', 'collect',
-                     'since', CAST(strftime('%s', 'now') AS INTEGER) * 1000))
-                 FROM json_each(configs.data, '$.apps'))))
-             WHERE kind = 'assistant_source' AND json_type(data, '$.apps') = 'array';
-             DELETE FROM assistant_items WHERE title LIKE 'io.github.duoyuli.janus · %' AND source IN (
-                 SELECT id FROM configs WHERE kind = 'assistant_source' AND json_extract(data, '$.kind') = 'notifications');",
-        )],
+        steps: &[Step::Sql(steps::steward::NOTICE_EVIDENCE)],
     },
     Migration {
         version: 44,
         name: "助理接微信：对话的消息记来源（已有的都是应用里的），新增微信的连接、收过的微信消息和每条微信消息的回答发回去没有",
-        steps: &[
-            Step::Custom(steps::steward::messages_say_where),
-            Step::Sql(
-                "CREATE TABLE IF NOT EXISTS assistant_weixin (
-                     id TEXT PRIMARY KEY, bot_id TEXT NOT NULL, user_id TEXT NOT NULL, base_url TEXT NOT NULL,
-                     protocol TEXT NOT NULL, consented_at INTEGER NOT NULL, connected_at INTEGER NOT NULL,
-                     cursor TEXT NOT NULL, last_in INTEGER, lapse TEXT, lapsed_at INTEGER);
-                 CREATE TABLE IF NOT EXISTS assistant_weixin_seen (id TEXT PRIMARY KEY, at INTEGER NOT NULL);
-                 CREATE TABLE IF NOT EXISTS assistant_weixin_replies (
-                     said TEXT PRIMARY KEY, reply TEXT, outcome TEXT NOT NULL, at INTEGER NOT NULL);",
-            ),
-        ],
+        steps: &[Step::Custom(steps::steward::messages_say_where), Step::Sql(steps::steward::WEIXIN_TABLES)],
     },
     Migration {
         version: 45,
         name: "助理会主动判断：应用可以设成「主动判断」，新通知成为事件，空闲时一批批判断，要告诉你的写进对话，安静时段和没处理成的列进「留下的事」；设置加主动提醒开关（开）和安静时段（22:00–08:00）",
         steps: &[
-            Step::Sql(
-                "CREATE TABLE IF NOT EXISTS assistant_grant (id INTEGER PRIMARY KEY CHECK (id = 1), n INTEGER NOT NULL);
-                 INSERT OR IGNORE INTO assistant_grant (id, n) VALUES (1, 0);
-                 CREATE TABLE IF NOT EXISTS assistant_events (
-                     id TEXT PRIMARY KEY, source TEXT NOT NULL, app TEXT NOT NULL, evidence TEXT NOT NULL UNIQUE,
-                     delivered_at INTEGER NOT NULL, created_at INTEGER NOT NULL, expires_at INTEGER NOT NULL,
-                     held TEXT, dropped TEXT);
-                 CREATE INDEX IF NOT EXISTS assistant_events_created ON assistant_events (created_at);
-                 CREATE TABLE IF NOT EXISTS assistant_batches (
-                     id TEXT PRIMARY KEY, state TEXT NOT NULL, created_at INTEGER NOT NULL, receipt TEXT);
-                 CREATE TABLE IF NOT EXISTS assistant_batch_members (
-                     batch TEXT NOT NULL, event TEXT NOT NULL, PRIMARY KEY (batch, event));
-                 CREATE INDEX IF NOT EXISTS assistant_batch_members_event ON assistant_batch_members (event);
-                 CREATE TABLE IF NOT EXISTS assistant_attempts (
-                     id TEXT PRIMARY KEY, batch TEXT NOT NULL, grant_n INTEGER NOT NULL, api TEXT NOT NULL,
-                     base_url TEXT NOT NULL, model TEXT NOT NULL, requests INTEGER NOT NULL,
-                     started_at INTEGER NOT NULL, ended_at INTEGER, outcome TEXT, error TEXT);
-                 CREATE INDEX IF NOT EXISTS assistant_attempts_batch ON assistant_attempts (batch);
-                 CREATE TABLE IF NOT EXISTS assistant_decisions (
-                     event TEXT PRIMARY KEY, batch TEXT NOT NULL, attempt TEXT NOT NULL, kind TEXT NOT NULL,
-                     why TEXT, note TEXT, grp INTEGER, message TEXT, at INTEGER NOT NULL);
-                 CREATE TABLE IF NOT EXISTS assistant_digests (
-                     id TEXT PRIMARY KEY, at INTEGER NOT NULL, message TEXT, more INTEGER NOT NULL);
-                 CREATE TABLE IF NOT EXISTS assistant_digest_members (digest TEXT NOT NULL, event TEXT NOT NULL UNIQUE);
-                 CREATE TABLE IF NOT EXISTS assistant_tells (
-                     message TEXT PRIMARY KEY, title TEXT NOT NULL, next TEXT, evidence TEXT NOT NULL);",
-            ),
+            Step::Sql(steps::steward::JUDGING_TABLES),
             Step::Add { at: Target::Config("assistant"), field: "proactive", default: || serde_json::json!(true) },
             Step::Add { at: Target::Config("assistant"), field: "quietFrom", default: || serde_json::json!("22:00") },
             Step::Add { at: Target::Config("assistant"), field: "quietTo", default: || serde_json::json!("08:00") },
@@ -429,14 +307,7 @@ pub const MIGRATIONS: &[Migration] = &[
     Migration {
         version: 46,
         name: "系统通知去掉「主动判断（安静时段也）」这一档：设成它的应用改成「主动判断」，入档时刻不变，安静时段来的事都先留着",
-        steps: &[Step::Sql(
-            "UPDATE configs SET data = json_set(data, '$.apps', json((
-                 SELECT json_group_array(CASE WHEN json_extract(value, '$.tier') = 'judge_always'
-                     THEN json_set(value, '$.tier', 'judge') ELSE json(value) END)
-                 FROM json_each(configs.data, '$.apps'))))
-             WHERE kind = 'assistant_source' AND json_type(data, '$.apps') = 'array'
-               AND EXISTS (SELECT 1 FROM json_each(configs.data, '$.apps') WHERE json_extract(value, '$.tier') = 'judge_always');",
-        )],
+        steps: &[Step::Sql(steps::steward::NO_JUDGE_ALWAYS)],
     },
     Migration {
         version: 47,
@@ -447,10 +318,7 @@ pub const MIGRATIONS: &[Migration] = &[
         version: 48,
         name: "每日简报可以同时发到微信：设置加上要不要发（已有的不发），记下每份简报发到微信没有",
         steps: &[
-            Step::Sql(
-                "CREATE TABLE IF NOT EXISTS assistant_weixin_briefs (
-                     brief TEXT PRIMARY KEY, outcome TEXT NOT NULL, at INTEGER NOT NULL);",
-            ),
+            Step::Sql(steps::steward::WEIXIN_BRIEFS),
             Step::Add { at: Target::Config("assistant"), field: "briefWeixin", default: || serde_json::json!(false) },
         ],
     },
@@ -458,27 +326,14 @@ pub const MIGRATIONS: &[Migration] = &[
         version: 49,
         name: "助理能把事交给团队：设置加上每个工作区让不让它派（已有的都不让），记下它起草和派出的任务、团队那边的动态",
         steps: &[
-            Step::Sql(
-                "CREATE TABLE IF NOT EXISTS assistant_delegations (
-                     id TEXT PRIMARY KEY, said TEXT NOT NULL, via TEXT NOT NULL, said_at INTEGER NOT NULL,
-                     words TEXT NOT NULL, workspace TEXT NOT NULL, goal TEXT NOT NULL, context TEXT NOT NULL,
-                     state TEXT NOT NULL, why TEXT, code INTEGER, run TEXT,
-                     created_at INTEGER NOT NULL, decided_at INTEGER);
-                 CREATE INDEX IF NOT EXISTS assistant_delegations_run ON assistant_delegations (run);
-                 CREATE TABLE IF NOT EXISTS assistant_team_notes (
-                     message TEXT PRIMARY KEY, run TEXT NOT NULL, seq INTEGER NOT NULL, kind TEXT NOT NULL,
-                     n INTEGER NOT NULL, key TEXT, weixin TEXT, weixin_at INTEGER, UNIQUE (run, seq));",
-            ),
+            Step::Sql(steps::steward::DELEGATION_TABLES),
             Step::Add { at: Target::Config("assistant"), field: "teams", default: || serde_json::json!({}) },
         ],
     },
     Migration {
         version: 50,
         name: "对话可以直接和 Agent 聊、在用户的项目文件夹里做：对话的快照记下和谁、在哪（已有的都是和数字员工、在自己的目录里）",
-        steps: &[Step::Sql(
-            "UPDATE runs SET config = json_set(config, '$.chat', json('{\"with\":\"role\",\"dir\":\"own\"}'))
-             WHERE kind = 'chat' AND json_type(config, '$.chat') IS NULL;",
-        )],
+        steps: &[Step::Sql(steps::runs::CHATS_SAY_WITH_WHOM_AND_WHERE)],
     },
     Migration {
         version: 51,
@@ -488,27 +343,7 @@ pub const MIGRATIONS: &[Migration] = &[
     Migration {
         version: 52,
         name: "助理对你的了解改成 Wiki（文件在 Janus home 的 data/assistant/wiki，Git 记历史）：「关于我」的记忆和它的记录删掉；待办改成跟进，可以记下是哪个团队的事、派出去的任务；新增 Wiki 引用的证据和给你写的内容提的建议",
-        steps: &[
-            Step::Sql(
-            "DROP TABLE IF EXISTS assistant_memory;
-             DELETE FROM assistant_log WHERE kind = 'memory';
-             CREATE TABLE IF NOT EXISTS assistant_follow_ups (
-                 id TEXT PRIMARY KEY, text TEXT NOT NULL, due INTEGER, done_at INTEGER, created_at INTEGER NOT NULL,
-                 team TEXT, page TEXT, run TEXT);
-             UPDATE assistant_log SET kind = 'follow_up',
-                 data = json_set(json_remove(data, '$.todo'), '$.followUp', json_extract(data, '$.todo'))
-             WHERE kind = 'todo';
-             CREATE TABLE IF NOT EXISTS assistant_citations (
-                 id TEXT PRIMARY KEY, item TEXT NOT NULL, source TEXT NOT NULL, title TEXT NOT NULL, quote TEXT NOT NULL,
-                 body TEXT NOT NULL, at INTEGER NOT NULL, created_at INTEGER NOT NULL);
-             CREATE TABLE IF NOT EXISTS assistant_suggestions (
-                 id TEXT PRIMARY KEY, page TEXT NOT NULL, item TEXT, action TEXT NOT NULL, was TEXT NOT NULL,
-                 text TEXT NOT NULL, why TEXT NOT NULL, refs TEXT NOT NULL, state TEXT NOT NULL,
-                 created_at INTEGER NOT NULL, decided_at INTEGER);
-             CREATE INDEX IF NOT EXISTS assistant_suggestions_open ON assistant_suggestions (state, created_at);",
-            ),
-            Step::Custom(steps::steward::todos_become_follow_ups),
-        ],
+        steps: &[Step::Sql(steps::steward::WIKI_TABLES), Step::Custom(steps::steward::todos_become_follow_ups)],
     },
     Migration {
         version: 53,
@@ -526,15 +361,7 @@ pub const MIGRATIONS: &[Migration] = &[
     Migration {
         version: 55,
         name: "整理间隔只留 15 分钟、30 分钟、1 小时、2 小时、4 小时：原来的间隔换成最接近的一档（每天、8 小时成为 4 小时，5 分钟、10 分钟成为 15 分钟）",
-        steps: &[Step::Sql(
-            "UPDATE configs SET data = json_set(data, '$.organizeMinutes',
-               CASE WHEN CAST(json_extract(data, '$.organizeMinutes') AS INTEGER) <= 20 THEN 15
-                    WHEN CAST(json_extract(data, '$.organizeMinutes') AS INTEGER) <= 45 THEN 30
-                    WHEN CAST(json_extract(data, '$.organizeMinutes') AS INTEGER) <= 90 THEN 60
-                    WHEN CAST(json_extract(data, '$.organizeMinutes') AS INTEGER) <= 180 THEN 120
-                    ELSE 240 END)
-             WHERE kind = 'steward' AND json_extract(data, '$.organizeMinutes') IS NOT NULL;",
-        )],
+        steps: &[Step::Sql(steps::steward::ORGANIZE_TIERS)],
     },
     Migration {
         version: 56,
@@ -542,31 +369,14 @@ pub const MIGRATIONS: &[Migration] = &[
         steps: &[
             Step::Home(steps::steward::suggestions_name_pages_by_path),
             Step::Custom(steps::steward::briefs_keep_what_came_in),
-            Step::Sql(
-                "INSERT INTO steward_log (id, kind, data, at)
-                 SELECT 'l-organized-56', 'organized',
-                        json_object('since', CAST(strftime('%s', 'now') AS INTEGER) * 1000,
-                                    'until', CAST(strftime('%s', 'now') AS INTEGER) * 1000, 'count', 0),
-                        CAST(strftime('%s', 'now') AS INTEGER) * 1000
-                 WHERE EXISTS (SELECT 1 FROM steward_log WHERE kind = 'wiki')
-                   AND NOT EXISTS (SELECT 1 FROM steward_log WHERE kind = 'organized');",
-            ),
-            Step::Sql(
-                "UPDATE steward_log SET data = json_set(data, '$.path',
-                        (SELECT json_extract(c.data, '$.path') FROM configs c
-                         WHERE c.kind = 'steward_source' AND c.id = json_extract(steward_log.data, '$.source')))
-                 WHERE kind = 'applied' AND json_type(data, '$.path') IS NULL;",
-            ),
+            Step::Sql(steps::steward::ORGANIZED_FROM_THE_UPGRADE),
+            Step::Sql(steps::steward::APPLIED_KEEP_THEIR_FOLDER),
         ],
     },
     Migration {
         version: 57,
         name: "管家不再整理文件夹：删掉整理方案（steward_proposals）和操作记录里提方案、按方案整理的行，文件夹信息源去掉「允许提整理方案」（organize），只读",
-        steps: &[Step::Sql(
-            "DROP TABLE IF EXISTS steward_proposals;
-             DELETE FROM steward_log WHERE kind IN ('proposed', 'applied');
-             UPDATE configs SET data = json_remove(data, '$.organize') WHERE kind = 'steward_source';",
-        )],
+        steps: &[Step::Sql(steps::steward::NO_PROPOSALS)],
     },
     Migration {
         version: 58,
@@ -578,12 +388,7 @@ pub const MIGRATIONS: &[Migration] = &[
         name: "管家能连 GitHub、Gmail、Notion 和你自己的远程 MCP：信息源记下连接器（已有的都没有），条目记下原文链接（已有的为空），回答记下查了哪些连接器（已有的为空），新增一张表记下连接器跳过的内容；设置加上「永远不读」（内置的都开着，没有自己加的）和「管家认得的你」（空）",
         steps: &[
             Step::Custom(steps::steward::items_keep_links_and_replies_what_they_looked_into),
-            Step::Sql(
-                "CREATE TABLE IF NOT EXISTS steward_skipped (
-                   source TEXT NOT NULL, key TEXT NOT NULL, title TEXT NOT NULL, who TEXT NOT NULL,
-                   why TEXT NOT NULL, at INTEGER NOT NULL, seen_at INTEGER NOT NULL, PRIMARY KEY (source, key));
-                 CREATE INDEX IF NOT EXISTS steward_skipped_seen ON steward_skipped (seen_at);",
-            ),
+            Step::Sql(steps::steward::SKIPPED_TABLE),
             Step::Add { at: Target::Config("steward_source"), field: "connector", default: || serde_json::Value::Null },
             Step::Add { at: Target::Config("steward"), field: "neverOff", default: || serde_json::json!([]) },
             Step::Add { at: Target::Config("steward"), field: "never", default: || serde_json::json!([]) },
