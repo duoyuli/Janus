@@ -176,12 +176,15 @@ private func install(in dir: URL, newArrives: Bool) throws -> (opened: String, l
     #expect(Updater.label("2026.11.27") == "2026.11.27")
 }
 
-/// A staged version is swapped in only after enough checks in a row with nothing at work: one
-/// busy check starts the count again.
-@Test func aStagedVersionWaitsForQuietChecksInARow() {
-    var rounds = 0
-    for busy in [false, true, false] { rounds = Updater.quiet(after: rounds, busy: busy) }
-    #expect(rounds == 1 && rounds < Updater.quietRounds, "a task that started in between starts the count again")
-    rounds = Updater.quiet(after: rounds, busy: false)
-    #expect(rounds >= Updater.quietRounds)
+/// A staged version asks whether anything is at work only after a window without news of the
+/// runs; while something is, it waits for the next news instead of asking again on a clock.
+@Test func aStagedVersionWaitsForQuietLedByNews() async {
+    var windows = [true, true, false, false]  // news in the first two windows, then none
+    var answers = [true, false]  // busy at the first ask, quiet at the second
+    var asked = 0, waitedForNews = 0
+    let quiet = await Updater.waitForQuiet(
+        window: { windows.removeFirst() },
+        busy: { asked += 1; return answers.removeFirst() },
+        nextNews: { waitedForNews += 1 })
+    #expect(quiet && asked == 2 && waitedForNews == 1 && windows.isEmpty)
 }

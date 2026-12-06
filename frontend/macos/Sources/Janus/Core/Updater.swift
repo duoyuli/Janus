@@ -127,6 +127,9 @@ final class Updater {
     let home: JanusHome
     @ObservationIgnored private var timer: Task<Void, Never>?
     @ObservationIgnored private var waiting: Task<Void, Never>?
+    /// News of the runs (`runNews`): how many came, and the waiting version's ear for the next.
+    @ObservationIgnored private var newsCount = 0
+    @ObservationIgnored private var news: AsyncStream<Void>.Continuation?
     @ObservationIgnored private let defaults: UserDefaults
 
     /// Every five minutes: with automatic updates on, a release reaches people within minutes,
@@ -134,11 +137,9 @@ final class Updater {
     static let checkEvery: UInt64 = 5 * 60
     static let automaticKey = "janus.autoUpdate"
     static let channelKey = "janus.updateChannel"
-    /// How often a staged version looks whether nothing is at work.
-    static let quietCheck: UInt64 = 30
-    /// Checks in a row with nothing at work before swapping in: a task that is only starting
-    /// (created, not yet listed as working) is not cut off.
-    static let quietRounds = 2
+    /// How long the runs stay without news before a staged version asks whether anything is at
+    /// work: a task that is only starting (created, not yet listed as working) has news in that time.
+    static let quietWindow: UInt64 = 30
 
     init(defaults: UserDefaults = .janus) {
         self.defaults = defaults
@@ -347,29 +348,48 @@ final class Updater {
         swapIn(app)
     }
 
+    /// News of some run from the server's global stream (`AppStore.followEvents`): a staged
+    /// version waiting for quiet starts its quiet window again, or looks again if it found work.
+    func runNews() {
+        newsCount += 1
+        news?.yield()
+    }
+
     // @project-doc docs/architecture/20261031-frontend.md#auto_update
-    /// Wait until nothing has been at work for `quietRounds` checks in a row, then swap in the
-    /// staged version. Turning automatic updates off stops waiting; the version stays staged.
+    /// Swap in the staged version once the runs are quiet (`waitForQuiet`), led by the global
+    /// stream's news rather than a clock. Turning automatic updates off stops waiting; the version
+    /// stays staged.
     private func swapInWhenQuiet() {
         waiting?.cancel()
+        let (stream, ear) = AsyncStream.makeStream(of: Void.self, bufferingPolicy: .bufferingNewest(1))
+        news = ear
         waiting = Task { [weak self] in
-            var quiet = 0
-            while !Task.isCancelled {
-                try? await Task.sleep(nanoseconds: Self.quietCheck * 1_000_000_000)
-                guard let self, self.automatic, self.state == .ready, let app = self.staged, !Task.isCancelled else { return }
-                let busy = await self.isBusy()
-                guard self.automatic, self.state == .ready, !Task.isCancelled else { return }
-                quiet = Self.quiet(after: quiet, busy: busy)
-                if quiet >= Self.quietRounds {
-                    self.swapIn(app)
-                    return
-                }
-            }
+            var next = stream.makeAsyncIterator()
+            let quiet = await Self.waitForQuiet(
+                window: { [weak self] in
+                    let before = self?.newsCount
+                    try? await Task.sleep(nanoseconds: Self.quietWindow * 1_000_000_000)
+                    return self?.newsCount != before
+                },
+                busy: { [weak self] in await self?.isBusy() ?? true },
+                nextNews: { _ = await next.next() })
+            guard quiet, let self, self.automatic, self.state == .ready, let app = self.staged, !Task.isCancelled else { return }
+            self.swapIn(app)
         }
     }
 
-    /// Checks in a row with nothing at work, after one more check.
-    nonisolated static func quiet(after rounds: Int, busy: Bool) -> Int { busy ? 0 : rounds + 1 }
+    /// Wait for a window without news of any run (`window` waits one and says whether news came),
+    /// then ask the server whether anything is at work (`busy`); while something is, wait for the
+    /// next news (`nextNews`) and start again. True once quiet; false when cancelled.
+    nonisolated static func waitForQuiet(window: () async -> Bool, busy: () async -> Bool, nextNews: () async -> Void) async -> Bool {
+        while !Task.isCancelled {
+            while await window() { if Task.isCancelled { return false } }
+            if Task.isCancelled { return false }
+            if await !busy() { return true }
+            await nextNews()
+        }
+        return false
+    }
 
     private func swapIn(_ app: URL) {
         state = .relaunching

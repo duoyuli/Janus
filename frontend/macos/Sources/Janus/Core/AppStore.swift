@@ -197,8 +197,19 @@ final class AppStore {
     let inbox = InboxModel()
 
     /// The background tasks in flight, by name, so a second start replaces the first: the global
-    /// stream and the inbox's clock.
+    /// stream and the adapters' one wake (`wake`).
     @ObservationIgnored private var polls: [String: Task<Void, Never>] = [:]
+
+    /// Do `work` once at `ms` (epoch milliseconds), replacing what was set for `key`; nil sets nothing.
+    /// For what the server words until a moment passes, so one wake serves every row.
+    func wake(_ key: String, at ms: Double?, _ work: @escaping @MainActor () async -> Void) {
+        polls[key]?.cancel()
+        guard let ms else { return }
+        polls[key] = Task {
+            try? await Task.sleep(nanoseconds: UInt64(max(0, ms - L.nowMs()) * 1_000_000))
+            if !Task.isCancelled { await work() }
+        }
+    }
     @ObservationIgnored private var toastTask: Task<Void, Never>?
 
     init(api: API, permissions: MacPermissions? = nil) {
@@ -404,6 +415,7 @@ final class AppStore {
                             await self.readAll()
                         case .lagged: await self.readAll()
                         case .named("run", let c):
+                            Updater.shared.runNews()
                             self.note(lists: true)
                             // A run a Loop dispatched changed: that Loop's counts and list did too.
                             if let loop = c["loop"].string, !loop.isEmpty { await self.loadLoops() }
@@ -424,7 +436,9 @@ final class AppStore {
                         case .named("devices", _): if self.lanAccess != nil { _ = await self.loadDevices() }
                         case .named("steward", _): if self.steward != nil { await self.loadSteward() }
                         case .named("timeZone", _): await self.timeZoneChanged()
-                        case .named("event", let n): self.note(lists: Self.listChanges(EventKind(wire: n["type"].str), run: n["run"].str, store: self))
+                        case .named("event", let n):
+                            Updater.shared.runNews()
+                            self.note(lists: Self.listChanges(EventKind(wire: n["type"].str), run: n["run"].str, store: self))
                         default: break
                         }
                     }

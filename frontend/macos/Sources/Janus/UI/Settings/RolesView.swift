@@ -464,16 +464,11 @@ struct AdapterLine: View {
     let store: AppStore
     let a: JSON
     @Local private var why = false
-    /// Ticks when "已自动更新" runs out, so the word goes without another change on the page.
-    @Local private var tick = false
 
     private var id: String { a["id"].str }
     private var line: JSON { a["line"] }
     private var running: Bool { line["running"].truthy }
-    private var word: String? {
-        _ = tick
-        return AdapterText.word(a, seen: store.autoUpdateSeen)
-    }
+    private var word: String? { AdapterText.word(a, seen: store.autoUpdateSeen) }
     private var shown: Bool { !line["menu"].array.isEmpty }
 
     var body: some View {
@@ -499,13 +494,6 @@ struct AdapterLine: View {
         }
         .padding(.horizontal, 12).padding(.vertical, 6)
         .help(line["hover"].str)
-        .task(id: line["autoUpdated"]["key"].str) {
-            guard let until = line["autoUpdated"]["until"].double else { return }
-            let wait = until - L.nowMs()
-            guard wait > 0 else { return }
-            try? await Task.sleep(nanoseconds: UInt64(wait * 1_000_000))
-            if !Task.isCancelled { await store.loadAdapters(quiet: true); tick.toggle() }
-        }
         .onDisappear { store.acknowledgeAutoUpdate(a) }
     }
 

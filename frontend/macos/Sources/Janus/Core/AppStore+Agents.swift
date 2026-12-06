@@ -75,6 +75,9 @@ extension AppStore {
             let a = try await api.get("/api/adapters")
             // Read in the background: an unchanged list leaves the sidebar alone.
             if a != adapters { adapters = a }
+            // "已自动更新" shows until a moment the server gives: read again once the soonest passes.
+            let until = adapters["adapters"].array.compactMap { $0["line"]["autoUpdated"]["until"].double }.filter { $0 > L.nowMs() }.min()
+            wake("adapters", at: until) { [weak self] in await self?.loadAdapters(quiet: true) }
         } catch {
             if quiet { return }
             adapters = ["adapters": [], "dir": ""]
