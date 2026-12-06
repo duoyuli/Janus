@@ -55,16 +55,19 @@ class Ctx(lib.Ctx):
         self.lock = threading.Lock()
 
     @contextlib.contextmanager
-    def private(self, name, settings=None, **env):
+    def private(self, name, settings=None, own_host_home=False, **env):
         """A Janus home, server and app of this scenario's own, set up like the shared ones but
         for `env` (and the app's local `settings`): for a scenario that restarts its server or needs
         other settings, so it runs beside the others instead of after them. Its pictures join the
-        others in report/app."""
+        others in report/app. With `own_host_home` the server gets a stand-in home folder of its
+        own too, for what it reads there (Notification Center's database) that a scenario on the
+        shared server also writes."""
         home = self.path(name, "home")
+        host_home = self.path(name, "host-home") if own_host_home else self.host_home
         stand_in_adapters(home, self.python)
         addr = free_addr()
         server = Server(self.server_bin, home, os.path.join(self.report, f"janus-{name}.log"), addr=addr, env=dict(self.server_env, **env),
-                        host_home=self.host_home)
+                        host_home=host_home)
         app = None
         try:
             server.start()
@@ -73,7 +76,7 @@ class Ctx(lib.Ctx):
                           settings=settings)
                 app.ready()
             c = copy.copy(self)
-            c.home, c.addr, c.server, c.app = home, addr, server, app
+            c.home, c.host_home, c.addr, c.server, c.app = home, host_home, addr, server, app
             yield c
         finally:
             if app:
@@ -129,4 +132,4 @@ def same_actions(ctx, c, st, run_id, what):
 
 
 # The scenario modules register themselves on import, in this order.
-from scenarios import setup, cli, journeys, review, decisions, failures, controls, sessions, chats, folder_chats, retract, roles, skills, adapters, worktrees, queue, seats, chat_pool, pi, loops, memory, host_env, devices, restart, app_server, language, time_zone, navigation, feedback, guide, steward, steward_teams, weixin, connectors, apple_apps, real, real_pi, real_steward  # noqa: E402,F401
+from scenarios import setup, cli, journeys, review, decisions, failures, controls, sessions, chats, folder_chats, retract, roles, skills, adapters, worktrees, queue, seats, chat_pool, pi, loops, memory, host_env, devices, restart, app_server, language, time_zone, navigation, feedback, guide, steward, steward_judge, steward_teams, weixin, connectors, apple_apps, real, real_pi, real_steward  # noqa: E402,F401

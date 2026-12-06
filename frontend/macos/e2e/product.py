@@ -194,7 +194,7 @@ def main():
     env = {"JANUS_NODE": node, "npm_config_registry": registry.url, "JANUS_MAX_RUNNING_RUNS": "32"}
     server = Server(server_bin, home, os.path.join(report_dir, "janus.log"), env=dict(env, **SHORT_WAITS), host_home=host_home)
     ctx = scenarios.Ctx(tmp=tmp, home=home, host_home=host_home, addr=ADDR, server=server, report=report_dir, python=sys.executable, registry=registry,
-                        node=node, server_bin=server_bin, app_bin=app_bin, packaged=a.packaged, no_app=a.no_app, server_env=env,
+                        node=node, server_bin=server_bin, app_bin=app_bin, packaged=a.packaged, no_app=a.no_app, server_env=env, short_waits=SHORT_WAITS,
                         real_from=os.path.expanduser(a.real_from))
     results = []
     t0 = time.time()

@@ -1,6 +1,7 @@
 """The steward (docs/domains/20261202-steward.md): set up, sources, what its agent does
-through its tools, and approving folder changes, with a stand-in sidecar in place of the pi SDK
-(backend/testdata/fake_pi.py), run by the release build's own launch path."""
+through its tools, briefs and the wiki, with a stand-in sidecar in place of the pi SDK
+(backend/testdata/fake_pi.py), run by the release build's own launch path. Its proactive judging
+is `steward_judge`, on a server of its own, so the two run side by side."""
 
 import hashlib
 import json
@@ -73,13 +74,19 @@ def call(tool, args):
     return f"call {tool} {json.dumps(args, ensure_ascii=False)}"
 
 
-@scenario("steward", budget=100)
+def same_view(ctx, what, pick):
+    """The app's steward page once the part `pick` takes of it is the server's view."""
+    return ctx.app.until(lambda s: s.get("steward") is not None and pick(s["steward"]) == pick(ctx.api("GET", "/api/steward?lang=zh")),
+                         what, "open steward")
+
+
+@scenario("steward", budget=75)
 def steward(ctx, c):
-    """管家：应用里先选模型、再同意读取，密钥不出现在任何返回里；加文件夹和 Agent 会话两个信息源并收集，会话只收用户说的话；管家经工具把用户说的写进 Wiki 的「我」、记一条跟进，回答下列出记下的；后来的话说这件事办完了，管家关掉这条跟进并写明原因，从「操作记录」撤销后重新打开；管家不再整理文件夹；简报在简报页看，每天几点写也在简报页改；信息源、Wiki 和操作记录在管家页的「上下文」上，三张卡片的数字是服务端写的；用户改了 Wiki 的一页，历史写着是用户改的，从操作记录撤销后放回原样；「现在整理」把新内容写进「主题」文件夹的一页，列表上标着没看、打开后去掉，这次整理记进 Wiki 的 log.md，index.md 列着这一页；整理间隔在 Wiki 上改；名字、模型在设置 › 管家里改，没起名字叫 Janus；系统通知的应用设成「主动判断」后，用户空闲时管家判断来的事，急的主动告诉、其余不打扰，通知信息源的卡片写着今天的数字，主动提醒的开关和安静时段也在这张卡片上；应用显示的每一块都和服务端的视图一致"""
+    """管家：应用里先选模型、再同意读取，密钥不出现在任何返回里；加文件夹和 Agent 会话两个信息源并收集，会话只收用户说的话；管家经工具把用户说的写进 Wiki 的「我」、记一条跟进，回答下列出记下的；后来的话说这件事办完了，管家关掉这条跟进并写明原因，从「操作记录」撤销后重新打开；管家不再整理文件夹；简报在简报页看，每天几点写也在简报页改；信息源、Wiki 和操作记录在管家页的「上下文」上，三张卡片的数字是服务端写的；用户改了 Wiki 的一页，历史写着是用户改的，从操作记录撤销后放回原样；「现在整理」把新内容写进「主题」文件夹的一页，列表上标着没看、打开后去掉，这次整理记进 Wiki 的 log.md，index.md 列着这一页；整理间隔在 Wiki 上改；名字、模型在设置 › 管家里改，没起名字叫 Janus；应用显示的每一块都和服务端的视图一致（主动判断在 steward-judge）"""
     stand_in_sidecar(ctx.home, ctx.python)
     app = ctx.app
     wiki_page = lambda name: ctx.api("GET", f"/api/steward/wiki/page?name={quote(name)}&lang=zh")
-    same = lambda what, pick: app.until(lambda s: s.get("steward") is not None and pick(s["steward"]) == pick(ctx.api("GET", "/api/steward?lang=zh")), what, "open steward")
+    same = lambda what, pick: same_view(ctx, what, pick)
 
     st = same("应用的管家页从第一步开始", lambda a: a["setup"]["step"])
     c(st["steward"]["setup"]["step"] == "model" and "steward" in st["screen"], "应用打开管家页，先选模型")
@@ -456,45 +463,3 @@ def steward(ctx, c):
     app.do("open steward", "steward-name")
     st = same("应用里管家的名字清空，和服务端一致", lambda a: a["name"])
     c(st["steward"]["name"] == "Janus", "名字清空后又叫 Janus")
-
-    # Proactive judging (3.1b): WeChat put on 「主动判断」 in the app; what comes in after is judged
-    # once the person has left the steward alone (3 minutes) and the first notification has
-    # waited (a minute); on the shared server these are 6 and 2 seconds (`product.SHORT_WAITS`),
-    # and the backend's tests hold the real ones. The stand-in tells what says 「急」 and lets the
-    # rest be.
-    st = same("应用的档位和说明和服务端一致", lambda a: (a["setup"]["tiers"], a["setup"]["tierNote"], a["setup"]["proactive"]))
-    tiers = [t["label"] for t in st["steward"]["setup"]["tiers"]]
-    c(tiers == ["不读", "只收集", "主动判断"] and st["steward"]["setup"]["proactive"] is True
-      and "stand-in" in st["steward"]["setup"]["tierNote"] and "1500" in st["steward"]["setup"]["tierNote"],
-      f"系统通知的每个应用有三档 {tiers}，说明写着发哪些字段、发给哪个模型；主动提醒默认开着")
-    app.do("open steward", "steward-quiet 00:00 00:00")
-    same("应用把安静时段设成没有，和服务端一致", lambda a: (a["setup"]["quietFrom"], a["setup"]["quietTo"]))
-    app.do("open steward", f"steward-notice-app {note['id']} com.tencent.xinwechat judge")
-    wait(lambda: [(a["app"], a["tier"]) for a in next(s for s in ctx.api("GET", "/api/steward?lang=zh")["sources"] if s["id"] == note["id"])["apps"]]
-         == [("com.tencent.xinwechat", "judge")], "微信改成主动判断", 30)
-    app.do("open steward", "steward-page sources", f"steward-source-open {note['id']}", "scroll-end", "shot steward-tiers")
-    c(drawn(app.picture("steward-tiers")), "应用：系统通知卡片里每个应用一个档位菜单，下面写着会发什么（steward-tiers.png）")
-    notification_db(usernoted, [("com.tencent.xinwechat", "王总", "急：合同今天下班前要签字"), ("com.tencent.xinwechat", "群聊", "周末一起吃饭吗")], ago=0)
-    seen = lambda: ctx.api("GET", "/api/steward?lang=zh")["seen"]
-    n = lambda label: next(t["n"] for t in seen()["today"] if t["label"] == label)
-    c(wait(lambda: n("告诉你") == 1 and n("没打扰") == 1, "空闲后判断完两件事", 90),
-      "会话静默够久、第一件事等够之后，管家自己判断了两件事，没有人点什么")
-    view = ctx.api("GET", "/api/steward?lang=zh")
-    tells = [m for m in view["messages"] if m["kind"] == "tell"]
-    tell = tells[-1] if tells else {"parts": {}}
-    c(len(tells) == 1 and tell["parts"]["title"] == "有件急事要你看" and "合同今天下班前要签字" in tell["parts"]["fact"] and tell["parts"]["next"] == "看一眼",
-      f"写「急」的那条告诉了用户：对话里一条「主动告诉你」，标题和下一步是模型交的，出处是 Rust 从证据里写的（{tell['parts'].get('fact')}）；另一条没打扰")
-    c(view["seen"]["line"] == "今天看了 2 件：告诉你 1 件、留下 0 件、没打扰 1 件", f"通知信息源写着今天的数字：{view['seen']['line']}")
-    st = same("应用的今天的数字和主动告诉你的消息和服务端一致", lambda a: (a["seen"], [(m["id"], m["kind"], m["parts"]) for m in a["messages"]]))
-    app.do("open steward", "steward-page sources", "shot steward-seen", "steward-page home", "shot steward-tell")
-    c(drawn(app.picture("steward-seen")) and drawn(app.picture("steward-tell")),
-      "应用：通知信息源的卡片写着今天的数字（steward-seen.png）；主页对话里是「主动告诉你」的卡片（steward-tell.png）")
-    st = app.do("open steward", "steward-page sources", "shot steward-proactive")
-    c(drawn(app.picture("steward-proactive")) and st["settings"] is False,
-      "应用：通知信息源的卡片上有主动提醒的开关和安静时段（steward-proactive.png）")
-    # Switched off, nothing is judged any more and judged apps stay as they were.
-    app.do("open steward", "steward-proactive off")
-    st = same("应用关掉了主动提醒，和服务端一致", lambda a: a["setup"]["proactive"])
-    c(st["steward"]["setup"]["proactive"] is False, "关掉主动提醒，服务端存下了")
-    app.do("open steward", "steward-proactive on", "steward-quiet 22:00 08:00")
-    same("主动提醒和安静时段改回默认，和服务端一致", lambda a: (a["setup"]["proactive"], a["setup"]["quietFrom"], a["setup"]["quietTo"]))
