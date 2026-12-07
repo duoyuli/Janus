@@ -9,7 +9,7 @@ description = "Janus control plane: schedules local coding agents over ACP and r
 agent-client-protocol = "5.3"
 anyhow = "1"
 axum = "0.8"
-rusqlite = { version = "0.41", features = ["bundled"] }
+rusqlite = { version = "0.43", features = ["bundled"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 # Writing a file whole through a temporary file beside it (`util::write_whole`); already in the
@@ -17,29 +17,29 @@ serde_json = "1"
 tempfile = "3"
 sha2 = "0.11"
 tokio = { version = "1", features = ["macros", "rt-multi-thread", "io-util", "net", "process", "sync", "time"] }
-toml = "0.8"
+toml = "1.2"
 tokio-stream = { version = "0.1", features = ["sync"] }
 tokio-util = { version = "0.7", features = ["compat"] }
-base64 = "0.22"
+base64 = "0.23"
 reqwest = { version = "0.13.5", default-features = false, features = ["native-tls", "http2", "system-proxy"] }
-jiff = "0.2.38"
+jiff = "1.1.0"
 # Signalling a process group through the system call (`acp::signal_group`), and a thread's CPU
 # time for a performance test (`usage::tests`); already in the tree.
 rustix = { version = "1.1", features = ["process", "time"] }
-rquickjs = "0.14"
+rquickjs = "0.15"
 # Decoding the picture a person chose for a digital employee, to crop it square on the server
 # (`agents::roles::square_png`); only the still-image formats a browser or the Mac offers.
 image = { version = "=0.25.10", default-features = false, features = ["png", "jpeg", "gif", "webp", "bmp"] }
 # Decrypting a picture sent to the steward in WeChat (AES-128-ECB, `steward::weixin::ilink`):
 # RustCrypto's block cipher alone, the mode written out there (docs/decisions/20261203-steward_images.md).
-aes = "=0.8.4"
+aes = "=0.9.4"
 # OAuth for the steward's connectors (discovery, dynamic registration, PKCE, refresh): the official
 # Rust MCP SDK's auth alone, on the native-tls reqwest Janus already uses
 # (docs/decisions/20261206-steward_connectors.md).
-rmcp = { version = "=3.11.0", default-features = false, features = ["client", "auth", "reqwest-native-tls"] }
+rmcp = { version = "=3.12.1", default-features = false, features = ["client", "auth", "reqwest-native-tls"] }
 # Reading Gmail over IMAP with an app password (`steward::connectors::mail`): a read-only session
 # (EXAMINE) on tokio, TLS from the native-tls Janus already uses, and Stalwart's MIME parser for
 # the headers and text (docs/decisions/20261206-steward_connectors.md).
 async-imap = { version = "=0.12.0", default-features = false, features = ["runtime-tokio"] }
 tokio-native-tls = "0.3"
-mail-parser = "=1.0.1"
+mail-parser = "=1.0.4"
