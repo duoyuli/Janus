@@ -4,6 +4,14 @@ Janus 的版本按日期命名，新版本写在最上面，每节列出这一�
 
 Janus versions are named by date, newest first. Each section lists the changes of that version: what people can see, and bug fixes, performance and stability improvements (internal ones included), in Chinese and then in English. Write the section for a version in `CHANGELOG.md` before releasing it: the `Release` workflow uses that section as the GitHub Release notes and fails when there is no `## <version>` section. A release candidate (RC) gets a section too, titled with its version (`## 2026.11.27-rc.1`); when its changes ship in a stable version, merge those RC sections into the stable one. See [CI and releases](docs/operations/20261101-ci_release.md#release) for the format and the release steps. This file keeps the current month; earlier versions are archived by month in [docs/changelog/](docs/changelog/): [November 2026](docs/changelog/CHANGELOG-2026-11.md).
 
+## 2026.12.07.2
+
+- 新增：招聘顾问也能调整已有的数字员工。让它改某个人的名字、职责、分组或指令，它先读这个人现在的指令再改，交给你确认；新的人和修改可以在同一批里。对话里的卡片标出哪些是修改，确认表单写明每一处改了什么，改了指令时能对照原来的指令。保存只改这些，不动它的 Agent、模型和权限。
+- 稳定性：升级依赖：编排器的 11 个 Rust 依赖，包括 ACP、SQLite（rusqlite 0.43）、MCP、时间库 jiff 1.1 和代码模式用的 QuickJS；Web 客户端的 Preact 和 Vite；管家用的 pi SDK 1.8。
+
+- New: the Recruiter can rework the digital employees you already have. Ask it to change someone's name, duty, group or instructions; it reads their current instructions first and hands you the change to confirm, and new employees and changes can come in the same set. The card in the chat marks which ones are changes, the sheet says what each change does and shows the current instructions next to the new ones. Saving changes only those, leaving the employee's agent, model and permissions alone.
+- Stability: dependency updates: 11 Rust crates for the orchestrator, including ACP, SQLite (rusqlite 0.43), MCP, jiff 1.1 and the QuickJS used by code mode; Preact and Vite for the web client; the pi SDK 1.8 for the Steward.
+
 ## 2026.12.06.10
 
 - 修复：暂停中的任务交付后，卡片显示「已交付 · 等你验收」，不再停在「已暂停」；交付后再追问，任务按运行中显示，工具栏是「暂停」而不是「继续」。已经暂停的任务不能再暂停，没暂停的不能「继续」。
