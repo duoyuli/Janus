@@ -4,6 +4,32 @@ Janus 的版本按日期命名，新版本写在最上面，每节列出这一�
 
 Janus versions are named by date, newest first. Each section lists the changes of that version: what people can see, and bug fixes, performance and stability improvements (internal ones included), in Chinese and then in English. Write the section for a version in `CHANGELOG.md` before releasing it: the `Release` workflow uses that section as the GitHub Release notes and fails when there is no `## <version>` section. A release candidate (RC) gets a section too, titled with its version (`## 2026.11.27-rc.1`); when its changes ship in a stable version, merge those RC sections into the stable one. See [CI and releases](docs/operations/20261101-ci_release.md#release) for the format and the release steps. This file keeps the current month; earlier versions are archived by month in [docs/changelog/](docs/changelog/): [November 2026](docs/changelog/CHANGELOG-2026-11.md).
 
+## 2026.12.06.9
+
+- 改进：「永远不读」管住所有信息源。以前只对连接的账号生效，现在文件夹、Agent 会话和系统通知也先过一遍：挡住的不收、不发给模型，含证件号或卡号的只留标题。Agent 会话只按你自己写的话判断，标题里出现一个工作用词不会挡掉整个会话。每张卡片写今天有几条没读，隐私页的计数包括所有信息源。
+- 修复：macOS 15 上，停在对话最底部时，新回复到了视图不再停在半路，会继续跟到最新一条；你往上翻过的位置照旧保持。
+- 修复：退出登录、清空模型密钥或让管家忘掉你时，文件删不掉会报错，不再说已经删了。
+- 修复：资料库的 MCP 服务器在会话结束时正好在启动或被使用的，现在也会停掉，不再一直跑到会话被释放。
+- 修复：管家的接口收到字段类型不对或缺了必填字段的请求时返回 400，什么都不改。以前类型不对的字段被悄悄忽略，还回答成功。
+- 修复：发到微信时读数据库失败会记进日志，不再当成「没有要发的」悄悄跳过。
+- 改进：收件箱和菜单栏的「N 个任务在干活」数的是同一批任务。
+- 改进：Web 客户端里一天以前的时间和 Mac 应用写法一样（「昨天 09:05」、日期、跨年时带年份），按 Janus 的时区算。
+- 改进：信息源的默认名字按界面语言显示，换了语言跟着变。状态颜色、设置步骤和资料库检查结果的文字改由服务端给出。
+- 稳定性：编排器的 Rust 固定在 1.100.1；CI 的 lint 和测试并行跑；托管的 macOS 测试只在本机那一路测过时才让出；Dependabot 每周提出依赖更新。
+- 升级说明：数据版本 62 把数据版本 42 按行号收的通知条目换成现在的键；63 删掉管家只写不读的列；64 把简报时间和安静时段存成一天中的第几分钟；65 给早先存的模型密钥补上版本；66 清掉存成默认名的信息源名字，改按界面语言显示；67 把发到微信的回答、简报和团队消息放进一个发件箱；68 去掉 Agent 记录里和运行时重复的类型；69 把管家的操作记录按种类整理，对不上种类的行删掉。
+
+- Improved: Never Read covers every source. It used to apply only to connected accounts; now folders, Agent sessions and notifications go through it too: what it stops is neither collected nor sent to the model, and anything with an ID or card number keeps only its title. Agent sessions are judged only on your own words, so a work word in a title doesn't stop a whole session. Each card says how many things were never read today, and the privacy page counts every source.
+- Fixed: on macOS 15, when you're at the very end of a conversation, a new reply no longer leaves the view stopped short; it follows to the newest row. Where you scrolled back to is still kept.
+- Fixed: signing out, emptying the model key or having the Steward forget you reports an error when the file can't be deleted, instead of saying it's gone.
+- Fixed: a library MCP server that was starting or in use when its session closed is now stopped too, instead of running until the session is released.
+- Fixed: the Steward's routes answer a field of the wrong type or a missing required field with 400 and change nothing. A field of the wrong type used to be ignored quietly, with a success reply.
+- Fixed: a failed database read while sending to WeChat is logged instead of being taken as nothing to send.
+- Improved: the inbox and the menu bar's "N tasks at work" count the same tasks.
+- Improved: the web client writes times past a day as the Mac app does (Yesterday 09:05, the date, the year when it differs), in Janus's time zone.
+- Improved: a source's default name follows the app's language. Status colors, setup steps and library check results are worded by the server.
+- Stability: the orchestrator's Rust is pinned to 1.100.1; CI runs lint and tests in parallel; the hosted macOS leg stands down only when the local leg tested; Dependabot proposes weekly dependency updates.
+- Upgrade note: data version 62 moves the notification items version 42 kept by row number to the current key; 63 drops the Steward's write-only columns; 64 stores the brief time and quiet hours as minutes of the day; 65 gives model keys saved earlier a version; 66 clears source names saved as the default name, which now follows the app's language; 67 puts the replies, briefs and team messages sent to WeChat in one outbox; 68 drops an agent's kind, which repeated its runtime; 69 sorts the Steward's log by kind and deletes rows that fit no kind.
+
 ## 2026.12.06.8
 
 - 文档：README 里管家的信息源按「这台 Mac」「Apple 应用」「账号」「服务」四组写，补上不读的内容和登录凭据只存在本机。应用和 2026.12.06.7 相同。
