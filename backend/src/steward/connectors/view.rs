@@ -4,14 +4,14 @@
 //! rules of what is never read. The app only lays it out.
 // @project-doc docs/interfaces/20261206-http_api_steward.md#steward
 
+use super::recipes::Sorted;
 use super::recipes::{Found, Why};
 use super::{Connector, Fault, Login, Preset, Read, Use};
 use crate::lang::{Lang, tr};
 use crate::orchestrator::App;
 use crate::run_view::Tone;
-use crate::steward::privacy::Sorted;
 use crate::steward::sources::Collected;
-use crate::steward::{Builtin, NeverRule, RuleKind, Settings, Source};
+use crate::steward::{Settings, Source};
 use crate::text::Clock;
 use crate::wire::wire_enum;
 use anyhow::{Context, Result, bail};
@@ -152,19 +152,10 @@ pub struct AllowAsk {
     pub why: Why,
 }
 
-/// What the person sets of privacy: the built-in rules turned off, their own rules, who they are.
+/// What the person sets of privacy: who they are.
 #[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
 pub struct PrivacyAsk {
-    pub never_off: Option<Vec<Builtin>>,
-    pub never: Option<Vec<NeverAsk>>,
-    pub me: Option<Vec<String>>,
-}
-
-#[derive(Deserialize)]
-pub struct NeverAsk {
-    pub kind: RuleKind,
-    pub text: String,
+    pub me: Vec<String>,
 }
 
 impl App {
@@ -290,10 +281,8 @@ impl App {
                     "title": k.title,
                     "who": k.who,
                     "why": label,
-                    // What collecting it from now on is called, and the reason to send back; a
-                    // rule of what is never read is changed in the settings instead.
+                    // What collecting it from now on is called, and the reason to send back.
                     "allow": why.allow_line(c, l).map(|line| json!({ "line": line, "why": why })),
-                    "settings": matches!(why, Why::Never { .. }).then(|| tr!(l, "在设置里改", "Change in Settings")),
                 }));
             }
         }
@@ -491,10 +480,9 @@ impl App {
         ]))
     }
 
-    /// Who the steward knows the person to be, and the rules of what it never reads, for the
-    /// settings' privacy section and the context page.
-    pub(crate) fn privacy_view(&self, s: &Settings, clock: &Clock, l: Lang) -> Result<Value> {
-        let (midnight, _) = clock.today();
+    /// Who the steward knows the person to be, for the settings' privacy section and the context
+    /// page.
+    pub(crate) fn privacy_view(&self, s: &Settings, l: Lang) -> Result<Value> {
         let me: Vec<Value> = self
             .steward_me(s)?
             .into_iter()
@@ -506,73 +494,23 @@ impl App {
                 })
             })
             .collect();
-        let mut stopped: Vec<(String, usize)> = vec![];
-        for src in self.db.list::<Source>()? {
-            let n = self
-                .db
-                .skipped(&src.id, midnight, 10_000)?
-                .iter()
-                .filter(|k| matches!(k.why, Why::Never { .. }))
-                .count();
-            if n > 0 {
-                stopped.push((src.label(l), n));
-            }
-        }
-        let total: usize = stopped.iter().map(|(_, n)| n).sum();
-        Ok(json!({
-            "me": me,
-            "builtin": Builtin::ALL.iter().map(|&b| json!({
-                "builtin": b, "label": b.label(l), "sub": b.sub(l), "on": !s.never_off.contains(&b),
-            })).collect::<Vec<_>>(),
-            "never": s.never.iter().map(|r| json!({
-                "kind": r.kind,
-                "text": r.text,
-                "line": r.line(l),
-                "sub": match r.kind {
-                    RuleKind::Sender => tr!(l, "你加的 · 发件人", "Yours · sender"),
-                    RuleKind::Domain => tr!(l, "你加的 · 发件人域名", "Yours · sender’s domain"),
-                    RuleKind::Word => tr!(l, "你加的 · 标题或正文", "Yours · title or text"),
-                },
-            })).collect::<Vec<_>>(),
-            "kinds": RuleKind::ALL.iter().map(|&k| json!({ "kind": k, "label": match k {
-                RuleKind::Sender => tr!(l, "发件人", "Sender"),
-                RuleKind::Domain => tr!(l, "发件人域名", "Sender’s domain"),
-                RuleKind::Word => tr!(l, "关键词", "Word"),
-            } })).collect::<Vec<_>>(),
-            "stopped": (total > 0).then(|| tr!(l, "今天挡住了 {total} 条：{}", "Stopped {total} today: {}",
-                stopped.iter().map(|(n, c)| format!("{n} {c}")).collect::<Vec<_>>().join(" · "))),
-        }))
+        Ok(json!({ "me": me }))
     }
 
-    /// Save what the person set of privacy; what the rules stop applies from the next collection.
+    /// Save who the person says they are.
     pub fn save_steward_privacy(&self, ask: PrivacyAsk) -> Result<Value> {
         let _acting = self.steward.acting.lock().unwrap();
         let mut s = self.steward_settings()?;
-        if let Some(off) = ask.never_off {
-            s.never_off = Builtin::ALL.iter().copied().filter(|b| off.contains(b)).collect();
-        }
-        if let Some(never) = ask.never {
-            let mut rules: Vec<NeverRule> = vec![];
-            for r in never {
-                let rule = NeverRule::tidy(r.kind, &r.text).context("规则是空的")?;
-                if !rules.contains(&rule) {
-                    rules.push(rule);
-                }
+        let mut kept: Vec<String> = vec![];
+        for m in ask.me.iter().map(|m| m.trim()).filter(|m| !m.is_empty()) {
+            if m.chars().count() > 100 {
+                bail!("太长了：{m}");
             }
-            s.never = rules;
-        }
-        if let Some(me) = ask.me {
-            let mut kept: Vec<String> = vec![];
-            for m in me.iter().map(|m| m.trim()).filter(|m| !m.is_empty()) {
-                if m.chars().count() > 100 {
-                    bail!("太长了：{m}");
-                }
-                if !kept.iter().any(|k| k.eq_ignore_ascii_case(m)) {
-                    kept.push(m.to_string());
-                }
+            if !kept.iter().any(|k| k.eq_ignore_ascii_case(m)) {
+                kept.push(m.to_string());
             }
-            s.me = kept;
         }
+        s.me = kept;
         self.db.replace(&s, crate::util::now_ms())?;
         self.steward_changed();
         Ok(json!({ "ok": true }))
@@ -583,9 +521,6 @@ impl App {
         let _acting = self.steward.acting.lock().unwrap();
         let mut s = self.db.get::<Source>(id)?.context("没有这个信息源")?;
         let c = s.connector.as_mut().context("这个信息源不是连接的账号")?;
-        if matches!(ask.why, Why::Never { .. }) {
-            bail!("「永远不读」的规则在「设置 › 管家 › 隐私」里改");
-        }
         ask.why.allow(c);
         self.db.replace(&s, crate::util::now_ms())?;
         self.steward_changed();
@@ -596,7 +531,7 @@ impl App {
     /// skipped and why, and a few that would come in.
     pub(crate) fn preview_view(&self, c: &Connector, found: Vec<Found>) -> Result<Value> {
         let l = self.language();
-        let sorted = self.sort_out("", c, found)?;
+        let sorted = super::recipes::sort_out("", c, found);
         let mut kept = vec![];
         let mut parts: Vec<(String, usize)> = vec![];
         for (f, o) in &sorted {

@@ -4,8 +4,8 @@
 // @project-doc docs/domains/20261206-steward_sources.md#evidence
 
 use super::{
-    ConfigKind, Db, Item, Skipped,
-    steward::{put_item_in, put_skipped_in, source_kept},
+    ConfigKind, Db, Item,
+    steward::{put_item_in, source_kept},
 };
 use crate::wire::wire_enum;
 use anyhow::Result;
@@ -66,13 +66,11 @@ pub struct NoticeCursor {
     pub high_rec: Option<i64>,
 }
 
-/// What one page of a source's notifications came to: the versions read, the items they make,
-/// and what the rules of what is never read left aside (neither a version nor an item).
+/// What one page of a source's notifications came to: the versions read, and the items they make.
 #[derive(Default)]
 pub struct NoticesRead {
     pub versions: Vec<Evidence>,
     pub items: Vec<Item>,
-    pub skipped: Vec<Skipped>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -142,7 +140,6 @@ impl Db {
         for item in &read.items {
             changed += usize::from(put_item_in(&tx, item)?);
         }
-        put_skipped_in(&tx, source, &read.skipped)?;
         for g in gaps {
             tx.execute(
                 "INSERT INTO steward_gaps (id, source, kind, first, last, at) VALUES (?1, ?2, ?3, ?4, ?5, ?6)",

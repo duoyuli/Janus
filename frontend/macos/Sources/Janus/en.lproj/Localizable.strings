@@ -1839,7 +1839,6 @@
 "没有 OAuth 的服务器在这里填令牌：header 名（默认 Authorization）和值，值只存在本机。" = "A server without OAuth takes a token here: the header’s name (Authorization by default) and its value, kept on this Mac only.";
 "收" = "Collect";
 "只收发件人和标题，不收正文" = "Only senders and titles, not the text";
-"验证码、密码重置、银行和支付的内容永远不读，对所有来源都生效；在「设置 › 管家 › 隐私」里改。" = "Codes, password resets, banks and payments are never read, from any source; change it in Settings › Steward › Privacy.";
 "回答时能查" = "Looked Up While Answering";
 "只读" = "Read-only";
 "会改东西" = "Changes things";
@@ -1878,10 +1877,6 @@
 "自动" = "Automatic";
 "删掉" = "Remove";
 "加一个邮箱或名字" = "Add an address or a name";
-"永远不读" = "Never Read";
-"对所有连接的账号生效：挡住的不收、不发给模型，只在卡片的「跳过的」里留标题。从下一次收集起生效。" = "For every connected account: what is stopped is neither collected nor sent to the model, only its title kept under the card’s Skipped. From the next collection on.";
-"删掉这条规则" = "Remove This Rule";
-"加一个发件人、域名或关键词" = "Add a sender, domain or word";
 "从它收进来的内容和它的登录一起删掉。" = "What it collected goes with its sign-in.";
 "修改 %@" = "Change %@";
 "修改已有" = "Changes existing";

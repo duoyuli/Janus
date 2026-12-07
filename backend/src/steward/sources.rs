@@ -13,7 +13,6 @@
 // @project-doc docs/domains/20261206-steward_sources.md#sources
 
 use super::connectors::Preset;
-use super::privacy::Seen;
 use super::{AppTier, JanusRecords, Records, Source, SourceKind, Tier, notifications};
 use crate::agents::{Fit, Runtime};
 use crate::db::Item;
@@ -551,34 +550,15 @@ impl App {
                     let gone: Vec<String> = known.keys().filter(|k| !present.contains(k.as_str())).cloned().collect();
                     self.db.drop_items(&source.id, &gone)?;
                 }
-                // A file unchanged since it was kept is not read again, nor judged again.
-                let rules = self.never_rules()?;
-                let sorted = items
-                    .into_iter()
-                    .filter(|i| !i.body.is_empty())
-                    .map(|i| {
-                        rules
-                            .judge(&Seen { title: &i.title, body: &i.body, from: "" })
-                            .sort(i, &source.label(self.language()))
-                    })
-                    .collect();
-                self.keep_sorted(&source.id, sorted)?
+                // A file unchanged since it was kept is not read again.
+                let items: Vec<_> = items.into_iter().filter(|i| !i.body.is_empty()).collect();
+                self.db.keep_items(&source.id, &items, &[])?
             }
             SourceKind::Sessions => {
                 let known = self.db.item_keys(&source.id)?;
                 let mut items = self.janus_items(&source)?;
                 items.extend(sessions(&source, &known));
-                // Only the person's words are judged: a title made of them would let words of
-                // work ("statement", "bank") stop a whole session.
-                let rules = self.never_rules()?;
-                let sorted = items
-                    .into_iter()
-                    .map(|i| {
-                        let who = i.body.lines().next().unwrap_or_default().to_string();
-                        rules.judge(&Seen { title: "", body: &i.body, from: "" }).sort(i, &who)
-                    })
-                    .collect();
-                self.keep_sorted(&source.id, sorted)?
+                self.db.keep_items(&source.id, &items, &[])?
             }
             SourceKind::Notifications => self.collect_notices(&source)?,
         };

@@ -450,6 +450,15 @@ pub const MIGRATIONS: &[Migration] = &[
         name: "管家发回微信的回答分出「写好了、还没发出」（sending）：已经写好回答、仍记为等回答（pending）的消息改记为它，重新启动后在 24 小时内补发，过了记为中途停了",
         steps: &[Step::Custom(steps::steward::weixin_answers_kept_are_sending)],
     },
+    Migration {
+        version: 71,
+        name: "管家去掉「永远不读」：设置去掉内置规则的开关和自己加的规则，连接器跳过的内容里因它跳过的那些删掉",
+        steps: &[
+            Step::Drop { at: Target::Config("steward"), field: "neverOff" },
+            Step::Drop { at: Target::Config("steward"), field: "never" },
+            Step::Custom(steps::steward::skipped_never_read_go),
+        ],
+    },
 ];
 
 /// The data version this build reads and writes.

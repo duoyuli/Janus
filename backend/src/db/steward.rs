@@ -28,7 +28,7 @@ pub struct Item {
     pub link: String,
 }
 
-/// One thing a source found and left aside (a connector's rule, or what is never read): its
+/// One thing a connector found and left aside by its rules: its
 /// title, who and where, why, and when it happened. Only shown to the person, never to the model;
 /// kept a week.
 #[derive(Clone, Debug, PartialEq)]
@@ -191,8 +191,8 @@ impl Db {
         Ok(out)
     }
 
-    /// Keep a source's `items` from one collection and note what the rules of what is never read
-    /// left aside (`skipped`), all or nothing, unless the source was removed meanwhile; how many
+    /// Keep a source's `items` from one collection and note what a connector's rules left aside
+    /// (`skipped`), all or nothing, unless the source was removed meanwhile; how many
     /// items are new or changed. An unchanged item is left alone.
     pub fn keep_items(&self, source: &str, items: &[Item], skipped: &[Skipped]) -> Result<usize> {
         let mut conn = self.0.lock().unwrap();

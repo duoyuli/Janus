@@ -1,7 +1,7 @@
 //! The presets' recipes: which read-only tools each calls on its own, and how what they answer
-//! becomes items. Each reads narrowly by default and says why it left something aside (`Why`);
-//! then the rules of what is never read decide (`privacy`), and only what they let through is
-//! kept. The first collection goes a week back, at most 200; each later one from 30 minutes
+//! becomes items. Each reads narrowly by default and says why it left something aside (`Why`):
+//! what is left aside is not kept, only its title and the reason (`steward_skipped`, kept a
+//! week). The first collection goes a week back, at most 200; each later one from 30 minutes
 //! before the newest item it has, the same thing kept once by its key.
 //!
 //! - GitHub: notifications (`list_notifications`), by why they came: mentions, reviews asked,
@@ -14,12 +14,11 @@
 // @project-doc docs/domains/20261206-steward_sources.md#connectors
 
 use super::{Connector, Preset, Read, apple, call, mail};
-use crate::db::Item;
+use crate::db::{Item, Skipped};
 use crate::lang::{Lang, tr};
 use crate::orchestrator::App;
 use crate::orchestrator::mcp_client::Backend;
 use crate::steward::Source;
-use crate::steward::privacy::{self, Never, Seen, Sorted};
 use crate::util::now_ms;
 use anyhow::{Result, bail};
 use serde::{Deserialize, Serialize};
@@ -58,8 +57,6 @@ pub enum Why {
     Rule { read: Read },
     /// It comes from another connector already.
     Duplicate { of: Preset },
-    /// A rule of what is never read.
-    Never { never: Never },
 }
 
 impl Why {
@@ -72,12 +69,10 @@ impl Why {
             Why::Rule { read: Read::SkipCi } => tr!(l, "CI 成功", "CI passed"),
             Why::Rule { read } => read.label(l),
             Why::Duplicate { of } => tr!(l, "和 {} 重复", "Also in {}", of.name(l)),
-            Why::Never { never } => tr!(l, "永远不读 · {}", "Never read · {}", never.line(l)),
         }
     }
 
-    /// What collecting this kind from now on is called; none once `c` collects it already, and
-    /// none for a rule of what is never read, which is changed in the settings.
+    /// What collecting this kind from now on is called; none once `c` collects it already.
     pub fn allow_line(&self, c: &Connector, l: Lang) -> Option<String> {
         if self.allowed(c) {
             return None;
@@ -86,7 +81,6 @@ impl Why {
             Why::Off { read } => Some(tr!(l, "以后收「{}」", "Collect “{}” from now on", read.label(l))),
             Why::Rule { .. } => Some(tr!(l, "以后收这类", "Collect these from now on")),
             Why::Duplicate { .. } => Some(tr!(l, "两边都收", "Collect from both")),
-            Why::Never { .. } => None,
         }
     }
 
@@ -96,7 +90,6 @@ impl Why {
             Why::Off { read } => c.reads.contains(read),
             Why::Rule { read } => !c.reads.contains(read),
             Why::Duplicate { of } => c.both.contains(of),
-            Why::Never { .. } => false,
         }
     }
 
@@ -118,8 +111,6 @@ pub(crate) struct Found {
     pub body: String,
     pub at: i64,
     pub link: String,
-    /// Its sender or author, for the rules.
-    pub from: String,
     /// Who and where, in a few words, for the card (`王磊 · 主要`).
     pub meta: String,
     pub why: Option<Why>,
@@ -249,7 +240,6 @@ async fn github(b: &Backend, c: &Connector, since: i64) -> Result<Vec<Found>> {
                 body: format!("{repo} · {reason} · {kind}"),
                 at: time_of(&n["updated_at"]).unwrap_or_else(now_ms),
                 link: github_link(n["subject"]["url"].as_str().unwrap_or_default(), &repo),
-                from: repo.clone(),
                 meta: repo,
                 title,
                 why,
@@ -310,7 +300,6 @@ async fn notion(b: &Backend, c: &Connector, known: &HashMap<String, i64>, span: 
             why: (c.reads.contains(&Read::SkipEmpty) && empty).then_some(Why::Rule { read: Read::SkipEmpty }),
             body: crate::text::clip(&text, TEXT),
             meta: page["path"].as_str().map(|s| crate::text::one_line(s, 60)).unwrap_or_default(),
-            from: String::new(),
             link: url.clone(),
             key: url,
             title,
@@ -320,44 +309,60 @@ async fn notion(b: &Backend, c: &Connector, known: &HashMap<String, i64>, span: 
     Ok(out)
 }
 
-impl App {
-    /// What the rules make of what `c`'s recipe found for `source`: each kept as an item (only its
-    /// title, numbers masked, when it holds a card or ID number; only who and the title when the
-    /// person asked for titles only), or left aside and why.
-    pub(crate) fn sort_out(&self, source: &str, c: &Connector, found: Vec<Found>) -> Result<Vec<(Found, Sorted)>> {
-        let rules = self.never_rules()?;
-        Ok(found
-            .into_iter()
-            .map(|f| {
-                let item = Item {
-                    id: crate::util::new_id("i"),
-                    source: source.to_string(),
-                    key: f.key.clone(),
-                    title: f.title.clone(),
-                    body: f.body.clone(),
-                    at: f.at,
-                    link: f.link.clone(),
-                };
-                let sorted = match &f.why {
-                    Some(why) => Sorted::Skip(privacy::skipped(&item, &f.meta, why.clone())),
-                    None => match rules.sort(item, &Seen { title: &f.title, body: &f.body, from: &f.from }, &f.meta) {
-                        Sorted::Keep(mut item) if c.titles_only => {
-                            item.body = f.meta.clone();
-                            Sorted::Keep(item)
-                        }
-                        sorted => sorted,
-                    },
-                };
-                (f, sorted)
-            })
-            .collect())
-    }
+/// How long what was left aside is kept to show.
+const SKIPPED_MS: i64 = 7 * DAY_MS;
 
-    /// Keep what the rules let through as `source`'s items and note what they left aside. How
-    /// many items are new or changed.
+/// What became of one thing a recipe found.
+pub(crate) enum Sorted {
+    Keep(Item),
+    Skip(Skipped),
+}
+
+/// What becomes of what `c`'s recipe found for `source`: each kept as an item (only who and the
+/// title when the person asked for titles only), or left aside and why.
+pub(crate) fn sort_out(source: &str, c: &Connector, found: Vec<Found>) -> Vec<(Found, Sorted)> {
+    found
+        .into_iter()
+        .map(|f| {
+            let item = Item {
+                id: crate::util::new_id("i"),
+                source: source.to_string(),
+                key: f.key.clone(),
+                title: f.title.clone(),
+                body: if c.titles_only { f.meta.clone() } else { f.body.clone() },
+                at: f.at,
+                link: f.link.clone(),
+            };
+            let sorted = match &f.why {
+                Some(why) => Sorted::Skip(Skipped {
+                    key: item.key,
+                    title: item.title,
+                    who: f.meta.clone(),
+                    why: why.clone(),
+                    at: item.at,
+                }),
+                None => Sorted::Keep(item),
+            };
+            (f, sorted)
+        })
+        .collect()
+}
+
+impl App {
+    /// Keep what `source`'s recipe let through as its items and note what it left aside, in one
+    /// transaction; what was left aside more than a week ago goes. How many items are new or
+    /// changed.
     pub(crate) fn keep_found(&self, source: &Source, c: &Connector, found: Vec<Found>) -> Result<usize> {
-        let sorted = self.sort_out(&source.id, c, found)?.into_iter().map(|(_, s)| s).collect();
-        self.keep_sorted(&source.id, sorted)
+        let (mut items, mut skipped) = (vec![], vec![]);
+        for (_, s) in sort_out(&source.id, c, found) {
+            match s {
+                Sorted::Keep(i) => items.push(i),
+                Sorted::Skip(s) => skipped.push(s),
+            }
+        }
+        let new = self.db.keep_items(&source.id, &items, &skipped)?;
+        self.db.expire_skipped(now_ms() - SKIPPED_MS)?;
+        Ok(new)
     }
 }
 
@@ -405,7 +410,7 @@ mod tests {
         Why::Rule { read: Read::SkipEmpty }.allow(&mut n);
         assert_eq!(n.reads, vec![Read::Recent]);
         // The reason round-trips as stored.
-        let w = Why::Never { never: Never::Builtin { builtin: crate::steward::Builtin::Codes } };
+        let w = Why::Duplicate { of: Preset::Github };
         assert_eq!(serde_json::from_value::<Why>(serde_json::to_value(&w).unwrap()).unwrap(), w);
     }
 }

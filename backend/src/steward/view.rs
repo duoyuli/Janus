@@ -84,16 +84,8 @@ fn log_line(e: &LogEntry, l: Lang) -> String {
     }
 }
 
-/// A source's line on its card; what the rules of what is never read stopped today (`stopped`)
-/// is said after how many items it has.
-fn source_line(
-    s: &Source,
-    count: i64,
-    stopped: usize,
-    collected: Option<&super::sources::Collected>,
-    l: Lang,
-    c: &Clock,
-) -> String {
+/// A source's line on its card.
+fn source_line(s: &Source, count: i64, collected: Option<&super::sources::Collected>, l: Lang, c: &Clock) -> String {
     if !s.enabled {
         return tr!(l, "已暂停", "Paused");
     }
@@ -106,13 +98,9 @@ fn source_line(
     if s.kind == SourceKind::Sessions && s.records.is_empty() && s.janus.is_empty() {
         return tr!(l, "还没有会话目录，加一个", "No session folders yet; add one");
     }
-    let line = match collected {
+    match collected {
         Some(got) => tr!(l, "{count} 条 · {}收集", "{count} items · collected {}", c.date_time(got.at, l)),
         None => tr!(l, "{count} 条", "{count} items"),
-    };
-    match stopped {
-        0 => line,
-        n => tr!(l, "{line} · 今天有 {n} 条永远不读", "{line} · {n} never read today"),
     }
 }
 
@@ -321,10 +309,7 @@ impl App {
                 };
                 let line = match &card {
                     Some(card) => card["status"]["line"].as_str().unwrap_or_default().to_string(),
-                    None => {
-                        let stopped = self.db.skipped(&s.id, midnight, 10_000)?.len();
-                        source_line(s, count, stopped, collected.get(&s.id), l, &c)
-                    }
+                    None => source_line(s, count, collected.get(&s.id), l, &c),
                 };
                 Ok(json!({
                     "id": s.id,
@@ -438,10 +423,10 @@ impl App {
                 "withdrawNote": tr!(l, "撤回从下一次请求开始生效，已经发出的那一次收不回。", "Withdrawing applies from the next request; one already sent cannot be taken back."),
                 // The choices of how often it looks over what came in, worded.
                 "organizeChoices": super::Settings::ORGANIZE_CHOICES.iter().map(|&m| json!({ "minutes": m, "label": organize_label(m, l) })).collect::<Vec<_>>(),
-                // What the add menu connects, and who the person is and what is never read.
+                // What the add menu connects, and who the person is.
                 "presets": presets,
                 "parts": super::sources::parts(&sources, &presets, l),
-                "privacy": self.privacy_view(&s, &c, l)?,
+                "privacy": self.privacy_view(&s, l)?,
             },
             // The teams page (how passing work on goes, which teams may get it) and the goals
             // waiting for the person's go.

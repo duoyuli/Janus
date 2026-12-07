@@ -218,7 +218,7 @@ extension AppStore {
         await stewardDo("POST", "/sources/\(API.q(s["id"].str))/signout", failed: L.text("没退出"))
     }
 
-    /// Save what is never read and who the person is (`neverOff`, `never`, `me`, each whole).
+    /// Save who the person is (`me`, whole).
     @discardableResult
     func saveStewardPrivacy(_ body: JSON) async -> Bool {
         await stewardDo("PUT", "/privacy", body, failed: L.text("没存上")) != nil

@@ -1,5 +1,5 @@
 {
-  "dataVersion": 70,
+  "dataVersion": 71,
   "tables": [
     "CREATE INDEX events_type_ts ON events (type, ts)",
     "CREATE INDEX memories_workspace ON memories (workspace, updated_at)",
@@ -164,10 +164,6 @@
       "me",
       "model",
       "name",
-      "never",
-      "neverOff",
-      "never[].kind",
-      "never[].text",
       "organizeMinutes",
       "proactive",
       "quietFrom",

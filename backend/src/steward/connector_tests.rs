@@ -3,7 +3,7 @@
 //! macOS's permission, what is collected and what is left aside, the tools the steward may call,
 //! and where the browser may come back.
 
-use super::connectors::{AllowAsk, ConnectAsk, ConnectChoice};
+use super::connectors::{ConnectAsk, ConnectChoice};
 use crate::orchestrator::{App, test_app_with};
 use crate::steward::tests::typed;
 use crate::testkit::until;
@@ -185,11 +185,6 @@ async fn github_signs_in_in_the_browser_and_collects_what_concerns_the_person() 
     app.steward.collected.lock().unwrap().remove(&id);
     app.collect_connector(&id, true).await.unwrap();
     assert!(titles(&app, &id).contains(&"Release v2.3".to_string()));
-    let never: AllowAsk = serde_json::from_value(
-        json!({ "why": { "why": "never", "never": { "rule": "builtin", "builtin": "codes" } } }),
-    )
-    .unwrap();
-    assert!(app.allow_skipped(&id, never).is_err(), "a rule of what is never read is changed in the settings");
 
     // The tokens are in the sign-in file only, readable by the person alone.
     let file = app.cfg.layout.steward_source_secrets(&id);
@@ -304,9 +299,9 @@ async fn a_sign_in_whose_server_was_not_reached_cannot_be_saved() {
 
 /// Gmail over IMAP with the address and an app password (spaces as Google shows it dropped): a
 /// wrong password is refused and said so; it only looks; it collects the Primary inbox and what
-/// was sent, a reply in the conversation it answers, and leaves aside promotions, GitHub's mail
-/// while GitHub is connected, and a code, whose text is never fetched. Once the password is
-/// revoked, the card says to sign in again.
+/// was sent, a reply in the conversation it answers, and leaves aside promotions and GitHub's
+/// mail while GitHub is connected, whose texts are never fetched. Once the password is revoked,
+/// the card says to sign in again.
 #[tokio::test(flavor = "multi_thread")]
 async fn gmail_signs_in_with_an_app_password_and_reads_what_concerns_the_person() {
     let (app, servers) = ready("gmail");
@@ -329,7 +324,7 @@ async fn gmail_signs_in_with_an_app_password_and_reads_what_concerns_the_person(
     assert!(view["signedLine"].as_str().unwrap().contains("me@example.com"));
 
     let preview = app.connect_preview(&flow, choice(json!({}))).await.unwrap();
-    assert!(preview["line"].as_str().unwrap().contains("收进 2，跳过 3"), "{preview}");
+    assert!(preview["line"].as_str().unwrap().contains("收进 2，跳过 2"), "{preview}");
     assert!(!servers.log().contains("imap fetch body"), "a preview reads no text");
 
     let id = app.connect_finish(&flow, choice(json!({}))).unwrap()["id"].as_str().unwrap().to_string();
@@ -339,15 +334,15 @@ async fn gmail_signs_in_with_an_app_password_and_reads_what_concerns_the_person(
     assert!(review.body.contains("三点见"), "the newest message's text: {}", review.body);
     assert!(review.link.starts_with("https://mail.google.com/mail/u/me%40example.com/#search/rfc822msgid"));
     let why: Vec<String> = skipped(&app, &id).into_iter().map(|(t, w)| format!("{t}:{w}")).collect();
-    assert_eq!(
-        why,
-        ["[acme/shop] Fix race in session pool (#482):duplicate", "双十二大促:off", "您的登录验证码:never"]
-    );
+    assert_eq!(why, ["[acme/shop] Fix race in session pool (#482):duplicate", "双十二大促:off"]);
     let log = servers.log();
     assert!(log.contains("imap examine \"[Gmail]/All Mail\""), "{log}");
     assert!(!log.contains("imap refused"), "it only looks: {log}");
     let bodies: Vec<&str> = log.lines().filter(|l| l.starts_with("imap fetch body")).collect();
-    assert!(bodies.iter().all(|l| !l.contains('4')), "what is never read is not fetched: {bodies:?}");
+    assert!(
+        bodies.iter().all(|l| !l.contains('2') && !l.contains('3')),
+        "what is left aside is not fetched: {bodies:?}"
+    );
     let c = card(&app, &id);
     assert!(c["dedupe"][0]["line"].as_str().unwrap().contains("GitHub"), "{c}");
     assert_eq!(c["status"]["kind"], "ok");

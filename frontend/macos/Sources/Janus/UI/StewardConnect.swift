@@ -235,8 +235,6 @@ private struct ConnectReads: View {
             Toggle(isOn: Binding(get: { c.titlesOnly }, set: { store.stewardConnect?.titlesOnly = $0 })) {
                 Text(L.text("只收发件人和标题，不收正文"))
             }
-            Text(L.text("验证码、密码重置、银行和支付的内容永远不读，对所有来源都生效；在「设置 › 管家 › 隐私」里改。"))
-                .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             if !(c.flow?["tools"].array.isEmpty ?? true) {
                 Divider()
                 ConnectTools(store: store, c: c)
@@ -418,8 +416,6 @@ struct ConnectorDetails: View {
                                 Spacer(minLength: 8)
                                 if !k["allow"].isNull {
                                     Button(k["allow"]["line"].str) { Task { await store.allowSkipped(id, why: k["allow"]["why"]) } }.buttonStyle(.link)
-                                } else if let s = k["settings"].string {
-                                    Button(s) { store.openSettings(SettingsSection.privacy) }.buttonStyle(.link)
                                 }
                             }
                         }

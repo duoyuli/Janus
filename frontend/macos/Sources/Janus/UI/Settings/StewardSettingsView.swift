@@ -33,7 +33,6 @@ struct StewardSettingsView: View {
             StewardWeixin(store: store, w: view["weixin"])
             SectionTitle(title: L.text("隐私")).id(SettingsSection.privacy)
             Card { StewardMe(store: store, privacy: setup["privacy"]) }
-            Card { StewardNeverRead(store: store, privacy: setup["privacy"]) }
             Card { StewardPrivacy(store: store, setup: setup) }
         }
         .frame(maxWidth: 760, alignment: .leading)
@@ -82,70 +81,6 @@ struct StewardMe: View {
         let mine = privacy["me"].array.filter { !$0["auto"].truthy }.map { $0["text"] }
         let text = draft
         Task { if await store.saveStewardPrivacy(["me": .array(mine + [JSON(text)])]) { draft = "" } }
-    }
-}
-
-/// What is never read, from any connected account: the built-in rules to turn off, the person's
-/// own (a sender, a domain, a word) to remove or add; how many it stopped today.
-// @project-doc docs/domains/20261206-steward_sources.md#privacy
-struct StewardNeverRead: View {
-    let store: AppStore
-    let privacy: JSON
-    @Local private var kind = "sender"
-    @Local private var draft = ""
-
-    var body: some View {
-        let builtin = privacy["builtin"].array
-        let never = privacy["never"].array
-        VStack(alignment: .leading, spacing: 8) {
-            Text(L.text("永远不读")).font(.headline)
-            Text(L.text("对所有连接的账号生效：挡住的不收、不发给模型，只在卡片的「跳过的」里留标题。从下一次收集起生效。"))
-                .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-            if let stopped = privacy["stopped"].string {
-                Text(stopped).font(.caption).foregroundStyle(.secondary)
-            }
-            ForEach(builtin, id: \.["builtin"].str) { b in
-                Toggle(isOn: Binding(get: { b["on"].truthy }, set: { on in
-                    let off = builtin.filter { $0["builtin"] == b["builtin"] ? !on : !$0["on"].truthy }.map { $0["builtin"] }
-                    Task { await store.saveStewardPrivacy(["neverOff": .array(off)]) }
-                })) {
-                    VStack(alignment: .leading, spacing: 1) {
-                        Text(b["label"].str)
-                        Text(b["sub"].str).font(.caption).foregroundStyle(.secondary)
-                    }
-                }
-            }
-            if !never.isEmpty { Divider() }
-            ForEach(never, id: \.self) { r in
-                HStack(spacing: 8) {
-                    VStack(alignment: .leading, spacing: 1) {
-                        Text(r["line"].str).font(.callout)
-                        Text(r["sub"].str).font(.caption).foregroundStyle(.secondary)
-                    }
-                    Spacer(minLength: 8)
-                    IconButton(symbol: "minus.circle", label: L.text("删掉这条规则"), size: 11, color: .secondary, help: L.text("删掉这条规则")) {
-                        Task { await store.saveStewardPrivacy(["never": .array(rules(never.filter { $0 != r }))]) }
-                    }
-                }
-            }
-            HStack {
-                Picker("", selection: $kind) {
-                    ForEach(privacy["kinds"].array, id: \.["kind"].str) { k in Text(k["label"].str).tag(k["kind"].str) }
-                }
-                .labelsHidden().fixedSize()
-                TextField(L.text("加一个发件人、域名或关键词"), text: $draft).textFieldStyle(.roundedBorder).onSubmit(add)
-                Button(L.text("添加"), action: add).disabled(draft.trimmingCharacters(in: .whitespaces).isEmpty)
-            }
-        }
-    }
-
-    private func rules(_ rows: [JSON]) -> [JSON] {
-        rows.map { ["kind": $0["kind"], "text": $0["text"]] }
-    }
-
-    private func add() {
-        let all = rules(privacy["never"].array) + [["kind": JSON(kind), "text": JSON(draft)]]
-        Task { if await store.saveStewardPrivacy(["never": .array(all)]) { draft = "" } }
     }
 }
 

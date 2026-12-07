@@ -1,7 +1,7 @@
 """The steward's connected accounts (docs/domains/20261206-steward_sources.md#connectors): GitHub and
 Notion signed in through the browser, Gmail with an app password, a server of the person's own
-that is only looked into, and what is never read (#privacy), against stand-ins of their servers on
-the loopback (backend/testdata/fake_connector.py, `JANUS_CONNECTORS_URL`, `JANUS_MAIL_URL`)."""
+that is only looked into, and who the steward knows the person to be (#privacy), against stand-ins
+of their servers on the loopback (backend/testdata/fake_connector.py, `JANUS_CONNECTORS_URL`, `JANUS_MAIL_URL`)."""
 
 import json
 import os
@@ -17,7 +17,7 @@ FAKE = os.path.join(ROOT, "backend", "testdata", "fake_connector.py")
 
 @scenario("connectors", own=True, budget=60)
 def connectors(ctx, c):
-    """管家连账号：「永远不读」的规则在设置 › 管家里存上；GitHub 先说明会读什么，在浏览器里授权后回到本机，预览写明收进几条、跳过几条，连上后卡片写收进和跳过的条数，规则挡住的那条标着「永远不读」，跳过的一类改成以后收；Gmail 填邮箱和应用专用密码，密码错时表单说要用应用专用密码，填对后收进主要和发出的邮件，GitHub 的通知邮件跳过；Notion 在浏览器里登录后回到本机，收进页面；自己的服务器只查不收，只勾了只读工具；退出 GitHub 的登录后卡片说需要登录；应用专用密码只在密钥文件里，日志、数据库和应用都看不到，邮件服务器只被读；应用显示的每一块都和服务端的视图一致"""
+    """管家连账号：「管家认得的你」在设置 › 管家里存上；GitHub 先说明会读什么，在浏览器里授权后回到本机，预览写明收进几条、跳过几条，连上后卡片写收进和跳过的条数，跳过的一类改成以后收；Gmail 填邮箱和应用专用密码，密码错时表单说要用应用专用密码，填对后收进主要和发出的邮件，GitHub 的通知邮件跳过；Notion 在浏览器里登录后回到本机，收进页面；自己的服务器只查不收，只勾了只读工具；退出 GitHub 的登录后卡片说需要登录；应用专用密码只在密钥文件里，日志、数据库和应用都看不到，邮件服务器只被读；应用显示的每一块都和服务端的视图一致"""
     d = ctx.path("connectors")
     log = os.path.join(d, "servers.log")
     proc = subprocess.Popen([ctx.python, FAKE, log], stdout=subprocess.PIPE, text=True)
@@ -54,15 +54,15 @@ def run(ctx, c, base, log):
                                                "key": "sk-e2e-connectors-0123456789"})
     ctx.api("POST", "/api/steward/consent", {"agree": True})
 
-    # What is never read: a word of the person's own, saved as the settings card does.
-    app.do("steward-privacy " + json.dumps({"never": [{"kind": "word", "text": "Gmail"}]}))
-    privacy = app.until(lambda s: s.get("steward") and s["steward"]["setup"]["privacy"]["never"]
+    # Who the person is: a name of their own, saved as the settings card does.
+    app.do("steward-privacy " + json.dumps({"me": ["Alex Chen"]}))
+    privacy = app.until(lambda s: s.get("steward") and s["steward"]["setup"]["privacy"]["me"]
                         and s["steward"]["setup"]["privacy"] == server()["setup"]["privacy"],
                         "应用的隐私设置和服务端一致")["steward"]["setup"]["privacy"]
-    c([r["text"].lower() for r in privacy["never"]] == ["gmail"] and all(b["on"] for b in privacy["builtin"]),
-      "「永远不读」：自己加的词存上了，内置的规则默认都开着")
+    c([m["text"] for m in privacy["me"]] == ["Alex Chen"] and not privacy["me"][0]["auto"],
+      "「管家认得的你」：自己加的名字存上了")
     app.do("open settings:privacy", "shot steward-privacy")
-    c(drawn(app.picture("steward-privacy")), "应用：设置 › 管家里的「你是谁」和「永远不读」画出来了（steward-privacy.png）")
+    c(drawn(app.picture("steward-privacy")), "应用：设置 › 管家里的「你是谁」画出来了（steward-privacy.png）")
 
     # GitHub in the browser with Janus's own app: what it reads first, the preview, then connected.
     presets = [p["preset"] for p in server()["setup"]["presets"]]
@@ -82,7 +82,7 @@ def run(ctx, c, base, log):
     c(drawn(app.picture("steward-connect-login")), "应用：GitHub 授权过的一步画出来了（steward-connect-login.png）")
     sheet("到了读什么", lambda s: s["step"] == "reads", "steward-connect-next")
     st = sheet("预览", lambda s: s["step"] == "preview" and s["preview"] is not None, "steward-connect-next")
-    c("收进 1，跳过 4" in st["preview"]["line"], f"预览按现在的设置算：收进 1，跳过 4（{st['preview']['line']}）")
+    c("收进 2，跳过 3" in st["preview"]["line"], f"预览按现在的设置算：收进 2，跳过 3（{st['preview']['line']}）")
     app.do("shot steward-connect-preview")
     c(drawn(app.picture("steward-connect-preview")), "应用：预览画出来了（steward-connect-preview.png）")
     st = app.do("steward-connect-next")
@@ -90,13 +90,9 @@ def run(ctx, c, base, log):
 
     gh = same_card("GitHub 的卡片收完第一遍", "GitHub", lambda k: k["status"]["kind"] == "ok" and k["today"]["line"])
     card = gh["connector"]
-    c(card["today"]["line"] == "收进 1 · 跳过 4", f"卡片写今天收进和跳过的条数（{card['today']['line']}）")
-    rows = {r["title"]: r for r in card["today"]["skipped"]}
-    c(rows.get("Add the Gmail connector", {}).get("why", "").startswith("永远不读 · 关键词")
-      and rows["Add the Gmail connector"]["settings"] and rows["Add the Gmail connector"]["allow"] is None,
-      f"规则挡住的那条标着「永远不读」，只能去设置里改（{rows.get('Add the Gmail connector')}）")
-    c([r["title"] for r in card["recent"]] == ["Fix race in session pool"] and card["recent"][0]["link"].endswith("/pull/482"),
-      "收进来的那条带着链接")
+    c(card["today"]["line"] == "收进 2 · 跳过 3", f"卡片写今天收进和跳过的条数（{card['today']['line']}）")
+    c([r["title"] for r in card["recent"]] == ["Fix race in session pool", "Add the Gmail connector"]
+      and card["recent"][0]["link"].endswith("/pull/482"), "收进来的条目带着链接")
     app.do("steward-source-open " + gh["id"], "steward-skipped " + gh["id"], "shot steward-connector-card")
     c(drawn(app.picture("steward-connector-card")), "应用：GitHub 的卡片和跳过的条目画出来了（steward-connector-card.png）")
     reads = card["reads"]
@@ -120,11 +116,11 @@ def run(ctx, c, base, log):
     st = sheet("密码对了", lambda s: s["step"] == "reads", "steward-connect-set password abcd efgh ijkl mnop", "steward-connect-next")
     c(st["flow"]["account"] == "me@example.com" and "me@example.com" in st["flow"]["signedLine"], "密码对了：往下走，写着连上的邮箱")
     st = sheet("Gmail 的预览", lambda s: s["step"] == "preview" and s["preview"] is not None, "steward-connect-next")
-    c("收进 2，跳过 3" in st["preview"]["line"], f"Gmail 预览：收进 2，跳过 3（{st['preview']['line']}）")
+    c("收进 2，跳过 2" in st["preview"]["line"], f"Gmail 预览：收进 2，跳过 2（{st['preview']['line']}）")
     c(app.do("steward-connect-next")["stewardConnect"] is None, "Gmail 连上了：表单关上")
     gm = same_card("Gmail 的卡片收完第一遍", "Gmail", lambda k: k["status"]["kind"] == "ok" and k["today"]["line"])
     card = gm["connector"]
-    c(card["today"]["line"] == "收进 2 · 跳过 3" and "GitHub" in card["dedupe"][0]["line"],
+    c(card["today"]["line"] == "收进 2 · 跳过 2" and "GitHub" in card["dedupe"][0]["line"],
       f"Gmail 收进主要和发出的邮件，GitHub 的通知邮件只从 GitHub 收（{card['today']['line']}）")
 
     # Notion: signed in through the browser, which comes back to this Mac.

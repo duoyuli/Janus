@@ -324,7 +324,7 @@ async fn words_go_after_30_days_and_with_their_source_but_the_versions_stay() {
     aged.digest = "aged".into();
     aged.delivered_at -= KEEP_MS + 1000;
     let item = crate::db::Item { id: "i-aged".into(), key: "aged".into(), at: aged.delivered_at, ..items[0].clone() };
-    let read = NoticesRead { versions: vec![aged], items: vec![item], skipped: vec![] };
+    let read = NoticesRead { versions: vec![aged], items: vec![item] };
     app.db.keep_notices(&id, &read, &[], None, |_| false).unwrap();
     assert_eq!(app.db.item_counts(0).unwrap()[&id], 2);
     app.update_steward_source(&id, typed(json!({ "enabled": false }))).unwrap();
@@ -548,50 +548,4 @@ async fn a_row_delivered_at_an_endless_time_does_not_become_the_mark() {
     add(&db, &[Fake::new(SLACK, "王总", "开会", now() - 3600.0)]);
     assert_eq!(collect(&app).await, 1, "a row after a real mark is still read, though older than the half hour");
     assert!(app.db.notice_cursor(&id).unwrap().is_some_and(|c| c.delivered.is_finite()));
-}
-
-/// What is never read is never read from a notification either: no version of it (so nothing to
-/// judge), no item, only its title and why, kept to show; a card number keeps only the title,
-/// masked, in the version and the item; the rest is kept as it came.
-#[tokio::test]
-async fn notifications_go_through_what_is_never_read() {
-    let (app, id, db) = source("notice-never", &[SLACK, WECHAT]);
-    let mut s = app.steward_settings().unwrap();
-    s.never.push(NeverRule::tidy(RuleKind::Word, "工资条").unwrap());
-    app.db.put(&s, 0).unwrap();
-    let at = now() - 60.0;
-    add(
-        &db,
-        &[
-            Fake::new(WECHAT, "微信支付", "你的验证码是 482913，5 分钟内有效", at),
-            Fake::new(SLACK, "HR", "十一月工资条已发出", at + 1.0),
-            Fake::new(SLACK, "财务", "报销打到卡 4111 1111 1111 1111", at + 2.0),
-            Fake::new(SLACK, "王总", "明天上午十点开会", at + 3.0),
-        ],
-    );
-    assert_eq!(collect(&app).await, 2);
-    let ev = app.db.evidence_of(&id).unwrap();
-    assert_eq!(ev.len(), 2, "no version of what is never read: {ev:?}");
-    assert!(ev.iter().all(|v| !v.body.as_deref().unwrap_or_default().contains("4111")), "{ev:?}");
-    let items = app.db.latest_items(&id, 10).unwrap();
-    let card = items.iter().find(|i| i.title.contains("财务")).unwrap();
-    assert_eq!(card.body, SLACK, "only its title: {card:?}");
-    let meeting = items.iter().find(|i| i.title.contains("王总")).unwrap();
-    assert!(meeting.body.contains("明天上午十点开会"), "the rest is kept whole");
-    assert!(app.db.find_items(&["482913".into()], None, 10).unwrap().is_empty());
-    let mut why: Vec<(String, String)> = app
-        .db
-        .skipped(&id, 0, 10)
-        .unwrap()
-        .iter()
-        .map(|k| (k.who.clone(), serde_json::to_value(&k.why).unwrap()["never"]["rule"].to_string()))
-        .collect();
-    why.sort();
-    assert_eq!(why, [(WECHAT.to_string(), "\"builtin\"".to_string()), (SLACK.to_string(), "\"own\"".to_string())]);
-    let view = app.steward_view(Lang::Zh, None).unwrap();
-    let line = view["sources"][0]["line"].as_str().unwrap();
-    assert!(line.ends_with("今天有 2 条永远不读"), "{line}");
-    // Read again, nothing comes back and nothing is noted twice.
-    assert_eq!(collect(&app).await, 0);
-    assert_eq!(app.db.skipped(&id, 0, 10).unwrap().len(), 2);
 }

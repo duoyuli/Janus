@@ -305,7 +305,6 @@ MAIL = [
     mail(1, 6, ("王磊", "wang@acme.com"), "周五评审改到下午", "周五的评审改到下午三点，会议室不变。", "primary"),
     mail(2, 2, ("Shop", "deals@shop.example"), "双十二大促", "全场五折。", "promotions"),
     mail(3, 3, ("Wang Lei", "notifications@github.com"), "[acme/shop] Fix race in session pool (#482)", "Merged.", "updates"),
-    mail(4, 4, ("Bank", "no-reply@bank.example"), "您的登录验证码", "验证码 384921，五分钟内有效。", "primary"),
     mail(5, 5, ("我", "me@example.com"), "回复：季度计划", "计划附上，周一前给意见。", "sent"),
     mail(6, 1, ("我", "me@example.com"), "Re: 周五评审改到下午", "好的，三点见。", "sent", reply_to=1),
 ]

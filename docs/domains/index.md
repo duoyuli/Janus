@@ -20,7 +20,7 @@
 - [Janus 的时区](20261202-time_zone.md)：设置 › 通用里选的时区（默认跟随系统），值班按时间表开工、管家写简报、界面上的时刻都按它；换时区时值班重排下次开工。阅读时机：修改 `prefs.rs` 的时区、`schedule.rs`、`text::Clock`，或任何按钟点算时间的地方。
 - [管家](20261202-steward.md)：用户自己的 Agent，和团队、对话分开：由哪几部分组成、设置的三步、pi SDK 的 sidecar、只有管家自己的工具和由代码判定的自主等级、每次唤醒的短会话（简报、整理、巡检、回答消息）；各部分的细节链接到下面几篇。阅读时机：第一次修改 `backend/src/steward/` 或 `backend/steward/`，修改管家的设置、sidecar、工具或唤醒的时机。
 - [管家的存储](20261206-steward_storage.md)：管家的 `steward_*` 表各存什么、读写在哪个文件，日志每种 `kind` 的数据和能不能撤销。阅读时机：修改 `backend/src/db/steward*.rs` 或管家的其他表，新增一种日志。
-- [管家的信息源](20261206-steward_sources.md)：信息源插件（文件夹、Agent 会话里用户说的话、勾选应用的系统通知）、通知存成不可变的证据、连接器（GitHub、Gmail、Notion、用户自己的远程 MCP，本机的日历、提醒事项和备忘录）和「永远不读」的规则。阅读时机：修改 `sources.rs`、`notifications.rs`、`notices.rs`、`connectors/`、`privacy.rs`，或应用里信息源的卡片。
+- [管家的信息源](20261206-steward_sources.md)：信息源插件（文件夹、Agent 会话里用户说的话、勾选应用的系统通知）、通知存成不可变的证据、连接器（GitHub、Gmail、Notion、用户自己的远程 MCP，本机的日历、提醒事项和备忘录）和「管家认得的你」。阅读时机：修改 `sources.rs`、`notifications.rs`、`notices.rs`、`connectors/`，或应用里信息源的卡片。
 - [管家的 Wiki](20261206-steward_wiki.md)：对用户的了解写在 Markdown 文件加 Git 的 Wiki 里：页的格式、管家改页的规则、用户写的只提建议、用户在别处的编辑、历史和撤销、私有页。阅读时机：修改 `backend/src/steward/wiki/`、`db/wiki.rs`，或应用的 Wiki 页。
 - [管家的主动判断与简报](20261206-steward_judging.md)：新通知怎样成为事件、按批判断、授权代际、提交和留下的事，以及简报的保留和回顾。阅读时机：修改 `judge.rs`、`db/judge.rs`、`seen.rs`、`review.rs`，或主动提醒和简报回顾页。
 - [管家接入微信](20261206-steward_weixin.md)：用户的微信 ClawBot 连到管家：iLink 协议、扫码连接、只认扫码的人、收发消息和回复期限、简报和团队消息发到微信、连接失效。阅读时机：修改 `backend/src/steward/weixin/`、`db/weixin.rs`，或应用里微信的设置。

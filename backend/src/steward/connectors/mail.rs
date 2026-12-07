@@ -6,15 +6,13 @@
 //! - Only the headers are fetched; messages of one conversation (by `References`) become one item,
 //!   the newest message's sender and time. GitHub's and Notion's own mail is left aside when they
 //!   are connected.
-//! - The text is read only for what is new or changed and will be kept: what the rules of what is
-//!   never read stop by its sender and subject is never fetched.
+//! - The text is read only for what is new or changed and will be kept.
 // @project-doc docs/domains/20261206-steward_sources.md#connectors
 
 use super::recipes::{Found, Span, TEXT, TEXTS_MAX, Why};
 use super::{Connector, Preset, Read, WAIT, is_loopback};
 use crate::lang::{Lang, tr};
 use crate::orchestrator::App;
-use crate::steward::privacy::{self, Seen, Verdict};
 use anyhow::{Context, Result, bail};
 use std::collections::HashMap;
 use tokio::io::{AsyncRead, AsyncWrite};
@@ -171,7 +169,7 @@ pub(super) async fn gmail(
     let found = read(app, &mut s, a, c, since, others).await;
     let found = match found {
         Ok((mut found, newest)) if span == Span::Collect && !c.titles_only => {
-            texts(app, &mut s, &mut found, &newest, known).await.map(|()| found)
+            texts(&mut s, &mut found, &newest, known).await.map(|()| found)
         }
         r => r.map(|(found, _)| found),
     };
@@ -239,7 +237,6 @@ async fn read(
             meta: format!("{} · {}", name_in(&last.from), category_word(kind, l)),
             link: gmail_link(a.address, &last.id),
             title: subject.to_string(),
-            from: last.from.clone(),
             key: thread,
             at: last.at,
             why,
@@ -251,21 +248,15 @@ async fn read(
 /// The newest message's text of each conversation that is new or changed and will be kept, at
 /// most `TEXTS_MAX`, newest first.
 async fn texts(
-    app: &App,
     s: &mut Session,
     out: &mut [Found],
     newest: &HashMap<String, u32>,
     known: &HashMap<String, i64>,
 ) -> Result<()> {
-    let settings = app.steward_settings()?;
     out.sort_by_key(|f| std::cmp::Reverse(f.at));
     let fresh: Vec<u32> = out
         .iter()
         .filter(|f| f.why.is_none() && known.get(&f.key) != Some(&f.at))
-        .filter(|f| {
-            let seen = Seen { title: &f.title, body: &f.body, from: &f.from };
-            !matches!(privacy::judge(&settings.never_off, &settings.never, &seen), Verdict::Never(_))
-        })
         .filter_map(|f| newest.get(&f.key).copied())
         .take(TEXTS_MAX)
         .collect();

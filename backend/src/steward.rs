@@ -38,8 +38,6 @@ mod judge;
 pub use judge::QUIET_TALK;
 mod notices;
 mod notifications;
-mod privacy;
-pub use privacy::{Builtin, NeverRule, RuleKind};
 mod prompts;
 mod review;
 mod seen;
@@ -252,11 +250,6 @@ pub struct Settings {
     pub key_version: String,
     /// What it may do with each team, by workspace id; a workspace not listed is `Off`.
     pub teams: std::collections::BTreeMap<String, TeamAccess>,
-    /// The built-in rules of what is never read that the person turned off (`privacy`); none
-    /// listed, all are on.
-    pub never_off: Vec<Builtin>,
-    /// The person's own rules of what is never read.
-    pub never: Vec<NeverRule>,
     /// Who else the person is (an address, a name), besides what their connected accounts say:
     /// what is theirs is told from what others said to them.
     pub me: Vec<String>,
@@ -280,8 +273,6 @@ impl Default for Settings {
             quiet_to: DayMinute(8 * 60),
             key_version: String::new(),
             teams: Default::default(),
-            never_off: vec![],
-            never: vec![],
             me: vec![],
         }
     }

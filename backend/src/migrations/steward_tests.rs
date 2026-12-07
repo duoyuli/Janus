@@ -375,3 +375,29 @@ fn answers_kept_but_not_sent_back_are_sending() {
     let row = |m: &str, o: &str| (m.to_string(), o.to_string());
     assert_eq!(outcomes, [row("b1", "pending"), row("u1", "sending"), row("u2", "pending"), row("u3", "sent")]);
 }
+
+#[test]
+fn what_never_read_left_aside_goes() {
+    let path = temp_path("skipped-never");
+    drop(super::tests::open(&path).unwrap());
+    let mut conn = Connection::open(&path).unwrap();
+    conn.execute_batch(
+        r#"INSERT INTO steward_skipped (source, key, title, who, why, at, seen_at) VALUES
+           ('s', 'a', '验证码', 'x', '{"why":"never","never":{"rule":"builtin","builtin":"codes"}}', 1, 1),
+           ('s', 'b', '双十二', 'x', '{"why":"off","read":"promotions"}', 2, 2);"#,
+    )
+    .unwrap();
+    let tx = conn.transaction().unwrap();
+    let step = Step::Custom(steps::steward::skipped_never_read_go);
+    assert_eq!(apply(&tx, &step, None).unwrap(), 1);
+    assert_eq!(apply(&tx, &step, None).unwrap(), 0, "run again, nothing to change");
+    tx.commit().unwrap();
+    let keys: Vec<String> = conn
+        .prepare("SELECT key FROM steward_skipped")
+        .unwrap()
+        .query_map([], |r| r.get(0))
+        .unwrap()
+        .map(Result::unwrap)
+        .collect();
+    assert_eq!(keys, ["b"]);
+}

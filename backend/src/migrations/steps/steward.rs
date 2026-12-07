@@ -953,3 +953,9 @@ pub fn weixin_answers_kept_are_sending(tx: &Transaction) -> Result<usize> {
         [],
     )?)
 }
+
+/// Version 71: what is never read is gone; what its rules left aside (`why` of `never`) goes too,
+/// since no reason of a connector reads it any more.
+pub fn skipped_never_read_go(tx: &Transaction) -> Result<usize> {
+    Ok(tx.execute("DELETE FROM steward_skipped WHERE json_extract(why, '$.why') = 'never'", [])?)
+}
