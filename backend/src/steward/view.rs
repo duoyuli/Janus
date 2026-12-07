@@ -515,7 +515,7 @@ impl App {
 /// not; none while it is on its way.
 fn delivery(d: WeixinDelivery, l: Lang) -> Option<Value> {
     match (d, why_unsent(d, l)) {
-        (WeixinDelivery::Pending, _) => None,
+        (WeixinDelivery::Pending | WeixinDelivery::Sending, _) => None,
         (_, None) => Some(json!({ "ok": true, "text": tr!(l, "已发回微信", "Sent to WeChat") })),
         (_, Some(why)) => {
             Some(json!({ "ok": false, "text": tr!(l, "没发回微信：{why}", "Not sent to WeChat: {why}") }))
@@ -526,7 +526,7 @@ fn delivery(d: WeixinDelivery, l: Lang) -> Option<Value> {
 /// How a brief went to WeChat, as its page says it: sent, waiting, or why not.
 pub(super) fn brief_delivery(d: WeixinDelivery, l: Lang) -> Value {
     match (d, why_unsent(d, l)) {
-        (WeixinDelivery::Pending, _) => json!({ "ok": false, "text": tr!(
+        (WeixinDelivery::Pending | WeixinDelivery::Sending, _) => json!({ "ok": false, "text": tr!(
             l,
             "还没发到微信：微信只在你说话后的 24 小时内能发，你下次在微信里说话时先发它",
             "Not in WeChat yet: WeChat takes it only within 24 hours of your last message; it goes first when you next write there"
@@ -539,7 +539,7 @@ pub(super) fn brief_delivery(d: WeixinDelivery, l: Lang) -> Value {
 /// Why something did not go to WeChat; none when it went, or is still on its way.
 fn why_unsent(d: WeixinDelivery, l: Lang) -> Option<String> {
     Some(match d {
-        WeixinDelivery::Pending | WeixinDelivery::Sent => return None,
+        WeixinDelivery::Pending | WeixinDelivery::Sending | WeixinDelivery::Sent => return None,
         WeixinDelivery::Partial => tr!(l, "只发出了前面一部分", "only its first part went"),
         WeixinDelivery::Expired => tr!(l, "已超过 24 小时", "more than 24 hours later"),
         WeixinDelivery::Lapsed => tr!(l, "微信连接失效了", "the WeChat connection lapsed"),
@@ -554,7 +554,9 @@ fn why_unsent(d: WeixinDelivery, l: Lang) -> Option<String> {
 /// Why a message from WeChat got no answer; none while it waits for one.
 fn unanswered_because(d: WeixinDelivery, l: Lang) -> Option<Value> {
     let why = match d {
-        WeixinDelivery::Pending | WeixinDelivery::Sent | WeixinDelivery::Partial => return None,
+        WeixinDelivery::Pending | WeixinDelivery::Sending | WeixinDelivery::Sent | WeixinDelivery::Partial => {
+            return None;
+        }
         WeixinDelivery::Disconnected => tr!(l, "微信已断开", "WeChat was disconnected"),
         WeixinDelivery::Interrupted => {
             tr!(l, "Janus 中途停了，这条不再回答", "Janus stopped meanwhile; it is not answered")

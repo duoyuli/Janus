@@ -90,11 +90,11 @@ impl App {
         Ok(())
     }
 
-    /// After a restart: what waited to go goes, then the person's messages that waited for their
-    /// answer are answered, all in the context of their latest message while it is within 24
-    /// hours. Their words are answered; pictures not yet fetched when Janus stopped are not
-    /// (where to fetch them was only in memory). Past the 24 hours, the messages are not
-    /// answered (`interrupted`).
+    /// After a restart: what waited to go goes, then the answers kept but not yet sent back, then
+    /// the person's messages that waited for their answer are answered, all in the context of
+    /// their latest message while it is within 24 hours. Their words are answered; pictures not
+    /// yet fetched when Janus stopped are not (where to fetch them was only in memory). Past the
+    /// 24 hours, neither goes (`interrupted`).
     pub(crate) fn resume_weixin(&self) -> Result<()> {
         self.queue_weixin_waiting()?;
         let receiving = self.steward.weixin.receiving.lock().unwrap();
@@ -103,6 +103,11 @@ impl App {
         let (Some(r), Some((context, at))) = (receiving.as_ref(), context) else {
             return self.db.outbox_not_sent(&[OutboxKind::Answer], WeixinDelivery::Interrupted, now_ms());
         };
+        for id in self.db.weixin_answers_to_go()? {
+            if r.tx.send(Reply::Waiting { id, context: context.clone(), at }).is_err() {
+                crate::config::log("微信：写好的回答没排上发送");
+            }
+        }
         for said in self.db.weixin_pending()? {
             // Only pictures, and none of them fetched: nothing to answer.
             if said.text.trim().is_empty() && said.images.is_empty() {
@@ -133,22 +138,20 @@ impl App {
         out
     }
 
-    /// Send message `id` waiting in the outbox (a brief, a team's note) to the person in
-    /// `context` of their message sent at `at`, unless it no longer waits (sent already, deleted,
-    /// the conversation cleared, or the person turned briefs in WeChat off). When WeChat's 24
-    /// hours ran out meanwhile, it keeps waiting for the person's next message. What the database
-    /// could not say or keep is an error: nothing is sent on a guess.
+    /// Send what row `id` of the outbox has to go (a brief, a team's note, an answer kept before
+    /// a restart) to the person in `context` of their message sent at `at`, unless it no longer
+    /// waits (sent already, deleted, the conversation cleared, or the person turned briefs in
+    /// WeChat off). When WeChat's 24 hours ran out meanwhile, a brief or a team's note keeps
+    /// waiting for the person's next message. What the database could not say or keep is an
+    /// error: nothing is sent on a guess.
     pub(super) async fn send_weixin_waiting(&self, conn: &Conn, id: &str, context: &str, at: i64) -> Result<()> {
-        if self.db.outbox(id)?.map(|(d, _)| d) != Some(WeixinDelivery::Pending) {
-            return Ok(());
-        }
-        let Some(m) = self.db.message(id)? else { return Ok(()) };
+        let Some((kind, m)) = self.db.outbox_to_go(id)? else { return Ok(()) };
         let text = match m.kind {
             crate::db::MessageKind::Brief => self.brief_for_weixin(&m),
             _ => m.text,
         };
         let outcome = self.send_weixin(conn, &text, context, at).await;
-        if self.keeps_waiting(outcome)? {
+        if self.keeps_waiting(kind, outcome)? {
             return Ok(());
         }
         self.db.set_outbox(id, outcome, now_ms()).context("没记下发到微信的结果")?;
@@ -158,11 +161,15 @@ impl App {
 
     /// Whether a brief or a team's note that did not go for `outcome` waits for the next chance:
     /// WeChat's 24 hours ran out (the person's next message opens them again), or the token is
-    /// paused for its hour (it may come back). Stopped for good, or refused, it does not.
-    fn keeps_waiting(&self, outcome: WeixinDelivery) -> Result<bool> {
-        Ok(match outcome {
-            WeixinDelivery::Expired => true,
-            WeixinDelivery::Lapsed => self.db.weixin_link()?.is_some_and(|l| l.lapse == Some(crate::db::Lapse::Paused)),
+    /// paused for its hour (it may come back). Stopped for good, or refused, it does not; nor
+    /// does an answer: it goes back now or not at all.
+    fn keeps_waiting(&self, kind: OutboxKind, outcome: WeixinDelivery) -> Result<bool> {
+        Ok(match (kind, outcome) {
+            (OutboxKind::Answer, _) => false,
+            (_, WeixinDelivery::Expired) => true,
+            (_, WeixinDelivery::Lapsed) => {
+                self.db.weixin_link()?.is_some_and(|l| l.lapse == Some(crate::db::Lapse::Paused))
+            }
             _ => false,
         })
     }

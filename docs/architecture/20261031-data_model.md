@@ -175,6 +175,7 @@ $JANUS_HOME（默认 ~/.janus，权限 0700）
 | 67 | 管家发到微信的结果并成一个发件箱 `steward_weixin_outbox`（`message`、`kind`：`answer`、`brief`、`team`，`reply`、`outcome`、`at`）：`steward_weixin_replies`、`steward_weixin_briefs` 的行和团队消息的 `weixin`、`weixin_at` 列搬进去，旧表和旧列删掉；团队消息没有结果时刻的取消息的时刻 |
 | 68 | Agent 的记录去掉 `kind`：它总和 `base` 一样（Agent 的类型就是它的基础运行时），读到的 Agent 上的 `kind` 由 `base` 得出。见 [Agent 类型](../domains/20261031-agents_and_roles.md#providers) |
 | 69 | 管家的日志按种类读成各自的结构，读不成的是错误：改名「管家」之前以助理身份（`assistant@janus.local`）写进 Wiki 的行记成用户写的（和 Wiki 里这些提交一样），种类已经没有、`data` 不是 JSON 或缺了该种类的字段的行删掉。见[管家：存储](../domains/20261206-steward_storage.md#storage) |
+| 70 | 微信回答写好、还没发出单独记为 `sending`：`steward_weixin_outbox` 里 `answer` 已有 `reply`、仍为 `pending` 的行改成 `sending`，服务启动时在 24 小时内补发，过了记为 `interrupted`。见[管家：微信](../domains/20261206-steward_weixin.md#weixin) |
 
 <a id="snapshots"></a>
 ## Run 快照

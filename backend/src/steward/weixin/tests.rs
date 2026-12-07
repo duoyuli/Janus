@@ -645,6 +645,64 @@ async fn a_message_waiting_when_janus_stops_is_answered_after() {
     std::fs::write(&go, "").unwrap();
 }
 
+/// A restart after an answer was kept and before WeChat took it: the answer goes after, in the
+/// context of the person's latest message and before the messages still waiting for theirs;
+/// past the 24 hours, it is said under it that it was not sent. It never stays on its way.
+#[tokio::test]
+async fn an_answer_kept_but_not_sent_when_janus_stops_goes_after() {
+    use crate::db::{OutboxKind, Via, WeixinDelivery};
+    let (url, s) = stand_in().await;
+    let app = ready("restart-kept", &url);
+    connected(&app, &url, &s).await;
+    s.lock().unwrap().updates.push_back(json!({ "ret": 0, "msgs": [said(95, "me", "早", "c1")] }));
+    until("delivered", || weixin_messages(&app).get(1).is_some_and(|m| m["delivery"]["text"] == "已发回微信")).await;
+    // A message whose answer is kept, then one still waiting for its answer; Janus stops.
+    let stop_with_answer_kept = |app: &Arc<App>| {
+        let old = app.steward.weixin.receiving.lock().unwrap().take().unwrap();
+        old.poll.abort();
+        old.answer.abort();
+        let mut kept = App::steward_said("帮我查一下", Via::Weixin, 0).unwrap();
+        kept.at -= 2;
+        app.db.add_message(&kept).unwrap();
+        app.db.put_outbox(&kept.id, OutboxKind::Answer, WeixinDelivery::Pending, kept.at).unwrap();
+        kept
+    };
+    let kept = stop_with_answer_kept(&app);
+    let reply = app.steward_answer(&kept, || true).await.unwrap().unwrap();
+    assert_eq!(app.db.outbox(&kept.id).unwrap().map(|(d, _)| d), Some(WeixinDelivery::Sending));
+    let waiting = App::steward_said("还在吗", Via::Weixin, 0).unwrap();
+    app.db.add_message(&waiting).unwrap();
+    app.db.put_outbox(&waiting.id, OutboxKind::Answer, WeixinDelivery::Pending, waiting.at).unwrap();
+
+    let again = test_app_with(app.cfg.layout.home(), |c| c.weixin_url = url.clone());
+    again.weixin_resume().unwrap();
+    until("both sent", || s.lock().unwrap().sent.len() == 3).await;
+    let texts = texts_sent(&s);
+    assert_eq!(texts[1], ("c1".to_string(), reply.text.clone()), "the answer kept goes first");
+    assert_eq!(texts[2].0, "c1", "then the message waiting is answered");
+    until("noted", || {
+        [&kept.id, &waiting.id]
+            .iter()
+            .all(|id| again.db.outbox(id).unwrap().map(|(d, _)| d) == Some(WeixinDelivery::Sent))
+    })
+    .await;
+    let under = |app: &App, id: &str| {
+        weixin_messages(app).into_iter().find(|m| m["id"] == id).map(|m| m["delivery"]["text"].clone())
+    };
+    assert_eq!(under(&again, &reply.id), Some(json!("已发回微信")));
+
+    // Its 24 hours over by the next start, an answer kept does not go, and says so.
+    let kept = stop_with_answer_kept(&again);
+    let reply = again.steward_answer(&kept, || true).await.unwrap().unwrap();
+    context_aged(&again, 25);
+    let third = test_app_with(app.cfg.layout.home(), |c| c.weixin_url = url.clone());
+    third.weixin_resume().unwrap();
+    assert_eq!(third.db.outbox(&kept.id).unwrap().map(|(d, _)| d), Some(WeixinDelivery::Interrupted));
+    assert_eq!(under(&third, &reply.id), Some(json!("没发回微信：Janus 中途停了")));
+    tokio::time::sleep(Duration::from_millis(100)).await;
+    assert_eq!(s.lock().unwrap().sent.len(), 3, "nothing more went");
+}
+
 /// A binding that was cancelled or replaced, or whose consent was withdrawn, keeps nothing even
 /// when its confirmation comes after; nor does a confirmation that names someone no one scanned.
 #[tokio::test]

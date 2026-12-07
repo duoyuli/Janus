@@ -348,7 +348,8 @@ impl Db {
     }
 
     /// Keep reply `m` to message `said`, unless the conversation was cleared since (`said` is
-    /// gone): whether it was kept. A reply to a WeChat message is noted as its answer.
+    /// gone): whether it was kept. A reply to a WeChat message is noted as its answer, from then
+    /// on to go back (`Sending`), unless what became of the message was settled meanwhile.
     pub fn add_reply(&self, said: &str, m: &Message) -> Result<bool> {
         let mut conn = self.0.lock().unwrap();
         let tx = conn.transaction()?;
@@ -358,8 +359,15 @@ impl Db {
             params![m.id, m.kind.as_str(), m.text, m.at, m.via.as_str(), pictures(&m.images), said, looked(&m.looked)],
         )?;
         tx.execute(
-            "UPDATE steward_weixin_outbox SET reply = ?1 WHERE message = ?2 AND kind = ?3",
-            params![m.id, said, super::OutboxKind::Answer.as_str()],
+            "UPDATE steward_weixin_outbox SET reply = ?1, outcome = CASE WHEN outcome = ?4 THEN ?5 ELSE outcome END
+             WHERE message = ?2 AND kind = ?3",
+            params![
+                m.id,
+                said,
+                super::OutboxKind::Answer.as_str(),
+                super::WeixinDelivery::Pending.as_str(),
+                super::WeixinDelivery::Sending.as_str()
+            ],
         )?;
         tx.commit()?;
         Ok(n > 0)

@@ -42,8 +42,8 @@ pub(super) enum Reply {
     Answer { said: Message, pictures: Vec<Media>, context: String, at: i64 },
     /// A file or video: say only words and pictures are read for now.
     NotText { context: String, at: i64 },
-    /// Message `id` waiting in the outbox (a brief, a team's note), in `context` of the person's
-    /// message sent at `at` (`brief`).
+    /// What row `id` of the outbox has to go (a brief, a team's note, an answer kept before a
+    /// restart), in `context` of the person's message sent at `at` (`brief`).
     Waiting { id: String, context: String, at: i64 },
 }
 

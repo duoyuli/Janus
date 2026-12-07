@@ -77,8 +77,11 @@ pub struct WeixinLink {
 wire_enum! {
     /// What became of a message the person wrote in WeChat: answered and sent back, or why not.
     pub enum WeixinDelivery {
-        /// Kept, and waiting for its answer (or the answer is on its way).
+        /// Waiting: a message the person wrote, for its answer; a brief or a team's note, to go.
         Pending = "pending",
+        /// A message the person wrote whose answer is kept (`reply`) and is to go back: on its
+        /// way, or, after a restart, to be sent while WeChat still takes a reply.
+        Sending = "sending",
         Sent = "sent",
         /// Only the first parts of a long answer went.
         Partial = "partial",
@@ -263,7 +266,7 @@ impl Db {
         let mut stmt = conn.prepare(
             "SELECT m.id, m.kind, m.text, m.at, m.via, m.images, m.looked FROM steward_weixin_outbox o
              JOIN steward_messages m ON m.id = o.message
-             WHERE o.kind = ?1 AND o.outcome = ?2 AND o.reply IS NULL ORDER BY m.at, m.id",
+             WHERE o.kind = ?1 AND o.outcome = ?2 ORDER BY m.at, m.id",
         )?;
         let rows = stmt.query_map(
             params![OutboxKind::Answer.as_str(), WeixinDelivery::Pending.as_str()],
@@ -272,16 +275,61 @@ impl Db {
         Ok(rows.collect::<rusqlite::Result<_>>()?)
     }
 
-    /// Everything of `kinds` still waiting in the outbox will not go, for `outcome`.
+    /// Everything of `kinds` still waiting in the outbox (for its answer, or to go) will not go,
+    /// for `outcome`.
     pub fn outbox_not_sent(&self, kinds: &[OutboxKind], outcome: WeixinDelivery, at: i64) -> Result<()> {
         let conn = self.0.lock().unwrap();
         for kind in kinds {
             conn.execute(
-                "UPDATE steward_weixin_outbox SET outcome = ?1, at = ?2 WHERE kind = ?3 AND outcome = ?4",
-                params![outcome.as_str(), at, kind.as_str(), WeixinDelivery::Pending.as_str()],
+                "UPDATE steward_weixin_outbox SET outcome = ?1, at = ?2 WHERE kind = ?3 AND outcome IN (?4, ?5)",
+                params![
+                    outcome.as_str(),
+                    at,
+                    kind.as_str(),
+                    WeixinDelivery::Pending.as_str(),
+                    WeixinDelivery::Sending.as_str()
+                ],
             )?;
         }
         Ok(())
+    }
+
+    /// The person's WeChat messages whose answers are kept and still to go back, oldest first.
+    pub fn weixin_answers_to_go(&self) -> Result<Vec<String>> {
+        let conn = self.0.lock().unwrap();
+        let mut stmt = conn.prepare(
+            "SELECT o.message FROM steward_weixin_outbox o JOIN steward_messages m ON m.id = o.message
+             WHERE o.kind = ?1 AND o.outcome = ?2 ORDER BY m.at, m.id",
+        )?;
+        let rows =
+            stmt.query_map(params![OutboxKind::Answer.as_str(), WeixinDelivery::Sending.as_str()], |r| r.get(0))?;
+        Ok(rows.collect::<rusqlite::Result<_>>()?)
+    }
+
+    /// What the outbox row of message `message` sends while it still waits to go, and its kind: a
+    /// brief or a team's note waiting (`Pending`) sends itself, a message whose answer is kept
+    /// (`Sending`) sends that answer. None when nothing of it is to go (sent or settled already,
+    /// not answered yet, gone).
+    pub fn outbox_to_go(&self, message: &str) -> Result<Option<(OutboxKind, super::Message)>> {
+        let conn = self.0.lock().unwrap();
+        let row: Option<(String, String, Option<String>)> = conn
+            .query_row(
+                "SELECT kind, outcome, reply FROM steward_weixin_outbox WHERE message = ?1",
+                params![message],
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+            )
+            .optional()?;
+        let Some((kind, outcome, reply)) = row else { return Ok(None) };
+        let goes = match (OutboxKind::parse(&kind), WeixinDelivery::parse(&outcome)) {
+            (Some(k @ (OutboxKind::Brief | OutboxKind::Team)), Some(WeixinDelivery::Pending)) => {
+                Some((k, message.to_string()))
+            }
+            (Some(OutboxKind::Answer), Some(WeixinDelivery::Sending)) => reply.map(|r| (OutboxKind::Answer, r)),
+            _ => None,
+        };
+        drop(conn);
+        let Some((kind, id)) = goes else { return Ok(None) };
+        Ok(self.message(&id)?.map(|m| (kind, m)))
     }
 
     /// What became of each WeChat message written since `since`: by the message's id, its

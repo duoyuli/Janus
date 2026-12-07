@@ -942,3 +942,14 @@ fn log_row_fits(kind: &str, d: &serde_json::Value) -> bool {
     };
     fits && by
 }
+
+/// Version 70: an answer to a WeChat message that is kept but not yet sent back has its own
+/// outcome (`sending`), apart from a message still waiting for its answer (`pending`): such
+/// answers, `pending` with their `reply` kept, take it.
+pub fn weixin_answers_kept_are_sending(tx: &Transaction) -> Result<usize> {
+    Ok(tx.execute(
+        "UPDATE steward_weixin_outbox SET outcome = 'sending'
+         WHERE kind = 'answer' AND outcome = 'pending' AND reply IS NOT NULL",
+        [],
+    )?)
+}

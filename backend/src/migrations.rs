@@ -445,6 +445,11 @@ pub const MIGRATIONS: &[Migration] = &[
         name: "管家的操作记录按种类读成各自的结构：改名前以助理身份写进 Wiki 的行记成用户写的，种类已经没有、数据不是 JSON 或缺了该有的字段的行删掉",
         steps: &[Step::Custom(steps::steward::log_rows_fit_their_kind)],
     },
+    Migration {
+        version: 70,
+        name: "管家发回微信的回答分出「写好了、还没发出」（sending）：已经写好回答、仍记为等回答（pending）的消息改记为它，重新启动后在 24 小时内补发，过了记为中途停了",
+        steps: &[Step::Custom(steps::steward::weixin_answers_kept_are_sending)],
+    },
 ];
 
 /// The data version this build reads and writes.

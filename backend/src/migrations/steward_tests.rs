@@ -348,3 +348,30 @@ fn log_rows_fit_their_kind_or_go() {
     let (db, _) = super::tests::open(&path).unwrap();
     assert_eq!(db.log(100).unwrap().len(), 10, "every row but the look over what came in");
 }
+
+#[test]
+fn answers_kept_but_not_sent_back_are_sending() {
+    let path = temp_path("weixin-sending");
+    drop(super::tests::open(&path).unwrap());
+    let mut conn = Connection::open(&path).unwrap();
+    conn.execute_batch(
+        "INSERT INTO steward_weixin_outbox (message, kind, reply, outcome, at) VALUES
+           ('u1', 'answer', 'r1', 'pending', 1), ('u2', 'answer', NULL, 'pending', 2),
+           ('u3', 'answer', 'r3', 'sent', 3), ('b1', 'brief', NULL, 'pending', 4);",
+    )
+    .unwrap();
+    let tx = conn.transaction().unwrap();
+    let step = Step::Custom(steps::steward::weixin_answers_kept_are_sending);
+    assert_eq!(apply(&tx, &step, None).unwrap(), 1);
+    assert_eq!(apply(&tx, &step, None).unwrap(), 0, "run again, nothing to change");
+    tx.commit().unwrap();
+    let outcomes: Vec<(String, String)> = conn
+        .prepare("SELECT message, outcome FROM steward_weixin_outbox ORDER BY message")
+        .unwrap()
+        .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))
+        .unwrap()
+        .map(Result::unwrap)
+        .collect();
+    let row = |m: &str, o: &str| (m.to_string(), o.to_string());
+    assert_eq!(outcomes, [row("b1", "pending"), row("u1", "sending"), row("u2", "pending"), row("u3", "sent")]);
+}

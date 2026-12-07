@@ -22,7 +22,7 @@
 | `steward_gaps` | 读通知时看到的一处缺口 | `kind`：`rows`（`first` 到 `last` 的行号没读到）或 `replaced`（数据库换了） |
 | `steward_weixin` | 连着的微信 ClawBot（最多一行） | `id`（这次连接的编号，每次连接新生成）、`bot_id`、`user_id`（扫码的人）、`base_url`、`protocol`、同意和连接的时刻、收消息的游标 `cursor`、最近收到 `last_in`、失效 `lapse`（`paused` 或 `stopped`）和它的时刻 |
 | `steward_weixin_seen` | 收过的一条微信消息 | `id` 是 ClawBot 账号加微信消息的 id（没有时是发送人和时刻），7 天后删；清空对话不删，免得微信重放的消息回到对话里 |
-| `steward_weixin_outbox` | 发到微信的一条：回答、简报或团队消息，和它的结果 | `message`（消息的 id：回答记在它回答的那条用户消息上，简报和团队消息记在自己身上）、`kind`（`answer`、`brief`、`team`，`OutboxKind`）、`reply`（回答的 id，只有 `answer` 有，没有回答时为空）、`outcome`（`WeixinDelivery`，三种同一套）、`at`（结果记下的时刻）；回答随对话一起删，简报随简报一起删，团队消息在清空对话时不再发（`expired`） |
+| `steward_weixin_outbox` | 发到微信的一条：回答、简报或团队消息，和它的结果 | `message`（消息的 id：回答记在它回答的那条用户消息上，简报和团队消息记在自己身上）、`kind`（`answer`、`brief`、`team`，`OutboxKind`）、`reply`（回答的 id，只有 `answer` 有，没有回答时为空）、`outcome`（`WeixinDelivery`，三种同一套，只有 `answer` 用 `sending`：回答已写进 `reply`、还没发出）、`at`（结果记下的时刻）；回答随对话一起删，简报随简报一起删，团队消息在清空对话时不再发（`expired`） |
 | `steward_grant` | 授权代际 | 只有一行 `n`，删除全部数据也不清零 |
 | `steward_events` | 一个要判断的事件 | `evidence` 唯一（一个证据版本最多一个事件）；`held`（`quiet`，留到摘要的原因，留下时的事实）、`dropped`（`revoked`：授权撤回；`stale`：留了 3 天以上，见[留下的事](20261206-steward_judging.md#judging)）、`expires_at`（出事件后 6 小时） |
 | `steward_batches`、`steward_batch_members` | 一批事件和它的成员 | `state`：`claimed`、`released`、`committed`、`failed`、`voided`；成员不变，重试还是这一批；`receipt` 是提交的回执 |
