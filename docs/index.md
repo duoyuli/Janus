@@ -1,6 +1,6 @@
 # Janus 工程文档
 
-> 这是 Project Doc 根索引。加载 project-doc skill 后，在本仓库的第一个任务中完整阅读本文件，再按「阅读时机」进入相关分类。已读内容按 skill 的「阅读与上下文复用」规则复用；内容缺失或需要刷新时再重读。
+> Project Doc 根索引。按「阅读时机」进入相关分类，只读任务用得上的章节。
 
 ## 项目
 
@@ -31,29 +31,25 @@ Janus 是单机、单用户的工具：编排器只在本机运行。Git 仓库�
 
 ## 仓库结构
 
-- `backend/`：Rust 编排器（Cargo 包名 `janus`），各模块的职责见[模块与启动顺序](architecture/20261116-modules.md#modules)。`backend/roles/` 是默认数字员工，一人一个 Markdown 文件（元数据加指令），格式见[默认角色](domains/20261031-agents_and_roles.md#product_launch_roles)。`backend/steward/` 是管家的 sidecar（Node.js，pi SDK），编译进 `janus`、用到时安装。`backend/testdata/` 放测试用的脚本化 ACP Agent、前后端共用的用量用例、数据结构快照和旧版本写出的样本数据。`backend/e2e/` 是服务端的端到端测试工具（Python 标准库）：`lib.py` 启动真实构建的服务、装替身 Agent 和替身 npm 源、建团队和 Run，各端的端到端测试都用它；`upgrade.py` 是数据升级测试；`all.py` 是 `just e2e` 的入口。
-- `frontend/`：所有客户端，一个客户端一个目录，以后新增的客户端也放在这里。每个客户端的端到端测试在它自己的 `e2e/` 里。
-  - `frontend/macos/`：macOS 应用（SwiftUI，Swift Package），源码结构见 [macOS 应用](architecture/20261031-frontend.md#source_layout)。`scripts/` 放打包脚本；`e2e/` 是产品端到端测试：`product.py` 在真实构建的服务和应用上跑每条用户旅程，场景在 `e2e/scenarios/`，`app.py` 驱动应用，`screenshots.py` 重拍 `docs/assets/screenshots/` 里的界面截图。
-  - `frontend/web/`：Web 客户端（TypeScript、Vite、Preact），在手机上跟进任务、回答让任务停下来的请求，构建后嵌进编排器，见 [Web 客户端](architecture/20261126-web.md)。`e2e/` 是它的浏览器测试和驱动它的 `web.py`。
-  - 端到端测试的总体见[端到端验证](operations/20261031-testing.md#e2e)。
-- `docs/`：本文档库。`docs/assets/` 放 README 和文档引用的图片，不是文档库的成员：`icon.png` 是应用图标（由 `frontend/macos/scripts/make-icon.swift` 画出），`screenshots/` 是界面截图，命名为 `<页面>-<en|zh>-<light|dark>.png`，内容是真实应用里的演示数据，中英文界面、浅色和深色各一张，由 `just screenshots` 重拍，见[界面截图](operations/20261206-e2e_tests.md#screenshots)。`wechat/` 是 README 里在微信中派活的示意图（仿微信的对话页，不是应用截图），浅色和深色的 PNG 由同目录的 HTML 用 Chrome 无头模式渲染，命令写在 `wechat.css` 开头。`docs/changelog/` 按月归档更早的更新记录，也不是文档库的成员。`README.md` 是产品入口，`CHANGELOG.md` 是当月的更新记录，`LESSONS.md` 记录 `AGENTS.md` 每条规则和约定的来由，`LICENSE` 是 MIT 许可证，它们都在仓库根目录，不属于本库。
-- `justfile`：开发、构建、安装和服务命令，见[部署方案](operations/20261031-deployment.md)。
-- `.github/workflows/`：测试和发布工作流，见 [CI 与发布](operations/20261101-ci_release.md)。
-- `examples/calc/`：最小示例项目（普通文件，随仓库提交），用作工作区前先复制到仓库之外。
+- `backend/`：Rust 编排器（Cargo 包名 `janus`），各模块的职责见[模块与启动顺序](architecture/20261116-modules.md#modules)。`roles/` 是默认数字员工，一人一个 Markdown 文件，格式见[默认角色](domains/20261031-agents_and_roles.md#product_launch_roles)；`steward/` 是管家的 sidecar（Node.js，pi SDK），编译进 `janus`、用到时安装；`testdata/` 放替身 ACP Agent、用量用例、数据结构快照和旧版本的样本数据；`e2e/` 是各端共用的端到端测试工具，`all.py` 是 `just e2e` 的入口。
+- `frontend/`：所有客户端，一个客户端一个目录，各自的端到端测试在自己的 `e2e/` 里，总体见[端到端验证](operations/20261031-testing.md#e2e)。
+  - `frontend/macos/`：macOS 应用（SwiftUI），源码结构见 [macOS 应用](architecture/20261031-frontend.md#source_layout)。
+  - `frontend/web/`：Web 客户端（TypeScript、Vite、Preact），在手机上跟进任务、回答让任务停下来的请求，构建后嵌进编排器，见 [Web 客户端](architecture/20261126-web.md)。
+- `docs/`：本文档库。`docs/assets/` 放 README 和文档引用的图片：应用图标、界面截图（[怎样重拍](operations/20261206-e2e_tests.md#screenshots)），以及 `wechat/` 里 README 在微信中派活的示意图（仿微信的页面，不是应用截图，由同目录的 HTML 渲染，命令写在 `wechat.css` 开头）。`docs/assets/`、`docs/changelog/`（按月归档的更新记录），以及根目录的 `README.md`、`CHANGELOG.md`、`LESSONS.md`（`AGENTS.md` 各条规则的来由）都不是文档库的成员。
+- `justfile`：开发、构建、安装和服务命令，见[部署方案](operations/20261031-deployment.md)。`.github/workflows/`：测试和发布工作流，见 [CI 与发布](operations/20261101-ci_release.md)。
+- `examples/calc/`：最小示例项目，用作工作区前先复制到仓库之外。
 
-仓库只放代码。数据库、ACP 适配器、产物、配置和日志都在 Janus home（默认 `~/.janus`），见[部署方案](operations/20261031-deployment.md#layout)。`.gitignore` 只忽略构建输出和本机文件：`backend/target/`、`frontend/macos/.build/`、`dist/`（包括 `frontend/web/dist/`）、`frontend/web/node_modules/`、`__pycache__/`、`.DS_Store`，以及本机安装的设计 skill。
+仓库只放代码，数据库、ACP 适配器、产物、配置和日志都在 Janus home（默认 `~/.janus`），见[部署方案](operations/20261031-deployment.md#layout)。
 
 ## 文档范围
 
-本库记录需要跨多个代码位置才能理解的 Janus 工程知识，只写当前的工程事实。单个函数就能看懂的实现细节、工作进度和临时方案不在本库内。代码中的 `@project-doc docs/<路径>.md#<章节 ID>` 注释指向解释该代码的章节，修改那段代码前先读对应章节。
-
-文档命名为 `YYYYMMDD-<主题>.md`，日期是文档的创建日期（报告和 ADR 是报告日或决策日），之后内容更新不改文件名；`index.md` 不加日期。
+本库记录需要跨多个代码位置才能理解的 Janus 工程知识，只写当前的工程事实。怎样读章节、什么时候跟进锚点、文档怎样命名和维护，见 `project-doc` skill。
 
 ## 分类
 
 - [架构](architecture/index.md)：设计原则、组件与一次 Run 的数据流（写在分类索引中），模块与启动顺序、存储布局、ACP 适配器管理、macOS 应用、Web 客户端。阅读时机：修改模块边界、启动流程、SQLite 表、数据目录、适配器安装与升级，新增内置运行时，或改动 `frontend/` 下客户端的页面结构。
-- [领域](domains/index.md)：协作三方（负责人、协作者和编排器各能做什么）、Run 生命周期、目标模式与共享看板、Agent / 角色 / 工作区与权限模式、资源库。阅读时机：涉及 Run 或任务状态、调度、重试、验证、交付、恢复、负责人行为、协作者提问、权限模式、角色配置，或角色的 Skill 和 MCP 资源。
-- [接口](interfaces/index.md)：HTTP API、事件、看板 MCP 工具、ACP 集成和配置项。阅读时机：改动路由、Run 操作、事件类型或字段、MCP 工具、ACP 请求与 `_meta`、环境变量或 `config.toml`。
+- [领域](domains/index.md)：协作三方（负责人、协作者和编排器各能做什么）、Run 生命周期与工作目录、目标模式与共享看板、Agent / 角色 / 工作区与权限模式、对话、工作区值班、团队记忆、资源库、时区，以及管家（总览和存储、信息源、Wiki、主动判断与简报、微信、跟进与团队六篇）。阅读时机：涉及 Run 或任务状态、调度、重试、验证、交付、恢复、负责人行为、协作者提问、权限模式、角色配置、角色的 Skill 和 MCP 资源，或对话、值班、团队记忆、管家的规则。
+- [接口](interfaces/index.md)：HTTP API（通用、Run、Run 的视图与用量、管家四篇）、事件、看板 MCP 工具、ACP 集成、`janus` 命令行和配置项。阅读时机：改动路由、Run 操作、事件类型或字段、MCP 工具、ACP 请求与 `_meta`、`janus` 命令、环境变量或 `config.toml`。
 - [运维](operations/index.md)：部署方案（目录规范、安装、服务、升级）、CI 与发布、运行手册、测试、安全边界。阅读时机：安装、启动、升级或卸载 Janus，修改 `justfile`、CI 工作流或打包脚本，发布版本，排查失败的 Run，运行或编写测试，评估隔离与凭据风险。
 - [决策](decisions/index.md)：架构决策记录（ADR）。阅读时机：想改变负责人模式、工作目录模型、权限设计、看板通道、事件存储、Agent 隔离方式、数据存放位置或适配器安装方式之前。
 - [研究](research/index.md)：外部多 Agent 协作与 Agent Team 的定期观察报告，以及给本项目的借鉴建议。阅读时机：评估是否引入外部产品设计，或查找某次研究结论和来源。报告是判断，不是当前实现的说明。
