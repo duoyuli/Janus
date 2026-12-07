@@ -1,6 +1,6 @@
 # ADR：管家读本机的日历、提醒事项和备忘录，只走 macOS 的授权
 
-- 状态：已采纳（accepted），记录于 2026-12-06。
+- 状态：已采纳（accepted），记录于 2026-12-06。第 1 条里的「永远不读」已随 [ADR：管家去掉「永远不读」](20261207-steward_no_never_read.md) 删掉。
 - 相关文档：[管家：日历、提醒事项和备忘录](../domains/20261206-steward_sources.md#apple_apps)、[管家：连接器](../domains/20261206-steward_sources.md#connectors)、[安全边界：管家读本机的应用](../operations/20261206-security_steward.md#steward_apple_apps)、[ADR：管家的连接器走远程 MCP](20261206-steward_connectors.md)。
 
 ## 背景

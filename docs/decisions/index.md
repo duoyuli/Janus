@@ -130,9 +130,10 @@
 - [管家对用户的了解写成用户能改的 Wiki，跟进一键派给团队](20261205-steward_wiki.md)：了解写在 Markdown 加 Git 的 Wiki 里，管家不改用户写的、只提建议。阅读时机：修改 Wiki 的格式、谁能改什么或跟进怎样派出之前。
 - [管家不再整理文件夹](20261206-steward_no_folder_changes.md)：删掉文件夹方案和审批，文件夹信息源只读。阅读时机：想让管家再改用户的文件之前。
 - [管家不读通讯录、短信和照片](20261206-steward_red_lines.md)：这三个应用的通知永远不读，以后读本机应用的信息源也守这条线。阅读时机：修改系统通知读哪些应用或加读本机应用的信息源之前。
-- [管家的连接器走远程 MCP](20261206-steward_connectors.md)（部分被取代：GitHub 和 Gmail 的登录）：连接器是远程 MCP 服务器，只开只读的工具，凭据在 `data/secrets/steward/sources/`。阅读时机：修改连接器连到哪里、能做什么或收什么之前。
+- [管家的连接器走远程 MCP](20261206-steward_connectors.md)（部分被取代：GitHub 和 Gmail 的登录、「永远不读」）：连接器是远程 MCP 服务器，只开只读的工具，凭据在 `data/secrets/steward/sources/`。阅读时机：修改连接器连到哪里、能做什么或收什么之前。
 - [GitHub 用 Janus 自己的 OAuth 应用，Gmail 用应用专用密码走 IMAP](20261206-connector_sign_in.md)：GitHub 浏览器授权只请求 `notifications`，Gmail 用 IMAP 只读。阅读时机：修改 GitHub 或 Gmail 怎样登录、Gmail 怎样读之前。
 - [管家读本机的日历、提醒事项和备忘录，只走 macOS 的授权](20261206-steward_apple_apps.md)：由同签名的 `janus-apple` 经 macOS 授权读取，不读数据库和文件。阅读时机：修改管家读本机哪些应用、怎样请求授权之前。
+- [管家去掉「永远不读」](20261207-steward_no_never_read.md)：不再按内容拦下验证码、银行账单和证件号，连接器的跳过、红线和同意照旧。阅读时机：想让管家按内容挡住某类信息之前。
 
 ## 历史决策
 

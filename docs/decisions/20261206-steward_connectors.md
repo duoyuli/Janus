@@ -1,6 +1,6 @@
 # ADR：管家的连接器走远程 MCP
 
-- 状态：部分被取代（superseded），记录于 2026-12-06。第 1 条里 GitHub 和 Gmail 的登录方式、取舍里的「不用 IMAP 收 Gmail」已被 [ADR：GitHub 用 Janus 自己的 OAuth 应用，Gmail 用应用专用密码走 IMAP](20261206-connector_sign_in.md) 取代（superseded），其余不变。
+- 状态：部分被取代（superseded），记录于 2026-12-06。第 1 条里 GitHub 和 Gmail 的登录方式、取舍里的「不用 IMAP 收 Gmail」已被 [ADR：GitHub 用 Janus 自己的 OAuth 应用，Gmail 用应用专用密码走 IMAP](20261206-connector_sign_in.md) 取代（superseded）；第 5 条的「永远不读」已被 [ADR：管家去掉「永远不读」](20261207-steward_no_never_read.md) 取代（superseded）；其余不变。
 - 补充：[ADR：管家读你的信息、用你配置的模型、改文件夹前先审批](20261202-personal_steward.md) 第 6 条写明「联网信息源要新 ADR」，本文就是那一份。
 - 相关文档：[管家：连接器](../domains/20261206-steward_sources.md#connectors)、[安全边界：管家的连接器](../operations/20261206-security_steward.md#steward_connectors)、[HTTP API：管家](../interfaces/20261206-http_api_steward.md#steward)。
 

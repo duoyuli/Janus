@@ -1,6 +1,6 @@
 # ADR：管家不读通讯录、短信和照片
 
-- 状态：已采纳（accepted），记录于 2026-12-06。
+- 状态：已采纳（accepted），记录于 2026-12-06。取舍里「按『永远不读』的规则处理」的那些已随 [ADR：管家去掉「永远不读」](20261207-steward_no_never_read.md) 不再按内容拦。
 - 相关文档：[管家：系统通知](../domains/20261206-steward_sources.md#notifications)、[ADR：管家主动判断，通知按应用分档](20261203-steward_proactive.md)。
 
 ## 背景
