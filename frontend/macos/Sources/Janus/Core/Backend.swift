@@ -29,7 +29,7 @@ final class Backend {
     private(set) var phase: Phase = .starting(L.text("正在启动 Janus 服务…")) {
         didSet { if phase != oldValue { onPhase?(phase) } }
     }
-    /// Told every new phase, the server exiting after start-up included (`AppModel.follow`).
+    /// Told every new phase, the server exiting after start-up included (`AppModel.kept`).
     @ObservationIgnored var onPhase: ((Phase) -> Void)?
     /// Whether the app started the server it uses (and so owns its lifetime): it holds the process.
     var owned: Bool { process != nil }
