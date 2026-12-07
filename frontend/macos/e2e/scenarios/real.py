@@ -147,8 +147,8 @@ DERIVED = {"agentInfo", "base", "check", "checkedAt", "createdAt", "elapsedMs", 
 
 
 def _lead_kind(src_home):
-    """The kind of agent (codex or claude) the person's own lead runs on: the connection of the
-    lead role in their Janus home."""
+    """The kind of agent (codex or claude) the person's own lead runs on: the base of the lead
+    role's connection in their Janus home."""
     db = sqlite3.connect(f"file:{home_db(src_home)}?mode=ro", uri=True)
     try:
         configs = {(k, i): json.loads(d) for k, i, d in db.execute("SELECT kind, id, data FROM configs WHERE kind IN ('role', 'connection')")}
@@ -156,9 +156,9 @@ def _lead_kind(src_home):
         db.close()
     lead = next((r for (k, _), r in configs.items() if k == "role" and r.get("lead")), None)
     conn = configs.get(("connection", (lead or {}).get("connection", "")), {})
-    if conn.get("kind") not in ("codex", "claude"):
+    if conn.get("base") not in ("codex", "claude"):
         raise Failure(f"{src_home} 中找不到负责人用的 Codex 或 Claude Code 连接，先在 Janus 中设好负责人")
-    return conn["kind"]
+    return conn["base"]
 
 
 def _copy_connections(src_home, home, api, c, kinds):
@@ -176,7 +176,7 @@ def _copy_connections(src_home, home, api, c, kinds):
     for kind, label in (("codex", "Codex"), ("claude", "Claude Code")):
         if kind not in kinds:
             continue
-        mine = sorted((x for x in conns if x.get("kind") == kind), key=lambda x: x.get("status") != "ok")
+        mine = sorted((x for x in conns if x.get("base") == kind), key=lambda x: x.get("status") != "ok")
         if not mine:
             raise Failure(f"{src_home} 中没有 {label} 的 Agent，先在 Janus 中添加并通过配置检查")
         cfg = mine[0]
@@ -189,7 +189,8 @@ def _copy_connections(src_home, home, api, c, kinds):
             os.makedirs(dest, mode=0o700, exist_ok=True)
             shutil.copyfile(secrets, os.path.join(dest, cfg["id"] + ".json"))
             os.chmod(os.path.join(dest, cfg["id"] + ".json"), 0o600)
-        body = {k: v for k, v in cfg.items() if k not in DERIVED}
+        # The agent's type goes in as `kind`; stored, it is the derived `base`.
+        body = {k: v for k, v in cfg.items() if k not in DERIVED} | {"kind": kind}
         env = dict(cfg.get("env") or {})
         if kind == "claude" and cfg.get("auth") == "apikey" and os.path.exists(secrets):
             # A source home not yet at data version 13 keeps Claude's key apart from the environment;
