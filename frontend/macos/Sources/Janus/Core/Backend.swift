@@ -26,7 +26,11 @@ final class Backend {
     /// may be upgrading the data, or launchd may have just started it.
     nonisolated static let ownerWait: TimeInterval = 15
 
-    private(set) var phase: Phase = .starting(L.text("正在启动 Janus 服务…"))
+    private(set) var phase: Phase = .starting(L.text("正在启动 Janus 服务…")) {
+        didSet { if phase != oldValue { onPhase?(phase) } }
+    }
+    /// Told every new phase, the server exiting after start-up included (`AppModel.follow`).
+    @ObservationIgnored var onPhase: ((Phase) -> Void)?
     /// Whether the app started the server it uses (and so owns its lifetime): it holds the process.
     var owned: Bool { process != nil }
     let home: JanusHome

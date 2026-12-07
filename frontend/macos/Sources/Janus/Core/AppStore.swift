@@ -205,6 +205,16 @@ final class AppStore {
     }
     @ObservationIgnored private var toastTask: Task<Void, Never>?
 
+    /// Stop what the store does on its own (the global stream, the wakes, the open run's stream):
+    /// its server stopped serving, and the app lets the store go (`AppModel.kept`).
+    func close() {
+        for task in polls.values { task.cancel() }
+        polls = [:]
+        batch?.cancel()
+        batch = nil
+        run?.close()
+    }
+
     init(api: API, permissions: MacPermissions? = nil) {
         self.api = api
         self.permissions = permissions ?? .unavailable()
@@ -441,6 +451,7 @@ final class AppStore {
                 } catch {}
                 // The stream ended (the server restarted, or is gone for a moment): read once, retry.
                 try? await Task.sleep(nanoseconds: 2_000_000_000)
+                if Task.isCancelled { return }
                 await self?.readAll()
             }
         }
