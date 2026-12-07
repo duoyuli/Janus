@@ -678,7 +678,8 @@ impl DepGate {
 #[derive(Default)]
 pub(super) struct RunState {
     pub(super) status: RunStatus,
-    /// Only through `set_paused` and `paused`: a run is paused only while it is active.
+    /// Only through `set_paused` and `paused`: a pause holds only while the status does
+    /// (`RunStatus::holds_pause`), and `App::move_status` ends it when the run moves on.
     pub(super) paused: bool,
     pub(super) tasks: Vec<Task>,
     /// Decisions a session waits on, by the key the app and the lead answer them with.
@@ -728,14 +729,14 @@ impl RunState {
         self.status == RunStatus::Cancelled
     }
 
-    /// Paused by the person, and still active: a finished run is never paused.
+    /// Paused by the person, in a status that holds a pause (`RunStatus::holds_pause`).
     pub(super) fn paused(&self) -> bool {
-        self.paused && self.status.is_active()
+        self.paused && self.status.holds_pause()
     }
 
     /// Pause or resume an active run; a finished one has nothing to pause.
     pub(super) fn set_paused(&mut self, on: bool) -> Result<()> {
-        if !self.status.is_active() {
+        if !self.status.holds_pause() {
             bail!("任务现在是「{}」，不能{}", self.status, if on { "暂停" } else { "继续" });
         }
         self.paused = on;

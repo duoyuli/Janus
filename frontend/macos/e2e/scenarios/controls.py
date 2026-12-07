@@ -8,7 +8,7 @@ from scenarios import scenario
 
 @scenario("controls")
 def controls(ctx, c):
-    """Run 操作：暂停与继续、打断后发消息、接管与交还（负责人在看板上读到用户介入）、切换控制项、没有预算可追加、状态冲突、取消、删除"""
+    """Run 操作：暂停与继续、打断后发消息、接管与交还（负责人在看板上读到用户介入）、切换控制项、没有预算可追加、状态冲突、取消、删除、暂停中交付后不再暂停"""
     t = ctx.team("controls", members=("m1", "m2", "m3"), script={"T1": ["slow", "ok"], "T2": ["slow"], "T3": ["ok"]})
     run = t.run("可以被操作的目标")
     run.orchestrate(task("T1", t.member("m1")), task("T2", t.member("m2")), task("T3", t.member("m3"), deps=["T1"]))
@@ -82,3 +82,20 @@ def controls(ctx, c):
     if ctx.app:
         ctx.app.until(lambda s: run.id not in [x["id"] for x in s["runs"]], "应用的 Run 列表不再有它", "reload", f"open home:{t.ws['id']}")
         c(True, "应用：删除的 Run 不再出现")
+
+    # Delivered while paused: the delivery ends the pause, so the card shows the delivery and
+    # neither pausing nor resuming is offered.
+    held = t.run("暂停到交付的目标")
+    held.wait_status("running")
+    held.act("pause")
+    held.wait_event("run.paused")
+    code, _ = held.act_error("pause")
+    c(code == 400, "已暂停的 Run 不能再暂停（400）")
+    held.finish("暂停中完成")
+    view = ctx.api("GET", f"/api/runs/{held.id}/view")
+    ok = {k: v["ok"] for k, v in view["actions"].items()}
+    c(view["capsule"]["text"] in ("已交付 · 等你验收", "Delivered · Awaiting acceptance") and not view["run"]["paused"]
+      and not ok["pause"] and not ok["resume"] and ok["accept"],
+      f"暂停中交付的 Run 显示已交付、等你验收，不再暂停（{view['capsule']['text']}，{ok}）")
+    ctx.ui(c, held.id, lambda r, s: r["status"] == "delivered" and not r["paused"] and r["capsule"] == view["capsule"]["text"],
+           "暂停中交付的任务显示已交付、等你验收，不显示已暂停", pages=("board",))

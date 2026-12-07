@@ -41,6 +41,8 @@ pub struct OpFacts {
     pub lead_busy: bool,
     /// A request waits for the person's answer.
     pub asking: bool,
+    /// The person paused it (`RunStatus::holds_pause`): it resumes, it is not paused again.
+    pub paused: bool,
 }
 
 /// Why an action cannot be done now.
@@ -60,6 +62,10 @@ pub enum Why {
     AlreadyDelivered,
     /// Pausing, going on or stopping needs a run at work.
     NotActive(RunOp, RunStatus),
+    /// Pausing a run that is paused already.
+    Paused,
+    /// Resuming a run that is not paused.
+    NotPaused,
     NotDelivered(RunStatus),
     LeadBusy,
     Asking,
@@ -135,6 +141,8 @@ impl Why {
                 };
                 tr!(l, "任务现在是「{status}」，不能{zh}", "This run is {status} and cannot be {en}")
             }
+            Why::Paused => l.pick("这个任务已经暂停", "This run is paused already").into(),
+            Why::NotPaused => l.pick("这个任务没有暂停，不需要继续", "This run is not paused; there is nothing to resume").into(),
             Why::NotDelivered(status) => tr!(
                 l,
                 "任务现在是「{status}」，只有已交付的任务 可以验收",
@@ -240,6 +248,8 @@ pub fn allowed(f: &OpFacts, op: RunOp) -> Result<(), Why> {
         // @project-doc docs/domains/20261031-run_lifecycle.md#user_actions
         RunOp::Cancel if f.delivered => Err(Why::AlreadyDelivered),
         RunOp::Pause | RunOp::Resume | RunOp::Cancel if !f.status.is_active() => Err(Why::NotActive(op, f.status)),
+        RunOp::Pause if f.paused => Err(Why::Paused),
+        RunOp::Resume if !f.paused => Err(Why::NotPaused),
         RunOp::Pause | RunOp::Resume | RunOp::Cancel => Ok(()),
         // Only a delivered run has results to accept; a delivery the lead still works on, or one
         // that waits on the person's answer, is not the result to accept yet.
@@ -295,6 +305,7 @@ mod tests {
             never_started: false,
             lead_busy: false,
             asking: false,
+            paused: false,
         }
     }
 
@@ -342,6 +353,20 @@ mod tests {
         assert_eq!(allowed(&running, RunOp::Accept), Err(Why::NotDelivered(RunStatus::Running)));
         let lp = OpFacts { kind: RunKind::Loop, ..running };
         assert_eq!(allowed(&lp, RunOp::Cancel), Err(Why::OnLoopPage));
+    }
+
+    #[test]
+    fn a_paused_run_only_resumes_and_one_at_work_only_pauses() {
+        let running = facts(RunStatus::Running, true);
+        assert!(allowed(&running, RunOp::Pause).is_ok());
+        assert_eq!(allowed(&running, RunOp::Resume), Err(Why::NotPaused));
+        let paused = OpFacts { paused: true, ..running };
+        assert!(allowed(&paused, RunOp::Resume).is_ok());
+        assert_eq!(allowed(&paused, RunOp::Pause), Err(Why::Paused));
+        assert!(allowed(&paused, RunOp::Cancel).is_ok(), "a paused run can still be stopped");
+        let a = answers(&paused, false, Lang::En);
+        assert!(a["resume"].ok && !a["pause"].ok);
+        assert_eq!(a["pause"].why.as_deref(), Some("This run is paused already"));
     }
 
     #[test]

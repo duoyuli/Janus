@@ -246,7 +246,7 @@ Run 快照中的工作区带着开始时的[共享资料](20261031-agents_and_ro
 | `failed` | Run 失败，例如负责人会话异常结束 |
 | `interrupted` | 编排器重启时 Run 还未结束 |
 
-状态是 `RunStatus`（`backend/src/status.rs`），合法转移集中在 `RunStatus::can_transition_to`。`paused` 不是独立状态：暂停时状态保持 `running`，只有 `planning` 和 `running` 可以暂停和继续；只有 `delivered` 可以验收；交付过的（包括之后又回到运行中的）、已验收、已取消的 Run 不能再停止；已验收的 Run 在会话里继续工作或再次交付时重新打开；取消直接由 `status == RunStatus::Cancelled` 表示，不另存布尔标记。已取消的 Run 不再改变状态：调度循环、交付、失败处理在放开锁之后才改状态，用户的取消落在这中间时，这些晚到的改动在 `set_status` 里被丢弃，取消保持有效；它们可能已经写下的 `run.failed`、`run.delivered`、`run.interrupted` 事件，在事件折叠（`RunState::apply`）里同样不改变已取消的状态。用户的停止反过来也不会落在驱动方的改动中间：`cancel` 在同一次持有 Run 状态锁时按规则（`run_ops::allowed`）检查、写 `run.cancelled` 并改状态，驱动方先改成失败、中断或交付的，规则看到后拒绝停止。
+状态是 `RunStatus`（`backend/src/status.rs`），合法转移集中在 `RunStatus::can_transition_to`。`paused` 不是独立状态：暂停时状态保持 `running`，只有 `planning` 和 `running` 可以暂停和继续，已暂停的不能再暂停，没暂停的不能继续；Run 离开这两个状态（交付、失败、取消、中断）时暂停随之结束，之后再回到 `running`（交付后继续对话、从中断处继续）不是暂停的。服务内存（`App::move_status`）、Run 的视图（事件回放）和重启后的判断（`goes_on_after_restart` 读视图）都按 `RunStatus::holds_pause` 这一条规则；只有 `delivered` 可以验收；交付过的（包括之后又回到运行中的）、已验收、已取消的 Run 不能再停止；已验收的 Run 在会话里继续工作或再次交付时重新打开；取消直接由 `status == RunStatus::Cancelled` 表示，不另存布尔标记。已取消的 Run 不再改变状态：调度循环、交付、失败处理在放开锁之后才改状态，用户的取消落在这中间时，这些晚到的改动在 `set_status` 里被丢弃，取消保持有效；它们可能已经写下的 `run.failed`、`run.delivered`、`run.interrupted` 事件，在事件折叠（`RunState::apply`）里同样不改变已取消的状态。用户的停止反过来也不会落在驱动方的改动中间：`cancel` 在同一次持有 Run 状态锁时按规则（`run_ops::allowed`）检查、写 `run.cancelled` 并改状态，驱动方先改成失败、中断或交付的，规则看到后拒绝停止。
 
 <a id="user_actions"></a>
 ## 用户操作
@@ -279,7 +279,7 @@ Run 快照中的工作区带着开始时的[共享资料](20261031-agents_and_ro
 编排器启动时 `recover`：
 
 - 仍在进行的尝试标记为 `interrupted`。
-- 未结束的 Run 写入 `run.interrupted` 事件，状态改为 `interrupted`。事件的 `data.after`（`AfterRestart`）写明之后怎样：目标 Run 为 `goes_on`，服务开始监听后自动继续；重启前用户暂停了它为 `paused`；上次重启后自动继续过、到这次重启之前没有任何 Agent 做过事（说话、调用工具、交结果、编排、完成子任务，`EventKind::is_agent_progress`）为 `no_progress`，避免一个让服务停下的 Run 被反复拉起；对话、值班的会话和整理团队记忆为 `person`，由下一条消息或下一次开工打开。见 [ADR：服务重启后自动继续](../decisions/20261125-continue_after_restart.md)。
+- 未结束的 Run 写入 `run.interrupted` 事件，状态改为 `interrupted`。事件的 `data.after`（`AfterRestart`）写明之后怎样：目标 Run 为 `goes_on`，服务开始监听后自动继续；重启时它仍在用户的暂停中（按 Run 的视图回放，规则见 [Run 状态](#run_statuses)）为 `paused`；上次重启后自动继续过、到这次重启之前没有任何 Agent 做过事（说话、调用工具、交结果、编排、完成子任务，`EventKind::is_agent_progress`）为 `no_progress`，避免一个让服务停下的 Run 被反复拉起；对话、值班的会话和整理团队记忆为 `person`，由下一条消息或下一次开工打开。见 [ADR：服务重启后自动继续](../decisions/20261125-continue_after_restart.md)。
 - 服务开始监听后（`continue_after_restart`），`goes_on` 的 Run 逐个从中断处继续，和用户「从中断处继续」走同一条路，只是由「时间表」发起（`Asker::Schedule`，座位排在用户在等的会话之后）：`run.recovered` 的 `actor` 为 `janus`、`data.auto` 为 `true`。它们重新开始之前就算作在做（`App.continuing`），[补位](#dispatch_queue)不会先把槽位交给排队的新 Run。自动继续失败时 Run 保持中断，再记一条 `run.interrupted`（`after` 为 `person`，带 `error`），等用户处理。
 - 等待中的决定只在服务进程里，重启后没有人再等：日志中仍未回答或撤回的提问、审批和表单（`Db::open_requests`）一律撤回（`decision.withdrawn`，`withdraw_stale_requests`），包括没有 `run.interrupted` 的已交付 Run 留下的。值班的提问除外，它们重启后重新等待回答。对不在运行、也不是中断或失败的 Run 回答这类请求时，服务拒绝并说明「这个任务已经不在进行」，要补充的话直接给 Agent 发消息。
 - 已验收的 Run 留下的 worktree 被移除（结果已经合并回源分支）。worktree 里有上次合并之后的改动或提交时保留，Run 再次交付（`redeliver_after_restart`，带上一次交付的内容）并合并回源分支，等用户验收。

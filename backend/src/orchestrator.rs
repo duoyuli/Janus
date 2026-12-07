@@ -532,10 +532,7 @@ impl App {
             }
             debug_assert!(st.status.can_transition_to(status), "run {}: {:?} -> {:?}", run.id, st.status, status);
             st.status = status;
-            // Pausing only makes sense while work can still start; a finished Run is not paused.
-            if !status.is_active() {
-                st.paused = false;
-            }
+            st.paused &= status.holds_pause();
             // Stored while the state is held, so two changes reach the database in the order they
             // were made: a late write cannot undo a cancel (and leave its slot taken).
             crate::config::logged(self.db.set_run_status(&run.id, status), "storing a run's status");

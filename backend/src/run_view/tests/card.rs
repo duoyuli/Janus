@@ -34,6 +34,30 @@ fn the_card_says_the_first_state_that_applies() {
     assert_eq!(log.view().capsule.text, "已中断");
 }
 
+/// A pause ends when the run leaves planning and running, as in the service's memory: a run
+/// paused until its delivery shows the delivery, and new work after it is not paused.
+#[test]
+fn leaving_running_ends_the_pause() {
+    let mut log = goal_run();
+    log.add(ev("run.paused").actor("user"));
+    log.add(ev("task.succeeded").task("T1").attempt(1).data(json!({ "summary": "好了", "checks": [] })));
+    log.add(ev("run.delivered").actor("lead").data(json!({ "summary": "交付" })));
+    assert_eq!(log.view().capsule.text, "已交付 · 等你验收");
+    assert!(!log.state().run.paused, "a delivered run is not paused");
+    log.add(ev("orchestration.accepted").actor("lead").data(json!({ "tasks": [
+        { "id": "T9", "title": "追加", "agent": "implementer", "deps": [], "accept": ["做完"] },
+    ]})));
+    let st = log.state();
+    assert_eq!((st.run.status, st.run.paused), (Some(RunStatus::Running), false), "new work after it is not paused");
+    assert_ne!(log.view().capsule.text, "已暂停");
+    for end in ["run.failed", "run.interrupted", "run.cancelled"] {
+        let mut log = goal_run();
+        log.add(ev("run.paused").actor("user"));
+        log.add(ev(end));
+        assert!(!log.state().run.paused, "{end} ends the pause");
+    }
+}
+
 #[test]
 fn each_member_says_what_it_is_on_and_how_its_work_went() {
     let mut log = goal_run();

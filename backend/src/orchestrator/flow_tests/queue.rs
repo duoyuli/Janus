@@ -51,7 +51,7 @@ async fn goal_runs_wait_for_a_free_slot_in_order() {
         view.actions.iter().filter(|(_, a)| a.ok).map(|(op, _)| *op).collect()
     };
     assert_eq!(ok(&second), ["cancel", "delete", "start"]);
-    assert_eq!(ok(&first), ["cancel", "pause", "resume"]);
+    assert_eq!(ok(&first), ["cancel", "pause"], "it is not paused, so it does not resume");
     let view = app.run_view(&first, None, Lang::En, Layout::default()).unwrap().unwrap();
     assert_eq!(view.actions["delete"].why.as_deref(), Some("This run is still at work; stop it before deleting it"));
     let listed = app.listed(vec![app.db.run(&first).unwrap().unwrap()], Lang::Zh).unwrap();
@@ -186,6 +186,30 @@ fn left_to(app: &App, run: &str) -> String {
     let log = events(app, run);
     let last = log.iter().rev().find(|e| e.kind == "run.interrupted").expect("interrupted");
     last.data.as_ref().unwrap()["after"].as_str().unwrap().to_string()
+}
+
+/// A pause ends when the run leaves running: one paused, then delivered and given new work, is
+/// not paused when the service restarts, and goes on by itself.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_pause_does_not_outlive_the_delivery_after_a_restart() {
+    let h = harness("queue-pause-delivered", &[("lead", false), ("m1", false)], json!({}));
+    let app = served_app(&h.dir, |_| {});
+    let run = new_run(&app, "交付后又干活").await;
+    wait_live(&app, &run).await;
+    act_on(&app, &run, json!({ "type": "pause" }));
+    stop(&app).await;
+    let restarted = served_app(&h.dir, |_| {});
+    for (kind, data) in [
+        ("run.delivered", json!({ "summary": "交付" })),
+        ("orchestration.accepted", json!({ "tasks": [{ "id": "T9", "title": "追加", "agent": "m1", "deps": [] }] })),
+    ] {
+        let e = json!({ "ts": now_ms(), "type": kind, "actor": "lead", "data": data });
+        restarted.db.insert_event(&crate::usage::event_from_json(&run, &e)).unwrap();
+    }
+    restarted.recover().unwrap();
+    assert_eq!(left_to(&restarted, &run), "goes_on");
+    stop(&restarted).await;
+    let _ = std::fs::remove_dir_all(&h.dir);
 }
 
 /// A restart does not leave goals waiting for someone to continue them: a working one goes on

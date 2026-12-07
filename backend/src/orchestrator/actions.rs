@@ -576,6 +576,8 @@ impl App {
             never_started: never_started(row),
             lead_busy: false,
             asking: false,
+            // A pause lives in the service's memory; a run it does not hold is not at work.
+            paused: false,
         }
     }
 
@@ -741,13 +743,14 @@ impl App {
         if !row.kind.delivers() {
             return Ok(AfterRestart::Person);
         }
-        let seq = |kind| self.db.latest_event(run_id, kind).map(|e| e.map(|e| e.seq).unwrap_or(0));
-        let recovered = self.db.latest_event(run_id, EventKind::RunRecovered)?;
-        let since = recovered.as_ref().map(|e| e.seq).unwrap_or(0);
-        // A pause does not outlive a continue: only one after the last continue still holds.
-        if seq(EventKind::RunPaused)? > seq(EventKind::RunResumed)?.max(since) {
+        // Paused as the run's view replays it: the same rule as the service's memory
+        // (`RunStatus::holds_pause`), so a pause the run moved on from (delivered, then a message)
+        // or a continue ended does not hold.
+        if self.views.current(run_id, |after| self.db.events(run_id, after), |f| f.state.run.paused)? {
             return Ok(AfterRestart::Paused);
         }
+        let recovered = self.db.latest_event(run_id, EventKind::RunRecovered)?;
+        let since = recovered.as_ref().map(|e| e.seq).unwrap_or(0);
         if recovered.is_some_and(|e| e.data.is_some_and(|d| d["auto"] == true)) {
             let worked = self.db.events(run_id, since)?.iter().any(|e| e.kind().is_agent_progress());
             if !worked {
@@ -1207,5 +1210,6 @@ fn facts_in(run: &Run, st: &RunState, delivered: bool) -> OpFacts {
         never_started: false,
         lead_busy: st.lead.in_turn,
         asking: !st.pending.is_empty(),
+        paused: st.paused(),
     }
 }

@@ -240,7 +240,7 @@ Content-Type: application/json
 | `takeover` | `agent` 或 `task` | 接管会话，Agent 每轮结束后等用户消息 |
 | `release` | `agent` 或 `task` | 交还托管 |
 | `finish` | `agent` 或 `task` | 以当前结果结束会话 |
-| `pause` / `resume` | 无 | 暂停时进行中的尝试继续完成，不再启动新任务；暂停的 Run 让出派发队列的槽位。只在 `planning`、`running` 时有效 |
+| `pause` / `resume` | 无 | 暂停时进行中的尝试继续完成，不再启动新任务；暂停的 Run 让出派发队列的槽位。只在 `planning`、`running` 时有效；已暂停时 `pause`、没暂停时 `resume` 返回 400。交付、失败、取消、中断结束暂停 |
 | `start` | 无 | 让排队的 Run 立即开始，不等空位。只对 `queued` 的 Run 有效 |
 | `cancel` | 无 | 取消 Run，终止所有会话；排队的 Run 取消后不再开始。交付过的 Run（结果已在用户的分支或目录里）和 `accepted`、`cancelled` 等已结束的 Run 返回错误，见[用户操作](../domains/20261031-run_lifecycle.md#user_actions) |
 | `accept` | 无 | 验收，只对 `delivered` 的 Run 有效；Run 不在运行时也可以执行。在 worktree 中的 Run，结果通常在交付时已经合并回源分支（`run.merged`），验收不再提交，验收说明写明结果已在哪个提交；交付时没能合并的，验收时 Janus 提交全部改动，把结果快进到合并目标（必要时先变基到最新的分支上，`risk.accepted` 的 `data.branch`、`data.commit`）；没有新的改动时不提交。合并不下去（变基冲突、worktree 里有没做完的操作、分支或 worktree 的历史被改写、用户目录里未提交的改动或没纳入版本管理的同名文件挡路）时返回成功：用户的目录和分支不变，给负责人发一条消息（`user.message`，`actor` 为 `janus`），要它在 worktree 里处理、需要时问用户，之后它的每一轮结束都再次交付并合并（[ADR](../decisions/20261128-lead_handles_merge_back.md)）。失败（Git 没有配置提交身份、worktree 或仓库不在了）返回 400，错误信息说明原因，Run 仍是 `delivered`，见[工作目录](../domains/20261206-run_workspace.md#workspace_model) |
@@ -250,6 +250,6 @@ Content-Type: application/json
 
 排队的 Run 只接受 `start` 和 `cancel`，其余操作返回 409；刚离开队列、还在准备的 Run 也返回 409，稍后再试。
 
-`pause`、`resume`、`cancel`、`start`、`accept`、`resumeRun` 和删除（`DELETE /api/runs/{id}`）能不能做由同一条规则决定（`backend/src/run_ops.rs` 的 `allowed`）：执行时用它拒绝，[Run 的视图](20261206-http_api_run_views.md#run_view) 的 `actions` 和[列表](#run_list) 每行的 `delete` 也用它回答，所以客户端显示能做的操作和服务端接受的一致。它拒绝时，Run 的状态不允许（排队、没能开始、正在开始、已经中断或不在进行、正在进行却要求继续、目标还在干活却要求删除）返回 409，其余（值班的暂停和停止、交付过后停止、状态不对的暂停和验收、负责人还在这一轮或还有请求时验收）返回 400。
+`pause`、`resume`、`cancel`、`start`、`accept`、`resumeRun` 和删除（`DELETE /api/runs/{id}`）能不能做由同一条规则决定（`backend/src/run_ops.rs` 的 `allowed`）：执行时用它拒绝，[Run 的视图](20261206-http_api_run_views.md#run_view) 的 `actions` 和[列表](#run_list) 每行的 `delete` 也用它回答，所以客户端显示能做的操作和服务端接受的一致。它拒绝时，Run 的状态不允许（排队、没能开始、正在开始、已经中断或不在进行、正在进行却要求继续、目标还在干活却要求删除）返回 409，其余（值班的暂停和停止、交付过后停止、状态不对的暂停和验收、已暂停时暂停、没暂停时继续、负责人还在这一轮或还有请求时验收）返回 400。
 
 `answer`、`approve`、`input` 需要对应的请求仍在等待，否则返回 400「没有等待中的决定」。

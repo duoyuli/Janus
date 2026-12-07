@@ -201,6 +201,16 @@ impl RunStatus {
         matches!(self, RunStatus::Planning | RunStatus::Running)
     }
 
+    /// Whether a pause the person set still holds once the run is in this status. A pause only
+    /// keeps new work from starting, so it ends when the run leaves planning and running
+    /// (delivered, failed, cancelled, interrupted), and a run that goes on afterwards (a message
+    /// after its delivery, a continue) is not paused. The service's memory (`App::move_status`),
+    /// the run's view (`RunInfo::move_to`) and the restart (`goes_on_after_restart`, which reads
+    /// the view) all follow this one rule.
+    pub fn holds_pause(self) -> bool {
+        self.is_active()
+    }
+
     /// Whether the Run may move from `self` to `to`. Repeating a state is always allowed: the
     /// scheduling loop recomputes the status on every pass.
     pub fn can_transition_to(self, to: RunStatus) -> bool {

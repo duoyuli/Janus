@@ -121,6 +121,7 @@ pub struct RunInfo {
     pub start: i64,
     /// The time of the newest event.
     pub now: i64,
+    /// Paused by the person; leaving planning and running ends it (`move_to`).
     pub paused: bool,
     pub cwd: String,
     /// The repository the run's own worktree was made from; empty for a run working in place.
@@ -162,10 +163,12 @@ impl RunInfo {
 
     /// The status an event moves the run to. Nothing leaves `Cancelled`: an event a driver wrote
     /// after the person cancelled (it had decided before the cancel) leaves it cancelled, as
-    /// `App::set_status` does.
+    /// `App::set_status` does. Leaving planning and running ends a pause, as in the service's
+    /// memory (`RunStatus::holds_pause`).
     fn move_to(&mut self, status: RunStatus) {
         if self.status != Some(RunStatus::Cancelled) {
             self.status = Some(status);
+            self.paused &= status.holds_pause();
         }
     }
 
