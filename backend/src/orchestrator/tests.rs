@@ -579,7 +579,11 @@ fn each_caller_lists_its_own_tools_once() {
     assert!(named_lead.contains(&"submit".to_string()) && !named_lead.contains(&"orchestrate".to_string()));
     assert!(names(Caller::of(RunKind::Loop, &lead, false).unwrap()).contains(&"dispatch".to_string()));
     assert!(Caller::of(RunKind::Chat, &lead, false).is_none(), "a chat has no tools of its own");
-    assert_eq!(names(Caller::of(RunKind::Chat, &lead, true).unwrap()), ["propose_employees"], "nor team memory");
+    assert_eq!(
+        names(Caller::of(RunKind::Chat, &lead, true).unwrap()),
+        ["list_employees", "propose_employees"],
+        "nor team memory"
+    );
 }
 
 /// Claude Code and Codex fail an MCP tool call after 60 seconds, so `wait` never holds that

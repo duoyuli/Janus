@@ -364,8 +364,11 @@ pub struct Proposals {
 /// How the person settled a proposal.
 #[derive(Clone, Debug)]
 pub enum Settled {
-    /// The employees made from it, `(id, name)`.
-    Created(Vec<(String, String)>),
+    /// The employees made from it and those changed, `(id, name)`.
+    Created {
+        made: Vec<(String, String)>,
+        updated: Vec<(String, String)>,
+    },
     Declined,
 }
 
@@ -375,8 +378,8 @@ impl Proposals {
         match e.kind() {
             EventKind::RolesProposed => self.newest = e.seq,
             EventKind::RolesCreated => {
-                let made = list(&d["roles"]).iter().map(|r| (text(&r["id"]), text(&r["name"]))).collect();
-                self.settled.insert(of, Settled::Created(made));
+                let people = |k: &str| list(&d[k]).iter().map(|r| (text(&r["id"]), text(&r["name"]))).collect();
+                self.settled.insert(of, Settled::Created { made: people("roles"), updated: people("updated") });
             }
             EventKind::RolesDeclined => {
                 self.settled.insert(of, Settled::Declined);

@@ -220,8 +220,9 @@ pub(super) async fn sync_prices(State(app): State<Arc<App>>) -> ApiResult {
 }
 
 /// The digital employees a chat proposed and the person has not acted on yet (`null`: none),
-/// numbered and marked with a saved one of the same name, and listed in groups the way the
-/// settings list digital employees (`groups`, each with its employees' numbers).
+/// numbered, a new one marked with a saved one of the same name and a change with the employee it
+/// changes and what it changes (`change.summary`), and listed in groups the way the settings list
+/// digital employees (`groups`, each with its employees' numbers).
 // @project-doc docs/interfaces/20261031-http_api.md#proposed_employees
 pub(super) async fn proposal(
     State(app): State<Arc<App>>,
@@ -232,9 +233,12 @@ pub(super) async fn proposal(
     let Some(open) = app.open_proposal(&id)? else { return reply(Value::Null) };
     let mut out = json!(open);
     out["groups"] = json!(open.groups(lang));
-    for r in out["roles"].as_array_mut().into_iter().flatten() {
+    for (r, role) in out["roles"].as_array_mut().into_iter().flatten().zip(&open.roles) {
         r["displayInit"] =
             json!(crate::setup_view::initials(r["init"].as_str().unwrap_or(""), r["name"].as_str().unwrap_or("")));
+        if let Some(change) = &role.change {
+            r["change"]["summary"] = json!(change.summary(lang));
+        }
     }
     reply(out)
 }
@@ -251,8 +255,9 @@ pub(super) struct Proposed {
     edits: std::collections::HashMap<String, crate::agents::RoleFile>,
 }
 
-/// Create the picked employees (`picks`, their numbers) of the chat's open proposal on one agent,
-/// with the person's changes (`edits`).
+/// Save the picked employees (`picks`, their numbers) of the chat's open proposal, with the
+/// person's changes (`edits`): the new ones created on one agent, the changes made to the saved
+/// employees they name.
 // @project-doc docs/interfaces/20261031-http_api.md#proposed_employees
 pub(super) async fn create_proposed(
     State(app): State<Arc<App>>,

@@ -13,6 +13,9 @@ struct Proposal: Equatable {
     let groups: [(title: String, roles: [String])]
     /// As the server answered, for the end-to-end checks that compare it.
     let json: JSON
+    /// Whether it changes saved digital employees, and whether it has new ones to create.
+    var changes: Bool { roles.contains { $0.change != nil } }
+    var creates: Bool { roles.contains { $0.change == nil } }
 
     static func == (a: Proposal, b: Proposal) -> Bool { a.json == b.json }
 
@@ -27,7 +30,7 @@ struct Proposal: Equatable {
     }
 }
 
-/// One proposed digital employee.
+/// One proposed digital employee: a new one, or a change to a saved one (`change`).
 struct ProposedRole: Hashable {
     /// Its number in the proposal: what the person ticks.
     let n: String
@@ -40,6 +43,8 @@ struct ProposedRole: Hashable {
     let lead: Bool
     /// A digital employee already has its name: it starts unticked.
     let existing: Bool
+    /// What it changes on a saved digital employee; `nil` for a new one.
+    let change: ProposedChange?
     /// As proposed, for the person to change before creating it.
     let draft: RoleDraft
 
@@ -53,7 +58,25 @@ struct ProposedRole: Hashable {
         color = j["color"].truthy ? j["color"].str : "#64748b"
         lead = j["lead"].truthy
         existing = j["existing"].truthy
+        change = j["change"].isNull ? nil : ProposedChange(j["change"])
         draft = RoleDraft(name: name, desc: desc, group: group, lead: lead, prompt: prompt, color: j["color"].str, initial: j["init"].str)
+    }
+}
+
+/// A proposed change to a saved digital employee, as the server has it: which one, what it changes
+/// (`summary`, the server's words), whether it was deleted since (it starts unticked and cannot be
+/// saved), and its instructions now when the change gives it others.
+struct ProposedChange: Hashable {
+    let id: String
+    let summary: String
+    let gone: Bool
+    let wasPrompt: String?
+
+    init(_ j: JSON) {
+        id = j["id"].str
+        summary = j["summary"].str
+        gone = j["was"].isNull
+        wasPrompt = j["fields"].strings.contains("instructions") ? j["was"]["prompt"].str : nil
     }
 }
 

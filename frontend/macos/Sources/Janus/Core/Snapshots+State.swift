@@ -119,7 +119,8 @@ extension Snapshots {
                 ["chat": JSON(p.chat), "error": p.error.map(JSON.init) ?? .null, "connection": JSON(p.connection),
                  "picked": JSON.array(p.picked.sorted().map(JSON.init)), "focus": p.focus.map(JSON.init) ?? .null,
                  "edits": .object(p.edits.mapValues(\.json)),
-                 "roles": JSON.array(p.roles.map { r -> JSON in ["n": JSON(r.n), "name": JSON(r.name), "lead": JSON(r.lead), "existing": JSON(r.existing)] }),
+                 "roles": JSON.array(p.roles.map { r -> JSON in ["n": JSON(r.n), "name": JSON(r.name), "lead": JSON(r.lead), "existing": JSON(r.existing),
+                                                                 "change": r.change.map { JSON($0.summary) } ?? .null] }),
                  "groups": JSON.array(p.proposal.groups.map { g -> JSON in ["title": JSON(g.title), "roles": JSON.array(g.roles.map(JSON.init))] })]
             } ?? .null,
             // The digital employees whose own picture the app has loaded, with its size in pixels.
@@ -214,7 +215,8 @@ extension Snapshots {
             let proposals = JSON.array(ChatCard.rows(run: r, st: r.shown, info: r.shown.session(.agent("lead")), target: .agent("lead")).compactMap { row -> JSON? in
                 guard case .item(let e, _) = row, case .proposal(let p)? = r.shown.lines[e.seq] else { return nil }
                 return ["proposal": JSON(p.proposal), "title": JSON(p.title), "state": JSON(p.state.rawValue), "status": JSON(p.status),
-                        "roles": JSON.array(p.roles.map { JSON($0.name) }), "created": JSON.array(p.created.map { JSON($0.name) })]
+                        "roles": JSON.array(p.roles.map { JSON($0.name) }), "created": JSON.array(p.created.map { JSON($0.name) }),
+                        "changes": JSON.array(p.roles.filter(\.change).map { JSON($0.name) }), "updated": JSON.array(p.updated.map { JSON($0.name) })]
             })
             j["run"] = [
                 "id": JSON(r.id), "loaded": JSON(r.loaded), "live": JSON(r.live), "readOnly": .bool(r.readOnly), "page": JSON(String(describing: r.page)),

@@ -140,10 +140,16 @@ impl Caller {
                 ("next_wake：在时间表之外约一次醒来。", "next_wake: wake once more outside your schedule."),
             ],
             Caller::Consolidation => &[],
-            Caller::Hiring => &[(
-                "propose_employees：把你为用户设计的一批数字员工交给用户，由用户挑选后创建。",
-                "propose_employees: hand the person a set of digital employees you designed; they pick which to create.",
-            )],
+            Caller::Hiring => &[
+                (
+                    "list_employees：看用户已有的数字员工，修改之前先看。",
+                    "list_employees: see the person's digital employees, before changing any.",
+                ),
+                (
+                    "propose_employees：把你为用户设计的一批数字员工（新的人，或对已有的人的修改）交给用户，由用户挑选后保存。",
+                    "propose_employees: hand the person a set of digital employees you designed (new ones, or changes to ones they have); they pick which to save.",
+                ),
+            ],
         };
         let head = tr!(
             lang,
@@ -247,6 +253,7 @@ impl App {
         match caller {
             Caller::Consolidation => missing(),
             Caller::Hiring => match ChatTool::parse(name) {
+                Some(ChatTool::ListEmployees) => self.list_employees(run, args),
                 Some(ChatTool::ProposeEmployees) => self.propose_employees(run, args),
                 None => missing(),
             },

@@ -188,7 +188,7 @@ Every paired device is listed in the Mac's settings, and unpairing one cuts it o
 - **Worktrees that merge back.** On a Git repository each run starts from your `HEAD` in its own worktree, and asks first whether to bring your uncommitted changes along. Each delivery fast-forwards the branch you were on, or goes to a branch of its own if you choose. Janus never leaves a half-done merge in your checkout or loses your uncommitted changes; when something does not fit, the lead agent asks you.
 - **Files have owners.** Subtasks that may run at the same time cannot own the same files, or the whole plan is rejected. An agent that edits a file another subtask owns is reported at once.
 - **A team that knows your project better with every run.** Each team has shared context that every run starts from, and a team memory: notes agents keep for the runs after them, each marked with who wrote it and which files it rests on. Every earlier version is kept.
-- **Hire by talking.** Ask the Recruiter to design a group of employees for your trade in a chat, edit what it proposes, then create them. Groups export as Markdown files.
+- **Hire by talking.** Ask the Recruiter to design a group of employees for your trade in a chat, or to rework the ones you have; edit what it proposes, then save. Groups export as Markdown files.
 
 ## The Steward
 

@@ -500,7 +500,8 @@ extension Conversation {
 }
 
 /// Digital employees a chat proposed, as their card in the conversation reads (`Line::Proposal`):
-/// who they are, and whether the person still has them to create or what became of them.
+/// who they are (new, or a change to a saved one), and whether the person still has them to save or
+/// what became of them.
 // @project-doc docs/domains/20261120-chats.md#proposed_employees
 struct ProposalLine {
     enum State: String { case open, created, declined, replaced }
@@ -511,6 +512,8 @@ struct ProposalLine {
         let initials: String
         let color: String
         let lead: Bool
+        /// A change to a saved digital employee, not a new one.
+        let change: Bool
         var id: String { n }
     }
     /// The `roles.proposed` event: creating or declining names it.
@@ -519,18 +522,20 @@ struct ProposalLine {
     let roles: [Employee]
     let state: State
     let status: String
-    /// Those made from it, `(id, name)`.
+    /// Those made from it and those changed, `(id, name)`.
     let created: [(id: String, name: String)]
+    let updated: [(id: String, name: String)]
 
     init(_ j: JSON) {
         proposal = j["proposal"].int ?? 0
         title = j["title"].str
         roles = j["roles"].array.map {
             Employee(n: $0["n"].str, name: $0["name"].str, desc: $0["desc"].str, initials: $0["displayInit"].str,
-                     color: $0["color"].truthy ? $0["color"].str : "#64748b", lead: $0["lead"].truthy)
+                     color: $0["color"].truthy ? $0["color"].str : "#64748b", lead: $0["lead"].truthy, change: $0["change"].truthy)
         }
         state = State(rawValue: j["state"].str) ?? .replaced
         status = j["status"].str
         created = j["created"].array.map { (id: $0["id"].str, name: $0["name"].str) }
+        updated = j["updated"].array.map { (id: $0["id"].str, name: $0["name"].str) }
     }
 }

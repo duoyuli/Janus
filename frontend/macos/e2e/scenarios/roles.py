@@ -154,6 +154,44 @@ def roles(ctx, c):
       "创建的人用选定的 Agent，负责人保留，没有提议数字员工的能力")
     code, text = ctx.api_error("POST", f"/api/runs/{chat}/proposal", {"proposal": proposal["proposal"], "picks": ["3"], "connection": t.member_conn["id"]})
     c(code == 400 and "已经处理过" in text, "同一批不能再创建一次")
+    # 招聘顾问 also changes someone it made: 文案 writes live-stream scripts too, and a new 主播 joins.
+    copy = next(r for r in shop if r["name"] == "文案")
+    with open(os.path.join(t.fake.dir, "team.json"), "w") as f:
+        json.dump([{"name": "主播", "desc": "按脚本直播带货", "group": "电商运营", "color": "#7c3aed", "init": "播", "instructions": "你做直播。"},
+                   {"id": copy["id"], "desc": "写商品详情、活动文案和直播脚本"}], f, ensure_ascii=False)
+    ctx.api("POST", f"/api/runs/{chat}/actions", {"type": "message", "agent": "lead", "text": "再加个主播，文案也写直播脚本 [team]"})
+    proposal = wait(lambda: ctx.api("GET", f"/api/runs/{chat}/proposal?lang=zh"), "招聘顾问交出一位新人和一处修改", 60)
+    change = proposal["roles"][1]["change"]
+    c([r["name"] for r in proposal["roles"]] == ["主播", "文案"] and proposal["roles"][0]["change"] is None
+      and change["id"] == copy["id"] and change["summary"] == "改动：职责" and proposal["roles"][1]["prompt"] == copy["prompt"],
+      f"修改写明改的是哪一位、改了什么，没写的项保持原样（{change['summary']}）")
+    served = card()
+    c(served["title"] == "提议了 1 位新的数字员工，修改 1 位" and [x["change"] for x in served["roles"]] == [False, True],
+      f"卡片写明一位新人、一处修改（{served['title']}）")
+    if ctx.app:
+        st = ctx.ui(c, chat, lambda r, s: (lambda p: p is not None and p["state"] == "open" and p["changes"] == ["文案"]
+                                           and p["title"] == served["title"])(drawn_card(r)),
+                    "卡片画出这一批，标出文案是修改")
+        st = ctx.app.do("proposal-open", f"proposal-agent {t.member_conn['id']}", "shot proposal-sheet-change")
+        sheet = st["proposalSheet"]
+        c(sheet["picked"] == ["1", "2"] and [r["change"] for r in sheet["roles"]] == [None, change["summary"]],
+          "应用：确认表单里两位都勾选，修改写着服务端给的改动")
+        c(drawn(ctx.app.picture("proposal-sheet-change")), "应用：有修改的确认表单画出来了（proposal-sheet-change.png）")
+        ctx.app.do("proposal-create")
+        st = ctx.ui(c, chat, lambda r, s: (drawn_card(r) or {}).get("state") == "created" and s.get("proposalSheet") is None,
+                    "保存后卡片写明创建了谁、修改了谁")
+        if st:
+            c(drawn_card(st["run"])["updated"] == ["文案"] and drawn_card(st["run"])["status"] == card()["status"],
+              f"应用：卡片的结果和服务端一致（{card()['status']}）")
+    else:
+        ctx.api("POST", f"/api/runs/{chat}/proposal", {"proposal": proposal["proposal"], "picks": ["1", "2"], "connection": t.member_conn["id"]})
+    c(card()["status"] == "已创建 1 位：主播；已修改 1 位：文案", f"对话里的卡片写明创建了主播、修改了文案（{card()['status']}）")
+    after = {r["id"]: r for r in ctx.api("GET", "/api/setup")["roles"]}
+    mine = after[copy["id"]]
+    c(mine["desc"] == "写商品详情、活动文案和直播脚本" and mine["name"] == "文案" and mine["prompt"] == copy["prompt"]
+      and mine["connection"] == copy["connection"], "文案原地改了职责，名字、指令和 Agent 照旧")
+    c(sum(r["name"] == "文案" for r in after.values()) == 1 and any(r["name"] == "主播" for r in after.values()),
+      "修改没有多出一位文案，主播创建了")
     # A chat with someone who may not propose has no such tool.
     other = ctx.open_chat(t.member("m1"), what="别的数字员工的对话打开").id
     ctx.api("POST", f"/api/runs/{other}/actions", {"type": "message", "agent": "lead", "text": "也开一家网店 [team]"})

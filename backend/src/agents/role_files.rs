@@ -147,6 +147,24 @@ impl App {
         Ok(made)
     }
 
+    /// Save the digital employee `role` with what `file` says of it (name, duty, group, look,
+    /// whether it may lead, instructions); its agent, model, options and what it may do beyond its
+    /// instructions (`hires`) stay as they are.
+    pub fn change_role(&self, role: &Role, file: RoleFile) -> Result<Role> {
+        let kept = RoleInput::from(role);
+        let file = RoleInput::from(&file);
+        self.save_role(&RoleInput {
+            name: file.name,
+            desc: file.desc,
+            group: file.group,
+            color: file.color,
+            init: file.init,
+            lead: file.lead,
+            prompt: file.prompt,
+            ..kept
+        })
+    }
+
     /// `base`, or `base-2`, `base-3`, … when a digital employee already has it.
     fn free_role_id(&self, base: &str) -> Result<String> {
         for n in 1.. {

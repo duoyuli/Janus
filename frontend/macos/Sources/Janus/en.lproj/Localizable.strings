@@ -1397,7 +1397,7 @@
 "找招聘顾问…" = "Ask the Recruiter…";
 "和招聘顾问聊聊你要做的事，它为你设计一组数字员工，聊完在对话里确认创建" = "Tell the Recruiter what you need done; it designs a set of digital employees that you create from the chat";
 "创建 %@" = "Create %@";
-"创建前看看它的指令" = "Read its instructions before creating";
+"保存前看看它的指令" = "Read its instructions before saving";
 "重命名分组" = "Rename Group";
 "分组名" = "Group name";
 "重命名" = "Rename";
@@ -1567,9 +1567,9 @@
 "显示更早的 %lld 次调用" = "Show %lld earlier calls";
 "已修改" = "Changed";
 "修改" = "Change";
-"创建前改它的名字、职责、分组或指令" = "Change its name, responsibilities, group or instructions before creating it";
+"保存前改它的名字、职责、分组或指令" = "Change its name, responsibilities, group or instructions before saving it";
 "还原" = "Undo changes";
-"放弃修改，按提议的样子创建" = "Drop your changes and create it as proposed";
+"放弃你的改动，按提议的样子保存" = "Drop your changes and save it as proposed";
 "一句话说清它做什么" = "What it does, in one sentence";
 "点开修改 %@" = "Click to change %@";
 "在设置里打开" = "Open in Settings";
@@ -1883,3 +1883,14 @@
 "删掉这条规则" = "Remove This Rule";
 "加一个发件人、域名或关键词" = "Add a sender, domain or word";
 "从它收进来的内容和它的登录一起删掉。" = "What it collected goes with its sign-in.";
+"修改 %@" = "Change %@";
+"修改已有" = "Changes existing";
+"创建或修改数字员工" = "Create or Change Digital Employees";
+"对话里提议的新数字员工和对已有的人的修改。看过指令，需要时改一改，勾选要的人；修改不动它原来的 Agent、模型和权限。" = "New digital employees and changes to existing ones, proposed in the chat. Read their instructions, change them if you like and tick the ones you want; a change keeps the employee’s Agent, model and permissions.";
+"改成" = "Changed to";
+"原来的指令" = "Current instructions";
+"新的人都用这个 Agent 的默认模型和权限，之后可以逐个改" = "The new ones use this Agent’s default model and permissions; change each one later";
+"保存 %lld 位" = "Save (%lld)";
+"先勾选要保存的数字员工" = "Tick the digital employees to save first";
+"查看并保存…" = "Review and Save…";
+"已保存 %lld 位数字员工，在「设置 › 数字员工」里可以改" = "Saved %lld digital employees; change them in Settings › Digital Employees";

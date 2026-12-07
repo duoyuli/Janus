@@ -76,9 +76,9 @@ pub enum Line {
         docked: String,
     },
     Tool(ToolLine),
-    /// Digital employees a chat proposed (`roles.proposed`), as a card in the conversation: who
-    /// they are, and whether the person still has them to create (`state`) or what became of them
-    /// (`status`, with those created).
+    /// Digital employees a chat proposed (`roles.proposed`), new ones and changes to saved ones,
+    /// as a card in the conversation: who they are, and whether the person still has them to save
+    /// (`state`) or what became of them (`status`, with those created and those changed).
     Proposal {
         proposal: i64,
         title: String,
@@ -88,6 +88,8 @@ pub enum Line {
         status: String,
         #[serde(skip_serializing_if = "Vec::is_empty")]
         created: Vec<CreatedRole>,
+        #[serde(skip_serializing_if = "Vec::is_empty")]
+        updated: Vec<CreatedRole>,
     },
 }
 
@@ -104,9 +106,11 @@ pub struct ProposedLine {
     /// What its tile shows without a picture (`setup_view::initials`).
     pub display_init: String,
     pub lead: bool,
+    /// A change to a saved digital employee, not a new one.
+    pub change: bool,
 }
 
-/// An employee made from a proposal.
+/// An employee made or changed from a proposal.
 #[derive(Clone, Debug, Serialize)]
 pub struct CreatedRole {
     pub id: String,
@@ -965,32 +969,44 @@ fn proposal(e: &Event, d: &Value, st: &RunState, w: &Words) -> Line {
             color: text(&r["color"]),
             display_init: crate::setup_view::initials(&text(&r["init"]), &text(&r["name"])),
             lead: truthy(&r["lead"]),
+            change: r["changes"].is_string(),
         })
         .collect();
-    let n = roles.len();
-    let (state, created) = match st.proposals.settled.get(&e.seq) {
-        Some(super::Settled::Created(made)) => (
-            ProposalState::Created,
-            made.iter().map(|(id, name)| CreatedRole { id: id.clone(), name: name.clone() }).collect(),
-        ),
-        Some(super::Settled::Declined) => (ProposalState::Declined, vec![]),
-        None if st.proposals.newest == e.seq => (ProposalState::Open, vec![]),
-        None => (ProposalState::Replaced, vec![]),
+    let m = roles.iter().filter(|r| r.change).count();
+    let n = roles.len() - m;
+    let saved = |people: &[(String, String)]| -> Vec<CreatedRole> {
+        people.iter().map(|(id, name)| CreatedRole { id: id.clone(), name: name.clone() }).collect()
     };
-    let names = created.iter().map(|r| r.name.as_str()).collect::<Vec<_>>().join(w.and());
-    let k = created.len();
+    let (state, created, updated) = match st.proposals.settled.get(&e.seq) {
+        Some(super::Settled::Created { made, updated }) => (ProposalState::Created, saved(made), saved(updated)),
+        Some(super::Settled::Declined) => (ProposalState::Declined, vec![], vec![]),
+        None if st.proposals.newest == e.seq => (ProposalState::Open, vec![], vec![]),
+        None => (ProposalState::Replaced, vec![], vec![]),
+    };
+    let names = |people: &[CreatedRole]| people.iter().map(|r| r.name.as_str()).collect::<Vec<_>>().join(w.and());
     let status = match state {
         ProposalState::Open => String::new(),
-        ProposalState::Created => tr!(l, "已创建 {k} 位：{names}", "Created {k}: {names}"),
-        ProposalState::Declined => l.pick("没有创建这一批", "None of them were created").into(),
+        ProposalState::Created => {
+            let (k, j) = (created.len(), updated.len());
+            let mut done = vec![];
+            if k > 0 {
+                done.push(tr!(l, "已创建 {k} 位：{}", "Created {k}: {}", names(&created)));
+            }
+            if j > 0 {
+                done.push(tr!(l, "已修改 {j} 位：{}", "Changed {j}: {}", names(&updated)));
+            }
+            done.join(l.pick("；", "; "))
+        }
+        ProposalState::Declined if m == 0 => l.pick("没有创建这一批", "None of them were created").into(),
+        ProposalState::Declined => l.pick("没有保存这一批", "None of them were saved").into(),
         ProposalState::Replaced => l.pick("已被新的一批替换", "Replaced by a newer proposal").into(),
     };
-    Line::Proposal {
-        proposal: e.seq,
-        title: tr!(l, "提议了 {n} 位数字员工", "Proposed {n} digital employees"),
-        roles,
-        state,
-        status,
-        created,
-    }
+    let title = match (n, m) {
+        (n, 0) => tr!(l, "提议了 {n} 位数字员工", "Proposed {n} digital employees"),
+        (0, m) => tr!(l, "提议修改 {m} 位数字员工", "Proposed changes to {m} digital employees"),
+        (n, m) => {
+            tr!(l, "提议了 {n} 位新的数字员工，修改 {m} 位", "Proposed {n} new digital employees and changes to {m}")
+        }
+    };
+    Line::Proposal { proposal: e.seq, title, roles, state, status, created, updated }
 }

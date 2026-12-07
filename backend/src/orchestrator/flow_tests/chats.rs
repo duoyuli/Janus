@@ -132,27 +132,14 @@ async fn a_chat_agent_cannot_reach_a_board() {
 #[tokio::test(flavor = "multi_thread")]
 async fn a_hiring_chat_proposes_employees_the_person_creates() {
     let h = harness("chat-hire", &[("lead", false), ("m1", true)], json!({}));
-    let r = crate::agents::test_role("m1", json!({ "connection": "fake", "hires": true }));
-    h.app.db.put_config(ConfigKind::Role, "m1", &r, now_ms()).unwrap();
-    let id = chat(&h, "m1", "你好").await;
-    wait_until(&h.app, &id, "the first reply", |e| replied(e, "你好")).await;
-    let log = h.calls();
-    let mcp: Value = serde_json::from_str(log.lines().find(|l| l.starts_with("mcp ")).unwrap()[4..].trim()).unwrap();
-    let url = mcp.as_array().unwrap().iter().find_map(|s| s["url"].as_str().filter(|u| u.ends_with("/lead"))).unwrap();
-    let (_, token, seat) = mcp_credential(url).unwrap();
-    let rpc = |name: &str, args: Value| json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": { "name": name, "arguments": args } });
-    let call = |name: &str, args: Value| {
-        let (app, id, token, seat, req) = (h.app.clone(), id.clone(), token.clone(), seat.clone(), rpc(name, args));
-        async move {
-            let res = app.mcp(&id, &token, &seat, req).await.unwrap().unwrap();
-            (res["result"]["content"][0]["text"].as_str().unwrap_or("").to_string(), res["result"]["isError"] == true)
-        }
-    };
+    let hc = hiring_chat(&h).await;
+    let (id, token, seat) = (hc.id.clone(), hc.token.clone(), hc.seat.clone());
+    let call = |name: &'static str, args: Value| hc.call(name, args);
     let list = json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/list", "params": {} });
     let tools = h.app.mcp(&id, &token, &seat, list).await.unwrap().unwrap();
     let names: Vec<&str> =
         tools["result"]["tools"].as_array().unwrap().iter().map(|t| t["name"].as_str().unwrap()).collect();
-    assert_eq!(names, ["propose_employees"]);
+    assert_eq!(names, ["list_employees", "propose_employees"]);
     for other in ["orchestrate", "recall"] {
         let (text, err) = call(other, json!({})).await;
         assert!(err && text.contains("没有这个工具"), "{other}: {text}");
@@ -164,7 +151,7 @@ async fn a_hiring_chat_proposes_employees_the_person_creates() {
     let employee = |name: &str, lead: bool| json!({ "name": name, "desc": format!("{name}的活"), "group": "律所", "color": "#11845a", "init": "审", "lead": lead, "instructions": format!("你是{name}。") });
     let (text, err) =
         call("propose_employees", json!({ "employees": [employee("合伙人", true), employee("m1", false)] })).await;
-    assert!(!err && text.contains("已交给用户：2 位"), "{text}");
+    assert!(!err && text.contains("已交给用户：新建 2 位"), "{text}");
     let open = h.app.open_proposal(&id).unwrap().unwrap();
     let numbers: Vec<&str> = open.roles.iter().map(|r| r.n.as_str()).collect();
     assert_eq!(numbers, ["1", "2"]);
@@ -270,6 +257,140 @@ async fn a_hiring_chat_proposes_employees_the_person_creates() {
         })
         .count();
     assert_eq!(settled, 1);
+    let _ = std::fs::remove_dir_all(&h.dir);
+}
+
+/// A chat with `m1`, who may propose digital employees, once it has replied: its id, and the token
+/// and seat its session reaches the `janus` MCP server with.
+struct HiringChat<'a> {
+    h: &'a Harness,
+    id: String,
+    token: String,
+    seat: SessionKey,
+}
+
+async fn hiring_chat(h: &Harness) -> HiringChat<'_> {
+    let r = crate::agents::test_role("m1", json!({ "connection": "fake", "hires": true }));
+    h.app.db.put_config(ConfigKind::Role, "m1", &r, now_ms()).unwrap();
+    let id = chat(h, "m1", "你好").await;
+    wait_until(&h.app, &id, "the first reply", |e| replied(e, "你好")).await;
+    let log = h.calls();
+    let mcp: Value = serde_json::from_str(log.lines().find(|l| l.starts_with("mcp ")).unwrap()[4..].trim()).unwrap();
+    let url = mcp.as_array().unwrap().iter().find_map(|s| s["url"].as_str().filter(|u| u.ends_with("/lead"))).unwrap();
+    let (_, token, seat) = mcp_credential(url).unwrap();
+    HiringChat { h, id, token, seat }
+}
+
+impl HiringChat<'_> {
+    /// Call the chat's tool `name` as its session does: what it answered, and whether as an error.
+    async fn call(&self, name: &str, args: Value) -> (String, bool) {
+        let req =
+            json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": { "name": name, "arguments": args } });
+        let res = self.h.app.mcp(&self.id, &self.token, &self.seat, req).await.unwrap().unwrap();
+        (res["result"]["content"][0]["text"].as_str().unwrap_or("").to_string(), res["result"]["isError"] == true)
+    }
+}
+
+/// A hiring chat also changes saved digital employees: it reads who there is, proposes a change
+/// by id with only what changes, and the person saves it over the employee, which keeps its agent
+/// and model. A change to no one, to the same one twice or to nothing is refused; one to an
+/// employee deleted since saves nobody.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_hiring_chat_proposes_changes_to_saved_employees() {
+    let h = harness("chat-hire-change", &[("lead", false), ("m1", true)], json!({}));
+    let hc = hiring_chat(&h).await;
+    let id = hc.id.clone();
+    let call = |name: &'static str, args: Value| hc.call(name, args);
+    for (rid, name) in [("counsel", "法务"), ("clerk", "书记员")] {
+        let r = json!({ "connection": "fake", "name": name, "desc": format!("{name}的活"), "group": "律所", "prompt": format!("你是{name}。"), "model": "m-x" });
+        h.app.db.put_config(ConfigKind::Role, rid, &crate::agents::test_role(rid, r), now_ms()).unwrap();
+    }
+
+    let (text, err) = call("list_employees", json!({})).await;
+    let listed: Vec<Value> = serde_json::from_str(&text).unwrap();
+    let counsel = listed.iter().find(|r| r["id"] == "counsel").unwrap();
+    assert!(
+        !err && counsel["name"] == "法务" && counsel["desc"] == "法务的活" && counsel.get("instructions").is_none(),
+        "{text}"
+    );
+    let (text, _) = call("list_employees", json!({ "ids": ["counsel"] })).await;
+    let full: Vec<Value> = serde_json::from_str(&text).unwrap();
+    assert_eq!(full.len(), 1);
+    assert_eq!(full[0]["instructions"], "你是法务。");
+    let (text, err) = call("list_employees", json!({ "ids": ["nobody"] })).await;
+    assert!(err && text.contains("nobody"), "{text}");
+
+    let refused = [
+        (json!([{ "id": "nobody", "desc": "x" }]), "没有 id 为 nobody"),
+        (json!([{ "id": "counsel", "desc": "法务的活" }]), "没有要改的"),
+        (
+            json!([{ "id": "counsel", "desc": "a" }, { "id": "counsel", "desc": "b" }]),
+            "第 2 位：counsel 在这一批里出现了两次",
+        ),
+        (json!([{ "name": "新人", "instructions": "你是新人。" }]), "第 1 位：没有职责"),
+    ];
+    for (employees, why) in refused {
+        let (text, err) = call("propose_employees", json!({ "employees": employees })).await;
+        assert!(err && text.contains(why), "{why}: {text}");
+    }
+    assert!(h.app.open_proposal(&id).unwrap().is_none());
+
+    // Counsel's duty and instructions change, the rest stays; a new paralegal comes along.
+    let change = json!({ "id": "counsel", "desc": "审合同，标出风险", "instructions": "你是法务，逐条审合同。" });
+    let new = json!({ "name": "助理", "desc": "整理案卷", "group": "律所", "instructions": "你整理案卷。" });
+    let (text, err) = call("propose_employees", json!({ "employees": [new, change] })).await;
+    assert!(!err && text.contains("新建 1 位（助理）") && text.contains("修改 1 位（法务）"), "{text}");
+    let open = h.app.open_proposal(&id).unwrap().unwrap();
+    let changed = &open.roles[1];
+    assert!(open.roles[0].change.is_none());
+    let c = changed.change.as_ref().unwrap();
+    assert_eq!(c.id, "counsel");
+    assert_eq!(c.fields, [chat::RoleField::Desc, chat::RoleField::Instructions]);
+    assert_eq!(changed.role.name, "法务", "what it does not give stays");
+    assert_eq!(c.summary(crate::lang::Lang::Zh), "改动：职责、指令");
+    assert!(changed.existing.is_none(), "a change is not a taken name");
+
+    // The person renames counsel too; it is saved over counsel, which keeps its agent and model.
+    let none = HashMap::new();
+    let edits = HashMap::from([("2".to_string(), RoleFile { name: "首席法务".into(), ..changed.role.clone() })]);
+    let saved = h.app.create_proposed(&id, open.proposal, &["1".into(), "2".into()], &edits, "fake").unwrap();
+    assert_eq!(saved.iter().map(|r| r.name.as_str()).collect::<Vec<_>>(), ["助理", "首席法务"]);
+    assert_eq!(saved[1].id, "counsel");
+    let counsel = h.app.role("counsel").unwrap();
+    assert_eq!((counsel.name.as_str(), counsel.desc.as_str()), ("首席法务", "审合同，标出风险"));
+    assert_eq!(counsel.prompt, "你是法务，逐条审合同。");
+    assert!(counsel.connection == "fake" && counsel.model == "m-x" && counsel.group == "律所");
+    let data = events(&h.app, &id).into_iter().find(|e| e.kind.as_str() == "roles.created").unwrap().data.unwrap();
+    assert_eq!(data["updated"], json!([{ "id": "counsel", "name": "首席法务" }]));
+    assert_eq!(data["edited"], json!(["2"]));
+
+    // A change only: once its employee is deleted it saves nobody, and says so.
+    let (_, err) = call("propose_employees", json!({ "employees": [{ "id": "clerk", "lead": true }] })).await;
+    assert!(!err);
+    let only = h.app.open_proposal(&id).unwrap().unwrap();
+    h.app.db.delete_config(ConfigKind::Role, "clerk").unwrap();
+    let gone = h.app.open_proposal(&id).unwrap().unwrap();
+    let c = gone.roles[0].change.as_ref().unwrap();
+    assert!(c.was.is_none() && c.summary(crate::lang::Lang::Zh).contains("已经删除"));
+    let err = h.app.create_proposed(&id, only.proposal, &["1".into()], &none, "").unwrap_err().to_string();
+    assert!(err.contains("第 1 位要修改的数字员工已经删除了"), "{err}");
+    h.app.decline_proposed(&id, only.proposal).unwrap();
+
+    // The cards say what was proposed and what became of it.
+    let layout = crate::run_view::Layout { session: Some("agent:lead".into()), ..Default::default() };
+    let view = json!(h.app.run_view(&id, None, crate::lang::Lang::Zh, layout).unwrap().unwrap());
+    let cards: Vec<&Value> = view["lines"].as_object().unwrap().values().filter(|l| l["kind"] == "proposal").collect();
+    let said: Vec<(&str, &str)> =
+        cards.iter().map(|c| (c["title"].as_str().unwrap(), c["status"].as_str().unwrap_or(""))).collect();
+    assert_eq!(
+        said,
+        [
+            ("提议了 1 位新的数字员工，修改 1 位", "已创建 1 位：助理；已修改 1 位：首席法务"),
+            ("提议修改 1 位数字员工", "没有保存这一批")
+        ]
+    );
+    assert_eq!(cards[0]["roles"][1]["change"], true);
+    assert_eq!(cards[0]["updated"], json!([{ "id": "counsel", "name": "首席法务" }]));
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 

@@ -251,7 +251,7 @@ impl App {
     /// A digital employee may lead only on an Agent that runs `/goal` (`Runtime::can_lead`); one
     /// bound to nothing yet is checked once it is bound.
     // @project-doc docs/domains/20261031-agents_and_roles.md#lead_capable
-    pub(super) fn check_lead_runtime(&self, name: &str, connection: &str) -> Result<()> {
+    pub(crate) fn check_lead_runtime(&self, name: &str, connection: &str) -> Result<()> {
         if connection.is_empty() {
             return Ok(());
         }

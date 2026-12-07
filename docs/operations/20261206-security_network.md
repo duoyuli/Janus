@@ -26,7 +26,7 @@
 - 把 `JANUS_ADDR` 改为非回环地址时，同样只有带设备 cookie 的请求能用接口（本机应用的判断还要求对方地址是回环地址）；但看板 MCP 端点也随之暴露在网络上，所以不要这样做，要手机访问时用开关。
 - 看板 MCP 端点的 URL 带令牌，防止其他 Run 和本机其他进程误用；它不是面向网络的认证机制，所以 MCP 端点只在回环监听上提供，局域网监听上返回 404。令牌的随机密钥取自 `/dev/urandom`，读不到时负责人的会话不启动，不退回到可猜测的时间戳和进程号。
 - 读文件的接口只给一个 Run 点名的或 Janus 为它存的文件，见[客户端读 Run 的文件](#run_files)；Janus home 中的数据库和凭据不能通过它们读取。选择目录用系统的文件夹选择框，服务不提供目录浏览接口。
-- 看板 MCP 的 URL 中的令牌由 Run 的随机密钥和 `who` 派生，每个会话只能以自己的身份访问看板，见[看板 MCP 工具](../interfaces/20261031-board_mcp.md#transport)。对话没有看板：对话中数字员工的令牌只对它的 MCP 路由有效（打开了 `hires` 的还能调用 `propose_employees`，见[数字员工文件](20261031-security.md#role_files)），拿它访问看板端点返回 403，不能借看板编排任务或冒充负责人。
+- 看板 MCP 的 URL 中的令牌由 Run 的随机密钥和 `who` 派生，每个会话只能以自己的身份访问看板，见[看板 MCP 工具](../interfaces/20261031-board_mcp.md#transport)。对话没有看板：对话中数字员工的令牌只对它的 MCP 路由有效（打开了 `hires` 的还能调用 `list_employees` 和 `propose_employees`，见[数字员工文件](20261031-security.md#role_files)），拿它访问看板端点返回 403，不能借看板编排任务或冒充负责人。
 
 <a id="paired_devices"></a>
 ## 配对的设备

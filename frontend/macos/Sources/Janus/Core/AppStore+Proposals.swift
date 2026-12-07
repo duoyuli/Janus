@@ -18,7 +18,7 @@ extension AppStore {
     }
 
     /// Open the sheet on proposal `proposal` (its event's seq) of chat `run`, as the server has it
-    /// now; those whose name is taken start unticked. `edit`: the employee clicked on the card,
+    /// now; new ones whose name is taken, and changes to employees deleted since, start unticked. `edit`: the employee clicked on the card,
     /// opened to be changed. A proposal already acted on or replaced since the card was drawn does
     /// not open, nor does a click overtaken by a later one. A sheet closed before Create comes back
     /// as it was left, while the proposal is the same.
@@ -35,7 +35,7 @@ extension AppStore {
         let kept = proposalDrafts[run.id].flatMap { $0.proposal.id == p.id ? $0 : nil }
         var sheet = kept
             ?? ProposalSheet(chat: run.id, proposal: p, connection: okConnections.first?["id"].str ?? "",
-                             picked: Set(p.roles.filter { !$0.existing }.map(\.n)))
+                             picked: Set(p.roles.filter { !$0.existing && $0.change?.gone != true }.map(\.n)))
         sheet.proposal = p
         sheet.error = nil
         sheet.focus = edit
@@ -60,8 +60,9 @@ extension AppStore {
         if proposalDrafts[chat]?.proposal.id == proposal { proposalDrafts[chat] = nil }
     }
 
-    /// Create the ticked employees of the open proposal, with the person's changes; closes the
-    /// sheet and says so when it worked. They stay out of the way: the person is in the chat.
+    /// Save the ticked employees of the open proposal, with the person's changes: the new ones
+    /// created, the changes made to the employees they name. Closes the sheet and says so when it
+    /// worked. They stay out of the way: the person is in the chat.
     func createProposed() async {
         guard let sheet = proposalSheet else { return }
         let picks = JSON.array(sheet.roles.map(\.n).filter { sheet.picked.contains($0) }.map { JSON($0) })
@@ -72,7 +73,8 @@ extension AppStore {
             forget(sheet.chat, sheet.proposal.id)
             if showing(sheet) { proposalSheet = nil }
             await loadSetup()
-            show(L.text("已创建 \(made.array.count) 位数字员工，在「设置 › 数字员工」里可以改"))
+            let n = made.array.count
+            show(sheet.proposal.changes ? L.text("已保存 \(n) 位数字员工，在「设置 › 数字员工」里可以改") : L.text("已创建 \(n) 位数字员工，在「设置 › 数字员工」里可以改"))
         } catch {
             if showing(sheet) { proposalSheet?.error = error.localizedDescription }
         }
