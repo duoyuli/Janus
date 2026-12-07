@@ -12,6 +12,7 @@
 发现了但没有在当次处理的问题。处理后从本节删除。
 
 - 2026-12-04 发 2026.12.04 前，00:20 前后 `just e2e --packaged --real` 的 `real-steward` 等了 90 秒，「新来的那条成了要判断的事」也没出现，单独重跑通过，只出现过一次。可能是场景注释里说的那次收集读过新通知的竞态。再遇到时记下时刻和服务日志，找到原因修掉后删掉这一条。
+- 2026-12-07 10:27 UTC，CI 在 `28777a17` 上的 Orchestrator (cargo test) 有两条流程测试失败，本机的完整测试和 `just e2e` 都通过：`flow_tests::pi::a_pi_collaborator_gets_its_opening_at_launch_and_hands_in_through_the_board` 在 `pi launch` 之后找到的第一行 `layer new` 是负责人的系统层，不是协作者的，像是替身 Agent 的日志里两个会话交错写入；`flow_tests::chats::a_chat_that_cannot_load_its_session_starts_one_with_its_history` 等新会话的回复超时，事件停在 `session.controls`。两条都像 CI 负载高时的时序问题。再遇到时先重跑失败的任务；第一条改成按会话找它自己的那一行，第二条看新会话为什么没有开始回复，修掉后删掉这一条。
 
 <a id="checklist"></a>
 ## 规则与教训的对应
