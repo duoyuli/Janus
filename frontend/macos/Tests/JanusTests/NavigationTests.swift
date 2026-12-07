@@ -41,6 +41,16 @@ struct NavigationTests {
         #expect(s.screen == .chats)
     }
 
+    @Test func theFirstPageAfterStartingLeavesSettingsOpen() {
+        let s = store()
+        s.openSettings(.steward)
+        s.land()
+        #expect(s.showingSettings)
+        #expect(s.screen == .newWorkspace)
+        s.land()
+        #expect(s.screen == .newWorkspace, "a page already open stays")
+    }
+
     @Test func goingSomewhereNewDropsTheWayForward() {
         let s = store()
         s.open(.inbox)

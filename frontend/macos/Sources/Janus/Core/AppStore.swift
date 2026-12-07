@@ -229,12 +229,16 @@ final class AppStore {
         await inbox.refresh(self)
         followEvents()
         openGuideIfNew()
-        if screen == nil {
-            // Start from what needs the person, not from watching a run work.
-            if !inbox.open.isEmpty || attention.contains(where: { $0["active"].truthy }) { open(.inbox) }
-            else if let ws = currentWorkspace { open(.home(ws.id)) }
-            else { open(.newWorkspace) }
-        }
+        land()
+    }
+
+    /// The first page once started, when none is open yet: what needs the person, not a run at
+    /// work. It goes behind Settings if the person opened them meanwhile, leaving them open.
+    func land() {
+        guard screen == nil else { return }
+        if !inbox.open.isEmpty || attention.contains(where: { $0["active"].truthy }) { present(.inbox) }
+        else if let ws = currentWorkspace { present(.home(ws.id)) }
+        else { present(.newWorkspace) }
     }
 
     func loadMeta() async {
