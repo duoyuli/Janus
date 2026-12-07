@@ -346,12 +346,23 @@ impl App {
                     LoginState::Timeout
                 }
             };
-            if let Some(mut c) = crate::config::logged(app.connection(&id), "reading an agent to record its login") {
-                c.set_login(state);
-                c.set_check(ConnCheck::Untested);
-                crate::config::logged(app.put_connection(&c), "recording an agent's login");
-            }
+            crate::config::logged(app.login_ended(&id, state), "recording an agent's login");
         });
+        Ok(())
+    }
+
+    /// Record how a login ended. Ending with the account's credentials in its home, the server
+    /// checks the connection itself (`start_check`, which returns a check already running): the
+    /// person was told it would be, whichever client started the login and whether or not one
+    /// is still listening.
+    fn login_ended(self: &Arc<Self>, id: &str, state: LoginState) -> Result<()> {
+        let mut c = self.connection(id)?;
+        c.set_login(state);
+        c.set_check(ConnCheck::Untested);
+        self.put_connection(&c)?;
+        if self.logged_in(&c) == Some(true) {
+            self.start_check(id)?;
+        }
         Ok(())
     }
 }
@@ -477,6 +488,36 @@ mod tests {
             matches!(app.connection("gone").unwrap().check_state(), ConnCheck::Error { .. }),
             "its own check records the result"
         );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// A login that ends with the account's credentials in place starts the connection's check on
+    /// the server, whoever started the login; one that ends without them leaves it untested.
+    #[tokio::test]
+    async fn a_login_that_ends_logged_in_starts_a_check() {
+        let dir = crate::scratch::dir("login-check");
+        let app = test_app(&dir);
+        for id in ["signed-in", "gave-up", "no-account"] {
+            let c = crate::agents::test_connection(id, "codex", json!({ "auth": "chatgpt", "status": "untested" }));
+            app.db.put_config(ConfigKind::Connection, id, &c, 1).unwrap();
+        }
+        let home = app.agent_config("signed-in");
+        std::fs::create_dir_all(&home).unwrap();
+        std::fs::write(home.join("auth.json"), "{}").unwrap();
+
+        app.login_ended("signed-in", LoginState::Done).unwrap();
+        let c = app.connection("signed-in").unwrap();
+        assert_eq!(c.login_state(), Some(LoginState::Done));
+        assert!(matches!(c.check_state(), ConnCheck::Testing { .. }), "checked at once: {:?}", c.check_state());
+        assert_eq!(app.checks.0.lock().unwrap().get("signed-in").copied(), c.test_started_at(), "the check runs here");
+
+        app.login_ended("gave-up", LoginState::Failed).unwrap();
+        app.login_ended("no-account", LoginState::Done).unwrap();
+        for id in ["gave-up", "no-account"] {
+            let c = app.connection(id).unwrap();
+            assert_eq!(c.check_state(), ConnCheck::Untested, "{id}: no credentials, no check");
+            assert!(!app.checks.0.lock().unwrap().contains_key(id), "{id}: nothing started");
+        }
         let _ = std::fs::remove_dir_all(&dir);
     }
 

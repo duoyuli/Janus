@@ -29,7 +29,7 @@ Workspaces, the Steward's sources and its privacy consent, and deleting anything
 - When the person's key is in your environment, use `--*-env`: its value never enters the conversation.
 - When the person gives you a credential, have them copy it to the clipboard and run `pbpaste | janus … --token-stdin`.
 - A Claude subscription: the person runs `claude setup-token` in their own terminal and copies the token; pass it in the same way.
-- Codex with ChatGPT: `janus agent login <agent>` gives the sign-in link for the person to open in the browser. When they say they are done, run `janus agent check <agent>`.
+- Codex with ChatGPT: `janus agent login <agent>` gives the sign-in link for the person to open in the browser. When the sign-in ends, Janus starts the check itself; when they say they are done, run `janus agent check <agent>` to wait for its result (a check already running is not started again).
 - `status` names credentials (`secretsSet`, lines of `envText` with a name only) and never gives their values.
 
 ## Commands

@@ -29,7 +29,7 @@
 - 用户的 Key 在你的环境变量里时用 `--*-env`，值不经过对话。
 - 用户要给你一段凭据时，请用户先复制到剪贴板，再用 `pbpaste | janus … --token-stdin`。
 - Claude 订阅：请用户自己在终端运行 `claude setup-token`，复制生成的 token，然后用上一条的办法传进来。
-- Codex 的 ChatGPT 登录：`janus agent login <agent>` 给出登录链接，交给用户在浏览器里打开；用户说登录好了，再 `janus agent check <agent>`。
+- Codex 的 ChatGPT 登录：`janus agent login <agent>` 给出登录链接，交给用户在浏览器里打开。登录结束时 Janus 自己开始检查；用户说登录好了，再 `janus agent check <agent>` 等检查的结果（正在跑的检查不会重开）。
 - `status` 里只有凭据的名字（`secretsSet`、`envText` 里只写名字的行），没有值。
 
 ## 命令

@@ -78,6 +78,8 @@ Agent 进程不继承 Janus 自己的环境（见[安全边界](../operations/20
 
 一个连接同一时间只记录一次检查的结果。检查开始时把 `status` 写成 `testing`，`testStartedAt` 写成开始时间；服务在内存中记着每个连接正在跑的检查（`App.checks`）。检查进行中再次发起，返回正在跑的这一次；记录还是 `testing` 但这次检查已经不在跑（检查中途 panic），就开始新的一次。每一步和最终结果只在记录的 `testStartedAt` 仍是自己的开始时间时写入：保存连接会写入不带开始时间的新记录，新检查会写入自己的开始时间，被取代的旧检查跑完后什么也不写，不会用旧配置的结果覆盖新的。应用收到这个连接的 `connection` 通知、读到检查从 `testing` 变为 `untested`（被保存取代或服务重启）时，提示检查没有完成，而不是「检查未通过」。
 
+账号登录（Codex 的 ChatGPT 登录）结束时，服务记下登录的结果，把检查改回 `untested`；本机已有账号的凭据（`auth.json`）时接着开始一次检查（`App::login_ended`，经 `start_check`）。检查由服务发起，不论登录是从应用、`janus agent login` 还是别处发起，也不依赖发起的客户端还连着；应用只显示服务送来的状态。
+
 `GET /api/connections` 为每个连接额外返回 `phase`，应用只按这一个值显示状态，不再自己组合 `status`、`login.state` 和 `loggedIn`。取值依次为 `logging_in`（登录命令正在运行；服务重启时登录命令随旧进程结束，启动时把留下的 `login.state=running` 改为 `failed`，和中途重启的配置检查改回 `untested` 一样，见 `reset_stale_checks`）、`logged_out`（需要账号登录但本机没有 `auth.json`）、`testing`、`ok`、`error`、`untested`。`GET /api/setup` 的连接另有 `pill`：`phase` 按 `lang` 写的文字和色调（`{text, tone}`，`ConnPhase::pill`），Agent 卡片照着画。
 
 <a id="permission_modes"></a>

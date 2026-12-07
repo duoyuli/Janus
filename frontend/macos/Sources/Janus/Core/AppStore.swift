@@ -179,9 +179,6 @@ final class AppStore {
     /// Automatic updates already shown: leaving the settings page and coming back does not show
     /// "已自动更新" again (docs/architecture/20261031-adapters.md#update_check).
     var autoUpdateSeen: Set<String> = []
-    /// Connections whose login the person started here: when the server says it ended logged in,
-    /// the app checks the connection.
-    @ObservationIgnored var loggingIn: Set<String> = []
     /// Role edited in the sheet (empty id for a new one). The sheet belongs to the settings panel,
     /// so it opens only through `editRole`, which opens the panel too.
     private(set) var editingRole: JSON?

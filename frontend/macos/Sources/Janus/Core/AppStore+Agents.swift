@@ -10,23 +10,18 @@ extension AppStore {
 
     func login(_ id: String) async {
         do { _ = try await api.post("/api/connections/\(id)/login") } catch { show(error.localizedDescription); return }
+        // The server checks the connection itself once the login ends logged in.
         show(L.text("已开始登录：按卡片上的提示操作，完成后自动检查。"))
-        loggingIn.insert(id)
         await loadSetup()
     }
 
     /// The server says a connection moved on (its check or login, `connection` on the global
-    /// stream): read the setup again, say how a check ended, and check an account just logged in.
+    /// stream): read the setup again, and say how a check ended.
     func connectionChanged(_ id: String) async {
         let before = connection(id)
         await loadSetup()
-        guard let c = connection(id) else { loggingIn.remove(id); return }
         // The server words how the check ended (`checkNote`).
-        if before.flatMap(CheckStatus.of) == .testing, let note = c["checkNote"].string { show(note) }
-        if loggingIn.contains(id) && LoginState.of(c) != .running {
-            loggingIn.remove(id)
-            if c["loggedIn"].truthy { await testConnection(id) }
-        }
+        if before.flatMap(CheckStatus.of) == .testing, let c = connection(id), let note = c["checkNote"].string { show(note) }
     }
 
     /// What an Agent's configuration on this Mac would bring in (`GET /api/local-config`), for the

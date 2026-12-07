@@ -370,6 +370,12 @@ impl App {
         self.cfg.layout.agent_config(id)
     }
 
+    /// For an account login, whether the account's credentials are in its home; `None` for an
+    /// agent that does not log in through Janus.
+    pub(super) fn logged_in(&self, c: &Connection) -> Option<bool> {
+        c.account_login().then(|| self.agent_config(&c.id).join("auth.json").exists())
+    }
+
     pub(super) fn redact(&self, id: &str, text: &str) -> String {
         let mut out = text.to_string();
         let Ok(secrets) = read_secrets(&self.cfg.layout.agent_secrets(id)) else { return "<secret>".into() };
@@ -426,7 +432,7 @@ impl App {
             let id = conn.id.clone();
             let secrets = read_secrets(&self.cfg.layout.agent_secrets(&id))?;
             let home = self.agent_config(&id);
-            let logged_in = conn.account_login().then(|| home.join("auth.json").exists());
+            let logged_in = self.logged_in(&conn);
             let login_log = conn.login_state().is_some().then(|| {
                 self.redact(&id, &crate::util::file_tail(&self.cfg.layout.agent_logs(&id).join("login.log"), 12))
             });
