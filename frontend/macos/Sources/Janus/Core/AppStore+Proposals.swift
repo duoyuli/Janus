@@ -109,7 +109,6 @@ extension AppStore {
             return
         }
         closeRoleEditor()
-        showingSettings = false
         await tryChat(role: r.id)
     }
 

@@ -554,6 +554,8 @@ final class AppStore {
     static let historyLimit = 50
 
     func open(_ s: Screen) {
+        // Settings float over the window: going to a page shows it, so they close.
+        showingSettings = false
         if let from = screen, from != s {
             backStack.append(from)
             if backStack.count > Self.historyLimit { backStack.removeFirst() }

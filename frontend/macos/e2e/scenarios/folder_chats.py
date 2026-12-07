@@ -71,10 +71,12 @@ def folder_chats(ctx, c):
         ctx.app.do("chat-folder ")
         # 试聊 in Settings › 数字员工: straight into a chat with the employee, in a directory of its own.
         role = t.member("m1")
-        ctx.app.do(f"try-chat {role}")
+        ctx.app.do("open settings:agents", f"try-chat {role}")
         tried = wait(lambda: next((r for r in ctx.api("GET", "/api/runs?kind=chat")["runs"]
                                    if r["config"]["team"][0]["role_id"] == role and r["id"] != chat), None), "试聊开了和数字员工的对话", 30)
         ctx.wait_open(tried["id"])
+        st = ctx.app.until(lambda s: tried["id"] in s["screen"], "应用打开试聊的对话")
+        c(st["settings"] is False, "应用：从设置 › 数字员工试聊，跳到对话时设置浮层关上了")
         c(tried["config"]["chat"] == {"with": "role", "dir": "own"} and tried["folder"] is None and tried["title"] != text,
           f"应用：试聊直接开了和数字员工的对话，在它自己的目录里，等用户先说（{tried['config']['chat']}）")
         ctx.api("DELETE", f"/api/runs/{tried['id']}")

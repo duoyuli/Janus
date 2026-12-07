@@ -29,6 +29,18 @@ struct NavigationTests {
         #expect(s.forwardStack.isEmpty)
     }
 
+    /// Settings float over the window: going to a page from them (试聊, a notification, 新对话)
+    /// closes them, so the page is what the person sees.
+    @Test func goingToAPageClosesTheSettings() {
+        let s = store()
+        s.open(.inbox)
+        s.openSettings(.agents)
+        #expect(s.showingSettings)
+        s.open(.chats)
+        #expect(!s.showingSettings)
+        #expect(s.screen == .chats)
+    }
+
     @Test func goingSomewhereNewDropsTheWayForward() {
         let s = store()
         s.open(.inbox)

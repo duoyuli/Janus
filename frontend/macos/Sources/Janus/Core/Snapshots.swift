@@ -97,7 +97,7 @@ enum Snapshots {
             case "inbox": store.open(.inbox)
             case "chats": store.open(.chats)
             // The settings panel covers the window: the person closes it before going elsewhere.
-            case "steward": store.showingSettings = false; store.open(.steward)
+            case "steward": store.open(.steward)
             case "home": store.open(.home(kv.last ?? ""))
             case "settings":
                 // A pane (`settings:steward`), or a section of one (`settings:updates`, `settings:host-env`,
