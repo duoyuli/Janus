@@ -247,6 +247,61 @@ async fn notion_signs_in_with_oauth_and_the_state_is_taken_once() {
     assert_eq!(titles(&app, &id).len(), 2, "what it collected stays");
 }
 
+/// Signed in, but the server could not be reached after: not connected, and nothing to save,
+/// with why on the sheet; tried again and reached, it is saved with the tools the server listed.
+/// The same when a source signs in again.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_sign_in_whose_server_was_not_reached_cannot_be_saved() {
+    let (app, servers) = ready("unreached");
+    let down = |down: bool| {
+        let url = format!("{}/control/down", servers.base);
+        async move { reqwest::Client::new().post(url).json(&json!({ "down": down })).send().await.unwrap() }
+    };
+    let view = app.connect_begin(ask(json!({ "preset": "github" }))).await.unwrap();
+    let flow = flow_of(&view);
+    let (code, state) = sign_in(&app, &flow).await;
+    down(true).await;
+    assert!(app.oauth_callback(&code, &state, None).await, "the browser sign-in itself went");
+    let view = app.connect_view(&flow).unwrap();
+    assert_eq!(view["signed"], "needed", "{view}");
+    assert!(view["error"].as_str().is_some_and(|e| e.contains("503")), "{view}");
+    assert!(view["signedLine"].is_null() && view["tools"].as_array().unwrap().is_empty());
+    assert!(app.connect_preview(&flow, choice(json!({}))).await.is_err());
+    assert!(app.connect_finish(&flow, choice(json!({}))).is_err(), "nothing is saved unreached");
+    assert!(
+        app.steward_view(crate::lang::Lang::Zh, None).unwrap()["sources"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|s| s["connector"].is_null())
+    );
+
+    down(false).await;
+    let (code, state) = sign_in(&app, &flow).await;
+    assert!(app.oauth_callback(&code, &state, None).await);
+    let view = app.connect_view(&flow).unwrap();
+    assert_eq!((view["signed"].as_str(), view["error"].as_str()), (Some("done"), None));
+    let id = app.connect_finish(&flow, choice(json!({}))).unwrap()["id"].as_str().unwrap().to_string();
+    let saved = |app: &App| app.db.get::<super::Source>(&id).unwrap().unwrap().connector.unwrap();
+    let c = saved(&app);
+    assert!(c.known.contains(&"create_issue".to_string()) && c.tools.contains(&"list_notifications".to_string()));
+    assert_eq!(c.account, "@wanglei");
+
+    // A source signing in again first tries the sign-in it has: not reached, it stays as it was.
+    down(true).await;
+    let view = app.connect_begin(ask(json!({ "source": id }))).await.unwrap();
+    let again = flow_of(&view);
+    assert_eq!(view["signed"], "needed", "{view}");
+    assert!(view["error"].as_str().is_some_and(|e| e.contains("503")), "{view}");
+    assert!(app.connect_finish(&again, choice(json!({}))).is_err());
+    assert_eq!(saved(&app), c, "the source is as it was");
+    down(false).await;
+    let view = app.connect_update(&again, ask(json!({}))).await.unwrap();
+    assert_eq!(view["signed"], "done", "{view}");
+    app.connect_finish(&again, choice(json!({}))).unwrap();
+    assert_eq!(saved(&app).known, c.known);
+}
+
 /// Gmail over IMAP with the address and an app password (spaces as Google shows it dropped): a
 /// wrong password is refused and said so; it only looks; it collects the Primary inbox and what
 /// was sent, a reply in the conversation it answers, and leaves aside promotions, GitHub's mail

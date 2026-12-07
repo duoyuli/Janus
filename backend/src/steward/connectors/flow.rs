@@ -19,6 +19,7 @@ use anyhow::{Context, Result, bail};
 use rmcp::transport::auth::AuthorizationManager;
 use serde::Deserialize;
 use serde_json::{Value, json};
+use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 
 /// How long a sign-in under way is kept, and how long its OAuth `state` is good for.
@@ -26,14 +27,54 @@ const PENDING_MS: i64 = 30 * 60 * 1000;
 const STATE_MS: i64 = 10 * 60 * 1000;
 
 wire_enum! {
-    /// Where signing in stands.
+    /// Where signing in stands, as the sheet shows it (`Stage::signed`).
     pub enum Signed {
         /// It has to: a token, a password, the browser, or macOS's question.
         Needed = "needed",
         /// The browser is open; Janus waits for it to come back.
         Waiting = "waiting",
-        /// Signed in, or nothing to sign in with.
+        /// Signed in and reached, or nothing to sign in with.
         Done = "done",
+    }
+}
+
+/// Where a sign-in under way stands, each stage with what only it has. It changes only through
+/// `enter`; only a sign-in that `Reached` its server can be saved.
+enum Stage {
+    /// It has to sign in: a token, a password, the browser, or macOS's question; `error` says why
+    /// the last try did not go (signing in, or reaching the server after).
+    Needed { error: Option<String> },
+    /// macOS said Janus may not read the app: the person allows it in System Settings.
+    Denied,
+    /// The browser is open: `auth` waits for it to come back with `state`, given out at `since`.
+    Browser { auth: Arc<AuthorizationManager>, state: String, since: i64 },
+    /// Signed in and the server reached: the tools it listed and what it said of itself (its
+    /// title and what it is for); `auth`, the browser sign-in it was reached with.
+    Reached { tools: Vec<ToolInfo>, server: (String, String), auth: Option<Arc<AuthorizationManager>> },
+}
+
+impl Stage {
+    fn signed(&self) -> Signed {
+        match self {
+            Stage::Needed { .. } | Stage::Denied => Signed::Needed,
+            Stage::Browser { .. } => Signed::Waiting,
+            Stage::Reached { .. } => Signed::Done,
+        }
+    }
+
+    /// The browser sign-in to reach the server with: the one waiting for the browser (it just
+    /// came back), or the one it was reached with.
+    fn auth(&self) -> Option<Arc<AuthorizationManager>> {
+        match self {
+            Stage::Browser { auth, .. } => Some(auth.clone()),
+            Stage::Reached { auth, .. } => auth.clone(),
+            Stage::Needed { .. } | Stage::Denied => None,
+        }
+    }
+
+    /// A stage with nothing reached: none of the server's tools, nothing it said.
+    fn reached_nothing(auth: Option<Arc<AuthorizationManager>>) -> Stage {
+        Stage::Reached { tools: vec![], server: Default::default(), auth }
     }
 }
 
@@ -43,19 +84,35 @@ pub(crate) struct Pending {
     source: Option<String>,
     connector: Connector,
     secrets: Arc<Mutex<Secrets>>,
-    /// What the server said when it refused, for finding where to sign in.
+    /// What the server said when it refused, for finding where to sign in; kept whatever the
+    /// stage, as the server's word.
     challenge: Option<String>,
-    signed: Signed,
-    /// The OAuth manager waiting for the browser, and the `state` it waits for and since when.
-    auth: Option<Arc<AuthorizationManager>>,
-    state: Option<(String, i64)>,
-    tools: Vec<ToolInfo>,
-    /// What the server said of itself: its title and what it is for.
-    server: (String, String),
-    /// macOS said Janus may not read the app: the person allows it in System Settings.
-    denied: bool,
-    error: Option<String>,
+    stage: Stage,
     at: i64,
+}
+
+/// Move sign-in `flow` (`p`) to stage `next`: the one way a stage changes. The OAuth `state` a
+/// browser stage gives out is waited for in `states` from when the stage begins, and no longer
+/// once it ends.
+fn enter(states: &Mutex<HashMap<String, String>>, flow: &str, p: &mut Pending, next: Stage) {
+    let mut states = states.lock().unwrap();
+    if let Stage::Browser { state, .. } = &p.stage {
+        states.remove(state);
+    }
+    if let Stage::Browser { state, .. } = &next {
+        states.insert(state.clone(), flow.to_string());
+    }
+    p.stage = next;
+}
+
+/// Sign-in `flow` as the person chose it: the source it signs in again or changes, the connector
+/// it would be with its sign-in, what its server listed and what it calls itself.
+struct Chosen {
+    source: Option<String>,
+    connector: Connector,
+    secrets: Secrets,
+    tools: Vec<ToolInfo>,
+    said: String,
 }
 
 /// What the app sends to begin or go on with a sign-in: a preset, or a source to sign in again or
@@ -215,13 +272,7 @@ impl App {
             connector,
             secrets: Arc::new(Mutex::new(secrets)),
             challenge: None,
-            signed: Signed::Needed,
-            auth: None,
-            state: None,
-            tools: vec![],
-            server: Default::default(),
-            denied: false,
-            error: None,
+            stage: Stage::Needed { error: None },
             at: now_ms(),
         };
         self.steward.connectors.pending.lock().unwrap().insert(flow.clone(), pending);
@@ -233,9 +284,11 @@ impl App {
     /// (when the person asked, or a source of one is opened again). Its view comes back.
     pub async fn connect_update(self: &Arc<Self>, flow: &str, ask: ConnectAsk) -> Result<Value> {
         let (c, secrets, ready) = {
-            let mut all = self.steward.connectors.pending.lock().unwrap();
+            let st = &self.steward.connectors;
+            let mut all = st.pending.lock().unwrap();
             let p = all.get_mut(flow).context("这次连接已经过期了，重新开始")?;
-            let mut s = p.secrets.lock().unwrap();
+            let secrets = p.secrets.clone();
+            let mut s = secrets.lock().unwrap();
             if let Some(t) = ask.token.as_deref().map(str::trim).filter(|t| !t.is_empty()) {
                 let header = ask.header.as_deref().map(str::trim).filter(|h| !h.is_empty()).unwrap_or("Authorization");
                 let value = if header.eq_ignore_ascii_case("authorization") && !t.contains(' ') {
@@ -248,7 +301,7 @@ impl App {
                 s.headers = [(header.to_string(), value)].into();
                 p.connector.login = Login::Token;
                 p.connector.header = header.to_string();
-                p.signed = Signed::Needed;
+                enter(&st.states, flow, p, Stage::Needed { error: None });
             }
             if let (Some(address), Some(password)) = (&ask.address, &ask.password) {
                 // Google shows an app password in groups of four.
@@ -259,12 +312,12 @@ impl App {
                 }
                 p.connector.account = address.to_string();
                 s.password = password;
-                p.signed = Signed::Needed;
+                enter(&st.states, flow, p, Stage::Needed { error: None });
             }
             // OAuth is reached once the browser came back; a token, a password or nothing, right
             // away; macOS is asked when the person said so.
             let ready = match p.connector.login {
-                Login::Oauth => p.signed == Signed::Done || p.source.is_some(),
+                Login::Oauth => matches!(p.stage, Stage::Reached { .. }) || p.source.is_some(),
                 Login::Token => !s.headers.is_empty(),
                 Login::Password => !s.password.is_empty(),
                 Login::None => true,
@@ -285,30 +338,18 @@ impl App {
     async fn connect_allow(&self, flow: &str, preset: Preset) {
         let allowed = apple::allow(self, preset).await;
         let l = self.language();
-        let mut all = self.steward.connectors.pending.lock().unwrap();
+        let st = &self.steward.connectors;
+        let mut all = st.pending.lock().unwrap();
         let Some(p) = all.get_mut(flow) else { return };
-        p.denied = matches!(&allowed, Err(e) if e.downcast_ref::<apple::Denied>().is_some());
-        match allowed {
+        let next = match allowed {
             Ok(()) => {
                 p.connector.account = tr!(l, "这台 Mac", "This Mac");
-                p.signed = Signed::Done;
-                p.error = None;
+                Stage::reached_nothing(None)
             }
-            Err(_) if p.denied => {
-                p.signed = Signed::Needed;
-                p.error = Some(tr!(
-                    l,
-                    "macOS 没有允许 Janus 读{}，它只问一次。要改的话到 {}里打开，回来再点「再检查一次」。",
-                    "macOS didn’t allow Janus to read {}, and it asks only once. Turn it on in {}, then come back and check again.",
-                    preset.name(l),
-                    preset.revoke_where(l)
-                ));
-            }
-            Err(e) => {
-                p.signed = Signed::Needed;
-                p.error = Some(format!("{e:#}"));
-            }
-        }
+            Err(e) if e.downcast_ref::<apple::Denied>().is_some() => Stage::Denied,
+            Err(e) => Stage::Needed { error: Some(format!("{e:#}")) },
+        };
+        enter(&st.states, flow, p, next);
     }
 
     /// Reach the server of sign-in `flow` with what it holds, and note how it went.
@@ -317,17 +358,16 @@ impl App {
             let a = mail::Account { url: &c.url, address: &c.account, password: &secrets.password };
             let checked = mail::check(&a).await;
             let l = self.language();
-            let mut all = self.steward.connectors.pending.lock().unwrap();
+            let st = &self.steward.connectors;
+            let mut all = st.pending.lock().unwrap();
             let Some(p) = all.get_mut(flow) else { return };
-            match checked {
+            let next = match checked {
                 Ok(()) => {
                     p.connector.me = vec![c.account.clone()];
-                    p.signed = Signed::Done;
-                    p.error = None;
+                    Stage::reached_nothing(None)
                 }
-                Err(e) => {
-                    p.signed = Signed::Needed;
-                    p.error = Some(if e.downcast_ref::<mail::Refused>().is_some() {
+                Err(e) => Stage::Needed {
+                    error: Some(if e.downcast_ref::<mail::Refused>().is_some() {
                         tr!(
                             l,
                             "Gmail 不认这个邮箱和密码。要填的是 16 位的应用专用密码，不是 Google 账号的登录密码。",
@@ -335,31 +375,26 @@ impl App {
                         )
                     } else {
                         format!("{e:#}")
-                    });
-                }
-            }
+                    }),
+                },
+            };
+            enter(&st.states, flow, p, next);
             return;
         }
-        let access = match c.login {
-            Login::Oauth => {
-                let (auth, again) = {
-                    let all = self.steward.connectors.pending.lock().unwrap();
-                    let p = all.get(flow);
-                    (p.and_then(|p| p.auth.clone()), p.and_then(|p| p.source.clone()))
-                };
-                match auth {
-                    Some(m) => m.get_access_token().await.map(Some).map_err(anyhow::Error::from),
-                    // A source signing in again first tries the sign-in it has.
-                    None => match again {
-                        Some(id) => {
-                            self.steward.connectors.drop_source(&id);
-                            self.access_token(&id, c, secrets).await.map(Some)
-                        }
-                        None => Ok(None),
-                    },
-                }
+        // The browser sign-in it reaches with, if it signs in in the browser.
+        let (auth, again) = {
+            let all = self.steward.connectors.pending.lock().unwrap();
+            let p = all.get(flow).filter(|_| c.login == Login::Oauth);
+            (p.and_then(|p| p.stage.auth()), p.and_then(|p| p.source.clone()))
+        };
+        let access = match (&auth, again) {
+            (Some(m), _) => m.get_access_token().await.map(Some).map_err(anyhow::Error::from),
+            // A source signing in again first tries the sign-in it has.
+            (None, Some(id)) => {
+                self.steward.connectors.drop_source(&id);
+                self.access_token(&id, c, secrets).await.map(Some)
             }
-            _ => Ok(None),
+            (None, None) => Ok(None),
         };
         let reached = match access {
             Ok(access) => reach_and_list(self, c, Self::connector_headers(c, secrets, access)).await,
@@ -373,39 +408,39 @@ impl App {
             _ => false,
         };
         let l = self.language();
-        let mut all = self.steward.connectors.pending.lock().unwrap();
+        let st = &self.steward.connectors;
+        let mut all = st.pending.lock().unwrap();
         let Some(p) = all.get_mut(flow) else { return };
-        match reached {
+        let next = match reached {
             Ok(Reached::In { tools, server, account, me, transport }) => {
-                p.tools = tools;
-                p.server = server;
                 p.connector.account = account;
                 p.connector.me = me;
                 p.connector.transport = transport;
-                p.signed = Signed::Done;
-                p.error = None;
+                Stage::Reached { tools, server, auth }
             }
             Ok(Reached::Refused { challenge, status }) => {
-                p.signed = Signed::Needed;
                 p.challenge = challenge;
                 if offers {
                     p.connector.login = Login::Oauth;
                 } else if p.connector.preset == Preset::Custom && p.connector.login == Login::None {
                     p.connector.login = Login::Token;
                 }
-                p.error = match (p.connector.login, status) {
+                let error = match (p.connector.login, status) {
                     (Login::Token, _) if !p.secrets.lock().unwrap().headers.is_empty() => Some(tr!(
                         l,
                         "服务器不认这个令牌：可能填错了、过期了，或者权限不够。",
                         "The server refused this token: it may be wrong, expired, or lack access."
                     )),
-                    (Login::Oauth, _) if p.source.is_some() && p.auth.is_none() => None,
+                    (Login::Oauth, _) if p.source.is_some() && auth.is_none() => None,
                     (_, 403) => Some(tr!(l, "服务器拒绝了：权限不够。", "The server refused: not enough access.")),
                     _ => None,
                 };
+                Stage::Needed { error }
             }
-            Err(e) => p.error = Some(format!("{e:#}")),
-        }
+            // Signed in or not, a server not reached is not connected: it is tried again.
+            Err(e) => Stage::Needed { error: Some(format!("{e:#}")) },
+        };
+        enter(&st.states, flow, p, next);
     }
 
     /// Open the server's sign-in page for `flow`: the link the app opens in the browser.
@@ -423,14 +458,7 @@ impl App {
         let st = &self.steward.connectors;
         let mut all = st.pending.lock().unwrap();
         let p = all.get_mut(flow).context("这次连接已经过期了，重新开始")?;
-        if let Some((old, _)) = p.state.take() {
-            st.states.lock().unwrap().remove(&old);
-        }
-        p.auth = Some(Arc::new(m));
-        p.state = Some((state.clone(), now_ms()));
-        p.signed = Signed::Waiting;
-        p.error = None;
-        st.states.lock().unwrap().insert(state, flow.to_string());
+        enter(&st.states, flow, p, Stage::Browser { auth: Arc::new(m), state, since: now_ms() });
         drop(all);
         self.steward_changed();
         Ok(json!({ "url": url }))
@@ -440,28 +468,26 @@ impl App {
     /// names it): a state Janus gave out, within its ten minutes, taken once; the code exchanged
     /// with PKCE, then the server reached. Whether it went.
     pub async fn oauth_callback(&self, code: &str, state: &str, iss: Option<&str>) -> bool {
-        let Some(flow) = self.steward.connectors.states.lock().unwrap().remove(state) else { return false };
+        let st = &self.steward.connectors;
+        let Some(flow) = st.states.lock().unwrap().remove(state) else { return false };
         let auth = {
-            let mut all = self.steward.connectors.pending.lock().unwrap();
+            let mut all = st.pending.lock().unwrap();
             let Some(p) = all.get_mut(&flow) else { return false };
-            let fresh = p.state.as_ref().is_some_and(|(s, at)| s == state && now_ms() - at < STATE_MS);
-            p.state = None;
-            if !fresh {
-                p.signed = Signed::Needed;
-                return false;
+            match &p.stage {
+                Stage::Browser { auth, state: s, since } if s == state && now_ms() - since < STATE_MS => auth.clone(),
+                _ => {
+                    enter(&st.states, &flow, p, Stage::Needed { error: None });
+                    return false;
+                }
             }
-            p.auth.clone()
         };
-        let Some(m) = auth else { return false };
-        let exchanged = m.exchange_code_for_token_with_issuer(code, state, iss).await;
+        // Still waiting for the browser while the code is exchanged; reached next, it is done.
+        let exchanged = auth.exchange_code_for_token_with_issuer(code, state, iss).await;
         let (c, secrets) = {
-            let mut all = self.steward.connectors.pending.lock().unwrap();
+            let mut all = st.pending.lock().unwrap();
             let Some(p) = all.get_mut(&flow) else { return false };
             if let Err(e) = &exchanged {
-                p.signed = Signed::Needed;
-                p.error = Some(format!("{e}"));
-            } else {
-                p.signed = Signed::Done;
+                enter(&st.states, &flow, p, Stage::Needed { error: Some(format!("{e}")) });
             }
             (p.connector.clone(), p.secrets.lock().unwrap().clone())
         };
@@ -479,8 +505,16 @@ impl App {
         let p = all.get(flow).context("这次连接已经过期了，重新开始")?;
         let c = &p.connector;
         let host = reqwest::Url::parse(&c.url).ok().and_then(|u| u.host_str().map(str::to_string)).unwrap_or_default();
-        let locked = p.tools.iter().filter(|t| !t.read_only).count();
-        let signed_line = (p.signed == Signed::Done).then(|| match c.preset {
+        let signed = p.stage.signed();
+        let done = signed == Signed::Done;
+        let denied = matches!(p.stage, Stage::Denied);
+        // What the server listed and said of itself, once it is reached.
+        let (tools, server) = match &p.stage {
+            Stage::Reached { tools, server, .. } => (tools.as_slice(), (server.0.as_str(), server.1.as_str())),
+            _ => (&[][..], ("", "")),
+        };
+        let locked = tools.iter().filter(|t| !t.read_only).count();
+        let signed_line = done.then(|| match c.preset {
             Preset::Github => tr!(
                 l,
                 "已连上 {} · 只读通知，只开只读的工具",
@@ -502,12 +536,12 @@ impl App {
             Transport::Apple => "macOS",
         };
         let mut checks = vec![];
-        if c.preset == Preset::Custom && (p.signed == Signed::Done || p.challenge.is_some() || c.login != Login::None) {
-            if p.signed == Signed::Done {
+        if c.preset == Preset::Custom && (done || p.challenge.is_some() || c.login != Login::None) {
+            if done {
                 checks.push(json!({ "ok": true, "line": tr!(l, "连上了 · {transport}", "Connected · {transport}") }));
             }
-            if !p.server.0.is_empty() || !p.server.1.is_empty() {
-                let said = [p.server.0.as_str(), p.server.1.as_str()]
+            if !server.0.is_empty() || !server.1.is_empty() {
+                let said = [server.0, server.1]
                     .iter()
                     .filter(|s| !s.is_empty())
                     .copied()
@@ -520,8 +554,8 @@ impl App {
                 Login::Token => checks.push(json!({ "ok": false, "line": l.pick("要登录：没有 OAuth，填一个 header 的值", "Sign-in needed: no OAuth, give a header’s value") })),
                 Login::None | Login::Password | Login::System => {}
             }
-            if p.signed == Signed::Done {
-                checks.push(json!({ "ok": true, "line": tr!(l, "提供 {} 个工具，{} 个标了只读", "{} tools, {} marked read-only", p.tools.len(), p.tools.len() - locked) }));
+            if done {
+                checks.push(json!({ "ok": true, "line": tr!(l, "提供 {} 个工具，{} 个标了只读", "{} tools, {} marked read-only", tools.len(), tools.len() - locked) }));
             }
         }
         Ok(json!({
@@ -529,7 +563,7 @@ impl App {
             "source": p.source,
             "preset": c.preset,
             "login": c.login,
-            "signed": p.signed,
+            "signed": signed,
             "signedLine": signed_line,
             "account": c.account,
             "loginLine": (c.login == Login::Oauth).then(|| {
@@ -537,16 +571,16 @@ impl App {
                 tr!(l, "在浏览器里登录 {to}", "Sign in to {to} in the browser")
             }),
             "allow": (c.login == Login::System).then(|| json!({
-                "line": if p.denied { tr!(l, "再检查一次", "Check again") } else { tr!(l, "允许 Janus 读{}…", "Allow Janus to read {}…", c.preset.name(l)) },
+                "line": if denied { tr!(l, "再检查一次", "Check again") } else { tr!(l, "允许 Janus 读{}…", "Allow Janus to read {}…", c.preset.name(l)) },
                 "lead": tr!(l, "读{}要 macOS 允许。点下面的按钮，macOS 会弹出对话框，在那里点「允许」。", "Reading {} takes macOS’s permission. Click below, then Allow in the dialog macOS shows.", c.preset.name(l)),
                 "note": (c.preset == Preset::Notes).then(|| tr!(l, "macOS 的对话框会说「控制“备忘录”」，这是它对所有应用的统一说法。Janus 只读，读的时候「备忘录」会在后台打开。", "macOS’s dialog says “control Notes”, as it does for any app. Janus only reads; Notes opens in the background while it does.")),
                 "waiting": tr!(l, "等你在 macOS 的对话框里选择…", "Waiting for your answer in macOS’s dialog…"),
-                "settings": p.denied.then(|| json!({ "line": tr!(l, "打开系统设置", "Open System Settings"), "url": apple::settings_url(c.preset) })),
+                "settings": denied.then(|| json!({ "line": tr!(l, "打开系统设置", "Open System Settings"), "url": apple::settings_url(c.preset) })),
             })),
             "url": c.url,
             "checks": checks,
             "passesThrough": (c.preset == Preset::Custom).then(|| tr!(l, "数据原本不在这个服务里：你的问题和它返回的内容会经过 {host}。", "This service holds data from elsewhere: your questions and what it returns pass through {host}.")),
-            "tools": p.tools.iter().map(|t| json!({
+            "tools": tools.iter().map(|t| json!({
                 "name": t.name,
                 "description": t.description,
                 "readOnly": t.read_only,
@@ -557,22 +591,27 @@ impl App {
             "titlesOnly": c.titles_only,
             "uses": c.uses,
             "name": p.source.as_ref().and_then(|id| self.db.get::<Source>(id).ok().flatten()).map(|s| s.label(l))
-                .unwrap_or_else(|| default_name(c, &p.server.0, &host, l)),
-            "error": p.error,
+                .unwrap_or_else(|| default_name(c, server.0, &host, l)),
+            "error": match &p.stage {
+                Stage::Needed { error } => error.clone(),
+                Stage::Denied => Some(tr!(
+                    l,
+                    "macOS 没有允许 Janus 读{}，它只问一次。要改的话到 {}里打开，回来再点「再检查一次」。",
+                    "macOS didn’t allow Janus to read {}, and it asks only once. Turn it on in {}, then come back and check again.",
+                    c.preset.name(l),
+                    c.preset.revoke_where(l)
+                )),
+                Stage::Browser { .. } | Stage::Reached { .. } => None,
+            },
         }))
     }
 
-    /// Sign-in `flow` as the person chose it, without saving: the connector it would be.
-    fn chosen(
-        &self,
-        flow: &str,
-        choice: &ConnectChoice,
-    ) -> Result<(Option<String>, Connector, Secrets, Vec<ToolInfo>)> {
+    /// Sign-in `flow` as the person chose it, without saving: the connector it would be. Only a
+    /// sign-in that reached its server has one.
+    fn chosen(&self, flow: &str, choice: &ConnectChoice) -> Result<Chosen> {
         let all = self.steward.connectors.pending.lock().unwrap();
         let p = all.get(flow).context("这次连接已经过期了，重新开始")?;
-        if p.signed != Signed::Done {
-            bail!("还没有连上：先登录");
-        }
+        let Stage::Reached { tools, server, .. } = &p.stage else { bail!("还没有连上：先登录") };
         let mut c = p.connector.clone();
         if let Some(reads) = &choice.reads {
             c.reads = c.preset.reads().iter().copied().filter(|r| reads.contains(r)).collect();
@@ -586,7 +625,7 @@ impl App {
             }
             c.uses = u;
         }
-        let read_only: Vec<String> = p.tools.iter().filter(|t| t.read_only).map(|t| t.name.clone()).collect();
+        let read_only: Vec<String> = tools.iter().filter(|t| t.read_only).map(|t| t.name.clone()).collect();
         if let Some(tools) = &choice.tools {
             if let Some(bad) = tools.iter().find(|t| !read_only.contains(t)) {
                 bail!("工具 {bad} 没有标只读，管家不能用");
@@ -596,19 +635,25 @@ impl App {
             c.tools = read_only.clone();
         }
         c.tools.retain(|t| read_only.contains(t));
-        c.known = p.tools.iter().map(|t| t.name.clone()).collect();
+        c.known = tools.iter().map(|t| t.name.clone()).collect();
         c.read_only = read_only;
-        Ok((p.source.clone(), c, p.secrets.lock().unwrap().clone(), p.tools.clone()))
+        Ok(Chosen {
+            source: p.source.clone(),
+            connector: c,
+            secrets: p.secrets.lock().unwrap().clone(),
+            tools: tools.clone(),
+            said: server.0.clone(),
+        })
     }
 
     /// What collecting would bring in, as the person set it, over the last seven days: how many
     /// would come in, how many would be skipped and why, and a few that would come in.
     pub async fn connect_preview(self: &Arc<Self>, flow: &str, choice: ConnectChoice) -> Result<Value> {
-        let (source, c, secrets, _) = self.chosen(flow, &choice)?;
+        let Chosen { source, connector: c, secrets, .. } = self.chosen(flow, &choice)?;
         if c.uses != Use::Collect {
             bail!("只在回答时查的连接器不收东西，没有预览");
         }
-        let auth = self.steward.connectors.pending.lock().unwrap().get(flow).and_then(|p| p.auth.clone());
+        let auth = self.steward.connectors.pending.lock().unwrap().get(flow).and_then(|p| p.stage.auth());
         let access = match (c.login, auth) {
             (Login::Oauth, Some(m)) => Some(m.get_access_token().await?),
             _ => None,
@@ -622,7 +667,7 @@ impl App {
     /// Save sign-in `flow` as the person chose it: a new source, or the one it signed in again or
     /// changed. A preset is collected at once, the first time a week back.
     pub fn connect_finish(self: &Arc<Self>, flow: &str, choice: ConnectChoice) -> Result<Value> {
-        let (source, mut c, secrets, tools) = self.chosen(flow, &choice)?;
+        let Chosen { source, connector: mut c, secrets, tools, said } = self.chosen(flow, &choice)?;
         let l = self.language();
         let id = {
             let _acting = self.steward.acting.lock().unwrap();
@@ -645,15 +690,6 @@ impl App {
                     let host = reqwest::Url::parse(&c.url)
                         .ok()
                         .and_then(|u| u.host_str().map(str::to_string))
-                        .unwrap_or_default();
-                    let said = self
-                        .steward
-                        .connectors
-                        .pending
-                        .lock()
-                        .unwrap()
-                        .get(flow)
-                        .map(|p| p.server.0.clone())
                         .unwrap_or_default();
                     let name = choice
                         .name
@@ -685,11 +721,7 @@ impl App {
             }
         };
         let st = &self.steward.connectors;
-        if let Some(p) = st.pending.lock().unwrap().remove(flow)
-            && let Some((state, _)) = p.state
-        {
-            st.states.lock().unwrap().remove(&state);
-        }
+        st.drop_flow(flow);
         st.drop_source(&id);
         st.tools.lock().unwrap().insert(id.clone(), tools);
         self.steward.collected.lock().unwrap().remove(&id);
@@ -707,12 +739,7 @@ impl App {
 
     /// Give sign-in `flow` up: nothing it held is kept.
     pub fn connect_cancel(&self, flow: &str) -> Value {
-        let st = &self.steward.connectors;
-        if let Some(p) = st.pending.lock().unwrap().remove(flow)
-            && let Some((state, _)) = p.state
-        {
-            st.states.lock().unwrap().remove(&state);
-        }
+        self.steward.connectors.drop_flow(flow);
         json!({ "ok": true })
     }
 }
@@ -764,6 +791,16 @@ fn custom_secrets(ask: &ConnectAsk) -> Result<Secrets> {
         s.headers = f.values.headers.clone();
     }
     Ok(s)
+}
+
+impl super::ConnectorState {
+    /// Forget sign-in `flow`, with the OAuth `state` it may wait for.
+    fn drop_flow(&self, flow: &str) {
+        let mut all = self.pending.lock().unwrap();
+        if let Some(mut p) = all.remove(flow) {
+            enter(&self.states, flow, &mut p, Stage::Needed { error: None });
+        }
+    }
 }
 
 impl Source {

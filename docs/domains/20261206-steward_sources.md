@@ -70,6 +70,8 @@
 
 **连接**在内存里走一遍（`flow.rs`，30 分钟没完成就丢掉）：`POST /api/steward/connect` 开始，能连就先连；交令牌、或邮箱和应用专用密码（`PUT`，密码去掉 Google 显示时的空格）后再连，Gmail 的「连」是登录一次 IMAP 再退出；OAuth 的由应用打开 `login` 返回的地址，浏览器回到回环监听上的 `/oauth/steward/callback`，带着 Janus 给出的 `state`（10 分钟内有效，只用一次）和 PKCE 换令牌，再连。GitHub 的客户端是 Janus 自己的（`oauth::client`），别的 OAuth 服务器向它动态注册（DCR）。连上后列出工具（只有 `annotations.readOnlyHint` 为 `true` 的能打开，别的连名字一起说明不能用）、认出账号（GitHub 的 `get_me`、Notion 的 `notion-get-self`、Gmail 填的邮箱）。`preview` 按选的设置跑一遍配方，说最近 7 天收进几条、跳过几条和原因、举三条；`finish` 存下信息源和登录，预设的立刻在后台收第一遍。同一个信息源重新登录、改设置也走这一遍，带着它的 `source`。
 
+一次连接所处的阶段是一个枚举（`flow::Stage`），每个阶段只带自己的数据，只经 `enter` 切换：要登录（`Needed`，带上一次没成的原因）、macOS 没允许（`Denied`）、等浏览器回来（`Browser`，带 OAuth 管理器、给出的 `state` 和时刻，`state` 只在这个阶段登记）、连上了（`Reached`，带服务器列出的工具、它对自己的说明和连上时用的 OAuth 管理器）。视图的 `signed` 由阶段得出：前两个是 `needed`，`Browser` 是 `waiting`，`Reached` 是 `done`。`preview` 和 `finish` 只认 `Reached`：浏览器里登录成功、但随后连不上服务器的，回到 `Needed` 并写明原因，再登录一次、连上了才能存，不会存下没有工具、账号和已知工具列表的连接器。
+
 **收**（`recipes.rs`）：只调用预设自己的只读工具，按 `Read` 窄读，没收的写明原因（`Why`）：
 
 - GitHub：`list_notifications`（含已读，最多 4 页），按通知的 `reason` 分到「提到我」「请我审」「指派给我」「我参与的」，`subscribed` 是「只是关注」，默认不收；机器人的依赖更新和成功的 CI 默认跳过。

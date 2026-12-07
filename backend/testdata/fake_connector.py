@@ -14,6 +14,8 @@ preset is at `/<preset>`; `/custom` is a server of the person's own, with no sig
   command `BAD`, logged as `imap refused <command>`.
 - `POST /control/revoke` forgets every token and the app password, as when the person revokes the
   access.
+- `POST /control/down` with `{"down": true}` makes every MCP server answer 503 until it is posted
+  again with `false`; signing in and tokens go on working.
 
 Every MCP server has a tool that writes, without `readOnlyHint`, and one that says it does not
 only read. Each tool call goes as a line `call <preset> <tool> <arguments>` to the log named by
@@ -38,7 +40,8 @@ from urllib.parse import parse_qs, urlencode, urlparse
 # @project-doc docs/operations/20261031-testing.md#fake_agent
 LOG = sys.argv[1]
 LOCK = threading.Lock()
-STATE = {"n": 0, "codes": {}, "access": set(), "refresh": set(), "clients": {}, "password": "abcdefghijklmnop"}
+STATE = {"n": 0, "codes": {}, "access": set(), "refresh": set(), "clients": {}, "password": "abcdefghijklmnop",
+         "down": False}
 RO = {"readOnlyHint": True}
 WRITES = {"readOnlyHint": False, "destructiveHint": True}
 
@@ -210,6 +213,10 @@ class Handler(BaseHTTPRequestHandler):
                 STATE["refresh"].clear()
                 STATE["password"] = None
             return self.reply(200, {"ok": True})
+        if path == "/control/down":
+            with LOCK:
+                STATE["down"] = bool(json.loads(self.read() or b"{}").get("down"))
+            return self.reply(200, {"ok": True})
         if path == "/register":
             req = json.loads(self.read() or b"{}")
             cid = f"client-{nxt()}"
@@ -222,6 +229,8 @@ class Handler(BaseHTTPRequestHandler):
         preset = path.strip("/")
         if preset not in TOOLS:
             return self.reply(404)
+        if STATE["down"]:
+            return self.reply(503, b"down")
         if not self.signed_in(preset):
             return
         msg = json.loads(self.read() or b"null")
