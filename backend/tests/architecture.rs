@@ -1,6 +1,7 @@
 //! The repository's rules that a reader could check by eye, checked by `cargo test` instead, so CI
-//! keeps them: the merge checklist in `AGENTS.md` (file size, no silenced lints, no placeholder
-//! bindings) and the single entry points the modules document (`git.rs` runs every `git`,
+//! keeps them: the merge checklist and conventions in `AGENTS.md` (file size, no silenced lints, no
+//! placeholder bindings, where the service listens, no running state in globals, one instructions
+//! file, development commands only from source, doc anchors that resolve) and the single entry points the modules document (`git.rs` runs every `git`,
 //! `adapters.rs` every `npm`, `config.rs` reads `HOME`, `util.rs` writes hex and reads randomness, `text.rs` writes numbers,
 //! event kinds are matched as `EventKind`, the foundation modules do not reach for `App`, migration
 //! steps do not call business code), and the
@@ -43,13 +44,13 @@ fn rel(path: &Path) -> String {
     path.strip_prefix(root()).unwrap_or(path).display().to_string()
 }
 
-/// A Rust file's service code: none for a file of tests (`tests.rs`, `testkit.rs`, the files under
-/// a `tests/` or `flow_tests/` directory), the code before the first `#[cfg(test)]` otherwise.
+/// A Rust file's service code: none for a file of tests (`tests.rs`, `<area>_tests.rs`, `testkit.rs`,
+/// the files under a `tests/` or `flow_tests/` directory), the code before the first `#[cfg(test)]`
+/// otherwise.
 /// Tests may do what the service may not (run `git` directly to set up a repository).
 fn production<'a>(path: &Path, text: &'a str) -> &'a str {
     let r = rel(path);
-    let test_file =
-        ["/tests.rs", "/testkit.rs", "/tests/", "/flow_tests/", "/flow_tests.rs"].iter().any(|t| r.contains(t));
+    let test_file = ["/tests.rs", "_tests.rs", "/testkit.rs", "/tests/", "/flow_tests/"].iter().any(|t| r.contains(t));
     if test_file { "" } else { text.find("#[cfg(test)]").map_or(text, |at| &text[..at]) }
 }
 
@@ -615,4 +616,123 @@ fn migration_steps_do_not_call_business_code() {
         "copy what a migration step needs into its file (data_model.md, 迁移的写法):\n{}",
         called.join("\n")
     );
+}
+
+/// The instructions are one file: `CLAUDE.md` is a link to `AGENTS.md`, and `.claude/skills` a link
+/// to `.agents/skills`, so the agents that read one name and the agents that read the other are
+/// told the same thing (the convention 「指令只有一份」 in `AGENTS.md`).
+#[test]
+fn the_instructions_are_one_file() {
+    for (link, target) in [("CLAUDE.md", "AGENTS.md"), (".claude/skills", "../.agents/skills")] {
+        let read = fs::read_link(root().join(link));
+        assert_eq!(read.ok(), Some(PathBuf::from(target)), "{link} is a symbolic link to {target}, not a copy");
+    }
+}
+
+/// Every doc anchor (the project-doc mark followed by a document under `docs/` and a section id) in code,
+/// scripts and workflows names a document that exists and a section it marks with an
+/// `<a id>` tag: a section renamed, moved or deleted
+/// takes its anchors along (the project-doc skill's anchor rules, kept by the test instead).
+#[test]
+fn every_doc_anchor_names_a_section() {
+    let mut files: Vec<PathBuf> = vec![root().join("justfile")];
+    for dir in ["backend", "frontend", ".github"] {
+        files.extend(sources(dir, &["rs", "swift", "ts", "tsx", "py", "sh", "js", "yml", "yaml", "toml"]));
+    }
+    let mut broken = Vec::new();
+    for path in files {
+        let text = fs::read_to_string(&path).unwrap_or_default();
+        for (i, line) in text.lines().enumerate() {
+            // Spelled in two halves, so this line is not taken for an anchor itself.
+            let mark = concat!("@project", "-doc docs/");
+            let Some(at) = line.find(mark) else { continue };
+            let target =
+                line[at + mark.len() - "docs/".len()..].split(|c: char| c.is_whitespace() || c == ')').next().unwrap();
+            let (doc, id) = target.split_once('#').map_or((target, None), |(d, id)| (d, Some(id)));
+            let ok = fs::read_to_string(root().join(doc))
+                .is_ok_and(|d| id.is_none_or(|id| d.contains(&format!("<a id=\"{id}\"></a>"))));
+            if !ok {
+                broken.push(format!("{}:{}: {target}", rel(&path), i + 1));
+            }
+        }
+    }
+    assert!(
+        broken.is_empty(),
+        "point the anchor at a section that exists, or move it with its section:\n{}",
+        broken.join("\n")
+    );
+}
+
+/// Rule 5 of the merge checklist: a new network listener widens the trust boundary. The service
+/// listens in `main.rs` (its address) and `http/lan.rs` (the phone pairing on the local network);
+/// a listener anywhere else comes with an ADR and is added here.
+#[test]
+fn only_main_and_lan_listen_on_the_network() {
+    let allowed = ["backend/src/main.rs", "backend/src/http/lan.rs"];
+    let mut found = Vec::new();
+    for path in sources("backend/src", &["rs"]) {
+        if allowed.contains(&rel(&path).as_str()) {
+            continue;
+        }
+        let text = fs::read_to_string(&path).unwrap();
+        for (i, line) in production(&path, &text).lines().enumerate() {
+            if line.contains("Listener::bind(") {
+                found.push(format!("{}:{}", rel(&path), i + 1));
+            }
+        }
+    }
+    assert!(
+        found.is_empty(),
+        "a new listener widens the trust boundary (rule 5): write the ADR, then list the file here:\n{}",
+        found.join("\n")
+    );
+}
+
+/// Rule 10 of the merge checklist: running state is held by `App`, not by a process-wide global.
+/// The statics that may change are listed with their reason; constant data (`LazyLock` of values
+/// that never change) is not state.
+#[test]
+fn running_state_is_held_by_app() {
+    let allowed = [
+        // The ids made from the clock only go up within the process.
+        ("backend/src/util.rs", "LAST"),
+        // Janus's own log file, named once when the server starts; lines are logged without an `App`.
+        ("backend/src/config.rs", "LOG_FILE"),
+        // The tests' folders: one root per test process, each name taken once in it.
+        ("backend/src/scratch.rs", "ROOT"),
+        ("backend/src/scratch.rs", "TAKEN"),
+    ];
+    let mutable = ["Mutex<", "RwLock<", "Atomic", "OnceLock<", "OnceCell<", "RefCell<", "Cell<"];
+    let mut found = Vec::new();
+    for path in sources("backend/src", &["rs"]) {
+        let text = fs::read_to_string(&path).unwrap();
+        for (i, line) in production(&path, &text).lines().enumerate() {
+            let Some(at) = line.find("static ") else { continue };
+            let Some((name, ty)) = line[at + "static ".len()..].split_once(':') else { continue };
+            let name = name.trim();
+            if mutable.iter().any(|m| ty.contains(m)) && !allowed.contains(&(rel(&path).as_str(), name)) {
+                found.push(format!("{}:{}: {name}", rel(&path), i + 1));
+            }
+        }
+    }
+    assert!(found.is_empty(), "keep running state on App (rule 10):\n{}", found.join("\n"));
+}
+
+/// The convention 「开发和生产分开」: what the installed app says names only what its own screens
+/// do. A text naming a `just` command or a `JANUS_` variable is shown only from source: its
+/// line chooses it by `fromSource`.
+#[test]
+fn dev_commands_are_shown_only_from_source() {
+    let mut found = Vec::new();
+    for path in sources("frontend/macos/Sources", &["swift"]) {
+        let text = fs::read_to_string(&path).unwrap();
+        for (i, line) in text.lines().enumerate() {
+            let Some(at) = line.find("L.text(\"") else { continue };
+            let said = &line[at..];
+            if (said.contains("just ") || said.contains("JANUS_")) && !line.contains("fromSource") {
+                found.push(format!("{}:{}", rel(&path), i + 1));
+            }
+        }
+    }
+    assert!(found.is_empty(), "show development commands only when fromSource:\n{}", found.join("\n"));
 }
