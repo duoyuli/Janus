@@ -4,6 +4,16 @@ Janus 的版本按日期命名，新版本写在最上面，每节列出这一�
 
 Janus versions are named by date, newest first. Each section lists the changes of that version: what people can see, and bug fixes, performance and stability improvements (internal ones included), in Chinese and then in English. Write the section for a version in `CHANGELOG.md` before releasing it: the `Release` workflow uses that section as the GitHub Release notes and fails when there is no `## <version>` section. A release candidate (RC) gets a section too, titled with its version (`## 2026.11.27-rc.1`); when its changes ship in a stable version, merge those RC sections into the stable one. See [CI and releases](docs/operations/20261101-ci_release.md#release) for the format and the release steps. This file keeps the current month; earlier versions are archived by month in [docs/changelog/](docs/changelog/): [November 2026](docs/changelog/CHANGELOG-2026-11.md).
 
+## 2026.12.07.3
+
+- 移除：管家去掉「永远不读」。验证码、密码和安全提醒、银行和账单、含证件号或卡号的内容不再被挡住，在信息源收的范围里就和别的内容一样收进来、发给你配置的模型。「设置 › 管家 › 隐私」里的这张卡片、连接表单里的说明和信息源卡片上「今天有几条永远不读」都去掉了。不想让管家看到的，就不加那个信息源、不给那个应用选档，或在连接器上不收那一类。「管家认得的你」照旧，通讯录、短信和照片照旧不读。
+- 修复：在「设置 › 数字员工」点「试聊」后，设置会关上，直接看到和数字员工的对话；设置开着时从菜单开新对话、点系统通知也一样。
+- 升级说明：数据版本 71 删掉「永远不读」的设置，以及因它跳过的记录。
+
+- Removed: the Steward no longer has Never Read. Codes, password and security alerts, bank and billing mail, and anything with an ID or card number are no longer stopped: within what a source collects, they come in and are sent to your model like everything else. The card in Settings › Steward › Privacy, the note in the connect sheet and the "never read today" count on source cards are gone. To keep something from the Steward, don't add that source, don't give that app a tier, or don't collect that kind on the connector. Who You Are to the Steward stays, and Contacts, Messages and Photos are still never read.
+- Fixed: Try in Settings › Employees now closes Settings and shows the chat with the employee; starting a New Chat from the menu or opening a notification while Settings is open does the same.
+- Upgrade note: data version 71 removes the Never Read settings and what it had left aside.
+
 ## 2026.12.07.2
 
 - 新增：招聘顾问也能调整已有的数字员工。让它改某个人的名字、职责、分组或指令，它先读这个人现在的指令再改，交给你确认；新的人和修改可以在同一批里。对话里的卡片标出哪些是修改，确认表单写明每一处改了什么，改了指令时能对照原来的指令。保存只改这些，不动它的 Agent、模型和权限。
