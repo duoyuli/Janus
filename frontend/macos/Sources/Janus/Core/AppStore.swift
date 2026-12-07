@@ -268,8 +268,6 @@ final class AppStore {
         if let r = run, r.state.run.status == .queued { await r.read() }
     }
 
-    func isChat(_ id: String) -> Bool { chats.contains { $0["id"].str == id } }
-
     /// Whether the server has a run at work now (`atWork` of `GET /api/meta`), asked afresh rather
     /// than read from the lists, which may lag; no answer counts as at work.
     // @project-doc docs/architecture/20261031-frontend.md#auto_update
