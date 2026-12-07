@@ -1,12 +1,6 @@
-//! The repository's rules that a reader could check by eye, checked by `cargo test` instead, so CI
-//! keeps them: the merge checklist and conventions in `AGENTS.md` (file size, no silenced lints, no
-//! placeholder bindings, where the service listens, no running state in globals, one instructions
-//! file, development commands only from source, doc anchors that resolve) and the single entry points the modules document (`git.rs` runs every `git`,
-//! `adapters.rs` every `npm`, `config.rs` reads `HOME`, `util.rs` writes hex and reads randomness, `text.rs` writes numbers,
-//! event kinds are matched as `EventKind`, the foundation modules do not reach for `App`, migration
-//! steps do not call business code), and the
-//! facts written in more than one place that must agree (the Node.js floor). Each rule reads the source as text; a rule
-//! that needs an exception names it here, with the reason.
+//! The repository's rules that a reader could check by eye, checked by `cargo test` instead so CI
+//! keeps them. Each rule reads the source as text; a rule that needs an exception names it in its
+//! test, with the reason. The doc below lists every rule, one line per test.
 // @project-doc docs/architecture/20261116-modules.md#enforced_rules
 
 use std::fs;
