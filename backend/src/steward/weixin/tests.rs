@@ -1005,13 +1005,13 @@ async fn forgetting_while_a_binding_completes_leaves_no_token() {
 
 /// `data` encrypted the way the CDN keeps pictures: AES-128-ECB, PKCS7 padding.
 fn encrypted(data: &[u8], key: &[u8; 16]) -> Vec<u8> {
-    use aes::cipher::{BlockEncrypt, KeyInit, generic_array::GenericArray};
+    use aes::cipher::{BlockCipherEncrypt, KeyInit};
     let pad = 16 - data.len() % 16;
     let mut out = data.to_vec();
     out.extend(std::iter::repeat_n(pad as u8, pad));
-    let cipher = aes::Aes128::new(GenericArray::from_slice(key));
+    let cipher = aes::Aes128::new(key.into());
     for block in out.as_chunks_mut::<16>().0 {
-        cipher.encrypt_block(GenericArray::from_mut_slice(block.as_mut_slice()));
+        cipher.encrypt_block(block.into());
     }
     out
 }

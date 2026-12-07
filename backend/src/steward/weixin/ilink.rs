@@ -144,14 +144,14 @@ impl Media {
 /// Undo AES-128-ECB with PKCS7 padding, as the CDN keeps pictures; an error when the length or
 /// the padding is wrong (a wrong key, mostly).
 pub fn decrypt(data: &[u8], key: &[u8; 16]) -> Result<Vec<u8>> {
-    use aes::cipher::{BlockDecrypt, KeyInit, generic_array::GenericArray};
+    use aes::cipher::{BlockCipherDecrypt, KeyInit};
     if data.is_empty() || !data.len().is_multiple_of(16) {
         bail!("解密失败");
     }
-    let cipher = aes::Aes128::new(GenericArray::from_slice(key));
+    let cipher = aes::Aes128::new(key.into());
     let mut out = data.to_vec();
     for block in out.as_chunks_mut::<16>().0 {
-        cipher.decrypt_block(GenericArray::from_mut_slice(block.as_mut_slice()));
+        cipher.decrypt_block(block.into());
     }
     let pad = *out.last().unwrap_or(&0) as usize;
     if !(1..=16).contains(&pad) || out[out.len() - pad..].iter().any(|&b| b as usize != pad) {
@@ -528,10 +528,10 @@ mod tests {
         assert!(!picture_ok("http://127.0.0.1:9/x?y=1", start), "the loopback only for a stand-in");
         assert!(picture_ok("http://127.0.0.1:9/x?y=1", "http://127.0.0.1:9"));
 
-        use aes::cipher::{BlockEncrypt, KeyInit, generic_array::GenericArray};
+        use aes::cipher::{BlockCipherEncrypt, KeyInit};
         let key = *b"0123456789abcdef";
         let mut block = *b"hello\x0b\x0b\x0b\x0b\x0b\x0b\x0b\x0b\x0b\x0b\x0b";
-        aes::Aes128::new(GenericArray::from_slice(&key)).encrypt_block(GenericArray::from_mut_slice(&mut block));
+        aes::Aes128::new((&key).into()).encrypt_block((&mut block).into());
         assert_eq!(decrypt(&block, &key).unwrap(), b"hello");
         assert!(decrypt(&block, b"fedcba9876543210").is_err(), "a wrong key leaves no good padding");
         assert!(decrypt(&block[..15], &key).is_err() && decrypt(&[], &key).is_err());
