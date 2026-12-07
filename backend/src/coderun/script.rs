@@ -109,22 +109,18 @@ pub(super) fn run(sc: &Script, lim: &Limits, io: &mut dyn Io) -> Value {
     // script has settled and no call it started is still waiting.
     let mut pending = 0usize;
     loop {
-        loop {
-            match rt.execute_pending_job() {
-                Ok(true) => {}
-                Ok(false) => break,
-                Err(job) => {
-                    let why = job.0.with(|ctx| caught(&ctx));
-                    let st = state.borrow();
-                    return if late.get() {
-                        stopped(&st, format!("it didn't finish in {}", wait_text(lim.wait)))
-                    } else if why.contains("out of memory") {
-                        stopped(&st, memory())
-                    } else {
-                        stopped(&st, why)
-                    };
-                }
-            }
+        let drained = ctx.with(|ctx| {
+            ctx.drain_jobs().map_err(|job| job.into_value(&ctx).map(thrown).unwrap_or_else(|_| caught(&ctx)))
+        });
+        if let Err(why) = drained {
+            let st = state.borrow();
+            return if late.get() {
+                stopped(&st, format!("it didn't finish in {}", wait_text(lim.wait)))
+            } else if why.contains("out of memory") {
+                stopped(&st, memory())
+            } else {
+                stopped(&st, why)
+            };
         }
         for (id, name, args) in std::mem::take(&mut state.borrow_mut().outbox) {
             pending += 1;
@@ -235,9 +231,13 @@ fn set_host<'js>(
     Ok(())
 }
 
-/// The exception pending in `ctx`, as text: an Error's name, message and stack.
+/// The exception pending in `ctx`, as text.
 fn caught(ctx: &rquickjs::Ctx<'_>) -> String {
-    let v = ctx.catch();
+    thrown(ctx.catch())
+}
+
+/// A thrown value as text: an Error's name, message and stack.
+fn thrown(v: rquickjs::Value<'_>) -> String {
     if let Some(e) = v.as_exception() {
         let head = e.message().unwrap_or_default();
         let name: Option<String> = e.get("name").ok();
@@ -507,5 +507,17 @@ mod tests {
         // A tool that never answers: the wait for it is up at the same time.
         let (res, _) = go_with(sc("await tools.t();"), lim, |_, _| None);
         assert_eq!(said(&res), "The code was stopped: it didn't finish in 300ms.", "{res}");
+    }
+
+    #[test]
+    fn a_script_stopped_after_an_await_is_said_the_same() {
+        // Past the first await the script runs as a promise job: a job that fails stops the
+        // script with the same words as one that fails before it.
+        let sc = |code: &str| Script { code: code.into(), args: None, tools: vec![], skills: vec![] };
+        let lim = Limits { wait: Duration::from_millis(300), heap: 16 << 20, ..lim() };
+        let (res, _) = go_with(sc("await null; while (true) {}"), lim, |_, _| None);
+        assert_eq!(said(&res), "The code was stopped: it didn't finish in 300ms.", "{res}");
+        let (res, _) = go_with(sc("await null; return 'x'.repeat(1e8).length;"), lim, |_, _| None);
+        assert_eq!(said(&res), "The code was stopped: it used more than 16 MB of memory.", "{res}");
     }
 }
