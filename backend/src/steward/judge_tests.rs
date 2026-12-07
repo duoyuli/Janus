@@ -44,7 +44,7 @@ fn judging(name: &str) -> (Arc<App>, String, PathBuf) {
 /// The fixed-offset zone where it is now between 12:00 and 13:00. `Etc/GMT-N` is N hours ahead
 /// of UTC; the offsets needed, -11 to +12, all exist.
 fn noon_zone() -> String {
-    let hour = jiff::Timestamp::now().to_zoned(jiff::tz::TimeZone::UTC).hour();
+    let hour = jiff::Timestamp::now().to_zoned_datetime(jiff::tz::TimeZone::UTC).hour();
     match 12 - i32::from(hour) {
         0 => "Etc/GMT".into(),
         ahead if ahead > 0 => format!("Etc/GMT-{ahead}"),

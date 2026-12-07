@@ -64,7 +64,7 @@ wire_enum! {
 /// midnight (a day across a clock change is 23 or 25 hours), the last of them today (or the last
 /// day of last month).
 pub fn range(period: Period, now: i64, zone: &TimeZone) -> Option<(i64, i64)> {
-    let today = Timestamp::from_millisecond(now).ok()?.to_zoned(zone.clone()).date();
+    let today = Timestamp::from_millisecond(now).ok()?.to_zoned_datetime(zone.clone()).date();
     let tomorrow = today.tomorrow().ok()?;
     let month = today.first_of_month();
     let days = |n: i64| tomorrow.checked_sub(Span::new().days(n)).ok();
@@ -74,13 +74,13 @@ pub fn range(period: Period, now: i64, zone: &TimeZone) -> Option<(i64, i64)> {
         Period::ThisMonth => (month, tomorrow),
         Period::LastMonth => (month.checked_sub(Span::new().months(1)).ok()?, month),
     };
-    let midnight = |d: Date| d.to_zoned(zone.clone()).ok().map(|z| z.timestamp().as_millisecond());
+    let midnight = |d: Date| d.to_zoned_datetime(zone.clone()).ok().map(|z| z.timestamp().as_millisecond());
     Some((midnight(from)?, midnight(to)?))
 }
 
 /// A date in `lang`'s pattern, in Janus's time zone: 2026年11月26日, Nov 26, 2026.
 fn date(ms: i64, zone: &TimeZone, lang: Lang, time: bool) -> String {
-    let dt = Timestamp::from_millisecond(ms).unwrap_or_default().to_zoned(zone.clone()).datetime();
+    let dt = Timestamp::from_millisecond(ms).unwrap_or_default().to_zoned_datetime(zone.clone()).datetime();
     const MONTHS: [&str; 12] = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
     let (y, m, d) = (dt.year(), dt.month(), dt.day());
     let clock = format!("{:02}:{:02}", dt.hour(), dt.minute());

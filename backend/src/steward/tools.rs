@@ -289,7 +289,7 @@ pub(super) fn due_ms(raw: &str, zone: &jiff::tz::TimeZone) -> Result<i64> {
     let text = if raw.len() == 10 { format!("{raw} 09:00") } else { raw.to_string() };
     let dt =
         jiff::civil::DateTime::strptime("%Y-%m-%d %H:%M", &text).with_context(|| format!("看不懂日期「{raw}」"))?;
-    Ok(dt.to_zoned(zone.clone())?.timestamp().as_millisecond())
+    Ok(dt.to_zoned_datetime(zone.clone())?.timestamp().as_millisecond())
 }
 
 impl App {

@@ -46,7 +46,7 @@ pub struct PeriodBill {
 /// the days of `zone` (Janus's time zone) that it touches, and so are the active days.
 // @project-doc docs/interfaces/20261206-http_api_run_views.md#usage_bill
 pub fn period(db: &Db, from: i64, to: i64, zone: &TimeZone, prices: Option<&Table>) -> Result<PeriodBill> {
-    let day = |ms: i64| Timestamp::from_millisecond(ms).ok().map(|t| t.to_zoned(zone.clone()).date());
+    let day = |ms: i64| Timestamp::from_millisecond(ms).ok().map(|t| t.to_zoned_datetime(zone.clone()).date());
     let span = day(from).zip(day(to - 1)).and_then(|(a, b)| b.since(a).ok()).map_or(0, |s| s.get_days() + 1);
     let mut bill = PeriodBill { from, to, days: span.max(0) as usize, ..Default::default() };
     let mut days: HashSet<Date> = HashSet::new();

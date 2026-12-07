@@ -58,7 +58,7 @@ impl Schedule {
 /// A time as `zone` writes it, e.g. `2026-11-22T09:00:00+08:00[Asia/Shanghai]`.
 pub fn local(ms: i64, zone: &TimeZone) -> String {
     match Timestamp::from_millisecond(ms) {
-        Ok(t) => t.to_zoned(zone.clone()).to_string(),
+        Ok(t) => t.to_zoned_datetime(zone.clone()).to_string(),
         Err(_) => crate::config::utc(ms),
     }
 }
@@ -153,13 +153,13 @@ fn field(text: &str, min: u32, max: u32, names: &[&str], first: u32) -> Result<u
 /// The first wall-clock minute after `after` in `zone` that the fields allow. A time that a change
 /// of daylight saving time skips comes as the hour after it; one it repeats comes once.
 fn next(f: &Fields, zone: &TimeZone, after: Timestamp) -> Option<Timestamp> {
-    let start = after.to_zoned(zone.clone()).date();
+    let start = after.to_zoned_datetime(zone.clone()).date();
     let mut day = start;
     for _ in 0..SEARCH_DAYS {
         if f.months & (1 << day.month()) != 0 && f.day_matches(day) {
             for h in (0..24).filter(|h| f.hours & (1 << h) != 0) {
                 for m in (0..60).filter(|m| f.minutes & (1 << m) != 0) {
-                    let at = day.at(h as i8, m as i8, 0, 0).to_zoned(zone.clone()).ok()?.timestamp();
+                    let at = day.at(h as i8, m as i8, 0, 0).to_zoned_datetime(zone.clone()).ok()?.timestamp();
                     if at > after {
                         return Some(at);
                     }
@@ -176,7 +176,7 @@ mod tests {
     use super::*;
 
     fn at(s: &str) -> i64 {
-        s.parse::<jiff::Zoned>().unwrap().timestamp().as_millisecond()
+        s.parse::<jiff::ZonedDateTime>().unwrap().timestamp().as_millisecond()
     }
 
     fn shanghai() -> TimeZone {

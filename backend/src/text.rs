@@ -132,10 +132,10 @@ const MONTHS: [&str; 12] = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Au
 
 impl Clock {
     /// A moment in the zone, and how many days it is from now's day.
-    fn local(&self, ms: i64) -> Option<(jiff::Zoned, jiff::Zoned, i32)> {
+    fn local(&self, ms: i64) -> Option<(jiff::ZonedDateTime, jiff::ZonedDateTime, i32)> {
         use jiff::Timestamp;
-        let at = Timestamp::from_millisecond(ms).ok()?.to_zoned(self.zone.clone());
-        let now = Timestamp::from_millisecond(self.now).ok()?.to_zoned(self.zone.clone());
+        let at = Timestamp::from_millisecond(ms).ok()?.to_zoned_datetime(self.zone.clone());
+        let now = Timestamp::from_millisecond(self.now).ok()?.to_zoned_datetime(self.zone.clone());
         let days = (at.date() - now.date()).get_days();
         Some((at, now, days))
     }
@@ -176,7 +176,7 @@ impl Clock {
     /// A moment as `strftime` writes it in the zone, e.g. `%Y-%m-%d`.
     pub fn format(&self, ms: i64, how: &str) -> String {
         jiff::Timestamp::from_millisecond(ms)
-            .map(|t| t.to_zoned(self.zone.clone()).strftime(how).to_string())
+            .map(|t| t.to_zoned_datetime(self.zone.clone()).strftime(how).to_string())
             .unwrap_or_default()
     }
 
@@ -206,10 +206,10 @@ impl Clock {
     /// The last moment, now or before, the zone's clocks showed minute `minute` of the day.
     pub fn last_at_minute(&self, minute: i64) -> i64 {
         let Ok(now) = jiff::Timestamp::from_millisecond(self.now) else { return 0 };
-        let now = now.to_zoned(self.zone.clone());
+        let now = now.to_zoned_datetime(self.zone.clone());
         let (h, m) = ((minute / 60) as i8, (minute % 60) as i8);
         let at = |d: jiff::civil::Date| {
-            d.at(h, m, 0, 0).to_zoned(self.zone.clone()).map(|z| z.timestamp().as_millisecond()).unwrap_or(0)
+            d.at(h, m, 0, 0).to_zoned_datetime(self.zone.clone()).map(|z| z.timestamp().as_millisecond()).unwrap_or(0)
         };
         let today = at(now.date());
         if today <= self.now { today } else { now.date().yesterday().map(at).unwrap_or(0) }
@@ -218,7 +218,7 @@ impl Clock {
     /// Midnight of today in the zone, and the minute of the day now.
     pub fn today(&self) -> (i64, i64) {
         let Ok(now) = jiff::Timestamp::from_millisecond(self.now) else { return (0, 0) };
-        let now = now.to_zoned(self.zone.clone());
+        let now = now.to_zoned_datetime(self.zone.clone());
         let start = now.start_of_day().map(|d| d.timestamp().as_millisecond()).unwrap_or(0);
         (start, self.minute_of(self.now))
     }
@@ -226,7 +226,7 @@ impl Clock {
     /// The minute of its day moment `ms` is, in the zone.
     pub fn minute_of(&self, ms: i64) -> i64 {
         let Ok(at) = jiff::Timestamp::from_millisecond(ms) else { return 0 };
-        let at = at.to_zoned(self.zone.clone());
+        let at = at.to_zoned_datetime(self.zone.clone());
         i64::from(at.hour()) * 60 + i64::from(at.minute())
     }
 }

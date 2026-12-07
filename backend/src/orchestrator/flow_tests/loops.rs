@@ -384,7 +384,10 @@ async fn loops_wake_by_janus_time_zone() {
     let (id, _) = new_loop(&h, "早报", cron("0 9 * * *"), false).await;
     let next = || h.app.loop_view(&h.app.loop_def(&id).unwrap()).unwrap()["status"]["nextWakeAt"].as_i64().unwrap();
     let wall = |zone: &str| {
-        jiff::Timestamp::from_millisecond(next()).unwrap().to_zoned(jiff::tz::TimeZone::get(zone).unwrap()).time()
+        jiff::Timestamp::from_millisecond(next())
+            .unwrap()
+            .to_zoned_datetime(jiff::tz::TimeZone::get(zone).unwrap())
+            .time()
     };
     assert_eq!(wall("UTC"), jiff::civil::time(9, 0, 0, 0));
     h.app.save_time_zone(&json!({ "zone": "Asia/Shanghai" })).unwrap();
