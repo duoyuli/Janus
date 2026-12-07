@@ -4,6 +4,22 @@ Janus 的版本按日期命名，新版本写在最上面，每节列出这一�
 
 Janus versions are named by date, newest first. Each section lists the changes of that version: what people can see, and bug fixes, performance and stability improvements (internal ones included), in Chinese and then in English. Write the section for a version in `CHANGELOG.md` before releasing it: the `Release` workflow uses that section as the GitHub Release notes and fails when there is no `## <version>` section. A release candidate (RC) gets a section too, titled with its version (`## 2026.11.27-rc.1`); when its changes ship in a stable version, merge those RC sections into the stable one. See [CI and releases](docs/operations/20261101-ci_release.md#release) for the format and the release steps. This file keeps the current month; earlier versions are archived by month in [docs/changelog/](docs/changelog/): [November 2026](docs/changelog/CHANGELOG-2026-11.md).
 
+## 2026.12.06.10
+
+- 修复：暂停中的任务交付后，卡片显示「已交付 · 等你验收」，不再停在「已暂停」；交付后再追问，任务按运行中显示，工具栏是「暂停」而不是「继续」。已经暂停的任务不能再暂停，没暂停的不能「继续」。
+- 修复：Janus 在管家的回答写好、还没发回微信时停了，重启后 24 小时内会把这条回答补发出去，超过 24 小时标为「没发回微信：Janus 中途停了」，不再一直停在等待发送。
+- 修复：连接 GitHub、Notion 或自己的 MCP 服务器时，浏览器里登录成功、但服务器连不上，表单显示错误，不能保存；以前会存下一个没有工具的连接器，之后所有工具都显示成「新工具」。
+- 修复：Janus 服务启动后又退出时，应用回到启动页，显示退出原因和「重试」，不再停在旧数据上。
+- 改进：Agent 账号登录完成后由服务端自动检查，从 Web 版、`janus` 命令行发起的登录，或登录中途重启过应用，也会检查。
+- 升级说明：数据版本 70 把回答已经写好、还没发回微信的条目标成「正在发送」。
+
+- Fixed: a run delivered while paused shows Delivered · Awaiting acceptance instead of staying on Paused; after a follow-up it shows as running, and the toolbar offers Pause, not Resume. A paused run can't be paused again, and one that isn't paused can't be resumed.
+- Fixed: if Janus stops after the Steward wrote an answer but before it went back to WeChat, the answer is sent after the restart within 24 hours, and past that it is marked as not sent because Janus stopped, instead of staying unsent forever.
+- Fixed: when connecting GitHub, Notion or your own MCP server, a sign-in that succeeds in the browser but can't reach the server shows the error and can't be saved; it used to save a connector with no tools, whose tools all later showed as new.
+- Fixed: when the Janus service exits after start-up, the app goes back to the start-up page with the reason and Retry, instead of staying on stale data.
+- Improved: the server checks an agent account once its login finishes, so logins started from the web client or the `janus` CLI, or during which the app restarted, are checked too.
+- Upgrade note: data version 70 marks answers already written but not yet sent back to WeChat as sending.
+
 ## 2026.12.06.9
 
 - 改进：「永远不读」管住所有信息源。以前只对连接的账号生效，现在文件夹、Agent 会话和系统通知也先过一遍：挡住的不收、不发给模型，含证件号或卡号的只留标题。Agent 会话只按你自己写的话判断，标题里出现一个工作用词不会挡掉整个会话。每张卡片写今天有几条没读，隐私页的计数包括所有信息源。
