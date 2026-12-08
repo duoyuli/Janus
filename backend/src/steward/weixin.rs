@@ -3,9 +3,10 @@
 //! message of the steward's conversation, answered the one way every message is
 //! (`steward_answer`), and the answer goes back to WeChat (`receive`).
 //!
-//! What it may do is what the conversation may do: only the person who scanned is listened to,
-//! nothing in WeChat approves, undoes or changes anything (those are the app's requests), and
-//! nothing is sent but replies to the person's messages, within WeChat's 24 hours. The bot token
+//! What it may do is what the conversation may do: only the person who scanned is listened to;
+//! the steward's own proposals are approved, and its work undone or changed, only by the app's
+//! requests; a team's approval or form goes only as the person's own reply says
+//! (`answer_team`); and nothing is sent but replies to the person's messages, within WeChat's 24 hours. The bot token
 //! is a secret file (`Layout::steward_weixin`); it, the context tokens and the confirmation
 //! number never go into the database's rows the view reads, a log or a route's answer.
 // @project-doc docs/domains/20261206-steward_weixin.md#weixin

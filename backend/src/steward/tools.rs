@@ -12,16 +12,17 @@
 //! | `source_tools`, `use_source_tool` | read | the read-only tools of the accounts the person connected (`connectors::lookup`), only while answering |
 //! | `list_teams`, `team_status` | read | the teams the person lets it see, a run it passed on |
 //! | `delegate` | done then reported, or approved first | pass the person's ask on to a team (`teams`) |
-//! | `tell_team`, `answer_team`, `stop_team` | done then reported | the person's words to a run it passed on, or stop it |
+//! | `tell_team`, `answer_team`, `stop_team` | done then reported | the person's words to a run it passed on, their reply to its question, approval or form, or stop it |
 //! | `list_folder` | read | a folder the person lets it tidy (`tidy`) |
 //! | `propose_tidy` | approved first | a plan to tidy that folder; nothing changes until the person runs it from the app |
 //! | `resolve_conflicts` | automatic | pick, for each place the wiki and the person's repository both changed, this Mac's lines, the repository's or both (`wiki::merge`); no words of its own |
 //!
-//! There is no tool to send, publish, delete for good or pay, nor to approve or accept a team's
-//! work or run a plan. Each kind of wake gets the tools its purpose needs (`Job::may_use`): the
-//! brief reads and notes follow-ups, organizing reads and keeps the wiki, a look at a folder only
-//! has the folder's tools, an answer to the person may use them all, and only it reaches the
-//! teams.
+//! There is no tool to send, publish, delete for good or pay, nor to accept a team's work or run
+//! a plan; a team's approval or form goes only as the person's own reply says (`answer_team`),
+//! never on the steward's judgment. Each kind of wake gets the tools its purpose needs
+//! (`Job::may_use`): the brief reads and notes follow-ups, organizing reads and keeps the wiki, a
+//! look at a folder only has the folder's tools, an answer to the person may use them all, and
+//! only it reaches the teams.
 // @project-doc docs/domains/20261202-steward.md#tools
 
 use super::work::{Job, Wake};
