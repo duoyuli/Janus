@@ -92,6 +92,8 @@ def conversation_in_turns(ctx, c, run):
     c({f["path"] for f in files} == edited and files[0]["added"] == 1, f"「改了 N 个文件」和服务端的 diff 一致：{files}")
     labels = [x["label"] for x in conv(st)["suggestions"]]
     c(labels == ["/" + n for n in commands], f"输入 / 列出 Agent 的斜杠命令：{labels}")
+    froms = {x["from"] for x in conv(st)["suggestions"]}
+    c(froms <= {"Agent", "Skill"} and "Agent" in froms, f"每条命令后面写出来源：{froms}")
     # The view brings the calls of a folded turn's groups only once they are opened: the turn's
     # groups show their lines, a group opened shows every call the server has in it.
     if replied:
@@ -126,6 +128,11 @@ def conversation_in_turns(ctx, c, run):
     c(edit and edit["files"] == ["pay.js"], f"调用涉及的文件按工作目录写相对路径：{edit}")
     thought = next((x["thought"] for x in calls if "thought" in x), "")
     c(thought.startswith("想了"), f"思考收成一行，写想了多久：{thought}")
+    # A draft starting with `/` that names no command cannot go; the server says why.
+    st = ctx.app.until(lambda s: conv(s).get("blocked"), "不是命令的 / 开头草稿", "draft task:T1 /nosuch 看看")
+    c(conv(st)["blocked"] == "没有这个命令，想发普通消息就在 / 前加空格", f"输入框下说明没有这个命令：{conv(st)['blocked']}")
+    path = ctx.api("GET", f"/api/runs/{run.id}/suggest?key=task:T1&draft=%2FUsers%2Fme%2Fa.txt%20%E7%9C%8B")
+    c(path["blocked"] is None, f"以 /Users/ 开头的路径不当成命令：{path}")
     # The context meter gives the share and the window it is of (issue #11): as the server words it,
     # from the agent's last snapshot (52,000 of 200,000).
     usage = ctx.api("GET", f"/api/runs/{run.id}/view?session=task:T1")["sessions"]["task:T1"]["usage"]

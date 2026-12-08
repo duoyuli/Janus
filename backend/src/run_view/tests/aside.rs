@@ -197,30 +197,68 @@ fn cmd(name: &str, description: &str, hint: &str, skill: bool) -> aside::Command
 }
 
 /// Commands rank as Lody ranks them: the name, its prefix, a word's prefix, anywhere, letters in
-/// order, then only the description; nothing typed lists the agent's own before its skills.
+/// order, then only the description. Each source is a group of its own, the one holding the best
+/// match first; nothing typed lists the agent's own before its skills.
 #[test]
 fn slash_commands_rank_by_how_they_match() {
-    let mut cmds: Vec<aside::Command> = ["review-branch", "compact", "pr-review", "rename", "context", "mcp:review"]
-        .iter()
-        .map(|n| cmd(n, "", "", false))
-        .collect();
+    let mut cmds: Vec<aside::Command> =
+        ["review-branch", "compact", "pr-review", "rename", "context", "mcp:review", "mcp:simple-search"]
+            .iter()
+            .map(|n| cmd(n, "", "", false))
+            .collect();
     cmds.push(cmd("simplify", "review changed code", "", true));
-    let names = |q: &str| suggest::rank(&cmds, q).iter().map(|c| c.name.clone()).collect::<Vec<_>>();
+    let menu = suggest::Menu { commands: cmds, said: suggest::Said::Now };
+    let s = |q: &str| suggest::suggestions(&menu, &format!("/{q}"), Lang::Zh, |_| vec![]);
+    let names = |q: &str| s(q).rows.iter().map(|r| r.label.trim_start_matches('/').to_string()).collect::<Vec<_>>();
+    let groups = |q: &str| s(q).rows.iter().filter_map(|r| r.group.clone()).collect::<Vec<_>>();
     assert_eq!(names("review"), ["review-branch", "pr-review", "mcp:review", "simplify"]);
     assert_eq!(names("cpt"), ["compact"]);
     assert_eq!(names("co"), ["compact", "context", "simplify"], "the description (\"code\") comes last");
-    assert_eq!(names("").last().unwrap(), "simplify");
-    let menu = suggest::Menu { commands: cmds, said: suggest::Said::Now };
-    let s = suggest::suggestions(&menu, "/", Lang::Zh, |_| vec![]);
-    assert_eq!(s.rows.iter().filter_map(|r| r.group.clone()).collect::<Vec<_>>(), ["Agent 命令", "Skill"]);
-    assert_eq!(s.rows[0].completion, "/review-branch ");
-    assert_eq!(s.note, None, "the open session's own commands need no note");
+    assert_eq!(groups(""), ["Agent 命令", "Agent Skill"]);
+    assert_eq!(names("simp"), ["simplify", "mcp:simple-search"], "the skills lead when they match best");
+    assert_eq!(groups("simp"), ["Agent Skill", "Agent 命令"]);
+    assert!(groups("cpt").is_empty(), "one group needs no heading");
+    let first = s("").rows[0].clone();
+    assert_eq!(
+        (first.completion.as_str(), first.source, first.from.as_deref()),
+        ("/review-branch ", Some(suggest::Source::Agent), Some("Agent"))
+    );
+    assert_eq!(s("").note, None, "the open session's own commands need no note");
     let files = suggest::suggestions(&menu, "看 @sr", Lang::Zh, |q| {
         assert_eq!(q, "sr");
         (0..10).map(|i| format!("src/{i}.rs")).collect()
     });
     assert_eq!(files.rows.len(), 8);
     assert_eq!((files.rows[0].label.as_str(), files.rows[0].completion.as_str()), ("@src/0.rs", "看 @src/0.rs "));
+}
+
+/// Each group lists up to its own limit, so a long list of skills does not push out the agent's
+/// own commands.
+#[test]
+fn each_group_has_its_own_limit() {
+    let skills = (0..40).map(|i| cmd(&format!("skill-{i}"), "", "", true));
+    let commands = skills.chain((0..40).map(|i| cmd(&format!("cmd-{i}"), "", "", false))).collect();
+    let menu = suggest::Menu { commands, said: suggest::Said::Now };
+    let rows = suggest::suggestions(&menu, "/", Lang::Zh, |_| vec![]).rows;
+    let count = |s| rows.iter().filter(|r| r.source == Some(s)).count();
+    assert_eq!((count(suggest::Source::Agent), count(suggest::Source::Skill)), (30, 30));
+    assert_eq!(rows[0].source, Some(suggest::Source::Agent));
+}
+
+/// A draft that starts with `/` but names no command cannot go; a path is not a command, a space
+/// before the `/` sends it as a message, and without a list nothing is checked.
+#[test]
+fn a_draft_naming_no_command_is_blocked() {
+    let commands = vec![cmd("review", "", "", false), cmd("simplify", "", "", true)];
+    let menu = suggest::Menu { commands, said: suggest::Said::Before };
+    let blocked = |draft: &str| suggest::suggestions(&menu, draft, Lang::Zh, |_| vec![]).blocked;
+    assert_eq!(blocked("/nothing here").as_deref(), Some("没有这个命令，想发普通消息就在 / 前加空格"));
+    assert!(blocked("/rev").is_some(), "only a whole name goes");
+    for fine in ["/review main", "/simplify", "/Users/me/a.txt 看看", " /nothing", "看 /nothing", "/"] {
+        assert_eq!(blocked(fine), None, "{fine}");
+    }
+    let empty = suggest::Menu { commands: vec![], said: suggest::Said::Now };
+    assert_eq!(suggest::suggestions(&empty, "/nothing", Lang::Zh, |_| vec![]).blocked, None);
 }
 
 /// A command picked from the list shows its arguments grey until the person types on.

@@ -468,10 +468,22 @@ final class RunModel {
         suggestTasks[target] = Task { [weak self] in
             try? await Task.sleep(nanoseconds: 120_000_000)
             guard let self, !Task.isCancelled,
-                  let j = try? await self.api.get("/api/runs/\(self.id)/suggest?key=\(API.q(target.label))&draft=\(API.q(draft))"),
+                  let s = await self.fetchSuggestions(target, draft: draft),
                   !Task.isCancelled else { return }
-            self.suggestions[target] = Conversation.Suggestions(j, draft: draft)
+            self.suggestions[target] = s
         }
+    }
+
+    /// What the composer of `target` offers for `draft` right now: the answer already here for
+    /// it, or asked at once (sending a draft typed faster than the list followed).
+    func offered(_ target: SessionTarget, draft: String) async -> Conversation.Suggestions? {
+        if let s = suggestions[target], s.draft == draft { return s }
+        return await fetchSuggestions(target, draft: draft)
+    }
+
+    private func fetchSuggestions(_ target: SessionTarget, draft: String) async -> Conversation.Suggestions? {
+        guard let j = try? await api.get("/api/runs/\(id)/suggest?key=\(API.q(target.label))&draft=\(API.q(draft))") else { return nil }
+        return Conversation.Suggestions(j, draft: draft)
     }
 
     /// Put in place each preview whose event the view shown covers. A preview cleared because its

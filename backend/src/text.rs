@@ -234,9 +234,18 @@ pub fn hh_mm(minute: i64) -> String {
     format!("{:02}:{:02}", minute / 60, minute % 60)
 }
 
+/// What a typed message says: without the blank lines and spaces around it, except one space
+/// kept before a leading `/`, which is how the person sends `/word` as words (`is_command`).
+// @project-doc docs/architecture/20261206-macos_run_page.md#session_view
+pub fn message(text: &str) -> String {
+    let t = text.trim();
+    if t.starts_with('/') && text.trim_end() != t { format!(" {t}") } else { t.to_string() }
+}
+
 /// A message that is a slash command (`/compact`, `/review main`): `/` and a name, not a path.
+/// A space before the `/` makes it words (`message`).
 pub fn is_command(text: &str) -> bool {
-    let Some(name) = text.trim_start().strip_prefix('/').and_then(|t| t.split_whitespace().next()) else {
+    let Some(name) = text.strip_prefix('/').and_then(|t| t.split_whitespace().next()) else {
         return false;
     };
     name.chars().next().is_some_and(|c| c.is_ascii_alphabetic()) && !name.contains('/')
@@ -377,9 +386,17 @@ mod tests {
     }
 
     #[test]
+    fn a_message_keeps_the_space_that_makes_a_slash_words() {
+        assert_eq!(message("\n  看看 \n"), "看看");
+        assert_eq!(message("\n  /review main \n"), " /review main");
+        assert_eq!(message("/review"), "/review");
+        assert!(message(" \n ").is_empty());
+    }
+
+    #[test]
     fn a_command_is_a_slash_and_a_name() {
         assert!(is_command("/compact"));
-        assert!(is_command("  /review main"));
+        assert!(!is_command(" /review main"), "a space before the / sends it as words");
         assert!(is_command("/mcp:fetch url"));
         assert!(!is_command("/Users/me/notes.md is wrong"), "a path is words");
         assert!(!is_command("/ 这里"));

@@ -395,7 +395,8 @@ impl App {
             RunAction::Pause | RunAction::Resume => self.pause(run, matches!(action, RunAction::Pause)),
             RunAction::Cancel => self.cancel(run),
             RunAction::Message { text, images, to } => {
-                let text = text.trim();
+                let text = crate::text::message(text);
+                let text = text.as_str();
                 if text.is_empty() && images.is_empty() {
                     bail!("消息不能为空");
                 }

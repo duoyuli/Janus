@@ -273,6 +273,7 @@ struct ComposerArea: View {
             if m.enabled { Suggestions(run: run, target: to, draft: draft, picker: picker) }
             Composer(text: draft, images: Binding(get: { run.sessionImages[to] ?? [] }, set: { run.sessionImages[to] = $0 }), placeholder: placeholder, disabled: !m.enabled, minHeight: 44, focus: to == .agent("lead") ? run.leadFocus : 0,
                      onNavigate: { picker.handle($0, draft: draft) || ($0 == .dismiss && takeBack()) }, ghost: run.suggestions[to].flatMap { $0.draft == draft.wrappedValue ? $0.ghost : nil }) { send(.message) }
+            if let b = blocked { Text(b).font(.caption).foregroundStyle(.orange).frame(maxWidth: .infinity, alignment: .leading) }
             // Always one row; narrower than it needs, the session's settings scroll sideways
             // under the composer, as on the new-chat page, so nothing pushes the conversation
             // wider than its place.
@@ -327,8 +328,8 @@ struct ComposerArea: View {
         let (act, label, primary, danger) = (b.act, b.label, b.primary, b.danger)
         return Group {
             if primary {
-                SendButton(label: label, enabled: !(draft.isEmpty && images.isEmpty)) { send(act) }
-                    .help(draft.isEmpty && images.isEmpty ? L.text("写点什么，或者贴张图") : "\(label) \(sendKey.symbol)")
+                SendButton(label: label, enabled: !(draft.isEmpty && images.isEmpty) && blocked == nil) { send(act) }
+                    .help(blocked ?? (draft.isEmpty && images.isEmpty ? L.text("写点什么，或者贴张图") : "\(label) \(sendKey.symbol)"))
             }
             // ⌘. stops the turn, as it stops a running command elsewhere on the Mac.
             else if danger { Button(label, role: .destructive) { send(act) }.keyboardShortcut(".", modifiers: .command).help("⌘.") }
@@ -336,7 +337,11 @@ struct ComposerArea: View {
         }
     }
 
-    private var draft: String { (run.sessionDrafts[target] ?? "").trimmingCharacters(in: .whitespacesAndNewlines) }
+    /// The draft as typed; the service trims it, keeping a space that makes a leading `/` words.
+    private var typed: String { run.sessionDrafts[target] ?? "" }
+    private var draft: String { typed.trimmingCharacters(in: .whitespacesAndNewlines) }
+    /// Why the draft cannot go, as the service said for this very draft.
+    private var blocked: String? { run.suggestions[target].flatMap { $0.draft == typed ? $0.blocked : nil } }
     private var images: [PastedImage] { run.sessionImages[target] ?? [] }
 
     /// Esc in the empty composer takes back the newest message the server offers.
@@ -372,22 +377,31 @@ struct ComposerArea: View {
             guard confirm(L.text("用当前产出完成这个子任务？"), L.text("子任务里已有的改动会照常记录成 diff。"), ok: L.text("完成"), destructive: false) else { return }
             Task { await run.act(.finish(target)) }
         case .message:
-            let text = draft
+            let text = typed
             let images = images
-            guard !text.isEmpty || !images.isEmpty else { return }
-            let message = RunAction.message(target, text: text, images: images.map(\.json))
+            guard !draft.isEmpty || !images.isEmpty, blocked == nil else { return }
             let key = target
-            run.sessionDrafts[key] = ""
-            run.sessionImages[key] = []
-            sent()
-            // A message that did not go out comes back into the composer, unless the person has
-            // started another one meanwhile.
+            // A slash command typed faster than the list followed is checked before it goes.
+            guard text.hasPrefix("/") && run.suggestions[key]?.draft != text else { deliver(text, images: images); return }
             Task {
-                if await run.act(message) { return }
-                if (run.sessionDrafts[key] ?? "").isEmpty && (run.sessionImages[key] ?? []).isEmpty {
-                    run.sessionDrafts[key] = text
-                    run.sessionImages[key] = images
-                }
+                if await run.offered(key, draft: text)?.blocked == nil, run.sessionDrafts[key] == text { deliver(text, images: images) }
+            }
+        }
+    }
+
+    /// Send the message and clear the composer; one that did not go out comes back into it,
+    /// unless the person has started another one meanwhile.
+    private func deliver(_ text: String, images: [PastedImage]) {
+        let key = target
+        let message = RunAction.message(key, text: text, images: images.map(\.json))
+        run.sessionDrafts[key] = ""
+        run.sessionImages[key] = []
+        sent()
+        Task {
+            if await run.act(message) { return }
+            if (run.sessionDrafts[key] ?? "").isEmpty && (run.sessionImages[key] ?? []).isEmpty {
+                run.sessionDrafts[key] = text
+                run.sessionImages[key] = images
             }
         }
     }

@@ -105,6 +105,7 @@ struct Suggestions: View {
                                 Button { draft = r.completion } label: {
                                     HStack(spacing: 10) {
                                         Text(r.label).font(.system(.callout, design: .monospaced)).lineLimit(1)
+                                        if let from = r.from { Text(from).font(.caption2).foregroundStyle(.tertiary).lineLimit(1) }
                                         Text(r.detail).font(.caption).foregroundStyle(.secondary).lineLimit(1)
                                         Spacer()
                                     }
