@@ -766,3 +766,18 @@ async fn a_turn_stopped_short_is_on_record_with_its_reason() {
     );
     let _ = std::fs::remove_dir_all(&h.dir);
 }
+
+/// A notice the agent sends (Janus offers `session.notices`) is on record for the session to
+/// show; it does not go back to the agent.
+#[tokio::test(flavor = "multi_thread")]
+async fn an_agents_notice_is_on_record() {
+    let h = harness("chat-notice", &[("lead", false), ("m1", true)], json!({}));
+    let id = chat(&h, "m1", "[notice] 你好").await;
+    wait_until(&h.app, &id, "the reply", |e| replied(e, "[notice] 你好")).await;
+    let evs = events(&h.app, &id);
+    let notice = evs.iter().find(|e| e.kind.as_str() == "session.notice").expect("the notice");
+    let d = notice.data.as_ref().unwrap();
+    assert_eq!((d["severity"].as_str(), d["title"].as_str()), (Some("warning"), Some("MCP server unavailable")));
+    assert_eq!(d["description"], "Continuing without it.");
+    let _ = std::fs::remove_dir_all(&h.dir);
+}

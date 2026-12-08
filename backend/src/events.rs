@@ -100,6 +100,8 @@ wire_enum! {
         SessionInterrupted = "session.interrupted",
         /// The agent ended a turn short of done (`StopReason`).
         TurnStopped = "turn.stopped",
+        /// A notice the agent put in front of the person (ACP `notice`).
+        SessionNotice = "session.notice",
         ControlTaken = "control.taken",
         ControlReleased = "control.released",
         // Requests that wait on someone

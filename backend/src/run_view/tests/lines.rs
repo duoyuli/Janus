@@ -159,6 +159,32 @@ fn a_turn_stopped_short_says_what_to_do() {
     assert_eq!(said(&en, 5).0, "⚠ The reply hit its length limit and stopped midway · You can ask it to go on");
 }
 
+/// A notice from the agent shows in its words, coloured by its severity.
+#[test]
+fn an_agents_notice_is_coloured_by_its_severity() {
+    let mut log = goal_run();
+    log.add(ev("session.notice").actor("researcher").task("T1").data(json!({
+        "severity": "warning", "title": "MCP server unavailable", "description": "Continuing without it.",
+    })));
+    log.add(
+        ev("session.notice")
+            .actor("researcher")
+            .task("T1")
+            .data(json!({ "severity": "error", "title": "Login expired" })),
+    );
+    log.add(
+        ev("session.notice").actor("researcher").task("T1").data(json!({ "severity": "_custom", "title": "Rerouted" })),
+    );
+    let v = log.view();
+    let said = |seq: i64| match &v.lines[&seq] {
+        Line::Note { text, tone } => (text.clone(), *tone),
+        other => panic!("{other:?}"),
+    };
+    assert_eq!(said(5), ("⚠ MCP server unavailable · Continuing without it.".into(), Some(Tone::Amber)));
+    assert_eq!(said(6), ("✕ Login expired".into(), Some(Tone::Red)));
+    assert_eq!(said(7), ("ⓘ Rerouted".into(), Some(Tone::Gray)), "an unknown severity reads as plain information");
+}
+
 /// Notes from Janus carry their mark and colour; a lead's edit after delegating is a warning.
 #[test]
 fn notes_carry_their_mark() {

@@ -88,6 +88,17 @@ pub fn event_for(u: &Value, turn: &mut Turn) -> Option<Shown> {
             let controls = crate::agents::session_options(&json!({ "configOptions": u["configOptions"] }));
             Some((EventKind::SessionControls, "会话选项已更新".into(), controls))
         }
+        // Something the agent tells the person beside its work (an integration unavailable, a
+        // fallback): a line in the session, not part of what the agent is told.
+        "notice" => {
+            let title = u["title"].as_str().map(str::trim).filter(|t| !t.is_empty())?;
+            let description = u["description"].as_str().map(str::trim).filter(|t| !t.is_empty());
+            Some((
+                EventKind::SessionNotice,
+                crate::text::clip(title, 80),
+                json!({ "severity": u["severity"], "title": title, "description": description }),
+            ))
+        }
         "usage_update" => Some((
             EventKind::SessionUsage,
             String::new(),

@@ -369,6 +369,20 @@ fn line(c: &Ctx<'_>, e: &Event, woke: Option<i64>) -> Option<Line> {
             note(format!("{} {said}", if failed { "⚠" } else { "↺" }), failed.then_some(Tone::Amber))
         }
         EventKind::SessionPrompt => prompt_line(c, d),
+        // A notice from the agent, in its own words; its severity sets the colour.
+        EventKind::SessionNotice => {
+            let (icon, tone) = match d["severity"].as_str() {
+                Some("warning") => ("⚠", Some(Tone::Amber)),
+                Some("error") => ("✕", Some(Tone::Red)),
+                _ => ("ⓘ", Some(Tone::Gray)),
+            };
+            let title = text(&d["title"]);
+            let said = match d["description"].as_str().filter(|t| !t.is_empty()) {
+                Some(more) => format!("{title} · {more}"),
+                None => title,
+            };
+            note(format!("{icon} {said}"), tone)
+        }
         // The agent ended its turn short of done: what happened, and what the person can do.
         EventKind::TurnStopped => {
             let said = match d["reason"].as_str().and_then(StopReason::parse) {

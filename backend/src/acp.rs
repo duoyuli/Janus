@@ -145,6 +145,9 @@ impl AcpConn {
                                     "fs": { "readTextFile": false, "writeTextFile": false },
                                     "terminal": false,
                                     "elicitation": { "form": {}, "url": {} },
+                                    // Notices (a server unavailable, a fallback) are shown as a
+                                    // line in the session, never passed back to the agent.
+                                    "session": { "notices": {} },
                                     // AIR clients get the goal extension and the AIR tool-call report.
                                     "_meta": { "jetbrains": { "air": {} } }
                                 },
