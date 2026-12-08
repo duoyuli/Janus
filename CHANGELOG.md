@@ -4,6 +4,14 @@ Janus 的版本按日期命名，新版本写在最上面，每节列出这一�
 
 Janus versions are named by date, newest first. Each section lists the changes of that version: what people can see, and bug fixes, performance and stability improvements (internal ones included), in Chinese and then in English. Write the section for a version in `CHANGELOG.md` before releasing it: the `Release` workflow uses that section as the GitHub Release notes and fails when there is no `## <version>` section. A release candidate (RC) gets a section too, titled with its version (`## 2026.11.27-rc.1`); when its changes ship in a stable version, merge those RC sections into the stable one. See [CI and releases](docs/operations/20261101-ci_release.md#release) for the format and the release steps. This file keeps the current month; earlier versions are archived by month in [docs/changelog/](docs/changelog/): [November 2026](docs/changelog/CHANGELOG-2026-11.md).
 
+## 2026.12.08.5
+
+- 改进：自己加的 MCP 服务器，卡片上多了「也收」开关，一键在「只查不收」和「也收」之间切换。打开后马上收一遍，卡片上直接改「想收什么」；关掉回到只查，写过的「想收什么」留着。原来的「也收它的内容…」去掉了。
+- 改进：「想收什么」下面的说明写清它怎么用：收集的 Agent 不是先全收再过滤，而是照这段话去查，再一条条决定收还是跳过；写清去哪找、要什么、不要什么；它只收进来写摘要，不替你处理。
+
+- Improved: a server you added has a Collect too switch on its card, turning it between only looked into and collected from. Turned on, it collects at once and you change what to collect right on the card; turned off, it is only looked into again and what you wrote is kept. Collect From It Too… is gone.
+- Improved: the note under What to collect says how it is used: the collecting agent doesn't take everything and filter it, it looks things up by these words and keeps or skips each; say where to look and what you want and don't; it only collects and summarizes, it doesn't act for you.
+
 ## 2026.12.08.4
 
 - 改进：管家的对话是一个一直在的 Agent，不再按天截断。它记得前面说过的话和查过的东西，对话长了自己整理成摘要接着聊，对话里在整理处留一行；它回答时你补的一句会插进这一轮，一条回答答两句。清空对话时摘要一起清掉。
