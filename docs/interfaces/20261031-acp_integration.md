@@ -153,7 +153,7 @@ Janus 把会话的更新转成事件（`acp_view.rs`），应用照着显示，�
 
 | ACP 更新 | 事件 | 说明 |
 | --- | --- | --- |
-| `agent_message_chunk` | `agent.message` | 回复文字。连续的片段在 1 秒没有新内容、下一次工具调用或这一轮结束时写入一条，应用把同一个 Agent 连续的几条合成一个气泡 |
+| `agent_message_chunk` | `agent.message` | 回复文字，`data.text` 存全文，不截断（只有事件的一行摘要 `text` 截到 80 字）。连续的片段在 1 秒没有新内容、下一次工具调用或这一轮结束时写入一条，应用把同一个 Agent 连续的几条合成一个气泡 |
 | `agent_thought_chunk` | `agent.thought` | 思考，和回复同时写入，应用中默认折叠 |
 | `tool_call`（还没完成） | `tool.started` | 进行中的工具调用，`data.live` 为 `true`；完成后由同一 `callId` 的 `tool.call` 替换 |
 | `tool_call_update`（完成或失败） | `tool.call` | 带 `data.callId`；内容里的文件改动（`diff`）记在 `data.diffs`（`path`、`old`、`new`，每一边最多约 12000 字节） |
@@ -187,7 +187,7 @@ Janus 仍然声明不提供文件读写和终端（`clientCapabilities.fs`、`te
 
 | `kind` | 内容 |
 | --- | --- |
-| `say` | 还没写成事件的回复（`text`，和事件一样最多约 8000 字）和思考（`thought`，最后约 4000 字） |
+| `say` | 还没写成事件的回复（`text`：全部，超过约 8000 字时只带结尾，从那一段的第一个换行起，让预览跟着 Agent 写的地方增长；写成的事件仍是全文）和思考（`thought`，最后约 4000 字） |
 | `tool` | 运行中的一次工具调用：`callId`、`title`、`tool`（ACP 的 `kind`）、`input`、`status`，以及 `output`：到目前为止的输出，只取最后 16 行、约 4000 字 |
 | `end` | 这一轮结束了，无论正常返回、出错还是被打断；它预览过的内容要么已经写成事件，要么不会再有 |
 

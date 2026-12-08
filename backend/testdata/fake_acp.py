@@ -41,7 +41,7 @@ A prompt that is not a task's and names "[write <file>]" appends to that file in
 edit as a tool call and ends the turn (a lead asked for more work after delivery); with "[commit]" in it too, the agent commits everything there first.
 A chat with one digital employee (a session in a `/chats/` directory) logs "chat session <cwd>" and answers every
 prompt "回复：<prompt>" ("[slow]" in it keeps the turn going until it is cancelled; "[hold]" until
-FAKE_DIR/chat-go exists, which it then removes; "[stream]" writes the reply in 40
+FAKE_DIR/chat-go exists, which it then removes; "[long]" first says 500 numbered lines; "[stream]" writes the reply in 40
 lines, one chunk every 0.15 s, as an agent writing a long answer does; "[work]" first works in five steps of
 thinking, running a command and saying something, pausing after each so its words go on record mid-turn;
 "[ask-diff]" first asks to approve writing a 300-line file; "[run-long]" first runs a command for
@@ -510,6 +510,9 @@ def prompt(msg):
                 if wait_cancel(0.2):
                     return {"stopReason": "cancelled"}
             os.remove(go)
+        if "[long]" in text:
+            # A reply longer than any preview: 500 numbered lines, then the answer.
+            say(sid, "".join(f"第 {i + 1} 行：一段很长的回复，结尾也要留在记录里。\n" for i in range(500)))
         if "[stream]" in text:
             for i in range(40):
                 say(sid, f"第 {i + 1} 行：一边写一边出现在会话里，视图跟着往下走。\n\n")

@@ -429,16 +429,15 @@ impl App {
     /// Agent text since the last tool call becomes one `agent.message` event, so the session reads like a chat.
     /// Text streams in pieces; each piece keeps its own whitespace, so pieces joined back
     /// together (the app's bubble, the lead's summary) are the text the agent wrote, code blocks
-    /// and line breaks included.
+    /// and line breaks included. Kept whole: only the event's one-line text is cut.
+    // @project-doc docs/interfaces/20261031-acp_integration.md#session_view
     pub(super) fn flush_message(&self, run: &Run, out: &str, flushed: &mut usize, ctx: &Ctx<'_>) {
         let raw = &out[*flushed..];
         *flushed = out.len();
         if raw.trim().is_empty() {
             return;
         }
-        let e = ev(EventKind::AgentMessage, ctx.agent, clip(raw.trim(), 80))
-            .data(json!({ "text": clip(raw, 8000) }))
-            .scope(ctx);
+        let e = ev(EventKind::AgentMessage, ctx.agent, clip(raw.trim(), 80)).data(json!({ "text": raw })).scope(ctx);
         self.emit(run, e);
     }
 

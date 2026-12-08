@@ -20,6 +20,8 @@ pub(super) const LIVE_EVERY: Duration = Duration::from_millis(100);
 /// A running command's output in a preview: its last lines, as the agent's own terminal ends.
 const TAIL_LINES: usize = 16;
 const TAIL_CHARS: usize = 4000;
+/// How much of a reply a preview carries; the reply itself is recorded whole.
+const SAID_CHARS: usize = 8000;
 
 impl App {
     /// Send one frame of a session's preview. `seq` is the run's newest event when the frame is
@@ -44,7 +46,7 @@ impl App {
             self.live(
                 run,
                 ctx,
-                json!({ "kind": "say", "text": clip(unshown, 8000), "thought": crate::text::tail(&turn.thought, TAIL_CHARS) }),
+                json!({ "kind": "say", "text": said_tail(unshown), "thought": crate::text::tail(&turn.thought, TAIL_CHARS) }),
             );
         }
         for id in std::mem::take(&mut turn.live_tools) {
@@ -79,6 +81,19 @@ pub(super) fn live_due(turn: &crate::acp_view::Turn) -> Option<tokio::time::Inst
     }
     let wait = (turn.live_at + LIVE_EVERY.as_millis() as i64 - now_ms()).max(0) as u64;
     Some(tokio::time::Instant::now() + Duration::from_millis(wait))
+}
+
+/// The text a preview shows of a reply not on record yet: all of it, or, past `SAID_CHARS`, its
+/// end from the first line break there, so the preview keeps growing where the agent writes.
+fn said_tail(unshown: &str) -> String {
+    let tail = crate::text::tail(unshown, SAID_CHARS);
+    if tail.len() == unshown.len() {
+        return tail;
+    }
+    match tail.split_once('\n') {
+        Some((_, rest)) if !rest.trim().is_empty() => rest.to_string(),
+        _ => tail,
+    }
 }
 
 /// A running tool's output so far, from its content or raw output, as its last lines.
@@ -118,6 +133,15 @@ mod tests {
         assert!(t.starts_with("line 25\n") && t.ends_with("line 40"), "{t}");
         assert_eq!(tool_tail(&json!({ "rawOutput": { "stdout": "ok\n" } })), "ok");
         assert_eq!(tool_tail(&json!({})), "");
+    }
+
+    #[test]
+    fn a_long_reply_previews_its_end_from_a_line_break() {
+        assert_eq!(said_tail("short"), "short");
+        let long: String = (1..=2000).map(|i| format!("第 {i} 行\n")).collect();
+        let t = said_tail(&long);
+        assert!(t.ends_with("第 2000 行\n") && t.starts_with("第 "), "{}", &t[..20]);
+        assert!(t.chars().count() <= SAID_CHARS);
     }
 
     #[test]

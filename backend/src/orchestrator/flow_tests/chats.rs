@@ -724,3 +724,24 @@ async fn a_steer_without_an_answer_is_not_sent_again() {
     wait_until(&h.app, &id, "the refused message as a turn", |e| replied(e, "再补一句")).await;
     let _ = std::fs::remove_dir_all(&h.dir);
 }
+
+/// A long reply is recorded whole, its end included: only the event's one-line text is cut.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_long_reply_is_kept_whole() {
+    let h = harness("chat-long-reply", &[("lead", false), ("m1", true)], json!({}));
+    let id = chat(&h, "m1", "[long] 写长一点").await;
+    wait_until(&h.app, &id, "the reply", |e| {
+        e.iter().any(|x| {
+            x.kind.as_str() == "agent.message" && x.data.as_ref().unwrap()["text"].as_str().unwrap().contains("回复：")
+        })
+    })
+    .await;
+    let said: String = events(&h.app, &id)
+        .iter()
+        .filter(|e| e.kind.as_str() == "agent.message")
+        .map(|e| e.data.as_ref().unwrap()["text"].as_str().unwrap().to_string())
+        .collect();
+    assert!(said.chars().count() > 12_000, "{}", said.chars().count());
+    assert!(said.contains("第 500 行：") && said.ends_with("回复：[long] 写长一点"), "the end is kept");
+    let _ = std::fs::remove_dir_all(&h.dir);
+}
