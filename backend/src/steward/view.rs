@@ -73,14 +73,9 @@ fn log_line(e: &LogEntry, l: Lang) -> String {
             d.goal
         ),
         LogData::Relayed(r) => tr!(l, "转给「{}」团队：{}", "Passed on to the {} team: {}", r.team, r.text),
-        LogData::Answered(a) => tr!(
-            l,
-            "替你回答了「{}」团队的提问 #{}：{}",
-            "Answered the {} team's question #{} for you: {}",
-            a.team,
-            a.n,
-            a.answer
-        ),
+        LogData::Answered(a) => {
+            tr!(l, "替你回复了「{}」团队的 #{}：{}", "Replied to the {} team's #{} for you: {}", a.team, a.n, a.answer)
+        }
         LogData::Stopped(s) => tr!(l, "停止了「{}」团队的任务", "Stopped the {} team's run", s.team),
         LogData::TidyLooked(t) => match t.plan {
             Some(_) => tr!(

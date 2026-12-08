@@ -42,12 +42,12 @@ use serde::Serialize;
 use serde_json::{Value, json};
 use std::collections::{BTreeMap, HashMap, HashSet};
 
-pub use board::BoardFacts;
+pub use board::{BoardFacts, OpenFact, OpenKind};
 pub use card::{Pill, Tone, pending, row_label, row_title};
 pub use inbox::{Candidate, InboxEntry, inbox_entries};
 pub use review::Review;
 pub use state::*;
-pub use words::Words;
+pub use words::{Words, always_note};
 
 /// Everything one fold keeps: the run's state, what the board needs besides it, the events the
 /// conversations show, the lines each of their changes shows, and the run's Markdown files.

@@ -134,6 +134,7 @@
 - [GitHub 用 Janus 自己的 OAuth 应用，Gmail 用应用专用密码走 IMAP](20261206-connector_sign_in.md)：GitHub 浏览器授权只请求 `notifications`，Gmail 用 IMAP 只读。阅读时机：修改 GitHub 或 Gmail 怎样登录、Gmail 怎样读之前。
 - [管家读本机的日历、提醒事项和备忘录，只走 macOS 的授权](20261206-steward_apple_apps.md)：由同签名的 `janus-apple` 经 macOS 授权读取，不读数据库和文件。阅读时机：修改管家读本机哪些应用、怎样请求授权之前。
 - [管家的 Wiki 同步到用户自己的 Git 仓库](20261207-wiki_git_remote.md)：只用用户填的 https 或 SSH 地址，先测试五项再连接，用本机 Git 的登录；合并不变基，冲突按作者分，管家只能在两边原文里挑。阅读时机：修改 Wiki 同步到哪里、怎样合并外面来的提交之前。
+- [管家按用户的回复处理团队的批准和表单](20261208-steward_answers_approvals.md)：用户用自己的话回复「等你批准 #N」「等你填写 #N」，管家经 `answer_team` 选项、转补充、填表；读过外部内容的那次唤醒不处理，验收仍只在 Mac。阅读时机：修改管家能替用户对团队的请求做什么之前。
 - [管家去掉「永远不读」](20261207-steward_no_never_read.md)：不再按内容拦下验证码、银行账单和证件号，连接器的跳过、红线和同意照旧。阅读时机：想让管家按内容挡住某类信息之前。
 
 ## 历史决策

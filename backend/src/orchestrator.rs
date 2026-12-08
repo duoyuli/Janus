@@ -80,8 +80,8 @@ mod tests;
 mod turn;
 mod views;
 
-pub use actions::{ActionReply, ActionRequest, Refused, RunAction, SessionTarget};
-use actions::{Decision, InputAction};
+use actions::Decision;
+pub use actions::{ActionReply, ActionRequest, InputAction, Refused, RunAction, SessionTarget};
 use attempts::*;
 use board::*;
 use board_tools::*;

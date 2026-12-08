@@ -398,15 +398,7 @@ impl Words {
                     _ => None,
                 };
                 let label = word.map(str::to_owned).unwrap_or_else(|| name.clone());
-                let note = match kind.as_str() {
-                    "allow_always" => Some(
-                        l.pick("之后同类操作不再询问", "Future operations of this kind will be allowed automatically"),
-                    ),
-                    "reject_always" => Some(
-                        l.pick("之后同类操作直接拒绝", "Future operations of this kind will be denied automatically"),
-                    ),
-                    _ => None,
-                };
+                let note = always_note(&kind, l);
                 let own = (!name.is_empty() && name != label)
                     .then(|| tr!(l, "Agent 的原话：{}", "Agent’s wording: {}", name));
                 let help = note.map(str::to_owned).into_iter().chain(own).collect::<Vec<_>>().join(l.pick("。", ". "));
@@ -556,4 +548,18 @@ fn setup_line(m: &Value, lang: Lang) -> String {
         .filter(|p| !p.is_empty())
         .collect::<Vec<_>>()
         .join(" · ")
+}
+
+/// What an approval option of kind `kind` does past this once: an "always" option's effect on
+/// what the agent asks next; none for the others.
+pub fn always_note(kind: &str, l: Lang) -> Option<&'static str> {
+    match kind {
+        "allow_always" => {
+            Some(l.pick("之后同类操作不再询问", "Future operations of this kind will be allowed automatically"))
+        }
+        "reject_always" => {
+            Some(l.pick("之后同类操作直接拒绝", "Future operations of this kind will be denied automatically"))
+        }
+        _ => None,
+    }
 }

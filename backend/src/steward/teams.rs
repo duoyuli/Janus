@@ -19,7 +19,7 @@ use crate::db::{
 };
 use crate::events::EventKind;
 use crate::lang::{Lang, tr};
-use crate::orchestrator::{ActionRequest, App, Origin, Refused, RunAction, SessionTarget};
+use crate::orchestrator::{ActionRequest, App, InputAction, Origin, Refused, RunAction, SessionTarget};
 use crate::run_view::{goal_title, row_label, row_title};
 use crate::status::{RunKind, RunStatus};
 use crate::text::{Clock, clip};
@@ -93,11 +93,17 @@ pub(super) fn definitions(l: Lang) -> Vec<Value> {
             "answer_team",
             tr!(
                 l,
-                "用户回答了团队的提问（对话里的「提问 #N」）时，把回答转过去。answer 写用户选了什么、怎么说的，不替用户做决定。Janus 会附上用户的原话。",
-                "When the person answered a team's question (\"Question #N\" in the conversation), pass the answer on. `answer` is what the person chose and said; never decide for them. Janus adds the person's own words."
+                "用户回复了对话里团队的 #N（提问、等你批准、等你填写）时，按用户的意思处理，不替用户做决定。choice 写用户选的那一项的字母（A、B……，#N 里列着）；批准必须选一项。answer 写选项之外用户要转达的话，没选选项时就是用户的回答；没有就空着。填写时 content 按字段名写要填的值；用户不想填时 decline 为 true。Janus 会附上用户的原话。",
+                "When the person replied to a team's #N in the conversation (a question, an approval, a form), act on what they meant; never decide for them. `choice` is the letter of the option they picked (A, B, …, as #N lists them); an approval needs one. `answer` is what else they want passed on, or their answer when they picked no option; empty when there is nothing. For a form, `content` holds the values by field name; `decline` true when they will not fill it in. Janus adds the person's own words."
             ),
-            json!({ "n": { "type": "integer" }, "answer": { "type": "string" } }),
-            &["n", "answer"],
+            json!({
+                "n": { "type": "integer" },
+                "choice": { "type": "string" },
+                "answer": { "type": "string" },
+                "content": { "type": "object" },
+                "decline": { "type": "boolean" },
+            }),
+            &["n"],
         ),
         tool(
             "stop_team",
@@ -205,6 +211,48 @@ fn refused(r: Refused) -> anyhow::Error {
     }
 }
 
+/// The person's reply to #N, as the steward passes it on (`answer_team`).
+struct Reply {
+    n: i64,
+    /// The letter of the option they picked, or its words; empty when they picked none.
+    choice: String,
+    /// What else they said, or their answer when they picked no option.
+    answer: String,
+    /// A form's values, by field.
+    content: Value,
+    /// They will not fill the form in.
+    decline: bool,
+}
+
+/// Which of `options` choice `c` names: its letter, or its words.
+fn chosen(options: &[String], c: &str) -> Option<usize> {
+    let c = c.trim().trim_end_matches(['.', '、', '。']).trim();
+    let by_letter = c.chars().next().filter(|_| c.chars().count() == 1).map(|ch| ch.to_ascii_uppercase());
+    if let Some(ch) = by_letter.filter(char::is_ascii_uppercase) {
+        let i = (ch as u8 - b'A') as usize;
+        return (i < options.len()).then_some(i);
+    }
+    let c = c.to_lowercase();
+    let words: Vec<String> = options.iter().map(|o| o.to_lowercase()).collect();
+    words.iter().position(|o| *o == c).or_else(|| words.iter().position(|o| o.starts_with(&c)))
+}
+
+/// The values a form is filled in with: every field it must have, given.
+fn form_content(schema: &Value, content: &Value, n: i64, l: Lang) -> Result<Value> {
+    let fields = || super::team_notes::form_fields(schema, l).join("\n");
+    let Some(given) = content.as_object() else {
+        bail!("#{n} 是一张表：content 按字段名写要填的值，用户不想填时 decline 为 true。字段：\n{}", fields())
+    };
+    let missing: Vec<String> = crate::run_view::texts(&schema["required"])
+        .into_iter()
+        .filter(|k| given.get(k).is_none_or(|v| v.is_null() || v.as_str().is_some_and(|s| s.trim().is_empty())))
+        .collect();
+    if !missing.is_empty() {
+        bail!("#{n} 还缺必填的 {}：问用户要，不要替用户编。字段：\n{}", missing.join("、"), fields());
+    }
+    Ok(content.clone())
+}
+
 /// A run's state in words, with where it waits in the queue.
 fn state_line(row: &RunRow, l: Lang) -> String {
     row_label(row, l).text
@@ -297,8 +345,14 @@ impl App {
             "delegate" => self.delegate(wake, &settings, &s("workspace"), &s("goal"), &s("context"), l),
             "tell_team" => self.tell_team(wake, &settings, &s("run"), &s("text"), l).await,
             "answer_team" => {
-                let n = args["n"].as_i64().context("n 要写提问的编号")?;
-                self.answer_team(wake, &settings, n, &s("answer"), l).await
+                let reply = Reply {
+                    n: args["n"].as_i64().context("n 要写 #N 的编号")?,
+                    choice: s("choice"),
+                    answer: s("answer"),
+                    content: args["content"].clone(),
+                    decline: args["decline"].as_bool().unwrap_or(false),
+                };
+                self.answer_team(wake, &settings, &reply, l).await
             }
             "stop_team" => {
                 let (_, ws, row) = self.passed_on(&settings, &s("run"))?;
@@ -374,6 +428,9 @@ impl App {
             vec![tr!(l, "「{}」团队 · {} · {}", "{} team · {} · {}", ws.name, row_title(row, l), state_line(row, l))];
         for o in &asks.open {
             out.push(tr!(l, "等用户处理：{} · {}", "Waits on the person: {} · {}", o.title, clip(&o.text, 300)));
+            out.extend(
+                super::team_notes::lettered(&super::team_notes::choices(o, l)).into_iter().map(|c| format!("  {c}")),
+            );
         }
         if let Some(r) = &asks.result {
             out.push(tr!(l, "交付：{}", "Delivered: {}", clip(&crate::orchestrator::delivery_text(&r.d), 1500)));
@@ -664,14 +721,21 @@ impl App {
         Ok(tr!(l, "已转给「{}」团队的负责人。", "Passed on to the {} team's lead.", ws.name))
     }
 
-    /// Answer question `n` of the conversation with what the person said: only a question still
-    /// open, of a run it passed on, that the person saw before writing.
-    async fn answer_team(self: &Arc<Self>, wake: &Wake, s: &Settings, n: i64, answer: &str, l: Lang) -> Result<String> {
+    /// Act on #N of the conversation as the person replied: answer a question, decide an
+    /// approval, fill in a form or not; only one still open, of a run it passed on, that the
+    /// person saw before writing. An approval or a form is left alone when the wake read words
+    /// from outside, which could have asked for it.
+    async fn answer_team(self: &Arc<Self>, wake: &Wake, s: &Settings, r: &Reply, l: Lang) -> Result<String> {
+        use crate::db::TeamNoteKind;
         let said = answering(wake)?;
+        let n = r.n;
         let (note, at, weixin_at) = self.db.team_note_numbered(n)?.with_context(|| format!("对话里没有 #{n}"))?;
-        if note.kind != crate::db::TeamNoteKind::Question {
-            bail!("#{n} 不是提问：批准和填写只能由用户在 Mac 或手机网页上处理");
-        }
+        let event = match note.kind {
+            TeamNoteKind::Question => EventKind::QuestionEscalated,
+            TeamNoteKind::Approval => EventKind::ApprovalRequested,
+            TeamNoteKind::Input => EventKind::InputRequested,
+            _ => bail!("#{n} 不是在等用户回复的提问、批准或填写"),
+        };
         // Seen where they said it: in WeChat, once it went there before their message.
         let seen = match (said.via, note.weixin) {
             (Via::Weixin, Some(WeixinDelivery::Sent | WeixinDelivery::Partial)) => {
@@ -683,34 +747,104 @@ impl App {
         if !seen {
             bail!("用户写这条消息时还没看到 #{n}");
         }
-        if answer.is_empty() {
-            bail!("answer 要写");
+        if wake.outside && note.kind != TeamNoteKind::Question {
+            bail!(
+                "这次回答读过通知、文件夹或连接器的内容，那里的文字可能冒充用户：批准和填写不在这次做。告诉用户为了安全，请再回复一次 #{n}"
+            );
         }
         let (_, ws, row) = self.passed_on(s, &note.run)?;
         let key = note.key.clone().unwrap_or_default();
-        if !self.run_asks(&row, l)?.open.iter().any(|o| o.decision == key) {
-            bail!("#{n} 已经有人回答过了，或者团队撤回了");
-        }
-        let task = self
-            .db
-            .events_of_kinds(&row.id, &[EventKind::QuestionEscalated])?
-            .into_iter()
-            .find(|e| e.seq == note.seq)
-            .and_then(|e| e.task)
-            .unwrap_or_default();
+        let asks = self.run_asks(&row, l)?;
+        let o = asks
+            .open
+            .iter()
+            .find(|o| o.decision == key)
+            .with_context(|| format!("#{n} 已经有人处理过了，或者团队撤回了"))?;
+        let e = self.db.events_of_kinds(&row.id, &[event])?.into_iter().find(|e| e.seq == note.seq);
+        let task = e.as_ref().and_then(|e| e.task.clone()).unwrap_or_default();
         let words = quoted(&said.text, said.via, said.at, &self.clock(), l);
-        let note_text = tr!(
-            l,
-            "用户经管家转述的回答。原话：{words}",
-            "The person's answer, passed on by their steward. Their own words: {words}"
-        );
-        let action = RunAction::Answer { key, task, answer: answer.to_string(), note: note_text };
+        let options = super::team_notes::choices(o, l);
+        let picked = match r.choice.as_str() {
+            "" => None,
+            c => Some(chosen(&options, c).with_context(|| {
+                format!("#{n} 没有选项 {c}。选项：\n{}", super::team_notes::lettered(&options).join("\n"))
+            })?),
+        };
+        // What the person said beyond the option, passed on to the session that asked.
+        let more = (!r.answer.is_empty()).then(|| {
+            tr!(
+                l,
+                "来自用户的管家，转述用户对 #{n} 的补充：{}\n\n用户的原话：{words}",
+                "From the person's steward, passing on what they added to #{n}: {}\n\nTheir own words: {words}",
+                r.answer
+            )
+        });
+        let (action, more, done) = match note.kind {
+            TeamNoteKind::Question => {
+                let answer = match (picked, r.answer.as_str()) {
+                    (Some(i), "") => options[i].clone(),
+                    (Some(i), more) => tr!(l, "{}；{more}", "{}; {more}", options[i]),
+                    (None, "") => bail!("answer 要写用户的回答，或者 choice 写用户选的那一项"),
+                    (None, answer) => answer.to_string(),
+                };
+                let note_text = tr!(
+                    l,
+                    "用户经管家转述的回答。原话：{words}",
+                    "The person's answer, passed on by their steward. Their own words: {words}"
+                );
+                (RunAction::Answer { key, task, answer: answer.clone(), note: note_text }, None, answer)
+            }
+            TeamNoteKind::Approval => {
+                let Some(i) = picked else {
+                    bail!(
+                        "批准要用户选一项，choice 写它的字母。选项：\n{}\n用户没说清选哪项就先问",
+                        super::team_notes::lettered(&options).join("\n")
+                    )
+                };
+                let action: RunAction = serde_json::from_value(o.actions[i].body.clone())?;
+                let label = o.actions[i].label.clone();
+                let done = if r.answer.is_empty() { label } else { tr!(l, "{label}；{}", "{label}; {}", r.answer) };
+                (action, more, done)
+            }
+            _ => {
+                if o.mode == "url" {
+                    bail!("#{n} 要打开链接填写，只能由用户在 Mac 或手机网页上处理");
+                }
+                let agent = e.as_ref().map(|e| crate::run_view::text(&e.data.clone().unwrap_or_default()["agent"]));
+                let agent = agent.unwrap_or_default();
+                let (action, content) = if r.decline {
+                    (InputAction::Decline, Value::Null)
+                } else {
+                    let schema =
+                        e.as_ref().and_then(|e| e.data.as_ref()).map(|d| d["schema"].clone()).unwrap_or_default();
+                    (InputAction::Accept, form_content(&schema, &r.content, n, l)?)
+                };
+                let done = match action {
+                    InputAction::Decline => tr!(l, "不填", "not filled in"),
+                    _ => tr!(l, "填写：{content}", "filled in: {content}"),
+                };
+                let done = if r.answer.is_empty() { done } else { tr!(l, "{done}；{}", "{done}; {}", r.answer) };
+                (RunAction::Input { key, task: task.clone(), agent, action, content }, more, done)
+            }
+        };
+        let session = match &action {
+            RunAction::Approve { task, agent, .. } | RunAction::Input { task, agent, .. } => {
+                SessionTarget { agent: agent.clone(), task: task.clone() }
+            }
+            _ => SessionTarget::default(),
+        };
         self.request_action(&row.id, &ActionRequest { command_id: None, expected_sequence: None, action })
             .await
             .map_err(refused)?;
-        let answered = AnsweredLog { run: row.id, team: ws.name.clone(), n, answer: clip(answer, 300) };
+        if let Some(text) = more {
+            let message = RunAction::Message { text, images: vec![], to: session };
+            self.request_action(&row.id, &ActionRequest { command_id: None, expected_sequence: None, action: message })
+                .await
+                .map_err(refused)?;
+        }
+        let answered = AnsweredLog { run: row.id, team: ws.name.clone(), n, answer: clip(&done, 300) };
         log(self, wake, LogData::Answered(answered))?;
-        Ok(tr!(l, "已把回答转给「{}」团队。", "The answer went to the {} team.", ws.name))
+        Ok(tr!(l, "已把 #{n} 的回复转给「{}」团队：{done}", "Passed #{n}'s reply on to the {} team: {done}", ws.name))
     }
 
     /// Why run `row` the steward passed on cannot be stopped: it delivered or ended. None while
@@ -771,15 +905,15 @@ impl App {
              - 用户要你做的事适合交给团队时，用 delegate：goal 写清要达成什么，context 只写团队用得上、它又不知道的背景；用户的原话由 Janus 附上。\n\
              - 拿不准交给哪个团队就先问用户，不要猜；没有合适的团队就直说。你不能建工作区、改团队。\n\
              - delegate 回答起草了的，照它说的告诉用户怎么确认，不要说已经派出。\n\
-             - 团队的提问、交付、失败由 Janus 写进对话（提问带编号 #N）。用户回答提问时用 answer_team，转述用户选了什么，不替用户决定；补充要求用 tell_team；要停用 stop_team。只对你派出的任务这样做。\n\
-             - 批准、填写表单、验收只能由用户在 Mac 或手机网页上做，你没有这些工具。",
+             - 团队的提问、等你批准、等你填写、交付、失败由 Janus 写进对话，前三种带编号 #N。用户回复 #N 时用 answer_team：用户选了哪项就写 choice，还说了别的就写进 answer，填写就按字段写 content；不替用户决定，拿不准用户选哪项、要填什么就先问。补充要求用 tell_team；要停用 stop_team。只对你派出的任务这样做。\n\
+             - 验收只能由用户在 Mac 或手机网页上做，你没有这个工具。",
             "Teams (workspaces the person lets you pass work to; details with list_teams):\n{list}\n\n\
              Passing work to a team:\n\
              - When what the person asks suits a team, use delegate: `goal` says what is to be achieved, `context` only background the team needs and does not know; Janus adds the person's own words.\n\
              - When unsure which team, ask the person; never guess. When no team fits, say so. You cannot create workspaces or change teams.\n\
              - When delegate says it drafted, tell the person how to send it as it says; never say it went.\n\
-             - Janus writes the teams' questions, deliveries and failures into the conversation (questions numbered #N). When the person answers a question, use answer_team with what they chose, never deciding for them; more to a goal goes with tell_team; stop with stop_team. Only for runs you passed on.\n\
-             - Approving, filling in forms and accepting are for the person, on the Mac or the phone's web page; you have no tools for them."
+             - Janus writes the teams' questions, approvals, forms, deliveries and failures into the conversation, the first three numbered #N. When the person replies to #N, use answer_team: the option they picked as `choice`, anything else they said in `answer`, a form's values by field in `content`; never decide for them, and ask when unsure which option they mean or what to fill in. More to a goal goes with tell_team; stop with stop_team. Only for runs you passed on.\n\
+             - Accepting a delivery is for the person, on the Mac or the phone's web page; you have no tool for it."
         )))
     }
 

@@ -2,14 +2,15 @@
 //! them, an approval or a form waiting, a delivery, a failure, a stop. Janus writes each into the
 //! steward's conversation from the run's events, in words of its own, without the model; a run
 //! asked for from WeChat has them sent there too (`weixin::brief`). Each event is noted once, and
-//! numbered, so the person can answer a question by its number.
+//! numbered, so the person can answer a question, an approval or a form by its number, in their
+//! own words (`answer_team`).
 // @project-doc docs/domains/20261206-steward_teams.md#teams
 
 use crate::db::{Delegation, Event, Message, MessageKind, TeamNote, TeamNoteKind, Via, WeixinDelivery};
 use crate::events::EventKind;
 use crate::lang::{Lang, tr};
 use crate::orchestrator::App;
-use crate::run_view::{goal_title, row_title, texts};
+use crate::run_view::{OpenFact, OpenKind, goal_title, row_title, text, texts};
 use crate::text::{clip, one_line};
 use crate::util::{new_id, now_ms};
 use anyhow::Result;
@@ -40,6 +41,63 @@ fn note_kind(kind: EventKind) -> Option<TeamNoteKind> {
         EventKind::RunCancelled => TeamNoteKind::Stopped,
         _ => return None,
     })
+}
+
+/// The letter a choice goes by, as the person answers with it: A, B, …
+pub(super) fn letter(i: usize) -> char {
+    char::from(b'A' + (i % 26) as u8)
+}
+
+/// Choices as lines, each with its letter.
+pub(super) fn lettered(choices: &[String]) -> Vec<String> {
+    choices.iter().enumerate().map(|(i, c)| format!("{}. {c}", letter(i))).collect()
+}
+
+/// What the person may pick for an open ask, in their words: a question's options, an approval's
+/// (with what "always" does); none for a form.
+pub(super) fn choices(o: &OpenFact, l: Lang) -> Vec<String> {
+    match o.kind {
+        OpenKind::Approval => o
+            .actions
+            .iter()
+            .map(|a| match crate::run_view::always_note(&a.kind, l) {
+                None => a.label.clone(),
+                Some(note) => tr!(l, "{}（{note}）", "{} ({note})", a.label),
+            })
+            .collect(),
+        OpenKind::Question => texts(&o.options),
+        _ => vec![],
+    }
+}
+
+/// A form's fields, a line each: the name its answer is filled in under, its title, whether it
+/// must be filled, what it says and the values it takes.
+pub(super) fn form_fields(schema: &Value, l: Lang) -> Vec<String> {
+    let required = texts(&schema["required"]);
+    let Some(fields) = schema["properties"].as_object() else { return vec![] };
+    fields
+        .iter()
+        .map(|(key, f)| {
+            let title = text(&f["title"]);
+            let mut line = match title.as_str() {
+                "" => format!("- {key}"),
+                t if t == key => format!("- {key}"),
+                t => tr!(l, "- {t}（{key}）", "- {t} ({key})"),
+            };
+            if required.contains(key) {
+                line.push_str(l.pick("，必填", ", required"));
+            }
+            let says = text(&f["description"]);
+            if !says.is_empty() {
+                line.push_str(&tr!(l, "：{says}", ": {says}"));
+            }
+            let values = texts(&f["enum"]);
+            if !values.is_empty() {
+                line.push_str(&tr!(l, "（可选：{}）", " (one of: {})", values.join(" / ")));
+            }
+            line
+        })
+        .collect()
 }
 
 /// What a note is, in a few words: its card's line and its message's head.
@@ -112,32 +170,39 @@ impl App {
                 let asks = self.run_asks(&row, l)?;
                 let Some(o) = asks.open.iter().find(|o| Some(&o.decision) == key.as_ref()) else { return Ok(()) };
                 let text = clip(&o.text, 1500);
-                match kind {
-                    TeamNoteKind::Question => {
-                        let options: Vec<String> = texts(&o.options)
-                            .iter()
-                            .enumerate()
-                            .map(|(i, opt)| format!("{}. {opt}", char::from(b'A' + (i as u8 % 26))))
-                            .collect();
-                        // The lead's own question has its words apart, the card's text being why it asks.
-                        let mut lines = match o.question.as_str() {
-                            "" => vec![text],
-                            q if text.is_empty() || text == q => vec![clip(q, 1500)],
-                            q => vec![clip(q, 1500), tr!(l, "（{text}）", "({text})")],
-                        };
-                        lines.extend(options);
-                        if !o.recommend.is_empty() {
-                            lines.push(tr!(l, "建议：{}", "Suggested: {}", o.recommend));
-                        }
-                        lines.push(tr!(l, "直接回复就行。", "Just reply."));
-                        lines.join("\n")
-                    }
-                    _ => tr!(
-                        l,
-                        "{text}\n只能在 Mac 上的 Janus 或手机网页里处理。",
-                        "{text}\nThis is done in Janus on the Mac or on the phone's web page."
-                    ),
+                let mut lines = match kind {
+                    // The lead's own question has its words apart, the card's text being why it asks.
+                    TeamNoteKind::Question => match o.question.as_str() {
+                        "" => vec![text],
+                        q if text.is_empty() || text == q => vec![clip(q, 1500)],
+                        q => vec![clip(q, 1500), tr!(l, "（{text}）", "({text})")],
+                    },
+                    _ => vec![text],
+                };
+                lines.extend(lettered(&choices(o, l)));
+                if kind == TeamNoteKind::Input {
+                    lines.extend(form_fields(&data["schema"], l));
                 }
+                if !o.recommend.is_empty() {
+                    lines.push(tr!(l, "建议：{}", "Suggested: {}", o.recommend));
+                }
+                lines.push(match o.mode.as_str() {
+                    // A form that opens a link is filled in there, not in words.
+                    "url" => tr!(
+                        l,
+                        "要打开链接填写，只能在 Mac 上的 Janus 或手机网页里处理。",
+                        "It opens a link to fill in: this is done in Janus on the Mac or on the phone's web page."
+                    ),
+                    _ if kind == TeamNoteKind::Input => {
+                        tr!(
+                            l,
+                            "直接回复要填的内容；不想填就说不填。",
+                            "Just reply with what to fill in, or say you won't."
+                        )
+                    }
+                    _ => tr!(l, "直接回复就行。", "Just reply."),
+                });
+                lines.join("\n")
             }
             TeamNoteKind::Delivered => {
                 let mut lines = vec![clip(&crate::orchestrator::delivery_text(&data), 1500)];

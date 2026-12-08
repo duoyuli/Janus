@@ -3,14 +3,14 @@ which teams it may use, a goal passed on and what its run asks and delivers comi
 conversation, and drafts waiting for the person's go, with the stand-in sidecar and team."""
 
 from app import drawn
-from lib import wait
+from lib import task, wait
 from scenarios import scenario
 from scenarios.steward import ask, call, stand_in_sidecar
 
 
 @scenario("steward_teams", own=True, budget=60)
 def steward_teams(ctx, c):
-    """管家把事交给团队：工具栏的「与团队协作」页按四步写出流程，列出每个工作区，默认不能派，不能派时管家派不出去；设成直接派后，管家派出的任务进派发队列，来源是管家，目标里分开写着用户的原话和管家补充的背景，任务记录里标着来自管家；负责人的提问、交付由 Janus 写成带编号的团队消息进对话，用户回答「提问 #1」经管家转给负责人；设成先问我时只起草，对话上方列出草稿，在应用里改过目标再派出，在对话里回复「派N」也能派出，「不派」不派；与团队协作页列出最近派出的任务；管家记下的跟进认出是哪个团队的事，用户在应用里看过 Janus 写好的目标后一键派出，只派一次，跟进写着那个任务的状态；应用显示的每一块都和服务端的视图一致"""
+    """管家把事交给团队：工具栏的「与团队协作」页按四步写出流程，列出每个工作区，默认不能派，不能派时管家派不出去；设成直接派后，管家派出的任务进派发队列，来源是管家，目标里分开写着用户的原话和管家补充的背景，任务记录里标着来自管家；负责人的提问、协作者的批准请求、交付由 Janus 写成团队消息进对话，用户回答「提问 #1」经管家转给负责人，用自然语言回复「等你批准 #2」时管家按用户选的选项批准；设成先问我时只起草，对话上方列出草稿，在应用里改过目标再派出，在对话里回复「派N」也能派出，「不派」不派；与团队协作页列出最近派出的任务；管家记下的跟进认出是哪个团队的事，用户在应用里看过 Janus 写好的目标后一键派出，只派一次，跟进写着那个任务的状态；应用显示的每一块都和服务端的视图一致"""
     with ctx.private("steward-teams") as ctx:
         run(ctx, c)
 
@@ -22,7 +22,7 @@ def run(ctx, c):
     ctx.api("PUT", "/api/steward/settings", {"briefAt": "", "api": "openai", "baseUrl": "http://127.0.0.1:9/v1", "model": "stand-in",
                                                "key": "sk-e2e-teams-0123456789"})
     ctx.api("POST", "/api/steward/consent", {"agree": True})
-    t = ctx.team("site", members=("m1",))
+    t = ctx.team("site", members=("m1",), script={"T1": ["permission"]})
     ws = t.ws["id"]
     runs = lambda: [r for r in ctx.api("GET", f"/api/runs?workspace={ws}")["runs"] if r.get("origin") == "steward"]
 
@@ -83,10 +83,25 @@ def run(ctx, c):
     answered = r.wait_event("question.answered")
     c("深灰" in str(answered.get("data")), "用户的回答经管家转给负责人")
 
-    r.finish("结论：首页改成了深灰的深色主题。")
+    # A collaborator asks for approval: the note lists the options to reply to in words, and the
+    # option the person picked goes back.
+    r.orchestrate(task("T1", t.member("m1")))
     st = app.until(lambda s: s.get("steward") is not None and len(notes(s["steward"])) == 2 and notes(s["steward"]) == notes(server()),
-                   "应用的对话里有交付", "open steward", "steward-page home")
+                   "应用的对话里有等你批准", "open steward", "steward-page home")
     text, parts = notes(st["steward"])[1]
+    c(parts["src"] == "等你批准 #2" and "rm -rf build" in text and "A. 允许一次" in text and "B. 始终允许" in text
+      and "直接回复就行" in text and "只能在 Mac" not in text,
+      f"批准写成「等你批准 #2」的团队消息：命令和带字母的选项，直接回复就行（{text[-80:]}）")
+    app.do("open steward", "steward-page home", "shot steward-teams-approval")
+    c(drawn(app.picture("steward-teams-approval")), "应用：等你批准的卡片画出来了（steward-teams-approval.png）")
+    said = ask(ctx, "始终允许吧", call("answer_team", {"n": 2, "choice": "B"}))
+    granted = r.wait_event("approval.granted", task="T1")
+    c("Always allow" in str(granted), f"用户在对话里说的选项经管家批准（{str(said)[:60]}）")
+
+    r.finish("结论：首页改成了深灰的深色主题。")
+    st = app.until(lambda s: s.get("steward") is not None and len(notes(s["steward"])) == 3 and notes(s["steward"]) == notes(server()),
+                   "应用的对话里有交付", "open steward", "steward-page home")
+    text, parts = notes(st["steward"])[2]
     c(parts["src"] == "交付" and "首页改成了深灰的深色主题" in text, "交付写成团队消息，带着结论")
     app.do("open steward", "steward-page home", "shot steward-teams-delivered")
     c(drawn(app.picture("steward-teams-delivered")), "应用：交付的卡片画出来了（steward-teams-delivered.png）")
