@@ -195,7 +195,7 @@ struct Msg {
     let to: String
     let task: String?
     let seq: Int
-    /// Stored paths of the images sent with it; `text` still names them (see `Attach.visibleText`).
+    /// Stored paths of the images sent with it; the server takes the lines naming them out of `text`.
     let images: [String]
     let delivery: MessageDelivery
     let routedTask: String?
@@ -536,15 +536,12 @@ struct QuickAction: Equatable {
     let help: String
     let prominent: Bool
     let body: JSON
-    /// An approval option's kind (`allow_once`, `allow_always` …); empty for an answer.
-    let kind: String
 
     init(_ j: JSON) {
         label = j["label"].str
         help = j["help"].str
         prominent = j["prominent"].bool ?? false
         body = j["body"]
-        kind = j["kind"].str
     }
 }
 

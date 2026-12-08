@@ -37,13 +37,7 @@ extension AppStore {
     /// Write a group's digital employees as role files (`<id>.md`, and `<id>.png` for a picture)
     /// into a folder named after the group, inside a folder the person picks.
     func exportRoleGroup(_ group: String) async {
-        let p = NSOpenPanel()
-        p.canChooseDirectories = true
-        p.canChooseFiles = false
-        p.canCreateDirectories = true
-        p.prompt = L.text("导出到这里")
-        p.message = L.text("会在这里新建文件夹「\(group)」，每位数字员工一个 .md 文件")
-        guard p.runModal() == .OK, let base = p.url else { return }
+        guard let base = chooseFolder(prompt: L.text("导出到这里"), message: L.text("会在这里新建文件夹「\(group)」，每位数字员工一个 .md 文件"), create: true) else { return }
         let dir = base.appendingPathComponent(group, isDirectory: true)
         do {
             try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)

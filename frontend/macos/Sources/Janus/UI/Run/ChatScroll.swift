@@ -9,6 +9,19 @@ enum ChatDensity: String {
     static var current: ChatDensity { UserDefaults.janus.string(forKey: key).flatMap(ChatDensity.init(rawValue:)) ?? .summary }
 }
 
+/// How much of a conversation shows: every tool call, or the talk, the requests and the results.
+struct DensityPicker: View {
+    @Binding var density: ChatDensity
+    var body: some View {
+        Picker(L.text("显示"), selection: $density) {
+            Text(L.text("详细")).tag(ChatDensity.detail)
+            Text(L.text("摘要")).tag(ChatDensity.summary)
+        }
+        .pickerStyle(.segmented).labelsHidden().controlSize(.small).fixedSize()
+        .help(L.text("详细：每次工具调用都显示；摘要：只看对话、请求和结果"))
+    }
+}
+
 /// The conversation itself, newest at the bottom. While the person is at the bottom it follows what
 /// arrives; once they scroll up it stays where they are, and a button takes them back to the
 /// newest. Only the newest rows are built, and every row built is measured, never estimated

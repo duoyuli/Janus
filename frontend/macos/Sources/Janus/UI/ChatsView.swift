@@ -204,13 +204,7 @@ struct ChatsView: View {
     }
 
     private func pickFolder() {
-        let p = NSOpenPanel()
-        p.canChooseDirectories = true
-        p.canChooseFiles = false
-        p.allowsMultipleSelection = false
-        p.prompt = L.text("在这里对话")
-        if !store.chatFolder.isEmpty { p.directoryURL = URL(fileURLWithPath: store.chatFolder) }
-        if p.runModal() == .OK, let u = p.url { Task { await store.useChatFolder(u.path) } }
+        if let u = chooseFolder(prompt: L.text("在这里对话"), start: store.chatFolder) { Task { await store.useChatFolder(u.path) } }
     }
 
     private func start(_ empty: Bool) {

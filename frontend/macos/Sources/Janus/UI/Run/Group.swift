@@ -112,12 +112,7 @@ struct GroupHeader: View {
             HStack(alignment: .firstTextBaseline, spacing: 10) {
                 summary
                 Spacer(minLength: 8)
-                Picker(L.text("显示"), selection: $density) {
-                    Text(L.text("详细")).tag(ChatDensity.detail)
-                    Text(L.text("摘要")).tag(ChatDensity.summary)
-                }
-                .pickerStyle(.segmented).labelsHidden().controlSize(.small).fixedSize()
-                .help(L.text("详细：每次工具调用都显示；摘要：只看对话、请求和结果"))
+                DensityPicker(density: $density)
                 mentions
             }
             StoredImages(run: run, paths: r.images, size: 48)

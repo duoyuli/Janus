@@ -89,14 +89,14 @@ struct InboxView: View {
 
     /// What kind of thing it is, at a glance: red holds an agent up, the rest can wait.
     static func badge(_ e: InboxEntry) -> (String, Tone) {
-        switch e.kind {
-        case "delivered": return ("checkmark.seal.fill", .green)
-        case "merge_blocked": return ("arrow.triangle.merge", .amber)
-        case "held": return ("hand.raised.fill", .amber)
-        case "interrupted": return ("pause.circle.fill", .gray)
-        case "failed": return ("xmark.octagon.fill", .red)
-        default: return (WaitingRow.openSymbols[e.kind] ?? "exclamationmark.circle.fill", e.canWait ? .amber : .red)
+        let tone: Tone = switch e.kind {
+        case "delivered": .green
+        case "merge_blocked", "held": .amber
+        case "interrupted": .gray
+        case "failed": .red
+        default: e.canWait ? .amber : .red
         }
+        return (e.symbol, tone)
     }
 
     /// One entry: what it is, then its actions. The one way forward is the only worded button; the

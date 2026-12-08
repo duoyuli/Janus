@@ -135,43 +135,36 @@ struct FileList: View {
         let delivered = st.page.delivered, written = st.page.written
         if !delivered.isEmpty {
             heading(L.text("交付物"))
-            ForEach(Array(delivered.enumerated()), id: \.element.path) { i, d in
-                if i > 0 { Divider() }
-                HStack(alignment: .top) {
-                    VStack(alignment: .leading, spacing: 3) {
-                        Text(d.name).font(.callout.weight(.medium)).lineLimit(1)
-                        Text(d.dir).font(.caption).foregroundStyle(.secondary).lineLimit(1).truncationMode(.head)
-                    }
-                    .help(L.tilde(d.path))
-                    Spacer()
-                    Button(L.text("查看")) { ArtifactWindow.open(run: run, path: d.path, title: d.name) }.buttonStyle(.link)
-                }
-                .padding(.vertical, 8)
-            }
+            docs(delivered)
         }
         // What the agents wrote before it is delivered, outside Git: the lead's final report is
         // one of them while it is being written. In Git the diffs below show it once a task is done.
         if !written.isEmpty {
             heading(L.text("文档"))
-            ForEach(Array(written.enumerated()), id: \.element.path) { i, d in
-                if i > 0 { Divider() }
-                HStack(alignment: .top) {
-                    VStack(alignment: .leading, spacing: 3) {
-                        Text(d.name).font(.callout.weight(.medium)).lineLimit(1)
-                        Text(d.dir).font(.caption).foregroundStyle(.secondary).lineLimit(1).truncationMode(.head)
-                    }
-                    .help(L.tilde(d.path))
-                    Spacer()
-                    Button(L.text("查看")) { ArtifactWindow.open(run: run, path: d.path, title: d.name) }.buttonStyle(.link)
-                }
-                .padding(.vertical, 8)
-            }
+            docs(written)
         }
         heading(L.text("改动"))
         artifacts(st.page.diffs, empty: L.text("还没有改动。"))
         if !st.page.files.isEmpty {
             heading(L.text("产物"))
             artifacts(st.page.files, empty: "")
+        }
+    }
+
+    /// Files by name, each opened in its own window.
+    private func docs(_ list: [RunDoc]) -> some View {
+        ForEach(Array(list.enumerated()), id: \.element.path) { i, d in
+            if i > 0 { Divider() }
+            HStack(alignment: .top) {
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(d.name).font(.callout.weight(.medium)).lineLimit(1)
+                    Text(d.dir).font(.caption).foregroundStyle(.secondary).lineLimit(1).truncationMode(.head)
+                }
+                .help(L.tilde(d.path))
+                Spacer()
+                Button(L.text("查看")) { ArtifactWindow.open(run: run, path: d.path, title: d.name) }.buttonStyle(.link)
+            }
+            .padding(.vertical, 8)
         }
     }
 

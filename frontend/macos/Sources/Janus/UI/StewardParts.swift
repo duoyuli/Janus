@@ -144,11 +144,7 @@ struct StewardSources: View {
     }
 
     private func addFolder() {
-        let p = NSOpenPanel()
-        p.canChooseDirectories = true
-        p.canChooseFiles = false
-        p.prompt = L.text("加为信息源")
-        guard p.runModal() == .OK, let url = p.url else { return }
+        guard let url = chooseFolder(prompt: L.text("加为信息源")) else { return }
         Task { await store.addStewardSource(["kind": "folder", "path": JSON(url.path)]) }
     }
 
@@ -200,15 +196,8 @@ struct SourceHint: View {
 /// Pick a folder of agent sessions: another account's or profile's, in hidden folders as often.
 @MainActor
 func pickSessionFolder(_ store: AppStore) -> String? {
-    let p = NSOpenPanel()
-    p.canChooseDirectories = true
-    p.canChooseFiles = false
     // Profiles live in hidden folders (~/.claude-work, ~/.codex-2).
-    p.showsHiddenFiles = true
-    p.directoryURL = URL(fileURLWithPath: NSHomeDirectory())
-    p.message = store.steward?["sessions"]["pick"].str ?? ""
-    p.prompt = L.text("添加")
-    return p.runModal() == .OK ? p.url?.path : nil
+    chooseFolder(prompt: L.text("添加"), message: store.steward?["sessions"]["pick"].str ?? "", start: NSHomeDirectory(), hidden: true)?.path
 }
 
 /// One source: its name, what it holds and its switch, always (the notifications source also with

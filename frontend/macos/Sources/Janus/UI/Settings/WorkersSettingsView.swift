@@ -49,7 +49,7 @@ struct AgentsSection: View {
             } else {
                 ForEach(store.connections, id: \.self) { c in
                     Card(padding: 0, spacing: 0) {
-                        ConnectionRow(store: store, c: c) { editing = editDraft(c) } newRole: { store.newRole(connection: c["id"].str) }
+                        ConnectionRow(store: store, c: c) { editing = c } newRole: { store.newRole(connection: c["id"].str) }
                         if let a = store.adapters["adapters"].array.first(where: { $0["id"].str == c["base"].str }) {
                             Divider().padding(.horizontal, 12)
                             AdapterLine(store: store, a: a)
@@ -71,7 +71,7 @@ struct AgentsSection: View {
         store.agentEditorRequest = nil
         switch request {
         case let .new(kind, auth, template): editing = newDraft(kind, auth: auth, template: template)
-        case let .existing(id): if let c = store.connection(id) { editing = editDraft(c) }
+        case let .existing(id): if let c = store.connection(id) { editing = c }
         }
     }
 
@@ -80,10 +80,6 @@ struct AgentsSection: View {
         let auth = auth ?? k?["auths"][0]["id"].str ?? ""
         let env = template ? store.auth(kind, auth)?["template"].str ?? "" : ""
         return ["kind": JSON(kind), "auth": JSON(auth), "name": k?["name"] ?? "", "api": "openai-completions", "prompt": "", "envText": JSON(env)]
-    }
-
-    private func editDraft(_ c: JSON) -> JSON {
-        c
     }
 }
 

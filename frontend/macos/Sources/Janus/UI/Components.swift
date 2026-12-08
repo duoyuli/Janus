@@ -328,22 +328,6 @@ struct CodeBlock: View {
     }
 }
 
-struct Bar: View {
-    let value: Double
-    var body: some View {
-        GeometryReader { g in
-            ZStack(alignment: .leading) {
-                Capsule().fill(Color.secondary.opacity(0.15))
-                Capsule().fill(Color.accent).frame(width: g.size.width * max(0, min(1, value / 100)))
-            }
-        }
-        .frame(height: 4)
-        .accessibilityElement()
-        .accessibilityLabel(L.text("进度"))
-        .accessibilityValue("\(Int(max(0, min(100, value))))%")
-    }
-}
-
 func copyText(_ s: String) {
     NSPasteboard.general.clearContents()
     NSPasteboard.general.setString(s, forType: .string)

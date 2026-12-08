@@ -108,10 +108,7 @@ private func board() -> NSPasteboard { NSPasteboard(name: .init("janus-test-\(UU
     #expect(got.count == 1)
 }
 
-@Test func theLinesNamingImagesAreHidden() {
-    #expect(Attach.visibleText("看看这个报错\n\nAttached images:\n[Image 1] /h/runs/r/attachments/1.png\n[Image 2] /h/runs/r/attachments/2.png") == "看看这个报错")
-    #expect(Attach.visibleText("Review the user's attached images:\n[Image 1] /h/runs/r/attachments/1.png") == "")
-    #expect(Attach.visibleText("普通消息\n附图在后面") == "普通消息\n附图在后面", "text without image lines is unchanged")
+@Test func theStoredPathsOfImagesAreRead() {
     #expect(Attach.paths(["images": [["path": "/a.png"], ["path": ""]]]) == ["/a.png"])
 }
 

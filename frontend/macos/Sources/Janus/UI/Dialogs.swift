@@ -68,3 +68,20 @@ func confirmDeleteChat(_ title: String, role: String, folder: String?) -> Bool {
 func confirmDiscard() -> Bool {
     confirm(L.text("放弃未保存的更改？"), L.text("关闭后，这次的修改不会保存。"), ok: L.text("放弃更改"))
 }
+
+/// One folder the person picks in the system's open panel, or nil when they cancel. `start` is
+/// where the panel opens; `create` lets them make a new folder there (the panel's own default
+/// otherwise); `hidden` shows hidden folders.
+@MainActor
+func chooseFolder(prompt: String, message: String = "", start: String = "", create: Bool? = nil, hidden: Bool = false) -> URL? {
+    let p = NSOpenPanel()
+    p.canChooseDirectories = true
+    p.canChooseFiles = false
+    p.allowsMultipleSelection = false
+    if let create { p.canCreateDirectories = create }
+    p.showsHiddenFiles = hidden
+    p.prompt = prompt
+    p.message = message
+    if !start.isEmpty { p.directoryURL = URL(fileURLWithPath: start) }
+    return p.runModal() == .OK ? p.url : nil
+}

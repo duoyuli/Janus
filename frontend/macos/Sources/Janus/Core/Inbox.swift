@@ -44,6 +44,20 @@ struct InboxEntry: Identifiable, Equatable {
         label = j["label"].str
         snoozedUntil = j["snoozedUntil"].double
     }
+
+    /// What it is, as a glyph: a run's own row by how it ended, an open item by its kind.
+    var symbol: String {
+        switch kind {
+        case "delivered": return "checkmark.seal.fill"
+        case "merge_blocked": return "arrow.triangle.merge"
+        case "held": return "hand.raised.fill"
+        case "interrupted": return "pause.circle.fill"
+        case "failed": return "xmark.octagon.fill"
+        case "dream": return "brain.head.profile"
+        case "dream_failed": return "exclamationmark.triangle.fill"
+        default: return WaitingRow.openSymbols[kind] ?? "exclamationmark.circle.fill"
+        }
+    }
 }
 
 /// The global inbox as the server keeps it: what every run waits on the person for, from the same
@@ -167,16 +181,7 @@ struct WaitingRow: Identifiable, Equatable {
     /// row, so a Loop that waits does not look like the Loop itself or a goal it dispatched.
     var symbol: String {
         guard entries.count == 1, let e = entries.first else { return "tray.full.fill" }
-        switch e.kind {
-        case "delivered": return "checkmark.seal.fill"
-        case "merge_blocked": return "arrow.triangle.merge"
-        case "held": return "hand.raised.fill"
-        case "interrupted": return "pause.circle.fill"
-        case "failed": return "xmark.octagon.fill"
-        case "dream": return "brain.head.profile"
-        case "dream_failed": return "exclamationmark.triangle.fill"
-        default: return WaitingRow.openSymbols[e.kind] ?? "exclamationmark.circle.fill"
-        }
+        return e.symbol
     }
 }
 

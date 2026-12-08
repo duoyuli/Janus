@@ -53,8 +53,6 @@ struct UsageCost: Equatable {
     var reportedSessions = 0
     var missingSessions = 0
 
-    var reported: Bool { reportedSessions > 0 }
-
     /// A cost as the server writes it, in a ledger or a bill.
     static func server(_ j: JSON) -> UsageCost {
         UsageCost(lines: j["lines"].array.map(UsageCostLine.server),

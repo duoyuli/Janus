@@ -67,8 +67,6 @@ final class Updater {
         let minimumSystemVersion: String
         let notes: String
         let page: URL?
-        /// A release candidate (`2026.11.27-rc.1`): only the RC channel gets it.
-        var candidate: Bool { Updater.isCandidate(version) }
     }
 
     /// Which releases this Mac follows. Stable: the date releases from main, GitHub's latest

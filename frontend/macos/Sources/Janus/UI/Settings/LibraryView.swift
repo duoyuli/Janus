@@ -564,12 +564,7 @@ struct LibraryView: View {
 
     private func scanFolder() {
         guard !folder.busy else { return }
-        let p = NSOpenPanel()
-        p.canChooseDirectories = true
-        p.canChooseFiles = false
-        p.prompt = L.text("查找 Skill")
-        p.message = L.text("选择一个 Skill 文件夹，或包含多个 Skill 的父文件夹")
-        guard p.runModal() == .OK, let u = p.url else { return }
+        guard let u = chooseFolder(prompt: L.text("查找 Skill"), message: L.text("选择一个 Skill 文件夹，或包含多个 Skill 的父文件夹")) else { return }
         let before = folder
         folder = .scanning
         Task {

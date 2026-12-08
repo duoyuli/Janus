@@ -166,12 +166,7 @@ struct ChatCard: View {
                     Spacer()
                     // Only while its turn runs: a turn that ended waits for the person, it is not quiet.
                     if info.busy { QuietNote(last: info.evs.last?.ts ?? 0) }
-                    Picker(L.text("显示"), selection: $density) {
-                        Text(L.text("详细")).tag(ChatDensity.detail)
-                        Text(L.text("摘要")).tag(ChatDensity.summary)
-                    }
-                    .pickerStyle(.segmented).labelsHidden().controlSize(.small).fixedSize()
-                    .help(L.text("详细：每次工具调用都显示；摘要：只看对话、请求和结果"))
+                    DensityPicker(density: $density)
                     Pill(info.mode.state, info.mode.tone)
                 }
                 .padding(12)
