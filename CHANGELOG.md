@@ -4,7 +4,7 @@ Janus 的版本按日期命名，新版本写在最上面，每节列出这一�
 
 Janus versions are named by date, newest first. Each section lists the changes of that version: what people can see, and bug fixes, performance and stability improvements (internal ones included), in Chinese and then in English. Write the section for a version in `CHANGELOG.md` before releasing it: the `Release` workflow uses that section as the GitHub Release notes and fails when there is no `## <version>` section. A release candidate (RC) gets a section too, titled with its version (`## 2026.11.27-rc.1`); when its changes ship in a stable version, merge those RC sections into the stable one. See [CI and releases](docs/operations/20261101-ci_release.md#release) for the format and the release steps. This file keeps the current month; earlier versions are archived by month in [docs/changelog/](docs/changelog/): [November 2026](docs/changelog/CHANGELOG-2026-11.md).
 
-## 2026.12.08
+## 2026.12.08.2
 
 - 新增：管家的 Wiki 能同步到你自己的 Git 仓库，用来备份，也能带到另一台 Mac。在 Wiki 页点「同步到 Git 仓库…」，填一个只有你能读的仓库地址（https 或 SSH），「测试并连接」逐项检查：地址对不对、连不连得上、是不是不登录也读得到（公开仓库不接受，Wiki 里有你的私事）、能不能写入、仓库是空的还是已经有 Wiki；有一项没过就写明原因，什么都不存。连上后 Wiki 和它的全部历史推上去，之后这台 Mac 一有改动就推送，每 5 分钟拉一次别处的改动，也可以点「立即同步」。换一台 Mac 填同一个地址，Wiki 就回来了，谁写了哪一行也一样。用的是这台 Mac 上 Git 已有的登录，Janus 不保存密码，地址里带密码的不接受。
 - 新增：两边改到同一处时：一边是你写的、一边是管家写的，用你的；两边都是你、或都是管家（两台 Mac 的管家），交给管家在两边原文里挑，「操作记录」写明它选了哪边、为什么；私有页、管家没设置好或挑不出来时两边都留，页上提醒你整理。仓库里一次删掉超过 3 页，或仓库的历史被改写时，先在 Wiki 页上问你。合并在一旁做完再换上，Wiki 的文件不会出现一半的合并。「断开」和「删除管家的全部数据」都不动仓库里的内容。
