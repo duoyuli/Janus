@@ -745,3 +745,24 @@ async fn a_long_reply_is_kept_whole() {
     assert!(said.contains("第 500 行：") && said.ends_with("回复：[long] 写长一点"), "the end is kept");
     let _ = std::fs::remove_dir_all(&h.dir);
 }
+
+/// A turn the agent ends short of done (its reply at the length limit, its steps at their limit,
+/// a refusal) is on record with the reason, for the conversation to say what happened; the chat
+/// goes on as usual.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_turn_stopped_short_is_on_record_with_its_reason() {
+    let h = harness("chat-stopped", &[("lead", false), ("m1", true)], json!({}));
+    let id = chat(&h, "m1", "[stop:max_tokens] 写长一点").await;
+    wait_until(&h.app, &id, "the stop", |e| has(e, "turn.stopped")).await;
+    let evs = events(&h.app, &id);
+    let stop = evs.iter().find(|e| e.kind.as_str() == "turn.stopped").unwrap();
+    assert_eq!(stop.data.as_ref().unwrap()["reason"], "max_tokens");
+    act(&h, &id, json!({ "type": "message", "agent": "lead", "text": "接着写" }));
+    wait_until(&h.app, &id, "the next turn", |e| replied(e, "接着写")).await;
+    assert_eq!(
+        events(&h.app, &id).iter().filter(|e| e.kind.as_str() == "turn.stopped").count(),
+        1,
+        "end_turn says nothing"
+    );
+    let _ = std::fs::remove_dir_all(&h.dir);
+}

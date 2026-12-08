@@ -140,6 +140,25 @@ fn an_unconfirmed_steer_says_it_may_have_gone_in() {
     }
 }
 
+/// A turn the agent ended short of done says why and what to do next, in the reader's language.
+#[test]
+fn a_turn_stopped_short_says_what_to_do() {
+    let mut log = goal_run();
+    log.add(ev("turn.stopped").actor("researcher").task("T1").data(json!({ "reason": "max_tokens" })));
+    log.add(ev("turn.stopped").actor("researcher").task("T1").data(json!({ "reason": "refusal" })));
+    log.add(ev("turn.stopped").actor("researcher").task("T1").data(json!({ "reason": "max_turn_requests" })));
+    let zh = log.view();
+    let en = log.view_in(Lang::En, true, &json!({}));
+    let said = |v: &RunView, seq: i64| match &v.lines[&seq] {
+        Line::Note { text, tone } => (text.clone(), *tone),
+        other => panic!("{other:?}"),
+    };
+    assert_eq!(said(&zh, 5), ("⚠ 回复到了长度上限，停在半截 · 可以让它接着写".into(), Some(Tone::Amber)));
+    assert_eq!(said(&zh, 6).0, "⚠ Agent 拒绝了这个请求 · 可以换个说法，或者新开一个会话");
+    assert_eq!(said(&zh, 7).0, "⚠ 这一轮的步数到了上限，Agent 停下了 · 可以让它接着做");
+    assert_eq!(said(&en, 5).0, "⚠ The reply hit its length limit and stopped midway · You can ask it to go on");
+}
+
 /// Notes from Janus carry their mark and colour; a lead's edit after delegating is a warning.
 #[test]
 fn notes_carry_their_mark() {

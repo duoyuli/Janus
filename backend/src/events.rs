@@ -98,6 +98,8 @@ wire_enum! {
         MessageRetracted = "message.retracted",
         SessionParked = "session.parked",
         SessionInterrupted = "session.interrupted",
+        /// The agent ended a turn short of done (`StopReason`).
+        TurnStopped = "turn.stopped",
         ControlTaken = "control.taken",
         ControlReleased = "control.released",
         // Requests that wait on someone
@@ -209,7 +211,7 @@ impl EventKind {
             || matches!(self, ApprovalRequested | InputRequested | UserMessage | MessageDelivered | MessageRetracted)
         {
             AuditCategory::Messages
-        } else if self == AgentMessage {
+        } else if matches!(self, AgentMessage | TurnStopped) {
             AuditCategory::Progress
         } else if family == "artifact" || self == ContextHandoff {
             AuditCategory::Artifacts

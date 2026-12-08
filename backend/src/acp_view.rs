@@ -143,6 +143,19 @@ fn token_counts(c: &Value) -> Value {
     .write()
 }
 
+/// A turn the agent ended short of done (`StopReason`), from the `session/prompt` response: the
+/// conversation says so and what the person can do next.
+// @project-doc docs/interfaces/20261031-acp_integration.md#session_view
+pub fn stopped_short(res: &Value) -> Option<Shown> {
+    let why = crate::status::StopReason::parse(res["stopReason"].as_str()?)?;
+    let text = match why {
+        crate::status::StopReason::MaxTokens => "回复到了长度上限，停在半截",
+        crate::status::StopReason::MaxTurnRequests => "这一轮的步数到了上限",
+        crate::status::StopReason::Refusal => "Agent 拒绝了这个请求",
+    };
+    Some((EventKind::TurnStopped, text.into(), json!({ "reason": why })))
+}
+
 /// A tool call the agent just started, shown while it runs; `input` is its summary.
 pub fn tool_started(id: &str, entry: &Value, input: &str) -> Value {
     json!({ "callId": id, "tool": entry["kind"].as_str().unwrap_or("tool"), "input": input, "status": entry["status"].as_str().unwrap_or("pending"), "live": true })

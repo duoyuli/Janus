@@ -46,6 +46,7 @@ const SHOWN: &[EventKind] = &[
     EventKind::ControlTaken,
     EventKind::ControlReleased,
     EventKind::SessionInterrupted,
+    EventKind::TurnStopped,
     EventKind::ResultSubmitted,
     EventKind::AttemptFailed,
     EventKind::LeadEdited,

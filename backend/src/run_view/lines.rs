@@ -11,7 +11,7 @@ use super::{MsgView, RunState, goal_title, image_paths, list, text, texts, truth
 use crate::db::Event;
 use crate::events::EventKind;
 use crate::lang::{Lang, tr};
-use crate::status::{ChatDir, ChatPlace, ChatWith, RunKind, StatusNote};
+use crate::status::{ChatDir, ChatPlace, ChatWith, RunKind, StatusNote, StopReason};
 use crate::text::{Clock, clip, duration};
 use serde::Serialize;
 use serde_json::Value;
@@ -369,6 +369,25 @@ fn line(c: &Ctx<'_>, e: &Event, woke: Option<i64>) -> Option<Line> {
             note(format!("{} {said}", if failed { "⚠" } else { "↺" }), failed.then_some(Tone::Amber))
         }
         EventKind::SessionPrompt => prompt_line(c, d),
+        // The agent ended its turn short of done: what happened, and what the person can do.
+        EventKind::TurnStopped => {
+            let said = match d["reason"].as_str().and_then(StopReason::parse) {
+                Some(StopReason::MaxTokens) => l.pick(
+                    "回复到了长度上限，停在半截 · 可以让它接着写",
+                    "The reply hit its length limit and stopped midway · You can ask it to go on",
+                ),
+                Some(StopReason::MaxTurnRequests) => l.pick(
+                    "这一轮的步数到了上限，Agent 停下了 · 可以让它接着做",
+                    "This turn hit its step limit and the Agent stopped · You can ask it to go on",
+                ),
+                Some(StopReason::Refusal) => l.pick(
+                    "Agent 拒绝了这个请求 · 可以换个说法，或者新开一个会话",
+                    "The Agent refused this request · Try rewording it, or start a new session",
+                ),
+                None => return None,
+            };
+            note(format!("⚠ {said}"), Some(Tone::Amber))
+        }
         // Goal mode: a collaborator asks the lead, which answers on the board.
         EventKind::QuestionAsked => {
             let q = if d["question"].is_string() { text(&d["question"]) } else { e.text.clone() };

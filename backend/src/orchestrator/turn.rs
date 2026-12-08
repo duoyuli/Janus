@@ -119,6 +119,9 @@ impl App {
                     if let Some(u) = crate::acp_view::prompt_usage(&res) {
                         self.show(run, u, ctx);
                     }
+                    if let Some(why) = crate::acp_view::stopped_short(&res) {
+                        self.show(run, why, ctx);
+                    }
                     if run.st.lock().unwrap().cancelled() {
                         return Err(Cancelled.into());
                     }
