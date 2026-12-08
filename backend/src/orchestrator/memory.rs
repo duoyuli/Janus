@@ -79,17 +79,6 @@ pub(super) enum MemoryAccess {
     Consolidate,
 }
 
-/// Text that looks like a credential, which never goes into a note (the database keeps no
-/// credentials): private keys and the token shapes of the common services.
-fn looks_secret(text: &str) -> bool {
-    const MARKS: &[&str] =
-        &["-----BEGIN", "sk-ant-", "ghp_", "gho_", "ghs_", "github_pat_", "xoxb-", "xoxp-", "AKIA", "AIza"];
-    MARKS.iter().any(|m| text.contains(m))
-        || text
-            .split(|c: char| c.is_whitespace() || "=:'\"`,;".contains(c))
-            .any(|w| w.starts_with("sk-") && w.len() > 30)
-}
-
 /// What Janus knows about a workspace's notes besides the notes themselves, read once for a
 /// listing, a search or an index: how often each was handed to a working session, the goal runs
 /// delivered (when each began), each changed note's first version, and how many notes were merged
@@ -476,14 +465,6 @@ mod tests {
         assert_eq!((m["kindLabel"].as_str(), m["kindTone"].as_str()), (Some("坑"), Some("amber")));
         assert_eq!(kind_tone(MemoryKind::Preference), Tone::Violet);
         assert_eq!(kind_tone(MemoryKind::Fact), Tone::Gray);
-    }
-
-    #[test]
-    fn credentials_are_not_kept() {
-        assert!(looks_secret("token: ghp_abcdefghijklmnopqrstuvwxyz0123456789"));
-        assert!(looks_secret("-----BEGIN OPENSSH PRIVATE KEY-----"));
-        assert!(looks_secret("export OPENAI_API_KEY=sk-proj-abcdefghijklmnopqrstuvwxyz0123456789"));
-        assert!(!looks_secret("Run `just test` before committing; sk- prefixes are API keys."));
     }
 
     fn note(title: &str, hook: &str) -> Memory {

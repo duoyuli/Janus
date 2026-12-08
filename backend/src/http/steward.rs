@@ -3,7 +3,7 @@
 // @project-doc docs/interfaces/20261206-http_api_steward.md#steward
 
 use super::Wording;
-use super::{ApiError, ApiResult, Body, Params, app_only, reply};
+use super::{ApiError, ApiResult, Body, Params, app_only, ok, reply};
 use crate::orchestrator::App;
 use crate::steward;
 use axum::Router;
@@ -119,7 +119,7 @@ async fn clear_messages(State(app): State<Arc<App>>) -> ApiResult {
 
 async fn drop_brief(State(app): State<Arc<App>>, UrlPath(id): UrlPath<String>) -> ApiResult {
     match app.drop_steward_brief(&id)? {
-        true => reply(serde_json::json!({ "ok": true })),
+        true => ok(),
         false => Err(ApiError::not_found(format!("简报 {id} 不存在"))),
     }
 }
@@ -141,7 +141,7 @@ async fn update_source(
 
 async fn remove_source(State(app): State<Arc<App>>, UrlPath(id): UrlPath<String>) -> ApiResult {
     match app.remove_steward_source(&id)? {
-        true => reply(serde_json::json!({ "ok": true })),
+        true => ok(),
         false => Err(ApiError::not_found(format!("信息源 {id} 不存在"))),
     }
 }

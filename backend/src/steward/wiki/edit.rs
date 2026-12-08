@@ -55,7 +55,7 @@ fn checked_words(text: &str, max: usize, what: &str, one_line: bool) -> Result<S
     if t.chars().count() > max {
         bail!("{what}最多 {max} 个字，写短一点或拆开");
     }
-    if super::super::tools::looks_secret(t) {
+    if crate::text::looks_secret(t) {
         bail!("Wiki 里不能放密钥或令牌");
     }
     if t.contains(" ^i") || t.contains("[^") {

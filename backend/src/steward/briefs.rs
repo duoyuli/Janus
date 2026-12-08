@@ -206,11 +206,11 @@ impl App {
             self.db.list::<super::Source>()?.into_iter().map(|s| (s.id.clone(), s.label(self.language()))).collect();
         let collected: Vec<SourceCount> = self
             .db
-            .items_seen_by_source(from, m.at + 1)?
+            .item_counts(from, m.at + 1)?
             .into_iter()
             .map(|(source, count)| {
                 let name = names.get(&source).cloned().unwrap_or_default();
-                SourceCount { source, name, count }
+                SourceCount { source, name, count: count as usize }
             })
             .collect();
         self.db.add_message(m)?;

@@ -128,7 +128,8 @@ pub struct Clock {
     pub zone: jiff::tz::TimeZone,
 }
 
-const MONTHS: [&str; 12] = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+/// The months as English writes them short.
+pub const MONTHS: [&str; 12] = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
 impl Clock {
     /// A moment in the zone, and how many days it is from now's day.
@@ -303,9 +304,29 @@ pub fn money(v: f64) -> String {
     format!("{r:.4}").trim_end_matches('0').to_string()
 }
 
+/// Text that looks like a credential, which never goes into a workspace note or the steward's
+/// wiki (neither keeps credentials): private keys and the token shapes of the common services.
+pub fn looks_secret(text: &str) -> bool {
+    const MARKS: &[&str] =
+        &["-----BEGIN", "sk-ant-", "ghp_", "gho_", "ghs_", "github_pat_", "xoxb-", "xoxp-", "AKIA", "AIza"];
+    MARKS.iter().any(|m| text.contains(m))
+        || text
+            .split(|c: char| c.is_whitespace() || "=:'\"`,;".contains(c))
+            .any(|w| w.starts_with("sk-") && w.len() > 30)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn credentials_are_not_kept() {
+        assert!(looks_secret("gho_abcdefghijklmnopqrstuvwxyz0123456789"));
+        assert!(looks_secret("token: ghp_abcdefghijklmnopqrstuvwxyz0123456789"));
+        assert!(looks_secret("-----BEGIN OPENSSH PRIVATE KEY-----"));
+        assert!(looks_secret("export OPENAI_API_KEY=sk-proj-abcdefghijklmnopqrstuvwxyz0123456789"));
+        assert!(!looks_secret("Run `just test` before committing; sk- prefixes are API keys."));
+    }
 
     /// Every number Janus writes: in full, in little room, and as an agent reported an amount.
     #[test]

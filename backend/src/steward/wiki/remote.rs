@@ -28,6 +28,11 @@ const TEST_LIMIT: Duration = Duration::from_secs(20);
 const TALK_LIMIT: Duration = Duration::from_secs(120);
 /// Where the repository's `main` is kept, as last fetched or pushed.
 const SYNCED: &str = "refs/remotes/sync/main";
+
+/// Forget what was last synced: the repository is gone, emptied or holds something else.
+fn forget_synced(store: &Store) {
+    crate::config::logged(crate::git::write(&store.dir, &["update-ref", "-d", SYNCED]), "wiki sync point not dropped");
+}
 /// The branch a test push names, and never makes.
 const TRY_REF: &str = "HEAD:refs/heads/janus-write-check";
 
@@ -290,7 +295,7 @@ impl App {
             }
         };
         if holds.is_empty() {
-            let _ = crate::git::write(&store.dir, &["update-ref", "-d", SYNCED]);
+            forget_synced(&store);
             let why = tr!(
                 l,
                 "这个仓库里已经有别的内容：换一个空仓库，或者已有的 Wiki 仓库",
@@ -332,7 +337,7 @@ impl App {
         }
         let store = self.wiki();
         if store.exists() {
-            let _ = crate::git::write(&store.dir, &["update-ref", "-d", SYNCED]);
+            forget_synced(&store);
         }
         *self.steward.wiki_sync.state.lock().unwrap() = SyncState::default();
         self.steward_changed();
@@ -488,7 +493,7 @@ impl App {
     async fn fetch_wiki(&self, store: &Store, url: &str) -> Result<Option<Ask>> {
         let refs = self.remote_git(store, &["ls-remote", url, "refs/heads/main"], TALK_LIMIT).await?;
         let Some(theirs) = refs.split_whitespace().next().map(str::to_string) else {
-            let _ = crate::git::write(&store.dir, &["update-ref", "-d", SYNCED]);
+            forget_synced(store);
             return Ok(None);
         };
         let old = crate::git::read(&store.dir, &["rev-parse", "-q", "--verify", SYNCED]).map(|s| s.trim().to_string());

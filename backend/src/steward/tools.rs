@@ -299,15 +299,6 @@ pub(super) fn log_by(app: &App, data: LogData, by: Option<String>) -> Result<()>
     app.db.add_log(&LogEntry::new(data, by, now_ms()))
 }
 
-/// Text that looks like a credential, which the steward never writes in the wiki.
-pub(super) fn looks_secret(text: &str) -> bool {
-    const MARKS: &[&str] = &["-----BEGIN", "sk-ant-", "ghp_", "github_pat_", "xoxb-", "xoxp-", "AKIA", "AIza"];
-    MARKS.iter().any(|m| text.contains(m))
-        || text
-            .split(|c: char| c.is_whitespace() || "=:'\"`,;".contains(c))
-            .any(|w| w.starts_with("sk-") && w.len() > 30)
-}
-
 /// A due date as the agent writes it, in Janus's time zone.
 pub(super) fn due_ms(raw: &str, zone: &jiff::tz::TimeZone) -> Result<i64> {
     let raw = raw.trim();

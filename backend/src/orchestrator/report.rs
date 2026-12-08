@@ -89,8 +89,7 @@ pub(super) fn take_section(text: &str, names: &[&str]) -> (String, Vec<String>) 
 pub(super) fn last_reply(events: &[Event]) -> Option<String> {
     // The lead's own steps, and what reached it (a prompt from Janus, a message): each ends a reply.
     let lead = |e: &&Event| {
-        e.task.is_none()
-            && (e.actor == "lead" || e.to.as_deref() == Some("lead"))
+        e.in_lead_session()
             && !matches!(
                 e.kind(),
                 EventKind::AgentStatus | EventKind::SessionUsage | EventKind::AgentThought | EventKind::MessageRouted

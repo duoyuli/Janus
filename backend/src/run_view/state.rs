@@ -546,7 +546,7 @@ impl RunState {
         self.run.now = e.ts;
         self.seq = e.seq;
         self.sessions.apply(e, d);
-        if e.task.is_none() && (e.actor == "lead" || e.to.as_deref() == Some("lead")) {
+        if e.in_lead_session() {
             self.lead_turn = self.lead_turn.after(e, d);
         }
         if e.kind() == EventKind::AgentMessage && e.task.is_none() && e.actor == "lead" {

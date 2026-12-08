@@ -301,13 +301,13 @@ impl Db {
         Ok(())
     }
 
-    /// How many items each source has.
-    /// How many items each source has that came in (were new or changed) since `seen_since`.
-    pub fn item_counts(&self, seen_since: i64) -> Result<std::collections::HashMap<String, i64>> {
+    /// How many items of each source came in or changed between `from` and `to`, by source id.
+    pub fn item_counts(&self, from: i64, to: i64) -> Result<std::collections::BTreeMap<String, i64>> {
         let conn = self.0.lock().unwrap();
-        let mut stmt =
-            conn.prepare("SELECT source, COUNT(*) FROM steward_items WHERE seen_at >= ?1 GROUP BY source")?;
-        let rows = stmt.query_map(params![seen_since], |r| Ok((r.get(0)?, r.get(1)?)))?;
+        let mut stmt = conn.prepare(
+            "SELECT source, COUNT(*) FROM steward_items WHERE seen_at >= ?1 AND seen_at < ?2 GROUP BY source",
+        )?;
+        let rows = stmt.query_map(params![from, to], |r| Ok((r.get(0)?, r.get(1)?)))?;
         Ok(rows.collect::<rusqlite::Result<_>>()?)
     }
 
@@ -346,16 +346,6 @@ impl Db {
         let rows = stmt.query_map(params![since, until.unwrap_or(i64::MAX)], item_of)?;
         let items: Vec<Item> = rows.collect::<rusqlite::Result<_>>()?;
         Ok(Look { items, until, more: more as usize })
-    }
-
-    /// How many items of each source came in or changed between `from` and `to`, by source id.
-    pub fn items_seen_by_source(&self, from: i64, to: i64) -> Result<Vec<(String, usize)>> {
-        let conn = self.0.lock().unwrap();
-        let mut stmt = conn.prepare(
-            "SELECT source, COUNT(*) FROM steward_items WHERE seen_at >= ?1 AND seen_at < ?2 GROUP BY source ORDER BY source",
-        )?;
-        let rows = stmt.query_map(params![from, to], |r| Ok((r.get::<_, String>(0)?, r.get::<_, i64>(1)? as usize)))?;
-        Ok(rows.collect::<rusqlite::Result<_>>()?)
     }
 
     /// The latest log row of `kind`.

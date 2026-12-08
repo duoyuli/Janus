@@ -213,12 +213,12 @@ async fn nothing_is_read_or_sent_before_the_person_consents() {
     folder(&app, &f);
     assert!(app.collect_steward(SourceKind::ALL).await.is_err());
     assert!(app.steward_message(typed(json!({ "text": "hi" }))).await.is_err());
-    assert_eq!(app.db.item_counts(0).unwrap().len(), 0);
+    assert_eq!(app.db.item_counts(0, i64::MAX).unwrap().len(), 0);
     assert!(!app.cfg.layout.steward_tmp().join("start.json").exists(), "no wake happened");
 
     app.steward_consent(typed(json!({ "agree": true }))).unwrap();
     app.collect_steward(SourceKind::ALL).await.unwrap();
-    assert_eq!(app.db.item_counts(0).unwrap().values().sum::<i64>(), 1);
+    assert_eq!(app.db.item_counts(0, i64::MAX).unwrap().values().sum::<i64>(), 1);
     app.steward_consent(typed(json!({ "agree": false }))).unwrap();
     assert!(app.collect_steward(SourceKind::ALL).await.is_err(), "withdrawn consent stops collecting");
 }
@@ -839,7 +839,7 @@ async fn forgetting_the_steward_removes_everything_it_keeps() {
     app.forget_steward().unwrap();
     assert!(!app.cfg.layout.steward_key().exists());
     assert!(app.db.list::<Source>().unwrap().is_empty());
-    assert!(app.db.item_counts(0).unwrap().is_empty() && app.db.follow_ups(0).unwrap().is_empty());
+    assert!(app.db.item_counts(0, i64::MAX).unwrap().is_empty() && app.db.follow_ups(0).unwrap().is_empty());
     assert!(!app.cfg.layout.steward_wiki().exists(), "the wiki's files and history go too");
     assert!(app.db.messages(0).unwrap().is_empty() && app.db.log(10).unwrap().is_empty());
     assert_eq!(app.steward_view(Lang::Zh, None).unwrap()["setup"]["step"], "model");

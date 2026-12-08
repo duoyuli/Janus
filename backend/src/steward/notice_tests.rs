@@ -142,7 +142,7 @@ async fn only_the_apps_picked_are_read_and_never_janus_itself() {
     s.path = db.to_string_lossy().into_owned();
     app.db.put(&s, 0).unwrap();
     collect(&app).await;
-    assert_eq!(app.db.item_counts(0).unwrap().get(&id), None, "no app picked, nothing read");
+    assert_eq!(app.db.item_counts(0, i64::MAX).unwrap().get(&id), None, "no app picked, nothing read");
     let apps = app.notification_apps(&id).unwrap();
     let listed: Vec<&str> = apps["apps"].as_array().unwrap().iter().map(|a| a["app"].as_str().unwrap()).collect();
     assert_eq!(listed.len(), 2, "Janus is not an app to pick: {listed:?}");
@@ -250,7 +250,7 @@ async fn reading_again_after_a_cut_short_collection_keeps_nothing_twice() {
     let back = crate::db::NoticeCursor { delivered: f64::MIN, rec_id: i64::MIN, ..c };
     app.db.keep_notices(&id, &[], Some(&back)).unwrap();
     assert_eq!(collect(&app).await, 0, "the same rows again change nothing");
-    assert_eq!(app.db.item_counts(0).unwrap()[&id], 4);
+    assert_eq!(app.db.item_counts(0, i64::MAX).unwrap()[&id], 4);
 }
 
 #[tokio::test]
@@ -259,7 +259,7 @@ async fn two_collections_at_once_read_a_source_one_after_the_other() {
     add(&db, &(0..50).map(|i| Fake::new(SLACK, "消息", "同时", now() - 100.0 + i as f64)).collect::<Vec<_>>());
     let (a, b) = tokio::join!(collect(&app), collect(&app));
     assert_eq!(a + b, 50, "each notification counted once");
-    assert_eq!(app.db.item_counts(0).unwrap()[&id], 50);
+    assert_eq!(app.db.item_counts(0, i64::MAX).unwrap()[&id], 50);
 }
 
 #[tokio::test]
@@ -285,11 +285,11 @@ async fn words_go_after_30_days_and_with_their_source() {
         ..items[0].clone()
     };
     app.db.keep_notices(&id, &[aged], None).unwrap();
-    assert_eq!(app.db.item_counts(0).unwrap()[&id], 2);
+    assert_eq!(app.db.item_counts(0, i64::MAX).unwrap()[&id], 2);
     app.update_steward_source(&id, typed(json!({ "enabled": false }))).unwrap();
     app.steward_consent(typed(json!({ "agree": false }))).unwrap();
     app.steward_collect_tick(super::work::NOTICE_SOURCES).await.unwrap();
-    assert_eq!(app.db.item_counts(0).unwrap()[&id], 1);
+    assert_eq!(app.db.item_counts(0, i64::MAX).unwrap()[&id], 1);
 
     assert!(app.remove_steward_source(&id).unwrap());
     assert!(app.db.notice_cursor(&id).unwrap().is_none());
@@ -435,7 +435,7 @@ async fn a_text_id_like_a_row_s_does_not_take_its_item() {
     add(&db, &[Fake::new(SLACK, "文字 id", "二", now() - 30.0)]);
     Connection::open(&db).unwrap().execute("UPDATE record SET uuid = ?1 WHERE rec_id = 2", params![row]).unwrap();
     collect(&app).await;
-    assert_eq!(app.db.item_counts(0).unwrap()[&id], 2);
+    assert_eq!(app.db.item_counts(0, i64::MAX).unwrap()[&id], 2);
 }
 
 #[tokio::test]

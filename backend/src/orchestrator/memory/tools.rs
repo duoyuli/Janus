@@ -196,7 +196,7 @@ impl App {
                 return Err(tr!(lang, "{name} 超过 {max} 个字符", "{name} is longer than {max} characters"));
             }
         }
-        if looks_secret(&format!("{title}\n{hook}\n{body}")) {
+        if crate::text::looks_secret(&format!("{title}\n{hook}\n{body}")) {
             return Err(tr!(
                 lang,
                 "笔记里像是有凭据（密钥、令牌）。团队记忆不保存凭据，去掉后再记",

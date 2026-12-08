@@ -573,11 +573,10 @@ pub(super) fn recent_exchanges(events: &[Event], speakers: Speakers, lang: Lang)
 /// The ACP session id of the lead's last session, from the event log.
 pub(super) fn last_lead_session(events: &[Event]) -> Option<String> {
     events.iter().rev().find_map(|e| {
-        if e.task.is_some() || e.attempt.is_some() {
+        if e.attempt.is_some() || !e.in_lead_session() {
             return None;
         }
-        let lead = e.actor == "lead" || e.to.as_deref() == Some("lead");
-        lead.then(|| e.data.as_ref()?.get("session")?.as_str().map(str::to_owned)).flatten()
+        e.data.as_ref()?.get("session")?.as_str().map(str::to_owned)
     })
 }
 

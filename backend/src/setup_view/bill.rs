@@ -81,14 +81,14 @@ pub fn range(period: Period, now: i64, zone: &TimeZone) -> Option<(i64, i64)> {
 /// A date in `lang`'s pattern, in Janus's time zone: 2026年11月26日, Nov 26, 2026.
 fn date(ms: i64, zone: &TimeZone, lang: Lang, time: bool) -> String {
     let dt = Timestamp::from_millisecond(ms).unwrap_or_default().to_zoned_datetime(zone.clone()).datetime();
-    const MONTHS: [&str; 12] = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
     let (y, m, d) = (dt.year(), dt.month(), dt.day());
-    let clock = format!("{:02}:{:02}", dt.hour(), dt.minute());
+    let clock = crate::text::hh_mm(i64::from(dt.hour()) * 60 + i64::from(dt.minute()));
+    let mon = crate::text::MONTHS[(m - 1) as usize];
     match (lang, time) {
         (Lang::Zh, false) => format!("{y}年{m}月{d}日"),
         (Lang::Zh, true) => format!("{y}年{m}月{d}日 {clock}"),
-        (Lang::En, false) => format!("{} {d}, {y}", MONTHS[(m - 1) as usize]),
-        (Lang::En, true) => format!("{} {d}, {y}, {clock}", MONTHS[(m - 1) as usize]),
+        (Lang::En, false) => format!("{mon} {d}, {y}"),
+        (Lang::En, true) => format!("{mon} {d}, {y}, {clock}"),
     }
 }
 

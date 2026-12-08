@@ -321,8 +321,8 @@ impl App {
         }
 
         let plans = self.tidy_plans_view(&sources, &c, l)?;
-        let counts = self.db.item_counts(0)?;
-        let today = self.db.item_counts(midnight)?;
+        let counts = self.db.item_counts(0, i64::MAX)?;
+        let today = self.db.item_counts(midnight, i64::MAX)?;
         let collected = self.steward.collected.lock().unwrap().clone();
         let source_rows: Vec<Value> = sources
             .iter()

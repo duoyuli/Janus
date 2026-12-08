@@ -57,6 +57,11 @@ impl Event {
     pub fn kind(&self) -> EventKind {
         EventKind::parse(&self.kind).unwrap_or(EventKind::Unknown)
     }
+
+    /// Part of the lead's own session: the lead's step, or what reached it, outside any task.
+    pub fn in_lead_session(&self) -> bool {
+        self.task.is_none() && (self.actor == "lead" || self.to.as_deref() == Some("lead"))
+    }
 }
 
 /// A setting stored as one row of `configs`: its kind and its id.
