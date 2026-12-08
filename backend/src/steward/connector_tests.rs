@@ -425,16 +425,23 @@ async fn a_custom_server_is_looked_into_or_collected_with_the_tools_turned_on_on
     );
     assert!(!app.has_source_tools());
 
-    // The same server, collected.
-    let view = app.connect_begin(ask(json!({ "preset": "custom", "url": url }))).await.unwrap();
+    // The same server turned to collect, from its card: what the person wants replaces the line
+    // of what it collects.
+    app.update_steward_source(&id, typed(json!({ "enabled": true }))).unwrap();
+    let c = card(&app, &id);
+    assert_eq!((c["collectToo"].as_str(), c["want"].is_null()), (Some("也收它的内容…"), true), "{c}");
+    let view = app.connect_begin(ask(json!({ "source": id }))).await.unwrap();
+    assert!(view["title"].as_str().unwrap().starts_with("修改「"), "named, not added again: {view}");
     let flow = flow_of(&view);
     let collect = || choice(json!({ "uses": "collect", "want": "团队知识库里的发布流程" }));
     let preview = app.connect_preview(&flow, collect()).await.unwrap();
     assert!(preview["line"].as_str().unwrap().contains("收进 1，跳过 0"), "{preview}");
-    let kept = app.connect_finish(&flow, collect()).unwrap()["id"].as_str().unwrap().to_string();
-    until("the first collection", || !titles(&app, &kept).is_empty()).await;
-    assert_eq!(titles(&app, &kept), ["发布流程"]);
-    assert_eq!(card(&app, &kept)["want"]["text"], "团队知识库里的发布流程");
+    assert_eq!(app.connect_finish(&flow, collect()).unwrap()["id"], id.as_str(), "the same source");
+    until("the first collection", || !titles(&app, &id).is_empty()).await;
+    assert_eq!(titles(&app, &id), ["发布流程"]);
+    let c = card(&app, &id);
+    assert_eq!(c["want"]["text"], "团队知识库里的发布流程");
+    assert!(c["collects"].is_null() && c["collectToo"].is_null() && c["status"]["kind"] != "lookup", "{c}");
     assert!(!servers.log().contains("kb_delete"));
 }
 

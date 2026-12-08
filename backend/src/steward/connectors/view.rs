@@ -51,15 +51,15 @@ fn rules_line(p: Preset, l: Lang) -> String {
     }
 }
 
-/// What `c` collects, in a line: what the person wants of an account, an app's rules, or that it
-/// is only looked into.
-fn collects_line(c: &Connector, l: Lang) -> String {
+/// What `c` collects, in a line: an app's rules, or that it is only looked into. None for an
+/// account collected: the card shows what the person wants of it, to change in place.
+fn collects_line(c: &Connector, l: Lang) -> Option<String> {
     match (c.uses, c.preset.is_account()) {
         (Use::Lookup, _) => {
-            tr!(l, "不收东西，回答时用你勾的工具查", "Collects nothing; looks things up with the tools you chose")
+            Some(tr!(l, "不收东西，回答时用你勾的工具查", "Collects nothing; looks things up with the tools you chose"))
         }
-        (Use::Collect, true) => crate::text::one_line(&c.want, 120),
-        (Use::Collect, false) => rules_line(c.preset, l),
+        (Use::Collect, true) => None,
+        (Use::Collect, false) => Some(rules_line(c.preset, l)),
     }
 }
 
@@ -304,6 +304,8 @@ impl App {
             "account": c.account,
             "status": { "kind": kind, "label": label, "line": line, "tone": status_tone(kind), "alert": status_alerts(kind) },
             "collects": collects_line(c, l),
+            // A server of the person's own only looked into can be collected from too.
+            "collectToo": (c.uses == Use::Lookup && c.preset == Preset::Custom).then(|| tr!(l, "也收它的内容…", "Collect From It Too…")),
             "want": (c.uses == Use::Collect && c.preset.is_account()).then(|| want_view(c, l)),
             "today": (c.uses == Use::Collect).then(|| json!({
                 "line": tr!(l, "今天收进 {today} 条", "{today} in today"),

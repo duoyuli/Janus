@@ -12,7 +12,7 @@ struct StewardConnectSheet: View {
 
     var body: some View {
         if let c = store.stewardConnect {
-            SheetLayout(title: c.preset["title"].str, subtitle: c.preset["lead"].str, lead: {
+            SheetLayout(title: c.flow?["title"].string ?? c.preset["title"].str, subtitle: c.preset["lead"].str, lead: {
                 SourceMarkView(kind: "connector", preset: c.preset["preset"].str, size: 30)
             }, content: {
                 VStack(alignment: .leading, spacing: 16) {
@@ -377,8 +377,14 @@ struct ConnectorDetails: View {
         let c = source["connector"]
         let id = source["id"].str
         VStack(alignment: .leading, spacing: 10) {
-            row(L.text("收什么")) {
-                Text(c["collects"].str).font(.callout).fixedSize(horizontal: false, vertical: true)
+            if let collects = c["collects"].string {
+                row(L.text("收什么")) {
+                    Text(collects).font(.callout).fixedSize(horizontal: false, vertical: true)
+                    Spacer(minLength: 8)
+                    if let more = c["collectToo"].string {
+                        Button(more) { Task { await store.connectAgain(source, at: "use") } }.buttonStyle(.link)
+                    }
+                }
             }
             if !c["want"].isNull {
                 ConnectorWant(store: store, id: id, want: c["want"])

@@ -257,8 +257,8 @@ impl Part {
             ),
             Part::Services => tr!(
                 l,
-                "回答你时去查；只开服务器标了只读的工具",
-                "Looked into when answering you; only the tools the server marks read-only"
+                "回答你时用勾上的只读工具查；选了「也收」的，收集的 Agent 定时按你想收的去收",
+                "Looked into with the read-only tools you ticked when answering you; set to collect, the collecting agent also collects what you want from it"
             ),
         }
     }

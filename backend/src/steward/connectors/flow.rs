@@ -554,6 +554,7 @@ impl App {
                 checks.push(json!({ "ok": true, "line": tr!(l, "提供 {} 个工具，{} 个标了只读", "{} tools, {} marked read-only", tools.len(), tools.len() - locked) }));
             }
         }
+        let saved = p.source.as_ref().and_then(|id| self.db.get::<Source>(id).ok().flatten()).map(|s| s.label(l));
         Ok(json!({
             "flow": flow,
             "source": p.source,
@@ -585,8 +586,9 @@ impl App {
             "lockedLine": (locked > 0).then(|| tr!(l, "另有 {locked} 个工具会改东西或没说是不是只读，管家不能用", "{locked} more tools change things or don’t say they only read; the steward can’t use them")),
             "want": c.preset.is_account().then(|| super::view::want_view(c, l)),
             "uses": c.uses,
-            "name": p.source.as_ref().and_then(|id| self.db.get::<Source>(id).ok().flatten()).map(|s| s.label(l))
-                .unwrap_or_else(|| default_name(c, server.0, &host, l)),
+            "name": saved.clone().unwrap_or_else(|| default_name(c, server.0, &host, l)),
+            // An account connected before, opened again: the sheet names it instead of adding one.
+            "title": saved.map(|name| tr!(l, "修改「{name}」", "Change “{name}”")),
             "error": match &p.stage {
                 Stage::Needed { error } => error.clone(),
                 Stage::Denied => Some(tr!(
