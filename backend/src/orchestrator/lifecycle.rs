@@ -72,11 +72,7 @@ impl App {
                 && err.downcast_ref::<Cancelled>().is_none()
                 && !run.st.lock().unwrap().cancelled()
             {
-                app.emit(
-                    &run,
-                    ev(EventKind::RunFailed, "janus", format!("任务失败：{err:#}"))
-                        .data(json!({ "error": format!("{err:#}") })),
-                );
+                app.emit(&run, failed_event(crate::status::RunFailure::Failed, &format!("{err:#}")));
                 app.set_status(&run, RunStatus::Failed);
                 // A failed run is rebuilt from its event log when the person continues it.
                 app.runs.lock().unwrap().remove(&run.id);

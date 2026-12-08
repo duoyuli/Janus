@@ -134,7 +134,8 @@ struct ToolRow: View {
                             Text(verbatim: what).font(mono ? .system(.callout, design: .monospaced) : .callout)
                                 .foregroundStyle(t.failed ? Tone.red.color : .primary).lineLimit(1).truncationMode(.tail)
                         }
-                        if t.waiting { Pill(L.text("等待返回"), .blue) }
+                        // Waiting for the person to approve it says so, not that its result is on the way.
+                        if !t.asks.isEmpty { Pill(t.asks, .amber) } else if t.waiting { Pill(L.text("等待返回"), .blue) }
                         if t.failed { Pill(L.text("失败"), .red) }
                         if !t.files.isEmpty { Text(verbatim: t.files).font(.caption).foregroundStyle(.secondary) }
                     }

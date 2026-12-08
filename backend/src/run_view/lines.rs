@@ -163,6 +163,9 @@ pub struct ToolLine {
     /// `改了 2 个文件`.
     #[serde(skip_serializing_if = "String::is_empty")]
     pub files: String,
+    /// `等你审批` while the agent waits for the person to approve this call.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub asks: String,
 }
 
 /// What a tool call does, in a word, for its kind: running or done.
@@ -516,7 +519,7 @@ fn line(c: &Ctx<'_>, e: &Event, woke: Option<i64>) -> Option<Line> {
             let key = text(&d["key"]);
             let (icon, tone) = mark(kind);
             let who = w.name(&e.actor);
-            let said = &e.text;
+            let said = super::words::said(e, l);
             Some(Line::Request {
                 open: st.inbox.iter().any(|r| r.key == key),
                 key,
@@ -533,7 +536,7 @@ fn line(c: &Ctx<'_>, e: &Event, woke: Option<i64>) -> Option<Line> {
         _ => {
             let (icon, tone) = mark(kind);
             let who = w.name(&e.actor);
-            let said = &e.text;
+            let said = super::words::said(e, l);
             note(tr!(l, "{icon} {who}：{said}", "{icon} {who}: {said}"), tone)
         }
     }
@@ -899,6 +902,8 @@ fn tool(c: &Ctx<'_>, e: &Event, d: &Value) -> ToolLine {
     let n = list(&d["diffs"]).len();
     let files = if n > 0 { tr!(l, "改了 {n} 个文件", "Files changed: {n}") } else { String::new() };
     let waiting = running && !truthy(&d["live"]);
+    let asks =
+        if awaits_approval(c.st, e, d) { l.pick("等你审批", "Awaiting approval").into() } else { String::new() };
     if let Some(call) = name.strip_prefix("janus.") {
         let (what, said) = janus_label(c.words, call, &d["args"], &output);
         let tag = if c.st.run.kind == RunKind::Loop { l.pick("值班", "Loop") } else { l.pick("看板", "Board") };
@@ -913,6 +918,7 @@ fn tool(c: &Ctx<'_>, e: &Event, d: &Value) -> ToolLine {
             waiting,
             summary: if running || said.is_empty() { String::new() } else { format!("→ {}", clip(&said, 160)) },
             files,
+            asks,
         };
     }
     let (verb, what, mono) = label(&name, &input, &e.text, running, cwd, l);
@@ -927,7 +933,21 @@ fn tool(c: &Ctx<'_>, e: &Event, d: &Value) -> ToolLine {
         waiting,
         summary: if running || first.is_empty() { String::new() } else { format!("→ {}", clip(&first, 160)) },
         files,
+        asks,
     }
+}
+
+/// Whether the agent that made call `e` waits for the person to approve it: an approval still
+/// open names the call (`toolCallId`), from the same agent in the same task.
+fn awaits_approval(st: &RunState, e: &Event, d: &Value) -> bool {
+    let call = text(&d["callId"]);
+    !call.is_empty()
+        && st.inbox.iter().any(|r| {
+            r.kind == super::RequestKind::Approval
+                && r.agent.as_deref() == Some(e.actor.as_str())
+                && r.task == e.task
+                && text(&r.d["toolCallId"]) == call
+        })
 }
 
 /// One of Janus's own calls as what it did, and what came back first.

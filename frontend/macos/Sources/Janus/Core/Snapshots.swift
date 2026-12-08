@@ -387,6 +387,8 @@ enum Snapshots {
                 run.forms[key] = form
             default: await run.answer(card, action: rest.isEmpty ? nil : rest)
             }
+        // ⌘↩ (`dock-answer primary`) or ⌘⌫ (`dock-answer deny`) from the 「任务」 menu, on the open run.
+        case "dock-answer": store.run?.answerDocked(deny: arg == "deny")
         // By the entry's key, not its place: other runs come and go in the inbox meanwhile.
         case "inbox-act":
             if kv.count == 2, let n = Int(kv[1]), let e = store.inbox.open.first(where: { $0.key == kv[0] }), n < e.actions.count {

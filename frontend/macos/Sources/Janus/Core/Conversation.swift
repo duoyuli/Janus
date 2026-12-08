@@ -324,6 +324,8 @@ enum ServedLine {
         let waiting: Bool
         let summary: String
         let files: String
+        /// 「等你审批」 while the agent waits for the person to approve this call.
+        let asks: String
     }
 
     case divider(text: String, sub: String?, git: String?, images: [String])
@@ -351,7 +353,7 @@ enum ServedLine {
         case "tool":
             self = .tool(Tool(board: j["board"].bool ?? false, tag: j["tag"].str, verb: j["verb"].str, what: j["what"].str, mono: j["mono"].bool ?? false,
                               running: j["running"].bool ?? false, failed: j["failed"].bool ?? false, waiting: j["waiting"].bool ?? false,
-                              summary: j["summary"].str, files: j["files"].str))
+                              summary: j["summary"].str, files: j["files"].str, asks: j["asks"].str))
         case "proposal": self = .proposal(ProposalLine(j))
         default: return nil
         }
@@ -431,6 +433,8 @@ struct ServedCard {
     let agent: String
     let title: String
     let text: String
+    /// A line to read before answering: an approval holds characters that do not show.
+    let warning: String
     let reason: String
     let command: String
     let url: String
@@ -456,6 +460,7 @@ struct ServedCard {
         agent = j["agent"].str
         title = j["title"].str
         text = j["text"].str
+        warning = j["warning"].str
         reason = j["reason"].str
         command = j["command"].str
         url = j["url"].str

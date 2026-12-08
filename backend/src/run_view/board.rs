@@ -130,6 +130,9 @@ pub struct OpenFact {
     pub other: String,
     /// A conflict or an overstep is the lead's own edit.
     pub by_lead: bool,
+    /// An approval as the agent put it, which its one-click answers follow (`Words::open_fact`).
+    #[serde(skip)]
+    pub approval: Option<super::words::Approval>,
 }
 
 impl OpenFact {
@@ -157,6 +160,7 @@ impl OpenFact {
             mode: None,
             other: String::new(),
             by_lead: false,
+            approval: None,
         }
     }
 
@@ -194,7 +198,16 @@ impl InputMode {
 pub struct QuickAction {
     pub label: String,
     pub help: String,
+    /// The answer the card suggests: the one ⌘↩ gives on the Mac. At most one per request, and
+    /// never an "always" option.
     pub prominent: bool,
+    /// Offered but not to be picked here (`help` says why): an "always allow" while the request
+    /// holds characters that do not show.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub disabled: bool,
+    /// An approval's plain refusal, its first "deny once": the one ⌘⌫ gives on the Mac.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub deny: bool,
     /// An approval option's kind as the agent gave it; none for an answer to a question, or a
     /// kind ACP does not name.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -491,7 +504,8 @@ fn request_fact(st: &RunState, r: &Request) -> OpenFact {
         }
         RequestKind::Approval => {
             o.options = r.d["options"].clone();
-            o.text = text(&r.d["command"]);
+            o.text = crate::text::show_hidden(&text(&r.d["command"]));
+            o.approval = Some(super::words::Approval::of(&r.d));
         }
         RequestKind::Input => {
             o.mode = InputMode::of(&r.d);

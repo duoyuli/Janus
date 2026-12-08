@@ -287,11 +287,7 @@ impl App {
     async fn start_queued(self: &Arc<Self>, id: &str) {
         if let Err(err) = self.start_run(id).await {
             crate::config::logged(
-                self.record(
-                    id,
-                    ev(EventKind::RunFailed, "janus", format!("任务没能开始：{err:#}"))
-                        .data(json!({ "error": format!("{err:#}") })),
-                ),
+                self.record(id, failed_event(crate::status::RunFailure::NotStarted, &format!("{err:#}"))),
                 "recording that a run could not start",
             );
             if let Err(err) = self.set_stored_status(id, RunStatus::Failed) {

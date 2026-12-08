@@ -67,9 +67,7 @@ def decisions(ctx, c):
         if e is None:
             raise Failure(f"收件箱里找不到这个 Run 的审批事项：{[e['kind'] for e in fresh['open'] if e['run'] == run.id]}")
         c(True, f"应用：审批的就地按钮 {e['actions']}")
-        ctx.app.do(f"inbox-act {e['key']}:0")
-        granted = run.wait_event("approval.granted", task="T1", timeout=30)
-        c(granted, "应用收件箱里点的审批到达服务")
+        approve_docked(ctx, c, run, approval["data"]["key"])
     else:
         run.act("approve", key=approval["data"]["key"], task="T1", allow=True, option="a1", label="Allow once")
     summary = run.wait_event("task.succeeded", task="T1")["data"]["summary"]
@@ -116,6 +114,33 @@ def decisions(ctx, c):
         c(True, "应用：收件箱里没有这个 Run 撤回的提问")
     ctx.ui(c, run.id, lambda r, s: all(i["kind"] == "session" for i in r["inbox"]) and all(x["status"] == "succeeded" for x in r["tasks"]),
            "没有待处理的事项，T1–T3 都已完成", pages=("board", "task:T1", "audit"))
+
+
+def approve_docked(ctx, c, run, key):
+    """T1's approval above its composer, as the run page shows it: worded with the agent's title
+    and description, its tool call saying it waits for approval, and answered with ⌘↩, which sends
+    the option the server suggests."""
+    view = ctx.api("GET", f"/api/runs/{run.id}/view?lang=zh&session=task:T1")
+    served = next(x for x in view["cards"] if x["key"] == key)
+    prominent = next(a for a in served["actions"] if a.get("prominent"))
+    st = ctx.app.until(lambda s: ((s.get("run") or {}).get("dock") or {}).get("key") == key,
+                       "T1 的输入框上方停着它的审批", f"open run:{run.id}", "page task:T1")
+    r = st["run"]
+    shown = next(x for x in r["cards"] if x["key"] == key)
+    c(shown["title"] == served["title"] and "删除构建目录" in shown["title"] and shown["text"] == "会删掉 build/ 下的所有文件",
+      f"应用：审批卡片用 Agent 给的标题和说明（{shown['title']}：{shown['text']}）")
+    c(r["dock"]["target"] == "task:T1" and r["dock"]["primary"] == prominent["label"] and r["dock"]["deny"] == "拒绝",
+      f"应用：⌘↩ 选服务端建议的「{r['dock']['primary']}」，⌘⌫ 是「{r['dock']['deny']}」")
+    conv = r["conversations"]["task:T1"]
+    c([a["asks"] for a in conv["asking"]] == ["等你审批"], f"应用：要批准的那一步写着等你审批（{conv['asking']}）")
+    waiting = next(w for w in conv["requests"] if w["key"] == key)
+    c(waiting["row"] is not None and any(waiting["row"] in (row.get("id"), row.get("seq")) for row in conv["rows"]),
+      f"应用：「在对话里看」能滚到它要批准的那一步（对话的行 {waiting['row']}）")
+    ctx.app.do("shot decisions-docked")
+    c(drawn(ctx.app.picture("decisions-docked")), "应用：输入框上方的审批画出来了（decisions-docked.png）")
+    ctx.app.do("dock-answer primary")
+    granted = run.wait_event("approval.granted", task="T1", timeout=30)
+    c(granted["data"].get("option") == prominent["body"].get("option"), "应用里按 ⌘↩ 的审批到达服务，选的是建议的那一项")
 
 
 def answer_in_app(ctx, c, run, fk, ak):

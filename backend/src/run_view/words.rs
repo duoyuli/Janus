@@ -8,8 +8,11 @@ use super::board::{BoardFacts, InputMode, OpenFact, OpenKind, QuickAction};
 use super::card::{Pill, Tone};
 use super::review::{Signal, SignalKind};
 use super::{RunState, text};
+use crate::db::Event;
+use crate::events::EventKind;
 use crate::lang::{Lang, tr};
-use crate::status::AgentPhase;
+use crate::status::{AgentPhase, RunFailure};
+use crate::text::{clip, show_hidden};
 use serde_json::{Value, json};
 use std::collections::HashMap;
 
@@ -248,24 +251,7 @@ impl Words {
             }
             OpenKind::Approval => {
                 o.title = tr!(l, "「{}」等你拍板", "{} needs your call", who);
-                o.actions = self
-                    .permission_options(&o.options)
-                    .into_iter()
-                    .map(|p| {
-                        let body = json!({
-                            "type": "approve", "key": o.decision, "task": task, "agent": o.who,
-                            "allow": p.kind.is_some_and(PermissionKind::allows),
-                            "option": if p.id.is_empty() { Value::Null } else { json!(p.id) }, "label": p.name,
-                        });
-                        QuickAction {
-                            label: p.label,
-                            help: p.help,
-                            prominent: p.kind == Some(PermissionKind::AllowOnce),
-                            body,
-                            kind: p.kind,
-                        }
-                    })
-                    .collect();
+                o.actions = self.approval_actions(o, &task);
             }
             OpenKind::Input if o.mode == Some(InputMode::Url) => {
                 o.title = tr!(l, "「{}」需要你打开一个链接", "{} needs you to open a link", who);
@@ -346,6 +332,49 @@ impl Words {
         }
     }
 
+    /// An approval's options as answers, in the agent's order. The suggested one is the first
+    /// "allow once", or the first "deny" when the agent says refusing is its default (AIR's
+    /// `defaultToNo`); an "always" option never is. The first "deny" is also the plain refusal.
+    /// While the request holds characters that do not show, "always allow" cannot be picked.
+    fn approval_actions(&self, o: &OpenFact, task: &str) -> Vec<QuickAction> {
+        let l = self.lang;
+        let (deny_first, hidden) = o.approval.as_ref().map_or((false, false), |a| (a.deny_first, a.hidden));
+        let suggested = if deny_first { PermissionKind::RejectOnce } else { PermissionKind::AllowOnce };
+        let options = self.permission_options(&o.options);
+        let first = options.iter().position(|p| p.kind == Some(suggested));
+        let deny = options.iter().position(|p| p.kind == Some(PermissionKind::RejectOnce));
+        options
+            .into_iter()
+            .enumerate()
+            .map(|(i, p)| {
+                let body = json!({
+                    "type": "approve", "key": o.decision, "task": task, "agent": o.who,
+                    "allow": p.kind.is_some_and(PermissionKind::allows),
+                    "option": if p.id.is_empty() { Value::Null } else { json!(p.id) }, "label": p.name,
+                });
+                let disabled = hidden && p.kind == Some(PermissionKind::AllowAlways);
+                let help = if disabled {
+                    l.pick(
+                        "请求里有看不见的字符，不能一直允许",
+                        "The request holds characters that do not show, so it cannot be allowed for good",
+                    )
+                    .into()
+                } else {
+                    p.help
+                };
+                QuickAction {
+                    label: p.label,
+                    help,
+                    prominent: Some(i) == first,
+                    disabled,
+                    deny: Some(i) == deny,
+                    body,
+                    kind: p.kind,
+                }
+            })
+            .collect()
+    }
+
     /// A question's options as answers; the recommended one stands out.
     fn answers(&self, o: &OpenFact, task: &str, lead: bool) -> Vec<QuickAction> {
         super::texts(&o.options)
@@ -355,7 +384,15 @@ impl Words {
                 let help =
                     if lead && recommended { self.lang.pick("负责人建议", "Lead’s recommendation") } else { "" };
                 let body = json!({ "type": "answer", "key": o.decision, "task": task, "answer": a, "note": "" });
-                QuickAction { label: a, help: help.into(), prominent: recommended, body, kind: None }
+                QuickAction {
+                    label: a,
+                    help: help.into(),
+                    prominent: recommended,
+                    disabled: false,
+                    deny: false,
+                    body,
+                    kind: None,
+                }
             })
             .collect()
     }
@@ -451,6 +488,66 @@ fn setup_line(m: &Value, lang: Lang) -> String {
         .filter(|p| !p.is_empty())
         .collect::<Vec<_>>()
         .join(" · ")
+}
+
+/// What an event says in `l`, for the kinds whose words are worked out from their data rather
+/// than kept in the log: a request to approve or to fill in, an attempt or a run that failed. Any
+/// other event says its own text.
+pub fn said(e: &Event, l: Lang) -> String {
+    let null = Value::Null;
+    let d = e.data.as_ref().unwrap_or(&null);
+    match e.kind() {
+        EventKind::ApprovalRequested => {
+            let what = clip(&Approval::of(d).title(l), 50);
+            tr!(l, "请求批准：{what}", "Asks for approval: {what}")
+        }
+        EventKind::InputRequested => {
+            let what = clip(&text(&d["message"]), 50);
+            tr!(l, "请你填写：{what}", "Asks you to fill in: {what}")
+        }
+        EventKind::AttemptFailed => {
+            let (task, n) = (e.task.clone().unwrap_or_default(), e.attempt.unwrap_or(1));
+            tr!(l, "{task} 第 {n} 次尝试失败", "{task}: attempt {n} failed")
+        }
+        EventKind::RunFailed => RunFailure::of(d).text(l, &text(&d["error"])),
+        _ => e.text.clone(),
+    }
+}
+
+/// An approval request as the agent put it (`approval.requested`): the call's title, and what
+/// the agent says of the request itself in AIR's `_meta.jetbrains.air.permission` (a title, a
+/// description, and whether refusing is the answer it suggests). Everything an agent wrote that
+/// the person reads has its hidden characters spelled out (`text::show_hidden`).
+#[derive(Clone, Debug)]
+pub struct Approval {
+    /// AIR's title, or else the call's.
+    pub title: String,
+    pub description: String,
+    pub deny_first: bool,
+    /// The command, a path or an edit holds a character that does not show (`text::has_hidden`).
+    pub hidden: bool,
+}
+
+impl Approval {
+    pub fn of(d: &Value) -> Approval {
+        let air = &d["meta"]["jetbrains"]["air"]["permission"];
+        let title = if super::truthy(&air["title"]) { text(&air["title"]) } else { text(&d["title"]) };
+        let mut seen = vec![text(&d["command"]), text(&d["title"]), title.clone(), d["rawInput"].to_string()];
+        for c in super::list(&d["content"]).iter().filter(|c| c["type"] == "diff") {
+            seen.extend([text(&c["path"]), text(&c["oldText"]), text(&c["newText"])]);
+        }
+        Approval {
+            title: show_hidden(&title),
+            description: show_hidden(&text(&air["description"])),
+            deny_first: air["defaultToNo"] == true,
+            hidden: seen.iter().any(|s| crate::text::has_hidden(s)),
+        }
+    }
+
+    /// Its title, or a plain one when the agent gave none.
+    pub(super) fn title(&self, l: Lang) -> String {
+        if self.title.is_empty() { l.pick("执行操作", "Perform an operation").into() } else { self.title.clone() }
+    }
 }
 
 crate::wire::wire_enum! {

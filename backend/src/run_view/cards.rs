@@ -6,10 +6,10 @@
 use super::board::{InputMode, OpenKind, QuickAction};
 use super::card::{Pill, Tone};
 use super::lines::in_workspace;
-use super::words::PermissionKind;
-use super::words::Words;
+use super::words::{Approval, PermissionKind, Words};
 use super::{Request, RequestKind, RunState, list, text, texts, truthy};
 use crate::lang::tr;
+use crate::text::show_hidden;
 use serde::Serialize;
 use serde_json::{Value, json};
 
@@ -44,9 +44,12 @@ pub struct RequestCard {
     /// Who asks (a member id), for the avatar.
     pub agent: String,
     pub title: String,
-    /// What it says: the question, the form's message.
+    /// What it says: the question, the form's message, what the agent says of an approval.
     #[serde(skip_serializing_if = "String::is_empty")]
     pub text: String,
+    /// A line to read before answering: an approval holds characters that do not show.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub warning: String,
     /// Why it came to the person.
     #[serde(skip_serializing_if = "String::is_empty")]
     pub reason: String,
@@ -55,7 +58,7 @@ pub struct RequestCard {
     pub command: String,
     #[serde(skip_serializing_if = "String::is_empty")]
     pub url: String,
-    /// Label and value rows under it: who asks and where, and an approval's policy.
+    /// Label and value rows under it: who asks and where, and why an approval came to the person.
     pub facts: Vec<(String, String)>,
     /// A question's or a decision's options, and the one the lead recommends.
     #[serde(skip_serializing_if = "Vec::is_empty")]
@@ -206,6 +209,7 @@ fn card(st: &RunState, r: &Request, open: &[super::board::OpenFact], w: &Words) 
         agent: String::new(),
         title: String::new(),
         text: String::new(),
+        warning: String::new(),
         reason: String::new(),
         command: String::new(),
         url: String::new(),
@@ -293,26 +297,42 @@ fn card(st: &RunState, r: &Request, open: &[super::board::OpenFact], w: &Words) 
             c.pill = Pill { text: l.pick("审批", "Approval").into(), tone: Tone::Red };
             c.agent = r.agent.clone().unwrap_or(task_agent);
             let name = w.name(&c.agent);
-            let op = if truthy(&d["title"]) {
-                text(&d["title"])
-            } else {
-                l.pick("执行操作", "Perform an operation").into()
-            };
+            let ask = Approval::of(d);
+            let op = ask.title(l);
             c.title = tr!(l, "「{name}」等你拍板：{op}", "{name} needs your call: {op}");
+            c.text = ask.description.clone();
             if truthy(&d["command"]) && d["command"] != d["title"] {
-                c.command = format!("$ {}", in_workspace(&text(&d["command"]), &st.run.cwd));
+                c.command = format!("$ {}", show_hidden(&in_workspace(&text(&d["command"]), &st.run.cwd)));
+            }
+            if ask.hidden {
+                c.warning = l
+                    .pick(
+                        "命令、路径或改动里有看不见的字符（下面写成 <U+…>），实际执行的可能和看上去的不一样。「始终允许」已停用。",
+                        "The command, a path or the edit holds characters that do not show (written as <U+…> below): what runs may differ from what it looks like. Always-allow is turned off.",
+                    )
+                    .into();
             }
             c.facts.push(whence(&c.agent.clone()));
-            if truthy(&d["policy"]) {
-                c.facts.push((l.pick("原因", "Reason").into(), text(&d["policy"])));
-            }
+            c.facts.push((
+                l.pick("原因", "Reason").into(),
+                l.pick(
+                    "这个数字员工的权限模式要求这一步由你决定",
+                    "This digital employee's permission mode leaves this step to you",
+                )
+                .into(),
+            ));
             c.actions = open
                 .iter()
                 .find(|o| o.you && o.seq == Some(r.seq) && o.kind == OpenKind::Approval)
                 .map(|o| o.actions.clone())
                 .unwrap_or_default();
-            c.impact = text(&d["impact"]);
-            if let Some(a) = c.actions.iter().find(|a| a.kind == Some(PermissionKind::AllowAlways)) {
+            c.impact = l
+                .pick(
+                    "Agent 在等你选择；选项由 Agent 提供，按它自己的含义生效。",
+                    "The Agent waits for your choice; the options are its own and work as it means them.",
+                )
+                .into();
+            if let Some(a) = c.actions.iter().find(|a| a.kind == Some(PermissionKind::AllowAlways) && !a.disabled) {
                 let (label, help) = (&a.label, &a.help);
                 c.always = tr!(l, "「{label}」：{help}", "“{label}”: {help}");
             }

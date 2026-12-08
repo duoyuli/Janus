@@ -23,11 +23,7 @@ impl App {
             app.loop_session_ended(&run, &format!("{err:#}"));
             if run.kind.single_session() && !run.driving.active() {
                 app.runs.lock().unwrap().remove(&run.id);
-                app.emit(
-                    &run,
-                    ev(EventKind::RunFailed, "janus", format!("对话的会话结束了：{err:#}。再发一条消息会重新打开会话"))
-                        .data(json!({ "error": format!("{err:#}") })),
-                );
+                app.emit(&run, failed_event(crate::status::RunFailure::SessionEnded, &format!("{err:#}")));
                 app.set_status(&run, RunStatus::Failed);
             }
             crate::config::log(format!("conversation {} ended: {err:#}", run.id));

@@ -992,12 +992,12 @@ impl App {
                 "toolCallId": params["toolCallId"], "meta": params["_meta"],
             }))
         } else {
+            // The call it asks about (`toolCallId`), so the conversation marks that call; `meta`
+            // carries what the agent says of the request itself (AIR's title and default answer).
             ev(EventKind::ApprovalRequested, ctx.agent, format!("请求批准：{}", clip(&title, 50))).data(json!({
                 "key": key, "agent": ctx.agent, "command": command, "title": title,
-                "toolKind": tool["kind"], "content": tool["content"], "rawInput": tool["rawInput"],
-                "policy": "这个数字员工的权限模式要求这一步由你决定",
-                "impact": "Agent 在等你选择；选项由 Agent 提供，按它自己的含义生效。",
-                "options": options,
+                "toolCallId": tool["toolCallId"], "toolKind": tool["kind"], "content": tool["content"],
+                "rawInput": tool["rawInput"], "options": options, "meta": params["_meta"],
             }))
         };
         if !task.is_empty() {

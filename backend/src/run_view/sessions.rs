@@ -4,7 +4,7 @@
 //! conversation that any message reopens.
 // @project-doc docs/architecture/20261206-macos_run_page.md#session_view
 
-use super::aside::{self, Command, Control, Pending, Retract, SectionNote, Step, Usage};
+use super::aside::{self, Command, Control, Pending, Retract, SectionNote, Step, Usage, Waiting};
 use super::card::Tone;
 use super::turns::{self, Row};
 use super::{RunState, SessionTurn, text};
@@ -192,9 +192,9 @@ pub struct SessionView {
     pub notes: BTreeMap<i64, SectionNote>,
     /// What the composer shows and offers: its state, its buttons and its placeholder.
     pub mode: Mode,
-    /// Messages on their way to it, and the keys of its requests waiting on the person.
+    /// Messages on their way to it, and its requests waiting on the person.
     pub pending: Vec<Pending>,
-    pub requests: Vec<String>,
+    pub requests: Vec<Waiting>,
     /// The person's message Esc in the composer takes back (`aside::retractable`), while the
     /// composer takes a message; `None` when there is none.
     pub retract: Option<Retract>,
@@ -288,6 +288,7 @@ pub(super) fn sessions(st: &RunState, live: bool, replaying: bool, drawn: &Drawn
         let notes = evs.iter().filter_map(|e| aside::section_note(e, l).map(|n| (e.seq, n))).collect();
         let mode = mode(&f, composer, live, st.run.kind, drawn.name, l);
         let retract = if mode.enabled { aside::retractable(st, task, agent).map(Retract::of) } else { None };
+        let rows = turns::rows(&shown, &options);
         out.insert(
             key,
             SessionView {
@@ -307,9 +308,9 @@ pub(super) fn sessions(st: &RunState, live: bool, replaying: bool, drawn: &Drawn
                 notes,
                 mode,
                 pending: aside::pending(st, task, agent, l),
-                requests: aside::requests(&evs, st),
+                requests: aside::requests(&evs, st, &rows),
                 retract,
-                rows: turns::rows(&shown, &options),
+                rows,
                 events,
             },
         );

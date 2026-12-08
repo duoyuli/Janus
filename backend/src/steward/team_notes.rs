@@ -54,13 +54,14 @@ pub(super) fn lettered(choices: &[String]) -> Vec<String> {
 }
 
 /// What the person may pick for an open ask, in their words: a question's options, an approval's
-/// (with what "always" does); none for a form.
+/// (with what "always" does, or why it cannot be picked); none for a form.
 pub(super) fn choices(o: &OpenFact, l: Lang) -> Vec<String> {
     match o.kind {
         OpenKind::Approval => o
             .actions
             .iter()
             .map(|a| match a.kind.and_then(|k| k.always_note(l)) {
+                _ if a.disabled => tr!(l, "{}（不能选：{}）", "{} (not available: {})", a.label, a.help),
                 None => a.label.clone(),
                 Some(note) => tr!(l, "{}（{note}）", "{} ({note})", a.label),
             })
@@ -219,7 +220,12 @@ impl App {
                 lines.join("\n")
             }
             TeamNoteKind::Failed => {
-                tr!(l, "{}\n回到 Mac 上处理。", "{}\nIt is dealt with on the Mac.", one_line(&e.text, 400))
+                tr!(
+                    l,
+                    "{}\n回到 Mac 上处理。",
+                    "{}\nIt is dealt with on the Mac.",
+                    one_line(&crate::run_view::said(e, l), 400)
+                )
             }
             TeamNoteKind::Stopped => tr!(l, "这个任务停止了。", "This run was stopped."),
         };

@@ -33,8 +33,7 @@ struct GroupView: View {
                         Divider()
                         ChatCard(run: run, st: st, title: run.who(st.tasks[id]?.agent ?? "").name, info: st.session(.task(id)), target: .task(id), chrome: false)
                     } else {
-                        ChatCard(run: run, st: st, title: run.who("lead").name, info: st.session(.agent("lead")), target: .agent("lead"),
-                                 chrome: false, jump: run.jump)
+                        ChatCard(run: run, st: st, title: run.who("lead").name, info: st.session(.agent("lead")), target: .agent("lead"), chrome: false)
                     }
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -327,7 +326,7 @@ extension RunModel {
         guard !ids.isEmpty else { return }
         showSession(nil)
         let n = (jump?.n ?? -1) + 1
-        jump = Jump(row: ids[n % ids.count], n: n)
+        jump = Jump(target: .agent("lead"), row: ids[n % ids.count], n: n)
     }
 }
 

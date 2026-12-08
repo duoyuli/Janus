@@ -202,15 +202,17 @@ fn notes_carry_their_mark() {
 #[test]
 fn a_waiting_request_has_its_card() {
     let mut log = goal_run();
-    log.add(ev("approval.requested").actor("researcher").task("T1").text("写文件").data(json!({
-        "key": "a-1", "title": "写 a.rs", "command": "touch /tmp/x/a.rs", "policy": "改工作区外的文件",
+    // The words of an event written before they were worked out in the view: never read.
+    log.add(ev("approval.requested").actor("researcher").task("T1").text("请求批准：旧的写法").data(json!({
+        "key": "a-1", "title": "写 a.rs", "command": "touch /tmp/x/a.rs", "policy": "旧的原因", "impact": "旧的影响",
         "options": [{ "optionId": "y", "name": "允许", "kind": "allow_once" }, { "optionId": "n", "name": "拒绝", "kind": "reject_once" }],
     })));
     let v = log.view();
     match &v.lines[&5] {
-        Line::Request { key, open, docked, .. } => {
+        Line::Request { key, open, text, docked, .. } => {
             assert_eq!(key, "a-1");
             assert!(open);
+            assert_eq!(text, "⚑ researcher：请求批准：写 a.rs");
             assert!(docked.ends_with("· 等你处理，在输入框上方"), "{docked}");
         }
         other => panic!("{other:?}"),
@@ -219,8 +221,136 @@ fn a_waiting_request_has_its_card() {
     assert_eq!(c.kind, CardKind::Approval);
     assert_eq!(c.title, "「researcher」等你拍板：写 a.rs");
     assert_eq!(c.command, "$ touch a.rs");
-    assert_eq!(c.facts[1], ("原因".to_string(), "改工作区外的文件".to_string()));
+    assert_eq!(c.facts[1], ("原因".to_string(), "这个数字员工的权限模式要求这一步由你决定".to_string()));
+    assert_eq!(c.impact, "Agent 在等你选择；选项由 Agent 提供，按它自己的含义生效。");
     assert_eq!(c.actions.len(), 2);
+    assert!(c.actions[0].prominent && !c.actions[1].prominent);
+    assert!(!c.actions[0].deny && c.actions[1].deny, "the plain refusal is the deny-once");
+    assert!(c.warning.is_empty());
+    // The same card in English: every word of Janus's own is the view's, none the event's.
+    let en = log.view_in(Lang::En, true, &json!({}));
+    let c = en.cards.iter().find(|c| c.key == "a-1").unwrap();
+    assert_eq!(c.facts[1].1, "This digital employee's permission mode leaves this step to you");
+    assert!(c.impact.starts_with("The Agent waits for your choice"), "{}", c.impact);
+    match &en.lines[&5] {
+        Line::Request { text, .. } => assert_eq!(text, "⚑ researcher: Asks for approval: 写 a.rs"),
+        other => panic!("{other:?}"),
+    }
+}
+
+/// An approval names the call it asks about: that call's line says it waits for the person, and
+/// the composer's request points at its row. What the agent says of the request (AIR's title,
+/// description and default answer) leads the card.
+#[test]
+fn an_approval_names_its_call_and_says_what_the_agent_suggests() {
+    let mut log = goal_run();
+    log.add(
+        ev("tool.started")
+            .actor("researcher")
+            .task("T1")
+            .attempt(1)
+            .text("Bash")
+            .data(json!({ "callId": "c1", "tool": "execute", "input": "rm -rf build", "live": true })),
+    );
+    log.add(ev("approval.requested").actor("researcher").task("T1").attempt(1).data(json!({
+        "key": "a-1", "title": "Bash", "command": "rm -rf build", "toolCallId": "c1",
+        "meta": { "jetbrains": { "air": { "permission": {
+            "version": 1, "title": "删除构建目录", "description": "会删掉 build/ 下的所有文件", "defaultToNo": true,
+        } } } },
+        "options": [
+            { "optionId": "always", "name": "Always", "kind": "allow_always" },
+            { "optionId": "once", "name": "Yes", "kind": "allow_once" },
+            { "optionId": "no-always", "name": "Never", "kind": "reject_always" },
+            { "optionId": "no", "name": "No", "kind": "reject_once" },
+        ],
+    })));
+    let v = log.view();
+    match &v.lines[&5] {
+        Line::Tool(t) => assert_eq!(t.asks, "等你审批"),
+        other => panic!("{other:?}"),
+    }
+    let c = v.cards.iter().find(|c| c.key == "a-1").unwrap();
+    assert_eq!(c.title, "「researcher」等你拍板：删除构建目录");
+    assert_eq!(c.text, "会删掉 build/ 下的所有文件");
+    // In the agent's order; refusing once is suggested, never an "always".
+    let kinds: Vec<_> = c.actions.iter().map(|a| a.kind.unwrap().as_str()).collect();
+    assert_eq!(kinds, ["allow_always", "allow_once", "reject_always", "reject_once"]);
+    assert_eq!(c.actions.iter().filter(|a| a.prominent).map(|a| a.body["option"].clone()).collect::<Vec<_>>(), ["no"]);
+    assert_eq!(c.actions.iter().filter(|a| a.deny).map(|a| a.body["option"].clone()).collect::<Vec<_>>(), ["no"]);
+    let s = &v.sessions["task:T1"];
+    let row = s.requests[0].row.unwrap();
+    assert!(
+        s.rows.iter().any(
+            |r| matches!(r, super::super::turns::Row::Activity { id, events, .. } if *id == row && events.contains(&5))
+        ),
+        "the request points at the group its call is in: {:?}",
+        s.rows
+    );
+
+    // Answered, the call is no longer waiting.
+    log.add(ev("approval.denied").actor("user").to("researcher").task("T1").data(json!({ "key": "a-1" })));
+    match &log.view().lines[&5] {
+        Line::Tool(t) => assert!(t.asks.is_empty()),
+        other => panic!("{other:?}"),
+    }
+}
+
+/// An approval whose command, path or edit holds characters that do not show says so, spells
+/// them out and turns "always allow" off, on its card and in the inbox alike.
+#[test]
+fn hidden_characters_in_an_approval_are_shown_and_always_allow_is_off() {
+    let mut log = goal_run();
+    log.add(ev("approval.requested").actor("researcher").task("T1").data(json!({
+        "key": "a-1", "title": "Bash", "command": "cat notes\u{202E}txt.sh",
+        "content": [{ "type": "diff", "path": "/tmp/x/a\u{200B}.rs", "oldText": "a", "newText": "b\u{2066}" }],
+        "options": [
+            { "optionId": "once", "name": "Yes", "kind": "allow_once" },
+            { "optionId": "always", "name": "Always", "kind": "allow_always" },
+            { "optionId": "no", "name": "No", "kind": "reject_once" },
+        ],
+    })));
+    let v = log.view();
+    let c = v.cards.iter().find(|c| c.key == "a-1").unwrap();
+    assert_eq!(c.command, "$ cat notes<U+202E>txt.sh");
+    assert!(c.warning.starts_with("命令、路径或改动里有看不见的字符"), "{}", c.warning);
+    let always = c.actions.iter().find(|a| a.body["option"] == "always").unwrap();
+    assert!(always.disabled && !always.prominent && always.help.contains("看不见的字符"));
+    assert!(c.actions.iter().filter(|a| a.body["option"] != "always").all(|a| !a.disabled));
+    assert!(c.always.is_empty(), "no line on what a disabled option would do");
+    let diff = &v.diffs[&5][0];
+    assert_eq!(diff.path, "/tmp/x/a<U+200B>.rs");
+    assert!(diff.lines.iter().any(|m| m.text == "b<U+2066>"), "{:?}", diff.lines);
+    let open = v.board.open.iter().find(|o| o.decision == "a-1").unwrap();
+    assert_eq!(open.text, "cat notes<U+202E>txt.sh");
+    assert!(open.actions.iter().any(|a| a.disabled), "the inbox's buttons follow the card's");
+
+    // Plain text is left alone and nothing is turned off.
+    let mut log = goal_run();
+    log.add(ev("approval.requested").actor("researcher").task("T1").data(json!({
+        "key": "a-1", "title": "Bash", "command": "cargo test · 运行测试",
+        "options": [{ "optionId": "always", "name": "Always", "kind": "allow_always" }],
+    })));
+    let c = log.view().cards.into_iter().next().unwrap();
+    assert!(c.warning.is_empty() && !c.actions[0].disabled && !c.always.is_empty());
+}
+
+/// An attempt that failed and a form are worded by the view in the reader's language, not as the
+/// event's text was written.
+#[test]
+fn failures_and_forms_are_worded_in_the_readers_language() {
+    let mut log = goal_run();
+    log.add(ev("attempt.failed").task("T1").attempt(1).text("T1 第 1 次尝试失败").data(json!({ "error": "崩了" })));
+    log.add(ev("input.requested").actor("researcher").task("T1").text("请你填写：账号").data(json!({
+        "key": "i-1", "message": "账号", "schema": { "type": "object" },
+    })));
+    let zh = log.view();
+    assert_eq!(note_of(&zh, 5), "✕ Janus：T1 第 1 次尝试失败");
+    let en = log.view_in(Lang::En, true, &json!({}));
+    assert_eq!(note_of(&en, 5), "✕ Janus: T1: attempt 1 failed");
+    match &en.lines[&6] {
+        Line::Request { text, .. } => assert_eq!(text, "✎ researcher: Asks you to fill in: 账号"),
+        other => panic!("{other:?}"),
+    }
 }
 
 /// A form's schema becomes its fields: choices with their labels, the person's own answer beside

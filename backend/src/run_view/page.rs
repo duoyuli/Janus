@@ -669,7 +669,9 @@ fn trace_row(e: &Event, note: Option<&SectionNote>, w: &Words) -> TraceRow {
             };
             Some(Detail { kind: "checks", text, tone: Tone::Amber })
         }
-        EventKind::ApprovalRequested => plain("code", format!("$ {}", text(&d["command"])), Tone::Gray),
+        EventKind::ApprovalRequested => {
+            plain("code", format!("$ {}", crate::text::show_hidden(&text(&d["command"]))), Tone::Gray)
+        }
         _ => None,
     };
     TraceRow {
@@ -678,7 +680,7 @@ fn trace_row(e: &Event, note: Option<&SectionNote>, w: &Words) -> TraceRow {
         attempt,
         mark: event_mark(kind),
         who: w.name(&e.actor),
-        text: e.text.clone(),
+        text: super::words::said(e, l),
         detail,
     }
 }

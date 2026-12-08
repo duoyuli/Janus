@@ -534,13 +534,20 @@ struct OpenFact: Identifiable {
 struct QuickAction: Equatable {
     let label: String
     let help: String
+    /// The answer the server suggests: the one ⌘↩ gives above the composer.
     let prominent: Bool
+    /// Offered but not to be picked (`help` says why).
+    let disabled: Bool
+    /// An approval's plain refusal: the one ⌘⌫ gives above the composer.
+    let deny: Bool
     let body: JSON
 
     init(_ j: JSON) {
         label = j["label"].str
         help = j["help"].str
         prominent = j["prominent"].bool ?? false
+        disabled = j["disabled"].bool ?? false
+        deny = j["deny"].bool ?? false
         body = j["body"]
     }
 }

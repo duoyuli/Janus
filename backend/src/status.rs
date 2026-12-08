@@ -477,9 +477,56 @@ impl StatusNote {
     }
 }
 
+wire_enum! {
+    /// Why a run failed (`run.failed`'s `reason`), so each reader words it in their language.
+    pub enum RunFailure {
+        /// It left the queue and could not start.
+        NotStarted = "not_started",
+        /// The lead's goal stopped on an error.
+        Failed = "failed",
+        /// A conversation's session ended (a chat, a Loop's session): the next message reopens it.
+        SessionEnded = "session_ended",
+    }
+}
+
+impl RunFailure {
+    /// The reason of a `run.failed` event's data; a failure that names none is the plain one.
+    pub fn of(d: &serde_json::Value) -> RunFailure {
+        d["reason"].as_str().and_then(RunFailure::parse).unwrap_or(RunFailure::Failed)
+    }
+
+    /// The failure in `lang`, with the error that caused it.
+    pub fn text(self, lang: Lang, error: &str) -> String {
+        match (self, lang) {
+            (RunFailure::NotStarted, Lang::Zh) => format!("任务没能开始：{error}"),
+            (RunFailure::NotStarted, Lang::En) => format!("The run could not start: {error}"),
+            (RunFailure::Failed, Lang::Zh) => format!("任务失败：{error}"),
+            (RunFailure::Failed, Lang::En) => format!("The run failed: {error}"),
+            (RunFailure::SessionEnded, Lang::Zh) => format!("对话的会话结束了：{error}。再发一条消息会重新打开会话"),
+            (RunFailure::SessionEnded, Lang::En) => {
+                format!("The conversation's session ended: {error}. Sending another message opens it again")
+            }
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_failed_run_is_worded_from_its_reason() {
+        let d = serde_json::json!({ "reason": "session_ended", "error": "进程退出" });
+        assert_eq!(RunFailure::of(&d), RunFailure::SessionEnded);
+        assert_eq!(
+            RunFailure::of(&d).text(Lang::Zh, "进程退出"),
+            "对话的会话结束了：进程退出。再发一条消息会重新打开会话"
+        );
+        assert_eq!(RunFailure::NotStarted.text(Lang::En, "no workspace"), "The run could not start: no workspace");
+        // One that names no reason, or one Janus does not know, is the plain failure.
+        assert_eq!(RunFailure::of(&serde_json::json!({ "error": "x" })), RunFailure::Failed);
+        assert_eq!(RunFailure::of(&serde_json::json!({ "reason": "odd" })), RunFailure::Failed);
+    }
 
     #[test]
     fn every_state_keeps_its_wire_name() {

@@ -315,9 +315,42 @@ pub fn looks_secret(text: &str) -> bool {
             .any(|w| w.starts_with("sk-") && w.len() > 30)
 }
 
+/// A character that changes how text reads without showing itself: a bidirectional control
+/// (which can make a command read in another order than it runs) or a zero-width one. An agent's
+/// request to approve a command, a path or an edit that holds one is shown with it spelled out
+/// (`show_hidden`).
+pub fn is_hidden(c: char) -> bool {
+    matches!(c, '\u{061C}' | '\u{200B}'..='\u{200F}' | '\u{202A}'..='\u{202E}' | '\u{2060}'..='\u{2064}' | '\u{2066}'..='\u{2069}' | '\u{FEFF}')
+}
+
+/// Whether `s` holds a character `is_hidden` names.
+pub fn has_hidden(s: &str) -> bool {
+    s.chars().any(is_hidden)
+}
+
+/// `s` with each hidden character written out as `<U+202E>`, so it reads as what it is.
+pub fn show_hidden(s: &str) -> String {
+    if !has_hidden(s) {
+        return s.to_string();
+    }
+    s.chars().map(|c| if is_hidden(c) { format!("<U+{:04X}>", c as u32) } else { c.to_string() }).collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn hidden_characters_are_spelled_out() {
+        let tricky = "rm -rf /tmp/a\u{202E}gpj.exe\u{200B}";
+        assert!(has_hidden(tricky));
+        assert_eq!(show_hidden(tricky), "rm -rf /tmp/a<U+202E>gpj.exe<U+200B>");
+        assert_eq!(show_hidden("bom\u{FEFF}"), "bom<U+FEFF>");
+        assert_eq!(show_hidden("\u{2066}x\u{2069}"), "<U+2066>x<U+2069>");
+        // Ordinary text, Chinese and emoji included, stays as it is.
+        assert!(!has_hidden("cargo test · 运行测试 ✓"));
+        assert_eq!(show_hidden("cargo test"), "cargo test");
+    }
 
     #[test]
     fn credentials_are_not_kept() {

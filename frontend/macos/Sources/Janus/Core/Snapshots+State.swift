@@ -231,9 +231,15 @@ extension Snapshots {
                 // and the needs it still lacks (what keeps its submit button off).
                 "cards": JSON.array(r.state.cards.map { c in
                     let d = r.drafted(c)
-                    return ["key": JSON(c.key), "kind": JSON(c.kind.rawValue), "body": d?.body ?? .null,
+                    return ["key": JSON(c.key), "kind": JSON(c.kind.rawValue), "title": JSON(c.title), "text": JSON(c.text),
+                            "warning": JSON(c.warning), "body": d?.body ?? .null,
                             "missing": JSON.array((d?.missing ?? []).map { JSON($0.title) })]
                 }),
+                // The approval above the composer that ⌘↩ and ⌘⌫ answer, with the labels of what they send.
+                "dock": r.dock.map { d in
+                    ["target": JSON(d.target.label), "key": JSON(d.key),
+                     "primary": d.primary.map { JSON($0.label) } ?? .null, "deny": d.deny.map { JSON($0.label) } ?? .null] as JSON
+                } ?? .null,
                 "resumeNote": JSON(r.shown.resumeNote),
                 "tokenNote": JSON(r.shown.tokenNote),
                 // How much of the run's whole log the app read: none until a page needs it.
@@ -295,6 +301,13 @@ extension Snapshots {
                     let offered = r.suggestions[target].flatMap { $0.draft == draft ? $0 : nil }
                     return (target.label, [
                         "rows": JSON.array(ChatCard.rows(run: r, st: s, info: info, target: target).map(Self.row)),
+                        // The requests waiting above the composer, each with the row of the step it is about,
+                        // and the tool calls that say they wait for the person's approval.
+                        "requests": JSON.array(info.requests.map { ["key": JSON($0.key), "row": $0.row.map { JSON($0) } ?? .null] }),
+                        "asking": JSON.array(info.evs.compactMap { e -> JSON? in
+                            guard case .tool(let t)? = s.lines[e.seq], !t.asks.isEmpty else { return nil }
+                            return ["seq": JSON(e.seq), "asks": JSON(t.asks)]
+                        }),
                         "suggestions": JSON.array((offered?.rows ?? []).map { ["label": JSON($0.label), "group": $0.group.map(JSON.init) ?? .null] }),
                         "ghost": offered?.ghost.map(JSON.init) ?? .null,
                         // The message Esc takes back, and the label under each message bubble shown.

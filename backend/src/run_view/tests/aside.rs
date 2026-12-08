@@ -170,7 +170,8 @@ fn a_conversation_carries_what_sits_beside_it() {
     log.add(ev("message.routed").to("researcher").task("T1").data(json!({ "id": "m1", "delivery": "queued" })));
     let v = log.view();
     let s = &v.sessions["task:T1"];
-    assert_eq!(s.requests, ["a-1"]);
+    // Its key, and the row it is about: the request's own line, its call being unknown.
+    assert_eq!(s.requests.iter().map(|w| (w.key.as_str(), w.row)).collect::<Vec<_>>(), [("a-1", Some(5))]);
     assert_eq!(
         s.pending.iter().map(|p| (p.text.as_str(), p.label.as_str(), p.tone)).collect::<Vec<_>>(),
         [("先别改", "排队 · 这一轮结束后发送", crate::run_view::Tone::Amber)]

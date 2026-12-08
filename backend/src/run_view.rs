@@ -47,7 +47,7 @@ pub use card::{Pill, Tone, pending, row_label, row_title};
 pub use inbox::{Alert, Candidate, InboxEntry, inbox_entries};
 pub use review::Review;
 pub use state::*;
-pub use words::{PermissionKind, Words};
+pub use words::{PermissionKind, Words, said};
 
 /// Everything one fold keeps: the run's state, what the board needs besides it, the events the
 /// conversations show, the lines each of their changes shows, and the run's Markdown files.
@@ -119,8 +119,17 @@ impl Fold {
                 .into_iter()
                 .map(|x| {
                     let (a, b) = (text(&x[old]), text(&x[new]));
-                    let (lines, (added, removed)) = crate::diff::edit(&a, &b);
-                    DiffView { path: text(&x["path"]), added, removed, lines }
+                    let (mut lines, (added, removed)) = crate::diff::edit(&a, &b);
+                    let mut path = text(&x["path"]);
+                    // What the person approves reads as what it is: characters that do not show
+                    // are spelled out (`cards`, `text::show_hidden`).
+                    if approval {
+                        path = crate::text::show_hidden(&path);
+                        for m in &mut lines {
+                            m.text = crate::text::show_hidden(&m.text);
+                        }
+                    }
+                    DiffView { path, added, removed, lines }
                 })
                 .collect();
             if !changes.is_empty() {

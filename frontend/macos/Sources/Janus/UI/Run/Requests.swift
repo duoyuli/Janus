@@ -7,11 +7,16 @@ struct RequestCard: View {
     let run: RunModel
     let st: RunState
     let card: ServedCard
+    /// Shown above the composer: an approval there is answered with ⌘↩ and ⌘⌫ too.
+    var docked = false
+    /// Brings the conversation's row it is about into view (「在对话里看」); none where there is
+    /// no such row, or the card is in the conversation itself.
+    var showAsked: (() -> Void)?
 
     var body: some View {
         switch card.kind {
         case .question, .decision: QuestionAsk(run: run, card: card)
-        case .approval: ApprovalAsk(run: run, st: st, card: card)
+        case .approval: ApprovalAsk(run: run, st: st, card: card, docked: docked, showAsked: showAsked)
         case .link, .form: InputAsk(run: run, card: card)
         case .session: SessionAsk(run: run, st: st, card: card)
         }
@@ -132,34 +137,65 @@ struct QuestionAsk: View {
     }
 }
 
-/// ACP permission request: the agent's own options, each answered by its optionId.
+/// ACP permission request: the agent's own options in its order, each answered by its optionId.
+/// The server marks the suggested one (`prominent`), the plain refusal (`deny`) and any that
+/// cannot be picked (`disabled`), and words a warning when the request holds characters that do
+/// not show.
 struct ApprovalAsk: View {
     let run: RunModel
     let st: RunState
     let card: ServedCard
+    let docked: Bool
+    let showAsked: (() -> Void)?
 
     var body: some View {
         let diffs = st.diffs[card.seq] ?? []
         AskShell(run: run, card: card) {
+            if !card.text.isEmpty { Text(card.text).font(.callout).selectable() }
+            if !card.warning.isEmpty { Note(text: card.warning, tone: .red) }
             if !card.command.isEmpty { CodeBlock(text: card.command) }
             ForEach(diffs.indices, id: \.self) { i in
                 InlineDiff(path: L.inWorkspace(diffs[i].path, st.run.cwd), lines: diffs[i].lines)
             }
         } controls: {
-            HStack {
+            FlowLayout(spacing: 8) {
                 ForEach(card.actions.indices, id: \.self) { i in
                     let o = card.actions[i]
                     let button = Button(o.label) {
                         Task { await run.act(.served(o.body)) }
                     }
-                    .disabled(!run.canAct)
-                    .help(o.help)
+                    .disabled(!run.canAct || o.disabled)
+                    .help(help(o))
                     if o.prominent { button.buttonStyle(.primary) } else { button.buttonStyle(.bordered) }
+                }
+                if let showAsked {
+                    Button(L.text("在对话里看"), action: showAsked).buttonStyle(.link).font(.callout)
+                        .help(L.text("滚到对话里它要批准的那一步"))
                 }
             }
             if !card.impact.isEmpty { Text(card.impact).font(.caption).foregroundStyle(.secondary) }
             if !card.always.isEmpty { Text(card.always).font(.caption).foregroundStyle(.secondary) }
         }
+    }
+
+    /// The option's help, with its key above the composer.
+    private func help(_ o: QuickAction) -> String {
+        let key = !docked ? "" : o.prominent ? L.text("输入框空着时按 ⌘↩") : o.deny ? L.text("输入框空着时按 ⌘⌫") : ""
+        return [o.help, key].filter { !$0.isEmpty }.joined(separator: L.text("；"))
+    }
+}
+
+extension RunModel {
+    /// ⌘↩ or ⌘⌫ from the 「任务」 menu: the approval above the composer answered with its
+    /// suggested option or its plain refusal. A key pressed in another text field that holds text
+    /// is that field's: ⌘⌫ deletes to the start of its line there, ⌘↩ does nothing.
+    func answerDocked(deny: Bool) {
+        if let field = NSApp.keyWindow?.firstResponder as? NSTextView, !field.string.isEmpty {
+            if deny { field.deleteToBeginningOfLine(nil) }
+            return
+        }
+        guard canAct, let a = deny ? dock?.deny : dock?.primary else { return }
+        Task { await act(.served(a.body)) }
     }
 }
 

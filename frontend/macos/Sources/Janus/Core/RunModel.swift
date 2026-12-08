@@ -271,15 +271,34 @@ final class RunModel {
     var side = GroupSide.tasks
     /// A window too narrow for the side panel shows it over the conversation on request.
     var sideShown = false
-    /// Bumped to bring a row of the conversation with the lead into view: 「@你」 goes through what
-    /// waits on the person (`nextMention`).
+    /// Bumped to bring a row of a conversation into view: 「@你」 goes through what waits on the
+    /// person in the conversation with the lead (`nextMention`); 「在对话里看」 on a request above a
+    /// composer goes to the call it asks about (`showAsked`).
     var jump: Jump?
     struct Jump: Equatable {
+        let target: SessionTarget
         let row: Int
         let n: Int
         /// When it was asked for: a conversation that opens because of it (from a collaborator's
         /// tab) goes there on appearing, one opened later does not.
         let at = Date()
+    }
+
+    /// Bring row `row` of conversation `target` into view: a request above its composer shows the
+    /// call it asks about (「在对话里看」).
+    func showAsked(_ target: SessionTarget, row: Int) {
+        jump = Jump(target: target, row: row, n: (jump?.n ?? -1) + 1)
+    }
+
+    /// What ⌘↩ and ⌘⌫ answer in the 「任务」 menu: the approval shown above the composer on
+    /// screen, while that composer is empty (`ComposerArea`); none otherwise.
+    var dock: Dock?
+    struct Dock: Equatable {
+        let target: SessionTarget
+        let key: String
+        /// The answer the server suggests (⌘↩) and the plain refusal (⌘⌫), when it offers them.
+        let primary: QuickAction?
+        let deny: QuickAction?
     }
     // Audit view state
     var invariantsOpen = false

@@ -17,6 +17,18 @@ import Testing
     ])
     #expect(e.workspace == "商城" && e.kind == "question" && e.canWait && e.ts == 1_005_000 && e.snoozedUntil == 2_000_000)
     #expect(e.actions.first?.prominent == true && e.actions.first?.body["key"] == "q-lead-1")
+    #expect(e.actions.first?.disabled == false && e.actions.first?.deny == false, "an answer is pickable and no refusal unless the server says")
+}
+
+/// An approval's answers read back with what the server marked: the suggested one (⌘↩), the plain
+/// refusal (⌘⌫) and one that cannot be picked; its card with the warning it carries.
+@Test func anApprovalsAnswersReadBackAsMarked() {
+    let actions: JSON = [["label": "始终允许", "help": "请求里有看不见的字符", "prominent": false, "disabled": true, "body": ["option": "always"]],
+                         ["label": "拒绝", "help": "", "prominent": true, "deny": true, "body": ["option": "no"]]]
+    let a = actions.array.map(QuickAction.init)
+    #expect(a.map(\.disabled) == [true, false] && a.map(\.deny) == [false, true] && a.map(\.prominent) == [false, true])
+    let card = ServedCard(["kind": "approval", "key": "a-1", "title": "删除构建目录", "text": "会删掉 build/", "warning": "有看不见的字符", "actions": actions])
+    #expect(card.kind == .approval && card.text == "会删掉 build/" && card.warning == "有看不见的字符" && card.actions == a)
 }
 
 

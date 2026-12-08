@@ -1455,7 +1455,15 @@
 "展开思考" = "Expand thinking";
 "还有 %lld 个" = "Show %lld more";
 "更早的输出没有显示" = "Earlier output not shown";
-"1 / %lld 个请求" = "1 of %lld requests";
+"%lld / %lld 个请求" = "%lld of %lld requests";
+"上一个请求" = "Previous Request";
+"下一个请求" = "Next Request";
+"在对话里看" = "Show in Conversation";
+"滚到对话里它要批准的那一步" = "Scroll to the step it asks you to approve";
+"输入框空着时按 ⌘↩" = "⌘↩ while the message box is empty";
+"输入框空着时按 ⌘⌫" = "⌘⌫ while the message box is empty";
+"选建议的回答" = "Choose the Suggested Answer";
+"拒绝这一次" = "Deny This Time";
 "Skill" = "Skills";
 "稳定版" = "Stable";
 "测试版（RC）" = "Release candidates (RC)";

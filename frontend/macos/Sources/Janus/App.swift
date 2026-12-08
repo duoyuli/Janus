@@ -187,6 +187,15 @@ struct JanusCommands: Commands {
             Button(L.text("从中断处继续")) { Task { await run?.act(.resumeRun) } }
                 .disabled(!(onGoal && allowed.ok("resumeRun")))
             Button(L.text("停止任务…")) { if let run { cancelRun(run) } }.disabled(!(onGoal && allowed.ok("cancel")))
+            Divider()
+            // The approval above the composer on screen, while the composer is empty: a bare ↩
+            // answers nothing, so a Return typed in a message never approves.
+            Button(L.text("选建议的回答")) { run?.answerDocked(deny: false) }
+                .keyboardShortcut(.return, modifiers: .command)
+                .disabled(!(onRun && run?.dock?.primary != nil))
+            Button(L.text("拒绝这一次")) { run?.answerDocked(deny: true) }
+                .keyboardShortcut(.delete, modifiers: .command)
+                .disabled(!(onRun && run?.dock?.deny != nil))
             Button(run?.isChat == true && onRun ? L.text("删除对话…") : run?.isLoop == true && onRun ? L.text("删除值班…") : L.text("删除任务…"), role: .destructive) {
                 if let run {
                     if run.isLoop, let loop = run.store.loop(ofRun: run.id) {

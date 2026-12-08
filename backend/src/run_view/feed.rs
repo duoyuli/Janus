@@ -497,9 +497,10 @@ fn post(e: &Event, d: &Value, st: &RunState, handed: &mut HashMap<String, Vec<St
                 l.pick("请你填写", "Needs your input")
             }
             .into();
-            p.text = match text(&d["message"]) {
-                m if !m.is_empty() => m,
-                _ => e.text.clone(),
+            p.text = if e.kind() == EventKind::ApprovalRequested {
+                super::words::Approval::of(d).title(l)
+            } else {
+                text(&d["message"])
             };
         }
         EventKind::RunDelivered => {

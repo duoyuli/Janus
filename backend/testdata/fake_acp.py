@@ -6,8 +6,9 @@ FAKE_DIR holds script.json, which maps a task id to the outcome of each successi
 `locations`, then stays busy for two seconds so tasks overlap), "unmet" (reports its first acceptance criterion
 unmet), "methods" (reports every criterion with the next evidence method in test, command, inspection,
 reasoning, unverified, and three pieces of task-level evidence), "badmethod" (reports the first criterion as met with
-`method: "vibes"`, which the result check must refuse), "permission" (asks session/request_permission
-with three options), "permission-allow-only" (the same with no reject option), "elicit" (asks elicitation/create with a form), "loop" (makes the same tool call five times
+`method: "vibes"`, which the result check must refuse), "permission" (announces a pending tool call,
+then asks session/request_permission about it with three options and AIR's title and description),
+"permission-edit" (the same about an edit of NOTES.md, its diff in the call's content), "permission-allow-only" (the same with no reject option), "elicit" (asks elicitation/create with a form), "loop" (makes the same tool call five times
 before its result), "progress" (edits one file and runs tests in turn, then edits it five more times, every
 call with a different diff or output), "ask" (ends the turn with a question; the answer comes back as the next prompt), "hold:<file>"
 (stays at work until FAKE_DIR/<file> exists, then approves) or "rich" (thinks,
@@ -692,14 +693,30 @@ def prompt(msg):
         name = outcome.split(":", 1)[1]
         with open(name, "a") as f:
             f.write(f"{task}\n")
-    if outcome in ("permission", "permission-allow-only"):
+    if outcome in ("permission", "permission-allow-only", "permission-edit"):
         options = [{"optionId": "a1", "name": "Allow once", "kind": "allow_once"},
                    {"optionId": "a2", "name": "Always allow", "kind": "allow_always"}]
-        if outcome == "permission":
+        if outcome != "permission-allow-only":
             options.append({"optionId": "r1", "name": "Reject", "kind": "reject_once"})
-        r = ask_client("session/request_permission", {"sessionId": sid, "toolCall": {"toolCallId": "t1", "title": "rm -rf build", "rawInput": {"command": ["rm", "-rf", "build"]}},
-                       "options": options})
-        hand_in(sid, result(sid, summary=f"picked {r['outcome'].get('optionId') or r['outcome']['outcome']}"))
+        # As claude-agent-acp does: the call is announced first, then asked about by its id, with
+        # AIR's words for the request (`_meta.jetbrains.air.permission`).
+        call = {"toolCallId": "t1", "title": "rm -rf build", "kind": "execute", "rawInput": {"command": ["rm", "-rf", "build"]}}
+        air = {"version": 1, "title": "删除构建目录", "description": "会删掉 build/ 下的所有文件"}
+        if outcome == "permission-edit":
+            air = {"version": 1, "title": "改笔记", "description": "在 NOTES.md 末尾加一行"}
+            path = os.path.join(os.getcwd(), "NOTES.md")
+            call = {"toolCallId": "t1", "title": "Edit NOTES.md", "kind": "edit", "locations": [{"path": path}],
+                    "rawInput": {"file_path": path},
+                    "content": [{"type": "diff", "path": path, "oldText": "# 笔记\n", "newText": "# 笔记\n\n新加的一行\n"}]}
+        send({"jsonrpc": "2.0", "method": "session/update", "params": {"sessionId": sid, "update": {
+            "sessionUpdate": "tool_call", "status": "pending", **call}}})
+        r = ask_client("session/request_permission", {"sessionId": sid, "toolCall": call, "options": options,
+                       "_meta": {"jetbrains": {"air": {"permission": air}}}})
+        picked = r["outcome"].get("optionId") or r["outcome"]["outcome"]
+        send({"jsonrpc": "2.0", "method": "session/update", "params": {"sessionId": sid, "update": {
+            "sessionUpdate": "tool_call_update", "toolCallId": "t1",
+            "status": "completed" if picked in ("a1", "a2") else "failed"}}})
+        hand_in(sid, result(sid, summary=f"picked {picked}"))
         return {"stopReason": "end_turn"}
     if outcome == "elicit":
         r = ask_client("elicitation/create", {"sessionId": sid, "mode": "form", "message": "Which name?",

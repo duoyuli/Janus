@@ -59,8 +59,9 @@ struct SessionInfo {
     /// What its composer shows and offers.
     var mode: Conversation.Mode
     var pending: [Conversation.Pending]
-    /// Keys of its approvals and forms waiting on the person, oldest first.
-    var requests: [String]
+    /// Its approvals and forms waiting on the person, oldest first: each one's key, and the row of
+    /// the conversation it is about (the call an approval asks about), when there is one.
+    var requests: [(key: String, row: Int?)]
     /// The person's newest message here that Esc in an empty composer takes back.
     var retract: Conversation.Retract?
 
@@ -83,7 +84,7 @@ struct SessionInfo {
         notes = Dictionary(j["notes"].object.compactMap { k, v in Int(k).map { ($0, Conversation.Note(note: v["note"].str, git: v["git"].string)) } }, uniquingKeysWith: { a, _ in a })
         pending = j["pending"].array.map { Conversation.Pending(id: $0["id"].str, text: $0["text"].str, delivery: MessageDelivery($0["delivery"].str) ?? .pending, label: $0["label"].str,
                                                        tone: Tone(rawValue: $0["tone"].str) ?? .gray) }
-        requests = j["requests"].strings
+        requests = j["requests"].array.map { (key: $0["key"].str, row: $0["row"].int) }
         retract = Conversation.Retract(j["retract"])
         mode = Conversation.Mode(j["mode"])
     }
@@ -150,8 +151,6 @@ struct ChatCard: View {
     let target: SessionTarget
     /// Drawn as a card with its own header; the run page draws it bare, under its own header.
     var chrome = true
-    /// A row to bring into view.
-    var jump: RunModel.Jump?
     /// How much of the agent's work to show (`ChatDensity`). One choice for all conversations,
     /// remembered on this Mac.
     @AppStorage("janus.chatDensity", store: .janus) private var density = ChatDensity.summary
@@ -173,7 +172,7 @@ struct ChatCard: View {
                 Divider()
             }
             PlanStrip(steps: info.plan)
-            ChatScroll(run: run, st: st, rows: Self.rows(run: run, st: st, info: info, target: target), target: target, empty: info.evs.isEmpty, busy: info.busy, last: info.evs.last?.seq ?? 0, sent: sent, density: density, docked: run.canAct, jump: jump) { id, open in
+            ChatScroll(run: run, st: st, rows: Self.rows(run: run, st: st, info: info, target: target), target: target, empty: info.evs.isEmpty, busy: info.busy, last: info.evs.last?.seq ?? 0, sent: sent, density: density, docked: run.canAct, jump: run.jump.flatMap { $0.target == target ? $0 : nil }) { id, open in
                 run.chatOpen[target, default: [:]][id] = open
             }
                 // Each conversation keeps its own place; another task's session opens at its newest.
@@ -220,10 +219,30 @@ struct ComposerArea: View {
     private var sendKey: SendKey { SendKeySetting.shared.value }
     /// The slash commands or files offered above the composer, and the one the keys are on.
     @Local private var picker = SuggestionPicker()
+    /// The request shown above the composer, by key, when the person turned to another one than
+    /// the oldest; each card keeps its own draft (`RunModel.picks`, `notes`, `forms`).
+    @Local private var turned: String?
 
-    /// Requests of the session still waiting for the person, oldest first.
-    private var requests: [ServedCard] {
-        info.requests.compactMap { k in st.cards.first { $0.key == k } }
+    /// Requests of the session still waiting for the person, oldest first, each with the row of
+    /// the conversation it is about.
+    private var requests: [(card: ServedCard, row: Int?)] {
+        info.requests.compactMap { r in st.cards.first { $0.key == r.key }.map { (card: $0, row: r.row) } }
+    }
+
+    /// Where the request shown is among them: the one turned to while it waits, else the oldest.
+    private func shownIndex(_ list: [(card: ServedCard, row: Int?)]) -> Int {
+        list.firstIndex { $0.card.key == turned } ?? 0
+    }
+
+    /// What ⌘↩ and ⌘⌫ answer now (the 「任务」 menu's items): the approval shown above the
+    /// composer, while the composer is empty, so a key pressed while typing never answers it.
+    private func dock(_ live: Bool) -> RunModel.Dock? {
+        let list = requests
+        guard live, draft.isEmpty, images.isEmpty, !list.isEmpty else { return nil }
+        let card = list[shownIndex(list)].card
+        guard card.kind == .approval else { return nil }
+        return RunModel.Dock(target: target, key: card.key, primary: card.actions.first { $0.prominent && !$0.disabled },
+                             deny: card.actions.first { $0.deny && !$0.disabled })
     }
 
     var body: some View {
@@ -236,11 +255,15 @@ struct ComposerArea: View {
             // the conversation keeps one line where it was asked.
             // A long one (an approval with a big diff) scrolls in its place instead of pushing the
             // conversation and the composer out of the window.
-            if live, let first = requests.first {
+            let list = requests
+            if live, !list.isEmpty {
+                let i = shownIndex(list)
+                let shown = list[i]
                 Yielding {
                     VStack(alignment: .leading, spacing: 4) {
-                        if requests.count > 1 { Text(verbatim: L.text("1 / \(requests.count) 个请求")).font(.caption).foregroundStyle(.secondary) }
-                        RequestCard(run: run, st: st, card: first)
+                        if list.count > 1 { pager(i, of: list) }
+                        RequestCard(run: run, st: st, card: shown.card, docked: true,
+                                    showAsked: shown.row.map { row in { run.showAsked(target, row: row) } })
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                 }
@@ -268,6 +291,21 @@ struct ComposerArea: View {
             }
         }
         .padding(12)
+        .onChange(of: dock(live), initial: true) { _, now in
+            if now != nil || run.dock?.target == target { run.dock = now }
+        }
+        .onDisappear { if run.dock?.target == target { run.dock = nil } }
+    }
+
+    /// 「‹ 2 / 3 ›」 over the requests waiting above the composer.
+    private func pager(_ i: Int, of list: [(card: ServedCard, row: Int?)]) -> some View {
+        HStack(spacing: 4) {
+            IconButton(symbol: "chevron.left", label: L.text("上一个请求"), size: 11, color: .secondary) { turned = list[i - 1].card.key }
+                .disabled(i == 0)
+            Text(verbatim: L.text("\(i + 1) / \(list.count) 个请求")).font(.caption).foregroundStyle(.secondary).monospacedDigit()
+            IconButton(symbol: "chevron.right", label: L.text("下一个请求"), size: 11, color: .secondary) { turned = list[i + 1].card.key }
+                .disabled(i == list.count - 1)
+        }
     }
 
     /// The session's own settings, as the server says to show them, and its context.

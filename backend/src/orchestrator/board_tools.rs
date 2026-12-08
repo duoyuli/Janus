@@ -757,7 +757,7 @@ pub(super) fn board_entry(run: &Run, e: &Event) -> Option<String> {
         EventKind::TaskSplitRequested => split_entry(lang, e, &d, &it, &name),
         EventKind::QuestionAsked => question_entry(lang, e, &d, &it, &name),
         EventKind::ApprovalRequested | EventKind::InputRequested => {
-            let text = &e.text;
+            let text = crate::run_view::said(e, lang);
             tr!(
                 lang,
                 "- [等用户] {it}· {name} 在等用户处理：{text}",

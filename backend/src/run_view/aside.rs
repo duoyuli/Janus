@@ -5,6 +5,7 @@
 //! conversation shows.
 // @project-doc docs/architecture/20261206-macos_run_page.md#session_view
 
+use super::turns::Row;
 use super::{MsgView, RunState, Tone, list, text, truthy};
 use crate::db::Event;
 use crate::events::EventKind;
@@ -419,12 +420,51 @@ impl Retract {
     }
 }
 
-/// The keys of this conversation's approvals and forms still waiting for the person, oldest
-/// first: they sit above its composer.
-pub(super) fn requests(evs: &[&Event], st: &RunState) -> Vec<String> {
+/// An approval or a form of this conversation still waiting for the person: its key, and the row
+/// of the conversation it is about, which 「在对话里看」 brings into view.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct Waiting {
+    pub key: String,
+    /// The row of the call an approval asks about; else the row of the request itself; none when
+    /// neither is a row of the conversation.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub row: Option<i64>,
+}
+
+/// This conversation's approvals and forms still waiting for the person, oldest first: they sit
+/// above its composer. `rows`: the conversation's rows, where each one's row is found.
+pub(super) fn requests(evs: &[&Event], st: &RunState, rows: &[Row]) -> Vec<Waiting> {
     evs.iter()
         .filter(|e| matches!(e.kind(), EventKind::ApprovalRequested | EventKind::InputRequested))
-        .map(|e| text(&data(e)["key"]))
-        .filter(|k| st.inbox.iter().any(|r| &r.key == k))
+        .filter(|e| st.inbox.iter().any(|r| r.key == text(&data(e)["key"])))
+        .map(|e| {
+            let call = text(&data(e)["toolCallId"]);
+            // The newest frame of that call before the request: its running line, or its record.
+            let made = (!call.is_empty())
+                .then(|| {
+                    evs.iter().rev().find(|x| {
+                        x.seq < e.seq
+                            && matches!(x.kind(), EventKind::ToolStarted | EventKind::ToolCall)
+                            && x.actor == e.actor
+                            && text(&data(x)["callId"]) == call
+                    })
+                })
+                .flatten();
+            let row = made.and_then(|x| row_of(rows, x.seq)).or_else(|| row_of(rows, e.seq));
+            Waiting { key: text(&data(e)["key"]), row }
+        })
         .collect()
+}
+
+/// The row that shows event `seq`: its own, or the group of calls it is in.
+fn row_of(rows: &[Row], seq: i64) -> Option<i64> {
+    rows.iter().find_map(|r| match r {
+        Row::Item { id, seq: s, .. } if *s == seq => Some(*id),
+        Row::Activity { id, events, whole, .. }
+            if events.contains(&seq) || whole.as_ref().is_some_and(|w| w.contains(&seq)) =>
+        {
+            Some(*id)
+        }
+        _ => None,
+    })
 }

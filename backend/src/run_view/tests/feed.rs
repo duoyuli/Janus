@@ -133,8 +133,8 @@ fn a_collaborators_approval_waits_in_the_group_and_says_how_it_ended() {
             .actor("researcher")
             .task("T1")
             .attempt(1)
-            .text("pip install x")
-            .data(json!({ "key": "a1" })),
+            .text("请求批准：pip install x")
+            .data(json!({ "key": "a1", "title": "pip install x" })),
     );
     let ask = |v: &RunView| posts(v).into_iter().find(|p| p.kind == PostKind::Ask).cloned().unwrap();
     let v = view(&log);

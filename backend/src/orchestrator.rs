@@ -292,6 +292,13 @@ pub fn ev(kind: EventKind, actor: &str, text: impl Into<String>) -> Ev {
     Ev { kind, actor: actor.into(), text: text.into(), to: None, task: None, attempt: None, data: None }
 }
 
+/// A run failing for `reason` with `error`: the reason is kept apart, so each reader words it in
+/// their own language (`RunFailure::text`); the event's text is the log's.
+fn failed_event(reason: crate::status::RunFailure, error: &str) -> Ev {
+    ev(EventKind::RunFailed, "janus", reason.text(crate::lang::Lang::Zh, error))
+        .data(json!({ "error": error, "reason": reason }))
+}
+
 impl Ev {
     fn to(mut self, to: &str) -> Ev {
         self.to = Some(to.into());

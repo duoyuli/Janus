@@ -166,7 +166,7 @@ struct InboxView: View {
             HStack(spacing: 8) {
                 ForEach(e.actions.indices, id: \.self) { i in
                     let a = e.actions[i]
-                    let b = Button(a.label) { Task { await store.inbox.act(e, a, store: store) } }.disabled(busy).help(a.help)
+                    let b = Button(a.label) { Task { await store.inbox.act(e, a, store: store) } }.disabled(busy || a.disabled).help(a.help)
                     if a.prominent { b.buttonStyle(.primary) } else { b.buttonStyle(.bordered) }
                 }
                 if busy { ProgressView().controlSize(.small) }

@@ -276,7 +276,7 @@ Janus 默认设置 `API_TIMEOUT_MS=120000`：Claude Code 自己默认等模型�
 
 `session/request_permission` 和 `elicitation/create` 的处理（`user_request`）：
 
-1. 记录 `approval.requested` 或 `input.requested` 事件，带上 Agent 给出的选项或 JSON Schema。
+1. 记录 `approval.requested` 或 `input.requested` 事件，带上 Agent 给出的选项或 JSON Schema。审批另记要批准的工具调用的 `toolCallId` 和请求的 `_meta`：Agent 在 `_meta.jetbrains.air.permission`（`{version, title, description?, defaultToNo?}`，JetBrains AIR 的约定，claude-agent-acp 会带）里给的标题和说明是卡片的标题和说明，`defaultToNo` 为真时卡片建议的一项是「拒绝」。选项按 Agent 给的顺序全部显示，不合并，按钮上的字按选项的 `kind` 写（允许一次、始终允许、拒绝、始终拒绝），回复的是 Agent 自己的 `optionId`，它的含义由 Agent 决定。
 2. 等待用户在应用中处理（`approve` 或 `input` 操作）。
 3. 按方法回复 Agent：
 

@@ -760,6 +760,9 @@ impl App {
                         super::team_notes::lettered(&options).join("\n")
                     )
                 };
+                if o.actions[i].disabled {
+                    bail!("这一项现在不能选：{}。请用户换一项", o.actions[i].help);
+                }
                 let action: RunAction = serde_json::from_value(o.actions[i].body.clone())?;
                 let label = o.actions[i].label.clone();
                 let done = if r.answer.is_empty() { label } else { tr!(l, "{label}；{}", "{label}; {}", r.answer) };
