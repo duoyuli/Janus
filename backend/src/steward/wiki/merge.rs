@@ -275,7 +275,12 @@ impl App {
         }
         let keep_removed = a.removes == Some(true);
         if is_ancestor(&head, theirs) && !(keep_removed && !removed.is_empty()) {
-            crate::git::write(dir, &["merge", "-q", "--ff-only", theirs])?;
+            crate::git::write_as(
+                dir,
+                &["merge", "-q", "--ff-only", theirs],
+                Author::Sync.commit_name(),
+                Author::Sync.as_str(),
+            )?;
             let changed = changed_pages(dir, &head, theirs);
             self.number_pages(store, &changed)?;
             let paths: Vec<String> = changed.iter().map(|p| format!("{p}.md")).collect();
@@ -303,7 +308,12 @@ impl App {
         match made? {
             Err(ask) => Ok(Merged::Ask(ask)),
             Ok(merge) => {
-                crate::git::write(dir, &["merge", "-q", "--ff-only", &merge])?;
+                crate::git::write_as(
+                    dir,
+                    &["merge", "-q", "--ff-only", &merge],
+                    Author::Sync.commit_name(),
+                    Author::Sync.as_str(),
+                )?;
                 if !keep_removed {
                     self.pages_went(store, &removed)?;
                 }
@@ -326,6 +336,10 @@ impl App {
         let out = crate::git::command(dir)
             .args(["-c", "core.hooksPath=/dev/null", "-c", "merge.conflictStyle=diff3", "-c", "core.quotepath=false"])
             .args(["merge", "-q", "--no-ff", "--no-commit", "--allow-unrelated-histories", sides.theirs])
+            // Git asks who merges even before the commit: the sync, never the Mac's own settings
+            // (there may be none).
+            .envs([("GIT_AUTHOR_NAME", Author::Sync.commit_name()), ("GIT_COMMITTER_NAME", Author::Sync.commit_name())])
+            .envs([("GIT_AUTHOR_EMAIL", Author::Sync.as_str()), ("GIT_COMMITTER_EMAIL", Author::Sync.as_str())])
             .output()
             .context("运行 git 失败")?;
         if crate::git::read(dir, &["rev-parse", "-q", "--verify", "MERGE_HEAD"]).is_none() {
@@ -434,7 +448,12 @@ impl App {
                 message.push_str(&format!("\n{BOTH_KEPT}{p}"));
             }
         }
-        crate::git::write_as(dir, &["commit", "-q", "-m", &message], "Janus sync", Author::Sync.as_str())?;
+        crate::git::write_as(
+            dir,
+            &["commit", "-q", "-m", &message],
+            Author::Sync.commit_name(),
+            Author::Sync.as_str(),
+        )?;
         let sha = crate::git::read(dir, &["rev-parse", "HEAD"]).unwrap_or_default().trim().to_string();
         for (page, why) in picked {
             let line = tr!(l, "合并了和仓库里的冲突：{why}", "Merged the conflict with the repository: {why}");

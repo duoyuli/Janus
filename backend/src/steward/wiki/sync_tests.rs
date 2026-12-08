@@ -15,8 +15,21 @@ use std::sync::Arc;
 
 const ZHANG: &str = "# 张三\n\n产品负责人。\n\n## 是谁\n- 主持设计评审 ^i1\n- 周会在周二 ^i2\n";
 
+/// `git` as another device runs it: who commits is named here, never taken from the machine's
+/// settings (a CI machine has none).
 fn git(dir: &Path, args: &[&str]) -> String {
-    let out = std::process::Command::new("git").current_dir(dir).args(args).output().unwrap();
+    git_by(dir, args, "device@example.com")
+}
+
+fn git_by(dir: &Path, args: &[&str], email: &str) -> String {
+    let out = std::process::Command::new("git")
+        .current_dir(dir)
+        .args(["-c", "commit.gpgsign=false"])
+        .args(args)
+        .envs([("GIT_AUTHOR_NAME", "x"), ("GIT_COMMITTER_NAME", "x")])
+        .envs([("GIT_AUTHOR_EMAIL", email), ("GIT_COMMITTER_EMAIL", email)])
+        .output()
+        .unwrap();
     assert!(out.status.success(), "git {args:?}: {}", String::from_utf8_lossy(&out.stderr));
     String::from_utf8_lossy(&out.stdout).trim().to_string()
 }
@@ -38,20 +51,7 @@ fn device(d: &Path, url: &str, name: &str) -> PathBuf {
 /// What changed on that device, committed by `email` and pushed.
 fn push_from(dir: &Path, email: &str, what: &str) {
     git(dir, &["add", "-A"]);
-    git(
-        dir,
-        &[
-            "-c",
-            "user.name=x",
-            "-c",
-            &format!("user.email={email}"),
-            "-c",
-            "commit.gpgsign=false",
-            "commit",
-            "-qm",
-            what,
-        ],
-    );
+    git_by(dir, &["commit", "-qm", what], email);
     git(dir, &["push", "-q", "origin", "main"]);
 }
 

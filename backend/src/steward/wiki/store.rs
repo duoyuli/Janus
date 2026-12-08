@@ -35,6 +35,16 @@ impl Author {
         self != Author::Steward
     }
 
+    /// The name its commits are made under; the address is `as_str`.
+    pub fn commit_name(self) -> &'static str {
+        match self {
+            Author::Steward => "Janus steward",
+            Author::Person => "Person",
+            Author::Relayed => "Person (via steward)",
+            Author::Sync => "Janus sync",
+        }
+    }
+
     /// The name a commit carries, and the page says.
     pub fn name(self, l: Lang) -> String {
         match self {
@@ -218,12 +228,7 @@ impl Store {
         if staged.trim().is_empty() {
             return Ok(None);
         }
-        let name = match author {
-            Author::Steward => "Janus steward",
-            Author::Person => "Person",
-            Author::Relayed => "Person (via steward)",
-            Author::Sync => "Janus sync",
-        };
+        let name = author.commit_name();
         // Only the staged paths among them: a path with nothing to commit would stop git.
         let mut commit = vec!["commit", "-q", "-m", message, "--"];
         commit.extend(staged.lines().map(str::trim).filter(|p| !p.is_empty()));
