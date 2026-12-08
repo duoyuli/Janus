@@ -1,21 +1,21 @@
 //! The steward's tools: the only things its agent can do, each at a fixed level of autonomy that
 //! this code enforces, whatever the model was told or read.
 //!
-//! | Tool | Level | What it does |
-//! | --- | --- | --- |
-//! | `search_items`, `read_item` | read | read items |
-//! | `wiki_pages`, `read_page`, `wiki_search` | read | read the wiki, but its private pages |
-//! | `edit_page` | automatic, or approved first | change a page (`wiki::edit`): one commit, logged, can be undone; what the person wrote becomes a suggestion they decide on |
-//! | `skip_page` | logged | note a page it chose not to make, and why, in the wiki's `log.md` |
-//! | `add_follow_up` | done then reported | note a follow-up; logged, can be taken back |
-//! | `update_follow_up`, `close_follow_up` | done then reported | change or close an open follow-up as what came in says; logged, can be undone |
-//! | `source_tools`, `use_source_tool` | read | the read-only tools of the accounts the person connected (`connectors::lookup`), only while answering |
-//! | `list_teams`, `team_status` | read | the teams the person lets it see, a run it passed on |
-//! | `delegate` | done then reported, or approved first | pass the person's ask on to a team (`teams`) |
-//! | `tell_team`, `answer_team`, `stop_team` | done then reported | the person's words to a run it passed on, their reply to its question, approval or form, or stop it |
-//! | `list_folder` | read | a folder the person lets it tidy (`tidy`) |
-//! | `propose_tidy` | approved first | a plan to tidy that folder; nothing changes until the person runs it from the app |
-//! | `resolve_conflicts` | automatic | pick, for each place the wiki and the person's repository both changed, this Mac's lines, the repository's or both (`wiki::merge`); no words of its own |
+//! | Group | Tool | Level | What it does |
+//! | --- | --- | --- | --- |
+//! | items | `search_items`, `read_item` | read | read items |
+//! | accounts | `source_tools`, `use_source_tool` | read | the read-only tools of the accounts the person connected (`connectors::lookup`), only while answering |
+//! | wiki | `wiki_pages`, `read_page`, `wiki_search` | read | read the wiki, but its private pages |
+//! | wiki | `edit_page` | automatic, or approved first | change a page (`wiki::edit`): one commit, logged, can be undone; what the person wrote becomes a suggestion they decide on |
+//! | wiki | `skip_page` | logged | note a page it chose not to make, and why, in the wiki's `log.md` |
+//! | wiki | `resolve_conflicts` | automatic | pick, for each place the wiki and the person's repository both changed, this Mac's lines, the repository's or both (`wiki::merge`); no words of its own |
+//! | follow-ups | `add_follow_up` | done then reported | note a follow-up; logged, can be taken back |
+//! | follow-ups | `update_follow_up`, `close_follow_up` | done then reported | change or close an open follow-up as what came in says; logged, can be undone |
+//! | teams | `list_teams`, `team_status` | read | the teams the person lets it see, a run it passed on |
+//! | teams | `delegate` | done then reported, or approved first | pass the person's ask on to a team (`teams`) |
+//! | teams | `tell_team`, `answer_team`, `stop_team` | done then reported | the person's words to a run it passed on, their reply to its question, approval or form, or stop it |
+//! | folders | `list_folder` | read | a folder the person lets it tidy (`tidy`) |
+//! | folders | `propose_tidy` | approved first | a plan to tidy that folder; nothing changes until the person runs it from the app |
 //!
 //! There is no tool to send, publish, delete for good or pay, nor to accept a team's work or run
 //! a plan; a team's approval or form goes only as the person's own reply says (`answer_team`),
