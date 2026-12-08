@@ -605,6 +605,17 @@ impl App {
         !last.is_some_and(|at| crate::util::now_ms() - at < gap)
     }
 
+    /// Collect source `id` now, in the background: once it is connected or switched to collecting,
+    /// the first collection does not wait for its turn.
+    pub(crate) fn collect_first(self: &Arc<Self>, id: &str) {
+        self.steward.collected.lock().unwrap().remove(id);
+        let (app, id) = (self.clone(), id.to_string());
+        tokio::spawn(async move {
+            let collected = app.collect_steward_one(&id).await;
+            crate::config::logged(collected, "connector first collection");
+        });
+    }
+
     /// Collect an app on this Mac, source `id`, when it is due: read it by its fixed rules from
     /// where the last collection got to. None when it was not collected (not due, collecting
     /// already, paused, consent withdrawn); how many items are new or changed otherwise.

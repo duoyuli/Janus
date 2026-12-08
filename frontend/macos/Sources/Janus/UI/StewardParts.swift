@@ -248,9 +248,6 @@ struct StewardSourceCard: View {
                     if !connector.isNull {
                         if !connector["want"].isNull {
                             Button(L.text("改想收什么…")) { Task { await store.connectAgain(source, at: "want") } }
-                        } else if let more = connector["collectToo"].string {
-                            // Only looked into so far: collecting it starts with what the person wants.
-                            Button(more) { Task { await store.connectAgain(source, at: "use") } }
                         }
                         Button(L.text("重新登录…")) { Task { await store.connectAgain(source, at: "login") } }
                     }

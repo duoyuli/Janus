@@ -200,6 +200,9 @@ async fn github_signs_in_in_the_browser_and_collects_what_concerns_the_person() 
     assert!(!titles(&app, &id).contains(&"编的".to_string()), "nothing no tool returned is kept");
     want(" ");
     assert_eq!(card(&app, &id)["want"]["text"], card(&app, &id)["want"]["default"], "emptied, the default again");
+    // Only a server of the person's own switches between looking into and collecting.
+    assert!(app.update_steward_source(&id, typed(json!({ "uses": "lookup" }))).is_err());
+    assert!(card(&app, &id)["use"].is_null());
 
     // The tokens are in the sign-in file only, readable by the person alone.
     let file = app.cfg.layout.steward_source_secrets(&id);
@@ -425,23 +428,34 @@ async fn a_custom_server_is_looked_into_or_collected_with_the_tools_turned_on_on
     );
     assert!(!app.has_source_tools());
 
-    // The same server turned to collect, from its card: what the person wants replaces the line
-    // of what it collects.
+    // Opened again from its card, the sheet is named for it, not added again.
     app.update_steward_source(&id, typed(json!({ "enabled": true }))).unwrap();
-    let c = card(&app, &id);
-    assert_eq!((c["collectToo"].as_str(), c["want"].is_null()), (Some("也收它的内容…"), true), "{c}");
     let view = app.connect_begin(ask(json!({ "source": id }))).await.unwrap();
     assert!(view["title"].as_str().unwrap().starts_with("修改「"), "named, not added again: {view}");
-    let flow = flow_of(&view);
-    let collect = || choice(json!({ "uses": "collect", "want": "团队知识库里的发布流程" }));
-    let preview = app.connect_preview(&flow, collect()).await.unwrap();
-    assert!(preview["line"].as_str().unwrap().contains("收进 1，跳过 0"), "{preview}");
-    assert_eq!(app.connect_finish(&flow, collect()).unwrap()["id"], id.as_str(), "the same source");
+    app.connect_cancel(&flow_of(&view));
+
+    // Its card's switch turns it to collect: the collecting agent goes at once, by what the
+    // person wants, which the card now shows to change.
+    let c = card(&app, &id);
+    assert_eq!((c["use"]["collect"].as_bool(), c["want"].is_null()), (Some(false), true), "{c}");
+    assert!(c["use"]["line"].as_str().unwrap().starts_with("只查不收") && c["collects"].is_null(), "{c}");
+    app.update_steward_source(&id, typed(json!({ "uses": "collect", "want": "团队知识库里的发布流程" }))).unwrap();
     until("the first collection", || !titles(&app, &id).is_empty()).await;
     assert_eq!(titles(&app, &id), ["发布流程"]);
     let c = card(&app, &id);
-    assert_eq!(c["want"]["text"], "团队知识库里的发布流程");
-    assert!(c["collects"].is_null() && c["collectToo"].is_null() && c["status"]["kind"] != "lookup", "{c}");
+    assert_eq!(
+        (c["use"]["collect"].as_bool(), c["want"]["text"].as_str()),
+        (Some(true), Some("团队知识库里的发布流程"))
+    );
+    assert!(c["collects"].is_null() && c["status"]["kind"] != "lookup", "{c}");
+
+    // And back: only looked into, what it wants kept for the next time it collects.
+    app.update_steward_source(&id, typed(json!({ "uses": "lookup" }))).unwrap();
+    let c = card(&app, &id);
+    assert_eq!((c["use"]["collect"].as_bool(), c["status"]["kind"].as_str()), (Some(false), Some("lookup")), "{c}");
+    assert!(c["want"].is_null() && c["today"].is_null(), "{c}");
+    let saved = app.db.get::<crate::steward::Source>(&id).unwrap().unwrap().connector.unwrap();
+    assert_eq!(saved.want, "团队知识库里的发布流程");
     assert!(!servers.log().contains("kb_delete"));
 }
 

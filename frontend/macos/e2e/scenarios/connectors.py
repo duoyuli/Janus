@@ -17,7 +17,7 @@ FAKE = os.path.join(ROOT, "backend", "testdata", "fake_connector.py")
 
 @scenario("connectors", own=True, budget=60)
 def connectors(ctx, c):
-    """管家连账号：「管家认得的你」在设置 › 管家里存上；GitHub 先说明会收什么，在浏览器里授权后回到本机，「想收什么」先填着默认的一段话，预览让收集的 Agent 跑一遍、写明收进几条、跳过几条，连上后卡片写今天收进的条数和每条跳过的原因，「以后收这类」在想收什么后面加一句；Gmail 填邮箱和应用专用密码，密码错时表单说要用应用专用密码，填对后收进主要和发出的邮件，GitHub 的通知邮件由收集的 Agent 跳过并写明原因；Notion 在浏览器里登录后回到本机，收进页面；自己的服务器只查不收，只勾了只读工具；退出 GitHub 的登录后卡片说需要登录；应用专用密码只在密钥文件里，日志、数据库和应用都看不到，邮件服务器只被读；应用显示的每一块都和服务端的视图一致"""
+    """管家连账号：「管家认得的你」在设置 › 管家里存上；GitHub 先说明会收什么，在浏览器里授权后回到本机，「想收什么」先填着默认的一段话，预览让收集的 Agent 跑一遍、写明收进几条、跳过几条，连上后卡片写今天收进的条数和每条跳过的原因，「以后收这类」在想收什么后面加一句；Gmail 填邮箱和应用专用密码，密码错时表单说要用应用专用密码，填对后收进主要和发出的邮件，GitHub 的通知邮件由收集的 Agent 跳过并写明原因；Notion 在浏览器里登录后回到本机，收进页面；自己的服务器只查不收，只勾了只读工具，卡片上的「也收」开关切到也收再切回；退出 GitHub 的登录后卡片说需要登录；应用专用密码只在密钥文件里，日志、数据库和应用都看不到，邮件服务器只被读；应用显示的每一块都和服务端的视图一致"""
     d = ctx.path("connectors")
     log = os.path.join(d, "servers.log")
     proc = subprocess.Popen([ctx.python, FAKE, log], stdout=subprocess.PIPE, text=True)
@@ -152,7 +152,22 @@ def run(ctx, c, base, log):
     c(app.do("steward-connect-next")["stewardConnect"] is None, "自己的服务器连上了：表单关上")
     own = [s for s in server()["sources"] if s.get("connector") and s["connector"]["status"]["kind"] == "lookup"]
     c(len(own) == 1, "自己的服务器只查不收")
-    same_card("自己的服务器的卡片", own[0]["name"], lambda k: k["status"]["kind"] == "lookup")
+    mine = same_card("自己的服务器的卡片", own[0]["name"], lambda k: k["status"]["kind"] == "lookup")
+    use = mine["connector"]["use"]
+    c(use and use["collect"] is False and use["label"] == "也收" and use["line"].startswith("只查不收"),
+      f"应用：自己的服务器的卡片上有「也收」开关，关着（{use}）")
+    # The switch turned on, as the card's toggle does: collected from by what it wants; then off again.
+    own_id = own[0]["id"]
+    app.do("steward-source-open " + own_id)
+    app.do("steward-source " + own_id + ' {"uses": "collect"}')
+    mine = same_card("自己的服务器切到也收", own[0]["name"], lambda k: k["use"]["collect"] and k["status"]["kind"] != "lookup")
+    c(mine["connector"]["want"] and mine["connector"]["want"]["text"], f"切到也收后卡片上能改「想收什么」（{mine['connector']['want']}）")
+    app.do("scroll-end")
+    app.do("shot steward-connector-use")
+    c(drawn(app.picture("steward-connector-use")), "应用：打开了「也收」的卡片画出来了（steward-connector-use.png）")
+    app.do("steward-source " + own_id + ' {"uses": "lookup"}')
+    mine = same_card("自己的服务器切回只查", own[0]["name"], lambda k: not k["use"]["collect"] and k["status"]["kind"] == "lookup")
+    c(mine["connector"]["want"] is None, "切回只查后不再显示「想收什么」")
 
     # Signing GitHub out: its card says to sign in again, what it collected stays.
     app.do("steward-signout " + gh["id"])

@@ -725,12 +725,7 @@ impl App {
         self.steward.collected.lock().unwrap().remove(&id);
         self.steward_changed();
         if c.uses == Use::Collect {
-            let app = self.clone();
-            let first = id.clone();
-            tokio::spawn(async move {
-                let collected = app.collect_steward_one(&first).await;
-                crate::config::logged(collected, "connector first collection");
-            });
+            self.collect_first(&id);
         }
         Ok(json!({ "id": id }))
     }

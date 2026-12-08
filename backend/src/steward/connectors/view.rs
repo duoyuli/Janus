@@ -29,8 +29,8 @@ pub(super) fn want_view(c: &Connector, l: Lang) -> Value {
         "default": c.preset.default_want(l),
         "note": tr!(
             l,
-            "收集的 Agent 照这段话决定收什么、跳过什么。用平常的话写，改了从下一次收集起生效。",
-            "The collecting agent decides what to keep and skip by this. Write it in plain words; a change counts from the next collection."
+            "收集的 Agent 不是先全收再过滤：它照这段话用账号的只读工具去查，再一条条决定收还是跳过。写清去哪找（仓库、项目、发件人）、要什么、不要什么。它只收进来写一句摘要，不替你处理。改了从下一次收集起生效。",
+            "The collecting agent doesn’t take everything and filter it: it looks things up with the account’s read-only tools by this, then keeps or skips each. Say where to look (repositories, projects, senders) and what you want and don’t. It only collects and writes a summary; it doesn’t act for you. A change counts from the next collection."
         ),
     })
 }
@@ -52,15 +52,34 @@ fn rules_line(p: Preset, l: Lang) -> String {
 }
 
 /// What `c` collects, in a line: an app's rules, or that it is only looked into. None for an
-/// account collected: the card shows what the person wants of it, to change in place.
+/// account collected (the card shows what the person wants of it, to change in place) and for a
+/// server of the person's own (its switch says how it is used).
 fn collects_line(c: &Connector, l: Lang) -> Option<String> {
-    match (c.uses, c.preset.is_account()) {
+    match (c.uses, c.preset) {
+        (_, Preset::Custom) => None,
         (Use::Lookup, _) => {
             Some(tr!(l, "不收东西，回答时用你勾的工具查", "Collects nothing; looks things up with the tools you chose"))
         }
-        (Use::Collect, true) => None,
-        (Use::Collect, false) => Some(rules_line(c.preset, l)),
+        (Use::Collect, p) if p.is_account() => None,
+        (Use::Collect, p) => Some(rules_line(p, l)),
     }
+}
+
+/// How a server of the person's own is used, switched on its card: only looked into while
+/// answering, or collected from too.
+fn use_switch(c: &Connector, l: Lang) -> Option<Value> {
+    let collect = c.uses == Use::Collect;
+    (c.preset == Preset::Custom).then(|| {
+        json!({
+            "collect": collect,
+            "label": tr!(l, "也收", "Collect too"),
+            "line": if collect {
+                tr!(l, "也收：收集的 Agent 定时照「想收什么」用勾上的工具去查、去收", "Collected too: the collecting agent looks with the tools you ticked, by what you want, on a schedule")
+            } else {
+                tr!(l, "只查不收：回答你时用勾上的工具查", "Only looked into: the tools you ticked are used when answering you")
+            },
+        })
+    })
 }
 
 /// What of `c` goes to the model.
@@ -304,8 +323,7 @@ impl App {
             "account": c.account,
             "status": { "kind": kind, "label": label, "line": line, "tone": status_tone(kind), "alert": status_alerts(kind) },
             "collects": collects_line(c, l),
-            // A server of the person's own only looked into can be collected from too.
-            "collectToo": (c.uses == Use::Lookup && c.preset == Preset::Custom).then(|| tr!(l, "也收它的内容…", "Collect From It Too…")),
+            "use": use_switch(c, l),
             "want": (c.uses == Use::Collect && c.preset.is_account()).then(|| want_view(c, l)),
             "today": (c.uses == Use::Collect).then(|| json!({
                 "line": tr!(l, "今天收进 {today} 条", "{today} in today"),

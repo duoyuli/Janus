@@ -366,7 +366,7 @@ private struct ConnectUse: View {
     }
 }
 
-/// What a connector's card shows once opened: what it collects and what the person wants of it,
+/// What a connector's card shows once opened: how it is used, what it collects and what the person wants of it,
 /// today's count and what the collecting agent left aside, the latest it collected, what goes to
 /// the model, its tools, and its account.
 struct ConnectorDetails: View {
@@ -377,13 +377,20 @@ struct ConnectorDetails: View {
         let c = source["connector"]
         let id = source["id"].str
         VStack(alignment: .leading, spacing: 10) {
+            if !c["use"].isNull {
+                // A server of the person's own: only looked into, or collected from too, at a switch.
+                row(L.text("怎么用")) {
+                    Text(c["use"]["line"].str).font(.callout).fixedSize(horizontal: false, vertical: true)
+                    Spacer(minLength: 8)
+                    Toggle(c["use"]["label"].str, isOn: Binding(get: { c["use"]["collect"].truthy }, set: { on in
+                        Task { await store.updateStewardSource(id, ["uses": JSON(on ? "collect" : "lookup")]) }
+                    }))
+                    .toggleStyle(.switch).controlSize(.small)
+                }
+            }
             if let collects = c["collects"].string {
                 row(L.text("收什么")) {
                     Text(collects).font(.callout).fixedSize(horizontal: false, vertical: true)
-                    Spacer(minLength: 8)
-                    if let more = c["collectToo"].string {
-                        Button(more) { Task { await store.connectAgain(source, at: "use") } }.buttonStyle(.link)
-                    }
                 }
             }
             if !c["want"].isNull {

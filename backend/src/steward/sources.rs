@@ -12,7 +12,7 @@
 //!   hour. A source is collected by one collection at a time.
 // @project-doc docs/domains/20261206-steward_sources.md#sources
 
-use super::connectors::Preset;
+use super::connectors::{Preset, Use};
 use super::{JanusRecords, Records, Source, SourceKind, notifications};
 use crate::agents::{Fit, Runtime};
 use crate::db::Item;
@@ -377,6 +377,8 @@ pub struct SourceEdit {
     pub app: Option<AppAsked>,
     /// What the person wants collected from a connected account (`Connector::want`).
     pub want: Option<String>,
+    /// How a server of the person's own is used: only looked into, or collected from too.
+    pub uses: Option<super::connectors::Use>,
     /// How often the steward proposes tidying a folder.
     pub tidy: Option<super::TidyEvery>,
 }
@@ -699,12 +701,18 @@ impl App {
     }
 
     /// Change a source: what `ask` names.
-    pub fn update_steward_source(&self, id: &str, ask: SourceEdit) -> Result<Option<Value>> {
+    pub fn update_steward_source(self: &Arc<Self>, id: &str, ask: SourceEdit) -> Result<Option<Value>> {
         let _acting = self.steward.acting.lock().unwrap();
         let Some(mut source) = self.db.get::<Source>(id)? else { return Ok(None) };
+        let was = source.connector.as_ref().map(|c| c.uses);
         self.edit_source(&mut source, ask)?;
         if !self.db.replace(&source, crate::util::now_ms())? {
             return Ok(None);
+        }
+        // Switched to collecting: the first collection starts now, not at its next turn.
+        let uses = source.connector.as_ref().map(|c| c.uses);
+        if uses == Some(Use::Collect) && was != uses {
+            self.collect_first(id);
         }
         // What came from a directory or a Janus conversation no longer read goes with it.
         if source.kind == SourceKind::Sessions {
@@ -730,6 +738,10 @@ impl App {
         }
         if let Some(on) = ask.enabled {
             source.enabled = on;
+        }
+        if let Some(u) = ask.uses {
+            let c = source.connector.as_mut().filter(|c| c.preset == Preset::Custom);
+            c.context("只有自己加的 MCP 服务器能在只查和也收之间切换")?.uses = u;
         }
         // What the person wants of an account; emptied, what its preset wants at first.
         if let (Some(c), Some(want)) = (source.connector.as_mut(), ask.want) {

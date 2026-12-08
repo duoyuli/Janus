@@ -69,7 +69,7 @@
 
 `connector` 存在信息源上（`Connector`）：预设、地址、传输（`http`，自己加的连不上时退到 `sse`；Gmail 是 `imap`，本机的应用是 `apple`）、登录方式（`none`、`token`、`oauth`、`password`，本机的应用是 `system`）和令牌用的 header、用法（`collect` 收或 `lookup` 只查）、打开的工具（`tools`）、上次见到的全部工具（`known`）和其中标了只读的（`readOnly`）、账号（Gmail 用它登录）、从账号认出的用户（`me`）、用户想收什么（`want`，一段话，外部账号才有，见[收集的 Agent](#collect)）、登录的时刻。测试把 GitHub 和 Notion 的地址换成 `JANUS_CONNECTORS_URL` 下的 `/<预设>`，把 Gmail 的换成 `JANUS_MAIL_URL`（回环地址上可以是明文的 `imap://`）。
 
-**连接**在内存里走一遍（`flow.rs`，30 分钟没完成就丢掉）：`POST /api/steward/connect` 开始，能连就先连；交令牌、或邮箱和应用专用密码（`PUT`，密码去掉 Google 显示时的空格）后再连，Gmail 的「连」是登录一次 IMAP 再退出；OAuth 的由应用打开 `login` 返回的地址，浏览器回到回环监听上的 `/oauth/steward/callback`，带着 Janus 给出的 `state`（10 分钟内有效，只用一次）和 PKCE 换令牌，再连。GitHub 的客户端是 Janus 自己的（`oauth::client`），别的 OAuth 服务器向它动态注册（DCR）。连上后列出工具（只有 `annotations.readOnlyHint` 为 `true` 的能打开，别的连名字一起说明不能用）、认出账号（GitHub 的 `get_me`、Notion 的 `notion-get-self`、Gmail 填的邮箱）。外部账号的表单有一步「想收什么」，预填这个预设起初的说法，用户可以改；自己加的服务器在最后一步选「只查不收」或「也收」，选了也收时同样写「想收什么」。`preview` 按选的设置收一遍最近 7 天：本机的应用按规则读，外部账号让收集的 Agent 跑一遍、调用一次模型，说收进几条、跳过几条和原因、各举三条，什么都不存；`finish` 存下信息源和登录，收集的立刻在后台收第一遍。同一个信息源重新登录、改设置也走这一遍，带着它的 `source`。
+**连接**在内存里走一遍（`flow.rs`，30 分钟没完成就丢掉）：`POST /api/steward/connect` 开始，能连就先连；交令牌、或邮箱和应用专用密码（`PUT`，密码去掉 Google 显示时的空格）后再连，Gmail 的「连」是登录一次 IMAP 再退出；OAuth 的由应用打开 `login` 返回的地址，浏览器回到回环监听上的 `/oauth/steward/callback`，带着 Janus 给出的 `state`（10 分钟内有效，只用一次）和 PKCE 换令牌，再连。GitHub 的客户端是 Janus 自己的（`oauth::client`），别的 OAuth 服务器向它动态注册（DCR）。连上后列出工具（只有 `annotations.readOnlyHint` 为 `true` 的能打开，别的连名字一起说明不能用）、认出账号（GitHub 的 `get_me`、Notion 的 `notion-get-self`、Gmail 填的邮箱）。外部账号的表单有一步「想收什么」，预填这个预设起初的说法，用户可以改；自己加的服务器在最后一步选「只查不收」或「也收」，选了也收时同样写「想收什么」；连上以后在卡片的开关上切换（`PUT /api/steward/sources/{id}` 的 `uses`，只接受自己加的服务器），切到也收时马上收一遍（`collect_first`，和连接完成时相同），切回只查时留着「想收什么」。`preview` 按选的设置收一遍最近 7 天：本机的应用按规则读，外部账号让收集的 Agent 跑一遍、调用一次模型，说收进几条、跳过几条和原因、各举三条，什么都不存；`finish` 存下信息源和登录，收集的立刻在后台收第一遍。同一个信息源重新登录、改设置也走这一遍，带着它的 `source`。
 
 一次连接所处的阶段是一个枚举（`flow::Stage`），每个阶段只带自己的数据，只经 `enter` 切换：要登录（`Needed`，带上一次没成的原因）、macOS 没允许（`Denied`）、等浏览器回来（`Browser`，带 OAuth 管理器、给出的 `state` 和时刻，`state` 只在这个阶段登记）、连上了（`Reached`，带服务器列出的工具、它对自己的说明和连上时用的 OAuth 管理器）。视图的 `signed` 由阶段得出：前两个是 `needed`，`Browser` 是 `waiting`，`Reached` 是 `done`。`preview` 和 `finish` 只认 `Reached`：浏览器里登录成功、但随后连不上服务器的，回到 `Needed` 并写明原因，再登录一次、连上了才能存，不会存下没有工具、账号和已知工具列表的连接器。
 
@@ -94,7 +94,7 @@
 - `keep_item`：收下一件事：`key`（工具返回里它的 id）或 `link`，`title`、`summary`（一两句：说了什么、和用户什么关系、要不要他做什么）、`time`。防编造：`key` 或 `link`（至少 6 个字）必须原样出现在这一轮某个工具的返回里，否则拒收，要它先读到再收。条目的正文由 Janus 从工具返回里取：返回是 JSON 时取包含它的那一项，否则取它前后的一段，几份都有时取最完整的，截到 1500 字；Agent 写的摘要另存（`summary`）。`link` 只留 `https://` 的。
 - `skip_item`：记下看过不收的：`title` 和一句原因（对着「想收什么」说），可带 `key`。
 
-**想收什么**：每个外部账号一段用户的话（`Connector.want`，最多 1000 字，`checked_want`），每个预设有起初的说法（`Preset::default_want`），例如 GitHub 是「提到我的、请我审的 PR、指派给我的，以及我参与的讨论有新回复。机器人提的依赖更新和 CI 成功的通知不收，CI 失败的要收」。连接时和在卡片上都能改，改成空的回到起初的说法，从下一次收集起生效。
+**想收什么**：每个外部账号一段用户的话（`Connector.want`，最多 1000 字，`checked_want`），每个预设有起初的说法（`Preset::default_want`），例如 GitHub 是「提到我的、请我审的 PR、指派给我的，以及我参与的讨论有新回复。机器人提的依赖更新和 CI 成功的通知不收，CI 失败的要收」。连接时和在卡片上都能改，改成空的回到起初的说法，从下一次收集起生效。它不是收下全部再过滤的条件：Janus 不预先拉取任何东西，收集的 Agent 照这段话决定用哪些工具、查什么，再对查到的逐条收或跳过；所以写清去哪找（仓库、项目、发件人）比只写不要什么更有用。它只收进来写摘要，不替用户处理，要处理的事由管家整理成跟进或交给团队。卡片上的说明（`want.note`）把这些写给用户。
 
 **产出**：收下的写成条目（`Db::keep_items`，按 `source` 和 `key` 有变化才写），跳过的写进 `steward_skips`，两者在同一个事务里；日志里每个账号一行 `collected`（收了几条、跳过几条）。它不改 Wiki、不记跟进、不碰团队；条目等下一次整理去用。Agent 中途出错时，已经收下的照样存，卡片写明出错的原因。
 
