@@ -95,6 +95,24 @@ fn tool_calls_read_as_a_verb_and_their_object() {
     }
 }
 
+/// An opened call says what its record left out of a long input or output.
+#[test]
+fn a_long_call_says_what_its_record_left_out() {
+    let mut log = goal_run();
+    log.add(ev("tool.call").actor("researcher").task("T1").text("cargo test").data(json!({
+        "tool": "execute", "input": "cargo test", "output": "ok", "callId": "c1",
+        "full": { "output": "x".repeat(16_000), "outputChars": 52_311, "input": format!("{}…", "y".repeat(16_000)), "inputChars": 20_000 },
+    })));
+    log.add(ev("tool.call").actor("researcher").task("T1").text("ls").data(json!({
+        "tool": "execute", "input": "ls", "output": "a", "callId": "c2", "full": { "output": "a\nb" },
+    })));
+    let v = log.view();
+    let Line::Tool(t) = &v.lines[&5] else { panic!() };
+    assert_eq!(t.cut, ["输入只保留了前 16000 字，共 20000 字", "输出只保留了最后 16000 字，共 52311 字"]);
+    let Line::Tool(t) = &v.lines[&6] else { panic!() };
+    assert!(t.cut.is_empty(), "nothing left out");
+}
+
 /// A message shows in its bubble with how it went in; one cut into the turn says whether the
 /// agent read it yet.
 #[test]

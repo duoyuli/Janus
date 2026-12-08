@@ -96,26 +96,9 @@ fn said_tail(unshown: &str) -> String {
     }
 }
 
-/// A running tool's output so far, from its content or raw output, as its last lines.
+/// A running tool's output so far (`calls::output_text`), as its last lines.
 pub(super) fn tool_tail(entry: &Value) -> String {
-    let mut text = String::new();
-    if let Some(items) = entry["content"].as_array() {
-        for c in items {
-            if let Some(t) = c["content"]["text"].as_str() {
-                text.push_str(t);
-            }
-        }
-    }
-    if text.is_empty() {
-        text = match &entry["rawOutput"] {
-            Value::Null => String::new(),
-            Value::String(s) => s.clone(),
-            v => v["output"].as_str().or(v["stdout"].as_str()).map(str::to_owned).unwrap_or_default(),
-        };
-    }
-    if let Some(t) = entry["_meta"]["terminal_output"]["data"].as_str() {
-        text.push_str(t);
-    }
+    let text = super::calls::output_text(entry);
     let lines: Vec<&str> = text.trim_end().lines().collect();
     let start = lines.len().saturating_sub(TAIL_LINES);
     crate::text::tail(&lines[start..].join("\n"), TAIL_CHARS)

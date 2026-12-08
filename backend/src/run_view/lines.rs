@@ -166,6 +166,9 @@ pub struct ToolLine {
     /// `等你审批` while the agent waits for the person to approve this call.
     #[serde(skip_serializing_if = "String::is_empty")]
     pub asks: String,
+    /// What the opened call leaves out of its whole input or output (`data.full`), one line each.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub cut: Vec<String>,
 }
 
 /// What a tool call does, in a word, for its kind: running or done.
@@ -904,6 +907,7 @@ fn tool(c: &Ctx<'_>, e: &Event, d: &Value) -> ToolLine {
     let waiting = running && !truthy(&d["live"]);
     let asks =
         if awaits_approval(c.st, e, d) { l.pick("等你审批", "Awaiting approval").into() } else { String::new() };
+    let cut = cut(&d["full"], l);
     if let Some(call) = name.strip_prefix("janus.") {
         let (what, said) = janus_label(c.words, call, &d["args"], &output);
         let tag = if c.st.run.kind == RunKind::Loop { l.pick("值班", "Loop") } else { l.pick("看板", "Board") };
@@ -919,6 +923,7 @@ fn tool(c: &Ctx<'_>, e: &Event, d: &Value) -> ToolLine {
             summary: if running || said.is_empty() { String::new() } else { format!("→ {}", clip(&said, 160)) },
             files,
             asks,
+            cut,
         };
     }
     let (verb, what, mono) = label(&name, &input, &e.text, running, cwd, l);
@@ -934,6 +939,7 @@ fn tool(c: &Ctx<'_>, e: &Event, d: &Value) -> ToolLine {
         summary: if running || first.is_empty() { String::new() } else { format!("→ {}", clip(&first, 160)) },
         files,
         asks,
+        cut,
     }
 }
 
@@ -948,6 +954,23 @@ fn awaits_approval(st: &RunState, e: &Event, d: &Value) -> bool {
                 && r.task == e.task
                 && text(&r.d["toolCallId"]) == call
         })
+}
+
+/// What a call's record (`full`, `orchestrator::calls`) left out: the end of a long input, the
+/// start of a long output.
+// @project-doc docs/architecture/20261206-macos_run_page.md#session_messages
+fn cut(full: &Value, l: Lang) -> Vec<String> {
+    let mut out = vec![];
+    let kept = |k: &str| full[k].as_str().map_or(0, |t| t.trim_end_matches('…').chars().count());
+    if let Some(m) = full["inputChars"].as_u64() {
+        let n = kept("input");
+        out.push(tr!(l, "输入只保留了前 {n} 字，共 {m} 字", "Input: only the first {n} of {m} characters are kept"));
+    }
+    if let Some(m) = full["outputChars"].as_u64() {
+        let n = kept("output");
+        out.push(tr!(l, "输出只保留了最后 {n} 字，共 {m} 字", "Output: only the last {n} of {m} characters are kept"));
+    }
+    out
 }
 
 /// One of Janus's own calls as what it did, and what came back first.

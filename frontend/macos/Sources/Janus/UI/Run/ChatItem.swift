@@ -120,7 +120,7 @@ struct ToolRow: View {
             // The whole input and output only once opened: a call's output runs to many kilobytes,
             // and working it out for every call on every update of a busy run is the page's cost.
             DisclosureGroup {
-                ToolDetail(st: st, e: e, board: t.board, input: input, output: live?.output)
+                ToolDetail(st: st, e: e, board: t.board, input: live == nil ? nil : input, output: live?.output, cut: t.cut)
             } label: {
                 VStack(alignment: .leading, spacing: 2) {
                     HStack(spacing: 6) {
@@ -166,21 +166,24 @@ struct ToolRow: View {
     }
 }
 
-/// An opened tool call: its whole input (a board call's arguments as JSON), its output, and the
-/// changes it made.
+/// An opened tool call: its whole input (a board call's arguments as JSON), its whole output as
+/// far as it is kept, what was left out, and the changes it made.
 struct ToolDetail: View {
     let st: RunState
     let e: Event
     let board: Bool
-    let input: String
-    /// The running call's output so far; the event's own otherwise.
+    /// The running call's input and output so far; the record's own otherwise.
+    let input: String?
     let output: String?
+    /// What the record left out, as the server words it.
+    let cut: [String]
 
     var body: some View {
         let d = e.data
-        let output = L.inWorkspace(output ?? d["output"].str, st.run.cwd)
-        let full = board ? d["args"].or(d["input"]).pretty() : input
-        CodeBlock(text: full + (output.isEmpty ? "" : "\n\n→ \(output)"), maxHeight: 300)
+        let output = L.inWorkspace(output ?? d["full"]["output"].string ?? d["output"].str, st.run.cwd)
+        let whole = board ? d["args"].or(d["input"]).pretty() : input ?? d["full"]["input"].string ?? (d["input"].truthy ? d["input"].str : e.text)
+        CodeBlock(text: whole + (output.isEmpty ? "" : "\n\n→ \(output)"), maxHeight: 300)
+        ForEach(cut, id: \.self) { Text(verbatim: $0).font(.caption).foregroundStyle(.secondary) }
         ForEach(Array((st.diffs[e.seq] ?? []).enumerated()), id: \.offset) { _, x in
             InlineDiff(path: L.tilde(x.path), lines: x.lines)
         }

@@ -326,6 +326,8 @@ enum ServedLine {
         let files: String
         /// 「等你审批」 while the agent waits for the person to approve this call.
         let asks: String
+        /// What the opened call leaves out of its whole input or output.
+        let cut: [String]
     }
 
     case divider(text: String, sub: String?, git: String?, images: [String])
@@ -353,7 +355,7 @@ enum ServedLine {
         case "tool":
             self = .tool(Tool(board: j["board"].bool ?? false, tag: j["tag"].str, verb: j["verb"].str, what: j["what"].str, mono: j["mono"].bool ?? false,
                               running: j["running"].bool ?? false, failed: j["failed"].bool ?? false, waiting: j["waiting"].bool ?? false,
-                              summary: j["summary"].str, files: j["files"].str, asks: j["asks"].str))
+                              summary: j["summary"].str, files: j["files"].str, asks: j["asks"].str, cut: j["cut"].strings))
         case "proposal": self = .proposal(ProposalLine(j))
         default: return nil
         }

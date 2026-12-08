@@ -757,16 +757,8 @@ impl App {
                             w.last_tool = clip(&title, 60);
                         });
                     }
-                    let kind = entry["kind"].as_str().unwrap_or("tool").to_string();
-                    let input = summarize_input(&entry["rawInput"], &title);
                     let edited = if status == "completed" { edited_paths(&entry, &run.cwd) } else { vec![] };
-                    let mut data = json!({
-                        "callId": id,
-                        "tool": kind,
-                        "input": input,
-                        "output": summarize_output(&entry),
-                        "status": status,
-                    });
+                    let mut data = super::calls::record(&id, &entry, &status);
                     if !edited.is_empty() {
                         data["paths"] = json!(edited);
                     }
@@ -1184,30 +1176,18 @@ impl Drop for LiveEnd<'_> {
     }
 }
 
+/// What a call gave back in one line: its output's text and the files it changed.
 pub(super) fn summarize_output(entry: &Value) -> String {
-    let mut parts: Vec<String> = entry["content"]
-        .as_array()
-        .into_iter()
-        .flatten()
-        .filter_map(|c| match c["type"].as_str() {
-            Some("content") => c["content"]["text"].as_str().map(unwrap_output),
-            Some("diff") => Some(format!("修改 {}", c["path"].as_str().unwrap_or("文件"))),
-            _ => None,
-        })
-        .collect();
-    // A command's output through its terminal (`_meta.terminal_output`, `acp_view::merge_call`).
-    if let Some(t) = entry["_meta"]["terminal_output"]["data"].as_str().filter(|t| !t.trim().is_empty()) {
-        parts.push(t.trim().to_string());
+    let text = super::calls::output_text(entry);
+    let mut parts: Vec<String> = vec![];
+    if !text.trim().is_empty() {
+        parts.push(text.trim().to_string());
     }
-    if !parts.is_empty() {
-        return clip(&parts.join(" · "), 300);
+    for c in entry["content"].as_array().into_iter().flatten().filter(|c| c["type"] == "diff") {
+        parts.push(format!("修改 {}", c["path"].as_str().unwrap_or("文件")));
     }
     // No output: nothing to show (the call's status is recorded on its own).
-    match &entry["rawOutput"] {
-        Value::Null => String::new(),
-        Value::String(s) => clip(&unwrap_output(s), 300),
-        v => clip(&unwrap_output(&v.to_string()), 300),
-    }
+    clip(&parts.join(" · "), 300)
 }
 
 fn tool_phase(kind: &str, title: &str) -> AgentPhase {

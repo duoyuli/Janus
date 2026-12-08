@@ -44,6 +44,7 @@ mod attempts;
 mod board;
 mod board_tools;
 mod board_views;
+mod calls;
 mod chat;
 mod conversation;
 #[cfg(test)]
