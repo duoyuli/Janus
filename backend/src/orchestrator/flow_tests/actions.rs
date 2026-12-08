@@ -238,6 +238,25 @@ async fn an_orchestration_that_could_not_be_stored_does_not_start() {
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 
+/// `/goal …` typed into the lead's composer is the same new goal: it stops the lead's running
+/// turn instead of waiting in the queue for the old goal to end.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_goal_typed_to_the_lead_stops_its_turn() {
+    let h = harness("actions-goal-typed", &[("lead", false), ("m1", true)], json!({ "T1": ["ok"] }));
+    let run = start(&h, json!([task("T1", "m1", json!({}))])).await;
+    wait_until(&h.app, &run, "T1", |e| has(e, "task.succeeded")).await;
+    act(&h, &run, json!({ "type": "message", "agent": "lead", "text": "/goal 只加除法" }));
+    wait_until(&h.app, &run, "the new goal went in", |e| {
+        e.iter().any(|x| x.kind.as_str() == "message.delivered" && x.text.contains("新目标"))
+    })
+    .await;
+    let evs = events(&h.app, &run);
+    let routed = evs.iter().find(|e| e.kind.as_str() == "message.routed" && e.to.as_deref() == Some("lead")).unwrap();
+    assert_eq!(routed.data.as_ref().unwrap()["delivery"], "interrupt", "it did not wait for the turn to end");
+    h.app.run(&run).unwrap().st.lock().unwrap().status = RunStatus::Cancelled;
+    let _ = std::fs::remove_dir_all(&h.dir);
+}
+
 /// A new goal stops the lead's running turn on the old one and goes to the agent at once as its
 /// own `/goal` command, alone, and the view reads it back as the goal now; an empty one, or one for
 /// a chat, is refused.

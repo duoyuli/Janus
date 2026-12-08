@@ -311,6 +311,9 @@ pub(super) struct Control {
     /// Cleared when the turn returns.
     pub(super) interrupted: bool,
     pub(super) queued: Vec<Msg>,
+    /// The words that hand the session back to the agent, waiting for the slash commands queued
+    /// ahead of them to run first (`wait_for_person`): they go in with the messages after them.
+    pub(super) resume: Option<String>,
     /// A new goal that stopped the running turn: the next prompt, on its own and before the
     /// messages queued (a command joined to other words is not one).
     pub(super) goal: Option<Msg>,
@@ -319,7 +322,12 @@ pub(super) struct Control {
 
 impl Control {
     pub(super) fn new(rx: mpsc::UnboundedReceiver<Steer>, steering: bool, owner: Owner) -> Control {
-        Control { rx, steering, hold: Hold::Agent, interrupted: false, queued: vec![], goal: None, owner }
+        Control { rx, steering, hold: Hold::Agent, interrupted: false, queued: vec![], resume: None, goal: None, owner }
+    }
+
+    /// Something waits for the turn to end: a queued message, or the words handing the session back.
+    pub(super) fn has_queued(&self) -> bool {
+        !self.queued.is_empty() || self.resume.is_some()
     }
 
     pub(super) fn held_by_person(&self) -> bool {

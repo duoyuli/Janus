@@ -634,3 +634,42 @@ async fn stopping_a_chat_turn_waits_for_the_next_message() {
     wait_until(&h.app, &id, "the next reply", |e| replied(e, "下一条")).await;
     let _ = std::fs::remove_dir_all(&h.dir);
 }
+
+/// Messages queued behind a running turn go in as the person sent them: a slash command as a turn
+/// of its own (joined to other words, the agent reads it as words), the plain messages before it
+/// together. A sentence and `/compact` queued together make two turns, the second `/compact` alone.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_queued_slash_command_goes_in_as_a_turn_of_its_own() {
+    let h = harness("chat-queued-command", &[("lead", false), ("m1", true)], json!({}));
+    let id = chat(&h, "m1", "[hold] 先等等").await;
+    wait_until(&h.app, &id, "the turn at work", |e| {
+        e.iter()
+            .any(|x| x.kind.as_str() == "session.prompt" && x.data.as_ref().is_some_and(|d| d["channel"] == "followup"))
+    })
+    .await;
+    act(&h, &id, json!({ "type": "message", "agent": "lead", "text": "先看 README" }));
+    act(&h, &id, json!({ "type": "message", "agent": "lead", "text": "/compact" }));
+    wait_until(&h.app, &id, "both queued", |e| {
+        e.iter()
+            .filter(|x| x.kind.as_str() == "message.routed" && x.data.as_ref().unwrap()["delivery"] == "queued")
+            .count()
+            == 2
+    })
+    .await;
+    std::fs::write(h.dir.join("fake/chat-go"), "").unwrap();
+    wait_until(&h.app, &id, "the command's own turn", |e| replied(e, "/compact")).await;
+    let evs = events(&h.app, &id);
+    let replies: Vec<&str> = evs
+        .iter()
+        .filter(|e| e.kind.as_str() == "agent.message")
+        .map(|e| e.data.as_ref().unwrap()["text"].as_str().unwrap())
+        .collect();
+    assert_eq!(replies, ["回复：[hold] 先等等", "回复：先看 README", "回复：/compact"], "two turns, the command alone");
+    let delivered: Vec<usize> = evs
+        .iter()
+        .filter(|e| e.kind.as_str() == "message.delivered")
+        .map(|e| e.data.as_ref().unwrap()["ids"].as_array().unwrap().len())
+        .collect();
+    assert_eq!(delivered, [1, 1], "each turn delivers its own");
+    let _ = std::fs::remove_dir_all(&h.dir);
+}

@@ -398,7 +398,11 @@ impl App {
                     Some((id, said)) => self.post_retold(run, &recipient, &to.task, &text, &images, (id, said)),
                     None => self.post_message(run, "user", &recipient, &to.task, &text, &images),
                 };
-                self.send_steer(run, &to.agent, &to.task, Steer::Message(m))
+                // `/goal …` typed to a goal's lead is a new goal, as the goal action gives it: it
+                // stops the running turn instead of waiting for it.
+                let goal =
+                    run.kind == RunKind::Goal && recipient == "lead" && to.task.is_empty() && lead::starts_goal(&text);
+                self.send_steer(run, &to.agent, &to.task, if goal { Steer::Goal(m) } else { Steer::Message(m) })
             }
             // The lead's own command for a goal, in a message to it: it stops the lead's running
             // turn and goes in at once (`Steer::Goal`), and the view reads the goal from it

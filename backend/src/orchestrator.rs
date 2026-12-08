@@ -90,7 +90,7 @@ use lead::*;
 use lead_tools::WAIT_MAX_SECS;
 pub use loops::{LoopDef, WakeReason, words as loop_words};
 use mcp_server::*;
-use messages::Delivery;
+use messages::{Batch, Delivery};
 use prompts::*;
 pub(crate) use queue::Origin;
 pub(crate) use report::delivery_text;

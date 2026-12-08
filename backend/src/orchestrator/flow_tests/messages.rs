@@ -419,3 +419,37 @@ fn routed(evs: &[Event], delivery: &str) -> usize {
         .filter(|e| e.kind.as_str() == "message.routed" && e.data.as_ref().unwrap()["delivery"] == delivery)
         .count()
 }
+
+/// Handing a session back after a slash command queued behind its turn: the command runs as a
+/// turn of its own first, and the words handing it back go in after it, not joined to it.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_queued_command_runs_before_the_session_is_handed_back() {
+    let h = harness("release-command", &[("lead", false), ("m1", false)], json!({ "T1": ["ok"] }));
+    let run = start(&h, json!([task("T1", "m1", json!({}))])).await;
+    wait_until(&h.app, &run, "T1", |e| has(e, "task.succeeded")).await;
+    act(&h, &run, json!({ "type": "message", "agent": "lead", "text": "/compact" }));
+    wait_until(&h.app, &run, "queued", |e| {
+        e.iter().any(|x| x.kind.as_str() == "message.routed" && x.data.as_ref().unwrap()["delivery"] == "queued")
+    })
+    .await;
+    act(&h, &run, json!({ "type": "interrupt", "agent": "lead" }));
+    wait_until(&h.app, &run, "the lead waiting for the person", |e| {
+        e.iter().any(|x| x.kind.as_str() == "agent.status" && x.actor == "lead" && x.text.contains("人工接管"))
+    })
+    .await;
+    act(&h, &run, json!({ "type": "release", "agent": "lead" }));
+    let prompts = |evs: &[Event]| -> Vec<String> {
+        evs.iter()
+            .filter(|e| e.kind.as_str() == "session.prompt" && e.to.as_deref() == Some("lead"))
+            .filter(|e| e.data.as_ref().is_some_and(|d| d["channel"] != "system" && d["channel"] != "instructions"))
+            .filter_map(|e| e.data.as_ref()?["prompt"].as_str().map(str::to_owned))
+            .filter(|p| !p.starts_with("/goal "))
+            .collect()
+    };
+    wait_until(&h.app, &run, "both turns", |e| prompts(e).len() >= 2).await;
+    let sent = prompts(&events(&h.app, &run));
+    assert_eq!(sent[0], "/compact", "the command alone: {sent:?}");
+    assert!(sent[1].starts_with("人工介入结束"), "then the words handing it back: {sent:?}");
+    h.app.run(&run).unwrap().st.lock().unwrap().status = RunStatus::Cancelled;
+    let _ = std::fs::remove_dir_all(&h.dir);
+}

@@ -195,8 +195,10 @@ impl App {
                     next = self.take_goal(run, &ctx, g);
                     continue;
                 }
-                if !ctl.held_by_person() && !ctl.queued.is_empty() {
-                    next = self.take_queued(run, &mut ctl, &ctx, |n| format!("这一轮结束，把 {n} 条消息发给负责人"));
+                if !ctl.held_by_person() && ctl.has_queued() {
+                    next = self
+                        .take_queued(run, &mut ctl, &ctx, |n| format!("这一轮结束，把 {n} 条消息发给负责人"))
+                        .into_text();
                     continue;
                 }
                 // Interrupted: the person holds the lead, and decides whether it goes on or the

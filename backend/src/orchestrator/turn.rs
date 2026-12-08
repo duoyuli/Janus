@@ -138,6 +138,13 @@ impl App {
                         bail!("Agent 自行以 cancelled 结束了这一轮");
                     }
                     if goal_active() && !interrupted {
+                        // What is still queued (the messages after a slash command that just ran
+                        // as a turn of its own) goes in now, not when the goal settles.
+                        if let Some(c) = ctl.as_mut().filter(|c| !c.held_by_person() && c.has_queued()) {
+                            let next = self.take_queued(run, c, ctx, |n| format!("目标仍在进行，把 {n} 条消息立即发给 {}", ctx.agent));
+                            prompt = send(&next.into_text());
+                            continue;
+                        }
                         following = true;
                         continue;
                     }
@@ -161,10 +168,10 @@ impl App {
                     }
                     // ...and what could not join the agent's own turn goes in now as a prompt of
                     // its own, instead of waiting until the goal settles.
-                    if following && !c.held_by_person() && !c.queued.is_empty() {
+                    if following && !c.held_by_person() && c.has_queued() {
                         let next = self.take_queued(run, c, ctx, |n| format!("目标仍在进行，把 {n} 条消息立即发给 {}", ctx.agent));
                         self.flush_message(run, &out, &mut flushed, ctx);
-                        prompt = send(&next);
+                        prompt = send(&next.into_text());
                         following = false;
                     }
                 }

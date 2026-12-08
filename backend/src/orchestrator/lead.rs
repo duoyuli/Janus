@@ -465,18 +465,19 @@ impl App {
                     prompt = self.take_goal(run, &ctx, g);
                     continue;
                 }
-                if !ctl.held_by_person() && !ctl.queued.is_empty() {
-                    let next =
-                        self.take_queued(run, &mut ctl, &ctx, |n| format!("这一轮结束，把 {n} 条消息发给负责人"));
-                    prompt = if delivered {
-                        next
-                    } else {
-                        let goal = &run.goal;
-                        tr!(
-                            run.lang,
-                            "{next}\n\n请结合这些信息继续推进目标：{goal}",
-                            "{next}\n\nTake this into account and go on with the goal: {goal}"
-                        )
+                if !ctl.held_by_person() && ctl.has_queued() {
+                    // Before delivery the person's words come with the goal to go on with; a
+                    // slash command goes as typed, and the words handing the session back say it.
+                    prompt = match self.take_queued(run, &mut ctl, &ctx, |n| format!("这一轮结束，把 {n} 条消息发给负责人")) {
+                        Batch::Messages(next) if !delivered => {
+                            let goal = &run.goal;
+                            tr!(
+                                run.lang,
+                                "{next}\n\n请结合这些信息继续推进目标：{goal}",
+                                "{next}\n\nTake this into account and go on with the goal: {goal}"
+                            )
+                        }
+                        batch => batch.into_text(),
                     };
                     continue;
                 }

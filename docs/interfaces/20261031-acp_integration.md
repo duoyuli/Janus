@@ -216,13 +216,15 @@ Agent 声明了 `_meta.steering.supported` 时，会话正在进行的一轮可�
 1. Janus 发出 `_session/steering`，内容是消息的文字和 `@路径` 引用块，并带 `_meta.steering.idleBehavior: "promptRequired"`。返回 `outcome: "injected"` 时记 `message.routed`（`delivery: "steer"`）和 `message.delivered`（`data.applied: true`）。
 2. Agent 在下一个安全点把消息交给模型：Codex 立即读到；Claude Code 在当前工具调用结束后读到。这次插入已经成功时，不再另发通知。
 3. Agent 拒绝（例如这一轮正在结束）或没有声明插话时，用户的消息排队到这一轮结束；负责人的回复打断这一轮后立即发送。
-4. 用户的消息是斜杠命令（`/` 加一个以字母开头、不含 `/` 的名字，例如 `/compact`、`/review main`；`/Users/...` 这样的路径不算，`is_command`）时不插话，直接排队到这一轮结束，作为单独的一轮发出：插进正在进行的一轮，Agent 只会把它当成一段文字读到，不会执行命令。
+4. 用户的消息是斜杠命令（`/` 加一个以字母开头、不含 `/` 的名字，例如 `/compact`、`/review main`；`/Users/...` 这样的路径不算，`is_command`）时不插话，直接排队到这一轮结束，作为单独的一轮发出：插进正在进行的一轮，或和别的文字拼成一条提示，Agent 只会把它当成一段文字读到，不会执行命令。
+
+排队的消息在这一轮结束后按发出的顺序切段发送（`take_queued`）：每个斜杠命令单独一轮，相邻的普通消息合成一轮。Janus 自己要接在后面的话不拼在命令后面：负责人还没交付时，普通消息后面加「请结合这些信息继续推进目标」，命令后面不加；交还托管时，交还提示和命令之后排队的消息一起发，排在命令那一轮之后（`Control::resume`）。命令那一轮结束后，照常发下一段。
 
 会话还在打开时（Agent 已经启动，第一轮还没开始）用户发的消息，等第一轮开始就插进去。这一轮的 `session/prompt` 在开始跟随这一轮时就发出（`AcpConn::send_request` 调用时即发出请求，不等第一次等待回复），所以插话总在提示之后到达 Agent，有这一轮可以加入，不会被当作空闲会话的插话拒绝、排到这一轮结束。
 
-负责人跟随进行中的目标（`session/prompt` 已经返回、目标仍是 `active`）时没有可以等待的一轮：插不进去的消息立即作为新的一轮发送，不等目标结束。
+负责人跟随进行中的目标（`session/prompt` 已经返回、目标仍是 `active`）时没有可以等待的一轮：插不进去的消息立即作为新的一轮发送，不等目标结束；一轮返回时队列里还有消息（例如排在命令后面的），也立即发下一段。
 
-用户给负责人新的目标（`goal` 操作，`Steer::Goal`）时不插话也不排队：Janus 发 `session/cancel` 打断这一轮（`message.routed` 的 `delivery: "interrupt"`），这一轮返回后 `/goal <新目标>` 单独作为下一轮发出，排在已经排队的消息前面；负责人跟随进行中的目标时同样先 `session/cancel`，再立即发出。Claude Code 和 Codex 都按自己的 `/goal` 换掉目标，目标状态照常从 `session_info_update` 读（`goal.status`）。
+用户给负责人新的目标（`goal` 操作，或在目标任务负责人的输入框里发 `/goal …`，都是 `Steer::Goal`）时不插话也不排队：Janus 发 `session/cancel` 打断这一轮（`message.routed` 的 `delivery: "interrupt"`），这一轮返回后 `/goal <新目标>` 单独作为下一轮发出，排在已经排队的消息前面；负责人跟随进行中的目标时同样先 `session/cancel`，再立即发出。Claude Code 和 Codex 都按自己的 `/goal` 换掉目标，目标状态照常从 `session_info_update` 读（`goal.status`）。
 
 `idleBehavior: "promptRequired"` 表示没有正在进行的一轮时不替客户端开始新一轮：Agent 返回 `promptRequired`，Janus 把消息留在队列里，按正常的 `session/prompt` 流程发送，完成和用量仍归那一轮。
 

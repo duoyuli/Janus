@@ -93,25 +93,42 @@ impl App {
         self.emit(run, e);
     }
 
-    /// The messages that waited for the turn to end, as the text of the next prompt. Records that
-    /// they went in (`message.delivered`), saying why in the words `why` gives for their count.
+    /// The next turn's worth of what waited for the turn to end, in the order it was sent: a
+    /// slash command on its own (an agent runs a command only as a whole prompt; joined to other
+    /// words it reads it as words), or the messages up to the next command, joined, after the
+    /// words handing the session back when those wait (`Control::resume`). The rest stays queued
+    /// for the turns after it. Records that the messages went in (`message.delivered`), saying
+    /// why in the words `why` gives for their count.
+    // @project-doc docs/interfaces/20261031-acp_integration.md#steering
     pub(super) fn take_queued(
         &self,
         run: &Run,
         ctl: &mut Control,
         ctx: &Ctx<'_>,
         why: impl FnOnce(usize) -> String,
-    ) -> String {
-        let msgs: Vec<Msg> = std::mem::take(&mut ctl.queued);
-        let ids: Vec<&str> = msgs.iter().map(|m| m.id.as_str()).collect();
-        self.emit(
-            run,
-            ev(EventKind::MessageDelivered, "janus", why(msgs.len()))
-                .to(ctx.agent)
-                .scope(ctx)
-                .data(json!({ "ids": ids })),
-        );
-        msgs.iter().map(|m| m.text.as_str()).collect::<Vec<_>>().join("\n\n")
+    ) -> Batch {
+        let command = ctl.queued.first().is_some_and(|m| crate::text::is_command(&m.text));
+        let n = if command { 1 } else { ctl.queued.iter().take_while(|m| !crate::text::is_command(&m.text)).count() };
+        let msgs: Vec<Msg> = ctl.queued.drain(..n).collect();
+        if !msgs.is_empty() {
+            let ids: Vec<&str> = msgs.iter().map(|m| m.id.as_str()).collect();
+            self.emit(
+                run,
+                ev(EventKind::MessageDelivered, "janus", why(msgs.len()))
+                    .to(ctx.agent)
+                    .scope(ctx)
+                    .data(json!({ "ids": ids })),
+            );
+        }
+        let text = msgs.iter().map(|m| m.text.as_str()).collect::<Vec<_>>().join("\n\n");
+        if command {
+            return Batch::Command(text);
+        }
+        match ctl.resume.take() {
+            Some(resume) if text.is_empty() => Batch::Resume(resume),
+            Some(resume) => Batch::Resume(format!("{resume}\n\n{text}")),
+            None => Batch::Messages(text),
+        }
     }
 
     /// The new goal that stopped the turn (`Control::goal`) goes in now: on record as delivered,
@@ -185,12 +202,12 @@ impl App {
                         "交还托管：负责人继续推进目标".to_string()
                     };
                     self.emit(run, ev(EventKind::ControlReleased, "user", text).scope(ctx).to(agent));
-                    if ctl.queued.is_empty() {
-                        return Ok(Some(resume.to_string()));
-                    }
-                    let waiting =
+                    // The words handing it back go in with the messages queued meanwhile, after
+                    // any slash command queued ahead of them has run as a turn of its own.
+                    ctl.resume = Some(resume.to_string());
+                    let next =
                         self.take_queued(run, ctl, ctx, |n| format!("交还托管，把排队的 {n} 条消息发给 {agent}"));
-                    return Ok(Some(format!("{resume}\n\n{waiting}")));
+                    return Ok(Some(next.into_text()));
                 }
                 Some(Steer::Finish) => {
                     ctl.set_hold(run, Hold::Finish);
@@ -367,6 +384,25 @@ impl App {
                 .to(agent)
                 .data(json!({ "ids": ids })),
         );
+    }
+}
+
+/// One turn's worth of what waited for the running turn to end (`take_queued`).
+#[derive(Debug, PartialEq)]
+pub(super) enum Batch {
+    /// A slash command, as a prompt of its own.
+    Command(String),
+    /// Messages, joined.
+    Messages(String),
+    /// The words handing the session back to the agent, with the messages queued after them.
+    Resume(String),
+}
+
+impl Batch {
+    pub(super) fn into_text(self) -> String {
+        match self {
+            Batch::Command(t) | Batch::Messages(t) | Batch::Resume(t) => t,
+        }
     }
 }
 

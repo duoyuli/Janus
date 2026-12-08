@@ -487,8 +487,9 @@ impl App {
                     break finished_by_user(&text, handed);
                 }
                 // Under takeover the agent waits for the person; queued messages wait with it.
-                if !ctl.held_by_person() && !ctl.queued.is_empty() {
-                    next = Some(self.take_queued(run, &mut ctl, &ctx, |k| format!("把排队的 {k} 条消息作为新一轮发给 {agent}")));
+                if !ctl.held_by_person() && ctl.has_queued() {
+                    let batch = self.take_queued(run, &mut ctl, &ctx, |k| format!("把排队的 {k} 条消息作为新一轮发给 {agent}"));
+                    next = Some(batch.into_text());
                     continue;
                 }
                 if ctl.held_by_person() {
