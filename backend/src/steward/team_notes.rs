@@ -60,7 +60,7 @@ pub(super) fn choices(o: &OpenFact, l: Lang) -> Vec<String> {
         OpenKind::Approval => o
             .actions
             .iter()
-            .map(|a| match crate::run_view::always_note(&a.kind, l) {
+            .map(|a| match a.kind.and_then(|k| k.always_note(l)) {
                 None => a.label.clone(),
                 Some(note) => tr!(l, "{}（{note}）", "{} ({note})", a.label),
             })
@@ -186,9 +186,9 @@ impl App {
                 if !o.recommend.is_empty() {
                     lines.push(tr!(l, "建议：{}", "Suggested: {}", o.recommend));
                 }
-                lines.push(match o.mode.as_str() {
+                lines.push(match o.mode {
                     // A form that opens a link is filled in there, not in words.
-                    "url" => tr!(
+                    Some(crate::run_view::InputMode::Url) => tr!(
                         l,
                         "要打开链接填写，只能在 Mac 上的 Janus 或手机网页里处理。",
                         "It opens a link to fill in: this is done in Janus on the Mac or on the phone's web page."

@@ -4,6 +4,7 @@
 use super::messages::Taken;
 use super::*;
 use crate::lang::tr;
+use crate::run_view::PermissionKind;
 
 impl App {
     /// Stream one prompt turn: bridge ACP updates into events, route permission requests to the user,
@@ -930,20 +931,20 @@ impl App {
         let n = ctx.attempt.unwrap_or(0);
         let elicit = method == "elicitation/create";
         let options = params["options"].as_array().cloned().unwrap_or_default();
-        let pick = |prefix: &str| {
+        let pick = |fits: fn(PermissionKind) -> bool| {
             options
                 .iter()
-                .find(|o| o["kind"].as_str().is_some_and(|k| k.starts_with(prefix)))
+                .find(|o| PermissionKind::of(o).is_some_and(fits))
                 .and_then(|o| o["optionId"].as_str())
                 .map(str::to_owned)
         };
-        let allow = pick("allow_once")
-            .or_else(|| pick("allow"))
+        let allow = pick(|k| k == PermissionKind::AllowOnce)
+            .or_else(|| pick(PermissionKind::allows))
             .or_else(|| options.first().and_then(|o| o["optionId"].as_str().map(str::to_owned)))
             .unwrap_or_default();
         // An agent that offers no way to refuse is told the request was cancelled: a rejection
         // never goes back as one of its allow options.
-        let reject = pick("reject");
+        let reject = pick(|k| !k.allows());
         let tool = &params["toolCall"];
         let title = if elicit {
             params["message"].as_str().unwrap_or("Agent 需要你填写信息").to_string()

@@ -766,7 +766,7 @@ impl App {
                 (action, more, done)
             }
             _ => {
-                if o.mode == "url" {
+                if o.mode == Some(crate::run_view::InputMode::Url) {
                     bail!("#{n} 要打开链接填写，只能由用户在 Mac 或手机网页上处理");
                 }
                 let agent = e.as_ref().map(|e| crate::run_view::text(&e.data.clone().unwrap_or_default()["agent"]));

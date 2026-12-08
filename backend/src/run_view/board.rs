@@ -124,9 +124,9 @@ pub struct OpenFact {
     pub options: Value,
     #[serde(skip_serializing_if = "String::is_empty")]
     pub recommend: String,
-    /// A form's mode (`url` asks to open a link).
-    #[serde(skip_serializing_if = "String::is_empty")]
-    pub mode: String,
+    /// What an input request asks for; none for the other kinds.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub mode: Option<InputMode>,
     /// The other task of a conflict, or the dependency a blocked task waits for.
     #[serde(skip_serializing_if = "String::is_empty")]
     pub other: String,
@@ -156,7 +156,7 @@ impl OpenFact {
             question: String::new(),
             options: Value::Null,
             recommend: String::new(),
-            mode: String::new(),
+            mode: None,
             other: String::new(),
             by_lead: false,
         }
@@ -174,6 +174,23 @@ impl OpenFact {
     }
 }
 
+crate::wire::wire_enum! {
+    /// What an agent's input request (`elicitation/create`) asks for, as ACP names it.
+    pub enum InputMode {
+        /// Fill in a form.
+        Form = "form",
+        /// Open a link.
+        Url = "url",
+    }
+}
+
+impl InputMode {
+    /// The mode of an `input.requested` event's data; none when it names no mode Janus knows.
+    pub fn of(d: &Value) -> Option<InputMode> {
+        d["mode"].as_str().and_then(InputMode::parse)
+    }
+}
+
 /// A result handed in (`result.submitted`), who took it, and whether a newer one replaced it.
 /// One click that settles a request: the request body to send as it is.
 #[derive(Clone, Debug, Serialize)]
@@ -181,10 +198,10 @@ pub struct QuickAction {
     pub label: String,
     pub help: String,
     pub prominent: bool,
-    /// An approval option's kind as the agent gave it (`allow_once`, `allow_always`, `reject_once`,
-    /// `reject_always`); empty for an answer to a question.
-    #[serde(skip_serializing_if = "String::is_empty")]
-    pub kind: String,
+    /// An approval option's kind as the agent gave it; none for an answer to a question, or a
+    /// kind ACP does not name.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub kind: Option<super::words::PermissionKind>,
     /// What `POST /api/runs/{id}/actions` takes for it.
     pub body: Value,
 }
@@ -856,7 +873,7 @@ fn request_fact(st: &RunState, r: &Request) -> OpenFact {
             o.text = text(&r.d["command"]);
         }
         RequestKind::Input => {
-            o.mode = text(&r.d["mode"]);
+            o.mode = InputMode::of(&r.d);
             o.text = text(&r.d["message"]);
         }
         RequestKind::Session => {}

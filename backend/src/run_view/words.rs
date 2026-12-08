@@ -4,7 +4,7 @@
 //! (docs/decisions/20261126-backend_owns_derived_state.md).
 // @project-doc docs/architecture/20261031-frontend.md#event_derivation
 
-use super::board::{BoardFacts, DecisionKind, HandoffKind, OpenFact, OpenKind, QuickAction};
+use super::board::{BoardFacts, DecisionKind, HandoffKind, InputMode, OpenFact, OpenKind, QuickAction};
 use super::card::{Pill, Tone};
 use super::review::{Signal, SignalKind};
 use super::{RunState, text};
@@ -274,20 +274,20 @@ impl Words {
                     .map(|p| {
                         let body = json!({
                             "type": "approve", "key": o.decision, "task": task, "agent": o.who,
-                            "allow": p.kind.starts_with("allow"),
+                            "allow": p.kind.is_some_and(PermissionKind::allows),
                             "option": if p.id.is_empty() { Value::Null } else { json!(p.id) }, "label": p.name,
                         });
                         QuickAction {
                             label: p.label,
                             help: p.help,
-                            prominent: p.kind == "allow_once",
+                            prominent: p.kind == Some(PermissionKind::AllowOnce),
                             body,
                             kind: p.kind,
                         }
                     })
                     .collect();
             }
-            OpenKind::Input if o.mode == "url" => {
+            OpenKind::Input if o.mode == Some(InputMode::Url) => {
                 o.title = tr!(l, "「{}」需要你打开一个链接", "{} needs you to open a link", who);
             }
             OpenKind::Input => o.title = tr!(l, "「{}」需要你填一张表", "{} needs you to fill in a form", who),
@@ -375,7 +375,7 @@ impl Words {
                 let help =
                     if lead && recommended { self.lang.pick("负责人建议", "Lead’s recommendation") } else { "" };
                 let body = json!({ "type": "answer", "key": o.decision, "task": task, "answer": a, "note": "" });
-                QuickAction { label: a, help: help.into(), prominent: recommended, body, kind: String::new() }
+                QuickAction { label: a, help: help.into(), prominent: recommended, body, kind: None }
             })
             .collect()
     }
@@ -388,17 +388,10 @@ impl Words {
         let list = if super::list(options).is_empty() { super::list(&fallback) } else { super::list(options) };
         list.iter()
             .map(|o| {
-                let kind = text(&o["kind"]);
+                let kind = PermissionKind::of(o);
                 let name = if super::truthy(&o["name"]) { text(&o["name"]) } else { text(&o["optionId"]) };
-                let word = match kind.as_str() {
-                    "allow_once" => Some(l.pick("允许一次", "Allow Once")),
-                    "allow_always" => Some(l.pick("始终允许", "Always Allow")),
-                    "reject_once" => Some(l.pick("拒绝", "Deny")),
-                    "reject_always" => Some(l.pick("始终拒绝", "Always Deny")),
-                    _ => None,
-                };
-                let label = word.map(str::to_owned).unwrap_or_else(|| name.clone());
-                let note = always_note(&kind, l);
+                let label = kind.map(|k| k.word(l).to_owned()).unwrap_or_else(|| name.clone());
+                let note = kind.and_then(|k| k.always_note(l));
                 let own = (!name.is_empty() && name != label)
                     .then(|| tr!(l, "Agent 的原话：{}", "Agent’s wording: {}", name));
                 let help = note.map(str::to_owned).into_iter().chain(own).collect::<Vec<_>>().join(l.pick("。", ". "));
@@ -527,7 +520,8 @@ pub struct PermissionOption {
     pub id: String,
     /// The agent's own words for it.
     pub name: String,
-    pub kind: String,
+    /// None for a kind ACP does not name.
+    pub kind: Option<PermissionKind>,
     pub label: String,
     pub help: String,
 }
@@ -550,16 +544,47 @@ fn setup_line(m: &Value, lang: Lang) -> String {
         .join(" · ")
 }
 
-/// What an approval option of kind `kind` does past this once: an "always" option's effect on
-/// what the agent asks next; none for the others.
-pub fn always_note(kind: &str, l: Lang) -> Option<&'static str> {
-    match kind {
-        "allow_always" => {
-            Some(l.pick("之后同类操作不再询问", "Future operations of this kind will be allowed automatically"))
+crate::wire::wire_enum! {
+    /// What an approval option does, as ACP names it (`PermissionOptionKind`).
+    pub enum PermissionKind {
+        AllowOnce = "allow_once",
+        AllowAlways = "allow_always",
+        RejectOnce = "reject_once",
+        RejectAlways = "reject_always",
+    }
+}
+
+impl PermissionKind {
+    /// The kind of an option as the agent sent it; none for one ACP does not name.
+    pub fn of(option: &Value) -> Option<PermissionKind> {
+        option["kind"].as_str().and_then(PermissionKind::parse)
+    }
+
+    pub fn allows(self) -> bool {
+        matches!(self, PermissionKind::AllowOnce | PermissionKind::AllowAlways)
+    }
+
+    /// The option in the same words whatever the agent wrote.
+    fn word(self, l: Lang) -> &'static str {
+        match self {
+            PermissionKind::AllowOnce => l.pick("允许一次", "Allow Once"),
+            PermissionKind::AllowAlways => l.pick("始终允许", "Always Allow"),
+            PermissionKind::RejectOnce => l.pick("拒绝", "Deny"),
+            PermissionKind::RejectAlways => l.pick("始终拒绝", "Always Deny"),
         }
-        "reject_always" => {
-            Some(l.pick("之后同类操作直接拒绝", "Future operations of this kind will be denied automatically"))
+    }
+
+    /// What the option does past this once: an "always" option's effect on what the agent asks
+    /// next; none for the others.
+    pub fn always_note(self, l: Lang) -> Option<&'static str> {
+        match self {
+            PermissionKind::AllowAlways => {
+                Some(l.pick("之后同类操作不再询问", "Future operations of this kind will be allowed automatically"))
+            }
+            PermissionKind::RejectAlways => {
+                Some(l.pick("之后同类操作直接拒绝", "Future operations of this kind will be denied automatically"))
+            }
+            PermissionKind::AllowOnce | PermissionKind::RejectOnce => None,
         }
-        _ => None,
     }
 }

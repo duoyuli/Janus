@@ -3,9 +3,10 @@
 //! read here into the fields a client draws (`Field`), so no client interprets a schema itself.
 // @project-doc docs/architecture/20261206-macos_run_page.md#request_cards
 
-use super::board::QuickAction;
+use super::board::{InputMode, OpenKind, QuickAction};
 use super::card::{Pill, Tone};
 use super::lines::in_workspace;
+use super::words::PermissionKind;
 use super::words::Words;
 use super::{Request, RequestKind, RunState, list, text, texts, truthy};
 use crate::lang::tr;
@@ -307,11 +308,11 @@ fn card(st: &RunState, r: &Request, open: &[super::board::OpenFact], w: &Words) 
             }
             c.actions = open
                 .iter()
-                .find(|o| o.you && o.seq == Some(r.seq) && o.kind.as_str() == "approval")
+                .find(|o| o.you && o.seq == Some(r.seq) && o.kind == OpenKind::Approval)
                 .map(|o| o.actions.clone())
                 .unwrap_or_default();
             c.impact = text(&d["impact"]);
-            if let Some(a) = c.actions.iter().find(|a| a.kind == "allow_always") {
+            if let Some(a) = c.actions.iter().find(|a| a.kind == Some(PermissionKind::AllowAlways)) {
                 let (label, help) = (&a.label, &a.help);
                 c.always = tr!(l, "「{label}」：{help}", "“{label}”: {help}");
             }
@@ -325,7 +326,7 @@ fn card(st: &RunState, r: &Request, open: &[super::board::OpenFact], w: &Words) 
             let mut reply = Reply::new(json!({
                 "type": "input", "key": r.key, "task": task_id, "agent": c.agent, "action": "accept", "content": {},
             }));
-            if text(&d["mode"]) == "url" {
+            if InputMode::of(d) == Some(InputMode::Url) {
                 c.kind = CardKind::Link;
                 c.pill.text = l.pick("打开链接", "Open Link").into();
                 c.title = tr!(l, "「{name}」需要你打开一个链接", "{name} needs you to open a link");
