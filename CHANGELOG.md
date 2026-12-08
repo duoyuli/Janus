@@ -4,6 +4,12 @@ Janus 的版本按日期命名，新版本写在最上面，每节列出这一�
 
 Janus versions are named by date, newest first. Each section lists the changes of that version: what people can see, and bug fixes, performance and stability improvements (internal ones included), in Chinese and then in English. Write the section for a version in `CHANGELOG.md` before releasing it: the `Release` workflow uses that section as the GitHub Release notes and fails when there is no `## <version>` section. A release candidate (RC) gets a section too, titled with its version (`## 2026.11.27-rc.1`); when its changes ship in a stable version, merge those RC sections into the stable one. See [CI and releases](docs/operations/20261101-ci_release.md#release) for the format and the release steps. This file keeps the current month; earlier versions are archived by month in [docs/changelog/](docs/changelog/): [November 2026](docs/changelog/CHANGELOG-2026-11.md).
 
+## 2026.12.08.3
+
+- 改进：管家派出的任务要你批准一条命令或填一张表时，在对话里（包括微信）用自己的话回复就行，以前只能回到 Mac 或手机网页上处理。「等你批准 #N」列出带字母的选项（允许一次、始终允许、拒绝），「等你填写 #N」列出要填的字段；你回「#2 始终允许，别删 src」，管家按你选的那项批准，补充的话转给提出请求的 Agent；回「#3 名字叫 janus」，它替你填好交上去。批准要说清选哪一项，没说清管家会先问你；管家同一轮里读过通知、文件或账号里的内容时，批准和填写要你再回复一次，外面的文字替你批准不了。验收仍在 Mac 或手机网页上完成。
+
+- Improved: when a run the Steward passed on needs you to approve a command or fill in a form, reply in your own words in the conversation, WeChat included; before, it had to be done on the Mac or the phone's web page. "Needs your approval #N" lists its options by letter (Allow Once, Always Allow, Deny), and "Needs your input #N" lists the fields to fill in. Reply "#2 always allow, but leave src alone" and the Steward approves with the option you picked and passes the rest on to the agent that asked; reply "#3 the name is janus" and it fills the form in for you. An approval needs a clear choice, and the Steward asks when you did not make one. When the Steward has read notifications, files or accounts in the same turn, it asks you to reply once more before approving or filling in, so words from outside cannot approve anything for you. Accepting a delivery stays on the Mac or the phone's web page.
+
 ## 2026.12.08.2
 
 - 新增：管家的 Wiki 能同步到你自己的 Git 仓库，用来备份，也能带到另一台 Mac。在 Wiki 页点「同步到 Git 仓库…」，填一个只有你能读的仓库地址（https 或 SSH），「测试并连接」逐项检查：地址对不对、连不连得上、是不是不登录也读得到（公开仓库不接受，Wiki 里有你的私事）、能不能写入、仓库是空的还是已经有 Wiki；有一项没过就写明原因，什么都不存。连上后 Wiki 和它的全部历史推上去，之后这台 Mac 一有改动就推送，每 5 分钟拉一次别处的改动，也可以点「立即同步」。换一台 Mac 填同一个地址，Wiki 就回来了，谁写了哪一行也一样。用的是这台 Mac 上 Git 已有的登录，Janus 不保存密码，地址里带密码的不接受。
