@@ -11,8 +11,8 @@
 
 发现了但没有在当次处理的问题。处理后从本节删除。
 
-- 2026-12-07 10:27 UTC，CI 在 `28777a17` 上的 Orchestrator (cargo test) 有一条流程测试失败，本机的完整测试和 `just e2e` 都通过：`flow_tests::chats::a_chat_that_cannot_load_its_session_starts_one_with_its_history` 等新会话的回复超时，事件停在 `session.controls`。2026-12-07 发 2026.12.07.2 时，CI 在 `9be252aa` 上又有一条：`flow_tests::a_rejection_with_no_reject_option_is_a_cancellation` 去拒绝时报「没有等待中的决定」，决定还没挂上等待，只重跑失败的任务就通过了，本机连跑 3 次都通过。2026-12-08 发 2026.12.08 前，本机 `just e2e` 同时跑后端测试和产品端到端测试时，`flow_tests::run_state_follows_the_board` 在 `harness.rs:235` 验收时报「任务现在是「running」，只有已交付的任务可以验收」，单独连跑 5 次都通过。三条都像负载高时的时序问题。再遇到时先重跑失败的任务；第一条看新会话为什么没有开始回复，第二条先等到决定挂上再拒绝，第三条先等到任务交付再验收，修掉后删掉这一条。
-- 2026-12-08 发 2026.12.08.4 前，本机 `just e2e` 和本机运行器上的 CI 同时在跑，产品端到端测试的 `pi` 场景等「数字员工编辑器读到负责人判断」超时，用了 67 秒（预算 30 秒），同一轮 `setup-settings`、`restart`、`steward` 也都超了预算；单独跑 `just e2e-product --only pi` 13 秒通过。像是负载高时应用状态来得慢。再遇到时先单独重跑；常在负载下失败的话，看负责人判断是靠哪个事件送到编辑器的，修掉后删掉这一条。
+- 2026-12-08 清理技术债后跑 `just e2e`，后端测试和产品端到端测试同时在跑时有两条后端测试失败，单独各连跑 5 次都通过：`flow_tests::memory::a_consolidation_merges_and_prunes_notes_in_one_turn` 的 `memory.consolidated` 摘要是空的（`dream_turn_ended` 拿到的这一轮回复为空），`steward::context_tests::a_message_written_while_it_answers_goes_into_the_same_run` 的两条消息各得了一个回答（测试在第二条消息进去后只固定等 200 毫秒）。都像负载高时的时序问题。再遇到时先重跑；第一条看回复的片段是不是在这一轮结束之后才折叠进去，第二条改成等到第二条消息被这一轮收下再放行，修掉后删掉这一条。
+- 2026-12-08 发 2026.12.08.4 前，本机 `just e2e` 和本机运行器上的 CI 同时在跑，产品端到端测试的 `pi` 场景等「数字员工编辑器读到负责人判断」超时，用了 67 秒（预算 30 秒），同一轮 `setup-settings`、`restart`、`steward` 也都超了预算；单独跑 `just e2e-product --only pi` 13 秒通过。等满了 60 秒，不是慢：负责人判断由编辑器出现时自己请求，前一个面板还没关完就打开的编辑器在负载下不会出现，再发同一个 `role` 命令也不会重新打开。2026-12-08 改为编辑器没出现时先收起再打开（`Snapshots.swift` 的 `role`），没能在负载下复现验证；再遇到时看状态里 `sheets` 和 `editingRole`，确认不再出现后删掉这一条。
 
 <a id="checklist"></a>
 ## 规则与教训的对应

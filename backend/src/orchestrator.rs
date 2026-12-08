@@ -558,10 +558,17 @@ impl App {
         }
     }
 
-    /// Wait for the decision `key`, which `owner` asked for.
-    async fn wait_for(&self, run: &Run, key: &str, owner: Owner, ask: Ask) -> Result<Decision> {
+    /// Register the decision `key`, which `owner` asks for, and what waits for it. Called before
+    /// the event that asks is written: whoever reads that event can answer at once.
+    fn wait_for(
+        &self,
+        run: &Run,
+        key: &str,
+        owner: Owner,
+        ask: Ask,
+    ) -> Result<impl Future<Output = Result<Decision>> + use<>> {
         let rx = self.add_pending(run, key, owner, ask)?;
-        rx.await.map_err(|_| anyhow::Error::new(Cancelled))
+        Ok(async move { rx.await.map_err(|_| anyhow::Error::new(Cancelled)) })
     }
 
     /// Register a pending decision; its answer arrives on the returned receiver.

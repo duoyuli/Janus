@@ -276,6 +276,26 @@ impl App {
         run.lead_nudge.notify_one();
     }
 
+    /// Keep what the person sent to a session closed before it read anything: their messages wait
+    /// in the notes the next session takes when it starts, as if none had been open.
+    fn keep_unread(&self, run: &Run, mut ctl: Control) {
+        let mut unread = vec![];
+        while let Ok(cmd) = ctl.rx.try_recv() {
+            match cmd {
+                Steer::Message(m) | Steer::Goal(m) => unread.push(m),
+                Steer::Retract(id) => unread.retain(|m| m.id != id),
+                _ => {}
+            }
+        }
+        let ids: Vec<String> = unread.iter().map(|m| m.id.clone()).collect();
+        // Ahead of any left since the session closed, which were sent after them.
+        let notes = unread.into_iter().map(|m| Note::new(m, ""));
+        run.st.lock().unwrap().notes.entry("lead".into()).or_default().splice(0..0, notes);
+        for id in ids {
+            self.route_message(run, "lead", "", 0, &id, Delivery::Next);
+        }
+    }
+
     /// Open a run's main session: a conversation's, or the lead's goal session (new, or continued
     /// after a restart). `old` is the session to load and the system layer it already has: it is
     /// loaded with exactly that layer. When it cannot be loaded, a new session starts with
@@ -308,6 +328,7 @@ impl App {
             }
             if lead.runtime.system_at_launch() && kept != fresh {
                 self.close_session(run, &owner, Some(&conn), "重新打开会话，撤回这个请求").await;
+                self.keep_unread(run, ctl);
             } else {
                 started = Some((conn, rx, ctl));
             }

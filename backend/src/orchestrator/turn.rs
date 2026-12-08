@@ -974,9 +974,9 @@ impl App {
         if !task.is_empty() {
             e = e.task(task).attempt(n);
         }
+        let wait = self.wait_for(run, &key, ctx.owner(), Ask::Request)?;
         self.emit(run, e);
         let _held = run.held(&ctx.session(), n);
-        let wait = self.wait_for(run, &key, ctx.owner(), Ask::Request);
         tokio::pin!(wait);
         loop {
             let steer = async {

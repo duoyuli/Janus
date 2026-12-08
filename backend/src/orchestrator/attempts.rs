@@ -523,6 +523,7 @@ impl App {
                     bail!("连续 4 轮仍在提问，没有完成子任务");
                 }
                 let key = format!("q-{id}-{n}-{round}");
+                let answer = self.wait_for(run, &key, owner.clone(), Ask::Question)?;
                 last_question_seq = self.emit(
                     run,
                     ev(EventKind::QuestionAsked, &agent, clip(&q.text, 60)).task(id).attempt(n).to("lead").data(json!({
@@ -536,7 +537,6 @@ impl App {
                 }
                 // The question card and the session both reach the same agent; whichever you use first wins.
                 let _held = run.held(&owner.session, n);
-                let answer = self.wait_for(run, &key, owner.clone(), Ask::Question);
                 tokio::pin!(answer);
                 loop {
                     tokio::select! {

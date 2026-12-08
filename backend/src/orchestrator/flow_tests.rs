@@ -535,7 +535,7 @@ async fn run_state_follows_the_board() {
         "paused work is not delivered away"
     );
     act(&h, &run, json!({ "type": "resume" }));
-    wait_until(&h.app, &run, "delivery", |e| has(e, "run.delivered")).await;
+    wait_delivered(&h.app, &run).await;
     assert!(task_event(&events(&h.app, &run), "task.succeeded", "E"));
     let delivered = events(&h.app, &run).into_iter().find(|e| e.kind.as_str() == "run.delivered").unwrap();
     let risks = delivered.data.unwrap()["risks"].to_string();

@@ -212,7 +212,14 @@ enum Snapshots {
         case "reload":
             await store.loadSetup(); await store.loadLibrary(); await store.loadLoops(); await store.loadRuns(); await store.loadAdapters(quiet: true)
         // The editor is a sheet of the settings panel, as when a person opens it from there.
-        case "role": if arg == "new" { store.newRole() } else if let r = store.role(arg) { store.editRole(r.json) }
+        case "role":
+            // Asked for while another sheet was still closing on a loaded Mac, the editor never
+            // showed, and asking again for the same role changes nothing: take it down first.
+            if store.editingRole != nil, sheets == 0 {
+                store.closeRoleEditor()
+                try? await Task.sleep(nanoseconds: 300_000_000)
+            }
+            if arg == "new" { store.newRole() } else if let r = store.role(arg) { store.editRole(r.json) }
         case "workspace": store.editingWorkspace = store.workspace(arg)?.json
         // 本机环境 as the person changes it: `host-hide <path> on|off`, `host-defaults`, `host-try <command>`.
         case "host-hide":
