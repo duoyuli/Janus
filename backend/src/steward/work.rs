@@ -1,11 +1,12 @@
 //! When the steward wakes and what the person does with what it did. A wake is one short session
 //! of the agent: the daily brief at the person's time, looking over what came in at the person's
-//! interval, an answer to their message, or a test of the model settings; one at a time.
+//! interval, a look at a folder to tidy it at its own pace, an answer to their message, or a test
+//! of the model settings; one at a time.
 //! Notifications are collected every minute (macOS keeps them only a while), the other sources
 //! every quarter hour, and all of them before a brief or a look.
 //!
 //! The person's action: undo a logged action (a page of the wiki put back, a follow-up taken back
-//! or reopened, a run passed on stopped).
+//! or reopened, a run passed on stopped, a folder's plan put back).
 // @project-doc docs/domains/20261202-steward.md#wakes
 
 use super::{Source, SourceKind, prompts, tools};
@@ -57,6 +58,9 @@ pub enum Job {
     Test,
     /// Deciding on a batch of what came in (`judge`): no tools but its own.
     Judge,
+    /// Looking at one folder the person lets it tidy, to propose a plan (`tidy`): no tools but the
+    /// folder's.
+    Tidy,
 }
 
 impl Job {
@@ -72,6 +76,7 @@ impl Job {
             Job::Brief => matches!(p, Read | FollowUp | Keep),
             Job::Organize => matches!(p, Read | Wiki | Keep),
             Job::Inspect => matches!(p, Read | Wiki | Keep),
+            Job::Tidy => matches!(p, Folder),
             Job::Reply => true,
             Job::Test | Job::Judge => false,
         }
@@ -135,6 +140,10 @@ pub(crate) struct Wake {
     /// What it did to the wiki, a line each (pages changed, pages let be and why): what a look
     /// appends to `log.md`.
     pub wiki_lines: Vec<String>,
+    /// The folder source a look to tidy is for: its tools reach no other.
+    pub tidy: Option<String>,
+    /// The plan it proposed: one a wake.
+    pub planned: Option<String>,
 }
 
 impl Wake {
@@ -149,6 +158,8 @@ impl Wake {
             looked: vec![],
             first_look: false,
             wiki_lines: vec![],
+            tidy: None,
+            planned: None,
         }
     }
 }
@@ -181,7 +192,7 @@ impl App {
     /// (`images`, pi's image content); none, and no wake, when `begin` says no as it begins.
     /// `begin` is asked under `doing`'s lock, the one clearing the conversation checks, so a clear
     /// comes whole before it or after the wake is marked begun.
-    async fn wake_held(
+    pub(super) async fn wake_held(
         self: &Arc<Self>,
         _one: &tokio::sync::MutexGuard<'_, ()>,
         wake: &mut Wake,
@@ -243,7 +254,7 @@ impl App {
                 "history": history,
                 "prompt": prompt,
                 "images": images,
-                "tools": tools::definitions(l, job, teams.is_some(), self.has_source_tools()),
+                "tools": tools::definitions(l, job, teams.is_some(), self.has_source_tools(), self.tidies_any()?),
                 // Only against a model that never stops: lookups are counted by the tools.
                 "maxTurns": 40,
             });
@@ -478,8 +489,9 @@ impl App {
     }
 
     /// Every minute: write the daily brief once its time has come and today has none yet; else
-    /// inspect the wiki once a night (late, when the Mac slept through 03:00); else look over
-    /// what came in once the person's interval has passed.
+    /// inspect the wiki once a night (late, when the Mac slept through 03:00); else look at a
+    /// folder to tidy once its day or week has passed; else look over what came in once the
+    /// person's interval has passed.
     pub async fn steward_tick(self: &Arc<Self>) -> Result<()> {
         // What the person wrote in their own editor becomes theirs once they leave it a while.
         crate::config::logged(self.sync_wiki(), "wiki not committed");
@@ -502,6 +514,10 @@ impl App {
         }
         if let Some(since) = self.inspect_due()? {
             self.steward_inspect(since).await?;
+            return Ok(());
+        }
+        if let Some(folder) = self.tidy_due()? {
+            self.steward_tidy(&folder).await?;
             return Ok(());
         }
         let every = i64::from(s.organize_minutes) * 60 * 1000;
@@ -532,7 +548,7 @@ impl App {
 
     /// The settings, when the steward may start a wake the person asked for now: set up, and
     /// at nothing else.
-    fn free_now(&self) -> Result<super::Settings> {
+    pub(super) fn free_now(&self) -> Result<super::Settings> {
         let s = self.steward_settings()?;
         if !self.steward_ready(&s) {
             bail!("管家还没有设置好：先选模型、填密钥，并同意读取信息");
@@ -700,12 +716,14 @@ impl App {
     }
 
     /// Undo logged action `id`: put a page of the wiki back as it was before, take a follow-up
-    /// back, put back what the steward changed of one or open one it closed, stop a run passed on to a team before it delivers.
+    /// back, put back what the steward changed of one or open one it closed, stop a run passed on
+    /// to a team before it delivers, put back what a folder's plan changed.
     pub async fn undo_steward(self: &Arc<Self>, id: &str) -> Result<Value> {
         let e = self.db.log_entry(id)?.context("没有这条记录")?;
         if let Some(why) = self.undo_blocked(&e, &self.undo_look()) {
             bail!(why);
         }
+        let mut left = vec![];
         match &e.data {
             LogData::Wiki(w) => self.restore_wiki(&w.page, &w.commit)?,
             LogData::FollowUp(f) => self.db.drop_follow_up(&f.follow_up)?,
@@ -715,11 +733,13 @@ impl App {
                 let row = self.db.run(&d.run)?.context("这个任务已经删了")?;
                 self.stop_passed_on(&row).await?;
             }
+            LogData::Tidied(t) => left = self.undo_tidied(t)?,
             _ => bail!("这一步没有可以撤销的"),
         }
         self.db.set_log_undone(id, now_ms())?;
         self.steward_changed();
-        Ok(json!({ "ok": true }))
+        // What of a folder's plan could not be put back, in words; empty for the rest.
+        Ok(json!({ "ok": true, "left": left }))
     }
 
     /// What undoing a log row needs to know of the wiki, read once for a page of rows: each
@@ -749,6 +769,7 @@ impl App {
                     None => Some("这个任务已经删了".into()),
                     Some(row) => self.stop_blocked(&row),
                 },
+                LogData::Tidied(t) => self.tidied_undo_blocked(t)?,
                 LogData::Suggested(_)
                 | LogData::Organized(_)
                 | LogData::Brief(_)
@@ -758,7 +779,8 @@ impl App {
                 | LogData::Drafted(_)
                 | LogData::Relayed(_)
                 | LogData::Answered(_)
-                | LogData::Stopped(_) => Some("这一步没有可以撤销的".into()),
+                | LogData::Stopped(_)
+                | LogData::TidyLooked(_) => Some("这一步没有可以撤销的".into()),
             })
         })();
         why.unwrap_or_else(|e| Some(format!("{e:#}")))

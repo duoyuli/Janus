@@ -81,6 +81,28 @@ fn log_line(e: &LogEntry, l: Lang) -> String {
             a.answer
         ),
         LogData::Stopped(s) => tr!(l, "停止了「{}」团队的任务", "Stopped the {} team's run", s.team),
+        LogData::TidyLooked(t) => match t.plan {
+            Some(_) => tr!(
+                l,
+                "看了「{}」：提了整理方案，{} 项，等你确认",
+                "Looked at {}: proposed a plan of {} changes, for your go",
+                t.name,
+                t.count
+            ),
+            None => tr!(l, "看了「{}」：没有要整理的", "Looked at {}: nothing to tidy", t.name),
+        },
+        LogData::Tidied(t) => match t.skipped.len() {
+            0 => {
+                tr!(l, "按你的确认整理了「{}」：{} 项", "Tidied \"{}\" as you said: {} changes", t.title, t.done.len())
+            }
+            m => tr!(
+                l,
+                "按你的确认整理了「{}」：{} 项，跳过 {m} 项",
+                "Tidied \"{}\" as you said: {} changes, {m} left alone",
+                t.title,
+                t.done.len()
+            ),
+        },
     }
 }
 
@@ -153,6 +175,7 @@ fn kind_label(kind: LogKind, l: Lang) -> Option<String> {
         LogKind::Delegated | LogKind::Drafted | LogKind::Relayed | LogKind::Answered | LogKind::Stopped => {
             tr!(l, "团队", "Teams")
         }
+        LogKind::TidyLooked | LogKind::Tidied => tr!(l, "整理文件夹", "Folders"),
         LogKind::Organized => return None,
     })
 }
@@ -216,6 +239,7 @@ impl App {
             (_, Some(Job::Reply)) => Some(tr!(l, "正在想…", "Thinking…")),
             (_, Some(Job::Test)) => Some(tr!(l, "正在试连模型…", "Trying the model…")),
             (_, Some(Job::Judge)) => Some(tr!(l, "正在看刚来的事…", "Looking at what just came in…")),
+            (_, Some(Job::Tidy)) => Some(tr!(l, "正在看文件夹怎么整理…", "Looking at how to tidy a folder…")),
             _ => None,
         };
         let failure = match &install {
@@ -227,7 +251,7 @@ impl App {
             // morning is not taken for the answer just given.
             _ => {
                 let failure = self.steward.failure.lock().unwrap();
-                [Job::Reply, Job::Test, Job::Brief, Job::Organize, Job::Inspect]
+                [Job::Reply, Job::Test, Job::Brief, Job::Organize, Job::Inspect, Job::Tidy]
                     .iter()
                     .filter_map(|&j| failure.get(&j).map(|f| (j, f)))
                     .max_by_key(|(_, f)| f.at)
@@ -288,6 +312,7 @@ impl App {
             })
             .collect::<Result<_>>()?;
 
+        let plans = self.tidy_plans_view(&sources, &c, l)?;
         let counts = self.db.item_counts(0)?;
         let today = self.db.item_counts(midnight)?;
         let collected = self.steward.collected.lock().unwrap().clone();
@@ -340,6 +365,8 @@ impl App {
                     "line": line,
                     "error": collected.get(&s.id).and_then(|c| c.error.clone()),
                     "connector": card,
+                    // A folder's tidying: how often, the choices, how it stands; null for the rest.
+                    "tidy": self.tidy_card(s, &plans, &c, l)?,
                 }))
             })
             .collect::<Result<_>>()?;
@@ -435,6 +462,8 @@ impl App {
             "failure": failure,
             "glance": glance(sources.iter().filter(|s| s.enabled).count(), last_look, &c, l),
             "today": {
+                // The plans to tidy a folder waiting for the person.
+                "plans": plans,
                 "followUps": follow_ups,
                 // The teams a follow-up can go to.
                 "sendTo": self.follow_up_targets()?,
@@ -566,6 +595,7 @@ fn failed_line(job: Job, why: &str, when: &str, l: Lang) -> String {
         Job::Reply => tr!(l, "回你的消息", "Answering your message"),
         Job::Test => tr!(l, "试连模型", "Trying the model"),
         Job::Judge => tr!(l, "判断刚来的事", "Judging what came in"),
+        Job::Tidy => tr!(l, "看文件夹怎么整理", "Looking at a folder to tidy"),
     };
     tr!(l, "{when} {what}没做成：{why}", "{what} failed ({when}): {why}")
 }

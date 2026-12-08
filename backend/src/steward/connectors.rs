@@ -772,6 +772,7 @@ mod tests {
             janus: vec![],
             apps: vec![],
             connector: Some(Connector::sample(Preset::Gmail)),
+            tidy: crate::steward::TidyEvery::Off,
             created_at: 0,
         };
         app.db.put(&source, 0).unwrap();

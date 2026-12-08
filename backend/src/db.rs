@@ -17,6 +17,7 @@ mod memories;
 mod steward;
 mod steward_log;
 mod teams;
+mod tidy;
 mod weixin;
 mod wiki;
 pub use evidence::{Evidence, Gap, GapKind, NoticeCursor, NoticesRead, RecordBy};
@@ -32,9 +33,10 @@ pub use steward::{Item, Looked, Message, MessageKind, Picture, Skipped, Via};
 pub use steward_log::{
     AnsweredLog, BriefLog, DelegatedFrom, DelegatedLog, DigestLog, DraftedLog, FollowUpChangedLog, FollowUpClosedLog,
     FollowUpLog, FollowUpWas, InspectedLog, JudgedLog, LogData, LogEntry, LogKind, OrganizedLog, RelayedLog,
-    SourceCount, StoppedLog, SuggestedLog, WikiLog,
+    SourceCount, StoppedLog, SuggestedLog, TidiedLog, TidyDone, TidyLookedLog, WikiLog,
 };
 pub use teams::{Delegation, DelegationState, DraftWhy, TeamNote, TeamNoteKind};
+pub use tidy::{PlanState, TidyChange, TidyOp, TidyPlan};
 pub use weixin::{Lapse, OutboxKind, WeixinDelivery, WeixinIn, WeixinLink};
 pub use wiki::{Citation, FollowUp, Suggestion, SuggestionAction, SuggestionState};
 

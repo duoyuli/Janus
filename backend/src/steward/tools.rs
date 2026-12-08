@@ -13,11 +13,14 @@
 //! | `list_teams`, `team_status` | read | the teams the person lets it see, a run it passed on |
 //! | `delegate` | done then reported, or approved first | pass the person's ask on to a team (`teams`) |
 //! | `tell_team`, `answer_team`, `stop_team` | done then reported | the person's words to a run it passed on, or stop it |
+//! | `list_folder` | read | a folder the person lets it tidy (`tidy`) |
+//! | `propose_tidy` | approved first | a plan to tidy that folder; nothing changes until the person runs it from the app |
 //!
-//! There is no tool to send, publish, delete or pay, nor to approve or accept a team's work. Each
-//! kind of wake gets the tools its purpose needs (`Job::may_use`): the brief reads and notes
-//! follow-ups, organizing reads and keeps the wiki, an answer to the person may use them all, and
-//! only it reaches the teams.
+//! There is no tool to send, publish, delete for good or pay, nor to approve or accept a team's
+//! work or run a plan. Each kind of wake gets the tools its purpose needs (`Job::may_use`): the
+//! brief reads and notes follow-ups, organizing reads and keeps the wiki, a look at a folder only
+//! has the folder's tools, an answer to the person may use them all, and only it reaches the
+//! teams.
 // @project-doc docs/domains/20261202-steward.md#tools
 
 use super::work::{Job, Wake};
@@ -52,6 +55,8 @@ pub enum Purpose {
     Team,
     /// Looking things up in the person's connected accounts: only while answering them.
     Look,
+    /// A folder the person lets it tidy: a look at it, or an answer while one is allowed.
+    Folder,
 }
 
 /// What the tool `name` is for; none for a name that is no tool.
@@ -63,18 +68,23 @@ pub fn purpose(name: &str) -> Option<Purpose> {
         "update_follow_up" | "close_follow_up" => Purpose::Keep,
         "list_teams" | "team_status" | "delegate" | "tell_team" | "answer_team" | "stop_team" => Purpose::Team,
         "source_tools" | "use_source_tool" => Purpose::Look,
+        "list_folder" | "propose_tidy" => Purpose::Folder,
         _ => return None,
     })
 }
 
 /// The definitions of the tools `job` may use, as the sidecar hands them to the model; the
 /// teams' only when the person lets it see a team (`teams`), the connectors' only when an account
-/// has a tool turned on (`looks`).
-pub fn definitions(l: Lang, job: Job, teams: bool, looks: bool) -> Value {
+/// has a tool turned on (`looks`), the folders' only when the person lets it tidy one (`folders`).
+pub fn definitions(l: Lang, job: Job, teams: bool, looks: bool, folders: bool) -> Value {
     let all = all_definitions(l);
     let mine = all.as_array().into_iter().flatten().filter(|t| {
-        purpose(t["name"].as_str().unwrap_or_default())
-            .is_some_and(|p| job.may_use(p) && (teams || p != Purpose::Team) && (looks || p != Purpose::Look))
+        purpose(t["name"].as_str().unwrap_or_default()).is_some_and(|p| {
+            job.may_use(p)
+                && (teams || p != Purpose::Team)
+                && (looks || p != Purpose::Look)
+                && (folders || p != Purpose::Folder)
+        })
     });
     Value::Array(mine.cloned().collect())
 }
@@ -219,6 +229,7 @@ fn all_definitions(l: Lang) -> Value {
     if let Some(all) = all.as_array_mut() {
         all.extend(teams::definitions(l));
         all.extend(super::connectors::lookup::definitions(l));
+        all.extend(super::tidy::definitions(l));
     }
     all
 }
@@ -384,6 +395,7 @@ impl App {
             "add_follow_up" => self.add_follow_up(args, wake, l),
             "update_follow_up" => self.update_follow_up(args, wake, l),
             "close_follow_up" => self.close_follow_up(args, wake, l),
+            "list_folder" | "propose_tidy" => self.tidy_tool(wake, name, args, l),
             other => bail!("没有这个工具：{other}"),
         }
     }

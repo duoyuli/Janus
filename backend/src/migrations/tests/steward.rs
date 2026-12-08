@@ -744,3 +744,25 @@ fn red_line_notifications_are_forgotten() {
         json!([{ "app": "com.tencent.xinWeChat", "tier": "collect" }])
     );
 }
+
+/// Version 72: the steward may tidy a folder only once the person picks how often; the folders
+/// there are only read, and plans have a table of their own.
+#[test]
+fn folders_there_are_not_tidied_after_the_upgrade() {
+    let path = temp_path("tidy");
+    drop(open(&path).unwrap());
+    let conn = Connection::open(&path).unwrap();
+    conn.execute_batch(
+        r#"DROP TABLE steward_tidy_plans;
+           INSERT INTO configs (kind, id, data, updated_at) VALUES ('steward_source', 's1',
+             '{"id":"s1","kind":"folder","name":"","enabled":true,"path":"/x","records":[],"janus":[],"apps":[],"connector":null,"createdAt":0}', 0);"#,
+    )
+    .unwrap();
+    conn.pragma_update(None, "user_version", 71).unwrap();
+    drop(conn);
+    open(&path).unwrap();
+    let conn = Connection::open(&path).unwrap();
+    assert_eq!(config(&conn, "steward_source", "s1")["tidy"], "off");
+    let n: i64 = conn.query_row("SELECT COUNT(*) FROM steward_tidy_plans", [], |r| r.get(0)).unwrap();
+    assert_eq!(n, 0);
+}

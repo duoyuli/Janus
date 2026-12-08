@@ -65,6 +65,8 @@ pub(crate) fn test_app_with(dir: &Path, set: impl FnOnce(&mut Config)) -> Arc<Ap
         connectors_url: String::new(),
         mail_url: String::new(),
         apple_helper: String::new(),
+        // Never the person's Trash.
+        trash_dir: dir.join("trash").to_string_lossy().into_owned(),
     };
     set(&mut cfg);
     App::new(Db::open(&cfg.layout).unwrap().0, cfg)

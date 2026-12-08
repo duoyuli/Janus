@@ -157,6 +157,12 @@ pub(crate) const SKIPPED_TABLE: &str = "CREATE TABLE IF NOT EXISTS steward_skipp
                    source TEXT NOT NULL, key TEXT NOT NULL, title TEXT NOT NULL, who TEXT NOT NULL,
                    why TEXT NOT NULL, at INTEGER NOT NULL, seen_at INTEGER NOT NULL, PRIMARY KEY (source, key));
                  CREATE INDEX IF NOT EXISTS steward_skipped_seen ON steward_skipped (seen_at);";
+/// Data version 72.
+pub(crate) const TIDY_PLANS_TABLE: &str = "CREATE TABLE IF NOT EXISTS steward_tidy_plans (
+                   id TEXT PRIMARY KEY, source TEXT NOT NULL, path TEXT NOT NULL, title TEXT NOT NULL,
+                   why TEXT NOT NULL, changes TEXT NOT NULL, state TEXT NOT NULL,
+                   created_at INTEGER NOT NULL, decided_at INTEGER);
+                 CREATE INDEX IF NOT EXISTS steward_tidy_plans_open ON steward_tidy_plans (state, created_at);";
 
 /// Version 44: each message of the conversation says where it was said (`via`, the app for every
 /// one before).

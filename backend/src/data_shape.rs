@@ -213,7 +213,8 @@ fn typed_samples() -> Vec<(ConfigKind, RoundTrip, Vec<Value>)> {
             vec![json!({
                 "id": "s", "kind": "connector", "name": "n", "enabled": true, "path": "/p",
                 "records": [{ "of": "claude", "path": "/p" }], "janus": ["chats"],
-                "apps": [{ "app": "a", "tier": "collect", "since": 1 }], "connector": connector, "createdAt": 1,
+                "apps": [{ "app": "a", "tier": "collect", "since": 1 }], "connector": connector, "tidy": "off",
+                "createdAt": 1,
             })],
         ),
         (

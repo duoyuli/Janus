@@ -12,6 +12,10 @@ same lines on stdin and stdout, and does what the prompt says instead of asking 
   reason; nothing found, nothing written.
 - The nightly inspection (its prompt says 「巡检 Wiki」) lists the pages: when 「看过的新内容」 is one,
   it rewrites that page's summary; otherwise it changes nothing.
+- A look at a folder to tidy (its prompt says 「整理文件夹「」) lists it, then proposes moving each
+  `.dmg` to the Trash (group 「装过的安装包」) and each `.png` into 「截图」 (made first when it is
+  not there); a change Janus refuses is left out and the rest proposed again; with nothing left,
+  it proposes nothing.
 - The wake ends with `done`, its text the answers it got, one a line (or `收到` with none).
 - With a lines file as its argument (a JSON list of `{"when", "calls", "say"}`), a prompt holding
   some `when` calls that entry's tools (`[name, args]` each) and answers with its `say` instead:
@@ -123,6 +127,30 @@ if "整理新内容" in prompt and not any(line.strip().startswith("call ") for 
         n += 1
         call(n, "skip_page", {"page": "猫", "why": "只出现过一次"})
     send({"type": "done", "text": "整理好了" if found else "没有要记的"})
+    sys.exit(0)
+if "整理文件夹「" in prompt and not any(line.strip().startswith("call ") for line in prompt.splitlines()):
+    source = re.search(r"信息源 id (\S+?)，", prompt).group(1)
+    n += 1
+    r = call(n, "list_folder", {"source": source})
+    names = [line.split(" · ")[0] for line in r["text"].splitlines()]
+    changes = [{"op": "trash", "path": f, "group": "装过的安装包"} for f in names if f.endswith(".dmg")]
+    shots = [f for f in names if f.endswith(".png")]
+    if shots and "截图/" not in names:
+        changes.append({"op": "mkdir", "path": "截图", "group": "截图"})
+    changes += [{"op": "move", "from": f, "to": "截图/" + f, "group": "截图"} for f in shots]
+    # As a model would: a change Janus refuses (named 「…」 in the error) is left out, and the
+    # rest proposed again.
+    while changes:
+        n += 1
+        r = call(n, "propose_tidy", {"source": source, "title": "收拾下载", "why": "安装包装过了，截图放一起", "changes": changes})
+        named = re.search(r"「(.+?)」", r["text"]) if r.get("error") else None
+        if not named:
+            break
+        changes = [ch for ch in changes if named.group(1) not in (ch.get("path"), ch.get("from"))]
+    if changes:
+        send({"type": "done", "text": r["text"]})
+    else:
+        send({"type": "done", "text": "没有要整理的"})
     sys.exit(0)
 if "巡检 Wiki" in prompt and not any(line.strip().startswith("call ") for line in prompt.splitlines()):
     n += 1

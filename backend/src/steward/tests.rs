@@ -120,17 +120,17 @@ fn a_source_s_default_name_follows_the_language() {
     assert_eq!(names(Lang::En), ["我的会话", "notes"]);
 }
 
-fn folder(app: &App, path: &Path) -> String {
+pub(super) fn folder(app: &App, path: &Path) -> String {
     let v = app.add_steward_source(typed(json!({ "kind": "folder", "path": path }))).unwrap();
     v["id"].as_str().unwrap().to_string()
 }
 
 /// What the stand-in sidecar was started with last.
-fn started(app: &App) -> Value {
+pub(super) fn started(app: &App) -> Value {
     serde_json::from_str(&std::fs::read_to_string(app.cfg.layout.steward_tmp().join("start.json")).unwrap()).unwrap()
 }
 
-async fn say(app: &Arc<App>, text: &str) -> String {
+pub(super) async fn say(app: &Arc<App>, text: &str) -> String {
     app.steward_message(typed(json!({ "text": text }))).await.unwrap();
     app.db.messages(0).unwrap().last().unwrap().text.clone()
 }
@@ -903,13 +903,14 @@ async fn the_steward_is_called_janus_until_the_person_names_it() {
 }
 
 /// The brief and organizing have different ends, and the tools each gets say so in code: the
-/// brief reads and notes follow-ups, organizing reads, keeps the wiki and proposes folder changes.
+/// brief reads and notes follow-ups, organizing reads and keeps the wiki, a look at a folder only
+/// proposes tidying it.
 #[tokio::test]
 async fn the_brief_finds_follow_ups_and_organizing_keeps_the_wiki() {
     use super::tools::definitions;
     use super::work::Job;
     let names = |job| -> Vec<String> {
-        definitions(Lang::Zh, job, false, false)
+        definitions(Lang::Zh, job, false, false, false)
             .as_array()
             .unwrap()
             .iter()
@@ -946,16 +947,32 @@ async fn the_brief_finds_follow_ups_and_organizing_keeps_the_wiki() {
     assert_eq!(names(Job::Reply).len(), 10);
     assert!(names(Job::Test).is_empty());
     // Only an answer to the person reaches the teams, even with a team it may see.
-    let with_teams = |job| definitions(Lang::Zh, job, true, false).as_array().unwrap().len();
+    let with_teams = |job| definitions(Lang::Zh, job, true, false, false).as_array().unwrap().len();
     assert_eq!(with_teams(Job::Reply), 16);
     assert_eq!(with_teams(Job::Brief), names(Job::Brief).len());
     assert_eq!(with_teams(Job::Organize), names(Job::Organize).len());
     assert_eq!(with_teams(Job::Judge), 0);
     // The connectors' two tools only answer the person, and only once a connector has tools.
-    let looks = |job| definitions(Lang::Zh, job, false, true).as_array().unwrap().len();
+    let looks = |job| definitions(Lang::Zh, job, false, true, false).as_array().unwrap().len();
     assert_eq!(looks(Job::Reply), names(Job::Reply).len() + 2);
     assert_eq!(looks(Job::Brief), names(Job::Brief).len());
     assert_eq!(looks(Job::Organize), names(Job::Organize).len());
+    // A folder's two tools: a look at it has only them; an answer has them once a folder may be
+    // tidied; the brief, organizing and inspecting never.
+    let folders = |job| -> Vec<String> {
+        definitions(Lang::Zh, job, true, true, true)
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|t| t["name"].as_str().unwrap().to_string())
+            .collect()
+    };
+    assert_eq!(folders(Job::Tidy), ["list_folder", "propose_tidy"]);
+    assert!(names(Job::Tidy).is_empty(), "none while no folder may be tidied");
+    assert_eq!(folders(Job::Reply).len(), 16 + 2 + 2);
+    for job in [Job::Brief, Job::Organize, Job::Inspect, Job::Judge, Job::Test] {
+        assert!(!folders(job).iter().any(|n| n.contains("folder") || n.contains("tidy")), "{job:?}");
+    }
 
     // A tool outside the job is refused whatever the model was told, and nothing is kept.
     let (app, _d) = ready("purposes");

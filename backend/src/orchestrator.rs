@@ -159,6 +159,9 @@ pub struct Config {
     /// The program that reads Calendar, Reminders and Notes; empty for the `janus-apple` beside
     /// the server, a stand-in in tests (`steward::connectors::apple`).
     pub apple_helper: String,
+    /// Where the steward's plans move files to the Trash; empty for the system's, a folder in
+    /// tests (`steward::tidy::trash`).
+    pub trash_dir: String,
 }
 
 impl Config {

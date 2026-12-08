@@ -52,6 +52,10 @@ pub struct Settings {
     /// `janus-apple` beside the server in Janus.app: `JANUS_APPLE_HELPER`. Empty, the default, for
     /// that one. The tests set it to a stand-in; a server run from source, to one `swift build` made.
     pub apple_helper: String,
+    /// Where the steward's plans move files to the Trash instead of the person's own:
+    /// `JANUS_TRASH_DIR`. Empty, the default, for the system's Trash. Only the tests set it, so
+    /// nothing they tidy reaches the person's Trash.
+    pub trash_dir: String,
     /// The waits the end-to-end tests shorten (`Timers`).
     pub timers: Timers,
 }
@@ -157,6 +161,7 @@ pub fn read() -> Settings {
         connectors_url: pick("JANUS_CONNECTORS_URL", "connectors_url", ""),
         mail_url: pick("JANUS_MAIL_URL", "mail_url", ""),
         apple_helper: pick("JANUS_APPLE_HELPER", "apple_helper", ""),
+        trash_dir: pick("JANUS_TRASH_DIR", "trash_dir", ""),
         lan_host: lan_host(std::env::var_os("JANUS_LAN_HOST").map(|v| v.to_string_lossy().into_owned()).as_deref()),
         timers: {
             let millis = |env: &str| parse_millis(std::env::var(env).ok().as_deref());

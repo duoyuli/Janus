@@ -563,7 +563,8 @@ impl Db {
              DELETE FROM steward_events; DELETE FROM steward_batches; DELETE FROM steward_batch_members;
              DELETE FROM steward_attempts; DELETE FROM steward_decisions; DELETE FROM steward_digests;
              DELETE FROM steward_digest_members; DELETE FROM steward_tells;
-             DELETE FROM steward_delegations; DELETE FROM steward_team_notes; DELETE FROM steward_skipped;",
+             DELETE FROM steward_delegations; DELETE FROM steward_team_notes; DELETE FROM steward_skipped;
+             DELETE FROM steward_tidy_plans;",
         )?;
         super::judge::bump_grant(&tx, crate::util::now_ms())?;
         tx.commit()?;

@@ -709,6 +709,7 @@ impl App {
                         janus: vec![],
                         apps: vec![],
                         connector: Some(c.clone()),
+                        tidy: crate::steward::TidyEvery::Off,
                         created_at: now_ms(),
                     };
                     // macOS keeps an app's permission: nothing to keep to sign in with.
@@ -816,6 +817,7 @@ impl Source {
             janus: vec![],
             apps: vec![],
             connector: None,
+            tidy: crate::steward::TidyEvery::Off,
             created_at: 0,
         }
     }

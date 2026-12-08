@@ -459,6 +459,14 @@ pub const MIGRATIONS: &[Migration] = &[
             Step::Custom(steps::steward::skipped_never_read_go),
         ],
     },
+    Migration {
+        version: 72,
+        name: "管家按你的允许整理文件夹：新增整理方案（steward_tidy_plans），文件夹信息源加「让管家整理」（tidy），已有的都是不整理（off）",
+        steps: &[
+            Step::Sql(steps::steward::TIDY_PLANS_TABLE),
+            Step::Add { at: Target::Config("steward_source"), field: "tidy", default: || serde_json::json!("off") },
+        ],
+    },
 ];
 
 /// The data version this build reads and writes.

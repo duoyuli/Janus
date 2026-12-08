@@ -376,6 +376,8 @@ pub struct SourceEdit {
     pub app: Option<TierAsked>,
     /// Which connectors' mail a connector collects though another collects it too.
     pub both: Option<Vec<Preset>>,
+    /// How often the steward proposes tidying a folder.
+    pub tidy: Option<super::TidyEvery>,
 }
 
 /// A folder of session records as the app sends it: one already read names its agent (`of`); one
@@ -623,6 +625,7 @@ impl App {
             janus: vec![],
             apps: vec![],
             connector: None,
+            tidy: super::TidyEvery::Off,
             created_at: crate::util::now_ms(),
         };
         match kind {
@@ -711,6 +714,9 @@ impl App {
             }
             if source.path.is_empty() {
                 anyhow::bail!("要选一个文件夹");
+            }
+            if let Some(every) = ask.tidy {
+                source.tidy = every;
             }
         }
         if let (SourceKind::Sessions, Some(asked)) = (source.kind, ask.records) {

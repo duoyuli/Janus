@@ -43,3 +43,8 @@ rmcp = { version = "=3.12.1", default-features = false, features = ["client", "a
 async-imap = { version = "=0.12.0", default-features = false, features = ["runtime-tokio"] }
 tokio-native-tls = "0.3"
 mail-parser = "=1.0.4"
+
+[target.'cfg(target_os = "macos")'.dependencies]
+# Moving a file to the Trash the way the Finder does, so it can be put back (`steward::tidy::trash`):
+# NSFileManager alone, without the rest of Foundation (docs/decisions/20261207-steward_tidies_folders.md).
+objc2-foundation = { version = "=0.3.2", default-features = false, features = ["std", "NSError", "NSFileManager", "NSString", "NSURL"] }

@@ -32,6 +32,9 @@ pub(super) fn routes() -> Router<Arc<App>> {
         .route("/api/steward/sources/{id}/apps", get(apps))
         .route("/api/steward/sources/{id}/allow", post(allow_skipped))
         .route("/api/steward/sources/{id}/signout", post(sign_out))
+        .route("/api/steward/sources/{id}/tidy", post(tidy_now))
+        .route("/api/steward/plans/{id}/run", post(run_plan))
+        .route("/api/steward/plans/{id}/dismiss", post(dismiss_plan))
         .route("/api/steward/privacy", put(privacy))
         .route("/api/steward/connect", post(connect_begin))
         .route("/api/steward/connect/{flow}", get(connect_view).put(connect_update).delete(connect_cancel))
@@ -152,6 +155,22 @@ async fn remove_source(State(app): State<Arc<App>>, UrlPath(id): UrlPath<String>
 
 async fn apps(State(app): State<Arc<App>>, UrlPath(id): UrlPath<String>) -> ApiResult {
     reply(app.notification_apps(&id)?)
+}
+
+async fn tidy_now(State(app): State<Arc<App>>, UrlPath(id): UrlPath<String>) -> ApiResult {
+    reply(app.steward_tidy_now(&id)?)
+}
+
+async fn run_plan(
+    State(app): State<Arc<App>>,
+    UrlPath(id): UrlPath<String>,
+    Body(ask): Body<steward::RunPlan>,
+) -> ApiResult {
+    reply(app.run_tidy_plan(&id, ask)?)
+}
+
+async fn dismiss_plan(State(app): State<Arc<App>>, UrlPath(id): UrlPath<String>) -> ApiResult {
+    reply(app.dismiss_tidy_plan(&id)?)
 }
 
 async fn undo(State(app): State<Arc<App>>, UrlPath(id): UrlPath<String>) -> ApiResult {

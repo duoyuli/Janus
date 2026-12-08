@@ -27,6 +27,8 @@ wire_enum! {
         Relayed = "relayed",
         Answered = "answered",
         Stopped = "stopped",
+        TidyLooked = "tidy_looked",
+        Tidied = "tidied",
     }
 }
 
@@ -202,6 +204,41 @@ pub struct StoppedLog {
     pub team: String,
 }
 
+/// The steward looked at a folder to tidy it: the plan it proposed, or none when nothing needed
+/// tidying. The newest says when the folder is due again.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct TidyLookedLog {
+    pub source: String,
+    /// The folder's name then, for a source deleted since.
+    pub name: String,
+    pub plan: Option<String>,
+    /// How many changes the plan holds; 0 without one.
+    pub count: usize,
+}
+
+/// The person ran a plan, and Janus made what of it still held; undoing it puts back what it did,
+/// newest first.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct TidiedLog {
+    pub plan: String,
+    pub source: String,
+    /// The folder it ran on: undone only while the source still reads it.
+    pub path: String,
+    pub title: String,
+    pub done: Vec<TidyDone>,
+    /// What was left alone, and why, in words.
+    pub skipped: Vec<String>,
+}
+
+/// One change that was made, and where a file moved to the Trash went.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct TidyDone {
+    #[serde(flatten)]
+    pub op: super::tidy::TidyOp,
+    /// Where the Trash put it (an absolute path); none for the other changes.
+    pub trashed: Option<String>,
+}
+
 /// Declare `LogData` with one variant for each `LogKind`, of the same name, and the way between
 /// a variant and the row's kind and JSON.
 macro_rules! log_data {
@@ -251,6 +288,8 @@ log_data! {
     Relayed(RelayedLog),
     Answered(AnsweredLog),
     Stopped(StoppedLog),
+    TidyLooked(TidyLookedLog),
+    Tidied(TidiedLog),
 }
 
 /// One row of the log.

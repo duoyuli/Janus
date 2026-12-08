@@ -3,7 +3,8 @@
 //! notifications of chosen apps) are collected into items in Janus's database; the steward reads
 //! them through its tools, keeps what it learns about the person in their wiki (`wiki`: Markdown
 //! files they can change themselves), writes a daily brief, answers in its conversation and keeps
-//! the follow-ups the person can pass to a team (`follow_ups`).
+//! the follow-ups the person can pass to a team (`follow_ups`), and tidies the folders the person
+//! lets it (`tidy`).
 //!
 //! The agent is the pi SDK in a Node.js sidecar (`sidecar`), with the model, endpoint and key the
 //! person configured; it runs one short session per wake (a brief, a message) and has no tools but
@@ -12,9 +13,9 @@
 //! - reading items and the wiki, and keeping the wiki, it just does (each change a commit, logged
 //!   and undone by putting the page back), but what the person wrote there it only suggests
 //!   changing;
-//! - a follow-up it notes, changes or closes is done then reported, and can be taken back.
-//!
-//! It never changes the person's folders: it only reads them.
+//! - a follow-up it notes, changes or closes is done then reported, and can be taken back;
+//! - a folder it may tidy it only proposes a plan for: Janus makes the plan once the person runs
+//!   it from the app, and it can be undone. Nothing the steward reads can run a plan.
 //!
 //! Nothing here runs before the person has configured a model and accepted, in words, that what
 //! the sources hold is sent to that model (`consented_at`).
@@ -47,6 +48,8 @@ pub use sources::{NewSource, SourceEdit};
 mod team_notes;
 mod teams;
 pub use teams::DraftSend;
+mod tidy;
+pub use tidy::RunPlan;
 mod tools;
 mod view;
 pub mod weixin;
@@ -63,6 +66,8 @@ mod judge_tests;
 mod notice_tests;
 #[cfg(test)]
 pub(crate) mod tests;
+#[cfg(test)]
+mod tidy_tests;
 
 wire_enum! {
     /// The kind of model endpoint the person configured.
@@ -127,6 +132,31 @@ impl SourceKind {
     /// Whether there is at most one source of the kind: a second would read the same things.
     pub fn only_one(self) -> bool {
         matches!(self, SourceKind::Sessions | SourceKind::Notifications)
+    }
+}
+
+wire_enum! {
+    /// How often the steward looks at a folder source to propose tidying it. Every folder starts
+    /// off; the person picks on its card.
+    // @project-doc docs/domains/20261206-steward_sources.md#tidy
+    #[derive(Default)]
+    pub enum TidyEvery {
+        #[default]
+        Off = "off",
+        Daily = "daily",
+        Weekly = "weekly",
+    }
+}
+
+impl TidyEvery {
+    /// How long after the last look the next is due; none when it is off.
+    pub fn period_ms(self) -> Option<i64> {
+        const DAY: i64 = 24 * 3600 * 1000;
+        match self {
+            TidyEvery::Off => None,
+            TidyEvery::Daily => Some(DAY),
+            TidyEvery::Weekly => Some(7 * DAY),
+        }
     }
 }
 
@@ -351,6 +381,8 @@ pub struct Source {
     pub apps: Vec<AppTier>,
     /// A connector's server, how it signs in and what it reads; none for the other kinds.
     pub connector: Option<connectors::Connector>,
+    /// How often the steward proposes tidying a folder source; `Off` for the other kinds.
+    pub tidy: TidyEvery,
     pub created_at: i64,
 }
 
@@ -468,6 +500,11 @@ pub struct StewardState {
     pub(crate) inspect_checked: Mutex<Option<i64>>,
     /// The connectors' sign-ins under way and what they keep between their requests.
     pub(crate) connectors: connectors::ConnectorState,
+    /// When a look to tidy each folder source last began, by source id: one that failed is not
+    /// tried again every minute. When the next is due is the log's (`TidyLooked`).
+    pub(crate) tidy_tried: Mutex<HashMap<String, i64>>,
+    /// Held while a plan is run or undone: one change of the person's folders at a time.
+    pub(crate) tidying: Mutex<()>,
 }
 
 /// A minute of the day, 0 to 1439: how settings keep a time of day. Asked and shown as `HH:MM`.
@@ -691,8 +728,8 @@ impl App {
     }
 
     /// Remove everything the steward keeps: settings, key, sources, items, the wiki (its files
-    /// and history), follow-ups, messages and log, and the WeChat connection
-    /// (disconnected first). Its sidecar stays
+    /// and history), follow-ups, plans to tidy folders, messages and log, and the WeChat
+    /// connection (disconnected first). What a plan moved stays where it is. Its sidecar stays
     /// installed (it is cache).
     pub fn forget_steward(&self) -> Result<Value> {
         {
@@ -714,6 +751,7 @@ impl App {
         }
         self.steward.collected.lock().unwrap().clear();
         self.steward.failure.lock().unwrap().clear();
+        self.steward.tidy_tried.lock().unwrap().clear();
         // Set up again, it starts afresh: the first look a month back, tonight's inspection.
         *self.steward.organized.lock().unwrap() = None;
         *self.steward.looked.lock().unwrap() = None;

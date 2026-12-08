@@ -1,5 +1,5 @@
 {
-  "dataVersion": 71,
+  "dataVersion": 72,
   "tables": [
     "CREATE INDEX events_type_ts ON events (type, ts)",
     "CREATE INDEX memories_workspace ON memories (workspace, updated_at)",
@@ -20,6 +20,7 @@
     "CREATE INDEX steward_messages_at ON steward_messages (at)",
     "CREATE INDEX steward_skipped_seen ON steward_skipped (seen_at)",
     "CREATE INDEX steward_suggestions_open ON steward_suggestions (state, created_at)",
+    "CREATE INDEX steward_tidy_plans_open ON steward_tidy_plans (state, created_at)",
     "CREATE INDEX steward_weixin_outbox_kind ON steward_weixin_outbox (kind, outcome)",
     "CREATE TABLE artifacts ( run_id TEXT NOT NULL REFERENCES runs(id), task TEXT NOT NULL, attempt INTEGER NOT NULL, name TEXT NOT NULL, kind TEXT NOT NULL, path TEXT NOT NULL, sha256 TEXT NOT NULL, bytes INTEGER NOT NULL, created_at INTEGER NOT NULL )",
     "CREATE TABLE attempts ( run_id TEXT NOT NULL REFERENCES runs(id), task TEXT NOT NULL, n INTEGER NOT NULL, agent TEXT NOT NULL, runtime TEXT NOT NULL, session TEXT, workspace TEXT, status TEXT NOT NULL, error TEXT, started_at INTEGER NOT NULL, ended_at INTEGER, PRIMARY KEY (run_id, task, n) )",
@@ -51,6 +52,7 @@
     "CREATE TABLE \"steward_suggestions\" ( id TEXT PRIMARY KEY, page TEXT NOT NULL, item TEXT, action TEXT NOT NULL, was TEXT NOT NULL, text TEXT NOT NULL, why TEXT NOT NULL, refs TEXT NOT NULL, state TEXT NOT NULL, created_at INTEGER NOT NULL, decided_at INTEGER)",
     "CREATE TABLE \"steward_team_notes\" ( message TEXT PRIMARY KEY, run TEXT NOT NULL, seq INTEGER NOT NULL, kind TEXT NOT NULL, n INTEGER NOT NULL, key TEXT, UNIQUE (run, seq))",
     "CREATE TABLE \"steward_tells\" ( message TEXT PRIMARY KEY, title TEXT NOT NULL, next TEXT, evidence TEXT NOT NULL)",
+    "CREATE TABLE steward_tidy_plans ( id TEXT PRIMARY KEY, source TEXT NOT NULL, path TEXT NOT NULL, title TEXT NOT NULL, why TEXT NOT NULL, changes TEXT NOT NULL, state TEXT NOT NULL, created_at INTEGER NOT NULL, decided_at INTEGER)",
     "CREATE TABLE \"steward_weixin\" ( id TEXT PRIMARY KEY, bot_id TEXT NOT NULL, user_id TEXT NOT NULL, base_url TEXT NOT NULL, protocol TEXT NOT NULL, consented_at INTEGER NOT NULL, connected_at INTEGER NOT NULL, cursor TEXT NOT NULL, last_in INTEGER, lapse TEXT, lapsed_at INTEGER)",
     "CREATE TABLE steward_weixin_outbox ( message TEXT PRIMARY KEY, kind TEXT NOT NULL, reply TEXT, outcome TEXT NOT NULL, at INTEGER NOT NULL)",
     "CREATE TABLE \"steward_weixin_seen\" (id TEXT PRIMARY KEY, at INTEGER NOT NULL)",
@@ -200,7 +202,8 @@
       "path",
       "records",
       "records[].of",
-      "records[].path"
+      "records[].path",
+      "tidy"
     ],
     "loop": [
       "id",
