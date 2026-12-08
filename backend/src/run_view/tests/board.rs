@@ -116,57 +116,6 @@ fn a_steered_message_is_marked_read() {
 }
 
 #[test]
-fn board_facts_link_results_to_handoffs() {
-    let mut log = goal_run();
-    log.add(
-        ev("result.submitted")
-            .actor("researcher")
-            .task("T1")
-            .attempt(1)
-            .data(json!({ "summary": "三处调用", "evidence": ["a"], "risks": ["b"] })),
-    );
-    log.add(ev("task.succeeded").task("T1").attempt(1).data(json!({ "summary": "三处调用" })));
-    log.add(
-        ev("context.handoff")
-            .to("implementer")
-            .task("T2")
-            .data(json!({ "from": "T1", "summary": "三处调用", "artifacts": [] })),
-    );
-    log.add(ev("user.message").actor("user").to("lead").data(json!({ "text": "注意兼容", "delivery": "steer" })));
-    let f = log.view().board;
-    assert_eq!(f.results.len(), 1);
-    assert_eq!(f.results[0].used_by, ["T2"]);
-    assert_eq!(f.handoffs.iter().map(|h| h.to.as_str()).collect::<Vec<_>>(), ["T2"]);
-    let decisions: Vec<&str> = f.decisions.iter().map(|d| d.title.as_str()).collect();
-    assert!(decisions.contains(&"负责人派出子任务"));
-    assert!(decisions.contains(&"给 lead 的补充"));
-    let d = f.decisions.iter().find(|d| d.title == "负责人派出子任务").unwrap();
-    assert_eq!(d.text, "T1 调研 → researcher\nT2 实现 → implementer（依赖 T1）");
-    let en = log.view_in(Lang::En, true, &json!({})).board;
-    let titles: Vec<&str> = en.decisions.iter().map(|d| d.title.as_str()).collect();
-    assert!(titles.contains(&"The lead dispatched subtasks") && titles.contains(&"Follow-up for lead"), "{titles:?}");
-}
-
-/// A message that never reached its agent is marked on its decision once the run is over.
-#[test]
-fn a_message_that_never_arrived_is_lost_once_the_run_is_over() {
-    let mut log = goal_run();
-    log.add(
-        ev("user.message")
-            .actor("user")
-            .to("researcher")
-            .task("T1")
-            .data(json!({ "id": "m1", "text": "顺便", "delivery": "pending" })),
-    );
-    log.add(ev("message.routed").to("researcher").task("T1").data(json!({ "id": "m1", "delivery": "next" })));
-    let seq = log.events[4].seq;
-    let lost = |v: &RunView| v.board.decisions.iter().find(|d| d.seq == seq).unwrap().lost;
-    assert!(!lost(&log.view()), "still on its way while the run goes on");
-    log.add(ev("run.cancelled").actor("user"));
-    assert!(lost(&log.view()));
-}
-
-#[test]
 fn a_verifiers_verdict_split_proposals_and_lead_conflicts() {
     let mut log = Log::default();
     log.add(
@@ -193,7 +142,6 @@ fn a_verifiers_verdict_split_proposals_and_lead_conflicts() {
     assert_eq!(v1.state.task("T2").unwrap().continues, "T1");
     assert!(v1.board.open.iter().any(|o| o.kind == OpenKind::SplitRequest && o.title == "T1 请求拆分子任务"));
     assert!(v1.board.open.iter().any(|o| o.kind == OpenKind::Overstep && o.title == "负责人改了 T1 负责的文件"));
-    assert!(v1.board.handoffs.iter().any(|h| h.text == "请求拆分（建议 2 个子任务）：模块过大"));
     let en = log.view_in(Lang::En, true, &json!({}));
     assert!(titles(&en).contains(&"T1 requested a subtask split".to_string()));
     assert!(titles(&en).contains(&"The lead edited files owned by T1".to_string()));

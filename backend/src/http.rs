@@ -285,7 +285,6 @@ pub fn router(app: Arc<App>, via: Via) -> Router {
         .route("/api/library/picks/add", post(library::add_pick))
         .route("/api/library/mcp/{id}", put(library::edit_mcp))
         .route("/api/library/mcp/{id}/warm", post(library::warm_mcp))
-        .route("/api/library/mcp/{id}/values", get(library::mcp_values))
         .route("/api/library/mcp/{id}/draft", get(library::mcp_draft))
         .route("/api/library/sources", post(library::add_source))
         .route("/api/library/sources/check", post(library::check_sources))

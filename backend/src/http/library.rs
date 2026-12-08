@@ -41,16 +41,11 @@ pub(super) async fn item(
     reply(item)
 }
 
-/// A server's saved values, for the editor: to the app on this Mac and to paired devices, the only
-/// clients `devices::guard` lets reach any route.
-// @project-doc docs/operations/20261031-security.md#secrets
-pub(super) async fn mcp_values(State(app): State<Arc<App>>, UrlPath(id): UrlPath<String>) -> ApiResult {
-    reply(app.mcp_values_view(&id)?)
-}
-
 /// A saved server as the MCP editor starts from it, with its values: the draft, written as a
-/// command line and as JSON.
+/// command line and as JSON. Only the app on this Mac and paired devices get it, the only clients
+/// `devices::guard` lets reach any route.
 // @project-doc docs/domains/20261116-resource_library.md#mcp
+// @project-doc docs/operations/20261031-security.md#secrets
 pub(super) async fn mcp_draft(
     State(app): State<Arc<App>>,
     UrlPath(id): UrlPath<String>,

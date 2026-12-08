@@ -318,10 +318,10 @@ fn a_conclusion_keeps_methods_evidence_risks_and_its_verifier() {
     assert!(!s.tasks.iter().any(|t| t.verifies == "T1"));
 }
 
-/// The lead sending a task back on a verification's findings is a decision on the board: which
-/// session, whose findings and the lead's note. The verification it brings back loses its verdict.
+/// The lead sending a task back on a verification's findings readies it again; the verification
+/// it brings back loses its verdict.
 #[test]
-fn a_rework_is_the_leads_decision_and_clears_the_old_verdict() {
+fn a_rework_clears_the_old_verdict() {
     let mut log = goal_run();
     log.add(ev("task.succeeded").task("T1").attempt(1).data(json!({ "summary": "初版" })));
     log.add(ev("task.succeeded").task("T2").attempt(1).data(json!({ "summary": "空输入崩溃", "verdict": "rejected" })));
@@ -333,14 +333,6 @@ fn a_rework_is_the_leads_decision_and_clears_the_old_verdict() {
     let v = log.view();
     assert_eq!(status(&v.state, "T1"), TaskShown::Ready);
     assert!(v.state.task("T2").unwrap().verdict.is_none());
-    let d = v.board.decisions.iter().find(|d| d.title == "负责人让 T1 返工").unwrap();
-    assert!(d.text.contains("会话：接上原会话"), "{}", d.text);
-    assert!(d.text.contains("依据 T2 的意见"));
-    assert!(d.text.contains("空输入按错误处理"));
-    assert_eq!(d.tasks, ["T1", "T2"]);
-    let en = log.view_in(Lang::En, true, &json!({}));
-    let d = en.board.decisions.iter().find(|d| d.title == "Lead sent T1 back for rework").unwrap();
-    assert!(d.text.contains("Session: picks up its own") && d.text.contains("On T2's findings"), "{}", d.text);
 }
 
 /// A run in its own worktree knows its repository and branch, and whether a delivery (or the
@@ -365,7 +357,6 @@ fn a_worktree_run_says_where_its_result_is() {
         .add(ev("run.merged").data(json!({ "branch": "main", "commit": "def", "result": "def", "repo": "/code/app" })));
     let merged = delivered.view();
     assert!(merged.state.run.merged && merged.state.run.status != Some(RunStatus::Accepted));
-    assert_eq!(merged.board.decisions.iter().map(|d| d.title.as_str()).collect::<Vec<_>>(), ["交付时合并到你的分支"]);
     // Started on a detached HEAD; an acceptance with nothing new merges nothing.
     let mut detached = Log::default();
     detached.add(ev("run.created").actor("user").data(json!({

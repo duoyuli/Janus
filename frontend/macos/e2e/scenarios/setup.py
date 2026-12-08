@@ -91,8 +91,8 @@ def setup(ctx, c):
         code, text = ctx.api_error("GET", env_url, headers=headers)
         # Only the app and paired devices get in; without a device cookie it is 401.
         c(code == 401 and SECRET not in text, f"{why}读不到 Agent 的环境变量（{code}）")
-    values = f"/api/library/mcp/{mcp['id']}/values"
-    c(ctx.api("GET", values) == {"values": {"E2E_TOKEN": SECRET}}, "MCP 编辑器从本机读到保存的值")
+    values = f"/api/library/mcp/{mcp['id']}/draft"
+    c(ctx.api("GET", values)["draft"]["vars"] == [{"name": "E2E_TOKEN", "value": SECRET}], "MCP 编辑器从本机读到保存的值")
     for headers, why in (({"Origin": "https://evil.example"}, "网页发来的请求"), ({"Host": "evil.example"}, "改绑到本机的域名"),
                          ({"Sec-Fetch-Site": "same-origin"}, "浏览器发来的请求")):
         code, text = ctx.api_error("GET", values, headers=headers)

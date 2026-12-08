@@ -4,7 +4,7 @@
 //! (docs/decisions/20261126-backend_owns_derived_state.md).
 // @project-doc docs/architecture/20261031-frontend.md#event_derivation
 
-use super::board::{BoardFacts, DecisionKind, HandoffKind, InputMode, OpenFact, OpenKind, QuickAction};
+use super::board::{BoardFacts, InputMode, OpenFact, OpenKind, QuickAction};
 use super::card::{Pill, Tone};
 use super::review::{Signal, SignalKind};
 use super::{RunState, text};
@@ -202,26 +202,6 @@ impl Words {
         for o in &mut f.open {
             self.open_fact(o, st);
         }
-        for d in &mut f.decisions {
-            self.decision(d);
-        }
-        for h in &mut f.handoffs {
-            let l = self.lang;
-            h.text = match h.kind {
-                HandoffKind::Split => {
-                    tr!(
-                        l,
-                        "请求拆分（建议 {} 个子任务）：{}",
-                        "Split requested (proposed subtasks: {}): {}",
-                        h.count,
-                        h.summary
-                    )
-                }
-                HandoffKind::Progress => tr!(l, "进展：{}", "Progress: {}", h.summary),
-                HandoffKind::Note => tr!(l, "备注：{}", "Note: {}", h.summary),
-                HandoffKind::Handoff => h.summary.clone(),
-            };
-        }
     }
 
     /// An open item's kind in a word or two.
@@ -404,77 +384,6 @@ impl Words {
                 }
             })
             .collect()
-    }
-
-    fn decision(&self, d: &mut super::board::DecisionFact) {
-        let l = self.lang;
-        let task = d.task.clone();
-        d.title = match d.kind {
-            DecisionKind::Dispatched => {
-                d.text = d
-                    .dispatched
-                    .iter()
-                    .map(|x| {
-                        let deps = if x.deps.is_empty() {
-                            String::new()
-                        } else {
-                            tr!(l, "（依赖 {}）", " (depends on {})", x.deps.join(self.and()))
-                        };
-                        format!("{} {} → {}{deps}", x.id, x.title, self.name(&x.agent))
-                    })
-                    .collect::<Vec<_>>()
-                    .join("\n");
-                l.pick("负责人派出子任务", "The lead dispatched subtasks").into()
-            }
-            DecisionKind::Rejected => l.pick("派工方案没通过校验", "The dispatch plan failed validation").into(),
-            DecisionKind::Answered => {
-                d.text =
-                    if d.note.is_empty() { d.answer.clone() } else { format!("{}{}{}", d.answer, self.semi(), d.note) };
-                tr!(l, "回答 {} 的提问", "Answered {}’s question", task)
-            }
-            DecisionKind::Approved => l.pick("批准一次操作", "Approved an operation").into(),
-            DecisionKind::Denied => l.pick("拒绝一次操作", "Denied an operation").into(),
-            DecisionKind::RiskAccepted => l.pick("接受风险并验收", "Accepted risks and approved delivery").into(),
-            DecisionKind::Merged => l.pick("交付时合并到你的分支", "Merged into your branch on delivery").into(),
-            DecisionKind::Amended => tr!(l, "负责人修订 {} 的结论", "Lead revised the findings for {}", task),
-            DecisionKind::Cancelled => tr!(l, "负责人取消 {}", "Lead cancelled {}", task),
-            DecisionKind::Reopened => {
-                let session = match d.session.as_str() {
-                    "continue" => Some(l.pick("会话：接上原会话", "Session: picks up its own").to_string()),
-                    "new" => Some(l.pick("会话：新开会话", "Session: start a new one").to_string()),
-                    _ => None,
-                };
-                let parts: Vec<String> = [
-                    session,
-                    (!d.from.is_empty()).then(|| tr!(l, "依据 {} 的意见", "On {}'s findings", d.from)),
-                    (!d.note.is_empty()).then(|| tr!(l, "负责人的说明：{}", "Lead's note: {}", d.note)),
-                    (!d.instructions.is_empty()).then(|| tr!(l, "新说明：{}", "New instructions: {}", d.instructions)),
-                    d.accept
-                        .as_ref()
-                        .map(|a| tr!(l, "新的验收标准：{}", "New acceptance criteria: {}", a.join(self.semi()))),
-                ]
-                .into_iter()
-                .flatten()
-                .collect();
-                if !parts.is_empty() {
-                    d.text = parts.join("\n");
-                }
-                if d.from.is_empty() {
-                    tr!(l, "负责人重做 {}", "Lead reopened {}", task)
-                } else {
-                    tr!(l, "负责人让 {} 返工", "Lead sent {} back for rework", task)
-                }
-            }
-            DecisionKind::AcceptedByLead => tr!(l, "负责人接受 {} 的结果", "Lead accepted the result for {}", task),
-            DecisionKind::Message => {
-                if d.images > 0 {
-                    let images = tr!(l, "（附 {} 张图片）", "(Attached images: {})", d.images);
-                    d.text =
-                        [d.text.clone(), images].into_iter().filter(|s| !s.is_empty()).collect::<Vec<_>>().join(" ");
-                }
-                tr!(l, "给 {} 的补充", "Follow-up for {}", self.name(d.to.as_deref().unwrap_or("")))
-            }
-        };
     }
 
     /// What a delivery asks the person to look at, in words.

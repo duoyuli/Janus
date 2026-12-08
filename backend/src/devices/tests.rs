@@ -376,7 +376,7 @@ async fn paired_devices_read_the_editors_credentials() {
     let conn = crate::agents::test_connection("c1", "codex", json!({ "env": { "E2E_NAME": "e2e-value" } }));
     app.db.put_config(crate::db::ConfigKind::Connection, "c1", &conn, 1).unwrap();
     let env = "/api/connections/c1/env";
-    let values = "/api/library/mcp/nope/values";
+    let values = "/api/library/mcp/nope/draft";
     assert_eq!(
         mac(&app).get(format!("{local}{env}")).send().await.unwrap().read().await["env"]["E2E_NAME"],
         "e2e-value"
@@ -389,7 +389,7 @@ async fn paired_devices_read_the_editors_credentials() {
     let phone =
         http().get(format!("{lan}{env}")).header("cookie", format!("janus_device={token}")).send().await.unwrap();
     assert_eq!(phone.read().await["env"]["E2E_NAME"], "e2e-value", "a paired phone");
-    // The values route lets a paired device through to the library, which knows no such server.
+    // The draft with the values lets a paired device through to the library, which knows no such server.
     let r = page(http().get(format!("{local}{values}")), &local, Some(&token)).send().await.unwrap();
     assert_eq!(r.status(), StatusCode::BAD_REQUEST, "{}", r.text().await.unwrap());
 

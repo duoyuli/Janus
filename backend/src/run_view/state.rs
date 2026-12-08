@@ -373,13 +373,6 @@ wire_enum! {
     }
 }
 
-impl MsgView {
-    /// Still to reach the agent: waiting for the turn to end, or for its next session.
-    pub(super) fn waits(&self) -> bool {
-        self.delivery == "queued" || self.delivery == "next"
-    }
-}
-
 /// Something in a run that waits on the person: a decision the backend waits on (`key`), or a
 /// session whose turn ended (`task`, or `agent` outside any task).
 #[derive(Clone, Debug, Serialize)]

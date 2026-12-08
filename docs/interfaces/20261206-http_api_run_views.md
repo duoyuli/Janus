@@ -24,7 +24,7 @@
   "inbox": [{ "kind": "approval", "key": "a-1", "seq": 9, "ts": 0, "task": "T1", "agent": "m1", "d": {} }],
   "artifacts": [], "answers": {}, "msgs": [], "deliveries": [{ "d": {}, "seq": 30, "ts": 0, "n": 1, "since": 0, "accepted": null }],
   "leadTurn": { "person": false, "idle": true }, "seq": 31,
-  "board": { "open": [], "results": [], "arts": [], "handoffs": [], "decisions": [] },
+  "board": { "open": [] },
   "review": { "stage": "awaiting", "conflict": false, "signals": [], "requests": [] },
   "sessions": { "task:T1": { "events": [4, 5], "open": true, "human": false, "idle": false, "converse": false, "chat": false, "composer": "managed",
     "busy": true, "plan": [{ "content": "读代码", "status": "completed" }],
@@ -57,7 +57,7 @@
 - `run.goal` 是创建时的目标；`run.goalNow` 是用户之后给负责人的新目标（`goal` 操作，或直接发给负责人的 `/goal …` 消息），取最新的一个、去掉命令，没有时为 `null`。
 - `tasks` 按负责人放上看板的顺序；`status` 除了调度器的 7 个状态，还有只用于显示的 `ready`、`assigned`、`verifying`、`verification_failed`、`waiting_input`、`waiting_approval`。
 - `inbox` 是这个 Run 里等人处理的请求：`question`、`approval`、`input` 带 `key`（回答时用），`session` 是某个会话这一轮结束、等用户回话（`task`，或任务之外的 `agent`）。
-- `board.open` 是挡着工作的事，每条带 `key`、`kind`、`you`（用户处理，否则是负责人）、按 `lang` 写好的 `title`、`text`、`sub`、`label`，以及只是选择题时的 `actions`：每个是 `{label, help, prominent, body}`，`body` 是原样发给 `POST /api/runs/{id}/actions` 的请求体。`decisions`、`handoffs` 同样带写好的 `title` / `text`。
+- `board.open` 是挡着工作的事，每条带 `key`、`kind`、`you`（用户处理，否则是负责人）、按 `lang` 写好的 `title`、`text`、`sub`、`label`，以及只是选择题时的 `actions`：每个是 `{label, help, prominent, body}`，`body` 是原样发给 `POST /api/runs/{id}/actions` 的请求体。看板上的结论、交接和决定不在 `board` 里，它们是团队动态的帖子。
 - `review` 是最新一次交付的审阅（还没有交付、对话和值班时为 `null`）：`stage` 是 `awaiting`、`resolving`、`blocked`（`conflict` 区分冲突和用户那边挡住）、`lead_working`、`team_working`、`accepted`、`asking`、`held`、`stopped`；`signals` 是需要用户看的，`requests` 是这一轮用户的追加要求。
 - `sessions` 按 `task:<id>`、`agent:<id>` 给出每个会话显示的事件（`seq`）、会话开着没有、轮到谁、是不是对话，以及输入框现在提供什么（`composer`：`replay`、`human`、`managed`、`interrupted`、`converse`、`leave`、`ended`）。`busy` 是最新一轮还在进行。会话旁边的东西（`backend/src/run_view/aside.rs`）：Agent 最新的计划（`plan`），它提供的控制项和当前值（`controls`：只有一个选项的不给，`via` 是切换时 `control` 操作的 `via`，`label` 写好名字和当前选项），控制项显示在输入框下没有、能不能切换（`controlsState`：`ready` 显示并能切换；`opening` 是对话的会话还没打开，按上次的值显示、不能切换；`hidden` 不显示：回放、已停止的对话，或其他会话不在运行、没有打开），斜杠命令（`commands`），这个会话的上下文用量（`usage`：圆环的 `meter`、标签 `labels` 和悬停提示 `help` 已写好，圆环的颜色 `tone` 在用到上限的八成起为 `amber`、之前为 `gray`；没有上报时为 `null`），子任务最近一次尝试的 Git 信息（`git`），每段开头事件（`attempt.started`、`run.created`）的说明（`notes`：尝试标题后面加的说明，和 Git 信息），还没送到 Agent 的消息（`pending`，徽标文字在 `label`、颜色在 `tone`；撤回的不在内），用户可以撤回的那条消息（`retract`：`{id, text, images}`，`text` 是用户写的原话，`images` 是图片的存放路径；输入框不能发消息时为 `null`，见[撤回消息](../domains/20261031-run_lifecycle.md#retract)），停在输入框上方、等用户处理的审批和表单（`requests`，请求的 `key`），输入框的样子（`mode`：标题栏的状态 `state` 和 `tone`，按钮 `buttons`，每个是 `{act, label, primary, danger}`，`act` 是 `message`、`interrupt`、`takeover`、`release`、`finish`、`resumeRun`；占位文字 `placeholder`，`keys` 为真时客户端在后面加上自己怎样贴图和发送；`enabled` 是能不能发）。
 - 每个会话的 `rows` 是它按轮排好的行（`backend/src/run_view/turns.rs`），客户端只按用户自己的点按展开收起，不自己分组：
