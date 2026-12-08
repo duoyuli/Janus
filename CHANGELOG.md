@@ -4,6 +4,18 @@ Janus 的版本按日期命名，新版本写在最上面，每节列出这一�
 
 Janus versions are named by date, newest first. Each section lists the changes of that version: what people can see, and bug fixes, performance and stability improvements (internal ones included), in Chinese and then in English. Write the section for a version in `CHANGELOG.md` before releasing it: the `Release` workflow uses that section as the GitHub Release notes and fails when there is no `## <version>` section. A release candidate (RC) gets a section too, titled with its version (`## 2026.11.27-rc.1`); when its changes ship in a stable version, merge those RC sections into the stable one. See [CI and releases](docs/operations/20261101-ci_release.md#release) for the format and the release steps. This file keeps the current month; earlier versions are archived by month in [docs/changelog/](docs/changelog/): [November 2026](docs/changelog/CHANGELOG-2026-11.md).
 
+## 2026.12.08.4-rc.3
+
+- 修复：信息源页「服务」那组的说明写全两种用法：回答你时用勾上的只读工具查；选了「也收」的，收集的 Agent 定时按你想收的去收。
+- 改进：只查不收的 MCP 服务器，卡片上「收什么」那一行后面直接有「也收它的内容…」，点开跳到「怎么用」那一步。
+- 修复：已连接账号的卡片不再同时写「收什么」和「想收什么」，只留「想收什么」。
+- 修复：重新打开已有的连接时，窗口标题写「修改「名字」」，不再是「添加远程 MCP 服务器」。
+
+- Fixed: the Services group on the sources page now explains both uses: looking things up with the read-only tools you ticked when answering you, and, for those set to collect, the collecting agent collecting what you want on a schedule.
+- Improved: an MCP server only looked into has Collect From It Too… right on its card, after what it collects; it opens the How to Use step.
+- Fixed: a connected account's card no longer shows both what it collects and what you want collected; only "What to collect" stays.
+- Fixed: re-opening a connection titles the sheet "Change “name”" instead of "Add Remote MCP Server".
+
 ## 2026.12.08.4-rc.2
 
 - 修复：后台在收账号、整理或回看时，管家的对话里不再写「正在收集连接的账号…」这类话，也不再标着「在干活」：对话里只写管家回你、写简报时在做什么。整理、回看和合并 Wiki 冲突出的错改在 Wiki 那一行下面提示，收集账号出的错照旧在账号卡片上。
