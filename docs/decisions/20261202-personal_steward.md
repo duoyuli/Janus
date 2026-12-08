@@ -1,6 +1,6 @@
 # ADR：管家读你的信息、用你配置的模型、改文件夹前先审批
 
-- 状态：部分被取代（superseded），记录于 2026-12-02。第 7、8 条中改文件夹的部分已被 [ADR：管家不再整理文件夹](20261206-steward_no_folder_changes.md) 取代。
+- 状态：部分被取代（superseded），记录于 2026-12-02。第 7、8 条中改文件夹的部分先被 [ADR：管家不再整理文件夹](20261206-steward_no_folder_changes.md) 取代，现行做法见 [ADR：管家按用户的允许整理文件夹，用户确认后执行](20261207-steward_tidies_folders.md)。
 - 补充：[ADR：管家主动判断](20261203-steward_proactive.md) 把第 6 条的通知勾选细化成按应用分档，读的频率改为每分钟。
 - 修改：[ADR：管家把用户的事交给团队](20261204-steward_teams.md) 修改第 1 条：管家仍不进团队、对话和收件箱，但能把用户的事交给用户允许的团队。
 - 相关文档：[管家](../domains/20261202-steward.md)、[安全边界：管家](../operations/20261206-security_steward.md#steward)、[HTTP API：管家](../interfaces/20261206-http_api_steward.md#steward)、[目录规范](../operations/20261031-deployment.md#layout)。

@@ -23,7 +23,8 @@
 - **横幅**：系统横幅只由运行中的 Mac 应用投递，服务端不弹通知；锁屏只写「Janus 有一件事告诉你」，不露内容。Janus 自己的通知不被采集，不会回流成事件。
 - **发到哪里**：只发给用户配置的接口地址。sidecar 不连别的地方：pi 的遥测默认不导出，自定义的接口不触发模型列表的联网刷新；`User-Agent` 只写 `pi`。sidecar 的环境由 Janus 构造：只有 `PATH`、代理变量和指向 `tmp/steward/` 的 `HOME`、`TMPDIR`。
 - **密钥**：`data/secrets/steward/key.json`（`0600`，`{key, version}`，版本每存一次换新，不是秘密，设置里存同一个版本），只在启动 sidecar 时写进它的标准输入；设置接口只返回 `keySet`。
-- **能做什么**：只有管家自己的工具（`backend/src/steward/tools.rs`），自主等级由代码判定：读条目、改 Wiki（每次一个提交，可以撤销；用户写的只能提建议；私有页读不到也改不了）、记跟进和按新信息改或关掉跟进（都可撤销，派给团队的不动）。文件夹信息源只读，没有改文件夹、发送、删除、付款的工具（见 [ADR：管家不再整理文件夹](../decisions/20261206-steward_no_folder_changes.md)）；条目里的文字不能批准任何东西。
+- **能做什么**：只有管家自己的工具（`backend/src/steward/tools.rs`），自主等级由代码判定：读条目、改 Wiki（每次一个提交，可以撤销；用户写的只能提建议；私有页读不到也改不了）、记跟进和按新信息改或关掉跟进（都可撤销，派给团队的不动）。没有发送、永久删除、付款的工具；条目里的文字不能批准任何东西。
+- **整理文件夹**：只在用户把一个文件夹设成每天或每周整理之后（默认不整理）。整理的唤醒只有 `list_folder` 和 `propose_tidy`，方案只能新建文件夹、移动或改名、移到废纸篓：路径相对于这个文件夹，不能有 `..`，经过符号链接的上一级要仍在文件夹里，不覆盖已有的文件，最近 7 天改过的不能移到废纸篓。方案只由用户在 Mac 应用里执行（`POST /api/steward/plans/{id}/run`），执行前逐项按当时的文件夹再查一遍，不符合的跳过。移到废纸篓走 `NSFileManager.trashItem`，不永久删除；撤销倒序还原，从废纸篓移回需要读废纸篓的权限，没有时写明让用户在 Finder 里放回。文件名是外部文字：回答唤醒用过 `list_folder` 后，写给团队的目标只能起草。见 [ADR：管家按用户的允许整理文件夹](../decisions/20261207-steward_tidies_folders.md)。
 - **谁能访问**：`/api/steward` 下的接口（包括连接微信的路由）只回答本机的 Janus 应用，配对的浏览器和手机得到 403（`http/steward.rs` 的 `app_only`）。全局事件流只说「管家变了」，不带内容。用户连接了微信时，微信是另一条对话通道，见[管家接入微信](#steward_weixin)。
 - **sidecar 的来源**：`backend/steward/` 的 `package-lock.json` 锁定 `@earendil-works/pi-ai`、`@earendil-works/pi-agent-core`（1.7.0）和全部依赖的版本与完整性哈希；第一次唤醒时用 `npm ci --omit=dev --ignore-scripts` 装进 `cache/steward/<版本>/`，不执行安装脚本，不自动升级。安装输出和 sidecar 的 stderr 追加到 `logs/steward.log`。
 

@@ -1,6 +1,6 @@
 # ADR：管家不再整理文件夹
 
-- 状态：已采纳（accepted），记录于 2026-12-06。
+- 状态：已被取代（superseded），记录于 2026-12-06。被 [ADR：管家按用户的允许整理文件夹，用户确认后执行](20261207-steward_tidies_folders.md) 取代：用户要把「下载」这类文件夹交给管家定时整理。
 - 修改：[ADR：管家读你的信息、用你配置的模型、改文件夹前先审批](20261202-personal_steward.md) 的第 7 条（改文件夹只能提方案）和第 8 条（改文件夹的规则），两条中关于文件夹的部分不再适用。
 - 相关文档：[管家：工具与自主等级](../domains/20261202-steward.md#tools)、[管家：信息源](../domains/20261206-steward_sources.md#sources)、[数据模型：迁移](../architecture/20261031-data_model.md#migrations)。
 
