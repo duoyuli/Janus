@@ -148,8 +148,10 @@ impl AcpConn {
                                     // Notices (a server unavailable, a fallback) are shown as a
                                     // line in the session, never passed back to the agent.
                                     "session": { "notices": {} },
-                                    // AIR clients get the goal extension and the AIR tool-call report.
-                                    "_meta": { "jetbrains": { "air": {} } }
+                                    // AIR clients get the goal extension and the AIR tool-call report. A
+                                    // command's output comes in `_meta.terminal_output_delta` pieces: an AIR
+                                    // client that does not take them gets no output from Codex at all.
+                                    "_meta": { "jetbrains": { "air": {} }, "terminal_output_delta": true }
                                 },
                                 "clientInfo": { "name": "janus", "version": crate::VERSION }
                             }),

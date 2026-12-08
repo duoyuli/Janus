@@ -38,11 +38,11 @@ Janus 声明的客户端能力：
   "terminal": false,
   "elicitation": { "form": {}, "url": {} },
   "session": { "notices": {} },
-  "_meta": { "jetbrains": { "air": {} } }
+  "_meta": { "jetbrains": { "air": {} }, "terminal_output_delta": true }
 }
 ```
 
-Janus 不代 Agent 读写文件或运行终端，Agent 用自己的工具直接操作工作目录。`elicitation` 表示 Janus 可以处理表单和链接两种表单请求。`session.notices` 表示 Janus 会把 Agent 的 `notice` 更新显示给用户（ACP schema 1.25.0 起稳定），见[会话中能看到什么](#session_view)。声明 AIR 客户端后，官方适配器会提供目标状态（`_meta.jetbrains.air.goal`）。
+Janus 不代 Agent 读写文件或运行终端，Agent 用自己的工具直接操作工作目录。`elicitation` 表示 Janus 可以处理表单和链接两种表单请求。`session.notices` 表示 Janus 会把 Agent 的 `notice` 更新显示给用户（ACP schema 1.25.0 起稳定），见[会话中能看到什么](#session_view)。声明 AIR 客户端后，官方适配器会提供目标状态（`_meta.jetbrains.air.goal`）。`_meta.terminal_output_delta` 让适配器把命令的输出分段放在工具调用更新的 `_meta.terminal_output_delta` 里，退出码放在 `_meta.terminal_exit`：Codex 适配器对没有声明它的 AIR 客户端完全不发命令的输出。
 
 Janus 读取的 Agent 能力：
 
@@ -158,6 +158,8 @@ Janus 把会话的更新转成事件（`acp_view.rs`），应用照着显示，�
 | `agent_thought_chunk` | `agent.thought` | 思考，和回复同时写入，应用中默认折叠 |
 | `tool_call`（还没完成） | `tool.started` | 进行中的工具调用，`data.live` 为 `true`；完成后由同一 `callId` 的 `tool.call` 替换 |
 | `tool_call_update`（完成或失败） | `tool.call` | 带 `data.callId`；内容里的文件改动（`diff`）记在 `data.diffs`（`path`、`old`、`new`，每一边最多约 12000 字节） |
+
+同一次调用的 `tool_call_update` 合进 Janus 记着的这次调用（`acp_view::merge_call`）：没给的字段不变；`_meta` 按 JSON merge patch（RFC 7396）合并，没提到的键不变，值为 `null` 的键删除，对象逐键合并；`_meta.terminal_output_delta` 的输出接在已有输出后面，记为 `_meta.terminal_output`（整段的 `terminal_output` 直接替换）。命令的输出、实时帧里运行中的输出都从这里读。
 | `plan` | `agent.plan` | 计划的全部条目（`content`、`status`、`priority`）；和上一份相同时不记录 |
 | `available_commands_update` | `session.commands` | 斜杠命令（`name` 不带 `/`、`description`、`hint`）；官方适配器给 AIR 客户端的 Skill 命令带 `_meta.jetbrains.air.kind: "skill"`，记为 `skill: true`，应用据此把 Skill 单独分组；和上一份相同时不记录 |
 | `current_mode_update` | `session.control` | Agent 自己切换了模式 |
@@ -181,7 +183,7 @@ Janus 把会话的更新转成事件（`acp_view.rs`），应用照着显示，�
 
 每轮相加、按模型归集、费用和提醒的规则见[用量口径](20261031-events.md#usage_accounting)。会话卡片的「本会话 上下文」「上一轮 N tokens」读的是这个会话最后一条带上下文或顶层 `totalTokens` 的 `session.usage`（会话记录的读数只有按模型的累计值，不改变它们），和 Run 累计值分开，见 [macOS 应用](../architecture/20261206-macos_run_page.md#usage_ledger)。
 
-Janus 仍然声明不提供文件读写和终端（`clientCapabilities.fs`、`terminal` 都是 `false`）：Agent 直接在工作目录里读写、运行命令，输出随工具调用回来。
+Janus 仍然声明不提供文件读写和终端（`clientCapabilities.fs`、`terminal` 都是 `false`）：Agent 直接在工作目录里读写、运行命令，输出随工具调用回来（命令的输出在 `_meta.terminal_output_delta` 里，见 [initialize](#initialize)）。
 
 <a id="live_frames"></a>
 ## 实时帧

@@ -31,6 +31,48 @@ pub struct Turn {
 /// An event to record: kind, one-line text, data.
 pub type Shown = (EventKind, String, Value);
 
+/// Fold one `tool_call` or `tool_call_update` into the call as it stands. A field the update
+/// leaves out keeps its value (ACP); `_meta` merges as a JSON merge patch (RFC 7396): what it
+/// does not name stays, a key set to `null` goes, an object merges key by key, anything else
+/// replaces. Command output sent in pieces (`terminal_output_delta`) adds to the output so far,
+/// kept as `terminal_output`, which a whole `terminal_output` replaces.
+// @project-doc docs/interfaces/20261031-acp_integration.md#session_view
+pub fn merge_call(call: &mut Value, u: &Value) {
+    for key in ["title", "kind", "rawInput", "rawOutput", "content", "status", "locations"] {
+        if !u[key].is_null() {
+            call[key] = u[key].clone();
+        }
+    }
+    let Some(meta) = u.get("_meta").filter(|m| m.is_object()) else { return };
+    let mut patch = meta.clone();
+    let delta = patch.as_object_mut().and_then(|m| m.remove("terminal_output_delta"));
+    merge_patch(&mut call["_meta"], &patch);
+    if let Some(piece) = delta.as_ref().and_then(|d| d["data"].as_str()) {
+        let out = &mut call["_meta"]["terminal_output"];
+        let so_far = out["data"].as_str().unwrap_or_default();
+        out["data"] = json!(format!("{so_far}{piece}"));
+    }
+}
+
+/// RFC 7396: apply `patch` to `target`.
+fn merge_patch(target: &mut Value, patch: &Value) {
+    let Some(fields) = patch.as_object() else {
+        *target = patch.clone();
+        return;
+    };
+    if !target.is_object() {
+        *target = json!({});
+    }
+    let into = target.as_object_mut().unwrap();
+    for (k, v) in fields {
+        if v.is_null() {
+            into.remove(k);
+        } else {
+            merge_patch(into.entry(k.clone()).or_insert(Value::Null), v);
+        }
+    }
+}
+
 /// The updates that are neither the agent's text nor a tool call.
 pub fn event_for(u: &Value, turn: &mut Turn) -> Option<Shown> {
     match u["sessionUpdate"].as_str()? {
@@ -334,6 +376,27 @@ mod tests {
         let (kind, _, data) =
             event_for(&json!({ "sessionUpdate": "current_mode_update", "currentModeId": "plan" }), &mut t).unwrap();
         assert_eq!((kind.as_str(), &data["value"]), ("session.control", &json!("plan")));
+    }
+
+    /// `_meta` merges as a patch: what an update leaves out stays, `null` clears it; command
+    /// output sent in pieces adds up, and a whole output replaces it.
+    #[test]
+    fn a_calls_meta_merges_and_its_output_adds_up() {
+        let mut call = json!({});
+        merge_call(&mut call, &json!({ "title": "ls", "status": "in_progress", "_meta": {
+            "claudeCode": { "toolName": "Bash" }, "jetbrains": { "air": { "commandTitle": "List files" } }, "terminal_info": { "terminal_id": "t" } } }));
+        merge_call(&mut call, &json!({ "_meta": { "terminal_output_delta": { "terminal_id": "t", "data": "a\n" } } }));
+        merge_call(&mut call, &json!({ "_meta": { "terminal_output_delta": { "terminal_id": "t", "data": "b\n" } } }));
+        merge_call(&mut call, &json!({ "status": "completed", "_meta": { "claudeCode": { "toolName": "Bash", "nonExecutionKind": "x" },
+            "terminal_info": null, "terminal_exit": { "exit_code": 1 } } }));
+        assert_eq!((call["title"].as_str(), call["status"].as_str()), (Some("ls"), Some("completed")), "a field left out stays");
+        let meta = &call["_meta"];
+        assert_eq!(meta["jetbrains"]["air"]["commandTitle"], "List files", "a key left out stays");
+        assert_eq!(meta["terminal_output"]["data"], "a\nb\n", "pieces add up");
+        assert!(meta.get("terminal_info").is_none() && meta.get("terminal_output_delta").is_none(), "null clears a key");
+        assert_eq!((meta["claudeCode"]["nonExecutionKind"].as_str(), meta["terminal_exit"]["exit_code"].as_i64()), (Some("x"), Some(1)));
+        merge_call(&mut call, &json!({ "_meta": { "terminal_output": { "data": "all\n" } } }));
+        assert_eq!(call["_meta"]["terminal_output"]["data"], "all\n", "a whole output replaces");
     }
 
     #[test]

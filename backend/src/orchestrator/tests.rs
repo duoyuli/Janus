@@ -323,6 +323,30 @@ fn goal_status_comes_from_the_air_metadata() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// A command's output through its terminal (Codex for AIR clients sends nothing else) is what the
+/// call's record and its preview show.
+#[test]
+fn a_commands_terminal_output_is_its_output() {
+    let dir = crate::scratch::dir("terminal-output");
+    let app = test_app(&dir);
+    let run = test_run(1);
+    app.db.insert_run(&run.id, RunKind::Goal, &run.goal, "/tmp", &json!({}), 1).unwrap();
+    let mut rx = app.tx.subscribe();
+    let ctx = Ctx { agent: "lead", task: None, attempt: None, goal: false };
+    let (mut out, mut flushed, mut turn) = (String::new(), 0, crate::acp_view::Turn::default());
+    let mut update = |u: Value, turn: &mut crate::acp_view::Turn| app.on_update(&run, &u, &mut out, &mut flushed, turn, &ctx);
+    update(json!({ "sessionUpdate": "tool_call", "toolCallId": "c1", "title": "cargo test", "kind": "execute", "status": "in_progress",
+        "rawInput": { "command": "cargo test" }, "content": [{ "type": "terminal", "terminalId": "c1" }] }), &mut turn);
+    for piece in ["running 2 tests\n", "test result: FAILED\n"] {
+        update(json!({ "sessionUpdate": "tool_call_update", "toolCallId": "c1", "_meta": { "terminal_output_delta": { "terminal_id": "c1", "data": piece } } }), &mut turn);
+    }
+    assert!(super::live::tool_tail(&turn.tools["c1"]).ends_with("test result: FAILED"), "the preview shows it");
+    update(json!({ "sessionUpdate": "tool_call_update", "toolCallId": "c1", "status": "failed", "_meta": { "terminal_exit": { "terminal_id": "c1", "exit_code": 101 } } }), &mut turn);
+    let call = std::iter::from_fn(|| rx.try_recv().ok()).find(|e| e.kind.as_str() == "tool.call").unwrap();
+    assert_eq!(call.data.unwrap()["output"], "running 2 tests\ntest result: FAILED");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 #[test]
 fn long_results_are_clipped_on_the_board() {
     let items: Vec<String> = (0..5).map(|i| format!("证据{i}")).collect();

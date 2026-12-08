@@ -97,7 +97,7 @@ fn said_tail(unshown: &str) -> String {
 }
 
 /// A running tool's output so far, from its content or raw output, as its last lines.
-fn tool_tail(entry: &Value) -> String {
+pub(super) fn tool_tail(entry: &Value) -> String {
     let mut text = String::new();
     if let Some(items) = entry["content"].as_array() {
         for c in items {

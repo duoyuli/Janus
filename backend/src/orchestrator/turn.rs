@@ -737,11 +737,7 @@ impl App {
                 }
                 let id = u["toolCallId"].as_str().unwrap_or("").to_string();
                 let entry = turn.tools.entry(id.clone()).or_insert_with(|| json!({}));
-                for key in ["title", "kind", "rawInput", "rawOutput", "content", "status", "locations"] {
-                    if !u[key].is_null() {
-                        entry[key] = u[key].clone();
-                    }
-                }
+                crate::acp_view::merge_call(entry, u);
                 let status = entry["status"].as_str().unwrap_or("pending").to_string();
                 let title = entry["title"].as_str().unwrap_or("工具调用").to_string();
                 let phase = tool_phase(entry["kind"].as_str().unwrap_or(""), &title);
@@ -1189,18 +1185,22 @@ impl Drop for LiveEnd<'_> {
 }
 
 pub(super) fn summarize_output(entry: &Value) -> String {
-    if let Some(items) = entry["content"].as_array() {
-        let parts: Vec<String> = items
-            .iter()
-            .filter_map(|c| match c["type"].as_str() {
-                Some("content") => c["content"]["text"].as_str().map(unwrap_output),
-                Some("diff") => Some(format!("修改 {}", c["path"].as_str().unwrap_or("文件"))),
-                _ => None,
-            })
-            .collect();
-        if !parts.is_empty() {
-            return clip(&parts.join(" · "), 300);
-        }
+    let mut parts: Vec<String> = entry["content"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|c| match c["type"].as_str() {
+            Some("content") => c["content"]["text"].as_str().map(unwrap_output),
+            Some("diff") => Some(format!("修改 {}", c["path"].as_str().unwrap_or("文件"))),
+            _ => None,
+        })
+        .collect();
+    // A command's output through its terminal (`_meta.terminal_output`, `acp_view::merge_call`).
+    if let Some(t) = entry["_meta"]["terminal_output"]["data"].as_str().filter(|t| !t.trim().is_empty()) {
+        parts.push(t.trim().to_string());
+    }
+    if !parts.is_empty() {
+        return clip(&parts.join(" · "), 300);
     }
     // No output: nothing to show (the call's status is recorded on its own).
     match &entry["rawOutput"] {

@@ -678,8 +678,8 @@ pub(super) fn call_fingerprint(entry: &Value) -> u64 {
     for key in ["kind", "title", "rawInput", "status"] {
         entry[key].to_string().hash(&mut h);
     }
-    for key in ["rawOutput", "content"] {
-        steady(&entry[key]).to_string().hash(&mut h);
+    for out in [&entry["rawOutput"], &entry["content"], &entry["_meta"]["terminal_output"]] {
+        steady(out).to_string().hash(&mut h);
     }
     h.finish()
 }
