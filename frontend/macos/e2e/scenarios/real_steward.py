@@ -13,7 +13,6 @@ import json
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-from lib import wait
 from scenarios import scenario
 from scenarios.steward import PNG
 

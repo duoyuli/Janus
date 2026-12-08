@@ -7,9 +7,9 @@
 import english from "virtual:janus-strings";
 import { type Arg, fill, keyOf } from "./strings.ts";
 
-export type Lang = "zh" | "en";
+type Lang = "zh" | "en";
 
-export function browserLang(languages: readonly string[]): Lang {
+function browserLang(languages: readonly string[]): Lang {
   for (const l of languages) {
     const s = l.toLowerCase();
     if (s.startsWith("en")) return "en";

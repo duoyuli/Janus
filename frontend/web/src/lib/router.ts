@@ -3,7 +3,7 @@
 
 import { signal } from "@preact/signals";
 
-export type Route = { page: "inbox" } | { page: "tasks" } | { page: "run"; id: string } | { page: "new" } | { page: "pair"; code: string } | { page: "missing" };
+type Route = { page: "inbox" } | { page: "tasks" } | { page: "run"; id: string } | { page: "new" } | { page: "pair"; code: string } | { page: "missing" };
 
 export function match(path: string): Route {
   const [first = "", second = "", ...rest] = path.split("/").filter(Boolean).map(decodeURIComponent);

@@ -75,7 +75,7 @@ function contentTokens(content) {
 }
 
 /** The tokens one message takes; a system message with its tools. */
-export function messageTokens(m) {
+function messageTokens(m) {
   if (m.role === "system") return tokensOf(JSON.stringify(m));
   return contentTokens(m.content);
 }

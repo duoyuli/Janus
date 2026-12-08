@@ -38,7 +38,7 @@ export async function loadWorkspaces() {
   workspaces.value = (await get("/api/setup")).workspaces.map((w: Json) => ({ id: w.id, name: w.name }));
 }
 
-export async function loadZone() {
+async function loadZone() {
   zone.value = (await get("/api/time-zone")).using;
 }
 

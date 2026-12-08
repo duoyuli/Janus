@@ -1,4 +1,4 @@
-"""A tiny calculator module used as Relay's sample workspace."""
+"""A tiny calculator module used as Janus's sample workspace."""
 
 
 def add(a, b):

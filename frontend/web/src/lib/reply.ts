@@ -2,10 +2,10 @@
 // values still empty, the field each value goes into, and what must be filled first. The page
 // only puts the values where the reply says and reads `ok`; the rules are the service's.
 
-export type Need = { at: string[]; title: string };
+type Need = { at: string[]; title: string };
 export type Reply = { body: Record<string, unknown>; pick?: string; text?: string; free?: string; form?: string; needs: Need[] };
 /** What the person gave: the option picked, the text written, the form's values. */
-export type Given = { pick?: string; text?: string; form?: Record<string, unknown> };
+type Given = { pick?: string; text?: string; form?: Record<string, unknown> };
 
 const blank = (v: unknown) => v === undefined || v === null || v === "" || (Array.isArray(v) && v.length === 0);
 
