@@ -122,6 +122,10 @@ def setup(ctx, c):
     c(warm.get("state") == "ready" and warm.get("tools", 0) > 0, f"添加后预先启动一次并数出工具：{warm}")
     warm = wait(lambda: prepared(remote["id"]), "新添加的 HTTP 服务器预先连接完", 60)
     c(warm.get("state") == "ready" and warm.get("tools") == 2, f"HTTP 服务器添加后预先连接一次并数出工具：{warm}")
+    item = next(i for i in ctx.api("GET", "/api/library")["items"] if i["id"] == remote["id"])
+    c(item["warmStatus"]["text"] == "已准备好 · 2 个工具" and item["toolsTitle"] == "2 个工具" and len(item["tools"]) == 2,
+      f"服务端写好准备状态和工具列表：{item['warmStatus']} {item['tools']}")
+    c("Bearer good" not in json.dumps(item), "资源库返回的服务器不带 Header 的值")
 
     # The default team, bound to the agents: the lead on Codex, the engineer and the qa on Claude Code.
     roles = {r["id"]: r for r in ctx.api("GET", "/api/setup")["roles"]}
@@ -221,6 +225,9 @@ def setup_settings(ctx, c):
     server = lambda: ctx.api("GET", "/api/library")["mcpRouter"]["code"]  # noqa: E731
     st = ctx.app.do("open settings:library:mcp")
     c(st["mcp"]["codeMode"] is True and server() is True, f"应用：代码模式默认开着，和服务端一致（{st['mcp']['codeMode']}）")
+    shown = next((x for x in st["mcp"]["servers"] if x["name"] == "e2e-http"), None)
+    c(shown and shown["warm"] == "已准备好 · 2 个工具" and shown["toolsTitle"] == "2 个工具" and len(shown["tools"]) == 2,
+      f"应用：展开的服务器写出准备状态并列出工具：{shown}")
     st = ctx.app.do("code-mode off", "open settings:library:mcp", "shot settings-library-code-mode-off")
     c(st["mcp"]["codeMode"] is False and server() is False and _drawn(ctx, "settings-library-code-mode-off"),
       "应用：关掉代码模式后服务端记下，开关画出来了")

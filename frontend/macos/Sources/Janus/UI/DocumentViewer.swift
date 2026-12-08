@@ -13,6 +13,8 @@ enum DocSource {
     case linked(API, run: String, doc: String)
     /// An adapter's install log (`path` is only its name for the window).
     case adapterLog(API, id: String)
+    /// A skill's SKILL.md in the resource library, read only (`id` is the item's).
+    case skill(API, id: String)
     /// A file the person chose on this Mac.
     case local
 
@@ -22,6 +24,7 @@ enum DocSource {
         case .run(let api, let run): return try await api.text("/api/runs/\(run)/doc?path=\(API.q(path))")
         case .linked(let api, let run, let doc): return try await api.text("/api/runs/\(run)/doc/asset?doc=\(API.q(doc))&path=\(API.q(path))")
         case .adapterLog(let api, let id): return try await api.text("/api/adapters/\(API.q(id))/log")
+        case .skill(let api, let id): return try await api.get("/api/library/items/\(API.q(id))")["content"].str
         case .local: return try String(contentsOfFile: path, encoding: .utf8)
         }
     }
@@ -30,7 +33,7 @@ enum DocSource {
     func linked(from doc: String) -> DocSource {
         switch self {
         case .run(let api, let run), .linked(let api, let run, _): return .linked(api, run: run, doc: doc)
-        case .adapterLog, .local: return .local
+        case .adapterLog, .skill, .local: return .local
         }
     }
 
@@ -39,7 +42,7 @@ enum DocSource {
         switch self {
         case .run(let api, let run), .linked(let api, let run, _):
             return { path in try? await api.data("/api/runs/\(run)/doc/asset?doc=\(API.q(doc))&path=\(API.q(path))") }
-        case .adapterLog, .local: return nil
+        case .adapterLog, .skill, .local: return nil
         }
     }
 }
@@ -53,6 +56,10 @@ enum ArtifactWindow {
 
     @MainActor
     static func open(run: RunModel, path: String, title: String) { open(path: path, title: title, source: .run(run.api, run: run.id)) }
+
+    /// A library skill's SKILL.md, read only.
+    @MainActor
+    static func openSkill(_ api: API, id: String, name: String) { open(path: "library/\(name)/SKILL.md", title: "\(name) · SKILL.md", source: .skill(api, id: id)) }
 
     @MainActor
     static func open(path: String, title: String? = nil, source: DocSource = .local) {

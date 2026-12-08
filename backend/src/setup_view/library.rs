@@ -5,7 +5,9 @@
 
 use super::{item_kind, s};
 use crate::lang::{Lang, tr};
-use crate::library::ItemKind;
+use crate::library::{ItemKind, Warm};
+use crate::run_view::{Pill, Tone};
+use serde::Serialize;
 use serde_json::{Value, json};
 
 /// Where an item came from, in a few words.
@@ -103,7 +105,64 @@ fn hint(h: &Value, lang: Lang) -> String {
     }
 }
 
-/// Add what the library shows of an item: `originText`, `endpoint` (a server), `varsText` and
+/// How preparing an MCP server went, as the library and a session's resources show it.
+#[derive(Clone, Debug, Serialize)]
+pub struct WarmStatus {
+    /// The line under the server: 「已准备好 · 3 个工具」, 「启动失败：…」.
+    pub text: String,
+    pub tone: Tone,
+    /// Beside its name while it prepares or after it failed.
+    pub badge: Option<Pill>,
+    /// 「重新准备」 is offered: it is not preparing now.
+    pub rewarm: bool,
+}
+
+/// `warm` in words: preparing (a command downloading its packages, a URL being reached), ready
+/// with how many tools, failed and why, or not prepared since this service started. `stdio`: it is
+/// a command, not a URL.
+// @project-doc docs/domains/20261116-resource_library.md#mcp_router
+pub fn warm_status(warm: Option<&Warm>, stdio: bool, lang: Lang) -> WarmStatus {
+    let (text, tone, badge) = match warm {
+        Some(Warm::Preparing { .. }) => (
+            if stdio {
+                lang.pick(
+                    "首次启动，正在下载依赖，大的包要等几分钟…",
+                    "Starting for the first time and downloading its packages; big ones take a few minutes…",
+                )
+            } else {
+                lang.pick("正在连接，列出它的工具…", "Connecting and listing its tools…")
+            }
+            .to_string(),
+            Tone::Gray,
+            Some(Pill { text: lang.pick("准备中…", "Preparing…").into(), tone: Tone::Blue }),
+        ),
+        Some(Warm::Ready { tools, .. }) => {
+            (tr!(lang, "已准备好 · {tools} 个工具", "Ready · Tools: {tools}"), Tone::Green, None)
+        }
+        Some(Warm::Failed { error, .. }) => (
+            tr!(lang, "启动失败：{error}", "Failed to start: {error}"),
+            Tone::Red,
+            Some(Pill { text: lang.pick("启动失败", "Failed to start").into(), tone: Tone::Red }),
+        ),
+        None => (
+            lang.pick(
+                "还没有准备过：任务里第一次用到时再启动或连接",
+                "Not prepared yet: it starts or connects when a run first uses it",
+            )
+            .to_string(),
+            Tone::Gray,
+            None,
+        ),
+    };
+    WarmStatus { text, tone, badge, rewarm: !matches!(warm, Some(Warm::Preparing { .. })) }
+}
+
+/// Over the tools a server last listed, which open under it: 「3 个工具」; empty before it listed any.
+pub fn tools_title(n: usize, lang: Lang) -> String {
+    if n == 0 { String::new() } else { tr!(lang, "{n} 个工具", "Tools: {n}") }
+}
+
+/// Add what the library shows of an item: `originText`, `endpoint`, `warmStatus` and `toolsTitle` (a server), `varsText` and
 /// `varsComplete`, `usageText` (a skill), `hintTexts` and `warning`, the one line of what keeps
 /// it from working (values not filled in, gone from its source, a description to improve).
 pub fn dress_item(item: &mut Value, lang: Lang) {
@@ -111,6 +170,9 @@ pub fn dress_item(item: &mut Value, lang: Lang) {
     item["originText"] = json!(origin(item, lang));
     if mcp {
         item["endpoint"] = json!(endpoint(item));
+        let warm = serde_json::from_value::<Warm>(item["warm"].clone()).ok();
+        item["warmStatus"] = json!(warm_status(warm.as_ref(), item["server"]["transport"] == "stdio", lang));
+        item["toolsTitle"] = json!(tools_title(item["tools"].as_array().map_or(0, Vec::len), lang));
     } else {
         item["usageText"] = json!(usage(item, lang));
     }
@@ -252,6 +314,30 @@ mod tests {
     }
 
     #[test]
+    fn a_server_says_how_preparing_it_went() {
+        let r = String::new;
+        let ready = warm_status(Some(&Warm::Ready { revision: r(), tools: 3 }), true, Zh);
+        assert_eq!(
+            (ready.text.as_str(), ready.tone, ready.badge.is_none(), ready.rewarm),
+            ("已准备好 · 3 个工具", Tone::Green, true, true)
+        );
+        let failed = warm_status(Some(&Warm::Failed { revision: r(), error: "没有 npx".into() }), true, Zh);
+        assert_eq!(
+            (failed.text.as_str(), failed.badge.map(|b| b.text)),
+            ("启动失败：没有 npx", Some("启动失败".into()))
+        );
+        let preparing = warm_status(Some(&Warm::Preparing { revision: r() }), false, Zh);
+        assert_eq!((preparing.text.as_str(), preparing.rewarm), ("正在连接，列出它的工具…", false));
+        let mut item = json!({ "kind": "mcp", "origin": {}, "server": { "transport": "stdio" }, "warm": { "state": "failed", "revision": "x", "error": "e" } });
+        dress_item(&mut item, En);
+        assert_eq!(item["warmStatus"]["text"], "Failed to start: e");
+        assert_eq!(item["toolsTitle"], "");
+        item["tools"] = json!([{ "name": "a" }, { "name": "b" }]);
+        dress_item(&mut item, Zh);
+        assert_eq!(item["toolsTitle"], "2 个工具");
+    }
+
+    #[test]
     fn an_item_says_where_it_came_from_and_what_keeps_it_from_working() {
         let mut gone = json!({
             "kind": "skill", "origin": { "type": "git" }, "source": { "url": "https://github.com/o/r", "inSource": false },
@@ -276,6 +362,8 @@ mod tests {
             (Some("Variables: 1 of 2 set"), Some(false))
         );
         assert_eq!(server["warning"], "Variables: 1 of 2 set");
+        assert_eq!(server["warmStatus"]["text"], "Not prepared yet: it starts or connects when a run first uses it");
+        assert_eq!(server["warmStatus"]["rewarm"], true);
 
         let mut http = json!({ "kind": "mcp", "origin": { "type": "folder", "path": "~/x" }, "server": { "transport": "http", "url": "https://h" }, "vars": [{ "set": true }] });
         dress_item(&mut http, Zh);

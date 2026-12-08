@@ -426,11 +426,7 @@ struct LibraryView: View {
                         Text(i["description"].truthy ? i["description"].str : i["endpoint"].str).font(.caption).foregroundStyle(.secondary).lineLimit(1)
                         Spacer(minLength: 8)
                         if !warning.isEmpty { Text(warning).font(.caption).foregroundStyle(Tone.amber.color).lineLimit(1) }
-                        switch i["warm"]["state"].str {
-                        case "preparing": Pill(L.text("准备中…"), .blue)
-                        case "failed": Text(L.text("启动失败")).font(.caption).foregroundStyle(Tone.red.color)
-                        default: EmptyView()
-                        }
+                        if !i["warmStatus"]["badge"].isNull { WarmBadge(badge: i["warmStatus"]["badge"]) }
                         DisclosureChevron(open: open)
                     }
                     .padding(.horizontal, 8).padding(.vertical, 7)
@@ -454,34 +450,17 @@ struct LibraryView: View {
             ForEach(lines, id: \.self) { Text($0).font(.caption).foregroundStyle(.secondary).textSelection(.enabled) }
             // How findable the skill is: the agent picks it by its description alone.
             ForEach(i["hintTexts"].strings, id: \.self) { Text($0).font(.caption).foregroundStyle(Tone.amber.color).textSelection(.enabled) }
-            if mcp { warmState(i) }
+            if mcp {
+                WarmLine(status: i["warmStatus"]) { Task { await store.warmMcp(i["id"].str) } }
+                McpToolList(title: i["toolsTitle"].str, tools: i["tools"].array)
+            }
             HStack(spacing: 12) {
                 if mcp || i["origin"]["type"].str == "created" { Button(L.text("编辑")) { edit(i) }.buttonStyle(.link) }
+                else { Button(L.text("查看")) { ArtifactWindow.openSkill(store.api, id: i["id"].str, name: i["name"].str) }.buttonStyle(.link).help(L.text("只读查看 SKILL.md")) }
                 if i["origin"]["type"].str == "folder" { Button(L.text("刷新")) { refresh(i) }.buttonStyle(.link).help(L.text("从原文件夹重新复制")) }
                 Button(L.text("删除")) { remove(i) }.buttonStyle(.link)
             }
             .padding(.top, 2)
-        }
-    }
-
-    /// How preparing a server went: a command started once when added, so its packages are
-    /// downloaded before any run needs it, or a URL reached once; a server that can't start or
-    /// refuses its values shows here.
-    // @project-doc docs/domains/20261116-resource_library.md#mcp_router
-    @ViewBuilder private func warmState(_ i: JSON) -> some View {
-        let w = i["warm"]
-        HStack(alignment: .firstTextBaseline, spacing: 8) {
-            switch w["state"].str {
-            case "preparing":
-                Text(i["server"]["transport"].str == "stdio" ? L.text("首次启动，正在下载依赖，大的包要等几分钟…") : L.text("正在连接，列出它的工具…"))
-                    .font(.caption).foregroundStyle(.secondary)
-            case "ready": Text(L.text("已准备好 · \(w["tools"].int ?? 0) 个工具")).font(.caption).foregroundStyle(Tone.green.color)
-            case "failed": Text(L.text("启动失败：\(w["error"].str)")).font(.caption).foregroundStyle(Tone.red.color).textSelection(.enabled)
-            default: Text(L.text("还没有准备过：任务里第一次用到时再启动或连接")).font(.caption).foregroundStyle(.secondary)
-            }
-            if w["state"].str != "preparing" {
-                Button(L.text("重新准备")) { Task { await store.warmMcp(i["id"].str) } }.buttonStyle(.link).font(.caption)
-            }
         }
     }
 
@@ -670,5 +649,68 @@ private extension View {
             .background(alignment: .leading) {
                 TreeGuide(last: last).stroke(Color.line, lineWidth: 1).frame(width: TreeGuide.width)
             }
+    }
+}
+
+/// Beside a server's name while it prepares or after it failed, as the service worded it
+/// (`warmStatus.badge`).
+struct WarmBadge: View {
+    let badge: JSON
+
+    var body: some View {
+        let (text, tone) = servedPill(badge)
+        if tone == .red { Text(text).font(.caption).foregroundStyle(tone.color) } else { Pill(text, tone) }
+    }
+}
+
+/// How preparing a server went: a command started once when added, so its packages are
+/// downloaded before any run needs it, or a URL reached once; a server that can't start or
+/// refuses its values shows here. The service writes the line (`warmStatus`); 「重新准备」 starts
+/// it again.
+// @project-doc docs/domains/20261116-resource_library.md#mcp_router
+struct WarmLine: View {
+    let status: JSON
+    let rewarm: () -> Void
+
+    var body: some View {
+        let tone = Tone(rawValue: status["tone"].str) ?? .gray
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+            Text(status["text"].str).font(.caption).foregroundStyle(tone == .gray ? Color.secondary : tone.color).textSelection(.enabled)
+            if status["rewarm"].truthy { Button(L.text("重新准备"), action: rewarm).buttonStyle(.link).font(.caption) }
+        }
+    }
+}
+
+/// The tools a server listed the last time it ran, folded under their count; each with what it
+/// says of itself.
+struct McpToolList: View {
+    let title: String
+    let tools: [JSON]
+    @Local private var open = false
+
+    var body: some View {
+        if !tools.isEmpty {
+            VStack(alignment: .leading, spacing: 3) {
+                Button { open.toggle() } label: {
+                    HStack(spacing: 4) {
+                        DisclosureChevron(open: open)
+                        Text(title).font(.caption).foregroundStyle(.secondary)
+                    }
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityValue(open ? L.text("已展开") : L.text("已收起"))
+                if open {
+                    ForEach(Array(tools.enumerated()), id: \.offset) { _, t in
+                        HStack(alignment: .firstTextBaseline, spacing: 8) {
+                            Text(t["name"].str).font(.system(.caption, design: .monospaced))
+                            Text(t["description"].str).font(.caption).foregroundStyle(.secondary).lineLimit(2)
+                        }
+                        .padding(.leading, 13)
+                        .textSelection(.enabled)
+                    }
+                }
+            }
+        }
     }
 }

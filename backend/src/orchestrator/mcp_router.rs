@@ -385,6 +385,21 @@ impl App {
         serde_json::from_slice(&std::fs::read(self.card_path(item)).ok()?).ok()
     }
 
+    /// The tools `item` listed the last time it ran (its card), those the router can call: what
+    /// the library and a session's resources show without starting it. None before it first ran.
+    // @project-doc docs/domains/20261116-resource_library.md#mcp_router
+    pub(crate) fn mcp_tools_listed(&self, item: &Item) -> Vec<crate::library::McpTool> {
+        let tools = self.card(item).map(|c| c.tools).unwrap_or_default();
+        tools
+            .iter()
+            .filter(|t| callable(t))
+            .map(|t| crate::library::McpTool {
+                name: t["name"].as_str().unwrap_or_default().to_string(),
+                description: t["description"].as_str().unwrap_or_default().to_string(),
+            })
+            .collect()
+    }
+
     /// A process's own card, written down for describing and listing without starting it next
     /// time. Only the current revision's card is kept: an older one is never read again.
     fn remember_card(&self, item: &Item, card: &Card) {

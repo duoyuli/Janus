@@ -45,7 +45,7 @@ pub struct LibraryState {
 /// sandbox so its packages are downloaded, a URL reached once; either way its tools are known and
 /// its configuration is known to work.
 // @project-doc docs/domains/20261116-resource_library.md#mcp_router
-#[derive(Clone, Debug, PartialEq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "state", rename_all = "lowercase")]
 pub enum Warm {
     Preparing { revision: String },
@@ -59,6 +59,13 @@ impl Warm {
             Warm::Preparing { revision } | Warm::Ready { revision, .. } | Warm::Failed { revision, .. } => revision,
         }
     }
+}
+
+/// A tool an MCP server listed the last time it ran, as the router can call it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct McpTool {
+    pub name: String,
+    pub description: String,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -629,6 +636,11 @@ impl App {
         Ok(SkillNotes { uses: self.db.skill_uses()?, hints: quality::skill_hints(&entries), listed })
     }
 
+    /// How preparing `item` went since this service started, for its current revision.
+    pub(crate) fn warm_of(&self, item: &Item) -> Option<Warm> {
+        self.library.warm.lock().unwrap().get(&item.id).filter(|w| w.revision() == item.revision).cloned()
+    }
+
     fn item_json(&self, item: &Item, sources: &[Source], notes: &SkillNotes) -> Result<Value> {
         let mut v = serde_json::to_value(item)?;
         if item.body == Body::Skill {
@@ -640,9 +652,10 @@ impl App {
             let values = self.mcp_values(&item.id);
             let set = |k: &String| values.for_server(server).get(k).is_some_and(|v| !v.is_empty());
             v["vars"] = json!(server.keys().iter().map(|k| json!({ "name": k, "set": set(k) })).collect::<Vec<_>>());
-            if let Some(w) = self.library.warm.lock().unwrap().get(&item.id).filter(|w| w.revision() == item.revision) {
+            if let Some(w) = self.warm_of(item) {
                 v["warm"] = json!(w);
             }
+            v["tools"] = json!(self.mcp_tools_listed(item));
         }
         if let Origin::Git { source, path } = &item.origin {
             let s = sources.iter().find(|s| &s.id == source);

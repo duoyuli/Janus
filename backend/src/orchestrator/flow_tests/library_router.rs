@@ -508,6 +508,11 @@ async fn servers_are_prepared_when_added() {
     app.warm_mcp(&broken.id);
     eventually("the server is prepared", || warm(&probe.id)["state"] == "ready").await;
     assert_eq!(warm(&probe.id)["tools"], 8, "both pages, without the task-only tool");
+    // Its tools stay listed from what it said, by name and description, without the task-only one.
+    let item = app.item_view(&probe.id).unwrap();
+    let tools = item["tools"].as_array().unwrap();
+    assert_eq!(tools.len(), 8);
+    assert!(tools.iter().all(|t| t["name"].is_string() && t["description"].is_string()), "{tools:?}");
     assert_eq!(std::fs::read_to_string(&starts).unwrap().lines().count(), 1, "started once");
     assert!(app.cfg.layout.server_home(&probe.id).is_dir(), "in its own sandbox, which runs reuse");
     eventually("the broken one says why", || warm(&broken.id)["state"] == "failed").await;
