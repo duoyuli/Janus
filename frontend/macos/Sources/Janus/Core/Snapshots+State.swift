@@ -310,6 +310,7 @@ extension Snapshots {
                         }),
                         "suggestions": JSON.array((offered?.rows ?? []).map { ["label": JSON($0.label), "group": $0.group.map(JSON.init) ?? .null] }),
                         "ghost": offered?.ghost.map(JSON.init) ?? .null,
+                        "suggestNote": offered?.note.map(JSON.init) ?? .null,
                         // The message Esc takes back, and the label under each message bubble shown.
                         "retract": info.retract.map { JSON($0.id) } ?? .null,
                         "bubbles": JSON.array(ChatCard.rows(run: r, st: s, info: info, target: target).flatMap { row -> [JSON] in

@@ -34,6 +34,10 @@ prompt instead: it logs "lead resumed <sid> <prompt as JSON>", works until lead-
 With a `lead-exit` file the lead's process exits once on its "/goal" prompt (the file is removed), as an agent that dies mid-goal;
 with a `lead-dies` file it exits on every "/goal" and every Janus resume prompt.
 With a `mute` file in FAKE_DIR it never answers `initialize`, like an agent that hangs at startup.
+With a `commands` file in FAKE_DIR it announces its slash commands as Claude Code's adapter does: right after the
+response to session/new or session/load (compact and its own mcp; a load first replays an older list and an old
+reply, then announces "after-load" too), and half a second after each prompt response, between turns
+("found-skill" added, as a skill found while working).
 With a `steer` file in FAKE_DIR it declares `_session/steering`: a steer that arrives during
 a prompt is logged ("steer <text>") and answered "injected" (never answered with a `steer-mute` file, answered
 with a JSON-RPC error with a `steer-refuse` file). While an `open-hold` file exists, a
@@ -85,6 +89,7 @@ import os
 import re
 import select
 import sys
+import threading
 
 # @project-doc docs/operations/20261031-testing.md#fake_agent
 DIR = os.environ["FAKE_DIR"]
@@ -104,9 +109,23 @@ def content():
         return {}
 
 
+SENDING = threading.Lock()
+
+
 def send(msg):
-    sys.stdout.write(json.dumps(msg) + "\n")
-    sys.stdout.flush()
+    with SENDING:
+        sys.stdout.write(json.dumps(msg) + "\n")
+        sys.stdout.flush()
+
+
+def announce(sid, *extra):
+    """The session's slash commands (with a `commands` file in FAKE_DIR), plus `extra` names."""
+    if not os.path.exists(os.path.join(DIR, "commands")):
+        return
+    names = [{"name": "compact", "description": "压缩上下文"}, {"name": "mcp", "description": "Agent 自己的 MCP 服务器"}]
+    names += [{"name": n, "description": n} for n in extra]
+    send({"jsonrpc": "2.0", "method": "session/update", "params": {"sessionId": sid, "update": {
+        "sessionUpdate": "available_commands_update", "availableCommands": names}}})
 
 
 def say(sid, text):
@@ -986,6 +1005,10 @@ for line in STDIN:
             if log_brief(msg["params"]):
                 CHATS.add(sid)
             log("mcp " + json.dumps(msg["params"].get("mcpServers", []), sort_keys=True))
+            if os.path.exists(os.path.join(DIR, "commands")):
+                # The replayed history, with the list the session had before.
+                announce(sid, "before-load")
+                say(sid, "回放的旧回复")
             res = {"sessionId": sid, "configOptions": config_options()}
         elif method == "session/set_config_option":
             CONFIG[msg["params"]["configId"]] = msg["params"]["value"]
@@ -1014,5 +1037,13 @@ for line in STDIN:
         send({"jsonrpc": "2.0", "id": mid, "result": res})
         if PI is not None and method == "session/new":
             say(res["sessionId"], PI_BANNER)
+        if method == "session/new":
+            announce(res["sessionId"])
+        elif method == "session/load":
+            announce(msg["params"]["sessionId"], "after-load")
+        elif method == "session/prompt" and os.path.exists(os.path.join(DIR, "commands")):
+            later = threading.Timer(0.5, announce, (msg["params"]["sessionId"], "found-skill"))
+            later.daemon = True
+            later.start()
     except Exception as err:  # noqa: BLE001 - scripted failures are reported as JSON-RPC errors
         send({"jsonrpc": "2.0", "id": mid, "error": {"code": -32000, "message": str(err)}})

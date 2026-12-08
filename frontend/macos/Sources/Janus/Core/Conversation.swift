@@ -234,6 +234,8 @@ enum Conversation {
         var rows: [Row] = []
         /// The arguments a command picked from the list still takes.
         var ghost: String?
+        /// Over the commands when they are not the open session's own: they may change once it is.
+        var note: String?
 
         init() {}
 
@@ -241,6 +243,7 @@ enum Conversation {
             self.draft = draft
             rows = j["rows"].array.map { Row(label: $0["label"].str, detail: $0["detail"].str, group: $0["group"].string, completion: $0["completion"].str) }
             ghost = j["ghost"].string
+            note = j["note"].string
         }
     }
 }

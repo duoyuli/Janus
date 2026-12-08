@@ -7,6 +7,7 @@ use crate::db::{InboxMark, RunRow, RunsPage};
 use crate::lang::Lang;
 use crate::run_ops;
 use crate::run_ops::RunOp;
+use crate::run_view::suggest;
 use crate::run_view::{
     Alert, Asks, Candidate, Drawn, Fold, InboxEntry, Layout, Pill, RunView, Words, fold, inbox_entries, pending,
     row_label, row_title,
@@ -289,6 +290,30 @@ impl App {
             Some(until) => with(&self.fold_until(id, until)?),
             None => self.views.current(id, |after| self.db.events(id, after), with)?,
         }))
+    }
+
+    /// What the composer of conversation `key` in run `id` offers for `draft`
+    /// (`suggest::suggestions`): the commands its session offered, or, before it offered any, the
+    /// newest its Agent offered in any run; and the workspace's files. `None` for a run or a
+    /// conversation that is not there.
+    // @project-doc docs/interfaces/20261206-http_api_run_views.md#run_suggest
+    pub fn suggest(&self, id: &str, key: &str, draft: &str, lang: Lang) -> Result<Option<suggest::Suggestions>> {
+        let Some(row) = self.db.run(id)? else { return Ok(None) };
+        let live = self.run(id).is_some();
+        // The run's fold only for the agent's commands: a workspace listed after `@` does not
+        // hold up the run's view.
+        let Some((mut menu, member)) = self.with_fold(id, None, |f| f.menu(key, live))? else { return Ok(None) };
+        if menu.commands.is_empty()
+            && let Some(member) = member
+        {
+            let team = row.config["team"].as_array().map(Vec::as_slice).unwrap_or_default();
+            let connection = team.iter().find(|m| m["id"] == member.as_str()).and_then(|m| m["connection"].as_str());
+            if let Some(d) = connection.map(|c| self.db.last_commands(c)).transpose()?.flatten() {
+                menu = suggest::Menu { commands: crate::run_view::commands_in(&d), said: suggest::Said::Elsewhere };
+            }
+        }
+        let cwd = Path::new(&row.cwd);
+        Ok(Some(suggest::suggestions(&menu, draft, lang, |q| self.files.search(cwd, q, 20))))
     }
 
     /// What run `row` asks of the person now, worded in `lang`, as the inbox reads it

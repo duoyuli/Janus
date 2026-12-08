@@ -272,8 +272,6 @@ pub(super) fn sessions(st: &RunState, live: bool, replaying: bool, drawn: &Drawn
     let l = drawn.lang;
     let mut conflicts: Vec<&Event> = drawn.events.values().filter(|e| e.kind() == EventKind::TaskConflict).collect();
     conflicts.sort_by_key(|e| e.seq);
-    let resume = matches!(status, Some(RunStatus::Interrupted | RunStatus::Failed));
-    let working = matches!(status, Some(RunStatus::Planning | RunStatus::Running));
     let seqs = |key: &str| st.sessions.events.get(key).cloned().unwrap_or_default();
     let mut out = BTreeMap::new();
     let mut put = |key: String, events: Vec<i64>, f: Facts, task: Option<&str>, agent: Option<&str>| {
@@ -320,55 +318,83 @@ pub(super) fn sessions(st: &RunState, live: bool, replaying: bool, drawn: &Drawn
     };
     for t in &st.tasks {
         let key = task_key(&t.id);
-        let turn = t.session;
-        let f = Facts {
-            open: turn.is_some(),
-            human: turn.is_some_and(|s| s.person),
-            idle: turn.is_some_and(|s| s.idle),
-            resume,
-            leave: false,
-            converse: false,
-            chat: false,
-        };
-        put(key.clone(), seqs(&key), f, Some(&t.id), None);
+        put(key.clone(), seqs(&key), task_facts(st, t), Some(&t.id), None);
     }
+    for a in agents(st) {
+        let key = agent_key(a);
+        let mut events = seqs(&key);
+        if a == "lead" && st.run.kind.single_session() {
+            // What the person wrote is the prompt itself: it shows once, as their message.
+            events.retain(|s| !st.sessions.followups.contains(s));
+        }
+        put(key, events, agent_facts(st, a, live), None, Some(a));
+    }
+    out
+}
+
+/// The agents with a conversation: those with events, and the lead always.
+fn agents(st: &RunState) -> Vec<&str> {
     let mut agents: Vec<&str> = st.agents.keys().map(String::as_str).collect();
     if !agents.contains(&"lead") {
         agents.push("lead");
     }
-    let done = st.run.is_done();
-    for a in agents {
-        let key = agent_key(a);
-        let turn = st.sessions.turns.get(a).copied().unwrap_or(SessionTurn::OPENED);
-        let mut events = seqs(&key);
-        let f = if a == "lead" && st.run.kind.single_session() {
-            // What the person wrote is the prompt itself: it shows once, as their message.
-            events.retain(|s| !st.sessions.followups.contains(s));
-            Facts {
-                open: live && working,
-                // While its session is still starting a message waits for it, sent the plain way.
-                idle: turn.idle || status == Some(RunStatus::Planning),
-                // A chat has no takeover: stopping a turn leaves it waiting for the next message.
-                human: false,
-                resume: false,
-                leave: false,
-                converse: true,
-                chat: true,
-            }
-        } else {
-            Facts {
-                open: st.tasks.iter().any(|t| t.agent == a && t.session.is_some()) || (a == "lead" && working),
-                human: turn.person,
-                idle: turn.idle,
-                resume,
-                leave: !(done || status == Some(RunStatus::Cancelled)),
-                converse: a == "lead" && done,
-                chat: false,
-            }
-        };
-        put(key, events, f, None, Some(a));
+    agents
+}
+
+/// A task's session: open while an attempt runs.
+fn task_facts(st: &RunState, t: &super::TaskView) -> Facts {
+    let turn = t.session;
+    Facts {
+        open: turn.is_some(),
+        human: turn.is_some_and(|s| s.person),
+        idle: turn.is_some_and(|s| s.idle),
+        resume: matches!(st.run.status, Some(RunStatus::Interrupted | RunStatus::Failed)),
+        leave: false,
+        converse: false,
+        chat: false,
     }
-    out
+}
+
+/// Agent `a`'s session: a chat's (a Loop's, a consolidation's) one session, or an agent's in a
+/// goal, open while one of its tasks runs (the lead's while the run works).
+fn agent_facts(st: &RunState, a: &str, live: bool) -> Facts {
+    let status = st.run.status;
+    let working = matches!(status, Some(RunStatus::Planning | RunStatus::Running));
+    let turn = st.sessions.turns.get(a).copied().unwrap_or(SessionTurn::OPENED);
+    if a == "lead" && st.run.kind.single_session() {
+        Facts {
+            open: live && working,
+            // While its session is still starting a message waits for it, sent the plain way.
+            idle: turn.idle || status == Some(RunStatus::Planning),
+            // A chat has no takeover: stopping a turn leaves it waiting for the next message.
+            human: false,
+            resume: false,
+            leave: false,
+            converse: true,
+            chat: true,
+        }
+    } else {
+        let done = st.run.is_done();
+        Facts {
+            open: st.tasks.iter().any(|t| t.agent == a && t.session.is_some()) || (a == "lead" && working),
+            human: turn.person,
+            idle: turn.idle,
+            resume: matches!(status, Some(RunStatus::Interrupted | RunStatus::Failed)),
+            leave: !(done || status == Some(RunStatus::Cancelled)),
+            converse: a == "lead" && done,
+            chat: false,
+        }
+    }
+}
+
+/// Whose conversation `key` is: the member it talks to (a task's, the one it is assigned to), and
+/// whether that session is open now (`live`: the run is in the service's memory).
+pub(super) fn talks_to(st: &RunState, key: &str, live: bool) -> Option<(String, bool)> {
+    if let Some(t) = st.tasks.iter().find(|t| task_key(&t.id) == key) {
+        return Some((t.agent.clone(), live && task_facts(st, t).open));
+    }
+    let a = agents(st).into_iter().find(|a| agent_key(a) == key)?;
+    Some((a.to_string(), live && agent_facts(st, a, live).open))
 }
 
 crate::wire::wire_enum! {

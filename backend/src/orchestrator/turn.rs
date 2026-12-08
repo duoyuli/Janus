@@ -805,6 +805,7 @@ impl App {
                     }
                 }
             }
+            "available_commands_update" => self.record_commands(run, u, ctx),
             _ => {
                 if let Some(shown) = crate::acp_view::event_for(u, turn) {
                     self.show(run, shown, ctx);
@@ -847,6 +848,19 @@ impl App {
             let ms = turn.started.remove(&id).map(|at| now_ms() - at);
             self.record_call(run, &id, &call, "cancelled", ms, ctx);
         }
+    }
+
+    /// Record the commands a session offers (`acp_view::commands`) when they changed since it last
+    /// said. They come when the agent likes: in a turn, between turns (a skill it found), and right
+    /// after a `session/load`, so the session's other readers call this too.
+    // @project-doc docs/interfaces/20261031-acp_integration.md#session_view
+    pub(super) fn record_commands(&self, run: &Run, u: &Value, ctx: &Ctx<'_>) {
+        let Some(shown) = crate::acp_view::commands(u) else { return };
+        let said = shown.2.to_string();
+        if run.st.lock().unwrap().commands.insert(ctx.session(), said.clone()).is_some_and(|before| before == said) {
+            return;
+        }
+        self.show(run, shown, ctx);
     }
 
     /// The library skills a finished tool call read (`skill.used`), once per skill per turn: the

@@ -210,10 +210,12 @@ fn slash_commands_rank_by_how_they_match() {
     assert_eq!(names("cpt"), ["compact"]);
     assert_eq!(names("co"), ["compact", "context", "simplify"], "the description (\"code\") comes last");
     assert_eq!(names("").last().unwrap(), "simplify");
-    let s = suggest::suggestions(&cmds, "/", Lang::Zh, |_| vec![]);
+    let menu = suggest::Menu { commands: cmds, said: suggest::Said::Now };
+    let s = suggest::suggestions(&menu, "/", Lang::Zh, |_| vec![]);
     assert_eq!(s.rows.iter().filter_map(|r| r.group.clone()).collect::<Vec<_>>(), ["Agent 命令", "Skill"]);
     assert_eq!(s.rows[0].completion, "/review-branch ");
-    let files = suggest::suggestions(&cmds, "看 @sr", Lang::Zh, |q| {
+    assert_eq!(s.note, None, "the open session's own commands need no note");
+    let files = suggest::suggestions(&menu, "看 @sr", Lang::Zh, |q| {
         assert_eq!(q, "sr");
         (0..10).map(|i| format!("src/{i}.rs")).collect()
     });
@@ -228,8 +230,24 @@ fn a_picked_command_shows_its_arguments() {
     assert_eq!(suggest::argument_hint("/review ", &cmds).as_deref(), Some("branch name"));
     assert_eq!(suggest::argument_hint("/review m", &cmds), None);
     assert_eq!(suggest::argument_hint("/other ", &cmds), None);
-    let s = suggest::suggestions(&cmds, "/rev", Lang::En, |_| vec![]);
+    let menu = suggest::Menu { commands: cmds.to_vec(), said: suggest::Said::Now };
+    let s = suggest::suggestions(&menu, "/rev", Lang::En, |_| vec![]);
     assert_eq!(s.rows[0].detail, "Parameters: branch name");
+}
+
+/// Commands that are not the open session's own say so over the list: a closed session's last
+/// ones, or (none of the conversation's yet) the newest its Agent offered elsewhere.
+#[test]
+fn commands_not_from_the_open_session_say_so() {
+    let commands = vec![cmd("review", "", "", false)];
+    let note = |said| {
+        let menu = suggest::Menu { commands: commands.clone(), said };
+        suggest::suggestions(&menu, "/", Lang::Zh, |_| vec![]).note
+    };
+    assert_eq!(note(suggest::Said::Before).as_deref(), Some("上次会话的命令，接上后可能有变"));
+    assert_eq!(note(suggest::Said::Elsewhere).as_deref(), Some("这个 Agent 上次会话的命令，会话打开后可能有变"));
+    let menu = suggest::Menu { commands, said: suggest::Said::Before };
+    assert_eq!(suggest::suggestions(&menu, "/nothing", Lang::Zh, |_| vec![]).note, None, "no list, no note");
 }
 
 /// A preview shows only what the records do not hold yet: a frame older than the newest recorded

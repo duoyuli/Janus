@@ -153,8 +153,12 @@ pub struct Command {
 
 /// The slash commands the agent offers now.
 pub(super) fn commands(evs: &[&Event]) -> Vec<Command> {
-    let Some(e) = evs.iter().rev().find(|e| e.kind() == EventKind::SessionCommands) else { return vec![] };
-    list(&data(e)["commands"])
+    evs.iter().rev().find(|e| e.kind() == EventKind::SessionCommands).map_or_else(Vec::new, |e| commands_in(data(e)))
+}
+
+/// The commands a `session.commands` event's data lists.
+pub fn commands_in(d: &Value) -> Vec<Command> {
+    list(&d["commands"])
         .iter()
         .map(|c| Command {
             name: text(&c["name"]),

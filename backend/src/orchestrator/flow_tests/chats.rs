@@ -781,3 +781,55 @@ async fn an_agents_notice_is_on_record() {
     assert_eq!(d["description"], "Continuing without it.");
     let _ = std::fs::remove_dir_all(&h.dir);
 }
+
+/// The names in each command list a run recorded (`session.commands`), oldest first.
+fn command_lists(h: &Harness, run: &str) -> Vec<Vec<String>> {
+    events(&h.app, run)
+        .iter()
+        .filter(|e| e.kind.as_str() == "session.commands")
+        .map(|e| {
+            let d = e.data.as_ref().unwrap();
+            d["commands"].as_array().unwrap().iter().map(|c| c["name"].as_str().unwrap().to_string()).collect()
+        })
+        .collect()
+}
+
+/// The commands a chat's session offers are kept whenever they come, as Claude Code's adapter
+/// sends them: right after the session opens (the chat still waits for the person), between
+/// turns, and after a load, whose replayed history is still swallowed. The composer marks a closed
+/// session's list as the last one, and a conversation whose session has offered none borrows the
+/// newest list its Agent offered.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_chat_keeps_the_commands_its_session_offers() {
+    let h = harness("chat-commands", &[("lead", false), ("m1", true)], json!({}));
+    std::fs::write(h.dir.join("fake/commands"), "").unwrap();
+    let id = h.app.create_chat(NewChat { role: "m1".into(), ..NewChat::default() }).await.unwrap();
+    wait_until(&h.app, &id, "the commands of the session just opened", |e| has(e, "session.commands")).await;
+    act(&h, &id, json!({ "type": "message", "agent": "lead", "text": "你好" }));
+    wait_until(&h.app, &id, "the first reply", |e| replied(e, "你好")).await;
+    let found = |h: &Harness, name: &str| command_lists(h, &id).iter().any(|l| l.iter().any(|n| n == name));
+    assert!(settle(&h.app, Duration::from_secs(10), || found(&h, "found-skill")).await, "{:?}", command_lists(&h, &id));
+    assert_eq!(command_lists(&h, &id)[0], ["compact", "mcp"], "the list the session opened with");
+    let menu = |run: &str| h.app.suggest(run, "agent:lead", "/", crate::lang::Lang::Zh).unwrap().unwrap();
+    let open = menu(&id);
+    assert!(open.rows.iter().any(|r| r.label == "/found-skill") && open.note.is_none(), "{open:?}");
+
+    restart(&h, &id).await;
+    assert_eq!(menu(&id).note.as_deref(), Some("上次会话的命令，接上后可能有变"), "a closed session's list");
+    let body = json!({ "type": "message", "agent": "lead", "text": "还在吗" });
+    assert!(matches!(h.app.request_action(&id, &req(body)).await, Ok(ActionReply::Done)));
+    wait_until(&h.app, &id, "the reply after reopening", |e| replied(e, "还在吗")).await;
+    assert!(settle(&h.app, Duration::from_secs(10), || found(&h, "after-load")).await, "{:?}", command_lists(&h, &id));
+    assert!(!found(&h, "before-load"), "the replayed list is history");
+    assert!(!events(&h.app, &id).iter().any(|e| e.text.contains("回放的旧回复")), "so is the replayed reply");
+
+    // A second chat whose session offers nothing: its composer borrows the Agent's newest list.
+    std::fs::remove_file(h.dir.join("fake/commands")).unwrap();
+    let other = h.app.create_chat(NewChat { role: "m1".into(), ..NewChat::default() }).await.unwrap();
+    let borrowed = menu(&other);
+    let newest = command_lists(&h, &id).pop().unwrap();
+    let labels: Vec<String> = borrowed.rows.iter().map(|r| r.label.trim_start_matches('/').to_string()).collect();
+    assert_eq!(labels, newest);
+    assert_eq!(borrowed.note.as_deref(), Some("这个 Agent 上次会话的命令，会话打开后可能有变"));
+    let _ = std::fs::remove_dir_all(&h.dir);
+}

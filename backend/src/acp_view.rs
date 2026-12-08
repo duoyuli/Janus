@@ -11,8 +11,8 @@ use std::collections::HashMap;
 use std::path::Path;
 
 /// One turn's running state: tool calls under way, thought not yet shown, and what was last
-/// reported, so an unchanged plan or command list, or a library skill read again, is not
-/// recorded again.
+/// reported, so an unchanged plan, or a library skill read again, is not recorded again. The
+/// command list is the session's, not the turn's (`commands`).
 #[derive(Default)]
 pub struct Turn {
     pub tools: HashMap<String, Value>,
@@ -27,7 +27,6 @@ pub struct Turn {
     pub live_said: bool,
     pub live_tools: std::collections::BTreeSet<String>,
     plan: String,
-    commands: String,
 }
 
 /// An event to record: kind, one-line text, data.
@@ -127,28 +126,6 @@ pub fn event_for(u: &Value, turn: &mut Turn) -> Option<Shown> {
             let done = entries.iter().filter(|e| e["status"] == "completed").count();
             Some((EventKind::AgentPlan, format!("计划：{done}/{} 完成", entries.len()), json!({ "entries": entries })))
         }
-        "available_commands_update" => {
-            let commands: Vec<Value> = u["availableCommands"]
-                .as_array()?
-                .iter()
-                .filter_map(|c| {
-                    let name = c["name"].as_str()?.trim_start_matches('/');
-                    // The official adapters mark a skill's command for AIR clients, which Janus is.
-                    let skill = c["_meta"]["jetbrains"]["air"]["kind"] == "skill";
-                    Some(json!({ "name": name, "description": c["description"], "hint": c["input"]["hint"], "skill": skill }))
-                })
-                .collect();
-            let key = serde_json::to_string(&commands).ok()?;
-            if key == turn.commands {
-                return None;
-            }
-            turn.commands = key;
-            Some((
-                EventKind::SessionCommands,
-                format!("可用命令 {} 个", commands.len()),
-                json!({ "commands": commands }),
-            ))
-        }
         "current_mode_update" => {
             let mode = u["currentModeId"].as_str()?;
             Some((
@@ -179,6 +156,28 @@ pub fn event_for(u: &Value, turn: &mut Turn) -> Option<Shown> {
         )),
         _ => None,
     }
+}
+
+/// The commands a session offers now (`available_commands_update`), as `session.commands`. They
+/// come whenever the agent likes (after the session opens or loads, between turns as its skills
+/// change), so the caller keeps the last one it recorded for the session and records only a
+/// change (`App::record_commands`).
+// @project-doc docs/interfaces/20261031-acp_integration.md#session_view
+pub fn commands(u: &Value) -> Option<Shown> {
+    if u["sessionUpdate"] != "available_commands_update" {
+        return None;
+    }
+    let commands: Vec<Value> = u["availableCommands"]
+        .as_array()?
+        .iter()
+        .filter_map(|c| {
+            let name = c["name"].as_str()?.trim_start_matches('/');
+            // The official adapters mark a skill's command for AIR clients, which Janus is.
+            let skill = c["_meta"]["jetbrains"]["air"]["kind"] == "skill";
+            Some(json!({ "name": name, "description": c["description"], "hint": c["input"]["hint"], "skill": skill }))
+        })
+        .collect();
+    Some((EventKind::SessionCommands, format!("可用命令 {} 个", commands.len()), json!({ "commands": commands })))
 }
 
 /// The tokens one finished turn used, from the `session/prompt` response. ACP's `usage` is the
@@ -386,7 +385,8 @@ mod tests {
         assert_eq!(data["entries"][1]["status"], "in_progress");
         assert!(event_for(&plan, &mut t).is_none(), "an unchanged plan is not recorded again");
         let cmds = json!({ "sessionUpdate": "available_commands_update", "availableCommands": [{ "name": "/compact", "description": "压缩上下文" }, { "name": "review", "description": "审查", "input": { "hint": "目标" }, "_meta": { "jetbrains": { "air": { "kind": "skill" } } } }] });
-        let (kind, _, data) = event_for(&cmds, &mut t).unwrap();
+        assert!(event_for(&cmds, &mut t).is_none(), "the commands are the session's (`commands`)");
+        let (kind, _, data) = commands(&cmds).unwrap();
         assert_eq!(kind.as_str(), "session.commands");
         assert_eq!(data["commands"][0]["name"], "compact");
         assert_eq!(data["commands"][1]["hint"], "目标");
@@ -395,7 +395,6 @@ mod tests {
             (json!(false), json!(true)),
             "skills are marked"
         );
-        assert!(event_for(&cmds, &mut t).is_none());
         assert!(
             event_for(
                 &json!({ "sessionUpdate": "agent_thought_chunk", "content": { "type": "text", "text": "想一想" } }),

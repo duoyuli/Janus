@@ -225,8 +225,15 @@ impl AcpConn {
         };
         let banner_came = matches!(&next, Incoming::Notification { params, .. }
             if params["update"]["sessionUpdate"] == "agent_message_chunk" && params["update"]["content"]["text"] == banner);
-        if !banner_came && let Some(tx) = self.incoming.upgrade() {
-            let _ = tx.send(next);
+        if !banner_came {
+            self.put_back(next);
+        }
+    }
+
+    /// Put a message back where the session's messages go, for whoever reads them next.
+    pub fn put_back(&self, msg: Incoming) {
+        if let Some(tx) = self.incoming.upgrade() {
+            let _ = tx.send(msg);
         }
     }
 

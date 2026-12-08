@@ -549,6 +549,32 @@ impl Db {
             .optional()?)
     }
 
+    /// The newest command list (a `session.commands` event's data) that a session on Agent
+    /// connection `connection` offered, in any run: what a conversation's composer offers before
+    /// its own session has said. The member that recorded it is found in its run's team.
+    // @project-doc docs/architecture/20261206-macos_run_page.md#session_view
+    pub fn last_commands(&self, connection: &str) -> Result<Option<Value>> {
+        let said = sql_kinds(&[EventKind::SessionCommands]);
+        let data: Option<Option<String>> = self
+            .0
+            .lock()
+            .unwrap()
+            .query_row(
+                &format!(
+                    "SELECT e.data FROM events e JOIN runs r ON r.id = e.run_id
+                     WHERE e.type IN ({said}) AND EXISTS (
+                         SELECT 1 FROM json_each(r.config, '$.team') m
+                          WHERE json_extract(m.value, '$.id') = e.actor
+                            AND json_extract(m.value, '$.connection') = ?1)
+                     ORDER BY e.ts DESC, e.seq DESC LIMIT 1"
+                ),
+                params![connection],
+                |r| r.get(0),
+            )
+            .optional()?;
+        Ok(data.flatten().and_then(|d| serde_json::from_str(&d).ok()))
+    }
+
     /// The runs whose sessions were at work in `[from, to)` and their configs, oldest first, for a
     /// bill over a period: those that reported usage and those that never did (their sessions
     /// count as not reported). `events_type_ts` keeps this from reading every event.

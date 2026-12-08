@@ -90,19 +90,11 @@ pub(super) async fn suggest(
     Wording(lang): Wording,
 ) -> ApiResult {
     // Listing a workspace's files is blocking work: on the threads kept for it, not the server's.
-    let s = super::blocking(move || {
-        let row = super::runs::stored_run(&app, &id)?;
-        let cwd = std::path::PathBuf::from(&row.cwd);
-        // The run's fold only for the agent's commands: a workspace listed after `@` does not
-        // hold up the run's view.
-        let Some(commands) = app.with_fold(&id, None, |f| f.commands(&q.key))? else {
-            return Ok(Default::default());
-        };
-        let files = |q: &str| app.files.search(&cwd, q, 20);
-        Ok(crate::run_view::suggest::suggestions(&commands, &q.draft, lang, files))
-    })
-    .await?;
-    reply(json!(s))
+    let s = super::blocking(move || Ok(app.suggest(&id, &q.key, &q.draft, lang)?.map(|s| json!(s)))).await?;
+    match s {
+        Some(s) => reply(s),
+        None => Err(ApiError::not_found("任务不存在")),
+    }
 }
 
 /// Everything that waits on the person, across runs.

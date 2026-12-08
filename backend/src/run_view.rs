@@ -11,7 +11,7 @@
 // @project-doc docs/architecture/20261031-frontend.md#event_derivation
 
 mod aside;
-pub use aside::{last_from_person, retractable, session_controls};
+pub use aside::{commands_in, last_from_person, retractable, session_controls};
 mod audit;
 mod board;
 mod card;
@@ -148,13 +148,17 @@ impl Fold {
         self.docs.existing(&run.cwd, home, moved.as_ref(), exists)
     }
 
-    /// The commands the agent of conversation `key` offered, for the composer's suggestions
-    /// (`suggest::suggestions`), worked out outside the fold: finding files after `@` may list
-    /// the workspace.
-    pub fn commands(&self, key: &str) -> Vec<aside::Command> {
+    /// The commands the agent of conversation `key` offered and whether its session is open
+    /// (`live`: the run is in the service's memory), with the member it talks to, for the
+    /// composer's suggestions (`suggest::suggestions`), worked out outside the fold: finding files
+    /// after `@` may list the workspace. No member for a conversation the run does not have.
+    pub fn menu(&self, key: &str, live: bool) -> (suggest::Menu, Option<String>) {
+        let talks = sessions::talks_to(&self.state, key, live);
         let seqs = self.state.sessions.events_of(key);
         let evs: Vec<&Event> = seqs.iter().filter_map(|s| self.shown.get(s)).collect();
-        aside::commands(&evs)
+        let open = talks.as_ref().is_none_or(|(_, open)| *open);
+        let said = if open { suggest::Said::Now } else { suggest::Said::Before };
+        (suggest::Menu { commands: aside::commands(&evs), said }, talks.map(|(member, _)| member))
     }
 
     /// The newest event folded in.

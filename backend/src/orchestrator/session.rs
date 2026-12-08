@@ -79,6 +79,7 @@ impl App {
                 st.conns.insert(key.clone(), conn.clone());
                 st.live.insert(key.clone(), tx);
                 st.live_agent.insert(agent.to_string(), key.clone());
+                st.commands.remove(key);
                 if conn.steering {
                     st.steerable.insert(key.clone());
                 }
@@ -142,18 +143,30 @@ pub(super) fn takes_images(conn: &AcpConn) -> bool {
 }
 
 /// Swallow the history a `session/load` replays. Updates may trail the response, so wait until
-/// the agent has been quiet for a moment; anything it asks meanwhile is declined.
+/// the agent has been quiet for a moment; anything it asks meanwhile is declined. The last command
+/// list among them is not history but what the session offers now: it is put back for whoever
+/// reads the session next to record (`App::record_commands`).
 async fn drain_replay(conn: &AcpConn, rx: &mut mpsc::UnboundedReceiver<Incoming>) {
     let quiet = Duration::from_millis(500);
     let until = tokio::time::Instant::now() + Duration::from_secs(10);
+    let mut commands = None;
     while tokio::time::Instant::now() < until {
         match tokio::time::timeout(quiet, rx.recv()).await {
-            Ok(Some(Incoming::Notification { .. })) => {}
+            Ok(Some(n @ Incoming::Notification { .. })) => {
+                if let Incoming::Notification { params, .. } = &n
+                    && params["update"]["sessionUpdate"] == "available_commands_update"
+                {
+                    commands = Some(n);
+                }
+            }
             Ok(Some(Incoming::Request { id, .. })) => {
                 let _ = conn.respond_error(id, "session is still loading").await;
             }
             Ok(Some(Incoming::Closed)) | Ok(None) | Err(_) => break,
         }
+    }
+    if let Some(commands) = commands {
+        conn.put_back(commands);
     }
 }
 

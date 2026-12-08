@@ -87,13 +87,17 @@ struct Suggestions: View {
 
     var body: some View {
         // Only what was offered for this very draft: an answer for an earlier one is stale.
-        let rows = run.suggestions[target].flatMap { $0.draft == draft ? $0.rows : nil } ?? []
+        let offered = run.suggestions[target].flatMap { $0.draft == draft ? $0 : nil }
+        let rows = offered?.rows ?? []
         let open = !rows.isEmpty && picker.closedAt != draft
         VStack(alignment: .leading, spacing: 0) {
             if open {
                 ScrollViewReader { proxy in
                     ScrollView {
                         VStack(alignment: .leading, spacing: 0) {
+                            if let note = offered?.note {
+                                Text(note).font(.caption).foregroundStyle(.tertiary).padding(.horizontal, 10).padding(.top, 6).padding(.bottom, 2)
+                            }
                             ForEach(Array(rows.enumerated()), id: \.offset) { i, r in
                                 if let g = r.group {
                                     Text(g).font(.caption2.weight(.semibold)).foregroundStyle(.secondary).padding(.horizontal, 10).padding(.top, i == 0 ? 6 : 10).padding(.bottom, 2)

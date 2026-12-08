@@ -458,7 +458,9 @@ impl App {
                             conn.respond_error(id, "janus does not implement this client method").await?;
                         }
                     }
-                    Some(Incoming::Notification { .. }) => {}
+                    // Between turns only a new command list is the session's news (a skill it
+                    // found, the list after a load); the rest waits for nothing.
+                    Some(Incoming::Notification { params, .. }) => self.record_commands(run, &params["update"], ctx),
                 }
             }
         }

@@ -89,12 +89,13 @@
 `GET /api/runs/{id}/suggest?key=<task:<id>|agent:<id>>&draft=<草稿>&lang=<zh|en>` 返回会话 `key` 的输入框对草稿的建议（`backend/src/run_view/suggest.rs`）：
 
 ```json
-{ "rows": [{ "label": "/review", "detail": "审查改动 · 参数：要审查什么", "group": "Agent 命令", "completion": "/review " }], "ghost": null }
+{ "rows": [{ "label": "/review", "detail": "审查改动 · 参数：要审查什么", "group": "Agent 命令", "completion": "/review " }], "ghost": null, "note": null }
 ```
 
 - 草稿以 `/` 开头、还没有空白时，`rows` 是这个会话的 Agent 提供的斜杠命令，按 Lody 的六档排序，最多 50 条；只输入 `/` 时 Agent 自己的命令在前、Skill 在后，各组第一行带 `group`。最后一个词以 `@` 开头时，`rows` 是工作区中路径包含后面那段的文件（Git 跟踪的和未被忽略的未跟踪文件，文件名以那段开头的在前），最多 8 个。工作区的文件清单（`git ls-files`，连同每个路径的小写形式）在服务里留 3 秒（`App::files`，`acp_view::FileIndex`），边打字边问时不再每次列一遍整个仓库（5 万个文件：首次约 39 毫秒，之后约 1 毫秒）；列的时候不占着别的工作区，也不占着这个 Run 的视图（只在取 Agent 的命令时用一下），列失败的不留。其他草稿没有建议。
 - `completion` 是选中这一行后的草稿，客户端直接换上。
 - `ghost` 是草稿正好是选中的命令加一个空格（`/review `）时，这个命令还要的参数提示。
+- 命令是这个会话最新的 `session.commands`。`note` 是列表上方的一行说明，命令不是开着的会话自己的时候才有：会话已关闭时用它上一次的命令（「上次会话的命令，接上后可能有变」）；这个会话还没给过命令时，用同一个 Agent 连接在本机任何 Run 里最近一次给的（「这个 Agent 上次会话的命令，会话打开后可能有变」）。Run 不存在时返回 404。
 
 <a id="inbox"></a>
 ## 收件箱

@@ -61,7 +61,7 @@ Janus 读取的 Agent 能力：
 | --- | --- | --- |
 | Janus → Agent | `initialize` | 握手 |
 | Janus → Agent | `session/new` | 打开会话，带 `cwd`、`mcpServers`、`_meta` |
-| Janus → Agent | `session/load` | 回到原来的会话，带 `sessionId`、`cwd`、`mcpServers`、`_meta`；历史回放的更新被丢弃（等到 0.5 秒没有新消息，最多 10 秒），期间 Agent 的请求一律回复错误 |
+| Janus → Agent | `session/load` | 回到原来的会话，带 `sessionId`、`cwd`、`mcpServers`、`_meta`；历史回放的更新被丢弃（等到 0.5 秒没有新消息，最多 10 秒），只有其中最后一份斜杠命令（`available_commands_update`）不是历史，放回去交给接下来读这个会话的地方记录；期间 Agent 的请求一律回复错误 |
 | Janus → Agent | `session/set_config_option` | 设置模型、推理强度和其他会话控制项；会话进行中用户也可以切换，见[会话中切换控制项](#session_controls) |
 | Janus → Agent | `session/set_mode` | 为通过 session modes 声明的控制项设置模式 |
 | Janus → Agent | `session/prompt` | 发送一轮提示：一个文字块；Agent 声明了 `promptCapabilities.image` 时，后面附上文字点名的图片块，见[图片附件](../domains/20261031-run_lifecycle.md#attachments)；文字里以 `@路径` 提到的工作区文件，每个附一个 `resource_link` 块（`file://` 绝对路径，`name` 是相对路径），ACP 要求所有 Agent 都支持这种块 |
@@ -161,7 +161,7 @@ Janus 把会话的更新转成事件（`acp_view.rs`），应用照着显示，�
 
 一轮结束时（正常返回、出错、被打断或 Run 被停止）还没回来的调用，Janus 照 ACP 对客户端的要求记为 `cancelled`（`end_calls`）。同一次调用的 `tool_call_update` 合进 Janus 记着的这次调用（`acp_view::merge_call`）：没给的字段不变；`_meta` 按 JSON merge patch（RFC 7396）合并，没提到的键不变，值为 `null` 的键删除，对象逐键合并；`_meta.terminal_output_delta` 的输出接在已有输出后面，记为 `_meta.terminal_output`（整段的 `terminal_output` 直接替换）。命令的输出、实时帧里运行中的输出都从这里读。
 | `plan` | `agent.plan` | 计划的全部条目（`content`、`status`、`priority`）；和上一份相同时不记录 |
-| `available_commands_update` | `session.commands` | 斜杠命令（`name` 不带 `/`、`description`、`hint`）；官方适配器给 AIR 客户端的 Skill 命令带 `_meta.jetbrains.air.kind: "skill"`，记为 `skill: true`，应用据此把 Skill 单独分组；和上一份相同时不记录 |
+| `available_commands_update` | `session.commands` | 斜杠命令（`name` 不带 `/`、`description`、`hint`）；官方适配器给 AIR 客户端的 Skill 命令带 `_meta.jetbrains.air.kind: "skill"`，记为 `skill: true`，应用据此把 Skill 单独分组。Agent 什么时候发都记：一轮中、两轮之间（对话等用户的消息时，例如 Claude Code 在会话打开后、找到新 Skill 时发）和 `session/load` 之后（`App::record_commands`）；和这个会话上一次记录的相同时不记录，这份记录按会话保存，新会话从头记 |
 | `current_mode_update` | `session.control` | Agent 自己切换了模式 |
 | `config_option_update` | `session.controls` | 选项变了，记录整份新的选项 |
 | `usage_update`；`session/prompt` 返回的 `usage` 和 `_meta.quota.model_usage` | `session.usage` | 上下文快照（`used`、`size`、可选 `cost`）；一轮的 token（`inputTokens`、`outputTokens`、`totalTokens`、`cachedReadTokens`、`cachedWriteTokens`、`thoughtTokens`）和按模型的 `models` |

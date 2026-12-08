@@ -722,6 +722,9 @@ pub(super) struct RunState {
     /// Sessions whose agent can take a message into the running turn. Only they get board pushes
     /// and conflict notices: queued until the turn ends, a notice would arrive after the fact.
     pub(super) steerable: HashSet<SessionKey>,
+    /// The command list each session last recorded (`session.commands`), so an unchanged one is
+    /// not recorded again; a new session of the key starts without one (`open_session`).
+    pub(super) commands: HashMap<SessionKey, String>,
     /// What each task left in the workspace: the files it edited, who edited each file last,
     /// and the conflicts already reported (see `traces`).
     pub(super) traces: crate::traces::Traces,

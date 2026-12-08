@@ -445,6 +445,10 @@ final class RunModel {
                         if e.seq != self.lastSeq + 1 { self.reload(); return }
                         self.lastSeq = e.seq
                         if self.log?.last.map({ $0.seq == e.seq - 1 }) == true { self.log?.append(e) }
+                        // A session offered other commands: a command list open in a composer is asked for again.
+                        if e.type == .sessionCommands {
+                            for (target, draft) in self.sessionDrafts where draft.hasPrefix("/") { self.suggest(target, draft: draft) }
+                        }
                         self.scheduleLoad()
                     }
                 }

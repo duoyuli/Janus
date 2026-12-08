@@ -92,6 +92,43 @@ pub fn argument_hint(draft: &str, commands: &[Command]) -> Option<String> {
     commands.iter().find(|c| c.name == name && !c.hint.is_empty()).map(|c| c.hint.clone())
 }
 
+/// Whose list the composer's commands are.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Said {
+    /// The open session's.
+    Now,
+    /// The conversation's last session's, which has closed: reopened, it may offer others.
+    Before,
+    /// The conversation's session has offered none yet: the newest list its Agent offered in any
+    /// run on this Mac.
+    Elsewhere,
+}
+
+/// The slash commands a conversation's composer offers, and whose list they are.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Menu {
+    pub commands: Vec<Command>,
+    pub said: Said,
+}
+
+impl Menu {
+    /// Above a list that is not the open session's own: it may change once a session is open.
+    // @project-doc docs/architecture/20261206-macos_run_page.md#session_view
+    fn note(&self, l: Lang) -> Option<String> {
+        match self.said {
+            Said::Now => None,
+            Said::Before => {
+                Some(l.pick("上次会话的命令，接上后可能有变", "From the last session; may change once it reopens"))
+            }
+            Said::Elsewhere => Some(l.pick(
+                "这个 Agent 上次会话的命令，会话打开后可能有变",
+                "From this Agent's last session; may change once this one opens",
+            )),
+        }
+        .map(str::to_string)
+    }
+}
+
 /// One suggestion.
 #[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct Suggestion {
@@ -111,14 +148,19 @@ pub struct Suggestions {
     pub rows: Vec<Suggestion>,
     /// The arguments a command picked from the list still takes.
     pub ghost: Option<String>,
+    /// Over the commands, when they are not the open session's own (`Menu::note`).
+    pub note: Option<String>,
 }
 
-/// The suggestions for `draft` given the agent's `commands`; `files` finds the workspace files
+/// The suggestions for `draft` given the commands of `menu`; `files` finds the workspace files
 /// whose path contains what follows `@`, best first.
-pub fn suggestions(commands: &[Command], draft: &str, l: Lang, files: impl FnOnce(&str) -> Vec<String>) -> Suggestions {
+pub fn suggestions(menu: &Menu, draft: &str, l: Lang, files: impl FnOnce(&str) -> Vec<String>) -> Suggestions {
+    let commands = &menu.commands;
     let ghost = argument_hint(draft, commands);
+    let mut note = None;
     let rows = match asking(draft) {
         Some(Asking::Command(q)) => {
+            note = menu.note(l);
             let headed = q.is_empty() && commands.iter().any(|c| c.skill);
             let mut last: Option<bool> = None;
             rank(commands, &q)
@@ -158,5 +200,8 @@ pub fn suggestions(commands: &[Command], draft: &str, l: Lang, files: impl FnOnc
             .collect(),
         None => vec![],
     };
-    Suggestions { rows, ghost }
+    if rows.is_empty() {
+        note = None;
+    }
+    Suggestions { rows, ghost, note }
 }
