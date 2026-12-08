@@ -4,6 +4,34 @@ Janus 的版本按日期命名，新版本写在最上面，每节列出这一�
 
 Janus versions are named by date, newest first. Each section lists the changes of that version: what people can see, and bug fixes, performance and stability improvements (internal ones included), in Chinese and then in English. Write the section for a version in `CHANGELOG.md` before releasing it: the `Release` workflow uses that section as the GitHub Release notes and fails when there is no `## <version>` section. A release candidate (RC) gets a section too, titled with its version (`## 2026.11.27-rc.1`); when its changes ship in a stable version, merge those RC sections into the stable one. See [CI and releases](docs/operations/20261101-ci_release.md#release) for the format and the release steps. This file keeps the current month; earlier versions are archived by month in [docs/changelog/](docs/changelog/): [November 2026](docs/changelog/CHANGELOG-2026-11.md).
 
+## 2026.12.08.7
+
+- 改进：工具调用每行前有图标，写明用了多久；命令带退出码和 Agent 写的用途，失败的调用用红框标出；经 MCP 的调用写成「用 服务器 · 工具」，点开能直接打开调用涉及的文件。一轮结束时还没回来的调用记成「已取消」，不再一直转圈。
+- 改进：工具调用存完整的输入和输出的最后 16000 字，点开能看全；留不下时写明留了多少。
+- 改进：Agent 的回复存全文，长回复的结尾不会丢。思考结束后收成一行「想了 N 秒」。
+- 改进：Agent 因为长度、步数上限或拒绝提前停下这一轮时，会话里写明原因；Agent 发的提示（例如某个 MCP 服务器不可用）在会话里显示为一行。
+- 改进：审批照 Agent 给的标题和说明显示，Agent 建议拒绝的默认选拒绝；输入框为空时 ⌘↩ 批准、⌘⌫ 拒绝，有多个请求时可以前后翻；等你审批的那一步在会话里标出「等你审批」。请求的文字统一由服务端写。
+- 改进：对话的回复在等你时发系统通知，处理后收回通知。
+- 改进：手机网页上的审批卡显示改动的 diff，表单可以取消；在别处已经回答过的请求，网页上写明「这个请求已经在别处回答了」。
+- 改进：排队的斜杠命令各自单独一轮发出，不再和别的消息拼成一段文字；插话没等到 Agent 确认时不再重发，会话里写明可能已经读到。
+- 改进：斜杠菜单按来源分组（Agent、Skill、Janus），会话关闭后仍能用上次的命令列表，并写明它可能已经变了；以 `/` 开头却不是命令的草稿发不出去，输入框下提示在 `/` 前加空格。
+- 改进：新增 `/janus:mcp` 和 `/janus:skills`，查看这个会话拿到了哪些 MCP 服务器和 Skill。资源库里能看到每个 MCP 服务器的工具，导入的 Skill 以只读方式打开。
+- 改进：会话控件（模式、模型等）切换后按会话给的名字显示，不再显示内部 id。
+- 修复：之前失败的任务补上失败原因，按它当时写下的文字分为「会话结束」「没能开始」和「失败」（数据版本 76）。
+
+- Improved: each tool call row has an icon and says how long it took; a command shows its exit code and what the agent said it is for, a failed call sits in a red outline, a call through MCP reads "Used server · tool", and the files a call names open from it. A call still out when its turn ends is recorded as cancelled instead of spinning on.
+- Improved: a tool call keeps its whole input and the last 16,000 characters of its output, shown when opened; when more was cut, it says how much was kept.
+- Improved: an agent's reply is kept whole, its end included. A finished thought folds to one line, "Thought for N s".
+- Improved: when an agent stops a turn short (its length or step limit, or a refusal), the session says why; a notice the agent sends (an MCP server unavailable, say) shows as a line in the session.
+- Improved: approvals show the title and description the agent gives, with Deny preselected when the agent suggests it; with the composer empty, ⌘↩ approves and ⌘⌫ denies, several requests can be paged through, and the step waiting for approval is marked "Awaiting approval" in the session. The server words every request.
+- Improved: a chat reply waiting for you sends a notification, taken back once you've handled it.
+- Improved: on the phone, the approval card shows the diff, a form can be cancelled, and a request already answered elsewhere says so.
+- Improved: queued slash commands go in as turns of their own, never joined to other messages; a steer the agent never confirmed is not sent again, and the session says it may have been read.
+- Improved: the slash menu is grouped by source (Agent, Skill, Janus); a closed session's last command list stays usable, marked as possibly changed; a draft starting with `/` that names no command can't be sent, and the hint says to put a space before the `/`.
+- Improved: new `/janus:mcp` and `/janus:skills` show which MCP servers and skills reached a session. The library lists each MCP server's tools, and imported skills open read-only.
+- Improved: a switched session control (mode, model and the like) is named as the session offered it, not by its internal id.
+- Fixed: earlier failed tasks get their failure reason, from the text they recorded: session ended, could not start, or failed (data version 76).
+
 ## 2026.12.08.6
 
 - 修复：管家写 Wiki 时没认出 GitHub 的 OAuth 令牌和应用令牌（`gho_`、`ghs_` 开头），这类令牌可能被写进 Wiki；现在和团队记忆用同一套检查，都会拒绝。
