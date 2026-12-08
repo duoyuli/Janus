@@ -1181,8 +1181,7 @@ async fn a_brief_goes_to_wechat_only_when_chosen_within_24_hours_and_else_when_t
 }
 
 #[tokio::test]
-async fn only_the_latest_brief_waiting_goes_when_the_person_writes() {
-    use crate::db::WeixinDelivery;
+async fn the_brief_written_again_today_is_the_one_that_goes_when_the_person_writes() {
     let (url, s) = stand_in().await;
     let app = ready("briefs-waiting", &url);
     connected(&app, &url, &s).await;
@@ -1201,12 +1200,10 @@ async fn only_the_latest_brief_waiting_goes_when_the_person_writes() {
         .push_back(json!({ "ret": 0, "get_updates_buf": "c2", "msgs": [said(2, "me", "在吗", "ctx-2")] }));
     until("the brief and the answer", || s.lock().unwrap().sent.len() == 3).await;
     assert!(texts_sent(&s)[1].1.ends_with(&app.db.message(&newer).unwrap().unwrap().text));
-    assert_eq!(
-        app.db.outbox(&older).unwrap().map(|(d, _)| d),
-        Some(WeixinDelivery::Expired),
-        "an older one no longer goes"
+    assert!(
+        app.db.outbox(&older).unwrap().is_none() && app.db.message(&older).unwrap().is_none(),
+        "written again the same day, the earlier one is gone, and does not go"
     );
-    assert_eq!(brief_sent(&app, &older)["text"], "没发到微信：已超过 24 小时");
 
     // One waiting when Janus stopped goes when it starts again, while WeChat still takes it.
     context_aged(&app, 30);

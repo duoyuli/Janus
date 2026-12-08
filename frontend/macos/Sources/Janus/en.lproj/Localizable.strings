@@ -1612,7 +1612,6 @@
 "管家" = "Steward";
 "读你这台电脑上的信息，每天写简报、找出要跟进的事、写你的个人 Wiki" = "Reads what's on this Mac, writes a daily brief, finds what to follow up and keeps your personal wiki";
 "还没有操作记录。管家做的每件事都记在这里。" = "Nothing yet. Everything the steward does is listed here.";
-"马上从各个信息源收一遍新内容；平时系统通知每分钟、其他每 15 分钟自动收一次" = "Collect new items from every source now; it also does so every minute for notifications and every 15 minutes for the rest";
 "只读；你允许的文件夹会帮你整理。写简报和整理 Wiki 前都会看一遍。" = "Read only, except folders you let it tidy; each is also read before a brief is written or the wiki is organized.";
 "先选一个模型" = "First, pick a model";
 "接口类型" = "Endpoint type";
@@ -1907,3 +1906,5 @@
 "只查不收：回答你时用勾上的工具查" = "Look up only: the tools you ticked are used while answering you";
 "收什么" = "Collects";
 "改想收什么…" = "Change What to Collect…";
+"也收它的内容…" = "Collect From It Too…";
+"马上从每个信息源收一遍新内容，连接的账号和设成「也收」的 MCP 服务器也在内：它们由收集的 Agent 去收，会调用模型，要等一会儿。平时系统通知每分钟、账号每 5 或 15 分钟、其他每 15 分钟自动收一次" = "Collect what is new from every source now, connected accounts and MCP servers set to collect included: the collecting agent reads those, which calls the model and takes a while. Otherwise notifications come in every minute, accounts every 5 or 15 minutes, everything else every 15 minutes";

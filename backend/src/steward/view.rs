@@ -211,30 +211,26 @@ impl App {
         };
         let doing = *self.steward.doing.lock().unwrap();
         let install = self.sidecar_install();
-        // The conversation's agent first: what the person waits on.
-        let working = match (&install, doing.front.or(doing.back)) {
+        // What the conversation's agent is at: what the person waits on. The background's work
+        // shows where it lands (the wiki's line, an account's card, a folder's tidying).
+        let working = match (&install, doing.front) {
             (Install::Installing, _) => Some(tr!(
                 l,
                 "第一次用，正在准备管家的运行组件（约 100 MB）…",
                 "First use: getting the steward ready (about 100 MB)…"
             )),
-            (_, Some(job)) => Some(working_line(job, l)),
+            (_, Some(Job::Brief)) => Some(tr!(l, "正在写今天的简报…", "Writing today's brief…")),
+            (_, Some(_)) => Some(tr!(l, "正在想…", "Thinking…")),
             _ => None,
         };
         let failure = match &install {
             Install::Failed(e) => {
                 Some(tr!(l, "管家的运行组件没装好：{e}", "The steward's runtime did not install: {e}"))
             }
-            // The newest, saying which work it was and when: a brief that failed in the morning is
-            // not taken for the answer just given. A collection's is on its account's card.
-            _ => {
-                let failure = self.steward.failure.lock().unwrap();
-                [Job::Reply, Job::Brief, Job::Organize, Job::Review, Job::Merge]
-                    .iter()
-                    .filter_map(|&j| failure.get(&j).map(|f| (j, f)))
-                    .max_by_key(|(_, f)| f.at)
-                    .map(|(j, f)| failed_line(j, &f.why, &c.date_time(f.at, l), l))
-            }
+            // The conversation's newest, saying which and when: a brief that failed in the morning
+            // is not taken for the answer just given. The background's are on the wiki's line and
+            // the accounts' cards.
+            _ => self.failed_line(&[Job::Reply, Job::Brief], &c, l),
         };
 
         let names: std::collections::HashMap<&str, String> =
@@ -401,6 +397,7 @@ impl App {
         Ok(json!({
             "name": s.name(),
             "context": context_lines(reading, pages, did_today, l),
+            "look": look_button(self.steward.collecting_now.load(std::sync::atomic::Ordering::SeqCst), doing.back, l),
             "setup": {
                 "name": s.name,
                 "step": step,
@@ -584,29 +581,37 @@ fn unanswered_because(d: WeixinDelivery, l: Lang) -> Option<Value> {
     Some(json!({ "ok": false, "text": tr!(l, "没回答：{why}", "Not answered: {why}") }))
 }
 
-/// What the steward is at, as the page says it while it goes.
-fn working_line(job: Job, l: Lang) -> String {
-    match job {
-        Job::Reply => tr!(l, "正在想…", "Thinking…"),
-        Job::Brief => tr!(l, "正在写今天的简报…", "Writing today's brief…"),
-        Job::Organize => tr!(l, "正在整理新内容…", "Looking over what came in…"),
-        Job::Review => tr!(l, "正在回看 Wiki…", "Reviewing the wiki…"),
-        Job::Collect => tr!(l, "正在收集连接的账号…", "Collecting the connected accounts…"),
-        Job::Merge => tr!(l, "正在合并 Wiki 的冲突…", "Merging the wiki's conflicts…"),
-    }
+/// 「现在看一遍」 on the sources page: greyed with what holds it while a collection the person
+/// asked for, or the background's work, is under way; a look asked for then would only wait.
+fn look_button(collecting: bool, back: Option<Job>, l: Lang) -> Value {
+    let label = match back {
+        _ if collecting => Some(tr!(l, "正在收…", "Collecting…")),
+        Some(Job::Collect) => Some(tr!(l, "正在收…", "Collecting…")),
+        Some(Job::Organize | Job::Review | Job::Merge) => Some(tr!(l, "整理中", "Organizing")),
+        Some(Job::Reply | Job::Brief) | None => None,
+    };
+    json!({
+        "busy": label.is_some(),
+        "label": label.unwrap_or_else(|| tr!(l, "现在看一遍", "Look Now")),
+    })
 }
 
-/// What failed, as the page says it: which work, when, and why.
-fn failed_line(job: Job, why: &str, when: &str, l: Lang) -> String {
-    let what = match job {
-        Job::Reply => tr!(l, "回你的消息", "Answering your message"),
-        Job::Brief => tr!(l, "写简报", "Writing the brief"),
-        Job::Organize => tr!(l, "整理新内容", "Looking over what came in"),
-        Job::Review => tr!(l, "回看 Wiki", "Reviewing the wiki"),
-        Job::Collect => tr!(l, "收集连接的账号", "Collecting the connected accounts"),
-        Job::Merge => tr!(l, "合并 Wiki 的冲突", "Merging the wiki's conflicts"),
-    };
-    tr!(l, "{when} {what}没做成：{why}", "{what} failed ({when}): {why}")
+impl App {
+    /// The newest failure of `jobs`, as the page says it: which work, when, and why.
+    pub(super) fn failed_line(&self, jobs: &[Job], c: &Clock, l: Lang) -> Option<String> {
+        let failure = self.steward.failure.lock().unwrap();
+        let (job, f) = jobs.iter().filter_map(|&j| failure.get(&j).map(|f| (j, f))).max_by_key(|(_, f)| f.at)?;
+        let what = match job {
+            Job::Reply => tr!(l, "回你的消息", "Answering your message"),
+            Job::Brief => tr!(l, "写简报", "Writing the brief"),
+            Job::Organize => tr!(l, "整理新内容", "Looking over what came in"),
+            Job::Review => tr!(l, "回看 Wiki", "Reviewing the wiki"),
+            Job::Collect => tr!(l, "收集连接的账号", "Collecting the connected accounts"),
+            Job::Merge => tr!(l, "合并 Wiki 的冲突", "Merging the wiki's conflicts"),
+        };
+        let (when, why) = (c.date_time(f.at, l), &f.why);
+        Some(tr!(l, "{when} {what}没做成：{why}", "{what} failed ({when}): {why}"))
+    }
 }
 
 /// One format the model settings offer: its name with the path it requests, what the address

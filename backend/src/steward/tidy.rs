@@ -425,6 +425,8 @@ impl App {
             "every": s.tidy,
             "choices": TidyEvery::ALL.iter().map(|&e| json!({ "every": e, "label": every_label(e, l) })).collect::<Vec<_>>(),
             "line": line,
+            // A look asked for now waits for the background work under way.
+            "busy": self.steward.doing.lock().unwrap().back.is_some(),
             "note": tr!(
                 l,
                 "管家按这个频率看一次文件夹，提一份整理方案：新建文件夹、移动、把用不着的移到废纸篓。你确认之后才执行，可以撤销。",

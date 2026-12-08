@@ -460,6 +460,22 @@ pub struct AppAsked {
 }
 
 impl App {
+    /// Collect every source now, as the person asked (「现在看一遍」): connected accounts too, by
+    /// the collecting agent. One at a time; the page's button says it is under way (`look`) until
+    /// it is done, even when the person's request went away before.
+    pub async fn collect_steward_now(self: &Arc<Self>) -> Result<Value> {
+        if self.steward.collecting_now.swap(true, std::sync::atomic::Ordering::SeqCst) {
+            anyhow::bail!("正在收，等这一遍收完");
+        }
+        self.steward_changed();
+        let app = self.clone();
+        tokio::spawn(async move {
+            let _done = CollectedNow(app.clone());
+            app.collect_steward(SourceKind::ALL).await
+        })
+        .await?
+    }
+
     /// Collect every enabled source of `kinds` now, one after the other, and the connected
     /// accounts in one run of their agent; how each went is kept for the view, which hears of it
     /// only when something came in or a source's error changed. Nothing is collected before the
@@ -810,5 +826,15 @@ impl App {
             "The notifications of the apps ticked come in every minute, and the looks over what came in turn them into follow-ups and the wiki. They stay on this Mac, and go to your model when looked over."
         );
         Ok(json!({ "apps": apps, "line": line, "note": note }))
+    }
+}
+
+/// Ends a collection the person asked for, however it ended: the page's button comes back.
+struct CollectedNow(Arc<App>);
+
+impl Drop for CollectedNow {
+    fn drop(&mut self) {
+        self.0.steward.collecting_now.store(false, std::sync::atomic::Ordering::SeqCst);
+        self.0.steward_changed();
     }
 }

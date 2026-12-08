@@ -394,6 +394,9 @@ def steward(ctx, c):
     st = app.do("open steward", "steward-page sources", "steward-collect", "shot steward-notice")
     c(re.fullmatch(r"收进 \d+ 条新内容|没有新内容", st.get("toast") or "") is not None and drawn(app.picture("steward-notice")),
       f"「现在看一遍」之后右上角的通知写着服务端给的「{st.get('toast')}」（steward-notice.png）")
+    st = same("「现在看一遍」收完后按钮回来，和服务端一致", lambda a: a["look"])
+    c(st["steward"]["look"] == {"label": "现在看一遍", "busy": False} and st["steward"]["working"] is None,
+      "收完之后「现在看一遍」又能点；收集不算对话里的 Agent 在干活，对话里不写")
     app.do("open steward", "steward-brief-at 07:45")
     st = same("应用改了简报时间，和服务端一致", lambda a: (a["setup"]["briefAt"], a["setup"]["briefLine"]))
     c(st["steward"]["setup"]["briefAt"] == "07:45" and st["steward"]["setup"]["briefLine"] == "每天 07:45",

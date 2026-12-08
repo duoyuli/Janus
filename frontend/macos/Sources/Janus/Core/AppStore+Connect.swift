@@ -93,6 +93,8 @@ extension AppStore {
             // Signing in again goes to the step that signs in; a step this kind has not, to the first after the first.
             let wanted = key == "login" ? ["password", "login", "check", "allow"] : key == "want" ? ["want", "tools", "use"] : [key]
             c.step = keys.firstIndex { wanted.contains($0) } ?? 1
+            // Asked to collect from a server only looked into: that is the choice to confirm.
+            if key == "use" { c.collects = true }
             stewardConnect = c
         } catch {
             show(L.text("没打开：\(error.localizedDescription)"))

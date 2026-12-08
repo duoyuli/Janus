@@ -483,6 +483,7 @@ struct ConnectorStatusAction: View {
         switch source["connector"]["status"]["kind"].str {
         case "login": Button(source["connector"]["signInAgain"].str) { Task { await store.connectAgain(source, at: "login") } }
         case "down": Button(L.text("再试一次")) { Task { await store.collectSteward() } }
+            .disabled(store.steward?["look"]["busy"].truthy ?? false)
         case "newTools": Button(L.text("看看")) { Task { await store.connectAgain(source, at: "tools") } }
         default: EmptyView()
         }

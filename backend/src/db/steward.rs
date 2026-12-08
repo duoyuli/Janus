@@ -532,13 +532,13 @@ impl Db {
         Ok(n > 0)
     }
 
-    /// The latest brief, if any.
-    pub fn latest_brief(&self) -> Result<Option<Message>> {
+    /// The latest brief written before `at`, if any.
+    pub fn brief_before(&self, at: i64) -> Result<Option<Message>> {
         let conn = self.0.lock().unwrap();
         Ok(conn
             .query_row(
-                "SELECT id, text, at FROM steward_messages WHERE kind = 'brief' ORDER BY at DESC LIMIT 1",
-                [],
+                "SELECT id, text, at FROM steward_messages WHERE kind = 'brief' AND at < ?1 ORDER BY at DESC LIMIT 1",
+                params![at],
                 |r| {
                     Ok(Message {
                         id: r.get(0)?,
@@ -552,6 +552,22 @@ impl Db {
                 },
             )
             .optional()?)
+    }
+
+    /// Delete the briefs written from `at` on, with their log rows and what was to take them to
+    /// WeChat: a day has one brief, and the one written again takes the place of the earlier.
+    pub fn drop_briefs_since(&self, at: i64) -> Result<()> {
+        let mut conn = self.0.lock().unwrap();
+        let tx = conn.transaction()?;
+        tx.execute(
+            "DELETE FROM steward_weixin_outbox WHERE message IN
+                 (SELECT id FROM steward_messages WHERE kind = 'brief' AND at >= ?1)",
+            params![at],
+        )?;
+        tx.execute("DELETE FROM steward_messages WHERE kind = 'brief' AND at >= ?1", params![at])?;
+        tx.execute("DELETE FROM steward_log WHERE kind = ?1 AND at >= ?2", params![LogKind::Brief.as_str(), at])?;
+        tx.commit()?;
+        Ok(())
     }
 
     /// Delete one brief; whether there was one.

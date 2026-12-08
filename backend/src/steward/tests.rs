@@ -674,7 +674,7 @@ async fn the_brief_comes_at_its_time_once_a_day() {
     folder(&app, &f);
     app.save_steward_settings(typed(json!({ "briefAt": "" }))).unwrap();
     app.steward_tick().await.unwrap();
-    assert!(app.db.latest_brief().unwrap().is_none(), "turned off, no brief");
+    assert!(app.db.brief_before(i64::MAX).unwrap().is_none(), "turned off, no brief");
     app.save_steward_settings(typed(json!({ "briefAt": "00:00" }))).unwrap();
     // A brief that failed today is not tried again every minute; one that failed yesterday is.
     let failed = |at: i64| {
@@ -683,11 +683,11 @@ async fn the_brief_comes_at_its_time_once_a_day() {
     };
     failed(crate::util::now_ms());
     app.steward_tick().await.unwrap();
-    assert!(app.db.latest_brief().unwrap().is_none(), "failed today: not again today");
+    assert!(app.db.brief_before(i64::MAX).unwrap().is_none(), "failed today: not again today");
     failed(app.clock().today().0 - 1);
     app.steward_tick().await.unwrap();
-    crate::testkit::until("the brief", || app.db.latest_brief().unwrap().is_some()).await;
-    let brief = app.db.latest_brief().unwrap().unwrap();
+    crate::testkit::until("the brief", || app.db.brief_before(i64::MAX).unwrap().is_some()).await;
+    let brief = app.db.brief_before(i64::MAX).unwrap().unwrap();
     assert!(brief.text.starts_with("今日简报：") && brief.text.contains("meeting.md"), "{}", brief.text);
     app.steward_tick().await.unwrap();
     assert_eq!(app.db.messages(0).unwrap().len(), 1, "once a day");
@@ -696,7 +696,7 @@ async fn the_brief_comes_at_its_time_once_a_day() {
     assert!(app.drop_steward_brief(&brief.id).unwrap());
     assert!(!app.drop_steward_brief(&brief.id).unwrap(), "no brief to delete twice");
     app.steward_tick().await.unwrap();
-    assert!(app.db.latest_brief().unwrap().is_none(), "a deleted brief is not written again the same day");
+    assert!(app.db.brief_before(i64::MAX).unwrap().is_none(), "a deleted brief is not written again the same day");
     let view = app.steward_view(Lang::Zh, None).unwrap();
     assert!(view["briefs"].as_array().unwrap().is_empty(), "{view}");
     let row = &view["log"][0]["rows"][0];
@@ -793,8 +793,10 @@ async fn it_looks_over_what_came_in_at_the_interval_chosen() {
         .insert(super::work::Job::Organize, super::Failure { at: 0, why: "模型不可用".into() });
     app.save_steward_settings(typed(json!({ "briefAt": "00:00" }))).unwrap();
     app.steward_tick().await.unwrap();
-    crate::testkit::until("the brief is written after a failed look", || app.db.latest_brief().unwrap().is_some())
-        .await;
+    crate::testkit::until("the brief is written after a failed look", || {
+        app.db.brief_before(i64::MAX).unwrap().is_some()
+    })
+    .await;
 }
 
 #[tokio::test]
@@ -872,7 +874,7 @@ async fn every_brief_is_kept_with_what_it_did_and_what_happened_after() {
     folder(&app, &f);
     app.collect_steward(SourceKind::ALL).await.unwrap();
     app.steward_brief().await.unwrap();
-    let first = app.db.latest_brief().unwrap().unwrap();
+    let first = app.db.brief_before(i64::MAX).unwrap().unwrap();
 
     let view = app.steward_view(Lang::Zh, None).unwrap();
     let b = &view["brief"];
@@ -898,18 +900,69 @@ async fn every_brief_is_kept_with_what_it_did_and_what_happened_after() {
     let changes = brief["changes"].as_array().unwrap();
     assert!(changes.iter().any(|c| c["page"] == "我" && c["who"] == "你（经管家）"), "{brief}");
 
-    // A second brief: the list keeps both, and the first is still there to look back at.
+    // Written again the same day: it takes the first one's place, in the list, the log and the
+    // conversation's line; a day has one brief.
     std::thread::sleep(std::time::Duration::from_millis(5));
     app.steward_brief().await.unwrap();
     let view = app.steward_view(Lang::Zh, None).unwrap();
-    assert_eq!(view["briefs"].as_array().unwrap().len(), 2);
-    assert_ne!(view["brief"]["id"], first.id.as_str(), "the latest shows by default");
-    let back = app.steward_view(Lang::Zh, Some(&first.id)).unwrap()["brief"].clone();
-    assert_eq!(back["id"], first.id.as_str(), "{back}");
+    let briefs = view["briefs"].as_array().unwrap();
+    assert_eq!(briefs.len(), 1, "{briefs:?}");
+    assert_ne!(view["brief"]["id"], first.id.as_str(), "the one written again");
+    assert!(view["brief"]["meta"].as_str().unwrap().contains("收进了 notes 1 条"), "counted from before today, again");
+    let logged: Vec<&Value> =
+        view["log"][0]["rows"].as_array().unwrap().iter().filter(|r| r["action"] == "brief").collect();
     assert!(
-        view["log"][0]["rows"].as_array().unwrap().iter().any(|r| r["action"] == "brief"),
-        "the log names its briefs"
+        logged.len() == 1 && logged[0]["target"] == view["brief"]["id"],
+        "one log row, the new brief's: {logged:?}"
     );
+    let lines: Vec<&Value> = view["messages"].as_array().unwrap().iter().filter(|m| m["kind"] == "brief").collect();
+    assert!(lines.len() == 1 && lines[0]["parts"]["brief"] == view["brief"]["id"], "{lines:?}");
+}
+
+/// The conversation shows only what its own agent is at and what failed there; the background's
+/// work and failures show where they land, and 「现在看一遍」 is greyed, saying what holds it.
+#[tokio::test]
+async fn the_conversation_shows_its_own_work_and_the_background_shows_elsewhere() {
+    use super::work::Job;
+    let (app, _d) = ready("lanes");
+    let doing = |front, back| *app.steward.doing.lock().unwrap() = super::work::Doing { front, back };
+    let view = || app.steward_view(Lang::Zh, None).unwrap();
+    let look = |v: &Value| (v["look"]["label"].as_str().unwrap().to_string(), v["look"]["busy"].as_bool().unwrap());
+
+    doing(None, Some(Job::Collect));
+    let v = view();
+    assert!(v["working"].is_null(), "an account collected is not the conversation's: {}", v["working"]);
+    assert_eq!(look(&v), ("正在收…".into(), true));
+    doing(None, Some(Job::Organize));
+    let v = view();
+    assert!(v["working"].is_null());
+    assert_eq!(look(&v), ("整理中".into(), true));
+    assert_eq!(v["wiki"]["status"]["line"], "正在整理新内容…", "it shows on the wiki's line");
+    doing(Some(Job::Reply), None);
+    let v = view();
+    assert_eq!(v["working"], "正在想…");
+    assert_eq!(look(&v), ("现在看一遍".into(), false));
+    doing(None, None);
+
+    // A look that failed is said on the wiki's line, not in the conversation.
+    app.note_failure(Job::Organize, Some(&anyhow::anyhow!("模型不可用")));
+    let v = view();
+    assert!(v["failure"].is_null(), "{}", v["failure"]);
+    assert!(
+        v["wiki"]["status"]["failure"].as_str().unwrap().ends_with("整理新内容没做成：模型不可用"),
+        "{}",
+        v["wiki"]["status"]
+    );
+    app.note_failure(Job::Reply, Some(&anyhow::anyhow!("超时")));
+    assert!(view()["failure"].as_str().unwrap().contains("回你的消息没做成"));
+
+    // The person's look: one at a time, the button back once it is done.
+    app.steward.collecting_now.store(true, std::sync::atomic::Ordering::SeqCst);
+    assert_eq!(look(&view()), ("正在收…".into(), true));
+    assert!(app.collect_steward_now().await.is_err(), "a second waits for the first");
+    app.steward.collecting_now.store(false, std::sync::atomic::Ordering::SeqCst);
+    app.collect_steward_now().await.unwrap();
+    assert_eq!(look(&view()), ("现在看一遍".into(), false));
 }
 
 #[tokio::test]

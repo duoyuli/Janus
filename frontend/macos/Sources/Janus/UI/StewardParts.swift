@@ -116,9 +116,9 @@ struct StewardSources: View {
                     Label(L.text("添加"), systemImage: "plus")
                 }
                 .fixedSize()
-                Button(L.text("现在看一遍")) { Task { await store.collectSteward() } }
-                    .disabled(sources.isEmpty)
-                    .help(L.text("马上从各个信息源收一遍新内容；平时系统通知每分钟、其他每 15 分钟自动收一次"))
+                Button(view["look"]["label"].str) { Task { await store.collectSteward() } }
+                    .disabled(sources.isEmpty || view["look"]["busy"].truthy)
+                    .help(L.text("马上从每个信息源收一遍新内容，连接的账号和设成「也收」的 MCP 服务器也在内：它们由收集的 Agent 去收，会调用模型，要等一会儿。平时系统通知每分钟、账号每 5 或 15 分钟、其他每 15 分钟自动收一次"))
                 Spacer(minLength: 0)
             }
             Text(L.text("只读；你允许的文件夹会帮你整理。写简报和整理 Wiki 前都会看一遍。"))
@@ -248,6 +248,9 @@ struct StewardSourceCard: View {
                     if !connector.isNull {
                         if !connector["want"].isNull {
                             Button(L.text("改想收什么…")) { Task { await store.connectAgain(source, at: "want") } }
+                        } else if connector["preset"].str == "custom" {
+                            // Only looked into so far: collecting it starts with what the person wants.
+                            Button(L.text("也收它的内容…")) { Task { await store.connectAgain(source, at: "use") } }
                         }
                         Button(L.text("重新登录…")) { Task { await store.connectAgain(source, at: "login") } }
                     }

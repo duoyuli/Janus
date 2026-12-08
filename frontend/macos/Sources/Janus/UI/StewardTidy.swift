@@ -28,7 +28,7 @@ struct FolderTidy: View {
             } else if t["every"].str != "off" {
                 Button(L.text("现在看看")) { Task { await store.tidyStewardNow(id) } }
                     .controlSize(.small)
-                    .disabled(store.steward?["working"].string != nil)
+                    .disabled(t["busy"].truthy)
             }
         }
         .help(t["note"].str)

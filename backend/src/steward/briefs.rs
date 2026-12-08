@@ -105,7 +105,9 @@ impl App {
             return Ok(None);
         }
         let l = self.language();
-        let since = self.db.latest_brief()?.map(|b| b.at).unwrap_or_else(|| now_ms() - DAY_MS);
+        // Since the brief before today's: one written again today covers the whole day again.
+        let (midnight, _) = self.clock().today();
+        let since = self.db.brief_before(midnight)?.map(|b| b.at).unwrap_or_else(|| now_ms() - DAY_MS);
         let materials = match self.brief_materials(since, l) {
             Ok(m) => m,
             Err(e) => {
@@ -193,10 +195,13 @@ impl App {
     }
 
     /// Keep `m`, the agent's answer to the ask for the brief, as the brief: with how much came in
-    /// for it since the last one (items go, the count stays), logged, and on its way to WeChat
+    /// for it since the brief before today's (items go, the count stays), logged, and on its way to WeChat
     /// when the person chose so.
     pub(super) fn keep_brief(&self, m: &Message) -> Result<()> {
-        let from = self.db.latest_brief()?.map(|b| b.at).unwrap_or(m.at - DAY_MS);
+        // A day has one brief: today's written again takes the earlier one's place.
+        let (midnight, _) = self.clock().today();
+        self.db.drop_briefs_since(midnight)?;
+        let from = self.db.brief_before(midnight)?.map(|b| b.at).unwrap_or(m.at - DAY_MS);
         let names: HashMap<String, String> =
             self.db.list::<super::Source>()?.into_iter().map(|s| (s.id.clone(), s.label(self.language()))).collect();
         let collected: Vec<SourceCount> = self

@@ -409,6 +409,9 @@ pub struct StewardState {
     /// Whether the brief was asked for and is not answered yet: a second (the person's "write
     /// now", or the minute's check) is not asked.
     pub(crate) briefing: std::sync::atomic::AtomicBool,
+    /// Whether a collection the person asked for (「现在看一遍」) is under way: a second waits for
+    /// it, and the page says so until it is done.
+    pub(crate) collecting_now: std::sync::atomic::AtomicBool,
     /// How each source's last collection went, by source id.
     pub(crate) collected: Mutex<HashMap<String, sources::Collected>>,
     /// One lock a source, held while it is collected: the minute's collection and the person's

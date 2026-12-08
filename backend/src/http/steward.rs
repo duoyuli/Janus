@@ -89,7 +89,7 @@ async fn test(State(app): State<Arc<App>>) -> ApiResult {
 }
 
 async fn collect(State(app): State<Arc<App>>) -> ApiResult {
-    reply(app.collect_steward(crate::steward::SourceKind::ALL).await?)
+    reply(app.collect_steward_now().await?)
 }
 
 async fn brief(State(app): State<Arc<App>>) -> ApiResult {

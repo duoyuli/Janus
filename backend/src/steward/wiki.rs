@@ -21,6 +21,7 @@ mod tests;
 use page::{Lines, PageKind};
 use store::{Author, Commit, Page, Store, title};
 
+use super::work::Job;
 use crate::db::{LogData, Suggestion, SuggestionAction, SuggestionState, WikiLog};
 use crate::lang::{Lang, tr};
 use crate::orchestrator::App;
@@ -601,9 +602,9 @@ impl App {
             true => c.time(t),
             false => c.date_time(t, l),
         };
-        let line = if doing == Some(super::work::Job::Organize) {
+        let line = if doing == Some(Job::Organize) {
             tr!(l, "正在整理新内容…", "Looking over what came in…")
-        } else if doing == Some(super::work::Job::Review) {
+        } else if doing == Some(Job::Review) {
             tr!(l, "正在回看 Wiki…", "Reviewing the wiki…")
         } else {
             let every = i64::from(s.organize_minutes) * 60 * 1000;
@@ -618,6 +619,8 @@ impl App {
             "line": line,
             // A look asked for now waits for the background work under way.
             "busy": doing.is_some(),
+            // The background's newest failure; it goes once that work goes well.
+            "failure": self.failed_line(&[Job::Organize, Job::Review, Job::Merge], c, l),
             "action": tr!(l, "现在整理", "Organize now"),
             // Read after the interval the person picks: 「每 30 分钟」看一遍…
             "note": tr!(
