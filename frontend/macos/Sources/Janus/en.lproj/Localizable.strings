@@ -901,6 +901,7 @@
 "已准备好 · %lld 个工具" = "Ready · %lld tools";
 "启动失败：%@" = "Failed to start: %@";
 "重新准备" = "Prepare Again";
+"只读查看 SKILL.md" = "View SKILL.md (read-only)";
 "同一任务共用一个进程，用到才启动" = "Shared per run, starts on first use";
 "资源类型" = "Resource Type";
 "Skill %lld" = "Skills %lld";

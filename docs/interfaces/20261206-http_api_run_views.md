@@ -6,6 +6,7 @@
 
 - [Run 的视图](#run_view)：修改 `GET /api/runs/{id}/view` 或 `backend/src/run_view.rs` 给出的字段时阅读。
 - [输入框的建议](#run_suggest)：修改会话输入框对草稿的建议时阅读。
+- [会话的资源](#run_resources)：修改 `/janus:mcp`、`/janus:skills` 读的会话资源时阅读。
 - [收件箱](#inbox)：修改收件箱的接口、条目或已读时阅读。
 - [用量账本](#run_usage)：修改一个 Run 的用量接口时阅读。
 - [用量账单](#usage_bill)：修改按时间段的用量账单接口时阅读。
@@ -89,14 +90,35 @@
 `GET /api/runs/{id}/suggest?key=<task:<id>|agent:<id>>&draft=<草稿>&lang=<zh|en>` 返回会话 `key` 的输入框对草稿的建议（`backend/src/run_view/suggest.rs`）：
 
 ```json
-{ "rows": [{ "label": "/review", "detail": "审查改动 · 参数：要审查什么", "group": "Agent 命令", "source": "agent", "from": "Agent", "completion": "/review " }], "ghost": null, "note": null, "blocked": null }
+{ "rows": [{ "label": "/review", "detail": "审查改动 · 参数：要审查什么", "group": "Agent 命令", "source": "agent", "from": "Agent", "completion": "/review " }], "ghost": null, "note": null, "blocked": null, "janus": null }
 ```
 
-- 草稿以 `/` 开头、还没有空白时，`rows` 是这个会话的 Agent 提供的斜杠命令，按来源分组（`source`：`agent` 是 Agent 自己的命令，`skill` 是它作为命令提供的 Skill），每行的 `from` 是名字后面的灰字。组内按 Lody 的六档排序，每组最多 30 条；最匹配的一条所在的组排在前面，只输入 `/` 时按 `agent`、`skill` 的顺序；有两组以上时各组第一行带 `group`。最后一个词以 `@` 开头时，`rows` 是工作区中路径包含后面那段的文件（Git 跟踪的和未被忽略的未跟踪文件，文件名以那段开头的在前），最多 8 个。工作区的文件清单（`git ls-files`，连同每个路径的小写形式）在服务里留 3 秒（`App::files`，`acp_view::FileIndex`），边打字边问时不再每次列一遍整个仓库（5 万个文件：首次约 39 毫秒，之后约 1 毫秒）；列的时候不占着别的工作区，也不占着这个 Run 的视图（只在取 Agent 的命令时用一下），列失败的不留。其他草稿没有建议。
+- 草稿以 `/` 开头、还没有空白时，`rows` 是这个会话的 Agent 提供的斜杠命令，按来源分组（`source`：`agent` 是 Agent 自己的命令，`skill` 是它作为命令提供的 Skill，`janus` 是 Janus 自己的 `/janus:mcp` 和 `/janus:skills`，这两行带 `janus`：`mcp` 或 `skills`），每行的 `from` 是名字后面的灰字。Janus 命令总在，和 Agent 同名的命令（Agent 的 `/mcp`）各自列出，`/mcp`、`/skills` 也能匹配到它们。组内按 Lody 的六档排序，每组最多 30 条；最匹配的一条所在的组排在前面，只输入 `/` 时按 `agent`、`skill`、`janus` 的顺序；有两组以上时各组第一行带 `group`。最后一个词以 `@` 开头时，`rows` 是工作区中路径包含后面那段的文件（Git 跟踪的和未被忽略的未跟踪文件，文件名以那段开头的在前），最多 8 个。工作区的文件清单（`git ls-files`，连同每个路径的小写形式）在服务里留 3 秒（`App::files`，`acp_view::FileIndex`），边打字边问时不再每次列一遍整个仓库（5 万个文件：首次约 39 毫秒，之后约 1 毫秒）；列的时候不占着别的工作区，也不占着这个 Run 的视图（只在取 Agent 的命令时用一下），列失败的不留。其他草稿没有建议。
 - `completion` 是选中这一行后的草稿，客户端直接换上。
 - `ghost` 是草稿正好是选中的命令加一个空格（`/review `）时，这个命令还要的参数提示。
-- 命令是这个会话最新的 `session.commands`。`note` 是列表上方的一行说明，命令不是开着的会话自己的时候才有：会话已关闭时用它上一次的命令（「上次会话的命令，接上后可能有变」）；这个会话还没给过命令时，用同一个 Agent 连接在本机任何 Run 里最近一次给的（「这个 Agent 上次会话的命令，会话打开后可能有变」）。`blocked` 是草稿发不出去的原因：以 `/` 开头、读得出命令（`/Users/...` 这样的路径不算），但名字不在命令里，客户端写在输入框下并禁用发送；没有命令时为 `null`。Run 不存在时返回 404。
+- 命令是这个会话最新的 `session.commands`。`note` 是列表上方的一行说明，命令不是开着的会话自己的时候才有：会话已关闭时用它上一次的命令（「上次会话的命令，接上后可能有变」）；这个会话还没给过命令时，用同一个 Agent 连接在本机任何 Run 里最近一次给的（「这个 Agent 上次会话的命令，会话打开后可能有变」）。`blocked` 是草稿发不出去的原因：以 `/` 开头、读得出命令（`/Users/...` 这样的路径不算），但名字不在命令里，客户端写在输入框下并禁用发送；没有命令时为 `null`。`janus` 是草稿整个就是一条 Janus 命令（后面可以有空格）时它是哪条，客户端打开它显示的内容（见[会话的资源](#run_resources)），什么都不发给 Agent。Run 不存在时返回 404。
 
+<a id="run_resources"></a>
+## 会话的资源
+
+`GET /api/runs/{id}/resources?key=<task:<id>|agent:<id>>&lang=<zh|en>` 返回会话 `key` 从资源库拿到了什么，供输入框的 `/janus:mcp` 和 `/janus:skills` 显示（`backend/src/run_view/resources.rs`）。鉴权和其他 Run 接口相同，没有本机令牌或设备凭据时返回 401；Run 或会话不存在时返回 404。
+
+```json
+{
+  "mcp": { "title": "MCP 服务器", "caption": "经 janus-tools 接入，用到才启动", "empty": null, "footer": "Agent 自己配的服务器，用 /mcp 看",
+           "rows": [{ "item": "<资源 id>", "name": "github", "status": { "text": "已准备好 · 12 个工具", "tone": "green", "badge": null, "rewarm": true },
+                      "note": null, "calls": "本会话调用 3 次", "lastError": null, "toolsTitle": "12 个工具", "tools": [{ "name": "search", "description": "…" }] }] },
+  "skills": { "title": "Skill", "caption": "经 janus-skills 交给会话，用到才读", "empty": null, "footer": null,
+              "rows": [{ "item": "<资源 id>", "name": "notes", "description": "…", "origin": "在 Janus 中新建", "used": "本会话用过 2 次", "skipped": null }] },
+  "manage": "在设置 › 资源库里管理"
+}
+```
+
+- 给了哪些资源取这个会话最近一次打开时记下的 `config.resources`（子任务取 `attempt.started`，负责人取 `agent.status`）。会话还没打开过时两块都是空的，`empty` 写「会话打开后才知道给了哪些」。
+- MCP 服务器每行的 `status` 和资源库的 `warmStatus` 是同一段文字（`setup_view::library::warm_status`）；`tools` 是它上次列出的、路由能调用的工具；`calls` 和 `lastError` 只数这个会话的 `mcp.routed`。没给这个会话的写在 `note`（「没有给这个会话：原因」），已从资源库删除的也写在 `note`，这两种没有 `status`，删除的没有 `item`。
+- Skill 每行的 `used` 只数这个会话的 `skill.used`，`skipped` 是没给这个会话的原因；`item` 在资源库还有它时给出，客户端用它读 `SKILL.md`（`GET /api/library/items/{id}`）。
+- `mcp.footer` 在 Agent 自己提供 `/mcp` 命令时给出，指向 Agent 自己配的服务器。
+- 只读：这里不开关资源。任何字段都不含 MCP 的值或 Header。
 <a id="inbox"></a>
 ## 收件箱
 

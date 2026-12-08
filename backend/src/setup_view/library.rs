@@ -11,7 +11,7 @@ use serde::Serialize;
 use serde_json::{Value, json};
 
 /// Where an item came from, in a few words.
-fn origin(item: &Value, lang: Lang) -> String {
+pub fn origin(item: &Value, lang: Lang) -> String {
     let o = &item["origin"];
     match s(&o["type"]) {
         "folder" => {

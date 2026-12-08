@@ -75,12 +75,12 @@ fn score(c: &Command, q: &str) -> Option<Score> {
     None
 }
 
-/// The commands matching what follows `/`, best first (`score`), each with its score; nothing
-/// typed yet keeps the order they came in.
-fn ranked<'a>(commands: impl IntoIterator<Item = &'a Command>, query: &str) -> Vec<(&'a Command, Score)> {
+/// The entries whose command (`command`) matches what follows `/`, best first (`score`), each
+/// with its score; nothing typed yet keeps the order they came in.
+fn ranked_with<T>(entries: Vec<T>, command: impl Fn(&T) -> &Command, query: &str) -> Vec<(T, Score)> {
     let q = query.to_lowercase();
-    let mut scored: Vec<(&Command, Score)> =
-        commands.into_iter().filter_map(|c| score(c, &q).map(|s| (c, s))).collect();
+    let mut scored: Vec<(T, Score)> =
+        entries.into_iter().filter_map(|e| score(command(&e), &q).map(|s| (e, s))).collect();
     if !q.is_empty() {
         scored.sort_by_key(|(_, s)| *s);
     }
@@ -140,19 +140,17 @@ crate::wire::wire_enum! {
     pub enum Source {
         Agent = "agent",
         Skill = "skill",
+        Janus = "janus",
     }
 }
 
 impl Source {
-    fn of(c: &Command) -> Source {
-        if c.skill { Source::Skill } else { Source::Agent }
-    }
-
     /// The heading over its group.
     fn heading(self, l: Lang) -> &'static str {
         match self {
             Source::Agent => l.pick("Agent 命令", "Agent commands"),
             Source::Skill => l.pick("Agent Skill", "Agent skills"),
+            Source::Janus => l.pick("Janus 命令", "Janus commands"),
         }
     }
 
@@ -161,7 +159,40 @@ impl Source {
         match self {
             Source::Agent => "Agent",
             Source::Skill => "Skill",
+            Source::Janus => "Janus",
         }
+    }
+}
+
+crate::wire::wire_enum! {
+    /// A command Janus answers itself, in the app, without sending anything to the Agent: what
+    /// reaches this session from the resource library.
+    pub enum JanusCommand {
+        Mcp = "mcp",
+        Skills = "skills",
+    }
+}
+
+impl JanusCommand {
+    /// The name typed after `/`.
+    fn name(self) -> String {
+        format!("janus:{}", self.as_str())
+    }
+
+    fn command(self, l: Lang) -> Command {
+        let description = match self {
+            JanusCommand::Mcp => {
+                l.pick("看这个会话经 Janus 接入的 MCP 服务器", "See the MCP servers Janus gives this session")
+            }
+            JanusCommand::Skills => l.pick("看这个会话拿到的 Skill", "See the skills this session was given"),
+        };
+        Command { name: self.name(), description: description.into(), hint: String::new(), skill: false }
+    }
+
+    /// The Janus command `draft` is, typed whole: `/janus:mcp`, spaces after it allowed.
+    fn typed(draft: &str) -> Option<JanusCommand> {
+        let name = draft.strip_prefix('/')?.trim_end();
+        JanusCommand::ALL.iter().copied().find(|c| c.name() == name)
     }
 }
 
@@ -182,6 +213,9 @@ pub struct Suggestion {
     pub source: Option<Source>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub from: Option<String>,
+    /// Picking it opens what this Janus command shows instead of writing it into the draft.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub janus: Option<JanusCommand>,
     /// The draft once this row is picked.
     pub completion: String,
 }
@@ -196,6 +230,8 @@ pub struct Suggestions {
     pub note: Option<String>,
     /// Why the draft cannot be sent: it starts with `/` but names no command of the list.
     pub blocked: Option<String>,
+    /// The draft is this Janus command: sending it opens what it shows, and nothing is sent.
+    pub janus: Option<JanusCommand>,
 }
 
 /// The suggestions for `draft` given the commands of `menu`; `files` finds the workspace files
@@ -206,8 +242,11 @@ pub fn suggestions(menu: &Menu, draft: &str, l: Lang, files: impl FnOnce(&str) -
     let mut note = None;
     let rows = match asking(draft) {
         Some(Asking::Command(q)) => {
-            note = menu.note(l);
-            command_rows(commands, draft, &q, l)
+            let rows = command_rows(commands, draft, &q, l);
+            if rows.iter().any(|r| r.source != Some(Source::Janus)) {
+                note = menu.note(l);
+            }
+            rows
         }
         Some(Asking::File(q)) => files(&q)
             .into_iter()
@@ -218,6 +257,7 @@ pub fn suggestions(menu: &Menu, draft: &str, l: Lang, files: impl FnOnce(&str) -
                 group: None,
                 source: None,
                 from: None,
+                janus: None,
                 completion: complete(draft, &Asking::File(f)),
             })
             .collect(),
@@ -226,19 +266,29 @@ pub fn suggestions(menu: &Menu, draft: &str, l: Lang, files: impl FnOnce(&str) -
     if rows.is_empty() {
         note = None;
     }
-    Suggestions { rows, ghost, note, blocked: blocked(commands, draft, l) }
+    let janus = JanusCommand::typed(draft);
+    let blocked = if janus.is_some() { None } else { blocked(commands, draft, l) };
+    Suggestions { rows, ghost, note, blocked, janus }
 }
+
+/// A command in the menu, and the Janus command it is, if it is one.
+type Entry<'a> = (&'a Command, Option<JanusCommand>);
 
 /// The commands matching `q`, one group per source: the group holding the best match first
 /// (nothing typed keeps `Source` order), each group best first and at most `PER_GROUP` long, with
 /// headings once more than one group shows.
 // @project-doc docs/architecture/20261206-macos_run_page.md#session_view
 fn command_rows(commands: &[Command], draft: &str, q: &str, l: Lang) -> Vec<Suggestion> {
-    let mut groups: Vec<(Source, Vec<(&Command, Score)>)> = Source::ALL
-        .iter()
-        .map(|&s| (s, ranked(commands.iter().filter(|c| Source::of(c) == s), q)))
-        .filter(|(_, g)| !g.is_empty())
-        .collect();
+    let janus: Vec<(Command, JanusCommand)> = JanusCommand::ALL.iter().map(|&c| (c.command(l), c)).collect();
+    // Janus's own beside the Agent's: an Agent's `/mcp` and `/janus:mcp` both list.
+    let of = |s: Source| -> Vec<Entry<'_>> {
+        match s {
+            Source::Janus => janus.iter().map(|(c, j)| (c, Some(*j))).collect(),
+            _ => commands.iter().filter(|c| c.skill == (s == Source::Skill)).map(|c| (c, None)).collect(),
+        }
+    };
+    let mut groups: Vec<(Source, Vec<(Entry<'_>, Score)>)> =
+        Source::ALL.iter().map(|&s| (s, ranked_with(of(s), |(c, _)| c, q))).filter(|(_, g)| !g.is_empty()).collect();
     if !q.is_empty() {
         groups.sort_by_key(|(_, g)| g.iter().map(|(_, s)| *s).min());
     }
@@ -246,7 +296,7 @@ fn command_rows(commands: &[Command], draft: &str, q: &str, l: Lang) -> Vec<Sugg
     groups
         .into_iter()
         .flat_map(|(source, g)| {
-            g.into_iter().take(PER_GROUP).enumerate().map(move |(i, (c, _))| {
+            g.into_iter().take(PER_GROUP).enumerate().map(move |(i, ((c, janus), _))| {
                 let mut detail = vec![c.description.clone()];
                 if !c.hint.is_empty() {
                     detail.push(tr!(l, "参数：{}", "Parameters: {}", c.hint));
@@ -258,6 +308,7 @@ fn command_rows(commands: &[Command], draft: &str, q: &str, l: Lang) -> Vec<Sugg
                     group: (headed && i == 0).then(|| source.heading(l).to_string()),
                     source: Some(source),
                     from: Some(source.from().to_string()),
+                    janus,
                     completion: complete(draft, &Asking::Command(c.name.clone())),
                 }
             })

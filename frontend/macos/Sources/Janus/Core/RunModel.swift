@@ -320,6 +320,10 @@ final class RunModel {
 
     /// What each composer offers for its draft, as the server answered.
     var suggestions: [SessionTarget: Conversation.Suggestions] = [:]
+    /// The Janus command (`mcp`, `skills`) whose panel is open over a composer, and what reached
+    /// that session from the resource library (`GET /api/runs/{id}/resources`).
+    var janusPanel: [SessionTarget: String] = [:]
+    var sessionResources: [SessionTarget: JSON] = [:]
 
     @ObservationIgnored private var streamTask: Task<Void, Never>?
     @ObservationIgnored private var suggestTasks: [SessionTarget: Task<Void, Never>] = [:]
@@ -472,6 +476,11 @@ final class RunModel {
                   !Task.isCancelled else { return }
             self.suggestions[target] = s
         }
+    }
+
+    /// Read what reached the session of `target` from the resource library again.
+    func loadResources(_ target: SessionTarget) async {
+        if let j = try? await api.get("/api/runs/\(id)/resources?key=\(API.q(target.label))") { sessionResources[target] = j }
     }
 
     /// What the composer of `target` offers for `draft` right now: the answer already here for

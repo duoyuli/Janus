@@ -440,7 +440,9 @@ final class AppStore {
                             for run in self.dreamChanges.keys { await self.loadDreamChanges(run) }
                         // The library moved on by itself (a skill an agent saved, a server prepared,
                         // the sources checked): read it again if it has shown.
-                        case .named("library", _): if self.library != nil { await self.loadLibrary() }
+                        case .named("library", _):
+                            self.libraryChanges += 1
+                            if self.library != nil { await self.loadLibrary() }
                         case .named("connection", let c): await self.connectionChanged(c["connection"].str)
                         // A digital employee changed elsewhere (another client, the `janus` command).
                         case .named("roles", _): await self.loadSetup()
@@ -666,6 +668,10 @@ final class AppStore {
     enum LibraryKind: String, CaseIterable {
         case skill, mcp
     }
+
+    /// How many times the library changed since launch (the global stream's `library`): what a
+    /// view of it that is not the library page reads again on.
+    var libraryChanges = 0
 
     /// The library tab shown. The last one opened comes back.
     var libraryKind: LibraryKind = LibraryKind(rawValue: UserDefaults.janus.string(forKey: "janus.libraryKind") ?? "") ?? .skill {

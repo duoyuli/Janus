@@ -3,15 +3,16 @@
 // @project-doc docs/interfaces/20261206-http_api_run_views.md#run_view
 
 use super::App;
-use crate::db::{InboxMark, RunRow, RunsPage};
+use crate::db::{Event, InboxMark, RunRow, RunsPage};
+use crate::events::EventKind;
 use crate::lang::Lang;
 use crate::run_ops;
 use crate::run_ops::RunOp;
-use crate::run_view::suggest;
 use crate::run_view::{
     Alert, Asks, Candidate, Drawn, Fold, InboxEntry, Layout, Pill, RunView, Words, fold, inbox_entries, pending,
     row_label, row_title,
 };
+use crate::run_view::{resources, suggest};
 use crate::status::{ChatDir, ChatPlace, RunKind, RunStatus};
 use anyhow::Result;
 use serde::Serialize;
@@ -314,6 +315,30 @@ impl App {
         }
         let cwd = Path::new(&row.cwd);
         Ok(Some(suggest::suggestions(&menu, draft, lang, |q| self.files.search(cwd, q, 20))))
+    }
+
+    /// What reaches conversation `key` of run `id` from the resource library, for `/janus:mcp` and
+    /// `/janus:skills`: what its session's opening recorded it was given, its own calls and reads,
+    /// and each item as the library has it now. `None` for a run or a conversation that is not there.
+    // @project-doc docs/interfaces/20261206-http_api_run_views.md#run_resources
+    pub fn session_resources(&self, id: &str, key: &str, lang: Lang) -> Result<Option<resources::Resources>> {
+        let Some(Some((whose, agent_mcp))) = self.with_fold(id, None, |f| f.whose(key))? else { return Ok(None) };
+        use EventKind::{AgentStatus, AttemptStarted, McpRouted, SkillUsed};
+        let evs = self.db.events_of_kinds(id, &[AttemptStarted, AgentStatus, McpRouted, SkillUsed])?;
+        let own: Vec<&Event> = evs.iter().filter(|e| whose.holds(e)).collect();
+        // The newest opening of this session says what it was given.
+        let delivered = own
+            .iter()
+            .rev()
+            .filter(|e| matches!(e.kind(), AttemptStarted | AgentStatus))
+            .find_map(|e| e.data.as_ref().map(|d| &d["config"]["resources"]).filter(|r| r.is_array()));
+        let library: HashMap<String, Value> = match self.library_view()?["items"].take() {
+            Value::Array(items) => {
+                items.into_iter().map(|i| (i["id"].as_str().unwrap_or_default().to_string(), i)).collect()
+            }
+            _ => HashMap::new(),
+        };
+        Ok(Some(resources::resources(delivered, &own, &library, agent_mcp, lang)))
     }
 
     /// What run `row` asks of the person now, worded in `lang`, as the inbox reads it

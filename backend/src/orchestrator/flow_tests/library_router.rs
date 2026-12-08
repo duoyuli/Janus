@@ -618,3 +618,62 @@ async fn library_resources_reach_the_session_only_through_the_routers() {
     h.app.run(&run).unwrap().st.lock().unwrap().status = RunStatus::Cancelled;
     let _ = std::fs::remove_dir_all(&h.dir);
 }
+
+/// `/janus:mcp` and `/janus:skills` read what reached a session from the library: each server its
+/// router serves, with how often this session called it and the tools it listed; each skill, with
+/// how often this session read it. Over HTTP as the app asks, with the local token; without it,
+/// nothing. No value of a server is in the answer.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_session_shows_the_resources_it_was_given() {
+    let h = harness("session-resources", &[("lead", false), ("m1", true)], json!({ "T1": ["skill:notes"] }));
+    let script = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("testdata/fake_mcp.py");
+    let config = json!({ "mcpServers": { "probe": { "command": "python3", "args": [script], "env": { "OWN": "own-secret-value" } } } });
+    h.app.import_mcp_config(&config.to_string()).await.unwrap();
+    let notes = h
+        .app
+        .create_skill(&json!({ "name": "notes", "description": "把会议记录整理成决定和待办。在用户要整理会议记录时使用", "content": "写下来。" }))
+        .await
+        .unwrap();
+    let run = start(&h, json!([task("T1", "m1", json!({}))])).await;
+    let lead = router_url(&h, "lead").await;
+    assert_eq!(text(&tool(&h, &lead, "probe__echo", json!({ "text": "hi" })).await), "hi");
+    wait_until(&h.app, &run, "T1 read notes", |e| task_event(e, "skill.used", "T1")).await;
+
+    let base = format!("http://{}", h.app.cfg.addr);
+    let url = |key: &str| format!("{base}/api/runs/{run}/resources?key={key}&lang=zh");
+    let mac = crate::http::as_this_mac(&h.app.cfg.layout);
+    let read = |key: &'static str| {
+        let (mac, url) = (mac.clone(), url(key));
+        async move {
+            let r = mac.get(url).send().await.unwrap();
+            assert_eq!(r.status(), reqwest::StatusCode::OK, "{key}");
+            r.text().await.unwrap()
+        }
+    };
+    let raw = read("agent:lead").await;
+    assert!(!raw.contains("own-secret-value"), "no value of a server: {raw}");
+    let lead: Value = serde_json::from_str(&raw).unwrap();
+    let probe = &lead["mcp"]["rows"][0];
+    assert_eq!((probe["name"].as_str(), probe["calls"].as_str()), (Some("probe"), Some("本会话调用 1 次")), "{lead}");
+    assert!(probe["status"]["text"].is_string() && probe["item"].is_string(), "{probe}");
+    assert!(probe["tools"].as_array().unwrap().iter().any(|t| t["name"] == "echo"), "the tools it listed: {probe}");
+    assert_eq!(lead["mcp"]["footer"], Value::Null, "the fake agent offers no /mcp of its own");
+    assert_eq!(lead["manage"], "在设置 › 资源库里管理");
+
+    let task: Value = serde_json::from_str(&read("task:T1").await).unwrap();
+    assert_eq!(task["mcp"]["rows"][0]["calls"], "本会话还没调用过", "the lead's call is not the task's");
+    let skill = &task["skills"]["rows"][0];
+    assert_eq!((skill["name"].as_str(), skill["used"].as_str()), (Some("notes"), Some("本会话用过 1 次")), "{task}");
+    assert_eq!((skill["item"].as_str(), skill["origin"].as_str()), (Some(notes.id.as_str()), Some("在 Janus 中新建")));
+    assert_eq!(lead["skills"]["rows"][0]["used"], "本会话还没用过");
+
+    // Without the local token, as an agent's curl would ask: refused. A conversation the run does
+    // not have is not there.
+    let plain = reqwest::Client::builder().no_proxy().build().unwrap();
+    assert_eq!(plain.get(url("agent:lead")).send().await.unwrap().status(), reqwest::StatusCode::UNAUTHORIZED);
+    assert_eq!(mac.get(url("task:NOPE")).send().await.unwrap().status(), reqwest::StatusCode::NOT_FOUND);
+
+    finish_lead(&h);
+    wait_delivered(&h.app, &run).await;
+    let _ = std::fs::remove_dir_all(&h.dir);
+}

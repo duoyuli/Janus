@@ -225,8 +225,10 @@ enum Conversation {
             let detail: String
             /// The heading above this row, when it starts a group.
             let group: String?
-            /// Where a command comes from (`Agent`, `Skill`), grey after its name.
+            /// Where a command comes from (`Agent`, `Skill`, `Janus`), grey after its name.
             let from: String?
+            /// A Janus command (`mcp`, `skills`): picking it opens what it shows.
+            let janus: String?
             /// The draft once this row is picked.
             let completion: String
         }
@@ -240,15 +242,18 @@ enum Conversation {
         var note: String?
         /// Why the draft cannot be sent: it starts with `/` but names no command.
         var blocked: String?
+        /// The draft is this Janus command: sending it opens what it shows, nothing is sent.
+        var janus: String?
 
         init() {}
 
         init(_ j: JSON, draft: String) {
             self.draft = draft
-            rows = j["rows"].array.map { Row(label: $0["label"].str, detail: $0["detail"].str, group: $0["group"].string, from: $0["from"].string, completion: $0["completion"].str) }
+            rows = j["rows"].array.map { Row(label: $0["label"].str, detail: $0["detail"].str, group: $0["group"].string, from: $0["from"].string, janus: $0["janus"].string, completion: $0["completion"].str) }
             ghost = j["ghost"].string
             note = j["note"].string
             blocked = j["blocked"].string
+            janus = j["janus"].string
         }
     }
 }

@@ -273,6 +273,10 @@ struct ComposerArea: View {
             if m.enabled { Suggestions(run: run, target: to, draft: draft, picker: picker) }
             Composer(text: draft, images: Binding(get: { run.sessionImages[to] ?? [] }, set: { run.sessionImages[to] = $0 }), placeholder: placeholder, disabled: !m.enabled, minHeight: 44, focus: to == .agent("lead") ? run.leadFocus : 0,
                      onNavigate: { picker.handle($0, draft: draft) || ($0 == .dismiss && takeBack()) }, ghost: run.suggestions[to].flatMap { $0.draft == draft.wrappedValue ? $0.ghost : nil }) { send(.message) }
+                .popover(isPresented: Binding(get: { run.janusPanel[to] != nil }, set: { if !$0 { run.janusPanel[to] = nil } }), arrowEdge: .top) {
+                    SessionResources(run: run, target: to, command: run.janusPanel[to] ?? "")
+                }
+                .onAppear { picker.opened = { run.janusPanel[to] = $0 } }
             if let b = blocked { Text(b).font(.caption).foregroundStyle(.orange).frame(maxWidth: .infinity, alignment: .leading) }
             // Always one row; narrower than it needs, the session's settings scroll sideways
             // under the composer, as on the new-chat page, so nothing pushes the conversation
@@ -381,10 +385,18 @@ struct ComposerArea: View {
             let images = images
             guard !draft.isEmpty || !images.isEmpty, blocked == nil else { return }
             let key = target
-            // A slash command typed faster than the list followed is checked before it goes.
-            guard text.hasPrefix("/") && run.suggestions[key]?.draft != text else { deliver(text, images: images); return }
+            guard text.hasPrefix("/") else { deliver(text, images: images); return }
+            // A slash command goes once the service has checked it, also when it was typed faster
+            // than the list followed; Janus's own opens its panel and sends nothing.
             Task {
-                if await run.offered(key, draft: text)?.blocked == nil, run.sessionDrafts[key] == text { deliver(text, images: images) }
+                let s = await run.offered(key, draft: text)
+                guard run.sessionDrafts[key] == text else { return }
+                if let j = s?.janus {
+                    run.sessionDrafts[key] = ""
+                    run.janusPanel[key] = j
+                } else if s?.blocked == nil {
+                    deliver(text, images: images)
+                }
             }
         }
     }

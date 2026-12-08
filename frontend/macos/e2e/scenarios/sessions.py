@@ -91,9 +91,9 @@ def conversation_in_turns(ctx, c, run):
     files = next(r for r in rows if r["kind"] == "edits")["files"]
     c({f["path"] for f in files} == edited and files[0]["added"] == 1, f"「改了 N 个文件」和服务端的 diff 一致：{files}")
     labels = [x["label"] for x in conv(st)["suggestions"]]
-    c(labels == ["/" + n for n in commands], f"输入 / 列出 Agent 的斜杠命令：{labels}")
+    c(labels == ["/" + n for n in commands] + ["/janus:mcp", "/janus:skills"], f"输入 / 列出 Agent 的斜杠命令，Janus 自己的另成一组：{labels}")
     froms = {x["from"] for x in conv(st)["suggestions"]}
-    c(froms <= {"Agent", "Skill"} and "Agent" in froms, f"每条命令后面写出来源：{froms}")
+    c(froms <= {"Agent", "Skill", "Janus"} and {"Agent", "Janus"} <= froms, f"每条命令后面写出来源：{froms}")
     # The view brings the calls of a folded turn's groups only once they are opened: the turn's
     # groups show their lines, a group opened shows every call the server has in it.
     if replied:

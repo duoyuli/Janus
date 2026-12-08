@@ -342,6 +342,7 @@ pub fn router(app: Arc<App>, via: Via) -> Router {
         .route("/api/runs/{id}", get(runs::get).delete(runs::remove))
         .route("/api/runs/{id}/stream", get(streams::run))
         .route("/api/runs/{id}/suggest", get(views::suggest))
+        .route("/api/runs/{id}/resources", get(views::resources))
         .route("/api/runs/{id}/doc", get(files::doc))
         .route("/api/runs/{id}/doc/asset", get(files::doc_asset))
         .route("/api/runs/{id}/image", get(files::image))

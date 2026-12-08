@@ -828,7 +828,8 @@ async fn a_chat_keeps_the_commands_its_session_offers() {
     let other = h.app.create_chat(NewChat { role: "m1".into(), ..NewChat::default() }).await.unwrap();
     let borrowed = menu(&other);
     let newest = command_lists(&h, &id).pop().unwrap();
-    let labels: Vec<String> = borrowed.rows.iter().map(|r| r.label.trim_start_matches('/').to_string()).collect();
+    let agents = borrowed.rows.iter().filter(|r| r.source != Some(crate::run_view::suggest::Source::Janus));
+    let labels: Vec<String> = agents.map(|r| r.label.trim_start_matches('/').to_string()).collect();
     assert_eq!(labels, newest);
     assert_eq!(borrowed.note.as_deref(), Some("这个 Agent 上次会话的命令，会话打开后可能有变"));
     let _ = std::fs::remove_dir_all(&h.dir);

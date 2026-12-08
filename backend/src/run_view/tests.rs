@@ -10,6 +10,7 @@ mod feed;
 mod inbox;
 mod lines;
 mod page;
+mod resources;
 mod review;
 mod sessions;
 mod turns;

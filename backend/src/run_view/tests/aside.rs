@@ -214,7 +214,7 @@ fn slash_commands_rank_by_how_they_match() {
     assert_eq!(names("review"), ["review-branch", "pr-review", "mcp:review", "simplify"]);
     assert_eq!(names("cpt"), ["compact"]);
     assert_eq!(names("co"), ["compact", "context", "simplify"], "the description (\"code\") comes last");
-    assert_eq!(groups(""), ["Agent 命令", "Agent Skill"]);
+    assert_eq!(groups(""), ["Agent 命令", "Agent Skill", "Janus 命令"]);
     assert_eq!(names("simp"), ["simplify", "mcp:simple-search"], "the skills lead when they match best");
     assert_eq!(groups("simp"), ["Agent Skill", "Agent 命令"]);
     assert!(groups("cpt").is_empty(), "one group needs no heading");
@@ -230,6 +230,29 @@ fn slash_commands_rank_by_how_they_match() {
     });
     assert_eq!(files.rows.len(), 8);
     assert_eq!((files.rows[0].label.as_str(), files.rows[0].completion.as_str()), ("@src/0.rs", "看 @src/0.rs "));
+}
+
+/// Janus's own commands list beside the Agent's, in their own group, also for `/mcp`; the draft
+/// that is one says so, so sending it opens what it shows. They are always there, and never
+/// make a closed session's note show alone.
+#[test]
+fn janus_commands_list_beside_the_agents() {
+    let menu = suggest::Menu { commands: vec![cmd("mcp", "Agent 的服务器", "", false)], said: suggest::Said::Now };
+    let s = |draft: &str| suggest::suggestions(&menu, draft, Lang::Zh, |_| vec![]);
+    let rows = s("/mcp").rows;
+    let listed: Vec<_> = rows.iter().map(|r| (r.label.as_str(), r.from.as_deref(), r.janus)).collect();
+    assert_eq!(
+        listed,
+        [("/mcp", Some("Agent"), None), ("/janus:mcp", Some("Janus"), Some(suggest::JanusCommand::Mcp))]
+    );
+    assert_eq!(rows.iter().filter_map(|r| r.group.as_deref()).collect::<Vec<_>>(), ["Agent 命令", "Janus 命令"]);
+    assert_eq!(s("/skills").rows[0].janus, Some(suggest::JanusCommand::Skills));
+    assert_eq!((s("/janus:skills ").janus, s("/janus:skills ").blocked), (Some(suggest::JanusCommand::Skills), None));
+    assert_eq!(s("/janus:mcp now").janus, None);
+    assert_eq!(s("/mcp").janus, None, "the Agent's own goes to the Agent");
+    let none = suggest::Menu { commands: vec![], said: suggest::Said::Before };
+    let only = suggest::suggestions(&none, "/", Lang::Zh, |_| vec![]);
+    assert_eq!((only.rows.len(), only.note), (2, None));
 }
 
 /// Each group lists up to its own limit, so a long list of skills does not push out the agent's

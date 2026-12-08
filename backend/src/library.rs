@@ -62,7 +62,7 @@ impl Warm {
 }
 
 /// A tool an MCP server listed the last time it ran, as the router can call it.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct McpTool {
     pub name: String,
     pub description: String,

@@ -97,6 +97,29 @@ pub(super) async fn suggest(
     }
 }
 
+#[derive(Deserialize)]
+pub(super) struct ResourcesQuery {
+    /// The conversation: `task:<id>` or `agent:<id>`.
+    key: String,
+}
+
+/// What reaches conversation `key` from the resource library: its MCP servers and skills, for
+/// `/janus:mcp` and `/janus:skills`.
+// @project-doc docs/interfaces/20261206-http_api_run_views.md#run_resources
+pub(super) async fn resources(
+    State(app): State<Arc<App>>,
+    UrlPath(id): UrlPath<String>,
+    Params(q): Params<ResourcesQuery>,
+    Wording(lang): Wording,
+) -> ApiResult {
+    // Reading the library reads each skill's SKILL.md: on the threads kept for blocking work.
+    let r = super::blocking(move || Ok(app.session_resources(&id, &q.key, lang)?.map(|r| json!(r)))).await?;
+    match r {
+        Some(r) => reply(r),
+        None => Err(ApiError::not_found("任务不存在")),
+    }
+}
+
 /// Everything that waits on the person, across runs.
 // @project-doc docs/interfaces/20261206-http_api_run_views.md#inbox
 pub(super) async fn inbox(State(app): State<Arc<App>>, Wording(lang): Wording) -> ApiResult {

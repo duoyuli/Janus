@@ -46,6 +46,11 @@ def skills(ctx, c):
     c(items[vague["id"]]["uses"]["sessions"] == 0 and hints == [{"kind": "short"}], f"描述太短的 Skill 带着改进提示：{hints}")
     c(lib["skillRouter"]["catalog"] == "list", "Skill 不多时，目录直接列出每个 Skill")
     run.finish("整理好了")
+    # `/janus:skills` reads what reached T1's session: each skill, where it came from, how often it read it.
+    given = ctx.api("GET", f"/api/runs/{run.id}/resources?key=task:T1&lang=zh")["skills"]["rows"]
+    minutes = next((r for r in given if r["name"] == "e2e-minutes"), None)
+    c(minutes and minutes["used"] == "本会话用过 1 次" and minutes["origin"] == "在 Janus 中新建" and minutes["item"] == good["id"],
+      f"会话的资源列出拿到的 Skill、来源和本会话用过几次：{given}")
 
     if ctx.app:
         names = ("e2e-minutes", "e2e-docs")
@@ -70,3 +75,27 @@ def skills(ctx, c):
         c(set(names) <= set(created), f"应用：在 Janus 中新建的两个 Skill 挂在「在 Janus 中新建」一组下（{st['skills']['groups']}）")
         ctx.app.do("size 1280x1600", "shot library-skill-groups")
         c(drawn(ctx.app.picture("library-skill-groups")), "应用：已添加的 Skill 按来源分组，挂在组标题下画出来了（library-skill-groups.png）")
+
+        # `/janus:skills` in the lead's composer: sending it opens the panel over the composer, and
+        # nothing goes to the Agent.
+        conv = lambda s: ((s.get("run") or {}).get("conversations") or {}).get("agent:lead") or {}  # noqa: E731
+        prompts = len(run.has("session.prompt"))
+        ctx.app.until(lambda s: conv(s).get("suggestions"), "输入 /janus:skills 的建议", f"open run:{run.id}", "focus", "draft agent:lead /janus:skills")
+        ctx.app.do("press return")
+        st = ctx.app.until(lambda s: conv(s).get("janus") == "skills" and conv(s).get("resources"), "/janus:skills 打开会话的资源")
+        served = ctx.api("GET", f"/api/runs/{run.id}/resources?key=agent:lead&lang=zh")["skills"]["rows"]
+        rows = conv(st)["resources"]["rows"]
+        c([(r["name"], r["used"]) for r in rows] == [(r["name"], r["used"]) for r in served] and "e2e-minutes" in [r["name"] for r in rows],
+          f"应用：/janus:skills 在输入框上方列出负责人会话拿到的 Skill 和用过几次，和服务端一致：{[(r['name'], r['used']) for r in rows]}")
+        ctx.app.do("shot session-janus-skills")
+        c(drawn(ctx.app.picture("session-janus-skills")), "应用：/janus:skills 的面板画出来了（session-janus-skills.png）")
+        c(len(run.has("session.prompt")) == prompts and not conv(st).get("bubbles"), "Janus 命令不发给 Agent，也不进对话")
+        # `/janus:mcp` beside it: the servers the router serves this session, as the server says them.
+        ctx.app.do("draft agent:lead ")
+        ctx.app.until(lambda s: conv(s).get("suggestions"), "输入 /janus:mcp 的建议", "draft agent:lead /janus:mcp")
+        ctx.app.do("press return")
+        st = ctx.app.until(lambda s: conv(s).get("janus") == "mcp" and conv(s).get("resources"), "/janus:mcp 打开会话的资源")
+        served = ctx.api("GET", f"/api/runs/{run.id}/resources?key=agent:lead&lang=zh")["mcp"]
+        shown = conv(st)["resources"]
+        c(shown["title"] == served["title"] and [r["name"] for r in shown["rows"]] == [r["name"] for r in served["rows"]]
+          and shown["empty"] == served["empty"], f"应用：/janus:mcp 列出这个会话经 Janus 接入的 MCP 服务器，和服务端一致：{shown['empty'] or [r['name'] for r in shown['rows']]}")

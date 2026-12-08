@@ -387,14 +387,43 @@ fn agent_facts(st: &RunState, a: &str, live: bool) -> Facts {
     }
 }
 
-/// Whose conversation `key` is: the member it talks to (a task's, the one it is assigned to), and
-/// whether that session is open now (`live`: the run is in the service's memory).
-pub(super) fn talks_to(st: &RunState, key: &str, live: bool) -> Option<(String, bool)> {
+/// Whose conversation a key is: the member it talks to (a task's, the one it is assigned to), and
+/// the task, when it is a task's.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Whose {
+    pub member: String,
+    pub task: Option<String>,
+}
+
+impl Whose {
+    /// Whether `e` happened in this conversation's own session: the task's, or the agent's own
+    /// outside any task.
+    pub fn holds(&self, e: &Event) -> bool {
+        match &self.task {
+            Some(task) => e.task.as_deref() == Some(task),
+            None => e.task.is_none() && e.actor == self.member,
+        }
+    }
+}
+
+/// Whose conversation `key` is; none for a conversation the run does not have.
+pub(super) fn whose(st: &RunState, key: &str) -> Option<Whose> {
     if let Some(t) = st.tasks.iter().find(|t| task_key(&t.id) == key) {
-        return Some((t.agent.clone(), live && task_facts(st, t).open));
+        return Some(Whose { member: t.agent.clone(), task: Some(t.id.clone()) });
     }
     let a = agents(st).into_iter().find(|a| agent_key(a) == key)?;
-    Some((a.to_string(), live && agent_facts(st, a, live).open))
+    Some(Whose { member: a.to_string(), task: None })
+}
+
+/// Whose conversation `key` is (`whose`), and whether that session is open now (`live`: the run
+/// is in the service's memory).
+pub(super) fn talks_to(st: &RunState, key: &str, live: bool) -> Option<(Whose, bool)> {
+    let w = whose(st, key)?;
+    let open = match &w.task {
+        Some(task) => st.tasks.iter().find(|t| &t.id == task).is_some_and(|t| task_facts(st, t).open),
+        None => agent_facts(st, &w.member, live).open,
+    };
+    Some((w, live && open))
 }
 
 crate::wire::wire_enum! {

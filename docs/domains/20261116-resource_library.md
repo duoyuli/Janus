@@ -105,7 +105,7 @@ Git 来源是一个 GitHub 仓库或仓库中的一个目录。添加链接后�
    - MCP 服务器不论传输方式，都不放进 `mcpServers`，由这个 Run 的 [MCP 路由](#mcp_router)提供：资源库里有服务器时，会话拿到一个 `janus-tools`，看板 MCP 排在它后面。服务器的值不交给 Agent。拿不到 HTTP MCP 的 Agent（`Runtime::takes_http_mcp`：Codex 和 Claude Code 看 `initialize` 的声明，Pi 总能拿到）没有路由，也就拿不到资源库的服务器（记为 `skipped`）。
 4. **记录**：每项资源怎样到达会话（`skillRouter`、`mcpRouter`，或 `skipped` 及原因）写进 `agent.status`（负责人）和 `attempt.started`（协作者）的 `data.config.resources`，见[事件](../interfaces/20261031-events.md)。
 
-Janus 不把单个 Skill 或 MCP 服务器列进提示，也不列工作目录中的项目 Skill：Claude Code 和 Codex 按自己的规则读取工作目录中的 `.claude/skills`、`.agents/skills`；Pi 以 `--no-approve` 启动，不加载工作目录 `.pi` 里的扩展、设置、MCP 和 Skill。系统层只在负责人说明的「派出之后」一节提到资源库：派出子任务后，资源库的工具和 Skill 只用来查看。系统层不写 `janus-skills` 在哪里、怎么用：Agent 从 `session/new` 交给它的资源包按自己的方式加载 `janus-skills`，它的描述写明每项任务开始时先读，见 [Skill 路由](#skill_router)。
+Janus 不把单个 Skill 或 MCP 服务器列进提示，也不列工作目录中的项目 Skill：Claude Code 和 Codex 按自己的规则读取工作目录中的 `.claude/skills`、`.agents/skills`；Pi 以 `--no-approve` 启动，不加载工作目录 `.pi` 里的扩展、设置、MCP 和 Skill。系统层只在负责人说明的「派出之后」一节提到资源库：派出子任务后，资源库的工具和 Skill 只用来查看。系统层不写 `janus-skills` 在哪里、怎么用：Agent 从 `session/new` 交给它的资源包按自己的方式加载 `janus-skills`，它的描述写明每项任务开始时先读，见 [Skill 路由](#skill_router)。用户在会话的输入框里用 `/janus:mcp` 和 `/janus:skills` 查看这个会话拿到了哪些服务器和 Skill、用过几次、没给的原因（只看，不开关），这两条命令不发给 Agent，见[会话的资源](../architecture/20261206-macos_run_page.md#session_resources)。
 
 <a id="mcp_router"></a>
 ## MCP 路由

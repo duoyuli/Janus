@@ -69,10 +69,24 @@ struct PlanStrip: View {
         switch nav {
         case .up: index = (index + rows.count - 1) % rows.count
         case .down: index = (index + 1) % rows.count
-        case .accept: draft.wrappedValue = rows[min(index, rows.count - 1)].completion
+        case .accept: take(rows[min(index, rows.count - 1)], draft: draft)
         case .dismiss: closedAt = draft.wrappedValue
         }
         return true
+    }
+
+    /// What picking a Janus command does: open its panel over the composer.
+    @ObservationIgnored var opened: (String) -> Void = { _ in }
+
+    /// Take `row`: a Janus command opens its panel and leaves the draft empty, nothing to send;
+    /// anything else is written into the draft.
+    func take(_ row: Conversation.Suggestions.Row, draft: Binding<String>) {
+        if let j = row.janus {
+            draft.wrappedValue = ""
+            opened(j)
+        } else {
+            draft.wrappedValue = row.completion
+        }
     }
 }
 
@@ -102,7 +116,7 @@ struct Suggestions: View {
                                 if let g = r.group {
                                     Text(g).font(.caption2.weight(.semibold)).foregroundStyle(.secondary).padding(.horizontal, 10).padding(.top, i == 0 ? 6 : 10).padding(.bottom, 2)
                                 }
-                                Button { draft = r.completion } label: {
+                                Button { picker.take(r, draft: $draft) } label: {
                                     HStack(spacing: 10) {
                                         Text(r.label).font(.system(.callout, design: .monospaced)).lineLimit(1)
                                         if let from = r.from { Text(from).font(.caption2).foregroundStyle(.tertiary).lineLimit(1) }

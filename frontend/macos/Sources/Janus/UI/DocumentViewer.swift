@@ -24,7 +24,7 @@ enum DocSource {
         case .run(let api, let run): return try await api.text("/api/runs/\(run)/doc?path=\(API.q(path))")
         case .linked(let api, let run, let doc): return try await api.text("/api/runs/\(run)/doc/asset?doc=\(API.q(doc))&path=\(API.q(path))")
         case .adapterLog(let api, let id): return try await api.text("/api/adapters/\(API.q(id))/log")
-        case .skill(let api, let id): return try await api.get("/api/library/items/\(API.q(id))")["content"].str
+        case .skill(let api, let id): return try await Library.skillText(api, id: id)
         case .local: return try String(contentsOfFile: path, encoding: .utf8)
         }
     }

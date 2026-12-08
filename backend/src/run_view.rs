@@ -24,8 +24,10 @@ mod inbox;
 pub mod lines;
 mod page;
 pub mod preview;
+pub mod resources;
 mod review;
 mod sessions;
+pub use sessions::Whose;
 mod state;
 pub mod suggest;
 #[cfg(test)]
@@ -158,7 +160,16 @@ impl Fold {
         let evs: Vec<&Event> = seqs.iter().filter_map(|s| self.shown.get(s)).collect();
         let open = talks.as_ref().is_none_or(|(_, open)| *open);
         let said = if open { suggest::Said::Now } else { suggest::Said::Before };
-        (suggest::Menu { commands: aside::commands(&evs), said }, talks.map(|(member, _)| member))
+        (suggest::Menu { commands: aside::commands(&evs), said }, talks.map(|(w, _)| w.member))
+    }
+
+    /// Whose conversation `key` is, and whether its Agent offers its own `/mcp`: what the session's
+    /// resources (`resources::resources`) are read for. None for a conversation the run does not have.
+    pub fn whose(&self, key: &str) -> Option<(Whose, bool)> {
+        let w = sessions::whose(&self.state, key)?;
+        let seqs = self.state.sessions.events_of(key);
+        let evs: Vec<&Event> = seqs.iter().filter_map(|s| self.shown.get(s)).collect();
+        Some((w, aside::commands(&evs).iter().any(|c| c.name == "mcp")))
     }
 
     /// The newest event folded in.
