@@ -126,6 +126,17 @@ extension Snapshots {
             let p = arg.split(separator: " ").map(String.init)
             if let id = p.first { await store.runStewardPlan(id, skip: p.dropFirst().compactMap { Int($0) }) }
         case "steward-dismiss-plan": await store.dismissStewardPlan(arg)
+        // The wiki's Git repository as its line and form do: the form opened or closed
+        // (`steward-wiki-remote open|close`), an address typed (`steward-wiki-remote-url <url>`),
+        // 「测试并连接」 (`steward-wiki-remote-test`), 「立即同步」 (`steward-wiki-sync`), 「断开」 once
+        // confirmed (`steward-wiki-disconnect`), a choice on what it asks (`steward-wiki-answer
+        // remove|keep|theirs|ours`).
+        case "steward-wiki-remote": store.stewardWikiRemote = arg == "open" ? WikiRemoteForm() : nil
+        case "steward-wiki-remote-url": store.stewardWikiRemote?.url = arg
+        case "steward-wiki-remote-test": await store.testWikiRemote()
+        case "steward-wiki-sync": await store.syncWikiNow()
+        case "steward-wiki-disconnect": await store.disconnectWikiRemote()
+        case "steward-wiki-answer": await store.answerWikiRemote(arg)
         case "steward-follow-up-done": await store.tickFollowUp(arg, done: true)
         // A follow-up's goal opened before it goes, to the team the steward named or, when it
         // named none, the given one or the first it can go to (`steward-follow-up-send <id>

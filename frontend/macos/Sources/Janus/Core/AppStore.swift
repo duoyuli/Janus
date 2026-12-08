@@ -96,6 +96,8 @@ final class AppStore {
     var stewardGoalDraft: String?
     /// The tidying plan open in its sheet.
     var stewardPlan: String?
+    /// The wiki's Git repository being connected, while its form shows.
+    var stewardWikiRemote: WikiRemoteForm?
     /// What the person is writing to the steward, and the pictures pasted with it, kept while
     /// they look at other pages.
     var stewardDraft = ""

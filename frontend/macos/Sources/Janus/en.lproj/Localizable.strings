@@ -1604,8 +1604,10 @@
 "没撤销成" = "Couldn't undo it";
 "已撤销" = "Undone";
 "没删掉" = "Couldn't delete it";
+"没测成" = "Couldn't test it";
+"没同步成" = "Couldn't sync";
 "删除管家的全部数据？" = "Delete all of the steward's data?";
-"模型设置、密钥、信息源、收进来的内容、个人 Wiki、跟进、对话和日志都删掉，删了就找不回来。原来的文件不受影响。" = "The model settings, key, sources, collected items, personal wiki, follow-ups, conversation and log all go, for good. Your original files stay as they are.";
+"模型设置、密钥、信息源、收进来的内容、个人 Wiki、跟进、对话和日志都删掉，删了就找不回来。原来的文件和同步 Wiki 的 Git 仓库不受影响。" = "The model settings, key, sources, collected items, personal wiki, follow-ups, conversation and log all go, for good. Your original files and the Git repository the wiki syncs to stay as they are.";
 "全部删除" = "Delete All";
 "管家" = "Steward";
 "读你这台电脑上的信息，每天写简报、找出要跟进的事、写你的个人 Wiki" = "Reads what's on this Mac, writes a daily brief, finds what to follow up and keeps your personal wiki";

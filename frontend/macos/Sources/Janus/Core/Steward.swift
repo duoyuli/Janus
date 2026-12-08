@@ -390,6 +390,34 @@ extension AppStore {
         }
     }
 
+    /// Test the address typed in the form as the Git repository to keep the wiki in sync with,
+    /// and connect it when every line passes: the form then closes; otherwise it shows the lines
+    /// of the test as the server words them.
+    func testWikiRemote() async {
+        guard let url = stewardWikiRemote?.url.trimmingCharacters(in: .whitespaces), !url.isEmpty, stewardWikiRemote?.testing == false else { return }
+        stewardWikiRemote?.testing = true
+        let r = await stewardDo("POST", "/wiki/remote", ["url": JSON(url)], timeout: 240, failed: L.text("没测成"))
+        stewardWikiRemote?.testing = false
+        guard let r else { return }
+        stewardWikiRemote?.checks = r["checks"].array
+        if r["connected"].truthy { stewardWikiRemote = nil }
+    }
+
+    /// Stop syncing the wiki, once the person confirmed (the page asks first).
+    func disconnectWikiRemote() async {
+        await stewardDo("DELETE", "/wiki/remote", failed: L.text("没断开"))
+    }
+
+    /// Sync the wiki with its repository now, not at the next interval.
+    func syncWikiNow() async {
+        await stewardDo("POST", "/wiki/remote/sync", timeout: 150, failed: L.text("没同步成"))
+    }
+
+    /// The person's answer to what the sync asks (one of `wiki.remote.ask.choices`).
+    func answerWikiRemote(_ choice: String) async {
+        await stewardDo("POST", "/wiki/remote/answer", ["choice": JSON(choice)], timeout: 150, failed: L.text("没同步成"))
+    }
+
     /// Take a suggestion of the steward's on what the person wrote (`accept`), or let it go.
     func answerSuggestion(_ id: String, accept: Bool) async {
         await stewardDo("POST", "/suggestions/\(API.q(id))/\(accept ? "accept" : "dismiss")", failed: L.text("没存上"))
@@ -402,7 +430,7 @@ extension AppStore {
     }
 
     func forgetSteward() async {
-        guard confirm(L.text("删除管家的全部数据？"), L.text("模型设置、密钥、信息源、收进来的内容、个人 Wiki、跟进、对话和日志都删掉，删了就找不回来。原来的文件不受影响。"), ok: L.text("全部删除")) else { return }
+        guard confirm(L.text("删除管家的全部数据？"), L.text("模型设置、密钥、信息源、收进来的内容、个人 Wiki、跟进、对话和日志都删掉，删了就找不回来。原来的文件和同步 Wiki 的 Git 仓库不受影响。"), ok: L.text("全部删除")) else { return }
         await stewardDo("DELETE", "", failed: L.text("没删掉"))
         stewardPage = .home
         stewardContext = .wiki
@@ -410,7 +438,16 @@ extension AppStore {
         stewardWikiName = nil
         stewardWikiPage = nil
         stewardSend = nil
+        stewardWikiRemote = nil
     }
+}
+
+/// The form connecting the wiki to a Git repository: the address typed, whether its test runs,
+/// and the lines of the last test.
+struct WikiRemoteForm: Equatable {
+    var url = ""
+    var testing = false
+    var checks: [JSON] = []
 }
 
 /// A follow-up opened to send to a team: which, to whom, and the goal as the person edits it.

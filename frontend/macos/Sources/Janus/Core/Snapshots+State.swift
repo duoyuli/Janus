@@ -80,6 +80,10 @@ extension Snapshots {
             "stewardSourcesOpen": JSON.array(store.stewardPanels.sourcesOpen.sorted().map { JSON($0) }),
             "stewardGoalDraft": store.stewardGoalDraft.map { JSON($0) } ?? .null,
             "stewardPlan": store.stewardPlan.map { JSON($0) } ?? .null,
+            // The form connecting the wiki to a Git repository: the address, and the lines of the last test.
+            "stewardWikiRemote": store.stewardWikiRemote.map { f in
+                ["url": JSON(f.url), "testing": JSON(f.testing), "checks": JSON.array(f.checks)]
+            } ?? .null,
             // The wiki page open (its name, and the page as the app last read it), and the
             // follow-up opened to send (`id`, `team`, `goal`).
             "stewardWikiName": store.stewardWikiName.map { JSON($0) } ?? .null, "stewardWikiPage": store.stewardWikiPage ?? .null,

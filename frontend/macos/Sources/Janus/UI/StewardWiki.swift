@@ -8,7 +8,8 @@ import SwiftUI
 // @project-doc docs/architecture/20261206-macos_steward_pages.md#steward
 
 /// The wiki part of the context page: when the steward last looked over what came in and next
-/// will (with a way to look now), how often it looks and what it does at night, the suggestions on what the person wrote, a way to start a page;
+/// will (with a way to look now), how often it looks and what it does at night, the Git
+/// repository it syncs to, the suggestions on what the person wrote, a way to start a page;
 /// then the pages on the left (the person's own first, the others by kind, each kind folded to
 /// its latest few) and the one open on the right.
 struct StewardWiki: View {
@@ -49,6 +50,7 @@ struct StewardWiki: View {
             }
         }
         if status != .null { interval(status) }
+        if wiki["remote"] != .null { StewardWikiRemote(store: store, remote: wiki["remote"]) }
         if adding { newPage(wiki["kinds"].array) }
         let suggestions = wiki["suggestions"].array
         if !suggestions.isEmpty {
@@ -280,6 +282,9 @@ struct StewardWikiPage: View {
                     Divider()
                     Button(L.text("删除这一页…"), role: .destructive) { deleting = true }
                 }
+            }
+            if let tidy = page["tidy"].string {
+                Note(text: tidy, tone: .amber)
             }
             if deleting {
                 Note(text: L.text("删除「\(page["title"].str)」？管家之后不再用它；历史里还留着。"), tone: .red) {
