@@ -79,8 +79,9 @@ def decisions(ctx, c):
     else:
         run.act("input", key=fk, task="T2", action="accept", content={"name": "e2e-name"})
     c(run.wait_event("task.succeeded", task="T2")["data"]["summary"] == "accept e2e-name", "表单的内容回到 Agent")
-    code, text = run.act_error("input", key=fk, task="T2", action="accept", content={"name": "x"})
-    c(code == 400 and "没有等待中的决定" in text, "已经处理过的请求不能再处理")
+    again = run.act("input", key=fk, task="T2", action="accept", content={"name": "x"})
+    c(again.get("settled") == "answered" and again.get("note") == "这个请求已经在别处回答了",
+      f"已经处理过的请求再答一次，服务说它在别处答过了，不当作失败（{again}）")
     if not ctx.app:
         run.act("answer", key=ak, task="", answer="测试")
     board = run.read_board(lambda b: "[用户决定]" in b)
@@ -105,8 +106,9 @@ def decisions(ctx, c):
     wait(lambda: run.has("run.delivered"), "Run 交付")
     c(True, "处理完所有决定后 Run 交付")
     c(run.wait_event("decision.withdrawn", data__key=unanswered), "负责人交付时，它没等到回答的提问被撤回")
-    code, text = run.act_error("answer", key=unanswered, task="", answer="发")
-    c(code == 400 and "没有等待中的决定" in text, "撤回的提问不能再回答")
+    again = run.act("answer", key=unanswered, task="", answer="发")
+    c(again.get("settled") == "withdrawn" and not run.has("question.answered", data__key=unanswered),
+      f"撤回的提问不再回答，服务说它撤回了（{again.get('note')}）")
     if ctx.app:
         def questions(s):
             return [e for e in s["open"] + s["later"] if e["run"] == run.id and e["kind"] == "question"]

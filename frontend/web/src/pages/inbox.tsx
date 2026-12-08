@@ -2,6 +2,7 @@
 // choice is answered right here with the request body the service gives; anything else opens the
 // run, where its card is. Putting off and ignoring stay in the Mac app.
 
+import { useState } from "preact/hooks";
 import { type Json, act } from "../lib/api.ts";
 import { useDrawn } from "../lib/drawn.ts";
 import { t } from "../lib/i18n.ts";
@@ -11,32 +12,41 @@ import { Act, Empty, ago } from "../ui.tsx";
 
 export function Inbox() {
   const entries = inbox.value;
+  // What the service said of an answer that came second (answered on the Mac meanwhile).
+  const [notice, setNotice] = useState("");
   useDrawn("inbox", () => entries.map((e) => ({ key: e.key, title: e.title, buttons: e.actions.length ? e.actions.map((a: Json) => a.label) : [t`去处理`] })));
-  if (!entries.length) return <Empty>{t`没有等你处理的事。`}</Empty>;
+  const answer = (run: string, body: Json) => act(run, body).then((r) => (setNotice(r?.note ?? ""), loadInbox()));
   return (
-    <ul class="list">
-      {entries.map((e) => (
-        <li class="card" key={e.key} data-key={e.key} data-run={e.run}>
-          <a class="card-body" {...link(`/runs/${encodeURIComponent(e.run)}`)}>
-            <strong>{e.title}</strong>
-            {e.text && <span class="text">{e.text}</span>}
-            <span class="meta">{[e.workspaceName, e.runTitle, e.sub, e.ts ? ago(e.ts) : ""].filter(Boolean).join(" · ")}</span>
-          </a>
-          <div class="buttons">
-            {e.actions.length ? (
-              e.actions.map((a: Json) => (
-                <Act key={a.label} kind={a.prominent ? "primary" : "plain"} title={a.help} work={() => act(e.run, a.body).then(loadInbox)}>
-                  {a.label}
-                </Act>
-              ))
-            ) : (
-              <a class="btn primary" {...link(`/runs/${encodeURIComponent(e.run)}`)}>
-                {t`去处理`}
+    <>
+      {notice && <p class="notice">{notice}</p>}
+      {entries.length ? (
+        <ul class="list">
+          {entries.map((e) => (
+            <li class="card" key={e.key} data-key={e.key} data-run={e.run}>
+              <a class="card-body" {...link(`/runs/${encodeURIComponent(e.run)}`)}>
+                <strong>{e.title}</strong>
+                {e.text && <span class="text">{e.text}</span>}
+                <span class="meta">{[e.workspaceName, e.runTitle, e.sub, e.ts ? ago(e.ts) : ""].filter(Boolean).join(" · ")}</span>
               </a>
-            )}
-          </div>
-        </li>
-      ))}
-    </ul>
+              <div class="buttons">
+                {e.actions.length ? (
+                  e.actions.map((a: Json) => (
+                    <Act key={a.label} kind={a.prominent ? "primary" : "plain"} title={a.help} disabled={a.disabled} work={() => answer(e.run, a.body)}>
+                      {a.label}
+                    </Act>
+                  ))
+                ) : (
+                  <a class="btn primary" {...link(`/runs/${encodeURIComponent(e.run)}`)}>
+                    {t`去处理`}
+                  </a>
+                )}
+              </div>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <Empty>{t`没有等你处理的事。`}</Empty>
+      )}
+    </>
   );
 }

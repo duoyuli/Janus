@@ -1,7 +1,8 @@
 // One goal as far as the phone follows it: how it stands, what waits on the person, what the lead
 // last said, each subtask, and a word to the lead or a stop. Everything drawn is the service's
 // view (`GET /api/runs/{id}/view`, only the lead's session); it is read again when the run changes.
-// Acceptance, diffs, conversations and the board stay in the Mac app.
+// Acceptance, the run's diffs, conversations and the board stay in the Mac app; an approval shows
+// only the change it asks about.
 
 import { useEffect, useState } from "preact/hooks";
 import { type Json, act, get } from "../lib/api.ts";
@@ -14,6 +15,8 @@ import { Card } from "./cards.tsx";
 export function Run({ id }: { id: string }) {
   const [view, setView] = useState<Json>(null);
   const [error, setError] = useState("");
+  // What the service said of an answer that came second (answered on the Mac meanwhile).
+  const [notice, setNotice] = useState("");
   const load = () =>
     get(`/api/runs/${encodeURIComponent(id)}/view?session=agent:lead`).then(
       (v) => (setView(v), setError("")),
@@ -29,6 +32,8 @@ export function Run({ id }: { id: string }) {
       title: view.title,
       capsule: view.capsule?.text ?? "",
       cards: view.cards.map((c: Json) => c.key),
+      diffs: Object.fromEntries(view.cards.map((c: Json) => [c.key, (view.diffs?.[c.seq] ?? []).length])),
+      notice,
       tasks: view.tasks.map((x: Json) => x.id),
       reply: view.leadReply?.text ?? null,
     },
@@ -37,7 +42,10 @@ export function Run({ id }: { id: string }) {
   if (!view) return null;
   const names = new Map<string, string>(view.members.map((m: Json) => [m.id, m.name]));
   const lead = view.members.find((m: Json) => m.lead);
-  const done = () => void Promise.all([load(), loadInbox()]);
+  const done = (note?: string) => {
+    setNotice(note ?? "");
+    void Promise.all([load(), loadInbox()]);
+  };
   return (
     <div class="stack">
       <header class="card">
@@ -47,11 +55,12 @@ export function Run({ id }: { id: string }) {
         </div>
         {view.page.progress && <p class="meta">{view.page.progress}</p>}
       </header>
+      {notice && <p class="notice">{notice}</p>}
       {view.cards.length > 0 && (
         <section class="stack">
           <h2>{t`等你处理`}</h2>
           {view.cards.map((c: Json) => (
-            <Card key={c.key} run={id} card={c} live={view.live} done={done} />
+            <Card key={c.key} run={id} card={c} live={view.live} diffs={view.diffs?.[c.seq]} done={done} />
           ))}
         </section>
       )}
@@ -64,7 +73,7 @@ export function Run({ id }: { id: string }) {
             <p class="meta">{ago(view.leadReply.ts)}</p>
           </>
         )}
-        <Composer run={id} mode={view.sessions["agent:lead"]?.mode} done={done} />
+        <Composer run={id} mode={view.sessions["agent:lead"]?.mode} done={() => done()} />
       </section>
       {view.tasks.length > 0 && (
         <section class="card">

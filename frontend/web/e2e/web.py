@@ -68,7 +68,7 @@ def prepare(ctx):
     delivered.finish("目标已完成：笔记写好了")
     # A goal whose subtasks wait on the person: a permission and a form.
     s = ctx.team("web-session", members=("m1", "m2", "m3"), files={"README.md": "e2e\n"},
-                 script={"T1": ["rich"], "T2": ["permission"], "T3": ["elicit"]})
+                 script={"T1": ["rich"], "T2": ["permission-edit"], "T3": ["elicit"]})
     goal = s.run("看得见的会话")
     goal.lead()
     goal.orchestrate(task("T1", s.member("m1")), task("T2", s.member("m2")), task("T3", s.member("m3")))

@@ -63,6 +63,7 @@ test("a run page shows the service's view, approves, fills a form and talks to t
   const served = view.cards.find((c: any) => c.kind === "form");
   expect(served.reply.needs.map((n: any) => n.at)).toEqual([["content", "name"]]);
   const form = page.locator("section.request", { hasText: "需要你填一张表" });
+  await expect(form.getByRole("button", { name: "取消请求", exact: true })).toBeVisible();
   const submit = form.getByRole("button", { name: "提交", exact: true });
   await expect(submit).toBeDisabled();
   await form.locator("textarea, input").first().fill("Ada");
@@ -71,10 +72,26 @@ test("a run page shows the service's view, approves, fills a form and talks to t
     .poll(async () => (await service(request, `/api/runs/${data.goal}`)).events.find((e: any) => e.type === "input.answered")?.data)
     .toMatchObject({ key: served.key, action: "accept", content: { name: "Ada" } });
 
+  // The approval reads as the service words it, its edit drawn line by line from the service's diff.
   const approval = page.locator("section.request").filter({ has: page.locator(".pill", { hasText: "审批" }) });
-  const allow = view.cards.find((c: any) => c.kind === "approval").actions.find((a: any) => a.prominent);
+  const asked = view.cards.find((c: any) => c.kind === "approval");
+  await expect(approval.locator("strong")).toHaveText(asked.title);
+  await expect(approval.locator(".text")).toHaveText(asked.text);
+  const diff = view.diffs[asked.seq][0];
+  await expect(approval.locator(".diff .path")).toHaveText(diff.path);
+  await expect(approval.locator(".diff .add")).toHaveText(diff.lines.filter((l: any) => l.mark === "+").map((l: any) => `${l.mark}${l.text}`));
+  const allow = asked.actions.find((a: any) => a.prominent);
+  // Answered on the Mac first while the page still shows the card (its view held back): the page's
+  // answer comes second, and the page shows the service's words for that, not a failure.
+  await expect.poll(async () => (await drawn(page)).pages.run?.cards).not.toContain(served.key);
+  const now = await service(request, `/api/runs/${data.goal}/view?lang=zh&session=agent:lead`);
+  await page.route(/\/api\/runs\/[^/]+\/view/, (r) => r.fulfill({ json: now }));
+  const mac = await service(request, `/api/runs/${data.goal}/actions?lang=zh`, { ...allow.body, commandId: "e2e-mac-allow" });
+  expect(mac.settled).toBeUndefined();
   await approval.getByRole("button", { name: allow.label }).click();
-  await expect.poll(async () => (await service(request, `/api/runs/${data.goal}`)).events.some((e: any) => e.type === "approval.granted")).toBe(true);
+  await expect(page.locator(".notice")).toHaveText("这个请求已经在别处回答了");
+  await page.unroute(/\/api\/runs\/[^/]+\/view/);
+  await expect.poll(async () => (await service(request, `/api/runs/${data.goal}`)).events.filter((e: any) => e.type === "approval.granted").length).toBe(1);
 
   const box = page.locator("section", { hasText: "负责人" }).locator("textarea").last();
   await box.fill("先把 T2 做完");

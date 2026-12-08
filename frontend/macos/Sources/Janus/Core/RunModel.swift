@@ -520,7 +520,8 @@ final class RunModel {
         for attempt in 0..<2 {
             body["expectedSequence"] = JSON(lastSeq)
             do {
-                _ = try await api.post("/api/runs/\(id)/actions", body)
+                // An answer to a request settled elsewhere meanwhile: the server says so, in words.
+                if let note = try await api.post("/api/runs/\(id)/actions", body)["note"].string { store.show(note) }
                 // Resuming (or messaging an interrupted run) makes it live again: reconnect.
                 if !live, action.reopens {
                     await read()

@@ -153,6 +153,14 @@ impl RunAction {
         }
     }
 
+    /// The request an answer, an approval or a form's reply settles.
+    fn request_key(&self) -> Option<&str> {
+        match self {
+            RunAction::Answer { key, .. } | RunAction::Approve { key, .. } | RunAction::Input { key, .. } => Some(key),
+            _ => None,
+        }
+    }
+
     /// The action's name, as `type` spells it, for messages and the command record.
     fn name(&self) -> &'static str {
         match self {
@@ -191,6 +199,13 @@ impl App {
     pub async fn request_action(self: &Arc<Self>, run_id: &str, req: &ActionRequest) -> Result<ActionReply, Refused> {
         if self.db.run(run_id)?.is_none() {
             return Err(Refused::NotFound);
+        }
+        // Answered twice, from two places: the second one is told what became of it, not refused.
+        if let Some(key) = req.action.request_key()
+            && let Some(kind) = self.db.request_settled(run_id, key)?
+        {
+            let how = if kind == EventKind::DecisionWithdrawn { Settled::Withdrawn } else { Settled::Answered };
+            return Ok(ActionReply::Settled(how));
         }
         let command = req.command_id.as_deref().filter(|s| !s.trim().is_empty());
         if let Some(id) = command {
@@ -1141,6 +1156,29 @@ pub enum ActionReply {
     Done,
     /// A request with a `commandId` whose action already took effect: nothing was done again.
     Duplicate,
+    /// An answer to a request somebody already answered or withdrew (on the Mac, on a phone, by
+    /// the steward): nothing was done, and there is nothing left to do.
+    Settled(Settled),
+}
+
+crate::wire::wire_enum! {
+    /// How a request the person answers again was settled before.
+    pub enum Settled {
+        Answered = "answered",
+        Withdrawn = "withdrawn",
+    }
+}
+
+impl Settled {
+    /// What the person reads instead of an error.
+    pub fn text(self, l: crate::lang::Lang) -> &'static str {
+        match self {
+            Settled::Answered => l.pick("这个请求已经在别处回答了", "This request was already answered elsewhere"),
+            Settled::Withdrawn => {
+                l.pick("这个请求已经撤回了，不用再回答", "This request was withdrawn; there is nothing to answer")
+            }
+        }
+    }
 }
 
 /// Why a request to act on a run, or to delete it, was turned down.

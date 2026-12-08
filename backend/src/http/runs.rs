@@ -282,11 +282,13 @@ pub(super) async fn decline_proposed(
 pub(super) async fn action(
     State(app): State<Arc<App>>,
     UrlPath(id): UrlPath<String>,
+    Wording(lang): Wording,
     Body(req): Body<ActionRequest>,
 ) -> ApiResult {
     match app.request_action(&id, &req).await? {
         ActionReply::Done => ok(),
         ActionReply::Duplicate => reply(json!({ "ok": true, "duplicate": true, "commandId": req.command_id })),
+        ActionReply::Settled(how) => reply(json!({ "ok": true, "settled": how, "note": how.text(lang) })),
     }
 }
 

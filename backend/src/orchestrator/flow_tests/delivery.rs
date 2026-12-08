@@ -231,7 +231,7 @@ async fn an_interrupted_turn_after_delivery_waits_for_the_person() {
 
 /// A question the lead handed the person and went on without is withdrawn once the lead leaves
 /// the board (its goal delivered): no answer would reach it. A card a restart left open in a
-/// delivered run's log is withdrawn when the service comes back, and answering it is refused.
+/// delivered run's log is withdrawn when the service comes back, and answering it says so.
 #[tokio::test(flavor = "multi_thread")]
 async fn questions_nobody_waits_on_are_withdrawn() {
     let h = harness("deliver-questions", &[("lead", false), ("m1", true)], json!({ "T1": ["ok"] }));
@@ -266,10 +266,12 @@ async fn questions_nobody_waits_on_are_withdrawn() {
     restarted.recover().unwrap();
     assert!(withdrawn(&events(&restarted, &run), "q-left"));
     let body = json!({ "type": "answer", "key": "q-left", "task": "", "answer": "测试" });
-    match restarted.request_action(&run, &req(body)).await {
-        Err(Refused::Conflict(why)) => assert!(why.contains("这个任务已经不在进行"), "{why}"),
-        _ => panic!("an answer to a delivered run that is not running is refused"),
-    }
+    // The person is told it was withdrawn, and nothing is answered.
+    assert!(matches!(
+        restarted.request_action(&run, &req(body)).await,
+        Ok(ActionReply::Settled(crate::orchestrator::actions::Settled::Withdrawn))
+    ));
+    assert!(!events(&restarted, &run).iter().any(|e| e.kind.as_str() == "question.answered"));
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 

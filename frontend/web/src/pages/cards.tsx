@@ -1,7 +1,8 @@
 // A request waiting on the person, answered on the run page: the same cards (`view.cards`) the
-// Mac app's run page shows under 待处理. What a card says, an approval's buttons and how an answer
-// is sent (`card.reply`) come from the service; the page only collects the values and sends them
-// (`POST /api/runs/{id}/actions`).
+// Mac app's run page shows under 待处理. What a card says, an approval's buttons and diff, and how
+// an answer is sent (`card.reply`) come from the service; the page only collects the values and
+// sends them (`POST /api/runs/{id}/actions`). An answer to a request settled elsewhere meanwhile
+// comes back with the service's words for it (`note`), handed to `done`.
 
 import { useState } from "preact/hooks";
 import { type Json, act } from "../lib/api.ts";
@@ -9,7 +10,12 @@ import { t } from "../lib/i18n.ts";
 import { fill } from "../lib/reply.ts";
 import { Act, Pill } from "../ui.tsx";
 
-type Props = { run: string; card: Json; live: boolean; done: () => void };
+/** `diffs`: the edits an approval asks about (`view.diffs` at the card's seq). `done` takes what
+ * the service said of an answer that came second. */
+type Props = { run: string; card: Json; live: boolean; diffs?: Json[]; done: (note?: string) => void };
+
+/** Send an answer; the service's word on one that came second goes to `done`. */
+const send = (p: Props, body: Json) => act(p.run, body).then((r) => p.done(r?.note));
 
 export function Card(p: Props) {
   const { card } = p;
@@ -20,8 +26,12 @@ export function Card(p: Props) {
         <strong class="grow">{card.title}</strong>
       </div>
       {card.text && <p class="text">{card.text}</p>}
+      {card.warning && <p class="warning">{card.warning}</p>}
       {card.reason && <p class="meta">{card.reason}</p>}
       {card.command && <pre class="code">{card.command}</pre>}
+      {(p.diffs ?? []).map((d: Json, i: number) => (
+        <Diff key={i} diff={d} />
+      ))}
       {(card.facts ?? []).map(([k, v]: [string, string]) => (
         <p class="meta" key={k}>
           {t`${k}：${v}`}
@@ -40,7 +50,7 @@ function Answer(p: Props) {
       return (
         <div class="buttons">
           {(card.actions ?? []).map((a: Json) => (
-            <Act key={a.label} kind={a.prominent ? "primary" : "plain"} title={a.help} disabled={!p.live} work={() => act(p.run, a.body).then(p.done)}>
+            <Act key={a.label} kind={a.prominent ? "primary" : "plain"} title={a.help} disabled={!p.live || a.disabled} work={() => send(p, a.body)}>
               {a.label}
             </Act>
           ))}
@@ -57,8 +67,25 @@ function Answer(p: Props) {
   }
 }
 
+/** An edit an approval asks about, as the service lays it out: its path, then the lines removed
+ * and added with a little context. */
+function Diff({ diff }: { diff: Json }) {
+  return (
+    <div class="diff">
+      <div class="path">{diff.path}</div>
+      {(diff.lines ?? []).map((l: Json, i: number) => (
+        <div key={i} class={l.mark === "+" ? "add" : l.mark === "-" ? "del" : ""}>
+          {l.mark}
+          {l.text}
+        </div>
+      ))}
+    </div>
+  );
+}
+
 /** Pick an option and add a note, or write the answer where the reply takes the text alone. */
-function Question({ run, card, live, done }: Props) {
+function Question(p: Props) {
+  const { card, live } = p;
   const [picked, setPicked] = useState("");
   const [note, setNote] = useState("");
   const options: string[] = card.options ?? [];
@@ -75,7 +102,7 @@ function Question({ run, card, live, done }: Props) {
       </div>
       <textarea rows={2} value={note} placeholder={options.length ? t`补充说明（可选）；不选选项时，写的就是回答` : t`你的回答`} onInput={(e) => setNote(e.currentTarget.value)} />
       <div class="buttons">
-        <Act kind="primary" disabled={!live || !answer.ok} work={() => act(run, answer.body).then(done)}>
+        <Act kind="primary" disabled={!live || !answer.ok} work={() => send(p, answer.body)}>
           {t`提交回答`}
         </Act>
       </div>
@@ -84,12 +111,13 @@ function Question({ run, card, live, done }: Props) {
 }
 
 /** A form's fields as the service read them from its schema, or a link to open and confirm. */
-function Form({ run, card, live, done }: Props) {
+function Form(p: Props) {
+  const { card, live } = p;
   const [values, setValues] = useState<Record<string, Json>>({});
   const set = (k: string, v: Json) => setValues({ ...values, [k]: v });
   const filled = fill(card.reply, { form: values });
-  // Declining sends the reply's body as it is, with that action and nothing filled in.
-  const send = (action: string) => act(run, action === "accept" ? filled.body : { ...card.reply.body, action }).then(done);
+  // Skipping or cancelling sends the reply's body as it is, with that action and nothing filled in.
+  const reply = (action: string) => send(p, action === "accept" ? filled.body : { ...card.reply.body, action });
   if (card.kind === "link") {
     return (
       <>
@@ -99,10 +127,10 @@ function Form({ run, card, live, done }: Props) {
           </a>
         )}
         <div class="buttons">
-          <Act disabled={!live} work={() => send("decline")}>
+          <Act disabled={!live} work={() => reply("decline")}>
             {t`拒绝`}
           </Act>
-          <Act kind="primary" disabled={!live} work={() => send("accept")}>
+          <Act kind="primary" disabled={!live} work={() => reply("accept")}>
             {t`我已完成`}
           </Act>
         </div>
@@ -148,10 +176,13 @@ function Form({ run, card, live, done }: Props) {
         );
       })}
       <div class="buttons">
-        <Act disabled={!live} work={() => send("decline")}>
+        <Act kind="danger" disabled={!live} title={t`告诉 Agent 取消这次请求`} work={() => reply("cancel")}>
+          {t`取消请求`}
+        </Act>
+        <Act disabled={!live} title={t`跳过，让 Agent 接着干`} work={() => reply("decline")}>
           {t`跳过`}
         </Act>
-        <Act kind="primary" disabled={!live || !filled.ok} work={() => send("accept")}>
+        <Act kind="primary" disabled={!live || !filled.ok} work={() => reply("accept")}>
           {t`提交`}
         </Act>
       </div>

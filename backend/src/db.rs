@@ -514,6 +514,26 @@ impl Db {
         Ok(rows.collect::<rusqlite::Result<_>>()?)
     }
 
+    /// How request `key` of a run was settled: the kind of the event that answered or withdrew it;
+    /// none while nobody has.
+    pub fn request_settled(&self, run_id: &str, key: &str) -> Result<Option<EventKind>> {
+        let settled = sql_kinds(&EventKind::SETTLES_REQUEST);
+        let kind: Option<String> = self
+            .0
+            .lock()
+            .unwrap()
+            .query_row(
+                &format!(
+                    "SELECT type FROM events WHERE run_id = ?1 AND type IN ({settled})
+                       AND json_extract(data, '$.key') = ?2 ORDER BY seq LIMIT 1"
+                ),
+                params![run_id, key],
+                |r| r.get(0),
+            )
+            .optional()?;
+        Ok(kind.as_deref().and_then(EventKind::parse))
+    }
+
     /// The latest event of type `kind` in a run, without reading the rest of its log.
     pub fn latest_event(&self, run_id: &str, kind: EventKind) -> Result<Option<Event>> {
         Ok(self

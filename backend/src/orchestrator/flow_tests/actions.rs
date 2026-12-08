@@ -2,6 +2,8 @@
 //! docs/interfaces/20261206-http_api_runs.md#run_actions).
 
 use super::*;
+use crate::lang::Lang;
+use crate::orchestrator::actions::Settled;
 
 /// One `commandId` acts once even when two requests carry it at the same time, a repeat after it
 /// took effect is a duplicate, one whose first request a restart cut off is refused instead of
@@ -51,6 +53,47 @@ async fn a_command_id_acts_once_and_a_failed_action_can_be_retried() {
     assert!(matches!(h.app.request_action("no-such-run", &req(body)).await, Err(Refused::NotFound)));
     // An action Janus does not have is refused before anything is claimed.
     assert!(serde_json::from_value::<ActionRequest>(json!({ "type": "nonsense", "commandId": "c-4" })).is_err());
+    h.app.run(&run).unwrap().st.lock().unwrap().status = RunStatus::Cancelled;
+    let _ = std::fs::remove_dir_all(&h.dir);
+}
+
+/// An answer to a request somebody already answered (the Mac, then a phone) is told so, not
+/// refused, and changes nothing; so is one to a request that was withdrawn. A key nobody ever asked
+/// for is still refused.
+#[tokio::test(flavor = "multi_thread")]
+async fn answering_again_says_the_request_was_settled() {
+    let h = harness("actions-settled", &[("lead", false), ("m1", false)], json!({ "T1": ["permission"] }));
+    let run = start(&h, json!([task("T1", "m1", json!({}))])).await;
+    wait_until(&h.app, &run, "permission request", |e| has(e, "approval.requested")).await;
+    let asked = events(&h.app, &run).into_iter().find(|e| e.kind.as_str() == "approval.requested").unwrap();
+    let d = asked.data.as_ref().unwrap();
+    // The request names the call it asks about, and keeps what the agent says of it; Janus's own
+    // words are not written into it.
+    assert_eq!(d["toolCallId"], "t1");
+    assert_eq!(d["meta"]["jetbrains"]["air"]["permission"]["title"], "删除构建目录");
+    assert!(d["policy"].is_null() && d["impact"].is_null());
+    let key = d["key"].as_str().unwrap().to_string();
+    let approve =
+        |option: &str| json!({ "type": "approve", "key": key, "task": "T1", "allow": true, "option": option });
+    assert!(matches!(h.app.request_action(&run, &req(approve("a1"))).await, Ok(ActionReply::Done)));
+    wait_until(&h.app, &run, "T1", |e| has(e, "task.succeeded")).await;
+    // The second answer, a different one from another place: settled, and nothing more is recorded.
+    let again = h.app.request_action(&run, &req(approve("a2"))).await;
+    assert!(matches!(again, Ok(ActionReply::Settled(Settled::Answered))));
+    let granted = events(&h.app, &run).iter().filter(|e| e.kind.as_str() == "approval.granted").count();
+    assert_eq!(granted, 1);
+    assert_eq!(Settled::Answered.text(Lang::En), "This request was already answered elsewhere");
+
+    // Withdrawn requests read as such.
+    h.app.emit(
+        &h.app.run(&run).unwrap(),
+        ev(EventKind::DecisionWithdrawn, "janus", "撤回").data(json!({ "key": "q-gone" })),
+    );
+    let late = json!({ "type": "answer", "key": "q-gone", "answer": "好" });
+    assert!(matches!(h.app.request_action(&run, &req(late)).await, Ok(ActionReply::Settled(Settled::Withdrawn))));
+    // Nobody asked: refused as before.
+    let unknown = json!({ "type": "approve", "key": "nobody-asked", "allow": true });
+    assert!(matches!(h.app.request_action(&run, &req(unknown)).await, Err(Refused::Invalid(_))));
     h.app.run(&run).unwrap().st.lock().unwrap().status = RunStatus::Cancelled;
     let _ = std::fs::remove_dir_all(&h.dir);
 }

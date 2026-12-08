@@ -123,7 +123,8 @@ final class InboxModel {
         var body = a.body
         body["commandId"] = JSON(UUID().uuidString)
         do {
-            _ = try await store.api.post("/api/runs/\(e.run)/actions", body)
+            // Answered elsewhere meanwhile (a phone, the steward): the server says so, in words.
+            if let note = try await store.api.post("/api/runs/\(e.run)/actions", body)["note"].string { store.show(note) }
         } catch {
             store.show(error.localizedDescription)
         }
