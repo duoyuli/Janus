@@ -821,6 +821,19 @@ def prompt(msg):
         upd({"sessionUpdate": "tool_call_update", "toolCallId": "rich-1", "status": "completed",
              "locations": [{"path": os.path.join(os.getcwd(), "pay.js")}],
              "content": [{"type": "diff", "path": os.path.join(os.getcwd(), "pay.js"), "oldText": "a\n", "newText": "a\nsdk()\n"}]})
+        # A command whose output and exit code come as the AIR extension sends them, with the
+        # description the agent gave it; then an MCP call through Janus's router.
+        meta = {"terminal_info": {"terminal_id": "rich-2"}, "jetbrains": {"air": {"commandTitle": "跑一遍测试"}}}
+        upd({"sessionUpdate": "tool_call", "toolCallId": "rich-2", "title": "npm test", "kind": "execute", "status": "in_progress",
+             "rawInput": {"command": "npm test"}, "content": [{"type": "terminal", "terminalId": "rich-2"}], "_meta": meta})
+        upd({"sessionUpdate": "tool_call_update", "toolCallId": "rich-2",
+             "_meta": {"terminal_output_delta": {"terminal_id": "rich-2", "data": "1 failing\n"}}})
+        upd({"sessionUpdate": "tool_call_update", "toolCallId": "rich-2", "status": "failed",
+             "_meta": {"terminal_exit": {"terminal_id": "rich-2", "exit_code": 2}}})
+        upd({"sessionUpdate": "tool_call", "toolCallId": "rich-3", "title": "call_tool", "kind": "other", "status": "completed",
+             "rawInput": {"name": "github__get_issue", "arguments": {"number": 1}},
+             "_meta": {"claudeCode": {"toolName": "mcp__janus-tools__call_tool"}},
+             "content": [{"type": "content", "content": {"type": "text", "text": "issue #1"}}]})
         upd({"sessionUpdate": "usage_update", "used": 52000, "size": 200000})
         upd({"sessionUpdate": "current_mode_update", "currentModeId": "agent"})
         hand_in(sid, result(sid))

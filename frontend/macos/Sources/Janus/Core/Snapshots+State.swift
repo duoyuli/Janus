@@ -321,6 +321,11 @@ extension Snapshots {
                             guard case .item(let e, _) = row, case .note(let text, let tone)? = s.lines[e.seq] else { return [] }
                             return [["text": JSON(text), "tone": JSON(tone?.rawValue)]]
                         }),
+                        // The calls and thoughts in the groups drawn, as their lines read.
+                        "calls": JSON.array(ChatCard.rows(run: r, st: s, info: info, target: target).flatMap { row -> [JSON] in
+                            guard case .activity(_, let es, _, _, _) = row else { return [] }
+                            return es.compactMap { Self.call(s.lines[$0.seq]) }
+                        }),
                         "preview": ["text": JSON(live?.text ?? ""), "tools": JSON(live?.tools.count ?? 0)],
                         // The context meter beside the session's controls, as drawn.
                         "meter": info.usage.map { JSON($0.meter) } ?? .null,
@@ -405,6 +410,18 @@ extension Snapshots {
             return ["kind": reply ? "reply" : "text", "id": JSON(id), "text": JSON(es.map { $0.data["text"].str }.joined()), "folded": Self.folded(folded)]
         case .edits(_, let files, _): return ["kind": "edits", "files": JSON.array(files.map { ["path": JSON($0.path), "added": JSON($0.added), "removed": JSON($0.removed)] })]
         case .post(let id, let p, let folded, _): return ["kind": "post", "id": JSON(id), "post": post(p), "folded": Self.folded(folded)]
+        }
+    }
+
+    /// A call or a thought in a group as its line reads: a call's verb, object, badge, icon, time
+    /// and description; a thought's label.
+    static func call(_ line: ServedLine?) -> JSON? {
+        switch line {
+        case .tool(let t)?:
+            return ["verb": JSON(t.verb), "what": JSON(t.what), "badge": t.badge.map { JSON($0.text) } ?? .null, "icon": JSON(t.icon),
+                    "about": JSON(t.about), "took": JSON(t.took), "files": JSON.array(t.open.map { JSON($0.name) })]
+        case .thought(let label)?: return ["thought": JSON(label)]
+        default: return nil
         }
     }
 

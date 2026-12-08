@@ -366,6 +366,16 @@ async fn sessions_show_what_the_agent_shows_and_take_its_controls() {
     };
     assert_eq!(one("agent.thought")["text"], "先看看 pay.js 再改。");
     assert!(one("agent.thought")["ms"].is_i64(), "how long it thought");
+    let call = |id: &str| {
+        evs.iter()
+            .find(|e| e.kind == "tool.call" && e.data.as_ref().is_some_and(|d| d["callId"] == id))
+            .and_then(|e| e.data.clone())
+            .unwrap_or_else(|| panic!("no call {id}"))
+    };
+    let cmd = call("rich-2");
+    assert_eq!((cmd["status"].as_str(), cmd["exit"].as_i64()), (Some("failed"), Some(2)), "{cmd}");
+    assert_eq!((cmd["output"].as_str(), cmd["about"].as_str()), (Some("1 failing"), Some("跑一遍测试")));
+    assert_eq!(call("rich-3")["mcp"], json!({ "server": "github", "tool": "get_issue", "via": "router" }));
     assert_eq!(one("agent.plan")["entries"].as_array().unwrap().len(), 2);
     assert_eq!(one("session.commands")["commands"][1]["name"], "review");
     assert!(

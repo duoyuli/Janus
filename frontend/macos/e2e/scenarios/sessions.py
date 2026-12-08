@@ -113,6 +113,19 @@ def conversation_in_turns(ctx, c, run):
     c("activity" in kinds and next(r for r in conv(st)["rows"] if r["kind"] == "head")["open"] is True, f"详细档：每一轮都展开：{kinds}")
     c(conv(st)["ghost"] == hint, f"选中命令后灰字显示它的参数：{conv(st)['ghost']}")
     c(conv(st)["preview"] == {"text": "", "tools": 0}, "会话结束后没有残留的实时预览")
+    # Each call as its line reads (docs/architecture/20261206-macos_run_page.md#session_turns): a
+    # failed command with its exit code and the description the agent gave it, an MCP call through
+    # Janus's router by the tool it reached, the file an edit named, a thought by how long it took.
+    calls = conv(st)["calls"]
+    cmd = next((x for x in calls if x.get("what") == "npm test"), None)
+    c(cmd and cmd["badge"] == "失败 · 退出码 2" and cmd["about"] == "跑一遍测试" and cmd["icon"] == "terminal",
+      f"失败的命令带退出码和 Agent 写的用途：{cmd}")
+    mcp = next((x for x in calls if x.get("what") == "github · get_issue"), None)
+    c(mcp and mcp["verb"] == "用" and mcp["icon"] == "puzzlepiece.extension", f"经 MCP 路由的调用写成「用 服务器 · 工具」：{mcp}")
+    edit = next((x for x in calls if x.get("what") == "pay.js"), None)
+    c(edit and edit["files"] == ["pay.js"], f"调用涉及的文件按工作目录写相对路径：{edit}")
+    thought = next((x["thought"] for x in calls if "thought" in x), "")
+    c(thought.startswith("想了"), f"思考收成一行，写想了多久：{thought}")
     # The context meter gives the share and the window it is of (issue #11): as the server words it,
     # from the agent's last snapshot (52,000 of 200,000).
     usage = ctx.api("GET", f"/api/runs/{run.id}/view?session=task:T1")["sessions"]["task:T1"]["usage"]
