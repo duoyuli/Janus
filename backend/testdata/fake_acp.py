@@ -34,7 +34,8 @@ With a `lead-exit` file the lead's process exits once on its "/goal" prompt (the
 with a `lead-dies` file it exits on every "/goal" and every Janus resume prompt.
 With a `mute` file in FAKE_DIR it never answers `initialize`, like an agent that hangs at startup.
 With a `steer` file in FAKE_DIR it declares `_session/steering`: a steer that arrives during
-a prompt is logged ("steer <text>") and answered "injected". While an `open-hold` file exists, a
+a prompt is logged ("steer <text>") and answered "injected" (never answered with a `steer-mute` file, answered
+with a JSON-RPC error with a `steer-refuse` file). While an `open-hold` file exists, a
 session that is not a lead's waits in session/new (a session still opening).
 A prompt that is not a task's and names "[write <file>]" appends to that file in the session's directory, reports the
 edit as a tool call and ends the turn (a lead asked for more work after delivery); with "[commit]" in it too, the agent commits everything there first.
@@ -336,6 +337,12 @@ def wait_cancel(seconds):
                 links = [b["name"] for b in p["prompt"] if b.get("type") == "resource_link"]
                 if links:
                     log("links " + " ".join(links))
+                if os.path.exists(os.path.join(DIR, "steer-mute")):
+                    # Takes the message and never says so, as an agent whose answer is lost.
+                    continue
+                if os.path.exists(os.path.join(DIR, "steer-refuse")):
+                    send({"jsonrpc": "2.0", "id": msg["id"], "error": {"code": -32000, "message": "turn is ending"}})
+                    continue
                 send({"jsonrpc": "2.0", "id": msg["id"], "result": {"outcome": "injected"}})
     return False
 

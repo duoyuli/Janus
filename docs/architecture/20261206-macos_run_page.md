@@ -116,7 +116,7 @@
 | --- | --- |
 | 刚发出（`pending`） | 输入框上方的「待发送」区，标注「发送中」 |
 | 排队（`queued`）、留言（`next`），还没送达 | 「待发送」区，标注排队或留言 |
-| 插入当前这一轮（`steer`） | 对话中 `message.routed` 的位置，用「插话」框显示，标注「插话 · 已插进这一轮，做完手头这步就会读到」；Agent 读到后（`message.delivered` 带 `applied`）改为「Agent 已读到」，不另显示一条 |
+| 插入当前这一轮（`steer`） | 对话中 `message.routed` 的位置，用「插话」框显示，标注「插话 · 已插进这一轮，做完手头这步就会读到」；Agent 读到后（`message.delivered` 带 `applied`）改为「Agent 已读到」，不另显示一条；没等到 Agent 确认（`message.routed` 带 `unconfirmed`）时标注「插话 · 没等到 Agent 确认，可能已经读到了；没生效的话再发一次」，Janus 不重发 |
 | 作为新一轮（`prompt`） | 对话中 `message.routed` 的位置，普通消息气泡 |
 | 排队或留言后送达 | 对话中 `message.delivered` 的位置，即它真正进入会话的时刻 |
 | 负责人打断这一轮后送达 | 「待发送」区显示「正在打断这一轮，马上送达」 |

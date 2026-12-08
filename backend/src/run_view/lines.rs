@@ -695,6 +695,12 @@ fn routed_line(c: &Ctx<'_>, d: &Value) -> Option<Line> {
         let who = if lead { l.pick("负责人插话", "Lead Steering") } else { l.pick("插话", "Steer") };
         let state = if m.delivered_seq.is_some() {
             l.pick("Agent 已读到", "Seen by the Agent")
+        } else if truthy(&d["unconfirmed"]) {
+            // No answer from the agent in time: it may have the message; Janus does not send it again.
+            l.pick(
+                "没等到 Agent 确认，可能已经读到了；没生效的话再发一次",
+                "The Agent didn't confirm it and may have read it; if it had no effect, send it again",
+            )
         } else {
             l.pick("插话 · 已插进这一轮，做完手头这步就会读到", "Steered into this turn · read after the current step")
         };

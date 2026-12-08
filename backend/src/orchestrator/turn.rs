@@ -204,18 +204,34 @@ impl App {
     /// Put a message into the turn that is already running, through the agreed
     /// `_session/steering` extension. `promptRequired` keeps an idle session's input here, so the
     /// normal prompt flow still owns the next turn.
-    pub(super) async fn steer_into_turn(&self, run: &Run, conn: &AcpConn, sid: &str, text: &str) -> bool {
-        conn.send_request(
+    // @project-doc docs/interfaces/20261031-acp_integration.md#steering
+    pub(super) async fn steer_into_turn(&self, run: &Run, conn: &AcpConn, sid: &str, text: &str) -> Steered {
+        let asked = conn.exchange(
             "_session/steering",
             json!({
                 "sessionId": sid,
                 "prompt": self.prompt_blocks(run, conn, text),
                 "_meta": { "steering": { "idleBehavior": "promptRequired" } }
             }),
-            Some(STEER_TIMEOUT),
-        )
-        .await
-        .is_ok_and(|r| r["outcome"] == "injected")
+            Some(self.cfg.steer_timeout),
+        );
+        match asked.await {
+            crate::acp::Exchange::Answered(r) if r["outcome"] == "injected" => Steered::Injected,
+            crate::acp::Exchange::Answered(_) | crate::acp::Exchange::Failed(_) => Steered::Refused,
+            crate::acp::Exchange::Unknown(_) => Steered::Unsure,
+        }
+    }
+
+    /// A message steered into the turn that the agent did not confirm: it may have it, so it is
+    /// not sent again; the person sees that it may not have gone in.
+    fn steered_unsure(&self, run: &Run, ctx: &Ctx<'_>, id: &str) {
+        let (task, n) = (ctx.task.unwrap_or_default(), ctx.attempt.unwrap_or(0));
+        let mut e = super::messages::routed_event(ctx.agent, task, n, id, Delivery::Steer);
+        e.text = format!("没等到 {} 确认插话", ctx.agent);
+        if let Some(d) = e.data.as_mut() {
+            d["unconfirmed"] = json!(true);
+        }
+        self.emit(run, e);
     }
 
     /// The agent took a steered message into the running turn.
@@ -284,34 +300,38 @@ impl App {
         let (agent, task, n) = (ctx.agent, ctx.task.unwrap_or_default(), ctx.attempt.unwrap_or(0));
         match cmd {
             Steer::Message(m) => {
-                // Mid-turn steering joins the running turn; without it the message waits for the
-                // turn to end. A short timeout: while this waits, the session loop answers nothing
-                // else, and the agent may itself be waiting for us (for example on a permission
-                // request).
+                // Mid-turn steering joins the running turn; without it, or when the agent turns
+                // it down, the message waits for the turn to end. A short timeout: while this
+                // waits, the session loop answers nothing else, and the agent may itself be
+                // waiting for us (for example on a permission request). Past it the agent may
+                // have the message all the same, so it is not sent again.
                 // A slash command runs only as a prompt of its own: cut into a turn, the agent
                 // would read it as words. It waits for the turn to end like any queued message.
-                let injected = c.steering
-                    && !crate::text::is_command(&m.text)
-                    && self.steer_into_turn(run, conn, sid, &m.text).await;
-                self.route_message(
-                    run,
-                    agent,
-                    task,
-                    n,
-                    &m.id,
-                    if injected { Delivery::Steer } else { Delivery::Queued },
-                );
-                if injected {
-                    self.delivered_steer(run, ctx, &m.id);
+                let steered = if c.steering && !crate::text::is_command(&m.text) {
+                    self.steer_into_turn(run, conn, sid, &m.text).await
                 } else {
-                    c.queued.push(m);
+                    Steered::Refused
+                };
+                match steered {
+                    Steered::Injected => {
+                        self.route_message(run, agent, task, n, &m.id, Delivery::Steer);
+                        self.delivered_steer(run, ctx, &m.id);
+                    }
+                    Steered::Unsure => self.steered_unsure(run, ctx, &m.id),
+                    Steered::Refused => {
+                        self.route_message(run, agent, task, n, &m.id, Delivery::Queued);
+                        c.queued.push(m);
+                    }
                 }
             }
             Steer::Redirect(m) => {
-                let injected = c.steering && self.steer_into_turn(run, conn, sid, &m.text).await;
-                if injected {
+                let steered =
+                    if c.steering { self.steer_into_turn(run, conn, sid, &m.text).await } else { Steered::Refused };
+                if steered == Steered::Injected {
                     self.route_message(run, agent, task, n, &m.id, Delivery::Steer);
                     self.delivered_steer(run, ctx, &m.id);
+                } else if steered == Steered::Unsure {
+                    self.steered_unsure(run, ctx, &m.id);
                 } else {
                     // Stop the turn; the message is the next turn, sent as soon as this one returns.
                     // Under takeover the person decides when the agent goes on, so it waits there.
@@ -1047,6 +1067,18 @@ impl App {
         }
         self.emit(run, e);
     }
+}
+
+/// What became of a message steered into the running turn (`steer_into_turn`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Steered {
+    /// The agent took it into the turn.
+    Injected,
+    /// The agent turned it down, or it was not offered (no steering, a slash command): it waits
+    /// for the turn to end.
+    Refused,
+    /// No answer in time, or the connection went: the agent may have it.
+    Unsure,
 }
 
 /// A request the agent sent the client mid-turn: a permission request or an elicitation.

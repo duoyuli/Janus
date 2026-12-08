@@ -8,8 +8,10 @@ use super::*;
 pub(super) const MAX_ATTEMPTS: i64 = 2;
 /// Spawning the adapter and opening the session; separate from the turn clock so a hung start fails fast.
 pub(super) const STARTUP_TIMEOUT: Duration = Duration::from_secs(10 * 60);
-/// How long a steering request may hold up the session loop before the message is queued instead.
-pub(super) const STEER_TIMEOUT: Duration = Duration::from_secs(15);
+/// How long a request Janus answers in the session loop may hold it up: a steered message (after
+/// which Janus stops waiting and the message stands as possibly read, `Config::steer_timeout`),
+/// clearing a goal.
+pub const STEER_TIMEOUT: Duration = Duration::from_secs(15);
 /// The watchdog tells the lead about an attempt whose session has shown no sign of work this long.
 pub const STALL_AFTER: Duration = Duration::from_secs(10 * 60);
 /// A session idle this long (its turn over, nothing at work in its run) closes its agent process;

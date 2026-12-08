@@ -239,18 +239,41 @@ impl AcpConn {
         params: Value,
         timeout: Option<std::time::Duration>,
     ) -> impl Future<Output = Result<Value>> + Send + 'static {
+        let exchange = self.exchange(method, params, timeout);
+        async move {
+            match exchange.await {
+                Exchange::Answered(result) => Ok(result),
+                Exchange::Failed(err) | Exchange::Unknown(err) => Err(err),
+            }
+        }
+    }
+
+    /// `send_request`, telling apart how it ended: the caller of a request the agent may have
+    /// acted on without saying so (a steered message) must not take silence for a refusal.
+    pub fn exchange(
+        &self,
+        method: &str,
+        params: Value,
+        timeout: Option<std::time::Duration>,
+    ) -> impl Future<Output = Exchange> + Send + 'static {
         let method = method.to_string();
         let sent = UntypedMessage::new(&method, params).map(|m| self.cx.send_request(m));
         async move {
-            let sent = sent?;
+            let sent = match sent {
+                Ok(sent) => sent,
+                Err(err) => return Exchange::Failed(err.into()),
+            };
             let waited = match timeout {
                 Some(limit) => tokio::time::timeout(limit, sent.block_task()).await.map_err(|_| limit),
                 None => Ok(sent.block_task().await),
             };
             match waited {
-                Err(limit) => Err(anyhow!("{method}: ACP 请求超时（{} 秒）", limit.as_secs())),
-                Ok(Ok(result)) => Ok(result),
-                Ok(Err(err)) => Err(request_error(&method, err)),
+                Err(limit) => Exchange::Unknown(anyhow!("{method}: ACP 请求超时（{} 秒）", limit.as_secs())),
+                Ok(Ok(result)) => Exchange::Answered(result),
+                Ok(Err(err)) if is_incoming_transport_closed(&err) || is_connection_terminated(&err) => {
+                    Exchange::Unknown(anyhow!("{method}: Agent 进程已退出"))
+                }
+                Ok(Err(err)) => Exchange::Failed(request_error(&method, err)),
             }
         }
     }
@@ -312,10 +335,18 @@ impl Drop for AcpConn {
     }
 }
 
+/// How a request ended (`AcpConn::exchange`).
+pub enum Exchange {
+    /// The agent's result.
+    Answered(Value),
+    /// The agent answered with an error, or the request never went out: it did not act on it.
+    Failed(anyhow::Error),
+    /// No answer: the deadline passed or the connection went. The agent may have acted on it.
+    Unknown(anyhow::Error),
+}
+
+/// The error the agent answered with.
 fn request_error(method: &str, err: AcpError) -> anyhow::Error {
-    if is_incoming_transport_closed(&err) || is_connection_terminated(&err) {
-        return anyhow!("{method}: Agent 进程已退出");
-    }
     let detail = err
         .data
         .as_ref()

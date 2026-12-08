@@ -81,16 +81,7 @@ impl App {
 
     /// How a sent message went in.
     pub(super) fn route_message(&self, run: &Run, agent: &str, task: &str, n: i64, id: &str, delivery: Delivery) {
-        let mut e = ev(EventKind::MessageRouted, "janus", delivery.label())
-            .to(agent)
-            .data(json!({ "id": id, "delivery": delivery.as_str() }));
-        if !task.is_empty() {
-            e = e.task(task);
-            if n > 0 {
-                e = e.attempt(n);
-            }
-        }
-        self.emit(run, e);
+        self.emit(run, routed_event(agent, task, n, id, delivery));
     }
 
     /// The next turn's worth of what waited for the turn to end, in the order it was sent: a
@@ -404,6 +395,20 @@ impl Batch {
             Batch::Command(t) | Batch::Messages(t) | Batch::Resume(t) => t,
         }
     }
+}
+
+/// `message.routed`: message `id` to `agent`'s session (`task`, attempt `n`) went in as `delivery`.
+pub(super) fn routed_event(agent: &str, task: &str, n: i64, id: &str, delivery: Delivery) -> Ev {
+    let mut e = ev(EventKind::MessageRouted, "janus", delivery.label())
+        .to(agent)
+        .data(json!({ "id": id, "delivery": delivery.as_str() }));
+    if !task.is_empty() {
+        e = e.task(task);
+        if n > 0 {
+            e = e.attempt(n);
+        }
+    }
+    e
 }
 
 /// `user.message` for a message as it is sent, and its id.

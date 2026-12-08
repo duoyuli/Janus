@@ -115,6 +115,31 @@ fn messages_say_how_they_went_in() {
     }
 }
 
+/// A message steered in that the agent never confirmed says it may have gone in, and to send it
+/// again if it had no effect: Janus does not.
+#[test]
+fn an_unconfirmed_steer_says_it_may_have_gone_in() {
+    let mut log = goal_run();
+    log.add(ev("user.message").actor("user").to("researcher").task("T1").text("先别改").data(json!({
+        "id": "m1", "text": "先别改", "delivery": "pending",
+    })));
+    log.add(
+        ev("message.routed")
+            .to("researcher")
+            .task("T1")
+            .data(json!({ "id": "m1", "delivery": "steer", "unconfirmed": true })),
+    );
+    for (lang, said) in [
+        (Lang::Zh, "插话 · 没等到 Agent 确认，可能已经读到了；没生效的话再发一次"),
+        (Lang::En, "Steer · The Agent didn't confirm it and may have read it; if it had no effect, send it again"),
+    ] {
+        match &log.view_in(lang, true, &json!({})).lines[&6] {
+            Line::Bubbles { items } => assert_eq!(items[0].via, said),
+            other => panic!("{other:?}"),
+        }
+    }
+}
+
 /// Notes from Janus carry their mark and colour; a lead's edit after delegating is a warning.
 #[test]
 fn notes_carry_their_mark() {

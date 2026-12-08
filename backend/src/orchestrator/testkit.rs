@@ -44,6 +44,7 @@ pub(crate) fn test_app_with(dir: &Path, set: impl FnOnce(&mut Config)) -> Arc<Ap
         node: "python3".into(),
         stall_after: STALL_AFTER,
         goal_settle: crate::goal_settle::SETTLE,
+        steer_timeout: STEER_TIMEOUT,
         // Tests retry at once; the one about the pause sets it.
         retry_after: Duration::ZERO,
         adapter_check_after: crate::adapters::FIRST_CHECK_AFTER,

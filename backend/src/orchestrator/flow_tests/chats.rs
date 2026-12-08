@@ -673,3 +673,54 @@ async fn a_queued_slash_command_goes_in_as_a_turn_of_its_own() {
     assert_eq!(delivered, [1, 1], "each turn delivers its own");
     let _ = std::fs::remove_dir_all(&h.dir);
 }
+
+/// A steered message the agent never confirms may still have reached it: it is on record as cut
+/// into the turn, unconfirmed, and not sent again when the turn ends. One the agent turns down
+/// with an error waits for the turn to end and goes in then.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_steer_without_an_answer_is_not_sent_again() {
+    let h = harness_with("chat-steer-unsure", &[("lead", false), ("m1", true)], json!({}), |c| {
+        c.steer_timeout = Duration::from_millis(300)
+    });
+    std::fs::write(h.dir.join("fake/steer"), "").unwrap();
+    std::fs::write(h.dir.join("fake/steer-mute"), "").unwrap();
+    let at_work = |e: &[Event]| {
+        e.iter()
+            .filter(|x| {
+                x.kind.as_str() == "session.prompt" && x.data.as_ref().is_some_and(|d| d["channel"] == "followup")
+            })
+            .count()
+    };
+    let id = chat(&h, "m1", "[hold] 先等等").await;
+    wait_until(&h.app, &id, "the turn at work", |e| at_work(e) == 1).await;
+    act(&h, &id, json!({ "type": "message", "agent": "lead", "text": "补一句" }));
+    let routed = |e: &[Event], how: &str| {
+        e.iter().any(|x| x.kind.as_str() == "message.routed" && x.data.as_ref().is_some_and(|d| d["delivery"] == how))
+    };
+    wait_until(&h.app, &id, "routed", |e| routed(e, "steer")).await;
+    let evs = events(&h.app, &id);
+    let steer = evs
+        .iter()
+        .find(|e| e.kind.as_str() == "message.routed" && e.data.as_ref().unwrap()["delivery"] == "steer")
+        .unwrap();
+    assert_eq!(steer.data.as_ref().unwrap()["unconfirmed"], true, "no answer: it may have gone in");
+    assert!(!has(&evs, "message.delivered"), "not on record as read");
+    std::fs::write(h.dir.join("fake/chat-go"), "").unwrap();
+    wait_until(&h.app, &id, "the turn's reply", |e| replied(e, "[hold] 先等等")).await;
+    act(&h, &id, json!({ "type": "message", "agent": "lead", "text": "下一条" }));
+    wait_until(&h.app, &id, "the next turn", |e| replied(e, "下一条")).await;
+    let evs = events(&h.app, &id);
+    assert!(!replied(&evs, "补一句"), "the steered message did not go in again as a turn");
+    assert_eq!(h.calls().matches("steer 补一句").count(), 1, "steered once");
+
+    // Turned down: it waits for the turn and goes in then.
+    std::fs::remove_file(h.dir.join("fake/steer-mute")).unwrap();
+    std::fs::write(h.dir.join("fake/steer-refuse"), "").unwrap();
+    act(&h, &id, json!({ "type": "message", "agent": "lead", "text": "[hold] 再等等" }));
+    wait_until(&h.app, &id, "the third turn at work", |e| at_work(e) == 3).await;
+    act(&h, &id, json!({ "type": "message", "agent": "lead", "text": "再补一句" }));
+    wait_until(&h.app, &id, "queued", |e| routed(e, "queued")).await;
+    std::fs::write(h.dir.join("fake/chat-go"), "").unwrap();
+    wait_until(&h.app, &id, "the refused message as a turn", |e| replied(e, "再补一句")).await;
+    let _ = std::fs::remove_dir_all(&h.dir);
+}

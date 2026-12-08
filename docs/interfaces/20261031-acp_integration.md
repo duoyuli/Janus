@@ -65,7 +65,7 @@ Janus 读取的 Agent 能力：
 | Janus → Agent | `session/set_mode` | 为通过 session modes 声明的控制项设置模式 |
 | Janus → Agent | `session/prompt` | 发送一轮提示：一个文字块；Agent 声明了 `promptCapabilities.image` 时，后面附上文字点名的图片块，见[图片附件](../domains/20261031-run_lifecycle.md#attachments)；文字里以 `@路径` 提到的工作区文件，每个附一个 `resource_link` 块（`file://` 绝对路径，`name` 是相对路径），ACP 要求所有 Agent 都支持这种块 |
 | Janus → Agent | `session/cancel`（通知） | 打断当前一轮 |
-| Janus → Agent | `_session/steering` | 把消息插入正在进行的一轮，内容块与 `session/prompt` 相同，带 `_meta.steering.idleBehavior: "promptRequired"`；返回 `outcome: "injected"` 表示成功；15 秒超时 |
+| Janus → Agent | `_session/steering` | 把消息插入正在进行的一轮，内容块与 `session/prompt` 相同，带 `_meta.steering.idleBehavior: "promptRequired"`；返回 `outcome: "injected"` 表示成功；15 秒没有回答时不再等，按「不确定」处理，见[插话](#steering) |
 | Janus → Agent | `_session/goal` | 清除负责人的目标（`action: "clear"`），见 [目标状态](#goal_status) |
 | Agent → Janus | `session/update`（通知） | 流式输出（`agent_message_chunk`）、思考（`agent_thought_chunk`）、工具调用（`tool_call`、`tool_call_update`）、计划（`plan`）、斜杠命令（`available_commands_update`）、模式和选项的变化（`current_mode_update`、`config_option_update`）、用量（`usage_update`）、会话信息（`session_info_update`），见[会话中能看到什么](#session_view) |
 | Agent → Janus | `session/request_permission` | 审批请求，转给用户 |
@@ -215,8 +215,9 @@ Agent 声明了 `_meta.steering.supported` 时，会话正在进行的一轮可�
 
 1. Janus 发出 `_session/steering`，内容是消息的文字和 `@路径` 引用块，并带 `_meta.steering.idleBehavior: "promptRequired"`。返回 `outcome: "injected"` 时记 `message.routed`（`delivery: "steer"`）和 `message.delivered`（`data.applied: true`）。
 2. Agent 在下一个安全点把消息交给模型：Codex 立即读到；Claude Code 在当前工具调用结束后读到。这次插入已经成功时，不再另发通知。
-3. Agent 拒绝（例如这一轮正在结束）或没有声明插话时，用户的消息排队到这一轮结束；负责人的回复打断这一轮后立即发送。
-4. 用户的消息是斜杠命令（`/` 加一个以字母开头、不含 `/` 的名字，例如 `/compact`、`/review main`；`/Users/...` 这样的路径不算，`is_command`）时不插话，直接排队到这一轮结束，作为单独的一轮发出：插进正在进行的一轮，或和别的文字拼成一条提示，Agent 只会把它当成一段文字读到，不会执行命令。
+3. Agent 明确拒绝（返回别的 `outcome`，或 JSON-RPC 错误，例如这一轮正在结束）或没有声明插话时，用户的消息排队到这一轮结束；负责人的回复打断这一轮后立即发送。
+4. 15 秒（`Config::steer_timeout`）没有回答或连接断开时结果不确定：Agent 可能已经收到。Janus 不排队、不打断，也不自动重发，记 `message.routed`（`delivery: "steer"`，`data.unconfirmed: true`），不记 `message.delivered`；会话里这条插话写明没等到确认、可能已经读到，没生效的话由用户再发一次。重启后它也不再作为留言补发。
+5. 用户的消息是斜杠命令（`/` 加一个以字母开头、不含 `/` 的名字，例如 `/compact`、`/review main`；`/Users/...` 这样的路径不算，`is_command`）时不插话，直接排队到这一轮结束，作为单独的一轮发出：插进正在进行的一轮，或和别的文字拼成一条提示，Agent 只会把它当成一段文字读到，不会执行命令。
 
 排队的消息在这一轮结束后按发出的顺序切段发送（`take_queued`）：每个斜杠命令单独一轮，相邻的普通消息合成一轮。Janus 自己要接在后面的话不拼在命令后面：负责人还没交付时，普通消息后面加「请结合这些信息继续推进目标」，命令后面不加；交还托管时，交还提示和命令之后排队的消息一起发，排在命令那一轮之后（`Control::resume`）。命令那一轮结束后，照常发下一段。
 

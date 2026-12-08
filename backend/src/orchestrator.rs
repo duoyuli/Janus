@@ -117,6 +117,8 @@ pub struct Config {
     pub stall_after: Duration,
     /// How long a lead's session stays quiet with its goal still active before Janus asks it (`goal_settle`).
     pub goal_settle: Duration,
+    /// How long Janus waits for the agent to confirm a steered message (`STEER_TIMEOUT`).
+    pub steer_timeout: Duration,
     /// How long a failed attempt waits before its task is tried again (`RETRY_AFTER`).
     pub retry_after: Duration,
     /// How long after start the adapters are first checked for a newer version

@@ -173,6 +173,7 @@ async fn main() -> Result<()> {
         node: settings.node.clone(),
         stall_after: orchestrator::STALL_AFTER,
         goal_settle: goal_settle::SETTLE,
+        steer_timeout: orchestrator::STEER_TIMEOUT,
         retry_after: orchestrator::RETRY_AFTER,
         adapter_check_after: adapters::FIRST_CHECK_AFTER,
         steward_tick: steward::work::TICK,
