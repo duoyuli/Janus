@@ -42,10 +42,18 @@ async fn a_pi_collaborator_gets_its_opening_at_launch_and_hands_in_through_the_b
     let calls = h.calls();
     assert!(calls.contains(r#"pi launch ["janus"]"#), "the board came with the launch: {calls}");
     assert!(calls.contains("skill notes read"), "the bundle came with the launch: {calls}");
-    // The system layer each session was opened with, logged after the launch line of its own.
-    let layer = calls.split("pi launch").nth(1).and_then(|after| after.lines().find(|l| l.starts_with("layer new")));
-    let layer: String = layer.and_then(|l| serde_json::from_str(l.splitn(4, ' ').nth(3)?).ok()).unwrap_or_default();
-    assert!(layer.starts_with("你是 Janus 团队的协作者"), "the collaborator rules came with the launch: {layer}");
+    // The system layer each session was opened with (`layer new <session> <json>`). Sessions open
+    // side by side, so the lead's line can come between m1's launch and its layer: m1, the one
+    // session on Pi, is the one opened with the collaborator rules.
+    let layers: Vec<String> = calls
+        .lines()
+        .filter(|l| l.starts_with("layer new"))
+        .filter_map(|l| serde_json::from_str(l.splitn(4, ' ').nth(3)?).ok())
+        .collect();
+    assert!(
+        layers.iter().any(|l| l.starts_with("你是 Janus 团队的协作者")),
+        "the collaborator rules came with the launch: {layers:?}"
+    );
     assert!(calls.contains("submit T1 taken"), "{calls}");
     assert!(no_banner(&events(&h.app, &run)), "the startup banner is not the agent's words");
     let _ = std::fs::remove_dir_all(&h.dir);
