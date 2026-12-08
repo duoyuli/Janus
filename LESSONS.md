@@ -12,7 +12,7 @@
 发现了但没有在当次处理的问题。处理后从本节删除。
 
 - 2026-12-04 发 2026.12.04 前，00:20 前后 `just e2e --packaged --real` 的 `real-steward` 等了 90 秒，「新来的那条成了要判断的事」也没出现，单独重跑通过，只出现过一次。可能是场景注释里说的那次收集读过新通知的竞态。再遇到时记下时刻和服务日志，找到原因修掉后删掉这一条。
-- 2026-12-07 10:27 UTC，CI 在 `28777a17` 上的 Orchestrator (cargo test) 有一条流程测试失败，本机的完整测试和 `just e2e` 都通过：`flow_tests::chats::a_chat_that_cannot_load_its_session_starts_one_with_its_history` 等新会话的回复超时，事件停在 `session.controls`。2026-12-07 发 2026.12.07.2 时，CI 在 `9be252aa` 上又有一条：`flow_tests::a_rejection_with_no_reject_option_is_a_cancellation` 去拒绝时报「没有等待中的决定」，决定还没挂上等待，只重跑失败的任务就通过了，本机连跑 3 次都通过。两条都像 CI 负载高时的时序问题。再遇到时先重跑失败的任务；第一条看新会话为什么没有开始回复，第二条先等到决定挂上再拒绝，修掉后删掉这一条。
+- 2026-12-07 10:27 UTC，CI 在 `28777a17` 上的 Orchestrator (cargo test) 有一条流程测试失败，本机的完整测试和 `just e2e` 都通过：`flow_tests::chats::a_chat_that_cannot_load_its_session_starts_one_with_its_history` 等新会话的回复超时，事件停在 `session.controls`。2026-12-07 发 2026.12.07.2 时，CI 在 `9be252aa` 上又有一条：`flow_tests::a_rejection_with_no_reject_option_is_a_cancellation` 去拒绝时报「没有等待中的决定」，决定还没挂上等待，只重跑失败的任务就通过了，本机连跑 3 次都通过。2026-12-08 发 2026.12.08 前，本机 `just e2e` 同时跑后端测试和产品端到端测试时，`flow_tests::run_state_follows_the_board` 在 `harness.rs:235` 验收时报「任务现在是「running」，只有已交付的任务可以验收」，单独连跑 5 次都通过。三条都像负载高时的时序问题。再遇到时先重跑失败的任务；第一条看新会话为什么没有开始回复，第二条先等到决定挂上再拒绝，第三条先等到任务交付再验收，修掉后删掉这一条。
 
 <a id="checklist"></a>
 ## 规则与教训的对应
