@@ -36,6 +36,8 @@ const SHOWN: &[EventKind] = &[
     EventKind::ToolCall,
     EventKind::ToolStarted,
     EventKind::ToolCompleted,
+    // A library skill the agent read: a line among its calls.
+    EventKind::SkillUsed,
     EventKind::QuestionAsked,
     EventKind::QuestionAnswered,
     EventKind::ApprovalRequested,

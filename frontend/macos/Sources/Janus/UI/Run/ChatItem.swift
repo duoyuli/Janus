@@ -103,59 +103,70 @@ struct ChatItem: View {
 }
 
 /// One row per tool call, readable at a glance as the server words it, with the full input and
-/// output a click away. A running call shows its newest frame (`RunModel.preview`).
+/// output a click away. A running call shows its newest frame (`RunModel.preview`); a failed one
+/// sits in a card outlined in red.
 struct ToolRow: View {
     let run: RunModel
     let st: RunState
     let e: Event
 
     var body: some View {
-        let d = e.data
         guard case .tool(let t)? = st.lines[e.seq] else { return AnyView(EmptyView()) }
+        if t.state == .failed {
+            return AnyView(Card(padding: 8, spacing: 4, tint: Tone.red.color) { rows(t) }.frame(maxWidth: ChatRhythm.reading, alignment: .leading))
+        }
+        return AnyView(VStack(alignment: .leading, spacing: 4) { rows(t) })
+    }
+
+    @ViewBuilder private func rows(_ t: ServedLine.Tool) -> some View {
+        let d = e.data
         // A call still running shows its newest frame: a title the agent filled in later, its output so far.
         let live = t.state.running ? run.preview[(e.task.map(SessionTarget.task) ?? .agent(e.actor)).label]?.tools[d["callId"].str] : nil
         let input = live.map { $0.input.isEmpty ? $0.title : $0.input } ?? (d["input"].truthy ? d["input"].str : e.text)
         let (verb, what, mono) = live.map { ($0.verb, $0.what, $0.mono) } ?? (t.verb, t.what, t.mono)
-        return AnyView(VStack(alignment: .leading, spacing: 4) {
-            // The whole input and output only once opened: a call's output runs to many kilobytes,
-            // and working it out for every call on every update of a busy run is the page's cost.
-            DisclosureGroup {
-                ToolDetail(st: st, e: e, board: t.board, input: live == nil ? nil : input, output: live?.output, cut: t.cut)
-            } label: {
-                VStack(alignment: .leading, spacing: 2) {
-                    HStack(spacing: 6) {
-                        if t.board {
-                            Text(t.tag).font(.system(size: 11, design: .monospaced)).chip(.accent)
-                            Text(t.what).font(.callout).lineLimit(1).truncationMode(.tail)
-                        } else if t.state.running {
-                            Shimmer(text: [verb, what].filter { !$0.isEmpty }.joined(separator: " "))
-                        } else {
-                            let failed = t.state == .failed
-                            if !verb.isEmpty { Text(verb).font(.callout).foregroundStyle(failed ? Tone.red.color : .secondary) }
-                            Text(verbatim: what).font(mono ? .system(.callout, design: .monospaced) : .callout)
-                                .foregroundStyle(failed ? Tone.red.color : .primary).lineLimit(1).truncationMode(.tail)
-                        }
-                        // Waiting for the person to approve it says so, not that its result is on the way.
-                        if !t.asks.isEmpty { Pill(t.asks, .amber) } else if let badge = t.badge { Pill(badge.text, badge.tone) }
-                        if !t.files.isEmpty { Text(verbatim: t.files).font(.caption).foregroundStyle(.secondary) }
+        let failed = t.state == .failed
+        // The whole input and output only once opened: a call's output runs to many kilobytes,
+        // and working it out for every call on every update of a busy run is the page's cost.
+        DisclosureGroup {
+            ToolDetail(st: st, e: e, board: t.board, input: live == nil ? nil : input, output: live?.output, cut: t.cut, files: t.open)
+        } label: {
+            VStack(alignment: .leading, spacing: 2) {
+                HStack(spacing: 6) {
+                    if !t.icon.isEmpty {
+                        Image(systemName: t.icon).font(.caption).foregroundStyle(failed ? Tone.red.color : .secondary).frame(width: 14)
                     }
-                    .help(input)
-                    if !t.summary.isEmpty { Text(t.summary).font(.caption).foregroundStyle(.secondary).lineLimit(1) }
+                    if t.board {
+                        Text(t.tag).font(.system(size: 11, design: .monospaced)).chip(.accent)
+                        Text(t.what).font(.callout).lineLimit(1).truncationMode(.tail)
+                    } else if t.state.running {
+                        Shimmer(text: [verb, what].filter { !$0.isEmpty }.joined(separator: " "))
+                    } else {
+                        if !verb.isEmpty { Text(verb).font(.callout).foregroundStyle(failed ? Tone.red.color : .secondary) }
+                        Text(verbatim: what).font(mono ? .system(.callout, design: .monospaced) : .callout)
+                            .foregroundStyle(failed ? Tone.red.color : .primary).lineLimit(1).truncationMode(.tail)
+                    }
+                    // Waiting for the person to approve it says so, not that its result is on the way.
+                    if !t.asks.isEmpty { Pill(t.asks, .amber) } else if let badge = t.badge { Pill(badge.text, badge.tone) }
+                    if !t.files.isEmpty { Text(verbatim: t.files).font(.caption).foregroundStyle(.secondary) }
+                    if !t.took.isEmpty { Text(verbatim: t.took).font(.caption).foregroundStyle(.secondary) }
                 }
+                .help(input)
+                if !t.about.isEmpty { Text(verbatim: t.about).font(.caption).foregroundStyle(.secondary).lineLimit(1) }
+                if !t.summary.isEmpty { Text(t.summary).font(.caption).foregroundStyle(failed ? Tone.red.color : .secondary).lineLimit(1) }
             }
-            // A running command's output so far: its last lines, as its own terminal ends.
-            if t.state.running, case let output = L.inWorkspace(live?.output ?? d["output"].str, st.run.cwd), !output.isEmpty {
-                let (tail, cut) = Self.tail(output)
-                VStack(alignment: .leading, spacing: 2) {
-                    if cut { Text(L.text("更早的输出没有显示")).font(.caption2).foregroundStyle(.tertiary) }
-                    Text(verbatim: tail).font(.system(size: 11, design: .monospaced)).foregroundStyle(.secondary).lineLimit(16)
-                }
-                .padding(8)
-                .frame(maxWidth: ChatRhythm.reading, alignment: .leading)
-                .background(Color.soft, in: RoundedRectangle(cornerRadius: 6))
-                .selectable()
+        }
+        // A running command's output so far: its last lines, as its own terminal ends.
+        if t.state.running, case let output = L.inWorkspace(live?.output ?? d["output"].str, st.run.cwd), !output.isEmpty {
+            let (tail, cut) = Self.tail(output)
+            VStack(alignment: .leading, spacing: 2) {
+                if cut { Text(L.text("更早的输出没有显示")).font(.caption2).foregroundStyle(.tertiary) }
+                Text(verbatim: tail).font(.system(size: 11, design: .monospaced)).foregroundStyle(.secondary).lineLimit(16)
             }
-        })
+            .padding(8)
+            .frame(maxWidth: ChatRhythm.reading, alignment: .leading)
+            .background(Color.soft, in: RoundedRectangle(cornerRadius: 6))
+            .selectable()
+        }
     }
 
     /// The last `lines` lines of a tool's output, and whether earlier ones were left out.
@@ -177,6 +188,9 @@ struct ToolDetail: View {
     let output: String?
     /// What the record left out, as the server words it.
     let cut: [String]
+    /// The files the call named, each opened in Janus or the app it belongs to (`DocLinks`).
+    let files: [ServedLine.CallFile]
+    @Environment(\.openURL) private var openURL
 
     var body: some View {
         let d = e.data
@@ -184,6 +198,14 @@ struct ToolDetail: View {
         let whole = board ? d["args"].or(d["input"]).pretty() : input ?? d["full"]["input"].string ?? (d["input"].truthy ? d["input"].str : e.text)
         CodeBlock(text: whole + (output.isEmpty ? "" : "\n\n→ \(output)"), maxHeight: 300)
         ForEach(cut, id: \.self) { Text(verbatim: $0).font(.caption).foregroundStyle(.secondary) }
+        if !files.isEmpty {
+            FlowLayout(spacing: 8) {
+                ForEach(Array(files.enumerated()), id: \.offset) { _, f in
+                    Button(f.line.map { "\(f.name):\($0)" } ?? f.name) { openURL(URL(fileURLWithPath: f.path)) }
+                        .buttonStyle(.link).font(.caption.monospaced()).help(L.tilde(f.path))
+                }
+            }
+        }
         ForEach(Array((st.diffs[e.seq] ?? []).enumerated()), id: \.offset) { _, x in
             InlineDiff(path: L.tilde(x.path), lines: x.lines)
         }

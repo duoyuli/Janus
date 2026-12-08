@@ -333,7 +333,16 @@ enum ServedLine {
         let asks: String
         /// What the opened call leaves out of its whole input or output.
         let cut: [String]
+        /// The SF Symbol before the line; none for Janus's own tools.
+        let icon: String
+        /// `用时 42 秒`, for a long call.
+        let took: String
+        /// What the agent said a command is for.
+        let about: String
+        /// The files it named: where each is, and how the line names it.
+        let open: [CallFile]
     }
+    struct CallFile { let path: String; let name: String; let line: Int? }
 
     case divider(text: String, sub: String?, git: String?, images: [String])
     case attempt(title: String, git: String?, brief: String)
@@ -361,7 +370,9 @@ enum ServedLine {
             self = .tool(Tool(board: j["board"].bool ?? false, tag: j["tag"].str, verb: j["verb"].str, what: j["what"].str, mono: j["mono"].bool ?? false,
                               state: Tool.State(rawValue: j["state"].str) ?? .done,
                               badge: j["badge"].isNull ? nil : (j["badge"]["text"].str, Tone(rawValue: j["badge"]["tone"].str) ?? .gray),
-                              summary: j["summary"].str, files: j["files"].str, asks: j["asks"].str, cut: j["cut"].strings))
+                              summary: j["summary"].str, files: j["files"].str, asks: j["asks"].str, cut: j["cut"].strings,
+                              icon: j["icon"].str, took: j["took"].str, about: j["about"].str,
+                              open: j["open"].array.map { CallFile(path: $0["path"].str, name: $0["name"].str, line: $0["line"].int) }))
         case "proposal": self = .proposal(ProposalLine(j))
         default: return nil
         }

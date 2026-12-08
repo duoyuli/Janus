@@ -126,7 +126,7 @@ Janus 不把单个 Skill 或 MCP 服务器列进提示，也不列工作目录�
 - **工具名**：`find_tools` 给出、`call_tool` 和 `run_code` 接受的名字是 `<服务器>__<工具>`。Agent 直接调用时还会在前面加 `mcp__janus-tools__`，而模型的工具名最多 64 个字符，所以路由的名字最多 46 个字符；超长、或含有字母、数字、`-`、`_` 以外字符的名字，截短后带上原名的哈希，两个工具不会同名，每次 Run 也一样。不带哈希的名字在第一个 `__` 处分成服务器和工具，所以服务器名含 `__` 或以 `_` 结尾时也带哈希（否则服务器 `a_` 的工具 `b` 和服务器 `a` 的工具 `_b` 都是 `a___b`）。调用时按完整名字在服务器当前的工具里查找。
 - **生命周期**：服务器闲置 10 分钟后停掉（每分钟检查一次），再用到时重新启动。会话关闭不影响它们。服务器自己退出了，下次用到时重新启动。Run 停止、取消、失败或中断时，立刻结束它的所有服务器，正在执行的调用也一起结束，之后不再启动；交付后负责人的对话还能继续，所以交付时不停。修改资源（命令、值）时，各 Run 里正在运行的这个服务器停掉，下次用到时按新的设置启动；删除资源时同样先停掉。命令启动的服务器在自己的进程组里启动，结束时先 TERM 整个进程组，3 秒后 KILL，`npx`、`uvx` 派生的子进程一起结束；Streamable HTTP 服务器结束时发一个带会话 id 的 DELETE，结束服务器上的会话；SSE 服务器结束时关闭事件流。
 - **超时和取消**：一次调用最多等 50 秒，短于 Claude Code 和 Codex 给 MCP 调用的 60 秒。Agent 放弃一个调用时发来的 `notifications/cancelled`（按会话和请求 id 对应）让路由停止等待，`run_code` 的脚本和它进行中的调用一起停止；路由停止等待时，不论是超时还是 Agent 取消，都向服务器发 `notifications/cancelled`，让它停下手里的工作，而不是做完了没人要。服务器发来的进度通知不转发：Claude Code 和 Codex 收到进度都不延长超时。
-- **记录**：每次真实的工具调用（经 `call_tool`、`run_code` 或直接 `tools/call`）写一条 `mcp.routed`（调用者、子任务、服务器、路由名、耗时、错误），不记参数，见[事件](../interfaces/20261031-events.md)；`find_tools` 不记。服务器报的错、启动失败、超时和取消作为工具错误（`isError`）返回给 Agent，模型可以据此改正。负责人派出子任务后每调用一个新的工具，另记一条 `lead.routed`，看板上推给负责人，交付时列为风险，见[负责人的职责](20261031-goal_mode.md#lead_role)。
+- **记录**：每次真实的工具调用（经 `call_tool`、`run_code` 或直接 `tools/call`）写一条 `mcp.routed`（调用者、子任务、服务器、路由名、耗时、错误），不记参数，见[事件](../interfaces/20261031-events.md)；`find_tools` 不记。会话里不另显示这一条：Agent 自己的那次调用（`tool.call`）按它转到的服务器和工具写成「用 github · get_issue」（`data.mcp`）。服务器报的错、启动失败、超时和取消作为工具错误（`isError`）返回给 Agent，模型可以据此改正。负责人派出子任务后每调用一个新的工具，另记一条 `lead.routed`，看板上推给负责人，交付时列为风险，见[负责人的职责](20261031-goal_mode.md#lead_role)。
 - **已知限制**：经 MCP 工具写的文件不在 Agent 上报的编辑里，越界提醒和交付痕迹核对看不到它们；验证子任务也能用资源库里所有的 MCP，「只检查不改文件」靠指令和 Agent 的权限模式保证（权限不另加开关，见 [ADR：权限由 Agent 原生模式决定](../decisions/20261031-agent_native_permissions.md)）。工具藏在三个工具后面，Agent 原生逐个工具的确认只作用于这三个工具。同一个服务器在一个 Run 里只有一个进程，会话之间不隔离：浏览器、终端这类会记状态的服务器，状态在同一个 Run 的会话之间共享。同一个资源在几个 Run 里同时运行时共用一个隔离目录，有本地状态文件的服务器可能互相影响。代码模式关掉时，带代码的 Skill 不能运行。
 - 名字 `janus` 和 `janus-tools` 留给 Janus，资源库里的 MCP 服务器不能用。
 
@@ -148,7 +148,7 @@ Skill 路由让 Agent 读取 Janus 目录下资源包里的文件：默认的权
 <a id="skill_uses"></a>
 ## Skill 的使用记录
 
-Agent 读了资源库某个 Skill 的 `SKILL.md`，Janus 记一条 `skill.used`（`actor` 是读它的会话，协作者的带 `task` 和 `attempt`；`data.skill`、`data.item`、`data.revision`），见[事件](../interfaces/20261031-events.md)。
+Agent 读了资源库某个 Skill 的 `SKILL.md`，Janus 记一条 `skill.used`（`actor` 是读它的会话，协作者的带 `task` 和 `attempt`；`data.skill`、`data.item`、`data.revision`），见[事件](../interfaces/20261031-events.md)；会话里在那一组调用中写一行「用了 Skill：pdf」。
 
 - **怎样认出**：一次工具调用完成时（`status` 为 `completed`），在它的 `rawInput`、`locations` 和标题里找 `…/janus-skills/.skills/<名字>/SKILL.md`（`skills_read`）：Claude Code 的 Read 带路径，Codex 的 shell 命令里有路径。名字要是这个成员快照里的 Skill。读目录、搜 `catalog.txt`、读 Skill 目录里的其他文件都不算。同一轮里读同一个 Skill 只记一次。
 - **怎样计数**：资源库按 Skill 数「读过它的会话」，同一个 Run、同一个成员、同一个子任务和尝试里读几次都算一次，并记下最近一次的时间（`Db::skill_uses`）。资源库列表里每个 Skill 带 `uses`：`sessions` 和 `lastAt`（没读过时为 `null`），应用在展开的详情里显示「被 N 个会话读过 · 最近一次：…」。

@@ -16,6 +16,8 @@ use std::path::Path;
 #[derive(Default)]
 pub struct Turn {
     pub tools: HashMap<String, Value>,
+    /// When each call was first reported (ms), for how long it took.
+    pub started: HashMap<String, i64>,
     pub last_status: i64,
     pub thought: String,
     pub skills_read: std::collections::HashSet<String>,
@@ -383,18 +385,34 @@ mod tests {
     #[test]
     fn a_calls_meta_merges_and_its_output_adds_up() {
         let mut call = json!({});
-        merge_call(&mut call, &json!({ "title": "ls", "status": "in_progress", "_meta": {
-            "claudeCode": { "toolName": "Bash" }, "jetbrains": { "air": { "commandTitle": "List files" } }, "terminal_info": { "terminal_id": "t" } } }));
+        merge_call(
+            &mut call,
+            &json!({ "title": "ls", "status": "in_progress", "_meta": {
+            "claudeCode": { "toolName": "Bash" }, "jetbrains": { "air": { "commandTitle": "List files" } }, "terminal_info": { "terminal_id": "t" } } }),
+        );
         merge_call(&mut call, &json!({ "_meta": { "terminal_output_delta": { "terminal_id": "t", "data": "a\n" } } }));
         merge_call(&mut call, &json!({ "_meta": { "terminal_output_delta": { "terminal_id": "t", "data": "b\n" } } }));
-        merge_call(&mut call, &json!({ "status": "completed", "_meta": { "claudeCode": { "toolName": "Bash", "nonExecutionKind": "x" },
-            "terminal_info": null, "terminal_exit": { "exit_code": 1 } } }));
-        assert_eq!((call["title"].as_str(), call["status"].as_str()), (Some("ls"), Some("completed")), "a field left out stays");
+        merge_call(
+            &mut call,
+            &json!({ "status": "completed", "_meta": { "claudeCode": { "toolName": "Bash", "nonExecutionKind": "x" },
+            "terminal_info": null, "terminal_exit": { "exit_code": 1 } } }),
+        );
+        assert_eq!(
+            (call["title"].as_str(), call["status"].as_str()),
+            (Some("ls"), Some("completed")),
+            "a field left out stays"
+        );
         let meta = &call["_meta"];
         assert_eq!(meta["jetbrains"]["air"]["commandTitle"], "List files", "a key left out stays");
         assert_eq!(meta["terminal_output"]["data"], "a\nb\n", "pieces add up");
-        assert!(meta.get("terminal_info").is_none() && meta.get("terminal_output_delta").is_none(), "null clears a key");
-        assert_eq!((meta["claudeCode"]["nonExecutionKind"].as_str(), meta["terminal_exit"]["exit_code"].as_i64()), (Some("x"), Some(1)));
+        assert!(
+            meta.get("terminal_info").is_none() && meta.get("terminal_output_delta").is_none(),
+            "null clears a key"
+        );
+        assert_eq!(
+            (meta["claudeCode"]["nonExecutionKind"].as_str(), meta["terminal_exit"]["exit_code"].as_i64()),
+            (Some("x"), Some(1))
+        );
         merge_call(&mut call, &json!({ "_meta": { "terminal_output": { "data": "all\n" } } }));
         assert_eq!(call["_meta"]["terminal_output"]["data"], "all\n", "a whole output replaces");
     }

@@ -77,7 +77,7 @@ impl App {
             let settle = async move {
                 if settle_wait { tokio::time::sleep_until(settle_at).await } else { std::future::pending().await }
             };
-            let live_due = super::live::live_due(&turn);
+            let live_due = super::live::live_due(turn);
             let live_tick = async move {
                 match live_due {
                     Some(at) => tokio::time::sleep_until(at).await,
@@ -750,6 +750,7 @@ impl App {
                     self.flush_message(run, out, flushed, ctx);
                 }
                 let id = u["toolCallId"].as_str().unwrap_or("").to_string();
+                turn.started.entry(id.clone()).or_insert_with(now_ms);
                 let entry = turn.tools.entry(id.clone()).or_insert_with(|| json!({}));
                 crate::acp_view::merge_call(entry, u);
                 let ended = super::calls::ended(entry);
@@ -771,8 +772,8 @@ impl App {
                             w.last_tool = clip(&title, 60);
                         });
                     }
-                    let edited = if status == "completed" { edited_paths(&entry, &run.cwd) } else { vec![] };
-                    let seq = self.record_call(run, &id, &entry, status, &edited, ctx);
+                    let ms = turn.started.remove(&id).map(|at| now_ms() - at);
+                    let (seq, edited) = self.record_call(run, &id, &entry, status, ms, ctx);
                     if status == "completed" {
                         self.record_skill_reads(run, &entry, &mut turn.skills_read, ctx);
                     }
@@ -812,9 +813,19 @@ impl App {
         }
     }
 
-    /// Record a call that ended as `status` (`tool.call`), with the files it changed (`edited`).
-    fn record_call(&self, run: &Run, id: &str, call: &Value, status: &str, edited: &[String], ctx: &Ctx<'_>) -> i64 {
-        let mut data = super::calls::record(id, call, status);
+    /// Record a call that ended as `status` (`tool.call`), which ran for `ms`: its seq, and the
+    /// files it changed.
+    fn record_call(
+        &self,
+        run: &Run,
+        id: &str,
+        call: &Value,
+        status: &str,
+        ms: Option<i64>,
+        ctx: &Ctx<'_>,
+    ) -> (i64, Vec<String>) {
+        let edited = if status == "completed" { edited_paths(call, &run.cwd) } else { vec![] };
+        let mut data = super::calls::record(id, call, status, &run.cwd, ms);
         if !edited.is_empty() {
             data["paths"] = json!(edited);
         }
@@ -823,7 +834,7 @@ impl App {
             data["diffs"] = json!(diffs);
         }
         let title = call["title"].as_str().unwrap_or("工具调用");
-        self.emit(run, ev(EventKind::ToolCall, ctx.agent, clip(title, 80)).data(data).scope(ctx))
+        (self.emit(run, ev(EventKind::ToolCall, ctx.agent, clip(title, 80)).data(data).scope(ctx)), edited)
     }
 
     /// The turn is over, however it ended: a call still not back never will be, and is recorded
@@ -833,7 +844,8 @@ impl App {
         let mut open: Vec<(String, Value)> = turn.tools.drain().collect();
         open.sort_by(|a, b| a.0.cmp(&b.0));
         for (id, call) in open {
-            self.record_call(run, &id, &call, "cancelled", &[], ctx);
+            let ms = turn.started.remove(&id).map(|at| now_ms() - at);
+            self.record_call(run, &id, &call, "cancelled", ms, ctx);
         }
     }
 
@@ -1170,27 +1182,6 @@ pub(super) fn summarize_input(raw: &Value, title: &str) -> String {
         },
     };
     clip(&s, 240)
-}
-
-/// Codex reports command output as a JSON envelope; show the text a person would read.
-pub(super) fn unwrap_output(s: &str) -> String {
-    match serde_json::from_str::<Value>(s) {
-        Ok(v) if v.is_object() => {
-            let text = v
-                .get("formatted_output")
-                .or(v.get("output"))
-                .or(v.get("stdout"))
-                .and_then(Value::as_str)
-                .unwrap_or("")
-                .trim()
-                .to_string();
-            match v["exit_code"].as_i64() {
-                Some(code) if code != 0 => format!("exit {code} · {text}"),
-                _ => text,
-            }
-        }
-        _ => s.to_string(),
-    }
 }
 
 /// Tells the app a turn's preview is over when the turn ends, however it ends.

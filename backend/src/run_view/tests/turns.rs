@@ -338,8 +338,16 @@ fn echoes_and_side_facts_are_left_out() {
 #[test]
 fn cut_off_calls_show_only_what_they_gave_back() {
     let mut log = Log::default();
-    add(&mut log, "tool.call", json!({ "callId": "c1", "tool": "execute", "input": "make", "output": "", "status": "cancelled" }));
-    add(&mut log, "tool.call", json!({ "callId": "c2", "tool": "execute", "input": "make", "output": "building…", "status": "cancelled" }));
+    add(
+        &mut log,
+        "tool.call",
+        json!({ "callId": "c1", "tool": "execute", "input": "make", "output": "", "status": "cancelled" }),
+    );
+    add(
+        &mut log,
+        "tool.call",
+        json!({ "callId": "c2", "tool": "execute", "input": "make", "output": "building…", "status": "cancelled" }),
+    );
     let evs: Vec<&Event> = log.events.iter().collect();
     let shown: Vec<i64> = turns::shown(&evs, &RunState::default(), &[]).iter().map(|e| e.seq).collect();
     assert_eq!(shown, [2]);
@@ -350,8 +358,25 @@ fn cut_off_calls_show_only_what_they_gave_back() {
     assert_eq!(kinds(&log, &rows_of(&log, true, false, "")), ["head:open", "activity:1:-"], "over");
     let evs: Vec<&Event> = log.events.iter().collect();
     let c = counts(&log);
-    let replay = turns::rows(&evs, &Options { detail: true, busy: false, replaying: true, cwd: "", lang: Lang::Zh, counts: &c });
+    let replay =
+        turns::rows(&evs, &Options { detail: true, busy: false, replaying: true, cwd: "", lang: Lang::Zh, counts: &c });
     assert_eq!(kinds(&log, &replay), ["head:open", "activity:2:-"], "a replay shows it as it was then");
+}
+
+/// A library skill the agent read sits among its calls, not between groups of them.
+#[test]
+fn a_skill_read_sits_among_the_calls() {
+    let mut log = Log::default();
+    add(&mut log, "tool.call", json!({ "callId": "c1", "tool": "read", "input": "SKILL.md", "status": "completed" }));
+    add(&mut log, "skill.used", json!({ "skill": "pdf" }));
+    add(
+        &mut log,
+        "tool.call",
+        json!({ "callId": "c2", "tool": "execute", "input": "pdftotext", "status": "completed" }),
+    );
+    add(&mut log, "agent.message", json!({ "text": "好了" }));
+    let rows = shown_rows(&rows_of(&log, true, false, ""), &none());
+    assert_eq!(kinds(&log, &rows), ["head:open", "activity:3:-", "text:1:reply"]);
 }
 
 /// A steered message is shown where it was inserted: applying it only updates that bubble; a

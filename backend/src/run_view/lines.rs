@@ -169,6 +169,49 @@ pub struct ToolLine {
     /// What the opened call leaves out of its whole input or output (`data.full`), one line each.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub cut: Vec<String>,
+    /// The SF Symbol before the line, for the call's kind (`icon`).
+    pub icon: &'static str,
+    /// `用时 42 秒`, for a call that took longer than `SLOW`.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub took: String,
+    /// What the agent said a command is for (`data.about`).
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub about: String,
+    /// The files the call named, to open from its line.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub open: Vec<CallFile>,
+}
+
+/// A file a call named: where it is, and how its line names it (inside the workspace relative
+/// to it, else from the person's home), with the line it pointed at.
+#[derive(Clone, Debug, Serialize)]
+pub struct CallFile {
+    pub path: String,
+    pub name: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub line: Option<u64>,
+}
+
+/// A call that ran at least this long (ms) says how long.
+const SLOW: i64 = 10_000;
+
+/// The SF Symbol of a call of ACP kind `kind`; an MCP call's is the extension's.
+pub fn icon(kind: &str, mcp: bool) -> &'static str {
+    if mcp {
+        return "puzzlepiece.extension";
+    }
+    match kind {
+        "read" => "doc.text",
+        "edit" => "pencil",
+        "delete" => "trash",
+        "move" => "arrow.right.doc.on.clipboard",
+        "search" => "magnifyingglass",
+        "execute" => "terminal",
+        "think" => "brain",
+        "fetch" => "globe",
+        "switch_mode" => "arrow.triangle.2.circlepath",
+        _ => "wrench.and.screwdriver",
+    }
 }
 
 crate::wire::wire_enum! {
@@ -200,14 +243,18 @@ impl CallState {
         matches!(self, CallState::Waiting | CallState::Running)
     }
 
-    fn badge(self, l: Lang) -> Option<Pill> {
-        let (text, tone) = match self {
-            CallState::Waiting => (l.pick("等待返回", "Waiting for result"), Tone::Blue),
-            CallState::Failed => (l.pick("失败", "Failed"), Tone::Red),
-            CallState::Cancelled => (l.pick("已取消", "Cancelled"), Tone::Gray),
-            CallState::Running | CallState::Done => return None,
+    /// How the call ended in a word, with its command's exit code when that was not 0.
+    fn badge(self, exit: Option<i64>, l: Lang) -> Option<Pill> {
+        let code = exit.filter(|c| *c != 0);
+        let (text, tone) = match (self, code) {
+            (CallState::Waiting, _) => (l.pick("等待返回", "Waiting for result").into(), Tone::Blue),
+            (CallState::Failed, Some(n)) => (tr!(l, "失败 · 退出码 {n}", "Failed · exit code {n}"), Tone::Red),
+            (CallState::Failed, None) => (l.pick("失败", "Failed").into(), Tone::Red),
+            (CallState::Cancelled, _) => (l.pick("已取消", "Cancelled").into(), Tone::Gray),
+            (CallState::Done, Some(n)) => (tr!(l, "退出码 {n}", "Exit code {n}"), Tone::Amber),
+            (CallState::Running | CallState::Done, _) => return None,
         };
-        Some(Pill { text: text.into(), tone })
+        Some(Pill { text, tone })
     }
 }
 
@@ -576,6 +623,11 @@ fn line(c: &Ctx<'_>, e: &Event, woke: Option<i64>) -> Option<Line> {
             })
         }
         EventKind::ToolCall | EventKind::ToolStarted | EventKind::ToolCompleted => Some(Line::Tool(tool(c, e, d))),
+        // A library skill the agent read, among its calls.
+        EventKind::SkillUsed => {
+            let name = text(&d["skill"]);
+            note(tr!(l, "用了 Skill：{name}", "Used skill: {name}"), Some(Tone::Gray))
+        }
         _ => {
             let (icon, tone) = mark(kind);
             let who = w.name(&e.actor);
@@ -944,10 +996,23 @@ fn tool(c: &Ctx<'_>, e: &Event, d: &Value) -> ToolLine {
         output.split('\n').find(|x| !x.trim().starts_with("```") && !x.trim().is_empty()).unwrap_or("").to_string();
     let n = list(&d["diffs"]).len();
     let files = if n > 0 { tr!(l, "改了 {n} 个文件", "Files changed: {n}") } else { String::new() };
-    let badge = state.badge(l);
+    let badge = state.badge(d["exit"].as_i64(), l);
     let asks =
         if awaits_approval(c.st, e, d) { l.pick("等你审批", "Awaiting approval").into() } else { String::new() };
     let cut = cut(&d["full"], l);
+    let took = match d["ms"].as_i64() {
+        Some(ms) if ms >= SLOW && !running => tr!(l, "用时 {}", "Took {}", duration(ms, l)),
+        _ => String::new(),
+    };
+    let open = list(&d["files"])
+        .iter()
+        .map(|f| {
+            let path = text(&f["path"]);
+            let name = in_workspace(&path, cwd);
+            let name = if name == path { super::docs::tilde(&path) } else { name };
+            CallFile { path, name, line: f["line"].as_u64() }
+        })
+        .collect();
     if let Some(call) = name.strip_prefix("janus.") {
         let (what, said) = janus_label(c.words, call, &d["args"], &output);
         let tag = if c.st.run.kind == RunKind::Loop { l.pick("值班", "Loop") } else { l.pick("看板", "Board") };
@@ -963,9 +1028,19 @@ fn tool(c: &Ctx<'_>, e: &Event, d: &Value) -> ToolLine {
             files,
             asks,
             cut,
+            icon: "",
+            took,
+            about: String::new(),
+            open,
         };
     }
-    let (verb, what, mono) = label(&name, &input, &e.text, running, cwd, l);
+    let mcp = &d["mcp"];
+    let (verb, what, mono) = if mcp.is_object() {
+        let at = [text(&mcp["server"]), text(&mcp["tool"])].into_iter().filter(|x| !x.is_empty()).collect::<Vec<_>>();
+        (l.pick("用", "Used").to_string(), at.join(" · "), false)
+    } else {
+        label(&name, &input, &e.text, running, cwd, l)
+    };
     ToolLine {
         board: false,
         tag: String::new(),
@@ -978,6 +1053,10 @@ fn tool(c: &Ctx<'_>, e: &Event, d: &Value) -> ToolLine {
         files,
         asks,
         cut,
+        icon: icon(&name, mcp.is_object()),
+        took,
+        about: text(&d["about"]),
+        open,
     }
 }
 

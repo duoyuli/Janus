@@ -73,6 +73,7 @@ pub(super) fn role(e: &Event) -> Role {
         EventKind::AgentMessage => Role::Message,
         // The session's own status lines (`agent.status` once a turn is idle) say where it stands: they stay.
         EventKind::AgentThought
+        | EventKind::SkillUsed
         | EventKind::SessionControl
         | EventKind::BoardPosted
         | EventKind::QuestionAnswered
@@ -787,7 +788,8 @@ fn work_rows(work: &[&Event], turn: i64, running: bool, o: &Options<'_>) -> Vec<
     };
     for &e in work {
         let r = role(e);
-        if r == Role::Tool || e.kind() == EventKind::AgentThought {
+        // A skill read sits among the calls it came from.
+        if r == Role::Tool || matches!(e.kind(), EventKind::AgentThought | EventKind::SkillUsed) {
             flush_text(&mut text, &mut rows);
             group.push(e);
         } else if r == Role::Message {

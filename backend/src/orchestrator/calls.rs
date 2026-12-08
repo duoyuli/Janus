@@ -1,11 +1,13 @@
 //! What a finished tool call leaves on record (`tool.call`): beside the one-line summaries of its
 //! input and output, the input in full and the end of its output (each up to `FULL` characters),
-//! and how it ended.
+//! how it ended, its exit code, how long it took, the files it named, the description the agent
+//! gave a command, and the server and tool of an MCP call.
 // @project-doc docs/interfaces/20261031-acp_integration.md#session_view
 
-use super::turn::{summarize_input, summarize_output, unwrap_output};
+use super::turn::{summarize_input, summarize_output};
 use crate::text::{clip, tail};
 use serde_json::{Value, json};
+use std::path::Path;
 
 /// How many characters of a call's input (its start) and output (its end, as a terminal keeps the
 /// latest) are kept on record. Agents cut what they read of a command's output themselves (Claude
@@ -27,8 +29,8 @@ pub(super) fn ended(call: &Value) -> Option<&'static str> {
     }
 }
 
-/// The record of call `id` that ended as `status`.
-pub(super) fn record(id: &str, call: &Value, status: &str) -> Value {
+/// The record of call `id` that ended as `status`; `ms` is how long it ran, when Janus saw it start.
+pub(super) fn record(id: &str, call: &Value, status: &str, cwd: &Path, ms: Option<i64>) -> Value {
     let title = call["title"].as_str().unwrap_or("工具调用");
     let input = summarize_input(&call["rawInput"], title);
     let output = summarize_output(call);
@@ -59,6 +61,22 @@ pub(super) fn record(id: &str, call: &Value, status: &str) -> Value {
     if !full.is_empty() {
         data["full"] = Value::Object(full);
     }
+    if let Some(code) = exit_code(call) {
+        data["exit"] = json!(code);
+    }
+    if let Some(ms) = ms {
+        data["ms"] = json!(ms);
+    }
+    let files = located(call, cwd);
+    if !files.is_empty() {
+        data["files"] = json!(files);
+    }
+    if let Some(about) = call["_meta"]["jetbrains"]["air"]["commandTitle"].as_str().filter(|s| !s.trim().is_empty()) {
+        data["about"] = json!(about.trim());
+    }
+    if let Some(m) = mcp(call) {
+        data["mcp"] = m;
+    }
     data
 }
 
@@ -83,7 +101,7 @@ pub(super) fn output_text(call: &Value) -> String {
         .as_array()
         .into_iter()
         .flatten()
-        .filter_map(|c| c["content"]["text"].as_str().map(unwrap_output))
+        .filter_map(|c| c["content"]["text"].as_str().map(unwrap))
         .collect();
     if let Some(t) = call["_meta"]["terminal_output"]["data"].as_str() {
         parts.push(t.to_string());
@@ -91,8 +109,8 @@ pub(super) fn output_text(call: &Value) -> String {
     if parts.iter().all(|p| p.trim().is_empty()) {
         return match &call["rawOutput"] {
             Value::Null => String::new(),
-            Value::String(s) => unwrap_output(s),
-            v => raw_text(v).unwrap_or_else(|| unwrap_output(&v.to_string())),
+            Value::String(s) => unwrap(s),
+            v => raw_text(v).unwrap_or_else(|| unwrap(&v.to_string())),
         };
     }
     parts.join("\n")
@@ -106,6 +124,86 @@ fn raw_text(v: &Value) -> Option<String> {
     }
     let texts: Vec<&str> = v["result"]["content"].as_array()?.iter().filter_map(|c| c["text"].as_str()).collect();
     Some(texts.join("\n"))
+}
+
+/// Codex's command envelope (`formatted_output`, `output` or `stdout`, and `exit_code`) as its text;
+/// anything else as it is.
+pub(super) fn unwrap(s: &str) -> String {
+    match serde_json::from_str::<Value>(s) {
+        Ok(v) if v.is_object() && ["formatted_output", "output", "stdout"].iter().any(|k| v[*k].is_string()) => v
+            .get("formatted_output")
+            .or(v.get("output"))
+            .or(v.get("stdout"))
+            .and_then(Value::as_str)
+            .unwrap_or("")
+            .trim()
+            .to_string(),
+        _ => s.to_string(),
+    }
+}
+
+/// A command's exit code: from its terminal (`_meta.terminal_exit`), or Codex's output envelope.
+fn exit_code(call: &Value) -> Option<i64> {
+    if let Some(code) = call["_meta"]["terminal_exit"]["exit_code"].as_i64() {
+        return Some(code);
+    }
+    let envelope = |v: &Value| v["exit_code"].as_i64();
+    match &call["rawOutput"] {
+        Value::String(s) => serde_json::from_str::<Value>(s).ok().as_ref().and_then(envelope),
+        v => envelope(v).or_else(|| {
+            call["content"].as_array()?.iter().find_map(|c| {
+                serde_json::from_str::<Value>(c["content"]["text"].as_str()?).ok().as_ref().and_then(envelope)
+            })
+        }),
+    }
+}
+
+/// The files a call named (`locations`), each once: its path and the line, when it gave one.
+fn located(call: &Value, cwd: &Path) -> Vec<Value> {
+    let mut out: Vec<Value> = vec![];
+    for l in call["locations"].as_array().into_iter().flatten() {
+        let Some(p) = l["path"].as_str().filter(|p| !p.is_empty()) else { continue };
+        let path = if Path::new(p).is_absolute() { p.to_string() } else { cwd.join(p).to_string_lossy().into_owned() };
+        if out.iter().any(|f| f["path"] == path.as_str()) {
+            continue;
+        }
+        let mut f = json!({ "path": path });
+        if let Some(line) = l["line"].as_u64() {
+            f["line"] = json!(line);
+        }
+        out.push(f);
+    }
+    out
+}
+
+/// The server and tool of an MCP call: Claude Code names them in `_meta.jetbrains.air.mcp` (and
+/// its tool name, `mcp__<server>__<tool>`), Codex in its input (`{server, tool, arguments}`). A call
+/// through Janus's MCP router (`janus-tools`) is named by the tool it routed to (`via: router`): its
+/// `call_tool` argument `name` is `<server>__<tool>`.
+// @project-doc docs/domains/20261116-resource_library.md#mcp_router
+fn mcp(call: &Value) -> Option<Value> {
+    let input = &call["rawInput"];
+    let air = &call["_meta"]["jetbrains"]["air"]["mcp"];
+    let codex = call["_meta"]["is_mcp_tool_call"] == true || (input["server"].is_string() && input["tool"].is_string());
+    let (server, tool, args) = if let (Some(s), Some(t)) = (air["server"].as_str(), air["tool"].as_str()) {
+        (s.to_string(), t.to_string(), input)
+    } else if let Some((s, t)) = call["_meta"]["claudeCode"]["toolName"]
+        .as_str()
+        .and_then(|n| n.strip_prefix("mcp__"))
+        .and_then(|n| n.split_once("__"))
+    {
+        (s.to_string(), t.to_string(), input)
+    } else if codex {
+        (input["server"].as_str()?.to_string(), input["tool"].as_str()?.to_string(), &input["arguments"])
+    } else {
+        return None;
+    };
+    if server == crate::library::MCP_ROUTER && tool == "call_tool" {
+        let name = args["name"].as_str()?;
+        let (s, t) = name.split_once("__").unwrap_or(("", name));
+        return Some(json!({ "server": s, "tool": t, "via": "router" }));
+    }
+    Some(json!({ "server": server, "tool": tool }))
 }
 
 #[cfg(test)]
@@ -123,7 +221,7 @@ mod tests {
         let long: String = (1..=3000).map(|i| format!("line {i}\n")).collect();
         let cmd = "cargo test --workspace -- --nocapture ".repeat(10);
         let call = json!({ "kind": "execute", "title": "cargo test", "rawInput": { "command": cmd }, "status": "completed", "content": text(&long) });
-        let r = record("c1", &call, "completed");
+        let r = record("c1", &call, "completed", Path::new("/w"), Some(12_000));
         assert!(r["input"].as_str().unwrap().ends_with('…'), "the summary is clipped");
         assert_eq!(r["full"]["input"], cmd.trim(), "the whole command");
         assert!(r["full"].get("inputChars").is_none());
@@ -131,22 +229,49 @@ mod tests {
         assert_eq!(out.chars().count(), FULL);
         assert!(out.ends_with("line 3000\n"), "the end is kept");
         assert_eq!(r["full"]["outputChars"].as_u64(), Some(long.chars().count() as u64));
+        assert_eq!(r["ms"], 12_000);
         // Short ones are their summaries: nothing more is kept.
         let short = json!({ "kind": "read", "title": "Read a.rs", "rawInput": { "path": "/w/a.rs" }, "content": text("fn a() {}") });
-        let r = record("c2", &short, "completed");
+        let r = record("c2", &short, "completed", Path::new("/w"), None);
         assert_eq!(r["full"]["input"], "{\n  \"path\": \"/w/a.rs\"\n}", "a structured input in full");
-        assert!(r["full"].get("output").is_none());
-        assert_eq!(output_text(&json!({ "rawOutput": { "error": { "message": "no such repo" } } })), "no such repo");
+        assert!(r["full"].get("output").is_none() && r.get("ms").is_none());
     }
 
     #[test]
     fn an_interrupted_call_is_cancelled() {
-        let call = |status: &str, kind: Option<&str>| {
-            json!({ "status": status, "_meta": { "claudeCode": { "nonExecutionKind": kind } } })
-        };
+        let call = |status: &str, kind: Option<&str>| json!({ "status": status, "_meta": { "claudeCode": { "nonExecutionKind": kind } } });
         assert_eq!(ended(&call("failed", Some("interrupted"))), Some("cancelled"));
         assert_eq!(ended(&call("failed", Some("user-rejected"))), Some("failed"));
         assert_eq!(ended(&call("cancelled", None)), Some("cancelled"));
         assert_eq!(ended(&call("in_progress", None)), None);
+    }
+
+    #[test]
+    fn exit_codes_come_apart_from_the_text() {
+        let codex = json!({ "rawOutput": "{\"formatted_output\":\"boom\",\"exit_code\":2}" });
+        assert_eq!((exit_code(&codex), output_text(&codex)), (Some(2), "boom".to_string()));
+        let air = json!({ "_meta": { "terminal_output": { "data": "ok\n" }, "terminal_exit": { "exit_code": 0 } } });
+        assert_eq!((exit_code(&air), output_text(&air)), (Some(0), "ok\n".to_string()));
+        assert_eq!(exit_code(&json!({ "rawOutput": "plain" })), None);
+        assert_eq!(output_text(&json!({ "rawOutput": { "error": { "message": "no such repo" } } })), "no such repo");
+    }
+
+    /// Files are named by their full path; the command's description and an MCP call's server and
+    /// tool are kept, a routed call by the tool it reached.
+    #[test]
+    fn files_descriptions_and_mcp_tools() {
+        let call = json!({ "kind": "read", "locations": [{ "path": "src/a.rs", "line": 3 }, { "path": "/w/src/a.rs" }],
+            "_meta": { "jetbrains": { "air": { "commandTitle": " List files " } } } });
+        let r = record("c", &call, "completed", Path::new("/w"), None);
+        assert_eq!(r["files"], json!([{ "path": "/w/src/a.rs", "line": 3 }]));
+        assert_eq!(r["about"], "List files");
+        let claude = json!({ "rawInput": { "name": "github__search_issues", "arguments": {} },
+            "_meta": { "jetbrains": { "air": { "mcp": { "server": "janus-tools", "tool": "call_tool" } } } } });
+        assert_eq!(mcp(&claude), Some(json!({ "server": "github", "tool": "search_issues", "via": "router" })));
+        let codex = json!({ "rawInput": { "server": "janus-tools", "tool": "call_tool", "arguments": { "name": "exa__web_search" } } });
+        assert_eq!(mcp(&codex), Some(json!({ "server": "exa", "tool": "web_search", "via": "router" })));
+        let plain = json!({ "_meta": { "claudeCode": { "toolName": "mcp__notion__search" } } });
+        assert_eq!(mcp(&plain), Some(json!({ "server": "notion", "tool": "search" })));
+        assert_eq!(mcp(&json!({ "rawInput": { "command": "ls" } })), None);
     }
 }

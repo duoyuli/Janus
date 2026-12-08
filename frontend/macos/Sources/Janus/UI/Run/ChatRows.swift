@@ -252,7 +252,12 @@ struct ActivityRow: View {
     }
 
     @ViewBuilder private func line(_ e: Event) -> some View {
-        if e.type == .agentThought { ThoughtLine(text: e.data["text"].str) } else { ToolRow(run: run, st: st, e: e) }
+        switch e.type {
+        case .agentThought: ThoughtLine(text: e.data["text"].str)
+        // A skill the agent read, among its calls: a line from the server.
+        case .skillUsed: ChatItem(run: run, st: st, e: e)
+        default: ToolRow(run: run, st: st, e: e)
+        }
     }
 
 }

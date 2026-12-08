@@ -99,10 +99,34 @@ fn tool_calls_read_as_a_verb_and_their_object() {
 #[test]
 fn a_call_says_how_it_ended() {
     let mut log = goal_run();
-    log.add(ev("tool.started").actor("researcher").task("T1").text("make").data(json!({ "tool": "execute", "input": "make", "callId": "c1" })));
-    log.add(ev("tool.call").actor("researcher").task("T1").text("make").data(json!({ "tool": "execute", "input": "make", "output": "x", "status": "failed", "callId": "c2" })));
-    log.add(ev("tool.call").actor("researcher").task("T1").text("make").data(json!({ "tool": "execute", "input": "make", "output": "x", "status": "cancelled", "callId": "c3" })));
-    log.add(ev("tool.call").actor("researcher").task("T1").text("make").data(json!({ "tool": "execute", "input": "make", "status": "completed", "callId": "c4" })));
+    log.add(
+        ev("tool.started")
+            .actor("researcher")
+            .task("T1")
+            .text("make")
+            .data(json!({ "tool": "execute", "input": "make", "callId": "c1" })),
+    );
+    log.add(
+        ev("tool.call")
+            .actor("researcher")
+            .task("T1")
+            .text("make")
+            .data(json!({ "tool": "execute", "input": "make", "output": "x", "status": "failed", "callId": "c2" })),
+    );
+    log.add(
+        ev("tool.call")
+            .actor("researcher")
+            .task("T1")
+            .text("make")
+            .data(json!({ "tool": "execute", "input": "make", "output": "x", "status": "cancelled", "callId": "c3" })),
+    );
+    log.add(
+        ev("tool.call")
+            .actor("researcher")
+            .task("T1")
+            .text("make")
+            .data(json!({ "tool": "execute", "input": "make", "status": "completed", "callId": "c4" })),
+    );
     let v = log.view();
     let said: Vec<(lines::CallState, Option<String>)> = (5..=8)
         .map(|s| match &v.lines[&s] {
@@ -113,8 +137,58 @@ fn a_call_says_how_it_ended() {
     use lines::CallState as S;
     assert_eq!(
         said,
-        [(S::Waiting, Some("等待返回".into())), (S::Failed, Some("失败".into())), (S::Cancelled, Some("已取消".into())), (S::Done, None)]
+        [
+            (S::Waiting, Some("等待返回".into())),
+            (S::Failed, Some("失败".into())),
+            (S::Cancelled, Some("已取消".into())),
+            (S::Done, None)
+        ]
     );
+}
+
+/// A call carries its icon, how long it took when that was long, its exit code apart from its
+/// text, what the agent said it is for and the files it named; an MCP call names its server and
+/// tool, a skill read is a line of its own.
+#[test]
+fn a_call_says_what_it_is_and_where_it_went() {
+    let mut log = goal_run();
+    log.add(ev("tool.call").actor("researcher").task("T1").text("make").data(json!({
+        "tool": "execute", "input": "make", "output": "boom", "status": "failed", "callId": "c1",
+        "exit": 2, "ms": 42_000, "about": "Build the project",
+    })));
+    log.add(ev("tool.call").actor("researcher").task("T1").text("grep").data(json!({
+        "tool": "execute", "input": "grep x", "status": "completed", "callId": "c2", "exit": 1, "ms": 3_000,
+    })));
+    log.add(ev("tool.call").actor("researcher").task("T1").text("Read lib.rs").data(json!({
+        "tool": "read", "input": "/tmp/x/src/lib.rs", "status": "completed", "callId": "c3",
+        "files": [{ "path": "/tmp/x/src/lib.rs", "line": 12 }, { "path": "/Users/me/notes.md" }],
+    })));
+    log.add(ev("tool.call").actor("researcher").task("T1").text("call_tool").data(json!({
+        "tool": "other", "input": "{}", "output": "no such repo", "status": "failed", "callId": "c4",
+        "mcp": { "server": "github", "tool": "get_issue", "via": "router" },
+    })));
+    log.add(
+        ev("skill.used").actor("researcher").task("T1").data(json!({ "skill": "pdf", "item": "i1", "revision": 1 })),
+    );
+    let v = log.view();
+    let Line::Tool(t) = &v.lines[&5] else { panic!() };
+    assert_eq!((t.icon, t.took.as_str(), t.about.as_str()), ("terminal", "用时 42 秒", "Build the project"));
+    assert_eq!(t.badge.as_ref().map(|b| b.text.as_str()), Some("失败 · 退出码 2"));
+    let Line::Tool(t) = &v.lines[&6] else { panic!() };
+    assert_eq!(
+        t.badge.as_ref().map(|b| (b.text.as_str(), b.tone)),
+        Some(("退出码 1", crate::run_view::card::Tone::Amber))
+    );
+    assert!(t.took.is_empty(), "a quick call says nothing of its time");
+    let Line::Tool(t) = &v.lines[&7] else { panic!() };
+    let open: Vec<(&str, &str, Option<u64>)> =
+        t.open.iter().map(|f| (f.path.as_str(), f.name.as_str(), f.line)).collect();
+    assert_eq!(open, [("/tmp/x/src/lib.rs", "src/lib.rs", Some(12)), ("/Users/me/notes.md", "~/notes.md", None)]);
+    assert_eq!(t.icon, "doc.text");
+    let Line::Tool(t) = &v.lines[&8] else { panic!() };
+    assert_eq!((t.verb.as_str(), t.what.as_str(), t.icon), ("用", "github · get_issue", "puzzlepiece.extension"));
+    assert_eq!(t.summary, "→ no such repo", "why it failed");
+    assert_eq!(note_of(&v, 9), "用了 Skill：pdf");
 }
 
 /// An opened call says what its record left out of a long input or output.
