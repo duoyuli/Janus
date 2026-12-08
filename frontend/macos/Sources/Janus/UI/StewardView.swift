@@ -53,6 +53,18 @@ struct StewardView: View {
                 .padding(24).frame(width: 360)
             }
         }
+        .sheet(isPresented: Binding(get: { store.stewardPlan != nil }, set: { if !$0 { store.stewardPlan = nil } })) {
+            if let p = a["today"]["plans"].array.first(where: { $0["id"].str == store.stewardPlan }) {
+                StewardPlanSheet(store: store, plan: p) { store.stewardPlan = nil }
+            } else {
+                // Run, set aside or replaced meanwhile.
+                VStack(spacing: 12) {
+                    Text(L.text("这份方案已经处理过了")).foregroundStyle(.secondary)
+                    Button(L.text("关闭")) { store.stewardPlan = nil }
+                }
+                .padding(24).frame(width: 360)
+            }
+        }
         .sheet(isPresented: Binding(get: { store.stewardSend != nil }, set: { if !$0 { store.stewardSend = nil } })) {
             StewardFollowUpSendSheet(store: store)
         }
@@ -241,7 +253,7 @@ struct StewardConversation: View {
 }
 
 /// At the head of the conversation, as a chat's plan sits at the head of its card: each goal the
-/// steward drafted for a team, and the follow-ups on one line that opens into the list (send to a
+/// steward drafted for a team, each folder tidying plan waiting for the person, and the follow-ups on one line that opens into the list (send to a
 /// team, tick, delete). Nothing when neither has anything.
 struct StewardStrip: View {
     let store: AppStore
@@ -251,8 +263,9 @@ struct StewardStrip: View {
     var body: some View {
         let t = view["today"]
         let drafts = view["teams"]["drafts"].array
+        let plans = t["plans"].array
         let followUps = t["followUps"].array
-        if !drafts.isEmpty || !followUps.isEmpty {
+        if !drafts.isEmpty || !plans.isEmpty || !followUps.isEmpty {
             // As tall as it is while the card has room, scrolling in place when not: a long list of
             // follow-ups never pushes the conversation and its field out of the window.
             Yielding {
@@ -261,8 +274,12 @@ struct StewardStrip: View {
                         if i > 0 { Divider().padding(.leading, 12) }
                         StewardDraftLine(store: store, draft: d)
                     }
+                    ForEach(Array(plans.enumerated()), id: \.element["id"].str) { i, p in
+                        if i > 0 || !drafts.isEmpty { Divider().padding(.leading, 12) }
+                        StewardPlanLine(store: store, plan: p)
+                    }
                     if !followUps.isEmpty {
-                        if !drafts.isEmpty { Divider().padding(.leading, 12) }
+                        if !drafts.isEmpty || !plans.isEmpty { Divider().padding(.leading, 12) }
                         followUpLine(followUps)
                         if open {
                             VStack(alignment: .leading, spacing: 8) {

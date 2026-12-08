@@ -82,7 +82,7 @@ def same_view(ctx, what, pick):
 
 @scenario("steward", budget=75)
 def steward(ctx, c):
-    """管家：应用里先选模型、再同意读取，密钥不出现在任何返回里；加文件夹和 Agent 会话两个信息源并收集，会话只收用户说的话；管家经工具把用户说的写进 Wiki 的「我」、记一条跟进，回答下列出记下的；后来的话说这件事办完了，管家关掉这条跟进并写明原因，从「操作记录」撤销后重新打开；管家不再整理文件夹；简报在简报页看，每天几点写也在简报页改；信息源、Wiki 和操作记录在管家页的「上下文」上，三张卡片的数字是服务端写的；用户改了 Wiki 的一页，历史写着是用户改的，从操作记录撤销后放回原样；「现在整理」把新内容写进「主题」文件夹的一页，列表上标着没看、打开后去掉，这次整理记进 Wiki 的 log.md，index.md 列着这一页；整理间隔在 Wiki 上改；名字、模型在设置 › 管家里改，没起名字叫 Janus；应用显示的每一块都和服务端的视图一致（主动判断在 steward-judge）"""
+    """管家：应用里先选模型、再同意读取，密钥不出现在任何返回里；加文件夹和 Agent 会话两个信息源并收集，会话只收用户说的话；管家经工具把用户说的写进 Wiki 的「我」、记一条跟进，回答下列出记下的；后来的话说这件事办完了，管家关掉这条跟进并写明原因，从「操作记录」撤销后重新打开；文件夹默认只读，不提整理方案；简报在简报页看，每天几点写也在简报页改；信息源、Wiki 和操作记录在管家页的「上下文」上，三张卡片的数字是服务端写的；用户改了 Wiki 的一页，历史写着是用户改的，从操作记录撤销后放回原样；「现在整理」把新内容写进「主题」文件夹的一页，列表上标着没看、打开后去掉，这次整理记进 Wiki 的 log.md，index.md 列着这一页；整理间隔在 Wiki 上改；名字、模型在设置 › 管家里改，没起名字叫 Janus；应用显示的每一块都和服务端的视图一致（主动判断在 steward-judge）"""
     stand_in_sidecar(ctx.home, ctx.python)
     app = ctx.app
     wiki_page = lambda name: ctx.api("GET", f"/api/steward/wiki/page?name={quote(name)}&lang=zh")
@@ -259,7 +259,8 @@ def steward(ctx, c):
     kept = [(k["label"], k["text"]) for k in view["messages"][-1]["kept"]]
     c([k for k, _ in kept] == ["Wiki", "跟进"] and kept[0][1].startswith("「我」") and kept[1][1] == "周五前把第三季度营收报表发给王总",
       f"回复下面列出这次记下的：{kept}")
-    c("propose_folder_changes" not in json.dumps(view) and "proposals" not in view["today"], "管家不再整理文件夹：没有整理方案，也没有「等你批」")
+    c(view["today"]["plans"] == [] and all(x["tidy"]["every"] == "off" for x in view["sources"] if x["kind"] == "folder"),
+      "文件夹默认只读：没允许整理时没有整理方案（整理在 steward-tidy）")
     st = same("应用的主页（对话、跟进、Wiki）和上下文的三张卡片和服务端一致",
               lambda a: (a["messages"], a["today"]["followUps"], a["wiki"], a["glance"], a["context"]))
     reading = sum(1 for s in st["steward"]["sources"] if s["enabled"])

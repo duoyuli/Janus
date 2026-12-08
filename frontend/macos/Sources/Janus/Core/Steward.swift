@@ -268,8 +268,31 @@ extension AppStore {
         await stewardDo("POST", "/drafts/\(API.q(id))/decline", failed: L.text("没存上"))
     }
 
+    /// Undo one thing the steward did; what could not come back (a tidied file the Trash keeps)
+    /// says so in the toast.
     func undoSteward(_ id: String) async {
-        if await stewardDo("POST", "/log/\(API.q(id))/undo", failed: L.text("没撤销成")) != nil { show(L.text("已撤销")) }
+        guard let r = await stewardDo("POST", "/log/\(API.q(id))/undo", failed: L.text("没撤销成")) else { return }
+        let left = r["left"].array.map(\.str)
+        show(left.isEmpty ? L.text("已撤销") : L.text("已撤销，有几项没能放回：\(left.joined(separator: "；"))"))
+    }
+
+    /// Look at a folder now for a tidying plan, not at its next turn; it goes on its own.
+    func tidyStewardNow(_ source: String) async {
+        await stewardDo("POST", "/sources/\(API.q(source))/tidy", failed: L.text("没开始看"))
+    }
+
+    /// Run a waiting plan but for the changes at `skip`; the toast says what was done and what
+    /// was skipped and why.
+    func runStewardPlan(_ id: String, skip: [Int]) async {
+        guard let r = await stewardDo("POST", "/plans/\(API.q(id))/run", ["skip": .array(skip.map { JSON($0) })], timeout: 120,
+                                      failed: L.text("没整理成")) else { return }
+        let skipped = r["skipped"].array.map(\.str)
+        show(skipped.isEmpty ? r["line"].str : "\(r["line"].str)：\(skipped.joined(separator: "；"))")
+    }
+
+    /// Set a waiting plan aside, nothing done.
+    func dismissStewardPlan(_ id: String) async {
+        await stewardDo("POST", "/plans/\(API.q(id))/dismiss", failed: L.text("没存上"))
     }
 
     /// Delete a brief; the page goes on with the latest. The button asks first.

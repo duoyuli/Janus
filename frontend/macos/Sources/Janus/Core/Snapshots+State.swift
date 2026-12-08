@@ -79,6 +79,7 @@ extension Snapshots {
             "stewardSkippedOpen": JSON.array(store.stewardPanels.skippedOpen.sorted().map { JSON($0) }),
             "stewardSourcesOpen": JSON.array(store.stewardPanels.sourcesOpen.sorted().map { JSON($0) }),
             "stewardGoalDraft": store.stewardGoalDraft.map { JSON($0) } ?? .null,
+            "stewardPlan": store.stewardPlan.map { JSON($0) } ?? .null,
             // The wiki page open (its name, and the page as the app last read it), and the
             // follow-up opened to send (`id`, `team`, `goal`).
             "stewardWikiName": store.stewardWikiName.map { JSON($0) } ?? .null, "stewardWikiPage": store.stewardWikiPage ?? .null,

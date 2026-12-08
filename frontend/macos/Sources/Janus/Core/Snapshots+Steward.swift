@@ -113,6 +113,19 @@ extension Snapshots {
             let p = arg.split(separator: " ", maxSplits: 1).map(String.init)
             if let id = p.first { await store.sendStewardDraft(id, goal: p.count > 1 ? p[1] : nil) }
         case "steward-decline-draft": await store.declineStewardDraft(arg)
+        // A folder's tidying as its card and the plan's sheet do: how often (`steward-tidy <source>
+        // off|daily|weekly`), look now (`steward-tidy-now <source>`), a plan opened (`steward-plan
+        // <id>`, empty to close), run but for the changes at the given indexes (`steward-run-plan
+        // <id> [index…]`), set aside (`steward-dismiss-plan <id>`).
+        case "steward-tidy":
+            let p = arg.split(separator: " ").map(String.init)
+            if p.count == 2 { await store.updateStewardSource(p[0], ["tidy": JSON(p[1])]) }
+        case "steward-tidy-now": await store.tidyStewardNow(arg)
+        case "steward-plan": store.stewardPlan = arg.isEmpty ? nil : arg
+        case "steward-run-plan":
+            let p = arg.split(separator: " ").map(String.init)
+            if let id = p.first { await store.runStewardPlan(id, skip: p.dropFirst().compactMap { Int($0) }) }
+        case "steward-dismiss-plan": await store.dismissStewardPlan(arg)
         case "steward-follow-up-done": await store.tickFollowUp(arg, done: true)
         // A follow-up's goal opened before it goes, to the team the steward named or, when it
         // named none, the given one or the first it can go to (`steward-follow-up-send <id>

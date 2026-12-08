@@ -94,6 +94,8 @@ final class AppStore {
     var stewardBrief: String?
     /// The goal the steward drafted for a team, opened to edit before it goes.
     var stewardGoalDraft: String?
+    /// The tidying plan open in its sheet.
+    var stewardPlan: String?
     /// What the person is writing to the steward, and the pictures pasted with it, kept while
     /// they look at other pages.
     var stewardDraft = ""

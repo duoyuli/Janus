@@ -121,7 +121,7 @@ struct StewardSources: View {
                     .help(L.text("马上从各个信息源收一遍新内容；平时系统通知每分钟、其他每 15 分钟自动收一次"))
                 Spacer(minLength: 0)
             }
-            Text(L.text("都只读，写简报和整理前也看一遍。"))
+            Text(L.text("只读；你允许的文件夹会帮你整理。写简报和整理 Wiki 前都会看一遍。"))
                 .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             // A card is its source, whatever its line says: collecting rewrites the line, and must not
             // build the card anew under the person's hand.
@@ -212,7 +212,7 @@ func pickSessionFolder(_ store: AppStore) -> String? {
 }
 
 /// One source: its name, what it holds and its switch, always (the notifications source also with
-/// what it judged today); what it reads (a folder's path and whether it may propose changes, a
+/// what it judged today); what it reads (a folder's path and whether it may tidy it, a
 /// sessions source's folders, the notification apps' tiers and proactive judging) under it once
 /// opened (`AppStore.stewardPanels.sourcesOpen`). The notification apps are read as the
 /// card shows, open or not, so its line and the tiers are current when it opens.
@@ -277,6 +277,7 @@ struct StewardSourceCard: View {
                 switch SourceKind.of(source) {
                 case .folder:
                     Text(L.tilde(source["path"].str)).font(.caption).foregroundStyle(.secondary).textSelection(.enabled)
+                    FolderTidy(store: store, source: source)
                 case .sessions:
                     SessionFolders(store: store, source: source)
                 case .connector:

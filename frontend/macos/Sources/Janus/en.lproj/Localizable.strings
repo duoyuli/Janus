@@ -1611,7 +1611,7 @@
 "读你这台电脑上的信息，每天写简报、找出要跟进的事、写你的个人 Wiki" = "Reads what's on this Mac, writes a daily brief, finds what to follow up and keeps your personal wiki";
 "还没有操作记录。管家做的每件事都记在这里。" = "Nothing yet. Everything the steward does is listed here.";
 "马上从各个信息源收一遍新内容；平时系统通知每分钟、其他每 15 分钟自动收一次" = "Collect new items from every source now; it also does so every minute for notifications and every 15 minutes for the rest";
-"都只读，写简报和整理前也看一遍。" = "All read only; each is also read before a brief is written or the wiki is organized.";
+"只读；你允许的文件夹会帮你整理。写简报和整理 Wiki 前都会看一遍。" = "Read only, except folders you let it tidy; each is also read before a brief is written or the wiki is organized.";
 "先选一个模型" = "First, pick a model";
 "接口类型" = "Endpoint type";
 "接口地址" = "Endpoint URL";
@@ -1889,3 +1889,21 @@
 "先勾选要保存的数字员工" = "Tick the digital employees to save first";
 "查看并保存…" = "Review and Save…";
 "已保存 %lld 位数字员工，在「设置 › 数字员工」里可以改" = "Saved %lld digital employees; change them in Settings › Digital Employees";
+
+/* A folder's tidying (StewardTidy.swift) */
+"让管家整理" = "Let the steward tidy";
+"看看方案" = "See the plan";
+"现在看看" = "Look now";
+"整理「%@」" = "Tidy “%@”";
+"会做的（%lld/%lld）" = "Will do (%lld/%lld)";
+"不会做的" = "Won't do";
+"正在整理…" = "Tidying…";
+"全部执行" = "Run all";
+"执行选中的 %lld 项" = "Run the %lld selected";
+"选了 %lld 项" = "%lld selected";
+"收起这一组" = "Collapse this group";
+"展开看每一项" = "Expand to see each change";
+"这份方案已经处理过了" = "This plan was already handled";
+"已撤销，有几项没能放回：%@" = "Undone, but some couldn't be put back: %@";
+"没开始看" = "Couldn't start looking";
+"没整理成" = "Couldn't tidy";
