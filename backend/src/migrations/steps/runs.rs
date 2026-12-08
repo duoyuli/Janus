@@ -25,6 +25,19 @@ pub(crate) const INBOX_MARKS: &str = "CREATE TABLE IF NOT EXISTS inbox_marks (ke
 /// Data version 35.
 pub(crate) const RUN_INDEXES: &str = "CREATE INDEX IF NOT EXISTS runs_listed ON runs (kind, created_at, id);
              CREATE INDEX IF NOT EXISTS runs_queue ON runs (status, created_at, id);";
+/// Data version 76: `run.failed` keeps its reason apart (`data.reason`, see `status::RunFailure`)
+/// so each reader words it in their language. Events from before take the reason their text was
+/// written with, and an error taken from that text when they kept none.
+pub(crate) const RUN_FAILURES_HAVE_A_REASON: &str = "UPDATE events SET data = json_set(
+                 CASE WHEN json_extract(COALESCE(data, '{}'), '$.error') IS NULL
+                      THEN json_set(COALESCE(data, '{}'), '$.error',
+                                    replace(substr(text, instr(text, '：') + 1), '。再发一条消息会重新打开会话', ''))
+                      ELSE data END,
+                 '$.reason',
+                 CASE WHEN text LIKE '对话的会话结束了%' THEN 'session_ended'
+                      WHEN text LIKE '任务没能开始%' THEN 'not_started'
+                      ELSE 'failed' END)
+             WHERE type = 'run.failed' AND json_extract(COALESCE(data, '{}'), '$.reason') IS NULL;";
 /// Data version 50.
 pub(crate) const CHATS_SAY_WITH_WHOM_AND_WHERE: &str =
     "UPDATE runs SET config = json_set(config, '$.chat', json('{\"with\":\"role\",\"dir\":\"own\"}'))

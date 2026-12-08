@@ -236,3 +236,42 @@ fn notes_keep_their_sources_and_versions() {
     let versions: i64 = conn.query_row("SELECT COUNT(*) FROM memory_revisions", [], |r| r.get(0)).unwrap();
     assert_eq!(versions, 0);
 }
+
+/// Version 76: a run's failure from before keeps the reason its text was written with, and an
+/// error taken from that text when it kept none; one that already names a reason is left alone.
+#[test]
+fn run_failures_take_the_reason_their_text_says() {
+    let path = temp_path("run-failure-reason");
+    drop(open(&path).unwrap());
+    let conn = Connection::open(&path).unwrap();
+    conn.execute(
+        "INSERT INTO runs (id, kind, goal, cwd, config, status, created_at) VALUES ('r', 'chat', 'g', '/w', '{}', 'failed', 0)",
+        [],
+    )
+    .unwrap();
+    let failed = |seq: i64, text: &str, data: Option<&str>| {
+        conn.execute(
+            "INSERT INTO events (run_id, seq, ts, type, actor, text, data) VALUES ('r', ?1, 0, 'run.failed', 'janus', ?2, ?3)",
+            params![seq, text, data],
+        )
+        .unwrap();
+    };
+    failed(1, "对话的会话结束了：进程退出。再发一条消息会重新打开会话", Some(r#"{"error":"进程退出"}"#));
+    failed(2, "任务没能开始：没有空位", None);
+    failed(3, "任务失败：模型出错", Some(r#"{"error":"模型出错"}"#));
+    failed(4, "The run failed: x", Some(r#"{"error":"x","reason":"session_ended"}"#));
+    rewind(&conn, 75);
+    drop(conn);
+    open(&path).unwrap();
+    let conn = Connection::open(&path).unwrap();
+    let data = |seq: i64| -> Value {
+        let d: String = conn
+            .query_row("SELECT data FROM events WHERE run_id = 'r' AND seq = ?1", params![seq], |r| r.get(0))
+            .unwrap();
+        serde_json::from_str(&d).unwrap()
+    };
+    assert_eq!(data(1), json!({ "error": "进程退出", "reason": "session_ended" }));
+    assert_eq!(data(2), json!({ "error": "没有空位", "reason": "not_started" }));
+    assert_eq!(data(3), json!({ "error": "模型出错", "reason": "failed" }));
+    assert_eq!(data(4), json!({ "error": "x", "reason": "session_ended" }));
+}

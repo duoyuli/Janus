@@ -491,6 +491,11 @@ pub const MIGRATIONS: &[Migration] = &[
             Step::Custom(steps::steward::connectors_say_what_they_want),
         ],
     },
+    Migration {
+        version: 76,
+        name: "任务失败的记录分开存原因：已有的按它写下的文字补上原因（对话的会话结束、没能开始或失败），没存出错原因的从文字里取",
+        steps: &[Step::Sql(steps::runs::RUN_FAILURES_HAVE_A_REASON)],
+    },
 ];
 
 /// The data version this build reads and writes.
