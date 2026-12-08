@@ -1,10 +1,9 @@
 //! The steward and the person's teams. The person picks, for each workspace, whether the
-//! steward may see its team and pass work on to it (`TeamAccess`). Only an answer to the
-//! person's message reaches a team (`Job::may_use`), and what it writes goes as a goal run of the
-//! workspace (`Origin::Steward`, one per message and workspace). A goal waits for the person's
-//! go when the team is set to ask, or when the wake read words from outside (a notification, a
-//! file): the go is the app's button or the person's own words (「派3」), which Janus reads before
-//! the model wakes; the model has no tool for it. The goal carries the person's words as they
+//! steward may see its team and draft work for it (`TeamAccess`). Only the conversation's agent
+//! reaches a team (`Job::may_use`), and what it writes is a draft that goes as a goal run of the
+//! workspace (`Origin::Steward`, one per message and workspace) once the person says so: the go
+//! is the app's button or the person's own words (「派3」), which Janus reads before the model
+//! wakes; the model has no tool for it. The goal carries the person's words as they
 //! were, copied by Janus, apart from what the steward wrote. On a run it passed on, it may pass
 //! the person's words to the lead, answer a question the person answered, or stop it.
 // @project-doc docs/domains/20261206-steward_teams.md#teams
@@ -14,8 +13,8 @@ use super::work::Wake;
 use super::{Settings, TeamAccess};
 use crate::agents::Workspace;
 use crate::db::{
-    AnsweredLog, DelegatedFrom, DelegatedLog, Delegation, DelegationState, DraftWhy, DraftedLog, LogData, Message,
-    MessageKind, RelayedLog, RunRow, RunsPage, StoppedLog, Via, WeixinDelivery,
+    AnsweredLog, DelegatedFrom, DelegatedLog, Delegation, DelegationState, DraftedLog, LogData, Message, MessageKind,
+    RelayedLog, RunRow, RunsPage, StoppedLog, Via, WeixinDelivery,
 };
 use crate::events::EventKind;
 use crate::lang::{Lang, tr};
@@ -116,6 +115,12 @@ pub(super) fn definitions(l: Lang) -> Vec<Value> {
             &["run"],
         ),
     ]
+}
+
+/// Whether `said` may be words to the drafts, which Janus answers, not the model: read in their
+/// turn, after what came before them.
+pub(super) fn to_drafts(said: &Message) -> bool {
+    said.images.is_empty() && draft_words(&said.text).is_some()
 }
 
 /// What the person's words say to the drafts: send or not (`true` sends), the draft numbered, or
@@ -266,12 +271,11 @@ impl App {
         &self,
         s: &mut Settings,
         teams: &std::collections::BTreeMap<String, TeamAccess>,
-    ) -> Result<bool> {
+    ) -> Result<()> {
         if teams.is_empty() {
-            return Ok(false);
+            return Ok(());
         }
         let known: Vec<String> = self.workspaces()?.into_iter().map(|w| w.id).collect();
-        let mut changed = false;
         for (id, &access) in teams {
             if access != TeamAccess::Off && !known.contains(id) {
                 bail!("工作区 {id} 不存在");
@@ -279,7 +283,6 @@ impl App {
             if s.team(id) == access {
                 continue;
             }
-            changed = true;
             match access {
                 // Its drafts do not go, nor come back if the team is turned on again.
                 TeamAccess::Off => {
@@ -289,7 +292,7 @@ impl App {
                 _ => s.teams.insert(id.clone(), access),
             };
         }
-        Ok(changed)
+        Ok(())
     }
 
     /// The teams the steward may see, with what it may do there: workspaces that still exist.
@@ -370,12 +373,8 @@ impl App {
             return Ok(tr!(l, "用户还没有让你把事交给任何团队。", "The person lets you pass work to no team yet."));
         }
         let mut out = vec![];
-        for (w, access) in &teams {
+        for (w, _) in &teams {
             let folder = std::path::Path::new(&w.path).file_name().map(|f| f.to_string_lossy().to_string());
-            let how = match access {
-                TeamAccess::Auto => tr!(l, "可以直接派", "goals go at once"),
-                _ => tr!(l, "派出前要用户确认", "goals wait for the person's go"),
-            };
             let members: Vec<String> = w
                 .members
                 .iter()
@@ -407,8 +406,8 @@ impl App {
             let none = tr!(l, "  （没有）", "  (none)");
             out.push(tr!(
                 l,
-                "{}（{}）· 目录 {} · {how}\n成员：\n{}\n共享资料：{}\n最近的目标：\n{}",
-                "{} ({}) · folder {} · {how}\nMembers:\n{}\nShared material: {}\nLatest goals:\n{}",
+                "{}（{}）· 目录 {}\n成员：\n{}\n共享资料：{}\n最近的目标：\n{}",
+                "{} ({}) · folder {}\nMembers:\n{}\nShared material: {}\nLatest goals:\n{}",
                 w.name,
                 w.id,
                 folder.unwrap_or_default(),
@@ -449,7 +448,7 @@ impl App {
     ) -> Result<String> {
         let _one = self.steward.delegating.lock().unwrap();
         let said = answering(wake)?;
-        let (ws, access) = self.steward_team(s, team)?;
+        let (ws, _) = self.steward_team(s, team)?;
         if goal.is_empty() {
             bail!("goal 要写");
         }
@@ -464,14 +463,10 @@ impl App {
                 self.delegation_line(&d, &ws, l)?
             ));
         }
-        // Words from outside could have asked for it: only the person's own go sends it then.
-        let why = match access {
-            TeamAccess::Auto if !wake.outside => None,
-            TeamAccess::Auto => Some(DraftWhy::Outside),
-            _ => Some(DraftWhy::Ask),
-        };
-        let now = now_ms();
-        let mut d = Delegation {
+        // One past the drafts still open, so the numbers stay short.
+        let top = self.open_drafts(s)?.iter().filter_map(|d| d.code).max();
+        let code = top.unwrap_or(0) + 1;
+        let d = Delegation {
             id: new_id("d"),
             said: said.id.clone(),
             via: said.via,
@@ -481,34 +476,14 @@ impl App {
             goal: goal.to_string(),
             context: context.to_string(),
             state: DelegationState::Draft,
-            why,
-            code: None,
+            code: Some(code),
             run: None,
-            created_at: now,
+            created_at: now_ms(),
             decided_at: None,
         };
-        if why.is_some() {
-            // One past the drafts still open, so the numbers stay short.
-            let top = self.open_drafts(s)?.iter().filter_map(|d| d.code).max();
-            let code = top.unwrap_or(0) + 1;
-            d.code = Some(code);
-            self.db.put_delegation(&d)?;
-            let drafted = DraftedLog { delegation: d.id.clone(), team: ws.name.clone(), goal: goal_title(goal), code };
-            log(self, wake, LogData::Drafted(drafted))?;
-        } else {
-            let run = self.enqueue_delegation(&d, Some(said))?;
-            d.state = DelegationState::Dispatched;
-            d.run = Some(run.clone());
-            d.decided_at = Some(now);
-            self.db.put_delegation(&d)?;
-            let delegated = DelegatedLog {
-                from: DelegatedFrom::Delegation(d.id.clone()),
-                run,
-                team: ws.name.clone(),
-                goal: goal_title(goal),
-            };
-            log(self, wake, LogData::Delegated(delegated))?;
-        }
+        self.db.put_delegation(&d)?;
+        let drafted = DraftedLog { delegation: d.id.clone(), team: ws.name.clone(), goal: goal_title(goal), code };
+        log(self, wake, LogData::Drafted(drafted))?;
         self.steward_changed();
         self.delegation_line(&d, &ws, l)
     }
@@ -541,21 +516,11 @@ impl App {
                     "Passed to the {name} team (run {run}), {state}. When the team asks, delivers or fails, Janus writes it into {back}; no need to tell the person how to follow it."
                 )
             }
-            (DelegationState::Draft, _, Some(code)) => {
-                let why = match d.why {
-                    Some(DraftWhy::Outside) => tr!(
-                        l,
-                        "这次回答读过通知或文件夹里的内容，写出的目标要用户确认才派",
-                        "this answer read notifications or folder contents, so the goal waits for the person's go"
-                    ),
-                    _ => tr!(l, "这个团队设成了派出前要用户确认", "this team is set to wait for the person's go"),
-                };
-                tr!(
-                    l,
-                    "还没派出：{why}。已起草给「{name}」团队的目标（草稿 {code}）。告诉用户：在应用里点「派出」，或回复「派{code}」；不要说已经派出。这条回答里不要提问（包括问要不要派）：回答里有问号时，用户只回「好」不算派出，要回「派{code}」。",
-                    "Not sent yet: {why}. A goal for the {name} team is drafted (draft {code}). Tell the person: press Send in the app, or reply \"send {code}\"; do not say it went. Ask nothing in this answer (not even whether to send it): when the answer has a question mark, a bare \"ok\" does not send it, \"send {code}\" does."
-                )
-            }
+            (DelegationState::Draft, _, Some(code)) => tr!(
+                l,
+                "已起草给「{name}」团队的目标（草稿 {code}），用户确认才派出。告诉用户：在应用里点「派出」，或回复「派{code}」；不要说已经派出。这条回答里不要提问（包括问要不要派）：回答里有问号时，用户只回「好」不算派出，要回「派{code}」。",
+                "A goal for the {name} team is drafted (draft {code}); it goes once the person says so. Tell the person: press Send in the app, or reply \"send {code}\"; do not say it went. Ask nothing in this answer (not even whether to send it): when the answer has a question mark, a bare \"ok\" does not send it, \"send {code}\" does."
+            ),
             _ => tr!(l, "用户说过这件事不交给「{name}」团队。", "The person said this does not go to the {name} team."),
         })
     }
@@ -695,7 +660,7 @@ impl App {
         // After the person's message even within its millisecond, so it reads after it.
         let at = now_ms().max(said.at + 1);
         let m = Message { id, kind: MessageKind::Reply, text, at, via: said.via, images: vec![], looked: vec![] };
-        let kept = self.db.add_reply(&said.id, &m)?;
+        let kept = self.db.add_reply(&said.id, &[], &m)?;
         self.steward_changed();
         Ok(kept.then_some(m))
     }
@@ -723,8 +688,7 @@ impl App {
 
     /// Act on #N of the conversation as the person replied: answer a question, decide an
     /// approval, fill in a form or not; only one still open, of a run it passed on, that the
-    /// person saw before writing. An approval or a form is left alone when the wake read words
-    /// from outside, which could have asked for it.
+    /// person saw before writing.
     async fn answer_team(self: &Arc<Self>, wake: &Wake, s: &Settings, r: &Reply, l: Lang) -> Result<String> {
         use crate::db::TeamNoteKind;
         let said = answering(wake)?;
@@ -746,11 +710,6 @@ impl App {
         };
         if !seen {
             bail!("用户写这条消息时还没看到 #{n}");
-        }
-        if wake.outside && note.kind != TeamNoteKind::Question {
-            bail!(
-                "这次回答读过通知、文件夹或连接器的内容，那里的文字可能冒充用户：批准和填写不在这次做。告诉用户为了安全，请再回复一次 #{n}"
-            );
         }
         let (_, ws, row) = self.passed_on(s, &note.run)?;
         let key = note.key.clone().unwrap_or_default();
@@ -887,37 +846,28 @@ impl App {
         if teams.is_empty() {
             return Ok(None);
         }
-        let list: Vec<String> = teams
-            .iter()
-            .map(|(w, a)| {
-                let how = match a {
-                    TeamAccess::Auto => tr!(l, "可以直接派", "goals go at once"),
-                    _ => tr!(l, "派出前要用户确认", "goals wait for the person's go"),
-                };
-                format!("- {}（{}）：{how}", w.name, w.id)
-            })
-            .collect();
+        let list: Vec<String> = teams.iter().map(|(w, _)| format!("- {}（{}）", w.name, w.id)).collect();
         let list = list.join("\n");
         Ok(Some(tr!(
             l,
-            "团队（用户允许你把事交给的工作区，详情用 list_teams 查）：\n{list}\n\n\
+            "团队（用户允许你给它起草目标的工作区，详情用 list_teams 查）：\n{list}\n\n\
              把事交给团队：\n\
-             - 用户要你做的事适合交给团队时，用 delegate：goal 写清要达成什么，context 只写团队用得上、它又不知道的背景；用户的原话由 Janus 附上。\n\
+             - 用户要你做的事适合交给团队时，用 delegate 起草目标：goal 写清要达成什么，context 只写团队用得上、它又不知道的背景；用户的原话由 Janus 附上。用户确认了才派出。\n\
              - 拿不准交给哪个团队就先问用户，不要猜；没有合适的团队就直说。你不能建工作区、改团队。\n\
-             - delegate 回答起草了的，照它说的告诉用户怎么确认，不要说已经派出。\n\
+             - 照 delegate 的回答告诉用户怎么确认，不要说已经派出。\n\
              - 团队的提问、等你批准、等你填写、交付、失败由 Janus 写进对话，前三种带编号 #N。用户回复 #N 时用 answer_team：用户选了哪项就写 choice，还说了别的就写进 answer，填写就按字段写 content；不替用户决定，拿不准用户选哪项、要填什么就先问。补充要求用 tell_team；要停用 stop_team。只对你派出的任务这样做。\n\
              - 验收只能由用户在 Mac 或手机网页上做，你没有这个工具。",
-            "Teams (workspaces the person lets you pass work to; details with list_teams):\n{list}\n\n\
+            "Teams (workspaces the person lets you draft goals for; details with list_teams):\n{list}\n\n\
              Passing work to a team:\n\
-             - When what the person asks suits a team, use delegate: `goal` says what is to be achieved, `context` only background the team needs and does not know; Janus adds the person's own words.\n\
+             - When what the person asks suits a team, draft a goal with delegate: `goal` says what is to be achieved, `context` only background the team needs and does not know; Janus adds the person's own words. It goes once the person says so.\n\
              - When unsure which team, ask the person; never guess. When no team fits, say so. You cannot create workspaces or change teams.\n\
-             - When delegate says it drafted, tell the person how to send it as it says; never say it went.\n\
+             - Tell the person how to send it as delegate's answer says; never say it went.\n\
              - Janus writes the teams' questions, approvals, forms, deliveries and failures into the conversation, the first three numbered #N. When the person replies to #N, use answer_team: the option they picked as `choice`, anything else they said in `answer`, a form's values by field in `content`; never decide for them, and ask when unsure which option they mean or what to fill in. More to a goal goes with tell_team; stop with stop_team. Only for runs you passed on.\n\
              - Accepting a delivery is for the person, on the Mac or the phone's web page; you have no tool for it."
         )))
     }
 
-    /// The end of the prompt of an answer: the runs it passed on that have not ended and the
+    /// The end of the system prompt of an answer: the runs it passed on that have not ended and the
     /// drafts waiting, a line each, so it knows where they stand without a tool.
     pub(super) fn teams_prompt_tail(&self, s: &Settings, l: Lang) -> Result<String> {
         if self.steward_teams(s)?.is_empty() {
@@ -972,14 +922,6 @@ impl App {
             .open_drafts(s)?
             .iter()
             .map(|d| {
-                let why = match d.why {
-                    Some(DraftWhy::Outside) => tr!(
-                        l,
-                        "它这次读过通知或文件夹里的内容，所以先问你",
-                        "It read notifications or folder contents this time, so it asks first"
-                    ),
-                    _ => tr!(l, "这个团队设成了先问你", "This team is set to ask you first"),
-                };
                 let code = d.code.unwrap_or_default();
                 json!({
                     "id": d.id,
@@ -989,7 +931,6 @@ impl App {
                     "goal": d.goal,
                     "context": d.context,
                     "words": quoted(&d.words, d.via, d.said_at, c, l),
-                    "why": why,
                     "at": c.date_time(d.created_at, l),
                     "hint": match d.via {
                         Via::Weixin => Some(tr!(l, "也可以在微信里回复「派{code}」", "Or reply \"send {code}\" in WeChat")),
@@ -1019,34 +960,29 @@ impl App {
             "flow": [
                 step(tr!(l, "你说一句", "You say it"), tr!(
                     l,
-                    "在 Mac 上或微信里，像平时一样说要做什么。只有回答你的消息时，管家才会把事交给团队；写简报、整理和主动提醒时都不会。",
-                    "On the Mac or in WeChat, say what you want done as you always do. The steward passes work on only when answering you; never while writing a brief, organizing or reminding you."
+                    "在 Mac 上或微信里，像平时一样说要做什么。只有回答你的消息时，管家才会把事交给团队；写简报和整理时都不会。",
+                    "On the Mac or in WeChat, say what you want done as you always do. The steward passes work on only when answering you; never while writing a brief or organizing."
                 )),
                 step(tr!(l, "管家选团队、写目标", "It picks a team and writes the goal"), tr!(
                     l,
                     "它按 Wiki 和这次的对话选一个下面打开了的团队，写好目标和用得上的背景。Janus 把你的原话原样附在目标里，负责人以原话为准。",
                     "From its wiki and this conversation it picks one of the teams opened below, and writes the goal with the background that helps. Janus attaches your own words as they are, and the lead goes by them."
                 )),
-                step(tr!(l, "派出，或先问你", "It goes, or asks you first"), tr!(
+                step(tr!(l, "你确认了才派出", "It goes once you say so"), tr!(
                     l,
-                    "设成「直接派」的团队，目标直接进派发队列。设成「先问我」的，或它这次读过通知、文件夹里的内容时，只写成草稿列在对话上方，你点「派出」或回复「派N」才派出。",
-                    "For a team set to Send, the goal goes straight into the dispatch queue. For one set to Ask me, or when it read notifications or folder contents this time, it is a draft above the conversation that goes once you click Send or reply \"send N\"."
+                    "目标写成草稿列在对话上方，你点「派出」或回复「派N」才进派发队列；不想派就点「不用了」或回复「不派N」。",
+                    "The goal is a draft above the conversation; it goes into the dispatch queue once you click Send or reply \"send N\". Click No Thanks, or reply \"skip N\", to drop it."
                 )),
                 step(tr!(l, "团队做，消息回到对话", "The team works, and you hear back"), tr!(
                     l,
-                    "团队提问、等你批准或填写、交付、失败和停止时，Janus 把消息写进对话，从微信说的也发回微信。直接回复就能回答「提问 #N」，管家把你的话转给负责人；批准和验收在 Mac 或手机网页上做。",
-                    "When the team asks, waits for your approval or input, delivers, fails or stops, Janus writes it into the conversation, and to WeChat when you asked there. Reply to answer \"Question #N\" and the steward passes your words to the lead; approvals and acceptance are done on the Mac or the phone's web page."
+                    "团队提问、等你批准或填写、交付、失败和停止时，Janus 把消息写进对话，从微信说的也发回微信。回复「#N」就能回答提问、批准或填写，管家照你的话转给团队，不替你拿主意；验收在 Mac 或手机网页上做。",
+                    "When the team asks, waits for your approval or input, delivers, fails or stops, Janus writes it into the conversation, and to WeChat when you asked there. Reply to #N to answer a question, an approval or a form, and the steward passes it on as you said it, deciding nothing for you; acceptance is done on the Mac or the phone's web page."
                 )),
             ],
             "rows": rows,
             "choices": [
                 choice(TeamAccess::Off, tr!(l, "不能派", "Off"), tr!(l, "管家看不到这个团队", "The steward does not see this team")),
                 choice(TeamAccess::Ask, tr!(l, "先问我", "Ask me"), tr!(l, "管家写好目标，你确认了才派出", "It writes the goal; it goes once you say so")),
-                choice(TeamAccess::Auto, tr!(l, "直接派", "Send"), tr!(
-                    l,
-                    "你说一句话，管家就能让团队开工；它读过通知或文件夹里的内容时仍然先问你",
-                    "One message from you and the team starts; when it read notifications or folder contents it still asks first"
-                )),
             ],
             "note": tr!(
                 l,
@@ -1068,7 +1004,7 @@ impl App {
 #[cfg(test)]
 mod tests {
     use super::{draft_meant, draft_words};
-    use crate::db::{Delegation, DelegationState, DraftWhy, Message, MessageKind, Via};
+    use crate::db::{Delegation, DelegationState, Message, MessageKind, Via};
 
     fn draft(code: i64, said: &str, at: i64) -> Delegation {
         Delegation {
@@ -1081,7 +1017,6 @@ mod tests {
             goal: String::new(),
             context: String::new(),
             state: DelegationState::Draft,
-            why: Some(DraftWhy::Ask),
             code: Some(code),
             run: None,
             created_at: at,

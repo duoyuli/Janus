@@ -536,9 +536,11 @@ async fn a_batch_of_strangers_wakes_nothing() {
     assert_eq!(app.db.weixin_link().unwrap().unwrap().last_in, None, "nor does the 24 hours start");
 }
 
-/// The second of two messages in one batch is answered knowing the first's answer.
+/// Two messages that come together go to the steward together and are answered together: one
+/// answer, sent once, in the context of the newer, and noted as sent for both. A message after
+/// that goes on from both and their answer.
 #[tokio::test]
-async fn a_message_right_after_another_is_answered_with_the_first_answer_in_mind() {
+async fn messages_that_come_together_are_answered_together() {
     let (url, s) = stand_in().await;
     let app = ready("follow", &url);
     connected(&app, &url, &s).await;
@@ -546,14 +548,26 @@ async fn a_message_right_after_another_is_answered_with_the_first_answer_in_mind
         .unwrap()
         .updates
         .push_back(json!({ "ret": 0, "msgs": [said(61, "me", "甲", "c1"), said(62, "me", "乙", "c2")] }));
-    until("both answered", || s.lock().unwrap().sent.len() == 2).await;
+    until("answered", || s.lock().unwrap().sent.len() == 1).await;
+    assert_eq!(texts_sent(&s), [("c2".to_string(), "收到".to_string())], "once, where the newer came");
+    until("noted for both", || {
+        let msgs = weixin_messages(&app);
+        msgs.len() == 3 && msgs[2]["delivery"]["text"] == "已发回微信"
+    })
+    .await;
+    let texts: Vec<String> = weixin_messages(&app).iter().map(|m| m["text"].as_str().unwrap().to_string()).collect();
+    assert_eq!(texts, ["甲", "乙", "收到"]);
+    for m in app.db.messages(0).unwrap().iter().filter(|m| m.kind == crate::db::MessageKind::User) {
+        assert_eq!(app.db.outbox(&m.id).unwrap().map(|(d, _)| d), Some(crate::db::WeixinDelivery::Sent), "{}", m.text);
+    }
+    s.lock().unwrap().updates.push_back(json!({ "ret": 0, "msgs": [said(63, "me", "丙", "c3")] }));
+    until("answered again", || s.lock().unwrap().sent.len() == 2).await;
     let start: Value =
         serde_json::from_str(&std::fs::read_to_string(app.cfg.layout.steward_tmp().join("start.json")).unwrap())
             .unwrap();
     let history: Vec<&str> = start["history"].as_array().unwrap().iter().map(|m| m["text"].as_str().unwrap()).collect();
-    assert_eq!(history, ["甲", "收到"], "the first and its answer, not the second itself");
-    let contexts: Vec<Value> = s.lock().unwrap().sent.iter().map(|m| m["msg"]["context_token"].clone()).collect();
-    assert_eq!(contexts, [json!("c1"), json!("c2")], "in order, each in its own context");
+    assert_eq!(history.len(), 3, "both and their answer: {history:?}");
+    assert!(history[0].ends_with("甲") && history[1].ends_with("乙") && history[2] == "收到", "{history:?}");
 }
 
 /// A cleared conversation stays cleared: WeChat sending the same messages again does not bring
@@ -565,7 +579,7 @@ async fn a_cleared_conversation_does_not_come_back_from_wechat() {
     connected(&app, &url, &s).await;
     s.lock().unwrap().updates.push_back(json!({ "ret": 0, "msgs": [said(71, "me", "旧话", "ctx")] }));
     until("answered", || s.lock().unwrap().sent.len() == 1).await;
-    until("idle", || app.steward.doing.lock().unwrap().is_none()).await;
+    until("idle", || *app.steward.doing.lock().unwrap() == super::super::work::Doing::default()).await;
     app.clear_steward_messages().unwrap();
     s.lock().unwrap().updates.push_back(json!({ "ret": 0, "msgs": [said(71, "me", "旧话", "ctx")] }));
     let polled = s.lock().unwrap().cursors.len();
@@ -584,8 +598,7 @@ async fn a_cleared_conversation_does_not_come_back_from_wechat() {
     assert!(app.db.messages(0).unwrap().is_empty());
 }
 
-/// Disconnecting while an answer is being written: it is kept on the Mac, not sent; what waited
-/// behind it is not answered. Both say why.
+/// Disconnecting while an answer is being written: it is kept on the Mac, not sent, and says why.
 #[tokio::test]
 async fn an_answer_half_written_when_disconnected_stays_on_the_mac() {
     let (url, s) = stand_in().await;
@@ -593,22 +606,16 @@ async fn an_answer_half_written_when_disconnected_stays_on_the_mac() {
     connected(&app, &url, &s).await;
     let go = app.cfg.layout.home().join("go");
     let slow = format!("wait {}", go.display());
-    s.lock()
-        .unwrap()
-        .updates
-        .push_back(json!({ "ret": 0, "msgs": [said(81, "me", &slow, "c1"), said(82, "me", "后一句", "c2")] }));
-    until("answering", || *app.steward.doing.lock().unwrap() == Some(super::super::work::Job::Reply)).await;
+    s.lock().unwrap().updates.push_back(json!({ "ret": 0, "msgs": [said(81, "me", &slow, "c1")] }));
+    until("answering", || app.steward.doing.lock().unwrap().front == Some(super::super::work::Job::Reply)).await;
     app.weixin_disconnect().unwrap();
     std::fs::write(&go, "").unwrap();
-    until("kept", || weixin_messages(&app).len() == 3 && weixin_messages(&app)[2]["delivery"].is_object()).await;
+    until("kept", || weixin_messages(&app).len() == 2 && weixin_messages(&app)[1]["delivery"].is_object()).await;
     let msgs = weixin_messages(&app);
     let texts: Vec<&str> = msgs.iter().map(|m| m["text"].as_str().unwrap()).collect();
-    assert_eq!(texts, [slow.as_str(), "后一句", "收到"], "the answer under way is kept");
-    assert_eq!(msgs[2]["delivery"]["text"], "没发回微信：微信已断开");
-    assert_eq!(msgs[1]["delivery"]["text"], "没回答：微信已断开");
+    assert_eq!(texts, [slow.as_str(), "收到"], "the answer under way is kept");
+    assert_eq!(msgs[1]["delivery"]["text"], "没发回微信：微信已断开");
     assert!(msgs[0]["delivery"].is_null(), "the one answered says so under its answer");
-    tokio::time::sleep(Duration::from_millis(100)).await;
-    assert!(s.lock().unwrap().sent.is_empty(), "nothing goes to a WeChat disconnected");
 }
 
 /// A restart with a message waiting: it is answered after, in the context of the person's latest
@@ -621,11 +628,12 @@ async fn a_message_waiting_when_janus_stops_is_answered_after() {
     let go = app.cfg.layout.home().join("go");
     let slow = format!("wait {}", go.display());
     s.lock().unwrap().updates.push_back(json!({ "ret": 0, "msgs": [said(91, "me", &slow, "c1")] }));
-    until("answering", || *app.steward.doing.lock().unwrap() == Some(super::super::work::Job::Reply)).await;
+    until("answering", || app.steward.doing.lock().unwrap().front == Some(super::super::work::Job::Reply)).await;
     // Janus stops: the next start reads what was left.
     let old = app.steward.weixin.receiving.lock().unwrap().take().unwrap();
     old.poll.abort();
     old.answer.abort();
+    app.end_steward_conversation();
     let again = test_app_with(app.cfg.layout.home(), |c| c.weixin_url = url.clone());
     again.weixin_resume().unwrap();
     std::fs::write(&go, "").unwrap();
@@ -637,10 +645,11 @@ async fn a_message_waiting_when_janus_stops_is_answered_after() {
     // Its 24 hours over by the next start, a message waiting is not answered.
     s.lock().unwrap().updates.push_back(json!({ "ret": 0, "msgs": [said(92, "me", &slow, "c2")] }));
     std::fs::remove_file(&go).unwrap();
-    until("answering", || *again.steward.doing.lock().unwrap() == Some(super::super::work::Job::Reply)).await;
+    until("answering", || again.steward.doing.lock().unwrap().front == Some(super::super::work::Job::Reply)).await;
     let old = again.steward.weixin.receiving.lock().unwrap().take().unwrap();
     old.poll.abort();
     old.answer.abort();
+    again.end_steward_conversation();
     let file = again.cfg.layout.steward_weixin();
     let mut v: Value = serde_json::from_str(&std::fs::read_to_string(&file).unwrap()).unwrap();
     v["contextAt"] = json!(crate::util::now_ms() - 25 * 3600 * 1000);
@@ -685,7 +694,7 @@ async fn an_answer_kept_but_not_sent_when_janus_stops_goes_after() {
     again.weixin_resume().unwrap();
     until("both sent", || s.lock().unwrap().sent.len() == 3).await;
     let texts = texts_sent(&s);
-    assert_eq!(texts[1], ("c1".to_string(), reply.text.clone()), "the answer kept goes first");
+    assert_eq!(texts[1], ("c1".to_string(), reply.reply.text.clone()), "the answer kept goes first");
     assert_eq!(texts[2].0, "c1", "then the message waiting is answered");
     until("noted", || {
         [&kept.id, &waiting.id]
@@ -696,7 +705,7 @@ async fn an_answer_kept_but_not_sent_when_janus_stops_goes_after() {
     let under = |app: &App, id: &str| {
         weixin_messages(app).into_iter().find(|m| m["id"] == id).map(|m| m["delivery"]["text"].clone())
     };
-    assert_eq!(under(&again, &reply.id), Some(json!("已发回微信")));
+    assert_eq!(under(&again, &reply.reply.id), Some(json!("已发回微信")));
 
     // Its 24 hours over by the next start, an answer kept does not go, and says so.
     let kept = stop_with_answer_kept(&again);
@@ -705,7 +714,7 @@ async fn an_answer_kept_but_not_sent_when_janus_stops_goes_after() {
     let third = test_app_with(app.cfg.layout.home(), |c| c.weixin_url = url.clone());
     third.weixin_resume().unwrap();
     assert_eq!(third.db.outbox(&kept.id).unwrap().map(|(d, _)| d), Some(WeixinDelivery::Interrupted));
-    assert_eq!(under(&third, &reply.id), Some(json!("没发回微信：Janus 中途停了")));
+    assert_eq!(under(&third, &reply.reply.id), Some(json!("没发回微信：Janus 中途停了")));
     tokio::time::sleep(Duration::from_millis(100)).await;
     assert_eq!(s.lock().unwrap().sent.len(), 3, "nothing more went");
 }
@@ -847,32 +856,20 @@ async fn typing_stops_when_the_answer_is_stopped() {
     let msgs = weixin_messages(&app);
     assert_eq!(msgs.len(), 2, "the answer under way was stopped");
     assert!(msgs.iter().all(|m| m["delivery"]["text"] == "没回答：微信已断开"), "{msgs:?}");
-    until("idle", || app.steward.doing.lock().unwrap().is_none()).await;
+    until("idle", || *app.steward.doing.lock().unwrap() == super::super::work::Doing::default()).await;
 }
 
-/// A message whose answer waits for another wake: cleared meanwhile, it wakes nothing; kept
-/// before midnight and answered after, it is answered; not when its caller no longer wants it.
+/// A message is decided when its turn comes: kept a day before it is answered (the conversation
+/// goes on across days), it is answered; not when its caller no longer wants it.
 #[tokio::test]
-async fn an_answer_waiting_its_turn_is_decided_when_the_turn_comes() {
+async fn an_answer_is_decided_when_its_turn_comes() {
     let (url, _s) = stand_in().await;
     let app = ready("turn", &url);
-    let said = App::steward_said("等着的", crate::db::Via::Weixin, 0).unwrap();
-    app.db.add_message(&said).unwrap();
-    let busy = app.steward.busy.lock().await;
-    let waiting = {
-        let (app, said) = (app.clone(), said.clone());
-        tokio::spawn(async move { app.steward_answer(&said, || true).await })
-    };
-    tokio::time::sleep(Duration::from_millis(50)).await;
-    app.clear_steward_messages().unwrap();
-    drop(busy);
-    assert!(waiting.await.unwrap().unwrap().is_none());
-    assert!(!app.cfg.layout.steward_tmp().join("start.json").exists(), "no wake for a cleared message");
-
     let mut old = App::steward_said("昨天的", crate::db::Via::Weixin, 0).unwrap();
     old.at -= 30 * 3600 * 1000;
     app.db.add_message(&old).unwrap();
-    assert!(app.steward_answer(&old, || true).await.unwrap().is_some(), "a message from before midnight is answered");
+    app.db.begin_conversation_at(old.at);
+    assert!(app.steward_answer(&old, || true).await.unwrap().is_some(), "a message from a day before is answered");
     let later = App::steward_said("断开前收到的", crate::db::Via::Weixin, 0).unwrap();
     app.db.add_message(&later).unwrap();
     assert!(app.steward_answer(&later, || false).await.unwrap().is_none(), "not when the caller no longer wants it");
@@ -912,14 +909,14 @@ async fn an_answer_left_by_a_disconnect_stops_when_consent_goes() {
         let go = app.cfg.layout.home().join("go");
         let slow = format!("wait {}", go.display());
         s.lock().unwrap().updates.push_back(json!({ "ret": 0, "msgs": [said(121, "me", &slow, "c1")] }));
-        until("answering", || *app.steward.doing.lock().unwrap() == Some(super::super::work::Job::Reply)).await;
+        until("answering", || app.steward.doing.lock().unwrap().front == Some(super::super::work::Job::Reply)).await;
         app.weixin_disconnect().unwrap();
         if forget {
             app.forget_steward().unwrap();
         } else {
             app.steward_consent(typed(json!({ "agree": false }))).unwrap();
         }
-        until("stopped", || app.steward.doing.lock().unwrap().is_none()).await;
+        until("stopped", || *app.steward.doing.lock().unwrap() == super::super::work::Doing::default()).await;
         std::fs::write(&go, "").unwrap();
         tokio::time::sleep(Duration::from_millis(300)).await;
         let msgs = app.db.messages(0).unwrap();
@@ -935,11 +932,12 @@ async fn a_clear_as_an_answer_begins_waits_for_it() {
     let app = ready("clear-begin", &url);
     let said = App::steward_said("清空前", crate::db::Via::App, 0).unwrap();
     app.db.add_message(&said).unwrap();
-    let clearing = Mutex::new(None);
-    let still = || {
+    let clearing = Arc::new(Mutex::new(None));
+    let (a, c) = (app.clone(), clearing.clone());
+    let still = move || {
         // The clear comes while the answer checks whether to begin.
-        let app = app.clone();
-        clearing.lock().unwrap().replace(std::thread::spawn(move || app.clear_steward_messages().is_ok()));
+        let app = a.clone();
+        c.lock().unwrap().replace(std::thread::spawn(move || app.clear_steward_messages().is_ok()));
         std::thread::sleep(Duration::from_millis(100));
         true
     };
@@ -1249,7 +1247,6 @@ async fn a_team_delivery_goes_back_where_it_was_asked() {
             goal: "修好白屏".into(),
             context: String::new(),
             state: DelegationState::Dispatched,
-            why: None,
             code: None,
             run: Some(run.into()),
             created_at: 1,
@@ -1360,7 +1357,6 @@ async fn a_note_waits_out_a_paused_token() {
         goal: "修好白屏".into(),
         context: String::new(),
         state: DelegationState::Dispatched,
-        why: None,
         code: None,
         run: Some("r-p".into()),
         created_at: 1,

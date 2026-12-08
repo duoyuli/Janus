@@ -126,11 +126,6 @@ extension AppStore {
         await stewardDo("POST", "/organize", failed: L.text("没开始整理"))
     }
 
-    /// Inspect the wiki now, not tonight; it goes on its own, followed like a look.
-    func inspectStewardNow() async {
-        await stewardDo("POST", "/inspect", failed: L.text("没开始巡检"))
-    }
-
     /// Try the model; what came back is shown beside the button, not as a toast: the answer and
     /// how long it took, or why it failed (`stewardTest`); `stewardTesting` while it runs.
     func testSteward() async {
@@ -190,26 +185,15 @@ extension AppStore {
         stewardPanels.freshFolders = []
     }
 
-    /// Put an app of a notifications source in a tier (`off`, `collect`, `judge`):
-    /// only that app changes.
-    func setNotificationTier(_ source: JSON, _ app: String, _ tier: String) async {
-        await updateStewardSource(source["id"].str, ["app": ["app": JSON(app), "tier": JSON(tier)]])
+    /// Collect an app of a notifications source, or no longer: only that app changes.
+    func collectNotificationApp(_ source: JSON, _ app: String, _ on: Bool) async {
+        await updateStewardSource(source["id"].str, ["app": ["app": JSON(app), "collect": JSON(on)]])
     }
 
-    /// Proactive judging on or off. Off, what waits to be judged is dropped.
-    func setStewardProactive(_ on: Bool) async {
-        await saveStewardSettings(["proactive": JSON(on)])
-    }
-
-    /// The quiet hours, `HH:MM` each. Whether the server took them.
-    @discardableResult
-    func setStewardQuiet(from: String, to: String) async -> Bool {
-        await saveStewardSettings(["quietFrom": JSON(from), "quietTo": JSON(to)])
-    }
-
-    /// The person is writing to the steward: no judgment starts for the next 30 seconds.
-    func stewardTyping() async {
-        _ = try? await api.post("/api/steward/typing", [:])
+    /// What the person wants a connected account's collecting agent to collect; empty for what
+    /// its preset wants at first.
+    func setConnectorWant(_ id: String, _ text: String) async {
+        await updateStewardSource(id, ["want": JSON(text)])
     }
 
     func removeStewardSource(_ s: JSON) async {
@@ -251,7 +235,7 @@ extension AppStore {
         if notificationApps[source] != r { notificationApps[source] = r }
     }
 
-    /// What the steward may do with the team of workspace `id`: `off`, `ask` or `auto`.
+    /// What the steward may do with the team of workspace `id`: `off` or `ask`.
     func setStewardTeam(_ id: String, access: String) async {
         await saveStewardSettings(["teams": [id: JSON(access)]])
     }

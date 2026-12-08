@@ -176,8 +176,6 @@ async fn main() -> Result<()> {
         retry_after: orchestrator::RETRY_AFTER,
         adapter_check_after: adapters::FIRST_CHECK_AFTER,
         steward_tick: steward::work::TICK,
-        steward_quiet: steward::QUIET_TALK,
-        steward_first_wait: db::FIRST_WAIT,
         max_concurrent_attempts: settings.max_concurrent_attempts,
         max_running_runs: settings.max_running_runs,
         max_agent_sessions: settings.max_agent_sessions,
@@ -196,7 +194,6 @@ async fn main() -> Result<()> {
     cfg.shorten(&settings.timers);
     let app = App::new(db, cfg);
     app.recover()?;
-    app.steward_after_restart()?;
     app.sync_seeds()?;
     app.reset_stale_checks()?;
     // Library sources: ask their remotes for news shortly after start, then every few hours.
@@ -227,10 +224,6 @@ async fn main() -> Result<()> {
     // The wiki and the person's Git repository, when they gave one: what changed here pushed
     // within the minute, what changed there fetched every few minutes.
     periodic(&app, "wiki not synced", minute.mul_f32(1.4), minute, |app| async move { app.wiki_sync(false).await });
-    // What came in is judged, and what was held listed, every minute while the person is idle.
-    periodic(&app, "steward notifications not judged", minute.mul_f32(1.25), minute, |app| async move {
-        app.steward_judge_tick().await
-    });
     periodic(&app, "steward notifications not collected", minute, minute, |app| async move {
         app.steward_collect_tick(steward::work::NOTICE_SOURCES).await
     });

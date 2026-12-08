@@ -22,11 +22,9 @@ pub(super) fn routes() -> Router<Arc<App>> {
         .route("/api/steward/collect", post(collect))
         .route("/api/steward/brief", post(brief))
         .route("/api/steward/organize", post(organize))
-        .route("/api/steward/inspect", post(inspect))
         .route("/api/steward/briefs/{id}", delete(drop_brief))
         .route("/api/steward/messages", post(message).delete(clear_messages))
         .route("/api/steward/images/{message}/{n}", get(image))
-        .route("/api/steward/typing", post(typing))
         .route("/api/steward/sources", post(add_source))
         .route("/api/steward/sources/{id}", put(update_source).delete(remove_source))
         .route("/api/steward/sources/{id}/apps", get(apps))
@@ -99,11 +97,7 @@ async fn brief(State(app): State<Arc<App>>) -> ApiResult {
 }
 
 async fn organize(State(app): State<Arc<App>>) -> ApiResult {
-    reply(app.steward_organize_now()?)
-}
-
-async fn inspect(State(app): State<Arc<App>>) -> ApiResult {
-    reply(app.steward_inspect_now()?)
+    reply(app.steward_organize_now(None)?)
 }
 
 async fn message(State(app): State<Arc<App>>, Body(ask): Body<steward::MessageAsk>) -> ApiResult {
@@ -117,10 +111,6 @@ async fn image(State(app): State<Arc<App>>, UrlPath((message, n)): UrlPath<(Stri
         Some((mime, bytes)) => Ok(([(axum::http::header::CONTENT_TYPE, mime)], bytes).into_response()),
         None => Err(ApiError::not_found("没有这张图片")),
     }
-}
-
-async fn typing(State(app): State<Arc<App>>) -> ApiResult {
-    reply(app.steward_typing())
 }
 
 async fn clear_messages(State(app): State<Arc<App>>) -> ApiResult {
@@ -161,7 +151,7 @@ async fn apps(State(app): State<Arc<App>>, UrlPath(id): UrlPath<String>) -> ApiR
 }
 
 async fn tidy_now(State(app): State<Arc<App>>, UrlPath(id): UrlPath<String>) -> ApiResult {
-    reply(app.steward_tidy_now(&id)?)
+    reply(app.steward_organize_now(Some(id))?)
 }
 
 async fn run_plan(

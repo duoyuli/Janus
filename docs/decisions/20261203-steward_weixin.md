@@ -40,4 +40,4 @@
 - 新增 `backend/src/steward/weixin/`（iLink 客户端、绑定、收发）和 `POST /api/steward/weixin/connect`、`/pin`、`/cancel`、`DELETE /api/steward/weixin`；视图新增 `weixin`。
 - 新增 `data/secrets/steward/weixin.json`；数据库新增微信连接一行（`steward_weixin`）、收过的微信消息（`steward_weixin_seen`）和每条微信消息的回答发回去没有（`steward_weixin_replies`），`steward_messages` 加来源 `via`。
 - Mac 应用「设置 › 管家」新增「微信」页签；对话里来自微信的消息标「微信」，回答标「已发回微信」或「没发回微信：原因」。
-- 以后要做窗口内的主动提醒、收发图片和文件、群聊或多个微信号，需要新的 ADR。
+- 以后要做窗口内的主动提醒、收发图片和文件、群聊或多个微信号，需要新的 ADR（跟进的到期提醒见 [ADR：管家的前台、后台和收集的 Agent](20261208-steward_lanes_and_collector.md)）。

@@ -1,14 +1,16 @@
-//! Tidying the folders the person lets the steward tidy (`Source.tidy`). Daily or weekly, or when
-//! the person asks, a wake of its own (`Job::Tidy`) looks at one folder with `list_folder` and
-//! proposes a plan with `propose_tidy`: new folders, moves and renames, moves to the Trash. Nothing
-//! changes until the person runs the plan from the app; Janus then makes each change that still
+//! Tidying the folders the person lets the steward tidy (`Source.tidy`). Once a folder's day or
+//! week has passed, or when the person asks from its card, the next look over what came in
+//! (`Job::Organize`) takes it along: it looks with `list_folder` and proposes a plan with
+//! `propose_tidy`: new folders, moves and renames, moves to the Trash. The conversation's agent
+//! has the same two tools while any folder may be tidied. Nothing changes until the person runs
+//! the plan from the app; Janus then makes each change that still
 //! holds against the folder as it is (`ops`), logs what it did, and can undo it all.
 // @project-doc docs/domains/20261206-steward_sources.md#tidy
 
 pub(super) mod ops;
 mod trash;
 
-use super::work::{Job, Wake};
+use super::work::Wake;
 use super::{Source, SourceKind, TidyEvery};
 use crate::db::{LogData, PlanState, TidiedLog, TidyLookedLog, TidyOp, TidyPlan};
 use crate::lang::{Lang, tr};
@@ -19,12 +21,16 @@ use anyhow::{Context, Result, bail};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use std::path::Path;
-use std::sync::Arc;
 
 /// How many entries of a folder a look's prompt and `list_folder` show.
 const LIST_MAX: usize = 300;
-/// A look that failed is tried again after this long, not every minute.
-const RETRY_MS: i64 = 3600 * 1000;
+
+/// A folder a look takes along: its source, its name then, and its part of the prompt.
+pub(super) struct TidyPart {
+    pub source: String,
+    pub name: String,
+    pub prompt: String,
+}
 
 /// What the person sends to run a plan (`POST /api/steward/plans/{id}/run`): the changes they
 /// left out, by their place in the plan.
@@ -128,7 +134,7 @@ fn group_line(changes: &[(usize, &crate::db::TidyChange)], l: Lang) -> String {
 }
 
 impl App {
-    /// Whether the steward may tidy any folder: an answer to the person gets the tools then.
+    /// Whether the steward may tidy any folder: the conversation and a look get the tools then.
     pub(super) fn tidies_any(&self) -> Result<bool> {
         Ok(self
             .db
@@ -137,9 +143,9 @@ impl App {
             .any(|s| s.kind == SourceKind::Folder && s.enabled && s.tidy != TidyEvery::Off))
     }
 
-    /// Folder source `id`, when the steward may tidy it in this wake: a folder, on, that the person
-    /// lets it tidy, and the one a look is for.
-    fn tidy_source(&self, id: &str, wake: &Wake) -> Result<Source> {
+    /// Folder source `id`, when the steward may tidy it: a folder, on, that the person lets it
+    /// tidy.
+    fn tidy_source(&self, id: &str) -> Result<Source> {
         let source = self.db.get::<Source>(id)?.context("没有这个信息源")?;
         if source.kind != SourceKind::Folder || !source.enabled {
             bail!("这不是一个开着的文件夹信息源");
@@ -147,24 +153,19 @@ impl App {
         if source.tidy == TidyEvery::Off {
             bail!("用户没有允许整理这个文件夹");
         }
-        if wake.tidy.as_deref().is_some_and(|t| t != id) {
-            bail!("这次只整理另一个文件夹");
-        }
         Ok(source)
     }
 
-    /// A tool of a look at a folder (`list_folder`, `propose_tidy`).
+    /// A folder's tool (`list_folder`, `propose_tidy`).
     pub(super) fn tidy_tool(&self, wake: &mut Wake, name: &str, args: &Value, l: Lang) -> Result<String> {
         let s = |k: &str| args[k].as_str().map(str::trim).unwrap_or_default().to_string();
-        let source = self.tidy_source(&s("source"), wake)?;
+        let source = self.tidy_source(&s("source"))?;
         let root = Path::new(&source.path);
         match name {
             "list_folder" => {
                 let c = self.clock();
                 let when = |ms: i64| c.format(ms, "%Y-%m-%d");
                 let names = ops::list(root, &s("path"), LIST_MAX, &when, l)?;
-                // A file's name is words from outside too: a goal written after it waits.
-                wake.outside = true;
                 Ok(if names.is_empty() { tr!(l, "（空）", "(empty)") } else { names.join("\n") })
             }
             "propose_tidy" => {
@@ -212,8 +213,8 @@ impl App {
         }
     }
 
-    /// The first folder whose look to tidy it is due: on, allowed, and not looked at for its
-    /// period (never, once just allowed); not one whose last try began within the hour.
+    /// The first folder due to be tidied: on, allowed, and not looked at for its period (never,
+    /// once just allowed). A look that failed takes it again at the next interval.
     pub(super) fn tidy_due(&self) -> Result<Option<String>> {
         let now = now_ms();
         let mut looked: std::collections::HashMap<String, i64> = std::collections::HashMap::new();
@@ -223,7 +224,6 @@ impl App {
                 *at = (*at).max(e.at);
             }
         }
-        let tried = self.steward.tidy_tried.lock().unwrap().clone();
         Ok(self
             .db
             .list::<Source>()?
@@ -231,57 +231,42 @@ impl App {
             .filter(|s| s.kind == SourceKind::Folder && s.enabled)
             .find(|s| {
                 let Some(period) = s.tidy.period_ms() else { return false };
-                !tried.get(&s.id).is_some_and(|t| now - t < RETRY_MS)
-                    && looked.get(&s.id).is_none_or(|at| now - at >= period)
+                looked.get(&s.id).is_none_or(|at| now - at >= period)
             })
             .map(|s| s.id))
     }
 
-    /// Look at folder source `id` to tidy it: wake the agent with the folder's top level; what it
-    /// proposes waits for the person. Logged whether or not it proposed anything.
-    pub(super) async fn steward_tidy(self: &Arc<Self>, id: &str) -> Result<()> {
-        self.steward.tidy_tried.lock().unwrap().insert(id.to_string(), now_ms());
-        let l = self.language();
-        let c = self.clock();
-        let source = self.db.get::<Source>(id)?.context("没有这个信息源")?;
+    /// Folder source `id` as a look takes it along: its top level and the plan still waiting,
+    /// for the prompt.
+    pub(super) fn tidy_part(&self, id: &str, c: &Clock, l: Lang) -> Result<TidyPart> {
+        let source = self.tidy_source(id)?;
         let when = |ms: i64| c.format(ms, "%Y-%m-%d");
-        let listing = match ops::list(Path::new(&source.path), "", LIST_MAX, &when, l) {
-            Ok(names) => names.join("\n"),
-            Err(e) => {
-                let failed = super::Failure { at: now_ms(), why: format!("{e:#}") };
-                self.steward.failure.lock().unwrap().insert(Job::Tidy, failed);
-                self.steward_changed();
-                return Err(e);
-            }
-        };
+        let listing = ops::list(Path::new(&source.path), "", LIST_MAX, &when, l)?.join("\n");
         let waiting = self.db.open_tidy_plans()?.into_iter().find(|p| p.source == source.id).map(|p| p.title);
         let prompt = super::prompts::tidy(l, &source.label(l), &source.id, &source.path, &listing, waiting.as_deref());
-        let one = self.steward.busy.lock().await;
-        let mut wake = Wake { tidy: Some(source.id.clone()), ..Wake::new(Job::Tidy, None, None) };
-        self.wake_held(&one, &mut wake, prompt, vec![], vec![], || Ok(true)).await?;
-        if wake.planned.is_none() {
-            let looked = TidyLookedLog { source: source.id.clone(), name: source.label(l), plan: None, count: 0 };
-            super::tools::log(self, &wake, LogData::TidyLooked(looked))?;
-        }
-        drop(one);
-        self.steward_changed();
-        Ok(())
+        Ok(TidyPart { source: source.id.clone(), name: source.label(l), prompt })
     }
 
-    /// The person asks it to look at folder source `id` now: it goes on its own, and the page
-    /// follows it through the steward's events.
-    pub fn steward_tidy_now(self: &Arc<Self>, id: &str) -> Result<Value> {
-        self.free_now()?;
-        let source = self.db.get::<Source>(id)?.context("没有这个信息源")?;
-        if source.kind != SourceKind::Folder || source.tidy == TidyEvery::Off {
-            bail!("先在这个文件夹上选每天或每周整理");
+    /// Folder source `id` could not be listed for a look: noted as looked at, with no plan, so
+    /// it is not due again before its period.
+    pub(super) fn tidy_unlisted(&self, id: &str) -> Result<()> {
+        let name = self.db.get::<Source>(id)?.map(|s| s.label(self.language())).unwrap_or_default();
+        let looked = TidyLookedLog { source: id.to_string(), name, plan: None, count: 0 };
+        super::tools::log_by(self, LogData::TidyLooked(looked), None)
+    }
+
+    /// A look that took folder `part` along ended well: when it proposed no plan for it, that is
+    /// logged too, so the folder is not due again before its period.
+    pub(super) fn tidy_looked(&self, part: &TidyPart, wake: &Wake) -> Result<()> {
+        let planned = match &wake.planned {
+            Some(id) => self.db.tidy_plan(id)?.is_some_and(|p| p.source == part.source),
+            None => false,
+        };
+        if !planned {
+            let looked = TidyLookedLog { source: part.source.clone(), name: part.name.clone(), plan: None, count: 0 };
+            super::tools::log(self, wake, LogData::TidyLooked(looked))?;
         }
-        let app = self.clone();
-        let id = id.to_string();
-        tokio::spawn(async move {
-            crate::config::logged(app.steward_tidy(&id).await, "tidy now");
-        });
-        Ok(json!({ "ok": true }))
+        Ok(())
     }
 
     /// Run plan `id`, but the changes `ask` leaves out: each made in order that still holds

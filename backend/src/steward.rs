@@ -32,16 +32,14 @@ use std::collections::HashMap;
 use std::sync::Mutex;
 
 mod bplist;
+mod briefs;
 pub mod connectors;
+mod conversation;
 mod follow_ups;
 pub use follow_ups::{FollowUpSend, FollowUpTick};
-mod judge;
-pub use judge::QUIET_TALK;
 mod notices;
 mod notifications;
 mod prompts;
-mod review;
-mod seen;
 pub mod sidecar;
 mod sources;
 pub use sources::{NewSource, SourceEdit};
@@ -61,7 +59,7 @@ pub use work::MessageAsk;
 #[cfg(test)]
 mod connector_tests;
 #[cfg(test)]
-mod judge_tests;
+mod context_tests;
 #[cfg(test)]
 mod notice_tests;
 #[cfg(test)]
@@ -161,44 +159,15 @@ impl TidyEvery {
 }
 
 wire_enum! {
-    /// What the steward does with one app's notifications. Every app starts off; the person
-    /// picks each one's tier.
-    // @project-doc docs/domains/20261206-steward_sources.md#notifications
-    pub enum Tier {
-        /// Not read: an app not listed in a source's `apps` is off.
-        Off = "off",
-        /// Kept as items for the brief and for answers; never judged on its own.
-        Collect = "collect",
-        /// Kept as items, and each new notification is judged: told to the person or let be. In
-        /// the quiet hours it is held for the digest instead.
-        Judge = "judge",
-    }
-}
-
-wire_enum! {
     /// What the steward may do with one of the person's teams (a workspace). Every team starts
     /// off; the person turns each one on.
     // @project-doc docs/domains/20261206-steward_teams.md#teams
     pub enum TeamAccess {
         /// Not seen: the steward does not know the team is there.
         Off = "off",
-        /// It writes goals for the team; each goes once the person says so.
+        /// It drafts goals for the team; each goes once the person says so.
         Ask = "ask",
-        /// A goal it writes from the person's message goes at once, unless that wake read words
-        /// from outside (a notification, a file): then it waits like `Ask`.
-        Auto = "auto",
     }
-}
-
-/// One app of a notifications source, and what is done with its notifications since when.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-pub struct AppTier {
-    /// Its bundle id.
-    pub app: String,
-    /// Never `Off`: an app that is off is not listed.
-    pub tier: Tier,
-    /// When the person put it in this tier.
-    pub since: i64,
 }
 
 wire_enum! {
@@ -209,13 +178,6 @@ wire_enum! {
         Chats = "chats",
         /// The team runs (团队): each goal, and the person's messages to the team after it.
         Teams = "teams",
-    }
-}
-
-impl Tier {
-    /// Whether the app's new notifications are judged.
-    pub fn judged(self) -> bool {
-        self == Tier::Judge
     }
 }
 
@@ -266,17 +228,11 @@ pub struct Settings {
     /// Whether each brief also goes to the person's WeChat, within WeChat's 24 hours.
     pub brief_weixin: bool,
     /// Every how many minutes it looks at what came in and keeps the wiki up to date (one of
-    /// `Settings::ORGANIZE_CHOICES`); the nightly inspection is apart from it.
+    /// `Settings::ORGANIZE_CHOICES`); the nightly review is apart from it.
     pub organize_minutes: u32,
-    /// Whether the notifications of apps in a judging tier are judged at all (主动提醒).
-    pub proactive: bool,
-    /// The quiet hours, in Janus's time zone: what comes in between is held for the digest
-    /// instead of judged. The same time twice is none.
-    pub quiet_from: DayMinute,
-    pub quiet_to: DayMinute,
     /// The version of the key in `key.json`, written with it: a key read is used only with the
-    /// settings that name its version, so a judgment never goes to one endpoint with the key
-    /// saved for another. Empty for no key.
+    /// settings that name its version, so a run never goes to one endpoint with the key saved
+    /// for another. Empty for no key.
     pub key_version: String,
     /// What it may do with each team, by workspace id; a workspace not listed is `Off`.
     pub teams: std::collections::BTreeMap<String, TeamAccess>,
@@ -301,9 +257,6 @@ impl Default for Settings {
             brief_at: Some(DayMinute(8 * 60 + 30)),
             brief_weixin: false,
             organize_minutes: 30,
-            proactive: true,
-            quiet_from: DayMinute(22 * 60),
-            quiet_to: DayMinute(8 * 60),
             key_version: String::new(),
             teams: Default::default(),
             me: vec![],
@@ -337,17 +290,6 @@ impl Settings {
     pub fn team(&self, id: &str) -> TeamAccess {
         self.teams.get(id).copied().unwrap_or(TeamAccess::Off)
     }
-
-    /// Whether `minute` of the day falls in the quiet hours. Worked out each time from the local
-    /// minute, so midnight, daylight saving and a new time zone need nothing kept.
-    pub fn quiet_at(&self, minute: i64) -> bool {
-        let (from, to) = (self.quiet_from.get(), self.quiet_to.get());
-        match from.cmp(&to) {
-            std::cmp::Ordering::Equal => false,
-            std::cmp::Ordering::Less => (from..to).contains(&minute),
-            std::cmp::Ordering::Greater => minute >= from || minute < to,
-        }
-    }
 }
 
 impl Setting for Settings {
@@ -380,9 +322,10 @@ pub struct Source {
     /// The Janus conversations a sessions source reads, listed before its directories; empty for
     /// the other kinds.
     pub janus: Vec<JanusRecords>,
-    /// A notifications source's apps that are read, each with its tier; an app not listed is off,
-    /// and none listed reads none.
-    pub apps: Vec<AppTier>,
+    /// The bundle ids of the apps a notifications source collects; an app not listed is not
+    /// read, and none listed reads none.
+    // @project-doc docs/domains/20261206-steward_sources.md#notifications
+    pub apps: Vec<String>,
     /// A connector's server, how it signs in and what it reads; none for the other kinds.
     pub connector: Option<connectors::Connector>,
     /// How often the steward proposes tidying a folder source; `Off` for the other kinds.
@@ -416,19 +359,11 @@ impl Source {
         }
     }
 
-    /// Its apps and their tiers, but those over a red line. None should be there (version 61 took
+    /// The apps it collects, but those over a red line. None should be there (version 61 took
     /// them out, and a change that names one is refused); this keeps them unread even so, as
     /// defense in depth.
-    pub(crate) fn tiers(&self) -> impl Iterator<Item = &AppTier> {
-        self.apps.iter().filter(|a| !notifications::over_red_line(&a.app))
-    }
-
-    /// Judge its apps' notifications only from `now` on: it was paused, or proactive judging was
-    /// off, and what came meanwhile is old news.
-    pub(crate) fn judge_from(&mut self, now: i64) {
-        for a in &mut self.apps {
-            a.since = now;
-        }
+    pub(crate) fn collected_apps(&self) -> impl Iterator<Item = &str> {
+        self.apps.iter().map(String::as_str).filter(|a| !notifications::over_red_line(a))
     }
 }
 
@@ -456,27 +391,23 @@ pub(crate) struct Failure {
 /// since a restart ends both.
 #[derive(Default)]
 pub struct StewardState {
-    /// The work the steward's agent is at (`work::Job`), one at a time.
+    /// Held through a background wake (`work::Job`): one at a time, beside the conversation.
     pub(crate) busy: tokio::sync::Mutex<()>,
-    pub(crate) doing: Mutex<Option<work::Job>>,
+    /// The conversation's agent, which stays, and the messages waiting for it (`conversation`).
+    pub(crate) talking: conversation::Talking,
+    /// What the conversation's agent and the background are at.
+    pub(crate) doing: Mutex<work::Doing>,
     /// How installing the sidecar went (`sidecar`).
     pub(crate) install: Mutex<sidecar::Install>,
     /// What last went wrong in each kind of wake, and when, until the next of its kind goes
-    /// well: a failed judgment does not hold the brief back, and a brief that failed one day is
-    /// written the next.
+    /// well: a brief that failed one day is asked for the next.
     pub(crate) failure: Mutex<HashMap<work::Job, Failure>>,
-    /// The judgment under way, to stop when the person writes or the grant changes.
-    pub(crate) judging: Mutex<Option<judge::Judging>>,
-    /// How many of the person's messages are being answered: no judgment runs meanwhile.
-    pub(crate) foreground: std::sync::atomic::AtomicUsize,
-    /// When the app last said the person is writing to the steward.
-    pub(crate) typing_at: Mutex<Option<i64>>,
     /// When it last began to look over what came in, for the interval: none since the service
     /// started or the interval changed, when the next look waits a whole interval. Where a look
     /// starts reading is the last look's log row (`Organized`), not this.
     pub(crate) organized: Mutex<Option<i64>>,
-    /// Whether a brief is being written: a second (the person's "write now", or the minute's
-    /// check) does not write another.
+    /// Whether the brief was asked for and is not answered yet: a second (the person's "write
+    /// now", or the minute's check) is not asked.
     pub(crate) briefing: std::sync::atomic::AtomicBool,
     /// How each source's last collection went, by source id.
     pub(crate) collected: Mutex<HashMap<String, sources::Collected>>,
@@ -487,7 +418,7 @@ pub struct StewardState {
     /// source are read, changed and written back (saving, consenting, forgetting): a tool writes
     /// all it writes (the thing and its log line) before a withdrawal, or finds the consent gone
     /// and writes nothing, even when its wake was stopped too late to stop the tool; and one
-    /// change never writes back what another (a withdrawn consent, a lower tier) replaced.
+    /// change never writes back what another (a withdrawn consent, an app no longer read) replaced.
     pub(crate) acting: Mutex<()>,
     /// The WeChat connection's binding and receiving (`weixin`).
     pub(crate) weixin: weixin::WeixinState,
@@ -501,14 +432,11 @@ pub struct StewardState {
     pub(crate) delegating: Mutex<()>,
     /// When the last look over what came in ended; none since the service started.
     pub(crate) looked: Mutex<Option<i64>>,
-    /// The night (its 03:00) whose inspection was last looked into: done, not needed, or
-    /// failed, it is not looked into again before the next night.
-    pub(crate) inspect_checked: Mutex<Option<i64>>,
+    /// The night (its 03:00) whose review was last looked into: done, not needed, or failed, it
+    /// is not looked into again before the next night.
+    pub(crate) review_checked: Mutex<Option<i64>>,
     /// The connectors' sign-ins under way and what they keep between their requests.
     pub(crate) connectors: connectors::ConnectorState,
-    /// When a look to tidy each folder source last began, by source id: one that failed is not
-    /// tried again every minute. When the next is due is the log's (`TidyLooked`).
-    pub(crate) tidy_tried: Mutex<HashMap<String, i64>>,
     /// Held while a plan is run or undone: one change of the person's folders at a time.
     pub(crate) tidying: Mutex<()>,
 }
@@ -562,9 +490,6 @@ pub struct SettingsAsk {
     pub brief_at: Option<String>,
     pub brief_weixin: Option<bool>,
     pub organize_minutes: Option<u32>,
-    pub proactive: Option<bool>,
-    pub quiet_from: Option<String>,
-    pub quiet_to: Option<String>,
     #[serde(default)]
     pub teams: std::collections::BTreeMap<String, TeamAccess>,
     pub key: Option<String>,
@@ -605,9 +530,7 @@ impl App {
     }
 
     /// Save the settings `ask` names; the others stay. Read and written under `acting`, as the
-    /// consent is: a save never writes back a consent withdrawn while it was under way. A change
-    /// to what may be sent where (the endpoint, model, key, proactive judging, a team's access)
-    /// raises the grant: judgments claimed before it are refused.
+    /// consent is: a save never writes back a consent withdrawn while it was under way.
     pub fn save_steward_settings(&self, ask: SettingsAsk) -> Result<Value> {
         let acting = self.steward.acting.lock().unwrap();
         let before = self.steward_settings()?;
@@ -657,25 +580,7 @@ impl App {
             // stopped all the same.
             *self.steward.organized.lock().unwrap() = Some(now_ms());
         }
-        if let Some(on) = ask.proactive {
-            // Turned back on: what came while it was off is not judged. Before the settings
-            // turn it on, so no collection in between makes events of it.
-            if on && !before.proactive {
-                let now = now_ms();
-                for mut source in self.db.list::<Source>()?.into_iter().filter(|s| s.kind == SourceKind::Notifications)
-                {
-                    source.judge_from(now);
-                    self.db.replace(&source, now)?;
-                }
-            }
-            s.proactive = on;
-        }
-        for (asked, value) in [(&ask.quiet_from, &mut s.quiet_from), (&ask.quiet_to, &mut s.quiet_to)] {
-            if let Some(at) = asked {
-                *value = DayMinute::parse(at.trim()).context("安静时段要写成 HH:MM，例如 22:00")?;
-            }
-        }
-        let teams_changed = self.set_steward_teams(&mut s, &ask.teams)?;
+        self.set_steward_teams(&mut s, &ask.teams)?;
         if let Some(key) = &ask.key {
             let file = self.cfg.layout.steward_key();
             // The file first, then the settings naming its version: in between, neither the
@@ -688,36 +593,26 @@ impl App {
                 crate::agents::write_secrets(&file, &json!({ "key": key.trim(), "version": s.key_version }))?;
             }
         }
-        let granted = ask.key.is_some()
-            || teams_changed
-            || (s.api, &s.base_url, &s.model, s.proactive)
-                != (before.api, &before.base_url, &before.model, before.proactive);
-        if granted {
-            self.db.put_granted(&s, now_ms())?;
-            self.stop_judging();
-        } else {
-            self.db.put(&s, now_ms())?;
-        }
+        self.db.put(&s, now_ms())?;
         drop(acting);
         self.steward_changed();
         Ok(json!({ "ok": true }))
     }
 
     /// The person accepts (`agree: true`) or withdraws their consent to sending what the sources
-    /// hold to the model. Withdrawing stops collecting and waking, disconnects WeChat and raises
-    /// the grant: a judgment under way is refused its next request. What was collected stays
-    /// until they remove it.
+    /// hold to the model. Withdrawing stops collecting and waking, disconnects WeChat and ends the
+    /// conversation's agent. What was collected stays until they remove it.
     pub fn steward_consent(&self, ask: ConsentAsk) -> Result<Value> {
         let s = {
             let _acting = self.steward.acting.lock().unwrap();
             let mut s = self.steward_settings()?;
             s.consented_at = ask.agree.then(now_ms);
-            self.db.put_granted(&s, now_ms())?;
+            self.db.put(&s, now_ms())?;
             s
         };
-        self.stop_judging();
         if s.consented_at.is_none() {
             self.weixin_stop()?;
+            self.end_steward_conversation();
         }
         self.steward_changed();
         Ok(json!({ "ok": true }))
@@ -744,9 +639,10 @@ impl App {
             let _acting = self.steward.acting.lock().unwrap();
             let mut s = self.steward_settings()?;
             s.consented_at = None;
-            self.db.put_granted(&s, now_ms())?;
+            self.db.put(&s, now_ms())?;
             self.weixin_stop()?;
             self.db.forget_steward()?;
+            self.end_steward_conversation();
             self.steward.connectors.clear();
             // What could not be removed is said, and removing again goes on from there.
             remove_kept(&self.cfg.layout.steward_key())?;
@@ -757,13 +653,11 @@ impl App {
         }
         self.steward.collected.lock().unwrap().clear();
         self.steward.failure.lock().unwrap().clear();
-        self.steward.tidy_tried.lock().unwrap().clear();
         *self.steward.wiki_sync.state.lock().unwrap() = Default::default();
-        // Set up again, it starts afresh: the first look a month back, tonight's inspection.
+        // Set up again, it starts afresh: the first look a month back, tonight's review.
         *self.steward.organized.lock().unwrap() = None;
         *self.steward.looked.lock().unwrap() = None;
-        *self.steward.inspect_checked.lock().unwrap() = None;
-        self.stop_judging();
+        *self.steward.review_checked.lock().unwrap() = None;
         self.steward_changed();
         Ok(json!({ "ok": true }))
     }

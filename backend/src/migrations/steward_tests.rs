@@ -101,6 +101,7 @@ fn columns_only_ever_written_go_and_the_rows_stay() {
     let path = temp_path("write-only-columns");
     drop(super::tests::open(&path).unwrap());
     let mut conn = Connection::open(&path).unwrap();
+    super::tests::tables_before_judging_went(&conn, "steward_");
     // As version 62 left them.
     conn.execute_batch(
         "ALTER TABLE steward_decisions ADD COLUMN why TEXT; ALTER TABLE steward_decisions ADD COLUMN note TEXT;
@@ -162,8 +163,6 @@ fn times_of_day_become_minutes() {
     };
     assert_eq!(times("a"), (json!(7 * 60 + 5), json!(23 * 60 + 30), json!(6 * 60)));
     assert_eq!(times("b"), (json!(null), json!(22 * 60), json!(8 * 60)));
-    let a: crate::steward::Settings = serde_json::from_value(super::tests::config(&conn, "steward", "a")).unwrap();
-    assert!(a.quiet_at(23 * 60 + 45) && !a.quiet_at(6 * 60));
     let b: crate::steward::Settings = serde_json::from_value(super::tests::config(&conn, "steward", "b")).unwrap();
     assert_eq!(b.brief_at, None);
 }
@@ -305,7 +304,6 @@ fn log_rows_fit_their_kind_or_go() {
         ("c1", "follow_up_changed", r#"{"followUp":"t1","text":"b","due":null,"was":{"text":"a","due":5},"why":"w"}"#),
         ("o1", "organized", r#"{"since":1,"until":2,"count":0}"#),
         ("b1", "brief", r#"{"brief":"m1","collected":[{"source":"s","name":"文件夹","count":3}]}"#),
-        ("j1", "judged", r#"{"batch":"x","count":2,"told":["m2"],"skipped":1}"#),
         ("d1", "delegated", r#"{"delegation":"g1","run":"r","team":"T","goal":"做"}"#),
         ("d2", "delegated", r#"{"followUp":"t1","run":"r","team":"T","goal":"做"}"#),
         ("r1", "drafted", r#"{"delegation":"g1","team":"T","goal":"做","code":1}"#),
@@ -335,7 +333,7 @@ fn log_rows_fit_their_kind_or_go() {
         )
         .unwrap()
     };
-    for (id, _, stored) in &rows[..10] {
+    for (id, _, stored) in &rows[..9] {
         assert_eq!(data(id).as_deref(), Some(*stored), "{id} stays as it was");
     }
     let w2: Value = serde_json::from_str(&data("w2").unwrap()).unwrap();
@@ -346,7 +344,7 @@ fn log_rows_fit_their_kind_or_go() {
     drop(conn);
     // What is left reads as its kind.
     let (db, _) = super::tests::open(&path).unwrap();
-    assert_eq!(db.log(100).unwrap().len(), 10, "every row but the look over what came in");
+    assert_eq!(db.log(100).unwrap().len(), 9, "every row but the look over what came in");
 }
 
 #[test]
@@ -381,6 +379,7 @@ fn what_never_read_left_aside_goes() {
     let path = temp_path("skipped-never");
     drop(super::tests::open(&path).unwrap());
     let mut conn = Connection::open(&path).unwrap();
+    super::tests::tables_before_judging_went(&conn, "steward_");
     conn.execute_batch(
         r#"INSERT INTO steward_skipped (source, key, title, who, why, at, seen_at) VALUES
            ('s', 'a', '验证码', 'x', '{"why":"never","never":{"rule":"builtin","builtin":"codes"}}', 1, 1),

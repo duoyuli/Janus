@@ -123,7 +123,7 @@ fn default_roles_take_the_names_of_their_people() {
     .unwrap();
     std::fs::create_dir_all(home.join("data/roles/developer")).unwrap();
     std::fs::write(home.join("data/roles/developer/avatar.png"), b"png").unwrap();
-    conn.pragma_update(None, "user_version", 31).unwrap();
+    rewind(&conn, 31);
     drop(conn);
     open(&path).unwrap();
 
@@ -175,7 +175,7 @@ fn zhang_ruimin_becomes_lei_jun() {
         .unwrap();
         std::fs::create_dir_all(home.join("data/roles/zhang-ruimin")).unwrap();
         std::fs::write(home.join("data/roles/zhang-ruimin/avatar.png"), b"png").unwrap();
-        conn.pragma_update(None, "user_version", 32).unwrap();
+        rewind(&conn, 32);
         drop(conn);
         open(&path).unwrap();
 
@@ -290,7 +290,7 @@ fn the_general_worker_leaves_the_defaults() {
             [],
         )
         .unwrap();
-        conn.pragma_update(None, "user_version", 27).unwrap();
+        rewind(&conn, 27);
         let picture = home_of(&path).join("data/roles/generalist/avatar.png");
         std::fs::create_dir_all(picture.parent().unwrap()).unwrap();
         std::fs::write(&picture, b"png").unwrap();

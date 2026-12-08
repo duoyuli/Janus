@@ -18,10 +18,9 @@ wire_enum! {
         FollowUpChanged = "follow_up_changed",
         FollowUpClosed = "follow_up_closed",
         Organized = "organized",
-        Inspected = "inspected",
+        Reviewed = "reviewed",
+        Collected = "collected",
         Brief = "brief",
-        Judged = "judged",
-        Digest = "digest",
         Delegated = "delegated",
         Drafted = "drafted",
         Relayed = "relayed",
@@ -100,12 +99,22 @@ pub struct OrganizedLog {
     pub count: usize,
 }
 
-/// The steward inspected the wiki at night or when asked; the row is what says tonight's
-/// inspection was done.
+/// The steward reviewed the wiki at night; the row is what says tonight's review was done.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-pub struct InspectedLog {
+pub struct ReviewedLog {
     /// How many of its commits.
     pub changed: usize,
+}
+
+/// A collection read a connected account with the model: what it kept as items and what it
+/// left, and why (`steward_skips`).
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct CollectedLog {
+    pub source: String,
+    /// The source's name then, for a source deleted since.
+    pub name: String,
+    pub kept: usize,
+    pub skipped: usize,
 }
 
 /// The steward wrote a brief; the row stays when the person deletes the brief, and it is what
@@ -124,26 +133,6 @@ pub struct SourceCount {
     pub source: String,
     /// Its name then, for a source deleted since.
     pub name: String,
-    pub count: usize,
-}
-
-/// A judgment of what came in was kept.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-pub struct JudgedLog {
-    pub batch: String,
-    /// How many events it decided.
-    pub count: usize,
-    /// The messages that told the person.
-    pub told: Vec<String>,
-    /// How many were let be.
-    pub skipped: usize,
-}
-
-/// Janus listed what was held.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-pub struct DigestLog {
-    pub message: String,
-    /// How many it listed.
     pub count: usize,
 }
 
@@ -279,10 +268,9 @@ log_data! {
     FollowUpChanged(FollowUpChangedLog),
     FollowUpClosed(FollowUpClosedLog),
     Organized(OrganizedLog),
-    Inspected(InspectedLog),
+    Reviewed(ReviewedLog),
+    Collected(CollectedLog),
     Brief(BriefLog),
-    Judged(JudgedLog),
-    Digest(DigestLog),
     Delegated(DelegatedLog),
     Drafted(DraftedLog),
     Relayed(RelayedLog),

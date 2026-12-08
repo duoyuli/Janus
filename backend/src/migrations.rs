@@ -472,6 +472,25 @@ pub const MIGRATIONS: &[Migration] = &[
         name: "管家的 Wiki 能同步到你自己的 Git 仓库：设置加上仓库地址（wikiRemote），已有的都是没有连接（空值）",
         steps: &[Step::Add { at: Target::Config("steward"), field: "wikiRemote", default: || serde_json::Value::Null }],
     },
+    Migration {
+        version: 74,
+        name: "管家的对话不再按天截断：新增对话的起点和摘要（steward_context），已有的对话从还在的最早一句开始，没有对话的从现在开始，都还没有摘要",
+        steps: &[Step::Sql(steps::steward::CONVERSATION_TABLE)],
+    },
+    Migration {
+        version: 75,
+        name: "管家分前台和后台：去掉主动判断（判断用的表、告诉你和汇总的消息、主动和安静时段的设置），团队只能起草（直接派的改成先问我），通知应用只分收或不收，连接的账号由收集的 Agent 按「想收什么」去收（各自填上原来的默认说法，跳过的记录重新开始），条目加上收集时的摘要，跟进记下提醒过的截止时间",
+        steps: &[
+            Step::Sql(steps::steward::JUDGING_GOES),
+            Step::Custom(steps::steward::columns_follow_the_roles),
+            Step::Drop { at: Target::Config("steward"), field: "proactive" },
+            Step::Drop { at: Target::Config("steward"), field: "quietFrom" },
+            Step::Drop { at: Target::Config("steward"), field: "quietTo" },
+            Step::Custom(steps::steward::teams_ask_first),
+            Step::Custom(steps::steward::notification_apps_by_name),
+            Step::Custom(steps::steward::connectors_say_what_they_want),
+        ],
+    },
 ];
 
 /// The data version this build reads and writes.

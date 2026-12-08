@@ -215,4 +215,5 @@ def run(ctx, c, ilink):
     c(st["steward"]["weixin"]["state"] == "off" and not os.path.exists(secret), "断开后回到没连，凭据文件删掉了")
     wait(lambda: "notifystop" in ilink.notices, "通知 iLink 停止", 30)
     c(True, "断开时通知了 iLink")
-    c(len(ctx.api("GET", "/api/steward?lang=zh")["messages"]) == 2, "对话里的消息留着")
+    kinds = [m["kind"] for m in ctx.api("GET", "/api/steward?lang=zh")["messages"]]
+    c(len(kinds) == 3 and kinds[-1] == "brief", f"对话里的消息留着：微信来的一问一答和写了简报的那一行（{kinds}）")

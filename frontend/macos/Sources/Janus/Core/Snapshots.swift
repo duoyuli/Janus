@@ -204,6 +204,7 @@ enum Snapshots {
             if parts.count == 2 { store.chatPicks[parts[0]] = parts[1] }
         case "chat-in": store.chatIn(arg)
         case "chat-draft": store.chatDraft = arg
+        case "steward-draft": store.stewardDraft = arg
         case "chat-send": await store.startChat()
         case "try-chat": await store.tryChat(role: arg)
         // Read settings, the library and the run list again, as a fresh launch would: what a test

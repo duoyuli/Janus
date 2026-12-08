@@ -1,9 +1,11 @@
 //! Receiving from WeChat and answering there, for one connection (`Conn`). One long poll after
 //! another for the person's messages; each batch is kept at once with the cursor after it (the
 //! messages not seen before, each waiting for its answer), so a restart neither loses nor keeps
-//! twice what came. The messages are answered one after another, in the order they came, the
-//! way the app's are; each answer goes back to WeChat with the context of the message it
-//! answers, while the connection is still the one receiving.
+//! twice what came. Each message is put in line for the conversation's agent as it comes, in
+//! order, the way the app's are, and waits for its answer on its own: one written while the
+//! steward answers goes into that run. Each answer goes back to WeChat with the context of the
+//! message it answers (the newest of those answered together), while the connection is still the
+//! one receiving.
 // @project-doc docs/domains/20261206-steward_weixin.md#weixin
 
 use super::REPLY_WINDOW;
@@ -11,6 +13,7 @@ use super::ilink::{Ilink, LONG_POLL, Media, STALE_TOKEN, TEXT_MAX, Updates};
 use crate::db::{Lapse, Message, Via, WeixinDelivery, WeixinIn, WeixinLink};
 use crate::lang::tr;
 use crate::orchestrator::App;
+use crate::steward::conversation::Asked;
 use crate::util::{new_id, now_ms};
 use anyhow::Result;
 use std::sync::{Arc, OnceLock};
@@ -183,9 +186,12 @@ impl App {
         Ok(Some(replies))
     }
 
-    /// Answer what comes in `rx` for connection `conn`, one after another.
+    /// Answer what comes in `rx` for connection `conn`, in order: each message is put in line as
+    /// it comes and its answer waited for on its own, ended with this task.
     pub(super) async fn answer_weixin(self: Arc<Self>, conn: Arc<Conn>, mut rx: mpsc::UnboundedReceiver<Reply>) {
+        let mut answering = tokio::task::JoinSet::new();
         while let Some(r) = rx.recv().await {
+            while answering.try_join_next().is_some() {}
             let l = self.language();
             match r {
                 Reply::NotText { context, at } => {
@@ -202,26 +208,40 @@ impl App {
                     }
                 }
                 Reply::Answer { mut said, pictures, context, at } => {
-                    let outcome = if self.weixin_pictures(&conn, &mut said, &pictures).await {
-                        self.answer_one(&conn, &said, &context, at).await
-                    } else {
+                    if !self.weixin_pictures(&conn, &mut said, &pictures).await {
                         let text = tr!(
                             l,
                             "图片没收下来，再发一次试试。",
                             "The picture did not come through; try sending it again."
                         );
                         self.send_weixin(&conn, &text, &context, at).await;
-                        Some(WeixinDelivery::Failed)
-                    };
-                    if let Some(d) = outcome
-                        && let Err(e) = self.db.set_outbox(&said.id, d, now_ms())
-                    {
-                        crate::config::log(format!("微信：没记下回答发回的结果：{e:#}"));
+                        self.weixin_answered(&said.id, Some(WeixinDelivery::Failed));
+                        continue;
                     }
-                    self.steward_changed();
+                    // In line at once, in the order it came; answered on its own, so the next
+                    // message is taken in while the steward answers this one.
+                    let era = conn.era;
+                    let app = self.clone();
+                    let asked = self.steward_ask(&said, move || app.weixin_live(era));
+                    let (app, conn) = (self.clone(), conn.clone());
+                    answering.spawn(async move {
+                        let outcome = app.answer_one(&conn, asked, &context, at).await;
+                        app.weixin_answered(&said.id, outcome);
+                    });
                 }
             }
         }
+        while answering.join_next().await.is_some() {}
+    }
+
+    /// Note what became of the answer to message `id`, when anything did.
+    fn weixin_answered(&self, id: &str, outcome: Option<WeixinDelivery>) {
+        if let Some(d) = outcome
+            && let Err(e) = self.db.set_outbox(id, d, now_ms())
+        {
+            crate::config::log(format!("微信：没记下回答发回的结果：{e:#}"));
+        }
+        self.steward_changed();
     }
 
     /// Fetch the pictures of `said` and keep them with it, each one that did not come through
@@ -256,20 +276,16 @@ impl App {
         words || !said.images.is_empty()
     }
 
-    /// Answer `said` and send the answer back: what became of it; none when the conversation was
-    /// cleared meanwhile. "Typing" is shown in the same task, so it stops with the answer however
-    /// that ends (an abort too).
-    async fn answer_one(
-        self: &Arc<Self>,
-        conn: &Conn,
-        said: &Message,
-        context: &str,
-        at: i64,
-    ) -> Option<WeixinDelivery> {
+    /// Wait for the answer to the message sent at `at` (`asked`) and send it back: what became
+    /// of it; none when the conversation was cleared meanwhile, or when it was answered together
+    /// with a later message from WeChat, which sends the answer for both (and notes it for this
+    /// one). "Typing" is shown in the same task, so it stops with the answer however that ends
+    /// (an abort too).
+    async fn answer_one(self: &Arc<Self>, conn: &Conn, asked: Asked, context: &str, at: i64) -> Option<WeixinDelivery> {
         let ticket = OnceLock::new();
         let answered = {
             let typing = self.keep_typing(conn, context, at, &ticket);
-            let answer = self.steward_answer(said, || self.weixin_live(conn.era));
+            let answer = asked.answer();
             tokio::pin!(typing, answer);
             tokio::select! {
                 a = &mut answer => a,
@@ -283,7 +299,16 @@ impl App {
             conn.ilink.typing(base, token, user, ticket, false).await;
         }
         match answered {
-            Ok(Some(reply)) => Some(self.send_weixin(conn, &reply.text, context, at).await),
+            Ok(Some(a)) if a.deliver => {
+                let d = self.send_weixin(conn, &a.reply.text, context, at).await;
+                for id in &a.with {
+                    if let Err(e) = self.db.set_outbox(id, d, now_ms()) {
+                        crate::config::log(format!("微信：没记下回答发回的结果：{e:#}"));
+                    }
+                }
+                Some(d)
+            }
+            Ok(Some(_)) => None,
             // Not answered: disconnected before its turn came, or the conversation was cleared
             // (and with it what became of the message).
             Ok(None) => (!self.weixin_live(conn.era)).then_some(WeixinDelivery::Disconnected),

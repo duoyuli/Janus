@@ -7,8 +7,9 @@
 //!
 //! - Only the tools a server marks read-only (`readOnlyHint`) can be turned on; the others are
 //!   locked, and every call is checked against the source's list again.
-//! - A preset collects by its recipe (`recipes`): items like any source's, through the rules of
-//!   what is never read (`privacy`); what is skipped stays here as a title and a reason.
+//! - An account (GitHub, Gmail, Notion, a server the person added) is collected by an agent of
+//!   its own (`collect`): it reads with the account's read-only tools, keeps what the person
+//!   wants as items and says why it left the rest; an app on this Mac by fixed rules (`apple`).
 //! - Any connector can be looked into while the steward answers the person (`lookup`).
 //! - The sign-in (a header's value, an app password, an OAuth client and its tokens) is in its own file
 //!   under Janus home (`Layout::steward_source_secrets`); access tokens only in memory. OAuth is
@@ -28,16 +29,15 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 mod apple;
+pub(crate) mod collect;
 mod flow;
 pub(crate) mod lookup;
 mod mail;
 mod oauth;
-mod recipes;
 mod view;
 
 pub use flow::{ConnectAsk, ConnectChoice};
 pub(crate) use oauth::callback_page;
-pub(crate) use recipes::Why;
 pub use view::{AllowAsk, PrivacyAsk};
 
 /// How long reaching a server and one call to it may take.
@@ -48,6 +48,8 @@ const GITHUB_TOOLSETS: &str = "context,notifications,issues,pull_requests,repos"
 const GITHUB_SCOPES: &[&str] = &["notifications"];
 /// Gmail's IMAP server.
 const GMAIL_IMAP: &str = "imaps://imap.gmail.com:993";
+/// How far back the first collection goes.
+pub(crate) const FIRST_MS: i64 = 7 * 24 * 3600 * 1000;
 
 wire_enum! {
     /// Which connector a source is: a preset, or a server the person added.
@@ -72,9 +74,9 @@ wire_enum! {
         Http = "http",
         /// MCP over the older SSE transport.
         Sse = "sse",
-        /// A mail server over IMAP (`mail`): no tools, only its preset's recipe.
+        /// A mail server over IMAP (`mail`): Janus's own read-only tools for it.
         Imap = "imap",
-        /// An app on this Mac, through `janus-apple` (`apple`): no tools, only its preset's recipe.
+        /// An app on this Mac, through `janus-apple` (`apple`): no tools, read by fixed rules.
         Apple = "apple",
     }
 }
@@ -100,46 +102,9 @@ wire_enum! {
     pub enum Use {
         /// It only looks things up in it while answering.
         Lookup = "lookup",
-        /// It also collects from it on its own, by its preset's recipe.
+        /// It also collects from it on its own: what the person wants, by an agent for an
+        /// account (`collect`), by fixed rules for an app on this Mac (`apple`).
         Collect = "collect",
-    }
-}
-
-wire_enum! {
-    /// What a preset collects, or leaves aside, each one the person turns on or off.
-    pub enum Read {
-        // GitHub's notifications, by why they came.
-        Mentions = "mentions",
-        Reviews = "reviews",
-        Assigned = "assigned",
-        Participating = "participating",
-        Watching = "watching",
-        /// Dependency updates opened by bots (Dependabot, Renovate) are skipped.
-        SkipBots = "skip_bots",
-        /// CI notifications are skipped, but for failures.
-        SkipCi = "skip_ci",
-        // Gmail's inbox categories, and what the person sent.
-        Primary = "primary",
-        Sent = "sent",
-        Social = "social",
-        Promotions = "promotions",
-        Updates = "updates",
-        Forums = "forums",
-        // Notion's pages.
-        Recent = "recent",
-        Favorites = "favorites",
-        /// Empty pages and templates are skipped.
-        SkipEmpty = "skip_empty",
-        // Calendar's events, but invitations declined and calendars subscribed to.
-        Events = "events",
-        SkipDeclined = "skip_declined",
-        SkipSubscribed = "skip_subscribed",
-        // Reminders open, and those done lately.
-        Todo = "todo",
-        Done = "done",
-        // Notes changed lately, but empty ones.
-        Edited = "edited",
-        SkipBlank = "skip_blank",
     }
 }
 
@@ -177,13 +142,9 @@ pub struct Connector {
     pub account: String,
     /// What else the service says the person is: their name, address, login.
     pub me: Vec<String>,
-    /// What its preset collects.
-    pub reads: Vec<Read>,
-    /// Keep only who sent it and its title, no text.
-    pub titles_only: bool,
-    /// The connectors whose own notifications it collects too, though they come from there
-    /// already (Gmail and GitHub's mail).
-    pub both: Vec<Preset>,
+    /// What the person wants collected from an account, in their words: what its collection is
+    /// told to keep (`collect`). An app on this Mac reads by fixed rules, and has none.
+    pub want: String,
     /// When the person last signed in.
     pub signed_at: i64,
 }
@@ -249,31 +210,35 @@ impl Preset {
         }
     }
 
-    /// What the person can turn on or off, in the order the sheet lists them; and what is on at
-    /// first. A custom server collects nothing.
-    pub fn reads(self) -> &'static [Read] {
-        use Read::*;
-        match self {
-            Preset::Github => &[Mentions, Reviews, Assigned, Participating, Watching, SkipBots, SkipCi],
-            Preset::Gmail => &[Primary, Sent, Social, Promotions, Updates, Forums],
-            Preset::Notion => &[Recent, Favorites, SkipEmpty],
-            Preset::Calendar => &[Events, SkipDeclined, SkipSubscribed],
-            Preset::Reminders => &[Todo, Done],
-            Preset::Notes => &[Edited, SkipBlank],
-            Preset::Custom => &[],
-        }
+    /// Whether it is an account a collection agent reads (`collect`), not an app on this Mac.
+    pub fn is_account(self) -> bool {
+        !self.on_this_mac()
     }
 
-    pub fn default_reads(self) -> Vec<Read> {
-        use Read::*;
+    /// What a new connector of it collects until the person says otherwise.
+    pub fn default_want(self, l: Lang) -> String {
         match self {
-            Preset::Github => vec![Mentions, Reviews, Assigned, Participating, SkipBots, SkipCi],
-            Preset::Gmail => vec![Primary, Sent],
-            Preset::Notion => vec![Recent, SkipEmpty],
-            Preset::Calendar => vec![Events, SkipDeclined, SkipSubscribed],
-            Preset::Reminders => vec![Todo, Done],
-            Preset::Notes => vec![Edited, SkipBlank],
-            Preset::Custom => vec![],
+            Preset::Github => tr!(
+                l,
+                "提到我的、请我审的 PR、指派给我的，以及我参与的讨论有新回复。机器人提的依赖更新和 CI 成功的通知不收，CI 失败的要收。",
+                "Mentions of me, pull requests I'm asked to review, what is assigned to me, and new replies in threads I take part in. Not dependency updates from bots, nor CI that passed; CI failures yes."
+            ),
+            Preset::Gmail => tr!(
+                l,
+                "收件箱「主要」里别人写给我的邮件，以及我发出的邮件。推广、社交和订阅的通讯不收；已经连上的 GitHub、Notion 发来的通知邮件不收。",
+                "Mail people wrote to me in the Primary inbox, and mail I sent. Not promotions, social or newsletters; not the notification mail of GitHub or Notion when they are connected."
+            ),
+            Preset::Notion => tr!(
+                l,
+                "我最近看过或改过的页。空页和模板不收。",
+                "Pages I recently viewed or edited. Not empty pages or templates."
+            ),
+            Preset::Custom => tr!(
+                l,
+                "和我有关、需要我知道或跟进的新内容。",
+                "What is new and concerns me: what I should know or follow up."
+            ),
+            Preset::Calendar | Preset::Reminders | Preset::Notes => String::new(),
         }
     }
 
@@ -311,62 +276,6 @@ impl Preset {
                 "macOS’s System Settings › Privacy & Security › Automation › Janus"
             ),
             Preset::Custom => tr!(l, "这个服务的账号设置", "this service’s account settings"),
-        }
-    }
-}
-
-impl Read {
-    /// Whether turning it on leaves something aside rather than reading it.
-    pub fn skips(self) -> bool {
-        matches!(
-            self,
-            Read::SkipBots
-                | Read::SkipCi
-                | Read::SkipEmpty
-                | Read::SkipDeclined
-                | Read::SkipSubscribed
-                | Read::SkipBlank
-        )
-    }
-
-    pub fn label(self, l: Lang) -> String {
-        match self {
-            Read::Mentions => tr!(l, "提到我", "Mentions of me"),
-            Read::Reviews => tr!(l, "请我审的 PR", "Reviews requested of me"),
-            Read::Assigned => tr!(l, "指派给我的", "Assigned to me"),
-            Read::Participating => tr!(l, "我参与的讨论有新回复", "Threads I take part in"),
-            Read::Watching => tr!(l, "我关注的仓库的所有动态", "Everything in repositories I watch"),
-            Read::SkipBots => tr!(l, "机器人提的依赖更新", "Dependency updates from bots"),
-            Read::SkipCi => tr!(l, "CI 成功的通知", "CI notifications that passed"),
-            Read::Primary => tr!(l, "收件箱「主要」", "Inbox: Primary"),
-            Read::Sent => tr!(l, "我发出的邮件", "Mail I sent"),
-            Read::Social => tr!(l, "社交", "Social"),
-            Read::Promotions => tr!(l, "推广", "Promotions"),
-            Read::Updates => tr!(l, "动态", "Updates"),
-            Read::Forums => tr!(l, "论坛", "Forums"),
-            Read::Recent => tr!(l, "我最近看过或改过的页", "Pages I recently viewed or edited"),
-            Read::Favorites => tr!(l, "我收藏的页", "My favorite pages"),
-            Read::SkipEmpty => tr!(l, "空页和模板", "Empty pages and templates"),
-            Read::Events => tr!(l, "日程：过去一天和之后两周", "Events: the last day and the next two weeks"),
-            Read::SkipDeclined => tr!(l, "我拒绝了的邀请", "Invitations I declined"),
-            Read::SkipSubscribed => tr!(l, "订阅的日历、生日和节假日", "Subscribed calendars, birthdays and holidays"),
-            Read::Todo => tr!(l, "没完成的提醒", "Open reminders"),
-            Read::Done => tr!(l, "最近 7 天完成的", "Done in the last 7 days"),
-            Read::Edited => tr!(l, "最近改过的备忘录", "Notes changed lately"),
-            Read::SkipBlank => tr!(l, "空的备忘录", "Empty notes"),
-        }
-    }
-
-    pub fn sub(self, l: Lang) -> String {
-        match self {
-            Read::Watching => tr!(l, "很多，一般不需要", "A lot; rarely needed"),
-            Read::SkipBots => tr!(l, "Dependabot、Renovate 等", "Dependabot, Renovate and the like"),
-            Read::SkipCi => tr!(l, "失败的照收", "Failures are still read"),
-            Read::Sent => tr!(l, "帮管家知道你答应过什么", "So the steward knows what you promised"),
-            Read::Updates => tr!(l, "账单、订单、通知类", "Bills, orders, notices"),
-            Read::SkipSubscribed => tr!(l, "比如节假日、体育赛程", "Such as public holidays or fixtures"),
-            Read::Done => tr!(l, "帮管家知道哪些事已经办完", "So the steward knows what is done"),
-            _ => String::new(),
         }
     }
 }
@@ -460,7 +369,14 @@ impl ConnectorState {
 }
 
 /// While a source is collected: the next collection of it waits for none and skips it.
-struct Busy<'a>(&'a ConnectorState, String);
+pub(crate) struct Busy<'a>(&'a ConnectorState, String);
+
+impl<'a> Busy<'a> {
+    /// Mark source `id` collected now; none when a collection of it is under way already.
+    pub(crate) fn take(st: &'a ConnectorState, id: &str) -> Option<Busy<'a>> {
+        st.busy.lock().unwrap().insert(id.to_string()).then(|| Busy(st, id.to_string()))
+    }
+}
 
 impl Drop for Busy<'_> {
     fn drop(&mut self) {
@@ -491,6 +407,18 @@ pub(crate) fn fault_of(e: &anyhow::Error) -> Fault {
         Some(AuthError::InsufficientScope { .. }) => Fault::Limited,
         _ => Fault::Down,
     }
+}
+
+/// The longest a connector's 「想收什么」 may be.
+const WANT_MAX: usize = 1000;
+
+/// What the person wants collected from an account, as they wrote it: not too long.
+pub(crate) fn checked_want(want: &str) -> Result<String> {
+    let want = want.trim();
+    if want.chars().count() > WANT_MAX {
+        bail!("「想收什么」太长了：最多 {WANT_MAX} 个字");
+    }
+    Ok(want.to_string())
 }
 
 /// Whether `url` is on this Mac: there, plain `http` may be used, and private addresses found by
@@ -669,55 +597,30 @@ impl App {
         Ok(json!({ "ok": true }))
     }
 
-    /// Collect connector source `id` when it is due (`every`, or now when `force`): run its
-    /// preset's recipe from where the last collection got to, keep what the rules let through and
-    /// note what they did not. None when it was not collected (not due, collecting already, paused,
-    /// only looked into, consent withdrawn); how many items are new or changed otherwise.
-    pub(crate) async fn collect_connector(self: &Arc<Self>, id: &str, force: bool) -> Result<Option<usize>> {
-        let Some(source) = self.db.get::<Source>(id)?.filter(|s| s.enabled) else { return Ok(None) };
-        let Some(c) = source.connector.clone().filter(|c| c.uses == Use::Collect) else { return Ok(None) };
-        let settings = self.steward_settings()?;
-        if settings.consented_at.is_none() {
-            return Ok(None);
-        }
+    /// Whether connector `c` of source `id` is due to be collected (`every`, or now when `force`,
+    /// but not twice in a minute).
+    pub(crate) fn connector_due(&self, id: &str, c: &Connector, force: bool) -> bool {
         let last = self.steward.collected.lock().unwrap().get(id).map(|c| c.at);
         let gap = if force { 60_000 } else { c.preset.every().as_millis() as i64 };
-        if last.is_some_and(|at| crate::util::now_ms() - at < gap) {
-            return Ok(None);
-        }
-        if !self.steward.connectors.busy.lock().unwrap().insert(id.to_string()) {
-            return Ok(None);
-        }
-        let _busy = Busy(&self.steward.connectors, id.to_string());
-        let found =
-            self.gather_signed(id, &c, &self.connector_secrets(id)?, None, &source, recipes::Span::Collect).await?;
-        let new = self.keep_found(&source, &c, found)?;
-        Ok(Some(new))
+        !last.is_some_and(|at| crate::util::now_ms() - at < gap)
     }
 
-    /// Run `c`'s recipe for `source`, signed in with `secrets` (and `access`, an OAuth access
-    /// token already at hand): over IMAP, through `janus-apple`, or through its MCP server reached
-    /// for it.
-    pub(crate) async fn gather_signed(
-        &self,
-        id: &str,
-        c: &Connector,
-        secrets: &Secrets,
-        access: Option<String>,
-        source: &Source,
-        span: recipes::Span,
-    ) -> Result<Vec<recipes::Found>> {
-        if c.transport == Transport::Imap {
-            let a = mail::Account { url: &c.url, address: &c.account, password: &secrets.password };
-            return recipes::gather(self, &recipes::Via::Mail(a), source, c, span).await;
+    /// Collect an app on this Mac, source `id`, when it is due: read it by its fixed rules from
+    /// where the last collection got to. None when it was not collected (not due, collecting
+    /// already, paused, consent withdrawn); how many items are new or changed otherwise.
+    pub(crate) async fn collect_apple(self: &Arc<Self>, id: &str, force: bool) -> Result<Option<usize>> {
+        let Some(source) = self.db.get::<Source>(id)?.filter(|s| s.enabled) else { return Ok(None) };
+        let Some(c) = source.connector.clone().filter(|c| c.uses == Use::Collect && c.preset.on_this_mac()) else {
+            return Ok(None);
+        };
+        if self.steward_settings()?.consented_at.is_none() || !self.connector_due(id, &c, force) {
+            return Ok(None);
         }
-        if c.transport == Transport::Apple {
-            return recipes::gather(self, &recipes::Via::Apple, source, c, span).await;
-        }
-        let b = self.open_signed(id, c, secrets, access).await?;
-        let found = recipes::gather(self, &recipes::Via::Mcp(&b), source, c, span).await;
-        b.stop();
-        found
+        let Some(_busy) = Busy::take(&self.steward.connectors, id) else { return Ok(None) };
+        let now = crate::util::now_ms();
+        let since = self.db.latest_item_at(id)?.map_or(now - FIRST_MS, |t| t.max(now - FIRST_MS));
+        let items = apple::gather(self, id, c.preset, since).await?;
+        Ok(Some(self.db.keep_items(id, &items, &[])?))
     }
 }
 

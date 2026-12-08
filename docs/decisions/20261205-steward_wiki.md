@@ -1,6 +1,6 @@
 # ADR：管家对用户的了解写成用户能改的 Wiki，跟进一键派给团队
 
-- 状态：已采纳（accepted），记录于 2026-12-05。
+- 状态：部分被取代（superseded），记录于 2026-12-05。第 6 条「判断带上一小段 Wiki」已被 [ADR：管家去掉主动判断](20261208-steward_no_judging.md) 取代（superseded），其余不变。
 - 相关文档：[管家：Wiki](../domains/20261206-steward_wiki.md#wiki)、[管家：跟进](../domains/20261206-steward_teams.md#follow_ups)、[HTTP API：管家](../interfaces/20261206-http_api_steward.md#steward)、[安全边界：管家](../operations/20261206-security_steward.md#steward)、[数据模型：数据升级](../architecture/20261031-data_model.md#migrations)。
 - 修改：[ADR：管家](20261202-personal_steward.md) 的第 7 条（维护管家自己的记忆、记待办）；[ADR：管家主动判断](20261203-steward_proactive.md) 的第 3 条（判断会话只有事件，不带对用户的了解）。
 

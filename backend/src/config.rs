@@ -75,14 +75,9 @@ pub struct Timers {
     /// `JANUS_ADAPTER_CHECK_AFTER_MS`: how long after start the adapters are first checked for a
     /// newer version.
     pub adapter_check_after: Option<Duration>,
-    /// `JANUS_STEWARD_TICK_MS`: how often the steward looks whether its brief is due, reads
-    /// the notifications and judges what came in.
+    /// `JANUS_STEWARD_TICK_MS`: how often the steward looks whether its brief or a look over
+    /// what came in is due, and reads the notifications.
     pub steward_tick: Option<Duration>,
-    /// `JANUS_STEWARD_QUIET_MS`: how long the conversation with the steward is quiet before
-    /// what came in is judged.
-    pub steward_quiet: Option<Duration>,
-    /// `JANUS_STEWARD_FIRST_WAIT_MS`: how long the first event of a new batch has waited.
-    pub steward_first_wait: Option<Duration>,
 }
 
 /// A wait in milliseconds: a positive whole number, anything else is unset.
@@ -174,8 +169,6 @@ pub fn read() -> Settings {
                 retry_after: millis("JANUS_RETRY_AFTER_MS"),
                 adapter_check_after: millis("JANUS_ADAPTER_CHECK_AFTER_MS"),
                 steward_tick: millis("JANUS_STEWARD_TICK_MS"),
-                steward_quiet: millis("JANUS_STEWARD_QUIET_MS"),
-                steward_first_wait: millis("JANUS_STEWARD_FIRST_WAIT_MS"),
             }
         },
     }

@@ -1,0 +1,131 @@
+// Tests of the steward's context (context.mjs), run by `node --test` from the Rust tests
+// (`sidecar::tests::the_context_module_passes_its_tests`); no package is needed.
+
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import {
+  DEFAULT_WINDOW,
+  chunks,
+  compact,
+  contextTokens,
+  cutPoint,
+  isSummary,
+  limitOf,
+  serialize,
+  summaryMessage,
+  tokensOf,
+  windowOf,
+} from "./context.mjs";
+
+const user = (t, extra = {}) => ({ role: "user", content: [{ type: "text", text: t }], timestamp: 0, ...extra });
+const said = (t, extra = {}) => ({ role: "assistant", content: [{ type: "text", text: t }], stopReason: "stop", timestamp: 0, ...extra });
+const call = (name, args) => ({ role: "assistant", content: [{ type: "toolCall", id: "t", name, arguments: args }], stopReason: "toolUse", timestamp: 0 });
+const result = (t) => ({ role: "toolResult", toolCallId: "t", content: [{ type: "text", text: t }], timestamp: 0 });
+const system = { role: "system", content: "你是管家", timestamp: 0 };
+
+test("the window comes from the catalog: the same host first, else the smallest, else 200K", () => {
+  const models = [
+    { id: "gpt-5", baseUrl: "https://api.openai.com/v1", contextWindow: 400000 },
+    { id: "gpt-5", baseUrl: "https://gateway.ai.cloudflare.com/v1", contextWindow: 128000 },
+    { id: "claude-opus-4-5", baseUrl: "https://api.anthropic.com", contextWindow: 200000 },
+  ];
+  assert.equal(windowOf("gpt-5", "https://api.openai.com/v1", models), 400000);
+  assert.equal(windowOf("GPT-5", "https://example.test/v1", models), 128000, "another host: the smallest, any case");
+  assert.equal(windowOf("anthropic/claude-opus-4-5", "https://openrouter.ai/api/v1", models), 200000, "without the provider in front");
+  assert.equal(windowOf("my-local-model", "http://127.0.0.1:8080/v1", models), DEFAULT_WINDOW);
+  assert.equal(DEFAULT_WINDOW, 200000);
+});
+
+test("the limit leaves room for the answer and a margin", () => {
+  assert.equal(limitOf(200000, 8192), 160000);
+  assert.equal(limitOf(32000, 8192), 32000 - 16384 - 8192);
+});
+
+test("Chinese counts about a token a character, other text about one in 3.5", () => {
+  assert.equal(tokensOf("你好世界"), 4);
+  assert.equal(tokensOf("abcdefg"), 2);
+  assert.equal(tokensOf("你好 abc"), 2 + 2);
+});
+
+test("the model's own count is used up to its answer, the estimate after", () => {
+  const answered = said("好", { usage: { input: 900, output: 100, cacheRead: 0, cacheWrite: 0, totalTokens: 1000 }, timestamp: 5 });
+  assert.equal(contextTokens([user("你好", { timestamp: 1 }), answered, user("再见", { timestamp: 6 })]), 1000 + 2);
+  // A summary put first since: the count no longer describes what comes before it.
+  const first = summaryMessage("早先的事", "摘要：");
+  assert.equal(contextTokens([first, answered, user("再见")]), contextTokens([first]) + tokensOf("好") + 2);
+});
+
+test("the cut keeps the newest tokens and never parts a result from its call", () => {
+  const rest = [user("一".repeat(100)), call("read_item", { id: "i1" }), result("二".repeat(100)), said("三".repeat(10))];
+  assert.equal(cutPoint(rest, 5), 3, "the last answer alone is enough");
+  assert.equal(cutPoint(rest, 50), 1, "the result goes back to its call");
+  assert.equal(cutPoint(rest, 10000), 0, "all kept: nothing to fold");
+});
+
+test("the transcript is written as a record, results cut to 2000 characters", () => {
+  const text = serialize([user("问"), call("search_items", { words: "合同" }), result("x".repeat(2500)), said("答")]);
+  assert.deepEqual(text.slice(0, 2), ["[User]: 问", '[Assistant tool calls]: search_items({"words":"合同"})']);
+  assert.ok(text[2].startsWith("[Tool result]: xxx") && text[2].endsWith("[... 500 more characters]"), text[2]);
+  assert.equal(text[3], "[Assistant]: 答");
+});
+
+test("pieces stay within the budget, a large part cut into its own", () => {
+  assert.deepEqual(chunks(["一二", "三四", "五六"], 4), ["一二\n\n三四", "五六"]);
+  assert.deepEqual(chunks(["一二三四五"], 2), ["一二", "三四", "五"]);
+});
+
+test("a fold summarizes the older part into the summary before it and keeps the newest", async () => {
+  const asked = [];
+  const summarize = async (previous, text) => {
+    asked.push({ previous, text });
+    return `${previous ?? ""}+${asked.length}`;
+  };
+  const messages = [
+    system,
+    summaryMessage("早先", "摘要："),
+    user("第一句", { janusId: "u1" }),
+    said("第一句的回答", { janusId: "a1" }),
+    user("这一句"),
+    call("read_item", { id: "i1" }),
+    result("条目的内容"),
+  ];
+  const r = await compact({ messages, keep: 14, budget: 1000, intro: "摘要：", summarize });
+  assert.equal(r.summary, "早先+1");
+  assert.equal(asked[0].previous, "早先", "the summary before is what it merges into");
+  assert.ok(asked[0].text.includes("[User]: 第一句") && asked[0].text.includes("第一句的回答"), asked[0].text);
+  assert.ok(!asked[0].text.includes("早先"), "the old summary is not summarized as talk");
+  assert.equal(r.through, "a1", "the newest of Janus's messages folded");
+  assert.equal(r.messages[0], system, "system messages stay first");
+  assert.ok(isSummary(r.messages[1]) && r.messages[1].content[0].text.includes("<summary>\n早先+1\n</summary>"));
+  assert.deepEqual(r.messages.slice(2).map((m) => m.role), ["user", "assistant", "toolResult"], "the kept part, call with result");
+});
+
+test("a fold too large for one request goes oldest first, each piece into the summary so far", async () => {
+  const seen = [];
+  const summarize = async (previous, text) => {
+    seen.push(text);
+    return `${previous ?? ""}|${seen.length}`;
+  };
+  const messages = [system, user("一".repeat(30), { janusId: "u1" }), said("二".repeat(30), { janusId: "a1" }), user("三".repeat(30))];
+  const r = await compact({ messages, keep: 10, budget: 40, intro: "摘要：", summarize });
+  assert.equal(seen.length, 2);
+  assert.ok(seen[0].includes("一") && seen[1].includes("二"), "oldest first");
+  assert.equal(r.summary, "|1|2");
+  assert.equal(r.through, "a1");
+});
+
+test("nothing to fold, or a summary that failed, changes nothing", async () => {
+  const short = [system, user("你好")];
+  assert.equal(await compact({ messages: short, keep: 100, budget: 100, intro: "", summarize: async () => "x" }), null);
+  const failing = async () => {
+    throw new Error("summary cut off");
+  };
+  const long = [system, user("一".repeat(50)), said("二".repeat(50)), user("三")];
+  await assert.rejects(compact({ messages: long, keep: 1, budget: 1000, intro: "", summarize: failing }), /cut off/);
+});
+
+test("only messages without a Janus id folded: none of the conversation's went in", async () => {
+  const messages = [system, user("这一句"), call("search_items", {}), result("很多"), said("好")];
+  const r = await compact({ messages, keep: 1, budget: 1000, intro: "", summarize: async () => "s" });
+  assert.equal(r.through, null);
+});

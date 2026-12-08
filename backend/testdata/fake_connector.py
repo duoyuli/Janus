@@ -20,7 +20,7 @@ preset is at `/<preset>`; `/custom` is a server of the person's own, with no sig
 Every MCP server has a tool that writes, without `readOnlyHint`, and one that says it does not
 only read. Each tool call goes as a line `call <preset> <tool> <arguments>` to the log named by
 the first argument; each refused request as `refused <preset>`; what the mail server is asked as
-`imap <command> <uids>`.
+`imap <command> <uids or query>`.
 """
 
 import base64
@@ -96,7 +96,7 @@ TOOLS = {
 def notifications():
     def n(i, reason, title, kind, hours, url=""):
         return {
-            "id": str(i), "reason": reason, "updated_at": iso(hours),
+            "id": str(8_100_000_000 + i), "reason": reason, "updated_at": iso(hours),
             "subject": {"title": title, "type": kind, "url": url},
             "repository": {"full_name": "acme/shop"},
         }
@@ -135,7 +135,7 @@ def answer_tool(preset, name, args):
             return {"pages": []}
         if name == "notion-fetch":
             p = PAGES[args["id"]]
-            return {"title": p["title"], "text": p["text"], "page_last_edited_at": iso(p["hours"])}
+            return {"url": args["id"], "title": p["title"], "text": p["text"], "page_last_edited_at": iso(p["hours"])}
     if preset == "custom" and name == "kb_search":
         return f"知识库里关于「{args.get('q', '')}」：发布流程在 wiki/release.md。"
     return None
@@ -315,7 +315,7 @@ def imap_date(when):
 
 
 class Imap(socketserver.StreamRequestHandler):
-    """The commands the Gmail recipe sends, as Gmail answers them."""
+    """The commands Janus's mail tools send, as Gmail answers them."""
 
     def send(self, line):
         self.wfile.write(line if isinstance(line, bytes) else (line + "\r\n").encode())
@@ -350,11 +350,16 @@ class Imap(socketserver.StreamRequestHandler):
                 self.send("* OK [UIDVALIDITY 1] UIDs valid")
                 self.send(f"{tag} OK [READ-ONLY] EXAMINE completed")
             elif cmd == "UID" and words[1].upper() == "SEARCH":
+                # The words of Gmail's search this server knows: `in:sent`, `category:<name>`,
+                # `after:<seconds>` and `newer_than:<n>d`; any other word is let through.
                 query = re.search(r'X-GM-RAW "([^"]*)"', rest).group(1)
-                after = int(re.search(r"after:(\d+)", query).group(1))
-                want = "sent" if "in:sent" in query else re.search(r"category:(\w+)", query).group(1)
-                uids = [m["uid"] for m in MAIL if m["kind"] == want and m["when"].timestamp() > after]
-                log(f"imap search {want}")
+                after = re.search(r"after:(\d+)", query)
+                newer = re.search(r"newer_than:(\d+)d", query)
+                since = int(after.group(1)) if after else time.time() - int(newer.group(1)) * 86400 if newer else 0
+                kind = re.search(r"category:(\w+)", query)
+                want = "sent" if "in:sent" in query else kind.group(1) if kind else None
+                uids = [m["uid"] for m in MAIL if want in (None, m["kind"]) and m["when"].timestamp() > since]
+                log(f"imap search {query}")
                 self.send("* SEARCH" + "".join(f" {u}" for u in uids))
                 self.send(f"{tag} OK SEARCH completed")
             elif cmd == "UID" and words[1].upper() == "FETCH":

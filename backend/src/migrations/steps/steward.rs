@@ -164,6 +164,15 @@ pub(crate) const TIDY_PLANS_TABLE: &str = "CREATE TABLE IF NOT EXISTS steward_ti
                    created_at INTEGER NOT NULL, decided_at INTEGER);
                  CREATE INDEX IF NOT EXISTS steward_tidy_plans_open ON steward_tidy_plans (state, created_at);";
 
+/// Data version 74. The conversation began with its oldest message still there (a clear deletes
+/// the ones before), or now when it has none: the briefs from before stay out of it.
+pub(crate) const CONVERSATION_TABLE: &str = "CREATE TABLE IF NOT EXISTS steward_context (
+                   id INTEGER PRIMARY KEY CHECK (id = 1), since INTEGER NOT NULL, summary TEXT,
+                   upto_at INTEGER, upto_id TEXT, summarized_at INTEGER);
+                 INSERT OR IGNORE INTO steward_context (id, since)
+                 SELECT 1, COALESCE((SELECT MIN(at) FROM steward_messages WHERE kind IN ('user', 'reply', 'tell', 'digest', 'team')),
+                                    CAST(strftime('%s', 'now') AS INTEGER) * 1000);";
+
 /// Version 44: each message of the conversation says where it was said (`via`, the app for every
 /// one before).
 pub fn messages_say_where(tx: &Transaction) -> Result<usize> {
@@ -964,4 +973,121 @@ pub fn weixin_answers_kept_are_sending(tx: &Transaction) -> Result<usize> {
 /// since no reason of a connector reads it any more.
 pub fn skipped_never_read_go(tx: &Transaction) -> Result<usize> {
     Ok(tx.execute("DELETE FROM steward_skipped WHERE json_extract(why, '$.why') = 'never'", [])?)
+}
+
+/// Data version 75. The steward no longer judges what comes in: what it kept for judging goes,
+/// with the messages it told and listed and their log rows; the nightly look at the wiki is
+/// logged as a review. What a collection skipped is kept in a table of its own, with the
+/// collection's reason; the rows the old rules left go with theirs.
+pub(crate) const JUDGING_GOES: &str = "DROP TABLE IF EXISTS steward_attempts;
+                 DROP TABLE IF EXISTS steward_batch_members;
+                 DROP TABLE IF EXISTS steward_batches;
+                 DROP TABLE IF EXISTS steward_decisions;
+                 DROP TABLE IF EXISTS steward_digest_members;
+                 DROP TABLE IF EXISTS steward_digests;
+                 DROP TABLE IF EXISTS steward_tells;
+                 DROP TABLE IF EXISTS steward_events;
+                 DROP TABLE IF EXISTS steward_grant;
+                 DROP TABLE IF EXISTS steward_evidence;
+                 DROP TABLE IF EXISTS steward_gaps;
+                 DELETE FROM steward_messages WHERE kind IN ('tell', 'digest');
+                 DELETE FROM steward_log WHERE kind IN ('judged', 'digest');
+                 UPDATE steward_log SET kind = 'reviewed' WHERE kind = 'inspected';
+                 DROP TABLE IF EXISTS steward_skipped;
+                 CREATE TABLE IF NOT EXISTS steward_skips (
+                   source TEXT NOT NULL, key TEXT NOT NULL, title TEXT NOT NULL, reason TEXT NOT NULL,
+                   at INTEGER NOT NULL, PRIMARY KEY (source, key));
+                 CREATE INDEX IF NOT EXISTS steward_skips_at ON steward_skips (at);";
+
+/// Version 75: the columns only judging and drafts' reasons used go; an item keeps what a
+/// collection said of it (`summary`, empty for those before); a follow-up keeps the due time it
+/// was last told the person of (`reminded_due`), those due already taken as told.
+pub fn columns_follow_the_roles(tx: &Transaction) -> Result<usize> {
+    let mut n = super::drop_columns(tx, "steward_notice_cursors", &["high_rec"])?
+        + super::drop_columns(tx, "steward_delegations", &["why"])?
+        + super::add_columns(tx, "steward_items", &[("summary", "TEXT NOT NULL DEFAULT ''")])?
+        + super::add_columns(tx, "steward_follow_ups", &[("reminded_due", "INTEGER")])?;
+    n += tx.execute(
+        "UPDATE steward_follow_ups SET reminded_due = due
+         WHERE due IS NOT NULL AND due <= CAST(strftime('%s', 'now') AS INTEGER) * 1000",
+        [],
+    )?;
+    Ok(n)
+}
+
+/// Version 75: the steward only drafts for a team: one that passed goals on by itself
+/// (`auto`) asks first (`ask`).
+pub fn teams_ask_first(tx: &Transaction) -> Result<usize> {
+    super::super::edit_configs(tx, "steward", |_, o| {
+        let Some(teams) = o.get_mut("teams").and_then(|t| t.as_object_mut()) else { return false };
+        let mut changed = false;
+        for access in teams.values_mut() {
+            if access == "auto" {
+                *access = serde_json::json!("ask");
+                changed = true;
+            }
+        }
+        changed
+    })
+}
+
+/// Version 75: a notifications source collects an app or not: each app it collected or judged
+/// is collected, by its name; one turned off goes.
+pub fn notification_apps_by_name(tx: &Transaction) -> Result<usize> {
+    super::super::edit_configs(tx, "steward_source", |_, o| {
+        let Some(apps) = o.get("apps").and_then(|a| a.as_array()) else { return false };
+        if apps.iter().all(serde_json::Value::is_string) {
+            return false;
+        }
+        let names: Vec<serde_json::Value> = apps
+            .iter()
+            .filter(|a| a["tier"] != "off")
+            .filter_map(|a| a["app"].as_str().map(|s| serde_json::json!(s)))
+            .collect();
+        o.insert("apps".into(), serde_json::Value::Array(names));
+        true
+    })
+}
+
+/// Version 75: a connected account is collected by an agent, told what the person wants in their
+/// words (`want`): each takes what its preset wanted at first, in the app's language, and the
+/// kinds it read (`reads`), titles only (`titlesOnly`) and what it read twice (`both`) go. An app
+/// on this Mac reads by fixed rules, and wants nothing.
+pub fn connectors_say_what_they_want(tx: &Transaction) -> Result<usize> {
+    let english: bool = tx
+        .query_row("SELECT json_extract(data, '$.language') = 'en' FROM configs WHERE kind = 'language'", [], |r| {
+            r.get(0)
+        })
+        .optional()?
+        .unwrap_or(false);
+    super::super::edit_configs(tx, "steward_source", |_, o| {
+        let Some(c) = o.get_mut("connector").and_then(|c| c.as_object_mut()) else { return false };
+        if c.contains_key("want") {
+            return false;
+        }
+        let want = match (c.get("preset").and_then(|p| p.as_str()).unwrap_or_default(), english) {
+            ("github", false) => {
+                "提到我的、请我审的 PR、指派给我的，以及我参与的讨论有新回复。机器人提的依赖更新和 CI 成功的通知不收，CI 失败的要收。"
+            }
+            ("github", true) => {
+                "Mentions of me, pull requests I'm asked to review, what is assigned to me, and new replies in threads I take part in. Not dependency updates from bots, nor CI that passed; CI failures yes."
+            }
+            ("gmail", false) => {
+                "收件箱「主要」里别人写给我的邮件，以及我发出的邮件。推广、社交和订阅的通讯不收；已经连上的 GitHub、Notion 发来的通知邮件不收。"
+            }
+            ("gmail", true) => {
+                "Mail people wrote to me in the Primary inbox, and mail I sent. Not promotions, social or newsletters; not the notification mail of GitHub or Notion when they are connected."
+            }
+            ("notion", false) => "我最近看过或改过的页。空页和模板不收。",
+            ("notion", true) => "Pages I recently viewed or edited. Not empty pages or templates.",
+            ("custom", false) => "和我有关、需要我知道或跟进的新内容。",
+            ("custom", true) => "What is new and concerns me: what I should know or follow up.",
+            _ => "",
+        };
+        for gone in ["reads", "titlesOnly", "both"] {
+            c.remove(gone);
+        }
+        c.insert("want".into(), serde_json::json!(want));
+        true
+    })
 }

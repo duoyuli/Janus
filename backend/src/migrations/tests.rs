@@ -46,6 +46,58 @@ pub(super) fn config(conn: &Connection, kind: &str, id: &str) -> Value {
     serde_json::from_str(&data).unwrap()
 }
 
+/// The steward's tables version 75 dropped, as they were before it, empty, under `prefix`
+/// (`assistant_` before version 53): a database set back before 75 has them, for the versions in
+/// between to read and 75 to drop again.
+pub(super) fn tables_before_judging_went(conn: &Connection, prefix: &str) {
+    let sql = "CREATE TABLE IF NOT EXISTS steward_evidence (
+             id TEXT PRIMARY KEY, source TEXT NOT NULL, app TEXT NOT NULL, record TEXT NOT NULL, record_by TEXT NOT NULL,
+             digest TEXT NOT NULL, title TEXT, subtitle TEXT, body TEXT, thread TEXT,
+             delivered_at INTEGER NOT NULL, UNIQUE (source, record_by, record, digest));
+         CREATE TABLE IF NOT EXISTS steward_gaps (
+             id TEXT PRIMARY KEY, source TEXT NOT NULL, kind TEXT NOT NULL, first INTEGER, last INTEGER, at INTEGER NOT NULL);
+         CREATE TABLE IF NOT EXISTS steward_grant (id INTEGER PRIMARY KEY CHECK (id = 1), n INTEGER NOT NULL);
+         INSERT OR IGNORE INTO steward_grant (id, n) VALUES (1, 0);
+         CREATE TABLE IF NOT EXISTS steward_events (
+             id TEXT PRIMARY KEY, source TEXT NOT NULL, app TEXT NOT NULL, evidence TEXT NOT NULL UNIQUE,
+             delivered_at INTEGER NOT NULL, created_at INTEGER NOT NULL, expires_at INTEGER NOT NULL,
+             held TEXT, dropped TEXT);
+         CREATE TABLE IF NOT EXISTS steward_batches (
+             id TEXT PRIMARY KEY, state TEXT NOT NULL, created_at INTEGER NOT NULL, receipt TEXT);
+         CREATE TABLE IF NOT EXISTS steward_batch_members (batch TEXT NOT NULL, event TEXT NOT NULL, PRIMARY KEY (batch, event));
+         CREATE TABLE IF NOT EXISTS steward_attempts (
+             id TEXT PRIMARY KEY, batch TEXT NOT NULL, grant_n INTEGER NOT NULL, api TEXT NOT NULL,
+             base_url TEXT NOT NULL, model TEXT NOT NULL, requests INTEGER NOT NULL,
+             started_at INTEGER NOT NULL, ended_at INTEGER, outcome TEXT, error TEXT);
+         CREATE TABLE IF NOT EXISTS steward_decisions (
+             event TEXT PRIMARY KEY, batch TEXT NOT NULL, attempt TEXT NOT NULL, kind TEXT NOT NULL,
+             message TEXT, at INTEGER NOT NULL);
+         CREATE TABLE IF NOT EXISTS steward_digests (id TEXT PRIMARY KEY, at INTEGER NOT NULL, message TEXT, more INTEGER NOT NULL);
+         CREATE TABLE IF NOT EXISTS steward_digest_members (digest TEXT NOT NULL, event TEXT NOT NULL UNIQUE);
+         CREATE TABLE IF NOT EXISTS steward_tells (
+             message TEXT PRIMARY KEY, title TEXT NOT NULL, next TEXT, evidence TEXT NOT NULL);
+         CREATE TABLE IF NOT EXISTS steward_skipped (
+             source TEXT NOT NULL, key TEXT NOT NULL, title TEXT NOT NULL, who TEXT NOT NULL,
+             why TEXT NOT NULL, at INTEGER NOT NULL, seen_at INTEGER NOT NULL, PRIMARY KEY (source, key));";
+    conn.execute_batch(&sql.replace("steward_", prefix)).unwrap();
+}
+
+/// Set a database at the latest version back to `version`, for a test of a later migration: the
+/// tables dropped since are there again (`tables_before_judging_went`), under the names of then.
+pub(super) fn rewind(conn: &Connection, version: u32) {
+    if version < 75 {
+        let assistant: bool = conn
+            .query_row(
+                "SELECT COUNT(*) > 0 FROM sqlite_master WHERE type = 'table' AND name = 'assistant_items'",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap();
+        tables_before_judging_went(conn, if assistant { "assistant_" } else { "steward_" });
+    }
+    conn.pragma_update(None, "user_version", version).unwrap();
+}
+
 /// Undo version 53 on a database at the latest version, for a test of an earlier migration: the
 /// steward's tables, settings and sources take the assistant's names they had then.
 fn before_steward(conn: &Connection) {
@@ -76,6 +128,7 @@ fn before_steward(conn: &Connection) {
          UPDATE configs SET kind = 'assistant_source' WHERE kind = 'steward_source';",
     )
     .unwrap();
+    tables_before_judging_went(conn, "assistant_");
 }
 
 #[test]

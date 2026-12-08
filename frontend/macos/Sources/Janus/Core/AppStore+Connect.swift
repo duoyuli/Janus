@@ -4,7 +4,7 @@ import Foundation
 /// Connecting an account to the steward, as its sheet goes through it: the preset it connects (a
 /// row of the view's `setup.presets`, with its steps), the connection on the server once begun
 /// (`/api/steward/connect`, as it last said), the step shown, the preview, and what the person
-/// typed and chose. What it reads, the checks, the tools and every line come from the server.
+/// typed and chose. What it wants, the checks, the tools and every line come from the server.
 // @project-doc docs/interfaces/20261206-http_api_steward.md#steward
 struct StewardConnect: Equatable {
     var preset: JSON
@@ -24,8 +24,9 @@ struct StewardConnect: Equatable {
     var password = ""
     // What the person chose, filled from the connection the first time it comes.
     var name = ""
-    var reads: Set<String> = []
-    var titlesOnly = false
+    var want = ""
+    /// Whether a server of the person's own is collected, not only looked into.
+    var collects = false
     var tools: Set<String> = []
     var chose = false
     var choseTools = false
@@ -48,10 +49,10 @@ struct StewardConnect: Equatable {
 
     /// What the person chose, as `preview` and `finish` take it.
     var choice: JSON {
-        var c: JSON = ["name": JSON(name), "titlesOnly": JSON(titlesOnly)]
+        var c: JSON = ["name": JSON(name)]
         if let f = flow {
-            let all = f["reads"]["collect"].array + f["reads"]["skip"].array
-            c["reads"] = .array(all.map { $0["read"] }.filter { reads.contains($0.str) })
+            if !f["want"].isNull { c["want"] = JSON(want) }
+            if preset["preset"].str == "custom" { c["uses"] = JSON(collects ? "collect" : "lookup") }
             if choseTools { c["tools"] = .array(f["tools"].array.map { $0["name"] }.filter { tools.contains($0.str) }) }
         }
         return c
@@ -63,8 +64,8 @@ struct StewardConnect: Equatable {
         if !chose {
             chose = true
             name = view["name"].str
-            titlesOnly = view["titlesOnly"].truthy
-            reads = Set((view["reads"]["collect"].array + view["reads"]["skip"].array).filter { $0["on"].truthy }.map { $0["read"].str })
+            want = view["want"]["text"].string.flatMap { $0.isEmpty ? nil : $0 } ?? view["want"]["default"].str
+            collects = view["uses"].str == "collect"
         }
         if !choseTools, view["signed"].str == "done" {
             choseTools = true
@@ -80,7 +81,7 @@ extension AppStore {
     }
 
     /// Open the sheet on source `source` again, at its step `at` (`login`, `password`, `check`,
-    /// `allow`, `reads`, `tools`): signing it in or allowing it again, or changing what it reads.
+    /// `allow`, `want`, `tools`): signing it in or allowing it again, or changing what it wants.
     func connectAgain(_ source: JSON, at key: String) async {
         let presets = steward?["setup"]["presets"].array ?? []
         guard let preset = presets.first(where: { $0["preset"] == source["connector"]["preset"] }) else { return }
@@ -90,7 +91,7 @@ extension AppStore {
             c.take(view)
             let keys = c.steps.map { $0["key"].str }
             // Signing in again goes to the step that signs in; a step this kind has not, to the first after the first.
-            let wanted = key == "login" ? ["password", "login", "check", "allow"] : key == "reads" ? ["reads", "tools"] : [key]
+            let wanted = key == "login" ? ["password", "login", "check", "allow"] : key == "want" ? ["want", "tools", "use"] : [key]
             c.step = keys.firstIndex { wanted.contains($0) } ?? 1
             stewardConnect = c
         } catch {
@@ -206,9 +207,10 @@ extension AppStore {
         if stewardConnect?.flowId == flow, stewardConnect?.flow != r { stewardConnect?.take(r) }
     }
 
-    /// Collect what source `id` left aside for `why` (a skipped row's `allow.why`) from now on.
-    func allowSkipped(_ id: String, why: JSON) async {
-        if let r = await stewardDo("POST", "/sources/\(API.q(id))/allow", ["why": why], failed: L.text("没改成")) {
+    /// Collect the kind of what source `id` skipped as `key` from now on: the server adds a
+    /// sentence to what the person wants of it.
+    func allowSkipped(_ id: String, key: String) async {
+        if let r = await stewardDo("POST", "/sources/\(API.q(id))/allow", ["key": JSON(key)], failed: L.text("没改成")) {
             show(r["line"].str)
         }
     }

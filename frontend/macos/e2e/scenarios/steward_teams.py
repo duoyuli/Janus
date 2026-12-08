@@ -10,7 +10,7 @@ from scenarios.steward import ask, call, stand_in_sidecar
 
 @scenario("steward_teams", own=True, budget=60)
 def steward_teams(ctx, c):
-    """管家把事交给团队：工具栏的「与团队协作」页按四步写出流程，列出每个工作区，默认不能派，不能派时管家派不出去；设成直接派后，管家派出的任务进派发队列，来源是管家，目标里分开写着用户的原话和管家补充的背景，任务记录里标着来自管家；负责人的提问、协作者的批准请求、交付由 Janus 写成团队消息进对话，用户回答「提问 #1」经管家转给负责人，用自然语言回复「等你批准 #2」时管家按用户选的选项批准；设成先问我时只起草，对话上方列出草稿，在应用里改过目标再派出，在对话里回复「派N」也能派出，「不派」不派；与团队协作页列出最近派出的任务；管家记下的跟进认出是哪个团队的事，用户在应用里看过 Janus 写好的目标后一键派出，只派一次，跟进写着那个任务的状态；应用显示的每一块都和服务端的视图一致"""
+    """管家把事交给团队：工具栏的「与团队协作」页按四步写出流程，列出每个工作区，只有不能派和先问我两档，默认不能派，不能派时管家派不出去；设成先问我后，管家只起草，对话上方列出草稿，用户回复「派N」后任务进派发队列，来源是管家，目标里分开写着用户的原话和管家补充的背景，任务记录里标着来自管家；负责人的提问、协作者的批准请求、交付由 Janus 写成团队消息进对话，用户回答「提问 #1」经管家转给负责人，用自然语言回复「等你批准 #2」时管家按用户选的选项批准；草稿也能在应用里改过目标再派出，「不派」不派；与团队协作页列出最近派出的任务；管家记下的跟进认出是哪个团队的事，用户在应用里看过 Janus 写好的目标后一键派出，只派一次，跟进写着那个任务的状态；应用显示的每一块都和服务端的视图一致"""
     with ctx.private("steward-teams") as ctx:
         run(ctx, c)
 
@@ -34,21 +34,30 @@ def run(ctx, c):
     teams = st["steward"]["teams"]
     row = next(r for r in teams["rows"] if r["id"] == ws)
     c(st["stewardPage"] == "teams" and st["settings"] is False, "工具栏有「与团队协作」一页，不在设置里")
-    c([x["title"] for x in teams["flow"]] == ["你说一句", "管家选团队、写目标", "派出，或先问你", "团队做，消息回到对话"],
+    c([x["title"] for x in teams["flow"]] == ["你说一句", "管家选团队、写目标", "你确认了才派出", "团队做，消息回到对话"],
       "「怎么协作」按四步写出流程")
-    c(row["access"] == "off" and [x["access"] for x in teams["choices"]] == ["off", "ask", "auto"],
-      "「哪些团队可以协作」每个工作区一行，默认不能派，三档是不能派、先问我、直接派")
+    c(row["access"] == "off" and [x["access"] for x in teams["choices"]] == ["off", "ask"],
+      "「哪些团队可以协作」每个工作区一行，默认不能派，两档是不能派、先问我")
     c("团队 Agent 的模型" in teams["note"] and teams["sent"] == [], f"上方写明打开后什么发给谁（{teams['note'][:40]}）；还没有派出的任务")
     said = ask(ctx, call("delegate", {"workspace": ws, "goal": "把首页改成深色"}))
     c(runs() == [], f"不能派时管家派不出去（{str(said)[:60]}）")
 
-    app.do("steward-team " + ws + " auto")
-    c(next(r for r in pick(server())["rows"] if r["id"] == ws)["access"] == "auto", "在与团队协作页设成直接派，服务端存下了")
+    app.do("steward-team " + ws + " ask")
+    c(next(r for r in pick(server())["rows"] if r["id"] == ws)["access"] == "ask", "在与团队协作页设成先问我，服务端存下了")
+    drafts = lambda a: a["teams"]["drafts"]
 
-    # Passed on at once: a goal run from the steward, the person's words apart from its guess.
+    # A draft first, sent once the person replies 「派N」: a goal run from the steward, the
+    # person's words apart from its guess.
     ask(ctx, "把首页改成深色，周四给客户演示", call("delegate", {"workspace": ws, "goal": "首页改成深色\n周四演示用", "context": "用户周四要给客户演示"}))
+    st = app.until(lambda s: s.get("steward") is not None and drafts(s["steward"]) and drafts(s["steward"]) == drafts(server()),
+                   "应用的对话上方列出草稿", "open steward", "steward-page home")
+    d = drafts(st["steward"])[0]
+    c(runs() == [] and d["title"] == "首页改成深色" and "把首页改成深色，周四给客户演示" in d["words"] and "why" not in d,
+      "先问我：管家只起草，草稿写着原话，没有派出")
+    ask(ctx, f"派{d['code']}")
     sent = runs()
-    c(len(sent) == 1 and sent[0]["dispatchKey"].startswith("steward:"), f"直接派：管家派出一个目标，来源是管家，key 是那条消息（{[r.get('dispatchKey') for r in sent]}）")
+    c(len(sent) == 1 and sent[0]["dispatchKey"].startswith("steward:") and drafts(server()) == [],
+      f"回复「派{d['code']}」后派出一个目标，来源是管家，key 是那条消息（{[r.get('dispatchKey') for r in sent]}）")
     r = ctx.run(sent[0]["id"])
     r.fake = t.fake
     goal = r.detail()["run"]["goal"]
@@ -106,15 +115,13 @@ def run(ctx, c):
     app.do("open steward", "steward-page home", "shot steward-teams-delivered")
     c(drawn(app.picture("steward-teams-delivered")), "应用：交付的卡片画出来了（steward-teams-delivered.png）")
 
-    # Ask first: a draft, sent from the app with its goal edited.
-    app.do("steward-team " + ws + " ask")
+    # A draft sent from the app with its goal edited.
     ask(ctx, "再加一个暗色切换", call("delegate", {"workspace": ws, "goal": "加一个暗色切换"}))
-    drafts = lambda a: a["teams"]["drafts"]
     st = app.until(lambda s: s.get("steward") is not None and drafts(s["steward"]) and drafts(s["steward"]) == drafts(server()),
                    "应用的对话上方列出草稿", "open steward", "steward-page home")
     d = drafts(st["steward"])[0]
-    c(len(runs()) == 1 and d["title"] == "加一个暗色切换" and "再加一个暗色切换" in d["words"] and d["why"] == "这个团队设成了先问你",
-      "先问我：管家只起草，草稿写着原话和为什么要确认，没有派出")
+    c(len(runs()) == 1 and d["title"] == "加一个暗色切换" and "再加一个暗色切换" in d["words"],
+      "又一张草稿：写着原话，没有派出")
     st = app.do("steward-goal-draft " + d["id"], "shot steward-teams-draft")
     c(st["stewardGoalDraft"] == d["id"] and drawn(app.picture("steward-teams-draft")), "应用：改目标的表单画出来了（steward-teams-draft.png）")
     app.do("steward-send-draft " + d["id"] + " 加一个暗色切换，放在页头右边", "steward-goal-draft")

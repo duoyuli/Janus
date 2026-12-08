@@ -71,9 +71,9 @@ extension Snapshots {
             // The steward's page as the app last read it, and the tab shown.
             "steward": store.steward ?? .null, "stewardPage": JSON(store.stewardPage.rawValue), "stewardContext": JSON(store.stewardContext.rawValue),
             // The connect sheet: the step shown, the connection as the server last said, the
-            // preview, and why the last request was refused.
+            // preview, what the person wants collected as typed, and why the last request was refused.
             "stewardConnect": store.stewardConnect.map { c in
-                ["preset": c.preset["preset"], "step": JSON(c.key), "ready": JSON(c.ready), "busy": JSON(c.busy),
+                ["preset": c.preset["preset"], "step": JSON(c.key), "ready": JSON(c.ready), "busy": JSON(c.busy), "want": JSON(c.want),
                  "flow": c.flow ?? .null, "preview": c.preview ?? .null, "error": c.error.map { JSON($0) } ?? .null]
             } ?? .null,
             "stewardSkippedOpen": JSON.array(store.stewardPanels.skippedOpen.sorted().map { JSON($0) }),

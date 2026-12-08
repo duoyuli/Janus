@@ -20,6 +20,8 @@ wire_enum! {
         Brief = "brief",
         /// A note of a team's run the person asked for from WeChat (`steward_team_notes`).
         Team = "team",
+        /// Janus telling the person a follow-up is due, while WeChat is connected.
+        Due = "due",
     }
 }
 
@@ -321,7 +323,7 @@ impl Db {
             .optional()?;
         let Some((kind, outcome, reply)) = row else { return Ok(None) };
         let goes = match (OutboxKind::parse(&kind), WeixinDelivery::parse(&outcome)) {
-            (Some(k @ (OutboxKind::Brief | OutboxKind::Team)), Some(WeixinDelivery::Pending)) => {
+            (Some(k @ (OutboxKind::Brief | OutboxKind::Team | OutboxKind::Due)), Some(WeixinDelivery::Pending)) => {
                 Some((k, message.to_string()))
             }
             (Some(OutboxKind::Answer), Some(WeixinDelivery::Sending)) => reply.map(|r| (OutboxKind::Answer, r)),

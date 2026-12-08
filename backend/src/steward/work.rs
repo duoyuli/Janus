@@ -1,9 +1,13 @@
-//! When the steward wakes and what the person does with what it did. A wake is one short session
-//! of the agent: the daily brief at the person's time, looking over what came in at the person's
-//! interval, a look at a folder to tidy it at its own pace, an answer to their message, or a test
-//! of the model settings; one at a time.
-//! Notifications are collected every minute (macOS keeps them only a while), the other sources
-//! every quarter hour, and all of them before a brief or a look.
+//! What the steward's agent is at and what the person does with what it did. Two lanes run at
+//! once: the conversation's agent, which stays and answers the person and the daily ask for a
+//! brief (`conversation`), and the background, one short session of the agent at a time: a look
+//! over what came in (with a folder due to be tidied), the nightly review of the wiki, a
+//! collection from the connected accounts (`collect`), or settling the wiki's conflicts. Neither
+//! lane waits for the other.
+//!
+//! Notifications are collected every minute (macOS keeps them only a while), the other local
+//! sources at their own pace, the connected accounts as each is due, and all of them before a
+//! look.
 //!
 //! The person's action: undo a logged action (a page of the wiki put back, a follow-up taken back
 //! or reopened, a run passed on stopped, a folder's plan put back).
@@ -11,9 +15,7 @@
 
 use super::{Source, SourceKind, prompts, tools};
 use crate::attachments::Checked;
-use crate::db::{
-    BriefLog, InspectedLog, LogData, LogEntry, LogKind, Message, MessageKind, OrganizedLog, Picture, SourceCount, Via,
-};
+use crate::db::{LogData, LogEntry, LogKind, Message, MessageKind, OrganizedLog, Picture, ReviewedLog, Via};
 use crate::lang::tr;
 use crate::orchestrator::App;
 use crate::util::{new_id, now_ms};
@@ -21,21 +23,23 @@ use anyhow::{Context, Result, bail};
 use serde_json::{Value, json};
 use std::sync::Arc;
 
-/// How often folders and session records are collected while the steward is set up.
+/// How often folders, session records and notes are collected while the steward is set up.
 pub const COLLECT_EVERY: std::time::Duration = std::time::Duration::from_secs(15 * 60);
-/// The steward's minute: how often it looks whether its brief is due, judges what came in and
-/// reads the notifications (macOS drops them soon, and reading them stays on this Mac).
+/// The steward's minute: how often it looks whether its brief, a look or the nightly review is
+/// due, reads the notifications (macOS drops them soon) and the calendar and reminders when due,
+/// and collects the connected accounts that are due.
 pub const TICK: std::time::Duration = std::time::Duration::from_secs(60);
-/// The sources each collection reads.
+/// The sources each timer collects.
 pub const NOTICE_SOURCES: &[SourceKind] = &[SourceKind::Notifications];
 pub const OTHER_SOURCES: &[SourceKind] = &[SourceKind::Folder, SourceKind::Sessions];
-/// Connected accounts are looked at every minute, and each collected once it is due (`every`).
+/// Connected accounts and this Mac's apps are looked at every minute, and each collected once it
+/// is due (`every`).
 pub const CONNECTOR_SOURCES: &[SourceKind] = &[SourceKind::Connector];
-/// How much of today's conversation a wake gets as history.
-const HISTORY_MAX: usize = 40;
 /// How far back the first look over what came in goes, before the wiki has been made.
 const FIRST_LOOK_MS: i64 = 30 * DAY_MS;
 const DAY_MS: i64 = 24 * 3600 * 1000;
+/// How many new items one look reads; the rest wait for the next.
+pub(super) const LOOK_MAX: usize = 60;
 
 /// What undoing log rows needs to know of the wiki (`App::undo_look`).
 pub(super) struct UndoLook {
@@ -46,55 +50,72 @@ pub(super) struct UndoLook {
 /// What the agent is at.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Job {
-    /// The daily brief: what the person has to do and what is still unsettled; it notes
-    /// follow-ups.
-    Brief,
-    /// Looking over what came in for who the person is (the wiki); no brief.
-    Organize,
-    /// The nightly inspection of the wiki as it is: duplicates, stale items, missing links; no
-    /// new items.
-    Inspect,
+    /// The conversation's agent answering the person.
     Reply,
-    Test,
-    /// Deciding on a batch of what came in (`judge`): no tools but its own.
-    Judge,
-    /// Looking at one folder the person lets it tidy, to propose a plan (`tidy`): no tools but the
-    /// folder's.
-    Tidy,
+    /// The conversation's agent answering Janus's daily ask for the brief: the same agent and
+    /// tools as `Reply`; its answer is kept as the brief.
+    Brief,
+    /// Looking over what came in, and a folder due to be tidied: follow-ups, the wiki, a plan.
+    Organize,
+    /// The nightly review of the wiki as it is: duplicates, stale items, missing links, the open
+    /// follow-ups; no new pages or follow-ups.
+    Review,
+    /// Reading the connected accounts that are due and keeping what is worth it as items
+    /// (`collect`): their read-only tools and its own, nothing else.
+    Collect,
     /// Settling where the wiki and the person's Git repository changed the same lines
     /// (`wiki::merge`): reading the wiki and picking a side, nothing else.
     Merge,
 }
 
 impl Job {
-    /// Whether this wake may use a tool for `p`. The brief and organizing have different ends:
-    /// the brief finds what the person has to do (follow-ups), organizing finds who they are (the
-    /// wiki). Each of them, as the nightly inspection, keeps the follow-ups already noted true
-    /// (`Keep`). An answer to the person may do whatever they ask, and only it reaches
-    /// the teams; a test nothing.
-    // @project-doc docs/domains/20261206-steward_teams.md#teams
+    /// Whether this wake may use a tool for `p`. The conversation's agent has one set of tools
+    /// whatever it answers, changing only with what the person allows (`tools::definitions`);
+    /// each background wake has what its end needs.
+    // @project-doc docs/domains/20261202-steward.md#tools
     pub fn may_use(self, p: tools::Purpose) -> bool {
         use tools::Purpose::*;
         match self {
-            Job::Brief => matches!(p, Read | FollowUp | Keep),
-            Job::Organize => matches!(p, Read | Wiki | Keep),
-            Job::Inspect => matches!(p, Read | Wiki | Keep),
-            Job::Tidy => matches!(p, Folder),
+            Job::Reply | Job::Brief => !matches!(p, Skip | Merge | Collect),
+            Job::Organize => !matches!(p, Team | Merge | Collect),
+            Job::Review => matches!(p, Read | Wiki | Keep),
+            Job::Collect => p == Collect,
             Job::Merge => matches!(p, Read | Merge),
-            Job::Reply => p != Merge,
-            Job::Test | Job::Judge => false,
         }
+    }
+
+    /// Whether it is the conversation's agent's.
+    pub fn front(self) -> bool {
+        matches!(self, Job::Reply | Job::Brief)
     }
 }
 
-/// The minute of the day the nightly inspection is due: 03:00, Janus's time.
-pub const INSPECT_MINUTE: i64 = 3 * 60;
+/// What each lane is at: the conversation's agent, and the background.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Doing {
+    pub front: Option<Job>,
+    pub back: Option<Job>,
+}
 
-/// The night whose inspection is due by now: today's 03:00 once it has come, else yesterday's
+impl Doing {
+    /// Whether `job` is under way.
+    pub fn at(&self, job: Job) -> bool {
+        self.front == Some(job) || self.back == Some(job)
+    }
+}
+
+/// How many tool calls a run may make: only against a model that never stops, lookups are
+/// counted by the tools.
+pub(super) const MAX_TURNS: usize = 40;
+
+/// The minute of the day the nightly review is due: 03:00, Janus's time.
+pub const REVIEW_MINUTE: i64 = 3 * 60;
+
+/// The night whose review is due by now: today's 03:00 once it has come, else yesterday's
 /// (`midnight` and `minute` of today).
-pub fn inspect_slot(midnight: i64, minute: i64) -> i64 {
-    let at = midnight + INSPECT_MINUTE * 60 * 1000;
-    if minute >= INSPECT_MINUTE { at } else { at - DAY_MS }
+pub fn review_slot(midnight: i64, minute: i64) -> i64 {
+    let at = midnight + REVIEW_MINUTE * 60 * 1000;
+    if minute >= REVIEW_MINUTE { at } else { at - DAY_MS }
 }
 
 /// What the person writes in the app (`POST /api/steward/messages`): words, pictures, or both.
@@ -107,13 +128,22 @@ pub struct MessageAsk {
     pub images: Vec<Value>,
 }
 
-/// While a wake runs: once it ends, however it ends, the steward is doing nothing.
-struct Awake<'a>(&'a App);
+/// While a wake runs: once it ends, however it ends, its lane is at nothing.
+pub(super) struct Awake<'a> {
+    pub(super) app: &'a App,
+    pub(super) front: bool,
+}
 
 impl Drop for Awake<'_> {
     fn drop(&mut self) {
-        *self.0.steward.doing.lock().unwrap() = None;
-        self.0.steward_changed();
+        {
+            let mut doing = self.app.steward.doing.lock().unwrap();
+            match self.front {
+                true => doing.front = None,
+                false => doing.back = None,
+            }
+        }
+        self.app.steward_changed();
     }
 }
 
@@ -122,16 +152,14 @@ impl Drop for Awake<'_> {
 /// stopped half way leaves nothing to the next.
 pub(crate) struct Wake {
     pub job: Job,
-    /// The message it will write (its brief, or its reply): what it logs carries it as `by`, so
-    /// the page can say what each brief and reply did.
+    /// The message it will write (its reply or brief): what it logs carries it as `by`, so the
+    /// page can say what each brief and reply did.
     pub by: Option<String>,
-    /// The person's message it answers: only an answer to the person may pass a goal on to a
-    /// team, and the goal carries their words (`teams`).
+    /// The person's newest message it answers: what it passes on to a team carries their words
+    /// (`teams`).
     pub said: Option<Message>,
-    /// Whether it read words from outside (a notification, a file in a folder, a connector's
-    /// answer): a goal it writes after that only goes once the person says so (`teams`).
-    pub outside: bool,
-    /// The items it read: the only ones it may cite in the wiki.
+    /// The items it read: the only ones it may cite in the wiki. The conversation's agent keeps
+    /// them from one run to the next, until the conversation is cleared.
     pub read: std::collections::HashSet<String>,
     /// How many times it looked (searched, read an item, asked a connector), up to
     /// `tools::LOOKUPS_MAX`.
@@ -144,12 +172,12 @@ pub(crate) struct Wake {
     /// What it did to the wiki, a line each (pages changed, pages let be and why): what a look
     /// appends to `log.md`.
     pub wiki_lines: Vec<String>,
-    /// The folder source a look to tidy is for: its tools reach no other.
-    pub tidy: Option<String>,
     /// The plan it proposed: one a wake.
     pub planned: Option<String>,
     /// The conflicts a merge wake settles, and what it picked so far.
     pub merging: Option<super::wiki::merge::Merging>,
+    /// The connectors a collection reads, what their tools returned, and what it kept and left.
+    pub collecting: Option<super::connectors::collect::Collecting>,
 }
 
 impl Wake {
@@ -158,15 +186,14 @@ impl Wake {
             job,
             by,
             said,
-            outside: false,
             read: Default::default(),
             lookups: 0,
             looked: vec![],
             first_look: false,
             wiki_lines: vec![],
-            tidy: None,
             planned: None,
             merging: None,
+            collecting: None,
         }
     }
 }
@@ -185,144 +212,122 @@ impl super::sidecar::Talk for WakeTalk<'_> {
 }
 
 impl App {
-    /// Run one wake of the agent for `job`, which writes message `by` (none for a test); its last
-    /// words come back. One at a time: a second waits for the first.
-    async fn wake(self: &Arc<Self>, job: Job, by: Option<&str>, prompt: String, history: Vec<Value>) -> Result<String> {
-        let one = self.steward.busy.lock().await;
-        let mut wake = Wake::new(job, by.map(str::to_string), None);
-        // Nothing to check before it begins: it always does.
-        Ok(self.wake_held(&one, &mut wake, prompt, history, vec![], || Ok(true)).await?.unwrap_or_default())
-    }
-
-    /// `wake`, with its lock (`busy`) already held, what it keeps (`wake`: its job, the message
-    /// it writes, the person's message it answers) and the pictures to show with the prompt
-    /// (`images`, pi's image content); none, and no wake, when `begin` says no as it begins.
-    /// `begin` is asked under `doing`'s lock, the one clearing the conversation checks, so a clear
-    /// comes whole before it or after the wake is marked begun.
+    /// Run one background wake (`wake`: its job and what it keeps) with `prompt`, its lock
+    /// (`busy`) already held: one at a time, beside the conversation's agent. Its last words
+    /// come back.
     pub(super) async fn wake_held(
         self: &Arc<Self>,
         _one: &tokio::sync::MutexGuard<'_, ()>,
         wake: &mut Wake,
         prompt: String,
-        history: Vec<Value>,
-        images: Vec<Value>,
-        begin: impl FnOnce() -> Result<bool>,
-    ) -> Result<Option<String>> {
+    ) -> Result<String> {
         let job = wake.job;
-        // Read once the wake before it is done: the person may have withdrawn consent meanwhile.
+        self.steward.doing.lock().unwrap().back = Some(job);
+        self.steward_changed();
+        // Said done also when the wake is dropped half way.
+        let _done = Awake { app: self, front: false };
+        let result = self.run_wake(wake, prompt).await;
+        self.note_failure(job, result.as_ref().err());
+        result
+    }
+
+    /// Run `wake` with `prompt` in a process of its own, in no lane: what a background wake runs,
+    /// and a preview of a collection. Its last words come back.
+    pub(super) async fn run_wake(self: &Arc<Self>, wake: &mut Wake, prompt: String) -> Result<String> {
+        // Read once the wake begins: the person may have withdrawn consent meanwhile.
         let settings = self.steward_settings()?;
         if !self.steward_ready(&settings) {
             bail!("管家还没有设置好：先选模型、填密钥，并同意读取信息");
         }
         let key = self.steward_key(&settings)?;
-        {
-            let mut doing = self.steward.doing.lock().unwrap();
-            if !begin()? {
-                return Ok(None);
-            }
-            *doing = Some(job);
-        }
-        self.steward_changed();
-        // Said done also when the wake is dropped half way (its WeChat answering stopped).
-        let _done = Awake(self);
-        let result = async {
-            let app = self.clone();
-            let dir = tokio::task::spawn_blocking(move || app.ensure_sidecar()).await??;
-            let l = self.language();
-            let c = self.clock();
-            let sources = self.db.list::<Source>()?;
-            let mut system = prompts::system(l, settings.name(), &sources, &c.now_line());
-            // Who the person is in their accounts, to tell them from others mentioning them.
-            let me: Vec<String> = self.steward_me(&settings)?.into_iter().map(|(m, _)| m).collect();
-            if !me.is_empty() {
-                system.push_str(&tr!(
-                    l,
-                    "\n\n用户在各处的名字和地址：{}",
-                    "\n\nThe person's names and addresses: {}",
-                    me.join(", ")
-                ));
-            }
-            let teams = if job.may_use(tools::Purpose::Team) { self.teams_prompt(&settings, l)? } else { None };
-            if let Some(teams) = &teams {
-                system.push_str("\n\n");
-                system.push_str(teams);
-            }
-            // What it may keep true: every wake that may change or close a follow-up sees them all.
-            if job.may_use(tools::Purpose::Keep) {
-                system.push_str(&self.open_follow_ups_text(l)?);
-            }
-            let start = json!({
-                "type": "start",
-                "api": settings.api,
-                "baseUrl": settings.endpoint(),
-                "model": settings.model,
-                "key": key,
-                "system": system,
-                "history": history,
-                "prompt": prompt,
-                "images": images,
-                "tools": tools::definitions(l, job, teams.is_some(), self.has_source_tools(), self.tidies_any()?),
-                // Only against a model that never stops: lookups are counted by the tools.
-                "maxTurns": 40,
-            });
-            let mut talk = WakeTalk { app: self, wake, l };
-            self.run_sidecar(&dir, &start, &mut talk, None).await
-        }
-        .await;
-        match &result {
-            Ok(_) => self.steward.failure.lock().unwrap().remove(&job),
-            Err(e) => {
-                let failed = super::Failure { at: now_ms(), why: format!("{e:#}") };
-                self.steward.failure.lock().unwrap().insert(job, failed)
-            }
+        let app = self.clone();
+        let dir = tokio::task::spawn_blocking(move || app.ensure_sidecar()).await??;
+        let l = self.language();
+        let (system, tools) = match &wake.collecting {
+            Some(c) => (self.collect_system(c, &settings, l)?, c.definitions(l)),
+            None => self.steward_system(wake.job, &settings, l)?,
         };
-        result.map(Some)
+        let start = json!({
+            "type": "start",
+            "api": settings.api,
+            "baseUrl": settings.endpoint(),
+            "model": settings.model,
+            "key": key,
+            "system": system,
+            "prompt": prompt,
+            "tools": tools,
+            "maxTurns": MAX_TURNS,
+            // How a context past the model's window is folded into a summary.
+            "compaction": prompts::compaction(l),
+        });
+        let mut talk = WakeTalk { app: self, wake, l };
+        self.run_sidecar(&dir, &start, &mut talk, None).await
     }
 
-    /// Write the brief now: collect, then wake the agent with what came in since the last brief.
-    /// One at a time: a second, while one is written, is refused.
-    pub async fn steward_brief(self: &Arc<Self>) -> Result<Value> {
-        use std::sync::atomic::Ordering::SeqCst;
-        if self.steward.briefing.swap(true, SeqCst) {
-            bail!("正在写简报，等这一份写完");
-        }
-        struct Writing<'a>(&'a std::sync::atomic::AtomicBool);
-        impl Drop for Writing<'_> {
-            fn drop(&mut self) {
-                self.0.store(false, std::sync::atomic::Ordering::SeqCst);
-            }
-        }
-        let _writing = Writing(&self.steward.briefing);
-        self.collect_steward(SourceKind::ALL).await?;
-        let l = self.language();
-        let since = self.db.latest_brief()?.map(|b| b.at).unwrap_or_else(|| now_ms() - 24 * 3600 * 1000);
-        let from = since;
+    /// Keep how the last `job` went: what went wrong and when, or nothing once one went well.
+    pub(super) fn note_failure(&self, job: Job, e: Option<&anyhow::Error>) {
+        let mut failure = self.steward.failure.lock().unwrap();
+        match e {
+            None => failure.remove(&job),
+            Some(e) => failure.insert(job, super::Failure { at: now_ms(), why: format!("{e:#}") }),
+        };
+    }
+
+    /// The system prompt of a run doing `job` and the tools it is given: who the steward is, the
+    /// sources, now, who the person is in their accounts, the teams when it may reach them and
+    /// the open follow-ups when it may keep them. Read anew for each run: the conversation's
+    /// agent stays, and what it is told of now goes with each of its runs.
+    pub(super) fn steward_system(
+        &self,
+        job: Job,
+        settings: &super::Settings,
+        l: crate::lang::Lang,
+    ) -> Result<(String, Value)> {
         let c = self.clock();
-        let new = tools::new_items(self, since, l)?;
-        let since = c.format(since, "%Y-%m-%d %H:%M");
-        let journal = [c.now - 24 * 3600 * 1000, c.now].map(|t| c.format(t, "%Y-%m-%d")).join(l.pick("、", ", "));
-        let id = new_id("b");
-        let prompt = prompts::brief(l, &since, &journal) + &new + &self.follow_up_teams(l)?;
-        let text = self.wake(Job::Brief, Some(&id), prompt, vec![]).await?;
-        let m =
-            Message { id, kind: MessageKind::Brief, text, at: now_ms(), via: Via::App, images: vec![], looked: vec![] };
-        // What came in for it, kept with it: items go (notifications after 30 days), the count stays.
-        let names: std::collections::HashMap<String, String> =
-            self.db.list::<Source>()?.into_iter().map(|s| (s.id.clone(), s.label(self.language()))).collect();
-        let collected: Vec<SourceCount> = self
-            .db
-            .items_seen_by_source(from, m.at + 1)?
-            .into_iter()
-            .map(|(source, count)| {
-                let name = names.get(&source).cloned().unwrap_or_default();
-                SourceCount { source, name, count }
-            })
-            .collect();
-        self.db.add_message(&m)?;
-        self.db.add_log(&LogEntry::new(LogData::Brief(BriefLog { brief: m.id.clone(), collected }), None, m.at))?;
-        self.weixin_brief_written(&m.id)?;
-        self.steward_changed();
-        Ok(json!({ "id": m.id }))
+        let sources = self.db.list::<Source>()?;
+        let mut system = prompts::system(l, settings.name(), &sources, &c.now_line());
+        // Who the person is in their accounts, to tell them from others mentioning them.
+        let me: Vec<String> = self.steward_me(settings)?.into_iter().map(|(m, _)| m).collect();
+        if !me.is_empty() {
+            system.push_str(&tr!(
+                l,
+                "\n\n用户在各处的名字和地址：{}",
+                "\n\nThe person's names and addresses: {}",
+                me.join(", ")
+            ));
+        }
+        let teams = if job.may_use(tools::Purpose::Team) { self.teams_prompt(settings, l)? } else { None };
+        if let Some(teams) = &teams {
+            system.push_str("\n\n");
+            system.push_str(teams);
+            // Where what it passed on stands, so it knows without a tool.
+            system.push_str(&self.teams_prompt_tail(settings, l)?);
+        }
+        // What it may keep true: every wake that may change or close a follow-up sees them all.
+        if job.may_use(tools::Purpose::Keep) {
+            system.push_str(&self.open_follow_ups_text(l)?);
+        }
+        // The teams a new follow-up may name.
+        if job.may_use(tools::Purpose::FollowUp) && teams.is_none() {
+            system.push_str(&self.follow_up_teams(l)?);
+        }
+        let tools = tools::definitions(l, job, teams.is_some(), self.has_source_tools(), self.tidies_any()?);
+        Ok((system, tools))
+    }
+
+    /// What the conversation's agent folded its context into (`summary`, reaching the message
+    /// `through`): kept, for the agent started next to go on from; as a tool writes, only while
+    /// the consent holds. A wake of its own has no conversation: its folds end with it.
+    pub(super) fn keep_steward_summary(&self, summary: &str, through: Option<&str>) {
+        let _acting = self.steward.acting.lock().unwrap();
+        if !self.steward_settings().is_ok_and(|s| self.steward_ready(&s)) {
+            return;
+        }
+        match self.db.keep_summary(summary, through, now_ms()) {
+            Ok(true) => self.steward_changed(),
+            Ok(false) => {}
+            Err(e) => crate::config::log(format!("管家的对话摘要没有存下：{e:#}")),
+        }
     }
 
     /// Delete a brief the person no longer wants; its row in the log stays, so today's is not
@@ -340,15 +345,17 @@ impl App {
     /// is answering, or the answer would come back to a cleared conversation.
     pub fn clear_steward_messages(&self) -> Result<Value> {
         {
-            // Under `doing`'s lock, as an answer begins (`wake_held`): it begins before and this
-            // waits for it, or this comes first and it finds its message gone.
+            // Under `doing`'s lock, as an answer begins (`conversation_run`): it begins before and
+            // this waits for it, or this comes first and it finds its message gone.
             let doing = self.steward.doing.lock().unwrap();
-            if *doing == Some(Job::Reply) {
+            if doing.front.is_some() {
                 bail!("它正在回复，等回完再清空");
             }
             self.db.clear_conversation()?;
             crate::layout::remove(&self.cfg.layout.steward_images());
         }
+        // Its agent ends with it: the next message begins anew.
+        self.end_steward_conversation();
         self.steward_changed();
         Ok(json!({ "ok": true }))
     }
@@ -361,8 +368,8 @@ impl App {
         said.images = self.keep_steward_images(&said.id, images.into_iter().map(|(c, _)| c).collect())?;
         self.db.add_message(&said)?;
         self.steward_changed();
-        let reply = self.steward_answer(&said, || true).await?.context("对话清空了，这句不再回答")?;
-        Ok(json!({ "id": reply.id }))
+        let answer = self.steward_answer(&said, || true).await?.context("对话清空了，这句不再回答")?;
+        Ok(json!({ "id": answer.reply.id }))
     }
 
     /// What the person said `via` the app or WeChat, as a message of the conversation to keep,
@@ -424,133 +431,81 @@ impl App {
             .collect()
     }
 
-    /// Answer the person's message `said`, once kept: wake the agent with the conversation as
-    /// history (today's, and back to `said` when it is older; what was answered before, not what
-    /// waits after it) and keep its answer, said the same way. The one way any message is
-    /// answered, from the app or WeChat. Decided once its turn to wake comes: none, and no wake,
-    /// when the conversation was cleared meanwhile or the caller no longer wants it (`still`).
-    pub(crate) async fn steward_answer(
-        self: &Arc<Self>,
-        said: &Message,
-        still: impl Fn() -> bool,
-    ) -> Result<Option<Message>> {
-        // The person goes first: a judgment under way stops, none starts until they are answered.
-        let _first = self.steward_foreground()?;
-        let one = self.steward.busy.lock().await;
-        // Words that send a draft or set it aside are Janus's to read, not the model's.
-        if let Some(reply) = self.answer_draft_words(said, &still)? {
-            return Ok(Some(reply));
-        }
-        let (midnight, _) = self.clock().today();
-        let earlier = self.db.messages(midnight.min(said.at))?;
-        let Some(at) = earlier.iter().position(|m| m.id == said.id) else { return Ok(None) };
-        let history: Vec<Value> = earlier
-            .iter()
-            .enumerate()
-            // A message the person wrote after this one waits for its own answer.
-            .filter(|(i, m)| *i != at && !(m.kind == MessageKind::User && *i > at))
-            .map(|(_, m)| m)
-            .collect::<Vec<_>>()
-            .into_iter()
-            .rev()
-            .take(HISTORY_MAX)
-            .rev()
-            .map(|m| {
-                let role = if m.kind == MessageKind::User { "user" } else { "assistant" };
-                json!({ "role": role, "text": prompts::with_pictures(self.language(), &m.text, m.images.len()) })
-            })
-            .collect();
-        let id = new_id("a");
-        let l = self.language();
-        let mut prompt = prompts::reply(l, &said.text, said.via, said.images.len());
-        prompt.push_str(&self.teams_prompt_tail(&self.steward_settings()?, l)?);
-        let images = self.steward_images_of(said);
-        // Checked again as the wake begins: the conversation may be cleared just before.
-        let begin = || Ok(self.db.has_message(&said.id)? && still());
-        let mut wake = Wake::new(Job::Reply, Some(id.clone()), Some(said.clone()));
-        let Some(reply) = self.wake_held(&one, &mut wake, prompt, history, images, begin).await? else {
-            return Ok(None);
-        };
-        let m = Message {
-            id,
-            kind: MessageKind::Reply,
-            text: reply,
-            at: now_ms(),
-            via: said.via,
-            images: vec![],
-            looked: wake.looked,
-        };
-        let kept = self.db.add_reply(&said.id, &m)?;
-        self.steward_changed();
-        Ok(kept.then_some(m))
-    }
-
-    /// Try the model settings with one short answer: the answer, and how long it took, to the
-    /// tenth of a second, so the person sees how fast the model is.
+    /// Try the model settings with one short answer, in a process of its own with no tools: the
+    /// answer, and how long it took, to the tenth of a second, so the person sees how fast the
+    /// model is. Neither lane waits for it, and what went wrong is only said here.
     pub async fn test_steward(self: &Arc<Self>) -> Result<Value> {
         let l = self.language();
+        let settings = self.steward_settings()?;
+        if !self.steward_ready(&settings) {
+            bail!("管家还没有设置好：先选模型、填密钥，并同意读取信息");
+        }
+        let key = self.steward_key(&settings)?;
         let start = std::time::Instant::now();
-        let text = self.wake(Job::Test, None, prompts::test(l), vec![]).await?;
+        let app = self.clone();
+        let dir = tokio::task::spawn_blocking(move || app.ensure_sidecar()).await??;
+        let line = json!({
+            "type": "start",
+            "api": settings.api,
+            "baseUrl": settings.endpoint(),
+            "model": settings.model,
+            "key": key,
+            "system": "",
+            "prompt": prompts::test(l),
+            "tools": [],
+            "maxTurns": 1,
+        });
+        let text = self.run_sidecar(&dir, &line, &mut NoTools, None).await?;
         let secs = start.elapsed().as_secs_f64();
         Ok(json!({ "reply": text, "took": tr!(l, "用时 {secs:.1} 秒", "took {secs:.1} s") }))
     }
 
     /// Every minute: settle the conflicts with the person's Git repository when some wait; else
-    /// write the daily brief once its time has come and today has none yet; else
-    /// inspect the wiki once a night (late, when the Mac slept through 03:00); else look at a
-    /// folder to tidy once its day or week has passed; else look over what came in once the
-    /// person's interval has passed.
+    /// when the daily brief is due, look over what came in and then ask the conversation's agent
+    /// for it; else review the wiki once a night (late, when the Mac slept through 03:00); else
+    /// look over what came in once the person's interval has passed. Background work is one at
+    /// a time; the conversation goes on beside it.
     pub async fn steward_tick(self: &Arc<Self>) -> Result<()> {
         // What the person wrote in their own editor becomes theirs once they leave it a while.
         crate::config::logged(self.sync_wiki(), "wiki not committed");
         let s = self.steward_settings()?;
-        if !self.steward_ready(&s) || self.steward.doing.lock().unwrap().is_some() {
+        if !self.steward_ready(&s) {
+            return Ok(());
+        }
+        self.remind_due_follow_ups()?;
+        if self.steward.doing.lock().unwrap().back.is_some() {
             return Ok(());
         }
         // Conflicts with the person's repository hold its sync back: settled before anything else.
         if self.merge_due() {
             return self.steward_merge().await;
         }
-        if let Some(at) = s.brief_at.map(super::DayMinute::get) {
-            let (midnight, minute) = self.clock().today();
-            // Written today, even if the person deleted it since.
-            let done_today = self.db.latest_log(LogKind::Brief)?.is_some_and(|e| e.at >= midnight);
-            // A brief that failed today is not tried again every minute: the next try is
-            // tomorrow, or by hand.
-            let failed = self.steward.failure.lock().unwrap().get(&Job::Brief).is_some_and(|f| f.at >= midnight);
-            let writing = self.steward.briefing.load(std::sync::atomic::Ordering::SeqCst);
-            if minute >= at && !done_today && !failed && !writing {
-                self.steward_brief().await?;
-                return Ok(());
-            }
-        }
-        if let Some(since) = self.inspect_due()? {
-            self.steward_inspect(since).await?;
+        if self.brief_due(&s)? {
+            // The brief reads what the look made of what came in; a look that fails holds it
+            // back no longer than this once.
+            crate::config::logged(self.organize_since_last(None).await, "organize before the brief");
+            self.ask_brief()?;
             return Ok(());
         }
-        if let Some(folder) = self.tidy_due()? {
-            self.steward_tidy(&folder).await?;
-            return Ok(());
+        if let Some(since) = self.review_due()? {
+            return self.steward_review(since).await;
         }
         let every = i64::from(s.organize_minutes) * 60 * 1000;
         let began = *self.steward.organized.lock().unwrap();
         match (self.organized_until()?, began) {
             // Before any look went well, the first comes at once and goes a month back: the
             // person sees who it thinks they are without waiting. Tried again each interval.
-            (None, None) => self.steward_organize(now_ms() - FIRST_LOOK_MS, true).await?,
+            (None, None) => self.organize_since_last(None).await?,
             // Since the service started (or the interval changed), a whole interval first.
             (Some(_), None) => *self.steward.organized.lock().unwrap() = Some(now_ms()),
-            (since, Some(last)) if now_ms() - last >= every => match since {
-                Some(since) => self.steward_organize(since, false).await?,
-                None => self.steward_organize(now_ms() - FIRST_LOOK_MS, true).await?,
-            },
+            (_, Some(last)) if now_ms() - last >= every => self.organize_since_last(None).await?,
             _ => {}
         }
         Ok(())
     }
 
-    /// Where the next look over what came in reads from: where the last one that went well
-    /// began; none before the first.
+    /// Where the next look over what came in reads from: up to where the last one that went
+    /// well read; none before the first.
     pub(crate) fn organized_until(&self) -> Result<Option<i64>> {
         Ok(self.db.latest_log(LogKind::Organized)?.and_then(|e| match e.data {
             LogData::Organized(o) => Some(o.until),
@@ -558,74 +513,61 @@ impl App {
         }))
     }
 
-    /// The settings, when the steward may start a wake the person asked for now: set up, and
-    /// at nothing else.
-    pub(super) fn free_now(&self) -> Result<super::Settings> {
+    /// The person asks it to look over what came in now, not at the next interval: since the
+    /// last look (a month back before the wiki has been made), with folder source `folder` when
+    /// they asked from its card. It goes on its own, and the page follows it through the
+    /// steward's events: a look can take longer than a request waits.
+    pub fn steward_organize_now(self: &Arc<Self>, folder: Option<String>) -> Result<Value> {
         let s = self.steward_settings()?;
         if !self.steward_ready(&s) {
             bail!("管家还没有设置好：先选模型、填密钥，并同意读取信息");
         }
-        if self.steward.doing.lock().unwrap().is_some() {
-            bail!("管家正在忙，等这一件做完再来");
+        if let Some(id) = &folder {
+            let source = self.db.get::<Source>(id)?.context("没有这个信息源")?;
+            if source.kind != SourceKind::Folder || source.tidy == super::TidyEvery::Off {
+                bail!("先在这个文件夹上选每天或每周整理");
+            }
         }
-        Ok(s)
+        let app = self.clone();
+        tokio::spawn(async move {
+            crate::config::logged(app.organize_since_last(folder).await, "organize now");
+        });
+        Ok(json!({ "ok": true }))
     }
 
-    /// The person asks it to look over what came in now, not at the next interval: since the
-    /// last look (a month back before the wiki has been made). It goes on its own, and the page
-    /// follows it through the steward's events: a look can take longer than a request waits.
-    pub fn steward_organize_now(self: &Arc<Self>) -> Result<Value> {
-        self.free_now()?;
+    /// Look over what came in since the last look that went well (a month back before the
+    /// first), with folder `folder`, or else the first folder due.
+    async fn organize_since_last(self: &Arc<Self>, folder: Option<String>) -> Result<()> {
         let until = self.organized_until()?;
-        let first = until.is_none();
         let since = until.unwrap_or_else(|| now_ms() - FIRST_LOOK_MS);
-        let app = self.clone();
-        tokio::spawn(async move {
-            crate::config::logged(app.steward_organize(since, first).await, "organize now");
-        });
-        Ok(json!({ "ok": true }))
+        self.steward_organize(since, until.is_none(), folder).await
     }
 
-    /// The person asks it to inspect the wiki now, not tonight: what changed since the last
-    /// inspection (a day back before the first). It goes on its own, like a look.
-    pub fn steward_inspect_now(self: &Arc<Self>) -> Result<Value> {
-        self.free_now()?;
-        if !self.wiki().exists() {
-            bail!("Wiki 还没有页，没有可以巡检的");
-        }
-        let since = self.last_inspection()?.unwrap_or_else(|| now_ms() - DAY_MS);
-        let app = self.clone();
-        tokio::spawn(async move {
-            crate::config::logged(app.steward_inspect(since).await, "inspect now");
-        });
-        Ok(json!({ "ok": true }))
-    }
-
-    /// When the wiki was last inspected; none in the last month.
-    fn last_inspection(&self) -> Result<Option<i64>> {
+    /// When the wiki was last reviewed; none in the last month.
+    fn last_review(&self) -> Result<Option<i64>> {
         let since = now_ms() - FIRST_LOOK_MS;
-        Ok(self.db.log_between(since, i64::MAX)?.iter().filter(|e| e.kind() == LogKind::Inspected).map(|e| e.at).max())
+        Ok(self.db.log_between(since, i64::MAX)?.iter().filter(|e| e.kind() == LogKind::Reviewed).map(|e| e.at).max())
     }
 
-    /// Whether tonight's inspection is due, and since when to look: once a night, from 03:00 (or
-    /// once the Mac wakes after it), when the wiki changed between the last inspection (a day
-    /// back before the first) and that night. Looked into once a night, whatever it finds.
-    fn inspect_due(&self) -> Result<Option<i64>> {
+    /// Whether tonight's review is due, and since when to look: once a night, from 03:00 (or
+    /// once the Mac wakes after it), when the wiki changed between the last review (a day back
+    /// before the first) and that night. Looked into once a night, whatever it finds.
+    fn review_due(&self) -> Result<Option<i64>> {
         let (midnight, minute) = self.clock().today();
-        self.inspect_due_for(inspect_slot(midnight, minute))
+        self.review_due_for(review_slot(midnight, minute))
     }
 
-    /// `inspect_due` for the inspection of `night` (that night's 03:00).
-    pub(crate) fn inspect_due_for(&self, night: i64) -> Result<Option<i64>> {
+    /// `review_due` for the review of `night` (that night's 03:00).
+    pub(crate) fn review_due_for(&self, night: i64) -> Result<Option<i64>> {
         {
-            let mut checked = self.steward.inspect_checked.lock().unwrap();
+            let mut checked = self.steward.review_checked.lock().unwrap();
             if *checked == Some(night) {
                 return Ok(None);
             }
             *checked = Some(night);
         }
         let store = self.wiki();
-        let last = self.last_inspection()?;
+        let last = self.last_review()?;
         if !store.exists() || last.is_some_and(|t| t >= night) {
             return Ok(None);
         }
@@ -633,41 +575,40 @@ impl App {
         Ok((!store.log_between(since, night).is_empty()).then_some(since))
     }
 
-    /// Inspect the wiki as it is, what changed since `since` first: wake the agent to merge
-    /// what says the same, update or retract what went stale, and link what is related, with
-    /// Janus's checks. Logged, and appended to `log.md` even when nothing needed changing.
-    pub async fn steward_inspect(self: &Arc<Self>, since: i64) -> Result<()> {
+    /// Review the wiki as it is, what changed since `since` first: wake the agent to merge what
+    /// says the same, update or retract what went stale, link what is related and keep the open
+    /// follow-ups true, with Janus's checks. Logged, and appended to `log.md` even when nothing
+    /// needed changing.
+    pub async fn steward_review(self: &Arc<Self>, since: i64) -> Result<()> {
         let l = self.language();
         let c = self.clock();
         let started = now_ms();
         let prompt =
-            prompts::inspect(l, &c.format(since, "%Y-%m-%d %H:%M"), &super::wiki::me_name(l), &self.wiki_lint(l));
-        let heading = tr!(l, "{} 巡检", "{} inspection", c.format(started, "%Y-%m-%d %H:%M"));
-        let lines = self
-            .wiki_wake(Job::Inspect, prompt, false, &heading, Some(tr!(l, "没有要改的", "Nothing needed changing")))
-            .await?;
-        self.db.add_log(&LogEntry::new(LogData::Inspected(InspectedLog { changed: lines.len() }), None, now_ms()))?;
+            prompts::review(l, &c.format(since, "%Y-%m-%d %H:%M"), &super::wiki::me_name(l), &self.wiki_lint(l));
+        let heading = tr!(l, "{} 回看", "{} review", c.format(started, "%Y-%m-%d %H:%M"));
+        let one = self.steward.busy.lock().await;
+        let mut wake = Wake::new(Job::Review, None, None);
+        let woke = self.wake_held(&one, &mut wake, prompt).await;
+        let lines =
+            self.append_wiki_lines(&wake, &heading, &woke, Some(tr!(l, "没有要改的", "Nothing needed changing")))?;
+        drop(one);
+        woke?;
+        self.db.add_log(&LogEntry::new(LogData::Reviewed(ReviewedLog { changed: lines }), None, now_ms()))?;
         self.steward_changed();
         Ok(())
     }
 
-    /// Wake the agent for the wiki (`job`, the `first` look marking no page new) and append what
-    /// it did to `log.md` under `heading`, or `nothing` when it changed nothing and that is
-    /// worth a line: the lines it did.
-    async fn wiki_wake(
-        self: &Arc<Self>,
-        job: Job,
-        prompt: String,
-        first: bool,
+    /// Append what wake `wake` did to the wiki to `log.md` under `heading`, or `nothing` when it
+    /// changed nothing and that is worth a line: how many lines it did.
+    fn append_wiki_lines(
+        &self,
+        wake: &Wake,
         heading: &str,
+        woke: &Result<String>,
         nothing: Option<String>,
-    ) -> Result<Vec<String>> {
-        // Held through the wake and its log: what the wake did to the wiki is its own.
-        let one = self.steward.busy.lock().await;
-        let mut wake = Wake { first_look: first, ..Wake::new(job, None, None) };
-        let woke = self.wake_held(&one, &mut wake, prompt, vec![], vec![], || Ok(true)).await;
-        let lines = wake.wiki_lines;
-        let written = match (lines.is_empty(), &nothing, &woke) {
+    ) -> Result<usize> {
+        let lines = &wake.wiki_lines;
+        let written = match (lines.is_empty(), &nothing, woke) {
             (false, _, _) => lines.clone(),
             (true, Some(n), Ok(_)) => vec![n.clone()],
             _ => vec![],
@@ -676,46 +617,72 @@ impl App {
             let _wiki = self.steward.wiki.lock().unwrap();
             self.wiki().append_log(heading, &written)?;
         }
-        drop(one);
         self.steward_changed();
-        woke.map(|_| lines)
+        Ok(lines.len())
     }
 
     /// Look over what came in since `since` (the `first` look, a month back, marks no page new to
-    /// the person): collect, and when anything is new, wake the agent to keep the wiki up to date
-    /// No brief is written; what it changed is logged as
-    /// always, and appended to the wiki's `log.md` with the pages it let be. A failure is not
-    /// retried before the next interval.
-    pub async fn steward_organize(self: &Arc<Self>, since: i64, first: bool) -> Result<()> {
+    /// the person), at most `LOOK_MAX` items, with folder source `folder` or else the first folder
+    /// due to be tidied: collect, then, when there is anything, wake the agent to note what the
+    /// person must follow up, keep the wiki up to date and propose a plan for the folder. Logged,
+    /// and appended to the wiki's `log.md` with the pages it let be. A failure is tried again at
+    /// the next interval, from the same place and with the same folder.
+    pub async fn steward_organize(self: &Arc<Self>, since: i64, first: bool, folder: Option<String>) -> Result<()> {
         let started = now_ms();
         *self.steward.organized.lock().unwrap() = Some(started);
         self.collect_steward(SourceKind::ALL).await?;
-        // New is what came in since (when collected), not what happened since: a file copied
-        // with its old date, a notification read after the service was down, are new too.
-        let until = now_ms();
-        let (_, count) = self.db.items_seen_since(since, 0)?;
-        if count == 0 {
-            *self.steward.looked.lock().unwrap() = Some(now_ms());
-            // Nothing to look at is not a failure to look.
-            self.steward.failure.lock().unwrap().remove(&Job::Organize);
-            return Ok(());
-        }
         let l = self.language();
         let c = self.clock();
+        // New is what came in since (when collected), not what happened since: a file copied
+        // with its old date, a notification read after the service was down, are new too.
+        let look = self.db.items_to_look(since, LOOK_MAX)?;
+        let until = look.until.unwrap_or_else(now_ms);
+        let folder = match folder {
+            Some(id) => Some(id),
+            None => self.tidy_due()?,
+        };
+        let folder = match folder.map(|id| (self.tidy_part(&id, &c, l), id)) {
+            Some((Ok(part), _)) => Some(part),
+            // A folder that cannot be listed (gone, no access) waits for its next period; its
+            // card says what went wrong in collecting it.
+            Some((Err(e), id)) => {
+                crate::config::log(format!("管家没能看文件夹 {id}：{e:#}"));
+                self.tidy_unlisted(&id)?;
+                None
+            }
+            None => None,
+        };
+        if look.items.is_empty() && folder.is_none() {
+            *self.steward.looked.lock().unwrap() = Some(now_ms());
+            // Nothing to look at is not a failure to look.
+            self.note_failure(Job::Organize, None);
+            return Ok(());
+        }
         let prompt = prompts::organize(l, &c.format(since, "%Y-%m-%d %H:%M"), &super::wiki::me_name(l))
-            + &tools::new_items(self, since, l)?;
-        let woke = self.wiki_wake(Job::Organize, prompt, first, &c.format(started, "%Y-%m-%d %H:%M"), None).await;
+            + &tools::items_text(self, &look.items, look.more, l)?
+            + folder.as_ref().map(|f| f.prompt.as_str()).unwrap_or_default();
+        let heading = c.format(started, "%Y-%m-%d %H:%M");
+        let one = self.steward.busy.lock().await;
+        let mut wake = Wake { first_look: first, ..Wake::new(Job::Organize, None, None) };
+        let woke = self.wake_held(&one, &mut wake, prompt).await;
+        self.append_wiki_lines(&wake, &heading, &woke, None)?;
         *self.steward.looked.lock().unwrap() = Some(now_ms());
+        drop(one);
         woke?;
-        // Read up to where this look began: the next reads on from there. A look that failed
-        // leaves it, and the next tries the same again.
+        if let Some(f) = &folder {
+            self.tidy_looked(f, &wake)?;
+        }
+        // Read up to where this look's items end: the next reads on from there. A look that
+        // failed leaves it, and the next tries the same again.
+        let count = look.items.len();
         self.db.add_log(&LogEntry::new(LogData::Organized(OrganizedLog { since, until, count }), None, now_ms()))?;
+        self.steward_changed();
         Ok(())
     }
 
     /// Collect the sources of `kinds`, while the steward is set up: notifications every minute,
-    /// the others every quarter hour. Notifications' words past their 30 days are cleared first,
-    /// set up or not.
+    /// the others at their pace. Notifications' words past their 30 days are cleared first, set
+    /// up or not.
     pub async fn steward_collect_tick(self: &Arc<Self>, kinds: &[SourceKind]) -> Result<()> {
         if kinds.contains(&SourceKind::Notifications) {
             self.expire_steward_notices()?;
@@ -785,9 +752,8 @@ impl App {
                 LogData::Suggested(_)
                 | LogData::Organized(_)
                 | LogData::Brief(_)
-                | LogData::Inspected(_)
-                | LogData::Judged(_)
-                | LogData::Digest(_)
+                | LogData::Reviewed(_)
+                | LogData::Collected(_)
                 | LogData::Drafted(_)
                 | LogData::Relayed(_)
                 | LogData::Answered(_)
@@ -796,5 +762,14 @@ impl App {
             })
         })();
         why.unwrap_or_else(|e| Some(format!("{e:#}")))
+    }
+}
+
+/// A run with no tools: a test of the model settings.
+struct NoTools;
+
+impl super::sidecar::Talk for NoTools {
+    async fn tool(&mut self, name: &str, _args: &Value) -> (String, bool) {
+        (format!("no tool {name}"), true)
     }
 }

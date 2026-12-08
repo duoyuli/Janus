@@ -17,7 +17,7 @@ FAKE = os.path.join(ROOT, "backend", "testdata", "fake_connector.py")
 
 @scenario("connectors", own=True, budget=60)
 def connectors(ctx, c):
-    """管家连账号：「管家认得的你」在设置 › 管家里存上；GitHub 先说明会读什么，在浏览器里授权后回到本机，预览写明收进几条、跳过几条，连上后卡片写收进和跳过的条数，跳过的一类改成以后收；Gmail 填邮箱和应用专用密码，密码错时表单说要用应用专用密码，填对后收进主要和发出的邮件，GitHub 的通知邮件跳过；Notion 在浏览器里登录后回到本机，收进页面；自己的服务器只查不收，只勾了只读工具；退出 GitHub 的登录后卡片说需要登录；应用专用密码只在密钥文件里，日志、数据库和应用都看不到，邮件服务器只被读；应用显示的每一块都和服务端的视图一致"""
+    """管家连账号：「管家认得的你」在设置 › 管家里存上；GitHub 先说明会收什么，在浏览器里授权后回到本机，「想收什么」先填着默认的一段话，预览让收集的 Agent 跑一遍、写明收进几条、跳过几条，连上后卡片写今天收进的条数和每条跳过的原因，「以后收这类」在想收什么后面加一句；Gmail 填邮箱和应用专用密码，密码错时表单说要用应用专用密码，填对后收进主要和发出的邮件，GitHub 的通知邮件由收集的 Agent 跳过并写明原因；Notion 在浏览器里登录后回到本机，收进页面；自己的服务器只查不收，只勾了只读工具；退出 GitHub 的登录后卡片说需要登录；应用专用密码只在密钥文件里，日志、数据库和应用都看不到，邮件服务器只被读；应用显示的每一块都和服务端的视图一致"""
     d = ctx.path("connectors")
     log = os.path.join(d, "servers.log")
     proc = subprocess.Popen([ctx.python, FAKE, log], stdout=subprocess.PIPE, text=True)
@@ -80,7 +80,10 @@ def run(ctx, c, base, log):
     c(st["flow"]["account"] == "@wanglei" and st["ready"], "浏览器授权后回到本机：表单写着登录的账号 @wanglei")
     app.do("shot steward-connect-login")
     c(drawn(app.picture("steward-connect-login")), "应用：GitHub 授权过的一步画出来了（steward-connect-login.png）")
-    sheet("到了读什么", lambda s: s["step"] == "reads", "steward-connect-next")
+    st = sheet("到了想收什么", lambda s: s["step"] == "want", "steward-connect-next")
+    c(st["want"] and st["want"] == st["flow"]["want"]["default"], f"「想收什么」先填着 GitHub 默认的一段话（{st['want']}）")
+    app.do("shot steward-connect-want")
+    c(drawn(app.picture("steward-connect-want")), "应用：填想收什么的一步画出来了（steward-connect-want.png）")
     st = sheet("预览", lambda s: s["step"] == "preview" and s["preview"] is not None, "steward-connect-next")
     c("收进 2，跳过 3" in st["preview"]["line"], f"预览按现在的设置算：收进 2，跳过 3（{st['preview']['line']}）")
     app.do("shot steward-connect-preview")
@@ -90,18 +93,19 @@ def run(ctx, c, base, log):
 
     gh = same_card("GitHub 的卡片收完第一遍", "GitHub", lambda k: k["status"]["kind"] == "ok" and k["today"]["line"])
     card = gh["connector"]
-    c(card["today"]["line"] == "收进 2 · 跳过 3", f"卡片写今天收进和跳过的条数（{card['today']['line']}）")
+    c(card["today"]["line"] == "今天收进 2 条" and len(card["today"]["skipped"]) == 3 and all(r["reason"] for r in card["today"]["skipped"]),
+      f"卡片写今天收进的条数，跳过的 3 条各写着原因（{card['today']['line']}）")
     c([r["title"] for r in card["recent"]] == ["Fix race in session pool", "Add the Gmail connector"]
       and card["recent"][0]["link"].endswith("/pull/482"), "收进来的条目带着链接")
     app.do("steward-source-open " + gh["id"], "steward-skipped " + gh["id"], "shot steward-connector-card")
     c(drawn(app.picture("steward-connector-card")), "应用：GitHub 的卡片和跳过的条目画出来了（steward-connector-card.png）")
-    reads = card["reads"]
+    want = card["want"]["text"]
+    first = card["today"]["skipped"][0]
     app.do("steward-allow " + gh["id"])
-    gh = same_card("跳过的一类改成以后收", "GitHub", lambda k: k["reads"] != reads)
-    allowed = [r["title"] for r in card["today"]["skipped"] if r["allow"]][0]
-    still = {r["title"]: r for r in gh["connector"]["today"]["skipped"]}
-    c(gh["connector"]["reads"] != reads and still[allowed]["allow"] is None,
-      f"「以后收这类」改了 GitHub 读什么，「{allowed}」那一行不再提供这个按钮")
+    gh = same_card("跳过的一条改成以后收", "GitHub", lambda k: k["want"]["text"] != want)
+    added = f"像「{first['title']}」这类也要收（之前因为「{first['reason']}」跳过了）。"
+    c(gh["connector"]["want"]["text"].endswith(added) and first["title"] not in [r["title"] for r in gh["connector"]["today"]["skipped"]],
+      f"「以后收这类」在想收什么后面加了一句，「{first['title']}」不再列在跳过的里")
 
     # Gmail with an app password: a wrong one said so; as Google shows it, in groups of four.
     st = sheet("到了填应用专用密码的一步", lambda s: s["step"] == "password" and s["flow"] is not None,
@@ -113,15 +117,15 @@ def run(ctx, c, base, log):
       f"密码错：表单说要用应用专用密码，停在这一步（{st['flow']['error']}）")
     app.do("shot steward-connect-password")
     c(drawn(app.picture("steward-connect-password")), "应用：填应用专用密码的一步画出来了（steward-connect-password.png）")
-    st = sheet("密码对了", lambda s: s["step"] == "reads", "steward-connect-set password abcd efgh ijkl mnop", "steward-connect-next")
+    st = sheet("密码对了", lambda s: s["step"] == "want", "steward-connect-set password abcd efgh ijkl mnop", "steward-connect-next")
     c(st["flow"]["account"] == "me@example.com" and "me@example.com" in st["flow"]["signedLine"], "密码对了：往下走，写着连上的邮箱")
     st = sheet("Gmail 的预览", lambda s: s["step"] == "preview" and s["preview"] is not None, "steward-connect-next")
     c("收进 2，跳过 2" in st["preview"]["line"], f"Gmail 预览：收进 2，跳过 2（{st['preview']['line']}）")
     c(app.do("steward-connect-next")["stewardConnect"] is None, "Gmail 连上了：表单关上")
     gm = same_card("Gmail 的卡片收完第一遍", "Gmail", lambda k: k["status"]["kind"] == "ok" and k["today"]["line"])
     card = gm["connector"]
-    c(card["today"]["line"] == "收进 2 · 跳过 2" and "GitHub" in card["dedupe"][0]["line"],
-      f"Gmail 收进主要和发出的邮件，GitHub 的通知邮件只从 GitHub 收（{card['today']['line']}）")
+    c(card["today"]["line"] == "今天收进 2 条" and any("GitHub" in r["reason"] for r in card["today"]["skipped"]),
+      f"Gmail 收进主要和发出的邮件，GitHub 的通知邮件跳过并写明 GitHub 那边已经收了（{card['today']['line']}）")
 
     # Notion: signed in through the browser, which comes back to this Mac.
     st = sheet("到了 Notion 登录的一步", lambda s: s["step"] == "login" and s["flow"] is not None,

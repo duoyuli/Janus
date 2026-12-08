@@ -35,7 +35,7 @@ def data(now, notes_allowed):
 
 @scenario("apple-apps", own=True, budget=40)
 def apple_apps(ctx, c):
-    """管家读这台 Mac 上的日历、提醒事项和备忘录：添加菜单里和系统通知放在一起；日历先说明会读什么、不读通讯录，「允许访问」这一步在点按钮之前不问 macOS、不能往下走，点了以后 macOS 允许，表单写「macOS 已允许」；预览收进 2、跳过 1（节假日），连上后卡片写收进和跳过的条数，没有「退出登录」，收回授权要去系统设置；备忘录 macOS 不允许时表单说去「自动化 › Janus」里打开，给出打开系统设置的按钮，在系统设置里打开后再检查一次就能往下走，收进改过的、跳过空的；应用显示的每一块都和服务端的视图一致"""
+    """管家读这台 Mac 上的日历、提醒事项和备忘录：添加菜单里和系统通知放在一起；日历先说明会读什么、不读通讯录，「允许访问」这一步在点按钮之前不问 macOS、不能往下走，点了以后 macOS 允许，表单写「macOS 已允许」；按固定的规则读，预览收进 2（节假日不收，也不列成跳过），连上后卡片写今天收进的条数，没有「退出登录」，收回授权要去系统设置；备忘录 macOS 不允许时表单说去「自动化 › Janus」里打开，给出打开系统设置的按钮，在系统设置里打开后再检查一次就能往下走，收进改过的、空的不收；应用显示的每一块都和服务端的视图一致"""
     d = ctx.path("apple-apps")
     os.makedirs(d, exist_ok=True)
     file = os.path.join(d, "apple.json")
@@ -92,13 +92,14 @@ def run(ctx, c, file, now):
     st = sheet("macOS 允许了", lambda s: s["flow"]["signed"] == "done", "steward-connect-allow")
     c(st["ready"] and "macOS 已允许" in st["flow"]["signedLine"] and asked().count("calendar allow") == 1,
       f"点了以后问了 macOS 一次，表单写「{st['flow']['signedLine']}」")
-    st = sheet("日历的预览", lambda s: s["step"] == "preview" and s["preview"] is not None, "steward-connect-next", "steward-connect-next")
-    c("收进 2，跳过 1" in st["preview"]["line"], f"预览：收进 2，跳过 1（{st['preview']['line']}）")
+    st = sheet("日历的预览", lambda s: s["step"] == "preview" and s["preview"] is not None, "steward-connect-next")
+    c(st["preview"]["line"] == "过去一天和之后两周：收进 2" and not st["preview"]["skipped"],
+      f"预览按固定的规则读：收进 2，节假日不收也不列出来（{st['preview']['line']}）")
     c(app.do("steward-connect-next")["stewardConnect"] is None, "日历连上了：表单关上")
     cal = same_card("日历的卡片收完第一遍", "日历", lambda k: k["status"]["kind"] == "ok" and k["today"]["line"])
     card = cal["connector"]
-    c(card["today"]["line"] == "收进 2 · 跳过 1" and not card["canSignOut"] and "隐私与安全性 › 日历" in card["revoke"],
-      f"卡片写收进 2、跳过 1，没有退出登录，收回授权去系统设置（{card['today']['line']}）")
+    c(card["today"]["line"] == "今天收进 2 条" and not card["today"]["skipped"] and not card["canSignOut"] and "隐私与安全性 › 日历" in card["revoke"],
+      f"卡片写今天收进 2 条，没有退出登录，收回授权去系统设置（{card['today']['line']}）")
     st = app.until(lambda s: s.get("steward") is not None and s["steward"]["setup"]["parts"] == server()["setup"]["parts"],
                    "应用的添加菜单跟上服务端", "open steward")
     part = st["steward"]["setup"]["parts"][1]
@@ -120,10 +121,10 @@ def run(ctx, c, file, now):
         json.dump(data(now, notes_allowed=True), f, ensure_ascii=False)
     st = sheet("再检查一次", lambda s: s["flow"]["signed"] == "done", "steward-connect-allow")
     c(st["ready"] and st["flow"]["allow"]["settings"] is None, "在系统设置里打开后再检查一次：可以往下走")
-    sheet("备忘录的预览", lambda s: s["step"] == "preview" and s["preview"] is not None, "steward-connect-next", "steward-connect-next")
+    sheet("备忘录的预览", lambda s: s["step"] == "preview" and s["preview"] is not None, "steward-connect-next")
     c(app.do("steward-connect-next")["stewardConnect"] is None, "备忘录连上了：表单关上")
     notes = same_card("备忘录的卡片收完第一遍", "备忘录", lambda k: k["status"]["kind"] == "ok" and k["today"]["line"])
-    c(notes["connector"]["today"]["line"] == "收进 1 · 跳过 1" and notes["connector"]["recent"][0]["title"] == "2027 年计划",
-      f"备忘录收进改过的、跳过空的（{notes['connector']['today']['line']}）")
+    c(notes["connector"]["today"]["line"] == "今天收进 1 条" and [r["title"] for r in notes["connector"]["recent"]] == ["2027 年计划"],
+      f"备忘录收进改过的，空的不收（{notes['connector']['today']['line']}）")
     app.do("open steward", "steward-page sources", "shot steward-apple-apps")
     c(drawn(app.picture("steward-apple-apps")), "应用：日历和备忘录的卡片画出来了（steward-apple-apps.png）")

@@ -30,12 +30,6 @@ extension Snapshots {
             let at = p.first ?? ""
             await store.setStewardBrief(at: at == "off" ? "" : at, to: Dictionary(uniqueKeysWithValues: p.dropFirst().map { ($0, true) }))
         case "steward-organize-minutes": await store.setStewardOrganize(minutes: Int(arg) ?? 0)
-        // Proactive reminders switched as their switch does once confirmed (`steward-proactive on|off`),
-        // and the quiet hours saved (`steward-quiet 22:00 08:00`).
-        case "steward-proactive": await store.setStewardProactive(arg == "on")
-        case "steward-quiet":
-            let p = arg.split(separator: " ").map(String.init)
-            if p.count == 2 { await store.setStewardQuiet(from: p[0], to: p[1]) }
         // The briefs page's schedule panel opened or closed as its button and 「取消」 do
         // (`steward-schedule open`, `steward-schedule`).
         case "steward-schedule": store.stewardPanels.scheduleOpen = arg == "open"
@@ -56,8 +50,9 @@ extension Snapshots {
             }
         // Connecting an account as its sheet does: opened from the add menu (`steward-connect
         // github|gmail|notion|calendar|reminders|notes|custom`) or on a card again (`steward-connect
-        // again:<source>:login|reads|tools`), a field typed (`steward-connect-set
-        // url|config|token|header|address|password|name <value>`, `pasting on|off`), the browser's
+        // again:<source>:login|want|tools`), a field typed (`steward-connect-set
+        // url|config|token|header|address|password|name|want <value>`, `pasting on|off`, `collects
+        // on|off`), the browser's
         // sign-in (`steward-connect-login`), macOS asked (`steward-connect-allow`),
         // the main button (`steward-connect-next`), 「取消」 (`steward-connect-cancel`).
         case "steward-connect":
@@ -81,6 +76,8 @@ extension Snapshots {
             case "address": store.stewardConnect?.address = v
             case "password": store.stewardConnect?.password = v
             case "name": store.stewardConnect?.name = v
+            case "want": store.stewardConnect?.want = v
+            case "collects": store.stewardConnect?.collects = v == "on"
             default: break
             }
         case "steward-connect-login": await store.connectLogin()
@@ -88,21 +85,25 @@ extension Snapshots {
         case "steward-connect-next": await store.connectNext()
         case "steward-connect-cancel": await store.connectCancel()
         // A connector card's skipped list opened (`steward-skipped <source>`), its first row's
-        // 「以后收这类」 (`steward-allow <source>`), its sign-in out (`steward-signout <source>`, as
+        // 「以后收这类」 (`steward-allow <source>`), what it wants saved as the card's field does
+        // (`steward-want <source> <text>`), its sign-in out (`steward-signout <source>`, as
         // its button does once confirmed), the privacy rules saved (`steward-privacy <JSON body>`).
         case "steward-skipped": store.stewardPanels.skippedOpen.insert(arg)
         case "steward-allow":
             if let s = store.steward?["sources"].array.first(where: { $0["id"].str == arg }),
-               let row = s["connector"]["today"]["skipped"].array.first(where: { !$0["allow"].isNull }) {
-                await store.allowSkipped(arg, why: row["allow"]["why"])
+               let row = s["connector"]["today"]["skipped"].array.first {
+                await store.allowSkipped(arg, key: row["key"].str)
             }
+        case "steward-want":
+            let p = arg.split(separator: " ", maxSplits: 1).map(String.init)
+            if p.count == 2 { await store.setConnectorWant(p[0], p[1]) }
         case "steward-signout":
             if let s = store.steward?["sources"].array.first(where: { $0["id"].str == arg }) { await store.signOutConnector(s) }
         case "steward-privacy":
             if let body = try? JSON.parse(Data(arg.utf8)) { await store.saveStewardPrivacy(body) }
         case "steward-undo": await store.undoSteward(arg)
         // The teams as their settings tab and the drafts' buttons do: a workspace's choice
-        // (`steward-team <workspace> off|ask|auto`), a draft opened to edit (`steward-goal-draft
+        // (`steward-team <workspace> off|ask`), a draft opened to edit (`steward-goal-draft
         // <id>`, empty to close), sent with the goal as edited or as written (`steward-send-draft
         // <id> [goal]`), let go (`steward-decline-draft <id>`).
         case "steward-team":
@@ -168,12 +169,12 @@ extension Snapshots {
         case "steward-source":
             let p = arg.split(separator: " ", maxSplits: 1).map(String.init)
             if p.count == 2, let body = try? JSON.parse(Data(p[1].utf8)) { await store.updateStewardSource(p[0], body) }
-        // An app of a notifications card put in a tier, as its menu does
-        // (`steward-notice-app <source id> <bundle id> off|collect|judge`).
+        // An app of a notifications card collected or not, as its switch does
+        // (`steward-notice-app <source id> <app> on|off`).
         case "steward-notice-app":
             let p = arg.split(separator: " ").map(String.init)
             if p.count == 3, let source = store.steward?["sources"].array.first(where: { $0["id"].str == p[0] }) {
-                await store.setNotificationTier(source, p[1], p[2])
+                await store.collectNotificationApp(source, p[1], p[2] == "on")
             }
         default: break
         }

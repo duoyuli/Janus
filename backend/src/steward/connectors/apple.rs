@@ -3,15 +3,17 @@
 //! and with Janus's words. It reads only what macOS allowed, through EventKit and Apple Events,
 //! never the apps' files, and changes nothing; the steward keeps no sign-in for them.
 //!
+//! Each is read by fixed rules, in code, with no model:
+//!
 //! - Calendar: events from a day ago to two weeks on, each occurrence once; invitations declined
-//!   and calendars subscribed to (holidays, birthdays) left aside by default.
+//!   and calendars subscribed to (holidays, birthdays) left aside.
 //! - Reminders: those open, and those done in the last week.
 //! - Notes: those changed since the last collection (a week back the first time), the newest
-//!   `TEXTS_MAX`; locked ones and those in Recently Deleted never.
+//!   `NOTES_MAX`; empty ones, locked ones and those in Recently Deleted never.
 // @project-doc docs/domains/20261206-steward_sources.md#apple_apps
 
-use super::recipes::{Found, Span, TEXT, TEXTS_MAX, Why};
-use super::{Connector, Preset, Read};
+use super::Preset;
+use crate::db::Item;
 use crate::lang::{Lang, tr};
 use crate::orchestrator::App;
 use crate::text::Clock;
@@ -23,6 +25,9 @@ use std::path::PathBuf;
 use std::time::Duration;
 
 const DAY_MS: i64 = 24 * 3600 * 1000;
+/// How much of a text is kept, and how many notes one collection reads.
+const TEXT: usize = 1500;
+const NOTES_MAX: i64 = 50;
 /// How long the person may take to answer macOS's question, and a read.
 const ALLOW_WAIT: Duration = Duration::from_secs(10 * 60);
 const READ_WAIT: Duration = Duration::from_secs(2 * 60);
@@ -104,32 +109,41 @@ pub(super) fn settings_url(preset: Preset) -> &'static str {
     }
 }
 
-/// Run `c`'s recipe: Calendar's, Reminders' or Notes'; `since` is where a collection of Notes
-/// goes back to.
-pub(super) async fn gather(app: &App, c: &Connector, since: i64, span: Span) -> Result<Vec<Found>> {
+/// Read `preset`'s app for source `source`: Calendar's, Reminders' or Notes'; `since` is where a
+/// collection of Notes goes back to.
+pub(super) async fn gather(app: &App, source: &str, preset: Preset, since: i64) -> Result<Vec<Item>> {
     let clock = app.clock();
     let l = app.language();
-    match c.preset {
+    let item = |key: String, title: String, body: String, at: i64| Item {
+        id: crate::util::new_id("i"),
+        source: source.to_string(),
+        key,
+        title,
+        body,
+        summary: String::new(),
+        at,
+        link: String::new(),
+    };
+    match preset {
         Preset::Calendar => {
             let (from, to) = (clock.now - DAY_MS, clock.now + 14 * DAY_MS);
-            let said = run(app, c.preset, &reading(&[from, to]), READ_WAIT).await?;
-            Ok(events(&said, c, &clock, l))
+            let said = run(app, preset, &reading(&[from, to]), READ_WAIT).await?;
+            Ok(events(&said, &clock, l).into_iter().map(|(k, t, b, at)| item(k, t, b, at)).collect())
         }
         Preset::Reminders => {
-            let said = run(app, c.preset, &reading(&[clock.now - 7 * DAY_MS]), READ_WAIT).await?;
-            Ok(reminders(&said, c, &clock, l))
+            let said = run(app, preset, &reading(&[clock.now - 7 * DAY_MS]), READ_WAIT).await?;
+            Ok(reminders(&said, &clock, l).into_iter().map(|(k, t, b, at)| item(k, t, b, at)).collect())
         }
         Preset::Notes => {
-            let most = match span {
-                Span::Collect => TEXTS_MAX,
-                Span::Preview => 20,
-            };
-            let said = run(app, c.preset, &reading(&[since, most as i64]), READ_WAIT).await?;
-            Ok(notes(&said, c, &clock, l))
+            let said = run(app, preset, &reading(&[since, NOTES_MAX]), READ_WAIT).await?;
+            Ok(notes(&said).into_iter().map(|(k, t, b, at)| item(k, t, b, at)).collect())
         }
-        _ => bail!("{} 不是这台 Mac 上的应用", c.preset.name(l)),
+        _ => bail!("{} 不是这台 Mac 上的应用", preset.name(l)),
     }
 }
+
+/// What one thing read becomes: its key, title, text and time.
+type Read = (String, String, String, i64);
 
 /// The arguments of a read: `read`, then its numbers.
 fn reading(numbers: &[i64]) -> Vec<String> {
@@ -204,50 +218,33 @@ fn when(e: &Event, clock: &Clock, l: Lang) -> String {
     }
 }
 
-fn events(said: &Value, c: &Connector, clock: &Clock, l: Lang) -> Vec<Found> {
+/// The events but invitations declined and calendars subscribed to.
+fn events(said: &Value, clock: &Clock, l: Lang) -> Vec<Read> {
     listed::<Event>(said, "events")
         .into_iter()
+        .filter(|e| !e.subscribed && !e.declined)
         .map(|e| {
-            let why = if !c.reads.contains(&Read::Events) {
-                Some(Why::Off { read: Read::Events })
-            } else if e.subscribed && c.reads.contains(&Read::SkipSubscribed) {
-                Some(Why::Rule { read: Read::SkipSubscribed })
-            } else if e.declined && c.reads.contains(&Read::SkipDeclined) {
-                Some(Why::Rule { read: Read::SkipDeclined })
-            } else {
-                None
-            };
             let time = when(&e, clock, l);
             let people = match (e.attendees, e.organizer.is_empty()) {
                 (0, _) => String::new(),
                 (n, true) => tr!(l, "{n} 人参加", "{n} attending"),
                 (n, false) => tr!(l, "{n} 人参加 · 组织者 {}", "{n} attending · organized by {}", e.organizer),
             };
-            let declined = if e.declined { tr!(l, "我拒绝了", "I declined") } else { String::new() };
-            Found {
-                key: format!("{}@{}", e.id, e.start.unwrap_or_default()),
-                body: lines(&[
-                    format!("{time} · {}", e.calendar),
-                    if e.location.is_empty() { String::new() } else { tr!(l, "地点：{}", "Where: {}", e.location) },
-                    people,
-                    declined,
-                    crate::text::clip(&e.notes, TEXT),
-                ]),
-                at: e.modified.unwrap_or_else(now_ms),
-                link: String::new(),
-                meta: format!("{} · {time}", e.calendar),
-                title: e.title,
-                why,
-            }
+            let body = lines(&[
+                format!("{time} · {}", e.calendar),
+                if e.location.is_empty() { String::new() } else { tr!(l, "地点：{}", "Where: {}", e.location) },
+                people,
+                crate::text::clip(&e.notes, TEXT),
+            ]);
+            (format!("{}@{}", e.id, e.start.unwrap_or_default()), e.title, body, e.modified.unwrap_or_else(now_ms))
         })
         .collect()
 }
 
-fn reminders(said: &Value, c: &Connector, clock: &Clock, l: Lang) -> Vec<Found> {
+fn reminders(said: &Value, clock: &Clock, l: Lang) -> Vec<Read> {
     listed::<Reminder>(said, "reminders")
         .into_iter()
         .map(|r| {
-            let read = if r.completed { Read::Done } else { Read::Todo };
             let due = r.due.map(|d| {
                 let day = format!("{} {}", clock.format(d, "%Y-%m-%d"), clock.weekday(d, l));
                 if r.due_has_time { format!("{day} {}", clock.time(d)) } else { day }
@@ -264,50 +261,23 @@ fn reminders(said: &Value, c: &Connector, clock: &Clock, l: Lang) -> Vec<Found> 
                 6..=9 => tr!(l, "优先级低", "Low priority"),
                 _ => String::new(),
             };
-            Found {
-                key: r.id,
-                body: lines(&[
-                    [r.list.clone(), state.clone(), priority]
-                        .iter()
-                        .filter(|s| !s.is_empty())
-                        .cloned()
-                        .collect::<Vec<_>>()
-                        .join(" · "),
-                    crate::text::clip(&r.notes, TEXT),
-                ]),
-                at: r.modified.unwrap_or_else(now_ms),
-                link: String::new(),
-                meta: format!("{} · {state}", r.list),
-                title: r.title,
-                why: (!c.reads.contains(&read)).then_some(Why::Off { read }),
-            }
+            let head = [r.list.clone(), state, priority].into_iter().filter(|s| !s.is_empty()).collect::<Vec<_>>();
+            let body = lines(&[head.join(" · "), crate::text::clip(&r.notes, TEXT)]);
+            (r.id, r.title, body, r.modified.unwrap_or_else(now_ms))
         })
         .collect()
 }
 
-fn notes(said: &Value, c: &Connector, clock: &Clock, l: Lang) -> Vec<Found> {
+/// The notes but empty ones; a note's first line is its title in Notes, and the text goes on
+/// after it.
+fn notes(said: &Value) -> Vec<Read> {
     listed::<Note>(said, "notes")
         .into_iter()
-        .map(|n| {
-            // A note's first line is its title in Notes: the text goes on after it.
+        .filter_map(|n| {
             let text = n.text.trim_start().strip_prefix(n.title.trim()).unwrap_or(&n.text).trim().to_string();
             let at = n.modified.unwrap_or_else(now_ms);
-            let why = if !c.reads.contains(&Read::Edited) {
-                Some(Why::Off { read: Read::Edited })
-            } else if text.is_empty() && c.reads.contains(&Read::SkipBlank) {
-                Some(Why::Rule { read: Read::SkipBlank })
-            } else {
-                None
-            };
-            Found {
-                key: n.id,
-                body: crate::text::clip(&text, TEXT),
-                at,
-                link: String::new(),
-                meta: format!("{} · {}", n.folder, clock.date_time(at, l)),
-                title: n.title,
-                why,
-            }
+            (!text.is_empty())
+                .then(|| (n.id, n.title, format!("{}\n\n{}", n.folder, crate::text::clip(&text, TEXT)), at))
         })
         .collect()
 }
@@ -322,37 +292,27 @@ mod tests {
         Clock { now: 1_796_529_600_000, zone: jiff::tz::TimeZone::get("Asia/Shanghai").unwrap() }
     }
 
-    fn connector(preset: Preset) -> Connector {
-        let mut c = Connector::sample(preset);
-        c.reads = preset.default_reads();
-        c
-    }
-
     #[test]
-    fn events_are_each_occurrence_and_skip_what_the_person_said() {
+    fn events_are_each_occurrence_but_declined_and_subscribed() {
         let said = json!({ "events": [
             { "id": "E1", "title": "产品周会", "start": 1_796_608_800_000i64, "end": 1_796_612_400_000i64,
               "allDay": false, "location": "3F 会议室", "notes": "带上周报", "calendar": "工作",
               "subscribed": false, "declined": false, "attendees": 8, "organizer": "王磊", "modified": 1_796_500_000_000i64 },
             { "id": "E1", "title": "产品周会", "start": 1_797_213_600_000i64, "end": 1_797_217_200_000i64,
               "allDay": false, "location": "", "notes": "", "calendar": "工作",
-              "subscribed": false, "declined": true, "attendees": 8, "organizer": "王磊", "modified": 1_796_500_000_000i64 },
+              "subscribed": false, "declined": false, "attendees": 8, "organizer": "王磊", "modified": 1_796_500_000_000i64 },
+            { "id": "E2", "title": "外部分享", "start": 1_797_213_600_000i64, "end": 1_797_217_200_000i64,
+              "allDay": false, "location": "", "notes": "", "calendar": "工作",
+              "subscribed": false, "declined": true, "attendees": 30, "organizer": "", "modified": null },
             { "id": "H1", "title": "元旦", "start": 1_798_732_800_000i64, "end": 1_798_819_200_000i64,
               "allDay": true, "location": "", "notes": "", "calendar": "中国节假日",
               "subscribed": true, "declined": false, "attendees": 0, "organizer": "", "modified": null },
         ]});
-        let found = events(&said, &connector(Preset::Calendar), &clock(), Lang::Zh);
-        assert_eq!(found.len(), 3);
-        assert_eq!(found[0].key, "E1@1796608800000");
-        assert_ne!(found[0].key, found[1].key, "each occurrence is its own item");
-        assert_eq!(
-            found[0].body,
-            "2026-12-07 周一 10:00–11:00 · 工作\n地点：3F 会议室\n8 人参加 · 组织者 王磊\n带上周报"
-        );
-        assert_eq!(found[0].why, None);
-        assert_eq!(found[1].why, Some(Why::Rule { read: Read::SkipDeclined }));
-        assert_eq!(found[2].why, Some(Why::Rule { read: Read::SkipSubscribed }));
-        assert!(found[2].body.starts_with("2027-01-01 周五 全天"));
+        let found = events(&said, &clock(), Lang::Zh);
+        assert_eq!(found.len(), 2, "declined and subscribed are left aside");
+        assert_eq!(found[0].0, "E1@1796608800000");
+        assert_ne!(found[0].0, found[1].0, "each occurrence is its own item");
+        assert_eq!(found[0].2, "2026-12-07 周一 10:00–11:00 · 工作\n地点：3F 会议室\n8 人参加 · 组织者 王磊\n带上周报");
     }
 
     #[test]
@@ -363,25 +323,19 @@ mod tests {
             { "id": "R2", "title": "买猫粮", "notes": "", "list": "购物", "due": null,
               "dueHasTime": false, "completed": true, "completedAt": 1_796_520_000_000i64, "priority": 0, "modified": 1_796_520_000_000i64 },
         ]});
-        let mut c = connector(Preset::Reminders);
-        let found = reminders(&said, &c, &clock(), Lang::Zh);
-        assert_eq!(found[0].body, "工作 · 截止 2026-12-06 周日 18:00 · 优先级高");
-        assert_eq!(found[1].meta, "购物 · 已完成 · 今天 09:20");
-        assert!(found.iter().all(|f| f.why.is_none()));
-        c.reads = vec![Read::Todo];
-        let found = reminders(&said, &c, &clock(), Lang::Zh);
-        assert_eq!(found[1].why, Some(Why::Off { read: Read::Done }));
+        let found = reminders(&said, &clock(), Lang::Zh);
+        assert_eq!(found[0].2, "工作 · 截止 2026-12-06 周日 18:00 · 优先级高");
+        assert_eq!(found[1].2, "购物 · 已完成 · 今天 09:20");
     }
 
     #[test]
-    fn a_notes_title_is_not_its_text_twice() {
+    fn a_notes_title_is_not_its_text_twice_and_empty_notes_are_left() {
         let said = json!({ "notes": [
             { "id": "N1", "title": "2027 年计划", "folder": "个人", "text": "2027 年计划\n1. 跑一次半马", "modified": 1_796_520_000_000i64 },
             { "id": "N2", "title": "空的", "folder": "个人", "text": "空的", "modified": 1_796_520_000_000i64 },
         ]});
-        let found = notes(&said, &connector(Preset::Notes), &clock(), Lang::Zh);
-        assert_eq!(found[0].body, "1. 跑一次半马");
-        assert_eq!(found[0].meta, "个人 · 今天 09:20");
-        assert_eq!(found[1].why, Some(Why::Rule { read: Read::SkipBlank }));
+        let found = notes(&said);
+        assert_eq!(found.len(), 1);
+        assert_eq!(found[0].2, "个人\n\n1. 跑一次半马");
     }
 }

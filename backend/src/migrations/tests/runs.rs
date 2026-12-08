@@ -17,7 +17,7 @@ fn loop_id_names_only_the_loop_that_dispatched_a_run() {
         )
         .unwrap();
     }
-    conn.pragma_update(None, "user_version", 29).unwrap();
+    rewind(&conn, 29);
     drop(conn);
     open(&path).unwrap();
     let conn = Connection::open(&path).unwrap();
@@ -199,7 +199,7 @@ fn earlier_chats_were_with_an_employee_in_their_own_directory() {
         )
         .unwrap();
     }
-    conn.pragma_update(None, "user_version", 49).unwrap();
+    rewind(&conn, 49);
     drop(conn);
     open(&path).unwrap();
     let conn = Connection::open(&path).unwrap();
@@ -225,7 +225,7 @@ fn notes_keep_their_sources_and_versions() {
         [],
     )
     .unwrap();
-    conn.pragma_update(None, "user_version", 33).unwrap();
+    rewind(&conn, 33);
     drop(conn);
     open(&path).unwrap();
     let conn = Connection::open(&path).unwrap();

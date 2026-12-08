@@ -42,7 +42,7 @@ struct StewardConnectSheet: View {
         case "password": ConnectAppPassword(store: store, c: c)
         case "allow": ConnectAllow(store: store, c: c)
         case "login", "check": ConnectLogin(store: store, c: c)
-        case "reads": ConnectReads(store: store, c: c)
+        case "want": ConnectWant(store: store, c: c)
         case "preview": ConnectPreview(c: c)
         case "address": ConnectAddress(store: store, c: c)
         case "tools": ConnectTools(store: store, c: c)
@@ -218,45 +218,35 @@ private struct SignedLine: View {
     }
 }
 
-/// What it collects and what it leaves aside, its name, and (for a preset) the tools it may
-/// look things up with while answering.
-private struct ConnectReads: View {
+/// Its name, what the person wants collected from it in their own words, and (for a preset) the
+/// tools it may look things up with while answering.
+private struct ConnectWant: View {
     let store: AppStore
     let c: StewardConnect
 
     var body: some View {
-        let reads = c.flow?["reads"] ?? .null
         VStack(alignment: .leading, spacing: 14) {
             FormField(L.text("名字")) {
                 TextField("", text: Binding(get: { c.name }, set: { store.stewardConnect?.name = $0 })).textFieldStyle(.roundedBorder)
             }
-            group(L.text("收"), reads["collect"].array)
-            group(L.text("跳过"), reads["skip"].array)
-            Toggle(isOn: Binding(get: { c.titlesOnly }, set: { store.stewardConnect?.titlesOnly = $0 })) {
-                Text(L.text("只收发件人和标题，不收正文"))
-            }
+            WantField(want: c.flow?["want"] ?? .null, text: Binding(get: { c.want }, set: { store.stewardConnect?.want = $0 }))
             if !(c.flow?["tools"].array.isEmpty ?? true) {
                 Divider()
                 ConnectTools(store: store, c: c)
             }
         }
     }
+}
 
-    @ViewBuilder private func group(_ title: String, _ rows: [JSON]) -> some View {
-        if !rows.isEmpty {
-            VStack(alignment: .leading, spacing: 6) {
-                Text(title).font(.callout.weight(.semibold))
-                ForEach(rows, id: \.self) { r in
-                    Toggle(isOn: Binding(get: { c.reads.contains(r["read"].str) }, set: { on in
-                        if on { store.stewardConnect?.reads.insert(r["read"].str) } else { store.stewardConnect?.reads.remove(r["read"].str) }
-                    })) {
-                        VStack(alignment: .leading, spacing: 1) {
-                            Text(r["label"].str)
-                            if !r["sub"].str.isEmpty { Text(r["sub"].str).font(.caption).foregroundStyle(.secondary) }
-                        }
-                    }
-                }
-            }
+/// What the person wants collected from an account, as the collecting agent reads it, with what
+/// the text is for.
+struct WantField: View {
+    let want: JSON
+    @Binding var text: String
+
+    var body: some View {
+        FormField(L.text("想收什么"), hint: want["note"].str) {
+            TextArea(text: $text, placeholder: want["default"].str, minHeight: 90, label: L.text("想收什么"))
         }
     }
 }
@@ -289,7 +279,7 @@ private struct ConnectTools: View {
     }
 }
 
-/// What collecting would bring in over the last seven days, as set.
+/// What collecting would bring in, as set: a few it would keep and skip, and what happens next.
 private struct ConnectPreview: View {
     let c: StewardConnect
 
@@ -297,17 +287,21 @@ private struct ConnectPreview: View {
         if let p = c.preview {
             VStack(alignment: .leading, spacing: 12) {
                 Text(p["line"].str).font(.headline)
-                if !p["parts"].array.isEmpty {
-                    FlowLayout(spacing: 6) {
-                        ForEach(p["parts"].array, id: \.self) { part in Pill("\(part["label"].str) \(part["count"].int ?? 0)") }
-                    }
-                }
                 if !p["samples"].array.isEmpty {
                     Text(L.text("会收进的，举几条")).font(.callout.weight(.semibold))
                     ForEach(p["samples"].array, id: \.self) { s in
                         VStack(alignment: .leading, spacing: 1) {
                             Text(s["title"].str).font(.callout)
                             Text(s["meta"].str).font(.caption).foregroundStyle(.secondary)
+                        }
+                    }
+                }
+                if !p["skipped"].array.isEmpty {
+                    Text(L.text("会跳过的，举几条")).font(.callout.weight(.semibold))
+                    ForEach(p["skipped"].array, id: \.self) { k in
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text(k["title"].str).font(.callout)
+                            Text(k["reason"].str).font(.caption).foregroundStyle(.secondary)
                         }
                     }
                 }
@@ -349,7 +343,8 @@ private struct ConnectAddress: View {
     }
 }
 
-/// Its name, and how it is used: looked into while answering (collecting is for the presets).
+/// Its name, and how it is used: only looked into while answering, or also collected from by the
+/// collecting agent, as the person wants.
 private struct ConnectUse: View {
     let store: AppStore
     let c: StewardConnect
@@ -359,15 +354,21 @@ private struct ConnectUse: View {
             FormField(L.text("名字")) {
                 TextField("", text: Binding(get: { c.name }, set: { store.stewardConnect?.name = $0 })).textFieldStyle(.roundedBorder)
             }
-            Label(L.text("只查不收：回答你时用勾上的工具查，回答下面写明查了几次"), systemImage: "magnifyingglass").font(.callout)
-            Label(L.text("定时看一遍、收它的内容：之后的版本再做"), systemImage: "clock").font(.callout).foregroundStyle(.secondary)
+            Picker("", selection: Binding(get: { c.collects }, set: { store.stewardConnect?.collects = $0 })) {
+                Text(L.text("只查不收：回答你时用勾上的工具查")).tag(false)
+                Text(L.text("也收：收集的 Agent 定时用这些工具看一遍，收你想要的")).tag(true)
+            }
+            .pickerStyle(.radioGroup).labelsHidden()
+            if c.collects {
+                WantField(want: c.flow?["want"] ?? .null, text: Binding(get: { c.want }, set: { store.stewardConnect?.want = $0 }))
+            }
         }
     }
 }
 
-/// What a connector's card shows once opened: what it reads, the notes on mail another connector
-/// collects, today's count and what it left aside, the latest it collected, what goes to the
-/// model, its tools, and its account.
+/// What a connector's card shows once opened: what it collects and what the person wants of it,
+/// today's count and what the collecting agent left aside, the latest it collected, what goes to
+/// the model, its tools, and its account.
 struct ConnectorDetails: View {
     let store: AppStore
     let source: JSON
@@ -376,25 +377,17 @@ struct ConnectorDetails: View {
         let c = source["connector"]
         let id = source["id"].str
         VStack(alignment: .leading, spacing: 10) {
-            row(L.text("读什么")) {
-                Text(c["reads"].str).font(.callout).fixedSize(horizontal: false, vertical: true)
-                Spacer(minLength: 8)
-                Button(L.text("改…")) { Task { await store.connectAgain(source, at: "reads") } }.buttonStyle(.link)
+            row(L.text("收什么")) {
+                Text(c["collects"].str).font(.callout).fixedSize(horizontal: false, vertical: true)
             }
-            ForEach(c["dedupe"].array, id: \.self) { d in
-                Note(text: d["line"].str) {
-                    Button(d["action"].str) { Task { await store.updateStewardSource(id, ["both": d["both"]]) } }.buttonStyle(.link)
-                }
+            if !c["want"].isNull {
+                ConnectorWant(store: store, id: id, want: c["want"])
             }
             if !c["today"].isNull {
                 let open = store.stewardPanels.skippedOpen.contains(id)
                 let skipped = c["today"]["skipped"].array
                 row(L.text("今天")) {
                     Text(c["today"]["line"].str).font(.callout)
-                    if !c["today"]["parts"].array.isEmpty {
-                        Text(verbatim: c["today"]["parts"].array.map { "\($0["label"].str) \($0["count"].int ?? 0)" }.joined(separator: " · "))
-                            .font(.caption).foregroundStyle(.secondary)
-                    }
                     Spacer(minLength: 8)
                     if !skipped.isEmpty {
                         Button(open ? L.text("收起跳过的") : L.text("看跳过的")) {
@@ -410,13 +403,11 @@ struct ConnectorDetails: View {
                             HStack(alignment: .firstTextBaseline, spacing: 8) {
                                 VStack(alignment: .leading, spacing: 1) {
                                     Text(k["title"].str).font(.callout).lineLimit(1)
-                                    Text(verbatim: [k["who"].str, k["why"].str].filter { !$0.isEmpty }.joined(separator: " · "))
+                                    Text(verbatim: [k["reason"].str, k["when"].str].filter { !$0.isEmpty }.joined(separator: " · "))
                                         .font(.caption).foregroundStyle(.secondary)
                                 }
                                 Spacer(minLength: 8)
-                                if !k["allow"].isNull {
-                                    Button(k["allow"]["line"].str) { Task { await store.allowSkipped(id, why: k["allow"]["why"]) } }.buttonStyle(.link)
-                                }
+                                Button(k["allow"].str) { Task { await store.allowSkipped(id, key: k["key"].str) } }.buttonStyle(.link)
                             }
                         }
                     }
@@ -494,6 +485,35 @@ struct ConnectorStatusAction: View {
         case "down": Button(L.text("再试一次")) { Task { await store.collectSteward() } }
         case "newTools": Button(L.text("看看")) { Task { await store.connectAgain(source, at: "tools") } }
         default: EmptyView()
+        }
+    }
+}
+
+/// What the person wants of a connected account, changed in place on its card; saved as a whole.
+private struct ConnectorWant: View {
+    let store: AppStore
+    let id: String
+    let want: JSON
+    @Local private var text: String?
+
+    var body: some View {
+        let saved = want["text"].str
+        VStack(alignment: .leading, spacing: 6) {
+            WantField(want: want, text: Binding(get: { text ?? saved }, set: { text = $0 }))
+            if let t = text, t != saved {
+                HStack {
+                    Spacer()
+                    Button(L.text("还原")) { text = nil }
+                    Button(L.text("保存")) {
+                        Task {
+                            await store.setConnectorWant(id, t)
+                            text = nil
+                        }
+                    }
+                    .buttonStyle(.primary)
+                    .disabled(t.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                }
+            }
         }
     }
 }

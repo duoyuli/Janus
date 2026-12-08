@@ -5,10 +5,10 @@
 //! The database (`~/Library/Group Containers/group.com.apple.usernoted/db2/db`) has a `record`
 //! per notification, with its app (`app.identifier`, a bundle id), its delivery time (seconds
 //! since 2001), its `uuid` and its content, a binary property list whose `req` holds the title
-//! (`titl`), subtitle (`subt`), body (`body`) and, for some apps, a thread (`thre`). The format is
+//! (`titl`), subtitle (`subt`) and body (`body`). The format is
 //! Apple's and undocumented: a macOS that changes it shows up as an error on the source, never as
 //! wrong items. macOS keeps few notifications and drops them as it likes, so a row read once may be
-//! gone the next minute; what is read is kept in Janus's database (`evidence`).
+//! gone the next minute; what is read is kept in Janus's database as items (`notices`).
 // @project-doc docs/domains/20261206-steward_sources.md#notifications
 
 use super::bplist;
@@ -139,15 +139,13 @@ pub struct Notice {
     pub title: String,
     pub subtitle: String,
     pub body: String,
-    /// The conversation it belongs to, when the app said (`thre`).
-    pub thread: Option<String>,
 }
 
-/// What one page of rows held: the place after its last row, every row id in it, and the
+/// What one page of rows held: the place after its last row, how many rows it had, and the
 /// notifications of the apps asked for that could be read.
 pub struct Page {
     pub last: Option<Mark>,
-    pub rec_ids: Vec<i64>,
+    pub rows: usize,
     pub notices: Vec<Notice>,
 }
 
@@ -190,11 +188,11 @@ fn rows(conn: &Connection, sql: &str, wanted: &[&str], at: f64, rec_id: i64, fro
         Some(from) => stmt.query_map(params![never_read(), wanted, at, rec_id, from], map)?.collect(),
         None => stmt.query_map(params![never_read(), wanted, at, rec_id], map)?.collect(),
     };
-    let mut page = Page { last: None, rec_ids: vec![], notices: vec![] };
+    let mut page = Page { last: None, rows: 0, notices: vec![] };
     for row in raw {
         let (rec_id, app, delivered, uuid, data) = row?;
         page.last = Some(Mark { delivered, rec_id });
-        page.rec_ids.push(rec_id);
+        page.rows += 1;
         // An app not asked for has no words here; one notification the format does not fit is
         // skipped, not the whole collection.
         let Sql::Blob(data) = data else { continue };
@@ -210,8 +208,7 @@ fn rows(conn: &Connection, sql: &str, wanted: &[&str], at: f64, rec_id: i64, fro
             Sql::Text(t) if !t.trim().is_empty() => Some(t.trim().to_lowercase()),
             _ => None,
         };
-        let thread = Some(part("thre")).filter(|t| !t.is_empty());
-        page.notices.push(Notice { rec_id, app, uuid, delivered: unix_ms(delivered), title, subtitle, body, thread });
+        page.notices.push(Notice { rec_id, app, uuid, delivered: unix_ms(delivered), title, subtitle, body });
     }
     Ok(page)
 }
@@ -226,13 +223,12 @@ pub(crate) struct Fake<'a> {
     /// Seconds since 1970.
     pub at: f64,
     pub uuid: Option<&'a [u8]>,
-    pub thread: Option<&'a str>,
 }
 
 #[cfg(test)]
 impl<'a> Fake<'a> {
     pub(crate) fn new(app: &'a str, title: &'a str, body: &'a str, at: f64) -> Fake<'a> {
-        Fake { app, title, body, at, uuid: None, thread: None }
+        Fake { app, title, body, at, uuid: None }
     }
 }
 
@@ -266,7 +262,7 @@ pub(crate) fn fake_db(path: &Path, rows: &[Fake]) -> Vec<i64> {
             rusqlite::params![
                 app_id,
                 f.uuid,
-                bplist::tests::notification(f.app, f.title, f.body, f.thread),
+                bplist::tests::notification(f.app, f.title, f.body, None),
                 f.at - APPLE_EPOCH
             ],
         )

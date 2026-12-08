@@ -6,8 +6,7 @@
 
 use super::oauth::{self, Store};
 use super::{
-    Connector, Login, Preset, Read, Secrets, ToolInfo, Transport, Use, WAIT, apple, call, check_server_url, fault_of,
-    mail,
+    Connector, Login, Preset, Secrets, ToolInfo, Transport, Use, WAIT, apple, call, check_server_url, fault_of, mail,
 };
 use crate::lang::{Lang, tr};
 use crate::orchestrator::App;
@@ -132,14 +131,13 @@ pub struct ConnectAsk {
     pub allow: Option<bool>,
 }
 
-/// What the person chose of a connector: its name, what it reads, whether only titles, the tools
-/// turned on and how it is used.
+/// What the person chose of a connector: its name, what they want collected from an account, the
+/// tools turned on and how it is used.
 #[derive(Default, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct ConnectChoice {
     pub name: Option<String>,
-    pub reads: Option<Vec<Read>>,
-    pub titles_only: Option<bool>,
+    pub want: Option<String>,
     pub tools: Option<Vec<String>>,
     pub uses: Option<Use>,
 }
@@ -251,9 +249,7 @@ impl App {
                     read_only: vec![],
                     account: String::new(),
                     me: vec![],
-                    reads: preset.default_reads(),
-                    titles_only: false,
-                    both: vec![],
+                    want: preset.default_want(self.language()),
                     signed_at: 0,
                 };
                 let mut c = c;
@@ -587,8 +583,7 @@ impl App {
                 "on": t.read_only && (c.tools.is_empty() && p.source.is_none() || c.tools.contains(&t.name)),
             })).collect::<Vec<_>>(),
             "lockedLine": (locked > 0).then(|| tr!(l, "另有 {locked} 个工具会改东西或没说是不是只读，管家不能用", "{locked} more tools change things or don’t say they only read; the steward can’t use them")),
-            "reads": super::view::read_options(c, l),
-            "titlesOnly": c.titles_only,
+            "want": c.preset.is_account().then(|| super::view::want_view(c, l)),
             "uses": c.uses,
             "name": p.source.as_ref().and_then(|id| self.db.get::<Source>(id).ok().flatten()).map(|s| s.label(l))
                 .unwrap_or_else(|| default_name(c, server.0, &host, l)),
@@ -613,16 +608,13 @@ impl App {
         let p = all.get(flow).context("这次连接已经过期了，重新开始")?;
         let Stage::Reached { tools, server, .. } = &p.stage else { bail!("还没有连上：先登录") };
         let mut c = p.connector.clone();
-        if let Some(reads) = &choice.reads {
-            c.reads = c.preset.reads().iter().copied().filter(|r| reads.contains(r)).collect();
+        if let Some(want) = &choice.want {
+            c.want = super::checked_want(want)?;
         }
-        if let Some(t) = choice.titles_only {
-            c.titles_only = t;
+        if c.want.is_empty() {
+            c.want = c.preset.default_want(self.language());
         }
         if let Some(u) = choice.uses {
-            if u == Use::Collect && c.preset == Preset::Custom {
-                bail!("自己加的服务器暂时只能在回答时查");
-            }
             c.uses = u;
         }
         let read_only: Vec<String> = tools.iter().filter(|t| t.read_only).map(|t| t.name.clone()).collect();
@@ -646,22 +638,25 @@ impl App {
         })
     }
 
-    /// What collecting would bring in, as the person set it, over the last seven days: how many
-    /// would come in, how many would be skipped and why, and a few that would come in.
+    /// What collecting would bring in, as the person set it, over the last seven days: an app on
+    /// this Mac read by its rules; an account by one run of the collection agent, which calls the
+    /// model. Nothing is kept.
     pub async fn connect_preview(self: &Arc<Self>, flow: &str, choice: ConnectChoice) -> Result<Value> {
-        let Chosen { source, connector: c, secrets, .. } = self.chosen(flow, &choice)?;
+        let Chosen { connector: c, secrets, .. } = self.chosen(flow, &choice)?;
         if c.uses != Use::Collect {
             bail!("只在回答时查的连接器不收东西，没有预览");
+        }
+        if c.preset.on_this_mac() {
+            let items = apple::gather(self, "", c.preset, now_ms() - super::FIRST_MS).await?;
+            return self.preview_view(&c, &items, &[]);
         }
         let auth = self.steward.connectors.pending.lock().unwrap().get(flow).and_then(|p| p.stage.auth());
         let access = match (c.login, auth) {
             (Login::Oauth, Some(m)) => Some(m.get_access_token().await?),
             _ => None,
         };
-        let id = source.unwrap_or_default();
-        let found =
-            self.gather_signed(&id, &c, &secrets, access, &Source::draft(&id), super::recipes::Span::Preview).await?;
-        self.preview_view(&c, found)
+        let (kept, skipped) = self.collect_preview(c.clone(), secrets, access).await?;
+        self.preview_view(&c, &kept, &skipped)
     }
 
     /// Save sign-in `flow` as the person chose it: a new source, or the one it signed in again or
@@ -682,7 +677,7 @@ impl App {
                     if c.login != Login::System {
                         self.save_connector_secrets(id, &secrets)?;
                     }
-                    self.db.replace_granted(&s, now_ms())?;
+                    self.db.replace(&s, now_ms())?;
                     id.clone()
                 }
                 None => {
@@ -716,7 +711,7 @@ impl App {
                     if c.login != Login::System {
                         self.save_connector_secrets(&s.id, &secrets)?;
                     }
-                    self.db.put_granted(&s, now_ms())?;
+                    self.db.put(&s, now_ms())?;
                     s.id
                 }
             }
@@ -800,25 +795,6 @@ impl super::ConnectorState {
         let mut all = self.pending.lock().unwrap();
         if let Some(mut p) = all.remove(flow) {
             enter(&self.states, flow, &mut p, Stage::Needed { error: None });
-        }
-    }
-}
-
-impl Source {
-    /// A source not saved yet, to preview what a sign-in under way would collect.
-    fn draft(id: &str) -> Source {
-        Source {
-            id: id.to_string(),
-            kind: SourceKind::Connector,
-            name: String::new(),
-            enabled: true,
-            path: String::new(),
-            records: vec![],
-            janus: vec![],
-            apps: vec![],
-            connector: None,
-            tidy: crate::steward::TidyEvery::Off,
-            created_at: 0,
         }
     }
 }

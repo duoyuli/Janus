@@ -1,5 +1,6 @@
-//! Tidying a folder: the steward only proposes, on folders the person lets it tidy; Janus makes
-//! what still holds once the person runs the plan, and can undo it all.
+//! Tidying a folder: the look over what came in takes a folder along when it is due and proposes
+//! a plan, on folders the person lets it tidy only; Janus makes what still holds once the person
+//! runs the plan, and can undo it all.
 
 use super::tests::{folder, ready, say, typed};
 use super::tidy::ops;
@@ -8,6 +9,7 @@ use super::*;
 use crate::db::{LogData, PlanState, TidyOp};
 use crate::lang::Lang;
 use std::path::Path;
+use std::sync::Arc;
 use std::time::{Duration, SystemTime};
 
 /// Make `path` look last changed `days` ago.
@@ -28,6 +30,11 @@ fn downloads(d: &Path) -> std::path::PathBuf {
     dl
 }
 
+/// The steward looks over what came in, folder source `id` along.
+async fn look(app: &Arc<App>, id: &str) {
+    app.steward_organize(crate::util::now_ms(), false, Some(id.to_string())).await.unwrap();
+}
+
 /// The source's tidying, as its card shows it.
 fn card(app: &App, id: &str) -> Value {
     let v = app.steward_view(Lang::Zh, None).unwrap();
@@ -43,12 +50,12 @@ async fn a_folder_changes_only_once_the_person_runs_the_plan_and_it_all_undoes()
     let id = folder(&app, &dl);
     assert_eq!(app.tidy_due().unwrap(), None, "off by default: the steward only reads it");
     assert_eq!(card(&app, &id)["line"], "管家只读这个文件夹，不整理");
-    assert!(app.steward_tidy_now(&id).is_err(), "not allowed: no look");
+    assert!(app.steward_organize_now(Some(id.clone())).is_err(), "not allowed: not taken along");
 
     app.update_steward_source(&id, typed(json!({ "tidy": "weekly" }))).unwrap();
     assert_eq!(card(&app, &id)["line"], "很快会看一次");
     assert_eq!(app.tidy_due().unwrap().as_deref(), Some(id.as_str()), "just allowed: due at once");
-    app.steward_tidy(&id).await.unwrap();
+    look(&app, &id).await;
     assert_eq!(app.tidy_due().unwrap(), None, "looked at: not again this week");
     assert!(dl.join("app.dmg").exists() && dl.join("shot.png").exists(), "nothing changed yet");
 
@@ -93,7 +100,7 @@ async fn running_a_plan_leaves_alone_what_changed_since_and_what_the_person_left
     age(&dl.join("old.dmg"), 40);
     let id = folder(&app, &dl);
     app.update_steward_source(&id, typed(json!({ "tidy": "daily" }))).unwrap();
-    app.steward_tidy(&id).await.unwrap();
+    look(&app, &id).await;
     let plan = app.db.open_tidy_plans().unwrap().remove(0);
     let at = |op: &str, path: &str| {
         plan.changes
@@ -114,7 +121,7 @@ async fn running_a_plan_leaves_alone_what_changed_since_and_what_the_person_left
     assert_eq!(row, "按你的确认整理了「收拾下载」：2 项，跳过 1 项");
 
     // Another plan, set aside: nothing changes.
-    app.steward_tidy(&id).await.unwrap();
+    look(&app, &id).await;
     let next = app.db.open_tidy_plans().unwrap().remove(0);
     app.dismiss_tidy_plan(&next.id).unwrap();
     assert_eq!(app.db.tidy_plan(&next.id).unwrap().unwrap().state, PlanState::Dismissed);
@@ -122,8 +129,8 @@ async fn running_a_plan_leaves_alone_what_changed_since_and_what_the_person_left
     assert!(app.run_tidy_plan(&next.id, RunPlan::default()).is_err());
 }
 
-/// A new plan for a folder takes the place of the one still waiting; a folder no longer allowed,
-/// or another folder than the look's, gets none.
+/// A new plan for a folder takes the place of the one still waiting; a folder no longer allowed
+/// gets none.
 #[tokio::test]
 async fn one_plan_waits_per_folder_and_a_look_reaches_only_its_own() {
     let (app, d) = ready("tidy-one");
@@ -134,9 +141,9 @@ async fn one_plan_waits_per_folder_and_a_look_reaches_only_its_own() {
     let other = folder(&app, &other);
     app.update_steward_source(&id, typed(json!({ "tidy": "weekly" }))).unwrap();
     app.update_steward_source(&other, typed(json!({ "tidy": "weekly" }))).unwrap();
-    app.steward_tidy(&id).await.unwrap();
+    look(&app, &id).await;
     let first = app.db.open_tidy_plans().unwrap().remove(0);
-    app.steward_tidy(&id).await.unwrap();
+    look(&app, &id).await;
     let open = app.db.open_tidy_plans().unwrap();
     assert_eq!(open.len(), 1);
     assert_ne!(open[0].id, first.id);
@@ -144,18 +151,14 @@ async fn one_plan_waits_per_folder_and_a_look_reaches_only_its_own() {
     // The prompt said a plan was waiting.
     assert!(super::tests::started(&app)["prompt"].as_str().unwrap().contains("还有一份等用户处理的方案「收拾下载」"));
 
-    // A look at one folder cannot reach the other.
-    let mut w = Wake { tidy: Some(other.clone()), ..Wake::new(Job::Tidy, None, None) };
-    let (text, error) = app.steward_tool(&mut w, "list_folder", &json!({ "source": id }), Lang::Zh).await;
-    assert!(error && text.contains("另一个文件夹"), "{text}");
-    // Nor a folder the person no longer lets it tidy; nor any other wake.
+    // Not a folder the person no longer lets it tidy; nor in the nightly review.
     app.update_steward_source(&id, typed(json!({ "tidy": "off" }))).unwrap();
-    let mut w = Wake { tidy: Some(id.clone()), ..Wake::new(Job::Tidy, None, None) };
+    let mut w = Wake::new(Job::Organize, None, None);
     let (text, error) = app.steward_tool(&mut w, "list_folder", &json!({ "source": id }), Lang::Zh).await;
     assert!(error && text.contains("没有允许整理"), "{text}");
-    let mut w = Wake::new(Job::Organize, None, None);
+    let mut w = Wake::new(Job::Review, None, None);
     let (_, error) = app.steward_tool(&mut w, "list_folder", &json!({ "source": other }), Lang::Zh).await;
-    assert!(error, "organizing has no folder tools");
+    assert!(error, "the review has no folder tools");
 }
 
 /// A plan cannot leave the folder, overwrite, or send to the Trash what changed this week; the
@@ -202,7 +205,7 @@ async fn undo_names_what_it_could_not_put_back() {
     let dl = downloads(&d);
     let id = folder(&app, &dl);
     app.update_steward_source(&id, typed(json!({ "tidy": "weekly" }))).unwrap();
-    app.steward_tidy(&id).await.unwrap();
+    look(&app, &id).await;
     let plan = app.db.open_tidy_plans().unwrap().remove(0);
     app.run_tidy_plan(&plan.id, RunPlan::default()).unwrap();
     std::fs::write(dl.join("app.dmg"), "another").unwrap();
@@ -215,7 +218,7 @@ async fn undo_names_what_it_could_not_put_back() {
     let dl = downloads(&d);
     let id = folder(&app, &dl);
     app.update_steward_source(&id, typed(json!({ "tidy": "weekly" }))).unwrap();
-    app.steward_tidy(&id).await.unwrap();
+    look(&app, &id).await;
     let plan = app.db.open_tidy_plans().unwrap().remove(0);
     app.run_tidy_plan(&plan.id, RunPlan::default()).unwrap();
     let elsewhere = d.join("Elsewhere");
@@ -225,10 +228,9 @@ async fn undo_names_what_it_could_not_put_back() {
     assert!(app.undo_steward(&tidied.id).await.is_err());
 }
 
-/// An answer to the person has the folder's tools only while a folder may be tidied, and a file's
-/// name is words from outside: a goal it writes after looking only waits as a draft.
+/// An answer to the person has the folder's tools only while a folder may be tidied.
 #[tokio::test]
-async fn an_answer_may_list_a_folder_it_may_tidy_and_then_counts_as_reading_outside() {
+async fn an_answer_may_list_a_folder_it_may_tidy() {
     let (app, d) = ready("tidy-reply");
     let dl = downloads(&d);
     let id = folder(&app, &dl);
@@ -246,7 +248,4 @@ async fn an_answer_may_list_a_folder_it_may_tidy_and_then_counts_as_reading_outs
     let answer = say(&app, &format!("call list_folder {}", json!({ "source": id }))).await;
     assert!(names(&app).iter().any(|n| n == "propose_tidy"));
     assert!(answer.contains("app.dmg · 9 B"), "{answer}");
-    let mut w = Wake::new(Job::Reply, None, None);
-    app.steward_tool(&mut w, "list_folder", &json!({ "source": id }), Lang::Zh).await;
-    assert!(w.outside);
 }

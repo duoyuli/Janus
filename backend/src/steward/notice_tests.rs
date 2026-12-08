@@ -1,11 +1,11 @@
-//! Collecting notifications: the cursor, the versions of evidence, the gaps, the apps' tiers,
-//! keeping words for 30 days, and never reading Janus's own nor those over the person's red lines.
+//! Collecting notifications: the cursor, a notification's item taking its latest words, the apps
+//! picked, keeping words for 30 days, and never reading Janus's own nor those over the person's
+//! red lines.
 
 use super::notices::{AGAIN_MS, KEEP_MS};
 use super::notifications::{self, Fake, JANUS_APP, Mark};
 use super::tests::ready;
 use super::*;
-use crate::db::{GapKind, NoticesRead, RecordBy};
 use crate::lang::Lang;
 use crate::steward::tests::typed;
 use rusqlite::{Connection, params};
@@ -19,7 +19,7 @@ fn now() -> f64 {
     crate::util::now_ms() as f64 / 1000.0
 }
 
-/// An app with a notifications source reading the test's database, for `apps` at "collect".
+/// An app with a notifications source reading the test's database, collecting `apps`.
 fn source(name: &str, apps: &[&str]) -> (Arc<App>, String, PathBuf) {
     let (app, d) = ready(name);
     let db = d.join("usernoted/db");
@@ -29,8 +29,7 @@ fn source(name: &str, apps: &[&str]) -> (Arc<App>, String, PathBuf) {
     let mut s = app.db.get::<Source>(&id).unwrap().unwrap();
     s.path = db.to_string_lossy().into_owned();
     app.db.put(&s, 0).unwrap();
-    let tiers: Vec<Value> = apps.iter().map(|a| json!({ "app": a, "tier": "collect" })).collect();
-    app.update_steward_source(&id, typed(json!({ "apps": tiers }))).unwrap();
+    app.update_steward_source(&id, typed(json!({ "apps": apps }))).unwrap();
     (app, id, db)
 }
 
@@ -42,11 +41,17 @@ async fn collect(app: &Arc<App>) -> i64 {
     app.collect_steward(&[SourceKind::Notifications]).await.unwrap()["new"].as_i64().unwrap()
 }
 
-fn bodies(app: &App, id: &str) -> Vec<String> {
-    let mut b: Vec<String> =
-        app.db.evidence_of(id).unwrap().into_iter().map(|v| v.body.unwrap_or_else(|| "∅".into())).collect();
-    b.sort();
-    b
+/// The words of each notification source `id` keeps, sorted: its items' last lines.
+fn words(app: &App, id: &str) -> Vec<String> {
+    let mut w: Vec<String> = app
+        .db
+        .latest_items(id, 100)
+        .unwrap()
+        .into_iter()
+        .map(|it| it.body.lines().last().unwrap_or_default().to_string())
+        .collect();
+    w.sort();
+    w
 }
 
 #[test]
@@ -69,9 +74,9 @@ fn a_page_goes_on_from_its_mark_through_rows_delivered_at_the_same_time() {
     assert_eq!(after.rec_id, *ids.last().unwrap());
 }
 
-/// Messages, Contacts and Photos are over the person's red lines: never listed, never put in a
-/// tier, and never read, though one was in a tier from before the lines were drawn; the other
-/// apps' tiers go on as they were.
+/// Messages, Contacts and Photos are over the person's red lines: never listed, never collected,
+/// and never read, though one was picked before the lines were drawn; the other apps go on as
+/// they were.
 #[tokio::test]
 async fn messages_contacts_and_photos_are_never_read() {
     const SMS: &str = "com.apple.MobileSMS";
@@ -89,24 +94,24 @@ async fn messages_contacts_and_photos_are_never_read() {
     let listed = app.notification_apps(&id).unwrap();
     let listed: Vec<&str> = listed["apps"].as_array().unwrap().iter().map(|a| a["app"].as_str().unwrap()).collect();
     assert_eq!(listed, [SLACK]);
-    let refused = app.update_steward_source(&id, typed(json!({ "app": { "app": SMS, "tier": "judge" } })));
+    let refused = app.update_steward_source(&id, typed(json!({ "app": { "app": SMS, "collect": true } })));
     assert!(refused.unwrap_err().to_string().contains("不读短信、通讯录和照片"));
     // Turning it off is no refusal.
-    app.update_steward_source(&id, typed(json!({ "app": { "app": SMS, "tier": "off" } }))).unwrap();
+    app.update_steward_source(&id, typed(json!({ "app": { "app": SMS, "collect": false } }))).unwrap();
 
-    // A tier given before the lines were drawn.
+    // Picked before the lines were drawn.
     let mut s = app.db.get::<Source>(&id).unwrap().unwrap();
-    s.apps.push(AppTier { app: SMS.into(), tier: Tier::Judge, since: 0 });
+    s.apps.push(SMS.into());
     app.db.put(&s, 0).unwrap();
     assert_eq!(collect(&app).await, 1);
-    assert_eq!(bodies(&app, &id), ["明天上午十点开会"], "only Slack's words were read");
+    assert_eq!(words(&app, &id), ["明天上午十点开会"], "only Slack's words were read");
     let view = app.steward_view(Lang::Zh, None).unwrap();
     let shown = view["sources"].as_array().unwrap().iter().find(|v| v["id"] == id.as_str()).unwrap()["apps"].clone();
     assert_eq!(shown.as_array().unwrap().len(), 1, "{shown}");
-    // Another app's tier changed: the old one over the line does not come back.
-    app.update_steward_source(&id, typed(json!({ "app": { "app": WECHAT, "tier": "collect" } }))).unwrap();
+    // Another app turned on: the old one over the line does not come back.
+    app.update_steward_source(&id, typed(json!({ "app": { "app": WECHAT, "collect": true } }))).unwrap();
     let s = app.db.get::<Source>(&id).unwrap().unwrap();
-    assert!(s.apps.iter().all(|a| a.app != SMS), "{:?}", s.apps);
+    assert!(s.apps.iter().all(|a| a != SMS), "{:?}", s.apps);
 }
 
 #[tokio::test]
@@ -144,39 +149,20 @@ async fn only_the_apps_picked_are_read_and_never_janus_itself() {
     assert!(!listed.contains(&JANUS_APP));
 
     // Janus asked for too: never read.
-    let tiers = json!({ "apps": [
-        { "app": SLACK, "tier": "collect" }, { "app": WECHAT, "tier": "off" }, { "app": JANUS_APP, "tier": "collect" },
-    ]});
-    app.update_steward_source(&id, typed(tiers.clone())).unwrap();
-    let s = app.db.get::<Source>(&id).unwrap().unwrap();
-    assert_eq!(
-        s.apps.iter().map(|a| (a.app.as_str(), a.tier)).collect::<Vec<_>>(),
-        [(SLACK, Tier::Collect), (JANUS_APP, Tier::Collect)]
-    );
+    app.update_steward_source(&id, typed(json!({ "apps": [SLACK, JANUS_APP] }))).unwrap();
+    assert_eq!(app.db.get::<Source>(&id).unwrap().unwrap().apps, [SLACK, JANUS_APP]);
     assert_eq!(collect(&app).await, 1);
     let items = app.db.find_items(&[], None, 10).unwrap();
-    assert_eq!(items.len(), 1);
+    assert_eq!(items.len(), 1, "Janus's own notification is not read: {items:?}");
     assert!(items[0].body.contains("明天上午十点开会"), "{items:?}");
-    assert_eq!(app.db.evidence_of(&id).unwrap().len(), 1, "Janus's own notification is not evidence");
     assert_eq!(collect(&app).await, 0, "read from where it stopped");
-
-    // An app kept in its tier keeps when it was put there.
-    let since = s.apps[0].since;
-    std::thread::sleep(std::time::Duration::from_millis(5));
-    app.update_steward_source(
-        &id,
-        typed(json!({ "apps": [{ "app": SLACK, "tier": "collect" }, { "app": WECHAT, "tier": "collect" }] })),
-    )
-    .unwrap();
-    let s = app.db.get::<Source>(&id).unwrap().unwrap();
-    assert_eq!(s.apps[0].since, since);
-    assert!(s.apps[1].since > since);
-    let loud = json!({ "apps": [{ "app": SLACK, "tier": "loud" }] });
-    assert!(serde_json::from_value::<super::SourceEdit>(loud).is_err());
+    // An app is collected or not: nothing in between.
+    let judged = json!({ "app": { "app": SLACK, "tier": "judge" } });
+    assert!(serde_json::from_value::<super::SourceEdit>(judged).is_err());
 }
 
 #[tokio::test]
-async fn a_notification_changed_in_place_is_a_new_version_and_the_same_words_are_not() {
+async fn a_notification_changed_in_place_takes_its_new_words() {
     let (app, id, db) = source("notice-versions", &[SLACK]);
     let ids = add(
         &db,
@@ -186,12 +172,11 @@ async fn a_notification_changed_in_place_is_a_new_version_and_the_same_words_are
         ],
     );
     assert_eq!(collect(&app).await, 2);
-    let v = &app.db.evidence_of(&id).unwrap()[1];
-    assert_eq!((v.record.as_str(), v.record_by), ("010203", RecordBy::Uuid));
+    let keys: Vec<String> = app.db.latest_items(&id, 10).unwrap().into_iter().map(|it| it.key).collect();
+    assert!(keys.contains(&"uuid:010203".to_string()), "{keys:?}");
 
-    // Read again in the last half hour: the same words make no new version.
+    // Read again in the last half hour: the same words change nothing.
     assert_eq!(collect(&app).await, 0);
-    assert_eq!(app.db.evidence_of(&id).unwrap().len(), 2);
 
     // The app changes it in place.
     let conn = Connection::open(&db).unwrap();
@@ -201,10 +186,7 @@ async fn a_notification_changed_in_place_is_a_new_version_and_the_same_words_are
     )
     .unwrap();
     assert_eq!(collect(&app).await, 1, "its item has the new words");
-    assert_eq!(bodies(&app, &id), ["一小时前", "报价周五要", "报价提前到今天"], "both versions kept");
-    let items = app.db.find_items(&["张敏".into()], None, 10).unwrap();
-    assert_eq!(items.len(), 1, "one notification, one item");
-    assert!(items[0].body.contains("报价提前到今天"));
+    assert_eq!(words(&app, &id), ["一小时前", "报价提前到今天"], "one item a notification");
 
     // Delivered over half an hour ago: changes to it are not looked for.
     conn.execute(
@@ -216,30 +198,18 @@ async fn a_notification_changed_in_place_is_a_new_version_and_the_same_words_are
 }
 
 #[tokio::test]
-async fn the_same_title_in_two_threads_or_without_an_id_is_two_notifications() {
+async fn the_same_words_without_an_id_are_two_notifications() {
     let (app, id, db) = source("notice-threads", &[WECHAT]);
     let at = now() - 60.0;
-    add(
-        &db,
-        &[
-            Fake { uuid: Some(&[1]), thread: Some("群聊 A"), ..Fake::new(WECHAT, "收到", "好的", at) },
-            Fake { uuid: Some(&[2]), thread: Some("群聊 B"), ..Fake::new(WECHAT, "收到", "好的", at) },
-            Fake::new(WECHAT, "快递", "到了", at),
-            Fake::new(WECHAT, "快递", "到了", at),
-        ],
-    );
-    assert_eq!(collect(&app).await, 4);
-    let ev = app.db.evidence_of(&id).unwrap();
-    assert_eq!(ev.len(), 4, "nothing is merged by its title: {ev:?}");
-    let threads: Vec<Option<&str>> = ev.iter().map(|v| v.thread.as_deref()).collect();
-    assert!(threads.contains(&Some("群聊 A")) && threads.contains(&Some("群聊 B")));
-    let rows: Vec<&crate::db::Evidence> = ev.iter().filter(|v| v.record_by == RecordBy::Row).collect();
-    assert_eq!(rows.len(), 2, "no id: named by the row it was read from");
-    assert_ne!(rows[0].record, rows[1].record);
+    add(&db, &[Fake::new(WECHAT, "快递", "到了", at), Fake::new(WECHAT, "快递", "到了", at)]);
+    assert_eq!(collect(&app).await, 2);
+    let keys: Vec<String> = app.db.latest_items(&id, 10).unwrap().into_iter().map(|it| it.key).collect();
+    assert_eq!(keys.len(), 2, "nothing is merged by its words: {keys:?}");
+    assert!(keys.iter().all(|k| k.starts_with("row:")), "no id: named by the row it was read from");
 }
 
 #[tokio::test]
-async fn rows_macos_drops_leave_a_gap_and_reading_goes_on_from_a_row_that_is_gone() {
+async fn reading_goes_on_from_a_row_macos_dropped() {
     let (app, id, db) = source("notice-gaps", &[SLACK]);
     let at = now() - 300.0;
     let ids =
@@ -248,16 +218,9 @@ async fn rows_macos_drops_leave_a_gap_and_reading_goes_on_from_a_row_that_is_gon
     let conn = Connection::open(&db).unwrap();
     // macOS drops the row the cursor names, and the next ones come before a collection does.
     conn.execute("DELETE FROM record WHERE rec_id = ?1", params![ids[2]]).unwrap();
-    let more = add(
-        &db,
-        &(0..3).map(|i| Fake::new(SLACK, "消息", ["四", "五", "六"][i], at + 10.0 + i as f64)).collect::<Vec<_>>(),
-    );
-    conn.execute("DELETE FROM record WHERE rec_id = ?1", params![more[1]]).unwrap();
+    add(&db, &(0..2).map(|i| Fake::new(SLACK, "消息", ["四", "五"][i], at + 10.0 + i as f64)).collect::<Vec<_>>());
     assert_eq!(collect(&app).await, 2, "read on from the row that is gone");
-    assert_eq!(bodies(&app, &id), ["一", "三", "二", "六", "四"]);
-    let gaps = app.db.gaps_of(&id).unwrap();
-    assert_eq!(gaps.len(), 1, "{gaps:?}");
-    assert_eq!((gaps[0].kind, gaps[0].first, gaps[0].last), (GapKind::Rows, Some(more[1]), Some(more[1])));
+    assert_eq!(words(&app, &id), ["一", "三", "二", "五", "四"]);
 }
 
 #[tokio::test]
@@ -273,9 +236,7 @@ async fn a_replaced_database_is_read_from_its_last_half_hour_even_before_the_old
         &[Fake::new(SLACK, "新库", "十分钟前", now() - 600.0), Fake::new(SLACK, "新库", "两小时前", now() - 7200.0)],
     );
     assert_eq!(collect(&app).await, 1);
-    assert_eq!(bodies(&app, &id), ["十分钟前", "最新的一条"], "only the last half hour of the new one");
-    let gaps = app.db.gaps_of(&id).unwrap();
-    assert_eq!(gaps.iter().map(|g| g.kind).collect::<Vec<_>>(), [GapKind::Replaced]);
+    assert_eq!(words(&app, &id), ["十分钟前", "最新的一条"], "only the last half hour of the new one");
 }
 
 #[tokio::test]
@@ -287,9 +248,8 @@ async fn reading_again_after_a_cut_short_collection_keeps_nothing_twice() {
     // As if Janus stopped after keeping the page and before moving the cursor: it is back at the start.
     let c = app.db.notice_cursor(&id).unwrap().unwrap();
     let back = crate::db::NoticeCursor { delivered: f64::MIN, rec_id: i64::MIN, ..c };
-    app.db.keep_notices(&id, &NoticesRead::default(), &[], Some(&back), |_| false).unwrap();
+    app.db.keep_notices(&id, &[], Some(&back)).unwrap();
     assert_eq!(collect(&app).await, 0, "the same rows again change nothing");
-    assert_eq!(app.db.evidence_of(&id).unwrap().len(), 4);
     assert_eq!(app.db.item_counts(0).unwrap()[&id], 4);
 }
 
@@ -299,11 +259,11 @@ async fn two_collections_at_once_read_a_source_one_after_the_other() {
     add(&db, &(0..50).map(|i| Fake::new(SLACK, "消息", "同时", now() - 100.0 + i as f64)).collect::<Vec<_>>());
     let (a, b) = tokio::join!(collect(&app), collect(&app));
     assert_eq!(a + b, 50, "each notification counted once");
-    assert_eq!(app.db.evidence_of(&id).unwrap().len(), 50);
+    assert_eq!(app.db.item_counts(0).unwrap()[&id], 50);
 }
 
 #[tokio::test]
-async fn words_go_after_30_days_and_with_their_source_but_the_versions_stay() {
+async fn words_go_after_30_days_and_with_their_source() {
     let (app, id, db) = source("notice-keep", &[SLACK]);
     let old = now() - (KEEP_MS / 1000) as f64 - 60.0;
     add(
@@ -314,34 +274,26 @@ async fn words_go_after_30_days_and_with_their_source_but_the_versions_stay() {
         ],
     );
     collect(&app).await;
-    assert_eq!(bodies(&app, &id), ["∅", "刚刚"], "a notification read past its 30 days is never kept with its words");
-    let items = app.db.find_items(&[], None, 10).unwrap();
-    assert_eq!(items.len(), 1, "nor as an item: {items:?}");
+    assert_eq!(words(&app, &id), ["刚刚"], "a notification read past its 30 days is never kept");
 
-    // Words kept 30 days ago are cleared every minute, even with the source off and no consent.
-    let mut aged = app.db.evidence_of(&id).unwrap().into_iter().find(|v| v.body.is_some()).unwrap();
-    aged.id = "v-aged".into();
-    aged.digest = "aged".into();
-    aged.delivered_at -= KEEP_MS + 1000;
-    let item = crate::db::Item { id: "i-aged".into(), key: "aged".into(), at: aged.delivered_at, ..items[0].clone() };
-    let read = NoticesRead { versions: vec![aged], items: vec![item] };
-    app.db.keep_notices(&id, &read, &[], None, |_| false).unwrap();
+    // Items kept 30 days ago are cleared every minute, even with the source off and no consent.
+    let items = app.db.latest_items(&id, 10).unwrap();
+    let aged = crate::db::Item {
+        id: "i-aged".into(),
+        key: "aged".into(),
+        at: crate::util::now_ms() - KEEP_MS - 1000,
+        ..items[0].clone()
+    };
+    app.db.keep_notices(&id, &[aged], None).unwrap();
     assert_eq!(app.db.item_counts(0).unwrap()[&id], 2);
     app.update_steward_source(&id, typed(json!({ "enabled": false }))).unwrap();
     app.steward_consent(typed(json!({ "agree": false }))).unwrap();
     app.steward_collect_tick(super::work::NOTICE_SOURCES).await.unwrap();
-    assert_eq!(bodies(&app, &id), ["∅", "∅", "刚刚"]);
     assert_eq!(app.db.item_counts(0).unwrap()[&id], 1);
 
     assert!(app.remove_steward_source(&id).unwrap());
-    let ev = app.db.evidence_of(&id).unwrap();
-    assert_eq!(ev.len(), 3, "the versions stay, to know them again");
-    assert!(ev.iter().all(|v| v.title.is_none() && v.body.is_none()), "without their words: {ev:?}");
     assert!(app.db.notice_cursor(&id).unwrap().is_none());
     assert!(app.db.find_items(&[], None, 10).unwrap().is_empty());
-
-    app.forget_steward().unwrap();
-    assert!(app.db.evidence_of(&id).unwrap().is_empty(), "removing everything removes them whole");
 }
 
 /// A collection of the notifications sources waits for `id` (another one holds it, on a thread of
@@ -386,7 +338,6 @@ async fn removed_while_a_collection_waits(forget: bool) {
         }
     })
     .await;
-    assert!(app.db.evidence_of(&id).unwrap().iter().all(|v| v.body.is_none()));
     assert!(app.db.notice_cursor(&id).unwrap().is_none());
     assert!(app.db.find_items(&["不该回来".into()], None, 10).unwrap().is_empty());
     // One already reading when the source went keeps nothing either: the writes check it.
@@ -396,12 +347,12 @@ async fn removed_while_a_collection_waits(forget: bool) {
         key: "late".into(),
         title: "迟到".into(),
         body: "不该回来".into(),
+        summary: String::new(),
         at: 0,
         link: String::new(),
     };
-    let cursor = crate::db::NoticeCursor { delivered: 0.0, rec_id: 1, file: 1, high_rec: Some(1) };
-    let read = NoticesRead { items: vec![late.clone()], ..Default::default() };
-    assert_eq!(app.db.keep_notices(&id, &read, &[], Some(&cursor), |_| false).unwrap(), 0);
+    let cursor = crate::db::NoticeCursor { delivered: 0.0, rec_id: 1, file: 1 };
+    assert_eq!(app.db.keep_notices(&id, std::slice::from_ref(&late), Some(&cursor)).unwrap(), 0);
     assert_eq!(app.db.keep_items(&id, std::slice::from_ref(&late), &[]).unwrap(), 0);
     assert!(app.db.notice_cursor(&id).unwrap().is_none());
     assert!(app.db.find_items(&["不该回来".into()], None, 10).unwrap().is_empty());
@@ -418,7 +369,7 @@ async fn forgetting_everything_while_a_collection_waits_leaves_nothing() {
 }
 
 #[tokio::test]
-async fn a_row_delivered_before_the_mark_but_read_again_is_no_gap() {
+async fn a_row_delivered_before_the_mark_but_read_again_is_kept() {
     let (app, id, db) = source("notice-late", &[SLACK]);
     let at = now() - 600.0;
     add(&db, &[Fake::new(SLACK, "游标", "一", at)]);
@@ -426,11 +377,11 @@ async fn a_row_delivered_before_the_mark_but_read_again_is_no_gap() {
     // Row 2 is delivered before the mark (read again in the last half hour), row 3 after it.
     add(&db, &[Fake::new(SLACK, "晚到", "二", at - 120.0), Fake::new(SLACK, "后来", "三", at + 120.0)]);
     assert_eq!(collect(&app).await, 2);
-    assert_eq!(app.db.gaps_of(&id).unwrap(), vec![], "both were read");
+    assert_eq!(words(&app, &id), ["一", "三", "二"], "both were read");
 }
 
 #[tokio::test]
-async fn a_replaced_database_is_kept_as_a_gap_even_when_its_first_reading_fails() {
+async fn a_replaced_database_that_cannot_be_read_yet_is_read_once_it_can() {
     let (app, id, db) = source("notice-replaced-fail", &[SLACK]);
     let at = now() - 600.0;
     add(&db, &[Fake::new(SLACK, "旧库", "旧", at)]);
@@ -448,8 +399,6 @@ async fn a_replaced_database_is_kept_as_a_gap_even_when_its_first_reading_fails(
     conn.execute_batch("ALTER TABLE record ADD COLUMN uuid BLOB;").unwrap();
     add(&db, &[Fake::new(SLACK, "新库", "新", at - 120.0)]);
     assert_eq!(collect(&app).await, 1, "the same file, read on once it can be");
-    let gaps = app.db.gaps_of(&id).unwrap();
-    assert_eq!(gaps.iter().map(|g| g.kind).collect::<Vec<_>>(), [GapKind::Replaced], "{gaps:?}");
 }
 
 #[tokio::test]
@@ -460,7 +409,7 @@ async fn the_words_of_apps_not_read_are_never_taken_out_of_the_database() {
     let conn = Connection::open(&db).unwrap();
     conn.execute("UPDATE record SET data = 'not a plist', uuid = 42 WHERE rec_id = 1", []).unwrap();
     assert_eq!(collect(&app).await, 1);
-    assert_eq!(bodies(&app, &id), ["开会"]);
+    assert_eq!(words(&app, &id), ["开会"]);
 }
 
 #[tokio::test]
@@ -472,10 +421,9 @@ async fn rows_without_an_id_in_two_database_files_are_two_notifications() {
     std::fs::rename(&db, db.with_extension("old")).unwrap();
     add(&db, &[Fake::new(SLACK, "同一行", "同样的字", at)]);
     assert_eq!(collect(&app).await, 1, "the same row id and time in a new file is another notification");
-    let ev = app.db.evidence_of(&id).unwrap();
-    assert_eq!(ev.len(), 2);
-    assert!(ev.iter().all(|v| v.record_by == RecordBy::Row), "{ev:?}");
-    assert_ne!(ev[0].record, ev[1].record);
+    let keys: Vec<String> = app.db.latest_items(&id, 10).unwrap().into_iter().map(|it| it.key).collect();
+    assert_eq!(keys.len(), 2);
+    assert!(keys.iter().all(|k| k.starts_with("row:")), "{keys:?}");
 }
 
 #[tokio::test]
@@ -483,11 +431,11 @@ async fn a_text_id_like_a_row_s_does_not_take_its_item() {
     let (app, id, db) = source("notice-namespaces", &[SLACK]);
     add(&db, &[Fake::new(SLACK, "没有 id", "一", now() - 60.0)]);
     collect(&app).await;
-    let row = app.db.evidence_of(&id).unwrap()[0].record.clone();
+    let row = app.db.latest_items(&id, 1).unwrap()[0].key.clone();
     add(&db, &[Fake::new(SLACK, "文字 id", "二", now() - 30.0)]);
     Connection::open(&db).unwrap().execute("UPDATE record SET uuid = ?1 WHERE rec_id = 2", params![row]).unwrap();
     collect(&app).await;
-    assert_eq!((app.db.evidence_of(&id).unwrap().len(), app.db.item_counts(0).unwrap()[&id]), (2, 2));
+    assert_eq!(app.db.item_counts(0).unwrap()[&id], 2);
 }
 
 #[tokio::test]
@@ -517,6 +465,7 @@ fn kept_before(app: &App, id: &str, key: &str, from: &str, words: &str, at: i64)
         key: key.to_string(),
         title: format!("{from} · {words}"),
         body: format!("{from}\n{words}"),
+        summary: String::new(),
         at,
         link: String::new(),
     };

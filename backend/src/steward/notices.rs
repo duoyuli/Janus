@@ -1,21 +1,18 @@
 //! Collecting a notifications source: every minute, the rows Notification Center delivered since
 //! the last collection (`notifications::page`, from the source's cursor on), and the last half
-//! hour again for notifications an app changed in place. Each notification read becomes a version
-//! of evidence (a new one only when its words changed) and the item the brief and the answers
-//! search; both are kept, and the cursor moved, page by page in one transaction, so a collection
-//! cut short is read again without doubles.
+//! hour again for notifications an app changed in place. Each notification read is an item, its
+//! latest words replacing the ones before; the items and the cursor are kept page by page in one
+//! transaction, so a collection cut short is read again without doubles.
 //!
 //! The cursor is a lower bound, not a row: the row it names may be gone (macOS keeps few
-//! notifications) and reading goes on from it. Row ids never seen between those read are kept as
-//! a gap, with the page they were seen at: a fact about the reading, never a count of
-//! notifications missed. A database file replaced (a new inode) starts over from the last half
-//! hour, and that is a gap too, kept as soon as it is seen. Words older than 30 days are never
-//! kept, and those that grow older are cleared every minute, whatever the source's state.
-// @project-doc docs/domains/20261206-steward_sources.md#evidence
+//! notifications) and reading goes on from it. A database file replaced (a new inode) starts over
+//! from its last half hour. Words older than 30 days are never kept, and the items that grow older
+//! are removed every minute, whatever the source's state.
+// @project-doc docs/domains/20261206-steward_sources.md#notices
 
 use super::notifications::{self, Mark, Notice};
-use super::{Source, SourceKind, Tier};
-use crate::db::{Evidence, Gap, GapKind, Item, NoticeCursor, NoticesRead, RecordBy};
+use super::{Source, SourceKind};
+use crate::db::{Item, NoticeCursor};
 use crate::orchestrator::App;
 use crate::util::{new_id, now_ms};
 use anyhow::Result;
@@ -26,161 +23,85 @@ const PAGE_ROWS: usize = 500;
 const PAGES_MAX: usize = 20;
 /// How far back each collection reads again, for notifications changed in place.
 pub const AGAIN_MS: i64 = 30 * 60 * 1000;
-/// How long a notification's words are kept, in its evidence and its item.
+/// How long a notification's words are kept, in its item.
 pub const KEEP_MS: i64 = 30 * 24 * 3600 * 1000;
 /// What is kept of a notification's words.
 const TITLE_MAX: usize = 200;
 const BODY_MAX: usize = 1500;
 
-/// A hash of a notification's words, whitespace made single spaces: the same words, the same
-/// version.
-fn digest(n: &Notice) -> String {
-    use sha2::{Digest, Sha256};
-    let words = [&n.title, &n.subtitle, &n.body].map(|w| crate::text::squash(w)).join("\u{1f}");
-    crate::util::hex(&Sha256::digest(words.as_bytes()))
-}
-
-/// What names a notification within its source: its own id, else the row it was read from in
-/// which database file, and when that row was delivered (SQLite gives a dropped last row's id to
-/// the next one, and a file replaced starts its ids over).
-fn record(n: &Notice, file: i64) -> (String, RecordBy) {
-    match &n.uuid {
-        Some(u) => (u.clone(), RecordBy::Uuid),
-        None => (format!("{file}:{}@{}", n.rec_id, n.delivered), RecordBy::Row),
-    }
-}
-
-/// A version of a notification; delivered before `keep_from`, only its key, time and app.
-fn version(source: &str, n: &Notice, file: i64, keep_from: i64) -> Evidence {
-    let (record, record_by) = record(n, file);
-    let words = |w: &str, max: usize| (n.delivered >= keep_from).then(|| crate::text::clip(w, max));
-    let title = words(&n.title, TITLE_MAX);
-    Evidence {
-        id: new_id("v"),
-        source: source.to_string(),
-        app: n.app.clone(),
-        record,
-        record_by,
-        digest: digest(n),
-        title,
-        subtitle: words(&n.subtitle, TITLE_MAX),
-        body: words(&n.body, BODY_MAX),
-        thread: n.thread.clone(),
-        delivered_at: n.delivered,
-    }
-}
-
-/// The item a notification is, under its record and what names it (`uuid:…`, `row:…`, so the two
-/// never meet): its latest words replace the ones before.
+/// The item a notification is, under what names it within its source: its own id (`uuid:…`), else
+/// the row it was read from in which database file and when that row was delivered (`row:…`;
+/// SQLite gives a dropped last row's id to the next one, and a file replaced starts its ids over).
+/// Its latest words replace the ones before.
 fn item(source: &str, n: &Notice, file: i64) -> Item {
-    let text: Vec<&str> = [n.subtitle.as_str(), n.body.as_str()].into_iter().filter(|s| !s.is_empty()).collect();
-    let (record, by) = record(n, file);
+    let key = match &n.uuid {
+        Some(u) => format!("uuid:{u}"),
+        None => format!("row:{file}:{}@{}", n.rec_id, n.delivered),
+    };
+    let title = crate::text::clip(if n.title.is_empty() { &n.body } else { &n.title }, TITLE_MAX);
+    let subtitle = crate::text::clip(&n.subtitle, TITLE_MAX);
+    let body = crate::text::clip(&n.body, BODY_MAX);
+    let text: Vec<&str> = [subtitle.as_str(), body.as_str()].into_iter().filter(|s| !s.is_empty()).collect();
     Item {
         id: new_id("i"),
         source: source.to_string(),
-        key: format!("{}:{record}", by.as_str()),
-        title: format!("{} · {}", n.app, if n.title.is_empty() { &n.body } else { &n.title }),
-        body: format!("{}\n{}\n{}", n.app, n.title, text.join("\n")),
+        key,
+        title: format!("{} · {title}", n.app),
+        body: format!("{}\n{}\n{}", n.app, crate::text::clip(&n.title, TITLE_MAX), text.join("\n")),
+        summary: String::new(),
         at: n.delivered,
         link: String::new(),
     }
 }
 
-/// The row ids never read between `high` (the highest read before) and the ones read now.
-fn holes(high: i64, read: &[i64]) -> Vec<Gap> {
-    let mut ids: Vec<i64> = read.iter().copied().filter(|&id| id > high).collect();
-    ids.sort_unstable();
-    ids.dedup();
-    let mut gaps = vec![];
-    let mut prev = high;
-    for id in ids {
-        if id > prev + 1 {
-            gaps.push(Gap { kind: GapKind::Rows, first: Some(prev + 1), last: Some(id - 1) });
-        }
-        prev = id;
-    }
-    gaps
-}
-
 impl App {
     /// Collect a notifications source: what was delivered since its cursor and in the last half
-    /// hour, for the apps it reads. How many items are new or changed comes back.
+    /// hour, for the apps it collects. How many items are new or changed comes back.
     pub(super) fn collect_notices(&self, source: &Source) -> Result<usize> {
         let now = now_ms();
         let keep_from = now - KEEP_MS;
-        let wanted: Vec<&str> = source.tiers().filter(|a| a.tier != Tier::Off).map(|a| a.app.as_str()).collect();
+        let wanted: Vec<&str> = source.collected_apps().collect();
         // No app picked: the database is not even opened.
         if wanted.is_empty() {
             return Ok(0);
         }
         let (conn, file) = notifications::open_file(Path::new(&source.path))?;
         let window = Mark::at(now - AGAIN_MS);
-        // What was delivered in the quiet hours is held as it comes, for apps not judged then.
-        let (settings, clock) = (self.steward_settings()?, self.clock());
-        let quiet = |at: i64| settings.quiet_at(clock.minute_of(at));
-        let keep = |notices: &[Notice], gaps: &[Gap], cursor: Option<&NoticeCursor>| -> Result<usize> {
-            let mut read = NoticesRead::default();
-            for n in notices {
-                read.versions.push(version(&source.id, n, file, keep_from));
-                read.items.extend((n.delivered >= keep_from).then(|| item(&source.id, n, file)));
-            }
-            self.db.keep_notices(&source.id, &read, gaps, cursor, quiet)
+        let keep = |notices: &[Notice], cursor: Option<&NoticeCursor>| -> Result<usize> {
+            let items: Vec<Item> =
+                notices.iter().filter(|n| n.delivered >= keep_from).map(|n| item(&source.id, n, file)).collect();
+            self.db.keep_notices(&source.id, &items, cursor)
         };
         let mut changed = 0;
-        // Where reading goes on from, the highest row id read in this file, and the row ids read
-        // that the gaps have not been worked out with yet.
-        let (mut after, mut high, mut read) = match self.db.notice_cursor(&source.id)? {
-            // The same file: the last half hour again, for notifications changed in place; the rows
-            // it holds were read too.
+        let mut after = match self.db.notice_cursor(&source.id)? {
+            // The same file: the last half hour again, for notifications changed in place.
             Some(c) if c.file == file => {
                 let after = Mark { delivered: c.delivered, rec_id: c.rec_id };
-                let again = notifications::again(&conn, window, after, &wanted)?;
-                changed += keep(&again.notices, &[], None)?;
-                (after, c.high_rec, again.rec_ids)
+                changed += keep(&notifications::again(&conn, window, after, &wanted)?.notices, None)?;
+                after
             }
             // A new file, whose delivery times may even be earlier than where the old one stopped:
-            // from its last half hour, which is kept at once with the gap it means.
-            Some(_) => {
-                let cursor = NoticeCursor { delivered: window.delivered, rec_id: window.rec_id, file, high_rec: None };
-                keep(&[], &[Gap { kind: GapKind::Replaced, first: None, last: None }], Some(&cursor))?;
-                (window, None, vec![])
-            }
+            // from its last half hour.
+            Some(_) => window,
             // Never read: from the newest item it has on, or the last half hour if that is
             // earlier; with none, from the start.
-            None => {
-                let from =
-                    self.db.latest_item_at(&source.id)?.map_or(Mark::START, |at| Mark::at(at.min(now - AGAIN_MS)));
-                (from, None, vec![])
-            }
-        };
-        // What one page (or the rows read again, at the end) adds to the gaps and the cursor.
-        let mut step = |after: Mark, read: &mut Vec<i64>| -> (Vec<Gap>, NoticeCursor) {
-            let gaps = high.map_or(vec![], |h| holes(h, read));
-            high = high.max(read.iter().copied().max());
-            read.clear();
-            (gaps, NoticeCursor { delivered: after.delivered, rec_id: after.rec_id, file, high_rec: high })
+            None => self.db.latest_item_at(&source.id)?.map_or(Mark::START, |at| Mark::at(at.min(now - AGAIN_MS))),
         };
         for _ in 0..PAGES_MAX {
             let page = notifications::page(&conn, after, PAGE_ROWS, &wanted)?;
             let Some(last) = page.last else { break };
             after = last;
-            read.extend(&page.rec_ids);
-            let (gaps, cursor) = step(after, &mut read);
-            changed += keep(&page.notices, &gaps, Some(&cursor))?;
-            if page.rec_ids.len() < PAGE_ROWS {
+            let cursor = NoticeCursor { delivered: after.delivered, rec_id: after.rec_id, file };
+            changed += keep(&page.notices, Some(&cursor))?;
+            if page.rows < PAGE_ROWS {
                 break;
             }
-        }
-        if !read.is_empty() {
-            let (gaps, cursor) = step(after, &mut read);
-            keep(&[], &gaps, Some(&cursor))?;
         }
         Ok(changed)
     }
 
-    /// Clear the words of every notifications source's notifications past their 30 days, in their
-    /// evidence and items, and remove what judging kept past its time (`Db::prune_judging`),
-    /// whether or not the source is on or consent given; the app hears of it when anything went.
+    /// Remove the items of every notifications source's notifications past their 30 days, whether
+    /// or not the source is on or consent given; the app hears of it when anything went.
     pub(super) fn expire_steward_notices(&self) -> Result<()> {
         let sources: Vec<String> = self
             .db
@@ -189,41 +110,9 @@ impl App {
             .filter(|s| s.kind == SourceKind::Notifications)
             .map(|s| s.id)
             .collect();
-        let gone = self.db.expire_notices(&sources, now_ms() - KEEP_MS)? + self.db.prune_judging(now_ms())?;
-        if gone > 0 {
+        if self.db.expire_notices(&sources, now_ms() - KEEP_MS)? > 0 {
             self.steward_changed();
         }
         Ok(())
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn holes_are_the_row_ids_between_those_read() {
-        assert_eq!(holes(10, &[11, 12, 13]), vec![]);
-        let g = |a, b| Gap { kind: GapKind::Rows, first: Some(a), last: Some(b) };
-        assert_eq!(holes(10, &[14, 12, 9, 20]), vec![g(11, 11), g(13, 13), g(15, 19)]);
-        assert_eq!(holes(10, &[]), vec![]);
-    }
-
-    #[test]
-    fn the_same_words_are_the_same_version() {
-        let n = |title: &str, body: &str| Notice {
-            rec_id: 1,
-            app: "a".into(),
-            uuid: None,
-            delivered: 0,
-            title: title.into(),
-            subtitle: String::new(),
-            body: body.into(),
-            thread: None,
-        };
-        assert_eq!(digest(&n("王总", "明天  十点\n开会")), digest(&n("王总", "明天 十点 开会")));
-        assert_ne!(digest(&n("王总", "明天十点开会")), digest(&n("王总", "明天九点开会")));
-        // A word moved from the title to the body is another version.
-        assert_ne!(digest(&n("ab", "c")), digest(&n("a", "bc")));
     }
 }

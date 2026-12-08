@@ -15,7 +15,7 @@
 //!   beginning with its date, at most `TIMELINE_MAX` of its own, the oldest merged into one when
 //!   full; the person's items do not count against it;
 //! - a link (`[[页名]]`) names a page there is, and one it may read;
-//! - an inspection makes no page; it may move its items to another page and fold a page wholly
+//! - the nightly review makes no page; it may move its items to another page and fold a page wholly
 //!   its own into another (its names become the other's), so two pages of one thing become one.
 //!
 //! Each call is one commit, logged, and undone by putting the page back.
@@ -296,8 +296,8 @@ impl App {
                 let text = store.read(&p.name)?.context("这一页刚被删了")?.text;
                 (p.name.clone(), p.kind, Lines::of(&text))
             }
-            None if job == Job::Inspect => {
-                bail!("没有「{asked}」这一页。巡检只整理已有的页，不建新页")
+            None if job == Job::Review => {
+                bail!("没有「{asked}」这一页。回看只整理已有的页，不建新页")
             }
             None => {
                 let kind = PageKind::parse(&s("kind")).filter(|k| *k != PageKind::Other).with_context(|| {
@@ -497,8 +497,8 @@ impl App {
                 done.moved += 1;
                 continue;
             };
-            if job == Job::Reply {
-                bail!("回答时不把条目挪到别的页：整理和巡检时再做");
+            if job.front() {
+                bail!("回答时不把条目挪到别的页：整理和回看时再做");
             }
             let o = self.other_page(&store, &pages, &mut others, &target)?;
             if o.kind != PageKind::Other && o.kind.rank(section).is_none() {
@@ -576,8 +576,8 @@ impl App {
         let into = s("into");
         let mut folded = false;
         if !into.is_empty() {
-            if job != Job::Inspect {
-                bail!("把一页并进另一页只在巡检时做");
+            if job != Job::Review {
+                bail!("把一页并进另一页只在回看时做");
             }
             if existing.is_none() || (0..blame.len()).any(&protected) {
                 bail!("「{title}」有用户写的内容，不能并掉：留着它，或者在 why 里说明，交给用户");
@@ -640,8 +640,8 @@ impl App {
                 if folded {
                     self.wiki_page_gone(&store, &name)?;
                 }
-                // A look over what came in, or an inspection, lists it in the wiki's log.
-                if matches!(wake.job, Job::Organize | Job::Inspect) {
+                // A look over what came in, or the nightly review, lists it in the wiki's log.
+                if matches!(wake.job, Job::Organize | Job::Review) {
                     wake.wiki_lines.push(message);
                 }
             }

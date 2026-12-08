@@ -10,32 +10,25 @@ use serde::Serialize;
 use serde_json::Value;
 use std::sync::Mutex;
 
-mod evidence;
 mod inbox_marks;
-mod judge;
 mod memories;
+mod notices;
 mod steward;
 mod steward_log;
 mod teams;
 mod tidy;
 mod weixin;
 mod wiki;
-pub use evidence::{Evidence, Gap, GapKind, NoticeCursor, NoticesRead, RecordBy};
 pub use inbox_marks::InboxMark;
-#[cfg(test)]
-pub use judge::Judged;
-pub use judge::{
-    BatchState, Claim, DecisionKind, Dropped, FIRST_WAIT, HOLD_MS, Listed, Outcome, REQUESTS_MAX, Refused, SeenEvent,
-    SkipAsked, SkipWhy, Snapshot, TellAsked, TellWrite, normalized,
-};
 pub use memories::{ChangeBy, Memory, MemoryChange, MemoryKind, MemoryRevision, MemoryWrite, NoteRef};
+pub use notices::NoticeCursor;
 pub use steward::{Item, Looked, Message, MessageKind, Picture, Skipped, Via};
 pub use steward_log::{
-    AnsweredLog, BriefLog, DelegatedFrom, DelegatedLog, DigestLog, DraftedLog, FollowUpChangedLog, FollowUpClosedLog,
-    FollowUpLog, FollowUpWas, InspectedLog, JudgedLog, LogData, LogEntry, LogKind, OrganizedLog, RelayedLog,
+    AnsweredLog, BriefLog, CollectedLog, DelegatedFrom, DelegatedLog, DraftedLog, FollowUpChangedLog,
+    FollowUpClosedLog, FollowUpLog, FollowUpWas, LogData, LogEntry, LogKind, OrganizedLog, RelayedLog, ReviewedLog,
     SourceCount, StoppedLog, SuggestedLog, TidiedLog, TidyDone, TidyLookedLog, WikiLog,
 };
-pub use teams::{Delegation, DelegationState, DraftWhy, TeamNote, TeamNoteKind};
+pub use teams::{Delegation, DelegationState, TeamNote, TeamNoteKind};
 pub use tidy::{PlanState, TidyChange, TidyOp, TidyPlan};
 pub use weixin::{Lapse, OutboxKind, WeixinDelivery, WeixinIn, WeixinLink};
 pub use wiki::{Citation, FollowUp, Suggestion, SuggestionAction, SuggestionState};

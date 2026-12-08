@@ -20,7 +20,12 @@ pub struct Item {
     /// (`Evidence::record`).
     pub key: String,
     pub title: String,
+    /// Its words as the source gave them: a file's beginning, what was said, the part of an
+    /// account's answer about it.
     pub body: String,
+    /// What a collection of an account said it is and how it concerns the person; empty for
+    /// what is read by fixed rules.
+    pub summary: String,
     /// When it happened: the file's or record's last change, the notification's delivery.
     pub at: i64,
     /// Where the person reads it in its own place (a connector's page or thread); empty for the
@@ -28,15 +33,24 @@ pub struct Item {
     pub link: String,
 }
 
-/// One thing a connector found and left aside by its rules: its
-/// title, who and where, why, and when it happened. Only shown to the person, never to the model;
+/// What a look reads (`Db::items_to_look`).
+#[derive(Debug)]
+pub struct Look {
+    pub items: Vec<Item>,
+    /// When the last of them came in, when more came in after; none when they are all.
+    pub until: Option<i64>,
+    pub more: usize,
+}
+
+/// One thing a collection of an account read and left, by what the person wants of it: its
+/// title, the collection's reason, and when it was left. Only shown to the person on the card;
 /// kept a week.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Skipped {
+    /// What names it within its source, once: its id, else its title.
     pub key: String,
     pub title: String,
-    pub who: String,
-    pub why: crate::steward::connectors::Why,
+    pub reason: String,
     pub at: i64,
 }
 
@@ -56,14 +70,11 @@ wire_enum! {
         Reply = "reply",
         /// The steward's brief of the day.
         Brief = "brief",
-        /// The steward, telling the person of something that came in (its parts in
-        /// `steward_tells`).
-        Tell = "tell",
-        /// What was held for the person, listed by Janus without the model (`steward_digests`).
-        Digest = "digest",
         /// What a team's run the steward passed on asked or delivered, written by Janus without
         /// the model (`steward_team_notes`).
         Team = "team",
+        /// A follow-up whose due time came, told by Janus without the model.
+        Due = "due",
     }
 }
 
@@ -93,6 +104,29 @@ pub struct Message {
     pub looked: Vec<Looked>,
 }
 
+/// Where the conversation the steward answers from begins, and how much of it is folded into a
+/// summary (`steward_context`, one row; none after all the steward's data was deleted, as if it
+/// began at the start).
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Conversation {
+    /// When it began: the last time the person cleared it. The briefs from before stay on the
+    /// briefs page and are not part of it.
+    pub since: i64,
+    pub summary: Option<Summary>,
+}
+
+/// What the sidecar folded the older conversation into, and how far it reaches.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Summary {
+    pub text: String,
+    /// The newest message it reaches, where the conversation orders it (`at`, then `id`): the
+    /// messages after it are given word for word.
+    pub upto_at: i64,
+    pub upto_id: String,
+    /// When it was written.
+    pub at: i64,
+}
+
 /// A picture of a message: its file under the message's folder, its type and size.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -109,12 +143,13 @@ fn item_of(r: &rusqlite::Row) -> rusqlite::Result<Item> {
         key: r.get(2)?,
         title: r.get(3)?,
         body: r.get(4)?,
-        at: r.get(5)?,
-        link: r.get(6)?,
+        summary: r.get(5)?,
+        at: r.get(6)?,
+        link: r.get(7)?,
     })
 }
 
-const ITEM: &str = "SELECT id, source, key, title, body, at, link FROM steward_items";
+const ITEM: &str = "SELECT id, source, key, title, body, summary, at, link FROM steward_items";
 
 pub(super) fn message_of(r: &rusqlite::Row) -> rusqlite::Result<Message> {
     let kind: String = r.get(1)?;
@@ -209,27 +244,33 @@ impl Db {
         Ok(new)
     }
 
-    /// What a source left aside since `since` (by when it was noted), newest first, at most
-    /// `limit`.
+    /// What a source left aside since `since`, newest first, at most `limit`.
     pub fn skipped(&self, source: &str, since: i64, limit: usize) -> Result<Vec<Skipped>> {
         let conn = self.0.lock().unwrap();
         let mut stmt = conn.prepare(
-            "SELECT key, title, who, why, at FROM steward_skipped WHERE source = ?1 AND seen_at >= ?2
+            "SELECT key, title, reason, at FROM steward_skips WHERE source = ?1 AND at >= ?2
              ORDER BY at DESC, key LIMIT ?3",
         )?;
         let rows = stmt.query_map(params![source, since, limit as i64], |r| {
-            Ok(Skipped { key: r.get(0)?, title: r.get(1)?, who: r.get(2)?, why: json_at(r, 3)?, at: r.get(4)? })
+            Ok(Skipped { key: r.get(0)?, title: r.get(1)?, reason: r.get(2)?, at: r.get(3)? })
         })?;
         Ok(rows.collect::<rusqlite::Result<_>>()?)
+    }
+
+    /// Forget one thing source `source` left aside: the person asked for its kind.
+    pub fn forget_skipped(&self, source: &str, key: &str) -> Result<()> {
+        let conn = self.0.lock().unwrap();
+        conn.execute("DELETE FROM steward_skips WHERE source = ?1 AND key = ?2", params![source, key])?;
+        Ok(())
     }
 
     /// Forget what was left aside before `before`, or a key a source has since kept.
     pub fn expire_skipped(&self, before: i64) -> Result<()> {
         let conn = self.0.lock().unwrap();
-        conn.execute("DELETE FROM steward_skipped WHERE seen_at < ?1", params![before])?;
+        conn.execute("DELETE FROM steward_skips WHERE at < ?1", params![before])?;
         conn.execute(
-            "DELETE FROM steward_skipped WHERE EXISTS
-               (SELECT 1 FROM steward_items i WHERE i.source = steward_skipped.source AND i.key = steward_skipped.key)",
+            "DELETE FROM steward_skips WHERE EXISTS
+               (SELECT 1 FROM steward_items i WHERE i.source = steward_skips.source AND i.key = steward_skips.key)",
             [],
         )?;
         Ok(())
@@ -281,18 +322,30 @@ impl Db {
         Ok(conn.query_row(&format!("{ITEM} WHERE id = ?1"), params![id], item_of).optional()?)
     }
 
-    /// The items collected or changed after `since` (by when they came in, not when they
-    /// happened: a file copied with its old date, a notification read late), newest first, at
-    /// most `limit`; and how many there are. A look's `until` is taken after its collection, so
-    /// what that collection kept is not counted again.
-    pub fn items_seen_since(&self, since: i64, limit: usize) -> Result<(Vec<Item>, usize)> {
+    /// What a look reads: the items collected or changed after `since` (by when they came in,
+    /// not when they happened: a file copied with its old date, a notification read late), oldest
+    /// first, about `max` of them. When more came in, `until` is when the last of them came in
+    /// (those that came in at that same moment read with it) and `more` how many wait.
+    pub fn items_to_look(&self, since: i64, max: usize) -> Result<Look> {
         let conn = self.0.lock().unwrap();
-        let mut stmt = conn.prepare(&format!("{ITEM} WHERE seen_at > ?1 ORDER BY seen_at DESC, id LIMIT ?2"))?;
-        let rows = stmt.query_map(params![since, limit as i64], item_of)?;
+        let cut: Option<i64> = conn
+            .query_row(
+                "SELECT seen_at FROM steward_items WHERE seen_at > ?1 ORDER BY seen_at LIMIT 1 OFFSET ?2",
+                params![since, max.saturating_sub(1) as i64],
+                |r| r.get(0),
+            )
+            .optional()?;
+        let more: i64 = match cut {
+            Some(cut) => {
+                conn.query_row("SELECT COUNT(*) FROM steward_items WHERE seen_at > ?1", params![cut], |r| r.get(0))?
+            }
+            None => 0,
+        };
+        let until = cut.filter(|_| more > 0);
+        let mut stmt = conn.prepare(&format!("{ITEM} WHERE seen_at > ?1 AND seen_at <= ?2 ORDER BY seen_at, id"))?;
+        let rows = stmt.query_map(params![since, until.unwrap_or(i64::MAX)], item_of)?;
         let items: Vec<Item> = rows.collect::<rusqlite::Result<_>>()?;
-        let n: i64 =
-            conn.query_row("SELECT COUNT(*) FROM steward_items WHERE seen_at > ?1", params![since], |r| r.get(0))?;
-        Ok((items, n as usize))
+        Ok(Look { items, until, more: more as usize })
     }
 
     /// How many items of each source came in or changed between `from` and `to`, by source id.
@@ -348,9 +401,10 @@ impl Db {
     }
 
     /// Keep reply `m` to message `said`, unless the conversation was cleared since (`said` is
-    /// gone): whether it was kept. A reply to a WeChat message is noted as its answer, from then
-    /// on to go back (`Sending`), unless what became of the message was settled meanwhile.
-    pub fn add_reply(&self, said: &str, m: &Message) -> Result<bool> {
+    /// gone): whether it was kept. It answers the messages `with` too (put in while the agent
+    /// answered, and answered together). A reply to a WeChat message is noted as its answer, from
+    /// then on to go back (`Sending`), unless what became of the message was settled meanwhile.
+    pub fn add_reply(&self, said: &str, with: &[String], m: &Message) -> Result<bool> {
         let mut conn = self.0.lock().unwrap();
         let tx = conn.transaction()?;
         let n = tx.execute(
@@ -358,17 +412,19 @@ impl Db {
              WHERE EXISTS (SELECT 1 FROM steward_messages WHERE id = ?7)",
             params![m.id, m.kind.as_str(), m.text, m.at, m.via.as_str(), pictures(&m.images), said, looked(&m.looked)],
         )?;
-        tx.execute(
-            "UPDATE steward_weixin_outbox SET reply = ?1, outcome = CASE WHEN outcome = ?4 THEN ?5 ELSE outcome END
-             WHERE message = ?2 AND kind = ?3",
-            params![
-                m.id,
-                said,
-                super::OutboxKind::Answer.as_str(),
-                super::WeixinDelivery::Pending.as_str(),
-                super::WeixinDelivery::Sending.as_str()
-            ],
-        )?;
+        for said in std::iter::once(said).chain(with.iter().map(String::as_str)) {
+            tx.execute(
+                "UPDATE steward_weixin_outbox SET reply = ?1, outcome = CASE WHEN outcome = ?4 THEN ?5 ELSE outcome END
+                 WHERE message = ?2 AND kind = ?3",
+                params![
+                    m.id,
+                    said,
+                    super::OutboxKind::Answer.as_str(),
+                    super::WeixinDelivery::Pending.as_str(),
+                    super::WeixinDelivery::Sending.as_str()
+                ],
+            )?;
+        }
         tx.commit()?;
         Ok(n > 0)
     }
@@ -409,10 +465,71 @@ impl Db {
         self.message(id)
     }
 
-    /// When the person last wrote or was last answered.
-    pub fn last_talk_at(&self) -> Result<Option<i64>> {
+    /// Where the conversation begins and what of it is summarized.
+    pub fn conversation(&self) -> Result<Conversation> {
         let conn = self.0.lock().unwrap();
-        Ok(conn.query_row("SELECT MAX(at) FROM steward_messages WHERE kind IN ('user', 'reply')", [], |r| r.get(0))?)
+        let row = conn
+            .query_row(
+                "SELECT since, summary, upto_at, upto_id, summarized_at FROM steward_context WHERE id = 1",
+                [],
+                |r| {
+                    let summary = match (r.get::<_, Option<String>>(1)?, r.get(2)?, r.get(3)?, r.get(4)?) {
+                        (Some(text), Some(upto_at), Some(upto_id), Some(at)) => {
+                            Some(Summary { text, upto_at, upto_id, at })
+                        }
+                        _ => None,
+                    };
+                    Ok(Conversation { since: r.get(0)?, summary })
+                },
+            )
+            .optional()?;
+        Ok(row.unwrap_or_default())
+    }
+
+    /// Let the conversation begin at `since`, as an upgraded one does: a test of one days long.
+    #[cfg(test)]
+    pub fn begin_conversation_at(&self, since: i64) {
+        let conn = self.0.lock().unwrap();
+        conn.execute("UPDATE steward_context SET since = ?1 WHERE id = 1", params![since]).unwrap();
+    }
+
+    /// The messages of conversation `c` not in its summary, briefs among them, oldest first.
+    pub fn conversation_messages(&self, c: &Conversation) -> Result<Vec<Message>> {
+        let conn = self.0.lock().unwrap();
+        let (upto_at, upto_id) = c.summary.as_ref().map_or((i64::MIN, ""), |s| (s.upto_at, s.upto_id.as_str()));
+        let mut stmt = conn.prepare(
+            "SELECT id, kind, text, at, via, images, looked FROM steward_messages
+             WHERE at >= ?1 AND (at, id) > (?2, ?3) ORDER BY at, id",
+        )?;
+        let rows = stmt.query_map(params![c.since, upto_at, upto_id], message_of)?;
+        Ok(rows.collect::<rusqlite::Result<_>>()?)
+    }
+
+    /// Keep `text` as the conversation's summary, written at `at`, reaching message `through`:
+    /// never back from where the one before reached. None when `through` is gone (the
+    /// conversation was cleared meanwhile). Without `through` (no message of the conversation went
+    /// into it), only a summary already there is replaced, reaching as far as before. Whether it was
+    /// kept.
+    pub fn keep_summary(&self, text: &str, through: Option<&str>, at: i64) -> Result<bool> {
+        let conn = self.0.lock().unwrap();
+        let Some(through) = through else {
+            let n = conn.execute(
+                "UPDATE steward_context SET summary = ?1, summarized_at = ?2 WHERE id = 1 AND summary IS NOT NULL",
+                params![text, at],
+            )?;
+            return Ok(n > 0);
+        };
+        let n = conn.execute(
+            "INSERT INTO steward_context (id, since, summary, upto_at, upto_id, summarized_at)
+             SELECT 1, 0, ?1, m.at, m.id, ?2 FROM steward_messages m WHERE m.id = ?3
+             ON CONFLICT (id) DO UPDATE SET summary = excluded.summary, summarized_at = excluded.summarized_at,
+                 upto_at = CASE WHEN upto_at IS NULL OR (excluded.upto_at, excluded.upto_id) > (upto_at, upto_id)
+                                THEN excluded.upto_at ELSE upto_at END,
+                 upto_id = CASE WHEN upto_at IS NULL OR (excluded.upto_at, excluded.upto_id) > (upto_at, upto_id)
+                                THEN excluded.upto_id ELSE upto_id END",
+            params![text, at, through],
+        )?;
+        Ok(n > 0)
     }
 
     /// The latest brief, if any.
@@ -449,27 +566,32 @@ impl Db {
     }
 
     /// Delete the conversation, not the briefs: the person's messages, the replies (with what
-    /// became of the WeChat ones), what the steward told, the digests and the teams' notes. Which
-    /// WeChat messages were seen stays (a replay stays out); so do the events and decisions
-    /// (without the messages), so nothing is judged or listed again; and the teams' notes' rows,
-    /// without their messages and no longer to go to WeChat, so a run's event is not noted again
-    /// and their numbers go on.
+    /// became of the WeChat ones), the teams' notes and the follow-ups said due. Which WeChat
+    /// messages were seen stays (a replay stays out); so do the teams' notes' rows, without their
+    /// messages and, like the follow-ups said due, no longer to go to WeChat, so a run's event is not noted again and their numbers go on. The
+    /// conversation begins now, without its summary: the briefs from before are no longer part
+    /// of it.
     pub fn clear_conversation(&self) -> Result<()> {
         let mut conn = self.0.lock().unwrap();
         let tx = conn.transaction()?;
-        tx.execute("DELETE FROM steward_messages WHERE kind IN ('user', 'reply', 'tell', 'digest', 'team')", [])?;
+        // The conversation begins anew: nothing before, its summary included, is given again.
+        tx.execute(
+            "INSERT INTO steward_context (id, since) VALUES (1, ?1)
+             ON CONFLICT (id) DO UPDATE SET since = excluded.since, summary = NULL, upto_at = NULL,
+                 upto_id = NULL, summarized_at = NULL",
+            params![crate::util::now_ms()],
+        )?;
+        tx.execute("DELETE FROM steward_messages WHERE kind IN ('user', 'reply', 'team', 'due')", [])?;
         tx.execute("DELETE FROM steward_weixin_outbox WHERE kind = ?1", params![super::OutboxKind::Answer.as_str()])?;
         tx.execute(
-            "UPDATE steward_weixin_outbox SET outcome = ?1 WHERE kind = ?2 AND outcome = ?3",
+            "UPDATE steward_weixin_outbox SET outcome = ?1 WHERE kind IN (?2, ?3) AND outcome = ?4",
             params![
                 super::WeixinDelivery::Expired.as_str(),
                 super::OutboxKind::Team.as_str(),
+                super::OutboxKind::Due.as_str(),
                 super::WeixinDelivery::Pending.as_str()
             ],
         )?;
-        tx.execute("DELETE FROM steward_tells", [])?;
-        tx.execute("UPDATE steward_decisions SET message = NULL WHERE message IS NOT NULL", [])?;
-        tx.execute("UPDATE steward_digests SET message = NULL WHERE message IS NOT NULL", [])?;
         tx.commit()?;
         Ok(())
     }
@@ -546,8 +668,7 @@ impl Db {
         Ok(rows.collect::<rusqlite::Result<_>>()?)
     }
 
-    /// Remove everything the steward keeps in the database's own tables, but the grant: it goes
-    /// on rising, so nothing claimed before is taken for allowed after.
+    /// Remove everything the steward keeps in the database's own tables.
     pub fn forget_steward(&self) -> Result<()> {
         let mut conn = self.0.lock().unwrap();
         let tx = conn.transaction()?;
@@ -558,15 +679,11 @@ impl Db {
         tx.execute_batch(
             "DELETE FROM steward_items;
              DELETE FROM steward_follow_ups; DELETE FROM steward_citations; DELETE FROM steward_suggestions; DELETE FROM steward_wiki_marks; DELETE FROM steward_messages; DELETE FROM steward_log;
-             DELETE FROM steward_evidence; DELETE FROM steward_notice_cursors; DELETE FROM steward_gaps;
+             DELETE FROM steward_notice_cursors;
              DELETE FROM steward_weixin; DELETE FROM steward_weixin_seen; DELETE FROM steward_weixin_outbox;
-             DELETE FROM steward_events; DELETE FROM steward_batches; DELETE FROM steward_batch_members;
-             DELETE FROM steward_attempts; DELETE FROM steward_decisions; DELETE FROM steward_digests;
-             DELETE FROM steward_digest_members; DELETE FROM steward_tells;
-             DELETE FROM steward_delegations; DELETE FROM steward_team_notes; DELETE FROM steward_skipped;
-             DELETE FROM steward_tidy_plans;",
+             DELETE FROM steward_delegations; DELETE FROM steward_team_notes; DELETE FROM steward_skips;
+             DELETE FROM steward_tidy_plans; DELETE FROM steward_context;",
         )?;
-        super::judge::bump_grant(&tx, crate::util::now_ms())?;
         tx.commit()?;
         Ok(())
     }
@@ -586,43 +703,37 @@ pub(super) fn source_kept(conn: &rusqlite::Connection, source: &str) -> Result<b
 }
 
 /// One item kept on a connection or transaction already held: notifications keep their items in
-/// the same transaction as their evidence.
+/// the same transaction as their cursor.
 pub(super) fn put_item_in(conn: &rusqlite::Connection, it: &Item) -> Result<bool> {
-    let had: Option<(String, i64, String)> = conn
+    let had: Option<(String, i64, String, String)> = conn
         .query_row(
-            "SELECT body, at, title FROM steward_items WHERE source = ?1 AND key = ?2",
+            "SELECT body, at, title, summary FROM steward_items WHERE source = ?1 AND key = ?2",
             params![it.source, it.key],
-            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)),
         )
         .optional()?;
-    if had.as_ref().is_some_and(|(body, at, title)| *body == it.body && *at == it.at && *title == it.title) {
+    if had.as_ref().is_some_and(|(body, at, title, summary)| {
+        *body == it.body && *at == it.at && *title == it.title && *summary == it.summary
+    }) {
         return Ok(false);
     }
     conn.execute(
-        "INSERT INTO steward_items (id, source, key, title, body, at, seen_at, link) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)
-         ON CONFLICT(source, key) DO UPDATE SET title = ?4, body = ?5, at = ?6, seen_at = ?7, link = ?8",
-        params![it.id, it.source, it.key, it.title, it.body, it.at, crate::util::now_ms(), it.link],
+        "INSERT INTO steward_items (id, source, key, title, body, summary, at, seen_at, link)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)
+         ON CONFLICT(source, key) DO UPDATE SET title = ?4, body = ?5, summary = ?6, at = ?7, seen_at = ?8, link = ?9",
+        params![it.id, it.source, it.key, it.title, it.body, it.summary, it.at, crate::util::now_ms(), it.link],
     )?;
     Ok(true)
-}
-
-/// The JSON in column `i`, read as a `T`: what does not read is an error, never taken for none.
-pub(super) fn json_at<T: serde::de::DeserializeOwned>(r: &rusqlite::Row<'_>, i: usize) -> rusqlite::Result<T> {
-    let text: String = r.get(i)?;
-    serde_json::from_str(&text)
-        .map_err(|e| rusqlite::Error::FromSqlConversionFailure(i, rusqlite::types::Type::Text, Box::new(e)))
 }
 
 /// Note what a source left aside, each once by its key (the latest reason), on a transaction
 /// already held.
 pub(super) fn put_skipped_in(conn: &rusqlite::Connection, source: &str, rows: &[Skipped]) -> Result<()> {
-    let now = crate::util::now_ms();
     for s in rows {
         conn.execute(
-            "INSERT INTO steward_skipped (source, key, title, who, why, at, seen_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)
-             ON CONFLICT(source, key) DO UPDATE SET title = ?3, who = ?4, why = ?5, at = ?6,
-               seen_at = CASE WHEN steward_skipped.why = ?5 AND steward_skipped.at = ?6 THEN steward_skipped.seen_at ELSE ?7 END",
-            params![source, s.key, s.title, s.who, serde_json::to_string(&s.why)?, s.at, now],
+            "INSERT INTO steward_skips (source, key, title, reason, at) VALUES (?1, ?2, ?3, ?4, ?5)
+             ON CONFLICT(source, key) DO UPDATE SET title = ?3, reason = ?4, at = ?5",
+            params![source, s.key, s.title, s.reason, s.at],
         )?;
     }
     Ok(())

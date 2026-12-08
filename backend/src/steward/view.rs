@@ -42,27 +42,16 @@ fn log_line(e: &LogEntry, l: Lang) -> String {
             tr!(l, "关掉了跟进「{}」：{}", "Closed the follow-up \"{}\": {}", c.text, c.why)
         }
         LogData::Organized(o) => tr!(l, "整理了 {} 条新内容", "Looked over {} new items", o.count),
-        LogData::Inspected(i) => match i.changed {
-            0 => tr!(l, "巡检了 Wiki：没有要改的", "Inspected the wiki: nothing needed changing"),
-            n => tr!(l, "巡检了 Wiki：改了 {n} 处", "Inspected the wiki: {n} changes"),
+        LogData::Reviewed(r) => match r.changed {
+            0 => tr!(l, "回看了 Wiki：没有要改的", "Reviewed the wiki: nothing needed changing"),
+            n => tr!(l, "回看了 Wiki：改了 {n} 处", "Reviewed the wiki: {n} changes"),
+        },
+        LogData::Collected(c) => match c.skipped {
+            0 => tr!(l, "收集了「{}」：收进 {} 条", "Collected {}: kept {}", c.name, c.kept),
+            n => tr!(l, "收集了「{}」：收进 {} 条，没收 {n} 条", "Collected {}: kept {}, left {n}", c.name, c.kept),
         },
         // The brief's title needs the clock: `log_page` writes this row.
         LogData::Brief(_) => String::new(),
-        LogData::Judged(j) => {
-            let (told, skipped) = (j.told.len(), j.skipped);
-            tr!(
-                l,
-                "看了 {} 件新来的事：告诉你 {told} 件，{skipped} 件没打扰",
-                "Looked at {} things that came in: told you of {told}, let {skipped} be",
-                j.count
-            )
-        }
-        LogData::Digest(d) => tr!(
-            l,
-            "把留下的 {} 件事列进对话（没用模型）",
-            "Listed {} held things in the conversation (no model)",
-            d.count
-        ),
         LogData::Delegated(d) => tr!(l, "交给「{}」团队：{}", "Passed to the {} team: {}", d.team, d.goal),
         LogData::Drafted(d) => tr!(
             l,
@@ -165,9 +154,8 @@ fn kind_label(kind: LogKind, l: Lang) -> Option<String> {
         LogKind::Wiki | LogKind::Suggested => "Wiki".to_string(),
         LogKind::FollowUp | LogKind::FollowUpChanged | LogKind::FollowUpClosed => tr!(l, "跟进", "Follow-up"),
         LogKind::Brief => tr!(l, "简报", "Brief"),
-        LogKind::Inspected => tr!(l, "巡检", "Inspection"),
-        LogKind::Judged => tr!(l, "告诉你", "Told you"),
-        LogKind::Digest => tr!(l, "留下的事", "Held"),
+        LogKind::Reviewed => tr!(l, "回看", "Review"),
+        LogKind::Collected => tr!(l, "收集", "Collecting"),
         LogKind::Delegated | LogKind::Drafted | LogKind::Relayed | LogKind::Answered | LogKind::Stopped => {
             tr!(l, "团队", "Teams")
         }
@@ -223,32 +211,25 @@ impl App {
         };
         let doing = *self.steward.doing.lock().unwrap();
         let install = self.sidecar_install();
-        let working = match (&install, doing) {
+        // The conversation's agent first: what the person waits on.
+        let working = match (&install, doing.front.or(doing.back)) {
             (Install::Installing, _) => Some(tr!(
                 l,
                 "第一次用，正在准备管家的运行组件（约 100 MB）…",
                 "First use: getting the steward ready (about 100 MB)…"
             )),
-            (_, Some(Job::Brief)) => Some(tr!(l, "正在写今天的简报…", "Writing today's brief…")),
-            (_, Some(Job::Organize)) => Some(tr!(l, "正在整理新内容…", "Looking over what came in…")),
-            (_, Some(Job::Inspect)) => Some(tr!(l, "正在巡检 Wiki…", "Inspecting the wiki…")),
-            (_, Some(Job::Reply)) => Some(tr!(l, "正在想…", "Thinking…")),
-            (_, Some(Job::Test)) => Some(tr!(l, "正在试连模型…", "Trying the model…")),
-            (_, Some(Job::Judge)) => Some(tr!(l, "正在看刚来的事…", "Looking at what just came in…")),
-            (_, Some(Job::Tidy)) => Some(tr!(l, "正在看文件夹怎么整理…", "Looking at how to tidy a folder…")),
-            (_, Some(Job::Merge)) => Some(tr!(l, "正在合并 Wiki 的冲突…", "Merging the wiki's conflicts…")),
+            (_, Some(job)) => Some(working_line(job, l)),
             _ => None,
         };
         let failure = match &install {
             Install::Failed(e) => {
                 Some(tr!(l, "管家的运行组件没装好：{e}", "The steward's runtime did not install: {e}"))
             }
-            // The judgment's failure is on its own page: it does not hold the rest back. The
-            // newest of the others, saying which work it was and when: a brief that failed in the
-            // morning is not taken for the answer just given.
+            // The newest, saying which work it was and when: a brief that failed in the morning is
+            // not taken for the answer just given. A collection's is on its account's card.
             _ => {
                 let failure = self.steward.failure.lock().unwrap();
-                [Job::Reply, Job::Test, Job::Brief, Job::Organize, Job::Inspect, Job::Tidy, Job::Merge]
+                [Job::Reply, Job::Brief, Job::Organize, Job::Review, Job::Merge]
                     .iter()
                     .filter_map(|&j| failure.get(&j).map(|f| (j, f)))
                     .max_by_key(|(_, f)| f.at)
@@ -262,8 +243,8 @@ impl App {
         let (midnight, _) = c.today();
         let entries = self.db.log(LOG_MAX)?;
 
-        // The conversation: the person's messages and the replies, each reply with what its wake
-        // kept. Briefs are not in it: they have their own place.
+        // The conversation: the person's messages and the replies, each reply with what its run
+        // kept; a brief as a line that opens it on its own page.
         let since = now - MESSAGES_DAYS * DAY_MS;
         let week = self.db.log_between(since, i64::MAX)?;
         let look = self.undo_look();
@@ -276,17 +257,26 @@ impl App {
                 None => unanswered.insert(said, unanswered_because(d, l)),
             };
         }
-        let messages: Vec<Value> = self
-            .db
-            .messages(since)?
+        // A brief from before the conversation was cleared stays on its own page only.
+        let begun = self.db.conversation()?.since;
+        let rows: Vec<crate::db::Message> =
+            self.db.messages(since)?.into_iter().filter(|m| m.kind != MessageKind::Brief || m.at >= begun).collect();
+        let mut messages: Vec<Value> = rows
             .iter()
-            .filter(|m| m.kind != MessageKind::Brief)
             .map(|m| {
                 let by: Vec<&LogEntry> = week.iter().filter(|e| e.by.as_deref() == Some(m.id.as_str())).collect();
                 Ok(json!({
                     "id": m.id,
                     "kind": m.kind,
-                    "text": m.text,
+                    "text": match m.kind {
+                        MessageKind::Brief => tr!(
+                            l,
+                            "写了{}",
+                            "Wrote {}",
+                            super::briefs::title(m.at, &c, l).to_lowercase()
+                        ),
+                        _ => m.text.clone(),
+                    },
                     "at": c.time(m.at),
                     "day": c.day(m.at, l),
                     "kept": kept(&by, |e| self.undo_blocked(e, &look).is_none(), l),
@@ -301,13 +291,38 @@ impl App {
                         "mimeType": p.mime_type,
                         "size": p.size,
                     })).collect::<Vec<_>>(),
-                    // A tell's or a digest's parts; null for the others.
-                    "parts": self.message_parts(m, &sources, &c, l)?,
+                    // A team's note's parts, or the brief a brief's line opens; null for the others.
+                    "parts": match m.kind {
+                        MessageKind::Team => self.team_note_parts(m, l)?,
+                        MessageKind::Brief => json!({ "brief": m.id, "open": tr!(l, "查看", "Open") }),
+                        _ => Value::Null,
+                    },
                     // Which connected accounts an answer looked into: 「查了 GitHub 2 次」.
                     "looked": self.looked_tags(&m.looked, &sources, l),
                 }))
             })
             .collect::<Result<_>>()?;
+        // Where the older conversation was folded into a summary: a row after the last message
+        // it reaches, the summary under it for the person to open.
+        if let Some(sum) = self.db.conversation()?.summary {
+            let at = rows.iter().position(|m| (m.at, m.id.as_str()) > (sum.upto_at, sum.upto_id.as_str()));
+            let row = json!({
+                "id": "summary",
+                "kind": "summary",
+                "text": sum.text,
+                "at": c.time(sum.at),
+                "day": c.day(sum.upto_at, l),
+                "line": tr!(l, "之前的对话已整理成摘要", "The conversation before was folded into a summary"),
+                "detail": tr!(
+                    l,
+                    "{} 整理。对话长了，管家把较早的部分整理成这份摘要，之后回答时看它和下面的对话；清空对话时一起清掉。",
+                    "Folded at {}. The conversation grew long, so the steward folded its older part into this summary and answers from it and what follows; clearing the conversation clears it too.",
+                    c.date_time(sum.at, l)
+                ),
+                "kept": [], "images": [], "looked": [], "parts": null,
+            });
+            messages.insert(at.unwrap_or(messages.len()), row);
+        }
 
         let plans = self.tidy_plans_view(&sources, &c, l)?;
         let counts = self.db.item_counts(0)?;
@@ -357,7 +372,7 @@ impl App {
                     } else {
                         vec![]
                     },
-                    "apps": s.tiers().collect::<Vec<_>>(),
+                    "apps": s.collected_apps().collect::<Vec<_>>(),
                     "count": count,
                     "line": line,
                     "error": collected.get(&s.id).and_then(|c| c.error.clone()),
@@ -433,17 +448,6 @@ impl App {
                     },
                 }],
                 "organizeMinutes": s.organize_minutes,
-                "proactive": s.proactive,
-                "quietFrom": s.quiet_from.text(),
-                "quietTo": s.quiet_to.text(),
-                // The tiers an app's notifications can be in, worded, and what judging sends where.
-                "tiers": super::Tier::ALL.iter().map(|&t| json!({ "tier": t, "label": tier_label(t, l) })).collect::<Vec<_>>(),
-                "tierNote": tr!(
-                    l,
-                    "每个应用选一档。「只收集」的进简报和你问它时的搜索，不会被主动判断。打开「主动判断」时，这个应用每条通知的应用名、标题、副标题、正文的前 1500 字和时间会发给 {}，打开之前收到的不算。",
-                    "Pick a tier for each app. Apps only collected go in the brief and in searches when you ask, never judged. With judging on, each notification's app, title, subtitle, first 1500 characters of body and time are sent to {}; what came before is not.",
-                    model_line(&s)
-                ),
                 "withdrawNote": tr!(l, "撤回从下一次请求开始生效，已经发出的那一次收不回。", "Withdrawing applies from the next request; one already sent cannot be taken back."),
                 // The choices of how often it looks over what came in, worded.
                 "organizeChoices": super::Settings::ORGANIZE_CHOICES.iter().map(|&m| json!({ "minutes": m, "label": organize_label(m, l) })).collect::<Vec<_>>(),
@@ -467,13 +471,12 @@ impl App {
             },
             "brief": self.brief_detail(&briefs, brief, &names, &c, l)?,
             "noBrief": no_brief,
-            "briefs": super::review::brief_list(&briefs, &c, l),
+            "briefs": super::briefs::brief_list(&briefs, &c, l),
             "messages": messages,
             "sources": source_rows,
             "sessions": super::sources::sessions_words(l),
             "wiki": wiki,
             "log": self.log_page(&entries, &briefs, &c, l)?,
-            "seen": self.seen_view(&s, &c, l)?,
             "talkable": step.is_none() || step == Some("sources"),
             "weixin": self.weixin_view(&c, l)?,
         }))
@@ -489,7 +492,7 @@ impl App {
                 let kind = kind_label(e.kind(), l)?;
                 if let LogData::Brief(brief) = &e.data {
                     let id = brief.brief.as_str();
-                    let wrote = tr!(l, "写了{}", "Wrote {}", super::review::title(e.at, c, l).to_lowercase());
+                    let wrote = tr!(l, "写了{}", "Wrote {}", super::briefs::title(e.at, c, l).to_lowercase());
                     let kept = briefs.iter().any(|b| b.id == id);
                     let line = if kept { wrote } else { tr!(l, "{wrote}（已删除）", "{wrote} (deleted)") };
                     return Some((
@@ -581,32 +584,31 @@ fn unanswered_because(d: WeixinDelivery, l: Lang) -> Option<Value> {
     Some(json!({ "ok": false, "text": tr!(l, "没回答：{why}", "Not answered: {why}") }))
 }
 
-/// How often it looks over what came in, as the choices and the button say it.
-/// What a tier is called.
+/// What the steward is at, as the page says it while it goes.
+fn working_line(job: Job, l: Lang) -> String {
+    match job {
+        Job::Reply => tr!(l, "正在想…", "Thinking…"),
+        Job::Brief => tr!(l, "正在写今天的简报…", "Writing today's brief…"),
+        Job::Organize => tr!(l, "正在整理新内容…", "Looking over what came in…"),
+        Job::Review => tr!(l, "正在回看 Wiki…", "Reviewing the wiki…"),
+        Job::Collect => tr!(l, "正在收集连接的账号…", "Collecting the connected accounts…"),
+        Job::Merge => tr!(l, "正在合并 Wiki 的冲突…", "Merging the wiki's conflicts…"),
+    }
+}
+
 /// What failed, as the page says it: which work, when, and why.
 fn failed_line(job: Job, why: &str, when: &str, l: Lang) -> String {
     let what = match job {
+        Job::Reply => tr!(l, "回你的消息", "Answering your message"),
         Job::Brief => tr!(l, "写简报", "Writing the brief"),
         Job::Organize => tr!(l, "整理新内容", "Looking over what came in"),
-        Job::Inspect => tr!(l, "巡检 Wiki", "Inspecting the wiki"),
-        Job::Reply => tr!(l, "回你的消息", "Answering your message"),
-        Job::Test => tr!(l, "试连模型", "Trying the model"),
-        Job::Judge => tr!(l, "判断刚来的事", "Judging what came in"),
-        Job::Tidy => tr!(l, "看文件夹怎么整理", "Looking at a folder to tidy"),
+        Job::Review => tr!(l, "回看 Wiki", "Reviewing the wiki"),
+        Job::Collect => tr!(l, "收集连接的账号", "Collecting the connected accounts"),
         Job::Merge => tr!(l, "合并 Wiki 的冲突", "Merging the wiki's conflicts"),
     };
     tr!(l, "{when} {what}没做成：{why}", "{what} failed ({when}): {why}")
 }
 
-fn tier_label(t: super::Tier, l: Lang) -> String {
-    match t {
-        super::Tier::Off => tr!(l, "不读", "Off"),
-        super::Tier::Collect => tr!(l, "只收集", "Collect only"),
-        super::Tier::Judge => tr!(l, "主动判断", "Judge"),
-    }
-}
-
-/// The endpoint and model judging sends to: 「https://api.openai.com/v1 · gpt-5」.
 /// One format the model settings offer: its name with the path it requests, what the address
 /// field says, and the placeholders.
 fn api_choice(k: super::ApiKind, l: Lang) -> Value {
@@ -628,10 +630,6 @@ fn api_choice(k: super::ApiKind, l: Lang) -> Value {
         "urlHint": url,
         "modelHint": match k { super::ApiKind::Anthropic => "claude-sonnet-5-5", _ => "gpt-5" },
     })
-}
-
-fn model_line(s: &super::Settings) -> String {
-    format!("{} · {}", s.endpoint(), s.model)
 }
 
 pub(super) fn organize_label(minutes: u32, l: Lang) -> String {

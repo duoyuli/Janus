@@ -143,11 +143,13 @@ struct StewardIdentity: View {
 /// The conversation, as a chat's card: its head, then what waits for approval and the follow-ups
 /// (`StewardStrip`), the person's messages and the replies by day, each reply with what it kept
 /// (to take back right there), and the field to write in at the foot with the settings that shape
-/// the replies beside the send button. A reply takes as long as the steward's wake.
+/// the replies beside the send button. A reply takes as long as the steward's run; the field stays
+/// open meanwhile, and what is sent then goes into that run.
 struct StewardConversation: View {
     let store: AppStore
     let view: JSON
-    @Local private var sending = false
+    /// The messages sent here still waiting for their answer.
+    @Local private var waiting = 0
 
     var body: some View {
         let messages = view["messages"].array
@@ -194,13 +196,6 @@ struct StewardConversation: View {
             Divider()
             composer
         }
-        // While a draft waits in the field, say so every 25 seconds: no judgment starts under it.
-        .task(id: drafting) {
-            while drafting, !Task.isCancelled {
-                await store.stewardTyping()
-                try? await Task.sleep(for: .seconds(25))
-            }
-        }
     }
 
     /// The field, then a row as under a chat's: where what is said is kept, then clearing the
@@ -211,13 +206,13 @@ struct StewardConversation: View {
             Composer(text: Binding(get: { store.stewardDraft }, set: { store.stewardDraft = $0 }),
                      images: Binding(get: { store.stewardImages }, set: { store.stewardImages = $0 }),
                      placeholder: L.text("发消息给 \(store.stewardName) · ⌘V 贴截图 · \(SendKeySetting.shared.value.symbol) 发送"),
-                     disabled: sending || !talkable, minHeight: 44) { send() }
+                     disabled: !talkable, minHeight: 44) { send() }
             HStack(spacing: 14) {
                 Text(L.text("你说的它会记进 Wiki，在「上下文」的「Wiki」里随时能改")).foregroundStyle(.secondary).lineLimit(1)
                 Spacer(minLength: 8)
                 Button(L.text("清空对话…")) { clear() }
-                    .disabled(sending || view["messages"].array.isEmpty)
-                Button(L.text("发送")) { send() }.buttonStyle(.primary).disabled(sending || !drafting || !talkable)
+                    .disabled(waiting > 0 || view["messages"].array.isEmpty)
+                Button(L.text("发送")) { send() }.buttonStyle(.primary).disabled(!drafting || !talkable)
             }
             .font(.caption)
         }
@@ -237,8 +232,8 @@ struct StewardConversation: View {
     private func send() {
         let text = store.stewardDraft.trimmingCharacters(in: .whitespacesAndNewlines)
         let images = store.stewardImages
-        guard !text.isEmpty || !images.isEmpty, !sending else { return }
-        sending = true
+        guard !text.isEmpty || !images.isEmpty else { return }
+        waiting += 1
         store.stewardDraft = ""
         store.stewardImages = []
         Task {
@@ -247,7 +242,7 @@ struct StewardConversation: View {
                 store.stewardDraft = text
                 store.stewardImages = images
             }
-            sending = false
+            waiting -= 1
         }
     }
 }
@@ -321,23 +316,23 @@ struct StewardStrip: View {
 }
 
 /// One message, as on a chat: the person's in a bubble on the right; a reply under the
-/// steward's name, across the conversation, with what it kept under it; what it told unasked,
-/// or what was held for the person, as a card with its parts.
+/// steward's name, across the conversation, with what it kept under it; what a team's run asked
+/// or delivered as a card with its parts; the day's brief and a follow-up whose time came as a
+/// line Janus wrote.
 struct StewardMessage: View {
     let store: AppStore
     let message: JSON
 
     var body: some View {
-        if message["kind"].str == "team", !message["parts"].isNull {
+        if message["kind"].str == "summary" {
+            StewardSummaryRow(message: message)
+        } else if message["kind"].str == "team", !message["parts"].isNull {
             HStack {
                 StewardTeamCard(store: store, message: message).help(message["at"].str)
                 Spacer(minLength: 80)
             }
-        } else if !message["parts"].isNull {
-            HStack {
-                StewardTellCard(store: store, kind: message["kind"].str, parts: message["parts"]).help(message["at"].str)
-                Spacer(minLength: 80)
-            }
+        } else if ["brief", "due"].contains(message["kind"].str) {
+            StewardNoticeLine(store: store, message: message)
         } else if message["kind"].str == "user" {
             mine
         } else {
@@ -411,6 +406,42 @@ struct StewardMessage: View {
         }
         .frame(maxWidth: ChatRhythm.reading, alignment: .leading)
         .help(message["at"].str)
+    }
+}
+
+/// Where the conversation was folded into a summary: one quiet line across it, opening into what
+/// the service wrote about it (`detail`) and the summary itself.
+struct StewardSummaryRow: View {
+    let message: JSON
+    @Local private var open = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Button { withAnimation(Motion.quick) { open.toggle() } } label: {
+                HStack(spacing: 8) {
+                    VStack { Divider() }
+                    Image(systemName: "text.append").accessibilityHidden(true)
+                    Text(message["line"].str)
+                    Image(systemName: "chevron.right").rotationEffect(.degrees(open ? 90 : 0)).accessibilityHidden(true)
+                    VStack { Divider() }
+                }
+                .font(.caption).foregroundStyle(.secondary)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .help(open ? L.text("收起摘要") : L.text("展开摘要"))
+            .accessibilityValue(open ? L.text("已展开") : L.text("已收起"))
+            if open {
+                VStack(alignment: .leading, spacing: 8) {
+                    Text(message["detail"].str).font(.caption).foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                    MarkdownText(text: message["text"].str)
+                }
+                .padding(12)
+                .frame(maxWidth: ChatRhythm.reading, alignment: .leading)
+                .background(Color.primary.opacity(0.04), in: RoundedRectangle(cornerRadius: 10))
+            }
+        }
     }
 }
 
@@ -581,3 +612,29 @@ struct StewardConsent: View {
     }
 }
 
+/// A line Janus wrote into the conversation without the model: the day's brief, which opens on its
+/// own page, or a follow-up whose time came. The words are the server's.
+struct StewardNoticeLine: View {
+    let store: AppStore
+    let message: JSON
+
+    var body: some View {
+        let due = message["kind"].str == "due"
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+            Image(systemName: due ? "alarm" : "doc.text").foregroundStyle(due ? Tone.amber.color : Color.secondary)
+            Text(message["text"].str).font(.callout).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
+            if let open = message["parts"]["open"].string {
+                Button(open) {
+                    Task {
+                        store.stewardPage = .briefs
+                        await store.showStewardBrief(message["parts"]["brief"].str)
+                    }
+                }
+                .buttonStyle(.link).font(.callout)
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(.vertical, 2)
+        .help(message["at"].str)
+    }
+}

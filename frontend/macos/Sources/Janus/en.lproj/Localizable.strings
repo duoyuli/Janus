@@ -1683,6 +1683,8 @@
 "等你批" = "Awaiting approval";
 "收起跟进" = "Collapse follow-ups";
 "展开跟进" = "Expand follow-ups";
+"收起摘要" = "Collapse the summary";
+"展开摘要" = "Expand the summary";
 "与团队协作" = "Teams";
 "你说一句，管家把事交给团队，团队的进展回到对话里" = "Say it once: the steward passes it to a team, and the team's progress comes back to the conversation";
 "怎么协作" = "How it works";
@@ -1727,14 +1729,9 @@
 "没提交上" = "Not submitted";
 "没取消" = "Not cancelled";
 "没断开" = "Not disconnected";
-"来了事情就判断要不要告诉我" = "Judge what comes in and tell me what matters";
-"只看设成「主动判断」的应用。关掉后不再判断，排着的事全部作废，只写简报、只回答你" = "Only apps set to Judge. Off, nothing is judged and what waits is voided; it only writes briefs and answers you";
 "主动提醒" = "Proactive";
-"关掉主动提醒？" = "Turn proactive judging off?";
-"不再判断来的事，排着的全部作废；简报和回答照常。" = "Nothing that comes in is judged and what waits is voided; briefs and answers go on.";
 "关掉" = "Turn Off";
 "安静时段" = "Quiet hours";
-"按 Janus 的时区。这段时间来的事先留着，结束后列一份「留下的事」；两个时间相同就没有安静时段" = "In Janus's time zone. What comes in meanwhile is held and listed afterwards in Held for you; the same two times mean no quiet hours";
 "已派出" = "Sent";
 "没派出" = "Not sent";
 "这个草稿已经处理过了" = "This draft was already dealt with";
@@ -1747,7 +1744,6 @@
 "要你看一眼的" = "For You to Look At";
 "在左边选一页看" = "Pick a page on the left";
 "没开始整理" = "Couldn't start organizing";
-"没开始巡检" = "Couldn't start the inspection";
 "多久整理一次" = "How often to organize";
 "Wiki 的操作" = "Wiki actions";
 "找一页" = "Find a page";
@@ -1840,7 +1836,6 @@
 "等你在浏览器里完成…" = "Waiting for you to finish in the browser…";
 "没有 OAuth 的服务器在这里填令牌：header 名（默认 Authorization）和值，值只存在本机。" = "A server without OAuth takes a token here: the header’s name (Authorization by default) and its value, kept on this Mac only.";
 "收" = "Collect";
-"只收发件人和标题，不收正文" = "Only senders and titles, not the text";
 "回答时能查" = "Looked Up While Answering";
 "只读" = "Read-only";
 "会改东西" = "Changes things";
@@ -1852,8 +1847,6 @@
 "只认 http 和 sse；在本机用命令启动的服务器暂时不支持。" = "Only http and sse; servers started by a command on this Mac aren’t supported yet.";
 "服务器地址" = "Server Address";
 "要 https 地址，只有本机地址可以用 http。" = "An https address; only this Mac’s addresses may use http.";
-"只查不收：回答你时用勾上的工具查，回答下面写明查了几次" = "Look up only: when answering you it uses the tools you chose, and says under the answer how often it looked";
-"定时看一遍、收它的内容：之后的版本再做" = "Looking it over on a schedule and collecting from it: in a later version";
 "第 %lld 步，共 %lld 步：%@" = "Step %lld of %lld: %@";
 "读什么" = "Reads";
 "改…" = "Change…";
@@ -1871,7 +1864,6 @@
 "退出「%@」的登录？" = "Sign out of “%@”?";
 "收进来的内容留着，重新登录后接着收。" = "What it collected stays; it goes on once you sign in again.";
 "没退出" = "Not signed out";
-"改读什么…" = "Change What It Reads…";
 "重新登录…" = "Sign In Again…";
 "今天：%@" = "Today: %@";
 "管家认得的你" = "Who You Are to the Steward";
@@ -1909,3 +1901,9 @@
 "已撤销，有几项没能放回：%@" = "Undone, but some couldn't be put back: %@";
 "没开始看" = "Couldn't start looking";
 "没整理成" = "Couldn't tidy";
+"想收什么" = "What to collect";
+"会跳过的，举几条" = "A few it would skip";
+"也收：收集的 Agent 定时用这些工具看一遍，收你想要的" = "Collect too: the collecting agent looks through these tools on a schedule and keeps what you want";
+"只查不收：回答你时用勾上的工具查" = "Look up only: the tools you ticked are used while answering you";
+"收什么" = "Collects";
+"改想收什么…" = "Change What to Collect…";

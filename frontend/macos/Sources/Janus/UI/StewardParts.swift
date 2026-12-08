@@ -246,7 +246,9 @@ struct StewardSourceCard: View {
                 .toggleStyle(.switch).labelsHidden().controlSize(.small)
                 MoreMenu {
                     if !connector.isNull {
-                        Button(L.text("改读什么…")) { Task { await store.connectAgain(source, at: "reads") } }
+                        if !connector["want"].isNull {
+                            Button(L.text("改想收什么…")) { Task { await store.connectAgain(source, at: "want") } }
+                        }
                         Button(L.text("重新登录…")) { Task { await store.connectAgain(source, at: "login") } }
                     }
                     if SourceKind.of(source) == .folder {
@@ -266,12 +268,6 @@ struct StewardSourceCard: View {
             if !open, let today = connector["today"]["line"].string {
                 Text(L.text("今天：\(today)")).font(.caption).foregroundStyle(.secondary)
             }
-            if SourceKind.of(source) == .notifications, let seen = store.steward?["seen"], let line = seen["line"].string {
-                Text(line).font(.callout).fixedSize(horizontal: false, vertical: true)
-                if let f = seen["failure"].string {
-                    Text(f).font(.callout).foregroundStyle(Tone.red.color).fixedSize(horizontal: false, vertical: true)
-                }
-            }
             if open {
                 Divider()
                 switch SourceKind.of(source) {
@@ -284,8 +280,6 @@ struct StewardSourceCard: View {
                     ConnectorDetails(store: store, source: source)
                 case .notifications:
                     NotificationApps(store: store, source: source)
-                    Divider()
-                    StewardProactive(store: store, setup: store.steward?["setup"] ?? .null, caption: store.steward?["seen"]["caption"].str ?? "")
                 case nil:
                     // A kind from a newer service: its line above says what it is; nothing to set here.
                     EmptyView()
@@ -382,10 +376,10 @@ struct SessionFolders: View {
     }
 }
 
-/// The apps Notification Center has notifications of, right on the notifications card, each in a
-/// tier picked from a menu (off, collect, judge) and saved at once;
-/// above them what each tier does and what judging sends where, in the server's words. Read when
-/// its card shows (`StewardSourceCard`); when they can't be read, why, and the way to the permission.
+/// The apps Notification Center has notifications of, right on the notifications card, each with a
+/// switch to collect it, saved at once; above them what collecting means, in the server's words.
+/// Read when its card shows (`StewardSourceCard`); when they can't be read, why, and the way to
+/// the permission.
 // @project-doc docs/architecture/20261206-macos_steward_pages.md#steward
 struct NotificationApps: View {
     let store: AppStore
@@ -396,8 +390,7 @@ struct NotificationApps: View {
     var body: some View {
         let id = source["id"].str
         let read = store.notificationApps[id]
-        let tierOf = Dictionary(source["apps"].array.map { ($0["app"].str, $0["tier"].str) }, uniquingKeysWith: { a, _ in a })
-        let tiers = store.steward?["setup"]["tiers"].array ?? []
+        let collected = Set(source["apps"].array.map(\.str))
         VStack(alignment: .leading, spacing: 4) {
             if let error = read?["error"].string {
                 Text(error).font(.callout).foregroundStyle(Tone.red.color).fixedSize(horizontal: false, vertical: true)
@@ -406,7 +399,7 @@ struct NotificationApps: View {
                     Button(L.text("再读一次")) { Task { await store.loadNotificationApps(id) } }
                 }
             } else if let apps = read?["apps"].array {
-                Text(store.steward?["setup"]["tierNote"].str ?? "")
+                Text(read?["note"].str ?? "")
                     .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 if let line = read?["line"].string {
                     Text(line).font(.caption).foregroundStyle(.secondary)
@@ -417,12 +410,10 @@ struct NotificationApps: View {
                     HStack {
                         Text(verbatim: "\(app) · \(counts[app] ?? 0)").font(.callout)
                         Spacer(minLength: 8)
-                        Picker(app, selection: Binding(get: { tierOf[app] ?? "off" }, set: { t in
-                            Task { await store.setNotificationTier(source, app, t) }
-                        })) {
-                            ForEach(tiers, id: \.self) { t in Text(t["label"].str).tag(t["tier"].str) }
-                        }
-                        .labelsHidden().fixedSize()
+                        Toggle(app, isOn: Binding(get: { collected.contains(app) }, set: { on in
+                            Task { await store.collectNotificationApp(source, app, on) }
+                        }))
+                        .toggleStyle(.switch).labelsHidden().controlSize(.small)
                     }
                 }
                 if names.count > Self.shown {

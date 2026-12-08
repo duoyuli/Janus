@@ -41,10 +41,6 @@ struct StewardWiki: View {
                 adding = true
             }
             MoreMenu(label: L.text("Wiki 的操作")) {
-                if status != .null {
-                    Button(status["inspect"].str) { Task { await store.inspectStewardNow() } }
-                        .disabled(status["busy"].truthy || wiki["empty"].string != nil)
-                }
                 Button(L.text("在 Finder 中显示")) { NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: wiki["path"].str)]) }
                     .disabled(wiki["path"].str.isEmpty)
             }
@@ -81,7 +77,7 @@ struct StewardWiki: View {
     }
 
     /// How often it looks over what came in, chosen right here, followed by what a look and the
-    /// nightly inspection do: the line under the header, as the sources have theirs.
+    /// nightly review do: the line under the header, as the sources have theirs.
     private func interval(_ status: JSON) -> some View {
         let setup = view["setup"]
         let chosen = Binding(get: { setup["organizeMinutes"].int ?? 0 }, set: { m in Task { await store.setStewardOrganize(minutes: m) } })

@@ -254,6 +254,42 @@ impl Db {
         Ok(rows.collect::<rusqlite::Result<_>>()?)
     }
 
+    /// The open follow-ups whose due time has come by `now` and was not yet told the person of,
+    /// due after `after`, oldest due first.
+    pub fn follow_ups_due(&self, now: i64, after: i64) -> Result<Vec<FollowUp>> {
+        let conn = self.0.lock().unwrap();
+        let mut stmt = conn.prepare(&format!(
+            "{FOLLOW_UP} WHERE done_at IS NULL AND due <= ?1 AND due > ?2 AND reminded_due IS NOT due ORDER BY due"
+        ))?;
+        let rows = stmt.query_map(params![now, after], follow_up_of)?;
+        Ok(rows.collect::<rusqlite::Result<_>>()?)
+    }
+
+    /// Write `m`, telling the person follow-up `id` is due at `due`, into the conversation (and
+    /// the WeChat outbox as `weixin`), once for that due time: whether it was written.
+    pub fn add_due_note(
+        &self,
+        m: &super::Message,
+        id: &str,
+        due: i64,
+        weixin: Option<super::WeixinDelivery>,
+    ) -> Result<bool> {
+        let mut conn = self.0.lock().unwrap();
+        let tx = conn.transaction()?;
+        let n = tx.execute(
+            "UPDATE steward_follow_ups SET reminded_due = ?2 WHERE id = ?1 AND done_at IS NULL AND reminded_due IS NOT ?2",
+            params![id, due],
+        )?;
+        if n > 0 {
+            super::steward::add_message_in(&tx, m)?;
+            if let Some(w) = weixin {
+                super::weixin::put_outbox_in(&tx, &m.id, super::OutboxKind::Due, w, m.at)?;
+            }
+        }
+        tx.commit()?;
+        Ok(n > 0)
+    }
+
     pub fn follow_up(&self, id: &str) -> Result<Option<FollowUp>> {
         let conn = self.0.lock().unwrap();
         Ok(conn.query_row(&format!("{FOLLOW_UP} WHERE id = ?1"), params![id], follow_up_of).optional()?)

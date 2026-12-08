@@ -1,7 +1,7 @@
 //! The steward over WeChat. The person scans a code to bind their own WeChat ClawBot to the
 //! steward (Tencent's iLink Bot API, `ilink`); from then on what they write to the ClawBot is a
 //! message of the steward's conversation, answered the one way every message is
-//! (`steward_answer`), and the answer goes back to WeChat (`receive`).
+//! (`steward_ask`), and the answer goes back to WeChat (`receive`).
 //!
 //! What it may do is what the conversation may do: only the person who scanned is listened to;
 //! the steward's own proposals are approved, and its work undone or changed, only by the app's

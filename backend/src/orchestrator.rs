@@ -122,15 +122,9 @@ pub struct Config {
     /// How long after start the adapters are first checked for a newer version
     /// (`adapters::FIRST_CHECK_AFTER`).
     pub adapter_check_after: Duration,
-    /// How often the steward looks whether its brief is due, reads the notifications and judges
-    /// what came in (`steward::work::TICK`).
+    /// How often the steward looks whether its brief or a look over what came in is due, and
+    /// reads the notifications (`steward::work::TICK`).
     pub steward_tick: Duration,
-    /// How long the conversation with the steward is quiet before what came in is judged
-    /// (`steward::QUIET_TALK`).
-    pub steward_quiet: Duration,
-    /// How long the first event of a new batch has waited before it is judged
-    /// (`db::FIRST_WAIT`).
-    pub steward_first_wait: Duration,
     /// Maximum collaborator task attempts running concurrently in a run (`1..=32`).
     pub max_concurrent_attempts: usize,
     /// Goal runs working at the same time; more wait in the dispatch queue (`1..=32`).
@@ -174,8 +168,6 @@ impl Config {
             (&mut self.retry_after, timers.retry_after),
             (&mut self.adapter_check_after, timers.adapter_check_after),
             (&mut self.steward_tick, timers.steward_tick),
-            (&mut self.steward_quiet, timers.steward_quiet),
-            (&mut self.steward_first_wait, timers.steward_first_wait),
         ] {
             *wait = shorter.unwrap_or(*wait);
         }

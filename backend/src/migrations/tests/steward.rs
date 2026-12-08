@@ -17,7 +17,7 @@ fn the_assistant_gets_a_name() {
         ],
     )
     .unwrap();
-    conn.pragma_update(None, "user_version", 36).unwrap();
+    rewind(&conn, 36);
     drop(conn);
     open(&path).unwrap();
     let conn = Connection::open(&path).unwrap();
@@ -39,7 +39,7 @@ fn briefs_get_their_log_rows() {
          INSERT INTO assistant_messages (id, kind, text, at) VALUES ('a1', 'reply', '好的', 200);",
     )
     .unwrap();
-    conn.pragma_update(None, "user_version", 38).unwrap();
+    rewind(&conn, 38);
     drop(conn);
     open(&path).unwrap();
     let conn = Connection::open(&path).unwrap();
@@ -74,7 +74,7 @@ fn the_organizing_interval_turns_into_minutes() {
         )
         .unwrap();
     }
-    conn.pragma_update(None, "user_version", 40).unwrap();
+    rewind(&conn, 40);
     drop(conn);
     open(&path).unwrap();
     let conn = Connection::open(&path).unwrap();
@@ -101,7 +101,7 @@ fn the_organizing_interval_takes_the_nearest_choice_left() {
         )
         .unwrap();
     }
-    conn.pragma_update(None, "user_version", 54).unwrap();
+    rewind(&conn, 54);
     drop(conn);
     open(&path).unwrap();
     let conn = Connection::open(&path).unwrap();
@@ -127,7 +127,7 @@ fn sessions_sources_read_janus_chats_and_teams() {
         )
         .unwrap();
     }
-    conn.pragma_update(None, "user_version", 41).unwrap();
+    rewind(&conn, 41);
     drop(conn);
     open(&path).unwrap();
     let conn = Connection::open(&path).unwrap();
@@ -137,7 +137,7 @@ fn sessions_sources_read_janus_chats_and_teams() {
 }
 
 /// Version 43: the apps a notifications source read become apps it only collects, never ones it
-/// judges; their notifications get a cursor and evidence of their own.
+/// judges; their notifications get a cursor of their own. (Version 75 keeps the apps by name.)
 #[test]
 fn picked_notification_apps_become_collected_only() {
     let path = temp_path("app-tiers");
@@ -169,7 +169,7 @@ fn picked_notification_apps_become_collected_only() {
         "DROP TABLE assistant_evidence; DROP TABLE assistant_notice_cursors; DROP TABLE assistant_gaps;",
     )
     .unwrap();
-    conn.pragma_update(None, "user_version", 42).unwrap();
+    rewind(&conn, 42);
     drop(conn);
     open(&path).unwrap();
     let conn = Connection::open(&path).unwrap();
@@ -180,22 +180,15 @@ fn picked_notification_apps_become_collected_only() {
         ["i1", "i3"],
         "Janus's own notifications go, the others' stay (a folder's file named so stays too)"
     );
-    let apps = config(&conn, "steward_source", "n1")["apps"].clone();
-    let tiers: Vec<(&str, &str)> =
-        apps.as_array().unwrap().iter().map(|a| (a["app"].as_str().unwrap(), a["tier"].as_str().unwrap())).collect();
-    assert_eq!(tiers, [("com.a", "collect"), ("com.b", "collect")]);
-    assert!(apps[0]["since"].as_i64().unwrap() > 1_700_000_000_000, "{apps}");
+    assert_eq!(config(&conn, "steward_source", "n1")["apps"], json!(["com.a", "com.b"]));
     assert_eq!(config(&conn, "steward_source", "f1")["apps"], json!([]));
-    for table in ["steward_evidence", "steward_notice_cursors", "steward_gaps"] {
-        let n: i64 = conn.query_row(&format!("SELECT COUNT(*) FROM {table}"), [], |r| r.get(0)).unwrap();
-        assert_eq!(n, 0, "{table}");
-    }
+    let n: i64 = conn.query_row("SELECT COUNT(*) FROM steward_notice_cursors", [], |r| r.get(0)).unwrap();
+    assert_eq!(n, 0);
     assert_eq!(problems(&conn).unwrap(), Vec::<String>::new());
 }
 
 /// Version 44: the conversation's messages say where they were said, the ones before it all in
 /// the app; WeChat's connection, the messages seen and what went back get their tables, empty.
-/// What version 43 kept (a notification's evidence) stays.
 #[test]
 fn messages_say_they_were_said_in_the_app() {
     let path = temp_path("message-via");
@@ -207,12 +200,10 @@ fn messages_say_they_were_said_in_the_app() {
          DROP TABLE assistant_messages;
          CREATE TABLE assistant_messages (id TEXT PRIMARY KEY, kind TEXT NOT NULL, text TEXT NOT NULL, at INTEGER NOT NULL);
          INSERT INTO assistant_messages (id, kind, text, at) VALUES ('u1', 'user', '你好', 100);
-         INSERT INTO assistant_messages (id, kind, text, at) VALUES ('a1', 'reply', '收到', 200);
-         INSERT INTO assistant_evidence (id, source, app, record, record_by, digest, delivered_at)
-           VALUES ('e1', 'n1', 'com.a', '1', 'rec', 'd', 1);",
+         INSERT INTO assistant_messages (id, kind, text, at) VALUES ('a1', 'reply', '收到', 200);",
     )
     .unwrap();
-    conn.pragma_update(None, "user_version", 43).unwrap();
+    rewind(&conn, 43);
     drop(conn);
     let (db, _) = open(&path).unwrap();
     let via: Vec<crate::db::Via> = db.messages(0).unwrap().into_iter().map(|m| m.via).collect();
@@ -221,7 +212,7 @@ fn messages_say_they_were_said_in_the_app() {
     drop(db);
     let conn = Connection::open(&path).unwrap();
     // What went back is in the outbox since version 67.
-    for (table, n) in [("steward_weixin_seen", 0), ("steward_weixin_outbox", 0), ("steward_evidence", 1)] {
+    for (table, n) in [("steward_weixin_seen", 0), ("steward_weixin_outbox", 0)] {
         let got: i64 = conn.query_row(&format!("SELECT COUNT(*) FROM {table}"), [], |r| r.get(0)).unwrap();
         assert_eq!(got, n, "{table}");
     }
@@ -237,10 +228,11 @@ fn undo_45(conn: &Connection) {
     .unwrap();
 }
 
-/// Version 45: the assistant's settings get proactive judging (on) and the quiet hours
-/// (22:00–08:00); the grant starts at 0 and the judging tables are there, empty.
+/// Version 45: the assistant's settings got proactive judging and the quiet hours, and the judging
+/// tables; version 75 takes them all out again, and settings from before either reach the latest
+/// shape.
 #[test]
-fn assistant_settings_get_proactive_judging_and_quiet_hours() {
+fn settings_from_before_judging_reach_the_shape_after_it() {
     let path = temp_path("proactive");
     drop(open(&path).unwrap());
     let conn = Connection::open(&path).unwrap();
@@ -252,23 +244,20 @@ fn assistant_settings_get_proactive_judging_and_quiet_hours() {
     )
     .unwrap();
     undo_45(&conn);
-    conn.pragma_update(None, "user_version", 44).unwrap();
+    rewind(&conn, 44);
     drop(conn);
     open(&path).unwrap();
     let conn = Connection::open(&path).unwrap();
     let s = config(&conn, "steward", "steward");
-    assert_eq!(
-        (&s["proactive"], &s["quietFrom"], &s["quietTo"]),
-        (&json!(true), &json!(22 * 60), &json!(8 * 60)),
-        "minutes since version 64"
-    );
-    let n: i64 = conn.query_row("SELECT n FROM steward_grant", [], |r| r.get(0)).unwrap();
-    assert_eq!(n, 0);
+    assert!(["proactive", "quietFrom", "quietTo"].iter().all(|k| s.get(k).is_none()), "{s}");
+    let grant: i64 =
+        conn.query_row("SELECT COUNT(*) FROM sqlite_master WHERE name = 'steward_grant'", [], |r| r.get(0)).unwrap();
+    assert_eq!(grant, 0);
     assert_eq!(problems(&conn).unwrap(), Vec::<String>::new());
 }
 
-/// Version 46: an app judged in the quiet hours too is judged as the others are, since when
-/// unchanged; the other apps and sources stay as they were.
+/// Version 46: an app judged in the quiet hours too is judged as the others are; the other apps
+/// and sources stay as they were. Version 75 keeps every app that was not off by its name.
 #[test]
 fn apps_judged_in_the_quiet_hours_too_are_judged_as_the_others() {
     let path = temp_path("judge-always");
@@ -288,17 +277,12 @@ fn apps_judged_in_the_quiet_hours_too_are_judged_as_the_others() {
         )
         .unwrap();
     }
-    conn.pragma_update(None, "user_version", 45).unwrap();
+    rewind(&conn, 45);
     drop(conn);
     open(&path).unwrap();
     let conn = Connection::open(&path).unwrap();
-    let mut want = apps;
-    want[0]["tier"] = json!("judge");
-    assert_eq!(config(&conn, "steward_source", "n1")["apps"], want);
-    assert_eq!(
-        config(&conn, "steward_source", "n2")["apps"],
-        json!([{ "app": "com.d", "tier": "collect", "since": 8 }])
-    );
+    assert_eq!(config(&conn, "steward_source", "n1")["apps"], json!(["com.a", "com.b", "com.c"]));
+    assert_eq!(config(&conn, "steward_source", "n2")["apps"], json!(["com.d"]));
     assert_eq!(problems(&conn).unwrap(), Vec::<String>::new());
 }
 
@@ -315,7 +299,7 @@ fn messages_from_before_pictures_have_none() {
          INSERT INTO assistant_messages (id, kind, text, at, via) VALUES ('u1', 'user', '你好', 100, 'weixin');",
     )
     .unwrap();
-    conn.pragma_update(None, "user_version", 46).unwrap();
+    rewind(&conn, 46);
     drop(conn);
     let (db, _) = open(&path).unwrap();
     let m = db.messages(0).unwrap();
@@ -338,7 +322,7 @@ fn briefs_do_not_go_to_wechat_until_chosen() {
     )
     .unwrap();
     conn.execute_batch("DROP TABLE assistant_weixin_outbox;").unwrap();
-    conn.pragma_update(None, "user_version", 47).unwrap();
+    rewind(&conn, 47);
     drop(conn);
     open(&path).unwrap();
     let conn = Connection::open(&path).unwrap();
@@ -370,7 +354,7 @@ fn todos_become_follow_ups_and_the_memory_goes() {
          INSERT INTO assistant_log (id, kind, data, at) VALUES ('l2', 'todo', '{\"todo\":\"t1\",\"text\":\"回复王总\",\"by\":\"a1\"}', 2);",
     )
     .unwrap();
-    conn.pragma_update(None, "user_version", 51).unwrap();
+    rewind(&conn, 51);
     drop(conn);
     let (db, _) = open(&path).unwrap();
     let f = db.follow_up("t1").unwrap().unwrap();
@@ -422,7 +406,7 @@ fn the_assistant_becomes_the_steward() {
         params![source.to_string()],
     )
     .unwrap();
-    conn.pragma_update(None, "user_version", 52).unwrap();
+    rewind(&conn, 52);
     drop(conn);
     for (file, text) in [
         ("data/assistant/wiki/我.md", "# 我\n"),
@@ -574,7 +558,7 @@ fn briefs_keep_what_came_in_and_looks_read_on() {
              VALUES ('steward_source', 's1', '{"kind":"folder","path":"/Users/me/Downloads"}', 0);"#,
     )
     .unwrap();
-    conn.pragma_update(None, "user_version", 55).unwrap();
+    rewind(&conn, 55);
     drop(conn);
     open(&path).unwrap();
     let conn = Connection::open(&path).unwrap();
@@ -607,7 +591,7 @@ fn follow_ups_keep_why_the_steward_closed_them() {
          INSERT INTO steward_follow_ups (id, text, created_at, done_at) VALUES ('t1', '回复', 0, 5);",
     )
     .unwrap();
-    conn.pragma_update(None, "user_version", 57).unwrap();
+    rewind(&conn, 57);
     drop(conn);
     open(&path).unwrap();
     let conn = Connection::open(&path).unwrap();
@@ -635,7 +619,7 @@ fn folder_tidying_goes() {
              '{"id":"s1","kind":"folder","name":"x","enabled":true,"path":"/x","records":[],"janus":[],"apps":[],"organize":true,"createdAt":0}', 0);"#,
     )
     .unwrap();
-    conn.pragma_update(None, "user_version", 56).unwrap();
+    rewind(&conn, 56);
     drop(conn);
     open(&path).unwrap();
     let conn = Connection::open(&path).unwrap();
@@ -673,7 +657,7 @@ fn gmail_and_github_connectors_sign_in_anew() {
         &[source("g", "gmail", "oauth"), source("h", "github", "token"), source("n", "notion", "oauth")].concat(),
     )
     .unwrap();
-    conn.pragma_update(None, "user_version", 59).unwrap();
+    rewind(&conn, 59);
     drop(conn);
     let secrets = Layout::new(&home).steward_sources_secrets();
     std::fs::create_dir_all(&secrets).unwrap();
@@ -703,6 +687,7 @@ fn red_line_notifications_are_forgotten() {
     let path = temp_path("red-line-notifications");
     drop(open(&path).unwrap());
     let mut conn = Connection::open(&path).unwrap();
+    super::tables_before_judging_went(&conn, "steward_");
     conn.execute_batch(
         r#"INSERT INTO configs (kind, id, data, updated_at) VALUES ('steward_source', 'n',
              '{"id":"n","kind":"notifications","apps":[{"app":"com.apple.MobileSMS","tier":"judge"},
@@ -758,11 +743,47 @@ fn folders_there_are_not_tidied_after_the_upgrade() {
              '{"id":"s1","kind":"folder","name":"","enabled":true,"path":"/x","records":[],"janus":[],"apps":[],"connector":null,"createdAt":0}', 0);"#,
     )
     .unwrap();
-    conn.pragma_update(None, "user_version", 71).unwrap();
+    rewind(&conn, 71);
     drop(conn);
     open(&path).unwrap();
     let conn = Connection::open(&path).unwrap();
     assert_eq!(config(&conn, "steward_source", "s1")["tidy"], "off");
     let n: i64 = conn.query_row("SELECT COUNT(*) FROM steward_tidy_plans", [], |r| r.get(0)).unwrap();
     assert_eq!(n, 0);
+}
+
+/// Version 74: the conversation goes on across days. One there begins with its oldest message
+/// still there, so the briefs from before a clear stay out; none begins at the upgrade.
+#[test]
+fn the_conversation_begins_with_its_oldest_message_after_the_upgrade() {
+    for (name, rows, since) in [
+        (
+            "conversation",
+            "INSERT INTO steward_messages (id, kind, text, at) VALUES ('b0', 'brief', '旧简报', 100), ('u1', 'user', '你好', 200), ('a1', 'reply', '好', 300);",
+            Some(200),
+        ),
+        (
+            "briefs-only",
+            "INSERT INTO steward_messages (id, kind, text, at) VALUES ('b0', 'brief', '旧简报', 100);",
+            None,
+        ),
+    ] {
+        let path = temp_path(name);
+        drop(open(&path).unwrap());
+        let conn = Connection::open(&path).unwrap();
+        conn.execute_batch(&format!("DROP TABLE steward_context; {rows}")).unwrap();
+        rewind(&conn, 73);
+        drop(conn);
+        let before = crate::util::now_ms();
+        open(&path).unwrap();
+        let conn = Connection::open(&path).unwrap();
+        let (got, summary): (i64, Option<String>) = conn
+            .query_row("SELECT since, summary FROM steward_context WHERE id = 1", [], |r| Ok((r.get(0)?, r.get(1)?)))
+            .unwrap();
+        match since {
+            Some(at) => assert_eq!(got, at, "{name}"),
+            None => assert!(got >= before / 1000 * 1000, "{name}: begins at the upgrade ({got})"),
+        }
+        assert_eq!(summary, None, "{name}");
+    }
 }

@@ -467,7 +467,7 @@ async fn edits_in_another_editor_become_the_person_s() {
     assert!(row["line"].as_str().unwrap().contains("你删了这一页"), "{row}");
 }
 
-/// A page the person marks private is never read, searched, changed or shown to a judgment.
+/// A page the person marks private is never read, searched or changed.
 #[tokio::test]
 async fn a_private_page_is_the_person_s_alone() {
     let (app, _d) = ready("wiki-private");
@@ -493,9 +493,6 @@ async fn a_private_page_is_the_person_s_alone() {
     )
     .await;
     assert!(error && text.contains("私有"), "{text}");
-    let slices = app.wiki_slices(&["体检报告出来了", "张三说评审改期"], Lang::Zh);
-    assert!(slices.contains("设计评审的负责人") && !slices.contains("血压"), "{slices}");
-    assert!(app.wiki_slices(&["无关的通知"], Lang::Zh).is_empty(), "no page, nothing shown");
     let view = app.steward_view(Lang::Zh, None).unwrap();
     let pages: Vec<&Value> =
         view["wiki"]["groups"].as_array().unwrap().iter().flat_map(|g| g["top"].as_array().unwrap()).collect();
@@ -723,7 +720,7 @@ async fn pages_it_changed_are_new_until_opened() {
             .collect()
     };
     w.first_look = true;
-    *app.steward.doing.lock().unwrap() = Some(Job::Organize);
+    *app.steward.doing.lock().unwrap() = crate::steward::work::Doing { front: None, back: Some(Job::Organize) };
     tool(&app, &mut w, Job::Organize, "edit_page", add("张三", "person")).await;
     tool(&app, &mut w, Job::Organize, "skip_page", json!({ "page": "李四", "why": "只出现过一次" })).await;
     assert!(unseen(&app).is_empty(), "the first look lights up nothing");
@@ -732,7 +729,7 @@ async fn pages_it_changed_are_new_until_opened() {
     assert_eq!(unseen(&app), ["人/王五"]);
     let lines = std::mem::take(&mut w.wiki_lines);
     assert_eq!(lines, ["「张三」：新增 1 条", "没建「李四」：只出现过一次", "「王五」：新增 1 条"]);
-    *app.steward.doing.lock().unwrap() = None;
+    *app.steward.doing.lock().unwrap() = crate::steward::work::Doing::default();
     app.wiki().append_log("2026-12-05 06:00", &lines).unwrap();
     let log = std::fs::read_to_string(app.wiki().dir.join("log.md")).unwrap();
     assert!(log.contains("## 2026-12-05 06:00\n\n- 「张三」：新增 1 条\n- 没建「李四」：只出现过一次\n"), "{log}");
@@ -743,12 +740,12 @@ async fn pages_it_changed_are_new_until_opened() {
 }
 
 /// A look over what came in writes the pages, appends what it did and let be to `log.md`, and
-/// says when it looked; the first look marks nothing new; looking now waits for nothing else.
+/// says when it looked; the first look marks nothing new.
 #[tokio::test]
 async fn a_look_writes_its_log() {
     let (app, _d) = with_items("wiki-look", &[("a.md", "这一条值得记下：网站改版下周上线。")]).await;
     let page = "主题/看过的新内容";
-    app.steward_organize(0, true).await.unwrap();
+    app.steward_organize(0, true, None).await.unwrap();
     assert_eq!(app.wiki().names(), [page]);
     let view = app.steward_view(Lang::Zh, None).unwrap();
     assert_eq!(view["wiki"]["groups"][0]["top"][0]["unseen"], false, "the first look: {}", view["wiki"]);
@@ -757,50 +754,41 @@ async fn a_look_writes_its_log() {
     let log = std::fs::read_to_string(app.wiki().dir.join("log.md")).unwrap();
     assert!(log.contains("- 「看过的新内容」：新增 1 条\n- 没建「猫」：只出现过一次\n"), "{log}");
 
-    app.steward_organize(0, false).await.unwrap();
+    app.steward_organize(0, false, None).await.unwrap();
     let view = app.steward_view(Lang::Zh, None).unwrap();
     assert_eq!(view["wiki"]["groups"][0]["top"][0]["unseen"], true, "{}", view["wiki"]);
     assert_eq!(std::fs::read_to_string(app.wiki().dir.join("log.md")).unwrap().matches("## ").count(), 2);
-
-    *app.steward.doing.lock().unwrap() = Some(Job::Brief);
-    assert!(app.steward_organize_now().is_err(), "not while it is at something else");
-    *app.steward.doing.lock().unwrap() = None;
 }
 
-/// The nightly inspection: due once a night when the wiki changed before it, looked into once;
-/// what it changed goes in `log.md` and the steward's log, and the next night has nothing to do
-/// when nothing changed since.
+/// The nightly review: due once a night when the wiki changed before it, looked into once; what
+/// it changed goes in `log.md` and the steward's log, and the next night has nothing to do when
+/// nothing changed since.
 #[tokio::test]
-async fn the_night_inspects_what_changed() {
-    let (app, _d) = with_items("wiki-inspect", &[("a.md", "这一条值得记下：网站改版下周上线。")]).await;
+async fn the_night_reviews_what_changed() {
+    let (app, _d) = with_items("wiki-review", &[("a.md", "这一条值得记下：网站改版下周上线。")]).await;
     let now = crate::util::now_ms();
-    assert_eq!(app.inspect_due_for(now - 1).unwrap(), None, "no wiki, nothing to inspect");
-    app.steward_organize(0, false).await.unwrap();
+    assert_eq!(app.review_due_for(now - 1).unwrap(), None, "no wiki, nothing to review");
+    app.steward_organize(0, false, None).await.unwrap();
     // Its 03:00 after the look: what the look wrote is for that night.
     let night = crate::util::now_ms() + 60_000;
-    let since = app.inspect_due_for(night).unwrap().expect("the wiki changed before that night");
-    assert_eq!(since, night - 24 * 3600 * 1000, "a day back before the first inspection");
-    assert_eq!(app.inspect_due_for(night).unwrap(), None, "looked into once a night");
-    app.steward_inspect(since).await.unwrap();
+    let since = app.review_due_for(night).unwrap().expect("the wiki changed before that night");
+    assert_eq!(since, night - 24 * 3600 * 1000, "a day back before the first review");
+    assert_eq!(app.review_due_for(night).unwrap(), None, "looked into once a night");
+    app.steward_review(since).await.unwrap();
     let page = app.wiki_page_view("看过的新内容", Lang::Zh).unwrap();
-    assert_eq!(page["summary"], "巡检时补上的摘要", "{page}");
+    assert_eq!(page["summary"], "回看时补上的摘要", "{page}");
     let log = std::fs::read_to_string(app.wiki().dir.join("log.md")).unwrap();
-    assert!(log.contains(" 巡检\n\n- 「看过的新内容」"), "{log}");
+    assert!(log.contains(" 回看\n\n- 「看过的新内容」"), "{log}");
     let view = app.steward_view(Lang::Zh, None).unwrap();
     let rows = view["log"][0]["rows"].as_array().unwrap();
-    assert!(rows.iter().any(|r| r["kind"] == "巡检" && r["line"] == "巡检了 Wiki：改了 1 处"), "{rows:?}");
-    // The next night: nothing changed since the inspection (its log and index do not count).
-    assert_eq!(app.inspect_due_for(night + 24 * 3600 * 1000).unwrap(), None);
-
-    // Asked for: not while it is at something else.
-    *app.steward.doing.lock().unwrap() = Some(Job::Organize);
-    assert!(app.steward_inspect_now().is_err());
-    *app.steward.doing.lock().unwrap() = None;
-    let prompt = crate::steward::prompts::inspect(Lang::Zh, "2026-12-05 03:00", "我", "");
-    assert!(prompt.starts_with("巡检 Wiki") && prompt.contains("不新建页"), "{prompt}");
+    assert!(rows.iter().any(|r| r["kind"] == "回看" && r["line"] == "回看了 Wiki：改了 1 处"), "{rows:?}");
+    // The next night: nothing changed since the review (its log and index do not count).
+    assert_eq!(app.review_due_for(night + 24 * 3600 * 1000).unwrap(), None);
+    let prompt = crate::steward::prompts::review(Lang::Zh, "2026-12-05 03:00", "我", "");
+    assert!(prompt.starts_with("回看 Wiki") && prompt.contains("不新建页"), "{prompt}");
 }
 
-/// The person's items never fill up what the steward may add; an inspection folds two pages of
+/// The person's items never fill up what the steward may add; a review folds two pages of
 /// one thing into one (items moved with their sources, the names kept) and makes no page; undone,
 /// both pages come back; ids are never given twice; what the person staged in their own git stays
 /// out of the steward's commits; a removed page lets go of what named it.
@@ -841,17 +829,17 @@ async fn pages_fold_and_hold_what_the_person_wrote() {
     .await;
     assert!(!error, "{out}");
     let (out, error) =
-        tool(&app, &mut w, Job::Inspect, "edit_page", json!({ "page": "李四", "kind": "person", "summary": "同事" }))
+        tool(&app, &mut w, Job::Review, "edit_page", json!({ "page": "李四", "kind": "person", "summary": "同事" }))
             .await;
     assert!(error && out.contains("不建新页"), "{out}");
-    let (out, error) = tool(&app, &mut w, Job::Inspect, "edit_page", json!({ "page": "张三", "into": "老张" })).await;
+    let (out, error) = tool(&app, &mut w, Job::Review, "edit_page", json!({ "page": "张三", "into": "老张" })).await;
     assert!(error && out.contains("用户写的"), "the person's page is not folded: {out}");
-    let (out, error) = tool(&app, &mut w, Job::Inspect, "edit_page", json!({ "page": "老张", "into": "张三" })).await;
+    let (out, error) = tool(&app, &mut w, Job::Review, "edit_page", json!({ "page": "老张", "into": "张三" })).await;
     assert!(error && out.contains("还有条目"), "{out}");
     let (out, error) = tool(
         &app,
         &mut w,
-        Job::Inspect,
+        Job::Review,
         "edit_page",
         json!({ "page": "老张",
         "move": [{ "id": "i1", "section": "往来", "to": "张三" }], "into": "张三" }),

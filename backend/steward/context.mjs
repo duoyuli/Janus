@@ -1,0 +1,233 @@
+// The steward's context, kept within its model's window: how large the window is, how many
+// tokens a transcript takes, and how its older part is folded into a summary, as pi's coding
+// agent does (packages/coding-agent/docs/compaction.md), here without its sessions: the recent
+// part stays word for word, the older part and any summary before it become one summary, and
+// the summary goes first. Pure: the model is asked through the `summarize` function given.
+// @project-doc docs/domains/20261202-steward.md#context
+
+/** The window when the model is not in pi's catalog. */
+export const DEFAULT_WINDOW = 200_000;
+/** How much of the newest transcript stays word for word (pi's `keepRecentTokens`). */
+export const KEEP_RECENT = 20_000;
+/** A tool's result is cut to this many characters for the summary (pi does the same). */
+const RESULT_CHARS = 2000;
+/** What a picture is counted as. */
+const IMAGE_TOKENS = 1200;
+
+/**
+ * The context window of model `id` at `baseUrl`, from pi's catalog (`models`: each with `id`,
+ * `baseUrl`, `contextWindow`): the catalog's entry at the same host when there is one, else the
+ * smallest window of those with that id (a gateway may serve a model with less); a name with a
+ * provider in front (`anthropic/claude-…`) is also looked up without it. `DEFAULT_WINDOW` when
+ * none has it.
+ */
+export function windowOf(id, baseUrl, models) {
+  const host = (url) => {
+    try {
+      return new URL(url).host.toLowerCase();
+    } catch {
+      return "";
+    }
+  };
+  const named = (name) => models.filter((m) => String(m.id).toLowerCase() === name && m.contextWindow > 0);
+  const name = String(id ?? "").trim().toLowerCase();
+  let found = named(name);
+  if (!found.length && name.includes("/")) found = named(name.split("/").pop());
+  if (!found.length) return DEFAULT_WINDOW;
+  const there = found.filter((m) => host(m.baseUrl) !== "" && host(m.baseUrl) === host(baseUrl));
+  return Math.min(...(there.length ? there : found).map((m) => m.contextWindow));
+}
+
+/**
+ * When the transcript is folded: past 80% of the window, and always with room for the answer
+ * and a margin as pi keeps (16384 tokens), since the count is an estimate.
+ */
+export function limitOf(window, maxTokens) {
+  return Math.max(1, Math.min(Math.floor(window * 0.8), window - 16384 - maxTokens));
+}
+
+/** Chinese, Japanese and Korean characters, and full-width forms: about a token each. */
+const WIDE = new RegExp(
+  `[${[[0x2e80, 0x9fff], [0xac00, 0xd7af], [0xf900, 0xfaff], [0xff00, 0xffef]].map(([a, b]) => `${String.fromCodePoint(a)}-${String.fromCodePoint(b)}`).join("")}]`,
+  "g",
+);
+
+/**
+ * The tokens `text` takes, on the high side: a Chinese, Japanese or Korean character is about
+ * one, other text about one in 3.5 characters (pi's ratio, which counts CJK far too low).
+ */
+export function tokensOf(text) {
+  const s = String(text ?? "");
+  const wide = s.match(WIDE)?.length ?? 0;
+  return wide + Math.ceil((s.length - wide) / 3.5);
+}
+
+function contentTokens(content) {
+  if (typeof content === "string") return tokensOf(content);
+  let n = 0;
+  for (const c of content ?? []) {
+    if (c.type === "text") n += tokensOf(c.text);
+    else if (c.type === "image") n += IMAGE_TOKENS;
+    else if (c.type === "thinking") n += tokensOf(c.thinking);
+    else if (c.type === "toolCall") n += tokensOf(c.name) + tokensOf(JSON.stringify(c.arguments ?? {}));
+  }
+  return n;
+}
+
+/** The tokens one message takes; a system message with its tools. */
+export function messageTokens(m) {
+  if (m.role === "system") return tokensOf(JSON.stringify(m));
+  return contentTokens(m.content);
+}
+
+function usageTokens(u) {
+  if (!u) return 0;
+  return u.totalTokens || (u.input ?? 0) + (u.output ?? 0) + (u.cacheRead ?? 0) + (u.cacheWrite ?? 0);
+}
+
+/**
+ * The tokens the transcript `messages` takes: the model's own count for the newest answer that
+ * still describes what comes before it (nothing was put before it since, as a summary is), and
+ * the estimate for what came after; the estimate of all when there is none.
+ */
+export function contextTokens(messages) {
+  let last = -1;
+  let prefix = Number.NEGATIVE_INFINITY;
+  messages.forEach((m, i) => {
+    if (m.role === "assistant" && m.timestamp >= prefix && !["error", "aborted"].includes(m.stopReason) && usageTokens(m.usage) > 0) {
+      last = i;
+    }
+    prefix = Math.max(prefix, m.timestamp ?? 0);
+  });
+  let n = last >= 0 ? usageTokens(messages[last].usage) : 0;
+  for (let i = last + 1; i < messages.length; i++) n += messageTokens(messages[i]);
+  return n;
+}
+
+/** Whether `m` is the summary a fold put first. */
+export const isSummary = (m) => m?.role === "user" && m.janus === "summary";
+
+/** The tokens of the transcript alone: no system message, no summary. */
+export function transcriptTokens(messages) {
+  return messages.filter((m) => m.role !== "system" && !isSummary(m)).reduce((n, m) => n + messageTokens(m), 0);
+}
+
+/** The summary `text` as the message that stands for the older transcript. */
+export function summaryMessage(text, intro) {
+  return {
+    role: "user",
+    content: [{ type: "text", text: `${intro}\n\n<summary>\n${text}\n</summary>` }],
+    timestamp: Date.now(),
+    janus: "summary",
+    summary: text,
+  };
+}
+
+/**
+ * Where the kept part of `rest` (the transcript after its system messages and summary) begins,
+ * so that it holds at least `keep` tokens of the newest: a tool's result stays with the call
+ * that asked for it, so the cut moves back to that call. 0 when nothing would be left to fold.
+ */
+export function cutPoint(rest, keep) {
+  let i = rest.length;
+  let kept = 0;
+  while (i > 0 && kept < keep) {
+    i--;
+    kept += messageTokens(rest[i]);
+  }
+  while (i > 0 && rest[i].role === "toolResult") i--;
+  return i;
+}
+
+function text(content) {
+  if (typeof content === "string") return content;
+  return (content ?? [])
+    .map((c) => (c.type === "text" ? c.text : c.type === "image" ? "[image]" : ""))
+    .filter(Boolean)
+    .join("\n");
+}
+
+/**
+ * The transcript as text to be summarized, a line a part as pi writes it, so the model reads it
+ * as a record and does not go on with it; thinking is left out and each tool's result cut to
+ * `RESULT_CHARS`. One string a message.
+ */
+export function serialize(messages) {
+  return messages.flatMap((m) => {
+    if (m.role === "user") return [`[User]: ${text(m.content)}`];
+    if (m.role === "toolResult") {
+      const t = text(m.content);
+      const cut = t.length > RESULT_CHARS ? `${t.slice(0, RESULT_CHARS)}\n[... ${t.length - RESULT_CHARS} more characters]` : t;
+      return [`[Tool result]: ${cut}`];
+    }
+    if (m.role === "assistant") {
+      const parts = [];
+      const said = (m.content ?? []).filter((c) => c.type === "text").map((c) => c.text).join("");
+      if (said.trim()) parts.push(`[Assistant]: ${said}`);
+      const calls = (m.content ?? []).filter((c) => c.type === "toolCall");
+      if (calls.length) parts.push(`[Assistant tool calls]: ${calls.map((c) => `${c.name}(${JSON.stringify(c.arguments ?? {})})`).join("; ")}`);
+      return parts.length ? [parts.join("\n")] : [];
+    }
+    return [];
+  });
+}
+
+/**
+ * `parts` in order, joined into pieces of at most `budget` tokens each; a part larger than that
+ * is cut into pieces of its own.
+ */
+export function chunks(parts, budget) {
+  const out = [];
+  let at = "";
+  let n = 0;
+  const flush = () => {
+    if (at) out.push(at);
+    at = "";
+    n = 0;
+  };
+  for (const part of parts) {
+    const t = tokensOf(part);
+    if (t > budget) {
+      flush();
+      // At most one token a character, so `budget` characters never take more than `budget`.
+      for (let i = 0; i < part.length; i += budget) out.push(part.slice(i, i + budget));
+      continue;
+    }
+    if (n + t > budget) flush();
+    at = at ? `${at}\n\n${part}` : part;
+    n += t;
+  }
+  flush();
+  return out;
+}
+
+/**
+ * Fold the older part of `messages` (as the agent holds them: system messages first, maybe a
+ * summary, then the transcript) into a summary, keeping the newest `keep` tokens word for word.
+ * `summarize(previous, text)` asks the model for the summary of `text` merged into `previous`
+ * (null for none) and fails when it cannot; the older part goes to it oldest first, in pieces of
+ * at most `budget` tokens. What comes back: the new `messages` (system messages, the summary,
+ * the kept part), the `summary`, and `through`, the `janusId` of the newest message of the
+ * conversation (as Janus keeps it) that went into the summary, null when none did. Null when nothing could be
+ * folded.
+ */
+export async function compact({ messages, keep, budget, intro, summarize }) {
+  let head = 0;
+  while (head < messages.length && messages[head].role === "system") head++;
+  const system = messages.slice(0, head);
+  let rest = messages.slice(head);
+  let summary = null;
+  if (isSummary(rest[0])) {
+    summary = rest[0].summary;
+    rest = rest.slice(1);
+  }
+  const cut = cutPoint(rest, keep);
+  if (cut === 0) return null;
+  const older = rest.slice(0, cut);
+  for (const piece of chunks(serialize(older), budget)) {
+    summary = await summarize(summary, piece);
+  }
+  if (!summary) return null;
+  const through = older.filter((m) => m.janusId).at(-1)?.janusId ?? null;
+  return { messages: [...system, summaryMessage(summary, intro), ...rest.slice(cut)], summary, through };
+}

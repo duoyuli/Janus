@@ -22,17 +22,6 @@ wire_enum! {
 }
 
 wire_enum! {
-    /// Why a goal waits for the person instead of going at once.
-    pub enum DraftWhy {
-        /// The team is set to ask first.
-        Ask = "ask",
-        /// The wake had read words from outside (a notification, a file in a folder): only the
-        /// person's own go sends a goal written after that.
-        Outside = "outside",
-    }
-}
-
-wire_enum! {
     /// What a team's run did that the person hears of in the steward's conversation.
     pub enum TeamNoteKind {
         /// A question or decision passed on to the person (`question.escalated`).
@@ -64,8 +53,6 @@ pub struct Delegation {
     pub goal: String,
     pub context: String,
     pub state: DelegationState,
-    /// Why it is a draft; none for one dispatched at once.
-    pub why: Option<DraftWhy>,
     /// What the person says to send a draft (「派3」); none once it is not a draft.
     pub code: Option<i64>,
     pub run: Option<String>,
@@ -89,13 +76,12 @@ pub struct TeamNote {
     pub weixin: Option<WeixinDelivery>,
 }
 
-const DELEGATION: &str = "SELECT id, said, via, said_at, words, workspace, goal, context, state, why, code, run,
+const DELEGATION: &str = "SELECT id, said, via, said_at, words, workspace, goal, context, state, code, run,
     created_at, decided_at FROM steward_delegations";
 
 fn delegation_of(r: &rusqlite::Row) -> rusqlite::Result<Delegation> {
     let via: String = r.get(2)?;
     let state: String = r.get(8)?;
-    let why: Option<String> = r.get(9)?;
     Ok(Delegation {
         id: r.get(0)?,
         said: r.get(1)?,
@@ -106,11 +92,10 @@ fn delegation_of(r: &rusqlite::Row) -> rusqlite::Result<Delegation> {
         goal: r.get(6)?,
         context: r.get(7)?,
         state: DelegationState::parse(&state).unwrap_or(DelegationState::Declined),
-        why: why.as_deref().and_then(DraftWhy::parse),
-        code: r.get(10)?,
-        run: r.get(11)?,
-        created_at: r.get(12)?,
-        decided_at: r.get(13)?,
+        code: r.get(9)?,
+        run: r.get(10)?,
+        created_at: r.get(11)?,
+        decided_at: r.get(12)?,
     })
 }
 
@@ -134,9 +119,9 @@ fn note_of(r: &rusqlite::Row) -> rusqlite::Result<TeamNote> {
 impl Db {
     pub fn put_delegation(&self, d: &Delegation) -> Result<()> {
         self.0.lock().unwrap().execute(
-            "INSERT INTO steward_delegations (id, said, via, said_at, words, workspace, goal, context, state, why,
+            "INSERT INTO steward_delegations (id, said, via, said_at, words, workspace, goal, context, state,
                  code, run, created_at, decided_at)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14)",
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13)",
             params![
                 d.id,
                 d.said,
@@ -147,7 +132,6 @@ impl Db {
                 d.goal,
                 d.context,
                 d.state.as_str(),
-                d.why.map(|w| w.as_str()),
                 d.code,
                 d.run,
                 d.created_at,

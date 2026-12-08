@@ -40,7 +40,7 @@ async fn a_body_of_the_wrong_shape_is_refused() {
     let tick = format!("/api/steward/follow-ups/{f}");
     let pass = format!("/api/steward/follow-ups/{f}/send");
     for (m, path, body) in [
-        (M::PUT, "/api/steward/settings", json!({ "proactive": "yes" })),
+        (M::PUT, "/api/steward/settings", json!({ "briefWeixin": "yes" })),
         (M::PUT, "/api/steward/settings", json!({ "organizeMinutes": "30" })),
         (M::PUT, "/api/steward/settings", json!({ "teams": { "ws": "always" } })),
         (M::POST, "/api/steward/consent", json!({})),
@@ -130,9 +130,34 @@ pub(super) fn started(app: &App) -> Value {
     serde_json::from_str(&std::fs::read_to_string(app.cfg.layout.steward_tmp().join("start.json")).unwrap()).unwrap()
 }
 
+/// Write `text` to the steward and wait for its answer and for its run to end (the answer comes
+/// back as soon as it is kept): the answer.
 pub(super) async fn say(app: &Arc<App>, text: &str) -> String {
     app.steward_message(typed(json!({ "text": text }))).await.unwrap();
+    idle(app).await;
     app.db.messages(0).unwrap().last().unwrap().text.clone()
+}
+
+/// Wait until the steward is at nothing, in either lane.
+pub(super) async fn idle(app: &App) {
+    for _ in 0..500 {
+        if *app.steward.doing.lock().unwrap() == super::work::Doing::default() {
+            return;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+    }
+    panic!("the steward is at {:?}", app.steward.doing.lock().unwrap());
+}
+
+/// Wait until the steward is at `job`, in either lane.
+pub(super) async fn until_doing(app: &App, job: super::work::Job) {
+    for _ in 0..500 {
+        if app.steward.doing.lock().unwrap().at(job) {
+            return;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+    }
+    panic!("the steward is at {:?}, not {job:?}", app.steward.doing.lock().unwrap());
 }
 
 #[test]
@@ -541,7 +566,6 @@ async fn a_message_wakes_the_agent_with_the_model_the_history_and_only_its_own_t
             "read_page",
             "wiki_search",
             "edit_page",
-            "skip_page",
             "add_follow_up",
             "update_follow_up",
             "close_follow_up"
@@ -662,6 +686,7 @@ async fn the_brief_comes_at_its_time_once_a_day() {
     assert!(app.db.latest_brief().unwrap().is_none(), "failed today: not again today");
     failed(app.clock().today().0 - 1);
     app.steward_tick().await.unwrap();
+    crate::testkit::until("the brief", || app.db.latest_brief().unwrap().is_some()).await;
     let brief = app.db.latest_brief().unwrap().unwrap();
     assert!(brief.text.starts_with("今日简报：") && brief.text.contains("meeting.md"), "{}", brief.text);
     app.steward_tick().await.unwrap();
@@ -728,7 +753,7 @@ async fn it_looks_over_what_came_in_at_the_interval_chosen() {
     minutes_ago(16);
     app.steward_tick().await.unwrap();
     let prompt = started(&app)["prompt"].as_str().unwrap().to_string();
-    assert!(prompt.starts_with("整理新内容，更新 Wiki") && prompt.contains("不写简报"), "{prompt}");
+    assert!(prompt.starts_with("整理新收进的内容") && prompt.contains("不写简报"), "{prompt}");
     assert!(prompt.contains("new.md") && !prompt.contains("old.md"), "what came in is listed: {prompt}");
     assert!(app.db.messages(0).unwrap().is_empty(), "no brief, no message");
     std::fs::remove_file(&start).unwrap();
@@ -768,7 +793,8 @@ async fn it_looks_over_what_came_in_at_the_interval_chosen() {
         .insert(super::work::Job::Organize, super::Failure { at: 0, why: "模型不可用".into() });
     app.save_steward_settings(typed(json!({ "briefAt": "00:00" }))).unwrap();
     app.steward_tick().await.unwrap();
-    assert!(app.db.latest_brief().unwrap().is_some(), "the brief is written after a failed look");
+    crate::testkit::until("the brief is written after a failed look", || app.db.latest_brief().unwrap().is_some())
+        .await;
 }
 
 #[tokio::test]
@@ -777,7 +803,11 @@ async fn clearing_the_conversation_leaves_what_it_kept_and_sends_no_history() {
     say(&app, r#"call edit_page {"page":"我","kind":"me","add":[{"section":"习惯","text":"周五去上海"}]}"#).await;
     app.steward_brief().await.unwrap();
     say(&app, "第二句").await;
-    assert_eq!(started(&app)["history"].as_array().unwrap().len(), 3, "the earlier message, its reply and the brief");
+    assert_eq!(
+        started(&app)["history"].as_array().unwrap().len(),
+        4,
+        "the earlier message, its reply, the ask for the brief and the brief"
+    );
 
     app.clear_steward_messages().unwrap();
     let view = app.steward_view(Lang::Zh, None).unwrap();
@@ -790,6 +820,7 @@ async fn clearing_the_conversation_leaves_what_it_kept_and_sends_no_history() {
         history.as_array().unwrap().iter().all(|m| !m["text"].as_str().unwrap().contains("第二句")),
         "the cleared conversation is not sent again: {history}"
     );
+    assert!(!history.to_string().contains("今日简报"), "nor the brief from before the clear: {history}");
 }
 
 #[tokio::test]
@@ -839,6 +870,7 @@ async fn every_brief_is_kept_with_what_it_did_and_what_happened_after() {
     std::fs::create_dir_all(&f).unwrap();
     std::fs::write(f.join("promise.md"), "答应小李周五前回复接口文档").unwrap();
     folder(&app, &f);
+    app.collect_steward(SourceKind::ALL).await.unwrap();
     app.steward_brief().await.unwrap();
     let first = app.db.latest_brief().unwrap().unwrap();
 
@@ -847,7 +879,9 @@ async fn every_brief_is_kept_with_what_it_did_and_what_happened_after() {
     assert!(b["id"] == first.id.as_str() && b["title"] == "今天的简报", "{b}");
     assert_eq!(b["result"], "这份简报记了 1 条跟进", "{b}");
     assert!(b["meta"].as_str().unwrap().contains("收进了 notes 1 条"), "{b}");
-    assert!(view["messages"].as_array().unwrap().iter().all(|m| m["kind"] != "brief"), "briefs have their own place");
+    let line = &view["messages"].as_array().unwrap()[0];
+    assert_eq!((line["kind"].as_str(), line["text"].as_str()), (Some("brief"), Some("写了今天的简报")), "{line}");
+    assert_eq!(line["parts"]["brief"], first.id.as_str(), "the conversation has a line that opens it");
 
     // After it: the person tells it something in the conversation and ticks the follow-up off.
     say(&app, r#"call edit_page {"page":"我","kind":"me","add":[{"section":"习惯","text":"下周三到周五在上海出差"}]}"#)
@@ -902,109 +936,71 @@ async fn the_steward_is_called_janus_until_the_person_names_it() {
     assert_eq!(name(&app), "Janus", "emptied, it is Janus again");
 }
 
-/// The brief and organizing have different ends, and the tools each gets say so in code: the
-/// brief reads and notes follow-ups, organizing reads and keeps the wiki, a look at a folder only
-/// proposes tidying it.
+/// The conversation's agent has one set of tools whatever it answers (the person or the ask for
+/// the brief), changing only with what the person allows; each background wake has what its end
+/// needs, in code: a look keeps follow-ups and the wiki and proposes a plan for a folder, the
+/// nightly review keeps the wiki and the open follow-ups, and only the conversation reaches teams.
 #[tokio::test]
-async fn the_brief_finds_follow_ups_and_organizing_keeps_the_wiki() {
+async fn the_conversation_has_one_set_of_tools_and_each_wake_its_own() {
     use super::tools::definitions;
     use super::work::Job;
-    let names = |job| -> Vec<String> {
-        definitions(Lang::Zh, job, false, false, false)
+    let names = |job, teams, looks, folders| -> Vec<String> {
+        definitions(Lang::Zh, job, teams, looks, folders)
             .as_array()
             .unwrap()
             .iter()
             .map(|t| t["name"].as_str().unwrap().to_string())
             .collect()
     };
-    assert_eq!(
-        names(Job::Brief),
-        [
-            "search_items",
-            "read_item",
-            "wiki_pages",
-            "read_page",
-            "wiki_search",
-            "add_follow_up",
-            "update_follow_up",
-            "close_follow_up"
-        ]
-    );
-    assert_eq!(
-        names(Job::Organize),
-        [
-            "search_items",
-            "read_item",
-            "wiki_pages",
-            "read_page",
-            "wiki_search",
-            "edit_page",
-            "skip_page",
-            "update_follow_up",
-            "close_follow_up"
-        ]
-    );
-    assert_eq!(names(Job::Reply).len(), 10);
-    assert!(names(Job::Test).is_empty());
-    // Only an answer to the person reaches the teams, even with a team it may see.
-    let with_teams = |job| definitions(Lang::Zh, job, true, false, false).as_array().unwrap().len();
-    assert_eq!(with_teams(Job::Reply), 16);
-    assert_eq!(with_teams(Job::Brief), names(Job::Brief).len());
-    assert_eq!(with_teams(Job::Organize), names(Job::Organize).len());
-    assert_eq!(with_teams(Job::Judge), 0);
-    // The connectors' two tools only answer the person, and only once a connector has tools.
-    let looks = |job| definitions(Lang::Zh, job, false, true, false).as_array().unwrap().len();
-    assert_eq!(looks(Job::Reply), names(Job::Reply).len() + 2);
-    assert_eq!(looks(Job::Brief), names(Job::Brief).len());
-    assert_eq!(looks(Job::Organize), names(Job::Organize).len());
-    // A folder's two tools: a look at it has only them; an answer has them once a folder may be
-    // tidied; the brief, organizing and inspecting never.
-    let folders = |job| -> Vec<String> {
-        definitions(Lang::Zh, job, true, true, true)
-            .as_array()
-            .unwrap()
-            .iter()
-            .map(|t| t["name"].as_str().unwrap().to_string())
-            .collect()
-    };
-    assert_eq!(folders(Job::Tidy), ["list_folder", "propose_tidy"]);
-    assert!(names(Job::Tidy).is_empty(), "none while no folder may be tidied");
-    assert_eq!(folders(Job::Reply).len(), 16 + 2 + 2);
-    for job in [Job::Brief, Job::Organize, Job::Inspect, Job::Judge, Job::Test] {
-        assert!(!folders(job).iter().any(|n| n.contains("folder") || n.contains("tidy")), "{job:?}");
+    let read = ["search_items", "read_item", "wiki_pages", "read_page", "wiki_search"];
+    let front: Vec<String> = read
+        .iter()
+        .chain(&["edit_page", "add_follow_up", "update_follow_up", "close_follow_up"])
+        .map(|s| s.to_string())
+        .collect();
+    assert_eq!(names(Job::Reply, false, false, false), front);
+    // The ask for the brief is answered with the same tools as the person, whatever is allowed.
+    for allowed in [(false, false, false), (true, true, true)] {
+        let (t, lk, f) = allowed;
+        assert_eq!(names(Job::Brief, t, lk, f), names(Job::Reply, t, lk, f));
     }
+    let all = names(Job::Reply, true, true, true);
+    assert_eq!(all.len(), front.len() + 6 + 2 + 2, "{all:?}");
+    assert!(!all.iter().any(|n| n == "skip_page" || n == "resolve_conflicts"));
+    assert_eq!(
+        names(Job::Organize, false, false, false),
+        read.iter()
+            .chain(&["edit_page", "skip_page", "add_follow_up", "update_follow_up", "close_follow_up"])
+            .map(|s| s.to_string())
+            .collect::<Vec<_>>()
+    );
+    // A look proposes a plan for a folder once one may be tidied, and never reaches a team.
+    let look = names(Job::Organize, true, false, true);
+    assert!(look.contains(&"propose_tidy".to_string()) && !look.contains(&"delegate".to_string()), "{look:?}");
+    assert_eq!(
+        names(Job::Review, true, true, true),
+        read.iter()
+            .chain(&["edit_page", "update_follow_up", "close_follow_up"])
+            .map(|s| s.to_string())
+            .collect::<Vec<_>>()
+    );
+    assert_eq!(names(Job::Merge, true, true, true), [&read[..], &["resolve_conflicts"]].concat());
+    // A collection's tools are its own (`connectors::collect`), none of these.
+    assert!(names(Job::Collect, true, true, true).is_empty());
 
     // A tool outside the job is refused whatever the model was told, and nothing is kept.
     let (app, _d) = ready("purposes");
     let mut w = super::work::Wake::new(Job::Reply, None, None);
-    let (text, error) = app
-        .steward_tool(
-            w.with(Job::Brief),
-            "edit_page",
-            &json!({ "page": "我", "kind": "me", "summary": "喜欢早上开会" }),
-            Lang::Zh,
-        )
-        .await;
-    assert!(error && text.contains("edit_page"), "{text}");
-    assert!(!app.wiki().exists(), "nothing written");
-    let (_, error) =
-        app.steward_tool(w.with(Job::Organize), "add_follow_up", &json!({ "text": "回复王总" }), Lang::Zh).await;
-    assert!(error, "organizing notes no follow-ups");
+    let (text, error) =
+        app.steward_tool(w.with(Job::Review), "add_follow_up", &json!({ "text": "回复王总" }), Lang::Zh).await;
+    assert!(error && text.contains("add_follow_up"), "{text}");
+    assert!(app.db.follow_ups(0).unwrap().is_empty(), "nothing noted");
     let (_, error) =
         app.steward_tool(w.with(Job::Brief), "add_follow_up", &json!({ "text": "回复王总" }), Lang::Zh).await;
     assert!(!error, "the brief notes follow-ups");
     let (text, error) =
         app.steward_tool(w.with(Job::Brief), "add_follow_up", &json!({ "text": "回复王总。" }), Lang::Zh).await;
     assert!(error && text.contains("已经记着"), "the same one is not noted twice: {text}");
-
-    // Writing the brief is not organizing: the next organizing wake keeps its time.
-    *app.steward.organized.lock().unwrap() = Some(1000);
-    app.steward_brief().await.unwrap();
-    assert_eq!(*app.steward.organized.lock().unwrap(), Some(1000));
-    // One brief at a time: a second, while one is written, is refused.
-    app.steward.briefing.store(true, std::sync::atomic::Ordering::SeqCst);
-    let busy = app.steward_brief().await.unwrap_err().to_string();
-    assert!(busy.contains("正在写简报"), "{busy}");
 }
 
 /// Looking is limited, keeping is not: once a wake has looked its fill, it is told to keep what it

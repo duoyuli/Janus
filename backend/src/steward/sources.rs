@@ -13,7 +13,7 @@
 // @project-doc docs/domains/20261206-steward_sources.md#sources
 
 use super::connectors::Preset;
-use super::{AppTier, JanusRecords, Records, Source, SourceKind, Tier, notifications};
+use super::{JanusRecords, Records, Source, SourceKind, notifications};
 use crate::agents::{Fit, Runtime};
 use crate::db::Item;
 use crate::lang::{Lang, tr};
@@ -106,6 +106,7 @@ fn folder(source: &Source, known: &std::collections::HashMap<String, i64>) -> Re
                 title: rel.clone(),
                 // An unchanged file keeps the text it has; `collect` leaves it alone.
                 body: head.map(|h| format!("{rel}\n{size}\n{h}").trim_end().to_string()).unwrap_or_default(),
+                summary: String::new(),
                 at,
                 link: String::new(),
             });
@@ -278,7 +279,7 @@ pub(super) fn parts(sources: &[Source], presets: &Value, l: Lang) -> Value {
             SourceKind::Notifications,
             None,
             tr!(l, "系统通知", "Notifications"),
-            tr!(l, "你选了档的应用", "Apps you give a tier"),
+            tr!(l, "你选的应用", "The apps you pick"),
         ),
     ];
     for p in presets.as_array().into_iter().flatten() {
@@ -363,8 +364,8 @@ pub struct NewSource {
 }
 
 /// What a change to a source names (`PUT /api/steward/sources/{id}`); the rest stays. `path` is a
-/// folder's; `records` and `janus` a sessions source's; `apps` (every app's tier) and `app` (one
-/// app's) a notifications source's; `both` a connector's.
+/// folder's; `records` and `janus` a sessions source's; `apps` (every app it collects) and `app`
+/// (one app collected or not) a notifications source's; `want` a connected account's.
 #[derive(Deserialize, Default)]
 pub struct SourceEdit {
     pub name: Option<String>,
@@ -372,10 +373,10 @@ pub struct SourceEdit {
     pub path: Option<String>,
     pub records: Option<Vec<RecordsAsked>>,
     pub janus: Option<Vec<JanusRecords>>,
-    pub apps: Option<Vec<TierAsked>>,
-    pub app: Option<TierAsked>,
-    /// Which connectors' mail a connector collects though another collects it too.
-    pub both: Option<Vec<Preset>>,
+    pub apps: Option<Vec<String>>,
+    pub app: Option<AppAsked>,
+    /// What the person wants collected from a connected account (`Connector::want`).
+    pub want: Option<String>,
     /// How often the steward proposes tidying a folder.
     pub tidy: Option<super::TidyEvery>,
 }
@@ -442,6 +443,7 @@ fn sessions(source: &Source, known: &std::collections::HashMap<String, i64>) -> 
                 key,
                 title: format!("{agent} · {}", crate::text::one_line(first, 80)),
                 body: crate::text::clip(&body, SESSION_TEXT),
+                summary: String::new(),
                 at,
                 link: String::new(),
             });
@@ -450,24 +452,25 @@ fn sessions(source: &Source, known: &std::collections::HashMap<String, i64>) -> 
     items
 }
 
-/// An app's tier as the app sends it.
+/// One app of a notifications source collected or not, as the app sends it.
 #[derive(Deserialize)]
-pub struct TierAsked {
+pub struct AppAsked {
     app: String,
-    tier: Tier,
+    collect: bool,
 }
 
 impl App {
-    /// Collect every enabled source of `kinds` now, one after the other; how each went is kept for
-    /// the view, which hears of it only when something came in or a source's error changed.
-    /// Nothing is collected before the person consented.
+    /// Collect every enabled source of `kinds` now, one after the other, and the connected
+    /// accounts in one run of their agent; how each went is kept for the view, which hears of it
+    /// only when something came in or a source's error changed. Nothing is collected before the
+    /// person consented.
     pub async fn collect_steward(self: &Arc<Self>, kinds: &[SourceKind]) -> Result<Value> {
         let settings = self.steward_settings()?;
         if settings.consented_at.is_none() {
             anyhow::bail!("还没有同意管家读取这些信息");
         }
         // A connector is collected when it is due on the minute's tick, and at once otherwise
-        // (the person asked, or the wiki is looked over).
+        // (the person asked, or before a look).
         let force = kinds != super::work::CONNECTOR_SOURCES;
         let mut total = 0;
         let mut news = false;
@@ -475,6 +478,14 @@ impl App {
             if let Some((n, changed)) = self.collect_and_note(&source.id, force).await? {
                 total += n;
                 news |= changed;
+            }
+        }
+        if kinds.contains(&SourceKind::Connector) {
+            for (id, result) in self.collect_accounts(None, force).await? {
+                if let Some((n, changed)) = self.note_collected(&id, result.map(Some))? {
+                    total += n;
+                    news |= changed;
+                }
             }
         }
         if total > 0 || news {
@@ -487,18 +498,25 @@ impl App {
         Ok(json!({ "new": total, "note": note }))
     }
 
-    /// Collect source `id` once and note how it went: how many items are new, and whether the
-    /// page shows otherwise now; None when it was not collected.
+    /// Collect source `id` once, but a connected account (`collect_accounts` collects those
+    /// together), and note how it went.
     async fn collect_and_note(self: &Arc<Self>, id: &str, force: bool) -> Result<Option<(usize, bool)>> {
-        let result = match self.db.get::<Source>(id)?.map(|s| s.kind) {
+        let result = match self.db.get::<Source>(id)? {
             None => return Ok(None),
-            Some(SourceKind::Connector) => self.collect_connector(id, force).await,
+            Some(s) if s.connector.as_ref().is_some_and(|c| c.preset.is_account()) => return Ok(None),
+            Some(s) if s.kind == SourceKind::Connector => self.collect_apple(id, force).await,
             Some(_) => {
                 let app = self.clone();
                 let id = id.to_string();
                 tokio::task::spawn_blocking(move || app.collect_source(&id)).await?
             }
         };
+        self.note_collected(id, result)
+    }
+
+    /// Note how collecting source `id` went (`result`: how many items are new, none when it was
+    /// not collected): how many are new, and whether the page shows otherwise now.
+    fn note_collected(&self, id: &str, result: Result<Option<usize>>) -> Result<Option<(usize, bool)>> {
         let now = crate::util::now_ms();
         let (n, collected) = match result {
             Ok(None) => return Ok(None),
@@ -521,7 +539,16 @@ impl App {
 
     /// Collect source `id` now, as its first collection once it was connected.
     pub(crate) async fn collect_steward_one(self: &Arc<Self>, id: &str) -> Result<()> {
-        if self.collect_and_note(id, true).await?.is_some() {
+        let account = self.db.get::<Source>(id)?.and_then(|s| s.connector).is_some_and(|c| c.preset.is_account());
+        let mut news = false;
+        if account {
+            for (id, result) in self.collect_accounts(Some(id), true).await? {
+                news |= self.note_collected(&id, result.map(Some))?.is_some();
+            }
+        } else {
+            news = self.collect_and_note(id, true).await?.is_some();
+        }
+        if news {
             self.steward_changed();
         }
         Ok(())
@@ -540,7 +567,7 @@ impl App {
             return Ok(None);
         }
         let new = match source.kind {
-            // Collected on its own (`collect_connector`), over the network.
+            // Collected on its own (`collect_apple`, `collect_accounts`).
             SourceKind::Connector => return Ok(None),
             SourceKind::Folder => {
                 let known = self.db.item_keys(&source.id)?;
@@ -593,6 +620,7 @@ impl App {
                     key: janus_key(records, &w.run),
                     title: format!("{label} · {}", crate::text::one_line(first, 80)),
                     body: crate::text::clip(&body, SESSION_TEXT),
+                    summary: String::new(),
                     at,
                     link: String::new(),
                 });
@@ -649,7 +677,7 @@ impl App {
             SourceKind::Connector => anyhow::bail!("连接账号要走「添加 › 连接」"),
         }
         self.edit_source(&mut source, ask.edit)?;
-        self.db.put_granted(&source, crate::util::now_ms())?;
+        self.db.put(&source, crate::util::now_ms())?;
         self.steward_changed();
         Ok(serde_json::to_value(&source)?)
     }
@@ -658,18 +686,9 @@ impl App {
     pub fn update_steward_source(&self, id: &str, ask: SourceEdit) -> Result<Option<Value>> {
         let _acting = self.steward.acting.lock().unwrap();
         let Some(mut source) = self.db.get::<Source>(id)? else { return Ok(None) };
-        let before = (source.enabled, source.apps.iter().map(|a| (a.app.clone(), a.tier)).collect::<Vec<_>>());
         self.edit_source(&mut source, ask)?;
-        let after = (source.enabled, source.apps.iter().map(|a| (a.app.clone(), a.tier)).collect::<Vec<_>>());
-        // Pausing a source or changing an app's tier changes what may be judged: the grant rises.
-        let now = crate::util::now_ms();
-        let kept =
-            if before != after { self.db.replace_granted(&source, now)? } else { self.db.replace(&source, now)? };
-        if !kept {
+        if !self.db.replace(&source, crate::util::now_ms())? {
             return Ok(None);
-        }
-        if before != after {
-            self.stop_judging();
         }
         // What came from a directory or a Janus conversation no longer read goes with it.
         if source.kind == SourceKind::Sessions {
@@ -694,15 +713,14 @@ impl App {
             source.name = name.trim().to_string();
         }
         if let Some(on) = ask.enabled {
-            // Resumed: what came while it was paused is collected, not judged.
-            if on && !source.enabled {
-                source.judge_from(crate::util::now_ms());
-            }
             source.enabled = on;
         }
-        // Which connectors' mail a connector collects though another collects it too.
-        if let (Some(c), Some(both)) = (source.connector.as_mut(), ask.both) {
-            c.both = both;
+        // What the person wants of an account; emptied, what its preset wants at first.
+        if let (Some(c), Some(want)) = (source.connector.as_mut(), ask.want) {
+            c.want = super::connectors::checked_want(&want)?;
+            if c.want.is_empty() {
+                c.want = c.preset.default_want(self.language());
+            }
         }
         if source.kind == SourceKind::Folder {
             if let Some(path) = &ask.path {
@@ -733,45 +751,38 @@ impl App {
             source.janus = JanusRecords::ALL.iter().copied().filter(|r| asked.contains(r)).collect();
         }
         if source.kind == SourceKind::Notifications && (ask.apps.is_some() || ask.app.is_some()) {
-            let asked: Vec<TierAsked> = match (ask.app, ask.apps) {
-                // One app's tier; the others' stay as they are.
+            let asked: Vec<String> = match (ask.app, ask.apps) {
+                // One app on or off; the others stay as they are.
                 (Some(one), _) => {
-                    let mut all: Vec<TierAsked> =
-                        source.tiers().map(|a| TierAsked { app: a.app.clone(), tier: a.tier }).collect();
-                    match all.iter_mut().find(|a| a.app == one.app) {
-                        Some(a) => a.tier = one.tier,
-                        None => all.push(one),
+                    let mut all: Vec<String> =
+                        source.collected_apps().filter(|a| *a != one.app).map(str::to_string).collect();
+                    if one.collect {
+                        all.push(one.app);
                     }
                     all
                 }
                 (None, apps) => apps.unwrap_or_default(),
             };
-            let now = crate::util::now_ms();
-            let mut apps: Vec<AppTier> = vec![];
-            for a in asked.into_iter().filter(|a| a.tier != Tier::Off) {
-                if notifications::over_red_line(&a.app) {
+            let mut apps: Vec<String> = vec![];
+            for app in asked {
+                if notifications::over_red_line(&app) {
                     bail!("管家不读短信、通讯录和照片，它们的通知也不读");
                 }
-                if apps.iter().any(|t| t.app == a.app) {
-                    continue;
+                if !apps.contains(&app) {
+                    apps.push(app);
                 }
-                // An app kept in its tier keeps the time it was put there.
-                let since = source.apps.iter().find(|t| t.app == a.app && t.tier == a.tier).map_or(now, |t| t.since);
-                apps.push(AppTier { app: a.app, tier: a.tier, since });
             }
             source.apps = apps;
         }
         Ok(())
     }
 
-    /// Remove a source and every item it collected; of its notifications only the version keys
-    /// stay, without their words.
+    /// Remove a source, every item it collected and what it skipped, and its sign-in.
     pub fn remove_steward_source(&self, id: &str) -> Result<bool> {
         let _acting = self.steward.acting.lock().unwrap();
         if !self.db.remove_source(id)? {
             return Ok(false);
         }
-        self.stop_judging();
         self.steward.collected.lock().unwrap().remove(id);
         self.steward.collecting.lock().unwrap().remove(id);
         // Its sign-in goes with it; the service's own grant the person revokes there.
@@ -781,19 +792,23 @@ impl App {
         Ok(true)
     }
 
-    /// The apps with notifications, most first, for picking which a notifications source reads;
-    /// then those it reads that have none left (count 0), so they stay in sight. `line` says when
-    /// Notification Center has none at all.
+    /// The apps with notifications, most first, for picking which a notifications source
+    /// collects; then those it collects that have none left (count 0), so they stay in sight.
+    /// `line` says when Notification Center has none at all; `note` what collecting one means.
     pub fn notification_apps(&self, id: &str) -> Result<Value> {
+        let l = self.language();
         let source = self.db.get::<Source>(id)?.context("没有这个信息源")?;
         let mut apps = notifications::apps(Path::new(&source.path))?;
-        let line = apps
-            .is_empty()
-            .then(|| tr!(self.language(), "通知中心里还没有通知", "Notification Center has no notifications yet"));
-        let mut left: Vec<&str> =
-            source.tiers().map(|a| a.app.as_str()).filter(|p| !apps.iter().any(|a| a["app"] == *p)).collect();
+        let line =
+            apps.is_empty().then(|| tr!(l, "通知中心里还没有通知", "Notification Center has no notifications yet"));
+        let mut left: Vec<&str> = source.collected_apps().filter(|p| !apps.iter().any(|a| a["app"] == *p)).collect();
         left.sort();
         apps.extend(left.into_iter().map(|app| json!({ "app": app, "count": 0 })));
-        Ok(json!({ "apps": apps, "line": line }))
+        let note = tr!(
+            l,
+            "勾上的应用，它的通知每分钟收进来一次，整理时记成跟进和 Wiki。通知只存在这台 Mac 上，整理时发给你选的模型。",
+            "The notifications of the apps ticked come in every minute, and the looks over what came in turn them into follow-ups and the wiki. They stay on this Mac, and go to your model when looked over."
+        );
+        Ok(json!({ "apps": apps, "line": line, "note": note }))
     }
 }

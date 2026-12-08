@@ -130,7 +130,6 @@ struct StewardDraftLine: View {
                 .buttonStyle(.primary).controlSize(.small)
         }
         .padding(.horizontal, 12).padding(.vertical, 7)
-        .help(draft["why"].str)
     }
 }
 
@@ -144,7 +143,7 @@ struct StewardDraftSheet: View {
     @Local private var busy = false
 
     var body: some View {
-        SheetLayout(title: L.text("派给「\(draft["team"].str)」团队"), subtitle: draft["why"].str) {
+        SheetLayout(title: L.text("派给「\(draft["team"].str)」团队"), subtitle: draft["at"].str) {
             VStack(alignment: .leading, spacing: 10) {
                 Text(L.text("目标")).font(.subheadline.weight(.semibold))
                 TextEditor(text: $goal).font(.body).frame(minHeight: 120)

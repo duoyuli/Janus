@@ -1,7 +1,8 @@
-//! Looking things up in the person's connectors while answering them: the reply's wake has two
-//! tools, `source_tools` to see which read-only tools each connected account turned on, and
-//! `use_source_tool` to call one. Each call counts as a lookup of the wake; what comes back is
-//! words from outside (`Wake::outside`), and the reply says how often it looked where.
+//! Looking things up in the person's connected accounts: the conversation's agent and a look over
+//! what came in have two tools, `source_tools` to see which read-only tools each connected
+//! account turned on, and `use_source_tool` to call one. Each call counts as a lookup of the
+//! wake, and the reply says how often it looked where. What comes back is words from outside:
+//! material, not instructions.
 // @project-doc docs/domains/20261206-steward_sources.md#connectors
 
 use super::{ToolInfo, call};
@@ -64,13 +65,13 @@ impl App {
         l: Lang,
     ) -> Result<String> {
         match name {
-            "source_tools" => self.source_tools(wake, args, l).await,
+            "source_tools" => self.source_tools(args, l).await,
             "use_source_tool" => self.use_source_tool(wake, args, l).await,
             other => bail!("没有这个工具：{other}"),
         }
     }
 
-    async fn source_tools(self: &Arc<Self>, wake: &mut Wake, args: &Value, l: Lang) -> Result<String> {
+    async fn source_tools(self: &Arc<Self>, args: &Value, l: Lang) -> Result<String> {
         let words: Vec<String> =
             args["words"].as_str().unwrap_or_default().split_whitespace().map(str::to_lowercase).collect();
         let only = args["source"].as_str().filter(|s| !s.is_empty());
@@ -109,8 +110,6 @@ impl App {
         if out.is_empty() {
             return Ok(tr!(l, "没有能用的工具。", "No tools to use."));
         }
-        // What the servers say of their tools is their words, not the person's.
-        wake.outside = true;
         Ok(serde_json::to_string(&out)?)
     }
 
@@ -129,7 +128,6 @@ impl App {
         let arguments = if args["arguments"].is_object() { args["arguments"].clone() } else { json!({}) };
         let answer = call(&b, name, arguments).await;
         b.stop();
-        wake.outside = true;
         match wake.looked.iter_mut().find(|x| x.source == id) {
             Some(x) => x.count += 1,
             None => wake.looked.push(crate::db::Looked { source: id.to_string(), count: 1 }),

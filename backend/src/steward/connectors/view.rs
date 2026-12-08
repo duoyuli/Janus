@@ -1,12 +1,11 @@
 //! What the app shows of the connectors, in the person's language: each one's card (how it
-//! stands, what it reads, what came in and what was skipped today, what goes to the model, its
-//! tools and account), the presets to connect, who the steward knows the person to be, and the
-//! rules of what is never read. The app only lays it out.
+//! stands, what the person wants of it, what came in and what was skipped, what goes to the
+//! model, its tools and account), the presets to connect, and who the steward knows the person
+//! to be. The app only lays it out.
 // @project-doc docs/interfaces/20261206-http_api_steward.md#steward
 
-use super::recipes::Sorted;
-use super::recipes::{Found, Why};
-use super::{Connector, Fault, Login, Preset, Read, Use};
+use super::{Connector, Fault, Login, Preset, Use};
+use crate::db::{Item, Skipped};
 use crate::lang::{Lang, tr};
 use crate::orchestrator::App;
 use crate::run_view::Tone;
@@ -22,35 +21,46 @@ use serde_json::{Value, json};
 const RECENT: usize = 3;
 const SKIPPED: usize = 20;
 
-/// What a preset reads, each with whether `c` reads it, for the sheet's boxes: what it collects,
-/// then what it leaves aside.
-pub(super) fn read_options(c: &Connector, l: Lang) -> Value {
-    let row = |r: &Read| json!({ "read": r, "label": r.label(l), "sub": r.sub(l), "on": c.reads.contains(r) });
-    let reads = c.preset.reads();
+/// What the sheet and the card show of what the person wants of an account: the text, what its
+/// preset wants at first, and what the text is for.
+pub(super) fn want_view(c: &Connector, l: Lang) -> Value {
     json!({
-        "collect": reads.iter().filter(|r| !r.skips()).map(row).collect::<Vec<_>>(),
-        "skip": reads.iter().filter(|r| r.skips()).map(row).collect::<Vec<_>>(),
+        "text": c.want,
+        "default": c.preset.default_want(l),
+        "note": tr!(
+            l,
+            "收集的 Agent 照这段话决定收什么、跳过什么。用平常的话写，改了从下一次收集起生效。",
+            "The collecting agent decides what to keep and skip by this. Write it in plain words; a change counts from the next collection."
+        ),
     })
 }
 
-/// What `c` reads, in a line: its kinds turned on, then what it skips.
-fn reads_line(c: &Connector, l: Lang) -> String {
-    if c.uses == Use::Lookup {
-        return tr!(l, "不收东西，回答时用你勾的工具查", "Collects nothing; looks things up with the tools you chose");
+/// How an app on this Mac is read, in a line: its fixed rules.
+fn rules_line(p: Preset, l: Lang) -> String {
+    match p {
+        Preset::Calendar => tr!(
+            l,
+            "过去一天和之后两周的日程；不收拒绝了的邀请和订阅的日历",
+            "Events from a day ago to two weeks on; not invitations declined nor subscribed calendars"
+        ),
+        Preset::Reminders => {
+            tr!(l, "没完成的提醒和最近 7 天完成的", "Open reminders, and those done in the last 7 days")
+        }
+        Preset::Notes => tr!(l, "最近改过的备忘录，空的不收", "Notes changed lately, but empty ones"),
+        _ => String::new(),
     }
-    let sep = l.pick("、", ", ");
-    let on: Vec<String> =
-        c.preset.reads().iter().filter(|r| !r.skips() && c.reads.contains(r)).map(|r| r.label(l)).collect();
-    let skip: Vec<String> =
-        c.preset.reads().iter().filter(|r| r.skips() && c.reads.contains(r)).map(|r| r.label(l)).collect();
-    let mut line = if on.is_empty() { tr!(l, "什么都不收", "Collects nothing") } else { on.join(sep) };
-    if !skip.is_empty() {
-        line.push_str(&tr!(l, " · 跳过{}", " · skips {}", skip.join(sep)));
+}
+
+/// What `c` collects, in a line: what the person wants of an account, an app's rules, or that it
+/// is only looked into.
+fn collects_line(c: &Connector, l: Lang) -> String {
+    match (c.uses, c.preset.is_account()) {
+        (Use::Lookup, _) => {
+            tr!(l, "不收东西，回答时用你勾的工具查", "Collects nothing; looks things up with the tools you chose")
+        }
+        (Use::Collect, true) => crate::text::one_line(&c.want, 120),
+        (Use::Collect, false) => rules_line(c.preset, l),
     }
-    if c.titles_only {
-        line.push_str(&tr!(l, " · 只收发件人和标题", " · senders and titles only"));
-    }
-    line
 }
 
 /// What of `c` goes to the model.
@@ -62,17 +72,15 @@ fn egress_line(c: &Connector, l: Lang) -> String {
             "What a lookup asks and what the server returns go into that answer"
         );
     }
-    if c.titles_only {
-        return tr!(l, "发件人或作者、标题、时间", "Sender or author, title, time");
-    }
     match c.preset {
-        Preset::Github => tr!(l, "标题、仓库、为什么通知你、时间", "Title, repository, why you were notified, time"),
         Preset::Gmail => tr!(
             l,
-            "发件人、收件人、标题、时间、正文前 1500 字",
-            "Sender, recipients, subject, time, the first 1500 characters"
+            "收集时，搜到的邮件的发件人、收件人、标题和时间，以及它读的邮件正文",
+            "When collecting: the sender, recipients, subject and time of the mail it finds, and the text of the mail it reads"
         ),
-        Preset::Notion => tr!(l, "页名、时间、正文前 1500 字", "Page title, time, the first 1500 characters"),
+        Preset::Github | Preset::Notion | Preset::Custom => {
+            tr!(l, "收集时，它调用的只读工具返回的内容", "When collecting: what the read-only tools it calls return")
+        }
         Preset::Calendar => tr!(
             l,
             "标题、时间、地点、日历名、参加人数和组织者、备注前 1500 字",
@@ -86,7 +94,6 @@ fn egress_line(c: &Connector, l: Lang) -> String {
         Preset::Notes => {
             tr!(l, "标题、文件夹、修改时间、正文前 1500 字", "Title, folder, when changed, the first 1500 characters")
         }
-        Preset::Custom => String::new(),
     }
 }
 
@@ -113,8 +120,8 @@ wire_enum! {
         Allow = "allow",
         /// Signing in in the browser.
         Login = "login",
-        /// What it collects and leaves aside.
-        Reads = "reads",
+        /// What the person wants collected from an account, in their words.
+        Want = "want",
         /// What collecting would bring in.
         Preview = "preview",
         /// A server's address, or a pasted config.
@@ -135,7 +142,7 @@ fn steps(of: &[Step], l: Lang) -> Value {
         Step::Password => tr!(l, "应用专用密码", "App password"),
         Step::Allow => tr!(l, "允许访问", "Allow"),
         Step::Login => tr!(l, "登录", "Sign in"),
-        Step::Reads => tr!(l, "读什么", "What to read"),
+        Step::Want => tr!(l, "想收什么", "What to collect"),
         Step::Preview => tr!(l, "预览", "Preview"),
         Step::Address => tr!(l, "地址", "Address"),
         Step::Check => tr!(l, "检测", "Check"),
@@ -145,11 +152,10 @@ fn steps(of: &[Step], l: Lang) -> Value {
     json!(of.iter().map(|&s| json!({ "key": s, "label": label(s) })).collect::<Vec<_>>())
 }
 
-/// What the person changes of a connector source in place: what it collects from both of two
-/// connectors, or a kind it skipped (`allow`).
+/// A thing a collection skipped that the person wants collected from then on, by its key.
 #[derive(Deserialize)]
 pub struct AllowAsk {
-    pub why: Why,
+    pub key: String,
 }
 
 /// What the person sets of privacy: who they are.
@@ -265,67 +271,27 @@ impl App {
                 },
             ),
         };
-        // Today: what came in and what was skipped, by why.
-        let skipped = self.db.skipped(&s.id, midnight, 500)?;
-        let mut parts: Vec<(String, usize)> = vec![];
-        let mut rows = vec![];
-        for k in &skipped {
-            let why = &k.why;
-            let label = why.label(l);
-            match parts.iter_mut().find(|(p, _)| *p == label) {
-                Some((_, n)) => *n += 1,
-                None => parts.push((label.clone(), 1)),
-            }
-            if rows.len() < SKIPPED {
-                rows.push(json!({
+        // What was skipped this week, newest first, each with collecting its kind from then on.
+        let skipped: Vec<Value> = self
+            .db
+            .skipped(&s.id, 0, SKIPPED)?
+            .iter()
+            .map(|k| {
+                json!({
+                    "key": k.key,
                     "title": k.title,
-                    "who": k.who,
-                    "why": label,
-                    // What collecting it from now on is called, and the reason to send back.
-                    "allow": why.allow_line(c, l).map(|line| json!({ "line": line, "why": why })),
-                }));
-            }
-        }
-        let skip_total: usize = parts.iter().map(|(_, n)| n).sum();
+                    "reason": k.reason,
+                    "when": clock.date_time(k.at, l),
+                    "allow": tr!(l, "以后收这类", "Collect these"),
+                })
+            })
+            .collect();
         let recent: Vec<Value> = self
             .db
             .latest_items(&s.id, RECENT)?
             .iter()
-            .map(|it| {
-                let meta = it.body.lines().next().filter(|m| m.chars().count() <= 80).unwrap_or_default();
-                json!({ "title": it.title, "meta": format!("{} · {}", crate::text::one_line(meta, 40), clock.date_time(it.at, l)), "link": it.link })
-            })
+            .map(|it| json!({ "title": it.title, "meta": format!("{} · {}", item_meta(it), clock.date_time(it.at, l)), "link": it.link }))
             .collect();
-        let others: Vec<Preset> = self
-            .connector_sources()?
-            .into_iter()
-            .filter(|(o, _)| o.id != s.id && o.enabled)
-            .map(|(_, o)| o.preset)
-            .collect();
-        let dedupe: Vec<Value> = if c.preset == Preset::Gmail {
-            [Preset::Github, Preset::Notion]
-                .iter()
-                .filter(|p| others.contains(p))
-                .map(|&p| {
-                    let both = c.both.contains(&p);
-                    let mut changed: Vec<Preset> = c.both.iter().copied().filter(|x| *x != p).collect();
-                    if !both {
-                        changed.push(p);
-                    }
-                    json!({
-                        "line": if both {
-                            tr!(l, "{} 的通知邮件两边都收", "{}’s notification mail is collected from both", p.name(l))
-                        } else {
-                            tr!(l, "你连了 {0}：{0} 发来的通知邮件只从 {0} 收，这里跳过", "You connected {0}: its notification mail is collected from {0} only, skipped here", p.name(l))
-                        },
-                        "action": if both { tr!(l, "只从 {} 收", "Only from {}", p.name(l)) } else { tr!(l, "两边都收", "Collect from both") },
-                        "both": changed,
-                    })
-                })
-                .collect()
-        } else {
-            vec![]
-        };
         let on: Vec<&String> = c.tools.iter().filter(|t| c.read_only.contains(t)).collect();
         let off = c.known.len().saturating_sub(c.read_only.len());
         let signed = match (c.signed_at, system) {
@@ -337,13 +303,12 @@ impl App {
             "preset": c.preset,
             "account": c.account,
             "status": { "kind": kind, "label": label, "line": line, "tone": status_tone(kind), "alert": status_alerts(kind) },
-            "reads": reads_line(c, l),
-            "dedupe": dedupe,
+            "collects": collects_line(c, l),
+            "want": (c.uses == Use::Collect && c.preset.is_account()).then(|| want_view(c, l)),
             "today": (c.uses == Use::Collect).then(|| json!({
-                "line": tr!(l, "收进 {today} · 跳过 {skip_total}", "{today} in · {skip_total} skipped"),
-                "parts": parts.iter().map(|(label, n)| json!({ "label": label, "count": n })).collect::<Vec<_>>(),
-                "skipped": rows,
-                "skippedNote": tr!(l, "只列标题和原因，没有发给模型。「以后收这类」改的是这个连接器的规则。", "Only titles and reasons, never sent to the model. “Collect these” changes this connector’s rules."),
+                "line": tr!(l, "今天收进 {today} 条", "{today} in today"),
+                "skipped": skipped,
+                "skippedNote": tr!(l, "收集的 Agent 最近 7 天看过但没收的。「以后收这类」会在「想收什么」后面加一句。", "What the collecting agent read but left in the last 7 days. “Collect these” adds a sentence to what you want."),
             })),
             "recent": recent,
             "egress": egress_line(c, l),
@@ -388,12 +353,12 @@ impl App {
                 "title": tr!(l, "连接 GitHub", "Connect GitHub"),
                 "lead": tr!(l, "GitHub 官方的 MCP 服务器 · 只读", "GitHub’s own MCP server · read-only"),
                 "say": say(
-                    tr!(l, "通知：提到你的、请你审的、指派给你的、你参与的", "Notifications: mentions, review requests, assignments, threads you’re in"),
+                    tr!(l, "你在「想收什么」里写的；先写好的是提到你的、请你审的、指派给你的、你参与的。收集的 Agent 用只读工具去找", "What you write under What to collect; to start with, mentions, review requests, assignments, threads you’re in. The collecting agent looks with read-only tools"),
                     tr!(l, "GitHub 官方的服务器 api.githubcopilot.com，数据本来就在 GitHub", "GitHub’s own server api.githubcopilot.com; the data is GitHub’s already"),
                     egress_line(&Connector::sample(Preset::Github), l),
                     tr!(l, "评论、合并、关 issue、改代码。Janus 只请求读通知的权限，服务器的工具只开只读的", "Comment, merge, close issues, change code. Janus asks only to read notifications, and opens only the server’s read-only tools"),
                 ),
-                "steps": steps(&[Step::About, Step::Login, Step::Reads, Step::Preview], l),
+                "steps": steps(&[Step::About, Step::Login, Step::Want, Step::Preview], l),
             },
             {
                 "preset": Preset::Gmail,
@@ -402,12 +367,12 @@ impl App {
                 "title": tr!(l, "连接 Gmail", "Connect Gmail"),
                 "lead": tr!(l, "用邮箱和应用专用密码 · 只读", "With your address and an app password · read-only"),
                 "say": say(
-                    tr!(l, "收件箱「主要」里的邮件和你发出的邮件", "Mail in the Primary inbox, and mail you sent"),
+                    tr!(l, "你在「想收什么」里写的；先写好的是收件箱「主要」里的邮件和你发出的邮件。收集的 Agent 用 Gmail 的搜索去找", "What you write under What to collect; to start with, mail in the Primary inbox and mail you sent. The collecting agent looks with Gmail’s search"),
                     tr!(l, "Google 的邮件服务器 imap.gmail.com（IMAP），数据本来就在 Google", "Google’s mail server imap.gmail.com (IMAP); the data is Google’s already"),
                     egress_line(&Connector::sample(Preset::Gmail), l),
                     tr!(l, "发信、回复、删除、改标签。Janus 只看不改，连「已读」都不会标", "Send, reply, delete or label. Janus only looks, and doesn’t even mark mail read"),
                 ),
-                "steps": steps(&[Step::About, Step::Password, Step::Reads, Step::Preview], l),
+                "steps": steps(&[Step::About, Step::Password, Step::Want, Step::Preview], l),
             },
             {
                 "preset": Preset::Notion,
@@ -416,12 +381,12 @@ impl App {
                 "title": tr!(l, "连接 Notion", "Connect Notion"),
                 "lead": tr!(l, "Notion 官方的 MCP 服务器 · 只读", "Notion’s own MCP server · read-only"),
                 "say": say(
-                    tr!(l, "你最近看过或改过的页", "Pages you recently viewed or edited"),
+                    tr!(l, "你在「想收什么」里写的；先写好的是你最近看过或改过的页。收集的 Agent 用只读工具去找", "What you write under What to collect; to start with, pages you recently viewed or edited. The collecting agent looks with read-only tools"),
                     tr!(l, "Notion 官方的服务器 mcp.notion.com，数据本来就在 Notion", "Notion’s own server mcp.notion.com; the data is Notion’s already"),
                     egress_line(&Connector::sample(Preset::Notion), l),
                     tr!(l, "建页、改页、评论、移动页面。服务器有这些工具，Janus 只开只读的", "Create, edit, comment on or move pages. The server has such tools; Janus opens only read-only ones"),
                 ),
-                "steps": steps(&[Step::About, Step::Login, Step::Reads, Step::Preview], l),
+                "steps": steps(&[Step::About, Step::Login, Step::Want, Step::Preview], l),
             },
             {
                 "preset": Preset::Calendar,
@@ -435,7 +400,7 @@ impl App {
                     egress_line(&Connector::sample(Preset::Calendar), l),
                     tr!(l, "建、改、删日程或回复邀请；不读通讯录", "Create, change or delete events, or answer invitations; it doesn’t read Contacts"),
                 ),
-                "steps": steps(&[Step::About, Step::Allow, Step::Reads, Step::Preview], l),
+                "steps": steps(&[Step::About, Step::Allow, Step::Preview], l),
             },
             {
                 "preset": Preset::Reminders,
@@ -449,7 +414,7 @@ impl App {
                     egress_line(&Connector::sample(Preset::Reminders), l),
                     tr!(l, "新建、勾掉、改或删提醒", "Create, complete, change or delete reminders"),
                 ),
-                "steps": steps(&[Step::About, Step::Allow, Step::Reads, Step::Preview], l),
+                "steps": steps(&[Step::About, Step::Allow, Step::Preview], l),
             },
             {
                 "preset": Preset::Notes,
@@ -463,7 +428,7 @@ impl App {
                     egress_line(&Connector::sample(Preset::Notes), l),
                     tr!(l, "读加了密码的备忘录和「最近删除」；新建、改或删备忘录", "Read locked notes or Recently Deleted; create, change or delete notes"),
                 ),
-                "steps": steps(&[Step::About, Step::Allow, Step::Reads, Step::Preview], l),
+                "steps": steps(&[Step::About, Step::Allow, Step::Preview], l),
             },
             {
                 "preset": Preset::Custom,
@@ -516,77 +481,70 @@ impl App {
         Ok(json!({ "ok": true }))
     }
 
-    /// Collect the kind source `id` skipped for `why` from now on.
+    /// Collect the kind of what source `id` skipped as `ask.key` from then on: a sentence added to
+    /// what the person wants of it, and the skipped thing no longer listed.
     pub fn allow_skipped(&self, id: &str, ask: AllowAsk) -> Result<Value> {
         let _acting = self.steward.acting.lock().unwrap();
+        let l = self.language();
         let mut s = self.db.get::<Source>(id)?.context("没有这个信息源")?;
+        let skipped = self.db.skipped(id, 0, SKIPPED)?;
+        let k = skipped.iter().find(|k| k.key == ask.key).context("这一条已经不在跳过的列表里了")?;
         let c = s.connector.as_mut().context("这个信息源不是连接的账号")?;
-        ask.why.allow(c);
+        let more = tr!(
+            l,
+            "像「{}」这类也要收（之前因为「{}」跳过了）。",
+            "Collect things like “{}” too (skipped before because: {}).",
+            k.title,
+            k.reason
+        );
+        c.want = super::checked_want(&format!("{}{}{more}", c.want.trim_end(), l.pick("", " ")))?;
         self.db.replace(&s, crate::util::now_ms())?;
+        self.db.forget_skipped(id, &ask.key)?;
         self.steward_changed();
-        Ok(json!({ "ok": true, "line": tr!(self.language(), "从下一次收集起生效", "From the next collection on") }))
+        Ok(json!({ "ok": true, "line": tr!(l, "从下一次收集起生效", "From the next collection on") }))
     }
 
-    /// What a preview found, as the sheet shows it: how many would come in, how many would be
-    /// skipped and why, and a few that would come in.
-    pub(crate) fn preview_view(&self, c: &Connector, found: Vec<Found>) -> Result<Value> {
+    /// What a preview found, as the sheet shows it: how many would come in and be skipped, a few
+    /// of each, and what happens next.
+    pub(crate) fn preview_view(&self, c: &Connector, kept: &[Item], skipped: &[Skipped]) -> Result<Value> {
         let l = self.language();
-        let sorted = super::recipes::sort_out("", c, found);
-        let mut kept = vec![];
-        let mut parts: Vec<(String, usize)> = vec![];
-        for (f, o) in &sorted {
-            match o {
-                Sorted::Keep(_) => kept.push(f),
-                Sorted::Skip(skip) => {
-                    let label = skip.why.label(l);
-                    match parts.iter_mut().find(|(p, _)| *p == label) {
-                        Some((_, n)) => *n += 1,
-                        None => parts.push((label, 1)),
-                    }
-                }
-            }
-        }
-        let skip: usize = parts.iter().map(|(_, n)| n).sum();
-        let n = kept.len();
+        let (n, skip) = (kept.len(), skipped.len());
         let (line, note) = match c.preset {
             Preset::Calendar => (
+                tr!(l, "过去一天和之后两周：收进 {n}", "A day back and two weeks on: {n} in"),
                 tr!(
                     l,
-                    "按现在的设置，过去一天和之后两周：收进 {n}，跳过 {skip}",
-                    "As set now, a day back and two weeks on: {n} in, {skip} skipped"
-                ),
-                tr!(
-                    l,
-                    "之后每 5 分钟看一遍这段时间的日程，改了的跟着更新。规则以后在卡片上随时能改。",
-                    "After that it looks at these weeks every 5 minutes and follows changes. Change the rules on the card any time."
+                    "之后每 5 分钟看一遍这段时间的日程，改了的跟着更新。",
+                    "After that it looks at these weeks every 5 minutes and follows changes."
                 ),
             ),
             Preset::Reminders => (
-                tr!(l, "按现在的设置：收进 {n}，跳过 {skip}", "As set now: {n} in, {skip} skipped"),
+                tr!(l, "收进 {n}", "{n} in"),
                 tr!(
                     l,
-                    "之后每 5 分钟看一遍，新的和改了的跟着更新。规则以后在卡片上随时能改。",
-                    "After that it looks every 5 minutes and follows what is new or changed. Change the rules on the card any time."
+                    "之后每 5 分钟看一遍，新的和改了的跟着更新。",
+                    "After that it looks every 5 minutes and follows what is new or changed."
                 ),
             ),
-            _ => (
+            Preset::Notes => (
+                tr!(l, "最近 7 天：收进 {n}", "The last 7 days: {n} in"),
+                tr!(l, "之后每 15 分钟收一次改过的。", "After that it collects what changed every 15 minutes."),
+            ),
+            p => (
+                tr!(l, "最近 7 天：收进 {n}，跳过 {skip}", "The last 7 days: {n} in, {skip} skipped"),
                 tr!(
                     l,
-                    "按现在的设置，最近 7 天：收进 {n}，跳过 {skip}",
-                    "As set now, the last 7 days: {n} in, {skip} skipped"
-                ),
-                tr!(
-                    l,
-                    "第一遍收最近 7 天、最多 200 条，之后只收新的。规则以后在卡片上随时能改。",
-                    "The first pass takes the last 7 days, at most 200; after that only what is new. Change the rules on the card any time."
+                    "这次预览让收集的 Agent 跑了一遍，调用了一次模型，结果没有存下。连上之后每 {} 分钟收一次新的；「想收什么」在卡片上随时能改。",
+                    "This preview ran the collecting agent once, which called the model; nothing was kept. Once connected it collects what is new every {} minutes; change what you want on the card any time.",
+                    p.every().as_secs() / 60
                 ),
             ),
         };
         Ok(json!({
             "line": line,
-            "in": kept.len(),
-            "parts": parts.iter().map(|(label, n)| json!({ "label": label, "count": n })).collect::<Vec<_>>(),
-            "samples": kept.iter().take(3).map(|f| json!({ "title": f.title, "meta": f.meta })).collect::<Vec<_>>(),
+            "in": n,
+            "samples": kept.iter().take(3).map(|it| json!({ "title": it.title, "meta": item_meta(it) })).collect::<Vec<_>>(),
+            "skipped": skipped.iter().take(3).map(|k| json!({ "title": k.title, "reason": k.reason })).collect::<Vec<_>>(),
             "note": note,
         }))
     }
@@ -623,9 +581,7 @@ impl Connector {
             read_only: vec![],
             account: String::new(),
             me: vec![],
-            reads: preset.default_reads(),
-            titles_only: false,
-            both: vec![],
+            want: String::new(),
             signed_at: 0,
         }
     }
@@ -645,4 +601,11 @@ fn status_tone(kind: &str) -> Tone {
 /// Whether a connector's status (`kind`) asks for the person: its card is tinted.
 fn status_alerts(kind: &str) -> bool {
     matches!(kind, "login" | "down" | "limited" | "newTools")
+}
+
+/// An item in a few words, for a card or a preview: what a collection said of it, else the first
+/// line of its text.
+fn item_meta(it: &Item) -> String {
+    let line = if it.summary.is_empty() { it.body.lines().next().unwrap_or_default() } else { &it.summary };
+    crate::text::one_line(line, 60)
 }

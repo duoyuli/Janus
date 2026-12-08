@@ -1,0 +1,544 @@
+//! The conversation's agent: one sidecar process that stays, its context going on from one
+//! message to the next. Every message the person writes, in the app or on WeChat, and Janus's
+//! daily ask for the brief wait in one line and are given to it in turn: when it is at nothing,
+//! as a new run (`prompt`); while it answers, put into that run (`steer`). Each answer it
+//! finishes is kept as the answer to the newest message it had taken in; the messages before it
+//! that had no answer of their own are answered with it. An answer to the ask for the brief is
+//! the brief (`briefs`); one that answers the person too is also their reply. What came into the
+//! conversation meanwhile (a team's note, a follow-up due) goes in before the next run. The process ends with the conversation (cleared, forgotten), when the consent is
+//! withdrawn, or when the model settings change; the next message starts it anew from what Janus
+//! kept: the summary and the messages after it.
+// @project-doc docs/domains/20261202-steward.md#context
+
+use super::prompts;
+use super::sidecar::{Ended, Process, Talk};
+use super::work::{Awake, Job, MAX_TURNS, Wake};
+use crate::db::{Message, MessageKind};
+use crate::lang::Lang;
+use crate::orchestrator::App;
+use crate::util::{new_id, now_ms};
+use anyhow::{Result, anyhow};
+use serde_json::{Value, json};
+use sha2::{Digest, Sha256};
+use std::collections::{HashSet, VecDeque};
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, Mutex};
+use tokio::sync::{Notify, oneshot};
+
+/// What a message the person wrote got: the reply that answers it (its own, or the one to a later
+/// message it was answered together with), whether this caller is the one to send it back where
+/// the message came from (the newest of those answered together that came that way), and the
+/// other messages that came that way whose answer goes with it.
+#[derive(Debug)]
+pub(crate) struct Answer {
+    pub reply: Message,
+    pub deliver: bool,
+    pub with: Vec<String>,
+}
+
+/// The person's message, waiting in line for its answer.
+pub(crate) struct Asked(oneshot::Receiver<Result<Option<Answer>>>);
+
+impl Asked {
+    /// Its answer, once there; none when the conversation was cleared before its turn or the
+    /// caller no longer wanted it.
+    pub(crate) async fn answer(self) -> Result<Option<Answer>> {
+        self.0.await.unwrap_or_else(|_| Err(anyhow!("管家没有回答这一句")))
+    }
+}
+
+/// A message waiting for the agent, and who waits for its answer: none once answered.
+struct Asking {
+    said: Message,
+    still: Box<dyn Fn() -> bool + Send + Sync>,
+    tx: Option<oneshot::Sender<Result<Option<Answer>>>>,
+}
+
+impl Asking {
+    /// Whether it is Janus's ask for the brief, not the person's message.
+    fn is_brief(&self) -> bool {
+        self.said.kind == MessageKind::Brief
+    }
+
+    fn settle(&mut self, a: Result<Option<Answer>>) {
+        if let Some(tx) = self.tx.take() {
+            let _ = tx.send(a);
+        }
+    }
+}
+
+/// The conversation's agent and the messages waiting for it.
+#[derive(Default)]
+pub(crate) struct Talking {
+    waiting: Mutex<Waiting>,
+    /// Told when a message joins the line: a run under way puts it in.
+    came: Notify,
+    /// The agent between its runs; taken out while one goes.
+    session: Mutex<Option<Session>>,
+    /// Raised whenever the agent must end (`end_steward_conversation`): one started before is
+    /// not used again.
+    era: AtomicU64,
+    /// Told then too: a run under way stops at once.
+    stop: Notify,
+}
+
+#[derive(Default)]
+struct Waiting {
+    line: VecDeque<Asking>,
+    /// Whether a task gives the line to the agent: one at a time.
+    driving: bool,
+}
+
+/// The agent's process and what it holds.
+struct Session {
+    process: Process,
+    era: u64,
+    /// The model settings it was started with (`fingerprint`).
+    fingerprint: String,
+    /// The conversation's messages already in its context.
+    known: HashSet<String>,
+    /// The items it read: it may cite them in the wiki in any later run (`Wake::read`).
+    read: HashSet<String>,
+}
+
+/// What a run of the conversation's agent answers with.
+struct RunTalk<'a> {
+    app: &'a Arc<App>,
+    wake: Wake,
+    l: Lang,
+    /// The messages given to it this run, in order.
+    given: Vec<Asking>,
+    /// Messages put in, not yet taken in or turned away.
+    sent: Vec<Asking>,
+    /// Messages turned away (the run had ended): the next run's first.
+    late: Vec<Asking>,
+    /// The replies it kept.
+    replies: Vec<String>,
+}
+
+impl Talk for RunTalk<'_> {
+    async fn tool(&mut self, name: &str, args: &Value) -> (String, bool) {
+        self.app.steward_tool(&mut self.wake, name, args, self.l).await
+    }
+
+    fn compacted(&mut self, summary: &str, through: Option<&str>) {
+        self.app.keep_steward_summary(summary, through);
+    }
+
+    async fn reply(&mut self, to: Option<&str>, text: &str) -> String {
+        match self.keep_reply(to, text) {
+            Ok(id) => id,
+            Err(e) => {
+                crate::config::log(format!("管家的回答没有存下：{e:#}"));
+                String::new()
+            }
+        }
+    }
+
+    fn steered(&mut self, id: &str, ok: bool) {
+        let Some(i) = self.sent.iter().position(|a| a.said.id == id) else { return };
+        let a = self.sent.remove(i);
+        if ok {
+            if !a.is_brief() {
+                // What it passes on to a team carries the person's newest words, and what it
+                // writes in the wiki from now on may be what they said.
+                self.wake.said = Some(a.said.clone());
+                self.wake.job = Job::Reply;
+            }
+            self.given.push(a);
+        } else {
+            self.late.push(a);
+        }
+    }
+
+    async fn next(&mut self) -> Value {
+        loop {
+            let came = self.app.steward.talking.came.notified();
+            if let Some(mut a) = self.app.next_asking(true) {
+                // Gone (cleared) or no longer wanted: not put in. A clear waits for the run.
+                if !self.app.still_asked(&a) {
+                    a.settle(Ok(None));
+                    continue;
+                }
+                let line = json!({ "type": "steer", "message": self.app.said_line(&a.said, self.l) });
+                self.sent.push(a);
+                return line;
+            }
+            came.await;
+        }
+    }
+}
+
+impl RunTalk<'_> {
+    /// Keep `text` as the answer to message `to` (the newest given when it names none of them),
+    /// answering every message given before it still without one: as the brief when the ask for
+    /// it is among them, and as the reply to the person's when theirs are. The id the reply (or
+    /// else the brief) is kept under.
+    fn keep_reply(&mut self, to: Option<&str>, text: &str) -> Result<String> {
+        let open = |a: &Asking| a.tx.is_some();
+        let at = to
+            .and_then(|to| self.given.iter().position(|a| a.said.id == to))
+            .or_else(|| self.given.iter().rposition(open))
+            .ok_or_else(|| anyhow!("没有要回答的消息"))?;
+        let (briefs, said): (Vec<usize>, Vec<usize>) =
+            (0..=at).filter(|&i| open(&self.given[i])).partition(|&i| self.given[i].is_brief());
+        let looked = std::mem::take(&mut self.wake.looked);
+        let mut kept_as = None;
+        if !briefs.is_empty() {
+            let id = self.wake.by.replace(new_id("a")).unwrap_or_else(|| new_id("a"));
+            let m = Message {
+                id,
+                kind: MessageKind::Brief,
+                text: text.to_string(),
+                at: now_ms(),
+                via: crate::db::Via::App,
+                images: vec![],
+                looked: looked.clone(),
+            };
+            self.app.keep_brief(&m)?;
+            for &i in &briefs {
+                self.given[i].settle(Ok(Some(Answer { reply: m.clone(), deliver: true, with: vec![] })));
+            }
+            self.replies.push(m.id.clone());
+            kept_as = Some(m.id);
+        }
+        if let Some(&last) = said.last() {
+            let id = self.wake.by.replace(new_id("a")).unwrap_or_else(|| new_id("a"));
+            let to = &self.given[last].said;
+            let m = Message {
+                id,
+                kind: MessageKind::Reply,
+                text: text.to_string(),
+                at: now_ms(),
+                via: to.via,
+                images: vec![],
+                looked,
+            };
+            let others: Vec<String> = said[..said.len() - 1].iter().map(|&i| self.given[i].said.id.clone()).collect();
+            let kept = self.app.db.add_reply(&to.id, &others, &m)?;
+            // An answer went well, whatever comes after it in the run.
+            self.app.note_failure(Job::Reply, None);
+            for (n, &i) in said.iter().enumerate() {
+                let via = self.given[i].said.via;
+                // The newest of those that came one way sends it back that way, for all of them.
+                let deliver = !said[n + 1..].iter().any(|&j| self.given[j].said.via == via);
+                let with = if deliver {
+                    said[..n]
+                        .iter()
+                        .filter(|&&j| self.given[j].said.via == via)
+                        .map(|&j| self.given[j].said.id.clone())
+                        .collect()
+                } else {
+                    vec![]
+                };
+                let answer = kept.then(|| Answer { reply: m.clone(), deliver, with });
+                self.given[i].settle(Ok(answer));
+            }
+            self.replies.push(m.id.clone());
+            kept_as = Some(m.id);
+        }
+        self.app.steward_changed();
+        kept_as.ok_or_else(|| anyhow!("没有要回答的消息"))
+    }
+}
+
+impl App {
+    /// Answer the person's message `said`, once kept: the one way any message is answered, from
+    /// the app or WeChat. Decided once its turn comes: none when the conversation was cleared
+    /// meanwhile or the caller no longer wants it (`still`).
+    pub(crate) async fn steward_answer(
+        self: &Arc<Self>,
+        said: &Message,
+        still: impl Fn() -> bool + Send + Sync + 'static,
+    ) -> Result<Option<Answer>> {
+        self.steward_ask(said, still).answer().await
+    }
+
+    /// Put `said` in line for the conversation's agent, at once, so messages keep the order they
+    /// came in, however long the wait for each answer.
+    pub(crate) fn steward_ask(
+        self: &Arc<Self>,
+        said: &Message,
+        still: impl Fn() -> bool + Send + Sync + 'static,
+    ) -> Asked {
+        let (tx, rx) = oneshot::channel();
+        let asking = Asking { said: said.clone(), still: Box::new(still), tx: Some(tx) };
+        let start = {
+            let mut w = self.steward.talking.waiting.lock().unwrap();
+            w.line.push_back(asking);
+            !std::mem::replace(&mut w.driving, true)
+        };
+        self.steward.talking.came.notify_one();
+        if start {
+            let app = self.clone();
+            tokio::spawn(async move { app.drive_conversation().await });
+        }
+        Asked(rx)
+    }
+
+    /// The next message in line that needs the agent: one answered by Janus (words for a draft)
+    /// is settled on the way. With the agent at a run (`joining`), words for a draft wait for it to
+    /// end: they may answer what it is writing.
+    fn next_asking(&self, joining: bool) -> Option<Asking> {
+        loop {
+            let mut a = {
+                let mut w = self.steward.talking.waiting.lock().unwrap();
+                if joining && w.line.front().is_some_and(|a| !a.is_brief() && super::teams::to_drafts(&a.said)) {
+                    return None;
+                }
+                w.line.pop_front()?
+            };
+            if a.is_brief() {
+                return Some(a);
+            }
+            match self.answer_draft_words(&a.said, || (a.still)()) {
+                Ok(None) => return Some(a),
+                Ok(Some(reply)) => a.settle(Ok(Some(Answer { reply, deliver: true, with: vec![] }))),
+                Err(e) => a.settle(Err(e)),
+            }
+        }
+    }
+
+    /// Give the line to the agent until it is empty.
+    async fn drive_conversation(self: Arc<Self>) {
+        loop {
+            let first = self.next_asking(false);
+            let Some(first) = first else {
+                let mut w = self.steward.talking.waiting.lock().unwrap();
+                if w.line.is_empty() {
+                    w.driving = false;
+                    return;
+                }
+                continue;
+            };
+            let mut batch = vec![first];
+            while let Some(a) = self.next_asking(true) {
+                batch.push(a);
+            }
+            if let Err(e) = self.conversation_run(batch).await {
+                crate::config::log(format!("管家没能回答：{e:#}"));
+            }
+        }
+    }
+
+    /// One run of the agent for `batch` and whatever is put into it meanwhile: each answered or
+    /// told what went wrong; those turned away go back to the head of the line.
+    async fn conversation_run(self: &Arc<Self>, mut batch: Vec<Asking>) -> Result<()> {
+        let failed = |batch: &mut Vec<Asking>, why: String| {
+            for a in batch.iter_mut() {
+                a.settle(Err(anyhow!("{why}")));
+            }
+        };
+        let settings = match self.steward_settings() {
+            Ok(s) if self.steward_ready(&s) => s,
+            Ok(_) => {
+                failed(&mut batch, "管家还没有设置好：先选模型、填密钥，并同意读取信息".into());
+                return Ok(());
+            }
+            Err(e) => {
+                failed(&mut batch, format!("{e:#}"));
+                return Err(e);
+            }
+        };
+        {
+            // Under `doing`'s lock, as clearing the conversation is: it comes whole before this
+            // run, which then finds its messages gone, or after it is marked begun.
+            let mut doing = self.steward.doing.lock().unwrap();
+            batch.retain_mut(|a| {
+                let here = self.still_asked(a);
+                if !here {
+                    a.settle(Ok(None));
+                }
+                here
+            });
+            if batch.is_empty() {
+                return Ok(());
+            }
+            doing.front = Some(job_of(&batch));
+        }
+        self.steward_changed();
+        let _done = Awake { app: self, front: true };
+        let l = self.language();
+        let said = batch.iter().rev().find(|a| !a.is_brief()).map(|a| a.said.clone());
+        let mut talk = RunTalk {
+            app: self,
+            wake: Wake::new(job_of(&batch), Some(new_id("a")), said),
+            l,
+            given: batch,
+            sent: vec![],
+            late: vec![],
+            replies: vec![],
+        };
+        let ended = self.conversation_turn(&settings, l, &mut talk).await;
+        let mut back: Vec<Asking> = talk.sent.drain(..).chain(talk.late.drain(..)).collect();
+        let outcome = match ended {
+            Ok(Ended::Done(_)) => Ok(()),
+            Ok(Ended::Failed(why)) => Err(anyhow!("{why}")),
+            Err(e) => Err(e),
+        };
+        let asked_brief = talk.given.iter().any(Asking::is_brief);
+        let asked_person = talk.given.iter().any(|a| !a.is_brief());
+        match &outcome {
+            Ok(()) => {
+                // The ask for the brief taken in and never answered: no brief, said so.
+                let unwritten = anyhow!("管家这一轮没有写出简报");
+                for a in talk.given.iter_mut().filter(|a| a.is_brief() && a.tx.is_some()) {
+                    a.settle(Err(anyhow!("{unwritten}")));
+                    self.note_failure(Job::Brief, Some(&unwritten));
+                }
+                // The person's taken in after its last answer and given none: answered with
+                // nothing, as a run that ends without words.
+                if talk.given.iter().any(|a| a.tx.is_some())
+                    && let Err(e) = talk.keep_reply(None, "")
+                {
+                    crate::config::log(format!("管家的回答没有存下：{e:#}"));
+                }
+                if asked_person {
+                    self.note_failure(Job::Reply, None);
+                }
+            }
+            Err(e) => {
+                for a in talk.given.iter_mut() {
+                    a.settle(Err(anyhow!("{e:#}")));
+                }
+                if asked_brief {
+                    self.note_failure(Job::Brief, Some(e));
+                }
+                if asked_person {
+                    self.note_failure(Job::Reply, Some(e));
+                }
+            }
+        }
+        // Those not taken in are next.
+        if !back.is_empty() {
+            let mut w = self.steward.talking.waiting.lock().unwrap();
+            for a in back.drain(..).rev() {
+                w.line.push_front(a);
+            }
+        }
+        outcome
+    }
+
+    /// Start the run: the agent (started when there is none, or the one there is ended), what
+    /// came into the conversation since it last looked, and the messages given; then answer its
+    /// lines.
+    /// An error when the process failed: it is ended, and the next run starts another.
+    async fn conversation_turn(
+        self: &Arc<Self>,
+        settings: &super::Settings,
+        l: Lang,
+        talk: &mut RunTalk<'_>,
+    ) -> Result<Ended> {
+        let key = self.steward_key(settings)?;
+        let fingerprint = fingerprint(settings, &key, l);
+        let era = self.steward.talking.era.load(Ordering::SeqCst);
+        let kept = self.steward.talking.session.lock().unwrap().take();
+        let kept =
+            kept.and_then(|mut s| (s.era == era && s.fingerprint == fingerprint && s.process.alive()).then_some(s));
+        let mut session = match kept {
+            Some(s) => s,
+            None => {
+                let app = self.clone();
+                let dir = tokio::task::spawn_blocking(move || app.ensure_sidecar()).await??;
+                let mut process = self.spawn_sidecar(&dir)?;
+                let summary = self.db.conversation()?.summary.map(|s| s.text);
+                process
+                    .send(&json!({
+                        "type": "start",
+                        "conversation": true,
+                        "api": settings.api,
+                        "baseUrl": settings.endpoint(),
+                        "model": settings.model,
+                        "key": key,
+                        "summary": summary,
+                        "maxTurns": MAX_TURNS,
+                        "compaction": prompts::compaction(l),
+                    }))
+                    .await?;
+                Session { process, era, fingerprint, known: HashSet::new(), read: HashSet::new() }
+            }
+        };
+        // The items it read in runs before stay citable.
+        talk.wake.read.extend(std::mem::take(&mut session.read));
+        let (system, tools) = self.steward_system(talk.wake.job, settings, l)?;
+        let given: HashSet<String> = talk.given.iter().map(|a| a.said.id.clone()).collect();
+        let newest = talk.given.iter().map(|a| (a.said.at, a.said.id.clone())).max().unwrap_or_default();
+        let conversation = self.db.conversation()?;
+        let mut before = vec![];
+        for m in self.db.conversation_messages(&conversation)? {
+            // A message the person wrote after these waits for its own turn.
+            let later = m.kind == MessageKind::User && (m.at, m.id.clone()) > newest;
+            if given.contains(&m.id) || later || !session.known.insert(m.id.clone()) {
+                continue;
+            }
+            let role = if m.kind == MessageKind::User { "user" } else { "assistant" };
+            before
+                .push(json!({ "id": m.id, "role": role, "text": prompts::with_pictures(l, &m.text, m.images.len()) }));
+        }
+        let messages: Vec<Value> = talk.given.iter().map(|a| self.said_line(&a.said, l)).collect();
+        session.known.extend(given);
+        let prompt =
+            json!({ "type": "prompt", "system": system, "tools": tools, "before": before, "messages": messages });
+        let stop = &self.steward.talking.stop;
+        let ended = if session.era != self.steward.talking.era.load(Ordering::SeqCst) {
+            Err(anyhow!("已停止"))
+        } else {
+            match session.process.send(&prompt).await {
+                Ok(()) => self.drive_sidecar(&mut session.process, talk, Some(stop)).await,
+                Err(e) => Err(e),
+            }
+        };
+        session.known.extend(talk.given.iter().map(|a| a.said.id.clone()));
+        session.known.extend(talk.replies.iter().cloned());
+        session.read = std::mem::take(&mut talk.wake.read);
+        // A process whose run failed is not used again (its context may hold half a run, and
+        // what it read goes with it); nor one the conversation ended meanwhile.
+        if matches!(ended, Ok(Ended::Done(_))) && session.era == self.steward.talking.era.load(Ordering::SeqCst) {
+            *self.steward.talking.session.lock().unwrap() = Some(session);
+        }
+        ended
+    }
+
+    /// Whether `a` is still to be given to the agent: the person's message is still there (not
+    /// cleared) and the caller still wants its answer. The ask for the brief always is.
+    fn still_asked(&self, a: &Asking) -> bool {
+        a.is_brief() || (self.db.has_message(&a.said.id).unwrap_or(false) && (a.still)())
+    }
+
+    /// A message as the agent takes it: the person's words (with where they came from and how
+    /// many pictures) and the pictures, or Janus's ask for the brief.
+    fn said_line(&self, said: &Message, l: Lang) -> Value {
+        json!({
+            "id": said.id,
+            "text": prompts::reply(l, &said.text, said.via, said.images.len()),
+            "images": self.steward_images_of(said),
+        })
+    }
+
+    /// End the conversation's agent: the conversation was cleared or forgotten, or the consent
+    /// withdrawn. A run under way stops, and keeps nothing more.
+    pub(crate) fn end_steward_conversation(&self) {
+        self.steward.talking.era.fetch_add(1, Ordering::SeqCst);
+        self.steward.talking.stop.notify_waiters();
+        drop(self.steward.talking.session.lock().unwrap().take());
+    }
+}
+
+/// What a run for `batch` is at: answering the person when any of it is theirs, else writing the
+/// brief.
+fn job_of(batch: &[Asking]) -> Job {
+    if batch.iter().all(Asking::is_brief) { Job::Brief } else { Job::Reply }
+}
+
+/// What the agent was started with that, changed, needs another: the model settings, the key
+/// (hashed) and the language its summaries are asked in.
+fn fingerprint(s: &super::Settings, key: &str, l: Lang) -> String {
+    let mut h = Sha256::new();
+    for part in
+        [serde_json::to_string(&s.api).unwrap_or_default().as_str(), s.endpoint(), &s.model, key, l.pick("zh", "en")]
+    {
+        h.update(part.as_bytes());
+        h.update([0]);
+    }
+    crate::util::hex(&h.finalize())
+}

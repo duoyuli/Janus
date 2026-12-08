@@ -1,6 +1,6 @@
 # ADR：管家按用户的允许整理文件夹，用户确认后执行
 
-- 状态：已采纳（accepted），记录于 2026-12-07。
+- 状态：部分被取代（superseded），记录于 2026-12-07。第 2 条「整理是单独的一次唤醒」已被 [ADR：管家的前台、后台和收集的 Agent](20261208-steward_lanes_and_collector.md) 取代（superseded）：到了周期的文件夹随下一次整理一起看，一次最多一个；取舍里「用过 `list_folder` 后只能起草」随 [ADR：管家派活只起草](20261208-steward_drafts_only.md) 不再需要。其余不变。
 - 取代：[ADR：管家不再整理文件夹](20261206-steward_no_folder_changes.md)。
 - 相关文档：[管家：整理文件夹](../domains/20261206-steward_sources.md#tidy)、[管家：工具与自主等级](../domains/20261202-steward.md#tools)、[安全边界：管家](../operations/20261206-security_steward.md#steward)、[数据模型：迁移](../architecture/20261031-data_model.md#migrations)。
 

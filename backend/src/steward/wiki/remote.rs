@@ -534,8 +534,8 @@ impl App {
                 merging: Some(merging),
                 ..super::super::work::Wake::new(Job::Merge, None, None)
             };
-            let ran = self.wake_held(&one, &mut wake, prompt, vec![], vec![], || Ok(true)).await;
-            ran.ok().flatten().and(wake.merging).filter(Merging::done)
+            let ran = self.wake_held(&one, &mut wake, prompt).await;
+            ran.ok().and(wake.merging).filter(Merging::done)
         };
         {
             let mut s = self.steward.wiki_sync.state.lock().unwrap();
@@ -581,7 +581,7 @@ impl App {
         };
         let s = self.steward.wiki_sync.state.lock().unwrap();
         let names = |pages: &[String]| pages.iter().map(|p| format!("「{}」", title(p))).collect::<Vec<_>>().join("、");
-        let merging = *self.steward.doing.lock().unwrap() == Some(Job::Merge);
+        let merging = self.steward.doing.lock().unwrap().at(Job::Merge);
         let mut ask = Value::Null;
         let (tone, line, detail) = if let Some(w) = &s.waiting {
             let pages: Vec<String> = w.conflicts.iter().map(|c| c.page.clone()).collect();

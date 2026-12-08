@@ -189,7 +189,7 @@ fn typed_samples() -> Vec<(ConfigKind, RoundTrip, Vec<Value>)> {
     let connector = json!({
         "preset": "gmail", "url": "imaps://imap.gmail.com:993", "transport": "imap", "login": "password",
         "header": "", "uses": "collect", "tools": ["t"], "known": ["t"], "readOnly": ["t"], "account": "a@b.c",
-        "me": ["a@b.c"], "reads": ["primary"], "titlesOnly": false, "both": ["github"], "signedAt": 1,
+        "me": ["a@b.c"], "want": "w", "signedAt": 1,
     });
     let item = |origin: Value, body: Value| {
         let mut v =
@@ -203,8 +203,7 @@ fn typed_samples() -> Vec<(ConfigKind, RoundTrip, Vec<Value>)> {
             back::<crate::steward::Settings>,
             vec![json!({
                 "name": "", "api": "openai", "baseUrl": "", "model": "m", "consentedAt": 1, "briefAt": 510,
-                "briefWeixin": false, "organizeMinutes": 30, "proactive": true, "quietFrom": 1320,
-                "quietTo": 480, "keyVersion": "k", "teams": {}, "me": ["a@b.c"], "wikiRemote": "git@h:me/wiki.git",
+                "briefWeixin": false, "organizeMinutes": 30, "keyVersion": "k", "teams": {}, "me": ["a@b.c"], "wikiRemote": "git@h:me/wiki.git",
             })],
         ),
         (
@@ -213,7 +212,7 @@ fn typed_samples() -> Vec<(ConfigKind, RoundTrip, Vec<Value>)> {
             vec![json!({
                 "id": "s", "kind": "connector", "name": "n", "enabled": true, "path": "/p",
                 "records": [{ "of": "claude", "path": "/p" }], "janus": ["chats"],
-                "apps": [{ "app": "a", "tier": "collect", "since": 1 }], "connector": connector, "tidy": "off",
+                "apps": ["a"], "connector": connector, "tidy": "off",
                 "createdAt": 1,
             })],
         ),

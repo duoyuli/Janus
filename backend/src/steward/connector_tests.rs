@@ -1,7 +1,7 @@
 //! Connecting accounts, against stand-ins of their servers (`testdata/fake_connector.py`) and of
 //! `janus-apple` (`testdata/fake_apple.py`): signing in with OAuth, with an app password and with
-//! macOS's permission, what is collected and what is left aside, the tools the steward may call,
-//! and where the browser may come back.
+//! macOS's permission; what the collecting agent (the stand-in model, `testdata/fake_pi.py`)
+//! keeps and leaves aside, the tools the steward may call, and where the browser may come back.
 
 use super::connectors::{ConnectAsk, ConnectChoice};
 use crate::orchestrator::{App, test_app_with};
@@ -57,6 +57,7 @@ fn ready(name: &str) -> (Arc<App>, Servers) {
         c.connectors_url = base;
         c.mail_url = mail;
     });
+    crate::testkit::stand_in_steward(&app);
     crate::testkit::set_up_steward(&app, json!({}));
     (app, servers)
 }
@@ -80,34 +81,22 @@ fn titles(app: &App, id: &str) -> Vec<String> {
     t
 }
 
-/// What source `id` left aside, by title, with why.
+/// What source `id` left aside, by title, with the agent's reason.
 fn skipped(app: &App, id: &str) -> Vec<(String, String)> {
-    let mut s: Vec<(String, String)> = app
-        .db
-        .skipped(id, 0, 100)
-        .unwrap()
-        .into_iter()
-        .map(|k| (k.title, serde_json::to_value(&k.why).unwrap()["why"].as_str().unwrap().to_string()))
-        .collect();
+    let mut s: Vec<(String, String)> =
+        app.db.skipped(id, 0, 100).unwrap().into_iter().map(|k| (k.title, k.reason)).collect();
     s.sort();
     s
+}
+
+fn pairs(v: &[(&str, &str)]) -> Vec<(String, String)> {
+    v.iter().map(|(a, b)| (a.to_string(), b.to_string())).collect()
 }
 
 /// The app's card of source `id`.
 fn card(app: &App, id: &str) -> Value {
     let view = app.steward_view(crate::lang::Lang::Zh, None).unwrap();
     view["sources"].as_array().unwrap().iter().find(|s| s["id"] == id).unwrap()["connector"].clone()
-}
-
-/// Connect GitHub in the browser, as the sheet does; the source's id.
-async fn connect_github(app: &Arc<App>) -> String {
-    let view = app.connect_begin(ask(json!({ "preset": "github" }))).await.unwrap();
-    let flow = flow_of(&view);
-    let (code, state) = sign_in(app, &flow).await;
-    assert!(app.oauth_callback(&code, &state, None).await);
-    let id = app.connect_finish(&flow, choice(json!({}))).unwrap()["id"].as_str().unwrap().to_string();
-    until("GitHub's first collection", || !titles(app, &id).is_empty()).await;
-    id
 }
 
 /// Sign `flow` in in the browser: open the sign-in page, which approves at once, and come back
@@ -123,9 +112,11 @@ async fn sign_in(app: &Arc<App>, flow: &str) -> (String, String) {
 }
 
 /// GitHub in the browser with Janus's own OAuth app, asking only for notifications: the tools that
-/// write can't be turned on; it collects what concerns the person and leaves aside, with why, what
-/// only watches, CI that passed and bots' updates; a kind left aside can be collected from then
-/// on. The tokens stay in the source's sign-in file, nowhere the app reads.
+/// write can't be turned on; the collecting agent keeps what concerns the person and leaves aside,
+/// with why, what only watches, CI that passed and bots' updates; a kind left aside is collected
+/// from then on once the person says so, a sentence added to what they want. What it keeps it
+/// must have read: something no tool returned is refused. The tokens stay in the source's
+/// sign-in file, nowhere the app reads.
 #[tokio::test(flavor = "multi_thread")]
 async fn github_signs_in_in_the_browser_and_collects_what_concerns_the_person() {
     let (app, servers) = ready("github");
@@ -160,31 +151,55 @@ async fn github_signs_in_in_the_browser_and_collects_what_concerns_the_person() 
     assert_eq!(titles(&app, &id), ["Add the Gmail connector", "Fix race in session pool"]);
     let pr = app.db.latest_items(&id, 10).unwrap().into_iter().find(|i| i.title.starts_with("Fix")).unwrap();
     assert_eq!(pr.link, "https://github.com/acme/shop/pull/482");
+    assert!(pr.body.contains("\"mention\"") && pr.body.contains("pulls/482"), "its entry in the answer: {}", pr.body);
+    assert_eq!(pr.summary, "mention：Fix race in session pool");
     assert_eq!(
         skipped(&app, &id),
-        [
-            ("Bump serde from 1.0.1 to 1.0.2".to_string(), "rule".to_string()),
-            ("CI workflow run succeeded for main".to_string(), "rule".to_string()),
-            ("Release v2.3".to_string(), "off".to_string()),
-        ]
+        pairs(&[
+            ("Bump serde from 1.0.1 to 1.0.2", "机器人升级依赖"),
+            ("CI workflow run succeeded for main", "CI 通过了，没什么要做的"),
+            ("Release v2.3", "只是关注的仓库发版"),
+        ])
     );
     let c = card(&app, &id);
     assert_eq!(c["status"]["kind"], "ok");
     assert_eq!((c["status"]["tone"].as_str(), c["status"]["alert"].as_bool()), (Some("green"), Some(false)));
-    assert_eq!(c["today"]["line"], "收进 2 · 跳过 3");
+    assert_eq!(c["today"]["line"], "今天收进 2 条");
+    assert_eq!(c["want"]["text"], c["want"]["default"], "{c}");
     assert!(!servers.log().contains("create_issue"), "nothing that writes is called");
 
-    // What only watches, collected from now on.
-    let watching = serde_json::from_value(json!({ "why": { "why": "off", "read": "watching" } })).unwrap();
-    app.allow_skipped(&id, watching).unwrap();
-    let row = |title: &str| {
-        card(&app, &id)["today"]["skipped"].as_array().unwrap().iter().find(|r| r["title"] == title).unwrap().clone()
-    };
-    assert!(row("Release v2.3")["allow"].is_null(), "a kind collected from now on is not offered again");
-    assert!(!row("Bump serde from 1.0.1 to 1.0.2")["allow"].is_null());
+    // What only watches, collected from now on: a sentence added to what the person wants.
+    let rows = c["today"]["skipped"].as_array().unwrap().clone();
+    let release = rows.iter().find(|r| r["title"] == "Release v2.3").unwrap();
+    assert_eq!(
+        (release["reason"].as_str(), release["allow"].as_str()),
+        (Some("只是关注的仓库发版"), Some("以后收这类"))
+    );
+    let key = release["key"].as_str().unwrap();
+    app.allow_skipped(&id, serde_json::from_value(json!({ "key": key })).unwrap()).unwrap();
+    let c = card(&app, &id);
+    assert!(
+        c["want"]["text"]
+            .as_str()
+            .unwrap()
+            .ends_with("像「Release v2.3」这类也要收（之前因为「只是关注的仓库发版」跳过了）。"),
+        "{c}"
+    );
+    assert!(c["today"]["skipped"].as_array().unwrap().iter().all(|r| r["title"] != "Release v2.3"), "{c}");
+    assert!(app.allow_skipped(&id, serde_json::from_value(json!({ "key": key })).unwrap()).is_err(), "once");
     app.steward.collected.lock().unwrap().remove(&id);
-    app.collect_connector(&id, true).await.unwrap();
+    let again = app.collect_accounts(Some(&id), true).await.unwrap();
+    assert!(again[0].1.is_ok(), "{again:?}");
     assert!(titles(&app, &id).contains(&"Release v2.3".to_string()));
+
+    // What it keeps it must have read this run.
+    let want = |text: &str| app.update_steward_source(&id, typed(json!({ "want": text }))).unwrap();
+    want("编一条看看");
+    app.steward.collected.lock().unwrap().remove(&id);
+    app.collect_accounts(Some(&id), true).await.unwrap();
+    assert!(!titles(&app, &id).contains(&"编的".to_string()), "nothing no tool returned is kept");
+    want(" ");
+    assert_eq!(card(&app, &id)["want"]["text"], card(&app, &id)["want"]["default"], "emptied, the default again");
 
     // The tokens are in the sign-in file only, readable by the person alone.
     let file = app.cfg.layout.steward_source_secrets(&id);
@@ -221,7 +236,14 @@ async fn notion_signs_in_with_oauth_and_the_state_is_taken_once() {
     let id = app.connect_finish(&flow, choice(json!({}))).unwrap()["id"].as_str().unwrap().to_string();
     until("the first collection", || !titles(&app, &id).is_empty()).await;
     assert_eq!(titles(&app, &id), ["Q1 路线图", "客户访谈记录"]);
-    assert_eq!(skipped(&app, &id), [("周会模板".to_string(), "rule".to_string())]);
+    assert_eq!(skipped(&app, &id), pairs(&[("周会模板", "空白的模板页")]));
+    let roadmap = app.db.latest_items(&id, 10).unwrap().into_iter().find(|i| i.title == "Q1 路线图").unwrap();
+    assert_eq!(roadmap.link, "https://www.notion.so/p1");
+    assert!(
+        roadmap.body.contains("连接器、隐私规则"),
+        "the fullest answer about it, the page fetched: {}",
+        roadmap.body
+    );
     let secrets = std::fs::read_to_string(app.cfg.layout.steward_source_secrets(&id)).unwrap();
     assert!(secrets.contains("dcr-secret") && secrets.contains("refresh_token"), "kept to refresh later");
     // Who the person is, for the rules and the steward.
@@ -298,14 +320,13 @@ async fn a_sign_in_whose_server_was_not_reached_cannot_be_saved() {
 }
 
 /// Gmail over IMAP with the address and an app password (spaces as Google shows it dropped): a
-/// wrong password is refused and said so; it only looks; it collects the Primary inbox and what
-/// was sent, a reply in the conversation it answers, and leaves aside promotions and GitHub's
-/// mail while GitHub is connected, whose texts are never fetched. Once the password is revoked,
-/// the card says to sign in again.
+/// wrong password is refused and said so; it only looks, with Janus's own search and read tools;
+/// the agent keeps the Primary inbox and what was sent, a conversation once with its newest
+/// message, and leaves aside promotions and GitHub's mail, whose texts it never reads. Once the
+/// password is revoked, the card says to sign in again.
 #[tokio::test(flavor = "multi_thread")]
 async fn gmail_signs_in_with_an_app_password_and_reads_what_concerns_the_person() {
     let (app, servers) = ready("gmail");
-    connect_github(&app).await;
     let view = app.connect_begin(ask(json!({ "preset": "gmail" }))).await.unwrap();
     let flow = flow_of(&view);
     assert_eq!((view["login"].as_str(), view["signed"].as_str()), (Some("password"), Some("needed")));
@@ -325,7 +346,7 @@ async fn gmail_signs_in_with_an_app_password_and_reads_what_concerns_the_person(
 
     let preview = app.connect_preview(&flow, choice(json!({}))).await.unwrap();
     assert!(preview["line"].as_str().unwrap().contains("收进 2，跳过 2"), "{preview}");
-    assert!(!servers.log().contains("imap fetch body"), "a preview reads no text");
+    assert_eq!(preview["skipped"][0]["reason"], "促销邮件", "{preview}");
 
     let id = app.connect_finish(&flow, choice(json!({}))).unwrap()["id"].as_str().unwrap().to_string();
     until("the first collection", || !titles(&app, &id).is_empty()).await;
@@ -333,19 +354,23 @@ async fn gmail_signs_in_with_an_app_password_and_reads_what_concerns_the_person(
     let review = app.db.latest_items(&id, 10).unwrap().into_iter().find(|i| i.title.starts_with("周五")).unwrap();
     assert!(review.body.contains("三点见"), "the newest message's text: {}", review.body);
     assert!(review.link.starts_with("https://mail.google.com/mail/u/me%40example.com/#search/rfc822msgid"));
-    let why: Vec<String> = skipped(&app, &id).into_iter().map(|(t, w)| format!("{t}:{w}")).collect();
-    assert_eq!(why, ["[acme/shop] Fix race in session pool (#482):duplicate", "双十二大促:off"]);
+    assert_eq!(
+        skipped(&app, &id),
+        pairs(&[
+            ("[acme/shop] Fix race in session pool (#482)", "GitHub 的通知邮件，GitHub 那边已经收了"),
+            ("双十二大促", "促销邮件"),
+        ])
+    );
     let log = servers.log();
     assert!(log.contains("imap examine \"[Gmail]/All Mail\""), "{log}");
+    assert!(log.contains("imap search category:primary newer_than:7d"), "Gmail's own search: {log}");
     assert!(!log.contains("imap refused"), "it only looks: {log}");
     let bodies: Vec<&str> = log.lines().filter(|l| l.starts_with("imap fetch body")).collect();
     assert!(
         bodies.iter().all(|l| !l.contains('2') && !l.contains('3')),
         "what is left aside is not fetched: {bodies:?}"
     );
-    let c = card(&app, &id);
-    assert!(c["dedupe"][0]["line"].as_str().unwrap().contains("GitHub"), "{c}");
-    assert_eq!(c["status"]["kind"], "ok");
+    assert_eq!(card(&app, &id)["status"]["kind"], "ok");
     let secrets = std::fs::read_to_string(app.cfg.layout.steward_source_secrets(&id)).unwrap();
     assert!(secrets.contains("abcdefghijklmnop"));
     let shown = app.steward_view(crate::lang::Lang::Zh, None).unwrap().to_string();
@@ -357,19 +382,19 @@ async fn gmail_signs_in_with_an_app_password_and_reads_what_concerns_the_person(
     assert_eq!(card(&app, &id)["status"]["kind"], "login");
 }
 
-/// A server of the person's own is only looked into: the steward may call the read-only tools
-/// they turned on, nothing else, and what comes back counts as from outside.
+/// A server of the person's own is looked into at first: the steward may call the read-only
+/// tools they turned on, nothing else. Chosen to collect, the collecting agent reads it like any
+/// account, a preview first.
 #[tokio::test(flavor = "multi_thread")]
-async fn a_custom_server_is_looked_into_with_the_tools_turned_on_only() {
+async fn a_custom_server_is_looked_into_or_collected_with_the_tools_turned_on_only() {
     let (app, servers) = ready("custom");
     let far = app.connect_begin(ask(json!({ "preset": "custom", "url": "http://kb.example.com/mcp" }))).await;
     assert!(far.is_err(), "a server elsewhere is reached over HTTPS only");
-    let view =
-        app.connect_begin(ask(json!({ "preset": "custom", "url": format!("{}/custom", servers.base) }))).await.unwrap();
+    let url = format!("{}/custom", servers.base);
+    let view = app.connect_begin(ask(json!({ "preset": "custom", "url": url }))).await.unwrap();
     let flow = flow_of(&view);
     assert_eq!(view["signed"], "done");
-    assert!(app.connect_preview(&flow, choice(json!({}))).await.is_err(), "nothing collected: nothing to preview");
-    assert!(app.connect_finish(&flow, choice(json!({ "uses": "collect" }))).is_err());
+    assert!(app.connect_preview(&flow, choice(json!({}))).await.is_err(), "looked into only: nothing to preview");
     assert!(app.connect_finish(&flow, choice(json!({ "tools": ["kb_delete"] }))).is_err());
     let id = app.connect_finish(&flow, choice(json!({}))).unwrap()["id"].as_str().unwrap().to_string();
     assert!(app.has_source_tools());
@@ -380,7 +405,6 @@ async fn a_custom_server_is_looked_into_with_the_tools_turned_on_only() {
     assert!(listed.contains("kb_search") && !listed.contains("kb_delete"), "{listed}");
     let refused = app.connector_tool(&mut w, "use_source_tool", &json!({ "source": id, "tool": "kb_delete" }), l).await;
     assert!(refused.is_err());
-    w.outside = false;
     let found = app
         .connector_tool(
             &mut w,
@@ -391,9 +415,8 @@ async fn a_custom_server_is_looked_into_with_the_tools_turned_on_only() {
         .await
         .unwrap();
     assert!(found.contains("wiki/release.md"), "{found}");
-    assert!(w.outside, "what came back is from outside");
     assert_eq!(w.looked[0].count, 1);
-    assert!(!servers.log().contains("kb_delete"));
+    assert!(titles(&app, &id).is_empty(), "looked into, nothing kept");
 
     // Paused, it is not looked into.
     app.update_steward_source(&id, typed(json!({ "enabled": false }))).unwrap();
@@ -401,6 +424,18 @@ async fn a_custom_server_is_looked_into_with_the_tools_turned_on_only() {
         app.connector_tool(&mut w, "use_source_tool", &json!({ "source": id, "tool": "kb_search" }), l).await.is_err()
     );
     assert!(!app.has_source_tools());
+
+    // The same server, collected.
+    let view = app.connect_begin(ask(json!({ "preset": "custom", "url": url }))).await.unwrap();
+    let flow = flow_of(&view);
+    let collect = || choice(json!({ "uses": "collect", "want": "团队知识库里的发布流程" }));
+    let preview = app.connect_preview(&flow, collect()).await.unwrap();
+    assert!(preview["line"].as_str().unwrap().contains("收进 1，跳过 0"), "{preview}");
+    let kept = app.connect_finish(&flow, collect()).unwrap()["id"].as_str().unwrap().to_string();
+    until("the first collection", || !titles(&app, &kept).is_empty()).await;
+    assert_eq!(titles(&app, &kept), ["发布流程"]);
+    assert_eq!(card(&app, &kept)["want"]["text"], "团队知识库里的发布流程");
+    assert!(!servers.log().contains("kb_delete"));
 }
 
 /// The browser comes back to the loopback listener only, with no token: on the network listener
@@ -492,7 +527,7 @@ async fn connect_on_this_mac(app: &Arc<App>, preset: &str) -> String {
 
 /// Calendar is read only once macOS allowed it, and only once the person asked macOS: each
 /// occurrence of an event in the two weeks ahead is an item, invitations declined and holidays left
-/// aside with why. Nothing is kept to sign in with, and there is no signing out: once macOS takes
+/// out by its fixed rules, with no model. Nothing is kept to sign in with, and there is no signing out: once macOS takes
 /// the permission back, the card says to allow it again and keeps what came in.
 #[tokio::test(flavor = "multi_thread")]
 async fn calendar_is_read_once_macos_allows_it() {
@@ -524,13 +559,16 @@ async fn calendar_is_read_once_macos_allows_it() {
     assert!(view["signedLine"].as_str().unwrap().contains("macOS 已允许"), "{view}");
 
     let preview = app.connect_preview(&flow, choice(json!({}))).await.unwrap();
-    assert!(preview["line"].as_str().unwrap().contains("收进 2，跳过 2"), "{preview}");
+    assert_eq!(preview["line"], "过去一天和之后两周：收进 2", "{preview}");
+    assert!(!preview["note"].as_str().unwrap().contains("模型"), "{preview}");
     let id = app.connect_finish(&flow, choice(json!({}))).unwrap()["id"].as_str().unwrap().to_string();
     until("the first collection", || !titles(&app, &id).is_empty()).await;
     assert_eq!(titles(&app, &id), ["产品周会", "产品周会"], "each occurrence, none a month on");
+    let c = card(&app, &id);
+    assert!(c["want"].is_null() && c["collects"].as_str().unwrap().contains("不收拒绝了的邀请"), "{c}");
     let first = app.db.latest_items(&id, 10).unwrap().into_iter().find(|i| i.body.contains("3F")).unwrap();
     assert!(first.body.contains("8 人参加 · 组织者 王磊"), "{}", first.body);
-    assert_eq!(skipped(&app, &id), [("供应商路演".into(), "rule".into()), ("元旦".into(), "rule".into())]);
+    assert!(skipped(&app, &id).is_empty(), "left out by rule, not listed");
     assert!(!app.cfg.layout.steward_source_secrets(&id).exists(), "nothing kept to sign in with");
     let c = card(&app, &id);
     assert_eq!((c["status"]["kind"].as_str(), c["canSignOut"].as_bool()), (Some("ok"), Some(false)));
@@ -563,8 +601,8 @@ async fn calendar_is_read_once_macos_allows_it() {
     assert_eq!(c["signInAgain"], "重新允许");
 }
 
-/// Reminders open and done lately, and Notes changed lately: a note's text without its title
-/// again, an empty note left aside, an old one not read. When macOS refuses, the sheet says where
+/// Reminders open and done lately, and Notes changed lately: a note's folder and text, an empty
+/// note left out, an old one not read. When macOS refuses, the sheet says where
 /// to allow it and offers to check again.
 #[tokio::test(flavor = "multi_thread")]
 async fn reminders_and_notes_are_read_once_macos_allows_them() {
@@ -609,8 +647,7 @@ async fn reminders_and_notes_are_read_once_macos_allows_them() {
     let id = app.connect_finish(&flow, choice(json!({}))).unwrap()["id"].as_str().unwrap().to_string();
     until("the first collection", || !titles(&app, &id).is_empty()).await;
     assert_eq!(titles(&app, &id), ["2027 年计划"]);
-    assert_eq!(app.db.latest_items(&id, 10).unwrap()[0].body, "1. 跑一次半马");
-    assert_eq!(skipped(&app, &id), [("空的".into(), "rule".into())]);
+    assert_eq!(app.db.latest_items(&id, 10).unwrap()[0].body, "个人\n\n1. 跑一次半马");
     let calls = std::fs::read_to_string(&log).unwrap();
     assert!(calls.lines().any(|l| l.starts_with("notes read ") && l.ends_with(" 50")), "{calls}");
 }

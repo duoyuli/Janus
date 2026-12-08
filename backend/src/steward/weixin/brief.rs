@@ -123,11 +123,11 @@ impl App {
 
     /// What to send first, now that the person wrote (in `context`, at `at`): the latest brief
     /// waiting, written in the last 24 hours (older ones waiting no longer go), then the teams'
-    /// notes waiting from those 24 hours, oldest first.
+    /// notes and the follow-ups said due waiting from those 24 hours, oldest first.
     pub(super) fn weixin_waiting(&self, context: &str, at: i64) -> Vec<Reply> {
         let now = now_ms();
         let mut out = vec![];
-        for (kind, latest_only) in [(OutboxKind::Brief, true), (OutboxKind::Team, false)] {
+        for (kind, latest_only) in [(OutboxKind::Brief, true), (OutboxKind::Team, false), (OutboxKind::Due, false)] {
             match self.db.outbox_waiting(kind, now - REPLY_WINDOW, now, latest_only) {
                 Ok(ids) => {
                     out.extend(ids.into_iter().map(|id| Reply::Waiting { id, context: context.to_string(), at }))
@@ -177,7 +177,7 @@ impl App {
     /// The brief as WeChat gets it: a line naming it and when it was written, then its words.
     fn brief_for_weixin(&self, b: &Message) -> String {
         let (c, l) = (self.clock(), self.language());
-        let title = super::super::review::title(b.at, &c, l);
+        let title = super::super::briefs::title(b.at, &c, l);
         let time = c.time(b.at);
         tr!(l, "{title} · {time}\n\n{}", "{title} · {time}\n\n{}", b.text)
     }

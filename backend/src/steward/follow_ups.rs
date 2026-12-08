@@ -19,6 +19,10 @@ use crate::util::{new_id, now_ms};
 use anyhow::{Context, Result, bail};
 use serde_json::{Value, json};
 
+/// How late a follow-up's due time may have come and still be told the person of: one long past
+/// (noted late, or while Janus was off) is not.
+const DUE_LATE_MS: i64 = 24 * 3600 * 1000;
+
 /// The `why` a tool must give for changing or closing a follow-up.
 fn why(args: &Value) -> Result<String> {
     let why = args["why"].as_str().map(str::trim).unwrap_or_default();
@@ -254,6 +258,42 @@ impl App {
             "\n\nOpen follow-ups (do not note them again; when new information shows one is done, no longer needed or overtaken, close it with close_follow_up; when what it is or when it is due changed, change it with update_follow_up; leave the ones passed to a team):\n{}",
             open.join("\n")
         ))
+    }
+
+    /// Tell the person of each open follow-up whose due time came (within the last day, and after
+    /// it was noted), once for that due time: a line of Janus's in the conversation, without the
+    /// model, and to WeChat while it is connected.
+    pub(super) fn remind_due_follow_ups(&self) -> Result<()> {
+        let now = now_ms();
+        let (c, l) = (self.clock(), self.language());
+        let weixin = self.db.weixin_link()?.is_some().then_some(crate::db::WeixinDelivery::Pending);
+        let mut told = false;
+        for f in self.db.follow_ups_due(now, now - DUE_LATE_MS)? {
+            let Some(due) = f.due.filter(|d| *d > f.created_at) else { continue };
+            let m = crate::db::Message {
+                id: new_id("d"),
+                kind: crate::db::MessageKind::Due,
+                text: tr!(
+                    l,
+                    "跟进到时间了：{}（截止 {}）",
+                    "A follow-up is due: {} (due {})",
+                    f.text,
+                    c.format(due, "%Y-%m-%d %H:%M")
+                ),
+                at: now,
+                via: crate::db::Via::App,
+                images: vec![],
+                looked: vec![],
+            };
+            told |= self.db.add_due_note(&m, &f.id, due, weixin)?;
+        }
+        if told {
+            if weixin.is_some() {
+                self.queue_weixin_waiting()?;
+            }
+            self.steward_changed();
+        }
+        Ok(())
     }
 
     /// The teams the steward may name in a follow-up, for its prompt: a line each.

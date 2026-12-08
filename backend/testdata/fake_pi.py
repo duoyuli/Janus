@@ -4,37 +4,50 @@ same lines on stdin and stdout, and does what the prompt says instead of asking 
 
 - Each prompt line `call <tool> <json args>` calls that tool and waits for Janus's answer.
 - A prompt line `fail <words>` ends with an error.
+- A prompt line `compact <words>` says the context was folded into the summary <words>,
+  reaching the newest message of the history (none without history), as the sidecar does
+  (`compacted`).
 - A prompt line `wait <path>` waits until that file exists: a test holds a wake half way.
-- The brief's prompt (it names search_items and calls nothing) searches the newest items and
-  briefs the first; when an item holds a promise (「答应」), it notes a follow-up.
-- A look over what came in (its prompt says 「整理新内容」) searches for 「值得记下」: an item that
-  holds it goes into the wiki's topic page 「看过的新内容」, quoting it, and 「猫」 is let be with a
-  reason; nothing found, nothing written.
-- The nightly inspection (its prompt says 「巡检 Wiki」) lists the pages: when 「看过的新内容」 is one,
+- A look over what came in (its prompt says 「整理新收进的内容」) searches for 「值得记下」: an item
+  that holds it goes into the wiki's topic page 「看过的新内容」, quoting it, and 「猫」 is let be
+  with a reason; nothing found, nothing written. With a folder due (「到期整理的文件夹「」) it lists
+  it, then proposes moving each `.dmg` to the Trash (group 「装过的安装包」) and each `.png` into
+  「截图」 (made first when it is not there); a change Janus refuses is left out and the rest
+  proposed again; with nothing left, it proposes nothing.
+- The nightly review (its prompt says 「回看 Wiki」) lists the pages: when 「看过的新内容」 is one,
   it rewrites that page's summary; otherwise it changes nothing.
 - A merge of the wiki's conflicts (its prompt says 「合并 Wiki 的冲突」) picks for every place
   shown: remote when the repository's side holds 「以仓库为准」, local when this Mac's holds
   「以本机为准」, else both; a place holding 「合并不了」 fails the wake instead.
-- A look at a folder to tidy (its prompt says 「整理文件夹「」) lists it, then proposes moving each
-  `.dmg` to the Trash (group 「装过的安装包」) and each `.png` into 「截图」 (made first when it is
-  not there); a change Janus refuses is left out and the rest proposed again; with nothing left,
-  it proposes nothing.
+- A collection of the connected accounts (its system prompt says 「收集他连接的账号」) reads each
+  account listed there by its tools, as a model would by what the person wants:
+  GitHub's notifications, keeping mentions and asked reviews and leaving the rest (watched
+  releases, CI that passed, a bot's version bumps); Notion's recent pages, each fetched, leaving
+  empty ones; Gmail's primary and sent conversations, leaving promotions and GitHub's own mail,
+  each kept one read; a server of the person's own searched for 「发布」. Anything whose title
+  the account's wants name is kept whatever it is; wants holding 「编一条」 first try to keep
+  something no tool returned, which Janus refuses.
 - The wake ends with `done`, its text the answers it got, one a line (or `收到` with none).
 - With a lines file as its argument (a JSON list of `{"when", "calls", "say"}`), a prompt holding
   some `when` calls that entry's tools (`[name, args]` each) and answers with its `say` instead:
   plausible words for the README's pictures (frontend/macos/e2e/screenshots.py).
 
-- A judgment (`"admit": true` in start) asks Janus before each model request, then hands in
-  decisions with submit_decisions: the events whose words hold 「急」 told in one group, the
-  others let be. Words in an event steer it: 「调别的工具」 calls search_items first, 「先交错」
-  hands in a wrong answer before the right one, 「一直错」 only wrong ones, 「不交」 none, 「慢」
-  waits 20 seconds after its first request is let through.
+The conversation (`"conversation": true` in start) stays: each `prompt` line is a run over its
+messages, one after another, with the lines above (`call`, `fail`, `compact`, `wait`, the lines
+file); a message put in meanwhile (`steer`) is taken in while the run goes, even while it waits,
+and answered with the run's one reply, to the newest message taken in. `compact` folds what came
+before the message into the summary <words>, as the sidecar would. Janus's ask for the daily brief
+(「写今天的简报」) searches the newest items and briefs the first; when an item holds a promise
+(「答应」), it notes a follow-up. The run ends with `done`.
 
-The start line is written to `start.json` in the working directory, for tests to read.
+The start line is written to `start.json` in the working directory, for tests to read; in the
+conversation, for each message: the start line with the run's system prompt, tools, the message
+(`prompt`, `images`), the context before it (`history`), the summary and its process id.
 """
 import json
 import os
 import re
+import select
 import sys
 import time
 
@@ -52,99 +65,130 @@ def call(n, name, args):
             return msg
 
 
-def admit(n):
-    send({"type": "admit", "id": f"a{n}"})
+def calls_in(prompt):
+    return any(line.strip().startswith("call ") for line in prompt.splitlines())
+
+
+class Lines:
+    """Janus's lines, read from the raw input: whether one has come can be asked without waiting."""
+
+    def __init__(self):
+        self.buf = b""
+
+    def get(self, timeout=None):
+        while b"\n" not in self.buf:
+            if timeout is not None and not select.select([0], [], [], timeout)[0]:
+                return None
+            chunk = os.read(0, 65536)
+            if not chunk:
+                sys.exit(0)
+            self.buf += chunk
+        line, self.buf = self.buf.split(b"\n", 1)
+        return json.loads(line)
+
+
+def converse(start, lines_file):
+    reader = Lines()
+    context = []
+    summary = start.get("summary")
+    steered = []
+    run = {"open": False}
+
+    def take(msg):
+        """A line from Janus: a message put in is taken while a run goes; others are returned."""
+        if msg is not None and msg.get("type") == "steer":
+            ok = run["open"]
+            if ok:
+                steered.append(msg["message"])
+            send({"type": "steered", "id": msg["message"]["id"], "ok": ok})
+            return None
+        return msg
+
+    def read():
+        while True:
+            msg = take(reader.get())
+            if msg is not None:
+                return msg
+
+    counter = {"n": 0}
+
+    def ask(line):
+        counter["n"] += 1
+        cid = f"c{counter['n']}"
+        send({**line, "id": cid})
+        while True:
+            msg = read()
+            if msg.get("type") == "result" and msg.get("id") == cid:
+                return msg
+
     while True:
-        msg = json.loads(sys.stdin.readline())
-        if msg.get("type") == "admitted" and msg.get("id") == f"a{n}":
-            return msg
+        p = read()
+        if p.get("type") != "prompt":
+            continue
+        run["open"] = True
+        context.extend(p.get("before") or [])
+        queue = list(p.get("messages") or [])
+        answers = []
+        heard = None
+        failed = None
+        while queue and failed is None:
+            for m in queue:
+                prompt = m["text"]
+                with open("start.json", "w") as f:
+                    json.dump({**start, "system": p.get("system"), "tools": p.get("tools"), "prompt": prompt,
+                               "images": m.get("images") or [], "history": list(context), "summary": summary,
+                               "pid": os.getpid()}, f, ensure_ascii=False)
+                said_lines = prompt.splitlines()
+                entry = next((e for e in lines_file if e["when"] in prompt), None)
+                if entry:
+                    for name, args in entry.get("calls", []):
+                        ask({"type": "tool", "name": name, "args": args})
+                    answers.append(entry["say"])
+                    said_lines = []
+                elif "写今天的简报" in prompt and not calls_in(prompt):
+                    r = ask({"type": "tool", "name": "search_items", "args": {}})
+                    first = r["text"].splitlines()[0] if r["text"] else ""
+                    # A promise among the items becomes a follow-up, as a real brief would note it.
+                    if "答应" in r["text"]:
+                        ask({"type": "tool", "name": "add_follow_up", "args": {"text": "回复答应过的事"}})
+                    answers.append("今日简报：" + first)
+                    said_lines = []
+                for line in said_lines:
+                    line = line.strip()
+                    if line.startswith("wait "):
+                        while not os.path.exists(line[5:]):
+                            take(reader.get(0.02))
+                    if line.startswith("compact "):
+                        summary = line[8:]
+                        send({"type": "compacted", "summary": summary, "through": context[-1]["id"] if context else None})
+                        context.clear()
+                    if line.startswith("fail "):
+                        failed = line[5:]
+                        break
+                    if line.startswith("call "):
+                        _, name, *rest = line.split(" ", 2)
+                        r = ask({"type": "tool", "name": name, "args": json.loads(rest[0]) if rest else {}})
+                        answers.append(("错误：" if r.get("error") else "") + r["text"])
+                context.append({"id": m["id"], "role": "user", "text": prompt})
+                heard = m["id"]
+                if failed is not None:
+                    break
+            # What was put in meanwhile is answered in the same run.
+            queue = steered[:]
+            steered.clear()
+        if failed is None:
+            text = "\n".join(answers) or "收到"
+            r = ask({"type": "reply", "to": heard, "text": text})
+            context.append({"id": r["text"], "role": "assistant", "text": text})
+        run["open"] = False
+        if failed is not None:
+            send({"type": "error", "message": failed})
+        else:
+            send({"type": "done"})
 
 
-def judge(start):
-    prompt = start["prompt"]
-    batch = re.search(r"batch[:：]\s*(\S+)", prompt).group(1)
-    events = re.findall(r'<event id="([^"]+)" evidence="([^"]+)"[^>]*>(.*?)</event>', prompt, re.S)
-    words = " ".join(e[2] for e in events)
-    urgent = [e for e in events if "急" in e[2]]
-    right = {
-        "batch": batch,
-        "tells": [{"events": [e[0] for e in urgent], "title": "有件急事要你看", "evidence": [urgent[0][1]], "next": "看一眼"}] if urgent else [],
-        "skips": [{"event": e[0], "why": "low_value"} for e in events if e not in urgent],
-    }
-    wrong = {"batch": batch, "tells": [], "skips": []}
-    plan = [right]
-    if "先交错" in words:
-        plan = [wrong, right]
-    if "一直错" in words:
-        plan = [wrong, wrong, wrong]
-    if "不交" in words:
-        plan = []
-    n = 0
-    for i, answer in enumerate(plan or [None]):
-        r = admit(i + 1)
-        if not r.get("ok"):
-            send({"type": "error", "message": r.get("reason", "")})
-            return
-        if i == 0 and "慢" in words:
-            time.sleep(20)
-        if answer is None:
-            break
-        if i == 0 and "调别的工具" in words:
-            n += 1
-            call(n, "search_items", {})
-        n += 1
-        r = call(n, "submit_decisions", answer)
-        if not r.get("error"):
-            break
-    send({"type": "done", "text": "判断完了"})
-
-
-start = json.loads(sys.stdin.readline())
-with open("start.json", "w") as f:
-    json.dump(start, f, ensure_ascii=False)
-if start.get("admit"):
-    judge(start)
-    sys.exit(0)
-answers = []
-n = 0
-prompt = start.get("prompt", "")
-lines = []
-if len(sys.argv) > 1:
-    with open(sys.argv[1]) as f:
-        lines = json.load(f)
-for entry in lines:
-    if entry["when"] in prompt:
-        for name, args in entry.get("calls", []):
-            n += 1
-            call(n, name, args)
-        send({"type": "done", "text": entry["say"]})
-        sys.exit(0)
-if "整理新内容" in prompt and not any(line.strip().startswith("call ") for line in prompt.splitlines()):
-    n += 1
-    r = call(n, "search_items", {"words": "值得记下"})
-    found = re.search(r"^\[(\S+?)\]", r["text"], re.M)
-    if found:
-        n += 1
-        call(n, "edit_page", {"page": "看过的新内容", "kind": "topic",
-                              "add": [{"section": "概述", "text": "有一条值得记下的新内容", "refs": [{"item": found.group(1), "quote": "值得记下"}]}]})
-        n += 1
-        call(n, "skip_page", {"page": "猫", "why": "只出现过一次"})
-    send({"type": "done", "text": "整理好了" if found else "没有要记的"})
-    sys.exit(0)
-if "合并 Wiki 的冲突" in prompt:
-    places = re.findall(r'<conflict page="([^"]+)" n="(\d+)">.*?<local>\n(.*?)</local>\n<remote>\n(.*?)</remote>', prompt, re.S)
-    if any("合并不了" in local + remote for _, _, local, remote in places):
-        send({"type": "error", "message": "合并不了"})
-        sys.exit(0)
-    picks = []
-    for page, n_, local, remote in places:
-        keep = "remote" if "以仓库为准" in remote else "local" if "以本机为准" in local else "both"
-        picks.append({"page": page, "n": int(n_), "keep": keep, "why": "看了两边"})
-    n += 1
-    r = call(n, "resolve_conflicts", {"picks": picks})
-    send({"type": "done", "text": r["text"]})
-    sys.exit(0)
-if "整理文件夹「" in prompt and not any(line.strip().startswith("call ") for line in prompt.splitlines()):
+def tidy(prompt, n):
+    """The folder part of a look: propose what a model would, leaving out what Janus refuses."""
     source = re.search(r"信息源 id (\S+?)，", prompt).group(1)
     n += 1
     r = call(n, "list_folder", {"source": source})
@@ -163,35 +207,173 @@ if "整理文件夹「" in prompt and not any(line.strip().startswith("call ") f
         if not named:
             break
         changes = [ch for ch in changes if named.group(1) not in (ch.get("path"), ch.get("from"))]
-    if changes:
-        send({"type": "done", "text": r["text"]})
-    else:
-        send({"type": "done", "text": "没有要整理的"})
+    return n, r["text"] if changes else "没有要整理的"
+
+
+def collect(system):
+    """A collection: each account in the system prompt read by its tools, kept and left."""
+    counter = {"n": 0}
+
+    def use(tag, tool, args=None):
+        counter["n"] += 1
+        r = call(counter["n"], "use_source_tool", {"source": tag, "tool": tool, "arguments": args or {}})
+        if r.get("error"):
+            return None
+        try:
+            return json.loads(r["text"])
+        except ValueError:
+            return r["text"]
+
+    def keep(tag, **item):
+        counter["n"] += 1
+        return call(counter["n"], "keep_item", {"source": tag, **item})
+
+    def skip(tag, title, reason, key=None):
+        counter["n"] += 1
+        call(counter["n"], "skip_item", {"source": tag, "title": title, "reason": reason, **({"key": key} if key else {})})
+
+    said = []
+    for block in re.split(r"\n## ", system)[1:]:
+        head = re.match(r"(.+?)（source: (\S+?)）", block)
+        name, tag = head.group(1), head.group(2)
+        wants = re.search(r"想收什么：(.*)", block).group(1)
+        tools = re.findall(r"^- (\S+?)：", block, re.M)
+        kept = skipped = 0
+        if "编一条" in wants:
+            r = keep(tag, key="made-up-0001", title="编的", summary="没读到的")
+            said.append(("错误：" if r.get("error") else "") + r["text"])
+
+        def judge(title, why_not, **item):
+            nonlocal kept, skipped
+            if why_not and title not in wants:
+                skip(tag, title, why_not, item.get("key"))
+                skipped += 1
+            else:
+                keep(tag, title=title, **item)
+                kept += 1
+
+        if "list_notifications" in tools:
+            for x in use(tag, "list_notifications") or []:
+                title, url = x["subject"]["title"], x["subject"].get("url") or ""
+                link = url.replace("https://api.github.com/repos/", "https://github.com/").replace("/pulls/", "/pull/")
+                why_not = {"subscribed": "只是关注的仓库发版", "ci_activity": "CI 通过了，没什么要做的"}.get(x["reason"])
+                if title.startswith("Bump "):
+                    why_not = "机器人升级依赖"
+                judge(title, why_not, key=x["id"], summary=f"{x['reason']}：{title}", link=link, time=x["updated_at"])
+        if "notion-list-recent-pages" in tools:
+            for p in (use(tag, "notion-list-recent-pages") or {}).get("pages", []):
+                page = use(tag, "notion-fetch", {"id": p["id"]}) or {}
+                why_not = None if page.get("text") else "空白的模板页"
+                judge(p["title"], why_not, key=p["id"], summary=page.get("text") or p["title"], link=p["url"],
+                      time=page.get("page_last_edited_at", ""))
+        if "search_mail" in tools:
+            # Searched first, then the ones worth it read: a conversation found by two searches
+            # is looked at once, by what the first found.
+            found = {}
+            for query in ["category:primary newer_than:7d", "in:sent newer_than:7d", "category:promotions newer_than:7d",
+                          "category:updates newer_than:7d"]:
+                for t in use(tag, "search_mail", {"query": query}) or []:
+                    why_not = ("促销邮件" if "promotions" in query else
+                               "GitHub 的通知邮件，GitHub 那边已经收了" if "github.com" in t["from"] else None)
+                    found.setdefault(t["key"], (t, why_not))
+            for t, why_not in found.values():
+                if not why_not or t["subject"] in wants:
+                    use(tag, "read_mail", {"key": t["key"]})
+                judge(t["subject"], why_not, key=t["key"], summary=t["subject"], link=t["link"], time=t["at"])
+        if "kb_search" in tools:
+            text = use(tag, "kb_search", {"q": "发布"}) or ""
+            found = re.search(r"\S+\.md", text)
+            if found:
+                judge("发布流程", None, key=found.group(0), summary=text)
+        said.append(f"{name}：收进 {kept} 条，跳过 {skipped} 条")
+    send({"type": "done", "text": "\n".join(said)})
+
+
+def first_line():
+    """The start line, read a byte at a time: what comes after it is read as each part needs."""
+    buf = b""
+    while not buf.endswith(b"\n"):
+        c = os.read(0, 1)
+        if not c:
+            sys.exit(0)
+        buf += c
+    return json.loads(buf)
+
+
+start = first_line()
+if start.get("conversation"):
+    lines_file = []
+    if len(sys.argv) > 1:
+        with open(sys.argv[1]) as f:
+            lines_file = json.load(f)
+    converse(start, lines_file)
     sys.exit(0)
-if "巡检 Wiki" in prompt and not any(line.strip().startswith("call ") for line in prompt.splitlines()):
+with open("start.json", "w") as f:
+    json.dump(start, f, ensure_ascii=False)
+answers = []
+n = 0
+prompt = start.get("prompt", "")
+lines = []
+if len(sys.argv) > 1:
+    with open(sys.argv[1]) as f:
+        lines = json.load(f)
+for entry in lines:
+    if entry["when"] in prompt:
+        for name, args in entry.get("calls", []):
+            n += 1
+            call(n, name, args)
+        send({"type": "done", "text": entry["say"]})
+        sys.exit(0)
+if "收集他连接的账号" in start.get("system", ""):
+    collect(start["system"])
+    sys.exit(0)
+if "整理新收进的内容" in prompt and not calls_in(prompt):
+    said = []
+    n += 1
+    r = call(n, "search_items", {"words": "值得记下"})
+    found = re.search(r"^\[(\S+?)\]", r["text"], re.M)
+    if found:
+        n += 1
+        call(n, "edit_page", {"page": "看过的新内容", "kind": "topic",
+                              "add": [{"section": "概述", "text": "有一条值得记下的新内容", "refs": [{"item": found.group(1), "quote": "值得记下"}]}]})
+        n += 1
+        call(n, "skip_page", {"page": "猫", "why": "只出现过一次"})
+    said.append("整理好了" if found else "没有要记的")
+    if "到期整理的文件夹「" in prompt:
+        n, text = tidy(prompt, n)
+        said.append(text)
+    send({"type": "done", "text": "\n".join(said)})
+    sys.exit(0)
+if "合并 Wiki 的冲突" in prompt:
+    places = re.findall(r'<conflict page="([^"]+)" n="(\d+)">.*?<local>\n(.*?)</local>\n<remote>\n(.*?)</remote>', prompt, re.S)
+    if any("合并不了" in local + remote for _, _, local, remote in places):
+        send({"type": "error", "message": "合并不了"})
+        sys.exit(0)
+    picks = []
+    for page, n_, local, remote in places:
+        keep = "remote" if "以仓库为准" in remote else "local" if "以本机为准" in local else "both"
+        picks.append({"page": page, "n": int(n_), "keep": keep, "why": "看了两边"})
+    n += 1
+    r = call(n, "resolve_conflicts", {"picks": picks})
+    send({"type": "done", "text": r["text"]})
+    sys.exit(0)
+if "回看 Wiki" in prompt and not calls_in(prompt):
     n += 1
     r = call(n, "wiki_pages", {})
     found = "看过的新内容" in r["text"]
     if found:
         n += 1
-        call(n, "edit_page", {"page": "看过的新内容", "summary": "巡检时补上的摘要"})
-    send({"type": "done", "text": "巡检好了" if found else "没有要改的"})
-    sys.exit(0)
-if "search_items" in prompt and not any(line.strip().startswith("call ") for line in prompt.splitlines()):
-    n += 1
-    r = call(n, "search_items", {})
-    first = r["text"].splitlines()[0] if r["text"] else ""
-    # A promise among the items becomes a follow-up, as a real brief would note it.
-    if "答应" in r["text"]:
-        n += 1
-        call(n, "add_follow_up", {"text": "回复答应过的事"})
-    send({"type": "done", "text": "今日简报：" + first})
+        call(n, "edit_page", {"page": "看过的新内容", "summary": "回看时补上的摘要"})
+    send({"type": "done", "text": "回看好了" if found else "没有要改的"})
     sys.exit(0)
 for line in prompt.splitlines():
     line = line.strip()
     if line.startswith("wait "):
         while not os.path.exists(line[5:]):
             time.sleep(0.02)
+    if line.startswith("compact "):
+        history = start.get("history") or []
+        send({"type": "compacted", "summary": line[8:], "through": history[-1]["id"] if history else None})
     if line.startswith("fail "):
         send({"type": "error", "message": line[5:]})
         sys.exit(0)

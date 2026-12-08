@@ -4,29 +4,31 @@
 //! | Group | Tool | Level | What it does |
 //! | --- | --- | --- | --- |
 //! | items | `search_items`, `read_item` | read | read items |
-//! | accounts | `source_tools`, `use_source_tool` | read | the read-only tools of the accounts the person connected (`connectors::lookup`), only while answering |
+//! | accounts | `source_tools`, `use_source_tool` | read | the read-only tools of the accounts the person connected (`connectors::lookup`) |
 //! | wiki | `wiki_pages`, `read_page`, `wiki_search` | read | read the wiki, but its private pages |
 //! | wiki | `edit_page` | automatic, or approved first | change a page (`wiki::edit`): one commit, logged, can be undone; what the person wrote becomes a suggestion they decide on |
-//! | wiki | `skip_page` | logged | note a page it chose not to make, and why, in the wiki's `log.md` |
+//! | wiki | `skip_page` | logged | a look notes a page it chose not to make, and why, in the wiki's `log.md` |
 //! | wiki | `resolve_conflicts` | automatic | pick, for each place the wiki and the person's repository both changed, this Mac's lines, the repository's or both (`wiki::merge`); no words of its own |
 //! | follow-ups | `add_follow_up` | done then reported | note a follow-up; logged, can be taken back |
 //! | follow-ups | `update_follow_up`, `close_follow_up` | done then reported | change or close an open follow-up as what came in says; logged, can be undone |
 //! | teams | `list_teams`, `team_status` | read | the teams the person lets it see, a run it passed on |
-//! | teams | `delegate` | done then reported, or approved first | pass the person's ask on to a team (`teams`) |
+//! | teams | `delegate` | approved first | draft the person's ask for a team; it goes once they say so (`teams`) |
 //! | teams | `tell_team`, `answer_team`, `stop_team` | done then reported | the person's words to a run it passed on, their reply to its question, approval or form, or stop it |
 //! | folders | `list_folder` | read | a folder the person lets it tidy (`tidy`) |
 //! | folders | `propose_tidy` | approved first | a plan to tidy that folder; nothing changes until the person runs it from the app |
+//! | collecting | `keep_item`, `skip_item` | logged | a collection keeps what it read in a connected account as an item, or leaves it and says why (`collect`) |
 //!
 //! There is no tool to send, publish, delete for good or pay, nor to accept a team's work or run
 //! a plan; a team's approval or form goes only as the person's own reply says (`answer_team`),
-//! never on the steward's judgment. Each kind of wake gets the tools its purpose needs
-//! (`Job::may_use`): the brief reads and notes follow-ups, organizing reads and keeps the wiki, a
-//! look at a folder only has the folder's tools, an answer to the person may use them all, and
-//! only it reaches the teams.
+//! never on the steward's judgment. The conversation's agent has one set of tools whatever it
+//! answers, which changes only with what the person allows; each background wake gets what its
+//! end needs (`Job::may_use`): a look notes follow-ups, keeps the wiki and proposes a plan for a
+//! folder, the nightly review keeps the wiki and the open follow-ups true, a collection only has
+//! the accounts' read-only tools and its own, and only the conversation reaches the teams.
 // @project-doc docs/domains/20261202-steward.md#tools
 
 use super::work::{Job, Wake};
-use super::{Source, SourceKind, teams};
+use super::{Source, teams};
 use crate::db::{Item, LogData, LogEntry};
 use crate::lang::{Lang, tr};
 use crate::orchestrator::App;
@@ -50,31 +52,37 @@ const LOOKUPS_MAX: usize = 16;
 pub enum Purpose {
     Read,
     Wiki,
+    /// Noting a page a look chose not to make: only a look writes `log.md`.
+    Skip,
     FollowUp,
     /// Keeping the follow-ups already noted true: changing or closing them as what came in says.
     Keep,
-    /// The person's teams: only an answer to the person reaches them.
+    /// The person's teams: only the conversation reaches them.
     Team,
-    /// Looking things up in the person's connected accounts: only while answering them.
+    /// Looking things up in the person's connected accounts.
     Look,
-    /// A folder the person lets it tidy: a look at it, or an answer while one is allowed.
+    /// A folder the person lets it tidy.
     Folder,
     /// Settling where the wiki and the person's Git repository changed the same lines: only in a
     /// wake for it (`wiki::merge`).
     Merge,
+    /// Keeping what a collection read in a connected account, or leaving it (`collect`).
+    Collect,
 }
 
 /// What the tool `name` is for; none for a name that is no tool.
 pub fn purpose(name: &str) -> Option<Purpose> {
     Some(match name {
         "search_items" | "read_item" | "wiki_pages" | "read_page" | "wiki_search" => Purpose::Read,
-        "edit_page" | "skip_page" => Purpose::Wiki,
+        "edit_page" => Purpose::Wiki,
+        "skip_page" => Purpose::Skip,
         "add_follow_up" => Purpose::FollowUp,
         "update_follow_up" | "close_follow_up" => Purpose::Keep,
         "list_teams" | "team_status" | "delegate" | "tell_team" | "answer_team" | "stop_team" => Purpose::Team,
         "source_tools" | "use_source_tool" => Purpose::Look,
         "list_folder" | "propose_tidy" => Purpose::Folder,
         "resolve_conflicts" => Purpose::Merge,
+        "keep_item" | "skip_item" => Purpose::Collect,
         _ => return None,
     })
 }
@@ -162,8 +170,8 @@ fn all_definitions(l: Lang) -> Value {
             "edit_page",
             tr!(
                 l,
-                "改 Wiki 的一页（page 写页名），没有就新建：新建要写 kind（project、person、org、topic、journal；用户自己那一页是 me），页会放进这一类的文件夹。summary 改写摘要；add 新增条目，section 只能用这一类页的小节（read_page 会列出）；update 按 id 改写；retract 按 id 撤回并写 why；merge 把同一小节的几条合成一条（来源合在一起）；move 把你写的一条挪到对的小节，写 to 就挪到另一页（出处跟着走）；into 把这一页并进另一页（只在巡检时，这一页全是你写的、条目已经挪空，它的名字成为那一页的别名）。提到别的页用 [[页名]]，那一页要已经有。每条新内容的 refs 写这次读到的条目 id 和从它原文逐字摘的一句；用户在对话里亲口说的不写 refs，算用户写的；一次调用里两种不要混着写。用户自己写的内容你改不了，要改就写 why，会作为建议交给用户；用户不要过的建议别再提。",
-                "Change a page of the wiki (`page` is its name), or make it: a new page needs `kind` (project, person, org, topic, journal; the person's own page is me) and goes in that kind's folder. `summary` rewrites the summary; `add` adds items, `section` being one of the kind's sections (read_page lists them); `update` rewrites by id; `retract` takes out by id with `why`; `merge` makes items of one section one (their sources together); `move` puts an item of yours in the right section, or with `to` on another page (its sources go with it); `into` folds this page into another (only inspecting, a page wholly yours with its items moved out; its names become the other's). Mention another page as [[name]]; it must exist. Each new line's `refs` names an item read in this wake and a sentence copied word for word from it; what the person told you in the conversation has no refs and counts as theirs; do not mix the two in one call. What the person wrote is not yours to change: give `why` and it goes to them as a suggestion; do not suggest again what they turned down."
+                "改 Wiki 的一页（page 写页名），没有就新建：新建要写 kind（project、person、org、topic、journal；用户自己那一页是 me），页会放进这一类的文件夹。summary 改写摘要；add 新增条目，section 只能用这一类页的小节（read_page 会列出）；update 按 id 改写；retract 按 id 撤回并写 why；merge 把同一小节的几条合成一条（来源合在一起）；move 把你写的一条挪到对的小节，写 to 就挪到另一页（出处跟着走）；into 把这一页并进另一页（只在回看时，这一页全是你写的、条目已经挪空，它的名字成为那一页的别名）。提到别的页用 [[页名]]，那一页要已经有。每条新内容的 refs 写这次读到的条目 id 和从它原文逐字摘的一句；用户在对话里亲口说的不写 refs，算用户写的；一次调用里两种不要混着写。用户自己写的内容你改不了，要改就写 why，会作为建议交给用户；用户不要过的建议别再提。",
+                "Change a page of the wiki (`page` is its name), or make it: a new page needs `kind` (project, person, org, topic, journal; the person's own page is me) and goes in that kind's folder. `summary` rewrites the summary; `add` adds items, `section` being one of the kind's sections (read_page lists them); `update` rewrites by id; `retract` takes out by id with `why`; `merge` makes items of one section one (their sources together); `move` puts an item of yours in the right section, or with `to` on another page (its sources go with it); `into` folds this page into another (only reviewing, a page wholly yours with its items moved out; its names become the other's). Mention another page as [[name]]; it must exist. Each new line's `refs` names an item read in this wake and a sentence copied word for word from it; what the person told you in the conversation has no refs and counts as theirs; do not mix the two in one call. What the person wrote is not yours to change: give `why` and it goes to them as a suggestion; do not suggest again what they turned down."
             ),
             json!({
                 "page": { "type": "string" },
@@ -187,7 +195,7 @@ fn all_definitions(l: Lang) -> Value {
                     "id": { "type": "string" }, "section": { "type": "string" },
                     "to": { "type": "string", "description": tr!(l, "挪到另一页时写那一页", "Another page to move it to") },
                 }, "required": ["id", "section"] } },
-                "into": { "type": "string", "description": tr!(l, "巡检时把这一页并进的那一页", "Inspecting: the page to fold this one into") },
+                "into": { "type": "string", "description": tr!(l, "回看时把这一页并进的那一页", "Reviewing: the page to fold this one into") },
             }),
             &["page"],
         ),
@@ -248,36 +256,35 @@ fn when(ms: i64, c: &Clock) -> String {
 
 fn item_line(it: &Item, sources: &[Source], c: &Clock, l: Lang) -> String {
     let source = sources.iter().find(|s| s.id == it.source).map_or_else(|| "?".to_string(), |s| s.label(l));
-    let snippet = crate::text::one_line(&it.body, SNIPPET);
+    // What a collection said of it first, when it said something; then its own words.
+    let snippet = match it.summary.is_empty() {
+        true => crate::text::one_line(&it.body, SNIPPET),
+        false => {
+            format!("{} | {}", crate::text::one_line(&it.summary, SNIPPET), crate::text::one_line(&it.body, SNIPPET))
+        }
+    };
     format!("[{}] {} · {} · {}\n  {}", it.id, when(it.at, c), source, it.title, snippet)
 }
 
-/// How many new items a brief's or a look's prompt lists; the rest it finds with `search_items`.
-const NEW_MAX: usize = 60;
-
-/// The items that came in or changed since `since`, for a brief's or a look's prompt: they are
-/// what is new, whenever they happened. Empty when there are none.
-pub(super) fn new_items(app: &App, since: i64, l: Lang) -> Result<String> {
-    let (items, n) = app.db.items_seen_since(since, NEW_MAX)?;
+/// The items a look reads, for its prompt: what came in or changed since the last look,
+/// whenever it happened, oldest first; `more` came in after them and waits for the next look.
+/// Empty when there are none.
+pub(super) fn items_text(app: &App, items: &[Item], more: usize, l: Lang) -> Result<String> {
     if items.is_empty() {
         return Ok(String::new());
     }
     let sources = app.db.list::<Source>()?;
     let c = app.clock();
     let lines: Vec<String> = items.iter().map(|it| item_line(it, &sources, &c, l)).collect();
-    let more = match n > items.len() {
-        true => tr!(
-            l,
-            "，下面是最新的 {}，其余用 search_items 找",
-            "; the latest {} below, the rest with search_items",
-            items.len()
-        ),
-        false => String::new(),
+    let n = items.len();
+    let more = match more {
+        0 => String::new(),
+        m => tr!(l, "；之后还有 {m} 条，留给下一次", "; {m} more came in after them, for the next look"),
     };
     Ok(tr!(
         l,
-        "\n\n这段时间收进或改过的条目共 {n} 条{more}（时间是事情发生的时间，用 read_item 读全文）：\n{}",
-        "\n\nItems that came in or changed meanwhile: {n}{more} (the time is when it happened; read one in full with read_item):\n{}",
+        "\n\n上次整理以来收进或改过的条目 {n} 条{more}（时间是事情发生的时间，用 read_item 读全文）：\n{}",
+        "\n\nItems that came in or changed since the last look: {n}{more} (the time is when it happened; read one in full with read_item):\n{}",
         lines.join("\n")
     ))
 }
@@ -321,6 +328,12 @@ impl App {
         args: &Value,
         l: Lang,
     ) -> (String, bool) {
+        if wake.collecting.is_some() {
+            return match self.collect_tool(wake, name, args, l).await {
+                Ok(text) => (text, false),
+                Err(e) => (format!("{e:#}"), true),
+            };
+        }
         let p = purpose(name);
         if p.is_some_and(|p| !wake.job.may_use(p)) {
             return (tr!(l, "这次唤醒不能用 {name}。", "This wake cannot use {name}."), true);
@@ -380,15 +393,19 @@ impl App {
                     return Ok(tr!(l, "没有找到。", "Nothing found."));
                 }
                 let sources = self.db.list::<Source>()?;
-                wake.note_read(&sources, &found);
+                wake.note_read(&found);
                 let c = self.clock();
                 Ok(found.iter().map(|it| item_line(it, &sources, &c, l)).collect::<Vec<_>>().join("\n"))
             }
             "read_item" => {
                 let it = self.db.item(&s("id"))?.context("没有这个条目")?;
-                wake.note_read(&self.db.list::<Source>()?, [&it]);
+                wake.note_read([&it]);
+                let summary = match it.summary.is_empty() {
+                    true => String::new(),
+                    false => tr!(l, "收集时的摘要：{}\n\n", "Summary when collected: {}\n\n", it.summary),
+                };
                 Ok(format!(
-                    "{} · {}\n\n{}",
+                    "{} · {}\n\n{summary}{}",
                     when(it.at, &self.clock()),
                     it.title,
                     crate::text::clip(&it.body, READ_MAX)
@@ -410,18 +427,8 @@ impl App {
 }
 
 impl Wake {
-    /// The wake read these items: it may cite them in the wiki; and when any is from outside
-    /// (`sources` says it is of notifications, a folder or a connected account), a goal it writes
-    /// from now on waits for the person's go (`teams`).
-    fn note_read<'a>(&mut self, sources: &[Source], items: impl IntoIterator<Item = &'a Item>) {
-        let from_outside = |id: &str| {
-            sources.iter().any(|s| {
-                s.id == id && matches!(s.kind, SourceKind::Notifications | SourceKind::Folder | SourceKind::Connector)
-            })
-        };
-        for it in items {
-            self.outside |= from_outside(&it.source);
-            self.read.insert(it.id.clone());
-        }
+    /// The wake read these items: it may cite them in the wiki.
+    fn note_read<'a>(&mut self, items: impl IntoIterator<Item = &'a Item>) {
+        self.read.extend(items.into_iter().map(|it| it.id.clone()));
     }
 }
