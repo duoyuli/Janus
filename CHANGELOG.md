@@ -4,48 +4,32 @@ Janus 的版本按日期命名，新版本写在最上面，每节列出这一�
 
 Janus versions are named by date, newest first. Each section lists the changes of that version: what people can see, and bug fixes, performance and stability improvements (internal ones included), in Chinese and then in English. Write the section for a version in `CHANGELOG.md` before releasing it: the `Release` workflow uses that section as the GitHub Release notes and fails when there is no `## <version>` section. A release candidate (RC) gets a section too, titled with its version (`## 2026.11.27-rc.1`); when its changes ship in a stable version, merge those RC sections into the stable one. See [CI and releases](docs/operations/20261101-ci_release.md#release) for the format and the release steps. This file keeps the current month; earlier versions are archived by month in [docs/changelog/](docs/changelog/): [November 2026](docs/changelog/CHANGELOG-2026-11.md).
 
-## 2026.12.08.4-rc.3
-
-- 修复：信息源页「服务」那组的说明写全两种用法：回答你时用勾上的只读工具查；选了「也收」的，收集的 Agent 定时按你想收的去收。
-- 改进：只查不收的 MCP 服务器，卡片上「收什么」那一行后面直接有「也收它的内容…」，点开跳到「怎么用」那一步。
-- 修复：已连接账号的卡片不再同时写「收什么」和「想收什么」，只留「想收什么」。
-- 修复：重新打开已有的连接时，窗口标题写「修改「名字」」，不再是「添加远程 MCP 服务器」。
-
-- Fixed: the Services group on the sources page now explains both uses: looking things up with the read-only tools you ticked when answering you, and, for those set to collect, the collecting agent collecting what you want on a schedule.
-- Improved: an MCP server only looked into has Collect From It Too… right on its card, after what it collects; it opens the How to Use step.
-- Fixed: a connected account's card no longer shows both what it collects and what you want collected; only "What to collect" stays.
-- Fixed: re-opening a connection titles the sheet "Change “name”" instead of "Add Remote MCP Server".
-
-## 2026.12.08.4-rc.2
-
-- 修复：后台在收账号、整理或回看时，管家的对话里不再写「正在收集连接的账号…」这类话，也不再标着「在干活」：对话里只写管家回你、写简报时在做什么。整理、回看和合并 Wiki 冲突出的错改在 Wiki 那一行下面提示，收集账号出的错照旧在账号卡片上。
-- 改进：信息源页的「现在看一遍」点了以后置灰，写「正在收…」，收完再恢复；后台在整理时置灰并写「整理中」。文件夹卡片上的「现在看看」在后台有事时也置灰。悬停说明写明它也收连接的账号和设成「也收」的 MCP 服务器。
-- 改进：一天只有一份简报。同一天再点「现在写」，新写的这份替换当天那份，简报列表、操作记录和对话里那一行都只留新的。
-- 改进：只查不收的 MCP 服务器，卡片的「…」菜单里多了「也收它的内容…」，选上后写一段「想收什么」，收集的 Agent 就用勾上的工具按这段话收。
-
-- Fixed: while the background collects accounts, organizes or reviews, the Steward's conversation no longer says "Collecting the connected accounts…" or the like, nor shows it as busy; the conversation only says what the Steward is doing to answer you or write the brief. Errors from organizing, reviewing and merging wiki conflicts now show under the wiki's status line; account collection errors stay on the account's card.
-- Improved: Look Now on the sources page greys out once clicked and says "Collecting…" until it is done; while the background organizes it greys out and says "Organizing". A folder card's Look Now greys out too while the background is busy. Its tooltip says it also collects connected accounts and MCP servers set to collect.
-- Improved: one brief per day. Writing it again the same day replaces that day's brief, in the list, the log and the conversation's line.
-- Improved: an MCP server only looked into gets Collect From It Too… in its card's … menu; choose it and write what to collect, and the collecting agent collects with the tools you ticked, by those words.
-
-## 2026.12.08.4-rc.1
+## 2026.12.08.4
 
 - 改进：管家的对话是一个一直在的 Agent，不再按天截断。它记得前面说过的话和查过的东西，对话长了自己整理成摘要接着聊，对话里在整理处留一行；它回答时你补的一句会插进这一轮，一条回答答两句。清空对话时摘要一起清掉。
-- 改进：每日简报到点由 Janus 在对话里请管家写，写之前先整理一遍新收进来的内容；写好后对话里留一行「写了今天的简报」，点开在简报页看。简报页的「现在写」马上写一份。
-- 改进：外部账号由一个收集的 Agent 来收。GitHub、Gmail、Notion 和你自己的 MCP 服务器，每个都有一段「想收什么」，用平常的话写，Agent 用这个账号的只读工具查，照这段话决定收什么、跳过什么，跳过的每条写明原因；点「以后收这类」会在这段话后面加一句。连接时的预览让它真跑一遍，什么都不存。自己的 MCP 服务器现在也能选「也收」。本机的日历、提醒事项、备忘录、系统通知和 Agent 会话照旧按固定的规则读。
+- 改进：后台的事不进对话。收账号、整理和回看时，对话里不写「正在……」，也不标着「在干活」，只写管家回你、写简报时在做什么。整理、回看和合并 Wiki 冲突出的错在 Wiki 那一行下面提示，收集账号出的错在账号卡片上。
+- 改进：每日简报到点由 Janus 在对话里请管家写，写之前先整理一遍新收进来的内容；写好后对话里留一行「写了今天的简报」，点开在简报页看。一天只有一份简报：简报页的「现在写」马上写一份，同一天再写就替换当天那份，简报列表、操作记录和对话里那一行都只留新的。
+- 改进：外部账号由一个收集的 Agent 来收。GitHub、Gmail、Notion 和你自己的 MCP 服务器，每个都有一段「想收什么」，用平常的话写，Agent 用这个账号的只读工具查，照这段话决定收什么、跳过什么，跳过的每条写明原因；点「以后收这类」会在这段话后面加一句。连接时的预览让它真跑一遍，什么都不存。本机的日历、提醒事项、备忘录、系统通知和 Agent 会话照旧按固定的规则读。
+- 改进：自己的 MCP 服务器现在也能选「也收」。只查不收的服务器，卡片上有「也收它的内容…」，选上后写一段「想收什么」，收集的 Agent 就用勾上的工具按这段话收。信息源页「服务」那组的说明写明这两种用法。
+- 改进：信息源页的「现在看一遍」也收连接的账号和设成「也收」的 MCP 服务器。点了以后置灰，写「正在收…」，收完再恢复；后台在整理时置灰并写「整理中」。文件夹卡片上的「现在看看」在后台有事时也置灰。
 - 改进：跟进到了截止时间，Janus 在对话里提醒你一次，连着微信时也发到微信；团队的提问、批准、交付照旧写成团队消息。两者都不调用模型。
 - 改进：管家把事交给团队只起草。每个团队只有「不能派」和「先问我」两档，目标写成草稿列在对话上方，你点「派出」或回复「派N」才派出。原来设成「直接派」的团队升级后是「先问我」。
 - 改进：夜里的「巡检」改名「回看」，只整理已有的页；文件夹的整理方案随每次整理一起看，到期了才提。
+- 修复：重新打开已有的连接时，窗口标题写「修改「名字」」，不再是「添加远程 MCP 服务器」。
 - 移除：主动判断去掉了。系统通知的应用只分收或不收，收进来的通知在整理时记成跟进和 Wiki；「主动提醒」的开关、安静时段和「留下的事」都没有了。
 - 移除：连接账号时勾选「读什么」「只收发件人和标题」和 Gmail 与 GitHub 之间的去重设置，都由「想收什么」代替。
 - 升级说明：数据版本 74 给管家的对话加上起点和摘要，已有的对话从还在的最早一句开始。数据版本 75 删掉主动判断的数据（告诉你和汇总的消息、主动和安静时段的设置），「直接派」的团队改成「先问我」，通知应用里设成不收的去掉，每个已连接的账号填上原来的默认说法作为「想收什么」，之前跳过的记录不保留。
 
 - Improved: the Steward's conversation is one agent that stays, no longer cut off each day. It remembers what was said and what it looked up; when the conversation gets long it folds it into a summary and carries on, leaving a line where it did; something you add while it answers goes into that turn, and one answer covers both. Clearing the conversation clears the summary too.
-- Improved: at brief time Janus asks the Steward in the conversation to write the daily brief, after a look over what came in; once written, a line "Wrote today's brief" opens it on the briefs page. Write now on the briefs page writes one at once.
-- Improved: accounts are collected by a collecting agent. GitHub, Gmail, Notion and your own MCP servers each have a "What to collect" text in plain words; the agent looks through the account's read-only tools, keeps and skips by that text, and says why for each thing it skipped; Collect these adds a sentence to it. The preview when connecting runs it once and keeps nothing. Your own MCP server can now be collected too. Calendar, Reminders, Notes, notifications and agent sessions on this Mac are still read by fixed rules.
+- Improved: background work stays out of the conversation. While accounts are collected, organized or reviewed, the conversation says nothing like "Collecting…" and doesn't show the Steward as busy; it only says what the Steward is doing to answer you or write the brief. Errors from organizing, reviewing and merging wiki conflicts show under the wiki's status line; account collection errors show on the account's card.
+- Improved: at brief time Janus asks the Steward in the conversation to write the daily brief, after a look over what came in; once written, a line "Wrote today's brief" opens it on the briefs page. There is one brief per day: Write now on the briefs page writes one at once, and writing again the same day replaces that day's brief, in the list, the log and the conversation's line.
+- Improved: accounts are collected by a collecting agent. GitHub, Gmail, Notion and your own MCP servers each have a "What to collect" text in plain words; the agent looks through the account's read-only tools, keeps and skips by that text, and says why for each thing it skipped; Collect these adds a sentence to it. The preview when connecting runs it once and keeps nothing. Calendar, Reminders, Notes, notifications and agent sessions on this Mac are still read by fixed rules.
+- Improved: your own MCP server can now be collected too. A server only looked into has Collect From It Too… on its card; choose it and write what to collect, and the collecting agent collects with the tools you ticked, by those words. The Services group on the sources page explains both uses.
+- Improved: Look Now on the sources page also collects connected accounts and MCP servers set to collect. It greys out once clicked and says "Collecting…" until it is done; while the background organizes it greys out and says "Organizing". A folder card's Look Now greys out too while the background is busy.
 - Improved: when a follow-up comes due, Janus reminds you once in the conversation, and in WeChat when it is connected; a team's questions, approvals and deliveries are still team messages. Neither calls the model.
 - Improved: the Steward only drafts work for a team. Each team is either Off or Ask me; the goal is a draft above the conversation, and it goes once you click Send or reply "send N". Teams set to send at once become Ask me after upgrading.
 - Improved: the nightly check is now called the review and only tidies pages already there; a folder's tidying plan is looked at with each look over what came in, when it is due.
+- Fixed: re-opening a connection titles the sheet "Change “name”" instead of "Add Remote MCP Server".
 - Removed: proactive judging. A notification app is either collected or not, and collected notifications become follow-ups and wiki pages when looked over; the proactive reminders switch, quiet hours and the list of what was held back are gone.
 - Removed: choosing what an account reads, collecting only senders and subjects, and the Gmail and GitHub duplicate setting; "What to collect" replaces them.
 - Upgrade note: data version 74 gives the Steward's conversation a start and a summary, starting existing conversations at their earliest line still kept. Data version 75 removes proactive judging's data (its tell and digest messages, and the proactive and quiet-hours settings), turns teams set to send at once into Ask me, drops notification apps set to off, fills each connected account's "What to collect" with what it used to read by default, and does not keep what was skipped before.
