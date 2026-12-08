@@ -1,10 +1,27 @@
 import AppKit
 import UserNotifications
 
-/// System notifications for what newly waits on the person, while Janus is not in front: a
-/// request, a decision, a delivered run. Clicking one opens that run. What was already waiting
-/// when the app started is not announced again, and nothing is posted while the window is in
-/// front: the inbox and the menu bar count show it there.
+/// Something the server says is worth a system notification, worded by it (`alerts` of
+/// `GET /api/inbox`): a request, a decision, a delivered run, a chat's reply waiting for an answer.
+struct InboxAlert: Equatable {
+    /// Stable while it stands; it leaves `alerts` once handled on any client.
+    let key: String
+    let run: String
+    let title: String
+    let body: String
+
+    init(_ j: JSON) {
+        key = j["key"].str
+        run = j["run"].str
+        title = j["title"].str
+        body = j["body"].str
+    }
+}
+
+/// System notifications for what newly waits on the person, unless Janus is in front showing
+/// that very run. Clicking one opens the run. What was already waiting when the app started is
+/// not announced again; a notification is taken back once its alert is handled on any client or
+/// its run is shown in front.
 // @project-doc docs/architecture/20261031-frontend.md#notifications
 @MainActor
 final class Notifier: NSObject, UNUserNotificationCenterDelegate {
@@ -12,28 +29,44 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
 
     /// Opens a run in the main window; set by the menu bar item, which can open windows.
     var onOpen: ((String) -> Void)?
+    /// The run the main window shows; set by the menu bar item.
+    var shown: (() -> String?)?
     /// Keys seen so far; nil until the first look, which only takes note.
     private var seen: Set<String>?
+    /// What was posted and still stands: key → run.
+    private var posted: [String: String] = [:]
+
+    override init() {
+        super.init()
+        NotificationCenter.default.addObserver(forName: NSApplication.didBecomeActiveNotification, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.withdraw(run: self?.inFront) }
+        }
+    }
 
     /// Only a bundled app may post (a binary run from the build directory has no bundle id).
     private var center: UNUserNotificationCenter? {
         Bundle.main.bundleIdentifier == nil ? nil : UNUserNotificationCenter.current()
     }
 
-    /// The inbox as it stands now; anything not seen before is new.
-    func update(_ open: [InboxEntry]) {
-        let fresh = Self.fresh(open, seen: seen)
-        seen = Set(open.map(\.key))
-        // A test's app is never active: it would post (and ask leave to) on every new entry.
-        guard !fresh.isEmpty, !NSApp.isActive, !Snapshots.active, let center else { return }
+    /// The run shown in front, if Janus is.
+    private var inFront: String? { NSApp.isActive ? shown?() : nil }
+
+    /// The alerts as they stand now: post the new ones, take back the ones gone.
+    func update(_ alerts: [InboxAlert]) {
+        let (post, gone) = Self.plan(alerts, seen: seen, shown: inFront)
+        seen = Set(alerts.map(\.key))
+        take(back: gone)
+        // A test's app would post (and ask leave to) on every new alert.
+        guard !post.isEmpty, !Snapshots.active, let center else { return }
         center.delegate = self
-        let requests = fresh.map { e in
+        for a in post { posted[a.key] = a.run }
+        let requests = post.map { a in
             let c = UNMutableNotificationContent()
-            c.title = e.title
-            c.body = [e.runTitle, e.text].filter { !$0.isEmpty }.joined(separator: " · ")
+            c.title = a.title
+            c.body = a.body
             c.sound = .default
-            c.userInfo = ["run": e.run]
-            return UNNotificationRequest(identifier: e.key, content: c, trigger: nil)
+            c.userInfo = ["run": a.run]
+            return UNNotificationRequest(identifier: a.key, content: c, trigger: nil)
         }
         Task {
             guard (try? await center.requestAuthorization(options: [.alert, .sound])) == true else { return }
@@ -41,10 +74,29 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
         }
     }
 
-    /// Entries not among `seen`; none on the first look.
-    nonisolated static func fresh(_ open: [InboxEntry], seen: Set<String>?) -> [InboxEntry] {
-        guard let seen else { return [] }
-        return open.filter { !seen.contains($0.key) }
+    /// Take back what was posted for run `id`: it is open in front now.
+    func withdraw(run id: String?) {
+        guard let id else { return }
+        take(back: Set(posted.filter { $0.value == id }.keys))
+    }
+
+    private func take(back keys: Set<String>) {
+        let keys = keys.filter { posted.removeValue(forKey: $0) != nil }
+        guard !keys.isEmpty, let center else { return }
+        center.removeDeliveredNotifications(withIdentifiers: Array(keys))
+    }
+
+    /// Alerts not among `seen` and not about the run shown in front (none on the first look), and
+    /// the keys seen before that are gone now.
+    nonisolated static func plan(_ alerts: [InboxAlert], seen: Set<String>?, shown: String?) -> (post: [InboxAlert], gone: Set<String>) {
+        guard let seen else { return ([], []) }
+        let post = alerts.filter { !seen.contains($0.key) && $0.run != shown }
+        return (post, seen.subtracting(alerts.map(\.key)))
+    }
+
+    /// Posted while Janus is in front (another run is shown): still show it.
+    nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification) async -> UNNotificationPresentationOptions {
+        [.banner, .sound]
     }
 
     nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse) async {

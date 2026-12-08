@@ -8,8 +8,8 @@ use crate::lang::Lang;
 use crate::run_ops;
 use crate::run_ops::RunOp;
 use crate::run_view::{
-    Asks, Candidate, Drawn, Fold, InboxEntry, Layout, Pill, RunView, Words, fold, inbox_entries, pending, row_label,
-    row_title,
+    Alert, Asks, Candidate, Drawn, Fold, InboxEntry, Layout, Pill, RunView, Words, fold, inbox_entries, pending,
+    row_label, row_title,
 };
 use crate::status::{ChatDir, ChatPlace, RunKind, RunStatus};
 use anyhow::Result;
@@ -35,6 +35,9 @@ pub struct Inbox {
     pub workspace_counts: BTreeMap<String, usize>,
     /// What waits in each run with something in `open`, by its id.
     pub by_run: BTreeMap<String, RunWaiting>,
+    /// What the app's system notifications say: each entry of `open`, and each chat whose reply
+    /// waits for the person.
+    pub alerts: Vec<Alert>,
 }
 
 /// What waits in one run: how many of `open`, and the pill its row in the lists shows instead of
@@ -321,6 +324,7 @@ impl App {
         let workspaces = self.workspaces()?;
         let names: HashMap<String, String> = workspaces.iter().map(|w| (w.id.clone(), w.name.clone())).collect();
         let mut all = vec![];
+        let mut replies = vec![];
         let mut read = HashSet::new();
         for row in &candidates {
             let ws = crate::run_view::text(&row.config["workspace"]["id"]);
@@ -338,6 +342,7 @@ impl App {
                 None
             };
             all.extend(inbox_entries(&c, asks.as_ref(), &words));
+            replies.extend(asks.as_ref().and_then(|a| Alert::reply(row, a, lang)));
         }
         self.views.keep_only(&read);
         let keys: HashSet<String> = all.iter().map(|e| e.key.clone()).collect();
@@ -364,7 +369,8 @@ impl App {
         let workspace_counts =
             by_workspace.iter().map(|(ws, rows)| (ws.clone(), rows.iter().map(|w| w.entries.len()).sum())).collect();
         let by_run = waiting_by_run(&open, lang);
-        Ok(Inbox { open, later, next_wake, by_workspace, workspace_counts, by_run })
+        let alerts = open.iter().map(Alert::of).chain(replies).collect();
+        Ok(Inbox { open, later, next_wake, by_workspace, workspace_counts, by_run, alerts })
     }
 
     /// What waits in each workspace: `open` folded into one row per goal of the workspace (its

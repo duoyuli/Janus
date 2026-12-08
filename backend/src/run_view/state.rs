@@ -493,6 +493,16 @@ impl RunState {
         self.deliveries.last()
     }
 
+    /// The lead's reply that waits for the person: its turn is over, the agent holds the
+    /// session, and nothing the person said to it came after the reply.
+    pub fn reply_waiting(&self) -> Option<&LeadReply> {
+        let turn = self.lead_turn;
+        let reply = self.lead_reply.as_ref().filter(|_| turn.idle && !turn.person)?;
+        let said =
+            self.msgs.iter().filter(|m| m.by == "user" && m.task.is_none() && m.to == "lead").map(|m| m.seq).max();
+        (said.unwrap_or(0) < reply.seq).then_some(reply)
+    }
+
     fn drop_session(&mut self, target: SessionTarget) {
         self.inbox.retain(|r| !r.session_of(&target));
     }

@@ -42,9 +42,14 @@ import Testing
     #expect(MemoryText.source(byLead).hasPrefix("PMO · 修复导出 · "))
 }
 
-/// Only what is new since the last look is announced, and nothing on the first look.
+/// Only what is new since the last look is announced, nothing on the first look, nothing about
+/// the run shown in front; what is gone since is taken back.
 @Test func notificationsAreForWhatIsNew() {
-    func e(_ k: String) -> InboxEntry { InboxEntry(["key": JSON(k), "run": "r", "title": JSON(k), "canWait": true]) }
-    #expect(Notifier.fresh([e("a"), e("b")], seen: nil).isEmpty)
-    #expect(Notifier.fresh([e("a"), e("b")], seen: ["a"]).map(\.key) == ["b"])
+    func a(_ k: String, _ run: String = "r") -> InboxAlert { InboxAlert(["key": JSON(k), "run": JSON(run), "title": JSON(k), "body": ""]) }
+    #expect(Notifier.plan([a("a"), a("b")], seen: nil, shown: nil).post.isEmpty)
+    let next = Notifier.plan([a("a"), a("b"), a("c", "c1")], seen: ["a", "x"], shown: nil)
+    #expect(next.post.map(\.key) == ["b", "c"])
+    #expect(next.gone == ["x"])
+    // The chat the window shows in front: its reply is read there.
+    #expect(Notifier.plan([a("b"), a("c", "c1")], seen: [], shown: "c1").post.map(\.key) == ["b"])
 }

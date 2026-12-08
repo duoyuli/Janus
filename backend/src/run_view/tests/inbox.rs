@@ -330,3 +330,58 @@ fn the_service_keeps_what_the_person_did_with_each_entry() {
     assert!(marks["r2/interrupted"].ignored, "an ignored entry that is still there keeps its mark");
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// What the app's system notifications say comes from the service: an open entry with its run,
+/// and a chat whose reply waits for the person, until the person answers it.
+#[test]
+fn the_inbox_says_what_to_notify_of() {
+    let dir = crate::scratch::dir("inbox-alerts");
+    let app = crate::orchestrator::test_app(&dir);
+    let db = &app.db;
+    db.insert_run("r1", RunKind::Goal, "上线支付页", "/tmp/x", &team(), 1_000_000).unwrap();
+    db.set_run_status("r1", RunStatus::Running).unwrap();
+    let chat = json!({ "team": [{ "id": "lead", "name": "小林" }] });
+    db.insert_run("c1", RunKind::Chat, "看看日志", "/tmp/y", &chat, 2_000_000).unwrap();
+    db.set_run_status("c1", RunStatus::Running).unwrap();
+    let mut log = start();
+    log.add(ev("orchestration.accepted").actor("lead").data(json!({ "tasks": [
+        { "id": "T1", "title": "实现", "agent": "m1", "deps": [], "accept": ["能付款"] },
+    ]})));
+    log.add(ev("attempt.started").task("T1"));
+    log.add(ev("approval.requested").actor("m1").task("T1").data(json!({ "key": "a-1", "command": "npm publish" })));
+    for e in &log.events {
+        db.insert_event(e).unwrap();
+    }
+    let mut talk = Log::default();
+    talk.add(ev("run.created").actor("user").data(json!({ "kind": "chat", "goal": "" })));
+    talk.add(
+        ev("user.message")
+            .actor("user")
+            .to("lead")
+            .data(json!({ "id": "m1", "text": "看看日志", "delivery": "pending" })),
+    );
+    talk.add(ev("message.routed").to("lead").data(json!({ "id": "m1", "delivery": "prompt" })));
+    talk.add(ev("agent.message").actor("lead").data(json!({ "text": "**日志里**有两处报错\n细节在下面" })));
+    talk.add(ev("agent.status").actor("lead").data(json!({ "phase": "waiting_for_input", "turn": "idle" })));
+    let insert = |e: &Event| {
+        db.insert_event(&Event { run_id: "c1".into(), ..e.clone() }).unwrap();
+    };
+    talk.events.iter().for_each(insert);
+
+    let alerts = app.inbox(Lang::Zh, 5_000_000).unwrap().alerts;
+    let approval = alerts.iter().find(|a| a.run == "r1").expect("the open entry");
+    assert!(approval.body.starts_with("上线支付页 · "), "{approval:?}");
+    let reply = alerts.iter().find(|a| a.run == "c1").expect("the chat's reply");
+    assert_eq!(reply.key, "c1/reply-4");
+    assert_eq!((reply.title.as_str(), reply.body.as_str()), ("小林 回复了", "看看日志 · 日志里有两处报错"));
+    let en = app.inbox(Lang::En, 5_000_000).unwrap().alerts;
+    assert_eq!(en.iter().find(|a| a.run == "c1").unwrap().title, "小林 replied");
+
+    // The person answers: nothing waits on them in the chat any more.
+    talk.add(
+        ev("user.message").actor("user").to("lead").data(json!({ "id": "m2", "text": "好", "delivery": "pending" })),
+    );
+    insert(talk.events.last().unwrap());
+    assert!(!app.inbox(Lang::Zh, 5_000_000).unwrap().alerts.iter().any(|a| a.run == "c1"));
+    let _ = std::fs::remove_dir_all(&dir);
+}

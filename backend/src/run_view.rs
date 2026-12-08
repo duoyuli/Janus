@@ -44,7 +44,7 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 
 pub use board::{BoardFacts, InputMode, OpenFact, OpenKind};
 pub use card::{Pill, Tone, pending, row_label, row_title};
-pub use inbox::{Candidate, InboxEntry, inbox_entries};
+pub use inbox::{Alert, Candidate, InboxEntry, inbox_entries};
 pub use review::Review;
 pub use state::*;
 pub use words::{PermissionKind, Words};
@@ -289,7 +289,7 @@ impl Fold {
         for s in review.iter_mut().flat_map(|r| r.signals.iter_mut()) {
             words.signal(s);
         }
-        Asks { open, review, result: self.state.result().cloned() }
+        Asks { open, review, result: self.state.result().cloned(), reply: self.state.reply_waiting().cloned() }
     }
 }
 
@@ -317,6 +317,8 @@ pub struct Asks {
     pub review: Option<Review>,
     /// The latest delivery.
     pub result: Option<DeliveryView>,
+    /// The lead's reply waiting for the person (`RunState::reply_waiting`).
+    pub reply: Option<LeadReply>,
 }
 
 /// The fold over a whole log.

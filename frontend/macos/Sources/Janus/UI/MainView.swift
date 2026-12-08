@@ -178,10 +178,7 @@ struct Sidebar: View {
         }
     }
 
-    private func shown(_ id: String) -> Bool {
-        if case .run(let shown) = store.screen { return shown == id }
-        return false
-    }
+    private func shown(_ id: String) -> Bool { store.shownRun == id }
 
     /// The chats: who each one is with, its first message, and a count when something waits on
     /// the person; not whether its session is open, which comes and goes (issue #12). Every one

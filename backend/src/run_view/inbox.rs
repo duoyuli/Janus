@@ -8,7 +8,7 @@ use super::board::{OpenKind, QuickAction};
 use super::review::ReviewStage;
 use super::words::Words;
 use crate::db::RunRow;
-use crate::lang::tr;
+use crate::lang::{Lang, tr};
 use crate::status::{RunKind, RunStatus};
 use serde::Serialize;
 
@@ -45,6 +45,39 @@ pub struct InboxEntry {
     /// Put off until then (ms), by the person.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub snoozed_until: Option<i64>,
+}
+
+/// What a system notification says of something new that waits on the person
+/// (`GET /api/inbox`, `alerts`): an open entry, or a chat's reply waiting for an answer. The app
+/// posts one for each key it has not seen and takes it back once the key is gone.
+// @project-doc docs/architecture/20261031-frontend.md#notifications
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct Alert {
+    pub key: String,
+    pub run: String,
+    pub title: String,
+    pub body: String,
+}
+
+impl Alert {
+    /// Inbox entry `e`, which the person has not put off or ignored.
+    pub fn of(e: &InboxEntry) -> Alert {
+        let body = [e.run_title.as_str(), e.text.as_str()].into_iter().filter(|t| !t.is_empty()).collect::<Vec<_>>();
+        Alert { key: e.key.clone(), run: e.run.clone(), title: e.title.clone(), body: body.join(" · ") }
+    }
+
+    /// Chat `row`'s reply waiting for the person to answer (`Asks::reply`); `None` for any other run.
+    pub fn reply(row: &RunRow, asks: &Asks, lang: Lang) -> Option<Alert> {
+        let reply = asks.reply.as_ref().filter(|_| row.kind == RunKind::Chat)?;
+        let name = super::text(&row.config["team"][0]["name"]);
+        let said = crate::text::first_line(&super::plain(&reply.text));
+        Some(Alert {
+            key: format!("{}/reply-{}", row.id, reply.seq),
+            run: row.id.clone(),
+            title: tr!(lang, "{name} 回复了", "{name} replied"),
+            body: format!("{} · {said}", super::row_title(row, lang)),
+        })
+    }
 }
 
 /// The rows the inbox reads, and what it needs to know about each.

@@ -111,7 +111,7 @@ final class InboxModel {
                 await self.refresh(store)
             }
         }
-        Notifier.shared.update(open)
+        Notifier.shared.update(j["alerts"].array.map(InboxAlert.init))
     }
 
     /// Requests answered from the inbox, until the next refresh shows them gone.

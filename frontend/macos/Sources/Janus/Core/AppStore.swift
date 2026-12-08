@@ -122,6 +122,11 @@ final class AppStore {
     /// The resource library (Settings › 资源库): `items` (skills and MCP servers) and `sources`.
     var library: JSON?
     var screen: Screen?
+    /// The run the window shows, if it shows one.
+    var shownRun: String? {
+        if case .run(let id) = screen { return id }
+        return nil
+    }
     var toast: String?
     /// Why the server is not on its configured address (a taken port), if it is not.
     var serverNotice: String?
@@ -622,6 +627,7 @@ final class AppStore {
     /// Shows a page without touching the history.
     private func present(_ s: Screen) {
         if case .run(let id) = s {
+            Notifier.shared.withdraw(run: id)
             // The sidebar follows: a run opened from the inbox, a notification or another
             // workspace's page shows its own workspace's runs around it.
             if let ws = runs.first(where: { $0["id"].str == id })?["config"]["workspace"]["id"].string, !ws.isEmpty, ws != currentWorkspaceId {

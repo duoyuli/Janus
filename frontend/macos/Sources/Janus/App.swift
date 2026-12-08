@@ -60,6 +60,7 @@ struct MenuBarLabel: View {
                 QuietWindows.activate()
                 model.store?.open(.run(run))
             }
+            Notifier.shared.shown = { model.store?.shownRun }
         }
     }
 }
