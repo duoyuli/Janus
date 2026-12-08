@@ -357,6 +357,13 @@ async fn a_message_fetched_again_is_answered_once_and_receiving_resumes_from_the
         .updates
         .push_back(json!({ "ret": 0, "get_updates_buf": "c1", "msgs": [said(9, "me", "第一句", "ctx")] }));
     until("answered", || s.lock().unwrap().sent.len() == 1).await;
+    // Sent as far as Janus knows too: stopped before that, the answer is still `sending`, and the
+    // restart sends it again by design (as a loaded machine showed, 2026-12-07).
+    let said_id = app.db.messages(0).unwrap().into_iter().find(|m| m.text == "第一句").unwrap().id;
+    until("recorded as sent", || {
+        app.db.outbox(&said_id).unwrap().map(|(d, _)| d) == Some(crate::db::WeixinDelivery::Sent)
+    })
+    .await;
     // A restart: the same home, receiving again from where it was kept.
     let again = test_app_with(app.cfg.layout.home(), |c| c.weixin_url = url.clone());
     crate::testkit::stand_in_steward(&again);
@@ -1144,7 +1151,7 @@ async fn a_brief_goes_to_wechat_only_when_chosen_within_24_hours_and_else_when_t
     assert_eq!(sent[2].0, "ctx-2");
     assert!(sent[2].1.ends_with(&app.db.message(&third).unwrap().unwrap().text), "the brief first");
     assert_eq!(sent[3], ("ctx-2".to_string(), "收到".to_string()), "then the answer");
-    until("noted", || app.db.outbox(&third).unwrap().map(|(d, _)| d) == Some(WeixinDelivery::Sent)).await;
+    until("noted", || app.db.outbox(&third).unwrap().map(|(d, _)| d) == Some(crate::db::WeixinDelivery::Sent)).await;
 
     // Turned off: what waited does not go.
     context_aged(&app, 25);
@@ -1210,7 +1217,7 @@ async fn only_the_latest_brief_waiting_goes_when_the_person_writes() {
     app.weixin_resume().unwrap();
     until("sent after the start", || s.lock().unwrap().sent.len() == 4).await;
     assert_eq!(texts_sent(&s)[3].0, "ctx-2", "in the context kept");
-    until("noted", || app.db.outbox(&waiting).unwrap().map(|(d, _)| d) == Some(WeixinDelivery::Sent)).await;
+    until("noted", || app.db.outbox(&waiting).unwrap().map(|(d, _)| d) == Some(crate::db::WeixinDelivery::Sent)).await;
 }
 
 /// What a team's run asked from WeChat delivers goes back to WeChat: at once within the 24 hours,
@@ -1278,7 +1285,7 @@ async fn a_team_delivery_goes_back_where_it_was_asked() {
         assert!(m.text.contains(part), "{part}: {}", m.text);
     }
     assert_eq!(texts_sent(&s)[1], ("ctx-1".to_string(), m.text.clone()));
-    until("noted", || note_of("r-wx").unwrap().1.weixin == Some(WeixinDelivery::Sent)).await;
+    until("noted", || note_of("r-wx").unwrap().1.weixin == Some(crate::db::WeixinDelivery::Sent)).await;
     app.note_team_event(&delivered("r-wx", 5)).unwrap();
     assert_eq!(
         app.db.messages(0).unwrap().iter().filter(|m| m.kind == crate::db::MessageKind::Team).count(),
@@ -1387,5 +1394,5 @@ async fn a_note_waits_out_a_paused_token() {
     s.lock().unwrap().updates.push_back(json!({ "ret": 0, "get_updates_buf": "c2", "msgs": [] }));
     app.weixin_resume().unwrap();
     until("sent after", || s.lock().unwrap().sent.len() == 2).await;
-    until("noted", || note().weixin == Some(WeixinDelivery::Sent)).await;
+    until("noted", || note().weixin == Some(crate::db::WeixinDelivery::Sent)).await;
 }
