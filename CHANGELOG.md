@@ -4,6 +4,18 @@ Janus 的版本按日期命名，新版本写在最上面，每节列出这一�
 
 Janus versions are named by date, newest first. Each section lists the changes of that version: what people can see, and bug fixes, performance and stability improvements (internal ones included), in Chinese and then in English. Write the section for a version in `CHANGELOG.md` before releasing it: the `Release` workflow uses that section as the GitHub Release notes and fails when there is no `## <version>` section. A release candidate (RC) gets a section too, titled with its version (`## 2026.11.27-rc.1`); when its changes ship in a stable version, merge those RC sections into the stable one. See [CI and releases](docs/operations/20261101-ci_release.md#release) for the format and the release steps. This file keeps the current month; earlier versions are archived by month in [docs/changelog/](docs/changelog/): [November 2026](docs/changelog/CHANGELOG-2026-11.md).
 
+## 2026.12.08.4-rc.2
+
+- 修复：后台在收账号、整理或回看时，管家的对话里不再写「正在收集连接的账号…」这类话，也不再标着「在干活」：对话里只写管家回你、写简报时在做什么。整理、回看和合并 Wiki 冲突出的错改在 Wiki 那一行下面提示，收集账号出的错照旧在账号卡片上。
+- 改进：信息源页的「现在看一遍」点了以后置灰，写「正在收…」，收完再恢复；后台在整理时置灰并写「整理中」。文件夹卡片上的「现在看看」在后台有事时也置灰。悬停说明写明它也收连接的账号和设成「也收」的 MCP 服务器。
+- 改进：一天只有一份简报。同一天再点「现在写」，新写的这份替换当天那份，简报列表、操作记录和对话里那一行都只留新的。
+- 改进：只查不收的 MCP 服务器，卡片的「…」菜单里多了「也收它的内容…」，选上后写一段「想收什么」，收集的 Agent 就用勾上的工具按这段话收。
+
+- Fixed: while the background collects accounts, organizes or reviews, the Steward's conversation no longer says "Collecting the connected accounts…" or the like, nor shows it as busy; the conversation only says what the Steward is doing to answer you or write the brief. Errors from organizing, reviewing and merging wiki conflicts now show under the wiki's status line; account collection errors stay on the account's card.
+- Improved: Look Now on the sources page greys out once clicked and says "Collecting…" until it is done; while the background organizes it greys out and says "Organizing". A folder card's Look Now greys out too while the background is busy. Its tooltip says it also collects connected accounts and MCP servers set to collect.
+- Improved: one brief per day. Writing it again the same day replaces that day's brief, in the list, the log and the conversation's line.
+- Improved: an MCP server only looked into gets Collect From It Too… in its card's … menu; choose it and write what to collect, and the collecting agent collects with the tools you ticked, by those words.
+
 ## 2026.12.08.4-rc.1
 
 - 改进：管家的对话是一个一直在的 Agent，不再按天截断。它记得前面说过的话和查过的东西，对话长了自己整理成摘要接着聊，对话里在整理处留一行；它回答时你补的一句会插进这一轮，一条回答答两句。清空对话时摘要一起清掉。
