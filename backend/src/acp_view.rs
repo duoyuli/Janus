@@ -19,7 +19,7 @@ pub struct Turn {
     /// When each call was first reported (ms), for how long it took.
     pub started: HashMap<String, i64>,
     pub last_status: i64,
-    pub thought: String,
+    pub thought: Thought,
     pub skills_read: std::collections::HashSet<String>,
     /// The live preview (`orchestrator::live`): when the last frame went out, whether text or
     /// thought arrived since, and the running tool calls that moved since.
@@ -75,12 +75,41 @@ fn merge_patch(target: &mut Value, patch: &Value) {
     }
 }
 
+/// The agent's thinking not yet on record, and when its first piece came (ms), for how long it
+/// thought.
+#[derive(Default)]
+pub struct Thought {
+    text: String,
+    since: i64,
+}
+
+impl Thought {
+    pub fn push(&mut self, piece: &str, now: i64) {
+        if self.text.is_empty() {
+            self.since = now;
+        }
+        self.text.push_str(piece);
+    }
+
+    /// The thinking so far and how long it went on until `now` (ms), leaving nothing.
+    pub fn take(&mut self, now: i64) -> (String, i64) {
+        (std::mem::take(&mut self.text), (now - self.since).max(0))
+    }
+}
+
+impl std::ops::Deref for Thought {
+    type Target = str;
+    fn deref(&self) -> &str {
+        &self.text
+    }
+}
+
 /// The updates that are neither the agent's text nor a tool call.
 pub fn event_for(u: &Value, turn: &mut Turn) -> Option<Shown> {
     match u["sessionUpdate"].as_str()? {
         "agent_thought_chunk" => {
             if let Some(t) = u["content"]["text"].as_str() {
-                turn.thought.push_str(t);
+                turn.thought.push(t, crate::util::now_ms());
             }
             None
         }
@@ -374,7 +403,7 @@ mod tests {
             )
             .is_none()
         );
-        assert_eq!(t.thought, "想一想");
+        assert_eq!(&*t.thought, "想一想");
         let (kind, _, data) =
             event_for(&json!({ "sessionUpdate": "current_mode_update", "currentModeId": "plan" }), &mut t).unwrap();
         assert_eq!((kind.as_str(), &data["value"]), ("session.control", &json!("plan")));

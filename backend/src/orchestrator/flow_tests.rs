@@ -365,6 +365,7 @@ async fn sessions_show_what_the_agent_shows_and_take_its_controls() {
             .unwrap()
     };
     assert_eq!(one("agent.thought")["text"], "先看看 pay.js 再改。");
+    assert!(one("agent.thought")["ms"].is_i64(), "how long it thought");
     assert_eq!(one("agent.plan")["entries"].as_array().unwrap().len(), 2);
     assert_eq!(one("session.commands")["commands"][1]["name"], "review");
     assert!(

@@ -309,7 +309,7 @@ struct LivePreview: Equatable {
 }
 
 /// One event of a conversation in one line, as the server words it (`backend/src/run_view/lines.rs`).
-/// A reply or a thought has none: it is the agent's own text.
+/// A reply has none: it is the agent's own text.
 // @project-doc docs/architecture/20261206-macos_run_page.md#session_turns
 enum ServedLine {
     struct Bubble { let text: String; let images: [String]; let via: String; let insert: Bool }
@@ -352,6 +352,8 @@ enum ServedLine {
     case result(title: String, pills: [(String, Tone)], evidence: String?, risks: String?)
     case request(key: String, open: Bool, text: String, tone: Tone?, docked: String)
     case tool(Tool)
+    /// A thought folded to how long the agent thought.
+    case thought(label: String)
     case proposal(ProposalLine)
 
     init?(_ j: JSON) {
@@ -366,6 +368,7 @@ enum ServedLine {
             self = .result(title: j["title"].str, pills: j["pills"].array.map { ($0["text"].str, Tone(rawValue: $0["tone"].str) ?? .gray) },
                            evidence: j["evidence"].string, risks: j["risks"].string)
         case "request": self = .request(key: j["key"].str, open: j["open"].bool ?? false, text: j["text"].str, tone: tone, docked: j["docked"].str)
+        case "thought": self = .thought(label: j["label"].str)
         case "tool":
             self = .tool(Tool(board: j["board"].bool ?? false, tag: j["tag"].str, verb: j["verb"].str, what: j["what"].str, mono: j["mono"].bool ?? false,
                               state: Tool.State(rawValue: j["state"].str) ?? .done,

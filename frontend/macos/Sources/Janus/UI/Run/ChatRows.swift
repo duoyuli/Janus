@@ -253,33 +253,46 @@ struct ActivityRow: View {
 
     @ViewBuilder private func line(_ e: Event) -> some View {
         switch e.type {
-        case .agentThought: ThoughtLine(text: e.data["text"].str)
-        // A skill the agent read, among its calls: a line from the server.
-        case .skillUsed: ChatItem(run: run, st: st, e: e)
+        // A thought, and a skill the agent read, among its calls: as their lines say.
+        case .agentThought, .skillUsed: ChatItem(run: run, st: st, e: e)
         default: ToolRow(run: run, st: st, e: e)
         }
     }
 
 }
 
-/// The agent's thinking, quiet: its first lines, all of it a click away.
+/// The agent's thinking once on record: one line, how long it thought (`想了 12 秒`, as the server
+/// words it), all of it a click away. Stays open once the person opens it.
+// @project-doc docs/architecture/20261206-macos_run_page.md#session_turns
 struct ThoughtLine: View {
     let text: String
+    let label: String
     @Local private var open = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        Button { open.toggle() } label: {
-            Text(verbatim: text.trimmingCharacters(in: .whitespacesAndNewlines))
-                .font(.callout).italic().foregroundStyle(.secondary)
-                .lineLimit(open ? nil : 2)
-                .multilineTextAlignment(.leading)
-                .frame(maxWidth: ChatRhythm.reading, alignment: .leading)
+        VStack(alignment: .leading, spacing: 4) {
+            Button { withAnimation(Motion.quick(reduceMotion)) { open.toggle() } } label: {
+                HStack(spacing: 6) {
+                    DisclosureChevron(open: open)
+                    Text(verbatim: label).font(.callout).foregroundStyle(.secondary)
+                    Spacer(minLength: 0)
+                }
                 .contentShape(Rectangle())
+                .hoverable(6)
+            }
+            .buttonStyle(.plain)
+            .help(open ? L.text("收起思考") : L.text("展开思考"))
+            .accessibilityLabel(L.text("思考"))
+            .accessibilityValue(open ? L.text("已展开") : L.text("已收起"))
+            if open {
+                Text(verbatim: text.trimmingCharacters(in: .whitespacesAndNewlines))
+                    .font(.callout).italic().foregroundStyle(.secondary)
+                    .padding(.leading, 24)
+                    .frame(maxWidth: ChatRhythm.reading, alignment: .leading)
+                    .selectable()
+            }
         }
-        .buttonStyle(.plain)
-        .selectable()
-        .help(open ? L.text("收起思考") : L.text("展开思考"))
-        .accessibilityLabel(L.text("思考"))
     }
 }
 
@@ -320,21 +333,34 @@ struct WholeToggle: View {
     }
 }
 
-/// While a session's turn runs, the last line of its conversation: a spinner, and the newest line
-/// of the agent's thinking while it thinks. One line whatever it holds: a thought shown in full
-/// grew and then went away when it went on record (the summary level does not show recorded
-/// thoughts), and the conversation jumped at every step of the agent's work.
+/// While a session's turn runs, the last line of its conversation: a spinner, and while the agent
+/// thinks, the newest of its thinking, at most `height` tall, its top fading out. Bounded so the
+/// conversation moves by a few lines at most when the thought goes on record and folds to one
+/// line (`ThoughtLine`), instead of jumping at every step of the agent's work.
 // @project-doc docs/architecture/20261206-macos_run_page.md#live_preview
 struct WorkingLine: View {
     let thought: String
+    /// Four lines of the callout font.
+    static let height: CGFloat = 72
 
     var body: some View {
-        let line = thought.trimmingCharacters(in: .whitespacesAndNewlines).components(separatedBy: "\n").last ?? ""
-        HStack(spacing: 6) {
-            ProgressView().controlSize(.mini)
-            Text(verbatim: line).font(.callout).italic().foregroundStyle(.secondary).lineLimit(1)
+        let t = thought.trimmingCharacters(in: .whitespacesAndNewlines)
+        HStack(alignment: .top, spacing: 6) {
+            ProgressView().controlSize(.mini).frame(height: 18)
+            if !t.isEmpty {
+                let words = Text(verbatim: t).font(.callout).italic().foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                // Whole while it fits; past that, its newest lines under a fade.
+                ViewThatFits(in: .vertical) {
+                    words
+                    words.frame(height: Self.height, alignment: .bottom).clipped()
+                        .mask(LinearGradient(stops: [.init(color: .clear, location: 0), .init(color: .black, location: 0.4)], startPoint: .top, endPoint: .bottom))
+                }
+                .frame(maxHeight: Self.height)
+            }
         }
-        .frame(maxWidth: ChatRhythm.reading, minHeight: 18, maxHeight: 18, alignment: .leading)
+        .frame(maxWidth: ChatRhythm.reading, minHeight: 18, alignment: .leading)
     }
 }
 

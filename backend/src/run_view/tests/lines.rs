@@ -191,6 +191,24 @@ fn a_call_says_what_it_is_and_where_it_went() {
     assert_eq!(note_of(&v, 9), "用了 Skill：pdf");
 }
 
+/// A thought folds to how long the agent thought; one recorded before Janus timed thoughts says
+/// only that it is one.
+#[test]
+fn a_thought_says_how_long_it_took() {
+    let mut log = goal_run();
+    for d in [json!({ "text": "a", "ms": 12_400 }), json!({ "text": "b", "ms": 300 }), json!({ "text": "c" })] {
+        log.add(ev("agent.thought").actor("researcher").task("T1").data(d));
+    }
+    let v = log.view();
+    let said: Vec<String> = (5..=7)
+        .map(|s| match &v.lines[&s] {
+            Line::Thought { label } => label.clone(),
+            other => panic!("{other:?}"),
+        })
+        .collect();
+    assert_eq!(said, ["想了 12 秒", "想了一下", "思考"]);
+}
+
 /// An opened call says what its record left out of a long input or output.
 #[test]
 fn a_long_call_says_what_its_record_left_out() {

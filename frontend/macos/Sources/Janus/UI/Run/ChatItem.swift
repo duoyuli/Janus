@@ -16,7 +16,6 @@ struct ChatItem: View {
         switch st.lines[e.seq] {
         case nil:
             if e.type == .agentMessage { TextRow(events: [e] + more, reply: true) }
-            else if e.type == .agentThought { ThoughtLine(text: d["text"].str) }
         case .divider(let text, let sub, let git, let images)?:
             divider(text)
             if let sub { Text(verbatim: sub).font(.caption).foregroundStyle(.secondary).selectable() }
@@ -72,6 +71,8 @@ struct ChatItem: View {
             }
         case .tool?:
             ToolRow(run: run, st: st, e: e)
+        case .thought(let label)?:
+            ThoughtLine(text: d["text"].str, label: label)
         case .proposal(let p)?:
             ProposalCard(run: run, card: p)
         }

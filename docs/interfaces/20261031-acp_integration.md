@@ -155,7 +155,7 @@ Janus 把会话的更新转成事件（`acp_view.rs`），应用照着显示，�
 | ACP 更新 | 事件 | 说明 |
 | --- | --- | --- |
 | `agent_message_chunk` | `agent.message` | 回复文字，`data.text` 存全文，不截断（只有事件的一行摘要 `text` 截到 80 字）。连续的片段在 1 秒没有新内容、下一次工具调用或这一轮结束时写入一条，应用把同一个 Agent 连续的几条合成一个气泡 |
-| `agent_thought_chunk` | `agent.thought` | 思考，和回复同时写入，应用中默认折叠 |
+| `agent_thought_chunk` | `agent.thought` | 思考，和回复同时写入，带想了多久（`data.ms`，从第一段到 Agent 开始说话或动手），应用中折叠成一行「想了 N 秒」 |
 | `tool_call`（还没完成） | `tool.started` | 进行中的工具调用，`data.live` 为 `true`；完成后由同一 `callId` 的 `tool.call` 替换 |
 | `tool_call_update`（完成、失败或取消） | `tool.call` | 带 `data.callId`、`data.status`（`completed`、`failed`、`cancelled`；Claude Code 因这一轮被打断而停下的调用报失败并带 `_meta.claudeCode.nonExecutionKind`，记为 `cancelled`）；输入输出的摘要放不下时，完整的输入（最多前 16000 字）和输出的最后 16000 字记在 `data.full`；命令的退出码（`_meta.terminal_exit`，或 Codex 输出外层 JSON 的 `exit_code`）记在 `data.exit`，输出里只留正文；从 `tool_call` 到结束用了多久记在 `data.ms`；`locations` 记在 `data.files`；AIR 扩展的 `_meta.jetbrains.air.commandTitle` 记在 `data.about`；MCP 调用的服务器和工具（AIR 扩展的 `_meta.jetbrains.air.mcp`、Claude Code 的 `mcp__<服务器>__<工具>`、Codex 输入里的 `server` 和 `tool`）记在 `data.mcp`，经 `janus-tools` 的 `call_tool` 转出的记它转到的那个；内容里的文件改动（`diff`）记在 `data.diffs`（`path`、`old`、`new`，每一边最多约 12000 字节） |
 

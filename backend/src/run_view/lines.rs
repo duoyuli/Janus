@@ -17,8 +17,7 @@ use serde::Serialize;
 use serde_json::Value;
 use std::collections::{BTreeMap, HashMap};
 
-/// One event as its conversation shows it. A reply or a thought has none: it is the agent's own
-/// text.
+/// One event as its conversation shows it. A reply has none: it is the agent's own text.
 #[derive(Clone, Debug, Serialize)]
 #[serde(tag = "kind", rename_all = "camelCase", rename_all_fields = "camelCase")]
 pub enum Line {
@@ -76,6 +75,11 @@ pub enum Line {
         docked: String,
     },
     Tool(ToolLine),
+    /// The agent's thinking, folded to how long it thought (`想了 12 秒`); the thinking itself is
+    /// its own text.
+    Thought {
+        label: String,
+    },
     /// Digital employees a chat proposed (`roles.proposed`), new ones and changes to saved ones,
     /// as a card in the conversation: who they are, and whether the person still has them to save
     /// (`state`) or what became of them (`status`, with those created and those changed).
@@ -438,7 +442,8 @@ fn line(c: &Ctx<'_>, e: &Event, woke: Option<i64>) -> Option<Line> {
     match kind {
         EventKind::AttemptStarted => attempt_line(c, e, d),
         EventKind::RunCreated => created_line(c, e, d),
-        EventKind::AgentMessage | EventKind::AgentThought => None,
+        EventKind::AgentMessage => None,
+        EventKind::AgentThought => Some(Line::Thought { label: thought_label(d["ms"].as_i64(), l) }),
         // A session option switched, written from its data in the reader's language.
         EventKind::SessionControl => {
             let failed = truthy(&d["failed"]);
@@ -970,6 +975,16 @@ fn slept_line(c: &Ctx<'_>, e: &Event, d: &Value, woke: Option<i64>) -> Option<Li
         },
         None,
     )
+}
+
+/// A thought's folded line: how long the agent thought, when Janus timed it.
+// @project-doc docs/architecture/20261206-macos_run_page.md#session_turns
+fn thought_label(ms: Option<i64>, l: Lang) -> String {
+    match ms {
+        Some(ms) if ms >= 1000 => tr!(l, "想了 {}", "Thought for {}", duration(ms, l)),
+        Some(_) => l.pick("想了一下", "Thought briefly").into(),
+        None => l.pick("思考", "Thought").into(),
+    }
 }
 
 /// What a bubble says under a message the person took back, in place of how it went in.

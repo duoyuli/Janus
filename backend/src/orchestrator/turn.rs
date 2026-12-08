@@ -879,12 +879,14 @@ impl App {
         self.emit(run, e);
     }
 
-    /// The agent's thinking since it last spoke or acted, as one `agent.thought`.
-    pub(super) fn flush_thought(&self, run: &Run, thought: &mut String, ctx: &Ctx<'_>) {
-        let text = std::mem::take(thought);
+    /// The agent's thinking since it last spoke or acted, as one `agent.thought`, with how long it
+    /// thought (`ms`, from its first piece until now).
+    pub(super) fn flush_thought(&self, run: &Run, thought: &mut crate::acp_view::Thought, ctx: &Ctx<'_>) {
+        let (text, ms) = thought.take(now_ms());
         let text = text.trim();
         if !text.is_empty() {
-            self.show(run, (EventKind::AgentThought, clip(text, 80), json!({ "text": clip(text, 8000) })), ctx);
+            let data = json!({ "text": clip(text, 8000), "ms": ms });
+            self.show(run, (EventKind::AgentThought, clip(text, 80), data), ctx);
         }
     }
 
