@@ -129,7 +129,8 @@ fn visible(e: &Event, st: &RunState, conflicts: &[&Event]) -> bool {
 
 /// A tool call the conversation leaves out: an agent's echo of Janus's own board tools (Codex
 /// names them `mcp.janus.*`, Claude Code `mcp__janus__*`; Janus's own record is the one shown), and
-/// a call still marked running once it came back (`done`: `actor:callId`).
+/// a call still marked running once it came back (`done`: `actor:callId`), and one cancelled with
+/// its turn before it gave anything back.
 fn tool_hidden(e: &Event, done: &HashSet<String>) -> bool {
     let d = data(e);
     let tool = text(&d["tool"]);
@@ -138,7 +139,11 @@ fn tool_hidden(e: &Event, done: &HashSet<String>) -> bool {
     let echo = matches!(kind, EventKind::ToolCall | EventKind::ToolStarted)
         && !tool.starts_with("janus.")
         && (mcp(&e.text) || mcp(&tool) || text(&d["input"]).starts_with("{\"arguments\""));
-    echo || (kind == EventKind::ToolStarted && done.contains(&format!("{}:{}", e.actor, text(&d["callId"]))))
+    let empty = kind == EventKind::ToolCall
+        && d["status"] == "cancelled"
+        && text(&d["output"]).is_empty()
+        && list(&d["diffs"]).is_empty();
+    echo || empty || (kind == EventKind::ToolStarted && done.contains(&format!("{}:{}", e.actor, text(&d["callId"]))))
 }
 
 /// The events of a conversation it shows as rows: tool calls not left out, the rest visible.
@@ -505,6 +510,8 @@ pub(super) struct Options<'a> {
     pub detail: bool,
     /// The conversation's newest turn is still running.
     pub busy: bool,
+    /// A past position: its newest turn may have been running then.
+    pub replaying: bool,
     /// The session's working directory.
     pub cwd: &'a str,
     pub lang: Lang,
@@ -521,7 +528,13 @@ pub(super) fn rows(evs: &[&Event], o: &Options<'_>) -> Vec<Row> {
     let mut waits: Vec<Turn<'_>> = vec![];
     for (k, p) in parts.into_iter().enumerate() {
         let running = o.busy && Some(k) == last_turn;
-        if let Part::Turn(t) = p {
+        if let Part::Turn(mut t) = p {
+            // A turn that is over has no call still running: one started and never back was cut
+            // off with it (a turn stopped before Janus recorded such calls cancelled, an agent
+            // that died), with nothing to show.
+            if !running && !(o.replaying && Some(k) == last_turn) {
+                t.items.retain(|e| e.kind() != EventKind::ToolStarted);
+            }
             if !running && waits_only(&t) {
                 waits.push(t);
                 continue;

@@ -1,5 +1,6 @@
 //! What a finished tool call leaves on record (`tool.call`): beside the one-line summaries of its
-//! input and output, the input in full and the end of its output, each up to `FULL` characters.
+//! input and output, the input in full and the end of its output (each up to `FULL` characters),
+//! and how it ended.
 // @project-doc docs/interfaces/20261031-acp_integration.md#session_view
 
 use super::turn::{summarize_input, summarize_output, unwrap_output};
@@ -11,6 +12,20 @@ use serde_json::{Value, json};
 /// Code at 30000 characters); 16000 keeps a test run's failures and summary in a few kilobytes per
 /// call.
 pub(super) const FULL: usize = 16_000;
+
+/// How the call ended, once it did: `completed`, `failed` or `cancelled`. A call Claude Code
+/// stopped because the turn was interrupted comes back as failed with
+/// `_meta.claudeCode.nonExecutionKind`; ACP v2 says `cancelled` itself.
+pub(super) fn ended(call: &Value) -> Option<&'static str> {
+    let aborted = matches!(call["_meta"]["claudeCode"]["nonExecutionKind"].as_str(), Some("interrupted" | "cancelled"));
+    match call["status"].as_str()? {
+        "completed" => Some("completed"),
+        "failed" if aborted => Some("cancelled"),
+        "failed" => Some("failed"),
+        "cancelled" => Some("cancelled"),
+        _ => None,
+    }
+}
 
 /// The record of call `id` that ended as `status`.
 pub(super) fn record(id: &str, call: &Value, status: &str) -> Value {
@@ -122,5 +137,16 @@ mod tests {
         assert_eq!(r["full"]["input"], "{\n  \"path\": \"/w/a.rs\"\n}", "a structured input in full");
         assert!(r["full"].get("output").is_none());
         assert_eq!(output_text(&json!({ "rawOutput": { "error": { "message": "no such repo" } } })), "no such repo");
+    }
+
+    #[test]
+    fn an_interrupted_call_is_cancelled() {
+        let call = |status: &str, kind: Option<&str>| {
+            json!({ "status": status, "_meta": { "claudeCode": { "nonExecutionKind": kind } } })
+        };
+        assert_eq!(ended(&call("failed", Some("interrupted"))), Some("cancelled"));
+        assert_eq!(ended(&call("failed", Some("user-rejected"))), Some("failed"));
+        assert_eq!(ended(&call("cancelled", None)), Some("cancelled"));
+        assert_eq!(ended(&call("in_progress", None)), None);
     }
 }

@@ -314,14 +314,19 @@ struct LivePreview: Equatable {
 enum ServedLine {
     struct Bubble { let text: String; let images: [String]; let via: String; let insert: Bool }
     struct Tool {
+        /// Where the call stands, as the server says.
+        enum State: String {
+            case waiting, running, done, failed, cancelled
+            var running: Bool { self == .waiting || self == .running }
+        }
         let board: Bool
         let tag: String
         let verb: String
         let what: String
         let mono: Bool
-        let running: Bool
-        let failed: Bool
-        let waiting: Bool
+        let state: State
+        /// How it ended, or that it waits, in a word.
+        let badge: (text: String, tone: Tone)?
         let summary: String
         let files: String
         /// 「等你审批」 while the agent waits for the person to approve this call.
@@ -354,7 +359,8 @@ enum ServedLine {
         case "request": self = .request(key: j["key"].str, open: j["open"].bool ?? false, text: j["text"].str, tone: tone, docked: j["docked"].str)
         case "tool":
             self = .tool(Tool(board: j["board"].bool ?? false, tag: j["tag"].str, verb: j["verb"].str, what: j["what"].str, mono: j["mono"].bool ?? false,
-                              running: j["running"].bool ?? false, failed: j["failed"].bool ?? false, waiting: j["waiting"].bool ?? false,
+                              state: Tool.State(rawValue: j["state"].str) ?? .done,
+                              badge: j["badge"].isNull ? nil : (j["badge"]["text"].str, Tone(rawValue: j["badge"]["tone"].str) ?? .gray),
                               summary: j["summary"].str, files: j["files"].str, asks: j["asks"].str, cut: j["cut"].strings))
         case "proposal": self = .proposal(ProposalLine(j))
         default: return nil

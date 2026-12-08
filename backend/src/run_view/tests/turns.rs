@@ -53,7 +53,7 @@ fn counts(log: &Log) -> impl Fn(i64, usize) -> (usize, usize) + '_ {
 fn rows_of(log: &Log, detail: bool, busy: bool, cwd: &str) -> Vec<Row> {
     let evs: Vec<&Event> = log.events.iter().collect();
     let c = counts(log);
-    turns::rows(&evs, &Options { detail, busy, cwd, lang: Lang::Zh, counts: &c })
+    turns::rows(&evs, &Options { detail, busy, replaying: false, cwd, lang: Lang::Zh, counts: &c })
 }
 
 /// What a client shows: the rows with the person's clicks (`open`, by row id) applied.
@@ -330,6 +330,28 @@ fn echoes_and_side_facts_are_left_out() {
     log.add(call("tool.started", "调用 janus.wait，等待返回", "janus.wait"));
     let evs: Vec<&Event> = log.events.iter().collect();
     assert_eq!(turns::shown(&evs, &RunState::default(), &[]).len(), 1, "Janus's own record stays");
+}
+
+/// A call cancelled with its turn shows only when it gave something back; one started and never
+/// back is not running once its turn is over (a turn cut off before its calls were recorded, an
+/// agent that died), and shows nothing then, but stays while its turn runs and in a replay.
+#[test]
+fn cut_off_calls_show_only_what_they_gave_back() {
+    let mut log = Log::default();
+    add(&mut log, "tool.call", json!({ "callId": "c1", "tool": "execute", "input": "make", "output": "", "status": "cancelled" }));
+    add(&mut log, "tool.call", json!({ "callId": "c2", "tool": "execute", "input": "make", "output": "building…", "status": "cancelled" }));
+    let evs: Vec<&Event> = log.events.iter().collect();
+    let shown: Vec<i64> = turns::shown(&evs, &RunState::default(), &[]).iter().map(|e| e.seq).collect();
+    assert_eq!(shown, [2]);
+    let mut log = Log::default();
+    add(&mut log, "tool.call", json!({ "callId": "c1", "tool": "read", "input": "a.py", "status": "completed" }));
+    add(&mut log, "tool.started", json!({ "callId": "c2", "tool": "execute", "input": "pytest", "live": true }));
+    assert_eq!(kinds(&log, &rows_of(&log, true, true, "")), ["head:open", "activity:2:-"], "running");
+    assert_eq!(kinds(&log, &rows_of(&log, true, false, "")), ["head:open", "activity:1:-"], "over");
+    let evs: Vec<&Event> = log.events.iter().collect();
+    let c = counts(&log);
+    let replay = turns::rows(&evs, &Options { detail: true, busy: false, replaying: true, cwd: "", lang: Lang::Zh, counts: &c });
+    assert_eq!(kinds(&log, &replay), ["head:open", "activity:2:-"], "a replay shows it as it was then");
 }
 
 /// A steered message is shown where it was inserted: applying it only updates that bubble; a

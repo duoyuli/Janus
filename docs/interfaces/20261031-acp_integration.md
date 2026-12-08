@@ -157,9 +157,9 @@ Janus 把会话的更新转成事件（`acp_view.rs`），应用照着显示，�
 | `agent_message_chunk` | `agent.message` | 回复文字，`data.text` 存全文，不截断（只有事件的一行摘要 `text` 截到 80 字）。连续的片段在 1 秒没有新内容、下一次工具调用或这一轮结束时写入一条，应用把同一个 Agent 连续的几条合成一个气泡 |
 | `agent_thought_chunk` | `agent.thought` | 思考，和回复同时写入，应用中默认折叠 |
 | `tool_call`（还没完成） | `tool.started` | 进行中的工具调用，`data.live` 为 `true`；完成后由同一 `callId` 的 `tool.call` 替换 |
-| `tool_call_update`（完成或失败） | `tool.call` | 带 `data.callId`；输入输出的摘要放不下时，完整的输入（最多前 16000 字）和输出的最后 16000 字记在 `data.full`；内容里的文件改动（`diff`）记在 `data.diffs`（`path`、`old`、`new`，每一边最多约 12000 字节） |
+| `tool_call_update`（完成、失败或取消） | `tool.call` | 带 `data.callId`、`data.status`（`completed`、`failed`、`cancelled`；Claude Code 因这一轮被打断而停下的调用报失败并带 `_meta.claudeCode.nonExecutionKind`，记为 `cancelled`）；输入输出的摘要放不下时，完整的输入（最多前 16000 字）和输出的最后 16000 字记在 `data.full`；内容里的文件改动（`diff`）记在 `data.diffs`（`path`、`old`、`new`，每一边最多约 12000 字节） |
 
-同一次调用的 `tool_call_update` 合进 Janus 记着的这次调用（`acp_view::merge_call`）：没给的字段不变；`_meta` 按 JSON merge patch（RFC 7396）合并，没提到的键不变，值为 `null` 的键删除，对象逐键合并；`_meta.terminal_output_delta` 的输出接在已有输出后面，记为 `_meta.terminal_output`（整段的 `terminal_output` 直接替换）。命令的输出、实时帧里运行中的输出都从这里读。
+一轮结束时（正常返回、出错、被打断或 Run 被停止）还没回来的调用，Janus 照 ACP 对客户端的要求记为 `cancelled`（`end_calls`）。同一次调用的 `tool_call_update` 合进 Janus 记着的这次调用（`acp_view::merge_call`）：没给的字段不变；`_meta` 按 JSON merge patch（RFC 7396）合并，没提到的键不变，值为 `null` 的键删除，对象逐键合并；`_meta.terminal_output_delta` 的输出接在已有输出后面，记为 `_meta.terminal_output`（整段的 `terminal_output` 直接替换）。命令的输出、实时帧里运行中的输出都从这里读。
 | `plan` | `agent.plan` | 计划的全部条目（`content`、`status`、`priority`）；和上一份相同时不记录 |
 | `available_commands_update` | `session.commands` | 斜杠命令（`name` 不带 `/`、`description`、`hint`）；官方适配器给 AIR 客户端的 Skill 命令带 `_meta.jetbrains.air.kind: "skill"`，记为 `skill: true`，应用据此把 Skill 单独分组；和上一份相同时不记录 |
 | `current_mode_update` | `session.control` | Agent 自己切换了模式 |

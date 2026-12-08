@@ -95,6 +95,28 @@ fn tool_calls_read_as_a_verb_and_their_object() {
     }
 }
 
+/// A call's state, and its badge in a word: waiting for its first frame, failed, cancelled.
+#[test]
+fn a_call_says_how_it_ended() {
+    let mut log = goal_run();
+    log.add(ev("tool.started").actor("researcher").task("T1").text("make").data(json!({ "tool": "execute", "input": "make", "callId": "c1" })));
+    log.add(ev("tool.call").actor("researcher").task("T1").text("make").data(json!({ "tool": "execute", "input": "make", "output": "x", "status": "failed", "callId": "c2" })));
+    log.add(ev("tool.call").actor("researcher").task("T1").text("make").data(json!({ "tool": "execute", "input": "make", "output": "x", "status": "cancelled", "callId": "c3" })));
+    log.add(ev("tool.call").actor("researcher").task("T1").text("make").data(json!({ "tool": "execute", "input": "make", "status": "completed", "callId": "c4" })));
+    let v = log.view();
+    let said: Vec<(lines::CallState, Option<String>)> = (5..=8)
+        .map(|s| match &v.lines[&s] {
+            Line::Tool(t) => (t.state, t.badge.as_ref().map(|b| b.text.clone())),
+            other => panic!("{other:?}"),
+        })
+        .collect();
+    use lines::CallState as S;
+    assert_eq!(
+        said,
+        [(S::Waiting, Some("等待返回".into())), (S::Failed, Some("失败".into())), (S::Cancelled, Some("已取消".into())), (S::Done, None)]
+    );
+}
+
 /// An opened call says what its record left out of a long input or output.
 #[test]
 fn a_long_call_says_what_its_record_left_out() {

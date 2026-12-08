@@ -347,6 +347,37 @@ fn a_commands_terminal_output_is_its_output() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// A call still out when its turn ends is recorded cancelled; one the agent stopped because the
+/// turn was interrupted is cancelled too, not failed.
+#[test]
+fn calls_out_when_a_turn_ends_are_cancelled() {
+    let dir = crate::scratch::dir("calls-cancelled");
+    let app = test_app(&dir);
+    let run = test_run(1);
+    app.db.insert_run(&run.id, RunKind::Goal, &run.goal, "/tmp", &json!({}), 1).unwrap();
+    let mut rx = app.tx.subscribe();
+    let ctx = Ctx { agent: "lead", task: None, attempt: None, goal: false };
+    let (mut out, mut flushed, mut turn) = (String::new(), 0, crate::acp_view::Turn::default());
+    for id in ["c1", "c2"] {
+        let u = json!({ "sessionUpdate": "tool_call", "toolCallId": id, "title": "make", "kind": "execute", "status": "in_progress" });
+        app.on_update(&run, &u, &mut out, &mut flushed, &mut turn, &ctx);
+    }
+    let u = json!({ "sessionUpdate": "tool_call_update", "toolCallId": "c1", "status": "failed",
+        "_meta": { "claudeCode": { "toolName": "Bash", "nonExecutionKind": "interrupted" } } });
+    app.on_update(&run, &u, &mut out, &mut flushed, &mut turn, &ctx);
+    app.end_calls(&run, &mut turn, &ctx);
+    let calls: Vec<(String, String)> = std::iter::from_fn(|| rx.try_recv().ok())
+        .filter(|e| e.kind.as_str() == "tool.call")
+        .map(|e| {
+            let d = e.data.unwrap();
+            (d["callId"].as_str().unwrap().to_string(), d["status"].as_str().unwrap().to_string())
+        })
+        .collect();
+    assert_eq!(calls, [("c1".to_string(), "cancelled".to_string()), ("c2".to_string(), "cancelled".to_string())]);
+    assert!(turn.tools.is_empty());
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 #[test]
 fn long_results_are_clipped_on_the_board() {
     let items: Vec<String> = (0..5).map(|i| format!("证据{i}")).collect();

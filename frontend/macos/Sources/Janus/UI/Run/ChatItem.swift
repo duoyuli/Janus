@@ -113,7 +113,7 @@ struct ToolRow: View {
         let d = e.data
         guard case .tool(let t)? = st.lines[e.seq] else { return AnyView(EmptyView()) }
         // A call still running shows its newest frame: a title the agent filled in later, its output so far.
-        let live = t.running ? run.preview[(e.task.map(SessionTarget.task) ?? .agent(e.actor)).label]?.tools[d["callId"].str] : nil
+        let live = t.state.running ? run.preview[(e.task.map(SessionTarget.task) ?? .agent(e.actor)).label]?.tools[d["callId"].str] : nil
         let input = live.map { $0.input.isEmpty ? $0.title : $0.input } ?? (d["input"].truthy ? d["input"].str : e.text)
         let (verb, what, mono) = live.map { ($0.verb, $0.what, $0.mono) } ?? (t.verb, t.what, t.mono)
         return AnyView(VStack(alignment: .leading, spacing: 4) {
@@ -127,16 +127,16 @@ struct ToolRow: View {
                         if t.board {
                             Text(t.tag).font(.system(size: 11, design: .monospaced)).chip(.accent)
                             Text(t.what).font(.callout).lineLimit(1).truncationMode(.tail)
-                        } else if t.running {
+                        } else if t.state.running {
                             Shimmer(text: [verb, what].filter { !$0.isEmpty }.joined(separator: " "))
                         } else {
-                            if !verb.isEmpty { Text(verb).font(.callout).foregroundStyle(t.failed ? Tone.red.color : .secondary) }
+                            let failed = t.state == .failed
+                            if !verb.isEmpty { Text(verb).font(.callout).foregroundStyle(failed ? Tone.red.color : .secondary) }
                             Text(verbatim: what).font(mono ? .system(.callout, design: .monospaced) : .callout)
-                                .foregroundStyle(t.failed ? Tone.red.color : .primary).lineLimit(1).truncationMode(.tail)
+                                .foregroundStyle(failed ? Tone.red.color : .primary).lineLimit(1).truncationMode(.tail)
                         }
                         // Waiting for the person to approve it says so, not that its result is on the way.
-                        if !t.asks.isEmpty { Pill(t.asks, .amber) } else if t.waiting { Pill(L.text("等待返回"), .blue) }
-                        if t.failed { Pill(L.text("失败"), .red) }
+                        if !t.asks.isEmpty { Pill(t.asks, .amber) } else if let badge = t.badge { Pill(badge.text, badge.tone) }
                         if !t.files.isEmpty { Text(verbatim: t.files).font(.caption).foregroundStyle(.secondary) }
                     }
                     .help(input)
@@ -144,7 +144,7 @@ struct ToolRow: View {
                 }
             }
             // A running command's output so far: its last lines, as its own terminal ends.
-            if t.running, case let output = L.inWorkspace(live?.output ?? d["output"].str, st.run.cwd), !output.isEmpty {
+            if t.state.running, case let output = L.inWorkspace(live?.output ?? d["output"].str, st.run.cwd), !output.isEmpty {
                 let (tail, cut) = Self.tail(output)
                 VStack(alignment: .leading, spacing: 2) {
                     if cut { Text(L.text("更早的输出没有显示")).font(.caption2).foregroundStyle(.tertiary) }

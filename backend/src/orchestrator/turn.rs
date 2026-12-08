@@ -15,7 +15,22 @@ impl App {
         session: &mut PromptSession<'_>,
         text: &str,
         ctx: &Ctx<'_>,
+        ctl: Option<&mut Control>,
+    ) -> Result<String> {
+        let mut turn = crate::acp_view::Turn::default();
+        let out = self.stream_turn(run, session, text, ctx, ctl, &mut turn).await;
+        self.end_calls(run, &mut turn, ctx);
+        out
+    }
+
+    async fn stream_turn(
+        &self,
+        run: &Run,
+        session: &mut PromptSession<'_>,
+        text: &str,
+        ctx: &Ctx<'_>,
         mut ctl: Option<&mut Control>,
+        turn: &mut crate::acp_view::Turn,
     ) -> Result<String> {
         let PromptSession { conn, rx, sid } = session;
         let (conn, sid) = (*conn, *sid);
@@ -31,7 +46,6 @@ impl App {
         let mut prompt = send(text);
         let mut out = String::new();
         let mut flushed = 0usize;
-        let mut turn = crate::acp_view::Turn::default();
         // Goal mode: the prompt has returned but the agent's goal is still active, so the agent
         // keeps working in further turns of its own; the session is followed until it settles.
         let mut following = false;
@@ -78,7 +92,7 @@ impl App {
                 }
             };
             tokio::select! {
-                _ = live_tick => self.live_frame(run, ctx, &out[flushed..], &mut turn),
+                _ = live_tick => self.live_frame(run, ctx, &out[flushed..], turn),
                 _ = records_tick => records.poll(),
                 _ = settle => {
                     asks += 1;
@@ -101,7 +115,7 @@ impl App {
                         match msg {
                             Incoming::Notification { method, params } => {
                                 if method == "session/update" {
-                                    self.on_update(run, &params["update"], &mut out, &mut flushed, &mut turn, ctx);
+                                    self.on_update(run, &params["update"], &mut out, &mut flushed, turn, ctx);
                                 }
                             }
                             Incoming::Request { id, method, .. } => {
@@ -183,7 +197,7 @@ impl App {
                     Some(Incoming::Notification { method, params }) => {
                         heard = tokio::time::Instant::now();
                         if method == "session/update" {
-                            self.on_update(run, &params["update"], &mut out, &mut flushed, &mut turn, ctx);
+                            self.on_update(run, &params["update"], &mut out, &mut flushed, turn, ctx);
                         }
                         if following && !goal_active() {
                             self.flush_thought(run, &mut turn.thought, ctx);
@@ -738,17 +752,17 @@ impl App {
                 let id = u["toolCallId"].as_str().unwrap_or("").to_string();
                 let entry = turn.tools.entry(id.clone()).or_insert_with(|| json!({}));
                 crate::acp_view::merge_call(entry, u);
-                let status = entry["status"].as_str().unwrap_or("pending").to_string();
+                let ended = super::calls::ended(entry);
                 let title = entry["title"].as_str().unwrap_or("工具调用").to_string();
                 let phase = tool_phase(entry["kind"].as_str().unwrap_or(""), &title);
                 // A call still running is shown at once, like in the agent's own interface; its
                 // finished record (`tool.call`, same `callId`) replaces it.
-                if first && !matches!(status.as_str(), "completed" | "failed") {
+                if first && ended.is_none() {
                     let data = crate::acp_view::tool_started(&id, entry, &summarize_input(&entry["rawInput"], &title));
                     let e = ev(EventKind::ToolStarted, ctx.agent, clip(&title, 80)).data(data).scope(ctx);
                     self.emit(run, e);
                 }
-                if matches!(status.as_str(), "completed" | "failed") {
+                if let Some(status) = ended {
                     turn.live_tools.remove(&id);
                     let entry = turn.tools.remove(&id).unwrap();
                     if turn.tools.is_empty() {
@@ -758,16 +772,7 @@ impl App {
                         });
                     }
                     let edited = if status == "completed" { edited_paths(&entry, &run.cwd) } else { vec![] };
-                    let mut data = super::calls::record(&id, &entry, &status);
-                    if !edited.is_empty() {
-                        data["paths"] = json!(edited);
-                    }
-                    let diffs = crate::acp_view::diffs(&entry);
-                    if !diffs.is_empty() {
-                        data["diffs"] = json!(diffs);
-                    }
-                    let e = ev(EventKind::ToolCall, ctx.agent, clip(&title, 80)).data(data).scope(ctx);
-                    let seq = self.emit(run, e);
+                    let seq = self.record_call(run, &id, &entry, status, &edited, ctx);
                     if status == "completed" {
                         self.record_skill_reads(run, &entry, &mut turn.skills_read, ctx);
                     }
@@ -804,6 +809,31 @@ impl App {
                     self.show(run, shown, ctx);
                 }
             }
+        }
+    }
+
+    /// Record a call that ended as `status` (`tool.call`), with the files it changed (`edited`).
+    fn record_call(&self, run: &Run, id: &str, call: &Value, status: &str, edited: &[String], ctx: &Ctx<'_>) -> i64 {
+        let mut data = super::calls::record(id, call, status);
+        if !edited.is_empty() {
+            data["paths"] = json!(edited);
+        }
+        let diffs = crate::acp_view::diffs(call);
+        if !diffs.is_empty() {
+            data["diffs"] = json!(diffs);
+        }
+        let title = call["title"].as_str().unwrap_or("工具调用");
+        self.emit(run, ev(EventKind::ToolCall, ctx.agent, clip(title, 80)).data(data).scope(ctx))
+    }
+
+    /// The turn is over, however it ended: a call still not back never will be, and is recorded
+    /// cancelled, as ACP asks a client to when it cancels a turn.
+    // @project-doc docs/interfaces/20261031-acp_integration.md#session_view
+    pub(super) fn end_calls(&self, run: &Run, turn: &mut crate::acp_view::Turn, ctx: &Ctx<'_>) {
+        let mut open: Vec<(String, Value)> = turn.tools.drain().collect();
+        open.sort_by(|a, b| a.0.cmp(&b.0));
+        for (id, call) in open {
+            self.record_call(run, &id, &call, "cancelled", &[], ctx);
         }
     }
 

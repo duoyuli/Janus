@@ -153,10 +153,10 @@ pub struct ToolLine {
     pub what: String,
     /// `what` is a command or a file name, set in monospace.
     pub mono: bool,
-    pub running: bool,
-    pub failed: bool,
-    /// Started and not back yet, and no newer frame of it either.
-    pub waiting: bool,
+    pub state: CallState,
+    /// How it ended, or that it is waiting, in a word (`失败`, `已取消`, `等待返回`).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub badge: Option<Pill>,
     /// The first line of what came back, once it did.
     #[serde(skip_serializing_if = "String::is_empty")]
     pub summary: String,
@@ -169,6 +169,46 @@ pub struct ToolLine {
     /// What the opened call leaves out of its whole input or output (`data.full`), one line each.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub cut: Vec<String>,
+}
+
+crate::wire::wire_enum! {
+    /// Where a tool call stands.
+    pub enum CallState {
+        /// Started and not back yet, and no newer frame of it either.
+        Waiting = "waiting",
+        Running = "running",
+        Done = "done",
+        Failed = "failed",
+        /// Stopped with its turn before it came back.
+        Cancelled = "cancelled",
+    }
+}
+
+impl CallState {
+    /// The state of call `e` (`tool.started`, or its record) with data `d`.
+    fn of(e: &Event, d: &Value) -> CallState {
+        match (e.kind(), text(&d["status"]).as_str()) {
+            (EventKind::ToolStarted, _) if truthy(&d["live"]) => CallState::Running,
+            (EventKind::ToolStarted, _) => CallState::Waiting,
+            (_, "failed") => CallState::Failed,
+            (_, "cancelled") => CallState::Cancelled,
+            _ => CallState::Done,
+        }
+    }
+
+    fn running(self) -> bool {
+        matches!(self, CallState::Waiting | CallState::Running)
+    }
+
+    fn badge(self, l: Lang) -> Option<Pill> {
+        let (text, tone) = match self {
+            CallState::Waiting => (l.pick("等待返回", "Waiting for result"), Tone::Blue),
+            CallState::Failed => (l.pick("失败", "Failed"), Tone::Red),
+            CallState::Cancelled => (l.pick("已取消", "Cancelled"), Tone::Gray),
+            CallState::Running | CallState::Done => return None,
+        };
+        Some(Pill { text: text.into(), tone })
+    }
 }
 
 /// What a tool call does, in a word, for its kind: running or done.
@@ -895,16 +935,16 @@ fn tool(c: &Ctx<'_>, e: &Event, d: &Value) -> ToolLine {
     let l = c.words.lang;
     let cwd = &c.st.run.cwd;
     let name = text(&d["tool"]);
-    let running = e.kind() == EventKind::ToolStarted;
+    let state = CallState::of(e, d);
+    let running = state.running();
     let output = in_workspace(&text(&d["output"]), cwd);
     let input = if truthy(&d["input"]) { text(&d["input"]) } else { e.text.clone() };
-    let failed = text(&d["status"]) == "failed";
     // The first line that says something: not a Markdown fence around the output.
     let first =
         output.split('\n').find(|x| !x.trim().starts_with("```") && !x.trim().is_empty()).unwrap_or("").to_string();
     let n = list(&d["diffs"]).len();
     let files = if n > 0 { tr!(l, "改了 {n} 个文件", "Files changed: {n}") } else { String::new() };
-    let waiting = running && !truthy(&d["live"]);
+    let badge = state.badge(l);
     let asks =
         if awaits_approval(c.st, e, d) { l.pick("等你审批", "Awaiting approval").into() } else { String::new() };
     let cut = cut(&d["full"], l);
@@ -917,9 +957,8 @@ fn tool(c: &Ctx<'_>, e: &Event, d: &Value) -> ToolLine {
             verb: String::new(),
             what,
             mono: false,
-            running,
-            failed,
-            waiting,
+            state,
+            badge,
             summary: if running || said.is_empty() { String::new() } else { format!("→ {}", clip(&said, 160)) },
             files,
             asks,
@@ -933,9 +972,8 @@ fn tool(c: &Ctx<'_>, e: &Event, d: &Value) -> ToolLine {
         verb,
         what,
         mono,
-        running,
-        failed,
-        waiting,
+        state,
+        badge,
         summary: if running || first.is_empty() { String::new() } else { format!("→ {}", clip(&first, 160)) },
         files,
         asks,

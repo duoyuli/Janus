@@ -284,7 +284,8 @@ pub(super) fn sessions(st: &RunState, live: bool, replaying: bool, drawn: &Drawn
         let evs: Vec<&Event> = events.iter().filter_map(|s| drawn.events.get(s)).collect();
         let busy = f.open && live && !f.idle && !replaying;
         let shown = turns::shown(&evs, st, &conflicts);
-        let options = turns::Options { detail: drawn.detail, busy, cwd: &st.run.cwd, lang: l, counts: drawn.counts };
+        let options =
+            turns::Options { detail: drawn.detail, busy, replaying, cwd: &st.run.cwd, lang: l, counts: drawn.counts };
         let notes = evs.iter().filter_map(|e| aside::section_note(e, l).map(|n| (e.seq, n))).collect();
         let mode = mode(&f, composer, live, st.run.kind, drawn.name, l);
         let retract = if mode.enabled { aside::retractable(st, task, agent).map(Retract::of) } else { None };
