@@ -447,22 +447,21 @@ fn line(c: &Ctx<'_>, e: &Event, woke: Option<i64>) -> Option<Line> {
         // A session option switched, written from its data in the reader's language.
         EventKind::SessionControl => {
             let failed = truthy(&d["failed"]);
-            let id = text(&d["id"]);
-            let value = d["value"].as_str().map_or_else(|| d["value"].to_string(), str::to_owned);
+            let (id, value) = control_names(c, e, d);
             let said = if failed {
                 let why = text(&d["error"]);
                 // Written before the reason was kept apart: as it was written.
                 if why.is_empty() {
                     e.text.clone()
                 } else {
-                    tr!(l, "切换 {id} 没有成功：{why}", "Couldn't switch {id}: {why}")
+                    tr!(l, "切换{id}没有成功：{why}", "Couldn't switch {id}: {why}")
                 }
             } else if d["by"] != "user" {
                 tr!(l, "模式切换为 {value}", "Mode switched to {value}")
             } else if d["via"] == "mode" {
                 tr!(l, "你把模式切换为 {value}", "You switched the mode to {value}")
             } else {
-                tr!(l, "你把 {id} 切换为 {value}", "You set {id} to {value}")
+                tr!(l, "你把{id}切换为 {value}", "You set {id} to {value}")
             };
             note(format!("{} {said}", if failed { "⚠" } else { "↺" }), failed.then_some(Tone::Amber))
         }
@@ -975,6 +974,30 @@ fn slept_line(c: &Ctx<'_>, e: &Event, d: &Value, woke: Option<i64>) -> Option<Li
         },
         None,
     )
+}
+
+/// The control switched in `e` and the choice it switched to, by the names the session's latest
+/// controls before it give them (`session.controls`), else by their ids. In Chinese the control's
+/// name comes padded where it meets Latin letters (`你把 model 切换为`, `你把模型切换为`).
+fn control_names(c: &Ctx<'_>, e: &Event, d: &Value) -> (String, String) {
+    let l = c.words.lang;
+    let id = text(&d["id"]);
+    let value = d["value"].as_str().map_or_else(|| d["value"].to_string(), str::to_owned);
+    let offered = c
+        .events
+        .values()
+        .filter(|x| x.kind() == EventKind::SessionControls && x.seq < e.seq && x.actor == e.actor && x.task == e.task)
+        .max_by_key(|x| x.seq);
+    let (name, value) = offered
+        .and_then(|x| super::aside::control_names(x.data.as_ref()?, &id, &text(&d["via"]), &value, l))
+        .unwrap_or((id, value));
+    if l != Lang::Zh {
+        return (name, value);
+    }
+    let latin = |ch: Option<char>| ch.is_some_and(|ch| ch.is_ascii_alphanumeric());
+    let before = if latin(name.chars().next()) { " " } else { "" };
+    let after = if latin(name.chars().last()) { " " } else { "" };
+    (format!("{before}{name}{after}"), value)
 }
 
 /// A thought's folded line: how long the agent thought, when Janus timed it.

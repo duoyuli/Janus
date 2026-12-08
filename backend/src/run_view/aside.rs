@@ -81,6 +81,14 @@ pub fn session_controls(options: &Value, l: Lang) -> Vec<Control> {
     labelled(offered(options, l), l)
 }
 
+/// The names of control `id` (switched `via`) and of its choice `value` among session options
+/// `d` (`session.controls`), when they offer it.
+pub(super) fn control_names(d: &Value, id: &str, via: &str, value: &str, l: Lang) -> Option<(String, String)> {
+    let c = offered(d, l).into_iter().find(|c| c.id == id || (via == "mode" && c.via == "mode"))?;
+    let choice = c.options.iter().find(|o| o.value == value).map_or_else(|| value.to_string(), |o| o.name.clone());
+    Some((c.name, choice))
+}
+
 /// The model, the effort and the permission mode in session options `d`, each with more than one
 /// choice, at their current values. The agent's other options (Claude Code's Ultracode, Codex's
 /// Fast) are its own settings, not a session's: they are not offered beside a conversation.

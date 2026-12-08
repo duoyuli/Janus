@@ -671,3 +671,33 @@ fn session_switches_and_loop_failures_read_in_the_readers_language() {
     assert_eq!(note_of(&en, old), "⚠ 切换 model 没有成功：旧的", "written before the reason was kept apart");
     assert!(note_of(&en, loop_failed).ends_with("The Loop couldn't start: no agent"), "{}", note_of(&en, loop_failed));
 }
+
+/// A switch names the control and its choice as the session offered them, else by their ids.
+#[test]
+fn a_switch_names_what_the_session_offered() {
+    let mut log = chat_opened();
+    let add = |log: &mut Log, kind: &str, d: Value| {
+        log.add(ev(kind).actor("lead").to("lead").data(d));
+        log.events.len() as i64
+    };
+    let early =
+        add(&mut log, "session.control", json!({ "id": "model", "value": "opus", "via": "config", "by": "user" }));
+    add(
+        &mut log,
+        "session.controls",
+        json!({ "model": { "id": "model", "current": "a", "options": [{ "value": "opus", "name": "Claude Opus" }, { "value": "b" }] },
+                "controls": [{ "id": "mode", "category": "mode", "type": "select", "via": "mode", "current": "ask",
+                               "options": [{ "value": "ask", "name": "Ask" }, { "value": "plan", "name": "Plan Mode" }] }] }),
+    );
+    let model =
+        add(&mut log, "session.control", json!({ "id": "model", "value": "opus", "via": "config", "by": "user" }));
+    let mode = add(&mut log, "session.control", json!({ "id": "mode", "value": "plan", "via": "mode" }));
+    let failed = add(&mut log, "session.control", json!({ "id": "model", "failed": true, "error": "busy" }));
+    let v = log.view();
+    assert_eq!(note_of(&v, early), "↺ 你把 model 切换为 opus", "nothing offered yet: by its ids");
+    assert_eq!(note_of(&v, model), "↺ 你把模型切换为 Claude Opus");
+    assert_eq!(note_of(&v, mode), "↺ 模式切换为 Plan Mode");
+    assert_eq!(note_of(&v, failed), "⚠ 切换模型没有成功：busy");
+    let en = log.view_in(Lang::En, true, &json!({}));
+    assert_eq!(note_of(&en, model), "↺ You set Model to Claude Opus");
+}
