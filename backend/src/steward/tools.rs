@@ -15,6 +15,7 @@
 //! | `tell_team`, `answer_team`, `stop_team` | done then reported | the person's words to a run it passed on, or stop it |
 //! | `list_folder` | read | a folder the person lets it tidy (`tidy`) |
 //! | `propose_tidy` | approved first | a plan to tidy that folder; nothing changes until the person runs it from the app |
+//! | `resolve_conflicts` | automatic | pick, for each place the wiki and the person's repository both changed, this Mac's lines, the repository's or both (`wiki::merge`); no words of its own |
 //!
 //! There is no tool to send, publish, delete for good or pay, nor to approve or accept a team's
 //! work or run a plan. Each kind of wake gets the tools its purpose needs (`Job::may_use`): the
@@ -57,6 +58,9 @@ pub enum Purpose {
     Look,
     /// A folder the person lets it tidy: a look at it, or an answer while one is allowed.
     Folder,
+    /// Settling where the wiki and the person's Git repository changed the same lines: only in a
+    /// wake for it (`wiki::merge`).
+    Merge,
 }
 
 /// What the tool `name` is for; none for a name that is no tool.
@@ -69,6 +73,7 @@ pub fn purpose(name: &str) -> Option<Purpose> {
         "list_teams" | "team_status" | "delegate" | "tell_team" | "answer_team" | "stop_team" => Purpose::Team,
         "source_tools" | "use_source_tool" => Purpose::Look,
         "list_folder" | "propose_tidy" => Purpose::Folder,
+        "resolve_conflicts" => Purpose::Merge,
         _ => return None,
     })
 }
@@ -230,6 +235,7 @@ fn all_definitions(l: Lang) -> Value {
         all.extend(teams::definitions(l));
         all.extend(super::connectors::lookup::definitions(l));
         all.extend(super::tidy::definitions(l));
+        all.extend(super::wiki::merge::definitions(l));
     }
     all
 }
@@ -396,6 +402,7 @@ impl App {
             "update_follow_up" => self.update_follow_up(args, wake, l),
             "close_follow_up" => self.close_follow_up(args, wake, l),
             "list_folder" | "propose_tidy" => self.tidy_tool(wake, name, args, l),
+            "resolve_conflicts" => wake.merging.as_mut().context("这次唤醒没有要合并的冲突")?.take(args, l),
             other => bail!("没有这个工具：{other}"),
         }
     }

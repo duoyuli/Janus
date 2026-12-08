@@ -81,12 +81,13 @@ fn author_of(job: Job, args: &Value) -> Author {
 
 /// Whether a line `owner` wrote is not for `author` to change: the person's is never the
 /// steward's to change, and what it wrote down of what they said is theirs once it looks over
-/// what came in. A line not committed, or committed outside Janus, is the person's.
+/// what came in. A line not committed, or committed outside Janus, is the person's, and so is one
+/// only a sync wrote (an id it gave to what came in).
 fn theirs(owner: Option<Author>, author: Author) -> bool {
     match owner {
         Some(Author::Steward) => false,
         Some(Author::Relayed) => author == Author::Steward,
-        Some(Author::Person) | None => true,
+        Some(Author::Person | Author::Sync) | None => true,
     }
 }
 
@@ -285,6 +286,9 @@ impl App {
         let existing = store.resolve(&asked).and_then(|n| pages.iter().find(|p| p.name == n).cloned());
         if existing.as_ref().is_some_and(|p| p.parsed.private) {
             bail!("「{asked}」是用户的私有页：你读不到也不能改");
+        }
+        if existing.as_ref().is_some_and(|p| self.page_merging(&p.name)) {
+            bail!("「{asked}」在等和用户 Git 仓库里的改动合并：先别改它");
         }
         let (name, kind, mut lines) = match &existing {
             Some(p) => {

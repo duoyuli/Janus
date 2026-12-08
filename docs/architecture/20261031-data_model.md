@@ -178,6 +178,7 @@ $JANUS_HOME（默认 ~/.janus，权限 0700）
 | 70 | 微信回答写好、还没发出单独记为 `sending`：`steward_weixin_outbox` 里 `answer` 已有 `reply`、仍为 `pending` 的行改成 `sending`，服务启动时在 24 小时内补发，过了记为 `interrupted`。见[管家：微信](../domains/20261206-steward_weixin.md#weixin) |
 | 71 | 管家去掉「永远不读」：设置去掉 `neverOff`、`never`，`steward_skipped` 里原因是 `never` 的行删掉。见 [ADR：管家去掉「永远不读」](../decisions/20261207-steward_no_never_read.md) |
 | 72 | 管家按用户的允许整理文件夹：新建 `steward_tidy_plans`（整理方案），文件夹信息源加 `tidy`，已有的为 `off`（不整理）。见 [ADR：管家按用户的允许整理文件夹](../decisions/20261207-steward_tidies_folders.md) |
+| 73 | 管家的 Wiki 能同步到用户自己的 Git 仓库：管家的设置加上 `wikiRemote`，已有的为空（不同步）。见 [ADR：管家的 Wiki 同步到用户自己的 Git 仓库](../decisions/20261207-wiki_git_remote.md) |
 
 <a id="snapshots"></a>
 ## Run 快照

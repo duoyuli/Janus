@@ -8,8 +8,13 @@
 
 mod edit;
 pub(super) use edit::skip_page;
+pub mod merge;
 pub mod page;
+pub mod remote;
+pub use remote::{AnswerAsk, RemoteAsk};
 pub mod store;
+#[cfg(test)]
+mod sync_tests;
 #[cfg(test)]
 mod tests;
 
@@ -725,6 +730,7 @@ impl App {
             "empty": empty,
             "suggestions": self.suggestion_rows(None, l)?,
             "kinds": kinds,
+            "remote": self.remote_view(&store, c, l)?,
         });
         Ok((view, pages.len()))
     }
@@ -814,8 +820,12 @@ impl App {
             .map(|o| json!({ "name": o.name, "title": title(&o.name) }))
             .collect();
         let history = store.history(&path, HISTORY_MAX);
-        let latest_same =
-            history.first().is_some_and(|cm| store.show(&cm.sha, &path).as_deref() == Some(p.text.as_str()));
+        // Its latest change can be undone while nothing came after it: no edit, and no merge that
+        // brought the repository's changes in (`latest_commits` goes along this Mac's line).
+        let latest = store.latest_commits();
+        let latest_same = history.first().is_some_and(|cm| {
+            store.show(&cm.sha, &path).as_deref() == Some(p.text.as_str()) && latest.get(&path) == Some(&cm.sha)
+        });
         let meta = {
             let mut parts: Vec<String> = vec![];
             if let Some(cm) = history.first() {
@@ -868,6 +878,11 @@ impl App {
             "followUps": follow_ups,
             "history": history,
             "suggestions": self.suggestion_rows(Some(&path), l)?,
+            "tidy": self.kept_both(&store).contains(&path).then(|| tr!(
+                l,
+                "这一页在这台 Mac 和 Git 仓库里都改了，两边的内容都留着，请你整理",
+                "This page was changed on this Mac and in the Git repository; both are kept for you to tidy"
+            )),
             "note": if p.parsed.private {
                 tr!(l, "私有页：管家读不到也不会改", "Private: the steward never reads or changes it")
             } else {

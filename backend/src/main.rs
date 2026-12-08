@@ -140,7 +140,7 @@ async fn main() -> Result<()> {
         }
         Some("--help" | "-h") => {
             println!(
-                "janus {}: local multi-agent workspace. Run without arguments to start the server.\n`janus migrate --dry-run` previews the data upgrade without changing anything.\n`janus guide` tells an agent how to set Janus up from a terminal (`janus status`, `janus agent`, `janus role`, `janus steward`), on the running Janus.\n\nSettings (environment, else ~/.janus/config.toml): JANUS_HOME, JANUS_ADDR (addr), JANUS_NODE (node), JANUS_MAX_CONCURRENT_ATTEMPTS (max_concurrent_attempts), JANUS_MAX_RUNNING_RUNS (max_running_runs), JANUS_MAX_AGENT_SESSIONS (max_agent_sessions), JANUS_MAX_OPEN_CHATS (max_open_chats), JANUS_RUN_TOKEN_BUDGET (run_token_budget), JANUS_HOST_HOME.\nFor tests only: JANUS_LAN_HOST, JANUS_WEIXIN_URL (weixin_url), JANUS_CONNECTORS_URL (connectors_url), JANUS_MAIL_URL (mail_url), JANUS_APPLE_HELPER (apple_helper), JANUS_TRASH_DIR (trash_dir) and the JANUS_*_MS waits.\nSee docs/interfaces/20261031-configuration.md.",
+                "janus {}: local multi-agent workspace. Run without arguments to start the server.\n`janus migrate --dry-run` previews the data upgrade without changing anything.\n`janus guide` tells an agent how to set Janus up from a terminal (`janus status`, `janus agent`, `janus role`, `janus steward`), on the running Janus.\n\nSettings (environment, else ~/.janus/config.toml): JANUS_HOME, JANUS_ADDR (addr), JANUS_NODE (node), JANUS_MAX_CONCURRENT_ATTEMPTS (max_concurrent_attempts), JANUS_MAX_RUNNING_RUNS (max_running_runs), JANUS_MAX_AGENT_SESSIONS (max_agent_sessions), JANUS_MAX_OPEN_CHATS (max_open_chats), JANUS_RUN_TOKEN_BUDGET (run_token_budget), JANUS_HOST_HOME.\nFor tests only: JANUS_LAN_HOST, JANUS_WEIXIN_URL (weixin_url), JANUS_CONNECTORS_URL (connectors_url), JANUS_MAIL_URL (mail_url), JANUS_APPLE_HELPER (apple_helper), JANUS_TRASH_DIR (trash_dir), JANUS_WIKI_LOCAL_REMOTES (wiki_local_remotes) and the JANUS_*_MS waits.\nSee docs/interfaces/20261031-configuration.md.",
                 VERSION
             );
             return Ok(());
@@ -191,6 +191,7 @@ async fn main() -> Result<()> {
         mail_url: settings.mail_url.clone(),
         apple_helper: settings.apple_helper.clone(),
         trash_dir: settings.trash_dir.clone(),
+        wiki_local_remotes: settings.wiki_local_remotes,
     };
     cfg.shorten(&settings.timers);
     let app = App::new(db, cfg);
@@ -223,6 +224,9 @@ async fn main() -> Result<()> {
         minute,
         |app| async move { app.steward_tick().await },
     );
+    // The wiki and the person's Git repository, when they gave one: what changed here pushed
+    // within the minute, what changed there fetched every few minutes.
+    periodic(&app, "wiki not synced", minute.mul_f32(1.4), minute, |app| async move { app.wiki_sync(false).await });
     // What came in is judged, and what was held listed, every minute while the person is idle.
     periodic(&app, "steward notifications not judged", minute.mul_f32(1.25), minute, |app| async move {
         app.steward_judge_tick().await

@@ -12,6 +12,9 @@ same lines on stdin and stdout, and does what the prompt says instead of asking 
   reason; nothing found, nothing written.
 - The nightly inspection (its prompt says 「巡检 Wiki」) lists the pages: when 「看过的新内容」 is one,
   it rewrites that page's summary; otherwise it changes nothing.
+- A merge of the wiki's conflicts (its prompt says 「合并 Wiki 的冲突」) picks for every place
+  shown: remote when the repository's side holds 「以仓库为准」, local when this Mac's holds
+  「以本机为准」, else both; a place holding 「合并不了」 fails the wake instead.
 - A look at a folder to tidy (its prompt says 「整理文件夹「」) lists it, then proposes moving each
   `.dmg` to the Trash (group 「装过的安装包」) and each `.png` into 「截图」 (made first when it is
   not there); a change Janus refuses is left out and the rest proposed again; with nothing left,
@@ -127,6 +130,19 @@ if "整理新内容" in prompt and not any(line.strip().startswith("call ") for 
         n += 1
         call(n, "skip_page", {"page": "猫", "why": "只出现过一次"})
     send({"type": "done", "text": "整理好了" if found else "没有要记的"})
+    sys.exit(0)
+if "合并 Wiki 的冲突" in prompt:
+    places = re.findall(r'<conflict page="([^"]+)" n="(\d+)">.*?<local>\n(.*?)</local>\n<remote>\n(.*?)</remote>', prompt, re.S)
+    if any("合并不了" in local + remote for _, _, local, remote in places):
+        send({"type": "error", "message": "合并不了"})
+        sys.exit(0)
+    picks = []
+    for page, n_, local, remote in places:
+        keep = "remote" if "以仓库为准" in remote else "local" if "以本机为准" in local else "both"
+        picks.append({"page": page, "n": int(n_), "keep": keep, "why": "看了两边"})
+    n += 1
+    r = call(n, "resolve_conflicts", {"picks": picks})
+    send({"type": "done", "text": r["text"]})
     sys.exit(0)
 if "整理文件夹「" in prompt and not any(line.strip().startswith("call ") for line in prompt.splitlines()):
     source = re.search(r"信息源 id (\S+?)，", prompt).group(1)

@@ -493,6 +493,10 @@ async fn the_steward_answers_the_app_on_this_mac_only() {
         ("POST", "/api/steward/weixin/cancel"),
         ("DELETE", "/api/steward/weixin"),
         ("GET", "/api/steward/images/u1/1"),
+        ("POST", "/api/steward/wiki/remote"),
+        ("DELETE", "/api/steward/wiki/remote"),
+        ("POST", "/api/steward/wiki/remote/sync"),
+        ("POST", "/api/steward/wiki/remote/answer"),
     ] {
         let m = reqwest::Method::from_bytes(method.as_bytes()).unwrap();
         let r = phone(http().request(m.clone(), format!("{lan}{path}"))).json_body(&json!({})).send().await.unwrap();

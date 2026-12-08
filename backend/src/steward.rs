@@ -54,7 +54,7 @@ mod tools;
 mod view;
 pub mod weixin;
 pub mod wiki;
-pub use wiki::{PageRestore, PageSave};
+pub use wiki::{AnswerAsk, PageRestore, PageSave, RemoteAsk};
 pub mod work;
 pub use work::MessageAsk;
 
@@ -283,6 +283,9 @@ pub struct Settings {
     /// Who else the person is (an address, a name), besides what their connected accounts say:
     /// what is theirs is told from what others said to them.
     pub me: Vec<String>,
+    /// The Git repository the wiki is kept in sync with, as the person gave it; none for none
+    /// (`wiki::remote`).
+    pub wiki_remote: Option<String>,
 }
 
 /// Before anything is saved: a brief every morning at 08:30, changed or turned off on the briefs
@@ -304,6 +307,7 @@ impl Default for Settings {
             key_version: String::new(),
             teams: Default::default(),
             me: vec![],
+            wiki_remote: None,
         }
     }
 }
@@ -490,6 +494,8 @@ pub struct StewardState {
     /// Held while the wiki's files and history are written, by the steward, the person's
     /// routes, or the minute's commit of what they wrote elsewhere: one change at a time.
     pub(crate) wiki: Mutex<()>,
+    /// How keeping the wiki in sync with the person's Git repository goes (`wiki::remote`).
+    pub(crate) wiki_sync: wiki::remote::WikiSync,
     /// Held while a goal goes to a team or a draft is decided, from the check to the record: a
     /// draft sent and declined at once, or a follow-up sent twice, does one of them.
     pub(crate) delegating: Mutex<()>,
@@ -752,6 +758,7 @@ impl App {
         self.steward.collected.lock().unwrap().clear();
         self.steward.failure.lock().unwrap().clear();
         self.steward.tidy_tried.lock().unwrap().clear();
+        *self.steward.wiki_sync.state.lock().unwrap() = Default::default();
         // Set up again, it starts afresh: the first look a month back, tonight's inspection.
         *self.steward.organized.lock().unwrap() = None;
         *self.steward.looked.lock().unwrap() = None;

@@ -467,6 +467,11 @@ pub const MIGRATIONS: &[Migration] = &[
             Step::Add { at: Target::Config("steward_source"), field: "tidy", default: || serde_json::json!("off") },
         ],
     },
+    Migration {
+        version: 73,
+        name: "管家的 Wiki 能同步到你自己的 Git 仓库：设置加上仓库地址（wikiRemote），已有的都是没有连接（空值）",
+        steps: &[Step::Add { at: Target::Config("steward"), field: "wikiRemote", default: || serde_json::Value::Null }],
+    },
 ];
 
 /// The data version this build reads and writes.

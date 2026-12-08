@@ -334,6 +334,12 @@ impl Layout {
         self.tmp().join("steward")
     }
 
+    /// Where the wiki's merge with the person's Git repository is made (a worktree of the wiki's
+    /// repository), so the wiki's own files never hold a merge half done; emptied with `tmp/`.
+    pub fn wiki_merge_tmp(&self) -> PathBuf {
+        self.tmp().join("wiki-merge")
+    }
+
     /// The sidecar's install output and its processes' stderr, appended.
     pub fn steward_log(&self) -> PathBuf {
         self.logs().join("steward.log")

@@ -56,6 +56,10 @@ pub struct Settings {
     /// `JANUS_TRASH_DIR`. Empty, the default, for the system's Trash. Only the tests set it, so
     /// nothing they tidy reaches the person's Trash.
     pub trash_dir: String,
+    /// Whether the steward's wiki may be kept in sync with a repository in a folder on this Mac
+    /// (`file://` or a path), besides https and ssh: `JANUS_WIKI_LOCAL_REMOTES=1`. Only the tests
+    /// set it, to a bare repository of their own.
+    pub wiki_local_remotes: bool,
     /// The waits the end-to-end tests shorten (`Timers`).
     pub timers: Timers,
 }
@@ -162,6 +166,7 @@ pub fn read() -> Settings {
         mail_url: pick("JANUS_MAIL_URL", "mail_url", ""),
         apple_helper: pick("JANUS_APPLE_HELPER", "apple_helper", ""),
         trash_dir: pick("JANUS_TRASH_DIR", "trash_dir", ""),
+        wiki_local_remotes: pick("JANUS_WIKI_LOCAL_REMOTES", "wiki_local_remotes", "") == "1",
         lan_host: lan_host(std::env::var_os("JANUS_LAN_HOST").map(|v| v.to_string_lossy().into_owned()).as_deref()),
         timers: {
             let millis = |env: &str| parse_millis(std::env::var(env).ok().as_deref());

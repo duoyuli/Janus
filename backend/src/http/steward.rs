@@ -46,6 +46,9 @@ pub(super) fn routes() -> Router<Arc<App>> {
         .route("/api/steward/drafts/{id}/decline", post(decline_draft))
         .route("/api/steward/wiki/page", get(wiki_page).put(save_page).delete(delete_page))
         .route("/api/steward/wiki/page/restore", post(restore_page))
+        .route("/api/steward/wiki/remote", post(connect_remote).delete(disconnect_remote))
+        .route("/api/steward/wiki/remote/sync", post(sync_remote))
+        .route("/api/steward/wiki/remote/answer", post(answer_remote))
         .route("/api/steward/suggestions/{id}/accept", post(accept_suggestion))
         .route("/api/steward/suggestions/{id}/dismiss", post(dismiss_suggestion))
         .route("/api/steward/follow-ups/{id}", put(edit_follow_up).delete(drop_follow_up))
@@ -335,4 +338,20 @@ pub(super) struct CallbackQuery {
 async fn oauth_callback(State(app): State<Arc<App>>, Params(q): Params<CallbackQuery>) -> axum::response::Html<String> {
     let ok = !q.code.is_empty() && app.oauth_callback(&q.code, &q.state, q.iss.as_deref()).await;
     axum::response::Html(crate::steward::connectors::callback_page(ok, app.language()))
+}
+
+async fn connect_remote(State(app): State<Arc<App>>, Body(ask): Body<steward::RemoteAsk>) -> ApiResult {
+    reply(app.connect_wiki_remote(ask).await?)
+}
+
+async fn disconnect_remote(State(app): State<Arc<App>>) -> ApiResult {
+    reply(app.disconnect_wiki_remote().await?)
+}
+
+async fn sync_remote(State(app): State<Arc<App>>) -> ApiResult {
+    reply(app.sync_wiki_now().await?)
+}
+
+async fn answer_remote(State(app): State<Arc<App>>, Body(ask): Body<steward::AnswerAsk>) -> ApiResult {
+    reply(app.answer_wiki_remote(ask).await?)
 }

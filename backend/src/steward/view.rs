@@ -26,6 +26,7 @@ fn log_line(e: &LogEntry, l: Lang) -> String {
             let who = match w.author {
                 Author::Steward => tr!(l, "改了", "Changed"),
                 Author::Person | Author::Relayed => tr!(l, "你改了", "You changed"),
+                Author::Sync => tr!(l, "同步了", "Synced"),
             };
             let page = super::wiki::store::title(&w.page);
             tr!(l, "{who}「{page}」：{}", "{who} {page}: {}", w.line)
@@ -240,6 +241,7 @@ impl App {
             (_, Some(Job::Test)) => Some(tr!(l, "正在试连模型…", "Trying the model…")),
             (_, Some(Job::Judge)) => Some(tr!(l, "正在看刚来的事…", "Looking at what just came in…")),
             (_, Some(Job::Tidy)) => Some(tr!(l, "正在看文件夹怎么整理…", "Looking at how to tidy a folder…")),
+            (_, Some(Job::Merge)) => Some(tr!(l, "正在合并 Wiki 的冲突…", "Merging the wiki's conflicts…")),
             _ => None,
         };
         let failure = match &install {
@@ -251,7 +253,7 @@ impl App {
             // morning is not taken for the answer just given.
             _ => {
                 let failure = self.steward.failure.lock().unwrap();
-                [Job::Reply, Job::Test, Job::Brief, Job::Organize, Job::Inspect, Job::Tidy]
+                [Job::Reply, Job::Test, Job::Brief, Job::Organize, Job::Inspect, Job::Tidy, Job::Merge]
                     .iter()
                     .filter_map(|&j| failure.get(&j).map(|f| (j, f)))
                     .max_by_key(|(_, f)| f.at)
@@ -596,6 +598,7 @@ fn failed_line(job: Job, why: &str, when: &str, l: Lang) -> String {
         Job::Test => tr!(l, "试连模型", "Trying the model"),
         Job::Judge => tr!(l, "判断刚来的事", "Judging what came in"),
         Job::Tidy => tr!(l, "看文件夹怎么整理", "Looking at a folder to tidy"),
+        Job::Merge => tr!(l, "合并 Wiki 的冲突", "Merging the wiki's conflicts"),
     };
     tr!(l, "{when} {what}没做成：{why}", "{what} failed ({when}): {why}")
 }

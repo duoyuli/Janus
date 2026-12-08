@@ -22,6 +22,10 @@ wire_enum! {
         Person = "person@janus.local",
         /// The steward, writing what the person said in the conversation.
         Relayed = "relayed@janus.local",
+        /// Janus, bringing in what changed in the person's Git repository (`remote`): a merge,
+        /// and the item ids it gives. What only it wrote counts as the person's, so taking two
+        /// sides together never makes the person's words the steward's.
+        Sync = "sync@janus.local",
     }
 }
 
@@ -37,6 +41,7 @@ impl Author {
             Author::Steward => tr!(l, "管家", "Steward"),
             Author::Person => tr!(l, "你", "You"),
             Author::Relayed => tr!(l, "你（经管家）", "You (via the steward)"),
+            Author::Sync => tr!(l, "同步", "Sync"),
         }
     }
 }
@@ -195,7 +200,7 @@ impl Store {
     /// Commit what changed at `paths` (relative to the folder; all of it when empty) as `author`,
     /// with the index written again; the commit, or none when nothing changed.
     pub fn commit(&self, paths: &[&str], author: Author, message: &str) -> Result<Option<String>> {
-        self.write_file(INDEX, &self.index())?;
+        self.refresh_index()?;
         // Only these paths: what the person staged elsewhere (their own git plugin) stays theirs.
         let mut only: Vec<&str> = vec!["--"];
         if paths.is_empty() {
@@ -217,6 +222,7 @@ impl Store {
             Author::Steward => "Janus steward",
             Author::Person => "Person",
             Author::Relayed => "Person (via steward)",
+            Author::Sync => "Janus sync",
         };
         // Only the staged paths among them: a path with nothing to commit would stop git.
         let mut commit = vec!["commit", "-q", "-m", message, "--"];
@@ -284,7 +290,7 @@ impl Store {
     /// out (`[[页#^i7]]`) never comes to mean a new one.
     pub fn next_id(&self, name: &str, parsed: &Parsed) -> u32 {
         let rel = format!("{name}.md");
-        let history = crate::git::output(&self.dir, &["log", "-p", "--format=", "--", &rel]);
+        let history = crate::git::output(&self.dir, &["log", "--all", "-p", "--format=", "--", &rel]);
         let ever = history
             .split(" ^i")
             .skip(1)
@@ -298,11 +304,21 @@ impl Store {
     }
 
     /// The latest commit of each page, by its path: a change can be undone while it is its
-    /// page's latest and the file has not changed since (`pending`).
+    /// page's latest and the file has not changed since (`pending`). Along this Mac's own line of
+    /// commits, a merge counting as changing what it brought in.
     pub fn latest_commits(&self) -> std::collections::HashMap<String, String> {
         let out = crate::git::output(
             &self.dir,
-            &["-c", "core.quotepath=false", "log", "--no-renames", "--format=%x1e%H", "--name-only"],
+            &[
+                "-c",
+                "core.quotepath=false",
+                "log",
+                "--first-parent",
+                "--diff-merges=first-parent",
+                "--no-renames",
+                "--format=%x1e%H",
+                "--name-only",
+            ],
         );
         let mut latest = std::collections::HashMap::new();
         for block in out.split('\u{1e}') {
@@ -319,7 +335,16 @@ impl Store {
     pub fn pages_of(&self, sha: &str) -> Vec<String> {
         let out = crate::git::output(
             &self.dir,
-            &["-c", "core.quotepath=false", "show", "--no-renames", "--name-only", "--format=", sha],
+            &[
+                "-c",
+                "core.quotepath=false",
+                "show",
+                "--diff-merges=first-parent",
+                "--no-renames",
+                "--name-only",
+                "--format=",
+                sha,
+            ],
         );
         out.lines()
             .filter_map(|l| l.trim().strip_suffix(".md"))
@@ -376,10 +401,15 @@ impl Store {
     }
 }
 
-const INDEX: &str = "index.md";
+pub(super) const INDEX: &str = "index.md";
 const LOG: &str = "log.md";
 
 impl Store {
+    /// Write `index.md` again from the pages as they are.
+    pub(super) fn refresh_index(&self) -> Result<()> {
+        self.write_file(INDEX, &self.index())
+    }
+
     /// A file of Janus's own at the top, written whole.
     fn write_file(&self, file: &str, text: &str) -> Result<()> {
         let path = self.dir.join(file);

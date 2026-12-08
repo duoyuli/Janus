@@ -72,6 +72,7 @@
 │   ├── janus.addr                   # 服务实际监听的地址，开始监听时写下，janus 命令据此找到服务
 │   ├── agents/<agent>/              # Agent 的 TMPDIR，配置检查用的空目录
 │   ├── steward/                   # 管家 sidecar 的工作目录、HOME 和 TMPDIR
+│   ├── wiki-merge/                  # 管家的 Wiki 和 Git 仓库合并时用的工作树，合并完就删
 │   ├── host-probe/                  # 设置里「试一条命令」以 Agent 的方式运行的沙箱（home/ 镜像用户目录，tmp/）
 │   └── servers/<资源>/              # MCP 服务器的 TMPDIR，预先准备时的工作目录
 └── logs/

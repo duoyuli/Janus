@@ -61,6 +61,9 @@ pub enum Job {
     /// Looking at one folder the person lets it tidy, to propose a plan (`tidy`): no tools but the
     /// folder's.
     Tidy,
+    /// Settling where the wiki and the person's Git repository changed the same lines
+    /// (`wiki::merge`): reading the wiki and picking a side, nothing else.
+    Merge,
 }
 
 impl Job {
@@ -77,7 +80,8 @@ impl Job {
             Job::Organize => matches!(p, Read | Wiki | Keep),
             Job::Inspect => matches!(p, Read | Wiki | Keep),
             Job::Tidy => matches!(p, Folder),
-            Job::Reply => true,
+            Job::Merge => matches!(p, Read | Merge),
+            Job::Reply => p != Merge,
             Job::Test | Job::Judge => false,
         }
     }
@@ -144,6 +148,8 @@ pub(crate) struct Wake {
     pub tidy: Option<String>,
     /// The plan it proposed: one a wake.
     pub planned: Option<String>,
+    /// The conflicts a merge wake settles, and what it picked so far.
+    pub merging: Option<super::wiki::merge::Merging>,
 }
 
 impl Wake {
@@ -160,6 +166,7 @@ impl Wake {
             wiki_lines: vec![],
             tidy: None,
             planned: None,
+            merging: None,
         }
     }
 }
@@ -488,7 +495,8 @@ impl App {
         Ok(json!({ "reply": text, "took": tr!(l, "用时 {secs:.1} 秒", "took {secs:.1} s") }))
     }
 
-    /// Every minute: write the daily brief once its time has come and today has none yet; else
+    /// Every minute: settle the conflicts with the person's Git repository when some wait; else
+    /// write the daily brief once its time has come and today has none yet; else
     /// inspect the wiki once a night (late, when the Mac slept through 03:00); else look at a
     /// folder to tidy once its day or week has passed; else look over what came in once the
     /// person's interval has passed.
@@ -498,6 +506,10 @@ impl App {
         let s = self.steward_settings()?;
         if !self.steward_ready(&s) || self.steward.doing.lock().unwrap().is_some() {
             return Ok(());
+        }
+        // Conflicts with the person's repository hold its sync back: settled before anything else.
+        if self.merge_due() {
+            return self.steward_merge().await;
         }
         if let Some(at) = s.brief_at.map(super::DayMinute::get) {
             let (midnight, minute) = self.clock().today();

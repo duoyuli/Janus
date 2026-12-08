@@ -1,5 +1,5 @@
 {
-  "dataVersion": 72,
+  "dataVersion": 73,
   "tables": [
     "CREATE INDEX events_type_ts ON events (type, ts)",
     "CREATE INDEX memories_workspace ON memories (workspace, updated_at)",
@@ -170,7 +170,8 @@
       "proactive",
       "quietFrom",
       "quietTo",
-      "teams"
+      "teams",
+      "wikiRemote"
     ],
     "steward_source": [
       "apps",
