@@ -86,6 +86,20 @@ def chats(ctx, c):
         c(st["run"]["lastReply"] == want, f"应用：回复里的表格和代码块按块显示（{st['run']['lastReply']}）")
         c(drawn(ctx.app.picture(f"{chat}-markdown")), f"应用：带表格的回复画出来了（{chat}-markdown.png）")
 
+    # A notice from the agent and a turn it stopped short are lines Janus words, the same in the app.
+    short = "[notice] [stop:max_tokens] 写长一点"
+    h.act("message", agent="lead", text=short)
+    wait(lambda: replied(short) and h.has("turn.stopped"), "数字员工提醒了一句、这一轮停在长度上限", 60)
+    view = ctx.api("GET", f"/api/runs/{chat}/view?session=agent:lead")
+    lines = [view["lines"].get(str(r["seq"]), {}) for r in view["sessions"]["agent:lead"]["rows"] if r["kind"] == "item"]
+    notes = [{"text": l["text"], "tone": l.get("tone")} for l in lines if l.get("kind") == "note"]
+    said = [n for n in notes if "MCP server unavailable" in n["text"] or "长度上限" in n["text"]]
+    c([n["tone"] for n in said] == ["amber", "amber"] and "接着写" in said[-1]["text"],
+      f"服务端：提醒和停在半截各是一行橙色的说明，并说可以怎么办（{said}）")
+    if ctx.app:
+        st = ctx.ui(c, chat, lambda r, s: r["conversations"]["agent:lead"]["notes"] == notes,
+                    "提醒和停在半截的说明在会话里，和服务端一致")
+
     # A long reply with a wide table, taller than the window: the table stays inside the message,
     # the rows do not overlap, and the view lands on the newest row instead of the list's estimate
     # of where the end is (which left an empty view).

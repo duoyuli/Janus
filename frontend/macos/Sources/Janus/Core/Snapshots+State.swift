@@ -303,6 +303,11 @@ extension Snapshots {
                             guard case .item(let e, _) = row, case .bubbles(let items)? = s.lines[e.seq] else { return [] }
                             return items.map { ["text": JSON($0.text), "via": JSON($0.via)] }
                         }),
+                        // Janus's own one-line notes shown, as the server words and colours them.
+                        "notes": JSON.array(ChatCard.rows(run: r, st: s, info: info, target: target).flatMap { row -> [JSON] in
+                            guard case .item(let e, _) = row, case .note(let text, let tone)? = s.lines[e.seq] else { return [] }
+                            return [["text": JSON(text), "tone": JSON(tone?.rawValue)]]
+                        }),
                         "preview": ["text": JSON(live?.text ?? ""), "tools": JSON(live?.tools.count ?? 0)],
                         // The context meter beside the session's controls, as drawn.
                         "meter": info.usage.map { JSON($0.meter) } ?? .null,
