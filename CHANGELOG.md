@@ -4,6 +4,18 @@ Janus 的版本按日期命名，新版本写在最上面，每节列出这一�
 
 Janus versions are named by date, newest first. Each section lists the changes of that version: what people can see, and bug fixes, performance and stability improvements (internal ones included), in Chinese and then in English. Write the section for a version in `CHANGELOG.md` before releasing it: the `Release` workflow uses that section as the GitHub Release notes and fails when there is no `## <version>` section. A release candidate (RC) gets a section too, titled with its version (`## 2026.11.27-rc.1`); when its changes ship in a stable version, merge those RC sections into the stable one. See [CI and releases](docs/operations/20261101-ci_release.md#release) for the format and the release steps. This file keeps the current month; earlier versions are archived by month in [docs/changelog/](docs/changelog/): [November 2026](docs/changelog/CHANGELOG-2026-11.md).
 
+## 2026.12.08.6
+
+- 修复：管家写 Wiki 时没认出 GitHub 的 OAuth 令牌和应用令牌（`gho_`、`ghs_` 开头），这类令牌可能被写进 Wiki；现在和团队记忆用同一套检查，都会拒绝。
+- 修复：审批、表单或协作者的提问刚出现就去处理，偶尔会提示「没有等待中的决定」；现在先挂上等待，再显示出来。
+- 修复：对话的旧会话加载不了、要重开 Agent 时，这期间发出的消息可能丢掉，新会话收不到；现在留给新会话，按发送的顺序送进去。
+- 改进：清理技术债。删掉没有客户端在用的接口和数据：读 MCP 服务器值的旧接口（编辑器早已改用草稿接口，返回凭据的接口少了一个）、Run 视图里没人读的看板结论、交接和决定列表（服务端每来一个事件都要算一遍）、`/api/meta` 里没人读的两项；合并服务端和 Mac 应用里重复的代码，用字符串表示的状态改成类型；端到端测试里几处偶发失败的原因一并修掉。
+
+- Fixed: when writing the wiki, the Steward did not recognize GitHub OAuth and app tokens (starting `gho_` or `ghs_`), so such a token could end up in it; it now uses the same check as the team memory, and both refuse them.
+- Fixed: acting on an approval, a form or a collaborator's question the moment it appeared could fail with "no decision waiting"; the decision now waits before it is shown.
+- Fixed: when a chat's old session could not be loaded and its agent had to start again, a message sent meanwhile could be lost; it now goes to the new session, in the order sent.
+- Improved: technical debt cleared. Removed what no client used: the old route reading an MCP server's values (the editor has long used the draft route, so one fewer route returns credentials), the run view's board results, handoffs and decisions nobody read (worked out on every event), and two unread fields of `/api/meta`. Repeated code in the server and the Mac app is shared, states held as strings are typed, and the causes of a few intermittent end-to-end failures are fixed.
+
 ## 2026.12.08.5
 
 - 改进：自己加的 MCP 服务器，卡片上多了「也收」开关，一键在「只查不收」和「也收」之间切换。打开后马上收一遍，卡片上直接改「想收什么」；关掉回到只查，写过的「想收什么」留着。原来的「也收它的内容…」去掉了。
