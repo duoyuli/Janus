@@ -4,6 +4,14 @@ Janus 的版本按日期命名，新版本写在最上面，每节列出这一�
 
 Janus versions are named by date, newest first. Each section lists the changes of that version: what people can see, and bug fixes, performance and stability improvements (internal ones included), in Chinese and then in English. Write the section for a version in `CHANGELOG.md` before releasing it: the `Release` workflow uses that section as the GitHub Release notes and fails when there is no `## <version>` section. A release candidate (RC) gets a section too, titled with its version (`## 2026.11.27-rc.1`); when its changes ship in a stable version, merge those RC sections into the stable one. See [CI and releases](docs/operations/20261101-ci_release.md#release) for the format and the release steps. This file keeps the current month; earlier versions are archived by month in [docs/changelog/](docs/changelog/): [November 2026](docs/changelog/CHANGELOG-2026-11.md).
 
+## 2026.12.07.4
+
+- 新增：管家帮你收拾文件夹。展开文件夹信息源的卡片，在「让管家整理」里选「每天」或「每周」（默认不整理，只读），它就按这个间隔看一眼这个文件夹，提一份整理方案：装过的安装包移到废纸篓、截图归到一处、乱放的文件挪进该去的地方。「现在看看」马上看一次。方案出现在管家对话的上方和文件夹卡片上，打开后按类列出每一项和执行时不会做的事，不想要的取消勾选，点一下执行；执行前按文件夹现在的样子再查一遍，提方案之后改过的、最近 7 天动过的不进废纸篓，不覆盖已有的文件，跳过的写明原因。没有永久删除：移走的进系统废纸篓，能在 Finder 里放回。做完在「操作记录」里可以整份撤销。执行只能在 Mac 应用里点，微信和手机网页都不行。
+- 升级说明：数据版本 72 加整理方案的表，已有的文件夹都是「不整理」。
+
+- New: the Steward tidies your folders. Open a folder source's card and choose Daily or Weekly under Let the steward tidy (it only reads the folder by default); it then looks at the folder on that schedule and proposes a plan: installers you already used go to the Trash, screenshots go together, stray files move where they belong. Look now looks at once. The plan shows above the Steward chat and on the folder's card; open it to see each change grouped by kind and what running it never does, untick what you don't want, and run the rest in one click. Each change is checked again against the folder as it is: anything changed since the plan, or in the last 7 days, stays out of the Trash, nothing is overwritten, and what was left alone says why. Nothing is deleted for good: what goes goes to the system Trash, where the Finder can put it back. The whole plan can be undone from the log. Plans run only from the Mac app, never from WeChat or the phone.
+- Upgrade note: data version 72 adds a table for tidying plans; every folder you already have starts with no tidying.
+
 ## 2026.12.07.3
 
 - 移除：管家去掉「永远不读」。验证码、密码和安全提醒、银行和账单、含证件号或卡号的内容不再被挡住，在信息源收的范围里就和别的内容一样收进来、发给你配置的模型。「设置 › 管家 › 隐私」里的这张卡片、连接表单里的说明和信息源卡片上「今天有几条永远不读」都去掉了。不想让管家看到的，就不加那个信息源、不给那个应用选档，或在连接器上不收那一类。「管家认得的你」照旧，通讯录、短信和照片照旧不读。
