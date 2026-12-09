@@ -4,6 +4,20 @@ Janus 的版本按日期命名，新版本写在最上面，每节列出这一�
 
 Janus versions are named by date, newest first. Each section lists the changes of that version: what people can see, and bug fixes, performance and stability improvements (internal ones included), in Chinese and then in English. Write the section for a version in `CHANGELOG.md` before releasing it: the `Release` workflow uses that section as the GitHub Release notes and fails when there is no `## <version>` section. A release candidate (RC) gets a section too, titled with its version (`## 2026.11.27-rc.1`); when its changes ship in a stable version, merge those RC sections into the stable one. See [CI and releases](docs/operations/20261101-ci_release.md#release) for the format and the release steps. This file keeps the current month; earlier versions are archived by month in [docs/changelog/](docs/changelog/): [November 2026](docs/changelog/CHANGELOG-2026-11.md).
 
+## 2026.12.09.3
+
+- 改进：出错时说清楚发生了什么、该怎么办、去哪里改。每条报错都按同一个样子显示：标题、下一步要做的事、直接去处理的按钮（如「去设置 › 数字员工」「去设置 › 管家」「重试」），工具的原话收在「详细信息」里，可以复制。不是你造成的问题可以点「反馈这个问题」，内容先填进「设置 › 反馈」，你看过、改过再提交。
+- 改进：认得出的常见错误直接写怎么解决，包括 Agent 没登录或额度用完、网络不通、代理或证书拦截、Git 推送被拒、运行组件安装失败、连接的账号要重新登录或受限、读系统通知缺少完整磁盘访问、手机访问的端口被占用。任务、子任务、每次尝试、配置检查、资源库更新、管家和 Wiki 同步的失败都按这个样子显示。
+- 改进：操作失败的提示出现在窗口右上角，一直留到你点 × 关掉，不会没看完就消失。和 Janus 服务断开超过几秒时只提示一次，重新连上后自动收起。
+- 改进：Janus 服务没能启动、应用内更新失败时，也写明原因和下一步；服务没启动时，「反馈这个问题」直接打开 GitHub 的新建 issue 页。
+- 修复：管家用 Anthropic 格式、地址以 `/v1` 结尾时调用模型返回 404，却看不出要改什么（#21）。现在会写明实际请求的地址，并说明去「设置 › 管家」去掉末尾的 `/v1`；地址、模型名、密钥、限流和服务商故障也分别说明该改哪一项。
+
+- Improved: errors now say what happened, what to do, and where to fix it. Every error has the same layout: a title, the next step, buttons that take you there (such as "Open Settings › Digital Employees", "Open Settings › Steward" or "Try Again"), and the tool's own words under Details, ready to copy. When the fault isn't yours, "Report This Problem" fills in Settings › Feedback for you to read and edit before submitting.
+- Improved: common errors say how to fix them: an agent signed out or out of quota, no network, a proxy or certificate in the way, a rejected Git push, a failed runtime install, a connected account that needs to sign in again or is limited, no Full Disk Access to read system notifications, and the phone-access port taken. Failures of runs, subtasks, attempts, setup checks, library updates, the steward and wiki sync all use this layout.
+- Improved: a failed action shows at the top right of the window and stays until you close it with ×, so it doesn't vanish before you've read it. Losing the Janus service for more than a few seconds is said once, and the notice clears itself when the service is back.
+- Improved: when the Janus service fails to start or an in-app update fails, the app says why and what to do next; with no service, "Report This Problem" opens GitHub's new-issue page.
+- Fixed: with the Anthropic format and an address ending in `/v1`, the steward's model calls failed with a 404 that didn't say what to change (#21). The steward now shows the address it requested and says to drop the trailing `/v1` in Settings › Steward; a wrong address, model name or key, rate limits and provider outages each say which setting to check.
+
 ## 2026.12.09.2
 
 - 修复：改动很大的任务（例如生成了一整个目录、几十万个文件）在「团队」里审阅 diff 时窗口打不开。现在审阅窗口先列出前 500 个文件，顶部可以按路径搜索，其余文件选中或点「显示」时再读；一个文件最多显示前 2000 行，过长的一行截短，完整内容到工作目录查看。审阅意见照常落在原来的那一行上。
