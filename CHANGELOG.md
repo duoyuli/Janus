@@ -4,6 +4,12 @@ Janus 的版本按日期命名，新版本写在最上面，每节列出这一�
 
 Janus versions are named by date, newest first. Each section lists the changes of that version: what people can see, and bug fixes, performance and stability improvements (internal ones included), in Chinese and then in English. Write the section for a version in `CHANGELOG.md` before releasing it: the `Release` workflow uses that section as the GitHub Release notes and fails when there is no `## <version>` section. A release candidate (RC) gets a section too, titled with its version (`## 2026.11.27-rc.1`); when its changes ship in a stable version, merge those RC sections into the stable one. See [CI and releases](docs/operations/20261101-ci_release.md#release) for the format and the release steps. This file keeps the current month; earlier versions are archived by month in [docs/changelog/](docs/changelog/): [November 2026](docs/changelog/CHANGELOG-2026-11.md).
 
+## 2026.12.09.12
+
+- 修复：英文界面里任务页、对话和看板上的时长和应用其他地方一样写成 sec、hr，不再有的写 s、h。
+
+- Fixed: in English, durations on the run page, in conversations and on the board say sec and hr like the rest of the app, instead of s and h in some places.
+
 ## 2026.12.09.11
 
 - 修复：交付之后你让负责人接着做，它又派了子任务时，团队不再拿上一次的报告提前交付；交付之后的一轮要等负责人自己结束才交付，交付里也只列这一轮做过的子任务。
