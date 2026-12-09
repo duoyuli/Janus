@@ -4,8 +4,6 @@
 
 use super::*;
 
-/// Attempts per delegated task before it fails and the lead decides what to do next.
-pub(super) const MAX_ATTEMPTS: i64 = 2;
 /// Spawning the adapter and opening the session; separate from the turn clock so a hung start fails fast.
 pub(super) const STARTUP_TIMEOUT: Duration = Duration::from_secs(10 * 60);
 /// How long a request Janus answers in the session loop may hold it up: a steered message (after
@@ -67,16 +65,14 @@ pub(crate) enum BrokeOff {
 
 impl BrokeOff {
     /// How `attempt.started` records it (`data.brokeOff`).
-    pub(crate) const RESTART: &str = "restart";
-    const FAILURE: &str = "failure";
-
-    pub(crate) fn record(&self) -> &'static str {
+    pub(crate) fn record(&self) -> crate::events::BrokeOffKind {
         match self {
-            BrokeOff::Restart => BrokeOff::RESTART,
-            BrokeOff::Failure(_) => BrokeOff::FAILURE,
+            BrokeOff::Restart => crate::events::BrokeOffKind::Restart,
+            BrokeOff::Failure(_) => crate::events::BrokeOffKind::Failure,
         }
     }
 }
+
 /// The watchdog tells the lead about an attempt that made the same tool call this many times in a row.
 pub(super) const LOOP_REPEAT: u32 = 5;
 /// Board events that need the lead are gathered this long before they go into its session, so
@@ -192,37 +188,6 @@ pub struct NewChat {
     /// by theirs): this chat's session opens with them, the employee keeps its own.
     #[serde(default)]
     pub controls: serde_json::Map<String, Value>,
-}
-
-/// A task on the board, as the lead orchestrated it (see `validate_orchestration`).
-#[derive(Clone, Debug, Serialize, Deserialize)]
-pub struct TaskDef {
-    pub id: String,
-    pub title: String,
-    #[serde(default)]
-    pub desc: String,
-    /// Tasks that must succeed before this one starts.
-    #[serde(default)]
-    pub deps: Vec<String>,
-    #[serde(default)]
-    pub accept: Vec<String>,
-    #[serde(default)]
-    pub assignee: String,
-    #[serde(default = "default_max_attempts", rename = "maxAttempts")]
-    pub max_attempts: i64,
-    /// Files and directories the task may change (see `teamwork`).
-    #[serde(default)]
-    pub owns: Vec<String>,
-    /// The task this one independently verifies (see `teamwork`).
-    #[serde(default)]
-    pub verifies: Option<String>,
-    /// An earlier task of the same assignee whose ACP session this task continues via `session/load`.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub continues: Option<String>,
-}
-
-pub(super) fn default_max_attempts() -> i64 {
-    MAX_ATTEMPTS
 }
 
 /// What a person can do inside a running attempt's ACP session.

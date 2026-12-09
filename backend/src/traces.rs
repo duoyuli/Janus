@@ -9,8 +9,7 @@
 // @project-doc docs/domains/20261031-goal_mode.md#traces
 
 use crate::lang::{Lang, tr};
-use crate::orchestrator::TaskDef;
-use crate::teamwork::covers;
+use crate::teamwork::{TaskDef, covers};
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
 /// What two tasks' edits overlap in, as reported to the lead (`task.conflict`).

@@ -5,13 +5,13 @@
 //! (docs/decisions/20261126-backend_owns_derived_state.md).
 // @project-doc docs/architecture/20261206-macos_run_page.md#session_turns
 
-use super::card::{Pill, Tone};
 use super::words::Words;
 use super::{MsgView, RunState, goal_title, image_paths, list, text, texts, truthy, visible_text};
 use crate::db::Event;
 use crate::events::{Delivery, EventKind, PromptChannel};
 use crate::lang::{Lang, tr};
 use crate::status::{ChatDir, ChatPlace, ChatWith, RunKind, StatusNote, StopReason};
+use crate::status::{Pill, Tone};
 use crate::text::{Clock, clip, duration};
 use serde::Serialize;
 use serde_json::Value;

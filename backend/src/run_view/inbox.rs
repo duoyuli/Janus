@@ -5,11 +5,11 @@
 
 use super::Asks;
 use super::board::{OpenKind, QuickAction};
-use super::card::Tone;
 use super::review::ReviewStage;
 use super::words::Words;
 use crate::db::RunRow;
 use crate::lang::{Lang, tr};
+use crate::status::Tone;
 use crate::status::{RunKind, RunStatus};
 use serde::Serialize;
 

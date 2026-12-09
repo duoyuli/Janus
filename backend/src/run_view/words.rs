@@ -5,7 +5,6 @@
 // @project-doc docs/architecture/20261031-frontend.md#event_derivation
 
 use super::board::{BoardFacts, InputMode, OpenFact, OpenKind, QuickAction};
-use super::card::{Pill, Tone};
 use super::review::{Signal, SignalKind};
 use super::{RunState, text};
 use crate::db::Event;
@@ -13,6 +12,7 @@ use crate::events::EventKind;
 use crate::lang::{Lang, tr};
 use crate::problem::Problem;
 use crate::status::{AgentPhase, RunFailure};
+use crate::status::{Pill, Tone};
 use crate::text::{clip, show_hidden};
 use serde_json::{Value, json};
 use std::collections::HashMap;

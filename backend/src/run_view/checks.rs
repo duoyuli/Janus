@@ -7,10 +7,10 @@
 // @project-doc docs/interfaces/20261206-http_api_run_views.md#run_view
 // @project-doc docs/architecture/20261206-macos_run_page.md#evidence_methods
 
-use super::card::Tone;
 use super::text;
 use crate::evidence::Method;
 use crate::lang::{Lang, tr};
+use crate::status::Tone;
 use serde::Serialize;
 use serde_json::Value;
 use std::collections::HashMap;

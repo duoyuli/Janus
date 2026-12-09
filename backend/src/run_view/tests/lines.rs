@@ -175,10 +175,7 @@ fn a_call_says_what_it_is_and_where_it_went() {
     assert_eq!((t.icon, t.took.as_str(), t.about.as_str()), ("terminal", "用时 42 秒", "Build the project"));
     assert_eq!(t.badge.as_ref().map(|b| b.text.as_str()), Some("失败 · 退出码 2"));
     let Line::Tool(t) = &v.lines[&6] else { panic!() };
-    assert_eq!(
-        t.badge.as_ref().map(|b| (b.text.as_str(), b.tone)),
-        Some(("退出码 1", crate::run_view::card::Tone::Amber))
-    );
+    assert_eq!(t.badge.as_ref().map(|b| (b.text.as_str(), b.tone)), Some(("退出码 1", crate::status::Tone::Amber)));
     assert!(t.took.is_empty(), "a quick call says nothing of its time");
     let Line::Tool(t) = &v.lines[&7] else { panic!() };
     let open: Vec<(&str, &str, Option<u64>)> =

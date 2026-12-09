@@ -6,7 +6,7 @@
 use super::{item_kind, s};
 use crate::lang::{Lang, tr};
 use crate::library::{ItemKind, Warm};
-use crate::run_view::{Pill, Tone};
+use crate::status::{Pill, Tone};
 use serde::Serialize;
 use serde_json::{Value, json};
 

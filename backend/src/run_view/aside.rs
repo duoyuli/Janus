@@ -6,10 +6,11 @@
 // @project-doc docs/architecture/20261206-macos_run_page.md#session_view
 
 use super::turns::Row;
-use super::{MsgView, RunState, Tone, data, list, text, truthy};
+use super::{MsgView, RunState, data, list, text, truthy};
 use crate::db::Event;
 use crate::events::{Delivery, EventKind, ReopenReason};
 use crate::lang::{Lang, tr};
+use crate::status::Tone;
 use crate::text::{compact, num};
 use serde::Serialize;
 use serde_json::Value;

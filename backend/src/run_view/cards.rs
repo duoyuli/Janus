@@ -4,11 +4,11 @@
 // @project-doc docs/architecture/20261206-macos_run_page.md#request_cards
 
 use super::board::{InputMode, OpenKind, QuickAction};
-use super::card::{Pill, Tone};
 use super::lines::in_workspace;
 use super::words::{Approval, PermissionKind, Words};
 use super::{Request, RequestKind, RunState, list, text, texts, truthy};
 use crate::lang::tr;
+use crate::status::{Pill, Tone};
 use crate::text::show_hidden;
 use serde::Serialize;
 use serde_json::{Value, json};

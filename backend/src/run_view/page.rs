@@ -5,7 +5,6 @@
 // @project-doc docs/architecture/20261206-macos_screens.md#run_page
 
 use super::aside::SectionNote;
-use super::card::Tone;
 use super::docs::{Doc, Source, tilde};
 use super::evidence::DeliveryEvidence;
 use super::review::{Review, ReviewStage};
@@ -14,6 +13,7 @@ use super::{DeliveryView, OutputView, RunState, TaskShown, list, text, texts};
 use crate::db::Event;
 use crate::events::{EventKind, OutputKind};
 use crate::lang::tr;
+use crate::status::Tone;
 use crate::text::{clip, short_sha};
 use serde::Serialize;
 use serde_json::{Value, json};

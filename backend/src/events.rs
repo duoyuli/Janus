@@ -170,6 +170,17 @@ wire_enum! {
 }
 
 wire_enum! {
+    /// What ended the session a task's new attempt goes back into, as `attempt.started` records
+    /// it (`data.brokeOff`).
+    pub enum BrokeOffKind {
+        /// The orchestrator restarted while the attempt was working.
+        Restart = "restart",
+        /// The attempt failed.
+        Failure = "failure",
+    }
+}
+
+wire_enum! {
     /// What a prompt Janus records for a session is (`session.prompt`, `data.channel`): a part of
     /// the system layer, or a prompt sent into the session and why.
     pub enum PromptChannel {

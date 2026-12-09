@@ -13,7 +13,7 @@
 use super::*;
 use crate::db::{Memory, MemoryKind, MemoryRevision};
 use crate::lang::{Lang, tr};
-use crate::run_view::Tone;
+use crate::status::Tone;
 
 mod dream;
 mod history;

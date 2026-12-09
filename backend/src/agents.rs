@@ -103,8 +103,8 @@ crate::wire::wire_enum! {
 
 impl ConnPhase {
     /// The agent card's status pill.
-    pub(crate) fn pill(self, l: Lang) -> crate::run_view::Pill {
-        use crate::run_view::Tone;
+    pub(crate) fn pill(self, l: Lang) -> crate::status::Pill {
+        use crate::status::Tone;
         let (zh, en, tone) = match self {
             ConnPhase::LoggingIn => ("等待登录", "Waiting for sign-in", Tone::Amber),
             ConnPhase::LoggedOut => ("未登录", "Signed out", Tone::Amber),
@@ -113,7 +113,7 @@ impl ConnPhase {
             ConnPhase::Ok => ("可用", "Ready", Tone::Green),
             ConnPhase::Error => ("失败", "Failed", Tone::Red),
         };
-        crate::run_view::Pill { text: l.pick(zh, en).into(), tone }
+        crate::status::Pill { text: l.pick(zh, en).into(), tone }
     }
 }
 

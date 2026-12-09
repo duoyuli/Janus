@@ -832,7 +832,7 @@ impl Scan {
                     if let Some(a) = self.attempts.get_mut(&(task.clone(), n)) {
                         a.sent_back = data["reopen"]["reason"].as_str().and_then(ReopenReason::parse)
                             == Some(ReopenReason::LeadRetry);
-                        a.restarted = data["brokeOff"] == crate::orchestrator::BrokeOff::RESTART;
+                        a.restarted = data["brokeOff"] == crate::events::BrokeOffKind::Restart.as_str();
                     }
                 }
             }

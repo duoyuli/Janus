@@ -428,26 +428,13 @@ pub fn setup(mut connections: Vec<Value>, mut roles: Vec<Value>, mut workspaces:
     })
 }
 
-/// A Git repository's branch and how many of its files have changes not committed.
-pub struct GitState {
-    pub branch: String,
-    pub dirty: usize,
-}
-
-/// Folder `path`'s Git state; `None` outside a Git repository.
-pub async fn git_state(path: &std::path::Path) -> Option<GitState> {
-    let branch = crate::git::query(path, &["rev-parse", "--abbrev-ref", "HEAD"]).await.ok()?.trim().to_string();
-    let dirty = crate::git::query(path, &["status", "--porcelain"]).await.map(|s| s.lines().count()).unwrap_or(0);
-    Some(GitState { branch, dirty })
-}
-
 /// What the workspace editor shows about a folder (`GET /api/inspect`): whether it exists, its
 /// Git branch and uncommitted changes, and that in a line (`text`) written in `lang`.
 pub async fn folder(path: &std::path::Path, l: Lang) -> Value {
     if !path.is_dir() {
         return json!({ "exists": false, "path": path, "text": l.pick("目录不存在", "Directory does not exist") });
     }
-    let git = git_state(path).await;
+    let git = crate::git::state(path).await;
     let (branch, dirty) = (git.as_ref().map(|g| g.branch.clone()), git.as_ref().map_or(0, |g| g.dirty));
     let text = match &branch {
         None => l

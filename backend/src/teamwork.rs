@@ -12,10 +12,44 @@
 // @project-doc docs/domains/20261031-goal_mode.md#team_structure
 
 use crate::lang::{Lang, tr};
-use crate::orchestrator::TaskDef;
 use crate::status::TaskStatus;
+use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::{HashMap, HashSet};
+
+/// Attempts per delegated task before it fails and the lead decides what to do next.
+pub const MAX_ATTEMPTS: i64 = 2;
+
+/// A task on the board, as the lead orchestrated it (see `validate_orchestration`).
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct TaskDef {
+    pub id: String,
+    pub title: String,
+    #[serde(default)]
+    pub desc: String,
+    /// Tasks that must succeed before this one starts.
+    #[serde(default)]
+    pub deps: Vec<String>,
+    #[serde(default)]
+    pub accept: Vec<String>,
+    #[serde(default)]
+    pub assignee: String,
+    #[serde(default = "default_max_attempts", rename = "maxAttempts")]
+    pub max_attempts: i64,
+    /// Files and directories the task may change (see `teamwork`).
+    #[serde(default)]
+    pub owns: Vec<String>,
+    /// The task this one independently verifies (see `teamwork`).
+    #[serde(default)]
+    pub verifies: Option<String>,
+    /// An earlier task of the same assignee whose ACP session this task continues via `session/load`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub continues: Option<String>,
+}
+
+fn default_max_attempts() -> i64 {
+    MAX_ATTEMPTS
+}
 
 /// The `owns` of one submitted task: paths relative to the workspace, a directory covering
 /// everything under it. Leading `./` and trailing `/` are dropped; `..` and absolute paths are

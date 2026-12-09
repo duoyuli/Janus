@@ -9,7 +9,7 @@ use crate::db::{Item, Skipped};
 use crate::lang::{Lang, tr};
 use crate::orchestrator::App;
 use crate::problem::{Problem, account};
-use crate::run_view::Tone;
+use crate::status::Tone;
 use crate::steward::sources::Collected;
 use crate::steward::{Settings, Source};
 use crate::text::Clock;

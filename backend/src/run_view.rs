@@ -46,7 +46,7 @@ use serde_json::{Value, json};
 use std::collections::{BTreeMap, HashMap, HashSet};
 
 pub use board::{BoardFacts, InputMode, OpenFact, OpenKind};
-pub use card::{Pill, Tone, pending, row_label, row_title};
+pub use card::{pending, row_label, row_title};
 pub use inbox::{Alert, Candidate, InboxEntry, inbox_entries};
 pub use review::Review;
 pub use state::*;
@@ -442,7 +442,7 @@ pub struct RunView {
     #[serde(skip)]
     pub docs: Vec<docs::Doc>,
     /// The run card's status.
-    pub capsule: card::Pill,
+    pub capsule: crate::status::Pill,
     /// The team panel: each member's row.
     pub members: Vec<card::MemberLine>,
     /// The audit page's system rules over the log, each kept or not.

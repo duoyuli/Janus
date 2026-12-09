@@ -9,29 +9,9 @@ use crate::db::RunRow;
 use crate::lang::Lang;
 use crate::lang::tr;
 use crate::status::RunKind;
-use crate::status::{AgentPhase, RunStatus};
-use crate::wire::wire_enum;
+use crate::status::{AgentPhase, Pill, RunStatus, Tone};
 use serde::Serialize;
 use std::collections::BTreeMap;
-
-wire_enum! {
-    /// The colour a status is drawn in; the text says the same.
-    pub enum Tone {
-        Gray = "gray",
-        Blue = "blue",
-        Green = "green",
-        Amber = "amber",
-        Red = "red",
-        Violet = "violet",
-    }
-}
-
-/// A status in a word or two, and its colour.
-#[derive(Clone, Debug, Serialize)]
-pub struct Pill {
-    pub text: String,
-    pub tone: Tone,
-}
 
 /// The run card's status: stopped, failed or interrupted first, then paused, then where the
 /// delivery's review stands, then the lead starting, then what waits on the person, else the team

@@ -7,7 +7,6 @@
 //! for every client (docs/decisions/20261126-backend_owns_derived_state.md).
 // @project-doc docs/architecture/20261206-macos_run_page.md#run_group
 
-use super::card::Tone;
 use super::review::{Review, ReviewStage};
 use super::turns::{Gap, Row};
 use super::words::Words;
@@ -16,6 +15,7 @@ use crate::db::Event;
 use crate::events::{EventKind, ReopenReason};
 use crate::evidence::Verdict;
 use crate::lang::tr;
+use crate::status::Tone;
 use crate::text::clip;
 use serde::Serialize;
 use serde_json::Value;

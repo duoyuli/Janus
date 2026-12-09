@@ -16,7 +16,7 @@ use crate::db::{Lapse, WeixinDelivery, WeixinLink};
 use crate::lang::{Lang, tr};
 use crate::orchestrator::App;
 use crate::problem::{Problem, Target};
-use crate::run_view::Tone;
+use crate::status::Tone;
 use crate::text::Clock;
 use crate::util::now_ms;
 use crate::wire::wire_enum;

@@ -9,10 +9,11 @@ use crate::lang::Lang;
 use crate::run_ops;
 use crate::run_ops::RunOp;
 use crate::run_view::{
-    Alert, Asks, Candidate, Drawn, Fold, InboxEntry, Layout, Pill, RunView, Words, fold, inbox_entries, pending,
-    row_label, row_title,
+    Alert, Asks, Candidate, Drawn, Fold, InboxEntry, Layout, RunView, Words, fold, inbox_entries, pending, row_label,
+    row_title,
 };
 use crate::run_view::{resources, suggest};
+use crate::status::Pill;
 use crate::status::{ChatDir, ChatPlace, RunKind, RunStatus};
 use anyhow::Result;
 use serde::Serialize;
@@ -64,7 +65,7 @@ pub struct Waiting {
     /// What it waits on at a glance: the one thing by name, or how many.
     pub label: String,
     /// Red when an agent is held up until the person answers, amber when every entry can wait.
-    pub tone: crate::run_view::Tone,
+    pub tone: crate::status::Tone,
     /// Its entries in `open`, by key.
     pub entries: Vec<String>,
 }
@@ -459,7 +460,7 @@ impl App {
                     r#loop,
                     title,
                     label: String::new(),
-                    tone: crate::run_view::Tone::Amber,
+                    tone: crate::status::Tone::Amber,
                     entries: vec![e.key.clone()],
                 }),
             }
@@ -467,7 +468,7 @@ impl App {
         for w in out.values_mut().flatten() {
             // The most pressing of its entries' colours, in the inbox's own words.
             let tones = w.entries.iter().filter_map(|k| open.iter().find(|e| &e.key == k)).map(|e| e.tone);
-            w.tone = tones.max_by_key(|t| pressing(*t)).unwrap_or(crate::run_view::Tone::Amber);
+            w.tone = tones.max_by_key(|t| pressing(*t)).unwrap_or(crate::status::Tone::Amber);
             w.label = match w.entries.as_slice() {
                 [one] => open.iter().find(|e| &e.key == one).map(|e| e.label.clone()).unwrap_or_default(),
                 many => {
@@ -489,8 +490,8 @@ impl App {
 }
 
 /// How pressing a colour of the inbox is, to pick a workspace row's from its entries'.
-fn pressing(t: crate::run_view::Tone) -> u8 {
-    use crate::run_view::Tone::*;
+fn pressing(t: crate::status::Tone) -> u8 {
+    use crate::status::Tone::*;
     match t {
         Red => 4,
         Amber => 3,

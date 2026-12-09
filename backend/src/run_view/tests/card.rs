@@ -1,7 +1,7 @@
 //! The run card's status and the team panel's rows.
 
 use super::*;
-use crate::run_view::card::{Pill, Tone};
+use crate::status::{Pill, Tone};
 
 fn team() -> Value {
     json!({ "team": [

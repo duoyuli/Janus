@@ -4,7 +4,7 @@
 
 use super::*;
 use crate::problem::Problem;
-use crate::status::TaskStatus;
+use crate::status::{Pill, TaskStatus};
 
 wire_enum! {
     /// A task as the person sees it: the scheduler's states (`status::TaskStatus`) and the steps

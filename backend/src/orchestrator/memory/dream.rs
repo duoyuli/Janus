@@ -5,7 +5,7 @@
 
 use super::*;
 use crate::db::{ChangeBy, MemoryChange};
-use crate::run_view::Tone;
+use crate::status::Tone;
 
 /// A consolidation starts on its own once this many goal runs were delivered since the last one,
 /// and that one is at least `DREAM_EVERY_MS` old.

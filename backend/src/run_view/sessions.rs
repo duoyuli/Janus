@@ -5,12 +5,12 @@
 // @project-doc docs/architecture/20261206-macos_run_page.md#session_view
 
 use super::aside::{self, Command, Control, Pending, Retract, SectionNote, Step, Usage, Waiting};
-use super::card::Tone;
 use super::turns::{self, Row};
 use super::{RunState, SessionTurn, text, turn_over};
 use crate::db::Event;
 use crate::events::{EventKind, PromptChannel};
 use crate::lang::{Lang, tr};
+use crate::status::Tone;
 use crate::status::{RunKind, RunStatus};
 use serde::Serialize;
 use serde_json::Value;

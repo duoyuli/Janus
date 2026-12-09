@@ -77,6 +77,19 @@ pub async fn query(cwd: &Path, args: &[&str]) -> Result<String> {
     Ok(String::from_utf8_lossy(&out.stdout).into_owned())
 }
 
+/// A Git repository's branch and how many of its files have changes not committed.
+pub struct GitState {
+    pub branch: String,
+    pub dirty: usize,
+}
+
+/// Folder `path`'s Git state; `None` outside a Git repository.
+pub async fn state(path: &Path) -> Option<GitState> {
+    let branch = query(path, &["rev-parse", "--abbrev-ref", "HEAD"]).await.ok()?.trim().to_string();
+    let dirty = query(path, &["status", "--porcelain"]).await.map(|s| s.lines().count()).unwrap_or(0);
+    Some(GitState { branch, dirty })
+}
+
 /// `git` writing in `dir`, with the repository's hooks switched off: they are code in the
 /// repository (an agent may have written them) and would run on checkouts, commits, rebases and
 /// merges. The identity is the repository's or the person's own.
