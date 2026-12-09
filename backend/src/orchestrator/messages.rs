@@ -139,7 +139,7 @@ impl App {
     /// session, or the agent waits on a question): on record like ending a running turn, so the
     /// audit log and the lead's board show it.
     pub(super) fn record_finish(&self, run: &Run, ctx: &Ctx<'_>) {
-        let name = run.member(ctx.agent).map(|m| m.name.as_str()).unwrap_or(ctx.agent);
+        let name = run.member_name(ctx.agent);
         self.emit(
             run,
             ev(EventKind::SessionInterrupted, "user", format!("以当前结果完成 {name} 的子任务"))
@@ -186,7 +186,7 @@ impl App {
                     if let Some(g) = ctl.goal.take() {
                         return Ok(Some(self.take_goal(run, ctx, g)));
                     }
-                    let name = run.member(agent).map(|m| m.name.as_str()).unwrap_or(agent);
+                    let name = run.member_name(agent);
                     let text = if ctx.task.is_some() {
                         format!("交还托管：{name} 继续自主完成子任务")
                     } else {
@@ -319,7 +319,7 @@ impl App {
 
     /// On record: the person took back a message to `agent` in its session (`task`, attempt `n`).
     pub(super) fn retracted(&self, run: &Run, agent: &str, task: &str, n: i64, taken: Taken<'_>) {
-        let name = run.member(agent).map(|m| m.name.as_str()).unwrap_or(agent);
+        let name = run.member_name(agent);
         self.emit(run, retracted_event(agent, name, task, n, taken));
     }
 

@@ -317,14 +317,7 @@ impl App {
             .tasks
             .iter()
             .filter(|t| t.status() == TaskStatus::Running && t.def.id != id)
-            .map(|t| {
-                format!(
-                    "- {}「{}」· {}",
-                    t.def.id,
-                    t.def.title,
-                    run.member(&t.agent).map(|m| m.name.as_str()).unwrap_or(&t.agent)
-                )
-            })
+            .map(|t| format!("- {}「{}」· {}", t.def.id, t.def.title, run.member_name(&t.agent)))
             .collect();
         Ok(Brief {
             def: t.def.clone(),
@@ -521,7 +514,7 @@ impl App {
                         }
                         Some(_) => {
                             ctl.set_hold(run, Hold::Person);
-                            self.emit(run, ev(EventKind::ControlTaken, "user", format!("接管 {} 的会话", run.member(agent).map(|m| m.name.as_str()).unwrap_or(agent))).task(id).attempt(n).to(agent));
+                            self.emit(run, ev(EventKind::ControlTaken, "user", format!("接管 {} 的会话", run.member_name(agent))).task(id).attempt(n).to(agent));
                             "（转为人工接管，在会话中继续）".into()
                         }
                     };

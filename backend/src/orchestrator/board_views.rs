@@ -21,7 +21,7 @@ impl App {
         let Some(t) = st.tasks.iter().find(|t| t.def.id == task) else {
             return Err(no_task(lang, task));
         };
-        let name = |agent: &str| run.member(agent).map(|m| m.name.clone()).unwrap_or_else(|| agent.to_string());
+        let name = |agent: &str| run.member_name(agent).to_string();
         let label = |id: &str| {
             let status = st
                 .tasks
@@ -318,7 +318,7 @@ impl App {
                         ));
                     }
                 }
-                let who = run.member(&t.agent).map(|m| m.name.as_str()).unwrap_or(&t.agent);
+                let who = run.member_name(&t.agent);
                 let (it, status) = (titled(lang, &t.def.id, &t.def.title), t.status().label_in(lang));
                 let tags = if tags.is_empty() { String::new() } else { format!(" · {}", tags.join(" · ")) };
                 tr!(lang, "- {it}· {who} · {status}{tags}", "- {it} · {who} · {status}{tags}")

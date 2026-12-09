@@ -112,7 +112,7 @@ impl App {
         } else if !chat && !c.held_by_person() {
             c.set_hold(run, Hold::Person);
         }
-        let name = run.member(agent).map(|m| m.name.as_str()).unwrap_or(agent);
+        let name = run.member_name(agent);
         let text = if finish {
             format!("停止 {name} 这一轮，并以当前结果完成子任务")
         } else if chat {
@@ -192,10 +192,7 @@ impl App {
                         ev(
                             EventKind::ControlTaken,
                             "user",
-                            format!(
-                                "接管 {} 的会话：这一轮结束后等你的消息",
-                                run.member(agent).map(|m| m.name.as_str()).unwrap_or(agent)
-                            ),
+                            format!("接管 {} 的会话：这一轮结束后等你的消息", run.member_name(agent)),
                         )
                         .task(task)
                         .attempt(n)
@@ -212,10 +209,7 @@ impl App {
                         ev(
                             EventKind::ControlReleased,
                             "user",
-                            format!(
-                                "交还托管：{} 继续自主完成子任务",
-                                run.member(agent).map(|m| m.name.as_str()).unwrap_or(agent)
-                            ),
+                            format!("交还托管：{} 继续自主完成子任务", run.member_name(agent)),
                         )
                         .task(task)
                         .attempt(n)

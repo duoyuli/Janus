@@ -1085,6 +1085,12 @@ impl Run {
     pub(super) fn member(&self, id: &str) -> Option<&Member> {
         self.team.iter().find(|m| m.id == id)
     }
+
+    /// What the person calls member `id`: its name, or the id itself when no member has it.
+    pub(super) fn member_name<'a>(&'a self, id: &'a str) -> &'a str {
+        self.member(id).map_or(id, |m| m.name.as_str())
+    }
+
     pub(super) fn task_mut<'a>(st: &'a mut RunState, id: &str) -> Option<&'a mut Task> {
         st.tasks.iter_mut().find(|t| t.def.id == id)
     }

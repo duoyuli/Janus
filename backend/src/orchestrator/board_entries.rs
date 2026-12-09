@@ -101,7 +101,7 @@ fn user_intervention(run: &Run, e: &Event, d: &Value) -> Option<String> {
         (None, Some(t)) => run.st.lock().unwrap().tasks.iter().find(|x| x.def.id == t)?.agent.clone(),
         _ => return None,
     };
-    let name = run.member(&agent).map(|m| m.name.clone()).unwrap_or_else(|| agent.clone());
+    let name = run.member_name(&agent).to_string();
     let what = match e.kind() {
         EventKind::UserMessage => {
             let text = clip(d["text"].as_str().unwrap_or(&e.text), INLINE_SUMMARY);
@@ -152,7 +152,7 @@ pub(super) fn board_entry(run: &Run, e: &Event) -> Option<String> {
         return Some(entry);
     }
     let task = e.task.as_deref()?;
-    let who = |agent: &str| run.member(agent).map(|m| m.name.clone()).unwrap_or_else(|| agent.to_string());
+    let who = |agent: &str| run.member_name(agent).to_string();
     let (agent, title, verifies) = {
         let st = run.st.lock().unwrap();
         let t = st.tasks.iter().find(|t| t.def.id == task)?;

@@ -224,7 +224,7 @@ impl App {
                 .map(|t| t.agent.clone())
                 .ok_or_else(|| tr!(lang, "看板上没有子任务 {task}", "No subtask {task} on the board"))?,
         };
-        let author = run.member(&member).map(|m| m.name.clone()).unwrap_or_else(|| member.clone());
+        let author = run.member_name(&member).to_string();
         let outside = self.read_outside(run, seat);
         let failed = |e: anyhow::Error| format!("{e:#}");
         let (id, created, alike) = match args["id"].as_str().map(str::trim).filter(|s| !s.is_empty()) {

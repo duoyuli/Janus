@@ -256,14 +256,10 @@ impl App {
                     );
                     self.emit(
                         run,
-                        ev(
-                            EventKind::TaskAssigned,
-                            "janus",
-                            format!("{id} 分配给 {}", run.member(&agent).map(|m| m.name.as_str()).unwrap_or(&agent)),
-                        )
-                        .task(&id)
-                        .to(&agent)
-                        .data(json!({ "agent": agent })),
+                        ev(EventKind::TaskAssigned, "janus", format!("{id} 分配给 {}", run.member_name(&agent)))
+                            .task(&id)
+                            .to(&agent)
+                            .data(json!({ "agent": agent })),
                     );
                 }
                 self.emit(

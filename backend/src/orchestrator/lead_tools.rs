@@ -828,7 +828,7 @@ fn running_pulse(run: &Run) -> String {
     let st = run.st.lock().unwrap();
     let mut lines = vec![];
     for t in st.tasks.iter().filter(|t| t.status() == TaskStatus::Running) {
-        let who = run.member(&t.agent).map(|m| m.name.as_str()).unwrap_or(&t.agent);
+        let who = run.member_name(&t.agent);
         let edited = st.traces.files(&t.def.id).len();
         let detail = match watches.get(&SessionKey::task(&t.def.id)) {
             Some((started, phase, tool)) => {
