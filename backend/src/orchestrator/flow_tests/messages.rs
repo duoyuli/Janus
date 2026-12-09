@@ -278,6 +278,69 @@ async fn lead_reply_does_not_wait_for_a_long_turn() {
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 
+/// A session the person took over stays theirs across a restart: it goes back into the session
+/// and waits for them instead of the agent carrying on, until they hand it back.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_takeover_outlives_a_restart() {
+    let h = harness("held-restart", &[("lead", false), ("m1", true)], json!({ "T1": ["slow", "ok", "ok"] }));
+    let run = start(&h, json!([task("T1", "m1", json!({}))])).await;
+    wait_until(&h.app, &run, "T1 running", |e| task_event(e, "attempt.started", "T1")).await;
+    tokio::time::sleep(Duration::from_millis(500)).await;
+    act(&h, &run, json!({ "type": "interrupt", "task": "T1" }));
+    wait_until(&h.app, &run, "T1 taken over", |e| task_event(e, "session.interrupted", "T1")).await;
+
+    stop(&h.app).await;
+    let app2 = served_app(&h.dir, |_| {});
+    app2.recover().unwrap();
+    app2.resume_run(&run).await.unwrap();
+    wait_until(&app2, &run, "T1 held again", |e| {
+        e.iter().any(|e| e.kind.as_str() == "control.taken" && e.actor == "janus" && e.task.as_deref() == Some("T1"))
+    })
+    .await;
+    tokio::time::sleep(Duration::from_millis(800)).await;
+    let evs = events(&app2, &run);
+    let started = evs.iter().rfind(|e| task_event(std::slice::from_ref(e), "attempt.started", "T1")).unwrap();
+    assert!(started.data.as_ref().unwrap()["prompt"].is_null(), "nothing goes in until the person writes");
+    assert!(!task_event(&evs, "task.succeeded", "T1"), "the agent does not carry on alone");
+
+    app2.action(&app2.run(&run).unwrap(), &action_of(json!({ "type": "release", "task": "T1" }))).unwrap();
+    wait_until(&app2, &run, "T1 after release", |e| task_event(e, "task.succeeded", "T1")).await;
+    app2.run(&run).unwrap().st.lock().unwrap().status = RunStatus::Cancelled;
+    let _ = std::fs::remove_dir_all(&h.dir);
+}
+
+/// The lead's session the person took over stays theirs across a restart too: back in it, nothing
+/// goes in until they write or hand it back, and handing it back tells the lead where things stand.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_leads_takeover_outlives_a_restart() {
+    let h = harness("lead-held-restart", &[("lead", false), ("m1", true)], json!({ "T1": ["hold:t1"] }));
+    let run = start(&h, json!([task("T1", "m1", json!({}))])).await;
+    wait_until(&h.app, &run, "T1 running", |e| task_event(e, "attempt.started", "T1")).await;
+    act(&h, &run, json!({ "type": "interrupt", "agent": "lead" }));
+    wait_until(&h.app, &run, "the lead waiting for the person", |e| {
+        e.iter().any(|x| x.kind.as_str() == "agent.status" && x.actor == "lead" && x.text.contains("人工接管"))
+    })
+    .await;
+
+    stop(&h.app).await;
+    let app2 = served_app(&h.dir, |_| {});
+    app2.recover().unwrap();
+    app2.resume_run(&run).await.unwrap();
+    let held = |e: &Event| e.kind.as_str() == "control.taken" && e.actor == "janus" && e.to.as_deref() == Some("lead");
+    wait_until(&app2, &run, "the lead held again", |e| e.iter().any(held)).await;
+    let to_lead_after = |evs: &[Event]| -> usize {
+        let at = evs.iter().position(held).unwrap();
+        evs[at..].iter().filter(|e| e.kind.as_str() == "session.prompt" && e.to.as_deref() == Some("lead")).count()
+    };
+    tokio::time::sleep(Duration::from_millis(800)).await;
+    assert_eq!(to_lead_after(&events(&app2, &run)), 0, "nothing goes in until the person writes");
+
+    app2.action(&app2.run(&run).unwrap(), &action_of(json!({ "type": "release", "agent": "lead" }))).unwrap();
+    wait_until(&app2, &run, "the lead told after the hand-back", |e| to_lead_after(e) > 0).await;
+    app2.run(&run).unwrap().st.lock().unwrap().status = RunStatus::Cancelled;
+    let _ = std::fs::remove_dir_all(&h.dir);
+}
+
 /// Pasted images reach the agent: the goal's are named in the lead's brief, for it to read, and a
 /// message's go into the turn it joins as image blocks, with their paths named in the text. They are stored
 /// with the run, and the events carry the paths, not the bytes.

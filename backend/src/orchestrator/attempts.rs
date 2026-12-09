@@ -96,7 +96,7 @@ impl App {
                     if matches!(next, AfterFailure::Retry)
                         && let Some(session) = self.last_task_session(&run.id, id)
                     {
-                        t.reload = Some(Reload { session, broke: BrokeOff::Failure(msg.clone()) });
+                        t.reload = Some(Reload { session, broke: BrokeOff::Failure(msg.clone()), held: false });
                     }
                     (next, max_attempts)
                 }
@@ -198,6 +198,7 @@ impl App {
         let ctx = Ctx { agent, task: Some(id), attempt: Some(n), goal: false };
         let outcome = async {
             let resume = self.session_resume(run, id, n, brief.reopen.as_ref(), brief.def.continues.as_deref());
+            let held = matches!(&resume, Some(SessionResume::BrokeOff(Reload { held: true, .. })));
             let opened = tokio::time::timeout(STARTUP_TIMEOUT, async {
                 if !member.runtime.takes_http_mcp(&conn.capabilities) {
                     bail!("{agent} 的 Agent 不支持 HTTP MCP，没法用 janus.submit 交结果");
@@ -213,7 +214,9 @@ impl App {
             let (Opened { session, resumed, followup_from, continuation }, applied) = opened;
             let sid = session["sessionId"].as_str().unwrap_or_default().to_string();
             let notes = self.take_notes(run, agent, Some(id));
-            let prompt = first_prompt(run, id, n, &brief, resumed.as_ref(), followup_from.as_deref(), &notes);
+            // Taken over before a restart: nothing goes in until the person writes.
+            let prompt =
+                (!held).then(|| first_prompt(run, id, n, &brief, resumed.as_ref(), followup_from.as_deref(), &notes));
             self.db.update_attempt(
                 &run.id,
                 id,
@@ -245,6 +248,20 @@ impl App {
                     .to(agent)
                     .data(started_data),
             );
+            if held {
+                ctl.set_hold(run, Hold::Person);
+                self.emit(
+                    run,
+                    ev(
+                        EventKind::ControlTaken,
+                        "janus",
+                        format!("服务重启前你接管了 {} 的会话，重启后仍等你的消息", run.member_name(agent)),
+                    )
+                    .task(id)
+                    .attempt(n)
+                    .to(agent),
+                );
+            }
             // What each upstream task handed to this session: the fact behind "who used whose result".
             if resumed.is_none() {
                 self.record_handoffs(run, &ctx, &brief.handoffs);
@@ -361,10 +378,10 @@ impl App {
         ctl: &mut Control,
         ctx: &Ctx<'_>,
         attempt_id: &str,
-        prompt: String,
+        prompt: Option<String>,
     ) -> Result<Ending> {
         let (id, n, agent, lang) = (ctx.task.unwrap_or_default(), ctx.attempt.unwrap_or(0), ctx.agent, run.lang);
-        let mut next = Some(prompt);
+        let mut next = prompt;
         let mut round = 0;
         let mut asked = 0;
         let mut total_pauses = 0;

@@ -105,7 +105,7 @@ impl App {
                 done += 1;
             } else {
                 open += 1;
-                task.reload = reload.map(|session| Reload { session, broke: BrokeOff::Restart });
+                task.reload = reload;
             }
             tasks.push(task);
         }
@@ -307,7 +307,7 @@ fn restored_task(
     accepted_seq: i64,
     planned: Option<i64>,
     item: &Value,
-) -> Result<(Task, Option<String>)> {
+) -> Result<(Task, Option<Reload>)> {
     let mut def: TaskDef = serde_json::from_value(item.clone())?;
     def.assignee = item["agent"].as_str().unwrap_or("").to_string();
     let id = def.id.clone();
@@ -404,8 +404,17 @@ fn restored_task(
     // What a blocked task waits on: its failed dependency.
     let blocked = events.iter().rfind(|e| e.task.as_deref() == Some(id.as_str()) && e.kind() == EventKind::TaskBlocked);
     let blocked_by = blocked.and_then(|e| e.data.as_ref()?["dependency"].as_str()).map(str::to_owned);
-    // Only an attempt still open when Janus stopped goes back into its session.
-    let reload = last_session.filter(|_| status == TaskStatus::Pending && interrupted_attempt);
+    // Only an attempt still open when Janus stopped goes back into its session, held by the person
+    // when they had taken it over (or stopped its turn to) and not handed it back nor finished it.
+    let held = events
+        .iter()
+        .rposition(|e| e.kind() == EventKind::AttemptStarted && e.task.as_deref() == Some(id.as_str()))
+        .is_some_and(|j| held_when_stopped(&events[j + 1..], |e| e.task.as_deref() == Some(id.as_str())));
+    let reload = last_session.filter(|_| status == TaskStatus::Pending && interrupted_attempt).map(|session| Reload {
+        session,
+        broke: BrokeOff::Restart,
+        held,
+    });
     // A recorded negative gate is evidence of ordering even in logs written before plannedSeq.
     let planned = planned.unwrap_or_else(|| {
         let mut before = accepted_seq - 1;
@@ -541,4 +550,21 @@ wire_enum! {
 
 fn text_of(d: &Value) -> String {
     d["text"].as_str().unwrap_or_default().to_string()
+}
+
+/// Whether the person held a session when Janus stopped: the last of its takeovers, stopped
+/// turns and hand-backs among `events` (`whose` picks the session's) left it with them. A turn
+/// stopped to finish with the result so far does not.
+pub(super) fn held_when_stopped(events: &[Event], whose: impl Fn(&Event) -> bool) -> bool {
+    events
+        .iter()
+        .rfind(|e| {
+            matches!(e.kind(), EventKind::ControlTaken | EventKind::ControlReleased | EventKind::SessionInterrupted)
+                && whose(e)
+        })
+        .is_some_and(|e| match e.kind() {
+            EventKind::ControlTaken => true,
+            EventKind::SessionInterrupted => e.data.as_ref().is_none_or(|d| d["finish"] != true),
+            _ => false,
+        })
 }

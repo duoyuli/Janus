@@ -129,13 +129,13 @@ impl App {
         let session = match resume {
             // A session a failure broke off is only worth going back to with room left in it;
             // one a restart broke off was working fine and goes on whatever its size.
-            Some(SessionResume::BrokeOff(Reload { session: old, broke }))
+            Some(SessionResume::BrokeOff(Reload { session: old, broke, .. }))
                 if matches!(broke, BrokeOff::Failure(_)) && self.session_too_full(run, &old).is_some() =>
             {
                 continuation = Some(Continuation::new_session(id, Some(&old), Fallback::ContextOverLimit));
                 new_session(conn, rx, workspace, opening).await?
             }
-            Some(SessionResume::BrokeOff(Reload { session: old, broke }))
+            Some(SessionResume::BrokeOff(Reload { session: old, broke, .. }))
                 if conn.capabilities["loadSession"] == true =>
             {
                 // The reload replays history as updates; it is already in the event log.

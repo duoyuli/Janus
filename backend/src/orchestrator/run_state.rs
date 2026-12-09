@@ -26,6 +26,9 @@ pub const RETRY_AFTER: Duration = Duration::from_secs(30);
 pub(crate) struct Reload {
     pub session: String,
     pub broke: BrokeOff,
+    /// The person had taken the session over when a restart broke it off: it goes on waiting
+    /// for them instead of the agent carrying on alone.
+    pub held: bool,
 }
 
 /// An output saved in the run, as the board, the delivery and the next attempts name it.

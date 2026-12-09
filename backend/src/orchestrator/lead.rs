@@ -469,6 +469,21 @@ impl App {
                 self.record_system(run, &ctx, &sid, &channel, SystemPart::Instructions, &standing);
                 (format!("/goal {}", goal_condition(&run.goal)), None)
             };
+            // Back in the session the person had taken over before Janus stopped: it waits for
+            // them, and handing it back tells the lead what happened meanwhile.
+            let since = events.iter().rposition(|e| e.kind() == EventKind::RunDelivered).map_or(0, |i| i + 1);
+            if loaded && super::recovery::held_when_stopped(&events[since..], |e| e.task.is_none() && e.to.as_deref() == Some("lead")) {
+                ctl.set_hold(run, Hold::Person);
+                self.emit(
+                    run,
+                    ev(EventKind::ControlTaken, "janus", "服务重启前你接管了负责人的会话，重启后仍等你的消息").to("lead"),
+                );
+                let session = PromptSession { conn: &conn, rx: &mut rx, sid: &sid };
+                if let Some(next) = self.wait_for_person(run, &session, &mut ctl, &ctx, &prompt).await? {
+                    prompt = next;
+                    opening = None;
+                }
+            }
             let mut delivered = false;
             loop {
                 // A slash command starts a new goal; a message sent while one is active belongs
