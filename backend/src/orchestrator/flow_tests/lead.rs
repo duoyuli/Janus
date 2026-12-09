@@ -593,7 +593,8 @@ async fn a_lead_that_keeps_breaking_off_stops() {
         .map(|e| e.data.as_ref().unwrap()["next"].as_str().unwrap().to_string())
         .collect();
     assert_eq!(next, ["reopen", "stop"]);
-    assert_eq!(status(&h.app, &run), "failed");
+    // The status is stored just after the event that says so.
+    wait_status(&h.app, &run, "failed").await;
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 
