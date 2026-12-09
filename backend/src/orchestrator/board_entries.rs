@@ -154,7 +154,9 @@ pub(super) fn answer_for_lead(lang: Lang, question: &str, d: &Value) -> String {
 
 /// One board event as the lead reads it in `wait`, or nothing if it is not for the lead. Every
 /// entry has one shape: `- [tag] task · who: fact`, then indented detail lines. Entries state
-/// facts; what the lead does about them is in its brief and the tools' descriptions.
+/// facts, plus the next step only where it needs this entry's ids (the task to rework from, where
+/// the full result is, who lost its context); how the lead works in general is in its brief and
+/// the tools' descriptions, not repeated here (TA-26).
 // @project-doc docs/interfaces/20261031-board_mcp.md#wait
 pub(super) fn board_entry(run: &Run, e: &Event) -> Option<String> {
     let lang = run.lang;
@@ -202,16 +204,16 @@ pub(super) fn board_entry(run: &Run, e: &Event) -> Option<String> {
             let (other, paths) = (d["other"].as_str().unwrap_or("?"), paths(&d, lang));
             tr!(
                 lang,
-                "- [越界] {it}· {name} 改了 {other} 负责的 {paths}，两个子任务可能同时在改。确认分工后用 janus.reply 告诉它。",
-                "- [Out of scope] {it} · {name} changed {paths}, which {other} owns; both subtasks may be changing them at once. Settle the split and tell it with janus.reply."
+                "- [越界] {it}· {name} 改了 {other} 负责的 {paths}，两个子任务可能同时在改。确认分工后告诉它。",
+                "- [Out of scope] {it} · {name} changed {paths}, which {other} owns; both subtasks may be changing them at once. Settle the split and tell it."
             )
         }
         EventKind::TaskConflict => {
             let (other, files) = (d["other"].as_str().unwrap_or("?"), paths(&d, lang));
             tr!(
                 lang,
-                "- [冲突] {it}· {name} 和 {other} 同时在改 {files}，可能覆盖彼此的改动。确认分工后用 janus.reply 告诉它们。",
-                "- [Conflict] {it} · {name} and {other} are changing {files} at the same time and may overwrite each other. Settle the split and tell them with janus.reply."
+                "- [冲突] {it}· {name} 和 {other} 同时在改 {files}，可能覆盖彼此的改动。确认分工后告诉它们。",
+                "- [Conflict] {it} · {name} and {other} are changing {files} at the same time and may overwrite each other. Settle the split and tell them."
             )
         }
         EventKind::AttemptFailed => {
