@@ -472,11 +472,16 @@ impl App {
             // Back in the session the person had taken over before Janus stopped: it waits for
             // them, and handing it back tells the lead what happened meanwhile.
             let since = events.iter().rposition(|e| e.kind() == EventKind::RunDelivered).map_or(0, |i| i + 1);
-            if loaded && super::recovery::held_when_stopped(&events[since..], |e| e.task.is_none() && e.to.as_deref() == Some("lead")) {
+            if loaded
+                && super::recovery::held_when_stopped(&events[since..], |e| {
+                    e.task.is_none() && e.to.as_deref() == Some("lead")
+                })
+            {
                 ctl.set_hold(run, Hold::Person);
                 self.emit(
                     run,
-                    ev(EventKind::ControlTaken, "janus", "服务重启前你接管了负责人的会话，重启后仍等你的消息").to("lead"),
+                    ev(EventKind::ControlTaken, "janus", "服务重启前你接管了负责人的会话，重启后仍等你的消息")
+                        .to("lead"),
                 );
                 let session = PromptSession { conn: &conn, rx: &mut rx, sid: &sid };
                 if let Some(next) = self.wait_for_person(run, &session, &mut ctl, &ctx, &prompt).await? {
@@ -484,79 +489,123 @@ impl App {
                     opening = None;
                 }
             }
-            let mut delivered = false;
-            loop {
-                // A slash command starts a new goal; a message sent while one is active belongs
-                // to that goal's turn. Both complete through the same branch below.
-                let channel = opening.take().unwrap_or_else(|| PromptChannel::of_lead_prompt(&prompt));
-                let session = &mut PromptSession { conn: &conn, rx: &mut rx, sid: &sid };
-                let (text, goal_turn) = self.main_turn(run, session, &mut ctl, &ctx, channel, &prompt).await?;
-                if let Some(reason) = goal_refused(&text) {
-                    return Err(GoalRefused(format!("{} 拒绝了 /goal：{reason}", lead.connection_name)).into());
-                }
-                // A new goal stopped the turn: it is the next prompt, the goal from now on.
-                if !ctl.held_by_person() && let Some(g) = ctl.goal.take() {
-                    prompt = self.take_goal(run, &ctx, g);
-                    continue;
-                }
-                if !ctl.held_by_person() && ctl.has_queued() {
-                    // Before delivery the person's words come with the goal to go on with; a
-                    // slash command goes as typed, and the words handing the session back say it.
-                    prompt = match self.take_queued(run, &mut ctl, &ctx, |n| format!("这一轮结束，把 {n} 条消息发给负责人")) {
-                        Batch::Messages(next) if !delivered => {
-                            let goal = &run.goal;
-                            tr!(
-                                run.lang,
-                                "{next}\n\n请结合这些信息继续推进目标：{goal}",
-                                "{next}\n\nTake this into account and go on with the goal: {goal}"
-                            )
-                        }
-                        batch => batch.into_text(),
-                    };
-                    continue;
-                }
-                if ctl.held_by_person() {
-                    let session = PromptSession { conn: &conn, rx: &mut rx, sid: &sid };
-                    if let Some(next) =
-                        self.wait_for_person(run, &session, &mut ctl, &ctx, &resume_after_hold(run, delivered)).await?
-                    {
-                        prompt = next;
-                        continue;
-                    }
-                }
-                if !delivered {
-                    // The goal is complete. Delivery can happen while this session stays open:
-                    // the person may write the next task or set a new goal with a slash command.
-                    delivered = true;
-                    let report = self.lead_report(run, &text);
-                    {
-                        let mut st = run.st.lock().unwrap();
-                        // A goal that was ended by hand must not make the next chat turn follow it.
-                        st.lead.goal_active = false;
-                        st.lead.phase = LeadPhase::Ready(report);
-                    }
-                    run.lead_nudge.notify_one();
-                    run.wake.notify_one();
-                    self.emit(
-                        run,
-                        ev(EventKind::AgentStatus, "lead", StatusNote::GoalDone.text(Lang::Zh, 0)).data(
-                            json!({ "phase": AgentPhase::WaitingForInput, "turn": "idle", "note": StatusNote::GoalDone }),
-                        ),
-                    );
-                } else {
-                    self.turn_after_delivery(run, &text, goal_turn);
-                }
-                ctl.next_turn(run);
-                self.lead_off_turn(run);
-                let Some(next) = self.wait_for_lead_message(run, &conn, &mut rx, &sid, &mut ctl, &ctx).await? else {
-                    return Ok(text);
-                };
-                prompt = next;
-            }
+            let mut session = PromptSession { conn: &conn, rx: &mut rx, sid: &sid };
+            self.lead_turns(run, &mut session, &mut ctl, &ctx, prompt, opening).await
         }
         .await;
         self.end_main_session(run, &owner, &conn).await;
         result
+    }
+
+    /// The turns of a run's main session, from `prompt` (sent on `opening`, or on the channel its
+    /// words make) until the session closes: the one loop of a goal's lead before and after its
+    /// delivery, a chat, a Loop's session and a consolidation. After each turn: a new goal or the
+    /// person's queued words go in next; a session the person holds waits for them; then the turn
+    /// settles by what the run is doing (the goal met, a round after delivery, a chat's reply) and
+    /// the session waits for the next message. Returns the last reply.
+    pub(super) async fn lead_turns(
+        self: &Arc<Self>,
+        run: &Arc<Run>,
+        session: &mut PromptSession<'_>,
+        ctl: &mut Control,
+        ctx: &Ctx<'_>,
+        mut prompt: String,
+        mut opening: Option<PromptChannel>,
+    ) -> Result<String> {
+        let chat = run.kind.single_session();
+        loop {
+            let channel = opening.take().unwrap_or_else(|| PromptChannel::of_lead_prompt(&prompt));
+            let (text, goal_turn) = self.main_turn(run, session, ctl, ctx, channel, &prompt).await?;
+            match run.kind {
+                RunKind::Loop => self.loop_turn_ended(run),
+                // A consolidation is one turn: on record, delivered, and its session closes.
+                RunKind::Dream => {
+                    self.dream_turn_ended(run, &text)?;
+                    return Ok(text);
+                }
+                RunKind::Goal | RunKind::Chat => {}
+            }
+            // Still pursuing the goal the run was started with, before its first delivery.
+            let pursuing = !chat && !run.st.lock().unwrap().lead.phase.ended();
+            if let Some(reason) = goal_refused(&text) {
+                if pursuing {
+                    let name = &run.team.iter().find(|m| m.lead).context("no lead")?.connection_name;
+                    return Err(GoalRefused(format!("{name} 拒绝了 /goal：{reason}")).into());
+                }
+                self.emit(
+                    run,
+                    ev(EventKind::SessionPrompt, "janus", format!("负责人没有把它当作新的目标：{reason}")).to("lead"),
+                );
+            }
+            // A new goal stopped the turn: it is the next prompt, the goal from now on.
+            if !ctl.held_by_person()
+                && let Some(g) = ctl.goal.take()
+            {
+                prompt = self.take_goal(run, ctx, g);
+                continue;
+            }
+            if !ctl.held_by_person() && ctl.has_queued() {
+                // While pursuing, the person's words come with the goal to go on with; a slash
+                // command goes as typed, and the words handing the session back say it.
+                prompt = match self.take_queued(run, ctl, ctx, |n| format!("这一轮结束，把 {n} 条消息发给负责人"))
+                {
+                    Batch::Messages(next) if pursuing => {
+                        let goal = &run.goal;
+                        tr!(
+                            run.lang,
+                            "{next}\n\n请结合这些信息继续推进目标：{goal}",
+                            "{next}\n\nTake this into account and go on with the goal: {goal}"
+                        )
+                    }
+                    batch => batch.into_text(),
+                };
+                continue;
+            }
+            // Interrupted: the person holds the lead, and decides whether it goes on or the turn's
+            // work stands as it is. Nothing is delivered (and so merged) before that. A chat has no
+            // takeover.
+            if !chat && ctl.held_by_person() {
+                let resume = resume_after_hold(run, !pursuing);
+                if let Some(next) = self.wait_for_person(run, session, ctl, ctx, &resume).await? {
+                    prompt = next;
+                    continue;
+                }
+            }
+            if pursuing {
+                self.goal_met(run, &text);
+            } else if chat {
+                // Nothing to deliver: the reply is the result. The session waits for the next message.
+                self.lead_turn_idle(run);
+            } else {
+                self.turn_after_delivery(run, &text, goal_turn);
+            }
+            ctl.next_turn(run);
+            self.lead_off_turn(run);
+            let PromptSession { conn, rx, sid } = session;
+            match self.wait_for_lead_message(run, conn, rx, sid, ctl, ctx).await? {
+                Some(next) => prompt = next,
+                None => return Ok(text),
+            }
+        }
+    }
+
+    /// The goal is met. Delivery can happen while the session stays open: the person may write the
+    /// next task or set a new goal with a slash command.
+    fn goal_met(&self, run: &Run, text: &str) {
+        let report = self.lead_report(run, text);
+        {
+            let mut st = run.st.lock().unwrap();
+            // A goal that was ended by hand must not make the next chat turn follow it.
+            st.lead.goal_active = false;
+            st.lead.phase = LeadPhase::Ready(report);
+        }
+        run.lead_nudge.notify_one();
+        run.wake.notify_one();
+        self.emit(
+            run,
+            ev(EventKind::AgentStatus, "lead", StatusNote::GoalDone.text(Lang::Zh, 0))
+                .data(json!({ "phase": AgentPhase::WaitingForInput, "turn": "idle", "note": StatusNote::GoalDone })),
+        );
     }
 
     /// What went into the system layer is invisible in the transcript: record each part, with its

@@ -166,61 +166,9 @@ impl App {
                     .data(json!({ "ids": ids })),
                 );
             }
-            let mut next = prompt.iter().map(|m| m.text.as_str()).collect::<Vec<_>>().join("\n\n");
-            loop {
-                let session = &mut PromptSession { conn: &conn, rx: &mut rx, sid: &sid };
-                let channel = PromptChannel::of_lead_prompt(&next);
-                let (text, goal_turn) = self.main_turn(run, session, &mut ctl, &ctx, channel, &next).await?;
-                match run.kind {
-                    RunKind::Loop => self.loop_turn_ended(run),
-                    // A consolidation is one turn: on record, delivered, and its session closes.
-                    RunKind::Dream => {
-                        self.dream_turn_ended(run, &text)?;
-                        return Ok(());
-                    }
-                    RunKind::Goal | RunKind::Chat => {}
-                }
-                if let Some(reason) = goal_refused(&text) {
-                    self.emit(
-                        run,
-                        ev(EventKind::SessionPrompt, "janus", format!("负责人没有把它当作新的目标：{reason}"))
-                            .to("lead"),
-                    );
-                }
-                if !ctl.held_by_person() && let Some(g) = ctl.goal.take() {
-                    next = self.take_goal(run, &ctx, g);
-                    continue;
-                }
-                if !ctl.held_by_person() && ctl.has_queued() {
-                    next = self
-                        .take_queued(run, &mut ctl, &ctx, |n| format!("这一轮结束，把 {n} 条消息发给负责人"))
-                        .into_text();
-                    continue;
-                }
-                // Interrupted: the person holds the lead, and decides whether it goes on or the
-                // turn's work stands as it is. Nothing is delivered (and so merged) before that.
-                if !chat && ctl.held_by_person() {
-                    let session = PromptSession { conn: &conn, rx: &mut rx, sid: &sid };
-                    if let Some(text) =
-                        self.wait_for_person(run, &session, &mut ctl, &ctx, &resume_after_hold(run, true)).await?
-                    {
-                        next = text;
-                        continue;
-                    }
-                }
-                if chat {
-                    // Nothing to deliver: the reply is the result. The session waits for the next message.
-                    self.lead_turn_idle(run);
-                } else {
-                    self.turn_after_delivery(run, &text, goal_turn);
-                }
-                ctl.next_turn(run);
-                self.lead_off_turn(run);
-                match self.wait_for_lead_message(run, &conn, &mut rx, &sid, &mut ctl, &ctx).await? {
-                    Some(text) => next = text,
-                    None => return Ok(()),
-                }
-            }
+            let next = prompt.iter().map(|m| m.text.as_str()).collect::<Vec<_>>().join("\n\n");
+            let mut session = PromptSession { conn: &conn, rx: &mut rx, sid: &sid };
+            self.lead_turns(run, &mut session, &mut ctl, &ctx, next, None).await.map(drop)
         }
         .await;
         self.end_main_session(run, &owner, &conn).await;
