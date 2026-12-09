@@ -120,7 +120,13 @@ private func kinds(_ rows: [Conversation.Row]) -> [String] {
     let file = DiffFile(["id": 0, "path": "pay.js", "added": 1, "removed": 1, "untracked": false, "hunks": [
         ["id": 0, "header": "@@ -1 +1 @@", "lines": [["id": 1, "kind": "removed", "text": "a", "old": 1, "new": .null],
                                                     ["id": 2, "kind": "added", "text": "b", "old": .null, "new": 1]]]]])
-    #expect(file.hunks[0].lines.map(\.kind) == [.removed, .added] && file.hunks[0].lines[1].new == 1 && file.hunks[0].lines[0].new == nil)
+    let lines = file.hunks?.first?.lines ?? []
+    #expect(lines.map(\.kind) == [.removed, .added] && lines[1].new == 1 && lines[0].new == nil)
+    // A big diff's list leaves a file's hunks out (null) and says how much it holds.
+    let later = DiffFile(["id": 9, "path": "gen.js", "added": 3000, "removed": 0, "lines": 3000, "cut": 0, "untracked": true, "hunks": .null])
+    #expect(later.hunks == nil && later.lines == 3000)
+    let list = DiffList(["files": [["id": 0, "path": "a"]], "total": 200_000, "matched": 200_000])
+    #expect(list.heading(searching: false) == L.text("\(L.text("\(200_000) 个文件"))，列出前 \(1) 个"))
     let st = RunState(["diffs": ["4": [["path": "/w/a.js", "added": 1, "removed": 0, "lines": [["mark": "+", "text": "x"]]]]],
                        "page": ["inspector": ["delivered": [["path": "/w/PRD.md", "name": "PRD.md", "dir": "~/w"]],
                                               "written": [["path": "/w/r/FINAL_REPORT.md", "name": "FINAL_REPORT.md", "dir": "~/w/r"]]]]], events: [])

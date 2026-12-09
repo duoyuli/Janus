@@ -39,9 +39,16 @@ pub struct Hunk {
 pub struct File {
     pub id: usize,
     pub path: String,
-    pub hunks: Vec<Hunk>,
+    /// Its hunks, up to `FILE_LINES` lines, when the reading took them (`read`); `None` when it
+    /// only counted them.
+    pub hunks: Option<Vec<Hunk>>,
     pub added: usize,
     pub removed: usize,
+    /// All its lines, shown or not.
+    pub lines: usize,
+    /// Its lines past `FILE_LINES`, left out of `hunks`; their ids are still counted, so the ids
+    /// of later lines do not depend on what is shown.
+    pub cut: usize,
     /// A new file Git does not track yet. Its diff is included when Git could read it; otherwise
     /// the artifact lists its name alone.
     pub untracked: bool,
@@ -49,22 +56,53 @@ pub struct File {
 
 impl File {
     fn new(id: usize, path: String) -> File {
-        File { id, path, hunks: vec![], added: 0, removed: 0, untracked: false }
+        File { id, path, hunks: Some(vec![]), added: 0, removed: 0, lines: 0, cut: 0, untracked: false }
+    }
+
+    /// The lines it shows, by their ids.
+    pub fn shown(&self) -> impl Iterator<Item = &Line> {
+        self.hunks.iter().flatten().flat_map(|h| &h.lines)
     }
 }
 
 /// The heading of the list of untracked files Janus adds after Git's diff.
 const UNTRACKED: &str = "# 未跟踪的新文件";
 
-/// A saved diff, file by file.
-pub fn parse(text: &str) -> Vec<File> {
+/// The most lines of one file a reading keeps: a window cannot draw a generated file whole.
+pub const FILE_LINES: usize = 2000;
+/// The most characters of one line kept; a longer one (minified code) ends in `…`.
+const LINE_CHARS: usize = 1000;
+
+/// A saved diff, read file by file from `r` without holding all of it: every file is counted, and
+/// `take` decides, once a file is read, whether its hunks stay (`File::hunks`). A diff of hundreds
+/// of thousands of files is read in one pass and kept as their counts.
+pub fn read(mut r: impl std::io::BufRead, mut take: impl FnMut(&File) -> bool) -> std::io::Result<Vec<File>> {
     let mut files: Vec<File> = vec![];
     let (mut old_n, mut new_n, mut line_id) = (0usize, 0usize, 0usize);
-    let mut in_untracked = false;
-    for raw in text.split('\n') {
-        let line = raw.strip_suffix('\r').unwrap_or(raw);
+    // Lines count only inside a hunk, as they did before files were cut short.
+    let (mut in_untracked, mut in_hunk) = (false, false);
+    // A file is decided on once the next one starts, or the diff ends.
+    let mut decide = |f: Option<&mut File>| {
+        if let Some(f) = f.filter(|f| f.hunks.is_some())
+            && !take(f)
+        {
+            f.hunks = None;
+        }
+    };
+    let mut by_path: std::collections::HashMap<String, usize> = Default::default();
+    let mut buf = vec![];
+    loop {
+        buf.clear();
+        if r.read_until(b'\n', &mut buf)? == 0 {
+            break;
+        }
+        let raw = String::from_utf8_lossy(&buf);
+        let line = raw.strip_suffix('\n').unwrap_or(&raw);
+        let line = line.strip_suffix('\r').unwrap_or(line);
         if line == UNTRACKED {
+            decide(files.last_mut());
             in_untracked = true;
+            by_path = files.iter().map(|f| (f.path.clone(), f.id)).collect();
             continue;
         }
         if in_untracked {
@@ -74,17 +112,20 @@ pub fn parse(text: &str) -> Vec<File> {
             }
             // The file's diff is above this list when Git could read it: mark it instead of
             // adding it twice.
-            match files.iter_mut().find(|f| f.path == p) {
-                Some(f) => f.untracked = true,
+            match by_path.get(p) {
+                Some(&i) => files[i].untracked = true,
                 None => {
                     let mut f = File::new(files.len(), p.to_string());
                     f.untracked = true;
+                    by_path.insert(f.path.clone(), f.id);
                     files.push(f);
                 }
             }
             continue;
         }
         if line.starts_with("diff --git ") {
+            decide(files.last_mut());
+            in_hunk = false;
             // "diff --git a/x b/x": the b side is the file as it is now.
             let path = line.rsplit(" b/").next().unwrap_or(line).to_string();
             files.push(File::new(files.len(), path));
@@ -102,6 +143,7 @@ pub fn parse(text: &str) -> Vec<File> {
         if HEADERS.iter().any(|h| line.starts_with(h)) {
             continue;
         }
+        let full = f.lines >= FILE_LINES;
         if line.starts_with("@@") {
             // @@ -a,b +c,d @@ context
             let nums: Vec<&str> = line.split(' ').filter(|s| !s.is_empty()).take(3).collect();
@@ -110,10 +152,12 @@ pub fn parse(text: &str) -> Vec<File> {
             };
             old_n = start(nums.get(1));
             new_n = start(nums.get(2));
-            f.hunks.push(Hunk { id: f.hunks.len(), header: line.to_string(), lines: vec![] });
+            in_hunk = true;
+            if !full && let Some(hunks) = f.hunks.as_mut() {
+                hunks.push(Hunk { id: hunks.len(), header: line.to_string(), lines: vec![] });
+            }
             continue;
         }
-        let Some(h) = f.hunks.last_mut() else { continue };
         let (kind, old, new) = match line.chars().next() {
             Some('+') => (LineKind::Added, None, Some(new_n)),
             Some('-') => (LineKind::Removed, Some(old_n), None),
@@ -121,6 +165,9 @@ pub fn parse(text: &str) -> Vec<File> {
             // "\ No newline at end of file", a trailing blank line.
             _ => continue,
         };
+        if !in_hunk {
+            continue;
+        }
         line_id += 1;
         old_n += usize::from(old.is_some());
         new_n += usize::from(new.is_some());
@@ -129,9 +176,26 @@ pub fn parse(text: &str) -> Vec<File> {
             LineKind::Removed => f.removed += 1,
             LineKind::Context => {}
         }
-        h.lines.push(Line { id: line_id, kind, text: line[1..].to_string(), old, new });
+        f.lines += 1;
+        if full {
+            f.cut += 1;
+            continue;
+        }
+        let Some(h) = f.hunks.as_mut().and_then(|h| h.last_mut()) else { continue };
+        h.lines.push(Line { id: line_id, kind, text: clipped(&line[1..]), old, new });
     }
-    files
+    if !in_untracked {
+        decide(files.last_mut());
+    }
+    Ok(files)
+}
+
+/// A line's text as a window can draw it: at most `LINE_CHARS` characters.
+fn clipped(text: &str) -> String {
+    match text.char_indices().nth(LINE_CHARS) {
+        Some((at, _)) => format!("{}…", &text[..at]),
+        None => text.to_string(),
+    }
 }
 
 /// One line of an edit as it reads beside its neighbours: `+` added, `-` removed, ` ` kept.
@@ -321,7 +385,7 @@ pub fn message(
     // As the review lists them: by file, then by line.
     let mut found: Vec<(&str, &Line, &str)> = files
         .iter()
-        .flat_map(|f| f.hunks.iter().flat_map(|h| &h.lines).map(move |l| (f.path.as_str(), l)))
+        .flat_map(|f| f.shown().map(move |l| (f.path.as_str(), l)))
         .flat_map(|(path, l)| comments.iter().filter(move |c| c.line == l.id).map(move |c| (path, l, c.text.as_str())))
         .collect();
     found.sort_by(|a, b| (a.0, a.1.id).cmp(&(b.0, b.1.id)));

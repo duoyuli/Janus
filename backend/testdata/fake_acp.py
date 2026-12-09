@@ -2,7 +2,8 @@
 """A scripted ACP agent for orchestrator tests.
 
 FAKE_DIR holds script.json, which maps a task id to the outcome of each successive prompt for it:
-"ok", "fail", "slow", "write:<file>", "edit:<file>" (reports an edit of the file with ACP
+"ok", "fail", "slow", "write:<file>", "many:<n>" (writes a generated tree: gen/a-big.txt of 2500 lines and n files
+of ten lines, gen/f00000.txt on), "edit:<file>" (reports an edit of the file with ACP
 `locations`, then stays busy for two seconds so tasks overlap), "unmet" (reports its first acceptance criterion
 unmet), "methods" (reports every criterion with the next evidence method in test, command, inspection,
 reasoning, unverified, and three pieces of task-level evidence), "badmethod" (reports the first criterion as met with
@@ -712,6 +713,13 @@ def prompt(msg):
         name = outcome.split(":", 1)[1]
         with open(name, "a") as f:
             f.write(f"{task}\n")
+    if outcome.startswith("many:"):
+        os.makedirs("gen", exist_ok=True)
+        with open("gen/a-big.txt", "w") as f:
+            f.write("".join(f"line {i}\n" for i in range(2500)))
+        for i in range(int(outcome.split(":", 1)[1])):
+            with open(f"gen/f{i:05}.txt", "w") as f:
+                f.write("".join(f"{i}-{k}\n" for k in range(10)))
     if outcome in ("permission", "permission-allow-only", "permission-edit"):
         options = [{"optionId": "a1", "name": "Allow once", "kind": "allow_once"},
                    {"optionId": "a2", "name": "Always allow", "kind": "allow_always"}]

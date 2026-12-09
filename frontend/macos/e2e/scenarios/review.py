@@ -1,6 +1,8 @@
 """Reviewing a delivery (docs/architecture/20261206-macos_run_page.md#review): the lead's conclusion and
 the questions it leaves, one round at a time, and no stopping once a result is out."""
 
+from urllib.parse import quote
+
 from app import drawn
 from lib import task, wait
 from scenarios import scenario
@@ -146,3 +148,51 @@ def review(ctx, c):
         c(served["goalNow"] == goal and served["goal"] == "写一份笔记" and st["run"]["goalOpen"]
           and drawn(ctx.app.picture(f"{run.id}-goal")),
           f"应用：新目标以 /goal 发给负责人，目标面板显示它，最初的目标还在（{served['goalNow']}，{run.id}-goal.png）")
+
+
+@scenario("big_diff")
+def big_diff(ctx, c):
+    """很大的 diff 也能审阅：列表只列前一批、可按路径搜索，后面的文件点开再读，过长的文件只显示前面；应用和服务端逐项一致"""
+    t = ctx.team("bigdiff", members=("m1",), script={"T1": ["many:3000"]})
+    run = t.run("生成一批文件")
+    run.orchestrate(task("T1", t.member("m1")))
+    run.read_board(lambda b: "[完成] T1" in b)
+    art = wait(lambda: [a for a in run.has("artifact.created", task="T1") if a["data"]["kind"] == "git_diff"], "T1 的 diff 产物")[0]
+    path = art["data"]["path"]
+    url = f"/api/runs/{run.id}/diff?path={quote(path)}"
+    served = ctx.api("GET", url)
+    files = served["files"]
+    big = files[0]
+    later = [f for f in files if f["hunks"] is None]
+    c(served["total"] == served["matched"] == 3001 and len(files) == 500,
+      f"服务端只列前 500 个文件，总数照实给出（{served['total']}，{len(files)}）")
+    c(big["path"] == "gen/a-big.txt" and (big["lines"], big["cut"]) == (2500, 500)
+      and sum(len(h["lines"]) for h in big["hunks"]) == 2000, f"过长的文件只带前 2000 行，其余计数（{big['lines']}，{big['cut']}）")
+    c(later and all(f["lines"] == 10 for f in later), f"超过行数预算的文件先不带改动，只给行数（{len(later)} 个）")
+    found = ctx.api("GET", url + "&q=F02999")
+    c(found["matched"] == 1 and found["files"][0]["path"] == "gen/f02999.txt", "按路径搜索不分大小写，找到列表以外的文件")
+    one = ctx.api("GET", url + f"&file={later[0]['id']}")["file"]
+    c(sum(len(h["lines"]) for h in one["hunks"]) == 10, f"单独读一个文件带上它的改动（{one['path']}）")
+    line = one["hunks"][0]["lines"][0]["id"]
+    text = ctx.api("POST", f"/api/runs/{run.id}/diff/message", {"path": path, "comments": [{"line": line, "text": "这个不要提交"}]})["text"]
+    c(f"{one['path']} 第 1 行" in text and "这个不要提交" in text, "审阅意见能落在列表以外的文件上")
+
+    if ctx.app:
+        def shown(s):
+            return [(f["id"], f["shown"], f["cut"]) for f in s["review"]["files"]]
+        served_shown = [(f["id"], None if f["hunks"] is None else sum(len(h["lines"]) for h in f["hunks"]), f["cut"]) for f in files]
+        st = ctx.app.until(lambda s: (s.get("review") or {}).get("path") == path and s["review"].get("files"),
+                           "审阅窗口读到 diff", f"open run:{run.id}", "review T1")
+        r = st["review"]
+        c(shown(st) == served_shown and r["searchable"] and (r["total"], r["matched"]) == (3001, 3001) and "500" in r["heading"],
+          f"应用：审阅窗口列出的文件、每个文件显示的行数和服务端一致，可以搜索（{r['heading']}）")
+        ctx.app.do("window 审阅", f"shot {run.id}-bigdiff", "window ")
+        c(drawn(ctx.app.picture(f"{run.id}-bigdiff")), f"应用：大 diff 的审阅窗口画出来了（{run.id}-bigdiff.png）")
+        st = ctx.app.until(lambda s: [f["path"] for f in s["review"]["files"]] == ["gen/f02999.txt"],
+                           "审阅窗口按路径搜索", "review-search f02999")
+        c(st["review"]["files"][0]["shown"] == 10 and st["review"]["matched"] == 1, "应用：搜索找到列表以外的文件，带着它的改动")
+        ctx.app.until(lambda s: len(s["review"]["files"]) == 500, "清空搜索回到前 500 个", "review-search ")
+        st = ctx.app.until(lambda s: next(f for f in s["review"]["files"] if f["id"] == later[0]["id"])["shown"] == 10,
+                           "点开后面的文件读到它的改动", f"review-file {later[0]['id']}")
+        c(True, f"应用：列表里先不带改动的文件点开后读到 10 行（{later[0]['path']}）")
+    run.finish("## 结论\n生成好了。")

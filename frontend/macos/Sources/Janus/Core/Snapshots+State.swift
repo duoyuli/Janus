@@ -42,6 +42,18 @@ extension Snapshots {
             // Windows with a sheet on them (`close-sheet` waits for none).
             "sheets": JSON(sheets),
             "windows": JSON(NSApp.windows.filter { $0.isVisible && $0.canBecomeMain }.count),
+            // The newest review window: its list as headed, whether it can be searched, and each
+            // listed file with the lines it shows (null while its hunks are not read).
+            "review": DiffWindow.reviews.last.map { r -> JSON in
+                guard let list = r.list else { return ["path": JSON(r.artifact.path), "error": r.error.map { JSON($0) } ?? .null] }
+                return ["path": JSON(r.artifact.path), "error": r.error.map { JSON($0) } ?? .null, "query": JSON(r.query),
+                        "heading": JSON(list.heading(searching: !r.query.isEmpty)), "searchable": JSON(list.searchable(r.query)),
+                        "total": JSON(list.total), "matched": JSON(list.matched),
+                        "files": JSON.array(list.files.map { f in
+                            ["id": JSON(f.id), "path": JSON(f.path), "lines": JSON(f.lines), "cut": JSON(f.cut),
+                             "shown": f.hunks.map { JSON($0.reduce(0) { $0 + $1.lines.count }) } ?? .null]
+                        })]
+            } ?? .null,
             "connections": ids(store.connections), "roles": ids(store.roles.map(\.json)), "workspaces": ids(store.workspaces.map(\.json)), "runs": ids(store.runs),
             "claudeEnvironments": .object(Dictionary(uniqueKeysWithValues: store.connections.filter {
                 store.envAuth($0["kind"].str, $0["auth"].str)

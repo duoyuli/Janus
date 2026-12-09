@@ -397,6 +397,9 @@ enum Snapshots {
         // The review window for a task's latest diff, in the open run.
         case "review":
             if let run = store.run, let a = run.state.artifacts.last(where: { $0.task == arg && $0.kind == "git_diff" }) { DiffWindow.open(run: run, artifact: a) }
+        // In the newest review window: search its files by path, or show one file's hunks.
+        case "review-search": DiffWindow.reviews.last?.query = arg
+        case "review-file": if let r = DiffWindow.reviews.last, let id = Int(arg) { await r.loadFile(id) }
         case "paste":
             // Paste an image file into the first composer of the key window, through the same
             // handler as ⌘V, from a pasteboard of its own (the person's clipboard is untouched).

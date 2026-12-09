@@ -61,6 +61,20 @@ async fn a_run_serves_its_conversations_and_only_its_files() {
     assert_eq!(code, 200, "{body}");
     let files: Value = serde_json::from_str(&body).unwrap();
     assert!(files["files"].as_array().unwrap().iter().any(|f| f["path"] == "pay.js"), "{files}");
+    assert!(files["total"] == files["matched"] && files["files"][0]["hunks"].is_array(), "{files}");
+    // A diff too long to list whole is searched by path, and its files read one at a time.
+    let (_, body) = get(&h.app, &format!("/api/runs/{run}/diff?path={}&q=PAY", q(&diff))).await;
+    let found: Value = serde_json::from_str(&body).unwrap();
+    assert!(found["matched"] == 1 && found["files"][0]["path"] == "pay.js", "{found}");
+    let (_, body) = get(&h.app, &format!("/api/runs/{run}/diff?path={}&q=nothing-like-it", q(&diff))).await;
+    let none: Value = serde_json::from_str(&body).unwrap();
+    assert!(none["matched"] == 0 && none["total"] == files["total"], "{none}");
+    let pay = found["files"][0]["id"].as_u64().unwrap();
+    let (code, body) = get(&h.app, &format!("/api/runs/{run}/diff?path={}&file={pay}", q(&diff))).await;
+    let one: Value = serde_json::from_str(&body).unwrap();
+    assert!(code == 200 && one["file"]["hunks"] == found["files"][0]["hunks"], "{body}");
+    let (code, _) = get(&h.app, &format!("/api/runs/{run}/diff?path={}&file=9999", q(&diff))).await;
+    assert_eq!(code, 404, "a file the diff does not have");
     let (code, body) = get(&h.app, &format!("/api/runs/{run}/doc?path={}", q(&diff))).await;
     assert_eq!(code, 200, "an artifact reads as a document: {body}");
 

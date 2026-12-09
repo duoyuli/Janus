@@ -221,20 +221,69 @@ pub(super) async fn image(
     Ok(([(header::CONTENT_TYPE, mime)], bytes).into_response())
 }
 
-/// A diff of the run (one task's, or the whole run's), file by file (`diff::parse`).
+#[derive(Deserialize)]
+pub(super) struct DiffQuery {
+    path: String,
+    /// Only the files whose path holds this, in any case.
+    #[serde(default)]
+    q: String,
+    /// One file, by its id, with its hunks.
+    file: Option<usize>,
+}
+
+/// The most files one reply lists; the rest are reached by a search (`q`).
+const LISTED: usize = 500;
+/// The lines of hunks a list brings along, from the first files; the others' come one by one.
+const LISTED_LINES: usize = 4000;
+
+/// A diff of the run (one task's, or the whole run's), file by file (`diff::read`): the first
+/// `LISTED` files (of those matching `q`), with the hunks of the first ones up to `LISTED_LINES`
+/// lines, or one file whole (`file`). Read on a blocking thread: a diff of a generated tree runs
+/// to gigabytes.
 // @project-doc docs/interfaces/20261031-http_api.md#run_files_read
 pub(super) async fn diff(
     State(app): State<Arc<App>>,
     UrlPath(id): UrlPath<String>,
-    Params(q): Params<PathQuery>,
+    Params(q): Params<DiffQuery>,
 ) -> ApiResult {
     let row = stored_run(&app, &id)?;
     let real = real_file(Path::new(&q.path))?;
     if !stored_for(&app, &row, &real, false) {
         return Err(ApiError::forbidden("只能读取这个任务的 diff"));
     }
-    let text = std::fs::read_to_string(&real).map_err(|_| ApiError::bad_request("这个 diff 不是文本"))?;
-    reply(json!({ "files": crate::diff::parse(&text) }))
+    let reply_body = super::blocking(move || {
+        if let Some(want) = q.file {
+            let file = read_diff(&real, |f| f.id == want)?.into_iter().find(|f| f.id == want);
+            return Ok(json!({ "file": file.ok_or_else(|| ApiError::not_found("这个 diff 没有这个文件"))? }));
+        }
+        let needle = q.q.trim().to_lowercase();
+        let listed = |path: &str| needle.is_empty() || path.to_lowercase().contains(&needle);
+        let (mut matched, mut lines) = (0, 0);
+        let files = read_diff(&real, |f| {
+            if !listed(&f.path) {
+                return false;
+            }
+            matched += 1;
+            let take = matched <= LISTED && lines < LISTED_LINES;
+            if take {
+                lines += f.shown().count();
+            }
+            take
+        })?;
+        let total = files.len();
+        let files: Vec<_> = files.into_iter().filter(|f| listed(&f.path)).collect();
+        let matched = files.len();
+        let files: Vec<_> = files.into_iter().take(LISTED).collect();
+        Ok(json!({ "files": files, "total": total, "matched": matched }))
+    })
+    .await?;
+    reply(reply_body)
+}
+
+/// The run's diff at `real`, read file by file (`diff::read`).
+fn read_diff(real: &Path, take: impl FnMut(&crate::diff::File) -> bool) -> Result<Vec<crate::diff::File>, ApiError> {
+    let file = std::fs::File::open(real).map_err(anyhow::Error::from)?;
+    Ok(crate::diff::read(std::io::BufReader::new(file), take).map_err(anyhow::Error::from)?)
 }
 
 #[derive(Deserialize)]
@@ -247,7 +296,8 @@ pub(super) struct ReviewBody {
 }
 
 /// The comments of a review of one of the run's diffs, written as one message to an agent in the
-/// run's language (`diff::message`); the client sends it as it sends any message.
+/// run's language (`diff::message`); the client sends it as it sends any message. Only the files
+/// the comments are on are kept while the diff is read.
 // @project-doc docs/interfaces/20261031-http_api.md#run_files_read
 pub(super) async fn review_message(
     State(app): State<Arc<App>>,
@@ -263,11 +313,15 @@ pub(super) async fn review_message(
         .with_fold(&id, None, |f| f.state.artifacts.iter().find(|a| a.path == b.path).cloned())?
         .flatten()
         .ok_or_else(|| ApiError::not_found("这个任务没有这个 diff"))?;
-    let text = std::fs::read_to_string(&real).map_err(|_| ApiError::bad_request("这个 diff 不是文本"))?;
-    let files = crate::diff::parse(&text);
-    let subject = (!artifact.task.is_empty()).then_some(artifact.task.as_str());
     let lang = crate::lang::Lang::of_config(&row.config);
-    reply(json!({ "text": crate::diff::message(lang, subject, &artifact.name, &files, &b.comments, &b.summary) }))
+    let text = super::blocking(move || {
+        let on: std::collections::HashSet<usize> = b.comments.iter().map(|c| c.line).collect();
+        let files = read_diff(&real, |f| f.shown().any(|l| on.contains(&l.id)))?;
+        let subject = (!artifact.task.is_empty()).then_some(artifact.task.as_str());
+        Ok(crate::diff::message(lang, subject, &artifact.name, &files, &b.comments, &b.summary))
+    })
+    .await?;
+    reply(json!({ "text": text }))
 }
 
 /// What installing and updating one adapter printed (`logs/adapters/<id>.log`).

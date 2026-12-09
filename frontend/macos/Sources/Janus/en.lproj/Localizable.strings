@@ -761,6 +761,12 @@
 "还没有读取 %@ 的权限模式。" = "Permission modes for %@ have not been loaded.";
 "这一行要怎么改" = "What should change on this line?";
 "这个 diff 是空的" = "This diff is empty";
+"按路径搜索文件" = "Search files by path";
+"找到 %lld 个文件" = "Found %lld files";
+"%@，列出前 %lld 个" = "%1$@, first %2$lld listed";
+"%lld 行改动" = "%lld changed lines";
+"还有 %lld 行没有显示，完整内容在工作目录里查看。" = "%lld more lines are not shown. Open the file in the working directory to see all of it.";
+"读不了这个文件的改动" = "Could not read this file's changes";
 "这个任务" = "this run";
 "这个任务已经结束，不能再发消息" = "This run has ended and can no longer receive messages";
 "这个任务里没有 %@。" = "There is no subtask %@ in this run.";

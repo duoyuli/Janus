@@ -640,8 +640,14 @@ extension RunModel {
         try await api.post("/api/runs/\(id)/diff/message", body)["text"].str
     }
 
-    /// The diff at `path`, file by file, as the server reads it (`GET /api/runs/{id}/diff`).
-    func diff(_ path: String) async throws -> [DiffFile] {
-        try await api.get("/api/runs/\(id)/diff?path=\(API.q(path))")["files"].array.map(DiffFile.init)
+    /// The diff at `path`, file by file, as the server reads it (`GET /api/runs/{id}/diff`): its
+    /// first files, or the first whose path holds `query`.
+    func diff(_ path: String, query: String) async throws -> DiffList {
+        DiffList(try await api.get("/api/runs/\(id)/diff?path=\(API.q(path))&q=\(API.q(query))"))
+    }
+
+    /// One file of the diff at `path` with its hunks.
+    func diffFile(_ path: String, id file: Int) async throws -> DiffFile {
+        DiffFile(try await api.get("/api/runs/\(id)/diff?path=\(API.q(path))&file=\(file)")["file"])
     }
 }

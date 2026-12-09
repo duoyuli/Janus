@@ -25,8 +25,17 @@ new file mode 100644
 notes.md
 ";
 
+/// A saved diff read whole.
+fn parse(text: &str) -> Vec<File> {
+    read(text.as_bytes(), |_| true).unwrap()
+}
+
+fn hunks(f: &File) -> &[Hunk] {
+    f.hunks.as_deref().expect("its hunks were taken")
+}
+
 fn kinds(f: &File) -> Vec<LineKind> {
-    f.hunks[0].lines.iter().map(|l| l.kind).collect()
+    hunks(f)[0].lines.iter().map(|l| l.kind).collect()
 }
 
 /// Janus's own diff artifact, file by file: hunks, both sides' line numbers, and the untracked
@@ -36,14 +45,14 @@ fn diffs_are_read_file_by_file_with_line_numbers() {
     let files = parse(SAMPLE);
     assert_eq!(files.iter().map(|f| f.path.as_str()).collect::<Vec<_>>(), ["pay.js", "README.md", "notes.md"]);
     let pay = &files[0];
-    assert_eq!((pay.added, pay.removed, pay.hunks.len()), (2, 1, 1));
+    assert_eq!((pay.added, pay.removed, pay.lines, hunks(pay).len()), (2, 1, 5, 1));
     use LineKind::*;
     assert_eq!(kinds(pay), [Context, Removed, Added, Added, Context]);
-    let l = &pay.hunks[0].lines;
+    let l = &hunks(pay)[0].lines;
     assert_eq!((l[1].old, l[1].new), (Some(2), None));
     assert_eq!((l[2].new, l[3].new, l[4].old, l[4].new), (Some(2), Some(3), Some(3), Some(4)));
     assert!(files[1].added == 1 && !files[1].untracked);
-    assert!(files[2].untracked && files[2].hunks.is_empty());
+    assert!(files[2].untracked && hunks(&files[2]).is_empty());
 }
 
 /// An untracked file's content is part of the diff; the trailing list only marks it as new.
@@ -55,7 +64,7 @@ fn an_untracked_files_content_is_kept_and_marked() {
     assert_eq!(files.len(), 1);
     let notes = &files[0];
     assert!(notes.untracked && notes.added == 2);
-    let l = &notes.hunks[0].lines;
+    let l = &hunks(notes)[0].lines;
     assert_eq!(l.iter().map(|l| l.text.as_str()).collect::<Vec<_>>(), ["# 笔记", "内容"]);
     assert_eq!(l.iter().map(|l| l.new).collect::<Vec<_>>(), [Some(1), Some(2)]);
 }
@@ -72,7 +81,7 @@ fn a_deleted_file_keeps_its_path_and_removed_lines() {
     assert_eq!((old.added, old.removed), (0, 2));
     assert_eq!(kinds(old), [LineKind::Removed, LineKind::Removed]);
     assert_eq!(
-        old.hunks[0].lines.iter().map(|l| (l.old, l.new)).collect::<Vec<_>>(),
+        hunks(old)[0].lines.iter().map(|l| (l.old, l.new)).collect::<Vec<_>>(),
         [(Some(1), None), (Some(2), None)]
     );
 }
@@ -81,7 +90,7 @@ fn a_deleted_file_keeps_its_path_and_removed_lines() {
 #[test]
 fn review_comments_become_one_message() {
     let files = parse(SAMPLE);
-    let l = &files[0].hunks[0].lines;
+    let l = &hunks(&files[0])[0].lines;
     let comments = [
         Comment { line: l[2].id, text: "加上错误处理".into() },
         Comment { line: l[1].id, text: "旧接口还有人用吗".into() },
@@ -95,6 +104,55 @@ fn review_comments_become_one_message() {
     assert!(message(Lang::Zh, None, "run-1.diff", &files, &[], "好").starts_with("对整个任务的改动（run-1.diff）"));
     let en = message(Lang::En, Some("T1"), "T1-a1.diff", &files, &comments, "");
     assert!(en.contains("pay.js line 2: `+return sdk.pay()`"), "{en}");
+}
+
+/// A file a reading does not take is counted, not kept; the ids of later lines stay the same.
+#[test]
+fn a_file_left_out_is_counted_and_keeps_the_ids_after_it() {
+    let all = parse(SAMPLE);
+    let files = read(SAMPLE.as_bytes(), |f| f.path != "pay.js").unwrap();
+    assert!(files[0].hunks.is_none() && (files[0].added, files[0].removed, files[0].lines) == (2, 1, 5));
+    assert_eq!(hunks(&files[1]), hunks(&all[1]), "README.md reads the same, ids included");
+    assert!(files[2].untracked && hunks(&files[2]).is_empty(), "a listed name alone has nothing to leave out");
+}
+
+/// A file longer than a window can draw keeps its first `FILE_LINES` lines and counts the rest;
+/// a line of minified code is cut short.
+#[test]
+fn a_long_file_and_a_long_line_are_cut_short() {
+    let n = FILE_LINES + 5;
+    let body: String = (0..n).map(|i| format!("+{i}\n")).collect();
+    let long = "x".repeat(LINE_CHARS + 10);
+    let text = format!(
+        "diff --git a/big.txt b/big.txt\n--- /dev/null\n+++ b/big.txt\n@@ -0,0 +1,{n} @@\n{body}\
+         diff --git a/min.js b/min.js\n--- /dev/null\n+++ b/min.js\n@@ -0,0 +1 @@\n+{long}\n"
+    );
+    let files = parse(&text);
+    let big = &files[0];
+    assert_eq!((big.added, big.lines, big.cut), (n, n, 5));
+    assert_eq!(big.shown().count(), FILE_LINES);
+    let min = files[1].shown().next().unwrap();
+    assert_eq!(min.id, n + 1, "the lines left out still count");
+    assert!(min.text.ends_with('…') && min.text.chars().count() == LINE_CHARS + 1, "{}", min.text.len());
+}
+
+/// A list of hundreds of thousands of untracked files is matched by name, not searched for each.
+#[test]
+fn a_long_list_of_untracked_files_reads_at_once() {
+    let n = 200_000;
+    let mut text = String::new();
+    for i in 0..n {
+        text.push_str(&format!("diff --git a/f{i} b/f{i}\n--- /dev/null\n+++ b/f{i}\n@@ -0,0 +1 @@\n+{i}\n"));
+    }
+    text.push_str(&format!("\n{UNTRACKED}\n"));
+    for i in 0..n {
+        text.push_str(&format!("f{i}\n"));
+    }
+    let started = std::time::Instant::now();
+    let files = read(text.as_bytes(), |f| f.id < 10).unwrap();
+    assert!(files.len() == n && files.iter().all(|f| f.untracked));
+    assert!(files[9].hunks.is_some() && files[10].hunks.is_none());
+    assert!(started.elapsed().as_secs() < 10, "{:?}", started.elapsed());
 }
 
 fn marks(old: &str, new: &str) -> Vec<String> {

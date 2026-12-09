@@ -7,10 +7,15 @@ import SwiftUI
 // @project-doc docs/architecture/20261206-macos_run_page.md#diff_review
 enum DiffWindow {
     @MainActor private static var windows: [String: NSWindow] = [:]
+    /// What each window shows, by the diff's path; the newest window's last.
+    @MainActor private(set) static var reviews: [DiffReview] = []
 
     @MainActor
     static func open(run: RunModel, artifact: Artifact) {
-        let view = DiffReviewView(run: run, artifact: artifact)
+        let review = DiffReview(run: run, artifact: artifact)
+        reviews.removeAll { $0.artifact.path == artifact.path }
+        reviews.append(review)
+        let view = DiffReviewView(run: run, artifact: artifact, review: review)
         if let w = windows[artifact.path] {
             w.contentView = NSHostingView(rootView: view)
             w.makeKeyAndOrderFront(nil)
@@ -27,11 +32,49 @@ enum DiffWindow {
     }
 }
 
+/// What a review window shows of its diff: the files the server listed (all of a small diff, the
+/// first of a big one, or those the search found), and the hunks read one file at a time since.
+@Observable @MainActor
+final class DiffReview {
+    let run: RunModel
+    let artifact: Artifact
+    var list: DiffList?
+    var query = ""
+    var error: String?
+
+    init(run: RunModel, artifact: Artifact) {
+        self.run = run
+        self.artifact = artifact
+    }
+
+    /// The diff file by file, as the server reads it (`GET /api/runs/{id}/diff`): its first files,
+    /// or those whose path holds the search.
+    func load() async {
+        do {
+            let read = try await run.diff(artifact.path, query: query)
+            if read.total == 0 { error = L.text("这个 diff 是空的") } else { list = read }
+        } catch is CancellationError {
+        } catch {
+            self.error = L.text("读不了这个 diff")
+        }
+    }
+
+    /// One file's hunks, when the list left them out.
+    func loadFile(_ id: Int) async {
+        guard let list, list.files.contains(where: { $0.id == id && $0.hunks == nil }) else { return }
+        do {
+            let f = try await run.diffFile(artifact.path, id: id)
+            if let i = self.list?.files.firstIndex(where: { $0.id == id }) { self.list?.files[i] = f }
+        } catch {
+            run.store.show(L.text("读不了这个文件的改动"))
+        }
+    }
+}
+
 struct DiffReviewView: View {
     let run: RunModel
     let artifact: Artifact
-    @Local private var files: [DiffFile] = []
-    @Local private var error: String?
+    @Bindable var review: DiffReview
     @Local private var selected: Int?
     @Local private var hovered: Int?
     @Local private var editing: Int?
@@ -43,41 +86,56 @@ struct DiffReviewView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            if let error {
+            if let error = review.error {
                 Text(error).foregroundStyle(.secondary).frame(maxWidth: .infinity, maxHeight: .infinity)
-            } else if files.isEmpty {
-                ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
-            } else {
+            } else if let list = review.list {
                 HSplitView {
-                    fileList.frame(minWidth: 200, idealWidth: 240, maxWidth: 320)
+                    fileList(list).frame(minWidth: 200, idealWidth: 240, maxWidth: 320)
                     ScrollView { hunks.padding(16) }.frame(minWidth: 420).background(Color.page)
                 }
+            } else {
+                ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
             }
             Divider()
             footer
         }
         .frame(minWidth: 720, minHeight: 480)
         .background(Color.page)
-        .task { await load() }
+        // A search waits for the typing to pause: each one reads the whole diff.
+        .task(id: review.query) {
+            if !review.query.isEmpty { try? await Task.sleep(for: .milliseconds(300)) }
+            guard !Task.isCancelled else { return }
+            await review.load()
+            if let id = selected, !files.contains(where: { $0.id == id }) { selected = nil }
+        }
+        .onChange(of: selected) { _, id in if let id { Task { await review.loadFile(id) } } }
     }
 
-    private var fileList: some View {
-        List(selection: $selected) {
-            Section(L.text("\(files.count) 个文件")) {
-                ForEach(files) { f in
-                    HStack {
-                        Text((f.path as NSString).lastPathComponent).lineLimit(1)
-                        Spacer()
-                        if f.untracked { Text(L.text("新文件")).font(.caption).foregroundStyle(.secondary) }
-                        else { Counts(added: f.added, removed: f.removed) }
+    private var files: [DiffFile] { review.list?.files ?? [] }
+
+    @ViewBuilder private func fileList(_ list: DiffList) -> some View {
+        VStack(spacing: 0) {
+            // A diff with more files than one list holds is searched by path.
+            if list.searchable(review.query) {
+                TextField(L.text("按路径搜索文件"), text: $review.query).textFieldStyle(.roundedBorder).padding(8)
+            }
+            List(selection: $selected) {
+                Section(list.heading(searching: !review.query.isEmpty)) {
+                    ForEach(list.files) { f in
+                        HStack {
+                            Text((f.path as NSString).lastPathComponent).lineLimit(1)
+                            Spacer()
+                            if f.untracked { Text(L.text("新文件")).font(.caption).foregroundStyle(.secondary) }
+                            else { Counts(added: f.added, removed: f.removed) }
+                        }
+                        .help(f.path)
+                        .tag(f.id)
                     }
-                    .help(f.path)
-                    .tag(f.id)
                 }
             }
+            .listStyle(.sidebar)
+            .scrollContentBackground(.hidden)
         }
-        .listStyle(.sidebar)
-        .scrollContentBackground(.hidden)
         .background(Color.sidebar)
     }
 
@@ -93,15 +151,27 @@ struct DiffReviewView: View {
                     }
                     .padding(.horizontal, 12).padding(.vertical, 9)
                     Divider()
-                    if f.untracked && f.hunks.isEmpty {
-                        Text(L.text("新文件，没有可显示的文本改动；内容在工作目录里查看。")).font(.callout).foregroundStyle(.secondary).padding(12)
-                    }
-                    ForEach(f.hunks) { h in
-                        Text(h.header).font(.system(size: 11, design: .monospaced)).foregroundStyle(.secondary)
-                            .padding(.horizontal, 12).padding(.vertical, 4)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .background(Color.secondary.opacity(0.06))
-                        ForEach(h.lines) { l in row(f, l) }
+                    if let hunks = f.hunks {
+                        if f.untracked && hunks.isEmpty {
+                            Text(L.text("新文件，没有可显示的文本改动；内容在工作目录里查看。")).font(.callout).foregroundStyle(.secondary).padding(12)
+                        }
+                        ForEach(hunks) { h in
+                            Text(h.header).font(.system(size: 11, design: .monospaced)).foregroundStyle(.secondary)
+                                .padding(.horizontal, 12).padding(.vertical, 4)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .background(Color.secondary.opacity(0.06))
+                            ForEach(h.lines) { l in row(f, l) }
+                        }
+                        if f.cut > 0 {
+                            Text(L.text("还有 \(f.cut) 行没有显示，完整内容在工作目录里查看。")).font(.callout).foregroundStyle(.secondary).padding(12)
+                        }
+                    } else {
+                        // Its hunks were left out of the list: read when it is opened.
+                        HStack {
+                            Text(L.text("\(f.lines) 行改动")).font(.callout).foregroundStyle(.secondary)
+                            Button(L.text("显示")) { Task { await review.loadFile(f.id) } }.buttonStyle(.link)
+                        }
+                        .padding(12)
                     }
                 }
             }
@@ -199,15 +269,28 @@ struct DiffReviewView: View {
             }
         }
     }
+}
 
-    /// The diff file by file, as the server reads it (`GET /api/runs/{id}/diff`).
-    private func load() async {
-        do {
-            let parsed = try await run.diff(artifact.path)
-            if parsed.isEmpty { error = L.text("这个 diff 是空的") } else { files = parsed }
-        } catch {
-            self.error = L.text("读不了这个 diff")
-        }
+/// The files of a diff one reply lists (`GET /api/runs/{id}/diff`): `total` in the diff, `matched`
+/// by the search, the first of them listed.
+struct DiffList: Equatable {
+    var files: [DiffFile]
+    let total: Int
+    let matched: Int
+
+    init(_ j: JSON) {
+        files = j["files"].array.map(DiffFile.init)
+        total = j["total"].int ?? 0
+        matched = j["matched"].int ?? 0
+    }
+
+    /// A diff with more files than one list holds is searched by path.
+    func searchable(_ query: String) -> Bool { total > files.count || !query.isEmpty }
+
+    func heading(searching: Bool) -> String {
+        let n = searching ? matched : total
+        let found = searching ? L.text("找到 \(n) 个文件") : L.text("\(n) 个文件")
+        return files.count < n ? L.text("\(found)，列出前 \(files.count) 个") : found
     }
 }
 
@@ -229,9 +312,13 @@ struct DiffFile: Identifiable, Equatable {
     }
     let id: Int
     let path: String
-    let hunks: [Hunk]
+    /// Its hunks; nil when the list left them out (read with `?file=`).
+    let hunks: [Hunk]?
     let added: Int
     let removed: Int
+    /// All its lines, and those past the most the server shows of one file.
+    let lines: Int
+    let cut: Int
     /// A new file Git does not track yet; its diff is included when Git could read it.
     let untracked: Bool
 
@@ -240,8 +327,10 @@ struct DiffFile: Identifiable, Equatable {
         path = j["path"].str
         added = j["added"].int ?? 0
         removed = j["removed"].int ?? 0
+        lines = j["lines"].int ?? 0
+        cut = j["cut"].int ?? 0
         untracked = j["untracked"].bool ?? false
-        hunks = j["hunks"].array.map { h in
+        hunks = j["hunks"].isNull ? nil : j["hunks"].array.map { h in
             Hunk(id: h["id"].int ?? 0, header: h["header"].str, lines: h["lines"].array.map {
                 Line(id: $0["id"].int ?? 0, kind: Line.Kind(rawValue: $0["kind"].str) ?? .context, text: $0["text"].str, old: $0["old"].int, new: $0["new"].int)
             })
