@@ -78,14 +78,14 @@ private func servedTask(_ id: String, agent: String = "m1", status: String = "ru
                        "checks": ["4": [0]],
                        "evidence": ["T2": ["criteria": 2, "passed": 1, "counts": "测试 1 条", "reminders": [],
                                            "rows": [["n": 1, "line": 0], ["n": 2, "line": 1]],
-                                           "verifications": [["task": "V1", "status": "succeeded", "verdict": "rejected", "passed": false, "lines": [2]]]]]],
+                                           "verifications": [["task": "V1", "status": "succeeded", "verdict": "rejected", "verdictPill": ["text": "判定：需要修改", "tone": "red"], "passed": false, "lines": [2]]]]]],
                       events: [])
     #expect(st.tasks["T2"]?.checks.first?["method"].str == "test" && st.tasks["T2"]?.risks == ["没有覆盖负数"])
     let e = try #require(st.evidence["T2"])
     #expect(e.rows.map(\.n) == [1, 2] && e.rows[1].line.mark == .unchecked, "a criterion nothing answered keeps its row")
     #expect(e.rows[0].line.method == CheckView.Method(text: "测试", tone: .green, icon: "checkmark.seal", help: "h") && e.rows[0].line.noEvidence == "没有给出证据")
     let v = try #require(e.verifications.first)
-    #expect(v.task == "V1" && v.verdict == .rejected && !v.passed, "completed negative review is not an approval")
+    #expect(v.task == "V1" && v.verdictPill?.0 == "判定：需要修改" && v.verdictPill?.1 == .red && !v.passed, "completed negative review is not an approval, its verdict shown as the server words it")
     #expect(v.checks.first?.method.text == "命令" && v.checks.first?.mark == .failed, "a verifier's checks are the lines the server wrote")
     #expect(st.checks[4] == [e.rows[0].line], "the result's checks and the task's first row are the same line")
 }

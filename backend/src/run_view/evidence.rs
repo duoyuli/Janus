@@ -9,7 +9,8 @@ use super::checks::CheckTable;
 use super::words::Words;
 use super::{RunState, TaskShown, TaskView, list, text, texts, truthy};
 use crate::evidence::{Check, Method, MethodCount, Summary, Verdict};
-use crate::lang::tr;
+use crate::lang::{Lang, tr};
+use crate::status::{Pill, Tone};
 use serde::Serialize;
 use serde_json::Value;
 use std::collections::BTreeMap;
@@ -48,6 +49,9 @@ pub struct VerificationView {
     /// Its verdict once its review is done: the one it gave, or what its checks come to.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub verdict: Option<Verdict>,
+    /// The verdict as the person reads it, in its colour.
+    #[serde(rename = "verdictPill", skip_serializing_if = "Option::is_none")]
+    pub verdict_pill: Option<Pill>,
     /// It confirmed the task's conclusion.
     pub passed: bool,
     pub summary: String,
@@ -171,6 +175,17 @@ fn rows(accept: &[String], checks: &[Value], l: crate::lang::Lang, table: &mut C
     out
 }
 
+/// An independent verifier's verdict as the person reads it: 「判定：通过」 in green, 「需要修改」
+/// in red, 「证据不足」 in amber.
+fn verdict_pill(v: Verdict, l: Lang) -> Pill {
+    let (label, tone) = match v {
+        Verdict::Approved => (l.pick("通过", "Passed"), Tone::Green),
+        Verdict::Rejected => (l.pick("需要修改", "Changes Requested"), Tone::Red),
+        Verdict::Inconclusive => (l.pick("证据不足", "Insufficient Evidence"), Tone::Amber),
+    };
+    Pill { text: tr!(l, "判定：{label}", "Verdict: {label}"), tone }
+}
+
 fn verification(v: &TaskView, w: &Words, table: &mut CheckTable) -> VerificationView {
     // The verdict Janus recorded with the conclusion (`task.succeeded`); the view does not judge.
     let verdict = v.verdict.filter(|_| v.status == TaskShown::Succeeded);
@@ -179,6 +194,7 @@ fn verification(v: &TaskView, w: &Words, table: &mut CheckTable) -> Verification
         status: v.status,
         label: w.task_status(v.status),
         verdict,
+        verdict_pill: verdict.map(|v| verdict_pill(v, w.lang)),
         passed: verdict == Some(Verdict::Approved),
         summary: v.summary.clone(),
         lines: table.lines(&v.checks, w.lang),
@@ -246,10 +262,12 @@ fn acceptance_row(r: &Value, w: &Words, table: &mut CheckTable) -> AcceptanceRow
         .filter(|v| !text(&v["task"]).is_empty())
         .map(|v| {
             let mut v = v.clone();
-            let passed = v["passed"]
-                .as_bool()
-                .unwrap_or(v["verdict"].as_str().and_then(Verdict::parse) == Some(Verdict::Approved));
+            let verdict = v["verdict"].as_str().and_then(Verdict::parse);
+            let passed = v["passed"].as_bool().unwrap_or(verdict == Some(Verdict::Approved));
             v["passed"] = passed.into();
+            if let Some(verdict) = verdict {
+                v["verdictPill"] = serde_json::json!(verdict_pill(verdict, l));
+            }
             v["lines"] = table.lines(list(&v["checks"]), l).into();
             if let Some(o) = v.as_object_mut() {
                 o.remove("checks");

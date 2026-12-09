@@ -46,6 +46,8 @@ fn a_tasks_checks_pair_with_its_criteria_and_its_verifier_concludes_on_it() {
     assert_eq!(e.reminders.len(), 2, "reasoning and no method remind, they do not fail: {:?}", e.reminders);
     let ver = &e.verifications[0];
     assert_eq!((ver.task.as_str(), ver.verdict, ver.passed), ("V2", Some(crate::evidence::Verdict::Approved), true));
+    let pill = ver.verdict_pill.as_ref().map(|p| (p.text.as_str(), p.tone));
+    assert_eq!(pill, Some(("判定：通过", Tone::Green)), "the verdict comes worded, in its colour");
     assert_eq!(
         row(&v.evidence["T1"].rows[0]).mark,
         crate::run_view::checks::Mark::Unchecked,
@@ -76,6 +78,7 @@ fn the_delivery_rows_say_what_needs_attention_and_the_round_comes_to_one_line() 
     assert_eq!(row.markers, ["自述风险 1 条", "提醒 1 条"]);
     assert!(row.needs_attention, "a criterion failed and the verifier did not confirm it");
     assert_eq!(row.verifications[0]["passed"], false);
+    assert_eq!(row.verifications[0]["verdictPill"], json!({ "text": "判定：需要修改", "tone": "red" }));
     let lines: Vec<_> = row.lines.iter().map(|&i| v.check_table.check_lines[i].criterion.as_str()).collect();
     assert_eq!(lines, ["测试通过", "有除零保护", "多的"], "the row's checks are lines of the view's table");
     assert_eq!(
@@ -95,6 +98,7 @@ fn the_delivery_rows_say_what_needs_attention_and_the_round_comes_to_one_line() 
         ["#3 \"多的\" names no evidence method"],
         "reminders follow the reader's language"
     );
+    assert_eq!(d.tasks[0].verifications[0]["verdictPill"]["text"], "Verdict: Changes Requested");
 }
 
 /// The row a delivery record comes to, read in Chinese.

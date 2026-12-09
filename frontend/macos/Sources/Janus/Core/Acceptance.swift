@@ -66,16 +66,8 @@ struct CriterionCheck: Identifiable {
 }
 
 /// An independent verifier's judgment on the target task (`verdict` in `evidence.rs`).
-enum Verdict: String, CaseIterable {
+enum Verdict: String {
     case approved, rejected, inconclusive
-
-    var label: String {
-        switch self {
-        case .approved: return L.text("通过")
-        case .rejected: return L.text("需要修改")
-        case .inconclusive: return L.text("证据不足")
-        }
-    }
 }
 
 /// One independent verification of a task: a task whose `verifies` names it, with its own result,
@@ -83,7 +75,8 @@ enum Verdict: String, CaseIterable {
 struct VerificationRecord: Identifiable {
     let task: String
     let label: String
-    let verdict: Verdict?
+    /// The verdict as the server words it, in its colour (`verdictPill`); none before it gave one.
+    let verdictPill: (String, Tone)?
     let passed: Bool
     let summary: String
     let checks: [CheckView]
@@ -94,7 +87,7 @@ struct VerificationRecord: Identifiable {
     init(_ j: JSON, lines: [CheckView]) {
         task = j["task"].str
         label = j["label"].str
-        verdict = j["verdict"].string.flatMap(Verdict.init(rawValue:))
+        verdictPill = j["verdictPill"].exists ? servedPill(j["verdictPill"]) : nil
         passed = j["passed"].bool ?? false
         summary = j["summary"].str
         checks = CheckView.list(j["lines"], in: lines)

@@ -97,9 +97,7 @@ struct VerificationList: View {
                 HStack(spacing: 6) {
                     Text(v.task).font(.system(size: 11, weight: .semibold, design: .monospaced))
                     Pill(v.label, v.passed ? .green : .amber)
-                    if let vd = v.verdict {
-                        Pill(L.text("判定：\(vd.label)"), vd == .approved ? .green : (vd == .rejected ? .red : .amber))
-                    }
+                    if let (text, tone) = v.verdictPill { Pill(text, tone) }
                     Text(v.passed ? L.text("已确认这个子任务的结论") : L.text("结论没有得到确认"))
                         .font(.caption).foregroundStyle(v.passed ? .secondary : Tone.amber.color)
                 }
