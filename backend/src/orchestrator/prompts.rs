@@ -62,7 +62,7 @@ pub(super) fn task_prompt(
     last_error: Option<&str>,
 ) -> String {
     let lang = run.lang;
-    let (goal, id, title, desc, max_attempts) = (&run.goal, &def.id, &def.title, &def.desc, def.max_attempts);
+    let (goal, id, title, desc) = (&run.goal, &def.id, &def.title, &def.desc);
     let accept = criteria(&def.accept);
     let ws = run.cwd.display();
     let note = workdir_note(run, def.verifies.is_some());
@@ -76,8 +76,7 @@ pub(super) fn task_prompt(
 {accept}{team_note}
 
 总目标：{goal}
-工作目录：{ws}{note}
-最多尝试 {max_attempts} 次。{brief}",
+工作目录：{ws}{note}{brief}",
         "Your subtask {id}: {title}
 Instructions: {desc}
 
@@ -85,8 +84,7 @@ Acceptance criteria:
 {accept}{team_note}
 
 Overall goal: {goal}
-Working directory: {ws}{note}
-Up to {max_attempts} attempts.{brief}"
+Working directory: {ws}{note}{brief}"
     );
     if !upstream.is_empty() {
         let lines = upstream.join("\n");
@@ -118,11 +116,7 @@ fn criteria(accept: &[String]) -> String {
 /// Why the last attempt failed, for the next one.
 fn last_failure(err: &str, lang: Lang) -> String {
     let err = err.trim_end_matches(['。', '.']);
-    tr!(
-        lang,
-        "\n\n上一次尝试失败：{err}。请避开同样的问题。",
-        "\n\nThe last attempt failed: {err}. Avoid the same problem."
-    )
+    tr!(lang, "\n\n上一次尝试失败：{err}。", "\n\nThe last attempt failed: {err}.")
 }
 
 /// Where the run's result goes (`target`, `App::merge_target`), for the lead: the user's branch,
@@ -211,10 +205,10 @@ fn workdir_note(run: &Run, verifier: bool) -> String {
             " (a Git worktree made for this run: dependencies and build outputs are not here, so prepare them the way the project does when you need them.)"
         }
         (false, Lang::Zh) => {
-            "（为这个任务单独建的 Git worktree，处于 detached HEAD：依赖和构建输出不在这里，需要时按项目的方式准备，改了依赖就重新安装。说明没要求提交时不要提交，交付时由 Janus 统一提交；不要切换分支，也不要在用户的仓库目录里运行 git。）"
+            "（为这个任务单独建的 Git worktree，处于 detached HEAD：依赖和构建输出不在这里，需要时按项目的方式准备。说明没要求提交时不要提交，交付时由 Janus 统一提交；不要切换分支，也不要在用户的仓库目录里运行 git。）"
         }
         (false, Lang::En) => {
-            " (a Git worktree made for this run, on a detached HEAD: dependencies and build outputs are not here, so prepare them the way the project does when you need them, and reinstall when your change touches dependencies. Unless your instructions ask you to commit, do not: Janus commits on delivery. Do not check out a branch, and do not run git in the user's repository.)"
+            " (a Git worktree made for this run, on a detached HEAD: dependencies and build outputs are not here, so prepare them the way the project does when you need them. Unless your instructions ask you to commit, do not: Janus commits on delivery. Do not check out a branch, and do not run git in the user's repository.)"
         }
     };
     note.into()
@@ -253,8 +247,8 @@ impl Review {
                     [] => {}
                 }
                 p.push_str(lang.pick(
-                    "\n先核对你上一轮指出的问题是否解决，再检查返工有没有影响别的部分。验收标准仍然逐条给出：没有受返工影响的条目可以沿用上一轮的证据，写明「沿用上一轮」。",
-                    "\nFirst check whether the problems you raised last round are resolved, then whether the rework affected anything else. Still report every criterion: those the rework did not touch may keep last round's evidence, marked \"as last round\".",
+                    "\n验收标准仍然逐条给出：没有受返工影响的条目可以沿用上一轮的证据，写明「沿用上一轮」。",
+                    "\nStill report every criterion: those the rework did not touch may keep last round's evidence, marked \"as last round\".",
                 ));
                 p
             }
@@ -336,8 +330,8 @@ pub(super) fn continued_prompt(
             "\n\nIn your result, say in checks for each criterion what you did and what you saw, and give your verdict: approved, rejected or inconclusive.",
         ),
         (Reopen::Retry { .. }, Some(_)) => lang.pick(
-            "\n\n同意的意见就修改并重新验证；不同意的、或和任务范围冲突的不要硬改：在对应的 check 写 passed: false 说明理由，或请负责人决定。交结果时 checks 按验收标准逐条更新。",
-            "\n\nFix what you agree with and check it again; do not force changes you disagree with or that conflict with the subtask's scope: set passed: false on that check with your reason, or ask the lead to decide. In your result, update checks for every criterion.",
+            "\n\n不同意的意见、或和任务范围冲突的意见，在对应的 check 写 passed: false 和理由，或请负责人决定。交结果时 checks 按验收标准逐条更新。",
+            "\n\nFor a finding you disagree with, or one that conflicts with the subtask's scope, set passed: false on that check with your reason, or ask the lead to decide. In your result, update checks for every criterion.",
         ),
         (Reopen::Retry { .. }, None) => lang.pick(
             "\n\n交结果时 checks 按验收标准逐条更新。",
@@ -351,6 +345,7 @@ pub(super) fn continued_prompt(
 /// How a collaborator works with Janus, for the whole session: reporting against the criteria,
 /// the working directory, questions and handing in. It goes in the system layer; an
 /// agent without one gets it at the end of its first prompt. The board's tools explain themselves.
+/// Like the lead's brief, it is listed in `roles/recruiter.md`.
 // @project-doc docs/domains/20261031-goal_mode.md#collaborator_rules
 pub(super) fn collaborator_rules(lang: Lang) -> String {
     lang.pick(
