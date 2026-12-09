@@ -153,7 +153,8 @@ impl App {
 }
 
 impl App {
-    /// A collaborator writes progress, a blocker or a note to the board while it works.
+    /// A collaborator writes progress or a note to the board while it works; what it has to wait on
+    /// the lead for is a question (`ask`), which ends its turn.
     pub(super) fn board_post(&self, run: &Run, task: &str, args: &Value) -> std::result::Result<String, String> {
         let lang = run.lang;
         let text = args["text"].as_str().unwrap_or("").trim();
@@ -169,8 +170,8 @@ impl App {
             Some((other, None)) => {
                 return Err(tr!(
                     lang,
-                    "kind 只能是 progress、blocker 或 note，不能是 {other}",
-                    "kind must be progress, blocker or note, not {other}"
+                    "kind 只能是 progress 或 note，不能是 {other}；需要负责人决定才能继续时用 janus.ask",
+                    "kind must be progress or note, not {other}; when you need the lead's decision to go on, use janus.ask"
                 ));
             }
         };

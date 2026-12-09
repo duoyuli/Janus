@@ -26,6 +26,10 @@ pub(crate) const INBOX_MARKS: &str = "CREATE TABLE IF NOT EXISTS inbox_marks (ke
 /// Data version 35.
 pub(crate) const RUN_INDEXES: &str = "CREATE INDEX IF NOT EXISTS runs_listed ON runs (kind, created_at, id);
              CREATE INDEX IF NOT EXISTS runs_queue ON runs (status, created_at, id);";
+/// Data version 78: a collaborator's `board_post` is progress or a note; what it has to wait on the
+/// lead for is a question. Blockers from before read as notes.
+pub(crate) const BOARD_POSTS_HAVE_NO_BLOCKER: &str = "UPDATE events SET data = json_set(data, '$.kind', 'note')
+             WHERE type = 'board.posted' AND json_extract(data, '$.kind') = 'blocker';";
 /// Data version 76: `run.failed` keeps its reason apart (`data.reason`, see `status::RunFailure`)
 /// so each reader words it in their language. Events from before take the reason their text was
 /// written with, and an error taken from that text when they kept none.

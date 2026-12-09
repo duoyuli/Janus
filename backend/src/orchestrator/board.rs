@@ -132,7 +132,7 @@ impl Caller {
                 ),
                 (
                     "board_post：在看板上写进展、阻塞或备注；阻塞会立即推给负责人。",
-                    "board_post: post progress, a blocker, or a note on the board; a blocker reaches the lead at once.",
+                    "board_post: post progress or a note on the board; it does not stop you.",
                 ),
                 (
                     "board：看其他子任务的状态、负责和改过的文件，以及某个子任务的完整结果。",

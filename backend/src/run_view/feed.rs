@@ -39,7 +39,7 @@ crate::wire::wire_enum! {
         Conflict = "conflict",
         /// A task or the lead seems stuck, or a task waits for a dependency that failed.
         Stuck = "stuck",
-        /// A collaborator's post on the board: progress, a note, a blocker.
+        /// A collaborator's post on the board: progress or a note.
         Note = "note",
         /// A collaborator asks the lead, or proposes to split its task.
         Question = "question",
@@ -425,16 +425,7 @@ fn post(e: &Event, d: &Value, st: &RunState, handed: &mut HashMap<String, Vec<St
             task.as_ref()?;
             p.kind = PostKind::Note;
             p.text = d["text"].as_str().map(str::to_owned).unwrap_or_else(|| e.text.clone());
-            p.title = match d["kind"].as_str() {
-                Some("blocker") => {
-                    p.group = true;
-                    p.tone = Some(Tone::Amber);
-                    l.pick("阻塞", "Blocker")
-                }
-                Some("note") => l.pick("备注", "Note"),
-                _ => l.pick("进展", "Progress"),
-            }
-            .into();
+            p.title = crate::events::BoardPostKind::of(d).label(l).into();
         }
         EventKind::QuestionAsked => {
             task.as_ref()?;

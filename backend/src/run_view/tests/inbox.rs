@@ -79,8 +79,8 @@ fn the_inbox_takes_the_persons_items_from_a_live_run() {
             .actor("lead")
             .data(json!({ "key": "q-lead-1", "question": "先上哪个地区？", "options": ["国内", "海外"] })),
     );
-    // The lead's own blocker: the lead settles it, it is not the person's.
-    log.add(ev("board.posted").actor("m1").task("T1").data(json!({ "kind": "blocker", "text": "缺少测试账号" })));
+    // A collaborator's note is the lead's to read, not the person's.
+    log.add(ev("board.posted").actor("m1").task("T1").data(json!({ "kind": "note", "text": "缺少测试账号" })));
     let e = entries(&log, RunStatus::Running);
     assert_eq!(e.len(), 2);
     let approval = e.iter().find(|x| x.kind == "approval").unwrap();

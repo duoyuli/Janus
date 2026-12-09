@@ -583,10 +583,9 @@ fn line(c: &Ctx<'_>, e: &Event, woke: Option<i64>) -> Option<Line> {
             )
         }
         EventKind::BoardPosted => {
-            let m = match text(&d["kind"]).as_str() {
-                "blocker" => "⚠",
-                "note" => "·",
-                _ => "↗",
+            let m = match crate::events::BoardPostKind::of(d) {
+                crate::events::BoardPostKind::Note => "·",
+                crate::events::BoardPostKind::Progress => "↗",
             };
             let t = if d["text"].is_string() { text(&d["text"]) } else { e.text.clone() };
             note(tr!(l, "{m} 协作者写回看板：{t}", "{m} Collaborator posted to the board: {t}"), None)

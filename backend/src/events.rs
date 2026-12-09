@@ -160,8 +160,6 @@ wire_enum! {
     pub enum BoardPostKind {
         #[default]
         Progress = "progress",
-        /// Something stops it: the lead hears of it like a question.
-        Blocker = "blocker",
         Note = "note",
     }
 }
@@ -174,7 +172,6 @@ impl BoardPostKind {
 
     pub fn label(self, lang: crate::lang::Lang) -> &'static str {
         match self {
-            BoardPostKind::Blocker => lang.pick("阻塞", "Blocker"),
             BoardPostKind::Note => lang.pick("备注", "Note"),
             BoardPostKind::Progress => lang.pick("进展", "Progress"),
         }

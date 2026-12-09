@@ -122,7 +122,7 @@ flowchart LR
 
 1. **You set a goal** on the team's home page.
 2. **The lead agent drives the goal** with `/goal`. A small goal it finishes in its own session. A larger one it breaks into subtasks, each with an assignee, dependencies and acceptance criteria, and Janus validates them before any work starts.
-3. **Collaborator agents take the subtasks**, each in a session of its own. Progress, blockers and questions go on the shared board. Collaborators never message each other; everything goes through the lead agent. Once it has delegated, the lead agent only coordinates: it sends work back, reassigns it, or checks the results, and never takes the work over.
+3. **Collaborator agents take the subtasks**, each in a session of its own. Progress and questions go on the shared board. Collaborators never message each other; everything goes through the lead agent. Once it has delegated, the lead agent only coordinates: it sends work back, reassigns it, or checks the results, and never takes the work over.
 4. **The lead agent delivers.** You accept the result, or ask for changes and get a new delivery.
 
 ### Checked before it lands
@@ -310,7 +310,7 @@ The repository holds code only. Janus data, adapters, configuration and logs liv
 - **Lead agent**: An employee with **Can Be Lead** turned on, bound to Codex or Claude Code. It drives the goal with `/goal`, delegates, checks the results and delivers. Loops are run by it too.
 - **Collaborator agent**: Any other employee on the team. It takes the subtasks the lead agent delegates.
 - **Run**: A goal given to a team, followed from creation through delivery and acceptance.
-- **Subtasks and board**: The work the lead agent delegates, each with an assignee, dependencies and acceptance criteria. Progress, blockers and questions go on the shared board.
+- **Subtasks and board**: The work the lead agent delegates, each with an assignee, dependencies and acceptance criteria. Progress and questions go on the shared board.
 - **Loop**: A team's lead agent on a schedule, in your time zone. It dispatches runs and asks you questions, and both land in the inbox.
 - **Inbox**: Everything waiting on you across all teams.
 - **Team memory**: Notes agents keep in a team's runs for the runs after them. After a few delivered runs the lead agent merges duplicates and removes what is out of date; you can see each change and undo it.

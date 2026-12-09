@@ -5,7 +5,7 @@
 
 use super::{Request, RequestKind, RunState, TaskShown, text, texts, truthy};
 use crate::db::Event;
-use crate::events::{BoardPostKind, EventKind};
+use crate::events::EventKind;
 use crate::status::RunStatus;
 use serde::Serialize;
 use serde_json::Value;
@@ -22,7 +22,6 @@ enum OpenKey<'a> {
     Split(&'a str, i64),
     Gap(i64),
     Stall(&'a str, i64),
-    Blocker(i64),
     LeadQuestion(&'a str, i64),
     Failed(&'a str),
     Blocked(&'a str),
@@ -38,7 +37,6 @@ impl OpenKey<'_> {
             OpenKey::Split(task, seq) => format!("split:{task}:{seq}"),
             OpenKey::Gap(seq) => format!("gap:{seq}"),
             OpenKey::Stall(task, seq) => format!("stall:{task}:{seq}"),
-            OpenKey::Blocker(seq) => format!("blocker:{seq}"),
             OpenKey::LeadQuestion(task, seq) => format!("lead_question:{task}:{seq}"),
             OpenKey::Failed(task) => format!("failed:{task}"),
             OpenKey::Blocked(task) => format!("blocked:{task}"),
@@ -69,7 +67,6 @@ crate::wire::wire_enum! {
         /// A finished result disagrees with what its task left in the workspace.
         Trace = "trace",
         Stall = "stall",
-        Blocker = "blocker",
         /// A collaborator asks the lead.
         LeadQuestion = "lead_question",
         Failed = "failed",
@@ -234,7 +231,6 @@ struct Conflict {
 /// What the board keeps while the events go by, besides the run's state.
 #[derive(Clone, Default)]
 pub(super) struct BoardFold {
-    blockers: Vec<(i64, String, String, String)>,
     /// The watchdog's latest report per task, until the agent moves again or a new attempt starts.
     stalls: HashMap<String, (i64, String)>,
     /// The lead's own stall goes to the person: nobody else watches the lead.
@@ -302,13 +298,6 @@ impl BoardFold {
                 let reason = d["reason"].as_str().map(str::to_owned).unwrap_or_else(|| e.text.clone());
                 if e.task.is_some() {
                     self.splits.insert(task, (e.seq, reason));
-                }
-            }
-            EventKind::BoardPosted => {
-                let says = d["text"].as_str().map(str::to_owned).unwrap_or_else(|| e.text.clone());
-                let kind = BoardPostKind::of(d);
-                if kind == BoardPostKind::Blocker {
-                    self.blockers.push((e.seq, task, says, e.actor.clone()));
                 }
             }
             EventKind::QuestionAnswered => {
@@ -439,13 +428,6 @@ impl BoardFold {
             }
             let o = OpenFact::new(OpenKey::Stall(&task, seq), OpenKind::Stall, Some(seq), false);
             open.push(o.about(&[&task], &[&agent(&task), "lead"]).says(says));
-        }
-        for (seq, task, says, actor) in &self.blockers {
-            if status(task).is_some_and(TaskShown::is_ended) {
-                continue;
-            }
-            let o = OpenFact::new(OpenKey::Blocker(*seq), OpenKind::Blocker, Some(*seq), false);
-            open.push(o.about(&[task], &[actor, "lead"]).says(says));
         }
         for t in st.tasks.iter().filter(|t| t.status == TaskShown::WaitingInput) {
             let Some(q) = t.question.as_ref().filter(|q| q.answer.is_none()) else { continue };

@@ -503,8 +503,8 @@ impl App {
             &running,
             &tr!(
                 lang,
-                "上游子任务 {task} 正在返工，它的结果和改过的文件可能会变，用到时先读最新内容。必须等它返工完才能继续时，用 janus.board_post 写一条 blocker。",
-                "The upstream subtask {task} is being reworked; its result and the files it changed may change, so read the latest content where you use them. If you cannot go on until the rework is done, post a blocker with janus.board_post."
+                "上游子任务 {task} 正在返工，它的结果和改过的文件可能会变，用到时先读最新内容。必须等它返工完才能继续时，用 janus.ask 问负责人。",
+                "The upstream subtask {task} is being reworked; its result and the files it changed may change, so read the latest content where you use them. If you cannot go on until the rework is done, ask the lead with janus.ask."
             ),
         );
         if !running.is_empty() {

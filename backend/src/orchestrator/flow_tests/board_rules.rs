@@ -162,14 +162,13 @@ async fn a_push_that_does_not_arrive_stays_unread() {
     // The session's own sender is kept, so only this push finds the channel closed.
     let (gone, _) = tokio::sync::mpsc::unbounded_channel();
     let _open = r.st.lock().unwrap().live.insert(SessionKey::Lead, gone);
-    let (text, err) =
-        tool(&h.app, &run, "T1", "board_post", json!({ "kind": "blocker", "text": "缺少测试数据" })).await;
-    assert!(!err, "{text}");
+    // Something the lead has to act on: a stall of T1.
+    h.app.emit(&r, ev(EventKind::TaskStalled, "janus", "T1 可能卡住了").task("T1").data(json!({ "idleMs": 61_000 })));
     let before = r.st.lock().unwrap().lead.cursor;
     h.app.push_board(&r);
     assert_eq!(r.st.lock().unwrap().lead.cursor, before, "nothing counts as read");
     let (board, _) = tool(&h.app, &run, "lead", "wait", json!({ "timeout_sec": 1 })).await;
-    assert!(board.contains("缺少测试数据"), "{board}");
+    assert!(board.contains("[停滞]"), "{board}");
     std::fs::write(h.dir.join("fake/go"), "").unwrap();
     let _ = std::fs::remove_dir_all(&h.dir);
 }

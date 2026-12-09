@@ -501,6 +501,11 @@ pub const MIGRATIONS: &[Migration] = &[
         name: "子任务每次尝试留下的报告和 diff 改叫「输出」（outputs），Artifacts 留给 Agent 发布的网页：artifacts 表改名 outputs，宣布它们的事件改为 output.created，每个 Run 的 artifacts/ 目录改名 outputs/，表和事件里记下的路径跟着改",
         steps: &[Step::Home(steps::runs::artifacts_become_outputs)],
     },
+    Migration {
+        version: 78,
+        name: "协作者写到看板上的消息不再有「阻塞」：要等负责人决定的用提问，已有的阻塞改记为备注",
+        steps: &[Step::Sql(steps::runs::BOARD_POSTS_HAVE_NO_BLOCKER)],
+    },
 ];
 
 /// The data version this build reads and writes.

@@ -35,7 +35,6 @@ pub(super) fn needs_lead(e: &Event) -> bool {
         | EventKind::LeadEdited
         | EventKind::LeadRouted => true,
         EventKind::TaskStalled => field("resolved") != true,
-        EventKind::BoardPosted => d.map(BoardPostKind::of) == Some(BoardPostKind::Blocker),
         // A result that disagrees with the workspace, or an independent verification that rejected/questioned the target.
         EventKind::TaskSucceeded => {
             field("traceGaps").as_array().is_some_and(|g| !g.is_empty())

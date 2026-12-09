@@ -244,7 +244,6 @@ impl Words {
             OpenKind::Overstep => l.pick("越界", "Out-of-Scope Edit"),
             OpenKind::Trace => l.pick("结果和工作目录对不上", "Result Differs from Workspace"),
             OpenKind::Stall => l.pick("可能卡住了", "May Be Stuck"),
-            OpenKind::Blocker => l.pick("阻塞", "Blocked"),
             OpenKind::LeadQuestion => l.pick("问负责人", "Question for the Lead"),
             OpenKind::Failed => l.pick("失败", "Failed"),
             OpenKind::Blocked => l.pick("等上游", "Waiting on upstream"),
@@ -322,7 +321,6 @@ impl Words {
                 o.text = o.lines.join("\n");
             }
             OpenKind::Stall => o.title = tr!(l, "{} 可能卡住了", "{} may be stuck", task),
-            OpenKind::Blocker => o.title = tr!(l, "{} 遇到阻塞", "{} is blocked", task),
             OpenKind::LeadQuestion => o.title = tr!(l, "{} 问负责人", "{} asked the lead", task),
             OpenKind::Failed => {
                 o.title = tr!(l, "{} 失败，等负责人决定", "{} failed. Waiting for the lead to decide.", task);

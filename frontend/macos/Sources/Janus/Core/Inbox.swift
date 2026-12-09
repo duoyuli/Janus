@@ -174,7 +174,7 @@ struct WaitingRow: Identifiable, Equatable {
         "lead_stall": "hourglass", "loop_touched": "doc.badge.ellipsis", "loop_failed": "exclamationmark.triangle",
         "conflict": "arrow.triangle.merge", "overstep": "arrow.right.to.line",
         "trace": "doc.badge.ellipsis", "stall": "hourglass",
-        "blocker": "exclamationmark.octagon.fill", "lead_question": "questionmark.circle.fill",
+        "lead_question": "questionmark.circle.fill",
         "failed": "xmark.octagon.fill", "blocked": "pause.circle.fill",
     ]
 

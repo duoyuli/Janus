@@ -77,8 +77,8 @@ impl App {
                 let (who, list) = (name(them), files.join(run.lang.pick("、", ", ")));
                 self.notify(run, me, &tr!(
                     run.lang,
-                    "[Janus] 子任务 {them}（{who}）也在改 {list}。再改这些文件前先读最新内容，不要覆盖它的改动；分工不清时写一条 blocker。",
-                    "[Janus] Subtask {them} ({who}) is also changing {list}. Read the latest content before you change these files again, and do not overwrite its changes; if the split of work is unclear, post a blocker."
+                    "[Janus] 子任务 {them}（{who}）也在改 {list}。再改这些文件前先读最新内容，不要覆盖它的改动；分工不清时用 janus.ask 问负责人。",
+                    "[Janus] Subtask {them} ({who}) is also changing {list}. Read the latest content before you change these files again, and do not overwrite its changes; if the split of work is unclear, ask the lead with janus.ask."
                 ));
             }
         }
@@ -94,8 +94,8 @@ impl App {
             let (who, list) = (name(&other), files.join(run.lang.pick("、", ", ")));
             self.notify(run, task, &tr!(
                 run.lang,
-                "[Janus] {list} 归子任务 {other}（{who}）负责，它可能正在改。不要再改这些文件；确实需要改时写一条 blocker 说明原因。",
-                "[Janus] {list} belongs to subtask {other} ({who}), which may be changing it. Do not change these files again; if you really need to, post a blocker with the reason."
+                "[Janus] {list} 归子任务 {other}（{who}）负责，它可能正在改。不要再改这些文件；确实需要改时用 janus.ask 问负责人，说明原因。",
+                "[Janus] {list} belongs to subtask {other} ({who}), which may be changing it. Do not change these files again; if you really need to, ask the lead with janus.ask and say why."
             ));
         }
     }

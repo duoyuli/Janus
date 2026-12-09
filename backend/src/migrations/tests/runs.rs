@@ -338,6 +338,36 @@ fn artifacts_of_attempts_become_outputs() {
     conn.pragma_update(None, "user_version", 76).unwrap();
     drop(conn);
     let (_, report) = open(&path).unwrap();
-    assert_eq!(report.applied.iter().map(|a| (a.0, a.2)).collect::<Vec<_>>(), [(77, 0)]);
+    assert_eq!(report.applied.iter().map(|a| (a.0, a.2)).collect::<Vec<_>>(), [(77, 0), (78, 0)]);
     assert_eq!(std::fs::read_to_string(&new_report).unwrap(), "done");
+}
+
+/// Version 78: a collaborator's blocker from before reads as a note; its progress and notes stay.
+#[test]
+fn board_blockers_become_notes() {
+    let path = temp_path("board-blockers");
+    drop(open(&path).unwrap());
+    let conn = Connection::open(&path).unwrap();
+    conn.execute(
+        "INSERT INTO runs (id, kind, goal, cwd, config, status, created_at) VALUES ('r', 'goal', 'g', '/w', '{}', 'delivered', 0)",
+        [],
+    )
+    .unwrap();
+    for (seq, kind) in [(1, "blocker"), (2, "progress"), (3, "note")] {
+        let data = json!({ "kind": kind, "text": "缺少测试账号" }).to_string();
+        conn.execute(
+            "INSERT INTO events (run_id, seq, ts, type, actor, task, text, data) VALUES ('r', ?1, 0, 'board.posted', 'm1', 'T1', 't', ?2)",
+            params![seq, data],
+        )
+        .unwrap();
+    }
+    rewind(&conn, 77);
+    drop(conn);
+    open(&path).unwrap();
+    let conn = Connection::open(&path).unwrap();
+    let kind = |seq: i64| -> String {
+        conn.query_row("SELECT json_extract(data, '$.kind') FROM events WHERE seq = ?1", params![seq], |r| r.get(0))
+            .unwrap()
+    };
+    assert_eq!((kind(1), kind(2), kind(3)), ("note".into(), "progress".into(), "note".into()));
 }
