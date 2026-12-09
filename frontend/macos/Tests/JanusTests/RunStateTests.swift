@@ -46,7 +46,6 @@ private func servedTask(_ id: String, agent: String = "m1", status: String = "ru
                   ["kind": "session", "key": "", "seq": 10, "agent": "lead", "d": [:]]],
         "msgs": [["id": "m9", "text": "顺便", "by": "user", "to": "lead", "seq": 7, "images": [], "delivery": "steer", "deliveredSeq": 8]],
         "deliveries": [["d": ["summary": "完成"], "seq": 11, "n": 1, "since": 0, "accepted": .null]],
-        "leadTurn": ["person": false, "idle": true],
         "board": ["open": [["key": "o9approval", "kind": "approval", "seq": 9, "you": true, "title": "「m1」等你拍板", "text": "rm", "sub": "T2 · T2", "label": "等你审批",
                             "tasks": ["T2"], "agents": ["m1"], "actions": [["label": "允许一次", "help": "", "prominent": true, "body": ["type": "approve", "key": "a-1"]]]]]],
         "review": ["stage": "blocked", "conflict": true, "signals": [["source": "lead", "kind": "decision", "text": "要不要发版？", "task": .null]], "requests": [["seq": 5, "text": "再改"]]],

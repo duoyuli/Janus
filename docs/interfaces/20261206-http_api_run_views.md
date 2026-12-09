@@ -24,7 +24,7 @@
   "agents": { "lead": { "phase": "coordinating", "note": "", "progress": null, "beat": 0, "session": "s1" } },
   "inbox": [{ "kind": "approval", "key": "a-1", "seq": 9, "ts": 0, "task": "T1", "agent": "m1", "d": {} }],
   "outputs": [], "answers": {}, "msgs": [], "deliveries": [{ "d": {}, "seq": 30, "ts": 0, "n": 1, "since": 0, "accepted": null }],
-  "leadTurn": { "person": false, "idle": true }, "seq": 31,
+  "seq": 31,
   "board": { "open": [] },
   "review": { "stage": "awaiting", "conflict": false, "signals": [], "requests": [] },
   "sessions": { "task:T1": { "events": [4, 5], "open": true, "human": false, "idle": false, "converse": false, "chat": false, "composer": "managed",

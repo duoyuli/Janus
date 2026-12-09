@@ -336,8 +336,6 @@ struct RunState {
     var deliveries: [RunResult] = []
     /// The latest delivery, the one under review.
     var result: RunResult? { deliveries.last }
-    /// The lead's own turn in its conversation, outside any task.
-    var leadTurn = SessionTurn.opened
     var board = BoardFacts()
     /// Where the latest delivery's review stands; nil before the first one, and for a chat or a Loop.
     var review: ServedReview?
@@ -402,7 +400,6 @@ struct RunState {
         answers = j["answers"].object
         msgs = Dictionary(j["msgs"].array.map(Msg.init).map { ($0.id, $0) }, uniquingKeysWith: { _, b in b })
         deliveries = j["deliveries"].array.map(RunResult.init)
-        leadTurn = SessionTurn(j["leadTurn"])
         board = BoardFacts(j["board"])
         review = j["review"].isNull ? nil : ServedReview(j["review"])
         sessions = j["sessions"].object

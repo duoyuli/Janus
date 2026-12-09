@@ -128,6 +128,15 @@ impl SessionFold {
             let turn = self.turns.entry(a.to_string()).or_insert(SessionTurn::OPENED);
             *turn = turn.after(e, d);
         }
+        // Delivering ends the lead's turn, whatever its session's last status said.
+        if kind == EventKind::RunDelivered {
+            self.turns.insert("lead".into(), SessionTurn { person: false, idle: true });
+        }
+    }
+
+    /// Agent `a`'s turn over its own events; a session it never had is one that just opened.
+    pub(super) fn turn(&self, a: &str) -> SessionTurn {
+        self.turns.get(a).copied().unwrap_or(SessionTurn::OPENED)
     }
 }
 
@@ -362,7 +371,7 @@ fn task_facts(st: &RunState, t: &super::TaskView) -> Facts {
 fn agent_facts(st: &RunState, a: &str, live: bool) -> Facts {
     let status = st.run.status;
     let working = matches!(status, Some(RunStatus::Planning | RunStatus::Running));
-    let turn = st.sessions.turns.get(a).copied().unwrap_or(SessionTurn::OPENED);
+    let turn = st.sessions.turn(a);
     if a == "lead" && st.run.kind.single_session() {
         Facts {
             open: live && working,

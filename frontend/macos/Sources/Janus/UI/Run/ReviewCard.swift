@@ -239,13 +239,11 @@ struct ReviewBody: View {
         HStack(spacing: 10) {
             switch stage {
             case .blocked(conflict: true):
-                Button(L.text("让负责人再解决")) { Task { await run.act(.accept) } }.buttonStyle(.primary)
-                    .help(L.text("把冲突交给负责人，它在任务的副本里解决后再次交付"))
+                accept(L.text("让负责人再解决"), help: L.text("把冲突交给负责人，它在任务的副本里解决后再次交付"))
             case .blocked(conflict: false):
-                Button(L.text("处理好了，合并并验收")) { Task { await run.act(.accept) } }.buttonStyle(.primary)
-                    .help(L.text("你那边挡路的东西处理掉之后，验收时把结果合并到你的分支"))
+                accept(L.text("处理好了，合并并验收"), help: L.text("你那边挡路的东西处理掉之后，验收时把结果合并到你的分支"))
             default:
-                Button(signals.isEmpty ? L.text("验收") : L.text("看过了，验收")) { Task { await run.act(.accept) } }.buttonStyle(.primary)
+                accept(signals.isEmpty ? L.text("验收") : L.text("看过了，验收"), help: "")
             }
             Button(L.text("让负责人改…")) { run.leadFocus += 1 }
                 .help(L.text("在下面负责人的对话里写下要改什么；它改完会再交付一次"))
@@ -253,6 +251,14 @@ struct ReviewBody: View {
             Text(L.text("下面是细节，不用看完也能验收")).font(.caption).foregroundStyle(.secondary)
         }
         .padding(.vertical, 6)
+    }
+
+    /// The accept button, as the server answers whether accepting can be done now (`allowed`):
+    /// the stage comes from the events, the answer from the run the service holds.
+    private func accept(_ title: String, help: String) -> some View {
+        let ok = st.allowed.ok("accept")
+        return Button(title) { Task { await run.act(.accept) } }.buttonStyle(.primary)
+            .disabled(!ok).help(ok ? help : st.allowed.why("accept"))
     }
 
     private func tasks(_ acceptance: [DeliveryAcceptance]) -> some View {

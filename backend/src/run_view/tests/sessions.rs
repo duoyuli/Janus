@@ -234,3 +234,21 @@ fn an_agents_conversation_is_what_it_did_in_the_run() {
     assert!(!done.open);
     assert_eq!(done.composer, Composer::Leave);
 }
+
+/// A delivery ends the lead's turn for the review and for its composer alike, before the status
+/// that says so arrives: one fold of the lead's turn answers both.
+#[test]
+fn a_delivery_ends_the_leads_turn_for_the_review_and_the_composer() {
+    let mut log = Log::default();
+    log.add(ev("run.created").actor("user").data(json!({ "mode": "goal", "goal": "上线支付页" })));
+    log.add(ev("run.status").data(json!({ "status": "running" })));
+    log.add(ev("agent.message").actor("lead").data(json!({ "text": "开始" })));
+    log.add(ev("run.delivered").data(json!({ "headline": "做完了" })));
+    let lead = session(&log, "agent:lead", true, false);
+    assert!(lead.idle && !lead.human, "the composer sends a plain message");
+    let review = fold(&log.events)
+        .view(true, false, &Words::of(Lang::Zh, &json!({}), jiff::tz::TimeZone::system()), Layout::default())
+        .review
+        .unwrap();
+    assert_eq!(review.stage, crate::run_view::review::ReviewStage::Awaiting);
+}

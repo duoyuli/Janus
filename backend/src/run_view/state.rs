@@ -485,8 +485,6 @@ pub struct RunState {
     pub msgs: Vec<MsgView>,
     /// Every delivery, oldest first; the last is the one under review.
     pub deliveries: Vec<DeliveryView>,
-    /// The lead's own turn in its conversation (over its events outside any task).
-    pub lead_turn: SessionTurn,
     /// The lead's newest reply in its own conversation, for a page that shows where the lead is
     /// without its whole conversation (the web client's run page).
     pub lead_reply: Option<LeadReply>,
@@ -542,6 +540,11 @@ impl RunState {
         self.msgs.iter_mut().find(|m| m.id == id)
     }
 
+    /// The lead's own turn in its conversation: the same fold its composer reads.
+    pub fn lead_turn(&self) -> SessionTurn {
+        self.sessions.turn("lead")
+    }
+
     /// The latest delivery, the one under review.
     pub fn result(&self) -> Option<&DeliveryView> {
         self.deliveries.last()
@@ -550,7 +553,7 @@ impl RunState {
     /// The lead's reply that waits for the person: its turn is over, the agent holds the
     /// session, and nothing the person said to it came after the reply.
     pub fn reply_waiting(&self) -> Option<&LeadReply> {
-        let turn = self.lead_turn;
+        let turn = self.lead_turn();
         let reply = self.lead_reply.as_ref().filter(|_| turn.idle && !turn.person)?;
         let said =
             self.msgs.iter().filter(|m| m.by == "user" && m.task.is_none() && m.to == "lead").map(|m| m.seq).max();
@@ -603,9 +606,6 @@ impl RunState {
         self.run.now = e.ts;
         self.seq = e.seq;
         self.sessions.apply(e, d);
-        if e.in_lead_session() {
-            self.lead_turn = self.lead_turn.after(e, d);
-        }
         if e.kind() == EventKind::AgentMessage && e.task.is_none() && e.actor == "lead" {
             self.lead_reply = Some(LeadReply { seq: e.seq, ts: e.ts, text: text(&d["text"]) });
         }
@@ -1237,7 +1237,6 @@ impl RunState {
         let a = self.agent("lead");
         a.phase = AgentPhase::Idle;
         a.say(String::new());
-        self.lead_turn = SessionTurn { person: false, idle: true };
         self.drop_session(SessionTarget::Agent("lead".into()));
     }
 

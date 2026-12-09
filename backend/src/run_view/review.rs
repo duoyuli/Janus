@@ -140,7 +140,7 @@ fn stage(s: &RunState, r: &DeliveryView, live: bool) -> (ReviewStage, bool) {
         return (ReviewStage::Resolving, false);
     }
     // Without the run in memory no lead session is there: a restart cut its turn off.
-    let turn = if live { s.lead_turn } else { SessionTurn { person: false, idle: true } };
+    let turn = if live { s.lead_turn() } else { SessionTurn { person: false, idle: true } };
     if turn.person {
         return (if turn.idle { ReviewStage::Held } else { ReviewStage::LeadWorking }, false);
     }
