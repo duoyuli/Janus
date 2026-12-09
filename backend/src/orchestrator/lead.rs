@@ -612,6 +612,7 @@ pub(super) fn goal_brief(run: &Run, target: &str) -> String {
 - 最终回复以「## {headline}」开头，一两句话说目标是否达成、最重要的结果是什么。
 - 用户要对结果做决定时，加「## {decisions}」，最多三个用户能直接回答的问题，一行一个；协作者的风险里要用户处理的放在这里。
 - 然后写改了什么、怎样核对的、还有什么没做，写结果不写过程。交付会标出改了文件却没有独立验证的子任务，逐个说明是否核对过、怎样核对的。
+- 交付的是给用户读的报告（调研、分析、方案这类）时，用 janus.publish_artifact 把它发布成一页 HTML，表格和图表放在页面里，怎样核对的、还有什么没做也写在页面里；交付卡片会列出它。这时最终回复只有「## {headline}」（提到报告的标题）、需要时的「## {decisions}」和「## {heading}」，不再重复报告的正文。
 - 这次确定或修正了值得长期保留的事实时，在末尾加「## {heading}」，一行一条完整的陈述，只写新增或修正的；保留哪些由用户决定。
 - 交付后用户再找你、你又改了东西时，那一轮的回复也这样结尾。
 - {commit}
@@ -643,6 +644,7 @@ Delivery (finish only when the goal is achieved):
 - Begin your final reply with '## {headline}' and one or two sentences: whether the goal is achieved and the result that matters most.
 - If the user has to decide something about the result, add '## {decisions}' with at most three questions they can answer, one per line; collaborators' risks the user must act on go here.
 - Then report what changed, how it was checked, and what is not done: results, not the steps you took. The delivery marks each subtask that changed files without an independent verification; say for each whether and how it was checked.
+- When what you deliver is a report for the user to read (research, analysis, a proposal), publish it with janus.publish_artifact as an HTML page, with its tables and charts, and how it was checked and what is not done, on the page; the delivery card lists it. Your final reply then holds only '## {headline}' (naming the report), '## {decisions}' and '## {heading}' when needed, and does not repeat the report.
 - If you established or corrected facts worth keeping, end with '## {heading}' and one complete statement per line, new or corrected ones only; the user decides what to keep.
 - When the user writes to you after a delivery and you change something, end that turn's reply the same way.
 - {commit}

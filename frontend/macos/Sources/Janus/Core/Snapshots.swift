@@ -19,6 +19,7 @@ import SwiftUI
 ///     feedback (Settings › 反馈) | feedback-send <text> (as its button sends it, with version and system info)
 ///     agent-setup home|settings (「让 Agent 来配置」's popover there; no place closes it)
 ///     artifact-open [version] | artifact-notes [version] (the first artifact card in the open run's lead conversation, as its 「打开」 opens it in the browser or its 「写意见」 in the window; the card of that version when given)
+///     report-open (the first report on the open run's delivery card, as its 「打开」 opens it in the browser)
 ///     artifact-version <n> | artifact-note <text> (the open artifact window's picker, and a note sent from its box)
 @MainActor
 enum Snapshots {
@@ -278,6 +279,10 @@ enum Snapshots {
                 await store.openArtifact(run: r.id, artifact: card.artifact, version: card.version)
             } else {
                 ArtifactWindow.open(run: r, card: card)
+            }
+        case "report-open":
+            if let r = store.run, let report = r.state.page.reports.first {
+                await store.openArtifact(run: r.id, artifact: report.artifact, version: report.version)
             }
         case "artifact-version": ArtifactWindow.windows.values.first?.viewer.version = Int(arg) ?? 1
         case "artifact-note":

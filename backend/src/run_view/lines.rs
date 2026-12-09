@@ -1217,7 +1217,7 @@ fn janus_label(w: &Words, call: &str, a: &Value, out: &str) -> (String, String) 
 // @project-doc docs/domains/20261209-artifacts.md#artifact_card
 fn artifact(d: &Value, st: &RunState, l: Lang) -> Line {
     let (artifact, version) = (text(&d["artifact"]), d["version"].as_u64().unwrap_or(0) as u32);
-    let newest = st.artifacts.get(&artifact).copied().unwrap_or(version).max(version);
+    let newest = st.newest_version(&artifact).max(version);
     let files = d["files"].as_u64().unwrap_or(0);
     let size = crate::text::file_size(d["size"].as_u64().unwrap_or(0));
     let meta = tr!(l, "v{version} · {files} 个文件 · {size}", "v{version} · {files} files · {size}");

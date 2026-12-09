@@ -211,3 +211,32 @@ fn the_same_check_line_and_method_are_written_once_per_view() {
         "another place reads out differently"
     );
 }
+
+/// The reports a delivery lists are what the lead published from its own conversation in that
+/// round, each at the version it reached; a subtask's pages and an earlier round's are not.
+#[test]
+fn a_delivery_lists_the_reports_the_lead_published_in_its_round() {
+    let mut log = goal_run();
+    let published = |artifact: &str, version: u64, title: &str| {
+        ev("artifact.published").actor("lead").data(json!({
+            "artifact": artifact, "version": version, "title": title, "description": "", "files": 1, "size": 10,
+        }))
+    };
+    log.add(published("a0000000000000001", 1, "下周展望"));
+    log.add(published("a0000000000000001", 2, "下周展望"));
+    log.add(published("a0000000000000002", 1, "数据核对").task("T1"));
+    delivered(&mut log, json!({ "headline": "展望写好了，见报告「下周展望」" }));
+    let p = page_of(&log, Lang::Zh);
+    let reports: Vec<_> =
+        p.changes.reports.iter().map(|r| (r.artifact.as_str(), r.version, r.title.as_str())).collect();
+    assert_eq!(reports, [("a0000000000000001", 2, "下周展望")]);
+    let copy = p.summary.unwrap();
+    assert!(copy.contains("\n报告：下周展望（Artifact a0000000000000001 v2）\n"), "{copy}");
+
+    ask(&mut log, "补一下风险");
+    log.add(published("a0000000000000003", 1, "风险补充"));
+    delivered(&mut log, json!({ "headline": "补好了" }));
+    let p = page_of(&log, Lang::Zh);
+    let reports: Vec<_> = p.changes.reports.iter().map(|r| r.title.as_str()).collect();
+    assert_eq!(reports, ["风险补充"], "the second round's own");
+}

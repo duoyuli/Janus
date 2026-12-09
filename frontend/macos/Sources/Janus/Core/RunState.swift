@@ -586,6 +586,8 @@ struct ServedPage {
     var progress: String?
     var diff: Output?
     var others: [JSON] = []
+    /// The reports the lead published as Artifacts in the round (`changes.reports`).
+    var reports: [ReportLink] = []
     var earlier: [Earlier] = []
     var diffs: [Output] = []
     var files: [Output] = []
@@ -595,6 +597,9 @@ struct ServedPage {
     var tasks: [String: TaskPage] = [:]
     /// Where a run in its own worktree was made from and where its result goes (`team.git`).
     var git: GitPlace?
+
+    /// A report the lead published in a round: what opens it and what it is called.
+    struct ReportLink { let artifact: String; let version: Int; let title: String }
 
     /// The server's `GitPlace`: two lines to read and the places the result can go instead.
     struct GitPlace {
@@ -611,6 +616,7 @@ struct ServedPage {
         progress = j["progress"].string
         diff = j["changes"]["diff"].isNull ? nil : Output(j["changes"]["diff"])
         others = j["changes"]["others"].array
+        reports = j["changes"]["reports"].array.map { ReportLink(artifact: $0["artifact"].str, version: $0["version"].int ?? 1, title: $0["title"].str) }
         earlier = j["earlier"].array.map { Earlier(n: $0["n"].int ?? 0, seq: $0["seq"].int ?? 0, line: $0["line"].str, accepted: $0["accepted"].bool ?? false) }
         diffs = j["inspector"]["diffs"].array.map(Output.init)
         files = j["inspector"]["files"].array.map(Output.init)

@@ -385,7 +385,9 @@ extension Snapshots {
                     let stage = s.review?.stage
                     return ["stage": JSON(stage.map { String(describing: $0) }), "actions": .bool(stage.map(r.offersReview) ?? false), "n": JSON(d.n),
                             "headline": JSON(d.headline), "decisions": strings(d.decisions), "merge": JSON(d.merge?.rawValue),
-                            "changed": strings(d.changed), "requests": strings((s.review?.requests ?? []).map(\.text)),
+                            "changed": strings(d.changed),
+                            "reports": JSON.array(s.page.reports.map { ["artifact": JSON($0.artifact), "version": JSON($0.version), "title": JSON($0.title)] }),
+                            "requests": strings((s.review?.requests ?? []).map(\.text)),
                             "signals": JSON.array((s.review?.signals ?? []).map { ["source": JSON(String(describing: $0.source)), "text": JSON($0.text)] }),
                             "tasks": strings((s.delivery?.tasks ?? []).map(\.task)), "facts": JSON(s.delivery?.facts ?? ""),
                             "rows": JSON.array((s.delivery?.tasks ?? []).map { ["task": JSON($0.task), "metrics": JSON($0.metrics), "markers": strings($0.markers), "open": .bool($0.needsAttention), "strength": JSON($0.strength.text)] })]

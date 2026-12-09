@@ -434,6 +434,17 @@ pub struct DeliveryView {
     pub since: i64,
 }
 
+/// A version published in the run, as `artifact.published` records it.
+#[derive(Clone, Debug)]
+pub struct Published {
+    pub seq: i64,
+    pub artifact: String,
+    pub version: u32,
+    pub title: String,
+    /// Published from the lead's own conversation (or a chat's, or a loop's), not a subtask's.
+    pub by_lead: bool,
+}
+
 /// The run's state at one point of its log. `tasks` are in the order the lead put them on the
 /// board.
 #[derive(Clone, Debug, Default, Serialize)]
@@ -458,9 +469,10 @@ pub struct RunState {
     /// What became of each proposal of digital employees, for its card in the conversation.
     #[serde(skip)]
     pub proposals: Proposals,
-    /// The newest version of each artifact published in the run, for its cards (`artifact.published`).
+    /// Every version published in the run, oldest first (`artifact.published`): its cards ask
+    /// for the newest of theirs, a delivery for what the lead published in its round.
     #[serde(skip)]
-    pub artifacts: HashMap<String, u32>,
+    pub artifacts: Vec<Published>,
     /// The newest event folded in.
     pub seq: i64,
     /// The person's messages to the lead outside any task, for the requests a round answers.
@@ -486,6 +498,10 @@ impl Default for SessionTurn {
 }
 
 impl RunState {
+    /// The newest version of `artifact` published so far.
+    pub fn newest_version(&self, artifact: &str) -> u32 {
+        self.artifacts.iter().filter(|p| p.artifact == artifact).map(|p| p.version).max().unwrap_or(0)
+    }
     pub fn task(&self, id: &str) -> Option<&TaskView> {
         self.tasks.iter().find(|t| t.id == id)
     }
@@ -571,8 +587,13 @@ impl RunState {
         }
         self.proposals.apply(e, d);
         if e.kind() == EventKind::ArtifactPublished {
-            let newest = self.artifacts.entry(text(&d["artifact"])).or_default();
-            *newest = (*newest).max(d["version"].as_u64().unwrap_or(0) as u32);
+            self.artifacts.push(Published {
+                seq: e.seq,
+                artifact: text(&d["artifact"]),
+                version: d["version"].as_u64().unwrap_or(0) as u32,
+                title: text(&d["title"]),
+                by_lead: e.task.is_none(),
+            });
         }
         if !e.actor.is_empty() && e.actor != "user" && e.actor != "janus" {
             self.agent(&e.actor).beat = e.ts;

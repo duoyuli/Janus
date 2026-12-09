@@ -87,6 +87,7 @@ struct ReviewBody: View {
             header
             requests
             conclusion
+            reports
             facts(evidence)
             attention(signals)
             changes
@@ -139,6 +140,20 @@ struct ReviewBody: View {
             } else {
                 MarkdownText(text: d.summary)
                 if long { Button(L.text("收起")) { run.resultOpen.toggle() }.buttonStyle(.link) }
+            }
+        }
+    }
+
+    /// The reports the lead published this round as Artifacts, each opening in the browser.
+    // @project-doc docs/domains/20261031-goal_mode.md#delivery_in_goal_mode
+    @ViewBuilder private var reports: some View {
+        ForEach(st.page.reports, id: \.artifact) { r in
+            HStack(spacing: 8) {
+                Tag(text: L.text("报告"))
+                Text(verbatim: r.title).font(.callout.weight(.semibold)).lineLimit(2)
+                Text(verbatim: "v\(r.version)").font(.caption).foregroundStyle(.secondary)
+                Button(L.text("打开")) { Task { await run.store.openArtifact(run: run.id, artifact: r.artifact, version: r.version) } }
+                    .buttonStyle(.link)
             }
         }
     }

@@ -52,6 +52,19 @@ pub struct Changes {
     pub diff: Option<OutputView>,
     /// The other deliverables as the delivery lists them (`name`, `desc`, `path`, `seq`).
     pub others: Vec<Value>,
+    /// The reports the lead published as Artifacts in the round, each at its newest version then,
+    /// in the order first published.
+    pub reports: Vec<ReportLink>,
+}
+
+/// A report the lead published in a round: what opens it and what it is called.
+// @project-doc docs/domains/20261031-goal_mode.md#delivery_in_goal_mode
+#[derive(Clone, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ReportLink {
+    pub artifact: String,
+    pub version: u32,
+    pub title: String,
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -398,6 +411,14 @@ fn summary(
     if !headline.is_empty() {
         lines.push(headline);
     }
+    for p in reports(st, r) {
+        let (title, artifact, version) = (&p.title, &p.artifact, p.version);
+        lines.push(tr!(
+            l,
+            "报告：{title}（Artifact {artifact} v{version}）",
+            "Report: {title} (artifact {artifact} v{version})"
+        ));
+    }
     let signals = review.map(|rv| rv.signals.as_slice()).unwrap_or_default();
     if !signals.is_empty() {
         lines.push(String::new());
@@ -457,14 +478,29 @@ fn summary(
     lines.join("\n")
 }
 
-/// The round's diff to review, and the deliverables that are not it.
+/// The round's diff to review, the deliverables that are not it, and the lead's reports.
 fn changes(st: &RunState, r: &DeliveryView) -> Changes {
     let is_diff = |path: &str| st.outputs.iter().find(|a| a.path == path && a.kind.is_diff());
     let deliverables = list(&r.d["deliverables"]);
     Changes {
         diff: deliverables.iter().find_map(|a| is_diff(&text(&a["path"]))).cloned(),
         others: deliverables.iter().filter(|a| is_diff(&text(&a["path"])).is_none()).cloned().collect(),
+        reports: reports(st, r),
     }
+}
+
+/// What the lead published from its own conversation in `r`'s round, between the delivery before
+/// it and it: one per artifact, at the version it had reached.
+fn reports(st: &RunState, r: &DeliveryView) -> Vec<ReportLink> {
+    let mut out: Vec<ReportLink> = vec![];
+    for p in st.artifacts.iter().filter(|p| p.by_lead && p.seq > r.since && p.seq < r.seq) {
+        let link = ReportLink { artifact: p.artifact.clone(), version: p.version, title: p.title.clone() };
+        match out.iter_mut().find(|o| o.artifact == p.artifact) {
+            Some(o) => *o = link,
+            None => out.push(link),
+        }
+    }
+    out
 }
 
 fn earlier(st: &RunState, r: &DeliveryView) -> Vec<Earlier> {

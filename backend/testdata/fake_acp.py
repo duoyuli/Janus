@@ -54,7 +54,8 @@ thinking, running a command and saying something, pausing after each so its word
 about 16 s whose output streams in; "[team]" first proposes the
 employees in FAKE_DIR/team.json with janus.propose_employees, as 招聘顾问 hands over the team it designed, and logs
 "propose taken|refused"; "[artifact]" first publishes a page with a stylesheet with janus.publish_artifact, the next
-"[artifact]" in the same session a new version of it, and logs "artifact taken|refused <artifact> v<n>").
+"[artifact]" in the same session a new version of it, and logs "artifact taken|refused <artifact> v<n>"; a lead
+whose lead-go report holds "[artifact]" publishes it the same way before replying).
 A workspace Loop's session (its system layer opens "You are the Loop of the workspace", or 「你是工作区…的值班」 in Chinese) answers each wake
 with "看过了：<first line>"; on its first wake it titles the session ("标题：<the prompt's last line>",
 as `session_info_update`, which must not name the Loop); "[write <file>]" in the Loop's prompt appends to that file in the workspace first,
@@ -631,7 +632,11 @@ def prompt(msg):
             if wait_cancel(0.2):
                 return {"stopReason": "cancelled"}
         if not given:
-            say(sid, open(go).read())
+            report = open(go).read()
+            if "[artifact]" in report:
+                # A lead whose delivery is a report: published as a page, the reply only says so.
+                publish_artifact(sid)
+            say(sid, report)
             return {"stopReason": "end_turn"}
         if given.get("cost"):
             snapshot(sid, given.get("context", 30000), 200000, {"amount": given["cost"], "currency": "USD"})

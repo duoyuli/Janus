@@ -7,7 +7,7 @@ from scenarios import scenario
 
 @scenario("artifacts")
 def artifacts(ctx, c):
-    """Artifacts：对话里的 Agent 用 janus.publish_artifact 发布一页 HTML，应用随即在浏览器里打开它，对话里在发布处有一张卡片，写着标题、版本、文件数；页面的地址不带本机令牌也能打开，只开这一版；卡片的「打开」在浏览器里打开，「写意见」在应用的窗口里打开，页面的样式表和脚本都生效；再发布一次得到 v2，也自动打开，旧卡片写着已有新版本，窗口里能切换版本；在窗口里写的意见作为消息发给发布它的 Agent"""
+    """Artifacts：对话里的 Agent 用 janus.publish_artifact 发布一页 HTML，应用随即在浏览器里打开它，对话里在发布处有一张卡片，写着标题、版本、文件数；页面的地址不带本机令牌也能打开，只开这一版；卡片的「打开」在浏览器里打开，「写意见」在应用的窗口里打开，页面的样式表和脚本都生效；再发布一次得到 v2，也自动打开，旧卡片写着已有新版本，窗口里能切换版本；在窗口里写的意见作为消息发给发布它的 Agent；团队任务的负责人把报告发布成 Artifact，交付卡片列出它、点「打开」在浏览器里打开"""
     t = ctx.team("artifacts", members=("m1",))
     h = ctx.open_chat(t.member("m1"))
     chat = h.id
@@ -94,3 +94,23 @@ def artifacts(ctx, c):
     wait(lambda: ctx.replied(chat, said), "Agent 收到意见并回复", 60)
     c(any(e["data"].get("text") == said for e in h.has("user.message")), "意见作为用户的消息发给发布它的 Agent，写明是哪一页的哪一版")
     ctx.api("DELETE", f"/api/runs/{chat}")
+
+    # A team's lead whose delivery is a report publishes it; the delivery card lists and opens it.
+    run = t.run("写一份季度报告")
+    run.lead()
+    delivered = run.finish("## 结论\n季度报告写好了，见报告「季度报告」。 [artifact]")["data"]
+    report = next(e for e in run.has("artifact.published"))["data"]
+    c(report["version"] == 1 and "季度报告" in delivered["headline"], f"负责人把报告发布成 Artifact，回复只写结论（{delivered['headline']}）")
+    served = ctx.api("GET", f"/api/runs/{run.id}/view")["page"]["changes"]["reports"]
+    c(served == [{"artifact": report["artifact"], "version": 1, "title": "季度报告"}], f"服务端：交付列出负责人这一轮发布的报告（{served}）")
+    if ctx.app:
+        link = ctx.api("GET", f"/api/runs/{run.id}/artifacts/{report['artifact']}/1/link")["path"]
+        ctx.ui(c, run.id, lambda r, s: (r.get("review") or {}).get("reports") == served, "交付卡片列出的报告和服务端一致", pages=("page board",))
+        st = ctx.app.until(lambda s: any(u.endswith(link) for u in s.get("artifactsOpened", [])), "负责人发布报告后应用在浏览器里打开它")
+        c(True, "应用：负责人发布的报告也自动在浏览器里打开")
+        before = len(st["artifactsOpened"])
+        st = ctx.app.do(f"open run:{run.id}", "report-open")
+        st = ctx.app.until(lambda s: len(s.get("artifactsOpened", [])) > before, "点交付卡片上报告的「打开」")
+        c(st["artifactsOpened"][-1].endswith(link), "应用：交付卡片上报告的「打开」在浏览器里打开它")
+        ctx.app.do(f"open run:{run.id}", "page board", f"shot {run.id}-report")
+        c(drawn(ctx.app.picture(f"{run.id}-report")), f"应用：带报告的交付卡片画出来了（{run.id}-report.png）")
