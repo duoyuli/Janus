@@ -110,14 +110,14 @@ pub fn span(ms: i64, lang: Lang) -> String {
 /// A wall-clock duration to the second, as the app writes it (`L.dur`).
 pub fn duration(ms: i64, lang: Lang) -> String {
     if ms < 1000 {
-        return lang.pick("不到 1 秒", "under 1 s").into();
+        return lang.pick("不到 1 秒", "Under 1 sec").into();
     }
     let s = (ms + 500) / 1000;
     let (h, m, sec) = (s / 3600, s % 3600 / 60, s % 60);
     match s {
-        0..60 => tr!(lang, "{s} 秒", "{s} s"),
-        60..3600 => tr!(lang, "{m} 分 {sec:02} 秒", "{m} min {sec:02} s"),
-        _ => tr!(lang, "{h} 小时 {m} 分", "{h} h {m} min"),
+        0..60 => tr!(lang, "{s} 秒", "{s} sec"),
+        60..3600 => tr!(lang, "{m} 分 {sec:02} 秒", "{m} min {sec:02} sec"),
+        _ => tr!(lang, "{h} 小时 {m} 分", "{h} hr {m} min"),
     }
 }
 
@@ -458,6 +458,7 @@ mod tests {
         assert_eq!(chicago.now_line(), "2026-12-02 06:00 UTC-06:00 (America/Chicago)");
         assert_eq!(duration(3_840_000, Lang::Zh), "1 小时 4 分");
         assert_eq!(duration(400, Lang::Zh), "不到 1 秒");
-        assert_eq!(duration(65_000, Lang::En), "1 min 05 s");
+        assert_eq!(duration(65_000, Lang::En), "1 min 05 sec");
+        assert_eq!(duration(500, Lang::En), "Under 1 sec");
     }
 }

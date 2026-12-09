@@ -4,8 +4,10 @@
 //! clients draw the lines (`GET /api/usage/receipt`).
 // @project-doc docs/architecture/20261206-macos_run_page.md#usage_bill
 
+use crate::bill::PeriodBill;
 use crate::lang::{Lang, tr};
-use crate::text::{compact, money, num};
+use crate::text::{compact, num};
+use crate::usage::{Cost, Tokens};
 use crate::wire::wire_enum;
 use jiff::civil::Date;
 use jiff::tz::TimeZone;
@@ -23,29 +25,9 @@ pub fn usd(v: f64) -> String {
 
 /// Each reported amount with its currency and how many sessions it sums; never added across
 /// currencies.
-fn cost_detail(cost: &Value, lang: Lang) -> Option<String> {
-    let lines = cost["lines"].as_array()?;
-    if lines.is_empty() {
-        return None;
-    }
-    let parts: Vec<String> = lines
-        .iter()
-        .map(|l| {
-            let (amount, currency, sessions) = (
-                money(l["amount"].as_f64().unwrap_or(0.0)),
-                l["currency"].as_str().unwrap_or(""),
-                l["sessions"].as_i64().unwrap_or(1),
-            );
-            if currency.is_empty() {
-                tr!(lang, "{amount}（未标注币种）", "{amount} (currency unspecified)")
-            } else if sessions > 1 {
-                tr!(lang, "{amount} {currency}（{sessions} 个会话）", "{amount} {currency} ({sessions} sessions)")
-            } else {
-                format!("{amount} {currency}")
-            }
-        })
-        .collect();
-    Some(parts.join(lang.pick("；", "; ")))
+fn cost_detail(cost: &Cost, lang: Lang) -> Option<String> {
+    let parts = crate::usage::words::cost_parts(cost, true, lang);
+    (!parts.is_empty()).then(|| parts.join(lang.pick("；", "; ")))
 }
 
 wire_enum! {
@@ -98,8 +80,8 @@ fn row(label: &str, value: String) -> Value {
 
 /// A payer's or a model's amount: the estimate with the tokens beside it when priced, else the
 /// tokens; and what hovering it says.
-fn amount(estimate: Option<f64>, tokens: &Value, turns: i64, lang: Lang) -> Value {
-    let total = tokens["total"].as_i64();
+fn amount(estimate: Option<f64>, tokens: &Tokens, turns: usize, lang: Lang) -> Value {
+    let total = tokens.total;
     let tokens_text = total.map_or_else(|| lang.pick("未上报", "Not reported").to_string(), compact);
     let help = total.map_or_else(
         || lang.pick("没有上报 Token", "No tokens reported").to_string(),
@@ -112,12 +94,11 @@ fn amount(estimate: Option<f64>, tokens: &Value, turns: i64, lang: Lang) -> Valu
 }
 
 /// The receipt of `bill` (as `bill::period` returns it), issued at `issued`.
-pub fn receipt(bill: &Value, issued: i64, zone: &TimeZone, lang: Lang) -> Value {
-    let tokens = &bill["tokens"];
-    let total = tokens["total"].as_i64();
-    let estimate = &bill["estimate"];
-    let amount_est = estimate["amount"].as_f64().unwrap_or(0.0);
-    let priced = !estimate.is_null() && amount_est > 0.0;
+pub fn receipt(bill: &PeriodBill, issued: i64, zone: &TimeZone, lang: Lang) -> Value {
+    let tokens = &bill.tokens;
+    let total = tokens.total;
+    let amount_est = bill.estimate.as_ref().map_or(0.0, |e| e.amount);
+    let priced = amount_est > 0.0;
     let not_reported = lang.pick("未上报", "Not reported");
     let headline = if priced { usd(amount_est) } else { total.map_or(not_reported.to_string(), compact) };
     let headline_caption = if priced {
@@ -125,7 +106,7 @@ pub fn receipt(bill: &Value, issued: i64, zone: &TimeZone, lang: Lang) -> Value 
     } else {
         lang.pick("Token 总量", "Total Tokens")
     };
-    let cost = cost_detail(&bill["cost"], lang);
+    let cost = cost_detail(&bill.cost, lang);
     let cost_part = match &cost {
         None => lang.pick("Agent 未上报费用", "No cost reported by agents").to_string(),
         Some(c) => tr!(lang, "Agent 上报费用 {c}", "Agent-reported cost: {c}"),
@@ -133,7 +114,7 @@ pub fn receipt(bill: &Value, issued: i64, zone: &TimeZone, lang: Lang) -> Value 
     let detail: Vec<String> =
         total.map(|t| format!("{} tokens", num(t))).into_iter().chain(std::iter::once(cost_part)).collect();
     let headline_detail = detail.join(" · ");
-    let (from, to) = (bill["from"].as_i64().unwrap_or(0), bill["to"].as_i64().unwrap_or(0));
+    let (from, to) = (bill.from, bill.to);
     let meta = vec![
         row(
             lang.pick("区间", "Period"),
@@ -141,9 +122,8 @@ pub fn receipt(bill: &Value, issued: i64, zone: &TimeZone, lang: Lang) -> Value 
         ),
         row(lang.pick("生成于", "Generated"), date(issued, zone, lang, true)),
     ];
-    let n = |k: &str| bill[k].as_i64().unwrap_or(0);
-    let (runs, sessions, active, days) = (n("runs"), n("sessions"), n("activeDays"), n("days"));
-    let turns = num(n("turns"));
+    let (runs, sessions, active, days) = (bill.runs, bill.sessions, bill.active_days, bill.days);
+    let turns = num(bill.turns as i64);
     let mut stats = vec![
         row(lang.pick("任务", "Runs"), tr!(lang, "{runs} 个", "{runs}")),
         row(lang.pick("轮次", "Turns"), tr!(lang, "{turns} 轮", "{turns}")),
@@ -151,27 +131,25 @@ pub fn receipt(bill: &Value, issued: i64, zone: &TimeZone, lang: Lang) -> Value 
         row(lang.pick("活跃天数", "Active Days"), format!("{active} / {days}")),
     ];
     if let (Some(t), true) = (total, active > 0) {
-        stats
-            .push(row(lang.pick("活跃日均", "Daily Average (Active Days)"), format!("{} tokens", compact(t / active))));
+        stats.push(row(
+            lang.pick("活跃日均", "Daily Average (Active Days)"),
+            format!("{} tokens", compact(t / active as i64)),
+        ));
     }
     let mut notes = vec![];
-    if !estimate.is_null() {
+    if let Some(estimate) = &bill.estimate {
         let mut first = lang
             .pick(
                 "估算按 models.dev 的 API 价格（不含长上下文加价），不是账单。",
                 "Estimated at models.dev API rates, excluding long-context surcharges. This is not an invoice.",
             )
             .to_string();
-        if let Some(at) = estimate["fetchedAt"].as_i64() {
-            let when = date(at, zone, lang, true);
-            first += &tr!(lang, "价格更新于 {when}。", " Prices updated {when}.");
-        }
+        let when = date(estimate.fetched_at, zone, lang, true);
+        first += &tr!(lang, "价格更新于 {when}。", " Prices updated {when}.");
         notes.push(first);
-        let unpriced = estimate["unpricedTurns"].as_i64().unwrap_or(0);
+        let unpriced = estimate.unpriced_turns;
         if unpriced > 0 {
-            let models: Vec<&str> =
-                estimate["unpricedModels"].as_array().into_iter().flatten().filter_map(Value::as_str).collect();
-            let models = models.join(lang.pick("、", ", "));
+            let models = estimate.unpriced_models.join(lang.pick("、", ", "));
             notes.push(tr!(
                 lang,
                 "{unpriced} 轮没有价格（{models}），没有计入估算。",
@@ -179,7 +157,7 @@ pub fn receipt(bill: &Value, issued: i64, zone: &TimeZone, lang: Lang) -> Value 
             ));
         }
     }
-    let unreported = n("unreportedSessions");
+    let unreported = bill.unreported_sessions;
     if unreported > 0 {
         notes.push(tr!(
             lang,
@@ -188,44 +166,36 @@ pub fn receipt(bill: &Value, issued: i64, zone: &TimeZone, lang: Lang) -> Value 
         ));
     }
     notes.push(lang.pick("Token 总量含缓存读取。", "Total tokens include cache reads.").into());
-    let groups: Vec<Value> = bill["agents"]
-        .as_array()
-        .into_iter()
-        .flatten()
+    let groups: Vec<Value> = bill
+        .agents
+        .iter()
         .map(|g| {
-            let cost = (g["cost"]["reportedSessions"].as_i64().unwrap_or(0) > 0)
-                .then(|| cost_detail(&g["cost"], lang).unwrap_or_else(|| not_reported.into()));
+            let cost = g.cost.reported().then(|| cost_detail(&g.cost, lang).unwrap_or_else(|| not_reported.into()));
             json!({
-                "name": g["name"], "cost": cost,
-                "amount": amount(g["estimate"].as_f64(), &g["tokens"], g["turns"].as_i64().unwrap_or(0), lang),
-                "totalText": g["tokens"]["total"].as_i64().map_or(not_reported.to_string(), num),
-                "models": g["models"].as_array().into_iter().flatten().map(|m| json!({
-                    "model": m["model"],
-                    "amount": amount(m["estimate"].as_f64(), &m["tokens"], m["turns"].as_i64().unwrap_or(0), lang),
-                    "totalText": m["tokens"]["total"].as_i64().map_or(not_reported.to_string(), num),
+                "name": g.name, "cost": cost,
+                "amount": amount(g.estimate, &g.tokens, g.turns, lang),
+                "totalText": g.tokens.total.map_or(not_reported.to_string(), num),
+                "models": g.models.iter().map(|m| json!({
+                    "model": m.model,
+                    "amount": amount(m.estimate, &m.tokens, m.turns, lang),
+                    "totalText": m.tokens.total.map_or(not_reported.to_string(), num),
                 })).collect::<Vec<_>>(),
             })
         })
         .collect();
     let mut totals = vec![row(lang.pick("Token 总量", "Total Tokens"), total.map_or(not_reported.to_string(), num))];
-    for (zh, en, key) in [
-        ("输入", "Input", "input"),
-        ("缓存读取", "Cache Read", "cachedRead"),
-        ("缓存写入", "Cache Write", "cachedWrite"),
-        ("输出", "Output", "output"),
+    for (zh, en, n) in [
+        ("输入", "Input", tokens.input),
+        ("缓存读取", "Cache Read", tokens.cached_read),
+        ("缓存写入", "Cache Write", tokens.cached_write),
+        ("输出", "Output", tokens.output),
     ] {
-        if let Some(v) = tokens[key].as_i64().filter(|v| *v > 0) {
+        if let Some(v) = n.filter(|v| *v > 0) {
             totals.push(row(lang.pick(zh, en), num(v)));
         }
     }
-    if let (Some(input), Some(read)) = (tokens["input"].as_i64(), tokens["cachedRead"].as_i64()) {
-        let prompt = input + read + tokens["cachedWrite"].as_i64().unwrap_or(0);
-        if prompt > 0 {
-            totals.push(row(
-                lang.pick("缓存命中率", "Cache Hit Rate"),
-                format!("{}%", (read as f64 / prompt as f64 * 100.0).round() as i64),
-            ));
-        }
+    if let Some(rate) = bill.cache_hit_rate {
+        totals.push(row(lang.pick("缓存命中率", "Cache Hit Rate"), format!("{}%", (rate * 100.0).round() as i64)));
     }
     let title = lang.pick("用量账单", "Usage");
     let groups_title = lang.pick("Agent / 模型", "Agent / Model");
@@ -273,6 +243,8 @@ pub fn receipt(bill: &Value, issued: i64, zone: &TimeZone, lang: Lang) -> Value 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::prices::Estimate;
+    use crate::usage::{BillGroup, CostLine, ModelLine};
 
     const DAY: i64 = 24 * 60 * 60 * 1000;
     use crate::lang::Lang::{En, Zh};
@@ -315,14 +287,45 @@ mod tests {
 
     #[test]
     fn a_receipt_leads_with_the_estimate_and_lists_who_paid() {
-        let bill = json!({
-            "from": 0, "to": DAY, "runs": 2, "turns": 1200, "sessions": 3, "activeDays": 1, "days": 1, "unreportedSessions": 1,
-            "tokens": { "total": 3_111_893, "input": 1000, "cachedRead": 3000, "output": 50 },
-            "cost": { "lines": [{ "currency": "USD", "amount": 0.25, "sessions": 2 }], "reportedSessions": 2 },
-            "estimate": { "amount": 77.04, "unpricedTurns": 2, "unpricedModels": ["m-x"] },
-            "agents": [{ "name": "Claude", "tokens": { "total": 15_400 }, "turns": 3, "estimate": 1.5, "cost": {},
-                "models": [{ "model": "opus", "tokens": { "total": 15_400 }, "turns": 3, "estimate": 1.5 }] }],
-        });
+        let tokens = Tokens {
+            total: Some(3_111_893),
+            input: Some(1000),
+            cached_read: Some(3000),
+            output: Some(50),
+            ..Default::default()
+        };
+        let claude = Tokens { total: Some(15_400), ..Default::default() };
+        let bill = PeriodBill {
+            from: 0,
+            to: DAY,
+            runs: 2,
+            turns: 1200,
+            sessions: 3,
+            unreported_sessions: 1,
+            active_days: 1,
+            days: 1,
+            tokens,
+            cache_hit_rate: tokens.cache_hit_rate(),
+            cost: Cost {
+                lines: vec![CostLine { currency: "USD".into(), amount: 0.25, sessions: 2 }],
+                reported_sessions: 2,
+                ..Default::default()
+            },
+            agents: vec![BillGroup {
+                name: "Claude".into(),
+                tokens: claude,
+                turns: 3,
+                estimate: Some(1.5),
+                models: vec![ModelLine { model: "opus".into(), tokens: claude, turns: 3, estimate: Some(1.5) }],
+                ..Default::default()
+            }],
+            estimate: Some(Estimate {
+                amount: 77.04,
+                unpriced_turns: 2,
+                unpriced_models: vec!["m-x".into()],
+                ..Default::default()
+            }),
+        };
         let r = receipt(&bill, 0, &TimeZone::UTC, Zh);
         assert_eq!((r["headline"].as_str(), r["priced"].as_bool()), (Some("$77.04"), Some(true)));
         assert_eq!(r["headlineDetail"], "3,111,893 tokens · Agent 上报费用 0.25 USD（2 个会话）");
@@ -339,7 +342,7 @@ mod tests {
         assert_eq!(totals, ["Token 总量", "输入", "缓存读取", "输出", "缓存命中率"]);
         assert_eq!(r["totals"][4]["value"], "75%");
         assert!(r["text"].as_str().unwrap().contains("Claude：15,400\n  · opus：15,400"));
-        let plain = receipt(&json!({ "tokens": {}, "estimate": null, "cost": {} }), 0, &TimeZone::UTC, En);
+        let plain = receipt(&PeriodBill::default(), 0, &TimeZone::UTC, En);
         assert_eq!(
             (plain["headline"].as_str(), plain["headlineCaption"].as_str()),
             (Some("Not reported"), Some("Total Tokens"))

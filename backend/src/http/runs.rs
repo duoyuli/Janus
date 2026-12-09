@@ -209,8 +209,8 @@ pub(super) async fn usage_receipt(
         .ok_or_else(|| ApiError::bad_request(format!("没有这个区间：{}", q.period)))?;
     let (from, to) = receipt::range(period, now, &zone).ok_or_else(|| ApiError::bad_request("算不出这个区间"))?;
     let prices = app.prices();
-    let raw = json!(bill::period(&app.db, from, to, &zone, prices.as_deref())?);
-    reply(json!({ "receipt": receipt::receipt(&raw, now, &zone, lang), "bill": raw }))
+    let bill = bill::period(&app.db, from, to, &zone, prices.as_deref())?;
+    reply(json!({ "receipt": receipt::receipt(&bill, now, &zone, lang), "bill": bill }))
 }
 
 /// Download the models.dev list now instead of waiting for the daily sync: where it came from,

@@ -3,9 +3,9 @@
 //! here for every client (docs/architecture/20261206-macos_run_page.md#usage_ledger); a missing number is
 //! a word, never 0. The `agent` part is the same ledger as an agent reads it on `janus.board`.
 
-use super::{Completeness, Cost, Ledger, Reminder, Scope, TimeSplit};
+use super::{Completeness, Cost, Ledger, Reminder, Scope, TimeSplit, Tokens};
 use crate::lang::{Lang, tr};
-use crate::text::{money, num};
+use crate::text::{duration, money, num};
 use serde::Serialize;
 
 /// What `GET /api/runs/{id}/usage?lang=` adds to the ledger (`words`).
@@ -201,28 +201,30 @@ fn tokens_text(s: &Scope, l: Lang) -> String {
 
 /// `输入 1,200 · 缓存读取 5,000 · 输出 300`, parts of 0 left out.
 fn breakdown(s: &Scope, l: Lang) -> Option<String> {
-    let t = &s.tokens;
-    let parts: Vec<String> = [
-        (l.pick("输入", "Input"), t.input),
-        (l.pick("缓存读取", "Cache Read"), t.cached_read),
-        (l.pick("缓存写入", "Cache Write"), t.cached_write),
-        (l.pick("输出", "Output"), t.output),
-    ]
-    .into_iter()
-    .filter_map(|(label, n)| n.filter(|n| *n > 0).map(|n| format!("{label} {}", num(n))))
-    .collect();
+    let labels = [
+        l.pick("输入", "Input"),
+        l.pick("缓存读取", "Cache Read"),
+        l.pick("缓存写入", "Cache Write"),
+        l.pick("输出", "Output"),
+    ];
+    let (parts, thought) = token_parts(&s.tokens, labels)?;
+    let thought = thought.map(|n| tr!(l, "（输出中推理 {n}）", " (reasoning output: {n})")).unwrap_or_default();
+    Some(parts + &thought)
+}
+
+/// The kinds of tokens a count has, those above zero, each as its label (input, cache read,
+/// cache write, output, in that order) and the number: joined with ` · `, and the reasoning
+/// within the output on its own. `None` when no kind is above zero.
+fn token_parts(t: &Tokens, labels: [&str; 4]) -> Option<(String, Option<String>)> {
+    let parts: Vec<String> = labels
+        .into_iter()
+        .zip([t.input, t.cached_read, t.cached_write, t.output])
+        .filter_map(|(label, n)| n.filter(|n| *n > 0).map(|n| format!("{label} {}", num(n))))
+        .collect();
     if parts.is_empty() {
         return None;
     }
-    let thought = t
-        .thought
-        .filter(|n| *n > 0)
-        .map(|n| {
-            let n = num(n);
-            tr!(l, "（输出中推理 {n}）", " (reasoning output: {n})")
-        })
-        .unwrap_or_default();
-    Some(parts.join(" · ") + &thought)
+    Some((parts.join(" · "), t.thought.filter(|n| *n > 0).map(num)))
 }
 
 fn cost_detail(c: &Cost, l: Lang) -> String {
@@ -232,21 +234,7 @@ fn cost_detail(c: &Cost, l: Lang) -> String {
 /// Each reported amount with its currency (and, with `sessions`, how many sessions it sums), never
 /// added up across currencies.
 fn cost_amounts(c: &Cost, sessions: bool, l: Lang) -> Option<String> {
-    let parts: Vec<String> = c
-        .lines
-        .iter()
-        .map(|x| {
-            let amount = money(x.amount);
-            let (cur, n) = (&x.currency, x.sessions);
-            if cur.is_empty() {
-                tr!(l, "{amount}（未标注币种）", "{amount} (currency unspecified)")
-            } else if sessions && n > 1 {
-                tr!(l, "{amount} {cur}（{n} 个会话）", "{amount} {cur} ({n} sessions)")
-            } else {
-                format!("{amount} {cur}")
-            }
-        })
-        .collect();
+    let parts = cost_parts(c, sessions, l);
     match parts.len() {
         0 => None,
         1 => parts.into_iter().next(),
@@ -260,11 +248,30 @@ fn cost_amounts(c: &Cost, sessions: bool, l: Lang) -> Option<String> {
     }
 }
 
+/// Each reported amount with its currency, one per line of `c`: with `sessions`, a line that sums
+/// more than one session says how many.
+pub(crate) fn cost_parts(c: &Cost, sessions: bool, l: Lang) -> Vec<String> {
+    c.lines
+        .iter()
+        .map(|x| {
+            let amount = money(x.amount);
+            let (cur, n) = (&x.currency, x.sessions);
+            if cur.is_empty() {
+                tr!(l, "{amount}（未标注币种）", "{amount} (currency unspecified)")
+            } else if sessions && n > 1 {
+                tr!(l, "{amount} {cur}（{n} 个会话）", "{amount} {cur} ({n} sessions)")
+            } else {
+                format!("{amount} {cur}")
+            }
+        })
+        .collect()
+}
+
 /// Wall-clock time; it never stands in for agent execution time.
 fn duration_text(ms: Option<i64>, l: Lang) -> String {
     match ms {
         Some(ms) => {
-            let d = dur(ms, l);
+            let d = duration(ms, l);
             tr!(l, "{d}（总时长）", "{d} (total time)")
         }
         None => l.pick("没有时长记录", "No duration recorded").into(),
@@ -333,7 +340,7 @@ fn summary_rows(s: &Scope, l: Lang) -> Vec<Row> {
     rows.push(row(l.pick("费用", "Cost"), cost_detail(&s.cost, l), l));
     let mut time = vec![duration_text(s.duration_ms, l)];
     if let Some(w) = s.wait_ms {
-        let w = dur(w, l);
+        let w = duration(w, l);
         time.push(tr!(l, "其中等待你 {w}", "Waiting for you: {w}"));
     }
     rows.push(row(l.pick("耗时", "Elapsed"), time.join(" · "), l));
@@ -349,17 +356,17 @@ fn time_value(t: &TimeSplit, l: Lang) -> Option<String> {
     if total <= 0 {
         return None;
     }
-    let work = dur(t.work_ms, l);
+    let work = duration(t.work_ms, l);
     let mut parts = vec![tr!(l, "执行 {work}", "work {work}")];
     if t.verify_ms > 0 {
-        let v = dur(t.verify_ms, l);
+        let v = duration(t.verify_ms, l);
         parts.push(tr!(l, "验证 {v}", "verification {v}"));
     }
     if t.rework_ms > 0 {
-        let r = dur(t.rework_ms, l);
+        let r = duration(t.rework_ms, l);
         parts.push(tr!(l, "返工 {r}", "rework {r}"));
     }
-    let (total, parts) = (dur(total, l), parts.join(" · "));
+    let (total, parts) = (duration(total, l), parts.join(" · "));
     Some(tr!(l, "{total}：{parts}", "{total}: {parts}"))
 }
 
@@ -370,7 +377,7 @@ fn task_detail(s: &Scope, l: Lang) -> String {
     }
     let mut parts = vec![tokens_text(s, l)];
     if let Some(ms) = s.duration_ms {
-        parts.push(dur(ms, l));
+        parts.push(duration(ms, l));
     }
     parts.join(" · ")
 }
@@ -380,20 +387,6 @@ fn member_detail(s: &Scope, l: Lang) -> String {
     let tokens = if s.sessions == 0 { l.pick("没有会话", "No sessions").into() } else { tokens_text(s, l) };
     let n = s.sessions;
     tr!(l, "{tokens} · {n} 个会话", "{tokens} · Sessions: {n}")
-}
-
-/// A wall-clock duration, as the apps write one (`L.dur`).
-pub fn dur(ms: i64, l: Lang) -> String {
-    if ms < 1000 {
-        return l.pick("不到 1 秒", "Under 1 sec").into();
-    }
-    let s = (ms + 500) / 1000;
-    let (h, m, sec) = (s / 3600, s % 3600 / 60, s % 60);
-    match s {
-        0..60 => tr!(l, "{s} 秒", "{s} sec"),
-        60..3600 => tr!(l, "{m} 分 {sec:02} 秒", "{m} min {sec:02} sec"),
-        _ => tr!(l, "{h} 小时 {m} 分", "{h} hr {m} min"),
-    }
 }
 
 /// `26%`.
@@ -486,27 +479,15 @@ pub(super) mod agent {
     /// What the tokens are made of, as far as the agents said: `构成：输入 … · 缓存读取 … · 输出 …`.
     /// A part that is 0 or was never reported is left out.
     pub(in crate::usage) fn breakdown_text(tokens: &Tokens, lang: Lang) -> Option<String> {
-        let parts: Vec<String> = [
-            (lang.pick("输入", "input"), tokens.input),
-            (lang.pick("缓存读取", "cache read"), tokens.cached_read),
-            (lang.pick("缓存写入", "cache write"), tokens.cached_write),
-            (lang.pick("输出", "output"), tokens.output),
-        ]
-        .into_iter()
-        .filter_map(|(label, n)| n.filter(|n| *n > 0).map(|n| format!("{label} {}", num(n))))
-        .collect();
-        if parts.is_empty() {
-            return None;
-        }
-        let thought = tokens
-            .thought
-            .filter(|t| *t > 0)
-            .map(|t| {
-                let t = num(t);
-                tr!(lang, "（输出中推理 {t}）", " (reasoning within output {t})")
-            })
-            .unwrap_or_default();
-        let parts = parts.join(" · ");
+        let labels = [
+            lang.pick("输入", "input"),
+            lang.pick("缓存读取", "cache read"),
+            lang.pick("缓存写入", "cache write"),
+            lang.pick("输出", "output"),
+        ];
+        let (parts, thought) = super::token_parts(tokens, labels)?;
+        let thought =
+            thought.map(|t| tr!(lang, "（输出中推理 {t}）", " (reasoning within output {t})")).unwrap_or_default();
         Some(tr!(lang, "构成：{parts}{thought}", "Makeup: {parts}{thought}"))
     }
 
@@ -590,9 +571,7 @@ mod tests {
     #[test]
     fn numbers_are_written_as_the_apps_wrote_them() {
         assert_eq!(percent(0.26), "26%");
-        assert_eq!(dur(65_000, Lang::Zh), "1 分 05 秒");
-        assert_eq!(dur(500, Lang::En), "Under 1 sec");
-        assert_eq!(dur(7_260_000, Lang::En), "2 hr 1 min");
+        assert_eq!(duration(7_260_000, Lang::En), "2 hr 1 min");
     }
 
     fn run(
