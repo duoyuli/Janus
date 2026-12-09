@@ -27,8 +27,8 @@ pub enum InboxKind {
     Interrupted,
     Failed,
     /// A consolidation of the team memory to look at.
-    Dream,
-    DreamFailed,
+    Consolidated,
+    ConsolidationFailed,
 }
 
 impl InboxKind {
@@ -40,8 +40,8 @@ impl InboxKind {
             InboxKind::Held => "held",
             InboxKind::Interrupted => "interrupted",
             InboxKind::Failed => "failed",
-            InboxKind::Dream => "dream",
-            InboxKind::DreamFailed => "dream_failed",
+            InboxKind::Consolidated => "consolidated",
+            InboxKind::ConsolidationFailed => "consolidation_failed",
         }
     }
 
@@ -49,10 +49,10 @@ impl InboxKind {
     /// failed, amber can wait, green is a delivery to accept, gray a run that stopped.
     pub fn tone(self, can_wait: bool) -> Tone {
         match self {
-            InboxKind::Delivered | InboxKind::Dream => Tone::Green,
+            InboxKind::Delivered | InboxKind::Consolidated => Tone::Green,
             InboxKind::MergeBlocked | InboxKind::Held => Tone::Amber,
             InboxKind::Interrupted => Tone::Gray,
-            InboxKind::Failed | InboxKind::DreamFailed => Tone::Red,
+            InboxKind::Failed | InboxKind::ConsolidationFailed => Tone::Red,
             InboxKind::Open(_) if can_wait => Tone::Amber,
             InboxKind::Open(_) => Tone::Red,
         }
@@ -146,7 +146,7 @@ impl Candidate<'_> {
     pub fn reads_events(&self) -> bool {
         let r = self.row;
         r.status.is_active()
-            || (r.status == RunStatus::Delivered && r.kind != RunKind::Dream)
+            || (r.status == RunStatus::Delivered && r.kind != RunKind::Consolidation)
             || r.kind == RunKind::Loop
     }
 }
@@ -270,18 +270,18 @@ pub fn inbox_entries(c: &Candidate<'_>, asks: Option<&Asks>, words: &Words) -> V
         (RunKind::Chat | RunKind::Loop, _) => {}
         // A consolidation of the team memory asks only to be looked at, and is ignored once seen.
         // @project-doc docs/domains/20261123-team_memory.md#memory_review
-        (RunKind::Dream, RunStatus::Delivered) => out.push(entry(
-            InboxKind::Dream,
-            "dream",
+        (RunKind::Consolidation, RunStatus::Delivered) => out.push(entry(
+            InboxKind::Consolidated,
+            "consolidated",
             l.pick("整理好了", "Consolidated").into(),
             l.pick("团队记忆整理好了", "Team memory consolidated").into(),
             String::new(),
             l.pick("看看改了什么，看过就忽略", "See what changed, then ignore it").into(),
             at,
         )),
-        (RunKind::Dream, RunStatus::Interrupted | RunStatus::Failed) => out.push(entry(
-            InboxKind::DreamFailed,
-            "dream_failed",
+        (RunKind::Consolidation, RunStatus::Interrupted | RunStatus::Failed) => out.push(entry(
+            InboxKind::ConsolidationFailed,
+            "consolidation_failed",
             l.pick("没整理完", "Not finished").into(),
             l.pick("团队记忆没整理完", "Team memory not fully consolidated").into(),
             String::new(),

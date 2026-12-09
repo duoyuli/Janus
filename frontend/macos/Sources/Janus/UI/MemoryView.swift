@@ -179,7 +179,7 @@ struct MemoryEditor: View {
 }
 
 /// A consolidation's page: the workspace lead's one turn over the notes, with what it changed.
-struct DreamView: View {
+struct ConsolidationView: View {
     let run: RunModel
 
     var body: some View {
@@ -204,7 +204,7 @@ struct DreamView: View {
             } else if st.run.status == .failed || st.run.status == .interrupted {
                 Note(text: L.text("这次整理没有完成：会话中断了。已经改的笔记保留，可以在工作区页重新整理。"), tone: .amber)
             }
-            DreamChanges(store: run.store, run: run.id)
+            ConsolidationChanges(store: run.store, run: run.id)
             ChatCard(run: run, st: st, title: me.name, info: info, target: .agent("lead"))
                 .frame(maxHeight: .infinity)
         }
@@ -290,12 +290,12 @@ struct MemoryHistory: View {
 
 /// What a consolidation changed, note by note, on its page: what it did and why, the note before
 /// and after when opened, and undoing the whole consolidation.
-struct DreamChanges: View {
+struct ConsolidationChanges: View {
     let store: AppStore
     let run: String
 
     var body: some View {
-        let view = store.dreamChanges[run] ?? .null
+        let view = store.consolidationChanges[run] ?? .null
         let changes = view["changes"].array
         VStack(alignment: .leading, spacing: 8) {
             if !changes.isEmpty {
@@ -337,7 +337,7 @@ struct DreamChanges: View {
                 .frame(maxHeight: 240)
             }
         }
-        .task { await store.loadDreamChanges(run) }
+        .task { await store.loadConsolidationChanges(run) }
     }
 
     /// One side of a change: the note's title and body, or that there was none.

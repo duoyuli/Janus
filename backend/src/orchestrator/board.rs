@@ -43,7 +43,7 @@ impl Caller {
             (RunKind::Chat, _) if hires => Caller::Hiring,
             (RunKind::Chat, _) => Caller::Chat,
             (RunKind::Loop, _) => Caller::Loop,
-            (RunKind::Dream, _) => Caller::Consolidation,
+            (RunKind::Consolidation, _) => Caller::Consolidation,
             (RunKind::Goal, SessionKey::Lead) => Caller::Lead,
             (RunKind::Goal, SessionKey::Task(_)) => Caller::Member,
         }

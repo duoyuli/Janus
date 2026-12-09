@@ -49,7 +49,7 @@ impl App {
     /// consolidation (which works in a scratch directory of its own) the workspace's folder.
     fn refs_root(&self, run: &Run, workspace: &str) -> PathBuf {
         match run.kind {
-            RunKind::Dream => {
+            RunKind::Consolidation => {
                 crate::config::logged(self.find_workspace(workspace), "reading a consolidation's workspace")
                     .flatten()
                     .map(|w| PathBuf::from(w.path))

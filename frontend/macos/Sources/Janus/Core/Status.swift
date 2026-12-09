@@ -37,7 +37,7 @@ enum AttemptStatus: String {
 /// with its team, a chat with one digital employee, a workspace Loop's session, or a team memory
 /// consolidation. A value this app does not know reads as a goal.
 enum RunKind: String, CaseIterable {
-    case goal, chat, loop, dream
+    case goal, chat, loop, consolidation
 
     init(_ raw: String) { self = RunKind(rawValue: raw) ?? .goal }
 }

@@ -65,7 +65,7 @@ impl App {
             RunKind::Loop => {
                 format!("{}{}", self.loop_collaboration(run), self.memory_section(run, MemoryAccess::Write))
             }
-            RunKind::Dream => self.dream_collaboration(run),
+            RunKind::Consolidation => self.consolidation_collaboration(run),
             RunKind::Chat => String::new(),
         };
         let history = if chat { chat_history(&events, run.lang) } else { String::new() };

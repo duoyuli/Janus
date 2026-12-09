@@ -63,14 +63,14 @@ final class AppStore {
     /// Loop sessions that may ask the person something (`GET /api/runs?kind=loop&attention=1`).
     var loopAttention: [JSON] = []
     /// Consolidations of a workspace's team memory that are running or that the person has not
-    /// looked at yet (`GET /api/runs?kind=dream&attention=1`).
-    var dreamAttention: [JSON] = []
+    /// looked at yet (`GET /api/runs?kind=consolidation&attention=1`).
+    var consolidationAttention: [JSON] = []
     /// Each workspace's team memory whose page has shown (`loadMemories`): its notes and its
     /// consolidation, read again when the global stream says it changed.
     var memories: [String: JSON] = [:]
-    /// What each consolidation whose page has shown changed, note by note (`loadDreamChanges`),
+    /// What each consolidation whose page has shown changed, note by note (`loadConsolidationChanges`),
     /// read again when the team memory changes.
-    var dreamChanges: [String: JSON] = [:]
+    var consolidationChanges: [String: JSON] = [:]
     /// The steward's page as the server writes it (`GET /api/steward`), once it has
     /// shown; read again when the global stream says the steward changed.
     var steward: JSON?
@@ -290,7 +290,7 @@ final class AppStore {
         if let r = try? await api.get("/api/runs?attention=1&limit=500"), r["runs"].array != attention { attention = r["runs"].array }
         if let r = try? await api.get("/api/runs?kind=\(RunKind.chat.rawValue)&attention=1&limit=500"), r["runs"].array != chatAttention { chatAttention = r["runs"].array }
         if let r = try? await api.get("/api/runs?kind=\(RunKind.loop.rawValue)&attention=1&limit=500"), r["runs"].array != loopAttention { loopAttention = r["runs"].array }
-        if let r = try? await api.get("/api/runs?kind=\(RunKind.dream.rawValue)&attention=1&limit=500"), r["runs"].array != dreamAttention { dreamAttention = r["runs"].array }
+        if let r = try? await api.get("/api/runs?kind=\(RunKind.consolidation.rawValue)&attention=1&limit=500"), r["runs"].array != consolidationAttention { consolidationAttention = r["runs"].array }
         if let r = try? await api.get("/api/runs/workspaces") {
             if r["workspaces"].array != runWorkspaces { runWorkspaces = r["workspaces"].array }
             let working = Set(r["working"].strings)

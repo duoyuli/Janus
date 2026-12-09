@@ -56,8 +56,8 @@ struct InboxEntry: Identifiable, Equatable {
         case "held": return "hand.raised.fill"
         case "interrupted": return "pause.circle.fill"
         case "failed": return "xmark.octagon.fill"
-        case "dream": return "brain.head.profile"
-        case "dream_failed": return "exclamationmark.triangle.fill"
+        case "consolidated": return "brain.head.profile"
+        case "consolidation_failed": return "exclamationmark.triangle.fill"
         default: return WaitingRow.openSymbols[kind] ?? "exclamationmark.circle.fill"
         }
     }

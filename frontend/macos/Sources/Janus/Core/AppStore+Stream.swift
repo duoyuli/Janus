@@ -35,7 +35,7 @@ extension AppStore {
                         // A workspace's team memory changed: read it again if its page has shown.
                         case .named("memory", let c):
                             if self.memories[c["workspace"].str] != nil { await self.loadMemories(c["workspace"].str) }
-                            for run in self.dreamChanges.keys { await self.loadDreamChanges(run) }
+                            for run in self.consolidationChanges.keys { await self.loadConsolidationChanges(run) }
                         // The library moved on by itself (a skill an agent saved, a server prepared,
                         // the sources checked): read it again if it has shown.
                         case .named("library", _):
@@ -102,7 +102,7 @@ extension AppStore {
         await loadSetup()
         await readAll()
         for ws in memories.keys { await loadMemories(ws) }
-        for run in dreamChanges.keys { await loadDreamChanges(run) }
+        for run in consolidationChanges.keys { await loadConsolidationChanges(run) }
     }
 
     /// Read the time zone Janus keeps time in and make it the app's own (`NSTimeZone.default`), so

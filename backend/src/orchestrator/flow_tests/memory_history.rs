@@ -13,36 +13,37 @@ async fn a_consolidation_is_listed_note_by_note_and_undone_whole() {
     note(&h, "ws", "m-b", "测试命令（重复）");
     note(&h, "ws", "m-c", "上周换了数据库");
     note(&h, "other", "m-x", "别的工作区的笔记");
-    let dream = h.app.consolidate("ws").await.unwrap();
-    wait_until(&h.app, &dream, "the consolidation's layer", |_| !layer(&h, &dream, None).is_empty()).await;
+    let consolidation = h.app.consolidate("ws").await.unwrap();
+    wait_until(&h.app, &consolidation, "the consolidation's layer", |_| !layer(&h, &consolidation, None).is_empty())
+        .await;
 
     let mut merged = remember("测试命令（合并后）");
     merged["id"] = json!("m-a");
-    let (said, err) = tool(&h.app, &dream, "lead", "remember", merged).await;
+    let (said, err) = tool(&h.app, &consolidation, "lead", "remember", merged).await;
     assert!(!err, "{said}");
     let (said, err) =
-        tool(&h.app, &dream, "lead", "forget", json!({ "id": "m-b", "reason": "重复", "into": "m-x" })).await;
+        tool(&h.app, &consolidation, "lead", "forget", json!({ "id": "m-b", "reason": "重复", "into": "m-x" })).await;
     assert!(err && said.contains("没有笔记 m-x"), "never into another workspace's note: {said}");
     let (said, err) =
-        tool(&h.app, &dream, "lead", "forget", json!({ "id": "m-b", "reason": "重复", "into": "m-a" })).await;
+        tool(&h.app, &consolidation, "lead", "forget", json!({ "id": "m-b", "reason": "重复", "into": "m-a" })).await;
     assert!(!err, "{said}");
     let mut fixed = remember("2026-11-16 换成了 Postgres");
     fixed["id"] = json!("m-c");
-    let (said, err) = tool(&h.app, &dream, "lead", "remember", fixed).await;
+    let (said, err) = tool(&h.app, &consolidation, "lead", "remember", fixed).await;
     assert!(!err, "{said}");
-    let (said, err) = tool(&h.app, &dream, "lead", "remember", remember("整理时补上的")).await;
+    let (said, err) = tool(&h.app, &consolidation, "lead", "remember", remember("整理时补上的")).await;
     assert!(!err, "{said}");
     let added = h.app.db.memories("ws").unwrap().into_iter().find(|m| m.title == "整理时补上的").unwrap().id;
     // A note taken out is nobody's to read any more, until the person brings it back.
-    let (said, err) = tool(&h.app, &dream, "lead", "recall", json!({ "id": "m-b" })).await;
+    let (said, err) = tool(&h.app, &consolidation, "lead", "recall", json!({ "id": "m-b" })).await;
     assert!(err, "{said}");
-    assert!(matches!(h.app.undo_consolidation(&dream), Err(Refused::Conflict(_))), "not while it works");
+    assert!(matches!(h.app.undo_consolidation(&consolidation), Err(Refused::Conflict(_))), "not while it works");
 
-    std::fs::write(h.dir.join("fake/dream-go"), "合并 1 条，改正 1 条，新写 1 条").unwrap();
-    wait_until(&h.app, &dream, "it is delivered", |_| status(&h.app, &dream) == "delivered").await;
+    std::fs::write(h.dir.join("fake/consolidation-go"), "合并 1 条，改正 1 条，新写 1 条").unwrap();
+    wait_until(&h.app, &consolidation, "it is delivered", |_| status(&h.app, &consolidation) == "delivered").await;
 
     // Its page lists each note it changed, before and after.
-    let view = h.app.consolidation_changes(&dream, Lang::Zh).unwrap();
+    let view = h.app.consolidation_changes(&consolidation, Lang::Zh).unwrap();
     let changes = view["changes"].as_array().unwrap();
     let ids: Vec<&str> = changes.iter().map(|c| c["id"].as_str().unwrap()).collect();
     assert_eq!(ids, ["m-a", "m-b", "m-c", added.as_str()]);
@@ -58,21 +59,21 @@ async fn a_consolidation_is_listed_note_by_note_and_undone_whole() {
 
     // The person changes one of them since; undoing leaves that one and names it.
     h.app.edit_memory("m-c", &json!({ "body": "用的是 Postgres 16" })).unwrap();
-    let c = h.app.consolidation_changes(&dream, Lang::Zh).unwrap()["changes"][2].clone();
+    let c = h.app.consolidation_changes(&consolidation, Lang::Zh).unwrap()["changes"][2].clone();
     assert_eq!((c["still"].as_bool(), c["state"].as_str()), (Some(false), Some("之后又改过，撤销时不动它")));
-    let undone = h.app.undo_consolidation(&dream).unwrap();
+    let undone = h.app.undo_consolidation(&consolidation).unwrap();
     assert_eq!((undone["restored"].as_u64(), undone["left"].clone()), (Some(3), json!(["2026-11-16 换成了 Postgres"])));
     let a = h.app.db.memory("m-a").unwrap().unwrap();
     assert_eq!((a.title.as_str(), a.body.as_str(), a.who.as_str(), a.run), ("测试命令", "正文", "lead", None));
     assert_eq!(h.app.db.memory("m-b").unwrap().unwrap().title, "测试命令（重复）");
     assert!(h.app.db.memory(&added).unwrap().is_none(), "what it wrote is taken out");
     assert_eq!(h.app.db.memory("m-c").unwrap().unwrap().body, "用的是 Postgres 16", "the person's change stays");
-    let view = h.app.consolidation_changes(&dream, Lang::Zh).unwrap();
+    let view = h.app.consolidation_changes(&consolidation, Lang::Zh).unwrap();
     assert_eq!(view["canUndo"], false);
     assert!(view["undone"].as_str().unwrap().starts_with("撤销了这次整理：恢复了 3 条；1 条之后又改过"), "{view}");
     assert!(view["changes"].as_array().unwrap().iter().all(|c| c["state"] == ""), "said as a whole once undone");
-    assert!(matches!(h.app.undo_consolidation(&dream), Err(Refused::Conflict(_))), "once only");
-    assert!(has(&events(&h.app, &dream), "memory.undone"));
+    assert!(matches!(h.app.undo_consolidation(&consolidation), Err(Refused::Conflict(_))), "once only");
+    assert!(has(&events(&h.app, &consolidation), "memory.undone"));
     assert!(matches!(h.app.consolidation_changes("r-missing", Lang::Zh), Err(Refused::NotFound)));
     let goal =
         h.app.create_run(NewRun { goal: "目标".into(), workspace: "ws".into(), ..Default::default() }).await.unwrap();
@@ -106,7 +107,7 @@ async fn a_note_keeps_its_versions_and_one_can_be_put_back() {
 
     // A note a consolidation took out comes back; one taken out long ago is gone for good.
     note(&h, "ws", "m-b", "过时的笔记");
-    let out = ChangeBy { change: MemoryChange::Removed, run: Some("r-dream"), reason: "过时", into: None };
+    let out = ChangeBy { change: MemoryChange::Removed, run: Some("r-consolidation"), reason: "过时", into: None };
     h.app.db.take_out_memory("m-b", &out, now_ms()).unwrap();
     assert_eq!(h.app.memories("ws", Lang::Zh).unwrap()["takenOut"][0]["id"], "m-b");
     assert!(h.app.memory_history("m-b", Lang::Zh).unwrap().unwrap()["current"].is_null());

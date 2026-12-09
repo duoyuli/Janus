@@ -216,7 +216,7 @@ pub struct Gates {
     /// cancelled or deleted once (`queue.rs`).
     pub queue: StdMutex<()>,
     /// Held while a workspace's consolidation is checked for and started (`memory.rs`).
-    pub dream_starts: StdMutex<()>,
+    pub consolidation_starts: StdMutex<()>,
 }
 
 pub struct App {

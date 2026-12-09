@@ -371,7 +371,7 @@ impl App {
         let mut candidates = rows(RunKind::Goal)?;
         candidates.extend(rows(RunKind::Chat)?.into_iter().filter(|r| r.status.is_active()));
         candidates.extend(rows(RunKind::Loop)?);
-        candidates.extend(rows(RunKind::Dream)?);
+        candidates.extend(rows(RunKind::Consolidation)?);
         let workspaces = self.workspaces()?;
         let names: HashMap<String, String> = workspaces.iter().map(|w| (w.id.clone(), w.name.clone())).collect();
         let mut all = vec![];
@@ -449,7 +449,7 @@ impl App {
                     let text = |k: &str| crate::run_view::text(&l[k]);
                     (text("workspace"), Some(text("id")), text("title"))
                 }),
-                RunKind::Chat | RunKind::Dream => None,
+                RunKind::Chat | RunKind::Consolidation => None,
             };
             let Some((ws, r#loop, title)) = place else { continue };
             let list = out.entry(ws).or_default();

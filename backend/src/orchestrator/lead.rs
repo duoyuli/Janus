@@ -480,8 +480,8 @@ impl App {
             match run.kind {
                 RunKind::Loop => self.loop_turn_ended(run),
                 // A consolidation is one turn: on record, delivered, and its session closes.
-                RunKind::Dream => {
-                    self.dream_turn_ended(run, &text)?;
+                RunKind::Consolidation => {
+                    self.consolidation_turn_ended(run, &text)?;
                     return Ok(text);
                 }
                 RunKind::Goal | RunKind::Chat => {}

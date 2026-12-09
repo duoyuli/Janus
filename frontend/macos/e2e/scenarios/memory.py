@@ -164,14 +164,14 @@ def memory(ctx, c):
     # Consolidating: the lead's own session over the notes, one at a time.
     if ctx.app:
         ctx.app.do(f"consolidate {ws}")
-        dream = wait(lambda: ctx.api("GET", f"/api/workspaces/{ws}/memories")["consolidation"]["running"], "整理开始", 30)
+        consolidation = wait(lambda: ctx.api("GET", f"/api/workspaces/{ws}/memories")["consolidation"]["running"], "整理开始", 30)
     else:
-        dream = ctx.api("POST", f"/api/workspaces/{ws}/memories/consolidate")["run"]
+        consolidation = ctx.api("POST", f"/api/workspaces/{ws}/memories/consolidate")["run"]
     code, why = ctx.api_error("POST", f"/api/workspaces/{ws}/memories/consolidate")
     c(code == 409 and "正在整理" in str(why), f"同一时间只有一次整理（{code}）")
-    row = ctx.api("GET", f"/api/runs/{dream}")["run"]
-    c(row["kind"] == "dream" and row["config"]["workspace"]["id"] == ws, "整理是这个工作区的一个整理会话")
-    keeper = t.fake.board(dream, "lead")
+    row = ctx.api("GET", f"/api/runs/{consolidation}")["run"]
+    c(row["kind"] == "consolidation" and row["config"]["workspace"]["id"] == ws, "整理是这个工作区的一个整理会话")
+    keeper = t.fake.board(consolidation, "lead")
     names = sorted(keeper.tools())
     c(names == ["forget", "recall", "remember"], f"整理会话只有记忆工具（{names}）")
     text, err = keeper.call("forget", {"id": pitfall["id"], "reason": "已写进测试脚本"})
@@ -183,51 +183,51 @@ def memory(ctx, c):
     extra = next(m["id"] for m in notes() if m["title"] == "测试前先清缓存")
     text, err = keeper.call("forget", {"id": extra, "reason": "并进怎么跑测试", "into": howto["id"]})
     c(not err and len(notes()) == 2, f"整理把一条并进另一条（{text[:30]}）")
-    t.fake.wait_call("dream prompt")
-    t.fake.touch("dream-go", "合并 1 条：清缓存并进怎么跑测试")
-    done = wait(lambda: [e for e in ctx.api("GET", f"/api/runs/{dream}")["events"] if e["type"] == "memory.consolidated"], "整理结束", 60)[0]["data"]
+    t.fake.wait_call("consolidation prompt")
+    t.fake.touch("consolidation-go", "合并 1 条：清缓存并进怎么跑测试")
+    done = wait(lambda: [e for e in ctx.api("GET", f"/api/runs/{consolidation}")["events"] if e["type"] == "memory.consolidated"], "整理结束", 60)[0]["data"]
     c(done["forgotten"] == 1 and done["saved"] == 2 and done["summary"] == "合并 1 条：清缓存并进怎么跑测试", "整理记下改了什么")
-    wait(lambda: ctx.api("GET", f"/api/runs/{dream}")["run"]["status"] == "delivered", "整理已交付", 30)
+    wait(lambda: ctx.api("GET", f"/api/runs/{consolidation}")["run"]["status"] == "delivered", "整理已交付", 30)
     full = zh()
     view = full["consolidation"]
-    c(view["running"] is None and view["last"]["run"] == dream, "工作区记下上一次整理")
+    c(view["running"] is None and view["last"]["run"] == consolidation, "工作区记下上一次整理")
     c(by_id(full["memories"], howto["id"])["origin"].startswith("最初由 ") and "整理时并入了 1 条" in by_id(full["memories"], howto["id"])["origin"]
       and [m["id"] for m in full["takenOut"]] == [extra], "并进去的笔记算到留下的那条上，被并的那条 30 天内可以恢复")
-    changes = ctx.api("GET", f"/api/memories/consolidations/{dream}?lang=zh")
+    changes = ctx.api("GET", f"/api/memories/consolidations/{consolidation}?lang=zh")
     c([(x["id"], x["did"]) for x in changes["changes"]] == [(howto["id"], "改写"), (extra, "并进「怎么跑测试（合并后）」")]
       and changes["changes"][0]["before"]["title"] == "怎么跑测试" and changes["changes"][1]["title"] == "测试前先清缓存"
       and changes["canUndo"], "整理页逐条列出改了什么，可以撤销")
 
     if ctx.app:
-        st = ctx.app.until(lambda s: any(e["run"] == dream and e["kind"] == "dream" for e in s.get("open", [])),
+        st = ctx.app.until(lambda s: any(e["run"] == consolidation and e["kind"] == "consolidated" for e in s.get("open", [])),
                            "收件箱出现整理好了", "reload", "open inbox")
-        entry = next(e for e in st["open"] if e["run"] == dream)
+        entry = next(e for e in st["open"] if e["run"] == consolidation)
         c(entry["canWait"] and entry["title"] in ("团队记忆整理好了", "Team memory consolidated"), "应用：收件箱里是「团队记忆整理好了」，可以推迟，看过可以忽略")
-        st = ctx.ui(c, dream, lambda run, s: run["dream"] and (run.get("consolidated") or {}).get("forgotten") == 1, "整理页显示整理的结果")
-        ctx.app.do(f"open run:{dream}", "shot memory-dream")
-        c(drawn(ctx.app.picture("memory-dream")), "应用：整理页画出来了（memory-dream.png）")
-        st = ctx.app.until(lambda s: [x["id"] for x in ((s.get("dreamChanges") or {}).get(dream) or {}).get("changes", [])] == [howto["id"], extra]
-                           and ((s.get("dreamChanges") or {}).get(dream) or {}).get("canUndo") is True,
-                           "整理页列出改了的笔记", f"open run:{dream}")
-        drawn_tones = [x["tone"] for x in st["dreamChanges"][dream]["changes"]]
+        st = ctx.ui(c, consolidation, lambda run, s: run["consolidation"] and (run.get("consolidated") or {}).get("forgotten") == 1, "整理页显示整理的结果")
+        ctx.app.do(f"open run:{consolidation}", "shot memory-consolidation")
+        c(drawn(ctx.app.picture("memory-consolidation")), "应用：整理页画出来了（memory-consolidation.png）")
+        st = ctx.app.until(lambda s: [x["id"] for x in ((s.get("consolidationChanges") or {}).get(consolidation) or {}).get("changes", [])] == [howto["id"], extra]
+                           and ((s.get("consolidationChanges") or {}).get(consolidation) or {}).get("canUndo") is True,
+                           "整理页列出改了的笔记", f"open run:{consolidation}")
+        drawn_tones = [x["tone"] for x in st["consolidationChanges"][consolidation]["changes"]]
         c(drawn_tones == [x["tone"] for x in changes["changes"]] == ["blue", "red"],
           f"应用：整理页逐条列出改了的笔记，可以撤销，与服务端一致；改写是蓝色、并掉的是红色（{drawn_tones}）")
         server = notes()
-        st = ctx.app.until(lambda s: ((s.get("memories") or {}).get(ws) or {}).get("last") == dream
+        st = ctx.app.until(lambda s: ((s.get("memories") or {}).get(ws) or {}).get("last") == consolidation
                            and [n["id"] for n in ((s.get("memories") or {}).get(ws) or {}).get("notes", [])] == [m["id"] for m in server]
                            and ((s.get("memories") or {}).get(ws) or {}).get("takenOut") == [extra],
                            "工作区页跟上整理的结果", f"open home:{ws}")
         c(True, "应用：工作区页的笔记、整理删掉的和上次整理跟上了服务端")
 
     # Undoing the consolidation: the note it rewrote goes back, once only.
-    undone = ctx.api("POST", f"/api/memories/consolidations/{dream}/undo")
+    undone = ctx.api("POST", f"/api/memories/consolidations/{consolidation}/undo")
     c(undone["restored"] == 1 and undone["left"] == [], f"撤销整理（{undone['text']}）")
     c(by_id(notes(), howto["id"])["title"] == "怎么跑测试", "整理改写的笔记回到整理之前")
-    code, _ = ctx.api_error("POST", f"/api/memories/consolidations/{dream}/undo")
+    code, _ = ctx.api_error("POST", f"/api/memories/consolidations/{consolidation}/undo")
     c(code == 409, f"一次整理只能撤销一次（{code}）")
     if ctx.app:
-        ctx.app.until(lambda s: ((s.get("dreamChanges") or {}).get(dream) or {}).get("canUndo") is False
-                      and (((s.get("dreamChanges") or {}).get(dream) or {}).get("undone") or "").startswith(("撤销了这次整理", "撤销")),
-                      "整理页跟上撤销", f"open run:{dream}")
-        ctx.app.do(f"open run:{dream}", "shot memory-undone")
+        ctx.app.until(lambda s: ((s.get("consolidationChanges") or {}).get(consolidation) or {}).get("canUndo") is False
+                      and (((s.get("consolidationChanges") or {}).get(consolidation) or {}).get("undone") or "").startswith(("撤销了这次整理", "撤销")),
+                      "整理页跟上撤销", f"open run:{consolidation}")
+        ctx.app.do(f"open run:{consolidation}", "shot memory-undone")
         c(drawn(ctx.app.picture("memory-undone")), "应用：整理页写着撤销了这次整理（memory-undone.png）")

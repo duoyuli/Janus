@@ -333,8 +333,8 @@ mod tests {
             assert_eq!(allowed(&facts(status, false), RunOp::ResumeRun).is_ok(), ok, "{status}");
         }
         assert_eq!(allowed(&facts(RunStatus::Running, true), RunOp::ResumeRun), Err(Why::Live));
-        let dream = OpFacts { kind: RunKind::Dream, ..facts(RunStatus::Interrupted, false) };
-        assert!(matches!(allowed(&dream, RunOp::ResumeRun), Err(Why::NotResumable(Some(_)))));
+        let consolidation = OpFacts { kind: RunKind::Consolidation, ..facts(RunStatus::Interrupted, false) };
+        assert!(matches!(allowed(&consolidation, RunOp::ResumeRun), Err(Why::NotResumable(Some(_)))));
         let never = OpFacts { never_started: true, ..facts(RunStatus::Failed, false) };
         assert!(allowed(&never, RunOp::ResumeRun).is_ok());
         assert_eq!(allowed(&never, RunOp::Accept), Err(Why::NeverStarted));

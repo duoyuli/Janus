@@ -51,7 +51,7 @@ wire_enum! {
         Chat = "chat",
         Loop = "loop",
         /// The workspace lead consolidating the workspace's team memory (`orchestrator/memory.rs`).
-        Dream = "dream",
+        Consolidation = "consolidation",
     }
 }
 
@@ -128,7 +128,7 @@ impl RunKind {
             RunKind::Goal => "runs",
             RunKind::Chat => "chats",
             RunKind::Loop => "loops",
-            RunKind::Dream => "dreams",
+            RunKind::Consolidation => "consolidations",
         }
     }
 
@@ -138,7 +138,7 @@ impl RunKind {
             RunKind::Goal => "lead-chat.log",
             RunKind::Chat => "chat.log",
             RunKind::Loop => "loop.log",
-            RunKind::Dream => "dream.log",
+            RunKind::Consolidation => "consolidation.log",
         }
     }
 
@@ -150,7 +150,7 @@ impl RunKind {
 
     /// Whether images can be pasted into it (a consolidation takes no messages).
     pub fn takes_images(self) -> bool {
-        self != RunKind::Dream
+        self != RunKind::Consolidation
     }
 
     /// Whether its main session's agent may close while nothing happens in it, given whether a
@@ -171,7 +171,7 @@ impl RunKind {
         match self {
             RunKind::Chat | RunKind::Loop => Ok(previous != RunStatus::Cancelled),
             // A consolidation is one turn; a new one starts from the workspace's page.
-            RunKind::Dream => Err("整理团队记忆只有一轮，结束后不能继续；可以在工作区页重新整理"),
+            RunKind::Consolidation => Err("整理团队记忆只有一轮，结束后不能继续；可以在工作区页重新整理"),
             RunKind::Goal => Ok(matches!(
                 previous,
                 RunStatus::Interrupted | RunStatus::Failed | RunStatus::Delivered | RunStatus::Accepted
@@ -184,7 +184,7 @@ impl RunKind {
     pub fn collaboration_label(self) -> Option<&'static str> {
         match self {
             RunKind::Loop => Some("向值班注入值班的工作方式"),
-            RunKind::Dream => Some("向负责人注入整理团队记忆的做法"),
+            RunKind::Consolidation => Some("向负责人注入整理团队记忆的做法"),
             RunKind::Goal | RunKind::Chat => None,
         }
     }

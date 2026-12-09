@@ -532,6 +532,11 @@ pub const MIGRATIONS: &[Migration] = &[
         name: "管家读系统通知的游标表改叫 steward_notification_cursors，和信息源的名字 notifications（系统通知）一致：steward_notice_cursors 改名，行不变",
         steps: &[Step::Custom(steps::steward::notification_cursors_are_named_so)],
     },
+    Migration {
+        version: 84,
+        name: "团队记忆的整理改叫 consolidation，和界面上的「整理」（Consolidate）、路由和事件一致：Run 的类型和宣布它的 run.created 里的 dream 改为 consolidation，收件箱里推迟或忽略过的整理条目跟着改键，Janus home 里 data、work、logs 下的 dreams/ 目录改名 consolidations/、会话日志 dream.log 改名 consolidation.log，这些 Run 记下的路径跟着改",
+        steps: &[Step::Home(steps::runs::dreams_become_consolidations)],
+    },
 ];
 
 /// The data version this build reads and writes.

@@ -1,16 +1,16 @@
-//! Consolidating a workspace's notes (a "dream"): when one starts, what it is told (each delivered
+//! Consolidating a workspace's notes: when one starts, what it is told (each delivered
 //! run's goal, delivery and what the person said in it; what the person deleted), how its one turn
 //! ends, what it changed note by note, and undoing it.
-// @project-doc docs/domains/20261123-team_memory.md#dream
+// @project-doc docs/domains/20261123-team_memory.md#consolidation
 
 use super::*;
 use crate::db::{ChangeBy, MemoryChange};
 use crate::status::Tone;
 
 /// A consolidation starts on its own once this many goal runs were delivered since the last one,
-/// and that one is at least `DREAM_EVERY_MS` old.
-const DREAM_AFTER_RUNS: usize = 5;
-const DREAM_EVERY_MS: i64 = DAY_MS;
+/// and that one is at least `CONSOLIDATE_EVERY_MS` old.
+const CONSOLIDATE_AFTER_RUNS: usize = 5;
+const CONSOLIDATE_EVERY_MS: i64 = DAY_MS;
 /// How many delivered runs a consolidation is told about, the latest first, and how much of what
 /// was said in each (the person's words, rework, failed checks), in characters.
 const PROMPT_RUNS: usize = 15;
@@ -40,7 +40,7 @@ impl Did {
 /// One note a consolidation changed: what it did, why, the version the note had before it (none
 /// for a new note) and the note after (none when taken out), and whether the note is still as the
 /// consolidation left it.
-struct DreamChange {
+struct ConsolidationChange {
     id: String,
     /// The note's title as the consolidation left it, or as it last had it.
     title: String,
@@ -54,11 +54,11 @@ struct DreamChange {
 
 impl App {
     /// A workspace's consolidation runs, newest first.
-    pub(super) fn dreams(&self, workspace: &str) -> Result<Vec<crate::db::RunRow>> {
+    pub(super) fn consolidations(&self, workspace: &str) -> Result<Vec<crate::db::RunRow>> {
         Ok(self
             .db
             .runs_page(&crate::db::RunsPage {
-                kind: RunKind::Dream,
+                kind: RunKind::Consolidation,
                 workspace: Some(workspace.to_string()),
                 statuses: None,
                 loop_id: None,
@@ -89,7 +89,7 @@ impl App {
     /// A goal run was delivered: notes taken out long enough ago go for good, and the workspace's
     /// notes are consolidated once enough runs have come since the last time, and that was long
     /// enough ago.
-    // @project-doc docs/domains/20261123-team_memory.md#dream
+    // @project-doc docs/domains/20261123-team_memory.md#consolidation
     pub(in crate::orchestrator) fn run_delivered(&self, run_id: &str, status: RunStatus) {
         if status != RunStatus::Delivered {
             return;
@@ -111,14 +111,14 @@ impl App {
                 crate::config::log(format!("dropping notes taken out long ago failed: {e:?}"));
             }
             let due = (|| -> Result<bool> {
-                let dreams = app.dreams(&workspace)?;
-                if dreams.iter().any(working) {
+                let consolidations = app.consolidations(&workspace)?;
+                if consolidations.iter().any(working) {
                     return Ok(false);
                 }
-                let last = dreams.first();
-                let old_enough = last.is_none_or(|d| now_ms() - d.created_at >= DREAM_EVERY_MS);
+                let last = consolidations.first();
+                let old_enough = last.is_none_or(|d| now_ms() - d.created_at >= CONSOLIDATE_EVERY_MS);
                 Ok(old_enough
-                    && app.delivered_runs_since(&workspace, last)?.len() >= DREAM_AFTER_RUNS
+                    && app.delivered_runs_since(&workspace, last)?.len() >= CONSOLIDATE_AFTER_RUNS
                     && !app.db.memories(&workspace)?.is_empty())
             })();
             if due.unwrap_or(false)
@@ -130,18 +130,18 @@ impl App {
     }
 
     /// Start consolidating a workspace's notes: a session of the workspace lead (a run of kind
-    /// `dream`, in a scratch directory of its own) that merges, corrects and prunes them, told
+    /// `consolidation`, in a scratch directory of its own) that merges, corrects and prunes them, told
     /// which runs were delivered since the last time, what was said in them, and which notes the
     /// person deleted since (those titles are then let go). Refused while one is running or with no
     /// notes.
-    // @project-doc docs/domains/20261123-team_memory.md#dream
+    // @project-doc docs/domains/20261123-team_memory.md#consolidation
     pub async fn consolidate(self: &Arc<Self>, workspace: &str) -> std::result::Result<String, Refused> {
         // Checking that none is running and starting one happen under one lock, so two delivered
         // runs (or two clicks) start one consolidation, not two.
-        let _one = self.gates.dream_starts.lock().unwrap_or_else(|p| p.into_inner());
+        let _one = self.gates.consolidation_starts.lock().unwrap_or_else(|p| p.into_inner());
         let ws = self.workspace(workspace)?;
-        let dreams = self.dreams(workspace)?;
-        if let Some(d) = dreams.iter().find(|d| working(d)) {
+        let consolidations = self.consolidations(workspace)?;
+        if let Some(d) = consolidations.iter().find(|d| working(d)) {
             return Err(Refused::Conflict(anyhow::anyhow!("团队记忆正在整理（{}）", d.id)));
         }
         if self.db.memories(workspace)?.is_empty() {
@@ -149,12 +149,12 @@ impl App {
         }
         let role = self.db.get::<Role>(&ws.lead)?.ok_or_else(|| anyhow!("工作区的负责人已被删除"))?;
         let member = self.single_member(&role)?;
-        let runs = self.delivered_runs_since(workspace, dreams.first())?;
+        let runs = self.delivered_runs_since(workspace, consolidations.first())?;
         let deleted = self.db.user_deleted_memories(workspace)?;
         let id = crate::util::new_id("r");
-        let cwd = self.own_workdir(RunKind::Dream, &id).map_err(Refused::from)?;
+        let cwd = self.own_workdir(RunKind::Consolidation, &id).map_err(Refused::from)?;
         let config = json!({ "workspace": { "id": ws.id, "name": ws.name } });
-        let run = self.single_member_run(RunKind::Dream, &id, member, cwd, "整理团队记忆", config)?;
+        let run = self.single_member_run(RunKind::Consolidation, &id, member, cwd, "整理团队记忆", config)?;
         let mut data = super::chat::created(&run, &role.id);
         data["runs"] = json!(runs.len());
         self.emit(&run, ev(EventKind::RunCreated, "janus", "开始整理团队记忆").data(data));
@@ -165,8 +165,14 @@ impl App {
             delivery: &|r| self.delivery_of(r),
             said: &|r| self.said_in(r),
         };
-        let m =
-            self.post_message(&run, Sender::Janus, "lead", "", &dream_prompt(&runs, &told, &deleted, run.lang), &[]);
+        let m = self.post_message(
+            &run,
+            Sender::Janus,
+            "lead",
+            "",
+            &consolidation_prompt(&runs, &told, &deleted, run.lang),
+            &[],
+        );
         self.send_steer(&run, "lead", "", Steer::Message(m))?;
         self.db.forget_user_deleted_memories(workspace)?;
         let _ = self.changes.send(Change::Memory { workspace: workspace.to_string() });
@@ -232,8 +238,8 @@ impl App {
 
     /// What Janus adds to a consolidation's system layer: its task, and the notes. How each memory
     /// tool is used is in its description.
-    // @project-doc docs/domains/20261123-team_memory.md#dream
-    pub(in crate::orchestrator) fn dream_collaboration(&self, run: &Run) -> String {
+    // @project-doc docs/domains/20261123-team_memory.md#consolidation
+    pub(in crate::orchestrator) fn consolidation_collaboration(&self, run: &Run) -> String {
         let mut out = tr!(
             run.lang,
             "你在整理这个工作区的团队记忆：各任务的 Agent 给之后的任务记下的笔记。之后的会话靠搜索标题、钩子（hook）和正文找到它们，所以每条都要好找：标题和钩子用别人搜索时会用的词说出它的主题。这次只动笔记，不改文件。
@@ -267,8 +273,8 @@ When you finish: send a message whose first line says what you changed (how many
 
     /// A consolidation's one turn ended: on record with what changed, and delivered for the
     /// person to look at. Its session closes after it.
-    // @project-doc docs/domains/20261123-team_memory.md#dream
-    pub(in crate::orchestrator) fn dream_turn_ended(&self, run: &Run, text: &str) -> Result<()> {
+    // @project-doc docs/domains/20261123-team_memory.md#consolidation
+    pub(in crate::orchestrator) fn consolidation_turn_ended(&self, run: &Run, text: &str) -> Result<()> {
         let events = self.db.events(&run.id, 0)?;
         let count = |kind: EventKind| events.iter().filter(|e| e.kind() == kind).count();
         let (saved, forgotten) = (count(EventKind::MemorySaved), count(EventKind::MemoryForgotten));
@@ -286,18 +292,18 @@ When you finish: send a message whose first line says what you changed (how many
     }
 
     /// A consolidation run, or why it is not one.
-    fn dream_row(&self, dream: &str) -> std::result::Result<crate::db::RunRow, Refused> {
-        match self.db.run(dream)? {
-            Some(row) if row.kind == RunKind::Dream => Ok(row),
+    fn consolidation_row(&self, run: &str) -> std::result::Result<crate::db::RunRow, Refused> {
+        match self.db.run(run)? {
+            Some(row) if row.kind == RunKind::Consolidation => Ok(row),
             _ => Err(Refused::NotFound),
         }
     }
 
-    /// The notes consolidation `dream` changed, in the order it first touched them.
-    fn dream_changes(&self, dream: &str) -> Result<Vec<DreamChange>> {
-        let events = self.db.events(dream, 0)?;
-        let ended = self.db.memory_revisions_changed_in(dream)?;
-        let written = self.db.memory_revisions_written_in(dream)?;
+    /// The notes consolidation `run` changed, in the order it first touched them.
+    fn changed_notes(&self, run: &str) -> Result<Vec<ConsolidationChange>> {
+        let events = self.db.events(run, 0)?;
+        let ended = self.db.memory_revisions_changed_in(run)?;
+        let written = self.db.memory_revisions_written_in(run)?;
         let mut ids: Vec<String> = vec![];
         let mut created: HashSet<String> = HashSet::new();
         let mut taken: HashMap<String, (String, Option<String>)> = HashMap::new();
@@ -333,11 +339,11 @@ When you finish: send a message whose first line says what you changed (how many
             let last = self.db.memory_revisions(&id)?.into_iter().last();
             let (after, still) = match did {
                 Did::Merged | Did::Removed => {
-                    let out_here = last.as_ref().is_some_and(|r| r.changed_in.as_deref() == Some(dream));
+                    let out_here = last.as_ref().is_some_and(|r| r.changed_in.as_deref() == Some(run));
                     (None, current.is_none() && out_here)
                 }
                 Did::Wrote | Did::Rewrote => match current {
-                    Some(m) if m.run.as_deref() == Some(dream) => (Some(m), true),
+                    Some(m) if m.run.as_deref() == Some(run) => (Some(m), true),
                     _ => (written.iter().rev().find(|r| r.note.id == id).map(|r| r.note.clone()), false),
                 },
             };
@@ -346,19 +352,19 @@ When you finish: send a message whose first line says what you changed (how many
                 .or(last.as_ref().map(|r| &r.note))
                 .or(before.as_ref().map(|r| &r.note))
                 .map_or_else(|| id.clone(), |m| m.title.clone());
-            out.push(DreamChange { id, title, did, reason, into, before, after, still });
+            out.push(ConsolidationChange { id, title, did, reason, into, before, after, still });
         }
         Ok(out)
     }
 
-    /// What consolidation `dream` changed, note by note, as its page lists them: what it did, why,
+    /// What consolidation `run` changed, note by note, as its page lists them: what it did, why,
     /// the note before and after, and whether it is still as the consolidation left it; whether
     /// the whole consolidation can still be undone, and what undoing it did.
     // @project-doc docs/interfaces/20261206-http_api_runs.md#memories
-    pub fn consolidation_changes(&self, dream: &str, lang: Lang) -> std::result::Result<Value, Refused> {
-        let row = self.dream_row(dream)?;
-        let changes = self.dream_changes(dream)?;
-        let undone = self.db.events_of(dream, EventKind::MemoryUndone, 0)?.into_iter().last();
+    pub fn consolidation_changes(&self, run: &str, lang: Lang) -> std::result::Result<Value, Refused> {
+        let row = self.consolidation_row(run)?;
+        let changes = self.changed_notes(run)?;
+        let undone = self.db.events_of(run, EventKind::MemoryUndone, 0)?.into_iter().last();
         let titles: HashMap<String, String> = changes.iter().map(|c| (c.id.clone(), c.title.clone())).collect();
         let items: Vec<Value> = changes
             .iter()
@@ -403,21 +409,21 @@ When you finish: send a message whose first line says what you changed (how many
         }))
     }
 
-    /// Undo consolidation `dream`: each note it changed that is still as it left it goes back to
+    /// Undo consolidation `run`: each note it changed that is still as it left it goes back to
     /// what it was before (a note it wrote is taken out, one it took out comes back); a note
     /// changed since is left and named. Once only, after the consolidation ended.
     // @project-doc docs/domains/20261123-team_memory.md#memory_history
-    pub fn undo_consolidation(&self, dream: &str) -> std::result::Result<Value, Refused> {
-        let row = self.dream_row(dream)?;
+    pub fn undo_consolidation(&self, run: &str) -> std::result::Result<Value, Refused> {
+        let row = self.consolidation_row(run)?;
         if working(&row) {
             return Err(Refused::Conflict(anyhow::anyhow!("这次整理还没结束")));
         }
-        if !self.db.events_of(dream, EventKind::MemoryUndone, 0)?.is_empty() {
+        if !self.db.events_of(run, EventKind::MemoryUndone, 0)?.is_empty() {
             return Err(Refused::Conflict(anyhow::anyhow!("这次整理已经撤销过了")));
         }
         let by = ChangeBy { change: MemoryChange::Restored, run: None, reason: "撤销整理", into: None };
         let (mut restored, mut left) = (0, vec![]);
-        for c in self.dream_changes(dream)? {
+        for c in self.changed_notes(run)? {
             if !c.still {
                 left.push(c.title);
                 continue;
@@ -440,7 +446,7 @@ When you finish: send a message whose first line says what you changed (how many
             format!("撤销了这次整理：恢复了 {restored} 条；{} 条之后又改过，没有动：{}", left.len(), left.join("、"))
         };
         self.note(
-            dream,
+            run,
             ev(EventKind::MemoryUndone, "user", text.clone()).data(json!({ "restored": restored, "left": left })),
         )?;
         if let Some(workspace) = row.config["workspace"]["id"].as_str() {
@@ -481,7 +487,7 @@ struct Told<'a> {
 
 /// The prompt that starts a consolidation: the runs delivered since the last one (the latest
 /// `PROMPT_RUNS`), each with what was said in it, and the notes the person deleted since.
-fn dream_prompt(runs: &[crate::db::RunRow], told: &Told<'_>, deleted: &[String], lang: Lang) -> String {
+fn consolidation_prompt(runs: &[crate::db::RunRow], told: &Told<'_>, deleted: &[String], lang: Lang) -> String {
     let mut p = tr!(lang, "现在整理团队记忆。", "Consolidate the team memory now.");
     if runs.is_empty() {
         p.push_str(
@@ -552,7 +558,7 @@ mod tests {
             vec![(Speaker::Person, "先给我看计划".to_string()), (Speaker::Check, "cargo test 失败".to_string())]
         };
         let told = Told { day: &|_| "2026-12-02".into(), delivery: &|_| "Added mod with tests".into(), said: &said };
-        let p = dream_prompt(&runs, &told, &["持仓成本".into()], Lang::Zh);
+        let p = consolidation_prompt(&runs, &told, &["持仓成本".into()], Lang::Zh);
         assert!(p.starts_with("现在整理团队记忆。"), "{p}");
         assert!(
             p.contains("r1") && p.contains("Add a mod function") && p.contains("交付：Added mod with tests"),
@@ -561,15 +567,15 @@ mod tests {
         assert!(p.contains("过程中：\n  · 用户说：先给我看计划\n  · 核对没通过：cargo test 失败"), "{p}");
         assert!(p.ends_with("用户删掉的笔记（不要再写回来）：\n- 持仓成本"), "{p}");
         let quiet = Told { day: &|_| "2026-12-02".into(), delivery: &|_| String::new(), said: &|_| vec![] };
-        assert!(dream_prompt(&[], &quiet, &[], Lang::Zh).contains("上次整理以来没有交付的任务"));
-        let en = dream_prompt(&runs, &told, &[], Lang::En);
+        assert!(consolidation_prompt(&[], &quiet, &[], Lang::Zh).contains("上次整理以来没有交付的任务"));
+        let en = consolidation_prompt(&runs, &told, &[], Lang::En);
         assert!(
             en.starts_with("Consolidate the team memory now.")
                 && en.contains("Delivered: Added mod with tests")
                 && en.contains("· The person said: 先给我看计划"),
             "{en}"
         );
-        assert!(dream_prompt(&[], &quiet, &[], Lang::En).contains("No runs were delivered"));
+        assert!(consolidation_prompt(&[], &quiet, &[], Lang::En).contains("No runs were delivered"));
     }
 
     /// Only the latest runs are told, and the rest are counted.
@@ -577,7 +583,7 @@ mod tests {
     fn a_consolidation_is_told_the_latest_runs_only() {
         let runs: Vec<_> = (0..PROMPT_RUNS + 2).map(|i| delivered(&format!("r{i}"), "目标")).collect();
         let quiet = Told { day: &|_| "2026-12-02".into(), delivery: &|_| String::new(), said: &|_| vec![] };
-        let p = dream_prompt(&runs, &quiet, &[], Lang::Zh);
+        let p = consolidation_prompt(&runs, &quiet, &[], Lang::Zh);
         assert!(p.contains(&format!("r{}", PROMPT_RUNS - 1)) && !p.contains(&format!("r{}（", PROMPT_RUNS)), "{p}");
         assert!(p.ends_with("还有 2 个更早的任务没有列出。"), "{p}");
     }

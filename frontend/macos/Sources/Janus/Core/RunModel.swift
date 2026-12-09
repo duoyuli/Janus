@@ -359,8 +359,8 @@ final class RunModel {
     var isChat: Bool { kind == .chat }
     /// A Loop's session (`runs.kind` `loop`), shown as the Loop's page.
     var isLoop: Bool { kind == .loop }
-    /// A consolidation of a workspace's team memory (`runs.kind` `dream`), shown as its own page.
-    var isDream: Bool { kind == .dream }
+    /// A consolidation of a workspace's team memory (`runs.kind` `consolidation`), shown as its own page.
+    var isConsolidation: Bool { kind == .consolidation }
     var kind: RunKind { RunKind(runJSON["kind"].str) }
     /// A Loop's page: the runs it dispatched that the page has read, newest first, and where the
     /// next page of them starts (nil when all are read).

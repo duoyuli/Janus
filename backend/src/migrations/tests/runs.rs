@@ -340,7 +340,7 @@ fn artifacts_of_attempts_become_outputs() {
     let (_, report) = open(&path).unwrap();
     assert_eq!(
         report.applied.iter().map(|a| (a.0, a.2)).collect::<Vec<_>>(),
-        [(77, 0), (78, 0), (79, 0), (80, 0), (81, 0), (82, 0), (83, 0)]
+        [(77, 0), (78, 0), (79, 0), (80, 0), (81, 0), (82, 0), (83, 0), (84, 0)]
     );
     assert_eq!(std::fs::read_to_string(&new_report).unwrap(), "done");
 }
@@ -482,4 +482,78 @@ fn a_snapshots_team_becomes_its_members() {
     };
     assert_eq!(config("old"), json!({ "members": [{ "id": "lead" }], "git": false }));
     assert_eq!(config("new"), json!({ "members": [{ "id": "m" }] }));
+}
+
+/// Version 84: a consolidation is a run of kind `consolidation`. Its kind, its `run.created`, the
+/// inbox entries the person put off or ignored, its folders, its session's log and the paths it
+/// recorded take the new name; another run's paths and entries stay, and it can run again.
+#[test]
+fn dreams_become_consolidations() {
+    let path = temp_path("consolidations");
+    drop(open(&path).unwrap());
+    let home = home_of(&path).to_path_buf();
+    let conn = Connection::open(&path).unwrap();
+    let work = home.join("work/dreams/rd").to_string_lossy().into_owned();
+    let log = home.join("logs/dreams/rd/dream.log");
+    std::fs::create_dir_all(log.parent().unwrap()).unwrap();
+    std::fs::write(&log, "stderr").unwrap();
+    std::fs::create_dir_all(&work).unwrap();
+    std::fs::create_dir_all(home.join("data/dreams/rd/bundle/lead")).unwrap();
+    // A folder of the new name already there: the old one's entries join it.
+    std::fs::create_dir_all(home.join("data/consolidations/rn")).unwrap();
+    for (id, kind, cwd) in [("rd", "dream", work.as_str()), ("rg", "goal", "/w/dreams/rd")] {
+        conn.execute(
+            "INSERT INTO runs (id, kind, goal, cwd, config, status, created_at) VALUES (?1, ?2, 'g', ?3, '{}', 'delivered', 0)",
+            params![id, kind, cwd],
+        )
+        .unwrap();
+    }
+    let created = json!({ "kind": "dream", "cwd": work, "git": false });
+    for (run, data) in [("rd", &created), ("rg", &json!({ "kind": "goal", "cwd": "/w/dreams/rd" }))] {
+        conn.execute(
+            "INSERT INTO events (run_id, seq, ts, type, actor, text, data) VALUES (?1, 1, 0, 'run.created', 'janus', '开始', ?2)",
+            params![run, data.to_string()],
+        )
+        .unwrap();
+    }
+    for key in ["rd/dream", "rd2/dream_failed", "rg/delivered-1"] {
+        conn.execute("INSERT INTO inbox_marks (key, snoozed_until, ignored) VALUES (?1, NULL, 1)", [key]).unwrap();
+    }
+    rewind(&conn, 83);
+    drop(conn);
+
+    open(&path).unwrap();
+    let conn = Connection::open(&path).unwrap();
+    let one = |sql: &str| conn.query_row(sql, [], |r| r.get::<_, String>(0)).unwrap();
+    let new_work = home.join("work/consolidations/rd").to_string_lossy().into_owned();
+    assert_eq!(one("SELECT kind FROM runs WHERE id = 'rd'"), "consolidation");
+    assert_eq!(one("SELECT cwd FROM runs WHERE id = 'rd'"), new_work);
+    assert_eq!(one("SELECT cwd FROM runs WHERE id = 'rg'"), "/w/dreams/rd", "another run's paths stay");
+    let data = |run: &str| -> Value {
+        serde_json::from_str(&one(&format!("SELECT data FROM events WHERE run_id = '{run}'"))).unwrap()
+    };
+    assert_eq!(data("rd"), json!({ "kind": "consolidation", "cwd": new_work, "git": false }));
+    assert_eq!(data("rg"), json!({ "kind": "goal", "cwd": "/w/dreams/rd" }));
+    let keys: Vec<String> = conn
+        .prepare("SELECT key FROM inbox_marks ORDER BY key")
+        .unwrap()
+        .query_map([], |r| r.get(0))
+        .unwrap()
+        .flatten()
+        .collect();
+    assert_eq!(keys, ["rd/consolidated", "rd2/consolidation_failed", "rg/delivered-1"]);
+    for category in ["data", "work", "logs"] {
+        assert!(!home.join(category).join("dreams").exists(), "{category}/dreams is gone");
+    }
+    assert!(home.join("data/consolidations/rd/bundle/lead").is_dir() && home.join("data/consolidations/rn").is_dir());
+    assert!(Path::new(&new_work).is_dir());
+    let new_log = home.join("logs/consolidations/rd/consolidation.log");
+    assert_eq!(std::fs::read_to_string(&new_log).unwrap(), "stderr");
+
+    // Again: nothing left to rename or move.
+    conn.pragma_update(None, "user_version", 83).unwrap();
+    drop(conn);
+    let (_, report) = open(&path).unwrap();
+    assert_eq!(report.applied.iter().map(|a| (a.0, a.2)).collect::<Vec<_>>(), [(84, 0)]);
+    assert_eq!(std::fs::read_to_string(&new_log).unwrap(), "stderr");
 }

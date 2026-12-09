@@ -18,9 +18,9 @@ struct RunView: View {
             } else if run.isLoop {
                 // A Loop's session: the Loop's page.
                 LoopView(run: run)
-            } else if run.isDream {
+            } else if run.isConsolidation {
                 // A consolidation of the team memory: one turn of the lead over the notes.
-                DreamView(run: run)
+                ConsolidationView(run: run)
             } else if run.state.run.status == .queued {
                 // Nothing of it has started: what it will do, where it waits, and the two choices.
                 QueuedView(run: run)
@@ -31,8 +31,8 @@ struct RunView: View {
                 }
             }
         }
-        .navigationTitle(run.isChat ? run.chatTitle : run.isDream ? L.text("整理团队记忆") : run.isLoop ? (run.store.loop(ofRun: run.id)?["name"].str ?? run.runJSON["goal"].str) : run.state.title)
-        .navigationSubtitle(run.isChat || run.isLoop || run.isDream || !run.readOnly ? "" : L.text("只读 · 这个任务已停止"))
+        .navigationTitle(run.isChat ? run.chatTitle : run.isConsolidation ? L.text("整理团队记忆") : run.isLoop ? (run.store.loop(ofRun: run.id)?["name"].str ?? run.runJSON["goal"].str) : run.state.title)
+        .navigationSubtitle(run.isChat || run.isLoop || run.isConsolidation || !run.readOnly ? "" : L.text("只读 · 这个任务已停止"))
         .toolbar {
             if run.isChat {
                 ToolbarItem {
@@ -43,7 +43,7 @@ struct RunView: View {
                               : L.text("删掉这次对话、记录和工作目录，删了就找不回来"))
                         .accessibilityLabel(L.text("删除对话"))
                 }
-            } else if !run.isLoop && !run.isDream {
+            } else if !run.isLoop && !run.isConsolidation {
                 // Back from a task's or an agent's page is the window's own 返回 arrow (MainView).
                 ToolbarItem(placement: .principal) {
                     // On a task or agent page no segment is selected, so choosing 工作台 goes back.

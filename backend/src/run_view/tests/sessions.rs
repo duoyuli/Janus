@@ -144,7 +144,7 @@ fn a_chat_shows_the_persons_message_not_the_prompt_carrying_it() {
 /// A Loop's and a consolidation's one session is a conversation too, with its wakes in it.
 #[test]
 fn a_loop_and_a_consolidation_are_conversations() {
-    for kind in ["loop", "dream"] {
+    for kind in ["loop", "consolidation"] {
         let mut log = Log::default();
         log.add(ev("run.created").actor("user").data(json!({ "kind": kind, "cwd": "/repo", "git": false })));
         log.add(ev("loop.woke").data(json!({ "reason": "manual", "n": 1 })));

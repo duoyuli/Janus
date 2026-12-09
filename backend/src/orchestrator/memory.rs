@@ -3,11 +3,11 @@
 //! note says which run and which member wrote it (and first wrote it), which files it rests on and
 //! whether its writer had read outside content; a session of the workspace searches the notes when
 //! they may help (`janus.recall`; they are not put in its instructions, and what it was handed is
-//! on record), and the workspace lead consolidates them now and then (a "dream": a session of its
-//! own that merges, corrects and prunes the notes, each change kept so it can be undone).
+//! on record), and the workspace lead consolidates them now and then (a session of its own that
+//! merges, corrects and prunes the notes, each change kept so it can be undone).
 //!
-//! The tools are in `tools`, the consolidation in `dream`, the person's changes and the versions
-//! of a note in `history`, the files a note rests on in `refs`.
+//! The tools are in `tools`, the consolidation in `consolidation`, the person's changes and the
+//! versions of a note in `history`, the files a note rests on in `refs`.
 // @project-doc docs/domains/20261123-team_memory.md#memory_model
 
 use super::*;
@@ -15,7 +15,7 @@ use crate::db::{Memory, MemoryKind, MemoryRevision};
 use crate::lang::{Lang, tr};
 use crate::status::Tone;
 
-mod dream;
+mod consolidation;
 mod history;
 mod refs;
 mod tools;
@@ -216,9 +216,9 @@ impl App {
     // @project-doc docs/interfaces/20261206-http_api_runs.md#memories
     pub fn memories(&self, workspace: &str, lang: Lang) -> Result<Value> {
         let ws = self.workspace(workspace)?;
-        let dreams = self.dreams(workspace)?;
-        let running = dreams.iter().find(|d| working(d));
-        let last = dreams.iter().find(|d| !working(d));
+        let consolidations = self.consolidations(workspace)?;
+        let running = consolidations.iter().find(|d| working(d));
+        let last = consolidations.iter().find(|d| !working(d));
         let facts = self.note_facts(workspace)?;
         let root = Path::new(&ws.path);
         let outside = lang.pick("写的时候读过外部内容", "Written after reading outside content");
@@ -253,7 +253,7 @@ impl App {
             "consolidation": {
                 "running": running.map(|d| d.id.clone()),
                 "last": last.map(|d| json!({ "run": d.id, "at": d.created_at, "status": d.status })),
-                "deliveredSince": self.delivered_runs_since(workspace, dreams.first())?.len(),
+                "deliveredSince": self.delivered_runs_since(workspace, consolidations.first())?.len(),
             },
         }))
     }

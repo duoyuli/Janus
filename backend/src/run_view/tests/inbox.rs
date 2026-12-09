@@ -254,12 +254,12 @@ fn permission_options_without_options_allow_or_reject_once() {
 /// nothing.
 #[test]
 fn a_consolidation_asks_to_be_looked_at() {
-    let done = row_entries("d1", RunKind::Dream, RunStatus::Delivered);
-    assert!(done.len() == 1 && done[0].kind.as_str() == "dream" && done[0].can_wait);
+    let done = row_entries("d1", RunKind::Consolidation, RunStatus::Delivered);
+    assert!(done.len() == 1 && done[0].kind.as_str() == "consolidated" && done[0].can_wait);
     assert_eq!(done[0].title, "团队记忆整理好了");
-    let broke = row_entries("d2", RunKind::Dream, RunStatus::Failed);
-    assert!(broke.len() == 1 && broke[0].kind.as_str() == "dream_failed" && broke[0].can_wait);
-    assert!(row_entries("d3", RunKind::Dream, RunStatus::Running).is_empty());
+    let broke = row_entries("d2", RunKind::Consolidation, RunStatus::Failed);
+    assert!(broke.len() == 1 && broke[0].kind.as_str() == "consolidation_failed" && broke[0].can_wait);
+    assert!(row_entries("d3", RunKind::Consolidation, RunStatus::Running).is_empty());
 }
 
 /// The service keeps what the person did with each entry: a snooze moves an entry that can wait to

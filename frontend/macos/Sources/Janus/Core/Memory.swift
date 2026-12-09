@@ -70,8 +70,8 @@ extension AppStore {
     /// What consolidation `run` changed, note by note, and whether it can be undone
     /// (`GET /api/memories/consolidations/{run}`); read when its page shows, and again when the team
     /// memory changes.
-    func loadDreamChanges(_ run: String) async {
-        if let r = try? await api.get("/api/memories/consolidations/\(API.q(run))"), dreamChanges[run] != r { dreamChanges[run] = r }
+    func loadConsolidationChanges(_ run: String) async {
+        if let r = try? await api.get("/api/memories/consolidations/\(API.q(run))"), consolidationChanges[run] != r { consolidationChanges[run] = r }
     }
 
     /// Undo consolidation `run`: the notes it changed that nobody changed since go back.
@@ -79,7 +79,7 @@ extension AppStore {
         guard confirm(L.text("撤销这次整理？"), L.text("它改写的笔记回到整理之前，删掉的恢复，新写的移到「整理删掉的」。之后又被改过的笔记不动。"), ok: L.text("撤销")) else { return }
         do {
             let r = try await api.post("/api/memories/consolidations/\(API.q(run))/undo", [:])
-            await loadDreamChanges(run)
+            await loadConsolidationChanges(run)
             show(r["text"].str)
         } catch { fail(error) }
     }

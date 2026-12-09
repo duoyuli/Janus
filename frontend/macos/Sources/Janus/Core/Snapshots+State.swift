@@ -161,7 +161,7 @@ extension Snapshots {
             }),
             // What each consolidation page shown lists: the notes it changed (what it did,
             // whether still so), whether it can be undone and what undoing it did.
-            "dreamChanges": .object(store.dreamChanges.mapValues { d in
+            "consolidationChanges": .object(store.consolidationChanges.mapValues { d in
                 ["changes": JSON.array(d["changes"].array.map { ["id": $0["id"], "did": $0["did"], "tone": JSON(MemoryText.didTone($0).rawValue), "still": $0["still"]] }),
                  "canUndo": d["canUndo"], "undone": d["undone"]]
             }),
@@ -291,7 +291,7 @@ extension Snapshots {
                     "targets": .array(g.targets.map { .object(["label": JSON($0.label), "chosen": .bool($0.chosen)]) })]) } ?? .null,
                 "goalNow": r.shown.run.goalNow.map(JSON.init) ?? .null,
                 "goalOpen": JSON(r.goalOpen),
-                "chat": JSON(r.isChat), "dream": JSON(r.isDream),
+                "chat": JSON(r.isChat), "consolidation": JSON(r.isConsolidation),
                 "proposals": proposals,
                 "artifacts": artifacts,
                 // The side panel's 交付物 under 文件.

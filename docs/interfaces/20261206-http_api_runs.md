@@ -38,7 +38,7 @@ Content-Type: application/json
 
 | 参数 | 说明 |
 | --- | --- |
-| `kind` | `goal`（默认）、`chat`（[对话](#chats)）、`loop`（[值班](#loops) 的会话）或 `dream`（[团队记忆的整理](#memories)），分开列出；其他值返回 400 |
+| `kind` | `goal`（默认）、`chat`（[对话](#chats)）、`loop`（[值班](#loops) 的会话）或 `consolidation`（[团队记忆的整理](#memories)），分开列出；其他值返回 400 |
 | `loop` | 只列这个值班派出的目标 Run |
 | `workspace` | 只列这个工作区的 Run（快照中的 `config.workspace.id`） |
 | `attention` | `1` 时只列可能需要用户的 Run（`planning`、`running`、`delivered`、`interrupted`、`failed`），不论有多旧；收件箱和退出确认读它 |
@@ -116,7 +116,7 @@ Content-Type: application/json
 
 `seq` 是最新一条事件的序号。带 `?after=<seq>` 时 `events` 只包含 `seq` 大于该值的事件，这个接口只读事件，不做别的计算。不带时返回全部事件；带 `events=0` 时不带事件，Mac 应用打开 Run 时这样读，会话要画的事件随视图来（`events=1`），整份日志只在审计页和回放时读（一个 1.4 万事件的 Run 有 7.5 MB）。由事件推出的状态在 [Run 的视图](20261206-http_api_run_views.md#run_view) 里。
 
-`run.kind` 是 `goal`（目标）、`chat`（[对话](#chats)）、`loop`（[值班](#loops) 的会话）或 `dream`（[团队记忆的整理](#memories)，只有一轮，`resumeRun` 和 `message` 返回 400）。`live` 表示 Run 当前在内存中运行。`live` 为 `false` 的 Run 能执行的操作按状态：排队中（`queued`）只有 `start` 和 `cancel`；刚离开队列、还在准备（`planning`）的目标 Run 什么都不接受，返回 409；没能开始的（`failed` 且没有快照）只有 `resumeRun`，它重新排队；其余只有 `accept`、`resumeRun` 和 `message`，值班的会话另有 `answer`（先打开会话，回答它的问题）。
+`run.kind` 是 `goal`（目标）、`chat`（[对话](#chats)）、`loop`（[值班](#loops) 的会话）或 `consolidation`（[团队记忆的整理](#memories)，只有一轮，`resumeRun` 和 `message` 返回 400）。`live` 表示 Run 当前在内存中运行。`live` 为 `false` 的 Run 能执行的操作按状态：排队中（`queued`）只有 `start` 和 `cancel`；刚离开队列、还在准备（`planning`）的目标 Run 什么都不接受，返回 409；没能开始的（`failed` 且没有快照）只有 `resumeRun`，它重新排队；其余只有 `accept`、`resumeRun` 和 `message`，值班的会话另有 `answer`（先打开会话，回答它的问题）。
 
 <a id="run_delete"></a>
 ### 删除
@@ -191,7 +191,7 @@ Content-Type: application/json
 - `POST /api/memories/{id}/restore` 带 `{"seq"}` 时把那个版本恢复成笔记（保留它原来的作者和 Run），不带时恢复整理删掉的笔记的最后一版；被替换的版本存进历史。返回恢复后的笔记；没有这个版本返回 404，笔记还在却不带 `seq` 返回 400。
 - `GET /api/memories/consolidations/{run}?lang=` 返回 `{"changes", "canUndo", "undone"}`：`changes` 按整理首次改它的顺序列出笔记，每条 `id`、`title`、`did`（「新写」「改写」「并进「…」」「删掉」）和它的颜色 `tone`（新写、改写为 `blue`，并进、删掉为 `red`）、`reason`、`before`（这次整理第一次改它之前的版本，新写的为 `null`）、`after`（整理留下的笔记，删掉的为 `null`）、`still`（还和整理留下的一样）和 `state`（不一样时写「之后又改过，撤销时不动它」）；`canUndo`（整理已结束、没撤销过、还有能撤销的）；`undone`（撤销后 `memory.undone` 的文字，没撤销时为 `null`）。不是整理的 Run 返回 404。
 - `POST /api/memories/consolidations/{run}/undo` 撤销这次整理，返回 `{"restored", "left", "text"}`；整理还在进行或已经撤销过返回 409，不是整理的 Run 返回 404。见[历史版本与恢复](../domains/20261123-team_memory.md#memory_history)。
-- `POST /api/workspaces/{id}/memories/consolidate` 现在开始整理，返回 `{"run": "<整理的 Run id>"}`。已经在整理时返回 409，没有笔记、负责人不能运行时返回 400。整理是 `kind` 为 `dream` 的 Run，用 `GET /api/runs/{id}` 和事件流读，`GET /api/runs?kind=dream` 列出。
+- `POST /api/workspaces/{id}/memories/consolidate` 现在开始整理，返回 `{"run": "<整理的 Run id>"}`。已经在整理时返回 409，没有笔记、负责人不能运行时返回 400。整理是 `kind` 为 `consolidation` 的 Run，用 `GET /api/runs/{id}` 和事件流读，`GET /api/runs?kind=consolidation` 列出。
 
 <a id="sse"></a>
 ### 事件流

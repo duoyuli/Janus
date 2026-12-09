@@ -1,7 +1,7 @@
 //! Runs' data versions: the branch a worktree run goes back to (10), who a goal run is for (19),
 //! what an attempt leaves called its outputs (77), the task of each piece of a delivery's evidence
-//! (79), the verdict of each finished independent verification (80), and its members snapshot named
-//! `members` (81).
+//! (79), the verdict of each finished independent verification (80), its members snapshot named
+//! `members` (81), and a consolidation's kind, folders and inbox entries named `consolidation` (84).
 
 use anyhow::{Context, Result};
 use rusqlite::{Transaction, params};
@@ -308,4 +308,104 @@ pub(crate) fn snapshot_members_are_members(tx: &Transaction) -> Result<usize> {
         )?;
     }
     Ok(changed)
+}
+
+/// Data version 84: a consolidation of a workspace's team memory is a run of kind `consolidation`,
+/// as the screens (整理, Consolidate), the routes and the events call it; it was `dream`. Its runs
+/// and the `run.created` that announced each take the new kind; the inbox entries the person put
+/// off or ignored, keyed `<run>/dream` and `<run>/dream_failed`, are `<run>/consolidated` and
+/// `<run>/consolidation_failed`; its folders in `data/`, `work/` and `logs/` move from `dreams/` to
+/// `consolidations/`, its session's log from `dream.log` to `consolidation.log`, and the paths the
+/// run recorded under them follow. Without a home (the dry run) no file moves; a folder already
+/// moved, or with something at its new place, is left alone, so it can run again.
+pub(crate) fn dreams_become_consolidations(tx: &Transaction, home: Option<&Path>) -> Result<usize> {
+    let ids: Vec<String> = tx
+        .prepare("SELECT id FROM runs WHERE kind = 'dream'")?
+        .query_map([], |r| r.get(0))?
+        .collect::<rusqlite::Result<_>>()?;
+    let mut changed = 0;
+    for id in &ids {
+        let map = [(format!("/dreams/{id}"), format!("/consolidations/{id}"))];
+        for (table, owner, columns) in [
+            ("runs", "id", &["cwd", "config"][..]),
+            ("events", "run_id", &["text", "data"][..]),
+            ("outputs", "run_id", &["path"][..]),
+        ] {
+            let rows: Vec<(i64, Vec<Option<String>>)> = tx
+                .prepare(&format!("SELECT rowid, {} FROM {table} WHERE {owner} = ?1", columns.join(", ")))?
+                .query_map([id], |r| {
+                    Ok((r.get(0)?, (1..=columns.len()).map(|i| r.get(i)).collect::<rusqlite::Result<_>>()?))
+                })?
+                .collect::<rusqlite::Result<_>>()?;
+            for (rowid, values) in rows {
+                for (column, value) in columns.iter().zip(values) {
+                    let Some(new) = value.as_deref().and_then(|v| super::super::relocate::replace_paths(v, &map))
+                    else {
+                        continue;
+                    };
+                    changed +=
+                        tx.execute(&format!("UPDATE {table} SET {column} = ?1 WHERE rowid = ?2"), params![new, rowid])?;
+                }
+            }
+        }
+    }
+    changed += tx.execute("UPDATE runs SET kind = 'consolidation' WHERE kind = 'dream'", [])?;
+    changed += tx.execute(
+        "UPDATE events SET data = json_set(data, '$.kind', 'consolidation')
+         WHERE type = 'run.created' AND json_valid(data) AND json_extract(data, '$.kind') = 'dream'",
+        [],
+    )?;
+    changed += tx.execute(
+        "UPDATE inbox_marks SET key = substr(key, 1, length(key) - length('/dream')) || '/consolidated'
+         WHERE substr(key, -length('/dream')) = '/dream'",
+        [],
+    )?;
+    changed += tx.execute(
+        "UPDATE inbox_marks SET key = substr(key, 1, length(key) - length('/dream_failed')) || '/consolidation_failed'
+         WHERE substr(key, -length('/dream_failed')) = '/dream_failed'",
+        [],
+    )?;
+    let Some(home) = home else { return Ok(changed) };
+    // The files last: a failure above leaves every folder where the database still says it is.
+    for category in ["data", "work", "logs"] {
+        changed += move_folder(&home.join(category).join("dreams"), &home.join(category).join("consolidations"))?;
+    }
+    let all: Vec<String> = tx
+        .prepare("SELECT id FROM runs WHERE kind = 'consolidation'")?
+        .query_map([], |r| r.get(0))?
+        .collect::<rusqlite::Result<_>>()?;
+    for id in all {
+        let logs = home.join("logs/consolidations").join(id);
+        let (old, new) = (logs.join("dream.log"), logs.join("consolidation.log"));
+        if old.is_file() && !new.exists() {
+            std::fs::rename(&old, &new)
+                .with_context(|| format!("没能把 {} 改名为 consolidation.log", old.display()))?;
+            changed += 1;
+        }
+    }
+    Ok(changed)
+}
+
+/// Move folder `old` to `new`: whole when `new` is not there, otherwise each entry that `new` does
+/// not have yet; `old` goes once it is empty. Returns how many moved.
+fn move_folder(old: &Path, new: &Path) -> Result<usize> {
+    if !old.is_dir() {
+        return Ok(0);
+    }
+    if !new.exists() {
+        std::fs::rename(old, new).with_context(|| format!("没能把 {} 移到 {}", old.display(), new.display()))?;
+        return Ok(1);
+    }
+    let mut moved = 0;
+    for entry in std::fs::read_dir(old)?.flatten() {
+        let to = new.join(entry.file_name());
+        if !to.exists() {
+            std::fs::rename(entry.path(), &to)
+                .with_context(|| format!("没能把 {} 移到 {}", entry.path().display(), to.display()))?;
+            moved += 1;
+        }
+    }
+    let _ = std::fs::remove_file(old.join(".DS_Store"));
+    let _ = std::fs::remove_dir(old);
+    Ok(moved)
 }

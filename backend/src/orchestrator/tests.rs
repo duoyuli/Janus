@@ -726,7 +726,8 @@ fn each_caller_lists_its_own_tools_once() {
         c.tools(crate::lang::Lang::Zh).iter().map(|t| t["name"].as_str().unwrap().to_string()).collect::<Vec<_>>()
     };
     let (lead, t1) = (SessionKey::Lead, SessionKey::Task("T1".into()));
-    for (kind, seat) in [(RunKind::Goal, &lead), (RunKind::Goal, &t1), (RunKind::Loop, &lead), (RunKind::Dream, &lead)]
+    for (kind, seat) in
+        [(RunKind::Goal, &lead), (RunKind::Goal, &t1), (RunKind::Loop, &lead), (RunKind::Consolidation, &lead)]
     {
         let c = Caller::of(kind, seat, false);
         let listed = names(c);
@@ -737,7 +738,7 @@ fn each_caller_lists_its_own_tools_once() {
         assert!(listed.contains(&"recall".to_string()), "{c:?}");
         assert_eq!(listed.contains(&"publish_artifact".to_string()), c != Caller::Consolidation, "{c:?}");
     }
-    assert_eq!(names(Caller::of(RunKind::Dream, &lead, false)), ["recall", "remember", "forget"]);
+    assert_eq!(names(Caller::of(RunKind::Consolidation, &lead, false)), ["recall", "remember", "forget"]);
     assert!(names(Caller::of(RunKind::Goal, &lead, false)).contains(&"orchestrate".to_string()));
     let member = names(Caller::of(RunKind::Goal, &t1, false));
     assert!(["board_post", "submit", "ask"].iter().all(|t| member.contains(&t.to_string())), "{member:?}");

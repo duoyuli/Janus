@@ -42,21 +42,21 @@ $JANUS_HOME（默认 ~/.janus，权限 0700）
 │   │   └── changes/                      # 整个任务的 diff（run_diff）
 │   ├── chats/<run>/                      # 对话：bundle/<member>/、attachments/、artifacts/
 │   ├── loops/<run>/                      # 值班的会话：bundle/<member>/、attachments/、artifacts/
-│   ├── dreams/<run>/                     # 团队记忆的整理
+│   ├── consolidations/<run>/             # 团队记忆的整理
 │   └── steward/images/<消息>/          # 管家对话里随消息发的图片
 ├── work/runs/<run>/                      # Git 仓库上任务的 worktree
 ├── work/chats/<run>/                     # 没选项目的对话的工作目录：每个对话新建一个，删除对话时一起删除
 ├── cache/adapters/<id>/                  # ACP 适配器，见 ACP 适配器管理
 ├── tmp/agents/<agent-id>/                # Agent 的 TMPDIR，启动时清空
-└── logs/runs/<run>/、logs/chats/<run>/、logs/loops/<run>/、logs/dreams/<run>/   # 每个 ACP 子进程的 stderr
+└── logs/runs/<run>/、logs/chats/<run>/、logs/loops/<run>/、logs/consolidations/<run>/   # 每个 ACP 子进程的 stderr
     ├── lead-goal.log                     # 目标模式负责人
     ├── lead-chat.log                     # 交付或验收后继续对话时的负责人会话
-    ├── chat.log、loop.log、dream.log     # 对话、值班和整理的会话
+    ├── chat.log、loop.log、consolidation.log     # 对话、值班和整理的会话
     ├── mcp-<服务器>.log                  # MCP 路由启动的命令服务器
     └── <task>-a<n>.log                   # 任务的第 n 次尝试
 ```
 
-路径都来自 `backend/src/layout.rs` 的 `Layout`，任务、对话、值班的会话和整理按 `runs.kind` 落在 `runs/`、`chats/`、`loops/` 或 `dreams/` 下（`Layout::run`、`RunKind::dir`）。
+路径都来自 `backend/src/layout.rs` 的 `Layout`，任务、对话、值班的会话和整理按 `runs.kind` 落在 `runs/`、`chats/`、`loops/` 或 `consolidations/` 下（`Layout::run`、`RunKind::dir`）。
 
 适配器的目录结构见 [ACP 适配器管理](20261031-adapters.md#layout)。
 
@@ -67,7 +67,7 @@ $JANUS_HOME（默认 ~/.janus，权限 0700）
 
 | 表 | 主键 | 内容 |
 | --- | --- | --- |
-| `runs` | `id` | 类型（`kind`：`goal` 目标、`chat` [对话](../domains/20261120-chats.md)、`loop` [值班](../domains/20261121-loops.md) 的会话或 `dream` [团队记忆的整理](../domains/20261123-team_memory.md#dream)）；为谁做（`origin`：`user`、`loop` 或 `steward`，`loop_id` 只表示派出它的值班；值班自己的会话 Run 不记，由值班的 `run` 找到）、值班或管家派发的 `dispatch_key`（管家的是 `steward:<用户消息>`）和值班的 `source_url`（`runs_dispatch_key`：同一工作区的 key 唯一）、目标（对话是第一条消息）、工作目录（Git 仓库上的 Run 是它自己的 worktree `work/runs/<run>`，对话是 `work/chats/<run>`，选了项目的对话是那个项目文件夹）、状态、创建时间；`config` 是 Run 开始时的快照（团队、权限摘要、是否 Git、基线、工作区，worktree 中的 Run 另有 `worktree.repo` 和 `worktree.branch`） |
+| `runs` | `id` | 类型（`kind`：`goal` 目标、`chat` [对话](../domains/20261120-chats.md)、`loop` [值班](../domains/20261121-loops.md) 的会话或 `consolidation` [团队记忆的整理](../domains/20261123-team_memory.md#consolidation)）；为谁做（`origin`：`user`、`loop` 或 `steward`，`loop_id` 只表示派出它的值班；值班自己的会话 Run 不记，由值班的 `run` 找到）、值班或管家派发的 `dispatch_key`（管家的是 `steward:<用户消息>`）和值班的 `source_url`（`runs_dispatch_key`：同一工作区的 key 唯一）、目标（对话是第一条消息）、工作目录（Git 仓库上的 Run 是它自己的 worktree `work/runs/<run>`，对话是 `work/chats/<run>`，选了项目的对话是那个项目文件夹）、状态、创建时间；`config` 是 Run 开始时的快照（团队、权限摘要、是否 Git、基线、工作区，worktree 中的 Run 另有 `worktree.repo` 和 `worktree.branch`） |
 | `events` | `(run_id, seq)` | 事件日志，Run 的唯一事实来源 |
 | `attempts` | `(run_id, task, n)` | 每次尝试的执行者、运行时、会话、工作目录、状态、错误、起止时间 |
 | `outputs` | 无 | 输出的路径、类型、SHA-256、大小 |
@@ -189,6 +189,7 @@ $JANUS_HOME（默认 ~/.janus，权限 0700）
 | 81 | Run 快照里的成员从 `config.team` 改名 `config.members`，和词汇表、代码里的「成员」一致（`snapshot_members_are_members`） |
 | 82 | 工作区成员的分身数从 `slots` 改名 `clones`，和界面上的「分身」一致；工作区和 Run 快照里的工作区（`config.workspace.members`）一起改（`workspace_members_have_clones`） |
 | 83 | 管家读系统通知的游标表从 `steward_notice_cursors` 改名 `steward_notification_cursors`，和信息源的名字 `notifications` 一致，行不变（`notification_cursors_are_named_so`）。见[读通知](../domains/20261206-steward_sources.md#reading_notifications) |
+| 84 | 团队记忆的整理从 `dream` 改叫 `consolidation`，和界面上的「整理」（Consolidate）、路由和事件一致：`runs.kind` 和宣布它的 `run.created` 里的 `kind` 改为 `consolidation`；收件箱里推迟或忽略过的条目，键 `<run>/dream`、`<run>/dream_failed` 改为 `<run>/consolidated`、`<run>/consolidation_failed`；`data/`、`work/`、`logs/` 下的 `dreams/` 改名 `consolidations/`（新目录已经存在时逐个移进去），会话日志 `dream.log` 改名 `consolidation.log`，这些 Run 记下的路径跟着改（`dreams_become_consolidations`）。见[团队记忆：整理](../domains/20261123-team_memory.md#consolidation) |
 
 <a id="snapshots"></a>
 ## Run 快照

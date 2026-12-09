@@ -294,7 +294,7 @@ async fn a_subtask_named_lead_keeps_notes_as_its_collaborator() {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn a_consolidation_merges_and_prunes_notes_in_one_turn() {
-    let h = harness("memory-dream", &[("lead", false), ("m1", true)], json!({}));
+    let h = harness("memory-consolidation", &[("lead", false), ("m1", true)], json!({}));
     let err = h.app.consolidate("ws").await.unwrap_err();
     assert!(format!("{err:?}").contains("还没有团队记忆"), "nothing to consolidate yet");
     note(&h, "ws", "m-a", "测试命令");
@@ -306,48 +306,51 @@ async fn a_consolidation_merges_and_prunes_notes_in_one_turn() {
     note(&h, "ws", "m-d", "旧的部署方式");
     h.app.delete_memory("m-d").unwrap();
 
-    let dream = h.app.consolidate("ws").await.unwrap();
+    let consolidation = h.app.consolidate("ws").await.unwrap();
     assert!(h.app.db.user_deleted_memories("ws").unwrap().is_empty(), "told once, then let go");
-    let row = serde_json::to_value(h.app.db.run(&dream).unwrap().unwrap()).unwrap();
-    assert_eq!((row["kind"].as_str(), row["config"]["workspace"]["id"].as_str()), (Some("dream"), Some("ws")));
+    let row = serde_json::to_value(h.app.db.run(&consolidation).unwrap().unwrap()).unwrap();
+    assert_eq!((row["kind"].as_str(), row["config"]["workspace"]["id"].as_str()), (Some("consolidation"), Some("ws")));
     let again = h.app.consolidate("ws").await.unwrap_err();
     assert!(matches!(again, Refused::Conflict(_)), "one consolidation at a time");
-    assert_eq!(h.app.memories("ws", Lang::Zh).unwrap()["consolidation"]["running"], dream.as_str());
+    assert_eq!(h.app.memories("ws", Lang::Zh).unwrap()["consolidation"]["running"], consolidation.as_str());
 
     // Its session has the memory tools and `forget`, and no board.
-    let (text, err) = tool(&h.app, &dream, "lead", "orchestrate", json!({ "tasks": [] })).await;
+    let (text, err) = tool(&h.app, &consolidation, "lead", "orchestrate", json!({ "tasks": [] })).await;
     assert!(err && text.contains("没有这个工具"), "{text}");
-    let (said, err) = tool(&h.app, &dream, "lead", "forget", json!({ "id": "m-b" })).await;
+    let (said, err) = tool(&h.app, &consolidation, "lead", "forget", json!({ "id": "m-b" })).await;
     assert!(err && said.contains("reason"), "a removal says why: {said}");
     let (said, err) =
-        tool(&h.app, &dream, "lead", "forget", json!({ "id": "m-b", "reason": "和 m-a 重复", "into": "m-b" })).await;
+        tool(&h.app, &consolidation, "lead", "forget", json!({ "id": "m-b", "reason": "和 m-a 重复", "into": "m-b" }))
+            .await;
     assert!(err && said.contains("into"), "not into itself: {said}");
     let (said, err) =
-        tool(&h.app, &dream, "lead", "forget", json!({ "id": "m-b", "reason": "和 m-a 重复", "into": "m-a" })).await;
+        tool(&h.app, &consolidation, "lead", "forget", json!({ "id": "m-b", "reason": "和 m-a 重复", "into": "m-a" }))
+            .await;
     assert!(!err && said.contains("并进了 m-a"), "{said}");
     let mut merged = remember("测试命令");
     merged["id"] = json!("m-c");
     merged["title"] = json!("2026-11-16 换成了 Postgres");
-    let (said, err) = tool(&h.app, &dream, "lead", "remember", merged).await;
+    let (said, err) = tool(&h.app, &consolidation, "lead", "remember", merged).await;
     assert!(!err, "{said}");
     let mut over = remember("改写用户的笔记");
     over["id"] = json!("m-u");
     for (name, args) in [("remember", over), ("forget", json!({ "id": "m-u", "reason": "过时" }))] {
-        let (said, err) = tool(&h.app, &dream, "lead", name, args).await;
+        let (said, err) = tool(&h.app, &consolidation, "lead", name, args).await;
         assert!(err && said.contains("用户改过"), "{name}: {said}");
     }
     assert_eq!(h.app.db.memory("m-u").unwrap().unwrap().body, "发布前先打日期标签");
 
     // Its layer lists every note; its prompt says it should consolidate.
     // The session records its layer once it is open, which a slow machine may not have done yet.
-    wait_until(&h.app, &dream, "the consolidation's layer", |_| !layer(&h, &dream, None).is_empty()).await;
-    let layer = layer(&h, &dream, None);
+    wait_until(&h.app, &consolidation, "the consolidation's layer", |_| !layer(&h, &consolidation, None).is_empty())
+        .await;
+    let layer = layer(&h, &consolidation, None);
     assert!(
         layer.contains("你在整理这个工作区的团队记忆") && layer.contains("m-a") && layer.contains("m-c"),
         "{layer}"
     );
     assert!(layer.contains("发布要先打标签 — 一句话［用户改过］ · 还没被检索过 · 写于 "), "{layer}");
-    let sent = events(&h.app, &dream).into_iter().find(|e| e.kind.as_str() == "user.message").unwrap();
+    let sent = events(&h.app, &consolidation).into_iter().find(|e| e.kind.as_str() == "user.message").unwrap();
     let prompt = sent.data.unwrap()["text"].as_str().unwrap().to_string();
     assert!(
         prompt.starts_with("现在整理团队记忆。") && prompt.ends_with("（不要再写回来）：\n- 旧的部署方式"),
@@ -355,18 +358,22 @@ async fn a_consolidation_merges_and_prunes_notes_in_one_turn() {
     );
 
     // One turn: on record with what changed, delivered, its session closed.
-    std::fs::write(h.dir.join("fake/dream-go"), "合并了 1 条，改正了 1 条\n- m-b 并入 m-a").unwrap();
-    wait_until(&h.app, &dream, "the consolidation ends", |e| has(e, "memory.consolidated")).await;
-    let done =
-        events(&h.app, &dream).into_iter().find(|e| e.kind.as_str() == "memory.consolidated").unwrap().data.unwrap();
+    std::fs::write(h.dir.join("fake/consolidation-go"), "合并了 1 条，改正了 1 条\n- m-b 并入 m-a").unwrap();
+    wait_until(&h.app, &consolidation, "the consolidation ends", |e| has(e, "memory.consolidated")).await;
+    let done = events(&h.app, &consolidation)
+        .into_iter()
+        .find(|e| e.kind.as_str() == "memory.consolidated")
+        .unwrap()
+        .data
+        .unwrap();
     assert_eq!((done["saved"].as_u64(), done["forgotten"].as_u64()), (Some(1), Some(1)));
     assert_eq!(done["summary"], "合并了 1 条，改正了 1 条");
-    wait_until(&h.app, &dream, "it is delivered", |_| status(&h.app, &dream) == "delivered").await;
+    wait_until(&h.app, &consolidation, "it is delivered", |_| status(&h.app, &consolidation) == "delivered").await;
     let ids: Vec<String> = h.app.db.memories("ws").unwrap().into_iter().map(|m| m.id).collect();
     assert!(ids.contains(&"m-a".to_string()) && !ids.contains(&"m-b".to_string()) && ids.len() == 3);
     let view = h.app.memories("ws", Lang::Zh).unwrap();
     assert!(view["consolidation"]["running"].is_null());
-    assert_eq!(view["consolidation"]["last"]["run"], dream.as_str());
+    assert_eq!(view["consolidation"]["last"]["run"], consolidation.as_str());
     // What the clients show of the notes is written here: where each first came from, the notes
     // merged into it, and the notes taken out that can still come back.
     assert_eq!(view["status"], "3 条笔记");
@@ -391,7 +398,7 @@ async fn a_consolidation_merges_and_prunes_notes_in_one_turn() {
     assert!(out[0]["keptUntil"].as_str().unwrap().ends_with("前可以恢复"));
     assert_eq!(h.app.memories("ws", Lang::En).unwrap()["status"], "3 notes");
     // It is one turn: it does not go on as a conversation.
-    assert!(h.app.resume_run(&dream).await.is_err());
+    assert!(h.app.resume_run(&consolidation).await.is_err());
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 
@@ -407,13 +414,13 @@ async fn enough_delivered_runs_start_a_consolidation() {
         h.app.db.set_run_status(&id, RunStatus::Delivered).unwrap();
         id
     };
-    let dreams = |h: &Harness| h.app.memories("ws", Lang::Zh).unwrap()["consolidation"].clone();
+    let state = |h: &Harness| h.app.memories("ws", Lang::Zh).unwrap()["consolidation"].clone();
     for i in 0..4 {
         delivered(i);
     }
     h.app.run_delivered("r-done-3", RunStatus::Delivered);
     tokio::time::sleep(Duration::from_millis(500)).await;
-    assert!(dreams(&h)["running"].is_null(), "four runs are not enough");
+    assert!(state(&h)["running"].is_null(), "four runs are not enough");
     let fifth = delivered(4);
     // What was said along the way: the person's words, rework the lead asked for, a failed check.
     for e in [
@@ -428,14 +435,14 @@ async fn enough_delivered_runs_start_a_consolidation() {
     }
     h.app.run_delivered(&fifth, RunStatus::Delivered);
     for _ in 0..100 {
-        if !dreams(&h)["running"].is_null() {
+        if !state(&h)["running"].is_null() {
             break;
         }
         tokio::time::sleep(Duration::from_millis(100)).await;
     }
-    let dream = dreams(&h)["running"].as_str().expect("the fifth starts one").to_string();
+    let consolidation = state(&h)["running"].as_str().expect("the fifth starts one").to_string();
     let sent = loop {
-        if let Some(e) = events(&h.app, &dream).into_iter().find(|e| e.kind.as_str() == "user.message") {
+        if let Some(e) = events(&h.app, &consolidation).into_iter().find(|e| e.kind.as_str() == "user.message") {
             break e;
         }
         tokio::time::sleep(Duration::from_millis(100)).await;
@@ -448,13 +455,13 @@ async fn enough_delivered_runs_start_a_consolidation() {
         ) && !prompt.contains("Janus 的提醒"),
         "{prompt}"
     );
-    std::fs::write(h.dir.join("fake/dream-go"), "没有要改的").unwrap();
-    wait_until(&h.app, &dream, "it ends", |_| status(&h.app, &dream) == "delivered").await;
+    std::fs::write(h.dir.join("fake/consolidation-go"), "没有要改的").unwrap();
+    wait_until(&h.app, &consolidation, "it ends", |_| status(&h.app, &consolidation) == "delivered").await;
     // Another delivered run soon after does not start another: the last one is less than a day old.
     let sixth = delivered(5);
     h.app.run_delivered(&sixth, RunStatus::Delivered);
     tokio::time::sleep(Duration::from_millis(500)).await;
-    assert!(dreams(&h)["running"].is_null());
+    assert!(state(&h)["running"].is_null());
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 
@@ -504,13 +511,14 @@ async fn a_run_in_english_hears_about_its_notes_in_english() {
     std::fs::write(h.dir.join("fake/go"), "").unwrap();
     finish_lead(&h);
     wait_delivered(&h.app, &run).await;
-    let dream = h.app.consolidate("ws").await.unwrap();
-    wait_until(&h.app, &dream, "the consolidation's layer", |_| !layer(&h, &dream, None).is_empty()).await;
-    let brief = layer(&h, &dream, None);
+    let consolidation = h.app.consolidate("ws").await.unwrap();
+    wait_until(&h.app, &consolidation, "the consolidation's layer", |_| !layer(&h, &consolidation, None).is_empty())
+        .await;
+    let brief = layer(&h, &consolidation, None);
     assert!(brief.contains("You are consolidating") && brief.contains("Note index (1):"), "{brief}");
-    let sent = events(&h.app, &dream).into_iter().find(|e| e.kind.as_str() == "user.message").unwrap();
+    let sent = events(&h.app, &consolidation).into_iter().find(|e| e.kind.as_str() == "user.message").unwrap();
     assert!(sent.data.unwrap()["text"].as_str().unwrap().starts_with("Consolidate the team memory now."));
-    std::fs::write(h.dir.join("fake/dream-go"), "Nothing to change").unwrap();
-    wait_until(&h.app, &dream, "the consolidation ends", |e| has(e, "memory.consolidated")).await;
+    std::fs::write(h.dir.join("fake/consolidation-go"), "Nothing to change").unwrap();
+    wait_until(&h.app, &consolidation, "the consolidation ends", |e| has(e, "memory.consolidated")).await;
     let _ = std::fs::remove_dir_all(&h.dir);
 }

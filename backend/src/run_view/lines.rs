@@ -724,7 +724,7 @@ fn created_line(c: &Ctx<'_>, e: &Event, d: &Value) -> Option<Line> {
                 images: vec![],
             })
         }
-        Some(RunKind::Dream) => {
+        Some(RunKind::Consolidation) => {
             let at = when(e.ts);
             Some(Line::Divider {
                 text: tr!(l, "整理团队记忆 · {at}", "Consolidate team memory · {at}"),
@@ -771,7 +771,7 @@ fn prompt_line(c: &Ctx<'_>, d: &Value) -> Option<Line> {
                     "Loop rules: never edits files itself, dispatches work as runs, asks you only when unsure; plus shared context.",
                 ),
             ),
-            RunKind::Dream => (
+            RunKind::Consolidation => (
                 tr!(l, "怎么整理团队记忆 · {via}", "How to consolidate team memory · {via}"),
                 l.pick(
                     "只动笔记：合并重复的、改正过时的、删掉没用的；附带全部笔记的索引。",

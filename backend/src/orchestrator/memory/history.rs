@@ -27,7 +27,7 @@ impl App {
             };
         };
         match row.kind {
-            RunKind::Dream => lang.pick("整理", "A consolidation").to_string(),
+            RunKind::Consolidation => lang.pick("整理", "A consolidation").to_string(),
             _ => {
                 let title = crate::run_view::goal_title(&row.goal);
                 tr!(lang, "任务「{title}」", "Run \"{title}\"")
