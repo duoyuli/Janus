@@ -1,7 +1,7 @@
 import SwiftUI
 
 // The delivery in the run's group, reviewed one round at a time. While it waits for the person the
-// card is the whole review: the lead's conclusion, what needs looking at, what changed, the action,
+// card is the whole review: the lead's conclusion (or the report it published), what needs looking at, what changed, the action,
 // then the subtasks and the rest folded. At any other stage it folds to one line that says who it
 // waits on now (docs/architecture/20261206-macos_run_page.md#review).
 
@@ -86,11 +86,12 @@ struct ReviewBody: View {
         VStack(alignment: .leading, spacing: 14) {
             header
             requests
-            conclusion
-            reports
-            facts(evidence)
-            attention(signals)
-            changes
+            // A delivered report is the result: it stands where the conclusion would, and a round
+            // that delivered nothing else leaves out what has nothing to say.
+            if st.page.reports.isEmpty { conclusion } else { reports }
+            if !st.page.reportOnly { facts(evidence) }
+            if !(st.page.reportOnly && signals.isEmpty) { attention(signals) }
+            if !st.page.reportOnly { changes }
             if run.offersReview(stage) { actions(signals) }
             if !acceptance.isEmpty { tasks(acceptance) }
             folds
@@ -144,16 +145,17 @@ struct ReviewBody: View {
         }
     }
 
-    /// The reports the lead published this round as Artifacts, each opening in the browser.
+    /// The reports the lead published this round as Artifacts, in place of its conclusion, each
+    /// opening in the browser.
     // @project-doc docs/domains/20261031-goal_mode.md#delivery_in_goal_mode
     @ViewBuilder private var reports: some View {
         ForEach(st.page.reports, id: \.artifact) { r in
-            HStack(spacing: 8) {
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
                 Tag(text: L.text("报告"))
-                Text(verbatim: r.title).font(.callout.weight(.semibold)).lineLimit(2)
+                Text(verbatim: r.title).font(.title3).selectable().fixedSize(horizontal: false, vertical: true)
                 Text(verbatim: "v\(r.version)").font(.caption).foregroundStyle(.secondary)
+                Spacer(minLength: 8)
                 Button(L.text("打开")) { Task { await run.store.openArtifact(run: run.id, artifact: r.artifact, version: r.version) } }
-                    .buttonStyle(.link)
             }
         }
     }
@@ -260,9 +262,15 @@ struct ReviewBody: View {
         }
     }
 
-    /// The lead's whole report, the other evidence and the deliveries before this one, folded.
+    /// The lead's whole report (its reply, when a report it published stands for it), the other
+    /// evidence and the deliveries before this one, folded.
     @ViewBuilder private var folds: some View {
-        if !d.headline.isEmpty && !d.summary.isEmpty {
+        if !st.page.reports.isEmpty {
+            let reply = [d.headline, d.summary].filter { !$0.isEmpty }.joined(separator: "\n\n")
+            if !reply.isEmpty {
+                DisclosureGroup(L.text("负责人的回复")) { MarkdownText(text: reply).padding(.top, 4) }
+            }
+        } else if !d.headline.isEmpty && !d.summary.isEmpty {
             DisclosureGroup(L.text("负责人的完整报告")) { MarkdownText(text: d.summary).padding(.top, 4) }
         }
         if !d.evidence.isEmpty {

@@ -1348,6 +1348,7 @@
 "下面是细节，不用看完也能验收" = "Details below; you can accept without reading them all";
 "这一轮的子任务" = "This Round's Subtasks";
 "负责人的完整报告" = "The Lead's Full Report";
+"负责人的回复" = "The Lead's Reply";
 "其他证据 %lld 条" = "Other evidence: %lld";
 "之前的交付 %lld 次" = "Earlier deliveries: %lld";
 "你打断了负责人" = "You interrupted the lead";

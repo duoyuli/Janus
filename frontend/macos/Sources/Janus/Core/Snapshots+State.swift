@@ -387,6 +387,7 @@ extension Snapshots {
                             "headline": JSON(d.headline), "decisions": strings(d.decisions), "merge": JSON(d.merge?.rawValue),
                             "changed": strings(d.changed),
                             "reports": JSON.array(s.page.reports.map { ["artifact": JSON($0.artifact), "version": JSON($0.version), "title": JSON($0.title)] }),
+                            "reportOnly": JSON(s.page.reportOnly),
                             "requests": strings((s.review?.requests ?? []).map(\.text)),
                             "signals": JSON.array((s.review?.signals ?? []).map { ["source": JSON(String(describing: $0.source)), "text": JSON($0.text)] }),
                             "tasks": strings((s.delivery?.tasks ?? []).map(\.task)), "facts": JSON(s.delivery?.facts ?? ""),

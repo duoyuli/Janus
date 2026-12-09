@@ -588,6 +588,8 @@ struct ServedPage {
     var others: [JSON] = []
     /// The reports the lead published as Artifacts in the round (`changes.reports`).
     var reports: [ReportLink] = []
+    /// The round delivered nothing but those reports (`changes.reportOnly`).
+    var reportOnly = false
     var earlier: [Earlier] = []
     var diffs: [Output] = []
     var files: [Output] = []
@@ -617,6 +619,7 @@ struct ServedPage {
         diff = j["changes"]["diff"].isNull ? nil : Output(j["changes"]["diff"])
         others = j["changes"]["others"].array
         reports = j["changes"]["reports"].array.map { ReportLink(artifact: $0["artifact"].str, version: $0["version"].int ?? 1, title: $0["title"].str) }
+        reportOnly = j["changes"]["reportOnly"].bool ?? false
         earlier = j["earlier"].array.map { Earlier(n: $0["n"].int ?? 0, seq: $0["seq"].int ?? 0, line: $0["line"].str, accepted: $0["accepted"].bool ?? false) }
         diffs = j["inspector"]["diffs"].array.map(Output.init)
         files = j["inspector"]["files"].array.map(Output.init)

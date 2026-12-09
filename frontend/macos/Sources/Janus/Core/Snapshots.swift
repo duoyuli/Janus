@@ -18,7 +18,7 @@ import SwiftUI
 ///     send-key commandReturn|return | press return|shift-return|command-return|escape (into the first composer) | update-channel stable|rc
 ///     feedback (Settings › 反馈) | feedback-send <text> (as its button sends it, with version and system info)
 ///     agent-setup home|settings (「让 Agent 来配置」's popover there; no place closes it)
-///     artifact-open [version] | artifact-notes [version] (the first artifact card in the open run's lead conversation, as its 「打开」 opens it in the browser or its 「写意见」 in the window; the card of that version when given)
+///     artifact-open [version] | artifact-notes [version] (the first artifact card in the open run's lead conversation, as its 「打开」 opens it in the browser or its 「写意见」 in the window; the card of that version when given) | artifact-close (every Artifact window closed)
 ///     report-open (the first report on the open run's delivery card, as its 「打开」 opens it in the browser)
 ///     artifact-version <n> | artifact-note <text> (the open artifact window's picker, and a note sent from its box)
 @MainActor
@@ -328,6 +328,8 @@ enum Snapshots {
         case "wake-all": for e in store.inbox.later { await store.inbox.wake(e.key, store: store) }
         case "ignore": await store.inbox.ignore(arg, store: store)
         case "close-window": NSApp.windows.first { $0.isVisible && $0.canBecomeMain }?.close()
+        // Every Artifact window closed, so the next shot is of the main window.
+        case "artifact-close": for o in Array(ArtifactWindow.windows.values) { o.window.close() }
         // Janus's time zone as Settings › 通用 chooses it (`time-zone Asia/Tokyo`, `time-zone` for the system's).
         case "time-zone": await store.setTimeZone(arg)
         // The time zone panel opened with something typed in its search (`time-zone-search shang`),

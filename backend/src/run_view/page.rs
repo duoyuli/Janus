@@ -55,6 +55,10 @@ pub struct Changes {
     /// The reports the lead published as Artifacts in the round, each at its newest version then,
     /// in the order first published.
     pub reports: Vec<ReportLink>,
+    /// The round delivered reports and nothing else: no subtasks, no changed files, no other
+    /// deliverables. The card then shows the reports as the result and leaves out what has nothing
+    /// to say.
+    pub report_only: bool,
 }
 
 /// A report the lead published in a round: what opens it and what it is called.
@@ -482,10 +486,13 @@ fn summary(
 fn changes(st: &RunState, r: &DeliveryView) -> Changes {
     let is_diff = |path: &str| st.outputs.iter().find(|a| a.path == path && a.kind.is_diff());
     let deliverables = list(&r.d["deliverables"]);
+    let reports = reports(st, r);
+    let subtasks = list(&r.d["acceptance"]).iter().any(|a| !text(&a["task"]).is_empty());
     Changes {
         diff: deliverables.iter().find_map(|a| is_diff(&text(&a["path"]))).cloned(),
         others: deliverables.iter().filter(|a| is_diff(&text(&a["path"])).is_none()).cloned().collect(),
-        reports: reports(st, r),
+        report_only: !reports.is_empty() && !subtasks && deliverables.is_empty() && list(&r.d["changed"]).is_empty(),
+        reports,
     }
 }
 

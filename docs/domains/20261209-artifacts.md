@@ -65,7 +65,7 @@ data/{runs|chats|loops}/<run id>/artifacts/<artifact>/v<n>/
 | `newest` | 这个 Artifact 现在的最新版本（视图按事件推出，`RunState::artifacts` 记着每次发布） |
 | `status` | 有了更新的版本时写「已有新版本 v2」，否则没有 |
 
-卡片上的「打开」在浏览器里打开这一版，「写意见」在应用的窗口里打开它。负责人在一轮里发布的 Artifact 也列在这一轮的交付卡片上，见[目标模式中的交付](20261031-goal_mode.md#delivery_in_goal_mode)。轮次的折叠行把发布记作「发布 Artifact N 次」，不算作用看板。
+卡片上的「打开」在浏览器里打开这一版，「写意见」在应用的窗口里打开它。负责人在一轮里发布的 Artifact 在这一轮的交付卡片上代替结论，见[目标模式中的交付](20261031-goal_mode.md#delivery_in_goal_mode)。轮次的折叠行把发布记作「发布 Artifact N 次」，不算作用看板。
 
 <a id="viewer"></a>
 ## 打开页面

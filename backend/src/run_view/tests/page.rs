@@ -230,6 +230,7 @@ fn a_delivery_lists_the_reports_the_lead_published_in_its_round() {
     let reports: Vec<_> =
         p.changes.reports.iter().map(|r| (r.artifact.as_str(), r.version, r.title.as_str())).collect();
     assert_eq!(reports, [("a0000000000000001", 2, "下周展望")]);
+    assert!(p.changes.report_only, "nothing but the report was delivered");
     let copy = p.summary.unwrap();
     assert!(copy.contains("\n报告：下周展望（Artifact a0000000000000001 v2）\n"), "{copy}");
 
@@ -239,4 +240,10 @@ fn a_delivery_lists_the_reports_the_lead_published_in_its_round() {
     let p = page_of(&log, Lang::Zh);
     let reports: Vec<_> = p.changes.reports.iter().map(|r| r.title.as_str()).collect();
     assert_eq!(reports, ["风险补充"], "the second round's own");
+
+    ask(&mut log, "顺便改一下 README");
+    log.add(published("a0000000000000003", 2, "风险补充"));
+    delivered(&mut log, json!({ "headline": "都改好了", "changed": ["README.md"] }));
+    let p = page_of(&log, Lang::Zh);
+    assert!(!p.changes.reports.is_empty() && !p.changes.report_only, "a round that also changed files shows them");
 }
