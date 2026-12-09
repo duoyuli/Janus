@@ -4,6 +4,18 @@ Janus 的版本按日期命名，新版本写在最上面，每节列出这一�
 
 Janus versions are named by date, newest first. Each section lists the changes of that version: what people can see, and bug fixes, performance and stability improvements (internal ones included), in Chinese and then in English. Write the section for a version in `CHANGELOG.md` before releasing it: the `Release` workflow uses that section as the GitHub Release notes and fails when there is no `## <version>` section. A release candidate (RC) gets a section too, titled with its version (`## 2026.11.27-rc.1`); when its changes ship in a stable version, merge those RC sections into the stable one. See [CI and releases](docs/operations/20261101-ci_release.md#release) for the format and the release steps. This file keeps the current month; earlier versions are archived by month in [docs/changelog/](docs/changelog/): [November 2026](docs/changelog/CHANGELOG-2026-11.md).
 
+## 2026.12.09.9
+
+- 新增：在浏览器里直接给 Agent 发布的页面写评论。点页面上方的「评论」，再点要改的地方或选中一段文字，就在那里写；页面上会标出编号。评论、整体意见和页面里填的表单先攒在右边的「待发送」里，刷新或关掉也不会丢，点「发给 Agent」一次发出，Agent 收到的消息写着每条评论在页面的哪里。
+- 新增：Agent 可以把要你填的内容做成页面上的表单，你填完和评论一起发回去；页面也能记住你的操作（勾选、计数这类），下次打开还在，换了新版本也在。
+- 改进：Agent 改已发布的页面时只需要给改了的部分，可以只改几处文字；两个 Agent 同时改同一个页面时，后发的会先读到最新的再改，不会盖掉对方的修改。
+- 改进：Janus 里的 Artifact 窗口和卡片上的「写意见」去掉了，页面都在浏览器里看和评论。
+
+- New: Comment on a page an agent published, right in your browser. Press Comment above the page, then click the spot to change or select some words, and write there; the page numbers each comment. Comments, a note on the whole page and the forms you fill in on the page wait under To send on the right, through a reload or a closed tab, and Send to Agent sends them all at once; the agent's message says where on the page each comment is.
+- New: Agents can turn what they need from you into a form on the page, which you fill in and send back with your comments; a page can also remember what you did (ticks, counts and the like), there the next time you open it, and in its new versions too.
+- Improved: When an agent changes a published page it gives only what changed, or just a few passages; when two agents change the same page, the later one reads the newest first instead of writing over the other's changes.
+- Improved: The Artifact window in Janus and Write Notes on its card are gone: pages are viewed and commented on in the browser.
+
 ## 2026.12.09.8
 
 - 改进：设置的栏目按用途分成三组：「应用」是通用、权限、手机访问；「对话与团队」是 Agent、数字员工、资源库、用量；「管家」单独一组。最下面新增「关于」，放更新、新手引导和反馈，「检查更新…」「帮助 › 反馈问题…」和出错卡片上的「反馈这个问题」都打开这里。「通用」只留语言、时区、外观和发送消息。
