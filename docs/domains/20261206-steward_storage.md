@@ -5,7 +5,7 @@
 <a id="storage"></a>
 ## 存储
 
-管家的表都以 `steward_` 开头，按主题分在 `backend/src/db/` 的几个文件里读写：`steward.rs` 管条目、跟进、对话（连同它的起点和摘要）、跳过的事和清空；`steward_log.rs` 管日志；`notices.rs` 管[读通知](20261206-steward_sources.md#notices)的游标；`weixin.rs` 管[微信](20261206-steward_weixin.md#weixin)的连接和发件箱；`teams.rs` 管[交给团队](20261206-steward_teams.md#teams)的事；`wiki.rs` 管 [Wiki](20261206-steward_wiki.md#wiki) 的引用、建议和标记；`tidy.rs` 管[整理文件夹](20261206-steward_sources.md#tidy)的方案。对用户的了解不在表里，在 Wiki 的文件里。
+管家的表都以 `steward_` 开头，按主题分在 `backend/src/db/` 的几个文件里读写：`steward.rs` 管条目、跟进、对话（连同它的起点和摘要）、跳过的事和清空；`steward_log.rs` 管日志；`notifications.rs` 管[读通知](20261206-steward_sources.md#reading_notifications)的游标；`weixin.rs` 管[微信](20261206-steward_weixin.md#weixin)的连接和发件箱；`teams.rs` 管[交给团队](20261206-steward_teams.md#teams)的事；`wiki.rs` 管 [Wiki](20261206-steward_wiki.md#wiki) 的引用、建议和标记；`tidy.rs` 管[整理文件夹](20261206-steward_sources.md#tidy)的方案。对用户的了解不在表里，在 Wiki 的文件里。
 
 | 表 | 一行是什么 | 说明 |
 | --- | --- | --- |
@@ -19,7 +19,7 @@
 | `steward_context` | 对话从哪里开始、较早的部分整理成的摘要（只有一行） | `since`（对话的起点：上一次清空的时刻）；`summary`、`upto_at` 和 `upto_id`（摘要覆盖到的最后一条消息的时间和 id，只往后不往回）、`summarized_at`，没有摘要时都为空。清空对话时 `since` 设为那一刻、摘要清掉；删除全部数据时整行删掉。数据版本 74 加，读写见[对话的上下文](20261202-steward.md#context) |
 | `steward_skips` | 收集的 Agent 看过、没收的一件事 | `source` 加 `key` 唯一（`key` 是它给的键，没给时是标题）；`title`、`reason`（它写的原因）、`at`。只给用户看，不发给模型；留 7 天，之后又收进来的删掉。数据版本 75 加（取代原来按规则跳过的 `steward_skipped`，旧的记录不留），见[收集的 Agent](20261206-steward_sources.md#collect) |
 | `steward_log` | 管家或用户做过的一件事 | `kind` 和 `data`，见下表；`undone_at` 是撤销的时间。日志只存类型化的数据：每种 `kind` 的 `data` 有自己的结构（`backend/src/db/steward_log.rs` 的 `LogData`，一种一个变体），写的一方构造它，读的一方按变体取字段，读不成该种类结构的行是错误。`data` 里另有 `by`：显示在哪条消息下面（做这件事的唤醒所回答的消息），没有时不写。文字由视图按用户的语言写 |
-| `steward_notice_cursors` | 一个通知信息源读到了哪里 | 一个信息源一行：`delivered`、`rec_id`、`file`（数据库文件的 inode），见[读通知](20261206-steward_sources.md#notices) |
+| `steward_notification_cursors` | 一个通知信息源读到了哪里 | 一个信息源一行：`delivered`、`rec_id`、`file`（数据库文件的 inode），见[读通知](20261206-steward_sources.md#reading_notifications) |
 | `steward_weixin` | 连着的微信 ClawBot（最多一行） | `id`（这次连接的编号，每次连接新生成）、`bot_id`、`user_id`（扫码的人）、`base_url`、`protocol`、同意和连接的时刻、收消息的游标 `cursor`、最近收到 `last_in`、失效 `lapse`（`paused` 或 `stopped`）和它的时刻 |
 | `steward_weixin_seen` | 收过的一条微信消息 | `id` 是 ClawBot 账号加微信消息的 id（没有时是发送人和时刻），7 天后删；清空对话不删，免得微信重放的消息回到对话里 |
 | `steward_weixin_outbox` | 发到微信的一条：回答、简报、团队消息或到期提醒，和它的结果 | `message`（消息的 id：回答记在它回答的那条用户消息上，其余记在自己身上）、`kind`（`answer`、`brief`、`team`、`due`，`OutboxKind`）、`reply`（回答的 id，只有 `answer` 有，没有回答时为空）、`outcome`（`WeixinDelivery`，三种同一套，只有 `answer` 用 `sending`：回答已写进 `reply`、还没发出）、`at`（结果记下的时刻）；回答随对话一起删，简报随简报一起删，团队消息在清空对话时不再发（`expired`） |

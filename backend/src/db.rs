@@ -12,7 +12,7 @@ use std::sync::Mutex;
 
 mod inbox_marks;
 mod memories;
-mod notices;
+mod notifications;
 mod steward;
 mod steward_log;
 mod teams;
@@ -21,7 +21,7 @@ mod weixin;
 mod wiki;
 pub use inbox_marks::InboxMark;
 pub use memories::{ChangeBy, Memory, MemoryChange, MemoryKind, MemoryRevision, MemoryWrite, NoteRef};
-pub use notices::NoticeCursor;
+pub use notifications::NotificationCursor;
 pub use steward::{Item, Looked, Message, MessageKind, Picture, Skipped, Via};
 pub use steward_log::{
     AnsweredLog, BriefLog, CollectedLog, DelegatedFrom, DelegatedLog, DraftedLog, FollowUpChangedLog,

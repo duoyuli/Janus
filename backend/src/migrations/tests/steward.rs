@@ -166,7 +166,7 @@ fn picked_notification_apps_become_collected_only() {
     }
     undo_45(&conn);
     conn.execute_batch(
-        "DROP TABLE assistant_evidence; DROP TABLE assistant_notice_cursors; DROP TABLE assistant_gaps;",
+        "DROP TABLE assistant_evidence; DROP TABLE assistant_notification_cursors; DROP TABLE assistant_gaps;",
     )
     .unwrap();
     rewind(&conn, 42);
@@ -182,7 +182,7 @@ fn picked_notification_apps_become_collected_only() {
     );
     assert_eq!(config(&conn, "steward_source", "n1")["apps"], json!(["com.a", "com.b"]));
     assert_eq!(config(&conn, "steward_source", "f1")["apps"], json!([]));
-    let n: i64 = conn.query_row("SELECT COUNT(*) FROM steward_notice_cursors", [], |r| r.get(0)).unwrap();
+    let n: i64 = conn.query_row("SELECT COUNT(*) FROM steward_notification_cursors", [], |r| r.get(0)).unwrap();
     assert_eq!(n, 0);
     assert_eq!(problems(&conn).unwrap(), Vec::<String>::new());
 }
@@ -786,4 +786,36 @@ fn the_conversation_begins_with_its_oldest_message_after_the_upgrade() {
         }
         assert_eq!(summary, None, "{name}");
     }
+}
+
+/// Version 83: where reading each notifications source got to moves from `steward_notice_cursors`
+/// to `steward_notification_cursors`, rows and all; a second run changes nothing.
+#[test]
+fn notice_cursors_become_notification_cursors() {
+    let path = temp_path("notification-cursors");
+    drop(open(&path).unwrap());
+    let conn = Connection::open(&path).unwrap();
+    conn.execute_batch(
+        "ALTER TABLE steward_notification_cursors RENAME TO steward_notice_cursors;
+         INSERT INTO steward_notice_cursors (source, delivered, rec_id, file, at) VALUES ('n', 812.5, 42, 7, 100);",
+    )
+    .unwrap();
+    rewind(&conn, 82);
+    drop(conn);
+    open(&path).unwrap();
+    let mut conn = Connection::open(&path).unwrap();
+    let row: (String, f64, i64, i64, i64) = conn
+        .query_row("SELECT source, delivered, rec_id, file, at FROM steward_notification_cursors", [], |r| {
+            Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?))
+        })
+        .unwrap();
+    assert_eq!(row, ("n".to_string(), 812.5, 42, 7, 100));
+    let old: i64 = conn
+        .query_row("SELECT COUNT(*) FROM sqlite_master WHERE name = 'steward_notice_cursors'", [], |r| r.get(0))
+        .unwrap();
+    assert_eq!(old, 0, "the old table is gone");
+    assert_eq!(problems(&conn).unwrap(), Vec::<String>::new());
+    let tx = conn.transaction().unwrap();
+    let step = Step::Custom(steps::steward::notification_cursors_are_named_so);
+    assert_eq!(apply(&tx, &step, None).unwrap(), 0, "a second run changes nothing");
 }

@@ -8,7 +8,7 @@
 //! (`titl`), subtitle (`subt`) and body (`body`). The format is
 //! Apple's and undocumented: a macOS that changes it shows up as an error on the source, never as
 //! wrong items. macOS keeps few notifications and drops them as it likes, so a row read once may be
-//! gone the next minute; what is read is kept in Janus's database as items (`notices`).
+//! gone the next minute; what is read is kept in Janus's database as items (`notification_items`).
 // @project-doc docs/domains/20261206-steward_sources.md#notifications
 
 use super::bplist;
@@ -160,7 +160,7 @@ impl Mark {
 
 /// One notification read: the app's, delivered when, and what it said.
 #[derive(Clone, Debug, PartialEq)]
-pub struct Notice {
+pub struct Notification {
     pub rec_id: i64,
     pub app: String,
     /// The notification's own id, as hex; none when the row has none.
@@ -177,7 +177,7 @@ pub struct Notice {
 pub struct Page {
     pub last: Option<Mark>,
     pub rows: usize,
-    pub notices: Vec<Notice>,
+    pub notifications: Vec<Notification>,
 }
 
 /// Every delivered row, with its id and delivery time; its notification's own id and words only
@@ -219,7 +219,7 @@ fn rows(conn: &Connection, sql: &str, wanted: &[&str], at: f64, rec_id: i64, fro
         Some(from) => stmt.query_map(params![never_read(), wanted, at, rec_id, from], map)?.collect(),
         None => stmt.query_map(params![never_read(), wanted, at, rec_id], map)?.collect(),
     };
-    let mut page = Page { last: None, rows: 0, notices: vec![] };
+    let mut page = Page { last: None, rows: 0, notifications: vec![] };
     for row in raw {
         let (rec_id, app, delivered, uuid, data) = row?;
         page.last = Some(Mark { delivered, rec_id });
@@ -239,7 +239,15 @@ fn rows(conn: &Connection, sql: &str, wanted: &[&str], at: f64, rec_id: i64, fro
             Sql::Text(t) if !t.trim().is_empty() => Some(t.trim().to_lowercase()),
             _ => None,
         };
-        page.notices.push(Notice { rec_id, app, uuid, delivered: unix_ms(delivered), title, subtitle, body });
+        page.notifications.push(Notification {
+            rec_id,
+            app,
+            uuid,
+            delivered: unix_ms(delivered),
+            title,
+            subtitle,
+            body,
+        });
     }
     Ok(page)
 }

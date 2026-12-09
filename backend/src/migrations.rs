@@ -527,6 +527,11 @@ pub const MIGRATIONS: &[Migration] = &[
         name: "工作区成员的分身数改叫 clones，和界面上的「分身」一致：工作区和 Run 快照里工作区成员的 slots 改名 clones",
         steps: &[Step::Custom(steps::workspaces::workspace_members_have_clones)],
     },
+    Migration {
+        version: 83,
+        name: "管家读系统通知的游标表改叫 steward_notification_cursors，和信息源的名字 notifications（系统通知）一致：steward_notice_cursors 改名，行不变",
+        steps: &[Step::Custom(steps::steward::notification_cursors_are_named_so)],
+    },
 ];
 
 /// The data version this build reads and writes.

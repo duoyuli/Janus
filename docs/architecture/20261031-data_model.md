@@ -76,7 +76,7 @@ $JANUS_HOME（默认 ~/.janus，权限 0700）
 | `memories` | `id` | 工作区的[团队记忆](../domains/20261123-team_memory.md#memory_model)：`workspace`、`kind`（`fact`、`decision`、`pitfall`、`howto`、`preference`）、`title`、`hook`、`body`、`refs`（依据的文件和内容哈希，JSON）、`external`（写的时候读过外部内容），这一版的 `run_id`、`who`（成员 id，用户是 `user`）和 `author`，`created_at`、`updated_at`；删除工作区时一并删除 |
 | `memory_revisions` | `seq` | 笔记的[历史版本](../domains/20261123-team_memory.md#memory_history)：每次改写前的版本和整理删掉的笔记（`memory_id`、`workspace` 和这一版的全部字段，`written_at` 是它的修改时间），以及结束它的 `change`（`rewritten`、`merged`、`removed`、`restored`、`user_deleted`）、`changed_at`、`changed_in`（哪个 Run，用户为空）、`reason`、`into_id`；用户删除的笔记只留一行标题，整理开始时清掉；整理删掉 30 天后连同历史清掉；删除工作区时一并删除 |
 | `steward_items`、`steward_follow_ups`、`steward_citations`、`steward_suggestions`、`steward_wiki_marks`、`steward_messages`、`steward_context`、`steward_log`、`steward_skips` | `id`；标记是 `page`；对话的起点只有一行；跳过的是 `source` 加 `key` | [管家](../domains/20261206-steward_storage.md#storage)：信息源收来的条目（`source` 加 `key` 唯一，连接器的带原处的 `link`，收集的 Agent 收的带它写的 `summary`）、跟进（`reminded_due` 记提醒过的截止时间）、Wiki 脚注引用的原文、等用户决定的建议、管家改过而用户还没打开的页（`page` 是页的路径，`changed_at` 和 `seen_at`）、对话、简报、团队消息和到期提醒（`via` 记在应用里还是微信里说的，回答的 `looked` 记查了哪些连接器）、对话的起点和摘要、做过的事、收集的 Agent 看过没收的事（只有标题和原因，留 7 天）；删除信息源时删它的条目和跳过的记录，「删除管家的全部数据」清空这些表 |
-| `steward_notice_cursors` | `source` | [读通知](../domains/20261206-steward_sources.md#notices)：每个通知信息源读到了哪里（送达时间、行号和数据库文件的 inode）；删除信息源时删掉，「删除管家的全部数据」清空 |
+| `steward_notification_cursors` | `source` | [读通知](../domains/20261206-steward_sources.md#reading_notifications)：每个通知信息源读到了哪里（送达时间、行号和数据库文件的 inode）；删除信息源时删掉，「删除管家的全部数据」清空 |
 | `steward_weixin`、`steward_weixin_seen`、`steward_weixin_outbox` | `id`（这次连接的编号，每次连接新生成，最多一行）、`id`（ClawBot 账号加微信消息的编号）、`message`（回答的那条用户消息、简报、团队消息或到期提醒） | [管家：微信](../domains/20261206-steward_weixin.md#weixin)：连着的 ClawBot（扫码的人、接口地址、收消息的游标、失效）；收过的微信消息（7 天）；发件箱：每条微信消息的回答、每份简报、每条团队消息和到期提醒发到微信没有（`kind` 写明是哪一种）。断开时删第一张，「删除管家的全部数据」清空三张表 |
 | `inbox_marks` | `key` | 用户对[收件箱](20261206-macos_screens.md#inbox)条目做的事：`snoozed_until`（推迟到的时刻，毫秒）和 `ignored`（不再提醒）。`key` 是条目的 `<run id>/<什么>`；条目消失时它的这一行一并删掉（`Db::keep_inbox_marks`），见 [HTTP API：收件箱](../interfaces/20261206-http_api_run_views.md#inbox) |
 | `commands` | `(run_id, command_id)` | 已占用的 Run 操作 id：执行前写入（`state` 为 `running`），生效后改为 `done`，失败时删除；服务启动时把还是 `running` 的改为 `interrupted`（`CommandState`）。用于按 `commandId` 只执行一次 |
@@ -148,7 +148,7 @@ $JANUS_HOME（默认 ~/.janus，权限 0700）
 | 40 | 助理的设置加 `organizeEvery`（每隔几小时整理一次新内容），已有的为 0，即只在写简报时整理 |
 | 41 | 整理间隔改按分钟存：`organizeEvery` 换成 `organizeMinutes`（5 分钟到每天），0 成为 1440（每天），几小时换成分钟；12 小时不再可选，成为 480 |
 | 42 | 助理的信息源加 `janus`（读 Janus 自己的哪些会话）：已有的会话信息源两种都读（`["chats", "teams"]`），其他种类为空 |
-| 43 | 助理把读到的系统通知存成证据：新表 `assistant_evidence`（和索引 `assistant_evidence_delivered`）、`assistant_notice_cursors`、`assistant_gaps`；通知信息源的 `apps` 从 bundle id 的列表改成每个应用一档 `[{app, tier, since}]`，原来勾上的都成 `collect`（只收集，不会被主动判断），`since` 是升级的时刻。以前收进来的 Janus 自己的通知条目删掉。见[读通知](../domains/20261206-steward_sources.md#notices) |
+| 43 | 助理把读到的系统通知存成证据：新表 `assistant_evidence`（和索引 `assistant_evidence_delivered`）、`assistant_notice_cursors`、`assistant_gaps`；通知信息源的 `apps` 从 bundle id 的列表改成每个应用一档 `[{app, tier, since}]`，原来勾上的都成 `collect`（只收集，不会被主动判断），`since` 是升级的时刻。以前收进来的 Janus 自己的通知条目删掉。见[读通知](../domains/20261206-steward_sources.md#reading_notifications) |
 | 44 | 助理接微信：`assistant_messages` 加 `via`（已有的为 `app`），新表 `assistant_weixin`（连着的 ClawBot，最多一行）、`assistant_weixin_seen`（收过的微信消息，防重放）和 `assistant_weixin_replies`（每条微信消息的回答发回去没有）。见 [ADR：个人助理接入微信](../decisions/20261203-steward_weixin.md) |
 | 45 | 助理会主动判断：新表 `assistant_grant`（一行，从 0 开始）、`assistant_events`（和索引 `assistant_events_created`）、`assistant_batches`、`assistant_batch_members`（和索引 `assistant_batch_members_event`）、`assistant_attempts`（和索引 `assistant_attempts_batch`）、`assistant_decisions`、`assistant_digests`、`assistant_digest_members`、`assistant_tells`；助理的设置加 `proactive`（`true`）、`quietFrom`（`22:00`）、`quietTo`（`08:00`）、`keyVersion`（空：升级前存的密钥没有版本）。通知的档位多了 `judge` 和 `judge_always`，已有的数据不变。见[主动判断](../domains/20261206-steward_judging.md#judging) |
 | 46 | 系统通知去掉 `judge_always`（安静时段也判断）这一档：通知信息源 `apps` 里设成它的应用改成 `judge`，入档时刻 `since` 不变 |
@@ -167,7 +167,7 @@ $JANUS_HOME（默认 ~/.janus，权限 0700）
 | 59 | 管家能连 GitHub、Gmail、Notion 和你自己的远程 MCP：信息源记下连接器（已有的都没有），条目记下原文链接（已有的为空），回答记下查了哪些连接器（已有的为空），新增一张表记下连接器跳过的内容；设置加上「永远不读」（内置的都开着，没有自己加的）和「管家认得的你」（空） |
 | 60 | Gmail 改用邮箱和应用专用密码（IMAP）读，GitHub 改在浏览器里授权：已连的这两种换成新的登录方式，旧的令牌和 Google 客户端从登录文件删掉，要重新登录一次 |
 | 61 | 管家不读短信、通讯录和照片：以前从「信息」「通讯录」「照片」的通知收进来的条目删掉，证据的内容清空，系统通知信息源里这几个应用的档去掉 |
-| 62 | 管家的系统通知：数据版本 42 以行号为键收的条目，按通知中心的数据库改用现在的键（行号、送达时间和应用都对上的才改，条目的 id 不变）；数据库打不开或对不上的留着，30 天后照常删掉。见[管家：读通知](../domains/20261206-steward_sources.md#notices) |
+| 62 | 管家的系统通知：数据版本 42 以行号为键收的条目，按通知中心的数据库改用现在的键（行号、送达时间和应用都对上的才改，条目的 id 不变）；数据库打不开或对不上的留着，30 天后照常删掉。见[管家：读通知](../domains/20261206-steward_sources.md#reading_notifications) |
 | 63 | 删掉管家只写不读的列：`steward_decisions` 的 `grp`、`why`、`note`，`steward_evidence` 的 `observed_at`；行都留着 |
 | 64 | 管家设置里的时刻（`briefAt`、`quietFrom`、`quietTo`）从 `HH:MM` 文字改存一天中的第几分钟；空的简报时间改成 `null`，认不出的文字取默认值（08:30、22:00、08:00） |
 | 65 | 管家在密钥有版本之前存的模型密钥补上版本：Janus home 里的 `key.json` 和管家设置的 `keyVersion` 写同一个新版本；文件读不懂的不动，用户重新填一次。之后版本为空的密钥不再使用 |
@@ -188,6 +188,7 @@ $JANUS_HOME（默认 ~/.janus，权限 0700）
 | 80 | 每个完成的独立验证都在 `task.succeeded` 里记下 `verdict`，应用只读它；2026-11-18 之前没记的，按当时的规则补上：结论前最后一版验收标准（`orchestration.accepted`，返工的 `task.reopened` 改过的以它为准）里有没达到的检查、或检查少于标准时为 `rejected`，否则为 `approved`（`verifications_record_their_verdict`） |
 | 81 | Run 快照里的成员从 `config.team` 改名 `config.members`，和词汇表、代码里的「成员」一致（`snapshot_members_are_members`） |
 | 82 | 工作区成员的分身数从 `slots` 改名 `clones`，和界面上的「分身」一致；工作区和 Run 快照里的工作区（`config.workspace.members`）一起改（`workspace_members_have_clones`） |
+| 83 | 管家读系统通知的游标表从 `steward_notice_cursors` 改名 `steward_notification_cursors`，和信息源的名字 `notifications` 一致，行不变（`notification_cursors_are_named_so`）。见[读通知](../domains/20261206-steward_sources.md#reading_notifications) |
 
 <a id="snapshots"></a>
 ## Run 快照

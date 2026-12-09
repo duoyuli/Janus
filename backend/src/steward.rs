@@ -38,7 +38,7 @@ mod conversation;
 mod follow_ups;
 mod model_error;
 pub use follow_ups::{FollowUpSend, FollowUpTick};
-mod notices;
+mod notification_items;
 mod notifications;
 mod prompts;
 pub mod sidecar;
@@ -62,7 +62,7 @@ mod connector_tests;
 #[cfg(test)]
 mod context_tests;
 #[cfg(test)]
-mod notice_tests;
+mod notification_tests;
 #[cfg(test)]
 pub(crate) mod tests;
 #[cfg(test)]

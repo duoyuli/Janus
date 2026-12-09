@@ -30,7 +30,7 @@ pub const COLLECT_EVERY: std::time::Duration = std::time::Duration::from_secs(15
 /// and collects the connected accounts that are due.
 pub const TICK: std::time::Duration = std::time::Duration::from_secs(60);
 /// The sources each timer collects.
-pub const NOTICE_SOURCES: &[SourceKind] = &[SourceKind::Notifications];
+pub const NOTIFICATION_SOURCES: &[SourceKind] = &[SourceKind::Notifications];
 pub const OTHER_SOURCES: &[SourceKind] = &[SourceKind::Folder, SourceKind::Sessions];
 /// Connected accounts and this Mac's apps are looked at every minute, and each collected once it
 /// is due (`every`).
@@ -685,7 +685,7 @@ impl App {
     /// up or not.
     pub async fn steward_collect_tick(self: &Arc<Self>, kinds: &[SourceKind]) -> Result<()> {
         if kinds.contains(&SourceKind::Notifications) {
-            self.expire_steward_notices()?;
+            self.expire_steward_notifications()?;
         }
         let s = self.steward_settings()?;
         if self.steward_ready(&s) {

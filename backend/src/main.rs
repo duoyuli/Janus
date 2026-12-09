@@ -228,7 +228,7 @@ async fn main() -> Result<()> {
     // within the minute, what changed there fetched every few minutes.
     periodic(&app, "wiki not synced", minute.mul_f32(1.4), minute, |app| async move { app.wiki_sync(false).await });
     periodic(&app, "steward notifications not collected", minute, minute, |app| async move {
-        app.steward_collect_tick(steward::work::NOTICE_SOURCES).await
+        app.steward_collect_tick(steward::work::NOTIFICATION_SOURCES).await
     });
     periodic(&app, "steward connectors not collected", minute.mul_f32(1.1), minute, |app| async move {
         app.steward_collect_tick(steward::work::CONNECTOR_SOURCES).await

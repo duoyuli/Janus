@@ -170,8 +170,8 @@ extension Snapshots {
             let p = arg.split(separator: " ", maxSplits: 1).map(String.init)
             if p.count == 2, let body = try? JSON.parse(Data(p[1].utf8)) { await store.updateStewardSource(p[0], body) }
         // An app of a notifications card collected or not, as its switch does
-        // (`steward-notice-app <source id> <app> on|off`).
-        case "steward-notice-app":
+        // (`steward-notification-app <source id> <app> on|off`).
+        case "steward-notification-app":
             let p = arg.split(separator: " ").map(String.init)
             if p.count == 3, let source = store.steward?["sources"].array.first(where: { $0["id"].str == p[0] }) {
                 await store.collectNotificationApp(source, p[1], p[2] == "on")

@@ -8,11 +8,11 @@
 //! notifications) and reading goes on from it. A database file replaced (a new inode) starts over
 //! from its last half hour. Words older than 30 days are never kept, and the items that grow older
 //! are removed every minute, whatever the source's state.
-// @project-doc docs/domains/20261206-steward_sources.md#notices
+// @project-doc docs/domains/20261206-steward_sources.md#reading_notifications
 
-use super::notifications::{self, Mark, Notice};
+use super::notifications::{self, Mark, Notification};
 use super::{Source, SourceKind};
-use crate::db::{Item, NoticeCursor};
+use crate::db::{Item, NotificationCursor};
 use crate::orchestrator::App;
 use crate::util::{new_id, now_ms};
 use anyhow::Result;
@@ -33,7 +33,7 @@ const BODY_MAX: usize = 1500;
 /// the row it was read from in which database file and when that row was delivered (`row:…`;
 /// SQLite gives a dropped last row's id to the next one, and a file replaced starts its ids over).
 /// Its latest words replace the ones before.
-fn item(source: &str, n: &Notice, file: i64) -> Item {
+fn item(source: &str, n: &Notification, file: i64) -> Item {
     let key = match &n.uuid {
         Some(u) => format!("uuid:{u}"),
         None => format!("row:{file}:{}@{}", n.rec_id, n.delivered),
@@ -57,7 +57,7 @@ fn item(source: &str, n: &Notice, file: i64) -> Item {
 impl App {
     /// Collect a notifications source: what was delivered since its cursor and in the last half
     /// hour, for the apps it collects. How many items are new or changed comes back.
-    pub(super) fn collect_notices(&self, source: &Source) -> Result<usize> {
+    pub(super) fn collect_notifications(&self, source: &Source) -> Result<usize> {
         let now = now_ms();
         let keep_from = now - KEEP_MS;
         let wanted: Vec<&str> = source.collected_apps().collect();
@@ -67,17 +67,17 @@ impl App {
         }
         let (conn, file) = notifications::open_file(Path::new(&source.path), self.language())?;
         let window = Mark::at(now - AGAIN_MS);
-        let keep = |notices: &[Notice], cursor: Option<&NoticeCursor>| -> Result<usize> {
+        let keep = |read: &[Notification], cursor: Option<&NotificationCursor>| -> Result<usize> {
             let items: Vec<Item> =
-                notices.iter().filter(|n| n.delivered >= keep_from).map(|n| item(&source.id, n, file)).collect();
-            self.db.keep_notices(&source.id, &items, cursor)
+                read.iter().filter(|n| n.delivered >= keep_from).map(|n| item(&source.id, n, file)).collect();
+            self.db.keep_notifications(&source.id, &items, cursor)
         };
         let mut changed = 0;
-        let mut after = match self.db.notice_cursor(&source.id)? {
+        let mut after = match self.db.notification_cursor(&source.id)? {
             // The same file: the last half hour again, for notifications changed in place.
             Some(c) if c.file == file => {
                 let after = Mark { delivered: c.delivered, rec_id: c.rec_id };
-                changed += keep(&notifications::again(&conn, window, after, &wanted)?.notices, None)?;
+                changed += keep(&notifications::again(&conn, window, after, &wanted)?.notifications, None)?;
                 after
             }
             // A new file, whose delivery times may even be earlier than where the old one stopped:
@@ -91,8 +91,8 @@ impl App {
             let page = notifications::page(&conn, after, PAGE_ROWS, &wanted)?;
             let Some(last) = page.last else { break };
             after = last;
-            let cursor = NoticeCursor { delivered: after.delivered, rec_id: after.rec_id, file };
-            changed += keep(&page.notices, Some(&cursor))?;
+            let cursor = NotificationCursor { delivered: after.delivered, rec_id: after.rec_id, file };
+            changed += keep(&page.notifications, Some(&cursor))?;
             if page.rows < PAGE_ROWS {
                 break;
             }
@@ -102,7 +102,7 @@ impl App {
 
     /// Remove the items of every notifications source's notifications past their 30 days, whether
     /// or not the source is on or consent given; the app hears of it when anything went.
-    pub(super) fn expire_steward_notices(&self) -> Result<()> {
+    pub(super) fn expire_steward_notifications(&self) -> Result<()> {
         let sources: Vec<String> = self
             .db
             .list::<Source>()?
@@ -110,7 +110,7 @@ impl App {
             .filter(|s| s.kind == SourceKind::Notifications)
             .map(|s| s.id)
             .collect();
-        if self.db.expire_notices(&sources, now_ms() - KEEP_MS)? > 0 {
+        if self.db.expire_notifications(&sources, now_ms() - KEEP_MS)? > 0 {
             self.steward_changed();
         }
         Ok(())

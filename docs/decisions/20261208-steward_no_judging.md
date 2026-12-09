@@ -2,7 +2,7 @@
 
 - 状态：已采纳（accepted），记录于 2026-12-08。
 - 取代：[ADR：管家主动判断，通知按应用分档、判断只交一个工具、横幅由应用投递](20261203-steward_proactive.md)，第 7 条到期提醒的做法见下文第 4 条；[ADR：管家的 Wiki 和跟进](20261205-steward_wiki.md) 第 6 条「判断带上一小段 Wiki」。
-- 相关文档：[管家：唤醒](../domains/20261202-steward.md#wakes)、[管家：读通知](../domains/20261206-steward_sources.md#notices)、[管家的存储](../domains/20261206-steward_storage.md#storage)、[安全边界：管家](../operations/20261206-security_steward.md#steward)、[数据模型：迁移](../architecture/20261031-data_model.md#migrations)。
+- 相关文档：[管家：唤醒](../domains/20261202-steward.md#wakes)、[管家：读通知](../domains/20261206-steward_sources.md#reading_notifications)、[管家的存储](../domains/20261206-steward_storage.md#storage)、[安全边界：管家](../operations/20261206-security_steward.md#steward)、[数据模型：迁移](../architecture/20261031-data_model.md#migrations)。
 
 ## 背景
 

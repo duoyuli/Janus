@@ -1091,3 +1091,29 @@ pub fn connectors_say_what_they_want(tx: &Transaction) -> Result<usize> {
         true
     })
 }
+
+/// Version 83: where reading each notifications source got to is `steward_notification_cursors`,
+/// as the source is called (`notifications`, 系统通知); it was `steward_notice_cursors`. A table
+/// renamed already is left alone; a database that has both (its version set back) moves the old
+/// rows into the new table, which keeps its own for a source both have.
+pub(crate) fn notification_cursors_are_named_so(tx: &Transaction) -> Result<usize> {
+    let has = |name: &str| -> Result<bool> {
+        Ok(tx.query_row("SELECT COUNT(*) > 0 FROM sqlite_master WHERE type = 'table' AND name = ?1", [name], |r| {
+            r.get(0)
+        })?)
+    };
+    if !has("steward_notice_cursors")? {
+        return Ok(0);
+    }
+    if has("steward_notification_cursors")? {
+        let moved = tx.execute(
+            "INSERT OR IGNORE INTO steward_notification_cursors (source, delivered, rec_id, file, at)
+             SELECT source, delivered, rec_id, file, at FROM steward_notice_cursors",
+            [],
+        )?;
+        tx.execute_batch("DROP TABLE steward_notice_cursors;")?;
+        return Ok(moved + 1);
+    }
+    tx.execute_batch("ALTER TABLE steward_notice_cursors RENAME TO steward_notification_cursors;")?;
+    Ok(1)
+}

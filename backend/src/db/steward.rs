@@ -685,7 +685,7 @@ impl Db {
         tx.execute_batch(
             "DELETE FROM steward_items;
              DELETE FROM steward_follow_ups; DELETE FROM steward_citations; DELETE FROM steward_suggestions; DELETE FROM steward_wiki_marks; DELETE FROM steward_messages; DELETE FROM steward_log;
-             DELETE FROM steward_notice_cursors;
+             DELETE FROM steward_notification_cursors;
              DELETE FROM steward_weixin; DELETE FROM steward_weixin_seen; DELETE FROM steward_weixin_outbox;
              DELETE FROM steward_delegations; DELETE FROM steward_team_notes; DELETE FROM steward_skips;
              DELETE FROM steward_tidy_plans; DELETE FROM steward_context;",

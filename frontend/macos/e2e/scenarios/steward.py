@@ -197,7 +197,7 @@ def steward(ctx, c):
                    "系统通知的卡片读出有通知的应用", "open steward", "steward-page sources")
     c(st["notificationApps"][note["id"]]["apps"] == served == [{"app": "com.tencent.xinwechat", "count": 2}, {"app": "com.apple.mobilesms", "count": 1}],
       f"应用：系统通知的卡片直接列出有通知的应用和条数，和服务端一致，没有 Janus 自己：{served}")
-    app.do("open steward", f"steward-notice-app {note['id']} com.tencent.xinwechat on")
+    app.do("open steward", f"steward-notification-app {note['id']} com.tencent.xinwechat on")
     wait(lambda: next(s for s in ctx.api("GET", "/api/steward?lang=zh")["sources"] if s["id"] == note["id"])["apps"]
          == ["com.tencent.xinwechat"], "勾上微信：收它的通知", 30)
     ctx.api("POST", "/api/steward/collect", timeout=60)
@@ -224,10 +224,10 @@ def steward(ctx, c):
                    "加回 Janus 的对话和团队", "open steward", "steward-page sources")
     st = same("应用的「添加」菜单、分组和选目录的说明和服务端一致", lambda a: (a["setup"]["parts"], a["sessions"]))
     parts = st["steward"]["setup"]["parts"]
-    mine, notices = parts[0]["items"], parts[1]["items"][0]
+    mine, notifications = parts[0]["items"], parts[1]["items"][0]
     c([(i["kind"], i["added"]) for i in mine] == [("folder", False), ("sessions", False)]
       and mine[1]["sub"] == "加另一个账号的目录…" and mine[1]["source"] == sessions["id"] and sessions["id"] in parts[0]["sources"]
-      and (notices["kind"], notices["added"], notices["sub"]) == ("notifications", True, "已添加")
+      and (notifications["kind"], notifications["added"], notifications["sub"]) == ("notifications", True, "已添加")
       and all(n in st["steward"]["sessions"]["pick"] for n in ("Claude Code", "Codex", "Pi")),
       f"「添加」菜单：Agent 会话加另一个账号的目录到已有的卡片上，系统通知置灰写着「已添加」，选目录的说明列出全部三个 Agent（{parts[:2]}）")
     st = app.do("open steward", "steward-page sources", f"steward-source-open {sessions['id']}", "shot steward-sources")

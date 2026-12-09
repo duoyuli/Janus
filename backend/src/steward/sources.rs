@@ -8,7 +8,7 @@
 //! - Sessions: what the person said in each Claude Code, Codex and Pi session (not the agent's
 //!   replies nor tools' output), with the project it was in; from the usual directories and any
 //!   other the person adds (another profile's).
-//! - Notifications: see `notifications` and `notices`, every minute; the others every quarter
+//! - Notifications: see `notifications` and `notification_items`, every minute; the others every quarter
 //!   hour. A source is collected by one collection at a time.
 // @project-doc docs/domains/20261206-steward_sources.md#sources
 
@@ -613,7 +613,7 @@ impl App {
                 items.extend(sessions(&source, &known));
                 self.db.keep_items(&source.id, &items, &[])?
             }
-            SourceKind::Notifications => self.collect_notices(&source)?,
+            SourceKind::Notifications => self.collect_notifications(&source)?,
         };
         Ok(Some(new))
     }
