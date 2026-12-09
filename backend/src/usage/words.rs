@@ -569,6 +569,33 @@ mod tests {
     use super::*;
 
     #[test]
+    fn a_makeup_names_only_the_kinds_above_zero_and_the_reasoning_apart() {
+        let t = Tokens {
+            total: Some(1500),
+            input: Some(1000),
+            cached_read: Some(0),
+            output: Some(500),
+            thought: Some(200),
+            ..Default::default()
+        };
+        let scope = |tokens| Scope { tokens, ..Default::default() };
+        assert_eq!(breakdown(&scope(t), Lang::En).as_deref(), Some("Input 1,000 · Output 500 (reasoning output: 200)"));
+        assert_eq!(
+            agent::breakdown_text(&t, Lang::Zh).as_deref(),
+            Some("构成：输入 1,000 · 输出 500（输出中推理 200）")
+        );
+        let no_thought = Tokens { thought: Some(0), ..t };
+        assert_eq!(breakdown(&scope(no_thought), Lang::Zh).as_deref(), Some("输入 1,000 · 输出 500"));
+        assert_eq!(breakdown(&scope(Tokens::default()), Lang::Zh), None, "nothing reported, no makeup");
+    }
+
+    #[test]
+    fn no_cost_reads_as_not_reported() {
+        assert_eq!(cost_amounts(&Cost::default(), true, Lang::En), None);
+        assert_eq!(cost_detail(&Cost::default(), Lang::En), "Not reported");
+    }
+
+    #[test]
     fn numbers_are_written_as_the_apps_wrote_them() {
         assert_eq!(percent(0.26), "26%");
         assert_eq!(duration(7_260_000, Lang::En), "2 hr 1 min");

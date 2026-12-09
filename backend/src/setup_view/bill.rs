@@ -291,6 +291,7 @@ mod tests {
             total: Some(3_111_893),
             input: Some(1000),
             cached_read: Some(3000),
+            cached_write: Some(0),
             output: Some(50),
             ..Default::default()
         };
