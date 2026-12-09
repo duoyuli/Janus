@@ -146,8 +146,21 @@ fn run_events(
     Ok(ReceiverStream::new(rx))
 }
 
+/// The global stream's notice of a run's new event: which run, which event, what kind; a
+/// published artifact names itself and its version too, for the app to open it.
+fn event_notice(e: &db::Event) -> Value {
+    let mut notice = json!({ "run": e.run_id, "seq": e.seq, "type": e.kind });
+    if e.kind() == crate::events::EventKind::ArtifactPublished
+        && let Some(d) = &e.data
+    {
+        notice["artifact"] = d["artifact"].clone();
+        notice["version"] = d["version"].clone();
+    }
+    notice
+}
+
 /// Everything the app follows across runs, as it happens: a short notice for each new event of any
-/// run (`event`: run, seq, type), each change of a run's status (`run`: run, status, and `loop` for
+/// run (`event`: run, seq, type; `artifact` and `version` too for a published one), each change of a run's status (`run`: run, status, and `loop` for
 /// a run a Loop dispatched), each change of a workspace Loop (`loop`: loop) and of a workspace's
 /// team memory (`memory`: workspace). The app
 /// reads what it needs about a run only when that run has news, instead of polling every run.
@@ -157,7 +170,7 @@ pub(super) async fn all(
     State(app): State<Arc<App>>,
 ) -> Sse<impl tokio_stream::Stream<Item = Result<SseEvent, Infallible>>> {
     let events = BroadcastStream::new(app.tx.subscribe()).map(move |msg| match msg {
-        Ok(e) => message(StreamEvent::Event, json!({ "run": e.run_id, "seq": e.seq, "type": e.kind }).to_string()),
+        Ok(e) => message(StreamEvent::Event, event_notice(&e).to_string()),
         Err(_) => lagged(),
     });
     let changes = BroadcastStream::new(app.changes.subscribe()).map(move |msg| match msg {

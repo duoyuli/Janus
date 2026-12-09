@@ -7,7 +7,7 @@ from scenarios import scenario
 
 @scenario("artifacts")
 def artifacts(ctx, c):
-    """Artifacts：对话里的 Agent 用 janus.publish_artifact 发布一页 HTML，对话里在发布处有一张卡片，写着标题、版本、文件数；应用在隔离的窗口里打开，页面的样式表和脚本都生效；再发布一次得到 v2，旧卡片写着已有新版本，窗口里能切换版本；在窗口里写的意见作为消息发给发布它的 Agent；页面的文件只给带本机令牌的应用"""
+    """Artifacts：对话里的 Agent 用 janus.publish_artifact 发布一页 HTML，应用随即在浏览器里打开它，对话里在发布处有一张卡片，写着标题、版本、文件数；页面的地址不带本机令牌也能打开，只开这一版；卡片的「打开」在浏览器里打开，「写意见」在应用的窗口里打开，页面的样式表和脚本都生效；再发布一次得到 v2，也自动打开，旧卡片写着已有新版本，窗口里能切换版本；在窗口里写的意见作为消息发给发布它的 Agent"""
     t = ctx.team("artifacts", members=("m1",))
     h = ctx.open_chat(t.member("m1"))
     chat = h.id
@@ -30,25 +30,35 @@ def artifacts(ctx, c):
     c(len(served) == 1 and served[0]["title"] == "季度报告" and served[0]["meta"].startswith("v1 · 2 个文件")
       and "status" not in served[0], f"服务端：对话里在发布处有一张卡片（{served}）")
 
-    # The page's files are the app's alone: without the local token, or outside the version, nothing.
+    # Only the app gets a version's address; whoever holds it opens that version, and nothing else.
     base = f"/api/runs/{chat}/artifacts/{artifact}"
-    status, body, headers = http(ctx.addr, "GET", f"{base}/1/index.html", raw=True)
-    c(status == 200 and "季度报告 v1" in body.decode() and {k.lower(): v for k, v in headers.items()}.get("content-security-policy", "").startswith("sandbox allow-scripts"),
-      "带本机令牌的应用读到页面，响应带着沙箱的 CSP")
-    for path, local, code, what in ((f"{base}/1/index.html", False, 401, "不带本机令牌"), (f"{base}/1/..%2F..%2Fsecret", True, 404, "跳出版本目录"),
-                                    (f"{base}/1/.version.json", True, 404, "版本的记录")):
+    link = ctx.api("GET", f"{base}/1/link")["path"]
+    c(link.startswith(f"/artifact/{chat}/{artifact}/1/") and link.endswith("/index.html"), f"应用拿到 v1 页面的地址（{link}）")
+    status, body, headers = http(ctx.addr, "GET", link, raw=True, local=False)
+    lower = {k.lower(): v for k, v in headers.items()}
+    c(status == 200 and "季度报告 v1" in body.decode() and lower.get("content-security-policy", "").startswith("sandbox allow-scripts")
+      and lower.get("referrer-policy") == "no-referrer", "浏览器不带令牌打开地址读到页面，响应带着沙箱的 CSP，不把地址传给别的网站")
+    folder = link[: -len("index.html")]
+    token = folder.rstrip("/").rsplit("/", 1)[1]
+    for path, local, code, what in ((f"{base}/1/link", False, 401, "不带本机令牌要地址"), (f"{folder}..%2F..%2Fsecret", False, 404, "跳出版本目录"),
+                                    (f"{folder}.version.json", False, 404, "版本的记录"), (link.replace(token, "0" * len(token)), False, 404, "编造的地址"),
+                                    (link.replace("/1/", "/2/"), False, 404, "拿 v1 的地址开别的版本")):
         try:
             http(ctx.addr, "GET", path, raw=True, local=local)
             got = 200
         except ApiError as e:
             got = e.code
-        c(got == code, f"{what}读不到（{got}）")
+        c(got == code, f"{what}不行（{got}）")
 
     if ctx.app:
         ctx.ui(c, chat, lambda r, s: [(a["title"], a["meta"], a["status"]) for a in r["artifacts"]] == [(a["title"], a["meta"], "") for a in served],
                "对话里的卡片和服务端一致")
+        st = ctx.app.until(lambda s: any(u.endswith(link) for u in s.get("artifactsOpened", [])), "发布后应用在浏览器里打开 v1")
+        c(st["artifactsOpened"][0].endswith(link), f"应用：发布后自动在浏览器里打开 v1（{st['artifactsOpened']}）")
+        st = ctx.app.until(lambda s: len(s.get("artifactsOpened", [])) == 2, "点「打开」再在浏览器里打开", f"open run:{chat}", "artifact-open")
+        c(st["artifactsOpened"][1].endswith(link), "应用：卡片的「打开」在浏览器里打开这一版")
         st = ctx.app.until(lambda s: (s.get("artifactWindow") or {}).get("page", "").find("季度报告 v1") >= 0,
-                           "点「打开」后窗口里显示页面", f"open run:{chat}", "artifact-open")
+                           "点「写意见」后窗口里显示页面", "artifact-notes")
         w = st["artifactWindow"]
         c(w["title"] == "季度报告" and w["version"] == 1 and "跑了" in w["page"] and not w["failed"],
           f"应用：在窗口里打开 v1，页面里的脚本运行了（{w['page'][:60]}）")
@@ -59,6 +69,9 @@ def artifacts(ctx, c):
     wait(lambda: len(published()) == 2, "Agent 发布 v2", 60)
     second = published()[1]["data"]
     c(second["artifact"] == artifact and second["version"] == 2, f"再发布得到同一个 Artifact 的 v2（{second['version']}）")
+    if ctx.app:
+        st = ctx.app.until(lambda s: any("/2/" in u for u in s.get("artifactsOpened", [])), "发布 v2 后应用在浏览器里打开它")
+        c(st["artifactsOpened"][-1].endswith(ctx.api("GET", f"{base}/2/link")["path"]), "应用：v2 发布后也自动在浏览器里打开")
     served = cards()
     c([a.get("status", "") for a in served] == ["已有新版本 v2", ""] and all(a["newest"] == 2 for a in served),
       f"服务端：v1 的卡片写着已有新版本（{[a.get('status') for a in served]}）")
@@ -69,7 +82,7 @@ def artifacts(ctx, c):
         ctx.app.do(f"open run:{chat}", f"shot {chat}-cards")
         c(drawn(ctx.app.picture(f"{chat}-cards")), f"应用：对话里的两张卡片画出来了（{chat}-cards.png）")
         st = ctx.app.until(lambda s: "季度报告 v2" in (s.get("artifactWindow") or {}).get("page", ""), "从 v2 的卡片打开到 v2",
-                           f"open run:{chat}", "artifact-open 2")
+                           f"open run:{chat}", "artifact-notes 2")
         c(st["artifactWindow"]["newest"] == 2, "应用：窗口的版本选择到 v2 为止")
         st = ctx.app.until(lambda s: "季度报告 v1" in (s.get("artifactWindow") or {}).get("page", ""), "切回 v1", "artifact-version 1")
         c(True, "应用：在窗口里切回 v1，页面换成 v1")

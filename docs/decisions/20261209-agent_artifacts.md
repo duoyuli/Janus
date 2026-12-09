@@ -1,6 +1,6 @@
 # ADR：Agent 发布 Artifacts，Mac 应用在隔离的网页视图里打开
 
-- 状态：已采纳（accepted），记录于 2026-12-09。
+- 状态：部分被取代（superseded），记录于 2026-12-09。第 3、4 条（页面文件只给本机应用、应用用 `janus-artifact://` 转发）已被 [ADR：Artifact 默认在浏览器里打开，发布后自动打开](20261209-artifacts_in_browser.md) 取代：每个版本有一个只读这一版的地址，默认在浏览器里打开。其余仍然有效。
 - 相关文档：[Artifacts](../domains/20261209-artifacts.md)、[看板 MCP 工具：Artifacts](../interfaces/20261031-board_mcp.md#artifact_tools)、[安全边界：Artifacts](../operations/20261206-security_network.md#artifacts)、[调研：Artifacts](../research/20261209-artifacts.md)。
 
 ## 背景

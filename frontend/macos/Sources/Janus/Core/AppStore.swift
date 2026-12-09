@@ -178,6 +178,9 @@ final class AppStore {
     @ObservationIgnored var problemRetries: [UUID: @MainActor () async -> Void] = [:]
     /// The GitHub new-issue page the last feedback opened.
     var feedbackLink: URL?
+    /// The pages an app a test drives would have opened in the browser, oldest first
+    /// (`openArtifact`).
+    var artifactsOpened: [URL] = []
     /// What of the person's home agents do not see, as the settings page last read it.
     var hostEnv: JSON?
     /// The phone access switch and the paired devices, while the settings page shows them
@@ -464,6 +467,10 @@ final class AppStore {
                         case .named("timeZone", _): await self.timeZoneChanged()
                         case .named("event", let n):
                             Updater.shared.runNews()
+                            // A page an agent just published opens in the browser.
+                            if EventKind(wire: n["type"].str) == .artifactPublished, let version = n["version"].int {
+                                await self.openArtifact(run: n["run"].str, artifact: n["artifact"].str, version: version)
+                            }
                             self.note(lists: Self.listChanges(EventKind(wire: n["type"].str), run: n["run"].str, store: self))
                         default: break
                         }

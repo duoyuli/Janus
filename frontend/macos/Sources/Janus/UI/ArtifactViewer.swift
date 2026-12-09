@@ -3,7 +3,8 @@ import SwiftUI
 import WebKit
 
 /// The card of a published version in the conversation, as the server words it (`ArtifactLine`):
-/// what it is, its files and size, whether a newer version came since, and a button that opens it.
+/// what it is, its files and size, whether a newer version came since; 「打开」 opens it in the
+/// browser, 「写意见」 in the app's window with the box for notes.
 // @project-doc docs/domains/20261209-artifacts.md#artifact_card
 struct ArtifactCard: View {
     let run: RunModel
@@ -15,7 +16,8 @@ struct ArtifactCard: View {
                 Image(systemName: "macwindow").foregroundStyle(.secondary)
                 Text(verbatim: card.title).font(.callout.weight(.semibold)).lineLimit(2)
                 Spacer(minLength: 8)
-                Button(L.text("打开")) { ArtifactWindow.open(run: run, card: card) }
+                Button(L.text("写意见")) { ArtifactWindow.open(run: run, card: card) }
+                Button(L.text("打开")) { Task { await run.store.openArtifact(run: run.id, artifact: card.artifact, version: card.version) } }
                     .buttonStyle(.primary)
             }
             if !card.description.isEmpty {
@@ -124,19 +126,17 @@ struct ArtifactView: View {
     }
 }
 
-/// The page itself, in a web view kept apart from everything else: its data is not kept, no
-/// script reaches the app, and its address is `janus-artifact://v<n>/<path>`, whose files the app
-/// reads from the service with its local token (`ArtifactFiles`). The page never holds the token
-/// or reaches Janus as the app. Links that lead elsewhere open in the system browser.
+/// The page itself, at the address the browser opens too, in a web view kept apart from everything
+/// else: its data is not kept and no script reaches the app. Links that lead out of the version
+/// open in the system browser.
 struct ArtifactPage: NSViewRepresentable {
     let viewer: ArtifactViewer
 
-    func makeCoordinator() -> ArtifactFiles { ArtifactFiles(viewer: viewer) }
+    func makeCoordinator() -> ArtifactPageKeeper { ArtifactPageKeeper(viewer: viewer) }
 
     func makeNSView(context: Context) -> WKWebView {
         let config = WKWebViewConfiguration()
         config.websiteDataStore = .nonPersistent()
-        config.setURLSchemeHandler(context.coordinator, forURLScheme: ArtifactFiles.scheme)
         let web = WKWebView(frame: .zero, configuration: config)
         web.navigationDelegate = context.coordinator
         web.uiDelegate = context.coordinator
@@ -149,15 +149,14 @@ struct ArtifactPage: NSViewRepresentable {
     }
 }
 
-/// Reads the files of the open artifact for its web view, and keeps the view on them.
+/// Loads the version on screen into the web view, and keeps the view on it.
 @MainActor
-final class ArtifactFiles: NSObject, WKURLSchemeHandler, WKNavigationDelegate, WKUIDelegate {
-    static let scheme = "janus-artifact"
+final class ArtifactPageKeeper: NSObject, WKNavigationDelegate, WKUIDelegate {
     let viewer: ArtifactViewer
     /// The version on screen.
     private(set) var shown = 0
-    /// Requests still being read; one the web view stopped must not be answered.
-    private var reading: Set<ObjectIdentifier> = []
+    /// The folder of the version on screen: what is under it stays in the view.
+    private var folder = ""
 
     init(viewer: ArtifactViewer) { self.viewer = viewer }
 
@@ -165,42 +164,24 @@ final class ArtifactFiles: NSObject, WKURLSchemeHandler, WKNavigationDelegate, W
         shown = viewer.version
         viewer.failed = nil
         viewer.pageText = ""
-        web.load(URLRequest(url: URL(string: "\(Self.scheme)://v\(shown)/index.html")!))
-    }
-
-    func webView(_ webView: WKWebView, start task: any WKURLSchemeTask) {
-        let id = ObjectIdentifier(task)
-        guard let url = task.request.url, let host = url.host(), let version = Int(host.dropFirst()), host.hasPrefix("v") else {
-            task.didFailWithError(URLError(.badURL))
-            return
-        }
-        let path = url.pathComponents.filter { $0 != "/" }.map(API.q).joined(separator: "/")
-        reading.insert(id)
+        let version = shown
         Task { @MainActor in
             do {
-                let (data, type) = try await viewer.file(version: version, path: path.isEmpty ? "index.html" : path)
-                guard reading.remove(id) != nil else { return }
-                let resp = HTTPURLResponse(url: url, statusCode: 200, httpVersion: "HTTP/1.1", headerFields: ["Content-Type": type])!
-                task.didReceive(resp)
-                task.didReceive(data)
-                task.didFinish()
+                let url = try await viewer.link(version: version)
+                guard version == shown else { return }
+                folder = url.deletingLastPathComponent().absoluteString
+                web.load(URLRequest(url: url))
             } catch {
-                guard reading.remove(id) != nil else { return }
-                if url.lastPathComponent == "index.html" { viewer.failed = Problem.of(error).within(L.text("打不开这个页面")) }
-                task.didFailWithError(error)
+                viewer.failed = Problem.of(error).within(L.text("打不开这个页面"))
             }
         }
-    }
-
-    func webView(_ webView: WKWebView, stop task: any WKURLSchemeTask) {
-        reading.remove(ObjectIdentifier(task))
     }
 
     /// The page's own files stay in the view, and so does what it embeds; a link to anywhere else
     /// opens in the system browser.
     func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction) async -> WKNavigationActionPolicy {
         guard let url = action.request.url else { return .cancel }
-        if url.scheme == Self.scheme || action.targetFrame?.isMainFrame == false { return .allow }
+        if (!folder.isEmpty && url.absoluteString.hasPrefix(folder)) || action.targetFrame?.isMainFrame == false { return .allow }
         if ["http", "https", "mailto"].contains(url.scheme ?? "") { NSWorkspace.shared.open(url) }
         return .cancel
     }
@@ -210,6 +191,10 @@ final class ArtifactFiles: NSObject, WKURLSchemeHandler, WKNavigationDelegate, W
                  windowFeatures: WKWindowFeatures) -> WKWebView? {
         if let url = action.request.url, ["http", "https"].contains(url.scheme ?? "") { NSWorkspace.shared.open(url) }
         return nil
+    }
+
+    func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
+        viewer.failed = Problem.of(error).within(L.text("打不开这个页面"))
     }
 
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {

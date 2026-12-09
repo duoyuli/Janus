@@ -207,7 +207,7 @@ fn from_local_app(headers: &HeaderMap, token: &str) -> bool {
 
 /// Whether `given` is `secret`, in time that does not depend on where they differ. An empty
 /// secret matches nothing.
-fn same_secret(given: &str, secret: &str) -> bool {
+pub(super) fn same_secret(given: &str, secret: &str) -> bool {
     !secret.is_empty()
         && given.len() == secret.len()
         && given.bytes().zip(secret.bytes()).fold(0u8, |acc, (a, b)| acc | (a ^ b)) == 0
@@ -447,13 +447,14 @@ pub fn router(app: Arc<App>, via: Via) -> Router {
         .route("/api/runs/{id}/proposal", get(runs::proposal).post(runs::create_proposed))
         .route("/api/runs/{id}/proposal/decline", post(runs::decline_proposed))
         .route(
-            "/api/runs/{id}/artifacts/{artifact}/{version}/{*path}",
-            get(artifacts::file).route_layer(from_fn_with_state("Artifact 的页面和意见", app_only)),
+            "/api/runs/{id}/artifacts/{artifact}/{version}/link",
+            get(artifacts::link).route_layer(from_fn_with_state("Artifact 的地址和意见", app_only)),
         )
         .route(
             "/api/runs/{id}/artifacts/{artifact}/feedback",
-            post(artifacts::feedback).route_layer(from_fn_with_state("Artifact 的页面和意见", app_only)),
+            post(artifacts::feedback).route_layer(from_fn_with_state("Artifact 的地址和意见", app_only)),
         )
+        .route("/artifact/{run}/{artifact}/{version}/{token}/{*path}", get(artifacts::page))
         .route("/mcp/{run}/{token}/lead", post(streams::lead_board).get(streams::no_stream))
         .route("/mcp/{run}/{token}/task/{task}", post(streams::task_board).get(streams::no_stream))
         .route("/mcp/{run}/{token}/lead/tools", post(streams::lead_tools).get(streams::no_stream))

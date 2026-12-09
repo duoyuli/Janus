@@ -1,8 +1,8 @@
 //! Who may ask Janus anything: the app on this Mac, or a browser or phone paired with it. Every
 //! request passes `guard`, which lets the app's through, asks every other client for its device
 //! cookie, refuses a browser's request that another site made, and keeps the network listener to
-//! the person's API (the agents' MCP endpoints stay on this Mac). Also the pairing routes and the
-//! network switch.
+//! the person's API (the agents' MCP endpoints, sign-ins coming back and published pages stay on
+//! this Mac). Also the pairing routes and the network switch.
 // @project-doc docs/operations/20261206-security_network.md#paired_devices
 
 use super::{ApiError, ApiResult, Body, Client, Via, from_local_app, ok, reply};
@@ -73,8 +73,9 @@ pub(super) async fn guard(State((app, via)): State<(Arc<App>, Via)>, mut req: Re
         return next.run(req).await;
     }
     let peer = req.extensions().get::<ConnectInfo<SocketAddr>>().map(|c| c.0.ip());
-    if path.starts_with("/oauth/") {
-        // A sign-in coming back in the person's browser on this Mac: the loopback listener only.
+    if path.starts_with("/oauth/") || path.starts_with("/artifact/") {
+        // What the person's browser on this Mac opens: a sign-in coming back, or a published page
+        // (to whoever holds its address, `artifacts::page`). The loopback listener only.
         if via == Via::Lan || !peer.is_some_and(|ip| ip.is_loopback()) {
             return StatusCode::NOT_FOUND.into_response();
         }

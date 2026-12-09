@@ -1943,6 +1943,7 @@
 "Janus 服务 30 秒内没有响应" = "The Janus service didn't respond within 30 seconds";
 "Mac 很忙或数据很多时会这样，点「重试」再等一会儿。一直这样的话，原因多半在日志的最后几行（详细信息里）。" = "This happens when the Mac is busy or there is a lot of data; click Retry and wait a bit longer. If it keeps happening, the reason is usually in the log's last lines (in the details).";
 "打开" = "Open";
+"写意见" = "Write Notes";
 "版本" = "Version";
 "v%lld（最新）" = "v%lld (newest)";
 "页面里的脚本会运行，也可能访问网络" = "Scripts on this page run, and may go online";

@@ -1,3 +1,4 @@
+import AppKit
 import Foundation
 import Observation
 
@@ -31,10 +32,9 @@ final class ArtifactViewer {
         newest = card.newest
     }
 
-    /// A file of version `version`, its path already escaped part by part, with its content type
-    /// (`GET /api/runs/{id}/artifacts/{artifact}/{version}/{path}`).
-    func file(version: Int, path: String) async throws -> (Data, String) {
-        try await store.api.file("/api/runs/\(API.q(run))/artifacts/\(API.q(artifact))/\(version)/\(path)")
+    /// The address of version `version`'s page.
+    func link(version: Int) async throws -> URL {
+        try await store.artifactLink(run: run, artifact: artifact, version: version)
     }
 
     /// Send the note to the session that published it (`POST /api/runs/{id}/artifacts/{artifact}/feedback`).
@@ -50,5 +50,25 @@ final class ArtifactViewer {
             draft = ""
             sent = L.text("已把意见发给 Agent")
         } catch { unsent = Problem.of(error).within(L.text("意见没有发出去")) }
+    }
+}
+
+extension AppStore {
+    /// The address of a version's page, which opens it without the local token: in the browser on
+    /// this Mac or in the app's window (`GET /api/runs/{id}/artifacts/{artifact}/{version}/link`).
+    func artifactLink(run: String, artifact: String, version: Int) async throws -> URL {
+        let r = try await api.get("/api/runs/\(API.q(run))/artifacts/\(API.q(artifact))/\(version)/link")
+        guard let url = URL(string: api.base.absoluteString + r["path"].str) else { throw URLError(.badURL) }
+        return url
+    }
+
+    /// Opens a version's page in the person's browser. An app a test drives keeps the address
+    /// instead (`artifactsOpened`).
+    // @project-doc docs/domains/20261209-artifacts.md#viewer
+    func openArtifact(run: String, artifact: String, version: Int) async {
+        do {
+            let url = try await artifactLink(run: run, artifact: artifact, version: version)
+            if Snapshots.active { artifactsOpened.append(url) } else { NSWorkspace.shared.open(url) }
+        } catch { fail(error, context: L.text("打不开这个页面")) }
     }
 }

@@ -55,6 +55,7 @@ enum EventKind: String {
     case resultAmended = "result.amended"
     case resultSubmitted = "result.submitted"
     case outputCreated = "output.created"
+    case artifactPublished = "artifact.published"
     case attemptFailed = "attempt.failed"
     case attemptLateResult = "attempt.late_result"
     case taskRetryScheduled = "task.retry_scheduled"

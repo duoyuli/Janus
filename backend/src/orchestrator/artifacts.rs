@@ -28,8 +28,8 @@ impl ArtifactTool {
     /// only reads the server's instructions knows the tool is there.
     pub(super) const LINES: &[(&str, &str)] = &[
         (
-            "publish_artifact：要交给用户一页能看、能点的东西（报告、图表、交互原型、对比表）时，把 HTML 发布成 Artifact，用户在对话里点开看、写意见；改了再发布同一个 artifact 得到新版本。",
-            "publish_artifact: when you have something for the person to look at or click through (a report, a chart, an interactive prototype, a comparison), publish it as an HTML artifact; they open it from the conversation and can send you notes. Publish the same artifact again for a new version.",
+            "publish_artifact：要交给用户一页能看、能点的东西（报告、图表、交互原型、对比表）时，把 HTML 发布成 Artifact，页面在用户的浏览器里打开，用户可以写意见；改了再发布同一个 artifact 得到新版本。",
+            "publish_artifact: when you have something for the person to look at or click through (a report, a chart, an interactive prototype, a comparison), publish it as an HTML artifact; it opens in their browser and they can send you notes. Publish the same artifact again for a new version.",
         ),
         (
             "list_artifacts、read_artifact：看这里发布过的 Artifacts，读某个版本的文件。",
@@ -45,8 +45,8 @@ impl ArtifactTool {
         let mut d = match self {
             ArtifactTool::PublishArtifact => json!({
                 "description": t(
-                    "把一页 HTML 发布成 Artifact 交给用户：用户在对话里看到一张卡片，点开在 Janus 的窗口里看，可以切换版本，写的意见会作为消息发给你。适合报告、图表、交互原型、对比表这类要看、要点的东西。html 是完整的页面；页面用到的 CSS、JS、图片放进 files，按相对路径引用，也可以从 CDN 加载。每次发布是一个新版本，旧版本不变：修改已发布的 Artifact 时写上它的 artifact，页面和文件都要给全。单个文件不超过 16 MiB，一个版本不超过 64 MiB、255 个文件。",
-                    "Publish an HTML page as an artifact for the person: they see a card in the conversation, open it in a Janus window, switch between versions, and their notes on it come to you as a message. For things to look at or click through: reports, charts, interactive prototypes, comparisons. html is the whole page; the CSS, JS and images it uses go in files, referenced by relative path, or load from a CDN. Each publish is a new version and older ones stay as they were: to change a published artifact give its artifact, with the whole page and every file. At most 16 MiB a file, 64 MiB and 255 files a version."
+                    "把一页 HTML 发布成 Artifact 交给用户：页面会在用户的浏览器里打开，对话里也有一张卡片，用户写的意见会作为消息发给你。适合报告、图表、交互原型、对比表这类要看、要点的东西。html 是完整的页面；页面用到的 CSS、JS、图片放进 files，按相对路径引用（不以 / 开头），也可以从 CDN 加载。每次发布是一个新版本，旧版本不变：修改已发布的 Artifact 时写上它的 artifact，页面和文件都要给全。单个文件不超过 16 MiB，一个版本不超过 64 MiB、255 个文件。",
+                    "Publish an HTML page as an artifact for the person: it opens in their browser, a card shows it in the conversation, and their notes on it come to you as a message. For things to look at or click through: reports, charts, interactive prototypes, comparisons. html is the whole page; the CSS, JS and images it uses go in files, referenced by relative path (not starting with /), or load from a CDN. Each publish is a new version and older ones stay as they were: to change a published artifact give its artifact, with the whole page and every file. At most 16 MiB a file, 64 MiB and 255 files a version."
                 ),
                 "inputSchema": { "type": "object", "properties": {
                     "title": s("标题，用户在卡片上看到的。", "Its title, as the person sees it on the card."),

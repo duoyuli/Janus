@@ -1,6 +1,6 @@
 # Artifacts
 
-Artifact 是 Agent 交给用户看的一页 HTML：报告、图表、交互原型、对比表这类要看、要点的东西。Agent 用工具发布，对话里在发布处出现一张卡片，用户在 Mac 应用的窗口里打开、切换版本、写意见；意见作为消息回到发布它的会话。为什么这样做、页面的脚本为什么能运行，见 [ADR：Agent 发布 Artifacts](../decisions/20261209-agent_artifacts.md)。
+Artifact 是 Agent 交给用户看的一页 HTML：报告、图表、交互原型、对比表这类要看、要点的东西。Agent 用工具发布，Mac 应用随即在用户的浏览器里打开它，对话里在发布处出现一张卡片；用户也可以在应用的窗口里切换版本、写意见，意见作为消息回到发布它的会话。为什么这样做、页面的脚本为什么能运行，见 [ADR：Agent 发布 Artifacts](../decisions/20261209-agent_artifacts.md) 和 [ADR：Artifact 默认在浏览器里打开](../decisions/20261209-artifacts_in_browser.md)。
 
 ## 导航
 
@@ -8,7 +8,7 @@ Artifact 是 Agent 交给用户看的一页 HTML：报告、图表、交互原�
 - [存储与版本](#storage)：修改版本怎样存、限制和路径的规则时阅读。
 - [工具](#artifact_tools)：修改 `publish_artifact`、`list_artifacts`、`read_artifact` 的行为时阅读。
 - [对话里的卡片](#artifact_card)：修改卡片上写什么、怎样标出新版本时阅读。
-- [查看窗口](#viewer)：修改应用里怎样打开页面时阅读。
+- [打开页面](#viewer)：修改页面在浏览器和应用里怎样打开、何时自动打开时阅读。
 - [意见](#feedback)：修改用户的意见怎样回到 Agent 时阅读。
 
 <a id="who_publishes"></a>
@@ -65,14 +65,18 @@ data/{runs|chats|loops}/<run id>/artifacts/<artifact>/v<n>/
 | `newest` | 这个 Artifact 现在的最新版本（视图按事件推出，`RunState::artifacts`） |
 | `status` | 有了更新的版本时写「已有新版本 v2」，否则没有 |
 
-卡片上的「打开」打开这一版。轮次的折叠行把发布记作「发布 Artifact N 次」，不算作用看板。
+卡片上的「打开」在浏览器里打开这一版，「写意见」在应用的窗口里打开它。轮次的折叠行把发布记作「发布 Artifact N 次」，不算作用看板。
 
 <a id="viewer"></a>
-## 查看窗口
+## 打开页面
 
-应用的 `ArtifactWindow`（`frontend/macos/Sources/Janus/UI/ArtifactViewer.swift`）一个 Artifact 一个窗口，再次打开时换到要看的版本。上方是版本选择（到 `newest` 为止）和「页面里的脚本会运行，也可能访问网络」，中间是页面，下方是写意见的输入框。
+每个版本有一个地址 `/artifact/<run>/<artifact>/<version>/<token>/index.html`，不要令牌就能打开，只开这一版，只在本机的浏览器里打得开。应用用 `GET /api/runs/{id}/artifacts/{artifact}/{version}/link` 拿到它，接在自己的服务地址后面。地址怎样派生、为什么只开这一版，见[安全边界：Artifacts](../operations/20261206-security_network.md#artifacts)。
 
-页面在 `WKWebView` 里打开，地址是 `janus-artifact://v<n>/<path>`。网页视图用非持久的数据存储，不注册脚本消息处理；应用的协议处理器只转发这个 Artifact 的文件，带本机令牌读 `GET /api/runs/{id}/artifacts/{artifact}/{version}/{*path}`。页面里的相对路径在同一个版本里解析，CDN 上的脚本和样式照常加载；点开的其他链接和新窗口交给系统浏览器。关上窗口时页面一起释放。隔离的理由见[安全边界：Artifacts](../operations/20261206-security_network.md#artifacts)。
+- **发布后自动打开**：Agent 发布后，全局事件流的 `event` 通知带着 `artifact` 和 `version`，应用（`AppStore.openArtifact`）拿到地址就在系统浏览器里打开，每发布一版打开一次。应用没在运行时不打开，重新连上时不补开。
+- **卡片的「打开」**：同样在浏览器里打开那一版。
+- **「写意见」**：应用的 `ArtifactWindow`（`frontend/macos/Sources/Janus/UI/ArtifactViewer.swift`）一个 Artifact 一个窗口，再次打开时换到要看的版本。上方是版本选择（到 `newest` 为止）和「页面里的脚本会运行，也可能访问网络」，中间用 `WKWebView` 加载同一个地址，下方是写意见的输入框。网页视图用非持久的数据存储，不注册脚本消息处理；离开这一版的链接和新窗口交给系统浏览器；关上窗口时页面一起释放。
+
+页面里的文件按相对路径引用：以 `/` 开头的路径会指到 Janus 的根目录，所以工具说明要求不以 `/` 开头。CDN 上的脚本和样式照常加载。打不开时写明原因和该怎么办：窗口里的写在页面的位置，浏览器那边的写在主窗口右上角。
 
 Web 客户端不显示 Artifacts。
 

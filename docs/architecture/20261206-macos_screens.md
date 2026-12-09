@@ -110,7 +110,7 @@
 
 文档窗口（`DocumentWindow`，`UI/DocumentViewer.swift`）每个文件一个，再次打开时把已有窗口提到前面并重新读取。窗口顶部可以切换「预览 / 源文本」、重新读取（Agent 可能还在修改文件）、复制内容或路径、在 Finder 中显示、用默认应用打开。非 Markdown 的输出按等宽文本显示。文件从哪里读由 `DocSource` 决定，和没有本机磁盘的客户端读法相同：Run 的文档和输出经 `GET /api/runs/{id}/doc`，文档里链到的其他 Markdown 文件和图片经 `GET /api/runs/{id}/doc/asset`（`MarkdownDocumentView` 把读图片的方法放进环境 `docImages`），运行组件日志经 `GET /api/adapters/{id}/log`，见[读 Run 的文件](../interfaces/20261031-http_api.md#run_files_read)；只有「打开 Markdown 文件…」选的本机文件直接从磁盘读。
 
-Agent 发布的 HTML 页面（Artifacts）不在文档窗口里打开，而是在会话里的卡片上点「打开」，由 `ArtifactWindow` 在隔离的网页视图里显示，见 [Artifacts：查看窗口](../domains/20261209-artifacts.md#viewer)。
+Agent 发布的 HTML 页面（Artifacts）不在文档窗口里打开：发布后和会话里的卡片上点「打开」时在系统浏览器里打开，点「写意见」时由 `ArtifactWindow` 在隔离的网页视图里显示，旁边能切换版本、写意见，见 [Artifacts：打开页面](../domains/20261209-artifacts.md#viewer)。
 
 渲染分两步：`MDDoc.parse` 把文档解析成块（标题、段落、有序和无序列表及嵌套、任务列表、代码块、引用、GFM 表格及列对齐、分隔线、单独一行的图片），`MDBlocks`（`UI/Markdown.swift`）逐块绘制，行内格式（强调、行内代码、链接、删除线）交给 `AttributedString(markdown:)`。表格按给它的宽度排版（`MDTableLayout`）：各列内容一行放得下时按内容宽度、再按比例拉满整行；放不下时每列先保底（内容更窄时取内容宽度，否则取平均宽度），剩下的宽度按各列还想要多少分配，格子内换行；一行的高度取这一行最高的格子。表格不会比消息更宽，量到的高度和画出来的一致。Agent 写在运行页里的文字（会话消息、完整目标、交付总结，`MarkdownText`）用同一套解析和绘制，只是换成正文字号、标题接近正文大小、块间距更紧的 `MDStyle.prose`；整条回复只有一行时，按「…： - 甲 - 乙」拆出列表（`MD.prose`）。会话每来一条事件就重绘可见的消息，所以解析结果按文本缓存（`MD.blocks`，最多 500 条）。中文行之间的软换行直接相连，不插入空格。相对链接和图片按文档所在目录解析：指向另一个 Markdown 文件的链接打开新的文档窗口，`#标题` 跳到本文档对应的标题，本地图片直接显示。不支持内嵌 HTML 和脚注。
 
