@@ -12,8 +12,8 @@
 //! keeping what they changed), `turn` streams one prompt turn (`steer` is what the person does to
 //! it, `agent_requests` what the agent asks, `edits` the files it changed), `session` opens ACP
 //! sessions and `parking` closes idle ones, `prompts` writes what sessions are told and reads their
-//! results, `merge` brings a worktree's result back, and `actions` applies what the person does and
-//! recovers runs after a restart.
+//! results, `merge` brings a worktree's result back, `actions` applies what the person does,
+//! and `recovery` resumes runs and recovers them after a restart.
 
 use crate::acp::{AcpConn, Incoming};
 use crate::agents::{InstructionChannel, Role, Runtime, Workspace};
@@ -69,6 +69,7 @@ mod mcp_server;
 mod memory;
 mod merge;
 mod records;
+mod recovery;
 mod report;
 mod resume;
 mod run_state;
