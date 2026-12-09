@@ -154,6 +154,27 @@ async fn a_reply_for_a_task_waits_for_that_task() {
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 
+/// An agent that ends its turns without a result, even after the reminder, goes to the lead at
+/// once: carrying on in the same session would end the same way (TA-23).
+#[tokio::test(flavor = "multi_thread")]
+async fn a_task_without_a_result_goes_to_the_lead_without_another_attempt() {
+    let h = harness("no-result", &[("lead", false), ("m1", true)], json!({ "T1": ["mute"] }));
+    let run = start(&h, json!([task("T1", "m1", json!({}))])).await;
+    wait_until(&h.app, &run, "T1 failed", |e| task_event(e, "task.failed", "T1")).await;
+    let evs = events(&h.app, &run);
+    let mine = |e: &Event, kind: &str| e.kind == kind && e.task.as_deref() == Some("T1");
+    let count = |kind: &str| evs.iter().filter(|e| mine(e, kind)).count();
+    assert_eq!((count("attempt.started"), count("task.retry_scheduled")), (1, 0));
+    let failed = evs.iter().find(|e| mine(e, "task.failed")).unwrap();
+    assert_eq!(failed.data.as_ref().unwrap()["reason"], "no_result");
+    let reminded = evs.iter().any(|e| {
+        mine(e, "session.prompt") && e.data.as_ref().unwrap()["prompt"].as_str().unwrap().contains("还没有交结果")
+    });
+    assert!(reminded, "reminded once before it fails");
+    finish_lead(&h);
+    let _ = std::fs::remove_dir_all(&h.dir);
+}
+
 /// A failed attempt is tried again after a pause, not the moment it fails (AT-10), and in the
 /// session it broke off from: the agent is told why it stopped and goes on from there instead of
 /// being given the task again.

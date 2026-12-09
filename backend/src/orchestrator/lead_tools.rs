@@ -533,8 +533,8 @@ impl App {
         let kinds = [EventKind::TaskFailed, EventKind::ResultSubmitted];
         let events = self.db.events_of_kinds(&run.id, &kinds).map_err(|e| format!("{e:#}"))?;
         let mine = |kind: EventKind| events.iter().rev().find(|e| e.kind() == kind && e.task.as_deref() == Some(task));
-        let failed =
-            mine(EventKind::TaskFailed).filter(|e| e.data.as_ref().is_some_and(|d| d["reason"] == "verification"));
+        let failed = mine(EventKind::TaskFailed)
+            .filter(|e| e.data.as_ref().is_some_and(|d| d["reason"] == FailReason::Verification.as_str()));
         let submitted = mine(EventKind::ResultSubmitted).filter(|r| failed.is_some_and(|f| r.seq < f.seq));
         let (Some(failed), Some(submitted)) = (failed, submitted) else {
             return Err(tr!(

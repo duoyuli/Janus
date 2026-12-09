@@ -158,6 +158,19 @@ impl OutputKind {
 }
 
 wire_enum! {
+    /// Why a task failed (`task.failed` `data.reason`): which way it went to the lead.
+    pub enum FailReason {
+        /// Its result did not pass the acceptance check: another attempt would hand in the same.
+        Verification = "verification",
+        /// The agent ended without handing in a result, or kept asking: trying again in the
+        /// same session would end the same way.
+        NoResult = "no_result",
+        /// Its attempts broke off (the process, the connection, the provider) until none were left.
+        Attempts = "attempts",
+    }
+}
+
+wire_enum! {
     /// What the scheduler does after a failed attempt (`attempt.failed` `data.next`), decided with
     /// the task's state so that readers of the log need not guess.
     pub enum AfterAttempt {

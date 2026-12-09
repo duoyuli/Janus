@@ -306,7 +306,7 @@ fn post(e: &Event, d: &Value, st: &RunState, handed: &mut HashMap<String, Vec<St
             p.by = "janus".into();
             p.group = true;
             p.tone = Some(Tone::Red);
-            p.text = if d["reason"] == "verification" {
+            p.text = if d["reason"] == crate::events::FailReason::Verification.as_str() {
                 tr!(l, "{id} 没通过验收，不会自动重试", "{id} failed its acceptance and will not be retried")
             } else {
                 tr!(l, "{id} 失败了：{}", "{id} failed: {}", clip(&text(&d["error"]), 200))

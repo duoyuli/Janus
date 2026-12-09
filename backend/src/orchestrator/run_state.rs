@@ -391,6 +391,20 @@ impl std::fmt::Display for VerificationFailed {
 
 impl std::error::Error for VerificationFailed {}
 
+/// An attempt whose agent ended without handing in a result after being reminded, or kept asking
+/// instead. Its session works; another attempt in it is told to carry on and goes the same way, so
+/// the lead decides (TA-23).
+#[derive(Debug)]
+pub(super) struct NoResult(pub(super) String);
+
+impl std::fmt::Display for NoResult {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.0)
+    }
+}
+
+impl std::error::Error for NoResult {}
+
 #[derive(Clone, Debug, Default)]
 pub(super) struct TaskResult {
     pub(super) summary: String,

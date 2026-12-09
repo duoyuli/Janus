@@ -55,10 +55,17 @@ impl App {
         let msg = format!("{err:#}");
         // Why its result did not pass its acceptance check, when that is what ended it.
         let failures = err.downcast_ref::<VerificationFailed>().map(|v| v.0.clone());
-        let verification = failures.is_some();
+        // Only an attempt that broke off is tried again; one that ended on what the agent did
+        // would end the same way.
+        let reason = match (&failures, err.downcast_ref::<NoResult>()) {
+            (Some(_), _) => FailReason::Verification,
+            (None, Some(_)) => FailReason::NoResult,
+            (None, None) => FailReason::Attempts,
+        };
+        let again = reason == FailReason::Attempts;
         // An attempt that will be tried again waits a moment first, still holding its task: a
         // cancel or retry by the lead meanwhile is seen below as usual (AT-10).
-        let retrying = !verification && {
+        let retrying = again && {
             let st = run.st.lock().unwrap();
             !st.cancelled()
                 && st.tasks.iter().any(|t| {
@@ -78,7 +85,7 @@ impl App {
                 Some(t) => {
                     let next = if cancelled {
                         AfterFailure::Cancelled
-                    } else if !verification && t.attempts - t.retry_base < t.def.max_attempts {
+                    } else if again && t.attempts - t.retry_base < t.def.max_attempts {
                         AfterFailure::Retry
                     } else {
                         AfterFailure::Failed
@@ -147,12 +154,16 @@ impl App {
                 ev(
                     EventKind::TaskFailed,
                     "janus",
-                    if verification { format!("{id} 验证没有通过，交给负责人决定") } else { format!("{id} 已用完尝试次数，交给负责人处理") },
+                    match reason {
+                        FailReason::Verification => format!("{id} 验证没有通过，交给负责人决定"),
+                        FailReason::NoResult => format!("{id} 没有交结果，交给负责人处理"),
+                        FailReason::Attempts => format!("{id} 已用完尝试次数，交给负责人处理"),
+                    },
                 )
                 .task(id)
                 .data(json!({
                     "error": msg, "maxAttempts": max_attempts,
-                    "reason": if verification { "verification" } else { "attempts" }, "failures": failures.unwrap_or_default(),
+                    "reason": reason, "failures": failures.unwrap_or_default(),
                 })),
             );
         }
@@ -433,14 +444,17 @@ impl App {
                     next = Some(prompt);
                     continue;
                 }
-                None => bail!("{agent} 没有用 janus.submit 交结果"),
+                None => return Err(NoResult(format!("{agent} 没有用 janus.submit 交结果")).into()),
             };
             total_pauses += 1;
             if !self.has_split_request_since(&run.id, id, last_question_seq) {
                 asked += 1;
             }
             if asked > 4 || total_pauses > 8 {
-                bail!("这次尝试已经提问 {asked} 次（停下等回答 {total_pauses} 次），还没有交结果");
+                return Err(NoResult(format!(
+                    "这次尝试已经提问 {asked} 次（停下等回答 {total_pauses} 次），还没有交结果"
+                ))
+                .into());
             }
             let key = format!("q-{id}-{n}-{round}");
             let (seq, reply) = self.ask_lead(run, ctl, ctx, &key, &q).await?;

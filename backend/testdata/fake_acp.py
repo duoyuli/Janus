@@ -11,7 +11,8 @@ reasoning, unverified, and three pieces of task-level evidence), "badmethod" (re
 then asks session/request_permission about it with three options and AIR's title and description),
 "permission-edit" (the same about an edit of NOTES.md, its diff in the call's content), "permission-allow-only" (the same with no reject option), "elicit" (asks elicitation/create with a form), "loop" (makes the same tool call five times
 before its result), "progress" (edits one file and runs tests in turn, then edits it five more times, every
-call with a different diff or output), "ask" (ends the turn with a question; the answer comes back as the next prompt), "hold:<file>"
+call with a different diff or output), "ask" (ends the turn with a question; the answer comes back as the next prompt), "mute" (ends the turn with a few
+words and hands nothing in), "hold:<file>"
 (stays at work until FAKE_DIR/<file> exists, then approves), "holdfail:<file>" (the same, then fails) or "rich" (thinks,
 publishes a plan and its slash commands, runs a tool that stays in progress for a moment and then reports a file diff,
 reports its context usage and switches its own mode; the prompt response carries token usage). The last outcome repeats.
@@ -730,6 +731,9 @@ def prompt(msg):
         outcome = "fail"
     if outcome == "fail":
         raise RuntimeError("scripted failure")
+    if outcome == "mute":
+        say(sid, "看过了，先这样。")
+        return {"stopReason": "end_turn"}
     if outcome == "auth":
         raise RuntimeError("Authentication required")
     if outcome == "slow":

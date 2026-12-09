@@ -222,7 +222,7 @@ pub(super) fn board_entry(run: &Run, e: &Event) -> Option<String> {
                 "- [Attempt failed] {it} · {name}, attempt {n}: {error}"
             )
         }
-        EventKind::TaskFailed if d["reason"] == "verification" => {
+        EventKind::TaskFailed if d["reason"] == FailReason::Verification.as_str() => {
             let output = d["failures"]
                 .as_array()
                 .into_iter()
@@ -235,6 +235,10 @@ pub(super) fn board_entry(run: &Run, e: &Event) -> Option<String> {
                 "- [没通过验收] {it}· {name} 交的结果有标准没达到：{output}",
                 "- [Acceptance not met] {it} · {name} handed in a result with criteria unmet:{output}"
             )
+        }
+        EventKind::TaskFailed if d["reason"] == FailReason::NoResult.as_str() => {
+            let error = d["error"].as_str().unwrap_or(&e.text);
+            tr!(lang, "- [没交结果] {it}· {name}：{error}", "- [No result] {it} · {name}: {error}")
         }
         EventKind::TaskFailed => {
             let error = d["error"].as_str().unwrap_or(&e.text);

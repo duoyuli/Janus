@@ -864,11 +864,14 @@ impl Scan {
             }
             EventKind::TaskSucceeded => self.attempt_ended(e, AttemptState::Succeeded, None),
             EventKind::TaskFailed => {
-                let note = match data["reason"].as_str() {
-                    Some("verification") => Some("验收没通过".into()),
-                    Some("attempts") => Some("用完尝试次数".into()),
-                    _ => None,
-                };
+                let note = data["reason"].as_str().and_then(crate::events::FailReason::parse).map(|r| {
+                    match r {
+                        crate::events::FailReason::Verification => "验收没通过",
+                        crate::events::FailReason::NoResult => "没交结果",
+                        crate::events::FailReason::Attempts => "用完尝试次数",
+                    }
+                    .to_string()
+                });
                 self.attempt_ended(e, AttemptState::Failed, note);
             }
             // The lead cancelled one task; Janus writes no attempt event for it (see `finish`).
