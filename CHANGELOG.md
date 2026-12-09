@@ -4,6 +4,18 @@ Janus 的版本按日期命名，新版本写在最上面，每节列出这一�
 
 Janus versions are named by date, newest first. Each section lists the changes of that version: what people can see, and bug fixes, performance and stability improvements (internal ones included), in Chinese and then in English. Write the section for a version in `CHANGELOG.md` before releasing it: the `Release` workflow uses that section as the GitHub Release notes and fails when there is no `## <version>` section. A release candidate (RC) gets a section too, titled with its version (`## 2026.11.27-rc.1`); when its changes ship in a stable version, merge those RC sections into the stable one. See [CI and releases](docs/operations/20261101-ci_release.md#release) for the format and the release steps. This file keeps the current month; earlier versions are archived by month in [docs/changelog/](docs/changelog/): [November 2026](docs/changelog/CHANGELOG-2026-11.md).
 
+## 2026.12.09.4
+
+- 新增：Agent 可以发布 Artifacts，把报告、图表、可以点的原型、对比表这类要看、要点的东西做成网页交给你。对话、团队的负责人和协作者、值班都能发布；对话里在发布的地方出现一张卡片，写着标题、说明、第几版、几个文件和多大。点「打开」在单独的窗口里看页面，可以切换版本；Agent 改过之后，旧卡片上写「已有新版本」。在窗口下方写意见、点「发送」，意见会发回发布它的那个会话，Agent 照着改了再发一版。每一版都留着，删除对话或任务时一起删除。
+- 新增：Artifacts 只在 Mac 应用里打开。页面在单独的网页视图里运行，拿不到 Janus 的登录凭据，也不保留浏览数据，关窗口时一起释放；页面里的脚本会运行，也可能访问网络，窗口顶部写明这一点。点开的其他链接用系统浏览器打开。手机网页上看不到 Artifacts。
+- 改进：子任务每次尝试留下的报告和 diff 改叫「输出」（原来叫「产物」），免得和 Artifacts 混淆。升级时已有的数据跟着改名，不用做什么。
+- 改进：对话的一轮收起时，发布 Artifact 单独记作「发布 Artifact N 次」，不再算成用看板。
+
+- New: agents can publish Artifacts, turning reports, charts, clickable prototypes and comparison tables into a web page for you. Chats, a team's lead and collaborators, and loops can publish; the conversation shows a card where it was published, with the title, the description, the version, and how many files and how large. Open shows the page in its own window, where you can switch versions; once the agent revises it, older cards say a newer version exists. Write notes below the page and click Send, and they go back to the session that published it, so the agent can revise and publish again. Every version is kept, and goes away when the chat or run is deleted.
+- New: Artifacts open only in the Mac app. A page runs in a web view of its own that can't reach Janus's credentials and keeps no browsing data, and it goes away when the window closes; its scripts run and may go online, which the top of the window says. Other links open in your browser. The phone web page doesn't show Artifacts.
+- Improved: the report and diffs a subtask's attempt leaves are now called outputs (they were artifacts), so they aren't mistaken for Artifacts. Existing data is renamed when you update; there is nothing to do.
+- Improved: when a chat turn is collapsed, publishing Artifacts is counted on its own ("Published N artifacts") rather than as board use.
+
 ## 2026.12.09.3
 
 - 改进：出错时说清楚发生了什么、该怎么办、去哪里改。每条报错都按同一个样子显示：标题、下一步要做的事、直接去处理的按钮（如「去设置 › 数字员工」「去设置 › 管家」「重试」），工具的原话收在「详细信息」里，可以复制。不是你造成的问题可以点「反馈这个问题」，内容先填进「设置 › 反馈」，你看过、改过再提交。
