@@ -1,10 +1,10 @@
 import SwiftUI
 
-/// The settings panel (⌘,): a floating card in the middle of the window, a pane each for general preferences (language,
-/// time zone, appearance, updates), permissions (macOS and what of the home folder agents may use), the steward (what
-/// is set about it as a whole), digital workers (the Agents they run on, with their ACP adapters, and the workers), the
-/// resource library, the usage bill, phone access (pairing browsers and phones) and feedback. A setting that belongs to
-/// one feature stays on that feature's page. Clicking the dimmed area or pressing Esc closes it and shows the screen underneath unchanged;
+/// The settings panel (⌘,): a floating card in the middle of the window. Its sidebar groups the panes by what they
+/// serve: the app (general preferences, permissions, phone access), chats and teams (the Agents with their ACP
+/// adapters, the digital workers, the resource library, the usage bill), the steward (what is set about it as a
+/// whole), and 关于 at the foot (updates, the guide again, feedback). A setting that belongs to one feature stays on
+/// that feature's page. Clicking the dimmed area or pressing Esc closes it and shows the screen underneath unchanged;
 /// the last pane opened comes back next time. Language and appearance are local preferences.
 // @project-doc docs/architecture/20261206-macos_screens.md#screens
 struct SettingsView: View {
@@ -50,22 +50,33 @@ struct SettingsView: View {
                     store.showingSettings = false
                 }
             }
-            .padding(.leading, 16).padding(.trailing, 10).padding(.top, 18).padding(.bottom, 10)
+            .padding(.leading, 16).padding(.trailing, 10).padding(.top, 18)
             VStack(spacing: 2) {
+                group(L.text("应用"))
                 nav(.general, L.text("通用"), "gearshape")
                 nav(.permissions, L.text("权限"), "lock.shield")
-                nav(.steward, L.text("管家"), "person.crop.circle")
-                nav(.agents, L.text("数字员工"), "person.2")
-                nav(.library, L.text("资源库"), "books.vertical", updates: store.sourceUpdates.count)
-                nav(.usage, L.text("用量账单"), "list.bullet.rectangle")
                 nav(.devices, L.text("手机访问"), "iphone")
-                nav(.feedback, L.text("反馈"), "bubble.left")
+                group(L.text("对话与团队"))
+                nav(.agents, L.text("Agent"), "cpu")
+                nav(.workers, L.text("数字员工"), "person.2")
+                nav(.library, L.text("资源库"), "books.vertical", updates: store.sourceUpdates.count)
+                nav(.usage, L.text("用量"), "list.bullet.rectangle")
+                group(L.text("管家"))
+                nav(.steward, L.text("管家"), "person.crop.circle")
             }
             .padding(.horizontal, 8)
             Spacer(minLength: 0)
+            // 关于 stays at the foot, apart from the groups, as in macOS's own settings.
+            nav(.about, L.text("关于"), "info.circle")
+                .padding(.horizontal, 8).padding(.bottom, 12)
         }
         .frame(width: 196)
         .background(Color.sidebar)
+    }
+
+    /// A group's name: the window sidebar's heading, lined up with the items' names.
+    private func group(_ title: String) -> some View {
+        SidebarHeading(title: title).padding(.horizontal, -10)
     }
 
     private func nav(_ id: AppStore.SettingsTab, _ title: String, _ icon: String, updates: Int = 0) -> some View {
@@ -81,14 +92,15 @@ struct SettingsView: View {
 
     @ViewBuilder private var pane: some View {
         switch store.settingsTab {
-        case .agents: WorkersSettingsView(store: store)
+        case .general: GeneralSettingsView(store: store)
+        case .permissions: PermissionsSettingsView(store: store)
+        case .devices: MobileAccessView(store: store)
+        case .agents: AgentsSettingsView(store: store)
+        case .workers: WorkersSettingsView(store: store)
         case .library: LibraryView(store: store)
         case .usage: UsageBillView(store: store)
-        case .general: GeneralSettingsView(store: store)
-        case .devices: MobileAccessView(store: store)
         case .steward: StewardSettingsView(store: store)
-        case .permissions: PermissionsSettingsView(store: store)
-        case .feedback: FeedbackView(store: store)
+        case .about: AboutSettingsView(store: store)
         }
     }
 }

@@ -1,7 +1,7 @@
 """Runtime updates: Janus checks for a newer version itself shortly after it starts, installs it in
 the background and keeps the previous one for switching back; picking a version pins it until the
 person resumes automatic updates (docs/architecture/20261031-adapters.md#update_check). The app is
-left on 「设置 › 数字员工」 the whole time: every state below is what the open page read by itself,
+left on 「设置 › Agent」 the whole time: every state below is what the open page read by itself,
 never a `reload` that would hide a page that does not refresh."""
 
 import os
@@ -50,7 +50,7 @@ def adapter_updates(ctx, c):
             # automatic update has shown up: no `reload` may hide a page that does not refresh.
             st = ctx.app.until(
                 lambda s: any(x["id"] == "claude" for x in s.get("adapters", [])),
-                "设置 › 数字员工显示运行组件一行", "reload", "open settings:agents", timeout=30)
+                "设置 › Agent 显示运行组件一行", "reload", "open settings:agents", timeout=30)
             row = next(x for x in st["adapters"] if x["id"] == "claude")
             c(row["current"] == STAND_IN_VERSION and row["state"] == "idle",
               f"应用：自动升级前显示 {STAND_IN_VERSION}，没有状态词（{row['current']}/{row['state']}）")
@@ -62,7 +62,7 @@ def adapter_updates(ctx, c):
                 lambda s: any(x["id"] == "claude" and x["current"] == NEW and STAND_IN_VERSION in x["versions"]
                               for x in s.get("adapters", [])),
                 "设置页开着时自己显示自动升级到的新版本（没有 reload）", timeout=CHECK_AFTER + 45)
-            c(st["settings"] is True and st["settingsTab"] == "agents", "等待期间设置 › 数字员工页一直开着")
+            c(st["settings"] is True and st["settingsTab"] == "agents", "等待期间设置 › Agent 页一直开着")
 
         # Nobody asks for anything: the server checks on its own `CHECK_AFTER` seconds after start
         # and installs what it finds. This is the automatic path, through a real `npm install`.
@@ -86,7 +86,7 @@ def adapter_updates(ctx, c):
             codex_row = next(x for x in st["adapters"] if x["id"] == "codex")
             c(codex_row["menuShown"] is False, "应用：只有一个已装版本的运行组件没有切回入口")
             ctx.app.do("shot adapter-line")
-            c(drawn(ctx.app.picture("adapter-line")), "应用：设置 › 数字员工的运行组件一行画出来了（adapter-line.png）")
+            c(drawn(ctx.app.picture("adapter-line")), "应用：设置 › Agent 的运行组件一行画出来了（adapter-line.png）")
             # The reminder that used to sit in the sidebar is gone with the automatic update.
             c("adapterUpdates" not in ctx.app.do("open chats"),
               "应用状态里不再有侧栏的适配器更新提醒（adapterUpdates）")
@@ -165,7 +165,7 @@ def adapter_updates(ctx, c):
             # opens again, as after any change made outside Janus.
             st = ctx.app.until(
                 lambda s: any(x["id"] == "codex" and not x["current"] and not x["versions"] for x in s.get("adapters", [])),
-                "应用重新打开设置的数字员工页时显示未安装的运行组件", "open settings:general", "open settings:agents", timeout=60)
+                "应用重新打开设置的 Agent 页时显示未安装的运行组件", "open settings:general", "open settings:agents", timeout=60)
             row = next(x for x in st["adapters"] if x["id"] == "codex")
             c(row["state"] == "notInstalled" and row["menuShown"] is False,
               f"应用：未安装时只写「运行组件还没装」，没有切换入口（{row['state']}/{row['menuShown']}）")

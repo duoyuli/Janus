@@ -121,7 +121,7 @@
 "不认识的证据方法" = "Unknown evidence method";
 "不满足" = "Violated";
 "为这个产品规划并上线一个新功能：先确认目标用户和成功标准，写 PRD，实现并测试，准备发布说明" = "Plan and launch a feature for this product. Identify the target users and success criteria, write a PRD, implement and test the feature, and prepare release notes.";
-"之后可以在「设置 › 通用 › macOS 权限」接着来。" = "Pick this up later in Settings › General › macOS Permissions.";
+"之后可以在「设置 › 权限」接着来。" = "Pick this up later in Settings › Permissions.";
 "也没有在干活的任务。" = "Nothing's running either.";
 "事件 %lld，在审计日志中查看" = "Event %lld, view in the audit log";
 "事件流打开失败（HTTP %lld）" = "Could not open the event stream (HTTP %lld)";
@@ -261,7 +261,7 @@
 "在当前回放位置，这个子任务还不存在。" = "This subtask did not exist at the selected replay position.";
 "在浏览器中打开发布页" = "Open Release Page in Browser";
 "在渲染后的文档和 Markdown 源文本之间切换" = "Switch between the rendered document and the Markdown source";
-"去「设置 › 通用 › 更新」看更新内容并安装" = "See what's new and install in Settings › General › Updates";
+"去「设置 › 关于 › 更新」看更新内容并安装" = "See what's new and install in Settings › About › Updates";
 "在这个 Agent 上新建数字员工…" = "Create Digital Employee with This Agent…";
 "在预览中打开" = "Open in Preview";
 "总时长：从任务创建到最后一条事件；等你的时间单独列出" = "Total time from run creation to the latest event; time waiting on you is listed separately";
@@ -518,7 +518,7 @@
 "%@ 已下载，没有任务和对话在跑时自动重开换上。" = "%@ is downloaded. Janus reopens on it when no task or chat is running.";
 "%@ 已下载，点「现在更新」重开换上。" = "%@ is downloaded. Choose Update Now to reopen on it.";
 "Janus %@ 已下载，空闲时更新" = "Janus %@ Downloaded, Updates When Idle";
-"没有任务和对话在跑时自动重开换上；去「设置 › 通用 › 更新」可以现在更新" = "Janus reopens on the new version when no task or chat is running; update now in Settings › General › Updates";
+"没有任务和对话在跑时自动重开换上；去「设置 › 关于 › 更新」可以现在更新" = "Janus reopens on the new version when no task or chat is running; update now in Settings › About › Updates";
 "检查更新…" = "Check for Updates…";
 "检查没通过，再查一次" = "Check failed · Check again";
 "检查这个产品是否可以发布：核对主要用户流程、已知缺陷、回滚方式和发布说明，给出质量结论" = "Assess whether this product is ready to release. Check the main user flows, known defects, rollback plan, and release notes, then give a verdict.";
@@ -1798,7 +1798,7 @@
 
 /* The guide */
 "最快的配法：找一个你电脑上的 Agent（比如终端里的 Claude Code 或 Codex），把下面这句话发给它，照它说的做。" = "The quickest way: find an agent on this Mac (Claude Code or Codex in your terminal, say), send it the line below, and do as it says.";
-"配置时保持 Janus 开着。想自己配，在「设置 › 数字员工」里添加 Agent；想再看这一页，在「设置 › 通用 › 新手引导」。" = "Keep Janus open while it works. To set it up yourself, add an agent in Settings › Employees; to see this page again, go to Settings › General › Guide.";
+"配置时保持 Janus 开着。想自己配，在「设置 › Agent」里添加 Agent；想再看这一页，在「设置 › 关于 › 新手引导」。" = "Keep Janus open while it works. To set it up yourself, add an agent in Settings › Agents; to see this page again, go to Settings › About › Guide.";
 "自己来配" = "I'll Do It Myself";
 "复制这句话" = "Copy the Line";
 "复制一句话交给你电脑上的 Agent，由它配好 Janus" = "Copy one line for an agent on this Mac, and it sets Janus up";
@@ -1953,3 +1953,8 @@
 "已把意见发给 Agent" = "Your notes went to the agent";
 "打不开这个页面" = "Couldn't Open the Page";
 "意见没有发出去" = "Your Notes Didn't Go Out";
+"Agent" = "Agents";
+"应用" = "App";
+"对话与团队" = "Chats & Teams";
+"用量" = "Usage";
+"关于" = "About";

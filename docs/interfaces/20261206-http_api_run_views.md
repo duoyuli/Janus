@@ -175,7 +175,7 @@
 <a id="usage_bill"></a>
 ## 用量账单
 
-账单汇总 `[from, to)` 里所有 Run 的用量（`backend/src/bill.rs`），经 `GET /api/usage/receipt`（见下）的 `bill` 给设置里的「用量账单」。天数和活跃天数按 Janus 的时区（`GET /api/time-zone` 的 `using`）的日期算：`days` 是区间碰到的日期数，`activeDays` 是其中有轮次的。
+账单汇总 `[from, to)` 里所有 Run 的用量（`backend/src/bill.rs`），经 `GET /api/usage/receipt`（见下）的 `bill` 给设置里的「用量」一栏。天数和活跃天数按 Janus 的时区（`GET /api/time-zone` 的 `using`）的日期算：`days` 是区间碰到的日期数，`activeDays` 是其中有轮次的。
 
 ```json
 {

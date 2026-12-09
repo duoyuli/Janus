@@ -37,7 +37,7 @@ def cli(ctx, c):
                     p.app.do("open settings:agents")
                 st = p.app.do(f"agent-setup {place}", f"shot cli-agent-setup-{place}")
                 c(st["agentSetup"] == {"open": place, "prompt": line} and drawn(p.app.picture(f"cli-agent-setup-{place}")),
-                  f"「让 Agent 来配置」在{'首页' if place == 'home' else '设置 › 数字员工'}打开，显示的就是这段话，截在 cli-agent-setup-{place}.png")
+                  f"「让 Agent 来配置」在{'首页' if place == 'home' else '设置 › Agent'}打开，显示的就是这段话，截在 cli-agent-setup-{place}.png")
             p.app.do("agent-setup")
 
         code, guide, _ = janus("guide")

@@ -41,6 +41,23 @@ struct NavigationTests {
         #expect(s.screen == .chats)
     }
 
+    /// A section opens the pane it is in: updates and feedback in 关于, a role over 数字员工.
+    @Test func aSectionOpensItsPane() {
+        let s = store()
+        s.openSettings(SettingsSection.feedback)
+        #expect(s.settingsTab == .about && s.settingsSection == .feedback)
+        s.openSettings(SettingsSection.updates)
+        #expect(s.settingsTab == .about)
+        s.openSettings(SettingsSection.hostEnv)
+        #expect(s.settingsTab == .permissions)
+        s.editRole(["id": "r"])
+        #expect(s.settingsTab == .workers)
+        s.take(.agent)
+        #expect(s.settingsTab == .agents)
+        s.take(.team)
+        #expect(s.settingsTab == .workers)
+    }
+
     @Test func theFirstPageAfterStartingLeavesSettingsOpen() {
         let s = store()
         s.openSettings(.steward)

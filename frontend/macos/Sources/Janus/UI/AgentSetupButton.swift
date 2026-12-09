@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Where 「让 Agent 来配置」 sits: the Get Started bar, or the Agent section of Settings › 数字员工.
+/// Where 「让 Agent 来配置」 sits: the Get Started bar, or Settings › Agent.
 enum AgentSetupPlace: String {
     case home, settings
 }

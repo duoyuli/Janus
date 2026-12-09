@@ -1,6 +1,19 @@
 import AppKit
 import SwiftUI
 
+/// Settings › 数字员工: the digital workers, apart from the Agents they run on.
+// @project-doc docs/architecture/20261206-macos_screens.md#screens
+struct WorkersSettingsView: View {
+    let store: AppStore
+
+    var body: some View {
+        ScrollView {
+            RolesSection(store: store)
+                .padding(20)
+        }
+    }
+}
+
 /// Digital workers: who uses which model, with which instructions and tools, listed by group.
 /// A group's menu renames it, puts it on one Agent or exports it as role files; 招聘顾问 designs
 /// a group in a chat.

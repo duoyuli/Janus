@@ -37,11 +37,11 @@ crate::wire::wire_enum! {
     pub enum Place {
         /// Settings › 通用.
         General = "general",
-        /// Settings › 通用 › macOS 权限.
+        /// Settings › 权限.
         Permissions = "permissions",
         /// Settings › 管家.
         Steward = "steward",
-        /// Settings › 数字员工 (the Agents and the digital employees).
+        /// Settings › Agent.
         Agents = "agents",
         /// Settings › 资源库.
         Library = "library",
@@ -234,9 +234,9 @@ impl std::error::Error for Problem {}
 pub fn open_label(place: Place, l: Lang) -> String {
     let at = match place {
         Place::General => l.pick("设置 › 通用", "Settings › General"),
-        Place::Permissions => l.pick("设置 › 通用 › macOS 权限", "Settings › General › macOS Permissions"),
+        Place::Permissions => l.pick("设置 › 权限", "Settings › Permissions"),
         Place::Steward => l.pick("设置 › 管家", "Settings › Steward"),
-        Place::Agents => l.pick("设置 › 数字员工", "Settings › Digital Employees"),
+        Place::Agents => l.pick("设置 › Agent", "Settings › Agents"),
         Place::Library => l.pick("设置 › 资源库", "Settings › Library"),
         Place::Devices => l.pick("设置 › 手机访问", "Settings › Phone Access"),
         Place::StewardSources => l.pick("信息源", "Sources"),

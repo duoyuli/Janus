@@ -17,7 +17,7 @@ import Security
 /// The app downloads with URLSession, which sets no quarantine flag, so Gatekeeper does not stop
 /// the new version the way it stops a DMG downloaded in a browser.
 ///
-/// With automatic updates on (the default, Settings › 通用), a new version found by a check is
+/// With automatic updates on (the default, Settings › 关于), a new version found by a check is
 /// downloaded and checked at once, then swapped in once the server has no run at work.
 // @project-doc docs/architecture/20261031-frontend.md#updates
 @Observable @MainActor

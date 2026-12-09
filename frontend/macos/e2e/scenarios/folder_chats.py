@@ -71,7 +71,7 @@ def folder_chats(ctx, c):
         ctx.app.do("chat-folder ")
         # 试聊 in Settings › 数字员工: straight into a chat with the employee, in a directory of its own.
         role = t.member("m1")
-        ctx.app.do("open settings:agents", f"try-chat {role}")
+        ctx.app.do("open settings:workers", f"try-chat {role}")
         tried = wait(lambda: next((r for r in ctx.api("GET", "/api/runs?kind=chat")["runs"]
                                    if r["config"]["team"][0]["role_id"] == role and r["id"] != chat), None), "试聊开了和数字员工的对话", 30)
         ctx.wait_open(tried["id"])

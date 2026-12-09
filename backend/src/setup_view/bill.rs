@@ -1,4 +1,4 @@
-//! The usage bill of Settings › 用量账单 as a receipt: the period in Janus's time zone, the
+//! The usage bill of Settings › 用量 as a receipt: the period in Janus's time zone, the
 //! headline (an estimate at list prices, or the token total), the stats, each Agent with its models,
 //! the token parts, the notes and the whole bill as text to copy. Built from `bill::period`; the
 //! clients draw the lines (`GET /api/usage/receipt`).

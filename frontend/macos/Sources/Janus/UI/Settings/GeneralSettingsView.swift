@@ -1,7 +1,6 @@
 import SwiftUI
 
-/// Settings › 通用: language, time zone, appearance, the send key and the guide again, then the update section. Other places
-/// (the update badge, "Check for Updates…") open this pane at it through `AppStore.settingsSection`.
+/// Settings › 通用: the app's preferences, language, time zone, appearance and the send key.
 // @project-doc docs/architecture/20261206-macos_screens.md#screens
 struct GeneralSettingsView: View {
     let store: AppStore
@@ -9,11 +8,8 @@ struct GeneralSettingsView: View {
     private var sendKey: SendKey { SendKeySetting.shared.value }
 
     var body: some View {
-        ScrollViewReader { proxy in
-            ScrollView {
-                content
-            }
-            .scrollsOnce(proxy, to: Binding(get: { store.settingsSection }, set: { store.settingsSection = $0 }))
+        ScrollView {
+            content
         }
     }
 
@@ -49,22 +45,10 @@ struct GeneralSettingsView: View {
             SettingRow(title: L.text("发送消息"), detail: L.text("输入框里发送消息的按键。\(sendKey.note)")) {
                 ChoiceBar(items: SendKey.allCases, selected: sendKey, label: L.text("发送消息"), title: \.title) { SendKeySetting.shared.value = $0 }
             }
-            Divider()
-            SettingRow(title: L.text("新手引导"), detail: L.text("复制一句话交给你电脑上的 Agent，由它配好 Janus")) {
-                Button(L.text("重新看一遍")) { store.replayGuide() }
-            }
-            Divider()
-            sectionTitle(L.text("更新"))
-                .id(SettingsSection.updates)
-            UpdatesView(store: store)
         }
         .frame(maxWidth: 760, alignment: .leading)
         .padding(20)
         .frame(maxWidth: .infinity, alignment: .topLeading)
-    }
-
-    private func sectionTitle(_ title: String) -> some View {
-        SectionTitle(title: title).padding(.top, 6)
     }
 
 }

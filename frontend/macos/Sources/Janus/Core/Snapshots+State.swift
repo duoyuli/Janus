@@ -118,14 +118,14 @@ extension Snapshots {
             // 「让 Agent 来配置」: where its popover is open and the line it shows and copies.
             "agentSetup": ["open": store.agentSetupOpen.map { JSON($0.rawValue) } ?? .null, "prompt": store.byAgent["prompt"]],
             // 反馈: whether its pane is open, what is written in it and the GitHub page it last opened.
-            "feedback": ["open": JSON(store.showingSettings && store.settingsTab == .feedback), "text": JSON(store.feedbackText),
+            "feedback": ["open": JSON(store.showingSettings && store.settingsTab == .about), "text": JSON(store.feedbackText),
                          "link": store.feedbackLink.map { JSON($0.absoluteString) } ?? .null],
             "stewardDraft": JSON(store.stewardDraft), "stewardScheduleOpen": JSON(store.stewardPanels.scheduleOpen), "stewardTest": store.stewardTest ?? .null,
             "notificationApps": .object(store.notificationApps),
             // Settings › 通用 › 时区 as read from the server, and the zone the app writes its own dates in.
             "timeZone": store.timeZone ?? .null, "timeZoneMatches": store.timeZonePick.open ? JSON.array(TimeZoneSearch.matches(store.timeZone?["zones"].array ?? [], store.timeZonePick.query.trimmingCharacters(in: .whitespaces)).map { $0["id"] }) : .null, "appZone": JSON(NSTimeZone.default.identifier),
             "sendKey": JSON(SendKeySetting.shared.value.rawValue),
-            // Settings › 通用 › 更新: whether updates install themselves.
+            // Settings › 关于 › 更新: whether updates install themselves.
             "autoUpdate": JSON(Updater.shared.automatic),
             "updateChannel": JSON(Updater.shared.channel.rawValue),
             // Whether this app would update itself: never while a test drives it.

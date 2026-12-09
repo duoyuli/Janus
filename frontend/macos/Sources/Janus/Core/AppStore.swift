@@ -15,8 +15,10 @@ enum Screen: Hashable {
 
 /// The sections of settings panes that other places link to directly, each in its pane.
 enum SettingsSection: String, Hashable {
-    /// 通用 › 更新.
+    /// 关于 › 更新.
     case updates
+    /// 关于 › 反馈.
+    case feedback
     /// 权限 › 本机环境: what of the home folder agents may use.
     case hostEnv
     /// 管家 › 微信.
@@ -26,7 +28,7 @@ enum SettingsSection: String, Hashable {
 
     var tab: AppStore.SettingsTab {
         switch self {
-        case .updates: .general
+        case .updates, .feedback: .about
         case .hostEnv: .permissions
         case .weixin, .privacy: .steward
         }
@@ -167,7 +169,7 @@ final class AppStore {
     var editingLoop: JSON?
     /// Team memory note read or changed in the sheet.
     var editingMemory: JSON?
-    /// What the person is writing in Settings › 反馈, kept while they look at other panes.
+    /// What the person is writing in Settings › 关于 › 反馈, kept while they look at other panes.
     var feedbackText = ""
     /// Since when the global stream has been down, until it is open again: a moment of it is a
     /// restart, a while of it is said (`ServiceLost`).
@@ -673,9 +675,11 @@ final class AppStore {
     }
     func rememberWorkspace(_ id: String) { UserDefaults.janus.set(id, forKey: "janus.ws") }
 
-    /// The settings panel's panes.
+    /// The settings panel's panes, in the sidebar's order: the app's (general, permissions,
+    /// phone access), what chats and teams run on (the Agents, the digital workers, the resource
+    /// library, usage), the steward, and 关于 at the foot.
     enum SettingsTab: String, CaseIterable {
-        case general, permissions, steward, agents, library, usage, devices, feedback
+        case general, permissions, devices, agents, workers, library, usage, steward, about
     }
 
     /// The settings page's pane. The last one opened comes back.
@@ -782,7 +786,7 @@ final class AppStore {
 
     /// Opens a role in the editor, over the settings pane it belongs to.
     func editRole(_ role: JSON) {
-        openSettings(.agents)
+        openSettings(.workers)
         editingRole = role
     }
 

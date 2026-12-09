@@ -13,7 +13,7 @@
 
 use super::bplist;
 use crate::lang::{Lang, tr};
-use crate::problem::{Place, Problem};
+use crate::problem::{Place, Problem, open_label};
 use anyhow::Result;
 use rusqlite::{Connection, OpenFlags, params};
 use serde_json::{Value, json};
@@ -68,11 +68,11 @@ fn no_access(raw: &str, l: Lang) -> anyhow::Error {
         tr!(l, "读不到系统通知", "Can't read the system notifications"),
         tr!(
             l,
-            "在「设置 › 通用 › macOS 权限」给 Janus 完整磁盘访问，再重新打开 Janus。",
-            "Give Janus Full Disk Access in Settings › General › macOS Permissions, then reopen Janus."
+            "在「设置 › 权限」给 Janus 完整磁盘访问，再重新打开 Janus。",
+            "Give Janus Full Disk Access in Settings › Permissions, then reopen Janus."
         ),
     )
-    .open(tr!(l, "去设置 › macOS 权限", "Open macOS Permissions"), Place::Permissions, None)
+    .open(open_label(Place::Permissions, l), Place::Permissions, None)
     .detail(raw);
     anyhow::Error::new(p)
 }

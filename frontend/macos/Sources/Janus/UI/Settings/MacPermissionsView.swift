@@ -115,7 +115,7 @@ struct MacPermissionReview: View {
         SheetLayout(title: L.text("检查 Janus 的系统权限"), subtitle: L.text("首次安装或签名变化后要重新授权；同签名的更新会保留。")) {
             MacPermissionsView(permissions: permissions)
         } footer: {
-            Text(L.text("之后可以在「设置 › 通用 › macOS 权限」接着来。")).font(.caption).foregroundStyle(.secondary)
+            Text(L.text("之后可以在「设置 › 权限」接着来。")).font(.caption).foregroundStyle(.secondary)
             Spacer(minLength: 0)
             Button(L.text("完成")) { permissions.dismissReview() }
                 .buttonStyle(.primary)

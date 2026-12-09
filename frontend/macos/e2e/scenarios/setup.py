@@ -202,7 +202,7 @@ def setup(ctx, c):
 # they only picture what setup made and check it against the server.
 
 
-@scenario("setup-settings", needs="setup")
+@scenario("setup-settings", needs="setup", budget=40)
 def setup_settings(ctx, c):
     """首次配置在应用里：设置的各页和自动更新的开关"""
     if not ctx.app:
@@ -214,7 +214,7 @@ def setup_settings(ctx, c):
     served = {x["id"]: x["pill"] for x in ctx.api("GET", "/api/setup")["connections"]}.get("setup-codex")
     c(pill == served == {"text": "可用", "tone": "green"}, f"应用：设置里的 Agent 状态与服务一致（检查通过，{pill}）")
     c({"zhang-yiming", "qiu-bojun"} <= {r["id"] for r in st["roles"]}, "应用：读到默认数字员工")
-    for tab in ("general", "steward", "agents", "library:skill", "library:mcp", "usage", "permissions", "feedback", "updates"):
+    for tab in ("general", "permissions", "devices", "agents", "workers", "library:skill", "library:mcp", "usage", "steward", "about", "feedback", "updates"):
         shot = "settings-" + tab.replace(":", "-")
         ctx.app.do(f"open settings:{tab}", f"shot {shot}")
         c(_drawn(ctx, shot), f"应用：设置 › {tab} 画出来了")
@@ -242,7 +242,7 @@ def setup_settings(ctx, c):
       "应用：关掉来源的自动更新后服务端记下，开关画出来了")
     st = ctx.app.do("sources-auto-update on")
     c(st["skills"]["autoUpdate"] is True and auto() is True, "应用：再打开来源的自动更新")
-    # Settings › 通用 › 更新: automatic updates are on until turned off, and the switch keeps it.
+    # Settings › 关于 › 更新: automatic updates are on until turned off, and the switch keeps it.
     state = ctx.app.do("open settings:updates")
     c(state["autoUpdate"] is True, f"应用：自动更新默认开着（{state['autoUpdate']}）")
     # A tested app never replaces itself with the latest release, the switch on or not.

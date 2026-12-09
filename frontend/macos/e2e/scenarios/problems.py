@@ -9,7 +9,7 @@ from scenarios import scenario
 
 @scenario("problems")
 def problems(ctx, c):
-    """报错有指引：被拒的请求返回发生了什么、该怎么办和按钮，按请求的语言写；子任务因为 Agent 没登录失败时，任务页说去「设置 › 数字员工」重新登录并给出按钮；应用里出错的卡片留着直到关掉，「反馈这个问题」把原话填进反馈框等人确认"""
+    """报错有指引：被拒的请求返回发生了什么、该怎么办和按钮，按请求的语言写；子任务因为 Agent 没登录失败时，任务页说去「设置 › Agent」重新登录并给出按钮；应用里出错的卡片留着直到关掉，「反馈这个问题」把原话填进反馈框等人确认"""
     # A refused request: what happened and what to do, in the language asked.
     code, text = ctx.api_error("GET", "/api/runs/no-such-run")
     c(code == 404 and text.startswith("任务不存在：") and "刷新" in text, f"不存在的任务：说不存在，也说可能刚被删掉、刷新再看（{text}）")
@@ -30,9 +30,9 @@ def problems(ctx, c):
     view = ctx.api("GET", f"/api/runs/{run.id}/view")
     t1 = next(x for x in view["tasks"] if x["id"] == "T1")
     p = t1["attempts"][-1].get("problem") or {}
-    c(p.get("title", "").startswith("problems m1 没有登录") and "设置 › 数字员工" in p.get("fix", "")
+    c(p.get("title", "").startswith("problems m1 没有登录") and "设置 › Agent" in p.get("fix", "")
       and p.get("actions", [{}])[0].get("to", {}).get("place") == "agents" and "Authentication required" in p.get("detail", ""),
-      f"Agent 没登录：说去「设置 › 数字员工」重新登录，按钮打开那里，原话在详细信息里（{p}）")
+      f"Agent 没登录：说去「设置 › Agent」重新登录，按钮打开那里，原话在详细信息里（{p}）")
     ctx.ui(c, run.id, lambda r, s: any(x["id"] == "T1" and (x.get("problem") or {}).get("title") == p["title"] for x in r["tasks"]),
            "子任务的失败显示服务端的说法和该做什么", pages=("task:T1",))
 
@@ -50,6 +50,6 @@ def problems(ctx, c):
     c(st["problems"] and st["problems"][-1] == shown, "应用：卡片不会自己消失，等人关掉")
     st = app.do("problem-report")
     c(st["feedback"]["open"] and st["feedback"]["text"].startswith("改时区失败：") and shown["title"] in st["feedback"]["text"],
-      f"应用：「反馈这个问题」打开设置 › 反馈，把原话填进去等人确认（{st['feedback']['text'][:80]}）")
+      f"应用：「反馈这个问题」打开设置 › 关于的反馈一节，把原话填进去等人确认（{st['feedback']['text'][:80]}）")
     st = app.do("problem-close")
     c(not st["problems"], "应用：关掉以后卡片没了")

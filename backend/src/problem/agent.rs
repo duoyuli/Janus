@@ -1,6 +1,6 @@
 //! An Agent (Claude Code, Codex, …) that would not start, sign in or answer, read from what it
 //! or its process said: the sign-in it needs, the program that is missing, the quota that ran
-//! out. What fixes most of these is in 设置 › 数字员工, on that Agent's connection.
+//! out. What fixes most of these is in 设置 › Agent, on that Agent's connection.
 
 use super::{Place, Problem, Target, net, open_label, says, status};
 use crate::lang::{Lang, tr};
@@ -39,8 +39,8 @@ pub fn failed(raw: &str, who: Who, l: Lang) -> Option<Problem> {
             tr!(l, "{name} 没有登录，或凭据失效了", "{name} is not signed in, or its credentials expired"),
             tr!(
                 l,
-                "到「设置 › 数字员工」打开 {name}，重新登录或换一个 API 密钥，点「检查」通过后再重试。",
-                "In Settings › Digital Employees, open {name}, sign in again or enter another API key, and run Check before trying again."
+                "到「设置 › Agent」打开 {name}，重新登录或换一个 API 密钥，点「检查」通过后再重试。",
+                "In Settings › Agents, open {name}, sign in again or enter another API key, and run Check before trying again."
             ),
         ))
     } else if says(
@@ -58,8 +58,8 @@ pub fn failed(raw: &str, who: Who, l: Lang) -> Option<Problem> {
             tr!(l, "找不到 {name} 的程序", "Could not find {name}'s program"),
             tr!(
                 l,
-                "{name} 可能没装好或被移走了。到「设置 › 数字员工」点「检查」，Janus 会重新安装它的运行组件；用自定义命令的话，核对命令的路径。",
-                "{name} may not be installed, or was moved. Run Check in Settings › Digital Employees and Janus reinstalls its runtime; if you set your own command, check its path."
+                "{name} 可能没装好或被移走了。到「设置 › Agent」点「检查」，Janus 会重新安装它的运行组件；用自定义命令的话，核对命令的路径。",
+                "{name} may not be installed, or was moved. Run Check in Settings › Agents and Janus reinstalls its runtime; if you set your own command, check its path."
             ),
         ))
     } else if says(
@@ -78,8 +78,8 @@ pub fn failed(raw: &str, who: Who, l: Lang) -> Option<Problem> {
             tr!(l, "{name} 的账户额度用完了", "{name}'s account is out of quota"),
             tr!(
                 l,
-                "到服务商那里充值或等额度恢复，再点「继续」；也可以在「设置 › 数字员工」给 {name} 换一个账号或密钥。",
-                "Top up with the provider or wait for the quota to reset, then Resume; or give {name} another account or key in Settings › Digital Employees."
+                "到服务商那里充值或等额度恢复，再点「继续」；也可以在「设置 › Agent」给 {name} 换一个账号或密钥。",
+                "Top up with the provider or wait for the quota to reset, then Resume; or give {name} another account or key in Settings › Agents."
             ),
         ))
     } else if says(raw, &["rate limit", "rate_limit", "too many requests"]) || matches!(code, Some(429)) {
@@ -110,8 +110,8 @@ pub fn failed(raw: &str, who: Who, l: Lang) -> Option<Problem> {
             tr!(l, "{name} 没有响应", "{name} did not respond"),
             tr!(
                 l,
-                "检查网络和代理后重试；一直这样就到「设置 › 数字员工」点「检查」，看是哪一步卡住了。",
-                "Check the network and any proxy, then try again; if it keeps happening, run Check in Settings › Digital Employees to see which step hangs."
+                "检查网络和代理后重试；一直这样就到「设置 › Agent」点「检查」，看是哪一步卡住了。",
+                "Check the network and any proxy, then try again; if it keeps happening, run Check in Settings › Agents to see which step hangs."
             ),
         ))
     } else if let Some(p) = net::reach(raw, Some(name), l) {

@@ -8,13 +8,13 @@ from scenarios import scenario
 
 @scenario("feedback")
 def feedback(ctx, c):
-    """一键反馈：反馈是设置里单独的一栏，写下的话发出后变成 GitHub 新建 issue 页的链接，第一行是标题，正文带上版本和系统信息，写的话清空并提示去浏览器提交"""
+    """一键反馈：反馈在设置 › 关于里，写下的话发出后变成 GitHub 新建 issue 页的链接，第一行是标题，正文带上版本和系统信息，写的话清空并提示去浏览器提交"""
     if not ctx.app:
         c(True, "没有应用，跳过")
         return
     st = ctx.app.do("open inbox", "feedback", "shot feedback")
-    c(st["feedback"]["open"] and st["settings"] and st["settingsTab"] == "feedback" and st["sheets"] == 0 and drawn(ctx.app.picture("feedback")),
-      f"应用：设置 › 反馈打开了，不是弹出的表单，截在 feedback.png（{st['feedback']}）")
+    c(st["feedback"]["open"] and st["settings"] and st["settingsTab"] == "about" and st["sheets"] == 0 and drawn(ctx.app.picture("feedback")),
+      f"应用：设置 › 关于的反馈一节打开了，不是弹出的表单，截在 feedback.png（{st['feedback']}）")
 
     text = "任务页的 diff 打不开 + 点了没反应 & 重启也一样"
     st = ctx.app.do(f"feedback-send {text}")

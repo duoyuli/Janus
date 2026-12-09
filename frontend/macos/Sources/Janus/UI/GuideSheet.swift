@@ -18,7 +18,7 @@ struct GuideSheet: View {
                 Text(L.text("最快的配法：找一个你电脑上的 Agent（比如终端里的 Claude Code 或 Codex），把下面这句话发给它，照它说的做。"))
                     .fixedSize(horizontal: false, vertical: true)
                 AgentSetupLine(store: store)
-                Text(L.text("配置时保持 Janus 开着。想自己配，在「设置 › 数字员工」里添加 Agent；想再看这一页，在「设置 › 通用 › 新手引导」。"))
+                Text(L.text("配置时保持 Janus 开着。想自己配，在「设置 › Agent」里添加 Agent；想再看这一页，在「设置 › 关于 › 新手引导」。"))
                     .font(.caption).foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }

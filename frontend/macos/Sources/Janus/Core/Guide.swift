@@ -24,7 +24,7 @@ struct SetupProgress: Equatable {
 
 /// The guide for a new Janus (docs/architecture/20261206-macos_screens.md#guide): one page that hands
 /// the setting up to an agent on this Mac, with the line to give it. It opens by itself once, on a
-/// Janus with first steps still to take; Settings › 通用 and the Help menu open it again.
+/// Janus with first steps still to take; Settings › 关于 and the Help menu open it again.
 // @project-doc docs/architecture/20261206-macos_screens.md#guide
 @Observable @MainActor
 final class Guide {
@@ -60,12 +60,13 @@ extension AppStore {
     /// Take the person where `step` is done.
     func take(_ step: SetupStep) {
         switch step {
-        case .agent, .team: openSettings(.agents)
+        case .agent: openSettings(.agents)
+        case .team: openSettings(.workers)
         case .workspace: editingWorkspace = AppStore.blankWorkspace
         }
     }
 
-    /// The guide, as Settings › 通用 and the Help menu open it.
+    /// The guide, as Settings › 关于 and the Help menu open it.
     func replayGuide() {
         showingSettings = false
         guide.open()

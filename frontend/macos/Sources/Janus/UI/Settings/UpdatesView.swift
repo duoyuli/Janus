@@ -1,7 +1,7 @@
 import AppKit
 import SwiftUI
 
-/// The update section of Settings › 通用: whether updates install themselves, the version running,
+/// The update section of Settings › 关于: whether updates install themselves, the version running,
 /// whether it is the latest, when it was last checked, and the release notes and install button of
 /// a newer one. Everything stays in this section; the update never opens a panel of its own.
 // @project-doc docs/architecture/20261031-frontend.md#updates

@@ -235,7 +235,7 @@ impl App {
         let dir = self
             .adapter_current(id)
             .filter(|dir| d.fixed.as_ref().is_none_or(|f| dir.ends_with(f.version)))
-            .ok_or_else(|| anyhow!("{} 的运行组件还没有安装：在「设置 › 数字员工」中检查 Agent 会自动安装", d.name))?;
+            .ok_or_else(|| anyhow!("{} 的运行组件还没有安装：在「设置 › Agent」中检查 Agent 会自动安装", d.name))?;
         Ok((entry_in(d, &dir)?, self.adapter_state.pin(dir)))
     }
 

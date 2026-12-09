@@ -1,6 +1,6 @@
 """The guide for a new Janus (docs/architecture/20261206-macos_screens.md#guide): one page that opens by
 itself on a Janus not set up yet, gives the line to hand to an agent on this Mac, switches the
-language right there, and Settings › 通用 opens it again."""
+language right there, and Settings › 关于 opens it again."""
 
 from app import drawn
 from scenarios import scenario
@@ -8,7 +8,7 @@ from scenarios import scenario
 
 @scenario("guide", own=True)
 def guide(ctx, c):
-    """新手引导：新装的 Janus 第一次打开就弹出引导，只有一页：找一个本机的 Agent，把服务端写好的那句话（带这个 Janus 的完整路径）发给它；引导里能直接切换中英文，那句话跟着换；关上后记下看过，设置 › 通用的「重新看一遍」再打开"""
+    """新手引导：新装的 Janus 第一次打开就弹出引导，只有一页：找一个本机的 Agent，把服务端写好的那句话（带这个 Janus 的完整路径）发给它；引导里能直接切换中英文，那句话跟着换；关上后记下看过，设置 › 关于的「重新看一遍」再打开"""
     if ctx.no_app:
         c(True, "没有应用，跳过")
         return
@@ -38,6 +38,6 @@ def guide(ctx, c):
         st = ctx.app.do("guide-close")
         c(not st["guide"]["shown"] and st["guide"]["seen"], "关上引导后记下看过，不再自己弹出")
 
-        st = ctx.app.do("open settings:general", "guide")
-        c(not st["settings"] and st["guide"]["shown"], "设置 › 通用的「重新看一遍」关上设置，打开引导")
+        st = ctx.app.do("open settings:about", "guide")
+        c(not st["settings"] and st["guide"]["shown"], "设置 › 关于的「重新看一遍」关上设置，打开引导")
         ctx.app.do("guide-close")

@@ -82,7 +82,7 @@
 <a id="channels"></a>
 ## 发布渠道
 
-发布分两个渠道，应用在「设置 › 通用 › 更新」里选跟随哪一个（见 [macOS 应用：更新渠道](../architecture/20261031-frontend.md#update_channels)），设计见 [ADR](../decisions/20261126-release_channels.md)：
+发布分两个渠道，应用在「设置 › 关于 › 更新」里选跟随哪一个（见 [macOS 应用：更新渠道](../architecture/20261031-frontend.md#update_channels)），设计见 [ADR](../decisions/20261126-release_channels.md)：
 
 | 渠道 | 标签 | 从哪里打 | GitHub Release | 谁会更新到它 |
 | --- | --- | --- | --- | --- |
@@ -96,7 +96,7 @@
 - RC 相对 main 改了数据迁移（`backend/src/migrations.rs`、`backend/src/migrations/`）时，必须建在最新的 main 之上，迁移的版本号才会接在 main 后面；合并回 main 时版本号也不能变，见合并前检查第 13 条。
 - 标签既不是稳定版也不是 RC 的写法时失败。
 
-测试版的发布说明同样取 `CHANGELOG.md` 里同名的一节，在 change log 之后、首次打开步骤之前，中英文各加一句「这是测试版（RC）：只有在『设置 › 通用 › 更新』里选了『测试版』渠道的 Janus 会更新到它」。发测试版、把测试版转成稳定版的操作见[发布步骤](#release_steps)。
+测试版的发布说明同样取 `CHANGELOG.md` 里同名的一节，在 change log 之后、首次打开步骤之前，中英文各加一句「这是测试版（RC）：只有在『设置 › 关于 › 更新』里选了『测试版』渠道的 Janus 会更新到它」。发测试版、把测试版转成稳定版的操作见[发布步骤](#release_steps)。
 
 <a id="release_steps"></a>
 ## 发布步骤
@@ -149,7 +149,7 @@
    git push origin v2026.11.27-rc.1
    ```
 
-5. Release 发布为 prerelease，确认 `gh release view <标签> --json isPrerelease` 是 `true`，`gh api repos/duoyuli/Janus/releases/latest --jq .tag_name` 仍是原来的稳定版。告诉用户：只有在「设置 › 通用 › 更新」里选了「测试版（RC）」的 Mac 会收到。
+5. Release 发布为 prerelease，确认 `gh release view <标签> --json isPrerelease` 是 `true`，`gh api repos/duoyuli/Janus/releases/latest --jq .tag_name` 仍是原来的稳定版。告诉用户：只有在「设置 › 关于 › 更新」里选了「测试版（RC）」的 Mac 会收到。
 6. 再改一轮就在同一个分支上提交，写 `## 2026.11.27-rc.2` 一节，打 `v2026.11.27-rc.2`。
 
 ### 测试版转稳定版

@@ -50,7 +50,7 @@ def roles(ctx, c):
     code, _ = ctx.api_error("POST", "/api/role-groups/bind", {"group": "律所团队", "connection": "no-such-agent"})
     c(code == 400, f"不存在的 Agent 不能整组绑定（{code}）")
     if ctx.app:
-        st = ctx.app.until(lambda s: any(g["group"] == "律所团队" for g in s["roleGroups"]), "应用读到改名后的分组", "reload", "open settings:agents", "shot settings-role-groups")
+        st = ctx.app.until(lambda s: any(g["group"] == "律所团队" for g in s["roleGroups"]), "应用读到改名后的分组", "reload", "open settings:workers", "shot settings-role-groups")
         # Other scenarios add employees meanwhile: each one the app lists sits in its server-side group.
         served = {r["id"]: r["group"] for r in ctx.api("GET", "/api/setup")["roles"]}
         listed = [(g["group"], rid) for g in st["roleGroups"] for rid in g["roles"]]

@@ -13,6 +13,7 @@ use std::collections::BTreeMap;
 #[serde(rename_all = "lowercase")]
 pub enum FixAt {
     Agents,
+    Workers,
 }
 
 /// One thing that keeps a workspace's team from running, and where to fix it.
@@ -66,7 +67,7 @@ pub fn unavailable(role: &Value, connections: &[Value], lang: Lang) -> Option<St
 pub fn problems(workspace: &Value, roles: &[Value], connections: &[Value], lang: Lang) -> Vec<Problem> {
     let l = lang;
     let and = l.pick("、", ", ");
-    let fix = |text: String, action: &str| Problem { text, action: action.into(), tab: FixAt::Agents };
+    let fix = |text: String, action: &str, tab: FixAt| Problem { text, action: action.into(), tab };
     let members: Vec<Option<&Value>> = workspace["members"]
         .as_array()
         .into_iter()
@@ -84,6 +85,7 @@ pub fn problems(workspace: &Value, roles: &[Value], connections: &[Value], lang:
                 "{deleted} digital employees were deleted. Remove or replace them in Workspace Settings."
             ),
             settings,
+            FixAt::Workers,
         ));
     }
     let present: Vec<&Value> = members.into_iter().flatten().collect();
@@ -94,7 +96,7 @@ pub fn problems(workspace: &Value, roles: &[Value], connections: &[Value], lang:
         .collect();
     if !unbound.is_empty() {
         let names = unbound.join(and);
-        out.push(fix(tr!(l, "还没绑 Agent：{names}", "No Agent yet: {names}"), settings));
+        out.push(fix(tr!(l, "还没绑 Agent：{names}", "No Agent yet: {names}"), settings, FixAt::Workers));
     }
     let mut untested: Vec<(&str, Vec<&str>)> = vec![];
     for r in &present {
@@ -117,6 +119,7 @@ pub fn problems(workspace: &Value, roles: &[Value], connections: &[Value], lang:
                 "Agent “{agent}” hasn't passed its check or isn't signed in, so these digital employees can't run: {affected}"
             ),
             l.pick("去检查", "Check"),
+            FixAt::Agents,
         ));
     }
     out
@@ -197,7 +200,7 @@ pub fn lead_choice(role: &Value, connections: &[Value]) -> bool {
 }
 
 /// Which of the first steps one is: the app's guide has a page for each, and takes the person
-/// where it is done (Settings › 数字员工 for the first two, a new workspace for the last).
+/// where it is done (Settings › Agent, Settings › 数字员工, a new workspace).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "lowercase")]
 pub enum StepId {
@@ -401,6 +404,9 @@ mod tests {
             ]
         );
         assert_eq!(p[2].action, "去检查");
+        // A role is fixed among the digital employees, an Agent's check among the Agents.
+        assert_eq!(p.iter().map(|p| p.tab).collect::<Vec<_>>(), [FixAt::Workers, FixAt::Workers, FixAt::Agents]);
+        assert_eq!(serde_json::to_value(&p[1]).unwrap()["tab"], "workers");
         assert!(problems(&json!({ "members": [{ "role": "d" }] }), &roles, &conns(), Lang::Zh).is_empty());
         assert_eq!(
             unavailable(&roles[0], &conns(), Lang::En).as_deref(),

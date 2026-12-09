@@ -16,7 +16,7 @@ import SwiftUI
 ///     inbox-act <entry key>:<action> (clicks a quick answer of that inbox entry, actions from 0) | density detail|summary | draft task:<id>|agent:<id> <text>
 ///     card-pick <key> <option> | card-note <key> <text> | card-field <key> <field> <JSON> | card-send <key> [decline|cancel] (a waiting card of the open run)
 ///     send-key commandReturn|return | press return|shift-return|command-return|escape (into the first composer) | update-channel stable|rc
-///     feedback (Settings › 反馈) | feedback-send <text> (as its button sends it, with version and system info)
+///     feedback (Settings › 关于 › 反馈) | feedback-send <text> (as its button sends it, with version and system info)
 ///     agent-setup home|settings (「让 Agent 来配置」's popover there; no place closes it)
 ///     artifact-open [version] | artifact-notes [version] (the first artifact card in the open run's lead conversation, as its 「打开」 opens it in the browser or its 「写意见」 in the window; the card of that version when given) | artifact-close (every Artifact window closed)
 ///     report-open (the first report on the open run's delivery card, as its 「打开」 opens it in the browser)
@@ -103,7 +103,7 @@ enum Snapshots {
             case "steward": store.open(.steward)
             case "home": store.open(.home(kv.last ?? ""))
             case "settings":
-                // A pane (`settings:steward`), or a section of one (`settings:updates`, `settings:host-env`,
+                // A pane (`settings:steward`), or a section of one (`settings:updates`, `settings:feedback`, `settings:host-env`,
                 // `settings:weixin`, `settings:privacy`).
                 switch kv.last {
                 case "host-env": store.openSettings(.hostEnv)
@@ -337,9 +337,9 @@ enum Snapshots {
         case "time-zone-search":
             store.timeZonePick.query = arg
             store.timeZonePick.open = !arg.isEmpty
-        // 反馈: open its pane as Help › 反馈问题… does, or send text as its button does (no browser while a test drives).
+        // 反馈: open 关于 at it as Help › 反馈问题… does, or send text as its button does (no browser while a test drives).
         case "feedback": store.openSettings(.feedback)
-        // The guide as its buttons drive it: opened again from Settings › 通用 (`guide`), closed
+        // The guide as its buttons drive it: opened again from Settings › 关于 (`guide`), closed
         // (`guide-close`), its language switch (`guide-language zh-Hans|en`). Copying is left out:
         // it writes the person's clipboard.
         case "guide": store.replayGuide()
@@ -380,7 +380,7 @@ enum Snapshots {
             store.run?.loadServed()
         // The send key, as Settings › 通用 saves it.
         case "send-key": SendKeySetting.shared.value = SendKey(rawValue: arg) ?? .standard
-        // The automatic update switch, as Settings › 通用 › 更新 saves it.
+        // The automatic update switch, as Settings › 关于 › 更新 saves it.
         case "auto-update": Updater.shared.automatic = arg != "off"
         case "update-channel": Updater.shared.channel = Updater.Channel(rawValue: arg) ?? .stable
         // The MCP tab's code-mode switch, as the library saves it.

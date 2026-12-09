@@ -61,7 +61,7 @@ flowchart LR
 Janus needs an Apple silicon Mac on macOS 15 or later. The app bundles the Janus service and Node.js, and the agents' adapters bundle their CLIs, so it works out of the box with nothing else to install.
 
 1. **Download and install** `Janus-<version>.dmg` from [GitHub Releases](https://github.com/duoyuli/Janus/releases/latest) and drag Janus into Applications. The package is not signed with an Apple certificate, so on first launch macOS may say the developer cannot be verified: open System Settings › Privacy & Security and choose Open Anyway. The guide is one page: send the line it gives to Claude Code or Codex on your Mac, and it sets Janus up for you. You can switch between Chinese and English right in the guide, and see it again under Settings › General › Guide. You can also follow the steps below yourself.
-2. **Connect an agent** under Settings › Employees and run the configuration check. Choose **Copy Local Settings** to reuse the model settings and sign-in already on this Mac, or sign in again, or use a custom API.
+2. **Connect an agent** under Settings › Agents and run the configuration check. Choose **Copy Local Settings** to reuse the model settings and sign-in already on this Mac, or sign in again, or use a custom API.
 
 That is all a **chat** needs: click + beside Chat in the sidebar (⌥⌘N), pick an agent and a project folder, and start talking.
 
@@ -71,7 +71,7 @@ That is all a **chat** needs: click + beside Chat in the sidebar (⌥⌘N), pick
 
 To turn on the **Steward**, click it in the sidebar, set up the model endpoint it uses, agree, and pick the sources it may read.
 
-**Or let an agent set it up for you.** Steps 2 and 3 and the Steward's model can be left to Claude Code or Codex in your terminal: choose **Set Up with an Agent** (on the Get Started bar and under Settings › Employees) and send it what is copied. It runs the `janus` command that comes with Janus to see what is set, proposes a plan, and once you confirm it connects the agents, binds the employees and sets the Steward's model. Credentials reach the command only through the clipboard or an environment variable, never in a command line or its output.
+**Or let an agent set it up for you.** Steps 2 and 3 and the Steward's model can be left to Claude Code or Codex in your terminal: choose **Set Up with an Agent** (on the Get Started bar and under Settings › Agents) and send it what is copied. It runs the `janus` command that comes with Janus to see what is set, proposes a plan, and once you confirm it connects the agents, binds the employees and sets the Steward's model. Credentials reach the command only through the clipboard or an environment variable, never in a command line or its output.
 
 No project at hand? Copy the bundled example out of the repository and use the copy:
 
@@ -238,7 +238,7 @@ Before it collects anything, it explains that this information is sent to your m
 - **Native permissions.** Each agent keeps its own permission modes, and Janus adds no second switchboard.
 - **One library for skills and MCP servers.** Kept once and shared by every employee, through a single skill and a single MCP server per session. No agent configuration file is written.
 - **Incremental updates.** New releases install from Settings, downloading only the changed parts. The interface is in English and 简体中文.
-- **Feedback in one go.** Settings › Feedback (or Help › Send Feedback…) turns a few lines into a filled-in GitHub issue for you to submit.
+- **Feedback in one go.** Settings › About › Feedback (or Help › Send Feedback…) turns a few lines into a filled-in GitHub issue for you to submit.
 - **[Built by agents.](#built-the-same-way)** Janus's own changes are written, reviewed and merged by coding agents, under rules that each come from something that went wrong.
 
 ## Why Janus
@@ -278,7 +278,7 @@ Janus is developed by agents. Its own changes are written, reviewed and merged b
 
 - **macOS versions.** Janus supports the three latest major versions of macOS (15, 26 and 27).
 - **Permissions.** On first launch Janus shows a checklist for Full Disk Access, App Management and Screen Recording. One button walks through them in order; you still switch each one on in macOS. It is also under Settings › Permissions. See [macOS permissions](docs/architecture/20261031-frontend.md#macos_permissions).
-- **Updates.** Later releases install from Settings › General › Updates, and the app restarts into the new version. The app follows stable releases by default. To try features still in testing, set the update channel to Release candidates (RC).
+- **Updates.** Later releases install from Settings › About › Updates, and the app restarts into the new version. The app follows stable releases by default. To try features still in testing, set the update channel to Release candidates (RC).
 - **Language.** Press ⌘, and choose Follow System, 简体中文 or English under General › Language.
 - **Claude through an API.** Select **Custom API** under authentication, then click **Insert Template** or paste your `export KEY=value` lines for the endpoint, token and models.
 - **An existing service.** The app ships with its own Janus service. If you already run one with `just start`, the app connects to it. See [Deployment](docs/operations/20261031-deployment.md#macos_app).
