@@ -75,6 +75,8 @@ struct ChatItem: View {
             ThoughtLine(text: d["text"].str, label: label)
         case .proposal(let p)?:
             ProposalCard(run: run, card: p)
+        case .artifact(let a)?:
+            ArtifactCard(run: run, card: a)
         }
     }
 

@@ -836,6 +836,36 @@ fn a_proposal_is_a_card_in_the_conversation() {
     assert_eq!(made["created"], json!([{ "id": "lawyer", "name": "律师" }]));
 }
 
+/// A published version is a card where it was published, in the session that published it, with
+/// its files and size; once a newer version comes, it says so and its viewer opens on the newest.
+#[test]
+fn an_artifact_is_a_card_where_it_was_published() {
+    let mut log = goal_run();
+    let published = |version: u64| {
+        ev("artifact.published").actor("lead").data(json!({
+            "artifact": "a0123456789abcdef", "version": version, "title": "报告", "description": "第一版", "files": 2, "size": 2048,
+        }))
+    };
+    log.add(
+        ev("tool.completed")
+            .actor("lead")
+            .data(json!({ "callId": "p1", "tool": "janus.publish_artifact", "status": "completed" })),
+    );
+    log.add(published(1));
+    let first = log.events.last().unwrap().seq;
+    let v = log.view();
+    assert!(
+        v.sessions["agent:lead"].rows.iter().any(|r| matches!(r, super::turns::Row::Item { seq, .. } if *seq == first))
+    );
+    let card = json!(v.lines[&first]);
+    assert_eq!(card["kind"], "artifact");
+    assert_eq!((card["meta"].as_str(), card["newest"].as_u64()), (Some("v1 · 2 个文件 · 2 KB"), Some(1)));
+    assert!(card.get("status").is_none(), "the newest says nothing more: {card}");
+    log.add(published(2));
+    let card = json!(log.view().lines[&first]);
+    assert_eq!((card["status"].as_str(), card["newest"].as_u64()), (Some("已有新版本 v2"), Some(2)));
+}
+
 /// Opening rows brings what they draw beyond what was drawn: with what the view brought at first,
 /// it is what a view read with those rows open brings.
 #[test]

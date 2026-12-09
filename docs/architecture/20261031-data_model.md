@@ -37,10 +37,11 @@ $JANUS_HOME（默认 ~/.janus，权限 0700）
 │   ├── runs/<run>/                       # 任务
 │   │   ├── bundle/<member>/              # 成员的资源包：Run 创建时复制的 Skill
 │   │   ├── attachments/                  # 随目标和消息粘贴的图片
-│   │   ├── outputs/<task>/             # 输出：回复和 diff
+│   │   ├── outputs/<task>/               # 输出：回复和 diff
+│   │   ├── artifacts/<artifact>/v<n>/    # Agent 发布的页面，每个版本一个目录
 │   │   └── changes/                      # 整个任务的 diff（run_diff）
-│   ├── chats/<run>/                      # 对话：bundle/<member>/、attachments/
-│   ├── loops/<run>/                      # 值班的会话：bundle/<member>/、attachments/
+│   ├── chats/<run>/                      # 对话：bundle/<member>/、attachments/、artifacts/
+│   ├── loops/<run>/                      # 值班的会话：bundle/<member>/、attachments/、artifacts/
 │   ├── dreams/<run>/                     # 团队记忆的整理
 │   └── steward/images/<消息>/          # 管家对话里随消息发的图片
 ├── work/runs/<run>/                      # Git 仓库上任务的 worktree

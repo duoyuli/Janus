@@ -119,6 +119,8 @@ wire_enum! {
         RolesProposed = "roles.proposed",
         RolesCreated = "roles.created",
         RolesDeclined = "roles.declined",
+        // Pages an agent published for the person (`publish_artifact`)
+        ArtifactPublished = "artifact.published",
     }
 }
 

@@ -18,6 +18,8 @@ import SwiftUI
 ///     send-key commandReturn|return | press return|shift-return|command-return|escape (into the first composer) | update-channel stable|rc
 ///     feedback (Settings › 反馈) | feedback-send <text> (as its button sends it, with version and system info)
 ///     agent-setup home|settings (「让 Agent 来配置」's popover there; no place closes it)
+///     artifact-open [version] (the first artifact card in the open run's lead conversation, as its button opens it; the card of that version when given)
+///     artifact-version <n> | artifact-note <text> (the open artifact window's picker, and a note sent from its box)
 @MainActor
 enum Snapshots {
     /// The proposal whose card in run `r` is still open, as a click on that card names it.
@@ -265,6 +267,19 @@ enum Snapshots {
         // types into its field, `proposal-revert <n>` drops the change, `proposal-toggle <n>`
         // ticks or unticks one, `proposal-agent <id>` picks the agent, `proposal-create` creates
         // the ticked ones, `proposal-decline` declines the card still open.
+        case "artifact-open":
+            guard let r = store.run else { break }
+            let cards = ChatCard.rows(run: r, st: r.shown, info: r.shown.session(.agent("lead")), target: .agent("lead")).compactMap { row -> ArtifactLine? in
+                guard case .item(let e, _) = row, case .artifact(let a)? = r.shown.lines[e.seq] else { return nil }
+                return a
+            }
+            if let card = cards.first(where: { arg.isEmpty || String($0.version) == arg }) { ArtifactWindow.open(run: r, card: card) }
+        case "artifact-version": ArtifactWindow.windows.values.first?.viewer.version = Int(arg) ?? 1
+        case "artifact-note":
+            if let viewer = ArtifactWindow.windows.values.first?.viewer {
+                viewer.draft = arg
+                await viewer.send()
+            }
         case "proposal-open": if let r = store.run, let open = openProposal(r) { await store.openProposal(r, open) }
         case "proposal-edit": if let r = store.run, let open = openProposal(r) { await store.openProposal(r, open, edit: arg) }
         case "proposal-set":

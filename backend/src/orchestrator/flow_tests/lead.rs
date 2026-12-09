@@ -60,8 +60,8 @@ async fn goal_mode_orchestrates_through_the_board() {
         .await
         .unwrap()
         .unwrap();
-    // The board's eight, and the team memory's two (`forget` is a consolidation's).
-    assert_eq!(tools["result"]["tools"].as_array().unwrap().len(), 10);
+    // The board's eight, the team memory's two (`forget` is a consolidation's) and the artifacts' three.
+    assert_eq!(tools["result"]["tools"].as_array().unwrap().len(), 13);
     // The server's instructions name the lead's tools, one line each; how each is used is in its
     // own description.
     let init = h
@@ -84,7 +84,8 @@ async fn goal_mode_orchestrates_through_the_board() {
         .unwrap();
     let names: Vec<&str> =
         member["result"]["tools"].as_array().unwrap().iter().filter_map(|t| t["name"].as_str()).collect();
-    assert_eq!(names, ["board_post", "board", "submit", "ask", "recall", "remember"]);
+    let artifacts = ["publish_artifact", "list_artifacts", "read_artifact"];
+    assert_eq!(names, [&["board_post", "board", "submit", "ask", "recall", "remember"][..], &artifacts].concat());
     // Posting progress is a collaborator's: the lead has no task to post for.
     let (text, err) = tool(&h.app, &run, "lead", "board_post", json!({ "text": "x" })).await;
     assert!(err && text.contains("没有这个工具"), "{text}");

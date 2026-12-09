@@ -53,7 +53,8 @@ thinking, running a command and saying something, pausing after each so its word
 "[ask-diff]" first asks to approve writing a 300-line file; "[run-long]" first runs a command for
 about 16 s whose output streams in; "[team]" first proposes the
 employees in FAKE_DIR/team.json with janus.propose_employees, as 招聘顾问 hands over the team it designed, and logs
-"propose taken|refused").
+"propose taken|refused"; "[artifact]" first publishes a page with a stylesheet with janus.publish_artifact, the next
+"[artifact]" in the same session a new version of it, and logs "artifact taken|refused <artifact> v<n>").
 A workspace Loop's session (its system layer opens "You are the Loop of the workspace", or 「你是工作区…的值班」 in Chinese) answers each wake
 with "看过了：<first line>"; on its first wake it titles the session ("标题：<the prompt's last line>",
 as `session_info_update`, which must not name the Loop); "[write <file>]" in the Loop's prompt appends to that file in the workspace first,
@@ -209,6 +210,26 @@ def tool(sid, name, args):
         out = json.loads(r.read() or b"{}")
     res = out.get("result") or {}
     return "".join(c.get("text", "") for c in res.get("content", [])), bool(res.get("isError"))
+
+
+ARTIFACTS = {}
+
+
+def publish_artifact(sid):
+    """Publish a page with a stylesheet, or a new version of the one this session published."""
+    last = ARTIFACTS.get(sid)
+    version = last[1] + 1 if last else 1
+    args = {"title": "季度报告", "description": f"第 {version} 版",
+            "html": f'<link rel="stylesheet" href="site.css"><h1 id="t">季度报告 v{version}</h1><p>页面里的脚本：<span id="js">没跑</span></p>'
+                    '<script>document.getElementById("js").textContent = "跑了"</script>',
+            "files": [{"path": "site.css", "text": "h1 { color: #11845a }"}]}
+    if last:
+        args["artifact"] = last[0]
+    text, err = tool(sid, "publish_artifact", args)
+    found = re.search(r"\b(a[0-9a-f]{16}) v(\d+)", text)
+    if found and not err:
+        ARTIFACTS[sid] = (found.group(1), int(found.group(2)))
+    log(f"artifact {'refused' if err else 'taken'} {found.group(0) if found else text}")
 
 
 def hand_in(sid, body):
@@ -560,6 +581,8 @@ def prompt(msg):
             with open(os.path.join(DIR, "team.json")) as f:
                 _, err = tool(sid, "propose_employees", {"employees": json.load(f)})
             log(f"propose {'refused' if err else 'taken'}")
+        if "[artifact]" in text:
+            publish_artifact(sid)
         say(sid, "回复：" + text)
         stop = re.search(r"\[stop:(\w+)\]", text)
         return {"stopReason": stop.group(1) if stop else "end_turn"}

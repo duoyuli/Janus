@@ -177,6 +177,8 @@ pub(super) struct Stats {
     pub other: usize,
     /// Janus's own tools: the board, or a Loop's duty tools.
     pub board: usize,
+    /// Pages it published (`janus.publish_artifact`), which a chat without a board does too.
+    pub published: usize,
 }
 
 impl Stats {
@@ -207,6 +209,8 @@ impl Stats {
                 "read" => s.reads += 1,
                 "search" | "fetch" => s.searches += 1,
                 "edit" | "delete" | "move" => {}
+                "janus.publish_artifact" => s.published += 1,
+                "janus.list_artifacts" | "janus.read_artifact" => s.other += 1,
                 t if t.starts_with("janus.") => s.board += 1,
                 _ => s.other += 1,
             }
@@ -238,6 +242,9 @@ impl Stats {
         }
         if self.board > 0 {
             parts.push(tr!(l, "用看板 {} 次", "Used the board {} times", self.board));
+        }
+        if self.published > 0 {
+            parts.push(tr!(l, "发布 Artifact {} 次", "Published {} artifacts", self.published));
         }
         if self.other > 0 {
             parts.push(tr!(l, "其他操作 {} 次", "{} other actions", self.other));

@@ -44,6 +44,7 @@ use tokio::sync::{Notify, broadcast, mpsc, oneshot};
 
 mod actions;
 mod agent_requests;
+mod artifacts;
 mod attempt_session;
 mod attempts;
 mod board;
@@ -73,6 +74,7 @@ mod recovery;
 mod report;
 mod resume;
 mod run_state;
+use artifacts::ArtifactTool;
 use chat::ChatTool;
 use loops::LoopTool;
 use memory::{MemoryAccess, MemoryTool};
@@ -95,7 +97,8 @@ use actions::Decision;
 pub use actions::{ActionReply, ActionRequest, InputAction, Refused, RunAction, SessionTarget};
 use agent_requests::*;
 use attempt_session::*;
-use board::*;
+#[cfg(test)]
+use board::Caller;
 use board_entries::*;
 use board_tools::*;
 use changes::*;

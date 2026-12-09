@@ -513,8 +513,8 @@ async fn the_steward_answers_the_app_on_this_mac_only() {
 }
 
 /// What decides who gets in or what agents reach is the app's, refused to a paired phone and to a
-/// paired page on this Mac alike, at every route that does it; reading whether phone access is on
-/// is not.
+/// paired page on this Mac alike, at every route that does it, and so are the pages agents publish;
+/// reading whether phone access is on is not.
 #[tokio::test]
 async fn who_gets_in_and_what_agents_reach_answer_the_app_only() {
     let (app, local) = served("app-only", Via::Local).await;
@@ -529,6 +529,8 @@ async fn who_gets_in_and_what_agents_reach_answer_the_app_only() {
         ("GET", "/api/host-env", json!({})),
         ("PUT", "/api/host-env", json!({ "hidden": [] })),
         ("POST", "/api/host-env/try", json!({ "command": "true" })),
+        ("GET", "/api/runs/r1/artifacts/a0000000000000000/1/index.html", json!({})),
+        ("POST", "/api/runs/r1/artifacts/a0000000000000000/feedback", json!({ "version": 1, "text": "x" })),
     ] {
         let m = reqwest::Method::from_bytes(method.as_bytes()).unwrap();
         let r = phone(http().request(m.clone(), format!("{lan}{path}"))).json_body(&body).send().await.unwrap();

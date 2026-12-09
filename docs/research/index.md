@@ -32,6 +32,7 @@
 - [2026-11-30 多 Agent 协作：Codex 原生 multi-agent runtime](20261130-multi_agent_collaboration.md)：Codex alpha 的 multi-agent runtime 修整、Perplexity 的多智能体模式，上一期建议无状态变化。阅读时机：评估原生 multi-agent runtime 的审批与共享目录、多 Agent 任务的成本可见时。
 - [2026-12-03 端到端测试的提速与覆盖](20261203-e2e_speed_and_coverage.md)：量出 `just e2e` 的时间花在哪，对照各家的提速和覆盖率做法，列出采纳和不做的部分。阅读时机：`just e2e` 变慢要找原因，或评估端到端测试的调度、构建和覆盖率工具时。
 - [2026-12-08 ACP 客户端的会话体验](20261208-acp_client_ux.md)：读 Zed、Lody、JetBrains 和其他 ACP 客户端的源码与文档，对照 Janus 的会话页，按 P0 / P1 / P2 列出整改项 U1–U23，另补斜杠命令和在会话里查看 Skill、MCP 的整改项 U24–U31，以及不采纳的部分。阅读时机：改动会话流、工具调用、审批或表单卡片、待发送区、斜杠命令、会话里的资源显示、错误显示、`initialize` 的能力声明，或评估 ACP 新能力时。
+- [2026-12-09 Artifacts：Open Artifacts 与 magpie](20261209-artifacts.md)：两种让 Agent 把页面交给用户看的做法，Janus 采纳 magpie 的不可变版本和工具发布，不做守护进程和页面运行时。阅读时机：评估给 Artifacts 加分享、运行时接口或新的打开方式时。
 
 ## 约定
 

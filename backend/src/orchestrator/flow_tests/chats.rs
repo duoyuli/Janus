@@ -24,7 +24,7 @@ pub(super) async fn chat(h: &Harness, role: &str, text: &str) -> String {
 
 /// A chat is a run of its own kind: its session opens right away with the system layer and waits
 /// for the person; the chosen employee answers in it, works in a fresh directory under Janus home,
-/// has no board, and takes the next message in the same session. The first message titles it.
+/// has no board (only the artifacts on `janus`), and takes the next message in the same session. The first message titles it.
 /// Goals and chats are listed apart.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_chat_talks_with_one_employee_in_its_own_directory() {
@@ -74,7 +74,7 @@ async fn a_chat_talks_with_one_employee_in_its_own_directory() {
         "only the employee's own instructions go into the system layer"
     );
     let mcp = log.lines().find(|l| l.starts_with("mcp ")).unwrap();
-    assert!(!mcp.contains("\"name\": \"janus\""), "a chat has no board: {mcp}");
+    assert!(mcp.contains("\"name\": \"janus\""), "a chat reaches janus for its artifacts: {mcp}");
     assert!(mcp.contains(crate::library::MCP_ROUTER), "the library still reaches it: {mcp}");
 
     act(&h, &id, json!({ "type": "message", "agent": "lead", "text": "第二条" }));
@@ -99,29 +99,25 @@ async fn a_chat_talks_with_one_employee_in_its_own_directory() {
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 
-/// The token a chat's agent gets for its library router (read from the URL its session opened
-/// with, as the agent reads it) is valid there, and refused by the board: a chat has none to
-/// orchestrate on.
+/// The token a chat's agent gets (read from the URL its session opened with, as the agent reads
+/// it) is valid for its library router and for the artifacts on `janus`, and no more: a chat has no
+/// board to orchestrate on, and no team memory.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_chat_agent_cannot_reach_a_board() {
     let h = harness("chat-board", &[("lead", false), ("m1", true)], json!({}));
     with_library_server(&h).await;
-    let id = chat(&h, "m1", "你好").await;
-    wait_until(&h.app, &id, "the first reply", |e| replied(e, "你好")).await;
-    let log = h.calls();
-    let mcp: Value = serde_json::from_str(log.lines().find(|l| l.starts_with("mcp ")).unwrap()[4..].trim()).unwrap();
-    let url = mcp.as_array().unwrap().iter().find_map(|s| s["url"].as_str()).unwrap().to_string();
-    let (_, token, seat) = mcp_credential(&url).unwrap();
-    let token = token.as_str();
-    let who = &seat;
+    let c = tool_chat(&h, false).await;
     let list = json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/list", "params": {} });
-    assert!(h.app.mcp_tools(&id, token, who, list.clone()).await.is_ok(), "the router takes its own token");
-    let call = json!({ "jsonrpc": "2.0", "id": 2, "method": "tools/call", "params": { "name": "orchestrate", "arguments": { "tasks": [] } } });
-    for req in [list, call] {
-        let refused = h.app.mcp(&id, token, who, req).await.unwrap_err();
-        assert!(format!("{refused:#}").contains("这个对话没有 Janus 工具"), "{refused:#}");
+    assert!(h.app.mcp_tools(&c.id, &c.token, &c.seat, list.clone()).await.is_ok(), "the router takes its own token");
+    let tools = h.app.mcp(&c.id, &c.token, &c.seat, list).await.unwrap().unwrap();
+    let names: Vec<&str> =
+        tools["result"]["tools"].as_array().unwrap().iter().map(|t| t["name"].as_str().unwrap()).collect();
+    assert_eq!(names, ["publish_artifact", "list_artifacts", "read_artifact"]);
+    for other in ["orchestrate", "board", "recall", "propose_employees"] {
+        let (text, err) = c.call(other, json!({ "tasks": [] })).await;
+        assert!(err && text.contains("没有这个工具"), "{other}: {text}");
     }
-    assert!(!has(&events(&h.app, &id), "orchestration.accepted"));
+    assert!(!has(&events(&h.app, &c.id), "orchestration.accepted"));
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 
@@ -132,14 +128,14 @@ async fn a_chat_agent_cannot_reach_a_board() {
 #[tokio::test(flavor = "multi_thread")]
 async fn a_hiring_chat_proposes_employees_the_person_creates() {
     let h = harness("chat-hire", &[("lead", false), ("m1", true)], json!({}));
-    let hc = hiring_chat(&h).await;
+    let hc = tool_chat(&h, true).await;
     let (id, token, seat) = (hc.id.clone(), hc.token.clone(), hc.seat.clone());
     let call = |name: &'static str, args: Value| hc.call(name, args);
     let list = json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/list", "params": {} });
     let tools = h.app.mcp(&id, &token, &seat, list).await.unwrap().unwrap();
     let names: Vec<&str> =
         tools["result"]["tools"].as_array().unwrap().iter().map(|t| t["name"].as_str().unwrap()).collect();
-    assert_eq!(names, ["list_employees", "propose_employees"]);
+    assert_eq!(names, ["list_employees", "propose_employees", "publish_artifact", "list_artifacts", "read_artifact"]);
     for other in ["orchestrate", "recall"] {
         let (text, err) = call(other, json!({})).await;
         assert!(err && text.contains("没有这个工具"), "{other}: {text}");
@@ -262,15 +258,17 @@ async fn a_hiring_chat_proposes_employees_the_person_creates() {
 
 /// A chat with `m1`, who may propose digital employees, once it has replied: its id, and the token
 /// and seat its session reaches the `janus` MCP server with.
-struct HiringChat<'a> {
+/// A chat with `m1`, which proposes digital employees when `hires`, after its first reply, with
+/// the token its session opened with for the `janus` server.
+pub(super) struct ToolChat<'a> {
     h: &'a Harness,
-    id: String,
-    token: String,
-    seat: SessionKey,
+    pub(super) id: String,
+    pub(super) token: String,
+    pub(super) seat: SessionKey,
 }
 
-async fn hiring_chat(h: &Harness) -> HiringChat<'_> {
-    let r = crate::agents::test_role("m1", json!({ "connection": "fake", "hires": true }));
+pub(super) async fn tool_chat(h: &Harness, hires: bool) -> ToolChat<'_> {
+    let r = crate::agents::test_role("m1", json!({ "connection": "fake", "hires": hires }));
     h.app.db.put_config(ConfigKind::Role, "m1", &r, now_ms()).unwrap();
     let id = chat(h, "m1", "你好").await;
     wait_until(&h.app, &id, "the first reply", |e| replied(e, "你好")).await;
@@ -278,12 +276,12 @@ async fn hiring_chat(h: &Harness) -> HiringChat<'_> {
     let mcp: Value = serde_json::from_str(log.lines().find(|l| l.starts_with("mcp ")).unwrap()[4..].trim()).unwrap();
     let url = mcp.as_array().unwrap().iter().find_map(|s| s["url"].as_str().filter(|u| u.ends_with("/lead"))).unwrap();
     let (_, token, seat) = mcp_credential(url).unwrap();
-    HiringChat { h, id, token, seat }
+    ToolChat { h, id, token, seat }
 }
 
-impl HiringChat<'_> {
+impl ToolChat<'_> {
     /// Call the chat's tool `name` as its session does: what it answered, and whether as an error.
-    async fn call(&self, name: &str, args: Value) -> (String, bool) {
+    pub(super) async fn call(&self, name: &str, args: Value) -> (String, bool) {
         let req =
             json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": { "name": name, "arguments": args } });
         let res = self.h.app.mcp(&self.id, &self.token, &self.seat, req).await.unwrap().unwrap();
@@ -298,7 +296,7 @@ impl HiringChat<'_> {
 #[tokio::test(flavor = "multi_thread")]
 async fn a_hiring_chat_proposes_changes_to_saved_employees() {
     let h = harness("chat-hire-change", &[("lead", false), ("m1", true)], json!({}));
-    let hc = hiring_chat(&h).await;
+    let hc = tool_chat(&h, true).await;
     let id = hc.id.clone();
     let call = |name: &'static str, args: Value| hc.call(name, args);
     for (rid, name) in [("counsel", "法务"), ("clerk", "书记员")] {

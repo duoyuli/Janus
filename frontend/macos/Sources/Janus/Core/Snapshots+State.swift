@@ -44,6 +44,13 @@ extension Snapshots {
             // Windows with a sheet on them (`close-sheet` waits for none).
             "sheets": JSON(sheets),
             "windows": JSON(NSApp.windows.filter { $0.isVisible && $0.canBecomeMain }.count),
+            // The open artifact window: the version on screen, the newest, what its page shows once
+            // loaded (its own script's words included), why it could not show, and the note's outcome.
+            "artifactWindow": ArtifactWindow.windows.values.first.map { o -> JSON in
+                let v = o.viewer
+                return ["title": JSON(o.window.title), "version": JSON(v.version), "newest": JSON(v.newest), "page": JSON(v.pageText),
+                        "failed": v.failed?.json ?? .null, "unsent": v.unsent?.json ?? .null, "sent": JSON(v.sent)]
+            } ?? .null,
             // The newest review window: its list as headed, whether it can be searched, and each
             // listed file with the lines it shows (null while its hunks are not read).
             "review": DiffWindow.reviews.last.map { r -> JSON in
@@ -241,6 +248,12 @@ extension Snapshots {
                         "roles": JSON.array(p.roles.map { JSON($0.name) }), "created": JSON.array(p.created.map { JSON($0.name) }),
                         "changes": JSON.array(p.roles.filter(\.change).map { JSON($0.name) }), "updated": JSON.array(p.updated.map { JSON($0.name) })]
             })
+            // The artifacts drawn in the lead's conversation, as their cards read.
+            let artifacts = JSON.array(ChatCard.rows(run: r, st: r.shown, info: r.shown.session(.agent("lead")), target: .agent("lead")).compactMap { row -> JSON? in
+                guard case .item(let e, _) = row, case .artifact(let a)? = r.shown.lines[e.seq] else { return nil }
+                return ["artifact": JSON(a.artifact), "version": JSON(a.version), "title": JSON(a.title), "description": JSON(a.description),
+                        "meta": JSON(a.meta), "newest": JSON(a.newest), "status": JSON(a.status)]
+            })
             j["run"] = [
                 "id": JSON(r.id), "loaded": JSON(r.loaded), "live": JSON(r.live), "readOnly": .bool(r.readOnly), "page": JSON(String(describing: r.page)),
                 // What the run's menu and the group's header offer, as the server allows at the shown position.
@@ -285,6 +298,7 @@ extension Snapshots {
                 "goalOpen": JSON(r.goalOpen),
                 "chat": JSON(r.isChat), "dream": JSON(r.isDream),
                 "proposals": proposals,
+                "artifacts": artifacts,
                 // The side panel's 交付物 under 文件.
                 "deliverables": JSON.array(r.shown.page.delivered.map { JSON($0.path) }),
                 "written": JSON.array(r.shown.page.written.map { JSON($0.path) }),

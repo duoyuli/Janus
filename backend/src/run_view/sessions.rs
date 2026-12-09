@@ -56,6 +56,8 @@ const SHOWN: &[EventKind] = &[
     EventKind::LeadRouted,
     // Digital employees a chat proposed: a card where it proposed them.
     EventKind::RolesProposed,
+    // A page an agent published: a card where it published it.
+    EventKind::ArtifactPublished,
 ];
 
 /// Janus's own events that belong in the lead's conversation: the run it works on and a Loop's

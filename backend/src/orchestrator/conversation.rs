@@ -382,9 +382,9 @@ impl App {
     }
 
     /// The opening of a conversation's main session, with `system` as its system layer where the
-    /// agent takes it in the session's parameters (Claude Code). A chat has no board: its one
-    /// member has no team to lead; it reaches the `janus` server only for the tools its digital
-    /// employee has (`Caller::of_run`).
+    /// agent takes it in the session's parameters (Claude Code). Every conversation reaches the
+    /// `janus` server, with the tools of its caller (`Caller::of_run`): a chat has no board, since
+    /// its one member has no team to lead, but it publishes artifacts.
     pub(super) fn conversation_opening(
         &self,
         run: &Run,
@@ -393,11 +393,7 @@ impl App {
         channel: &InstructionChannel,
         system: &str,
     ) -> Opening {
-        let board = if Caller::of_run(run, &SessionKey::Lead).is_some() && http {
-            vec![self.mcp_server(run, &SessionKey::Lead)]
-        } else {
-            vec![]
-        };
+        let board = if http { vec![self.mcp_server(run, &SessionKey::Lead)] } else { vec![] };
         self.opening(
             run,
             &SessionKey::Lead,

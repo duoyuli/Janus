@@ -27,6 +27,7 @@ Janus 是单机、单用户的工具：编排器只在本机运行。Git 仓库�
 | 共享看板 | 负责人和协作者交换任务、进展、阻塞、提问的通道，底层是事件日志 | `board_*` 函数 |
 | 任务 / 尝试 | 任务是看板上的一项工作，应用界面中叫「子任务」；每次执行是一次尝试，对应一个新的 ACP 会话 | `TaskDef`、`attempts` 表 |
 | 输出 | 尝试结束时保存的回复和 diff | `outputs` 表 |
+| Artifact | Agent 用 `publish_artifact` 交给用户看的 HTML 页面，每次发布一个不可变的版本 | `artifact.published`、`RunDirs::artifacts` |
 | 管家 | 用户自己的 Agent，和团队、对话分开，在 pi SDK 的 sidecar 中运行，见[管家](domains/20261202-steward.md) | `steward` |
 
 ## 仓库结构

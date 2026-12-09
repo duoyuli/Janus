@@ -17,6 +17,7 @@ use axum::{Json, Router};
 use serde_json::json;
 use std::sync::Arc;
 
+mod artifacts;
 mod devices;
 mod files;
 pub mod lan;
@@ -445,6 +446,14 @@ pub fn router(app: Arc<App>, via: Via) -> Router {
         .route("/api/inbox/marks", post(views::mark))
         .route("/api/runs/{id}/proposal", get(runs::proposal).post(runs::create_proposed))
         .route("/api/runs/{id}/proposal/decline", post(runs::decline_proposed))
+        .route(
+            "/api/runs/{id}/artifacts/{artifact}/{version}/{*path}",
+            get(artifacts::file).route_layer(from_fn_with_state("Artifact 的页面和意见", app_only)),
+        )
+        .route(
+            "/api/runs/{id}/artifacts/{artifact}/feedback",
+            post(artifacts::feedback).route_layer(from_fn_with_state("Artifact 的页面和意见", app_only)),
+        )
         .route("/mcp/{run}/{token}/lead", post(streams::lead_board).get(streams::no_stream))
         .route("/mcp/{run}/{token}/task/{task}", post(streams::task_board).get(streams::no_stream))
         .route("/mcp/{run}/{token}/lead/tools", post(streams::lead_tools).get(streams::no_stream))

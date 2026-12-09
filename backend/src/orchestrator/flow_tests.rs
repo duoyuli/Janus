@@ -10,6 +10,7 @@ mod harness;
 use harness::*;
 
 mod actions;
+mod artifacts;
 mod board_rules;
 mod chats;
 mod collaboration;

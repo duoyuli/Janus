@@ -458,6 +458,9 @@ pub struct RunState {
     /// What became of each proposal of digital employees, for its card in the conversation.
     #[serde(skip)]
     pub proposals: Proposals,
+    /// The newest version of each artifact published in the run, for its cards (`artifact.published`).
+    #[serde(skip)]
+    pub artifacts: HashMap<String, u32>,
     /// The newest event folded in.
     pub seq: i64,
     /// The person's messages to the lead outside any task, for the requests a round answers.
@@ -567,6 +570,10 @@ impl RunState {
             self.lead_reply = Some(LeadReply { seq: e.seq, ts: e.ts, text: text(&d["text"]) });
         }
         self.proposals.apply(e, d);
+        if e.kind() == EventKind::ArtifactPublished {
+            let newest = self.artifacts.entry(text(&d["artifact"])).or_default();
+            *newest = (*newest).max(d["version"].as_u64().unwrap_or(0) as u32);
+        }
         if !e.actor.is_empty() && e.actor != "user" && e.actor != "janus" {
             self.agent(&e.actor).beat = e.ts;
         }

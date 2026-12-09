@@ -1,6 +1,6 @@
 # 安全边界：网络与设备
 
-本文说明 Janus 在网络上暴露了什么、谁能访问：监听地址和看板令牌、配对的浏览器和手机、本机应用用的本机令牌，以及客户端经 HTTP 读 Run 的文件时的限制。Agent 的隔离、凭据和外部来源见[安全边界](20261031-security.md)，接口的鉴权见 [HTTP API](../interfaces/20261031-http_api.md)。
+本文说明 Janus 在网络上暴露了什么、谁能访问：监听地址和看板令牌、配对的浏览器和手机、本机应用用的本机令牌，客户端经 HTTP 读 Run 的文件时的限制，以及 Agent 发布的页面（Artifacts）怎样打开。Agent 的隔离、凭据和外部来源见[安全边界](20261031-security.md)，接口的鉴权见 [HTTP API](../interfaces/20261031-http_api.md)。
 
 ## 导航
 
@@ -8,6 +8,7 @@
 - [配对的设备](#paired_devices)：修改 Web 客户端和手机的配对、设备令牌或鉴权规则时阅读。
 - [本机令牌](#local_token)：修改本机应用和命令行怎样证明自己是本机时阅读。
 - [客户端读 Run 的文件](#run_files)：新增或修改经 HTTP 读文件的接口时阅读。
+- [Artifacts](#artifacts)：修改 Agent 发布的页面怎样存、怎样读、在应用里怎样打开时阅读。
 
 <a id="network_exposure"></a>
 ## 网络暴露
@@ -26,7 +27,7 @@
 - 把 `JANUS_ADDR` 改为非回环地址时，同样只有带设备 cookie 的请求能用接口（本机应用的判断还要求对方地址是回环地址）；但看板 MCP 端点也随之暴露在网络上，所以不要这样做，要手机访问时用开关。
 - 看板 MCP 端点的 URL 带令牌，防止其他 Run 和本机其他进程误用；它不是面向网络的认证机制，所以 MCP 端点只在回环监听上提供，局域网监听上返回 404。令牌的随机密钥取自 `/dev/urandom`，读不到时负责人的会话不启动，不退回到可猜测的时间戳和进程号。
 - 读文件的接口只给一个 Run 点名的或 Janus 为它存的文件，见[客户端读 Run 的文件](#run_files)；Janus home 中的数据库和凭据不能通过它们读取。选择目录用系统的文件夹选择框，服务不提供目录浏览接口。
-- 看板 MCP 的 URL 中的令牌由 Run 的随机密钥和 `who` 派生，每个会话只能以自己的身份访问看板，见[看板 MCP 工具](../interfaces/20261031-board_mcp.md#transport)。对话没有看板：对话中数字员工的令牌只对它的 MCP 路由有效（打开了 `hires` 的还能调用 `list_employees` 和 `propose_employees`，见[数字员工文件](20261031-security.md#role_files)），拿它访问看板端点返回 403，不能借看板编排任务或冒充负责人。
+- 看板 MCP 的 URL 中的令牌由 Run 的随机密钥和 `who` 派生，每个会话只能以自己的身份访问看板，见[看板 MCP 工具](../interfaces/20261031-board_mcp.md#transport)。对话没有看板：对话中数字员工的令牌只能调用 Artifacts 的工具和它的 MCP 路由（打开了 `hires` 的还能调用 `list_employees` 和 `propose_employees`，见[数字员工文件](20261031-security.md#role_files)），调用看板的工具返回「没有这个工具」，不能借看板编排任务或冒充负责人。
 
 <a id="paired_devices"></a>
 ## 配对的设备
@@ -75,3 +76,13 @@ Web 客户端（本机浏览器里的，或局域网里手机上的）先配对�
 - `GET /api/adapters/{id}/log`：`logs/adapters/<id>.log`，`id` 必须是 Janus 运行的组件（`codex`、`claude`、`pi`），不从请求拼路径。
 
 这些范围对每个能调用接口的客户端都一样：本机应用，以及已配对的设备（Web 客户端，包括局域网里的手机）也能读到，见[网络暴露](#network_exposure)。
+
+<a id="artifacts"></a>
+## Artifacts
+
+Agent 用 `publish_artifact` 发布的页面（HTML 和它用到的文件）由 Mac 应用打开，页面里的脚本会运行。这扩大了信任边界，见 [ADR：Agent 发布 Artifacts](../decisions/20261209-agent_artifacts.md)。规则在 `backend/src/artifacts.rs`、`backend/src/http/artifacts.rs` 和应用的 `UI/ArtifactViewer.swift`。
+
+- **存**：文件随工具调用传进来，Janus 不按 Agent 给的路径读本机文件，本机环境挡住的目录不能借发布绕过。路径只能是相对路径，不能有 `..`、绝对路径或隐藏的部分；单个文件不超过 16 MiB，一个版本不超过 64 MiB、255 个文件。每个版本写进这个 Run 的数据目录 `artifacts/<id>/v<n>/`，写好后不再改。`id` 由 Janus 随机生成。
+- **读**：`GET /api/runs/{id}/artifacts/{artifact}/{version}/{*path}` 和 `POST /api/runs/{id}/artifacts/{artifact}/feedback` 挂 `app_only`，只有本机应用能用，配对的设备返回 403。路径解析符号链接后必须还在那个版本的目录里。响应带 `Content-Security-Policy: sandbox allow-scripts allow-forms allow-popups allow-modals allow-downloads`（不给 `allow-same-origin`，浏览器把它当作不透明的源）和 `X-Content-Type-Options: nosniff`。
+- **打开**：应用用 `WKWebView` 打开，地址是 `janus-artifact://v<n>/<path>`，由应用的协议处理器带本机令牌转发到上面的接口，只转发打开的那个 Artifact 的文件。网页视图用非持久的数据存储，不注册脚本消息处理；页面的源不是 Janus 的地址，拿不到本机令牌和设备 cookie，调用 `/api/` 得到 401，`/mcp/` 的地址要令牌。页面里点开的其他地址交给系统浏览器。
+- **明确接受**：页面可以加载外部的脚本、样式和图片，也可以向外部地址发请求；这和 Agent 本身能联网是同一类风险。查看窗口写明页面可能联网。

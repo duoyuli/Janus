@@ -267,6 +267,17 @@ fn a_file_counts_once_whatever_its_path() {
     assert_eq!(Stats::of(&evs, "/w").edited, 1);
 }
 
+/// Publishing a page is counted as that, not as using a board a chat does not have.
+#[test]
+fn a_published_page_is_not_counted_as_the_board() {
+    let mut log = Log::default();
+    for (id, tool) in [("c1", "janus.publish_artifact"), ("c2", "janus.read_artifact"), ("c3", "janus.board")] {
+        add(&mut log, "tool.completed", json!({ "callId": id, "tool": tool, "status": "completed" }));
+    }
+    let evs: Vec<&Event> = log.events.iter().collect();
+    assert_eq!(Stats::of(&evs, "/w").text(Lang::Zh), "用看板 1 次 · 发布 Artifact 1 次 · 其他操作 1 次");
+}
+
 /// Janus's prompt that carries the person's message is part of the turn the message opened.
 #[test]
 fn the_prompt_carrying_a_message_stays_in_its_turn() {

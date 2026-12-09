@@ -3,6 +3,7 @@ mod acp_view;
 mod adapters;
 mod agent_records;
 mod agents;
+mod artifacts;
 mod attachments;
 mod bill;
 mod cli;

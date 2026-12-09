@@ -425,6 +425,11 @@ impl RunDirs {
         self.data.join("outputs").join(task)
     }
 
+    /// The pages its agents published, each version in a folder of its own (`artifacts`).
+    pub fn artifacts(&self) -> PathBuf {
+        self.data.join("artifacts")
+    }
+
     /// What the whole run changed so far, against where it started: one diff per content.
     pub fn changes(&self) -> PathBuf {
         self.data.join("changes")

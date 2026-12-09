@@ -26,54 +26,65 @@ pub(super) enum Caller {
     /// The lead consolidating the workspace's team memory: the memory tools alone.
     // @project-doc docs/interfaces/20261031-board_mcp.md#memory_tools
     Consolidation,
-    /// A chat whose digital employee proposes digital employees (`Member::hires`): that tool
-    /// alone. A chat belongs to no workspace, so it has no team memory.
+    /// A chat whose digital employee proposes digital employees (`Member::hires`): those tools and
+    /// the artifacts. A chat belongs to no workspace, so it has no team memory.
     // @project-doc docs/interfaces/20261031-board_mcp.md#chat_tools
     Hiring,
+    /// Any other chat: the artifacts alone.
+    // @project-doc docs/interfaces/20261031-board_mcp.md#artifact_tools
+    Chat,
 }
 
 impl Caller {
     /// The caller in a run of `kind` at `seat`; `hires` is whether the run's member proposes
     /// digital employees, which only a chat reads.
-    pub(super) fn of(kind: RunKind, seat: &SessionKey, hires: bool) -> Option<Caller> {
+    pub(super) fn of(kind: RunKind, seat: &SessionKey, hires: bool) -> Caller {
         match (kind, seat) {
-            (RunKind::Chat, _) => hires.then_some(Caller::Hiring),
-            (RunKind::Loop, _) => Some(Caller::Loop),
-            (RunKind::Dream, _) => Some(Caller::Consolidation),
-            (RunKind::Goal, SessionKey::Lead) => Some(Caller::Lead),
-            (RunKind::Goal, SessionKey::Task(_)) => Some(Caller::Member),
+            (RunKind::Chat, _) if hires => Caller::Hiring,
+            (RunKind::Chat, _) => Caller::Chat,
+            (RunKind::Loop, _) => Caller::Loop,
+            (RunKind::Dream, _) => Caller::Consolidation,
+            (RunKind::Goal, SessionKey::Lead) => Caller::Lead,
+            (RunKind::Goal, SessionKey::Task(_)) => Caller::Member,
         }
     }
 
     /// The caller of one of `run`'s sessions.
-    pub(super) fn of_run(run: &Run, seat: &SessionKey) -> Option<Caller> {
+    pub(super) fn of_run(run: &Run, seat: &SessionKey) -> Caller {
         Caller::of(run.kind, seat, run.team.first().is_some_and(|m| m.hires))
+    }
+
+    /// Whether the caller publishes artifacts: every one but a consolidation, which only tidies
+    /// notes.
+    fn artifacts(self) -> bool {
+        self != Caller::Consolidation
     }
 
     /// What the caller may do with the workspace's notes; nothing without a workspace.
     fn memory(self) -> Option<MemoryAccess> {
         match self {
-            Caller::Hiring => None,
+            Caller::Hiring | Caller::Chat => None,
             Caller::Consolidation => Some(MemoryAccess::Consolidate),
             _ => Some(MemoryAccess::Write),
         }
     }
 
     /// Every tool the caller has (`tools/list`), described in the run's language: its own, then
-    /// the memory tools it may use.
+    /// the memory tools it may use, then the artifacts.
     pub(super) fn tools(self, lang: Lang) -> Vec<Value> {
         let own: Vec<Value> = match self {
             Caller::Lead => LeadTool::ALL.iter().map(|t| t.definition(lang)).collect(),
             Caller::Member => MemberTool::ALL.iter().map(|t| t.definition(lang)).collect(),
             Caller::Loop => LoopTool::ALL.iter().map(|t| t.definition(lang)).collect(),
             Caller::Hiring => ChatTool::ALL.iter().map(|t| t.definition(lang)).collect(),
-            Caller::Consolidation => vec![],
+            Caller::Consolidation | Caller::Chat => vec![],
         };
         let memory = MemoryTool::ALL
             .iter()
             .filter(|t| self.memory().is_some_and(|access| t.allowed(access)))
             .map(|t| t.definition(lang));
-        own.into_iter().chain(memory).collect()
+        let artifacts = ArtifactTool::ALL.iter().filter(|_| self.artifacts()).map(|t| t.definition(lang));
+        own.into_iter().chain(memory).chain(artifacts).collect()
     }
 
     /// What `initialize` says of the server to this caller: its tools, one line each, saying only
@@ -139,7 +150,7 @@ impl Caller {
                 ),
                 ("next_wake：在时间表之外约一次醒来。", "next_wake: wake once more outside your schedule."),
             ],
-            Caller::Consolidation => &[],
+            Caller::Consolidation | Caller::Chat => &[],
             Caller::Hiring => &[
                 (
                     "list_employees：看用户已有的数字员工，修改之前先看。",
@@ -157,8 +168,9 @@ impl Caller {
             "Janus's collaboration tools. Each tool's own description has its full usage and limits; read it when you need the tool:"
         );
         let memory = self.memory().map_or(&[][..], MemoryAccess::lines);
+        let artifacts = if self.artifacts() { ArtifactTool::LINES } else { &[] };
         let lines: Vec<String> =
-            lines.iter().chain(memory).map(|(zh, en)| format!("- {}", lang.pick(zh, en))).collect();
+            lines.iter().chain(memory).chain(artifacts).map(|(zh, en)| format!("- {}", lang.pick(zh, en))).collect();
         format!("{head}\n{}", lines.join("\n"))
     }
 }
@@ -181,10 +193,10 @@ impl App {
         req: Value,
     ) -> Result<Option<Value>> {
         let run = self.session_run(run_id, token, seat)?;
-        // A chat's agent holds a valid token for its library router; the same token must not
-        // reach a board, which a chat does not have, nor a tool its digital employee lacks.
+        // A chat's token reaches only the tools of its caller: never a board, which a chat does
+        // not have, nor a tool its digital employee lacks.
         // @project-doc docs/domains/20261120-chats.md#chat_model
-        let caller = Caller::of_run(&run, seat).ok_or_else(|| anyhow!("这个对话没有 Janus 工具"))?;
+        let caller = Caller::of_run(&run, seat);
         let Some(id) = req.get("id").cloned() else {
             return Ok(None);
         };
@@ -250,8 +262,11 @@ impl App {
                 None => missing(),
             };
         }
+        if let Some(tool) = ArtifactTool::parse(name) {
+            return if caller.artifacts() { self.artifact_tool(run, seat, tool, args) } else { missing() };
+        }
         match caller {
-            Caller::Consolidation => missing(),
+            Caller::Consolidation | Caller::Chat => missing(),
             Caller::Hiring => match ChatTool::parse(name) {
                 Some(ChatTool::ListEmployees) => self.list_employees(run, args),
                 Some(ChatTool::ProposeEmployees) => self.propose_employees(run, args),

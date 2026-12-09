@@ -368,6 +368,7 @@ enum ServedLine {
     /// A thought folded to how long the agent thought.
     case thought(label: String)
     case proposal(ProposalLine)
+    case artifact(ArtifactLine)
 
     init?(_ j: JSON) {
         let tone = Tone(rawValue: j["tone"].str)
@@ -390,6 +391,7 @@ enum ServedLine {
                               icon: j["icon"].str, took: j["took"].str, about: j["about"].str,
                               open: j["open"].array.map { CallFile(path: $0["path"].str, name: $0["name"].str, line: $0["line"].int) }))
         case "proposal": self = .proposal(ProposalLine(j))
+        case "artifact": self = .artifact(ArtifactLine(j))
         default: return nil
         }
     }
@@ -577,5 +579,29 @@ struct ProposalLine {
         status = j["status"].str
         created = j["created"].array.map { (id: $0["id"].str, name: $0["name"].str) }
         updated = j["updated"].array.map { (id: $0["id"].str, name: $0["name"].str) }
+    }
+}
+
+/// A version of a page an agent published, as its card in the conversation reads
+/// (`Line::Artifact`): what it is, its files, and the artifact's newest version.
+// @project-doc docs/domains/20261209-artifacts.md#artifact_card
+struct ArtifactLine {
+    let artifact: String
+    let version: Int
+    let title: String
+    let description: String
+    let meta: String
+    let newest: Int
+    /// Said once a newer version came; empty while this is the newest.
+    let status: String
+
+    init(_ j: JSON) {
+        artifact = j["artifact"].str
+        version = j["version"].int ?? 1
+        title = j["title"].str
+        description = j["description"].str
+        meta = j["meta"].str
+        newest = max(j["newest"].int ?? 1, version)
+        status = j["status"].str
     }
 }

@@ -74,6 +74,12 @@ final class API: Sendable {
         try await body(URLRequest(url: url(path)))
     }
 
+    /// Raw bytes of a response with the content type the server named (an artifact's files).
+    func file(_ path: String) async throws -> (Data, String) {
+        let (data, resp) = try await response(URLRequest(url: url(path)))
+        return (data, (resp as? HTTPURLResponse)?.value(forHTTPHeaderField: "Content-Type") ?? "application/octet-stream")
+    }
+
     private func send(_ req: URLRequest) async throws -> JSON {
         try JSON.parse(try await body(req))
     }
@@ -84,13 +90,18 @@ final class API: Sendable {
 
     /// The body of a successful response; a failed one throws the orchestrator's message.
     private func body(_ req: URLRequest) async throws -> Data {
+        try await response(req).0
+    }
+
+    /// A successful response with its body; a failed one throws the orchestrator's message.
+    private func response(_ req: URLRequest) async throws -> (Data, URLResponse) {
         let data: Data, resp: URLResponse
         do { (data, resp) = try await session.data(for: authorized(req)) } catch {
             throw APIError(status: 0, message: L.text("连不上 Janus 服务：\(error.localizedDescription)"))
         }
         let status = (resp as? HTTPURLResponse)?.statusCode ?? 0
         guard (200..<300).contains(status) else { throw APIError(status: status, body: data) }
-        return data
+        return (data, resp)
     }
 
     /// Server-sent events, one JSON payload per message: unnamed ones (a run's events) arrive as

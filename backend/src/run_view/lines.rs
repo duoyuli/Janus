@@ -95,6 +95,27 @@ pub enum Line {
         #[serde(skip_serializing_if = "Vec::is_empty")]
         updated: Vec<CreatedRole>,
     },
+    /// A page an agent published.
+    Artifact(ArtifactLine),
+}
+
+/// A version of an artifact an agent published (`artifact.published`), as a card in the
+/// conversation: what it is, its files, and whether a newer version came since (`newest`).
+#[derive(Clone, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ArtifactLine {
+    pub artifact: String,
+    pub version: u32,
+    pub title: String,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub description: String,
+    /// Its version, file count and size, in one line.
+    pub meta: String,
+    /// The artifact's newest version, which its viewer opens on.
+    pub newest: u32,
+    /// What became of this version: empty while it is the newest.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub status: String,
 }
 
 /// One proposed employee on its card, by its number in the proposal (`n`); the instructions are
@@ -591,6 +612,7 @@ fn line(c: &Ctx<'_>, e: &Event, woke: Option<i64>) -> Option<Line> {
         }
         // One line in the conversation; each criterion is a click away (and on the task page).
         EventKind::RolesProposed => Some(proposal(e, d, st, w)),
+        EventKind::ArtifactPublished => Some(artifact(d, st, l)),
         EventKind::ResultSubmitted => result_line(c, e, d),
         // What Janus said in the reader's language; an agent's own words as it wrote them.
         EventKind::AgentStatus => {
@@ -1189,6 +1211,27 @@ fn janus_label(w: &Words, call: &str, a: &Value, out: &str) -> (String, String) 
         }
         _ => (format!("janus.{call}"), first),
     }
+}
+
+/// The card of a published version (`Line::Artifact`).
+// @project-doc docs/domains/20261209-artifacts.md#artifact_card
+fn artifact(d: &Value, st: &RunState, l: Lang) -> Line {
+    let (artifact, version) = (text(&d["artifact"]), d["version"].as_u64().unwrap_or(0) as u32);
+    let newest = st.artifacts.get(&artifact).copied().unwrap_or(version).max(version);
+    let files = d["files"].as_u64().unwrap_or(0);
+    let size = crate::text::file_size(d["size"].as_u64().unwrap_or(0));
+    let meta = tr!(l, "v{version} · {files} 个文件 · {size}", "v{version} · {files} files · {size}");
+    let status =
+        if newest > version { tr!(l, "已有新版本 v{newest}", "Newer version: v{newest}") } else { String::new() };
+    Line::Artifact(ArtifactLine {
+        artifact,
+        version,
+        title: text(&d["title"]),
+        description: text(&d["description"]),
+        meta,
+        newest,
+        status,
+    })
 }
 
 /// The card of the proposal `e` (`Line::Proposal`).

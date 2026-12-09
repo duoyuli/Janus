@@ -162,7 +162,7 @@ pub fn event_mark(kind: EventKind) -> EventMark {
         | EventKind::RunMerged
         | EventKind::VerificationPassed
         | EventKind::ToolCompleted => "done",
-        EventKind::OutputCreated => "output",
+        EventKind::OutputCreated | EventKind::ArtifactPublished => "output",
         EventKind::ContextHandoff => "handoff",
         EventKind::QuestionAsked => "question",
         EventKind::QuestionEscalated => "escalate",
