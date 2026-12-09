@@ -1,6 +1,6 @@
 # ADR：Artifact 默认在浏览器里打开，发布后自动打开
 
-- 状态：已采纳（accepted），记录于 2026-12-09。取代 [ADR：Agent 发布 Artifacts](20261209-agent_artifacts.md) 的第 3、4 条：页面不再只经应用转发，而是有一个能在浏览器里打开的地址。
+- 状态：部分被取代（superseded），记录于 2026-12-09。第 5 条中「写意见」打开应用窗口的部分已被 [ADR：在浏览器的页面上评论 Artifact](20261209-artifact_page_comments.md) 取代：地址打开 Janus 的外壳，意见在页面上写，应用的窗口删掉；其余仍然有效。本 ADR 取代 [ADR：Agent 发布 Artifacts](20261209-agent_artifacts.md) 的第 3、4 条：页面不再只经应用转发，而是有一个能在浏览器里打开的地址。
 - 相关文档：[Artifacts](../domains/20261209-artifacts.md)、[安全边界：Artifacts](../operations/20261206-security_network.md#artifacts)、[HTTP API：Artifacts](../interfaces/20261031-http_api.md#artifacts)。
 
 ## 背景

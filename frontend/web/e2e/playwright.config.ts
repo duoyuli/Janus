@@ -3,7 +3,8 @@
 // nothing is downloaded. Results and pictures go to the run's report directory, never the repository.
 //
 // The projects run one after another on one server: `pair` pairs Chrome the way a phone does and
-// keeps its cookie, the phone reads and answers, the desktop looks, and `plain-http` opens the same
+// keeps its cookie, the phone reads and answers, the desktop looks, `artifact` uses a published page in
+// the frame Janus serves around it, and `plain-http` opens the same
 // server under a name Chrome does not count as secure, as a phone on the local network or
 // Tailscale sees it, and pairs there itself.
 
@@ -30,10 +31,12 @@ export default defineConfig({
     { name: "pair", testMatch: /\/pair\.spec\.ts$/, use: { viewport: { width: 1280, height: 820 } } },
     { name: "phone", testMatch: /\/phone\.spec\.ts$/, dependencies: ["pair"], use: { ...phone, storageState: PAIRED } },
     { name: "desktop", testMatch: /\/desktop\.spec\.ts$/, dependencies: ["phone"], use: { viewport: { width: 1280, height: 820 }, storageState: PAIRED } },
+    // A published page in its frame, as the Mac app opens it in the browser: no pairing, the address is the key.
+    { name: "artifact", testMatch: /\/artifact\.spec\.ts$/, dependencies: ["desktop"], use: { viewport: { width: 1280, height: 820 } } },
     {
       name: "plain-http",
       testMatch: /\/plain-http\.spec\.ts$/,
-      dependencies: ["desktop"],
+      dependencies: ["artifact"],
       use: {
         ...phone,
         baseURL: process.env.JANUS_WEB_URL?.replace("127.0.0.1", PLAIN_HOST),

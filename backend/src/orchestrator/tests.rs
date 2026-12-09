@@ -716,7 +716,7 @@ fn each_caller_lists_its_own_tools_once() {
     let named_lead = names(Caller::of(RunKind::Goal, &SessionKey::Task("lead".into()), false));
     assert!(named_lead.contains(&"submit".to_string()) && !named_lead.contains(&"orchestrate".to_string()));
     assert!(names(Caller::of(RunKind::Loop, &lead, false)).contains(&"dispatch".to_string()));
-    let artifacts = ["publish_artifact", "list_artifacts", "read_artifact"];
+    let artifacts = ["publish_artifact", "edit_artifact", "list_artifacts", "read_artifact"];
     assert_eq!(names(Caller::of(RunKind::Chat, &lead, false)), artifacts, "a chat has no tools of its own");
     assert_eq!(
         names(Caller::of(RunKind::Chat, &lead, true)),

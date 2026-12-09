@@ -75,6 +75,7 @@ mod report;
 mod resume;
 mod run_state;
 use artifacts::ArtifactTool;
+pub use artifacts::PageNote;
 use chat::ChatTool;
 use loops::LoopTool;
 use memory::{MemoryAccess, MemoryTool};

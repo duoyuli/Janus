@@ -112,7 +112,7 @@ async fn a_chat_agent_cannot_reach_a_board() {
     let tools = h.app.mcp(&c.id, &c.token, &c.seat, list).await.unwrap().unwrap();
     let names: Vec<&str> =
         tools["result"]["tools"].as_array().unwrap().iter().map(|t| t["name"].as_str().unwrap()).collect();
-    assert_eq!(names, ["publish_artifact", "list_artifacts", "read_artifact"]);
+    assert_eq!(names, ["publish_artifact", "edit_artifact", "list_artifacts", "read_artifact"]);
     for other in ["orchestrate", "board", "recall", "propose_employees"] {
         let (text, err) = c.call(other, json!({ "tasks": [] })).await;
         assert!(err && text.contains("没有这个工具"), "{other}: {text}");
@@ -135,7 +135,10 @@ async fn a_hiring_chat_proposes_employees_the_person_creates() {
     let tools = h.app.mcp(&id, &token, &seat, list).await.unwrap().unwrap();
     let names: Vec<&str> =
         tools["result"]["tools"].as_array().unwrap().iter().map(|t| t["name"].as_str().unwrap()).collect();
-    assert_eq!(names, ["list_employees", "propose_employees", "publish_artifact", "list_artifacts", "read_artifact"]);
+    assert_eq!(
+        names,
+        ["list_employees", "propose_employees", "publish_artifact", "edit_artifact", "list_artifacts", "read_artifact"]
+    );
     for other in ["orchestrate", "recall"] {
         let (text, err) = call(other, json!({})).await;
         assert!(err && text.contains("没有这个工具"), "{other}: {text}");

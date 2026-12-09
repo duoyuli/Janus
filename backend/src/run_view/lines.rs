@@ -111,7 +111,7 @@ pub struct ArtifactLine {
     pub description: String,
     /// Its version, file count and size, in one line.
     pub meta: String,
-    /// The artifact's newest version, which its viewer opens on.
+    /// The artifact's newest version, which the card says is out when it is not this one.
     pub newest: u32,
     /// What became of this version: empty while it is the newest.
     #[serde(skip_serializing_if = "String::is_empty")]

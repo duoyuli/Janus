@@ -448,12 +448,9 @@ pub fn router(app: Arc<App>, via: Via) -> Router {
         .route("/api/runs/{id}/proposal/decline", post(runs::decline_proposed))
         .route(
             "/api/runs/{id}/artifacts/{artifact}/{version}/link",
-            get(artifacts::link).route_layer(from_fn_with_state("Artifact 的地址和意见", app_only)),
+            get(artifacts::link).route_layer(from_fn_with_state("Artifact 的地址", app_only)),
         )
-        .route(
-            "/api/runs/{id}/artifacts/{artifact}/feedback",
-            post(artifacts::feedback).route_layer(from_fn_with_state("Artifact 的地址和意见", app_only)),
-        )
+        .route("/artifact/{run}/{artifact}/{version}/{token}/", get(artifacts::shell).post(artifacts::notes))
         .route("/artifact/{run}/{artifact}/{version}/{token}/{*path}", get(artifacts::page))
         .route("/mcp/{run}/{token}/lead", post(streams::lead_board).get(streams::no_stream))
         .route("/mcp/{run}/{token}/task/{task}", post(streams::task_board).get(streams::no_stream))

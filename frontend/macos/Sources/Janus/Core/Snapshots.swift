@@ -18,9 +18,8 @@ import SwiftUI
 ///     send-key commandReturn|return | press return|shift-return|command-return|escape (into the first composer) | update-channel stable|rc
 ///     feedback (Settings › 关于 › 反馈) | feedback-send <text> (as its button sends it, with version and system info)
 ///     agent-setup home|settings (「让 Agent 来配置」's popover there; no place closes it)
-///     artifact-open [version] | artifact-notes [version] (the first artifact card in the open run's lead conversation, as its 「打开」 opens it in the browser or its 「写意见」 in the window; the card of that version when given) | artifact-close (every Artifact window closed)
+///     artifact-open [version] (the first artifact card in the open run's lead conversation, as its 「打开」 opens it in the browser; the card of that version when given)
 ///     report-open (the first report on the open run's delivery card, as its 「打开」 opens it in the browser)
-///     artifact-version <n> | artifact-note <text> (the open artifact window's picker, and a note sent from its box)
 @MainActor
 enum Snapshots {
     /// The proposal whose card in run `r` is still open, as a click on that card names it.
@@ -268,27 +267,17 @@ enum Snapshots {
         // types into its field, `proposal-revert <n>` drops the change, `proposal-toggle <n>`
         // ticks or unticks one, `proposal-agent <id>` picks the agent, `proposal-create` creates
         // the ticked ones, `proposal-decline` declines the card still open.
-        case "artifact-open", "artifact-notes":
+        case "artifact-open":
             guard let r = store.run else { break }
             let cards = ChatCard.rows(run: r, st: r.shown, info: r.shown.session(.agent("lead")), target: .agent("lead")).compactMap { row -> ArtifactLine? in
                 guard case .item(let e, _) = row, case .artifact(let a)? = r.shown.lines[e.seq] else { return nil }
                 return a
             }
             guard let card = cards.first(where: { arg.isEmpty || String($0.version) == arg }) else { break }
-            if parts[0] == "artifact-open" {
-                await store.openArtifact(run: r.id, artifact: card.artifact, version: card.version)
-            } else {
-                ArtifactWindow.open(run: r, card: card)
-            }
+            await store.openArtifact(run: r.id, artifact: card.artifact, version: card.version)
         case "report-open":
             if let r = store.run, let report = r.state.page.reports.first {
                 await store.openArtifact(run: r.id, artifact: report.artifact, version: report.version)
-            }
-        case "artifact-version": ArtifactWindow.windows.values.first?.viewer.version = Int(arg) ?? 1
-        case "artifact-note":
-            if let viewer = ArtifactWindow.windows.values.first?.viewer {
-                viewer.draft = arg
-                await viewer.send()
             }
         case "proposal-open": if let r = store.run, let open = openProposal(r) { await store.openProposal(r, open) }
         case "proposal-edit": if let r = store.run, let open = openProposal(r) { await store.openProposal(r, open, edit: arg) }
@@ -329,7 +318,6 @@ enum Snapshots {
         case "ignore": await store.inbox.ignore(arg, store: store)
         case "close-window": NSApp.windows.first { $0.isVisible && $0.canBecomeMain }?.close()
         // Every Artifact window closed, so the next shot is of the main window.
-        case "artifact-close": for o in Array(ArtifactWindow.windows.values) { o.window.close() }
         // Janus's time zone as Settings › 通用 chooses it (`time-zone Asia/Tokyo`, `time-zone` for the system's).
         case "time-zone": await store.setTimeZone(arg)
         // The time zone panel opened with something typed in its search (`time-zone-search shang`),

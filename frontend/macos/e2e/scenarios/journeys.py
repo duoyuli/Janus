@@ -28,7 +28,7 @@ def goal_codex(ctx, c):
     c(("你是 Janus 团队的负责人" in brief or "You are the lead of the Janus team" in brief) and "janus.orchestrate" not in brief,
       "负责人说明在系统层注入，先于 /goal；说明里不列工具，工具由看板服务器的 instructions 列出")
     c("[Image 1]" in brief and "/attachments/" in brief, "随目标粘贴的图片以路径写进负责人说明")
-    c(len(lead.tools()) == 13, "负责人有 8 个看板工具、团队记忆的 2 个工具和 Artifacts 的 3 个工具")
+    c(len(lead.tools()) == 14, "负责人有 8 个看板工具、团队记忆的 2 个工具和 Artifacts 的 4 个工具")
 
     # Validation first: every problem at once, and nothing starts.
     text, err = lead.call("orchestrate", {"tasks": [
@@ -43,7 +43,7 @@ def goal_codex(ctx, c):
 
     # Each session's board URL is bound to its owner.
     t1 = t.fake.board(run.id, "T1")
-    c(t1.tools() == ["board_post", "board", "submit", "ask", "recall", "remember", "publish_artifact", "list_artifacts", "read_artifact"],
+    c(t1.tools() == ["board_post", "board", "submit", "ask", "recall", "remember", "publish_artifact", "edit_artifact", "list_artifacts", "read_artifact"],
       "协作者只有自己的 4 个工具（含交结果的 submit 和提问的 ask）、团队记忆的读写和 Artifacts 的工具")
     text, err = t1.call("board_post", {"kind": "progress", "text": "笔记写了一半"})
     c(not err, "协作者写回进展")

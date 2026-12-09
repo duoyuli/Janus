@@ -53,8 +53,8 @@ thinking, running a command and saying something, pausing after each so its word
 "[ask-diff]" first asks to approve writing a 300-line file; "[run-long]" first runs a command for
 about 16 s whose output streams in; "[team]" first proposes the
 employees in FAKE_DIR/team.json with janus.propose_employees, as 招聘顾问 hands over the team it designed, and logs
-"propose taken|refused"; "[artifact]" first publishes a page with a stylesheet with janus.publish_artifact, the next
-"[artifact]" in the same session a new version of it, and logs "artifact taken|refused <artifact> v<n>"; a lead
+"propose taken|refused"; "[artifact]" first publishes a page with a stylesheet, a form and a saved count with
+janus.publish_artifact, the next "[artifact]" in the same session a new version of it built on the one before, and logs "artifact taken|refused <artifact> v<n>"; a lead
 whose lead-go report holds "[artifact]" publishes it the same way before replying).
 A workspace Loop's session (its system layer opens "You are the Loop of the workspace", or 「你是工作区…的值班」 in Chinese) answers each wake
 with "看过了：<first line>"; on its first wake it titles the session ("标题：<the prompt's last line>",
@@ -217,15 +217,23 @@ ARTIFACTS = {}
 
 
 def publish_artifact(sid):
-    """Publish a page with a stylesheet, or a new version of the one this session published."""
+    """Publish a page with a stylesheet, or a new version of the one this session published. The
+    page runs a script, has a form handed in to the frame, and keeps a count with janus.save."""
     last = ARTIFACTS.get(sid)
     version = last[1] + 1 if last else 1
-    args = {"title": "季度报告", "description": f"第 {version} 版",
-            "html": f'<link rel="stylesheet" href="site.css"><h1 id="t">季度报告 v{version}</h1><p>页面里的脚本：<span id="js">没跑</span></p>'
-                    '<script>document.getElementById("js").textContent = "跑了"</script>',
-            "files": [{"path": "site.css", "text": "h1 { color: #11845a }"}]}
+    html = (f'<title>季度报告</title><link rel="stylesheet" href="site.css"><h1 id="t">季度报告 v{version}</h1>'
+            '<p>页面里的脚本：<span id="js">没跑</span></p><p id="summary">本季度收入同比增长 12%，主要来自新客户。</p>'
+            '<form data-janus="确认"><input name="owner" placeholder="负责人"><select name="plan"><option>A</option><option>B</option></select>'
+            '<button>提交</button></form><p>点了 <span id="clicks">0</span> 次 <button id="more" type="button">再点一次</button></p><p id="sent"></p>'
+            '<script>document.getElementById("js").textContent = "跑了";'
+            'let n = 0; const show = () => { document.getElementById("clicks").textContent = String(n) };'
+            'janus.load().then(v => { n = (v && v.clicks) || 0; show() });'
+            'document.getElementById("more").onclick = () => { n++; show(); janus.save({ clicks: n }) };'
+            'addEventListener("janus:sent", () => { document.getElementById("sent").textContent = "已发送" });</script>')
+    args = {"description": f"第 {version} 版", "html": html, "files": [{"path": "site.css", "text": "h1 { color: #11845a }"}]}
     if last:
         args["artifact"] = last[0]
+        args["base_version"] = last[1]
     text, err = tool(sid, "publish_artifact", args)
     found = re.search(r"\b(a[0-9a-f]{16}) v(\d+)", text)
     if found and not err:

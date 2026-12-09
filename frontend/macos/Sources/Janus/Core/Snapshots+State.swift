@@ -46,13 +46,6 @@ extension Snapshots {
             "windows": JSON(NSApp.windows.filter { $0.isVisible && $0.canBecomeMain }.count),
             // The pages the app opened in the browser, oldest first: published ones and 「打开」.
             "artifactsOpened": JSON.array(store.artifactsOpened.map { JSON($0.absoluteString) }),
-            // The open artifact window: the version on screen, the newest, what its page shows once
-            // loaded (its own script's words included), why it could not show, and the note's outcome.
-            "artifactWindow": ArtifactWindow.windows.values.first.map { o -> JSON in
-                let v = o.viewer
-                return ["title": JSON(o.window.title), "version": JSON(v.version), "newest": JSON(v.newest), "page": JSON(v.pageText),
-                        "failed": v.failed?.json ?? .null, "unsent": v.unsent?.json ?? .null, "sent": JSON(v.sent)]
-            } ?? .null,
             // The newest review window: its list as headed, whether it can be searched, and each
             // listed file with the lines it shows (null while its hunks are not read).
             "review": DiffWindow.reviews.last.map { r -> JSON in

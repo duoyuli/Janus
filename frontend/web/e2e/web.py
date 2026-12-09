@@ -5,7 +5,7 @@
 Builds the web client (`just web`) and the server that embeds it (cargo build),
 starts the server on a scratch Janus home at a free port of 127.0.0.1 with the stand-in agents,
 makes runs that wait on the person (questions with and without quick answers, a permission, a
-form, a delivery), then runs the Playwright tests beside this script against it: Chrome is paired with a
+form, a delivery) and a chat that published a page, then runs the Playwright tests beside this script against it: Chrome is paired with a
 code taken as the Mac app takes it, then each page's drawn state (`window.__janus.state()`) is
 compared item by item with what the service returns, every page is pictured at phone and desktop
 width, and what the tests type and click reaches the service. Playwright drives the Chrome installed
@@ -84,10 +84,15 @@ def prepare(ctx):
         ctx.api("POST", f"/api/connections/{c}/test")
     wait(lambda: all(x.get("phase") == "ok" for x in ctx.api("GET", "/api/setup")["connections"] if x["id"] in checked),
          "web-new 的 Agent 通过配置检查", timeout=90)
+    # A chat whose agent published a page: Chrome opens its frame, comments on it and fills its form.
+    shown = ctx.open_chat(ctx.team("web-artifact", members=("m1",)).member("m1"))
+    shown.act("message", agent="lead", text="[artifact] 做一份季度报告")
+    published = shown.wait_event("artifact.published")["data"]
     # Each one is in the inbox before the browser opens it.
     wait(lambda: {asked.id, later.id, picked.id, delivered.id, goal.id} <= {e["run"] for e in ctx.api("GET", "/api/inbox?lang=zh")["open"]},
          "五个 Run 都进了收件箱", timeout=60)
-    return {"asked": asked.id, "later": later.id, "picked": picked.id, "delivered": delivered.id, "goal": goal.id, "newWorkspace": "web-new"}
+    return {"asked": asked.id, "later": later.id, "picked": picked.id, "delivered": delivered.id, "goal": goal.id, "newWorkspace": "web-new",
+            "artifactChat": shown.id, "artifact": published["artifact"]}
 
 
 def main():

@@ -4,7 +4,16 @@
 import { expect, type APIRequestContext, type Page, type TestInfo } from "@playwright/test";
 import { join } from "node:path";
 
-export const data = JSON.parse(process.env.JANUS_WEB_DATA ?? "{}") as { asked: string; later: string; picked: string; delivered: string; goal: string; newWorkspace: string };
+export const data = JSON.parse(process.env.JANUS_WEB_DATA ?? "{}") as {
+  asked: string;
+  later: string;
+  picked: string;
+  delivered: string;
+  goal: string;
+  newWorkspace: string;
+  artifactChat: string;
+  artifact: string;
+};
 const shots = join(process.env.JANUS_WEB_REPORT ?? "/tmp", "shots");
 
 export type Drawn = { route: { page: string }; connected: boolean; zone?: string; pages: Record<string, any> };

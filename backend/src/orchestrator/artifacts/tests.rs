@@ -1,0 +1,87 @@
+use super::*;
+
+fn notes(v: Value) -> Vec<PageNote> {
+    serde_json::from_value(v).unwrap()
+}
+
+/// A batch from a page is one message: what came, each comment with where it is on the page, a
+/// comment on the whole page, and each form with what was filled in as JSON, in the order it was filled in.
+#[test]
+fn the_notes_are_one_message_saying_where_each_is() {
+    let batch = notes(json!([
+        { "kind": "comment", "text": " 标题再大一点 ", "anchor": { "selector": "h1#t", "quote": "季度报告 v1", "html": "<h1 id=\"t\">季度报告 v1</h1>" } },
+        { "kind": "comment", "text": "配色太暗" },
+        { "kind": "form", "label": "报名", "data": { "name": "张三", "days": ["一", "三"] } }
+    ]));
+    let said = notes_message("季度报告", "a0123456789abcdef", 1, &batch, Lang::Zh);
+    assert_eq!(
+        said,
+        "用户在你发布的 Artifact「季度报告」（a0123456789abcdef v1）的页面上发来 2 条评论和 1 份表单：\n\n\
+         评论 1 · 在 `h1#t` 上，选中了「季度报告 v1」\n元素：`<h1 id=\"t\">季度报告 v1</h1>`\n标题再大一点\n\n\
+         评论 2 · 整个页面\n配色太暗\n\n\
+         表单「报名」\n```json\n{\n  \"name\": \"张三\",\n  \"days\": [\n    \"一\",\n    \"三\"\n  ]\n}\n```"
+    );
+    let form = notes(json!([{ "kind": "form", "data": { "pick": "B" } }]));
+    let said = notes_message("Plan", "a0123456789abcdef", 2, &form, Lang::En);
+    assert!(
+        said.starts_with("The person sent 1 form(s) from the page of the artifact you published, \"Plan\""),
+        "{said}"
+    );
+    assert!(said.contains("\n\nForm\n```json"), "{said}");
+}
+
+/// What a batch may not be: empty, too many, an empty or too long comment, a form too big.
+#[test]
+fn a_batch_is_checked() {
+    assert!(notes_refused(&[]).is_some());
+    assert!(notes_refused(&notes(json!([{ "kind": "comment", "text": " " }]))).is_some());
+    let long = "字".repeat(MAX_COMMENT + 1);
+    assert!(notes_refused(&notes(json!([{ "kind": "comment", "text": long }]))).is_some());
+    let big = "x".repeat(MAX_FORM_BYTES);
+    assert!(notes_refused(&notes(json!([{ "kind": "form", "data": { "v": big } }]))).is_some());
+    let many: Vec<Value> = (0..=MAX_NOTES).map(|_| json!({ "kind": "comment", "text": "x" })).collect();
+    assert!(notes_refused(&notes(Value::Array(many))).is_some());
+    assert!(
+        notes_refused(&notes(json!([{ "kind": "form", "data": {} }, { "kind": "comment", "text": "x" }]))).is_none()
+    );
+}
+
+/// Each edit is made in turn and must find its text exactly once.
+#[test]
+fn edits_find_their_text_once() {
+    let page = "<h1>Q4</h1><p>one</p><p>one</p>";
+    let edits = |e: Value| json!({ "edits": e });
+    let done = edited(
+        page,
+        "index.html",
+        &edits(json!([
+            { "old_text": "<h1>Q4</h1>", "new_text": "<h1>Q1</h1>" },
+            { "old_text": "Q1", "new_text": "Q2" }
+        ])),
+        Lang::En,
+    );
+    assert_eq!(done.unwrap(), "<h1>Q2</h1><p>one</p><p>one</p>", "in order, each on the text before");
+    let twice = edited(page, "index.html", &edits(json!([{ "old_text": "<p>one</p>", "new_text": "" }])), Lang::En);
+    assert!(twice.unwrap_err().contains("2 times"));
+    let missing = edited(page, "index.html", &edits(json!([{ "old_text": "Q9", "new_text": "" }])), Lang::En);
+    assert!(missing.unwrap_err().contains("read_artifact"));
+    assert!(edited(page, "index.html", &edits(json!([])), Lang::En).is_err());
+    assert!(edited(page, "index.html", &edits(json!([{ "old_text": "", "new_text": "x" }])), Lang::En).is_err());
+}
+
+/// A file is read from a line on, as many lines as asked, saying where to go on.
+#[test]
+fn a_file_is_read_in_parts() {
+    let text = "a\nb\nc\nd";
+    assert_eq!(lines_from(text, "x.txt", 1, None, Lang::En), "x.txt, lines 1–4 of 4:\na\nb\nc\nd");
+    assert_eq!(
+        lines_from(text, "x.txt", 2, Some(2), Lang::En),
+        "x.txt, lines 2–3 of 4:\nb\nc\n\n… 1 more lines: give offset 4 to go on."
+    );
+    assert_eq!(
+        lines_from(text, "x.txt", 9, Some(5), Lang::En),
+        "x.txt, lines 4–4 of 4:\nd",
+        "past the end: the last line"
+    );
+    assert_eq!(lines_from("", "x.txt", 1, None, Lang::Zh), "x.txt 是空的。");
+}

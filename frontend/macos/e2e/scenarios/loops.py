@@ -66,7 +66,7 @@ def loops(ctx, c):
 
     janus = t.fake.board(run, "lead")
     names = sorted(janus.tools())
-    c(names == ["ask_user", "dispatch", "list_artifacts", "next_wake", "publish_artifact", "read_artifact", "recall", "remember"],
+    c(names == ["ask_user", "dispatch", "edit_artifact", "list_artifacts", "next_wake", "publish_artifact", "read_artifact", "recall", "remember"],
       f"值班的会话只有值班的工具、团队记忆的读写和 Artifacts 的工具（{names}）")
     status, body = janus.post({"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {}})
     say = (body or {}).get("result", {}).get("instructions") or ""

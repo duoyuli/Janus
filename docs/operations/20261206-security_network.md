@@ -80,11 +80,14 @@ Web 客户端（本机浏览器里的，或局域网里手机上的）先配对�
 <a id="artifacts"></a>
 ## Artifacts
 
-Agent 用 `publish_artifact` 发布的页面（HTML 和它用到的文件）默认在用户的浏览器里打开，页面里的脚本会运行。这扩大了信任边界，见 [ADR：Agent 发布 Artifacts](../decisions/20261209-agent_artifacts.md) 和 [ADR：Artifact 默认在浏览器里打开](../decisions/20261209-artifacts_in_browser.md)。规则在 `backend/src/artifacts.rs`、`backend/src/http/artifacts.rs` 和应用的 `UI/ArtifactViewer.swift`。
+Agent 用 `publish_artifact` 发布的页面（HTML 和它用到的文件）在用户的浏览器里打开，外面是 Janus 的外壳，页面里的脚本会运行；用户在外壳里写的评论和填的表单不经本机令牌发回 Agent。这扩大了信任边界，见 [ADR：Agent 发布 Artifacts](../decisions/20261209-agent_artifacts.md)、[ADR：Artifact 默认在浏览器里打开](../decisions/20261209-artifacts_in_browser.md) 和 [ADR：在浏览器的页面上评论 Artifact](../decisions/20261209-artifact_page_comments.md)。规则在 `backend/src/artifacts.rs` 和 `backend/src/http/artifacts.rs`（外壳和放进页面的脚本在 `http/artifact_frame/`）。
 
-- **存**：文件随工具调用传进来，Janus 不按 Agent 给的路径读本机文件，本机环境挡住的目录不能借发布绕过。路径只能是相对路径，不能有 `..`、绝对路径或隐藏的部分；单个文件不超过 16 MiB，一个版本不超过 64 MiB、255 个文件。每个版本写进这个 Run 的数据目录 `artifacts/<id>/v<n>/`，写好后不再改。`id` 由 Janus 随机生成。
-- **地址**：每个版本一个地址 `/artifact/<run>/<artifact>/<version>/<token>/<path>`，`token` 是本机令牌、Run、Artifact 和版本一起的 SHA-256 的前 16 字节：只打开这一版，推不回本机令牌，不另存。地址经 `GET /api/runs/{id}/artifacts/{artifact}/{version}/link` 拿，这个接口和 `POST /api/runs/{id}/artifacts/{artifact}/feedback` 挂 `app_only`，配对的设备返回 403；事件、视图和全局事件流里都没有地址。
+- **存**：文件随工具调用传进来，或从同一个 Artifact 的上一版带过来，Janus 不按 Agent 给的路径读本机文件，本机环境挡住的目录不能借发布绕过。路径只能是相对路径，不能有 `..`、绝对路径或隐藏的部分；单个文件不超过 16 MiB，一个版本不超过 64 MiB、255 个文件。每个版本写进这个 Run 的数据目录 `artifacts/<id>/v<n>/`，写好后不再改。`id` 由 Janus 随机生成。
+- **地址**：每个版本一个地址 `/artifact/<run>/<artifact>/<version>/<token>/`（外壳，页面的文件在它下面的 `<path>`），`token` 是本机令牌、Run、Artifact 和版本一起的 SHA-256 的前 16 字节：只打开这一版，推不回本机令牌，不另存。地址经 `GET /api/runs/{id}/artifacts/{artifact}/{version}/link` 拿，这个接口挂 `app_only`，配对的设备返回 403；事件、视图和全局事件流里都没有地址。外壳只写「已有新版本」，不给别的版本的地址。
 - **读**：`/artifact/` 不要令牌和 cookie，地址就是钥匙；`devices::guard` 只在回环监听上、只对本机地址放行，局域网的监听返回 404。地址不对、路径不是普通的相对路径、解析符号链接后不在版本目录里时一律 404。响应带 `Content-Security-Policy: sandbox allow-scripts allow-forms allow-popups allow-modals allow-downloads`（不给 `allow-same-origin`，页面是不透明的源，读不到 Janus 源下的 cookie 和存储）、`X-Content-Type-Options: nosniff`、`Referrer-Policy: no-referrer`（加载 CDN 时不把地址带出去）、`Access-Control-Allow-Origin: *`（页面的脚本读同一版的文件）和 `Cache-Control: no-store`。
+- **外壳**：外壳是 Janus 自己的页面，在 Janus 的源上，不调用 `/api/`、不用设备 cookie，不加载任何外部资源。响应的 CSP 是 `default-src 'none'`，脚本和样式只认这次响应的 nonce，只能嵌同源的 `<iframe>`、只能请求同源，`frame-ancestors 'none'` 让别的页面嵌不了它。Agent 的页面在它的 `<iframe>` 里（带同样的 `sandbox`），是不透明的源，读不到外壳的 DOM、存储和 cookie，也不能让外壳跳转。外壳的 `localStorage` 存着没发出的评论和页面用 `janus.save` 存的状态。
+- **放进页面的脚本**：服务 HTML 文件时 Janus 在页面开头放进一段脚本，它和页面在同一个沙箱里，权限不比页面多；它只用 `postMessage` 和外壳来往，外壳只认来自那个 `<iframe>` 的消息。页面的脚本可以改它、伪造评论的位置，最坏是位置写错；评论的文字只在外壳里写。页面交上来的表单和 `janus.submit` 的数据先列在外壳的待发送里，用户点「发给 Agent」才发出。
+- **发评论**：`POST` 到外壳的地址，地址就是钥匙，另外要求 `Origin` 是 `http://<Host>`，也就是外壳自己：页面在 `<iframe>` 里发的请求带 `Origin: null`，别的网站带它自己的源，都返回 403。消息像用户在对话里发的一样进入发布它的会话。
 - **页面碰不到 Janus**：页面没有本机令牌；它向 `/api/` 发的请求被浏览器当作别的网站发的：设备 cookie 是 `SameSite=Strict`，不会带上，`/api/` 不给跨源读取，改动类请求带 `Origin: null` 被拒；`/mcp/` 的地址要令牌。
-- **打开**：Agent 发布后应用自动在系统浏览器里打开，卡片的「打开」也是。「写意见」打开应用的窗口，用 `WKWebView` 加载同一个地址：非持久的数据存储，不注册脚本消息处理，离开这一版的链接和新窗口交给系统浏览器，关窗口时页面一起释放。
-- **明确接受**：页面可以加载外部的脚本、样式和图片，也可以向外部地址发请求；这和 Agent 本身能联网是同一类风险，应用的窗口写明页面可能联网。拿到地址的人能读那一版页面，直到本机令牌换掉；地址只在本机的浏览器历史里。
+- **打开**：Agent 发布后应用自动在系统浏览器里打开，卡片的「打开」也是。应用里没有内嵌的网页视图，Agent 的脚本不在应用进程里运行。
+- **明确接受**：页面可以加载外部的脚本、样式和图片，也可以向外部地址发请求；这和 Agent 本身能联网是同一类风险，外壳写明页面可能联网。拿到地址的人能读那一版页面、往发布它的会话里发评论，直到本机令牌换掉；地址只在本机的浏览器历史里。
