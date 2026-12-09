@@ -480,6 +480,7 @@ fn restore_traces(st: &mut RunState, events: &[Event]) {
             (EventKind::LeadRouted, None) => {
                 st.traces.record_lead_tool_after_plan(d["tool"].as_str().unwrap_or_default());
             }
+            (EventKind::RunDelivered, _) => st.traces.new_round(),
             (EventKind::TaskConflict, Some(task)) => {
                 let kind = if d["owned"] == true { Overlap::Owned } else { Overlap::Same };
                 if d["byLead"] == true {

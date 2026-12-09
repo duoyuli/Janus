@@ -396,10 +396,15 @@ async fn tokens_come_from_the_agents_records_even_when_the_turn_crashes() {
 /// Before the lead hands out a subtask it may do the work itself; once one is on the board it only
 /// manages. Janus does not stop an edit (the agent's own permission mode decides) but reports each
 /// file the lead edits after delegating once, on the board, and lists it as a delivery risk. The
-/// board no longer suggests the lead take over a failed subtask.
+/// board no longer suggests the lead take over a failed subtask. Each round counts on its own: after
+/// a delivery the lead may work alone again until it hands out more.
 #[tokio::test(flavor = "multi_thread")]
 async fn the_lead_only_manages_once_it_delegates() {
-    let h = harness("lead-manages", &[("lead", false), ("m1", true)], json!({ "T1": ["fail", "fail"] }));
+    let h = harness(
+        "lead-manages",
+        &[("lead", false), ("m1", true)],
+        json!({ "T1": ["fail", "fail"], "T2": ["hold:t2"], "unknown": ["hold:round-go"] }),
+    );
     let run =
         h.app.create_run(NewRun { goal: "测试".into(), workspace: "ws".into(), ..Default::default() }).await.unwrap();
     for _ in 0..100 {
@@ -436,6 +441,18 @@ async fn the_lead_only_manages_once_it_delegates() {
     wait_delivered(&h.app, &run).await;
     let d = events(&h.app, &run).into_iter().find(|e| e.kind.as_str() == "run.delivered").unwrap().data.unwrap();
     assert_eq!(d["leadEdits"], json!(["api.rs", "small.rs"]), "what the lead changed itself goes on the delivery");
+
+    // The next round: on its own the lead works alone; once it hands out more, it manages again.
+    let edited = || events(&h.app, &run).into_iter().filter(|e| e.kind.as_str() == "lead.edited").count();
+    edit(&["small.rs"]);
+    assert_eq!(edited(), 1, "a round that hands out nothing is the lead's own");
+    let (text, err) =
+        tool(&h.app, &run, "lead", "orchestrate", json!({ "tasks": [task("T2", "m1", json!({}))] })).await;
+    assert!(!err, "{text}");
+    edit(&["small.rs"]);
+    let last = events(&h.app, &run).into_iter().rfind(|e| e.kind.as_str() == "lead.edited").unwrap();
+    assert_eq!((edited(), last.data.unwrap()), (2, json!({ "paths": ["small.rs"] })), "reported again this round");
+    h.app.run(&run).unwrap().st.lock().unwrap().status = RunStatus::Cancelled;
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 

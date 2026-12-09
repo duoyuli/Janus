@@ -571,13 +571,12 @@ impl App {
             "error": outcome.as_ref().err().map(|e| format!("{e:#}")),
         }));
         self.emit(run, e.in_session(seat));
-        // After handing out subtasks the lead only looks: a call it makes is put in front of it on
-        // the board, once per tool, and goes on the delivery as a risk.
+        // After handing out subtasks in a round the lead only looks: a call it makes is put in
+        // front of it on the board, once per tool a round, and goes on the delivery as a risk.
         // @project-doc docs/domains/20261031-goal_mode.md#lead_role
-        let after_plan = *seat == SessionKey::Lead && {
-            let mut st = run.st.lock().unwrap();
-            !st.tasks.is_empty() && st.traces.record_lead_tool_after_plan(&tool.name)
-        };
+        let after_plan = *seat == SessionKey::Lead
+            && self.team_worked_since_delivery(run)
+            && run.st.lock().unwrap().traces.record_lead_tool_after_plan(&tool.name);
         if after_plan {
             self.emit(
                 run,

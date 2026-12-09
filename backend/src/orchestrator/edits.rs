@@ -106,15 +106,17 @@ impl App {
     /// not started yet will read the lead's change when it does (the lead settling a shared
     /// contract before fanning out), so it is not a conflict.
     pub(super) fn record_lead_edits(&self, run: &Run, paths: &[String], seq: i64) {
+        // Once this round handed out a subtask the lead only manages: an edit of its own is
+        // reported to it, and the delivery lists it (`leadEdits`). Janus does not stop it; what the
+        // lead may do is up to its agent's own permission mode. A round that hands out nothing
+        // (the lead working alone, or resolving what stopped bringing the result back) is its own.
+        // @project-doc docs/domains/20261031-goal_mode.md#lead_role
+        let handed_out = self.team_worked_since_delivery(run);
         let (shared, owned, after_plan) = {
             let mut guard = run.st.lock().unwrap();
             let st = &mut *guard;
             st.traces.record_lead(paths, seq);
-            // Once a subtask is on the board the lead only manages: an edit of its own is
-            // reported to it, and the delivery lists it (`leadEdits`). Janus does not stop it; what the
-            // lead may do is up to its agent's own permission mode.
-            // @project-doc docs/domains/20261031-goal_mode.md#lead_role
-            let after_plan = if st.tasks.is_empty() { vec![] } else { st.traces.record_lead_after_plan(paths) };
+            let after_plan = if handed_out { st.traces.record_lead_after_plan(paths) } else { vec![] };
             let mut shared: Vec<(String, Vec<String>)> = vec![];
             let mut owned: Vec<(String, Vec<String>)> = vec![];
             for t in st.tasks.iter().filter(|t| t.status() == TaskStatus::Running) {

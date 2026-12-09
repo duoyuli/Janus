@@ -595,6 +595,7 @@ impl App {
             if let LeadPhase::Ready(text) = &st.lead.phase {
                 st.lead.phase = LeadPhase::Delivered(text.clone());
             }
+            st.traces.new_round();
         }
         self.emit(run, ev(EventKind::RunDelivered, "janus", "负责人完成了目标，交付结果已准备好").data(result));
         self.set_status(run, RunStatus::Delivered);

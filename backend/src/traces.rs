@@ -54,11 +54,13 @@ pub struct Traces {
     last_edit: HashMap<String, (Actor, i64)>,
     /// Reports already made: (kind, actor, other, file).
     reported: HashSet<(Overlap, Actor, Actor, String)>,
-    /// Files the lead edited after it handed out its first subtask (`lead.edited`): from then on
-    /// it only manages, so each is reported once (the delivery lists every file it edited itself).
+    /// Files the lead edited in this round after handing out subtasks in it (`lead.edited`): then
+    /// it only manages, so each is reported once a round (the delivery lists every file it edited
+    /// itself).
     lead_after_plan: BTreeSet<String>,
-    /// Library tools (routed names) the lead called after handing out subtasks (`lead.routed`):
-    /// reported once each, like its edits, since a call may change things outside any subtask.
+    /// Library tools (routed names) the lead called in this round after handing out subtasks in
+    /// it (`lead.routed`): reported once each a round, like its edits, since a call may change
+    /// things outside any subtask.
     lead_tools_after_plan: BTreeSet<String>,
 }
 
@@ -96,9 +98,15 @@ impl Traces {
         self.lead_tools_after_plan.insert(tool.to_string())
     }
 
-    /// Library tools the lead called after handing out subtasks.
+    /// Library tools the lead called after handing out subtasks this round.
     pub fn lead_tools_after_plan(&self) -> &BTreeSet<String> {
         &self.lead_tools_after_plan
+    }
+
+    /// A delivery ended the round: what the lead does next is the next round's.
+    pub fn new_round(&mut self) {
+        self.lead_after_plan.clear();
+        self.lead_tools_after_plan.clear();
     }
 
     pub fn files(&self, task: &str) -> BTreeSet<String> {

@@ -202,8 +202,9 @@ impl App {
         self.merge_stop(&run.id).is_some() || self.changed_since_delivery(run) || self.team_worked_since_delivery(run)
     }
 
-    /// Subtasks handed out or sent back since the last delivery: their results are this round's.
-    fn team_worked_since_delivery(&self, run: &Run) -> bool {
+    /// Subtasks handed out or sent back since the last delivery: their results are this round's,
+    /// and from then on in the round the lead only manages.
+    pub(super) fn team_worked_since_delivery(&self, run: &Run) -> bool {
         let since = self.last_delivery_seq(&run.id);
         [EventKind::OrchestrationAccepted, EventKind::TaskReopened].into_iter().any(|kind| {
             crate::config::logged(self.db.events_of(&run.id, kind, since), "reading the round's subtasks")
