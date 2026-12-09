@@ -4,6 +4,16 @@ Janus 的版本按日期命名，新版本写在最上面，每节列出这一�
 
 Janus versions are named by date, newest first. Each section lists the changes of that version: what people can see, and bug fixes, performance and stability improvements (internal ones included), in Chinese and then in English. Write the section for a version in `CHANGELOG.md` before releasing it: the `Release` workflow uses that section as the GitHub Release notes and fails when there is no `## <version>` section. A release candidate (RC) gets a section too, titled with its version (`## 2026.11.27-rc.1`); when its changes ship in a stable version, merge those RC sections into the stable one. See [CI and releases](docs/operations/20261101-ci_release.md#release) for the format and the release steps. This file keeps the current month; earlier versions are archived by month in [docs/changelog/](docs/changelog/): [November 2026](docs/changelog/CHANGELOG-2026-11.md).
 
+## 2026.12.09.8
+
+- 改进：设置的栏目按用途分成三组：「应用」是通用、权限、手机访问；「对话与团队」是 Agent、数字员工、资源库、用量；「管家」单独一组。最下面新增「关于」，放更新、新手引导和反馈，「检查更新…」「帮助 › 反馈问题…」和出错卡片上的「反馈这个问题」都打开这里。「通用」只留语言、时区、外观和发送消息。
+- 改进：Agent 和数字员工拆成两栏。接入、登录、检查 Agent 和运行组件的版本在「设置 › Agent」，数字员工在「设置 › 数字员工」。出错提示和按钮跟着指过去：Agent 没登录或没通过检查时去「设置 › Agent」，数字员工没绑 Agent 时去「设置 › 数字员工」。
+- 改进：输入框默认按 ↩ 发送，⇧↩ 换行。想按 ⌘↩ 发送，在「设置 › 通用 › 发送消息」里改；以前选过的保持不变。
+
+- Improved: settings are grouped by what they're for: App (General, Permissions, Phone Access), Chats & Teams (Agents, Employees, Library, Usage) and Steward. A new About pane at the bottom holds updates, the guide and feedback; Check for Updates…, Help › Send Feedback… and Report This Problem on an error card open it. General keeps only language, time zone, appearance and the send key.
+- Improved: Agents and digital employees now have a pane each. Connecting, signing in and checking agents, and their runtime versions, are in Settings › Agents; the employees are in Settings › Employees. Error messages and their buttons point to the right one: an agent that isn't signed in or hasn't passed its check goes to Settings › Agents, an employee with no agent goes to Settings › Employees.
+- Improved: the message box sends on ↩ by default, and ⇧↩ starts a new line. To send with ⌘↩ instead, change Send Messages in Settings › General; a choice you made before stays.
+
 ## 2026.12.09.7
 
 - 改进：团队交付的是报告时，交付卡片直接用报告呈现结果：最上面是报告的标题和「打开」，负责人的回复收进「负责人的回复」，需要时再展开。这一轮只交了报告时，卡片不再显示「没有子任务」「需要你看的：没有」「改了什么」这几栏；有要你决定的事或 Janus 查出的问题时照常列出。
