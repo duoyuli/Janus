@@ -4,6 +4,12 @@ Janus 的版本按日期命名，新版本写在最上面，每节列出这一�
 
 Janus versions are named by date, newest first. Each section lists the changes of that version: what people can see, and bug fixes, performance and stability improvements (internal ones included), in Chinese and then in English. Write the section for a version in `CHANGELOG.md` before releasing it: the `Release` workflow uses that section as the GitHub Release notes and fails when there is no `## <version>` section. A release candidate (RC) gets a section too, titled with its version (`## 2026.11.27-rc.1`); when its changes ship in a stable version, merge those RC sections into the stable one. See [CI and releases](docs/operations/20261101-ci_release.md#release) for the format and the release steps. This file keeps the current month; earlier versions are archived by month in [docs/changelog/](docs/changelog/): [November 2026](docs/changelog/CHANGELOG-2026-11.md).
 
+## 2026.12.09.2
+
+- 修复：改动很大的任务（例如生成了一整个目录、几十万个文件）在「团队」里审阅 diff 时窗口打不开。现在审阅窗口先列出前 500 个文件，顶部可以按路径搜索，其余文件选中或点「显示」时再读；一个文件最多显示前 2000 行，过长的一行截短，完整内容到工作目录查看。审阅意见照常落在原来的那一行上。
+
+- Fixed: reviewing the diff of a run with very large changes (a whole generated directory, hundreds of thousands of files) no longer fails to open. The review window lists the first 500 files with a search by path at the top, and reads the others when one is selected or shown; a file shows its first 2,000 lines, an overlong line is cut short, and the working directory has the rest. Review comments still land on the lines they are about.
+
 ## 2026.12.09
 
 - 改进：清理技术债。编排器里过长的文件和函数按职责拆开：一次尝试的各个阶段、一轮会话里的插话和 Agent 的请求、负责人读到的看板消息、重启后的恢复各自独立，重复的代码合成一处。新增测试覆盖在协作者的会话里直接回答它的提问、提问时结束子任务或接管会话，以及两轮之间送到的消息。行为不变。从源码构建时只保留行号调试信息，构建目录占用的硬盘大幅减少。
