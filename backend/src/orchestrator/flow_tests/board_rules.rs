@@ -99,6 +99,29 @@ async fn submit_names_checks_by_criterion_and_refuses_what_it_cannot_use() {
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 
+/// One thing is handed in per turn: a result after a question replaces the question, and a
+/// question after a result is refused instead of silently dropping it (TA-12).
+#[tokio::test(flavor = "multi_thread")]
+async fn a_question_cannot_replace_a_result_handed_in_the_same_turn() {
+    let h = harness("submit-ask", &[("lead", false), ("m1", true)], json!({ "T1": ["hold:go"] }));
+    let run = start(&h, json!([task("T1", "m1", json!({}))])).await;
+    wait_until(&h.app, &run, "T1 started", |e| task_event(e, "attempt.started", "T1")).await;
+    let (text, err) = tool(&h.app, &run, "T1", "ask", json!({ "text": "用哪个名字？" })).await;
+    assert!(!err, "{text}");
+    let checks = json!([{ "passed": true, "evidence": "看过了", "method": "inspection" }]);
+    let result = json!({ "summary": "做完了", "checks": checks });
+    let (text, err) = tool(&h.app, &run, "T1", "submit", result).await;
+    assert!(!err && text.contains("之前的提问不再转给负责人"), "{text}");
+    let (text, err) = tool(&h.app, &run, "T1", "ask", json!({ "text": "还是想问一下" })).await;
+    assert!(err && text.contains("已经交了结果"), "{text}");
+    std::fs::write(h.dir.join("fake/go"), "").unwrap();
+    wait_until(&h.app, &run, "T1 done", |e| task_event(e, "task.succeeded", "T1")).await;
+    assert!(!events(&h.app, &run).iter().any(|e| e.kind.as_str() == "question.escalated"));
+    finish_lead(&h);
+    wait_delivered(&h.app, &run).await;
+    let _ = std::fs::remove_dir_all(&h.dir);
+}
+
 /// The lead's reply to a task that has not started waits for that task: the collaborator's other
 /// task, started first, does not get it (AT-12).
 #[tokio::test(flavor = "multi_thread")]

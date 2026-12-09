@@ -440,7 +440,7 @@ impl App {
                 asked += 1;
             }
             if asked > 4 || total_pauses > 8 {
-                bail!("连续 4 轮仍在提问，没有完成子任务");
+                bail!("这次尝试已经提问 {asked} 次（停下等回答 {total_pauses} 次），还没有交结果");
             }
             let key = format!("q-{id}-{n}-{round}");
             let (seq, reply) = self.ask_lead(run, ctl, ctx, &key, &q).await?;

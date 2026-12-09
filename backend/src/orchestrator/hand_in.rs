@@ -111,20 +111,27 @@ impl App {
             return Err(tr!(lang, "结果没有收下：\n{list}", "The result was not taken:\n{list}"));
         }
         let mut st = run.st.lock().unwrap();
-        let warned_before =
-            matches!(st.handed.get(task), Some(Handed::Result { attempt: a, warned: true, .. }) if *a == attempt);
+        let before = st.handed.get(task).filter(|h| h.attempt() == attempt);
+        let warned_before = matches!(before, Some(Handed::Result { warned: true, .. }));
+        // A result after a question in the same turn: the agent settled it itself.
+        let dropped = matches!(before, Some(Handed::Question { .. }));
         let warn = !unmet.is_empty() && !warned_before;
         st.handed.insert(task.to_string(), Handed::Result { attempt, result, warned: warned_before || warn });
         drop(st);
+        let dropped = if dropped {
+            lang.pick("之前的提问不再转给负责人。", " Your earlier question no longer goes to the lead.")
+        } else {
+            ""
+        };
         if warn {
             let list = unmet.iter().map(|u| format!("- {u}")).collect::<Vec<_>>().join("\n");
             return Ok(tr!(
                 lang,
-                "已收下，但这些标准你写了没达到：\n{list}\n能修好就修好再交一次，否则结束这一轮。",
-                "Taken, but you reported these criteria as not met:\n{list}\nFix them and hand in once more if you can; otherwise end your turn."
+                "已收下，但这些标准你写了没达到：\n{list}\n能修好就修好再交一次，否则结束这一轮。{dropped}",
+                "Taken, but you reported these criteria as not met:\n{list}\nFix them and hand in once more if you can; otherwise end your turn.{dropped}"
             ));
         }
-        Ok(lang.pick("已收下。结束这一轮就交上了。", "Taken. End your turn to hand it in.").into())
+        Ok(tr!(lang, "已收下。结束这一轮就交上了。{dropped}", "Taken. End your turn to hand it in.{dropped}"))
     }
 
     /// `janus.ask`: a question for the lead. It goes to the lead when the turn ends; the answer
@@ -135,6 +142,17 @@ impl App {
         let Some(question) = Question::of(args) else {
             return Err(lang.pick("text 不能为空", "text cannot be empty").into());
         };
+        // One thing is handed in per turn, and a result taken stays taken: a question after it
+        // would silently drop it.
+        if matches!(run.st.lock().unwrap().handed.get(task), Some(h @ Handed::Result { .. }) if h.attempt() == attempt)
+        {
+            return Err(lang
+                .pick(
+                    "这一轮你已经交了结果，不能再提问。还要负责人决定的事写进结果的 risks，再用 janus.submit 交一次（替换这一份），负责人会看到。",
+                    "You already handed in a result this turn, so you cannot ask now. Put what still needs the lead's decision in the result's risks and hand it in again with janus.submit (it replaces this one); the lead will see it.",
+                )
+                .into());
+        }
         let split = !args["split"].is_null();
         if split {
             self.propose_split(run, task, &args["split"])?;
