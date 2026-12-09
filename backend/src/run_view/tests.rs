@@ -217,10 +217,10 @@ fn messages_are_tracked_until_delivered() {
             .task("T1")
             .data(json!({ "id": "m1", "text": "顺便看看测试" })),
     );
-    assert_eq!(msg(&log.state(), "m1").delivery, "pending");
+    assert_eq!(msg(&log.state(), "m1").delivery, Delivery::Pending);
     log.add(ev("message.routed").to("researcher").task("T1").data(json!({ "id": "m1", "delivery": "queued" })));
     let s = log.state();
-    assert_eq!(msg(&s, "m1").delivery, "queued");
+    assert_eq!(msg(&s, "m1").delivery, Delivery::Queued);
     assert!(msg(&s, "m1").delivered_seq.is_none());
     log.add(ev("message.delivered").to("researcher").task("T1").data(json!({ "ids": ["m1"] })));
     assert_eq!(msg(&log.state(), "m1").delivered_seq, Some(log.events.len() as i64));

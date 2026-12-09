@@ -8,7 +8,7 @@
 use super::turns::Row;
 use super::{MsgView, RunState, Tone, data, list, text, truthy};
 use crate::db::Event;
-use crate::events::EventKind;
+use crate::events::{Delivery, EventKind};
 use crate::lang::{Lang, tr};
 use crate::text::{compact, num};
 use serde::Serialize;
@@ -338,7 +338,7 @@ pub struct Pending {
     pub id: String,
     pub text: String,
     /// How it waits: `pending`, `queued`, `next` or `interrupt`.
-    pub delivery: String,
+    pub delivery: Delivery,
     /// The tray's badge for it.
     pub label: String,
     /// The badge's colour.
@@ -362,15 +362,15 @@ fn in_session(st: &RunState, m: &MsgView, task: Option<&str>, agent: Option<&str
 /// The messages to a conversation still on their way, oldest first; one the person took back is
 /// not on its way any more.
 pub(super) fn pending(st: &RunState, task: Option<&str>, agent: Option<&str>, l: Lang) -> Vec<Pending> {
-    let label = |d: &str| -> Option<(&'static str, Tone)> {
+    let label = |d: Delivery| -> Option<(&'static str, Tone)> {
         Some(match d {
-            "pending" => (l.pick("发送中…", "Sending…"), Tone::Blue),
-            "queued" => (l.pick("排队 · 这一轮结束后发送", "Queued · Sends after this turn"), Tone::Amber),
-            "next" => (l.pick("留言 · 下次会话带给它", "Note · Delivered at its next session"), Tone::Gray),
-            "interrupt" => {
+            Delivery::Pending => (l.pick("发送中…", "Sending…"), Tone::Blue),
+            Delivery::Queued => (l.pick("排队 · 这一轮结束后发送", "Queued · Sends after this turn"), Tone::Amber),
+            Delivery::Next => (l.pick("留言 · 下次会话带给它", "Note · Delivered at its next session"), Tone::Gray),
+            Delivery::Interrupt => {
                 (l.pick("正在打断这一轮，马上送达", "Interrupting this turn to deliver the message"), Tone::Blue)
             }
-            _ => return None,
+            Delivery::Steer | Delivery::Prompt => return None,
         })
     };
     let mut out: Vec<(i64, Pending)> = st
@@ -379,13 +379,13 @@ pub(super) fn pending(st: &RunState, task: Option<&str>, agent: Option<&str>, l:
         .filter(|m| m.delivered_seq.is_none() && m.retracted.is_none())
         .filter(|m| in_session(st, m, task, agent))
         .filter_map(|m| {
-            let (label, tone) = label(&m.delivery)?;
+            let (label, tone) = label(m.delivery)?;
             Some((
                 m.seq,
                 Pending {
                     id: m.id.clone(),
                     text: m.text.clone(),
-                    delivery: m.delivery.clone(),
+                    delivery: m.delivery,
                     label: label.into(),
                     tone,
                 },

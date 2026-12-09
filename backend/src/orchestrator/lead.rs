@@ -4,34 +4,25 @@
 use super::*;
 use crate::lang::{Lang, tr};
 
-wire_enum! {
-    /// What Janus puts in a session's system layer before the person's standing instructions.
-    pub(super) enum SystemPart {
-        /// How to work with Janus and the team: the lead's brief, a collaborator's rules. Only an
-        /// Agent Team session gets it; a chat has the digital employee's instructions alone.
-        Collaboration = "system",
-        /// A chat reopened: its recent exchanges, so the new session knows the conversation.
-        History = "history",
-        /// The digital employee's own standing instructions.
-        Instructions = "instructions",
-    }
+/// What Janus puts in a session's system layer before the person's standing instructions.
+#[derive(Clone, Copy)]
+pub(super) enum SystemPart {
+    /// How to work with Janus and the team: the lead's brief, a collaborator's rules. Only an
+    /// Agent Team session gets it; a chat has the digital employee's instructions alone.
+    Collaboration,
+    /// A chat reopened: its recent exchanges, so the new session knows the conversation.
+    History,
+    /// The digital employee's own standing instructions.
+    Instructions,
 }
 
-wire_enum! {
-    /// Why Janus sent a prompt into a session (`session.prompt`, `data.channel`).
-    pub(super) enum PromptChannel {
-        /// `/goal <goal>`.
-        Goal = "goal",
-        /// What comes next in the lead's session: the person's message, or messages that waited.
-        Followup = "followup",
-        /// Board entries pushed into the lead's running turn.
-        Board = "board",
-        /// Janus asks a lead whose goal does not settle whether it is done.
-        GoalCheck = "goal_check",
-        /// The lead's own session loaded again after a restart: what happened meanwhile.
-        Resume = "resume",
-        /// A collaborator whose turn ended without handing anything in, reminded to hand in.
-        Fix = "fix",
+impl SystemPart {
+    fn channel(self) -> PromptChannel {
+        match self {
+            SystemPart::Collaboration => PromptChannel::System,
+            SystemPart::History => PromptChannel::History,
+            SystemPart::Instructions => PromptChannel::Instructions,
+        }
     }
 }
 
@@ -49,6 +40,8 @@ impl PromptChannel {
             PromptChannel::GoalCheck => "问负责人目标是否已经完成",
             PromptChannel::Resume => "告诉负责人编排器重启过，接着推进目标",
             PromptChannel::Fix => "提醒 Agent 交结果",
+            // Recorded by `record_system`, which names them by what it put in.
+            PromptChannel::System | PromptChannel::History | PromptChannel::Instructions => "向 Agent 注入系统层",
         }
     }
 }
@@ -605,7 +598,7 @@ impl App {
             ev(EventKind::SessionPrompt, "janus", label)
                 .to(ctx.agent)
                 .scope(ctx)
-                .data(json!({ "channel": part.as_str(), "via": via, "session": sid, "prompt": text })),
+                .data(json!({ "channel": part.channel(), "via": via, "session": sid, "prompt": text })),
         );
     }
 
@@ -622,7 +615,7 @@ impl App {
             ev(EventKind::SessionPrompt, "janus", channel.label())
                 .to(ctx.agent)
                 .scope(ctx)
-                .data(json!({ "channel": channel.as_str(), "session": sid, "prompt": prompt })),
+                .data(json!({ "channel": channel, "session": sid, "prompt": prompt })),
         );
     }
 }

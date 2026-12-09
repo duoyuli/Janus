@@ -158,6 +158,63 @@ impl OutputKind {
 }
 
 wire_enum! {
+    /// What a prompt Janus records for a session is (`session.prompt`, `data.channel`): a part of
+    /// the system layer, or a prompt sent into the session and why.
+    pub enum PromptChannel {
+        /// System layer: how to work with Janus and the team (the lead's brief, a collaborator's
+        /// rules). Only an Agent Team session gets it.
+        System = "system",
+        /// System layer: a reopened chat's recent exchanges.
+        History = "history",
+        /// System layer: the digital employee's own standing instructions.
+        Instructions = "instructions",
+        /// `/goal <goal>`.
+        Goal = "goal",
+        /// What comes next in the lead's session: the person's message, or messages that waited.
+        Followup = "followup",
+        /// Board entries pushed into the lead's running turn.
+        Board = "board",
+        /// Janus asks a lead whose goal does not settle whether it is done.
+        GoalCheck = "goal_check",
+        /// The lead's own session loaded again after a restart: what happened meanwhile.
+        Resume = "resume",
+        /// A collaborator whose turn ended without handing anything in, reminded to hand in.
+        Fix = "fix",
+    }
+}
+
+impl PromptChannel {
+    /// A part of the system layer, not a prompt sent into a turn.
+    pub fn in_system_layer(self) -> bool {
+        matches!(self, PromptChannel::System | PromptChannel::History | PromptChannel::Instructions)
+    }
+
+    /// The channel `session.prompt` data names, if it names one Janus knows.
+    pub fn of(d: &serde_json::Value) -> Option<PromptChannel> {
+        d["channel"].as_str().and_then(PromptChannel::parse)
+    }
+}
+
+wire_enum! {
+    /// How a sent message goes into a session: `pending` on the message as it is sent
+    /// (`user.message`), then how a session took it (`message.routed`, `data.delivery`).
+    pub enum Delivery {
+        /// Sent; no session has taken it yet.
+        Pending = "pending",
+        /// Joined the running turn.
+        Steer = "steer",
+        /// Waits for the running turn to end.
+        Queued = "queued",
+        /// Stopped the running turn and goes in right after it.
+        Interrupt = "interrupt",
+        /// A turn of its own.
+        Prompt = "prompt",
+        /// Left for the agent's next session.
+        Next = "next",
+    }
+}
+
+wire_enum! {
     /// Why a task failed (`task.failed` `data.reason`): which way it went to the lead.
     pub enum FailReason {
         /// Its result did not pass the acceptance check: another attempt would hand in the same.

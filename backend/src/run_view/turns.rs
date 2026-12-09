@@ -11,7 +11,7 @@
 use super::board::Conflict;
 use super::{RunState, data, list, text, truthy};
 use crate::db::Event;
-use crate::events::EventKind;
+use crate::events::{Delivery, EventKind, PromptChannel};
 use crate::lang::{Lang, tr};
 use serde::Serialize;
 use serde_json::Value;
@@ -43,17 +43,17 @@ pub(super) fn role(e: &Event) -> Role {
     match e.kind() {
         EventKind::RunCreated | EventKind::AttemptStarted | EventKind::LoopWoke => Role::Section,
         EventKind::ContextHandoff => Role::Injected,
-        EventKind::SessionPrompt => match d["channel"].as_str().unwrap_or("") {
+        EventKind::SessionPrompt => match PromptChannel::of(d) {
             // The system layer: how to work with the team, the employee's own instructions, a
             // reopened chat's recent exchanges.
-            "system" | "instructions" | "history" => Role::Injected,
+            Some(c) if c.in_system_layer() => Role::Injected,
             // Pushed into the turn already running, like a message cut into it.
-            "board" => Role::Pinned,
+            Some(PromptChannel::Board) => Role::Pinned,
             _ => Role::Opener,
         },
         EventKind::UserMessage => Role::Opener,
         EventKind::MessageRouted => {
-            if d["delivery"] == "steer" {
+            if super::delivery_of(d) == Some(Delivery::Steer) {
                 Role::Pinned
             } else {
                 Role::Opener
@@ -107,7 +107,7 @@ fn visible(e: &Event, st: &RunState, conflicts: &[&Event]) -> bool {
             if !present(&d["ids"]) {
                 return true;
             }
-            super::texts(&d["ids"]).iter().any(|id| msg(id).is_some_and(|m| m.delivery != "steer"))
+            super::texts(&d["ids"]).iter().any(|id| msg(id).is_some_and(|m| m.delivery != Delivery::Steer))
         }
         _ => true,
     }
@@ -597,7 +597,7 @@ fn waits_only(t: &Turn<'_>) -> bool {
             // Its status, and what Janus pushed into the wait (the team's posts say it).
             Role::Pinned => {
                 e.kind() == EventKind::AgentStatus
-                    || (e.kind() == EventKind::SessionPrompt && data(e)["channel"] == "board")
+                    || (e.kind() == EventKind::SessionPrompt && PromptChannel::of(data(e)) == Some(PromptChannel::Board))
             }
             Role::Message | Role::Section => false,
         };

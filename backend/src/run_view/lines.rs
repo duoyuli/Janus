@@ -9,7 +9,7 @@ use super::card::{Pill, Tone};
 use super::words::Words;
 use super::{MsgView, RunState, goal_title, image_paths, list, text, texts, truthy, visible_text};
 use crate::db::Event;
-use crate::events::EventKind;
+use crate::events::{Delivery, EventKind, PromptChannel};
 use crate::lang::{Lang, tr};
 use crate::status::{ChatDir, ChatPlace, ChatWith, RunKind, StatusNote, StopReason};
 use crate::text::{Clock, clip, duration};
@@ -593,12 +593,12 @@ fn line(c: &Ctx<'_>, e: &Event, woke: Option<i64>) -> Option<Line> {
         }
         EventKind::TaskConflict => conflict_line(c, e, d),
         EventKind::UserMessage => {
-            let via = match text(&d["delivery"]).as_str() {
-                "steer" => l.pick("插话 · 已插进这一轮", "Steered into this turn"),
-                "queued" => l.pick("排队 · 这一轮结束后发送", "Queued · Sends after this turn"),
-                "prompt" => l.pick("作为新一轮发送", "Sent as a new turn"),
-                "next" => l.pick("留言 · 下次会话带给它", "Note · Delivered at its next session"),
-                _ => "",
+            let via = match super::delivery_of(d) {
+                Some(Delivery::Steer) => l.pick("插话 · 已插进这一轮", "Steered into this turn"),
+                Some(Delivery::Queued) => l.pick("排队 · 这一轮结束后发送", "Queued · Sends after this turn"),
+                Some(Delivery::Prompt) => l.pick("作为新一轮发送", "Sent as a new turn"),
+                Some(Delivery::Next) => l.pick("留言 · 下次会话带给它", "Note · Delivered at its next session"),
+                Some(Delivery::Pending | Delivery::Interrupt) | None => "",
             };
             let images = image_paths(d);
             Some(Line::Bubbles { items: vec![bubble(&text(&d["text"]), images, via.into(), false)] })
@@ -751,15 +751,15 @@ fn prompt_line(c: &Ctx<'_>, d: &Value) -> Option<Line> {
         l.pick("系统提示", "System Prompt")
     };
     let run_kind = st.run.kind;
-    let (label, hint) = match text(&d["channel"]).as_str() {
-        "instructions" => (
+    let (label, hint) = match PromptChannel::of(d) {
+        Some(PromptChannel::Instructions) => (
             tr!(l, "数字员工的指令 · {via}", "Digital Employee Instructions · {via}"),
             l.pick(
                 "数字员工的指令 + Agent 的自定义提示词。一对一对话只带这一份。",
                 "The digital employee's instructions plus the Agent's custom prompt. A one-on-one chat gets only this.",
             ),
         ),
-        "system" => match run_kind {
+        Some(PromptChannel::System) => match run_kind {
             RunKind::Loop => (
                 tr!(l, "值班的工作方式 · {via}", "How a Loop works · {via}"),
                 l.pick(
@@ -782,7 +782,7 @@ fn prompt_line(c: &Ctx<'_>, d: &Value) -> Option<Line> {
                 ),
             ),
         },
-        "history" => (
+        Some(PromptChannel::History) => (
             tr!(l, "之前的对话 · {via}", "Earlier Conversation · {via}"),
             l.pick(
                 "重开对话时带上最近的聊天，接着聊。",
@@ -791,21 +791,21 @@ fn prompt_line(c: &Ctx<'_>, d: &Value) -> Option<Line> {
         ),
         other => {
             let label = match other {
-                "goal" => l.pick("目标提示", "Goal Prompt"),
-                "followup" => l.pick("继续提示", "Resume Prompt"),
-                "fix" => l.pick(
+                Some(PromptChannel::Goal) => l.pick("目标提示", "Goal Prompt"),
+                Some(PromptChannel::Followup) => l.pick("继续提示", "Resume Prompt"),
+                Some(PromptChannel::Fix) => l.pick(
                     "提醒交结果 · 这一轮结束了还没交",
                     "Reminded to hand in · the turn ended without a result",
                 ),
-                "board" => l.pick(
+                Some(PromptChannel::Board) => l.pick(
                     "看板推送 · 插入正在进行的这一轮",
                     "Board Update · Steered into the Active Turn",
                 ),
-                "goal_check" => l.pick(
+                Some(PromptChannel::GoalCheck) => l.pick(
                     "目标确认 · 负责人停了，但目标还没完成",
                     "Goal check · The lead stopped, but the goal isn't done",
                 ),
-                "resume" => l.pick(
+                Some(PromptChannel::Resume) => l.pick(
                     "恢复会话 · 从中断处接着推进目标",
                     "Session Restored · Continuing the Goal Where It Stopped",
                 ),
@@ -848,7 +848,7 @@ fn routed_line(c: &Ctx<'_>, d: &Value) -> Option<Line> {
     let st = c.st;
     let m = st.msgs.iter().find(|m| m.id == text(&d["id"]))?;
     let lead = m.by == "lead";
-    let item = if text(&d["delivery"]) == "steer" {
+    let item = if super::delivery_of(d) == Some(Delivery::Steer) {
         let who = if lead { l.pick("负责人插话", "Lead Steering") } else { l.pick("插话", "Steer") };
         let state = if m.delivered_seq.is_some() {
             l.pick("Agent 已读到", "Seen by the Agent")
@@ -877,12 +877,12 @@ fn delivered_line(c: &Ctx<'_>, d: &Value) -> Option<Line> {
     let items = texts(&d["ids"])
         .iter()
         .filter_map(|id| st.msgs.iter().find(|m| &m.id == id))
-        .filter(|m| m.delivery != "steer")
+        .filter(|m| m.delivery != Delivery::Steer)
         .map(|m| {
             let by = if m.by == "lead" { l.pick("负责人 · ", "Lead · ") } else { "" };
-            let how = match m.delivery.as_str() {
-                "next" => l.pick("留言 · 这次会话开始时已带上", "Note · Delivered when this session started"),
-                "interrupt" => l.pick("插话 · 打断上一轮后立刻送达", "Interrupted the previous turn and delivered"),
+            let how = match m.delivery {
+                Delivery::Next => l.pick("留言 · 这次会话开始时已带上", "Note · Delivered when this session started"),
+                Delivery::Interrupt => l.pick("插话 · 打断上一轮后立刻送达", "Interrupted the previous turn and delivered"),
                 _ => l.pick("排队 · 这一轮结束后发送", "Queued · Sends after this turn"),
             };
             bubble(&m.text, m.images.clone(), taken_back(m, l).unwrap_or(format!("{by}{how}")), false)

@@ -6,25 +6,10 @@ use super::*;
 use crate::lang::Lang;
 use crate::run_view::{MsgView, Retraction};
 
-wire_enum! {
-    /// How a sent message went into a session (`message.routed`, `data.delivery`).
-    pub(super) enum Delivery {
-        /// Joined the running turn.
-        Steer = "steer",
-        /// Waits for the running turn to end.
-        Queued = "queued",
-        /// Stopped the running turn and goes in right after it.
-        Interrupt = "interrupt",
-        /// A turn of its own.
-        Prompt = "prompt",
-        /// Left for the agent's next session.
-        Next = "next",
-    }
-}
-
 impl Delivery {
     fn label(self) -> &'static str {
         match self {
+            Delivery::Pending => "发出，还没有会话接手",
             Delivery::Steer => "插入到正在进行的这一轮",
             Delivery::Queued => "排队：这一轮结束后发送",
             Delivery::Interrupt => "打断正在进行的这一轮，立即发送",
@@ -33,10 +18,10 @@ impl Delivery {
         }
     }
 
-    /// Whether a recorded `delivery` means the message reached the agent in that turn, so a
-    /// resumed run does not send it again.
-    pub(super) fn reached_turn(recorded: &str) -> bool {
-        recorded == Delivery::Steer.as_str() || recorded == Delivery::Prompt.as_str()
+    /// Whether a message that went in this way reached the agent in that turn, so a resumed run
+    /// does not send it again.
+    pub(super) fn reached_turn(self) -> bool {
+        matches!(self, Delivery::Steer | Delivery::Prompt)
     }
 }
 
@@ -261,7 +246,7 @@ impl App {
             return self.retract(&run, id, to);
         }
         let (m, first) = self.check_retract(run_id, id, to)?;
-        let read = m.delivered_seq.is_some() || Delivery::reached_turn(&m.delivery);
+        let read = m.delivered_seq.is_some() || m.delivery.reached_turn();
         self.record(run_id, retracted_event(&m.to, &m.to, &to.task, 0, Taken { id, read, stopped: false }))?;
         if first {
             self.db.set_run_goal(run_id, "")?;
@@ -414,7 +399,7 @@ pub(super) fn routed_event(agent: &str, task: &str, n: i64, id: &str, delivery: 
 /// `user.message` for a message as it is sent, and its id.
 fn message_event(actor: &str, to: &str, task: &str, text: &str, images: &[Value]) -> (String, Ev) {
     let id = crate::util::new_id("m");
-    let mut data = json!({ "id": id, "text": text, "delivery": "pending" });
+    let mut data = json!({ "id": id, "text": text, "delivery": Delivery::Pending });
     if !images.is_empty() {
         data["images"] = json!(images);
     }

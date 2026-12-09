@@ -548,12 +548,12 @@ pub(super) fn last_lead_session(events: &[Event]) -> Option<String> {
 /// a different one as a system prompt change). A session recorded twice keeps its last layer.
 // @project-doc docs/interfaces/20261031-acp_integration.md#standing_instructions
 pub(super) fn recorded_system(events: &[Event], sid: &str) -> Option<String> {
-    let mut parts: Vec<(&str, &str)> = vec![];
+    let mut parts: Vec<(Option<PromptChannel>, &str)> = vec![];
     for d in events.iter().rev().filter(|e| e.kind() == EventKind::SessionPrompt).filter_map(|e| e.data.as_ref()) {
         if d["session"].as_str() != Some(sid) || !d["via"].is_string() {
             continue;
         }
-        let channel = d["channel"].as_str().unwrap_or_default();
+        let channel = PromptChannel::of(d);
         if parts.iter().any(|(c, _)| *c == channel) {
             break;
         }

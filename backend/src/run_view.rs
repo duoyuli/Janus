@@ -36,7 +36,7 @@ mod turns;
 mod words;
 
 use crate::db::Event;
-use crate::events::{EventKind, OutputKind};
+use crate::events::{Delivery, EventKind, OutputKind, PromptChannel};
 use crate::lang::Lang;
 use crate::status::{AgentPhase, RunKind, RunStatus, StatusNote};
 use crate::wire::wire_enum;
@@ -204,7 +204,7 @@ impl Fold {
                 .shown
                 .values()
                 .filter(|e| e.kind() == EventKind::SessionPrompt && e.task.is_none())
-                .filter(|e| e.data.as_ref().is_some_and(|d| d["channel"] == "board"))
+                .filter(|e| e.data.as_ref().and_then(PromptChannel::of) == Some(PromptChannel::Board))
                 .map(|e| e.seq)
                 .collect();
             feed::merge(&mut lead.rows, &posts, &pushes);
@@ -618,8 +618,9 @@ fn verdict(v: &Value) -> Option<String> {
 }
 
 /// How a message went into a session (`messages::Delivery`).
-fn is_delivery(s: &str) -> bool {
-    ["pending", "steer", "queued", "interrupt", "prompt", "next"].contains(&s)
+/// How a message went in, as its event records it; none when it names no way Janus knows.
+pub(super) fn delivery_of(d: &Value) -> Option<Delivery> {
+    d["delivery"].as_str().and_then(Delivery::parse)
 }
 
 /// The stored paths of a goal's or a message's images.

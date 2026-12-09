@@ -124,7 +124,9 @@ impl SessionTurn {
             EventKind::SessionInterrupted if truthy(&d["finish"]) => self,
             EventKind::SessionInterrupted => SessionTurn { person: true, idle: self.idle },
             EventKind::AgentStatus if d["turn"] == "idle" => self.with_idle(true),
-            EventKind::UserMessage | EventKind::MessageRouted if d["delivery"] == "prompt" => self.with_idle(false),
+            EventKind::UserMessage | EventKind::MessageRouted if delivery_of(d) == Some(Delivery::Prompt) => {
+                self.with_idle(false)
+            }
             EventKind::MessageDelivered => self.with_idle(false),
             _ => self,
         }
@@ -388,8 +390,8 @@ pub struct MsgView {
     pub seq: i64,
     /// Stored paths of the images sent with it.
     pub images: Vec<String>,
-    /// How it went in (`messages::Delivery`), `pending` until the server routed it.
-    pub delivery: String,
+    /// How it went in, `pending` until a session took it.
+    pub delivery: Delivery,
     pub routed_task: Option<String>,
     pub routed_seq: Option<i64>,
     pub delivered_seq: Option<i64>,
@@ -759,15 +761,15 @@ impl RunState {
             }
             EventKind::UserMessage => self.on_user_message(e, d),
             EventKind::MessageRouted => {
-                let delivery = text(&d["delivery"]);
+                let delivery = delivery_of(d);
                 if let Some(m) = self.msg_mut(&text(&d["id"])) {
-                    if is_delivery(&delivery) {
-                        m.delivery = delivery.clone();
+                    if let Some(delivery) = delivery {
+                        m.delivery = delivery;
                     }
                     m.routed_task = e.task.clone();
                     m.routed_seq = Some(e.seq);
                 }
-                if delivery == "prompt" {
+                if delivery == Some(Delivery::Prompt) {
                     self.prompted(e, d);
                 }
             }
@@ -897,7 +899,7 @@ impl RunState {
                 }
             }
             EventKind::SessionPrompt => {
-                if d["channel"] == "fix"
+                if PromptChannel::of(d) == Some(PromptChannel::Fix)
                     && let Some(x) = t.as_deref().and_then(|id| self.task_mut(id))
                 {
                     x.status = TaskShown::Running;
@@ -1053,13 +1055,13 @@ impl RunState {
                 task: e.task.clone(),
                 seq: e.seq,
                 images: image_paths(d),
-                delivery: "pending".into(),
+                delivery: Delivery::Pending,
                 routed_task: None,
                 routed_seq: None,
                 delivered_seq: None,
                 retracted: None,
             });
-        } else if d["delivery"] == "prompt" {
+        } else if delivery_of(d) == Some(Delivery::Prompt) {
             self.prompted(e, d);
         }
     }

@@ -9,7 +9,7 @@ use super::card::Tone;
 use super::turns::{self, Row};
 use super::{RunState, SessionTurn, text};
 use crate::db::Event;
-use crate::events::EventKind;
+use crate::events::{EventKind, PromptChannel};
 use crate::lang::{Lang, tr};
 use crate::status::{RunKind, RunStatus};
 use serde::Serialize;
@@ -100,7 +100,7 @@ impl SessionFold {
 
     pub(super) fn apply(&mut self, e: &Event, d: &Value) {
         let kind = e.kind();
-        if kind == EventKind::SessionPrompt && d["channel"] == "followup" {
+        if kind == EventKind::SessionPrompt && PromptChannel::of(d) == Some(PromptChannel::Followup) {
             self.followups.push(e.seq);
         }
         let shown = SHOWN.contains(&kind) || (kind == EventKind::AgentStatus && d["turn"] == "idle");
