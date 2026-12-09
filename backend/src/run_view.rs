@@ -587,6 +587,11 @@ pub fn text(v: &Value) -> String {
     }
 }
 
+/// An event's data, null when it has none.
+fn data(e: &Event) -> &Value {
+    e.data.as_ref().unwrap_or(&Value::Null)
+}
+
 /// An array field's items as text.
 pub fn texts(v: &Value) -> Vec<String> {
     list(v).iter().map(text).collect()

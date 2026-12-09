@@ -3,7 +3,7 @@
 //! kind's title in the person's language.
 // @project-doc docs/architecture/20261031-frontend.md#event_derivation
 
-use super::{Request, RequestKind, RunState, TaskShown, text, texts, truthy};
+use super::{Request, RequestKind, RunState, TaskShown, data, text, texts, truthy};
 use crate::db::Event;
 use crate::events::EventKind;
 use crate::status::RunStatus;
@@ -218,14 +218,42 @@ pub struct BoardFacts {
     pub open: Vec<OpenFact>,
 }
 
+/// A `task.conflict`: two tasks (or a task and the lead) changing the same files, or one stepping
+/// on files another owns (`owned`).
 #[derive(Clone, Debug)]
-struct Conflict {
+pub(super) struct Conflict {
     seq: i64,
     task: String,
     other: String,
     paths: Vec<String>,
     owned: bool,
     by_lead: bool,
+}
+
+impl Conflict {
+    pub(super) fn of(e: &Event) -> Option<Conflict> {
+        let d = data(e);
+        Some(Conflict {
+            seq: e.seq,
+            task: e.task.clone()?,
+            other: text(&d["other"]),
+            paths: texts(&d["paths"]),
+            owned: truthy(&d["owned"]),
+            by_lead: truthy(&d["byLead"]),
+        })
+    }
+
+    /// A shared edit that an overstep between the same two already covers says nothing more:
+    /// the board and the conversation show only the overstep (TA-35).
+    pub(super) fn covered(&self, all: &[Conflict]) -> bool {
+        !self.owned
+            && all.iter().any(|o| {
+                o.owned
+                    && o.by_lead == self.by_lead
+                    && HashSet::from([&o.task, &o.other]) == HashSet::from([&self.task, &self.other])
+                    && self.paths.iter().all(|p| o.paths.contains(p))
+            })
+    }
 }
 
 /// What the board keeps while the events go by, besides the run's state.
@@ -282,18 +310,7 @@ impl BoardFold {
                 // Why, as the system said it; the entry's title says what happened in the reader's language.
                 self.loop_notice = Some((e.seq, e.ts, OpenKind::LoopFailed, text(&d["error"]), vec![]))
             }
-            EventKind::TaskConflict => {
-                if e.task.is_some() {
-                    self.conflicts.push(Conflict {
-                        seq: e.seq,
-                        task,
-                        other: text(&d["other"]),
-                        paths: texts(&d["paths"]),
-                        owned: truthy(&d["owned"]),
-                        by_lead: truthy(&d["byLead"]),
-                    });
-                }
-            }
+            EventKind::TaskConflict => self.conflicts.extend(Conflict::of(e)),
             EventKind::TaskSplitRequested => {
                 let reason = d["reason"].as_str().map(str::to_owned).unwrap_or_else(|| e.text.clone());
                 if e.task.is_some() {
@@ -364,17 +381,7 @@ impl BoardFold {
     fn lead_facts(&self, st: &RunState, open: &mut Vec<OpenFact>) {
         let status = |task: &str| st.task(task).map(|t| t.status);
         let agent = |task: &str| st.task(task).map(|t| t.agent.clone()).unwrap_or_default();
-        // A shared edit that an overstep already covers is the same fact: keep the overstep.
-        let covered = |c: &Conflict| {
-            !c.owned
-                && self.conflicts.iter().any(|o| {
-                    o.owned
-                        && o.by_lead == c.by_lead
-                        && HashSet::from([&o.task, &o.other]) == HashSet::from([&c.task, &c.other])
-                        && c.paths.iter().all(|p| o.paths.contains(p))
-                })
-        };
-        for c in self.conflicts.iter().filter(|c| !covered(c)) {
+        for c in self.conflicts.iter().filter(|c| !c.covered(&self.conflicts)) {
             let kind = if c.owned { OpenKind::Overstep } else { OpenKind::Conflict };
             let fact = if c.by_lead {
                 if status(&c.task).is_none_or(TaskShown::is_ended) {

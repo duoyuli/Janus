@@ -84,22 +84,14 @@ impl App {
                 out.push(tr!(lang, "交接说明：{h}", "Handoff: {h}"));
             }
             let totals = Summary::of_in(&t.def.accept, &r.checks, lang);
-            let (passed, criteria, counts) = (totals.passed, totals.criteria, totals.counts(lang));
+            let (passed, criteria) = (totals.passed, totals.criteria);
             let checks = r.checks.iter().map(|c| format!("\n  {}", c.line(lang))).collect::<String>();
             out.push(tr!(
                 lang,
                 "逐条验收（{criteria} 条，通过 {passed} 条）：{checks}",
                 "Checks ({criteria} criteria, {passed} passed):{checks}"
             ));
-            out.push(tr!(lang, "证据方法：{counts}", "Evidence methods: {counts}"));
-            if !totals.reminders.is_empty() {
-                let reminders = totals.reminders.join(item_sep(lang));
-                out.push(tr!(
-                    lang,
-                    "提醒（不影响是否通过）：{reminders}",
-                    "Reminders (they do not affect passing): {reminders}"
-                ));
-            }
+            out.extend(totals.method_lines(&totals.reminders.join(item_sep(lang)), lang));
             if !r.evidence.is_empty() {
                 let evidence = bullets(&r.evidence, "");
                 out.push(tr!(lang, "其他证据：\n{evidence}", "Other evidence:\n{evidence}"));

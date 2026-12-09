@@ -149,18 +149,20 @@ pub fn check(new: &mut [TaskDef], board: &[(TaskDef, TaskStatus)], errors: &mut 
     let deps: HashMap<&str, &[String]> = all.iter().map(|(id, d)| (*id, d.deps.as_slice())).collect();
     let upstream = |id: &str| upstream_of(id, &deps);
     let ups: HashMap<&str, HashSet<String>> = open.iter().map(|d| (d.id.as_str(), upstream(&d.id))).collect();
-    // The dependency a verifier or continuation gets on its target must not close a loop.
-    for d in new.iter() {
-        for target in [d.verifies.as_deref(), d.continues.as_deref()].into_iter().flatten() {
-            if target != d.id && upstream(target).contains(&d.id) {
-                let id = &d.id;
-                errors.push(tr!(
-                    lang,
-                    "子任务 {id}：它关联的 {target} 依赖它，依赖之间有环",
-                    "Subtask {id}: {target}, which it refers to, depends on it, so the dependencies form a cycle"
-                ));
-            }
-        }
+    // No new task may be its own upstream, through the dependencies it names or the one a
+    // verifier or continuation gets on its target; only new tasks can close a loop, as the
+    // board's earlier tasks never depend on them. One check for both (TA-35).
+    for d in new.iter().filter(|d| upstream(&d.id).contains(&d.id)) {
+        let id = &d.id;
+        let refers = [d.verifies.as_deref(), d.continues.as_deref()].into_iter().flatten();
+        errors.push(match refers.into_iter().find(|t| *t != id && upstream(t).contains(id)) {
+            Some(target) => tr!(
+                lang,
+                "子任务 {id}：它关联的 {target} 依赖它，依赖之间有环",
+                "Subtask {id}: {target}, which it refers to, depends on it, so the dependencies form a cycle"
+            ),
+            None => tr!(lang, "子任务 {id}：依赖之间有环", "Subtask {id}: the dependencies form a cycle"),
+        });
     }
     let fresh: HashSet<&str> = new.iter().map(|d| d.id.as_str()).collect();
     for (i, a) in open.iter().enumerate() {
@@ -476,6 +478,9 @@ mod tests {
         assert!(e.iter().any(|x| x.contains("V3") && x.contains("不能验证自己")), "{e:?}");
         let e = errors(&mut [def("T1", "m1", &["V1"], &[], None), def("V1", "m2", &[], &[], Some("T1"))], &[]);
         assert!(e.iter().any(|x| x.contains("有环")), "{e:?}");
+        // A loop through the dependencies the tasks name is caught by the same check.
+        let e = errors(&mut [def("T1", "m1", &["T2"], &[], None), def("T2", "m2", &["T1"], &[], None)], &[]);
+        assert!(e.iter().any(|x| x.contains("T1") && x.contains("依赖之间有环")), "{e:?}");
         // It may verify a task from an earlier orchestration.
         let board = [(def("T1", "m1", &[], &[], None), TaskStatus::Succeeded)];
         assert!(errors(&mut [def("V1", "m2", &[], &[], Some("T1"))], &board).is_empty());

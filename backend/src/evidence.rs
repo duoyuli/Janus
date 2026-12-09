@@ -234,6 +234,22 @@ impl Summary {
             parts.join(lang.pick("、", ", "))
         }
     }
+
+    /// The evidence-method line, then the reminders line when `reminders` (already joined: the
+    /// board entry clips them, the task's detail does not) has any, as the lead reads them under
+    /// a result in both places.
+    pub fn method_lines(&self, reminders: &str, lang: Lang) -> Vec<String> {
+        let counts = self.counts(lang);
+        let mut lines = vec![tr!(lang, "证据方法：{counts}", "Evidence methods: {counts}")];
+        if !reminders.is_empty() {
+            lines.push(tr!(
+                lang,
+                "提醒（不影响是否通过）：{reminders}",
+                "Reminders (they do not affect passing): {reminders}"
+            ));
+        }
+        lines
+    }
 }
 
 wire_enum! {

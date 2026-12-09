@@ -332,9 +332,7 @@ impl App {
         let instructions = text("instructions");
         let note = text("note");
         let from = text("from");
-        let accept: Option<Vec<String>> = args["accept"].as_array().map(|a| {
-            a.iter().filter_map(|x| x.as_str().map(|s| s.trim().to_string())).filter(|s| !s.is_empty()).collect()
-        });
+        let accept = args["accept"].is_array().then(|| strings(&args["accept"]));
         if accept.as_ref().is_some_and(|a| a.is_empty()) {
             return Err(tr!(
                 lang,
@@ -764,10 +762,7 @@ impl App {
     pub(super) fn board_cancel(&self, run: &Arc<Run>, args: &Value) -> std::result::Result<String, String> {
         let lang = run.lang;
         let reason = args["reason"].as_str().unwrap_or("").trim().to_string();
-        let wanted: Vec<String> = args["tasks"]
-            .as_array()
-            .map(|a| a.iter().filter_map(|x| x.as_str().map(|s| s.trim().to_string())).collect())
-            .unwrap_or_default();
+        let wanted = strings(&args["tasks"]);
         if wanted.is_empty() {
             return Err(tr!(lang, "tasks 不能为空", "tasks cannot be empty"));
         }

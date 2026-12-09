@@ -451,14 +451,8 @@ fn succeeded_entry(
         "\n  验收标准：{criteria} 条，通过 {passed} 条",
         "\n  Acceptance criteria: {criteria}, {passed} passed"
     ));
-    let counts = totals.counts(lang);
-    msg.push_str(&tr!(lang, "\n  证据方法：{counts}", "\n  Evidence methods: {counts}"));
-    if !reminders.is_empty() {
-        msg.push_str(&tr!(
-            lang,
-            "\n  提醒（不影响是否通过）：{reminders}",
-            "\n  Reminders (they do not affect passing): {reminders}"
-        ));
+    for line in totals.method_lines(&reminders, lang) {
+        msg.push_str(&format!("\n  {line}"));
     }
     if !checks.is_empty() {
         let checks = checks.join(item_sep(lang));

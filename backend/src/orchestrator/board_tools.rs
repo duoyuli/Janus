@@ -225,6 +225,16 @@ impl LeadTool {
     }
 }
 
+/// The strings of a tool's array argument, trimmed, without the empty ones; none when it is not
+/// an array.
+pub(super) fn strings(v: &Value) -> Vec<String> {
+    v.as_array()
+        .map(|a| {
+            a.iter().filter_map(|x| x.as_str().map(str::trim)).filter(|s| !s.is_empty()).map(str::to_owned).collect()
+        })
+        .unwrap_or_default()
+}
+
 /// What one collaborator call may put on the board: enough for any real report, not enough to
 /// flood the database or the lead's context (AT-17). The tools' schemas state them too.
 pub(super) const POST_MAX_CHARS: usize = 8000;
@@ -427,16 +437,6 @@ pub(super) fn validate_orchestration(
                 "{label}: assignee `{assignee}` is not a collaborator; choose from: {choices}"
             ));
         }
-        let strings = |v: &Value| -> Vec<String> {
-            v.as_array()
-                .map(|a| {
-                    a.iter()
-                        .filter_map(|x| x.as_str().map(|s| s.trim().to_string()))
-                        .filter(|s| !s.is_empty())
-                        .collect()
-                })
-                .unwrap_or_default()
-        };
         let accept = strings(&t["accept"]);
         if accept.is_empty() {
             errors.push(tr!(lang, "{label}：缺少 accept", "{label}: accept is missing"));
@@ -477,26 +477,6 @@ pub(super) fn validate_orchestration(
                 ));
             }
         }
-    }
-    // Only the new tasks can form a cycle: the board's earlier tasks never depend on them.
-    let mut indegree: HashMap<&str, usize> = defs.iter().map(|d| (d.id.as_str(), 0)).collect();
-    for d in &defs {
-        *indegree.get_mut(d.id.as_str()).unwrap() += d.deps.iter().filter(|x| ids.contains(x)).count();
-    }
-    let mut queue: Vec<&str> = indegree.iter().filter(|(_, n)| **n == 0).map(|(id, _)| *id).collect();
-    let mut seen = 0;
-    while let Some(id) = queue.pop() {
-        seen += 1;
-        for d in defs.iter().filter(|d| d.deps.iter().any(|x| x == id)) {
-            let n = indegree.get_mut(d.id.as_str()).unwrap();
-            *n -= 1;
-            if *n == 0 {
-                queue.push(d.id.as_str());
-            }
-        }
-    }
-    if seen != defs.len() && errors.is_empty() {
-        errors.push(tr!(lang, "依赖之间有环", "The dependencies form a cycle"));
     }
     if errors.is_empty() {
         crate::teamwork::check(&mut defs, board, &mut errors, lang);

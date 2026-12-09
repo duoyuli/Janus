@@ -8,13 +8,14 @@
 //! applies its clicks and never regroups the events.
 // @project-doc docs/architecture/20261206-macos_run_page.md#session_turns
 
-use super::{RunState, list, text, truthy};
+use super::board::Conflict;
+use super::{RunState, data, list, text, truthy};
 use crate::db::Event;
 use crate::events::EventKind;
 use crate::lang::{Lang, tr};
 use serde::Serialize;
 use serde_json::Value;
-use std::collections::{BTreeSet, HashSet};
+use std::collections::HashSet;
 
 /// What an event is to a turn.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -31,10 +32,6 @@ pub(super) enum Role {
     Message,
     /// The rest of the agent's work: thinking, status, switches, board notes.
     Work,
-}
-
-fn data(e: &Event) -> &Value {
-    e.data.as_ref().unwrap_or(&Value::Null)
 }
 
 fn present(v: &Value) -> bool {
@@ -99,20 +96,8 @@ fn visible(e: &Event, st: &RunState, conflicts: &[&Event]) -> bool {
         }
         // Stepping on another task's files says more than "both edited it": show only that.
         EventKind::TaskConflict => {
-            if truthy(&d["owned"]) {
-                return true;
-            }
-            let pair = |x: &Event| -> BTreeSet<String> {
-                [x.task.clone().unwrap_or_default(), text(&data(x)["other"])].into_iter().collect()
-            };
-            let paths: HashSet<String> = super::texts(&d["paths"]).into_iter().collect();
-            !conflicts.iter().any(|x| {
-                let xd = data(x);
-                truthy(&xd["owned"]) && pair(x) == pair(e) && {
-                    let theirs: HashSet<String> = super::texts(&xd["paths"]).into_iter().collect();
-                    paths.is_subset(&theirs)
-                }
-            })
+            let all: Vec<Conflict> = conflicts.iter().filter_map(|x| Conflict::of(x)).collect();
+            Conflict::of(e).is_none_or(|c| !c.covered(&all))
         }
         EventKind::MessageRouted => {
             msg(&text(&d["id"])).is_some() && ["steer", "prompt"].contains(&text(&d["delivery"]).as_str())

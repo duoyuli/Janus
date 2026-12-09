@@ -6,17 +6,13 @@
 // @project-doc docs/architecture/20261206-macos_run_page.md#session_view
 
 use super::turns::Row;
-use super::{MsgView, RunState, Tone, list, text, truthy};
+use super::{MsgView, RunState, Tone, data, list, text, truthy};
 use crate::db::Event;
 use crate::events::EventKind;
 use crate::lang::{Lang, tr};
 use crate::text::{compact, num};
 use serde::Serialize;
 use serde_json::Value;
-
-fn data(e: &Event) -> &Value {
-    e.data.as_ref().unwrap_or(&Value::Null)
-}
 
 /// One step of the agent's plan.
 #[derive(Clone, Debug, PartialEq, Serialize)]
