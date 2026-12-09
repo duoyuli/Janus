@@ -130,8 +130,6 @@
 "交给负责人" = "Send to Lead";
 "交还托管" = "Return Control";
 "产品定位、目标用户、约定、重要文件位置……每次任务都交给团队，写过的不再重复调研或问你。" = "Positioning, users, conventions, key files… The team gets this at the start of every run, so it won't re-research or ask again.";
-"产物" = "Artifacts";
-"产物 %lld" = "Artifacts %lld";
 "什么时候用，例如：写发布说明时使用" = "When to use the skill, for example when writing release notes";
 "今天 %@" = "Today at %@";
 "从 %@ 复制" = "Copy from %@";
@@ -204,7 +202,7 @@
 "删除工作区「%@」？" = "Delete workspace “%@”?";
 "删除数字员工「%@」？" = "Delete digital employee “%@”?";
 "删除来源 %@？" = "Delete source %@?";
-"删掉这个任务和它的全部记录、产物，删了就找不回来" = "Delete this run with all its records and artifacts, for good";
+"删掉这个任务和它的全部记录、输出，删了就找不回来" = "Delete this run with all its records and outputs, for good";
 "判定：%@" = "Verdict: %@";
 "到 %@" = "Until %@";
 "刷新" = "Refresh";
@@ -865,7 +863,7 @@
 "负责人的说明：%@" = "Lead's note: %@";
 "没有独立验证" = "No independent verification";
 " · 没有独立验证" = " · No independent verification";
-"%@的记录、子任务、产物和日志都会删除，找不回来。没提交的改动先存成补丁；你的目录和已合并的结果不受影响。" = "The records, subtasks, artifacts, and logs of %@ are deleted for good. Uncommitted changes are saved as a patch first; your folder and merged results stay as they are.";
+"%@的记录、子任务、输出和日志都会删除，找不回来。没提交的改动先存成补丁；你的目录和已合并的结果不受影响。" = "The records, subtasks, outputs, and logs of %@ are deleted for good. Uncommitted changes are saved as a patch first; your folder and merged results stay as they are.";
 "Git 仓库 %@" = "Git repository %@";
 "分支 %@" = "branch %@";
 "提交 %@" = "commit %@";
@@ -1499,7 +1497,7 @@
 "文件 %lld" = "Files %lld";
 "改动" = "Changes";
 "子任务详情" = "Subtask Details";
-"验收证据、执行轨迹、产物和运行环境" = "Evidence, trace, artifacts and environment";
+"验收证据、执行轨迹、输出和运行环境" = "Evidence, trace, outputs and environment";
 "话题 %lld" = "Topic %lld";
 "工作记录" = "Work Log";
 "%@ 派的活" = "Assigned by %@";

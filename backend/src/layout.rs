@@ -359,11 +359,11 @@ impl Layout {
 
     // ---- Recognizing files Janus stored
 
-    /// Whether `path` is an artifact of a run, `data/runs/<run>/artifacts/<task>/<file>` or the
+    /// Whether `path` is an output of a run, `data/runs/<run>/outputs/<task>/<file>` or the
     /// whole run's diff, `data/runs/<run>/changes/<file>`: the only Janus files a client reads as a run's, since
     /// the rest of the home holds the database and secrets.
-    pub fn is_artifact(&self, path: &Path) -> bool {
-        self.stored(path, &[RunKind::Goal], "artifacts", 3) || self.stored(path, &[RunKind::Goal], "changes", 2)
+    pub fn is_output(&self, path: &Path) -> bool {
+        self.stored(path, &[RunKind::Goal], "outputs", 3) || self.stored(path, &[RunKind::Goal], "changes", 2)
     }
 
     /// Whether `path` is an image pasted into a run, a chat or a Loop, `data/<runs|chats|loops>/<id>/attachments/<file>`.
@@ -402,7 +402,7 @@ pub struct Sandbox {
 /// repository); a chat's is the scratch folder it works in.
 #[derive(Clone, Debug)]
 pub struct RunDirs {
-    /// What Janus recorded for it: bundles, attachments, artifacts.
+    /// What Janus recorded for it: bundles, attachments, outputs.
     pub data: PathBuf,
     pub work: PathBuf,
     /// The stderr of every process it started.
@@ -421,8 +421,8 @@ impl RunDirs {
     }
 
     /// What one task's attempts left: their replies and diffs.
-    pub fn artifacts(&self, task: &str) -> PathBuf {
-        self.data.join("artifacts").join(task)
+    pub fn outputs(&self, task: &str) -> PathBuf {
+        self.data.join("outputs").join(task)
     }
 
     /// What the whole run changed so far, against where it started: one diff per content.

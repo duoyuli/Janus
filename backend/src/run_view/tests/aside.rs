@@ -348,14 +348,14 @@ fn live_previews_give_way_to_the_record() {
     assert!(p.of(&Conversation::Task("T1".into())).is_none());
 }
 
-/// The run's documents: deliverables, artifacts and mentions, newest first in each, only those
+/// The run's documents: deliverables, outputs and mentions, newest first in each, only those
 /// that exist; Janus's own prompts are not read for them.
 #[test]
-fn run_documents_come_from_deliverables_artifacts_and_mentions() {
+fn run_documents_come_from_deliverables_outputs_and_mentions() {
     let mut log = Log::default();
     log.add(ev("session.prompt").actor("lead").data(json!({ "prompt": "参考 /w/IGNORED.md" })));
     log.add(ev("board.posted").actor("lead").text("R1 已完成，交付 /w/R1_MARKET_RESEARCH.md（134 行）"));
-    log.add(ev("artifact.created").actor("lead").data(json!({ "path": "/j/artifacts/R1-a1-report.md" })));
+    log.add(ev("output.created").actor("lead").data(json!({ "path": "/j/outputs/R1-a1-report.md" })));
     log.add(ev("tool.call").actor("lead").data(json!({ "input": "{\"file_path\":\"/w/PRD.md\"}" })));
     log.add(
         ev("agent.message")
@@ -372,7 +372,7 @@ fn run_documents_come_from_deliverables_artifacts_and_mentions() {
     }
     let exist = [
         "/w/R1_MARKET_RESEARCH.md",
-        "/j/artifacts/R1-a1-report.md",
+        "/j/outputs/R1-a1-report.md",
         "/w/PRD.md",
         "/w/README.md",
         "/w/docs/设计说明.md",
@@ -381,17 +381,11 @@ fn run_documents_come_from_deliverables_artifacts_and_mentions() {
     let found = docs.existing("/w", std::path::Path::new("/h"), None, |p| exist.contains(&p));
     assert_eq!(
         found.iter().map(|d| d.path.as_str()).collect::<Vec<_>>(),
-        [
-            "/w/PRD.md",
-            "/j/artifacts/R1-a1-report.md",
-            "/w/README.md",
-            "/w/docs/设计说明.md",
-            "/w/R1_MARKET_RESEARCH.md"
-        ]
+        ["/w/PRD.md", "/j/outputs/R1-a1-report.md", "/w/README.md", "/w/docs/设计说明.md", "/w/R1_MARKET_RESEARCH.md"]
     );
     assert!(found[0].source == Source::Deliverable && found[0].seq == 6);
     assert_eq!((found[3].label.as_str(), found[3].name.as_str()), ("docs/设计说明.md", "设计说明.md"));
-    assert_eq!(found[1].label, "/j/artifacts/R1-a1-report.md");
+    assert_eq!(found[1].label, "/j/outputs/R1-a1-report.md");
 }
 
 /// A delivery in a folder without Git delivers no diff: the documents the round changed are its

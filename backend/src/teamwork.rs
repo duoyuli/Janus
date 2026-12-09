@@ -214,7 +214,7 @@ pub fn owner_of<'a>(path: &str, me: &str, board: &[(&'a TaskDef, TaskStatus)]) -
 }
 
 /// Targeted workspace facts handed to an independent verifier about the task it checks: its scoped
-/// diff artifact, the files it actually edited, any trace discrepancies, weak-evidence reminders
+/// diff output, the files it actually edited, any trace discrepancies, weak-evidence reminders
 /// (`reasoning` / `unverified` / unspecified), and risks the executor reported.
 pub struct VerifiedContext<'a> {
     pub def: &'a TaskDef,

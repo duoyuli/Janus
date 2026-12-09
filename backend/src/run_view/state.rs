@@ -222,9 +222,9 @@ pub struct AttemptView {
 
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
-pub struct ArtifactView {
+pub struct OutputView {
     pub name: String,
-    pub kind: ArtifactKind,
+    pub kind: OutputKind,
     pub path: String,
     pub desc: String,
     pub hash: String,
@@ -263,7 +263,7 @@ pub struct TaskView {
     pub pill: Option<Pill>,
     pub attempts: Vec<AttemptView>,
     pub progress: f64,
-    pub artifacts: Vec<ArtifactView>,
+    pub outputs: Vec<OutputView>,
     /// Its open session's turn; `None` while it has none.
     pub session: Option<SessionTurn>,
     pub blocked_by: String,
@@ -303,7 +303,7 @@ impl TaskView {
             pill: None,
             attempts: vec![],
             progress: 0.0,
-            artifacts: vec![],
+            outputs: vec![],
             session: None,
             blocked_by: String::new(),
             checks: vec![],
@@ -444,7 +444,7 @@ pub struct RunState {
     pub agents: BTreeMap<String, AgentView>,
     /// What waits on someone, in the order it arrived.
     pub inbox: Vec<Request>,
-    pub artifacts: Vec<ArtifactView>,
+    pub outputs: Vec<OutputView>,
     /// The answer each settled request got, by its key.
     pub answers: BTreeMap<String, Value>,
     pub msgs: Vec<MsgView>,
@@ -814,7 +814,7 @@ impl RunState {
                     }
                 }
             }
-            EventKind::ArtifactCreated => self.on_artifact(e, d, t.as_deref()),
+            EventKind::OutputCreated => self.on_output(e, d, t.as_deref()),
             EventKind::AttemptFailed => {
                 if let Some(id) = t.as_deref() {
                     self.end_live(id);
@@ -1086,11 +1086,11 @@ impl RunState {
     }
 
     /// A file a task (or the lead) made.
-    fn on_artifact(&mut self, e: &Event, d: &Value, t: Option<&str>) {
-        // Every artifact Janus saves is one of these kinds; one that says another is no
-        // artifact the page can show.
-        let Some(kind) = d["kind"].as_str().and_then(ArtifactKind::parse) else { return };
-        let a = ArtifactView {
+    fn on_output(&mut self, e: &Event, d: &Value, t: Option<&str>) {
+        // Every output Janus saves is one of these kinds; one that says another is no
+        // output the page can show.
+        let Some(kind) = d["kind"].as_str().and_then(OutputKind::parse) else { return };
+        let a = OutputView {
             name: text(&d["name"]),
             kind,
             path: text(&d["path"]),
@@ -1103,9 +1103,9 @@ impl RunState {
             by: e.actor.clone(),
         };
         if let Some(x) = t.and_then(|id| self.task_mut(id)) {
-            x.artifacts.push(a.clone());
+            x.outputs.push(a.clone());
         }
-        self.artifacts.push(a);
+        self.outputs.push(a);
     }
 
     /// Task `t` sent back for another try.

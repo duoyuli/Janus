@@ -4,7 +4,7 @@
 
 ## 项目
 
-Janus 是本地优先的多 Agent 协作工作空间。它通过 ACP（Agent Client Protocol）连接 Codex、Claude Code 和 Pi，让一个负责人 Agent 带着一组协作者完成用户给出的目标，并把每一次会话、编排、审批、产物和交付都记录成可回放的事件。
+Janus 是本地优先的多 Agent 协作工作空间。它通过 ACP（Agent Client Protocol）连接 Codex、Claude Code 和 Pi，让一个负责人 Agent 带着一组协作者完成用户给出的目标，并把每一次会话、编排、审批、输出和交付都记录成可回放的事件。
 
 Janus 是单机、单用户的工具：编排器只在本机运行。Git 仓库上的每个任务在自己的 worktree 中修改文件，每次交付时由 Janus 提交并合并回任务开始时的分支；非 Git 目录中任务直接修改用户选择的目录。
 
@@ -26,7 +26,7 @@ Janus 是单机、单用户的工具：编排器只在本机运行。Git 仓库�
 | 编排 | 负责人提交的一组任务 | `orchestrate` 工具、`orchestration.*` 事件 |
 | 共享看板 | 负责人和协作者交换任务、进展、阻塞、提问的通道，底层是事件日志 | `board_*` 函数 |
 | 任务 / 尝试 | 任务是看板上的一项工作，应用界面中叫「子任务」；每次执行是一次尝试，对应一个新的 ACP 会话 | `TaskDef`、`attempts` 表 |
-| 产物 | 尝试结束时保存的回复和 diff | `artifacts` 表 |
+| 输出 | 尝试结束时保存的回复和 diff | `outputs` 表 |
 | 管家 | 用户自己的 Agent，和团队、对话分开，在 pi SDK 的 sidecar 中运行，见[管家](domains/20261202-steward.md) | `steward` |
 
 ## 仓库结构
@@ -39,7 +39,7 @@ Janus 是单机、单用户的工具：编排器只在本机运行。Git 仓库�
 - `justfile`：开发、构建、安装和服务命令，见[部署方案](operations/20261031-deployment.md)。`.github/workflows/`：测试和发布工作流，见 [CI 与发布](operations/20261101-ci_release.md)。
 - `examples/calc/`：最小示例项目，用作工作区前先复制到仓库之外。
 
-仓库只放代码，数据库、ACP 适配器、产物、配置和日志都在 Janus home（默认 `~/.janus`），见[部署方案](operations/20261031-deployment.md#layout)。
+仓库只放代码，数据库、ACP 适配器、输出、配置和日志都在 Janus home（默认 `~/.janus`），见[部署方案](operations/20261031-deployment.md#layout)。
 
 ## 文档范围
 

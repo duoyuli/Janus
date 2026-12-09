@@ -18,8 +18,8 @@ fn page_of(log: &Log, lang: Lang) -> crate::run_view::page::Page {
     f.page(&view, &words, None)
 }
 
-fn artifact(log: &mut Log, task: &str, kind: &str, name: &str, path: &str) {
-    log.add(ev("artifact.created").task(task).attempt(1).data(json!({
+fn output(log: &mut Log, task: &str, kind: &str, name: &str, path: &str) {
+    log.add(ev("output.created").task(task).attempt(1).data(json!({
         "name": name, "kind": kind, "path": path, "desc": "", "hash": "abc"
     })));
 }
@@ -46,11 +46,11 @@ fn a_task_page_has_its_trace_its_downstream_and_its_setting() {
 #[test]
 fn the_inspector_keeps_each_tasks_newest_and_the_whole_runs_diff_first() {
     let mut log = goal_run();
-    artifact(&mut log, "T1", "git_diff", "diff", "/a/T1-1.diff");
-    artifact(&mut log, "T1", "git_diff", "diff", "/a/T1-2.diff");
-    artifact(&mut log, "T1", "report", "notes.md", "/a/notes.md");
+    output(&mut log, "T1", "git_diff", "diff", "/a/T1-1.diff");
+    output(&mut log, "T1", "git_diff", "diff", "/a/T1-2.diff");
+    output(&mut log, "T1", "report", "notes.md", "/a/notes.md");
     log.add(
-        ev("artifact.created")
+        ev("output.created")
             .data(json!({ "name": "run.diff", "kind": "run_diff", "path": "/a/run.diff", "hash": "x" })),
     );
     let p = page_of(&log, Lang::Zh);
@@ -59,13 +59,13 @@ fn the_inspector_keeps_each_tasks_newest_and_the_whole_runs_diff_first() {
     assert_eq!(p.inspector.files.len(), 1);
 }
 
-/// An artifact whose kind Janus never saves is no artifact the page shows, as the orchestrator
+/// An output whose kind Janus never saves is no output the page shows, as the orchestrator
 /// does not take it back either.
 #[test]
-fn an_artifact_of_an_unknown_kind_is_not_shown() {
+fn an_output_of_an_unknown_kind_is_not_shown() {
     let mut log = goal_run();
-    artifact(&mut log, "T1", "report", "notes.md", "/a/notes.md");
-    artifact(&mut log, "T1", "file", "other.md", "/a/other.md");
+    output(&mut log, "T1", "report", "notes.md", "/a/notes.md");
+    output(&mut log, "T1", "file", "other.md", "/a/other.md");
     let p = page_of(&log, Lang::Zh);
     let files: Vec<&str> = p.inspector.files.iter().map(|a| a.path.as_str()).collect();
     assert_eq!(files, vec!["/a/notes.md"]);

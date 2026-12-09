@@ -26,6 +26,8 @@ fn version_14_moves_the_first_layout_into_categories() {
     let mut conn = Connection::open(p("janus.db")).unwrap();
     crate::migrations::upgrade(&mut conn, None).unwrap();
     conn.pragma_update(None, "user_version", 13).unwrap();
+    // The table had its name of then (version 77 renamed it).
+    conn.execute_batch("ALTER TABLE outputs RENAME TO artifacts;").unwrap();
     let report = format!("{hs}/artifacts/rg/T1/T1-a1-report.md");
     let goal = json!({ "team": [{ "id": "lead", "runtime": "cc" }], "worktree": { "repo": repo },
         "goalImages": [{ "path": format!("{hs}/runs/rg/attachments/1.png") }] });
@@ -114,7 +116,7 @@ fn version_14_moves_the_first_layout_into_categories() {
     let (rg, rc) = (layout.run(RunKind::Goal, "rg"), layout.run(RunKind::Chat, "rc"));
     for path in [
         layout.db(),
-        rg.artifacts("T1").join("T1-a1-report.md"),
+        rg.outputs("T1").join("T1-a1-report.md"),
         rg.bundle("lead").join("skills/x/SKILL.md"),
         rg.attachments().join("1.png"),
         rg.log("lead-goal.log"),
@@ -146,9 +148,10 @@ fn version_14_moves_the_first_layout_into_categories() {
     // The recorded paths follow the files.
     let conn = Connection::open(layout.db()).unwrap();
     let one = |sql: &str| conn.query_row(sql, [], |r| r.get::<_, String>(0)).unwrap();
-    let new_report = rg.artifacts("T1").join("T1-a1-report.md").to_string_lossy().to_string();
-    assert_eq!(one("SELECT path FROM artifacts"), new_report);
+    let new_report = rg.outputs("T1").join("T1-a1-report.md").to_string_lossy().to_string();
+    assert_eq!(one("SELECT path FROM outputs"), new_report);
     assert_eq!(one("SELECT text FROM events WHERE seq = 1"), format!("产物：{new_report}"));
+    assert_eq!(one("SELECT type FROM events WHERE seq = 1"), "output.created", "version 77 renamed the kind");
     assert_eq!(
         serde_json::from_str::<Value>(&one("SELECT data FROM events WHERE seq = 1")).unwrap()["path"],
         json!(new_report)
@@ -184,6 +187,7 @@ fn version_14_moves_the_first_layout_into_categories() {
     // Again: everything is in place already.
     drop(db);
     let mut conn = Connection::open(layout.db()).unwrap();
+    conn.execute_batch("ALTER TABLE outputs RENAME TO artifacts;").unwrap(); // its name in version 14
     let tx = conn.transaction().unwrap();
     assert_eq!(move_to_categories(&tx, Some(&h)).unwrap(), 0, "a second run changes nothing");
     drop(tx);

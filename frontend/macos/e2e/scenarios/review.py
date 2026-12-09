@@ -157,7 +157,7 @@ def big_diff(ctx, c):
     run = t.run("生成一批文件")
     run.orchestrate(task("T1", t.member("m1")))
     run.read_board(lambda b: "[完成] T1" in b)
-    art = wait(lambda: [a for a in run.has("artifact.created", task="T1") if a["data"]["kind"] == "git_diff"], "T1 的 diff 产物")[0]
+    art = wait(lambda: [a for a in run.has("output.created", task="T1") if a["data"]["kind"] == "git_diff"], "T1 的 diff 输出")[0]
     path = art["data"]["path"]
     url = f"/api/runs/{run.id}/diff?path={quote(path)}"
     served = ctx.api("GET", url)

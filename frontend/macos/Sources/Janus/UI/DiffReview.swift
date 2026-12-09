@@ -11,23 +11,23 @@ enum DiffWindow {
     @MainActor private(set) static var reviews: [DiffReview] = []
 
     @MainActor
-    static func open(run: RunModel, artifact: Artifact) {
-        let review = DiffReview(run: run, artifact: artifact)
-        reviews.removeAll { $0.artifact.path == artifact.path }
+    static func open(run: RunModel, output: Output) {
+        let review = DiffReview(run: run, output: output)
+        reviews.removeAll { $0.output.path == output.path }
         reviews.append(review)
-        let view = DiffReviewView(run: run, artifact: artifact, review: review)
-        if let w = windows[artifact.path] {
+        let view = DiffReviewView(run: run, output: output, review: review)
+        if let w = windows[output.path] {
             w.contentView = NSHostingView(rootView: view)
             w.makeKeyAndOrderFront(nil)
             return
         }
         let w = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1040, height: 760), styleMask: [.titled, .closable, .resizable, .miniaturizable], backing: .buffered, defer: false)
-        w.title = artifact.ofRun ? L.text("审阅整个任务的改动 · \(artifact.name)") : L.text("审阅 \(artifact.task) 的改动 · \(artifact.name)")
+        w.title = output.ofRun ? L.text("审阅整个任务的改动 · \(output.name)") : L.text("审阅 \(output.task) 的改动 · \(output.name)")
         w.isReleasedWhenClosed = false
         w.contentView = NSHostingView(rootView: view)
         w.setFrameAutosaveName("JanusDiffReview")
         if windows.isEmpty { w.center() }
-        windows[artifact.path] = w
+        windows[output.path] = w
         w.makeKeyAndOrderFront(nil)
     }
 }
@@ -37,21 +37,21 @@ enum DiffWindow {
 @Observable @MainActor
 final class DiffReview {
     let run: RunModel
-    let artifact: Artifact
+    let output: Output
     var list: DiffList?
     var query = ""
     var error: Problem?
 
-    init(run: RunModel, artifact: Artifact) {
+    init(run: RunModel, output: Output) {
         self.run = run
-        self.artifact = artifact
+        self.output = output
     }
 
     /// The diff file by file, as the server reads it (`GET /api/runs/{id}/diff`): its first files,
     /// or those whose path holds the search.
     func load() async {
         do {
-            let read = try await run.diff(artifact.path, query: query)
+            let read = try await run.diff(output.path, query: query)
             if read.total == 0 { error = Problem(title: L.text("这个 diff 是空的"), owner: .user) } else { list = read }
         } catch is CancellationError {
         } catch {
@@ -65,7 +65,7 @@ final class DiffReview {
     func loadFile(_ id: Int) async {
         guard let list, list.files.contains(where: { $0.id == id && $0.hunks == nil }) else { return }
         do {
-            let f = try await run.diffFile(artifact.path, id: id)
+            let f = try await run.diffFile(output.path, id: id)
             if let i = self.list?.files.firstIndex(where: { $0.id == id }) { self.list?.files[i] = f }
         } catch {
             run.store.show(L.text("读不了这个文件的改动"))
@@ -75,7 +75,7 @@ final class DiffReview {
 
 struct DiffReviewView: View {
     let run: RunModel
-    let artifact: Artifact
+    let output: Output
     @Bindable var review: DiffReview
     @Local private var selected: Int?
     @Local private var hovered: Int?
@@ -233,7 +233,7 @@ struct DiffReviewView: View {
     }
 
     private var footer: some View {
-        let agent = run.state.tasks[artifact.task]?.agent ?? ""
+        let agent = run.state.tasks[output.task]?.agent ?? ""
         let name = run.who(agent).name
         let ready = !comments.isEmpty || !summary.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
         return HStack(spacing: 10) {
@@ -241,7 +241,7 @@ struct DiffReviewView: View {
             Text(verbatim: L.text("\(comments.count) 条意见")).font(.callout).foregroundStyle(.secondary).fixedSize()
             if let sent { Text(sent).font(.callout).foregroundStyle(Tone.green.color).fixedSize() }
             // The whole run's diff has no one agent behind it: its review goes to the lead.
-            if !artifact.ofRun {
+            if !output.ofRun {
                 Button(L.text("发给\(name)")) { send(to: agent, label: name) }
                     .disabled(!run.canAct || !ready || agent.isEmpty)
                     .help(L.text("直接发给做这个子任务的 Agent：在线就插进这一轮，不在线就下次会话带给它"))
@@ -258,7 +258,7 @@ struct DiffReviewView: View {
     /// The comments as one message, written by the server in the run's language
     /// (`POST /api/runs/{id}/diff/message`), sent as any message.
     private func send(to agent: String, label: String) {
-        let body: JSON = ["path": JSON(artifact.path), "summary": JSON(summary),
+        let body: JSON = ["path": JSON(output.path), "summary": JSON(summary),
                           "comments": JSON.array(comments.map { ["line": JSON($0.key), "text": JSON($0.value)] })]
         Task {
             do {

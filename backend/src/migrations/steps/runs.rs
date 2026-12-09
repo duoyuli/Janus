@@ -1,8 +1,9 @@
-//! Runs' data versions: the branch a worktree run goes back to (10), and who a goal run is for (19).
+//! Runs' data versions: the branch a worktree run goes back to (10), who a goal run is for (19),
+//! and what an attempt leaves called its outputs (77).
 
-use anyhow::Result;
-use rusqlite::Transaction;
-use std::path::PathBuf;
+use anyhow::{Context, Result};
+use rusqlite::{Transaction, params};
+use std::path::{Path, PathBuf};
 
 /// Data version 3.
 pub(crate) const COMMANDS_KEEP_STATE: &str = "ALTER TABLE commands ADD COLUMN state TEXT NOT NULL DEFAULT 'done';";
@@ -126,4 +127,58 @@ pub(crate) fn add_run_lang(tx: &Transaction) -> Result<usize> {
         "UPDATE runs SET config = json_set(config, '$.lang', 'zh') WHERE json_extract(config, '$.lang') IS NULL",
         [],
     )?)
+}
+
+/// Data version 77: what an attempt leaves (its report and diffs) is its outputs, no longer its
+/// artifacts, which now name the pages agents publish. The table is renamed, the events that
+/// announced each one take the new kind (`output.created`), and each run's `artifacts/` folder
+/// moves to `outputs/`, with the paths the table and the run's events recorded under it. The
+/// folders of then: `data/<runs|chats|loops|dreams>/<run>/`. Without a home (the dry run) no file
+/// moves; one already moved, or with something at its new place, is left alone, so it can run
+/// again.
+pub(crate) fn artifacts_become_outputs(tx: &Transaction, home: Option<&Path>) -> Result<usize> {
+    let table: bool =
+        tx.query_row("SELECT COUNT(*) > 0 FROM sqlite_master WHERE type = 'table' AND name = 'artifacts'", [], |r| {
+            r.get(0)
+        })?;
+    if table {
+        tx.execute_batch("ALTER TABLE artifacts RENAME TO outputs;")?;
+    }
+    let mut changed = tx.execute("UPDATE events SET type = 'output.created' WHERE type = 'artifact.created'", [])?;
+    let runs: Vec<(String, String)> = tx
+        .prepare("SELECT id, kind FROM runs")?
+        .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?
+        .collect::<rusqlite::Result<_>>()?;
+    let mut moves = vec![];
+    for (id, kind) in runs {
+        let dir = match kind.as_str() {
+            "goal" => "runs",
+            "chat" => "chats",
+            "loop" => "loops",
+            "dream" => "dreams",
+            _ => continue,
+        };
+        let (from, to) = (format!("/data/{dir}/{id}/artifacts/"), format!("/data/{dir}/{id}/outputs/"));
+        changed += tx.execute(
+            "UPDATE outputs SET path = replace(path, ?1, ?2) WHERE run_id = ?3 AND instr(path, ?1) > 0",
+            params![from, to, id],
+        )?;
+        changed += tx.execute(
+            "UPDATE events SET data = replace(data, ?1, ?2), text = replace(text, ?1, ?2)
+             WHERE run_id = ?3 AND (instr(data, ?1) > 0 OR instr(text, ?1) > 0)",
+            params![from, to, id],
+        )?;
+        if let Some(home) = home {
+            let data = home.join("data").join(dir).join(&id);
+            moves.push((data.join("artifacts"), data.join("outputs")));
+        }
+    }
+    // The files last: a failure above leaves every folder where the database still says it is.
+    for (old, new) in moves {
+        if old.is_dir() && !new.exists() {
+            std::fs::rename(&old, &new).with_context(|| format!("没能把 {} 改名为 outputs", old.display()))?;
+            changed += 1;
+        }
+    }
+    Ok(changed)
 }

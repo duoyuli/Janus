@@ -325,7 +325,7 @@ fn mark(kind: EventKind) -> (&'static str, Option<Tone>) {
         K::TaskReopened => "↺",
         K::ResultSubmitted => "⇪",
         K::TaskSucceeded => "✓",
-        K::ArtifactCreated => "▤",
+        K::OutputCreated => "▤",
         K::ContextHandoff => "⇄",
         K::QuestionAsked => "?",
         K::QuestionEscalated => "⇡",

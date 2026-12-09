@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// One task: its session, acceptance criteria, trace, prompt, assignment, dependencies, attempts,
-/// environment and artifacts.
+/// environment and outputs.
 struct TaskView: View {
     let run: RunModel
     let taskId: String
@@ -148,12 +148,12 @@ struct TaskView: View {
                             }
                             .font(.callout)
                         }
-                        if !t.artifacts.isEmpty {
+                        if !t.outputs.isEmpty {
                             Card {
-                                HStack { Text(L.text("产物")).font(.headline); Text(verbatim: "\(t.artifacts.count)").font(.caption).foregroundStyle(.secondary) }
-                                ForEach(t.artifacts, id: \.seq) { a in
+                                HStack { Text(L.text("输出")).font(.headline); Text(verbatim: "\(t.outputs.count)").font(.caption).foregroundStyle(.secondary) }
+                                ForEach(t.outputs, id: \.seq) { a in
                                     VStack(alignment: .leading, spacing: 2) {
-                                        HStack { Text(a.name).fontWeight(.semibold); Spacer(); Button(a.isDiff ? L.text("审阅") : L.text("查看")) { if a.isDiff { DiffWindow.open(run: run, artifact: a) } else { ArtifactWindow.open(run: run, path: a.path, title: a.name) } }.buttonStyle(.link) }
+                                        HStack { Text(a.name).fontWeight(.semibold); Spacer(); Button(a.isDiff ? L.text("审阅") : L.text("查看")) { if a.isDiff { DiffWindow.open(run: run, output: a) } else { DocumentWindow.open(run: run, path: a.path, title: a.name) } }.buttonStyle(.link) }
                                         if !a.desc.isEmpty { Text(a.desc).font(.caption).foregroundStyle(.secondary) }
                                     }
                                     .help(L.text("\(L.tilde(a.path)) · 尝试 \(a.attempt) · sha256 \(a.hash)…"))
@@ -240,7 +240,7 @@ struct EventIcon: View {
 
     static let glyph: [String: String] = [
         "created": "✦", "stop": "■", "pause": "Ⅱ", "start": "▶", "next": "▸", "assign": "↗", "fail": "✕", "retry": "↻",
-        "reopen": "↺", "submit": "⇪", "done": "✓", "artifact": "▤", "handoff": "⇄", "question": "?", "escalate": "⇡",
+        "reopen": "↺", "submit": "⇪", "done": "✓", "output": "▤", "handoff": "⇄", "question": "?", "escalate": "⇡",
         "write": "✎", "reply": "↩", "flag": "⚑", "delivered": "★", "blocked": "⊘", "forward": "→", "waiting": "◌",
         "tool": "⌘", "route": "↪", "quote": "❝", "hand": "✋", "interrupt": "‖", "warning": "⚠", "stall": "⏳", "split": "✂",
     ]

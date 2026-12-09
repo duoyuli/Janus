@@ -115,7 +115,7 @@ private func kinds(_ rows: [Conversation.Row]) -> [String] {
 }
 
 /// The run's diff, what a delivery hands over and live previews read back as served; a diff
-/// artifact says whose changes it holds.
+/// output says whose changes it holds.
 @Test func diffsDocumentsAndPreviewsReadBack() {
     let file = DiffFile(["id": 0, "path": "pay.js", "added": 1, "removed": 1, "untracked": false, "hunks": [
         ["id": 0, "header": "@@ -1 +1 @@", "lines": [["id": 1, "kind": "removed", "text": "a", "old": 1, "new": .null],
@@ -136,7 +136,7 @@ private func kinds(_ rows: [Conversation.Row]) -> [String] {
     #expect(st.page.written.map(\.name) == ["FINAL_REPORT.md"])
     let p = LivePreview(["text": "正在写", "thought": "", "tools": ["c1": ["title": "pytest", "tool": "execute", "input": "", "output": "1 passed", "status": "in_progress"]]])
     #expect(p.text == "正在写" && p.tools["c1"]?.output == "1 passed")
-    let run = Artifact(["name": "run-1.diff", "kind": "run_diff", "seq": 1, "by": "janus"])
+    let run = Output(["name": "run-1.diff", "kind": "run_diff", "seq": 1, "by": "janus"])
     #expect(run.isDiff && run.ofRun)
 }
 

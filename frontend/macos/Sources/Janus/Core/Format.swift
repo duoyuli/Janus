@@ -31,7 +31,7 @@ func servedPill(_ j: JSON) -> (String, Tone) { (j["text"].str, Tone(rawValue: j[
 enum L {
     /// The audit filter's choices; which one each event kind shows under is the server's
     /// (`auditCategories` of `GET /api/meta`).
-    static var categoryLabel: [(String, String)] { [("all", L.text("全部")), ("tasks", L.text("子任务")), ("messages", L.text("消息")), ("artifacts", L.text("产物")), ("decisions", L.text("决策")), ("progress", L.text("进度与工具"))] }
+    static var categoryLabel: [(String, String)] { [("all", L.text("全部")), ("tasks", L.text("子任务")), ("messages", L.text("消息")), ("outputs", L.text("输出")), ("decisions", L.text("决策")), ("progress", L.text("进度与工具"))] }
 
     // MARK: Time
 

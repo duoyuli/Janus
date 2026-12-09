@@ -302,10 +302,10 @@ impl App {
                     own: previous_verdict(&t.def, t.result.as_ref(), lang),
                     target: describe(vt).0,
                     diffs: vt
-                        .artifacts
+                        .outputs
                         .iter()
                         .rev()
-                        .filter(|a| a.kind == ArtifactKind::GitDiff)
+                        .filter(|a| a.kind == OutputKind::GitDiff)
                         .map(|a| a.path.clone())
                         .take(2)
                         .collect(),
@@ -434,14 +434,14 @@ impl App {
         }
         let (id, n) = (ctx.task.unwrap_or_default(), ctx.attempt.unwrap_or(0));
         let suffix = if round == 0 { String::new() } else { format!("-r{round}") };
-        self.save_artifact(
+        self.save_output(
             run,
-            NewArtifact {
+            NewOutput {
                 task: Some(id),
                 attempt: n,
                 agent: ctx.agent,
                 name: &format!("{id}-a{n}-report{suffix}.md"),
-                kind: ArtifactKind::Report,
+                kind: OutputKind::Report,
                 bytes: text.as_bytes(),
                 desc: "Agent 这一轮的最终回复",
             },
@@ -821,8 +821,7 @@ fn task_brief(st: &RunState, t: &Task, lang: Lang, files_since: &str) -> String 
     let v_task = t.def.verifies.as_deref().and_then(|v| st.tasks.iter().find(|x| x.def.id == v));
     match v_task {
         Some(vt) => {
-            let diff_path =
-                vt.artifacts.iter().rev().find(|a| a.kind == ArtifactKind::GitDiff).map(|a| a.path.as_str());
+            let diff_path = vt.outputs.iter().rev().find(|a| a.kind == OutputKind::GitDiff).map(|a| a.path.as_str());
             let edited_files: Vec<String> = st.traces.files(&vt.def.id).into_iter().collect();
             let vr = vt.result.as_ref();
             let weak_checks = vr.map(|r| Summary::of_in(&vt.def.accept, &r.checks, lang).reminders).unwrap_or_default();
@@ -847,8 +846,8 @@ fn task_brief(st: &RunState, t: &Task, lang: Lang, files_since: &str) -> String 
 /// same way.
 fn upstream_entry(st: &RunState, u: &Task, lang: Lang) -> (String, Value) {
     let r = u.result.clone().unwrap_or_default();
-    let files: Vec<String> = u.artifacts.iter().map(|a| a.path.clone()).collect();
-    let names: Vec<&str> = u.artifacts.iter().map(|a| a.name.as_str()).collect();
+    let files: Vec<String> = u.outputs.iter().map(|a| a.path.clone()).collect();
+    let names: Vec<&str> = u.outputs.iter().map(|a| a.name.as_str()).collect();
     let amended = if u.amendments.is_empty() {
         String::new()
     } else {
@@ -907,15 +906,15 @@ fn upstream_entry(st: &RunState, u: &Task, lang: Lang) -> (String, Value) {
         .unwrap_or_default();
     let (uid, title, agent, status) = (&u.def.id, &u.def.title, &u.agent, u.status());
     let summary = clip(&r.summary, INLINE_SUMMARY);
-    let artifacts = if files.is_empty() { lang.pick("无", "none").into() } else { files.join(lang.pick("，", ", ")) };
+    let outputs = if files.is_empty() { lang.pick("无", "none").into() } else { files.join(lang.pick("，", ", ")) };
     let line = tr!(
         lang,
-        "- {uid} {title}（{agent}，状态 {status}）：{summary}{review}{handoff_note}{risk_note}{amended}{traces}\n  产物：{artifacts}",
-        "- {uid} {title} ({agent}, status {status}): {summary}{review}{handoff_note}{risk_note}{amended}{traces}\n  Artifacts: {artifacts}"
+        "- {uid} {title}（{agent}，状态 {status}）：{summary}{review}{handoff_note}{risk_note}{amended}{traces}\n  输出：{outputs}",
+        "- {uid} {title} ({agent}, status {status}): {summary}{review}{handoff_note}{risk_note}{amended}{traces}\n  Outputs: {outputs}"
     );
     let mut handoff = json!({
         "from": u.def.id, "fromAgent": u.agent, "status": u.status(), "summary": r.summary,
-        "handoff": r.handoff, "artifacts": names, "risks": r.risks.len(), "riskItems": r.risks,
+        "handoff": r.handoff, "outputs": names, "risks": r.risks.len(), "riskItems": r.risks,
         "amendments": u.amendments, "files": edited,
         "stale": stale.iter().map(|(p, by)| json!({ "path": p, "by": by.label(Lang::Zh) })).collect::<Vec<_>>()
     });

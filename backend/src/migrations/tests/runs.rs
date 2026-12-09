@@ -275,3 +275,69 @@ fn run_failures_take_the_reason_their_text_says() {
     assert_eq!(data(3), json!({ "error": "模型出错", "reason": "failed" }));
     assert_eq!(data(4), json!({ "error": "x", "reason": "session_ended" }));
 }
+
+/// Version 77: what attempts left is their outputs. The table, the events that announced each one
+/// and each run's folder take the new name, and the paths recorded under the folder follow it; a
+/// path of another run, or another folder of the run, is left alone.
+#[test]
+fn artifacts_of_attempts_become_outputs() {
+    let path = temp_path("outputs");
+    drop(open(&path).unwrap());
+    let home = home_of(&path).to_path_buf();
+    let conn = Connection::open(&path).unwrap();
+    rewind(&conn, 76);
+    let goal = home.join("data/runs/rg");
+    let report = goal.join("artifacts/T1/T1-a1-report.md");
+    std::fs::create_dir_all(report.parent().unwrap()).unwrap();
+    std::fs::write(&report, "done").unwrap();
+    let other = home.join("data/runs/rx/artifacts/T1/r.md").to_string_lossy().into_owned();
+    let image = goal.join("attachments/1.png").to_string_lossy().into_owned();
+    let report = report.to_string_lossy().into_owned();
+    for (id, kind) in [("rg", "goal"), ("rc", "chat")] {
+        conn.execute(
+            "INSERT INTO runs (id, kind, goal, cwd, config, status, created_at) VALUES (?1, ?2, 'g', '/w', '{}', 'delivered', 0)",
+            params![id, kind],
+        )
+        .unwrap();
+    }
+    conn.execute(
+        "INSERT INTO artifacts (run_id, task, attempt, name, kind, path, sha256, bytes, created_at) VALUES ('rg', 'T1', 1, 'r', 'report', ?1, '', 0, 0)",
+        params![report],
+    )
+    .unwrap();
+    let event = |seq: i64, kind: &str, text: &str, data: Value| {
+        conn.execute(
+            "INSERT INTO events (run_id, seq, ts, type, actor, text, data) VALUES ('rg', ?1, 0, ?2, 'janus', ?3, ?4)",
+            params![seq, kind, text, data.to_string()],
+        )
+        .unwrap();
+    };
+    event(1, "artifact.created", &format!("产物：{report}"), json!({ "path": report, "kind": "report" }));
+    event(2, "user.message", "看看", json!({ "images": [image], "other": other }));
+    drop(conn);
+
+    open(&path).unwrap();
+    let conn = Connection::open(&path).unwrap();
+    let new_report = goal.join("outputs/T1/T1-a1-report.md").to_string_lossy().into_owned();
+    let one = |sql: &str| conn.query_row(sql, [], |r| r.get::<_, String>(0)).unwrap();
+    assert_eq!(one("SELECT path FROM outputs"), new_report);
+    assert_eq!(one("SELECT type FROM events WHERE seq = 1"), "output.created");
+    assert_eq!(one("SELECT text FROM events WHERE seq = 1"), format!("产物：{new_report}"), "what happened stays");
+    let data: Value = serde_json::from_str(&one("SELECT data FROM events WHERE seq = 1")).unwrap();
+    assert_eq!(data["path"], json!(new_report));
+    let data: Value = serde_json::from_str(&one("SELECT data FROM events WHERE seq = 2")).unwrap();
+    assert_eq!(data, json!({ "images": [image], "other": other }), "other folders and runs stay");
+    assert_eq!(std::fs::read_to_string(&new_report).unwrap(), "done", "the folder moved");
+    assert!(!goal.join("artifacts").exists());
+    let tables: i64 = conn
+        .query_row("SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = 'artifacts'", [], |r| r.get(0))
+        .unwrap();
+    assert_eq!(tables, 0);
+
+    // Again: nothing left to rename or move.
+    conn.pragma_update(None, "user_version", 76).unwrap();
+    drop(conn);
+    let (_, report) = open(&path).unwrap();
+    assert_eq!(report.applied.iter().map(|a| (a.0, a.2)).collect::<Vec<_>>(), [(77, 0)]);
+    assert_eq!(std::fs::read_to_string(&new_report).unwrap(), "done");
+}

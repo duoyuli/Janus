@@ -171,7 +171,7 @@ pub(super) fn workdir_brief(run: &Run, target: &str) -> String {
             let (repo, home) = (w.repo.display(), result_home(w, target, lang));
             tr!(
                 lang,
-                "这是为这个任务单独建的 Git worktree，处于 detached HEAD；依赖和构建产物不在这里，运行前按项目的方式准备。交付时 Janus 把结果提交并合并回{home}。不要切换分支，也不要在用户的仓库目录 {repo} 里运行 git。",
+                "这是为这个任务单独建的 Git worktree，处于 detached HEAD；依赖和构建输出不在这里，运行前按项目的方式准备。交付时 Janus 把结果提交并合并回{home}。不要切换分支，也不要在用户的仓库目录 {repo} 里运行 git。",
                 "It is a Git worktree made for this run alone, on a detached HEAD; dependencies and build outputs are not in it, so prepare them the way the project does before running anything. On delivery, Janus commits the result and merges it back into {home}. Do not check out a branch here, and do not run git in the user's repository at {repo}."
             )
         }
@@ -206,12 +206,12 @@ fn workdir_note(run: &Run, verifier: bool) -> String {
         return String::new();
     }
     let note = match (verifier, run.lang) {
-        (true, Lang::Zh) => "（为这个任务单独建的 Git worktree：依赖和构建产物不在这里，需要时按项目的方式准备。）",
+        (true, Lang::Zh) => "（为这个任务单独建的 Git worktree：依赖和构建输出不在这里，需要时按项目的方式准备。）",
         (true, Lang::En) => {
             " (a Git worktree made for this run: dependencies and build outputs are not here, so prepare them the way the project does when you need them.)"
         }
         (false, Lang::Zh) => {
-            "（为这个任务单独建的 Git worktree，处于 detached HEAD：依赖和构建产物不在这里，需要时按项目的方式准备，改了依赖就重新安装。说明没要求提交时不要提交，交付时由 Janus 统一提交；不要切换分支，也不要在用户的仓库目录里运行 git。）"
+            "（为这个任务单独建的 Git worktree，处于 detached HEAD：依赖和构建输出不在这里，需要时按项目的方式准备，改了依赖就重新安装。说明没要求提交时不要提交，交付时由 Janus 统一提交；不要切换分支，也不要在用户的仓库目录里运行 git。）"
         }
         (false, Lang::En) => {
             " (a Git worktree made for this run, on a detached HEAD: dependencies and build outputs are not here, so prepare them the way the project does when you need them, and reinstall when your change touches dependencies. Unless your instructions ask you to commit, do not: Janus commits on delivery. Do not check out a branch, and do not run git in the user's repository.)"
@@ -225,7 +225,7 @@ pub(super) enum Review {
     /// The findings the lead's retry hands over (`from`), described like an upstream result.
     Findings(String),
     /// A verification checking its reworked target again: its own last verdict, the target's new
-    /// result, and the target's diff artifacts, newest first.
+    /// result, and the target's diff outputs, newest first.
     Recheck { own: String, target: String, diffs: Vec<String> },
 }
 

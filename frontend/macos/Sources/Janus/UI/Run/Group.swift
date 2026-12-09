@@ -356,7 +356,7 @@ struct WorkLogBar: View {
             }
             Button(L.text("子任务详情")) { run.show(.task(taskId)) }
                 .buttonStyle(.link).font(.caption)
-                .help(L.text("验收证据、执行轨迹、产物和运行环境"))
+                .help(L.text("验收证据、执行轨迹、输出和运行环境"))
         }
         .padding(.horizontal, 18).padding(.vertical, 8)
         .background(Color.page)

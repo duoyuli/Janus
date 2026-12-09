@@ -50,7 +50,7 @@ pub struct File {
     /// of later lines do not depend on what is shown.
     pub cut: usize,
     /// A new file Git does not track yet. Its diff is included when Git could read it; otherwise
-    /// the artifact lists its name alone.
+    /// the output lists its name alone.
     pub untracked: bool,
 }
 
@@ -364,7 +364,7 @@ pub struct Comment {
 pub fn message(
     lang: Lang,
     subject: Option<&str>,
-    artifact: &str,
+    output: &str,
     files: &[File],
     comments: &[Comment],
     summary: &str,
@@ -375,8 +375,8 @@ pub fn message(
     };
     let mut out = vec![tr!(
         lang,
-        "对{what}（{artifact}）的审阅意见，请按这些意见修改，改完再逐条说明怎么处理的：",
-        "Review comments on {what} ({artifact}). Make these changes, then say how you handled each one:"
+        "对{what}（{output}）的审阅意见，请按这些意见修改，改完再逐条说明怎么处理的：",
+        "Review comments on {what} ({output}). Make these changes, then say how you handled each one:"
     )];
     let s = summary.trim();
     if !s.is_empty() {

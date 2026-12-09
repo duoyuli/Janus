@@ -28,24 +28,24 @@ pub(crate) struct Reload {
     pub broke: BrokeOff,
 }
 
-/// An artifact saved in the run, as the board, the delivery and the next attempts name it.
+/// An output saved in the run, as the board, the delivery and the next attempts name it.
 #[derive(Clone, Debug, Serialize, Deserialize)]
-pub(crate) struct Artifact {
+pub(crate) struct Output {
     pub name: String,
-    pub kind: ArtifactKind,
+    pub kind: OutputKind,
     pub desc: String,
     pub path: String,
-    /// Its `artifact.created` event.
+    /// Its `output.created` event.
     pub seq: i64,
 }
 
-impl Artifact {
-    /// The artifact an `artifact.created` event announced.
-    pub(super) fn of_event(e: &Event) -> Option<Artifact> {
+impl Output {
+    /// The output an `output.created` event announced.
+    pub(super) fn of_event(e: &Event) -> Option<Output> {
         let d = e.data.as_ref()?;
-        Some(Artifact {
+        Some(Output {
             name: d["name"].as_str()?.to_string(),
-            kind: ArtifactKind::parse(d["kind"].as_str()?)?,
+            kind: OutputKind::parse(d["kind"].as_str()?)?,
             desc: d["desc"].as_str().unwrap_or_default().to_string(),
             path: d["path"].as_str()?.to_string(),
             seq: e.seq,
@@ -445,7 +445,7 @@ pub(super) struct Task {
     /// The seq of its latest `task.succeeded`: kept after it is reopened, since what others took
     /// from that result is judged against it. Whether it is succeeded now is `status()`.
     pub(super) last_success_seq: Option<i64>,
-    pub(super) artifacts: Vec<Artifact>,
+    pub(super) outputs: Vec<Output>,
     /// Attempts made before the current retry budget started (a user retry).
     pub(super) retry_base: i64,
     /// The lead's corrections to this task's conclusion, handed on with it (`result.amended`).
@@ -485,7 +485,7 @@ impl Task {
             attempts: 0,
             result: None,
             last_success_seq: None,
-            artifacts: vec![],
+            outputs: vec![],
             retry_base: 0,
             amendments: vec![],
             trace_gaps: vec![],
@@ -710,12 +710,12 @@ pub(super) struct RunState {
     /// Sessions a task's next attempt loads instead of starting over, by task id: the one a
     /// restart or a failure broke off.
     pub(super) resume_session: HashMap<String, Reload>,
-    /// Working in place: the working-tree diff last saved as an artifact, so a task that changed
+    /// Working in place: the working-tree diff last saved as an output, so a task that changed
     /// nothing does not repeat what an earlier one changed.
     pub(super) last_diff: String,
     /// The last diff of the whole run saved (`record_run_changes`): its hash, so an unchanged
-    /// directory saves nothing, and its artifact, which the delivery lists first.
-    pub(super) run_diff: Option<(String, Artifact)>,
+    /// directory saves nothing, and its output, which the delivery lists first.
+    pub(super) run_diff: Option<(String, Output)>,
     /// Secret in this run's MCP URL, so only its lead reaches the team tools.
     pub(super) mcp_token: String,
     pub(super) lead: LeadState,

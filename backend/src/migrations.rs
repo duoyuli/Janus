@@ -2,9 +2,9 @@
 //! A release that changes what is stored (a table, a field of a setup object or of a run's
 //! snapshot, the default roles) adds one `Migration` to the end of `MIGRATIONS`; the service runs
 //! the missing ones when it opens the database, after copying it to `backups/`. Readers only ever
-//! see the latest shape, so no code keeps reading old shapes. The events of a run are history and
-//! are never rewritten, except for where a file now is when a migration moves Janus home's folders
-//! (`layout::Relocation`).
+//! see the latest shape, so no code keeps reading old shapes. The events of a run are history:
+//! a migration only renames in them, where a file now is when it moves Janus home's folders
+//! (`layout::Relocation`, version 77) and a kind, field or value Janus renamed (53, 77).
 // @project-doc docs/architecture/20261031-data_model.md#migrations
 
 use crate::db::ConfigKind;
@@ -495,6 +495,11 @@ pub const MIGRATIONS: &[Migration] = &[
         version: 76,
         name: "任务失败的记录分开存原因：已有的按它写下的文字补上原因（对话的会话结束、没能开始或失败），没存出错原因的从文字里取",
         steps: &[Step::Sql(steps::runs::RUN_FAILURES_HAVE_A_REASON)],
+    },
+    Migration {
+        version: 77,
+        name: "子任务每次尝试留下的报告和 diff 改叫「输出」（outputs），Artifacts 留给 Agent 发布的网页：artifacts 表改名 outputs，宣布它们的事件改为 output.created，每个 Run 的 artifacts/ 目录改名 outputs/，表和事件里记下的路径跟着改",
+        steps: &[Step::Home(steps::runs::artifacts_become_outputs)],
     },
 ];
 

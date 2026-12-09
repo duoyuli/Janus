@@ -64,7 +64,7 @@ final class API: Sendable {
         _ = try await send(req)
     }
 
-    /// Raw text of a response (artifacts, exports).
+    /// Raw text of a response (outputs, exports).
     func text(_ path: String) async throws -> String {
         String(decoding: try await data(path), as: UTF8.self)
     }

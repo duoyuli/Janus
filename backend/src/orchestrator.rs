@@ -18,8 +18,8 @@
 use crate::acp::{AcpConn, Incoming};
 use crate::agents::{InstructionChannel, Role, Runtime, Workspace};
 use crate::db::ConfigKind;
-use crate::db::{ArtifactRow, AttemptUpdate, Db, Event, RunRow, VerificationRow};
-use crate::events::{ArtifactKind, BoardPostKind, EventKind};
+use crate::db::{AttemptUpdate, Db, Event, OutputRow, RunRow, VerificationRow};
+use crate::events::{BoardPostKind, EventKind, OutputKind};
 use crate::evidence::{Check, Summary, TaskAcceptance, Verdict, Verification, effective_verdict};
 use crate::run_ops::{self, OpFacts, RunOp};
 use crate::seats::Asker;
@@ -381,14 +381,14 @@ struct PromptSession<'a> {
     sid: &'a str,
 }
 
-/// A file an attempt produced, saved under the run's artifacts (`save_artifact`).
-struct NewArtifact<'a> {
+/// A file an attempt produced, saved under the run's outputs (`save_output`).
+struct NewOutput<'a> {
     /// The task it belongs to; `None` for one of the whole run (`run_diff`).
     task: Option<&'a str>,
     attempt: i64,
     agent: &'a str,
     name: &'a str,
-    kind: ArtifactKind,
+    kind: OutputKind,
     bytes: &'a [u8],
     desc: &'a str,
 }

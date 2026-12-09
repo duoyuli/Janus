@@ -1,5 +1,5 @@
 {
-  "dataVersion": 76,
+  "dataVersion": 77,
   "tables": [
     "CREATE INDEX events_type_ts ON events (type, ts)",
     "CREATE INDEX memories_workspace ON memories (workspace, updated_at)",
@@ -18,7 +18,6 @@
     "CREATE INDEX steward_suggestions_open ON steward_suggestions (state, created_at)",
     "CREATE INDEX steward_tidy_plans_open ON steward_tidy_plans (state, created_at)",
     "CREATE INDEX steward_weixin_outbox_kind ON steward_weixin_outbox (kind, outcome)",
-    "CREATE TABLE artifacts ( run_id TEXT NOT NULL REFERENCES runs(id), task TEXT NOT NULL, attempt INTEGER NOT NULL, name TEXT NOT NULL, kind TEXT NOT NULL, path TEXT NOT NULL, sha256 TEXT NOT NULL, bytes INTEGER NOT NULL, created_at INTEGER NOT NULL )",
     "CREATE TABLE attempts ( run_id TEXT NOT NULL REFERENCES runs(id), task TEXT NOT NULL, n INTEGER NOT NULL, agent TEXT NOT NULL, runtime TEXT NOT NULL, session TEXT, workspace TEXT, status TEXT NOT NULL, error TEXT, started_at INTEGER NOT NULL, ended_at INTEGER, PRIMARY KEY (run_id, task, n) )",
     "CREATE TABLE commands ( run_id TEXT NOT NULL REFERENCES runs(id), command_id TEXT NOT NULL, result TEXT NOT NULL, created_at INTEGER NOT NULL, state TEXT NOT NULL DEFAULT 'done', PRIMARY KEY (run_id, command_id) )",
     "CREATE TABLE configs ( kind TEXT NOT NULL, id TEXT NOT NULL, data TEXT NOT NULL, updated_at INTEGER NOT NULL, PRIMARY KEY (kind, id) )",
@@ -26,6 +25,7 @@
     "CREATE TABLE inbox_marks (key TEXT PRIMARY KEY, snoozed_until INTEGER, ignored INTEGER NOT NULL DEFAULT 0)",
     "CREATE TABLE memories ( id TEXT PRIMARY KEY, workspace TEXT NOT NULL, kind TEXT NOT NULL, title TEXT NOT NULL, hook TEXT NOT NULL, body TEXT NOT NULL, run_id TEXT, who TEXT NOT NULL, author TEXT NOT NULL, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL , refs TEXT NOT NULL DEFAULT '[]', external INTEGER NOT NULL DEFAULT 0)",
     "CREATE TABLE memory_revisions ( seq INTEGER PRIMARY KEY, memory_id TEXT NOT NULL, workspace TEXT NOT NULL, kind TEXT NOT NULL, title TEXT NOT NULL, hook TEXT NOT NULL, body TEXT NOT NULL, refs TEXT NOT NULL, external INTEGER NOT NULL, run_id TEXT, who TEXT NOT NULL, author TEXT NOT NULL, created_at INTEGER NOT NULL, written_at INTEGER NOT NULL, change TEXT NOT NULL, changed_at INTEGER NOT NULL, changed_in TEXT, reason TEXT NOT NULL, into_id TEXT )",
+    "CREATE TABLE \"outputs\" ( run_id TEXT NOT NULL REFERENCES runs(id), task TEXT NOT NULL, attempt INTEGER NOT NULL, name TEXT NOT NULL, kind TEXT NOT NULL, path TEXT NOT NULL, sha256 TEXT NOT NULL, bytes INTEGER NOT NULL, created_at INTEGER NOT NULL )",
     "CREATE TABLE runs ( id TEXT PRIMARY KEY, goal TEXT NOT NULL, cwd TEXT NOT NULL, config TEXT NOT NULL, status TEXT NOT NULL, created_at INTEGER NOT NULL , kind TEXT NOT NULL DEFAULT 'goal', origin TEXT NOT NULL DEFAULT 'user', loop_id TEXT, dispatch_key TEXT, source_url TEXT)",
     "CREATE TABLE \"steward_citations\" ( id TEXT PRIMARY KEY, item TEXT NOT NULL, source TEXT NOT NULL, title TEXT NOT NULL, quote TEXT NOT NULL, body TEXT NOT NULL, at INTEGER NOT NULL, created_at INTEGER NOT NULL)",
     "CREATE TABLE steward_context ( id INTEGER PRIMARY KEY CHECK (id = 1), since INTEGER NOT NULL, summary TEXT, upto_at INTEGER, upto_id TEXT, summarized_at INTEGER)",

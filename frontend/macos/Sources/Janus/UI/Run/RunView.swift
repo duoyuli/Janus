@@ -63,7 +63,7 @@ struct RunView: View {
                         Label(L.text("删除任务"), systemImage: "trash")
                     }
                     .disabled(!run.loaded || !allowed.ok("delete"))
-                    .help(!run.loaded ? L.text("正在读取任务") : !allowed.ok("delete") ? allowed.why("delete") : L.text("删掉这个任务和它的全部记录、产物，删了就找不回来"))
+                    .help(!run.loaded ? L.text("正在读取任务") : !allowed.ok("delete") ? allowed.why("delete") : L.text("删掉这个任务和它的全部记录、输出，删了就找不回来"))
                     .accessibilityLabel(L.text("删除任务"))
                 }
             }

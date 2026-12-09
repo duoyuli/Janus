@@ -7,7 +7,7 @@ import UniformTypeIdentifiers
 /// `/api/adapters/{id}/log`), as any client reads them; only a file the person picked on this Mac
 /// is read from the disk.
 enum DocSource {
-    /// One of the run's Markdown documents or artifacts.
+    /// One of the run's Markdown documents or outputs.
     case run(API, run: String)
     /// A file a run's document links to (`doc`).
     case linked(API, run: String, doc: String)
@@ -47,11 +47,11 @@ enum DocSource {
     }
 }
 
-/// A window showing a file the team produced: an artifact, a deliverable, a document an agent
+/// A window showing a file the team produced: an output, a deliverable, a document an agent
 /// wrote. Markdown is rendered; everything else is shown as text. One window per file: opening
 /// it again brings that window forward and reads the file again.
 // @project-doc docs/architecture/20261206-macos_screens.md#markdown_viewer
-enum ArtifactWindow {
+enum DocumentWindow {
     @MainActor private static var windows: [String: NSWindow] = [:]
 
     @MainActor
@@ -63,7 +63,7 @@ enum ArtifactWindow {
 
     @MainActor
     static func open(path: String, title: String? = nil, source: DocSource = .local) {
-        let view = ArtifactView(from: source, path: path)
+        let view = DocumentFileView(from: source, path: path)
         if let w = windows[path] {
             w.contentView = NSHostingView(rootView: view)
             w.makeKeyAndOrderFront(nil)
@@ -93,7 +93,7 @@ enum ArtifactWindow {
     }
 }
 
-struct ArtifactView: View {
+struct DocumentFileView: View {
     /// Where the file is read from.
     let from: DocSource
     let path: String
@@ -172,7 +172,7 @@ enum DocLinks {
             return .handled
         }
         if isMarkdown(path) {
-            ArtifactWindow.open(path: path, source: doc.map { source.linked(from: $0.path) } ?? source)
+            DocumentWindow.open(path: path, source: doc.map { source.linked(from: $0.path) } ?? source)
             return .handled
         }
         if FileManager.default.fileExists(atPath: path) {

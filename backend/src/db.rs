@@ -1,4 +1,4 @@
-//! SQLite fact store. Events are the source of truth; `runs`, `attempts` and `artifacts`
+//! SQLite fact store. Events are the source of truth; `runs`, `attempts` and `outputs`
 //! are indexes kept alongside them so the scheduler and UI can query without replaying.
 
 use crate::events::EventKind;
@@ -114,8 +114,8 @@ pub struct AttemptUpdate<'a> {
     pub ended: Option<i64>,
 }
 
-/// One row of `artifacts`.
-pub struct ArtifactRow<'a> {
+/// One row of `outputs`.
+pub struct OutputRow<'a> {
     pub run_id: &'a str,
     pub task: &'a str,
     pub attempt: i64,
@@ -727,7 +727,7 @@ impl Db {
     pub fn delete_run(&self, run_id: &str) -> Result<()> {
         let conn = self.0.lock().unwrap();
         let tx = conn.unchecked_transaction()?;
-        for table in ["events", "attempts", "artifacts", "verifications", "commands"] {
+        for table in ["events", "attempts", "outputs", "verifications", "commands"] {
             tx.execute(&format!("DELETE FROM {table} WHERE run_id = ?1"), params![run_id])?;
         }
         tx.execute("DELETE FROM runs WHERE id = ?1", params![run_id])?;
@@ -779,9 +779,9 @@ impl Db {
         Ok(rows.collect::<rusqlite::Result<_>>()?)
     }
 
-    pub fn insert_artifact(&self, a: &ArtifactRow<'_>) -> Result<()> {
+    pub fn insert_output(&self, a: &OutputRow<'_>) -> Result<()> {
         self.0.lock().unwrap().execute(
-            "INSERT INTO artifacts (run_id, task, attempt, name, kind, path, sha256, bytes, created_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
+            "INSERT INTO outputs (run_id, task, attempt, name, kind, path, sha256, bytes, created_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
             params![a.run_id, a.task, a.attempt, a.name, a.kind, a.path, a.sha256, a.bytes, a.created_at],
         )?;
         Ok(())
@@ -1111,7 +1111,7 @@ mod tests {
             })
             .unwrap();
             db.start_attempt(id, "T1", 1, "m", "codex", created).unwrap();
-            db.insert_artifact(&ArtifactRow {
+            db.insert_output(&OutputRow {
                 run_id: id,
                 task: "T1",
                 attempt: 1,

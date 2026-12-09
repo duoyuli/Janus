@@ -187,10 +187,10 @@ impl App {
                 "Trace check (where the result and the working directory disagree):\n{gaps}"
             ));
         }
-        let arts: Vec<String> = t.artifacts.iter().map(|a| a.path.clone()).collect();
+        let arts: Vec<String> = t.outputs.iter().map(|a| a.path.clone()).collect();
         if !arts.is_empty() {
             let arts = arts.join(sep);
-            out.push(tr!(lang, "产物：{arts}", "Artifacts: {arts}"));
+            out.push(tr!(lang, "输出：{arts}", "Outputs: {arts}"));
         }
         // A conflict is recorded on the task whose edit found it; both sides see it here.
         let theirs = |e: &&Event| {

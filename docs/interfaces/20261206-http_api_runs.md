@@ -123,8 +123,8 @@ Content-Type: application/json
 
 `DELETE /api/runs/{id}` 删除一个 Run 在 Janus 里留下的全部数据。值班的会话 Run 不单独删：这个接口对它删除整个值班，和 `DELETE /api/loops/{id}` 相同。
 
-- SQLite 中这个 Run 的 `runs`、`events`、`attempts`、`artifacts`、`verifications` 和 `commands` 行。
-- `$JANUS_HOME` 下这个 Run 的三处目录（`Layout::run`）：`data/runs/<run>/`（成员资源包、图片附件、产物）、`logs/runs/<run>/`、`work/runs/<run>/`；对话是 `data/chats/<run>/`、`logs/chats/<run>/` 和它的工作目录 `work/chats/<run>/`，里面 Agent 留下的文件一起删除。
+- SQLite 中这个 Run 的 `runs`、`events`、`attempts`、`outputs`、`verifications` 和 `commands` 行。
+- `$JANUS_HOME` 下这个 Run 的三处目录（`Layout::run`）：`data/runs/<run>/`（成员资源包、图片附件、输出）、`logs/runs/<run>/`、`work/runs/<run>/`；对话是 `data/chats/<run>/`、`logs/chats/<run>/` 和它的工作目录 `work/chats/<run>/`，里面 Agent 留下的文件一起删除。
 - 这个 Run 的 worktree（`work/runs/<run>/`）：先把还没提交的改动存成补丁 `data/deleted-runs/<run>.patch`，再从原仓库移除 worktree。已经合并回源分支的结果不受影响。
 - 这个 Run 的会话在 Agent 配置目录里留下的会话记录（`forget_sessions`）：会话 id 取自 `attempt.started`、`agent.status` 和 `session.prompt` 事件，删除 Claude Code 的 `projects/<项目>/<会话>.jsonl`（和同名目录）、`session-env/<会话>/`，Codex 的 `sessions/<日期>/rollout-<时间>-<会话>.jsonl`，Pi 的 `sessions/<项目>/<时间>_<会话>.jsonl`（`pi-acp` 的会话 id 就是 Pi 的会话 id）。
 

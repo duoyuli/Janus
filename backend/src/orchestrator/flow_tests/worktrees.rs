@@ -192,7 +192,7 @@ async fn the_runs_whole_diff_and_work_after_a_delivery_are_delivered() {
     assert!(diff.contains("notes.md"), "{diff}");
     let created = evs
         .iter()
-        .find(|e| e.kind.as_str() == "artifact.created" && e.data.as_ref().unwrap()["kind"] == "run_diff")
+        .find(|e| e.kind.as_str() == "output.created" && e.data.as_ref().unwrap()["kind"] == "run_diff")
         .unwrap();
     assert!(created.task.is_none(), "the whole run's, not a task's");
 
@@ -209,7 +209,7 @@ async fn the_runs_whole_diff_and_work_after_a_delivery_are_delivered() {
     .await;
     let diff = events(&h.app, &run)
         .into_iter()
-        .rfind(|e| e.kind.as_str() == "artifact.created" && e.data.as_ref().unwrap()["kind"] == "run_diff")
+        .rfind(|e| e.kind.as_str() == "output.created" && e.data.as_ref().unwrap()["kind"] == "run_diff")
         .unwrap();
     let diff = std::fs::read_to_string(diff.data.unwrap()["path"].as_str().unwrap()).unwrap();
     assert!(diff.contains("lead.md") && !diff.contains("notes.md"), "only what was not merged yet: {diff}");
@@ -445,7 +445,7 @@ async fn tasks_work_in_the_runs_own_worktree() {
     );
     assert!(started.data.as_ref().unwrap()["prompt"].as_str().unwrap().contains("单独建的 Git worktree"));
     assert!(
-        evs.iter().any(|e| e.kind.as_str() == "artifact.created" && e.text.contains("T1-a1.diff")),
+        evs.iter().any(|e| e.kind.as_str() == "output.created" && e.text.contains("T1-a1.diff")),
         "the change is kept as a diff"
     );
     assert!(!has(&evs, "verification.failed"));

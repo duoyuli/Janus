@@ -330,7 +330,7 @@ enum Snapshots {
         // Look at both appearances without changing the system's.
         case "appearance": NSApp.appearance = arg == "light" ? NSAppearance(named: .aqua) : arg == "dark" ? NSAppearance(named: .darkAqua) : nil
         case "state": state(arg, store: store, model: model, dir: dir)
-        case "doc": if let run = store.run { ArtifactWindow.open(run: run, path: arg, title: (arg as NSString).lastPathComponent) } else { ArtifactWindow.open(path: arg) }
+        case "doc": if let run = store.run { DocumentWindow.open(run: run, path: arg, title: (arg as NSString).lastPathComponent) } else { DocumentWindow.open(path: arg) }
         case "window": target = arg.isEmpty ? nil : arg
         // The longest scroll view on screen scrolled to its end, as the person scrolls to what is
         // below the fold (the last cards of Settings › 管家).
@@ -399,7 +399,7 @@ enum Snapshots {
             }
         // The review window for a task's latest diff, in the open run.
         case "review":
-            if let run = store.run, let a = run.state.artifacts.last(where: { $0.task == arg && $0.kind == "git_diff" }) { DiffWindow.open(run: run, artifact: a) }
+            if let run = store.run, let a = run.state.outputs.last(where: { $0.task == arg && $0.kind == "git_diff" }) { DiffWindow.open(run: run, output: a) }
         // In the newest review window: search its files by path, or show one file's hunks.
         case "review-search": DiffWindow.reviews.last?.query = arg
         case "review-file": if let r = DiffWindow.reviews.last, let id = Int(arg) { await r.loadFile(id) }

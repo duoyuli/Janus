@@ -38,7 +38,7 @@ fn kinds(f: &File) -> Vec<LineKind> {
     hunks(f)[0].lines.iter().map(|l| l.kind).collect()
 }
 
-/// Janus's own diff artifact, file by file: hunks, both sides' line numbers, and the untracked
+/// Janus's own diff output, file by file: hunks, both sides' line numbers, and the untracked
 /// files listed after it.
 #[test]
 fn diffs_are_read_file_by_file_with_line_numbers() {

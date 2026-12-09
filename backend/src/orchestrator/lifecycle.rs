@@ -462,7 +462,7 @@ impl App {
                     risks.push(json!({ "task": t.def.id, "text": format!("{}：{state}，没有交付结果", t.def.id) }));
                 }
                 let r = t.result.clone().unwrap_or_default();
-                for a in t.artifacts.iter().filter(|a| a.kind == ArtifactKind::GitDiff) {
+                for a in t.outputs.iter().filter(|a| a.kind == OutputKind::GitDiff) {
                     deliverables.push(json!(a));
                 }
                 // Every piece of evidence the task reported, not only the first.
@@ -507,8 +507,8 @@ impl App {
                 let gaps = if t.trace_gaps.is_empty() { trace_gaps(&t.def.id) } else { t.trace_gaps.clone() };
                 // A finished task that changed files and that no verification checks: the lead may
                 // have checked it itself, which its summary has to say.
-                let changed = !st.traces.files(&t.def.id).is_empty()
-                    || t.artifacts.iter().any(|a| a.kind == ArtifactKind::GitDiff);
+                let changed =
+                    !st.traces.files(&t.def.id).is_empty() || t.outputs.iter().any(|a| a.kind == OutputKind::GitDiff);
                 let unverified = t.def.verifies.is_none()
                     && t.status() == TaskStatus::Succeeded
                     && changed
@@ -541,7 +541,7 @@ impl App {
             // The newest final reply of the round: a last task the lead cancelled, or one that
             // never answered, leaves none of its own, and the delivery must not come out empty.
             if let Some(report) =
-                tasks.iter().rev().find_map(|t| t.artifacts.iter().rev().find(|a| a.kind == ArtifactKind::Report))
+                tasks.iter().rev().find_map(|t| t.outputs.iter().rev().find(|a| a.kind == OutputKind::Report))
             {
                 deliverables.push(json!(report));
             }
@@ -928,7 +928,7 @@ mod delete_tests {
         app.db.insert_event(&event(1, "run.created")).unwrap();
         app.db.insert_event(&event(2, "run.cancelled")).unwrap();
         let dirs = app.cfg.layout.run(RunKind::Goal, "r1");
-        for path in [dirs.artifacts("T1"), dirs.bundle("lead"), dirs.attachments(), dirs.logs.clone()] {
+        for path in [dirs.outputs("T1"), dirs.bundle("lead"), dirs.attachments(), dirs.logs.clone()] {
             std::fs::create_dir_all(path).unwrap();
         }
         (app, dir)

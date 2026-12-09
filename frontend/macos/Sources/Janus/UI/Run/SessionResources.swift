@@ -80,7 +80,7 @@ struct SessionResources: View {
                 Text(row["name"].str).font(.system(.callout, design: .monospaced).weight(.medium))
                 Spacer(minLength: 8)
                 if row["item"].truthy {
-                    Button(L.text("查看")) { ArtifactWindow.openSkill(run.api, id: row["item"].str, name: row["name"].str) }
+                    Button(L.text("查看")) { DocumentWindow.openSkill(run.api, id: row["item"].str, name: row["name"].str) }
                         .buttonStyle(.link).font(.caption).help(L.text("只读查看 SKILL.md"))
                 }
             }

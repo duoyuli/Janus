@@ -259,7 +259,7 @@ async fn traces_check_results_and_mark_stale_conclusions() {
     assert!(board.contains("[越界] T2") && board.contains("痕迹核对"), "{board}");
     // Each diff covers the task's own files; T4 changed nothing, so it has none.
     let diffs: Vec<&Event> =
-        evs.iter().filter(|e| e.kind.as_str() == "artifact.created" && e.text.contains(".diff")).collect();
+        evs.iter().filter(|e| e.kind.as_str() == "output.created" && e.text.contains(".diff")).collect();
     assert!(
         diffs.iter().any(|e| e.task.as_deref() == Some("T1")) && !diffs.iter().any(|e| e.task.as_deref() == Some("T4")),
         "{diffs:?}"

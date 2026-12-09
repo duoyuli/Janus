@@ -62,7 +62,7 @@ struct Attempt {
     }
 }
 
-struct Artifact: Hashable {
+struct Output: Hashable {
     let name, kind, path, desc, hash: String
     let bytes: Int?
     /// The task it belongs to; empty for the whole run's diff (`run_diff`).
@@ -134,7 +134,7 @@ struct TaskState {
     let pill: (String, Tone)
     let attempts: [Attempt]
     let progress: Double
-    let artifacts: [Artifact]
+    let outputs: [Output]
     /// Its open session's turn; nil while it has none.
     let session: SessionTurn?
     var live: Bool { session != nil }
@@ -170,7 +170,7 @@ struct TaskState {
         pill = servedPill(j["pill"])
         attempts = j["attempts"].array.map(Attempt.init)
         progress = j["progress"].double ?? 0
-        artifacts = j["artifacts"].array.map(Artifact.init)
+        outputs = j["outputs"].array.map(Output.init)
         session = j["session"].isNull ? nil : SessionTurn(j["session"])
         blockedBy = j["blockedBy"].str
         checks = j["checks"].array
@@ -329,7 +329,7 @@ struct RunState {
     var tasks: [String: TaskState] = [:]
     var order: [String] = []
     var inbox: [InboxItem] = []
-    var artifacts: [Artifact] = []
+    var outputs: [Output] = []
     var answers: [String: JSON] = [:]
     var msgs: [String: Msg] = [:]
     /// Every delivery, oldest first; the last is `result`.
@@ -398,7 +398,7 @@ struct RunState {
         order = ts.map(\.id)
         tasks = Dictionary(ts.map { ($0.id, $0) }, uniquingKeysWith: { _, b in b })
         inbox = j["inbox"].array.map(InboxItem.init)
-        artifacts = j["artifacts"].array.map(Artifact.init)
+        outputs = j["outputs"].array.map(Output.init)
         answers = j["answers"].object
         msgs = Dictionary(j["msgs"].array.map(Msg.init).map { ($0.id, $0) }, uniquingKeysWith: { _, b in b })
         deliveries = j["deliveries"].array.map(RunResult.init)
@@ -584,11 +584,11 @@ struct ServedPage {
     var reviewLine: String?
     var summary: String?
     var progress: String?
-    var diff: Artifact?
+    var diff: Output?
     var others: [JSON] = []
     var earlier: [Earlier] = []
-    var diffs: [Artifact] = []
-    var files: [Artifact] = []
+    var diffs: [Output] = []
+    var files: [Output] = []
     var delivered: [RunDoc] = []
     /// Markdown files the agents wrote, not delivered yet, outside Git (`inspector.written`).
     var written: [RunDoc] = []
@@ -609,11 +609,11 @@ struct ServedPage {
         reviewLine = j["reviewLine"].string
         summary = j["summary"].string
         progress = j["progress"].string
-        diff = j["changes"]["diff"].isNull ? nil : Artifact(j["changes"]["diff"])
+        diff = j["changes"]["diff"].isNull ? nil : Output(j["changes"]["diff"])
         others = j["changes"]["others"].array
         earlier = j["earlier"].array.map { Earlier(n: $0["n"].int ?? 0, seq: $0["seq"].int ?? 0, line: $0["line"].str, accepted: $0["accepted"].bool ?? false) }
-        diffs = j["inspector"]["diffs"].array.map(Artifact.init)
-        files = j["inspector"]["files"].array.map(Artifact.init)
+        diffs = j["inspector"]["diffs"].array.map(Output.init)
+        files = j["inspector"]["files"].array.map(Output.init)
         delivered = j["inspector"]["delivered"].array.map(RunDoc.init)
         written = j["inspector"]["written"].array.map(RunDoc.init)
         tasks = j["tasks"].object.mapValues { t in

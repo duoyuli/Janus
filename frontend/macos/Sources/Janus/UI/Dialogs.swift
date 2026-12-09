@@ -48,7 +48,7 @@ func confirmDeleteRun(_ title: String) -> Bool {
     let name = title.isEmpty ? L.text("这个任务") : L.text("「\(title)」")
     return confirm(
         L.text("删除任务？"),
-        L.text("\(name)的记录、子任务、产物和日志都会删除，找不回来。没提交的改动先存成补丁；你的目录和已合并的结果不受影响。"),
+        L.text("\(name)的记录、子任务、输出和日志都会删除，找不回来。没提交的改动先存成补丁；你的目录和已合并的结果不受影响。"),
         ok: L.text("删除"),
         dontAskAgainFor: "janus.deleteRunNoConfirm"
     )

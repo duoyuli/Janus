@@ -31,16 +31,16 @@ fn inside(real: &Path, dir: &Path) -> bool {
     dir.canonicalize().is_ok_and(|d| real.starts_with(d))
 }
 
-/// A file Janus stored for run `row` itself: an artifact or a diff of its tasks (`artifacts`), or
+/// A file Janus stored for run `row` itself: an output or a diff of its tasks (`outputs`), or
 /// an image pasted into it (`attachment`).
 fn stored_for(app: &App, row: &RunRow, real: &Path, attachment: bool) -> bool {
     let layout = &app.cfg.layout;
-    let ok = if attachment { layout.is_attachment(real) } else { layout.is_artifact(real) };
+    let ok = if attachment { layout.is_attachment(real) } else { layout.is_output(real) };
     ok && inside(real, &layout.run(row.kind, &row.id).data)
 }
 
 /// The document `path` of run `row`, when the client may read it: one of the run's Markdown
-/// documents (`RunView::docs`), or one of its artifacts.
+/// documents (`RunView::docs`), or one of its outputs.
 fn run_doc(app: &App, row: &RunRow, path: &str) -> Result<PathBuf, ApiError> {
     let real = real_file(Path::new(path))?;
     if stored_for(app, row, &real, false) {
@@ -73,7 +73,7 @@ fn text_reply(path: &Path) -> ApiResult {
     Ok(([(header::CONTENT_TYPE, "text/plain; charset=utf-8")], text).into_response())
 }
 
-/// One of the run's Markdown documents or artifacts, as text.
+/// One of the run's Markdown documents or outputs, as text.
 // @project-doc docs/interfaces/20261031-http_api.md#run_files_read
 pub(super) async fn doc(
     State(app): State<Arc<App>>,
@@ -309,16 +309,16 @@ pub(super) async fn review_message(
     if !stored_for(&app, &row, &real, false) {
         return Err(ApiError::forbidden("只能审阅这个任务的 diff"));
     }
-    let artifact = app
-        .with_fold(&id, None, |f| f.state.artifacts.iter().find(|a| a.path == b.path).cloned())?
+    let output = app
+        .with_fold(&id, None, |f| f.state.outputs.iter().find(|a| a.path == b.path).cloned())?
         .flatten()
         .ok_or_else(|| ApiError::not_found("这个任务没有这个 diff"))?;
     let lang = crate::lang::Lang::of_config(&row.config);
     let text = super::blocking(move || {
         let on: std::collections::HashSet<usize> = b.comments.iter().map(|c| c.line).collect();
         let files = read_diff(&real, |f| f.shown().any(|l| on.contains(&l.id)))?;
-        let subject = (!artifact.task.is_empty()).then_some(artifact.task.as_str());
-        Ok(crate::diff::message(lang, subject, &artifact.name, &files, &b.comments, &b.summary))
+        let subject = (!output.task.is_empty()).then_some(output.task.as_str());
+        Ok(crate::diff::message(lang, subject, &output.name, &files, &b.comments, &b.summary))
     })
     .await?;
     reply(json!({ "text": text }))

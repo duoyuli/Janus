@@ -47,8 +47,8 @@ extension Snapshots {
             // The newest review window: its list as headed, whether it can be searched, and each
             // listed file with the lines it shows (null while its hunks are not read).
             "review": DiffWindow.reviews.last.map { r -> JSON in
-                guard let list = r.list else { return ["path": JSON(r.artifact.path), "error": r.error.map { JSON($0.title) } ?? .null] }
-                return ["path": JSON(r.artifact.path), "error": r.error.map { JSON($0.title) } ?? .null, "query": JSON(r.query),
+                guard let list = r.list else { return ["path": JSON(r.output.path), "error": r.error.map { JSON($0.title) } ?? .null] }
+                return ["path": JSON(r.output.path), "error": r.error.map { JSON($0.title) } ?? .null, "query": JSON(r.query),
                         "heading": JSON(list.heading(searching: !r.query.isEmpty)), "searchable": JSON(list.searchable(r.query)),
                         "total": JSON(list.total), "matched": JSON(list.matched),
                         "files": JSON.array(list.files.map { f in

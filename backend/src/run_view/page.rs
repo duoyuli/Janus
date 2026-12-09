@@ -10,9 +10,9 @@ use super::docs::{Doc, Source, tilde};
 use super::evidence::DeliveryEvidence;
 use super::review::{Review, ReviewStage};
 use super::words::Words;
-use super::{ArtifactView, DeliveryView, RunState, TaskShown, list, text, texts};
+use super::{DeliveryView, OutputView, RunState, TaskShown, list, text, texts};
 use crate::db::Event;
-use crate::events::{ArtifactKind, EventKind};
+use crate::events::{EventKind, OutputKind};
 use crate::lang::tr;
 use crate::text::{clip, short_sha};
 use serde::Serialize;
@@ -37,7 +37,7 @@ pub struct Page {
     /// The deliveries before the latest one, newest first.
     pub earlier: Vec<Earlier>,
     /// Beside the lead's conversation: each task's newest diff (the whole run's first), its newest
-    /// other artifacts, and the documents the deliveries hand over that are not among those.
+    /// other outputs, and the documents the deliveries hand over that are not among those.
     pub inspector: Inspector,
     /// Each task's page, by its id.
     pub tasks: BTreeMap<String, TaskPage>,
@@ -48,8 +48,8 @@ pub struct Page {
 #[derive(Clone, Debug, Default, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Changes {
-    /// The round's diff artifact, to review.
-    pub diff: Option<ArtifactView>,
+    /// The round's diff output, to review.
+    pub diff: Option<OutputView>,
     /// The other deliverables as the delivery lists them (`name`, `desc`, `path`, `seq`).
     pub others: Vec<Value>,
 }
@@ -67,8 +67,8 @@ pub struct Earlier {
 #[derive(Clone, Debug, Default, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Inspector {
-    pub diffs: Vec<ArtifactView>,
-    pub files: Vec<ArtifactView>,
+    pub diffs: Vec<OutputView>,
+    pub files: Vec<OutputView>,
     pub delivered: Vec<Doc>,
     /// Markdown files the agents' tool calls wrote, not delivered yet, outside Git: in a Git
     /// repository the diffs show what changed once a task is done. Files the agents only read or
@@ -162,7 +162,7 @@ pub fn event_mark(kind: EventKind) -> EventMark {
         | EventKind::RunMerged
         | EventKind::VerificationPassed
         | EventKind::ToolCompleted => "done",
-        EventKind::ArtifactCreated => "artifact",
+        EventKind::OutputCreated => "output",
         EventKind::ContextHandoff => "handoff",
         EventKind::QuestionAsked => "question",
         EventKind::QuestionEscalated => "escalate",
@@ -459,7 +459,7 @@ fn summary(
 
 /// The round's diff to review, and the deliverables that are not it.
 fn changes(st: &RunState, r: &DeliveryView) -> Changes {
-    let is_diff = |path: &str| st.artifacts.iter().find(|a| a.path == path && a.kind.is_diff());
+    let is_diff = |path: &str| st.outputs.iter().find(|a| a.path == path && a.kind.is_diff());
     let deliverables = list(&r.d["deliverables"]);
     Changes {
         diff: deliverables.iter().find_map(|a| is_diff(&text(&a["path"]))).cloned(),
@@ -476,9 +476,9 @@ fn earlier(st: &RunState, r: &DeliveryView) -> Vec<Earlier> {
         .collect()
 }
 
-/// The newest artifact of each task and kind (and name, for files): an older attempt's is history.
-fn latest<'a>(xs: impl Iterator<Item = &'a ArtifactView>) -> Vec<ArtifactView> {
-    let mut xs: Vec<&ArtifactView> = xs.collect();
+/// The newest output of each task and kind (and name, for files): an older attempt's is history.
+fn latest<'a>(xs: impl Iterator<Item = &'a OutputView>) -> Vec<OutputView> {
+    let mut xs: Vec<&OutputView> = xs.collect();
     xs.sort_by_key(|a| std::cmp::Reverse(a.seq));
     let mut seen = std::collections::HashSet::new();
     xs.into_iter()
@@ -488,10 +488,10 @@ fn latest<'a>(xs: impl Iterator<Item = &'a ArtifactView>) -> Vec<ArtifactView> {
 }
 
 fn inspector(st: &RunState, docs: &[Doc]) -> Inspector {
-    let mut diffs = latest(st.artifacts.iter().filter(|a| a.kind.is_diff()));
+    let mut diffs = latest(st.outputs.iter().filter(|a| a.kind.is_diff()));
     // The whole run's diff first: it is what accepting brings back, the lead's own edits included.
-    diffs.sort_by_key(|a| a.kind != ArtifactKind::RunDiff);
-    let files = latest(st.artifacts.iter().filter(|a| !a.kind.is_diff()));
+    diffs.sort_by_key(|a| a.kind != OutputKind::RunDiff);
+    let files = latest(st.outputs.iter().filter(|a| !a.kind.is_diff()));
     let delivered = docs
         .iter()
         .filter(|d| d.source == Source::Deliverable && !files.iter().any(|f| f.path == d.path))
@@ -654,7 +654,7 @@ fn trace_row(e: &Event, note: Option<&SectionNote>, w: &Words) -> TraceRow {
             let s = text(&d["strategy"]);
             plain("note", tr!(l, "重试策略：{s}", "Retry strategy: {s}"), Tone::Gray)
         }
-        EventKind::ArtifactCreated => plain(
+        EventKind::OutputCreated => plain(
             "note",
             format!("{}\n{} · sha256 {}…", text(&d["desc"]), tilde(&text(&d["path"])), text(&d["hash"])),
             Tone::Gray,

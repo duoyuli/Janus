@@ -289,7 +289,7 @@ async fn goal_mode_resumes_the_leads_own_session() {
     assert!(!err, "{text}");
     wait_until(&h.app, &run, "T1", |e| task_event(e, "task.succeeded", "T1")).await;
     assert!(
-        !events(&h.app, &run).iter().any(|e| e.kind.as_str() == "artifact.created" && e.text.contains("T1-a1.diff")),
+        !events(&h.app, &run).iter().any(|e| e.kind.as_str() == "output.created" && e.text.contains("T1-a1.diff")),
         "T1 changed nothing"
     );
     let lead_sid = events(&h.app, &run)

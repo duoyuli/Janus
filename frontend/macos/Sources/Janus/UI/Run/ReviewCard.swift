@@ -200,7 +200,7 @@ struct ReviewBody: View {
                             .chip(text: .primary)
                     }
                     if d.changed.count > 5 { Text(verbatim: L.text("还有 \(d.changed.count - 5) 个")).font(.caption).foregroundStyle(.secondary) }
-                    if let diff { Button(L.text("审阅改动")) { DiffWindow.open(run: run, artifact: diff) }.buttonStyle(.link).font(.caption) }
+                    if let diff { Button(L.text("审阅改动")) { DiffWindow.open(run: run, output: diff) }.buttonStyle(.link).font(.caption) }
                 }
                 .help(d.changed.joined(separator: "\n"))
             }
@@ -209,7 +209,7 @@ struct ReviewBody: View {
                 HStack(spacing: 6) {
                     Text(a["name"].str).font(.callout.weight(.medium))
                     if a["desc"].truthy { Text(a["desc"].str).font(.caption).foregroundStyle(.secondary).lineLimit(1) }
-                    Button(L.text("查看")) { ArtifactWindow.open(run: run, path: a["path"].str, title: a["name"].str) }.buttonStyle(.link)
+                    Button(L.text("查看")) { DocumentWindow.open(run: run, path: a["path"].str, title: a["name"].str) }.buttonStyle(.link)
                     SeqButton(seq: a["seq"].int, run: run)
                 }
             }

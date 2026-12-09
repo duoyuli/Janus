@@ -362,7 +362,7 @@ fn succeeded_entry(
     let st = run.st.lock().unwrap();
     let t = st.tasks.iter().find(|t| t.def.id == task)?;
     let r = t.result.clone().unwrap_or_default();
-    let arts: Vec<String> = t.artifacts.iter().map(|a| a.path.clone()).collect();
+    let arts: Vec<String> = t.outputs.iter().map(|a| a.path.clone()).collect();
     let checks: Vec<String> = r.checks.iter().map(|c| clip(&c.line(lang), 60 + INLINE_ITEM)).collect();
     let (evidence, more_evidence) = inline_list(&r.evidence, lang);
     let (risks, more_risks) = inline_list(&r.risks, lang);
@@ -458,7 +458,7 @@ fn succeeded_entry(
     }
     if !arts.is_empty() {
         let arts = arts.join(sep);
-        msg.push_str(&tr!(lang, "\n  产物：{arts}", "\n  Artifacts: {arts}"));
+        msg.push_str(&tr!(lang, "\n  输出：{arts}", "\n  Outputs: {arts}"));
     }
     if verifies.is_some() && matches!(verdict, Some(Verdict::Rejected | Verdict::Inconclusive)) {
         msg.push_str(&tr!(

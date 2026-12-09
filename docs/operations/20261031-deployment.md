@@ -48,7 +48,7 @@
 │   ├── runs/<run>/                  # 任务：Janus 为它记下的内容
 │   │   ├── bundle/<成员>/           # 成员的资源包：Run 创建时复制的 Skill
 │   │   ├── attachments/             # 随目标和消息粘贴的图片
-│   │   ├── artifacts/<任务>/        # 每次尝试的回复和 diff
+│   │   ├── outputs/<任务>/        # 每次尝试的回复和 diff
 │   │   └── changes/                 # 整个任务相对开始时的 diff，按内容命名，负责人每一轮结束时有变化就存一份
 │   ├── chats/<对话>/                # 对话：bundle/<成员>/、attachments/
 │   ├── loops/<run>/                 # 工作区值班的会话：bundle/<成员>/、attachments/
@@ -101,7 +101,7 @@
 
 代码中的路径全部来自后端 `backend/src/layout.rs` 的 `Layout`（`App.cfg.layout`），应用中来自 `JanusHome`（`frontend/macos/Sources/Janus/Core/JanusHome.swift`），两处的名字一致。删除 Run、对话、Agent 或资源时，删除的是 `Layout` 列出的属于它的全部路径（`RunDirs`、`agent_paths`、`item_paths`），删除 Run 时还删掉 Agent 自己存下的会话记录，见[删除](../interfaces/20261206-http_api_runs.md#run_delete)。
 
-仓库中的 `backend/target/`、`frontend/macos/.build/` 和 `dist/` 是构建输出，都在 `.gitignore` 中，运行时不会写入仓库。删除仓库不影响任何数据。
+仓库中的 `backend/target/`、`frontend/macos/.build/` 和 `dist/` 是构建产物，都在 `.gitignore` 中，运行时不会写入仓库。删除仓库不影响任何数据。
 
 <a id="new_files"></a>
 ## 新增文件放在哪里
@@ -115,7 +115,7 @@
 | 只在一个进程运行期间用，重启后没有意义吗？ | `tmp/<类别>/<id>/` | `TMPDIR`、预先准备服务器时的目录 |
 | 删掉后能从网络或别的数据重新生成吗？ | `cache/<名字>`，写明谁在什么时候重新生成、留多少 | 适配器、价格表、工具列表 |
 | 是给人排查问题看的输出吗？ | `logs/<类别>/<id>/` 或 `logs/<类别>/<id>.log` | 子进程的 stderr |
-| 以上都不是：用户的数据或 Janus 的记录 | `data/<类别>/<id>/`；只有应用用的放 `data/app/` | 产物、附件、Skill 内容 |
+| 以上都不是：用户的数据或 Janus 的记录 | `data/<类别>/<id>/`；只有应用用的放 `data/app/` | 输出、附件、Skill 内容 |
 
 再按这几条落地：
 
@@ -253,7 +253,7 @@ just install
 ## 备份与迁移到另一台机器
 
 - 备份：先 `just stop`，再复制 `~/.janus/data`；要连正在进行的任务一起保留，也复制 `work/`。`cache/`、`tmp/` 和 `logs/` 不用备份。
-- 迁移：在新机器上安装 Janus，把备份放回 `~/.janus` 的同一位置，执行 `just start`。数据库中记录的路径是绝对路径，用户名或 `JANUS_HOME` 不同时，旧 Run 的产物链接会失效，Run 记录本身不受影响。
+- 迁移：在新机器上安装 Janus，把备份放回 `~/.janus` 的同一位置，执行 `just start`。数据库中记录的路径是绝对路径，用户名或 `JANUS_HOME` 不同时，旧 Run 的输出链接会失效，Run 记录本身不受影响。
 
 <a id="uninstall"></a>
 ## 卸载

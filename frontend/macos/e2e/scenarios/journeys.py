@@ -18,7 +18,7 @@ PNG = base64.b64encode(bytes.fromhex(
 
 @scenario("goal-codex")
 def goal_codex(ctx, c):
-    """目标全流程（Codex 负责人）：编排校验、看板令牌、进展与提问、交付、产物、导出、事件流、验收后继续"""
+    """目标全流程（Codex 负责人）：编排校验、看板令牌、进展与提问、交付、输出、导出、事件流、验收后继续"""
     t = ctx.team("goal-codex", members=("m1", "m2"), script={"T1": ["write:notes.md"], "T2": ["ask", "ok"]})
     m1, m2 = t.member("m1"), t.member("m2")
     run = t.run("写一份笔记", images=[{"data": PNG, "name": "草图.png", "mimeType": "image/png"}])
@@ -74,15 +74,15 @@ def goal_codex(ctx, c):
     c("笔记写好了" in delivered["data"]["summary"], "交付摘要来自负责人的最后回复")
     c(read_file(f"{t.repo}/notes.md") == "T1\n", "交付时结果合并回工作区目录所在的分支")
 
-    # What the run left: artifacts, the readable diff, the export and the live stream.
-    arts = run.has("artifact.created", task="T1")
+    # What the run left: outputs, the readable diff, the export and the live stream.
+    arts = run.has("output.created", task="T1")
     diff = next((a for a in arts if a["data"]["kind"] == "git_diff"), None)
-    c(diff, "T1 保存了 diff 产物")
+    c(diff, "T1 保存了 diff 输出")
     if diff:
         status, body, _ = ctx.api("GET", f"/api/runs/{run.id}/doc?path={quote(diff['data']['path'])}", raw=True)
-        c(status == 200 and b"notes.md" in body, "产物可以经这个任务的文档接口读取")
+        c(status == 200 and b"notes.md" in body, "输出可以经这个任务的文档接口读取")
         files = ctx.api("GET", f"/api/runs/{run.id}/diff?path={quote(diff['data']['path'])}")["files"]
-        c(any(f["path"] == "notes.md" for f in files), f"diff 产物由服务端按文件解析好：{[f['path'] for f in files]}")
+        c(any(f["path"] == "notes.md" for f in files), f"diff 输出由服务端按文件解析好：{[f['path'] for f in files]}")
     code, _ = ctx.api_error("GET", f"/api/runs/{run.id}/doc?path={quote(ctx.home + '/data/janus.db')}")
     c(code == 403, "任务的文档接口不能读 Janus home 中这个任务以外的文件")
     before = [e["seq"] for e in run.events()]

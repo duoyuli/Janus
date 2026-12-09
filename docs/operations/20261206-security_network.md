@@ -67,11 +67,11 @@ Web 客户端（本机浏览器里的，或局域网里手机上的）先配对�
 
 客户端显示的文档、diff、图片和运行组件日志都经 HTTP 读（没有本机磁盘的 Web 客户端也要看），接口在 `backend/src/http/files.rs`，格式见 [HTTP API](../interfaces/20261031-http_api.md#run_files_read)。它们不扩大能读的范围，只读这个 Run 点名的或 Janus 为它存的文件；路径先解析符号链接，再按解析后的位置判断：
 
-- `GET /api/runs/{id}/doc`：Run 视图 `docs` 里存在的 Markdown 文件（交付物、子任务产物、事件里提到的 `.md`），或这个 Run 自己的产物（`Layout::is_artifact`，并且在这个 Run 的数据目录下）。别的 Run 的产物、工作区里没有被提到的文件、非 Markdown 文件都拒绝。
+- `GET /api/runs/{id}/doc`：Run 视图 `docs` 里存在的 Markdown 文件（交付物、子任务输出、事件里提到的 `.md`），或这个 Run 自己的输出（`Layout::is_output`，并且在这个 Run 的数据目录下）。别的 Run 的输出、工作区里没有被提到的文件、非 Markdown 文件都拒绝。
 - `GET /api/runs/{id}/doc/asset`：上面某个文档里的链接或图片从文档所在目录解析出的那个文件，而且只能是图片（PNG、JPEG、GIF、WebP、SVG，按解析后的文件名）或 Markdown 文件。链接指到哪里由写文档的 Agent 决定，所以最多能读到这个 Run 的文档链到的图片和 Markdown。
-- 以上两个接口在 Janus home 里只给这个 Run 自己的东西：它的工作目录（worktree、对话的目录）、它的产物和图片；数据库、凭据、别的 Run 的目录都拒绝，即使被事件提到。
+- 以上两个接口在 Janus home 里只给这个 Run 自己的东西：它的工作目录（worktree、对话的目录）、它的输出和图片；数据库、凭据、别的 Run 的目录都拒绝，即使被事件提到。
 - `GET /api/runs/{id}/image`：贴进这个 Run 的图片（`Layout::is_attachment`，并且在这个 Run 的数据目录下）。
-- `GET /api/runs/{id}/diff` 和 `POST /api/runs/{id}/diff/message`：这个 Run 自己的 diff 产物。
+- `GET /api/runs/{id}/diff` 和 `POST /api/runs/{id}/diff/message`：这个 Run 自己的 diff 输出。
 - `GET /api/adapters/{id}/log`：`logs/adapters/<id>.log`，`id` 必须是 Janus 运行的组件（`codex`、`claude`、`pi`），不从请求拼路径。
 
 这些范围对每个能调用接口的客户端都一样：本机应用，以及已配对的设备（Web 客户端，包括局域网里的手机）也能读到，见[网络暴露](#network_exposure)。

@@ -36,7 +36,7 @@ async fn a_run_serves_its_conversations_and_only_its_files() {
     let h = harness("files", &[("lead", false), ("m1", true)], json!({ "T1": ["rich"] }));
     let run = start(&h, json!([task("T1", "m1", json!({}))])).await;
     wait_until(&h.app, &run, "T1 done", |e| task_event(e, "task.succeeded", "T1")).await;
-    wait_until(&h.app, &run, "T1's diff", |e| e.iter().any(|e| e.kind == "artifact.created")).await;
+    wait_until(&h.app, &run, "T1's diff", |e| e.iter().any(|e| e.kind == "output.created")).await;
 
     let view = h.app.run_view(&run, None, Lang::Zh, Layout::default()).unwrap().unwrap();
     let s = &view.sessions["task:T1"];
@@ -56,7 +56,7 @@ async fn a_run_serves_its_conversations_and_only_its_files() {
     let s: Value = serde_json::from_str(&body).unwrap();
     assert_eq!(s["rows"][0]["completion"], "/review ");
 
-    let diff = view.state.artifacts.iter().find(|a| a.kind.is_diff()).expect("a diff").path.clone();
+    let diff = view.state.outputs.iter().find(|a| a.kind.is_diff()).expect("a diff").path.clone();
     let (code, body) = get(&h.app, &format!("/api/runs/{run}/diff?path={}", q(&diff))).await;
     assert_eq!(code, 200, "{body}");
     let files: Value = serde_json::from_str(&body).unwrap();
@@ -76,7 +76,7 @@ async fn a_run_serves_its_conversations_and_only_its_files() {
     let (code, _) = get(&h.app, &format!("/api/runs/{run}/diff?path={}&file=9999", q(&diff))).await;
     assert_eq!(code, 404, "a file the diff does not have");
     let (code, body) = get(&h.app, &format!("/api/runs/{run}/doc?path={}", q(&diff))).await;
-    assert_eq!(code, 200, "an artifact reads as a document: {body}");
+    assert_eq!(code, 200, "an output reads as a document: {body}");
 
     // Nothing else: a file of the workspace no event names, the database, a file elsewhere, and
     // a run's file asked for as another run's.

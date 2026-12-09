@@ -1,5 +1,5 @@
-//! What a run's work changed, kept as artifacts: each task's diff, the whole run's diff that the
-//! next delivery brings back, and the artifact store itself.
+//! What a run's work changed, kept as outputs: each task's diff, the whole run's diff that the
+//! next delivery brings back, and the output store itself.
 
 use super::*;
 
@@ -7,7 +7,7 @@ impl App {
     /// Working in place there is nothing to commit. In a Git directory, keep what the working
     /// tree now differs from HEAD by whenever a task leaves it different, as that task's diff.
     /// Tasks running side by side share the directory, so the diff can include their changes too.
-    /// Keep what the attempt changed as a diff artifact. Tasks share the working tree, so the diff
+    /// Keep what the attempt changed as a diff output. Tasks share the working tree, so the diff
     /// is limited to the files the task owns and edited (`traces::scope`); only without a record
     /// of either does it cover the whole tree, and then nothing is saved when the tree is as the
     /// last task left it.
@@ -43,14 +43,14 @@ impl App {
         .flatten()
         .collect::<Vec<_>>()
         .join(" · ");
-        self.save_artifact(
+        self.save_output(
             run,
-            NewArtifact {
+            NewOutput {
                 task: Some(id),
                 attempt: n,
                 agent,
                 name: &format!("{id}-a{n}.diff"),
-                kind: ArtifactKind::GitDiff,
+                kind: OutputKind::GitDiff,
                 bytes: diff.as_bytes(),
                 desc: &desc,
             },
@@ -62,7 +62,7 @@ impl App {
     /// start or its last merge-back, without the branch's own commits the worktree took in): the
     /// lead's own edits, every task's, and commits made in the run, which is what the next delivery
     /// brings back. A task's diff only covers that task, so a lead that did the work itself left none.
-    /// Saved as a `run_diff` artifact after each of the lead's turns when it differs from the last
+    /// Saved as a `run_diff` output after each of the lead's turns when it differs from the last
     /// one; once everything is back, the delivery lists none.
     // @project-doc docs/domains/20261031-goal_mode.md#traces
     pub(super) fn record_run_changes(&self, run: &Run) -> Result<()> {
@@ -99,32 +99,32 @@ impl App {
         .filter(|s| !s.is_empty())
         .collect::<Vec<_>>()
         .join(" · ");
-        let artifact = self.save_artifact(
+        let output = self.save_output(
             run,
-            NewArtifact {
+            NewOutput {
                 task: None,
                 attempt: 0,
                 agent: "janus",
                 name: &name,
-                kind: ArtifactKind::RunDiff,
+                kind: OutputKind::RunDiff,
                 bytes: diff.as_bytes(),
                 desc: &desc,
             },
         )?;
-        run.st.lock().unwrap().run_diff = Some((hash, artifact));
+        run.st.lock().unwrap().run_diff = Some((hash, output));
         Ok(())
     }
 
-    /// Store an artifact and announce it; returns it as the run's state and the delivery list it.
-    pub(super) fn save_artifact(&self, run: &Run, artifact: NewArtifact<'_>) -> Result<Artifact> {
-        let NewArtifact { task, attempt: n, agent, name, kind, bytes, desc } = artifact;
+    /// Store an output and announce it; returns it as the run's state and the delivery list it.
+    pub(super) fn save_output(&self, run: &Run, output: NewOutput<'_>) -> Result<Output> {
+        let NewOutput { task, attempt: n, agent, name, kind, bytes, desc } = output;
         let dirs = self.dirs(run);
-        let dir = task.map_or_else(|| dirs.changes(), |t| dirs.artifacts(t));
+        let dir = task.map_or_else(|| dirs.changes(), |t| dirs.outputs(t));
         std::fs::create_dir_all(&dir)?;
         let path = dir.join(name);
         std::fs::write(&path, bytes)?;
         let sha = crate::util::hex(&Sha256::digest(bytes));
-        self.db.insert_artifact(&ArtifactRow {
+        self.db.insert_output(&OutputRow {
             run_id: &run.id,
             // The table's column has no empty value of its own: the whole run's has kind `run_diff`.
             task: task.unwrap_or_default(),
@@ -136,14 +136,14 @@ impl App {
             bytes: bytes.len() as i64,
             created_at: now_ms(),
         })?;
-        let mut e = ev(EventKind::ArtifactCreated, agent, format!("提交产物 {name}")).data(json!({
+        let mut e = ev(EventKind::OutputCreated, agent, format!("提交输出 {name}")).data(json!({
             "name": name, "kind": kind, "desc": desc, "path": path, "hash": &sha[..12], "bytes": bytes.len()
         }));
         if let Some(t) = task {
             e = e.task(t).attempt(n);
         }
         let seq = self.emit(run, e);
-        let artifact = Artifact {
+        let output = Output {
             name: name.to_string(),
             kind,
             desc: desc.to_string(),
@@ -153,10 +153,10 @@ impl App {
         let mut st = run.st.lock().unwrap();
         if let Some(t) = task.and_then(|t| Run::task_mut(&mut st, t)) {
             // A task's reports add up; its latest diff stands for its work.
-            t.artifacts.retain(|a| a.kind != kind || kind == ArtifactKind::Report);
-            t.artifacts.push(artifact.clone());
+            t.outputs.retain(|a| a.kind != kind || kind == OutputKind::Report);
+            t.outputs.push(output.clone());
         }
-        Ok(artifact)
+        Ok(output)
     }
 }
 
@@ -167,7 +167,7 @@ pub(super) fn working_diff(cwd: &Path, against: &str, scope: &[String]) -> Strin
     // off (see `git_probe`).
     let mut diff = crate::git::scoped_output(cwd, &["diff-index", "-p", against], scope);
     // Untracked files have no `diff-index` entry. Each is a diff against an empty file so the
-    // artifact carries its content, then they are listed so a review can mark them as new files.
+    // output carries its content, then they are listed so a review can mark them as new files.
     let untracked = crate::git::scoped_output(cwd, &["ls-files", "--others", "--exclude-standard", "-z"], scope);
     let paths: Vec<&str> = untracked.split('\0').filter(|p| !p.is_empty()).collect();
     diff.push_str(&crate::git::new_file_diffs(cwd, &paths));

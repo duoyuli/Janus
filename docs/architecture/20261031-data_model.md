@@ -1,14 +1,14 @@
 # 数据模型与存储
 
-本文说明 Janus 把数据存在哪里：Janus home 的布局、SQLite 表、Run 快照和产物。事件本身的字段和类型见[事件参考](../interfaces/20261031-events.md)，环境变量见[配置](../interfaces/20261031-configuration.md)。
+本文说明 Janus 把数据存在哪里：Janus home 的布局、SQLite 表、Run 快照和输出。事件本身的字段和类型见[事件参考](../interfaces/20261031-events.md)，环境变量见[配置](../interfaces/20261031-configuration.md)。
 
 ## 导航
 
-- [存储位置](#locations)：找数据库、日志、产物放在哪里时阅读。
+- [存储位置](#locations)：找数据库、日志、输出放在哪里时阅读。
 - [SQLite 表](#sqlite_tables)：修改表结构或查询时阅读。
 - [数据升级](#migrations)：改了存储的数据、要加迁移时阅读。
 - [Run 快照](#snapshots)：修改 Run 创建时固定的配置时阅读。
-- [产物](#artifacts)：修改产物的保存和读取时阅读。
+- [输出](#artifacts)：修改输出的保存和读取时阅读。
 
 <a id="locations"></a>
 ## 存储位置
@@ -37,7 +37,7 @@ $JANUS_HOME（默认 ~/.janus，权限 0700）
 │   ├── runs/<run>/                       # 任务
 │   │   ├── bundle/<member>/              # 成员的资源包：Run 创建时复制的 Skill
 │   │   ├── attachments/                  # 随目标和消息粘贴的图片
-│   │   ├── artifacts/<task>/             # 产物：回复和 diff
+│   │   ├── outputs/<task>/             # 输出：回复和 diff
 │   │   └── changes/                      # 整个任务的 diff（run_diff）
 │   ├── chats/<run>/                      # 对话：bundle/<member>/、attachments/
 │   ├── loops/<run>/                      # 值班的会话：bundle/<member>/、attachments/
@@ -69,7 +69,7 @@ $JANUS_HOME（默认 ~/.janus，权限 0700）
 | `runs` | `id` | 类型（`kind`：`goal` 目标、`chat` [对话](../domains/20261120-chats.md)、`loop` [值班](../domains/20261121-loops.md) 的会话或 `dream` [团队记忆的整理](../domains/20261123-team_memory.md#dream)）；为谁做（`origin`：`user`、`loop` 或 `steward`，`loop_id` 只表示派出它的值班；值班自己的会话 Run 不记，由值班的 `run` 找到）、值班或管家派发的 `dispatch_key`（管家的是 `steward:<用户消息>`）和值班的 `source_url`（`runs_dispatch_key`：同一工作区的 key 唯一）、目标（对话是第一条消息）、工作目录（Git 仓库上的 Run 是它自己的 worktree `work/runs/<run>`，对话是 `work/chats/<run>`，选了项目的对话是那个项目文件夹）、状态、创建时间；`config` 是 Run 开始时的快照（团队、权限摘要、是否 Git、基线、工作区，worktree 中的 Run 另有 `worktree.repo` 和 `worktree.branch`） |
 | `events` | `(run_id, seq)` | 事件日志，Run 的唯一事实来源 |
 | `attempts` | `(run_id, task, n)` | 每次尝试的执行者、运行时、会话、工作目录、状态、错误、起止时间 |
-| `artifacts` | 无 | 产物的路径、类型、SHA-256、大小 |
+| `outputs` | 无 | 输出的路径、类型、SHA-256、大小 |
 | `configs` | `(kind, id)` | 设置对象，种类是 `db.rs` 的枚举 `ConfigKind`；Agent 连接（`Connection`）、数字员工（`Role`）、工作区（`Workspace`）、值班（`LoopDef`）、资源库的资源和来源、应用的语言、时区和 MCP 路由的设置按结构体读写（`Setting`：`Db::get`、`list`、`put`）。Agent 连接的登录方式（`AuthMethod`）和基础运行时（`Runtime`）是枚举，配置检查的状态只经 `Connection::set_check` 写入，登录方式的普通字段（`source`、`baseUrl`）是它的可选字段；Agent 在配置检查中声明的会话选项（`options`）和握手信息（`agentInfo`）照 Agent 给的 JSON 保存。种类有：`connection`、`role`、`workspace`、`loop`（[工作区值班](../domains/20261121-loops.md#loop_model)，按 `LoopDef` 读写），资源库的 `library_item`、`library_source`，应用的语言 `language`（一行，见[注入的语言](../domains/20261031-goal_mode.md#prompt_language)），Janus 的时区 `time_zone`（一行 `{"zone"}`，空为跟随系统，见 [Janus 的时区](../domains/20261202-time_zone.md)），MCP 路由的设置 `mcp_router`（一行 `{"code"}`，代码模式是否打开；没有这一行时为打开，见 [MCP 路由](../domains/20261116-resource_library.md#mcp_router)），资源库的设置 `library_settings`（一行 `{"autoUpdate"}`，Git 来源有更新时是否自动更新；没有这一行时为打开，见 [Git 来源](../domains/20261116-resource_library.md#sources)），本机环境里挡住的路径 `host_env`（见[本机环境](20261206-macos_screens.md#host_env)），手机访问的开关 `lan_access`（一行 `{"enabled"}`；没有这一行时为关，见[配对的设备](../operations/20261206-security_network.md#paired_devices)），管家的设置 `steward`（一行，`steward::Settings`）和信息源 `steward_source`（`steward::Source`，见[管家](../domains/20261202-steward.md#model)），以及 `meta` 中的标记（例如默认角色已经写入过的标记 `seeded`）；各类的字段登记在 `data_shape.rs` |
 | `verifications` | `(run_id, task, attempt, attempt_id)` | 每次验证的结果和细节 |
 | `memories` | `id` | 工作区的[团队记忆](../domains/20261123-team_memory.md#memory_model)：`workspace`、`kind`（`fact`、`decision`、`pitfall`、`howto`、`preference`）、`title`、`hook`、`body`、`refs`（依据的文件和内容哈希，JSON）、`external`（写的时候读过外部内容），这一版的 `run_id`、`who`（成员 id，用户是 `user`）和 `author`，`created_at`、`updated_at`；删除工作区时一并删除 |
@@ -97,7 +97,7 @@ $JANUS_HOME（默认 ~/.janus，权限 0700）
 - **执行时机**：服务启动时 `Db::open` 对数据版本 0 的库（新库或有迁移之前的库）先建出版本 0 的表（`BASELINE`），再按顺序执行版本号大于当前版本的迁移（`migrations::upgrade`）。版本 0 以后的库不再执行 `BASELINE`，否则迁移删掉的表会被重新建出来。每条迁移在一个事务中执行并写入自己的版本号，失败时回滚，服务不启动。新数据库同样从 0 执行到最新，不需要备份。
 - **备份**：库里已有数据时，升级前用 `VACUUM INTO` 复制到 `<Janus home>/backups/janus-v<旧版本>-<毫秒时间>.db`，只保留最近 5 份。日志写明从哪个版本升到哪个版本、每条迁移改了几处和备份位置。
 - **更新的数据**：数据版本高于当前版本时拒绝打开，提示升级 Janus 或从 `backups/` 恢复。
-- **迁移的写法**：`MIGRATIONS` 中每条是一个版本号、一句说明和若干步骤。`Sql` 改表结构；`Add` 加字段，旧对象取给定的默认值（已有这个字段的不变）；`Drop` 删字段；其他情况（改名、由其他字段算出的默认值、改类型）用 `Custom` 函数；`Sql` 的语句和 `Custom` 函数都写在 `backend/src/migrations/steps/` 中它所改的那部分的文件里（`roles`、`agents`、`library`、`memories`、`runs`、`settings`、`steward`），业务模块只保留当前的逻辑。步骤要用到的旧格式和旧规则（页放在哪、提交怎样写）抄进步骤自己的文件，不调用业务模块：业务代码以后改了，已有的迁移做的事也不变；也要改 Janus home 中文件的（凭据、移动目录）用 `Home`，它拿到那个数据版本时的 Janus home，`--dry-run` 时拿不到、不改文件；一个版本做的事被后来的版本整个撤销、中间也没有迁移读它时，步骤改为 `UndoneBy(后来的版本)`，编号和说明保留。字段步骤的目标是某类设置对象（`Target::Config(kind)`）或 Run 快照中的每个成员（`Target::RunMember`），重复执行不会再改动。事件不迁移，唯一的例外是移动目录时把事件里的旧路径改成新路径（`backend/src/migrations/relocate.rs` 的 `Relocation`）：改的是文件现在在哪，不是发生了什么。
+- **迁移的写法**：`MIGRATIONS` 中每条是一个版本号、一句说明和若干步骤。`Sql` 改表结构；`Add` 加字段，旧对象取给定的默认值（已有这个字段的不变）；`Drop` 删字段；其他情况（改名、由其他字段算出的默认值、改类型）用 `Custom` 函数；`Sql` 的语句和 `Custom` 函数都写在 `backend/src/migrations/steps/` 中它所改的那部分的文件里（`roles`、`agents`、`library`、`memories`、`runs`、`settings`、`steward`），业务模块只保留当前的逻辑。步骤要用到的旧格式和旧规则（页放在哪、提交怎样写）抄进步骤自己的文件，不调用业务模块：业务代码以后改了，已有的迁移做的事也不变；也要改 Janus home 中文件的（凭据、移动目录）用 `Home`，它拿到那个数据版本时的 Janus home，`--dry-run` 时拿不到、不改文件；一个版本做的事被后来的版本整个撤销、中间也没有迁移读它时，步骤改为 `UndoneBy(后来的版本)`，编号和说明保留。字段步骤的目标是某类设置对象（`Target::Config(kind)`）或 Run 快照中的每个成员（`Target::RunMember`），重复执行不会再改动。事件记录发生了什么，迁移只给它改名：移动目录时把事件里的旧路径改成新路径（`backend/src/migrations/relocate.rs` 的 `Relocation`，以及版本 77），事件类型、字段或取值改名时跟着改（版本 53 的管家、版本 77 的 `output.created`），读取代码只认现在的名字。
 - **登记的结构**：`data_shape.rs` 登记每类设置对象的必填和可选字段（`connection` 另外允许 Agent 类型目录中登录方式的普通字段），资源库对象和 Run 快照成员按读回再写出必须不变检查。Agent 连接改成结构体之前写下的记录留作样本（`backend/testdata/connections.json`，各种类型的每种登录方式、私有变量、检查中、失败和通过、登录中和已登录），测试它们经 `Connection` 读回再写出不变，设置接口返回的仍是原来的字段。测试中每次 `put_config` 都按它检查；`janus migrate --dry-run` 在库的副本上执行升级，列出每条迁移改了几处和仍不符合当前结构的对象，不修改原库。
 - **快照**：表结构和登记的字段记在 `backend/testdata/data_shape.json`（`janus migrate --shape` 生成，`just data-shape` 写入）。按结构体读写的种类（`steward`、`steward_source`、`loop`、`library_item`、`library_source`）没有登记的字段，快照记它们样本的字段路径（`typedKinds`）：`data_shape.rs` 为每种写一份样本（可选的部分都填上，枚举的每个变体各一份），按结构体读回再写出，记下得到的全部字段路径，所以加、删、改名字段都会改变快照。样本读不出来（结构体多了必填字段）时快照失败，按新结构补上样本。结构变了但数据版本没变时测试失败，提示先加迁移。
 
@@ -180,6 +180,8 @@ $JANUS_HOME（默认 ~/.janus，权限 0700）
 | 73 | 管家的 Wiki 能同步到用户自己的 Git 仓库：管家的设置加上 `wikiRemote`，已有的为空（不同步）。见 [ADR：管家的 Wiki 同步到用户自己的 Git 仓库](../decisions/20261207-wiki_git_remote.md) |
 | 74 | 管家的对话不再按天截断：新建 `steward_context`（对话的起点 `since` 和摘要），已有的对话从还在的最早一句开始，没有对话的从升级时开始，都还没有摘要。见 [ADR：管家的对话是一个常驻的 Agent](../decisions/20261208-steward_conversation_context.md) |
 | 75 | 管家分前台和后台：删掉主动判断用的表（`steward_grant`、`steward_events`、`steward_batches`、`steward_batch_members`、`steward_attempts`、`steward_decisions`、`steward_tells`、`steward_digests`、`steward_digest_members`）和通知的证据、缺口（`steward_evidence`、`steward_gaps`），对话里的 `tell`、`digest` 消息和日志里的 `judged`、`digest` 行删掉，`inspected` 改名 `reviewed`；设置去掉 `proactive`、`quietFrom`、`quietTo`，团队的 `auto` 改成 `ask`；通知信息源的 `apps` 改成收集的应用名的列表（原来 `off` 的去掉）；连接器去掉 `reads`、`titlesOnly`、`both`，外部账号按界面语言填上预设原来的说法作为 `want`；`steward_skipped` 换成 `steward_skips`（旧记录不留）；`steward_items` 加 `summary`（空），`steward_follow_ups` 加 `reminded_due`（已过截止时间的算提醒过），`steward_delegations` 去掉 `why`，`steward_notice_cursors` 去掉 `high_rec`。见 [ADR：管家去掉主动判断](../decisions/20261208-steward_no_judging.md)、[ADR：管家派活只起草](../decisions/20261208-steward_drafts_only.md)、[ADR：管家的前台、后台和收集的 Agent](../decisions/20261208-steward_lanes_and_collector.md) |
+| 76 | `run.failed` 分开存原因（`data.reason`：`session_ended`、`not_started`、`failed`），由各端按自己的语言写；已有的按它写下的文字补上原因，没存出错原因的从文字里取出 `data.error` |
+| 77 | 每次尝试留下的报告和 diff 改叫「输出」：`artifacts` 表改名 `outputs`，事件 `artifact.created` 改为 `output.created`，每个 Run 的 `artifacts/` 目录改名 `outputs/`，表和这个 Run 的事件里记在它下面的路径跟着改（`artifacts_become_outputs`）。Artifacts 这个名字留给 Agent 发布的网页 |
 
 <a id="snapshots"></a>
 ## Run 快照
@@ -196,7 +198,7 @@ $JANUS_HOME（默认 ~/.janus，权限 0700）
 恢复 Run 时，团队从 `runs.config` 重建，任务状态从事件日志重建，见 [Run 生命周期](../domains/20261031-run_lifecycle.md#recovery)。
 
 <a id="artifacts"></a>
-## 产物
+## 输出
 
 每次尝试结束时保存：
 
@@ -204,8 +206,8 @@ $JANUS_HOME（默认 ~/.janus，权限 0700）
 | --- | --- | --- |
 | `<task>-a<n>-report.md` | `report` | 总是保存，内容是 Agent 的最终回复 |
 | `<task>-a<n>.diff` | `git_diff` | 工作目录是 Git 仓库，任务负责和改过的文件相对 `HEAD` 有未提交改动；两样都没有记录时是整个工作目录的改动，且工作目录与上一个任务结束时不同，见[工作目录里的痕迹](../domains/20261031-goal_mode.md#traces) |
-| `run-<内容哈希前 12 位>.diff`（在 `changes/` 下） | `run_diff` | 不是哪次尝试的：负责人每一轮结束时，Git 仓库上的目标 Run 相对开始时（`baseRef`）有改动、且和上次保存的不同，就保存整个任务的 diff；`artifacts` 表的 `task` 为空字符串，`attempt` 为 0 |
+| `run-<内容哈希前 12 位>.diff`（在 `changes/` 下） | `run_diff` | 不是哪次尝试的：负责人每一轮结束时，Git 仓库上的目标 Run 相对开始时（`baseRef`）有改动、且和上次保存的不同，就保存整个任务的 diff；`outputs` 表的 `task` 为空字符串，`attempt` 为 0 |
 
 目标模式下，diff 的比较基准从 Run 开始时的工作目录状态算起，Run 之前就存在的改动不会算到任务头上。
 
-产物保存在 `data/runs/<run>/artifacts/<task>/`，客户端只能经它所属 Run 的接口读取（`GET /api/runs/{id}/doc`、`/diff`），且路径必须是这个 Run 的产物文件（`Layout::is_artifact`），见 [HTTP API](../interfaces/20261031-http_api.md#run_files_read)。
+输出保存在 `data/runs/<run>/outputs/<task>/`，客户端只能经它所属 Run 的接口读取（`GET /api/runs/{id}/doc`、`/diff`），且路径必须是这个 Run 的输出文件（`Layout::is_output`），见 [HTTP API](../interfaces/20261031-http_api.md#run_files_read)。

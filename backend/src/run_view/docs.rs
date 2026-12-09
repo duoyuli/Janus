@@ -1,4 +1,4 @@
-//! The Markdown files of a run: what the lead delivered, the artifacts Janus saved, files the
+//! The Markdown files of a run: what the lead delivered, the outputs Janus saved, files the
 //! agents' tool calls wrote, and files the agents only mentioned or read (absolute paths, paths
 //! relative to the run's directory, or to where a command `cd`s first). Lists of the run's files
 //! (the Mac app's 文件 page, the web client's 文档 menu) leave out what was only mentioned; those
@@ -21,8 +21,8 @@ crate::wire::wire_enum! {
     pub enum Source {
         /// A delivery handed it over, or the round changed it.
         Deliverable = "deliverable",
-        /// An artifact Janus saved for a task.
-        Artifact = "artifact",
+        /// An output Janus saved for a task.
+        Output = "output",
         /// An agent's tool call edited or created it.
         Written = "written",
         /// An agent mentioned it, or only read it.
@@ -76,8 +76,8 @@ impl DocsFold {
                     self.add(&p, Source::Deliverable, e.seq, None);
                 }
             }
-            EventKind::ArtifactCreated => {
-                self.add(&text(&d["path"]), Source::Artifact, e.seq, None);
+            EventKind::OutputCreated => {
+                self.add(&text(&d["path"]), Source::Output, e.seq, None);
                 return;
             }
             // The files a tool call edited (`paths`); a read names its file only in its text.
@@ -101,7 +101,7 @@ impl DocsFold {
         }
     }
 
-    /// The documents that exist now, deliverables first, then artifacts, then mentions; newest
+    /// The documents that exist now, deliverables first, then outputs, then mentions; newest
     /// first in each. Relative paths are read from `cwd`; `moved` maps a worktree that is gone (a
     /// run accepted before a restart) to the repository its result was brought back to, so files
     /// in it are found where they are now (FL-19).

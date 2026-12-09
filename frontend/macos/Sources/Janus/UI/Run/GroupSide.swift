@@ -144,10 +144,10 @@ struct FileList: View {
             docs(written)
         }
         heading(L.text("改动"))
-        artifacts(st.page.diffs, empty: L.text("还没有改动。"))
+        outputs(st.page.diffs, empty: L.text("还没有改动。"))
         if !st.page.files.isEmpty {
-            heading(L.text("产物"))
-            artifacts(st.page.files, empty: "")
+            heading(L.text("输出"))
+            outputs(st.page.files, empty: "")
         }
     }
 
@@ -162,7 +162,7 @@ struct FileList: View {
                 }
                 .help(L.tilde(d.path))
                 Spacer()
-                Button(L.text("查看")) { ArtifactWindow.open(run: run, path: d.path, title: d.name) }.buttonStyle(.link)
+                Button(L.text("查看")) { DocumentWindow.open(run: run, path: d.path, title: d.name) }.buttonStyle(.link)
             }
             .padding(.vertical, 8)
         }
@@ -172,7 +172,7 @@ struct FileList: View {
         Text(s).font(.caption.weight(.semibold)).foregroundStyle(.secondary).padding(.top, 10).padding(.bottom, 2)
     }
 
-    @ViewBuilder private func artifacts(_ list: [Artifact], empty: String) -> some View {
+    @ViewBuilder private func outputs(_ list: [Output], empty: String) -> some View {
         if list.isEmpty && !empty.isEmpty { Text(empty).font(.callout).foregroundStyle(.secondary).padding(.vertical, 6) }
         ForEach(Array(list.enumerated()), id: \.element.seq) { i, a in
             if i > 0 { Divider() }
@@ -186,7 +186,7 @@ struct FileList: View {
                 }
                 Spacer()
                 Button(a.isDiff ? L.text("审阅") : L.text("查看")) {
-                    if a.isDiff { DiffWindow.open(run: run, artifact: a) } else { ArtifactWindow.open(run: run, path: a.path, title: a.name) }
+                    if a.isDiff { DiffWindow.open(run: run, output: a) } else { DocumentWindow.open(run: run, path: a.path, title: a.name) }
                 }
                 .buttonStyle(.link)
             }

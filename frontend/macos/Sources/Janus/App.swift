@@ -160,7 +160,7 @@ struct JanusCommands: Commands {
             Button(L.text("新对话")) { store?.open(.chats) }.keyboardShortcut("n", modifiers: [.command, .option]).disabled(store == nil)
             Button(L.text("新建工作区…")) { store?.editingWorkspace = AppStore.blankWorkspace }.keyboardShortcut("n", modifiers: [.command, .shift]).disabled(store == nil)
             Divider()
-            Button(L.text("打开 Markdown 文件…")) { ArtifactWindow.choose() }.keyboardShortcut("o")
+            Button(L.text("打开 Markdown 文件…")) { DocumentWindow.choose() }.keyboardShortcut("o")
         }
         CommandGroup(replacing: .importExport) {
             Button(L.text("导出事件日志…")) { run?.exportLog() }.keyboardShortcut("e", modifiers: [.command, .shift]).disabled(!onRun)

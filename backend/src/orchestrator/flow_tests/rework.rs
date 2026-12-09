@@ -70,7 +70,7 @@ async fn verifier_receives_targeted_evidence_and_drives_warm_fix_and_reverify() 
     let (cancelled, err) = tool(&h.app, &run, "lead", "cancel", json!({"tasks":["SHIP"],"reason":"先修复"})).await;
     assert!(!err && cancelled.contains("已取消：SHIP"), "{cancelled}");
     assert!(task_event(&events(&h.app, &run), "task.skipped_by_decision", "SHIP"));
-    // C-07: Verifier `V1` gets scoped diff artifact, edited files, weak-evidence reminders and risks.
+    // C-07: Verifier `V1` gets scoped diff output, edited files, weak-evidence reminders and risks.
     let v1_prompt = prompt_of("V1");
     assert!(v1_prompt.contains("它的改动（diff）：") && v1_prompt.contains("T1-a1.diff"), "{v1_prompt}");
     assert!(v1_prompt.contains("执行者实际改动的文件：api.rs"), "{v1_prompt}");

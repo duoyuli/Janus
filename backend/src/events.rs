@@ -63,7 +63,7 @@ wire_enum! {
         ContextHandoff = "context.handoff",
         ResultAmended = "result.amended",
         ResultSubmitted = "result.submitted",
-        ArtifactCreated = "artifact.created",
+        OutputCreated = "output.created",
         AttemptFailed = "attempt.failed",
         AttemptLateResult = "attempt.late_result",
         TaskRetryScheduled = "task.retry_scheduled",
@@ -127,15 +127,15 @@ wire_enum! {
     pub enum AuditCategory {
         Tasks = "tasks",
         Messages = "messages",
-        Artifacts = "artifacts",
+        Outputs = "outputs",
         Decisions = "decisions",
         Progress = "progress",
     }
 }
 
 wire_enum! {
-    /// What an artifact is (`artifacts.kind`, `artifact.created` `data.kind`).
-    pub enum ArtifactKind {
+    /// What an output is (`outputs.kind`, `output.created` `data.kind`).
+    pub enum OutputKind {
         /// A task's final reply in a turn.
         Report = "report",
         /// What a task changed in its attempt.
@@ -145,10 +145,10 @@ wire_enum! {
     }
 }
 
-impl ArtifactKind {
+impl OutputKind {
     /// A diff, of a task's attempt or of the whole run, as opposed to a report.
     pub fn is_diff(self) -> bool {
-        matches!(self, ArtifactKind::GitDiff | ArtifactKind::RunDiff)
+        matches!(self, OutputKind::GitDiff | OutputKind::RunDiff)
     }
 }
 
@@ -215,8 +215,8 @@ impl EventKind {
             AuditCategory::Messages
         } else if matches!(self, AgentMessage | TurnStopped) {
             AuditCategory::Progress
-        } else if family == "artifact" || self == ContextHandoff {
-            AuditCategory::Artifacts
+        } else if family == "output" || self == ContextHandoff {
+            AuditCategory::Outputs
         } else if family == "tool" || self == AgentStatus {
             AuditCategory::Progress
         } else {
@@ -271,8 +271,8 @@ mod tests {
             ("agent.status", "progress"),
             ("tool.call", "progress"),
             ("tool.completed", "progress"),
-            ("artifact.created", "artifacts"),
-            ("context.handoff", "artifacts"),
+            ("output.created", "outputs"),
+            ("context.handoff", "outputs"),
             ("task.succeeded", "tasks"),
             ("attempt.started", "tasks"),
             ("run.created", "tasks"),

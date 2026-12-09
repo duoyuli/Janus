@@ -456,7 +456,7 @@ struct LibraryView: View {
             }
             HStack(spacing: 12) {
                 if mcp || i["origin"]["type"].str == "created" { Button(L.text("编辑")) { edit(i) }.buttonStyle(.link) }
-                else { Button(L.text("查看")) { ArtifactWindow.openSkill(store.api, id: i["id"].str, name: i["name"].str) }.buttonStyle(.link).help(L.text("只读查看 SKILL.md")) }
+                else { Button(L.text("查看")) { DocumentWindow.openSkill(store.api, id: i["id"].str, name: i["name"].str) }.buttonStyle(.link).help(L.text("只读查看 SKILL.md")) }
                 if i["origin"]["type"].str == "folder" { Button(L.text("刷新")) { refresh(i) }.buttonStyle(.link).help(L.text("从原文件夹重新复制")) }
                 Button(L.text("删除")) { remove(i) }.buttonStyle(.link)
             }
