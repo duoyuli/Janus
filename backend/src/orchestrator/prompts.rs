@@ -247,8 +247,8 @@ impl Review {
                     [] => {}
                 }
                 p.push_str(lang.pick(
-                    "\n验收标准仍然逐条给出：没有受返工影响的条目可以沿用上一轮的证据，写明「沿用上一轮」。",
-                    "\nStill report every criterion: those the rework did not touch may keep last round's evidence, marked \"as last round\".",
+                    "\n没有受返工影响的验收标准可以沿用上一轮的证据，写明「沿用上一轮」。",
+                    "\nCriteria the rework did not touch may keep last round's evidence, marked \"as last round\".",
                 ));
                 p
             }
@@ -324,20 +324,12 @@ pub(super) fn continued_prompt(
     }
     let accept = criteria(&def.accept);
     p.push_str(&tr!(lang, "\n\n验收标准：\n{accept}", "\n\nAcceptance criteria:\n{accept}"));
-    p.push_str(match (reopen, review) {
-        (Reopen::Reverify { .. }, _) => lang.pick(
-            "\n\n交结果时 checks 逐条写明你做了什么、看到了什么，并给出 verdict：approved、rejected 或 inconclusive。",
-            "\n\nIn your result, say in checks for each criterion what you did and what you saw, and give your verdict: approved, rejected or inconclusive.",
-        ),
-        (Reopen::Retry { .. }, Some(_)) => lang.pick(
-            "\n\n不同意的意见、或和任务范围冲突的意见，在对应的 check 写 passed: false 和理由，或请负责人决定。交结果时 checks 按验收标准逐条更新。",
-            "\n\nFor a finding you disagree with, or one that conflicts with the subtask's scope, set passed: false on that check with your reason, or ask the lead to decide. In your result, update checks for every criterion.",
-        ),
-        (Reopen::Retry { .. }, None) => lang.pick(
-            "\n\n交结果时 checks 按验收标准逐条更新。",
-            "\n\nIn your result, update checks for every criterion.",
-        ),
-    });
+    if let (Reopen::Retry { .. }, Some(_)) = (reopen, review) {
+        p.push_str(lang.pick(
+            "\n\n不同意的意见、或和任务范围冲突的意见，在对应的 check 写 passed: false 和理由，或请负责人决定。",
+            "\n\nFor a finding you disagree with, or one that conflicts with the subtask's scope, set passed: false on that check with your reason, or ask the lead to decide.",
+        ));
+    }
     p.push_str(notes);
     p
 }
@@ -354,7 +346,6 @@ pub(super) fn collaborator_rules(lang: Lang) -> String {
 工作方式：
 - 直接在工作目录里工作，改动对其他成员立即可见；不要改工作目录之外的文件。Janus 会拿你的结果和你实际改过的文件对账。
 - 只在子任务说明要求时 commit、push 或部署，并且只做到要求的程度。
-- Janus 告诉你某份结果提交后文件没变时，那份结果的证据仍然描述这些文件，可以引用。
 
 需要决定时：遇到超出你权限的决定，向负责人提问，然后结束这一轮；回答会作为下一条消息送来。
 
@@ -364,7 +355,6 @@ pub(super) fn collaborator_rules(lang: Lang) -> String {
 How you work:
 - Work directly in the working directory; your changes are visible to other members at once. Do not change files outside it. Janus checks your result against the files you actually changed.
 - Commit, push, or deploy only when your subtask's instructions ask for it, and only as far as they ask.
-- When Janus tells you the files have not changed since another member handed in a result, that result's evidence still describes them, and you may cite it.
 
 When you need a decision: If a decision is beyond your authority, ask the lead and end your turn; the answer comes as your next message.
 

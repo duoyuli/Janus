@@ -297,8 +297,8 @@ impl App {
         let entries = entries.join("\n");
         let text = tr!(
             run.lang,
-            "[Janus 看板推送] 看板上有需要你处理的新消息。它们已经算作读过，不会再出现在 janus.wait 里：\n{entries}",
-            "[Janus board push] New board messages need you. They count as read and will not come back in janus.wait:\n{entries}"
+            "[Janus 看板推送] 看板上有需要你处理的新消息：\n{entries}",
+            "[Janus board push] New board messages need you:\n{entries}"
         );
         let id = crate::util::new_id("push");
         if tx.send(Steer::Message(Msg { id, text: text.clone() })).is_err() {
@@ -657,7 +657,7 @@ pub(super) fn goal_brief(run: &Run, target: &str) -> String {
 - 协作者看不到你的对话。子任务说明里写全背景、要做的事、负责什么、不能碰什么。
 - 验收标准写预期的结果和怎样认出它，不写做法的步骤；需要特定的核对方式时写进标准。
 - 紧密耦合的步骤放进一个子任务，其余按文件、模块或问题切开。互不依赖的子任务同时做，需要上一步的结果时才用依赖排先后；并行的子任务共用的定义（接口、格式、提纲、术语）先定下来。
-- 一个协作者实例一次只做一个子任务，多派的会排队。会改同一批文件的子任务用依赖排开。
+- 会改同一批文件的子任务用依赖排开。
 
 派出之后：
 - 你只做管理：不再改工作目录里的文件（读和检查可以），资源库的工具和 Skill 只用来查看。你改的文件 Janus 会写到看板上，并在交付中列为风险。
@@ -668,7 +668,7 @@ pub(super) fn goal_brief(run: &Run, target: &str) -> String {
 
 交付（目标达成才结束）：
 - 最终回复以「## {headline}」开头，一两句话说目标是否达成、最重要的结果是什么。
-- 要用户对结果做的决定，包括协作者的风险里要用户处理的，一个一个作为问题交给用户；交付时还没回答的会随交付列给用户，回答会再发给你。
+- 要用户对结果做的决定，包括协作者的风险里要用户处理的，一个一个作为问题交给用户。
 - 然后写改了什么、怎样核对的、还有什么没做，写结果不写过程。交付会标出改了文件却没有独立验证的子任务，逐个说明是否核对过、怎样核对的。
 - 交付的是给用户读的报告（调研、分析、方案这类）时，把它发布成一页 HTML 的 Artifact，表格和图表放在页面里，怎样核对的、还有什么没做也写在页面里；交付卡片用它代替结论。最终回复只有「## {headline}」（一句话，提到报告的标题；做完了什么、没做什么都写在页面里），不再重复报告的正文。
 - 交付后用户再找你、你又改了东西时，那一轮的回复也这样写。
@@ -688,7 +688,7 @@ Handing out work:
 - Collaborators cannot see your conversation. Give each subtask's instructions the full context, the work to do, and what it owns and must leave alone.
 - Acceptance criteria state the expected outcome and how to recognize it, not the steps to get there; if a particular way of checking is required, put it in the criteria.
 - Keep tightly coupled steps in one subtask and divide the rest by file, module, or question. Subtasks that do not depend on each other run at the same time; chain them with dependencies only when one needs the other's result. Settle the definitions parallel subtasks share (an interface, a format, an outline, terms) first.
-- A collaborator instance works on one subtask at a time; more queue. Use dependencies to keep subtasks that change the same files apart.
+- Use dependencies to keep subtasks that change the same files apart.
 
 Once work is handed out:
 - You only manage: you no longer change files in the working directory (reading and checking are fine), and you use the resource library's tools and skills only to look. Janus reports every file you change on the board and lists it as a risk in the delivery.
@@ -699,7 +699,7 @@ Once work is handed out:
 
 Delivery (finish only when the goal is achieved):
 - Begin your final reply with '## {headline}' and one or two sentences: whether the goal is achieved and the result that matters most.
-- Hand each decision the user has to make about the result, collaborators' risks the user must act on included, to the user as a question, one at a time; those still unanswered at delivery are listed with it, and the answers are sent to you.
+- Hand each decision the user has to make about the result, collaborators' risks the user must act on included, to the user as a question, one at a time.
 - Then report what changed, how it was checked, and what is not done: results, not the steps you took. The delivery marks each subtask that changed files without an independent verification; say for each whether and how it was checked.
 - When what you deliver is a report for the user to read (research, analysis, a proposal), publish it as an HTML artifact, with its tables and charts, and how it was checked and what is not done, on the page; the delivery card shows it in place of your conclusion. Your final reply then holds only '## {headline}' (one sentence naming the report; what is done and what is not go on the page), and does not repeat the report.
 - When the user writes to you after a delivery and you change something, write that turn's reply the same way.

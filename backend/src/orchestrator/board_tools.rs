@@ -98,8 +98,8 @@ impl LeadTool {
                                         "Ids of subtasks that must succeed first"
                                     ) },
                                     "accept": { "type": "array", "items": { "type": "string" }, "minItems": 1, "description": t(
-                                        "可核对的验收标准：做到什么、怎样算做到。执行者自己决定怎么验证，逐条给出是否达到、证据和可选的证据方法（test、command、inspection、reasoning、unverified）；没达到或漏掉的标准，Janus 让它在原会话里补一次",
-                                        "Checkable acceptance criteria: the outcome and how to tell it is reached. The assignee chooses how to verify and reports, per criterion, whether it is met, the evidence and optionally the method (test, command, inspection, reasoning, unverified); for a criterion unmet or left out, Janus gives it one more go in the same session"
+                                        "可核对的验收标准：做到什么、怎样算做到。执行者自己决定怎么验证，逐条回报是否达到和证据",
+                                        "Checkable acceptance criteria: the outcome and how to tell it is reached. The assignee chooses how to verify and reports, per criterion, whether it is met and the evidence"
                                     ) },
                                     "owns": { "type": "array", "items": { "type": "string" }, "description": t(
                                         "这个子任务负责修改的文件或目录（相对工作目录，目录包含其下所有文件）。可能同时执行的子任务不能重叠",
@@ -110,8 +110,8 @@ impl LeadTool {
                                         "Independent verification: the id of the subtask to verify. Give it to another collaborator; it starts automatically once that subtask finishes, checks it without changing files and returns a verdict, approved, rejected or inconclusive, which stands until it verifies again"
                                     ) },
                                     "continues": { "type": "string", "description": t(
-                                        "续接原会话：同一个协作者之前某个子任务的 id，新工作要用到那个子任务的上下文时用（自动加入依赖；上下文超过 75% 或 Agent 不支持加载时改为新会话）。不填则新开会话。验证没通过的返工不用新建子任务，用 janus.retry",
-                                        "Continue a session: the id of an earlier subtask of the same collaborator, for new work that needs that subtask's context (added to deps automatically; a new session instead when that context is over 75% or the agent cannot load sessions). Leave it out for a fresh session. Rework after a failed verification needs no new subtask: use janus.retry"
+                                        "续接原会话：同一个协作者之前某个子任务的 id，新工作要用到那个子任务的上下文时用（自动加入依赖；上下文超过 75% 或 Agent 不支持加载时改为新会话）。不填则新开会话",
+                                        "Continue a session: the id of an earlier subtask of the same collaborator, for new work that needs that subtask's context (added to deps automatically; a new session instead when that context is over 75% or the agent cannot load sessions). Leave it out for a fresh session"
                                     ) }
                                 }
                             }
@@ -176,8 +176,8 @@ impl LeadTool {
             }),
             LeadTool::Amend => json!({
                 "description": t(
-                    "修订一个子任务的结论，之后以修订为准。已完成的子任务：修订它的结论（例如推翻它的判断）；正在执行的下游子任务立即收到修订，还没开始的在交接时拿到，已经基于旧结论完成的下游子任务会列出来，由你决定是否重做。没通过验收核对的子任务（执行者自认没达到某条标准）：你核对后认为结果可以接受时，带 accept: true 接受这个结果；子任务算作完成，没达到的部分记为风险，依赖它的子任务继续执行。独立验证子任务的判定和结论不能用它改：验证没通过时，用 janus.retry 让有问题的子任务返工，from 指向这个验证。",
-                    "Revise a subtask's conclusion; the revision then stands. For a finished subtask, revise its conclusion (for example, overturn its judgment): running downstream subtasks get it at once, those not started get it at handoff, and downstream subtasks already finished on the old conclusion are listed for you to decide whether to redo them. For a subtask that failed its acceptance check (the assignee reported falling short of a criterion), pass accept: true to accept the result once you have checked it and find it acceptable: the subtask counts as done, the shortfall is recorded as a risk, and subtasks that depend on it go on. It cannot change an independent verification's verdict or conclusion: when a verification fails, rework the subtask at fault with janus.retry, from set to that verification."
+                    "修订一个子任务的结论，之后以修订为准。已完成的子任务：修订它的结论（例如推翻它的判断）；正在执行的下游子任务立即收到修订，还没开始的在交接时拿到，已经基于旧结论完成的下游子任务会列出来，由你决定是否重做。没通过验收核对的子任务（执行者自认没达到某条标准）：你核对后认为结果可以接受时，带 accept: true 接受这个结果；子任务算作完成，没达到的部分记为风险，依赖它的子任务继续执行。独立验证子任务的判定和结论不能用它改。",
+                    "Revise a subtask's conclusion; the revision then stands. For a finished subtask, revise its conclusion (for example, overturn its judgment): running downstream subtasks get it at once, those not started get it at handoff, and downstream subtasks already finished on the old conclusion are listed for you to decide whether to redo them. For a subtask that failed its acceptance check (the assignee reported falling short of a criterion), pass accept: true to accept the result once you have checked it and find it acceptable: the subtask counts as done, the shortfall is recorded as a risk, and subtasks that depend on it go on. It cannot change an independent verification's verdict or conclusion."
                 ),
                 "inputSchema": {
                     "type": "object",
@@ -213,8 +213,8 @@ impl LeadTool {
             }),
             LeadTool::AskUser => json!({
                 "description": t(
-                    "把只有用户能做的决定交给用户：需求有多种理解且结果明显不同、需要用户的账号或付费资源、不可逆的操作。目标范围内的做法和取舍由你自己决定，不要用这个工具。不会等待：用户的回答出现在 janus.wait 里，在那之前继续做不依赖这个决定的工作。交付时还没回答的问题随交付列给用户，之后的回答作为消息发给你。",
-                    "Hand the user a decision only they can make: the requirement reads several ways with clearly different results, it needs the user's account or paid resources, or the action cannot be undone. How to do the work and the trade-offs within the goal are yours to decide; do not use this tool for them. It does not wait: the answer arrives in janus.wait, and meanwhile you carry on with work that does not depend on it. Questions still unanswered at delivery are listed with it, and later answers are sent to you as messages."
+                    "把一个只有用户能做的决定交给用户。不会等待：用户的回答出现在 janus.wait 里，在那之前继续做不依赖这个决定的工作。交付时还没回答的问题随交付列给用户，之后的回答作为消息发给你。",
+                    "Hand the user one decision only they can make. It does not wait: the answer arrives in janus.wait, and meanwhile you carry on with work that does not depend on it. Questions still unanswered at delivery are listed with it, and later answers are sent to you as messages."
                 ),
                 "inputSchema": ask_user_schema(lang),
                 "annotations": board_act()
@@ -250,8 +250,8 @@ impl MemberTool {
         let mut d = match self {
             MemberTool::BoardPost => json!({
                 "description": t(
-                    "执行子任务期间，把进展、阻塞或需要负责人注意的事写到共享看板。kind=blocker 立即送到负责人那里；progress 和 note 随负责人下一次查看看板送达。需要负责人做决定才能继续时，不要在这里等：用 janus.ask 提问并结束这一轮。",
-                    "While working on your subtask, write progress, a blocker or anything the lead should notice to the shared board. kind=blocker reaches the lead at once; progress and note reach it the next time it reads the board. When you need the lead's decision to go on, do not wait here: ask with janus.ask and end your turn."
+                    "执行子任务期间，把进展或需要负责人注意的事写到共享看板，随负责人下一次查看看板送达，不单独叫它。需要负责人做决定才能继续时，用 janus.ask 提问，不要写在这里等。",
+                    "While working on your subtask, write progress or anything the lead should notice to the shared board; it reaches the lead the next time it reads the board, without calling it. When you need the lead's decision to go on, ask with janus.ask instead of waiting here."
                 ),
                 "inputSchema": {
                     "type": "object",
@@ -276,8 +276,8 @@ impl MemberTool {
             }),
             MemberTool::Submit => json!({
                 "description": t(
-                    "交子任务的结果。checks 按验收标准的顺序逐条回报：是否达到、证据（你做了什么、看到了什么），以及可选的证据方法。Janus 当场核对：漏了标准、没有证据、方法不合法、验证子任务没给 verdict 时不收下，返回全部问题，改好再交；收下的结果里有标准写了没达到时，第一次会提醒你可以修好后再交一次，确实做不到就结束这一轮，交给负责人。收下后结束这一轮，子任务才算交了；同一轮里再交会替换上一份。",
-                    "Hand in your subtask's result. In checks, report each acceptance criterion in order: whether it is met, the evidence (what you did and observed), and optionally the evidence method. Janus checks it at once: a result that leaves out a criterion, gives no evidence, names a method that does not exist, or (for a verification subtask) has no verdict is not taken, and every problem comes back for you to fix and hand in again. When a result it takes reports a criterion unmet, the first time you are told you may fix it and hand in once more; if it really cannot be met, end your turn and the lead takes it from there. Once a result is taken, end your turn to hand the subtask in; handing in again in the same turn replaces the earlier result."
+                    "交子任务的结果。Janus 当场核对：漏了标准、没有证据、方法不合法、验证子任务没给 verdict 时不收下，返回全部问题，改好再交。同一轮里再交会替换上一份。",
+                    "Hand in your subtask's result. Janus checks it at once: a result that leaves out a criterion, gives no evidence, names a method that does not exist, or (for a verification subtask) has no verdict is not taken, and every problem comes back for you to fix and hand in again. Handing in again in the same turn replaces the earlier result."
                 ),
                 "inputSchema": {
                     "type": "object",
@@ -319,8 +319,8 @@ impl MemberTool {
             }),
             MemberTool::Ask => json!({
                 "description": t(
-                    "向负责人提问：需要超出你权限的决定才能继续时用。问题在这一轮结束时转给负责人；调用后结束这一轮，回答会作为下一条消息送来。子任务规模远超预期、需要拆成多个子任务或调整负责边界时，附上 split 拆分提议：负责人立即收到，由它决定是否调整编排。验证子任务不能提拆分。",
-                    "Ask the lead a question when you need a decision beyond your authority to go on. The question goes to the lead when your turn ends; end your turn after calling this, and the answer comes as your next message. When your subtask turns out far larger than expected and should be split into several or have its ownership boundaries changed, add a split proposal: the lead gets it at once and decides whether to change the orchestration. Verification subtasks cannot propose a split."
+                    "向负责人提问：需要超出你权限的决定才能继续时用。问题在这一轮结束时转给负责人。子任务规模远超预期、需要拆成多个子任务或调整负责边界时，附上 split 拆分提议：负责人立即收到，由它决定是否调整编排。验证子任务不能提拆分。",
+                    "Ask the lead a question when you need a decision beyond your authority to go on. The question goes to the lead when your turn ends. When your subtask turns out far larger than expected and should be split into several or have its ownership boundaries changed, add a split proposal: the lead gets it at once and decides whether to change the orchestration. Verification subtasks cannot propose a split."
                 ),
                 "inputSchema": {
                     "type": "object",

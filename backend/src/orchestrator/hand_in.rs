@@ -131,7 +131,7 @@ impl App {
                 "Taken, but you reported these criteria as not met:\n{list}\nFix them and hand in once more if you can; otherwise end your turn.{dropped}"
             ));
         }
-        Ok(tr!(lang, "已收下。结束这一轮就交上了。{dropped}", "Taken. End your turn to hand it in.{dropped}"))
+        Ok(tr!(lang, "已收下。{dropped}", "Taken.{dropped}"))
     }
 
     /// `janus.ask`: a question for the lead. It goes to the lead when the turn ends; the answer
@@ -159,15 +159,9 @@ impl App {
         }
         run.st.lock().unwrap().handed.insert(task.to_string(), Handed::Question { attempt, question });
         Ok(if split {
-            lang.pick(
-                "拆分提议已发给负责人；问题在你结束这一轮后转给它，回答会作为下一条消息送来。",
-                "The split proposal went to the lead; the question goes to it when you end your turn, and the answer comes as your next message.",
-            )
+            lang.pick("已记下，拆分提议已发给负责人。", "Noted; the split proposal went to the lead.")
         } else {
-            lang.pick(
-                "已记下。结束这一轮后转给负责人，回答会作为下一条消息送来。",
-                "Noted. It goes to the lead when you end your turn, and the answer comes as your next message.",
-            )
+            lang.pick("已记下。", "Noted.")
         }
         .into())
     }

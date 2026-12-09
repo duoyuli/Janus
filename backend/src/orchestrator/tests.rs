@@ -888,17 +888,17 @@ fn a_subtask_named_lead_has_its_own_seat() {
     assert_eq!(Caller::of(RunKind::Goal, &lead, false), Caller::Lead);
 }
 
-/// A reopened attempt's prompt, in either language, says what its result must cover and never
-/// asks for the result as text in its reply: how to hand in is in the collaborator's rules.
+/// A reopened attempt's prompt, in either language, lists the criteria to report against and never
+/// asks for the result as text in its reply: how to hand in is only in the collaborator's rules.
 #[test]
-fn reopened_attempts_hand_in_with_the_tool_in_both_languages() {
+fn reopened_attempts_list_the_criteria_and_leave_handing_in_to_the_rules() {
     use crate::lang::Lang;
     let def = TaskDef {
         id: "T1".into(),
         title: "t".into(),
         desc: "d".into(),
         deps: vec![],
-        accept: vec!["a".into()],
+        accept: vec!["页面能打开".into()],
         assignee: "m1".into(),
         max_attempts: 2,
         owns: vec![],
@@ -911,7 +911,8 @@ fn reopened_attempts_hand_in_with_the_tool_in_both_languages() {
     for lang in [Lang::Zh, Lang::En] {
         for (reopen, review) in [(&retry, None), (&retry, Some(&findings)), (&reverify, None)] {
             let p = continued_prompt(&def, 2, reopen, review, None, "", lang);
-            assert!(p.contains("checks") && !p.contains("```") && !p.contains("json"), "{lang:?}: {p}");
+            assert!(p.contains("- 页面能打开") && !p.contains("```") && !p.contains("json"), "{lang:?}: {p}");
+            assert!(!p.contains("submit") && !p.contains("逐条"), "{lang:?}: {p}");
         }
     }
 }
