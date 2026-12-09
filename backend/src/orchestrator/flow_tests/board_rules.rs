@@ -147,7 +147,9 @@ async fn a_reply_for_a_task_waits_for_that_task() {
             .collect()
     };
     assert!(!prompt_of("T3").contains("用 alpha 命名"));
-    assert!(prompt_of("T2").contains("用 alpha 命名"));
+    // Headed as the lead's, not as the person's to be given priority (TA-22).
+    let t2 = prompt_of("T2");
+    assert!(t2.contains("负责人的留言") && t2.contains("用 alpha 命名") && !t2.contains("用户补充的信息"), "{t2}");
     finish_lead(&h);
     let _ = std::fs::remove_dir_all(&h.dir);
 }

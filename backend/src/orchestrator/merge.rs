@@ -91,7 +91,7 @@ impl App {
         // The lead's brief says where the result goes and where to push: an open session hears
         // of the change now, a new one has it in its brief.
         if let Some(run) = self.run(run_id) {
-            let m = self.post_message(&run, "janus", "lead", "", &merge_target_note(&w, branch, run.lang), &[]);
+            let m = self.post_message(&run, Sender::Janus, "lead", "", &merge_target_note(&w, branch, run.lang), &[]);
             if let Err(err) = self.send_steer(&run, "lead", "", Steer::Message(m)) {
                 crate::config::log(format!("run {run_id}: could not tell the lead the new merge target: {err:#}"));
             }

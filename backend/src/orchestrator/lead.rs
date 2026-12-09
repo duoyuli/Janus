@@ -301,7 +301,7 @@ impl App {
             "[Janus board push] New board messages need you:\n{entries}"
         );
         let id = crate::util::new_id("push");
-        if tx.send(Steer::Message(Msg { id, text: text.clone() })).is_err() {
+        if tx.send(Steer::Message(Msg { id, text: text.clone(), from: Sender::Janus })).is_err() {
             // The session ended in between: the entries were not seen, so `wait` still brings them (AT-03).
             let mut st = run.st.lock().unwrap();
             if st.lead.cursor == last {

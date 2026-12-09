@@ -142,7 +142,7 @@ impl App {
                     );
                 }
                 match self.wait_for_lead_message(run, &conn, &mut rx, &sid, &mut ctl, &ctx).await? {
-                    Some(text) => prompt.push(Msg { id: "chat-open".into(), text }),
+                    Some(text) => prompt.push(Msg { id: "chat-open".into(), text, from: Sender::User }),
                     None => return Ok(()),
                 }
             } else if chat {

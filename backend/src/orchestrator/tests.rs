@@ -438,7 +438,7 @@ fn what_arrives_after_the_last_turn_waits_for_the_next_session() {
     run.st.lock().unwrap().tasks.push(Task::new(def, "m1".into(), 0));
     let (tx, rx) = mpsc::unbounded_channel();
     let mut ctl = Control::new(rx, false, Owner { session: SessionKey::task("T1"), attempt: 1 });
-    let msg = |id: &str| Msg { id: id.into(), text: format!("消息 {id}") };
+    let msg = |id: &str| Msg { id: id.into(), text: format!("消息 {id}"), from: Sender::User };
     for steer in [
         Steer::Message(msg("a")),
         Steer::Redirect(msg("b")),

@@ -165,7 +165,8 @@ impl App {
             delivery: &|r| self.delivery_of(r),
             said: &|r| self.said_in(r),
         };
-        let m = self.post_message(&run, "janus", "lead", "", &dream_prompt(&runs, &told, &deleted, run.lang), &[]);
+        let m =
+            self.post_message(&run, Sender::Janus, "lead", "", &dream_prompt(&runs, &told, &deleted, run.lang), &[]);
         self.send_steer(&run, "lead", "", Steer::Message(m))?;
         self.db.forget_user_deleted_memories(workspace)?;
         let _ = self.changes.send(Change::Memory { workspace: workspace.to_string() });

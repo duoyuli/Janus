@@ -287,7 +287,7 @@ impl App {
                 "{task} has ended ({status}), so the message would not arrive. To have it go on, use janus.retry."
             ));
         }
-        let msg = self.post_message(run, "lead", &agent, task, &lead_reply(lang, text), &[]);
+        let msg = self.post_message(run, Sender::Lead, &agent, task, &lead_reply(lang, text), &[]);
         match live {
             Some(tx) => {
                 tx.send(Steer::Redirect(msg))
@@ -635,7 +635,7 @@ impl App {
     /// current turn.
     fn tell_takers(&self, run: &Arc<Run>, running: &[(String, String, mpsc::UnboundedSender<Steer>)], text: &str) {
         for (id, agent, tx) in running {
-            let msg = self.post_message(run, "janus", agent, id, &format!("[Janus] {text}"), &[]);
+            let msg = self.post_message(run, Sender::Janus, agent, id, &format!("[Janus] {text}"), &[]);
             let _ = tx.send(Steer::Redirect(msg));
         }
     }

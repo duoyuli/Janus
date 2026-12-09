@@ -208,6 +208,6 @@ impl App {
         };
         let Some(tx) = tx else { return };
         let id = crate::util::new_id("notice");
-        let _ = tx.send(Steer::Message(Msg { id, text: text.to_string() }));
+        let _ = tx.send(Steer::Message(Msg { id, text: text.to_string(), from: Sender::Janus }));
     }
 }

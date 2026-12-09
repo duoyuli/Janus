@@ -46,15 +46,15 @@ impl App {
     pub(super) fn post_message(
         &self,
         run: &Run,
-        actor: &str,
+        from: Sender,
         to: &str,
         task: &str,
         text: &str,
         images: &[Value],
     ) -> Msg {
-        let (id, e) = message_event(actor, to, task, text, images);
+        let (id, e) = message_event(from.as_str(), to, task, text, images);
         self.emit(run, e);
-        Msg { id, text: text.to_string() }
+        Msg { id, text: text.to_string(), from }
     }
 
     /// `post_message` for the person's message after they took back one the agent had read
@@ -76,7 +76,7 @@ impl App {
             d["replaces"] = json!(taken.0);
         }
         self.emit(run, e);
-        Msg { id, text: format!("{}{text}", after_retract(taken.1, run.lang)) }
+        Msg { id, text: format!("{}{text}", after_retract(taken.1, run.lang)), from: Sender::User }
     }
 
     /// How a sent message went in.
@@ -475,14 +475,26 @@ pub(super) fn after_retract(taken: &str, lang: crate::lang::Lang) -> String {
     )
 }
 
+/// The notes an agent finds when its session starts, under a heading for each sender: only the
+/// person's are given priority (TA-22).
+// @project-doc docs/interfaces/20261031-events.md#message_flow
 fn notes_text(notes: &[Msg], lang: crate::lang::Lang) -> String {
-    if notes.is_empty() {
-        return String::new();
+    let mut p = String::new();
+    for &from in Sender::ALL {
+        let lines: Vec<String> = notes.iter().filter(|n| n.from == from).map(|n| format!("- {}", n.text)).collect();
+        if lines.is_empty() {
+            continue;
+        }
+        let lines = lines.join("\n");
+        p.push_str(&match from {
+            Sender::User => crate::lang::tr!(
+                lang,
+                "\n\n用户补充的信息，优先考虑：\n{lines}",
+                "\n\nAdditional information from the user. Give it priority:\n{lines}"
+            ),
+            Sender::Lead => crate::lang::tr!(lang, "\n\n负责人的留言：\n{lines}", "\n\nNotes from the lead:\n{lines}"),
+            Sender::Janus => crate::lang::tr!(lang, "\n\nJanus 的通知：\n{lines}", "\n\nNotices from Janus:\n{lines}"),
+        });
     }
-    let lines = notes.iter().map(|n| format!("- {}", n.text)).collect::<Vec<_>>().join("\n");
-    crate::lang::tr!(
-        lang,
-        "\n\n用户补充的信息，优先考虑：\n{lines}",
-        "\n\nAdditional information from the user. Give it priority:\n{lines}"
-    )
+    p
 }

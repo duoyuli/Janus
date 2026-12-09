@@ -534,7 +534,8 @@ fn restore_notes(st: &mut RunState, events: &[Event], lang: crate::lang::Lang) {
                 Some(before) => format!("{}{}", super::messages::after_retract(&before, lang), text_of(&d)),
                 None => text_of(&d),
             };
-            let msg = Msg { id: id.to_string(), text };
+            let from = Sender::parse(e.actor.as_str()).unwrap_or(Sender::User);
+            let msg = Msg { id: id.to_string(), text, from };
             st.notes.entry(agent.to_string()).or_default().push(Note::new(msg, e.task.as_deref().unwrap_or("")));
         }
     }

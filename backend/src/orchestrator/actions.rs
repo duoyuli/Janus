@@ -261,7 +261,7 @@ impl App {
                 .to("lead")
                 .data(json!({ "stop": hand.key })),
         );
-        let m = self.post_message(run, "janus", "lead", "", &hand.prompt, &[]);
+        let m = self.post_message(run, Sender::Janus, "lead", "", &hand.prompt, &[]);
         self.send_steer(run, "lead", "", Steer::Message(m))
     }
 
@@ -438,7 +438,7 @@ impl App {
                 let taken = if crate::text::is_command(&text) { None } else { self.read_and_taken_back(&run.id, to)? };
                 let m = match &taken {
                     Some((id, said)) => self.post_retold(run, &recipient, &to.task, &text, &images, (id, said)),
-                    None => self.post_message(run, "user", &recipient, &to.task, &text, &images),
+                    None => self.post_message(run, Sender::User, &recipient, &to.task, &text, &images),
                 };
                 // `/goal …` typed to a goal's lead is a new goal, as the goal action gives it: it
                 // stops the running turn instead of waiting for it.
@@ -457,8 +457,14 @@ impl App {
                 if run.kind != RunKind::Goal {
                     bail!("只有目标任务有目标可改");
                 }
-                let m =
-                    self.post_message(run, "user", "lead", "", &format!("/goal {}", lead::goal_condition(text)), &[]);
+                let m = self.post_message(
+                    run,
+                    Sender::User,
+                    "lead",
+                    "",
+                    &format!("/goal {}", lead::goal_condition(text)),
+                    &[],
+                );
                 self.send_steer(run, "lead", "", Steer::Goal(m))
             }
             RunAction::Control { id, value, via, to } => {
@@ -515,7 +521,14 @@ impl App {
             }
             if as_message {
                 let question = self.asked_question(&run.id, key);
-                let m = self.post_message(run, "janus", "lead", "", &answer_for_lead(run.lang, &question, &data), &[]);
+                let m = self.post_message(
+                    run,
+                    Sender::Janus,
+                    "lead",
+                    "",
+                    &answer_for_lead(run.lang, &question, &data),
+                    &[],
+                );
                 self.send_steer(run, "lead", "", Steer::Message(m))?;
             }
             return Ok(());

@@ -452,7 +452,7 @@ impl App {
             self.watch_wake(&run, id);
             let at_work = self.dispatches_at_work(&def)?;
             let text = tick_prompt(&def, &answers, &at_work, &ended, run.lang);
-            let m = self.post_message(&run, "janus", "lead", "", &text, &[]);
+            let m = self.post_message(&run, Sender::Janus, "lead", "", &text, &[]);
             if let Some(w) = self.loops.timers.lock().unwrap().get_mut(id).and_then(|t| t.wake.as_mut()) {
                 w.msg = m.id.clone();
                 w.woke = seq;
@@ -958,7 +958,7 @@ Decisions:
                 "（来自工作区的值班「{title}」，不是用户本人）\n{news}",
                 "(From the workspace Loop \"{title}\", not the person)\n{news}"
             );
-            let m = self.post_message(&run, "janus", "lead", "", &text, &[]);
+            let m = self.post_message(&run, Sender::Janus, "lead", "", &text, &[]);
             self.send_steer(&run, "lead", "", Steer::Message(m))?;
             return Ok(tr!(
                 lang,

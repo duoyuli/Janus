@@ -272,6 +272,17 @@ wire_enum! {
 pub struct Msg {
     pub id: String,
     pub text: String,
+    pub from: Sender,
+}
+
+wire_enum! {
+    /// Who a message to an agent is from: the person, the lead (its `reply`), or Janus (a notice
+    /// or a prompt of its own). It is the message's `actor`, and heads the note it becomes.
+    pub enum Sender {
+        User = "user",
+        Lead = "lead",
+        Janus = "janus",
+    }
 }
 
 /// A message kept for an agent's next session. One about a task goes into that task's session
