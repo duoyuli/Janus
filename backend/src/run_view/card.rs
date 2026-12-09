@@ -94,7 +94,7 @@ pub struct MemberLine {
 pub(super) fn members(st: &RunState, failed_checks: &BTreeMap<String, usize>, w: &Words) -> Vec<MemberLine> {
     let l = w.lang;
     let finished = st.run.is_finished();
-    w.team
+    w.members
         .iter()
         .map(|(id, lead)| {
             let a = st.agents.get(id);

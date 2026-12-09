@@ -47,7 +47,7 @@
 负责人用 Agent 自己的 `/goal` 推进目标，所以只有提供 `/goal` 的 Agent 能担任负责人（`Runtime::can_lead`）：现在是 Codex 和 Claude Code，Pi 不能。以后接入的 Agent 同样按这条判断。
 
 - 数字员工编辑器读 `POST /api/employees/draft` 的 `canLead` 和 `leadNote`：Agent 不支持 `/goal` 时「可以担任负责人」关掉，下面写明原因；已经开启的仍可以关掉。
-- 保存数字员工（`save_employee`）、保存工作区和创建 Run（`save_workspace`、`team_for`）时都检查（`check_lead_runtime`），换了 Agent 后还开着「可以担任负责人」的数字员工在这些地方被拒绝，提示先关掉它。
+- 保存数字员工（`save_employee`）、保存工作区和创建 Run（`save_workspace`、`members_for`）时都检查（`check_lead_runtime`），换了 Agent 后还开着「可以担任负责人」的数字员工在这些地方被拒绝，提示先关掉它。
 - 这样的数字员工照常做协作者，也可以[对话](20261120-chats.md)：对话不要求「可以担任负责人」。[值班](20261121-loops.md)由工作区的负责人运行，所以同样只在能担任负责人的 Agent 上。
 
 <a id="agent_env"></a>
@@ -141,7 +141,7 @@ Janus 不从权限模式推导成员「会修改文件 / 只读」：应用只�
 <a id="product_launch_employees"></a>
 ### 默认数字员工：产品研发和对话两个组
 
-默认团队是「产品研发」组：一位负责人和 4 个专职数字员工，分别以中国企业家的名字命名，id 是名字的拼音。新建工作区的预设是负责人所在的组里绑定了 Agent 的人（服务端 `GET /api/setup` 的 `team`，`agents::readiness::default_team`；负责人不在任何组时是所有绑定了 Agent 的人）。「对话」组的两位用于[对话](20261120-chats.md)。
+默认团队是「产品研发」组：一位负责人和 4 个专职数字员工，分别以中国企业家的名字命名，id 是名字的拼音。新建工作区的预设是负责人所在的组里绑定了 Agent 的人（服务端 `GET /api/setup` 的 `newTeam`，`agents::readiness::new_team`；负责人不在任何组时是所有绑定了 Agent 的人）。「对话」组的两位用于[对话](20261120-chats.md)。
 
 通用数字员工（`generalist`，「通用」组）不在默认数字员工中。
 
@@ -244,7 +244,7 @@ lead: false
 - 负责人必须是开启了「可以担任负责人」（数字员工的字段 `lead`）并绑定提供 `/goal` 的 Agent（Claude Code 或 Codex）的数字员工，见[能担任负责人的 Agent](#lead_capable) 和[目标模式](20261031-goal_mode.md#lead_role)。
 - 除负责人外至少还要有一名成员。
 - Run 创建时，负责人的成员 id 变为 `lead`；如果某个数字员工的 id 本身是 `lead` 但不是负责人，改为 `lead-employee`。
-- 协作者 `clones > 1` 时，`team_for` 把它展开为多个独立的 `Member` 实例（例如 `<id>-1`、`<id>-2`，若与工作区中已有数字员工 id 冲突则顺延后缀），各自拥有独立的看板身份和资源快照目录，但共享同一个 `employee_id`，统计仍归到原来的数字员工。见 [ADR：角色并发槽位与全局并发上限](../decisions/20261118-role_slots_and_concurrency_cap.md)。
+- 协作者 `clones > 1` 时，`members_for` 把它展开为多个独立的 `Member` 实例（例如 `<id>-1`、`<id>-2`，若与工作区中已有数字员工 id 冲突则顺延后缀），各自拥有独立的看板身份和资源快照目录，但共享同一个 `employee_id`，统计仍归到原来的数字员工。见 [ADR：角色并发槽位与全局并发上限](../decisions/20261118-role_slots_and_concurrency_cap.md)。
 
 <a id="workspace_shared_context"></a>
 ### 工作区共享资料
@@ -279,6 +279,6 @@ lead: false
 <a id="member_snapshot"></a>
 ## 成员快照
 
-`team_for` 把工作区展开成 Run 的成员（`Member`），每个数字员工先经 `employee_member` 转成成员，[对话](20261120-chats.md)的唯一成员也由它生成。成员包括：数字员工的字段、Agent 连接（`connection`，连接的 id，和它当时的名字 `connection_name`）、连接跑的是 Codex、Claude Code 还是 Pi（`runtime`）、会话控制项（数字员工的选择加上没有选择的权限模式的默认值）、权限模式标签（`permission`，例如「Full access」，显示在 Run 的审计页）、数字员工的指令和 Provider 的自定义提示词、固定下来的资源（`resources`，见 [Run 和会话怎样拿到资源](20261116-resource_library.md#delivery)）、能否在对话里提议数字员工（`hires`）。
+`members_for` 把工作区展开成 Run 的成员（`Member`），每个数字员工先经 `employee_member` 转成成员，[对话](20261120-chats.md)的唯一成员也由它生成。成员包括：数字员工的字段、Agent 连接（`connection`，连接的 id，和它当时的名字 `connection_name`）、连接跑的是 Codex、Claude Code 还是 Pi（`runtime`）、会话控制项（数字员工的选择加上没有选择的权限模式的默认值）、权限模式标签（`permission`，例如「Full access」，显示在 Run 的审计页）、数字员工的指令和 Provider 的自定义提示词、固定下来的资源（`resources`，见 [Run 和会话怎样拿到资源](20261116-resource_library.md#delivery)）、能否在对话里提议数字员工（`hires`）。
 
 这些字段同时用于：打开会话时设置控制项、负责人说明中的协作者名单、应用里成员头像的悬停提示。

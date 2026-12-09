@@ -125,7 +125,7 @@ impl App {
         hold: bool,
     ) -> Result<String> {
         let ws = self.workspace(workspace)?;
-        let (cwd, _) = self.startable_team(&ws)?;
+        let (cwd, _) = self.startable_members(&ws)?;
         // Unique even for runs created in the same millisecond (side by side, as the e2e test does).
         let id = crate::util::new_id("r");
         let dirs = self.cfg.layout.run(RunKind::Goal, &id);
@@ -162,15 +162,15 @@ impl App {
 
     /// The workspace's directory and team, when a run could start there now: the directory exists
     /// and every member's agent can run.
-    fn startable_team(&self, ws: &Workspace) -> Result<(PathBuf, Vec<Member>)> {
-        let (cwd, team) = self.team_for(ws)?;
+    fn startable_members(&self, ws: &Workspace) -> Result<(PathBuf, Vec<Member>)> {
+        let (cwd, members) = self.members_for(ws)?;
         if !cwd.is_dir() {
             bail!("工作目录不存在：{}", cwd.display());
         }
-        for m in &team {
+        for m in &members {
             self.spec_for(&m.connection)?;
         }
-        Ok((cwd, team))
+        Ok((cwd, members))
     }
 
     /// Hand free slots to the queued runs that have waited longest. Called whenever a run's status
@@ -305,7 +305,7 @@ impl App {
         let row = self.db.run(id)?.context("任务不存在")?;
         let queued = &row.config;
         let ws = self.workspace(queued["workspace"]["id"].as_str().unwrap_or(""))?;
-        let (cwd, team) = self.startable_team(&ws)?;
+        let (cwd, members) = self.startable_members(&ws)?;
         let checkout = crate::worktrees::Checkout::of(&cwd).await?;
         let is_git = checkout.is_some();
         let base_ref = checkout.as_ref().map(|c| c.head.clone()).unwrap_or_default();
@@ -347,7 +347,7 @@ impl App {
         };
         // A run that cannot start leaves no worktree behind.
         let dirs = self.cfg.layout.run(RunKind::Goal, id);
-        if let Err(err) = self.bundle_team(&dirs, &team, crate::lang::Lang::of_config(queued)) {
+        if let Err(err) = self.bundle_members(&dirs, &members, crate::lang::Lang::of_config(queued)) {
             if let Some(w) = &worktree {
                 let kept = self.cfg.layout.deleted_runs();
                 let _writing = self.gates.worktree_writes.lock().unwrap_or_else(|p| p.into_inner());
@@ -360,7 +360,7 @@ impl App {
         let goal_images = queued["goalImages"].as_array().cloned().unwrap_or_default();
         let lang = crate::lang::Lang::of_config(queued);
         let mut config = json!({
-            "members": team, "git": is_git, "baseRef": base_ref, "workspace": ws, "goalImages": goal_images, "lang": lang,
+            "members": members, "git": is_git, "baseRef": base_ref, "workspace": ws, "goalImages": goal_images, "lang": lang,
         });
         if let Some(limit) = queued.get("tokenLimit") {
             config["tokenLimit"] = limit.clone();
@@ -375,7 +375,7 @@ impl App {
             goal: row.goal.as_str().to_string(),
             cwd,
             worktree,
-            members: team,
+            members,
             git: is_git && !base_ref.is_empty(),
             base_ref,
             shared_context: ws.shared_context.trim().to_string(),

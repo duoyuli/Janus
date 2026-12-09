@@ -17,7 +17,7 @@ struct Brief {
     handoffs: Vec<Value>,
     last_error: Option<String>,
     /// The task's own section of its prompt (`task_collaboration`).
-    team_note: String,
+    collaboration: String,
     /// How the lead asked this attempt to start, if it did.
     reopen: Option<Reopen>,
     review: Option<Review>,
@@ -315,7 +315,7 @@ impl App {
         let mut st = run.st.lock().unwrap();
         let reopen = Run::task_mut(&mut st, id).and_then(|t| t.reopen.take());
         let t = st.tasks.iter().find(|t| t.def.id == id).context("task missing")?;
-        let team_note = task_collaboration(&st, t, run.lang, &files_since);
+        let collaboration = task_collaboration(&st, t, run.lang, &files_since);
         // What an upstream task hands this one: a line for the prompt and the handoff record.
         // A verification whose findings the lead's retry hands over (`from`) is described the
         // same way.
@@ -360,7 +360,7 @@ impl App {
             upstream,
             handoffs,
             last_error: self.db_last_error(&run.id, id),
-            team_note,
+            collaboration,
             reopen,
             review,
             peers,
@@ -971,7 +971,7 @@ fn first_prompt(
     notes: &str,
 ) -> String {
     let lang = run.lang;
-    let Brief { def, team_note, upstream, peers, last_error, reopen, review, .. } = brief;
+    let Brief { def, collaboration, upstream, peers, last_error, reopen, review, .. } = brief;
     if let Some(broke) = resumed {
         let why = match broke {
             BrokeOff::Restart => lang
@@ -998,7 +998,7 @@ fn first_prompt(
             continued_prompt(def, n, reopen, review.as_ref(), last_error.as_deref(), notes, lang)
         }
         (Some(from), _) => {
-            let task = task_prompt(run, def, team_note, upstream, peers, last_error.as_deref());
+            let task = task_prompt(run, def, collaboration, upstream, peers, last_error.as_deref());
             tr!(
                 lang,
                 "你在子任务 {from} 的原会话中继续工作，之前的上下文和读过的文件都还在。请按下面新的子任务要求和验收标准执行。\n\n{task}{notes}",
@@ -1007,7 +1007,7 @@ fn first_prompt(
         }
         (None, _) => format!(
             "{}{}{notes}",
-            task_prompt(run, def, team_note, upstream, peers, last_error.as_deref()),
+            task_prompt(run, def, collaboration, upstream, peers, last_error.as_deref()),
             reopen.as_ref().map(|r| reopen_section(r, review.as_ref(), lang)).unwrap_or_default(),
         ),
     }

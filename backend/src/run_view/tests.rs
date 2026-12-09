@@ -763,9 +763,9 @@ fn the_view_has_the_leads_last_reply_and_each_members_name() {
     log.add(ev("agent.message").actor("lead").data(json!({ "text": "先派两件。" })));
     log.add(ev("agent.message").actor("lead").data(json!({ "text": "T1 在调研。" })));
     log.add(ev("agent.message").actor("researcher").task("T1").attempt(1).data(json!({ "text": "找到三处调用。" })));
-    let team =
+    let snapshot =
         json!({ "members": [{ "id": "lead", "name": "林黛", "lead": true }, { "id": "researcher", "name": "王研" }] });
-    let v = log.view_in(Lang::Zh, true, &team);
+    let v = log.view_in(Lang::Zh, true, &snapshot);
     let reply = v.state.lead_reply.as_ref().unwrap();
     assert_eq!((reply.text.as_str(), reply.seq), ("T1 在调研。", log.events[log.events.len() - 2].seq));
     let names: Vec<(&str, &str)> = v.members.iter().map(|m| (m.id.as_str(), m.name.as_str())).collect();
@@ -778,18 +778,18 @@ fn the_view_has_the_leads_last_reply_and_each_members_name() {
 #[test]
 fn each_member_has_its_initials_and_how_it_runs() {
     let log = goal_run();
-    let team = json!({ "members": [
+    let snapshot = json!({ "members": [
         { "id": "lead", "name": "dev ops", "lead": true, "connection_name": "Codex", "model": "gpt-5", "init": "" },
         { "id": "researcher", "name": "何嘉言", "init": "财", "connection_name": "Claude", "effort": "high",
           "permission": "Bypass permissions" },
     ] });
-    let zh = log.view_in(Lang::Zh, true, &team);
+    let zh = log.view_in(Lang::Zh, true, &snapshot);
     let rows: Vec<(&str, &str)> = zh.members.iter().map(|m| (m.display_init.as_str(), m.setup.as_str())).collect();
     assert_eq!(
         rows,
         [("DE", "Codex · gpt-5 · Agent 没有权限模式"), ("财", "Claude · 默认模型 · high · Bypass permissions")]
     );
-    let en = log.view_in(Lang::En, true, &team);
+    let en = log.view_in(Lang::En, true, &snapshot);
     assert_eq!(en.members[1].setup, "Claude · Default Model · high · Bypass permissions");
 }
 

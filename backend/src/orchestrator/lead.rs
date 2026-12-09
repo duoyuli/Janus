@@ -191,12 +191,14 @@ impl App {
     /// result back.
     // @project-doc docs/domains/20261031-run_lifecycle.md#delivery_conditions
     fn delivers_again(&self, run: &Run) -> bool {
-        self.merge_stop(&run.id).is_some() || self.changed_since_delivery(run) || self.team_worked_since_delivery(run)
+        self.merge_stop(&run.id).is_some()
+            || self.changed_since_delivery(run)
+            || self.collaborators_worked_since_delivery(run)
     }
 
     /// Subtasks handed out or sent back since the last delivery: their results are this round's,
     /// and from then on in the round the lead only manages.
-    pub(super) fn team_worked_since_delivery(&self, run: &Run) -> bool {
+    pub(super) fn collaborators_worked_since_delivery(&self, run: &Run) -> bool {
         let since = self.last_delivery_seq(&run.id);
         [EventKind::OrchestrationAccepted, EventKind::TaskReopened].into_iter().any(|kind| {
             crate::config::logged(self.db.events_of(&run.id, kind, since), "reading the round's subtasks")
@@ -619,7 +621,7 @@ impl App {
 pub(super) fn goal_collaboration(run: &Run, target: &str) -> String {
     let lang = run.lang;
     let cwd = run.cwd.display();
-    let team = team_lines(run);
+    let collaborators = member_lines(run);
     let (workdir, commit) = (workdir_collaboration(run, target), commit_rule(run, target));
     let headline = HEADLINE_HEADING.in_(lang);
     let shared_context = shared_context_section(&run.shared_context, Wins::Goal, lang);
@@ -628,7 +630,7 @@ pub(super) fn goal_collaboration(run: &Run, target: &str) -> String {
         "你是 Janus 团队的负责人，负责达成用户的目标。先判断：目标小到你在这个会话里能自己做完，就自己做；否则把工作派给下面的协作者。
 
 协作者：
-{team}
+{collaborators}
 
 工作目录：{cwd}。你和协作者都直接在这里工作，改动彼此立即可见。{workdir}
 
@@ -659,7 +661,7 @@ pub(super) fn goal_collaboration(run: &Run, target: &str) -> String {
         "You are the lead of the Janus team, responsible for achieving the user's goal. Decide first: if the goal is small enough to finish yourself in this session, do it yourself; otherwise hand the work to the collaborators below.
 
 Collaborators:
-{team}
+{collaborators}
 
 Working directory: {cwd}. You and the collaborators all work directly in it, and changes are visible to everyone at once. {workdir}
 
@@ -718,7 +720,7 @@ impl std::error::Error for GoalRefused {}
 
 /// One line per collaborator, as the lead is told about them: who it is and what it is responsible
 /// for. The lead picks assignees by responsibility alone; agent, model and permission mode stay out.
-pub(super) fn team_lines(run: &Run) -> String {
+pub(super) fn member_lines(run: &Run) -> String {
     let lines: Vec<String> = run
         .members
         .iter()

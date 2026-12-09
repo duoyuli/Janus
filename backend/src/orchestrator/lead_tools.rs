@@ -65,7 +65,7 @@ impl Takers {
 }
 
 impl App {
-    pub(super) fn board_team(&self, run: &Run) -> String {
+    pub(super) fn board_members(&self, run: &Run) -> String {
         let lang = run.lang;
         let st = run.st.lock().unwrap();
         let tasks: Vec<String> = st
@@ -77,12 +77,12 @@ impl App {
             })
             .collect();
         drop(st);
-        let team = team_lines(run);
+        let collaborators = member_lines(run);
         let tasks = if tasks.is_empty() { lang.pick("（还没有）", "(none yet)").into() } else { tasks.join("\n") };
         tr!(
             lang,
-            "协作者：\n{team}\n\n看板上的子任务：\n{tasks}",
-            "Collaborators:\n{team}\n\nSubtasks on the board:\n{tasks}"
+            "协作者：\n{collaborators}\n\n看板上的子任务：\n{tasks}",
+            "Collaborators:\n{collaborators}\n\nSubtasks on the board:\n{tasks}"
         )
     }
 

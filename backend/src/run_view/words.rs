@@ -28,7 +28,7 @@ pub struct Words {
     /// How each member runs: its Agent, model, effort and permission mode, in one line.
     setups: HashMap<String, String>,
     /// The run's members in the snapshot's order, each with whether it leads.
-    pub team: Vec<(String, bool)>,
+    pub members: Vec<(String, bool)>,
     /// What the run is called in the lists (`row_title`), when the service knows its record.
     pub title: String,
     /// The time zone the reader's times are written in (`App::time_zone`).
@@ -36,18 +36,18 @@ pub struct Words {
 }
 
 impl Words {
-    /// For a run whose snapshot is `config` (its `team`), read in `zone`.
+    /// For a run whose snapshot is `config` (its `members`), read in `zone`.
     pub fn of(lang: Lang, config: &Value, zone: jiff::tz::TimeZone) -> Words {
-        let members = super::list(&config["members"]);
-        let names = members.iter().map(|m| (text(&m["id"]), text(&m["name"]))).collect();
-        let runtimes = members.iter().map(|m| (text(&m["id"]), text(&m["connection_name"]))).collect();
-        let team = members.iter().map(|m| (text(&m["id"]), super::truthy(&m["lead"]))).collect();
-        let inits = members
+        let snapshot = super::list(&config["members"]);
+        let names = snapshot.iter().map(|m| (text(&m["id"]), text(&m["name"]))).collect();
+        let runtimes = snapshot.iter().map(|m| (text(&m["id"]), text(&m["connection_name"]))).collect();
+        let members = snapshot.iter().map(|m| (text(&m["id"]), super::truthy(&m["lead"]))).collect();
+        let inits = snapshot
             .iter()
             .map(|m| (text(&m["id"]), crate::setup_view::initials(&text(&m["init"]), &text(&m["name"]))))
             .collect();
-        let setups = members.iter().map(|m| (text(&m["id"]), setup_line(m, lang))).collect();
-        Words { lang, names, runtimes, inits, setups, team, title: String::new(), zone }
+        let setups = snapshot.iter().map(|m| (text(&m["id"]), setup_line(m, lang))).collect();
+        Words { lang, names, runtimes, inits, setups, members, title: String::new(), zone }
     }
 
     /// What member `id`'s tile shows without a picture.

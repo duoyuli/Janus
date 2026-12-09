@@ -519,11 +519,11 @@ fn the_lead_is_told_each_collaborator() {
     run.members[1].desc = "独立检查变更，寻找风险与反例".into();
     run.members[1].connection_name = "Codex".into();
     run.members[1].permission = "Full access".into();
-    let lines = team_lines(&run);
+    let lines = member_lines(&run);
     assert_eq!(lines, "- m1：成员1 · 职责：独立检查变更，寻找风险与反例", "only who and what for");
     assert!(!lines.contains("m0"), "the lead is not its own collaborator: {lines}");
     run.lang = Lang::En;
-    assert_eq!(team_lines(&run), "- m1: 成员1 · Responsibilities: 独立检查变更，寻找风险与反例");
+    assert_eq!(member_lines(&run), "- m1: 成员1 · Responsibilities: 独立检查变更，寻找风险与反例");
 }
 
 /// Events written at the same time from several threads reach the stream in seq order;

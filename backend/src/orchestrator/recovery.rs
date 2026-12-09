@@ -46,9 +46,9 @@ impl App {
         }
         let events = self.db.events(run_id, 0)?;
         let config = &row.config;
-        let mut team: Vec<Member> =
+        let mut members: Vec<Member> =
             serde_json::from_value(config["members"].clone()).context("这个子任务的团队记录无法读取")?;
-        for m in team.iter_mut() {
+        for m in members.iter_mut() {
             // A conversation only needs the lead. A collaborator's adapter may have changed or
             // been removed since the run; its task will report that if new work uses it.
             if conversation && !m.lead {
@@ -77,7 +77,7 @@ impl App {
             goal: row.goal.as_str().to_string(),
             cwd,
             worktree,
-            members: team,
+            members,
             git: config["git"] == true && !base_ref.is_empty(),
             base_ref,
             shared_context: config["workspace"]["sharedContext"].as_str().unwrap_or("").trim().to_string(),

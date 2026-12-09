@@ -16,7 +16,7 @@ pub enum Asker {
     /// A schedule starts it: a goal taken off the dispatch queue, a Loop's timer.
     Schedule,
     /// A collaborator's attempt in a run already working.
-    Team,
+    Collaborator,
 }
 
 pub struct Seats {
@@ -99,10 +99,10 @@ mod tests {
     #[test]
     fn seats_go_to_the_person_first_and_never_twice() {
         let seats = Seats::new(2);
-        let a = seats.take(Asker::Team).ok().unwrap();
-        let b = seats.take(Asker::Team).ok().unwrap();
+        let a = seats.take(Asker::Collaborator).ok().unwrap();
+        let b = seats.take(Asker::Collaborator).ok().unwrap();
         assert_eq!(seats.open(), 2);
-        let mut team = seats.take(Asker::Team).err().unwrap();
+        let mut collaborator = seats.take(Asker::Collaborator).err().unwrap();
         let mut schedule = seats.take(Asker::Schedule).err().unwrap();
         let gone = seats.take(Asker::Person).err().unwrap();
         let mut person = seats.take(Asker::Person).err().unwrap();
@@ -110,15 +110,15 @@ mod tests {
         drop(gone);
         drop(a);
         let p = person.try_recv().expect("the person first");
-        assert!(schedule.try_recv().is_err() && team.try_recv().is_err());
+        assert!(schedule.try_recv().is_err() && collaborator.try_recv().is_err());
         drop(b);
         let s = schedule.try_recv().expect("then a schedule");
         drop(p);
-        let t = team.try_recv().expect("then the team");
+        let t = collaborator.try_recv().expect("then the collaborator");
         assert_eq!(seats.open(), 2, "seats handed on are not counted again");
         drop(s);
         drop(t);
         assert_eq!(seats.open(), 0);
-        let _again = seats.take(Asker::Team).ok().expect("free again");
+        let _again = seats.take(Asker::Collaborator).ok().expect("free again");
     }
 }

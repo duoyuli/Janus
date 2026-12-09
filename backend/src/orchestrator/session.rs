@@ -52,7 +52,7 @@ impl App {
         who: &str,
     ) -> Result<(Arc<AcpConn>, mpsc::UnboundedReceiver<Incoming>, Control)> {
         let asker = match owner.session {
-            SessionKey::Task(_) => Asker::Team,
+            SessionKey::Task(_) => Asker::Collaborator,
             SessionKey::Lead => run.asker,
         };
         let seat = self.take_seat(run, owner, agent, asker).await?;

@@ -279,7 +279,7 @@ impl App {
             Caller::Lead => match LeadTool::parse(name) {
                 Some(LeadTool::Board) => match args["task"].as_str().map(str::trim).filter(|t| !t.is_empty()) {
                     Some(task) => self.task_detail(run, task),
-                    None => Ok(self.board_team(run)),
+                    None => Ok(self.board_members(run)),
                 },
                 Some(LeadTool::Orchestrate) => self.board_orchestrate(run, args),
                 Some(LeadTool::Wait) => self.board_wait(run, args).await,

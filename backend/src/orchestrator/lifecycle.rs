@@ -13,7 +13,7 @@ impl App {
     // @project-doc docs/interfaces/20261206-http_api_runs.md#run_preflight
     pub async fn preflight(&self, workspace: &str) -> Result<Preflight> {
         let ws = self.workspace(workspace)?;
-        let (cwd, _) = self.team_for(&ws)?;
+        let (cwd, _) = self.members_for(&ws)?;
         if crate::git::query(&cwd, &["rev-parse", "--verify", "HEAD"]).await.is_ok() {
             let uncommitted = crate::worktrees::uncommitted(&cwd);
             if uncommitted.is_empty() {
@@ -112,14 +112,14 @@ impl App {
     /// Copy each member's skills into its bundle, so later edits to the library do not change
     /// the run and no agent reads the library itself.
     // @project-doc docs/domains/20261116-resource_library.md#delivery
-    pub(super) fn bundle_team(
+    pub(super) fn bundle_members(
         &self,
         dirs: &crate::layout::RunDirs,
-        team: &[Member],
+        members: &[Member],
         lang: crate::lang::Lang,
     ) -> Result<()> {
         let uses = self.db.skill_uses()?.into_iter().map(|(id, (n, _))| (id, n)).collect();
-        for m in team {
+        for m in members {
             crate::library::bundle(&self.store_dir(), m.runtime, &m.resources, &uses, &dirs.bundle(&m.id), lang)?;
         }
         Ok(())

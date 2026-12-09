@@ -56,7 +56,7 @@ fn with_codex_config(mut spec: crate::acp::RuntimeSpec, settings: &[(&str, Value
 pub(super) fn task_prompt(
     run: &Run,
     def: &TaskDef,
-    team_note: &str,
+    collaboration: &str,
     upstream: &[String],
     peers: &[String],
     last_error: Option<&str>,
@@ -73,7 +73,7 @@ pub(super) fn task_prompt(
 说明：{desc}
 
 验收标准：
-{accept}{team_note}
+{accept}{collaboration}
 
 总目标：{goal}
 工作目录：{ws}{note}{shared_context}",
@@ -81,7 +81,7 @@ pub(super) fn task_prompt(
 Instructions: {desc}
 
 Acceptance criteria:
-{accept}{team_note}
+{accept}{collaboration}
 
 Overall goal: {goal}
 Working directory: {ws}{note}{shared_context}"

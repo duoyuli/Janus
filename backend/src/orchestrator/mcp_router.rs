@@ -575,7 +575,7 @@ impl App {
         // front of it on the board, once per tool a round, and goes on the delivery as a risk.
         // @project-doc docs/domains/20261031-goal_mode.md#lead_role
         let after_plan = *seat == SessionKey::Lead
-            && self.team_worked_since_delivery(run)
+            && self.collaborators_worked_since_delivery(run)
             && run.st.lock().unwrap().traces.record_lead_tool_after_plan(&tool.name);
         if after_plan {
             self.emit(

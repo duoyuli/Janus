@@ -157,10 +157,10 @@ impl App {
         goal: &str,
         extra: Value,
     ) -> Result<Arc<Run>> {
-        let team = vec![member];
+        let members = vec![member];
         let lang = self.language();
-        self.bundle_team(&self.cfg.layout.run(kind, id), &team, lang)?;
-        let mut config = json!({ "members": team, "git": false, "baseRef": "", "lang": lang });
+        self.bundle_members(&self.cfg.layout.run(kind, id), &members, lang)?;
+        let mut config = json!({ "members": members, "git": false, "baseRef": "", "lang": lang });
         if let (Some(c), Some(more)) = (config.as_object_mut(), extra.as_object()) {
             c.extend(more.clone());
         }
@@ -171,7 +171,7 @@ impl App {
             goal: goal.to_string(),
             cwd,
             worktree: None,
-            members: team,
+            members,
             git: false,
             base_ref: String::new(),
             shared_context: String::new(),

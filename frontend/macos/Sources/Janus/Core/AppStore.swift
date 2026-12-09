@@ -311,8 +311,8 @@ final class AppStore {
     /// "N 个任务在干活"; chats and Loops are not tasks.
     var goalsAtWork: [JSON] { attention.filter { $0["active"].truthy } }
 
-    /// The team a new workspace starts with, and each group's (`team` of `GET /api/setup`).
-    var defaultTeam: JSON = .null
+    /// The team a new workspace starts with, and each group's (`newTeam` of `GET /api/setup`).
+    var newTeam: JSON = .null
     /// The steps a first goal still needs (`onboarding`) and the digital employees by group
     /// (`employeeGroups`), as `GET /api/setup` says.
     var setupSteps: [JSON] = []
@@ -334,7 +334,7 @@ final class AppStore {
             connections = s["connections"].array
             employees = s["employees"].array.map(Employee.init)
             workspaces = s["workspaces"].array.map(Workspace.init)
-            defaultTeam = s["team"]
+            newTeam = s["newTeam"]
             setupSteps = s["onboarding"].array
             servedEmployeeGroups = s["employeeGroups"].array
             setupLimits = s["limits"]

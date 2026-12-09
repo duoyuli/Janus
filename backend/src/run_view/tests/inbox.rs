@@ -11,7 +11,7 @@ fn row(id: &str, kind: RunKind, status: RunStatus) -> RunRow {
         id: id.into(),
         goal: "上线支付页".into(),
         cwd: "/tmp/x".into(),
-        config: team(),
+        config: snapshot(),
         status,
         created_at: 1_000_000,
         kind,
@@ -23,7 +23,7 @@ fn row(id: &str, kind: RunKind, status: RunStatus) -> RunRow {
     }
 }
 
-fn team() -> Value {
+fn snapshot() -> Value {
     json!({ "members": [{ "id": "m1", "name": "实现者" }], "workspace": { "id": "w1", "name": "商城" } })
 }
 
@@ -36,10 +36,10 @@ fn entries_in(log: &Log, status: RunStatus, lang: Lang) -> Vec<InboxEntry> {
     let r = row("r1", RunKind::Goal, status);
     let c = Candidate { row: &r, workspace_name: "商城".into() };
     // What the service reads for the inbox: the person's items only, not the whole view.
-    let words = Words::of(lang, &team(), jiff::tz::TimeZone::system());
+    let words = Words::of(lang, &snapshot(), jiff::tz::TimeZone::system());
     let asks = fold(&log.events).asks(true, &words);
     // The run page's 「需要你处理」 says the same.
-    let view = log.view_in(lang, true, &team());
+    let view = log.view_in(lang, true, &snapshot());
     let page: Vec<_> = view.board.open.iter().filter(|o| o.you).map(|o| serde_json::to_value(o).unwrap()).collect();
     let mut read: Vec<_> = asks.open.iter().map(|o| serde_json::to_value(o).unwrap()).collect();
     read.sort_by_key(|o| std::cmp::Reverse(o["seq"].as_i64()));
@@ -52,7 +52,7 @@ fn entries_in(log: &Log, status: RunStatus, lang: Lang) -> Vec<InboxEntry> {
 fn row_entries(id: &str, kind: RunKind, status: RunStatus) -> Vec<InboxEntry> {
     let r = row(id, kind, status);
     let c = Candidate { row: &r, workspace_name: "W".into() };
-    inbox_entries(&c, None, &Words::of(Lang::Zh, &team(), jiff::tz::TimeZone::system()))
+    inbox_entries(&c, None, &Words::of(Lang::Zh, &snapshot(), jiff::tz::TimeZone::system()))
 }
 
 fn kinds(e: &[InboxEntry]) -> Vec<&str> {
@@ -270,9 +270,9 @@ fn the_service_keeps_what_the_person_did_with_each_entry() {
     let dir = crate::scratch::dir("inbox");
     let app = crate::orchestrator::test_app(&dir);
     let db = &app.db;
-    db.insert_run("r1", RunKind::Goal, "上线支付页", "/tmp/x", &team(), 1_000_000).unwrap();
+    db.insert_run("r1", RunKind::Goal, "上线支付页", "/tmp/x", &snapshot(), 1_000_000).unwrap();
     db.set_run_status("r1", RunStatus::Running).unwrap();
-    db.insert_run("r2", RunKind::Goal, "修复", "/tmp/x", &team(), 2_000_000).unwrap();
+    db.insert_run("r2", RunKind::Goal, "修复", "/tmp/x", &snapshot(), 2_000_000).unwrap();
     db.set_run_status("r2", RunStatus::Interrupted).unwrap();
     let mut log = start();
     log.add(ev("orchestration.accepted").actor("lead").data(json!({ "tasks": [
@@ -342,7 +342,7 @@ fn the_inbox_says_what_to_notify_of() {
     let dir = crate::scratch::dir("inbox-alerts");
     let app = crate::orchestrator::test_app(&dir);
     let db = &app.db;
-    db.insert_run("r1", RunKind::Goal, "上线支付页", "/tmp/x", &team(), 1_000_000).unwrap();
+    db.insert_run("r1", RunKind::Goal, "上线支付页", "/tmp/x", &snapshot(), 1_000_000).unwrap();
     db.set_run_status("r1", RunStatus::Running).unwrap();
     let chat = json!({ "members": [{ "id": "lead", "name": "小林" }] });
     db.insert_run("c1", RunKind::Chat, "看看日志", "/tmp/y", &chat, 2_000_000).unwrap();

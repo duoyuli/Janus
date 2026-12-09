@@ -111,7 +111,7 @@ impl App {
         // lead may do is up to its agent's own permission mode. A round that hands out nothing
         // (the lead working alone, or resolving what stopped bringing the result back) is its own.
         // @project-doc docs/domains/20261031-goal_mode.md#lead_role
-        let handed_out = self.team_worked_since_delivery(run);
+        let handed_out = self.collaborators_worked_since_delivery(run);
         let (shared, owned, after_plan) = {
             let mut guard = run.st.lock().unwrap();
             let st = &mut *guard;

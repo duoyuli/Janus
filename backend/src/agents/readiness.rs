@@ -27,7 +27,7 @@ pub struct Problem {
 
 /// The team a new workspace starts with, and each group's when one is taken as the team.
 #[derive(Clone, Debug, Default, PartialEq, Serialize)]
-pub struct DefaultTeam {
+pub struct NewTeam {
     /// The first lead-capable employee marked to lead; empty when there is none.
     pub lead: String,
     /// The lead's group (the lead and everyone in its group who has an Agent); a lead in no
@@ -127,7 +127,7 @@ pub fn problems(workspace: &Value, employees: &[Value], connections: &[Value], l
 
 /// The team a new workspace starts with, from the employees and the Agents they are bound to.
 // @project-doc docs/domains/20261031-agents_and_employees.md#product_launch_employees
-pub fn default_team(employees: &[Value], connections: &[Value]) -> DefaultTeam {
+pub fn new_team(employees: &[Value], connections: &[Value]) -> NewTeam {
     let bound = |r: &&Value| connection(connections, s(&r["connection"])).is_some();
     let lead =
         employees.iter().find(|r| lead_choice(r, connections)).map(|r| s(&r["id"]).to_string()).unwrap_or_default();
@@ -148,7 +148,7 @@ pub fn default_team(employees: &[Value], connections: &[Value]) -> DefaultTeam {
             g.leads.push(s(&r["id"]).to_string());
         }
     }
-    DefaultTeam { lead, members, groups }
+    NewTeam { lead, members, groups }
 }
 
 /// An employee's permission choices in its Agent's own words ("Sandbox Full access · Plan Off"): each
@@ -207,7 +207,7 @@ pub fn lead_choice(employee: &Value, connections: &[Value]) -> bool {
 pub enum StepId {
     Agent,
     Employees,
-    Workspace,
+    Team,
 }
 
 /// One step still to take before a first goal can run, and whether it is done.
@@ -236,7 +236,7 @@ pub fn onboarding(connections: &[Value], employees: &[Value], workspaces: usize,
             text: l.pick("定义数字员工（含一个负责人）", "Create Digital Employees, Including a Lead").into(),
             done: bound.iter().any(|r| r["lead"].as_bool().unwrap_or(false)) && bound.len() >= 2,
         },
-        Step { id: StepId::Workspace, text: l.pick("新建工作区", "New Workspace").into(), done: workspaces > 0 },
+        Step { id: StepId::Team, text: l.pick("新建工作区", "New Workspace").into(), done: workspaces > 0 },
     ]
 }
 
@@ -345,11 +345,8 @@ mod tests {
         ];
         let steps = onboarding(&conns(), &employees, 0, Lang::Zh);
         assert_eq!(steps.iter().map(|s| s.done).collect::<Vec<_>>(), [true, true, false]);
-        assert_eq!(
-            steps.iter().map(|s| s.id).collect::<Vec<_>>(),
-            [StepId::Agent, StepId::Employees, StepId::Workspace]
-        );
-        assert_eq!(serde_json::to_value(&steps[2]).unwrap()["id"], "workspace");
+        assert_eq!(steps.iter().map(|s| s.id).collect::<Vec<_>>(), [StepId::Agent, StepId::Employees, StepId::Team]);
+        assert_eq!(serde_json::to_value(&steps[2]).unwrap()["id"], "team");
         assert!(!onboarding(&conns(), &employees[1..], 1, Lang::En)[1].done);
         let groups = employee_groups(&employees, Lang::En);
         let names: Vec<(&str, &str)> = groups.iter().map(|g| (g.group.as_str(), g.title.as_str())).collect();
@@ -431,15 +428,15 @@ mod tests {
             json!({ "id": "w", "connection": "c1", "group": "写作", "lead": true }),
             json!({ "id": "none", "connection": "", "group": "写作" }),
         ];
-        let t = default_team(&employees, &conns());
+        let t = new_team(&employees, &conns());
         assert_eq!((t.lead.as_str(), t.members.clone()), ("pm", vec!["pm".to_string(), "dev".to_string()]));
         assert_eq!(t.groups["写作"], GroupTeam { members: vec!["w".into()], leads: vec!["w".into()] });
         // A lead in no group takes every employee with an Agent.
         let mut ungrouped = employees.clone();
         ungrouped[0]["group"] = json!("");
-        assert_eq!(default_team(&ungrouped, &conns()).members, ["pm", "dev", "free", "w"]);
+        assert_eq!(new_team(&ungrouped, &conns()).members, ["pm", "dev", "free", "w"]);
         // No lead: every employee with an Agent.
-        let t = default_team(&employees[1..3], &conns());
+        let t = new_team(&employees[1..3], &conns());
         assert_eq!((t.lead.as_str(), t.members.len()), ("", 2));
     }
 }

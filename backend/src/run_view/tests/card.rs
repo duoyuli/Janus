@@ -3,7 +3,7 @@
 use super::*;
 use crate::status::{Pill, Tone};
 
-fn team() -> Value {
+fn snapshot() -> Value {
     json!({ "members": [
         { "id": "lead", "name": "负责人", "lead": true },
         { "id": "researcher", "name": "研究员" },
@@ -28,7 +28,7 @@ fn the_card_says_the_first_state_that_applies() {
     assert_eq!(log.view().capsule.text, "1 件待处理");
     log.add(ev("run.paused").actor("user"));
     assert_eq!(log.view().capsule.text, "已暂停", "paused comes before what waits");
-    let en = log.view_in(Lang::En, true, &team());
+    let en = log.view_in(Lang::En, true, &snapshot());
     assert_eq!((en.capsule.text.as_str(), en.capsule.tone), ("Paused", Tone::Gray));
     log.add(ev("run.interrupted"));
     assert_eq!(log.view().capsule.text, "已中断");
@@ -61,7 +61,7 @@ fn leaving_running_ends_the_pause() {
 #[test]
 fn each_member_says_what_it_is_on_and_how_its_work_went() {
     let mut log = goal_run();
-    let rows = |log: &Log| log.view_in(Lang::Zh, true, &team()).members;
+    let rows = |log: &Log| log.view_in(Lang::Zh, true, &snapshot()).members;
     let r = rows(&log);
     assert_eq!(r.iter().map(|m| m.id.as_str()).collect::<Vec<_>>(), ["lead", "researcher", "implementer", "idle"]);
     assert_eq!(r[0].line, "按依赖调度子任务");
@@ -95,7 +95,7 @@ fn the_leads_line_reads_janus_notes_in_the_readers_language() {
             .text("开始推进目标")
             .data(json!({ "phase": "thinking", "note": "goal_started" })),
     );
-    let lead = |log: &Log, l: Lang| log.view_in(l, true, &team()).members[0].line.clone();
+    let lead = |log: &Log, l: Lang| log.view_in(l, true, &snapshot()).members[0].line.clone();
     assert_eq!(lead(&log, Lang::Zh), "开始推进目标");
     assert_eq!(lead(&log, Lang::En), "Working on the goal");
     log.add(ev("goal.status").actor("lead").text("在看测试结果"));
@@ -108,7 +108,7 @@ fn the_leads_line_reads_janus_notes_in_the_readers_language() {
 fn tasks_attempts_and_members_come_with_their_pills() {
     let log = goal_run();
     let pills = |l: Lang| {
-        let v = log.view_in(l, true, &team());
+        let v = log.view_in(l, true, &snapshot());
         let pill = |p: &Option<Pill>| p.as_ref().map(|p| (p.text.clone(), p.tone)).unwrap();
         let t1 = v.state.tasks.iter().find(|t| t.id == "T1").unwrap();
         let t2 = v.state.tasks.iter().find(|t| t.id == "T2").unwrap();

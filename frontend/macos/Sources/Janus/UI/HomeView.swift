@@ -551,14 +551,14 @@ struct WorkspaceEditor: View {
         // Saved as the server keeps them: within the limit, the lead with one.
         clones = Dictionary(rawMembers.map { ($0["employee"].str, $0["clones"].int ?? 1) }) { a, _ in a }
         // A new workspace starts with the team the server proposes (the lead's group).
-        lead = original["lead"].truthy ? original["lead"].str : store.defaultTeam["lead"].str
-        on = Set(isNew ? store.defaultTeam["members"].strings : members)
+        lead = original["lead"].truthy ? original["lead"].str : store.newTeam["lead"].str
+        on = Set(isNew ? store.newTeam["members"].strings : members)
     }
 
     /// Take group `g` as the team: its members bound to an Agent, one of them that can lead as
     /// the lead (the current lead when it is in the group).
     private func useGroup(_ g: String) {
-        let group = store.defaultTeam["groups"][g]
+        let group = store.newTeam["groups"][g]
         on = Set(group["members"].strings)
         let leads = group["leads"].strings
         lead = leads.contains(lead) ? lead : leads.first ?? ""

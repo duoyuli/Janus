@@ -125,7 +125,7 @@ mod tests {
         }
     }
 
-    fn team() -> Value {
+    fn snapshot() -> Value {
         json!({ "members": [
             { "id": "lead", "connection": "codex", "connection_name": "Codex" },
             { "id": "m1", "connection": "claude", "connection_name": "Claude Code" },
@@ -138,7 +138,7 @@ mod tests {
         let path = crate::scratch::dir("bill");
         let db = Db::open(&crate::layout::Layout::new(&path)).unwrap().0;
         let day = DAY_MS;
-        db.insert_run("r1", RunKind::Goal, "g", "/tmp", &team(), 0).unwrap();
+        db.insert_run("r1", RunKind::Goal, "g", "/tmp", &snapshot(), 0).unwrap();
         let events = [
             ev(1, 0, "run.created", "user", None, None, json!({ "goal": "g" })),
             ev(2, 10, "agent.status", "lead", None, None, json!({ "session": "lead-1" })),
@@ -201,7 +201,7 @@ mod tests {
             db.insert_event(e).unwrap();
         }
         // A run without usage in the period is not read.
-        db.insert_run("r2", RunKind::Goal, "g", "/tmp", &team(), 0).unwrap();
+        db.insert_run("r2", RunKind::Goal, "g", "/tmp", &snapshot(), 0).unwrap();
         db.insert_event(&Event {
             run_id: "r2".into(),
             ..ev(1, 0, "session.usage", "lead", None, None, json!({ "totalTokens": 77 }))
@@ -262,7 +262,7 @@ mod tests {
     fn a_session_that_reported_nothing_counts_as_not_reported() {
         let path = crate::scratch::dir("bill-silent");
         let db = Db::open(&crate::layout::Layout::new(&path)).unwrap().0;
-        db.insert_run("r1", RunKind::Chat, "", "/tmp", &team(), 0).unwrap();
+        db.insert_run("r1", RunKind::Chat, "", "/tmp", &snapshot(), 0).unwrap();
         let t = 10 * DAY_MS;
         for e in [
             ev(1, t, "run.created", "user", None, None, json!({ "kind": "chat" })),

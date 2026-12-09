@@ -5,7 +5,7 @@ import Observation
 /// `backend/src/agents/readiness.rs`): an Agent that passed its check, digital employees with a
 /// lead, a workspace.
 enum SetupStep: String, CaseIterable {
-    case agent, employees, workspace
+    case agent, employees, team
 }
 
 /// A first step as the server words it, and whether it is done.
@@ -62,7 +62,7 @@ extension AppStore {
         switch step {
         case .agent: openSettings(.agents)
         case .employees: openSettings(.employees)
-        case .workspace: editingWorkspace = AppStore.blankWorkspace
+        case .team: editingWorkspace = AppStore.blankWorkspace
         }
     }
 

@@ -401,7 +401,7 @@ pub fn setup(mut connections: Vec<Value>, mut employees: Vec<Value>, mut workspa
         w["teamLine"] = json!(readiness::team_line(w, &employees, lang));
         w["sharedContextStatus"] = json!(readiness::shared_context_status(w, lang));
     }
-    let team = readiness::default_team(&employees, &connections);
+    let new_team = readiness::new_team(&employees, &connections);
     let onboarding = readiness::onboarding(&connections, &employees, workspaces.len(), lang);
     let employee_groups = readiness::employee_groups(&employees, lang);
     for r in employees.iter_mut() {
@@ -422,7 +422,7 @@ pub fn setup(mut connections: Vec<Value>, mut employees: Vec<Value>, mut workspa
         c["permLabel"] = json!(perm);
     }
     json!({
-        "connections": connections, "employees": employees, "workspaces": workspaces, "team": team,
+        "connections": connections, "employees": employees, "workspaces": workspaces, "newTeam": new_team,
         "onboarding": onboarding, "employeeGroups": employee_groups,
         "limits": { "clones": agents::MAX_CLONES, "sharedContext": agents::SHARED_CONTEXT_LIMIT },
     })

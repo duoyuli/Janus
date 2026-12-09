@@ -107,8 +107,9 @@ fn listed_config(config: &Value) -> Value {
     if config.get("workspace").is_some() {
         out.insert("workspace".into(), pick(&config["workspace"], &["id", "name", "path"]));
     }
-    if let Some(team) = config["members"].as_array() {
-        let members = team.iter().map(|m| pick(m, &["id", "name", "employee_id", "color", "init", "lead"])).collect();
+    if let Some(snapshot) = config["members"].as_array() {
+        let members =
+            snapshot.iter().map(|m| pick(m, &["id", "name", "employee_id", "color", "init", "lead"])).collect();
         out.insert("members".into(), Value::Array(members));
     }
     if let Some(chat) = config.get("chat") {
@@ -308,8 +309,9 @@ impl App {
         if menu.commands.is_empty()
             && let Some(member) = member
         {
-            let team = row.config["members"].as_array().map(Vec::as_slice).unwrap_or_default();
-            let connection = team.iter().find(|m| m["id"] == member.as_str()).and_then(|m| m["connection"].as_str());
+            let snapshot = row.config["members"].as_array().map(Vec::as_slice).unwrap_or_default();
+            let connection =
+                snapshot.iter().find(|m| m["id"] == member.as_str()).and_then(|m| m["connection"].as_str());
             if let Some(d) = connection.map(|c| self.db.last_commands(c)).transpose()?.flatten() {
                 menu = suggest::Menu { commands: crate::run_view::commands_in(&d), said: suggest::Said::Elsewhere };
             }

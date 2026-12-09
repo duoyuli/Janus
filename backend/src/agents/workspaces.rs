@@ -152,14 +152,14 @@ impl App {
     /// a collaborator employee with `clones > 1` expands into multiple independent members that all
     /// record the same `employee_id`.
     // @project-doc docs/domains/20261031-agents_and_employees.md#member_snapshot
-    pub fn team_for(&self, ws: &Workspace) -> Result<(PathBuf, Vec<Member>)> {
+    pub fn members_for(&self, ws: &Workspace) -> Result<(PathBuf, Vec<Member>)> {
         let mut reserved: std::collections::HashSet<String> = ["lead".to_string()].into_iter().collect();
         for m in &ws.members {
             if m.employee != ws.lead && m.clones() <= 1 {
                 reserved.insert(if m.employee == "lead" { "lead-employee".into() } else { m.employee.clone() });
             }
         }
-        let mut team = vec![];
+        let mut members = vec![];
         // The library as it is now, pinned for every member: every item is for every digital
         // employee. Values are read when a session opens.
         // @project-doc docs/domains/20261116-resource_library.md#delivery
@@ -191,13 +191,13 @@ impl App {
                     }
                     (candidate, format!("{} #{k}", base.name))
                 };
-                team.push(Member { id, name, ..base.clone() });
+                members.push(Member { id, name, ..base.clone() });
             }
         }
-        if !team.iter().any(|m| m.lead) {
+        if !members.iter().any(|m| m.lead) {
             bail!("工作区没有负责人");
         }
-        Ok((PathBuf::from(&ws.path), team))
+        Ok((PathBuf::from(&ws.path), members))
     }
 }
 
@@ -327,7 +327,7 @@ mod workspace_tests {
             json!({ "id": "can-lead", "name": "负责人", "connection": c["id"], "lead": false }),
         ))
         .unwrap();
-        let err = app.team_for(&saved).unwrap_err().to_string();
+        let err = app.members_for(&saved).unwrap_err().to_string();
         assert!(err.contains("没有开启「可以担任负责人」"), "{err}");
 
         // An Agent without /goal (Pi) never leads: the editor refuses the switch, and an employee
@@ -364,7 +364,7 @@ mod workspace_tests {
             ],
             ..saved
         };
-        let err = app.team_for(&ws).unwrap_err().to_string();
+        let err = app.members_for(&ws).unwrap_err().to_string();
         assert!(err.contains("不支持 /goal"), "{err}");
         let _ = std::fs::remove_dir_all(&dir);
     }
@@ -397,10 +397,10 @@ mod workspace_tests {
             .unwrap();
         assert!(ws.members[0].clones.is_none(), "lead never stores >1 clones");
         assert_eq!(ws.members[1].clones, Some(3));
-        let (_, team) = app.team_for(&ws).unwrap();
-        let ids: Vec<&str> = team.iter().map(|m| m.id.as_str()).collect();
+        let (_, members) = app.members_for(&ws).unwrap();
+        let ids: Vec<&str> = members.iter().map(|m| m.id.as_str()).collect();
         assert_eq!(ids, vec!["lead", "dev-1-2", "dev-2", "dev-3", "dev-1"]);
-        let devs: Vec<&Member> = team.iter().filter(|m| m.employee_id == "dev").collect();
+        let devs: Vec<&Member> = members.iter().filter(|m| m.employee_id == "dev").collect();
         assert_eq!(devs.len(), 3);
         assert_eq!(devs[0].name, "研发 #1");
         let _ = std::fs::remove_dir_all(&dir);

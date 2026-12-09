@@ -96,8 +96,8 @@ Git 来源是一个 GitHub 仓库或仓库中的一个目录。添加链接后�
 
 资源库里的每项资源都给所有数字员工：资源没有「给谁用」，数字员工也不选资源。会话只经两个路由拿到它们，`mcpServers` 和提示词不随资源库增长。Agent 自带的 Skill 和 MCP（例如 Codex 登录账号后自带的 `codex_apps`、Claude Code 的内置 Skill）由 Agent 自己决定，不在此列。
 
-1. **固定**：创建 Run 时（`team_for`），每个成员的 `resources` 记下整个资源库当时的完整记录（名字、版本、MCP 定义，不含值），从中断处继续时也用这份记录。Skill 按这份记录复制进资源包，之后资源库的修改不影响这个 Run。MCP 服务器分两层：这份记录决定 Run 有哪些服务器，之后新加进资源库的不会进来；每个服务器怎样运行看资源库当前的设置，改了命令、地址或值，在它下次启动时生效（正在运行的实例在保存时就停下）；从资源库删除的服务器在已开始的 Run 里也一起停用，不再列出它的工具，也不再启动（`routed_servers`）。
-2. **资源包**：同时（`bundle_team`），成员的 Skill 从内容存储复制到 `~/.janus/data/runs/<run>/bundle/<成员 id>/`（对话在 `data/chats/<run>/bundle/` 下）中 [Skill 路由](#skill_router)的位置：Claude Code 是一个本地插件（`.claude-plugin/plugin.json` 和 `skills/janus-skills/`），Codex 是 `.agents/skills/janus-skills/`，Pi 是 `skills/janus-skills/`（没有插件清单，`Runtime::skills_dir`）。复制的是普通文件，Agent 改了它也不影响资源库和其他成员。同时生成 `janus-skills` 的目录，排序用到这时为止的[使用记录](#skill_uses)。资源库里没有 Skill 时没有资源包。
+1. **固定**：创建 Run 时（`members_for`），每个成员的 `resources` 记下整个资源库当时的完整记录（名字、版本、MCP 定义，不含值），从中断处继续时也用这份记录。Skill 按这份记录复制进资源包，之后资源库的修改不影响这个 Run。MCP 服务器分两层：这份记录决定 Run 有哪些服务器，之后新加进资源库的不会进来；每个服务器怎样运行看资源库当前的设置，改了命令、地址或值，在它下次启动时生效（正在运行的实例在保存时就停下）；从资源库删除的服务器在已开始的 Run 里也一起停用，不再列出它的工具，也不再启动（`routed_servers`）。
+2. **资源包**：同时（`bundle_members`），成员的 Skill 从内容存储复制到 `~/.janus/data/runs/<run>/bundle/<成员 id>/`（对话在 `data/chats/<run>/bundle/` 下）中 [Skill 路由](#skill_router)的位置：Claude Code 是一个本地插件（`.claude-plugin/plugin.json` 和 `skills/janus-skills/`），Codex 是 `.agents/skills/janus-skills/`，Pi 是 `skills/janus-skills/`（没有插件清单，`Runtime::skills_dir`）。复制的是普通文件，Agent 改了它也不影响资源库和其他成员。同时生成 `janus-skills` 的目录，排序用到这时为止的[使用记录](#skill_uses)。资源库里没有 Skill 时没有资源包。
 3. **打开会话**：`App::opening` 用 `library::launch` 算出会话参数，`session/new` 和 `session/load` 用同一组：
    - Claude Code：`_meta.claudeCode.options.plugins` 指向资源包，会话中显示为 `janus:janus-skills`。
    - Codex：`_meta.additionalRoots` 指向资源包，Codex 读取其中的 `.agents/skills`，显示为 `$janus-skills`。这个目录同时扩大了会话的文件访问范围。
@@ -138,7 +138,7 @@ Janus 不把单个 Skill 或 MCP 服务器列进提示，也不列工作目录�
 - **每个 Skill 写什么**：从这个 Skill 交给 Agent 的 `SKILL.md` 读出完整的 `description`，加上 `when_to_use`（Claude Code 的第二个路由字段），合成一行，最多 1536 个字符（和 Claude Code 列表的上限相同）。资源上存的描述截到 240 个字符，只用于列表显示，不用于目录。`disable-model-invocation: true` 的 Skill 照样列出，标注「只在点名时使用」，正文说明是用户或负责人点名：资源库 Skill 不进 Agent 的 `/` 菜单，隐藏后用户在目标里点名也找不到它。
 - **带代码的 Skill**：目录里有 `code.js` 的 Skill，在它的一行末尾标出「带代码：MCP 路由的 run_code 里用 skills.<名字>(args) 调用」（名字里的 `-` 写成 `_`），见 [MCP 路由](#mcp_router)的 `run_code`。
 - **顺序**：被读过的会话多的在前（见[使用记录](#skill_uses)），一样多的按名字。描述放不下时先保住常用的。
-- **语言**：`janus-skills` 的描述和正文按 Run 的语言写中文或英文（`bundle_team` 生成资源包时传入 Run 的语言；资源库页判断目录分档时用应用当前的语言）。
+- **语言**：`janus-skills` 的描述和正文按 Run 的语言写中文或英文（`bundle_members` 生成资源包时传入 Run 的语言；资源库页判断目录分档时用应用当前的语言）。
 - **描述**：`janus-skills` 自己的描述是 Agent 一直看得到的唯一部分，所以第一句写何时读它（「每项任务开始时，先读这份目录，看 Janus 资源库的 N 个 Skill 中有没有适用的……」，英文是「At the start of each task, read this catalog……」），再按顺序列出「名字（描述片段）」。片段依次取 100、50、24 个字符，取能让全部 Skill 都放下的最长一种；名字都放不下时列出放得下的名字和总数。总长不超过 1000 个字节（Codex 拒绝超过 1024 个字节的描述）。
 - **正文**：先说明怎样用（按任务找描述相符的 Skill，读它的 `SKILL.md` 照着做，没有相符的就不用），并写一次路径规则 `<资源包>/…/janus-skills/.skills/<名字>/SKILL.md`。目录分两档（`listed`）：每个 Skill 一行加起来不超过 16 KB（约 5k token，和两种 Agent 自己的 Skill 列表预算相当）时，正文逐行列出；超过时正文只列名字，描述写进同一目录的 `catalog.txt`（每行「名字、制表符、描述」），正文给出 `grep -i -E` 的用法，让 Agent 用中英文关键词和同义词搜索，再读最相符的一两个。这样资源库再大，读一次目录的开销也大致不变。
 - **不在系统层指路**：Janus 不在系统层写 `janus-skills` 的位置或用法。Agent 按原生方式加载它（Claude Code 作为本地插件，Codex 作为额外的根目录，Pi 经启动参数 `--skill`，见[交付方式](#delivery)），靠它的描述决定何时读。Agent 自己的 Skill 列表有预算（Claude Code 占上下文的 1%，超出时从最少用的开始只留名字；Codex 占 2%，超出时先截短再去掉描述），所以描述把何时读放在最前面。
