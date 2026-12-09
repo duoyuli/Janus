@@ -180,6 +180,14 @@ mod tests {
     use super::*;
 
     #[test]
+    fn the_next_times_come_in_one_line_and_none_when_it_never_comes_round() {
+        let clock = Clock { now: 0, zone: jiff::tz::TimeZone::UTC };
+        let (a, b) = (clock.date_time(3_600_000, Lang::Zh), clock.date_time(7_200_000, Lang::Zh));
+        assert_eq!(upcoming(&[3_600_000, 7_200_000], &clock, Lang::Zh), Some(format!("接下来：{a} · {b}")));
+        assert_eq!(upcoming(&[], &clock, Lang::En), None);
+    }
+
+    #[test]
     fn a_schedule_reads_as_the_form_shows_it() {
         let cases = [
             ("*/15 * * * *", Shape::Minutes { minutes: 15 }, "每 15 分钟"),
