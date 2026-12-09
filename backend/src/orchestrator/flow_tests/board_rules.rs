@@ -173,3 +173,33 @@ async fn a_push_that_does_not_arrive_stays_unread() {
     std::fs::write(h.dir.join("fake/go"), "").unwrap();
     let _ = std::fs::remove_dir_all(&h.dir);
 }
+
+/// The lead cancels a task waiting for its automatic retry and sends it back with its own choice:
+/// the next attempt follows the lead (a new session, its note), not the session the failure broke
+/// off from (TA-03).
+#[tokio::test(flavor = "multi_thread")]
+async fn the_leads_retry_wins_over_a_pending_automatic_one() {
+    let h = harness("retry-lead-wins", &[("lead", false), ("m1", true)], json!({ "T1": ["holdfail:g1", "ok"] }));
+    let run = start(&h, json!([task("T1", "m1", json!({}))])).await;
+    wait_until(&h.app, &run, "T1 started", |e| task_event(e, "attempt.started", "T1")).await;
+    act(&h, &run, json!({ "type": "pause" }));
+    std::fs::write(h.dir.join("fake/g1"), "").unwrap();
+    wait_until(&h.app, &run, "the automatic retry", |e| task_event(e, "task.retry_scheduled", "T1")).await;
+    let (text, err) = tool(&h.app, &run, "lead", "cancel", json!({ "tasks": ["T1"], "reason": "换个做法" })).await;
+    assert!(!err, "{text}");
+    let (text, err) =
+        tool(&h.app, &run, "lead", "retry", json!({ "task": "T1", "session": "new", "note": "按新的思路做" })).await;
+    assert!(!err, "{text}");
+    act(&h, &run, json!({ "type": "resume" }));
+    wait_until(&h.app, &run, "T1 done", |e| task_event(e, "task.succeeded", "T1")).await;
+    let opened: Vec<Value> = events(&h.app, &run)
+        .into_iter()
+        .filter(|e| e.kind.as_str() == "attempt.started" && e.task.as_deref() == Some("T1"))
+        .map(|e| e.data.unwrap())
+        .collect();
+    let last = opened.last().unwrap();
+    assert_ne!(last["session"], opened[0]["session"], "a new session, as the lead asked");
+    assert!(last["prompt"].as_str().unwrap().contains("按新的思路做"), "{last}");
+    finish_lead(&h);
+    let _ = std::fs::remove_dir_all(&h.dir);
+}

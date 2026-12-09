@@ -455,6 +455,10 @@ pub(super) struct Task {
     /// Why the next attempt starts after the task had ended, and in which session; taken when
     /// that attempt starts (see `Reopen`).
     pub(super) reopen: Option<Reopen>,
+    /// The session a restart or a failure broke off, which the next attempt loads instead of
+    /// starting over. It belongs to the attempt that broke off: the task ending, or the lead
+    /// reopening it with its own choice of session, drops it.
+    pub(super) reload: Option<Reload>,
 }
 
 impl Task {
@@ -464,6 +468,7 @@ impl Task {
         self.set_phase(TaskPhase::Pending);
         self.retry_base = self.attempts;
         self.reopen = Some(reopen);
+        self.reload = None;
         self.trace_gaps.clear();
         self.amendments.clear();
     }
@@ -490,6 +495,7 @@ impl Task {
             amendments: vec![],
             trace_gaps: vec![],
             reopen: None,
+            reload: None,
         }
     }
 
@@ -505,6 +511,9 @@ impl Task {
             crate::config::log(format!("task {}: illegal status {from:?} -> {next:?}", self.def.id));
         }
         debug_assert!(from.can_transition_to(next), "task {}: {from:?} -> {next:?}", self.def.id);
+        if next.terminal() {
+            self.reload = None;
+        }
         self.phase = to;
     }
 
@@ -707,9 +716,6 @@ pub(super) struct RunState {
     /// What each running task's session handed in with `janus.submit` or `janus.ask`, until its
     /// turn ends and the attempt takes it (`hand_in`).
     pub(super) handed: HashMap<String, hand_in::Handed>,
-    /// Sessions a task's next attempt loads instead of starting over, by task id: the one a
-    /// restart or a failure broke off.
-    pub(super) resume_session: HashMap<String, Reload>,
     /// Working in place: the working-tree diff last saved as an output, so a task that changed
     /// nothing does not repeat what an earlier one changed.
     pub(super) last_diff: String,

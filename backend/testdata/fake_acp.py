@@ -12,7 +12,7 @@ then asks session/request_permission about it with three options and AIR's title
 "permission-edit" (the same about an edit of NOTES.md, its diff in the call's content), "permission-allow-only" (the same with no reject option), "elicit" (asks elicitation/create with a form), "loop" (makes the same tool call five times
 before its result), "progress" (edits one file and runs tests in turn, then edits it five more times, every
 call with a different diff or output), "ask" (ends the turn with a question; the answer comes back as the next prompt), "hold:<file>"
-(stays at work until FAKE_DIR/<file> exists, then approves) or "rich" (thinks,
+(stays at work until FAKE_DIR/<file> exists, then approves), "holdfail:<file>" (the same, then fails) or "rich" (thinks,
 publishes a plan and its slash commands, runs a tool that stays in progress for a moment and then reports a file diff,
 reports its context usage and switches its own mode; the prompt response carries token usage). The last outcome repeats.
 Usage outcomes (for the read-only ledger): "usage" reports three context snapshots and a cost, and its prompt response
@@ -712,6 +712,14 @@ def prompt(msg):
         return {"stopReason": "end_turn", "usage": tokens(1500)}
     if outcome == "content":
         return content_turn(sid, task, content()["tasks"][task])
+    if outcome.startswith("holdfail:"):
+        # Stays at work until FAKE_DIR/<name> exists, then fails (a failure that comes once the
+        # test has set the run up around it).
+        gate = os.path.join(DIR, outcome.split(":", 1)[1])
+        while not os.path.exists(gate):
+            if wait_cancel(0.2):
+                return {"stopReason": "cancelled"}
+        outcome = "fail"
     if outcome == "fail":
         raise RuntimeError("scripted failure")
     if outcome == "auth":

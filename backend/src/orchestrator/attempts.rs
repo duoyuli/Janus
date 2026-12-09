@@ -96,8 +96,7 @@ impl App {
                     if matches!(next, AfterFailure::Retry)
                         && let Some(session) = self.last_task_session(&run.id, id)
                     {
-                        st.resume_session
-                            .insert(id.to_string(), Reload { session, broke: BrokeOff::Failure(msg.clone()) });
+                        t.reload = Some(Reload { session, broke: BrokeOff::Failure(msg.clone()) });
                     }
                     (next, max_attempts)
                 }

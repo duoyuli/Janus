@@ -100,15 +100,12 @@ impl App {
         let (mut done, mut open) = (0, 0);
         let mut tasks = vec![];
         for (accepted_seq, planned, item) in board {
-            let (task, reload) = restored_task(&events, accepted_seq, planned, item)?;
+            let (mut task, reload) = restored_task(&events, accepted_seq, planned, item)?;
             if task.status() == TaskStatus::Succeeded {
                 done += 1;
             } else {
                 open += 1;
-                if let Some(session) = reload {
-                    let reload = Reload { session, broke: BrokeOff::Restart };
-                    run.st.lock().unwrap().resume_session.insert(task.def.id.clone(), reload);
-                }
+                task.reload = reload.map(|session| Reload { session, broke: BrokeOff::Restart });
             }
             tasks.push(task);
         }

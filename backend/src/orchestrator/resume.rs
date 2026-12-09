@@ -75,7 +75,7 @@ pub(super) fn board_on_resume(run: &Run, events: &[Event]) -> String {
                         }
                         None => {}
                     }
-                    parts.push(if let Some(reload) = st.resume_session.get(id) {
+                    parts.push(if let Some(reload) = &t.reload {
                         match &reload.broke {
                             BrokeOff::Restart => lang.pick(
                                 "Janus 停下时它正在工作，会打开自己原来的会话接着做（Agent 加载不了时新开会话）",
