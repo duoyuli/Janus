@@ -4,6 +4,14 @@ Janus 的版本按日期命名，新版本写在最上面，每节列出这一�
 
 Janus versions are named by date, newest first. Each section lists the changes of that version: what people can see, and bug fixes, performance and stability improvements (internal ones included), in Chinese and then in English. Write the section for a version in `CHANGELOG.md` before releasing it: the `Release` workflow uses that section as the GitHub Release notes and fails when there is no `## <version>` section. A release candidate (RC) gets a section too, titled with its version (`## 2026.11.27-rc.1`); when its changes ship in a stable version, merge those RC sections into the stable one. See [CI and releases](docs/operations/20261101-ci_release.md#release) for the format and the release steps. This file keeps the current month; earlier versions are archived by month in [docs/changelog/](docs/changelog/): [November 2026](docs/changelog/CHANGELOG-2026-11.md).
 
+## 2026.12.09.7
+
+- 改进：团队交付的是报告时，交付卡片直接用报告呈现结果：最上面是报告的标题和「打开」，负责人的回复收进「负责人的回复」，需要时再展开。这一轮只交了报告时，卡片不再显示「没有子任务」「需要你看的：没有」「改了什么」这几栏；有要你决定的事或 Janus 查出的问题时照常列出。
+- 改进：负责人交付报告时，结论只写一句话、提到报告的标题，做完了什么、没做什么都写在报告页面里。
+
+- Improved: when a team delivers a report, the delivery card presents the result through the report itself: its title and Open come first, and the lead's reply folds under The Lead's Reply. A round that delivered only a report no longer shows the "No subtasks", "Needs your look: nothing" and "What changed" sections; decisions for you and problems Janus found are still listed.
+- Improved: when the lead delivers a report, its conclusion is one sentence naming the report; what was done and what wasn't go on the report page.
+
 ## 2026.12.09.6
 
 - 改进：团队交付的是给你读的报告（调研、分析、方案这类）时，负责人把报告发布成一页 Artifact，表格、图表、怎样核对的、还有什么没做都在页面里，发布时在浏览器里打开。最后的回复只写结论（提到报告的标题）和需要你决定的事，正文不再重复一遍。改代码这类交付照旧写在回复里。
