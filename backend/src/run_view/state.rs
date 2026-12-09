@@ -425,6 +425,9 @@ pub struct Request {
     /// The rest of the request as it was asked: reason, recommend, question, options, schema,
     /// url, command …
     pub d: Value,
+    /// A session's turn: the key of the conversation it waits in (`task:T1`, `agent:lead`).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub session: Option<String>,
 }
 
 impl Request {
@@ -1018,6 +1021,7 @@ impl RunState {
                         task: Some(id.into()),
                         agent: None,
                         d: json!({}),
+                        session: Some(sessions::task_key(id)),
                     });
                 }
             // After a delivery the review says where the lead is, so its turn ending is not
@@ -1033,6 +1037,7 @@ impl RunState {
                     task: None,
                     agent: Some(e.actor.clone()),
                     d: json!({}),
+                    session: Some(sessions::agent_key(&e.actor)),
                 });
             }
         }
@@ -1104,6 +1109,7 @@ impl RunState {
             task: e.task.clone(),
             agent: None,
             d: asked,
+            session: None,
         });
     }
 
@@ -1121,6 +1127,7 @@ impl RunState {
             task: e.task.clone(),
             agent: Some(e.actor.clone()),
             d: d.clone(),
+            session: None,
         });
         let a = self.agent(&e.actor);
         a.phase = if approval { AgentPhase::WaitingApproval } else { AgentPhase::WaitingForInput };

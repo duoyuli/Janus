@@ -376,7 +376,7 @@ extension Snapshots {
                     let d = Delivery(res)
                     let strings = { (xs: [String]) in JSON.array(xs.map { JSON($0) }) }
                     let stage = s.review?.stage
-                    return ["stage": JSON(stage.map { String(describing: $0) }), "actions": .bool(stage.map(r.offersReview) ?? false), "n": JSON(d.n),
+                    return ["stage": JSON(stage.map { String(describing: $0) }), "actions": .bool(r.offersReview(s.review)), "n": JSON(d.n),
                             "headline": JSON(d.headline), "decisions": strings(d.decisions), "merge": JSON(d.merge?.rawValue),
                             "changed": strings(d.changed),
                             "reports": JSON.array(s.page.reports.map { ["artifact": JSON($0.artifact), "version": JSON($0.version), "title": JSON($0.title)] }),

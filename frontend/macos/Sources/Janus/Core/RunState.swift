@@ -242,8 +242,9 @@ struct InboxItem: Identifiable {
         task = j["task"].string
         agent = j["agent"].string
         d = j["d"]
-        if kind == "session" {
-            ref = .session(task.map(SessionTarget.task) ?? .agent(agent ?? ""))
+        // A session's turn names its conversation; anything else is a decision, by its key.
+        if let target = j["session"].string.flatMap(SessionTarget.init(label:)) {
+            ref = .session(target)
         } else {
             ref = .decision(j["key"].str)
         }

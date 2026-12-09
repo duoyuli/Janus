@@ -21,9 +21,6 @@ enum MergeState: String {
     case blocked
     /// Not a Git repository: the run changed the person's folder directly.
     case inPlace
-
-    /// The result is not on the branch, and the person decides what happens next.
-    var waitsOnPerson: Bool { self == .conflict || self == .blocked }
 }
 
 /// The latest delivery as the review reads it.
@@ -50,8 +47,8 @@ struct Delivery {
     init(_ result: RunResult) { self.result = result }
 }
 
-/// Where a run stands after a delivery: the delivery is reviewed in full only while it waits for
-/// the person (`awaiting`, `blocked`); otherwise the page says who it waits on now.
+/// Where a run stands after a delivery. Whether it is reviewed in full, and its colours, are the
+/// server's (`ServedReview.full`, `tone`); the app reads the stage only for the actions it offers.
 // @project-doc docs/architecture/20261206-macos_run_page.md#review
 enum ReviewStage: Equatable {
     /// S1: the latest delivery waits for acceptance.
@@ -73,21 +70,29 @@ enum ReviewStage: Equatable {
     case held
     /// The run stopped after its delivery (interrupted, failed).
     case stopped
-
-    /// The full review with its actions; the other stages fold the delivery to one line.
-    var reviews: Bool { if case .awaiting = self { return true }; if case .blocked = self { return true }; return false }
+    /// A stage this version does not know: drawn as the server's `full`, `tone` and line say.
+    case unknown(String)
 }
 
 /// The latest delivery's review as the server works it out (`backend/src/run_view/review.rs`):
 /// its stage, what the person should look at, and what they asked for in its round.
 struct ServedReview {
     let stage: ReviewStage
+    /// Reviewed in full with its actions; otherwise folded to the line that says who it waits on.
+    let full: Bool
+    /// Its colour: the card's tint in full, the line's when folded.
+    let tone: Tone
+    /// The merge left the result off the branch and the person decides: the note is a warning.
+    let mergeWaits: Bool
     let signals: [ReviewSignal]
     /// What the person asked the lead for in this round; nothing for the first delivery.
     let requests: [(seq: Int, text: String)]
 
     init(_ j: JSON) {
         stage = ReviewStage(served: j["stage"].str, conflict: j["conflict"].bool ?? false)
+        full = j["full"].bool ?? false
+        tone = Tone(rawValue: j["tone"].str) ?? .gray
+        mergeWaits = j["mergeWaits"].bool ?? false
         signals = j["signals"].array.map(ReviewSignal.init)
         requests = j["requests"].array.map { (seq: $0["seq"].int ?? 0, text: $0["text"].str) }
     }
@@ -104,7 +109,8 @@ extension ReviewStage {
         case "accepted": self = .accepted
         case "asking": self = .asking
         case "held": self = .held
-        default: self = .stopped
+        case "stopped": self = .stopped
+        default: self = .unknown(served)
         }
     }
 }

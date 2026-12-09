@@ -87,6 +87,8 @@ fn the_inbox_takes_the_persons_items_from_a_live_run() {
     let decision = e.iter().find(|x| x.kind.as_str() == "question").unwrap();
     assert!(!approval.can_wait && approval.text == "npm publish" && approval.workspace_name == "商城");
     assert!(decision.can_wait && decision.ts == 1_004_000);
+    // The colour is the server's: what holds an agent up is red, what can wait amber.
+    assert_eq!((approval.tone, decision.tone), (Tone::Red, Tone::Amber));
     assert!(e.iter().all(|x| x.key.starts_with("r1/") && x.goal == "上线支付页" && x.workspace == "w1"));
 }
 
@@ -98,6 +100,8 @@ fn a_finished_run_asks_for_a_final_word() {
     assert!(stopped.len() == 1 && stopped[0].can_wait && stopped[0].key == "r3/interrupted");
     assert_eq!(stopped[0].title, "已中断，可以从中断处继续");
     assert_eq!(row_entries("r3", RunKind::Goal, RunStatus::Failed)[0].kind.as_str(), "failed");
+    assert_eq!(stopped[0].tone, Tone::Gray);
+    assert_eq!(row_entries("r3", RunKind::Goal, RunStatus::Failed)[0].tone, Tone::Red);
     assert!(row_entries("r4", RunKind::Goal, RunStatus::Accepted).is_empty());
     assert!(row_entries("r5", RunKind::Goal, RunStatus::Cancelled).is_empty());
 }

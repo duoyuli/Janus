@@ -12,10 +12,11 @@ struct ResultCard: View {
     var width: CGFloat
 
     var body: some View {
-        if let r = st.result, let stage = st.review?.stage {
+        if let r = st.result, let review = st.review {
             let d = Delivery(r)
-            if stage.reviews {
-                Card(padding: 18, tint: stage == .awaiting ? Tone.green.color : Tone.amber.color) {
+            let stage = review.stage
+            if review.full {
+                Card(padding: 18, tint: review.tone.color) {
                     ReviewBody(run: run, st: st, d: d, stage: stage, width: width)
                 }
             } else {
@@ -39,7 +40,7 @@ struct ReviewLine: View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
                 RoundTag(n: d.n)
-                Text(text).font(.callout).foregroundStyle(stage == .held ? Tone.amber.color : Color.primary)
+                Text(text).font(.callout).foregroundStyle(st.review?.tone == .amber ? Tone.amber.color : Color.primary)
                     .fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 8)
                 Button(run.reviewOpen ? L.text("收起") : L.text("看这次交付")) { run.reviewOpen.toggle() }.buttonStyle(.link)
@@ -92,7 +93,7 @@ struct ReviewBody: View {
             if !st.page.reportOnly { facts(evidence) }
             if !(st.page.reportOnly && signals.isEmpty) { attention(signals) }
             if !st.page.reportOnly { changes }
-            if run.offersReview(stage) { actions(signals) }
+            if run.offersReview(st.review) { actions(signals) }
             if !acceptance.isEmpty { tasks(acceptance) }
             folds
             if !d.d["briefSuggestions"].strings.isEmpty { BriefSuggestions(run: run, lines: d.d["briefSuggestions"].strings) }
@@ -207,7 +208,7 @@ struct ReviewBody: View {
             Text(st.deliveries.count > 1 ? L.text("这一轮改了什么") : L.text("改了什么")).font(.callout.weight(.semibold))
             if !d.mergeNote.isEmpty {
                 Text(d.mergeNote).font(.callout)
-                    .foregroundStyle(d.merge?.waitsOnPerson == true ? Tone.amber.color : Color.secondary)
+                    .foregroundStyle(st.review?.mergeWaits == true ? Tone.amber.color : Color.secondary)
                     .selectable().fixedSize(horizontal: false, vertical: true)
             }
             if !d.changed.isEmpty {

@@ -87,22 +87,10 @@ struct InboxView: View {
         .navigationTitle(L.text("收件箱"))
     }
 
-    /// What kind of thing it is, at a glance: red holds an agent up, the rest can wait.
-    static func badge(_ e: InboxEntry) -> (String, Tone) {
-        let tone: Tone = switch e.kind {
-        case "delivered": .green
-        case "merge_blocked", "held": .amber
-        case "interrupted": .gray
-        case "failed": .red
-        default: e.canWait ? .amber : .red
-        }
-        return (e.symbol, tone)
-    }
-
     /// One entry: what it is, then its actions. The one way forward is the only worded button; the
     /// quieter choices, later and ignore, are glyphs in fixed places, so every row lines up.
     private func row(_ e: InboxEntry, now: Double) -> some View {
-        let (symbol, tone) = Self.badge(e)
+        let (symbol, tone) = (e.symbol, e.tone)
         return HStack(alignment: .center, spacing: 12) {
             IconTile(symbol: symbol, tint: tone.color, size: 30, neutral: true)
             summary(e, now: now)

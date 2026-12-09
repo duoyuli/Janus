@@ -354,6 +354,8 @@ enum ServedLine {
         let about: String
         /// The files it named: where each is, and how the line names it.
         let open: [CallFile]
+        /// While it runs: the conversation whose live preview holds its newest frame.
+        let preview: String
     }
     struct CallFile { let path: String; let name: String; let line: Int? }
 
@@ -389,7 +391,8 @@ enum ServedLine {
                               badge: j["badge"].isNull ? nil : (j["badge"]["text"].str, Tone(rawValue: j["badge"]["tone"].str) ?? .gray),
                               summary: j["summary"].str, files: j["files"].str, asks: j["asks"].str, cut: j["cut"].strings,
                               icon: j["icon"].str, took: j["took"].str, about: j["about"].str,
-                              open: j["open"].array.map { CallFile(path: $0["path"].str, name: $0["name"].str, line: $0["line"].int) }))
+                              open: j["open"].array.map { CallFile(path: $0["path"].str, name: $0["name"].str, line: $0["line"].int) },
+                              preview: j["preview"].str))
         case "proposal": self = .proposal(ProposalLine(j))
         case "artifact": self = .artifact(ArtifactLine(j))
         default: return nil

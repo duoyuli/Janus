@@ -124,7 +124,7 @@ struct ToolRow: View {
     @ViewBuilder private func rows(_ t: ServedLine.Tool) -> some View {
         let d = e.data
         // A call still running shows its newest frame: a title the agent filled in later, its output so far.
-        let live = t.state.running ? run.preview[(e.task.map(SessionTarget.task) ?? .agent(e.actor)).label]?.tools[d["callId"].str] : nil
+        let live = t.preview.isEmpty ? nil : run.preview[t.preview]?.tools[d["callId"].str]
         let input = live.map { $0.input.isEmpty ? $0.title : $0.input } ?? (d["input"].truthy ? d["input"].str : e.text)
         let (verb, what, mono) = live.map { ($0.verb, $0.what, $0.mono) } ?? (t.verb, t.what, t.mono)
         let failed = t.state == .failed

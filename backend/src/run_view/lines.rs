@@ -205,6 +205,10 @@ pub struct ToolLine {
     /// The files the call named, to open from its line.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub open: Vec<CallFile>,
+    /// While it runs: the conversation whose live preview holds its newest frame (`task:T1`,
+    /// `agent:m1`, the keys of the stream's `previews`).
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub preview: String,
 }
 
 /// A file a call named: where it is, and how its line names it (inside the workspace relative
@@ -1075,6 +1079,11 @@ fn tool(c: &Ctx<'_>, e: &Event, d: &Value) -> ToolLine {
             CallFile { path, name, line: f["line"].as_u64() }
         })
         .collect();
+    let preview = match (&e.task, running) {
+        (_, false) => String::new(),
+        (Some(t), true) => super::sessions::task_key(t),
+        (None, true) => super::sessions::agent_key(&e.actor),
+    };
     if let Some(call) = name.strip_prefix("janus.") {
         let (what, said) = janus_label(c.words, call, &d["args"], &output);
         let tag = if c.st.run.kind == RunKind::Loop { l.pick("值班", "Loop") } else { l.pick("看板", "Board") };
@@ -1094,6 +1103,7 @@ fn tool(c: &Ctx<'_>, e: &Event, d: &Value) -> ToolLine {
             took,
             about: String::new(),
             open,
+            preview,
         };
     }
     let mcp = &d["mcp"];
@@ -1119,6 +1129,7 @@ fn tool(c: &Ctx<'_>, e: &Event, d: &Value) -> ToolLine {
         took,
         about: text(&d["about"]),
         open,
+        preview,
     }
 }
 

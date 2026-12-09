@@ -154,7 +154,7 @@ import Testing
                              "metrics": "通过 1 / 3 条 · 检查 1 条、推理判断 1 条", "markers": ["验收没通过", "自述风险 1 条", "对不上 1 处", "提醒 1 条"],
                              "needsAttention": true, "strength": ["ran": 0, "read": 1, "said": 1, "text": "检查 1 · 只是说法 1"]]),
         ]],
-        "review": ["stage": "awaiting", "conflict": false, "requests": [], "signals": [
+        "review": ["stage": "awaiting", "conflict": false, "full": true, "tone": "green", "requests": [], "signals": [
             ["source": "lead", "kind": "decision", "text": "旧截图要不要按新折叠位置重拍？"],
             ["source": "janus", "kind": "risk", "text": "T2：独立验证 V2 判定为「需要修改」，结论没有得到确认", "task": "T2"],
             ["source": "janus", "kind": "failed_checks", "text": "T2 有 2 条验收标准没通过", "task": "T2"],

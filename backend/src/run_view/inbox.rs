@@ -5,6 +5,7 @@
 
 use super::Asks;
 use super::board::{OpenKind, QuickAction};
+use super::card::Tone;
 use super::review::ReviewStage;
 use super::words::Words;
 use crate::db::RunRow;
@@ -43,6 +44,19 @@ impl InboxKind {
             InboxKind::DreamFailed => "dream_failed",
         }
     }
+
+    /// Its colour in the inbox and on its workspace's row: red holds an agent up or is a run that
+    /// failed, amber can wait, green is a delivery to accept, gray a run that stopped.
+    pub fn tone(self, can_wait: bool) -> Tone {
+        match self {
+            InboxKind::Delivered | InboxKind::Dream => Tone::Green,
+            InboxKind::MergeBlocked | InboxKind::Held => Tone::Amber,
+            InboxKind::Interrupted => Tone::Gray,
+            InboxKind::Failed | InboxKind::DreamFailed => Tone::Red,
+            InboxKind::Open(_) if can_wait => Tone::Amber,
+            InboxKind::Open(_) => Tone::Red,
+        }
+    }
 }
 
 impl Serialize for InboxKind {
@@ -77,6 +91,8 @@ pub struct InboxEntry {
     /// stuck, a run that stopped), so it may be put off. An approval, a form or a collaborator's
     /// question keeps an agent waiting, and cannot. Any entry can still be ignored.
     pub can_wait: bool,
+    /// Its colour (`InboxKind::tone`).
+    pub tone: Tone,
     /// Answers in one click, right in the inbox.
     pub actions: Vec<QuickAction>,
     /// Put off until then (ms), by the person.
@@ -155,6 +171,7 @@ pub fn inbox_entries(c: &Candidate<'_>, asks: Option<&Asks>, words: &Words) -> V
             sub,
             ts,
             can_wait: true,
+            tone: Tone::Amber,
             actions: vec![],
             snoozed_until: None,
         };
@@ -294,6 +311,9 @@ pub fn inbox_entries(c: &Candidate<'_>, asks: Option<&Asks>, words: &Words) -> V
             at,
         )),
         _ => {}
+    }
+    for e in &mut out {
+        e.tone = e.kind.tone(e.can_wait);
     }
     out
 }

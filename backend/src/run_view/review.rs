@@ -2,6 +2,7 @@
 //! the person should look at before accepting (`Signal`), and what they asked for in its round.
 // @project-doc docs/architecture/20261206-macos_run_page.md#review
 
+use super::card::Tone;
 use super::{DeliveryView, RequestKind, RunState, SessionTurn, list, text, texts, truthy};
 use crate::status::{MergeState, RunStatus};
 use serde::Serialize;
@@ -99,6 +100,15 @@ pub struct Review {
     /// At `blocked`: still conflicting after the lead tried (it goes back to the lead), rather
     /// than something on the person's side in the way.
     pub conflict: bool,
+    /// Reviewed in full, with its actions: while it waits for the person (`awaiting`, `blocked`).
+    /// The other stages fold it to one line that says who it waits on.
+    pub full: bool,
+    /// Its colour: green while it waits for acceptance, amber where the person decides how it goes
+    /// on (`blocked`, `held`), gray at the other stages.
+    pub tone: Tone,
+    /// The merge did not bring the result to the person's branch and the person decides what
+    /// happens next (`conflict`, `blocked`): the merge note is drawn as a warning.
+    pub merge_waits: bool,
     /// What the person should look at, in order: the lead's questions first, then what Janus
     /// found. The executors' own risks stay with their tasks.
     pub signals: Vec<Signal>,
@@ -112,7 +122,22 @@ pub fn review(s: &RunState, live: bool) -> Option<Review> {
     let r = s.result().filter(|_| !s.run.kind.single_session())?;
     let (stage, conflict) = stage(s, r, live);
     let requests = s.round_requests(r).into_iter().map(|(seq, text)| Asked { seq, text }).collect();
-    Some(Review { stage, conflict, signals: signals(r), requests })
+    let tone = match stage {
+        ReviewStage::Awaiting => Tone::Green,
+        ReviewStage::Blocked | ReviewStage::Held => Tone::Amber,
+        _ => Tone::Gray,
+    };
+    let merge_waits =
+        matches!(MergeState::parse(&text(&r.d["merge"]["state"])), Some(MergeState::Conflict | MergeState::Blocked));
+    Some(Review {
+        stage,
+        conflict,
+        full: matches!(stage, ReviewStage::Awaiting | ReviewStage::Blocked),
+        tone,
+        merge_waits,
+        signals: signals(r),
+        requests,
+    })
 }
 
 fn stage(s: &RunState, r: &DeliveryView, live: bool) -> (ReviewStage, bool) {

@@ -55,6 +55,7 @@ fn a_delivery_is_reviewed_only_while_it_waits_for_the_person() {
     assert!(r.n == 2 && r.since == 2 && v.state.deliveries.len() == 2);
     let review = v.review.unwrap();
     assert_eq!(review.stage, ReviewStage::Awaiting);
+    assert!(review.full && review.tone == Tone::Green && !review.merge_waits, "reviewed in full, in green");
     assert_eq!(review.requests.iter().map(|a| a.text.as_str()).collect::<Vec<_>>(), ["顺便改一下文案"]);
     assert!(v.state.round_requests(&v.state.deliveries[0]).is_empty(), "the first delivery answers the goal");
     log.add(ev("risk.accepted").actor("user"));
@@ -71,6 +72,8 @@ fn after_a_delivery_the_page_says_who_it_waits_on() {
     held.add(ev("session.interrupted").actor("user").to("lead"));
     held.add(ev("agent.status").actor("lead").data(idle()));
     assert_eq!(stage(&held, true), Some(ReviewStage::Held));
+    let review = held.view().review.unwrap();
+    assert!(!review.full && review.tone == Tone::Amber, "held folds to an amber line");
     held.add(ev("control.released").actor("user").to("lead"));
     assert_eq!(stage(&held, true), Some(ReviewStage::LeadWorking));
     // The lead hands out subtasks: the team works, the run is running again.
@@ -86,11 +89,11 @@ fn after_a_delivery_the_page_says_who_it_waits_on() {
     let merge = |state: &str| {
         let mut log = start();
         delivered(&mut log, json!({ "merge": { "state": state, "note": "冲突" } }));
-        log.view().review.map(|r| (r.stage, r.conflict))
+        log.view().review.map(|r| (r.stage, r.conflict, r.full, r.merge_waits))
     };
-    assert_eq!(merge("resolving"), Some((ReviewStage::Resolving, false)));
-    assert_eq!(merge("conflict"), Some((ReviewStage::Blocked, true)));
-    assert_eq!(merge("blocked"), Some((ReviewStage::Blocked, false)));
+    assert_eq!(merge("resolving"), Some((ReviewStage::Resolving, false, false, false)));
+    assert_eq!(merge("conflict"), Some((ReviewStage::Blocked, true, true, true)));
+    assert_eq!(merge("blocked"), Some((ReviewStage::Blocked, false, true, true)));
     // A question the lead left with its delivery is one of its decisions: the delivery still
     // waits to be accepted. A collaborator's question handed to the person holds it up.
     let mut left = start();

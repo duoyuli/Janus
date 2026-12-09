@@ -19,6 +19,8 @@ struct InboxEntry: Identifiable, Equatable {
     /// lead that may be stuck), so it may be put off. An approval, a form or a collaborator's
     /// question keeps an agent waiting, and cannot. Any entry can still be ignored.
     let canWait: Bool
+    /// Its colour, as the server picks it (`InboxKind::tone`).
+    var tone = Tone.amber
     /// Answers in one click, right in the inbox.
     var actions: [QuickAction] = []
     /// What it is (an open item's kind, or `delivered` / `interrupted` / `failed` … for a run's own row).
@@ -39,6 +41,7 @@ struct InboxEntry: Identifiable, Equatable {
         sub = j["sub"].str
         ts = j["ts"].double ?? 0
         canWait = j["canWait"].bool ?? false
+        tone = Tone(rawValue: j["tone"].str) ?? .amber
         actions = j["actions"].array.map(QuickAction.init)
         kind = j["kind"].str
         label = j["label"].str

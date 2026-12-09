@@ -465,9 +465,9 @@ impl App {
             }
         }
         for w in out.values_mut().flatten() {
-            let can_wait = |k: &String| open.iter().find(|e| &e.key == k).is_some_and(|e| e.can_wait);
-            w.tone =
-                if w.entries.iter().all(can_wait) { crate::run_view::Tone::Amber } else { crate::run_view::Tone::Red };
+            // The most pressing of its entries' colours, in the inbox's own words.
+            let tones = w.entries.iter().filter_map(|k| open.iter().find(|e| &e.key == k)).map(|e| e.tone);
+            w.tone = tones.max_by_key(|t| pressing(*t)).unwrap_or(crate::run_view::Tone::Amber);
             w.label = match w.entries.as_slice() {
                 [one] => open.iter().find(|e| &e.key == one).map(|e| e.label.clone()).unwrap_or_default(),
                 many => {
@@ -485,5 +485,17 @@ impl App {
         self.db.set_inbox_mark(key, mark)?;
         let _ = self.changes.send(super::Change::Inbox);
         Ok(())
+    }
+}
+
+/// How pressing a colour of the inbox is, to pick a workspace row's from its entries'.
+fn pressing(t: crate::run_view::Tone) -> u8 {
+    use crate::run_view::Tone::*;
+    match t {
+        Red => 4,
+        Amber => 3,
+        Green => 2,
+        Blue | Violet => 1,
+        Gray => 0,
     }
 }
