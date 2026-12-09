@@ -569,7 +569,8 @@ async fn a_message_in_the_session_answers_the_collaborators_question() {
 }
 
 /// Ending the subtask while its question is open answers the question with that, and the task
-/// ends with what it has without another turn.
+/// ends with what it has without another turn. The agent handed nothing in, so the lead is told
+/// the person ended it (not that criteria went unchecked) and decides; it can accept it (TA-04).
 #[tokio::test(flavor = "multi_thread")]
 async fn finishing_a_subtask_answers_its_open_question() {
     let h = harness("finish-open-question", &[("lead", false), ("m1", true)], json!({ "T1": ["ask", "ok"] }));
@@ -577,11 +578,16 @@ async fn finishing_a_subtask_answers_its_open_question() {
     wait_until(&h.app, &run, "T1 asked", |e| task_event(e, "question.asked", "T1")).await;
 
     act(&h, &run, json!({ "type": "finish", "task": "T1" }));
-    wait_until(&h.app, &run, "T1 ended", |e| {
-        task_event(e, "task.failed", "T1") || task_event(e, "task.succeeded", "T1")
-    })
-    .await;
+    wait_until(&h.app, &run, "T1 ended", |e| task_event(e, "task.failed", "T1")).await;
     let evs = events(&h.app, &run);
+    let failed = evs.iter().find(|e| task_event(std::slice::from_ref(e), "task.failed", "T1")).unwrap();
+    let error = failed.data.as_ref().unwrap()["error"].as_str().unwrap();
+    assert!(error.contains("Agent 没有交结果") && !error.contains("没有核对"), "{error}");
+    let submitted = evs.iter().find(|e| task_event(std::slice::from_ref(e), "result.submitted", "T1")).unwrap();
+    assert_eq!(submitted.data.as_ref().unwrap()["summary"], "你在会话中直接结束了这个子任务，Agent 没有交结果");
+    let (text, err) = tool(&h.app, &run, "lead", "amend", json!({ "task": "T1", "text": "做到这里就够了" })).await;
+    assert!(!err, "{text}");
+    wait_until(&h.app, &run, "T1 accepted", |e| task_event(e, "task.succeeded", "T1")).await;
     assert_eq!(answered_in_session(&evs, "T1")["answer"], "（直接以当前结果完成）");
     assert!(evs.iter().any(|e| e.kind.as_str() == "session.interrupted"
         && e.task.as_deref() == Some("T1")

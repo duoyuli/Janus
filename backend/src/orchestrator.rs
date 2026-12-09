@@ -27,7 +27,7 @@ use crate::status::{
     AgentPhase, AttemptStatus, ChatDir, ChatPlace, ChatWith, CommandState, RunKind, RunOrigin, RunStatus, StatusNote,
     TaskStatus,
 };
-use crate::text::{clip, first_line, short_sha, span};
+use crate::text::{clip, short_sha, span};
 use crate::traces::Overlap;
 use crate::util::now_ms;
 use crate::wire::wire_enum;

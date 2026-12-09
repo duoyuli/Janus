@@ -255,10 +255,10 @@ impl App {
             }
             self.watch_session(run, &owner.session, n);
             let mut session = PromptSession { conn: &conn, rx: &mut rx, sid: &sid };
-            let mut result = self.work_until_result(run, &mut session, &mut ctl, &ctx, attempt_id, prompt).await?;
+            let ending = self.work_until_result(run, &mut session, &mut ctl, &ctx, attempt_id, prompt).await?;
             // An abort that arrived between turns (or a cancel) must not end up as a success.
             self.check_aborted(run, id, &mut ctl)?;
-            self.hand_in_result(run, &ctx, attempt_id, &brief.def, &mut result).await?;
+            let result = self.hand_in_result(run, &ctx, attempt_id, &brief.def, ending).await?;
             Ok::<_, anyhow::Error>(Finished { result, sid })
         }
         .await;
@@ -359,10 +359,9 @@ impl App {
         ctx: &Ctx<'_>,
         attempt_id: &str,
         prompt: String,
-    ) -> Result<TaskResult> {
+    ) -> Result<Ending> {
         let (id, n, agent, lang) = (ctx.task.unwrap_or_default(), ctx.attempt.unwrap_or(0), ctx.agent, run.lang);
         let mut next = Some(prompt);
-        let mut text = String::new();
         let mut round = 0;
         let mut asked = 0;
         let mut total_pauses = 0;
@@ -371,7 +370,7 @@ impl App {
         let mut reminded = false;
         loop {
             if let Some(p) = next.take() {
-                text = self.stream_prompt(run, session, &p, ctx, Some(&mut *ctl)).await?;
+                let text = self.stream_prompt(run, session, &p, ctx, Some(&mut *ctl)).await?;
                 self.save_report(run, ctx, round, &text)?;
                 round += 1;
             }
@@ -380,7 +379,7 @@ impl App {
                     Some(Handed::Result { result, .. }) => Some(result),
                     _ => None,
                 };
-                return Ok(finished_by_user(&text, handed));
+                return Ok(Ending::by_person(handed, lang));
             }
             // Under takeover the agent waits for the person; queued messages wait with it.
             if !ctl.held_by_person() && ctl.has_queued() {
@@ -395,7 +394,7 @@ impl App {
             // What the session handed in with its tools this turn: the result, a question for
             // the lead, or nothing yet (reminded once).
             let q = match self.take_handed(run, id, attempt_id) {
-                Some(Handed::Result { result, .. }) => return Ok(result),
+                Some(Handed::Result { result, .. }) => return Ok(Ending::Submitted(result)),
                 Some(Handed::Question { question, .. }) => question,
                 None if !reminded => {
                     reminded = true;
@@ -532,9 +531,11 @@ impl App {
         ctx: &Ctx<'_>,
         attempt_id: &str,
         def: &TaskDef,
-        result: &mut TaskResult,
-    ) -> Result<()> {
+        ending: Ending,
+    ) -> Result<TaskResult> {
         let (id, n) = (ctx.task.unwrap_or_default(), ctx.attempt.unwrap_or(0));
+        let person_ended = matches!(ending, Ending::PersonEnded);
+        let mut result = ending.into_result(run.lang);
         if result.evidence.is_empty() {
             result.evidence.push(format!("最终回复：{id}-a{n}-report.md"));
         }
@@ -564,8 +565,26 @@ impl App {
                 .data(submitted_data),
         );
         // A result is taken only in good form; one still short of a criterion it reported unmet
-        // was offered a second hand-in as it came in, so now it goes to the lead.
-        self.verify_result(run, id, n, attempt_id, def, result).await
+        // was offered a second hand-in as it came in, so now it goes to the lead. A task the
+        // person ended without a result goes to the lead as that, not as unchecked criteria.
+        let failures = if person_ended {
+            vec![run.lang.pick(
+                "你在会话中直接结束了这个子任务，Agent 没有交结果；由负责人决定接受（amend）还是返工（retry）",
+                "You ended this subtask in its session before the agent handed in a result; the lead decides whether to accept it (amend) or send it back (retry)",
+            ).to_string()]
+        } else {
+            crate::evidence::gaps_for(
+                &def.accept,
+                &result.summary,
+                &result.checks,
+                def.verifies.is_some(),
+                result.verdict,
+                result.verdict_error.as_deref(),
+                run.lang,
+            )
+        };
+        self.verify_result(run, ctx, attempt_id, def, &mut result, failures)?;
+        Ok(result)
     }
 
     /// Settle the task with the attempt's result, unless the lead cancelled or retried it
@@ -701,30 +720,22 @@ impl App {
     /// checks that every criterion was answered, with evidence, that the method is allowed, and
     /// that none was reported unmet.
     // @project-doc docs/domains/20261031-run_lifecycle.md#verification
-    pub(super) async fn verify_result(
+    pub(super) fn verify_result(
         &self,
         run: &Run,
-        id: &str,
-        n: i64,
+        ctx: &Ctx<'_>,
         attempt_id: &str,
         def: &TaskDef,
         result: &mut TaskResult,
+        failures: Vec<String>,
     ) -> Result<()> {
+        let (id, n) = (ctx.task.unwrap_or_default(), ctx.attempt.unwrap_or(0));
         self.emit(
             run,
             ev(EventKind::VerificationStarted, "janus", format!("核对 {id} 第 {n} 次尝试的结果"))
                 .task(id)
                 .attempt(n)
                 .data(json!({ "attemptId": attempt_id, "accept": def.accept })),
-        );
-        let failures = crate::evidence::gaps_for(
-            &def.accept,
-            &result.summary,
-            &result.checks,
-            def.verifies.is_some(),
-            result.verdict,
-            result.verdict_error.as_deref(),
-            run.lang,
         );
         // The numbers and the weaker evidence that only warrants a reminder, recorded with the
         // verdict so the app and a resumed run do not have to rebuild them differently.

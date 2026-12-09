@@ -402,19 +402,52 @@ pub(super) fn checks_from(d: &Value) -> Vec<Check> {
     d["checks"].as_array().map(|a| a.iter().map(Check::from_json).collect()).unwrap_or_default()
 }
 
-/// The person ended the attempt from the session: the result the agent handed in, if it did;
-/// otherwise its last reply's first line, marked as such.
-pub(super) fn finished_by_user(text: &str, handed: Option<TaskResult>) -> TaskResult {
-    let mut r = handed.unwrap_or_else(|| TaskResult {
-        summary: first_line(text),
-        risks: vec!["由你在会话中直接结束，Agent 没有交结果".into()],
-        ..Default::default()
-    });
-    if r.summary.trim().is_empty() {
-        r.summary = "由你在会话中结束子任务".into();
+/// How the work of an attempt came to an end.
+pub(super) enum Ending {
+    /// The session handed its result in with `janus.submit` (before the person ended it, too).
+    Submitted(TaskResult),
+    /// The person ended the task in its session before the agent handed anything in: there is no
+    /// result to check against the criteria, so the lead decides whether what was done stands.
+    PersonEnded,
+}
+
+impl Ending {
+    /// The person ended the attempt from the session, with the result the agent handed in, if any.
+    pub(super) fn by_person(handed: Option<TaskResult>, lang: Lang) -> Ending {
+        match handed {
+            Some(mut r) => {
+                r.evidence.push(person_trace(lang));
+                Ending::Submitted(r)
+            }
+            None => Ending::PersonEnded,
+        }
     }
-    r.evidence.push("人工接管会话中的对话（见执行轨迹）".into());
-    r
+
+    /// What is recorded as handed in: the agent's result, or, when the person ended the task
+    /// first, a stand-in that says so and nothing more (the reply is not read for a summary).
+    pub(super) fn into_result(self, lang: Lang) -> TaskResult {
+        match self {
+            Ending::Submitted(r) => r,
+            Ending::PersonEnded => TaskResult {
+                summary: lang
+                    .pick(
+                        "你在会话中直接结束了这个子任务，Agent 没有交结果",
+                        "You ended this subtask in its session before the agent handed in a result",
+                    )
+                    .into(),
+                evidence: vec![person_trace(lang)],
+                ..Default::default()
+            },
+        }
+    }
+}
+
+fn person_trace(lang: Lang) -> String {
+    lang.pick(
+        "人工接管会话中的对话（见执行轨迹）",
+        "The conversation in the session the person took over (see the trace)",
+    )
+    .into()
 }
 
 pub(super) const HANDOFF_LIMIT: usize = 1200;
