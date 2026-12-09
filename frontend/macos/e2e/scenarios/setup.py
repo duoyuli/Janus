@@ -134,7 +134,7 @@ def setup(ctx, c):
     ctx.api("POST", "/api/setup/roles", dict(roles["lei-jun"], connection="setup-claude"))
     roles = {r["id"]: r for r in ctx.api("GET", "/api/setup")["roles"]}
     c(not any("resources" in r for r in roles.values()), "数字员工不再选资源")
-    ws = ctx.api("POST", "/api/setup/workspaces", {"id": "setup", "name": "默认团队", "path": repo, "lead": "zhang-yiming", "brief": "共享资料：用 Python 3。",
+    ws = ctx.api("POST", "/api/setup/workspaces", {"id": "setup", "name": "默认团队", "path": repo, "lead": "zhang-yiming", "sharedContext": "共享资料：用 Python 3。",
                                                    "members": [{"role": "zhang-yiming"}, {"role": "qiu-bojun"}, {"role": "lei-jun"}]})
     c(ws["path"] == repo, "工作区保存规范化的绝对路径")
     insp = ctx.api("GET", f"/api/inspect?path={repo}&lang=zh")
@@ -301,13 +301,13 @@ def setup_editors(ctx, c):
     side = int.from_bytes(png[16:20], "big") if png.startswith(b"\x89PNG") else 0
     c(after and after != before and status == 200 and side == 256, f"应用：换上自己的图后，数字员工的头像是裁好的 256 像素 PNG（{side}）")
     ctx.app.do("close-sheet", "role qiu-bojun", "shot role-editor", "close-sheet", "workspace setup", "shot workspace-editor", "close-sheet")
-    # The shared material has a sheet of its own, apart from the team's.
-    st = ctx.app.do("brief setup", "shot brief-editor")
+    # The shared context has a sheet of its own, apart from the team's.
+    st = ctx.app.do("shared-context setup", "shot shared-context-editor")
     served = ctx.api("GET", "/api/setup")["limits"]
-    c(st["setupLimits"] == served == {"clones": 8, "brief": 8000},
+    c(st["setupLimits"] == served == {"clones": 8, "sharedContext": 8000},
       f"应用：分身数和共享资料长度的上限是服务端给的（{st['setupLimits']}）")
-    c(st.get("editingBrief") == "setup" and st.get("editingWorkspace") is None and _drawn(ctx, "brief-editor"),
-      "应用：共享资料在单独的表单里编辑，不打开工作区设置（brief-editor.png）")
+    c(st.get("editingSharedContext") == "setup" and st.get("editingWorkspace") is None and _drawn(ctx, "shared-context-editor"),
+      "应用：共享资料在单独的表单里编辑，不打开工作区设置（shared-context-editor.png）")
     ctx.app.do("close-sheet")
     c(_drawn(ctx, "role-editor"), "应用：数字员工编辑器画出来了")
     st = ctx.app.do("avatar qiu-bojun none")
@@ -334,11 +334,11 @@ def setup_run(ctx, c):
     ctx.app.do("shot workspace-home")
     c(_drawn(ctx, "workspace-home"), "应用：工作区页画出来了（workspace-home.png）")
     # Opened afresh, the page puts the keyboard in the goal box; the tiles beside the name say
-    # what the shared material and the team memory hold.
-    brief = len("共享资料：用 Python 3。")
+    # what the shared context and the team memory hold.
+    chars = len("共享资料：用 Python 3。")
     st = ctx.app.until(lambda s: (s.get("home") or {}).get("goalFocused"), "工作区页的目标输入框拿到键盘", "open inbox", "open home:setup")
-    c(st["home"]["brief"] in (f"{brief} 字", f"{brief} characters") and st["home"]["memory"] in ("还没有笔记", "No notes yet"),
-      f"应用：名称旁的共享资料写着它的长度，团队记忆写着还没有笔记（{st['home']['brief']}，{st['home']['memory']}）")
+    c(st["home"]["sharedContext"] in (f"{chars} 字", f"{chars} characters") and st["home"]["memory"] in ("还没有笔记", "No notes yet"),
+      f"应用：名称旁的共享资料写着它的长度，团队记忆写着还没有笔记（{st['home']['sharedContext']}，{st['home']['memory']}）")
     ctx.ui(c, run_id, lambda r, s: r["status"] == "delivered" and {t["id"]: t["status"] for t in r["tasks"]} == {"T1": "succeeded", "V1": "succeeded"}
            and next(t for t in r["tasks"] if t["id"] == "V1")["verdict"] == "approved",
            "Run 已交付，T1、V1 已完成，V1 判定通过", pages=("board", "audit", "task:T1", "task:V1", "agent:lead"))

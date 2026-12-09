@@ -399,7 +399,7 @@ pub fn setup(mut connections: Vec<Value>, mut roles: Vec<Value>, mut workspaces:
     for w in workspaces.iter_mut() {
         w["problems"] = json!(readiness::problems(w, &roles, &connections, lang));
         w["teamLine"] = json!(readiness::team_line(w, &roles, lang));
-        w["briefStatus"] = json!(readiness::brief_status(w, lang));
+        w["sharedContextStatus"] = json!(readiness::shared_context_status(w, lang));
     }
     let team = readiness::default_team(&roles, &connections);
     let onboarding = readiness::onboarding(&connections, &roles, workspaces.len(), lang);
@@ -424,7 +424,7 @@ pub fn setup(mut connections: Vec<Value>, mut roles: Vec<Value>, mut workspaces:
     json!({
         "connections": connections, "roles": roles, "workspaces": workspaces, "team": team,
         "onboarding": onboarding, "roleGroups": role_groups,
-        "limits": { "clones": agents::MAX_CLONES, "brief": agents::BRIEF_LIMIT },
+        "limits": { "clones": agents::MAX_CLONES, "sharedContext": agents::SHARED_CONTEXT_LIMIT },
     })
 }
 

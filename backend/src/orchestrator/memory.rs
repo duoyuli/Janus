@@ -1,5 +1,5 @@
 //! A workspace's team memory: notes the agents of its runs keep for the runs after them. Below the
-//! shared material (the person's, followed as rules) it is the layer the team writes itself: every
+//! shared context (the person's, followed as rules) it is the layer the team writes itself: every
 //! note says which run and which member wrote it (and first wrote it), which files it rests on and
 //! whether its writer had read outside content; a session of the workspace searches the notes when
 //! they may help (`janus.recall`; they are not put in its instructions, and what it was handed is
@@ -24,8 +24,8 @@ mod tools;
 const TITLE_MAX: usize = 80;
 const HOOK_MAX: usize = 150;
 const BODY_MAX: usize = 4000;
-/// The longest line the lead suggests for the workspace's shared material (`remember`'s `brief`).
-const BRIEF_LINE_MAX: usize = 200;
+/// The longest line the lead suggests for the workspace's shared context (`remember`'s `shared_context`).
+const SHARED_CONTEXT_LINE_MAX: usize = 200;
 /// How many notes a workspace keeps; past it a session updates notes or the lead consolidates.
 const NOTES_MAX: usize = 300;
 
@@ -329,7 +329,7 @@ impl App {
 
 /// What the clients say about note `m` (as `memories` lists it), written in `lang`: its kind in a
 /// word (`kindLabel`), who wrote it last and in which run (`source`; the client adds when), and the
-/// line it adds to the shared material (`briefLine`).
+/// line it adds to the shared context (`sharedContextLine`).
 // @project-doc docs/interfaces/20261206-http_api_runs.md#memories
 fn note_words(m: &mut Value, lang: Lang) {
     let l = lang;
@@ -348,11 +348,11 @@ fn note_words(m: &mut Value, lang: Lang) {
     };
     let body: Vec<&str> =
         m["body"].as_str().unwrap_or_default().lines().map(str::trim).filter(|x| !x.is_empty()).collect();
-    let brief = format!("{}：{}", s("title"), body.join(" "));
+    let line = format!("{}：{}", s("title"), body.join(" "));
     m["kindLabel"] = json!(kind);
     m["kindTone"] = json!(tone);
     m["source"] = json!(source);
-    m["briefLine"] = json!(brief);
+    m["sharedContextLine"] = json!(line);
 }
 
 /// The terms a query is searched by: its words, split at spaces and punctuation and lowercased;

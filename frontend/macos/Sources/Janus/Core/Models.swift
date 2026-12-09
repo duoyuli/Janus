@@ -57,7 +57,7 @@ struct Role: Hashable, Identifiable {
     var modelLine: String? { json["modelLine"].string }
 }
 
-/// A workspace: a folder, its shared material and its team (`backend/src/agents/workspaces.rs`).
+/// A workspace: a folder, its shared context and its team (`backend/src/agents/workspaces.rs`).
 struct Workspace: Hashable, Identifiable {
     /// A role in the team.
     struct Member: Hashable {
@@ -70,8 +70,8 @@ struct Workspace: Hashable, Identifiable {
     /// The role that leads its runs.
     let lead: String
     let members: [Member]
-    /// The shared material every session of it reads.
-    let brief: String
+    /// The shared context every session of it reads.
+    let sharedContext: String
     /// What keeps its team from running, one per cause, as the server says.
     var problems: [(text: String, action: String, tab: AppStore.SettingsTab)] {
         json["problems"].array.map { ($0["text"].str, $0["action"].str, AppStore.SettingsTab(rawValue: $0["tab"].str) ?? .agents) }
@@ -86,6 +86,6 @@ struct Workspace: Hashable, Identifiable {
         path = j["path"].str
         lead = j["lead"].str
         members = j["members"].array.map { Member(role: $0["role"].str) }
-        brief = j["brief"].str
+        sharedContext = j["sharedContext"].str
     }
 }

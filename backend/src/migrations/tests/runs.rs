@@ -340,7 +340,7 @@ fn artifacts_of_attempts_become_outputs() {
     let (_, report) = open(&path).unwrap();
     assert_eq!(
         report.applied.iter().map(|a| (a.0, a.2)).collect::<Vec<_>>(),
-        [(77, 0), (78, 0), (79, 0), (80, 0), (81, 0), (82, 0), (83, 0), (84, 0)]
+        [(77, 0), (78, 0), (79, 0), (80, 0), (81, 0), (82, 0), (83, 0), (84, 0), (85, 0)]
     );
     assert_eq!(std::fs::read_to_string(&new_report).unwrap(), "done");
 }
@@ -554,6 +554,6 @@ fn dreams_become_consolidations() {
     conn.pragma_update(None, "user_version", 83).unwrap();
     drop(conn);
     let (_, report) = open(&path).unwrap();
-    assert_eq!(report.applied.iter().map(|a| (a.0, a.2)).collect::<Vec<_>>(), [(84, 0)]);
+    assert_eq!(report.applied.iter().map(|a| (a.0, a.2)).collect::<Vec<_>>(), [(84, 0), (85, 0)]);
     assert_eq!(std::fs::read_to_string(&new_log).unwrap(), "stderr");
 }

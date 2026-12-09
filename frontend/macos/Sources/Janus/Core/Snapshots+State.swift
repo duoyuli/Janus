@@ -32,8 +32,8 @@ extension Snapshots {
             "history": ["back": JSON.array(store.backStack.map { JSON(String(describing: Optional($0))) }),
                         "forward": JSON.array(store.forwardStack.map { JSON(String(describing: Optional($0))) }), "canGoBack": JSON(store.canGoBack)],
             "settingsTab": JSON(store.settingsTab.rawValue),
-            // Which sheet of a workspace is open: its settings or its shared material.
-            "editingWorkspace": store.editingWorkspace?["id"] ?? .null, "editingBrief": store.editingBrief?["id"] ?? .null,
+            // Which sheet of a workspace is open: its settings or its shared context.
+            "editingWorkspace": store.editingWorkspace?["id"] ?? .null, "editingSharedContext": store.editingSharedContext?["id"] ?? .null,
             // 本机环境 as the settings page shows it: tools found, others found, what is shared.
             "hostEnv": store.hostEnv.map { ["hidden": JSON.array(store.hostHidden.map(JSON.init)), "defaults": $0["defaults"], "janusHome": $0["janusHome"]] } ?? .null,
             // 手机访问 as the settings page shows it: the switch and the paired devices.
@@ -130,7 +130,7 @@ extension Snapshots {
                                                     "canLead": store.roleEditorJudged?["canLead"] ?? .null,
                                                     "leadNote": store.roleEditorJudged?["leadNote"] ?? .null] } ?? .null,
             // The new-chat page and the workspace editor list them the same way.
-            "setupLimits": ["clones": JSON(store.maxClones), "brief": JSON(store.briefLimit)],
+            "setupLimits": ["clones": JSON(store.maxClones), "sharedContext": JSON(store.sharedContextLimit)],
             "roleGroups": JSON.array(store.servedRoleGroups.map { g in
                 ["group": g["group"], "title": g["title"], "roles": g["roles"]]
             }),
@@ -190,7 +190,7 @@ extension Snapshots {
                 var home: [String: JSON] = ["waiting": JSON.array(rows), "records": JSON.array(records)]
                 // What the two tiles beside the name say, the Loops in the order of their
                 // column, and whether the goal box has the keyboard.
-                home["brief"] = JSON(knowledge.brief)
+                home["sharedContext"] = JSON(knowledge.sharedContext)
                 home["memory"] = JSON(knowledge.memory)
                 home["loops"] = JSON.array(loops)
                 home["goalFocused"] = JSON(focused)

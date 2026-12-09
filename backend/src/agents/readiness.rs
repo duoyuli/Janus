@@ -321,9 +321,9 @@ pub fn team_line(workspace: &Value, roles: &[Value], lang: Lang) -> String {
     format!("{count}{lead}")
 }
 
-/// How much shared material a workspace has: none yet, or how many characters.
-pub fn brief_status(workspace: &Value, lang: Lang) -> String {
-    let n = s(&workspace["brief"]).trim().chars().count();
+/// How much shared context a workspace has: none yet, or how many characters.
+pub fn shared_context_status(workspace: &Value, lang: Lang) -> String {
+    let n = s(&workspace["sharedContext"]).trim().chars().count();
     if n == 0 { lang.pick("还没写", "Empty").into() } else { tr!(lang, "{n} 字", "{n} characters") }
 }
 
@@ -348,13 +348,12 @@ mod tests {
         let names: Vec<(&str, &str)> = groups.iter().map(|g| (g.group.as_str(), g.title.as_str())).collect();
         assert_eq!(names, [("组9", "组9"), ("组10", "组10"), ("", "No Group")]);
         assert_eq!(groups[2].roles, ["x"]);
-        let ws =
-            json!({ "lead": "pm", "members": [{ "role": "pm" }, { "role": "dev", "clones": 3 }], "brief": " 两个字 " });
+        let ws = json!({ "lead": "pm", "members": [{ "role": "pm" }, { "role": "dev", "clones": 3 }], "sharedContext": " 两个字 " });
         assert_eq!(team_line(&ws, &roles, Lang::Zh), "2 个数字员工（共 4 个分身） · 有负责人");
         let ws1 = json!({ "lead": "dev", "members": [{ "role": "dev" }] });
         assert_eq!(team_line(&ws1, &roles, Lang::En), "Digital employees: 1 · Lead: 开发");
-        assert_eq!(brief_status(&ws, Lang::Zh), "3 字");
-        assert_eq!(brief_status(&ws1, Lang::En), "Empty");
+        assert_eq!(shared_context_status(&ws, Lang::Zh), "3 字");
+        assert_eq!(shared_context_status(&ws1, Lang::En), "Empty");
     }
 
     #[test]

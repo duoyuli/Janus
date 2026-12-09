@@ -225,14 +225,14 @@ pub(super) async fn rename_role_group(State(app): State<Arc<App>>, Body(r): Body
     reply(json!({ "moved": app.rename_role_group(&r.from, &r.to)? }))
 }
 
-/// What workspace `id`'s shared material editor opens with when the person takes up `{lines}`
+/// What workspace `id`'s shared context editor opens with when the person takes up `{lines}`
 /// (a lead's suggestions, a note): the saved text with them added, unsaved. `{text, limit}`.
-pub(super) async fn brief_draft(
+pub(super) async fn shared_context_draft(
     State(app): State<Arc<App>>,
     UrlPath(id): UrlPath<String>,
     Body(taken): Body<TakenLines>,
 ) -> ApiResult {
-    reply(json!({ "text": app.brief_draft(&id, &taken.lines)?, "limit": crate::agents::BRIEF_LIMIT }))
+    reply(json!({ "text": app.shared_context_draft(&id, &taken.lines)?, "limit": crate::agents::SHARED_CONTEXT_LIMIT }))
 }
 
 #[derive(Deserialize)]

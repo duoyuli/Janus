@@ -3,7 +3,7 @@ import SwiftUI
 
 /// A workspace, all of it on one page (the sidebar only lists workspaces). The goal to start is
 /// what the page is for: a wide box right under who the workspace is, with the keyboard in it.
-/// Beside the name, what the workspace's runs know (the shared material every run is given, the
+/// Beside the name, what the workspace's runs know (the shared context every run is given, the
 /// team memory its agents search); under the box, what waits on the person and the task records,
 /// with the Loops in a column of their own.
 // @project-doc docs/architecture/20261206-macos_screens.md#screens
@@ -111,7 +111,7 @@ struct HomeView: View {
         }
     }
 
-    /// The shared material and the team memory, a tile each: what the workspace's runs know. The
+    /// The shared context and the team memory, a tile each: what the workspace's runs know. The
     /// person writes the one, which every run is given; the agents write the other and search it
     /// when they need it. Each says whether there is anything and how it reaches the agents; a
     /// click shows it.
@@ -119,8 +119,8 @@ struct HomeView: View {
         let id = ws.id
         let status = Self.knowledge(ws, store: store)
         return HStack(spacing: 10) {
-            KnowledgeTile(symbol: "doc.text", tint: .accent, title: L.text("共享资料"), status: status.brief, way: L.text("每个任务都带上")) { leave in
-                sharedMaterial(ws.brief.trimmingCharacters(in: .whitespacesAndNewlines), leave: leave)
+            KnowledgeTile(symbol: "doc.text", tint: .accent, title: L.text("共享资料"), status: status.sharedContext, way: L.text("每个任务都带上")) { leave in
+                sharedContext(ws.sharedContext.trimmingCharacters(in: .whitespacesAndNewlines), leave: leave)
             }
             KnowledgeTile(symbol: "brain", tint: .memory, title: L.text("团队记忆"), status: status.memory, way: L.text("需要时检索")) { leave in
                 MemoryPanel(store: store, ws: ws, leave: leave)
@@ -130,16 +130,16 @@ struct HomeView: View {
         .task(id: id) { await store.loadMemories(id) }
     }
 
-    /// What the two tiles say there is: how long the shared material is, how many notes the team
+    /// What the two tiles say there is: how long the shared context is, how many notes the team
     /// memory holds (or that it is being consolidated).
-    static func knowledge(_ ws: Workspace, store: AppStore) -> (brief: String, memory: String) {
-        (ws.json["briefStatus"].str, store.memories[ws.id]?["status"].str ?? "")
+    static func knowledge(_ ws: Workspace, store: AppStore) -> (sharedContext: String, memory: String) {
+        (ws.json["sharedContextStatus"].str, store.memories[ws.id]?["status"].str ?? "")
     }
 
-    /// The workspace's shared material, in the popover of its tile. It is edited in its own sheet
-    /// (`BriefEditor`), apart from the team.
-    // @project-doc docs/domains/20261031-agents_and_roles.md#workspace_brief
-    private func sharedMaterial(_ brief: String, leave: @escaping () -> Void) -> some View {
+    /// The workspace's shared context, in the popover of its tile. It is edited in its own sheet
+    /// (`SharedContextEditor`), apart from the team.
+    // @project-doc docs/domains/20261031-agents_and_roles.md#workspace_shared_context
+    private func sharedContext(_ text: String, leave: @escaping () -> Void) -> some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(alignment: .firstTextBaseline) {
                 Text(L.text("共享资料")).font(.headline)
@@ -150,16 +150,16 @@ struct HomeView: View {
                     L.text("负责人交付时会建议值得长期保留的新事实，你点「加入共享资料…」、确认保存后才写入。"),
                 ])
                 Spacer()
-                IconButton(symbol: brief.isEmpty ? "plus" : "square.and.pencil",
-                           label: brief.isEmpty ? L.text("添加共享资料") : L.text("编辑共享资料"),
-                           help: L.text("产品定位、目标用户、约定、重要文件位置……每次任务都交给团队，写过的不再重复调研或问你。")) { leave(); store.editingBrief = ws.json }
+                IconButton(symbol: text.isEmpty ? "plus" : "square.and.pencil",
+                           label: text.isEmpty ? L.text("添加共享资料") : L.text("编辑共享资料"),
+                           help: L.text("产品定位、目标用户、约定、重要文件位置……每次任务都交给团队，写过的不再重复调研或问你。")) { leave(); store.editingSharedContext = ws.json }
             }
-            if brief.isEmpty {
+            if text.isEmpty {
                 Text(L.text("产品定位、目标用户、约定、重要文件位置……每次任务都交给团队，写过的不再重复调研或问你。")).font(.callout).foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             } else {
                 ScrollView {
-                    Text(brief).font(.callout).textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading)
+                    Text(text).font(.callout).textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading)
                 }
                 .frame(maxHeight: 360)
             }
@@ -424,8 +424,8 @@ struct RunRows: View {
     }
 }
 
-/// New or existing workspace: which directory, which roles, who leads. The shared material is
-/// edited apart from it (`BriefEditor`); saving here keeps what is saved there.
+/// New or existing workspace: which directory, which roles, who leads. The shared context is
+/// edited apart from it (`SharedContextEditor`); saving here keeps what is saved there.
 struct WorkspaceEditor: View {
     let store: AppStore
     let original: JSON
@@ -576,9 +576,9 @@ struct WorkspaceEditor: View {
             let n = clones[id] ?? 1
             return n > 1 ? JSON.object(["role": JSON(id), "clones": JSON(n)]) : JSON.object(["role": JSON(id)])
         }
-        // The workspace is saved whole: keep its shared material as saved now.
-        let brief = store.workspace(original["id"].str).map { JSON($0.brief) } ?? original["brief"]
-        let body: JSON = ["id": original["id"], "name": JSON(name), "path": JSON(path), "lead": JSON(lead), "members": .array(members), "brief": brief]
+        // The workspace is saved whole: keep its shared context as saved now.
+        let sharedContext = store.workspace(original["id"].str).map { JSON($0.sharedContext) } ?? original["sharedContext"]
+        let body: JSON = ["id": original["id"], "name": JSON(name), "path": JSON(path), "lead": JSON(lead), "members": .array(members), "sharedContext": sharedContext]
         Task {
             do {
                 let ws = try await store.save(.workspaces, body)
@@ -602,48 +602,48 @@ struct WorkspaceEditor: View {
     }
 }
 
-/// A workspace's shared material, on its own: what every goal and Loop of the workspace is given.
+/// A workspace's shared context, on its own: what every goal and Loop of the workspace is given.
 /// Opened from the workspace page, or from a delivered run with the lead's suggested lines added
 /// (those count as unsaved). The team stays in the workspace settings.
-// @project-doc docs/domains/20261031-agents_and_roles.md#workspace_brief
-struct BriefEditor: View {
+// @project-doc docs/domains/20261031-agents_and_roles.md#workspace_shared_context
+struct SharedContextEditor: View {
     let store: AppStore
     let original: JSON
     @Environment(\.dismiss) private var dismiss
-    @Local private var brief = ""
+    @Local private var draft = ""
     @Local private var saving = false
 
     /// What is saved now; the sheet may have opened with lines added to it.
-    private var saved: String { store.workspace(original["id"].str)?.brief ?? original["brief"].str }
-    private var dirty: Bool { brief != saved }
+    private var saved: String { store.workspace(original["id"].str)?.sharedContext ?? original["sharedContext"].str }
+    private var dirty: Bool { draft != saved }
 
     var body: some View {
         SheetLayout(title: L.text("共享资料 · \(original["name"].str)"),
                     subtitle: L.text("产品定位、目标用户、约定、重要文件位置……每次任务都交给团队，写过的不再重复调研或问你。"), scrolls: false) {
             VStack(alignment: .leading, spacing: 8) {
-                TextArea(text: $brief, minHeight: 240, invalid: brief.count > store.briefLimit, label: L.text("共享资料"))
+                TextArea(text: $draft, minHeight: 240, invalid: draft.count > store.sharedContextLimit, label: L.text("共享资料"))
                 HStack {
                     if dirty { Text(L.text("还没保存 · 保存后下个任务起生效")).font(.caption).foregroundStyle(Tone.amber.color) }
                     Spacer()
-                    Text(verbatim: "\(brief.count) / \(store.briefLimit)").font(.caption.monospacedDigit()).foregroundStyle(brief.count > store.briefLimit ? Tone.red.color : .secondary)
+                    Text(verbatim: "\(draft.count) / \(store.sharedContextLimit)").font(.caption.monospacedDigit()).foregroundStyle(draft.count > store.sharedContextLimit ? Tone.red.color : .secondary)
                 }
             }
         } footer: {
-            SheetActions(primary: L.text("保存"), dirty: dirty, busy: saving, disabled: !dirty || brief.count > store.briefLimit,
-                         help: brief.count > store.briefLimit ? L.text("超出 \(store.briefLimit) 字，删掉一些再保存") : "") { save() }
+            SheetActions(primary: L.text("保存"), dirty: dirty, busy: saving, disabled: !dirty || draft.count > store.sharedContextLimit,
+                         help: draft.count > store.sharedContextLimit ? L.text("超出 \(store.sharedContextLimit) 字，删掉一些再保存") : "") { save() }
         }
         .frame(minWidth: 560, idealWidth: 600, minHeight: 420, idealHeight: 480)
-        .onAppear { brief = original["brief"].str }
+        .onAppear { draft = original["sharedContext"].str }
     }
 
-    /// The workspace is saved whole: everything but the shared material as it is saved now.
-    static func body(_ ws: JSON, brief: String) -> JSON {
-        ["id": ws["id"], "name": ws["name"], "path": ws["path"], "lead": ws["lead"], "members": ws["members"], "brief": JSON(brief)]
+    /// The workspace is saved whole: everything but the shared context as it is saved now.
+    static func body(_ ws: JSON, sharedContext: String) -> JSON {
+        ["id": ws["id"], "name": ws["name"], "path": ws["path"], "lead": ws["lead"], "members": ws["members"], "sharedContext": JSON(sharedContext)]
     }
 
     private func save() {
         saving = true
-        let body = Self.body(store.workspace(original["id"].str)?.json ?? original, brief: brief)
+        let body = Self.body(store.workspace(original["id"].str)?.json ?? original, sharedContext: draft)
         Task {
             do {
                 _ = try await store.save(.workspaces, body)

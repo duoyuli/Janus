@@ -941,7 +941,7 @@ pub(super) struct RunRecord {
     pub(super) members: Vec<Member>,
     pub(super) git: bool,
     pub(super) base_ref: String,
-    pub(super) brief: String,
+    pub(super) shared_context: String,
     pub(super) goal_images: Vec<Value>,
     pub(super) lang: crate::lang::Lang,
     /// The last event already in the log (see `Run::last_seq`).
@@ -966,8 +966,8 @@ pub struct Run {
     pub(super) asker: Asker,
     pub(super) git: bool,
     pub(super) base_ref: String,
-    /// The workspace's shared material when the run was created (see `brief_section`).
-    pub(super) brief: String,
+    /// The workspace's shared context when the run was created (see `shared_context_section`).
+    pub(super) shared_context: String,
     /// Images pasted with the goal, as `attachments::save` stored them (kept in the run's config).
     pub(super) goal_images: Vec<Value>,
     /// What its sessions are told is in this language: the app's when the run was created.
@@ -1128,7 +1128,7 @@ impl Run {
             asker: r.asker,
             git: r.git,
             base_ref: r.base_ref,
-            brief: r.brief,
+            shared_context: r.shared_context,
             goal_images: r.goal_images,
             lang: r.lang,
             last_seq: AtomicI64::new(r.last_seq),

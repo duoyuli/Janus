@@ -73,8 +73,8 @@ struct MainView: View {
         .sheet(isPresented: Binding(get: { store.guide.shown }, set: { if !$0 { store.guide.close() } })) {
             GuideSheet(store: store)
         }
-        .sheet(isPresented: Binding(get: { store.editingBrief != nil }, set: { if !$0 { store.editingBrief = nil } })) {
-            if let ws = store.editingBrief { BriefEditor(store: store, original: ws) }
+        .sheet(isPresented: Binding(get: { store.editingSharedContext != nil }, set: { if !$0 { store.editingSharedContext = nil } })) {
+            if let ws = store.editingSharedContext { SharedContextEditor(store: store, original: ws) }
         }
         .sheet(isPresented: Binding(get: { store.editingLoop != nil }, set: { if !$0 { store.editingLoop = nil } })) {
             if let l = store.editingLoop { LoopEditor(store: store, original: l) }

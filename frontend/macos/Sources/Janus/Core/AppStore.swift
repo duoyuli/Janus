@@ -163,9 +163,9 @@ final class AppStore {
     var editingWorkspace: JSON?
     /// The guide for setting Janus up and using it.
     let guide = Guide()
-    /// Workspace whose shared material is edited in its own sheet; its `brief` is what the sheet
+    /// Workspace whose shared context is edited in its own sheet; its `sharedContext` is what the sheet
     /// opens with (the saved text, or that with a lead's suggested lines added).
-    var editingBrief: JSON?
+    var editingSharedContext: JSON?
     /// Loop made or edited in the sheet (empty id for a new one).
     var editingLoop: JSON?
     /// Team memory note read or changed in the sheet.
@@ -318,7 +318,7 @@ final class AppStore {
     var setupSteps: [JSON] = []
     var servedRoleGroups: [JSON] = []
     /// The server's limits on a workspace (`GET /api/setup` `limits`): how many of one digital
-    /// employee its team runs at once, and how long its shared material may be.
+    /// employee its team runs at once, and how long its shared context may be.
     var setupLimits: JSON = .null
     /// Setting Janus up from the person's own agent (`byAgent` of `GET /api/setup`): the line to
     /// paste into it, which names the server's own `janus` command.
@@ -326,7 +326,7 @@ final class AppStore {
     /// Where the popover with that line is open, if anywhere.
     var agentSetupOpen: AgentSetupPlace?
     var maxClones: Int { setupLimits["clones"].int ?? 1 }
-    var briefLimit: Int { setupLimits["brief"].int ?? .max }
+    var sharedContextLimit: Int { setupLimits["sharedContext"].int ?? .max }
 
     func loadSetup() async {
         do {
@@ -565,7 +565,7 @@ final class AppStore {
     // MARK: Toast
 
     /// The draft a new-workspace sheet starts from.
-    static let blankWorkspace: JSON = ["id": "", "name": "", "path": "", "lead": "", "members": [], "brief": ""]
+    static let blankWorkspace: JSON = ["id": "", "name": "", "path": "", "lead": "", "members": [], "sharedContext": ""]
 
     func show(_ msg: String) {
         toast = msg

@@ -1,12 +1,13 @@
-//! Workspaces: a folder with its shared material and team, and the run team built from one.
+//! Workspaces: a folder with its shared context and team, and the run team built from one.
 
 use super::*;
 use crate::db::Setting;
 use serde::{Deserialize, Serialize};
 
-/// A workspace, as stored (`configs` kind `workspace`): a folder, the shared material every
+/// A workspace, as stored (`configs` kind `workspace`): a folder, the shared context every
 /// session of it reads, and its team.
 #[derive(Serialize, Deserialize, Clone, Debug, Default)]
+#[serde(rename_all = "camelCase")]
 pub struct Workspace {
     pub id: String,
     pub name: String,
@@ -15,8 +16,8 @@ pub struct Workspace {
     /// The role that leads its runs; one of `members`.
     pub lead: String,
     pub members: Vec<WorkspaceMember>,
-    /// The shared material (`brief_section`).
-    pub brief: String,
+    /// The shared context (`shared_context_section`).
+    pub shared_context: String,
 }
 
 impl Setting for Workspace {
@@ -42,14 +43,14 @@ impl WorkspaceMember {
 
 /// A workspace as the editor sends it (`POST /api/setup/workspaces`).
 #[derive(Deserialize, Default)]
-#[serde(default)]
+#[serde(default, rename_all = "camelCase")]
 pub struct WorkspaceInput {
     pub id: String,
     pub name: String,
     pub path: String,
     pub lead: String,
     pub members: Vec<WorkspaceMember>,
-    pub brief: String,
+    pub shared_context: String,
 }
 
 impl App {
@@ -67,11 +68,11 @@ impl App {
         self.db.get::<Workspace>(id)
     }
 
-    /// Workspace `id`'s shared material with `lines` added at the end, one bullet each: what the
+    /// Workspace `id`'s shared context with `lines` added at the end, one bullet each: what the
     /// editor opens with, unsaved, when the person takes up a lead's suggestions or a note.
     // @project-doc docs/interfaces/20261031-http_api.md#setup
-    pub fn brief_draft(&self, id: &str, lines: &[String]) -> Result<String> {
-        Ok(brief_with(&self.workspace(id)?.brief, lines))
+    pub fn shared_context_draft(&self, id: &str, lines: &[String]) -> Result<String> {
+        Ok(shared_context_with(&self.workspace(id)?.shared_context, lines))
     }
 
     /// The folder the person typed or picked (a workspace's, a chat's project), as the real path
@@ -120,9 +121,9 @@ impl App {
             "" => path.file_name().map(|s| s.to_string_lossy().to_string()).unwrap_or_else(|| "workspace".into()),
             n => n.to_string(),
         };
-        let brief = input.brief.trim();
-        if brief.chars().count() > BRIEF_LIMIT {
-            bail!("共享资料最多 {BRIEF_LIMIT} 个字符，现在有 {} 个，请精简", brief.chars().count());
+        let shared_context = input.shared_context.trim();
+        if shared_context.chars().count() > SHARED_CONTEXT_LIMIT {
+            bail!("共享资料最多 {SHARED_CONTEXT_LIMIT} 个字符，现在有 {} 个，请精简", shared_context.chars().count());
         }
         let ws = Workspace {
             id,
@@ -130,7 +131,7 @@ impl App {
             path: path.to_string_lossy().into(),
             lead: lead.to_string(),
             members,
-            brief: brief.to_string(),
+            shared_context: shared_context.to_string(),
         };
         self.db.put(&ws, now_ms())?;
         Ok(ws)
@@ -237,13 +238,13 @@ impl App {
 
 pub const MAX_CLONES: i64 = 8;
 
-/// The most a workspace's shared material may hold: it goes into every session's prompt.
-pub const BRIEF_LIMIT: usize = 8000;
+/// The most a workspace's shared context may hold: it goes into every session's prompt.
+pub const SHARED_CONTEXT_LIMIT: usize = 8000;
 
-/// `brief` with `lines` added at the end, one `- ` bullet each.
-fn brief_with(brief: &str, lines: &[String]) -> String {
+/// `shared_context` with `lines` added at the end, one `- ` bullet each.
+fn shared_context_with(shared_context: &str, lines: &[String]) -> String {
     let added = lines.iter().map(|l| format!("- {}", l.trim())).collect::<Vec<_>>().join("\n");
-    match brief.trim() {
+    match shared_context.trim() {
         "" => added,
         current => format!("{current}\n{added}"),
     }
@@ -258,8 +259,8 @@ mod workspace_tests {
     #[test]
     fn suggested_lines_are_added_at_the_end_as_bullets() {
         let lines = vec!["用 pnpm".to_string(), " 测试先跑 lint ".to_string()];
-        assert_eq!(brief_with("  规则一\n", &lines), "规则一\n- 用 pnpm\n- 测试先跑 lint");
-        assert_eq!(brief_with("", &lines), "- 用 pnpm\n- 测试先跑 lint");
+        assert_eq!(shared_context_with("  规则一\n", &lines), "规则一\n- 用 pnpm\n- 测试先跑 lint");
+        assert_eq!(shared_context_with("", &lines), "- 用 pnpm\n- 测试先跑 lint");
     }
 
     /// `~` in a folder the person typed is their home as Janus knows it (`host_home`), not the

@@ -1,7 +1,7 @@
 # ADR：负责人的交付报告和目标确认仍写在回复里
 
 - 状态：已采纳（accepted），记录于 2026-11-26。界定 [ADR：协作者用工具交结果和提问](20261125-hand_in_with_tools.md) 和 `AGENTS.md`「需要 Agent 交回结构化的东西时给工具」这条约定的范围：它管协作者交给 Janus 的结果和提问，不管负责人写给用户的报告。
-- 相关文档：[目标模式中的交付](../domains/20261031-goal_mode.md#delivery_in_goal_mode)、[目标不自己结束时](../domains/20261031-goal_mode.md#goal_settle)、[工作区共享资料](../domains/20261031-agents_and_roles.md#workspace_brief)、[ADR：减少重复的 Agent 工具](20261125-fewer_agent_tools.md)。
+- 相关文档：[目标模式中的交付](../domains/20261031-goal_mode.md#delivery_in_goal_mode)、[目标不自己结束时](../domains/20261031-goal_mode.md#goal_settle)、[工作区共享资料](../domains/20261031-agents_and_roles.md#workspace_shared_context)、[ADR：减少重复的 Agent 工具](20261125-fewer_agent_tools.md)。
 
 ## 背景
 

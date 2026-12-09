@@ -30,8 +30,8 @@ use std::sync::Arc;
 const DAY: i64 = 24 * 3600 * 1000;
 /// How long a draft waits for the person's go.
 pub const DRAFT_LIFE: i64 = DAY;
-/// How much of a team's shared material `list_teams` shows, and how many of its latest goals.
-const BRIEF_MAX: usize = 600;
+/// How much of a team's shared context `list_teams` shows, and how many of its latest goals.
+const SHARED_CONTEXT_MAX: usize = 600;
 const RECENT_GOALS: usize = 5;
 /// The longest goal and background the steward may write.
 const GOAL_MAX: usize = 2000;
@@ -402,7 +402,7 @@ impl App {
                 .iter()
                 .map(|r| format!("  - {} · {}", row_title(r, l), state_line(r, l)))
                 .collect();
-            let brief = clip(w.brief.trim(), BRIEF_MAX);
+            let shared_context = clip(w.shared_context.trim(), SHARED_CONTEXT_MAX);
             let none = tr!(l, "  （没有）", "  (none)");
             out.push(tr!(
                 l,
@@ -412,7 +412,7 @@ impl App {
                 w.id,
                 folder.unwrap_or_default(),
                 if members.is_empty() { none.clone() } else { members.join("\n") },
-                if brief.is_empty() { tr!(l, "（没有）", "(none)") } else { brief },
+                if shared_context.is_empty() { tr!(l, "（没有）", "(none)") } else { shared_context },
                 if recent.is_empty() { none } else { recent.join("\n") }
             ));
         }
@@ -990,7 +990,7 @@ impl App {
             "note": tr!(
                 l,
                 "打开的团队，管家会看到它的名字、成员、共享资料的开头和最近的目标，这些会发给管家的模型（{}）；派出的目标（你的原话和它补充的背景）会发给团队 Agent 的模型。没打开的团队，管家看不到，名字也不会出现。",
-                "For a team turned on, the steward sees its name, members, the start of its shared material and latest goals, which go to the steward's model ({}); a goal it passes on (your words and the background it adds) goes to the team's agents' models. A team left off is not shown to it, not even by name.",
+                "For a team turned on, the steward sees its name, members, the start of its shared context and latest goals, which go to the steward's model ({}); a goal it passes on (your words and the background it adds) goes to the team's agents' models. A team left off is not shown to it, not even by name.",
                 format!("{} · {}", s.endpoint(), s.model)
             ),
             "drafts": drafts,

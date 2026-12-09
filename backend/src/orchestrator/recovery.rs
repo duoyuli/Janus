@@ -80,7 +80,7 @@ impl App {
             members: team,
             git: config["git"] == true && !base_ref.is_empty(),
             base_ref,
-            brief: config["workspace"]["brief"].as_str().unwrap_or("").trim().to_string(),
+            shared_context: config["workspace"]["sharedContext"].as_str().unwrap_or("").trim().to_string(),
             goal_images: config["goalImages"].as_array().cloned().unwrap_or_default(),
             lang: crate::lang::Lang::of_config(config),
             last_seq: self.db.max_seq(run_id)?,

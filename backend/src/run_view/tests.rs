@@ -231,11 +231,11 @@ fn messages_are_tracked_until_delivered() {
 fn a_delivery_is_accepted() {
     let mut log = goal_run();
     log.add(ev("run.delivered").data(json!({
-        "summary": "完成", "briefSuggestions": ["定价页在 docs/pricing.md"], "risks": [], "evidence": [], "deliverables": [],
+        "summary": "完成", "sharedContextSuggestions": ["定价页在 docs/pricing.md"], "risks": [], "evidence": [], "deliverables": [],
     })));
     let s = log.state();
     assert_eq!(s.run.status, Some(RunStatus::Delivered));
-    assert_eq!(s.result().unwrap().d["briefSuggestions"], json!(["定价页在 docs/pricing.md"]));
+    assert_eq!(s.result().unwrap().d["sharedContextSuggestions"], json!(["定价页在 docs/pricing.md"]));
     log.add(ev("risk.accepted").actor("user"));
     let s = log.state();
     assert_eq!(s.run.status, Some(RunStatus::Accepted));

@@ -50,7 +50,7 @@ fn with_codex_config(mut spec: crate::acp::RuntimeSpec, settings: &[(&str, Value
 }
 
 /// What a collaborator's session is told about its task: the task and its acceptance criteria
-/// first, then where it sits (the goal, the working directory, the shared material), upstream
+/// first, then where it sits (the goal, the working directory, the shared context), upstream
 /// results, peers and the last failure. How to work with Janus is in the system layer
 /// (`collaborator_rules`).
 pub(super) fn task_prompt(
@@ -66,7 +66,7 @@ pub(super) fn task_prompt(
     let accept = criteria(&def.accept);
     let ws = run.cwd.display();
     let note = workdir_note(run, def.verifies.is_some());
-    let brief = brief_section(&run.brief, Wins::Task, lang);
+    let shared_context = shared_context_section(&run.shared_context, Wins::Task, lang);
     let mut p = tr!(
         lang,
         "你的子任务 {id}：{title}
@@ -76,7 +76,7 @@ pub(super) fn task_prompt(
 {accept}{team_note}
 
 总目标：{goal}
-工作目录：{ws}{note}{brief}",
+工作目录：{ws}{note}{shared_context}",
         "Your subtask {id}: {title}
 Instructions: {desc}
 
@@ -84,7 +84,7 @@ Acceptance criteria:
 {accept}{team_note}
 
 Overall goal: {goal}
-Working directory: {ws}{note}{brief}"
+Working directory: {ws}{note}{shared_context}"
     );
     if !upstream.is_empty() {
         let lines = upstream.join("\n");

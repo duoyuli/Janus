@@ -130,7 +130,7 @@ pub(super) fn harness_with(
             ConfigKind::Workspace,
             "ws",
             &json!({
-                "id": "ws", "name": "ws", "path": repo.canonicalize().unwrap(), "lead": members[0].0, "members": ms, "brief": ""
+                "id": "ws", "name": "ws", "path": repo.canonicalize().unwrap(), "lead": members[0].0, "members": ms, "sharedContext": ""
             }),
             now_ms(),
         )

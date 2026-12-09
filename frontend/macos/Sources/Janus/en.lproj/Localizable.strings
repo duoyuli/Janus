@@ -1899,7 +1899,7 @@
 "保存值班失败" = "Couldn't Save the Loop";
 "保存笔记失败" = "Couldn't Save the Note";
 "恢复笔记失败" = "Couldn't Restore the Note";
-"打开共享资料失败" = "Couldn't Open the Shared Notes";
+"打开共享资料失败" = "Couldn't Open the Shared Context";
 "找不到服务器的地址。检查网络；用代理或 VPN 的话，确认它在运行。" = "Couldn't find the server's address. Check the network; if you use a proxy or VPN, make sure it's running.";
 "服务可能正在重启，几秒后再试。一直这样的话，退出 Janus 再打开。" = "The service may be restarting; try again in a few seconds. If it keeps happening, quit Janus and open it again.";
 "检查网络和代理后再试。" = "Check the network and any proxy, then try again.";

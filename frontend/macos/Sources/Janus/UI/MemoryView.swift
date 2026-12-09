@@ -90,7 +90,7 @@ struct MemoryPanel: View {
 }
 
 /// One note, to read and change: what it is, its title, the line the index shows and the note
-/// itself; who wrote it last and where. Deleting it, or adding it to the shared material, which
+/// itself; who wrote it last and where. Deleting it, or adding it to the shared context, which
 /// every session then follows as the person's own.
 // @project-doc docs/domains/20261123-team_memory.md#memory_review
 struct MemoryEditor: View {
@@ -136,7 +136,7 @@ struct MemoryEditor: View {
                 .popover(isPresented: $showHistory, arrowEdge: .top) {
                     MemoryHistory(store: store, note: original) { showHistory = false; dismiss() }
                 }
-            Button(L.text("加入共享资料…")) { addToBrief() }
+            Button(L.text("加入共享资料…")) { addToSharedContext() }
                 .help(L.text("把这条笔记作为一行加进共享资料，保存后每个任务都按它来"))
             SheetActions(primary: L.text("保存"), dirty: dirty, busy: saving, disabled: !dirty || !valid,
                          help: valid ? "" : L.text("标题、摘要和正文都要写")) { save() }
@@ -159,9 +159,9 @@ struct MemoryEditor: View {
         }
     }
 
-    /// Close this sheet, then open the shared material with the note added as a line (as the
-    /// server writes it, `briefLine`); it counts as unsaved there. Changes made here are saved first.
-    private func addToBrief() {
+    /// Close this sheet, then open the shared context with the note added as a line (as the
+    /// server writes it, `sharedContextLine`); it counts as unsaved there. Changes made here are saved first.
+    private func addToSharedContext() {
         let workspace = original["workspace"].str
         guard let ws = store.workspace(workspace) else { return }
         Task {
@@ -170,10 +170,10 @@ struct MemoryEditor: View {
                 let body: JSON = ["kind": JSON(kind), "title": JSON(title), "hook": JSON(hook), "body": JSON(text)]
                 guard await store.saveMemory(original, body) else { return }
             }
-            let line = store.notes(of: workspace).first { $0["id"] == original["id"] }?["briefLine"].str ?? original["briefLine"].str
+            let line = store.notes(of: workspace).first { $0["id"] == original["id"] }?["sharedContextLine"].str ?? original["sharedContextLine"].str
             dismiss()
             try? await Task.sleep(nanoseconds: 400_000_000)
-            await store.editBrief(ws.json, adding: [line])
+            await store.editSharedContext(ws.json, adding: [line])
         }
     }
 }

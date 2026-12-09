@@ -174,7 +174,7 @@ impl App {
             members: team,
             git: false,
             base_ref: String::new(),
-            brief: String::new(),
+            shared_context: String::new(),
             goal_images: vec![],
             lang,
             last_seq: 0,

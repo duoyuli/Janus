@@ -151,7 +151,7 @@ struct SheetDelete: View {
 /// Popovers open under what they belong to (`arrowEdge: .bottom`).
 enum Popover {
     static let width: CGFloat = 360
-    /// For text to read, such as the shared material or a log.
+    /// For text to read, such as the shared context or a log.
     static let wide: CGFloat = 420
     /// For rows of numbers with their labels and a list of what they add up from: the run's usage.
     static let table: CGFloat = 560

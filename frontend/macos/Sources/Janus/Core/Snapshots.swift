@@ -6,7 +6,7 @@ import SwiftUI
 /// recording rights (docs/operations/20261206-test_layout.md#macos_app).
 ///
 ///     open inbox | open steward | open run:<id> | open home:<ws> | open settings:<tab> (library:skill|library:mcp for the library's tabs; updates|host-env|weixin for a section of a pane) | page board|audit|team|task:<id>|agent:<id>
-///     workspace <id> | brief <id> (its settings, or its shared material) | loop-new <id> | host-hide <path> on|off | host-defaults | host-try <command>
+///     workspace <id> | shared-context <id> (its settings, or its shared context) | loop-new <id> | host-hide <path> on|off | host-defaults | host-try <command>
 ///     role <id> | agent-edit <id>|new | mcp-edit new|<name>|catalog:<pick> [json] | close-sheet (done once no sheet is left) | doc <path> | size <w>x<h> | shot <name>
 ///     fold usage|review|tasks|all|<task>|row:<id> [open|closed]
 ///     snooze-first | wake-all | ignore <entry key> | close-window | state <name> (writes <name>.json: inbox and Dock state)
@@ -230,8 +230,8 @@ enum Snapshots {
             if let path = p.first { await store.hideFromAgents(HostEnv.with(store.hostHidden, path, hide: p.last == "on")) }
         case "host-defaults": await store.hideFromAgents(nil)
         case "host-try": _ = await store.tryOnHost(arg)
-        // Workspace `arg`'s shared material, in its own sheet.
-        case "brief": store.editingBrief = store.workspace(arg)?.json
+        // Workspace `arg`'s shared context, in its own sheet.
+        case "shared-context": store.editingSharedContext = store.workspace(arg)?.json
         // The form for a new Loop in workspace `arg`.
         case "loop-new": store.editingLoop = AppStore.blankLoop(arg)
         // A note of a workspace's team memory, in its sheet: `memory <id>` (its page must have shown).
@@ -304,7 +304,7 @@ enum Snapshots {
         // Settings › 数字员工 › 找招聘顾问….
         case "recruiter-chat": await store.chatWithRecruiter()
         case "close-sheet":
-            store.guide.shown = false; store.closeRoleEditor(); store.closeProposal(); store.editingWorkspace = nil; store.editingBrief = nil; store.editingLoop = nil; store.editingMemory = nil; store.editingMcp = nil; store.showingSettings = false
+            store.guide.shown = false; store.closeRoleEditor(); store.closeProposal(); store.editingWorkspace = nil; store.editingSharedContext = nil; store.editingLoop = nil; store.editingMemory = nil; store.editingMcp = nil; store.showingSettings = false
             model.permissions.dismissReview()
             // Done once the sheets are off the windows: a window shows one sheet at a time, and the
             // next command (`role <id>` above all) opened its own while the last one was still

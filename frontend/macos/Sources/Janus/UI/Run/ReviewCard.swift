@@ -96,7 +96,7 @@ struct ReviewBody: View {
             if run.offersReview(st.review) { actions(signals) }
             if !acceptance.isEmpty { tasks(acceptance) }
             folds
-            if !d.d["briefSuggestions"].strings.isEmpty { BriefSuggestions(run: run, lines: d.d["briefSuggestions"].strings) }
+            if !d.d["sharedContextSuggestions"].strings.isEmpty { SharedContextSuggestions(run: run, lines: d.d["sharedContextSuggestions"].strings) }
             Button(L.text("在审计日志中逐条核对")) { run.show(.audit) }.buttonStyle(.link)
         }
     }

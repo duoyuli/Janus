@@ -622,7 +622,7 @@ pub(super) fn goal_collaboration(run: &Run, target: &str) -> String {
     let team = team_lines(run);
     let (workdir, commit) = (workdir_collaboration(run, target), commit_rule(run, target));
     let headline = HEADLINE_HEADING.in_(lang);
-    let brief = brief_section(&run.brief, Wins::Goal, lang);
+    let shared_context = shared_context_section(&run.shared_context, Wins::Goal, lang);
     let mut p = tr!(
         lang,
         "你是 Janus 团队的负责人，负责达成用户的目标。先判断：目标小到你在这个会话里能自己做完，就自己做；否则把工作派给下面的协作者。
@@ -655,7 +655,7 @@ pub(super) fn goal_collaboration(run: &Run, target: &str) -> String {
 
 谁来做决定：
 - 目标范围内的做法和取舍由你决定；协作者的结论和你的决定冲突时，修订它的结论，让下游用同一份。
-- 理解不同会导致明显不同的结果、需要用户的账号、凭据、花费或外部资源，或者操作不可逆、会影响工作目录之外时，交给用户决定，给出选项和建议；不依赖它的工作继续做。用户已经回答过的，照用户的回答做。{brief}",
+- 理解不同会导致明显不同的结果、需要用户的账号、凭据、花费或外部资源，或者操作不可逆、会影响工作目录之外时，交给用户决定，给出选项和建议；不依赖它的工作继续做。用户已经回答过的，照用户的回答做。{shared_context}",
         "You are the lead of the Janus team, responsible for achieving the user's goal. Decide first: if the goal is small enough to finish yourself in this session, do it yourself; otherwise hand the work to the collaborators below.
 
 Collaborators:
@@ -686,7 +686,7 @@ Delivery (finish only when the goal is achieved):
 
 Decisions:
 - Decide how the work is done and the trade-offs within the goal yourself; when a collaborator's findings conflict with your decision, correct its findings so downstream work uses the same ones.
-- When different readings would lead to materially different results, when you need the user's account, credentials, spending, or outside resources, or when an action is irreversible or reaches outside the working directory, leave the decision to the user, giving options and a recommendation; carry on with work that does not depend on it. Follow answers the user has already given.{brief}"
+- When different readings would lead to materially different results, when you need the user's account, credentials, spending, or outside resources, or when an action is irreversible or reaches outside the working directory, leave the decision to the user, giving options and a recommendation; carry on with work that does not depend on it. Follow answers the user has already given.{shared_context}"
     );
     if !run.goal_images.is_empty() {
         let images = crate::attachments::lines(&run.goal_images);
@@ -787,12 +787,12 @@ impl App {
     }
 }
 
-/// The workspace's shared material as a section of a prompt; nothing when the workspace has none.
+/// The workspace's shared context as a section of a prompt; nothing when the workspace has none.
 /// `wins` names what takes precedence when the two disagree.
-// @project-doc docs/domains/20261031-agents_and_roles.md#workspace_brief
-pub(super) fn brief_section(brief: &str, wins: Wins, lang: Lang) -> String {
-    let brief = brief.trim();
-    if brief.is_empty() {
+// @project-doc docs/domains/20261031-agents_and_roles.md#workspace_shared_context
+pub(super) fn shared_context_section(shared_context: &str, wins: Wins, lang: Lang) -> String {
+    let shared_context = shared_context.trim();
+    if shared_context.is_empty() {
         return String::new();
     }
     let head = match (wins, lang) {
@@ -811,10 +811,10 @@ pub(super) fn brief_section(brief: &str, wins: Wins, lang: Lang) -> String {
             "Shared workspace context (kept by the user; this Loop's prompt wins where they conflict):"
         }
     };
-    format!("\n\n{head}\n{brief}")
+    format!("\n\n{head}\n{shared_context}")
 }
 
-/// What takes precedence over the shared material where they disagree.
+/// What takes precedence over the shared context where they disagree.
 #[derive(Clone, Copy)]
 pub(super) enum Wins {
     /// The lead's goal.

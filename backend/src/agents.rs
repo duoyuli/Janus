@@ -52,7 +52,7 @@ pub(crate) use roles::{RoleSeed, SEEDS};
 pub use runtime::{Fit, InstructionChannel, Runtime};
 use session_options::*;
 pub use session_options::{is_plan_value, member_session, plan_off_value, session_label, session_options};
-pub use workspaces::{BRIEF_LIMIT, MAX_CLONES, Workspace};
+pub use workspaces::{MAX_CLONES, SHARED_CONTEXT_LIMIT, Workspace};
 
 /// Split a launch command like a shell would for the simple cases: whitespace, single and double quotes.
 pub(crate) fn split_command(cmd: &str) -> Result<Vec<String>> {

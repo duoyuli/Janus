@@ -71,7 +71,7 @@ async fn sessions_open_with_the_members_resources() {
 }
 
 #[test]
-fn task_prompts_carry_the_shared_material() {
+fn task_prompts_carry_the_shared_context() {
     let mut run = test_run(2);
     let def = TaskDef {
         id: "T1".into(),
@@ -86,7 +86,7 @@ fn task_prompts_carry_the_shared_material() {
         continues: None,
     };
     assert!(!task_prompt(&run, &def, "", &[], &[], None).contains("工作区共享资料"));
-    run.brief = "目标用户是独立开发者".into();
+    run.shared_context = "目标用户是独立开发者".into();
     let p = task_prompt(&run, &def, "", &[], &[], None);
     assert!(p.starts_with("你的子任务 T1：t\n说明：d\n\n验收标准：\n- a"), "the task comes first: {p}");
     assert!(p.ends_with("工作区共享资料（用户维护；和子任务说明冲突时以说明为准）：\n目标用户是独立开发者"), "{p}");
@@ -504,7 +504,7 @@ fn test_run(team_size: usize) -> Run {
             .collect(),
         git: false,
         base_ref: String::new(),
-        brief: String::new(),
+        shared_context: String::new(),
         goal_images: vec![],
         lang: crate::lang::Lang::Zh,
         last_seq: 0,

@@ -190,13 +190,14 @@ $JANUS_HOME（默认 ~/.janus，权限 0700）
 | 82 | 工作区成员的分身数从 `slots` 改名 `clones`，和界面上的「分身」一致；工作区和 Run 快照里的工作区（`config.workspace.members`）一起改（`workspace_members_have_clones`） |
 | 83 | 管家读系统通知的游标表从 `steward_notice_cursors` 改名 `steward_notification_cursors`，和信息源的名字 `notifications` 一致，行不变（`notification_cursors_are_named_so`）。见[读通知](../domains/20261206-steward_sources.md#reading_notifications) |
 | 84 | 团队记忆的整理从 `dream` 改叫 `consolidation`，和界面上的「整理」（Consolidate）、路由和事件一致：`runs.kind` 和宣布它的 `run.created` 里的 `kind` 改为 `consolidation`；收件箱里推迟或忽略过的条目，键 `<run>/dream`、`<run>/dream_failed` 改为 `<run>/consolidated`、`<run>/consolidation_failed`；`data/`、`work/`、`logs/` 下的 `dreams/` 改名 `consolidations/`（新目录已经存在时逐个移进去），会话日志 `dream.log` 改名 `consolidation.log`，这些 Run 记下的路径跟着改（`dreams_become_consolidations`）。见[团队记忆：整理](../domains/20261123-team_memory.md#consolidation) |
+| 85 | 工作区的共享资料从 `brief` 改名 `sharedContext`，和界面上的「共享资料」（Shared Context）一致，不再和管家的简报同名：工作区和 Run 快照里的工作区（`config.workspace`）一起改；负责人用 `remember` 建议写进共享资料的一行（`memory.saved` 的 `data.brief`）改为 `data.sharedContext`，交付列出的这些建议（`run.delivered` 的 `briefSuggestions`）改为 `sharedContextSuggestions`（`workspaces_have_shared_context`）。见[工作区共享资料](../domains/20261031-agents_and_roles.md#workspace_shared_context) |
 
 <a id="snapshots"></a>
 ## Run 快照
 
 目标 Run 开始后（离开[派发队列](../domains/20261031-run_lifecycle.md#dispatch_queue)时）不再读取最新的设置对象。排队中的 Run 的 `runs.config` 只有工作区、`goalImages`、`lang` 和 `tokenLimit`，`runs.cwd` 是工作区目录；开始时才写入下面的完整快照：
 
-- 团队成员（角色、模型、会话控制项、权限摘要和资源）写入 `runs.config.members`，工作区（含[共享资料](../domains/20261031-agents_and_roles.md#workspace_brief)）写入 `runs.config.workspace`。对话的快照只有一名成员（`members`）和 `chat`（和谁聊、在对话自己的目录还是用户的项目文件夹，见[对话](../domains/20261120-chats.md#chat_model)），没有工作区。
+- 团队成员（角色、模型、会话控制项、权限摘要和资源）写入 `runs.config.members`，工作区（含[共享资料](../domains/20261031-agents_and_roles.md#workspace_shared_context)）写入 `runs.config.workspace`。对话的快照只有一名成员（`members`）和 `chat`（和谁聊、在对话自己的目录还是用户的项目文件夹，见[对话](../domains/20261120-chats.md#chat_model)），没有工作区。
 - 成员的资源（`resources`）是整个资源库当时的完整记录，Skill 复制到成员的资源包 `data/runs/<run>/bundle/<member>/`（对话在 `data/chats/<run>/` 下），之后修改资源库不影响已有 Run，见 [Run 和会话怎样拿到资源](../domains/20261116-resource_library.md#delivery)。
 - Git 仓库上的 Run 在自己的 worktree 中运行：`runs.cwd` 是 worktree 的路径，`runs.config.worktree.repo` 是原仓库，`runs.config.worktree.branch` 是开始时检出的分支（结果默认合并回这里；detached HEAD 时为 `null`，结果放到新分支 `janus/<run>`），没有 `worktree` 的 Run 直接在工作区目录中运行（非 Git 目录，或者这个功能之前创建的 Run）。见[工作目录](../domains/20261206-run_workspace.md#workspace_model)。
 - 随目标粘贴的图片保存在 `data/runs/<run>/attachments/`，路径列表写入 `runs.config.goalImages`，从中断处继续时负责人说明里仍有这些图片，见[图片附件](../domains/20261031-run_lifecycle.md#attachments)。

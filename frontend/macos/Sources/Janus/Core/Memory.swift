@@ -13,14 +13,14 @@ extension AppStore {
     func notes(of workspace: String) -> [JSON] { memories[workspace]?["memories"].array ?? [] }
 
     /// The person rewrites a note; `false` when the server refused.
-    /// Open workspace `ws`'s shared material with `lines` (a note, a lead's suggestions) added at
-    /// the end, unsaved: the service writes the draft (`POST /api/workspaces/{id}/brief/draft`).
-    func editBrief(_ ws: JSON, adding lines: [String]) async {
+    /// Open workspace `ws`'s shared context with `lines` (a note, a lead's suggestions) added at
+    /// the end, unsaved: the service writes the draft (`POST /api/workspaces/{id}/shared-context/draft`).
+    func editSharedContext(_ ws: JSON, adding lines: [String]) async {
         do {
-            let draft = try await api.post("/api/workspaces/\(API.q(ws["id"].str))/brief/draft", ["lines": .array(lines.map { JSON($0) })])
+            let draft = try await api.post("/api/workspaces/\(API.q(ws["id"].str))/shared-context/draft", ["lines": .array(lines.map { JSON($0) })])
             var opened = ws
-            opened["brief"] = draft["text"]
-            editingBrief = opened
+            opened["sharedContext"] = draft["text"]
+            editingSharedContext = opened
         } catch {
             fail(error, context: L.text("打开共享资料失败"))
         }

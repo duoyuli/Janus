@@ -181,13 +181,17 @@ impl App {
         let lang = run.lang;
         let field = |k: &str| args[k].as_str().unwrap_or("").trim().to_string();
         let (title, hook, body) = (field("title"), field("hook"), field("body"));
-        // A line a goal's lead suggests for the shared material; no other session has the field.
-        let brief = if *seat == SessionKey::Lead && run.kind == RunKind::Goal { field("brief") } else { String::new() };
-        if brief.contains('\n') || brief.chars().count() > BRIEF_LINE_MAX {
+        // A line a goal's lead suggests for the shared context; no other session has the field.
+        let shared_context = if *seat == SessionKey::Lead && run.kind == RunKind::Goal {
+            field("shared_context")
+        } else {
+            String::new()
+        };
+        if shared_context.contains('\n') || shared_context.chars().count() > SHARED_CONTEXT_LINE_MAX {
             return Err(tr!(
                 lang,
-                "brief 是一行完整的陈述，不超过 {BRIEF_LINE_MAX} 个字符",
-                "brief is one complete statement on one line, at most {BRIEF_LINE_MAX} characters"
+                "shared_context 是一行完整的陈述，不超过 {SHARED_CONTEXT_LINE_MAX} 个字符",
+                "shared_context is one complete statement on one line, at most {SHARED_CONTEXT_LINE_MAX} characters"
             ));
         }
         let kind = MemoryKind::parse(&field("kind")).ok_or_else(|| {
@@ -205,7 +209,7 @@ impl App {
                 return Err(tr!(lang, "{name} 超过 {max} 个字符", "{name} is longer than {max} characters"));
             }
         }
-        if crate::text::looks_secret(&format!("{title}\n{hook}\n{body}\n{brief}")) {
+        if crate::text::looks_secret(&format!("{title}\n{hook}\n{body}\n{shared_context}")) {
             return Err(tr!(
                 lang,
                 "笔记里像是有凭据（密钥、令牌）。团队记忆不保存凭据，去掉后再记",
@@ -292,12 +296,12 @@ impl App {
         };
         let verb = if created { "记下" } else { "更新了" };
         let mut data = json!({ "id": id, "title": title, "kind": kind, "created": created, "external": outside });
-        if !brief.is_empty() {
-            data["brief"] = json!(brief);
+        if !shared_context.is_empty() {
+            data["sharedContext"] = json!(shared_context);
         }
         self.emit(run, ev(EventKind::MemorySaved, &member, format!("{verb}团队记忆：{title}")).data(data));
         let _ = self.changes.send(Change::Memory { workspace });
-        let suggested = if brief.is_empty() {
+        let suggested = if shared_context.is_empty() {
             ""
         } else {
             lang.pick(
@@ -378,7 +382,7 @@ fn person_s(lang: Lang) -> String {
 impl MemoryTool {
     /// What `tools/list` says about the tool, in `lang`: what it does and how and when to use it;
     /// its name is the enum's. A goal's lead (`suggests`) also suggests lines for the workspace's
-    /// shared material with `remember`.
+    /// shared context with `remember`.
     // @project-doc docs/interfaces/20261031-board_mcp.md#memory_tools
     pub(in crate::orchestrator) fn definition(self, lang: Lang, suggests: bool) -> Value {
         let t = |zh, en| lang.pick(zh, en);
@@ -438,7 +442,7 @@ impl MemoryTool {
             }),
         };
         if suggests && self == MemoryTool::Remember {
-            d["inputSchema"]["properties"]["brief"] = json!({ "type": "string", "maxLength": BRIEF_LINE_MAX, "description": t(
+            d["inputSchema"]["properties"]["shared_context"] = json!({ "type": "string", "maxLength": SHARED_CONTEXT_LINE_MAX, "description": t(
                 "这件事每个任务开工时都该知道时，再建议写进工作区的共享资料：一行完整的陈述。共享资料由用户维护，每个任务开工时都会读到；交付时这些建议列给用户，由用户决定写不写。团队记忆由团队维护，要用时再搜。",
                 "When every run should know this from the start, also suggest it for the workspace's shared material: one complete statement on one line. The shared material is the person's, and every run reads it when it starts; the delivery lists these suggestions for the person to take or leave. Team memory is the team's, searched when needed."
             ) });

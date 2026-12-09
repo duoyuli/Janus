@@ -289,7 +289,7 @@ received ──分流──▶ waiting_user ──你确认──▶ started（�
 
 - **做什么**：把每个 Run 中你对 `ask_user` 的回答汇总到工作区，负责人说明附上最近的相关条目；你可以删除或改写。
 - **为什么**：长期工作台里同一个问题会被反复问；Board 的 `decisions` channel 起的就是这个作用（F）。
-- **边界**：只收你本人的回答，不收 Agent 的结论，延续「共享资料只有用户能写」的理由，见[工作区共享资料](../domains/20261031-agents_and_roles.md#workspace_brief)。
+- **边界**：只收你本人的回答，不收 Agent 的结论，延续「共享资料只有用户能写」的理由，见[工作区共享资料](../domains/20261031-agents_and_roles.md#workspace_shared_context)。
 
 ### P1：GitHub issue 入口（先写 ADR）
 

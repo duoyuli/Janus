@@ -198,8 +198,8 @@ fn old_data_upgrades_with_a_backup_and_ends_in_the_latest_shape() {
     assert_eq!(agents, ["claude"], "only the Claude Code agent is left");
     let workspace_after: String =
         conn.query_row("SELECT data FROM configs WHERE kind = 'workspace'", [], |r| r.get(0)).unwrap();
-    // Version 17 renames the default roles it names and version 82 a collaborator's `slots` to
-    // `clones`; nothing else in it changes.
+    // Version 17 renames the default roles it names, version 82 a collaborator's `slots` to
+    // `clones` and version 85 its `brief` to `sharedContext`; nothing else in it changes.
     let mut expected: Value = serde_json::from_str(&workspace_before).unwrap();
     expected["lead"] = json!("zhang-yiming");
     for (m, now) in expected["members"].as_array_mut().unwrap().iter_mut().zip(["zhang-yiming", "qiu-bojun", "lei-jun"])
@@ -209,6 +209,9 @@ fn old_data_upgrades_with_a_backup_and_ends_in_the_latest_shape() {
     let tester = expected["members"][3].as_object_mut().unwrap();
     let clones = tester.remove("slots").expect("the old data gives its tester two slots");
     tester.insert("clones".into(), clones);
+    let shared_context =
+        expected.as_object_mut().unwrap().remove("brief").expect("the old data has its shared context");
+    expected["sharedContext"] = shared_context;
     assert_eq!(
         serde_json::from_str::<Value>(&workspace_after).unwrap(),
         expected,

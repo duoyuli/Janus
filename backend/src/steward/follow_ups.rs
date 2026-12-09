@@ -306,8 +306,12 @@ impl App {
         let lines: Vec<String> = teams
             .iter()
             .map(|(w, _)| {
-                let brief = crate::text::one_line(w.brief.trim(), 80);
-                if brief.is_empty() { format!("- {}", w.name) } else { format!("- {}：{brief}", w.name) }
+                let shared_context = crate::text::one_line(w.shared_context.trim(), 80);
+                if shared_context.is_empty() {
+                    format!("- {}", w.name)
+                } else {
+                    format!("- {}：{shared_context}", w.name)
+                }
             })
             .collect();
         Ok(tr!(

@@ -1,5 +1,5 @@
 //! The lead's report of a round: its final reply, its conclusion split off under the heading its
-//! collaboration text asks for; what it suggested for the workspace's shared material (`remember`'s `brief`);
+//! collaboration text asks for; what it suggested for the workspace's shared context (`remember`'s `shared_context`);
 //! and the delivery's text as later sessions are told it.
 //! The split is for showing the report in parts: a section not found stays empty and the whole
 //! reply is still the delivery (docs/decisions/20261126-lead_report_in_prose.md).
@@ -106,13 +106,13 @@ pub(super) fn replies_from_last(events: &[Event]) -> Vec<String> {
     replies
 }
 
-/// The lines the lead suggested this round for the workspace's shared material (`remember` with a
-/// `brief`, events after `since`), each once, in the order it suggested them.
-// @project-doc docs/domains/20261031-agents_and_roles.md#workspace_brief
-pub(super) fn brief_suggestions(events: &[Event], since: i64) -> Vec<String> {
+/// The lines the lead suggested this round for the workspace's shared context (`remember` with a
+/// `shared_context`, events after `since`), each once, in the order it suggested them.
+// @project-doc docs/domains/20261031-agents_and_roles.md#workspace_shared_context
+pub(super) fn shared_context_suggestions(events: &[Event], since: i64) -> Vec<String> {
     let mut lines: Vec<String> = vec![];
     for e in events.iter().filter(|e| e.seq > since && e.kind() == EventKind::MemorySaved && e.actor == "lead") {
-        if let Some(line) = e.data.as_ref().and_then(|d| d["brief"].as_str()).filter(|l| !l.is_empty())
+        if let Some(line) = e.data.as_ref().and_then(|d| d["sharedContext"].as_str()).filter(|l| !l.is_empty())
             && !lines.iter().any(|l| l == line)
         {
             lines.push(line.to_string());

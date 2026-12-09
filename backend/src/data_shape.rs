@@ -40,7 +40,11 @@ pub const SHAPES: &[Shape] = &[
         // Default roles remember which default they came from (see `agents::sync_seeds`).
         optional: &["seed"],
     },
-    Shape { kind: ConfigKind::Workspace, required: &["id", "name", "path", "lead", "members", "brief"], optional: &[] },
+    Shape {
+        kind: ConfigKind::Workspace,
+        required: &["id", "name", "path", "lead", "members", "sharedContext"],
+        optional: &[],
+    },
     // The paths of the person's home hidden from agents (`host_env`), one row; none means the defaults.
     Shape { kind: ConfigKind::HostEnv, required: &["paths"], optional: &[] },
     // The language the app is used in (`lang`), one row; none means Chinese.

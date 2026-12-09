@@ -313,7 +313,7 @@ impl App {
             "headline": headline,
             "summary": headline,
             "decisions": [],
-            "briefSuggestions": [],
+            "sharedContextSuggestions": [],
             "deliverables": [],
             "evidence": [],
             "acceptance": [],

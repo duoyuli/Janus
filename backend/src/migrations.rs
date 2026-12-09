@@ -537,6 +537,11 @@ pub const MIGRATIONS: &[Migration] = &[
         name: "团队记忆的整理改叫 consolidation，和界面上的「整理」（Consolidate）、路由和事件一致：Run 的类型和宣布它的 run.created 里的 dream 改为 consolidation，收件箱里推迟或忽略过的整理条目跟着改键，Janus home 里 data、work、logs 下的 dreams/ 目录改名 consolidations/、会话日志 dream.log 改名 consolidation.log，这些 Run 记下的路径跟着改",
         steps: &[Step::Home(steps::runs::dreams_become_consolidations)],
     },
+    Migration {
+        version: 85,
+        name: "工作区的共享资料改叫 sharedContext，和界面上的「共享资料」（Shared Context）一致，不再和管家的简报（brief）同名：工作区和 Run 快照里工作区的 brief 改名 sharedContext，负责人用 remember 建议写进共享资料的那一行（memory.saved 的 brief）改名 sharedContext，交付列出的这些建议（run.delivered 的 briefSuggestions）改名 sharedContextSuggestions",
+        steps: &[Step::Custom(steps::workspaces::workspaces_have_shared_context)],
+    },
 ];
 
 /// The data version this build reads and writes.

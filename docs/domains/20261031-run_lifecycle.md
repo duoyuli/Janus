@@ -32,7 +32,7 @@
 
 Run id 是 `r` 加当前毫秒时间戳的 base36 编码（`util::new_id`）；同一毫秒内创建的 Run 依次加一，id 不会重复。
 
-Run 快照中的工作区带着开始时的[共享资料](20261031-agents_and_roles.md#workspace_brief)，之后修改工作区的共享资料不影响这个 Run，从中断处继续时也使用快照中的版本。
+Run 快照中的工作区带着开始时的[共享资料](20261031-agents_and_roles.md#workspace_shared_context)，之后修改工作区的共享资料不影响这个 Run，从中断处继续时也使用快照中的版本。
 
 <a id="dispatch_queue"></a>
 ## 派发队列

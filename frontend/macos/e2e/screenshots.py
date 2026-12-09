@@ -151,7 +151,7 @@ TEXTS = {
             "qiu-bojun": ("Qiu Bojun", "Designs, writes code, fixes bugs and adds tests; code and configuration changes go here"),
             "lei-jun": ("Lei Jun", "Designs and runs tests and independently verifies others' changes; reads, never edits, while verifying"),
         },
-        "brief": "Python 3.12 with pytest. Money is Decimal, never float. Public API changes need an entry in docs/api.md.",
+        "shared_context": "Python 3.12 with pytest. Money is Decimal, never float. Public API changes need an entry in docs/api.md.",
         "old_goal": "Fix rounding in tax totals",
         "old_report": "## Conclusion\nTax totals now round half-up per line before summing; the three invoices from the bug report come out right.",
         "goal": "Add CSV export for invoices, with tests and API docs",
@@ -266,7 +266,7 @@ TEXTS = {
     "zh": {
         "language": "zh-Hans",
         "roles": {},
-        "brief": "Python 3.12，测试用 pytest。金额一律用 Decimal，不用 float。对外接口有变化时，在 docs/api.md 里补上说明。",
+        "shared_context": "Python 3.12，测试用 pytest。金额一律用 Decimal，不用 float。对外接口有变化时，在 docs/api.md 里补上说明。",
         "old_goal": "修复税额合计的舍入",
         "old_report": "## 结论\n税额现在逐行四舍五入后再求和，缺陷报告里的三张发票都算对了。",
         "goal": "给发票加上 CSV 导出，补上测试和接口文档",
@@ -478,11 +478,11 @@ def stage(lang, server_bin, app_bin, node, raw):
                 r["name"], r["desc"] = t["roles"][rid]
             api("POST", "/api/setup/roles", r)
         members = [{"role": "zhang-yiming"}, {"role": "qiu-bojun"}, {"role": "lei-jun"}]
-        for name, files, brief in (("ledger", LEDGER_FILES, t["brief"]),
-                                   ("storefront", {"README.md": "# storefront\n", "config/flags.yaml": "{}\n"}, ""),
-                                   ("handbook", {"README.md": "# handbook\n", "docs/onboarding.md": "# Onboarding\n"}, "")):
+        for name, files, shared_context in (("ledger", LEDGER_FILES, t["shared_context"]),
+                                            ("storefront", {"README.md": "# storefront\n", "config/flags.yaml": "{}\n"}, ""),
+                                            ("handbook", {"README.md": "# handbook\n", "docs/onboarding.md": "# Onboarding\n"}, "")):
             api("POST", "/api/setup/workspaces", {"id": name, "name": name, "path": git_repo(os.path.join(BASE, name), files),
-                                                  "lead": "zhang-yiming", "brief": brief, "members": members})
+                                                  "lead": "zhang-yiming", "sharedContext": shared_context, "members": members})
 
         def events(run):
             return api("GET", f"/api/runs/{run}")["events"]

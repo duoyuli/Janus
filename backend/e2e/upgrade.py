@@ -339,9 +339,10 @@ def upgrade_from(tag, tmp, new_bin, latest, current_seeds, dump):
             check(conns[conn["id"]]["name"] == "Claude" and custom["id"] not in conns, "Claude Code 连接不变，「自定义命令」的 Agent 已删除")
         else:
             check(t["connection"] == conn["id"] and conns[conn["id"]]["name"] == "Claude", "数字员工和绑定的 Claude Code 连接不变")
-        # `problems`, `teamLine` and `briefStatus` are not stored: the service works them out when
-        # asked, so they are left out on both sides (a version from 2026.11.27 on serves them too).
-        served = ("problems", "teamLine", "briefStatus")
+        # `problems`, `teamLine` and `sharedContextStatus` are not stored: the service works them
+        # out when asked, so they are left out on both sides (a version from 2026.11.27 on serves
+        # them too, the last as `briefStatus`).
+        served = ("problems", "teamLine", "sharedContextStatus", "briefStatus")
         renamed = [{k: v for k, v in w.items() if k not in served} for w in json.loads(json.dumps(before["workspaces"]))]
         for w in renamed:
             w["lead"] = current_id(w["lead"])
@@ -349,8 +350,10 @@ def upgrade_from(tag, tmp, new_bin, latest, current_seeds, dump):
                 m["role"] = current_id(m["role"])
                 if "slots" in m:  # Data version 82 calls a collaborator's clones `clones`.
                     m["clones"] = m.pop("slots")
+            if "brief" in w:  # Data version 85 calls the shared context `sharedContext`.
+                w["sharedContext"] = w.pop("brief")
         stored = [{k: v for k, v in w.items() if k not in served} for w in setup["workspaces"]]
-        check(stored == renamed, "工作区除了默认数字员工的新 id 和分身数的名字外不变")
+        check(stored == renamed, "工作区除了默认数字员工的新 id、分身数和共享资料的名字外不变")
         db = sqlite3.connect(home_db(home))
         members = json.loads(db.execute("SELECT config FROM runs WHERE id = 'run-old'").fetchone()[0])["members"]
         worktree = json.loads(db.execute("SELECT config FROM runs WHERE id = 'run-wt'").fetchone()[0])["worktree"]

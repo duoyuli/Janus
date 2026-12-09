@@ -39,7 +39,7 @@ extension Color {
     static let line = Color(light: "#e1e6ec", dark: "#3a3f4a")
     /// The sidebar: one step off the page, in the same family as the cards.
     static let sidebar = Color(light: "#e9edf2", dark: "#21252b")
-    /// Team memory's own mark (One Dark's cyan): apart from the shared material's blue and the
+    /// Team memory's own mark (One Dark's cyan): apart from the shared context's blue and the
     /// Loops' violet, which sit on the same page.
     static let memory = Color(light: "#0b7285", dark: "#56b6c2")
     /// WeChat's own green, on what came from or went to the person's WeChat.
@@ -128,7 +128,7 @@ struct Dot: View {
 }
 
 /// What a thing is, as a glyph on a tile of its tint (a group's source, a server's transport, the
-/// shared material, a Loop); `neutral` keeps the tile grey so only the glyph carries the tint (the
+/// shared context, a Loop); `neutral` keeps the tile grey so only the glyph carries the tint (the
 /// kinds in the inbox).
 struct IconTile: View {
     let symbol: String

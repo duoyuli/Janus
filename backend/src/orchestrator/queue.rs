@@ -378,7 +378,7 @@ impl App {
             members: team,
             git: is_git && !base_ref.is_empty(),
             base_ref,
-            brief: ws.brief.trim().to_string(),
+            shared_context: ws.shared_context.trim().to_string(),
             goal_images,
             lang,
             last_seq: self.db.max_seq(id)?,

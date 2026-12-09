@@ -380,7 +380,7 @@ async fn a_consolidation_merges_and_prunes_notes_in_one_turn() {
     let shown = |id: &str| view["memories"].as_array().unwrap().iter().find(|m| m["id"] == id).unwrap().clone();
     let (a, c, u) = (shown("m-a"), shown("m-c"), shown("m-u"));
     assert_eq!((a["kindLabel"].as_str(), a["origin"].as_str()), (Some("事实"), Some("整理时并入了 1 条")));
-    assert_eq!(a["briefLine"].as_str().map(|l| l.ends_with("：正文")), Some(true));
+    assert_eq!(a["sharedContextLine"].as_str().map(|l| l.ends_with("：正文")), Some(true));
     assert!(
         c["source"].as_str().unwrap().ends_with(" · 整理团队记忆")
             && c["origin"].as_str().unwrap().starts_with("最初由 负责人写下（"),

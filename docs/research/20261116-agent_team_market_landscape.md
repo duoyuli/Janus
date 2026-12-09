@@ -503,7 +503,7 @@ Janus 属于第 6 类：**本地优先、跨厂商、事件溯源的工作空间
 #### P2-3 技能 / 共享资料提案队列
 
 - **为什么**：Grok Bot 自动保存 Memory 和 Skills，Team Bot 的 learnings 还要经过 Owner / Manager 审核；Janus 已经有 `briefSuggestions`（用户确认后写入共享资料）和资源库。下一步可以把「一次成功 Run 的做法」生成 Skill 草稿或共享资料更新建议，由用户审核（F/I）。
-- **落点**：`backend/src/library/`、交付页、`docs/domains/20261116-resource_library.md`、`docs/domains/20261031-agents_and_roles.md#workspace_brief`。提案是草稿，必须用户确认；版本化、可回滚。
+- **落点**：`backend/src/library/`、交付页、`docs/domains/20261116-resource_library.md`、`docs/domains/20261031-agents_and_roles.md#workspace_shared_context`。提案是草稿，必须用户确认；版本化、可回滚。
 - **成功指标**：提案采纳率；被采纳 Skill 的复用次数；创建 Skill 的时间；用户修改率；错误提案的回滚率。
 - **风险 / 边界**：错误经验会长期影响后续 Run；不要自动写入；不要把「Run 成功」等同于「做法可复用」。
 

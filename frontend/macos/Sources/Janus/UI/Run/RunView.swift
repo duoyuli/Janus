@@ -215,10 +215,10 @@ struct TaskTag: View {
     }
 }
 
-/// What the lead suggests keeping in the workspace's shared material. Nothing is written until the
-/// person opens the shared material with the lines added and saves there.
-// @project-doc docs/domains/20261031-agents_and_roles.md#workspace_brief
-struct BriefSuggestions: View {
+/// What the lead suggests keeping in the workspace's shared context. Nothing is written until the
+/// person opens the shared context with the lines added and saves there.
+// @project-doc docs/domains/20261031-agents_and_roles.md#workspace_shared_context
+struct SharedContextSuggestions: View {
     let run: RunModel
     let lines: [String]
 
@@ -230,7 +230,7 @@ struct BriefSuggestions: View {
             }
         } actions: {
             if let ws = run.store.workspace(run.workspaceId) {
-                Button(L.text("加入共享资料…")) { Task { await run.store.editBrief(ws.json, adding: lines) } }
+                Button(L.text("加入共享资料…")) { Task { await run.store.editSharedContext(ws.json, adding: lines) } }
                     .disabled(run.isReplaying)
                     .help(L.text("打开共享资料，把这些内容加到末尾，确认后保存"))
             } else {
