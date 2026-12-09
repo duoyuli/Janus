@@ -1086,6 +1086,16 @@ pub(super) struct Pending {
     pub(super) tx: oneshot::Sender<Decision>,
 }
 
+impl Pending {
+    /// A question the lead handed the person (`ask_user`, a goal's or a Loop's): nobody waits on
+    /// it, so it stays open after the lead's turn and session end and the answer reaches the lead
+    /// whenever it comes. Every other decision is its session's.
+    // @project-doc docs/domains/20261031-goal_mode.md#question_routing
+    pub(super) fn outlives_session(&self) -> bool {
+        self.owner.session == SessionKey::Lead && self.ask == Ask::Question
+    }
+}
+
 /// What the watchdog knows about a running attempt: when its session last showed any sign of
 /// work, what phase/tool it is currently in, and recent tool calls for loop detection.
 #[derive(Default)]

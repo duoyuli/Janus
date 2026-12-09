@@ -141,12 +141,6 @@ impl RunKind {
         }
     }
 
-    /// Whether a question its session asked stays open after the session ends: a Loop does not
-    /// wait for the answer, which wakes it whenever it comes.
-    pub fn questions_outlive_session(self) -> bool {
-        self == RunKind::Loop
-    }
-
     /// Whether the person stops and pauses it on the run page. A Loop's session is paused on its
     /// Loop and goes when the Loop is deleted.
     pub fn stopped_on_run_page(self) -> bool {

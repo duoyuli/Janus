@@ -37,7 +37,7 @@
 | --- | --- | --- |
 | `question.escalated` | `question` | 还在等用户回答时：问题、选项（A、B……）、建议，「直接回复就行」 |
 | `approval.requested`、`input.requested` | `approval`、`input` | 还在等用户处理时：请求的内容；批准列出带字母的选项（「始终允许」等写明效果），表单列出字段（名字、是否必填、说明、可选值）；最后写「直接回复就行」，表单写「直接回复要填的内容；不想填就说不填」，要打开链接的表单写只能在 Mac 上的 Janus 或手机网页里处理 |
-| `run.delivered` | `delivered` | 结论、摘要和合并说明（和交给 Agent 的交付文字相同）、改了几个文件、需要你决定的问题，「详情在 Mac 上的任务页」 |
+| `run.delivered` | `delivered` | 结论、摘要和合并说明（和交给 Agent 的交付文字相同）、改了几个文件、负责人交付时还没回答的提问，「详情在 Mac 上的任务页」 |
 | `run.failed` | `failed` | 失败的原因，「回到 Mac 上处理」 |
 | `run.cancelled` | `stopped` | 「这个任务停止了」 |
 

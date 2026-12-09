@@ -628,12 +628,15 @@ impl App {
     /// Withdraw every decision `owner` was waiting on: its session ended, so nobody can act on
     /// them any more, and the app removes their cards.
     fn withdraw_owned(&self, run: &Run, owner: &Owner, text: &str) {
-        // A Loop's questions are not about its session: the answer wakes it, whenever it comes.
-        let outlives = |p: &Pending| run.kind.questions_outlive_session() && p.ask == Ask::Question;
+        // The lead's questions to the person are not about its session (`Pending::outlives_session`).
         let keys: Vec<String> = {
             let mut st = run.st.lock().unwrap();
-            let keys: Vec<String> =
-                st.pending.iter().filter(|(_, p)| &p.owner == owner && !outlives(p)).map(|(k, _)| k.clone()).collect();
+            let keys: Vec<String> = st
+                .pending
+                .iter()
+                .filter(|(_, p)| &p.owner == owner && !p.outlives_session())
+                .map(|(k, _)| k.clone())
+                .collect();
             for k in &keys {
                 st.pending.remove(k);
             }

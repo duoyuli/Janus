@@ -229,11 +229,11 @@ async fn an_interrupted_turn_after_delivery_waits_for_the_person() {
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 
-/// A question the lead handed the person and went on without is withdrawn once the lead leaves
-/// the board (its goal delivered): no answer would reach it. A card a restart left open in a
-/// delivered run's log is withdrawn when the service comes back, and answering it says so.
+/// A question the lead handed the person and went on without stays open after delivery: the
+/// delivery lists it, and the answer reaches the lead as a message that opens a turn. It waits
+/// across a restart too, while a collaborator's question a restart left open is withdrawn.
 #[tokio::test(flavor = "multi_thread")]
-async fn questions_nobody_waits_on_are_withdrawn() {
+async fn questions_left_at_delivery_wait_for_the_person() {
     let h = harness("deliver-questions", &[("lead", false), ("m1", true)], json!({ "T1": ["ok"] }));
     let run = start(&h, json!([task("T1", "m1", json!({}))])).await;
     let (text, err) =
@@ -242,36 +242,103 @@ async fn questions_nobody_waits_on_are_withdrawn() {
     let key = |e: &Event| e.data.as_ref().and_then(|d| d["key"].as_str().map(str::to_owned));
     let asked = events(&h.app, &run).iter().find(|e| e.kind.as_str() == "question.escalated").and_then(key).unwrap();
     wait_until(&h.app, &run, "T1", |e| has(e, "task.succeeded")).await;
-    let withdrawn = |e: &[Event], k: &str| {
-        e.iter().any(|x| x.kind.as_str() == "decision.withdrawn" && key(x).as_deref() == Some(k))
-    };
-    assert!(!withdrawn(&events(&h.app, &run), &asked), "the lead still works on its goal");
     finish_lead(&h);
     wait_delivered(&h.app, &run).await;
-    wait_until(&h.app, &run, "the question withdrawn", |e| withdrawn(e, &asked)).await;
-    let late = h
-        .app
-        .action(&h.app.run(&run).unwrap(), &action_of(json!({ "type": "answer", "key": asked, "answer": "测试" })));
-    assert!(late.is_err(), "nobody waits on it any more");
+    let settled = |e: &[Event], k: &str| {
+        e.iter().any(|x| {
+            matches!(x.kind.as_str(), "decision.withdrawn" | "question.answered") && key(x).as_deref() == Some(k)
+        })
+    };
+    let evs = events(&h.app, &run);
+    assert!(!settled(&evs, &asked), "it waits for the person");
+    let delivered = evs.iter().find(|e| e.kind.as_str() == "run.delivered").unwrap();
+    assert_eq!(delivered.data.as_ref().unwrap()["decisions"], json!(["「1」指什么？"]));
 
-    // A card the log still has open when the service stops: nobody waits on it after the restart.
+    act(&h, &run, json!({ "type": "answer", "key": asked, "task": "", "answer": "第一版" }));
+    let told = |e: &[Event]| {
+        e.iter().any(|x| {
+            x.kind.as_str() == "user.message"
+                && x.actor == "janus"
+                && x.text.contains("「1」指什么？")
+                && x.text.contains("第一版")
+        })
+    };
+    wait_until(&h.app, &run, "the answer sent to the lead", told).await;
+    let answered = events(&h.app, &run).into_iter().find(|e| e.kind.as_str() == "question.answered").unwrap();
+    assert_eq!(answered.data.as_ref().unwrap()["asMessage"], true, "the board leaves it out");
+    wait_until(&h.app, &run, "the lead's turn on it", |e| {
+        e.iter().any(|x| x.kind.as_str() == "agent.status" && x.text == "这一轮已结束，等待你的消息")
+    })
+    .await;
+
+    // Cards the log still has open when the service stops: the lead's question waits on, a
+    // collaborator's has nobody waiting for it any more.
+    let (text, err) = tool(&h.app, &run, "lead", "ask_user", json!({ "question": "发布吗？", "why": "不可逆" })).await;
+    assert!(!err, "{text}");
+    let left =
+        events(&h.app, &run).iter().rev().find(|e| e.kind.as_str() == "question.escalated").and_then(key).unwrap();
     h.app
         .record(
             &run,
-            ev(EventKind::QuestionEscalated, "lead", "负责人请你决定：留下的").data(json!({ "key": "q-left" })),
+            ev(EventKind::QuestionEscalated, "janus", "负责人已经结束，协作者的提问转交给你")
+                .task("T1")
+                .data(json!({ "key": "q-member" })),
         )
         .unwrap();
     stop(&h.app).await;
     let restarted = served_app(&h.dir, |_| {});
     restarted.recover().unwrap();
-    assert!(withdrawn(&events(&restarted, &run), "q-left"));
-    let body = json!({ "type": "answer", "key": "q-left", "task": "", "answer": "测试" });
+    let evs = events(&restarted, &run);
+    assert!(settled(&evs, "q-member") && !settled(&evs, &left));
+    let body = json!({ "type": "answer", "key": "q-member", "task": "T1", "answer": "测试" });
     // The person is told it was withdrawn, and nothing is answered.
     assert!(matches!(
         restarted.request_action(&run, &req(body)).await,
         Ok(ActionReply::Settled(crate::orchestrator::actions::Settled::Withdrawn))
     ));
-    assert!(!events(&restarted, &run).iter().any(|e| e.kind.as_str() == "question.answered"));
+    let body = json!({ "type": "answer", "key": left, "task": "", "answer": "发" });
+    assert!(matches!(restarted.request_action(&run, &req(body)).await, Ok(ActionReply::Done)));
+    wait_until(&restarted, &run, "the reopened lead's turn on the answer", |e| {
+        let told = e
+            .iter()
+            .position(|x| x.kind.as_str() == "user.message" && x.actor == "janus" && x.text.contains("发布吗？"));
+        told.is_some_and(|i| {
+            e[i..].iter().any(|x| x.kind.as_str() == "agent.status" && x.text == "这一轮已结束，等待你的消息")
+        })
+    })
+    .await;
+
+    // Accepting takes the result as it is: a question still left is withdrawn, not in the way.
+    let (text, err) =
+        tool(&restarted, &run, "lead", "ask_user", json!({ "question": "改名吗？", "why": "只有你知道" })).await;
+    assert!(!err, "{text}");
+    let third =
+        events(&restarted, &run).iter().rev().find(|e| e.kind.as_str() == "question.escalated").and_then(key).unwrap();
+    assert!(matches!(restarted.request_action(&run, &req(json!({ "type": "accept" }))).await, Ok(ActionReply::Done)));
+    assert!(settled(&events(&restarted, &run), &third));
+    stop(&restarted).await;
+    let _ = std::fs::remove_dir_all(&h.dir);
+}
+
+/// Accepting a delivery the service no longer holds settles the lead's questions left with it too.
+#[tokio::test(flavor = "multi_thread")]
+async fn accepting_a_stored_delivery_withdraws_its_questions() {
+    let h = harness("accept-questions", &[("lead", false), ("m1", true)], json!({ "T1": ["ok"] }));
+    let run = start(&h, json!([task("T1", "m1", json!({}))])).await;
+    let (text, err) = tool(&h.app, &run, "lead", "ask_user", json!({ "question": "发布吗？", "why": "不可逆" })).await;
+    assert!(!err, "{text}");
+    wait_until(&h.app, &run, "T1", |e| has(e, "task.succeeded")).await;
+    finish_lead(&h);
+    wait_delivered(&h.app, &run).await;
+    stop(&h.app).await;
+    let restarted = served_app(&h.dir, |_| {});
+    restarted.recover().unwrap();
+    assert!(restarted.run(&run).is_none(), "a delivered run comes back only when something needs it");
+    assert!(matches!(restarted.request_action(&run, &req(json!({ "type": "accept" }))).await, Ok(ActionReply::Done)));
+    let evs = events(&restarted, &run);
+    let asked = evs.iter().find(|e| e.kind.as_str() == "question.escalated").unwrap();
+    let withdrawn = evs.iter().find(|e| e.kind.as_str() == "decision.withdrawn").unwrap();
+    assert_eq!(withdrawn.data.as_ref().unwrap()["key"], asked.data.as_ref().unwrap()["key"]);
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 

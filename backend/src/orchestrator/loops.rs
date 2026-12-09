@@ -798,22 +798,6 @@ impl App {
         Ok(())
     }
 
-    /// The questions a Loop asked that the person has not answered yet, waiting again for an
-    /// answer after its session was rebuilt (a restart): they outlive the session that asked.
-    pub(super) fn restore_loop_questions(&self, run: &Arc<Run>, events: &[Event]) {
-        for asked in events.iter().filter(|e| e.kind() == EventKind::QuestionEscalated) {
-            let Some(key) = asked.data.as_ref().and_then(|d| d["key"].as_str()) else { continue };
-            let settled = events.iter().any(|e| {
-                e.seq > asked.seq
-                    && matches!(e.kind(), EventKind::QuestionAnswered | EventKind::DecisionWithdrawn)
-                    && e.data.as_ref().is_some_and(|d| d["key"] == key)
-            });
-            if !settled {
-                let _ = self.add_pending(run, key, Owner { session: SessionKey::Lead, attempt: 0 }, Ask::Question);
-            }
-        }
-    }
-
     /// What Janus adds to a Loop's system layer: how a wake goes and the workspace's shared
     /// material. How each tool is used is in the tool's description.
     // @project-doc docs/domains/20261121-loops.md#loop_session

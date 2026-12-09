@@ -57,7 +57,7 @@ Run 快照中的工作区带着开始时的[共享资料](20261031-agents_and_ro
 - **满了的时候**：先请闲得最久的、可以关掉的会话让出座位（`Steer::Park`），新会话等空位，它的 Agent 状态是「等空位」（`agent.status`，`phase` 为 `waiting_for_seat`）；空出的座位按谁在等分先后：你在等的（对话或交付后的消息、「现在开工」、回答值班的问题、手动继续任务）最先，按时间表来的（排到的目标、值班按时开工）其次，协作者的尝试最后，同一类按先后。等的时候 Run 被取消或删除就不再等；每 10 秒再找一次可以关掉的会话。
 - **闲置回收**：会话一轮结束后闲着超过 `IDLE_AFTER`（10 分钟），且 Run 里没有别的事需要它时，关掉它的 Agent 进程（`park`）：两次开工之间的值班，以及目标已经完成、没有任务在跑的目标 Run 的负责人。目标还在做（负责人在等协作者）、这一轮还没结束、人工接管中的会话都不关。对话不按闲置回收（`RunKind::closes_when_idle`），用户停在一个对话上时它的控件一直在。
 - **对话池**：同时开着的对话最多 `max_open_chats`（`JANUS_MAX_OPEN_CHATS`，默认 8，范围 1 到 64）。一个对话的会话打开或一轮结束时（`trim_chats`），超出的部分关掉最久没用过的对话（按会话最后一次用过的时刻 `LeadState::idle_since`，在应用里打开对话也算用过），不关刚用过的这个和正在处理一轮的；都忙时暂时超出，下一个闲下来的对话会再检查一次。对话同时也占座位，座位满了照上面的规则关。见[对话](20261120-chats.md#chat_session)。
-- **关掉以后**：记一条 `session.parked`（`data.reason` 为 `idle`、`full` 或 `chats`）；对话和值班的会话 Run 记为 `interrupted`，和服务重启后一样，界面上显示已关闭，退出 Janus 时不算在进行中；目标 Run 的状态不变。下一条消息、下一次开工，或在应用里打开对话（`open` 操作）照常打开它（`resume_run_by`），能加载原会话就加载，否则带上之前的对话新开；关闭过程中发来的消息等它离开内存后进入新会话，没送达的消息在重新打开时补上。值班的提问不受影响。
+- **关掉以后**：记一条 `session.parked`（`data.reason` 为 `idle`、`full` 或 `chats`）；对话和值班的会话 Run 记为 `interrupted`，和服务重启后一样，界面上显示已关闭，退出 Janus 时不算在进行中；目标 Run 的状态不变。下一条消息、下一次开工，或在应用里打开对话（`open` 操作）照常打开它（`resume_run_by`），能加载原会话就加载，否则带上之前的对话新开；关闭过程中发来的消息等它离开内存后进入新会话，没送达的消息在重新打开时补上。负责人和值班交给用户的提问不受影响。
 
 <a id="attachments"></a>
 ## 图片附件
@@ -283,7 +283,7 @@ Run 快照中的工作区带着开始时的[共享资料](20261031-agents_and_ro
 - 仍在进行的尝试标记为 `interrupted`。
 - 未结束的 Run 写入 `run.interrupted` 事件，状态改为 `interrupted`。事件的 `data.after`（`AfterRestart`）写明之后怎样：目标 Run 为 `goes_on`，服务开始监听后自动继续；重启时它仍在用户的暂停中（按 Run 的视图回放，规则见 [Run 状态](#run_statuses)）为 `paused`；上次重启后自动继续过、到这次重启之前没有任何 Agent 做过事（说话、调用工具、交结果、编排、完成子任务，`EventKind::is_agent_progress`）为 `no_progress`，避免一个让服务停下的 Run 被反复拉起；对话、值班的会话和整理团队记忆为 `person`，由下一条消息或下一次开工打开。见 [ADR：服务重启后自动继续](../decisions/20261125-continue_after_restart.md)。
 - 服务开始监听后（`continue_after_restart`），`goes_on` 的 Run 逐个从中断处继续，和用户「从中断处继续」走同一条路，只是由「时间表」发起（`Asker::Schedule`，座位排在用户在等的会话之后）：`run.recovered` 的 `actor` 为 `janus`、`data.auto` 为 `true`。它们重新开始之前就算作在做（`App.continuing`），[补位](#dispatch_queue)不会先把槽位交给排队的新 Run。自动继续失败时 Run 保持中断，再记一条 `run.interrupted`（`after` 为 `person`，带 `error`），等用户处理。
-- 等待中的决定只在服务进程里，重启后没有人再等：日志中仍未回答或撤回的提问、审批和表单（`Db::open_requests`）一律撤回（`decision.withdrawn`，`withdraw_stale_requests`），包括没有 `run.interrupted` 的已交付 Run 留下的。值班的提问除外，它们重启后重新等待回答。对不在运行、也不是中断或失败的 Run 回答这类请求时，服务拒绝并说明「这个任务已经不在进行」，要补充的话直接给 Agent 发消息。
+- 等待中的决定只在服务进程里，重启后没有人再等：日志中仍未回答或撤回的提问、审批和表单（`Db::open_requests`）一律撤回（`decision.withdrawn`，`withdraw_stale_requests`），包括没有 `run.interrupted` 的已交付 Run 留下的。负责人和值班用 `ask_user` 交出的提问除外（`question.escalated` 的 `data.from` 为 `lead`），它们重启后重新等待回答，回答时先把 Run 重新打开，见[提问的流转](20261031-goal_mode.md#question_routing)。
 - 已验收的 Run 留下的 worktree 被移除（结果已经合并回源分支）。worktree 里有上次合并之后的改动或提交时保留，Run 再次交付（`redeliver_after_restart`，带上一次交付的内容）并合并回源分支，等用户验收。
 
 自动继续、用户「从中断处继续」（`resumeRun`），或直接给某个 Agent 发消息时，`resume_run_by` 从 `runs.config` 重建团队，从事件日志重建任务；在 worktree 中的 Run，worktree 不在了就先重建。恢复、验收历史交付（`accept_archived`）和删除一个不在运行的 Run 先拿 `App.gates.revival`，一次只做一件：两条消息同时发给已中断或已交付的 Run 时，第二条等第一条把 Run 恢复好，再发进同一个 Run，不会各自恢复出一个负责人会话；恢复期间到达的验收按运行中的 Run 处理：

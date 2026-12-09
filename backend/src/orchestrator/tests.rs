@@ -109,22 +109,17 @@ fn the_leads_suggestions_for_the_shared_material_are_split_off() {
         assert_eq!(r.summary, "完成了。\n\n## 风险\n无");
     }
     let r = LeadReport::of("完成了，没有新的事实。");
-    assert!(r.brief.is_empty() && r.headline.is_empty() && r.decisions.is_empty());
+    assert!(r.brief.is_empty() && r.headline.is_empty());
     assert_eq!(r.summary, "完成了，没有新的事实。");
 }
 
-/// The conclusion and the questions for the person are their own sections; the report keeps the
-/// rest whole, however long.
+/// The conclusion is its own section; the report keeps the rest whole, however long.
 #[test]
-fn the_leads_report_splits_its_conclusion_and_decisions_off() {
+fn the_leads_report_splits_its_conclusion_off() {
     let long = "细节。".repeat(1500);
-    for (headline, decisions) in [("## Conclusion", "## Needs Your Decision:"), ("## **结论**", "### 需要你决定：")]
-    {
-        let r = LeadReport::of(&format!(
-            "{headline}\n审计完成，确认 1 个高风险。\n\n{decisions}\n- 被忽略文件不带回算缺陷吗？\n2. 以哪条说明为准？\n\n## 改了什么\n{long}"
-        ));
+    for headline in ["## Conclusion", "## **结论**"] {
+        let r = LeadReport::of(&format!("{headline}\n审计完成，确认 1 个高风险。\n\n## 改了什么\n{long}"));
         assert_eq!(r.headline, "审计完成，确认 1 个高风险。");
-        assert_eq!(r.decisions, vec!["被忽略文件不带回算缺陷吗？", "以哪条说明为准？"]);
         assert_eq!(r.summary, format!("## 改了什么\n{long}"));
     }
 }

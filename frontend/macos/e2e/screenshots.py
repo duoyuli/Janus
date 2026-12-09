@@ -157,7 +157,6 @@ TEXTS = {
         "goal": "Add CSV export for invoices, with tests and API docs",
         "report": ("## Conclusion\nInvoices can now be exported as CSV: `GET /invoices/export` streams the file, with tests and API docs. "
                    "Lei Jun verified it independently on the result.\n\n"
-                   "## Needs Your Decision\n- Exports are capped at 10,000 rows per request. Keep the cap, or add paging for larger ranges?\n\n"
                    "## What was done\n\n- **T1** Qiu Bojun added the CSV serializer in `ledger/export.py`, with unit tests.\n"
                    "- **T2** Qiu Bojun exposed `GET /invoices/export`; it streams rows and rejects oversized ranges with 422.\n"
                    "- **T3** Qiu Bojun documented the endpoint and added a changelog entry.\n"
@@ -222,6 +221,9 @@ TEXTS = {
         "store_task": {"id": "S1", "title": "Feature flag and rollout config", "assignee": "qiu-bojun",
                        "instructions": "Add the checkout_v2 flag at 5% and push the branch for review.",
                        "accept": ["config/flags.yaml has checkout_v2 at 5%"]},
+        "ask": {"question": "Exports are capped at 10,000 rows per request. Keep the cap, or add paging for larger ranges?",
+                "why": "It decides how big an export can get; only you know how the reports are used.",
+                "options": ["Keep the cap", "Add paging"]},
         "store_ask": {"question": "Roll out to 5% of all shoppers, or only to signed-in ones?",
                       "why": "It decides who sees the new checkout first, and only you know the launch plan.",
                       "options": ["All shoppers", "Signed-in only"], "recommend": "Signed-in only"},
@@ -269,7 +271,6 @@ TEXTS = {
         "old_report": "## 结论\n税额现在逐行四舍五入后再求和，缺陷报告里的三张发票都算对了。",
         "goal": "给发票加上 CSV 导出，补上测试和接口文档",
         "report": ("## 结论\n发票可以导出成 CSV 了：`GET /invoices/export` 以流的方式返回文件，测试和接口文档都已补上，雷军在结果上做了独立验证。\n\n"
-                   "## 需要你决定\n- 导出每次最多 10,000 行。保留这个上限，还是给更大的范围加分页？\n\n"
                    "## 做了什么\n\n- **T1** 求伯君在 `ledger/export.py` 里加了 CSV 序列化，带单元测试。\n"
                    "- **T2** 求伯君加了 `GET /invoices/export`，逐行输出，范围过大时返回 422。\n"
                    "- **T3** 求伯君写了接口文档和更新记录。\n"
@@ -333,6 +334,9 @@ TEXTS = {
         "store_task": {"id": "S1", "title": "功能开关和放量配置", "assignee": "qiu-bojun",
                        "instructions": "加上 checkout_v2 开关，放量 5%，推送分支等待评审。",
                        "accept": ["config/flags.yaml 里 checkout_v2 是 5%"]},
+        "ask": {"question": "导出每次最多 10,000 行。保留这个上限，还是给更大的范围加分页？",
+                "why": "这决定一次能导出多大的范围，只有你知道报表怎么用。",
+                "options": ["保留上限", "加分页"]},
         "store_ask": {"question": "放量给全部顾客的 5%，还是只给已登录顾客？",
                       "why": "这决定谁先看到新结账页，只有你知道上线计划。",
                       "options": ["全部顾客", "只给已登录顾客"], "recommend": "只给已登录顾客"},
@@ -547,6 +551,8 @@ def stage(lang, server_bin, app_bin, node, raw):
         fake.touch("hold-T3")
         fake.touch("hold-V1")
         wait(lambda: done(main_run, "T3", "V1"), "T3 和 V1 完成", 120)
+        # A decision the lead hands the person, still open at delivery: the review lists it first.
+        lead(main_run, "ask_user", t["ask"])
         deliver(main_run, "main")
 
         # Two Loops in the ledger workspace; the first has dispatched a run that is at work.

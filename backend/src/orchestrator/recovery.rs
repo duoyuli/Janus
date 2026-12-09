@@ -119,8 +119,14 @@ impl App {
         // restart: every message not delivered, not joined into a turn (steer / prompt) and not
         // taken back. One sent after taking back a message the agent read says so again.
         restore_notes(&mut run.st.lock().unwrap(), &events, run.lang);
-        if kind.questions_outlive_session() {
-            self.restore_loop_questions(&run, &events);
+        // The lead's questions to the person outlive the session that asked: they wait again.
+        for (key, _) in open_lead_questions(&events) {
+            let _ = self.add_pending(&run, &key, Owner { session: SessionKey::Lead, attempt: 0 }, Ask::Question);
+        }
+        // A delivered goal comes back delivered, before its session opens: until a message opens
+        // a turn, nobody reads its board (`LeadState::on_duty`).
+        if conversation && !kind.single_session() {
+            run.st.lock().unwrap().lead.phase = LeadPhase::Delivered(delivery_summary(&events));
         }
         self.runs.lock().unwrap().insert(run_id.to_string(), run.clone());
         if conversation {
@@ -217,13 +223,12 @@ impl App {
 
     /// Whoever waited on a decision waited in the process that just stopped, so a card still open
     /// in a run's log can no longer be acted on (a delivered run's included, which has no
-    /// `run.interrupted` to clear it): it is withdrawn. A Loop's questions wait for their answer
-    /// across restarts (`restore_loop_questions`).
+    /// `run.interrupted` to clear it): it is withdrawn. The lead's questions to the person wait
+    /// for their answer across restarts (`open_lead_questions`).
     // @project-doc docs/domains/20261031-run_lifecycle.md#recovery
     fn withdraw_stale_requests(&self) -> Result<()> {
         for asked in self.db.open_requests()? {
-            let kind = self.db.run(&asked.run_id)?.map(|r| r.kind).unwrap_or_default();
-            if asked.kind() == EventKind::QuestionEscalated && kind.questions_outlive_session() {
+            if is_lead_question(&asked) {
                 continue;
             }
             let Some(key) = asked.data.as_ref().and_then(|d| d["key"].as_str()) else { continue };
@@ -558,6 +563,31 @@ fn text_of(d: &Value) -> String {
 /// Whether the person held a session when Janus stopped: the last of its takeovers, stopped
 /// turns and hand-backs among `events` (`whose` picks the session's) left it with them. A turn
 /// stopped to finish with the result so far does not.
+/// A question the lead handed the person (`ask_user`): the escalation says it is from the lead.
+/// A collaborator's question that went to the person is escalated by Janus for its task.
+fn is_lead_question(e: &Event) -> bool {
+    e.kind() == EventKind::QuestionEscalated && e.data.as_ref().is_some_and(|d| d["from"] == "lead")
+}
+
+/// The questions the lead handed the person that nobody has answered or withdrawn, oldest first:
+/// their keys and what they ask (`Pending::outlives_session`).
+// @project-doc docs/domains/20261031-goal_mode.md#question_routing
+pub(super) fn open_lead_questions(events: &[Event]) -> Vec<(String, String)> {
+    let key_of = |e: &Event| e.data.as_ref().and_then(|d| d["key"].as_str().map(str::to_owned));
+    events
+        .iter()
+        .filter(|e| is_lead_question(e))
+        .filter_map(|asked| {
+            let key = key_of(asked)?;
+            let settled = events.iter().any(|e| {
+                e.seq > asked.seq && EventKind::SETTLES_REQUEST.contains(&e.kind()) && key_of(e).as_ref() == Some(&key)
+            });
+            let question = asked.data.as_ref().and_then(|d| d["question"].as_str()).unwrap_or_default().to_string();
+            (!settled).then_some((key, question))
+        })
+        .collect()
+}
+
 pub(super) fn held_when_stopped(events: &[Event], whose: impl Fn(&Event) -> bool) -> bool {
     events
         .iter()

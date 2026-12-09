@@ -90,7 +90,7 @@ def decisions(ctx, c):
     # A question the lead leaves behind goes to the person, and the run still finishes.
     run.orchestrate(task("T3", t.member("m3")))
     run.wait_event("question.asked", task="T3")
-    # A question the lead hands over and then delivers without: nobody reads an answer to it any more.
+    # A question the lead hands over and then delivers without: it stays with the delivery.
     text, err = lead.call("ask_user", {"question": "要不要顺便发版？", "why": "发版要用户的账号"})
     c(not err, "负责人又交出一个问题，没等回答就交付")
     unanswered = run.wait_event("question.escalated", actor="lead", data__question="要不要顺便发版？")["data"]["key"]
@@ -105,15 +105,24 @@ def decisions(ctx, c):
     c("按回答 gamma 完成" in run.wait_event("task.succeeded", task="T3")["data"]["summary"], "用户的回答回到 T3 的会话")
     wait(lambda: run.has("run.delivered"), "Run 交付")
     c(True, "处理完所有决定后 Run 交付")
-    c(run.wait_event("decision.withdrawn", data__key=unanswered), "负责人交付时，它没等到回答的提问被撤回")
-    again = run.act("answer", key=unanswered, task="", answer="发")
-    c(again.get("settled") == "withdrawn" and not run.has("question.answered", data__key=unanswered),
-      f"撤回的提问不再回答，服务说它撤回了（{again.get('note')}）")
+    delivered = run.wait_event("run.delivered")["data"]
+    c(delivered["decisions"] == ["要不要顺便发版？"] and not run.has("decision.withdrawn", data__key=unanswered),
+      f"负责人没等到回答的提问留着，随交付列为要你决定的事（{delivered['decisions']}）")
+    ctx.ui(c, run.id, lambda r, s: (r.get("review") or {}).get("stage") == "awaiting"
+           and r["review"]["decisions"] == delivered["decisions"]
+           and (r["review"]["signals"] or [{}])[0] == {"source": "lead", "text": "要不要顺便发版？"},
+           "交付卡片把要你决定的事排在最前，交付照样等你验收", pages=("board",))
+    # Answered after the delivery: nobody reads the board, so the answer goes to the lead as a message.
+    run.act("answer", key=unanswered, task="", answer="发")
+    told = wait(lambda: [m for m in run.has("user.message", actor="janus", to="lead")
+                         if "要不要顺便发版？" in m["data"]["text"] and "发" in m["data"]["text"]], "回答作为消息发给负责人")
+    c(told and run.has("question.answered", data__key=unanswered, data__asMessage=True),
+      f"交付后的回答作为消息发给负责人，不再进看板（{told[0]['data']['text']}）")
     if ctx.app:
         def questions(s):
             return [e for e in s["open"] + s["later"] if e["run"] == run.id and e["kind"] == "question"]
-        ctx.app.until(lambda s: not questions(s), "应用：收件箱里没有这个 Run 撤回的提问", "open inbox", timeout=30)
-        c(True, "应用：收件箱里没有这个 Run 撤回的提问")
+        ctx.app.until(lambda s: not questions(s), "应用：收件箱里没有这个 Run 的提问", "open inbox", timeout=30)
+        c(True, "应用：回答之后，收件箱里没有这个 Run 的提问")
     ctx.ui(c, run.id, lambda r, s: all(i["kind"] == "session" for i in r["inbox"]) and all(x["status"] == "succeeded" for x in r["tasks"]),
            "没有待处理的事项，T1–T3 都已完成", pages=("board", "task:T1", "audit"))
 

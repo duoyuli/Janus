@@ -39,7 +39,8 @@ pub struct OpFacts {
     pub never_started: bool,
     /// The lead is in a turn (what the person asked after a delivery).
     pub lead_busy: bool,
-    /// A request waits for the person's answer.
+    /// A request waits for the person's answer; the questions the lead left with its delivery do
+    /// not count, since accepting settles them.
     pub asking: bool,
     /// The person paused it (`RunStatus::holds_pause`): it resumes, it is not paused again.
     pub paused: bool,

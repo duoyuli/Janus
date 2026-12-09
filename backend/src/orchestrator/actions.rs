@@ -334,9 +334,9 @@ impl App {
                             // reaches the agent, or its next message says to go by the new one.
                             RunAction::Retract { id, to } => return Ok(self.retract_stored(run_id, id, to).await?),
                             // Talking to an agent brings an interrupted run back first, and so does
-                            // answering a Loop's question: they outlive its session.
-                            RunAction::Message { .. } | RunAction::Goal { .. } => self.resume_run(run_id).await?,
-                            RunAction::Answer { .. } if row.kind.questions_outlive_session() => {
+                            // answering the lead's question, the one kind of card that outlives the
+                            // session that asked (`Pending::outlives_session`).
+                            RunAction::Message { .. } | RunAction::Goal { .. } | RunAction::Answer { .. } => {
                                 self.resume_run(run_id).await?
                             }
                             _ => return Err(run_ops::not_going(&facts).into()),
@@ -489,24 +489,34 @@ impl App {
         run.st.lock().unwrap().tasks.iter().find(|t| t.def.id == task).map(|t| t.agent.clone()).unwrap_or_default()
     }
 
-    /// The person answers a question: a task's agent's, or the lead's (`ask_user`, no task).
+    /// The person answers a question: a task's agent's, or the lead's (`ask_user`, no task). A
+    /// goal's lead reads the answer on the board while it works on its goal or a message; off
+    /// duty, nobody reads the board, so the answer goes to it as a message, which opens a turn of
+    /// its conversation, and the board leaves it out (`asMessage`).
+    // @project-doc docs/domains/20261031-goal_mode.md#question_routing
     fn answer(&self, run: &Run, key: &str, task: &str, answer: &str, note: &str) -> Result<()> {
-        let agent = match self.pending_owner(run, key)?.session {
+        let owner = self.pending_owner(run, key)?;
+        let agent = match &owner.session {
             SessionKey::Lead => "lead".to_string(),
-            SessionKey::Task(t) => self.assignee(run, &t),
+            SessionKey::Task(t) => self.assignee(run, t),
         };
+        let as_message =
+            owner.session == SessionKey::Lead && run.kind == RunKind::Goal && !run.st.lock().unwrap().lead.on_duty();
+        let data = json!({ "key": key, "answer": answer, "note": note, "asMessage": as_message });
         self.emit(
             run,
-            ev(EventKind::QuestionAnswered, "user", format!("回答：{answer}"))
-                .task(task)
-                .to(&agent)
-                .data(json!({ "key": key, "answer": answer, "note": note })),
+            ev(EventKind::QuestionAnswered, "user", format!("回答：{answer}")).task(task).to(&agent).data(data.clone()),
         );
         self.resolve(run, key, Decision::Answer { answer: answer.to_string(), note: note.to_string() })?;
         if task.is_empty() {
             // A Loop does not wait for the answer to its question: the answer wakes it.
             if let Some(def) = self.loop_of(&run.id) {
                 self.wake_loop_later(&def.id, WakeReason::Answer);
+            }
+            if as_message {
+                let question = self.asked_question(&run.id, key);
+                let m = self.post_message(run, "janus", "lead", "", &answer_for_lead(run.lang, &question, &data), &[]);
+                self.send_steer(run, "lead", "", Steer::Message(m))?;
             }
             return Ok(());
         }
@@ -518,6 +528,20 @@ impl App {
                 .data(json!({ "key": key })),
         );
         Ok(())
+    }
+
+    /// What the lead's question `key` asked the person (`question.escalated`).
+    fn asked_question(&self, run_id: &str, key: &str) -> String {
+        let asked =
+            crate::config::logged(self.db.events_of(run_id, EventKind::QuestionEscalated, 0), "reading a question");
+        asked
+            .unwrap_or_default()
+            .iter()
+            .filter_map(|e| e.data.as_ref())
+            .find(|d| d["key"] == key)
+            .and_then(|d| d["question"].as_str())
+            .unwrap_or_default()
+            .to_string()
     }
 
     /// The person decides an agent's approval or form: recorded as `e`, then handed to the
@@ -584,6 +608,18 @@ impl App {
         let (text, data) = self.accept_worktree(&run.id, run.worktree.as_ref(), &run.base_ref, &run.goal, false)?;
         self.emit(run, ev(EventKind::RiskAccepted, "user", text).data(data));
         self.set_status(run, RunStatus::Accepted);
+        let keys: Vec<String> = run
+            .st
+            .lock()
+            .unwrap()
+            .pending
+            .iter()
+            .filter(|(_, p)| p.outlives_session())
+            .map(|(k, _)| k.clone())
+            .collect();
+        for key in keys {
+            self.withdraw(run, &key, "", 0, Self::ACCEPTED_LEFT_QUESTION);
+        }
         Ok(())
     }
 
@@ -602,8 +638,19 @@ impl App {
         let (text, data) = self.accept_worktree(run_id, worktree.as_ref(), base_ref, row.goal.as_str(), true)?;
         self.record(run_id, ev(EventKind::RiskAccepted, "user", text).data(data))?;
         self.set_stored_status(run_id, RunStatus::Accepted)?;
+        for (key, _) in super::recovery::open_lead_questions(&self.db.events(run_id, 0)?) {
+            self.record(
+                run_id,
+                ev(EventKind::DecisionWithdrawn, "janus", Self::ACCEPTED_LEFT_QUESTION).data(json!({ "key": key })),
+            )?;
+        }
         Ok(None)
     }
+
+    /// Accepting a delivery settles the questions the lead left with it (`Pending::outlives_session`):
+    /// the person took the result as it is, so they are withdrawn.
+    // @project-doc docs/domains/20261031-goal_mode.md#question_routing
+    const ACCEPTED_LEFT_QUESTION: &str = "你验收了这次交付，负责人的这个问题不再等回答";
 
     /// What the run-action rule reads about a run the service holds: its memory of it.
     pub(crate) fn live_facts(&self, run: &Run) -> OpFacts {
@@ -723,7 +770,7 @@ fn facts_in(run: &Run, st: &RunState, delivered: bool) -> OpFacts {
         delivered,
         never_started: false,
         lead_busy: st.lead.in_turn(),
-        asking: !st.pending.is_empty(),
+        asking: st.pending.values().any(|p| !p.outlives_session()),
         paused: st.paused(),
     }
 }

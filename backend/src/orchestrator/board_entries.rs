@@ -39,8 +39,9 @@ pub(super) fn needs_lead(e: &Event) -> bool {
             field("traceGaps").as_array().is_some_and(|g| !g.is_empty())
                 || matches!(field("verdict").as_str(), Some("rejected" | "inconclusive"))
         }
-        // The person's answer, to the lead's own question or to a collaborator's; not the lead's.
-        EventKind::QuestionAnswered => field("via") != "lead",
+        // The person's answer, to the lead's own question or to a collaborator's; not the lead's,
+        // and not one the lead was sent as a message.
+        EventKind::QuestionAnswered => field("via") != "lead" && field("asMessage") != true,
         _ => false,
     }
 }
@@ -137,6 +138,18 @@ fn user_intervention(run: &Run, e: &Event, d: &Value) -> Option<String> {
 /// The note the person added to a picked option, as an answer's board entry carries it.
 fn answer_note(lang: Lang, d: &Value) -> String {
     d["note"].as_str().filter(|n| !n.is_empty()).map(|n| tr!(lang, "（补充：{n}）", " (note: {n})")).unwrap_or_default()
+}
+
+/// The person's answer to a question the lead handed them (`question.answered` `data`), as the
+/// message the lead gets when it is off duty and reads no board.
+pub(super) fn answer_for_lead(lang: Lang, question: &str, d: &Value) -> String {
+    let answer = d["answer"].as_str().unwrap_or("");
+    let note = answer_note(lang, d);
+    tr!(
+        lang,
+        "你交给用户的问题「{question}」有了回答：{answer}{note}",
+        "The user answered the question you handed them, \"{question}\": {answer}{note}"
+    )
 }
 
 /// One board event as the lead reads it in `wait`, or nothing if it is not for the lead. Every
@@ -314,6 +327,9 @@ fn lead_entry(run: &Run, e: &Event, d: &Value) -> Option<String> {
     // The person's answer to a decision the lead handed them (`ask_user`): addressed to the lead,
     // about no task.
     if e.kind() == EventKind::QuestionAnswered && e.task.is_none() && e.to.as_deref() == Some("lead") {
+        if d["asMessage"] == true {
+            return None;
+        }
         let note = answer_note(lang, d);
         let answer = d["answer"].as_str().unwrap_or("");
         return Some(tr!(

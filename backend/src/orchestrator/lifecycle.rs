@@ -576,10 +576,14 @@ impl App {
                     json!({ "state": MergeState::InPlace, "note": format!("改动直接在工作目录 {} 中，Janus 没有提交。", run.cwd.display()) })
                 }
             };
+            // The questions the lead handed the person and nobody answered yet: they stay open,
+            // and the delivery lists them for the person to decide.
+            let decisions: Vec<String> =
+                super::recovery::open_lead_questions(&events).into_iter().map(|(_, q)| q).collect();
             json!({
                 "headline": report.headline,
                 "summary": report.summary,
-                "decisions": report.decisions,
+                "decisions": decisions,
                 "briefSuggestions": report.brief,
                 "deliverables": deliverables,
                 "evidence": evidence,

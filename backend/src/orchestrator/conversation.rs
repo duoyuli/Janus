@@ -100,9 +100,6 @@ impl App {
             {
                 let mut st = run.st.lock().unwrap();
                 st.lead.opened(&sid);
-                if !chat && !st.lead.phase.ended() {
-                    st.lead.phase = LeadPhase::Delivered(delivery_summary(&events));
-                }
             }
             if chat {
                 self.set_status(run, RunStatus::Running);

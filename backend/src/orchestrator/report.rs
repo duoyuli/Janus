@@ -1,6 +1,6 @@
-//! The lead's report of a round: its final reply, split into the conclusion, the decisions it
-//! leaves the person and what it suggests adding to the workspace's shared material, under the
-//! headings its brief asks for; and the delivery's text as later sessions are told it.
+//! The lead's report of a round: its final reply, split into the conclusion and what it suggests
+//! adding to the workspace's shared material, under the headings its brief asks for; and the
+//! delivery's text as later sessions are told it.
 //! The split is for showing the report in parts: a section not found stays empty and the whole
 //! reply is still the delivery (docs/decisions/20261126-lead_report_in_prose.md).
 // @project-doc docs/domains/20261031-goal_mode.md#delivery_in_goal_mode
@@ -40,9 +40,6 @@ pub(super) const BRIEF_HEADING: Heading =
 /// The heading of the lead's conclusion in its final reply, a sentence or two (see `goal_brief`).
 pub(super) const HEADLINE_HEADING: Heading = Heading { zh: "结论", en: "Conclusion" };
 
-/// The heading of the questions the lead's final reply leaves for the person (see `goal_brief`).
-pub(super) const DECISIONS_HEADING: Heading = Heading { zh: "需要你决定", en: "Needs Your Decision" };
-
 /// The lead's last message taken apart: the sections it ends with by the lead's brief
 /// (`goal_brief`), each under its own heading, and the rest.
 // @project-doc docs/domains/20261031-goal_mode.md#delivery_in_goal_mode
@@ -52,8 +49,6 @@ pub(super) struct LeadReport {
     pub summary: String,
     /// The conclusion in a sentence or two (`HEADLINE_HEADING`); empty when the lead left none.
     pub headline: String,
-    /// Questions only the person can answer (`DECISIONS_HEADING`).
-    pub decisions: Vec<String>,
     /// Lines to add to the workspace's shared material (`BRIEF_HEADING`).
     pub brief: Vec<String>,
 }
@@ -165,8 +160,7 @@ impl LeadReport {
     pub(super) fn of(text: &str) -> LeadReport {
         let names = |h: &Heading| [h.zh, h.en];
         let (rest, headline) = take_section(text, &names(&HEADLINE_HEADING));
-        let (rest, decisions) = take_section(&rest, &names(&DECISIONS_HEADING));
         let (rest, brief) = take_section(&rest, &names(&BRIEF_HEADING));
-        LeadReport { summary: rest.trim().to_string(), headline: headline.join("\n"), decisions, brief }
+        LeadReport { summary: rest.trim().to_string(), headline: headline.join("\n"), brief }
     }
 }

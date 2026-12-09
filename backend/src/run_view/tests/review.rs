@@ -91,6 +91,19 @@ fn after_a_delivery_the_page_says_who_it_waits_on() {
     assert_eq!(merge("resolving"), Some((ReviewStage::Resolving, false)));
     assert_eq!(merge("conflict"), Some((ReviewStage::Blocked, true)));
     assert_eq!(merge("blocked"), Some((ReviewStage::Blocked, false)));
+    // A question the lead left with its delivery is one of its decisions: the delivery still
+    // waits to be accepted. A collaborator's question handed to the person holds it up.
+    let mut left = start();
+    left.add(
+        ev("question.escalated")
+            .actor("lead")
+            .to("user")
+            .data(json!({ "key": "q-lead-1", "question": "发布吗？", "from": "lead" })),
+    );
+    delivered(&mut left, json!({ "headline": "做完了", "decisions": ["发布吗？"] }));
+    assert_eq!(stage(&left, true), Some(ReviewStage::Awaiting));
+    left.add(ev("question.escalated").to("user").task("T1").data(json!({ "key": "q-1", "question": "用哪个？" })));
+    assert_eq!(stage(&left, true), Some(ReviewStage::Asking));
     // Stopped after its delivery.
     let mut stopped = start();
     delivered(&mut stopped, done());

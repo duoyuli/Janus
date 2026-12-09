@@ -116,18 +116,23 @@ pub fn review(s: &RunState, live: bool) -> Option<Review> {
 }
 
 fn stage(s: &RunState, r: &DeliveryView, live: bool) -> (ReviewStage, bool) {
-    let asking = s.inbox.iter().any(|i| match i.kind {
-        RequestKind::Question | RequestKind::Approval | RequestKind::Input => true,
-        RequestKind::Session => i.task.is_some(),
-    });
+    let asking = |left: bool| {
+        s.inbox.iter().any(|i| match i.kind {
+            // The lead's own question (no task) left with a delivery is one of its decisions:
+            // the review lists it, and accepting settles it.
+            RequestKind::Question => left || i.task.is_some(),
+            RequestKind::Approval | RequestKind::Input => true,
+            RequestKind::Session => i.task.is_some(),
+        })
+    };
     match s.run.status {
         Some(RunStatus::Running | RunStatus::Planning) => {
-            return (if asking { ReviewStage::Asking } else { ReviewStage::TeamWorking }, false);
+            return (if asking(true) { ReviewStage::Asking } else { ReviewStage::TeamWorking }, false);
         }
         Some(RunStatus::Delivered | RunStatus::Accepted) => {}
         _ => return (ReviewStage::Stopped, false),
     }
-    if asking {
+    if asking(false) {
         return (ReviewStage::Asking, false);
     }
     let merge = MergeState::parse(&text(&r.d["merge"]["state"]));

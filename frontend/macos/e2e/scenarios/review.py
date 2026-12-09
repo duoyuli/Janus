@@ -1,5 +1,6 @@
 """Reviewing a delivery (docs/architecture/20261206-macos_run_page.md#review): the lead's conclusion and
-the questions it leaves, one round at a time, and no stopping once a result is out."""
+the rest of its report, one round at a time, and no stopping once a result is out. The questions it
+leaves with a delivery are in the decisions scenario."""
 
 from urllib.parse import quote
 
@@ -7,19 +8,19 @@ from app import drawn
 from lib import task, wait
 from scenarios import scenario
 
-REPORT = "## 结论\n笔记写好了。\n\n## 需要你决定\n- 要不要发布？\n\n## 改了什么\nnotes.md 写了一份笔记"
+REPORT = "## 结论\n笔记写好了。\n\n## 改了什么\nnotes.md 写了一份笔记"
 
 
 @scenario("review")
 def review(ctx, c):
-    """交付的审阅：负责人的结论和要你决定的事、第二次交付只审这一轮、交付后不能停止；应用和服务端逐项一致"""
+    """交付的审阅：负责人的结论和报告、第二次交付只审这一轮、交付后不能停止；应用和服务端逐项一致"""
     t = ctx.team("review", members=("m1",), script={"T1": ["write:notes.md"]})
     run = t.run("写一份笔记")
     run.orchestrate(task("T1", t.member("m1")))
     run.read_board(lambda b: "[完成] T1" in b)
     first = run.finish(REPORT)["data"]
-    c(first["headline"] == "笔记写好了。" and first["decisions"] == ["要不要发布？"],
-      f"交付按标题切出结论和要你决定的事（{first['headline']!r}，{first['decisions']}）")
+    c(first["headline"] == "笔记写好了。" and first["decisions"] == [],
+      f"交付按标题切出结论，没有留给你的提问（{first['headline']!r}，{first['decisions']}）")
     c("## 结论" not in first["summary"] and "notes.md 写了一份笔记" in first["summary"], "报告的其余部分整篇保留")
     c(first["merge"]["state"] == "merged" and first["changed"] == ["notes.md"],
       f"合并结果和这一轮改的文件（{first['merge']['state']}，{first['changed']}）")
@@ -28,8 +29,8 @@ def review(ctx, c):
     st = ctx.ui(c, run.id, lambda r, s: (r.get("review") or {}).get("stage") == "awaiting"
                 and r["review"]["headline"] == first["headline"] and r["review"]["decisions"] == first["decisions"]
                 and r["review"]["changed"] == first["changed"] and r["review"]["merge"] == "merged" and r["review"]["tasks"] == ["T1"]
-                and (r["review"]["signals"] or [{}])[0] == {"source": "lead", "text": "要不要发布？"},
-                "交付卡片的结论、要你决定的事、改的文件和子任务与服务端一致，要你决定的事排在最前", pages=("page board",))
+                and all(x["source"] == "janus" for x in r["review"]["signals"]),
+                "交付卡片的结论、改的文件和子任务与服务端一致，要看的事只有 Janus 查出来的", pages=("page board",))
     if st:
         view = ctx.api("GET", f"/api/runs/{run.id}/view")
 
