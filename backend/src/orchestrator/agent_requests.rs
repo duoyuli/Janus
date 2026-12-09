@@ -74,12 +74,7 @@ impl App {
         let _held = run.held(&ctx.session(), n);
         tokio::pin!(wait);
         loop {
-            let steer = async {
-                match ctl.as_mut() {
-                    Some(c) => c.rx.recv().await,
-                    None => std::future::pending().await,
-                }
-            };
+            let steer = next_steer(&mut ctl);
             tokio::select! {
                 decision = &mut wait => {
                     return Ok(match (decision?, elicit) {

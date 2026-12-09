@@ -119,39 +119,27 @@ impl App {
             let mut owned: Vec<(String, Vec<String>)> = vec![];
             for t in st.tasks.iter().filter(|t| t.status() == TaskStatus::Running) {
                 let id = &t.def.id;
-                let owned_files: Vec<String> = paths
-                    .iter()
-                    .filter(|p| t.def.owns.iter().any(|o| crate::teamwork::overlaps(o, p)))
-                    .filter(|p| {
-                        st.traces.first_actor_report(
-                            Overlap::Owned,
-                            crate::traces::Actor::Lead,
-                            crate::traces::Actor::task(id),
-                            p,
-                        )
-                    })
-                    .cloned()
-                    .collect();
+                let theirs = st.traces.files(id);
+                // The edited paths that overlap the task's files (`overlaps`) and were not
+                // reported to it before as this kind of overlap.
+                let mut fresh = |how: Overlap, overlaps: &dyn Fn(&str) -> bool| -> Vec<String> {
+                    let (lead, task) = (crate::traces::Actor::Lead, crate::traces::Actor::task(id));
+                    paths
+                        .iter()
+                        .filter(|p| overlaps(p))
+                        .filter(|p| st.traces.first_actor_report(how, lead.clone(), task.clone(), p))
+                        .cloned()
+                        .collect()
+                };
+                let owned_files =
+                    fresh(Overlap::Owned, &|p| t.def.owns.iter().any(|o| crate::teamwork::overlaps(o, p)));
                 if !owned_files.is_empty() {
                     owned.push((id.clone(), owned_files));
-                } else {
-                    let theirs = st.traces.files(id);
-                    let common: Vec<String> = paths
-                        .iter()
-                        .filter(|p| theirs.contains(*p))
-                        .filter(|p| {
-                            st.traces.first_actor_report(
-                                Overlap::Same,
-                                crate::traces::Actor::Lead,
-                                crate::traces::Actor::task(id),
-                                p,
-                            )
-                        })
-                        .cloned()
-                        .collect();
-                    if !common.is_empty() {
-                        shared.push((id.clone(), common));
-                    }
+                    continue;
+                }
+                let common = fresh(Overlap::Same, &|p| theirs.contains(p));
+                if !common.is_empty() {
+                    shared.push((id.clone(), common));
                 }
             }
             (shared, owned, after_plan)

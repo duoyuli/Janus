@@ -57,37 +57,15 @@ impl App {
         // The agent's own records of the session: read while the turn runs and as it ends.
         let mut records = self.records_turn(run, ctx, sid);
         loop {
-            let steer = async {
-                match ctl.as_mut() {
-                    Some(c) => c.rx.recv().await,
-                    None => std::future::pending().await,
-                }
-            };
+            let steer = next_steer(&mut ctl);
             // Text the agent has said is shown once it stops talking for a moment, not only at its
             // next tool call: an agent may say what it is about to do, then write a long file for minutes.
             let unshown = out.len() > flushed || !turn.thought.is_empty();
-            let quiet = async move {
-                if unshown { tokio::time::sleep(MESSAGE_QUIET).await } else { std::future::pending().await }
-            };
+            let quiet = until(unshown.then(|| tokio::time::Instant::now() + MESSAGE_QUIET));
             let settle_wait = following && turn.tools.is_empty() && asks < crate::goal_settle::ASKS;
-            let settle_at = heard + self.cfg.goal_settle;
-            let settle = async move {
-                if settle_wait { tokio::time::sleep_until(settle_at).await } else { std::future::pending().await }
-            };
-            let live_due = super::live::live_due(turn);
-            let live_tick = async move {
-                match live_due {
-                    Some(at) => tokio::time::sleep_until(at).await,
-                    None => std::future::pending().await,
-                }
-            };
-            let records_due = records.due();
-            let records_tick = async move {
-                match records_due {
-                    Some(at) => tokio::time::sleep_until(at).await,
-                    None => std::future::pending().await,
-                }
-            };
+            let settle = until(settle_wait.then_some(heard + self.cfg.goal_settle));
+            let live_tick = until(super::live::live_due(turn));
+            let records_tick = until(records.due());
             tokio::select! {
                 _ = live_tick => self.live_frame(run, ctx, &out[flushed..], turn),
                 _ = records_tick => records.poll(),
@@ -554,5 +532,21 @@ fn tool_phase(kind: &str, title: &str) -> AgentPhase {
         "edit" | "delete" | "move" => AgentPhase::Editing,
         _ if title.contains("test") || title.contains("测试") => AgentPhase::RunningTest,
         _ => AgentPhase::RunningTool,
+    }
+}
+
+/// Sleeps until `at`; with no `at` it never wakes: a `select!` branch that is not due.
+async fn until(at: Option<tokio::time::Instant>) {
+    match at {
+        Some(at) => tokio::time::sleep_until(at).await,
+        None => std::future::pending().await,
+    }
+}
+
+/// The person's next command for the session; with no control over it, none ever comes.
+pub(super) async fn next_steer(ctl: &mut Option<&mut Control>) -> Option<Steer> {
+    match ctl {
+        Some(c) => c.rx.recv().await,
+        None => std::future::pending().await,
     }
 }
