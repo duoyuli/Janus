@@ -505,5 +505,6 @@ Web 版在 iPhone 上点「发送」没有反应：手机打开的是明文 HTTP
 - [2026-11-20 Agent Team 协作审查](docs/review/20261120-agent_team_collaboration.md)（AT-01 至 AT-21）：11-20 逐条复核，确认的已修复。不改的：AT-07（结果是自报的，按文字匹配挡不住伪造，防伪靠独立验证）、AT-08（Release 下拒绝状态转移会让调用方卡住，保留日志和测试中的断言）、AT-11（没有用量快照时估算只是猜）、AT-14（`run.interrupted` 已让应用结束打开的尝试）、AT-15（重启后会话已不在，提问所在的一轮接不回去）、AT-16（`bail!` 会让一行坏数据挡住整个升级）、AT-19 至 AT-21（已有 ADR 的设计取舍）。
 - [2026-11-21 worktree 逻辑审查](docs/review/20261121-worktree_logic.md)：11-21 确认的问题已修复。F-11（删除 Run 的补丁不含被忽略的文件）按设计不改，以免凭据进补丁。
 - [2026-11-21 派发队列](docs/review/20261121-dispatch_queue.md)和[工作区值班](docs/review/20261121-workspace_loops.md)的审查：11-21 修复。不改的两项：「从中断处继续」不受槽位限制，算用户直接要求开始；调高过的 Token 参考值回到创建时的值。
+- [2026-12-09 Agent Team 审查](docs/review/20261209-agent_team_audit.md)（TA-01 至 TA-36）：12-09 处理，六项待决定的事都按建议。不改的：TA-17 的 `retry` 保留 `instructions` 和 `accept`（重新编排会换任务 id，依赖它的下游一并取消），两处「上下文超过 75%」说的是两种行为（`continues` 改为新开，`retry` 拒绝），不合并；TA-25 被拒的 `/goal` 仍按回复文字判断，适配器不给错误码，只在回复 `/goal` 时才匹配；TA-33 不给 `planning` 加装配子状态，装配在一次更新里写下整份快照，有没有团队就是装配有没有完成；TA-34 的计划条只数服务端给的步骤，没有规则；TA-35 的「找不到子任务」在四个工具里的查找条件各不相同，`gaps_for` 第二遍覆盖没经过 `submit` 的结果（用户结束、迟到的结果）；TA-36 的 `edits.rs` 插话竞态没能复现；`acceptedBy` 只有一个值，`agent == "lead"` 比的是负责人会话固定的名字而不是成员 id，视图按 `janus.wait` 这类名字认 Janus 自己的工具，三者都不改成枚举。
 
 其余报告的跟进写在[审查索引](docs/review/index.md)的各条目里。
