@@ -8,7 +8,7 @@
 use super::checks::CheckTable;
 use super::words::Words;
 use super::{RunState, TaskShown, TaskView, list, text, texts, truthy};
-use crate::evidence::{Check, Method, MethodCount, Summary, Verdict, effective_verdict};
+use crate::evidence::{Check, Method, MethodCount, Summary, Verdict};
 use crate::lang::tr;
 use serde::Serialize;
 use serde_json::Value;
@@ -172,10 +172,8 @@ fn rows(accept: &[String], checks: &[Value], l: crate::lang::Lang, table: &mut C
 }
 
 fn verification(v: &TaskView, w: &Words, table: &mut CheckTable) -> VerificationView {
-    let verdict = (v.status == TaskShown::Succeeded).then(|| {
-        let given = v.verdict.as_deref().and_then(Verdict::parse);
-        effective_verdict(given, v.accept.len(), &checks_of(&v.checks))
-    });
+    // The verdict Janus recorded with the conclusion (`task.succeeded`); the view does not judge.
+    let verdict = v.verdict.as_deref().and_then(Verdict::parse).filter(|_| v.status == TaskShown::Succeeded);
     VerificationView {
         task: v.id.clone(),
         status: v.status,

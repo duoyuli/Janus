@@ -1,6 +1,6 @@
 //! Runs' data versions: the branch a worktree run goes back to (10), who a goal run is for (19),
-//! what an attempt leaves called its outputs (77), and the task of each piece of a delivery's
-//! evidence (79).
+//! what an attempt leaves called its outputs (77), the task of each piece of a delivery's evidence
+//! (79), and the verdict of each finished independent verification (80).
 
 use anyhow::{Context, Result};
 use rusqlite::{Transaction, params};
@@ -214,6 +214,72 @@ pub(crate) fn delivery_evidence_names_its_task(tx: &Transaction) -> Result<usize
         }
         if moved {
             changed += tx.execute("UPDATE events SET data = ?1 WHERE rowid = ?2", params![d.to_string(), rowid])?;
+        }
+    }
+    Ok(changed)
+}
+
+/// Data version 80: every finished independent verification records its verdict with its
+/// conclusion (`task.succeeded`'s `verdict`), so the app reads it and no reader judges it again.
+/// Conclusions from before 2026-11-18 kept none; they take the verdict as it was judged then: any
+/// unmet check among the task's criteria, or fewer checks than criteria, rejects the work, and
+/// otherwise it is approved. A task's criteria are its last ones on the board before the
+/// conclusion: from `orchestration.accepted`, revised by a rework's `task.reopened`.
+pub(crate) fn verifications_record_their_verdict(tx: &Transaction) -> Result<usize> {
+    use serde_json::Value;
+    /// One event this step reads; `step` is what it is to the step: 0 a board's tasks, 1 a
+    /// rework, 2 a conclusion.
+    struct Row {
+        rowid: i64,
+        run: String,
+        step: i64,
+        task: Option<String>,
+        data: Option<String>,
+    }
+    let rows: Vec<Row> = tx
+        .prepare(
+            "SELECT rowid, run_id, CASE type WHEN 'orchestration.accepted' THEN 0 WHEN 'task.reopened' THEN 1 ELSE 2 END,
+                    task, data FROM events
+             WHERE type IN ('orchestration.accepted', 'task.reopened', 'task.succeeded') ORDER BY run_id, seq",
+        )?
+        .query_map([], |r| Ok(Row { rowid: r.get(0)?, run: r.get(1)?, step: r.get(2)?, task: r.get(3)?, data: r.get(4)? }))?
+        .collect::<rusqlite::Result<_>>()?;
+    // Per run: each verification task's number of criteria.
+    let mut criteria: std::collections::HashMap<(String, String), usize> = Default::default();
+    let mut changed = 0;
+    for Row { rowid, run, step, task, data } in rows {
+        let Some(mut d) = data.and_then(|d| serde_json::from_str::<Value>(&d).ok()) else { continue };
+        match step {
+            0 => {
+                for t in d["tasks"].as_array().into_iter().flatten() {
+                    let id = t["id"].as_str().unwrap_or_default().to_string();
+                    let n = t["accept"].as_array().map_or(0, Vec::len);
+                    if t["verifies"].as_str().is_some_and(|v| !v.is_empty()) {
+                        criteria.insert((run.clone(), id), n);
+                    } else {
+                        criteria.remove(&(run.clone(), id));
+                    }
+                }
+            }
+            1 => {
+                let key = (run.clone(), task.unwrap_or_default());
+                let n = d["accept"].as_array().map_or(0, Vec::len);
+                if n > 0
+                    && let Some(c) = criteria.get_mut(&key)
+                {
+                    *c = n;
+                }
+            }
+            _ => {
+                let Some(&n) = criteria.get(&(run.clone(), task.unwrap_or_default())) else { continue };
+                if d["verdict"].is_string() {
+                    continue;
+                }
+                let checks = d["checks"].as_array().cloned().unwrap_or_default();
+                let unmet = checks.len() < n || checks.iter().take(n).any(|c| c["passed"] != Value::Bool(true));
+                d["verdict"] = serde_json::json!(if unmet { "rejected" } else { "approved" });
+                changed += tx.execute("UPDATE events SET data = ?1 WHERE rowid = ?2", params![d.to_string(), rowid])?;
+            }
         }
     }
     Ok(changed)

@@ -264,7 +264,7 @@ fn a_reopened_task_drops_its_amendments() {
     let t1 = s.task("T1").unwrap();
     assert!(t1.amendments.is_empty());
     assert_eq!(t1.desc, "再查一遍");
-    assert_eq!(t1.status, TaskShown::Ready);
+    assert_eq!(t1.status, TaskShown::Pending);
 }
 
 /// A task shows what the scheduler decided: an attempt whose failure ends the task is not shown as
@@ -343,8 +343,8 @@ fn a_conclusion_keeps_methods_evidence_risks_and_its_verifier() {
     assert!(!s.tasks.iter().any(|t| t.verifies == "T1"));
 }
 
-/// The lead sending a task back on a verification's findings readies it again; the verification
-/// it brings back loses its verdict.
+/// The lead sending a task back on a verification's findings puts it back to wait for the
+/// scheduler; the verification it brings back loses its verdict.
 #[test]
 fn a_rework_clears_the_old_verdict() {
     let mut log = goal_run();
@@ -356,7 +356,7 @@ fn a_rework_clears_the_old_verdict() {
     })));
     log.add(ev("task.reopened").task("T2").data(json!({ "reason": "target.reworked", "target": "T1" })));
     let v = log.view();
-    assert_eq!(status(&v.state, "T1"), TaskShown::Ready);
+    assert_eq!(status(&v.state, "T1"), TaskShown::Pending);
     assert!(v.state.task("T2").unwrap().verdict.is_none());
 }
 

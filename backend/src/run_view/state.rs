@@ -4,6 +4,7 @@
 
 use super::*;
 use crate::problem::Problem;
+use crate::status::TaskStatus;
 
 wire_enum! {
     /// A task as the person sees it: the scheduler's states (`status::TaskStatus`) and the steps
@@ -28,6 +29,19 @@ wire_enum! {
 }
 
 impl TaskShown {
+    /// The scheduler's state, before the steps the events show on the way.
+    fn of(s: TaskStatus) -> TaskShown {
+        match s {
+            TaskStatus::Pending => TaskShown::Pending,
+            TaskStatus::Running => TaskShown::Running,
+            TaskStatus::Blocked => TaskShown::Blocked,
+            TaskStatus::Succeeded => TaskShown::Succeeded,
+            TaskStatus::Failed => TaskShown::Failed,
+            TaskStatus::Cancelled => TaskShown::Cancelled,
+            TaskStatus::SkippedByDecision => TaskShown::SkippedByDecision,
+        }
+    }
+
     /// A status a recovery or a record names; one this Janus does not know reads as pending.
     pub(super) fn read(s: &str) -> TaskShown {
         TaskShown::parse(s).unwrap_or_default()
@@ -43,9 +57,18 @@ impl TaskShown {
         matches!(self, TaskShown::Pending | TaskShown::Ready | TaskShown::Assigned | TaskShown::Blocked)
     }
 
-    /// Its agent is on it: assigned, working, or waiting on the person in its session.
+    /// Its agent is on it: assigned, working, its result being checked (or found short, and about
+    /// to be fixed in the same session), or waiting on the person in its session.
     pub(super) fn is_busy(self) -> bool {
-        matches!(self, TaskShown::Assigned | TaskShown::Running | TaskShown::WaitingInput | TaskShown::WaitingApproval)
+        matches!(
+            self,
+            TaskShown::Assigned
+                | TaskShown::Running
+                | TaskShown::Verifying
+                | TaskShown::VerificationFailed
+                | TaskShown::WaitingInput
+                | TaskShown::WaitingApproval
+        )
     }
 
     /// Its attempt waits for the person to answer or approve.
@@ -598,6 +621,12 @@ impl RunState {
             self.agent(&e.actor).beat = e.ts;
         }
         let mut t = e.task.clone().filter(|t| self.task(t).is_some());
+        // Where the scheduler put the task, read as a restart reads it.
+        if let Some(s) = TaskStatus::after(e.kind())
+            && let Some(x) = t.as_deref().and_then(|id| self.task_mut(id))
+        {
+            x.status = TaskShown::of(s);
+        }
         match e.kind() {
             EventKind::RunQueued => {
                 self.run.move_to(RunStatus::Queued);
@@ -691,20 +720,11 @@ impl RunState {
             }
             EventKind::TaskBlocked => {
                 if let Some(t) = t.as_deref().and_then(|id| self.task_mut(id)) {
-                    t.status = TaskShown::Blocked;
                     t.blocked_by = text(&d["dependency"]);
-                }
-            }
-            EventKind::TaskUnblocked => {
-                if let Some(t) =
-                    t.as_deref().and_then(|id| self.task_mut(id)).filter(|t| t.status == TaskShown::Blocked)
-                {
-                    t.status = TaskShown::Pending;
                 }
             }
             EventKind::TaskSkippedByDecision => {
                 if let Some(id) = t.take() {
-                    self.task_mut(&id).expect("task").status = TaskShown::SkippedByDecision;
                     self.end_live(&id);
                 }
             }
@@ -817,7 +837,6 @@ impl RunState {
             // person.
             EventKind::TaskFailed => {
                 if let Some(x) = t.as_deref().and_then(|id| self.task_mut(id)) {
-                    x.status = TaskShown::Failed;
                     x.error = text(&d["error"]);
                 }
             }
@@ -1164,13 +1183,6 @@ impl RunState {
             if !list(&d["accept"]).is_empty() {
                 x.accept = texts(&d["accept"]);
             }
-            x.status = TaskShown::Ready;
-            // Tasks held by this one's failure wait for it again instead of showing as stuck.
-            for y in &mut self.tasks {
-                if y.status == TaskShown::Blocked && y.blocked_by == id {
-                    y.status = TaskShown::Pending;
-                }
-            }
             if self.run.is_done() {
                 self.run.move_to(RunStatus::Running);
             }
@@ -1181,7 +1193,6 @@ impl RunState {
     fn on_succeeded(&mut self, d: &Value, t: Option<&str>) {
         if let Some(id) = t {
             let x = self.task_mut(id).expect("task");
-            x.status = TaskShown::Succeeded;
             x.progress = 100.0;
             x.summary = text(&d["summary"]);
             x.evidence = texts(&d["evidence"]);

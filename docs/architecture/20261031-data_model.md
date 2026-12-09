@@ -185,6 +185,7 @@ $JANUS_HOME（默认 ~/.janus，权限 0700）
 | 77 | 每次尝试留下的报告和 diff 改叫「输出」：`artifacts` 表改名 `outputs`，事件 `artifact.created` 改为 `output.created`，每个 Run 的 `artifacts/` 目录改名 `outputs/`，表和这个 Run 的事件里记在它下面的路径跟着改（`artifacts_become_outputs`）。Artifacts 这个名字留给 Agent 发布的网页 |
 | 78 | 协作者写到看板上的消息不再有「阻塞」（`board.posted` 的 `kind` 只剩 `progress` 和 `note`），要等决定的用 `janus.ask`；已有的 `blocker` 改为 `note` |
 | 79 | 交付的每条证据把所属子任务写进 `task` 字段，`text` 只留证据本身；已有交付里以「任务 id：」开头的证据把 id 移进字段，没有 id 的保持原样（`delivery_evidence_names_its_task`） |
+| 80 | 每个完成的独立验证都在 `task.succeeded` 里记下 `verdict`，应用只读它；2026-11-18 之前没记的，按当时的规则补上：结论前最后一版验收标准（`orchestration.accepted`，返工的 `task.reopened` 改过的以它为准）里有没达到的检查、或检查少于标准时为 `rejected`，否则为 `approved`（`verifications_record_their_verdict`） |
 
 <a id="snapshots"></a>
 ## Run 快照

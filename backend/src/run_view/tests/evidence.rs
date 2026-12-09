@@ -26,6 +26,7 @@ fn a_tasks_checks_pair_with_its_criteria_and_its_verifier_concludes_on_it() {
     log.add(ev("attempt.started").to("researcher").task("V2").attempt(1).data(json!({ "session": "s3" })));
     log.add(ev("task.succeeded").task("V2").attempt(1).data(json!({
         "summary": "没问题", "evidence": [], "checks": [{ "criterion": "测试通过", "passed": true, "evidence": "跑过" }],
+        "verdict": "approved",
     })));
     let v = log.view();
     let e = &v.evidence["T2"];

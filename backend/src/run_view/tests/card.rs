@@ -72,7 +72,11 @@ fn each_member_says_what_it_is_on_and_how_its_work_went() {
     assert_eq!(r[3].line, "负责人没有给它派子任务");
     assert!(r[1].stats.is_none(), "nothing ended yet");
 
+    // Its result being checked, or found short and about to be fixed, it is still on the task.
+    log.add(ev("verification.started").task("T1").attempt(1));
+    assert_eq!(rows(&log)[1].line, "T1 调研");
     log.add(ev("verification.failed").task("T1").attempt(1));
+    assert_eq!(rows(&log)[1].line, "T1 调研");
     log.add(ev("task.succeeded").task("T1").attempt(1).data(json!({ "summary": "好了", "checks": [] })));
     let r = rows(&log);
     assert_eq!(r[1].line, "派给它的子任务都做完了");

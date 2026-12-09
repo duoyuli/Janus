@@ -511,6 +511,11 @@ pub const MIGRATIONS: &[Migration] = &[
         name: "交付的每条证据把所属子任务写进单独的字段（task），不再写在文字前面：已有交付里「T1：…」开头的证据，把子任务移到字段里",
         steps: &[Step::Custom(steps::runs::delivery_evidence_names_its_task)],
     },
+    Migration {
+        version: 80,
+        name: "每个完成的独立验证都在结论里记下判定（verdict），应用只读不再自己判断：以前没记的，按当时的规则补上（验收标准里有没达到的或检查少于标准时为「需要修改」，否则为「通过」）",
+        steps: &[Step::Custom(steps::runs::verifications_record_their_verdict)],
+    },
 ];
 
 /// The data version this build reads and writes.

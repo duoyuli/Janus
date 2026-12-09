@@ -338,7 +338,7 @@ fn artifacts_of_attempts_become_outputs() {
     conn.pragma_update(None, "user_version", 76).unwrap();
     drop(conn);
     let (_, report) = open(&path).unwrap();
-    assert_eq!(report.applied.iter().map(|a| (a.0, a.2)).collect::<Vec<_>>(), [(77, 0), (78, 0), (79, 0)]);
+    assert_eq!(report.applied.iter().map(|a| (a.0, a.2)).collect::<Vec<_>>(), [(77, 0), (78, 0), (79, 0), (80, 0)]);
     assert_eq!(std::fs::read_to_string(&new_report).unwrap(), "done");
 }
 
@@ -402,4 +402,55 @@ fn delivery_evidence_names_its_task_apart() {
     let e = serde_json::from_str::<serde_json::Value>(&data).unwrap()["evidence"].clone();
     assert_eq!(e[0], json!({ "task": "T1", "text": "cargo test 通过：12 个", "seq": 3 }));
     assert_eq!(e[1], json!({ "text": "整体：没有子任务", "seq": 4 }));
+}
+
+/// Version 80: a finished verification that kept no verdict takes the one judged from its checks
+/// against its criteria (as a rework revised them); a recorded verdict and other tasks stay.
+#[test]
+fn verifications_from_before_get_their_verdict() {
+    let path = temp_path("verification-verdicts");
+    drop(open(&path).unwrap());
+    let conn = Connection::open(&path).unwrap();
+    conn.execute(
+        "INSERT INTO runs (id, kind, goal, cwd, config, status, created_at) VALUES ('r', 'goal', 'g', '/w', '{}', 'delivered', 0)",
+        [],
+    )
+    .unwrap();
+    let tasks = json!({ "tasks": [
+        { "id": "T1", "accept": ["a"] },
+        { "id": "V1", "verifies": "T1", "accept": ["a"] },
+        { "id": "V2", "verifies": "T1", "accept": ["a"] },
+        { "id": "V3", "verifies": "T1", "accept": ["a"] },
+    ] });
+    let ok = json!([{ "criterion": "a", "passed": true }]);
+    let events = [
+        (1, "orchestration.accepted", None, tasks),
+        (2, "task.succeeded", Some("T1"), json!({ "checks": [] })),
+        (3, "task.succeeded", Some("V1"), json!({ "checks": ok })),
+        (4, "task.succeeded", Some("V2"), json!({ "checks": [{ "criterion": "a", "passed": false }] })),
+        // Reworked with a second criterion, then checked only against the first.
+        (5, "task.reopened", Some("V3"), json!({ "accept": ["a", "b"] })),
+        (6, "task.succeeded", Some("V3"), json!({ "checks": ok })),
+        (7, "task.succeeded", Some("V1"), json!({ "checks": [], "verdict": "inconclusive" })),
+    ];
+    for (seq, kind, task, data) in events {
+        conn.execute(
+            "INSERT INTO events (run_id, seq, ts, type, actor, task, text, data) VALUES ('r', ?1, 0, ?2, 'janus', ?3, 't', ?4)",
+            params![seq, kind, task, data.to_string()],
+        )
+        .unwrap();
+    }
+    rewind(&conn, 79);
+    drop(conn);
+    open(&path).unwrap();
+    let conn = Connection::open(&path).unwrap();
+    let verdict = |seq: i64| -> Option<String> {
+        conn.query_row("SELECT json_extract(data, '$.verdict') FROM events WHERE seq = ?1", params![seq], |r| r.get(0))
+            .unwrap()
+    };
+    assert_eq!(verdict(2), None, "not a verification");
+    assert_eq!(verdict(3).as_deref(), Some("approved"));
+    assert_eq!(verdict(4).as_deref(), Some("rejected"));
+    assert_eq!(verdict(6).as_deref(), Some("rejected"), "fewer checks than the revised criteria");
+    assert_eq!(verdict(7).as_deref(), Some("inconclusive"), "a recorded verdict stays");
 }

@@ -393,30 +393,14 @@ fn restored_task(
     let last_session = mine(EventKind::AttemptStarted)
         .last()
         .and_then(|e| e.data.as_ref().and_then(|d| d["session"].as_str().map(str::to_owned)));
-    let last_task_event = events
-        .iter()
-        .filter(|e| e.task.as_deref() == Some(id.as_str()))
-        .rfind(|e| {
-            matches!(
-                e.kind(),
-                EventKind::TaskSucceeded
-                    | EventKind::TaskFailed
-                    | EventKind::TaskBlocked
-                    | EventKind::TaskUnblocked
-                    | EventKind::TaskSkippedByDecision
-                    | EventKind::TaskReopened
-            )
-        })
-        .map(|e| e.kind());
     // Everything unfinished restarts from `pending`: the sessions and open requests of a
     // restart are gone, so a task that was waiting on a person cannot stay waiting.
-    let status = match last_task_event {
-        Some(EventKind::TaskSucceeded) => TaskStatus::Succeeded,
-        Some(EventKind::TaskFailed) => TaskStatus::Failed,
-        Some(EventKind::TaskBlocked) => TaskStatus::Blocked,
-        Some(EventKind::TaskSkippedByDecision) => TaskStatus::SkippedByDecision,
-        _ => TaskStatus::Pending,
-    };
+    let status = events
+        .iter()
+        .filter(|e| e.task.as_deref() == Some(id.as_str()))
+        .rev()
+        .find_map(|e| TaskStatus::after(e.kind()))
+        .unwrap_or(TaskStatus::Pending);
     // What a blocked task waits on: its failed dependency.
     let blocked = events.iter().rfind(|e| e.task.as_deref() == Some(id.as_str()) && e.kind() == EventKind::TaskBlocked);
     let blocked_by = blocked.and_then(|e| e.data.as_ref()?["dependency"].as_str()).map(str::to_owned);

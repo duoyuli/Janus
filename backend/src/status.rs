@@ -6,6 +6,7 @@
 //! allowed moves are stated once, in `can_transition_to`; a call that does not fit is a bug in the
 //! caller.
 
+use crate::events::EventKind;
 use crate::lang::Lang;
 use crate::wire::wire_enum;
 
@@ -306,6 +307,20 @@ impl TaskStatus {
                 | (Cancelled, Pending | SkippedByDecision)
                 | (SkippedByDecision, Pending)
         )
+    }
+
+    /// The status a task's event leaves it in, as the scheduler set it when it wrote the event;
+    /// `None` for an event that does not change it. Recovery and the app's view both read a
+    /// task's status this way, so a restart and a replay agree with the run as it went.
+    pub fn after(kind: EventKind) -> Option<TaskStatus> {
+        match kind {
+            EventKind::TaskSucceeded => Some(TaskStatus::Succeeded),
+            EventKind::TaskFailed => Some(TaskStatus::Failed),
+            EventKind::TaskBlocked => Some(TaskStatus::Blocked),
+            EventKind::TaskSkippedByDecision => Some(TaskStatus::SkippedByDecision),
+            EventKind::TaskUnblocked | EventKind::TaskReopened => Some(TaskStatus::Pending),
+            _ => None,
+        }
     }
 }
 
