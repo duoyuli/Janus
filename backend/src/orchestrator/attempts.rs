@@ -624,7 +624,7 @@ impl App {
             let mut st = run.st.lock().unwrap();
             match Run::task_mut(&mut st, id).filter(|t| t.on_attempt(attempt_id)) {
                 Some(t) => {
-                    t.set_phase(TaskPhase::Succeeded);
+                    t.set_phase(TaskPhase::Succeeded { seq: None });
                     t.result = Some(result.clone());
                     t.trace_gaps = gaps.clone();
                     true
@@ -673,7 +673,7 @@ impl App {
                 .data(succeeded_data),
         );
         if let Some(t) = Run::task_mut(&mut run.st.lock().unwrap(), id) {
-            t.last_success_seq = Some(seq);
+            t.success_recorded(seq);
         }
         self.recheck_verifications(run, id, n, seq);
         // The event above is the fact; a failed bookkeeping write must not turn it into a retry.

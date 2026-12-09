@@ -422,7 +422,7 @@ fn restored_task(
     let mut task = Task::new(def, agent, planned);
     // Rebuilding the board, not a transition: the event log already decided this state.
     task.restore(match status {
-        TaskStatus::Succeeded => TaskPhase::Succeeded,
+        TaskStatus::Succeeded => TaskPhase::Succeeded { seq: succeeded.map(|e| e.seq) },
         TaskStatus::Failed => TaskPhase::Failed,
         TaskStatus::Blocked => TaskPhase::Blocked { by: blocked_by.unwrap_or_default() },
         TaskStatus::SkippedByDecision => TaskPhase::SkippedByDecision {

@@ -554,7 +554,7 @@ impl App {
             let Some(t) = Run::task_mut(&mut st, task).filter(|t| t.status() == TaskStatus::Failed) else {
                 return Err(tr!(lang, "{task} 已经不在失败状态", "{task} is no longer failed"));
             };
-            t.set_phase(TaskPhase::Succeeded);
+            t.set_phase(TaskPhase::Succeeded { seq: None });
             t.result = Some(result.clone());
         }
         let mut event_data = json!({
@@ -572,7 +572,7 @@ impl App {
                 .data(event_data),
         );
         if let Some(t) = Run::task_mut(&mut run.st.lock().unwrap(), task) {
-            t.last_success_seq = Some(seq);
+            t.success_recorded(seq);
         }
         self.recheck_verifications(run, task, submitted.attempt.unwrap_or(0), seq);
         run.wake.notify_one();
@@ -599,13 +599,13 @@ impl App {
                 .tasks
                 .iter()
                 .filter(|v| v.def.verifies.as_deref() == Some(task) && v.def.id != task)
-                .filter(|v| v.status() == TaskStatus::Succeeded && v.last_success_seq.is_some_and(|s| s < seq))
+                .filter(|v| v.success_seq().is_some_and(|s| s < seq))
                 .map(|v| (v.def.id.clone(), task.to_string()))
                 .collect();
             let own = st.tasks.iter().find(|t| t.def.id == task).and_then(|t| t.def.verifies.clone());
             if let Some(target) = own
                 && let Some(tt) = st.tasks.iter().find(|t| t.def.id == target)
-                && (tt.status() != TaskStatus::Succeeded || tt.last_success_seq.is_some_and(|s| s > started))
+                && (tt.status() != TaskStatus::Succeeded || tt.success_seq().is_none_or(|s| s > started))
             {
                 stale.push((task.to_string(), target));
             }

@@ -674,8 +674,9 @@ fn a_tasks_state_carries_its_own_data() {
     let mut t = Task::new(def, "m1".into(), 0);
     t.set_phase(TaskPhase::Running { attempt: "a1".into() });
     assert!(t.on_attempt("a1") && !t.on_attempt("a0"));
-    t.set_phase(TaskPhase::Succeeded);
-    t.last_success_seq = Some(7);
+    t.set_phase(TaskPhase::Succeeded { seq: None });
+    assert_eq!(t.success_seq(), None, "not on record until its event is stored");
+    t.success_recorded(7);
     assert_eq!((t.attempt(), t.success_seq()), (None, Some(7)), "the attempt ends with the running state");
     t.set_phase(TaskPhase::Pending);
     assert_eq!(t.success_seq(), None, "reopened: not succeeded now");
@@ -686,6 +687,39 @@ fn a_tasks_state_carries_its_own_data() {
     assert_eq!(t.blocked_by(), None, "unblocked: nothing waits any more");
     t.set_phase(TaskPhase::SkippedByDecision { because: Some("T0".into()) });
     assert_eq!((t.status(), t.skipped_because()), (TaskStatus::SkippedByDecision, Some("T0")));
+}
+
+/// A verification checking reworked work again concludes after the lead planned more work on it:
+/// until its new conclusion is stored, that work is held back as planned before the verdict, not
+/// let through by the seq of its earlier conclusion.
+#[test]
+fn a_new_verdict_holds_back_work_planned_before_it_is_stored() {
+    let def = |id: &str, deps: &[&str], verifies: Option<&str>| TaskDef {
+        id: id.into(),
+        title: "t".into(),
+        desc: "d".into(),
+        deps: deps.iter().map(|d| d.to_string()).collect(),
+        accept: vec!["a".into()],
+        assignee: "m1".into(),
+        max_attempts: 2,
+        owns: vec![],
+        verifies: verifies.map(str::to_owned),
+        continues: None,
+    };
+    let mut v1 = Task::new(def("V1", &[], Some("T1")), "m2".into(), 1);
+    // Its first conclusion was stored at 5; it checks the reworked T1 again.
+    v1.set_phase(TaskPhase::Running { attempt: "a1".into() });
+    v1.set_phase(TaskPhase::Succeeded { seq: None });
+    v1.success_recorded(5);
+    v1.set_phase(TaskPhase::Pending);
+    v1.set_phase(TaskPhase::Running { attempt: "a2".into() });
+    // Planned at 10, after the first conclusion and before the second.
+    let d1 = Task::new(def("D1", &["V1"], None), "m1".into(), 10);
+    // The second conclusion rejects the work; its event is not stored yet.
+    v1.set_phase(TaskPhase::Succeeded { seq: None });
+    v1.result = Some(TaskResult { verdict: Some(Verdict::Rejected), ..TaskResult::default() });
+    let tasks = vec![v1, d1];
+    assert_eq!(DepGate::of(&tasks).holds(&tasks[1]), Some(("V1".into(), Some(Verdict::Rejected))));
 }
 
 /// A goal with a field this build does not know is refused rather than quietly done without it:

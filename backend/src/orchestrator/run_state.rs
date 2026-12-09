@@ -408,7 +408,12 @@ pub(super) enum TaskPhase {
     Blocked {
         by: String,
     },
-    Succeeded,
+    /// Done; `seq` is where its `task.succeeded` was stored, none in the moment between settling
+    /// it and storing that event. What a verification's verdict holds back is judged against it,
+    /// so an earlier success's seq never stands in for it.
+    Succeeded {
+        seq: Option<i64>,
+    },
     Failed,
     Cancelled,
     /// The lead dropped it with `cancel`; `because` is the upstream task whose cancellation took
@@ -424,7 +429,7 @@ impl TaskPhase {
             TaskPhase::Pending => TaskStatus::Pending,
             TaskPhase::Running { .. } => TaskStatus::Running,
             TaskPhase::Blocked { .. } => TaskStatus::Blocked,
-            TaskPhase::Succeeded => TaskStatus::Succeeded,
+            TaskPhase::Succeeded { .. } => TaskStatus::Succeeded,
             TaskPhase::Failed => TaskStatus::Failed,
             TaskPhase::Cancelled => TaskStatus::Cancelled,
             TaskPhase::SkippedByDecision { .. } => TaskStatus::SkippedByDecision,
@@ -443,7 +448,8 @@ pub(super) struct Task {
     pub(super) attempts: i64,
     pub(super) result: Option<TaskResult>,
     /// The seq of its latest `task.succeeded`: kept after it is reopened, since what others took
-    /// from that result is judged against it. Whether it is succeeded now is `status()`.
+    /// from that result is judged against it. Whether it is succeeded now, and where, is
+    /// `success_seq()`.
     pub(super) last_success_seq: Option<i64>,
     pub(super) outputs: Vec<Output>,
     /// Attempts made before the current retry budget started (a user retry).
@@ -554,7 +560,18 @@ impl Task {
 
     /// Where its current success was recorded; none unless it is succeeded now.
     pub(super) fn success_seq(&self) -> Option<i64> {
-        self.last_success_seq.filter(|_| self.phase == TaskPhase::Succeeded)
+        match self.phase {
+            TaskPhase::Succeeded { seq } => seq,
+            _ => None,
+        }
+    }
+
+    /// Its `task.succeeded` was stored at `seq`: the current success, and where it last succeeded.
+    pub(super) fn success_recorded(&mut self, seq: i64) {
+        if let TaskPhase::Succeeded { seq: at @ None } = &mut self.phase {
+            *at = Some(seq);
+        }
+        self.last_success_seq = Some(seq);
     }
 
     /// A finished independent verification's judgment of the task it verifies; `None` for any
@@ -673,7 +690,7 @@ impl DepGate {
                 .iter()
                 .filter_map(|t| {
                     let vd = t.verdict().filter(|vd| *vd != Verdict::Approved)?;
-                    Some((t.def.id.clone(), (vd, t.last_success_seq.unwrap_or(i64::MAX))))
+                    Some((t.def.id.clone(), (vd, t.success_seq().unwrap_or(i64::MAX))))
                 })
                 .collect(),
         }
