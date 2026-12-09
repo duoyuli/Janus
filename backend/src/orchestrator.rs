@@ -8,7 +8,8 @@
 //! session (a goal's lead, a chat, a Loop, a consolidation), `chat`, `loops` and `memory` are those kinds of run, `board`,
 //! `board_tools` and `board_entries` serve the `janus` MCP server, `mcp_server`, `mcp_router` and `mcp_client` the
 //! library's servers, `messages` routes messages, `attempts` runs a task's attempts, `turn` streams
-//! one prompt turn, `session` opens ACP sessions and `parking` closes idle ones, `prompts` writes
+//! one prompt turn (`steer` is what the person does to it, `agent_requests` what the agent asks,
+//! `edits` the files it changed), `session` opens ACP sessions and `parking` closes idle ones, `prompts` writes
 //! what sessions are told and reads their results, `merge` brings a worktree's result back, and
 //! `actions` applies what the person does and recovers runs after a restart.
 
@@ -40,6 +41,7 @@ use std::time::Duration;
 use tokio::sync::{Notify, broadcast, mpsc, oneshot};
 
 mod actions;
+mod agent_requests;
 mod attempts;
 mod board;
 mod board_entries;
@@ -48,6 +50,7 @@ mod board_views;
 mod calls;
 mod chat;
 mod conversation;
+mod edits;
 #[cfg(test)]
 mod flow_tests;
 mod hand_in;
@@ -75,6 +78,7 @@ mod prompts;
 mod queue;
 mod session;
 mod stats;
+mod steer;
 #[cfg(test)]
 mod testkit;
 #[cfg(test)]
@@ -84,6 +88,7 @@ mod views;
 
 use actions::Decision;
 pub use actions::{ActionReply, ActionRequest, InputAction, Refused, RunAction, SessionTarget};
+use agent_requests::*;
 use attempts::*;
 use board::*;
 use board_entries::*;
@@ -100,11 +105,11 @@ pub(crate) use report::delivery_text;
 use report::*;
 use resume::*;
 
+pub use agent_requests::cancelled_reply;
 pub use run_state::*;
 use session::*;
 #[cfg(test)]
 pub(crate) use testkit::{test_app, test_app_with};
-pub use turn::cancelled_reply;
 use turn::*;
 
 /// Everything `App` reads about where it lives and how it runs. Code reads these, never the
