@@ -158,7 +158,7 @@ fn a_verifiers_verdict_split_proposals_and_lead_conflicts() {
     let v2 = log.view();
     assert_eq!(v2.state.task("T1").unwrap().handoff, "parse() 返回 Result");
     assert_eq!(v2.state.task("V1").unwrap().status, TaskShown::Succeeded);
-    assert_eq!(v2.state.task("V1").unwrap().verdict.as_deref(), Some("rejected"));
+    assert_eq!(v2.state.task("V1").unwrap().verdict, Some(Verdict::Rejected));
     assert_eq!(v2.state.run.status, Some(RunStatus::Running));
     assert!(!v2.board.open.iter().any(|o| o.kind == OpenKind::SplitRequest));
 }

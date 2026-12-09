@@ -123,7 +123,7 @@ impl SessionTurn {
             EventKind::ControlTaken => SessionTurn { person: true, idle: self.idle },
             EventKind::SessionInterrupted if truthy(&d["finish"]) => self,
             EventKind::SessionInterrupted => SessionTurn { person: true, idle: self.idle },
-            EventKind::AgentStatus if d["turn"] == "idle" => self.with_idle(true),
+            EventKind::AgentStatus if turn_over(d) => self.with_idle(true),
             EventKind::UserMessage | EventKind::MessageRouted if delivery_of(d) == Some(Delivery::Prompt) => {
                 self.with_idle(false)
             }
@@ -310,7 +310,7 @@ pub struct TaskView {
     pub verifies: String,
     pub continues: String,
     pub handoff: String,
-    pub verdict: Option<String>,
+    pub verdict: Option<Verdict>,
     /// Where the finished result disagrees with what the task left in the workspace.
     pub trace_gaps: Vec<String>,
 }
@@ -1005,7 +1005,7 @@ impl RunState {
         }
         // A chat (or a Loop) waiting for the next message is its normal state, not
         // something to handle.
-        if d["turn"] == "idle" && !single {
+        if turn_over(d) && !single {
             if let Some(id) = t {
                 let x = self.task_mut(id).expect("task");
                 x.session = x.session.map(|s| s.after(e, d));

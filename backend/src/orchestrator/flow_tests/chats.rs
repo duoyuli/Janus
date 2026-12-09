@@ -32,7 +32,9 @@ async fn a_chat_talks_with_one_employee_in_its_own_directory() {
     with_library_server(&h).await;
     let id = h.app.create_chat(NewChat { role: "m1".into(), ..NewChat::default() }).await.unwrap();
     wait_until(&h.app, &id, "the session waiting for the person", |evs| {
-        evs.iter().any(|e| e.kind.as_str() == "agent.status" && e.data.as_ref().is_some_and(|d| d["turn"] == "idle"))
+        evs.iter().any(|e| {
+            e.kind.as_str() == "agent.status" && e.data.as_ref().is_some_and(|d| d["phase"] == "waiting_for_input")
+        })
     })
     .await;
     assert!(h.calls().contains("chat session"), "the session opens before anything is said");
@@ -88,7 +90,8 @@ async fn a_chat_talks_with_one_employee_in_its_own_directory() {
     assert!(
         events(&h.app, &id)
             .iter()
-            .any(|e| e.kind.as_str() == "agent.status" && e.data.as_ref().is_some_and(|d| d["turn"] == "idle")),
+            .any(|e| e.kind.as_str() == "agent.status"
+                && e.data.as_ref().is_some_and(|d| d["phase"] == "waiting_for_input")),
         "after each turn the session waits for the person"
     );
 

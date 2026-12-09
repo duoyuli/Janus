@@ -629,18 +629,6 @@ wire_enum! {
     }
 }
 
-wire_enum! {
-    /// Why an ended task runs again, as `task.reopened` records it (`data.reason`).
-    pub(crate) enum ReopenReason {
-        /// The lead's `retry`.
-        LeadRetry = "lead.retry",
-        /// Dropped only because an upstream task was cancelled; it comes back with that task's retry.
-        UpstreamRetry = "upstream.retry",
-        /// A verification whose target the lead retried: its verdict was about the old result.
-        TargetReworked = "target.reworked",
-    }
-}
-
 /// How the next attempt of a task that had ended starts: what the lead's `retry` asked for, or a
 /// verification checking its reworked target again. Rebuilt from `task.reopened` on resume.
 #[derive(Clone, Debug, PartialEq, Eq)]

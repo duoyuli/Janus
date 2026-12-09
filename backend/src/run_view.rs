@@ -37,6 +37,7 @@ mod words;
 
 use crate::db::Event;
 use crate::events::{Delivery, EventKind, OutputKind, PromptChannel};
+use crate::evidence::Verdict;
 use crate::lang::Lang;
 use crate::status::{AgentPhase, RunKind, RunStatus, StatusNote};
 use crate::wire::wire_enum;
@@ -613,8 +614,14 @@ fn truthy(v: &Value) -> bool {
 }
 
 /// A verdict an independent verification may give.
-fn verdict(v: &Value) -> Option<String> {
-    v.as_str().filter(|s| ["approved", "rejected", "inconclusive"].contains(s)).map(str::to_owned)
+fn verdict(v: &Value) -> Option<Verdict> {
+    v.as_str().and_then(Verdict::parse)
+}
+
+/// Whether an `agent.status` says the session's turn is over and it waits for the next message:
+/// Janus writes `waiting_for_input` only then.
+pub(super) fn turn_over(d: &Value) -> bool {
+    d["phase"].as_str().and_then(AgentPhase::parse) == Some(AgentPhase::WaitingForInput)
 }
 
 /// How a message went into a session (`messages::Delivery`).

@@ -137,7 +137,7 @@ impl App {
                     self.emit(
                         run,
                         ev(EventKind::AgentStatus, "lead", StatusNote::SessionOpen.text(Lang::Zh, 0)).data(
-                            json!({ "phase": AgentPhase::WaitingForInput, "turn": "idle", "note": StatusNote::SessionOpen }),
+                            json!({ "phase": AgentPhase::WaitingForInput, "note": StatusNote::SessionOpen }),
                         ),
                     );
                 }

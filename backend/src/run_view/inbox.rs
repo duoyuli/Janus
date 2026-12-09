@@ -12,6 +12,45 @@ use crate::lang::{Lang, tr};
 use crate::status::{RunKind, RunStatus};
 use serde::Serialize;
 
+/// What an inbox entry is about: one of the run's open items, a delivery's stage, or what the
+/// run's own record asks. It goes out as one string (the open item's kind, or its own).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum InboxKind {
+    Open(OpenKind),
+    /// A delivery waiting for acceptance.
+    Delivered,
+    /// A delivery whose result did not reach the person's branch.
+    MergeBlocked,
+    /// The person interrupted the lead; what the turn changed is not delivered yet.
+    Held,
+    Interrupted,
+    Failed,
+    /// A consolidation of the team memory to look at.
+    Dream,
+    DreamFailed,
+}
+
+impl InboxKind {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            InboxKind::Open(k) => k.as_str(),
+            InboxKind::Delivered => "delivered",
+            InboxKind::MergeBlocked => "merge_blocked",
+            InboxKind::Held => "held",
+            InboxKind::Interrupted => "interrupted",
+            InboxKind::Failed => "failed",
+            InboxKind::Dream => "dream",
+            InboxKind::DreamFailed => "dream_failed",
+        }
+    }
+}
+
+impl Serialize for InboxKind {
+    fn serialize<S: serde::Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
+        s.serialize_str(self.as_str())
+    }
+}
+
 /// One thing waiting on the person.
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -26,9 +65,7 @@ pub struct InboxEntry {
     /// The run's workspace, by id, and its name now (a chat's entries say they are a chat).
     pub workspace: String,
     pub workspace_name: String,
-    /// What it is: an open item's kind (`OpenKind`), or `delivered`, `merge_blocked`, `held`,
-    /// `interrupted`, `failed`, `dream`, `dream_failed`.
-    pub kind: String,
+    pub kind: InboxKind,
     /// The kind in a word or two, for a badge.
     pub label: String,
     pub title: String,
@@ -102,29 +139,31 @@ impl Candidate<'_> {
 /// read), and what its record asks.
 pub fn inbox_entries(c: &Candidate<'_>, asks: Option<&Asks>, words: &Words) -> Vec<InboxEntry> {
     let row = c.row;
-    let entry = |what: &str, label: String, title: String, text: String, sub: String, ts: i64| InboxEntry {
-        key: format!("{}/{what}", row.id),
-        run: row.id.clone(),
-        run_kind: row.kind,
-        goal: row.goal.clone(),
-        run_title: super::row_title(row, words.lang),
-        workspace: super::text(&row.config["workspace"]["id"]),
-        workspace_name: c.workspace_name.clone(),
-        kind: what.split('-').next().unwrap_or(what).to_string(),
-        label,
-        title,
-        text,
-        sub,
-        ts,
-        can_wait: true,
-        actions: vec![],
-        snoozed_until: None,
-    };
+    let entry =
+        |kind: InboxKind, what: &str, label: String, title: String, text: String, sub: String, ts: i64| InboxEntry {
+            key: format!("{}/{what}", row.id),
+            run: row.id.clone(),
+            run_kind: row.kind,
+            goal: row.goal.clone(),
+            run_title: super::row_title(row, words.lang),
+            workspace: super::text(&row.config["workspace"]["id"]),
+            workspace_name: c.workspace_name.clone(),
+            kind,
+            label,
+            title,
+            text,
+            sub,
+            ts,
+            can_wait: true,
+            actions: vec![],
+            snoozed_until: None,
+        };
     let l = words.lang;
     let mut out = vec![];
     if let Some(v) = asks {
         for f in &v.open {
             let mut e = entry(
+                InboxKind::Open(f.kind),
                 &f.key,
                 f.label.clone(),
                 f.title.clone(),
@@ -132,7 +171,6 @@ pub fn inbox_entries(c: &Candidate<'_>, asks: Option<&Asks>, words: &Words) -> V
                 f.sub.clone(),
                 f.ts.unwrap_or(row.created_at),
             );
-            e.kind = f.kind.as_str().into();
             e.can_wait = matches!(f.kind, OpenKind::LeadStall | OpenKind::LoopTouched | OpenKind::LoopFailed)
                 || (f.kind == OpenKind::Question && f.tasks.is_empty());
             e.actions = f.actions.clone();
@@ -160,7 +198,15 @@ pub fn inbox_entries(c: &Candidate<'_>, asks: Option<&Asks>, words: &Words) -> V
                         tr!(l, "需要你看的 {} 件", "To look at: {}", review.signals.len())
                     };
                     let label = l.pick("等你验收", "Ready to Accept").into();
-                    out.push(entry(&format!("delivered-{n}"), label, title, first_line, sub, r.ts));
+                    out.push(entry(
+                        InboxKind::Delivered,
+                        &format!("delivered-{n}"),
+                        label,
+                        title,
+                        first_line,
+                        sub,
+                        r.ts,
+                    ));
                 }
                 ReviewStage::Blocked => {
                     let sub = if review.conflict {
@@ -177,9 +223,18 @@ pub fn inbox_entries(c: &Candidate<'_>, asks: Option<&Asks>, words: &Words) -> V
                     let title = l.pick("结果没进你的分支", "The result is not on your branch").into();
                     let label = l.pick("结果没进分支", "Not on branch").into();
                     let note = super::text(&r.d["merge"]["note"]);
-                    out.push(entry(&format!("merge_blocked-{n}"), label, title, note, sub.into(), r.ts));
+                    out.push(entry(
+                        InboxKind::MergeBlocked,
+                        &format!("merge_blocked-{n}"),
+                        label,
+                        title,
+                        note,
+                        sub.into(),
+                        r.ts,
+                    ));
                 }
                 ReviewStage::Held => out.push(entry(
+                    InboxKind::Held,
                     &format!("held-{n}"),
                     l.pick("等你决定", "Your call").into(),
                     l.pick("你打断了负责人", "You interrupted the lead").into(),
@@ -199,6 +254,7 @@ pub fn inbox_entries(c: &Candidate<'_>, asks: Option<&Asks>, words: &Words) -> V
         // A consolidation of the team memory asks only to be looked at, and is ignored once seen.
         // @project-doc docs/domains/20261123-team_memory.md#memory_review
         (RunKind::Dream, RunStatus::Delivered) => out.push(entry(
+            InboxKind::Dream,
             "dream",
             l.pick("整理好了", "Consolidated").into(),
             l.pick("团队记忆整理好了", "Team memory consolidated").into(),
@@ -207,6 +263,7 @@ pub fn inbox_entries(c: &Candidate<'_>, asks: Option<&Asks>, words: &Words) -> V
             at,
         )),
         (RunKind::Dream, RunStatus::Interrupted | RunStatus::Failed) => out.push(entry(
+            InboxKind::DreamFailed,
             "dream_failed",
             l.pick("没整理完", "Not finished").into(),
             l.pick("团队记忆没整理完", "Team memory not fully consolidated").into(),
@@ -219,6 +276,7 @@ pub fn inbox_entries(c: &Candidate<'_>, asks: Option<&Asks>, words: &Words) -> V
             at,
         )),
         (RunKind::Goal, RunStatus::Interrupted) => out.push(entry(
+            InboxKind::Interrupted,
             "interrupted",
             l.pick("已中断", "Interrupted").into(),
             l.pick("已中断，可以从中断处继续", "Interrupted and ready to resume").into(),
@@ -227,6 +285,7 @@ pub fn inbox_entries(c: &Candidate<'_>, asks: Option<&Asks>, words: &Words) -> V
             at,
         )),
         (RunKind::Goal, RunStatus::Failed) => out.push(entry(
+            InboxKind::Failed,
             "failed",
             l.pick("失败了", "Failed").into(),
             l.pick("失败了，可以从中断处继续", "Failed and ready to resume").into(),

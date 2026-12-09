@@ -272,7 +272,7 @@ impl App {
                 ev(EventKind::QuestionAnswered, "lead", format!("负责人回答：{}", clip(text, 40)))
                     .task(task)
                     .to(&agent)
-                    .data(json!({ "key": key, "answer": text, "via": "lead" })),
+                    .data(json!({ "key": key, "answer": text })),
             );
             self.resolve(run, &key, Decision::Answer { answer: text.to_string(), note: String::new() })
                 .map_err(|e| format!("{e:#}"))?;

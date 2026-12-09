@@ -8,7 +8,7 @@
 use super::turns::Row;
 use super::{MsgView, RunState, Tone, data, list, text, truthy};
 use crate::db::Event;
-use crate::events::{Delivery, EventKind};
+use crate::events::{Delivery, EventKind, ReopenReason};
 use crate::lang::{Lang, tr};
 use crate::text::{compact, num};
 use serde::Serialize;
@@ -322,11 +322,13 @@ fn attempt_note(d: &Value, task: Option<&str>, l: Lang) -> String {
         );
     }
     let r = &d["reopen"];
-    match r["reason"].as_str().unwrap_or("") {
-        "lead.retry" if truthy(&r["from"]) => {
+    match r["reason"].as_str().and_then(ReopenReason::parse) {
+        Some(ReopenReason::LeadRetry) if truthy(&r["from"]) => {
             parts.push(tr!(l, "按 {} 的意见返工", "Rework on {}'s findings", text(&r["from"])));
         }
-        "target.reworked" => parts.push(tr!(l, "{} 返工后复审", "Re-check after {} was reworked", text(&r["target"]))),
+        Some(ReopenReason::TargetReworked) => {
+            parts.push(tr!(l, "{} 返工后复审", "Re-check after {} was reworked", text(&r["target"])))
+        }
         _ => {}
     }
     parts.iter().map(|p| format!(" · {p}")).collect()
@@ -382,13 +384,7 @@ pub(super) fn pending(st: &RunState, task: Option<&str>, agent: Option<&str>, l:
             let (label, tone) = label(m.delivery)?;
             Some((
                 m.seq,
-                Pending {
-                    id: m.id.clone(),
-                    text: m.text.clone(),
-                    delivery: m.delivery,
-                    label: label.into(),
-                    tone,
-                },
+                Pending { id: m.id.clone(), text: m.text.clone(), delivery: m.delivery, label: label.into(), tone },
             ))
         })
         .collect();

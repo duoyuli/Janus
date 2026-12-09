@@ -556,7 +556,7 @@ fn cards_say_how_they_are_answered() {
     assert!(a.reply.is_none() && !a.actions.is_empty(), "an approval is answered with its actions");
 
     // A session that waits on the person takes the text as a message to that session.
-    log.add(ev("agent.status").actor("lead").data(json!({ "phase": "waiting_for_input", "turn": "idle" })));
+    log.add(ev("agent.status").actor("lead").data(json!({ "phase": "waiting_for_input" })));
     let v = log.view();
     let s = v.cards.iter().find(|c| c.kind == CardKind::Session).and_then(|c| c.reply.as_ref()).expect("its reply");
     assert_eq!(s.body, json!({ "type": "message", "task": "", "agent": "lead", "text": "" }));
@@ -612,7 +612,7 @@ fn janus_status_reads_in_the_readers_language() {
         ev("agent.status")
             .actor("lead")
             .text("目标已完成，可以继续对话或设置新的目标")
-            .data(json!({ "phase": "waiting_for_input", "turn": "idle", "note": "goal_done" })),
+            .data(json!({ "phase": "waiting_for_input", "note": "goal_done" })),
     );
     let done = log.events.len() as i64;
     // Written before notes were typed: shown as it was written.
@@ -620,7 +620,7 @@ fn janus_status_reads_in_the_readers_language() {
         ev("agent.status")
             .actor("lead")
             .text("这一轮已结束，等待你的消息")
-            .data(json!({ "phase": "waiting_for_input", "turn": "idle" })),
+            .data(json!({ "phase": "waiting_for_input" })),
     );
     let plain = log.events.len() as i64;
 

@@ -37,11 +37,14 @@ pub(super) fn needs_lead(e: &Event) -> bool {
         // A result that disagrees with the workspace, or an independent verification that rejected/questioned the target.
         EventKind::TaskSucceeded => {
             field("traceGaps").as_array().is_some_and(|g| !g.is_empty())
-                || matches!(field("verdict").as_str(), Some("rejected" | "inconclusive"))
+                || matches!(
+                    field("verdict").as_str().and_then(Verdict::parse),
+                    Some(Verdict::Rejected | Verdict::Inconclusive)
+                )
         }
         // The person's answer, to the lead's own question or to a collaborator's; not the lead's,
         // and not one the lead was sent as a message.
-        EventKind::QuestionAnswered => field("via") != "lead" && field("asMessage") != true,
+        EventKind::QuestionAnswered => e.actor != "lead" && field("asMessage") != true,
         _ => false,
     }
 }
@@ -269,7 +272,7 @@ pub(super) fn board_entry(run: &Run, e: &Event) -> Option<String> {
             }
         }
         // A collaborator's question the person answered in its session: the lead must not answer again.
-        EventKind::QuestionAnswered if d["via"] != "lead" => {
+        EventKind::QuestionAnswered if e.actor != "lead" => {
             let answer = d["answer"].as_str().unwrap_or("");
             let note = answer_note(lang, &d);
             tr!(

@@ -173,7 +173,7 @@ fn rows(accept: &[String], checks: &[Value], l: crate::lang::Lang, table: &mut C
 
 fn verification(v: &TaskView, w: &Words, table: &mut CheckTable) -> VerificationView {
     // The verdict Janus recorded with the conclusion (`task.succeeded`); the view does not judge.
-    let verdict = v.verdict.as_deref().and_then(Verdict::parse).filter(|_| v.status == TaskShown::Succeeded);
+    let verdict = v.verdict.filter(|_| v.status == TaskShown::Succeeded);
     VerificationView {
         task: v.id.clone(),
         status: v.status,
@@ -246,7 +246,9 @@ fn acceptance_row(r: &Value, w: &Words, table: &mut CheckTable) -> AcceptanceRow
         .filter(|v| !text(&v["task"]).is_empty())
         .map(|v| {
             let mut v = v.clone();
-            let passed = v["passed"].as_bool().unwrap_or(v["verdict"] == "approved");
+            let passed = v["passed"]
+                .as_bool()
+                .unwrap_or(v["verdict"].as_str().and_then(Verdict::parse) == Some(Verdict::Approved));
             v["passed"] = passed.into();
             v["lines"] = table.lines(list(&v["checks"]), l).into();
             if let Some(o) = v.as_object_mut() {

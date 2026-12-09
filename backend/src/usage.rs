@@ -24,7 +24,7 @@
 //!   and its reminders change nothing.
 
 use crate::db::Event;
-use crate::events::EventKind;
+use crate::events::{EventKind, ReopenReason};
 use crate::lang::Lang;
 use serde::Serialize;
 use serde_json::Value;
@@ -830,7 +830,8 @@ impl Scan {
                 {
                     self.attempt(task, n, &actor, e.ts);
                     if let Some(a) = self.attempts.get_mut(&(task.clone(), n)) {
-                        a.sent_back = data["reopen"]["reason"] == "lead.retry";
+                        a.sent_back = data["reopen"]["reason"].as_str().and_then(ReopenReason::parse)
+                            == Some(ReopenReason::LeadRetry);
                         a.restarted = data["brokeOff"] == crate::orchestrator::BrokeOff::RESTART;
                     }
                 }

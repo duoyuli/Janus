@@ -360,7 +360,7 @@ async fn sessions_show_what_the_agent_shows_and_take_its_controls() {
         e.iter().any(|e| {
             e.kind.as_str() == "agent.status"
                 && e.task.as_deref() == Some("T1")
-                && e.data.as_ref().unwrap()["turn"] == "idle"
+                && e.data.as_ref().unwrap()["phase"] == "waiting_for_input"
         })
     })
     .await;

@@ -158,6 +158,18 @@ impl OutputKind {
 }
 
 wire_enum! {
+    /// Why an ended task runs again, as `task.reopened` records it (`data.reason`).
+    pub enum ReopenReason {
+        /// The lead's `retry`.
+        LeadRetry = "lead.retry",
+        /// Dropped only because an upstream task was cancelled; it comes back with that task's retry.
+        UpstreamRetry = "upstream.retry",
+        /// A verification whose target the lead retried: its verdict was about the old result.
+        TargetReworked = "target.reworked",
+    }
+}
+
+wire_enum! {
     /// What a prompt Janus records for a session is (`session.prompt`, `data.channel`): a part of
     /// the system layer, or a prompt sent into the session and why.
     pub enum PromptChannel {

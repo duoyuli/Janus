@@ -882,7 +882,9 @@ fn delivered_line(c: &Ctx<'_>, d: &Value) -> Option<Line> {
             let by = if m.by == "lead" { l.pick("负责人 · ", "Lead · ") } else { "" };
             let how = match m.delivery {
                 Delivery::Next => l.pick("留言 · 这次会话开始时已带上", "Note · Delivered when this session started"),
-                Delivery::Interrupt => l.pick("插话 · 打断上一轮后立刻送达", "Interrupted the previous turn and delivered"),
+                Delivery::Interrupt => {
+                    l.pick("插话 · 打断上一轮后立刻送达", "Interrupted the previous turn and delivered")
+                }
                 _ => l.pick("排队 · 这一轮结束后发送", "Queued · Sends after this turn"),
             };
             bubble(&m.text, m.images.clone(), taken_back(m, l).unwrap_or(format!("{by}{how}")), false)

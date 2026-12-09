@@ -567,7 +567,7 @@ impl App {
         self.emit(
             run,
             ev(EventKind::AgentStatus, "lead", StatusNote::GoalDone.text(Lang::Zh, 0))
-                .data(json!({ "phase": AgentPhase::WaitingForInput, "turn": "idle", "note": StatusNote::GoalDone })),
+                .data(json!({ "phase": AgentPhase::WaitingForInput, "note": StatusNote::GoalDone })),
         );
     }
 
@@ -794,7 +794,7 @@ impl App {
         self.emit(
             run,
             ev(EventKind::AgentStatus, "lead", StatusNote::TurnOver.text(Lang::Zh, 0))
-                .data(json!({ "phase": AgentPhase::WaitingForInput, "turn": "idle", "note": StatusNote::TurnOver })),
+                .data(json!({ "phase": AgentPhase::WaitingForInput, "note": StatusNote::TurnOver })),
         );
     }
 }

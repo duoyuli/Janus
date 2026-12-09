@@ -148,9 +148,9 @@ impl App {
         let (agent, task, n) = (ctx.agent, ctx.task.unwrap_or_default(), ctx.attempt.unwrap_or(0));
         self.emit(
             run,
-            ev(EventKind::AgentStatus, agent, StatusNote::TurnOverTakenOver.text(Lang::Zh, 0)).scope(ctx).data(
-                json!({ "phase": AgentPhase::WaitingForInput, "turn": "idle", "note": StatusNote::TurnOverTakenOver }),
-            ),
+            ev(EventKind::AgentStatus, agent, StatusNote::TurnOverTakenOver.text(Lang::Zh, 0))
+                .scope(ctx)
+                .data(json!({ "phase": AgentPhase::WaitingForInput, "note": StatusNote::TurnOverTakenOver })),
         );
         loop {
             match ctl.rx.recv().await {

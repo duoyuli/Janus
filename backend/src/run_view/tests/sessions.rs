@@ -53,7 +53,7 @@ fn a_chat_always_takes_the_next_message() {
         ev("agent.status")
             .actor("lead")
             .text("这一轮已结束，等待你的消息")
-            .data(json!({ "phase": "waiting_for_input", "turn": "idle" })),
+            .data(json!({ "phase": "waiting_for_input" })),
     );
     let stopped = session(&log, "agent:lead", true, false);
     assert!(!stopped.human);

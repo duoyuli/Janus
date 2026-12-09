@@ -83,8 +83,8 @@ fn the_inbox_takes_the_persons_items_from_a_live_run() {
     log.add(ev("board.posted").actor("m1").task("T1").data(json!({ "kind": "note", "text": "缺少测试账号" })));
     let e = entries(&log, RunStatus::Running);
     assert_eq!(e.len(), 2);
-    let approval = e.iter().find(|x| x.kind == "approval").unwrap();
-    let decision = e.iter().find(|x| x.kind == "question").unwrap();
+    let approval = e.iter().find(|x| x.kind.as_str() == "approval").unwrap();
+    let decision = e.iter().find(|x| x.kind.as_str() == "question").unwrap();
     assert!(!approval.can_wait && approval.text == "npm publish" && approval.workspace_name == "商城");
     assert!(decision.can_wait && decision.ts == 1_004_000);
     assert!(e.iter().all(|x| x.key.starts_with("r1/") && x.goal == "上线支付页" && x.workspace == "w1"));
@@ -97,7 +97,7 @@ fn a_finished_run_asks_for_a_final_word() {
     let stopped = row_entries("r3", RunKind::Goal, RunStatus::Interrupted);
     assert!(stopped.len() == 1 && stopped[0].can_wait && stopped[0].key == "r3/interrupted");
     assert_eq!(stopped[0].title, "已中断，可以从中断处继续");
-    assert_eq!(row_entries("r3", RunKind::Goal, RunStatus::Failed)[0].kind, "failed");
+    assert_eq!(row_entries("r3", RunKind::Goal, RunStatus::Failed)[0].kind.as_str(), "failed");
     assert!(row_entries("r4", RunKind::Goal, RunStatus::Accepted).is_empty());
     assert!(row_entries("r5", RunKind::Goal, RunStatus::Cancelled).is_empty());
 }
@@ -114,7 +114,7 @@ fn resting_loops_and_chats_ask_nothing() {
 /// whichever of the two events comes first. Before the delivery, a turn that ends still asks.
 #[test]
 fn a_delivered_run_asks_once_not_also_for_a_reply() {
-    let idle = json!({ "phase": "waiting_for_input", "turn": "idle" });
+    let idle = json!({ "phase": "waiting_for_input" });
     let mut asking = start();
     asking.add(ev("agent.status").actor("lead").data(idle.clone()));
     assert_eq!(kinds(&entries(&asking, RunStatus::Running)), ["session"]);
@@ -158,7 +158,7 @@ fn the_inbox_asks_for_a_delivery_by_its_stage() {
     let mut held = first.clone();
     ask(&mut held, "再查");
     held.add(ev("session.interrupted").actor("user").to("lead"));
-    held.add(ev("agent.status").actor("lead").data(json!({ "phase": "waiting_for_input", "turn": "idle" })));
+    held.add(ev("agent.status").actor("lead").data(json!({ "phase": "waiting_for_input" })));
     assert_eq!(kinds(&entries(&held, RunStatus::Delivered)), ["held"]);
     let mut conflict = start();
     delivered(&mut conflict, json!({ "merge": { "state": "conflict", "note": "仍然冲突" } }));
@@ -195,7 +195,7 @@ fn plain_choices_can_be_answered_from_the_inbox() {
             .data(json!({ "key": "i-1", "message": "账号", "schema": { "type": "object" } })),
     );
     let e = entries(&log, RunStatus::Running);
-    let approval = e.iter().find(|x| x.kind == "approval").unwrap();
+    let approval = e.iter().find(|x| x.kind.as_str() == "approval").unwrap();
     assert_eq!(approval.title, "「实现者」等你拍板", "named like the request card");
     assert_eq!(approval.sub, "T1 · 清理旧构建");
     let labels: Vec<&str> = approval.actions.iter().map(|a| a.label.as_str()).collect();
@@ -210,7 +210,7 @@ fn plain_choices_can_be_answered_from_the_inbox() {
     );
     assert!(a[2].body["allow"] == false && a[2].body["label"] == "Reject", "the agent's own words go back");
     assert!(a[1].help.contains("不再询问") && a[1].help.contains("Always allow"), "{}", a[1].help);
-    let decision = e.iter().find(|x| x.kind == "question").unwrap();
+    let decision = e.iter().find(|x| x.kind.as_str() == "question").unwrap();
     assert_eq!(decision.title, "负责人等你拍板：先上哪个地区？");
     assert_eq!(decision.actions.iter().map(|a| a.label.as_str()).collect::<Vec<_>>(), ["国内", "海外"]);
     assert!(
@@ -227,13 +227,13 @@ fn plain_choices_can_be_answered_from_the_inbox() {
     assert!(form.actions.is_empty(), "a form opens the run");
     assert_eq!(form.title, "「实现者」需要你填一张表");
     let en = entries_in(&log, RunStatus::Running, Lang::En);
-    let approval = en.iter().find(|x| x.kind == "approval").unwrap();
+    let approval = en.iter().find(|x| x.kind.as_str() == "approval").unwrap();
     assert_eq!(approval.title, "实现者 needs your call");
     assert_eq!(
         approval.actions.iter().map(|a| a.label.as_str()).collect::<Vec<_>>(),
         ["Allow Once", "Always Allow", "Deny"]
     );
-    assert_eq!(en.iter().find(|x| x.kind == "question").unwrap().actions[1].help, "Lead’s recommendation");
+    assert_eq!(en.iter().find(|x| x.kind.as_str() == "question").unwrap().actions[1].help, "Lead’s recommendation");
 }
 
 #[test]
@@ -251,10 +251,10 @@ fn permission_options_without_options_allow_or_reject_once() {
 #[test]
 fn a_consolidation_asks_to_be_looked_at() {
     let done = row_entries("d1", RunKind::Dream, RunStatus::Delivered);
-    assert!(done.len() == 1 && done[0].kind == "dream" && done[0].can_wait);
+    assert!(done.len() == 1 && done[0].kind.as_str() == "dream" && done[0].can_wait);
     assert_eq!(done[0].title, "团队记忆整理好了");
     let broke = row_entries("d2", RunKind::Dream, RunStatus::Failed);
-    assert!(broke.len() == 1 && broke[0].kind == "dream_failed" && broke[0].can_wait);
+    assert!(broke.len() == 1 && broke[0].kind.as_str() == "dream_failed" && broke[0].can_wait);
     assert!(row_entries("d3", RunKind::Dream, RunStatus::Running).is_empty());
 }
 
@@ -288,8 +288,8 @@ fn the_service_keeps_what_the_person_did_with_each_entry() {
     let inbox = app.inbox(Lang::Zh, now).unwrap();
     let keys = |v: &[InboxEntry]| v.iter().map(|e| e.key.clone()).collect::<Vec<_>>();
     assert_eq!(inbox.open.len(), 3, "{:?}", keys(&inbox.open));
-    let question = inbox.open.iter().find(|e| e.kind == "question").unwrap().key.clone();
-    let approval = inbox.open.iter().find(|e| e.kind == "approval").unwrap().key.clone();
+    let question = inbox.open.iter().find(|e| e.kind.as_str() == "question").unwrap().key.clone();
+    let approval = inbox.open.iter().find(|e| e.kind.as_str() == "approval").unwrap().key.clone();
     assert_eq!(inbox.open[0].key, "r2/interrupted", "newest first");
     // The workspace's page folds them into one row per goal, in the same order.
     let rows = &inbox.by_workspace["w1"];
@@ -362,7 +362,7 @@ fn the_inbox_says_what_to_notify_of() {
     );
     talk.add(ev("message.routed").to("lead").data(json!({ "id": "m1", "delivery": "prompt" })));
     talk.add(ev("agent.message").actor("lead").data(json!({ "text": "**日志里**有两处报错\n细节在下面" })));
-    talk.add(ev("agent.status").actor("lead").data(json!({ "phase": "waiting_for_input", "turn": "idle" })));
+    talk.add(ev("agent.status").actor("lead").data(json!({ "phase": "waiting_for_input" })));
     let insert = |e: &Event| {
         db.insert_event(&Event { run_id: "c1".into(), ..e.clone() }).unwrap();
     };

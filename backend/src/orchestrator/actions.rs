@@ -764,10 +764,9 @@ pub(super) fn reached_agent(id: &str, later: &[Event]) -> bool {
         .iter()
         .rev()
         .find(|x| x.kind() == EventKind::MessageRouted && x.data.as_ref().is_some_and(|x| x["id"] == id));
-    let joined =
-        routed.is_some_and(|x| {
-            x.data.as_ref().unwrap()["delivery"].as_str().and_then(Delivery::parse).is_some_and(Delivery::reached_turn)
-        });
+    let joined = routed.is_some_and(|x| {
+        x.data.as_ref().unwrap()["delivery"].as_str().and_then(Delivery::parse).is_some_and(Delivery::reached_turn)
+    });
     joined
         || later.iter().any(|x| {
             x.kind() == EventKind::MessageDelivered

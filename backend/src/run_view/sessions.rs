@@ -7,7 +7,7 @@
 use super::aside::{self, Command, Control, Pending, Retract, SectionNote, Step, Usage, Waiting};
 use super::card::Tone;
 use super::turns::{self, Row};
-use super::{RunState, SessionTurn, text};
+use super::{RunState, SessionTurn, text, turn_over};
 use crate::db::Event;
 use crate::events::{EventKind, PromptChannel};
 use crate::lang::{Lang, tr};
@@ -89,7 +89,7 @@ pub(super) struct SessionFold {
 /// Whether some conversation shows `e`: the events a conversation's rows are made of.
 pub(super) fn in_conversation(e: &Event, d: &Value) -> bool {
     let kind = e.kind();
-    SHOWN.contains(&kind) || (kind == EventKind::AgentStatus && d["turn"] == "idle") || LEAD_MARKS.contains(&kind)
+    SHOWN.contains(&kind) || (kind == EventKind::AgentStatus && turn_over(d)) || LEAD_MARKS.contains(&kind)
 }
 
 impl SessionFold {
@@ -103,7 +103,7 @@ impl SessionFold {
         if kind == EventKind::SessionPrompt && PromptChannel::of(d) == Some(PromptChannel::Followup) {
             self.followups.push(e.seq);
         }
-        let shown = SHOWN.contains(&kind) || (kind == EventKind::AgentStatus && d["turn"] == "idle");
+        let shown = SHOWN.contains(&kind) || (kind == EventKind::AgentStatus && turn_over(d));
         if shown {
             if let Some(task) = &e.task {
                 self.events.entry(task_key(task)).or_default().push(e.seq);

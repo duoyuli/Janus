@@ -13,7 +13,8 @@ use super::turns::{Gap, Row};
 use super::words::Words;
 use super::{RunState, list, text, texts, truthy, visible_text};
 use crate::db::Event;
-use crate::events::EventKind;
+use crate::events::{EventKind, ReopenReason};
+use crate::evidence::Verdict;
 use crate::lang::tr;
 use crate::text::clip;
 use serde::Serialize;
@@ -274,12 +275,15 @@ fn post(e: &Event, d: &Value, st: &RunState, handed: &mut HashMap<String, Vec<St
             p.by = t.agent.clone();
             p.group = true;
             p.text = text(&d["summary"]);
-            let verdict = text(&d["verdict"]);
             let target = &t.verifies;
-            (p.title, p.tone) = match verdict.as_str() {
-                "approved" => (tr!(l, "验证通过 {target}", "Verified {target}"), Some(Tone::Green)),
-                "rejected" => (tr!(l, "验证没通过 {target}", "{target} failed verification"), Some(Tone::Red)),
-                "inconclusive" => (tr!(l, "验证没有结论 {target}", "No verdict on {target}"), Some(Tone::Amber)),
+            (p.title, p.tone) = match d["verdict"].as_str().and_then(Verdict::parse) {
+                Some(Verdict::Approved) => (tr!(l, "验证通过 {target}", "Verified {target}"), Some(Tone::Green)),
+                Some(Verdict::Rejected) => {
+                    (tr!(l, "验证没通过 {target}", "{target} failed verification"), Some(Tone::Red))
+                }
+                Some(Verdict::Inconclusive) => {
+                    (tr!(l, "验证没有结论 {target}", "No verdict on {target}"), Some(Tone::Amber))
+                }
                 _ if d["acceptedBy"] == "lead" => {
                     (l.pick("负责人接受了结果", "The lead took the result").into(), Some(Tone::Amber))
                 }
@@ -315,7 +319,8 @@ fn post(e: &Event, d: &Value, st: &RunState, handed: &mut HashMap<String, Vec<St
         }
         EventKind::TaskReopened => {
             task.as_ref()?;
-            if d["reason"] == "lead.retry" {
+            let reason = d["reason"].as_str().and_then(ReopenReason::parse);
+            if reason == Some(ReopenReason::LeadRetry) {
                 p.kind = PostKind::Rework;
                 p.by = "lead".into();
                 p.group = true;
@@ -334,7 +339,7 @@ fn post(e: &Event, d: &Value, st: &RunState, handed: &mut HashMap<String, Vec<St
                 p.kind = PostKind::Start;
                 p.by = "janus".into();
                 let target = text(&d["target"]);
-                p.text = if d["reason"] == "target.reworked" {
+                p.text = if reason == Some(ReopenReason::TargetReworked) {
                     tr!(
                         l,
                         "{target} 返工了，{id} 等它做完再复审",

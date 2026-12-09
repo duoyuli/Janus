@@ -597,7 +597,8 @@ fn waits_only(t: &Turn<'_>) -> bool {
             // Its status, and what Janus pushed into the wait (the team's posts say it).
             Role::Pinned => {
                 e.kind() == EventKind::AgentStatus
-                    || (e.kind() == EventKind::SessionPrompt && PromptChannel::of(data(e)) == Some(PromptChannel::Board))
+                    || (e.kind() == EventKind::SessionPrompt
+                        && PromptChannel::of(data(e)) == Some(PromptChannel::Board))
             }
             Role::Message | Role::Section => false,
         };

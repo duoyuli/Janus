@@ -3,7 +3,7 @@
 use super::*;
 use crate::run_view::review::{ReviewStage, SignalKind};
 
-const IDLE: &str = r#"{ "phase": "waiting_for_input", "turn": "idle" }"#;
+const IDLE: &str = r#"{ "phase": "waiting_for_input" }"#;
 
 fn idle() -> Value {
     serde_json::from_str(IDLE).unwrap()

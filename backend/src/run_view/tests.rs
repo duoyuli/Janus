@@ -350,7 +350,7 @@ fn a_rework_clears_the_old_verdict() {
     let mut log = goal_run();
     log.add(ev("task.succeeded").task("T1").attempt(1).data(json!({ "summary": "初版" })));
     log.add(ev("task.succeeded").task("T2").attempt(1).data(json!({ "summary": "空输入崩溃", "verdict": "rejected" })));
-    assert_eq!(log.state().task("T2").unwrap().verdict.as_deref(), Some("rejected"));
+    assert_eq!(log.state().task("T2").unwrap().verdict, Some(Verdict::Rejected));
     log.add(ev("task.reopened").actor("lead").task("T1").data(json!({
         "reason": "lead.retry", "session": "continue", "from": "T2", "note": "空输入按错误处理",
     })));
@@ -401,7 +401,7 @@ fn a_sessions_turn_follows_its_events() {
         turn.after(&e, &d)
     };
     let mut turn = SessionTurn::OPENED;
-    turn = after(turn, "agent.status", json!({ "turn": "idle" }));
+    turn = after(turn, "agent.status", json!({ "phase": "waiting_for_input" }));
     assert_eq!(turn, SessionTurn { person: false, idle: true });
     turn = after(turn, "control.taken", json!({}));
     assert!(turn.person && turn.idle, "taking over keeps the turn's state");
@@ -444,8 +444,8 @@ fn a_task_named_lead_keeps_its_own_inbox_entry() {
         { "id": "lead", "title": "叫 lead 的子任务", "agent": "m1", "deps": [], "accept": [] },
     ]})));
     log.add(ev("attempt.started").to("m1").task("lead").attempt(1).data(json!({ "session": "s1" })));
-    log.add(ev("agent.status").actor("m1").task("lead").data(json!({ "turn": "idle" })));
-    log.add(ev("agent.status").actor("lead").data(json!({ "turn": "idle" })));
+    log.add(ev("agent.status").actor("m1").task("lead").data(json!({ "phase": "waiting_for_input" })));
+    log.add(ev("agent.status").actor("lead").data(json!({ "phase": "waiting_for_input" })));
     let refs = |s: &RunState| s.inbox.iter().map(|r| (r.task.clone(), r.agent.clone())).collect::<Vec<_>>();
     assert_eq!(refs(&log.state()), [(Some("lead".to_string()), None), (None, Some("lead".to_string()))]);
     log.add(ev("control.released").actor("user").to("lead"));
@@ -477,7 +477,7 @@ pub(super) fn chat_opened() -> Log {
         ev("agent.status")
             .actor("lead")
             .text("这一轮已结束，等待你的消息")
-            .data(json!({ "phase": "waiting_for_input", "turn": "idle" })),
+            .data(json!({ "phase": "waiting_for_input" })),
     );
     log
 }
@@ -582,7 +582,7 @@ fn a_sleeping_loop_asks_nothing_and_its_question_outlives_its_session() {
         ev("agent.status")
             .actor("lead")
             .text("这一轮已结束，等待你的消息")
-            .data(json!({ "phase": "waiting_for_input", "turn": "idle" })),
+            .data(json!({ "phase": "waiting_for_input" })),
     );
     let s = log.state();
     assert!(s.run.kind == RunKind::Loop && s.run.kind.single_session());

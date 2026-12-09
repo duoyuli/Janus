@@ -298,7 +298,9 @@ fn the_prompt_carrying_a_message_stays_in_its_turn() {
 #[test]
 fn a_status_line_is_not_work() {
     let mut log = Log::default();
-    log.add(ev("agent.status").actor("lead").text("会话已打开，等待你的消息").data(json!({ "turn": "idle" })));
+    log.add(
+        ev("agent.status").actor("lead").text("会话已打开，等待你的消息").data(json!({ "phase": "waiting_for_input" })),
+    );
     assert_eq!(kinds(&log, &rows_of(&log, false, false, "")), ["item:agent.status"]);
 }
 

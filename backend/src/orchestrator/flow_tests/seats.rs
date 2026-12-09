@@ -75,7 +75,7 @@ async fn chats_beyond_the_limit_close_the_one_used_longest_ago() {
         e.iter()
             .rev()
             .find(|x| x.kind.as_str() == "agent.status")
-            .is_some_and(|x| x.data.as_ref().is_some_and(|d| d["turn"] == "idle"))
+            .is_some_and(|x| x.data.as_ref().is_some_and(|d| d["phase"] == "waiting_for_input"))
     })
     .await;
     assert_eq!(status(&h.app, &a), "running");
