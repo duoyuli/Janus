@@ -4,6 +4,12 @@ Janus 的版本按日期命名，新版本写在最上面，每节列出这一�
 
 Janus versions are named by date, newest first. Each section lists the changes of that version: what people can see, and bug fixes, performance and stability improvements (internal ones included), in Chinese and then in English. Write the section for a version in `CHANGELOG.md` before releasing it: the `Release` workflow uses that section as the GitHub Release notes and fails when there is no `## <version>` section. A release candidate (RC) gets a section too, titled with its version (`## 2026.11.27-rc.1`); when its changes ship in a stable version, merge those RC sections into the stable one. See [CI and releases](docs/operations/20261101-ci_release.md#release) for the format and the release steps. This file keeps the current month; earlier versions are archived by month in [docs/changelog/](docs/changelog/): [November 2026](docs/changelog/CHANGELOG-2026-11.md).
 
+## 2026.12.09
+
+- 改进：清理技术债。编排器里过长的文件和函数按职责拆开：一次尝试的各个阶段、一轮会话里的插话和 Agent 的请求、负责人读到的看板消息、重启后的恢复各自独立，重复的代码合成一处。新增测试覆盖在协作者的会话里直接回答它的提问、提问时结束子任务或接管会话，以及两轮之间送到的消息。行为不变。从源码构建时只保留行号调试信息，构建目录占用的硬盘大幅减少。
+
+- Improved: paid down technical debt. The orchestrator's longest files and functions are split by what they do: the phases of an attempt, steering and agent requests within a turn, the board messages the lead reads, and recovery after a restart each stand on their own, and duplicated code is merged. New tests cover answering a collaborator's question from inside its session, ending the subtask or taking it over while a question is open, and messages that arrive between turns. Behavior is unchanged. Builds from source keep only line tables for debugging, so the build directory takes far less disk.
+
 ## 2026.12.08.7
 
 - 改进：工具调用每行前有图标，写明用了多久；命令带退出码和 Agent 写的用途，失败的调用用红框标出；经 MCP 的调用写成「用 服务器 · 工具」，点开能直接打开调用涉及的文件。一轮结束时还没回来的调用记成「已取消」，不再一直转圈。
