@@ -4,7 +4,6 @@
 
 use super::Wording;
 use super::{ApiError, ApiResult, Body, Params, ok, reply};
-use crate::lang::tr;
 use crate::orchestrator::{App, WakeReason, loop_words};
 use crate::schedule::Schedule;
 use crate::wire::wire_enum;
@@ -36,12 +35,7 @@ pub(super) async fn schedule(
     let next = s.upcoming(crate::util::now_ms(), 3, &zone);
     let shape = loop_words::shape(&s.cron);
     let words = loop_words::words(&shape, lang);
-    let clock = app.clock();
-    let times: Vec<String> = next.iter().map(|at| clock.date_time(*at, lang)).collect();
-    let upcoming = (!times.is_empty()).then(|| {
-        let times = times.join(" · ");
-        tr!(lang, "接下来：{times}", "Next: {times}")
-    });
+    let upcoming = loop_words::upcoming(&next, &app.clock(), lang);
     reply(json!({
         "cron": s.cron, "tz": crate::prefs::zone_name(&zone), "next": next, "upcoming": upcoming, "shape": shape, "words": words,
     }))

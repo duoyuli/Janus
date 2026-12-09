@@ -116,6 +116,15 @@ pub fn words(s: &Shape, l: Lang) -> String {
     }
 }
 
+/// The times a schedule comes round next, in a line: 「接下来：…」; `None` when it never does.
+pub fn upcoming(next: &[i64], clock: &Clock, lang: Lang) -> Option<String> {
+    let times: Vec<String> = next.iter().map(|at| clock.date_time(*at, lang)).collect();
+    (!times.is_empty()).then(|| {
+        let times = times.join(" · ");
+        tr!(lang, "接下来：{times}", "Next: {times}")
+    })
+}
+
 /// Loop `view` (as `App::loop_view` gives it) with what the clients show of it, written in `lang`:
 /// `scheduleText` (its schedule in words, or that it wakes only when called), `scheduleShape`
 /// (the form's shape of its cron expression; `null` without a schedule), `pill` (its state:
