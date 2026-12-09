@@ -14,10 +14,14 @@ pub(super) fn lead_reply(lang: Lang, text: &str) -> String {
 }
 
 /// The tasks that took a finished task's result (they depend on it): the ones running now, with
-/// their session channel, and the ones already finished on it. Changing that result, by
-/// `amend` or by sending the task back with `retry`, leaves them on the old one.
+/// their session channel, the ones between two attempts, and the ones already finished on it.
+/// Changing that result, by `amend` or by sending the task back with `retry`, leaves them on the
+/// old one.
 pub(super) struct Takers {
     running: Vec<(String, String, mpsc::UnboundedSender<Steer>)>,
+    /// Started on it, with no session open now (waiting to be tried again): the next attempt goes
+    /// back into the old session, which has only the old result, so it is told with its notes.
+    between: Vec<(String, String)>,
     done: Vec<String>,
 }
 
@@ -41,6 +45,15 @@ impl Takers {
                 .filter_map(|x| {
                     st.live.get(&SessionKey::task(&x.def.id)).map(|tx| (x.def.id.clone(), x.agent.clone(), tx.clone()))
                 })
+                .collect(),
+            between: downstream
+                .iter()
+                .filter(|x| {
+                    x.attempts > 0
+                        && matches!(x.status(), TaskStatus::Pending | TaskStatus::Running)
+                        && !st.live.contains_key(&SessionKey::task(&x.def.id))
+                })
+                .map(|x| (x.def.id.clone(), x.agent.clone()))
                 .collect(),
             done: downstream.iter().filter(|x| x.status() == TaskStatus::Succeeded).map(|x| x.def.id.clone()).collect(),
         }
@@ -497,16 +510,17 @@ impl App {
         }
         // What already took the old result: a running one is told the work under it is changing
         // (it may share files with the rework), a finished one is the lead's to redo or keep.
-        let Takers { running, done } = Takers::of(&run.st.lock().unwrap(), task);
-        self.tell_takers(
+        let takers = Takers::of(&run.st.lock().unwrap(), task);
+        let heard = self.tell_takers(
             run,
-            &running,
+            &takers,
             &tr!(
                 lang,
                 "上游子任务 {task} 正在返工，它的结果和改过的文件可能会变，用到时先读最新内容。必须等它返工完才能继续时，用 janus.ask 问负责人。",
                 "The upstream subtask {task} is being reworked; its result and the files it changed may change, so read the latest content where you use them. If you cannot go on until the rework is done, ask the lead with janus.ask."
             ),
         );
+        let Takers { running, done, .. } = takers;
         if !running.is_empty() {
             let ids = Takers::ids(&running, lang);
             reply.push_str(&tr!(
@@ -515,6 +529,7 @@ impl App {
                 " {ids} are running on {task}'s old result and were told of the rework; they may change the same files as the rework."
             ));
         }
+        reply.push_str(&heard);
         if !done.is_empty() {
             let ids = done.join(sep);
             reply.push_str(&tr!(
@@ -633,11 +648,29 @@ impl App {
 
     /// Tell the running tasks that took a result it changed, as a notice from Janus into their
     /// current turn.
-    fn tell_takers(&self, run: &Arc<Run>, running: &[(String, String, mpsc::UnboundedSender<Steer>)], text: &str) {
-        for (id, agent, tx) in running {
-            let msg = self.post_message(run, Sender::Janus, agent, id, &format!("[Janus] {text}"), &[]);
+    /// Tell the takers of a changed result: a running one in its turn, one between attempts with
+    /// a note its next attempt reads. Returns what the lead is told about who heard.
+    fn tell_takers(&self, run: &Arc<Run>, takers: &Takers, text: &str) -> String {
+        let lang = run.lang;
+        let text = format!("[Janus] {text}");
+        for (id, agent, tx) in &takers.running {
+            let msg = self.post_message(run, Sender::Janus, agent, id, &text, &[]);
             let _ = tx.send(Steer::Redirect(msg));
         }
+        for (id, agent) in &takers.between {
+            let msg = self.post_message(run, Sender::Janus, agent, id, &text, &[]);
+            self.route_message(run, agent, id, 0, &msg.id, Delivery::Next);
+            run.st.lock().unwrap().notes.entry(agent.clone()).or_default().push(Note::new(msg, id));
+        }
+        if takers.between.is_empty() {
+            return String::new();
+        }
+        let ids = takers.between.iter().map(|b| b.0.as_str()).collect::<Vec<_>>().join(list_sep(lang));
+        tr!(
+            lang,
+            "{ids} 在两次尝试之间，下次尝试开始时收到。",
+            " {ids}, between attempts, get it when the next one starts."
+        )
     }
 
     /// The lead corrects the conclusion of a finished task. Tasks that build on it hear about it:
@@ -697,27 +730,28 @@ impl App {
             t.amendments.push(text.to_string());
             Takers::of(&st, task)
         };
-        let Takers { running, done } = takers;
         self.emit(
             run,
             ev(EventKind::ResultAmended, "lead", format!("负责人修订 {task} 的结论：{}", clip(text, 60)))
                 .task(task)
                 .data(json!({ "text": text })),
         );
-        self.tell_takers(
+        let heard = self.tell_takers(
             run,
-            &running,
+            &takers,
             &tr!(
                 lang,
                 "负责人修订了上游子任务 {task} 的结论，以修订为准：{text}",
                 "The lead revised the conclusion of the upstream subtask {task}, and the revision stands: {text}"
             ),
         );
+        let Takers { running, done, .. } = takers;
         let mut out = tr!(lang, "已修订 {task} 的结论。", "Revised {task}'s conclusion.");
         if !running.is_empty() {
             let ids = Takers::ids(&running, lang);
             out.push_str(&tr!(lang, "正在执行的 {ids} 已收到。", " The running {ids} got it."));
         }
+        out.push_str(&heard);
         if !done.is_empty() {
             let ids = done.join(list_sep(lang));
             out.push_str(&tr!(lang, "{ids} 已经基于旧结论完成。", " {ids} already finished on the old conclusion."));

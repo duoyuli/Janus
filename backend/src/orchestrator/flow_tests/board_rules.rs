@@ -210,6 +210,36 @@ async fn a_failed_attempt_is_retried_after_a_pause() {
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 
+/// A revision of an upstream result reaches a task that took it but is between attempts: no
+/// session to steer, so its next attempt, back in its old session, finds it with its notes (TA-23).
+#[tokio::test(flavor = "multi_thread")]
+async fn an_upstream_revision_reaches_a_task_between_attempts() {
+    let h = harness_with(
+        "amend-between",
+        &[("lead", false), ("m1", true), ("m2", true)],
+        json!({ "T1": ["ok"], "T2": ["fail", "ok"] }),
+        |c| c.retry_after = Duration::from_millis(3000),
+    );
+    let run = start(&h, json!([task("T1", "m1", json!({})), task("T2", "m2", json!({ "deps": ["T1"] }))])).await;
+    wait_until(&h.app, &run, "T2 failed once", |e| {
+        e.iter().any(|e| e.kind.as_str() == "attempt.failed" && e.task.as_deref() == Some("T2"))
+    })
+    .await;
+    let (text, err) = tool(&h.app, &run, "lead", "amend", json!({ "task": "T1", "text": "接口改叫 v2" })).await;
+    assert!(!err && text.contains("下次尝试"), "{text}");
+    wait_until(&h.app, &run, "T2 done", |e| task_event(e, "task.succeeded", "T2")).await;
+    let evs = events(&h.app, &run);
+    let second = evs
+        .iter()
+        .filter(|e| e.kind.as_str() == "attempt.started" && e.task.as_deref() == Some("T2"))
+        .nth(1)
+        .map(|e| e.data.as_ref().unwrap()["prompt"].as_str().unwrap().to_string())
+        .unwrap();
+    assert!(second.contains("上一次尝试因为") && second.contains("接口改叫 v2"), "{second}");
+    finish_lead(&h);
+    let _ = std::fs::remove_dir_all(&h.dir);
+}
+
 /// A retry does not go back into a session that broke off nearly full: it starts a new one with
 /// the whole task and the reason the last attempt failed, and says why on record.
 #[tokio::test(flavor = "multi_thread")]
