@@ -21,6 +21,7 @@ wire_enum! {
         RiskAccepted = "risk.accepted",
         RunMerged = "run.merged",
         RunMergeTarget = "run.merge_target",
+        RunMergeHandedBack = "run.merge_handed_back",
         RunFailed = "run.failed",
         RunCancelled = "run.cancelled",
         RunInterrupted = "run.interrupted",

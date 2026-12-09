@@ -805,12 +805,6 @@ pub(super) struct LeadState {
     /// Its session is closing to free its seat (`park`): the run leaves memory soon, and the next
     /// message opens it anew.
     pub(super) parked: bool,
-    /// Bringing the result back stopped on something that takes judgement and Janus handed it to
-    /// the lead (`hand_merge_to_lead`): what tells that stop (`worktrees::Stop::key`). Until a
-    /// delivery merges, each of the lead's turns delivers the run again, and a delivery that stops
-    /// on the same thing is not handed over once more: the lead's turn left it as it was, so the
-    /// person says what to do instead of the lead going round in circles.
-    pub(super) merge_stop: Option<String>,
 }
 
 impl LeadState {

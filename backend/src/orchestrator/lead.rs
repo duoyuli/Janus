@@ -199,8 +199,7 @@ impl App {
     /// result back.
     // @project-doc docs/domains/20261031-run_lifecycle.md#delivery_conditions
     fn delivers_again(&self, run: &Run) -> bool {
-        let resolving = run.st.lock().unwrap().lead.merge_stop.is_some();
-        resolving || self.changed_since_delivery(run) || self.team_worked_since_delivery(run)
+        self.merge_stop(&run.id).is_some() || self.changed_since_delivery(run) || self.team_worked_since_delivery(run)
     }
 
     /// Subtasks handed out or sent back since the last delivery: their results are this round's.

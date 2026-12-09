@@ -96,7 +96,7 @@ async fn delivered(h: &Harness, run: &str) {
 /// Bringing the result back never overwrites the person's files: a file the run created that is
 /// in their checkout untracked stops it, and the lead is told to ask them; its turn ending without
 /// that changing is not handed over again. Once the person moved it away and told the lead, the
-/// lead's turn delivers again and the result comes back.
+/// lead's turn delivers again and the result comes back, a restart in between notwithstanding.
 #[tokio::test(flavor = "multi_thread")]
 async fn the_persons_files_in_the_way_go_to_the_lead_who_asks_them() {
     let h = harness("worktree-dirty", &[("lead", false), ("m1", true)], json!({ "T1": ["write:notes.md"] }));
@@ -124,14 +124,24 @@ async fn the_persons_files_in_the_way_go_to_the_lead_who_asks_them() {
     assert!(!has(&evs, "run.merged"));
     assert_eq!(std::fs::read_to_string(h.repo.join("notes.md")).unwrap(), "mine\n", "theirs stays");
 
+    // Janus restarts; a turn that still leaves it as it was is not handed it again.
+    stop(&h.app).await;
+    let app = served_app(&h.dir, |_| {});
+    app.recover().unwrap();
+    app.request_action(&run, &req(json!({ "type": "message", "agent": "lead", "text": "再看看" }))).await.ok().unwrap();
+    wait_until(&app, &run, "delivered a third time", |evs| {
+        evs.iter().filter(|e| e.kind.as_str() == "run.delivered").count() == 3
+    })
+    .await;
+    let evs = events(&app, &run);
+    let third = evs.iter().filter(|e| e.kind.as_str() == "run.delivered").nth(2).unwrap();
+    assert_eq!(third.data.as_ref().unwrap()["merge"]["state"], "conflict", "the stop outlives the restart");
+    assert_eq!(evs.iter().filter(|e| e.kind.as_str() == "user.message" && e.actor == "janus").count(), 1);
+
     // The person moves theirs away and tells the lead: its turn delivers again, which merges.
     std::fs::remove_file(h.repo.join("notes.md")).unwrap();
-    h.app
-        .request_action(&run, &req(json!({ "type": "message", "agent": "lead", "text": "移走了" })))
-        .await
-        .ok()
-        .unwrap();
-    wait_until(&h.app, &run, "merged", |evs| has(evs, "run.merged")).await;
+    app.request_action(&run, &req(json!({ "type": "message", "agent": "lead", "text": "移走了" }))).await.ok().unwrap();
+    wait_until(&app, &run, "merged", |evs| has(evs, "run.merged")).await;
     assert_eq!(std::fs::read_to_string(h.repo.join("notes.md")).unwrap(), "T1\n");
     let _ = std::fs::remove_dir_all(&h.dir);
 }

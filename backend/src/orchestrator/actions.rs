@@ -253,11 +253,37 @@ impl App {
 
     /// Bringing the result back stopped on something that takes judgement: the lead deals with it
     /// (`hand.prompt` says how), asking the person where the choice is theirs, and each of its
-    /// turns delivers the run again until one merges (`lead.merge_stop`).
+    /// turns delivers the run again until one merges (`merge_stop`).
     pub(super) fn hand_merge_to_lead(&self, run: &Run, hand: &HandBack) -> Result<()> {
-        run.st.lock().unwrap().lead.merge_stop = Some(hand.key.clone());
+        self.emit(
+            run,
+            ev(EventKind::RunMergeHandedBack, "janus", format!("把结果带回时停下，交给负责人处理：{}", hand.why))
+                .to("lead")
+                .data(json!({ "stop": hand.key })),
+        );
         let m = self.post_message(run, "janus", "lead", "", &hand.prompt, &[]);
         self.send_steer(run, "lead", "", Steer::Message(m))
+    }
+
+    /// What stopped bringing the result back that the lead was handed and no delivery has merged
+    /// since (`crate::worktrees::Stop::key`). Until a delivery merges, each of the lead's turns
+    /// delivers the run again, and a delivery that stops on the same thing is not handed over once
+    /// more: the lead's turn left it as it was, so the person says what to do instead of the lead
+    /// going round in circles. Read from the events, so a parked or restarted run keeps it.
+    pub(super) fn merge_stop(&self, run_id: &str) -> Option<String> {
+        let kinds = [EventKind::RunMergeHandedBack, EventKind::RunDelivered];
+        let events = crate::config::logged(self.db.events_of_kinds(run_id, &kinds), "reading the last merge stop")?;
+        let last = events.iter().rev().find(|e| {
+            e.kind() == EventKind::RunMergeHandedBack
+                || e.data
+                    .as_ref()
+                    .and_then(|d| crate::status::MergeState::parse(d["merge"]["state"].as_str()?))
+                    .is_some_and(|s| {
+                        matches!(s, crate::status::MergeState::Merged | crate::status::MergeState::Nothing)
+                    })
+        })?;
+        (last.kind() == EventKind::RunMergeHandedBack)
+            .then(|| last.data.as_ref()?["stop"].as_str().map(str::to_owned))?
     }
 
     async fn dispatch_action(self: &Arc<Self>, run_id: &str, req: &ActionRequest) -> Result<(), Refused> {

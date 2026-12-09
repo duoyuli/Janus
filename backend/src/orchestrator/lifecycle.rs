@@ -419,16 +419,9 @@ impl App {
         // the lead, unless its last turn left the same stop as it was.
         let merge = run.worktree.as_ref().map(|w| {
             let merge = self.merge_at_delivery(&run.id, w, &run.base_ref, &run.goal);
-            let again = {
-                let mut st = run.st.lock().unwrap();
-                match &merge {
-                    DeliveryMerge::HandBack(h) => st.lead.merge_stop.as_deref() == Some(h.key.as_str()),
-                    DeliveryMerge::Merged { .. } | DeliveryMerge::Nothing => {
-                        st.lead.merge_stop = None;
-                        false
-                    }
-                    DeliveryMerge::Failed(_) => false,
-                }
+            let again = match &merge {
+                DeliveryMerge::HandBack(h) => self.merge_stop(&run.id).as_deref() == Some(h.key.as_str()),
+                DeliveryMerge::Merged { .. } | DeliveryMerge::Nothing | DeliveryMerge::Failed(_) => false,
             };
             if let DeliveryMerge::Merged { text, data } = &merge {
                 self.emit(run, ev(EventKind::RunMerged, "janus", text.clone()).data(data.clone()));
