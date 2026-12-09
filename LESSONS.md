@@ -44,7 +44,7 @@
 | 约定 | 来由 | 决定和做法 |
 | --- | --- | --- |
 | 不动用户的环境 | [L-10](#l10)、[L-11](#l11)、[L-34](#l34) | [隔离的配置目录](docs/decisions/20261031-isolated_agent_homes.md)、[新文件放哪](docs/operations/20261031-deployment.md#new_files) |
-| 角色的资源只在会话启动时注入 | [L-09](#l09)、[L-10](#l10) | [ADR](docs/decisions/20261116-launch_time_resources.md) |
+| 数字员工的资源只在会话启动时注入 | [L-09](#l09)、[L-10](#l10) | [ADR](docs/decisions/20261116-launch_time_resources.md) |
 | 权限交给 Agent | [L-09](#l09) | [ADR](docs/decisions/20261031-agent_native_permissions.md) |
 | 注入的说明只写协作机制；交回结构化的东西时给工具 | [L-42](#l42)、[L-43](#l43)、[L-12](#l12)、[L-29](#l29)、[L-45](#l45) | [只注入协作规则](docs/decisions/20261125-collaboration_only_injection.md)、[用工具交结果](docs/decisions/20261125-hand_in_with_tools.md)、[交付报告是文字](docs/decisions/20261126-lead_report_in_prose.md) |
 | 凭据不外露 | | [安全边界：凭据保存](docs/operations/20261031-security.md#secrets) |
