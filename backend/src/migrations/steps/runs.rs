@@ -1,6 +1,7 @@
 //! Runs' data versions: the branch a worktree run goes back to (10), who a goal run is for (19),
 //! what an attempt leaves called its outputs (77), the task of each piece of a delivery's evidence
-//! (79), and the verdict of each finished independent verification (80).
+//! (79), the verdict of each finished independent verification (80), and its members snapshot named
+//! `members` (81).
 
 use anyhow::{Context, Result};
 use rusqlite::{Transaction, params};

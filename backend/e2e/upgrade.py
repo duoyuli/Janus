@@ -182,7 +182,9 @@ def write_old_data(ws):
 
 def insert_old_run(home, version, ws, ids):
     """A delivered run working in place, and one in a worktree of `ws`. Written in the shape of
-    data version `version`: before version 10 a worktree has no record of the branch it started on."""
+    data version `version`: before version 10 a worktree has no record of the branch it started on,
+    and before version 81 the snapshot keeps its members under `team`."""
+    key = "members" if version >= 81 else "team"
     team = [old_member("lead", "PMO", "claude", True, ids["coordinator"], version),
             old_member("implementer", "研发工程师", "claude", False, ids["implementer"], version)]
     head = subprocess.run(["git", "-C", ws, "rev-parse", "HEAD"], capture_output=True, text=True, check=True).stdout.strip()
@@ -193,11 +195,11 @@ def insert_old_run(home, version, ws, ids):
     db = sqlite3.connect(home_db(home))
     db.execute(
         "INSERT INTO runs (id, goal, cwd, config, status, created_at) VALUES ('run-old', '旧目标', '/tmp', ?, 'delivered', 1)",
-        (json.dumps({"team": team, "git": False, "baseRef": None, "workspace": "e2e", "goalImages": []}),),
+        (json.dumps({key: team, "git": False, "baseRef": None, "workspace": "e2e", "goalImages": []}),),
     )
     db.execute(
         "INSERT INTO runs (id, goal, cwd, config, status, created_at) VALUES ('run-wt', '旧目标', '/tmp/wt', ?, 'delivered', 2)",
-        (json.dumps({"team": team, "git": True, "baseRef": head, "workspace": "e2e", "goalImages": [], "worktree": worktree}),),
+        (json.dumps({key: team, "git": True, "baseRef": head, "workspace": "e2e", "goalImages": [], "worktree": worktree}),),
     )
     db.commit()
     db.close()
