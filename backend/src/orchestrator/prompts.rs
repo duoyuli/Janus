@@ -335,8 +335,8 @@ pub(super) fn continued_prompt(
 }
 
 /// How a collaborator works with Janus, for the whole session: reporting against the criteria,
-/// the working directory, questions and handing in. It goes in the system layer; an
-/// agent without one gets it at the end of its first prompt. The board's tools explain themselves.
+/// the working directory, questions and handing in. It goes in the system layer (every agent has
+/// one, `InstructionChannel`). The board's tools explain themselves.
 /// Like the lead's brief, it is listed in `roles/recruiter.md`.
 // @project-doc docs/domains/20261031-goal_mode.md#collaborator_rules
 pub(super) fn collaborator_rules(lang: Lang) -> String {

@@ -175,6 +175,30 @@ async fn a_task_without_a_result_goes_to_the_lead_without_another_attempt() {
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 
+/// An attempt that keeps asking goes to the lead after four answered questions, with the count it
+/// asked in the attempt, not "rounds in a row" (TA-12, TA-36).
+#[tokio::test(flavor = "multi_thread")]
+async fn an_attempt_that_keeps_asking_goes_to_the_lead() {
+    let h = harness("keeps-asking", &[("lead", false), ("m1", true)], json!({ "T1": ["ask"] }));
+    let run = start(&h, json!([task("T1", "m1", json!({}))])).await;
+    for i in 1..=4 {
+        wait_until(&h.app, &run, "a question", |e| {
+            e.iter().filter(|e| e.kind.as_str() == "question.asked" && e.task.as_deref() == Some("T1")).count() == i
+        })
+        .await;
+        let (text, err) = tool(&h.app, &run, "lead", "reply", json!({ "task": "T1", "text": "alpha" })).await;
+        assert!(!err, "{text}");
+    }
+    wait_until(&h.app, &run, "T1 failed", |e| task_event(e, "task.failed", "T1")).await;
+    let evs = events(&h.app, &run);
+    let failed = evs.iter().find(|e| e.kind.as_str() == "task.failed" && e.task.as_deref() == Some("T1")).unwrap();
+    let d = failed.data.as_ref().unwrap();
+    assert_eq!(d["reason"], "no_result");
+    assert!(d["error"].as_str().unwrap().contains("已经提问 5 次"), "{d}");
+    finish_lead(&h);
+    let _ = std::fs::remove_dir_all(&h.dir);
+}
+
 /// A failed attempt is tried again after a pause, not the moment it fails (AT-10), and in the
 /// session it broke off from: the agent is told why it stopped and goes on from there instead of
 /// being given the task again.

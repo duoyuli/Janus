@@ -369,10 +369,6 @@ impl App {
     /// broke off: where its subtasks stand (`board_on_resume`) and what broke it off.
     pub(super) async fn lead_goal(self: &Arc<Self>, run: &Arc<Run>, resume: Option<LeadResume>) -> Result<String> {
         let resumed = resume.is_some();
-        let (board, broke) = match resume {
-            Some(LeadResume { board, broke }) => (board, broke),
-            None => (String::new(), BrokeOff::Restart),
-        };
         let lead = run.team.iter().find(|m| m.lead).context("no lead")?.clone();
         let standing = standing_instructions(&lead, run.lang);
         let channel = lead.runtime.instruction_channel();
@@ -385,9 +381,9 @@ impl App {
         // starts; the notes are taken only once the session is open.
         // @project-doc docs/domains/20261031-goal_mode.md#lead_brief
         let (notes, note_ids) = self.peek_notes(run, "lead");
-        let resume = if resumed { resume_brief(&board, &broke, &events, run.lang) } else { String::new() };
+        let told = resume.as_ref().map(|r| resume_brief(&r.board, &r.broke, &events, run.lang)).unwrap_or_default();
         let brief = format!(
-            "{}{resume}{}{notes}",
+            "{}{told}{}{notes}",
             goal_brief(run, &self.run_merge_target(run)?),
             self.memory_section(run, MemoryAccess::Write)
         );
@@ -438,8 +434,8 @@ impl App {
             }
             // A loaded session has its system layer already and got it again unchanged: nothing new
             // went in. It is told what happened instead of being given the goal again.
-            let (mut prompt, mut opening) = if loaded {
-                (resume_prompt(&board, &broke, &notes, run.lang), Some(PromptChannel::Resume))
+            let (mut prompt, mut opening) = if let (true, Some(r)) = (loaded, &resume) {
+                (resume_prompt(&r.board, &r.broke, &notes, run.lang), Some(PromptChannel::Resume))
             } else {
                 self.record_system(run, &ctx, &sid, &channel, SystemPart::Collaboration, &brief);
                 self.record_system(run, &ctx, &sid, &channel, SystemPart::Instructions, &standing);

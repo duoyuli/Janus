@@ -377,15 +377,15 @@ pub(super) fn release_prompt(lang: crate::lang::Lang) -> &'static str {
     )
 }
 
-/// The agent finished but its result did not pass its acceptance check, with each gap. Running the
-/// same check against a new session rarely changes the outcome (the command may not fit the
-/// workspace), so the lead decides.
+/// The agent finished but its result did not pass its acceptance check: it reported criteria
+/// unmet (after being told once it may fix them), each listed. Another attempt would report the
+/// same, so the lead decides.
 #[derive(Debug)]
 pub(super) struct VerificationFailed(pub(super) Vec<String>);
 
 impl std::fmt::Display for VerificationFailed {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "验证失败：{}", self.0.join("；"))
+        write!(f, "验收没通过：{}", self.0.join("；"))
     }
 }
 

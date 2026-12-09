@@ -14,8 +14,9 @@ use crate::lang::{Lang, tr};
 pub(super) enum Handed {
     /// Its result; `warned` once Janus told it a criterion is unmet and it may hand in once more.
     Result { attempt: String, result: TaskResult, warned: bool },
-    /// A question for the lead.
-    Question { attempt: String, question: Question },
+    /// A question for the lead; `split` when a split proposal went with it this turn (such a
+    /// pause does not count against the questions an attempt may ask).
+    Question { attempt: String, question: Question, split: bool },
 }
 
 impl Handed {
@@ -157,7 +158,11 @@ impl App {
         if split {
             self.propose_split(run, task, &args["split"])?;
         }
-        run.st.lock().unwrap().handed.insert(task.to_string(), Handed::Question { attempt, question });
+        let mut st = run.st.lock().unwrap();
+        let proposed =
+            matches!(st.handed.get(task), Some(h @ Handed::Question { split: true, .. }) if h.attempt() == attempt);
+        st.handed.insert(task.to_string(), Handed::Question { attempt, question, split: split || proposed });
+        drop(st);
         Ok(if split {
             lang.pick("已记下，拆分提议已发给负责人。", "Noted; the split proposal went to the lead.")
         } else {

@@ -401,7 +401,6 @@ impl App {
         let mut round = 0;
         let mut asked = 0;
         let mut total_pauses = 0;
-        let mut last_question_seq = 0i64;
         // A turn that ends without handing anything in is reminded once.
         let mut reminded = false;
         loop {
@@ -431,7 +430,7 @@ impl App {
             // the lead, or nothing yet (reminded once).
             let q = match self.take_handed(run, id, attempt_id) {
                 Some(Handed::Result { result, .. }) => return Ok(Ending::Submitted(result)),
-                Some(Handed::Question { question, .. }) => question,
+                Some(Handed::Question { question, split, .. }) => (question, split),
                 None if !reminded => {
                     reminded = true;
                     let prompt = lang
@@ -446,8 +445,9 @@ impl App {
                 }
                 None => return Err(NoResult(format!("{agent} 没有用 janus.submit 交结果")).into()),
             };
+            let (q, split) = q;
             total_pauses += 1;
-            if !self.has_split_request_since(&run.id, id, last_question_seq) {
+            if !split {
                 asked += 1;
             }
             if asked > 4 || total_pauses > 8 {
@@ -457,9 +457,7 @@ impl App {
                 .into());
             }
             let key = format!("q-{id}-{n}-{round}");
-            let (seq, reply) = self.ask_lead(run, ctl, ctx, &key, &q).await?;
-            last_question_seq = seq;
-            next = reply;
+            next = self.ask_lead(run, ctl, ctx, &key, &q).await?;
         }
     }
 
@@ -488,7 +486,7 @@ impl App {
 
     /// Put the collaborator's question `q` on the board under `key` and wait for its answer, from
     /// the lead or from the person on its card, or for what the person does in the session
-    /// meanwhile, whichever comes first. Returns the question's seq and the next prompt, if any.
+    /// meanwhile, whichever comes first. Returns the next prompt, if any.
     async fn ask_lead(
         &self,
         run: &Run,
@@ -496,10 +494,10 @@ impl App {
         ctx: &Ctx<'_>,
         key: &str,
         q: &Question,
-    ) -> Result<(i64, Option<String>)> {
+    ) -> Result<Option<String>> {
         let (id, n, agent, lang) = (ctx.task.unwrap_or_default(), ctx.attempt.unwrap_or(0), ctx.agent, run.lang);
         let answer = self.wait_for(run, key, ctx.owner(), Ask::Question)?;
-        let seq = self.emit(
+        self.emit(
             run,
             ev(EventKind::QuestionAsked, agent, clip(&q.text, 60)).task(id).attempt(n).to("lead").data(json!({
                 "key": key, "question": q.text, "options": q.options, "recommend": q.recommend, "blocking": true
@@ -523,11 +521,11 @@ impl App {
                     let note = if note.is_empty() { String::new() } else {
                         tr!(lang, "\n补充说明：{note}", "\nNote: {note}")
                     };
-                    return Ok((seq, Some(tr!(
+                    return Ok(Some(tr!(
                         lang,
                         "你的问题已得到回答：{answer}{note}\n请据此继续完成子任务。",
                         "Your question has been answered: {answer}{note}\nGo on with the subtask accordingly."
-                    ))));
+                    )));
                 }
                 cmd = ctl.rx.recv() => {
                     // Taking back a message the agent already read leaves the question open.
@@ -556,7 +554,7 @@ impl App {
                         }
                     };
                     self.emit(run, ev(EventKind::QuestionAnswered, "user", format!("在会话中回答：{}", clip(&reply, 40))).task(id).to(agent).data(json!({ "key": key, "answer": reply, "via": "session" })));
-                    return Ok((seq, next));
+                    return Ok(next);
                 }
             }
         }
@@ -845,13 +843,6 @@ impl App {
             .find(|e| e.task.as_deref() == Some(task))
             .filter(|e| e.kind() == EventKind::AttemptFailed)
             .and_then(|e| e.data?["error"].as_str().map(str::to_owned))
-    }
-
-    /// Whether `task` submitted a `task.split_requested` event after `since_seq`.
-    pub(super) fn has_split_request_since(&self, run_id: &str, task: &str, since_seq: i64) -> bool {
-        let asked = self.db.events_of(run_id, EventKind::TaskSplitRequested, since_seq);
-        crate::config::logged(asked, "reading a task's split request")
-            .is_some_and(|evts| evts.iter().any(|e| e.task.as_deref() == Some(task)))
     }
 }
 
