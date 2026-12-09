@@ -29,13 +29,13 @@ final class RunModel {
     /// read), or read, and then whether it runs in this orchestrator (live) or is read-only.
     enum Load: Equatable {
         case loading
-        case failed(String)
+        case failed(Problem)
         case loaded(live: Bool)
     }
     var load: Load = .loading
     var loaded: Bool { if case .loaded = load { return true } else { return false } }
     var live: Bool { load == .loaded(live: true) }
-    var loadError: String? { if case .failed(let why) = load { return why } else { return nil } }
+    var loadError: Problem? { if case .failed(let why) = load { return why } else { return nil } }
     private(set) var state = RunState()
     /// Replay position (number of events shown), nil while live.
     var replay: Int? {
@@ -390,7 +390,11 @@ final class RunModel {
             subscribe()
         } catch {
             early?.view.cancel()
-            if !loaded { load = .failed(error.localizedDescription) }
+            if !loaded {
+                var p = Problem.of(error)
+                p.context = L.text("打不开这个任务")
+                load = .failed(p)
+            }
         }
     }
 
@@ -558,7 +562,7 @@ final class RunModel {
                 await read()
                 continue
             } catch {
-                store.show(error.localizedDescription)
+                store.fail(error)
                 return false
             }
         }

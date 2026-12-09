@@ -147,9 +147,14 @@ struct ConnectionRow: View {
         } else if CheckStatus.of(c) == .testing {
             CheckList(c: c)
         } else if CheckStatus.of(c) == .error {
-            Note(text: c["error"].str, tone: .red) {
-                Button(L.text("重新检查")) { Task { await store.testConnection(c["id"].str) } }
-                Button(L.text("修改配置"), action: edit)
+            VStack(alignment: .leading, spacing: 8) {
+                if let p = Problem(c["problem"]) {
+                    ProblemNote(problem: p, store: store, here: "agents")
+                }
+                HStack {
+                    Button(L.text("重新检查")) { Task { await store.testConnection(c["id"].str) } }
+                    Button(L.text("修改配置"), action: edit)
+                }
             }
         } else if CheckStatus.of(c) == .untested {
             HStack { Text(L.text("还没有检查配置，读到模型后才能给数字员工使用。")).font(.callout).foregroundStyle(.secondary); Button(L.text("检查")) { Task { await store.testConnection(c["id"].str) } }.buttonStyle(.link) }
@@ -165,7 +170,7 @@ struct ConnectionRow: View {
         let msg = used.isEmpty ? "" : L.text("这些数字员工正在使用它，删除后会变成未绑定，需要重新选择 Agent：\(used.joined(separator: L.text("、")))")
         guard confirm(L.text("删除「\(c["name"].str)」和它的独立目录（包括登录凭据）？"), msg, ok: L.text("删除")) else { return }
         Task {
-            do { try await store.delete(.connections, c["id"].str); store.show(L.text("已删除 \(c["name"].str)")) } catch { await store.loadSetup(); store.show(error.localizedDescription) }
+            do { try await store.delete(.connections, c["id"].str); store.show(L.text("已删除 \(c["name"].str)")) } catch { await store.loadSetup(); store.fail(error) }
         }
     }
 }
@@ -205,6 +210,8 @@ struct ConnectionEditor: View {
     @Local private var secrets: [String: String] = [:]
     @Local private var envDrafts = EnvDrafts()
     @Local private var preview: JSON?
+    /// Why the local configuration could not be read.
+    @Local private var previewProblem: Problem?
     @Local private var saving = false
     @Local private var idTouched = false
     @Local private var showSource = false
@@ -254,9 +261,10 @@ struct ConnectionEditor: View {
         .task(id: "\(draft["kind"].str)|\(draft["source"].str)|\(draft["auth"].str)") {
             guard draft["auth"].str == "import" else { return }
             preview = nil
+            previewProblem = nil
             try? await Task.sleep(nanoseconds: 250_000_000)
             do { preview = try await store.localConfig(kind: draft["kind"].str, source: draft["source"].str) }
-            catch { preview = ["error": JSON(error.localizedDescription)] }
+            catch { previewProblem = Problem.of(error).within(L.text("读不到本机配置")) }
         }
         .task(id: "\(draft["kind"].str)|\(draft["name"].str)") {
             // Readable id = folder name, suggested from type and name until the user types their own.
@@ -425,7 +433,7 @@ struct ConnectionEditor: View {
     private func insertTemplate() async {
         do {
             draft["envText"] = try await store.envTemplate(text: draft["envText"], kind: draft["kind"], auth: draft["auth"])
-        } catch { store.show(error.localizedDescription) }
+        } catch { store.fail(error) }
     }
 
     /// Keep pasted credentials with the provider and auth form where they were entered.
@@ -436,9 +444,10 @@ struct ConnectionEditor: View {
     }
 
     @ViewBuilder private func importPreview(_ k: JSON) -> some View {
-        if let p = preview {
-            if p["error"].truthy { Note(text: p["error"].str, tone: .red) }
-            else if p["files"].array.isEmpty && p["env"].array.isEmpty {
+        if let problem = previewProblem {
+            ProblemNote(problem: problem, store: store, here: "agents")
+        } else if let p = preview {
+            if p["files"].array.isEmpty && p["env"].array.isEmpty {
                 Note(text: L.text("在 \(p["source"].str) 没有找到 \(k["name"].str) 的配置。"), tone: .amber) {
                     if !showSource { Button(L.text("更改来源")) { showSource = true } }
                 }
@@ -483,7 +492,7 @@ struct ConnectionEditor: View {
                 store.show(L.text("已保存 \(c["name"].str)，正在检查配置"))
                 dismiss()
                 if auth != nil && store.connection(id)?["loggedIn"].truthy != true { await store.login(id) } else { await store.testConnection(id) }
-            } catch { store.show(error.localizedDescription) }
+            } catch { store.fail(error) }
             saving = false
         }
     }

@@ -68,7 +68,7 @@ extension AppStore {
             if chatFolder == path { chatFolderNote = note }
         } catch {
             if chatFolder == path { chatFolder = "" }
-            show(error.localizedDescription)
+            fail(error)
         }
     }
 
@@ -125,7 +125,7 @@ extension AppStore {
             await loadRuns()
             return r["id"].str
         } catch {
-            show(L.text("开始对话失败：\(error.localizedDescription)"))
+            fail(error, context: L.text("开始对话失败"))
             return nil
         }
     }

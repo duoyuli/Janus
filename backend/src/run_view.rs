@@ -260,6 +260,7 @@ impl Fold {
         });
         let mut state = self.state.clone();
         words.pills(&mut state);
+        words.problems(&mut state);
         let mut check_table = checks::CheckTable::default();
         let checks = self.checks.iter().map(|(seq, c)| (*seq, check_table.lines(c, words.lang))).collect();
         let evidence = evidence::tasks(&self.state, words, &mut check_table);

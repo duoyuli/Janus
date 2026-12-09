@@ -16,8 +16,6 @@
 "%@ · %@，点按打开子任务页" = "%@ · %@, open subtask";
 "%@ · %lld 个会话" = "%@ · Sessions: %lld";
 "%@ · 尝试 %lld · sha256 %@…" = "%@ · Attempt %lld · SHA-256 %@…";
-"%@ 不是有效的监听地址，检查 JANUS_ADDR 或 config.toml 的 addr。" = "%@ is not a valid listening address. Check JANUS_ADDR or addr in config.toml.";
-"%@ 不是有效的监听地址，检查 %@ 里的 addr。" = "%@ is not a valid listening address. Check addr in %@.";
 "%@ 失败：%@" = "%@ failed: %@";
 "%@ 担任负责人" = "Make %@ the lead";
 "%@ 提供" = "Provided by %@";
@@ -80,11 +78,8 @@
 "GitHub 返回 %lld" = "GitHub returned %lld";
 "Janus %@ 可以更新" = "Janus %@ Available";
 "启动 20 秒后查一次，之后每 5 分钟一次。" = "Checks 20 seconds after launch, then every 5 minutes.";
-"Janus 服务 30 秒内没有响应。\n\n%@" = "The Janus service did not respond within 30 seconds.\n\n%@";
 "Janus 服务地址：%@:%@" = "Janus service address: %@:%@";
 "Janus 服务没有启动" = "Janus service did not start";
-"Janus 服务退出了（退出码 %d）。\n\n%@" = "The Janus service exited (code %d).\n\n%@";
-"Janus 正从隔离位置运行，不能自动更新。先把 Janus 拖到「应用程序」文件夹，再从那里打开。" = "Janus is running from a quarantined location and cannot update automatically. Move Janus to Applications and open it from there.";
 "Janus，%lld 件待处理" = "Janus, %lld pending";
 "M月d日 HH:mm" = "MMM d, HH:mm";
 "SKILL.md（名称以上面填写的为准）" = "SKILL.md (the name above wins)";
@@ -197,7 +192,6 @@
 "会话正在打开，打开后可以切换" = "The session is opening. You can change this once it is open.";
 "刚刚" = "Just now";
 "创建" = "Create";
-"创建失败：%@" = "Could not create: %@";
 "创建工作区" = "Create Workspace";
 "删除" = "Delete";
 "删除 %@？" = "Delete %@?";
@@ -206,7 +200,6 @@
 "删除任务" = "Delete Run";
 "删除任务…" = "Delete Run…";
 "删除任务？" = "Delete Run?";
-"删除失败：%@" = "Deletion failed: %@";
 "删除工作区…" = "Delete Workspace…";
 "删除工作区「%@」？" = "Delete workspace “%@”?";
 "删除数字员工「%@」？" = "Delete digital employee “%@”?";
@@ -239,12 +232,10 @@
 "可以担任负责人" = "Can Be Lead";
 "可能卡住了" = "May Be Stuck";
 "同步价格" = "Sync Prices";
-"同步价格失败：%@" = "Could not sync prices: %@";
 "名称" = "Name";
 "可选，默认用目录名" = "Optional, defaults to the folder name";
 "名称：小写字母、数字和 -，例如 release-notes" = "Name: lowercase letters, numbers, and hyphens, such as release-notes";
 "启动 Agent" = "Start Agent";
-"启动 Janus 服务失败：%@" = "Could not start the Janus service: %@";
 "启用 %@" = "Enable %@";
 "启用的数字员工" = "Enabled Digital Employees";
 "告诉 Agent 取消这次请求" = "Tell the Agent to cancel this request";
@@ -405,8 +396,6 @@
 "协作者" = "Collaborator";
 "协作者提交的其他证据" = "Other evidence from the collaborator";
 "执行轨迹" = "Execution Trace";
-"找不到 Janus 服务程序。源码运行先 just install，或者设置 JANUS_SERVER_BIN。" = "Can't find the Janus service. From source, run just install or set JANUS_SERVER_BIN.";
-"应用里缺少 Janus 服务程序，安装包可能不完整。重新下载安装 Janus。" = "The Janus service is missing from the app, so the download may be incomplete. Download and install Janus again.";
 "把本机在用的 Agent 搬过来，配置和凭据一起带上。" = "Bring over an Agent you already use here, settings and credentials included.";
 "把工作台回放到第 %lld 条事件时的状态" = "Replay the workbench to event %lld";
 "拒绝" = "Deny";
@@ -462,7 +451,6 @@
 "无" = "None";
 "无权限模式" = "No permission modes";
 "没法保存权限引导记录，下次启动可能还会提醒：%@" = "Couldn't save the permission checklist; you may see it again next launch: %@";
-"没法开始检查：%@" = "Couldn't start the check: %@";
 "打不开系统设置，手动去「系统设置 › 隐私与安全性 › %@」看看。" = "Couldn't open System Settings. Go to System Settings › Privacy & Security › %@ yourself.";
 "明天 %@" = "Tomorrow at %@";
 "明天上午 9 点" = "Tomorrow at 9 AM";
@@ -479,7 +467,6 @@
 "将下载 %@ 并重开 Janus；进行中的任务会中断，重开后自动接着做。" = "Downloads %@ and reopens Janus. Runs in progress are interrupted and pick up on their own after reopening.";
 "更新内容" = "What’s New";
 "更新到 %@" = "Update to %@";
-"更新失败：%@" = "Update failed: %@";
 "最新的发布 %@ 没有 update.json，只能下载 DMG 手动安装" = "The latest release, %@, has no update.json. Download the DMG to install it manually.";
 "最近 %lld 个任务：%@" = "Last %lld runs: %@";
 "最近一次核对没有通过：\n%@" = "The most recent verification failed:\n%@";
@@ -535,7 +522,6 @@
 "Janus %@ 已下载，空闲时更新" = "Janus %@ Downloaded, Updates When Idle";
 "没有任务和对话在跑时自动重开换上；去「设置 › 通用 › 更新」可以现在更新" = "Janus reopens on the new version when no task or chat is running; update now in Settings › General › Updates";
 "检查更新…" = "Check for Updates…";
-"检查更新失败：%@" = "Could not check for updates: %@";
 "检查没通过，再查一次" = "Check failed · Check again";
 "检查这个产品是否可以发布：核对主要用户流程、已知缺陷、回滚方式和发布说明，给出质量结论" = "Assess whether this product is ready to release. Check the main user flows, known defects, rollback plan, and release notes, then give a verdict.";
 "检查配置" = "Check Configuration";
@@ -564,7 +550,6 @@
 "没有上报 Token" = "No tokens reported";
 "没有会话" = "No sessions";
 "没有会话上报 Token" = "No session reported tokens";
-"没有写入 %@ 的权限，替换不了 Janus.app。下载 DMG 手动装吧。" = "No write access to %@, so Janus.app can't be replaced. Download the DMG and install it by hand.";
 "没有匹配的 Skill" = "No matching skills";
 "没有时长记录" = "No duration recorded";
 "没有在干活的任务" = "Nothing running";
@@ -698,8 +683,6 @@
 "读不到新版本的签名" = "Could not read the update’s signature";
 "翻文件" = "Reading files";
 "读取模型中…" = "Loading models…";
-"读取用量失败：%@" = "Could not load usage: %@";
-"读取设置失败：%@" = "Could not load settings: %@";
 "调度" = "Scheduling";
 "用工具" = "Using tools";
 "调研这个产品的主要竞品和目标用户，整理定位差异和三个最值得做的机会，给出依据" = "Research this product’s main competitors and target users. Explain how its positioning differs and recommend three opportunities, with evidence.";
@@ -1060,7 +1043,6 @@
 "这个对话" = "this chat";
 "删除对话？" = "Delete Chat?";
 "%@的聊天记录、日志和专属工作目录（含%@留下的文件）都会删除，找不回来；进行中的会话会停止。" = "The messages, logs, and working directory of %1$@ (with files %2$@ left there) are deleted for good; a live session stops.";
-"开始对话失败：%@" = "Could not start the chat: %@";
 "已删除对话" = "Chat deleted";
 "新对话" = "New Chat";
 "删除对话…" = "Delete Chat…";
@@ -1068,7 +1050,6 @@
 "会话中" = "In session";
 "已结束" = "Ended";
 "在 Finder 中显示工作目录（对话专用，随对话删除）" = "Show the working directory in Finder (just for this chat, deleted with it)";
-"会话已结束：%@" = "Session ended: %@";
 "删除对话" = "Delete Chat";
 "删掉这次对话、记录和工作目录，删了就找不回来" = "Delete this chat, its records and working directory, for good";
 "删掉这次对话和记录，删了就找不回来；项目文件夹不受影响" = "Delete this chat and its records for good; the project folder stays as it is";
@@ -1148,7 +1129,6 @@
 "运行组件日志" = "Runtime Log";
 "没有更多信息" = "Nothing more to show";
 "已切到 %@，下个会话开始用" = "Switched to %@; the next session uses it";
-"读取运行组件失败：%@" = "Could not load the runtime: %@";
 "Janus 用它启动 Agent。它会自动保持最新，正在跑的会话不受影响。" = "Janus uses it to start Agents. It keeps itself up to date; sessions already running keep their version.";
 "切到装过的版本。同一类 Agent 共用这个组件，切换后从下个会话开始用。" = "Switch to a version that's installed. Agents of the same kind share this runtime; the next session uses it.";
 "你选了这个版本，它不会被自动更新，直到你恢复自动更新。" = "You picked this version, so it won't auto-update until you resume auto-updates.";
@@ -1192,10 +1172,8 @@
 "不等时间表，叫它现在就干一次活" = "Wake once now, without waiting for the schedule";
 "停下它的时间表；暂停时仍可以叫它开工" = "Stop its schedule; while paused you can still wake it by hand";
 "删除值班…" = "Delete Loop…";
-"会话已结束：%@ · 下次开工时再接上" = "Session ended: %@ · picks up at the next wake";
 "派出的任务" = "Dispatched Runs";
 "还没有派出过任务" = "No runs dispatched yet";
-"保存值班失败：%@" = "Could not save the Loop: %@";
 "删除值班「%@」？" = "Delete the Loop “%@”?";
 "它的会话和记录一起删掉，找不回来；派出的任务保留。" = "Its session and records are deleted for good; the runs it dispatched stay.";
 "值班没能开工" = "The Loop could not wake";
@@ -1256,7 +1234,6 @@
 "共享资料 · %@" = "Shared Context · %@";
 "已保存共享资料" = "Shared context saved";
 "本机环境" = "Host Environment";
-"读取本机环境失败：%@" = "Could not read the host environment: %@";
 "本机没有" = "Not on This Mac";
 "等空位" = "Waiting for a Seat";
 "Agent 的配置" = "Agent Settings";
@@ -1286,8 +1263,6 @@
 "编辑这条意见" = "Edit This Comment";
 
 /* Team memory */
-"保存笔记失败：%@" = "Could not save the note: %@";
-"打开共享资料失败：%@" = "Could not open the shared material: %@";
 "删除笔记「%@」？" = "Delete the note “%@”?";
 "之后的任务不会再读到它。" = "Later runs will no longer read it.";
 "坑" = "Pitfall";
@@ -1324,7 +1299,6 @@
 "之前" = "Before";
 "之后" = "After";
 "（没有）" = "(none)";
-"恢复笔记失败：%@" = "Could not bring the note back: %@";
 "撤销这次整理？" = "Undo this consolidation?";
 "它改写的笔记回到整理之前，删掉的恢复，新写的移到「整理删掉的」。之后又被改过的笔记不动。" = "The notes it rewrote go back to how they were, the ones it removed come back, and the ones it wrote move to Removed by consolidation. Notes changed since are left alone.";
 "撤销" = "Undo";
@@ -1340,8 +1314,6 @@
 "整理团队记忆" = "Consolidate Team Memory";
 "%@ · %@" = "%1$@ · %2$@";
 "打开工作区" = "Open Workspace";
-"这次整理没有完成：%@。已经改的笔记保留，可以在工作区页重新整理。" = "This consolidation did not finish: %@. The notes already changed stay; you can consolidate again from the workspace page.";
-"会话中断了" = "the session broke off";
 
 /* Reviewing a delivery */
 "运行 %lld" = "Ran %lld";
@@ -1419,7 +1391,6 @@
 "导出到这里" = "Export Here";
 "会在这里新建文件夹「%@」，每位数字员工一个 .md 文件" = "A folder “%@” is created here, with one .md file per digital employee";
 "已导出 %lld 位数字员工到 %@" = "Exported digital employees: %1$lld, to %2$@";
-"导出失败：%@" = "Export failed: %@";
 "已有同名" = "Name taken";
 "稍后再选" = "Choose later";
 "这一批都用这个 Agent 的默认模型和权限，之后可以逐个改" = "All of them use this Agent’s default model and permissions; change each one later";
@@ -1653,7 +1624,6 @@
 "加为信息源" = "Add as Source";
 "读这个信息源" = "Read this source";
 "移除…" = "Remove…";
-"打开权限设置" = "Open Permissions";
 "通知中心里还没有通知" = "Notification Center has no notifications yet";
 "内容" = "Text";
 "删掉这条" = "Delete this";
@@ -1673,7 +1643,6 @@
 "不再读这些会话，从它们收进来的内容一起删掉" = "Stop reading these sessions; what came from them is removed too";
 "加回「%@」" = "Add back %@";
 "添加目录…" = "Add Folder…";
-"再读一次" = "Read Again";
 "跟它说说你的事，让它记下；或者让它整理，比如「这周我答应过谁什么事？」" = "Tell it about yourself for it to keep, or ask it to sort things out, such as \"What did I promise whom this week?\"";
 "你说的它会记进 Wiki，在「上下文」的「Wiki」里随时能改" = "What you tell it goes into the wiki; change it any time under Context › Wiki";
 "简报" = "Briefs";
@@ -1718,7 +1687,6 @@
 "每日简报" = "Daily brief";
 "时区" = "Time zone";
 "值班按时间表开工、管家写简报，以及界面上的时间都按这个时区" = "Loops wake on their schedules, the steward writes its brief, and times are shown in this zone";
-"改时区失败：%@" = "Couldn't change the time zone: %@";
 "每日简报什么时候写" = "When the daily brief is written";
 "每天写一份" = "Write one every day";
 "简报同时发到" = "Also send the brief to";
@@ -1871,7 +1839,6 @@
 "账号" = "Account";
 "退出登录" = "Sign Out";
 "再试一次" = "Try Again";
-"没打开：%@" = "Couldn’t open: %@";
 "%@ 连上了" = "%@ connected";
 "退出「%@」的登录？" = "Sign out of “%@”?";
 "收进来的内容留着，重新登录后接着收。" = "What it collected stays; it goes on once you sign in again.";
@@ -1921,3 +1888,59 @@
 "怎么用" = "Use";
 "改想收什么…" = "Change What to Collect…";
 "马上从每个信息源收一遍新内容，连接的账号和设成「也收」的 MCP 服务器也在内：它们由收集的 Agent 去收，会调用模型，要等一会儿。平时系统通知每分钟、账号每 5 或 15 分钟、其他每 15 分钟自动收一次" = "Collect what is new from every source now, connected accounts and MCP servers set to collect included: the collecting agent reads those, which calls the model and takes a while. Otherwise notifications come in every minute, accounts every 5 or 15 minutes, everything else every 15 minutes";
+"没法开始检查" = "Couldn't Start the Check";
+"读取运行组件失败" = "Couldn't Read the Runtimes";
+"开始对话失败" = "Couldn't Start the Chat";
+"没打开" = "Couldn't Open It";
+"导出失败" = "Export Failed";
+"创建失败" = "Couldn't Create It";
+"删除失败" = "Couldn't Delete It";
+"改时区失败" = "Couldn't Change the Time Zone";
+"读取设置失败" = "Couldn't Read the Settings";
+"保存值班失败" = "Couldn't Save the Loop";
+"保存笔记失败" = "Couldn't Save the Note";
+"恢复笔记失败" = "Couldn't Restore the Note";
+"打开共享资料失败" = "Couldn't Open the Shared Notes";
+"找不到服务器的地址。检查网络；用代理或 VPN 的话，确认它在运行。" = "Couldn't find the server's address. Check the network; if you use a proxy or VPN, make sure it's running.";
+"服务可能正在重启，几秒后再试。一直这样的话，退出 Janus 再打开。" = "The service may be restarting; try again in a few seconds. If it keeps happening, quit Janus and open it again.";
+"检查网络和代理后再试。" = "Check the network and any proxy, then try again.";
+"看不明白原因的话，把详细信息反馈给我们。" = "If the reason isn't clear, report the details to us.";
+"网络太慢或对方繁忙，稍后再试。" = "The network is slow or the service is busy. Try again later.";
+"网络请求没有成功" = "The Network Request Failed";
+"证书没有通过校验，常见于公司网络或代理在检查 HTTPS 流量。换一个网络试试。" = "The certificate didn't check out, which usually means a company network or proxy is inspecting HTTPS. Try another network.";
+"详细信息：" = "Details:";
+"这台 Mac 没有连上网络。连上之后再试。" = "This Mac isn't online. Try again once it is.";
+"连不上 Janus 服务" = "Can't Reach the Janus Service";
+"一直连不上的话，退出 Janus 再打开；服务的日志里有原因。" = "If it can't reconnect, quit Janus and open it again; the service's log says why.";
+"反馈这个问题" = "Report This Problem";
+"和 Janus 服务的连接断了，正在重新连接…" = "Lost the connection to the Janus service. Reconnecting…";
+"打开服务日志" = "Open Service Log";
+"收起详细信息" = "Hide Details";
+"服务重启时会这样，一般几秒就好，正在做的事不会丢。" = "This happens while the service restarts and usually takes a few seconds; nothing in progress is lost.";
+"详细信息" = "Details";
+"读取本机环境失败" = "Couldn't Read This Mac's Environment";
+"同步价格失败" = "Couldn't Sync the Prices";
+"读取用量失败" = "Couldn't Read the Usage";
+"会话已结束，下次开工时再接上" = "Session ended; it picks up at the next wake";
+"这次整理没有完成，已经改的笔记保留，可以在工作区页重新整理" = "This consolidation did not finish. The notes already changed stay; you can consolidate again from the workspace page";
+"这次整理没有完成：会话中断了。已经改的笔记保留，可以在工作区页重新整理。" = "This consolidation did not finish: the session broke off. The notes already changed stay; you can consolidate again from the workspace page.";
+"读不到本机配置" = "Couldn't Read the Local Configuration";
+"Janus 正从隔离位置运行，不能自动更新" = "Janus is running from a quarantined location and can't update itself";
+"先把 Janus 拖到「应用程序」文件夹，再从那里打开。" = "Move Janus to Applications and open it from there.";
+"没有写入 %@ 的权限，替换不了 Janus.app" = "No write access to %@, so Janus.app can't be replaced";
+"在浏览器中打开发布页，下载 DMG 手动装。" = "Open the release page in the browser and install the DMG by hand.";
+"更新失败" = "Couldn't Update";
+"检查更新失败" = "Couldn't Check for Updates";
+"找不到 Janus 服务程序" = "Can't Find the Janus Service";
+"源码运行先 just install，或者设置 JANUS_SERVER_BIN。" = "From source, run just install or set JANUS_SERVER_BIN.";
+"应用里缺少 Janus 服务程序" = "The Janus service is missing from the app";
+"安装包可能不完整。重新下载安装 Janus。" = "The download may be incomplete. Download and install Janus again.";
+"%@ 不是有效的监听地址" = "%@ is not a valid listening address";
+"检查 JANUS_ADDR 或 config.toml 的 addr。" = "Check JANUS_ADDR or addr in config.toml.";
+"检查 %@ 里的 addr。" = "Check addr in %@.";
+"Janus 服务退出了（退出码 %d）" = "The Janus service exited (code %d)";
+"点「重试」重新启动。又退出的话，原因多半在日志的最后几行（详细信息里），把它反馈给我们。" = "Click Retry to start it again. If it exits again, the reason is usually in the log's last lines (in the details); report them to us.";
+"Janus 服务程序没能运行" = "The Janus service couldn't run";
+"点「重试」。还不行的话重新下载安装 Janus，并把详细信息反馈给我们。" = "Click Retry. If it still fails, download and install Janus again, and report the details to us.";
+"Janus 服务 30 秒内没有响应" = "The Janus service didn't respond within 30 seconds";
+"Mac 很忙或数据很多时会这样，点「重试」再等一会儿。一直这样的话，原因多半在日志的最后几行（详细信息里）。" = "This happens when the Mac is busy or there is a lot of data; click Retry and wait a bit longer. If it keeps happening, the reason is usually in the log's last lines (in the details).";

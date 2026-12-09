@@ -22,7 +22,7 @@ extension AppStore {
             opened["brief"] = draft["text"]
             editingBrief = opened
         } catch {
-            show(L.text("打开共享资料失败：\(error.localizedDescription)"))
+            fail(error, context: L.text("打开共享资料失败"))
         }
     }
 
@@ -32,7 +32,7 @@ extension AppStore {
             await loadMemories(note["workspace"].str)
             return true
         } catch {
-            show(L.text("保存笔记失败：\(error.localizedDescription)"))
+            fail(error, context: L.text("保存笔记失败"))
             return false
         }
     }
@@ -44,7 +44,7 @@ extension AppStore {
             await loadMemories(note["workspace"].str)
             return true
         } catch {
-            show(error.localizedDescription)
+            fail(error)
             return false
         }
     }
@@ -62,7 +62,7 @@ extension AppStore {
             await loadMemories(workspace)
             return true
         } catch {
-            show(L.text("恢复笔记失败：\(error.localizedDescription)"))
+            fail(error, context: L.text("恢复笔记失败"))
             return false
         }
     }
@@ -81,7 +81,7 @@ extension AppStore {
             let r = try await api.post("/api/memories/consolidations/\(API.q(run))/undo", [:])
             await loadDreamChanges(run)
             show(r["text"].str)
-        } catch { show(error.localizedDescription) }
+        } catch { fail(error) }
     }
 
     /// Consolidate a workspace's notes now, and open the consolidation.
@@ -91,7 +91,7 @@ extension AppStore {
             await loadMemories(workspace)
             await loadRuns()
             open(.run(r["run"].str))
-        } catch { show(error.localizedDescription) }
+        } catch { fail(error) }
     }
 }
 

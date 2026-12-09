@@ -137,7 +137,7 @@ struct TaskView: View {
                                             Text(L.clock(a.start)).font(.caption).foregroundStyle(.secondary)
                                         }
                                         .help(a.session)
-                                        if let err = a.error, !err.isEmpty { Note(text: err, tone: .red) }
+                                        if let p = a.problem { ProblemNote(problem: p, store: run.store) }
                                     }
                                 }
                             }

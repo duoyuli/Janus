@@ -11,6 +11,7 @@ use super::{RunState, text};
 use crate::db::Event;
 use crate::events::EventKind;
 use crate::lang::{Lang, tr};
+use crate::problem::Problem;
 use crate::status::{AgentPhase, RunFailure};
 use crate::text::{clip, show_hidden};
 use serde_json::{Value, json};
@@ -160,6 +161,27 @@ impl Words {
                 a.pill = Some(self.attempt_pill(a.status));
             }
         }
+    }
+
+    /// What each failure in the run means for the person: the run's, each task's and attempt's,
+    /// read from the failure's own words (`problem::agent`, then git or the network).
+    pub fn problems(&self, st: &mut RunState) {
+        let lead = self.lang.pick("负责人", "The lead");
+        if st.run.status == Some(crate::status::RunStatus::Failed) && !st.run.error.is_empty() {
+            st.run.problem = Some(self.failure(&st.run.error, lead));
+        }
+        for t in &mut st.tasks {
+            let name = if t.agent.is_empty() { lead.to_string() } else { self.name(&t.agent) };
+            t.problem = (!t.error.is_empty()).then(|| self.failure(&t.error, &name));
+            for a in &mut t.attempts {
+                a.problem = a.error.as_deref().filter(|e| !e.is_empty()).map(|e| self.failure(e, &name));
+            }
+        }
+    }
+
+    fn failure(&self, raw: &str, who: &str) -> Problem {
+        let who = crate::problem::agent::Who { name: who, connection: None };
+        crate::problem::agent::failed(raw, who, self.lang).unwrap_or_else(|| Problem::failure(raw, self.lang))
     }
 
     /// What a finished consolidation of the team memory did, on its page.

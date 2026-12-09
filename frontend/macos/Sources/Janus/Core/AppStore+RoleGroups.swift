@@ -22,7 +22,7 @@ extension AppStore {
         do {
             _ = try await api.post("/api/role-groups/rename", ["from": JSON(from), "to": JSON(to)])
             await loadSetup()
-        } catch { show(error.localizedDescription) }
+        } catch { fail(error) }
     }
 
     /// Put a whole group on one agent; each takes the agent's default model unless it was on it already.
@@ -31,7 +31,7 @@ extension AppStore {
             let bound = try await api.post("/api/role-groups/bind", ["group": JSON(group), "connection": JSON(connection)])
             await loadSetup()
             show(L.text("\(Self.groupTitle(group)) 的 \(bound.array.count) 位数字员工改用 \(self.connection(connection)?["name"].str ?? connection)"))
-        } catch { show(error.localizedDescription) }
+        } catch { fail(error) }
     }
 
     /// Write a group's digital employees as role files (`<id>.md`, and `<id>.png` for a picture)
@@ -51,6 +51,6 @@ extension AppStore {
             }
             show(L.text("已导出 \(members.count) 位数字员工到 \(L.tilde(dir.path))"))
             NSWorkspace.shared.activateFileViewerSelecting([dir])
-        } catch { show(L.text("导出失败：\(error.localizedDescription)")) }
+        } catch { fail(error, context: L.text("导出失败")) }
     }
 }

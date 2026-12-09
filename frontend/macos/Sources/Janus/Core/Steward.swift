@@ -82,7 +82,7 @@ extension AppStore {
             await loadSteward()
             return r
         } catch {
-            show(L.text("\(failed)：\(error.localizedDescription)"))
+            fail(error, context: failed)
             await loadSteward()
             return nil
         }
@@ -230,7 +230,7 @@ extension AppStore {
         do {
             r = ["apps": .array(try await api.get("/api/steward/sources/\(API.q(source))/apps")["apps"].array)]
         } catch {
-            r = ["error": JSON(error.localizedDescription)]
+            r = ["problem": Problem.of(error).json]
         }
         if notificationApps[source] != r { notificationApps[source] = r }
     }

@@ -13,7 +13,7 @@ extension AppStore {
         var edits: [String: RoleDraft] = [:]
         /// The employee the person clicked on its card: the sheet opens on it, being changed.
         var focus: String?
-        var error: String?
+        var error: Problem?
         var roles: [ProposedRole] { proposal.roles }
     }
 
@@ -76,7 +76,7 @@ extension AppStore {
             let n = made.array.count
             show(sheet.proposal.changes ? L.text("已保存 \(n) 位数字员工，在「设置 › 数字员工」里可以改") : L.text("已创建 \(n) 位数字员工，在「设置 › 数字员工」里可以改"))
         } catch {
-            if showing(sheet) { proposalSheet?.error = error.localizedDescription }
+            if showing(sheet) { proposalSheet?.error = Problem.of(error) }
         }
     }
 
@@ -85,7 +85,7 @@ extension AppStore {
         do {
             _ = try await api.post("/api/runs/\(API.q(run.id))/proposal/decline", ["proposal": JSON(proposal)])
             forget(run.id, JSON(proposal))
-        } catch { show(error.localizedDescription) }
+        } catch { fail(error) }
     }
 
     /// Open digital employee `id` in its editor, reading the settings first when this app has not

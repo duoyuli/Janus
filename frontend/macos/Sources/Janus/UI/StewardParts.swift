@@ -249,10 +249,13 @@ struct StewardSourceCard: View {
             }
             HStack(alignment: .firstTextBaseline, spacing: 8) {
                 if let label = connector["status"]["label"].string { Pill(label, statusTone) }
-                Text(source["line"].str).font(.callout).foregroundStyle(source["error"].string == nil ? Color.secondary : statusTone.color)
+                Text(source["line"].str).font(.callout).foregroundStyle(failed ? statusTone.color : Color.secondary)
                     .fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 0)
                 if !connector.isNull { ConnectorStatusAction(store: store, source: source) }
+            }
+            if let p = Problem(connector["status"]["problem"]) ?? Problem(source["problem"]) {
+                ProblemNote(problem: p, store: store, here: "stewardSources")
             }
             if !open, let today = connector["today"]["line"].string {
                 Text(L.text("今天：\(today)")).font(.caption).foregroundStyle(.secondary)
@@ -287,13 +290,16 @@ struct StewardSourceCard: View {
     /// How the card stands out: a connector when its status says so, the others when they failed.
     private var tint: Color? {
         if !connector.isNull { return connector["status"]["alert"].truthy ? statusTone.color : nil }
-        return source["error"].string == nil ? nil : Tone.red.color
+        return failed ? Tone.red.color : nil
     }
 
     /// A connector's status in the server's colour; another source is red when it failed.
     private var statusTone: Tone {
-        Tone(rawValue: connector["status"]["tone"].str) ?? (source["error"].string == nil ? .gray : .red)
+        Tone(rawValue: connector["status"]["tone"].str) ?? (failed ? .red : .gray)
     }
+
+    /// A source not read the last time (a folder, sessions or notifications: `problem`).
+    private var failed: Bool { !source["problem"].isNull }
 }
 
 /// What a sessions source reads, each to remove: Janus's own chats and team runs first (the
@@ -381,12 +387,8 @@ struct NotificationApps: View {
         let read = store.notificationApps[id]
         let collected = Set(source["apps"].array.map(\.str))
         VStack(alignment: .leading, spacing: 4) {
-            if let error = read?["error"].string {
-                Text(error).font(.callout).foregroundStyle(Tone.red.color).fixedSize(horizontal: false, vertical: true)
-                HStack {
-                    Button(L.text("打开权限设置")) { store.openSettings(.permissions) }
-                    Button(L.text("再读一次")) { Task { await store.loadNotificationApps(id) } }
-                }
+            if let problem = read.flatMap({ Problem($0["problem"]) }) {
+                ProblemNote(problem: problem, store: store, here: "stewardSources") { await store.loadNotificationApps(id) }
             } else if let apps = read?["apps"].array {
                 Text(read?["note"].str ?? "")
                     .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)

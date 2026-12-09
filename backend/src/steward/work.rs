@@ -261,7 +261,7 @@ impl App {
             "compaction": prompts::compaction(l),
         });
         let mut talk = WakeTalk { app: self, wake, l };
-        self.run_sidecar(&dir, &start, &mut talk, None).await
+        self.run_sidecar(&dir, &start, &mut talk, None, &settings, l).await
     }
 
     /// Keep how the last `job` went: what went wrong and when, or nothing once one went well.
@@ -269,7 +269,7 @@ impl App {
         let mut failure = self.steward.failure.lock().unwrap();
         match e {
             None => failure.remove(&job),
-            Some(e) => failure.insert(job, super::Failure { at: now_ms(), why: format!("{e:#}") }),
+            Some(e) => failure.insert(job, super::Failure { at: now_ms(), error: Arc::new(crate::problem::copied(e)) }),
         };
     }
 
@@ -455,7 +455,7 @@ impl App {
             "tools": [],
             "maxTurns": 1,
         });
-        let text = self.run_sidecar(&dir, &line, &mut NoTools, None).await?;
+        let text = self.run_sidecar(&dir, &line, &mut NoTools, None, &settings, l).await?;
         let secs = start.elapsed().as_secs_f64();
         Ok(json!({ "reply": text, "took": tr!(l, "用时 {secs:.1} 秒", "took {secs:.1} s") }))
     }

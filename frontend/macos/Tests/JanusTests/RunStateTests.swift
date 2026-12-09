@@ -193,11 +193,11 @@ private func servedTask(_ id: String, agent: String = "m1", status: String = "ru
 /// commands and variables on its start pages.
 @MainActor @Test func onlyAnAppFromSourceNamesDeveloperCommands() {
     let developer = ["just ", "JANUS_"]
-    let installed = [Backend.missingServerText(fromSource: false), Backend.badAddressText("x:1", config: "/h/config.toml", fromSource: false)]
+    let installed = [Backend.missingServer(fromSource: false), Backend.badAddress("x:1", config: "/h/config.toml", fromSource: false)].map(\.line)
     for text in installed { #expect(!developer.contains { text.contains($0) }, "\(text)") }
     #expect(installed[1].contains("/h/config.toml"))
-    #expect(Backend.missingServerText(fromSource: true).contains("just install"))
-    #expect(Backend.badAddressText("x:1", config: "/h/config.toml", fromSource: true).contains("JANUS_ADDR"))
+    #expect(Backend.missingServer(fromSource: true).fix.contains("just install"))
+    #expect(Backend.badAddress("x:1", config: "/h/config.toml", fromSource: true).fix.contains("JANUS_ADDR"))
 }
 
 /// A Janus runs only while it holds the lock on janus.pid. The file a stopped one left behind can

@@ -7,7 +7,9 @@
 // @project-doc docs/operations/20261206-security_network.md#paired_devices
 
 use crate::db::{ConfigKind, Setting};
+use crate::lang::{Lang, tr};
 use crate::orchestrator::{App, Change};
+use crate::problem::Problem;
 use crate::util::{hex, now_ms, random_bytes};
 use anyhow::{Context, Result};
 use serde::{Deserialize, Serialize};
@@ -85,8 +87,8 @@ impl Default for DeviceState {
 pub struct LanListener {
     /// Tells the running listener to stop and close its connections.
     pub stop: Option<tokio::sync::watch::Sender<bool>>,
-    /// Why the last start failed (the port taken on the network side).
-    pub error: Option<String>,
+    /// Why the last start failed (the port taken on the network side), as the system said it.
+    pub failed: Option<std::io::Error>,
 }
 
 /// Whether phones on the local network may reach Janus: one row; none means off.
@@ -398,8 +400,8 @@ impl App {
     }
 
     /// The switch, whether the listener runs, why it does not, and where it is reached.
-    pub fn lan_access(&self) -> Value {
-        let error = self.devices.lan.lock().unwrap().error.clone();
+    pub fn lan_access(&self, l: Lang) -> Value {
+        let problem = self.devices.lan.lock().unwrap().failed.as_ref().map(|e| lan_problem(e, self.port(), l));
         let links = self.links();
         let urls: Vec<&str> = links.iter().map(|l| l.url.as_str()).collect();
         json!({
@@ -408,9 +410,31 @@ impl App {
             "port": self.port(),
             "urls": urls,
             "links": links,
-            "error": error,
+            "problem": problem,
         })
     }
+}
+
+/// Why phones cannot reach Janus: the port held by something else on the network side, or what
+/// the system said.
+fn lan_problem(e: &std::io::Error, port: u16, l: Lang) -> Problem {
+    let raw = e.to_string();
+    if e.kind() == std::io::ErrorKind::AddrInUse {
+        return Problem::user(
+            tr!(l, "端口 {port} 在局域网上被别的程序占着", "Port {port} is taken on the local network by another app"),
+            tr!(
+                l,
+                "退出占用这个端口的程序，再把开关关掉重新打开。",
+                "Quit the app holding the port, then turn the switch off and on again."
+            ),
+        )
+        .detail(&raw);
+    }
+    Problem::unknown(
+        tr!(l, "没能在局域网上监听端口 {port}", "Couldn't listen on port {port} on the local network"),
+        &raw,
+        l,
+    )
 }
 
 #[cfg(test)]

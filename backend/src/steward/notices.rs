@@ -65,7 +65,7 @@ impl App {
         if wanted.is_empty() {
             return Ok(0);
         }
-        let (conn, file) = notifications::open_file(Path::new(&source.path))?;
+        let (conn, file) = notifications::open_file(Path::new(&source.path), self.language())?;
         let window = Mark::at(now - AGAIN_MS);
         let keep = |notices: &[Notice], cursor: Option<&NoticeCursor>| -> Result<usize> {
             let items: Vec<Item> =

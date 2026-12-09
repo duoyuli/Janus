@@ -13,7 +13,7 @@ struct HostEnvView: View {
     @Local private var command = ""
     @Local private var trying = false
     /// Why it could not be read, when it could not.
-    @Local private var failure: String?
+    @Local private var failure: Problem?
 
     var body: some View {
         let env = store.hostEnv ?? [:]
@@ -21,9 +21,7 @@ struct HostEnvView: View {
             Text(L.text("Agent 和 MCP 服务器用的是你用户目录的镜像：登录、钥匙串、工具链直接能用。只有下面这些路径被挡住，改动立即生效。"))
                 .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             if let failure, store.hostEnv == nil {
-                Note(text: L.text("读取本机环境失败：\(failure)"), tone: .red) {
-                    Button(L.text("重试")) { Task { await load() } }
-                }
+                ProblemNote(problem: failure, store: store) { await load() }
             } else if store.hostEnv == nil {
                 ProgressView().frame(maxWidth: .infinity)
             } else {
@@ -112,8 +110,11 @@ struct HostEnvView: View {
     }
 
     private func load() async {
-        let why = await store.loadHostEnv()
-        failure = why
+        failure = await store.loadHostEnv().map { p in
+            var p = p
+            p.context = L.text("读取本机环境失败")
+            return p
+        }
     }
 
     /// The system's open panel, in the home folder with hidden items shown: what is picked is

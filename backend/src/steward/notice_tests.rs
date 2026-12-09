@@ -61,7 +61,7 @@ fn a_page_goes_on_from_its_mark_through_rows_delivered_at_the_same_time() {
     let at = now() - 10.0;
     let ids =
         add(&db, &(0..5).map(|i| Fake::new(SLACK, "同一刻", ["a", "b", "c", "d", "e"][i], at)).collect::<Vec<_>>());
-    let conn = notifications::open(&db).unwrap();
+    let conn = notifications::open(&db, crate::lang::Lang::Zh).unwrap();
     let mut after = Mark::START;
     let mut read = vec![];
     loop {
@@ -444,7 +444,7 @@ async fn a_row_delivered_at_no_time_is_passed_over() {
     add(&db, &[Fake::new(WECHAT, "银行", "验证码", now() - 60.0), Fake::new(SLACK, "王总", "开会", now() - 30.0)]);
     Connection::open(&db).unwrap().execute("UPDATE record SET delivered_date = 'x' WHERE rec_id = 1", []).unwrap();
     assert_eq!(collect(&app).await, 1);
-    assert_eq!(app.steward.collected.lock().unwrap()[&id].error, None);
+    assert!(app.steward.collected.lock().unwrap()[&id].error.is_none());
 }
 
 #[tokio::test]

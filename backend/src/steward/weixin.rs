@@ -15,6 +15,7 @@ use super::Settings;
 use crate::db::{Lapse, WeixinDelivery, WeixinLink};
 use crate::lang::{Lang, tr};
 use crate::orchestrator::App;
+use crate::problem::{Problem, Target};
 use crate::run_view::Tone;
 use crate::text::Clock;
 use crate::util::now_ms;
@@ -512,21 +513,38 @@ impl App {
                 "It is the same conversation as here, marked \"WeChat\". Answers go back where you asked: asked in WeChat, the answer goes to WeChat; asked here, it stays here."
             ),
         });
+        let again = l.pick("重新连接", "Connect Again");
         let error = error.map(|e| match e {
-            BindError::Expired => tr!(l, "二维码多次过期，连接停下了。再试一次。", "The code expired too many times. Try again."),
-            BindError::Blocked => tr!(l, "数字输错太多次，连接停下了。稍后再试。", "The number was wrong too many times. Try again later."),
-            BindError::AlreadyBound => tr!(
-                l,
-                "微信说这个 ClawBot 已经连过，没有给出新的凭据。先在原来连着的地方（OpenClaw、Hermes 等）断开，再连接。",
-                "WeChat says this ClawBot is connected already and gives no new credentials. Disconnect it where it is connected (OpenClaw, Hermes…), then connect again."
+            BindError::Expired => Problem::user(
+                l.pick("二维码多次过期，连接停下了", "The code expired too many times"),
+                l.pick("点「重新连接」，出新码后尽快用微信扫。", "Choose Connect Again and scan the new code with WeChat soon."),
+            )
+            .action(again, Target::Retry),
+            BindError::Blocked => Problem::wait(
+                l.pick("数字输错太多次，连接停下了", "The number was wrong too many times"),
+                l.pick("过一会儿再连接，输入微信里显示的数字。", "Connect again in a while, entering the number WeChat shows."),
             ),
-            BindError::TimedOut => tr!(l, "等了太久没有连上，再试一次。", "It took too long. Try again."),
-            BindError::Failed(why) => tr!(l, "没连上：{why}", "Not connected: {why}"),
+            BindError::AlreadyBound => Problem::user(
+                l.pick("这个 ClawBot 已经连在别处了", "This ClawBot is connected elsewhere"),
+                l.pick(
+                    "微信没有给出新的凭据。先在原来连着的地方（OpenClaw、Hermes 等）断开，再回来连接。",
+                    "WeChat gives no new credentials. Disconnect it where it is connected (OpenClaw, Hermes…), then connect here again.",
+                ),
+            )
+            .action(again, Target::Retry),
+            BindError::TimedOut => Problem::wait(
+                l.pick("等了太久没有连上", "It took too long to connect"),
+                l.pick("检查网络后点「重新连接」。", "Check the network, then choose Connect Again."),
+            )
+            .action(again, Target::Retry),
+            BindError::Failed(why) => crate::problem::account::failed(&why, l.pick("微信", "WeChat"), l)
+                .unwrap_or_else(|| Problem::unknown(l.pick("微信没连上", "WeChat didn't connect"), &why, l))
+                .action(again, Target::Retry),
         });
         let mut view = json!({
             "intro": intro,
             "about": about,
-            "error": error,
+            "problem": error,
             "binding": null,
             "rows": [],
             "note": null,

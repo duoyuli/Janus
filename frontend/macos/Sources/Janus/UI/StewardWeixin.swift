@@ -57,9 +57,8 @@ struct StewardWeixin: View {
     }
 
     @ViewBuilder private var error: some View {
-        if let e = w["error"].string {
-            Label(e, systemImage: "exclamationmark.triangle").font(.callout).foregroundStyle(.orange)
-                .fixedSize(horizontal: false, vertical: true)
+        if let p = Problem(w["problem"]) {
+            ProblemNote(problem: p, store: store) { await store.connectWeixin() }
         }
     }
 

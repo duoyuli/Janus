@@ -20,8 +20,20 @@ async function call(method: string, path: string, body?: unknown): Promise<Json>
   const res = await fetch(`${path}${path.includes("?") ? "&" : "?"}lang=${lang}`, init);
   if (res.status === 401) unpaired.value = true;
   const text = await res.text();
-  if (!res.ok) throw new Error(text.trim() || `${res.status}`);
+  if (!res.ok) throw new Error(refusal(text, res.status));
   return text ? JSON.parse(text) : null;
+}
+
+/** What a refused request says, as one line: the service's `{"error": Problem, "message": …}`
+ * (what happened, then what to do), or the body's text from anything else. */
+export function refusal(text: string, status: number): string {
+  try {
+    const said = JSON.parse(text);
+    if (typeof said?.message === "string" && said.message) return said.message;
+  } catch {
+    // Not the service's JSON: a proxy's page, or nothing.
+  }
+  return text.trim() || `${status}`;
 }
 
 export const get = (path: string) => call("GET", path);

@@ -48,8 +48,7 @@ impl App {
             if let Err(refused) = self.request_action(&id, &first).await {
                 let why = match refused {
                     Refused::NotFound => "对话不在了".to_string(),
-                    Refused::Conflict(why) => why,
-                    Refused::Invalid(err) => err.to_string(),
+                    Refused::Conflict(err) | Refused::Invalid(err) => err.to_string(),
                 };
                 bail!("对话已开始，第一条消息没有发出：{why}");
             }

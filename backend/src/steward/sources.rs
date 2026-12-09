@@ -28,17 +28,23 @@ use std::sync::Arc;
 #[derive(Clone, Debug)]
 pub struct Collected {
     pub at: i64,
-    pub error: Option<String>,
+    /// Why it failed: the error itself, so the page can say what it means (`Problem::of_error`).
+    pub error: Option<Arc<anyhow::Error>>,
     /// What the error means for a connector: sign in again, a limit, or down.
     pub fault: Option<super::connectors::Fault>,
 }
 
 impl Collected {
+    /// The error's own words, all its causes.
+    pub(crate) fn said(&self) -> Option<String> {
+        self.error.as_ref().map(|e| format!("{e:#}"))
+    }
+
     /// Whether the steward's page shows this collection otherwise than `before`: another error,
     /// or another minute in the times it writes ("收集", "看过一遍"), which are to the minute.
     pub(crate) fn shows_otherwise_than(&self, before: &Collected) -> bool {
         const MINUTE: i64 = 60_000;
-        self.error != before.error
+        self.said() != before.said()
             || self.fault != before.fault
             || self.at.div_euclid(MINUTE) != before.at.div_euclid(MINUTE)
     }
@@ -541,7 +547,7 @@ impl App {
             Ok(Some(n)) => (n, Collected { at: now, error: None, fault: None }),
             Err(e) => {
                 let fault = super::connectors::fault_of(&e);
-                (0, Collected { at: now, error: Some(format!("{e:#}")), fault: Some(fault) })
+                (0, Collected { at: now, error: Some(Arc::new(e)), fault: Some(fault) })
             }
         };
         // Kept only while the source is: one removed while it was read leaves no state behind.
@@ -826,7 +832,7 @@ impl App {
     pub fn notification_apps(&self, id: &str) -> Result<Value> {
         let l = self.language();
         let source = self.db.get::<Source>(id)?.context("没有这个信息源")?;
-        let mut apps = notifications::apps(Path::new(&source.path))?;
+        let mut apps = notifications::apps(Path::new(&source.path), l)?;
         let line =
             apps.is_empty().then(|| tr!(l, "通知中心里还没有通知", "Notification Center has no notifications yet"));
         let mut left: Vec<&str> = source.collected_apps().filter(|p| !apps.iter().any(|a| a["app"] == *p)).collect();

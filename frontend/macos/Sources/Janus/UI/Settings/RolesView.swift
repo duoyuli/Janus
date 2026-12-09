@@ -306,7 +306,7 @@ struct RoleEditor: View {
                 r["seedUpdates"] = .object(updates)
                 store.show(adopt ? L.text("已采用新版") : L.text("已保留你的版本"))
             } catch {
-                store.show(error.localizedDescription)
+                store.fail(error)
             }
         }
     }
@@ -437,7 +437,7 @@ struct RoleEditor: View {
                 }
                 store.show(L.text("已保存数字员工 \(saved["name"].str)"))
                 dismiss()
-            } catch { store.show(error.localizedDescription) }
+            } catch { store.fail(error) }
             saving = false
         }
     }
@@ -451,7 +451,7 @@ struct RoleEditor: View {
     private func remove() {
         guard confirm(L.text("删除数字员工「\(r["name"].str)」？"), ok: L.text("删除")) else { return }
         Task {
-            do { try await store.delete(.roles, r["id"].str); dismiss() } catch { store.show(error.localizedDescription) }
+            do { try await store.delete(.roles, r["id"].str); dismiss() } catch { store.fail(error) }
         }
     }
 }
@@ -573,8 +573,12 @@ struct AdapterLine: View {
     private var reason: some View {
         let recent = line["notes"].strings
         return VStack(alignment: .leading, spacing: 10) {
-            Text(line["detail"].str)
-                .font(.callout).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
+            if let p = Problem(line["problem"]) {
+                ProblemView(problem: p, store: store)
+            } else {
+                Text(line["detail"].str)
+                    .font(.callout).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
+            }
             if !recent.isEmpty {
                 DisclosureGroup(L.text("最近日志")) {
                     CodeBlock(text: recent.joined(separator: "\n"), maxHeight: 160)

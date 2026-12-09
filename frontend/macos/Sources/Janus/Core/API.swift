@@ -1,13 +1,5 @@
 import Foundation
 
-/// A failed request: the orchestrator answers errors with a status and a Chinese message meant to
-/// be shown as it is (docs/interfaces/20261031-http_api.md#errors).
-struct APIError: LocalizedError {
-    let status: Int
-    let message: String
-    var errorDescription: String? { message }
-}
-
 /// The orchestrator's HTTP API. Every screen reads and writes through it.
 final class API: Sendable {
     let base: URL
@@ -97,10 +89,7 @@ final class API: Sendable {
             throw APIError(status: 0, message: L.text("连不上 Janus 服务：\(error.localizedDescription)"))
         }
         let status = (resp as? HTTPURLResponse)?.statusCode ?? 0
-        guard (200..<300).contains(status) else {
-            let text = String(decoding: data, as: UTF8.self)
-            throw APIError(status: status, message: text.isEmpty ? "HTTP \(status)" : text)
-        }
+        guard (200..<300).contains(status) else { throw APIError(status: status, body: data) }
         return data
     }
 

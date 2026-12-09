@@ -18,8 +18,8 @@ struct StewardConnectSheet: View {
                 VStack(alignment: .leading, spacing: 16) {
                     ConnectSteps(steps: c.steps.map { $0["label"].str }, at: c.step)
                     step(c)
-                    if let e = c.error ?? c.flow?["error"].string {
-                        Note(text: e, tone: .red)
+                    if let p = c.error ?? c.flow.flatMap({ Problem($0["problem"]) }) {
+                        ProblemNote(problem: p, store: store)
                     }
                 }
             }, footer: {

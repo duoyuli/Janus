@@ -32,7 +32,7 @@ final class Updater {
         /// Downloaded and checked (`staged`): swapped in once nothing is at work, or by hand.
         case ready
         case relaunching
-        case failed(String)
+        case failed(Problem)
 
         var isWorking: Bool {
             switch self {
@@ -207,7 +207,7 @@ final class Updater {
                 state = .upToDate
             }
         } catch {
-            state = .failed(L.text("检查更新失败：\(error.localizedDescription)"))
+            state = .failed(Problem.of(error).within(L.text("检查更新失败")))
         }
     }
 
@@ -394,7 +394,7 @@ final class Updater {
         do {
             try relaunch(into: app)
         } catch {
-            state = .failed(L.text("更新失败：\(error.localizedDescription)"))
+            state = .failed(Problem.of(error).within(L.text("更新失败")))
         }
     }
 
@@ -403,12 +403,14 @@ final class Updater {
     private func prepare() async -> URL? {
         guard let r = latest else { return nil }
         if bundle.path.contains("/AppTranslocation/") {
-            state = .failed(L.text("Janus 正从隔离位置运行，不能自动更新。先把 Janus 拖到「应用程序」文件夹，再从那里打开。"))
+            state = .failed(Problem(title: L.text("Janus 正从隔离位置运行，不能自动更新"),
+                                    fix: L.text("先把 Janus 拖到「应用程序」文件夹，再从那里打开。"), owner: .user))
             return nil
         }
         let parent = bundle.deletingLastPathComponent()
         guard FileManager.default.isWritableFile(atPath: parent.path) else {
-            state = .failed(L.text("没有写入 \(parent.path) 的权限，替换不了 Janus.app。下载 DMG 手动装吧。"))
+            state = .failed(Problem(title: L.text("没有写入 \(parent.path) 的权限，替换不了 Janus.app"),
+                                    fix: L.text("在浏览器中打开发布页，下载 DMG 手动装。"), owner: .user))
             return nil
         }
         let stage = home.updates.appendingPathComponent(r.version)
@@ -430,7 +432,7 @@ final class Updater {
             try await Self.verify(app, like: bundle, version: r.version)
             return app
         } catch {
-            state = .failed(L.text("更新失败：\(error.localizedDescription)"))
+            state = .failed(Problem.of(error).within(L.text("更新失败")))
             return nil
         }
     }

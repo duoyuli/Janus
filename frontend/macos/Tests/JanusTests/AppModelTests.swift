@@ -16,7 +16,7 @@ struct AppModelTests {
     }
 
     @Test func aServerThatStopsServingDropsAndClosesTheStore() async {
-        for phase: Backend.Phase in [.failed("Janus 服务退出了（退出码 1）"), .starting("…"), .stale("…"), .held("…")] {
+        for phase: Backend.Phase in [.failed(Backend.exited(1, log: "")), .starting("…"), .stale("…"), .held("…")] {
             let s = store()
             var fired = false
             s.wake("test", at: L.nowMs() + 50) { fired = true }

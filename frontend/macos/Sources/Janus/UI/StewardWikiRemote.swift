@@ -91,7 +91,9 @@ struct StewardWikiRemote: View {
                 Button(remote["disconnect"].str) { disconnecting = true }.buttonStyle(.link)
             }
             .font(.caption)
-            if !remote["detail"].str.isEmpty {
+            if let p = Problem(remote["problem"]) {
+                ProblemNote(problem: p, store: store) { await store.syncWikiNow() }
+            } else if !remote["detail"].str.isEmpty {
                 Text(remote["detail"].str).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             }
             if disconnecting {

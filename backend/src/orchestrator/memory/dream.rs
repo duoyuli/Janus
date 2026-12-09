@@ -142,7 +142,7 @@ impl App {
         let ws = self.workspace(workspace)?;
         let dreams = self.dreams(workspace)?;
         if let Some(d) = dreams.iter().find(|d| working(d)) {
-            return Err(Refused::Conflict(format!("团队记忆正在整理（{}）", d.id)));
+            return Err(Refused::Conflict(anyhow::anyhow!("团队记忆正在整理（{}）", d.id)));
         }
         if self.db.memories(workspace)?.is_empty() {
             return Err(anyhow!("这个工作区还没有团队记忆，没有可整理的").into());
@@ -409,10 +409,10 @@ When you finish: send a message whose first line says what you changed (how many
     pub fn undo_consolidation(&self, dream: &str) -> std::result::Result<Value, Refused> {
         let row = self.dream_row(dream)?;
         if working(&row) {
-            return Err(Refused::Conflict("这次整理还没结束".into()));
+            return Err(Refused::Conflict(anyhow::anyhow!("这次整理还没结束")));
         }
         if !self.db.events_of(dream, EventKind::MemoryUndone, 0)?.is_empty() {
-            return Err(Refused::Conflict("这次整理已经撤销过了".into()));
+            return Err(Refused::Conflict(anyhow::anyhow!("这次整理已经撤销过了")));
         }
         let by = ChangeBy { change: MemoryChange::Restored, run: None, reason: "撤销整理", into: None };
         let (mut restored, mut left) = (0, vec![]);

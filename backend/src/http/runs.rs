@@ -136,7 +136,7 @@ pub(super) struct After {
 
 /// The stored record of run `id`, or 404.
 pub(super) fn stored_run(app: &App, id: &str) -> Result<db::RunRow, ApiError> {
-    app.db.run(id)?.ok_or_else(|| ApiError::not_found("任务不存在"))
+    app.db.run(id)?.ok_or_else(|| ApiError::from(crate::orchestrator::Refused::NotFound))
 }
 
 #[derive(Deserialize)]
@@ -177,7 +177,9 @@ pub(super) async fn usage(
     Wording(lang): Wording,
 ) -> ApiResult {
     let j = super::blocking(move || {
-        let Some(ledger) = app.usage_ledger(&id, q.until)? else { return Err(ApiError::not_found("任务不存在")) };
+        let Some(ledger) = app.usage_ledger(&id, q.until)? else {
+            return Err(ApiError::from(crate::orchestrator::Refused::NotFound));
+        };
         let mut j = serde_json::to_value(&ledger).map_err(anyhow::Error::from)?;
         j["words"] = serde_json::to_value(usage::words::words(&ledger, lang)).map_err(anyhow::Error::from)?;
         Ok(j)

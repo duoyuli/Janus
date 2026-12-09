@@ -296,16 +296,3 @@ pub(super) fn parse_env<'a>(
     }
     Ok(out)
 }
-
-pub(super) fn auth_hint(msg: &str) -> String {
-    let lower = msg.to_lowercase();
-    if msg.contains("Authentication required")
-        || msg.contains("401")
-        || lower.contains("invalid api key")
-        || lower.contains("unauthorized")
-    {
-        format!("{msg}。凭据无效或还没有登录")
-    } else {
-        msg.to_string()
-    }
-}

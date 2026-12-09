@@ -245,7 +245,7 @@ struct LibraryView: View {
                     .treeLeaf(last: true)
                 }
             } footer: {
-                if s["checkError"].truthy { Note(text: L.text("检查更新失败：\(s["checkError"].str)"), tone: .amber) }
+                if let p = Problem(s["problem"]) { ProblemNote(problem: p, store: store, here: "library") }
                 HStack(spacing: 8) {
                     Image(systemName: "link").font(.caption).foregroundStyle(.tertiary)
                     Text(s["url"].str).font(.caption).foregroundStyle(.secondary).textSelection(.enabled).lineLimit(1).truncationMode(.middle)
@@ -527,7 +527,7 @@ struct LibraryView: View {
             do {
                 let full = try await store.librarySkill(i["id"].str)
                 sheet = .skill(["id": full["id"], "name": full["name"], "content": full["content"]])
-            } catch { store.show(error.localizedDescription) }
+            } catch { store.fail(error) }
         }
     }
 
@@ -554,7 +554,7 @@ struct LibraryView: View {
                 folder = .choosing(preview)
             } catch {
                 folder = before
-                store.show(error.localizedDescription)
+                store.fail(error)
             }
         }
     }
@@ -579,7 +579,7 @@ struct LibraryView: View {
                 }
             } catch {
                 folder = .choosing(preview)
-                store.show(error.localizedDescription)
+                store.fail(error)
             }
         }
     }
@@ -597,7 +597,7 @@ struct LibraryView: View {
                 groupsOpen[Self.key(.source(s["id"].str))] = true
                 choosing.insert(s["id"].str)
                 store.show(L.text("找到 \(s["offers"].array.count) 个 Skill，选择要导入的"))
-            } catch { store.show(error.localizedDescription) }
+            } catch { store.fail(error) }
         }
     }
 
@@ -607,7 +607,7 @@ struct LibraryView: View {
                 let imported = try await store.importFromSource(id, paths)
                 picks[id] = []
                 store.show(L.text("已导入 \(imported.map { $0["name"].str }.joined(separator: L.text("、")))"))
-            } catch { store.show(error.localizedDescription) }
+            } catch { store.fail(error) }
         }
     }
 

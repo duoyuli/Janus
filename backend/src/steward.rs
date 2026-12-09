@@ -29,13 +29,14 @@ use anyhow::{Context, Result, bail};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::collections::HashMap;
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 
 mod bplist;
 mod briefs;
 pub mod connectors;
 mod conversation;
 mod follow_ups;
+mod model_error;
 pub use follow_ups::{FollowUpSend, FollowUpTick};
 mod notices;
 mod notifications;
@@ -77,7 +78,7 @@ wire_enum! {
         OpenAi = "openai",
         /// OpenAI's Responses (`/responses`).
         OpenAiResponses = "openai_responses",
-        /// The Anthropic Messages API (`/messages`), or an endpoint compatible with it.
+        /// The Anthropic Messages API (`/v1/messages`), or an endpoint compatible with it.
         Anthropic = "anthropic",
     }
 }
@@ -97,7 +98,8 @@ impl ApiKind {
         match self {
             ApiKind::OpenAi => "/chat/completions",
             ApiKind::OpenAiResponses => "/responses",
-            ApiKind::Anthropic => "/messages",
+            // The Anthropic SDK adds the version itself: its address has no /v1.
+            ApiKind::Anthropic => "/v1/messages",
         }
     }
 
@@ -384,7 +386,8 @@ pub(crate) fn remove_kept(path: &std::path::Path) -> Result<()> {
 #[derive(Clone, Debug)]
 pub(crate) struct Failure {
     pub at: i64,
-    pub why: String,
+    /// Worded when shown (`App::failed_problem`), in the language of then.
+    pub error: Arc<anyhow::Error>,
 }
 
 /// What the steward is doing now and how each source's last collection went: kept in memory,

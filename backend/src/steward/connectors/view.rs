@@ -8,6 +8,7 @@ use super::{Connector, Fault, Login, Preset, Use};
 use crate::db::{Item, Skipped};
 use crate::lang::{Lang, tr};
 use crate::orchestrator::App;
+use crate::problem::{Problem, account};
 use crate::run_view::Tone;
 use crate::steward::sources::Collected;
 use crate::steward::{Settings, Source};
@@ -244,7 +245,7 @@ impl App {
                     l,
                     "服务器拒绝了一部分请求：{}",
                     "The server refused some requests: {}",
-                    got.and_then(|g| g.error.clone()).unwrap_or_default()
+                    got.and_then(|g| g.said()).unwrap_or_default()
                 ),
             ),
             (_, Some(Fault::Down)) => (
@@ -255,7 +256,7 @@ impl App {
                     "{} 没连上：{}",
                     "Couldn’t reach it {}: {}",
                     when.clone().unwrap_or_default(),
-                    got.and_then(|g| g.error.clone()).unwrap_or_default()
+                    got.and_then(|g| g.said()).unwrap_or_default()
                 ),
             ),
             _ if !fresh.is_empty() => (
@@ -290,6 +291,27 @@ impl App {
                 },
             ),
         };
+        // What a fault means and what to do, for the card to show under its line.
+        let name = c.preset.name(l);
+        let said = got.and_then(|g| g.said()).unwrap_or_default();
+        let error = said.as_str();
+        let at = (crate::problem::Place::StewardSources, Some(s.id.as_str()));
+        let problem = match (s.enabled, fault) {
+            (true, Some(Fault::Login)) if system => Some(Problem::user(
+                tr!(l, "macOS 没有允许 Janus 读{name}", "macOS doesn't allow Janus to read {name}"),
+                l.pick(
+                    "到「系统设置 › 隐私与安全性」里允许 Janus，再回来点「再检查一次」。",
+                    "Allow Janus in System Settings › Privacy & Security, then come back and choose Check Again.",
+                ),
+            )),
+            (true, Some(Fault::Login)) => Some(account::signed_out(&name, at.0, at.1, l).detail(error)),
+            (true, Some(Fault::Limited)) => Some(account::limited(&name, at.0, at.1, l).detail(error)),
+            (true, Some(Fault::Down)) => Some(
+                account::failed(error, &name, l)
+                    .unwrap_or_else(|| Problem::unknown(tr!(l, "{name} 没连上", "Couldn't reach {name}"), error, l)),
+            ),
+            _ => None,
+        };
         // What was skipped this week, newest first, each with collecting its kind from then on.
         let skipped: Vec<Value> = self
             .db
@@ -321,7 +343,7 @@ impl App {
         Ok(json!({
             "preset": c.preset,
             "account": c.account,
-            "status": { "kind": kind, "label": label, "line": line, "tone": status_tone(kind), "alert": status_alerts(kind) },
+            "status": { "kind": kind, "label": label, "line": line, "tone": status_tone(kind), "alert": status_alerts(kind), "problem": problem },
             "collects": collects_line(c, l),
             "use": use_switch(c, l),
             "want": (c.uses == Use::Collect && c.preset.is_account()).then(|| want_view(c, l)),

@@ -211,7 +211,7 @@ fn answering(wake: &Wake) -> Result<&Message> {
 fn refused(r: Refused) -> anyhow::Error {
     match r {
         Refused::NotFound => anyhow!("没有这个任务"),
-        Refused::Conflict(why) => anyhow!(why),
+        Refused::Conflict(why) => why,
         Refused::Invalid(e) => e,
     }
 }

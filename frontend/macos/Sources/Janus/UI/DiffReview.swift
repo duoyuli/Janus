@@ -40,7 +40,7 @@ final class DiffReview {
     let artifact: Artifact
     var list: DiffList?
     var query = ""
-    var error: String?
+    var error: Problem?
 
     init(run: RunModel, artifact: Artifact) {
         self.run = run
@@ -52,10 +52,12 @@ final class DiffReview {
     func load() async {
         do {
             let read = try await run.diff(artifact.path, query: query)
-            if read.total == 0 { error = L.text("这个 diff 是空的") } else { list = read }
+            if read.total == 0 { error = Problem(title: L.text("这个 diff 是空的"), owner: .user) } else { list = read }
         } catch is CancellationError {
         } catch {
-            self.error = L.text("读不了这个 diff")
+            var p = Problem.of(error)
+            p.context = L.text("读不了这个 diff")
+            self.error = p
         }
     }
 
@@ -87,7 +89,7 @@ struct DiffReviewView: View {
     var body: some View {
         VStack(spacing: 0) {
             if let error = review.error {
-                Text(error).foregroundStyle(.secondary).frame(maxWidth: .infinity, maxHeight: .infinity)
+                ProblemPage(problem: error, store: run.store) { review.error = nil; await review.load() }
             } else if let list = review.list {
                 HSplitView {
                     fileList(list).frame(minWidth: 200, idealWidth: 240, maxWidth: 320)
@@ -265,7 +267,7 @@ struct DiffReviewView: View {
                     comments = [:]; summary = ""; sent = L.text("已发给\(label)")
                 }
             } catch {
-                run.store.show(error.localizedDescription)
+                run.store.fail(error)
             }
         }
     }

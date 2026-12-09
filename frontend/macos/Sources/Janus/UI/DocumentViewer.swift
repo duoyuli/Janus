@@ -148,7 +148,7 @@ struct ArtifactView: View {
     }
 
     private func load() async {
-        do { text = try await from.read(path); error = nil } catch { self.error = error.localizedDescription }
+        do { text = try await from.read(path); error = nil } catch { self.error = Problem.of(error).line }
     }
 }
 

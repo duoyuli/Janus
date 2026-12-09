@@ -495,6 +495,7 @@ const FOUNDATION: &[&str] = &[
     "goal_settle",
     "lang",
     "layout",
+    "problem",
     "run_ops",
     "schedule",
     "seats",
@@ -729,4 +730,29 @@ fn dev_commands_are_shown_only_from_source() {
         }
     }
     assert!(found.is_empty(), "show development commands only when fromSource:\n{}", found.join("\n"));
+}
+
+/// What went wrong reaches the person as a problem (`docs/architecture/20261031-ui_conventions.md#errors`):
+/// what happened, what to do and the details, from the server's words (`AppStore.fail`,
+/// `Problem.of`). An error's bare description on screen says neither what to do nor where.
+#[test]
+fn errors_are_shown_as_problems() {
+    let mut found = Vec::new();
+    for path in sources("frontend/macos/Sources", &["swift"]) {
+        let text = fs::read_to_string(&path).unwrap();
+        for (i, line) in text.lines().enumerate() {
+            let code = line.split("//").next().unwrap_or_default();
+            // An error's own words: the system's description, or a raw `error` field the server
+            // has since worded as a `problem`.
+            let raw = ["localizedDescription", "[\"error\"]", "run.error"].iter().any(|w| code.contains(w));
+            if (code.contains("show(") || code.contains("Note(text:")) && raw {
+                found.push(format!("{}:{}", rel(&path), i + 1));
+            }
+        }
+    }
+    assert!(
+        found.is_empty(),
+        "show an error with fail(error) or ProblemNote, not its bare words:\n{}",
+        found.join("\n")
+    );
 }

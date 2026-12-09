@@ -43,6 +43,8 @@ struct Attempt {
     let pill: (String, Tone)
     let seq: Int
     let error: String?
+    /// What `error` means and what to do, as the server read it.
+    let problem: Problem?
     /// When the attempt stopped running (succeeded, failed, cancelled, interrupted); nil while it runs.
     let end: Double?
 
@@ -55,6 +57,7 @@ struct Attempt {
         pill = servedPill(j["pill"])
         seq = j["seq"].int ?? 0
         error = j["error"].string
+        problem = Problem(j["problem"])
         end = j["end"].double
     }
 }
@@ -269,6 +272,8 @@ struct RunInfo {
     var baseRef = ""
     var workspace = ""
     var error = ""
+    /// What `error` means and what to do, as the server read it.
+    var problem: Problem?
     /// A conversation with one digital employee rather than a goal: no board, no delivery, and
     /// its one member is not a lead.
     // @project-doc docs/domains/20261120-chats.md#chat_app
@@ -295,6 +300,7 @@ struct RunInfo {
         baseRef = j["baseRef"].str
         workspace = j["workspace"].str
         error = j["error"].str
+        problem = Problem(j["problem"])
         kind = RunKind(j["kind"].str)
     }
 }

@@ -222,7 +222,9 @@ struct GroupHeader: View {
     /// What the run's state asks the person to know: it failed, it stopped short and can go on.
     @ViewBuilder private var notices: some View {
         let r = st.run
-        if r.status == .failed { Note(text: r.error, tone: .red) }
+        if r.status == .failed, let p = r.problem {
+            ProblemNote(problem: p, store: run.store)
+        }
         if let note = st.resumeNote {
             Note(text: note, tone: .blue) {
                 Button(L.text("从中断处继续")) { Task { await run.act(.resumeRun) } }.buttonStyle(.primary)

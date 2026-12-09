@@ -213,10 +213,10 @@ impl App {
                 None => {}
                 Some(CommandState::Done) => return Ok(ActionReply::Duplicate),
                 Some(CommandState::Running) => {
-                    return Err(Refused::Conflict(format!("commandId {id} 的操作还在执行，结束前无法确认是否生效")));
+                    return Err(Refused::Conflict(anyhow!("commandId {id} 的操作还在执行，结束前无法确认是否生效")));
                 }
                 Some(CommandState::Interrupted) => {
-                    return Err(Refused::Conflict(format!(
+                    return Err(Refused::Conflict(anyhow!(
                         "commandId {id} 的操作在服务重启时中断，无法确认是否生效：先查看任务的事件，需要时换一个 commandId 重试"
                     )));
                 }
@@ -264,7 +264,7 @@ impl App {
         if let Some(expected) = req.expected_sequence {
             let actual = self.db.max_seq(run_id)?;
             if expected != actual {
-                return Err(Refused::Conflict(format!("状态已变化：expectedSequence={expected}，当前为 {actual}")));
+                return Err(Refused::Conflict(anyhow!("状态已变化：expectedSequence={expected}，当前为 {actual}")));
             }
         }
         let action = &req.action;
@@ -636,7 +636,7 @@ impl Settled {
 pub enum Refused {
     NotFound,
     /// The run's state does not allow it now (a delete: the run is still working; stop it first).
-    Conflict(String),
+    Conflict(anyhow::Error),
     Invalid(anyhow::Error),
 }
 
@@ -645,7 +645,7 @@ impl From<anyhow::Error> for Refused {
     /// request does (400).
     fn from(err: anyhow::Error) -> Refused {
         match err.downcast_ref::<run_ops::Why>() {
-            Some(why) if why.conflict() => Refused::Conflict(why.to_string()),
+            Some(why) if why.conflict() => Refused::Conflict(err),
             _ => Refused::Invalid(err),
         }
     }

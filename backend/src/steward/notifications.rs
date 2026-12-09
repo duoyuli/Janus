@@ -12,7 +12,9 @@
 // @project-doc docs/domains/20261206-steward_sources.md#notifications
 
 use super::bplist;
-use anyhow::{Context, Result, bail};
+use crate::lang::{Lang, tr};
+use crate::problem::{Place, Problem};
+use anyhow::Result;
 use rusqlite::{Connection, OpenFlags, params};
 use serde_json::{Value, json};
 use std::path::{Path, PathBuf};
@@ -59,21 +61,46 @@ fn unix_ms(apple: f64) -> i64 {
     ((apple + APPLE_EPOCH) * 1000.0) as i64
 }
 
-pub fn open(path: &Path) -> Result<Connection> {
+/// The database cannot be read: almost always Full Disk Access not given. `raw` is what the system
+/// said, when it said anything.
+fn no_access(raw: &str, l: Lang) -> anyhow::Error {
+    let p = Problem::user(
+        tr!(l, "读不到系统通知", "Can't read the system notifications"),
+        tr!(
+            l,
+            "在「设置 › 通用 › macOS 权限」给 Janus 完整磁盘访问，再重新打开 Janus。",
+            "Give Janus Full Disk Access in Settings › General › macOS Permissions, then reopen Janus."
+        ),
+    )
+    .open(tr!(l, "去设置 › macOS 权限", "Open macOS Permissions"), Place::Permissions, None)
+    .detail(raw);
+    anyhow::Error::new(p)
+}
+
+pub fn open(path: &Path, l: Lang) -> Result<Connection> {
     if !path.exists() {
         // Without Full Disk Access the folder cannot even be listed, so the file looks missing.
-        bail!("读不到系统通知：要在「设置 › 通用 › macOS 权限」给 Janus 完整磁盘访问，再重新打开 Janus");
+        return Err(no_access("", l));
     }
     let conn = Connection::open_with_flags(path, OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX)
-        .context("打不开系统通知的数据库：要给 Janus 完整磁盘访问")?;
+        .map_err(|e| no_access(&e.to_string(), l))?;
     conn.busy_timeout(std::time::Duration::from_secs(2))?;
     let tables: i64 = conn
         .query_row("SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name IN ('record', 'app')", [], |r| {
             r.get(0)
         })
-        .context("读不了系统通知的数据库：要给 Janus 完整磁盘访问")?;
+        .map_err(|e| no_access(&e.to_string(), l))?;
     if tables != 2 {
-        bail!("这个版本的 macOS 存通知的方式变了，Janus 还读不懂");
+        let p = Problem::janus(
+            tr!(
+                l,
+                "这个版本的 macOS 存通知的方式变了，Janus 还读不懂",
+                "This macOS stores notifications in a way Janus can't read yet"
+            ),
+            "",
+            l,
+        );
+        return Err(anyhow::Error::new(p));
     }
     Ok(conn)
 }
@@ -81,22 +108,26 @@ pub fn open(path: &Path) -> Result<Connection> {
 /// The database opened, with which file it is: when macOS replaces it (a new inode), the rows
 /// start over and the last collection's mark says nothing about them. A file replaced while it was
 /// being opened is not read this time, so the rows read are always the file's they are said to be.
-pub fn open_file(path: &Path) -> Result<(Connection, i64)> {
+pub fn open_file(path: &Path, l: Lang) -> Result<(Connection, i64)> {
     use std::os::unix::fs::MetadataExt;
     let inode =
-        || -> Result<i64> { Ok(std::fs::metadata(path).context("读不到系统通知的数据库")?.ino() as i64) };
+        || -> Result<i64> { Ok(std::fs::metadata(path).map_err(|e| no_access(&e.to_string(), l))?.ino() as i64) };
     let before = inode()?;
-    let conn = open(path)?;
+    let conn = open(path, l)?;
     if inode()? != before {
-        bail!("系统通知的数据库刚被换掉，下一分钟再读");
+        let p = Problem::wait(
+            tr!(l, "系统通知的数据库刚被换掉", "The notifications database was just replaced"),
+            tr!(l, "下一分钟会再读。", "It's read again in a minute."),
+        );
+        return Err(anyhow::Error::new(p));
     }
     Ok((conn, before))
 }
 
 /// The apps that have notifications in the database, with how many each has, most first; Janus
 /// itself and the apps over a red line are never among them.
-pub fn apps(path: &Path) -> Result<Vec<Value>> {
-    let conn = open(path)?;
+pub fn apps(path: &Path, l: Lang) -> Result<Vec<Value>> {
+    let conn = open(path, l)?;
     let mut stmt = conn.prepare(
         "SELECT a.identifier, COUNT(r.rec_id) FROM app a LEFT JOIN record r ON r.app_id = a.app_id
          WHERE a.identifier NOT IN (SELECT value FROM json_each(?1))

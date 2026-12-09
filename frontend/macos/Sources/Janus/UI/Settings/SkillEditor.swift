@@ -38,7 +38,7 @@ struct SkillEditor: View {
                 let item = try await store.saveSkill(d["id"].str, body)
                 store.show(L.text("已保存 Skill \(item["name"].str)"))
                 dismiss()
-            } catch { store.show(error.localizedDescription) }
+            } catch { store.fail(error) }
         }
     }
 }

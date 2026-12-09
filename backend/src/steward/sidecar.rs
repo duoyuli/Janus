@@ -189,14 +189,17 @@ impl App {
     }
 
     /// Run one wake of the agent in a process of its own: `start` goes in, each tool call is
-    /// answered by `talk`, and the agent's last words come back, or what went
-    /// wrong. `stop`, when notified, ends the process at once.
+    /// answered by `talk`, and the agent's last words come back, or what went wrong (a failed
+    /// model call said against `settings`, `Settings::model_error`). `stop`, when notified, ends
+    /// the process at once.
     pub(crate) async fn run_sidecar(
         &self,
         dir: &Path,
         start: &Value,
         talk: &mut impl Talk,
         stop: Option<&tokio::sync::Notify>,
+        settings: &super::Settings,
+        l: crate::lang::Lang,
     ) -> Result<String> {
         let mut p = self.spawn_sidecar(dir)?;
         p.send(start).await?;
@@ -204,7 +207,7 @@ impl App {
         let _ = p.child.start_kill();
         match out? {
             Ended::Done(text) => Ok(text),
-            Ended::Failed(why) => bail!("{why}"),
+            Ended::Failed(why) => Err(settings.model_error(&why, l).into()),
         }
     }
 

@@ -4,12 +4,12 @@ import Foundation
 /// run on. The server does the work and says on the global stream when it moved on.
 extension AppStore {
     func testConnection(_ id: String) async {
-        do { _ = try await api.post("/api/connections/\(id)/test") } catch { show(L.text("没法开始检查：\(error.localizedDescription)")); return }
+        do { _ = try await api.post("/api/connections/\(id)/test") } catch { fail(error, context: L.text("没法开始检查")); return }
         await loadSetup()
     }
 
     func login(_ id: String) async {
-        do { _ = try await api.post("/api/connections/\(id)/login") } catch { show(error.localizedDescription); return }
+        do { _ = try await api.post("/api/connections/\(id)/login") } catch { fail(error); return }
         // The server checks the connection itself once the login ends logged in.
         show(L.text("已开始登录：按卡片上的提示操作，完成后自动检查。"))
         await loadSetup()
@@ -76,7 +76,7 @@ extension AppStore {
         } catch {
             if quiet { return }
             adapters = ["adapters": [], "dir": ""]
-            show(L.text("读取运行组件失败：\(error.localizedDescription)"))
+            fail(error, context: L.text("读取运行组件失败"))
             return
         }
         for x in adapters["adapters"].array
@@ -91,7 +91,7 @@ extension AppStore {
     enum AdapterAction: String { case install, use }
 
     func adapterAction(_ id: String, _ action: AdapterAction, version: String? = nil) async {
-        do { adapters = try await api.post("/api/adapters/\(API.q(id))/\(action.rawValue)", version.map { ["version": JSON($0)] } ?? [:]) } catch { show(error.localizedDescription); return }
+        do { adapters = try await api.post("/api/adapters/\(API.q(id))/\(action.rawValue)", version.map { ["version": JSON($0)] } ?? [:]) } catch { fail(error); return }
         if action == .use, let version { show(L.text("已切到 \(version)，下个会话开始用")) }
         await loadAdapters()
     }

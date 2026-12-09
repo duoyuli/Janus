@@ -26,6 +26,7 @@ mod migrations;
 mod orchestrator;
 mod prefs;
 mod prices;
+mod problem;
 mod run_ops;
 mod run_view;
 mod schedule;

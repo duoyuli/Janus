@@ -199,8 +199,10 @@ struct DreamView: View {
             }
             if let done = st.consolidated["text"].string {
                 Note(text: done, tone: .green)
+            } else if st.run.status == .failed, let p = st.run.problem {
+                ProblemNote(problem: p.within(L.text("这次整理没有完成，已经改的笔记保留，可以在工作区页重新整理")), store: run.store)
             } else if st.run.status == .failed || st.run.status == .interrupted {
-                Note(text: L.text("这次整理没有完成：\(st.run.error.isEmpty ? L.text("会话中断了") : st.run.error)。已经改的笔记保留，可以在工作区页重新整理。"), tone: .amber)
+                Note(text: L.text("这次整理没有完成：会话中断了。已经改的笔记保留，可以在工作区页重新整理。"), tone: .amber)
             }
             DreamChanges(store: run.store, run: run.id)
             ChatCard(run: run, st: st, title: me.name, info: info, target: .agent("lead"))

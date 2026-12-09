@@ -2,7 +2,7 @@
 """A scripted ACP agent for orchestrator tests.
 
 FAKE_DIR holds script.json, which maps a task id to the outcome of each successive prompt for it:
-"ok", "fail", "slow", "write:<file>", "many:<n>" (writes a generated tree: gen/a-big.txt of 2500 lines and n files
+"ok", "fail", "auth" (fails as an agent signed out does: "Authentication required"), "slow", "write:<file>", "many:<n>" (writes a generated tree: gen/a-big.txt of 2500 lines and n files
 of ten lines, gen/f00000.txt on), "edit:<file>" (reports an edit of the file with ACP
 `locations`, then stays busy for two seconds so tasks overlap), "unmet" (reports its first acceptance criterion
 unmet), "methods" (reports every criterion with the next evidence method in test, command, inspection,
@@ -678,6 +678,8 @@ def prompt(msg):
         return content_turn(sid, task, content()["tasks"][task])
     if outcome == "fail":
         raise RuntimeError("scripted failure")
+    if outcome == "auth":
+        raise RuntimeError("Authentication required")
     if outcome == "slow":
         # 并行跑全套时场景可能超过一分钟，slow 只应在显式取消时结束。
         if wait_cancel(600):

@@ -154,9 +154,18 @@ def wait(pred, what, timeout=60.0, every=0.2):
 
 
 class ApiError(Exception):
-    def __init__(self, code, text):
+    """A refused request: its status, its words as one line (`message`) and the problem behind
+    them (`{"error": Problem, "message": …}`, docs/interfaces/20261031-http_api.md#errors)."""
+
+    def __init__(self, code, body):
+        try:
+            said = json.loads(body)
+        except ValueError:
+            said = None
+        problem = said.get("error") if isinstance(said, dict) else None
+        text = said["message"] if isinstance(problem, dict) and isinstance(said.get("message"), str) else body
         super().__init__(f"{code} {text}")
-        self.code, self.text = code, text
+        self.code, self.text, self.problem = code, text, problem
 
 
 # The Janus home of the server at each address (`Server`, the Mac app's own): a request to it

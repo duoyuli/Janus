@@ -48,7 +48,7 @@ pub(super) async fn run(
     let view = super::blocking(move || Ok(app.run_view(&id, q.until, lang, layout)?.map(|v| json!(v)))).await?;
     match view {
         Some(view) => reply(view),
-        None => Err(ApiError::not_found("任务不存在")),
+        None => Err(ApiError::from(crate::orchestrator::Refused::NotFound)),
     }
 }
 
@@ -67,7 +67,7 @@ pub(super) async fn drawn(
     let drawn = super::blocking(move || Ok(app.drawn(&id, q.until, lang, layout, &had)?.map(|d| json!(d)))).await?;
     match drawn {
         Some(d) => reply(d),
-        None => Err(ApiError::not_found("任务不存在")),
+        None => Err(ApiError::from(crate::orchestrator::Refused::NotFound)),
     }
 }
 
@@ -93,7 +93,7 @@ pub(super) async fn suggest(
     let s = super::blocking(move || Ok(app.suggest(&id, &q.key, &q.draft, lang)?.map(|s| json!(s)))).await?;
     match s {
         Some(s) => reply(s),
-        None => Err(ApiError::not_found("任务不存在")),
+        None => Err(ApiError::from(crate::orchestrator::Refused::NotFound)),
     }
 }
 
@@ -116,7 +116,7 @@ pub(super) async fn resources(
     let r = super::blocking(move || Ok(app.session_resources(&id, &q.key, lang)?.map(|r| json!(r)))).await?;
     match r {
         Some(r) => reply(r),
-        None => Err(ApiError::not_found("任务不存在")),
+        None => Err(ApiError::from(crate::orchestrator::Refused::NotFound)),
     }
 }
 

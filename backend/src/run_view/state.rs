@@ -3,6 +3,7 @@
 //! deliveries. The rest of `run_view` reads it to lay out the views.
 
 use super::*;
+use crate::problem::Problem;
 
 wire_enum! {
     /// A task as the person sees it: the scheduler's states (`status::TaskStatus`) and the steps
@@ -144,6 +145,9 @@ pub struct RunInfo {
     pub base_ref: String,
     pub workspace: String,
     pub error: String,
+    /// What `error` means for the person; the view fills it in (`Words::problems`).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub problem: Option<Problem>,
     pub kind: RunKind,
 }
 
@@ -209,6 +213,9 @@ pub struct AttemptView {
     pub seq: i64,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
+    /// What `error` means for the person; the view fills it in (`Words::problems`).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub problem: Option<Problem>,
     /// When it stopped running (succeeded, failed, cancelled, interrupted); `None` while it runs.
     pub end: Option<i64>,
 }
@@ -264,6 +271,9 @@ pub struct TaskView {
     pub checks: Vec<Value>,
     pub verification_failures: Vec<String>,
     pub error: String,
+    /// What `error` means for the person; the view fills it in (`Words::problems`).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub problem: Option<Problem>,
     pub question: Option<QuestionView>,
     pub amendments: Vec<String>,
     pub summary: String,
@@ -299,6 +309,7 @@ impl TaskView {
             checks: vec![],
             verification_failures: vec![],
             error: String::new(),
+            problem: None,
             question: None,
             amendments: vec![],
             summary: String::new(),
@@ -895,6 +906,7 @@ impl RunState {
                 pill: None,
                 seq: e.seq,
                 error: None,
+                problem: None,
                 end: None,
             });
             x.session = Some(SessionTurn::OPENED);

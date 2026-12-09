@@ -20,7 +20,7 @@ import Observation
 final class Backend {
     /// `stale`: a Janus of another release runs; `held`: a Janus holds this home but does not answer.
     /// Both offer to stop it.
-    enum Phase: Equatable { case starting(String), ready, failed(String), stale(String), held(String) }
+    enum Phase: Equatable { case starting(String), ready, failed(Problem), stale(String), held(String) }
 
     /// How long a Janus holding this home may take to answer before the app offers to stop it: it
     /// may be upgrading the data, or launchd may have just started it.
@@ -102,14 +102,14 @@ final class Backend {
             // It exited while the app waited: start one.
         }
         guard let bin = Self.serverBinary() else {
-            phase = .failed(Self.missingServerText(fromSource: Self.fromSource))
+            phase = .failed(Self.missingServer(fromSource: Self.fromSource))
             return
         }
         // The port can be taken between the check and the server binding it: try a few.
         var tried: Set<UInt16> = []
         for _ in 0..<3 {
             guard let (host, port) = Self.split(configured), let free = Self.freePort(host: host, from: port, skipping: tried) else {
-                phase = .failed(Self.badAddressText(configured, config: home.config.path, fromSource: Self.fromSource))
+                phase = .failed(Self.badAddress(configured, config: home.config.path, fromSource: Self.fromSource))
                 return
             }
             tried.insert(free)
@@ -117,7 +117,9 @@ final class Backend {
             notice = free == port ? nil : L.text("端口 \(String(port)) 被其他程序占用，改用 \(String(free))")
             phase = .starting(notice.map { L.text("\($0)，正在启动 Janus 服务…") } ?? L.text("正在启动 Janus 服务…"))
             do { try launch(bin) } catch {
-                phase = .failed(L.text("启动 Janus 服务失败：\(error.localizedDescription)"))
+                phase = .failed(Problem(title: L.text("Janus 服务程序没能运行"),
+                                       fix: L.text("点「重试」。还不行的话重新下载安装 Janus，并把详细信息反馈给我们。"),
+                                       detail: error.localizedDescription))
                 return
             }
             for _ in 0..<100 {
@@ -126,7 +128,9 @@ final class Backend {
                 try? await Task.sleep(nanoseconds: 300_000_000)
             }
             guard case .failed = phase else {
-                phase = .failed(L.text("Janus 服务 30 秒内没有响应。\n\n\(logTail())"))
+                phase = .failed(Problem(title: L.text("Janus 服务 30 秒内没有响应"),
+                                       fix: L.text("Mac 很忙或数据很多时会这样，点「重试」再等一会儿。一直这样的话，原因多半在日志的最后几行（详细信息里）。"),
+                                       owner: .wait, detail: logTail()))
                 return
             }
             // Lost the race for the port: try the next one; any other failure stands.
@@ -151,14 +155,22 @@ final class Backend {
     /// variables (`just`, `JANUS_SERVER_BIN`). An installed one says what its own buttons do.
     nonisolated static var fromSource: Bool { appVersion == "0" }
 
-    static func missingServerText(fromSource: Bool) -> String {
-        fromSource ? L.text("找不到 Janus 服务程序。源码运行先 just install，或者设置 JANUS_SERVER_BIN。")
-            : L.text("应用里缺少 Janus 服务程序，安装包可能不完整。重新下载安装 Janus。")
+    static func missingServer(fromSource: Bool) -> Problem {
+        if fromSource { return Problem(title: L.text("找不到 Janus 服务程序"), fix: L.text("源码运行先 just install，或者设置 JANUS_SERVER_BIN。"), owner: .user) }
+        return Problem(title: L.text("应用里缺少 Janus 服务程序"), fix: L.text("安装包可能不完整。重新下载安装 Janus。"), owner: .user)
     }
 
-    static func badAddressText(_ addr: String, config: String, fromSource: Bool) -> String {
-        fromSource ? L.text("\(addr) 不是有效的监听地址，检查 JANUS_ADDR 或 config.toml 的 addr。")
-            : L.text("\(addr) 不是有效的监听地址，检查 \(config) 里的 addr。")
+    static func badAddress(_ addr: String, config: String, fromSource: Bool) -> Problem {
+        Problem(title: L.text("\(addr) 不是有效的监听地址"),
+                fix: fromSource ? L.text("检查 JANUS_ADDR 或 config.toml 的 addr。") : L.text("检查 \(config) 里的 addr。"),
+                owner: .user)
+    }
+
+    /// The service stopped on its own: its log's last lines usually say why.
+    static func exited(_ status: Int32, log: String) -> Problem {
+        Problem(title: L.text("Janus 服务退出了（退出码 \(status)）"),
+                fix: L.text("点「重试」重新启动。又退出的话，原因多半在日志的最后几行（详细信息里），把它反馈给我们。"),
+                detail: log)
     }
 
     /// Whether a running service is another release than an installed app. An app run from
@@ -317,7 +329,7 @@ final class Backend {
                 guard let self else { return }
                 let expected = self.stopping
                 self.stopping = false
-                if !expected { self.phase = .failed(L.text("Janus 服务退出了（退出码 \(proc.terminationStatus)）。\n\n\(self.logTail())")) }
+                if !expected { self.phase = .failed(Self.exited(proc.terminationStatus, log: self.logTail())) }
             }
         }
         try p.run()

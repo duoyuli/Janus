@@ -238,8 +238,11 @@ async fn a_look_with_nothing_new_tells_the_app_once_its_minute_changes() {
     assert_eq!(app.collect_steward(SourceKind::ALL).await.unwrap()["new"], 0);
     assert!(matches!(heard.try_recv(), Ok(crate::orchestrator::Change::Steward)), "the shown time moved");
 
-    let at =
-        |ms: i64, error: Option<&str>| sources::Collected { at: ms, error: error.map(str::to_string), fault: None };
+    let at = |ms: i64, error: Option<&str>| sources::Collected {
+        at: ms,
+        error: error.map(|e| std::sync::Arc::new(anyhow::anyhow!("{e}"))),
+        fault: None,
+    };
     let minute = 29_000_000 * 60_000;
     assert!(!at(minute + 59_999, None).shows_otherwise_than(&at(minute, None)), "the same minute shows the same");
     assert!(at(minute + 60_000, None).shows_otherwise_than(&at(minute + 59_999, None)));
@@ -279,7 +282,9 @@ async fn a_folder_is_collected_file_by_file_and_follows_changes() {
     std::fs::remove_dir_all(&f).unwrap();
     app.collect_steward(SourceKind::ALL).await.unwrap();
     let view = app.steward_view(Lang::Zh, None).unwrap();
-    assert!(view["sources"][0]["error"].as_str().unwrap().contains("不存在"), "{view}");
+    let problem = &view["sources"][0]["problem"];
+    assert!(problem["title"].as_str().unwrap().contains("不存在"), "{view}");
+    assert_eq!(view["sources"][0]["line"], problem["title"], "the card's line says it too");
 }
 
 #[tokio::test]
@@ -530,7 +535,7 @@ async fn the_settings_name_each_format_by_its_path_and_the_sidecar_gets_the_one_
         [
             ("openai", "OpenAI Chat Completions（/chat/completions）"),
             ("openai_responses", "OpenAI Responses（/responses）"),
-            ("anthropic", "Anthropic Messages（/messages）"),
+            ("anthropic", "Anthropic Messages（/v1/messages）"),
         ]
     );
     assert!(apis[1]["detail"].as_str().unwrap().contains("https://api.openai.com/v1"), "{}", apis[1]["detail"]);
@@ -580,15 +585,18 @@ async fn a_message_wakes_the_agent_with_the_model_the_history_and_only_its_own_t
     let reply = say(&app, "call propose_folder_changes {}").await;
     assert!(reply.contains("没有这个工具"), "{reply}");
     app.steward_message(typed(json!({ "text": "fail 模型不可用" }))).await.unwrap_err();
-    let failure = app.steward_view(Lang::Zh, None).unwrap()["failure"].as_str().unwrap().to_string();
+    let failure = app.steward_view(Lang::Zh, None).unwrap()["failure"].to_string();
     assert!(failure.contains("回你的消息没做成：") && failure.contains("模型不可用"), "{failure}");
     // A brief that failed earlier is not taken for the answer that failed later, nor the other way.
-    let earlier = super::Failure { at: crate::util::now_ms() - 60_000, why: "404 page not found".into() };
+    let earlier = super::Failure {
+        at: crate::util::now_ms() - 60_000,
+        error: std::sync::Arc::new(anyhow::anyhow!("404 page not found")),
+    };
     app.steward.failure.lock().unwrap().insert(super::work::Job::Brief, earlier);
-    let failure = app.steward_view(Lang::Zh, None).unwrap()["failure"].as_str().unwrap().to_string();
+    let failure = app.steward_view(Lang::Zh, None).unwrap()["failure"].to_string();
     assert!(failure.contains("回你的消息没做成") && !failure.contains("404"), "the newest: {failure}");
     say(&app, "好了吗").await;
-    let failure = app.steward_view(Lang::Zh, None).unwrap()["failure"].as_str().unwrap().to_string();
+    let failure = app.steward_view(Lang::Zh, None).unwrap()["failure"].to_string();
     assert!(failure.contains("写简报没做成：404"), "the brief's, named as the brief's: {failure}");
     assert!(!app.steward_view(Lang::Zh, None).unwrap().to_string().contains("sk-secret-key-123"));
 }
@@ -678,7 +686,7 @@ async fn the_brief_comes_at_its_time_once_a_day() {
     app.save_steward_settings(typed(json!({ "briefAt": "00:00" }))).unwrap();
     // A brief that failed today is not tried again every minute; one that failed yesterday is.
     let failed = |at: i64| {
-        let f = super::Failure { at, why: "模型不可用".into() };
+        let f = super::Failure { at, error: std::sync::Arc::new(anyhow::anyhow!("模型不可用")) };
         app.steward.failure.lock().unwrap().insert(super::work::Job::Brief, f);
     };
     failed(crate::util::now_ms());
@@ -786,11 +794,10 @@ async fn it_looks_over_what_came_in_at_the_interval_chosen() {
     std::fs::remove_file(&start).unwrap();
 
     // A failed look does not hold back the day's brief.
-    app.steward
-        .failure
-        .lock()
-        .unwrap()
-        .insert(super::work::Job::Organize, super::Failure { at: 0, why: "模型不可用".into() });
+    app.steward.failure.lock().unwrap().insert(
+        super::work::Job::Organize,
+        super::Failure { at: 0, error: std::sync::Arc::new(anyhow::anyhow!("模型不可用")) },
+    );
     app.save_steward_settings(typed(json!({ "briefAt": "00:00" }))).unwrap();
     app.steward_tick().await.unwrap();
     crate::testkit::until("the brief is written after a failed look", || {
@@ -949,12 +956,12 @@ async fn the_conversation_shows_its_own_work_and_the_background_shows_elsewhere(
     let v = view();
     assert!(v["failure"].is_null(), "{}", v["failure"]);
     assert!(
-        v["wiki"]["status"]["failure"].as_str().unwrap().ends_with("整理新内容没做成：模型不可用"),
+        v["wiki"]["status"]["failure"]["title"].as_str().unwrap().ends_with("整理新内容没做成：模型不可用"),
         "{}",
         v["wiki"]["status"]
     );
     app.note_failure(Job::Reply, Some(&anyhow::anyhow!("超时")));
-    assert!(view()["failure"].as_str().unwrap().contains("回你的消息没做成"));
+    assert!(view()["failure"]["title"].as_str().unwrap().contains("回你的消息没做成"));
 
     // The person's look: one at a time, the button back once it is done.
     app.steward.collecting_now.store(true, std::sync::atomic::Ordering::SeqCst);

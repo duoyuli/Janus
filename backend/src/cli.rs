@@ -309,7 +309,10 @@ impl Janus {
             bail!("Janus 没有认出这条命令：本机令牌和正在运行的 Janus 对不上，它们不属于同一个 Janus home");
         }
         if !status.is_success() {
-            bail!("{}", if text.is_empty() { format!("HTTP {status}") } else { text });
+            // A refusal is `{"error": Problem, "message": its one line}` (`http::word`).
+            let said =
+                serde_json::from_str::<Value>(&text).ok().and_then(|v| v["message"].as_str().map(str::to_string));
+            bail!("{}", said.unwrap_or(if text.is_empty() { format!("HTTP {status}") } else { text }));
         }
         Ok(if text.is_empty() { Value::Null } else { serde_json::from_str(&text)? })
     }

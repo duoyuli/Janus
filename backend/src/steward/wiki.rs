@@ -620,7 +620,7 @@ impl App {
             // A look asked for now waits for the background work under way.
             "busy": doing.is_some(),
             // The background's newest failure; it goes once that work goes well.
-            "failure": self.failed_line(&[Job::Organize, Job::Review, Job::Merge], c, l),
+            "failure": self.failed_problem(&[Job::Organize, Job::Review, Job::Merge], c, l),
             "action": tr!(l, "现在整理", "Organize now"),
             // Read after the interval the person picks: 「每 30 分钟」看一遍…
             "note": tr!(

@@ -19,7 +19,7 @@
 
 ```json
 {
-  "run": { "status": "running", "goal": "...", "goalNow": null, "kind": "goal", "start": 0, "now": 0, "paused": false, "cwd": "...", "repo": "", "branch": "", "merged": false, "git": true, "baseRef": "...", "workspace": "...", "error": "", "images": [] },
+  "run": { "status": "running", "goal": "...", "goalNow": null, "kind": "goal", "start": 0, "now": 0, "paused": false, "cwd": "...", "repo": "", "branch": "", "merged": false, "git": true, "baseRef": "...", "workspace": "...", "error": "", "problem": null, "images": [] },
   "tasks": [{ "id": "T1", "title": "...", "agent": "m1", "status": "running", "attempts": [{ "n": 1, "status": "running", "start": 0, "end": null, "seq": 4 }], "session": { "person": false, "idle": false }, "checks": [], "question": null, "...": "..." }],
   "agents": { "lead": { "phase": "coordinating", "note": "", "progress": null, "beat": 0, "session": "s1" } },
   "inbox": [{ "kind": "approval", "key": "a-1", "seq": 9, "ts": 0, "task": "T1", "agent": "m1", "d": {} }],
@@ -56,6 +56,7 @@
 ```
 
 - `run.goal` 是创建时的目标；`run.goalNow` 是用户之后给负责人的新目标（`goal` 操作，或直接发给负责人的 `/goal …` 消息），取最新的一个、去掉命令，没有时为 `null`。
+- `run.error`、子任务的 `error` 和每次尝试的 `error` 是失败的原话；同级的 `problem` 是读好的 [Problem](20261031-http_api.md#errors)（`RunWords::problems`）：Agent 没登录、额度用完这类认得出的，标题点名是哪个数字员工，按钮去「设置 › 数字员工」；认不出的用原话第一行做标题。Run 失败、子任务和尝试有原话时才有，其余为 `null`。客户端显示 `problem`。
 - `tasks` 按负责人放上看板的顺序；`status` 除了调度器的 7 个状态，还有只用于显示的 `ready`、`assigned`、`verifying`、`verification_failed`、`waiting_input`、`waiting_approval`。
 - `inbox` 是这个 Run 里等人处理的请求：`question`、`approval`、`input` 带 `key`（回答时用），`session` 是某个会话这一轮结束、等用户回话（`task`，或任务之外的 `agent`）。
 - `board.open` 是挡着工作的事，每条带 `key`、`kind`、`you`（用户处理，否则是负责人）、按 `lang` 写好的 `title`、`text`、`sub`、`label`，以及只是选择题时的 `actions`：每个是 `{label, help, prominent, body}`，`body` 是原样发给 `POST /api/runs/{id}/actions` 的请求体；审批的选项另有 `kind`（Agent 给的选项种类），`deny` 为真的是「拒绝这一次」（Mac 应用的 ⌘⌫），`disabled` 为真的不能选，原因在 `help`（请求里有看不见的字符时的「始终允许」）。`prominent` 是服务端建议的一项（Mac 应用的 ⌘↩）：审批是第一个「允许一次」，Agent 建议拒绝（`defaultToNo`）时是第一个「拒绝」，「始终」的选项从不是建议项。看板上的结论、交接和决定不在 `board` 里，它们是团队动态的帖子。

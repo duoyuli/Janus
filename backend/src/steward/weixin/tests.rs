@@ -271,10 +271,10 @@ async fn codes_are_renewed_three_times_at_most() {
         json!({ "status": "expired" }),
     ]);
     app.weixin_connect().unwrap();
-    until("given up", || weixin(&app)["error"].is_string()).await;
+    until("given up", || weixin(&app)["problem"].is_object()).await;
     assert_eq!(s.lock().unwrap().codes, 3, "the first code and two new ones");
     assert_eq!(weixin(&app)["state"], "off");
-    assert!(weixin(&app)["error"].as_str().unwrap().contains("过期"));
+    assert!(weixin(&app)["problem"].to_string().contains("过期"));
 }
 
 #[tokio::test]
@@ -293,14 +293,14 @@ async fn a_redirect_moves_the_polls_and_a_bound_bot_is_said_so() {
 
     s.lock().unwrap().statuses.push_back(json!({ "status": "binded_redirect" }));
     app.weixin_connect().unwrap();
-    until("refused", || weixin(&app)["error"].is_string()).await;
-    assert!(weixin(&app)["error"].as_str().unwrap().contains("已经连过"));
+    until("refused", || weixin(&app)["problem"].is_object()).await;
+    assert!(weixin(&app)["problem"].to_string().contains("已经连在别处"));
     assert!(!app.cfg.layout.steward_weixin().exists());
 
     // A confirmation whose address is not HTTPS is not kept.
     s.lock().unwrap().statuses.push_back(confirmed("http://ilinkai.example.test", "me"));
     app.weixin_connect().unwrap();
-    until("refused", || weixin(&app)["error"].is_string()).await;
+    until("refused", || weixin(&app)["problem"].is_object()).await;
     assert!(app.db.weixin_link().unwrap().is_none());
 }
 

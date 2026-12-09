@@ -373,7 +373,7 @@ impl App {
         let mut back: Vec<Asking> = talk.sent.drain(..).chain(talk.late.drain(..)).collect();
         let outcome = match ended {
             Ok(Ended::Done(_)) => Ok(()),
-            Ok(Ended::Failed(why)) => Err(anyhow!("{why}")),
+            Ok(Ended::Failed(why)) => Err(settings.model_error(&why, l).into()),
             Err(e) => Err(e),
         };
         let asked_brief = talk.given.iter().any(Asking::is_brief);
@@ -399,7 +399,7 @@ impl App {
             }
             Err(e) => {
                 for a in talk.given.iter_mut() {
-                    a.settle(Err(anyhow!("{e:#}")));
+                    a.settle(Err(crate::problem::copied(e)));
                 }
                 if asked_brief {
                     self.note_failure(Job::Brief, Some(e));

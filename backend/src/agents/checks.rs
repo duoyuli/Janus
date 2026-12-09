@@ -216,7 +216,7 @@ impl App {
                 let session = match session {
                     Ok(s) => s,
                     Err(err) => {
-                        self.check_step(id, &mut check, "打开会话", Some(false), auth_hint(&format!("{err:#}")));
+                        self.check_step(id, &mut check, "打开会话", Some(false), format!("{err:#}"));
                         return Err(err);
                     }
                 };
@@ -257,7 +257,7 @@ impl App {
                     }
                 };
                 if let Err(err) = run {
-                    self.check_step(id, &mut check, "试运行", Some(false), auth_hint(&format!("{err:#}")));
+                    self.check_step(id, &mut check, "试运行", Some(false), format!("{err:#}"));
                     return Err(err);
                 }
                 if reply.trim().is_empty() {
@@ -293,7 +293,7 @@ impl App {
                     .iter()
                     .find(|s| s.ok == Some(false))
                     .map(|s| format!("{}：{}", s.step, s.detail))
-                    .unwrap_or_else(|| auth_hint(&format!("{err:#}")));
+                    .unwrap_or_else(|| format!("{err:#}"));
                 c.set_check(ConnCheck::Error {
                     error: self.redact(id, &failed),
                     log: self.redact(id, &crate::util::file_tail(&log, 15)),

@@ -26,6 +26,8 @@ extension Snapshots {
         var j: JSON = [
             "screen": JSON(String(describing: store.screen)), "settings": JSON(store.showingSettings),
             "toast": store.toast.map { JSON($0) } ?? .null,
+            // What went wrong, shown until closed (`AppStore.fail`).
+            "problems": JSON.array(store.problems.map(\.json)),
             // 返回 and 前进: the pages each way, as the screen above is written.
             "history": ["back": JSON.array(store.backStack.map { JSON(String(describing: Optional($0))) }),
                         "forward": JSON.array(store.forwardStack.map { JSON(String(describing: Optional($0))) }), "canGoBack": JSON(store.canGoBack)],
@@ -45,8 +47,8 @@ extension Snapshots {
             // The newest review window: its list as headed, whether it can be searched, and each
             // listed file with the lines it shows (null while its hunks are not read).
             "review": DiffWindow.reviews.last.map { r -> JSON in
-                guard let list = r.list else { return ["path": JSON(r.artifact.path), "error": r.error.map { JSON($0) } ?? .null] }
-                return ["path": JSON(r.artifact.path), "error": r.error.map { JSON($0) } ?? .null, "query": JSON(r.query),
+                guard let list = r.list else { return ["path": JSON(r.artifact.path), "error": r.error.map { JSON($0.title) } ?? .null] }
+                return ["path": JSON(r.artifact.path), "error": r.error.map { JSON($0.title) } ?? .null, "query": JSON(r.query),
                         "heading": JSON(list.heading(searching: !r.query.isEmpty)), "searchable": JSON(list.searchable(r.query)),
                         "total": JSON(list.total), "matched": JSON(list.matched),
                         "files": JSON.array(list.files.map { f in
@@ -86,7 +88,7 @@ extension Snapshots {
             // preview, what the person wants collected as typed, and why the last request was refused.
             "stewardConnect": store.stewardConnect.map { c in
                 ["preset": c.preset["preset"], "step": JSON(c.key), "ready": JSON(c.ready), "busy": JSON(c.busy), "want": JSON(c.want),
-                 "flow": c.flow ?? .null, "preview": c.preview ?? .null, "error": c.error.map { JSON($0) } ?? .null]
+                 "flow": c.flow ?? .null, "preview": c.preview ?? .null, "error": c.error?.json ?? .null]
             } ?? .null,
             "stewardSkippedOpen": JSON.array(store.stewardPanels.skippedOpen.sorted().map { JSON($0) }),
             "stewardSourcesOpen": JSON.array(store.stewardPanels.sourcesOpen.sorted().map { JSON($0) }),
@@ -385,6 +387,7 @@ extension Snapshots {
                 ],
                 "tasks": JSON.array(s.orderedTasks.map { t in
                     ["id": JSON(t.id), "status": JSON(t.status.rawValue), "agent": JSON(t.agent), "attempts": JSON(t.attempts.count),
+                     "problem": t.attempts.last?.problem?.json ?? .null,
                      "verdict": JSON(t.verdict?.rawValue), "question": JSON(t.question?.question),
                      "git": JSON(s.session(.task(t.id)).git)]
                 }),

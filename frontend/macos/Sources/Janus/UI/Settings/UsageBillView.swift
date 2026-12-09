@@ -9,7 +9,7 @@ struct UsageBillView: View {
     let store: AppStore
     @AppStorage("janus.usagePeriod", store: .janus) private var period: UsagePeriod = .days30
     @Local private var bill: UsageBill?
-    @Local private var failure: String?
+    @Local private var failure: Problem?
     @Local private var syncing = false
 
     var body: some View {
@@ -36,7 +36,7 @@ struct UsageBillView: View {
                     }
                 }
                 if let failure {
-                    Note(text: L.text("读取用量失败：\(failure)"), tone: .red)
+                    ProblemNote(problem: failure, store: store)
                 } else if let bill {
                     Card(padding: 22) { UsageReceipt(bill: bill) }
                         .frame(maxWidth: 520)
@@ -57,7 +57,7 @@ struct UsageBillView: View {
             try await store.syncPrices()
             await load()
         } catch {
-            store.show(L.text("同步价格失败：\(error.localizedDescription)"))
+            store.fail(error, context: L.text("同步价格失败"))
         }
     }
 
@@ -66,7 +66,9 @@ struct UsageBillView: View {
             bill = try await store.usageBill(period)
             failure = nil
         } catch {
-            failure = error.localizedDescription
+            var p = Problem.of(error)
+            p.context = L.text("读取用量失败")
+            failure = p
         }
     }
 }

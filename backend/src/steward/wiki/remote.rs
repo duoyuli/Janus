@@ -588,6 +588,7 @@ impl App {
         let names = |pages: &[String]| pages.iter().map(|p| format!("「{}」", title(p))).collect::<Vec<_>>().join("、");
         let merging = self.steward.doing.lock().unwrap().at(Job::Merge);
         let mut ask = Value::Null;
+        let mut problem = None;
         let (tone, line, detail) = if let Some(w) = &s.waiting {
             let pages: Vec<String> = w.conflicts.iter().map(|c| c.page.clone()).collect();
             let line = match merging {
@@ -648,12 +649,19 @@ impl App {
             let detail = tr!(l, "你选之前先不同步。", "Nothing syncs until you choose.");
             ("amber", tr!(l, "要你决定", "Needs you"), detail)
         } else if let Some((at, why)) = &s.failure {
-            let line = tr!(l, "{} 没能同步：{why}", "Not synced ({}): {why}", c.date_time(*at, l));
+            let when = c.date_time(*at, l);
+            let line = tr!(l, "{when} 没能同步", "Not synced ({when})");
             let detail = tr!(
                 l,
                 "这台 Mac 照常记录，修好之后会自动同步。检查这台 Mac 上的 Git 能不能推送到这个仓库。",
                 "This Mac keeps recording; once fixed it syncs by itself. Check that this Mac's Git can push to the repository."
             );
+            // What git said, read for what to do: the line says it is the sync that failed.
+            let p = crate::problem::git::failed(why, l).unwrap_or_else(|| {
+                let first = why.lines().next().unwrap_or_default();
+                crate::problem::Problem::new(crate::problem::Owner::Unknown, first, detail.clone()).detail(why)
+            });
+            problem = Some(p.action(tr!(l, "立即同步", "Sync now"), crate::problem::Target::Retry));
             ("red", line, detail)
         } else {
             let mut parts = vec![];
@@ -684,6 +692,7 @@ impl App {
             "tone": tone,
             "line": line,
             "detail": detail,
+            "problem": problem,
             "ask": ask,
             "tidy": tidy,
             "sync": tr!(l, "立即同步", "Sync now"),

@@ -10,6 +10,7 @@ use super::{Source, SourceKind};
 use crate::db::{LogData, LogEntry, LogKind, MessageKind, Via, WeixinDelivery};
 use crate::lang::{Lang, tr};
 use crate::orchestrator::App;
+use crate::problem::Problem;
 use crate::text::Clock;
 use anyhow::Result;
 use serde_json::{Value, json};
@@ -97,7 +98,7 @@ fn source_line(s: &Source, count: i64, collected: Option<&super::sources::Collec
         return tr!(l, "已暂停", "Paused");
     }
     if let Some(e) = collected.and_then(|got| got.error.as_ref()) {
-        return e.clone();
+        return Problem::of_error(e, l).title;
     }
     if s.kind == SourceKind::Notifications && s.apps.is_empty() {
         return tr!(l, "还没选读哪些应用的通知", "No apps picked yet");
@@ -225,12 +226,18 @@ impl App {
         };
         let failure = match &install {
             Install::Failed(e) => {
-                Some(tr!(l, "管家的运行组件没装好：{e}", "The steward's runtime did not install: {e}"))
+                let title = l.pick("管家的运行组件没装好", "The steward's runtime did not install");
+                let log = crate::util::file_tail(&self.cfg.layout.steward_log(), 15);
+                let p = crate::problem::install::read(e, &log, l.pick("管家", "the steward"), title, l);
+                Some(
+                    Problem { title: title.into(), ..p }
+                        .action(l.pick("重试", "Try Again"), crate::problem::Target::Retry),
+                )
             }
             // The conversation's newest, saying which and when: a brief that failed in the morning
             // is not taken for the answer just given. The background's are on the wiki's line and
             // the accounts' cards.
-            _ => self.failed_line(&[Job::Reply, Job::Brief], &c, l),
+            _ => self.failed_problem(&[Job::Reply, Job::Brief], &c, l),
         };
 
         let names: std::collections::HashMap<&str, String> =
@@ -371,7 +378,13 @@ impl App {
                     "apps": s.collected_apps().collect::<Vec<_>>(),
                     "count": count,
                     "line": line,
-                    "error": collected.get(&s.id).and_then(|c| c.error.clone()),
+                    // Why a folder, sessions or notifications source was not read; a connected
+                    // account says it on its card.
+                    "problem": collected
+                        .get(&s.id)
+                        .and_then(|c| c.error.as_ref())
+                        .filter(|_| s.connector.is_none())
+                        .map(|e| Problem::of_error(e, l)),
                     "connector": card,
                     // A folder's tidying: how often, the choices, how it stands; null for the rest.
                     "tidy": self.tidy_card(s, &plans, &c, l)?,
@@ -597,8 +610,9 @@ fn look_button(collecting: bool, back: Option<Job>, l: Lang) -> Value {
 }
 
 impl App {
-    /// The newest failure of `jobs`, as the page says it: which work, when, and why.
-    pub(super) fn failed_line(&self, jobs: &[Job], c: &Clock, l: Lang) -> Option<String> {
+    /// The newest failure of `jobs`, as the page says it: which work and when as the title, what
+    /// went wrong and what to do after it.
+    pub(super) fn failed_problem(&self, jobs: &[Job], c: &Clock, l: Lang) -> Option<Problem> {
         let failure = self.steward.failure.lock().unwrap();
         let (job, f) = jobs.iter().filter_map(|&j| failure.get(&j).map(|f| (j, f))).max_by_key(|(_, f)| f.at)?;
         let what = match job {
@@ -609,8 +623,10 @@ impl App {
             Job::Collect => tr!(l, "收集连接的账号", "Collecting the connected accounts"),
             Job::Merge => tr!(l, "合并 Wiki 的冲突", "Merging the wiki's conflicts"),
         };
-        let (when, why) = (c.date_time(f.at, l), &f.why);
-        Some(tr!(l, "{when} {what}没做成：{why}", "{what} failed ({when}): {why}"))
+        let when = c.date_time(f.at, l);
+        let p = Problem::of_error(&f.error, l);
+        let why = &p.title;
+        Some(Problem { title: tr!(l, "{when} {what}没做成：{why}", "{what} failed ({when}): {why}"), ..p })
     }
 }
 

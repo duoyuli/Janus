@@ -9,12 +9,7 @@ struct RunView: View {
     var body: some View {
         Group {
             if let err = run.loadError, !run.loaded {
-                VStack(spacing: 12) {
-                    Text(L.text("打不开这个任务")).font(.display(.title2))
-                    Text(err).foregroundStyle(.secondary)
-                    Button(L.text("重试")) { Task { await run.read() } }
-                }
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                ProblemPage(problem: err, store: run.store) { await run.read() }
             } else if !run.loaded {
                 ProgressView(L.text("正在读取…")).frame(maxWidth: .infinity, maxHeight: .infinity)
             } else if run.isChat {
@@ -179,7 +174,7 @@ extension RunModel {
                 let text = try await api.text("/api/runs/\(id)/export")
                 try text.write(to: url, atomically: true, encoding: .utf8)
                 store.show(L.text("已导出 \(url.lastPathComponent)"))
-            } catch { store.show(error.localizedDescription) }
+            } catch { store.fail(error) }
         }
     }
 }

@@ -8,7 +8,7 @@ import SwiftUI
 // @project-doc docs/architecture/20261206-macos_screens.md#mobile_access
 struct MobileAccessView: View {
     let store: AppStore
-    @Local private var failure: String?
+    @Local private var failure: Problem?
     @Local private var pairing: JSON?
     @Local private var busy = false
     /// The address picked for the QR code, by its host; none: the first, the tailnet's when there is one.
@@ -36,11 +36,11 @@ struct MobileAccessView: View {
                         .toggleStyle(.switch)
                         .disabled(busy || store.lanAccess == nil)
                 }
-                if let error = access["error"].string, !error.isEmpty {
-                    Note(text: error, tone: .red)
+                if let problem = Problem(access["problem"]) {
+                    ProblemNote(problem: problem, store: store, here: "devices")
                 }
                 if let failure {
-                    Note(text: failure, tone: .red)
+                    ProblemNote(problem: failure, store: store)
                 }
                 if listening {
                     qrSection
@@ -144,7 +144,7 @@ struct MobileAccessView: View {
             } catch is CancellationError {
                 return
             } catch {
-                failure = error.localizedDescription
+                failure = Problem.of(error)
                 return
             }
         }
@@ -157,7 +157,7 @@ struct MobileAccessView: View {
             if let url = p["urls"].array.last?.string.flatMap(URL.init(string:)) {
                 NSWorkspace.shared.open(url)
             }
-        } catch { failure = error.localizedDescription }
+        } catch { failure = Problem.of(error) }
     }
 
     /// A link's host (its address), which stays while the code in it changes.

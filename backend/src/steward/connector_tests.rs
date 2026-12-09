@@ -284,7 +284,7 @@ async fn a_sign_in_whose_server_was_not_reached_cannot_be_saved() {
     assert!(app.oauth_callback(&code, &state, None).await, "the browser sign-in itself went");
     let view = app.connect_view(&flow).unwrap();
     assert_eq!(view["signed"], "needed", "{view}");
-    assert!(view["error"].as_str().is_some_and(|e| e.contains("503")), "{view}");
+    assert!(view["problem"].to_string().contains("503"), "{view}");
     assert!(view["signedLine"].is_null() && view["tools"].as_array().unwrap().is_empty());
     assert!(app.connect_preview(&flow, choice(json!({}))).await.is_err());
     assert!(app.connect_finish(&flow, choice(json!({}))).is_err(), "nothing is saved unreached");
@@ -300,7 +300,7 @@ async fn a_sign_in_whose_server_was_not_reached_cannot_be_saved() {
     let (code, state) = sign_in(&app, &flow).await;
     assert!(app.oauth_callback(&code, &state, None).await);
     let view = app.connect_view(&flow).unwrap();
-    assert_eq!((view["signed"].as_str(), view["error"].as_str()), (Some("done"), None));
+    assert_eq!((view["signed"].as_str(), view["problem"].as_str()), (Some("done"), None));
     let id = app.connect_finish(&flow, choice(json!({}))).unwrap()["id"].as_str().unwrap().to_string();
     let saved = |app: &App| app.db.get::<super::Source>(&id).unwrap().unwrap().connector.unwrap();
     let c = saved(&app);
@@ -312,7 +312,7 @@ async fn a_sign_in_whose_server_was_not_reached_cannot_be_saved() {
     let view = app.connect_begin(ask(json!({ "source": id }))).await.unwrap();
     let again = flow_of(&view);
     assert_eq!(view["signed"], "needed", "{view}");
-    assert!(view["error"].as_str().is_some_and(|e| e.contains("503")), "{view}");
+    assert!(view["problem"].to_string().contains("503"), "{view}");
     assert!(app.connect_finish(&again, choice(json!({}))).is_err());
     assert_eq!(saved(&app), c, "the source is as it was");
     down(false).await;
@@ -339,7 +339,7 @@ async fn gmail_signs_in_with_an_app_password_and_reads_what_concerns_the_person(
         .await
         .unwrap();
     assert_eq!(view["signed"], "needed");
-    assert!(view["error"].as_str().unwrap().contains("应用专用密码"), "{view}");
+    assert!(view["problem"].to_string().contains("应用专用密码"), "{view}");
     let view = app
         .connect_update(&flow, ask(json!({ "address": " me@example.com ", "password": "abcd efgh ijkl mnop" })))
         .await
@@ -653,7 +653,7 @@ async fn reminders_and_notes_are_read_once_macos_allows_them() {
     let flow = flow_of(&app.connect_begin(ask(json!({ "preset": "notes" }))).await.unwrap());
     let view = app.connect_update(&flow, ask(json!({ "allow": true }))).await.unwrap();
     assert_eq!(view["signed"], "needed");
-    assert!(view["error"].as_str().unwrap().contains("自动化 › Janus"), "{view}");
+    assert!(view["problem"].to_string().contains("自动化 › Janus"), "{view}");
     assert_eq!(view["allow"]["line"], "再检查一次");
     assert!(view["allow"]["settings"]["url"].as_str().unwrap().ends_with("Privacy_Automation"));
     assert!(view["allow"]["note"].as_str().unwrap().contains("控制"), "{view}");

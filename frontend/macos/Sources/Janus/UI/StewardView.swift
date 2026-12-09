@@ -182,8 +182,8 @@ struct StewardConversation: View {
                         }
                         if let w = view["working"].string {
                             HStack(spacing: 8) { ProgressView().controlSize(.small); Text(w).font(.callout).foregroundStyle(.secondary) }
-                        } else if let f = view["failure"].string {
-                            Note(text: f, tone: .red)
+                        } else if let f = Problem(view["failure"]) {
+                            ProblemNote(problem: f, store: store)
                         }
                         Color.clear.frame(height: 1).id("end")
                     }

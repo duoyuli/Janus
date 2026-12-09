@@ -15,7 +15,7 @@ use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};
 use std::sync::Arc;
 
 /// Start or stop the listener to match the switch. A port someone else holds on the network side
-/// is kept as the reason it does not listen.
+/// is kept as the reason it does not listen (`App::lan_access`).
 pub fn apply(app: &Arc<App>) {
     let want = app.lan_enabled();
     {
@@ -25,7 +25,7 @@ pub fn apply(app: &Arc<App>) {
                 Ok(listener) => {
                     let (stop, mut stopped) = tokio::sync::watch::channel(false);
                     lan.stop = Some(stop);
-                    lan.error = None;
+                    lan.failed = None;
                     let service = router(app.clone(), Via::Lan).into_make_service_with_connect_info::<SocketAddr>();
                     tokio::spawn(async move {
                         let shutdown = async move {
@@ -36,13 +36,13 @@ pub fn apply(app: &Arc<App>) {
                         }
                     });
                 }
-                Err(err) => lan.error = Some(err),
+                Err(err) => lan.failed = Some(err),
             }
         } else if !want {
             if let Some(stop) = lan.stop.take() {
                 let _ = stop.send(true);
             }
-            lan.error = None;
+            lan.failed = None;
         }
     }
     app.devices.epoch.send_modify(|e| *e += 1);
@@ -58,8 +58,7 @@ pub fn addrs(host: Option<IpAddr>) -> Vec<IpAddr> {
     }
 }
 
-fn bind(host: Option<IpAddr>, port: u16) -> Result<tokio::net::TcpListener, String> {
-    let taken = |e: std::io::Error| format!("没能在局域网上监听端口 {port}：{e}");
+fn bind(host: Option<IpAddr>, port: u16) -> std::io::Result<tokio::net::TcpListener> {
     let mut tried = Err(std::io::Error::other("no address"));
     for ip in addrs(host) {
         tried = std::net::TcpListener::bind((ip, port));
@@ -67,7 +66,7 @@ fn bind(host: Option<IpAddr>, port: u16) -> Result<tokio::net::TcpListener, Stri
             break;
         }
     }
-    let listener = tried.map_err(taken)?;
-    listener.set_nonblocking(true).map_err(taken)?;
-    tokio::net::TcpListener::from_std(listener).map_err(taken)
+    let listener = tried?;
+    listener.set_nonblocking(true)?;
+    tokio::net::TcpListener::from_std(listener)
 }

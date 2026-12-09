@@ -11,6 +11,7 @@ use super::{
 use crate::lang::{Lang, tr};
 use crate::orchestrator::App;
 use crate::orchestrator::mcp_client::{Backend, Refused};
+use crate::problem::{Problem, account};
 use crate::steward::{Source, SourceKind};
 use crate::util::{new_id, now_ms};
 use crate::wire::wire_enum;
@@ -37,12 +38,18 @@ wire_enum! {
     }
 }
 
+/// What reaching `c`'s server failed with, as the person can act on it.
+fn reach_failed(e: &anyhow::Error, c: &Connector, l: Lang) -> Problem {
+    let raw = format!("{e:#}");
+    account::failed(&raw, &c.preset.name(l), l).unwrap_or_else(|| Problem::of_error(e, l))
+}
+
 /// Where a sign-in under way stands, each stage with what only it has. It changes only through
 /// `enter`; only a sign-in that `Reached` its server can be saved.
 enum Stage {
     /// It has to sign in: a token, a password, the browser, or macOS's question; `error` says why
     /// the last try did not go (signing in, or reaching the server after).
-    Needed { error: Option<String> },
+    Needed { error: Option<Problem> },
     /// macOS said Janus may not read the app: the person allows it in System Settings.
     Denied,
     /// The browser is open: `auth` waits for it to come back with `state`, given out at `since`.
@@ -343,7 +350,7 @@ impl App {
                 Stage::reached_nothing(None)
             }
             Err(e) if e.downcast_ref::<apple::Denied>().is_some() => Stage::Denied,
-            Err(e) => Stage::Needed { error: Some(format!("{e:#}")) },
+            Err(e) => Stage::Needed { error: Some(Problem::of_error(&e, l)) },
         };
         enter(&st.states, flow, p, next);
     }
@@ -364,13 +371,9 @@ impl App {
                 }
                 Err(e) => Stage::Needed {
                     error: Some(if e.downcast_ref::<mail::Refused>().is_some() {
-                        tr!(
-                            l,
-                            "Gmail 不认这个邮箱和密码。要填的是 16 位的应用专用密码，不是 Google 账号的登录密码。",
-                            "Gmail refused this address and password. Use the 16-letter app password, not your Google Account password."
-                        )
+                        account::mail_refused(&c.preset.name(l), l)
                     } else {
-                        format!("{e:#}")
+                        reach_failed(&e, c, l)
                     }),
                 },
             };
@@ -422,19 +425,27 @@ impl App {
                     p.connector.login = Login::Token;
                 }
                 let error = match (p.connector.login, status) {
-                    (Login::Token, _) if !p.secrets.lock().unwrap().headers.is_empty() => Some(tr!(
-                        l,
-                        "服务器不认这个令牌：可能填错了、过期了，或者权限不够。",
-                        "The server refused this token: it may be wrong, expired, or lack access."
+                    (Login::Token, _) if !p.secrets.lock().unwrap().headers.is_empty() => Some(Problem::user(
+                        l.pick("服务器不认这个令牌", "The server refused this token"),
+                        l.pick(
+                            "可能填错了、过期了或者权限不够。到服务的网站上重新生成一个令牌，粘贴后再试。",
+                            "It may be wrong, expired, or lack access. Make a new token on the service's site, paste it, and try again.",
+                        ),
                     )),
                     (Login::Oauth, _) if p.source.is_some() && auth.is_none() => None,
-                    (_, 403) => Some(tr!(l, "服务器拒绝了：权限不够。", "The server refused: not enough access.")),
+                    (_, 403) => Some(Problem::user(
+                        l.pick("服务器拒绝了：权限不够", "The server refused: not enough access"),
+                        l.pick(
+                            "重新登录时把要的权限都勾上；用令牌的话，换一个有读取权限的令牌。",
+                            "Sign in again and grant every permission asked; with a token, use one that can read.",
+                        ),
+                    )),
                     _ => None,
                 };
                 Stage::Needed { error }
             }
             // Signed in or not, a server not reached is not connected: it is tried again.
-            Err(e) => Stage::Needed { error: Some(format!("{e:#}")) },
+            Err(e) => Stage::Needed { error: Some(reach_failed(&e, c, l)) },
         };
         enter(&st.states, flow, p, next);
     }
@@ -483,7 +494,16 @@ impl App {
             let mut all = st.pending.lock().unwrap();
             let Some(p) = all.get_mut(&flow) else { return false };
             if let Err(e) = &exchanged {
-                enter(&st.states, &flow, p, Stage::Needed { error: Some(format!("{e}")) });
+                let l = self.language();
+                let raw = e.to_string();
+                let error = account::failed(&raw, &p.connector.preset.name(l), l).unwrap_or_else(|| {
+                    Problem::unknown(
+                        l.pick("浏览器里的登录没有完成", "The sign-in in the browser didn't finish"),
+                        &raw,
+                        l,
+                    )
+                });
+                enter(&st.states, &flow, p, Stage::Needed { error: Some(error) });
             }
             (p.connector.clone(), p.secrets.lock().unwrap().clone())
         };
@@ -589,14 +609,16 @@ impl App {
             "name": saved.clone().unwrap_or_else(|| default_name(c, server.0, &host, l)),
             // An account connected before, opened again: the sheet names it instead of adding one.
             "title": saved.map(|name| tr!(l, "修改「{name}」", "Change “{name}”")),
-            "error": match &p.stage {
+            "problem": match &p.stage {
                 Stage::Needed { error } => error.clone(),
-                Stage::Denied => Some(tr!(
-                    l,
-                    "macOS 没有允许 Janus 读{}，它只问一次。要改的话到 {}里打开，回来再点「再检查一次」。",
-                    "macOS didn’t allow Janus to read {}, and it asks only once. Turn it on in {}, then come back and check again.",
-                    c.preset.name(l),
-                    c.preset.revoke_where(l)
+                Stage::Denied => Some(Problem::user(
+                    tr!(l, "macOS 没有允许 Janus 读{}", "macOS didn’t allow Janus to read {}", c.preset.name(l)),
+                    tr!(
+                        l,
+                        "macOS 只问一次。到 {}里打开，回来再点「再检查一次」。",
+                        "macOS asks only once. Turn it on in {}, then come back and check again.",
+                        c.preset.revoke_where(l)
+                    ),
                 )),
                 Stage::Browser { .. } | Stage::Reached { .. } => None,
             },

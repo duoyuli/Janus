@@ -20,14 +20,19 @@ struct MainView: View {
         // What the app tells the person comes in at the top right, above the settings too, the
         // way the system's notifications do; never from below, over what they are working on. Only
         // the notice is animated, not the window under it.
+        // What went wrong stays under it until it is closed (`ProblemStack`).
         .overlay(alignment: .topTrailing) {
-            ZStack(alignment: .topTrailing) {
+            VStack(alignment: .trailing, spacing: 8) {
                 if let t = store.toast {
                     Toast(text: t) { store.toast = nil }
                         .transition(reduceMotion ? .opacity : .move(edge: .trailing).combined(with: .opacity))
                 }
+                ProblemStack(store: store)
+                    .transition(reduceMotion ? .opacity : .move(edge: .trailing).combined(with: .opacity))
             }
+            .padding(.top, 12).padding(.trailing, 16)
             .animation(Motion.quick(reduceMotion), value: store.toast)
+            .animation(Motion.quick(reduceMotion), value: store.problems)
         }
         // A chat's proposal of digital employees, created once the person has looked.
         .sheet(isPresented: Binding(get: { store.proposalSheet != nil }, set: { if !$0 { store.closeProposal() } })) {
@@ -385,9 +390,9 @@ struct UpdateBadge: View {
             .help(L.text("没有任务和对话在跑时自动重开换上；去「设置 › 通用 › 更新」可以现在更新"))
         case .downloading, .verifying, .relaunching:
             HStack(spacing: 6) { ProgressView().controlSize(.mini); Text(updater.state.workingText ?? "").font(.caption).foregroundStyle(.secondary) }
-        case .failed(let text) where updater.latest != nil:
+        case .failed(let problem) where updater.latest != nil:
             VStack(alignment: .leading, spacing: 2) {
-                Text(text).font(.caption2).foregroundStyle(Tone.red.color).fixedSize(horizontal: false, vertical: true)
+                Text(problem.title).font(.caption2).foregroundStyle(Tone.red.color).fixedSize(horizontal: false, vertical: true)
                 // With automatic updates on, a retry waits like any automatic update; otherwise it asks
                 // first when runs are at work.
                 Button(L.text("重试更新")) {

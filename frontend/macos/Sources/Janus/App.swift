@@ -289,6 +289,14 @@ final class AppModel {
     func openLogs() {
         NSWorkspace.shared.open(backend.home.logs)
     }
+
+    /// GitHub's new-issue page filled in with a start-up problem and the app's version.
+    func report(_ problem: Problem) {
+        let body = Feedback.body(problem.report, info: Feedback.info(version: Updater.shared.current))
+        let (url, clipboard) = Feedback.link(repo: Feedback.repo, title: Feedback.title(problem.title), body: body)
+        if let clipboard { copyText(clipboard) }
+        NSWorkspace.shared.open(url)
+    }
 }
 
 @MainActor
@@ -419,11 +427,19 @@ struct StartupView: View {
                     Button(L.text("再等等")) { Task { await model.retry() } }
                     Button(L.text("停止它并重试")) { Task { await model.stopRunningAndStart() } }.buttonStyle(.primary)
                 }
-            } else if case .failed(let err) = model.backend.phase {
+            } else if case .failed(let problem) = model.backend.phase {
+                // Without the service there is no feedback box: 「反馈这个问题」 opens GitHub's
+                // new-issue page filled in, to read and edit there before submitting.
                 Text(L.text("Janus 服务没有启动")).font(.display(.title2))
-                CodeBlock(text: err, maxHeight: 260).frame(maxWidth: 640)
+                VStack(spacing: 6) {
+                    Text(problem.title).font(.headline)
+                    if !problem.fix.isEmpty { Text(problem.fix).foregroundStyle(.secondary) }
+                }
+                .multilineTextAlignment(.center).frame(maxWidth: 520).selectable()
+                if problem.hasDetail { CodeBlock(text: problem.detail, maxHeight: 220).frame(maxWidth: 640) }
                 HStack {
                     Button(L.text("打开日志目录")) { model.openLogs() }
+                    Button(L.text("反馈这个问题")) { model.report(problem) }
                     Button(L.text("重试")) { Task { await model.retry() } }.buttonStyle(.primary)
                 }
             } else {

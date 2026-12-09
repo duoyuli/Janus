@@ -250,7 +250,7 @@ impl App {
     pub(super) fn start_now(&self, id: &str) -> Result<(), Refused> {
         let _queue = self.gates.queue.lock().unwrap_or_else(|p| p.into_inner());
         if !self.claim(id, RunStatus::Planning, ev(EventKind::RunStarting, "user", "立即开始，不等空位"))? {
-            return Err(Refused::Conflict("这个任务已经不在排队了".into()));
+            return Err(Refused::Conflict(anyhow::anyhow!("这个任务已经不在排队了")));
         }
         self.spawn_start(id.to_string());
         Ok(())
@@ -261,7 +261,7 @@ impl App {
         let _queue = self.gates.queue.lock().unwrap_or_else(|p| p.into_inner());
         if !self.claim(id, RunStatus::Cancelled, ev(EventKind::RunCancelled, "user", "取消这个排队中的任务"))?
         {
-            return Err(Refused::Conflict("这个任务已经不在排队了".into()));
+            return Err(Refused::Conflict(anyhow::anyhow!("这个任务已经不在排队了")));
         }
         Ok(())
     }

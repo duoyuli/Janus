@@ -585,7 +585,7 @@ struct WorkspaceEditor: View {
                 store.show(L.text("已保存工作区 \(ws["name"].str)"))
                 dismiss()
                 store.open(.home(ws["id"].str))
-            } catch { store.show(error.localizedDescription) }
+            } catch { store.fail(error) }
             saving = false
         }
     }
@@ -597,7 +597,7 @@ struct WorkspaceEditor: View {
                 try await store.delete(.workspaces, original["id"].str)
                 dismiss()
                 if let w = store.workspaces.first { store.open(.home(w.id)) } else { store.open(.newWorkspace) }
-            } catch { store.show(error.localizedDescription) }
+            } catch { store.fail(error) }
         }
     }
 }
@@ -649,7 +649,7 @@ struct BriefEditor: View {
                 _ = try await store.save(.workspaces, body)
                 store.show(L.text("已保存共享资料"))
                 dismiss()
-            } catch { store.show(error.localizedDescription) }
+            } catch { store.fail(error) }
             saving = false
         }
     }

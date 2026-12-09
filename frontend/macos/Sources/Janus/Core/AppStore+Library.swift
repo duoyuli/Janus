@@ -15,14 +15,14 @@ extension AppStore {
             let r = try await api.post("/api/library/items/\(API.q(id))/refresh")
             await loadLibrary()
             show(r["text"].str)
-        } catch { show(error.localizedDescription) }
+        } catch { fail(error) }
     }
 
     func deleteLibraryItem(_ id: String) async {
         do {
             try await api.delete("/api/library/items/\(API.q(id))")
             await loadLibrary()
-        } catch { show(error.localizedDescription) }
+        } catch { fail(error) }
     }
 
     /// The skills a folder on this Mac holds, and which of them are imported already.
@@ -55,7 +55,7 @@ extension AppStore {
         do {
             try await api.delete("/api/library/sources/\(API.q(id))")
             await loadLibrary()
-        } catch { show(error.localizedDescription) }
+        } catch { fail(error) }
     }
 
     /// Save a skill from its editor (`id` empty: a new one): the skill saved.

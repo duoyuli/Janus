@@ -443,7 +443,6 @@ struct Toast: View {
         .background(.regularMaterial, in: shape)
         .overlay(shape.strokeBorder(Color.line))
         .shadow(color: .black.opacity(0.12), radius: 8, y: 2)
-        .padding(.top, 12).padding(.trailing, 16)
         .contentShape(shape)
         .onTapGesture(perform: dismiss)
             .accessibilityAddTraits(.isStaticText)

@@ -223,7 +223,7 @@ struct McpEditor: View {
                 let names = saved.map { $0["name"].str }.joined(separator: L.text("、"))
                 store.show(warnings.isEmpty ? L.text("已保存 \(names)") : L.text("已添加 \(names)；跳过：\(warnings.joined(separator: L.text("；")))"))
                 dismiss()
-            } catch { store.show(error.localizedDescription) }
+            } catch { store.fail(error) }
         }
     }
 }

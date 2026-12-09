@@ -19,7 +19,7 @@ extension AppStore {
         } catch let e as APIError {
             return ("", e.message)
         } catch {
-            return ("", error.localizedDescription)
+            return ("", Problem.of(error).line)
         }
     }
 
@@ -49,7 +49,7 @@ extension AppStore {
             }
             return true
         } catch {
-            show(L.text("保存值班失败：\(error.localizedDescription)"))
+            fail(error, context: L.text("保存值班失败"))
             return false
         }
     }
@@ -59,7 +59,7 @@ extension AppStore {
         do {
             _ = try await api.post("/api/loops/\(API.q(loop["id"].str))/\(action)", [:])
             await loadLoops()
-        } catch { show(error.localizedDescription) }
+        } catch { fail(error) }
     }
 
     /// Delete a Loop with its session; the runs it dispatched stay.
@@ -70,7 +70,7 @@ extension AppStore {
             leave(.run(loop["run"].str))
             await loadLoops()
             await loadRuns()
-        } catch { show(error.localizedDescription) }
+        } catch { fail(error) }
     }
 
     /// A page of the runs a Loop dispatched, newest first, and where the next page starts.

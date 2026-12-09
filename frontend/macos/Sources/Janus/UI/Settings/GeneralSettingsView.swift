@@ -56,7 +56,7 @@ struct GeneralSettingsView: View {
             Divider()
             sectionTitle(L.text("更新"))
                 .id(SettingsSection.updates)
-            UpdatesView()
+            UpdatesView(store: store)
         }
         .frame(maxWidth: 760, alignment: .leading)
         .padding(20)

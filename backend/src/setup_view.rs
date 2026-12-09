@@ -228,12 +228,31 @@ fn check_note(c: &Value, lang: Lang) -> Option<String> {
     }
 }
 
+/// What a failed check means and what to do: read from the step that failed (`problem::agent`).
+fn check_problem(c: &Value, lang: Lang) -> Option<crate::problem::Problem> {
+    if s(&c["status"]) != "error" {
+        return None;
+    }
+    let (name, error) = (s(&c["name"]), s(&c["error"]));
+    let who = crate::problem::agent::Who { name, connection: Some(s(&c["id"])) };
+    let p = crate::problem::agent::failed(error, who, lang)
+        .unwrap_or_else(|| crate::problem::Problem::failure(error, lang));
+    Some(match s(&c["errorLog"]) {
+        "" => p,
+        log => {
+            let detail = format!("{}\n\n{log}", p.detail);
+            p.detail(&detail)
+        }
+    })
+}
+
 /// Add what the setup screens show of an agent (`c`, as `App::connections` gives it).
 pub fn dress_connection(c: &mut Value, kinds: &Value, lang: Lang) {
     let kind = kinds.as_array().and_then(|k| k.iter().find(|k| k["id"] == c["kind"]));
     let phase = crate::agents::ConnPhase::parse(s(&c["phase"])).unwrap_or(crate::agents::ConnPhase::Untested);
     c["pill"] = json!(phase.pill(lang));
     c["checkNote"] = json!(check_note(c, lang));
+    c["problem"] = json!(check_problem(c, lang));
     c["summary"] = json!(connection_summary(c, kind, lang));
     c["checks"] = json!(check_steps(c, lang));
     c["envText"] = json!(env_text(&c["env"]));

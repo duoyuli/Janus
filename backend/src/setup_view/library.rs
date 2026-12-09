@@ -223,6 +223,12 @@ pub fn dress_source(src: &mut Value, lang: Lang) {
     src["name"] = json!(name);
     src["caption"] = json!(caption);
     src["pending"] = json!(pending);
+    // A failed check or update: what went wrong reaching the repository, and what to do.
+    let error = src["checkError"].as_str().unwrap_or_default();
+    if !error.is_empty() {
+        let doing = lang.pick("检查更新失败", "Checking for updates failed");
+        src["problem"] = json!(crate::problem::Problem::read(error, Some(doing), lang));
+    }
 }
 
 /// The library as `GET /api/library` returns it, in words for `lang`.

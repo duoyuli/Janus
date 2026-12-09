@@ -600,7 +600,7 @@ impl App {
         run_ops::allowed(&self.stored_facts(&row), RunOp::Delete)?;
         // A queued run is taken off the queue first, so it cannot start while it is deleted.
         if row.status == RunStatus::Queued && !self.leave_queue_for_delete(run_id)? {
-            return Err(Refused::Conflict("任务刚刚开始，先停止任务再删除".into()));
+            return Err(Refused::Conflict(anyhow::anyhow!("任务刚刚开始，先停止任务再删除")));
         }
         // A delivered run keeps its lead conversation open for more work; take the run out of the
         // live map first, then stop those sessions before the rows they could still write to are gone.

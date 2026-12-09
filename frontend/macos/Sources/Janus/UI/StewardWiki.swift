@@ -45,7 +45,7 @@ struct StewardWiki: View {
                     .disabled(wiki["path"].str.isEmpty)
             }
         }
-        if let f = status["failure"].string { Note(text: f, tone: .red) }
+        if let f = Problem(status["failure"]) { ProblemNote(problem: f, store: store) }
         if status != .null { interval(status) }
         if wiki["remote"] != .null { StewardWikiRemote(store: store, remote: wiki["remote"]) }
         if adding { newPage(wiki["kinds"].array) }

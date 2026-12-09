@@ -27,12 +27,12 @@ enum HostEnv {
 
 extension AppStore {
     /// Read the hidden list; the reason when it could not be read.
-    func loadHostEnv() async -> String? {
+    func loadHostEnv() async -> Problem? {
         do {
             hostEnv = try await api.get("/api/host-env")
             return nil
         } catch {
-            return error.localizedDescription
+            return Problem.of(error)
         }
     }
 
@@ -44,7 +44,7 @@ extension AppStore {
             hostEnv = try await api.put("/api/host-env", ["paths": paths.map { JSON.array($0.map(JSON.init)) } ?? .null])
             return true
         } catch {
-            show(error.localizedDescription)
+            fail(error)
             return false
         }
     }
@@ -58,7 +58,7 @@ extension AppStore {
             hostTry = try await api.post("/api/host-env/try", ["command": JSON(command)], timeout: 60)
             return hostTry
         } catch {
-            show(error.localizedDescription)
+            fail(error)
             return nil
         }
     }

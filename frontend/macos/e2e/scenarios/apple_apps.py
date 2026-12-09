@@ -110,11 +110,12 @@ def run(ctx, c, file, now):
       f"日历加过以后：卡片在「Apple 应用」下，菜单里的「日历」置灰写着「已添加」，下面提示还能加的（{part}）")
 
     # Notes: macOS says no; the person turns Janus on in System Settings and checks again.
-    st = sheet("备忘录：macOS 没有允许", lambda s: s["step"] == "allow" and s["flow"] and s["flow"].get("error"),
+    st = sheet("备忘录：macOS 没有允许", lambda s: s["step"] == "allow" and s["flow"] and s["flow"].get("problem"),
                "steward-connect notes", "steward-connect-next", "steward-connect-allow")
     allow = st["flow"]["allow"]
-    c("自动化 › Janus" in st["flow"]["error"] and allow["settings"] and allow["line"] == "再检查一次" and not st["ready"],
-      f"macOS 不允许：表单说去哪里打开，给出打开系统设置的按钮（{st['flow']['error']}）")
+    denied = st["flow"]["problem"]
+    c("自动化 › Janus" in denied["fix"] and allow["settings"] and allow["line"] == "再检查一次" and not st["ready"],
+      f"macOS 不允许：表单说去哪里打开，给出打开系统设置的按钮（{denied}）")
     app.do("shot steward-allow-denied")
     c(drawn(app.picture("steward-allow-denied")), "应用：被拒绝的一步画出来了（steward-allow-denied.png）")
     with open(file, "w") as f:

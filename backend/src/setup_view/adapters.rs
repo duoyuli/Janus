@@ -151,10 +151,17 @@ pub fn line(a: &Value, now: f64, lang: Lang) -> Value {
         .as_str()
         .filter(|d| !d.is_empty())
         .unwrap_or(lang.pick("没有更多信息", "Nothing more to show"));
+    // What went wrong and what to do, read from the install's own words.
+    let problem = failure.map(|title| {
+        let raw = a["job"]["detail"].as_str().unwrap_or_default();
+        let name = a["name"].as_str().or(a["id"].as_str()).unwrap_or_default();
+        crate::problem::install::read(raw, a["log"].as_str().unwrap_or_default(), name, title, lang)
+    });
     json!({
         "state": state,
         "word": word,
         "failure": failure,
+        "problem": problem,
         "running": running(a),
         // An action can be offered: install when nothing is, or the menu when it has something.
         "install": matches!(state, CardState::NotInstalled | CardState::InstallFailed) && menu.is_empty(),

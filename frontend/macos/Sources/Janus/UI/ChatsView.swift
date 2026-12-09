@@ -252,8 +252,8 @@ struct ChatView: View {
                       ? L.text("在 Finder 中显示项目文件夹（对话直接在里面改，删对话不影响它）")
                       : L.text("在 Finder 中显示工作目录（对话专用，随对话删除）"))
             }
-            if st.run.status == .failed && !st.run.error.isEmpty {
-                Note(text: L.text("会话已结束：\(st.run.error)"), tone: .amber)
+            if st.run.status == .failed, let p = st.run.problem {
+                ProblemNote(problem: p.within(L.text("会话已结束")), store: run.store)
             }
             ChatCard(run: run, st: st, title: me.name, info: info, target: .agent("lead"))
                 .frame(maxHeight: .infinity)

@@ -126,7 +126,7 @@ final class InboxModel {
             // Answered elsewhere meanwhile (a phone, the steward): the server says so, in words.
             if let note = try await store.api.post("/api/runs/\(e.run)/actions", body)["note"].string { store.show(note) }
         } catch {
-            store.show(error.localizedDescription)
+            store.fail(error)
         }
         await refresh(store)
         answering.remove(e.key)
@@ -145,7 +145,7 @@ final class InboxModel {
         do {
             _ = try await store.api.post("/api/inbox/marks", b)
         } catch {
-            store.show(error.localizedDescription)
+            store.fail(error)
         }
         await refresh(store)
     }

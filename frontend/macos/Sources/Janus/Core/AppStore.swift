@@ -169,6 +169,13 @@ final class AppStore {
     var editingMemory: JSON?
     /// What the person is writing in Settings › 反馈, kept while they look at other panes.
     var feedbackText = ""
+    /// Since when the global stream has been down, until it is open again: a moment of it is a
+    /// restart, a while of it is said (`ServiceLost`).
+    var serviceLostAt: Date?
+    /// What went wrong, newest last, each shown until it is closed (`fail`).
+    var problems: [Problem] = []
+    /// What each problem's 「重试」 does, for the ones shown with one.
+    @ObservationIgnored var problemRetries: [UUID: @MainActor () async -> Void] = [:]
     /// The GitHub new-issue page the last feedback opened.
     var feedbackLink: URL?
     /// What of the person's home agents do not see, as the settings page last read it.
@@ -251,7 +258,7 @@ final class AppStore {
     }
 
     func loadMeta() async {
-        do { meta = try await api.get("/api/meta") } catch { show(L.text("连不上 Janus 服务：\(error.localizedDescription)")) }
+        do { meta = try await api.get("/api/meta") } catch { fail(error) }
     }
 
     /// Read a workspace's task records the first time its page shows; later reads come with `loadRuns`.
@@ -323,7 +330,7 @@ final class AppStore {
             servedRoleGroups = s["roleGroups"].array
             setupLimits = s["limits"]
             byAgent = s["byAgent"]
-        } catch { show(L.text("读取设置失败：\(error.localizedDescription)")) }
+        } catch { fail(error, context: L.text("读取设置失败")) }
         await AvatarImages.shared.sync(roles, api: api)
         // How each role's tasks went in recent runs; the list works without it.
         roleStats = (try? await api.get("/api/stats/roles")) ?? .null
@@ -343,7 +350,7 @@ final class AppStore {
     /// Sources whose remote moved on since the last fetch (the server checks every few hours).
     /// Prepares a server again: a command started once in its sandbox, a URL reached; its tools counted.
     func warmMcp(_ id: String) async {
-        do { _ = try await api.post("/api/library/mcp/\(API.q(id))/warm") } catch { show(error.localizedDescription) }
+        do { _ = try await api.post("/api/library/mcp/\(API.q(id))/warm") } catch { fail(error) }
         await loadLibrary()
     }
 
@@ -369,7 +376,7 @@ final class AppStore {
 
     /// Save one of the library's settings and keep what the server answered.
     private func saveLibrarySetting(_ path: String, _ body: JSON, keep: (JSON) -> Void) async {
-        do { keep(try await api.put(path, body)) } catch { show(error.localizedDescription) }
+        do { keep(try await api.put(path, body)) } catch { fail(error) }
     }
 
     /// Sources being fetched, so every screen shows the same progress.
@@ -382,7 +389,7 @@ final class AppStore {
             let r = try await api.post("/api/library/sources/check", timeout: 600)
             await loadLibrary()
             show(r["text"].str)
-        } catch { show(error.localizedDescription) }
+        } catch { fail(error) }
     }
 
     /// Fetch the given sources again (all with updates when nil); items imported from them follow.
@@ -396,7 +403,7 @@ final class AppStore {
             do {
                 let r = try await api.post("/api/library/sources/\(API.q(id))/update", timeout: 240)
                 said.append(r["text"].str)
-            } catch { said.append(L.text("更新失败：\(error.localizedDescription)")) }
+            } catch { said.append(L.text("更新失败：\(Problem.of(error).line)")) }
             updatingSources.remove(id)
         }
         await loadLibrary()
@@ -424,6 +431,9 @@ final class AppStore {
                         guard let self else { return }
                         switch item {
                         case .named("ready", _):
+                            self.serviceLostAt = nil
+                            // What failed only because the service was gone is past.
+                            self.problems.filter { $0.title == Problem.unreachable("").title }.forEach { self.dismissProblem($0.id) }
                             await self.sendLanguage()
                             await self.loadTimeZone()
                             await self.readAll()
@@ -460,6 +470,7 @@ final class AppStore {
                     }
                 } catch {}
                 // The stream ended (the server restarted, or is gone for a moment): read once, retry.
+                if self?.serviceLostAt == nil { self?.serviceLostAt = Date() }
                 try? await Task.sleep(nanoseconds: 2_000_000_000)
                 if Task.isCancelled { return }
                 await self?.readAll()
@@ -521,7 +532,7 @@ final class AppStore {
             _ = try await api.put("/api/time-zone", ["zone": .string(zone)])
             return true
         } catch {
-            show(L.text("改时区失败：\(error.localizedDescription)"))
+            fail(error, context: L.text("改时区失败"))
             return false
         }
     }
@@ -723,7 +734,7 @@ final class AppStore {
             }
             let start = try await api.get("/api/library/mcp/\(API.q(item["id"].str))/draft")
             editingMcp = McpEditing(edit: McpEdit(start), item: item, json: json)
-        } catch { show(error.localizedDescription) }
+        } catch { fail(error) }
     }
 
     /// What the service makes of folder `path` for a workspace (`GET /api/inspect`); nil when it
@@ -748,7 +759,7 @@ final class AppStore {
             show(r["message"].str)
         } catch {
             await loadLibrary()
-            show(error.localizedDescription)
+            fail(error)
         }
     }
 
@@ -854,7 +865,7 @@ final class AppStore {
             goalImages = []
             await loadRuns()
             open(.run(r["id"].str))
-        } catch { show(L.text("创建失败：\(error.localizedDescription)")) }
+        } catch { fail(error, context: L.text("创建失败")) }
     }
 
     /// Delete a run with everything Janus kept for it. A run that is still working is refused by
@@ -877,7 +888,7 @@ final class AppStore {
         do {
             try await api.delete("/api/runs/\(id)")
         } catch {
-            show(L.text("删除失败：\(error.localizedDescription)"))
+            fail(error, context: L.text("删除失败"))
             return
         }
         if run?.id == id {
@@ -897,7 +908,7 @@ final class AppStore {
         do {
             try await api.delete("/api/runs/\(id)")
         } catch {
-            show(L.text("删除失败：\(error.localizedDescription)"))
+            fail(error, context: L.text("删除失败"))
             return
         }
         if run?.id == id {

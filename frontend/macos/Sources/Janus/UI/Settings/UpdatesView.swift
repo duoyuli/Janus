@@ -6,6 +6,7 @@ import SwiftUI
 /// a newer one. Everything stays in this section; the update never opens a panel of its own.
 // @project-doc docs/architecture/20261031-frontend.md#updates
 struct UpdatesView: View {
+    var store: AppStore
     @Bindable private var updater = Updater.shared
 
     var body: some View {
@@ -26,8 +27,12 @@ struct UpdatesView: View {
                             Text(verbatim: "Janus \(version)").font(.display(.title3))
                             if Updater.isCandidate(updater.current) { Pill(L.text("测试版"), .amber) }
                         }
-                        Text(status.text).font(.callout).foregroundStyle(status.tone)
-                            .fixedSize(horizontal: false, vertical: true)
+                        if case .failed(let problem) = updater.state {
+                            ProblemView(problem: problem, store: store, retry: { await updater.check() })
+                        } else {
+                            Text(status.text).font(.callout).foregroundStyle(status.tone)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
                     }
                     Spacer(minLength: 12)
                     HStack(spacing: 8) {
@@ -96,8 +101,8 @@ struct UpdatesView: View {
                 : L.text("\(v) 已下载，点「现在更新」重开换上。"), Color.accent)
         case .downloading, .verifying, .relaunching:
             return (updater.state.workingText ?? L.text("正在更新…"), .secondary)
-        case .failed(let text):
-            return (text, Tone.red.color)
+        case .failed(let problem):
+            return (problem.line, Tone.red.color)
         }
     }
 

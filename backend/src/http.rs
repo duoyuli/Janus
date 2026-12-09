@@ -5,7 +5,9 @@
 //! The routes are grouped by what they serve: `setup` (agents, roles, workspaces, adapters),
 //! `library`, `runs` (runs, chats, usage, files) and `streams` (event streams and MCP).
 
+use crate::lang::Lang;
 use crate::orchestrator::{App, Refused};
+use crate::problem::Problem;
 use axum::extract::{Extension, Request, State};
 use axum::http::{HeaderMap, StatusCode, header};
 use axum::middleware::{Next, from_fn_with_state};
@@ -29,18 +31,35 @@ pub(crate) use streams::{ConnectionNotice, StreamEvent};
 mod views;
 mod web;
 
-/// A refused request: its status and a message in the person's words
-/// (`docs/interfaces/20261031-http_api.md#errors`). Any `anyhow::Error` becomes a 400 with its
-/// whole chain, so a handler can use `?` on what `App` returns.
-#[derive(Debug)]
+/// A refused request: its status and what went wrong, worded for the person
+/// (`docs/interfaces/20261031-http_api.md#errors`). It is worded in the request's language once
+/// the handler is done (`word`): a handler that fails before it read the language, or an extractor
+/// that refused the request, is worded the same. Any `anyhow::Error` becomes a 400 read by
+/// `Problem::of_error`, so a handler can use `?` on what `App` returns.
 pub struct ApiError {
     status: StatusCode,
-    message: String,
+    problem: Wordable,
+}
+
+/// A problem not yet worded: written in the language `word` passes it.
+#[derive(Clone)]
+struct Wordable(Arc<dyn Fn(Lang) -> Problem + Send + Sync>);
+
+impl std::fmt::Debug for ApiError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "ApiError({}, {})", self.status, (self.problem.0)(Lang::En).line())
+    }
 }
 
 impl ApiError {
+    fn worded(status: StatusCode, word: impl Fn(Lang) -> Problem + Send + Sync + 'static) -> ApiError {
+        ApiError { status, problem: Wordable(Arc::new(word)) }
+    }
+
+    /// A refusal Janus wrote itself, the same in every language.
     fn new(status: StatusCode, message: impl Into<String>) -> ApiError {
-        ApiError { status, message: message.into() }
+        let message = message.into();
+        ApiError::worded(status, move |_| Problem::refusal(message.clone()))
     }
 
     fn bad_request(message: impl Into<String>) -> ApiError {
@@ -54,11 +73,47 @@ impl ApiError {
     fn forbidden(message: impl Into<String>) -> ApiError {
         ApiError::new(StatusCode::FORBIDDEN, message)
     }
+
+    /// `err` with `status`: a refusal of the run-action rule in the request's language, a problem
+    /// the error was made as kept, anything else read by `Problem::of_error`.
+    fn of(status: StatusCode, err: anyhow::Error) -> ApiError {
+        let err = Arc::new(err);
+        ApiError::worded(status, move |l| match err.downcast_ref::<crate::run_ops::Why>() {
+            Some(why) => Problem::refusal(why.text(l)),
+            None => Problem::of_error(&err, l),
+        })
+    }
+
+    /// What it says in `l`, with a fix the status gives where it was written without one.
+    fn problem(&self, l: Lang) -> Problem {
+        let p = (self.problem.0)(l);
+        if !p.fix.is_empty() || p.owner != crate::problem::Owner::User {
+            return p;
+        }
+        let fix = match self.status {
+            StatusCode::NOT_FOUND => l.pick(
+                "它可能刚被删掉或改了名字，刷新一下再看。",
+                "It may have just been deleted or renamed; refresh and look again.",
+            ),
+            StatusCode::CONFLICT => l.pick(
+                "它的状态刚变了，看一下最新的状态再试。",
+                "Its state just changed; look at where it is now and try again.",
+            ),
+            _ => return p,
+        };
+        Problem { fix: fix.into(), ..p }
+    }
 }
 
 impl From<anyhow::Error> for ApiError {
     fn from(err: anyhow::Error) -> ApiError {
-        ApiError::bad_request(format!("{err:#}"))
+        ApiError::of(StatusCode::BAD_REQUEST, err)
+    }
+}
+
+impl From<Problem> for ApiError {
+    fn from(p: Problem) -> ApiError {
+        ApiError::worded(StatusCode::BAD_REQUEST, move |_| p.clone())
     }
 }
 
@@ -66,17 +121,40 @@ impl From<anyhow::Error> for ApiError {
 impl From<Refused> for ApiError {
     fn from(refused: Refused) -> ApiError {
         match refused {
-            Refused::NotFound => ApiError::not_found("任务不存在"),
-            Refused::Conflict(why) => ApiError::new(StatusCode::CONFLICT, why),
+            Refused::NotFound => ApiError::worded(StatusCode::NOT_FOUND, |l| {
+                Problem::refusal(l.pick("任务不存在", "The run does not exist"))
+            }),
+            Refused::Conflict(err) => ApiError::of(StatusCode::CONFLICT, err),
             Refused::Invalid(err) => err.into(),
         }
     }
 }
 
+/// The status alone, the problem left in the response's extensions for `word`.
 impl IntoResponse for ApiError {
     fn into_response(self) -> Response {
-        (self.status, self.message).into_response()
+        let mut r = self.status.into_response();
+        r.extensions_mut().insert(self.problem);
+        r
     }
+}
+
+/// Word a refused request in its language (`?lang=`, else the app's): the body is
+/// `{"error": Problem, "message": "<the problem as one line>"}`, for clients that show only text.
+async fn word(State(app): State<Arc<App>>, req: Request, next: Next) -> Response {
+    let asked = axum::extract::Query::<std::collections::HashMap<String, String>>::try_from_uri(req.uri())
+        .ok()
+        .and_then(|q| q.0.get("lang").and_then(|l| Lang::parse(l)));
+    let l = asked.unwrap_or_else(|| app.language());
+    let mut resp = next.run(req).await;
+    let Some(wordable) = resp.extensions_mut().remove::<Wordable>() else { return resp };
+    let status = resp.status();
+    let p = ApiError { status, problem: wordable }.problem(l);
+    let (mut parts, _) = resp.into_parts();
+    let body = json!({ "message": p.line(), "error": p }).to_string();
+    parts.headers.insert(header::CONTENT_TYPE, header::HeaderValue::from_static("application/json"));
+    parts.headers.remove(header::CONTENT_LENGTH);
+    Response::from_parts(parts, axum::body::Body::from(body))
 }
 
 type ApiResult = Result<Response, ApiError>;
@@ -180,14 +258,23 @@ impl<T: serde::de::DeserializeOwned, S: Send + Sync> axum::extract::OptionalFrom
     }
 }
 
+/// A body the route cannot read: the client sent what the service does not take, which no
+/// person did, so it is said as Janus's fault, with a way to report it.
 fn body_refused(r: axum::extract::rejection::JsonRejection) -> ApiError {
     use axum::extract::rejection::JsonRejection as R;
-    ApiError::bad_request(match r {
+    let said = match r {
         R::MissingJsonContentType(_) => "请求体要是 JSON（Content-Type: application/json）".to_string(),
         R::JsonSyntaxError(_) => format!("请求体不是合法的 JSON：{}", detail(&r.body_text())),
         R::JsonDataError(_) => format!("请求体的内容不对：{}", detail(&r.body_text())),
         _ => format!("读不到请求体：{}", detail(&r.body_text())),
-    })
+    };
+    client_fault(said)
+}
+
+/// A request no person could have made wrong (a body or query of the wrong shape): `said` as the
+/// title, owned by Janus.
+fn client_fault(said: String) -> ApiError {
+    ApiError::worded(StatusCode::BAD_REQUEST, move |l| Problem::janus(said.clone(), "", l))
 }
 
 /// A route's query parameters. Ones that are missing or not the shape the route reads are refused
@@ -200,7 +287,7 @@ impl<T: serde::de::DeserializeOwned, S: Send + Sync> axum::extract::FromRequestP
     async fn from_request_parts(parts: &mut axum::http::request::Parts, _: &S) -> Result<Self, ApiError> {
         axum::extract::Query::<T>::try_from_uri(&parts.uri)
             .map(|q| Params(q.0))
-            .map_err(|r| ApiError::bad_request(format!("查询参数不对：{}", detail(&r.body_text()))))
+            .map_err(|r| client_fault(format!("查询参数不对：{}", detail(&r.body_text()))))
     }
 }
 
@@ -368,6 +455,7 @@ pub fn router(app: Arc<App>, via: Via) -> Router {
         .merge(steward::routes())
         .layer(axum::extract::DefaultBodyLimit::max(160 * 1024 * 1024))
         .layer(axum::middleware::from_fn_with_state((app.clone(), via), devices::guard))
+        .layer(from_fn_with_state(app.clone(), word))
         .with_state(app)
 }
 
@@ -418,19 +506,40 @@ mod tests {
     }
 
     /// A missing run is 404, a run whose state does not allow the request 409, anything else 400;
-    /// the message stays as `App` wrote it.
+    /// the words stay as `App` wrote them, a refusal of the run-action rule in the asked language.
     #[test]
     fn refusals_keep_their_status_and_message() {
-        use super::{ApiError, Refused};
+        use super::{ApiError, Lang, Refused};
         use axum::http::StatusCode;
-        let answer = |r: Refused| {
+        let answer = |r: Refused, l: Lang| {
             let e = ApiError::from(r);
-            (e.status, e.message)
+            (e.status, e.problem(l).title)
         };
-        assert_eq!(answer(Refused::NotFound), (StatusCode::NOT_FOUND, "任务不存在".into()));
-        assert_eq!(answer(Refused::Conflict("还在进行".into())), (StatusCode::CONFLICT, "还在进行".into()));
+        assert_eq!(answer(Refused::NotFound, Lang::Zh), (StatusCode::NOT_FOUND, "任务不存在".into()));
+        assert_eq!(answer(Refused::NotFound, Lang::En), (StatusCode::NOT_FOUND, "The run does not exist".into()));
+        let busy = Refused::Conflict(anyhow::anyhow!("还在进行"));
+        assert_eq!(answer(busy, Lang::Zh), (StatusCode::CONFLICT, "还在进行".into()));
+        let why = Refused::from(crate::run_ops::Why::Queued);
+        let (status, title) = answer(why, Lang::En);
+        assert_eq!(status, StatusCode::CONFLICT);
+        assert_eq!(title, crate::run_ops::Why::Queued.text(Lang::En));
         let invalid = Refused::Invalid(anyhow::anyhow!("没有这个子任务").context("重试失败"));
-        assert_eq!(answer(invalid), (StatusCode::BAD_REQUEST, "重试失败: 没有这个子任务".into()));
+        let e = ApiError::from(invalid);
+        let p = e.problem(Lang::Zh);
+        assert_eq!((e.status, p.title.as_str()), (StatusCode::BAD_REQUEST, "重试失败"));
+        assert!(p.detail.contains("没有这个子任务"));
+        assert!(!ApiError::not_found("笔记 n1 不存在").problem(Lang::Zh).fix.is_empty(), "a 404 says what to do");
+    }
+
+    /// What a refused request says, read as the clients read it.
+    async fn said(r: reqwest::Response) -> (reqwest::StatusCode, String) {
+        let status = r.status();
+        let text = r.text().await.unwrap();
+        let v: serde_json::Value = serde_json::from_str(&text).unwrap_or_default();
+        match v["message"].as_str() {
+            Some(m) if v["error"]["title"].is_string() => (status, m.to_string()),
+            _ => (status, text),
+        }
     }
 
     /// `?lang=` is read the same way at every route: zh and en are written in, anything else is
@@ -455,9 +564,8 @@ mod tests {
         let get = |q: &str| http.get(format!("{base}/api/inbox{q}")).send();
         assert_eq!(get("").await.unwrap().status(), reqwest::StatusCode::OK);
         assert_eq!(get("?lang=en").await.unwrap().status(), reqwest::StatusCode::OK);
-        let refused = get("?lang=fr").await.unwrap();
-        assert_eq!(refused.status(), reqwest::StatusCode::BAD_REQUEST);
-        assert_eq!(refused.text().await.unwrap(), "未知的语言：fr");
+        let refused = said(get("?lang=fr").await.unwrap()).await;
+        assert_eq!(refused, (reqwest::StatusCode::BAD_REQUEST, "未知的语言：fr".into()));
         let post = |q: &str| {
             http.post(format!("{base}/api/library/mcp/draft{q}"))
                 .header("content-type", "application/json")
@@ -471,26 +579,24 @@ mod tests {
     #[tokio::test]
     async fn a_word_that_names_no_choice_is_refused_by_name() {
         let (base, http) = serve_local("http-words").await;
-        let loop_act = http.post(format!("{base}/api/loops/l1/nap")).send().await.unwrap();
-        assert_eq!(loop_act.status(), reqwest::StatusCode::NOT_FOUND);
-        assert_eq!(loop_act.text().await.unwrap(), "没有这个操作：nap");
+        let (status, text) = said(http.post(format!("{base}/api/loops/l1/nap")).send().await.unwrap()).await;
+        assert_eq!(status, reqwest::StatusCode::NOT_FOUND);
+        assert!(text.starts_with("没有这个操作：nap"), "{text}");
         let pick = |body: &'static str| {
             http.post(format!("{base}/api/library/picks/add"))
                 .header("content-type", "application/json")
                 .body(body)
                 .send()
         };
-        let plugin = pick(r#"{"kind":"plugin","id":"x"}"#).await.unwrap();
-        assert_eq!(plugin.status(), reqwest::StatusCode::BAD_REQUEST);
-        let text = plugin.text().await.unwrap();
+        let (status, text) = said(pick(r#"{"kind":"plugin","id":"x"}"#).await.unwrap()).await;
+        assert_eq!(status, reqwest::StatusCode::BAD_REQUEST);
         assert!(text.contains("unknown variant `plugin`, expected `skill` or `mcp`"), "{text}");
         // A pick without its id is a body the route cannot read, not a pick that does not exist.
-        let nameless = pick(r#"{"kind":"skill"}"#).await.unwrap();
-        assert_eq!(nameless.status(), reqwest::StatusCode::BAD_REQUEST);
-        assert!(nameless.text().await.unwrap().contains("missing field `id`"));
-        let year = http.get(format!("{base}/api/usage/receipt?period=year")).send().await.unwrap();
-        assert_eq!(year.status(), reqwest::StatusCode::BAD_REQUEST);
-        assert_eq!(year.text().await.unwrap(), "没有这个区间：year");
+        let (status, text) = said(pick(r#"{"kind":"skill"}"#).await.unwrap()).await;
+        assert_eq!(status, reqwest::StatusCode::BAD_REQUEST);
+        assert!(text.contains("missing field `id`"), "{text}");
+        let year = said(http.get(format!("{base}/api/usage/receipt?period=year")).send().await.unwrap()).await;
+        assert_eq!(year, (reqwest::StatusCode::BAD_REQUEST, "没有这个区间：year".into()));
         let week = http.get(format!("{base}/api/usage/receipt?period=week")).send().await.unwrap();
         assert_eq!(week.status(), reqwest::StatusCode::OK);
     }
@@ -501,7 +607,7 @@ mod tests {
         let mark = |ty: &'static str, body: &'static str| {
             http.post(format!("{base}/api/inbox/marks")).header("content-type", ty).body(body).send()
         };
-        let refused = |r: reqwest::Response| async move { (r.status(), r.text().await.unwrap()) };
+        let refused = said;
         let (status, text) = refused(mark("application/json", "{").await.unwrap()).await;
         assert_eq!(status, reqwest::StatusCode::BAD_REQUEST);
         assert!(text.starts_with("请求体不是合法的 JSON："), "{text}");
@@ -510,10 +616,10 @@ mod tests {
         assert!(text.starts_with("请求体的内容不对：key: invalid type"), "{text}");
         let (status, text) = refused(mark("text/plain", r#"{"key": "k"}"#).await.unwrap()).await;
         assert_eq!(status, reqwest::StatusCode::BAD_REQUEST);
-        assert_eq!(text, "请求体要是 JSON（Content-Type: application/json）");
+        assert!(text.starts_with("请求体要是 JSON（Content-Type: application/json）：这不是你做错了什么"), "{text}");
         let (status, text) = refused(http.get(format!("{base}/api/usage/receipt")).send().await.unwrap()).await;
         assert_eq!(status, reqwest::StatusCode::BAD_REQUEST);
-        assert_eq!(text, "查询参数不对：missing field `period`");
+        assert!(text.starts_with("查询参数不对：missing field `period`"), "{text}");
         let ok = mark("application/json", r#"{"key": "k"}"#).await.unwrap();
         assert_eq!(ok.status(), reqwest::StatusCode::OK);
         // A field of the wrong type is refused, not read as if it were left out.

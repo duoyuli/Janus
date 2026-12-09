@@ -12,8 +12,8 @@ struct StewardConnect: Equatable {
     var step = 0
     var preview: JSON?
     var busy = false
-    /// Why the last request was refused; the server's own errors are in `flow.error`.
-    var error: String?
+    /// Why the last request was refused; the server's own are in `flow.problem`.
+    var error: Problem?
     // What the person typed.
     var url = ""
     var config = ""
@@ -95,7 +95,7 @@ extension AppStore {
             c.step = keys.firstIndex { wanted.contains($0) } ?? 1
             stewardConnect = c
         } catch {
-            show(L.text("没打开：\(error.localizedDescription)"))
+            fail(error, context: L.text("没打开"))
         }
     }
 
@@ -111,7 +111,7 @@ extension AppStore {
             if r["flow"].string != nil { stewardConnect?.take(r) }
             return r
         } catch {
-            stewardConnect?.error = error.localizedDescription
+            stewardConnect?.error = Problem.of(error)
             return nil
         }
     }

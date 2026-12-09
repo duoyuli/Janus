@@ -1,0 +1,167 @@
+//! An Agent (Claude Code, Codex, …) that would not start, sign in or answer, read from what it
+//! or its process said: the sign-in it needs, the program that is missing, the quota that ran
+//! out. What fixes most of these is in 设置 › 数字员工, on that Agent's connection.
+
+use super::{Place, Problem, Target, net, open_label, says, status};
+use crate::lang::{Lang, tr};
+
+/// Which Agent failed: its name as shown, and its connection's id for the button to it.
+#[derive(Clone, Copy, Debug)]
+pub struct Who<'a> {
+    pub name: &'a str,
+    pub connection: Option<&'a str>,
+}
+
+/// What `raw`, the error an Agent or its process failed with, comes down to; none when it is
+/// none of the known ones.
+pub fn failed(raw: &str, who: Who, l: Lang) -> Option<Problem> {
+    let name = who.name;
+    let settings = |p: Problem| p.open(open_label(Place::Agents, l), Place::Agents, who.connection);
+    let code = status(raw).or_else(|| embedded_status(raw));
+    let p = if says(
+        raw,
+        &[
+            "authentication required",
+            "invalid api key",
+            "invalid x-api-key",
+            "unauthorized",
+            "not logged in",
+            "please run /login",
+            "login required",
+            "auth_required",
+            "oauth token has expired",
+            "凭据无效",
+            "authentication_error",
+        ],
+    ) || matches!(code, Some(401))
+    {
+        settings(Problem::user(
+            tr!(l, "{name} 没有登录，或凭据失效了", "{name} is not signed in, or its credentials expired"),
+            tr!(
+                l,
+                "到「设置 › 数字员工」打开 {name}，重新登录或换一个 API 密钥，点「检查」通过后再重试。",
+                "In Settings › Digital Employees, open {name}, sign in again or enter another API key, and run Check before trying again."
+            ),
+        ))
+    } else if says(
+        raw,
+        &[
+            "no such file or directory",
+            "enoent",
+            "command not found",
+            "not found in path",
+            "找不到命令",
+            "program not found",
+        ],
+    ) {
+        settings(Problem::user(
+            tr!(l, "找不到 {name} 的程序", "Could not find {name}'s program"),
+            tr!(
+                l,
+                "{name} 可能没装好或被移走了。到「设置 › 数字员工」点「检查」，Janus 会重新安装它的运行组件；用自定义命令的话，核对命令的路径。",
+                "{name} may not be installed, or was moved. Run Check in Settings › Digital Employees and Janus reinstalls its runtime; if you set your own command, check its path."
+            ),
+        ))
+    } else if says(
+        raw,
+        &[
+            "credit balance is too low",
+            "insufficient_quota",
+            "usage limit",
+            "quota exceeded",
+            "exceeded your current quota",
+            "billing",
+            "额度",
+        ],
+    ) {
+        settings(Problem::user(
+            tr!(l, "{name} 的账户额度用完了", "{name}'s account is out of quota"),
+            tr!(
+                l,
+                "到服务商那里充值或等额度恢复，再点「继续」；也可以在「设置 › 数字员工」给 {name} 换一个账号或密钥。",
+                "Top up with the provider or wait for the quota to reset, then Resume; or give {name} another account or key in Settings › Digital Employees."
+            ),
+        ))
+    } else if says(raw, &["rate limit", "rate_limit", "too many requests"]) || matches!(code, Some(429)) {
+        Problem::wait(
+            tr!(l, "{name} 的请求太频繁，被服务商限流了", "{name} was rate limited by its provider"),
+            l.pick("过几分钟再点「继续」。", "Wait a few minutes, then Resume."),
+        )
+    } else if says(raw, &["overloaded", "service unavailable", "internal server error", "bad gateway"])
+        || matches!(code, Some(500..=599))
+    {
+        Problem::wait(
+            tr!(l, "{name} 的服务商暂时出了问题", "{name}'s provider is having trouble"),
+            l.pick("这不是你的设置问题，稍后点「继续」。", "This isn't your settings. Resume in a little while."),
+        )
+    } else if says(
+        raw,
+        &["prompt is too long", "context length", "context_length_exceeded", "context window", "maximum context"],
+    ) {
+        Problem::user(
+            tr!(l, "对话超出了 {name} 所用模型的上下文", "The conversation outgrew the context of {name}'s model"),
+            l.pick(
+                "开一个新会话接着做，或给它换一个上下文更长的模型。",
+                "Continue in a new session, or switch it to a model with a longer context.",
+            ),
+        )
+    } else if says(raw, &["acp 握手", "acp handshake", "秒内没有回复", "no reply within"]) {
+        settings(Problem::user(
+            tr!(l, "{name} 没有响应", "{name} did not respond"),
+            tr!(
+                l,
+                "检查网络和代理后重试；一直这样就到「设置 › 数字员工」点「检查」，看是哪一步卡住了。",
+                "Check the network and any proxy, then try again; if it keeps happening, run Check in Settings › Digital Employees to see which step hangs."
+            ),
+        ))
+    } else if let Some(p) = net::reach(raw, Some(name), l) {
+        p
+    } else if says(raw, &["进程已退出", "process exited", "exited unexpectedly", "signal: 9", "killed"]) {
+        Problem::unknown(tr!(l, "{name} 意外退出了", "{name} quit unexpectedly"), raw, l)
+            .action(l.pick("继续", "Resume"), Target::Resume)
+    } else {
+        return None;
+    };
+    Some(p.detail(raw))
+}
+
+/// A status inside a provider's JSON (`"status":429`, `API Error: 529`), for Agents that wrap it.
+fn embedded_status(raw: &str) -> Option<u16> {
+    let at = raw.find("API Error: ").map(|i| i + "API Error: ".len())?;
+    status(&raw[at..])
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::problem::Owner;
+
+    const CLAUDE: Who = Who { name: "Claude Code", connection: Some("c1") };
+
+    #[test]
+    fn a_failed_agent_says_what_to_do_and_opens_its_connection() {
+        let p = failed("Authentication required", CLAUDE, Lang::Zh).unwrap();
+        assert_eq!(p.title, "Claude Code 没有登录，或凭据失效了");
+        assert_eq!(p.actions[0].to, Target::Open { place: Place::Agents, item: Some("c1".into()) });
+        let p = failed("启动 claude-agent-acp 失败: No such file or directory (os error 2)", CLAUDE, Lang::Zh).unwrap();
+        assert!(p.title.starts_with("找不到 Claude Code"));
+        assert!(
+            failed("API Error: 529 {\"type\":\"overloaded_error\"}", CLAUDE, Lang::Zh).unwrap().owner == Owner::Wait
+        );
+        assert!(
+            failed("Your credit balance is too low to access the Anthropic API", CLAUDE, Lang::En)
+                .unwrap()
+                .title
+                .contains("out of quota")
+        );
+        assert!(failed("429 Too Many Requests", CLAUDE, Lang::Zh).unwrap().title.contains("限流"));
+        assert!(
+            failed("prompt is too long: 210000 tokens > 200000 maximum", CLAUDE, Lang::Zh)
+                .unwrap()
+                .fix
+                .contains("新会话")
+        );
+        assert!(failed("Agent 进程已退出", CLAUDE, Lang::Zh).unwrap().actions[0].to == Target::Resume);
+        assert!(failed("模型说它做完了", CLAUDE, Lang::Zh).is_none());
+    }
+}
