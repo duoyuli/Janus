@@ -4,6 +4,28 @@ Janus 的版本按日期命名，新版本写在最上面，每节列出这一�
 
 Janus versions are named by date, newest first. Each section lists the changes of that version: what people can see, and bug fixes, performance and stability improvements (internal ones included), in Chinese and then in English. Write the section for a version in `CHANGELOG.md` before releasing it: the `Release` workflow uses that section as the GitHub Release notes and fails when there is no `## <version>` section. A release candidate (RC) gets a section too, titled with its version (`## 2026.11.27-rc.1`); when its changes ship in a stable version, merge those RC sections into the stable one. See [CI and releases](docs/operations/20261101-ci_release.md#release) for the format and the release steps. This file keeps the current month; earlier versions are archived by month in [docs/changelog/](docs/changelog/): [November 2026](docs/changelog/CHANGELOG-2026-11.md).
 
+## 2026.12.09.10
+
+- 修复：交付之后你让负责人接着做，它又派了子任务时，团队不再拿上一次的报告提前交付；交付之后的一轮要等负责人自己结束才交付，交付里也只列这一轮做过的子任务。
+- 修复：你在子任务的会话里直接结束、它还没交结果时，交给负责人决定接不接受，不再一律算失败；子任务一轮结束没交结果时也交给负责人，不再自动重试。
+- 修复：负责人在交付时还没等到你回答的问题，留在交付里作为要你决定的事，验收时一并了结，不再被撤回。
+- 修复：服务重启后，你接管着的会话仍由你接管；负责人只在重启前还在推进目标时才接着推进。
+- 修复：负责人要求返工时，以它的要求为准，不会被排着的自动重试抢先；上游的结果改了，正在两次尝试之间的下游下次开始时会收到通知。
+- 修复：协作者交了结果之后不能再提问把结果盖掉；留给负责人的话按谁留的分开写，不再都算作你说的。
+- 改进：Janus 注入给 Agent 的协作说明更短，每条规则只说一遍，交付前的每条消息也不再重复发一遍目标，省 Token。数字员工的指令只写做事方法，不再重复 Janus 已经注入的协作规则；招聘顾问写新指令时也照这个来。
+- 改进：交付卡片上的「验收」按钮在暂时不能验收时变灰，悬停说明原因。收件箱和侧栏的颜色由服务端统一给出：等你验收的交付是绿色，让 Agent 停着等的是红色。
+- 改进：审计页「标记完成前已提交结构化结果和证据」这条规则认每条验收标准各自的证据。
+
+- Fixed: when you ask the lead for more after a delivery and it hands out subtasks, the team no longer delivers early with the previous report; a round after delivery is delivered only when the lead ends it, and the delivery lists only the subtasks of that round.
+- Fixed: when you end a subtask in its session before it hands in, the lead decides whether to take it instead of it always failing; a subtask whose turn ends without a result also goes to the lead instead of being retried on its own.
+- Fixed: questions the lead asked you that are still open when it delivers stay with the delivery as decisions for you and are settled when you accept, instead of being withdrawn.
+- Fixed: after the service restarts, a session you took over stays yours, and the lead carries on with its goal only if it was working on it before the restart.
+- Fixed: the lead's request for rework wins over an automatic retry already queued; when an upstream result changes, a downstream subtask between attempts hears of it when its next attempt starts.
+- Fixed: a collaborator that has handed in its result can no longer replace it with a question; notes left for the lead are headed by who left them instead of all reading as yours.
+- Improved: the collaboration notes Janus gives agents are shorter, with each rule said once, and the goal is no longer sent again with every message before delivery, which saves tokens. A digital employee's instructions keep to how it works and no longer repeat the rules Janus already gives; the recruiter writes new instructions the same way.
+- Improved: Accept on the delivery card is greyed out, with the reason on hover, while the delivery can't be accepted yet. The inbox and sidebar colours come from the service: a delivery waiting for you is green, anything that keeps an agent waiting is red.
+- Improved: the audit page's rule that a result and its evidence come before completion counts the evidence given for each criterion.
+
 ## 2026.12.09.9
 
 - 新增：在浏览器里直接给 Agent 发布的页面写评论。点页面上方的「评论」，再点要改的地方或选中一段文字，就在那里写；页面上会标出编号。评论、整体意见和页面里填的表单先攒在右边的「待发送」里，刷新或关掉也不会丢，点「发给 Agent」一次发出，Agent 收到的消息写着每条评论在页面的哪里。
