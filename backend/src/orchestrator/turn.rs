@@ -3,6 +3,34 @@
 
 use super::*;
 
+/// What a turn has streamed so far, and where following an active goal stands.
+struct Streaming<'t> {
+    turn: &'t mut crate::acp_view::Turn,
+    /// What the agent has said in the turn, and how much of it is already shown.
+    out: String,
+    flushed: usize,
+    /// Goal mode: the prompt has returned but the agent's goal is still active, so the agent
+    /// keeps working in further turns of its own; the session is followed until it settles.
+    following: bool,
+    /// Following a goal that does not settle by itself: when the session last moved, how many
+    /// times Janus has asked the lead, and where the reply to the last ask starts in `out`.
+    heard: tokio::time::Instant,
+    asks: u8,
+    asked_at: Option<usize>,
+}
+
+/// What one wake-up of a streaming turn leads to.
+enum Next {
+    /// Go on waiting.
+    Wait,
+    /// Send this as a new prompt, and wait for it.
+    Send(String),
+    /// Wait on no prompt: the agent's goal is active, so its own further turns are followed.
+    Follow,
+    /// The turn is over, with this reply.
+    Done(String),
+}
+
 impl App {
     /// Stream one prompt turn: bridge ACP updates into events, route permission requests to the user,
     /// and apply what the person does in the session (steer, interrupt, take over) while the turn runs.
@@ -29,8 +57,7 @@ impl App {
         mut ctl: Option<&mut Control>,
         turn: &mut crate::acp_view::Turn,
     ) -> Result<String> {
-        let PromptSession { conn, rx, sid } = session;
-        let (conn, sid) = (*conn, *sid);
+        let (conn, sid) = (session.conn, session.sid);
         // A turn takes as long as the work does: no ACP request timeout. A session that stops
         // showing signs of work is reported by the watchdog, and the lead or the person decides.
         // The prompt goes out here, before the loop first waits on it: a message the person sent
@@ -41,17 +68,15 @@ impl App {
             Box::pin(conn.send_request("session/prompt", params, None))
         };
         let mut prompt = send(text);
-        let mut out = String::new();
-        let mut flushed = 0usize;
-        // Goal mode: the prompt has returned but the agent's goal is still active, so the agent
-        // keeps working in further turns of its own; the session is followed until it settles.
-        let mut following = false;
-        let goal_active = || ctx.goal && run.st.lock().unwrap().lead.goal_active;
-        // Following a goal that does not settle by itself: when the session last moved, how many
-        // times Janus has asked the lead, and where the reply to the last ask starts in `out`.
-        let mut heard = tokio::time::Instant::now();
-        let mut asks = 0u8;
-        let mut asked_at: Option<usize> = None;
+        let mut s = Streaming {
+            turn,
+            out: String::new(),
+            flushed: 0,
+            following: false,
+            heard: tokio::time::Instant::now(),
+            asks: 0,
+            asked_at: None,
+        };
         // However the turn ends, the app drops what it previewed of it.
         let _live_end = LiveEnd { app: self, run, ctx };
         // The agent's own records of the session: read while the turn runs and as it ends.
@@ -60,137 +85,198 @@ impl App {
             let steer = next_steer(&mut ctl);
             // Text the agent has said is shown once it stops talking for a moment, not only at its
             // next tool call: an agent may say what it is about to do, then write a long file for minutes.
-            let unshown = out.len() > flushed || !turn.thought.is_empty();
+            let unshown = s.out.len() > s.flushed || !s.turn.thought.is_empty();
             let quiet = until(unshown.then(|| tokio::time::Instant::now() + MESSAGE_QUIET));
-            let settle_wait = following && turn.tools.is_empty() && asks < crate::goal_settle::ASKS;
-            let settle = until(settle_wait.then_some(heard + self.cfg.goal_settle));
-            let live_tick = until(super::live::live_due(turn));
+            let settle_wait = s.following && s.turn.tools.is_empty() && s.asks < crate::goal_settle::ASKS;
+            let settle = until(settle_wait.then_some(s.heard + self.cfg.goal_settle));
+            let live_tick = until(super::live::live_due(s.turn));
             let records_tick = until(records.due());
-            tokio::select! {
-                _ = live_tick => self.live_frame(run, ctx, &out[flushed..], turn),
-                _ = records_tick => records.poll(),
-                _ = settle => {
-                    asks += 1;
-                    let text = crate::goal_settle::ask(run.lang);
-                    self.record_session_prompt(run, ctx, sid, PromptChannel::GoalCheck, &text);
-                    self.flush_thought(run, &mut turn.thought, ctx);
-                    self.flush_message(run, &out, &mut flushed, ctx);
-                    asked_at = Some(out.len());
-                    prompt = send(&text);
-                    following = false;
+            let next = tokio::select! {
+                _ = live_tick => {
+                    self.live_frame(run, ctx, &s.out[s.flushed..], s.turn);
+                    Next::Wait
                 }
+                _ = records_tick => {
+                    records.poll();
+                    Next::Wait
+                }
+                _ = settle => self.ask_whether_goal_done(run, ctx, sid, &mut s),
                 _ = quiet => {
-                    self.flush_thought(run, &mut turn.thought, ctx);
-                    self.flush_message(run, &out, &mut flushed, ctx)
+                    self.flush_said(run, &mut s, ctx);
+                    Next::Wait
                 }
-                res = &mut prompt, if !following => {
-                    let res = res?;
-                    // Updates that arrived with the response; a request among them still gets an answer.
-                    while let Ok(msg) = rx.try_recv() {
-                        match msg {
-                            Incoming::Notification { method, params } => {
-                                if method == "session/update" {
-                                    self.on_update(run, &params["update"], &mut out, &mut flushed, turn, ctx);
-                                }
-                            }
-                            Incoming::Request { id, method, .. } => {
-                                if is_user_request(&method) {
-                                    conn.respond(id, cancelled_reply(&method)).await?;
-                                } else {
-                                    conn.respond_error(id, "janus does not implement this client method").await?;
-                                }
-                            }
-                            Incoming::Closed => break,
-                        }
-                    }
-                    self.flush_thought(run, &mut turn.thought, ctx);
-                    self.flush_message(run, &out, &mut flushed, ctx);
-                    if let Some(u) = crate::acp_view::prompt_usage(&res) {
-                        self.show(run, u, ctx);
-                    }
-                    if let Some(why) = crate::acp_view::stopped_short(&res) {
-                        self.show(run, why, ctx);
-                    }
-                    if run.st.lock().unwrap().cancelled() {
-                        return Err(Cancelled.into());
-                    }
-                    let interrupted = ctl.as_mut().is_some_and(|c| std::mem::take(&mut c.interrupted));
-                    heard = tokio::time::Instant::now();
-                    // The lead answered Janus's ask: a confirmation ends the goal here.
-                    if let Some(from) = asked_at.take()
-                        && let Some(summary) = crate::goal_settle::confirmed(&out[from..])
-                    {
-                        let _ = conn.send_request("_session/goal", json!({ "sessionId": sid, "action": "clear" }), Some(STEER_TIMEOUT)).await;
-                        run.st.lock().unwrap().lead.goal_active = false;
-                        self.emit(run, ev(EventKind::GoalStatus, "janus", "负责人确认目标已完成，Janus 结束了目标").data(json!({ "status": null, "by": "janus" })));
-                        return Ok(if summary.is_empty() { out[..from].to_string() } else { summary });
-                    }
-                    if res["stopReason"] == "cancelled" && !interrupted {
-                        // Nobody asked for this: the agent stopped on its own. Retry it like any failure.
-                        bail!("Agent 自行以 cancelled 结束了这一轮");
-                    }
-                    if goal_active() && !interrupted {
-                        // What is still queued (the messages after a slash command that just ran
-                        // as a turn of its own) goes in now, not when the goal settles.
-                        if let Some(c) = ctl.as_mut().filter(|c| !c.held_by_person() && c.has_queued()) {
-                            let next = self.take_queued(run, c, ctx, |n| format!("目标仍在进行，把 {n} 条消息立即发给 {}", ctx.agent));
-                            prompt = send(&next.into_text());
-                            continue;
-                        }
-                        following = true;
-                        continue;
-                    }
-                    return Ok(out);
-                }
+                res = &mut prompt, if !s.following => self.prompt_returned(run, session, ctx, &mut ctl, &mut s, res?).await?,
                 cmd = steer => {
-                    let Some(c) = ctl.as_mut() else { continue };
-                    match cmd {
-                        // The attempt's sender only goes away when the run is cancelled.
-                        None => return Err(Cancelled.into()),
-                        Some(cmd) => self.steer_turn(run, conn, sid, c, cmd, ctx).await?,
-                    }
-                    // Following an active goal there is no prompt in flight to wait for: a new goal
-                    // goes in now, as the prompt it is (and the turn follows it as before)...
-                    if following && !c.held_by_person() && let Some(g) = c.goal.take() {
-                        c.interrupted = false;
-                        let next = self.take_goal(run, ctx, g);
-                        self.flush_message(run, &out, &mut flushed, ctx);
-                        prompt = send(&next);
-                        following = false;
-                    }
-                    // ...and what could not join the agent's own turn goes in now as a prompt of
-                    // its own, instead of waiting until the goal settles.
-                    if following && !c.held_by_person() && c.has_queued() {
-                        let next = self.take_queued(run, c, ctx, |n| format!("目标仍在进行，把 {n} 条消息立即发给 {}", ctx.agent));
-                        self.flush_message(run, &out, &mut flushed, ctx);
-                        prompt = send(&next.into_text());
-                        following = false;
+                    let Some(c) = ctl.as_deref_mut() else { continue };
+                    // The attempt's sender only goes away when the run is cancelled.
+                    let Some(cmd) = cmd else { return Err(Cancelled.into()) };
+                    self.steer_turn(run, conn, sid, c, cmd, ctx).await?;
+                    self.steered_while_following(run, c, ctx, &mut s)
+                }
+                msg = session.rx.recv() => self.incoming(run, session, msg, ctx, &mut ctl, &mut s).await?,
+            };
+            match next {
+                Next::Wait => {}
+                Next::Send(text) => {
+                    prompt = send(&text);
+                    s.following = false;
+                }
+                Next::Follow => s.following = true,
+                Next::Done(out) => return Ok(out),
+            }
+        }
+    }
+
+    /// The prompt came back: answer what arrived with it, then end the turn, or, in goal mode,
+    /// follow the agent's own further turns.
+    async fn prompt_returned(
+        &self,
+        run: &Run,
+        session: &mut PromptSession<'_>,
+        ctx: &Ctx<'_>,
+        ctl: &mut Option<&mut Control>,
+        s: &mut Streaming<'_>,
+        res: Value,
+    ) -> Result<Next> {
+        let (conn, sid) = (session.conn, session.sid);
+        // Updates that arrived with the response; a request among them still gets an answer.
+        while let Ok(msg) = session.rx.try_recv() {
+            match msg {
+                Incoming::Notification { method, params } => {
+                    if method == "session/update" {
+                        self.on_update(run, &params["update"], &mut s.out, &mut s.flushed, s.turn, ctx);
                     }
                 }
-                msg = rx.recv() => match msg {
-                    None | Some(Incoming::Closed) => bail!("Agent 进程意外退出"),
-                    Some(Incoming::Notification { method, params }) => {
-                        heard = tokio::time::Instant::now();
-                        if method == "session/update" {
-                            self.on_update(run, &params["update"], &mut out, &mut flushed, turn, ctx);
-                        }
-                        if following && !goal_active() {
-                            self.flush_thought(run, &mut turn.thought, ctx);
-                            self.flush_message(run, &out, &mut flushed, ctx);
-                            return Ok(out);
-                        }
+                Incoming::Request { id, method, .. } => {
+                    if is_user_request(&method) {
+                        conn.respond(id, cancelled_reply(&method)).await?;
+                    } else {
+                        conn.respond_error(id, "janus does not implement this client method").await?;
                     }
-                    Some(Incoming::Request { id, method, params }) => {
-                        if is_user_request(&method) {
-                            let outcome = self.user_request(run, conn, sid, AgentRequest { method: &method, params: &params }, ctx, ctl.as_deref_mut()).await?;
-                            conn.respond(id, outcome).await?;
-                        } else {
-                            conn.respond_error(id, "janus does not implement this client method").await?;
-                        }
-                    }
+                }
+                Incoming::Closed => break,
+            }
+        }
+        self.flush_said(run, s, ctx);
+        if let Some(u) = crate::acp_view::prompt_usage(&res) {
+            self.show(run, u, ctx);
+        }
+        if let Some(why) = crate::acp_view::stopped_short(&res) {
+            self.show(run, why, ctx);
+        }
+        if run.st.lock().unwrap().cancelled() {
+            return Err(Cancelled.into());
+        }
+        let interrupted = ctl.as_mut().is_some_and(|c| std::mem::take(&mut c.interrupted));
+        s.heard = tokio::time::Instant::now();
+        // The lead answered Janus's ask: a confirmation ends the goal here.
+        if let Some(from) = s.asked_at.take()
+            && let Some(summary) = crate::goal_settle::confirmed(&s.out[from..])
+        {
+            let _ = conn
+                .send_request("_session/goal", json!({ "sessionId": sid, "action": "clear" }), Some(STEER_TIMEOUT))
+                .await;
+            run.st.lock().unwrap().lead.goal_active = false;
+            self.emit(
+                run,
+                ev(EventKind::GoalStatus, "janus", "负责人确认目标已完成，Janus 结束了目标")
+                    .data(json!({ "status": null, "by": "janus" })),
+            );
+            return Ok(Next::Done(if summary.is_empty() { s.out[..from].to_string() } else { summary }));
+        }
+        if res["stopReason"] == "cancelled" && !interrupted {
+            // Nobody asked for this: the agent stopped on its own. Retry it like any failure.
+            bail!("Agent 自行以 cancelled 结束了这一轮");
+        }
+        if goal_active(run, ctx) && !interrupted {
+            // What is still queued (the messages after a slash command that just ran as a turn of
+            // its own) goes in now, not when the goal settles.
+            if let Some(c) = ctl.as_deref_mut().filter(|c| !c.held_by_person() && c.has_queued()) {
+                return Ok(Next::Send(self.queued_while_following(run, c, ctx)));
+            }
+            return Ok(Next::Follow);
+        }
+        Ok(Next::Done(std::mem::take(&mut s.out)))
+    }
+
+    /// Following a goal that does not settle by itself: ask the lead whether it is done.
+    fn ask_whether_goal_done(&self, run: &Run, ctx: &Ctx<'_>, sid: &str, s: &mut Streaming<'_>) -> Next {
+        s.asks += 1;
+        let text = crate::goal_settle::ask(run.lang);
+        self.record_session_prompt(run, ctx, sid, PromptChannel::GoalCheck, &text);
+        self.flush_said(run, s, ctx);
+        s.asked_at = Some(s.out.len());
+        Next::Send(text)
+    }
+
+    /// After the person's command, while following an active goal there is no prompt in flight to
+    /// wait for: a new goal goes in now, as the prompt it is (and the turn follows it as before),
+    /// and so does what could not join the agent's own turn, instead of waiting until the goal
+    /// settles.
+    fn steered_while_following(&self, run: &Run, c: &mut Control, ctx: &Ctx<'_>, s: &mut Streaming<'_>) -> Next {
+        if !s.following || c.held_by_person() {
+            return Next::Wait;
+        }
+        if let Some(g) = c.goal.take() {
+            c.interrupted = false;
+            let next = self.take_goal(run, ctx, g);
+            self.flush_message(run, &s.out, &mut s.flushed, ctx);
+            return Next::Send(next);
+        }
+        if c.has_queued() {
+            let next = self.queued_while_following(run, c, ctx);
+            self.flush_message(run, &s.out, &mut s.flushed, ctx);
+            return Next::Send(next);
+        }
+        Next::Wait
+    }
+
+    /// The queued messages, taken to go in now while the agent's goal is still active.
+    fn queued_while_following(&self, run: &Run, c: &mut Control, ctx: &Ctx<'_>) -> String {
+        self.take_queued(run, c, ctx, |n| format!("目标仍在进行，把 {n} 条消息立即发给 {}", ctx.agent)).into_text()
+    }
+
+    /// What the agent sent while the turn runs: an update (which, once a followed goal has
+    /// settled, ends the turn), or a request, put in front of the person when it is theirs.
+    async fn incoming(
+        &self,
+        run: &Run,
+        session: &mut PromptSession<'_>,
+        msg: Option<Incoming>,
+        ctx: &Ctx<'_>,
+        ctl: &mut Option<&mut Control>,
+        s: &mut Streaming<'_>,
+    ) -> Result<Next> {
+        let (conn, sid) = (session.conn, session.sid);
+        match msg {
+            None | Some(Incoming::Closed) => bail!("Agent 进程意外退出"),
+            Some(Incoming::Notification { method, params }) => {
+                s.heard = tokio::time::Instant::now();
+                if method == "session/update" {
+                    self.on_update(run, &params["update"], &mut s.out, &mut s.flushed, s.turn, ctx);
+                }
+                if s.following && !goal_active(run, ctx) {
+                    self.flush_said(run, s, ctx);
+                    return Ok(Next::Done(std::mem::take(&mut s.out)));
+                }
+            }
+            Some(Incoming::Request { id, method, params }) => {
+                if is_user_request(&method) {
+                    let request = AgentRequest { method: &method, params: &params };
+                    let outcome = self.user_request(run, conn, sid, request, ctx, ctl.as_deref_mut()).await?;
+                    conn.respond(id, outcome).await?;
+                } else {
+                    conn.respond_error(id, "janus does not implement this client method").await?;
                 }
             }
         }
+        Ok(Next::Wait)
+    }
+
+    /// Show what the agent thought and said since it was last shown.
+    fn flush_said(&self, run: &Run, s: &mut Streaming<'_>, ctx: &Ctx<'_>) {
+        self.flush_thought(run, &mut s.turn.thought, ctx);
+        self.flush_message(run, &s.out, &mut s.flushed, ctx);
     }
 
     /// Agent text since the last tool call becomes one `agent.message` event, so the session reads like a chat.
@@ -549,4 +635,9 @@ pub(super) async fn next_steer(ctl: &mut Option<&mut Control>) -> Option<Steer> 
         Some(c) => c.rx.recv().await,
         None => std::future::pending().await,
     }
+}
+
+/// The lead's goal session with its `/goal` still active.
+fn goal_active(run: &Run, ctx: &Ctx<'_>) -> bool {
+    ctx.goal && run.st.lock().unwrap().lead.goal_active
 }
