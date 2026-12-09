@@ -4,6 +4,14 @@ Janus 的版本按日期命名，新版本写在最上面，每节列出这一�
 
 Janus versions are named by date, newest first. Each section lists the changes of that version: what people can see, and bug fixes, performance and stability improvements (internal ones included), in Chinese and then in English. Write the section for a version in `CHANGELOG.md` before releasing it: the `Release` workflow uses that section as the GitHub Release notes and fails when there is no `## <version>` section. A release candidate (RC) gets a section too, titled with its version (`## 2026.11.27-rc.1`); when its changes ship in a stable version, merge those RC sections into the stable one. See [CI and releases](docs/operations/20261101-ci_release.md#release) for the format and the release steps. This file keeps the current month; earlier versions are archived by month in [docs/changelog/](docs/changelog/): [November 2026](docs/changelog/CHANGELOG-2026-11.md).
 
+## 2026.12.09.6
+
+- 改进：团队交付的是给你读的报告（调研、分析、方案这类）时，负责人把报告发布成一页 Artifact，表格、图表、怎样核对的、还有什么没做都在页面里，发布时在浏览器里打开。最后的回复只写结论（提到报告的标题）和需要你决定的事，正文不再重复一遍。改代码这类交付照旧写在回复里。
+- 改进：交付卡片在结论下面列出这一轮的报告，写着标题和第几版，点「打开」在浏览器里看；复制交付摘要时也带上报告的标题和版本。手机网页上只看得到结论。
+
+- Improved: when a team delivers a report for you to read (research, analysis, a proposal), the lead publishes it as an Artifact page, with the tables, charts, how it was checked and what's left undone, and it opens in your browser. The final reply keeps only the conclusion, naming the report, and anything you need to decide, without repeating the report. Code changes are still reported in the reply.
+- Improved: the delivery card lists the round's reports under the conclusion, with the title and version; Open shows one in your browser. A copied delivery summary names the reports and their versions too. The phone web page shows only the conclusion.
+
 ## 2026.12.09.5
 
 - 改进：Agent 发布的 Artifact 直接在你的浏览器里打开，每发布一版打开一次，不用再去对话里点。卡片上的「打开」也在浏览器里打开；要切换版本、给 Agent 写意见时点「写意见」，在 Janus 的窗口里看。
