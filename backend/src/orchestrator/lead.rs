@@ -503,7 +503,7 @@ impl App {
             }
             // Still pursuing the goal the run was started with, before its first delivery.
             let pursuing = !chat && !run.st.lock().unwrap().lead.phase.ended();
-            if let Some(reason) = goal_refused(&text) {
+            if let Some(reason) = goal_refused(&prompt, &text) {
                 if pursuing {
                     let name = &run.team.iter().find(|m| m.lead).context("no lead")?.connection_name;
                     return Err(GoalRefused(format!("{name} 拒绝了 /goal：{reason}")).into());
@@ -763,8 +763,14 @@ pub(super) fn goal_condition(goal: &str) -> String {
     goal.chars().take(3800).collect()
 }
 
-/// The agent turned `/goal` down instead of starting on it.
-pub(super) fn goal_refused(text: &str) -> Option<String> {
+/// The agent turned `/goal` down instead of starting on it: the reply to a `/goal` prompt is one
+/// of the agent's own refusals. Neither adapter gives an error code or a stop reason for it, only
+/// the CLI's words, so they are matched; any other turn's reply may quote them freely (TA-25).
+// @project-doc docs/domains/20261031-goal_mode.md#goal_refused
+pub(super) fn goal_refused(prompt: &str, text: &str) -> Option<String> {
+    if !starts_goal(prompt) {
+        return None;
+    }
     [
         "only available in trusted workspaces",
         "can't run while hooks are restricted",

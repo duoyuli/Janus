@@ -981,3 +981,13 @@ fn the_leads_session_is_in_one_state() {
     ended.closed();
     assert!(ended.sid().is_none() && !ended.parking());
 }
+
+/// Only the reply to a `/goal` prompt can turn the goal down: a later turn that quotes the words
+/// does not end the run (TA-25).
+#[test]
+fn only_a_goal_prompt_can_be_refused() {
+    let refusal = "/goal is only available in trusted workspaces";
+    assert!(lead::goal_refused("/goal 加上 divide", refusal).is_some());
+    assert!(lead::goal_refused("帮我看看这句报错", refusal).is_none());
+    assert!(lead::goal_refused("/goal 加上 divide", "好的，开始做").is_none());
+}
