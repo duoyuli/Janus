@@ -1155,6 +1155,11 @@ impl Run {
         self.team.iter().find(|m| m.id == id)
     }
 
+    /// The member who leads the run; every run has one.
+    pub(super) fn lead(&self) -> Result<&Member> {
+        self.team.iter().find(|m| m.lead).context("no lead")
+    }
+
     /// What the person calls member `id`: its name, or the id itself when no member has it.
     pub(super) fn member_name<'a>(&'a self, id: &'a str) -> &'a str {
         self.member(id).map_or(id, |m| m.name.as_str())

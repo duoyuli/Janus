@@ -213,7 +213,7 @@ fn callable(tool: &Value) -> bool {
 /// is assigned to.
 fn session_member<'a>(run: &'a Run, seat: &SessionKey) -> Option<&'a Member> {
     match seat {
-        SessionKey::Lead => run.team.iter().find(|m| m.lead),
+        SessionKey::Lead => run.lead().ok(),
         SessionKey::Task(task) => {
             let agent = run.st.lock().unwrap().tasks.iter().find(|t| t.def.id == *task).map(|t| t.agent.clone());
             agent.and_then(|a| run.member(&a))

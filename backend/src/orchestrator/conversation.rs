@@ -30,6 +30,13 @@ impl App {
         });
     }
 
+    /// Once no driver is left in `run`, it leaves memory: nothing listens in it any more, and the
+    /// next message reopens it.
+    pub(super) async fn forget_once_idle(&self, run: &Run) {
+        run.driving.idle().await;
+        self.runs.lock().unwrap().remove(&run.id);
+    }
+
     /// A conversation in the run's main session. For a delivered or accepted run it is the lead's
     /// regular conversation after the goal; for a chat, the conversation with its one digital
     /// employee, without board, goal or delivery. The session is restored with `session/load`
@@ -40,7 +47,7 @@ impl App {
     pub(super) async fn lead_conversation(self: &Arc<Self>, run: &Arc<Run>) -> Result<()> {
         // A chat and a Loop's session: one member, no board to run, no delivery.
         let chat = run.kind.single_session();
-        let lead = run.team.iter().find(|m| m.lead).context("no lead")?.clone();
+        let lead = run.lead()?.clone();
         let standing = standing_instructions(&lead, run.lang);
         let channel = lead.runtime.instruction_channel();
         let events = self.db.events(&run.id, 0)?;
@@ -61,10 +68,7 @@ impl App {
         };
         let history = if chat { chat_brief(&events, run.lang) } else { String::new() };
         let fresh = system_layer(&[&guide, &history, &standing]);
-        let old = old_session.as_deref().map(|sid| {
-            let kept = recorded_system(&events, sid).unwrap_or_else(|| standing.clone());
-            (sid, kept)
-        });
+        let old = previous_system(&events, old_session.as_deref(), &standing);
         let owner = Owner { session: SessionKey::Lead, attempt: 0 };
         let opened = self
             .open_conversation(
@@ -93,9 +97,8 @@ impl App {
             };
             self.emit(
                 run,
-                ev(EventKind::AgentStatus, "lead", opened.text(Lang::Zh, 0)).data(
-                    json!({ "phase": AgentPhase::Thinking, "session": sid, "config": applied, "mode": "chat", "note": opened }),
-                ),
+                status_ev("lead", AgentPhase::Thinking, opened, 0)
+                    .also(json!({ "session": sid, "config": applied, "mode": "chat" })),
             );
             {
                 let mut st = run.st.lock().unwrap();
@@ -134,12 +137,7 @@ impl App {
             if prompt.is_empty() {
                 if chat {
                     // A new chat, or one reopened without a message waiting: the person writes first.
-                    self.emit(
-                        run,
-                        ev(EventKind::AgentStatus, "lead", StatusNote::SessionOpen.text(Lang::Zh, 0)).data(
-                            json!({ "phase": AgentPhase::WaitingForInput, "note": StatusNote::SessionOpen }),
-                        ),
-                    );
+                    self.emit(run, status_ev("lead", AgentPhase::WaitingForInput, StatusNote::SessionOpen, 0));
                 }
                 match self.wait_for_lead_message(run, &conn, &mut rx, &sid, &mut ctl, &ctx).await? {
                     Some(text) => prompt.push(Msg { id: "chat-open".into(), text, from: Sender::User }),
@@ -172,12 +170,8 @@ impl App {
         // Without a live session the run is read-only again; the next message reopens it. If the
         // scheduler is still running tasks, leave the run reachable until they finish.
         if run.driving.active() {
-            let app = self.clone();
-            let r = run.clone();
-            tokio::spawn(async move {
-                r.driving.idle().await;
-                app.runs.lock().unwrap().remove(&r.id);
-            });
+            let (app, r) = (self.clone(), run.clone());
+            tokio::spawn(async move { app.forget_once_idle(&r).await });
         } else {
             self.runs.lock().unwrap().remove(&run.id);
         }
@@ -540,6 +534,12 @@ pub(super) fn last_lead_session(events: &[Event]) -> Option<String> {
         }
         e.data.as_ref()?.get("session")?.as_str().map(str::to_owned)
     })
+}
+
+/// The session `sid` to go back into, if any, with the system layer it last opened with
+/// (`recorded_system`), or `standing` when none was recorded.
+pub(super) fn previous_system<'a>(events: &[Event], sid: Option<&'a str>, standing: &str) -> Option<(&'a str, String)> {
+    sid.map(|sid| (sid, recorded_system(events, sid).unwrap_or_else(|| standing.to_string())))
 }
 
 /// The system layer session `sid` last opened with, put back together from what Janus recorded of

@@ -643,7 +643,7 @@ pub(super) fn merge(rows: &mut Vec<Row>, posts: &[Post], pushes: &[i64]) {
     }
     out.extend(it.map(row));
     if let Some(first) = out.first_mut() {
-        set_gap(first, Gap::None);
+        *first.gap_mut() = Gap::None;
     }
     *rows = out;
 }
@@ -668,33 +668,9 @@ pub(super) fn brief_results(rows: &mut [Row], checked: impl Fn(i64) -> bool) {
 
 /// The row after a post stands apart from it: at least a block's space above it.
 fn lift(r: &mut Row) {
-    let g = gap_of(r);
+    let g = r.gap_mut();
     if matches!(g, Gap::None | Gap::Line | Gap::Half | Gap::Loose) {
-        set_gap(r, Gap::Block);
-    }
-}
-
-fn gap_of(r: &Row) -> Gap {
-    match r {
-        Row::Section { gap, .. }
-        | Row::Item { gap, .. }
-        | Row::Head { gap, .. }
-        | Row::Activity { gap, .. }
-        | Row::Text { gap, .. }
-        | Row::Edits { gap, .. }
-        | Row::Post { gap, .. } => *gap,
-    }
-}
-
-fn set_gap(r: &mut Row, to: Gap) {
-    match r {
-        Row::Section { gap, .. }
-        | Row::Item { gap, .. }
-        | Row::Head { gap, .. }
-        | Row::Activity { gap, .. }
-        | Row::Text { gap, .. }
-        | Row::Edits { gap, .. }
-        | Row::Post { gap, .. } => *gap = to,
+        *g = Gap::Block;
     }
 }
 

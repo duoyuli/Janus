@@ -3,7 +3,6 @@
 
 use super::actions::SessionTarget;
 use super::*;
-use crate::lang::Lang;
 use crate::run_view::{MsgView, Retraction};
 
 impl Delivery {
@@ -146,12 +145,7 @@ impl App {
         resume: &str,
     ) -> Result<Option<String>> {
         let (agent, task, n) = (ctx.agent, ctx.task.unwrap_or_default(), ctx.attempt.unwrap_or(0));
-        self.emit(
-            run,
-            ev(EventKind::AgentStatus, agent, StatusNote::TurnOverTakenOver.text(Lang::Zh, 0))
-                .scope(ctx)
-                .data(json!({ "phase": AgentPhase::WaitingForInput, "note": StatusNote::TurnOverTakenOver })),
-        );
+        self.emit(run, status_ev(agent, AgentPhase::WaitingForInput, StatusNote::TurnOverTakenOver, 0).scope(ctx));
         loop {
             match ctl.rx.recv().await {
                 None => return Err(Cancelled.into()),
@@ -310,18 +304,7 @@ impl App {
 
     /// Take the notes for an agent's session working on `task`; notes about its other tasks stay.
     pub(super) fn take_notes(&self, run: &Run, agent: &str, task: Option<&str>) -> String {
-        let notes: Vec<Msg> = {
-            let mut st = run.st.lock().unwrap();
-            let Some(kept) = st.notes.get_mut(agent) else { return String::new() };
-            let (taken, left): (Vec<Note>, Vec<Note>) =
-                std::mem::take(kept).into_iter().partition(|n| n.goes_with(task));
-            *kept = left;
-            if kept.is_empty() {
-                st.notes.remove(agent);
-            }
-            taken.into_iter().map(|n| n.msg).collect()
-        };
-        self.notes_delivered(run, agent, &notes);
+        let notes = self.take_notes_where(run, agent, |n| n.goes_with(task));
         notes_text(&notes, run.lang)
     }
 
@@ -335,18 +318,23 @@ impl App {
 
     /// Take the notes `peek_notes` saw; any left since stay for the next prompt.
     pub(super) fn take_peeked_notes(&self, run: &Run, agent: &str, ids: &[String]) {
+        self.take_notes_where(run, agent, |n| ids.contains(&n.msg.id));
+    }
+
+    /// Take the notes left for `agent` that `pick` chooses, the rest stay; recorded as delivered.
+    fn take_notes_where(&self, run: &Run, agent: &str, pick: impl Fn(&Note) -> bool) -> Vec<Msg> {
         let taken: Vec<Msg> = {
             let mut st = run.st.lock().unwrap();
-            let Some(notes) = st.notes.get_mut(agent) else { return };
-            let (taken, left): (Vec<Note>, Vec<Note>) =
-                std::mem::take(notes).into_iter().partition(|n| ids.contains(&n.msg.id));
-            *notes = left;
-            if notes.is_empty() {
+            let Some(kept) = st.notes.get_mut(agent) else { return vec![] };
+            let (taken, left): (Vec<Note>, Vec<Note>) = std::mem::take(kept).into_iter().partition(|n| pick(n));
+            *kept = left;
+            if kept.is_empty() {
                 st.notes.remove(agent);
             }
             taken.into_iter().map(|n| n.msg).collect()
         };
         self.notes_delivered(run, agent, &taken);
+        taken
     }
 
     fn notes_delivered(&self, run: &Run, agent: &str, notes: &[Msg]) {

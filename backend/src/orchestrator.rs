@@ -311,6 +311,13 @@ pub fn ev(kind: EventKind, actor: &str, text: impl Into<String>) -> Ev {
     Ev { kind, actor: actor.into(), text: text.into(), to: None, task: None, attempt: None, data: None }
 }
 
+/// An `agent.status` event: `agent` is in `phase` because of `note` (`seats` fills `SeatsFull`'s
+/// number); the event's text is the log's, each reader words the note in their own language.
+fn status_ev(agent: &str, phase: AgentPhase, note: StatusNote, seats: u64) -> Ev {
+    ev(EventKind::AgentStatus, agent, note.text(crate::lang::Lang::Zh, seats))
+        .data(json!({ "phase": phase, "note": note }))
+}
+
 /// A run failing for `reason` with `error`: the reason is kept apart, so each reader words it in
 /// their own language (`RunFailure::text`); the event's text is the log's.
 fn failed_event(reason: crate::status::RunFailure, error: &str) -> Ev {
@@ -333,6 +340,14 @@ impl Ev {
     }
     fn data(mut self, data: Value) -> Ev {
         self.data = Some(data);
+        self
+    }
+    /// Add the fields of `more` (an object) to the event's data.
+    fn also(mut self, more: Value) -> Ev {
+        let data = self.data.get_or_insert_with(|| json!({}));
+        if let (Some(data), Value::Object(more)) = (data.as_object_mut(), more) {
+            data.extend(more);
+        }
         self
     }
     /// The event for `run_id`'s log, stamped now; the database gives it its seq when it is stored.

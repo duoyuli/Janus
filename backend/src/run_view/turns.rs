@@ -355,6 +355,21 @@ pub enum Row {
     },
 }
 
+impl Row {
+    /// The space above this row.
+    pub(super) fn gap_mut(&mut self) -> &mut Gap {
+        match self {
+            Row::Section { gap, .. }
+            | Row::Item { gap, .. }
+            | Row::Head { gap, .. }
+            | Row::Activity { gap, .. }
+            | Row::Text { gap, .. }
+            | Row::Edits { gap, .. }
+            | Row::Post { gap, .. } => gap,
+        }
+    }
+}
+
 /// The events a client draws of `rows` as they start, with the rows the person opened (`open`, by
 /// id): what is in a folded turn, and the calls of a folded group (which shows one line of its
 /// own), are not drawn until they are opened. A group of one call is that call's line.
@@ -883,16 +898,7 @@ fn gaps(rows: &mut [Row], evs: &[&Event]) {
             Row::Text { reply, .. } => (if *reply { Gap::Block } else { Gap::Loose }, false),
             Row::Post { .. } => (Gap::Round, false),
         };
-        let slot = match r {
-            Row::Section { gap, .. }
-            | Row::Item { gap, .. }
-            | Row::Head { gap, .. }
-            | Row::Activity { gap, .. }
-            | Row::Text { gap, .. }
-            | Row::Edits { gap, .. }
-            | Row::Post { gap, .. } => gap,
-        };
-        *slot = if i == 0 { Gap::None } else { gap };
+        *r.gap_mut() = if i == 0 { Gap::None } else { gap };
         prev_opener = is_opener;
     }
 }

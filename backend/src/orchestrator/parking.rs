@@ -7,7 +7,6 @@
 // @project-doc docs/domains/20261031-run_lifecycle.md#agent_seats
 
 use super::*;
-use crate::lang::Lang;
 use crate::seats::Seat;
 
 /// Why a session was parked.
@@ -109,9 +108,9 @@ impl App {
             SessionKey::Lead => "",
         };
         let seats = self.seats.cap() as u64;
-        let mut e = ev(EventKind::AgentStatus, agent, StatusNote::SeatsFull.text(Lang::Zh, seats))
+        let mut e = status_ev(agent, AgentPhase::WaitingForSeat, StatusNote::SeatsFull, seats)
             .task(task)
-            .data(json!({ "phase": AgentPhase::WaitingForSeat, "note": StatusNote::SeatsFull, "seats": seats }));
+            .also(json!({ "seats": seats }));
         e.attempt = (owner.attempt > 0).then_some(owner.attempt);
         self.emit(run, e);
         self.park_idlest();

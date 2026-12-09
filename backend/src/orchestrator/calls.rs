@@ -85,11 +85,7 @@ fn full_input(raw: &Value) -> String {
     match raw {
         Value::Null => String::new(),
         Value::String(s) => s.clone(),
-        v => match &v["command"] {
-            Value::Array(parts) => parts.iter().filter_map(Value::as_str).collect::<Vec<_>>().join(" "),
-            Value::String(s) => s.clone(),
-            _ => serde_json::to_string_pretty(v).unwrap_or_default(),
-        },
+        v => super::turn::command_text(v).unwrap_or_else(|| serde_json::to_string_pretty(v).unwrap_or_default()),
     }
 }
 

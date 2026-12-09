@@ -152,8 +152,7 @@ impl App {
                 // The conversation after delivery ended (the agent exited): nothing listens in
                 // this run any more, so it leaves memory once no driver is left, and the next
                 // message reopens it as a conversation (`resume_run`) with what waited for it.
-                r.driving.idle().await;
-                app.runs.lock().unwrap().remove(&r.id);
+                app.forget_once_idle(&r).await;
             }
             r.lead_nudge.notify_one();
             r.wake.notify_one();
@@ -362,7 +361,7 @@ impl App {
     /// broke off: where its subtasks stand (`board_on_resume`) and what broke it off.
     pub(super) async fn lead_goal(self: &Arc<Self>, run: &Arc<Run>, resume: Option<LeadResume>) -> Result<String> {
         let resumed = resume.is_some();
-        let lead = run.team.iter().find(|m| m.lead).context("no lead")?.clone();
+        let lead = run.lead()?.clone();
         let standing = standing_instructions(&lead, run.lang);
         let channel = lead.runtime.instruction_channel();
         // Continuing after a restart: the lead's own session comes back when its agent can load it,
@@ -382,10 +381,7 @@ impl App {
         );
         let system = system_layer(&[&brief, &standing]);
         let old_session = if resumed { last_lead_session(&events) } else { None };
-        let old = old_session.as_deref().map(|sid| {
-            let kept = recorded_system(&events, sid).unwrap_or_else(|| standing.clone());
-            (sid, kept)
-        });
+        let old = previous_system(&events, old_session.as_deref(), &standing);
         let owner = Owner { session: SessionKey::Lead, attempt: 0 };
         let Conversation { conn, mut rx, mut ctl, session, loaded, resources } = self
             .open_conversation(
@@ -407,8 +403,7 @@ impl App {
             };
             self.emit(
                 run,
-                ev(EventKind::AgentStatus, "lead", opened.text(Lang::Zh, 0))
-                    .data(json!({ "phase": AgentPhase::Thinking, "session": sid, "config": applied, "note": opened })),
+                status_ev("lead", AgentPhase::Thinking, opened, 0).also(json!({ "session": sid, "config": applied })),
             );
             {
                 let mut st = run.st.lock().unwrap();
@@ -494,7 +489,7 @@ impl App {
             let pursuing = !chat && !run.st.lock().unwrap().lead.phase.ended();
             if let Some(reason) = goal_refused(&prompt, &text) {
                 if pursuing {
-                    let name = &run.team.iter().find(|m| m.lead).context("no lead")?.connection_name;
+                    let name = &run.lead()?.connection_name;
                     return Err(GoalRefused(format!("{name} 拒绝了 /goal：{reason}")).into());
                 }
                 self.emit(
@@ -564,11 +559,7 @@ impl App {
         }
         run.lead_nudge.notify_one();
         run.wake.notify_one();
-        self.emit(
-            run,
-            ev(EventKind::AgentStatus, "lead", StatusNote::GoalDone.text(Lang::Zh, 0))
-                .data(json!({ "phase": AgentPhase::WaitingForInput, "note": StatusNote::GoalDone })),
-        );
+        self.emit(run, status_ev("lead", AgentPhase::WaitingForInput, StatusNote::GoalDone, 0));
     }
 
     /// What went into the system layer is invisible in the transcript: record each part, with its
@@ -791,11 +782,7 @@ impl App {
 
     /// The lead's turn is over and it waits for the person's next message.
     pub(super) fn lead_turn_idle(&self, run: &Run) {
-        self.emit(
-            run,
-            ev(EventKind::AgentStatus, "lead", StatusNote::TurnOver.text(Lang::Zh, 0))
-                .data(json!({ "phase": AgentPhase::WaitingForInput, "note": StatusNote::TurnOver })),
-        );
+        self.emit(run, status_ev("lead", AgentPhase::WaitingForInput, StatusNote::TurnOver, 0));
     }
 }
 

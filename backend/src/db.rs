@@ -421,7 +421,6 @@ impl Db {
         Ok(rows.collect::<rusqlite::Result<_>>()?)
     }
 
-    /// A chat's title, from its first message.
     /// A run's directory changed (a Loop's session follows its workspace).
     pub fn set_run_cwd(&self, id: &str, cwd: &str) -> Result<()> {
         self.0.lock().unwrap().execute("UPDATE runs SET cwd = ?2 WHERE id = ?1", params![id, cwd])?;

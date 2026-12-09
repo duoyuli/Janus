@@ -567,20 +567,26 @@ pub(super) fn edited_paths(entry: &Value, cwd: &Path) -> Vec<String> {
     out
 }
 
+/// The command a call's input ran, as one line: its `command`, a list of words or a string.
+pub(super) fn command_text(input: &Value) -> Option<String> {
+    match &input["command"] {
+        Value::Array(parts) => Some(parts.iter().filter_map(Value::as_str).collect::<Vec<_>>().join(" ")),
+        Value::String(s) => Some(s.clone()),
+        _ => None,
+    }
+}
+
 pub(super) fn summarize_input(raw: &Value, title: &str) -> String {
     let s = match raw {
         Value::Null => title.to_string(),
         Value::String(s) => s.clone(),
-        v => match &v["command"] {
-            Value::Array(parts) => parts.iter().filter_map(Value::as_str).collect::<Vec<_>>().join(" "),
-            Value::String(s) => s.clone(),
-            _ => v
-                .get("path")
+        v => command_text(v).unwrap_or_else(|| {
+            v.get("path")
                 .or(v.get("file_path"))
                 .and_then(Value::as_str)
                 .map(str::to_owned)
-                .unwrap_or_else(|| v.to_string()),
-        },
+                .unwrap_or_else(|| v.to_string())
+        }),
     };
     clip(&s, 240)
 }
