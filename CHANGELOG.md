@@ -4,6 +4,14 @@ Janus 的版本按日期命名，新版本写在最上面，每节列出这一�
 
 Janus versions are named by date, newest first. Each section lists the changes of that version: what people can see, and bug fixes, performance and stability improvements (internal ones included), in Chinese and then in English. Write the section for a version in `CHANGELOG.md` before releasing it: the `Release` workflow uses that section as the GitHub Release notes and fails when there is no `## <version>` section. A release candidate (RC) gets a section too, titled with its version (`## 2026.11.27-rc.1`); when its changes ship in a stable version, merge those RC sections into the stable one. See [CI and releases](docs/operations/20261101-ci_release.md#release) for the format and the release steps. This file keeps the current month; earlier versions are archived by month in [docs/changelog/](docs/changelog/): [November 2026](docs/changelog/CHANGELOG-2026-11.md).
 
+## 2026.12.09.5
+
+- 改进：Agent 发布的 Artifact 直接在你的浏览器里打开，每发布一版打开一次，不用再去对话里点。卡片上的「打开」也在浏览器里打开；要切换版本、给 Agent 写意见时点「写意见」，在 Janus 的窗口里看。
+- 改进：每一版 Artifact 有自己的地址，只能打开这一版，只有这台 Mac 上的浏览器打得开，局域网和手机都打不开。页面拿不到 Janus 的凭据，也不能借浏览器以你的身份调用 Janus。
+
+- Improved: Artifacts an agent publishes open in your browser right away, once per version, with no need to click in the conversation. Open on a card opens it in the browser too; to switch versions or write notes to the agent, choose Write Notes to view it in a Janus window.
+- Improved: each Artifact version has its own address that opens that version only, and only in a browser on this Mac; the local network and phones can't open it. The page can't reach Janus's credentials or use the browser to call Janus as you.
+
 ## 2026.12.09.4
 
 - 新增：Agent 可以发布 Artifacts，把报告、图表、可以点的原型、对比表这类要看、要点的东西做成网页交给你。对话、团队的负责人和协作者、值班都能发布；对话里在发布的地方出现一张卡片，写着标题、说明、第几版、几个文件和多大。点「打开」在单独的窗口里看页面，可以切换版本；Agent 改过之后，旧卡片上写「已有新版本」。在窗口下方写意见、点「发送」，意见会发回发布它的那个会话，Agent 照着改了再发一版。每一版都留着，删除对话或任务时一起删除。
