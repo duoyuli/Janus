@@ -34,6 +34,9 @@ async fn work_after_acceptance_is_delivered_again() {
     })
     .await;
     assert_eq!((status(&h.app, &run).as_str(), deliveries(&h, &run)), ("accepted", 1), "a question changes nothing");
+    // A note about the delivered T1 (a late stall reminder) does not bring it into the next round.
+    let r = h.app.run(&run).unwrap();
+    h.app.emit(&r, ev(EventKind::TaskStalled, "janus", "T1 可能卡住了").task("T1").data(json!({ "idleMs": 61_000 })));
 
     act(&h, &run, json!({ "type": "message", "agent": "lead", "text": "补一份说明 [write extra.md]" }));
     wait_until(&h.app, &run, "a second delivery", |e| {
@@ -43,6 +46,7 @@ async fn work_after_acceptance_is_delivered_again() {
     // The new work waits for acceptance.
     wait_status(&h.app, &run, "delivered").await;
     // The second delivery is this round alone: no subtask worked in it, the lead wrote one file.
+    // T1 only had a note since the first, so it is not in it.
     let second =
         events(&h.app, &run).into_iter().filter(|e| e.kind.as_str() == "run.delivered").nth(1).unwrap().data.unwrap();
     assert_eq!(second["acceptance"], json!([]), "{second}");

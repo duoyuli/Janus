@@ -450,9 +450,13 @@ impl App {
                     .filter_map(|g| g.as_str().map(str::to_owned))
                     .collect()
             };
-            // This round's tasks: every one that worked since the last delivery, new or sent back.
-            let round: HashSet<&str> =
-                events.iter().filter(|e| e.seq > since).filter_map(|e| e.task.as_deref()).collect();
+            // This round's tasks: every one handed out, started or settled since the last
+            // delivery. A note about an older task (a stall reminder, a message) leaves it out.
+            let round: HashSet<&str> = events
+                .iter()
+                .filter(|e| e.seq > since && works_on_task(e.kind()))
+                .filter_map(|e| e.task.as_deref())
+                .collect();
             let st = run.st.lock().unwrap();
             let tasks: Vec<&Task> = st.tasks.iter().filter(|t| round.contains(t.def.id.as_str())).collect();
             // Everything the round changed comes first: with a lead that did the work itself, it
@@ -1007,4 +1011,10 @@ mod delete_tests {
         }
         let _ = std::fs::remove_dir_all(&dir);
     }
+}
+
+/// Whether a task's event is the task being worked on: handed out, started, or moved to another
+/// status. A delivery's round is the tasks with one of these since the delivery before.
+fn works_on_task(kind: EventKind) -> bool {
+    matches!(kind, EventKind::TaskAssigned | EventKind::AttemptStarted) || TaskStatus::after(kind).is_some()
 }

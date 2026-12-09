@@ -199,14 +199,16 @@ impl App {
         if queued.is_empty() {
             return vec![];
         }
-        // Runs continuing after a restart hold their slots while they are set up again.
+        // A slot is held by a planning or running goal run that is not paused, and by a run
+        // continuing after a restart while it is set up again (still `interrupted` in the table).
         let continuing = self.continuing.lock().unwrap().clone();
-        let working = working
+        let held: HashSet<&str> = working
             .iter()
-            .filter(|id| !continuing.contains(*id) && !self.run(id).is_some_and(|r| r.st.lock().unwrap().paused()))
-            .count()
-            + continuing.len();
-        let mut free = self.cfg.max_running_runs.max(1).saturating_sub(working);
+            .filter(|id| !self.run(id).is_some_and(|r| r.st.lock().unwrap().paused()))
+            .chain(&continuing)
+            .map(String::as_str)
+            .collect();
+        let mut free = self.cfg.max_running_runs.max(1).saturating_sub(held.len());
         let fresh = self.fresh.lock().unwrap().clone();
         let mut starting = vec![];
         for id in queued {
