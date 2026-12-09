@@ -23,8 +23,11 @@ fn main() {
     let mut out = String::from(
         "/// The web client's files, by their path under `frontend/web/dist`.\npub static FILES: &[(&str, &[u8])] = &[\n",
     );
-    for (name, path) in &files {
-        writeln!(out, "    ({name:?}, include_bytes!({:?})),", path.display().to_string()).unwrap();
+    // Named from the crate's own directory, not by absolute path: the build cache shares this
+    // script's output between checkouts, and an absolute path would read another checkout's files.
+    for name in &files {
+        let at = format!("/../frontend/web/dist/{name}");
+        writeln!(out, "    ({name:?}, include_bytes!(concat!(env!(\"CARGO_MANIFEST_DIR\"), {at:?}))),").unwrap();
     }
     out.push_str("];\n");
     let dest = PathBuf::from(std::env::var("OUT_DIR").unwrap()).join("web_assets.rs");
@@ -34,14 +37,13 @@ fn main() {
     }
 }
 
-fn collect(root: &Path, dir: &Path, files: &mut Vec<(String, PathBuf)>) {
+fn collect(root: &Path, dir: &Path, files: &mut Vec<String>) {
     for entry in std::fs::read_dir(dir).unwrap() {
         let path = entry.unwrap().path();
         if path.is_dir() {
             collect(root, &path, files);
         } else {
-            let name = path.strip_prefix(root).unwrap().to_string_lossy().replace('\\', "/");
-            files.push((name, path.canonicalize().unwrap()));
+            files.push(path.strip_prefix(root).unwrap().to_string_lossy().replace('\\', "/"));
         }
     }
 }
