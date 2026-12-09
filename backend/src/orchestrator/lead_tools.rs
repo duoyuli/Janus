@@ -642,8 +642,9 @@ impl App {
 
     /// The lead corrects the conclusion of a finished task. Tasks that build on it hear about it:
     /// running ones right away, ones that have not started with their handoff. Finished ones are
-    /// named in the reply so the lead can decide whether they need redoing. On a task that failed
-    /// its acceptance check, the lead accepts its result instead (`accept_result`). A verification
+    /// named in the reply so the lead can decide whether they need redoing. With `accept`, the lead
+    /// accepts the result of a task that failed its acceptance check instead (`accept_result`); a
+    /// task in the other state is refused, not taken for what the lead did not say. A verification
     /// is never amended: its verdict changes only when it verifies again.
     pub(super) fn board_amend(&self, run: &Arc<Run>, args: &Value) -> std::result::Result<String, String> {
         let lang = run.lang;
@@ -660,8 +661,25 @@ impl App {
         if let Some(why) = refused {
             return Err(why);
         }
-        if status == Some(TaskStatus::Failed) {
-            return self.accept_result(run, task, text);
+        // Which of the two it is, the lead says (`accept`); the subtask's state only has to agree.
+        let accept = args["accept"].as_bool().unwrap_or(false);
+        match (status, accept) {
+            (Some(TaskStatus::Failed), true) => return self.accept_result(run, task, text),
+            (Some(TaskStatus::Failed), false) => {
+                return Err(tr!(
+                    lang,
+                    "{task} 失败了，没有可修订的结论：没通过验收核对的，核对后要接受它的结果时带上 accept: true；否则用 janus.retry 返工或 janus.cancel 取消",
+                    "{task} failed, so it has no conclusion to revise: if it failed its acceptance check and you find its result acceptable, pass accept: true; otherwise rework it with janus.retry or cancel it with janus.cancel"
+                ));
+            }
+            (Some(TaskStatus::Succeeded), true) => {
+                return Err(tr!(
+                    lang,
+                    "{task} 已经完成，没有要接受的结果；要修订它的结论，去掉 accept",
+                    "{task} is already finished, so there is no result to accept; to revise its conclusion, leave out accept"
+                ));
+            }
+            _ => {}
         }
         let takers = {
             let mut st = run.st.lock().unwrap();

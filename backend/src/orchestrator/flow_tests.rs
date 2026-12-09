@@ -227,9 +227,17 @@ async fn lead_resolves_failed_tasks() {
     // A finished task does not take messages: they would land in some later session.
     let (text, err) = tool(&h.app, &run, "lead", "reply", json!({ "task": "T1", "text": "继续" })).await;
     assert!(err && text.contains("已经结束"), "{text}");
+    // Accepting is said, not read from the subtask's state: without accept nothing is revised.
     let (text, err) =
         tool(&h.app, &run, "lead", "amend", json!({ "task": "T1", "text": "我打开过页面，可以用" })).await;
+    assert!(err && text.contains("accept: true"), "{text}");
+    let (text, err) =
+        tool(&h.app, &run, "lead", "amend", json!({ "task": "T1", "text": "我打开过页面，可以用", "accept": true }))
+            .await;
     assert!(!err, "{text}");
+    let (text, err) =
+        tool(&h.app, &run, "lead", "amend", json!({ "task": "T1", "text": "再接受一次", "accept": true })).await;
+    assert!(err && text.contains("已经完成"), "{text}");
     wait_until(&h.app, &run, "T2 after accept", |e| task_event(e, "task.succeeded", "T2")).await;
 
     // Cancelling a running task stops it and drops what depends on it; retry brings them back.

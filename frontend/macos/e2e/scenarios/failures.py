@@ -37,7 +37,7 @@ def failures(ctx, c):
     c(not err, "负责人重试 T1")
     run.wait_event("task.succeeded", task="T2", timeout=60)
     c(True, "T1 重试成功后，被它阻塞的 T2 自动继续并完成")
-    text, err = lead.call("amend", {"task": "T3", "text": "人工核对过，不影响目标"})
+    text, err = lead.call("amend", {"task": "T3", "text": "人工核对过，不影响目标", "accept": True})
     c(not err and run.has("task.succeeded", task="T3", actor="lead"), "负责人用 amend 接受没通过验收的 T3，未达到的部分记为风险")
     text, err = lead.call("cancel", {"tasks": ["T4"], "reason": "这部分不做了，写进交付风险"})
     skipped = {e["task"] for e in run.has("task.skipped_by_decision")}

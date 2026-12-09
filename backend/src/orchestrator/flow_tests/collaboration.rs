@@ -602,7 +602,8 @@ async fn finishing_a_subtask_answers_its_open_question() {
     assert!(error.contains("Agent 没有交结果") && !error.contains("没有核对"), "{error}");
     let submitted = evs.iter().find(|e| task_event(std::slice::from_ref(e), "result.submitted", "T1")).unwrap();
     assert_eq!(submitted.data.as_ref().unwrap()["summary"], "你在会话中直接结束了这个子任务，Agent 没有交结果");
-    let (text, err) = tool(&h.app, &run, "lead", "amend", json!({ "task": "T1", "text": "做到这里就够了" })).await;
+    let (text, err) =
+        tool(&h.app, &run, "lead", "amend", json!({ "task": "T1", "text": "做到这里就够了", "accept": true })).await;
     assert!(!err, "{text}");
     wait_until(&h.app, &run, "T1 accepted", |e| task_event(e, "task.succeeded", "T1")).await;
     assert_eq!(answered_in_session(&evs, "T1")["answer"], "（直接以当前结果完成）");

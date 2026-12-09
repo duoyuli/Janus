@@ -176,16 +176,23 @@ impl LeadTool {
             }),
             LeadTool::Amend => json!({
                 "description": t(
-                    "修订一个子任务的结论，之后以修订为准。已完成的子任务：修订它的结论（例如推翻它的判断）；正在执行的下游子任务立即收到修订，还没开始的在交接时拿到，已经基于旧结论完成的下游子任务会列出来，由你决定是否重做。没通过验收核对的子任务（执行者自认没达到某条标准）：你核对后认为结果可以接受时，用它接受这个结果；子任务算作完成，没达到的部分记为风险，依赖它的子任务继续执行。独立验证子任务的判定和结论不能用它改：验证没通过时，用 janus.retry 让有问题的子任务返工，from 指向这个验证。",
-                    "Revise a subtask's conclusion; the revision then stands. For a finished subtask, revise its conclusion (for example, overturn its judgment): running downstream subtasks get it at once, those not started get it at handoff, and downstream subtasks already finished on the old conclusion are listed for you to decide whether to redo them. For a subtask that failed its acceptance check (the assignee reported falling short of a criterion), use it to accept the result once you have checked it and find it acceptable: the subtask counts as done, the shortfall is recorded as a risk, and subtasks that depend on it go on. It cannot change an independent verification's verdict or conclusion: when a verification fails, rework the subtask at fault with janus.retry, from set to that verification."
+                    "修订一个子任务的结论，之后以修订为准。已完成的子任务：修订它的结论（例如推翻它的判断）；正在执行的下游子任务立即收到修订，还没开始的在交接时拿到，已经基于旧结论完成的下游子任务会列出来，由你决定是否重做。没通过验收核对的子任务（执行者自认没达到某条标准）：你核对后认为结果可以接受时，带 accept: true 接受这个结果；子任务算作完成，没达到的部分记为风险，依赖它的子任务继续执行。独立验证子任务的判定和结论不能用它改：验证没通过时，用 janus.retry 让有问题的子任务返工，from 指向这个验证。",
+                    "Revise a subtask's conclusion; the revision then stands. For a finished subtask, revise its conclusion (for example, overturn its judgment): running downstream subtasks get it at once, those not started get it at handoff, and downstream subtasks already finished on the old conclusion are listed for you to decide whether to redo them. For a subtask that failed its acceptance check (the assignee reported falling short of a criterion), pass accept: true to accept the result once you have checked it and find it acceptable: the subtask counts as done, the shortfall is recorded as a risk, and subtasks that depend on it go on. It cannot change an independent verification's verdict or conclusion: when a verification fails, rework the subtask at fault with janus.retry, from set to that verification."
                 ),
                 "inputSchema": {
                     "type": "object",
                     "required": ["task", "text"],
-                    "properties": { "task": { "type": "string" }, "text": { "type": "string", "description": t(
-                        "修订后的结论，以及和原结论的区别；接受没达到标准的结果时，写你核对了什么、为什么没达到的部分不影响目标",
-                        "The revised conclusion, and how it differs from the original; when accepting a result that fell short, what you checked and why the shortfall does not affect the goal"
-                    ) } }
+                    "properties": {
+                        "task": { "type": "string" },
+                        "text": { "type": "string", "description": t(
+                            "修订后的结论，以及和原结论的区别；接受没达到标准的结果时，写你核对了什么、为什么没达到的部分不影响目标",
+                            "The revised conclusion, and how it differs from the original; when accepting a result that fell short, what you checked and why the shortfall does not affect the goal"
+                        ) },
+                        "accept": { "type": "boolean", "description": t(
+                            "接受没通过验收核对的子任务的结果；修订已完成子任务的结论时不带",
+                            "Accept the result of a subtask that failed its acceptance check; leave out to revise a finished subtask's conclusion"
+                        ) }
+                    }
                 },
                 "annotations": board_act()
             }),
