@@ -340,7 +340,7 @@ fn artifacts_of_attempts_become_outputs() {
     let (_, report) = open(&path).unwrap();
     assert_eq!(
         report.applied.iter().map(|a| (a.0, a.2)).collect::<Vec<_>>(),
-        [(77, 0), (78, 0), (79, 0), (80, 0), (81, 0)]
+        [(77, 0), (78, 0), (79, 0), (80, 0), (81, 0), (82, 0)]
     );
     assert_eq!(std::fs::read_to_string(&new_report).unwrap(), "done");
 }

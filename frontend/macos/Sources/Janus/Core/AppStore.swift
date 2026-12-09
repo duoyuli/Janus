@@ -329,7 +329,7 @@ final class AppStore {
     var byAgent: JSON = .null
     /// Where the popover with that line is open, if anywhere.
     var agentSetupOpen: AgentSetupPlace?
-    var maxSlots: Int { setupLimits["slots"].int ?? 1 }
+    var maxClones: Int { setupLimits["clones"].int ?? 1 }
     var briefLimit: Int { setupLimits["brief"].int ?? .max }
 
     func loadSetup() async {

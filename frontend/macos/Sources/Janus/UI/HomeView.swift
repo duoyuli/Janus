@@ -434,7 +434,7 @@ struct WorkspaceEditor: View {
     @Local private var path = ""
     @Local private var lead = ""
     @Local private var on: Set<String> = []
-    @Local private var slots: [String: Int] = [:]
+    @Local private var clones: [String: Int] = [:]
     @Local private var inspect: JSON?
     @Local private var saving = false
 
@@ -502,8 +502,8 @@ struct WorkspaceEditor: View {
                     Spacer()
                     Text(r.json["permLabel"].str.isEmpty ? "—" : r.json["permLabel"].str).font(.caption).foregroundStyle(.secondary)
                     if on.contains(id) && lead != id {
-                        let count = slots[id] ?? 1
-                        Stepper(value: Binding(get: { count }, set: { slots[id] = $0 }), in: 1...store.maxSlots) {
+                        let count = clones[id] ?? 1
+                        Stepper(value: Binding(get: { count }, set: { clones[id] = $0 }), in: 1...store.maxClones) {
                             Text(verbatim: L.text("\(count) 个分身")).font(.caption).foregroundStyle(.secondary).monospacedDigit()
                         }
                         .controlSize(.small)
@@ -536,8 +536,8 @@ struct WorkspaceEditor: View {
     /// Edits not saved yet, so Cancel and Esc ask before throwing them away.
     private var dirty: Bool { initial.map { $0 != snapshot } ?? false }
     private var snapshot: [String] {
-        let slotSpec = on.sorted().map { id in "\(id):\(slots[id] ?? 1)" }.joined(separator: ",")
-        return [name, path, lead, slotSpec]
+        let cloneSpec = on.sorted().map { id in "\(id):\(clones[id] ?? 1)" }.joined(separator: ",")
+        return [name, path, lead, cloneSpec]
     }
     @Local private var initial: [String]?
 
@@ -549,7 +549,7 @@ struct WorkspaceEditor: View {
         let rawMembers = original["members"].array
         let members = rawMembers.map { $0["role"].str }
         // Saved as the server keeps them: within the limit, the lead with one.
-        slots = Dictionary(rawMembers.map { ($0["role"].str, $0["slots"].int ?? 1) }) { a, _ in a }
+        clones = Dictionary(rawMembers.map { ($0["role"].str, $0["clones"].int ?? 1) }) { a, _ in a }
         // A new workspace starts with the team the server proposes (the lead's group).
         lead = original["lead"].truthy ? original["lead"].str : store.defaultTeam["lead"].str
         on = Set(isNew ? store.defaultTeam["members"].strings : members)
@@ -573,8 +573,8 @@ struct WorkspaceEditor: View {
         saving = true
         // The server keeps the lead to one instance (`agents/workspaces.rs`).
         let members = store.roles.map(\.id).filter { on.contains($0) }.map { id -> JSON in
-            let n = slots[id] ?? 1
-            return n > 1 ? JSON.object(["role": JSON(id), "slots": JSON(n)]) : JSON.object(["role": JSON(id)])
+            let n = clones[id] ?? 1
+            return n > 1 ? JSON.object(["role": JSON(id), "clones": JSON(n)]) : JSON.object(["role": JSON(id)])
         }
         // The workspace is saved whole: keep its shared material as saved now.
         let brief = store.workspace(original["id"].str).map { JSON($0.brief) } ?? original["brief"]

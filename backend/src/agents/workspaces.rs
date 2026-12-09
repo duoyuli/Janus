@@ -31,12 +31,12 @@ impl Setting for Workspace {
 pub struct WorkspaceMember {
     pub role: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub slots: Option<i64>,
+    pub clones: Option<i64>,
 }
 
 impl WorkspaceMember {
-    fn slots(&self) -> i64 {
-        self.slots.unwrap_or(1).clamp(1, MAX_SLOTS)
+    fn clones(&self) -> i64 {
+        self.clones.unwrap_or(1).clamp(1, MAX_CLONES)
     }
 }
 
@@ -98,8 +98,8 @@ impl App {
         let mut members = vec![];
         for m in &input.members {
             let role = self.role(&m.role)?;
-            let slots = if role.id == lead { 1 } else { m.slots() };
-            members.push(WorkspaceMember { role: role.id, slots: (slots > 1).then_some(slots) });
+            let clones = if role.id == lead { 1 } else { m.clones() };
+            members.push(WorkspaceMember { role: role.id, clones: (clones > 1).then_some(clones) });
         }
         if !members.iter().any(|m| m.role == lead) {
             bail!("请从成员中选择一个负责人");
@@ -148,13 +148,13 @@ impl App {
     }
 
     /// Snapshot the environment into the run's team. The lead keeps the fixed member id "lead";
-    /// a collaborator role with `slots > 1` expands into multiple independent members that all
+    /// a collaborator role with `clones > 1` expands into multiple independent members that all
     /// record the same `role_id`.
     // @project-doc docs/domains/20261031-agents_and_roles.md#member_snapshot
     pub fn team_for(&self, ws: &Workspace) -> Result<(PathBuf, Vec<Member>)> {
         let mut reserved: std::collections::HashSet<String> = ["lead".to_string()].into_iter().collect();
         for m in &ws.members {
-            if m.role != ws.lead && m.slots() <= 1 {
+            if m.role != ws.lead && m.clones() <= 1 {
                 reserved.insert(if m.role == "lead" { "lead-role".into() } else { m.role.clone() });
             }
         }
@@ -173,12 +173,12 @@ impl App {
                 self.check_lead_runtime(&role.name, &role.connection)?;
             }
             let base = self.role_member(&role, &library, lead)?;
-            let slots = if lead { 1 } else { m.slots() as usize };
+            let clones = if lead { 1 } else { m.clones() as usize };
             let base_id = if role.id == "lead" { "lead-role" } else { role.id.as_str() };
-            for k in 1..=slots {
+            for k in 1..=clones {
                 let (id, name) = if lead {
                     ("lead".to_string(), base.name.clone())
-                } else if slots == 1 {
+                } else if clones == 1 {
                     (base_id.to_string(), base.name.clone())
                 } else {
                     let mut candidate = format!("{base_id}-{k}");
@@ -202,7 +202,7 @@ impl App {
 impl App {
     /// A role as a run member: its agent, model, controls, standing instructions and the library
     /// pinned for the run. The id is the lead's fixed `lead` when `lead` is set, otherwise the
-    /// role's id; a workspace team renames the instances of a role with several slots.
+    /// role's id; a workspace team renames the instances of a role with several clones.
     // @project-doc docs/domains/20261031-agents_and_roles.md#member_snapshot
     pub fn role_member(&self, role: &Role, library: &[crate::library::Item], lead: bool) -> Result<Member> {
         let conn_id = role.connection.as_str();
@@ -235,7 +235,7 @@ impl App {
     }
 }
 
-pub const MAX_SLOTS: i64 = 8;
+pub const MAX_CLONES: i64 = 8;
 
 /// The most a workspace's shared material may hold: it goes into every session's prompt.
 pub const BRIEF_LIMIT: usize = 8000;
@@ -357,8 +357,8 @@ mod workspace_tests {
         let ws = Workspace {
             lead: "pi-lead".into(),
             members: vec![
-                WorkspaceMember { role: "pi-lead".into(), slots: None },
-                WorkspaceMember { role: cannot.id.clone(), slots: None },
+                WorkspaceMember { role: "pi-lead".into(), clones: None },
+                WorkspaceMember { role: cannot.id.clone(), clones: None },
             ],
             ..saved
         };
@@ -368,8 +368,8 @@ mod workspace_tests {
     }
 
     #[test]
-    fn collaborator_slots_expand_with_shared_role_id_and_avoid_id_collisions() {
-        let dir = crate::scratch::dir("workspace-slots");
+    fn collaborator_clones_expand_with_shared_role_id_and_avoid_id_collisions() {
+        let dir = crate::scratch::dir("workspace-clones");
         let app = test_app(&dir);
         app.db
             .put_config(
@@ -389,11 +389,11 @@ mod workspace_tests {
         let ws = app
             .save_workspace(&crate::agents::input(json!({
                 "name": "W", "path": dir.to_string_lossy(), "lead": "lead-r",
-                "members": [{ "role": "lead-r", "slots": 4 }, { "role": "dev", "slots": 3 }, { "role": "dev-1" }]
+                "members": [{ "role": "lead-r", "clones": 4 }, { "role": "dev", "clones": 3 }, { "role": "dev-1" }]
             })))
             .unwrap();
-        assert!(ws.members[0].slots.is_none(), "lead never stores >1 slots");
-        assert_eq!(ws.members[1].slots, Some(3));
+        assert!(ws.members[0].clones.is_none(), "lead never stores >1 clones");
+        assert_eq!(ws.members[1].clones, Some(3));
         let (_, team) = app.team_for(&ws).unwrap();
         let ids: Vec<&str> = team.iter().map(|m| m.id.as_str()).collect();
         assert_eq!(ids, vec!["lead", "dev-1-2", "dev-2", "dev-3", "dev-1"]);

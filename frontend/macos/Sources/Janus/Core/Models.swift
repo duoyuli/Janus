@@ -59,10 +59,9 @@ struct Role: Hashable, Identifiable {
 
 /// A workspace: a folder, its shared material and its team (`backend/src/agents/workspaces.rs`).
 struct Workspace: Hashable, Identifiable {
-    /// A role in the team, and how many instances of it a run gets (the lead has one).
+    /// A role in the team.
     struct Member: Hashable {
         let role: String
-        let slots: Int
     }
 
     let id: String
@@ -86,7 +85,7 @@ struct Workspace: Hashable, Identifiable {
         name = j["name"].str
         path = j["path"].str
         lead = j["lead"].str
-        members = j["members"].array.map { Member(role: $0["role"].str, slots: $0["slots"].int ?? 1) }
+        members = j["members"].array.map { Member(role: $0["role"].str) }
         brief = j["brief"].str
     }
 }

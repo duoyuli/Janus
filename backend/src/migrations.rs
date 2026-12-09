@@ -522,6 +522,11 @@ pub const MIGRATIONS: &[Migration] = &[
         name: "Run 快照里的成员改叫 members，和词汇表、代码里的「成员」一致：已有 Run 的 config.team 改名 config.members",
         steps: &[Step::Custom(steps::runs::snapshot_members_are_members)],
     },
+    Migration {
+        version: 82,
+        name: "工作区成员的分身数改叫 clones，和界面上的「分身」一致：工作区和 Run 快照里工作区成员的 slots 改名 clones",
+        steps: &[Step::Custom(steps::workspaces::workspace_members_have_clones)],
+    },
 ];
 
 /// The data version this build reads and writes.

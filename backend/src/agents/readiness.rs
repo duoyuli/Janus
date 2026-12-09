@@ -306,10 +306,10 @@ pub fn team_line(workspace: &Value, roles: &[Value], lang: Lang) -> String {
     let lead = s(&workspace["lead"]);
     let members = workspace["members"].as_array().cloned().unwrap_or_default();
     let n = members.len();
-    let slots: i64 =
-        members.iter().map(|m| if s(&m["role"]) == lead { 1 } else { m["slots"].as_i64().unwrap_or(1).max(1) }).sum();
-    let count = if slots > n as i64 {
-        tr!(l, "{n} 个数字员工（共 {slots} 个分身）", "Digital employees: {n} · Clones: {slots}")
+    let clones: i64 =
+        members.iter().map(|m| if s(&m["role"]) == lead { 1 } else { m["clones"].as_i64().unwrap_or(1).max(1) }).sum();
+    let count = if clones > n as i64 {
+        tr!(l, "{n} 个数字员工（共 {clones} 个分身）", "Digital employees: {n} · Clones: {clones}")
     } else {
         tr!(l, "{n} 个数字员工", "Digital employees: {n}")
     };
@@ -349,7 +349,7 @@ mod tests {
         assert_eq!(names, [("组9", "组9"), ("组10", "组10"), ("", "No Group")]);
         assert_eq!(groups[2].roles, ["x"]);
         let ws =
-            json!({ "lead": "pm", "members": [{ "role": "pm" }, { "role": "dev", "slots": 3 }], "brief": " 两个字 " });
+            json!({ "lead": "pm", "members": [{ "role": "pm" }, { "role": "dev", "clones": 3 }], "brief": " 两个字 " });
         assert_eq!(team_line(&ws, &roles, Lang::Zh), "2 个数字员工（共 4 个分身） · 有负责人");
         let ws1 = json!({ "lead": "dev", "members": [{ "role": "dev" }] });
         assert_eq!(team_line(&ws1, &roles, Lang::En), "Digital employees: 1 · Lead: 开发");

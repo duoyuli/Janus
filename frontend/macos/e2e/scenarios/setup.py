@@ -304,7 +304,7 @@ def setup_editors(ctx, c):
     # The shared material has a sheet of its own, apart from the team's.
     st = ctx.app.do("brief setup", "shot brief-editor")
     served = ctx.api("GET", "/api/setup")["limits"]
-    c(st["setupLimits"] == served == {"slots": 8, "brief": 8000},
+    c(st["setupLimits"] == served == {"clones": 8, "brief": 8000},
       f"应用：分身数和共享资料长度的上限是服务端给的（{st['setupLimits']}）")
     c(st.get("editingBrief") == "setup" and st.get("editingWorkspace") is None and _drawn(ctx, "brief-editor"),
       "应用：共享资料在单独的表单里编辑，不打开工作区设置（brief-editor.png）")

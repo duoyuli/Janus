@@ -424,7 +424,7 @@ pub fn setup(mut connections: Vec<Value>, mut roles: Vec<Value>, mut workspaces:
     json!({
         "connections": connections, "roles": roles, "workspaces": workspaces, "team": team,
         "onboarding": onboarding, "roleGroups": role_groups,
-        "limits": { "slots": agents::MAX_SLOTS, "brief": agents::BRIEF_LIMIT },
+        "limits": { "clones": agents::MAX_CLONES, "brief": agents::BRIEF_LIMIT },
     })
 }
 

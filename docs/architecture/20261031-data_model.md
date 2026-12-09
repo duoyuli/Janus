@@ -98,7 +98,7 @@ $JANUS_HOME（默认 ~/.janus，权限 0700）
 - **执行时机**：服务启动时 `Db::open` 对数据版本 0 的库（新库或有迁移之前的库）先建出版本 0 的表（`BASELINE`），再按顺序执行版本号大于当前版本的迁移（`migrations::upgrade`）。版本 0 以后的库不再执行 `BASELINE`，否则迁移删掉的表会被重新建出来。每条迁移在一个事务中执行并写入自己的版本号，失败时回滚，服务不启动。新数据库同样从 0 执行到最新，不需要备份。
 - **备份**：库里已有数据时，升级前用 `VACUUM INTO` 复制到 `<Janus home>/backups/janus-v<旧版本>-<毫秒时间>.db`，只保留最近 5 份。日志写明从哪个版本升到哪个版本、每条迁移改了几处和备份位置。
 - **更新的数据**：数据版本高于当前版本时拒绝打开，提示升级 Janus 或从 `backups/` 恢复。
-- **迁移的写法**：`MIGRATIONS` 中每条是一个版本号、一句说明和若干步骤。`Sql` 改表结构；`Add` 加字段，旧对象取给定的默认值（已有这个字段的不变）；`Drop` 删字段；其他情况（改名、由其他字段算出的默认值、改类型）用 `Custom` 函数；`Sql` 的语句和 `Custom` 函数都写在 `backend/src/migrations/steps/` 中它所改的那部分的文件里（`roles`、`agents`、`library`、`memories`、`runs`、`settings`、`steward`），业务模块只保留当前的逻辑。步骤要用到的旧格式和旧规则（页放在哪、提交怎样写）抄进步骤自己的文件，不调用业务模块：业务代码以后改了，已有的迁移做的事也不变；也要改 Janus home 中文件的（凭据、移动目录）用 `Home`，它拿到那个数据版本时的 Janus home，`--dry-run` 时拿不到、不改文件；一个版本做的事被后来的版本整个撤销、中间也没有迁移读它时，步骤改为 `UndoneBy(后来的版本)`，编号和说明保留。字段步骤的目标是某类设置对象（`Target::Config(kind)`）或 Run 快照中的每个成员（`Target::RunMember`），重复执行不会再改动。事件记录发生了什么，迁移只给它改名：移动目录时把事件里的旧路径改成新路径（`backend/src/migrations/relocate.rs` 的 `Relocation`，以及版本 77），事件类型、字段或取值改名时跟着改（版本 53 的管家、版本 77 的 `output.created`），读取代码只认现在的名字。
+- **迁移的写法**：`MIGRATIONS` 中每条是一个版本号、一句说明和若干步骤。`Sql` 改表结构；`Add` 加字段，旧对象取给定的默认值（已有这个字段的不变）；`Drop` 删字段；其他情况（改名、由其他字段算出的默认值、改类型）用 `Custom` 函数；`Sql` 的语句和 `Custom` 函数都写在 `backend/src/migrations/steps/` 中它所改的那部分的文件里（`roles`、`agents`、`library`、`memories`、`runs`、`settings`、`steward`、`workspaces`），业务模块只保留当前的逻辑。步骤要用到的旧格式和旧规则（页放在哪、提交怎样写）抄进步骤自己的文件，不调用业务模块：业务代码以后改了，已有的迁移做的事也不变；也要改 Janus home 中文件的（凭据、移动目录）用 `Home`，它拿到那个数据版本时的 Janus home，`--dry-run` 时拿不到、不改文件；一个版本做的事被后来的版本整个撤销、中间也没有迁移读它时，步骤改为 `UndoneBy(后来的版本)`，编号和说明保留。字段步骤的目标是某类设置对象（`Target::Config(kind)`）或 Run 快照中的每个成员（`Target::RunMember`），重复执行不会再改动。事件记录发生了什么，迁移只给它改名：移动目录时把事件里的旧路径改成新路径（`backend/src/migrations/relocate.rs` 的 `Relocation`，以及版本 77），事件类型、字段或取值改名时跟着改（版本 53 的管家、版本 77 的 `output.created`），读取代码只认现在的名字。
 - **登记的结构**：`data_shape.rs` 登记每类设置对象的必填和可选字段（`connection` 另外允许 Agent 类型目录中登录方式的普通字段），资源库对象和 Run 快照成员按读回再写出必须不变检查。Agent 连接改成结构体之前写下的记录留作样本（`backend/testdata/connections.json`，各种类型的每种登录方式、私有变量、检查中、失败和通过、登录中和已登录），测试它们经 `Connection` 读回再写出不变，设置接口返回的仍是原来的字段。测试中每次 `put_config` 都按它检查；`janus migrate --dry-run` 在库的副本上执行升级，列出每条迁移改了几处和仍不符合当前结构的对象，不修改原库。
 - **快照**：表结构和登记的字段记在 `backend/testdata/data_shape.json`（`janus migrate --shape` 生成，`just data-shape` 写入）。按结构体读写的种类（`steward`、`steward_source`、`loop`、`library_item`、`library_source`）没有登记的字段，快照记它们样本的字段路径（`typedKinds`）：`data_shape.rs` 为每种写一份样本（可选的部分都填上，枚举的每个变体各一份），按结构体读回再写出，记下得到的全部字段路径，所以加、删、改名字段都会改变快照。样本读不出来（结构体多了必填字段）时快照失败，按新结构补上样本。结构变了但数据版本没变时测试失败，提示先加迁移。
 
@@ -187,6 +187,7 @@ $JANUS_HOME（默认 ~/.janus，权限 0700）
 | 79 | 交付的每条证据把所属子任务写进 `task` 字段，`text` 只留证据本身；已有交付里以「任务 id：」开头的证据把 id 移进字段，没有 id 的保持原样（`delivery_evidence_names_its_task`） |
 | 80 | 每个完成的独立验证都在 `task.succeeded` 里记下 `verdict`，应用只读它；2026-11-18 之前没记的，按当时的规则补上：结论前最后一版验收标准（`orchestration.accepted`，返工的 `task.reopened` 改过的以它为准）里有没达到的检查、或检查少于标准时为 `rejected`，否则为 `approved`（`verifications_record_their_verdict`） |
 | 81 | Run 快照里的成员从 `config.team` 改名 `config.members`，和词汇表、代码里的「成员」一致（`snapshot_members_are_members`） |
+| 82 | 工作区成员的分身数从 `slots` 改名 `clones`，和界面上的「分身」一致；工作区和 Run 快照里的工作区（`config.workspace.members`）一起改（`workspace_members_have_clones`） |
 
 <a id="snapshots"></a>
 ## Run 快照

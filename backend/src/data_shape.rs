@@ -74,7 +74,7 @@ pub const SHAPES: &[Shape] = &[
 ];
 
 /// Fields of a workspace's member entries.
-const MEMBER_ENTRY: (&[&str], &[&str]) = (&["role"], &["slots"]);
+const MEMBER_ENTRY: (&[&str], &[&str]) = (&["role"], &["clones"]);
 
 /// The plain fields the agent catalog lets a connection store (e.g. `source`, `baseUrl`).
 fn connection_fields() -> Vec<String> {

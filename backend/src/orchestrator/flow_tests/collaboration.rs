@@ -1,6 +1,6 @@
 //! End-to-end tests for the multi-agent collaboration improvements (`C-01`..`C-13`): event-driven
 //! `wait` + live task pulse, structured `handoff`, multi-step loop detection, Lead edit
-//! conflict/stale tracking, role `slots` + concurrency cap, observational token budget, collaborator
+//! conflict/stale tracking, role `clones` + concurrency cap, observational token budget, collaborator
 //! split proposals, and abnormal-session usage capture. Verification and rework (verdicts,
 //! targeted context, warm session continuation) are in `rework.rs`.
 
@@ -167,10 +167,10 @@ async fn alternating_tool_loops_and_lead_edit_conflicts_reach_the_board() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn role_slots_and_concurrency_cap_schedule_parallel_work_safely() {
+async fn role_clones_and_concurrency_cap_schedule_parallel_work_safely() {
     // Cap concurrent attempts at 2 while 3 tasks (`dev-1`, `dev-2`, `qa`) are ready at once.
     let h = harness_with(
-        "collab-slots-cap",
+        "collab-clones-cap",
         &[("lead", false), ("dev", true), ("qa", true)],
         json!({ "T1": ["busy-tool"], "T2": ["busy-tool"], "T3": ["ok"] }),
         |c| c.max_concurrent_attempts = 2,
@@ -184,12 +184,12 @@ async fn role_slots_and_concurrency_cap_schedule_parallel_work_safely() {
             "lead": "lead",
             "members": [
                 { "role": "lead" },
-                { "role": "dev", "slots": 2 },
-                { "role": "qa", "slots": 1 }
+                { "role": "dev", "clones": 2 },
+                { "role": "qa", "clones": 1 }
             ]
         })))
         .unwrap();
-    assert_eq!(ws.members[1].slots, Some(2));
+    assert_eq!(ws.members[1].clones, Some(2));
 
     let run = start(
         &h,

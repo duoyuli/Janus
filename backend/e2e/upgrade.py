@@ -347,8 +347,10 @@ def upgrade_from(tag, tmp, new_bin, latest, current_seeds, dump):
             w["lead"] = current_id(w["lead"])
             for m in w["members"]:
                 m["role"] = current_id(m["role"])
+                if "slots" in m:  # Data version 82 calls a collaborator's clones `clones`.
+                    m["clones"] = m.pop("slots")
         stored = [{k: v for k, v in w.items() if k not in served} for w in setup["workspaces"]]
-        check(stored == renamed, "工作区除了默认数字员工的新 id 外不变")
+        check(stored == renamed, "工作区除了默认数字员工的新 id 和分身数的名字外不变")
         db = sqlite3.connect(home_db(home))
         members = json.loads(db.execute("SELECT config FROM runs WHERE id = 'run-old'").fetchone()[0])["members"]
         worktree = json.loads(db.execute("SELECT config FROM runs WHERE id = 'run-wt'").fetchone()[0])["worktree"]

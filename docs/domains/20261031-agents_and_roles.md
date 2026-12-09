@@ -234,7 +234,7 @@ lead: false
 | 字段 | 说明 |
 | --- | --- |
 | `path` | 工作目录，必须存在，保存为规范化的绝对路径 |
-| `members` | 成员列表，每项是 `{role: <角色 id>, slots?: <并发实例数>}`；协作者的 `slots` 范围 1 到 8（默认 1），负责人固定为 1 |
+| `members` | 成员列表，每项是 `{role: <角色 id>, clones?: <分身数>}`；协作者的 `clones` 范围 1 到 8（默认 1，`MAX_CLONES`），负责人固定为 1 |
 | `lead` | 负责人的角色 id，必须在成员中 |
 | `name` | 默认取目录名 |
 | `brief` | 共享资料，见[工作区共享资料](#workspace_brief)；最多 8000 个字符（`BRIEF_LIMIT`），保存时去掉首尾空白 |
@@ -244,7 +244,7 @@ lead: false
 - 负责人必须是开启了「可以担任负责人」（角色字段 `lead`）并绑定提供 `/goal` 的 Agent（Claude Code 或 Codex）的角色，见[能担任负责人的 Agent](#lead_capable) 和[目标模式](20261031-goal_mode.md#lead_role)。
 - 除负责人外至少还要有一名成员。
 - Run 创建时，负责人的成员 id 变为 `lead`；如果某个角色的 id 本身是 `lead` 但不是负责人，改为 `lead-role`。
-- 协作者 `slots > 1` 时，`team_for` 把它展开为多个独立的 `Member` 实例（例如 `<id>-1`、`<id>-2`，若与工作区中已有角色 id 冲突则顺延后缀），各自拥有独立的看板身份和资源快照目录，但共享同一个 `role_id`，统计仍归到原角色。见 [ADR：角色并发槽位与全局并发上限](../decisions/20261118-role_slots_and_concurrency_cap.md)。
+- 协作者 `clones > 1` 时，`team_for` 把它展开为多个独立的 `Member` 实例（例如 `<id>-1`、`<id>-2`，若与工作区中已有角色 id 冲突则顺延后缀），各自拥有独立的看板身份和资源快照目录，但共享同一个 `role_id`，统计仍归到原角色。见 [ADR：角色并发槽位与全局并发上限](../decisions/20261118-role_slots_and_concurrency_cap.md)。
 
 <a id="workspace_brief"></a>
 ### 工作区共享资料

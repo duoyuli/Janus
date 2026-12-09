@@ -511,7 +511,7 @@ class Ctx:
         """Until run `run_id`'s session is open and waits for the person to speak first."""
         wait(lambda: self.run(run_id).has("agent.status", data__phase="waiting_for_input"), what, 60)
 
-    def team(self, name, lead="codex", members=("m1",), script=None, files=None, brief="", slots=None, fake_files=(), member_kind="claude"):
+    def team(self, name, lead="codex", members=("m1",), script=None, files=None, brief="", clones=None, fake_files=(), member_kind="claude"):
         """A workspace with a lead on a stand-in `lead` adapter (codex or claude) and collaborators
         on the stand-in `member_kind` adapter (Claude Code unless told), all the scripted agent
         sharing one FAKE_DIR. Role ids are `<name>-<member>`."""
@@ -537,7 +537,7 @@ class Ctx:
                 "id": f"{name}-{m}", "name": f"{name} {m}", "desc": f"{m} 的职责", "connection": member_conn["id"]})["id"]
         ws = self.api("POST", "/api/setup/workspaces", {
             "id": name, "name": name, "path": repo, "lead": lead_role["id"], "brief": brief,
-            "members": [{"role": lead_role["id"]}] + [dict({"role": r}, **({"slots": slots[m]} if slots and m in slots else {})) for m, r in roles.items()]})
+            "members": [{"role": lead_role["id"]}] + [dict({"role": r}, **({"clones": clones[m]} if clones and m in clones else {})) for m, r in roles.items()]})
         return Team(self, name, fake, repo, ws, roles, lead_conn, member_conn)
 
 
