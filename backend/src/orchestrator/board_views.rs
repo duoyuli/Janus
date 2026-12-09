@@ -135,7 +135,7 @@ impl App {
                     out.push(tr!(lang, "  独立证据：\n{evidence}", "  Its own evidence:\n{evidence}"));
                 }
             }
-            if let Some(f) = st.last_verification.get(&v.def.id).filter(|_| v.status() != TaskStatus::Succeeded) {
+            if let Some(f) = verification_output(&events, &v.def.id).filter(|_| v.status() != TaskStatus::Succeeded) {
                 out.push(tr!(lang, "  没通过核对：\n{f}", "  Failed its check:\n{f}"));
             }
         }
@@ -147,7 +147,7 @@ impl App {
                 "The lead's revisions (these stand): {amendments}"
             ));
         }
-        if let Some(v) = st.last_verification.get(task).filter(|_| t.status() != TaskStatus::Succeeded) {
+        if let Some(v) = verification_output(&events, task).filter(|_| t.status() != TaskStatus::Succeeded) {
             out.push(tr!(lang, "最近一次没通过验收核对：\n{v}", "Last failed acceptance check:\n{v}"));
         }
         if let Some(e) = events
@@ -346,8 +346,13 @@ impl App {
     }
 }
 
-/// Why a task's last result did not pass its acceptance check, one line per gap.
-pub(super) fn verification_output(run: &Run, task: &str) -> String {
-    let st = run.st.lock().unwrap();
-    st.last_verification.get(task).cloned().unwrap_or_default()
+/// Why `task`'s last result did not pass its acceptance check, one line per gap; none once a later
+/// result passed or the task was sent back. Read from the events, so a restart keeps it.
+fn verification_output(events: &[Event], task: &str) -> Option<String> {
+    let last = events.iter().rev().filter(|e| e.task.as_deref() == Some(task)).find(|e| {
+        matches!(e.kind(), EventKind::VerificationFailed | EventKind::VerificationPassed | EventKind::TaskReopened)
+    })?;
+    let failures =
+        last.data.as_ref().filter(|_| last.kind() == EventKind::VerificationFailed)?["failures"].as_array()?;
+    Some(failures.iter().filter_map(Value::as_str).map(|f| format!("- {f}")).collect::<Vec<_>>().join("\n"))
 }

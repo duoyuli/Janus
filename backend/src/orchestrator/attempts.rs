@@ -53,7 +53,9 @@ impl App {
     /// run; left alone when the lead cancelled or retried it meanwhile.
     async fn attempt_failed(&self, run: &Run, id: &str, n: i64, attempt_id: &str, err: &anyhow::Error) {
         let msg = format!("{err:#}");
-        let verification = err.downcast_ref::<VerificationFailed>().is_some();
+        // Why its result did not pass its acceptance check, when that is what ended it.
+        let failures = err.downcast_ref::<VerificationFailed>().map(|v| v.0.clone());
+        let verification = failures.is_some();
         // An attempt that will be tried again waits a moment first, still holding its task: a
         // cancel or retry by the lead meanwhile is seen below as usual (AT-10).
         let retrying = !verification && {
@@ -148,7 +150,10 @@ impl App {
                     if verification { format!("{id} 验证没有通过，交给负责人决定") } else { format!("{id} 已用完尝试次数，交给负责人处理") },
                 )
                 .task(id)
-                .data(json!({ "error": msg, "maxAttempts": max_attempts, "reason": if verification { "verification" } else { "attempts" } })),
+                .data(json!({
+                    "error": msg, "maxAttempts": max_attempts,
+                    "reason": if verification { "verification" } else { "attempts" }, "failures": failures.unwrap_or_default(),
+                })),
             );
         }
     }
@@ -762,11 +767,6 @@ impl App {
         let summary = Summary::of(&def.accept, &result.checks);
         if !failures.is_empty() {
             let message = failures.join("；");
-            run.st
-                .lock()
-                .unwrap()
-                .last_verification
-                .insert(id.to_string(), failures.iter().map(|f| format!("- {f}")).collect::<Vec<_>>().join("\n"));
             self.db.insert_verification(&VerificationRow {
                 run_id: &run.id,
                 task: id,
@@ -783,7 +783,7 @@ impl App {
                     .attempt(n)
                     .data(json!({ "attemptId": attempt_id, "failures": failures, "checks": result.checks, "acceptance": summary })),
             );
-            return Err(VerificationFailed(message).into());
+            return Err(VerificationFailed(failures).into());
         }
         self.db.insert_verification(&VerificationRow {
             run_id: &run.id,

@@ -175,3 +175,37 @@ async fn a_verification_knows_whether_the_files_changed_since_the_result() {
     finish_lead(&h);
     let _ = std::fs::remove_dir_all(&h.dir);
 }
+
+/// Why a result did not pass its acceptance check reaches the lead with the failure, stays on the
+/// task's detail across a restart, and is gone once the lead sends the task back.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_failed_check_is_told_kept_and_cleared_by_a_retry() {
+    let h = harness("check-kept", &[("lead", false), ("m1", true)], json!({ "T1": ["unmet", "unmet", "hold:t1"] }));
+    let run = start(&h, json!([task("T1", "m1", json!({}))])).await;
+    wait_until(&h.app, &run, "T1 failed", |e| task_event(e, "task.failed", "T1")).await;
+    let failed =
+        events(&h.app, &run).into_iter().rfind(|e| task_event(std::slice::from_ref(e), "task.failed", "T1")).unwrap();
+    let d = failed.data.unwrap();
+    assert_eq!(d["reason"], "verification", "{d}");
+    let gap = d["failures"][0].as_str().unwrap().to_string();
+    let (board, _) = tool(&h.app, &run, "lead", "wait", json!({ "timeout_sec": 1 })).await;
+    assert!(board.contains("[没通过验收] T1") && board.contains(&format!("- {gap}")), "{board}");
+
+    stop(&h.app).await;
+    let app = served_app(&h.dir, |_| {});
+    app.recover().unwrap();
+    app.resume_run(&run).await.unwrap();
+    let (detail, _) = tool(&app, &run, "lead", "board", json!({ "task": "T1" })).await;
+    assert!(detail.contains("最近一次没通过验收核对") && detail.contains(&format!("- {gap}")), "{detail}");
+
+    let (text, err) = tool(&app, &run, "lead", "retry", json!({ "task": "T1", "session": "new" })).await;
+    assert!(!err, "{text}");
+    wait_until(&app, &run, "T1 again", |e| {
+        e.iter().filter(|e| e.kind.as_str() == "attempt.started" && e.task.as_deref() == Some("T1")).count() >= 2
+    })
+    .await;
+    let (detail, _) = tool(&app, &run, "lead", "board", json!({ "task": "T1" })).await;
+    assert!(!detail.contains("最近一次没通过验收核对"), "sent back, the old check is not this result's: {detail}");
+    app.run(&run).unwrap().st.lock().unwrap().status = RunStatus::Cancelled;
+    let _ = std::fs::remove_dir_all(&h.dir);
+}

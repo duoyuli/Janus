@@ -1,7 +1,6 @@
 //! The board messages the lead reads: which board events wake or end its `wait`, and each event as
 //! one entry in the lead's words.
 
-use super::board_views::verification_output;
 use super::*;
 use crate::lang::{Lang, tr};
 
@@ -211,7 +210,13 @@ pub(super) fn board_entry(run: &Run, e: &Event) -> Option<String> {
             )
         }
         EventKind::TaskFailed if d["reason"] == "verification" => {
-            let output = verification_output(run, task).lines().map(|l| format!("\n  {l}")).collect::<String>();
+            let output = d["failures"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter_map(Value::as_str)
+                .map(|f| format!("\n  - {f}"))
+                .collect::<String>();
             tr!(
                 lang,
                 "- [没通过验收] {it}· {name} 交的结果有标准没达到：{output}",

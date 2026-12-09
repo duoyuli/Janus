@@ -366,14 +366,15 @@ pub(super) fn release_prompt(lang: crate::lang::Lang) -> &'static str {
     )
 }
 
-/// The agent finished but a verification command failed. Running the same command against a new
-/// session rarely changes the outcome (the command may not fit the workspace), so the lead decides.
+/// The agent finished but its result did not pass its acceptance check, with each gap. Running the
+/// same check against a new session rarely changes the outcome (the command may not fit the
+/// workspace), so the lead decides.
 #[derive(Debug)]
-pub(super) struct VerificationFailed(pub(super) String);
+pub(super) struct VerificationFailed(pub(super) Vec<String>);
 
 impl std::fmt::Display for VerificationFailed {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "验证失败：{}", self.0)
+        write!(f, "验证失败：{}", self.0.join("；"))
     }
 }
 
@@ -731,8 +732,6 @@ pub(super) struct RunState {
     /// Messages for an agent that had no open session, by agent; delivered with its next session
     /// (one about a task, with that task's).
     pub(super) notes: HashMap<String, Vec<Note>>,
-    /// Why each task's last result did not pass its acceptance check, for the lead.
-    pub(super) last_verification: HashMap<String, String>,
     /// What each running task's session handed in with `janus.submit` or `janus.ask`, until its
     /// turn ends and the attempt takes it (`hand_in`).
     pub(super) handed: HashMap<String, hand_in::Handed>,
