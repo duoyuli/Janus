@@ -297,3 +297,72 @@ async fn a_cancelled_last_task_leaves_the_newest_reply_delivered() {
     std::fs::write(h.dir.join("fake/go"), "").unwrap();
     let _ = std::fs::remove_dir_all(&h.dir);
 }
+
+/// A round after delivery in which the lead hands out more work: the subtask finishing while the
+/// lead is still in its turn delivers nothing (the last report is not this round's); the round is
+/// delivered once, when the lead ends its turn (TA-01).
+#[tokio::test(flavor = "multi_thread")]
+async fn a_round_after_delivery_is_delivered_when_the_lead_ends_it() {
+    let h = harness(
+        "deliver-round",
+        // A read-only collaborator: the round changes no file, its subtask's result is what is new.
+        &[("lead", false), ("m1", false)],
+        json!({ "T1": ["ok"], "T2": ["ok"], "unknown": ["hold:round-go"] }),
+    );
+    let run = delivered(&h).await;
+    act(&h, &run, json!({ "type": "message", "agent": "lead", "text": "再做一件事" }));
+    wait_until(&h.app, &run, "the follow-up prompt", |e| {
+        e.iter().any(|x| {
+            x.kind.as_str() == "session.prompt" && x.data.as_ref().is_some_and(|d| d["prompt"] == "再做一件事")
+        })
+    })
+    .await;
+    let (text, err) =
+        tool(&h.app, &run, "lead", "orchestrate", json!({ "tasks": [task("T2", "m1", json!({}))] })).await;
+    assert!(!err, "{text}");
+    wait_until(&h.app, &run, "T2", |e| task_event(e, "task.succeeded", "T2")).await;
+    tokio::time::sleep(Duration::from_millis(500)).await;
+    assert_eq!(deliveries(&h, &run), 1, "the lead's round is still going");
+    std::fs::write(h.dir.join("fake/round-go"), "").unwrap();
+    wait_until(&h.app, &run, "the round delivered", |e| {
+        e.iter().filter(|x| x.kind.as_str() == "run.delivered").count() == 2
+    })
+    .await;
+    wait_status(&h.app, &run, "delivered").await;
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    assert_eq!(deliveries(&h, &run), 2, "delivered once");
+    let second =
+        events(&h.app, &run).into_iter().filter(|e| e.kind.as_str() == "run.delivered").nth(1).unwrap().data.unwrap();
+    let tasks: Vec<&str> = second["acceptance"].as_array().unwrap().iter().filter_map(|a| a["task"].as_str()).collect();
+    assert_eq!(tasks, ["T2"], "{second}");
+    let _ = std::fs::remove_dir_all(&h.dir);
+}
+
+/// A collaborator asks during a round after delivery and the lead's agent then exits: nobody is on
+/// the board any more, so the question goes to the person instead of waiting forever (TA-02).
+#[tokio::test(flavor = "multi_thread")]
+async fn a_question_left_by_a_lead_that_exited_mid_round_goes_to_the_person() {
+    let h = harness(
+        "deliver-round-exit",
+        &[("lead", false), ("m1", true)],
+        json!({ "T1": ["ok"], "T2": ["ask"], "unknown": ["hold:round-go"] }),
+    );
+    let run = delivered(&h).await;
+    act(&h, &run, json!({ "type": "message", "agent": "lead", "text": "再做一件事" }));
+    wait_until(&h.app, &run, "the follow-up prompt", |e| {
+        e.iter().any(|x| {
+            x.kind.as_str() == "session.prompt" && x.data.as_ref().is_some_and(|d| d["prompt"] == "再做一件事")
+        })
+    })
+    .await;
+    let (text, err) =
+        tool(&h.app, &run, "lead", "orchestrate", json!({ "tasks": [task("T2", "m1", json!({}))] })).await;
+    assert!(!err, "{text}");
+    wait_until(&h.app, &run, "T2's question", |e| task_event(e, "question.asked", "T2")).await;
+    assert!(!task_event(&events(&h.app, &run), "question.escalated", "T2"), "the lead is on the board");
+    let conn = h.app.run(&run).unwrap().st.lock().unwrap().conns.get(&SessionKey::Lead).cloned().unwrap();
+    conn.kill().await;
+    wait_until(&h.app, &run, "the question handed to the person", |e| task_event(e, "question.escalated", "T2")).await;
+    std::fs::write(h.dir.join("fake/round-go"), "").unwrap();
+    let _ = std::fs::remove_dir_all(&h.dir);
+}

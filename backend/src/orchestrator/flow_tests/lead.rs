@@ -596,3 +596,27 @@ async fn a_lead_that_keeps_breaking_off_stops() {
     assert_eq!(status(&h.app, &run), "failed");
     let _ = std::fs::remove_dir_all(&h.dir);
 }
+
+/// A round after delivery is watched like the goal: a lead that goes quiet in it is reported to the
+/// person even though no subtask runs (TA-09).
+#[tokio::test(flavor = "multi_thread")]
+async fn a_lead_silent_in_a_round_after_delivery_is_reported() {
+    let h = harness_with(
+        "leadstall-round",
+        &[("lead", false), ("m1", true)],
+        json!({ "unknown": ["hold:round-go"] }),
+        |c| c.stall_after = Duration::from_secs(1),
+    );
+    finish_lead(&h);
+    let run =
+        h.app.create_run(NewRun { goal: "测试".into(), workspace: "ws".into(), ..Default::default() }).await.unwrap();
+    wait_delivered(&h.app, &run).await;
+    let stalls = |e: &[Event]| {
+        e.iter().filter(|e| e.kind.as_str() == "lead.stalled" && e.data.as_ref().unwrap()["resolved"] != true).count()
+    };
+    let before = stalls(&events(&h.app, &run));
+    act(&h, &run, json!({ "type": "message", "agent": "lead", "text": "再做一件事" }));
+    wait_until(&h.app, &run, "a stall in the round", |e| stalls(e) > before).await;
+    std::fs::write(h.dir.join("fake/round-go"), "").unwrap();
+    let _ = std::fs::remove_dir_all(&h.dir);
+}

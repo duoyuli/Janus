@@ -760,7 +760,7 @@ impl RunState {
 /// What the run knows about its lead.
 #[derive(Default)]
 pub(super) struct LeadState {
-    pub(super) goal: LeadGoal,
+    pub(super) phase: LeadPhase,
     /// The lead's agent reports its `/goal` active: it keeps working between prompts until the
     /// goal settles (Codex), so the session is followed after a prompt returns.
     pub(super) goal_active: bool,
@@ -792,23 +792,30 @@ impl LeadState {
     /// a message. Otherwise nobody does, so questions go to the person and nothing is pushed.
     // @project-doc docs/domains/20261031-goal_mode.md#question_routing
     pub(super) fn on_duty(&self) -> bool {
-        !self.goal.ended() || self.in_turn
+        !self.phase.ended() || self.in_turn
     }
 }
 
-/// How far the lead's goal is: still worked on, done with the summary it delivered, or ended
-/// because its session broke off.
+/// Where the lead's goal stands. The scheduler delivers only what a turn of the lead ended with
+/// (`Ready`); a round after delivery stays `Delivered` while the lead works on it, so a subtask
+/// finishing meanwhile does not deliver the last round's report again.
+// @project-doc docs/domains/20261031-run_lifecycle.md#delivery_conditions
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub(super) enum LeadGoal {
+pub(super) enum LeadPhase {
+    /// The first goal is being worked on.
     #[default]
-    Working,
-    Done(String),
+    Pursuing,
+    /// A turn of the lead ended with this report, to deliver once no subtask runs.
+    Ready(String),
+    /// This report was delivered; a later round is delivered when the lead's turn says so.
+    Delivered(String),
+    /// The lead's session broke off before its goal was done.
     Failed(String),
 }
 
-impl LeadGoal {
+impl LeadPhase {
     pub(super) fn ended(&self) -> bool {
-        *self != LeadGoal::Working
+        *self != LeadPhase::Pursuing
     }
 }
 

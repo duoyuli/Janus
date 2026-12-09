@@ -155,6 +155,9 @@ impl App {
     pub(super) async fn execute(self: &Arc<Self>, run: &Arc<Run>) -> Result<()> {
         enum Outcome {
             Deliver,
+            /// A round after delivery is over without a report of its own (the lead's session
+            /// ended mid-round): its subtasks are delivered when anything ran since the delivery.
+            Settled,
             /// Goal mode: the lead's session broke off; the person continues the run to restart it.
             LeadFailed(String),
             Paused,
@@ -224,14 +227,13 @@ impl App {
                 // The lead decides what a failure means (it reads it on the board), so nothing
                 // waits for the person; the run ends once the lead is done and no task is running
                 // or can still start.
-                let outcome = if let (true, LeadGoal::Failed(err)) = (finished, &st.lead.goal) {
-                    Outcome::LeadFailed(err.clone())
-                } else if finished && st.lead.goal.ended() {
-                    Outcome::Deliver
-                } else if !active && starts.is_empty() && st.paused() {
-                    Outcome::Paused
-                } else {
-                    Outcome::Running
+                // A round after delivery is the lead's turn to end: it delivers it (`Ready`).
+                let outcome = match (&st.lead.phase, finished) {
+                    (LeadPhase::Failed(err), true) => Outcome::LeadFailed(err.clone()),
+                    (LeadPhase::Ready(_), true) => Outcome::Deliver,
+                    (LeadPhase::Delivered(_), true) if !st.lead.in_turn => Outcome::Settled,
+                    _ if !active && starts.is_empty() && st.paused() => Outcome::Paused,
+                    _ => Outcome::Running,
                 };
                 (starts, blocked, outcome)
             };
@@ -275,6 +277,13 @@ impl App {
             match outcome {
                 Outcome::Deliver => {
                     self.deliver(run);
+                    return Ok(());
+                }
+                Outcome::Settled => {
+                    let status = run.st.lock().unwrap().status;
+                    if !matches!(status, RunStatus::Delivered | RunStatus::Accepted) {
+                        self.deliver(run);
+                    }
                     return Ok(());
                 }
                 Outcome::LeadFailed(err) => {
@@ -553,9 +562,9 @@ impl App {
                 }
                 files.into_iter().collect()
             });
-            // The lead reports how the goal went, in its last message.
-            let report = match &st.lead.goal {
-                LeadGoal::Done(text) => LeadReport::of(text),
+            // The lead reports how the goal went, in the last message of the turn that ended it.
+            let report = match &st.lead.phase {
+                LeadPhase::Ready(text) => LeadReport::of(text),
                 _ => LeadReport::default(),
             };
             let merge = match &merge {
@@ -578,6 +587,12 @@ impl App {
                 "merge": merge,
             })
         };
+        {
+            let mut st = run.st.lock().unwrap();
+            if let LeadPhase::Ready(text) = &st.lead.phase {
+                st.lead.phase = LeadPhase::Delivered(text.clone());
+            }
+        }
         self.emit(run, ev(EventKind::RunDelivered, "janus", "负责人完成了目标，交付结果已准备好").data(result));
         self.set_status(run, RunStatus::Delivered);
         if let Some((_, Some(hand))) = merge

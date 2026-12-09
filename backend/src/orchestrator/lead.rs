@@ -63,7 +63,7 @@ impl App {
         let token = random_token()?;
         {
             let mut st = run.st.lock().unwrap();
-            st.lead.goal = LeadGoal::Working;
+            st.lead.phase = LeadPhase::Pursuing;
             // Changes already in the directory are not this run's: a task's diff starts from here.
             if run.git && st.last_diff.is_empty() {
                 st.last_diff = working_diff(&run.cwd, "HEAD", &[]);
@@ -100,7 +100,7 @@ impl App {
                 }
                 let worked = since.is_none_or(|seq| app.lead_worked_since(&r, seq));
                 let again =
-                    worked && err.downcast_ref::<GoalRefused>().is_none() && !r.st.lock().unwrap().lead.goal.ended();
+                    worked && err.downcast_ref::<GoalRefused>().is_none() && !r.st.lock().unwrap().lead.phase.ended();
                 let error = format!("{err:#}");
                 let text = if again {
                     format!(
@@ -138,23 +138,23 @@ impl App {
                 return;
             }
             let done = match outcome {
-                Ok(text) => LeadGoal::Done(app.lead_report(&r, &text)),
+                Ok(text) => LeadPhase::Ready(app.lead_report(&r, &text)),
                 Err(err) if err.downcast_ref::<Cancelled>().is_some() => return,
-                Err(err) => LeadGoal::Failed(format!("{err:#}")),
+                Err(err) => LeadPhase::Failed(format!("{err:#}")),
             };
             // The lead sets this when its first goal completes, while the session stays open for
             // conversation. Do not replace the delivered summary with a later chat reply.
             let first = {
                 let mut st = r.st.lock().unwrap();
-                if !st.lead.goal.ended() {
-                    st.lead.goal = done;
+                if !st.lead.phase.ended() {
+                    st.lead.phase = done;
                     true
                 } else {
                     false
                 }
             };
             if first {
-                app.escalate_open_questions(&r);
+                app.lead_off_turn(&r);
             } else {
                 // The conversation after delivery ended (the agent exited): nothing listens in
                 // this run any more, so it leaves memory once no driver is left, and the next
@@ -195,11 +195,21 @@ impl App {
     }
 
     /// A turn that is not a new goal delivers the run again when it worked on files after a
-    /// delivery, or resolved what stopped bringing its result back.
+    /// delivery, handed out or sent back subtasks since, or resolved what stopped bringing its
+    /// result back.
     // @project-doc docs/domains/20261031-run_lifecycle.md#delivery_conditions
     fn delivers_again(&self, run: &Run) -> bool {
         let resolving = run.st.lock().unwrap().lead.merge_stop.is_some();
-        resolving || self.changed_since_delivery(run)
+        resolving || self.changed_since_delivery(run) || self.team_worked_since_delivery(run)
+    }
+
+    /// Subtasks handed out or sent back since the last delivery: their results are this round's.
+    fn team_worked_since_delivery(&self, run: &Run) -> bool {
+        let since = self.last_delivery_seq(&run.id);
+        [EventKind::OrchestrationAccepted, EventKind::TaskReopened].into_iter().any(|kind| {
+            crate::config::logged(self.db.events_of(&run.id, kind, since), "reading the round's subtasks")
+                .is_some_and(|e| !e.is_empty())
+        })
     }
 
     /// A turn of the lead ended: keep what the whole run changed so far, before a delivery lists
@@ -212,16 +222,25 @@ impl App {
 
     /// The lead finished a turn and waits for the person: a collaborator still waiting on the
     /// board now waits on the person, as it does when the lead's session ends.
-    pub(super) fn lead_goes_idle(&self, run: &Run) {
+    /// The one way the lead leaves a turn, whether it finished it or its session ended. Once
+    /// nobody reads the board (`LeadState::on_duty`), what waited on the lead goes elsewhere: the
+    /// questions it handed the person are withdrawn and collaborators' questions go to the person.
+    // @project-doc docs/domains/20261031-goal_mode.md#question_routing
+    pub(super) fn lead_off_turn(&self, run: &Run) {
         let off_duty = {
             let mut st = run.st.lock().unwrap();
             st.lead.in_turn = false;
             !st.lead.on_duty()
         };
+        if run.kind == RunKind::Goal {
+            run.watch.lock().unwrap().remove(&SessionKey::Lead);
+        }
         if off_duty {
             self.withdraw_lead_questions(run);
+            self.escalate_open_questions(run);
         }
-        self.escalate_open_questions(run);
+        // The scheduler may have waited for this turn to end (`LeadPhase`).
+        run.wake.notify_one();
     }
 
     /// The lead left the board with questions it handed the person (`ask_user`) unanswered: it
@@ -255,7 +274,7 @@ impl App {
                 let st = run.st.lock().unwrap();
                 // A session that ended after its goal ends the pushes; before the goal ends the
                 // session may not be open yet.
-                if st.cancelled() || (st.lead.goal.ended() && st.lead.session.is_none()) {
+                if st.cancelled() || (st.lead.phase.ended() && st.lead.session.is_none()) {
                     return;
                 }
             }
@@ -494,13 +513,12 @@ impl App {
                     // The goal is complete. Delivery can happen while this session stays open:
                     // the person may write the next task or set a new goal with a slash command.
                     delivered = true;
-                    run.watch.lock().unwrap().remove(&owner.session);
                     let report = self.lead_report(run, &text);
                     {
                         let mut st = run.st.lock().unwrap();
                         // A goal that was ended by hand must not make the next chat turn follow it.
                         st.lead.goal_active = false;
-                        st.lead.goal = LeadGoal::Done(report);
+                        st.lead.phase = LeadPhase::Ready(report);
                     }
                     run.lead_nudge.notify_one();
                     run.wake.notify_one();
@@ -514,7 +532,7 @@ impl App {
                     self.turn_after_delivery(run, &text, goal_turn);
                 }
                 ctl.next_turn(run);
-                self.lead_goes_idle(run);
+                self.lead_off_turn(run);
                 let Some(next) = self.wait_for_lead_message(run, &conn, &mut rx, &sid, &mut ctl, &ctx).await? else {
                     return Ok(text);
                 };
@@ -730,7 +748,7 @@ impl App {
     pub(super) fn turn_after_delivery(&self, run: &Run, text: &str, goal_turn: bool) {
         if self.delivers_again(run) || goal_turn {
             let report = self.lead_report(run, text);
-            run.st.lock().unwrap().lead.goal = LeadGoal::Done(report);
+            run.st.lock().unwrap().lead.phase = LeadPhase::Ready(report);
             run.wake.notify_one();
             if !run.driving.active() {
                 self.deliver(run);

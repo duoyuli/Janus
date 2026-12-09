@@ -100,8 +100,8 @@ impl App {
             {
                 let mut st = run.st.lock().unwrap();
                 st.lead.session = Some(sid.clone());
-                if !chat && !st.lead.goal.ended() {
-                    st.lead.goal = LeadGoal::Done(delivery_summary(&events));
+                if !chat && !st.lead.phase.ended() {
+                    st.lead.phase = LeadPhase::Delivered(delivery_summary(&events));
                 }
             }
             if chat {
@@ -215,7 +215,7 @@ impl App {
                     self.turn_after_delivery(run, &text, goal_turn);
                 }
                 ctl.next_turn(run);
-                self.lead_goes_idle(run);
+                self.lead_off_turn(run);
                 match self.wait_for_lead_message(run, &conn, &mut rx, &sid, &mut ctl, &ctx).await? {
                     Some(text) => next = text,
                     None => return Ok(()),
@@ -256,6 +256,9 @@ impl App {
             st.lead.in_turn = true;
             starts_goal(prompt) || st.lead.goal_active
         };
+        if run.kind == RunKind::Goal {
+            self.watch_lead_turn(run);
+        }
         self.record_session_prompt(run, ctx, session.sid, channel, prompt);
         let text = self.stream_prompt(run, session, prompt, ctx, Some(ctl)).await?;
         self.run_changes_after_turn(run);
@@ -265,12 +268,9 @@ impl App {
     /// A run's main session ended, however it did: nothing is in it any more, what it waited for
     /// is withdrawn, its agent stops, and whoever waits on the lead hears.
     pub(super) async fn end_main_session(&self, run: &Run, owner: &Owner, conn: &Arc<AcpConn>) {
-        {
-            let mut st = run.st.lock().unwrap();
-            st.lead.session = None;
-            st.lead.in_turn = false;
-        }
+        run.st.lock().unwrap().lead.session = None;
         self.close_session(run, owner, Some(conn), "负责人的会话已结束，撤回这个请求").await;
+        self.lead_off_turn(run);
         run.lead_nudge.notify_one();
     }
 

@@ -104,6 +104,26 @@ impl App {
         );
     }
 
+    /// A turn of a goal run's lead is watched for stalls until it ends (`lead_off_turn`). The
+    /// scheduler checks while it runs; between subtasks after a delivery nothing else would, so
+    /// the turn checks on its own then.
+    // @project-doc docs/domains/20261031-run_lifecycle.md#watchdog
+    pub(super) fn watch_lead_turn(&self, run: &Run) {
+        self.watch_session(run, &SessionKey::Lead, 0);
+        let (Some(app), Some(run)) = (self.me.upgrade(), self.run(&run.id)) else { return };
+        tokio::spawn(async move {
+            loop {
+                tokio::time::sleep(Duration::from_secs(2)).await;
+                if !run.st.lock().unwrap().lead.in_turn || !run.watch.lock().unwrap().contains_key(&SessionKey::Lead) {
+                    return;
+                }
+                if !run.driving.active() {
+                    app.watchdog(&run);
+                }
+            }
+        });
+    }
+
     /// Take back what `open_session` and `watch_session` set up, withdraw the decisions the
     /// session still waited on, and stop its agent. Entries a newer session of the same key put
     /// in place stay.
