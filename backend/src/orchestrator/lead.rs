@@ -447,10 +447,10 @@ impl App {
             {
                 let mut st = run.st.lock().unwrap();
                 st.lead.session = Some(sid.clone());
-                // The goal was active when Janus stopped and the agent keeps it with the session
-                // (Claude Code restores it from the transcript): follow it as before.
+                // The agent keeps its goal with the session (Claude Code restores it from the
+                // transcript): follow it as before when it was active when Janus stopped.
                 if loaded {
-                    st.lead.goal_active = true;
+                    st.lead.goal_active = goal_was_active(&events);
                 }
             }
             self.watch_session(run, &owner.session, 0);
@@ -818,4 +818,14 @@ pub(super) enum Wins {
     Task,
     /// A Loop's prompt.
     Loop,
+}
+
+/// Whether the lead's goal was active when Janus stopped: the agent last said so
+/// (`goal.status`), and no delivery ended it since.
+pub(super) fn goal_was_active(events: &[Event]) -> bool {
+    events
+        .iter()
+        .rev()
+        .find(|e| matches!(e.kind(), EventKind::GoalStatus | EventKind::RunDelivered))
+        .is_some_and(|e| e.kind() == EventKind::GoalStatus && e.data.as_ref().is_some_and(|d| d["status"] == "active"))
 }

@@ -943,3 +943,28 @@ fn settings_shorten_only_the_waits_they_name() {
     assert_eq!((app.cfg.retry_after, app.cfg.steward_tick), (short, short));
     assert_eq!(app.cfg.adapter_check_after, crate::adapters::FIRST_CHECK_AFTER);
 }
+
+/// A lead's goal is followed again after a restart only when the agent last said it was active
+/// and no delivery ended it since.
+#[test]
+fn a_reloaded_goal_is_followed_as_it_last_stood() {
+    let e = |seq: i64, kind: &str, data: Value| Event {
+        run_id: "r".into(),
+        seq,
+        ts: 0,
+        kind: kind.into(),
+        actor: "lead".into(),
+        to: None,
+        task: None,
+        attempt: None,
+        text: String::new(),
+        data: Some(data),
+    };
+    let active = e(1, "goal.status", json!({ "status": "active" }));
+    let cleared = e(2, "goal.status", json!({ "status": null }));
+    let delivered = e(3, "run.delivered", json!({}));
+    assert!(super::lead::goal_was_active(std::slice::from_ref(&active)));
+    assert!(!super::lead::goal_was_active(&[active.clone(), cleared]), "the agent ended it");
+    assert!(!super::lead::goal_was_active(&[active, delivered]), "delivered since");
+    assert!(!super::lead::goal_was_active(&[]), "never said");
+}
