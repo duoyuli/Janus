@@ -534,3 +534,84 @@ async fn ending_a_held_session_is_on_record_for_the_lead() {
     wait_delivered(&h.app, &run).await;
     let _ = std::fs::remove_dir_all(&h.dir);
 }
+
+/// The `question.answered` event of `task`'s question, which must exist.
+fn answered_in_session(evs: &[Event], task: &str) -> Value {
+    let e = evs.iter().find(|e| e.kind.as_str() == "question.answered" && e.task.as_deref() == Some(task));
+    let d = e.and_then(|e| e.data.clone()).unwrap_or_else(|| panic!("{task}'s question was never answered"));
+    assert_eq!(d["via"], "session", "{d}");
+    d
+}
+
+/// A collaborator's question waits for the lead, but the person may answer it in the session
+/// first: their message is the answer and the next prompt, and the lead hears it is settled.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_message_in_the_session_answers_the_collaborators_question() {
+    let h = harness("answer-in-session", &[("lead", false), ("m1", true)], json!({ "T1": ["ask", "ok"] }));
+    let run = start(&h, json!([task("T1", "m1", json!({}))])).await;
+    wait_until(&h.app, &run, "T1 asked", |e| task_event(e, "question.asked", "T1")).await;
+
+    act(&h, &run, json!({ "type": "message", "task": "T1", "text": "用方案 B" }));
+    wait_until(&h.app, &run, "T1 finished", |e| task_event(e, "task.succeeded", "T1")).await;
+    let evs = events(&h.app, &run);
+    assert_eq!(answered_in_session(&evs, "T1")["answer"], "用方案 B");
+    assert!(evs.iter().any(|e| e.kind.as_str() == "message.routed"
+        && e.task.as_deref() == Some("T1")
+        && e.data.as_ref().is_some_and(|d| d["delivery"] == "prompt")));
+    let reminded =
+        |e: &Event| e.kind.as_str() == "session.prompt" && e.data.as_ref().is_some_and(|d| d["channel"] == "fix");
+    assert!(!evs.iter().any(reminded), "the message itself was the next prompt, not a reminder");
+    let (board, _) = tool(&h.app, &run, "lead", "wait", json!({ "timeout_sec": 1 })).await;
+    assert!(board.contains("[用户已回答] T1「T1」· m1 的提问由用户直接回答了：用方案 B"), "{board}");
+    finish_lead(&h);
+    wait_delivered(&h.app, &run).await;
+    let _ = std::fs::remove_dir_all(&h.dir);
+}
+
+/// Ending the subtask while its question is open answers the question with that, and the task
+/// ends with what it has without another turn.
+#[tokio::test(flavor = "multi_thread")]
+async fn finishing_a_subtask_answers_its_open_question() {
+    let h = harness("finish-open-question", &[("lead", false), ("m1", true)], json!({ "T1": ["ask", "ok"] }));
+    let run = start(&h, json!([task("T1", "m1", json!({}))])).await;
+    wait_until(&h.app, &run, "T1 asked", |e| task_event(e, "question.asked", "T1")).await;
+
+    act(&h, &run, json!({ "type": "finish", "task": "T1" }));
+    wait_until(&h.app, &run, "T1 ended", |e| {
+        task_event(e, "task.failed", "T1") || task_event(e, "task.succeeded", "T1")
+    })
+    .await;
+    let evs = events(&h.app, &run);
+    assert_eq!(answered_in_session(&evs, "T1")["answer"], "（直接以当前结果完成）");
+    assert!(evs.iter().any(|e| e.kind.as_str() == "session.interrupted"
+        && e.task.as_deref() == Some("T1")
+        && e.data.as_ref().is_some_and(|d| d["finish"] == true)));
+    assert_eq!(evs.iter().filter(|e| task_event(std::slice::from_ref(e), "attempt.started", "T1")).count(), 1);
+    assert!(!h.calls().contains("T1 ok"), "no turn after the finish: {}", h.calls());
+    finish_lead(&h);
+    wait_delivered(&h.app, &run).await;
+    let _ = std::fs::remove_dir_all(&h.dir);
+}
+
+/// Taking the session over while its question is open answers the question with that; the agent
+/// waits for the person, and goes on when they hand it back.
+#[tokio::test(flavor = "multi_thread")]
+async fn taking_over_a_session_answers_its_open_question() {
+    let h = harness("takeover-open-question", &[("lead", false), ("m1", true)], json!({ "T1": ["ask", "ok"] }));
+    let run = start(&h, json!([task("T1", "m1", json!({}))])).await;
+    wait_until(&h.app, &run, "T1 asked", |e| task_event(e, "question.asked", "T1")).await;
+
+    act(&h, &run, json!({ "type": "takeover", "task": "T1" }));
+    wait_until(&h.app, &run, "taken over", |e| task_event(e, "control.taken", "T1")).await;
+    let evs = events(&h.app, &run);
+    assert_eq!(answered_in_session(&evs, "T1")["answer"], "（转为人工接管，在会话中继续）");
+    let taken = evs.iter().find(|e| task_event(std::slice::from_ref(e), "control.taken", "T1")).unwrap();
+    assert_eq!(taken.text, "接管 m1 的会话");
+    assert!(!task_event(&evs, "task.succeeded", "T1"), "the agent waits for the person");
+
+    act(&h, &run, json!({ "type": "release", "task": "T1" }));
+    wait_until(&h.app, &run, "T1 finished", |e| task_event(e, "task.succeeded", "T1")).await;
+    finish_lead(&h);
+    wait_delivered(&h.app, &run).await;
+    let _ = std::fs::remove_dir_all(&h.dir);
+}

@@ -409,6 +409,75 @@ fn long_results_are_clipped_on_the_board() {
     );
 }
 
+/// An agent request nobody can put in front of the person is cancelled in the request's own
+/// terms; only permission requests and elicitations are the person's to answer.
+#[test]
+fn a_request_nobody_answers_is_cancelled_in_its_own_terms() {
+    assert_eq!(cancelled_reply("elicitation/create"), json!({ "action": "cancel" }));
+    assert_eq!(cancelled_reply("session/request_permission"), json!({ "outcome": { "outcome": "cancelled" } }));
+    assert!(is_user_request("session/request_permission") && is_user_request("elicitation/create"));
+    assert!(!is_user_request("fs/read_text_file"));
+}
+
+/// Between turns nothing reaches the session. What the person sent after its last turn waits for
+/// the agent's next session (a redirect only for this task), a message taken back before it went
+/// anywhere goes nowhere, and a cancelled run stops the attempt.
+#[test]
+fn what_arrives_after_the_last_turn_waits_for_the_next_session() {
+    let dir = crate::scratch::dir("after-last-turn");
+    let app = test_app(&dir);
+    let run = test_run(2);
+    app.db.insert_run(&run.id, RunKind::Goal, &run.goal, "/tmp", &json!({}), 1).unwrap();
+    let def = TaskDef {
+        id: "T1".into(),
+        title: "t".into(),
+        desc: "d".into(),
+        deps: vec![],
+        accept: vec!["a".into()],
+        assignee: "m1".into(),
+        max_attempts: 2,
+        owns: vec![],
+        verifies: None,
+        continues: None,
+    };
+    run.st.lock().unwrap().tasks.push(Task::new(def, "m1".into(), 0));
+    let (tx, rx) = mpsc::unbounded_channel();
+    let mut ctl = Control::new(rx, false, Owner { session: SessionKey::task("T1"), attempt: 1 });
+    let msg = |id: &str| Msg { id: id.into(), text: format!("消息 {id}") };
+    for steer in [
+        Steer::Message(msg("a")),
+        Steer::Redirect(msg("b")),
+        Steer::Message(msg("c")),
+        Steer::Retract("c".into()),
+        Steer::Retract("read-before".into()),
+    ] {
+        tx.send(steer).unwrap();
+    }
+    app.check_aborted(&run, "T1", &mut ctl).unwrap();
+
+    let notes = run.st.lock().unwrap().notes.remove("m1").unwrap();
+    let kept: Vec<(&str, bool)> = notes.iter().map(|n| (n.msg.id.as_str(), n.goes_with(Some("T2")))).collect();
+    assert_eq!(kept, [("a", true), ("b", false)], "the redirect is about T1 only");
+    let evs = app.db.events(&run.id, 0).unwrap();
+    let routed: Vec<_> = evs
+        .iter()
+        .filter(|e| e.kind() == EventKind::MessageRouted)
+        .map(|e| e.data.as_ref().map(|d| (d["id"].clone(), d["delivery"].clone())).unwrap())
+        .collect();
+    assert_eq!(routed, [(json!("a"), json!("next")), (json!("b"), json!("next"))]);
+    let retracted: Vec<_> = evs
+        .iter()
+        .filter(|e| e.kind() == EventKind::MessageRetracted)
+        .map(|e| e.data.as_ref().map(|d| (d["id"].clone(), d["read"].clone())).unwrap())
+        .collect();
+    assert_eq!(retracted, [(json!("c"), json!(false)), (json!("read-before"), json!(true))]);
+
+    run.st.lock().unwrap().status = RunStatus::Cancelled;
+    let stopped = app.check_aborted(&run, "T1", &mut ctl).unwrap_err();
+    assert!(stopped.downcast_ref::<Cancelled>().is_some(), "{stopped:#}");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 fn test_run(team_size: usize) -> Run {
     Run::new(RunRecord {
         id: "r-test".into(),
