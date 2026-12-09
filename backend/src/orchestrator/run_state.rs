@@ -584,19 +584,13 @@ impl Task {
         if self.def.verifies.is_none() || self.status() != TaskStatus::Succeeded {
             return None;
         }
-        Some(match &self.result {
-            Some(r) => effective_verdict(r.verdict, self.def.accept.len(), &r.checks),
-            None => effective_verdict(None, self.def.accept.len(), &[]),
-        })
+        self.result.as_ref()?.verdict
     }
 
     /// The judgment of a verification's last result, also while it waits to check reworked work
     /// again: what the rework acts on.
     pub(super) fn last_verdict(&self) -> Option<Verdict> {
-        self.verdict().or_else(|| {
-            let r = self.result.as_ref().filter(|_| self.def.verifies.is_some())?;
-            Some(effective_verdict(r.verdict, self.def.accept.len(), &r.checks))
-        })
+        self.verdict().or_else(|| self.result.as_ref().filter(|_| self.def.verifies.is_some())?.verdict)
     }
 }
 

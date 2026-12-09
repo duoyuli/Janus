@@ -267,19 +267,6 @@ impl Verdict {
     }
 }
 
-/// Effective verdict of a completed verification task: an explicit `verdict` wins; when omitted,
-/// any unmet check (or missing check) means `Rejected`, otherwise `Approved`.
-pub fn effective_verdict(verdict: Option<Verdict>, accept_len: usize, checks: &[Check]) -> Verdict {
-    if let Some(v) = verdict {
-        return v;
-    }
-    if checks.len() < accept_len || checks.iter().take(accept_len).any(|c| !c.passed) {
-        Verdict::Rejected
-    } else {
-        Verdict::Approved
-    }
-}
-
 #[derive(Clone, Debug, Serialize)]
 pub struct Verification {
     pub task: String,
@@ -333,12 +320,21 @@ pub fn gaps_for(
     if summary.trim().is_empty() {
         gaps.push(tr!(lang, "结果缺少 summary", "The result has no summary"));
     }
+    let allowed = || Verdict::ALL.iter().map(|v| v.as_str()).collect::<Vec<_>>().join(lang.pick("、", ", "));
     if let Some(raw) = verdict_error {
-        let allowed = Verdict::ALL.iter().map(|v| v.as_str()).collect::<Vec<_>>().join(lang.pick("、", ", "));
+        let allowed = allowed();
         gaps.push(tr!(
             lang,
             "结果的 verdict「{raw}」不是允许值，只能是 {allowed}",
             "The result's verdict \"{raw}\" is not allowed; it must be one of {allowed}"
+        ));
+    } else if is_verifier && verdict.is_none() {
+        // Nothing else says whether the checks found the work wanting or could not tell.
+        let allowed = allowed();
+        gaps.push(tr!(
+            lang,
+            "验证子任务要给出 verdict：{allowed}",
+            "A verification subtask must give a verdict: {allowed}"
         ));
     }
     for (i, criterion) in accept.iter().enumerate() {
@@ -533,7 +529,16 @@ mod tests {
             )
             .is_empty()
         );
-        assert_eq!(effective_verdict(None, 1, std::slice::from_ref(&unmet)), Verdict::Rejected);
+        // A verifier says what it found: without a verdict its result is not taken.
+        assert!(
+            gaps_for(&accept(1), "发现阻断缺陷", std::slice::from_ref(&unmet), true, None, None, Lang::Zh)
+                .iter()
+                .any(|g| g.contains("要给出 verdict"))
+        );
+        assert!(
+            gaps_for(&accept(1), "做完了", &[check("标准1", Some("test"), "ok")], false, None, None, Lang::Zh)
+                .is_empty()
+        );
         // Without evidence, even a negative check is incomplete.
         let bare = Check::from_json(&json!({ "criterion": "标准1", "passed": false, "evidence": " " }));
         assert!(
@@ -551,10 +556,6 @@ mod tests {
             gaps_for(&accept(1), "存疑", &[check("标准1", Some("test"), "ok")], true, None, Some("maybe"), Lang::Zh)
                 .iter()
                 .any(|g| g.contains("不是允许值"))
-        );
-        assert_eq!(
-            effective_verdict(Some(Verdict::Rejected), 1, &[check("标准1", Some("test"), "已完成核查")]),
-            Verdict::Rejected
         );
     }
 

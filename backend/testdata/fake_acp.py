@@ -150,6 +150,7 @@ def tokens(total):
 
 
 CRITERIA = {}  # session id -> acceptance criteria from the task prompt
+VERIFIERS = set()  # sessions whose task is an independent verification
 
 
 METHODS = ["test", "command", "inspection", "reasoning", "unverified"]
@@ -184,15 +185,18 @@ def result(sid=None, unmet=False, methods=None, **fields):
     one reported unmet when `unmet`). `methods` gives each check the next evidence method. A
     `question` field makes it a question for the lead instead (`hand_in`)."""
     checks = []
-    for i, c in enumerate(CRITERIA.get(sid, [])):
+    for i in range(len(CRITERIA.get(sid, []))):
         failed = unmet and i == 0
         method = methods[i % len(methods)] if methods else None
-        check = {"criterion": c, "passed": not failed,
+        check = {"passed": not failed,
                  "evidence": "没做到" if failed else METHOD_EVIDENCE.get(method, "fake check")}
         if method:
             check["method"] = method
         checks.append(check)
-    body = {"summary": "完成", "checks": checks, "evidence": ["fake evidence"], "risks": []}
+    body = {"summary": "完成", "checks": checks, "risks": []}
+    if sid in VERIFIERS:
+        # A verification says what it found, as its prompt asks.
+        body["verdict"] = "rejected" if unmet else "approved"
     body.update(fields)
     return body
 
@@ -291,10 +295,10 @@ def next_outcome(task):
 
 
 def remember(sid, task, criteria):
-    """A session's task and criteria, kept in FAKE_DIR: a session loaded by a later process
-    (session/load after a restart) continues the same task without being told it again."""
+    """A session's task, criteria and whether it verifies, kept in FAKE_DIR: a session loaded by a
+    later process (session/load after a restart) continues the same task without being told it again."""
     with open(os.path.join(DIR, f"session-{sid}.json"), "w") as f:
-        json.dump({"task": task, "criteria": criteria}, f, ensure_ascii=False)
+        json.dump({"task": task, "criteria": criteria, "verifier": sid in VERIFIERS}, f, ensure_ascii=False)
 
 
 def remembered(sid):
@@ -500,9 +504,9 @@ def content_turn(sid, task, d):
     show_plan(len(plan))
     given = d.get("checks") or []
     checks = []
-    for i, criterion in enumerate(CRITERIA.get(sid, [])):
+    for i in range(len(CRITERIA.get(sid, []))):
         g = given[i] if i < len(given) else {}
-        checks.append({"criterion": criterion, "passed": g.get("passed", True), "method": g.get("method", "test"),
+        checks.append({"passed": g.get("passed", True), "method": g.get("method", "test"),
                        "evidence": g.get("evidence", "")})
     body = {"summary": d.get("summary", ""), "checks": checks, "evidence": d.get("evidence", []),
             "risks": d.get("risks", [])}
@@ -677,6 +681,8 @@ def prompt(msg):
         CRITERIA[sid] = [line[2:].strip() for line in c.group(1).splitlines() if line.startswith("- ")]
     elif sid not in CRITERIA and known.get("criteria"):
         CRITERIA[sid] = known["criteria"]
+    if re.search(r"独立验证：你验证子任务|Independent verification: you verify subtask", text) if m else known.get("verifier"):
+        VERIFIERS.add(sid)
     if m:
         remember(sid, task, CRITERIA.get(sid, []))
     outcome = next_outcome(task)
@@ -857,8 +863,8 @@ def prompt(msg):
                         risks=["空字符串边界尚未压测"]))
         return {"stopReason": "end_turn", "usage": tokens(1200)}
     if outcome == "reject":
-        checks = [{"criterion": c, "passed": False, "method": "test", "evidence": "运行 cargo test 复现空输入崩溃"}
-                  for c in CRITERIA.get(sid, [])]
+        checks = [{"passed": False, "method": "test", "evidence": "运行 cargo test 复现空输入崩溃"}
+                  for _ in CRITERIA.get(sid, [])]
         body = {"summary": f"{task} 完成独立检查", "verdict": "rejected", "checks": checks,
                 "evidence": ["cargo test parse_empty panic"], "risks": ["空输入直接崩溃"]}
         hand_in(sid, body)
@@ -872,8 +878,8 @@ def prompt(msg):
                 return {"stopReason": "cancelled"}
         outcome = "approve"
     if outcome == "approve":
-        checks = [{"criterion": c, "passed": True, "method": "test", "evidence": "运行 cargo test 全部通过"}
-                  for c in CRITERIA.get(sid, [])]
+        checks = [{"passed": True, "method": "test", "evidence": "运行 cargo test 全部通过"}
+                  for _ in CRITERIA.get(sid, [])]
         body = {"summary": f"{task} 独立验证通过", "verdict": "approved", "checks": checks,
                 "evidence": ["cargo test 0 failed"], "risks": []}
         hand_in(sid, body)
@@ -921,8 +927,8 @@ def prompt(msg):
                       evidence=["运行 cargo test 通过", "运行 just status 正常", "手工核对界面输出"]))
         return {"stopReason": "end_turn"}
     if outcome == "badmethod":
-        checks = [{"criterion": c, "passed": True, "evidence": "看着没问题", "method": "vibes"}
-                  for c in CRITERIA.get(sid, [])]
+        checks = [{"passed": True, "evidence": "看着没问题", "method": "vibes"}
+                  for _ in CRITERIA.get(sid, [])]
         body = {"summary": f"{task} 按感觉完成", "checks": checks, "evidence": ["看着没问题"], "risks": []}
         hand_in(sid, body)
         return {"stopReason": "end_turn"}

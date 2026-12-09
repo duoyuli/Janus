@@ -53,6 +53,52 @@ async fn collaborator_input_has_limits() {
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 
+/// What submit takes: each check is named by the criterion it answers, which the agent does not
+/// repeat; a handoff over the limit and a verification without a verdict go back. A result with
+/// no evidence of its own keeps none: Janus does not stand in for it (TA-18).
+#[tokio::test(flavor = "multi_thread")]
+async fn submit_names_checks_by_criterion_and_refuses_what_it_cannot_use() {
+    let h = harness(
+        "submit-form",
+        &[("lead", false), ("m1", true), ("m2", true)],
+        json!({ "T1": ["hold:t1-go"], "V1": ["hold:v1-go"], "T2": ["ok"] }),
+    );
+    let run = start(
+        &h,
+        json!([
+            task("T1", "m1", json!({ "accept": ["页面能打开"] })),
+            task("V1", "m2", json!({ "verifies": "T1", "accept": ["核对 T1"] })),
+            task("T2", "m1", json!({}))
+        ]),
+    )
+    .await;
+    wait_until(&h.app, &run, "T1 started", |e| task_event(e, "attempt.started", "T1")).await;
+    let checks = json!([{ "passed": true, "evidence": "打开了", "method": "inspection" }]);
+    let long = json!({ "summary": "做完了", "checks": checks, "handoff": "长".repeat(1201) });
+    let (text, err) = tool(&h.app, &run, "T1", "submit", long).await;
+    assert!(err && text.contains("handoff") && text.contains("1200"), "{text}");
+    std::fs::write(h.dir.join("fake/t1-go"), "").unwrap();
+    wait_until(&h.app, &run, "V1 started", |e| task_event(e, "attempt.started", "V1")).await;
+    let (text, err) = tool(&h.app, &run, "V1", "submit", json!({ "summary": "看过了", "checks": checks })).await;
+    assert!(err && text.contains("verdict"), "{text}");
+    std::fs::write(h.dir.join("fake/v1-go"), "").unwrap();
+    wait_until(&h.app, &run, "V1 and T2 done", |e| {
+        task_event(e, "task.succeeded", "V1") && task_event(e, "task.succeeded", "T2")
+    })
+    .await;
+    let evs = events(&h.app, &run);
+    let t2 = evs.iter().find(|e| e.kind.as_str() == "result.submitted" && e.task.as_deref() == Some("T2")).unwrap();
+    assert_eq!(t2.data.as_ref().unwrap()["evidence"], json!([]));
+    let criterion = |task: &str| {
+        let e = evs.iter().find(|e| e.kind.as_str() == "result.submitted" && e.task.as_deref() == Some(task)).unwrap();
+        e.data.as_ref().unwrap()["checks"][0]["criterion"].as_str().unwrap_or_default().to_string()
+    };
+    assert_eq!((criterion("T1"), criterion("V1")), ("页面能打开".to_string(), "核对 T1".to_string()));
+    finish_lead(&h);
+    wait_delivered(&h.app, &run).await;
+    let _ = std::fs::remove_dir_all(&h.dir);
+}
+
 /// The lead's reply to a task that has not started waits for that task: the collaborator's other
 /// task, started first, does not get it (AT-12).
 #[tokio::test(flavor = "multi_thread")]

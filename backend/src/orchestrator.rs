@@ -20,7 +20,7 @@ use crate::agents::{InstructionChannel, Role, Runtime, Workspace};
 use crate::db::ConfigKind;
 use crate::db::{AttemptUpdate, Db, Event, OutputRow, RunRow, VerificationRow};
 use crate::events::{BoardPostKind, EventKind, OutputKind};
-use crate::evidence::{Check, Summary, TaskAcceptance, Verdict, Verification, effective_verdict};
+use crate::evidence::{Check, Summary, TaskAcceptance, Verdict, Verification};
 use crate::run_ops::{self, OpFacts, RunOp};
 use crate::seats::Asker;
 use crate::status::{

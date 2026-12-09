@@ -264,15 +264,15 @@ impl Review {
 
 /// A verification's own last verdict in a few lines: the judgment, the summary, and the criteria
 /// it did not pass with their evidence.
-pub(super) fn previous_verdict(def: &TaskDef, result: Option<&TaskResult>, lang: Lang) -> String {
+pub(super) fn previous_verdict(result: Option<&TaskResult>, lang: Lang) -> String {
     let Some(r) = result else {
         return lang.pick("没有记录", "none on record").into();
     };
-    let vd = effective_verdict(r.verdict, def.accept.len(), &r.checks);
     let summary = clip(&r.summary, INLINE_SUMMARY);
-    let mut p = match lang {
-        Lang::Zh => format!("{}（{}）：{summary}", vd.label(), vd.as_str()),
-        Lang::En => format!("{}: {summary}", vd.as_str()),
+    let mut p = match (r.verdict, lang) {
+        (Some(vd), Lang::Zh) => format!("{}（{}）：{summary}", vd.label(), vd.as_str()),
+        (Some(vd), Lang::En) => format!("{}: {summary}", vd.as_str()),
+        (None, _) => summary,
     };
     for c in r.checks.iter().filter(|c| !c.passed) {
         let (criterion, evidence) = (clip(&c.criterion, INLINE_ITEM), clip(&c.evidence, INLINE_SUMMARY));

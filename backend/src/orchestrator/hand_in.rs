@@ -65,20 +65,24 @@ impl App {
     }
 
     /// `janus.submit`: take the subtask's result. One that leaves out a criterion, gives no
-    /// evidence, names a method that does not exist or (for a verification) has no verdict goes
-    /// back with every problem; one that reports a criterion unmet is kept, and the first time the
+    /// evidence, names a method that does not exist, has too long a handoff or (for a
+    /// verification) has no verdict goes back with every problem; one that reports a criterion unmet is kept, and the first time the
     /// agent hears it may fix it and hand in once more.
     // @project-doc docs/domains/20261031-run_lifecycle.md#structured_result
     pub(super) fn board_submit(&self, run: &Run, task: &str, args: &Value) -> std::result::Result<String, String> {
         let lang = run.lang;
         let (attempt, def) = self.running(run, task)?;
-        let result = result_from_json(args);
+        let mut result = result_from_json(args);
+        // The checks answer the criteria in order: each is named by the criterion it answers.
+        for (c, criterion) in result.checks.iter_mut().zip(&def.accept) {
+            c.criterion = criterion.clone();
+        }
         let verifier = def.verifies.is_some();
         // What is wrong with its form: every criterion answered with evidence and a known method,
         // a verdict from a verification. A criterion reported unmet is not a problem of form.
         let as_formed: Vec<Check> =
             result.checks.iter().map(|c| Check { passed: c.passed || !verifier, ..c.clone() }).collect();
-        let malformed = crate::evidence::gaps_for(
+        let mut malformed = crate::evidence::gaps_for(
             &def.accept,
             &result.summary,
             &as_formed,
@@ -87,6 +91,14 @@ impl App {
             result.verdict_error.as_deref(),
             lang,
         );
+        let handoff = args["handoff"].as_str().map_or(0, |h| h.trim().chars().count());
+        if handoff > HANDOFF_LIMIT {
+            malformed.push(tr!(
+                lang,
+                "handoff 有 {handoff} 个字符，最多 {HANDOFF_LIMIT} 个：只留下游要用的",
+                "handoff is {handoff} characters long, at most {HANDOFF_LIMIT}: keep what downstream needs"
+            ));
+        }
         let unmet: Vec<&str> = def
             .accept
             .iter()

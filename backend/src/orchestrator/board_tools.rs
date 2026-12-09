@@ -289,9 +289,8 @@ impl MemberTool {
                             "description": t("每条验收标准一项，按顺序", "One item per acceptance criterion, in order"),
                             "items": {
                                 "type": "object",
-                                "required": ["criterion", "passed", "evidence"],
+                                "required": ["passed", "evidence"],
                                 "properties": {
-                                    "criterion": { "type": "string", "description": t("原样复述的验收标准", "The acceptance criterion, verbatim") },
                                     "passed": { "type": "boolean", "description": t("是否达到", "Whether it is met") },
                                     "evidence": { "type": "string", "description": t(
                                         "你怎样核实的、看到了什么；没达到时写原因",
@@ -304,15 +303,15 @@ impl MemberTool {
                                 }
                             }
                         },
-                        "handoff": { "type": "string", "description": t(
+                        "handoff": { "type": "string", "maxLength": HANDOFF_LIMIT, "description": t(
                             "给下游子任务的接口、关键决定和注意事项",
                             "Interfaces, key decisions, and caveats for downstream subtasks"
                         ) },
-                        "evidence": { "type": "array", "items": { "type": "string" }, "description": t("其他可核实的证据", "Other verifiable evidence") },
+                        "evidence": { "type": "array", "items": { "type": "string" }, "description": t("不属于某条验收标准的其他可核实证据", "Other verifiable evidence that belongs to no single criterion") },
                         "risks": { "type": "array", "items": { "type": "string" }, "description": t("已知风险", "Known risks") },
                         "verdict": { "type": "string", "enum": ["approved", "rejected", "inconclusive"], "description": t(
-                            "只有独立验证子任务填：approved（达标）、rejected（有阻断问题，要原执行者修改）或 inconclusive（这里的证据不足以判定）",
-                            "Only for a verification subtask: approved (it meets the criteria), rejected (a blocking problem the assignee must fix) or inconclusive (the evidence here cannot settle it)"
+                            "独立验证子任务必填，其他子任务不填：approved（达标）、rejected（有阻断问题，要原执行者修改）或 inconclusive（这里的证据不足以判定）",
+                            "Required of a verification subtask, left out by any other: approved (it meets the criteria), rejected (a blocking problem the assignee must fix) or inconclusive (the evidence here cannot settle it)"
                         ) }
                     }
                 },

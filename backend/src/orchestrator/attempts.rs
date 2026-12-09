@@ -323,7 +323,7 @@ impl App {
             Some(Reopen::Retry { .. }) => from.map(|v| describe(v).0).map(Review::Findings),
             Some(Reopen::Reverify { target }) => {
                 st.tasks.iter().find(|x| &x.def.id == target).map(|vt| Review::Recheck {
-                    own: previous_verdict(&t.def, t.result.as_ref(), lang),
+                    own: previous_verdict(t.result.as_ref(), lang),
                     target: describe(vt).0,
                     diffs: vt
                         .outputs
@@ -548,8 +548,8 @@ impl App {
         }
     }
 
-    /// Record the result the session handed in, completed with what Janus knows (the report as
-    /// evidence when it gave none, the files its checks were made on), then check it.
+    /// Record the result the session handed in, completed with what Janus knows (the files its
+    /// checks were made on), then check it.
     async fn hand_in_result(
         &self,
         run: &Run,
@@ -561,9 +561,6 @@ impl App {
         let (id, n) = (ctx.task.unwrap_or_default(), ctx.attempt.unwrap_or(0));
         let person_ended = matches!(ending, Ending::PersonEnded);
         let mut result = ending.into_result(run.lang);
-        if result.evidence.is_empty() {
-            result.evidence.push(format!("最终回复：{id}-a{n}-report.md"));
-        }
         // The files its checks were made on: a verifier, the lead and a later check compare
         // against this to know whether those checks still hold.
         if run.git {
@@ -683,8 +680,8 @@ impl App {
         if let Some(ratio) = self.session_context_ratio(run, &sid) {
             succeeded_data["contextRatio"] = json!(ratio);
         }
-        if def.verifies.is_some() {
-            let vd = crate::evidence::effective_verdict(result.verdict, def.accept.len(), &result.checks);
+        // A verification's result is taken only with a verdict (`gaps_for`).
+        if let Some(vd) = result.verdict.filter(|_| def.verifies.is_some()) {
             succeeded_data["verdict"] = json!(vd.as_str());
         }
         let seq = self.emit(
