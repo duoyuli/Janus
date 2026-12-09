@@ -171,20 +171,20 @@ def chats(ctx, c):
            "对话页打开，侧栏的对话列表里有它", pages=("draft agent:lead 第三条", "open chats"))
 
     if ctx.app:
-        # The send key from Settings › 通用, pressed in the chat's composer.
-        st = ctx.app.do(f"open run:{chat}", "draft agent:lead 第三条", "press return")
-        c(st["sendKey"] == "commandReturn" and _new_line(st) and not replied("第三条"),
-          f"应用：默认 ⌘↩ 发送，↩ 只换行（{st['sendKey']} / {st['run']['drafts']}）")
-        st = ctx.app.do("send-key return", "open settings:general", "shot settings-send-key", "close-sheet",
-                        f"open run:{chat}", "draft agent:lead 第三条", "press shift-return")
+        # The send key from Settings › 通用, pressed in the chat's composer: ↩ sends by default.
+        st = ctx.app.do(f"open run:{chat}", "draft agent:lead 第三条", "press shift-return")
         c(st["sendKey"] == "return" and _new_line(st) and not replied("第三条"),
-          f"应用：改成 ↩ 发送后，⇧↩ 换行不发送（{st['run']['drafts']}）")
+          f"应用：默认 ↩ 发送，⇧↩ 换行不发送（{st['sendKey']} / {st['run']['drafts']}）")
+        st = ctx.app.do("send-key commandReturn", "open settings:general", "shot settings-send-key", "close-sheet",
+                        f"open run:{chat}", "draft agent:lead 第三条", "press return")
+        c(st["sendKey"] == "commandReturn" and _new_line(st) and not replied("第三条"),
+          f"应用：改成 ⌘↩ 发送后，↩ 只换行（{st['run']['drafts']}）")
         c(drawn(ctx.app.picture("settings-send-key")), "应用：设置 › 通用里的「发送消息」画出来了（settings-send-key.png）")
         # Scenarios share the app: each batch opens the chat itself, since another one may have
         # opened its own run between batches.
-        ctx.app.do(f"open run:{chat}", "draft agent:lead 第三条", "press return")
+        ctx.app.do("send-key return", f"open run:{chat}", "draft agent:lead 第三条", "press return")
         wait(lambda: replied("第三条"), "按 ↩ 发出的消息得到回复", 60)
-        st = ctx.app.do("send-key commandReturn", f"open run:{chat}")
+        st = ctx.app.do(f"open run:{chat}")
         c(st["run"]["drafts"].get("agent:lead", "") == "", "应用：按 ↩ 把第三条发给了数字员工，输入框清空")
 
     with open(os.path.join(cwd, "notes.md"), "w") as f:

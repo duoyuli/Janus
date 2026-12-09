@@ -74,7 +74,7 @@ private func returnKey(_ flags: NSEvent.ModifierFlags = []) throws -> NSEvent {
 /// when ↩ is the send key, and then ⇧, ⌥ or ⌃ with it starts a new line instead.
 @Test func theSendKeyDecidesWhichPressesSend() {
     let enter: UInt16 = 76, letter: UInt16 = 0
-    #expect(SendKey.standard == .commandReturn)
+    #expect(SendKey.standard == .returnKey)
     #expect(SendKey.commandReturn.sends(keyCode: 36, modifiers: .command))
     #expect(SendKey.commandReturn.sends(keyCode: enter, modifiers: .command))
     #expect(!SendKey.commandReturn.sends(keyCode: 36, modifiers: []))
@@ -89,7 +89,8 @@ private func returnKey(_ flags: NSEvent.ModifierFlags = []) throws -> NSEvent {
     #expect(!SendKey.returnKey.sends(keyCode: letter, modifiers: []))
 }
 
-/// With ↩ as the send key, ↩ sends and ⇧↩ starts a new line in the field.
+/// ↩ is the send key until changed: ↩ sends and ⇧↩ starts a new line in the field. With ⌘↩
+/// chosen, a bare ↩ starts a new line too.
 @Test @MainActor func returnSendsWhenItIsTheSendKey() throws {
     let tv = ComposerField.TextView(frame: NSRect(x: 0, y: 0, width: 240, height: 60))
     tv.string = "hello"
@@ -97,16 +98,16 @@ private func returnKey(_ flags: NSEvent.ModifierFlags = []) throws -> NSEvent {
     var sends = 0
     tv.onSubmit = { sends += 1 }
 
-    tv.keyDown(with: try returnKey())
-    #expect(sends == 0 && tv.string == "hello\n", "⌘↩ is the send key until changed")
-
-    tv.sendKey = .returnKey
     tv.keyDown(with: try returnKey(.shift))
-    #expect(sends == 0 && tv.string == "hello\n\n")
+    #expect(sends == 0 && tv.string == "hello\n")
     tv.keyDown(with: try returnKey())
-    #expect(sends == 1 && tv.string == "hello\n\n")
+    #expect(sends == 1 && tv.string == "hello\n", "↩ is the send key until changed")
     tv.keyDown(with: try returnKey(.command))
     #expect(sends == 2)
+
+    tv.sendKey = .commandReturn
+    tv.keyDown(with: try returnKey())
+    #expect(sends == 2 && tv.string == "hello\n\n")
 }
 
 /// A bare ↩ during an input method's composition commits the composition; it does not send.
@@ -124,7 +125,7 @@ private func returnKey(_ flags: NSEvent.ModifierFlags = []) throws -> NSEvent {
     let suite = "janus-test-send-key-\(UUID().uuidString)"
     let defaults = try #require(UserDefaults(suiteName: suite))
     defer { defaults.removePersistentDomain(forName: suite) }
-    #expect(SendKeySetting(defaults: defaults).value == .commandReturn)
-    SendKeySetting(defaults: defaults).value = .returnKey
     #expect(SendKeySetting(defaults: defaults).value == .returnKey)
+    SendKeySetting(defaults: defaults).value = .commandReturn
+    #expect(SendKeySetting(defaults: defaults).value == .commandReturn)
 }

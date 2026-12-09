@@ -9,7 +9,7 @@ enum SendKey: String, CaseIterable, Identifiable {
     case commandReturn
     case returnKey = "return"
 
-    static let standard = SendKey.commandReturn
+    static let standard = SendKey.returnKey
 
     var id: String { rawValue }
 

@@ -72,7 +72,7 @@ class Apps:
     # the window pictures are taken of, the conversation's display level, the send key and the
     # update channel; then the inbox.
     RESET = ("close-sheet", "time-zone-search", "steward-schedule", "window",
-             "density summary", "send-key commandReturn", "update-channel stable", "open inbox")
+             "density summary", "send-key return", "update-channel stable", "open inbox")
 
     @staticmethod
     def reset(app):
@@ -81,7 +81,7 @@ class Apps:
         left = {k: st.get(k) for k in ("sheets", "settings", "screen", "timeZoneMatches", "stewardScheduleOpen",
                                        "sendKey", "updateChannel")}
         if left != {"sheets": 0, "settings": False, "screen": "Optional(Janus.Screen.inbox)", "timeZoneMatches": None, "stewardScheduleOpen": False,
-                    "sendKey": "commandReturn", "updateChannel": "stable"}:
+                    "sendKey": "return", "updateChannel": "stable"}:
             raise Failure(f"应用没能回到干净的状态：{left}")
 
     def __init__(self, binary, home, report, workers):
