@@ -213,19 +213,15 @@ pub(super) struct LeadResume {
 /// What the lead hears when the person who interrupted it hands the turn back: before the goal is
 /// delivered, to go on with it; after, to go on with what the person asked.
 pub(super) fn resume_after_hold(run: &Run, delivered: bool) -> String {
-    let goal = &run.goal;
-    match delivered {
-        true => run
-            .lang
-            .pick(
-                "人工介入结束。请结合上面的对话，继续处理用户的要求。",
-                "The person has handed the session back. Taking the conversation above into account, go on with what the user asked.",
-            )
-            .into(),
-        false => tr!(
-            run.lang,
-            "人工介入结束。请结合上面的对话，继续推进目标直到完成：{goal}",
-            "The person has handed the session back. Taking the conversation above into account, carry the goal on to completion: {goal}"
+    let text = match delivered {
+        true => (
+            "人工介入结束。请结合上面的对话，继续处理用户的要求。",
+            "The person has handed the session back. Taking the conversation above into account, go on with what the user asked.",
         ),
-    }
+        false => (
+            "人工介入结束。请结合上面的对话，继续推进目标直到完成。",
+            "The person has handed the session back. Taking the conversation above into account, carry the goal on to completion.",
+        ),
+    };
+    run.lang.pick(text.0, text.1).into()
 }

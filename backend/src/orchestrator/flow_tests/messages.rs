@@ -513,6 +513,8 @@ async fn a_queued_command_runs_before_the_session_is_handed_back() {
     let sent = prompts(&events(&h.app, &run));
     assert_eq!(sent[0], "/compact", "the command alone: {sent:?}");
     assert!(sent[1].starts_with("人工介入结束"), "then the words handing it back: {sent:?}");
+    // The lead holds the goal: handing back does not send it again (TA-24).
+    assert!(sent[1].contains("继续推进目标") && !sent[1].contains("测试"), "{sent:?}");
     h.app.run(&run).unwrap().st.lock().unwrap().status = RunStatus::Cancelled;
     let _ = std::fs::remove_dir_all(&h.dir);
 }

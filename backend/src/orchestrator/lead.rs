@@ -521,18 +521,16 @@ impl App {
                 continue;
             }
             if !ctl.held_by_person() && ctl.has_queued() {
-                // While pursuing, the person's words come with the goal to go on with; a slash
-                // command goes as typed, and the words handing the session back say it.
+                // While pursuing, the person's words come with a word to go on with the goal (the
+                // lead holds it: its /goal and its brief); a slash command goes as typed, and the
+                // words handing the session back say it.
                 prompt = match self.take_queued(run, ctl, ctx, |n| format!("这一轮结束，把 {n} 条消息发给负责人"))
                 {
-                    Batch::Messages(next) if pursuing => {
-                        let goal = &run.goal;
-                        tr!(
-                            run.lang,
-                            "{next}\n\n请结合这些信息继续推进目标：{goal}",
-                            "{next}\n\nTake this into account and go on with the goal: {goal}"
-                        )
-                    }
+                    Batch::Messages(next) if pursuing => tr!(
+                        run.lang,
+                        "{next}\n\n请结合这些信息继续推进目标。",
+                        "{next}\n\nTake this into account and go on with the goal."
+                    ),
                     batch => batch.into_text(),
                 };
                 continue;
