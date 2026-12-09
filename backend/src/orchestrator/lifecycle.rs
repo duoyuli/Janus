@@ -51,7 +51,7 @@ impl App {
     }
 
     /// The runs at work in folder `cwd` itself, each with what the lists call it: a goal of a
-    /// workspace outside Git, a chat open in a project folder. (A goal in a Git repository works
+    /// workspace outside Git, a chat open in a project. (A goal in a Git repository works
     /// in its own copy, not in the folder.)
     pub(super) fn at_work_in(&self, cwd: &Path, lang: crate::lang::Lang) -> Result<Vec<(RunKind, String)>> {
         let rows = self.db.active_runs_in(&cwd.to_string_lossy())?;

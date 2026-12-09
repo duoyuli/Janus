@@ -155,13 +155,13 @@ final class AppStore {
     /// What the new-chat page has typed so far, and the images pasted with it.
     var chatDraft = ""
     var chatImages: [PastedImage] = []
-    /// The project folder a new chat will work in; empty for a directory of its own. Not
-    /// remembered: a new chat has none unless it comes from a folder.
-    var chatFolder = ""
-    /// What the server says of `chatFolder` (`GET /api/chats/folder`), once it has.
-    var chatFolderNote: JSON?
-    /// The project folders the new-chat page offers (`GET /api/chats/folders`).
-    var chatFolders: [JSON] = []
+    /// The project a new chat will work in; empty for a directory of its own. Not remembered: a
+    /// new chat has none unless it comes from a workspace or a chat in a project.
+    var chatProject = ""
+    /// What the server says of `chatProject` (`GET /api/chats/project`), once it has.
+    var chatProjectNote: JSON?
+    /// The projects the new-chat page offers (`GET /api/chats/projects`).
+    var chatProjects: [JSON] = []
     /// Workspace edited in the sheet (nil id for a new one): its folder, name and team.
     var editingWorkspace: JSON?
     /// The guide for setting Janus up and using it.
@@ -543,7 +543,7 @@ final class AppStore {
     /// A chat goes with its directory; one still talking is stopped, there is nothing to stop first.
     private func deleteChat(_ row: JSON) async {
         let id = row["id"].str
-        guard confirmDeleteChat(row["title"].str, role: row["config"]["members"][0]["name"].str, folder: row["folder"].string) else { return }
+        guard confirmDeleteChat(row["title"].str, role: row["config"]["members"][0]["name"].str, project: row["project"].string) else { return }
         await removeRun(id, done: L.text("已删除对话"))
     }
 

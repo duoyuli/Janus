@@ -695,7 +695,7 @@ fn created_line(c: &Ctx<'_>, e: &Event, d: &Value) -> Option<Line> {
     let when = |ms: i64| c.clock.date_time(ms, l);
     match RunKind::parse(&text(&d["kind"])) {
         Some(RunKind::Chat) => {
-            // A chat from before it could be with an Agent itself, or in a project folder,
+            // A chat from before it could be with an Agent itself, or in a project,
             // says neither: it is with an employee, in a directory of its own.
             let chat = ChatPlace::of(d);
             let name = match chat.map(|c| c.with) {

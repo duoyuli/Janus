@@ -1,11 +1,11 @@
-//! Flow tests of chats with an Agent itself and chats in a project folder of the person's
-//! (`NewChat::agent`, `NewChat::folder`, docs/domains/20261120-chats.md).
+//! Flow tests of chats with an Agent itself and chats in a project of the person's
+//! (`NewChat::agent`, `NewChat::project`, docs/domains/20261120-chats.md).
 
 use super::chats::{chat, replied, with_library_server};
 use super::*;
 use crate::lang::Lang;
 
-/// A project folder of the person's with a file in it, outside Git. The scripted agent answers
+/// A project of the person's with a file in it, outside Git. The scripted agent answers
 /// as in a chat in a folder under a `chats` one.
 fn project(h: &Harness) -> PathBuf {
     let dir = h.dir.join("chats").join("notes");
@@ -14,19 +14,19 @@ fn project(h: &Harness) -> PathBuf {
     dir.canonicalize().unwrap()
 }
 
-/// An Agent itself, started with its first message in a project folder: it is the one member,
+/// An Agent itself, started with its first message in a project: it is the one member,
 /// named after the Agent, with no instructions of its own but the whole library through the same
-/// router as an employee; the session works in the folder itself, and the message goes to it as
-/// soon as it is open and titles the chat. The lists name the folder. The new-chat page offers
-/// the folder again and says what a chat there does; deleting the chat leaves the folder as it is.
+/// router as an employee; the session works in the project itself, and the message goes to it as
+/// soon as it is open and titles the chat. The lists name the project. The new-chat page offers
+/// the project again and says what a chat there does; deleting the chat leaves the project as it is.
 #[tokio::test(flavor = "multi_thread")]
-async fn an_agent_itself_works_in_a_project_folder() {
-    let h = harness("chat-folder", &[("lead", false), ("m1", true)], json!({}));
+async fn an_agent_itself_works_in_a_project() {
+    let h = harness("chat-project", &[("lead", false), ("m1", true)], json!({}));
     with_library_server(&h).await;
-    let folder = project(&h);
+    let project = project(&h);
     let req = NewChat {
         agent: "fake".into(),
-        folder: folder.to_string_lossy().into(),
+        project: project.to_string_lossy().into(),
         text: "你好".into(),
         ..NewChat::default()
     };
@@ -34,14 +34,14 @@ async fn an_agent_itself_works_in_a_project_folder() {
     wait_until(&h.app, &id, "the reply to the first message", |e| replied(e, "你好")).await;
 
     let row = h.app.db.run(&id).unwrap().unwrap();
-    assert_eq!(row.cwd, folder.to_string_lossy(), "the chat works in the person's folder");
+    assert_eq!(row.cwd, project.to_string_lossy(), "the chat works in the person's project");
     assert_eq!(row.goal, "你好", "the first message titles it");
     assert_eq!(row.config["chat"], json!({ "with": "agent", "dir": "project" }));
     let member = &row.config["members"][0];
     assert_eq!((member["name"].as_str(), member["role_id"].as_str()), (Some("Fake"), Some("")));
     assert_eq!(member["role_prompt"], "", "no employee's instructions");
     let log = h.calls();
-    assert!(log.contains(&format!("chat session {}", folder.display())), "the session opens in the folder: {log}");
+    assert!(log.contains(&format!("chat session {}", project.display())), "the session opens in the project: {log}");
     let mcp = log.lines().find(|l| l.starts_with("mcp ")).unwrap();
     assert!(mcp.contains(crate::library::MCP_ROUTER), "the library reaches it as it reaches an employee: {mcp}");
     assert!(!h.app.cfg.layout.run(RunKind::Chat, &id).work.exists(), "no directory of its own is made");
@@ -50,10 +50,10 @@ async fn an_agent_itself_works_in_a_project_folder() {
     assert_eq!((data["agent"]["id"].as_str(), data["role"].is_null()), (Some("fake"), true));
 
     let listed = h.app.listed(vec![h.app.db.run(&id).unwrap().unwrap()], Lang::Zh).unwrap();
-    assert_eq!(listed[0].folder.as_deref(), Some("notes"), "the lists name the folder");
-    let offered = h.app.project_folders().unwrap();
-    assert_eq!(offered[0].path, folder.to_string_lossy(), "the folder is offered again, the most recent first");
-    let note = h.app.folder_note(&folder.to_string_lossy()).await.unwrap();
+    assert_eq!(listed[0].project.as_deref(), Some("notes"), "the lists name the project");
+    let offered = h.app.chat_projects().unwrap();
+    assert_eq!(offered[0].path, project.to_string_lossy(), "the project is offered again, the most recent first");
+    let note = h.app.project_note(&project.to_string_lossy()).await.unwrap();
     assert!(note.line.contains("不是 Git 仓库"), "{}", note.line);
     assert!(
         note.warnings.len() == 1 && note.warnings[0].contains("还开着对话「你好」"),
@@ -62,12 +62,12 @@ async fn an_agent_itself_works_in_a_project_folder() {
     );
     let repo = h.dir.join("repo").canonicalize().unwrap();
     std::fs::write(repo.join("draft.md"), "x\n").unwrap();
-    let in_git = h.app.folder_note(&repo.to_string_lossy()).await.unwrap();
+    let in_git = h.app.project_note(&repo.to_string_lossy()).await.unwrap();
     assert!(in_git.line.contains("分支") && in_git.line.contains("1 个文件有没提交的改动"), "{}", in_git.line);
 
     // An open chat is deleted as it is, session and all.
     h.app.delete_run(&id).await.unwrap();
-    assert_eq!(std::fs::read_to_string(folder.join("todo.md")).unwrap(), "- 买菜\n", "the folder stays as it was");
+    assert_eq!(std::fs::read_to_string(project.join("todo.md")).unwrap(), "- 买菜\n", "the project stays as it was");
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 
@@ -79,19 +79,19 @@ async fn a_chat_with_an_employee_says_it_has_its_own_directory() {
     let row = h.app.db.run(&id).unwrap().unwrap();
     assert_eq!(row.config["chat"], json!({ "with": "role", "dir": "own" }));
     let listed = h.app.listed(vec![row], Lang::Zh).unwrap();
-    assert_eq!(listed[0].folder, None);
+    assert_eq!(listed[0].project, None);
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 
-/// A chat names an employee or an Agent, not both and not neither, and a project folder that is
+/// A chat names an employee or an Agent, not both and not neither, and a project that is
 /// there; otherwise nothing is created.
 #[tokio::test(flavor = "multi_thread")]
-async fn a_chat_needs_one_to_talk_with_and_a_folder_that_is_there() {
+async fn a_chat_needs_one_to_talk_with_and_a_project_that_is_there() {
     let h = harness("chat-refused", &[("lead", false), ("m1", true)], json!({}));
     let both = NewChat { role: "m1".into(), agent: "fake".into(), ..NewChat::default() };
     let none = NewChat::default();
     let gone =
-        NewChat { agent: "fake".into(), folder: h.dir.join("gone").to_string_lossy().into(), ..NewChat::default() };
+        NewChat { agent: "fake".into(), project: h.dir.join("gone").to_string_lossy().into(), ..NewChat::default() };
     let unknown = NewChat { agent: "nobody".into(), ..NewChat::default() };
     for (req, why) in [(both, "只选一个"), (none, "只选一个"), (gone, "目录不存在"), (unknown, "")] {
         let err = h.app.create_chat(req).await.unwrap_err();

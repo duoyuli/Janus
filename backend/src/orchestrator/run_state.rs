@@ -167,8 +167,8 @@ pub struct Preflight {
 }
 
 /// A conversation with one Agent (`POST /api/chats`): who it is with, a digital employee (`role`)
-/// or an Agent itself (`agent`, a connection's id), exactly one of the two; the project folder it
-/// works in (`folder`, none for a directory of its own); and its first message, if the person
+/// or an Agent itself (`agent`, a connection's id), exactly one of the two; the project it works
+/// in (`project`, none for a directory of its own); and its first message, if the person
 /// wrote one before it started (`text`, `images`), which goes to it as soon as its session is open.
 // @project-doc docs/interfaces/20261206-http_api_runs.md#chats
 #[derive(Deserialize, Default)]
@@ -179,7 +179,7 @@ pub struct NewChat {
     #[serde(default)]
     pub agent: String,
     #[serde(default)]
-    pub folder: String,
+    pub project: String,
     #[serde(default)]
     pub text: String,
     #[serde(default)]

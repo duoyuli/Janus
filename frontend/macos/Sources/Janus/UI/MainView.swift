@@ -193,9 +193,9 @@ struct Sidebar: View {
             let member = c["config"]["members"][0]
             let waiting = store.inbox.waiting(run: c["id"].str)
             let (label, _) = runLabel(c)
-            let folder = c["folder"].string
-            let place = folder.map { " · \($0)" } ?? ""
-            SidebarItem(title: c["title"].str, selected: shown(c["id"].str), waiting: waiting, trailing: folder,
+            let project = c["project"].string
+            let place = project.map { " · \($0)" } ?? ""
+            SidebarItem(title: c["title"].str, selected: shown(c["id"].str), waiting: waiting, trailing: project,
                         help: "\(member["name"].str)\(place) · \(label) · \(L.dateTime(c["createdAt"].double ?? 0))",
                         accessibility: L.text("和 \(member["name"].str) 的对话\(place)，\(label)"),
                         action: { store.open(.run(c["id"].str)) }) {

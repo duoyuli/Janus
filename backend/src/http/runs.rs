@@ -75,7 +75,7 @@ pub(super) async fn workspaces(State(app): State<Arc<App>>) -> ApiResult {
 }
 
 /// Start a conversation with a digital employee or an Agent itself, in a directory of its own or
-/// a project folder of the person's, with its first message if there is one.
+/// a project of the person's, with its first message if there is one.
 // @project-doc docs/interfaces/20261206-http_api_runs.md#chats
 pub(super) async fn create_chat(State(app): State<Arc<App>>, Body(req): Body<NewChat>) -> ApiResult {
     reply(json!({ "id": app.create_chat(req).await? }))
@@ -89,21 +89,21 @@ pub(super) async fn chat_draft(State(app): State<Arc<App>>, Body(req): Body<NewC
     reply(json!({ "controls": crate::run_view::session_controls(&options, app.language()) }))
 }
 
-/// The project folders the new-chat page offers.
+/// The projects the new-chat page offers.
 // @project-doc docs/interfaces/20261206-http_api_runs.md#chats
-pub(super) async fn chat_folders(State(app): State<Arc<App>>) -> ApiResult {
-    reply(json!({ "folders": app.project_folders()? }))
+pub(super) async fn chat_projects(State(app): State<Arc<App>>) -> ApiResult {
+    reply(json!({ "projects": app.chat_projects()? }))
 }
 
 #[derive(Deserialize)]
-pub(super) struct FolderQuery {
+pub(super) struct ProjectQuery {
     path: String,
 }
 
-/// What a chat in a project folder will do there, and what else is at work in it.
+/// What a chat in a project will do there, and what else is at work in it.
 // @project-doc docs/interfaces/20261206-http_api_runs.md#chats
-pub(super) async fn chat_folder(State(app): State<Arc<App>>, Params(q): Params<FolderQuery>) -> ApiResult {
-    reply(json!(app.folder_note(&q.path).await?))
+pub(super) async fn chat_project(State(app): State<Arc<App>>, Params(q): Params<ProjectQuery>) -> ApiResult {
+    reply(json!(app.project_note(&q.path).await?))
 }
 
 #[derive(Deserialize)]

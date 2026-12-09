@@ -3,9 +3,9 @@ import SwiftUI
 
 /// Start a chat: one box to write in. The title names who it is with ("和 … 对话", the last Agent
 /// or digital employee picked) and picks someone else; the line in the box is the session's
-/// settings it starts with, as under a chat's box; under the box, a project folder to work in
-/// (the person's own, edited in place) instead of a directory of its own. Sending starts the chat
-/// with what was written as its first message.
+/// settings it starts with, as under a chat's box; under the box, a project to work in (the
+/// person's own folder, edited in place) instead of a directory of its own. Sending starts the
+/// chat with what was written as its first message.
 /// A chat is a run of its own kind (docs/domains/20261120-chats.md): its page is `ChatView`.
 // @project-doc docs/domains/20261120-chats.md#chat_app
 struct ChatsView: View {
@@ -49,15 +49,15 @@ struct ChatsView: View {
                         }
                     }
                     // Under the box, lined up with what is typed in it.
-                    folderMenu.padding(.leading, 13)
-                    if let note = store.chatFolderNote, !store.chatFolder.isEmpty {
+                    projectMenu.padding(.leading, 13)
+                    if let note = store.chatProjectNote, !store.chatProject.isEmpty {
                         Text(verbatim: note["line"].str).font(.system(size: 12)).foregroundStyle(.secondary)
                             .padding(.leading, 19)
                         ForEach(note["warnings"].strings, id: \.self) { w in Note(text: w, tone: .amber) {} actions: {} }
                     }
                 }
                 // A little above the middle of the page, where the eye lands; it stays put when the
-                // folder's note shows under it.
+                // project's note shows under it.
                 .padding(.horizontal, 24).padding(.bottom, 24)
                 .padding(.top, max(24, page.size.height * 0.18))
                 .frame(maxWidth: 728, alignment: .leading)
@@ -65,31 +65,31 @@ struct ChatsView: View {
             }
         }
         .navigationTitle(L.text("新对话"))
-        .task { await store.loadChatFolders() }
+        .task { await store.loadChatProjects() }
         // The controls follow who it is with, the picks, and the Agent's options once it is checked.
         .task(id: "\(pick.stored)|\(store.chatPicks.sorted { $0.key < $1.key }.map { "\($0.key)=\($0.value)" })|\(permission)") { await store.loadChatControls() }
     }
 
     /// Where the chat works: no project (a directory of its own), a recent one, or one picked.
-    private var folderMenu: some View {
-        let current = store.chatFolders.first { $0["path"].str == store.chatFolder }
-        let label = store.chatFolder.isEmpty ? L.text("选项目") : current?["name"].str ?? URL(fileURLWithPath: store.chatFolder).lastPathComponent
+    private var projectMenu: some View {
+        let current = store.chatProjects.first { $0["path"].str == store.chatProject }
+        let label = store.chatProject.isEmpty ? L.text("选项目") : current?["name"].str ?? URL(fileURLWithPath: store.chatProject).lastPathComponent
         return Menu {
-            Button { Task { await store.useChatFolder("") } } label: {
-                choice(L.text("不选项目"), on: store.chatFolder.isEmpty)
+            Button { Task { await store.useChatProject("") } } label: {
+                choice(L.text("不选项目"), on: store.chatProject.isEmpty)
             }
-            if !store.chatFolders.isEmpty {
+            if !store.chatProjects.isEmpty {
                 Section(L.text("最近的项目")) {
-                    ForEach(store.chatFolders, id: \.self) { f in
-                        Button { Task { await store.useChatFolder(f["path"].str) } } label: {
-                            choice(f["name"].str, on: f["path"].str == store.chatFolder)
+                    ForEach(store.chatProjects, id: \.self) { f in
+                        Button { Task { await store.useChatProject(f["path"].str) } } label: {
+                            choice(f["name"].str, on: f["path"].str == store.chatProject)
                         }
                         .help(f["path"].str)
                     }
                 }
             }
             Divider()
-            Button(L.text("选择文件夹…")) { pickFolder() }
+            Button(L.text("选择文件夹…")) { pickProject() }
         } label: {
             HStack(spacing: 5) {
                 Image(systemName: "folder")
@@ -101,7 +101,7 @@ struct ChatsView: View {
             .hoverGround()
         }
         .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize()
-        .help(store.chatFolder.isEmpty ? L.text("选一个项目文件夹，对话直接在里面改；不选就在对话自己的临时目录里") : store.chatFolder)
+        .help(store.chatProject.isEmpty ? L.text("选一个项目文件夹，对话直接在里面改；不选就在对话自己的临时目录里") : store.chatProject)
         .accessibilityLabel(L.text("项目：\(label)"))
     }
 
@@ -203,8 +203,8 @@ struct ChatsView: View {
         if on { Label(text, systemImage: "checkmark") } else { Text(text) }
     }
 
-    private func pickFolder() {
-        if let u = chooseFolder(prompt: L.text("在这里对话"), start: store.chatFolder) { Task { await store.useChatFolder(u.path) } }
+    private func pickProject() {
+        if let u = chooseFolder(prompt: L.text("在这里对话"), start: store.chatProject) { Task { await store.useChatProject(u.path) } }
     }
 
     private func start(_ empty: Bool) {

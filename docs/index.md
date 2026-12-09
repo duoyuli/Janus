@@ -22,6 +22,7 @@ Janus 是单机、单用户的工具：编排器只在本机运行。Git 仓库�
 | 共享资料 | 工作区里用户写给每个任务的背景，创建 Run 时写进快照 | `Workspace.brief` |
 | 分身 | 一名协作者在一个工作区里能同时开的会话数 | 工作区成员的 `clones` |
 | Run | `runs` 表中的一条记录，按类型（`kind`）分四种：在工作区中提交的一个目标（`goal`），从创建到验收的全过程，应用界面中叫「任务」；和一个 Agent 或一名数字员工的[对话](domains/20261120-chats.md)（`chat`），没有工作区和验收；[工作区值班](domains/20261121-loops.md)的会话（`loop`）；[团队记忆](domains/20261123-team_memory.md)的整理（`dream`；整理这件事在路由和事件里叫 consolidation：`/api/memories/consolidations`、`memory.consolidated`）。各类型的差异集中在 `RunKind` | `Run`、`runs` 表、`RunKind` |
+| 项目 | [对话](domains/20261120-chats.md)选的用户自己的文件夹：对话直接在里面改，不建副本，删除对话不影响它；不选时对话在自己的目录里 | `project`（`NewChat.project`、`/api/chats/projects`、快照的 `chat.dir` 为 `project`，即 `ChatDir::Project`） |
 | 成员 | Run 创建时角色的快照；负责人的 id 固定为 `lead` | `Member`、`Run.members`、快照里的 `runs.config["members"]` |
 | 说明 | Janus 在会话开始时注入的协作机制（团队名单、看板、工作目录），和数字员工自己的「指令」分开 | `*_brief` 函数（`goal_brief`、`task_brief`、`loop_brief` …）；指令是 `standing_instructions` |
 | 负责人 | 用 `/goal` 推进目标的 Agent（Claude Code 或 Codex） | 成员的 `lead` |

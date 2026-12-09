@@ -90,9 +90,9 @@ pub struct ListedRun {
     /// That workspace's name now, or as the run recorded it when the workspace is gone; `None`
     /// with no workspace.
     pub workspace_name: Option<String>,
-    /// The name of the project folder a chat works in (`ChatDir::Project`); `None` for a chat
+    /// The name of the project a chat works in (`ChatDir::Project`); `None` for a chat
     /// in a directory of its own and for any other run.
-    pub folder: Option<String>,
+    pub project: Option<String>,
 }
 
 /// What a list shows of a run's snapshot (`config`): its workspace, and who is in its team by name
@@ -128,11 +128,11 @@ pub fn workspace_of(row: &RunRow, workspaces: &[crate::agents::Workspace]) -> Op
     if id.is_empty() { workspaces.iter().find(|w| w.path == row.cwd).map(|w| w.id.clone()) } else { Some(id) }
 }
 
-/// The name of the project folder chat `row` works in, if it works in one of the person's.
+/// The name of the project chat `row` works in, if it works in one of the person's.
 // @project-doc docs/domains/20261120-chats.md#chat_app
-pub fn project_folder(row: &RunRow) -> Option<String> {
+pub fn chat_project(row: &RunRow) -> Option<String> {
     ChatPlace::of(&row.config).filter(|c| c.dir == ChatDir::Project)?;
-    Some(super::chat::folder_name(Path::new(&row.cwd)))
+    Some(super::chat::project_name(Path::new(&row.cwd)))
 }
 
 /// What waits in each run of `open`: its count, and the pill its row shows while it waits.
@@ -164,9 +164,9 @@ impl App {
                 });
                 let active = row.status.is_active();
                 let (title, label) = (row_title(&row, lang), row_label(&row, lang));
-                let folder = project_folder(&row);
+                let project = chat_project(&row);
                 let row = RunRow { config: listed_config(&row.config), ..row };
-                ListedRun { title, label, row, delete, active, workspace, workspace_name, folder }
+                ListedRun { title, label, row, delete, active, workspace, workspace_name, project }
             })
             .collect();
         Ok(listed)

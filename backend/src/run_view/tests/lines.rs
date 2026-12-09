@@ -36,7 +36,7 @@ fn sections_say_what_they_open() {
         }
         other => panic!("{other:?}"),
     }
-    // An Agent itself, in a project folder of the person's.
+    // An Agent itself, in a project of the person's.
     let mut log = chat_opened();
     log.events[0].data = Some(json!({
         "kind": "chat", "cwd": "/Users/me/code/ledger", "git": false, "agent": { "id": "cx", "name": "Codex" },

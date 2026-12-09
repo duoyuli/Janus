@@ -22,7 +22,7 @@ enum ChatWith: Equatable {
     }
 }
 
-/// Starting a chat: the new-chat page's choices, the project folders it offers, and the request.
+/// Starting a chat: the new-chat page's choices, the projects it offers, and the request.
 // @project-doc docs/domains/20261120-chats.md#chat_app
 extension AppStore {
     /// Who a new chat is with: the one picked last if it can still run, otherwise the first Agent
@@ -52,30 +52,30 @@ extension AppStore {
         }
     }
 
-    /// Read the project folders the new-chat page offers.
-    func loadChatFolders() async {
-        if let r = try? await api.get("/api/chats/folders") { chatFolders = r["folders"].array }
+    /// Read the projects the new-chat page offers.
+    func loadChatProjects() async {
+        if let r = try? await api.get("/api/chats/projects") { chatProjects = r["projects"].array }
     }
 
-    /// Work in project folder `path` (empty: a directory of the chat's own), and read what the
+    /// Work in project `path` (empty: a directory of the chat's own), and read what the
     /// server says of it.
-    func useChatFolder(_ path: String) async {
-        chatFolder = path
-        chatFolderNote = nil
+    func useChatProject(_ path: String) async {
+        chatProject = path
+        chatProjectNote = nil
         guard !path.isEmpty else { return }
         do {
-            let note = try await api.get("/api/chats/folder?path=\(API.q(path))")
-            if chatFolder == path { chatFolderNote = note }
+            let note = try await api.get("/api/chats/project?path=\(API.q(path))")
+            if chatProject == path { chatProjectNote = note }
         } catch {
-            if chatFolder == path { chatFolder = "" }
+            if chatProject == path { chatProject = "" }
             fail(error)
         }
     }
 
-    /// Open the new-chat page set to work in folder `path` (a workspace's, or a project chat's).
+    /// Open the new-chat page set to work in project `path` (a workspace's folder, or a chat's).
     func chatIn(_ path: String) {
         open(.chats)
-        Task { await useChatFolder(path) }
+        Task { await useChatProject(path) }
     }
 
     /// Read the controls the new chat would start with, at the values picked so far.
@@ -91,12 +91,12 @@ extension AppStore {
         guard var body = chatBody() else { return }
         body["text"] = JSON(chatDraft)
         body["images"] = .array(chatImages.map(\.json))
-        if !chatFolder.isEmpty { body["folder"] = JSON(chatFolder) }
+        if !chatProject.isEmpty { body["project"] = JSON(chatProject) }
         guard let id = await postChat(body, images: !chatImages.isEmpty) else { return }
         chatDraft = ""
         chatImages = []
-        chatFolder = ""
-        chatFolderNote = nil
+        chatProject = ""
+        chatProjectNote = nil
         chatPicks = [:]
         open(.run(id))
     }

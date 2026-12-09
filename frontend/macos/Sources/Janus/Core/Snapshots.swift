@@ -195,12 +195,12 @@ enum Snapshots {
                 try? await Task.sleep(nanoseconds: 16_000_000)
             }
         // The new-chat page as the person uses it: who with (`chat-with agent:<id>` or `role:<id>`),
-        // a project folder (`chat-folder <path>`, empty for none), a control to start with
+        // a project (`chat-project <path>`, empty for none), a control to start with
         // (`chat-control <id> <value>`), what is written (`chat-draft`)
         // and 发送 (`chat-send`); 在这里对话 on a folder (`chat-in <path>`), and 试聊 in Settings ›
         // 数字员工 (`try-chat <role>`).
         case "chat-with": store.chatWith = ChatWith(arg)
-        case "chat-folder": await store.useChatFolder(arg)
+        case "chat-project": await store.useChatProject(arg)
         case "chat-control":
             let parts = arg.split(separator: " ", maxSplits: 1).map(String.init)
             if parts.count == 2 { store.chatPicks[parts[0]] = parts[1] }

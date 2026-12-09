@@ -682,9 +682,9 @@ impl Db {
         Ok(rows.collect::<rusqlite::Result<_>>()?)
     }
 
-    /// The project folders chats were started in (`ChatDir::Project`), the most recent first, at
+    /// The projects chats were started in (`ChatDir::Project`), the most recent first, at
     /// most `limit` of them.
-    pub fn chat_folders(&self, limit: usize) -> Result<Vec<String>> {
+    pub fn chat_projects(&self, limit: usize) -> Result<Vec<String>> {
         let conn = self.0.lock().unwrap();
         let mut stmt = conn.prepare(
             "SELECT cwd FROM runs WHERE kind = 'chat' AND json_extract(config, '$.chat.dir') = 'project'

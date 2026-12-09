@@ -12,21 +12,21 @@ use crate::lang::{Lang, tr};
 
 impl App {
     /// Start a chat with a digital employee or an Agent itself (`NewChat`): snapshot it as the
-    /// run's one member, work in the person's project folder or a directory made for the chat,
+    /// run's one member, work in the person's project or a directory made for the chat,
     /// and open its session, which takes the first message as soon as it is open (or waits for
     /// one). An Agent itself is a member with no instructions of its own, given the library the
     /// same way as an employee.
     // @project-doc docs/domains/20261120-chats.md#chat_model
     pub async fn create_chat(self: &Arc<Self>, req: NewChat) -> Result<String> {
         let (with, role) = self.chat_with(&req)?;
-        let project = match req.folder.trim() {
+        let project = match req.project.trim() {
             "" => None,
-            folder => Some(self.existing_folder(folder)?),
+            typed => Some(self.existing_folder(typed)?),
         };
         let member = self.single_member(&role)?;
         let id = crate::util::new_id("r");
         let (dir, cwd) = match project {
-            Some(folder) => (ChatDir::Project, folder),
+            Some(project) => (ChatDir::Project, project),
             None => (ChatDir::Own, self.own_workdir(RunKind::Chat, &id)?),
         };
         let place = ChatPlace { with, dir };
@@ -196,53 +196,53 @@ impl App {
     }
 }
 
-/// A project folder as the new-chat page offers it: where it is and what it is called (the
+/// A project as the new-chat page offers it: where it is and what it is called (the
 /// workspace's name when a workspace works in it).
 #[derive(Serialize)]
-pub struct ProjectFolder {
+pub struct Project {
     pub path: String,
     pub name: String,
 }
 
-/// What the new-chat page says under a project folder the person picked
-/// (`GET /api/chats/folder`): that the chat edits it in place, and its Git state; and a warning
+/// What the new-chat page says under a project the person picked
+/// (`GET /api/chats/project`): that the chat edits it in place, and its Git state; and a warning
 /// for each run already at work in it.
 #[derive(Serialize)]
-pub struct FolderNote {
+pub struct ProjectNote {
     #[serde(flatten)]
-    pub folder: ProjectFolder,
+    pub project: Project,
     pub line: String,
     pub warnings: Vec<String>,
 }
 
-/// How many project folders the new-chat page offers.
-const OFFERED_FOLDERS: usize = 6;
+/// How many projects the new-chat page offers.
+const OFFERED_PROJECTS: usize = 6;
 
 impl App {
-    /// The project folders the new-chat page offers, the ones chats were started in most
-    /// recently first, then the workspaces' folders; only folders that are still there.
+    /// The projects the new-chat page offers, the ones chats were started in most recently
+    /// first, then the workspaces' folders; only those still there.
     // @project-doc docs/domains/20261120-chats.md#chat_app
-    pub fn project_folders(&self) -> Result<Vec<ProjectFolder>> {
+    pub fn chat_projects(&self) -> Result<Vec<Project>> {
         let workspaces = self.workspaces()?;
-        let recent = self.db.chat_folders(OFFERED_FOLDERS)?;
+        let recent = self.db.chat_projects(OFFERED_PROJECTS)?;
         let mut seen = HashSet::new();
-        let folders = recent
+        let projects = recent
             .into_iter()
             .chain(workspaces.iter().map(|w| w.path.clone()))
             .filter(|p| seen.insert(p.clone()) && Path::new(p).is_dir())
-            .take(OFFERED_FOLDERS)
+            .take(OFFERED_PROJECTS)
             .map(|path| {
                 let name = workspaces.iter().find(|w| w.path == path).map(|w| w.name.clone());
-                ProjectFolder { name: name.unwrap_or_else(|| folder_name(Path::new(&path))), path }
+                Project { name: name.unwrap_or_else(|| project_name(Path::new(&path))), path }
             })
             .collect();
-        Ok(folders)
+        Ok(projects)
     }
 
-    /// What a chat in folder `typed` will do there (`FolderNote`), for the person to see before
+    /// What a chat in project `typed` will do there (`ProjectNote`), for the person to see before
     /// they start it.
     // @project-doc docs/domains/20261120-chats.md#chat_app
-    pub async fn folder_note(&self, typed: &str) -> Result<FolderNote> {
+    pub async fn project_note(&self, typed: &str) -> Result<ProjectNote> {
         let path = self.existing_folder(typed)?;
         let l = self.language();
         let mut line =
@@ -277,8 +277,8 @@ impl App {
         let workspaces = self.workspaces()?;
         let path_text = path.to_string_lossy().into_owned();
         let name = workspaces.iter().find(|w| w.path == path_text).map(|w| w.name.clone());
-        let folder = ProjectFolder { name: name.unwrap_or_else(|| folder_name(&path)), path: path_text };
-        Ok(FolderNote { folder, line: line.join(" · "), warnings })
+        let project = Project { name: name.unwrap_or_else(|| project_name(&path)), path: path_text };
+        Ok(ProjectNote { project, line: line.join(" · "), warnings })
     }
 }
 
@@ -308,8 +308,8 @@ fn with_picks(mut role: Role, picks: &serde_json::Map<String, Value>, options: &
     role
 }
 
-/// The last part of a folder's path, what it is called in the lists.
-pub(super) fn folder_name(path: &Path) -> String {
+/// The last part of a project's path, what it is called in the lists.
+pub(super) fn project_name(path: &Path) -> String {
     path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| path.to_string_lossy().into_owned())
 }
 
