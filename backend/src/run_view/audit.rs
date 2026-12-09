@@ -61,7 +61,11 @@ impl AuditFold {
             EventKind::TaskSucceeded => {
                 self.active.remove(&task);
                 self.succeeded += 1;
-                if !truthy(&d["summary"]) || list(&d["evidence"]).is_empty() {
+                // Evidence is given per criterion (`checks[].evidence`); the list beside them is
+                // only what belongs to no single criterion.
+                let evidence =
+                    !list(&d["evidence"]).is_empty() || list(&d["checks"]).iter().any(|c| truthy(&c["evidence"]));
+                if !truthy(&d["summary"]) || !evidence {
                     self.no_evidence += 1;
                 }
                 if !self.submitted.contains(&format!("{task}#{n}")) {

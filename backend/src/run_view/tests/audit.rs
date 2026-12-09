@@ -10,7 +10,11 @@ fn kept(v: &RunView) -> Vec<bool> {
 fn a_clean_log_keeps_every_rule_and_says_what_it_counted() {
     let mut log = goal_run();
     log.add(ev("result.submitted").actor("researcher").task("T1").attempt(1).data(json!({ "summary": "好" })));
-    log.add(ev("task.succeeded").task("T1").attempt(1).data(json!({ "summary": "好", "evidence": ["calc.py:3"] })));
+    // The evidence comes with each criterion's check, as submit asks for it.
+    let checks = json!([{ "criterion": "能算", "passed": true, "evidence": "calc.py:3" }]);
+    log.add(
+        ev("task.succeeded").task("T1").attempt(1).data(json!({ "summary": "好", "evidence": [], "checks": checks })),
+    );
     let v = log.view();
     assert_eq!(kept(&v), [true; 5]);
     assert_eq!(
